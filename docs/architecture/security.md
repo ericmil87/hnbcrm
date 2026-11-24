@@ -44,6 +44,12 @@ PDF (`lib/pdfExtract.ts`, "use node", `unpdf@2.1.0` exato). Três revisões cont
 - Rotas HTTP públicas/limitadas por IP (`/api/onboarding/stream`, `/api/v1/public/contact`) leem o IP só por `clientIpKey` (`convex/lib/onboardingBudget.ts`): `cf-connecting-ip`, `x-real-ip`, entrada mais à direita de `x-forwarded-for`; sem IP válido, aviso no log e `null` (balde compartilhado/limites por usuário). Não leia esses cabeçalhos direto.
 - A conversa de `/comecar` exibe o aviso de que o texto é processado por IA de provedores parceiros, inclusive fora do Brasil (`AI_PROCESSING_NOTICE`), e `/comecar` sai com `X-Robots-Tag: noindex` (`vercel.json`). `/privacidade` descreve o registro do titular como contato comercial e o processamento por IA.
 
+### Descadastro dos e-mails de cobrança sem login (11/2026)
+
+- Rotas públicas: `POST /notifications/unsubscribe?t=` (one-click), `GET` na mesma rota (só redireciona) e a página `/notificacoes/desativar` (query/mutation públicas em `convex/billingUnsub.ts`). A credencial é o token HMAC-SHA256 de `NOTIFICATION_UNSUB_SECRET` (`lib/billingUnsub.ts`): escopo = um membro numa org e só o e-mail de `billingNotices`; payload sem e-mail; sem expiração de propósito (o link precisa valer meses), revogação por rotação do segredo ou remoção do membro.
+- Ordem: assinatura primeiro (nada do banco é lido nem escrito antes), depois `normalizeId` + revalidação do membro (mesma org, humano, com `userId`, não removido). Toda falha devolve a mesma resposta (`{valid:false}` / 400 "Link inválido."), sem enumeração; o token nunca vai a log, erro nem audit.
+- Teto por IP (60/h, `authEmailThrottle`, chave `unsub ip:<SHA-256 truncado com o segredo>`, nunca o IP cru; IP por `clientIpKey`) é aplicado DEPOIS da verificação do HMAC: lixo não cria linha nem esgota o balde compartilhado `unsub ip:unknown`.
+
 ## Carteira por responsável (módulo `memberScope`, 12/2026)
 
 Módulo opcional por org, desligado por padrão. Ligado, o membro humano de papel `agent` ("restrito") só lê e age no que é da carteira dele; `admin`, `manager` e membros IA veem tudo. É um eixo de ESCOPO, separado do nível de permissão: `inbox: reply` continua dizendo o que o membro pode fazer, a carteira diz em quais registros. Vazamento entre dois membros da mesma org é o pior defeito possível aqui; por isso a regra é fail-closed (conversa sem número, número sem responsável, lead apagado = não vê).
@@ -89,5 +95,3 @@ Módulo opcional por org, desligado por padrão. Ligado, o membro humano de pape
 - **Histórico de alterações (corrigido em 12/2026)**: `auditLogs.getAuditLogs` e os atores de `getAuditLogFilters` passaram a exigir `auditLogs: view` (padrão de admin e gerente) para QUALQUER org, com o módulo ligado ou não; antes bastava ser membro. Sem a permissão a resposta é a página vazia, no mesmo formato e sem erro (o painel de PWAs antigos assina a query para todo papel).
 - **Filtro do funil por número**: `leads.getLeads` e `boards.getLeadCountsByBoard` aceitam `channelConfigId` opcional (`canFilterByChannel` + `listLeadsOfChannel` em `memberScopeDb.ts`, pelos índices `leads.by_organization_and_channel_config_and[_board]_and_archived`). Número de outra org, apagado ou, para o restrito, que não é dele: lista vazia e contagem zero, sem erro. Com `stageId` ou `assignedTo` o corte é em memória sobre os 1.000 leads mais recentes do número; a contagem por funil mantém o teto de 500. Com o filtro a lista traz os mais recentes; sem ele, a ordem de sempre.
 - **Copiloto e a palavra "organização"**: para o restrito, todo resultado de leitura do Copiloto leva o campo `escopo` (`COPILOT_SCOPE_NOTE`), que manda o modelo dizer "na sua carteira". Quem vê tudo recebe o resultado idêntico ao de antes.
-
-
