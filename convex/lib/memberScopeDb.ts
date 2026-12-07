@@ -242,3 +242,27 @@ export async function listScopedConversations(
   }
   return out;
 }
+
+/**
+ * Anexos que um membro RESTRITO pode pôr numa mensagem: arquivo que ele mesmo subiu, ou anexo de
+ * uma mensagem de conversa da carteira dele. Sem isto, mandar o `fileId` do anexo de um colega
+ * religaria o arquivo à mensagem nova (`files.messageId`) e abriria a URL. Quem vê tudo: sem leitura.
+ */
+export async function assertAttachmentsInScope(
+  ctx: ReadCtx,
+  member: ScopeMember,
+  attachments: Id<"files">[] | undefined,
+): Promise<void> {
+  if (!attachments || attachments.length === 0) return;
+  const scope = await loadMemberScope(ctx, member);
+  if (scope.all) return;
+  for (const fileId of attachments) {
+    const file = await ctx.db.get(fileId);
+    let ok = !!file && file.uploadedBy !== undefined && file.uploadedBy === scope.memberId;
+    if (!ok && file?.messageId) {
+      const message = await ctx.db.get(file.messageId);
+      ok = !!message && (await canSeeConversationId(ctx, scope, message.conversationId));
+    }
+    if (!ok) throw new ConvexError("Anexo inválido para esta organização");
+  }
+}

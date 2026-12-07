@@ -17,7 +17,7 @@ import {
   canAccessConversation,
   assertConversationAccess,
   assertConversationVisible,
-  assertMessageAccess,
+  assertAttachmentsInScope,
   filterVisibleConversations,
   listScopedConversations,
   MESSAGE_NOT_FOUND,
@@ -1753,6 +1753,8 @@ export const sendMessage = mutation({
       ? false
       : await assertManualSendAllowed(ctx, conversation, args.notOnWhatsappAck, userMember);
     await assertAttachmentsInOrg(ctx, conversation.organizationId, args.attachments);
+    // Carteira por responsável: o restrito só anexa o que subiu ou o que já está na carteira dele.
+    await assertAttachmentsInScope(ctx, userMember, args.attachments);
     const replyMeta = await resolveReplyMeta(ctx, conversation, args.replyToMessageId);
 
     // Menção só existe em grupo, e só vale para quem ESTÁ na sala: o JID entra
