@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canRemoveRow, closureRows, groupClosureRows, sourceLabel, stillCoveredNote } from "./agendaClosures";
+import { canRemoveRow, closureRows, groupClosureRows, removalSummary, removeAriaLabel, sourceLabel, stillCoveredNote } from "./agendaClosures";
 
 describe("closureRows", () => {
   it("ordena por data e descreve escopo, modo, horários e motivo", () => {
@@ -58,5 +58,47 @@ describe("groupClosureRows e remoção", () => {
     expect(sourceLabel("system")).toBe("Automático");
     expect(sourceLabel("external")).toBe("Externo");
     expect(sourceLabel("manual")).toBeNull();
+  });
+});
+
+describe("linhas irmãs", () => {
+  const rows = closureRows(
+    [
+      { _id: "b1", localDate: "2026-12-12", mode: "block", resourceId: "r1", intervals: [{ startMin: 540, endMin: 600 }], source: "manual" },
+      { _id: "b2", localDate: "2026-12-12", mode: "block", resourceId: "r1", intervals: [{ startMin: 720, endMin: 780 }], source: "manual" },
+      { _id: "b3", localDate: "2026-12-12", mode: "block", resourceId: "r2", intervals: [{ startMin: 600, endMin: 660 }], source: "manual" },
+      { _id: "b4", localDate: "2026-12-12", mode: "block", resourceId: "r1", intervals: [{ startMin: 900, endMin: 960 }], source: "system" },
+      { _id: "b5", localDate: "2026-12-13", mode: "block", resourceId: "r1", intervals: [{ startMin: 540, endMin: 600 }], source: "manual" },
+    ] as never,
+    [{ _id: "r1", name: "Sala 1", kind: "room" }, { _id: "r2", name: "Sala 2", kind: "room" }]
+  );
+  it("junta as manuais do mesmo dia, tipo e recurso numa linha só com todos os horários", () => {
+    const groups = groupClosureRows(rows, "2026-12-07");
+    const day = groups[0].rows;
+    expect(day).toHaveLength(3); // Sala 1 (2 juntas), Sala 2, Sala 1 do sistema (separada)
+    expect(day[0]).toMatchObject({ resourceId: "r1", count: 2, intervals: "09:00–10:00 e 12:00–13:00" });
+    expect(day[1]).toMatchObject({ resourceId: "r2", count: 1 });
+    expect(day[2]).toMatchObject({ source: "system", count: 1 });
+    expect(groups[1].rows[0].count).toBe(1);
+  });
+  it("o resumo da remoção lista tudo o que sai", () => {
+    const merged = groupClosureRows(rows, "2026-12-07")[0].rows[0];
+    expect(removalSummary(merged)).toBe("Remove 2 bloqueios: 09:00–10:00 e 12:00–13:00");
+    expect(removalSummary(groupClosureRows(rows, "2026-12-07")[0].rows[1])).toBeNull();
+    expect(removeAriaLabel(merged)).toContain("2 bloqueios");
+  });
+  it("fechamento por tipo também cobre o recurso", () => {
+    const all = closureRows(
+      [
+        { _id: "a", localDate: "2026-12-14", mode: "closed", resourceId: "r1", source: "manual" },
+        { _id: "k", localDate: "2026-12-14", mode: "closed", resourceKind: "room", source: "manual" },
+        { _id: "p", localDate: "2026-12-14", mode: "closed", resourceId: "p1", source: "manual" },
+      ] as never,
+      [{ _id: "r1", name: "Sala 1", kind: "room" }, { _id: "p1", name: "Ana", kind: "person" }]
+    );
+    const by = (id: string) => all.find((r) => r.id === id)!;
+    expect(stillCoveredNote(by("a"), all)).toBe("O fechamento de \u201cTodas as salas\u201d continua valendo neste dia.");
+    expect(stillCoveredNote(by("p"), all)).toBeNull();
+    expect(stillCoveredNote(by("k"), all)).toBeNull();
   });
 });

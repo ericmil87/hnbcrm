@@ -38,6 +38,10 @@ export interface ClosureRow {
   intervals: string;
   /** Código e texto livre, quando o servidor entregou. Vazio = nada gravado ou sem acesso. */
   reason: string;
+  /** Quantas linhas do servidor esta linha reúne (irmãs manuais do mesmo dia, tipo e escopo). */
+  count: number;
+  /** Tipo do recurso da linha de recurso (sala, profissional...), para saber se o fechamento por tipo a cobre. */
+  resourceType?: ResourceKind;
   /** Linha criada pelo sistema ou por agenda externa: `removeResourceClosure` só apaga as manuais. */
   source: Doc<"schedExceptions">["source"];
 }
@@ -45,8 +49,9 @@ export interface ClosureRow {
 type ClosureInput = Pick<Doc<"schedExceptions">, "_id" | "localDate" | "resourceId" | "resourceKind" | "mode" | "intervals" | "reasonCode" | "reason"> &
   Partial<Pick<Doc<"schedExceptions">, "source">>;
 
-export function closureRows(closures: ReadonlyArray<ClosureInput>, resources: ReadonlyArray<{ _id: string; name: string }>): ClosureRow[] {
+export function closureRows(closures: ReadonlyArray<ClosureInput>, resources: ReadonlyArray<{ _id: string; name: string; kind?: ResourceKind }>): ClosureRow[] {
   const names = new Map(resources.map((r) => [r._id as string, r.name]));
+  const types = new Map(resources.map((r) => [r._id as string, r.kind]));
   return [...closures]
     .sort((a, b) => (a.localDate < b.localDate ? -1 : a.localDate > b.localDate ? 1 : 0))
     .map((c) => ({
@@ -57,6 +62,8 @@ export function closureRows(closures: ReadonlyArray<ClosureInput>, resources: Re
       scopeType: c.resourceId ? ("resource" as const) : c.resourceKind ? ("kind" as const) : ("org" as const),
       ...(c.resourceId ? { resourceId: c.resourceId as string } : {}),
       ...(c.resourceKind ? { resourceKind: c.resourceKind } : {}),
+      ...(c.resourceId && types.get(c.resourceId) ? { resourceType: types.get(c.resourceId) } : {}),
+      count: 1,
       kind: c.mode,
       mode: CLOSURE_MODE_LABELS[c.mode],
       intervals: (c.intervals ?? []).map((i) => `${minutesLabel(i.startMin)}–${minutesLabel(i.endMin)}`).join(" e "),
@@ -73,7 +80,36 @@ export interface ClosureDayGroup {
   rows: ClosureRow[];
 }
 
-/** Agrupa por data (ordem crescente); `today` marca o dia de hoje na org. */
+const siblingKey = (r: ClosureRow) => `${r.kind}|${r.scopeType}|${r.resourceId ?? ""}|${r.resourceKind ?? ""}`;
+
+/**
+ * Reúne as linhas MANUAIS irmãs (mesmo dia, tipo e escopo) numa só, com todos os horários: `removeResourceClosure`
+ * apaga todas as linhas desse tipo e escopo no dia, então a tela não pode oferecer remover uma só.
+ */
+function mergeSiblings(rows: readonly ClosureRow[]): ClosureRow[] {
+  const out: ClosureRow[] = [];
+  const at = new Map<string, ClosureRow>();
+  for (const row of rows) {
+    if (row.source !== "manual") {
+      out.push(row);
+      continue;
+    }
+    const key = siblingKey(row);
+    const head = at.get(key);
+    if (!head) {
+      const copy = { ...row };
+      at.set(key, copy);
+      out.push(copy);
+      continue;
+    }
+    head.count += 1;
+    head.intervals = [head.intervals, row.intervals].filter(Boolean).join(" e ");
+    if (row.reason && !head.reason.split(" / ").includes(row.reason)) head.reason = [head.reason, row.reason].filter(Boolean).join(" / ");
+  }
+  return out;
+}
+
+/** Agrupa por data (ordem crescente), reunindo as irmãs; `today` marca o dia de hoje na org. */
 export function groupClosureRows(rows: readonly ClosureRow[], today: string): ClosureDayGroup[] {
   const groups: ClosureDayGroup[] = [];
   for (const row of rows) {
@@ -85,6 +121,7 @@ export function groupClosureRows(rows: readonly ClosureRow[], today: string): Cl
     const isToday = row.localDate === today;
     groups.push({ localDate: row.localDate, dateLabel: isToday ? `${row.dateLabel} (${EXCEPTIONS_COPY.today})` : row.dateLabel, isToday, rows: [row] });
   }
+  for (const g of groups) g.rows = mergeSiblings(g.rows);
   return groups;
 }
 
@@ -95,8 +132,16 @@ export function canRemoveRow(row: Pick<ClosureRow, "scopeType" | "source">, acce
 }
 
 /** Rótulo de leitor de tela do botão remover. */
-export function removeAriaLabel(row: Pick<ClosureRow, "mode" | "dateLabel" | "scope">): string {
-  return fillVocab(EXCEPTIONS_COPY.removeAria, { tipo: row.mode.toLowerCase(), data: row.dateLabel, escopo: row.scope });
+export function removeAriaLabel(row: Pick<ClosureRow, "mode" | "dateLabel" | "scope" | "count" | "kind">): string {
+  const tipo = row.count > 1 ? `${row.count} ${EXCEPTIONS_COPY.plural[row.kind]}` : row.mode.toLowerCase();
+  return fillVocab(EXCEPTIONS_COPY.removeAria, { tipo, data: row.dateLabel, escopo: row.scope });
+}
+
+/** O que a remoção leva embora: "Remove 2 bloqueios: 09:00–10:00 e 12:00–13:00" (uma linha só: sem número e sem horários). */
+export function removalSummary(row: Pick<ClosureRow, "count" | "kind" | "intervals" | "mode">): string | null {
+  if (row.count <= 1) return null;
+  const head = fillVocab(EXCEPTIONS_COPY.removal.many, { n: row.count, tipo: EXCEPTIONS_COPY.plural[row.kind] });
+  return row.intervals ? `${head}: ${row.intervals}` : head;
 }
 
 /** Origem não manual vira etiqueta ("Automático", "Externo"); manual não tem. */
@@ -106,9 +151,16 @@ export function sourceLabel(source: ClosureRow["source"]): string | null {
   return null;
 }
 
-/** Remover o fechamento de um recurso não abre o dia se a agenda inteira também está fechada nele. */
-export function stillCoveredNote(row: Pick<ClosureRow, "kind" | "scopeType" | "localDate">, rows: ReadonlyArray<Pick<ClosureRow, "kind" | "scopeType" | "localDate">>): string | null {
+type CoverRow = Pick<ClosureRow, "kind" | "scopeType" | "localDate" | "resourceKind" | "resourceType" | "scope">;
+
+/**
+ * Remover um fechamento não abre o dia se outro de nível acima continua valendo nele: a agenda inteira (para
+ * recurso e tipo) ou o tipo do recurso (para recurso, ex. "Todas as salas").
+ */
+export function stillCoveredNote(row: CoverRow, rows: ReadonlyArray<CoverRow>): string | null {
   if (row.kind !== "closed" || row.scopeType === "org") return null;
-  const covered = rows.some((r) => r.localDate === row.localDate && r.kind === "closed" && r.scopeType === "org");
-  return covered ? EXCEPTIONS_COPY.removal.stillCovered : null;
+  const same = (r: CoverRow) => r.localDate === row.localDate && r.kind === "closed";
+  if (rows.some((r) => same(r) && r.scopeType === "org")) return EXCEPTIONS_COPY.removal.stillCovered;
+  const byKind = row.scopeType === "resource" ? rows.find((r) => same(r) && r.scopeType === "kind" && r.resourceKind === row.resourceType) : undefined;
+  return byKind ? fillVocab(EXCEPTIONS_COPY.removal.stillCoveredKind, { escopo: byKind.scope }) : null;
 }

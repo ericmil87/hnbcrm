@@ -284,3 +284,52 @@ export async function readAgendaPending(
       capped: { approvals: approvals.more, conflicts: conflictScan.more, noOutcome: noOutcomeCapped, suggestions: suggestionsCapped },
     };
 }
+
+/** Agendamentos ATIVOS lidos por status no cartão "Agenda de hoje" (teto por status; `capped` quando algum estourou). */
+export const TODAY_PER_STATUS_CAP = 50;
+/** Quem começou antes do dia e cruza a meia-noite: documentos lidos por status na faixa anterior. */
+const TODAY_CROSSING_PER_STATUS_CAP = 10;
+
+export function emptyTodayAppointments(localDate: string) {
+  return { enabled: false, localDate, appointments: [], capped: false };
+}
+
+/**
+ * Leitura LEVE do dia para o Painel: só agendamentos ATIVOS (por índice de status e início, sem recursos, exceções
+ * nem disponibilidade), só os que o leitor pode ver (`canSeeAppointment`; `view_own` não recebe ocupação anônima).
+ * O leitor já foi resolvido e o módulo conferido pelo chamador.
+ */
+export async function readTodayAppointments(ctx: QueryCtx, organizationId: Id<"organizations">, localDate: LocalDate, reader: AgendaReader) {
+  if (!isValidLocalDate(localDate)) throw new ConvexError("Data inválida: use o formato AAAA-MM-DD.");
+  const org = await ctx.db.get(organizationId);
+  if (!org) return emptyTodayAppointments(localDate);
+  const tz = assertValidTimezone(org.settings.timezone);
+  const bounds = dayBounds(localDate, tz);
+  const windowStart = bounds.start - MAX_BLOCK_MIN * MINUTE_MS;
+  const found: Doc<"schedAppointments">[] = [];
+  let capped = false;
+  for (const status of ACTIVE_STATUSES) {
+    const day = await ctx.db
+      .query("schedAppointments")
+      .withIndex("by_organization_and_status_and_start", (q) =>
+        q.eq("organizationId", organizationId).eq("status", status).gte("startTime", bounds.start).lt("startTime", bounds.end)
+      )
+      .take(TODAY_PER_STATUS_CAP + 1);
+    if (day.length > TODAY_PER_STATUS_CAP) capped = true;
+    found.push(...day.slice(0, TODAY_PER_STATUS_CAP));
+    const before = await ctx.db
+      .query("schedAppointments")
+      .withIndex("by_organization_and_status_and_start", (q) =>
+        q.eq("organizationId", organizationId).eq("status", status).gte("startTime", windowStart).lt("startTime", bounds.start)
+      )
+      .order("desc")
+      .take(TODAY_CROSSING_PER_STATUS_CAP);
+    found.push(...before.filter((a) => a.endTime > bounds.start));
+  }
+  const own = await ownResourceIds(ctx, reader);
+  const appointments = found
+    .filter((a) => canSeeAppointment(reader, a, own))
+    .sort((a, b) => a.startTime - b.startTime || a._creationTime - b._creationTime)
+    .map(toAppointmentRow);
+  return { enabled: true, localDate, appointments, capped };
+}

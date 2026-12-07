@@ -24,9 +24,10 @@ export function NewExceptionSheet({
   today,
   resources,
   access,
+  rows,
   onClose,
   onOpenPending,
-}: SheetCommon & { today: string; resources: readonly ExceptionResourceOption[]; access: ExceptionAccess }) {
+}: SheetCommon & { today: string; resources: readonly ExceptionResourceOption[]; access: ExceptionAccess; rows: readonly ClosureRow[] }) {
   const api = useClosureApi(organizationId);
   const [runId, setRunId] = useState<string | null>(null);
   const run = useClosureRun(organizationId, runId);
@@ -38,6 +39,7 @@ export function NewExceptionSheet({
         today={today}
         resources={resources}
         access={access}
+        rows={rows}
         run={run}
         onRunId={setRunId}
         onClose={onClose}

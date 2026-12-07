@@ -10,6 +10,7 @@ import { usePermissions } from "@/hooks/usePermissions";
 import { agendaAccess } from "@/lib/agendaAccess";
 import { closureRows, groupClosureRows, type ClosureRow } from "@/lib/agendaClosures";
 import { EXCEPTIONS_COPY } from "@/lib/agendaExceptionsCopy";
+import { PENDING_HREF } from "@/lib/agendaToday";
 import type { ResourceKind } from "@/lib/agendaTypes";
 import { VOCAB } from "@/lib/vocab";
 import type { SettingsPanelProps } from "../registry";
@@ -40,7 +41,7 @@ export function AgendaClosuresPanel({ organizationId }: SettingsPanelProps) {
     return <EmptyState icon={CalendarOff} title={t.noAccess.title} description={t.noAccess.hint} />;
   }
   const exceptionAccess = { canEdit: access.canEdit, canManage: access.canManage };
-  const openPending = () => navigate("/app/calendario?pendencias=1");
+  const openPending = () => navigate(PENDING_HREF);
 
   return (
     <>
@@ -72,6 +73,7 @@ export function AgendaClosuresPanel({ organizationId }: SettingsPanelProps) {
           today={today}
           resources={resources}
           access={exceptionAccess}
+          rows={rows}
           onClose={() => setCreating(false)}
           onOpenPending={openPending}
         />

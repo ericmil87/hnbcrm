@@ -16,6 +16,7 @@ export const EXCEPTIONS_COPY = {
   external: "Externo",
   remove: "Remover",
   removeAria: "Remover {tipo} de {data} ({escopo})",
+  plural: { closed: "fechamentos", custom: "horários especiais", extra: "dias extras", block: "bloqueios" },
   scope: {
     org: "Toda a agenda",
     archived: "Item arquivado",
@@ -24,7 +25,7 @@ export const EXCEPTIONS_COPY = {
   kinds: {
     closed: { title: "Fechar", hint: "O dia inteiro fica fechado: ninguém marca horário.", label: "Fechado" },
     custom: { title: "Horário especial", hint: "Troca o horário normal só nesses dias, como um sábado mais curto.", label: "Horário especial" },
-    extra: { title: "Dia extra", hint: "Abre um horário a mais, em um dia em que o recurso normalmente não atende.", label: "Dia extra" },
+    extra: { title: "Dia extra", hint: "Soma um horário ao horário normal, também em um dia em que o recurso não atende.", label: "Dia extra" },
     block: { title: "Bloquear intervalo", hint: "Fecha só um trecho do dia, como uma reunião ou a pausa do almoço.", label: "Bloqueio" },
   },
   sheet: {
@@ -42,8 +43,8 @@ export const EXCEPTIONS_COPY = {
     to: "Até",
     onlyOneDay: "Mesmo dia",
     rangesLabel: "Horários",
-    rangesHintCustom: "Só estes horários ficam abertos nesses dias.",
-    rangesHintExtra: "Estes horários se somam ao horário normal.",
+    rangesHintCustom: "Estes horários valem no lugar do horário normal nesses dias.",
+    rangesHintExtra: "Estes horários se somam ao horário normal, em qualquer dia.",
     rangesHintBlock: "Estes horários ficam fechados nesses dias.",
     rangeStart: "Início do horário {n}",
     rangeEnd: "Fim do horário {n}",
@@ -78,7 +79,13 @@ export const EXCEPTIONS_COPY = {
     confirm: { plain: "Remover", anyway: "Remover mesmo assim", sending: "Removendo…" },
     done: "Exceção removida",
     failed: "Não foi possível remover a exceção.",
+    many: "Remove {n} {tipo}",
     stillCovered: "A agenda inteira continua fechada neste dia.",
+    stillCoveredKind: "O fechamento de \u201c{escopo}\u201d continua valendo neste dia.",
+  },
+  warnings: {
+    customExists: "Já existe horário especial neste dia: os horários se somam. Para trocar, remova o atual.",
+    closedFor: "Este dia está fechado para {alvo}: o horário novo não vale enquanto o fechamento existir.",
   },
   errors: {
     kind: "Escolha o que você quer fazer.",

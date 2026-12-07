@@ -6,6 +6,7 @@ import {
   allowedTargets,
   commitLabel,
   draftScope,
+  exceptionWarnings,
   impactName,
   initialDraft,
   MAX_EXCEPTION_DAYS,
@@ -32,10 +33,9 @@ const draft = (over: Partial<ExceptionDraft> = {}): ExceptionDraft => ({
 });
 
 describe("espelho do servidor", () => {
-  it("os limites copiados são os de schedExceptionOps", () => {
-    const src = readFileSync(join(__dirname, "..", "..", "convex", "lib", "schedExceptionOps.ts"), "utf8");
-    expect(src).toContain(`export const MAX_CLOSURE_DAYS = ${MAX_EXCEPTION_DAYS};`);
-    expect(src).toContain(`const MAX_INTERVALS = ${MAX_EXCEPTION_INTERVALS};`);
+  it("os limites vêm das constantes do servidor", () => {
+    expect(MAX_EXCEPTION_DAYS).toBe(60);
+    expect(MAX_EXCEPTION_INTERVALS).toBe(6);
   });
   it("as mensagens de data e intervalos são as do servidor", () => {
     const src = readFileSync(join(__dirname, "..", "..", "convex", "lib", "schedExceptionOps.ts"), "utf8");
@@ -184,5 +184,28 @@ describe("textos", () => {
   });
   it("nenhum texto usa o verbo Agendar", () => {
     expect(JSON.stringify(EXCEPTIONS_COPY)).not.toMatch(/\bagend(ar|e)\b/i);
+  });
+});
+
+describe("exceptionWarnings", () => {
+  const res = [{ _id: "r1", name: "Sala 1" }];
+  const row = (kind: string, over: Record<string, unknown> = {}) => ({ localDate: "2026-12-12", kind, scopeType: "resource", resourceId: "r1", ...over }) as never;
+  const custom = draft({ kind: "custom", from: "2026-12-12", to: "2026-12-12", ranges: [{ start: "09:00", end: "12:00" }] });
+  it("custom onde já há custom: os horários se somam", () => {
+    expect(exceptionWarnings(custom, [row("custom")], res)).toEqual([EXCEPTIONS_COPY.warnings.customExists]);
+  });
+  it("custom ou extra em dia fechado no mesmo nível: não vale", () => {
+    expect(exceptionWarnings(custom, [row("closed")], res)).toEqual(["Este dia está fechado para Sala 1: o horário novo não vale enquanto o fechamento existir."]);
+    expect(exceptionWarnings({ ...custom, kind: "extra" }, [row("closed")], res)).toHaveLength(1);
+  });
+  it("outro recurso, outro dia, outro nível ou outro tipo: sem aviso", () => {
+    expect(exceptionWarnings(custom, [row("custom", { resourceId: "r2" })], res)).toEqual([]);
+    expect(exceptionWarnings(custom, [row("custom", { localDate: "2026-12-13" })], res)).toEqual([]);
+    expect(exceptionWarnings(custom, [row("closed", { scopeType: "org", resourceId: undefined })], res)).toEqual([]);
+    expect(exceptionWarnings({ ...custom, kind: "extra" }, [row("custom")], res)).toEqual([]);
+    expect(exceptionWarnings({ ...custom, kind: "closed" }, [row("custom")], res)).toEqual([]);
+  });
+  it("vale para o período inteiro", () => {
+    expect(exceptionWarnings({ ...custom, to: "2026-12-14" }, [row("custom", { localDate: "2026-12-13" })], res)).toHaveLength(1);
   });
 });

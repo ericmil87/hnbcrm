@@ -8,6 +8,7 @@ import { closureDoneText, isSituationChanged, summarizePreview, type ClosureResu
 import {
   commitLabel,
   draftScope,
+  exceptionWarnings,
   impactName,
   initialDraft,
   reviewSummary,
@@ -20,6 +21,7 @@ import {
   type ExceptionAccess,
   type ExceptionDraft,
 } from "@/lib/agendaExceptions";
+import type { ClosureRow } from "@/lib/agendaClosures";
 import { EXCEPTIONS_COPY } from "@/lib/agendaExceptionsCopy";
 import { VIEWS_COPY } from "@/lib/agendaViewsCopy";
 import { mutationErrorMessage } from "@/lib/errors";
@@ -36,6 +38,8 @@ export interface ExceptionFlowProps {
   today: string;
   resources: readonly ExceptionResourceOption[];
   access: ExceptionAccess;
+  /** Exceções já programadas (para avisar de data e escopo repetidos). */
+  rows?: readonly ClosureRow[];
   /** Andamento do lote (`getClosureRun`) do `runId` informado em `onRunId`; `undefined` = carregando. */
   run: ClosureRunLike | null | undefined;
   onRunId: (runId: string | null) => void;
@@ -52,7 +56,7 @@ type Raw = { status: "loading" } | { status: "error"; message: string; key: stri
  * contagem vista (e `acceptAffected` quando há afetados). "A situação mudou" refaz a prévia e pede nova
  * conferência. Sem mensagem ao cliente. Sem Convex aqui: a `api` vem de fora (`useClosureApi`).
  */
-export function ExceptionFlow({ api, tz, today, resources, access, run, onRunId, onClose, onOpenPending }: ExceptionFlowProps) {
+export function ExceptionFlow({ api, tz, today, resources, access, rows = [], run, onRunId, onClose, onOpenPending }: ExceptionFlowProps) {
   const [draft, setDraft] = useState<ExceptionDraft>(() => initialDraft(today));
   const [step, setStep] = useState<Step>("form");
   const [errors, setErrors] = useState<DraftErrors>({});
@@ -97,6 +101,7 @@ export function ExceptionFlow({ api, tz, today, resources, access, run, onRunId,
 
   const preview: ClosurePreviewState = raw.status !== "loading" && raw.key !== key ? { status: "loading" } : raw;
   const ready = preview.status === "ready" ? preview.result : null;
+  const warnings = exceptionWarnings(draft, rows, resources);
   const name = impactName(targetName(draft, resources), draft.target);
   const impactKind = targetResourceKind(draft, resources);
   const summary = ready ? summarizePreview(ready, { resourceName: name, kind: impactKind, org: draft.target === "org" }) : null;
@@ -139,6 +144,7 @@ export function ExceptionFlow({ api, tz, today, resources, access, run, onRunId,
         access={access}
         resources={resources}
         errors={errors}
+        warnings={warnings}
         onContinue={goReview}
         onCancel={onClose}
       />
@@ -178,6 +184,13 @@ export function ExceptionFlow({ api, tz, today, resources, access, run, onRunId,
         <Lock size={16} className="mt-0.5 shrink-0" aria-hidden="true" />
         {t.noMessage}
       </p>
+      {warnings.length > 0 && (
+        <ul role="status" className="space-y-1 rounded-card border border-semantic-warning/40 bg-semantic-warning/10 px-3 py-2 text-sm text-text-primary">
+          {warnings.map((w) => (
+            <li key={`warning:${w}`}>{w}</li>
+          ))}
+        </ul>
+      )}
       <ClosureImpact
         preview={preview}
         stale={stale}

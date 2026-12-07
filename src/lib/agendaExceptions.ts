@@ -2,20 +2,22 @@
  * Agenda v2: regras PURAS da folha "Nova exceção" (fechar, horário especial, dia extra, bloquear intervalo) e
  * da remoção. Espelha as validações de `convex/lib/schedExceptionOps.ts` (`runChange`/`validateRange`): o
  * servidor continua sendo a barreira e a mensagem dele vence; aqui só se evita pedir o que vai falhar.
- * Limites copiados (conferidos por `agendaExceptions.test.ts`, que lê o arquivo do servidor): 60 dias, 6 intervalos.
+ * Limites (60 dias, 6 intervalos) vêm de `convex/lib/schedConstants.ts`, a mesma fonte do servidor.
  */
 import { validateIntervals } from "../../convex/lib/schedAvailability";
+import { MAX_CLOSURE_DAYS, MAX_EXCEPTION_INTERVALS } from "../../convex/lib/schedConstants";
 import { fillVocab } from "./agendaCopy";
 import { EXCEPTIONS_COPY, type ExceptionKindKey } from "./agendaExceptionsCopy";
 import { diffLocalDays, isValidLocalDate, minutesLabel, parseMinutes, shortDateLabel } from "./agendaZone";
+import type { ClosureRow } from "./agendaClosures";
 import type { ClosureScope } from "@/components/agenda/views/useResourceClosure";
 import type { ResourceKind } from "./agendaTypes";
 import type { ClosureReasonCode } from "./agendaClosure";
 
 const t = EXCEPTIONS_COPY;
 
-export const MAX_EXCEPTION_DAYS = 60;
-export const MAX_EXCEPTION_INTERVALS = 6;
+export const MAX_EXCEPTION_DAYS = MAX_CLOSURE_DAYS;
+export { MAX_EXCEPTION_INTERVALS };
 
 export type ExceptionKind = ExceptionKindKey;
 export const EXCEPTION_KINDS = ["closed", "custom", "extra", "block"] as const satisfies readonly ExceptionKind[];
@@ -207,4 +209,26 @@ export function reviewSummary(draft: ExceptionDraft, resources: ReadonlyArray<{ 
   });
   const ranges = kindNeedsRanges(draft.kind) ? intervalsText(rangesToIntervals(draft.ranges) ?? []) : "";
   return ranges ? `${base} · ${ranges}` : base;
+}
+
+/**
+ * Avisos de quem já tem exceção na mesma data e no mesmo escopo (não bloqueiam): `custom` onde já há `custom` SOMA os
+ * horários (`applyLevel` em `schedAvailability`), e `custom`/`extra` em dia FECHADO no mesmo nível não muda nada.
+ */
+export function exceptionWarnings(
+  draft: ExceptionDraft,
+  rows: ReadonlyArray<Pick<ClosureRow, "localDate" | "kind" | "scopeType" | "resourceId" | "resourceKind">>,
+  resources: ReadonlyArray<{ _id: string; name: string }>
+): string[] {
+  if ((draft.kind !== "custom" && draft.kind !== "extra") || !isValidLocalDate(draft.from) || !isValidLocalDate(draft.to)) return [];
+  if (diffLocalDays(draft.from, draft.to) < 0) return [];
+  const sameScope = (r: (typeof rows)[number]) =>
+    r.scopeType === draft.target && (draft.target === "resource" ? r.resourceId === draft.resourceId : draft.target === "kind" ? r.resourceKind === draft.resourceKind : true);
+  const inRange = rows.filter((r) => r.localDate >= draft.from && r.localDate <= draft.to && sameScope(r));
+  if (draft.target === "resource" && !draft.resourceId) return [];
+  if (draft.target === "kind" && !draft.resourceKind) return [];
+  const out: string[] = [];
+  if (draft.kind === "custom" && inRange.some((r) => r.kind === "custom")) out.push(t.warnings.customExists);
+  if (inRange.some((r) => r.kind === "closed")) out.push(fillVocab(t.warnings.closedFor, { alvo: targetName(draft, resources) }));
+  return out;
 }

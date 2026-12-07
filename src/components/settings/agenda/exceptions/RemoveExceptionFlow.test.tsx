@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { ConvexError } from "convex/values";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ClosureResult } from "@/lib/agendaClosure";
-import { closureRows } from "@/lib/agendaClosures";
+import { closureRows, groupClosureRows } from "@/lib/agendaClosures";
 import { RemoveExceptionFlow, removalScope, type RemoveExceptionApi, type RemoveExceptionFlowProps } from "./RemoveExceptionFlow";
 
 const result = (over: Partial<ClosureResult> = {}): ClosureResult => ({
@@ -37,6 +37,25 @@ describe("removalScope", () => {
     expect(removalScope(row("e1"))).toEqual({ resourceId: "r1", fromLocalDate: "2026-12-12", toLocalDate: "2026-12-12", kind: "extra" });
     expect(removalScope(row("k1"))).toEqual({ resourceKind: "room", fromLocalDate: "2026-12-15", toLocalDate: "2026-12-15", kind: "block" });
     expect(removalScope(row("o1"))).toEqual({ fromLocalDate: "2026-12-14", toLocalDate: "2026-12-14", kind: "closed" });
+  });
+});
+
+describe("RemoveExceptionFlow: linhas irmãs", () => {
+  it("lista tudo o que sai e remove o escopo inteiro do dia", async () => {
+    const two = closureRows(
+      [
+        { _id: "b1", localDate: "2026-12-12", mode: "block", resourceId: "r1", intervals: [{ startMin: 540, endMin: 600 }], source: "manual" },
+        { _id: "b2", localDate: "2026-12-12", mode: "block", resourceId: "r1", intervals: [{ startMin: 720, endMin: 780 }], source: "manual" },
+      ] as never,
+      [{ _id: "r1", name: "Sala 1" }]
+    );
+    const merged = groupClosureRows(two, "2026-12-07")[0].rows[0];
+    const api: RemoveExceptionApi = { previewReopen: vi.fn().mockResolvedValue(result()), reopen: vi.fn().mockResolvedValue(result({ mode: "commit", removed: 2 })) };
+    render(<RemoveExceptionFlow api={api} row={merged} rows={two} tz="America/Sao_Paulo" resourceKind="room" run={undefined} onRunId={vi.fn()} onClose={vi.fn()} onOpenPending={vi.fn()} />);
+    expect(await screen.findByText("Remove 2 bloqueios: 09:00–10:00 e 12:00–13:00")).toBeInTheDocument();
+    await screen.findByText("Nenhum horário marcado é afetado.");
+    fireEvent.click(screen.getByRole("button", { name: "Remover" }));
+    await waitFor(() => expect(api.reopen).toHaveBeenCalledWith(expect.objectContaining({ kind: "block", resourceId: "r1" }), expect.anything()));
   });
 });
 

@@ -3,6 +3,8 @@
  * `listPending`); aqui só se decide o que mostrar: os próximos horários do dia (até um limite), a conta das
  * pendências (para aprovar, sem lugar, sem desfecho) e quando o cartão existe.
  */
+import { isActiveStatus } from "../../convex/lib/schedStatus";
+import type { SchedStatus } from "../../convex/lib/schedStatus";
 import type { OrgModules } from "@/hooks/useOrgModules";
 import { fillVocab } from "./agendaCopy";
 import { proposalExpired, type PendingCapped } from "./agendaPending";
@@ -67,10 +69,14 @@ export interface TodayModel {
   total: number;
 }
 
-/** Próximos horários do dia por início; o que já terminou sai da lista (mas conta no total do dia). */
+/**
+ * Próximos horários do dia por início. Só status ATIVOS (`ACTIVE_STATUSES` do servidor): cancelado, remarcado e
+ * faltou não entram em nada. `completed` é ativo no servidor, mas já foi atendido: conta no dia, não é "próximo".
+ */
 export function todayModel(appointments: readonly TodayAppointment[], now: number, tz: string, limit: number = TODAY_CARD_LIMIT): TodayModel {
-  const sorted = [...appointments].sort((a, b) => a.startTime - b.startTime || (a._id < b._id ? -1 : 1));
-  const upcoming = sorted.filter((a) => a.endTime > now);
+  const active = appointments.filter((a) => isActiveStatus(a.status as SchedStatus));
+  const sorted = [...active].sort((a, b) => a.startTime - b.startTime || (a._id < b._id ? -1 : 1));
+  const upcoming = sorted.filter((a) => a.endTime > now && a.status !== "completed");
   const rows = upcoming.slice(0, limit).map((a): TodayRow => {
     const name = a.contactName?.trim() || a.guestName?.trim() || null;
     return {

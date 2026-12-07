@@ -44,6 +44,22 @@ describe("todayModel", () => {
     expect(m.rows[0].expired).toBe(true);
     expect(todayModel([appt("a", 12, { status: "pending_approval" })], at(10), TZ).rows[0].expired).toBe(false);
   });
+  it("cancelado, remarcado e faltou não aparecem nem contam; atendido conta no dia mas não é próximo; chegou fica", () => {
+    const m = todayModel(
+      [
+        appt("a", 9, { status: "cancelled" }),
+        appt("b", 10, { status: "rescheduled" }),
+        appt("c", 11, { status: "no_show" }),
+        appt("d", 12, { status: "completed" }),
+        appt("e", 13, { status: "checked_in" }),
+      ],
+      at(8),
+      TZ
+    );
+    expect(m.rows.map((r) => r.id)).toEqual(["e"]);
+    expect(m).toMatchObject({ total: 2, upcoming: 1, hidden: 0 });
+    expect(todayModel([appt("a", 9, { status: "cancelled" })], at(8), TZ)).toMatchObject({ total: 0, upcoming: 0 });
+  });
   it("dia sem nada e dia que já acabou são casos diferentes", () => {
     expect(todayModel([], at(10), TZ)).toMatchObject({ total: 0, upcoming: 0 });
     expect(todayModel([appt("a", 8)], at(20), TZ)).toMatchObject({ total: 1, upcoming: 0, rows: [] });

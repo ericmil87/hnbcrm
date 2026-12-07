@@ -6,7 +6,7 @@ import type { ClosureApi, ClosureScope } from "@/components/agenda/views/useReso
 import { Button } from "@/components/ui/Button";
 import { fillVocab } from "@/lib/agendaCopy";
 import { isSituationChanged, reopenNotice, type ClosureResult, type ClosureRunLike } from "@/lib/agendaClosure";
-import { stillCoveredNote, type ClosureRow } from "@/lib/agendaClosures";
+import { removalSummary, stillCoveredNote, type ClosureRow } from "@/lib/agendaClosures";
 import { EXCEPTIONS_COPY } from "@/lib/agendaExceptionsCopy";
 import { VIEWS_COPY } from "@/lib/agendaViewsCopy";
 import { mutationErrorMessage } from "@/lib/errors";
@@ -97,13 +97,17 @@ export function RemoveExceptionFlow({ api, row, rows, tz, resourceKind, run, onR
   const line = fillVocab(t.line, { tipo: row.mode, escopo: row.scope, data: row.dateLabel });
   const withHours = row.intervals ? `${line} · ${row.intervals}` : line;
   const covered = stillCoveredNote(row, rows);
+  const summary = removalSummary(row);
 
   if (committed) {
     const notice = reopenNotice(committed.reason);
     const needsQueue = closureNeedsQueue(committed, run);
     return (
       <div className="space-y-4">
-        <p className="text-sm font-medium text-text-primary">{withHours}</p>
+        <div>
+          <p className="text-sm font-medium text-text-primary">{summary ? line : withHours}</p>
+          {summary && <p className="text-sm text-text-primary">{summary}</p>}
+        </div>
         {notice ? (
           <p role="status" className="text-sm text-semantic-warning">
             {notice}
@@ -133,7 +137,10 @@ export function RemoveExceptionFlow({ api, row, rows, tz, resourceKind, run, onR
   const label = !ready || ready.affected === 0 ? t.confirm.plain : t.confirm.anyway;
   return (
     <div className="space-y-4">
-      <p className="text-sm font-medium text-text-primary">{withHours}</p>
+      <div>
+          <p className="text-sm font-medium text-text-primary">{summary ? line : withHours}</p>
+          {summary && <p className="text-sm text-text-primary">{summary}</p>}
+        </div>
       <p className="flex items-start gap-2 rounded-card bg-surface-sunken px-3 py-2 text-sm text-text-secondary">
         <Lock size={16} className="mt-0.5 shrink-0" aria-hidden="true" />
         {t.assurance}

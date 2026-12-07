@@ -40,6 +40,8 @@ export interface ExceptionFormViewProps {
   resources: readonly ExceptionResourceOption[];
   /** Erros mostrados depois da primeira tentativa de continuar. */
   errors: DraftErrors;
+  /** Já existe exceção na mesma data e escopo (não bloqueia). */
+  warnings?: readonly string[];
   onContinue: () => void;
   onCancel: () => void;
 }
@@ -57,7 +59,7 @@ function rangesHint(kind: ExceptionKind | null): string {
  * recurso ou agenda inteira, conforme a permissão), datas, horários e motivo. Apresentacional: o contêiner
  * (`ExceptionFlow`) guarda o rascunho, valida (`validateDraft`) e pede a prévia.
  */
-export function ExceptionFormView({ draft, onChange, onKindChange, access, resources, errors, onContinue, onCancel }: ExceptionFormViewProps) {
+export function ExceptionFormView({ draft, onChange, onKindChange, access, resources, errors, warnings = [], onContinue, onCancel }: ExceptionFormViewProps) {
   const targets = allowedTargets(access, draft.kind);
   const set = (patch: Partial<ExceptionDraft>) => onChange({ ...draft, ...patch });
   const groups: SelectGroup[] = RESOURCE_KINDS.map((k) => ({
@@ -136,6 +138,14 @@ export function ExceptionFormView({ draft, onChange, onKindChange, access, resou
             )}
           </div>
 
+          {warnings.length > 0 && (
+            <ul role="status" className="space-y-1 rounded-card border border-semantic-warning/40 bg-semantic-warning/10 px-3 py-2 text-sm text-text-primary">
+              {warnings.map((w) => (
+                <li key={`warning:${w}`}>{w}</li>
+              ))}
+            </ul>
+          )}
+
           {kindNeedsRanges(draft.kind) && (
             <div className="space-y-2">
               <p className="text-sm font-medium text-text-primary">{t.rangesLabel}</p>
@@ -147,7 +157,7 @@ export function ExceptionFormView({ draft, onChange, onKindChange, access, resou
                     aria-label={fillVocab(t.rangeStart, { n: i + 1 })}
                     value={r.start}
                     onChange={(e) => setRange(i, { start: e.target.value })}
-                    className="min-h-11 w-32 rounded-field border border-border-strong bg-surface-raised px-2 text-base text-text-primary md:text-sm"
+                    className="min-h-11 min-w-0 flex-1 rounded-field border border-border-strong bg-surface-raised px-2 text-base text-text-primary md:text-sm"
                   />
                   <span className="text-text-muted" aria-hidden="true">
                     às
@@ -157,7 +167,7 @@ export function ExceptionFormView({ draft, onChange, onKindChange, access, resou
                     aria-label={fillVocab(t.rangeEnd, { n: i + 1 })}
                     value={r.end}
                     onChange={(e) => setRange(i, { end: e.target.value })}
-                    className="min-h-11 w-32 rounded-field border border-border-strong bg-surface-raised px-2 text-base text-text-primary md:text-sm"
+                    className="min-h-11 min-w-0 flex-1 rounded-field border border-border-strong bg-surface-raised px-2 text-base text-text-primary md:text-sm"
                   />
                   {draft.ranges.length > 1 && (
                     <Button iconOnly size="sm" variant="ghost" type="button" aria-label={fillVocab(t.rangeRemove, { n: i + 1 })} onClick={() => set({ ranges: draft.ranges.filter((_, idx) => idx !== i) })}>

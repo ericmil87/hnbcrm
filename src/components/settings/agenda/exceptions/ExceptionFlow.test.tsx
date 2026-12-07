@@ -41,7 +41,7 @@ describe("ExceptionFlow: formulário", () => {
     setup();
     expect(screen.getByText("O dia inteiro fica fechado: ninguém marca horário.")).toBeInTheDocument();
     expect(screen.getByText(/Troca o horário normal só nesses dias/)).toBeInTheDocument();
-    expect(screen.getByText(/Abre um horário a mais/)).toBeInTheDocument();
+    expect(screen.getByText(/Soma um horário ao horário normal/)).toBeInTheDocument();
     expect(screen.getByText(/Fecha só um trecho do dia/)).toBeInTheDocument();
     expect(screen.queryByText("Para quem vale")).toBeNull();
     pick("Fechar");
@@ -66,6 +66,26 @@ describe("ExceptionFlow: formulário", () => {
     review();
     expect(screen.getByRole("alert")).toHaveTextContent("O fim do turno precisa ser depois do início");
     expect(api.previewClose).not.toHaveBeenCalled();
+  });
+});
+
+describe("ExceptionFlow: exceção já existente", () => {
+  const rows = [
+    { id: "c", localDate: TODAY, kind: "custom", scopeType: "resource", resourceId: "r1" },
+    { id: "x", localDate: "2026-12-08", kind: "closed", scopeType: "resource", resourceId: "r1" },
+  ] as never;
+  it("avisa que o horário especial se soma ao que já existe", () => {
+    setup({ rows });
+    pick("Horário especial");
+    chooseResource("r1");
+    expect(screen.getByText(/Já existe horário especial neste dia: os horários se somam/)).toBeInTheDocument();
+  });
+  it("avisa que o dia está fechado para o alvo", () => {
+    setup({ rows });
+    pick("Dia extra");
+    chooseResource("r1");
+    fireEvent.change(screen.getByLabelText("De"), { target: { value: "2026-12-08" } });
+    expect(screen.getByText(/Este dia está fechado para Sala 1/)).toBeInTheDocument();
   });
 });
 
