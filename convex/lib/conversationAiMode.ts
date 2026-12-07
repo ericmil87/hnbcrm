@@ -16,7 +16,13 @@ import type { Doc } from "../_generated/dataModel";
 import { modulesOf } from "./orgModules";
 import { effectiveRelation, isOffBusiness, type ContactRelation } from "./contactRelation";
 
-export type ConversationAiMode = "auto" | "suggest" | "off";
+/**
+ * `classify` = atendente em "Só classificar": a IA acompanha e classifica, nunca
+ * responde. Os portões "humanos" (pausa, lead de humano, repasse pendente) NÃO a
+ * derrubam para `off`: o corretor está na conversa o tempo todo, e é por isso que
+ * ela existe (`lib/attendantClassify.ts`, `evaluateEligibility({classifyOnly})`).
+ */
+export type ConversationAiMode = "auto" | "suggest" | "off" | "classify";
 
 export type AiModeOrg = {
   settings?: {
@@ -77,14 +83,14 @@ export function conversationAiMode(input: {
   const cfg = org?.settings?.aiConfig;
   // orgAiActive: enabled + aceite LGPD.
   if (!cfg || cfg.enabled !== true || cfg.lgpdAck === undefined) return "off";
-  if (isAiPaused(conversation.aiPausedUntil, input.now)) return "off";
+  const paused = isAiPaused(conversation.aiPausedUntil, input.now);
 
   // Sala de grupo: aqui só se sabe o "desligado" (flag da org, undefined = OFF).
   // Com a flag ligada o agente de grupo ainda depende do doc do grupo
   // (monitorado, modo menção, aceites) e só responde quando é mencionado: isso
   // a lista não lê. Por isso a linha da lista usa `listAiMode`, que devolve
   // `null` para grupo (sem indicador e fora do filtro de IA).
-  if (conversation.kind === "group") return cfg.groupAgentEnabled === true ? "auto" : "off";
+  if (conversation.kind === "group") return !paused && cfg.groupAgentEnabled === true ? "auto" : "off";
 
   if (cfg.attendantEnabled === false) return "off";
   // PR1: contato fora do comercial (mesma condição 0b de `evaluateEligibility`).
@@ -109,11 +115,18 @@ export function conversationAiMode(input: {
   const agent = pickAttendantFor(input.aiMembers, conversation, lead);
   if (!agent || agent.agentProfile?.kind !== "attendant") return "off";
 
-  if (lead?.handoffState && lead.handoffState.status !== "completed") return "off";
+  // "Só classificar": pausa, repasse pendente e lead de humano não derrubam (o humano
+  // está na conversa); suspeita de robô aberta e opt-out (LGPD) continuam valendo.
+  const classify = agent.agentProfile.mode === "classify";
+  if (!classify) {
+    if (paused) return "off";
+    if (lead?.handoffState && lead.handoffState.status !== "completed") return "off";
+  }
   if (conversation.botSuspicion && conversation.botSuspicion.clearedAt === undefined) return "off";
-  if (lead?.assignedTo !== undefined && lead.assignedTo !== agent._id) return "off";
+  if (!classify && lead?.assignedTo !== undefined && lead.assignedTo !== agent._id) return "off";
   if (contact?.aiOptOut === true) return "off";
 
+  if (classify) return "classify";
   return agent.agentProfile.mode === "autopilot" ? "auto" : "suggest";
 }
 

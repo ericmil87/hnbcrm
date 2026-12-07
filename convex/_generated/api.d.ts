@@ -95,6 +95,7 @@ import type * as lib_asaasCheckout from "../lib/asaasCheckout.js";
 import type * as lib_asaasLifecycle from "../lib/asaasLifecycle.js";
 import type * as lib_attendanceLedger from "../lib/attendanceLedger.js";
 import type * as lib_attendanceUsage from "../lib/attendanceUsage.js";
+import type * as lib_attendantClassify from "../lib/attendantClassify.js";
 import type * as lib_attendantConfigOps from "../lib/attendantConfigOps.js";
 import type * as lib_attendantDraft from "../lib/attendantDraft.js";
 import type * as lib_attendantSeed from "../lib/attendantSeed.js";
@@ -560,6 +561,7 @@ declare const fullApi: ApiFromModules<{
   "lib/asaasLifecycle": typeof lib_asaasLifecycle;
   "lib/attendanceLedger": typeof lib_attendanceLedger;
   "lib/attendanceUsage": typeof lib_attendanceUsage;
+  "lib/attendantClassify": typeof lib_attendantClassify;
   "lib/attendantConfigOps": typeof lib_attendantConfigOps;
   "lib/attendantDraft": typeof lib_attendantDraft;
   "lib/attendantSeed": typeof lib_attendantSeed;

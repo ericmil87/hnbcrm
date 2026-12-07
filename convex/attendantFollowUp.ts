@@ -623,6 +623,10 @@ async function adoptTaskCore(
   ) {
     return { ok: false, reason: "A tarefa precisa estar atribuída a um atendente IA ativo" };
   }
+  // "Só classificar": o atendente não executa follow-up (o `fire` escalaria na hora).
+  if (agent.agentProfile.mode === "classify") {
+    return { ok: false, reason: 'O atendente está em "Só classificar" e não executa follow-ups' };
+  }
 
   // Conversa mais recente NÃO arquivada do lead — a mesma regra de
   // `createHandoffCore`: mandar o follow-up para um arquivo antigo não serve.

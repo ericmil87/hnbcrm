@@ -119,7 +119,7 @@ export async function attendantModeFor(
   db: Db,
   organizationId: Id<"organizations">,
   lead: Doc<"leads"> | null,
-): Promise<"suggest" | "autopilot" | null> {
+): Promise<"suggest" | "autopilot" | "classify" | null> {
   if (lead?.assignedTo) {
     const owner = await db.get(lead.assignedTo);
     if (owner && owner.type === "ai" && owner.agentProfile?.kind === "attendant") return owner.agentProfile.mode;
@@ -491,7 +491,7 @@ export async function runAttendantCopilotWriteTool(
   return {
     status: "ok",
     message:
-      mode === "suggest"
+      mode === "suggest" || mode === "classify"
         ? "Instrução enviada: o Atendente responde como rascunho para você revisar."
         : "Instrução enviada ao Atendente de IA.",
   };

@@ -165,6 +165,7 @@ function scalarBlock(label: string | null, before: string, after: string): strin
 const MODE_LABEL: Record<string, string> = {
   suggest: "Sugestão (a IA prepara rascunhos e você aprova)",
   autopilot: "Automático / autopilot (a IA responde sozinha)",
+  classify: "Só classificar (a IA acompanha a conversa, atualiza o lead e move de etapa; não responde nem deixa rascunho)",
 };
 
 const FOLLOW_MODE_LABEL: Record<string, string> = {
@@ -248,6 +249,9 @@ export function buildConfigPreview(tool: string, before: ConfigSnapshot, after: 
     case "setFollowUpSettings":
       lines.push(head("follow-up automático"));
       lines.push(...scalarBlock(null, followUpsText(before.followUps), followUpsText(after.followUps)));
+      if (before.attendantMode === "classify") {
+        lines.push('Atenção: com o Atendente IA em "Só classificar" o follow-up automático fica desligado, seja qual for esta configuração.');
+      }
       if ((after.followUps as { mode?: string } | null | undefined)?.mode === "send") {
         lines.push(
           before.attendantMode === "autopilot"

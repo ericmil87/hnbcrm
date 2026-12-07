@@ -326,7 +326,9 @@ export { aiConfigValidator };
 const agentProfileValidator = v.object({
   kind: v.union(v.literal("copilot"), v.literal("attendant")),
   // Todo atendente começa em "suggest" (gera rascunho, não auto-envia).
-  mode: v.union(v.literal("suggest"), v.literal("autopilot")),
+  // "classify" ("Só classificar"): o corretor humano conversa, a IA só acompanha,
+  // qualifica e move de etapa — nunca responde nem grava rascunho (lib/attendantClassify.ts).
+  mode: v.union(v.literal("suggest"), v.literal("autopilot"), v.literal("classify")),
   // LEGADO (perf Convex I/O, onda 2): o texto grande mora em `agentProfileTexts`
   // depois da migração; aqui só enquanto `textsMigratedAt` está ausente. Ler e
   // gravar SÓ por `lib/agentProfileTexts.ts` (teste agentTextsPort.test.ts).
@@ -1735,6 +1737,9 @@ const applicationTables = {
     // Meta Messaging F2: último `typing_on` enviado ao Instagram/Messenger
     // (throttle de 5 s por conversa; ausente = nada em andamento).
     metaTypingAt: v.optional(v.number()),
+    // "Só classificar": instante do SNAPSHOT (início da run) da última classificação concluída.
+    // Sem inbound do cliente depois dele o claim pula (`sem_novidade`).
+    lastClassifiedAt: v.optional(v.number()),
     updatedAt: v.number(),
   })
     .index("by_conversation", ["conversationId"])
@@ -3287,6 +3292,9 @@ const applicationTables = {
     // gate do autopilot. Um rascunho de follow-up descartado ("não era para
     // mandar nada") não é rejeição do atendente — contá-lo derrubaria a taxa.
     proactive: v.optional(v.boolean()),
+    // Turno de "Só classificar" (`agentProfile.mode:"classify"`): sem resposta, sem rascunho,
+    // só tools de classificação. Fora das métricas de aceitação do autopilot.
+    classify: v.optional(v.boolean()),
     provider: v.optional(v.string()), // provider efetivo (ex. "opencode-go")
     model: v.optional(v.string()), // id canônico do modelo
     requestCount: v.number(), // nº de chamadas /chat/completions na run

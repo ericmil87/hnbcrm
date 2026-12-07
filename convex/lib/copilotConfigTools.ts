@@ -461,7 +461,9 @@ export async function runConfigCopilotWriteTool(
       break;
     }
     case "setAttendantMode": {
-      if (args.mode !== "suggest" && args.mode !== "autopilot") return { error: 'mode deve ser "suggest" ou "autopilot"' };
+      if (args.mode !== "suggest" && args.mode !== "autopilot" && args.mode !== "classify") {
+        return { error: 'mode deve ser "suggest", "autopilot" ou "classify"' };
+      }
       if (args.mode === "autopilot" && profile!.mode !== "autopilot") {
         const gate = await autopilotGate(ctx, agent!);
         if (!gate.ok) {

@@ -18,6 +18,7 @@
 import { resolveEntityNotifications, resolveRepliedNotifications, draftNotificationAlreadyPending } from "./lib/notificationResolve";
 import { notificationCopy } from "./lib/notificationCopy";
 import { isSupersededByResume, latestReactiveQueueItem } from "./lib/aiStateQueue";
+import { conversationAiMode } from "./lib/conversationAiMode";
 import { matchesHandoffKeyword } from "./lib/handoffKeywords";
 import { insertFileRow } from "./lib/storageUsage";
 import { ConvexError, v } from "convex/values";
@@ -151,6 +152,24 @@ import {
 } from "./lib/leadStageMove";
 import { parseEventEnd, resolveFollowUpSettings } from "./lib/followUpSettings";
 import {
+  CLASSIFY_COMMIT_REFUSED_REASON,
+  CLASSIFY_COUNTS_AS_ATTENDANCE,
+  CLASSIFY_IGNORES_SCHEDULE,
+  CLASSIFY_MAX_ROUNDS,
+  CLASSIFY_MAX_TOKENS,
+  CLASSIFY_NO_NEWS_REASON,
+  buildClassifyFinalInstruction,
+  buildClassifySystemPrompt,
+  classifyDebounceMs,
+  classifyFireAt,
+  classifyToolsFor,
+  closedStageRefusal,
+  diffQualification,
+  hasNewsToClassify,
+  isClassifyTool,
+  pruneUnchangedLeadInfo,
+} from "./lib/attendantClassify";
+import {
   MAX_PENDING_FOLLOW_UPS,
   armFollowUp,
   bumpFollowUpChannelCounter,
@@ -255,6 +274,16 @@ type EligibilityInput = {
   aiReplyCountConversation: number;
   aiReplyCountLastHour: number;
   now: number;
+  /**
+   * Turno de "Só classificar" (`mode:"classify"`): NADA é enviado ao cliente e o
+   * corretor humano está na conversa o tempo todo, então NÃO se aplicam a pausa (4),
+   * o repasse pendente (5), o lead de humano (6), o horário (8, `CLASSIFY_IGNORES_SCHEDULE`),
+   * os tetos de resposta (9), a janela de 24 h (11) e o standby (13). Continuam: grupo,
+   * contato fora do comercial, IA da org, atendente ativo, suspeita de robô aberta (12),
+   * opt-out LGPD (7) e bridge sem aceite (10). Mesma função no enqueue, no claim e na
+   * execução da tool (TOCTOU). Ausente = comportamento de sempre, byte a byte.
+   */
+  classifyOnly?: boolean;
 };
 
 export function evaluateEligibility(input: EligibilityInput): { ok: true } | { ok: false; reason: string } {
@@ -286,12 +315,13 @@ export function evaluateEligibility(input: EligibilityInput): { ok: true } | { o
   if (!agent || agent.status !== "active" || agent.type !== "ai" || profile?.kind !== "attendant") {
     return { ok: false, reason: "sem_atendente" };
   }
+  const classifyOnly = input.classifyOnly === true;
   // 4. conversa não pausada / não assumida por humano
-  if (conversation.aiPausedUntil !== undefined && conversation.aiPausedUntil > now) {
+  if (!classifyOnly && conversation.aiPausedUntil !== undefined && conversation.aiPausedUntil > now) {
     return { ok: false, reason: "ia_pausada" };
   }
   // 5. sem handoff pendente no lead
-  if (lead?.handoffState && lead.handoffState.status !== "completed") {
+  if (!classifyOnly && lead?.handoffState && lead.handoffState.status !== "completed") {
     return { ok: false, reason: "handoff_pendente" };
   }
   // 12 (v0.65, avaliada aqui, logo depois da nº 5, porque é o mesmo episódio:
@@ -306,24 +336,26 @@ export function evaluateEligibility(input: EligibilityInput): { ok: true } | { o
     return { ok: false, reason: "suspeita_de_bot" };
   }
   // 6. lead atribuído ao próprio atendente (ou sem atribuição)
-  if (lead?.assignedTo !== undefined && lead.assignedTo !== agent._id) {
+  if (!classifyOnly && lead?.assignedTo !== undefined && lead.assignedTo !== agent._id) {
     return { ok: false, reason: "lead_de_humano" };
   }
   // 7. opt-out de IA do contato (LGPD art. 18)
   if (contact?.aiOptOut === true) return { ok: false, reason: "opt_out" };
   // 8. dentro do horário de atendimento
-  if (!isWithinSchedule(profile.schedule, now)) return { ok: false, reason: "fora_do_horario" };
+  if (!(classifyOnly && CLASSIFY_IGNORES_SCHEDULE) && !isWithinSchedule(profile.schedule, now)) {
+    return { ok: false, reason: "fora_do_horario" };
+  }
   // 9. tetos de resposta (conversa + janela de 1h — cliente-que-é-bot).
   // 0 = SEM teto (escape hatch de teste, configurável em Configurações → IA):
   // antes 0 travava tudo, e ninguém configura 0 querendo isso — ressignificar é
   // seguro. `undefined` continua caindo nos defaults (20 por conversa, 10/hora).
   const maxPerConversation =
     profile.maxRepliesPerConversation ?? DEFAULT_MAX_REPLIES_PER_CONVERSATION;
-  if (maxPerConversation > 0 && input.aiReplyCountConversation >= maxPerConversation) {
+  if (!classifyOnly && maxPerConversation > 0 && input.aiReplyCountConversation >= maxPerConversation) {
     return { ok: false, reason: "teto_conversa" };
   }
   const maxPerHour = profile.maxRepliesPerHour ?? DEFAULT_MAX_REPLIES_PER_HOUR;
-  if (maxPerHour > 0 && input.aiReplyCountLastHour >= maxPerHour) {
+  if (!classifyOnly && maxPerHour > 0 && input.aiReplyCountLastHour >= maxPerHour) {
     return { ok: false, reason: "teto_hora" };
   }
   // 10. canal bridge exige o aceite de risco org-level VIGENTE (P1). Condição de
@@ -337,7 +369,7 @@ export function evaluateEligibility(input: EligibilityInput): { ok: true } | { o
   // (7 dias quando aberta por anúncio) com margem de 15 min; conversa cujo
   // transporte não resolve é tratada como WhatsApp oficial, exceto conversa
   // instagram/messenger, que fecha (fail-closed; ver `aiWindowClosed`).
-  if (aiWindowClosed(channelProvider, conversation, now)) {
+  if (!classifyOnly && aiWindowClosed(channelProvider, conversation, now)) {
     return { ok: false, reason: "janela_24h" };
   }
   // 13 (Meta Messaging F3, depois da 11). A última inbound chegou em STANDBY:
@@ -345,6 +377,7 @@ export function evaluateEligibility(input: EligibilityInput): { ok: true } | { o
   // Protocol, e responder por cima dele é o que a Meta proíbe. Só humano
   // responde até o cliente escrever fora do standby.
   if (
+    !classifyOnly &&
     (channelProvider === "instagram" || channelProvider === "messenger") &&
     input.lastInboundStandby === true
   ) {
@@ -857,6 +890,9 @@ export const internalEnqueueFromInbound = internalMutation({
     const channelConfig = await resolveConversationChannelConfig(ctx, conversation);
     const agent = await findAttendantForConversation(ctx, org, conversation, lead, channelConfig);
     if (!agent || !lead) return null;
+    // "Só classificar": o humano conversa, a IA só acompanha — sem repasse por palavra-chave,
+    // sem heurística anti-robô, elegibilidade `classifyOnly`, debounce/limite próprios.
+    const classifyMode = agent.agentProfile?.mode === "classify";
 
     // PR1 "Não é cliente": contato fora do comercial sai ANTES da palavra-chave
     // de repasse (o "humano" da mãe não abre repasse) e sem rastro na fila
@@ -867,7 +903,7 @@ export const internalEnqueueFromInbound = internalMutation({
 
     // Caminho DETERMINÍSTICO de opt-out/handoff por palavra-chave — roda antes
     // de qualquer inferência (não depende do modelo obedecer).
-    if (matchesHandoffKeyword(message.content, agent.agentProfile?.handoffKeywords)) {
+    if (!classifyMode && matchesHandoffKeyword(message.content, agent.agentProfile?.handoffKeywords)) {
       // NÃO pausa a conversa: a condição nº 5 da elegibilidade (handoff_pendente)
       // segura a IA enquanto o repasse estiver aberto, e rejeitar o repasse a
       // devolve ao atendimento — pausar aqui era a raiz das pausas órfãs.
@@ -884,8 +920,11 @@ export const internalEnqueueFromInbound = internalMutation({
       return null;
     }
 
-    const counts = await countAiReplies(ctx, conversation._id, now);
-    const lastInboundStandby = await lastInboundIsStandby(ctx, conversation, transportOf(channelConfig));
+    // Classify não envia nada: tetos de resposta e standby não se aplicam (nem a leitura deles).
+    const counts = classifyMode ? { total: 0, lastHour: 0 } : await countAiReplies(ctx, conversation._id, now);
+    const lastInboundStandby = classifyMode
+      ? false
+      : await lastInboundIsStandby(ctx, conversation, transportOf(channelConfig));
     const eligibility = evaluateEligibility({
       org,
       agent,
@@ -897,6 +936,7 @@ export const internalEnqueueFromInbound = internalMutation({
       aiReplyCountConversation: counts.total,
       aiReplyCountLastHour: counts.lastHour,
       now,
+      ...(classifyMode ? { classifyOnly: true } : {}),
     });
     if (!eligibility.ok) {
       // v4.2: o skip deixa RASTRO (item "skipped" com a razão) — o inbox mostra
@@ -926,7 +966,7 @@ export const internalEnqueueFromInbound = internalMutation({
     // elegibilidade já segura e deixa o rastro abaixo). `sinceAt` = o instante
     // em que um humano limpou a suspeita: os contadores recomeçam dali.
     const botGuard = resolveBotGuardSettings(agent.agentProfile);
-    if (botGuard.enabled && !hasActiveBotSuspicion(conversation)) {
+    if (!classifyMode && botGuard.enabled && !hasActiveBotSuspicion(conversation)) {
       const recent = await ctx.db
         .query("messages")
         .withIndex("by_conversation_and_created", (q) => q.eq("conversationId", conversation._id))
@@ -968,8 +1008,9 @@ export const internalEnqueueFromInbound = internalMutation({
     // Janela de agrupamento configurável por atendente: cada inbound novo empurra
     // o slot, então quem digita fragmentado ("Oi" / "tudo" / "bem?") recebe UMA
     // resposta no fim da rajada em vez de uma por fragmento.
-    const debounceMs =
-      (agent.agentProfile?.messageDebounceSeconds ?? DEFAULT_DEBOUNCE_SECONDS) * 1_000;
+    const debounceMs = classifyMode
+      ? classifyDebounceMs(agent.agentProfile?.messageDebounceSeconds, DEFAULT_DEBOUNCE_SECONDS)
+      : (agent.agentProfile?.messageDebounceSeconds ?? DEFAULT_DEBOUNCE_SECONDS) * 1_000;
 
     // Coalescing: item pendente para a mesma conversa só empurra o debounce.
     const pending = await ctx.db
@@ -985,12 +1026,16 @@ export const internalEnqueueFromInbound = internalMutation({
       // um turno normal e o follow-up volta para `scheduled`, na MESMA
       // transação (senão haveria uma janela em que nenhum dos dois existe).
       await yieldFollowUpItemToReactiveTurn(ctx, pending, now);
+      // Classify: o empurrão nunca passa de `createdAt` do item + 10 min.
+      const fireAt = classifyMode
+        ? classifyFireAt({ now, debounceMs, itemCreatedAt: pending.createdAt })
+        : now + debounceMs;
       await ctx.db.patch(pending._id, {
         triggerMessageId: args.messageId,
-        nextAttemptAt: now + debounceMs,
+        nextAttemptAt: fireAt,
         updatedAt: now,
       });
-      await ctx.scheduler.runAfter(debounceMs, internal.attendant.internalProcessQueueItem, {
+      await ctx.scheduler.runAfter(Math.max(0, fireAt - now), internal.attendant.internalProcessQueueItem, {
         queueItemId: pending._id,
       });
       return null;
@@ -1413,8 +1458,18 @@ export const internalClaimForProcessing = internalMutation({
       }
     }
 
-    const counts = await countAiReplies(ctx, conversation._id, now);
-    const lastInboundStandby = await lastInboundIsStandby(ctx, conversation, transportOf(channelConfig));
+    // "Só classificar" (`mode:"classify"`): o item do INBOUND do cliente vira um turno de classificação
+    // (sem resposta, sem rascunho); itens de origem humana (coach/return_to_ai) e follow-up seguem o
+    // fluxo normal, mas SEMPRE como rascunho (`forceSuggest`). Valor lido AQUI, no claim (TOCTOU:
+    // trocar o modo no meio da espera vale a partir deste instante).
+    const profileClassify = agent?.agentProfile?.mode === "classify";
+    const classifyTurn = profileClassify && item.origin === undefined;
+    const counts = classifyTurn
+      ? { total: 0, lastHour: 0 }
+      : await countAiReplies(ctx, conversation._id, now);
+    const lastInboundStandby = classifyTurn
+      ? false
+      : await lastInboundIsStandby(ctx, conversation, transportOf(channelConfig));
     const eligibility = evaluateEligibility({
       org,
       agent,
@@ -1426,6 +1481,7 @@ export const internalClaimForProcessing = internalMutation({
       aiReplyCountConversation: counts.total,
       aiReplyCountLastHour: counts.lastHour,
       now,
+      ...(classifyTurn ? { classifyOnly: true } : {}),
     });
     // Itens INICIADOS POR HUMANO (coaching/devolução) atravessam só os holds
     // "humanos": pausa, lead atribuído a humano e repasse pendente existem para
@@ -1503,6 +1559,21 @@ export const internalClaimForProcessing = internalMutation({
         await releaseFollowUpFromQueue(ctx, item, effectiveReason);
         return { kind: "skip" as const, reason: effectiveReason };
       }
+    }
+
+    // Classify: "não reclassifique quando nada mudou". `lastClassifiedAt` (conversationRuntime) é o
+    // instante do snapshot da última classificação concluída; sem inbound do cliente depois dele
+    // não há o que classificar (re-run da action, inbound duplicado, item velho).
+    const classifyRuntime = classifyTurn ? await getRuntime(ctx, conversation._id) : undefined;
+    if (
+      classifyTurn &&
+      !hasNewsToClassify({
+        lastClassifiedAt: classifyRuntime?.lastClassifiedAt,
+        lastInboundAt: conversation.lastInboundAt,
+      })
+    ) {
+      await ctx.db.patch(item._id, { status: "skipped", error: CLASSIFY_NO_NEWS_REASON, updatedAt: now });
+      return { kind: "skip" as const, reason: CLASSIFY_NO_NEWS_REASON };
     }
 
     // Regeneração: se o rascunho de origem já foi revisado enquanto o item
@@ -1597,6 +1668,8 @@ export const internalClaimForProcessing = internalMutation({
       lead,
       conversation,
       now,
+      // Classify: nenhum repasse `ai_budget`; estouro vira item `skipped`.
+      ...(classifyTurn ? { classifyOnly: true } : {}),
     });
     if (budgetGate.skipReason) {
       await ctx.db.patch(item._id, { status: "skipped", error: budgetGate.skipReason, updatedAt: now });
@@ -1626,7 +1699,7 @@ export const internalClaimForProcessing = internalMutation({
     // Lock/lease por conversa (fase 4b: em `conversationRuntime`): o claim lê
     // a linha — ou a ausência dela, pelo índice — e escreve nela na MESMA
     // transação; claims concorrentes colidem no OCC e só um commita.
-    const runtime = await getRuntime(ctx, conversation._id);
+    const runtime = classifyTurn ? classifyRuntime! : await getRuntime(ctx, conversation._id);
     const lock = runtime?.aiTurnLock;
     if (lock && lock.leaseUntil > now) {
       const delayMs = Math.max(lock.leaseUntil - now, 1_000);
@@ -1657,23 +1730,30 @@ export const internalClaimForProcessing = internalMutation({
       // Run PROATIVA: fica fora do gate do autopilot (um rascunho de follow-up
       // descartado não é a IA errando uma resposta a cliente).
       ...(isFollowUpTurn ? { proactive: true } : {}),
-      model:
-        agent!.agentProfile?.model ??
-        org!.settings.aiConfig?.providerConfig?.models.attendant ??
-        DEFAULT_MODELS.attendant,
+      // Turno de classificação: fora das métricas do autopilot (`computeAcceptanceMetrics`).
+      ...(classifyTurn ? { classify: true } : {}),
+      // Classify usa o modelo de CLASSIFICAÇÃO (barato), nunca `profile.model` (modelo de conversa).
+      model: classifyTurn
+        ? (org!.settings.aiConfig?.providerConfig?.models.classify ?? DEFAULT_MODELS.classify)
+        : (agent!.agentProfile?.model ??
+          org!.settings.aiConfig?.providerConfig?.models.attendant ??
+          DEFAULT_MODELS.attendant),
       requestCount: 0,
       startedAt: now,
     });
-    // Conversa conta no mês; teto em R$ em `block` abre o repasse `ai_budget`.
-    await onAttendantRunStarted(ctx, {
-      gate: budgetGate,
-      item,
-      org: org!,
-      agent: agent!,
-      lead: lead!,
-      conversationId: conversation._id,
-      now,
-    });
+    // Conversa conta no mês; teto em R$ em `block` abre o repasse `ai_budget`. Classify nunca abre repasse
+    // (o gate já devolveu `skipReason` nos casos de teto/franquia).
+    if (!classifyTurn) {
+      await onAttendantRunStarted(ctx, {
+        gate: budgetGate,
+        item,
+        org: org!,
+        agent: agent!,
+        lead: lead!,
+        conversationId: conversation._id,
+        now,
+      });
+    }
 
     // Snapshot de contexto POR INJEÇÃO (nada de tools de listagem): histórico
     // sem notas internas (nota humana não pode vazar pro cliente), lead/contato
@@ -1773,8 +1853,16 @@ export const internalClaimForProcessing = internalMutation({
         agentMemberId: agent!._id,
         agentName: agent!.name,
         mode: profile.mode,
-        model:
-          profile.model ?? providerConfig?.models.attendant ?? DEFAULT_MODELS.attendant,
+        // Turno de classificação (`mode:"classify"` + inbound): o runtime desvia ANTES do laço de resposta.
+        ...(classifyTurn
+          ? {
+              classifyOnly: true,
+              classifyQualifiedRule: classifyQualifiedRuleOf(profile, stages),
+            }
+          : {}),
+        model: classifyTurn
+          ? (providerConfig?.models.classify ?? DEFAULT_MODELS.classify)
+          : (profile.model ?? providerConfig?.models.attendant ?? DEFAULT_MODELS.attendant),
         strictZdr: providerConfig?.strictZdr === true,
         providerConfig: providerConfig ?? null,
         maxToolCalls: profile.maxToolCallsPerRun ?? DEFAULT_MAX_TOOL_CALLS,
@@ -1864,6 +1952,8 @@ export const internalClaimForProcessing = internalMutation({
         // vira rascunho no inbox (que é o default do produto, D1).
         // Teto de gastos em R$ estourado em `block` (v0.69): rascunho até virar o mês.
         forceSuggest:
+          // Classify nunca envia: tudo que não é o turno de classificação (coach, devolução, follow-up) é rascunho.
+          profileClassify ||
           item.origin === "coach" ||
           // D23 (0.77.2): an instruction asked from the Telegram bot always becomes a DRAFT,
           // even with the attendant in autopilot — the member sees it (countdown in automatic
@@ -1889,6 +1979,18 @@ export const internalClaimForProcessing = internalMutation({
     };
   },
 });
+
+/** Regra determinística da org para o prompt do classify (a etapa precisa ser do funil do lead). */
+function classifyQualifiedRuleOf(
+  profile: NonNullable<Doc<"teamMembers">["agentProfile"]>,
+  stages: Doc<"stages">[]
+): { stageName: string; threshold: number } | null {
+  const id = profile.pipelineConfig?.qualifiedStageId;
+  if (!id) return null;
+  const stage = stages.find((s) => s._id === id);
+  if (!stage) return null;
+  return { stageName: stage.name, threshold: profile.pipelineConfig?.qualifyThreshold ?? 3 };
+}
 
 /**
  * Resposta em áudio (P4.1): `null` com a voz desligada na org (ausente =
@@ -2319,6 +2421,32 @@ function bookingApprovalErrorMessage(code: string): string {
       return "A oferta de horário não vale mais. Gere uma nova resposta para o cliente.";
     default:
       return "Não foi possível registrar o horário. Gere uma nova resposta ou assuma a conversa.";
+  }
+}
+
+/** Valor de um campo a capturar validado contra a `fieldDefinition` (tipo e opções); `undefined` = recusado. */
+function coerceCaptureFieldValue(def: Doc<"fieldDefinitions">, raw: unknown): unknown {
+  switch (def.type) {
+    case "text":
+      return typeof raw === "string" ? raw.trim().slice(0, 500) : undefined;
+    case "number":
+      return typeof raw === "number" && isFinite(raw) ? raw : undefined;
+    case "boolean":
+      return typeof raw === "boolean" ? raw : undefined;
+    case "date":
+      return typeof raw === "number" && isFinite(raw)
+        ? raw
+        : typeof raw === "string" && !isNaN(Date.parse(raw))
+          ? Date.parse(raw)
+          : undefined;
+    case "select":
+      return typeof raw === "string" && (def.options ?? []).includes(raw) ? raw : undefined;
+    case "multiselect":
+      return Array.isArray(raw) && raw.every((o) => typeof o === "string" && (def.options ?? []).includes(o))
+        ? raw
+        : undefined;
+    default:
+      return undefined;
   }
 }
 
@@ -2829,37 +2957,7 @@ export async function executeAttendantToolCore(
             )
             .first();
           if (!def || (def.entityType !== undefined && def.entityType !== "lead")) continue;
-          let value: unknown;
-          switch (def.type) {
-            case "text":
-              value = typeof raw === "string" ? raw.trim().slice(0, 500) : undefined;
-              break;
-            case "number":
-              value = typeof raw === "number" && isFinite(raw) ? raw : undefined;
-              break;
-            case "boolean":
-              value = typeof raw === "boolean" ? raw : undefined;
-              break;
-            case "date":
-              value =
-                typeof raw === "number" && isFinite(raw)
-                  ? raw
-                  : typeof raw === "string" && !isNaN(Date.parse(raw))
-                    ? Date.parse(raw)
-                    : undefined;
-              break;
-            case "select":
-              value =
-                typeof raw === "string" && (def.options ?? []).includes(raw) ? raw : undefined;
-              break;
-            case "multiselect":
-              value =
-                Array.isArray(raw) &&
-                raw.every((o) => typeof o === "string" && (def.options ?? []).includes(o))
-                  ? raw
-                  : undefined;
-              break;
-          }
+          const value = coerceCaptureFieldValue(def, raw);
           if (value !== undefined && (typeof value !== "string" || value !== "")) {
             customPatch[key] = value;
             updated.push(def.name);
@@ -2975,6 +3073,252 @@ export const internalPreviewFollowUpSchedule = internalQuery({
   },
 });
 
+/**
+ * Execução de uma tool no turno de "Só classificar" (`classifyOnly`). Tudo na MESMA transação:
+ * posse do lock da run, elegibilidade `classifyOnly` re-checada (IA desligada, contato marcado
+ * fora do comercial, opt-out, plano em modo leitura e modo trocado no meio da run abortam),
+ * allowlist de tools (o modelo pode emitir qualquer nome), `title` ignorado, etapa ganho/perdido
+ * recusada e NENHUMA escrita quando nada mudou. Devolve `{abort}` quando o turno inteiro deve parar.
+ * Só neste modo `qualifyThisLead` grava audit + webhook e `updateThisLeadInfo` emite `lead.updated`.
+ */
+export async function executeClassifyToolCore(
+  ctx: MutationCtx,
+  args: AttendantToolExecArgs & { runId: string }
+): Promise<Record<string, unknown>> {
+  if (!isClassifyTool(args.name)) {
+    return { error: `Ferramenta indisponível neste atendimento: ${args.name}` };
+  }
+  const spec = toolSpecByName(args.name);
+  if (!spec || spec.audience !== "attendant") return { error: `Tool desconhecida: ${args.name}` };
+  const now = args.now ?? Date.now();
+
+  const conversation = await ctx.db.get(args.conversationId);
+  if (!conversation || conversation.organizationId !== args.organizationId) {
+    return { error: "Conversa fora do escopo", abort: "conversa_removida" };
+  }
+  if (!(await ownsAiTurnLock(ctx, conversation._id, args.runId))) {
+    return { error: "A classificação perdeu a vez", abort: "lock_perdido" };
+  }
+  const org = await ctx.db.get(conversation.organizationId);
+  const agentDoc = await ctx.db.get(args.agentMemberId);
+  const lead = await getLeadRef(ctx.db, conversation.leadId);
+  if (!lead || lead._id !== args.leadId || lead.organizationId !== args.organizationId) {
+    return { error: "Lead fora do escopo", abort: "escopo_divergente" };
+  }
+  if (agentDoc?.agentProfile?.mode !== "classify") {
+    return { error: "O modo do atendente mudou", abort: "modo_alterado" };
+  }
+  if (!resolveEntitlements(org!, now).aiAllowed) {
+    return { error: "Plano em modo leitura", abort: "plano_inativo" };
+  }
+  const contact = lead.contactId ? await ctx.db.get(lead.contactId) : null;
+  const channelConfig = await resolveConversationChannelConfig(ctx, conversation);
+  const eligibility = evaluateEligibility({
+    org,
+    agent: agentDoc,
+    conversation,
+    lead,
+    contact,
+    channelProvider: transportOf(channelConfig),
+    aiReplyCountConversation: 0,
+    aiReplyCountLastHour: 0,
+    now,
+    classifyOnly: true,
+  });
+  if (!eligibility.ok) return { error: "A classificação não está mais liberada", abort: eligibility.reason };
+
+  const agent = await assertAgentCan(ctx, args.agentMemberId, spec.permission.category, spec.permission.level, lead);
+  let parsed: Record<string, unknown>;
+  try {
+    parsed = JSON.parse(args.argsJson || "{}");
+  } catch {
+    return { error: "Argumentos inválidos" };
+  }
+
+  switch (args.name) {
+    case "moveThisLead": {
+      if (agent.agentProfile?.pipelineConfig?.allowMoveStages === false) {
+        return { error: "Movimentação de estágios está desativada para este atendente" };
+      }
+      const stageName = typeof parsed.stageName === "string" ? parsed.stageName : "";
+      const stages = await ctx.db
+        .query("stages")
+        .withIndex("by_board_and_order", (q) => q.eq("boardId", lead.boardId))
+        .collect();
+      const target = stages.find((s) => s.name.toLowerCase() === stageName.toLowerCase().trim());
+      if (!target) return { error: `Estágio "${stageName}" não existe neste funil` };
+      if (target._id === lead.stageId) {
+        return projectToolResult(spec, { status: "ja_estava", stageName: target.name });
+      }
+      const refusal = closedStageRefusal(target);
+      if (refusal) return { error: refusal };
+      const oldStage = stages.find((s) => s._id === lead.stageId);
+      await moveLeadToStageCore(ctx, {
+        lead,
+        newStage: target,
+        newStageId: target._id,
+        actor: { type: "ai", memberId: agent._id },
+        metadata: { via: "attendant_classify" },
+        auditDescription: `Moveu o lead '${lead.title}' de '${oldStage?.name}' para '${target.name}' (atendente IA, só classificar)`,
+        activityContent: `Movido de "${oldStage?.name ?? "?"}" para "${target.name}" pelo atendente IA (só classificar)`,
+        now,
+      });
+      return projectToolResult(spec, { status: "movido", stageName: target.name });
+    }
+
+    case "qualifyThisLead": {
+      const diff = diffQualification(lead.qualification, parsed);
+      if (!diff.changed) return projectToolResult(spec, { status: "sem_mudanca", score: diff.score });
+      const qualification = { ...diff.next, score: diff.score };
+      await ctx.db.patch(lead._id, { qualification, lastActivityAt: now, updatedAt: now });
+      await ctx.db.insert("activities", {
+        organizationId: args.organizationId,
+        leadId: lead._id,
+        type: "qualification_update",
+        actorId: agent._id,
+        actorType: "ai",
+        content: `Qualificação BANT atualizada pelo atendente IA (${diff.score}/4)`,
+        metadata: { qualification, via: "attendant_classify" },
+        createdAt: now,
+      });
+      await ctx.db.insert("auditLogs", {
+        organizationId: args.organizationId,
+        entityType: "lead",
+        entityId: lead._id,
+        action: "update",
+        actorId: agent._id,
+        actorType: "ai",
+        changes: {
+          before: { qualification: lead.qualification ?? null },
+          after: { qualification },
+        },
+        metadata: { title: lead.title, updatedFields: ["qualificação"], via: "attendant_classify" },
+        description: `Atualizou a qualificação do lead '${lead.title}' (BANT ${diff.score}/4) — atendente IA, só classificar`,
+        severity: "low",
+        createdAt: now,
+      });
+      await scheduleWebhookEvent(ctx, {
+        organizationId: args.organizationId,
+        event: "lead.qualification_updated",
+        payload: { leadId: lead._id, qualification },
+      });
+
+      // Mesma regra determinística da org do modo normal (`qualifiedStageId`/`qualifyThreshold`),
+      // sem mover para etapa de ganho/perdido (política do classify).
+      const pipeline = agent.agentProfile?.pipelineConfig;
+      const threshold = pipeline?.qualifyThreshold ?? 3;
+      let movedTo: string | null = null;
+      if (pipeline?.qualifiedStageId && diff.score >= threshold) {
+        const target = await ctx.db.get(pipeline.qualifiedStageId);
+        if (
+          target &&
+          target.boardId === lead.boardId &&
+          target._id !== lead.stageId &&
+          closedStageRefusal(target) === null
+        ) {
+          await moveLeadToStageCore(ctx, {
+            lead,
+            newStage: target,
+            newStageId: target._id,
+            actor: { type: "ai", memberId: agent._id },
+            metadata: { via: "attendant_qualification_rule", rule: "qualification", score: diff.score, threshold, classify: true },
+            auditDescription: `Moveu o lead '${lead.title}' para '${target.name}' por regra de qualificação (BANT ${diff.score}/4 ≥ ${threshold})`,
+            activityContent: `Movido para "${target.name}" por regra de qualificação (BANT ${diff.score}/4)`,
+            now,
+          });
+          movedTo = target.name;
+        }
+      }
+      return projectToolResult(spec, { status: "qualificado", score: diff.score, ...(movedTo ? { movedTo } : {}) });
+    }
+
+    case "updateThisLeadInfo": {
+      // `title` é do corretor: ignorado neste modo (nem consta no schema da tool oferecida).
+      const wanted: { value?: number; temperature?: string; customFields?: Record<string, unknown> } = {};
+      if (typeof parsed.value === "number" && isFinite(parsed.value) && parsed.value >= 0) wanted.value = parsed.value;
+      if (typeof parsed.temperature === "string" && ["cold", "warm", "hot"].includes(parsed.temperature)) {
+        wanted.temperature = parsed.temperature;
+      }
+      const allowedKeys = agent.agentProfile?.pipelineConfig?.captureFields ?? [];
+      const rawFields =
+        parsed.fields && typeof parsed.fields === "object" && !Array.isArray(parsed.fields)
+          ? (parsed.fields as Record<string, unknown>)
+          : {};
+      const customPatch: Record<string, unknown> = {};
+      const labels: Record<string, string> = {};
+      for (const [key, raw] of Object.entries(rawFields)) {
+        if (!allowedKeys.includes(key)) continue;
+        const def = await ctx.db
+          .query("fieldDefinitions")
+          .withIndex("by_organization_and_key", (q) => q.eq("organizationId", args.organizationId).eq("key", key))
+          .first();
+        if (!def || (def.entityType !== undefined && def.entityType !== "lead")) continue;
+        const value = coerceCaptureFieldValue(def, raw);
+        if (value !== undefined && (typeof value !== "string" || value !== "")) {
+          customPatch[key] = value;
+          labels[key] = def.name;
+        }
+      }
+      if (Object.keys(customPatch).length > 0) wanted.customFields = customPatch;
+      if (wanted.value === undefined && wanted.temperature === undefined && !wanted.customFields) {
+        return { error: "Nada válido para atualizar (confira chaves e opções listadas)" };
+      }
+      const delta = pruneUnchangedLeadInfo(lead, wanted);
+      if (delta.changed.length === 0) return projectToolResult(spec, { status: "sem_mudanca", updated: [] });
+      const updated = delta.changed.map((c) => labels[c] ?? c);
+      const leadPatch: Record<string, unknown> = {};
+      if (delta.value !== undefined) leadPatch.value = delta.value;
+      if (delta.temperature !== undefined) leadPatch.temperature = delta.temperature;
+      if (delta.customFields) leadPatch.customFields = { ...lead.customFields, ...delta.customFields };
+      await ctx.db.patch(lead._id, { ...leadPatch, lastActivityAt: now, updatedAt: now });
+      const before: Record<string, unknown> = {};
+      if (delta.value !== undefined) before.value = lead.value ?? null;
+      if (delta.temperature !== undefined) before.temperature = lead.temperature ?? null;
+      if (delta.customFields) {
+        before.customFields = Object.fromEntries(
+          Object.keys(delta.customFields).map((k) => [k, lead.customFields?.[k] ?? null])
+        );
+      }
+      const changes: Record<string, unknown> = {};
+      if (delta.value !== undefined) changes.value = delta.value;
+      if (delta.temperature !== undefined) changes.temperature = delta.temperature;
+      if (delta.customFields) changes.customFields = delta.customFields;
+      await ctx.db.insert("activities", {
+        organizationId: args.organizationId,
+        leadId: lead._id,
+        type: "note",
+        actorId: agent._id,
+        actorType: "ai",
+        content: `Atendente IA atualizou dados do lead: ${updated.join(", ")}`,
+        metadata: { updatedFields: updated, via: "attendant_classify" },
+        createdAt: now,
+      });
+      await ctx.db.insert("auditLogs", {
+        organizationId: args.organizationId,
+        entityType: "lead",
+        entityId: lead._id,
+        action: "update",
+        actorId: agent._id,
+        actorType: "ai",
+        changes: { before, after: changes },
+        metadata: { title: lead.title, updatedFields: updated, via: "attendant_classify" },
+        description: `Atualizou dados do lead '${lead.title}' (${updated.join(", ")}) — atendente IA, só classificar`,
+        severity: "low",
+        createdAt: now,
+      });
+      await scheduleWebhookEvent(ctx, {
+        organizationId: args.organizationId,
+        event: "lead.updated",
+        payload: { leadId: lead._id, changes },
+      });
+      return projectToolResult(spec, { status: "atualizado", updated });
+    }
+
+    default:
+      return { error: `Tool não executável aqui: ${args.name}` };
+  }
+}
+
 export const internalExecuteAttendantTool = internalMutation({
   args: {
     name: v.string(),
@@ -2987,9 +3331,20 @@ export const internalExecuteAttendantTool = internalMutation({
     followUpId: v.optional(v.id("aiFollowUps")),
     // Início da run — congela a lista numerada que o modelo viu.
     turnStartedAt: v.optional(v.number()),
+    // Turno de "Só classificar": allowlist + elegibilidade `classifyOnly` + posse do lock (`runId`) na mesma transação.
+    classifyOnly: v.optional(v.boolean()),
+    runId: v.optional(v.string()),
   },
   returns: v.any(),
-  handler: async (ctx, args) => executeAttendantToolCore(ctx, args),
+  handler: async (ctx, args) => {
+    const { classifyOnly, runId, ...core } = args;
+    if (classifyOnly === true) {
+      // Sem `runId` não há como provar a posse do lock: recusa (fail-closed).
+      if (!runId) return { error: "Execução sem identificação da run", abort: "lock_perdido" };
+      return await executeClassifyToolCore(ctx, { ...core, runId });
+    }
+    return await executeAttendantToolCore(ctx, core);
+  },
 });
 
 // ── Commits transacionais (a única porta de saída de resposta) ──
@@ -3057,6 +3412,10 @@ export const internalCommitAiReply = internalMutation({
 
     const org = await ctx.db.get(conversation.organizationId);
     const agent = await ctx.db.get(args.agentMemberId);
+    // "Só classificar": este commit é a porta que ENVIA ao cliente e nunca abre em perfil classify.
+    if (agent?.agentProfile?.mode === "classify") {
+      return { committed: false as const, reason: CLASSIFY_COMMIT_REFUSED_REASON };
+    }
     const lead = await getLeadRef(ctx.db, conversation.leadId);
     const contact = lead?.contactId ? await ctx.db.get(lead.contactId) : null;
     // Mesmo helper do enqueue — o re-check do commit enxerga o MESMO canal
@@ -3370,6 +3729,17 @@ export const internalCommitAiSuggestion = internalMutation({
     if (!(await ownsAiTurnLock(ctx, conversation._id, args.runId))) {
       return { committed: false as const, reason: "lock_perdido" };
     }
+    // "Só classificar": a IA nunca grava rascunho por conta própria. Rascunho PEDIDO por humano
+    // (coach, devolver à IA) e follow-up continuam permitidos; o item de INBOUND não.
+    {
+      const classifyAgent = await ctx.db.get(args.agentMemberId);
+      if (classifyAgent?.agentProfile?.mode === "classify") {
+        const classifyItem = await ctx.db.get(args.queueItemId);
+        if (!classifyItem || classifyItem.origin === undefined) {
+          return { committed: false as const, reason: CLASSIFY_COMMIT_REFUSED_REASON };
+        }
+      }
+    }
     // Humano assumiu durante a geração? Rascunho vira ruído — descarta. Exceto
     // no coaching: a conversa costuma ESTAR pausada (humano no volante) e o
     // rascunho é justamente o que ele pediu.
@@ -3570,6 +3940,8 @@ export const internalRecordQueueFailure = internalMutation({
     runId: v.string(),
     agentRunId: v.optional(v.id("agentRuns")),
     error: v.string(),
+    // "Só classificar": falha só registra na run/fila (retries normais); NUNCA abre o repasse `ai_failure`.
+    suppressHandoff: v.optional(v.boolean()),
   },
   returns: v.union(v.object({ retryInMs: v.number() }), v.null()),
   handler: async (ctx, args) => {
@@ -3617,7 +3989,7 @@ export const internalRecordQueueFailure = internalMutation({
     const lead = conversation ? await getLeadRef(ctx.db, conversation.leadId) : null;
     // Item iniciado por humano (coach/devolução) não escala para repasse: quem
     // pediu JÁ está na conversa — o erro aparece no estado da IA do inbox.
-    if (lead && item.origin === undefined) {
+    if (lead && item.origin === undefined && args.suppressHandoff !== true) {
       await createHandoffCore(ctx, {
         leadId: lead._id,
         conversationId: args.conversationId,
@@ -3710,7 +4082,11 @@ type RunContext = {
   contactId: Id<"contacts"> | null;
   agentMemberId: Id<"teamMembers">;
   agentName: string;
-  mode: "suggest" | "autopilot";
+  mode: "suggest" | "autopilot" | "classify";
+  /** Turno de "Só classificar": o runtime desvia para `runClassifyTurn` e RETORNA antes do laço de resposta. */
+  classifyOnly?: boolean;
+  /** Regra automática da org (`qualifiedStageId`/`qualifyThreshold`) para o prompt do classify. */
+  classifyQualifiedRule?: { stageName: string; threshold: number } | null;
   model: string;
   strictZdr: boolean;
   providerConfig: OrgProviderConfig | null;
@@ -4099,6 +4475,286 @@ function buildAttendantSystemPrompt(context: PromptContext): string {
     .join("\n\n");
 }
 
+/**
+ * Fecha um turno de classificação com sucesso: confere o lock e a elegibilidade `classifyOnly` DE NOVO,
+ * grava `lastClassifiedAt` (instante do snapshot da run), marca o item `done`, registra o atendimento
+ * no livro pelo MESMO wrapper dos dois commits (`recordCommittedAttendance`, quando
+ * `CLASSIFY_COUNTS_AS_ATTENDANCE`) e solta o lock. Nada é enviado nem gravado como rascunho/nota.
+ */
+export const internalFinishClassifyTurn = internalMutation({
+  args: {
+    queueItemId: v.id("aiReplyQueue"),
+    conversationId: v.id("conversations"),
+    agentMemberId: v.id("teamMembers"),
+    runId: v.string(),
+    agentRunId: v.id("agentRuns"),
+    runStartedAt: v.number(),
+  },
+  returns: v.union(v.object({ finished: v.literal(true) }), v.object({ finished: v.literal(false), reason: v.string() })),
+  handler: async (ctx, args) => {
+    const now = Date.now();
+    const conversation = await ctx.db.get(args.conversationId);
+    if (!conversation) return { finished: false as const, reason: "conversa_removida" };
+    const runtime = await getRuntime(ctx, conversation._id);
+    if (runtime?.aiTurnLock?.runId !== args.runId) return { finished: false as const, reason: "lock_perdido" };
+
+    const org = await ctx.db.get(conversation.organizationId);
+    const agent = await ctx.db.get(args.agentMemberId);
+    const lead = await getLeadRef(ctx.db, conversation.leadId);
+    const contact = lead?.contactId ? await ctx.db.get(lead.contactId) : null;
+    const channelConfig = await resolveConversationChannelConfig(ctx, conversation);
+    const eligibility = evaluateEligibility({
+      org,
+      agent,
+      conversation,
+      lead,
+      contact,
+      channelProvider: transportOf(channelConfig),
+      aiReplyCountConversation: 0,
+      aiReplyCountLastHour: 0,
+      now,
+      classifyOnly: true,
+    });
+    const stillClassify = agent?.agentProfile?.mode === "classify";
+    const planOk = org ? resolveEntitlements(org, now).aiAllowed : false;
+    const blocked = !eligibility.ok ? eligibility.reason : !stillClassify ? "modo_alterado" : !planOk ? "plano_inativo" : null;
+    if (blocked) {
+      await ctx.db.patch(args.queueItemId, { status: "skipped", error: blocked, updatedAt: now });
+      await releaseAiTurnLock(ctx, conversation._id, args.runId);
+      return { finished: false as const, reason: blocked };
+    }
+
+    await upsertRuntime(
+      ctx,
+      { organizationId: conversation.organizationId, conversationId: conversation._id },
+      { lastClassifiedAt: args.runStartedAt, aiTurnLock: undefined },
+      runtime
+    );
+    await ctx.db.patch(args.queueItemId, { status: "done", updatedAt: now });
+    // Ponto único e fácil de trocar: `CLASSIFY_COUNTS_AS_ATTENDANCE` (decisão do Eric).
+    if (CLASSIFY_COUNTS_AS_ATTENDANCE) {
+      await recordCommittedAttendance(ctx, {
+        conversation,
+        lead,
+        agentRunId: args.agentRunId,
+        queueItemId: args.queueItemId,
+        now,
+      });
+    }
+    return { finished: true as const };
+  },
+});
+
+/**
+ * TURNO DE CLASSIFICAÇÃO (`mode:"classify"`, inbound do cliente). Desvio do `internalProcessQueueItem`
+ * logo depois do claim: NUNCA chega ao laço de resposta. O modelo só enxerga `classifyToolsFor`; o texto
+ * dele é sempre descartado (nunca vira mensagem, rascunho nem nota); só tool da allowlist executa, e a
+ * execução repete a allowlist e a elegibilidade dentro da mutation. Raciocínio baixo, poucas rodadas.
+ */
+async function runClassifyTurn(
+  ctx: ActionCtx,
+  args: { queueItemId: Id<"aiReplyQueue">; runId: string; context: RunContext }
+): Promise<null> {
+  const { context, runId } = args;
+  const usage = newUsageTotals();
+  let runFinished = false;
+  try {
+    const baseRoutes = await resolveOrgRoutes(
+      ctx,
+      context.organizationId,
+      context.providerConfig,
+      context.model,
+      "attendant"
+    );
+    if (baseRoutes.length === 0) throw new Error("Nenhum provider de IA disponível");
+    const routes = withReasoningEffort(baseRoutes, "low");
+
+    const envelope = wrapUntrustedJson("contexto do atendimento", {
+      lead: context.lead,
+      contato: context.contact,
+      historico: context.history,
+      ...(context.campaignContext ? { campanha: context.campaignContext } : {}),
+    });
+    const lead = context.lead as {
+      stage?: string | null;
+      temperature?: string | null;
+      value?: number | null;
+      qualification?: { budget?: boolean; authority?: boolean; need?: boolean; timeline?: boolean; score?: number } | null;
+    };
+    const messages: ChatMessage[] = [
+      {
+        role: "system",
+        content: buildClassifySystemPrompt({
+          agentName: context.agentName,
+          orgName: context.orgName,
+          knowledge: context.knowledge,
+          stages: context.stages,
+          advanceRules: context.advanceRules,
+          allowMoveStages: context.allowMoveStages,
+          captureFields: context.captureFields,
+          qualifiedRule: context.classifyQualifiedRule ?? null,
+          dateTimeBlock: context.dateTimeBlock,
+        }),
+      },
+      {
+        role: "user",
+        content: `${envelope}\n\n${buildClassifyFinalInstruction({
+          anchor: context.timeAnchor ?? null,
+          state: {
+            stage: lead.stage ?? null,
+            temperature: lead.temperature,
+            value: lead.value,
+            qualification: lead.qualification,
+          },
+        })}`,
+      },
+    ];
+    const tools = toChatTools(classifyToolsFor({ allowMoveStages: context.allowMoveStages }));
+
+    const toolCallNames: string[] = [];
+    let requestCount = 0;
+    let usedProvider: string | undefined;
+    let usedModel: string = context.model;
+    let truncatedOnce = false;
+    let abortReason: string | null = null;
+
+    for (let round = 0; round < CLASSIFY_MAX_ROUNDS && abortReason === null; round++) {
+      const resp = await chatWithFallback(routes, {
+        messages,
+        tools,
+        temperature: Math.min(context.temperature, 0.2),
+        maxTokens: CLASSIFY_MAX_TOKENS,
+        toolChoice: "auto",
+      });
+      requestCount += 1;
+      usedProvider = resp.usedRoute.providerId;
+      usedModel = resp.usedRoute.canonicalModel;
+      addUsage(usage, resp.usage, resp.usedRoute, context.model, {
+        inputChars: JSON.stringify(messages).length,
+        outputChars: JSON.stringify(resp.message).length,
+      });
+      if (resp.finishReason === "content_filter") {
+        throw new Error("content_filter: resposta bloqueada pelo provider");
+      }
+      // Resposta cortada: a rodada INTEIRA é descartada (JSON de tool truncado não é confiável).
+      if (isTruncatedResponse(resp, CLASSIFY_MAX_TOKENS)) {
+        if (truncatedOnce) throw new Error("Resposta do modelo truncada pelo limite de tokens");
+        truncatedOnce = true;
+        messages.push({
+          role: "user",
+          content:
+            "Sua resposta anterior foi CORTADA pelo limite de tamanho e descartada inteira. Raciocine pouco e chame só as ferramentas necessárias (ou nenhuma).",
+        });
+        continue;
+      }
+      const toolCalls = resp.message.tool_calls ?? [];
+      // O TEXTO do modelo é descartado sempre (aqui não há canal para ele).
+      if (toolCalls.length === 0) break;
+      messages.push(resp.message);
+
+      let anyError = false;
+      for (const tc of toolCalls) {
+        const name = tc.function.name;
+        let result: Record<string, unknown>;
+        if (abortReason !== null) {
+          result = { status: "descartado", motivo: "turno_encerrado" };
+        } else if (!isClassifyTool(name)) {
+          // Ferramenta fora da allowlist (o modelo emitiu um nome arbitrário): não executa nada.
+          result = { error: `Ferramenta indisponível neste atendimento: ${name}` };
+        } else if (toolCallNames.length >= context.maxToolCalls) {
+          result = { error: "Limite de ferramentas deste turno atingido" };
+        } else {
+          toolCallNames.push(name);
+          const out = (await ctx.runMutation(internal.attendant.internalExecuteAttendantTool, {
+            name,
+            argsJson: tc.function.arguments,
+            organizationId: context.organizationId,
+            agentMemberId: context.agentMemberId,
+            conversationId: context.conversationId,
+            leadId: context.leadId,
+            classifyOnly: true,
+            runId,
+          })) as Record<string, unknown>;
+          if (typeof out.abort === "string") {
+            abortReason = out.abort;
+            result = { error: "O turno foi encerrado" };
+          } else {
+            result = out;
+          }
+        }
+        if (typeof result.error === "string") anyError = true;
+        messages.push({ role: "tool", tool_call_id: tc.id, content: JSON.stringify(result) });
+      }
+      // Sem erro a devolver ao modelo não há por que gastar outra rodada.
+      if (!anyError) break;
+    }
+
+    await ctx.runMutation(internal.agentRuns.internalFinishRun, {
+      runId: context.agentRunId,
+      status: abortReason === null ? "done" : "aborted",
+      provider: usedProvider,
+      model: usedModel,
+      requestCount,
+      toolCallNames,
+      ...finishRunCostFields(usage),
+    });
+    runFinished = true;
+
+    if (abortReason !== null) {
+      await ctx.runMutation(internal.attendant.internalMarkItemSkipped, {
+        queueItemId: args.queueItemId,
+        conversationId: context.conversationId,
+        runId,
+        reason: abortReason,
+      });
+    } else {
+      const finished = await ctx.runMutation(internal.attendant.internalFinishClassifyTurn, {
+        queueItemId: args.queueItemId,
+        conversationId: context.conversationId,
+        agentMemberId: context.agentMemberId,
+        runId,
+        agentRunId: context.agentRunId,
+        runStartedAt: context.runStartedAt,
+      });
+      if (!finished.finished && finished.reason === "lock_perdido") {
+        // Outra run assumiu a conversa: o item fica como está para quem tem o lock.
+        return null;
+      }
+    }
+
+    // Inbound durante a geração? Re-enfileira (o `lastClassifiedAt` é o instante do snapshot).
+    await ctx.runMutation(internal.attendant.internalCheckMissedInbound, {
+      conversationId: context.conversationId,
+      sinceTs: context.runStartedAt,
+    });
+  } catch (e) {
+    const message = e instanceof Error ? e.message : "Erro inesperado no atendente";
+    if (!runFinished && usage.promptTokens + usage.completionTokens > 0) {
+      await ctx.runMutation(internal.agentRuns.internalFinishRun, {
+        runId: context.agentRunId,
+        status: "error",
+        ...finishRunCostFields(usage),
+        error: message,
+      });
+    }
+    // Falha de classificação nunca abre repasse `ai_failure` (o humano já conversa): só registra e re-tenta.
+    const retry = await ctx.runMutation(internal.attendant.internalRecordQueueFailure, {
+      queueItemId: args.queueItemId,
+      conversationId: context.conversationId,
+      runId,
+      agentRunId: context.agentRunId,
+      error: message,
+      suppressHandoff: true,
+    });
+    if (retry) {
+      await ctx.scheduler.runAfter(retry.retryInMs, internal.attendant.internalProcessQueueItem, {
+        queueItemId: args.queueItemId,
+      });
+    }
+  }
+  return null;
+}
+
 export const internalProcessQueueItem = internalAction({
   args: { queueItemId: v.id("aiReplyQueue") },
   returns: v.null(),
@@ -4122,9 +4778,16 @@ export const internalProcessQueueItem = internalAction({
     }
 
     const context = claim.context as RunContext;
+    // "Só classificar": o turno de classificação desvia aqui e RETORNA antes do laço de resposta.
+    if (context.classifyOnly === true) {
+      return await runClassifyTurn(ctx, { queueItemId: args.queueItemId, runId, context });
+    }
     // Coach commita SEMPRE como sugestão, mesmo com o perfil em autopilot —
     // quem instruiu quer revisar a resposta antes de sair.
-    const effectiveMode = context.forceSuggest ? "suggest" : context.mode;
+    // Defesa extra: `classify` NUNCA chega ao laço como autopilot (todo `else` de `effectiveMode ===
+    // "suggest"` abaixo é o caminho que ENVIA): classify sem `classifyOnly` ⇒ sugestão.
+    const effectiveMode: "suggest" | "autopilot" =
+      context.forceSuggest || context.mode === "classify" ? "suggest" : context.mode;
     // Tokens + custo da run (por modelo que DE FATO atendeu). Fora do `try` para
     // o caminho de falha também gravar o que já foi gasto.
     const usage = newUsageTotals();
@@ -5208,6 +5871,9 @@ export const getConversationAiState = query({
       reason: v.union(v.string(), v.null()),
       at: v.number(),
       afterLastInbound: v.boolean(),
+      // "Só classificar": o atendente que cobre a conversa está em `classify` (e os portões
+      // estáveis passam). Ausente nos demais modos. O cabeçalho diz "IA só classificando".
+      mode: v.optional(v.literal("classify")),
     })
   ),
   handler: async (ctx, args) => {
@@ -5231,11 +5897,26 @@ export const getConversationAiState = query({
     // descreve mais o estado: sem isto o chip "IA em espera" ficava até o
     // cliente escrever de novo.
     if (isSupersededByResume(latest, conversation.aiResumedAt)) return null;
+    // Modo da conversa pela MESMA função do inbox (fonte única): só "classify" vira campo.
+    let classifying = false;
+    if (conversation.kind !== "group") {
+      const org = await ctx.db.get(conversation.organizationId);
+      const aiMembers = await ctx.db
+        .query("teamMembers")
+        .withIndex("by_organization_and_type", (q) =>
+          q.eq("organizationId", conversation.organizationId).eq("type", "ai")
+        )
+        .take(20);
+      const lead = await getLeadRef(ctx.db, conversation.leadId);
+      const contact = lead?.contactId ? await ctx.db.get(lead.contactId) : null;
+      classifying = conversationAiMode({ org, aiMembers, conversation, lead, contact }) === "classify";
+    }
     return {
       status: latest.status,
       reason: latest.error ?? null,
       at: latest.updatedAt,
       afterLastInbound: latest.updatedAt >= (conversation.lastInboundAt ?? 0),
+      ...(classifying ? { mode: "classify" as const } : {}),
     };
   },
 });

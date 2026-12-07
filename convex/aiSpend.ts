@@ -34,6 +34,7 @@ import { attendancesUsedInPeriod, firstValidCredit } from "./lib/attendanceUsage
 import { notificationCopy } from "./lib/notificationCopy";
 import { isMembershipRevoked } from "./lib/auth";
 import { agentRunsRetentionCutoff } from "./retention";
+import { CLASSIFY_COUNTS_AS_ATTENDANCE, CLASSIFY_FRANCHISE_REASON } from "./lib/attendantClassify";
 import { hasPermission, resolvePermissions, type Role } from "./lib/permissions";
 import {
   SPEND_CAP_BLOCKED_MESSAGE,
@@ -338,6 +339,12 @@ export async function attendantBudgetGate(
     lead: Doc<"leads"> | null;
     conversation: Doc<"conversations">;
     now: number;
+    /**
+     * Turno de "Só classificar" (inbound): NUNCA abre repasse `ai_budget` (o humano já está na
+     * conversa e nada seria respondido). Orçamento mensal estourado, teto de gastos em `block` ou
+     * franquia esgotada (`suggest_only`) viram `skipReason` e o item termina `skipped`.
+     */
+    classifyOnly?: boolean;
   }
 ): Promise<AttendantBudgetGate> {
   const month = monthKeyUtc(args.now);
@@ -375,7 +382,7 @@ export async function attendantBudgetGate(
   if (budget !== undefined && budget > 0 && !served && totalAttendances(usage, meter) >= budget) {
     // Só o turno do CLIENTE chama gente: no coach/devolução o humano já está
     // ali, e o follow-up escala pela própria tarefa (`releaseFollowUpFromQueue`).
-    if (args.item.origin === undefined && args.lead) {
+    if (args.item.origin === undefined && args.lead && !args.classifyOnly) {
       await openBudgetHandoff(ctx, {
         lead: args.lead,
         agent: args.agent,
@@ -396,6 +403,10 @@ export async function attendantBudgetGate(
 
   const cap = resolveSpendCap(args.org.settings.aiConfig?.spendCap);
   const evaluation = evaluateSpend(usage?.costUsdMicros ?? 0, cap);
+  if (args.classifyOnly && evaluation.blocked) {
+    // Teto de gastos em `block`: sem rascunho nem repasse, o classify simplesmente não roda.
+    return { skipReason: "teto_de_gastos", forceSuggest: false, countConversation: false, month, billingClass: ent.gated ? "included" : "legacy" };
+  }
   let forceSuggest = evaluation.blocked;
   let billingClass: AttendantBudgetGate["billingClass"] = ent.gated ? "included" : "legacy";
   let unitPriceBrlCents: number | undefined;
@@ -427,6 +438,10 @@ export async function attendantBudgetGate(
     billingClass = decision.billingClass;
     unitPriceBrlCents = decision.unitPriceBrlCents;
     if (billingClass === "suggest_only") forceSuggest = true;
+    if (args.classifyOnly && billingClass === "suggest_only" && CLASSIFY_COUNTS_AS_ATTENDANCE) {
+      // Franquia esgotada sem excedente: sem rascunho nem repasse, o classify não roda.
+      return { skipReason: CLASSIFY_FRANCHISE_REASON, forceSuggest: false, countConversation: false, month, billingClass };
+    }
   }
   return {
     skipReason: null,
