@@ -42,6 +42,7 @@ import {
 } from "./lib/leadCascade";
 import { DEFAULT_STORED_MODELS } from "./lib/llm/registry";
 import { lastMessagePatchForId } from "./lib/conversationListFields";
+import { assertWritableTimezone } from "./lib/schedConfigOps";
 import { withMessageSearch } from "./lib/messageSearch";
 
 export const MAX_OPS_PER_CALL = 50;
@@ -296,7 +297,7 @@ export const internalEnsureDemoOrg = internalMutation({
         name: scenario.org.name,
         slug: scenario.org.slug,
         settings: {
-          timezone: scenario.org.timezone ?? "America/Sao_Paulo",
+          timezone: scenario.org.timezone !== undefined ? assertWritableTimezone(scenario.org.timezone) : "America/Sao_Paulo",
           currency: scenario.org.currency ?? "BRL",
           demoMode: true,
         },
@@ -551,7 +552,7 @@ export const internalEnsureDemoOrg = internalMutation({
       },
       settings: {
         ...org.settings,
-        timezone: scenario.org.timezone ?? org.settings.timezone,
+        timezone: scenario.org.timezone !== undefined ? assertWritableTimezone(scenario.org.timezone) : org.settings.timezone,
         currency: scenario.org.currency ?? org.settings.currency,
         modules: { units: true, departments: true, attribution: true, central: true },
         demoMode: true,

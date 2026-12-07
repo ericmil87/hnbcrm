@@ -1173,7 +1173,7 @@ Appointments for services that use resources (people, rooms, equipment), with th
 
 | Route | Permission | What it does |
 |-------|-----------|--------------|
-| GET /scheduling/services | agenda: view_own | Active services (duration, variants, requirements, price) |
+| GET /scheduling/services | agenda: view_own | Active services (duration, variants, requirements; price only for view_all and up) |
 | GET /scheduling/resources | agenda: view_own | Active resources (person, room, equipment) with the weekly hours |
 | GET /scheduling/slots | agenda: view_own | Free times: \`serviceId\`, \`from\` [, \`to\` up to 7 days], \`period\` (manha, tarde, noite, qualquer), \`resourceIds\` (comma list), \`partySize\` (1-4), \`rescheduleAppointmentId\`, \`variantKey\`, \`limit\` (default 3, max 50) |
 | GET /scheduling/appointments | agenda: view_own | By local date range (\`from\` [, \`to\`], \`status\`, \`limit\` 1-100, \`cursor\`) → \`{ timezone, appointments, hasMore, nextCursor }\` (stable cursor) |

@@ -16,6 +16,11 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 - **Aviso quando faltam compromissos na tela.** Se o período tem mais compromissos do que cabem, a Agenda avisa para reduzir o período, em vez de cortar sem dizer.
 - **Marcar horário sem permissão diz isso.** Quem não pode marcar horário vê "Você não tem permissão para marcar horário" (e a quem pedir), em vez de "Nenhum serviço cadastrado"; com a agenda desligada, a folha diz isso. O atalho para configurar serviços só aparece para quem administra a agenda.
 
+### Agenda: endurecimento
+
+- **Fuso horário inválido não é mais aceito.** Em Configurações da organização e no assistente de configuração, um fuso que não existe (por exemplo "Brasilia" ou "America/Sao Paulo") agora é recusado com uma mensagem clara; antes ele era gravado e derrubava a leitura da Agenda inteira. Use o formato Região/Cidade, como America/Sao_Paulo. O fuso é gravado com a caixa corrigida ("america/sao_paulo" vira "America/Sao_Paulo"). Se a sua organização já tinha um fuso inválido salvo, o Perfil da organização avisa e pede para escolher um da lista, mas os outros campos continuam podendo ser salvos (o fuso antigo é mantido como está e a Agenda dessa organização continua com erro até alguém corrigir); a correção passa mesmo com agendamentos futuros, e a mensagem do servidor aparece no aviso em vez de um erro genérico. Ao corrigir, escolha o fuso que a empresa realmente usava: os horários já marcados não são recalculados.
+- **Quem só vê a própria agenda não enxerga mais motivo e autor dos fechamentos nem o preço dos serviços** na configuração da Agenda. Quem vê toda a agenda continua vendo. Vale também para a API (`GET /scheduling/services`).
+
 ### Atendente IA: modo "Só classificar"
 
 - **Novo modo: a equipe conversa, a IA só classifica.** Em Configurações › IA, o Atendente IA ganhou uma terceira opção ao lado de "Sugerir respostas" e "Responder sozinha": **Só classificar**. A IA acompanha a conversa, classifica o lead (temperatura quente/morno/frio, qualificação, valor estimado e os campos que você pediu para capturar) e move de etapa no funil. Quem responde ao cliente é a equipe: nesse modo a IA não envia mensagem e não deixa rascunho por conta própria.

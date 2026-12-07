@@ -73,6 +73,26 @@ export async function scanVisible<T>(
   return { items, more: false, cursorRow: null };
 }
 
+/**
+ * Regra ÚNICA de redação de fechamento/serviço para quem só tem `agenda: view_own` (usada por `listAgendaDay` e
+ * `schedulingConfig.getConfig`). `view_all`+ (`reader.seesAll`) vê tudo; `view_own` perde o motivo livre e o autor
+ * do fechamento (`reason`, `createdBy`; o `reasonCode` estruturado fica) e o preço do serviço (`priceCents`).
+ * Os campos são `v.optional` nos validators de retorno, então a ausência é válida.
+ */
+export function redactException<T extends { reason?: string; createdBy?: unknown }>(reader: Pick<AgendaReader, "seesAll">, row: T) {
+  if (reader.seesAll) return row;
+  const { reason: _reason, createdBy: _createdBy, ...rest } = row;
+  void [_reason, _createdBy];
+  return rest;
+}
+
+export function redactService<T extends { priceCents?: number }>(reader: Pick<AgendaReader, "seesAll">, row: T) {
+  if (reader.seesAll) return row;
+  const { priceCents: _price, ...rest } = row;
+  void _price;
+  return rest;
+}
+
 export function emptyAgendaDay(localDate: string) {
   return { enabled: false, timezone: "", localDate, resources: [], appointments: [], busy: [], exceptions: [], capped: false };
 }
@@ -121,9 +141,7 @@ export async function readAgendaDay(ctx: QueryCtx, organizationId: Id<"organizat
           .filter((a) => !canSeeAppointment(reader, a, own) && ACTIVE.has(a.status))
           .map((a) => ({ resourceIds: a.resources.filter((r) => r.allocated).map((r) => r.resourceId), start: a.blockStart, end: a.blockEnd }))
           .filter((b) => b.resourceIds.length > 0);
-    const exceptions = reader.seesAll
-      ? exceptionRows
-      : exceptionRows.map(({ reason: _reason, createdBy: _createdBy, ...rest }) => (void [_reason, _createdBy], rest));
+    const exceptions = exceptionRows.map((e) => redactException(reader, e));
 
     const day = computeDayAvailability({
       date: localDate,

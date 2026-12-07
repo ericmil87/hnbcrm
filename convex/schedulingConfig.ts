@@ -24,6 +24,7 @@ import {
   upsertResourceCore,
   upsertServiceCore,
 } from "./lib/schedConfigOps";
+import { redactException, redactService } from "./lib/schedAgendaReads";
 import { isSchedulingOn, resolveAgendaReader } from "./lib/schedRead";
 import { searchSlots } from "./lib/schedSearch";
 import { buildTemplateDraft, isSchedTemplateKey, TEMPLATE_MAX_PEOPLE, type SchedTemplateDraft } from "./lib/schedTemplates";
@@ -107,9 +108,9 @@ export const getConfig = query({
       canManage: reader.canManage,
       timezone: org.settings.timezone,
       settings,
-      services: services.sort((a, b) => a.sortOrder - b.sortOrder),
+      services: services.sort((a, b) => a.sortOrder - b.sortOrder).map((sv) => redactService(reader, sv)),
       resources: resources.sort((a, b) => a.sortOrder - b.sortOrder),
-      closures: closureRows.slice(0, CLOSURES_CAP),
+      closures: closureRows.slice(0, CLOSURES_CAP).map((c) => redactException(reader, c)),
       closuresCapped: closureRows.length > CLOSURES_CAP,
     };
   },
