@@ -86,6 +86,10 @@ const TOUCHES: RegExp[] = [
   // Salas de grupo (nome, participantes, resumo, linha do tempo) e as publicações que as citam.
   /\.query\(\s*["'](?:groupChats|groupParticipants|groupTimeline|groupPosts|groupPostRuns)["']\s*\)/,
   /\bdb\.get\(\s*[\w.!?]*\.(?:groupChatId|groupPostId)\s*\)/,
+  // PR 2: leads, contatos e tarefas (e o que chega neles por id).
+  /\.query\(\s*["'](?:leads|contacts|tasks)["']\s*\)/,
+  /\bargs\.(?:leadIds?|contactIds?|taskIds?)\b/,
+  /\bdb\.get\(\s*[\w.!?]*\.(?:leadId|contactId|taskId)\s*\)/,
   // Tabelas-filhas da conversa lidas pelo índice dela.
   /\.withIndex\(\s*["']by_conversation\w*["']/,
 ];
@@ -256,7 +260,6 @@ const EXEMPT: Record<string, string> = {
   "departments.ts:deleteDepartment": "settings:manage; só confere se alguma conversa ainda aponta para o setor",
   "units.ts:deleteUnit": "settings:manage; só confere se algum lead/conversa ainda aponta para a unidade",
   "groupChats.ts:setGroupsEnabled": "settings:manage; arquiva as salas do número ao desligar grupos",
-  "leads.ts:getLeadDeletionImpact": "leads:full (agent padrão: edit_own); devolve só contagens para o diálogo de exclusão",
   "notifications.ts:unreadCount": "avisos do PRÓPRIO membro, só contagem (o vazamento está no fan-out: ver notifications.ts:list)",
   "notifications.ts:unreadSummary": "avisos do PRÓPRIO membro, só contagens",
   "notifications.ts:unreadCountsByUser": "avisos do PRÓPRIO usuário por org, só contagens",
@@ -268,18 +271,6 @@ const EXEMPT: Record<string, string> = {
 
 /** EXPÕE dado de conversa e ainda não passa pela porta. Lista de trabalho dos próximos PRs. */
 const PENDING_LATER_PR: Record<string, Pending> = {
-  "handoffs.ts:getHandoffs": { phase: PR2, reason: "lista de repasses da org com lead/contato/conversa (motivo, resumo) sem carteira" },
-  "handoffs.ts:getPendingHandoffCount": { phase: PR2, reason: "quem tem inbox:view_all (agent padrão: reply) conta os repasses pendentes da org" },
-  "handoffs.ts:getPendingHandoffForLead": { phase: PR2, reason: "repasse pendente (motivo, resumo) + conversationId principal de qualquer lead" },
-  "handoffs.ts:getPendingHandoffForConversation": { phase: PR2, reason: "recebe conversationId e devolve o repasse pendente (motivo, resumo) de conversa fora da carteira" },
-  "handoffs.ts:requestHandoff": { phase: PR2, reason: "cria repasse na conversa de qualquer lead da org" },
-  "handoffs.ts:acceptHandoff": { phase: PR2, reason: "aceitar atribui a conversa ao membro (entra na carteira pela regra 2) e devolve o conversationId" },
-  "handoffs.ts:rejectHandoff": { phase: PR2, reason: "devolve à IA com instrução a conversa de qualquer repasse da org" },
-  "contacts.ts:setContactRelation": { phase: PR2, reason: "porta por CONTATO: cancela repasses, descarta rascunho da IA e arquiva leads de conversas fora da carteira (a porta por conversa já tem gate)" },
-  "contacts.ts:bulkSetContactRelation": { phase: PR2, reason: "idem, em lote" },
-  "dashboard.ts:getDashboardSummary": { phase: PR2, reason: "atividades recentes da org (linha do tempo de leads) + contagem de repasses pendentes, para qualquer membro" },
-  "dashboard.ts:getDashboardStats": { phase: PR3, reason: "agregados da org (funil, desempenho por membro, repasses pendentes) para qualquer membro" },
-  "centralAnalytics.ts:getCentralDashboard": { phase: PR3, reason: "reports:view (agent padrão tem): agregados de conversas/transferências/repasses da org por unidade/setor/membro" },
   "departments.ts:listDepartments": { phase: PR3, reason: "openCount por setor sobre a org inteira para qualquer membro; getInboxQueues já escopa a mesma contagem" },
   "notifications.ts:list": { phase: PR3, reason: "sino devolve título/corpo com nome do contato e prévia; o fan-out (createNotification/inboxRepliers) não aplica a carteira" },
   "campaigns.ts:previewAudience": { phase: PR3, reason: "campaigns:manage (agent padrão: view); lê mensagens das salas de qualquer número para montar o público" },
@@ -317,6 +308,7 @@ const PENDING_INTERNAL_PR3: Record<string, string> = {
 
 /** Internas que casam o padrão mas não servem leitura a um membro. */
 const INTERNAL_EXEMPT: Record<string, string> = {
+  "leads.ts:internalEnsureLeadForContact": "ingest da REST /receive: escolhe o lead do contato para o número (lib/leadChannel); devolve só o id do lead, nada de conversa",
   "agentRuns.ts:internalStartRun": "grava o log da execução com os ids recebidos; não lê conversa",
   "notifications.ts:internalMarkAllReadBatch": "marca os avisos do PRÓPRIO membro",
   "opsContactRelation.ts:internalSetRelationByPhones": "ops por CLI (dryRun), não é superfície de membro",

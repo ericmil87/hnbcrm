@@ -285,6 +285,7 @@ export async function assertAttachmentsInScope(
     }
     if (!ok) throw new ConvexError("Anexo inválido para esta organização");
   }
+}
 
 // ── Leads, contatos e tarefas (PR 2) ─────────────────────────────────────────
 
