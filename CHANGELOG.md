@@ -4,6 +4,15 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 
 ## [Unreleased]
 
+### Atendente IA: modo "Só classificar"
+
+- **Novo modo: a equipe conversa, a IA só classifica.** Em Configurações › IA, o Atendente IA ganhou uma terceira opção ao lado de "Sugerir respostas" e "Responder sozinha": **Só classificar**. A IA acompanha a conversa, classifica o lead (temperatura quente/morno/frio, qualificação, valor estimado e os campos que você pediu para capturar) e move de etapa no funil. Quem responde ao cliente é a equipe: nesse modo a IA não envia mensagem e não deixa rascunho por conta própria.
+- **Não atrapalha quem está atendendo.** A classificação continua mesmo com a conversa assumida por uma pessoa, com o lead atribuído a alguém da equipe ou com repasse aberto. Ela não abre repasse (nem por palavra-chave, nem por falha, nem por limite de uso), não marca follow-up e não fecha negócio: mover para etapa de ganho ou perda continua sendo decisão da equipe.
+- **Rastro e integrações.** Cada mudança de temperatura, qualificação ou etapa aparece no histórico do lead e no Histórico de alterações, e sai pelos webhooks `lead.updated`, `lead.qualification_updated` e `lead.stage_changed`.
+- **O que continua valendo.** IA ligada na conta, contato marcado como "não é cliente", pedido do contato para não ser atendido por IA, plano em modo leitura, franquia de atendimentos e teto de gastos: em qualquer um desses casos a classificação simplesmente não roda. Um contato classificado conta como um atendimento IA no mês, igual ao modo de sugestão.
+- **Na tela.** A lista e o cabeçalho da conversa mostram "IA só classificando". Nas configurações do atendente, o que não se aplica ao modo (follow-up, resposta por voz, limites de resposta, palavras de repasse, proteção contra robôs e horário) aparece com um aviso em vez dos campos. "Pedir resposta sugerida" continua disponível quando alguém da equipe quiser um rascunho.
+- **Copiloto e integrações** aceitam o novo valor (`classify`) ao ler ou trocar o modo do atendente.
+
 ### Cobrança
 
 - **Corrigido: pagamento confirmado depois não encurta mais o ciclo.** No cartão, o aviso de "recebido" chega semanas depois do de "confirmado". Se o de um ciclo anterior chegasse depois do atual, a data de fim do ciclo voltava um mês. Agora o fim do ciclo nunca recua, e o aviso de recebimento de um pagamento que já abriu o ciclo só atualiza a fatura, sem reabrir o período nem avisar de novo. Um pagamento atrasado de um ciclo anterior também não apaga mais o aviso de fatura vencida do ciclo atual, mas pagar a fatura vencida sempre tira a conta do atraso. Na troca de plano anual para mensal, a primeira mensal paga antes da data da troca já fecha o ciclo em um mês.
