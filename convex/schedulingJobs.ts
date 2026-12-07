@@ -13,21 +13,20 @@
  * Custo por execução: o tick pagina `organizations.by_scheduling_module` (campo aninhado
  * `settings.modules.scheduling`, `eq(true)`): ZERO orgs com o módulo = zero documentos lidos; com N
  * orgs = N documentos por hora. Cada org: 1 mutation que lê a org, 1 `schedSettings` e 1 carimbo
- * (`schedJobState`) UMA vez e lê UMA página (até 100 linhas) de UM status (o Convex só aceita uma
- * paginação por função); a sobra da faixa e o status seguinte continuam por invocações agendadas
- * carregando o contexto nos args, sem reler (3 invocações por org por hora, 4 na passada diária, mais as
- * páginas extras). Falha por item é isolada, contada e registrada (`console.error` sem dado pessoal). A passada horária olha só
+ * (`schedJobState`) UMA vez e lê cada status com `.take(100 + 1)` (`.take` pode repetir; só `.paginate()` é uma
+ * por função): caso comum = 1 invocação por org por hora. Só o status que passa de 100 linhas continua, em
+ * série, por invocações paginadas agendadas (uma paginação e um status por invocação, contexto nos args). Falha por item é isolada, contada e registrada (`console.error` sem dado pessoal). A passada horária olha só
  * `startTime ∈ [agora − folga − 1 dia, agora − folga]`; a varredura de 14 dias roda 1 vez por dia, junto
  * do aviso. `cronsDisabled()` primeiro em todas as funções. Este arquivo só LÊ `schedAppointments` (as escritas passam pela porta).
  */
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import { internal } from "./_generated/api";
-import type { Id } from "./_generated/dataModel";
+import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation } from "./_generated/server";
 import { cronsDisabled } from "./lib/cronGuard";
 import { modulesOf } from "./lib/orgModules";
 import { safeTimezone } from "./lib/promptDateTime";
-import { expireProposalCore, markOutcomePendingCore } from "./lib/schedBookingOps";
+import { expireProposalCore, markOutcomePendingCore, PROPOSAL_EXPIRED_CODE } from "./lib/schedBookingOps";
 import { OUTCOME_LOOKBACK_DAYS, OUTCOME_NOTICE_CAP, OUTCOME_ORG_PAGE, OUTCOME_SCAN_PAGE } from "./lib/schedConstants";
 import { resolveSchedSettings } from "./lib/schedSettingsDefaults";
 import { AWAITING_OUTCOME_STATUSES } from "./lib/schedStatus";
@@ -41,8 +40,10 @@ const runValidator = v.object({
   /** Passada diária: olha 14 dias (e depois avisa). Senão, só a janela de 1 dia atrás da folga. */
   full: v.boolean(),
   noticeDue: v.boolean(),
+  /** Continuação paginada: status atual, cursor e os status que ainda faltam depois dele (em série). */
   statusIndex: v.number(),
   cursor: v.union(v.string(), v.null()),
+  overflow: v.array(v.number()),
 });
 
 /** Cron: uma página de orgs COM o módulo (índice aninhado); agenda 1 mutation por org e a próxima página. */
@@ -67,15 +68,24 @@ export const internalOutcomePendingTick = internalMutation({
 });
 
 /**
- * UMA org: sem `run` é a primeira chamada (lê org, configuração e carimbo uma vez e decide a passada);
- * com `run` é continuação de uma faixa que passou de 100 linhas (contexto nos args).
+ * UMA org. Sem `run` é a primeira chamada: lê org, configuração e carimbo uma vez, decide a passada e lê
+ * CADA status com `.take(OUTCOME_SCAN_PAGE + 1)` (`.take` pode repetir; só `.paginate()` é uma por função),
+ * processando até OUTCOME_SCAN_PAGE de cada. Caso comum = 1 invocação por org por hora. Só o status que
+ * passou do teto vira continuação PAGINADA a partir de `cursor: null`; as continuações correm EM SÉRIE
+ * (`run.overflow` = status que ainda faltam depois do atual), uma paginação e um status por invocação, e o
+ * aviso diário sai da última da cadeia (ou da primeira chamada, se nada passou do teto). Reler a primeira
+ * página é idempotente: já marcados saem por `outcomePendingSince`, propostas já vencidas por
+ * `needsAttention` e pelo próprio núcleo.
  */
 export const internalOutcomePendingOrg = internalMutation({
   args: { organizationId: v.id("organizations"), now: v.number(), run: v.optional(runValidator) },
   returns: v.null(),
   handler: async (ctx, args) => {
     if (cronsDisabled()) return null;
-    let run = args.run;
+    const run = args.run;
+    let graceMin: number;
+    let full: boolean;
+    let noticeDue: boolean;
     if (!run) {
       const org = await ctx.db.get(args.organizationId);
       if (!org || !modulesOf(org).scheduling) return null;
@@ -83,35 +93,34 @@ export const internalOutcomePendingOrg = internalMutation({
         .query("schedSettings")
         .withIndex("by_organization", (q) => q.eq("organizationId", args.organizationId))
         .first();
-      const { graceMin, noticeHour } = resolveSchedSettings(settingsDoc).outcome;
+      const { graceMin: g, noticeHour } = resolveSchedSettings(settingsDoc).outcome;
       const tz = safeTimezone(org.settings.timezone);
       const hour = Math.floor(minutesOfDay(args.now, tz) / 60);
       const { lastDate } = await loadOutcomeNoticeStamp(ctx, args.organizationId);
-      const noticeDue = hour >= noticeHour && !noticeAlreadySent(lastDate, localDateOf(args.now, tz));
-      run = { graceMin, full: noticeDue, noticeDue, statusIndex: 0, cursor: null };
+      noticeDue = hour >= noticeHour && !noticeAlreadySent(lastDate, localDateOf(args.now, tz));
+      graceMin = g;
+      full = noticeDue;
+    } else {
+      ({ graceMin, full, noticeDue } = run);
     }
-    const graceMs = run.graceMin * 60 * 1000;
-    const from = run.full ? args.now - OUTCOME_LOOKBACK_DAYS * DAY_MS : args.now - graceMs - DAY_MS;
+    const graceMs = graceMin * 60 * 1000;
+    const from = full ? args.now - OUTCOME_LOOKBACK_DAYS * DAY_MS : args.now - graceMs - DAY_MS;
     // A3e: depois dos status "sem desfecho", na passada diária, as propostas `pending_approval` com horário vencido.
-    const scanStatuses = run.full ? [...AWAITING_OUTCOME_STATUSES, "pending_approval" as const] : AWAITING_OUTCOME_STATUSES;
-    const i = run.statusIndex;
-    if (i < scanStatuses.length) {
-      const status = scanStatuses[i];
-      const proposals = status === "pending_approval";
-      // O Convex só aceita UMA paginação por função: cada invocação lê UMA página de UM status e,
-      // se sobrou página ou status, agenda a continuação (contexto nos args, cursor avança).
-      const page = await ctx.db
-        .query("schedAppointments")
-        .withIndex("by_organization_and_status_and_start", (q) => {
-          const base = q.eq("organizationId", args.organizationId).eq("status", status).gte("startTime", from);
-          return proposals ? base.lt("startTime", args.now) : base.lte("startTime", args.now - graceMs);
-        })
-        .paginate({ numItems: OUTCOME_SCAN_PAGE, cursor: run.cursor });
-      // Falha por item: o item que lança é pulado e contado (o cursor já passou por ele; a próxima hora tenta de novo).
+    const scanStatuses = full ? [...AWAITING_OUTCOME_STATUSES, "pending_approval" as const] : AWAITING_OUTCOME_STATUSES;
+    type ScanStatus = (typeof scanStatuses)[number];
+    const scan = (status: ScanStatus) =>
+      ctx.db.query("schedAppointments").withIndex("by_organization_and_status_and_start", (q) => {
+        const base = q.eq("organizationId", args.organizationId).eq("status", status).gte("startTime", from);
+        return status === "pending_approval" ? base.lt("startTime", args.now) : base.lte("startTime", args.now - graceMs);
+      });
+    // Falha por item: o item que lança é pulado e contado; só o TIPO do erro vai ao log (a mensagem pode ter dado pessoal).
+    const processRows = async (status: ScanStatus, rows: Doc<"schedAppointments">[]) => {
       const failedIds: Id<"schedAppointments">[] = [];
-      for (const appt of page.page) {
+      const errorTypes = new Set<string>();
+      for (const appt of rows) {
         try {
-          if (proposals) {
+          if (status === "pending_approval") {
+            if (appt.needsAttention?.code === PROPOSAL_EXPIRED_CODE) continue;
             // `expireProposalCore` faz várias escritas: só uma subtransação (`runMutation`) desfaz as parciais ao lançar.
             const _expired: boolean = await ctx.runMutation(internal.schedulingJobs.internalExpireProposalItem, {
               organizationId: args.organizationId,
@@ -122,29 +131,55 @@ export const internalOutcomePendingOrg = internalMutation({
             continue;
           }
           if (appt.outcomePendingSince !== undefined) continue;
-          // `markOutcomePendingCore` só escreve no FIM (um `patch`): se lança, não deixou escrita parcial, o catch basta.
+          // `markOutcomePendingCore` só escreve no FIM (um `patch` idempotente de um campo): o catch basta; se algo
+          // lançasse depois dele, a marca ficaria gravada (resultado desejado) e o item só seria contado como falha.
           await markOutcomePendingCore(ctx, { organizationId: args.organizationId, appointmentId: appt._id, graceMs, now: args.now });
-        } catch {
+        } catch (e) {
           failedIds.push(appt._id);
+          errorTypes.add(e instanceof ConvexError ? "ConvexError" : e instanceof Error ? e.name : typeof e);
         }
       }
       if (failedIds.length > 0) {
-        // Sem dado pessoal: só ids de org/agendamento e contagem.
+        // Sem dado pessoal: ids de org/agendamento, contagem e tipo do erro. O item volta na próxima passada que o cobre
+        // (horária para a janela de 1 dia; diária para propostas e para os 14 dias).
         console.error(
-          `[sched-outcome-job] org=${args.organizationId} status=${status} failed=${failedIds.length}/${page.page.length} appointments=${failedIds.slice(0, 10).join(",")}`,
+          `[sched-outcome-job] org=${args.organizationId} status=${status} failed=${failedIds.length}/${rows.length} errors=${[...errorTypes].join(",")} appointments=${failedIds.slice(0, 10).join(",")}`,
         );
       }
-      const next = !page.isDone ? { statusIndex: i, cursor: page.continueCursor } : i + 1 < scanStatuses.length ? { statusIndex: i + 1, cursor: null } : null;
-      if (next) {
-        await ctx.scheduler.runAfter(0, internal.schedulingJobs.internalOutcomePendingOrg, {
-          organizationId: args.organizationId,
-          now: args.now,
-          run: { ...run, ...next },
-        });
+    };
+    const schedule = (next: { statusIndex: number; cursor: string | null; overflow: number[] }) =>
+      ctx.scheduler.runAfter(0, internal.schedulingJobs.internalOutcomePendingOrg, {
+        organizationId: args.organizationId,
+        now: args.now,
+        run: { graceMin, full, noticeDue, ...next },
+      });
+
+    if (!run) {
+      const overflow: number[] = [];
+      for (let i = 0; i < scanStatuses.length; i++) {
+        const rows = await scan(scanStatuses[i]).take(OUTCOME_SCAN_PAGE + 1);
+        await processRows(scanStatuses[i], rows.slice(0, OUTCOME_SCAN_PAGE));
+        if (rows.length > OUTCOME_SCAN_PAGE) overflow.push(i);
+      }
+      if (overflow.length > 0) {
+        await schedule({ statusIndex: overflow[0], cursor: null, overflow: overflow.slice(1) });
+        return null;
+      }
+    } else if (run.statusIndex < scanStatuses.length) {
+      // Continuação: UMA paginação, de UM status.
+      const i = run.statusIndex;
+      const page = await scan(scanStatuses[i]).paginate({ numItems: OUTCOME_SCAN_PAGE, cursor: run.cursor });
+      await processRows(scanStatuses[i], page.page);
+      if (!page.isDone) {
+        await schedule({ statusIndex: i, cursor: page.continueCursor, overflow: run.overflow });
+        return null;
+      }
+      if (run.overflow.length > 0) {
+        await schedule({ statusIndex: run.overflow[0], cursor: null, overflow: run.overflow.slice(1) });
         return null;
       }
     }
-    if (run.noticeDue) {
+    if (noticeDue) {
       await ctx.scheduler.runAfter(0, internal.schedulingJobs.internalOutcomePendingNotice, {
         organizationId: args.organizationId,
         now: args.now,
