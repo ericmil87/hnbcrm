@@ -9,7 +9,7 @@ import { initialOrgBilling, initialTrialBilling } from "./lib/entitlementsOps";
 import { TRIAL } from "./lib/plans";
 import { pickFreeOrgSlug } from "./lib/orgSlug";
 import { assertCurrentTermsVersion, recordTermsAcceptance } from "./terms";
-import { assertTimezoneChangeAllowed } from "./lib/schedConfigOps";
+import { assertTimezoneChangeAllowed, assertWritableTimezone } from "./lib/schedConfigOps";
 
 // Get user's organizations
 export const getUserOrganizations = query({
@@ -263,6 +263,8 @@ export const updateOrganization = mutation({
 
     const userMember = await requireAuth(ctx, args.organizationId);
     if (userMember.role !== "admin") throw new Error("Not authorized");
+    // Fuso inválido gravado derruba toda leitura da agenda (conversões de `schedTime` lançam): recusa na escrita.
+    if (args.settings !== undefined) assertWritableTimezone(args.settings.timezone);
 
     const now = Date.now();
     const changes: Record<string, any> = {};

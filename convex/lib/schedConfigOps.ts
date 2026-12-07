@@ -124,6 +124,20 @@ async function writeAudit(
 // ---------------------------------------------------------------------------
 
 /**
+ * Porta única da validação do fuso na ESCRITA (`updateOrganization`, `completeWizard`): um fuso que o `Intl` não
+ * conhece, uma vez gravado, faz toda leitura da agenda lançar. Recusa com mensagem em PT-BR clara.
+ */
+export function assertWritableTimezone(tz: string): void {
+  try {
+    assertValidTimezone(tz);
+  } catch {
+    fail(
+      `Fuso horário inválido: "${tz}". Use um fuso no formato IANA, como America/Sao_Paulo (Região/Cidade, sem espaços).`
+    );
+  }
+}
+
+/**
  * Trocar o fuso da org com agendamento ativo futuro é recusado (ver cabeçalho). Chamado por
  * `organizations.updateOrganization` só quando o fuso muda de fato.
  */
