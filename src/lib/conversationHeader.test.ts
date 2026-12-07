@@ -29,6 +29,7 @@ describe("headerSubtitle", () => {
     expect(headerSubtitle({ ...base, handoffPending: true, botSuspected: true })?.text).toBe("A IA pediu ajuda");
     expect(headerSubtitle({ ...base, botSuspected: true, aiProcessing: true })?.tone).toBe("attention");
     expect(headerSubtitle({ ...base, aiProcessing: true })?.tone).toBe("ai");
+    expect(headerSubtitle({ ...base, aiProcessing: true, aiClassify: true })?.text).toBe("IA classificando…");
   });
   it("IA em espera aparece antes do funil", () => {
     expect(headerSubtitle({ ...base, aiWaiting: true })).toEqual({ text: "IA em espera", tone: "attention" });

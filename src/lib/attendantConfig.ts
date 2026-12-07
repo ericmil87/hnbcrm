@@ -145,7 +145,7 @@ const valueOrUndefined = (r: ReadResult): number | undefined => (r.ok ? r.value 
 // ── Perfil salvo (subconjunto que os formulários leem) ──────────────────────
 
 export type AttendantProfileInput = {
-  mode?: "suggest" | "autopilot";
+  mode?: "suggest" | "autopilot" | "classify";
   schedule?: { timezone: string; startHour: number; endHour: number; days?: number[] };
   handoffKeywords?: string[];
   maxRepliesPerConversation?: number;
@@ -541,12 +541,19 @@ export function pipelineToPatch(form: PipelineForm) {
   };
 }
 
-// ── Modo (Sugerir respostas × Responder sozinha) ────────────────────────────
+// ── Modo (Sugerir respostas × Responder sozinha × Só classificar) ───────────
 
-export type AttendantMode = "suggest" | "autopilot";
+export type AttendantMode = "suggest" | "autopilot" | "classify";
+
+/** "Só classificar": a IA acompanha e classifica o lead, nunca fala com o cliente. */
+export const isClassifyMode = (mode: AttendantMode | undefined | null): boolean => mode === "classify";
+
+/** Aviso único das seções que não valem em "Só classificar". */
+export const CLASSIFY_NOT_APPLICABLE = "Não se aplica no modo Só classificar: a IA não responde ao cliente.";
 
 export const modeFromProfile = (p: AttendantProfileInput): AttendantMode => p.mode ?? "suggest";
 
+/** Alterna Sugerir × Responder sozinha; "Só classificar" nunca é alvo desse atalho (vai para Responder sozinha). */
 export const nextMode = (current: AttendantMode): AttendantMode =>
   current === "autopilot" ? "suggest" : "autopilot";
 

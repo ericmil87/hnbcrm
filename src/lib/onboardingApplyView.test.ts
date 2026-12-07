@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ApplyResult } from "../../convex/lib/onboardingApply";
-import { applyBlockedReason, describeApplyResult, simulatorReason } from "./onboardingApplyView";
+import { applyBlockedReason, attendantModeNote, describeApplyResult, simulatorReason } from "./onboardingApplyView";
 
 function result(over: Partial<ApplyResult> = {}): ApplyResult {
   return {
@@ -83,5 +83,14 @@ describe("applyBlockedReason / simulatorReason", () => {
     expect(simulatorReason({ aiActive: false, applied: false })).toBe("ai_inactive");
     expect(simulatorReason({ aiActive: true, applied: false })).toBe("not_applied");
     expect(simulatorReason({ aiActive: true, applied: true })).toBeUndefined();
+  });
+});
+
+describe("modo Só classificar (atendente existente)", () => {
+  it("o texto do modo final nunca promete resposta", () => {
+    const note = attendantModeNote("classify");
+    expect(note).toMatch(/Só classificar/);
+    expect(note).toMatch(/equipe/);
+    expect(note).not.toMatch(/responde sozinha/i);
   });
 });

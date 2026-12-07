@@ -338,10 +338,12 @@ export function ConversationHeader({
 
   // Menu ⋮ (1 a 1): "Atendimento por IA" com as mesmas ações do botão da IA e "Contato › Tipo de contato…".
   const aiPausedNow = typeof conversation.aiPausedUntil === "number" && conversation.aiPausedUntil > Date.now();
+  const aiClassify = !isGroup && (conversation.aiMode === "classify" || (aiConvState as AiConvState)?.mode === "classify");
   const menuAiItems = isGroup
     ? []
     : actionsMenuAiItems({
-        paused: aiPausedNow,
+        paused: aiPausedNow && !aiClassify,
+        classify: aiClassify,
         off: false,
         relation: contactRelation,
         hasPendingDraft,
@@ -460,7 +462,8 @@ export function ConversationHeader({
     handoffPending,
     botSuspected: !!botSuspicion,
     aiProcessing,
-    aiWaiting: aiStateChipInfo(aiConvState as AiConvState)?.tone === "waiting" && !(aiPaused && aiConvState?.reason === "ia_pausada"),
+    aiClassify,
+    aiWaiting: !aiClassify && aiStateChipInfo(aiConvState as AiConvState)?.tone === "waiting" && !(aiPaused && aiConvState?.reason === "ia_pausada"),
     funnel: leadBoardId ? { board: leadBoardName, stage: leadStageName } : null,
   });
   const subtitleTone =

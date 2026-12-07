@@ -74,6 +74,15 @@ function ModeChoice({ organizationId }: { organizationId: Id<"organizations"> })
       </p>
     );
   }
+  // Modo vindo do perfil: "Só classificar" não é escolha do onboarding, mas nunca pode aparecer como outro modo.
+  if (attendant.agentProfile.mode === "classify") {
+    return (
+      <p className="text-text-secondary">
+        Seu atendente está em {VOCAB.attendant.modeClassify}: a IA classifica o lead e move de etapa, e quem responde é a
+        equipe. Dá para mudar em Configurações.
+      </p>
+    );
+  }
   const mode: AttendantMode = attendant.agentProfile.mode === "autopilot" ? "autopilot" : "suggest";
   const change = async (next: AttendantMode) => {
     try {

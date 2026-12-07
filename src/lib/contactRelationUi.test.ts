@@ -48,6 +48,24 @@ describe("aiTriggerLabel / aiStateLine", () => {
   });
 });
 
+describe("Só classificar no botão e no menu da IA", () => {
+  const classify = { ...base, classify: true };
+  it("rótulos: nunca 'IA ativa', 'pausada' nem 'em espera'; contato fora do comercial vence", () => {
+    expect(aiTriggerLabel({ paused: false, off: false, classify: true })).toBe("IA só classificando");
+    expect(aiTriggerLabel({ paused: false, off: false, waiting: true, classify: true })).toBe("IA só classificando");
+    expect(aiStateLine({ paused: false, off: false, classify: true })).toBe("IA só classificando nesta conversa");
+    expect(aiQuiet({ paused: false, off: false, classify: true })).toBe(false);
+    expect(aiTriggerLabel({ paused: false, off: false, classify: true, relation: "personal" })).toBe("IA desligada · Pessoal");
+  });
+  it("esconde Assumir e Devolver à IA; Pedir resposta sugerida segue (sem rascunho pendente)", () => {
+    expect(aiMenuModel(classify)).toEqual({ primary: ["ask"], secondary: ["notCustomer"] });
+    expect(aiMenuModel({ ...classify, paused: true }).primary).toEqual(["ask"]);
+    expect(aiMenuModel({ ...classify, hasPendingDraft: true }).primary).toEqual([]);
+    expect(aiMenuModel({ ...classify, canReply: false }).primary).toEqual([]);
+    expect(actionsMenuAiItems({ ...classify, showAiControls: true })).toEqual(["ask"]);
+  });
+});
+
 describe("aiMenuModel", () => {
   it("IA ativa: assumir, pedir sugestão e, depois do separador, Não é cliente…", () => {
     expect(aiMenuModel(base)).toEqual({ primary: ["assume", "ask"], secondary: ["notCustomer"] });

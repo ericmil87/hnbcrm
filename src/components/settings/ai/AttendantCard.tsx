@@ -125,6 +125,7 @@ function AttendantStatus({
   const profile = attendant.agentProfile;
   const mode = modeFromProfile(profile);
   const isAutopilot = mode === "autopilot";
+  const isClassify = mode === "classify";
   const boardId = profile.pipelineConfig?.boardId;
   const boards = useQuery(api.boards.getBoards, boardId ? { organizationId } : "skip") as
     | { _id: Id<"boards">; name: string }[]
@@ -141,7 +142,9 @@ function AttendantStatus({
       toast.success(
         next === "suggest"
           ? "Voltou para Sugerir respostas"
-          : "Responder sozinha ativado. As respostas saem sem revisão",
+          : next === "classify"
+            ? "Só classificar ativado. A IA classifica e move de etapa; a equipe responde"
+            : "Responder sozinha ativado. As respostas saem sem revisão",
       );
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Não foi possível alterar o modo.");
@@ -173,14 +176,20 @@ function AttendantStatus({
           <div className="min-w-0">
             <div className="flex items-center gap-2 flex-wrap">
               <h3 className="text-lg font-semibold text-text-primary">{attendant.name}</h3>
-              <Badge variant={isAutopilot ? "warning" : "info"}>
-                {isAutopilot ? VOCAB.attendant.modeAuto : VOCAB.attendant.modeSuggest}
+              <Badge variant={isAutopilot ? "warning" : isClassify ? "default" : "info"}>
+                {isAutopilot
+                  ? VOCAB.attendant.modeAuto
+                  : isClassify
+                    ? VOCAB.attendant.modeClassify
+                    : VOCAB.attendant.modeSuggest}
               </Badge>
             </div>
             <p className="text-sm text-text-secondary mt-1">
               {isAutopilot
                 ? "Responde clientes sozinha e chama a equipe quando precisa."
-                : "Sugere respostas que sua equipe revisa e envia: nada sai sozinho."}
+                : isClassify
+                  ? VOCAB.attendant.modeClassifyHint
+                  : "Sugere respostas que sua equipe revisa e envia: nada sai sozinho."}
             </p>
             {boardId ? (
               <button
@@ -196,7 +205,7 @@ function AttendantStatus({
             ) : (
               <p className="mt-1.5 text-xs text-text-muted">Leads novos caem no funil padrão.</p>
             )}
-            {modules.metaMessaging && profile.disclosureMode === "on_demand" && (
+            {modules.metaMessaging && !isClassify && profile.disclosureMode === "on_demand" && (
               <p className="mt-1.5 text-xs text-text-muted">
                 No Instagram e no Messenger a divulgação sob demanda depende de o cliente perguntar; considere
                 "sempre" para esses canais.
@@ -231,11 +240,12 @@ function AttendantStatus({
           earlyAckAt={profile.autopilotEarlyAck?.acceptedAt}
           disabled={!canManage}
           onEarlyAutopilot={canManage ? earlyAutopilot : undefined}
+          allowClassify
         />
         {!canManage && (
           <p className="mt-2 text-xs text-text-muted">Só quem gerencia as configurações pode trocar o modo.</p>
         )}
-        {(isAutopilot || metrics?.autopilotUnlocked) && (
+        {(isAutopilot || (!isClassify && metrics?.autopilotUnlocked)) && (
           <p className="mt-2 text-xs text-text-muted">
             Em Responder sozinha, considere definir um horário de atendimento (
             <Link to={`${TAB_ROUTES.settings}?secao=ai-attendant`} className="font-medium text-brand-500 hover:text-brand-400">

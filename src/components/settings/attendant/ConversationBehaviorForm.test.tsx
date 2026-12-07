@@ -41,4 +41,14 @@ describe("ConversationBehaviorForm", () => {
     rerender(<ConversationBehaviorForm value={value} onChange={() => {}} variant="wizard" />);
     expect(screen.queryByText(/viram uma resposta só/)).not.toBeInTheDocument();
   });
+
+  it("Só classificar: mantém agrupamento e data/hora; troca limites e anti-robô por um aviso único", () => {
+    render(<ConversationBehaviorForm value={value} onChange={() => {}} classify />);
+    expect(screen.getByLabelText("Agrupar mensagens por (segundos)")).toBeInTheDocument();
+    expect(screen.getByRole("switch", { name: "Informar data e hora atuais à IA" })).toBeInTheDocument();
+    expect(screen.queryByLabelText("Máx. por conversa")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Máx. por hora")).not.toBeInTheDocument();
+    expect(screen.queryByRole("switch", { name: "Proteção contra robôs e mensagens automáticas" })).not.toBeInTheDocument();
+    expect(screen.getAllByTestId("classify-not-applicable")).toHaveLength(1);
+  });
 });

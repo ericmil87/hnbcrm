@@ -113,6 +113,17 @@ describe("runActivation", () => {
     expect(s).toMatchObject({ complete: true, finalMode: "suggest" });
   });
 
+  it("atendente já em Só classificar e mantido: o modo final é classify, nunca Sugerir", async () => {
+    const d = deps({
+      apply: vi.fn(async () => ({ ok: true as const, result: result({ attendant: "skipped_existing", attendantId: "old" as never }) })),
+    });
+    const s = await run(INITIAL_ACTIVATION, { mode: "suggest", aiActive: true, existingMode: "classify" }, d);
+    expect(d.enableAutopilot).not.toHaveBeenCalled();
+    expect(s).toMatchObject({ complete: true, finalMode: "classify" });
+    const s2 = await run(INITIAL_ACTIVATION, { mode: "autopilot", aiActive: true, existingMode: "classify" }, d);
+    expect(s2.finalMode).toBe("classify");
+  });
+
   it("sobrescrever refaz a montagem, mas o atendente que já existia fica em Sugerir", async () => {
     const d = deps();
     const s1 = await run(INITIAL_ACTIVATION, { mode: "autopilot", aiActive: true }, d);
@@ -142,6 +153,7 @@ describe("rótulos", () => {
     expect(activeLine("autopilot")).toBe("IA ativa · Responder sozinha");
     expect(activeLine("suggest")).toBe("IA ativa · Sugerir respostas");
     expect(activeLine("autopilot_failed")).toBe("IA ativa · Sugerir respostas");
+    expect(activeLine("classify")).toBe("IA ativa · Só classificar");
     expect(activeLine(null)).toBe("IA ativa");
   });
 });

@@ -1,11 +1,12 @@
 import { useState } from "react";
-import { AlertTriangle, Lock } from "lucide-react";
+import { AlertTriangle, Bot, Lock, MessageSquareText, Tags } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Checkbox } from "@/components/ui/Checkbox";
 import { Modal } from "@/components/ui/Modal";
 import { formatDate } from "@/lib/format";
 import { VOCAB } from "@/lib/vocab";
 import { nextMode, type AttendantMode, type ConfigFormProps } from "@/lib/attendantConfig";
+import { FollowUpModeCard } from "./fields";
 
 export interface ModeMetrics {
   reviewed: number;
@@ -24,9 +25,15 @@ export interface AttendantModeSwitchProps extends ConfigFormProps<AttendantMode>
    * `mode: "autopilot"` com `autopilotRiskAck: true`. Devolver `false` mantém o modal aberto.
    */
   onEarlyAutopilot?: () => Promise<boolean | void> | boolean | void;
+  /**
+   * Mostra as 3 opções (Sugerir respostas, Responder sozinha, Só classificar) como seletor.
+   * Sem isto (onboarding) só aparece o atalho Sugerir × Responder sozinha.
+   * Escolher "Só classificar" chama `onChange("classify")`: sem aceite de risco nem métricas.
+   */
+  allowClassify?: boolean;
 }
 
-/** Sugerir respostas × Responder sozinha, com o gate de métricas e o aceite de risco antecipado. */
+/** Sugerir respostas × Responder sozinha (× Só classificar), com o gate de métricas e o aceite de risco antecipado. */
 export function AttendantModeSwitch({
   value,
   onChange,
@@ -35,11 +42,22 @@ export function AttendantModeSwitch({
   metrics,
   earlyAckAt,
   onEarlyAutopilot,
+  allowClassify = false,
 }: AttendantModeSwitchProps) {
   const [showEarly, setShowEarly] = useState(false);
   const [riskChecked, setRiskChecked] = useState(false);
   const [busy, setBusy] = useState(false);
   const isAutopilot = value === "autopilot";
+  const autopilotUnlocked = metrics?.autopilotUnlocked === true;
+  const canPickAutopilot = autopilotUnlocked || (!!metrics && !!onEarlyAutopilot);
+
+  const pickAutopilot = () => {
+    if (autopilotUnlocked) onChange("autopilot");
+    else {
+      setRiskChecked(false);
+      setShowEarly(true);
+    }
+  };
 
   const confirmEarly = async () => {
     setBusy(true);
@@ -53,6 +71,34 @@ export function AttendantModeSwitch({
 
   return (
     <div className="rounded-lg bg-surface-sunken p-3 flex flex-wrap items-center gap-x-6 gap-y-2">
+      {allowClassify && (
+        <div role="radiogroup" aria-label="Modo do atendente" className="grid w-full grid-cols-1 gap-2 sm:grid-cols-3">
+          <FollowUpModeCard
+            active={value === "suggest"}
+            icon={MessageSquareText}
+            title={VOCAB.attendant.modeSuggest}
+            subtitle="A IA escreve a resposta e sua equipe revisa e envia. Nada sai sozinho."
+            disabled={disabled}
+            onClick={() => onChange("suggest")}
+          />
+          <FollowUpModeCard
+            active={isAutopilot}
+            icon={Bot}
+            title={VOCAB.attendant.modeAuto}
+            subtitle="A IA responde ao cliente sem revisão e chama a equipe quando precisa."
+            disabled={disabled || (!isAutopilot && !canPickAutopilot)}
+            onClick={pickAutopilot}
+          />
+          <FollowUpModeCard
+            active={value === "classify"}
+            icon={Tags}
+            title={VOCAB.attendant.modeClassify}
+            subtitle={VOCAB.attendant.modeClassifyHint}
+            disabled={disabled}
+            onClick={() => onChange("classify")}
+          />
+        </div>
+      )}
       {metrics && (
         <>
           <p className="text-sm">
@@ -74,7 +120,15 @@ export function AttendantModeSwitch({
         </>
       )}
       <div className="flex-1" />
-      {isAutopilot ? (
+      {allowClassify ? (
+        !isAutopilot && !autopilotUnlocked && metrics ? (
+          <span className="inline-flex items-center gap-1.5 text-xs text-text-muted">
+            <Lock size={13} aria-hidden="true" />
+            {VOCAB.attendant.modeAuto} libera com 10+ respostas sugeridas revisadas e 60%+ de aceitação
+            {onEarlyAutopilot ? ", ou pelo aceite de risco ao escolhê-la" : ""}
+          </span>
+        ) : null
+      ) : isAutopilot ? (
         <Button variant="secondary" disabled={disabled} onClick={() => onChange(nextMode(value))}>
           Voltar para {VOCAB.attendant.modeSuggest}
         </Button>

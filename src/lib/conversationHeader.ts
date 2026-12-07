@@ -19,6 +19,8 @@ export interface HeaderSubtitleInput {
   botSuspected: boolean;
   /** A IA está preparando uma resposta agora. */
   aiProcessing: boolean;
+  /** Atendente em "Só classificar": o texto diz "classificando", não "preparando resposta". */
+  aiClassify?: boolean;
   /** A IA está ativa mas pulou a última mensagem (limite, horário…). */
   aiWaiting?: boolean;
   funnel: { board?: string; stage?: string } | null;
@@ -34,7 +36,9 @@ export function headerSubtitle(input: HeaderSubtitleInput): HeaderSubtitle | nul
   }
   if (input.handoffPending) return { text: "A IA pediu ajuda", tone: "attention" };
   if (input.botSuspected && !input.isGroup) return { text: "Parece um robô", tone: "attention" };
-  if (input.aiProcessing && !input.isGroup) return { text: "IA preparando resposta…", tone: "ai" };
+  if (input.aiProcessing && !input.isGroup) {
+    return { text: input.aiClassify ? "IA classificando…" : "IA preparando resposta…", tone: "ai" };
+  }
   if (input.aiWaiting && !input.isGroup) return { text: "IA em espera", tone: "attention" };
   if (input.isGroup) {
     const n = input.participantsCount;

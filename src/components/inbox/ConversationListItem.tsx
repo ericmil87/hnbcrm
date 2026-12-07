@@ -14,6 +14,7 @@ import {
   MousePointerClick,
   Phone,
   Sparkles,
+  Tags,
   UserRound,
   Video,
 } from "lucide-react";
@@ -131,6 +132,7 @@ const AI_LABEL: Record<ConversationAiMode, string> = {
   auto: "IA respondendo",
   suggest: "IA sugerindo respostas",
   off: "IA desligada",
+  classify: "IA só classificando",
 };
 
 /**
@@ -146,7 +148,11 @@ export function AiRowIndicator({ mode }: { mode: ConversationAiMode }) {
       aria-label={AI_LABEL[mode]}
       className={cn("relative inline-flex shrink-0 items-center justify-center", off ? "text-text-muted" : "text-ai-400")}
     >
-      <Sparkles size={14} aria-hidden="true" className={off ? "opacity-70" : undefined} />
+      {mode === "classify" ? (
+        <Tags size={14} aria-hidden="true" />
+      ) : (
+        <Sparkles size={14} aria-hidden="true" className={off ? "opacity-70" : undefined} />
+      )}
       {off && (
         <span
           aria-hidden="true"

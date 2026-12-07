@@ -28,6 +28,8 @@ export const VOCAB = {
     modeSuggest: "Sugerir respostas",
     modeSuggestHint: "Você revisa antes de enviar",
     modeAuto: "Responder sozinha",
+    modeClassify: "Só classificar",
+    modeClassifyHint: "A IA acompanha a conversa, classifica o lead e move de etapa. Quem responde é a equipe.",
     draft: "Resposta sugerida",
   },
   copilot: { name: "Copiloto", hint: "Assistente da sua equipe" },

@@ -28,6 +28,7 @@ import {
   followUpToPatch,
   handoffFromProfile,
   handoffToPatch,
+  isClassifyMode,
   modeFromProfile,
   modeToPatch,
   nextMode,
@@ -364,6 +365,14 @@ describe("follow-up: patch e modo", () => {
     expect(modeFromProfile({})).toBe("suggest");
     expect(nextMode("suggest")).toBe("autopilot");
     expect(nextMode("autopilot")).toBe("suggest");
+  });
+  it("Só classificar: vem do perfil, o atalho nunca o escolhe e o patch leva mode classify", () => {
+    expect(modeFromProfile({ mode: "classify" })).toBe("classify");
+    expect(isClassifyMode("classify")).toBe(true);
+    expect(isClassifyMode("suggest")).toBe(false);
+    expect(isClassifyMode(undefined)).toBe(false);
+    expect(nextMode("classify")).toBe("autopilot");
+    expect(modeToPatch("classify")).toEqual({ mode: "classify" });
   });
 });
 

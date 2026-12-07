@@ -38,6 +38,8 @@ export function attendantModeNote(mode: FinalAttendantMode): string {
   switch (mode) {
     case "autopilot":
       return "Sua IA responde sozinha, 24h. Ela chama você quando não souber ou quando o cliente pedir uma pessoa. Dá para mudar em Configurações.";
+    case "classify":
+      return "Seu atendente está em Só classificar: a IA acompanha a conversa, classifica o lead e move de etapa. Quem responde é a equipe.";
     case "autopilot_failed":
       return "A operação ficou montada em Sugerir respostas: a IA escreve e você aprova cada resposta. Não consegui ligar o modo Responder sozinha; tente de novo.";
     default:
@@ -51,9 +53,10 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
  * Modo FINAL do atendente depois do clique (para dizer a verdade na tela):
  * `suggest` (escolhido ou padrão), `autopilot` (ligado com sucesso) ou
  * `autopilot_failed` (a pessoa pediu Responder sozinha, a operação ficou em
- * Sugerir respostas porque ligar o modo falhou).
+ * Sugerir respostas porque ligar o modo falhou) ou `classify` (atendente que já
+ * existia em Só classificar e foi mantido; o onboarding nunca escolhe esse modo).
  */
-export type FinalAttendantMode = "suggest" | "autopilot" | "autopilot_failed";
+export type FinalAttendantMode = "suggest" | "autopilot" | "autopilot_failed" | "classify";
 
 export function describeApplyResult(r: ApplyResult, finalMode: FinalAttendantMode = "suggest"): ApplyResultView {
   const created: string[] = [];

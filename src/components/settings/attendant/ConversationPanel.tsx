@@ -3,6 +3,7 @@ import { useQuery } from "convex/react";
 import { SectionCard } from "@/components/ui/SectionCard";
 import {
   behaviorErrors,
+  isClassifyMode,
   behaviorFromProfile,
   behaviorToPatch,
   pipelineErrors,
@@ -12,6 +13,7 @@ import {
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { ConversationBehaviorForm } from "./ConversationBehaviorForm";
+import { ClassifyNotApplicableNote } from "./fields";
 import { FunnelRulesForm } from "./FunnelRulesForm";
 import { AttendantPanelFrame, SaveBar, usePanelSave, type ReadyProfileCtx } from "./AttendantPanelFrame";
 import { VoiceReplyCard } from "./VoiceReplyCard";
@@ -53,6 +55,7 @@ function Body({ ctx, organizationId }: { ctx: ReadyProfileCtx; organizationId: I
           onChange={behavior.setValue}
           disabled={!ctx.canManage || saving}
           errors={behaviorErr}
+          classify={isClassifyMode(ctx.profile.mode)}
         />
       </SectionCard>
       <SectionCard title="Funil dos leads" description="Onde os leads novos caem e quando a IA pode movê-los de etapa.">
@@ -64,12 +67,18 @@ function Body({ ctx, organizationId }: { ctx: ReadyProfileCtx; organizationId: I
           options={{ boards: boards ?? [], stages: stages ?? [], leadFields }}
         />
       </SectionCard>
-      <VoiceReplyCard
-        organizationId={organizationId}
-        canManage={ctx.canManage}
-        onDirtyChange={setVoiceDirty}
-        agentMemberId={ctx.attendant._id}
-      />
+      {isClassifyMode(ctx.profile.mode) ? (
+        <SectionCard title="Responder em áudio">
+          <ClassifyNotApplicableNote />
+        </SectionCard>
+      ) : (
+        <VoiceReplyCard
+          organizationId={organizationId}
+          canManage={ctx.canManage}
+          onDirtyChange={setVoiceDirty}
+          agentMemberId={ctx.attendant._id}
+        />
+      )}
       {guardDialog}
       <SaveBar dirty={dirty} saving={saving} onSave={() => void onSave()} onDiscard={onDiscard} />
     </>

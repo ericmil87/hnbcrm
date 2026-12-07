@@ -47,7 +47,9 @@ export interface AtivarIaViewProps {
   flaggedCount?: number;
   recommendedMode: ActivationMode;
   /** Modo atual do atendente (só para a linha de sucesso de quem volta à conversa). */
-  activeMode?: ActivationMode | null;
+  activeMode?: ActivationMode | "classify" | null;
+  /** Atendente que já existe em "Só classificar": a linha final não diz "Sugerir respostas". */
+  existingMode?: "classify";
   note?: string;
   /**
    * A operação já foi montada por uma conversa anterior (recomeçada): avisa, antes do clique, o que
@@ -183,6 +185,7 @@ export function AtivarIaView({
   flaggedCount = 0,
   recommendedMode,
   activeMode = null,
+  existingMode,
   note,
   priorApplied = false,
   disabled = false,
@@ -205,7 +208,7 @@ export function AtivarIaView({
     if (running) return;
     setRunning(true);
     try {
-      const next = await runActivation(stateRef.current, { mode, aiActive, overwrite }, deps, setState);
+      const next = await runActivation(stateRef.current, { mode, aiActive, overwrite, existingMode }, deps, setState);
       setState(next);
       // O Copiloto segue sozinho assim que a operação está montada (uma vez).
       if ((next.complete || next.steps.apply === "done") && !notifiedRef.current) {
@@ -427,7 +430,9 @@ export function AtivarIaBlock({ block, ctx }: BlockProps<"ativarIa">) {
     : null;
   const state = live ?? block;
   const attendant = attendants?.find((a) => a.status === "active" && !a.removedAt) ?? attendants?.[0];
-  const activeMode: ActivationMode | null = attendant?.agentProfile?.mode === "autopilot" ? "autopilot" : attendant ? "suggest" : null;
+  const attendantMode = attendant?.agentProfile?.mode;
+  const activeMode: ActivationMode | "classify" | null =
+    attendantMode === "autopilot" ? "autopilot" : attendantMode === "classify" ? "classify" : attendant ? "suggest" : null;
 
   const deps = buildActivationDeps({
     organizationId: organizationId ?? "",
@@ -455,6 +460,7 @@ export function AtivarIaBlock({ block, ctx }: BlockProps<"ativarIa">) {
       flaggedCount={state.flaggedCount}
       recommendedMode={block.recommendedMode}
       activeMode={activeMode}
+      existingMode={attendantMode === "classify" ? "classify" : undefined}
       note={block.note}
       priorApplied={ctx.facts?.priorApplied === true}
       disabled={!organizationId || !sessionId}
