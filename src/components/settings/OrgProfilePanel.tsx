@@ -41,7 +41,10 @@ export function OrgProfilePanel({ organizationId }: { organizationId: Id<"organi
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [organizationId, orgLoaded]);
 
+  // Aviso: o fuso do campo (o gravado, se não foi mexido) não é válido/da regra. Salvar só é bloqueado se a PESSOA
+  // trocou o campo para algo inválido; fuso gravado ruim e intocado é reenviado como está (o servidor aceita o idêntico).
   const timezoneInvalid = orgLoaded && !isValidTimezone(timezone);
+  const timezoneEditedToInvalid = timezoneInvalid && timezone !== (org?.settings?.timezone || "UTC");
 
   const handleSave = async () => {
     setSaving(true);
@@ -79,7 +82,7 @@ export function OrgProfilePanel({ organizationId }: { organizationId: Id<"organi
             onValueChange={setTimezone}
             options={timezoneOptions(timezoneInvalid ? undefined : timezone)}
             placeholder={timezoneInvalid ? "Escolha um fuso horário" : undefined}
-            error={timezoneInvalid ? `O fuso horário salvo${timezone ? ` ("${timezone}")` : ""} não é válido e a Agenda não funciona com ele. Escolha um da lista.` : undefined}
+            error={timezoneInvalid ? `O fuso horário salvo${timezone ? ` ("${timezone}")` : ""} não é válido e a Agenda pode não funcionar com ele. Escolha um da lista (os outros campos podem ser salvos sem trocar).` : undefined}
           />
         </div>
 
@@ -110,7 +113,7 @@ export function OrgProfilePanel({ organizationId }: { organizationId: Id<"organi
           />
         </div>
 
-        <Button onClick={handleSave} disabled={saving || timezoneInvalid}>
+        <Button onClick={handleSave} disabled={saving || timezoneEditedToInvalid}>
           {saving ? "Salvando..." : "Salvar"}
         </Button>
       </div>

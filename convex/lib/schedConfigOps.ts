@@ -173,6 +173,18 @@ export function timezoneChangeNeedsCheck(stored: string | undefined, nextCanonic
 }
 
 /**
+ * Fuso a gravar + se a troca precisa da conferência de agendamento futuro. Reenviar EXATAMENTE o fuso já gravado
+ * (mesma grafia) nunca é recusado nem regravado: só valida/canoniza quando o valor muda. Assim uma org com fuso
+ * gravado inválido ou fora da regra ("-03:00") ainda salva os outros campos do Perfil (a agenda dela segue
+ * lançando até corrigirem; o painel avisa e `opsAgendaTimezone` lista).
+ */
+export function resolveTimezoneWrite(stored: string | undefined, next: string): { tz: string; needsCheck: boolean } {
+  if (stored !== undefined && stored === next) return { tz: next, needsCheck: false };
+  const tz = assertWritableTimezone(next);
+  return { tz, needsCheck: timezoneChangeNeedsCheck(stored, tz) };
+}
+
+/**
  * Trocar o fuso da org com agendamento ativo futuro é recusado (ver cabeçalho). Chamado por
  * `organizations.updateOrganization` só quando o fuso muda de fato.
  */

@@ -15,7 +15,7 @@ import {
   type SavedStepStatus,
 } from "./lib/onboardingStatus";
 import { hasPermission, resolvePermissions, type Permissions, type Role } from "./lib/permissions";
-import { assertTimezoneChangeAllowed, assertWritableTimezone, timezoneChangeNeedsCheck } from "./lib/schedConfigOps";
+import { assertTimezoneChangeAllowed, resolveTimezoneWrite } from "./lib/schedConfigOps";
 import { hasAppliedOnboardingConversation, withWizardDeferred } from "./lib/wizardDeferral";
 
 const wizardDataValidator = v.optional(v.any());
@@ -858,9 +858,10 @@ export const completeWizard = mutation({
     // Patch organization with onboarding metadata and settings from wizard data
     const wizardData = progress.wizardData;
     // `null` (dado antigo/limpo) = sem fuso no assistente, como `undefined`: cai no da org.
-    const wizardTz = wizardData?.timezone != null ? assertWritableTimezone(wizardData.timezone) : undefined;
+    const tzWrite = wizardData?.timezone != null ? resolveTimezoneWrite(existingOrg?.settings.timezone, wizardData.timezone) : undefined;
+    const wizardTz = tzWrite?.tz;
     // Agenda v2: o assistente também grava o fuso; mesma recusa de `updateOrganization` com agendamento futuro.
-    if (wizardTz !== undefined && timezoneChangeNeedsCheck(existingOrg?.settings.timezone, wizardTz)) {
+    if (tzWrite?.needsCheck) {
       await assertTimezoneChangeAllowed(ctx, args.organizationId, now);
     }
     await ctx.db.patch(args.organizationId, {

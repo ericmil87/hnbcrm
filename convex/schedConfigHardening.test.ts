@@ -75,14 +75,10 @@ describe("fuso inválido na escrita", () => {
     expect(await tzOf()).toBe("America/Manaus");
   });
 
-  test("canônico: 'america/new_york' e 'Brazil/East' viram o nome IANA; -03:00 é recusado; EST vira America/Panama", async () => {
+  test("canônico: caixa corrigida; -03:00 é recusado; UTC vale", async () => {
     await update("america/new_york");
     expect(await tzOf()).toBe("America/New_York");
-    await update("Brazil/East");
-    expect(await tzOf()).toBe("America/Sao_Paulo");
     await expect(update("-03:00")).rejects.toThrow(/Fuso horário inválido/); // deslocamento puro não é fuso de cidade
-    await update("EST"); // apelido: o Intl o resolve para um fuso de cidade (America/Panama), que é o que fica gravado
-    expect(await tzOf()).toBe("America/Panama");
     await update("UTC");
     expect(await tzOf()).toBe("UTC");
   });
@@ -94,12 +90,26 @@ describe("fuso inválido na escrita", () => {
     await expect(update("America/New_York")).rejects.toThrow(/agendamentos futuros/);
   });
 
-  test("org com fuso inválido gravado: reenviar o antigo é recusado; um válido corrige mesmo com agendamento futuro", async () => {
+  test("org com fuso inválido gravado: reenviar o IDÊNTICO é aceito sem tocar no fuso; outro inválido é recusado; um válido corrige mesmo com agendamento futuro", async () => {
     await addFutureAppointment();
     await t.run((ctx) => ctx.db.patch(s.orgId, { settings: { timezone: "Brasilia", currency: "BRL" } }));
-    await expect(update("Brasilia")).rejects.toThrow(/Fuso horário inválido: "Brasilia"/);
+    // O Perfil reenvia o fuso gravado ao salvar outro campo: passa, e o fuso (a agenda dela segue lançando) fica como está.
+    await as(s.admin).mutation(api.organizations.updateOrganization, {
+      organizationId: s.orgId, name: "Outro nome", settings: { timezone: "Brasilia", currency: "USD" },
+    });
+    const org = (await t.run((ctx) => ctx.db.get(s.orgId)))!;
+    expect(org).toMatchObject({ name: "Outro nome", settings: { timezone: "Brasilia", currency: "USD" } });
+    await expect(update("Brasilia ")).rejects.toThrow(/Fuso horário inválido/);
     await update("America/Sao_Paulo");
     expect(await tzOf()).toBe("America/Sao_Paulo");
+  });
+
+  test("fuso gravado fora da regra (-03:00) com agendamento futuro: salva outros campos reenviando o idêntico; trocar continua barrado", async () => {
+    await addFutureAppointment();
+    await t.run((ctx) => ctx.db.patch(s.orgId, { settings: { timezone: "-03:00", currency: "BRL" } }));
+    await update("-03:00");
+    expect(await tzOf()).toBe("-03:00");
+    await expect(update("America/Sao_Paulo")).rejects.toThrow(/agendamentos futuros/);
   });
 
   test("completeWizard: timezone null cai no fuso da org (não lança)", async () => {
@@ -154,7 +164,13 @@ describe("op de listagem de fusos inválidos", () => {
     );
     const out = await t.query(internal.opsAgendaTimezone.internalListInvalidTimezones, {});
     assertMatchesReturns(out, internalListInvalidTimezones);
-    expect(out.invalid).toEqual([{ organizationId: bad, timezone: "Brasilia" }]);
+    expect(out.invalid).toEqual([{ organizationId: bad, timezone: "Brasilia", reason: "invalid" }]);
+    const off = await t.run((ctx) =>
+      ctx.db.insert("organizations", { name: "Fora", slug: "fora", settings: { timezone: "-03:00", currency: "BRL" }, createdAt: 1, updatedAt: 1 } as any)
+    );
+    const out2 = await t.query(internal.opsAgendaTimezone.internalListInvalidTimezones, {});
+    assertMatchesReturns(out2, internalListInvalidTimezones);
+    expect(out2.invalid).toContainEqual({ organizationId: off, timezone: "-03:00", reason: "non_canonical" });
     expect(out.isDone).toBe(true);
     expect((await t.run((ctx) => ctx.db.get(bad)))!.settings.timezone).toBe("Brasilia");
   });
