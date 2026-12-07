@@ -43,7 +43,8 @@ const runValidator = v.object({
   /** Continuação paginada: status atual, cursor e os status que ainda faltam depois dele (em série). */
   statusIndex: v.number(),
   cursor: v.union(v.string(), v.null()),
-  overflow: v.array(v.number()),
+  /** Opcional: continuação agendada pela versão antiga não trazia; ali significava "este status e todos os seguintes". */
+  overflow: v.optional(v.array(v.number())),
 });
 
 /** Cron: uma página de orgs COM o módulo (índice aninhado); agenda 1 mutation por org e a próxima página. */
@@ -168,14 +169,15 @@ export const internalOutcomePendingOrg = internalMutation({
     } else if (run.statusIndex < scanStatuses.length) {
       // Continuação: UMA paginação, de UM status.
       const i = run.statusIndex;
+      const overflow = run.overflow ?? Array.from({ length: Math.max(0, scanStatuses.length - i - 1) }, (_, k) => i + 1 + k);
       const page = await scan(scanStatuses[i]).paginate({ numItems: OUTCOME_SCAN_PAGE, cursor: run.cursor });
       await processRows(scanStatuses[i], page.page);
       if (!page.isDone) {
-        await schedule({ statusIndex: i, cursor: page.continueCursor, overflow: run.overflow });
+        await schedule({ statusIndex: i, cursor: page.continueCursor, overflow });
         return null;
       }
-      if (run.overflow.length > 0) {
-        await schedule({ statusIndex: run.overflow[0], cursor: null, overflow: run.overflow.slice(1) });
+      if (overflow.length > 0) {
+        await schedule({ statusIndex: overflow[0], cursor: null, overflow: overflow.slice(1) });
         return null;
       }
     }

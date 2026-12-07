@@ -267,7 +267,24 @@ describe("custo: 1 invocação no caso comum; continuação paginada só acima d
     expect(noticeRuns).toHaveLength(1);
   });
 
-  test("a continuação não relê a mesma página: o cursor avança (101 itens)", async () => {
+  test("continuação em voo da versão antiga (sem overflow) percorre os status seguintes e o aviso sai uma vez", async () => {
+    const s = await seedOrg();
+    const ids = [await seedAppt(s, "scheduled", at(10)), await seedAppt(s, "confirmed", at(10)), await seedAppt(s, "checked_in", at(10))];
+    const p = await seedAppt(s, "pending_approval", at(10));
+    await t.mutation(internal.schedulingJobs.internalOutcomePendingOrg, {
+      organizationId: s.organizationId, now: NOW,
+      run: { graceMin: 120, full: true, noticeDue: true, statusIndex: 1, cursor: null },
+    });
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    expect((await getAppt(ids[0]))!.outcomePendingSince).toBeUndefined(); // o status 0 não faz parte da continuação
+    expect((await getAppt(ids[1]))!.outcomePendingSince).toBe(NOW);
+    expect((await getAppt(ids[2]))!.outcomePendingSince).toBe(NOW);
+    expect((await getAppt(p))!.needsAttention?.code).toBe("proposal_expired");
+    expect((await scheduledNames()).filter((n) => n === "schedulingJobs:internalOutcomePendingNotice")).toHaveLength(1);
+    expect(await stampOf(s)).toBe("2026-06-16");
+  });
+
+  test("a continuação relê a primeira página sem regravar e chega ao 101º", async () => {
     const s = await seedOrg();
     const base = at(7, 0, 15);
     for (let i = 0; i < 101; i++) await seedAppt(s, "scheduled", base + i * 60_000, base + i * 60_000 + 30 * 60_000);
@@ -277,6 +294,8 @@ describe("custo: 1 invocação no caso comum; continuação paginada só acima d
     expect(first.run).toMatchObject({ statusIndex: 0, cursor: null, overflow: [] });
     await t.finishAllScheduledFunctions(vi.runAllTimers);
     expect(await markedCount()).toBe(101);
+    const rows = await t.run((ctx) => ctx.db.query("schedAppointments").collect());
+    expect(rows.every((a) => a.outcomePendingSince === BEFORE_NOTICE)).toBe(true); // nenhuma regravada
   });
 
   test("propostas acima do teto (diária): continuação idempotente, cada uma vence uma vez", async () => {
