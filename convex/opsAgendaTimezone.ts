@@ -16,7 +16,7 @@ import { assertValidTimezone } from "./lib/schedTime";
 const PAGE_SIZE = 200;
 
 export const internalListInvalidTimezones = internalQuery({
-  args: { cursor: v.optional(v.union(v.string(), v.null())) },
+  args: { cursor: v.optional(v.union(v.string(), v.null())), pageSize: v.optional(v.number()) },
   returns: v.object({
     scanned: v.number(),
     invalid: v.array(v.object({ organizationId: v.id("organizations"), timezone: v.string() })),
@@ -24,7 +24,7 @@ export const internalListInvalidTimezones = internalQuery({
     continueCursor: v.string(),
   }),
   handler: async (ctx, args) => {
-    const page = await ctx.db.query("organizations").paginate({ cursor: args.cursor ?? null, numItems: PAGE_SIZE });
+    const page = await ctx.db.query("organizations").paginate({ cursor: args.cursor ?? null, numItems: Math.max(1, Math.min(PAGE_SIZE, Math.floor(args.pageSize ?? PAGE_SIZE))) });
     const invalid: Array<{ organizationId: Id<"organizations">; timezone: string }> = [];
     for (const org of page.page) {
       try {

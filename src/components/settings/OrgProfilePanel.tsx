@@ -1,6 +1,7 @@
 import { SUPPORTED_DEFAULT_COUNTRIES, resolveDefaultCountry } from "../../../convex/lib/orgPhone";
 import { countryIsoForDial, countryOptions, dialCodeForCountryIso } from "@/lib/defaultCountry";
-import { timezoneOptions } from "@/lib/timezones";
+import { isValidTimezone, timezoneOptions } from "@/lib/timezones";
+import { mutationErrorMessage } from "@/lib/errors";
 import { useEffect, useState } from "react";
 import { useQuery, useMutation } from "convex/react";
 import { api } from "../../../convex/_generated/api";
@@ -31,6 +32,7 @@ export function OrgProfilePanel({ organizationId }: { organizationId: Id<"organi
   useEffect(() => {
     if (!org) return;
     setName(org.name || "");
+    // Fuso gravado inválido (dado antigo) NÃO é pré-selecionado nem trocado em silêncio: o campo fica vazio e em erro.
     setTimezone(org.settings?.timezone || "UTC");
     setCurrency(org.settings?.currency || "USD");
     setCountryIso(countryIsoForDial(SUPPORTED_DEFAULT_COUNTRIES, resolveDefaultCountry(org.settings)));
@@ -38,6 +40,8 @@ export function OrgProfilePanel({ organizationId }: { organizationId: Id<"organi
     // apagaria o que a pessoa está digitando.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [organizationId, orgLoaded]);
+
+  const timezoneInvalid = orgLoaded && !isValidTimezone(timezone);
 
   const handleSave = async () => {
     setSaving(true);
@@ -52,7 +56,7 @@ export function OrgProfilePanel({ organizationId }: { organizationId: Id<"organi
       });
       toast.success("Organização atualizada");
     } catch (error) {
-      toast.error("Não foi possível atualizar a organização.");
+      toast.error(mutationErrorMessage(error, "Não foi possível atualizar a organização."));
     }
     setSaving(false);
   };
@@ -71,9 +75,11 @@ export function OrgProfilePanel({ organizationId }: { organizationId: Id<"organi
         <div>
           <Select
             label="Fuso horário"
-            value={timezone}
+            value={timezoneInvalid ? "" : timezone}
             onValueChange={setTimezone}
-            options={timezoneOptions(timezone)}
+            options={timezoneOptions(timezoneInvalid ? undefined : timezone)}
+            placeholder={timezoneInvalid ? "Escolha um fuso horário" : undefined}
+            error={timezoneInvalid ? `O fuso horário salvo${timezone ? ` ("${timezone}")` : ""} não é válido e a Agenda não funciona com ele. Escolha um da lista.` : undefined}
           />
         </div>
 
@@ -104,7 +110,7 @@ export function OrgProfilePanel({ organizationId }: { organizationId: Id<"organi
           />
         </div>
 
-        <Button onClick={handleSave} disabled={saving}>
+        <Button onClick={handleSave} disabled={saving || timezoneInvalid}>
           {saving ? "Salvando..." : "Salvar"}
         </Button>
       </div>

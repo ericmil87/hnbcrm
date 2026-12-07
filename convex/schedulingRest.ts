@@ -15,6 +15,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { assertModule } from "./lib/orgModules";
 import { type Permissions } from "./lib/permissions";
+import { redactService } from "./lib/schedAgendaReads";
 import { type AgendaReader, restAgendaReader } from "./lib/schedRead";
 import { type SchedActor, throwSchedRules } from "./lib/schedBookingOps";
 import { clearResourceDayExceptionCore, resolveConflictCore, setResourceDayExceptionCore } from "./lib/schedExceptionOps";
@@ -85,7 +86,7 @@ export const internalCatalog = internalQuery({
     resources: v.array(resourceDocValidator),
   }),
   handler: async (ctx, args) => {
-    await enterRead(ctx, args);
+    const reader = await enterRead(ctx, args);
     const org = await ctx.db.get(args.organizationId);
     const services = await ctx.db
       .query("schedServices")
@@ -97,7 +98,8 @@ export const internalCatalog = internalQuery({
       .take(MAX_RESOURCES_PER_ORG);
     return {
       timezone: org?.settings.timezone ?? "",
-      services: services.filter((s) => s.active).sort((a, b) => a.sortOrder - b.sortOrder),
+      // Preço só de view_all+ (mesma regra de `getConfig`).
+      services: services.filter((s) => s.active).sort((a, b) => a.sortOrder - b.sortOrder).map((s) => redactService(reader, s)),
       resources: resources.filter((r) => r.active).sort((a, b) => a.sortOrder - b.sortOrder),
     };
   },

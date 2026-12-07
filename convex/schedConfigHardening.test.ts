@@ -37,6 +37,20 @@ describe("fuso inválido na escrita", () => {
       })
     );
 
+  const addFutureAppointment = async () => {
+    const svc = await as(s.admin).mutation(api.schedulingConfig.upsertService, {
+      organizationId: s.orgId, name: "Sessão", durationMin: 60, requirements: [{ role: "Profissional", kind: "person" }],
+    } as any);
+    const future = Date.now() + 86_400_000;
+    await t.run((ctx) =>
+      ctx.db.insert("schedAppointments", {
+        organizationId: s.orgId, serviceId: svc, serviceName: "Sessão", kind: "normal", startTime: future, endTime: future + 3_600_000,
+        blockStart: future, blockEnd: future + 3_600_000, localDate: "2026-06-13", status: "confirmed", origin: "staff", resources: [],
+        statusChangedAt: 1, createdAt: 1, updatedAt: 1,
+      })
+    );
+  };
+
   test("updateOrganization recusa fuso inventado, com espaço ou vazio; válido passa", async () => {
     for (const bad of ["Brasilia", "GMT-3 ", "America/Sao Paulo", ""]) {
       await expect(update(bad)).rejects.toThrow(/Fuso horário inválido/);
@@ -59,6 +73,40 @@ describe("fuso inválido na escrita", () => {
     await t.run((ctx) => ctx.db.patch(id, { wizardData: { timezone: "America/Manaus" } }));
     await as(s.admin).mutation(api.onboarding.completeWizard, { organizationId: s.orgId });
     expect(await tzOf()).toBe("America/Manaus");
+  });
+
+  test("canônico: 'america/new_york' e 'Brazil/East' viram o nome IANA; -03:00 é recusado; EST vira America/Panama", async () => {
+    await update("america/new_york");
+    expect(await tzOf()).toBe("America/New_York");
+    await update("Brazil/East");
+    expect(await tzOf()).toBe("America/Sao_Paulo");
+    await expect(update("-03:00")).rejects.toThrow(/Fuso horário inválido/); // deslocamento puro não é fuso de cidade
+    await update("EST"); // apelido: o Intl o resolve para um fuso de cidade (America/Panama), que é o que fica gravado
+    expect(await tzOf()).toBe("America/Panama");
+    await update("UTC");
+    expect(await tzOf()).toBe("UTC");
+  });
+
+  test("mesmo fuso com outra grafia não conta como troca (passa com agendamento futuro)", async () => {
+    await addFutureAppointment();
+    await update("america/sao_paulo");
+    expect(await tzOf()).toBe("America/Sao_Paulo");
+    await expect(update("America/New_York")).rejects.toThrow(/agendamentos futuros/);
+  });
+
+  test("org com fuso inválido gravado: reenviar o antigo é recusado; um válido corrige mesmo com agendamento futuro", async () => {
+    await addFutureAppointment();
+    await t.run((ctx) => ctx.db.patch(s.orgId, { settings: { timezone: "Brasilia", currency: "BRL" } }));
+    await expect(update("Brasilia")).rejects.toThrow(/Fuso horário inválido: "Brasilia"/);
+    await update("America/Sao_Paulo");
+    expect(await tzOf()).toBe("America/Sao_Paulo");
+  });
+
+  test("completeWizard: timezone null cai no fuso da org (não lança)", async () => {
+    const id = await seedWizard(undefined);
+    await t.run((ctx) => ctx.db.patch(id, { wizardData: { timezone: null } as any }));
+    await as(s.admin).mutation(api.onboarding.completeWizard, { organizationId: s.orgId });
+    expect(await tzOf()).toBe("America/Sao_Paulo");
   });
 
   test("completeWizard sem fuso no assistente mantém o da org", async () => {
@@ -109,5 +157,30 @@ describe("op de listagem de fusos inválidos", () => {
     expect(out.invalid).toEqual([{ organizationId: bad, timezone: "Brasilia" }]);
     expect(out.isDone).toBe(true);
     expect((await t.run((ctx) => ctx.db.get(bad)))!.settings.timezone).toBe("Brasilia");
+  });
+});
+
+describe("op de listagem: paginação", () => {
+  test("percorre várias páginas pelo cursor sem repetir nem perder", async () => {
+    const ids: string[] = [];
+    await t.run(async (ctx) => {
+      for (let i = 0; i < 4; i++) {
+        ids.push(await ctx.db.insert("organizations", { name: `O${i}`, slug: `o${i}`, settings: { timezone: `Ruim${i}`, currency: "BRL" }, createdAt: 1, updatedAt: 1 } as any));
+      }
+    });
+    const seen: string[] = [];
+    let cursor: string | null = null;
+    let pages = 0;
+    for (;;) {
+      const out: { invalid: Array<{ organizationId: string }>; isDone: boolean; continueCursor: string } = await t.query(
+        internal.opsAgendaTimezone.internalListInvalidTimezones, { cursor, pageSize: 2 }
+      );
+      seen.push(...out.invalid.map((x) => x.organizationId));
+      pages++;
+      if (out.isDone) break;
+      cursor = out.continueCursor;
+    }
+    expect(pages).toBeGreaterThan(1);
+    expect(seen.sort()).toEqual([...ids].sort());
   });
 });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { TIMEZONES, timezoneLabel, timezoneOptions } from "./timezones";
+import { TIMEZONES, isValidTimezone, timezoneLabel, timezoneOptions } from "./timezones";
 
 describe("timezones", () => {
   it("mantém os ids IANA que já eram persistidos", () => {
@@ -31,5 +31,13 @@ describe("timezones", () => {
     const withExtra = timezoneOptions("Africa/Cairo");
     expect(withExtra[0]).toEqual({ value: "Africa/Cairo", label: "Africa/Cairo" });
     expect(withExtra.length).toBe(TIMEZONES.length + 1);
+  });
+});
+
+describe("isValidTimezone", () => {
+  it("aceita IANA e UTC; recusa texto inventado, com espaço, deslocamento puro e vazio", () => {
+    expect(isValidTimezone("America/Sao_Paulo")).toBe(true);
+    expect(isValidTimezone("UTC")).toBe(true);
+    for (const bad of ["Brasilia", "GMT-3 ", "America/Sao Paulo", "-03:00", "", undefined]) expect(isValidTimezone(bad)).toBe(false);
   });
 });

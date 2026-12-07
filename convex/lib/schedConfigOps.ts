@@ -127,14 +127,49 @@ async function writeAudit(
  * Porta única da validação do fuso na ESCRITA (`updateOrganization`, `completeWizard`): um fuso que o `Intl` não
  * conhece, uma vez gravado, faz toda leitura da agenda lançar. Recusa com mensagem em PT-BR clara.
  */
-export function assertWritableTimezone(tz: string): void {
-  try {
-    assertValidTimezone(tz);
-  } catch {
+export function assertWritableTimezone(tz: string): string {
+  const canonical = canonicalTimezone(tz);
+  if (canonical === null) {
     fail(
       `Fuso horário inválido: "${tz}". Use um fuso no formato IANA, como America/Sao_Paulo (Região/Cidade, sem espaços).`
     );
   }
+  return canonical;
+}
+
+/**
+ * Nome canônico do fuso (`Intl`: "america/sao_paulo" e "Brazil/East" viram "America/Sao_Paulo"), ou `null` se
+ * inválido. Só "UTC" ou Região/Cidade valem depois de canonizar: o `Intl` também aceita deslocamentos puros ("-03:00"),
+ * que não são fusos de cidade; apelidos como "EST" viram o fuso de cidade equivalente ("America/Panama").
+ */
+export function canonicalTimezone(tz: unknown): string | null {
+  if (typeof tz !== "string" || tz.trim() === "") return null;
+  try {
+    const canonical = new Intl.DateTimeFormat("en-US", { timeZone: tz }).resolvedOptions().timeZone;
+    return canonical === "UTC" || canonical.includes("/") ? canonical : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * A troca de fuso precisa da conferência de agendamento futuro? Não quando é o mesmo fuso (comparado pelo nome
+ * canônico) NEM quando o gravado é inválido: corrigir um fuso quebrado nunca pode ficar preso atrás da regra
+ * (a org ficaria sem conseguir consertar; um fuso inválido não tem como "mudar o dia" de ninguém, a agenda já lança).
+ */
+export function timezoneChangeNeedsCheck(stored: string | undefined, nextCanonical: string): boolean {
+  if (stored === undefined) return false;
+  if (stored === nextCanonical) return false;
+  const storedCanonical = canonicalTimezone(stored);
+  if (storedCanonical === null) {
+    try {
+      assertValidTimezone(stored);
+    } catch {
+      return false; // gravado inválido: correção livre
+    }
+    return true; // válido para o Intl mas fora da regra (ex.: "EST"): a leitura funciona, então a troca é conferida
+  }
+  return storedCanonical !== nextCanonical;
 }
 
 /**

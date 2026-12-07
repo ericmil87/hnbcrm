@@ -9,7 +9,7 @@ import { initialOrgBilling, initialTrialBilling } from "./lib/entitlementsOps";
 import { TRIAL } from "./lib/plans";
 import { pickFreeOrgSlug } from "./lib/orgSlug";
 import { assertCurrentTermsVersion, recordTermsAcceptance } from "./terms";
-import { assertTimezoneChangeAllowed, assertWritableTimezone } from "./lib/schedConfigOps";
+import { assertTimezoneChangeAllowed, assertWritableTimezone, timezoneChangeNeedsCheck } from "./lib/schedConfigOps";
 
 // Get user's organizations
 export const getUserOrganizations = query({
@@ -264,14 +264,14 @@ export const updateOrganization = mutation({
     const userMember = await requireAuth(ctx, args.organizationId);
     if (userMember.role !== "admin") throw new Error("Not authorized");
     // Fuso inválido gravado derruba toda leitura da agenda (conversões de `schedTime` lançam): recusa na escrita.
-    if (args.settings !== undefined) assertWritableTimezone(args.settings.timezone);
+    const tz = args.settings !== undefined ? assertWritableTimezone(args.settings.timezone) : undefined;
 
     const now = Date.now();
     const changes: Record<string, any> = {};
     const before: Record<string, any> = {};
 
     // Agenda v2: trocar o fuso com agendamento futuro mudaria o dia/hora marcado (docs/architecture/agenda.md).
-    if (args.settings !== undefined && args.settings.timezone !== org.settings?.timezone) {
+    if (tz !== undefined && timezoneChangeNeedsCheck(org.settings?.timezone, tz)) {
       await assertTimezoneChangeAllowed(ctx, args.organizationId, now);
     }
 
@@ -283,7 +283,7 @@ export const updateOrganization = mutation({
       // MERGE, nunca substituir: o validador acima só conhece timezone/
       // currency/aiConfig, e o patch do objeto inteiro apagava
       // optOutKeywords, campaignDefaults e o que mais vive em settings.
-      changes.settings = { ...(org.settings ?? {}), ...args.settings };
+      changes.settings = { ...(org.settings ?? {}), ...args.settings, timezone: tz };
       if (args.settings.aiConfig === undefined && org.settings?.aiConfig !== undefined) {
         changes.settings.aiConfig = org.settings.aiConfig;
       }
