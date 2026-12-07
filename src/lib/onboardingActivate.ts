@@ -139,7 +139,8 @@ export async function runActivation(
   }
 
   // Atendente já em "Só classificar" mantido pela montagem: a linha final não pode dizer "Sugerir respostas".
-  if (input.existingMode === "classify" && result?.attendant === "skipped_existing" && state.finalMode === "suggest") {
+  // Vale para o atendente mantido E para o atualizado: o servidor preserva `classify` ao regenerar.
+  if (input.existingMode === "classify" && result && result.attendant !== "created" && state.finalMode === "suggest") {
     set({ finalMode: "classify" });
   }
 

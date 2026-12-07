@@ -124,6 +124,17 @@ describe("runActivation", () => {
     expect(s2.finalMode).toBe("classify");
   });
 
+  it("atendente em Só classificar ATUALIZADO pela montagem (Atualizar/sobrescrever): o modo final continua classify", async () => {
+    for (const attendant of ["updated", "overwritten"] as const) {
+      const d = deps({
+        apply: vi.fn(async () => ({ ok: true as const, result: result({ attendant, attendantId: "old" as never }) })),
+      });
+      const s = await run(INITIAL_ACTIVATION, { mode: "suggest", aiActive: true, existingMode: "classify" }, d);
+      expect(d.enableAutopilot).not.toHaveBeenCalled();
+      expect(s, attendant).toMatchObject({ complete: true, finalMode: "classify" });
+    }
+  });
+
   it("sobrescrever refaz a montagem, mas o atendente que já existia fica em Sugerir", async () => {
     const d = deps();
     const s1 = await run(INITIAL_ACTIVATION, { mode: "autopilot", aiActive: true }, d);

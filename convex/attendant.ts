@@ -4496,7 +4496,16 @@ export const internalFinishClassifyTurn = internalMutation({
     const conversation = await ctx.db.get(args.conversationId);
     if (!conversation) return { finished: false as const, reason: "conversa_removida" };
     const runtime = await getRuntime(ctx, conversation._id);
-    if (runtime?.aiTurnLock?.runId !== args.runId) return { finished: false as const, reason: "lock_perdido" };
+    if (runtime?.aiTurnLock?.runId !== args.runId) {
+      // O lease venceu e OUTRA run (de outro item) tomou o lock. Este item não tem mais dono: se
+      // ficasse `processing`, todo inbound seguinte morreria no enqueue ("item em processamento")
+      // e nenhum cron o recupera. Encerra como `skipped`, sem tocar no lock alheio.
+      const item = await ctx.db.get(args.queueItemId);
+      if (item && item.status === "processing") {
+        await ctx.db.patch(item._id, { status: "skipped", error: "lock_perdido", updatedAt: now });
+      }
+      return { finished: false as const, reason: "lock_perdido" };
+    }
 
     const org = await ctx.db.get(conversation.organizationId);
     const agent = await ctx.db.get(args.agentMemberId);
@@ -4717,7 +4726,7 @@ async function runClassifyTurn(
         runStartedAt: context.runStartedAt,
       });
       if (!finished.finished && finished.reason === "lock_perdido") {
-        // Outra run assumiu a conversa: o item fica como está para quem tem o lock.
+        // Outra run (de outro item) assumiu a conversa: o fechamento já encerrou ESTE item como `skipped`.
         return null;
       }
     }

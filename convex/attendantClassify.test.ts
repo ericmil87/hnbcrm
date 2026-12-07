@@ -403,6 +403,41 @@ describe("execução da tool (defesa no servidor)", () => {
     expect((await snapshot(t, s)).lead.temperature).toBe("cold");
   });
 
+  test("fechamento com o lock tomado por outra run: o item sai de processing (skipped lock_perdido) e o lock alheio fica intacto", async () => {
+    const t = convexTest(schema, modules);
+    const s = await seed(t);
+    const { item, claim } = await claimed(t, s);
+    expect(claim.kind).toBe("run");
+    if (claim.kind !== "run") return;
+    // O lease venceu e outra run (de outro item) tomou o lock da conversa.
+    await t.run(async (ctx) => {
+      const rt = await ctx.db
+        .query("conversationRuntime")
+        .withIndex("by_conversation", (q) => q.eq("conversationId", s.conversationId))
+        .first();
+      await ctx.db.patch(rt!._id, { aiTurnLock: { runId: "outra-run", leaseUntil: Date.now() + 60_000 } });
+    });
+    const out = await t.mutation(internal.attendant.internalFinishClassifyTurn, {
+      queueItemId: item._id,
+      conversationId: s.conversationId,
+      agentMemberId: s.agentId,
+      runId: "run-1",
+      agentRunId: claim.context.agentRunId,
+      runStartedAt: claim.context.runStartedAt,
+    });
+    expect(out).toEqual({ finished: false, reason: "lock_perdido" });
+    const after = await t.run(async (ctx) => ({
+      item: await ctx.db.get(item._id),
+      rt: await ctx.db
+        .query("conversationRuntime")
+        .withIndex("by_conversation", (q) => q.eq("conversationId", s.conversationId))
+        .first(),
+    }));
+    expect(after.item).toMatchObject({ status: "skipped", error: "lock_perdido" });
+    expect(after.rt?.aiTurnLock?.runId).toBe("outra-run");
+    expect(after.rt?.lastClassifiedAt).toBeUndefined();
+  });
+
   test("IA desligada, contato fora do comercial, opt-out, modo leitura e modo trocado no meio da run abortam", async () => {
     const cases: [string, (t: TestConvex<typeof schema>, s: Seed) => Promise<void>, string][] = [
       ["IA desligada", async (t, s) => { await t.run(async (ctx) => { const o = (await ctx.db.get(s.organizationId))!; await ctx.db.patch(o._id, { settings: { ...o.settings, aiConfig: { ...o.settings.aiConfig!, enabled: false } } }); }); }, "ia_desativada"],

@@ -596,6 +596,25 @@ describe("aplicação", () => {
     expect(snap.ai).toHaveLength(1);
   });
 
+  test("atendente em Só classificar: sobrescrever regenera a persona e MANTÉM o modo classify (nunca vira sugestão)", async () => {
+    const t = convexTest(schema, modules);
+    const s = await seed(t);
+    const agentId = await t.run(async (ctx) =>
+      ctx.db.insert("teamMembers", {
+        organizationId: s.a.orgId, name: "Antigo", role: "ai", type: "ai", status: "active",
+        agentProfile: { kind: "attendant", mode: "classify", textsMigratedAt: Date.now() },
+        createdAt: Date.now(), updatedAt: Date.now(),
+      })
+    );
+    const { sessionId } = await openSession(t, s);
+    expect((await apply(t, s, sessionId)).attendant).toBe("skipped_existing");
+    const over = await apply(t, s, sessionId, { overwriteExistingAttendant: true });
+    expect(over.attendant).toBe("overwritten");
+    const agent = await t.run(async (ctx) => ctx.db.get(agentId));
+    expect(agent?.agentProfile?.mode).toBe("classify");
+    expect(agent?.name).toBe("Bia");
+  });
+
   test("skipped_existing -> sobrescrever com o MESMO rascunho: não cai em alreadyApplied e atualiza o atendente (audit high)", async () => {
     const t = convexTest(schema, modules);
     const s = await seed(t);

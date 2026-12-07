@@ -426,7 +426,10 @@ export async function applyOnboardingDraftCore(
   let createdAttendantId: Id<"teamMembers"> | undefined;
 
   const regenerate = async (agent: Doc<"teamMembers">) => {
-    attendantModeReset = agent.agentProfile?.mode !== "suggest";
+    // "Só classificar" é mantido: trocar para sugestão faria a IA passar a escrever rascunho em
+    // toda conversa que a equipe está tocando (uma promoção, não um rebaixamento seguro).
+    const keepClassify = agent.agentProfile?.mode === "classify";
+    attendantModeReset = agent.agentProfile?.mode !== "suggest" && !keepClassify;
     dateTimeAlreadyOn = agent.agentProfile?.includeCurrentDateTime !== false;
     await updateAgentProfileCore(ctx, {
       agent,
@@ -437,7 +440,7 @@ export async function applyOnboardingDraftCore(
       rename: draft.persona.attendantName,
       patch: {
         // Persona nova volta a passar por revisão humana: nunca autopilot aqui.
-        mode: "suggest",
+        mode: keepClassify ? "classify" : "suggest",
         systemPrompt: persona,
         knowledge,
         handoffKeywords,
