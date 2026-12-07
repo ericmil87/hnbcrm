@@ -1740,6 +1740,11 @@ const applicationTables = {
     // "Só classificar": instante do SNAPSHOT (início da run) da última classificação concluída.
     // Sem inbound do cliente depois dele o claim pula (`sem_novidade`).
     lastClassifiedAt: v.optional(v.number()),
+    // "Só classificar": última fala da EQUIPE que armou o turno (instante do enqueue + id da mensagem).
+    // Gravada SÓ quando o atendente da conversa está em classify (outros perfis nunca escrevem aqui).
+    // Fonte de "novidade" do claim e marca que o pós-turno relê (fala que chegou durante a run).
+    lastTeamMessageAt: v.optional(v.number()),
+    lastTeamMessageId: v.optional(v.id("messages")),
     updatedAt: v.number(),
   })
     .index("by_conversation", ["conversationId"])

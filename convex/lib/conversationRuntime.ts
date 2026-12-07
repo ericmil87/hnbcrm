@@ -20,7 +20,7 @@ import { Doc, Id } from "../_generated/dataModel";
 
 export type ConversationRuntime = Doc<"conversationRuntime">;
 
-type RuntimeField = "contactPresence" | "aiTurnLock" | "nextDispatchAt" | "metaTypingAt" | "lastClassifiedAt";
+type RuntimeField = "contactPresence" | "aiTurnLock" | "nextDispatchAt" | "metaTypingAt" | "lastClassifiedAt" | "lastTeamMessageAt" | "lastTeamMessageId";
 
 export type RuntimePatch = Partial<Pick<ConversationRuntime, RuntimeField>>;
 

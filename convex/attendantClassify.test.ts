@@ -18,6 +18,7 @@ import { monthKeyUtc } from "./lib/aiSpend";
 import { conversationAiMode } from "./lib/conversationAiMode";
 import { resolveFollowUpSettings } from "./lib/followUpSettings";
 import { evaluateEligibility } from "./attendant";
+import { maybeScheduleClassifyOnTeamMessage } from "./lib/teamMessageClassify";
 
 const modules = import.meta.glob("./**/!(*.*.*)*.*s");
 
@@ -760,5 +761,387 @@ describe("elegibilidade classifyOnly, follow-up e estado no inbox", () => {
     await runTurn(t, s);
     const state = await t.withIdentity({ subject: `${userId}|s1` }).query(api.attendant.getConversationAiState, { conversationId: s.conversationId });
     expect(state).toMatchObject({ status: "done", mode: "classify" });
+  });
+});
+
+// ── Fala da equipe também arma o turno (porta `lib/teamMessageClassify.ts`) ────────────────────────
+
+/** Vincula o corretor semeado a um usuário e devolve o cliente autenticado como ele. */
+async function brokerClient(t: TestConvex<typeof schema>, s: Seed) {
+  const userId = await t.run(async (ctx) => {
+    const existing = (await ctx.db.get(s.brokerId))!.userId;
+    if (existing) return existing;
+    const id = await ctx.db.insert("users", { email: "corretor@test.hnbcrm.com" });
+    await ctx.db.patch(s.brokerId, { userId: id });
+    return id;
+  });
+  return t.withIdentity({ subject: `${userId}|s1` });
+}
+
+/** Corretor responde pelo app. Devolve o id da mensagem; NÃO drena o agendador. */
+async function teamSend(t: TestConvex<typeof schema>, s: Seed, content = "Fechado, visita sábado às 10h") {
+  const client = await brokerClient(t, s);
+  return await client.mutation(api.conversations.sendMessage, { conversationId: s.conversationId, content });
+}
+
+/** Corretor responde pelo aparelho (`fromMe` do bridge). */
+async function deviceSend(t: TestConvex<typeof schema>, s: Seed, content = "Fechado, visita sábado", metadata?: Record<string, unknown>) {
+  return await t.mutation(internal.conversations.internalReceiveDeviceMessage, {
+    organizationId: s.organizationId, leadId: s.leadId, content, externalId: `ext-${Math.random()}`, ...(metadata ? { metadata } : {}),
+  });
+}
+
+async function scheduledJobs(t: TestConvex<typeof schema>, needle: string) {
+  return await t.run(async (ctx) =>
+    (await ctx.db.system.query("_scheduled_functions").collect()).filter((j) => j.state.kind === "pending" && j.name.includes(needle))
+  );
+}
+
+async function cancelPendingJobs(t: TestConvex<typeof schema>) {
+  await t.run(async (ctx) => {
+    for (const j of await ctx.db.system.query("_scheduled_functions").collect()) {
+      if (j.state.kind === "pending") await ctx.scheduler.cancel(j._id);
+    }
+  });
+  await t.finishInProgressScheduledFunctions();
+}
+
+/** Roda o que a porta agendou (o enqueue da equipe) sem drenar debounce nem despacho. */
+async function runTeamEnqueue(t: TestConvex<typeof schema>, messageId: Id<"messages">) {
+  await t.mutation(internal.attendant.internalEnqueueFromTeamMessage, { messageId });
+}
+
+async function makeReady(t: TestConvex<typeof schema>) {
+  const item = await t.run(async (ctx) => (await ctx.db.query("aiReplyQueue").collect()).filter((i) => i.status === "pending").pop());
+  expect(item).toBeTruthy();
+  await t.run(async (ctx) => {
+    await ctx.db.patch(item!._id, { nextAttemptAt: Date.now() - 1_000 });
+  });
+  return item!;
+}
+
+describe("fala da equipe arma o turno (modo classify)", () => {
+  test("saída humana pelo app: a porta agenda, o enqueue cria item com debounce >= 60 s e o turno classifica", async () => {
+    const t = convexTest(schema, modules);
+    const s = await seed(t);
+    const messageId = await teamSend(t, s);
+    expect(await scheduledJobs(t, "internalEnqueueFromTeamMessage")).toHaveLength(1);
+    await runTeamEnqueue(t, messageId);
+
+    const snap = await snapshot(t, s);
+    const pending = snap.items.filter((i) => i.status === "pending");
+    expect(pending).toHaveLength(1);
+    expect(pending[0].triggerMessageId).toBe(messageId);
+    expect(pending[0].nextAttemptAt - pending[0].createdAt).toBeGreaterThanOrEqual(60_000 - 5);
+    expect(snap.runtime?.lastTeamMessageAt).toBeDefined();
+    expect(snap.runtime?.lastTeamMessageId).toBe(messageId);
+
+    stubLlm([{ tools: [{ name: "updateThisLeadInfo", args: { temperature: "hot" } }] }, { content: "ok" }]);
+    await resetPacing(t, s.organizationId);
+    const item = await makeReady(t);
+    await t.action(internal.attendant.internalProcessQueueItem, { queueItemId: item._id });
+    const after = await snapshot(t, s);
+    expect(after.lead.temperature).toBe("hot");
+    expect(after.runs.filter((r) => r.classify)).toHaveLength(1);
+    // Só a mensagem humana existe: a IA não escreveu nada.
+    expect(after.messages.filter((m) => m.direction === "outbound")).toHaveLength(1);
+    await cancelPendingJobs(t);
+  });
+
+  test("saída fromMe do aparelho (internalReceiveDeviceMessage) arma o turno e classifica", async () => {
+    const t = convexTest(schema, modules);
+    const s = await seed(t);
+    const messageId = (await deviceSend(t, s))!;
+    expect(await scheduledJobs(t, "internalEnqueueFromTeamMessage")).toHaveLength(1);
+    await runTeamEnqueue(t, messageId);
+    const pending = (await snapshot(t, s)).items.filter((i) => i.status === "pending");
+    expect(pending).toHaveLength(1);
+    expect(pending[0].nextAttemptAt - pending[0].createdAt).toBeGreaterThanOrEqual(60_000 - 5);
+
+    stubLlm([{ tools: [{ name: "updateThisLeadInfo", args: { temperature: "warm" } }] }, { content: "ok" }]);
+    await resetPacing(t, s.organizationId);
+    const item = await makeReady(t);
+    await t.action(internal.attendant.internalProcessQueueItem, { queueItemId: item._id });
+    expect((await snapshot(t, s)).lead.temperature).toBe("warm");
+    await cancelPendingJobs(t);
+  });
+
+  test("saída pela REST/MCP (internalSendMessage com membro humano) também arma o turno", async () => {
+    const t = convexTest(schema, modules);
+    const s = await seed(t);
+    const rest = await t.mutation(internal.conversations.internalSendMessage, {
+      conversationId: s.conversationId, content: "Oi, é o corretor", teamMemberId: s.brokerId,
+    });
+    expect(await scheduledJobs(t, "internalEnqueueFromTeamMessage")).toHaveLength(1);
+    await runTeamEnqueue(t, rest);
+    expect((await snapshot(t, s)).items.filter((i) => i.status === "pending")).toHaveLength(1);
+    await cancelPendingJobs(t);
+  });
+
+  test("mensagem agendada por humano: agendar NÃO arma; a entrega (deliver) arma", async () => {
+    const t = convexTest(schema, modules);
+    const s = await seed(t);
+    const client = await brokerClient(t, s);
+    const scheduledMessageId = await client.mutation(api.scheduledMessages.schedule, {
+      conversationId: s.conversationId, content: "Lembrete da visita", scheduledAt: Date.now() + 3_600_000,
+    });
+    expect(await scheduledJobs(t, "internalEnqueueFromTeamMessage")).toHaveLength(0);
+    vi.setSystemTime(Date.now() + 3_700_000);
+    await t.mutation(internal.scheduledMessages.deliver, { scheduledMessageId });
+    expect(await scheduledJobs(t, "internalEnqueueFromTeamMessage")).toHaveLength(1);
+    await cancelPendingJobs(t);
+  });
+
+  test("NÃO armam: nota interna, saída de IA, campanha/boas-vindas, histórico importado", async () => {
+    const t = convexTest(schema, modules);
+    const s = await seed(t);
+    const client = await brokerClient(t, s);
+    await client.mutation(api.conversations.sendMessage, { conversationId: s.conversationId, content: "lembrar de ligar", isInternal: true });
+    const aiMsg = await t.mutation(internal.conversations.internalSendMessage, {
+      conversationId: s.conversationId, content: "Resposta da IA", teamMemberId: s.agentId,
+    });
+    const imported = (await deviceSend(t, s, "mensagem antiga", { importedFromHistory: true }))!;
+    expect(await scheduledJobs(t, "internalEnqueueFromTeamMessage")).toHaveLength(0);
+
+    // Defesa em profundidade: mesmo agendado por engano, o enqueue recusa (IA, histórico, campanha, boas-vindas, auto-envio).
+    const seeded = await t.run(async (ctx) => {
+      const mk = (metadata: Record<string, unknown>) =>
+        ctx.db.insert("messages", {
+          organizationId: s.organizationId, conversationId: s.conversationId, leadId: s.leadId, direction: "outbound",
+          senderType: "human", content: "x", contentType: "text", isInternal: false, metadata, createdAt: Date.now(),
+        });
+      return [await mk({ campaign: { id: "c" } }), await mk({ inboundWelcome: { id: "l" } }), await mk({ via: "telegram_auto" })];
+    });
+    for (const id of [aiMsg, imported, ...seeded]) await runTeamEnqueue(t, id);
+    const snap = await snapshot(t, s);
+    expect(snap.items).toHaveLength(0);
+    expect(snap.runtime?.lastTeamMessageAt).toBeUndefined();
+    await cancelPendingJobs(t);
+  });
+
+  test("conversa de grupo não arma (porta e enqueue)", async () => {
+    const t = convexTest(schema, modules);
+    const s = await seed(t);
+    const { scheduled, messageId } = await t.run(async (ctx) => {
+      const now = Date.now();
+      const groupId = await ctx.db.insert("conversations", {
+        organizationId: s.organizationId, channel: "whatsapp", channelConfigId: s.configId, status: "active", kind: "group",
+        lastInboundAt: now, messageCount: 0, createdAt: now, updatedAt: now,
+      });
+      const messageId = await ctx.db.insert("messages", {
+        organizationId: s.organizationId, conversationId: groupId, direction: "outbound", senderType: "human",
+        content: "oi grupo", contentType: "text", isInternal: false, createdAt: now,
+      });
+      const scheduled = await maybeScheduleClassifyOnTeamMessage(ctx, { conversation: (await ctx.db.get(groupId))!, messageId });
+      return { scheduled, messageId };
+    });
+    expect(scheduled).toBe(false);
+    await runTeamEnqueue(t, messageId);
+    expect(await scheduledJobs(t, "internalEnqueueFromTeamMessage")).toHaveLength(0);
+    expect((await snapshot(t, s)).items).toHaveLength(0);
+  });
+
+  test("conversa SEM mensagem do cliente não arma: nem job, nem item, nem run, nem linha no livro", async () => {
+    const t = convexTest(schema, modules);
+    const s = await seed(t);
+    await t.run(async (ctx) => {
+      await ctx.db.patch(s.conversationId, { lastInboundAt: undefined });
+    });
+    const messageId = await teamSend(t, s, "Olá, aqui é o corretor");
+    const device = (await deviceSend(t, s))!;
+    expect(await scheduledJobs(t, "internalEnqueueFromTeamMessage")).toHaveLength(0);
+    // Mesmo chamado direto, o enqueue recusa.
+    await runTeamEnqueue(t, messageId);
+    await runTeamEnqueue(t, device);
+    // E o claim também (item forjado): sem_novidade, sem run, sem atendimento.
+    const itemId = await t.run(async (ctx) => {
+      const now = Date.now();
+      return await ctx.db.insert("aiReplyQueue", {
+        organizationId: s.organizationId, conversationId: s.conversationId, agentMemberId: s.agentId, triggerMessageId: messageId,
+        status: "pending", attempts: 0, nextAttemptAt: now - 1, createdAt: now, updatedAt: now,
+      });
+    });
+    await resetPacing(t, s.organizationId);
+    const claim = await t.mutation(internal.attendant.internalClaimForProcessing, { queueItemId: itemId, runId: "r1" });
+    expect(claim).toEqual({ kind: "skip", reason: "sem_novidade" });
+    const snap = await snapshot(t, s);
+    expect(snap.items.filter((i) => i._id !== itemId)).toHaveLength(0);
+    expect(snap.runs).toHaveLength(0);
+    expect(snap.attendances).toHaveLength(0);
+    await cancelPendingJobs(t);
+  });
+
+  test("rajada cliente/equipe/cliente/equipe dentro do debounce = UM item e UM turno", async () => {
+    const t = convexTest(schema, modules);
+    const s = await seed(t);
+    const m1 = await insertInbound(t, s, "Oi, vi o apartamento");
+    await t.mutation(internal.attendant.internalEnqueueFromInbound, { messageId: m1 });
+    vi.setSystemTime(Date.now() + 5_000);
+    await runTeamEnqueue(t, await teamSend(t, s, "Olá! Posso te mostrar hoje"));
+    vi.setSystemTime(Date.now() + 5_000);
+    const m3 = await insertInbound(t, s, "Pode ser às 15h");
+    await t.mutation(internal.attendant.internalEnqueueFromInbound, { messageId: m3 });
+    vi.setSystemTime(Date.now() + 5_000);
+    await runTeamEnqueue(t, await teamSend(t, s, "Combinado, 15h"));
+
+    const snap = await snapshot(t, s);
+    expect(snap.items).toHaveLength(1);
+    expect(snap.items[0].status).toBe("pending");
+
+    const llm = stubLlm([{ tools: [{ name: "updateThisLeadInfo", args: { temperature: "hot" } }] }, { content: "ok" }]);
+    await resetPacing(t, s.organizationId);
+    const item = await makeReady(t);
+    await t.action(internal.attendant.internalProcessQueueItem, { queueItemId: item._id });
+    const after = await snapshot(t, s);
+    expect(after.runs.filter((r) => r.classify)).toHaveLength(1);
+    expect(after.items.filter((i) => i.status === "done")).toHaveLength(1);
+    expect(llm.mock.calls.length).toBeGreaterThanOrEqual(1);
+    await cancelPendingJobs(t);
+  });
+
+  test("sem novidade: nota interna e saída de IA não reclassificam; fala NOVA só da equipe reclassifica; uma linha no livro", async () => {
+    const t = convexTest(schema, modules);
+    const s = await seed(t);
+    stubLlm([{ tools: [{ name: "updateThisLeadInfo", args: { temperature: "warm" } }] }, { content: "ok" }]);
+    await runTurn(t, s);
+    expect((await snapshot(t, s)).runs).toHaveLength(1);
+
+    // Passado o snapshot: só nota interna e saída de IA (movem `lastMessageAt`, não a novidade).
+    vi.setSystemTime(Date.now() + 120_000);
+    const client = await brokerClient(t, s);
+    await client.mutation(api.conversations.sendMessage, { conversationId: s.conversationId, content: "nota", isInternal: true });
+    await t.mutation(internal.conversations.internalSendMessage, { conversationId: s.conversationId, content: "IA", teamMemberId: s.agentId });
+    const stale = await t.run(async (ctx) => {
+      const now = Date.now();
+      const trig = (await ctx.db.query("messages").withIndex("by_conversation_and_created", (q) => q.eq("conversationId", s.conversationId)).collect())[0]._id;
+      return await ctx.db.insert("aiReplyQueue", {
+        organizationId: s.organizationId, conversationId: s.conversationId, agentMemberId: s.agentId, triggerMessageId: trig,
+        status: "pending", attempts: 0, nextAttemptAt: now - 1, createdAt: now, updatedAt: now,
+      });
+    });
+    await resetPacing(t, s.organizationId);
+    expect(await t.mutation(internal.attendant.internalClaimForProcessing, { queueItemId: stale, runId: "r2" })).toEqual({ kind: "skip", reason: "sem_novidade" });
+
+    // Fala nova SÓ da equipe: reclassifica.
+    vi.setSystemTime(Date.now() + 120_000);
+    const llm = stubLlm([{ tools: [{ name: "updateThisLeadInfo", args: { temperature: "hot" } }] }, { content: "ok" }]);
+    await runTeamEnqueue(t, await teamSend(t, s, "Fechado, visita sábado"));
+    const item = await makeReady(t);
+    await t.action(internal.attendant.internalProcessQueueItem, { queueItemId: item._id });
+    const after = await snapshot(t, s);
+    expect(after.runs).toHaveLength(2);
+    expect(after.lead.temperature).toBe("hot");
+    expect(llm.mock.calls.length).toBeGreaterThanOrEqual(1);
+    // Medição: cliente e equipe, vários turnos no mês = uma linha no livro.
+    expect(after.attendances).toHaveLength(1);
+    await cancelPendingJobs(t);
+  });
+
+  test("fala da equipe DURANTE a run não se perde: carimbo + pós-turno re-enfileira", async () => {
+    const t = convexTest(schema, modules);
+    const s = await seed(t);
+    await resetPacing(t, s.organizationId);
+    const item = await enqueueReady(t, s);
+    const claim = (await t.mutation(internal.attendant.internalClaimForProcessing, { queueItemId: item._id, runId: "run-1" })) as {
+      kind: string; context: { agentRunId: Id<"agentRuns">; runStartedAt: number };
+    };
+    expect(claim.kind).toBe("run");
+    // Durante a run (item processing): a equipe fala. Nada de item novo; o carimbo fica.
+    vi.setSystemTime(Date.now() + 5_000);
+    const messageId = await teamSend(t, s, "Passei o endereço por telefone");
+    await runTeamEnqueue(t, messageId);
+    let snap = await snapshot(t, s);
+    expect(snap.items.filter((i) => i.status === "pending")).toHaveLength(0);
+    expect(snap.runtime?.lastTeamMessageId).toBe(messageId);
+    // A run fecha (snapshot = início da run) e o pós-turno relê o carimbo.
+    const fin = await t.mutation(internal.attendant.internalFinishClassifyTurn, {
+      queueItemId: item._id, conversationId: s.conversationId, agentMemberId: s.agentId, runId: "run-1",
+      agentRunId: claim.context.agentRunId, runStartedAt: claim.context.runStartedAt,
+    });
+    expect(fin).toEqual({ finished: true });
+    await cancelPendingJobs(t);
+    await t.mutation(internal.attendant.internalCheckMissedInbound, {
+      conversationId: s.conversationId, sinceTs: claim.context.runStartedAt, classify: true,
+    });
+    expect(await scheduledJobs(t, "internalEnqueueFromTeamMessage")).toHaveLength(1);
+    await cancelPendingJobs(t);
+    await runTeamEnqueue(t, messageId);
+    snap = await snapshot(t, s);
+    expect(snap.items.filter((i) => i.status === "pending")).toHaveLength(1);
+    // Sem `classify`, o pós-turno não relê o carimbo (comportamento de suggest/autopilot intacto).
+    await t.mutation(internal.attendant.internalCheckMissedInbound, { conversationId: s.conversationId, sinceTs: claim.context.runStartedAt });
+    expect(await scheduledJobs(t, "internalEnqueueFromTeamMessage")).toHaveLength(0);
+    await cancelPendingJobs(t);
+  });
+
+  test.each(["suggest", "autopilot"] as const)("perfil %s: fala da equipe (app e aparelho) não enfileira, não agenda função e não escreve no runtime", async (mode) => {
+    const t = convexTest(schema, modules);
+    const s = await seed(t, { mode, humanHolds: false });
+    await deviceSend(t, s);
+    // O aparelho não escreve NADA no runtime (o envio pelo app grava só o cursor de pacing do dispatch, de sempre).
+    expect((await snapshot(t, s)).runtime).toBeNull();
+    await teamSend(t, s);
+    const jobs = await t.run(async (ctx) => (await ctx.db.system.query("_scheduled_functions").collect()).map((j) => j.name));
+    expect(jobs.filter((n) => n.includes("attendant:"))).toHaveLength(0);
+    const snap = await snapshot(t, s);
+    expect(snap.items).toHaveLength(0);
+    expect(snap.runtime?.lastTeamMessageAt).toBeUndefined();
+    expect(snap.runtime?.lastTeamMessageId).toBeUndefined();
+    await cancelPendingJobs(t);
+  });
+
+  test("org sem IA: fala da equipe não agenda nada", async () => {
+    const t = convexTest(schema, modules);
+    const s = await seed(t, { org: { enabled: false } });
+    await deviceSend(t, s);
+    expect((await snapshot(t, s)).runtime).toBeNull();
+    await teamSend(t, s);
+    expect(await scheduledJobs(t, "internalEnqueueFromTeamMessage")).toHaveLength(0);
+    const snap = await snapshot(t, s);
+    expect(snap.items).toHaveLength(0);
+    expect(snap.runtime?.lastTeamMessageAt).toBeUndefined();
+    await cancelPendingJobs(t);
+  });
+
+  test("portões: contato fora do comercial e opt-out não geram item; modo leitura enfileira e o claim pula (mesma função do inbound)", async () => {
+    const readOnly = convexTest(schema, modules);
+    const ro = await seed(readOnly, { billing: { plan: "profissional", status: "read_only", updatedAt: 1 } });
+    await runTeamEnqueue(readOnly, (await deviceSend(readOnly, ro))!);
+    await resetPacing(readOnly, ro.organizationId);
+    const roItem = await makeReady(readOnly);
+    expect(await readOnly.mutation(internal.attendant.internalClaimForProcessing, { queueItemId: roItem._id, runId: "r1" })).toEqual({ kind: "skip", reason: "plano_inativo" });
+    expect((await snapshot(readOnly, ro)).runs).toHaveLength(0);
+    await cancelPendingJobs(readOnly);
+
+    const cases: [string, SeedOpts][] = [
+      ["fora do comercial", { relation: "personal" }],
+      ["opt-out", { optOut: true }],
+    ];
+    for (const [label, opts] of cases) {
+      const t = convexTest(schema, modules);
+      const s = await seed(t, opts);
+      const messageId = (await deviceSend(t, s))!; // aparelho: não esbarra no bloqueio de envio do modo leitura
+      await runTeamEnqueue(t, messageId);
+      const snap = await snapshot(t, s);
+      expect(snap.items, label).toHaveLength(0);
+      expect(snap.runs, label).toHaveLength(0);
+      expect(snap.runtime?.lastTeamMessageAt, label).toBeUndefined();
+      await cancelPendingJobs(t);
+    }
+  });
+
+  test("franquia de atendimentos esgotada (plano sem excedente): item skipped franquia_esgotada, sem run e sem repasse ai_budget", async () => {
+    const t = convexTest(schema, modules);
+    const s = await seed(t, { billing: { plan: "profissional", status: "active", updatedAt: 1, overrides: { aiAttendances: 0 } } });
+    await resetPacing(t, s.organizationId);
+    const item = await enqueueReady(t, s);
+    const claim = await t.mutation(internal.attendant.internalClaimForProcessing, { queueItemId: item._id, runId: "r1" });
+    expect(claim).toEqual({ kind: "skip", reason: "franquia_esgotada" });
+    const snap = await snapshot(t, s);
+    expect(snap.items.find((i) => i._id === item._id)).toMatchObject({ status: "skipped", error: "franquia_esgotada" });
+    expect(snap.runs).toHaveLength(0);
+    expect(snap.handoffs.filter((h) => h.origin === "ai_budget")).toHaveLength(0);
+    expect(snap.attendances).toHaveLength(0);
+    await cancelPendingJobs(t);
   });
 });

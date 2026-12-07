@@ -15,6 +15,7 @@ import {
   closedStageRefusal,
   diffQualification,
   hasNewsToClassify,
+  isTeamClassifyTrigger,
   isClassifyTool,
   pruneUnchangedLeadInfo,
 } from "./attendantClassify";
@@ -109,6 +110,24 @@ describe("política (decisão do Eric)", () => {
   });
 });
 
+describe("fala da equipe que arma o turno", () => {
+  const base = { direction: "outbound", senderType: "human", isInternal: false };
+  it("aceita fala humana e rascunho aprovado por humano; recusa o resto", () => {
+    expect(isTeamClassifyTrigger(base)).toBe(true);
+    expect(isTeamClassifyTrigger({ ...base, metadata: { via: "device" } })).toBe(true);
+    expect(isTeamClassifyTrigger({ ...base, metadata: { scheduled: true } })).toBe(true);
+    expect(isTeamClassifyTrigger({ ...base, senderType: "ai", metadata: { aiDraft: { approvedBy: "m1" } } })).toBe(true);
+    expect(isTeamClassifyTrigger({ ...base, senderType: "ai" })).toBe(false);
+    expect(isTeamClassifyTrigger({ ...base, isInternal: true })).toBe(false);
+    expect(isTeamClassifyTrigger({ ...base, direction: "internal" })).toBe(false);
+    expect(isTeamClassifyTrigger({ ...base, direction: "inbound", senderType: "contact" })).toBe(false);
+    expect(isTeamClassifyTrigger({ ...base, metadata: { importedFromHistory: true } })).toBe(false);
+    expect(isTeamClassifyTrigger({ ...base, metadata: { via: "telegram_auto" } })).toBe(false);
+    expect(isTeamClassifyTrigger({ ...base, metadata: { campaign: {} } })).toBe(false);
+    expect(isTeamClassifyTrigger({ ...base, metadata: { inboundWelcome: {} } })).toBe(false);
+  });
+});
+
 describe("há novidade para classificar?", () => {
   it("sem inbound nunca; nunca classificou = sim; só inbound depois do snapshot", () => {
     expect(hasNewsToClassify({ lastClassifiedAt: undefined, lastInboundAt: undefined })).toBe(false);
@@ -116,6 +135,12 @@ describe("há novidade para classificar?", () => {
     expect(hasNewsToClassify({ lastClassifiedAt: 100, lastInboundAt: 100 })).toBe(false);
     expect(hasNewsToClassify({ lastClassifiedAt: 100, lastInboundAt: 99 })).toBe(false);
     expect(hasNewsToClassify({ lastClassifiedAt: 100, lastInboundAt: 101 })).toBe(true);
+    // Fala da equipe é novidade; sem fala do cliente (conversa fria) nunca há o que classificar.
+    expect(hasNewsToClassify({ lastClassifiedAt: 100, lastInboundAt: 50, lastTeamMessageAt: 101 })).toBe(true);
+    expect(hasNewsToClassify({ lastClassifiedAt: 100, lastInboundAt: 50, lastTeamMessageAt: 100 })).toBe(false);
+    expect(hasNewsToClassify({ lastClassifiedAt: undefined, lastInboundAt: 50, lastTeamMessageAt: 10 })).toBe(true);
+    expect(hasNewsToClassify({ lastClassifiedAt: 100, lastInboundAt: undefined, lastTeamMessageAt: 500 })).toBe(false);
+    expect(hasNewsToClassify({ lastClassifiedAt: undefined, lastInboundAt: undefined, lastTeamMessageAt: 500 })).toBe(false);
   });
 });
 

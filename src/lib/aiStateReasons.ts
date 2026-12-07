@@ -26,7 +26,7 @@ export const AI_STATE_REASON_LABELS: Record<AiStateReasonCode, string> = {
   humano_respondeu: "uma pessoa da equipe respondeu primeiro",
   cliente_falou: "o cliente escreveu enquanto a IA preparava a resposta",
   lock_perdido: "outra resposta da IA estava em andamento nesta conversa",
-  sem_novidade: "nada novo do cliente desde a última classificação",
+  sem_novidade: "nada novo na conversa desde a última classificação",
   franquia_esgotada: "franquia de atendimentos da IA do mês esgotada — a IA não classifica até renovar ou ligar o excedente",
   modo_so_classificar: "a IA está em \"Só classificar\" e não responde nem deixa rascunho",
   modo_alterado: "o modo do atendente mudou durante a classificação",

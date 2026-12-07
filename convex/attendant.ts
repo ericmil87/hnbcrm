@@ -39,6 +39,7 @@ import { Doc, Id } from "./_generated/dataModel";
 import { requireAuth, requirePermission } from "./lib/auth";
 import { assertAgentCan, orgAiActive } from "./lib/agentSecurity";
 import { applyOutboundMessageSideEffects } from "./lib/outboundSideEffects";
+import { maybeScheduleClassifyOnTeamMessage } from "./lib/teamMessageClassify";
 import { ChannelTransport, channelDisplayName, configTransport } from "./lib/channelTransport";
 import { resolveConversationChannelConfig, transportOf } from "./lib/channelResolve";
 import {
@@ -166,6 +167,7 @@ import {
   closedStageRefusal,
   diffQualification,
   hasNewsToClassify,
+  isTeamClassifyTrigger,
   isClassifyTool,
   pruneUnchangedLeadInfo,
 } from "./lib/attendantClassify";
@@ -1012,57 +1014,150 @@ export const internalEnqueueFromInbound = internalMutation({
       ? classifyDebounceMs(agent.agentProfile?.messageDebounceSeconds, DEFAULT_DEBOUNCE_SECONDS)
       : (agent.agentProfile?.messageDebounceSeconds ?? DEFAULT_DEBOUNCE_SECONDS) * 1_000;
 
-    // Coalescing: item pendente para a mesma conversa só empurra o debounce.
-    const pending = await ctx.db
-      .query("aiReplyQueue")
-      .withIndex("by_conversation_and_status", (q) =>
-        q.eq("conversationId", conversation._id).eq("status", "pending")
-      )
-      .first();
-    if (pending) {
-      // O turno REATIVO vence o proativo (4.6): um item `follow_up` pendente
-      // rodaria com o prompt de follow-up para responder a uma pergunta NOVA —
-      // e concluiria a tarefa sem ter feito o follow-up. Aqui ele volta a ser
-      // um turno normal e o follow-up volta para `scheduled`, na MESMA
-      // transação (senão haveria uma janela em que nenhum dos dois existe).
-      await yieldFollowUpItemToReactiveTurn(ctx, pending, now);
-      // Classify: o empurrão nunca passa de `createdAt` do item + 10 min.
-      const fireAt = classifyMode
-        ? classifyFireAt({ now, debounceMs, itemCreatedAt: pending.createdAt })
-        : now + debounceMs;
-      await ctx.db.patch(pending._id, {
-        triggerMessageId: args.messageId,
-        nextAttemptAt: fireAt,
-        updatedAt: now,
-      });
-      await ctx.scheduler.runAfter(Math.max(0, fireAt - now), internal.attendant.internalProcessQueueItem, {
-        queueItemId: pending._id,
-      });
-      return null;
-    }
-    // Item em processamento: a run em voo detecta o inbound novo no pós-commit
-    // e re-enfileira — nada a fazer aqui.
-    const processing = await ctx.db
-      .query("aiReplyQueue")
-      .withIndex("by_conversation_and_status", (q) =>
-        q.eq("conversationId", conversation._id).eq("status", "processing")
-      )
-      .first();
-    if (processing) return null;
-
-    const queueItemId = await ctx.db.insert("aiReplyQueue", {
-      organizationId: conversation.organizationId,
-      conversationId: conversation._id,
+    await enqueueOrCoalesceReactiveItem(ctx, {
+      conversation,
+      agent,
       triggerMessageId: args.messageId,
-      agentMemberId: agent._id,
-      status: "pending",
-      attempts: 0,
-      nextAttemptAt: now + debounceMs,
-      createdAt: now,
+      debounceMs,
+      classifyMode,
+      now,
+    });
+    return null;
+  },
+});
+
+/**
+ * Coalescing do item REATIVO da conversa (miolo compartilhado por `internalEnqueueFromInbound` e
+ * `internalEnqueueFromTeamMessage`): item `pending` só é empurrado; `processing` = nada a fazer (a run
+ * em voo detecta a novidade no pós-turno); senão cria o item. Em classify o empurrão nunca passa de
+ * `createdAt` do item + 10 min.
+ */
+async function enqueueOrCoalesceReactiveItem(
+  ctx: MutationCtx,
+  args: {
+    conversation: Doc<"conversations">;
+    agent: Doc<"teamMembers">;
+    triggerMessageId: Id<"messages">;
+    debounceMs: number;
+    classifyMode: boolean;
+    now: number;
+  }
+): Promise<"pushed" | "processing" | "created"> {
+  const { conversation, agent, debounceMs, classifyMode, now } = args;
+  // Coalescing: item pendente para a mesma conversa só empurra o debounce.
+  const pending = await ctx.db
+    .query("aiReplyQueue")
+    .withIndex("by_conversation_and_status", (q) =>
+      q.eq("conversationId", conversation._id).eq("status", "pending")
+    )
+    .first();
+  if (pending) {
+    // O turno REATIVO vence o proativo (4.6): um item `follow_up` pendente
+    // rodaria com o prompt de follow-up para responder a uma pergunta NOVA —
+    // e concluiria a tarefa sem ter feito o follow-up. Aqui ele volta a ser
+    // um turno normal e o follow-up volta para `scheduled`, na MESMA
+    // transação (senão haveria uma janela em que nenhum dos dois existe).
+    await yieldFollowUpItemToReactiveTurn(ctx, pending, now);
+    // Classify: o empurrão nunca passa de `createdAt` do item + 10 min.
+    const fireAt = classifyMode
+      ? classifyFireAt({ now, debounceMs, itemCreatedAt: pending.createdAt })
+      : now + debounceMs;
+    await ctx.db.patch(pending._id, {
+      triggerMessageId: args.triggerMessageId,
+      nextAttemptAt: fireAt,
       updatedAt: now,
     });
-    await ctx.scheduler.runAfter(debounceMs, internal.attendant.internalProcessQueueItem, {
-      queueItemId,
+    await ctx.scheduler.runAfter(Math.max(0, fireAt - now), internal.attendant.internalProcessQueueItem, {
+      queueItemId: pending._id,
+    });
+    return "pushed";
+  }
+  // Item em processamento: a run em voo detecta o inbound novo no pós-commit
+  // e re-enfileira — nada a fazer aqui.
+  const processing = await ctx.db
+    .query("aiReplyQueue")
+    .withIndex("by_conversation_and_status", (q) =>
+      q.eq("conversationId", conversation._id).eq("status", "processing")
+    )
+    .first();
+  if (processing) return "processing";
+
+  const queueItemId = await ctx.db.insert("aiReplyQueue", {
+    organizationId: conversation.organizationId,
+    conversationId: conversation._id,
+    triggerMessageId: args.triggerMessageId,
+    agentMemberId: agent._id,
+    status: "pending",
+    attempts: 0,
+    nextAttemptAt: now + debounceMs,
+    createdAt: now,
+    updatedAt: now,
+  });
+  await ctx.scheduler.runAfter(debounceMs, internal.attendant.internalProcessQueueItem, {
+    queueItemId,
+  });
+  return "created";
+}
+
+/**
+ * Gatilho "Só classificar" pela fala HUMANA da equipe (app, REST/MCP/Telegram, aparelho via bridge,
+ * mensagem agendada ao sair, rascunho da IA aprovado). Agendado SÓ pela porta
+ * `maybeScheduleClassifyOnTeamMessage` (`lib/teamMessageClassify.ts`), que já filtrou org sem IA e
+ * org sem atendente classify. Aqui o trabalho completo: confirma que a mensagem é fala humana,
+ * resolve o atendente da conversa, exige `mode === "classify"`, elegibilidade `classifyOnly` (mesma
+ * função do inbound; skip silencioso, sem item `skipped` por fala da equipe), grava o carimbo
+ * `conversationRuntime.lastTeamMessageAt/Id` (fonte de "novidade" e marca que o pós-turno relê) e
+ * reusa o coalescing/debounce do classify.
+ */
+export const internalEnqueueFromTeamMessage = internalMutation({
+  args: { messageId: v.id("messages") },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const message = await ctx.db.get(args.messageId);
+    if (!message || !isTeamClassifyTrigger(message)) return null;
+    const conversation = await ctx.db.get(message.conversationId);
+    // Pré-condição: conversa 1:1 em que o cliente JÁ falou.
+    if (!conversation || conversation.kind === "group" || conversation.lastInboundAt === undefined) return null;
+    const org = await ctx.db.get(conversation.organizationId);
+    if (!orgAiActive(org)) return null;
+
+    const lead = await getLeadRef(ctx.db, conversation.leadId);
+    const contact = lead?.contactId ? await ctx.db.get(lead.contactId) : null;
+    const channelConfig = await resolveConversationChannelConfig(ctx, conversation);
+    const agent = await findAttendantForConversation(ctx, org, conversation, lead, channelConfig);
+    if (!agent || !lead) return null;
+    if (agent.agentProfile?.mode !== "classify") return null;
+    if (aiBlockReason(effectiveRelation(contact, conversation))) return null;
+
+    const now = Date.now();
+    const eligibility = evaluateEligibility({
+      org,
+      agent,
+      conversation,
+      lead,
+      contact,
+      channelProvider: transportOf(channelConfig),
+      lastInboundStandby: false,
+      aiReplyCountConversation: 0,
+      aiReplyCountLastHour: 0,
+      now,
+      classifyOnly: true,
+    });
+    if (!eligibility.ok) return null;
+
+    // Carimbo da fala da equipe: o claim a conta como novidade; o pós-turno de uma run em voo a relê.
+    await upsertRuntime(
+      ctx,
+      { organizationId: conversation.organizationId, conversationId: conversation._id },
+      { lastTeamMessageAt: now, lastTeamMessageId: message._id }
+    );
+    await enqueueOrCoalesceReactiveItem(ctx, {
+      conversation,
+      agent,
+      triggerMessageId: message._id,
+      debounceMs: classifyDebounceMs(agent.agentProfile?.messageDebounceSeconds, DEFAULT_DEBOUNCE_SECONDS),
+      classifyMode: true,
+      now,
     });
     return null;
   },
@@ -1570,6 +1665,7 @@ export const internalClaimForProcessing = internalMutation({
       !hasNewsToClassify({
         lastClassifiedAt: classifyRuntime?.lastClassifiedAt,
         lastInboundAt: conversation.lastInboundAt,
+        lastTeamMessageAt: classifyRuntime?.lastTeamMessageAt,
       })
     ) {
       await ctx.db.patch(item._id, { status: "skipped", error: CLASSIFY_NO_NEWS_REASON, updatedAt: now });
@@ -4007,9 +4103,26 @@ export const internalRecordQueueFailure = internalMutation({
 
 // Pós-commit: inbound chegou DURANTE a geração? Re-enfileira (senão fica sem resposta).
 export const internalCheckMissedInbound = internalMutation({
-  args: { conversationId: v.id("conversations"), sinceTs: v.number() },
+  args: {
+    conversationId: v.id("conversations"),
+    sinceTs: v.number(),
+    // Pós-turno do "Só classificar": também relê o carimbo da fala da equipe (`lastTeamMessageAt`).
+    classify: v.optional(v.boolean()),
+  },
   returns: v.null(),
   handler: async (ctx, args) => {
+    if (args.classify === true) {
+      const runtime = await getRuntime(ctx, args.conversationId);
+      if (
+        runtime?.lastTeamMessageId &&
+        runtime.lastTeamMessageAt !== undefined &&
+        runtime.lastTeamMessageAt > args.sinceTs
+      ) {
+        await ctx.scheduler.runAfter(0, internal.attendant.internalEnqueueFromTeamMessage, {
+          messageId: runtime.lastTeamMessageId,
+        });
+      }
+    }
     const recent = await ctx.db
       .query("messages")
       .withIndex("by_conversation_and_created", (q) =>
@@ -4735,6 +4848,7 @@ async function runClassifyTurn(
     await ctx.runMutation(internal.attendant.internalCheckMissedInbound, {
       conversationId: context.conversationId,
       sinceTs: context.runStartedAt,
+      classify: true,
     });
   } catch (e) {
     const message = e instanceof Error ? e.message : "Erro inesperado no atendente";
@@ -6120,6 +6234,11 @@ export async function acceptAiDraftCore(
     now,
     activityContent: `Sugestão da IA aprovada por ${member.name}${wasEdited ? " (editada)" : ""}`,
   });
+  // "Só classificar": rascunho aprovado por HUMANO foi ao cliente com aval humano = fala da equipe
+  // (auto-envio do assistente do Telegram, `telegram_auto`, é automação e fica de fora).
+  if (args.via !== "telegram_auto") {
+    await maybeScheduleClassifyOnTeamMessage(ctx, { conversation, messageId });
+  }
   // Tradução automática (D6): tradução de exibição da resposta aprovada.
   await scheduleMessageTranslation(ctx, { messageId, role: "display", conversation });
   // Agenda v2 (D1): a mensagem aprovada SAIU (texto final, possivelmente editado): o cliente viu os horários citados.

@@ -5,6 +5,7 @@ import { Doc, Id } from "./_generated/dataModel";
 import { requirePermission } from "./lib/auth";
 import { buildAuditDescription } from "./lib/auditDescription";
 import { scheduleOutboundDispatch } from "./lib/outboundDispatch";
+import { maybeScheduleClassifyOnTeamMessage } from "./lib/teamMessageClassify";
 import { getLeadRef } from "./lib/leadRef";
 import { assertGroupConversationSendable, resolveGroupMentions } from "./lib/groupGuard";
 import { firstResponsePatch } from "./lib/conversationTiming";
@@ -360,6 +361,9 @@ export const deliver = internalMutation({
     });
 
     await scheduleOutboundDispatch(ctx, conversation, messageId);
+
+    // "Só classificar": a mensagem agendada por HUMANO arma o turno quando de fato SAI (não ao agendar).
+    if (actorType === "human") await maybeScheduleClassifyOnTeamMessage(ctx, { conversation, messageId });
 
     // `heldSince` limpo: entregue, a retenção acabou.
     await ctx.db.patch(args.scheduledMessageId, { status: "sent", sentMessageId: messageId, heldSince: undefined });

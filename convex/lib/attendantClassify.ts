@@ -103,15 +103,47 @@ export function classifyFireAt(input: { now: number; debounceMs: number; itemCre
 // ── Há novidade? ────────────────────────────────────────────────────────────
 
 /**
- * Há inbound do cliente depois da última classificação concluída? Sem
- * `lastClassifiedAt` (nunca classificou) basta existir inbound. `lastClassifiedAt`
- * guarda o INSTANTE DO SNAPSHOT do turno (início da run), não o fim: um inbound
- * que chegou durante a run não foi visto pelo modelo e precisa de outro turno.
+ * Há mensagem NOVA (do cliente OU da equipe) depois da última classificação concluída?
+ * Pré-condição: a conversa já tem pelo menos uma mensagem do CLIENTE (`lastInboundAt`): corretor que
+ * inicia conversa fria sem resposta não gera turno. Fontes de "novidade": `lastInboundAt` (cliente) e
+ * `lastTeamMessageAt` (carimbo gravado SÓ pelo enqueue da fala da equipe em perfil classify, em
+ * `conversationRuntime`; `conversation.lastMessageAt` não serve: nota interna e saída de IA/automação
+ * também o mexem). `lastClassifiedAt` guarda o INSTANTE DO SNAPSHOT do turno (início da run), não o
+ * fim: mensagem que chegou durante a run não foi vista pelo modelo e precisa de outro turno.
  */
-export function hasNewsToClassify(input: { lastClassifiedAt: number | undefined; lastInboundAt: number | undefined }): boolean {
+export function hasNewsToClassify(input: {
+  lastClassifiedAt: number | undefined;
+  lastInboundAt: number | undefined;
+  lastTeamMessageAt?: number | undefined;
+}): boolean {
   if (input.lastInboundAt === undefined) return false;
   if (input.lastClassifiedAt === undefined) return true;
-  return input.lastInboundAt > input.lastClassifiedAt;
+  const latest = Math.max(input.lastInboundAt, input.lastTeamMessageAt ?? 0);
+  return latest > input.lastClassifiedAt;
+}
+
+/**
+ * A mensagem é fala HUMANA da equipe ao cliente que arma o turno de classificação? Recusa: nota
+ * interna, mensagem que não é de saída, IA/automação (campanha, boas-vindas do site, follow-up,
+ * auto-envio do Telegram), histórico importado do aparelho. Rascunho da IA APROVADO por humano
+ * (`metadata.aiDraft.approvedBy`) conta: foi ao cliente com aval humano. Mensagem de grupo e conversa
+ * sem fala do cliente são recusadas pelos chamadores (usam a conversa, não a mensagem).
+ */
+export function isTeamClassifyTrigger(message: {
+  direction: string;
+  senderType: string;
+  isInternal?: boolean;
+  metadata?: Record<string, unknown>;
+}): boolean {
+  if (message.direction !== "outbound" || message.isInternal === true) return false;
+  const meta = message.metadata ?? {};
+  const aiDraft = meta.aiDraft as { approvedBy?: unknown } | undefined;
+  const humanSpeech = message.senderType === "human" || (message.senderType === "ai" && !!aiDraft?.approvedBy);
+  if (!humanSpeech) return false;
+  if (meta.importedFromHistory === true) return false;
+  if (meta.via === "telegram_auto") return false;
+  if (meta.campaign !== undefined || meta.inboundWelcome !== undefined) return false;
+  return true;
 }
 
 // ── Decisões por tool (puras; o executor aplica) ────────────────────────────
