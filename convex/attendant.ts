@@ -115,6 +115,7 @@ import {
   formatSlotText,
   isSchedTool,
   MAX_SCHED_CALLS_PER_TURN,
+  noBookingForEnvelope,
   offersForEnvelope,
   parseBookArgs,
   PERIODS,
@@ -4965,7 +4966,11 @@ export const internalProcessQueueItem = internalAction({
         // Com a situação REAL de cada um e o que dizer; inclui as decisões das últimas 72 h (recusado, vencido, cancelado).
         ...(context.sched?.tools.find && !context.schedToolsOff && context.sched.upcoming.length + context.sched.decided.length > 0
           ? { horarios_do_cliente: upcomingForEnvelope(context.sched.upcoming.slice(0, 3), context.sched.decided.slice(0, 2)) }
-          : {}),
+          : // Nada no sistema (o servidor SABE: leitura completa, nenhum ativo): o envelope diz isso às claras, para a IA não aceitar a premissa
+            // "minha sessão de quinta já está marcada" (conserto na origem; o guard `booking_not_on_file` é a rede).
+            context.sched?.tools.find && !context.schedToolsOff && context.sched.noBookingOnFile === true
+            ? noBookingForEnvelope()
+            : {}),
         // Ofertas VIGENTES: as que o cliente já VIU (mensagem enviada) e não venceram. Só estes códigos valem.
         ...(context.sched?.tools.book && !context.schedToolsOff && context.sched.offers.length > 0
           ? { ofertas_vigentes: offersForEnvelope(context.sched.offers) }
@@ -5068,6 +5073,7 @@ export const internalProcessQueueItem = internalAction({
           guardNames: context.sched?.guardNames ?? [],
           knowledgeTimes: schedKnowledgeTimes,
           handoff: handoffRequestedThisRun || context.sched?.handoffPending === true,
+          noBookingOnFile: context.sched?.noBookingOnFile === true,
         });
       // O guard liga com o módulo (não com as tools): a IA não pode afirmar marcação em nenhum turno.
       const schedGuardOn = context.schedulingOn === true;

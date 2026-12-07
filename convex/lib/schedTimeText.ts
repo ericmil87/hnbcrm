@@ -118,6 +118,8 @@ function pushTimes(n: string, out: Tok[]): void {
     // "para as duas juntas", "vaga para as duas:" = para AS DUAS PESSOAS, não 2h (sem período, "e meia" nem "horas" depois).
     if (m[1] === "duas" && /^(?:para|pra)\s/.test(m[0]) && !m[2] && !/^\s*(?:horas?\b|em ponto|da\s+(?:tarde|manha|noite|madrugada))/.test(n.slice((m.index ?? 0) + m[0].length))) continue;
     if (m[1] === "duas" && /^\s*(?:juntas|juntos|pessoas|sessoes|aulas|vagas|opcoes|vezes|mulheres|amigas|criancas)\b/.test(n.slice((m.index ?? 0) + m[0].length))) continue;
+    // "As duas no mesmo horário?", "as duas vão juntas?": a pergunta de quantas pessoas que a recusa `pedido_de_grupo` manda fazer (não 2h).
+    if (m[1] === "duas" && !m[2] && /^\s*(?:no mesmo horario|na mesma (?:turma|sessao|aula|hora)|ao mesmo tempo|vao|vem|irao|querem|fazem)\b/.test(n.slice((m.index ?? 0) + m[0].length))) continue;
     add(m, periodShift(NUM_WORDS[m[1]], n.slice((m.index ?? 0) + m[0].length)) * 60 + extraOf(m[2]));
   }
   // SEM "às": "quinta dez e meia", "sexta oito em ponto", "segunda oito horas, nove horas ou cinco da tarde"
@@ -133,6 +135,8 @@ function pushTimes(n: string, out: Tok[]): void {
     if (DURATION_CUE.test(window)) continue;
     const prevWord = /(?:^|\s)(\w+)\s*$/.exec(window)?.[1];
     if (prevWord && /^(?:de|em|por|com|para|pra|a|o|e|que|sao|faz|ha|faltam|falta|ja)$/.test(prevWord) && !/^e$/.test(prevWord)) continue;
+    // "para vocês três", "nós duas": número de PESSOAS (medido no lote final: "os horários da noite de quinta para vocês três" lido como 3h).
+    if (prevWord && /^(?:voces|vcs|nos|ambos|ambas|todos|todas)$/.test(prevWord) && !m[2]) continue;
     const prevTime = [...out].reverse().find((t) => t.kind === "time" && t.end <= at);
     const continuation = prevTime !== undefined && /^[\s,;]*(?:ou|e)?[\s,;]*$/.test(n.slice(prevTime.end, at)) && n.slice(prevTime.end, at).length <= 6;
     const dayBefore = [...window.matchAll(dayRe)].length > 0;

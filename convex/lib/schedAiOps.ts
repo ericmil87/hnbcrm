@@ -245,9 +245,16 @@ export type SchedRunContext = {
   offerCodes: string[];
   /** Juiz de afirmação (D3) ligado para esta org (`schedSettings.ai.claimJudge`; ausente = ligado). */
   claimJudge: boolean;
+  /**
+   * O contato NÃO tem nenhum agendamento ativo (nem futuro nem em andamento nas últimas 72 h; leitura completa), com a IA na agenda desta
+   * conversa. Liga o "nenhum horário" do envelope e a regra da premissa falsa do guard. Ausente = não sabemos.
+   */
+  noBookingOnFile?: boolean;
 };
 
 const UPCOMING_STATUSES = ["pending_approval", "scheduled", "confirmed"] as const;
+/** Ativo que já começou (janela de 72 h para trás): ainda é "horário do cliente" para a regra da premissa falsa. */
+const ONGOING_STATUSES = ["pending_approval", "scheduled", "confirmed", "checked_in"] as const;
 const UPCOMING_PAGE_SIZE = 20;
 const UPCOMING_PAGES = 5;
 const UPCOMING_SHOWN = 10;
@@ -280,8 +287,12 @@ function decidedKindOf(r: Doc<"schedAppointments">): SchedDecided["kind"] | null
 export async function loadContactAgenda(
   ctx: ReadCtx,
   args: { organizationId: Id<"organizations">; contactId: Id<"contacts">; now: number; tz: string; limit?: number }
-): Promise<{ upcoming: SchedUpcoming[]; decided: SchedDecided[] }> {
+): Promise<{ upcoming: SchedUpcoming[]; decided: SchedDecided[]; noneOnFile: boolean }> {
   const limit = args.limit ?? UPCOMING_SHOWN;
+  // "Nada no sistema" (premissa falsa): só quando a leitura foi COMPLETA e nenhuma linha da janela está ativa, nem a que já começou
+  // (em andamento, check-in): "meu horário de hoje às 10h" às 10h05 não pode virar "não encontrei horário no seu nome".
+  let ongoing = false;
+  let complete = false;
   const active: Doc<"schedAppointments">[] = [];
   const decided: Array<{ row: Doc<"schedAppointments">; kind: SchedDecided["kind"]; at: number }> = [];
   const seen = new Set<string>();
@@ -304,8 +315,12 @@ export async function loadContactAgenda(
         const at = kind === "expired" ? (r.needsAttention?.at ?? r.statusChangedAt) : (r.cancelledAt ?? r.statusChangedAt);
         if (at >= windowStart) decided.push({ row: r, kind, at });
       } else if (r.startTime >= args.now && (UPCOMING_STATUSES as readonly string[]).includes(r.status)) active.push(r);
+      else if ((ONGOING_STATUSES as readonly string[]).includes(r.status)) ongoing = true;
     }
-    if (rows.length < UPCOMING_PAGE_SIZE) break;
+    if (rows.length < UPCOMING_PAGE_SIZE) {
+      complete = true;
+      break;
+    }
     from = rows[rows.length - 1].startTime;
     inclusive = false;
   }
@@ -328,7 +343,7 @@ export async function loadContactAgenda(
       serviceName: d.row.serviceName,
       kind: d.kind,
     }));
-  return { upcoming, decided: recent };
+  return { upcoming, decided: recent, noneOnFile: complete && upcoming.length === 0 && !ongoing };
 }
 
 /** Próximos agendamentos ativos do contato (sem as decisões recentes). */
@@ -373,9 +388,9 @@ export async function schedContextCore(
   } catch {
     // fuso inválido: o guard e o prompt seguem no padrão do produto
   }
-  const { upcoming, decided } = contact
+  const { upcoming, decided, noneOnFile } = contact
     ? await loadContactAgenda(ctx, { organizationId: org._id, contactId: contact._id, now: args.now, tz })
-    : { upcoming: [] as SchedUpcoming[], decided: [] as SchedDecided[] };
+    : { upcoming: [] as SchedUpcoming[], decided: [] as SchedDecided[], noneOnFile: false };
   const handoffPending = args.conversationId
     ? (await ctx.db.query("handoffs").withIndex("by_conversation_and_status", (q) => q.eq("conversationId", args.conversationId).eq("status", "pending")).first()) !== null
     : false;
@@ -409,6 +424,9 @@ export async function schedContextCore(
     handoffPending,
     offerCodes,
     claimJudge: access.settings.ai.claimJudge,
+    // Só com a IA na agenda desta conversa (`access.ok`: contato presente, módulo, serviço e recurso): fora disso o cliente pode ter
+    // horário em outro lugar e ninguém afirma "nada no sistema".
+    ...(noneOnFile ? { noBookingOnFile: true } : {}),
   };
 }
 
@@ -983,5 +1001,6 @@ export const schedContextValidator = v.union(
     handoffPending: v.boolean(),
     offerCodes: v.array(v.string()),
     claimJudge: v.boolean(),
+    noBookingOnFile: v.optional(v.boolean()),
   })
 );

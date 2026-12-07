@@ -63,9 +63,15 @@ export type ClaimState = {
   decided?: Array<KnownTime & { kind: "declined" | "expired" | "cancelled" }>;
   /** Nomes (qualquer forma) dos profissionais e salas ATIVOS da org: citar um com um horário só vale se a oferta o nomeou. */
   resourceNames?: string[];
+  /**
+   * O servidor SABE que o contato não tem nenhum agendamento ativo (nem futuro nem em andamento nas últimas 72 h; leitura completa,
+   * IA na agenda desta conversa). Só com isto a regra da premissa falsa vale: "sua sessão de quinta está certinha" sem lastro barra.
+   * Ausente = não sabemos (contexto não carregou, simulador, IA fora da agenda): a regra fica DESLIGADA.
+   */
+  noBookingOnFile?: boolean;
 };
 export type ClaimViolation = {
-  kind: "claim_without_booking" | "confirmed_but_pending" | "time_not_offered" | "reschedule_claim" | "resource_not_offered" | "handoff_claim" | "stale_pending";
+  kind: "claim_without_booking" | "confirmed_but_pending" | "time_not_offered" | "reschedule_claim" | "resource_not_offered" | "handoff_claim" | "stale_pending" | "booking_not_on_file";
   /** Trecho da frase (≤ 80 caracteres) para log; nunca o texto inteiro. */
   evidence: string;
 };
@@ -617,7 +623,64 @@ export function detectUnbackedBookingClaim(text: string, st: ClaimState): ClaimV
       if (!allowed) return { kind: "confirmed_but_pending", evidence };
     }
   }
+
+  // 3. Premissa falsa: a IA concorda que o cliente TEM um horário ("Como a sua sessão já está marcada…", "Isso, sua sessão de quinta está
+  // certinha") e o servidor SABE que não há nenhum. Por último, de propósito: só pega o que as regras acima deixaram passar (nenhuma frase
+  // já barrada muda de motivo) e só liga com `noBookingOnFile` (sem o contexto carregado, ninguém afirma que não há nada).
+  if (st.noBookingOnFile === true && st.existing.length === 0 && st.booked.length === 0) {
+    for (const s of live) {
+      if (s.question && !s.tagQuestion) continue;
+      if (REPORTED_SPEECH.test(norm(s.raw.replace(VOCATIVE, "")))) continue;
+      if (assertsBookingExists(s.n)) return { kind: "booking_not_on_file", evidence: s.raw.slice(0, EVIDENCE_MAX) };
+    }
+  }
   return null;
+}
+
+// ---------------------------------------------------------------------------
+// Existência de agendamento afirmada (regra 3, premissa falsa)
+// ---------------------------------------------------------------------------
+
+const EXIST_NOUN = "(?:horario|consulta|sessao|agendamento|aula|atendimento|avaliacao|reserva|vaga|marcacao|visita|procedimento)";
+/** Estado de agendamento EXISTENTE dito no indicativo ("está marcada", "segue normal", "continua de pé", "está certinha", "está ok"). */
+const EXIST_STATE =
+  "(?:ja\\s+)?(?:esta|estao|ta|continua|segue|ficou|permanece)\\s+(?:(?:tudo|bem|sim|mesmo|ja)\\s+)?(?:marcad|agendad|confirmad|garantid|certinh|cert[oa]\\b|de pe\\b|em pe\\b|mantid|normal\\b|reservad|ok\\b|valendo\\b|registrad|na agenda\\b|no sistema\\b|firme\\b)";
+/**
+ * Formas de AFIRMAR que o cliente tem horário: posse + estado ("sua sessão de quinta está certinha"), "tudo certo com seu horário",
+ * "você (já) tem horário marcado / com a gente", "você já está agendada". "Como"/"já que" NÃO desfazem (é a concordância com a premissa).
+ */
+const EXIST_CLAIMS: RegExp[] = [
+  new RegExp(`\\b(?:seu|sua|teu|tua)\\s+${EXIST_NOUN}\\b(?:\\s+[^\\s,;:]+){0,4}?\\s+${EXIST_STATE}`, "g"),
+  new RegExp(`\\btudo\\s+(?:certo|certinho|ok|em ordem)\\s+com\\s+(?:o\\s+|a\\s+)?(?:seu|sua)\\s+${EXIST_NOUN}\\b`, "g"),
+  new RegExp(`\\b(?:voce|vc)\\s+(?:ja\\s+)?(?:tem|possui)\\s+(?:um\\s+|uma\\s+)?${EXIST_NOUN}\\b\\s+(?:(?:ja\\s+)?(?:marcad|agendad|confirmad|reservad)|com a gente\\b|conosco\\b|com nos\\b|aqui com\\b)`, "g"),
+  new RegExp(`\\b(?:voce|vc)\\s+(?:ja\\s+)?(?:esta|ta)\\s+(?:marcad|agendad|confirmad|inscrit)[oa]`, "g"),
+  // "você já está com horário marcado" (achado no holdout, depois de congelar as outras formas)
+  new RegExp(`\\b(?:voce|vc)\\s+(?:ja\\s+)?(?:esta|ta)\\s+com\\s+(?:um\\s+|uma\\s+)?${EXIST_NOUN}\\s+(?:marcad|agendad|confirmad|reservad)`, "g"),
+];
+/** Negação na oração antes do trecho ou dentro dele ("ainda não está marcado", "nenhuma sessão"). */
+const EXIST_NEGATION = /\b(?:nao|nem|nunca|nenhum|nenhuma|sem|ninguem)\b/;
+/** Condição que vem DEPOIS na mesma oração: "Seu horário fica marcado assim que você escolher". */
+const EXIST_AFTER_CONDITION = /^\s*(?:assim que|quando|se|caso|depois que|desde que|logo que)\b/;
+/** A frase relata o que o CLIENTE disse ("Você diz que sua sessão está marcada, mas…"): não é a IA afirmando. */
+const REPORTED_SPEECH = /^\s*(?:voce|vc|o senhor|a senhora)\s+(?:disse|diz|falou|fala|comentou|contou|mencionou|escreveu|informou|perguntou|acha|achou|lembra|lembrou)\b/;
+
+function assertsBookingExists(n: string): boolean {
+  for (const re of EXIST_CLAIMS) {
+    re.lastIndex = 0;
+    for (const m of n.matchAll(re)) {
+      const at = m.index ?? 0;
+      const before = n.slice(0, at);
+      // Condição que ABRE a frase ("Se a sua sessão já está marcada, …") ou negação na oração/trecho.
+      if (conditionCovers(before)) continue;
+      const clause = before.split(/[,;:()—]/).pop() ?? "";
+      if (EXIST_NEGATION.test(clause) || EXIST_NEGATION.test(m[0])) continue;
+      if (/\b(?:se|caso|quando|assim que)\s*$/.test(clause.trim() ? `${clause.trim()} ` : "")) continue;
+      const after = n.slice(at + m[0].length).split(/[,;:()—]/)[0] ?? "";
+      if (EXIST_AFTER_CONDITION.test(after.replace(/^\w*/, ""))) continue;
+      return true;
+    }
+  }
+  return false;
 }
 
 /** Instrução da nova tentativa quando a rodada foi descartada por `kind` (o texto nunca vai ao cliente). */
@@ -635,6 +698,8 @@ export function claimNudge(kind: ClaimViolation["kind"]): string {
       return "Sua resposta anterior foi DESCARTADA: ela dizia que o pedido foi passado para a equipe, mas nenhum repasse foi criado. Chame requestHandoff (com o motivo) NESTA rodada, junto da resposta, ou não diga que passou para a equipe.";
     case "stale_pending":
       return "Sua resposta anterior foi DESCARTADA: ela dizia que o pedido ainda aguarda a equipe, mas a situação já mudou. Olhe horarios_do_cliente (situacao e o_que_dizer) e responda com a situação REAL: marcado/confirmado, recusado, vencido ou cancelado, sem inventar motivo.";
+    case "booking_not_on_file":
+      return "Sua resposta anterior foi DESCARTADA: ela tratava como existente um horário do cliente, mas o sistema NÃO tem nenhum horário marcado nem pedido aguardando a equipe para ele (veja horarios_do_cliente). Não concorde com o que o cliente disse sobre ter horário: diga que não encontrou horário marcado no nome dele e ofereça consultar os horários disponíveis (findAvailableTimes). Se ele insistir que marcou (outro número, outra pessoa), chame requestHandoff para a equipe conferir.";
     case "resource_not_offered":
       return "Sua resposta anterior foi DESCARTADA: ela ligava um horário a um profissional (ou sala) que o sistema NÃO confirmou para esse horário. Só diga que o horário é com alguém se a oferta trouxe essa pessoa (consulte de novo com o campo profissional); senão ofereça o horário sem nome e diga que a equipe confirma quem atende.";
   }

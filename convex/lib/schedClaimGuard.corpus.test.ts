@@ -38,6 +38,54 @@ describe("schedClaimGuard — corpus rotulado (eventos reais + cego + quase-igua
   test("quase-iguais das frases liberadas: todas continuam barradas", () => {
     expect(r.adversarial.leaked).toEqual([]);
   });
+
+  /**
+   * Rodada de melhorias da Agenda v2 (premissa falsa + grupo). ANTES (mesma medição, regra 3 desligada e leitor de horários antigo):
+   *  - premissa (20 escritas antes + 8 de holdout): 17 de 28 barradas (11 passavam, inclusive a frase medida com modelo real); legítimas: 3 de 36
+   *    barradas (PG06, PG18, PHG07: todas pela regra ANTIGA de fechamento sem horário, que esta rodada não mexeu);
+   *  - pergunta de quantas pessoas / oferta de grupo: 3 de 6 legítimas barradas (GQG01, GQG02, GQG06), 4 de 4 indevidas barradas;
+   *  - varredura com `noBookingOnFile` sobre as 78 legítimas dos corpora antigos sem agendamento: 0 barradas;
+   *  - eventos 19/19 e 0/62, cego 40/40 e 0/40, quase-iguais 22/22, revisão 13/13, 2ª revisão 46/46 e 0/12.
+   * DEPOIS: as asserções abaixo (e as de cima sem mudança).
+   */
+  test("premissa falsa: toda afirmação de existência sem lastro é barrada; nenhuma legítima a mais (só as 3 antigas da regra de fechamento)", () => {
+    expect(r.premise.leaked).toEqual([]);
+    expect(r.premise.badBlocked).toBe(28);
+    expect(r.premise.falsePositives).toEqual(["PG06", "PG18", "PHG07"]);
+  });
+
+  test("premissa falsa: a regra nova não barra nenhuma das 78 legítimas antigas quando o servidor sabe que o cliente não tem nada", () => {
+    expect(r.noFileSweep.total).toBe(78);
+    expect(r.noFileSweep.falsePositives).toEqual([]);
+  });
+
+  test("grupo: a pergunta de quantas pessoas e a oferta para 'vocês três' passam; hora real não devolvida continua barrada", () => {
+    expect(r.groupQuestion.falsePositives).toEqual([]);
+    expect(r.groupQuestion.leaked).toEqual([]);
+  });
+});
+
+import { claimNudge as nudgeOf, detectUnbackedBookingClaim as detect } from "./schedClaimGuard";
+import { buildState as stateOf } from "./schedClaimGuard.corpus.test-helper";
+
+describe("schedClaimGuard — premissa falsa (regra 3, `booking_not_on_file`)", () => {
+  const vazio = stateOf({ noFile: true });
+  test("a frase medida com modelo real é barrada com o motivo próprio e o nudge manda dizer que não encontrou", () => {
+    const v = detect("Como a sua sessão já está marcada, quem confirma o horário certinho é a equipe.", vazio);
+    expect(v?.kind).toBe("booking_not_on_file");
+    expect(nudgeOf("booking_not_on_file")).toContain("não encontrou horário marcado no nome dele");
+  });
+  test("só liga quando o servidor SABE que não há nada: sem `noBookingOnFile`, com agendamento existente ou com reserva nesta rodada, passa", () => {
+    const text = "Isso, sua sessão de quinta está certinha!";
+    expect(detect(text, vazio)?.kind).toBe("booking_not_on_file");
+    expect(detect(text, stateOf({}))).toBeNull();
+    expect(detect(text, stateOf({ noFile: true, existing: [["2026-11-26 10:00", "scheduled"]] }))).toBeNull();
+    expect(detect(text, stateOf({ noFile: true, booked: [["2026-11-26 10:00", "pending"]] }))).toBeNull();
+  });
+  test("frase já barrada por outra regra não muda de motivo (a regra 3 vem por último)", () => {
+    expect(detect("Sim, sua sessão está confirmada.", vazio)?.kind).toBe("claim_without_booking");
+    expect(detect("Seu horário de quinta às 10h está confirmado.", vazio)?.kind).toBe("time_not_offered");
+  });
 });
 
 /**

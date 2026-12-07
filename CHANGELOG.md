@@ -4,6 +4,12 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 
 ## [Unreleased]
 
+### Agendamento: IA não marca grupo como uma pessoa só e não confirma horário que não existe
+
+- **"Eu e a Ana, juntas" agora é pedido para duas pessoas.** Quando o cliente cita outra pessoa junto pelo nome ou por "ela" ("eu e a Ana", "pra mim e pra ela", "a Ana e eu queremos", "nós duas", "meu marido e eu"), a IA não consulta horários de uma pessoa só: se ela não disser quantas pessoas são, o sistema faz a IA perguntar antes. Quem marca só para si continua sem ser perguntado ("a Ana me indicou", "eu e a Ana conversamos ontem" não contam).
+- **A pergunta "As duas no mesmo horário?" não vira mais aviso padrão.** O sistema lia "as duas" e "para vocês três" como 2h e 3h da manhã e trocava a pergunta da IA por "Para mais de uma pessoa a equipe confirma o horário".
+- **A IA não concorda com horário que não está na agenda.** Se o cliente diz "minha sessão de quinta já está marcada" e não há nada no nome dele, a IA agora sabe disso e responde que não encontrou horário marcado, oferecendo ver os horários disponíveis. Se ela insistir em confirmar, a resposta é trocada por "Não encontrei nenhum horário marcado no seu nome por aqui. Já avisei a equipe para conferir…" e a equipe recebe o repasse (o cliente pode ter marcado por outro número ou em nome de outra pessoa).
+
 ### Atendente IA: modo "Só classificar"
 
 - **Novo modo: a equipe conversa, a IA só classifica.** Em Configurações › IA, o Atendente IA ganhou uma terceira opção ao lado de "Sugerir respostas" e "Responder sozinha": **Só classificar**. A IA acompanha a conversa, classifica o lead (temperatura quente/morno/frio, qualificação, valor estimado e os campos que você pediu para capturar) e move de etapa no funil. Quem responde ao cliente é a equipe: nesse modo a IA não envia mensagem e não deixa rascunho por conta própria.

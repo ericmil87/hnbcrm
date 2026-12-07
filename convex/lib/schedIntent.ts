@@ -27,8 +27,45 @@ const GRUPO_COUNT = new RegExp(
 );
 /** Companhia/parentesco: exige também intenção de marcar (`BOOKING_INTENT`). */
 const GRUPO_KIN = new RegExp(
-  `\\b(?:(?:eu|nos)\\s+e\\s+(?:minha|meu|uma|um)\\s+${KIN}|(?:eu|nos)\\s+e\\s+(?:a|o)\\s+[a-z]+\\s+(?:queremos|vamos|gostariamos|precisamos|querem|vem|vao)\\b|(?:para|pra|pro)\\s+(?:mim|nos)\\s+e\\s+(?:(?:para|pra|pro)\\s+)?(?:(?:a|o)\\s+|minha\\s+|meu\\s+|uma\\s+|um\\s+)(?:minha\\s+|meu\\s+)?${KIN}|vou\\s+com\\s+(?:minha|meu|uma|um)\\s+${KIN}|(?:minha|meu)\\s+${KIN}\\s+(?:tambem\\s+)?(?:quer|vai|vem)\\s+(?:junto|comigo)|(?:minha|meu)\\s+${KIN}\\s+tambem\\s+(?:quer|vai|vem|gostaria|precisa)\\b)`
+  `\\b(?:(?:eu|nos)\\s+e\\s+(?:(?:a|o)\\s+)?(?:minha|meu|uma|um)\\s+${KIN}|(?:eu|nos)\\s+e\\s+(?:a|o)\\s+[a-z]+\\s+(?:queremos|vamos|gostariamos|precisamos|querem|vem|vao)\\b|(?:para|pra|pro)\\s+(?:mim|nos)\\s+e\\s+(?:(?:para|pra|pro)\\s+)?(?:(?:a|o)\\s+|minha\\s+|meu\\s+|uma\\s+|um\\s+)(?:minha\\s+|meu\\s+)?${KIN}|vou\\s+com\\s+(?:minha|meu|uma|um)\\s+${KIN}|(?:minha|meu)\\s+${KIN}\\s+(?:tambem\\s+)?(?:quer|vai|vem)\\s+(?:junto|comigo)|(?:minha|meu)\\s+${KIN}\\s+tambem\\s+(?:quer|vai|vem|gostaria|precisa)\\b)`
 );
+/** Palavras que NÃO são nome de acompanhante: título ("eu e o Dr. Paulo"), coisa ("eu e o plano"), possessivo, dia, advérbio. */
+const NOT_PERSON =
+  "(?:dr|dra|doutor|doutora|professor|professora|prof|profa|plano|convenio|cartao|seguro|banco|sistema|site|app|aplicativo|horario|dia|resto|minha|meu|minhas|meus|sua|seu|uma|um|voce|voces|vc|vcs|que|nao|isso|melhor|hoje|amanha|depois|semana|manha|tarde|noite|segunda|terca|quarta|quinta|sexta|sabado|domingo|agora|logo|cedo|mais|ja|so)";
+/** Uma palavra que pode ser NOME de pessoa (fora da lista acima), ou o pronome ela/ele. */
+const PERSON = `(?:(?:a|o)\\s+)?(?!${NOT_PERSON}\\b)[a-z]{2,}`;
+/** "eu e a Ana", "nós e o Pedro", "eu e ela". */
+const NAME_FWD = new RegExp(`\\b(?:eu|nos)\\s+e\\s+${PERSON}\\b`);
+/** "a Ana e eu queremos…" (ordem invertida com nome: só com verbo no plural ou "juntas"). */
+const NAME_REV = new RegExp(`\\b(?:a|o)\\s+(?!${NOT_PERSON}\\b)[a-z]{2,}\\s+e\\s+eu\\b`);
+const PLURAL_AFTER_REV = /\be\s+eu\s+(?:queremos|vamos|gostariamos|precisamos|podemos|queriamos)\b/;
+/** "meu marido e eu" (parente na ordem invertida). */
+const KIN_REV = new RegExp(`\\b(?:minha|meu)\\s+${KIN}\\s+e\\s+eu\\b`);
+/** "pra mim e pra Ana", "pra mim e pra ela" (o segundo "pra" é obrigatório: "pra mim é o melhor" normaliza para "pra mim e o melhor"). */
+const PRA_MIM_NAME = new RegExp(`\\b(?:para|pra)\\s+mim\\s+e\\s+(?:para|pra|pro)\\s+${PERSON}\\b`);
+/** Juntos no mesmo horário: "juntas", "mesma turma", "nós duas". */
+const TOGETHER = /\b(?:juntas?|juntos?|mesma turma|mesmo horario|ao mesmo tempo|nos\s+(?:duas|dois|tres|quatro))\b/;
+/** Pedido em 1ª pessoa ANTES da menção ("Queria uma aula amanhã eu e a Ana", "tem vaga quinta pra mim e pra ela?"). */
+const ASK_BEFORE = /\b(?:queria|quero|gostaria|preciso|precisamos|queremos|gostariamos|tem vaga|tem horario|da pra marcar|consegue marcar|pode marcar)\b/;
+
+/**
+ * Outra pessoa pelo NOME ou pronome (rodada de melhorias, medido com modelo real: "Queria uma aula de pilates amanhã à noite eu e a Ana, juntas
+ * na mesma turma" não casava nada e a busca saiu sem `people`, registrando 1 pessoa). Exige intenção de marcar (conferida por quem chama) e um
+ * sinal de que é o MESMO pedido: "juntas"/"mesma turma", pedido em 1ª pessoa ANTES da menção, verbo no plural, ou parente invertido.
+ * "Eu e a Maria combinamos de nos ver, quero marcar um corte" (o pedido vem depois, só dela) e "eu e o Dr. Paulo" não contam.
+ */
+function mentionsCompanionByName(n: string): boolean {
+  if (KIN_REV.test(n)) return true;
+  if (NAME_REV.test(n) && (PLURAL_AFTER_REV.test(n) || TOGETHER.test(n))) return true;
+  for (const re of [NAME_FWD, PRA_MIM_NAME]) {
+    const m = re.exec(n);
+    if (!m) continue;
+    if (TOGETHER.test(n) || ASK_BEFORE.test(n.slice(0, m.index))) return true;
+    if (re === PRA_MIM_NAME) return true; // "pra mim e pra ela" já é o pedido para as duas pessoas
+  }
+  return false;
+}
+
 /** O cliente quer MARCAR (não está contando o passado): sem isto a menção a parentesco não vira grupo. */
 const BOOKING_INTENT = /\b(?:marcar|agendar|queria|quero|queremos|gostaria|gostariamos|horario|vaga|consulta|sessao|corte|aula|atendimento|avaliacao|cortar|fazer)\b/;
 const PAST = /\b(?:fui|fomos|foi|estive|estivemos|semana passada|mes passado|ontem|antes)\b/;
@@ -43,7 +80,11 @@ export function mentionsGroup(text: string): boolean {
   const n = norm(text);
   if (ONLY_ME.test(n) || COMPANION_ONLY.test(n) || PAST.test(n)) return false;
   if (GRUPO_COUNT.test(n)) return true;
-  return GRUPO_KIN.test(n) && BOOKING_INTENT.test(n);
+  if (GRUPO_KIN.test(n) && BOOKING_INTENT.test(n)) return true;
+  if (!BOOKING_INTENT.test(n)) return false;
+  // "nós duas", "nós dois" sozinhos: plural de pessoas dito às claras.
+  if (/\bnos\s+(?:duas|dois|tres|quatro)\b/.test(n)) return true;
+  return mentionsCompanionByName(n);
 }
 
 /**

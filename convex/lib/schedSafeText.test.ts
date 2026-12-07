@@ -2,7 +2,7 @@ import { describe, expect, test } from "vitest";
 import { SCHED_SAFE_TEXT } from "./schedClaimGuard";
 import { buildClaimState, knowledgeTimesOf } from "./schedClaimState";
 import { customerTail, detectCustomerIntent, isChangeIntent } from "./schedIntent";
-import { schedSafeReply } from "./schedSafeText";
+import { NO_BOOKING_SAFE_TEXT, schedSafeReply } from "./schedSafeText";
 
 describe("detectCustomerIntent (léxico do cliente)", () => {
   test.each<[string, string | null]>([
@@ -76,6 +76,17 @@ describe("schedSafeReply: texto conforme a intenção, motivo com o rótulo (nun
       expect(field).not.toContain("123.456");
       expect(field).not.toContain("Maria");
     }
+  });
+  test("premissa falsa barrada (`booking_not_on_file`): 'não encontrei horário no seu nome' + repasse, antes de qualquer intenção", () => {
+    for (const text of ["minha sessão de quinta já está marcada, né?", "quero remarcar minha sessão de quinta", "eu e minha filha temos horário quinta"]) {
+      const r = reply(text, { kind: "booking_not_on_file", hasUpcoming: false });
+      expect(r.situation).toBe("sem_horario");
+      expect(r.text).toBe(NO_BOOKING_SAFE_TEXT);
+      expect(r.handoff).toBeUndefined(); // abre repasse: a equipe confere se marcou por outro número
+      expect(r.reason).not.toContain(text);
+    }
+    // outros motivos não ganham o texto de "não encontrei"
+    expect(reply("minha sessão de quinta já está marcada, né?", { hasUpcoming: false }).situation).not.toBe("sem_horario");
   });
   test("'pedido registrado' nunca sai sem pedido pendente conhecido", () => {
     for (const text of ["quero um horário", "tá confirmado?", "oi"]) expect(reply(text).text).not.toMatch(/já está registrado/);
