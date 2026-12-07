@@ -37,6 +37,7 @@ import { openCapacityExcessConflictsCore, openRemovedResourceConflictsCore, prev
 import { countFutureAppointmentsOfService, effectiveAllocationUnits, hasFutureActiveAppointment, listFutureAllocations } from "./schedRead";
 import { assertValidTimezone, localDateOf } from "./schedTime";
 import { type SchedTemplateDraft, isSchedTemplateKey } from "./schedTemplates";
+import { MAX_AI_BOOKINGS_PER_ORG_PER_DAY_LIMIT } from "./schedSettingsDefaults";
 import { smartMode as smartModeValidator } from "../schema";
 
 export const resourceKindValidator = v.union(v.literal("person"), v.literal("room"), v.literal("equipment"));
@@ -843,6 +844,7 @@ export const settingsPatchValidator = v.object({
       cancel: v.optional(v.union(v.literal("handoff"), v.literal("auto"))),
       firstVisitNeedsApproval: v.optional(v.boolean()),
       maxAiBookingsPerContactPerDay: v.optional(v.number()),
+      maxAiBookingsPerOrgPerDay: v.optional(v.number()),
       claimJudge: v.optional(v.boolean()),
     })
   ),
@@ -884,6 +886,8 @@ export type SettingsPatch = {
     cancel?: "handoff" | "auto";
     firstVisitNeedsApproval?: boolean;
     maxAiBookingsPerContactPerDay?: number;
+    maxAiBookingsPerOrgPerDay?: number;
+    claimJudge?: boolean;
   };
   humanConfirm?: { mode?: "auto" | "suggest" | "off"; defaultServiceId?: Id<"schedServices"> | null };
   funnel?: {
@@ -942,6 +946,7 @@ export async function updateSchedSettingsCore(
     optInt("O mínimo de ofertas", s.minOffer, 1, 10);
   }
   optInt("O limite de marcações da IA por dia", patch.ai?.maxAiBookingsPerContactPerDay, 1, 50);
+  optInt("O teto de marcações da IA por dia na organização", patch.ai?.maxAiBookingsPerOrgPerDay, 0, MAX_AI_BOOKINGS_PER_ORG_PER_DAY_LIMIT);
   if (patch.outcome?.graceMin != null) int("A folga para marcar o atendimento como sem desfecho (min)", patch.outcome.graceMin, OUTCOME_GRACE_MIN_LIMITS.min, OUTCOME_GRACE_MIN_LIMITS.max);
   if (patch.outcome?.noticeHour != null) int("A hora do aviso de atendimentos sem desfecho", patch.outcome.noticeHour, 0, 23);
 

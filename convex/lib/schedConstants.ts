@@ -40,6 +40,14 @@ export const OUTCOME_ORG_PAGE = 100;
 /** Destinatários do aviso diário (mesmo teto das demais notificações da agenda). */
 export const OUTCOME_NOTICE_RECIPIENTS_CAP = 25;
 
+/**
+ * Teto duro de linhas lidas pela porta para contar o que a IA marcou sozinha hoje (`schedAppointments` por
+ * `by_organization_and_origin_and_createdAt`, contagem em memória por `aiAutoBooked`). Pendentes da IA ficam no meio da
+ * faixa; estourou sem chegar ao teto da org = FAIL-CLOSED (trata como teto atingido: nasce `pending_approval`).
+ * 2 × `MAX_AI_BOOKINGS_PER_ORG_PER_DAY_LIMIT`.
+ */
+export const AI_DAILY_CAP_SCAN_MAX = 400;
+
 /** Passos de grade aceitos em `schedSettings.gridMinutes`. */
 export const GRID_MINUTES_OPTIONS = [5, 10, 15, 20, 30, 60] as const;
 

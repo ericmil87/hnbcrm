@@ -251,6 +251,31 @@ const golden: Array<[CopyInput, { title: string; body?: string }]> = [
     { title: "A IA reservou um horário e aguarda você", body: "Aprove, escolha outro horário ou recuse na fila de pendências da Agenda." },
   ],
   [
+    { type: "appointment_pending_approval", label: "quinta-feira, 26/11, às 10:00 (Sessão)", dailyCap: 20 },
+    {
+      title: "A IA atingiu o teto de 20 marcações de hoje",
+      body: "quinta-feira, 26/11, às 10:00 (Sessão). Até amanhã, os horários que ela marcar aguardam a sua aprovação na fila de pendências da Agenda.",
+    },
+  ],
+  [
+    { type: "appointment_pending_approval", dailyCap: 1 },
+    { title: "A IA atingiu o teto de 1 marcação de hoje", body: "Até amanhã, os horários que ela marcar aguardam a sua aprovação na fila de pendências da Agenda." },
+  ],
+  [
+    { type: "appointment_ai_booked", label: "quinta-feira, 26/11, às 10:00 (Sessão)" },
+    {
+      title: "A IA marcou um horário sozinha",
+      body: "quinta-feira, 26/11, às 10:00 (Sessão). Já está na Agenda. Se não era para marcar, abra o horário para remarcar ou cancelar.",
+    },
+  ],
+  [
+    { type: "appointment_ai_booked", label: "quinta-feira, 26/11, às 10:00 (Sessão) (grupo de 2 pessoas)" },
+    {
+      title: "A IA marcou um horário sozinha",
+      body: "quinta-feira, 26/11, às 10:00 (Sessão) (grupo de 2 pessoas). Já está na Agenda. Se não era para marcar, abra o horário para remarcar ou cancelar.",
+    },
+  ],
+  [
     { type: "appointment_created", contactName: "Ana Souza", whenLabel: "qui, 27/11 às 10:00" },
     { title: "Marquei Ana Souza para qui, 27/11 às 10:00 a partir de uma confirmação no WhatsApp", body: "Se não era isso, abra o horário na Agenda e toque em Desfazer." },
   ],

@@ -174,6 +174,7 @@ export const settingsViewValidator = v.object({
       cancel: v.union(v.literal("handoff"), v.literal("auto")),
       firstVisitNeedsApproval: v.boolean(),
       maxAiBookingsPerContactPerDay: v.number(),
+      maxAiBookingsPerOrgPerDay: v.number(),
       autoAck: v.optional(v.object({ by: v.id("teamMembers"), at: v.number() })),
       claimJudge: v.optional(v.boolean()),
     })

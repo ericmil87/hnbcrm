@@ -75,6 +75,7 @@ export const FLAG_COPY: Record<
   planAlert: { label: "Avisos do plano", desc: "Para administradores: franquia de atendimentos e envios, teto do excedente e fim do teste" },
   agendaActivity: { label: "Agenda: atendimentos sem desfecho", desc: "Resumo diário, para quem gerencia a agenda, dos atendimentos do dia anterior que ainda não foram concluídos, cancelados ou marcados como falta" },
   agendaApproval: { label: "Agenda: horários para aprovar", desc: "Quando a IA registra um horário para você aprovar, ou quando o sistema percebe uma confirmação de horário na conversa e pede um toque para marcar" },
+  agendaAiBooked: { label: "Agenda: horários que a IA marcou sozinha", desc: "Quando a IA marca um horário sem passar pela equipe (com \"a IA marca sozinha\" ligado): vai ao profissional do horário e a quem pode editar a agenda" },
   dailyDigest: { label: "Resumo diário", desc: "Resumo das atividades do dia anterior, às 08:00", channels: ["email"], bell: false },
 };
 
