@@ -4,6 +4,11 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 
 ## [Unreleased]
 
+### Agenda: rotina horária de "sem desfecho"
+
+- **Um agendamento com problema não trava mais os outros.** Se um agendamento específico der erro durante a rotina que marca atendimentos sem desfecho (ou que vence propostas), ele é pulado e registrado, e os demais da conta seguem normalmente; antes, todos da mesma leva ficavam sem marca a cada hora.
+- **Rotina mais robusta em contas grandes.** A varredura passou a ler uma faixa por vez e continuar em seguida, respeitando o limite do banco de dados. Nada muda para quem usa a agenda.
+
 ### Atendente IA: modo "Só classificar"
 
 - **Novo modo: a equipe conversa, a IA só classifica.** Em Configurações › IA, o Atendente IA ganhou uma terceira opção ao lado de "Sugerir respostas" e "Responder sozinha": **Só classificar**. A IA acompanha a conversa, classifica o lead (temperatura quente/morno/frio, qualificação, valor estimado e os campos que você pediu para capturar) e move de etapa no funil. Quem responde ao cliente é a equipe: nesse modo a IA não envia mensagem e não deixa rascunho por conta própria.

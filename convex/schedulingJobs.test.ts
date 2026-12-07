@@ -11,8 +11,27 @@ import schema from "./schema";
 import { DEFAULT_PERMISSIONS } from "./lib/permissions";
 import { PREF_DEFAULTS } from "./lib/notificationPrefs";
 import * as config from "./schedulingConfig";
+import * as jobs from "./schedulingJobs";
 import { resolveSchedSettings } from "./lib/schedSettingsDefaults";
 import { assertMatchesReturns } from "./lib/assertMatchesValidator.test-helper";
+
+// Injeção de falha por item: os núcleos reais, com um gancho que lança em ids escolhidos (antes ou depois de escrever).
+const failing = vi.hoisted(() => ({ mark: new Set<string>(), expire: new Set<string>() }));
+vi.mock("./lib/schedBookingOps", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./lib/schedBookingOps")>();
+  return {
+    ...actual,
+    markOutcomePendingCore: async (ctx: any, args: any) => {
+      if (failing.mark.has(args.appointmentId)) throw new Error("falha injetada (nome Fulano, 5511999990000)");
+      return await actual.markOutcomePendingCore(ctx, args);
+    },
+    expireProposalCore: async (ctx: any, args: any) => {
+      const r = await actual.expireProposalCore(ctx, args);
+      if (failing.expire.has(args.appointmentId)) throw new Error("falha injetada depois de escrever");
+      return r;
+    },
+  };
+});
 
 const modules = import.meta.glob("./**/!(*.*.*)*.*s");
 
@@ -31,6 +50,8 @@ beforeEach(() => {
   t = convexTest(schema, modules);
 });
 afterEach(() => {
+  failing.mark.clear();
+  failing.expire.clear();
   delete process.env.CRONS_DISABLED;
   vi.useRealTimers();
 });
@@ -197,6 +218,151 @@ describe("marca de pendência", () => {
     await runTick();
     expect((await getAppt(apptA))!.outcomePendingSince).toBeUndefined(); // folga de 24 h na org A
     expect((await getAppt(apptB))!.outcomePendingSince).toBe(NOW);
+  });
+});
+
+const orgRun = (s: Seed, now = NOW) => t.mutation(internal.schedulingJobs.internalOutcomePendingOrg, { organizationId: s.organizationId, now });
+const markedCount = () => t.run(async (ctx) => (await ctx.db.query("schedAppointments").collect()).filter((a) => a.outcomePendingSince !== undefined).length);
+const scheduledRuns = () =>
+  t.run(async (ctx) => (await ctx.db.system.query("_scheduled_functions").collect()).filter((f) => f.name === "schedulingJobs:internalOutcomePendingOrg").map((f) => f.args[0] as any));
+const BEFORE_NOTICE = Date.UTC(2026, 5, 16, 10, 30); // 07:30 locais: passada horária (sem aviso)
+
+describe("uma paginação por invocação e continuação por status", () => {
+  test("cada invocação lê um status e agenda o seguinte (sem segunda paginação na mesma função)", async () => {
+    const s = await seedOrg();
+    const sched = await seedAppt(s, "scheduled", at(10));
+    const conf = await seedAppt(s, "confirmed", at(10));
+    const chk = await seedAppt(s, "checked_in", at(10));
+    await orgRun(s, BEFORE_NOTICE);
+    expect((await getAppt(sched))!.outcomePendingSince).toBe(BEFORE_NOTICE);
+    expect((await getAppt(conf))!.outcomePendingSince).toBeUndefined();
+    expect((await getAppt(chk))!.outcomePendingSince).toBeUndefined();
+    const runs = await scheduledRuns();
+    expect(runs).toHaveLength(1);
+    expect(runs[0].run).toMatchObject({ statusIndex: 1, cursor: null, full: false });
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    expect(await markedCount()).toBe(3);
+  });
+
+  test("mais de uma página por status e mais de um status: todos marcados, aviso só no fim da passada diária", async () => {
+    const s = await seedOrg();
+    const base = at(0, 0, 15);
+    for (let i = 0; i < 105; i++) await seedAppt(s, "scheduled", base + i * 60_000, base + i * 60_000 + 30 * 60_000);
+    for (let i = 0; i < 103; i++) await seedAppt(s, "confirmed", base + i * 60_000, base + i * 60_000 + 30 * 60_000);
+    await seedAppt(s, "checked_in", base, base + 30 * 60_000);
+    await orgRun(s); // 08:30: diária (full + noticeDue)
+    expect(await markedCount()).toBe(100); // uma página do primeiro status
+    expect((await scheduledRuns()).map((r) => [r.run.statusIndex, r.run.cursor === null])).toEqual([[0, false]]);
+    expect(await scheduledNames()).not.toContain("schedulingJobs:internalOutcomePendingNotice");
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    expect(await markedCount()).toBe(209);
+    expect(await stampOf(s)).toBe("2026-06-16"); // o aviso rodou uma vez, depois de tudo
+  });
+});
+
+describe("falha por item isolada", () => {
+  test("passada horária: o item que lança é pulado e contado; os demais são marcados e a continuação segue", async () => {
+    const s = await seedOrg();
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+    const a = await seedAppt(s, "scheduled", at(9));
+    const bad = await seedAppt(s, "scheduled", at(10));
+    const c = await seedAppt(s, "scheduled", at(11));
+    const d = await seedAppt(s, "confirmed", at(10));
+    failing.mark.add(bad);
+    await orgRun(s, BEFORE_NOTICE);
+    expect((await getAppt(a))!.outcomePendingSince).toBe(BEFORE_NOTICE);
+    expect((await getAppt(c))!.outcomePendingSince).toBe(BEFORE_NOTICE);
+    expect((await getAppt(bad))!.outcomePendingSince).toBeUndefined();
+    const line = err.mock.calls.map((x) => String(x[0])).find((m) => m.includes("[sched-outcome-job]"))!;
+    expect(line).toContain("failed=1/3");
+    expect(line).toContain(bad);
+    expect(line).not.toMatch(/Fulano|5511999990000/);
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    expect((await getAppt(d))!.outcomePendingSince).toBe(BEFORE_NOTICE); // status seguinte processado
+    failing.mark.clear();
+    await orgRun(s, BEFORE_NOTICE + HOUR); // a hora seguinte tenta o item de novo
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    expect((await getAppt(bad))!.outcomePendingSince).toBe(BEFORE_NOTICE + HOUR);
+    err.mockRestore();
+  });
+
+  test("falha na primeira página não prende a continuação (101 itens, o 1o lança)", async () => {
+    const s = await seedOrg();
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+    const base = at(7, 0, 15);
+    const ids: Id<"schedAppointments">[] = [];
+    for (let i = 0; i < 101; i++) ids.push(await seedAppt(s, "scheduled", base + i * 60_000, base + i * 60_000 + 30 * 60_000));
+    failing.mark.add(ids[0]);
+    await orgRun(s, BEFORE_NOTICE);
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    expect(await markedCount()).toBe(100);
+    expect((await getAppt(ids[100]))!.outcomePendingSince).toBeDefined();
+    err.mockRestore();
+  });
+
+  test("proposta que lança DEPOIS de escrever desfaz as escritas parciais dela; as outras vencem", async () => {
+    const s = await seedOrg();
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+    const bad = await seedAppt(s, "pending_approval", at(9));
+    const ok = await seedAppt(s, "pending_approval", at(10));
+    failing.expire.add(bad);
+    await orgRun(s); // diária
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    expect((await getAppt(ok))!.needsAttention?.code).toBe("proposal_expired");
+    const b = (await getAppt(bad))!;
+    expect(b.needsAttention).toBeUndefined();
+    expect(b.resources[0].allocated).toBe(true);
+    const logs = await t.run((ctx) => ctx.db.query("auditLogs").collect());
+    expect(logs.filter((x) => x.entityId === bad)).toHaveLength(0);
+    expect(err.mock.calls.map((x) => String(x[0])).some((m) => m.includes("status=pending_approval") && m.includes("failed=1/2"))).toBe(true);
+    expect(await stampOf(s)).toBe("2026-06-16"); // o aviso diário segue
+    err.mockRestore();
+  });
+});
+
+describe("passada diária com pending_approval", () => {
+  test("proposta vencida vira proposal_expired (sem cancelar, sem outcomePendingSince, alocação solta); futura e fora da janela ficam", async () => {
+    const s = await seedOrg();
+    const expired = await seedAppt(s, "pending_approval", at(10));
+    await t.run(async (ctx) => {
+      await ctx.db.insert("schedAllocations", {
+        organizationId: s.organizationId, appointmentId: expired, resourceId: s.resourceId, role: "Sala",
+        blockStart: at(10), blockEnd: at(11), coreStart: at(10), coreEnd: at(11), units: 1,
+      });
+    });
+    const future = await seedAppt(s, "pending_approval", at(14, 0, 16));
+    const old = await seedAppt(s, "pending_approval", NOW - 20 * DAY);
+    await orgRun(s);
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    const e = (await getAppt(expired))!;
+    expect(e.status).toBe("pending_approval");
+    expect(e.needsAttention).toEqual({ code: "proposal_expired", at: NOW });
+    expect(e.outcomePendingSince).toBeUndefined();
+    expect(e.resources.every((r) => !r.allocated)).toBe(true);
+    expect(await allocCount(expired)).toBe(0);
+    expect((await getAppt(future))!.needsAttention).toBeUndefined();
+    expect((await getAppt(old))!.needsAttention).toBeUndefined();
+    // idempotente: segunda passada não regrava
+    const before = e.updatedAt;
+    await orgRun(s, NOW + 5000);
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    expect((await getAppt(expired))!.updatedAt).toBe(before);
+  });
+
+  test("passada horária NÃO expira proposta (só a diária)", async () => {
+    const s = await seedOrg();
+    const p = await seedAppt(s, "pending_approval", at(9));
+    await orgRun(s, BEFORE_NOTICE);
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    expect((await getAppt(p))!.needsAttention).toBeUndefined();
+  });
+
+  test("internalExpireProposalItem devolve o que o validator descreve", async () => {
+    const s = await seedOrg();
+    const p = await seedAppt(s, "pending_approval", at(9));
+    const r = await t.mutation(internal.schedulingJobs.internalExpireProposalItem, { organizationId: s.organizationId, appointmentId: p, now: NOW });
+    assertMatchesReturns(r, jobs.internalExpireProposalItem);
+    expect(r).toBe(true);
   });
 });
 

@@ -13,13 +13,16 @@
  * Custo por execução: o tick pagina `organizations.by_scheduling_module` (campo aninhado
  * `settings.modules.scheduling`, `eq(true)`): ZERO orgs com o módulo = zero documentos lidos; com N
  * orgs = N documentos por hora. Cada org: 1 mutation que lê a org, 1 `schedSettings` e 1 carimbo
- * (`schedJobState`) UMA vez, e varre os 3 status (até 100 linhas por faixa; sobra continua pelo
- * scheduler carregando o contexto nos args, sem reler). A passada horária olha só
+ * (`schedJobState`) UMA vez e lê UMA página (até 100 linhas) de UM status (o Convex só aceita uma
+ * paginação por função); a sobra da faixa e o status seguinte continuam por invocações agendadas
+ * carregando o contexto nos args, sem reler (3 invocações por org por hora, 4 na passada diária, mais as
+ * páginas extras). Falha por item é isolada, contada e registrada (`console.error` sem dado pessoal). A passada horária olha só
  * `startTime ∈ [agora − folga − 1 dia, agora − folga]`; a varredura de 14 dias roda 1 vez por dia, junto
  * do aviso. `cronsDisabled()` primeiro em todas as funções. Este arquivo só LÊ `schedAppointments` (as escritas passam pela porta).
  */
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
+import type { Id } from "./_generated/dataModel";
 import { internalMutation } from "./_generated/server";
 import { cronsDisabled } from "./lib/cronGuard";
 import { modulesOf } from "./lib/orgModules";
@@ -89,36 +92,57 @@ export const internalOutcomePendingOrg = internalMutation({
     }
     const graceMs = run.graceMin * 60 * 1000;
     const from = run.full ? args.now - OUTCOME_LOOKBACK_DAYS * DAY_MS : args.now - graceMs - DAY_MS;
-    let cursor = run.cursor;
     // A3e: depois dos status "sem desfecho", na passada diária, as propostas `pending_approval` com horário vencido.
     const scanStatuses = run.full ? [...AWAITING_OUTCOME_STATUSES, "pending_approval" as const] : AWAITING_OUTCOME_STATUSES;
-    for (let i = run.statusIndex; i < scanStatuses.length; i++) {
+    const i = run.statusIndex;
+    if (i < scanStatuses.length) {
       const status = scanStatuses[i];
       const proposals = status === "pending_approval";
+      // O Convex só aceita UMA paginação por função: cada invocação lê UMA página de UM status e,
+      // se sobrou página ou status, agenda a continuação (contexto nos args, cursor avança).
       const page = await ctx.db
         .query("schedAppointments")
         .withIndex("by_organization_and_status_and_start", (q) => {
           const base = q.eq("organizationId", args.organizationId).eq("status", status).gte("startTime", from);
           return proposals ? base.lt("startTime", args.now) : base.lte("startTime", args.now - graceMs);
         })
-        .paginate({ numItems: OUTCOME_SCAN_PAGE, cursor });
+        .paginate({ numItems: OUTCOME_SCAN_PAGE, cursor: run.cursor });
+      // Falha por item: o item que lança é pulado e contado (o cursor já passou por ele; a próxima hora tenta de novo).
+      const failedIds: Id<"schedAppointments">[] = [];
       for (const appt of page.page) {
-        if (proposals) {
-          await expireProposalCore(ctx, { organizationId: args.organizationId, appointmentId: appt._id, now: args.now });
-          continue;
+        try {
+          if (proposals) {
+            // `expireProposalCore` faz várias escritas: só uma subtransação (`runMutation`) desfaz as parciais ao lançar.
+            const _expired: boolean = await ctx.runMutation(internal.schedulingJobs.internalExpireProposalItem, {
+              organizationId: args.organizationId,
+              appointmentId: appt._id,
+              now: args.now,
+            });
+            void _expired;
+            continue;
+          }
+          if (appt.outcomePendingSince !== undefined) continue;
+          // `markOutcomePendingCore` só escreve no FIM (um `patch`): se lança, não deixou escrita parcial, o catch basta.
+          await markOutcomePendingCore(ctx, { organizationId: args.organizationId, appointmentId: appt._id, graceMs, now: args.now });
+        } catch {
+          failedIds.push(appt._id);
         }
-        if (appt.outcomePendingSince !== undefined) continue;
-        await markOutcomePendingCore(ctx, { organizationId: args.organizationId, appointmentId: appt._id, graceMs, now: args.now });
       }
-      if (!page.isDone) {
+      if (failedIds.length > 0) {
+        // Sem dado pessoal: só ids de org/agendamento e contagem.
+        console.error(
+          `[sched-outcome-job] org=${args.organizationId} status=${status} failed=${failedIds.length}/${page.page.length} appointments=${failedIds.slice(0, 10).join(",")}`,
+        );
+      }
+      const next = !page.isDone ? { statusIndex: i, cursor: page.continueCursor } : i + 1 < scanStatuses.length ? { statusIndex: i + 1, cursor: null } : null;
+      if (next) {
         await ctx.scheduler.runAfter(0, internal.schedulingJobs.internalOutcomePendingOrg, {
           organizationId: args.organizationId,
           now: args.now,
-          run: { ...run, statusIndex: i, cursor: page.continueCursor },
+          run: { ...run, ...next },
         });
         return null;
       }
-      cursor = null;
     }
     if (run.noticeDue) {
       await ctx.scheduler.runAfter(0, internal.schedulingJobs.internalOutcomePendingNotice, {
@@ -127,6 +151,16 @@ export const internalOutcomePendingOrg = internalMutation({
       });
     }
     return null;
+  },
+});
+
+/** Uma proposta vencida (subtransação do job diário): se lança, as escritas parciais dela desfazem sem derrubar a página. */
+export const internalExpireProposalItem = internalMutation({
+  args: { organizationId: v.id("organizations"), appointmentId: v.id("schedAppointments"), now: v.number() },
+  returns: v.boolean(),
+  handler: async (ctx, args) => {
+    if (cronsDisabled()) return false;
+    return await expireProposalCore(ctx, args);
   },
 });
 
