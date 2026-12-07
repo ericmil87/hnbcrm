@@ -2802,10 +2802,11 @@ const applicationTables = {
     agendaConflict: v.optional(v.boolean()),
     // Agenda v2 (A4) — resumo diário "sem desfecho" (sino; sem e-mail).
     agendaActivity: v.optional(v.boolean()),
-    // Agenda v2 — `agendaApproval` cobre TRÊS usos: proposta da IA aguardando aprovação (`appointment_pending_approval`, D1),
-    // sugestão de 1 toque da confirmação do humano pelo WhatsApp (`appointment_suggestion`, C1) e horário que a IA marcou
-    // sozinha (`appointment_ai_booked`). Sino + push + Telegram.
+    // Agenda v2 — `agendaApproval` cobre DOIS usos: proposta da IA aguardando aprovação (`appointment_pending_approval`, D1)
+    // e sugestão de 1 toque da confirmação do humano pelo WhatsApp (`appointment_suggestion`, C1). Sino + push + Telegram.
     agendaApproval: v.optional(v.boolean()),
+    // Agenda v2 — horário que a IA marcou SOZINHA (`appointment_ai_booked`). Sino + push + Telegram; ausente = ligado.
+    agendaAiBooked: v.optional(v.boolean()),
     // C1 — todos opcionais; ausente = comportamento de antes (flags valem para todos os canais).
     channels: v.optional(notifChannelFlagsValidator),
     preset: v.optional(notifPresetValidator),
@@ -4809,7 +4810,7 @@ const applicationTables = {
       cancel: v.optional(v.union(v.literal("handoff"), v.literal("auto"))),                       // ausente = "handoff"
       firstVisitNeedsApproval: v.optional(v.boolean()), // ausente = true (vale mesmo em "auto")
       maxAiBookingsPerContactPerDay: v.optional(v.number()), // ausente = 2
-      maxAiBookingsPerOrgPerDay: v.optional(v.number()), // teto da org no dia local; ausente = 20, 0 = sem teto; acima vira pending_approval
+      maxAiBookingsPerOrgPerDay: v.optional(v.number()), // teto do que a IA marca SOZINHA no dia local; ausente = 20, 0 = sem teto, faixa 0..200; acima vira pending_approval
       autoAck: v.optional(v.object({ by: v.id("teamMembers"), at: v.number() })), // aceite do "marca sozinha"
       claimJudge: v.optional(v.boolean()),        // juiz de afirmação (D3); ausente = true (com a IA na agenda ligada)
     })),
@@ -4950,6 +4951,9 @@ const applicationTables = {
       schedulerFnId: v.optional(v.string()), sentAt: v.optional(v.array(v.number())),
     })),
     icalUid: v.optional(v.string()), icalSequence: v.optional(v.number()),
+    // Marcado SOZINHO pela IA (`ai.book: "auto"`: nasceu `scheduled` pela política, sem aprovação humana). Carimbo de
+    // nascimento, nunca muda; é o que o teto diário da IA conta (`ai.maxAiBookingsPerOrgPerDay`). Ausente = não.
+    aiAutoBooked: v.optional(v.boolean()),
     statusChangedAt: v.number(),
     createdAt: v.number(), updatedAt: v.number(),
   })
@@ -4960,7 +4964,7 @@ const applicationTables = {
     .index("by_contact_and_start", ["contactId", "startTime"])
     .index("by_lead_and_start", ["leadId", "startTime"])
     .index("by_organization_and_idempotency", ["organizationId", "idempotencyKey"])
-    // Teto diário de marcações da IA por org (`ai.maxAiBookingsPerOrgPerDay`): faixa `[início do dia local, ∞)` lida na porta.
+    // Teto diário do que a IA marca sozinha (`ai.maxAiBookingsPerOrgPerDay`): faixa `[início do dia local, ∞)` lida na porta.
     .index("by_organization_and_origin_and_createdAt", ["organizationId", "origin", "createdAt"]),
 
   // Tabela quente. Só agendamento ATIVO tem linha (cancelar/remarcar/faltar apaga).
@@ -4985,6 +4989,7 @@ const applicationTables = {
   schedJobState: defineTable({
     organizationId: v.id("organizations"),
     lastOutcomeNoticeDate: v.optional(v.string()), // data local ("AAAA-MM-DD") do último aviso "sem desfecho", mesmo com N = 0
+    lastAiCapNoticeDate: v.optional(v.string()),   // data local do último aviso "a IA atingiu o teto do dia" (um por dia por org)
     updatedAt: v.number(),
   }).index("by_organization", ["organizationId"]),
 

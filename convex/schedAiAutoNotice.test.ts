@@ -1,10 +1,10 @@
 /// <reference types="vite/client" />
 /**
  * Agenda v2: "IA marca sozinha" na porta de reserva.
- * (1) Aviso `appointment_ai_booked` quando um agendamento de origem `ai` nasce `scheduled` (profissional do horário +
- *     `agenda >= edit`; nunca para marcação da equipe; grupo = um aviso).
- * (2) Teto diário de marcações da IA por org (`ai.maxAiBookingsPerOrgPerDay`): acima dele nasce `pending_approval`
- *     com o aviso de "teto atingido" no primeiro pedido; o dia é o LOCAL da org; `0` = sem teto.
+ * (1) Aviso `appointment_ai_booked` quando a IA marca SOZINHA (`aiAutoBooked`; profissional do horário + `agenda >= edit`;
+ *     nunca para equipe, rascunho aprovado por humano nem grupo, que nasce sempre pendente).
+ * (2) Teto diário do que a IA marca sozinha (`ai.maxAiBookingsPerOrgPerDay`): acima dele nasce `pending_approval`, com o
+ *     aviso de "teto atingido" uma vez por dia local por org e o motivo na auditoria; `0` = sem teto.
  * O `convex-test` roda uma função por vez: a corrida entre duas marcações concorrentes é garantida pelo read set da
  * faixa lida (cabeçalho de `lib/schedBookingOps.ts`), não por este arquivo.
  */
@@ -14,10 +14,11 @@ import { api, internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import schema from "./schema";
 import { DEFAULT_PERMISSIONS } from "./lib/permissions";
-import { bookPartyCore } from "./lib/schedBookingOps";
+import { bookAppointmentCore } from "./lib/schedBookingOps";
 import { resolveSchedSettings } from "./lib/schedSettingsDefaults";
 import { assertMatchesReturns } from "./lib/assertMatchesValidator.test-helper";
 import * as config from "./schedulingConfig";
+import * as notificationPreferences from "./notificationPreferences";
 
 const modules = import.meta.glob("./**/!(*.*.*)*.*s");
 
@@ -96,11 +97,31 @@ const aiBook = (s: Seed, extra: Record<string, unknown> = {}) =>
     actor: aiActor(s), origin: "ai", initialStatus: "scheduled", ...extra,
   } as never) as Promise<{ ok: boolean; status?: string; appointmentId?: Id<"schedAppointments"> }>;
 
+
 /** IA marca para o contato `i` (cada um no seu horário; a IA assume 1 ativo por serviço por contato). */
-const aiBookFor = (s: Seed, i: number) => aiBook(s, { contactId: s.contacts[i], startTime: at(8 + i) });
+const aiBookFor = (s: Seed, i: number, extra: Record<string, unknown> = {}) => aiBook(s, { contactId: s.contacts[i], startTime: at(8 + i), ...extra });
+
+/** Rascunho aprovado por uma pessoa (modo sugestão): a tool chama a porta com `humanApproved` (vindo de `approvedBy`). */
+const humanApprovedBook = (s: Seed, i: number) =>
+  t.run(async (ctx) =>
+    bookAppointmentCore(ctx, {
+      organizationId: s.organizationId, serviceId: s.services.roomOnly, startTime: at(8 + i), contactId: s.contacts[i], conversationId: s.conversationId,
+      actor: { type: "ai", member: (await ctx.db.get(s.aiMemberId))!, conversationId: s.conversationId }, origin: "ai",
+      initialStatus: "scheduled", humanApproved: true, auditMetadata: { approvedBy: s.admin.memberId }, now: Date.now(),
+    })
+  );
 
 const notificationsOf = (s: Seed, type: string) =>
   t.run(async (ctx) => (await ctx.db.query("notifications").collect()).filter((n) => n.organizationId === s.organizationId && n.type === type));
+
+const createAuditOf = (id: Id<"schedAppointments"> | undefined) =>
+  t.run(async (ctx) => (await ctx.db.query("auditLogs").collect()).find((l) => l.entityId === id && l.action === "create"));
+
+const setAi = (s: Seed, patch: Record<string, unknown>) =>
+  t.run(async (ctx) => {
+    const doc = (await ctx.db.query("schedSettings").withIndex("by_organization", (q) => q.eq("organizationId", s.organizationId)).first())!;
+    await ctx.db.patch(doc._id, { ai: { ...doc.ai, ...patch } });
+  });
 
 describe("aviso quando a IA marca sozinha", () => {
   test("IA em auto → scheduled avisa o profissional do horário e quem tem agenda >= edit; nada de pedido de aprovação", async () => {
@@ -108,6 +129,8 @@ describe("aviso quando a IA marca sozinha", () => {
     const r = await aiBook(s, { serviceId: s.services.withPro });
     expect(r.ok).toBe(true);
     expect(r.status).toBe("scheduled");
+    const appt = await t.run((ctx) => ctx.db.get(r.appointmentId!));
+    expect(appt?.aiAutoBooked).toBe(true);
     const notes = await notificationsOf(s, "appointment_ai_booked");
     expect(notes.map((n) => n.memberId).sort()).toEqual([s.admin.memberId, s.editor.memberId, s.pro.memberId].sort());
     expect(notes.every((n) => (n.data as { appointmentId?: string }).appointmentId === r.appointmentId)).toBe(true);
@@ -117,6 +140,16 @@ describe("aviso quando a IA marca sozinha", () => {
     expect(notes[0].body).toMatch(/Consulta/);
     expect(`${notes[0].title} ${notes[0].body}`).not.toMatch(/Cliente0|Teste/);
     expect(await notificationsOf(s, "appointment_pending_approval")).toHaveLength(0);
+  });
+
+  test("membro removido (removedAt) ou inativo não recebe, nem sendo o profissional do horário", async () => {
+    const s = await seed();
+    await t.run(async (ctx) => {
+      await ctx.db.patch(s.pro.memberId, { removedAt: NOW });
+      await ctx.db.patch(s.editor.memberId, { status: "inactive" });
+    });
+    await aiBook(s, { serviceId: s.services.withPro });
+    expect((await notificationsOf(s, "appointment_ai_booked")).map((n) => n.memberId)).toEqual([s.admin.memberId]);
   });
 
   test("marcação da equipe (staff) não gera o aviso; IA em pending_approval só gera o aviso de aprovação", async () => {
@@ -134,27 +167,16 @@ describe("aviso quando a IA marca sozinha", () => {
     expect(await notificationsOf(s, "appointment_pending_approval")).toHaveLength(2); // admin + editor
   });
 
-  test("grupo marcado pela IA = UM aviso por destinatário, e o grupo nasce num estado só", async () => {
+  test("rascunho aprovado por uma pessoa: nasce scheduled, sem aviso de 'marcou sozinha' e sem carimbo", async () => {
     const s = await seed();
-    // A tool da IA sempre pede `pending_approval` para grupo; aqui a porta é chamada direto pedindo `scheduled`.
-    const r = await t.run(async (ctx) =>
-      bookPartyCore(ctx, {
-        organizationId: s.organizationId, serviceId: s.services.roomOnly, startTime: at(10), contactId: s.contacts[0], conversationId: s.conversationId,
-        actor: { type: "ai", member: (await ctx.db.get(s.aiMemberId))!, conversationId: s.conversationId }, origin: "ai", initialStatus: "scheduled", now: NOW,
-        companions: [{ guestName: "Acompanhante 1" }, { guestName: "Acompanhante 2" }],
-      })
-    );
-    expect(r.ok).toBe(true);
-    const ids = (r as { appointmentIds: Id<"schedAppointments">[] }).appointmentIds;
-    expect(ids).toHaveLength(3);
-    const statuses = await t.run(async (ctx) => Promise.all(ids.map(async (id) => (await ctx.db.get(id))!.status)));
-    expect(statuses).toEqual(["scheduled", "scheduled", "scheduled"]);
-    const notes = await notificationsOf(s, "appointment_ai_booked");
-    expect(notes).toHaveLength(2); // admin + editor (sem recurso-pessoa no serviço de sala)
-    expect(notes.every((n) => /grupo de 3 pessoas/.test(n.body ?? ""))).toBe(true);
+    const r = await humanApprovedBook(s, 0);
+    expect(r.ok && "status" in r && r.status).toBe("scheduled");
+    const appt = await t.run((ctx) => ctx.db.get((r as { appointmentId: Id<"schedAppointments"> }).appointmentId));
+    expect(appt?.aiAutoBooked).toBeUndefined();
+    expect(await notificationsOf(s, "appointment_ai_booked")).toHaveLength(0);
   });
 
-  test("grupo pendente da IA (caminho real da tool) = um aviso de aprovação por destinatário", async () => {
+  test("grupo da IA (caminho real da tool) = um aviso de aprovação por destinatário; nunca 'marcou sozinha'", async () => {
     const s = await seed();
     const r = await t.mutation(internal.schedulingMutations.internalBookParty, {
       organizationId: s.organizationId, serviceId: s.services.roomOnly, startTime: at(10), contactId: s.contacts[0],
@@ -166,17 +188,32 @@ describe("aviso quando a IA marca sozinha", () => {
     expect(notes).toHaveLength(2);
     expect(notes.every((n) => /grupo de 2 pessoas/.test(n.body ?? ""))).toBe(true);
   });
+
+  test("preferência própria `agendaAiBooked`: aparece nas preferências efetivas e o retorno confere com o validator", async () => {
+    const s = await seed();
+    const prefs = await t.withIdentity({ subject: `${s.admin.userId}|s1` }).query(api.notificationPreferences.getMyEffectivePreferences, { organizationId: s.organizationId });
+    assertMatchesReturns(prefs, notificationPreferences.getMyEffectivePreferences);
+    expect(prefs.flags.agendaAiBooked).toBe(true);
+    expect(prefs.channels.push.agendaAiBooked).toBe(true);
+    // Desligar o push deste aviso não mexe nos pedidos para aprovar.
+    await t.withIdentity({ subject: `${s.admin.userId}|s1` }).mutation(api.notificationPreferences.setChannelPref, {
+      organizationId: s.organizationId, channel: "push", flag: "agendaAiBooked", enabled: false,
+    } as never);
+    const after = await t.withIdentity({ subject: `${s.admin.userId}|s1` }).query(api.notificationPreferences.getMyEffectivePreferences, { organizationId: s.organizationId });
+    expect(after.channels.push.agendaAiBooked).toBe(false);
+    expect(after.channels.push.agendaApproval).toBe(true);
+  });
 });
 
-describe("teto diário de marcações da IA por org", () => {
-  test("padrão 20, faixa 0..500 resolvida", () => {
+describe("teto diário do que a IA marca sozinha", () => {
+  test("padrão 20, faixa 0..200 resolvida", () => {
     expect(resolveSchedSettings(null).ai.maxAiBookingsPerOrgPerDay).toBe(20);
     const doc = (n: number) => ({ ai: { maxAiBookingsPerOrgPerDay: n } }) as unknown as Doc<"schedSettings">;
     expect(resolveSchedSettings(doc(0)).ai.maxAiBookingsPerOrgPerDay).toBe(0);
-    expect(resolveSchedSettings(doc(9999)).ai.maxAiBookingsPerOrgPerDay).toBe(500);
+    expect(resolveSchedSettings(doc(9999)).ai.maxAiBookingsPerOrgPerDay).toBe(200);
   });
 
-  test("até o teto nasce scheduled; o N+1 vira pending_approval com aviso de teto; o seguinte, aviso normal", async () => {
+  test("até o teto nasce scheduled; acima vira pending_approval; aviso de teto UMA vez no dia; auditoria de todos", async () => {
     const s = await seed({ maxAiBookingsPerOrgPerDay: 2 });
     expect((await aiBookFor(s, 0)).status).toBe("scheduled");
     expect((await aiBookFor(s, 1)).status).toBe("scheduled");
@@ -195,9 +232,55 @@ describe("teto diário de marcações da IA por org", () => {
     expect(normal).toHaveLength(2);
     expect(normal[0].title).toBe("A IA reservou um horário e aguarda você");
     expect(await notificationsOf(s, "appointment_ai_booked")).toHaveLength(4); // 2 marcações × (admin + editor)
+
+    // Auditoria: TODO rebaixado pelo teto diz por quê; o marcado sozinho, não.
+    for (const id of [third.appointmentId, fourth.appointmentId]) {
+      expect((await createAuditOf(id))?.metadata).toMatchObject({ pendingReason: "ai_daily_cap", dailyCap: 2 });
+    }
+    const firstAudit = await createAuditOf((await t.run(async (ctx) => (await ctx.db.query("schedAppointments").collect()).find((a) => a.aiAutoBooked)))?._id);
+    expect(firstAudit?.metadata?.pendingReason).toBeUndefined();
   });
 
-  test("cancelar não reabre vaga: a conta é de marcações criadas hoje, qualquer status", async () => {
+  test("teto baixado no meio do dia (contagem já acima): o aviso de teto sai mesmo assim, uma vez", async () => {
+    const s = await seed({ maxAiBookingsPerOrgPerDay: 5 });
+    for (let i = 0; i < 3; i++) expect((await aiBookFor(s, i)).status).toBe("scheduled");
+    await setAi(s, { maxAiBookingsPerOrgPerDay: 1 });
+    expect((await aiBookFor(s, 3)).status).toBe("pending_approval");
+    expect((await aiBookFor(s, 4)).status).toBe("pending_approval");
+    const capNotes = (await notificationsOf(s, "appointment_pending_approval")).filter((n) => (n.data as { reason?: string }).reason === "ai_daily_cap");
+    expect(capNotes).toHaveLength(2); // uma rodada (admin + editor), pelo primeiro rebaixado
+    expect(capNotes[0].title).toBe("A IA atingiu o teto de 1 marcação de hoje");
+  });
+
+  test("pedido pendente da IA (primeira visita, pedido pendente) não consome o teto", async () => {
+    const s = await seed({ maxAiBookingsPerOrgPerDay: 1, firstVisitNeedsApproval: true });
+    // Primeira visita: pendente, sem carimbo.
+    expect((await aiBookFor(s, 0)).status).toBe("pending_approval");
+    expect((await aiBookFor(s, 1, { initialStatus: "pending_approval" })).status).toBe("pending_approval");
+    // O contato 2 já veio antes: a vaga do dia continua livre para ele.
+    await t.run((ctx) =>
+      ctx.db.insert("schedAppointments", {
+        organizationId: s.organizationId, serviceId: s.services.roomOnly, serviceName: "Aula", kind: "normal", startTime: at(10, 0, 8), endTime: at(11, 0, 8),
+        blockStart: at(10, 0, 8), blockEnd: at(11, 0, 8), localDate: "2026-06-08", status: "completed", origin: "staff", contactId: s.contacts[2], resources: [],
+        statusChangedAt: NOW, createdAt: NOW - 86_400_000 * 5, updatedAt: NOW,
+      })
+    );
+    expect((await aiBookFor(s, 2)).status).toBe("scheduled");
+  });
+
+  test("rascunho aprovado por humano não passa pelo teto nem conta nele", async () => {
+    const s = await seed({ maxAiBookingsPerOrgPerDay: 1 });
+    expect((await aiBookFor(s, 0)).status).toBe("scheduled"); // teto cheio
+    const approved = await humanApprovedBook(s, 1);
+    expect(approved.ok && "status" in approved && approved.status).toBe("scheduled"); // o que a pessoa aprovou não volta para pendente
+    expect((await aiBookFor(s, 2)).status).toBe("pending_approval");
+    // E abaixo do teto o aprovado por humano não gasta a vaga.
+    const s2 = await seed({ maxAiBookingsPerOrgPerDay: 1 });
+    await humanApprovedBook(s2, 0);
+    expect((await aiBookFor(s2, 1)).status).toBe("scheduled");
+  });
+
+  test("cancelar não reabre vaga: a conta é do que a IA marcou sozinha hoje, qualquer status atual", async () => {
     const s = await seed({ maxAiBookingsPerOrgPerDay: 1 });
     const first = await aiBookFor(s, 0);
     expect(first.status).toBe("scheduled");
@@ -207,13 +290,16 @@ describe("teto diário de marcações da IA por org", () => {
     expect((await aiBookFor(s, 1)).status).toBe("pending_approval");
   });
 
-  test("a virada do dia LOCAL da org zera a conta (23:30 ainda conta no dia; 00:30 já é outro)", async () => {
+  test("a virada do dia LOCAL da org zera a conta e o aviso de teto (23:30 ainda conta no dia; 00:30 já é outro)", async () => {
     const s = await seed({ maxAiBookingsPerOrgPerDay: 1 });
     expect((await aiBookFor(s, 0)).status).toBe("scheduled");
     vi.setSystemTime(Date.UTC(2026, 5, 13, 2, 30)); // sábado 13/06 02:30 UTC = sexta 12/06 23:30 em São Paulo
     expect((await aiBookFor(s, 1)).status).toBe("pending_approval");
     vi.setSystemTime(Date.UTC(2026, 5, 13, 3, 30)); // sábado 13/06 00:30 em São Paulo
     expect((await aiBookFor(s, 2)).status).toBe("scheduled");
+    expect((await aiBookFor(s, 3)).status).toBe("pending_approval");
+    const capNotes = (await notificationsOf(s, "appointment_pending_approval")).filter((n) => (n.data as { reason?: string }).reason === "ai_daily_cap");
+    expect(capNotes).toHaveLength(4); // um aviso de teto por dia (2 dias × admin + editor)
   });
 
   test("teto 0 = sem teto", async () => {
@@ -233,6 +319,14 @@ describe("teto diário de marcações da IA por org", () => {
     }
     // A equipe marcou 3 e a IA ainda tem a vaga do dia.
     expect((await aiBookFor(s, 4)).status).toBe("scheduled");
+
+    // Modo propose: tudo pendente, sem leitura de teto, sem aviso de teto e sem carimbo.
+    const p = await seed({ book: "propose", maxAiBookingsPerOrgPerDay: 1 });
+    for (let i = 0; i < 3; i++) expect((await aiBookFor(p, i)).status).toBe("pending_approval");
+    const capNotes = (await notificationsOf(p, "appointment_pending_approval")).filter((n) => (n.data as { reason?: string }).reason === "ai_daily_cap");
+    expect(capNotes).toHaveLength(0);
+    const audits = await t.run(async (ctx) => (await ctx.db.query("auditLogs").collect()).filter((l) => l.organizationId === p.organizationId && l.action === "create"));
+    expect(audits.every((l) => l.metadata?.pendingReason === undefined)).toBe(true);
   });
 });
 
@@ -256,7 +350,7 @@ describe("configuração: getConfig/updateSettings aceitam e devolvem o teto", (
     const doc = await t.run((ctx) => ctx.db.query("schedSettings").withIndex("by_organization", (q) => q.eq("organizationId", s.organizationId)).first());
     expect(doc?.ai?.maxAiBookingsPerOrgPerDay).toBe(35);
 
-    for (const bad of [-1, 501, 2.5]) {
+    for (const bad of [-1, 201, 2.5]) {
       await expect(
         admin.mutation(api.schedulingConfig.updateSettings, { organizationId: s.organizationId, patch: { ai: { maxAiBookingsPerOrgPerDay: bad } } })
       ).rejects.toThrow(/teto de marcações da IA/);

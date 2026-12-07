@@ -3,14 +3,16 @@
  *
  * - `appointment_pending_approval` (D1): horário registrado em `pending_approval`. Um aviso por agendamento (sem
  *   `coalesce`: cada proposta é uma decisão); grupo (`partyKey`) = UM aviso pela pessoa principal, com "grupo de N
- *   pessoas". O primeiro pedido do dia que ficou pendente por causa do teto diário da IA na org
- *   (`ai.maxAiBookingsPerOrgPerDay`) sai com o texto de "teto atingido" (`dailyCap`); os seguintes, com o texto normal.
+ *   pessoas". O primeiro pedido do dia (local da org) que ficou pendente por causa do teto diário da IA
+ *   (`ai.maxAiBookingsPerOrgPerDay`) sai com o texto de "teto atingido" (`dailyCap`, carimbo `claimAiCapNoticeDay` em `schedOutcomeNotice.ts`); os
+ *   seguintes, com o texto normal.
  * - `appointment_ai_booked`: a IA marcou SOZINHA (nasceu `scheduled`). Vai também ao profissional do horário
  *   (recurso-pessoa ligado a membro com ao menos `agenda: view_own`), que entra primeiro na lista.
  *
  * Destinatários: membros HUMANOS ativos da org com `agenda >= edit` (teto 25), a mesma regra do aviso de conflito.
  * O sino abre a fila de pendências / a conversa (`notificationTargets`). Sem telefone, e-mail nem nome de cliente no
- * texto. Preferência: flag `agendaApproval` (par dos tipos em `PREFERENCE_FLAG`). Como os avisos irmãos (conflito),
+ * texto. Preferências: `agendaApproval` (pedido para aprovar) e `agendaAiBooked` (marcou sozinha), pares dos tipos em
+ * `PREFERENCE_FLAG`. Como os avisos irmãos (conflito),
  * não há exclusão por org de demonstração nem por `billing.quiet`: o aviso nasce de um ato real na agenda.
  */
 import type { Doc, Id } from "../_generated/dataModel";
@@ -22,6 +24,7 @@ import { hasPermission, type Permissions, resolvePermissions, type Role } from "
 import { appointmentLabel } from "./schedBookingEffects";
 
 const MAX_RECIPIENTS = 25;
+
 
 const activeHuman = (m: Doc<"teamMembers">, orgId: Id<"organizations">) =>
   m.organizationId === orgId && m.type === "human" && !isMembershipRevoked(m) && !!m.userId;

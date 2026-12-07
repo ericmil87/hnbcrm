@@ -180,7 +180,7 @@ export function AiPolicyForm({ value, onChange, disabled, errors = {}, variant =
 
           <FormField
             label="Teto de horários que a IA marca sozinha por dia (toda a empresa)"
-            hint="Passou disso, os próximos pedidos do dia aguardam a sua aprovação e você recebe um aviso. 0 = sem teto."
+            hint="Passou disso, os próximos pedidos do dia aguardam a sua aprovação e você recebe um aviso. Pedidos que já aguardam aprovação não contam. 0 = sem teto."
             error={errors.maxAiBookingsPerOrgPerDay}
           >
             {(aria) => <Input {...aria} type="number" inputMode="numeric" min={0} max={MAX_AI_BOOKINGS_PER_ORG_PER_DAY_LIMIT} value={value.maxAiBookingsPerOrgPerDay} disabled={disabled} onChange={(e) => set({ maxAiBookingsPerOrgPerDay: e.target.value })} />}
