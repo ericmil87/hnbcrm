@@ -17,6 +17,9 @@ export const BOOKING_COPY = {
     minutes: "{min} min",
     change: "Trocar serviço",
     none: { title: "Nenhum serviço cadastrado", hint: "Cadastre o primeiro serviço nos ajustes da agenda para marcar horários." },
+    noneNoManage: { title: "Nenhum serviço cadastrado", hint: "Peça a quem administra a conta para cadastrar os serviços da agenda." },
+    configure: "Configurar serviços",
+    noPermission: { title: "Você não tem permissão para marcar horário", hint: "Peça a quem administra a conta para liberar a edição da agenda para você." },
   },
   slot: {
     heading: "Quando?",

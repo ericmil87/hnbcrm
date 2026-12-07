@@ -4,6 +4,13 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 
 ## [Unreleased]
 
+### Agenda: ajustes de tela
+
+- **Agendamento sem sala/profissional não oferece mais ações que não valem.** Com conflito em aberto, o painel deixa de mostrar Aprovar, Confirmar, Chegou e Atendido e passa a oferecer Resolver, trocar, remarcar ou cancelar. Quando você já resolveu "por fora", as ações seguem como antes.
+- **Serviço: sem opções que ainda não funcionam.** "O link público pode oferecer" e "O cliente pode remarcar" saíram do formulário até a função existir; o que já estava gravado não muda ao salvar.
+- **Aviso quando faltam compromissos na tela.** Se o período tem mais compromissos do que cabem, a Agenda avisa para reduzir o período, em vez de cortar sem dizer.
+- **Marcar horário sem permissão diz isso.** Quem não pode marcar horário vê "Você não tem permissão para marcar horário" (e a quem pedir), em vez de "Nenhum serviço cadastrado". O atalho para configurar serviços só aparece para quem administra a agenda.
+
 ### Atendente IA: modo "Só classificar"
 
 - **Novo modo: a equipe conversa, a IA só classifica.** Em Configurações › IA, o Atendente IA ganhou uma terceira opção ao lado de "Sugerir respostas" e "Responder sozinha": **Só classificar**. A IA acompanha a conversa, classifica o lead (temperatura quente/morno/frio, qualificação, valor estimado e os campos que você pediu para capturar) e move de etapa no funil. Quem responde ao cliente é a equipe: nesse modo a IA não envia mensagem e não deixa rascunho por conta própria.

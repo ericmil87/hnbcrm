@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { useConvex, useMutation, useQuery } from "convex/react";
-import { CalendarX } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { Modal } from "@/components/ui/Modal";
-import { EmptyState } from "@/components/ui/EmptyState";
-import { Spinner } from "@/components/ui/Spinner";
+import { usePermissions } from "@/hooks/usePermissions";
+import { agendaAccess } from "@/lib/agendaAccess";
+import { bookingSheetGate } from "@/lib/bookingSheetGate";
 import { useOrgTimezone } from "@/hooks/useOrgTimezone";
 import { formatPhone } from "@/components/campaigns/campaignUtils";
 import { mutationErrorMessage } from "@/lib/errors";
@@ -40,7 +40,8 @@ import {
   type ServiceLike,
 } from "@/lib/bookingFlow";
 import { useRoundedNow } from "./useRoundedNow";
-import { BookingFlowView, type FailureView, type ManualPreviewResult, type SlotsState } from "./BookingFlowView";
+import { BookingGateNotice } from "./BookingGateNotice";
+import { BookingFlowView,type FailureView, type ManualPreviewResult, type SlotsState } from "./BookingFlowView";
 
 const t = BOOKING_COPY;
 
@@ -102,19 +103,15 @@ function BookingSheetLoader(props: LoaderProps) {
   const tz = useOrgTimezone(props.organizationId);
   const now = useRoundedNow("minute");
   const today = zonedToday(now, tz);
-  const config = useQuery(api.schedulingConfig.getConfig, { organizationId: props.organizationId, closuresFrom: today });
-  if (config === undefined) {
-    return (
-      <div className="flex justify-center py-10">
-        <Spinner size="md" />
-      </div>
-    );
-  }
+  const perms = usePermissions(props.organizationId);
+  const access = agendaAccess(perms.can);
+  // Sem permissão a leitura volta `null` sem erro: o estado vem da permissão do membro, nunca de "lista vazia".
+  const permitted = !perms.isLoading && access.canEdit;
+  const config = useQuery(api.schedulingConfig.getConfig, permitted ? { organizationId: props.organizationId, closuresFrom: today } : "skip");
+  const gate = bookingSheetGate({ permissionsLoading: perms.isLoading, canEdit: access.canEdit, config });
+  if (gate !== "ready") return <BookingGateNotice gate={gate} canManage={access.canManage} />;
   const services = (config?.services ?? []).filter((s) => s.active);
   const resources = (config?.resources ?? []).filter((r) => r.active);
-  if (services.length === 0) {
-    return <EmptyState icon={CalendarX} size="sm" title={t.service.none.title} description={t.service.none.hint} />;
-  }
   return (
     <BookingFlow
       {...props}

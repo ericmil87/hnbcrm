@@ -19,6 +19,9 @@ export interface ResourceChoice {
   active: boolean;
 }
 
+/** O link público e o "cliente pode remarcar" ainda não têm função por trás: sem isso o controle prometeria o que não existe. */
+export const CLIENT_SELF_SERVICE_READY = false;
+
 interface ServiceFormFieldsProps {
   value: ServiceForm;
   onChange: (next: ServiceForm) => void;
@@ -200,10 +203,15 @@ export function ServiceFormFields({ value, onChange, errors = {}, disabled, reso
       <section className="space-y-4">
         <p className="text-sm font-medium text-text-primary">Quem pode marcar</p>
         <SwitchRow title="A IA pode oferecer este serviço" description="Ela só marca ou propõe o que estiver ligado aqui." checked={value.aiBookable} disabled={disabled} onChange={(aiBookable) => set({ aiBookable })} />
-        <SwitchRow title="O link público pode oferecer" description="Para clientes marcarem sem falar com a equipe." checked={value.publicBookable} disabled={disabled} onChange={(publicBookable) => set({ publicBookable })} />
-        <SwitchRow title="O cliente pode remarcar" checked={value.clientCanReschedule} disabled={disabled} onChange={(clientCanReschedule) => set({ clientCanReschedule })} />
-        {value.clientCanReschedule && (
-          <NoticeField label="Antecedência para remarcar" value={value.minRescheduleNotice} error={errors.minRescheduleNotice} placeholder="Sem mínimo" disabled={disabled} onChange={(minRescheduleNotice) => set({ minRescheduleNotice })} />
+        {/* Escondidos até existirem o link público e a remarcação pelo cliente; reative com CLIENT_SELF_SERVICE_READY (o valor gravado segue no estado e o patch só manda o que mudou). */}
+        {CLIENT_SELF_SERVICE_READY && (
+          <>
+          <SwitchRow title="O link público pode oferecer" description="Para clientes marcarem sem falar com a equipe." checked={value.publicBookable} disabled={disabled} onChange={(publicBookable) => set({ publicBookable })} />
+          <SwitchRow title="O cliente pode remarcar" checked={value.clientCanReschedule} disabled={disabled} onChange={(clientCanReschedule) => set({ clientCanReschedule })} />
+          {value.clientCanReschedule && (
+            <NoticeField label="Antecedência para remarcar" value={value.minRescheduleNotice} error={errors.minRescheduleNotice} placeholder="Sem mínimo" disabled={disabled} onChange={(minRescheduleNotice) => set({ minRescheduleNotice })} />
+          )}
+          </>
         )}
         <SwitchRow title="O cliente pode cancelar" checked={value.clientCanCancel} disabled={disabled} onChange={(clientCanCancel) => set({ clientCanCancel })} />
       </section>

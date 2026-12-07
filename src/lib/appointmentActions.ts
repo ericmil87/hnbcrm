@@ -38,6 +38,18 @@ export interface ActionContext {
   needsAttentionCode?: string;
   /** O servidor já disse que não há o que desfazer (esconde "Desfazer"). */
   undoUnavailable?: boolean;
+  /** Conflitos abertos do agendamento (`getAppointment.openConflicts`). */
+  openConflicts?: number;
+  /** Algum recurso do agendamento sem alocação (`resources[].allocated === false`). */
+  unallocated?: boolean;
+}
+
+/**
+ * Agendamento ativo "sem lugar" com conflito em aberto: sem alocação e sem a marca `no_resource` (esta é o operador
+ * que já resolveu "por fora": o servidor aceita aprovar e seguir). Espelha `setAppointmentStatusCore` (recusa aprovar).
+ */
+export function hasOpenPlacementConflict(ctx: Pick<ActionContext, "openConflicts" | "unallocated" | "needsAttentionCode">): boolean {
+  return (ctx.openConflicts ?? 0) > 0 || (Boolean(ctx.unallocated) && ctx.needsAttentionCode !== "no_resource");
 }
 
 /** Proposta (aguardando aprovação) cujo início já passou: não dá mais para aprovar, só recusar. */
@@ -53,6 +65,31 @@ export function availableActions(ctx: ActionContext): DetailActions {
   const started = ctx.now >= ctx.startTime;
   const status = ctx.status as SchedStatus;
   const out: DetailActions = { status: [], other: [] };
+  // Conflito aberto: o servidor recusa aprovar e confirmar/chegou/atendido não fazem sentido sem lugar; as saídas são
+  // resolver (botão "Resolver" do painel), trocar sala/profissional, remarcar ou cancelar. `no_resource` segue o fluxo normal.
+  if (hasOpenPlacementConflict(ctx)) {
+    switch (status) {
+      case "pending_approval":
+        out.status.push("decline");
+        if (!isProposalExpired(ctx.status, ctx.startTime, ctx.now, ctx.needsAttentionCode)) {
+          if (!ctx.isRescheduleProposal) out.other.push("reschedule");
+        } else out.status.push("rebook");
+        break;
+      case "scheduled":
+      case "confirmed":
+        out.other.push("reschedule", "swap", "cancel");
+        break;
+      case "checked_in":
+        // A pessoa já está lá: concluir o atendimento continua valendo.
+        out.status.push("complete");
+        out.other.push("swap");
+        break;
+      default:
+        break;
+    }
+    if ((UNDO_TARGETS[status] ?? []).length > 0 && !ctx.undoUnavailable) out.other.push("undo");
+    return out;
+  }
   switch (status) {
     case "pending_approval":
       // Vencida: aprovar falharia; as saídas são recusar ou marcar de novo (nunca aprovar nem remarcar a proposta).

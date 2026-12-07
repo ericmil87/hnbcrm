@@ -27,7 +27,7 @@ export interface DetailAppointment extends HistoryInput {
   contactName?: string;
   guestName?: string;
   notes?: string;
-  resources: ReadonlyArray<{ name: string }>;
+  resources: ReadonlyArray<{ name: string; allocated?: boolean }>;
   rescheduleOfId?: string;
   needsAttention?: { code: string };
 }
@@ -82,6 +82,8 @@ export function AppointmentDetailView({
     isRescheduleProposal: Boolean(appt.rescheduleOfId),
     needsAttentionCode: appt.needsAttention?.code,
     undoUnavailable,
+    openConflicts,
+    unallocated: appt.resources.some((r) => r.allocated === false),
   });
   // Proposta que não vale mais (vencida ou falhou ao aprovar): a saída é recusar, então o destaque vai para "Recusar".
   const declineFirst = expired || proposalBroken;

@@ -86,6 +86,13 @@ export interface InternalItem {
   status?: string;
 }
 
+/** Resposta de `calendar.getEventsWithMeta`: itens + se a leitura bateu o teto (`truncated`). Resposta fora do formato = vazio. */
+export function readInternalMeta(raw: unknown): { items: unknown[]; truncated: boolean } | undefined {
+  if (raw === undefined) return undefined;
+  const r = raw as { items?: unknown; truncated?: unknown } | null;
+  return { items: Array.isArray(r?.items) ? r.items : [], truncated: r?.truncated === true };
+}
+
 /** `getEvents` devolve `any`: aceita só o que tem id, título e horário válidos. */
 export function toInternalItems(raw: readonly unknown[] | undefined | null): InternalItem[] {
   const out: InternalItem[] = [];
