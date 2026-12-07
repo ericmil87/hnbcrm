@@ -199,6 +199,7 @@ function DetailBody({
         proposalBroken={proposalBroken}
         undoUnavailable={undoUnavailable}
         contactPhone={data.contactPhone}
+        partyNeedsResolve={data.partyNeedsResolve}
         onAction={onAction}
         onResolve={onResolveConflict && data.openConflicts.length > 0 ? () => onResolveConflict(appointmentId) : undefined}
         onOpenConversation={openConversationAction(appt.conversationId, canOpenInbox, onOpenConversation)}

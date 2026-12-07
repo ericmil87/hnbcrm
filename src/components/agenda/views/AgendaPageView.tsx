@@ -28,6 +28,7 @@ import {
   filterInternalForDay,
   nextHalfHour,
   toInternalItems,
+  readInternalMeta,
   type DayInput,
   type DayResource,
   type InternalItem,
@@ -66,6 +67,7 @@ import { AgendaToolbar, type WeekFilterOption } from "./AgendaToolbar";
 import { AgendaColorLegend } from "./AgendaColorLegend";
 import { AgendaDayList } from "./AgendaDayList";
 import { EmptyDayHint } from "./EmptyDayHint";
+import { InternalCutNotice } from "./InternalCutNotice";
 import type { QuickActions } from "./AgendaBlocks";
 import type { ColumnAction } from "./ResourceDayGrid";
 import type { PendingAppointment, PendingConflict, PendingData } from "./PendingQueueView";
@@ -241,9 +243,12 @@ export function AgendaPageView() {
     // (o recorte pelo dia da org é feito depois, uma vez só, em `filterInternalForDay`).
     return { organizationId, startDate: zonedDayBounds(span.from, tz).start - DAY_MS, endDate: zonedDayBounds(span.to, tz).end, includeTasks: true };
   }, [organizationId, tz, span]);
-  const rawEvents = useQuery(api.calendar.getEvents, canQuery ? eventArgs : "skip");
+  const rawEvents = useQuery(api.calendar.getEventsWithMeta, canQuery ? eventArgs : "skip");
   const events = useKeepPrevious(rawEvents, organizationId);
-  const allInternal = useMemo(() => toInternalItems(events), [events]);
+  const internalMeta = useMemo(() => readInternalMeta(events), [events]);
+  // Dado velho (período anterior mantido enquanto o novo carrega) não acende o aviso.
+  const internalCut = internalMeta?.truncated === true && events === rawEvents;
+  const allInternal = useMemo(() => toInternalItems(internalMeta?.items), [internalMeta]);
 
   // --- modelos ---
   const dayInput: DayInput | null = useMemo(() => {
@@ -843,6 +848,7 @@ export function AgendaPageView() {
       )}
 
       <div aria-busy={stale} className={`flex min-h-0 flex-1 flex-col gap-2 ${stale ? "opacity-60 transition-opacity" : ""}`}>
+        {internalCut && <InternalCutNotice rangeView={rangeView} />}
         {month ? (
           <Suspense fallback={<ContentSkeleton />}>
             <AgendaMonthView

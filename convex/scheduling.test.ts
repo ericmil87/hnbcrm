@@ -483,6 +483,32 @@ describe("detalhe, vínculos e pendências", () => {
     expect(await as(s.admin).query(api.scheduling.getAppointment, { appointmentId: a1 })).toBeNull();
   });
 
+  test("getAppointment: partyNeedsResolve só para pedido de grupo pendente com irmão sem lugar (e sem no_resource)", async () => {
+    const ana = [R(clinic.pros.ana, "Profissional", "Ana")];
+    const a = await book({ start: at(MON, 10), status: "pending_approval", resources: ana });
+    const b = await book({ start: at(MON, 10), status: "pending_approval", resources: ana });
+    const solo = await book({ start: at(MON, 14), status: "pending_approval", resources: ana });
+    const detail = async (id: Id<"schedAppointments">) => {
+      const res = await as(s.admin).query(api.scheduling.getAppointment, { appointmentId: id });
+      assertMatchesReturns(res, sched.getAppointment);
+      return res!;
+    };
+    expect(await detail(a)).not.toHaveProperty("partyNeedsResolve");
+    await t.run(async (ctx) => {
+      await ctx.db.patch(a, { partyKey: "g1" });
+      await ctx.db.patch(b, { partyKey: "g1" });
+    });
+    expect((await detail(a)).partyNeedsResolve).toBe(false);
+    await t.run(async (ctx) => {
+      const row = (await ctx.db.get(b))!;
+      await ctx.db.patch(b, { resources: row.resources.map((r) => ({ ...r, allocated: false })) });
+    });
+    expect((await detail(a)).partyNeedsResolve).toBe(true);
+    expect(await detail(solo)).not.toHaveProperty("partyNeedsResolve");
+    await t.run((ctx) => ctx.db.patch(b, { needsAttention: { code: "no_resource", at: 1 } }));
+    expect((await detail(a)).partyNeedsResolve).toBe(false);
+  });
+
   test("getAppointment: quem marcou e o ator de cada mudança de status (auditoria); rótulos para IA, link e sistema", async () => {
     const a = await book({ start: at(MON, 10), resources: [R(clinic.pros.ana, "Profissional", "Ana")], createdBy: s.admin.memberId, contactId: s.contactId, leadId: s.leadId });
     const aiMemberId = await t.run((ctx) => ctx.db.insert("teamMembers", { organizationId: s.orgId, name: "Robô da Clínica", role: "ai", type: "ai", status: "active", createdAt: 1, updatedAt: 1 }));

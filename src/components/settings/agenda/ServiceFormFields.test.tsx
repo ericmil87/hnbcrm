@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
-import { newServiceForm } from "@/lib/agendaConfigForms";
+import { newServiceForm, servicePatchArgs } from "@/lib/agendaConfigForms";
 import { ServiceFormFields } from "./ServiceFormFields";
 
 const resources = [
@@ -36,5 +36,19 @@ describe("ServiceFormFields", () => {
   it("mostra erro do servidor-espelho", () => {
     render(<ServiceFormFields value={newServiceForm()} onChange={() => {}} resources={resources} errors={{ name: "O nome é obrigatório." }} />);
     expect(screen.getByText("O nome é obrigatório.")).toBeInTheDocument();
+  });
+  it("esconde 'link público' e 'cliente pode remarcar' (e a antecedência dela) enquanto a função não existe", () => {
+    render(<ServiceFormFields value={{ ...newServiceForm(), clientCanReschedule: true }} onChange={() => {}} resources={resources} />);
+    expect(screen.queryByText("O link público pode oferecer")).toBeNull();
+    expect(screen.queryByText("O cliente pode remarcar")).toBeNull();
+    expect(screen.queryByText("Antecedência para remarcar")).toBeNull();
+    expect(screen.getByText("O cliente pode cancelar")).toBeInTheDocument();
+  });
+  it("salvar sem mexer nos controles escondidos não altera esses campos (o patch só leva o que mudou)", () => {
+    const saved = { ...newServiceForm(), publicBookable: true, clientCanReschedule: false, minRescheduleNotice: { value: "2", unit: "h" as const } };
+    const edited = { ...saved, name: "Corte" };
+    const patch = servicePatchArgs(edited, saved);
+    expect(patch).toEqual({ name: "Corte" });
+    for (const k of ["publicBookable", "clientCanReschedule", "minRescheduleNoticeMin"]) expect(patch).not.toHaveProperty(k);
   });
 });

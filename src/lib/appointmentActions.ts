@@ -4,6 +4,7 @@
  * sendo a barreira, isto só decide o que mostrar. Puro: `now` entra por argumento.
  */
 import { UNDO_TARGETS, type SchedStatus } from "../../convex/lib/schedStatus";
+import { mustResolveBeforeApprove } from "./agendaPlacement";
 import { fillVocab } from "./agendaCopy";
 import { isExpiredProposal, originLabel } from "./agendaStatus";
 import { DETAIL_COPY } from "./bookingCopy";
@@ -38,6 +39,18 @@ export interface ActionContext {
   needsAttentionCode?: string;
   /** O servidor já disse que não há o que desfazer (esconde "Desfazer"). */
   undoUnavailable?: boolean;
+  /** `resources[].allocated === false` em algum recurso (ver `mustResolveBeforeApprove`). */
+  unallocated?: boolean;
+  /** `getAppointment.partyNeedsResolve`: um irmão do pedido de grupo está sem lugar (o servidor recusa aprovar o grupo). */
+  partyNeedsResolve?: boolean;
+}
+
+/**
+ * Sem lugar: recurso sem alocação e sem a marca `no_resource` (o operador já resolveu "por fora"; o servidor aceita).
+ * Mesma regra de `agendaPlacement.mustResolveBeforeApprove` (fila e cartão rápido), pela forma que o painel tem.
+ */
+export function hasOpenPlacementConflict(ctx: Pick<ActionContext, "unallocated" | "needsAttentionCode">): boolean {
+  return mustResolveBeforeApprove({ resources: ctx.unallocated ? [{ allocated: false }] : [], needsAttention: ctx.needsAttentionCode ? { code: ctx.needsAttentionCode } : undefined });
 }
 
 /** Proposta (aguardando aprovação) cujo início já passou: não dá mais para aprovar, só recusar. */
@@ -53,6 +66,33 @@ export function availableActions(ctx: ActionContext): DetailActions {
   const started = ctx.now >= ctx.startTime;
   const status = ctx.status as SchedStatus;
   const out: DetailActions = { status: [], other: [] };
+  // Sem lugar: o servidor recusa aprovar e confirmar/chegou não fazem sentido; as saídas são resolver (botão "Resolver"),
+  // trocar sala/profissional, remarcar ou cancelar. Já passou da hora: Atendido e Faltou fecham o conflito (como na fila
+  // "sem desfecho"). `no_resource` segue o fluxo normal.
+  if (hasOpenPlacementConflict(ctx)) {
+    switch (status) {
+      case "pending_approval":
+        out.status.push("decline");
+        if (!isProposalExpired(ctx.status, ctx.startTime, ctx.now, ctx.needsAttentionCode)) {
+          if (!ctx.isRescheduleProposal) out.other.push("reschedule");
+        } else out.status.push("rebook");
+        break;
+      case "scheduled":
+      case "confirmed":
+        if (started) out.status.push("complete", "noShow");
+        out.other.push("reschedule", "swap", "cancel");
+        break;
+      case "checked_in":
+        // A pessoa já está lá: concluir o atendimento continua valendo.
+        out.status.push("complete");
+        out.other.push("swap");
+        break;
+      default:
+        break;
+    }
+    if ((UNDO_TARGETS[status] ?? []).length > 0 && !ctx.undoUnavailable) out.other.push("undo");
+    return out;
+  }
   switch (status) {
     case "pending_approval":
       // Vencida: aprovar falharia; as saídas são recusar ou marcar de novo (nunca aprovar nem remarcar a proposta).
@@ -60,7 +100,9 @@ export function availableActions(ctx: ActionContext): DetailActions {
         out.status.push("decline", "rebook");
         break;
       }
-      out.status.push("approve", "decline");
+      // Grupo com irmão sem lugar: o servidor recusa o grupo inteiro; esconde Aprovar; o painel aponta para a fila de pendências (o conflito é do irmão, sem "Resolver" aqui).
+      if (!ctx.partyNeedsResolve) out.status.push("approve");
+      out.status.push("decline");
       if (!ctx.isRescheduleProposal) out.other.push("reschedule");
       break;
     case "scheduled":

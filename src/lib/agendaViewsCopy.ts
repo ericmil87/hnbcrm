@@ -65,6 +65,8 @@ export const VIEWS_COPY = {
   },
   noAccess: { title: "Sem acesso à agenda", hint: "Peça a quem administra a conta para liberar a agenda para você." },
   capped: "Mostrando só parte dos horários do dia: há mais do que cabe na tela.",
+  internalCut: "Há mais compromissos neste período do que cabem na tela. Reduza o período para ver todos.",
+  internalCutDay: "Nem todos os compromissos deste dia aparecem.",
   closeAll: "Fechar a agenda inteira",
   reopenAll: "Reabrir a agenda",
   viewsLabel: "Visão da agenda",
