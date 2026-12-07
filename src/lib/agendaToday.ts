@@ -1,0 +1,119 @@
+/**
+ * Cartão "Agenda de hoje" do Painel: regras PURAS. Lê as mesmas listas da página da Agenda (`listAgendaDay`,
+ * `listPending`); aqui só se decide o que mostrar: os próximos horários do dia (até um limite), a conta das
+ * pendências (para aprovar, sem lugar, sem desfecho) e quando o cartão existe.
+ */
+import type { OrgModules } from "@/hooks/useOrgModules";
+import { fillVocab } from "./agendaCopy";
+import { proposalExpired, type PendingCapped } from "./agendaPending";
+import { zonedTimeLabel } from "./agendaZone";
+
+/** Linhas do cartão antes do "Ver todos". */
+export const TODAY_CARD_LIMIT = 5;
+
+export const TODAY_COPY = {
+  title: "Agenda de hoje",
+  empty: "Nenhum horário marcado para hoje",
+  emptyHint: "Quando alguém marcar, os horários aparecem aqui.",
+  allDone: "Nada mais por hoje",
+  allDoneHint: "Os horários de hoje já passaram.",
+  loading: "Carregando a agenda de hoje…",
+  seeAll: "Ver todos",
+  seeAllCount: "Ver todos ({n})",
+  openAgenda: "Abrir agenda",
+  book: "Marcar horário",
+  pendingNone: "Sem pendências",
+  pendingLink: "Ver pendências",
+  pendingLabel: "Pendências da agenda",
+  approvals: { one: "{n} para aprovar", many: "{n} para aprovar" },
+  conflicts: { one: "{n} sem lugar", many: "{n} sem lugar" },
+  noOutcome: { one: "{n} sem desfecho", many: "{n} sem desfecho" },
+} as const;
+
+/** O cartão existe com o módulo `scheduling` ligado e `agenda >= view_own`. Desligado ou sem acesso: nada aparece. */
+export function showAgendaTodayCard(modules: Pick<OrgModules, "scheduling">, can: (category: "agenda", level: string) => boolean): boolean {
+  return modules.scheduling === true && can("agenda", "view_own");
+}
+
+export interface TodayAppointment {
+  _id: string;
+  startTime: number;
+  endTime: number;
+  serviceName: string;
+  status: string;
+  contactName?: string;
+  guestName?: string;
+  needsAttention?: { code: string };
+}
+
+export interface TodayRow {
+  id: string;
+  time: string;
+  service: string;
+  /** Cliente, quando o servidor o entrega; `null` = não mostrar (ex.: só o serviço). */
+  client: string | null;
+  status: string;
+  expired: boolean;
+}
+
+export interface TodayModel {
+  /** Horários do dia que ainda não terminaram, no máximo `limit`. */
+  rows: TodayRow[];
+  /** Quantos horários que ainda não terminaram ficaram de fora do limite. */
+  hidden: number;
+  /** Total de horários que ainda não terminaram (as linhas mais as escondidas). */
+  upcoming: number;
+  /** Horários do dia, inclusive os que já passaram. */
+  total: number;
+}
+
+/** Próximos horários do dia por início; o que já terminou sai da lista (mas conta no total do dia). */
+export function todayModel(appointments: readonly TodayAppointment[], now: number, tz: string, limit: number = TODAY_CARD_LIMIT): TodayModel {
+  const sorted = [...appointments].sort((a, b) => a.startTime - b.startTime || (a._id < b._id ? -1 : 1));
+  const upcoming = sorted.filter((a) => a.endTime > now);
+  const rows = upcoming.slice(0, limit).map((a): TodayRow => {
+    const name = a.contactName?.trim() || a.guestName?.trim() || null;
+    return {
+      id: a._id,
+      time: zonedTimeLabel(a.startTime, tz),
+      service: a.serviceName,
+      client: name,
+      status: a.status,
+      expired: proposalExpired(a.status, a.startTime, now, a.needsAttention?.code),
+    };
+  });
+  return { rows, hidden: Math.max(0, upcoming.length - rows.length), upcoming: upcoming.length, total: sorted.length };
+}
+
+export interface TodayPending {
+  approvals: number;
+  conflicts: number;
+  noOutcome: number;
+}
+
+export interface TodayPendingModel {
+  /** Frases só das seções com algo ("3 para aprovar"); algum teto cortou: "50+ …". */
+  parts: string[];
+  total: number;
+  /** Algum teto cortou: o total é um mínimo. */
+  more: boolean;
+}
+
+/** Conta as três pendências do cartão (sugestões do WhatsApp ficam na fila da Agenda, não aqui). */
+export function todayPendingModel(counts: TodayPending, capped: Pick<PendingCapped, "approvals" | "conflicts" | "noOutcome">): TodayPendingModel {
+  const part = (n: number, isCapped: boolean, c: { one: string; many: string }): string | null =>
+    n > 0 ? fillVocab(n === 1 ? c.one : c.many, { n: isCapped ? `${n}+` : n }) : null;
+  const parts = [
+    part(counts.approvals, capped.approvals, TODAY_COPY.approvals),
+    part(counts.conflicts, capped.conflicts, TODAY_COPY.conflicts),
+    part(counts.noOutcome, capped.noOutcome, TODAY_COPY.noOutcome),
+  ].filter((p): p is string => p !== null);
+  const total = counts.approvals + counts.conflicts + counts.noOutcome;
+  return { parts, total, more: capped.approvals || capped.conflicts || capped.noOutcome };
+}
+
+/** Link da página da Agenda com a fila de pendências aberta. */
+export const PENDING_HREF = "/app/calendario?pendencias=1";
+export const AGENDA_HREF = "/app/calendario";
+export const AGENDA_DAY_HREF = "/app/calendario?visao=dia";
+export const appointmentHref = (id: string): string => `/app/calendario?appt=${id}`;

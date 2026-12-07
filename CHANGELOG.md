@@ -4,6 +4,13 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 
 ## [Unreleased]
 
+### Agenda: exceções por data e cartão no Painel
+
+- **Feriados, folgas e horários especiais agora se criam pela tela.** Em Configurações › Agenda › Feriados e fechamentos, o botão **Nova exceção** abre uma folha (no celular, de baixo para cima) com quatro opções: **Fechar** o dia, **Horário especial** (troca o horário normal só naqueles dias, como um sábado mais curto), **Dia extra** (abre um horário a mais num dia em que o recurso não atende) e **Bloquear intervalo** (fecha só um trecho, como uma reunião). Vale para uma sala, um profissional ou um equipamento; quem gerencia a agenda também escolhe todos de um tipo (todas as salas) ou a agenda inteira. Datas de um dia ou de um período de até 60 dias, com motivo opcional.
+- **Sempre com prévia antes de gravar.** A folha mostra quantos agendamentos são afetados e o que acontece com cada um (muda para outra sala, fica sem lugar e vai para as pendências, ou "a definir quando fechar" acima de 40), e só grava depois da sua confirmação. Se a situação mudar enquanto você confere, a prévia é refeita e pede nova conferência. Os clientes não são avisados automaticamente.
+- **A lista mostra o que está programado.** As exceções de hoje em diante aparecem agrupadas por data, com tipo, sala ou profissional, horários e motivo, e cada uma pode ser removida (também com prévia quando há horários marcados dentro). O fechamento em lotes mostra o andamento e o resultado.
+- **Painel inicial com a agenda do dia.** Com o agendamento ligado e acesso à agenda, o Painel ganhou o cartão **Agenda de hoje**: próximos horários (hora, cliente, serviço e situação), a contagem de pendências (para aprovar, sem lugar, sem desfecho) com atalho para a fila e o botão **Marcar horário**. Sem o agendamento ligado, ou sem acesso à agenda, o cartão não aparece.
+
 ### Agenda: rotina horária de "sem desfecho"
 
 - **Um agendamento com problema não trava mais os outros.** Se um agendamento específico der erro durante a rotina que marca atendimentos sem desfecho (ou que vence propostas), ele é pulado e registrado, e os demais da conta seguem normalmente; antes, todos da mesma leva ficavam sem marca a cada hora.
