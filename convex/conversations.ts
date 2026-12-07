@@ -21,6 +21,8 @@ import {
   filterVisibleConversations,
   listScopedConversations,
   MESSAGE_NOT_FOUND,
+  canSeeLeadDoc,
+  LEAD_NOT_FOUND,
 } from "./lib/memberScopeDb";
 import { batchGet } from "./lib/batchGet";
 import { buildAuditDescription } from "./lib/auditDescription";
@@ -2071,14 +2073,14 @@ export const createConversation = mutation({
   returns: v.id("conversations"),
   handler: async (ctx, args) => {
     const me = await requireAuth(ctx, args.organizationId);
-    // Carteira por responsável: o restrito só abre conversa para lead atribuído a ele (aí a
-    // conversa — nova ou já existente — entra na carteira pela regra 3). Lead de outro, de outra
-    // org ou inexistente = mesmo "não encontrado". Quem vê tudo segue sem leitura nova.
+    // Carteira por responsável: o restrito só abre conversa para lead da carteira dele (regra do
+    // lead: atribuído a ele, número dele ou conversa na carteira). Lead de outro, de outra org ou
+    // inexistente = mesmo "não encontrado". Quem vê tudo segue sem leitura nova.
     const scope = await loadMemberScope(ctx, me);
     if (!scope.all) {
       const lead = await ctx.db.get(args.leadId);
-      if (!lead || lead.organizationId !== args.organizationId || lead.assignedTo !== scope.memberId) {
-        throw new ConvexError("Lead não encontrado");
+      if (!lead || lead.organizationId !== args.organizationId || !(await canSeeLeadDoc(ctx, scope, lead))) {
+        throw new ConvexError(LEAD_NOT_FOUND);
       }
     }
 

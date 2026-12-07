@@ -290,7 +290,7 @@ export async function assertAttachmentsInScope(
 
 export const LEAD_NOT_FOUND = "Lead não encontrado";
 export const CONTACT_NOT_FOUND = "Contato não encontrado";
-export const TASK_NOT_FOUND = "Tarefa não encontrada";
+export const TASK_NOT_FOUND = "Task not found";
 
 const LEAD_CONVERSATIONS_CAP = 10;
 const CONTACT_LEADS_CAP = 50;
@@ -459,5 +459,29 @@ export async function canAccessTask(ctx: ReadCtx, member: ScopeMember, task: Tas
 }
 
 export async function assertTaskAccess(ctx: ReadCtx, member: ScopeMember, task: TaskForScope): Promise<void> {
-  if (!(await canAccessTask(ctx, member, task))) throw new ConvexError(TASK_NOT_FOUND);
+  // Mesmo erro (e mesmo tipo) da tarefa inexistente nas funções de tarefa: não confirma que o id existe.
+  if (!(await canAccessTask(ctx, member, task))) throw new Error(TASK_NOT_FOUND);
+}
+
+export const CONTACT_SHARED_ERROR =
+  "Este contato também é atendido por outro responsável. Peça a um administrador para mudar o tipo do contato.";
+
+/**
+ * Ações que mexem em TODOS os leads do contato (tipo do contato: arquiva/restaura leads, cancela
+ * repasses e follow-ups). O membro restrito só as faz quando todos os leads do contato são da
+ * carteira dele; senão a marcação dele arquivaria o lead de um colega. Quem vê tudo: sem leitura.
+ */
+export async function contactWhollyInScope(
+  ctx: ReadCtx,
+  scope: MemberScope,
+  contact: Pick<Doc<"contacts">, "_id" | "organizationId">,
+): Promise<boolean> {
+  if (scope.all) return true;
+  const leads = await ctx.db
+    .query("leads")
+    .withIndex("by_contact", (q) => q.eq("contactId", contact._id))
+    .take(51);
+  if (leads.length > 50) return false;
+  const own = leads.filter((l) => l.organizationId === contact.organizationId);
+  return (await filterVisibleLeads(ctx, scope, own)).length === own.length;
 }

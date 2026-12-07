@@ -22,6 +22,7 @@
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { modulesOf } from "./orgModules";
+import type { MemberScope } from "./memberScope";
 
 /** O que a porta precisa do número (cabe no snapshot do ingest, sem reler `channelConfigs`). */
 export type PortfolioChannel = {
@@ -67,21 +68,58 @@ export async function resolveLeadForChannel(
   const org = args.org !== undefined ? args.org : await ctx.db.get(args.organizationId);
   if (!modulesOf(org).memberScope) return { isolate: false, leadId: mostRecent };
 
-  const own = contactLeads.find((l) => l.channelConfigId === channel._id);
-  if (own) return { isolate: true, leadId: own._id };
+  const picked = await pickLeadForChannel(ctx, contactLeads, channel);
+  if (picked && picked.channelConfigId === undefined) {
+    await ctx.db.patch(picked._id, { channelConfigId: channel._id });
+  }
+  return { isolate: true, leadId: picked?._id ?? null };
+}
 
+/**
+ * Leitura pura da escolha (módulo já sabido LIGADO): o lead deste número; senão o primeiro lead
+ * legado sem número que pode ser ADOTADO; senão `null` (criar um novo). Não é adotado o lead que
+ *  - já tem conversa em outro número (o histórico é de lá), ou
+ *  - está atribuído a um HUMANO que não é responsável por este número (é da carteira dele:
+ *    adotá-lo entregaria o lead ao responsável deste número).
+ */
+async function pickLeadForChannel(
+  ctx: { db: QueryCtx["db"] },
+  contactLeads: Doc<"leads">[],
+  channel: PortfolioChannel,
+): Promise<Doc<"leads"> | null> {
+  const own = contactLeads.find((l) => l.channelConfigId === channel._id);
+  if (own) return own;
   for (const lead of contactLeads) {
     if (lead.channelConfigId !== undefined) continue;
+    if (lead.assignedTo !== undefined && !(channel.ownerMemberIds ?? []).includes(lead.assignedTo)) {
+      const assignee = await ctx.db.get(lead.assignedTo);
+      if (assignee && assignee.type !== "ai") continue;
+    }
     const conversations = await ctx.db
       .query("conversations")
       .withIndex("by_lead", (q) => q.eq("leadId", lead._id))
       .take(LEAD_CONVERSATIONS_CAP);
     const elsewhere = conversations.some((c) => c.channelConfigId !== undefined && c.channelConfigId !== channel._id);
     if (elsewhere) continue;
-    await ctx.db.patch(lead._id, { channelConfigId: channel._id });
-    return { isolate: true, leadId: lead._id };
+    return lead;
   }
-  return { isolate: true, leadId: null };
+  return null;
+}
+
+/**
+ * Prévia SEM escrita (queries): o lead que `resolveLeadForChannel` vai usar. `channel` ausente
+ * (cliente antigo sem o número na prévia) ou módulo desligado = o mais recente. `null` = a
+ * mutation cria um lead novo.
+ */
+export async function peekLeadForChannel(
+  ctx: { db: QueryCtx["db"] },
+  contactLeads: Doc<"leads">[],
+  channel: PortfolioChannel | null | undefined,
+  moduleOn: boolean,
+): Promise<Doc<"leads"> | null> {
+  const mostRecent = contactLeads[0] ?? null;
+  if (!channel || !moduleOn || !hasPortfolioSignal(channel, contactLeads)) return mostRecent;
+  return await pickLeadForChannel(ctx, contactLeads, channel);
 }
 
 /** Campo do insert de um lead novo escolhido por `resolveLeadForChannel` (`isolate: true`). */
@@ -112,4 +150,15 @@ export async function stampLeadChannelIfUnset(
 /** O módulo está ligado nesta org? (para quem precisa decidir fora das funções acima) */
 export async function memberScopeOn(ctx: { db: QueryCtx["db"] }, organizationId: Id<"organizations">): Promise<boolean> {
   return modulesOf(await ctx.db.get(organizationId)).memberScope;
+}
+
+/**
+ * Lead criado À MÃO por um membro restrito: nasce no primeiro número de que ele é responsável
+ * (assim entra na carteira sem `assignedTo`, e a IA continua podendo atender). Sem número = `{}`
+ * (quem chama atribui o lead a ele). Quem vê tudo = `{}` (nada muda).
+ */
+export function leadChannelForNewLead(scope: MemberScope): { channelConfigId?: Id<"channelConfigs"> } {
+  if (scope.all) return {};
+  const first = [...scope.ownedChannelIds][0] as Id<"channelConfigs"> | undefined;
+  return first ? { channelConfigId: first } : {};
 }

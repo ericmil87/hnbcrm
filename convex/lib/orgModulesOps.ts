@@ -8,6 +8,7 @@
 import { ConvexError } from "convex/values";
 import type { Doc } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
+import { internal } from "../_generated/api";
 import { requireAccountWithEmail } from "./auth";
 import { MODULE_LABELS, modulesOf, type OrgModules } from "./orgModules";
 import { PLANS } from "./plans";
@@ -108,6 +109,14 @@ export async function setOrgModulesCore(
       }
     }
     metaToggle = { action: after.metaMessaging ? "reenabled" : "disabled", configIds: touched };
+  }
+  // Carteira por responsável ligada: carimba o número nos leads legados a partir das conversas
+  // (ops paginado, re-agenda por cursor; ver opsMemberScope.ts).
+  if (!before.memberScope && after.memberScope) {
+    await ctx.scheduler.runAfter(0, internal.opsMemberScope.internalBackfillLeadChannel, {
+      organizationId: org._id,
+      dryRun: false,
+    });
   }
   await ctx.db.insert("auditLogs", {
     organizationId: org._id,

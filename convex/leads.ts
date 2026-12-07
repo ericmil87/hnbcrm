@@ -1,8 +1,9 @@
+import { leadChannelForNewLead } from "./lib/leadChannel";
 import { ConvexError, v } from "convex/values";
 import { deleteFileRow } from "./lib/storageUsage";
-import { query, mutation, internalQuery, internalMutation } from "./_generated/server";
+import { query, mutation, internalQuery, internalMutation, type QueryCtx } from "./_generated/server";
 import { internal } from "./_generated/api";
-import { Id } from "./_generated/dataModel";
+import { Doc, Id } from "./_generated/dataModel";
 import { requireAuth, requirePermission, isActiveMemberOf, assertAssignableMember } from "./lib/auth";
 import { assertAgentCan } from "./lib/agentSecurity";
 import { batchGet } from "./lib/batchGet";
@@ -31,6 +32,41 @@ import {
 import { scheduleWebhookEvent } from "./lib/webhookDispatch";
 import { notifyLeadAssigned } from "./lib/notify";
 import { resolveLeadReassignedNotifications } from "./lib/notificationResolve";
+import {
+  loadMemberScope,
+  canAccessLead,
+  canSeeLeadDoc,
+  canSeeContactId,
+  assertLeadAccess,
+  listScopedLeads,
+  CONTACT_NOT_FOUND,
+  LEAD_NOT_FOUND,
+} from "./lib/memberScopeDb";
+import type { MemberScope } from "./lib/memberScope";
+
+/** Carteira por responsável: teto de leitura da lista do membro restrito (por fonte do índice). */
+const SCOPED_GET_LEADS_MAX = 1000;
+const ASSIGN_SELF_ONLY = "Na carteira por responsável você só pode atribuir leads a você mesmo";
+
+/**
+ * Carteira por responsável: o membro restrito só atribui a ele mesmo ou deixa sem responsável.
+ * Atribuir a um colega empurraria o lead (e o cliente) para outra carteira e serviria de oráculo
+ * de ids de membros. Quem vê tudo: sem regra nova.
+ */
+function assertScopedAssignee(scope: MemberScope, assignedTo: Id<"teamMembers"> | undefined): void {
+  if (scope.all || assignedTo === undefined || assignedTo === scope.memberId) return;
+  throw new ConvexError(ASSIGN_SELF_ONLY);
+}
+
+/** Contato que o membro restrito vincula a um lead tem de estar na carteira dele (senão o vínculo o revelaria). */
+async function assertScopedContact(
+  ctx: Parameters<typeof canSeeContactId>[0],
+  scope: MemberScope,
+  contactId: Id<"contacts"> | undefined,
+): Promise<void> {
+  if (scope.all || contactId === undefined) return;
+  if (!(await canSeeContactId(ctx, scope, contactId))) throw new ConvexError(CONTACT_NOT_FOUND);
+}
 
 // Get leads for organization
 export const getLeads = query({
@@ -44,7 +80,26 @@ export const getLeads = query({
   },
   returns: v.any(),
   handler: async (ctx, args) => {
-    await requireAuth(ctx, args.organizationId);
+    const me = await requireAuth(ctx, args.organizationId);
+    // Carteira por responsável: admin/gerente/IA e org com o módulo desligado = `all` (nada muda).
+    const scope = await loadMemberScope(ctx, me);
+    if (!scope.all) {
+      // Membro restrito: as linhas saem SÓ dos índices dele (números de que é responsável + leads
+      // atribuídos a ele); etapa/responsável filtram em memória sobre esse conjunto.
+      const limit = Math.max(1, Math.min(Math.floor(args.limit ?? 200) || 200, SCOPED_GET_LEADS_MAX));
+      const scoped = await listScopedLeads(ctx, scope, {
+        organizationId: args.organizationId,
+        boardId: args.boardId,
+        archived: args.archivedOnly === true,
+        limit,
+      });
+      const picked = scoped
+        .filter((l) => (!args.stageId || l.stageId === args.stageId) && (!args.assignedTo || l.assignedTo === args.assignedTo))
+        .sort((a, b) => b._creationTime - a._creationTime)
+        .slice(0, limit)
+        .reverse();
+      return await withLeadRelations(ctx, picked);
+    }
 
     let query = ctx.db.query("leads").withIndex("by_organization", (q) => q.eq("organizationId", args.organizationId));
 
@@ -69,22 +124,24 @@ export const getLeads = query({
       ? rawLeads.filter((l) => l.archivedAt !== undefined)
       : rawLeads.filter((l) => l.archivedAt === undefined);
 
-    // Batch fetch related data
-    const [contactMap, stageMap, assigneeMap] = await Promise.all([
-      batchGet(ctx.db, leads.map(l => l.contactId)),
-      batchGet(ctx.db, leads.map(l => l.stageId)),
-      batchGet(ctx.db, leads.map(l => l.assignedTo)),
-    ]);
-    const leadsWithData = leads.map(lead => ({
-      ...lead,
-      contact: lead.contactId ? contactMap.get(lead.contactId) ?? null : null,
-      stage: stageMap.get(lead.stageId) ?? null,
-      assignee: lead.assignedTo ? assigneeMap.get(lead.assignedTo) ?? null : null,
-    }));
-
-    return leadsWithData;
+    return await withLeadRelations(ctx, leads);
   },
 });
+
+/** Contato, etapa e responsável de cada lead (lista do Kanban/lista/seletores). */
+async function withLeadRelations(ctx: QueryCtx, leads: Doc<"leads">[]) {
+  const [contactMap, stageMap, assigneeMap] = await Promise.all([
+    batchGet(ctx.db, leads.map(l => l.contactId)),
+    batchGet(ctx.db, leads.map(l => l.stageId)),
+    batchGet(ctx.db, leads.map(l => l.assignedTo)),
+  ]);
+  return leads.map(lead => ({
+    ...lead,
+    contact: lead.contactId ? contactMap.get(lead.contactId) ?? null : null,
+    stage: stageMap.get(lead.stageId) ?? null,
+    assignee: lead.assignedTo ? assigneeMap.get(lead.assignedTo) ?? null : null,
+  }));
+}
 
 // Get lead by ID
 export const getLead = query({
@@ -95,7 +152,9 @@ export const getLead = query({
     if (!lead) return null;
     if (!(await isActiveMemberOf(ctx, lead.organizationId))) return null;
 
-    await requireAuth(ctx, lead.organizationId);
+    const me = await requireAuth(ctx, lead.organizationId);
+    // Carteira por responsável: fora da carteira = mesmo `null` de "não existe" (nada mais é lido).
+    if (!(await canAccessLead(ctx, me, lead))) return null;
 
     // Get related data
     const [contact, stage, board, assignee, source] = await Promise.all([
@@ -137,6 +196,16 @@ export const createLead = mutation({
   returns: v.id("leads"),
   handler: async (ctx, args) => {
     const userMember = await requirePermission(ctx, args.organizationId, "leads", "edit_own");
+    // Carteira por responsável: o restrito só cria lead para ele mesmo (sem `assignedTo` = ele), e
+    // só com um contato que já está na carteira dele. Quem vê tudo: nada muda.
+    const scope = await loadMemberScope(ctx, userMember);
+    assertScopedAssignee(scope, args.assignedTo);
+    await assertScopedContact(ctx, scope, args.contactId);
+    // Sem `assignedTo`: o lead nasce no NÚMERO dele (carteira sem calar a IA, ver lib/leadChannel.ts);
+    // só quem não é responsável por nenhum número fica como dono do lead.
+    const ownChannel = args.assignedTo === undefined ? leadChannelForNewLead(scope) : {};
+    const assignedTo =
+      scope.all || ownChannel.channelConfigId ? args.assignedTo : (args.assignedTo ?? scope.memberId);
 
     // Get default stage if not provided
     let stageId = args.stageId;
@@ -159,7 +228,7 @@ export const createLead = mutation({
       throw new Error("Estágio não pertence ao funil informado");
     }
 
-    if (args.assignedTo) await assertAssignableMember(ctx, args.organizationId, args.assignedTo);
+    if (assignedTo) await assertAssignableMember(ctx, args.organizationId, assignedTo);
 
     const now = Date.now();
     const org = await ctx.db.get(args.organizationId);
@@ -170,7 +239,8 @@ export const createLead = mutation({
       contactId: args.contactId,
       boardId: args.boardId,
       stageId,
-      assignedTo: args.assignedTo,
+      assignedTo,
+      ...ownChannel,
       value: args.value || 0,
       currency: args.currency || org?.settings.currency || "USD",
       priority: args.priority || "medium",
@@ -240,6 +310,9 @@ export const updateLead = mutation({
     if (!lead) throw new Error("Lead not found");
 
     const userMember = await requireAuth(ctx, lead.organizationId);
+    const scope = await loadMemberScope(ctx, userMember);
+    if (!(await canSeeLeadDoc(ctx, scope, lead))) throw new ConvexError(LEAD_NOT_FOUND);
+    if (args.contactId !== lead.contactId) await assertScopedContact(ctx, scope, args.contactId);
 
     const now = Date.now();
     const changes: Record<string, any> = {};
@@ -326,6 +399,9 @@ export const linkContact = mutation({
     if (!lead) throw new Error("Lead not found");
 
     const userMember = await requireAuth(ctx, lead.organizationId);
+    const scope = await loadMemberScope(ctx, userMember);
+    if (!(await canSeeLeadDoc(ctx, scope, lead))) throw new ConvexError(LEAD_NOT_FOUND);
+    if (args.contactId !== lead.contactId) await assertScopedContact(ctx, scope, args.contactId);
 
     const now = Date.now();
     const oldContactId = lead.contactId;
@@ -383,6 +459,7 @@ export const deleteLead = mutation({
     if (!lead) throw new Error("Lead not found");
 
     const userMember = await requirePermission(ctx, lead.organizationId, "leads", "full");
+    await assertLeadAccess(ctx, userMember, lead);
 
     const { deletedContactId } = await hardDeleteLead(ctx, {
       lead,
@@ -416,6 +493,7 @@ export const bulkDeleteLeads = mutation({
 
     const userMember = await requirePermission(ctx, args.organizationId, "leads", "full");
     const actorType = userMember.type === "ai" ? "ai" : "human";
+    const scope = await loadMemberScope(ctx, userMember);
 
     const deletedLeadIds: Id<"leads">[] = [];
     const deletedContactIds: Id<"contacts">[] = [];
@@ -423,6 +501,8 @@ export const bulkDeleteLeads = mutation({
     for (const leadId of args.leadIds) {
       const lead = await ctx.db.get(leadId);
       if (!lead || lead.organizationId !== args.organizationId) continue;
+      // Carteira por responsável: fora da carteira = pulado, como o lead de outra org.
+      if (!(await canSeeLeadDoc(ctx, scope, lead))) continue;
 
       const { deletedContactId } = await hardDeleteLead(ctx, {
         lead,
@@ -457,21 +537,24 @@ export const getLeadDeletionImpact = query({
     contactHasOtherLeads: v.boolean(),
   }),
   handler: async (ctx, args) => {
+    const notFound = {
+      found: false,
+      conversationCount: 0,
+      taskCount: 0,
+      documentCount: 0,
+      contactName: null,
+      contactHasOtherLeads: false,
+    };
     const lead = await ctx.db.get(args.leadId);
     if (!lead) {
       // Sem lead não há org para checar permissão; só exige sessão e não revela nada.
       if (!(await ctx.auth.getUserIdentity())) throw new Error("Not authenticated");
-      return {
-        found: false,
-        conversationCount: 0,
-        taskCount: 0,
-        documentCount: 0,
-        contactName: null,
-        contactHasOtherLeads: false,
-      };
+      return notFound;
     }
 
-    await requirePermission(ctx, lead.organizationId, "leads", "full");
+    const me = await requirePermission(ctx, lead.organizationId, "leads", "full");
+    // Carteira por responsável: fora da carteira = o mesmo "não encontrado" do lead inexistente.
+    if (!(await canAccessLead(ctx, me, lead))) return notFound;
 
     const [conversations, tasks, documents] = await Promise.all([
       ctx.db.query("conversations").withIndex("by_lead", (q) => q.eq("leadId", args.leadId)).take(100),
@@ -561,6 +644,7 @@ export const moveLeadToStage = mutation({
     if (!lead) throw new Error("Lead not found");
 
     const userMember = await requireAuth(ctx, lead.organizationId);
+    await assertLeadAccess(ctx, userMember, lead);
     const newStage = await ctx.db.get(args.stageId);
     if (!newStage || newStage.organizationId !== lead.organizationId) {
       throw new Error("Estágio não encontrado");
@@ -599,6 +683,9 @@ export const assignLead = mutation({
     if (!lead) throw new Error("Lead not found");
 
     const userMember = await requireAuth(ctx, lead.organizationId);
+    // Carteira por responsável: só lead da carteira, e só para ele mesmo ou sem responsável.
+    const scope = await loadMemberScope(ctx, userMember);
+    if (!(await canSeeLeadDoc(ctx, scope, lead))) throw new ConvexError(LEAD_NOT_FOUND);
 
     const oldAssignedTo = lead.assignedTo;
     const now = Date.now();
@@ -607,6 +694,7 @@ export const assignLead = mutation({
     // removido depois: o painel ainda o lista como atual, e clicar nele não
     // pode virar erro "removido".
     if (args.assignedTo === lead.assignedTo) return null;
+    assertScopedAssignee(scope, args.assignedTo);
 
     // Responsável tem que ser da MESMA org do lead (senão a notificação levava
     // o título do lead para fora) e não pode ter sido removido.
@@ -711,6 +799,7 @@ export const updateLeadQualification = mutation({
     if (!lead) throw new Error("Lead not found");
 
     const userMember = await requireAuth(ctx, lead.organizationId);
+    await assertLeadAccess(ctx, userMember, lead);
 
     const now = Date.now();
 
@@ -787,11 +876,18 @@ export const addLeadDocument = mutation({
     if (!lead) throw new Error("Lead não encontrado");
 
     const userMember = await requirePermission(ctx, lead.organizationId, "leads", "edit_own");
+    const scope = await loadMemberScope(ctx, userMember);
+    if (!(await canSeeLeadDoc(ctx, scope, lead))) throw new ConvexError(LEAD_NOT_FOUND);
 
     const now = Date.now();
 
     const file = await ctx.db.get(args.fileId);
-    if (!file) throw new Error("Arquivo não encontrado");
+    // O arquivo tem de ser da org do lead; o membro restrito só anexa arquivo que ele mesmo
+    // enviou ou que já é deste lead (senão o anexo viraria leitura do arquivo de outra carteira).
+    if (!file || file.organizationId !== lead.organizationId) throw new Error("Arquivo não encontrado");
+    if (!scope.all && file.uploadedBy !== scope.memberId && file.leadId !== lead._id) {
+      throw new Error("Arquivo não encontrado");
+    }
 
     const docId = await ctx.db.insert("leadDocuments", {
       organizationId: lead.organizationId,
@@ -856,6 +952,7 @@ export const removeLeadDocument = mutation({
     if (!lead) throw new Error("Lead não encontrado");
 
     const userMember = await requirePermission(ctx, lead.organizationId, "leads", "edit_own");
+    await assertLeadAccess(ctx, userMember, lead);
 
     const now = Date.now();
 
@@ -1031,10 +1128,17 @@ export const internalEnsureLeadForContact = internalMutation({
     organizationId: v.id("organizations"),
     contactId: v.id("contacts"),
     title: v.optional(v.string()),
+    /** Número por onde a mensagem entra (carteira por responsável: lead por número). */
+    channelConfigId: v.optional(v.id("channelConfigs")),
   },
   returns: v.id("leads"),
-  handler: async (ctx, args) => {
-    return await ensureLeadForContact(ctx, args);
+  handler: async (ctx, { channelConfigId, ...args }) => {
+    const config = channelConfigId ? await ctx.db.get(channelConfigId) : null;
+    const portfolioChannel =
+      config && config.organizationId === args.organizationId
+        ? { _id: config._id, ownerMemberIds: config.ownerMemberIds }
+        : undefined;
+    return await ensureLeadForContact(ctx, { ...args, portfolioChannel });
   },
 });
 
@@ -1460,11 +1564,14 @@ export const bulkMoveLeads = mutation({
 
     const now = Date.now();
     let moved = 0;
+    const scope = await loadMemberScope(ctx, userMember);
 
     for (const leadId of args.leadIds) {
       const lead = await ctx.db.get(leadId);
       // Skip leads that don't belong to the org or aren't on the stage's board
       if (!lead || lead.organizationId !== args.organizationId) continue;
+      // Carteira por responsável: fora da carteira = pulado, como o lead de outra org.
+      if (!(await canSeeLeadDoc(ctx, scope, lead))) continue;
       if (lead.boardId !== newStage.boardId) continue;
       if (lead.stageId === args.stageId) continue;
 
@@ -1498,6 +1605,10 @@ export const bulkAssignLeads = mutation({
   handler: async (ctx, args) => {
     const userMember = await requirePermission(ctx, args.organizationId, "leads", "edit_own");
 
+    // Carteira por responsável: o restrito só atribui a ele mesmo ou tira o responsável.
+    const scope = await loadMemberScope(ctx, userMember);
+    assertScopedAssignee(scope, args.assignedTo);
+
     const now = Date.now();
     const newAssignee = args.assignedTo
       ? await assertAssignableMember(ctx, args.organizationId, args.assignedTo)
@@ -1507,6 +1618,7 @@ export const bulkAssignLeads = mutation({
     for (const leadId of args.leadIds) {
       const lead = await ctx.db.get(leadId);
       if (!lead || lead.organizationId !== args.organizationId) continue;
+      if (!(await canSeeLeadDoc(ctx, scope, lead))) continue;
       if (lead.assignedTo === args.assignedTo) continue;
 
       const oldAssignedTo = lead.assignedTo;
@@ -1573,11 +1685,13 @@ export const bulkAddTags = mutation({
     const userMember = await requirePermission(ctx, args.organizationId, "leads", "edit_own");
 
     const now = Date.now();
+    const scope = await loadMemberScope(ctx, userMember);
     let updated = 0;
 
     for (const leadId of args.leadIds) {
       const lead = await ctx.db.get(leadId);
       if (!lead || lead.organizationId !== args.organizationId) continue;
+      if (!(await canSeeLeadDoc(ctx, scope, lead))) continue;
 
       const existing = lead.tags ?? [];
       const merged = Array.from(new Set([...existing, ...args.tags]));
@@ -1631,12 +1745,14 @@ export const bulkRemoveTags = mutation({
     const userMember = await requirePermission(ctx, args.organizationId, "leads", "edit_own");
 
     const now = Date.now();
+    const scope = await loadMemberScope(ctx, userMember);
     const removeSet = new Set(args.tags);
     let updated = 0;
 
     for (const leadId of args.leadIds) {
       const lead = await ctx.db.get(leadId);
       if (!lead || lead.organizationId !== args.organizationId) continue;
+      if (!(await canSeeLeadDoc(ctx, scope, lead))) continue;
 
       const existing = lead.tags ?? [];
       const filtered = existing.filter((t) => !removeSet.has(t));
@@ -1690,11 +1806,13 @@ export const bulkArchiveLeads = mutation({
     const userMember = await requirePermission(ctx, args.organizationId, "leads", "edit_own");
 
     const now = Date.now();
+    const scope = await loadMemberScope(ctx, userMember);
     let updated = 0;
 
     for (const leadId of args.leadIds) {
       const lead = await ctx.db.get(leadId);
       if (!lead || lead.organizationId !== args.organizationId) continue;
+      if (!(await canSeeLeadDoc(ctx, scope, lead))) continue;
 
       // Núcleo compartilhado com a porta do tipo de contato (lib/leadArchive.ts):
       // patch, follow-ups cancelados, audit, activity e webhook.

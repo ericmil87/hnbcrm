@@ -9,6 +9,34 @@ import { LAYOUT_FIELD_TYPES } from "./lib/formFieldTypes";
 import { appUrl as resolveAppUrl } from "./lib/appUrl";
 import { applyFirstTouchToLead, buildAttributionFromInput, sanitizeAttributionInput } from "./lib/leadAttribution";
 import { scheduleWebhookEvent } from "./lib/webhookDispatch";
+import { loadMemberScope } from "./lib/memberScopeDb";
+import type { QueryCtx } from "./_generated/server";
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Carteira por responsável: as respostas de formulário trazem os dados completos do cliente (e o
+ * IP) de leads de todas as carteiras; o membro restrito recebe listas vazias e contagens zeradas
+ * no mesmo formato. Também barra o `formId` de outra org (antes só a org do argumento era checada).
+ * `true` = pode ler.
+ */
+async function canReadSubmissions(
+  ctx: QueryCtx,
+  args: { formId: Id<"forms">; organizationId: Id<"organizations"> },
+): Promise<boolean> {
+  const me = await requireAuth(ctx, args.organizationId);
+  const form = await ctx.db.get(args.formId);
+  if (!form || form.organizationId !== args.organizationId) return false;
+  return (await loadMemberScope(ctx, me)).all;
+}
+
+function emptyDailySubmissions(now: number): { date: string; count: number }[] {
+  const out: { date: string; count: number }[] = [];
+  for (let i = 29; i >= 0; i--) {
+    out.push({ date: new Date(now - (i + 1) * DAY_MS).toISOString().split("T")[0], count: 0 });
+  }
+  return out;
+}
 
 // ── Phase 6: Server-side validation helper ──
 
@@ -533,7 +561,7 @@ export const getFormSubmissions = query({
   },
   returns: v.any(),
   handler: async (ctx, args) => {
-    await requireAuth(ctx, args.organizationId);
+    if (!(await canReadSubmissions(ctx, args))) return [];
 
     const limit = args.limit ?? 50;
 
@@ -557,7 +585,7 @@ export const getFormSubmissionsPaginated = query({
   },
   returns: v.any(),
   handler: async (ctx, args) => {
-    await requireAuth(ctx, args.organizationId);
+    if (!(await canReadSubmissions(ctx, args))) return { page: [], isDone: true, continueCursor: "" };
 
     if (args.status) {
       return await ctx.db
@@ -586,7 +614,9 @@ export const getFormStats = query({
   },
   returns: v.any(),
   handler: async (ctx, args) => {
-    await requireAuth(ctx, args.organizationId);
+    if (!(await canReadSubmissions(ctx, args))) {
+      return { total: 0, processed: 0, spam: 0, error: 0, last7Days: 0, last30Days: 0 };
+    }
 
     const submissions = await ctx.db
       .query("formSubmissions")
@@ -616,7 +646,14 @@ export const getFormAnalytics = query({
   },
   returns: v.any(),
   handler: async (ctx, args) => {
-    await requireAuth(ctx, args.organizationId);
+    if (!(await canReadSubmissions(ctx, args))) {
+      return {
+        total: 0, processed: 0, spam: 0, error: 0,
+        last7Days: 0, last30Days: 0, spamRate: 0,
+        dailySubmissions: emptyDailySubmissions(args.now),
+        utmSources: [], utmMediums: [], utmCampaigns: [], utmContents: [], utmTerms: [],
+      };
+    }
 
     const submissions = await ctx.db
       .query("formSubmissions")

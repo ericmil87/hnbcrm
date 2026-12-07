@@ -20,6 +20,14 @@ import { appUrl as resolveAppUrl } from "./lib/appUrl";
 import { scheduleWebhookEvent } from "./lib/webhookDispatch";
 import { maybeScheduleHandoffCardsUpdate } from "./lib/telegramRelay";
 import { assertAiAllowedForLead } from "./lib/contactRelationGuard";
+import {
+  canAccessConversation,
+  canSeeConversationId,
+  canSeeLeadDoc,
+  canSeeLeadId,
+  loadMemberScope,
+} from "./lib/memberScopeDb";
+import type { MemberScope } from "./lib/memberScope";
 
 const APP_URL = () => resolveAppUrl();
 
@@ -753,6 +761,32 @@ async function enrichHandoffs(ctx: QueryCtx, handoffs: Doc<"handoffs">[]) {
   return enriched;
 }
 
+/**
+ * Carteira por responsável — repasse visível ao membro RESTRITO quando é dirigido a ele, ou o lead
+ * está na carteira dele, ou a conversa está. Ordem das leituras: nenhuma (`toMemberId`) → lead →
+ * conversa. Só nos wrappers públicos: os `*Core` (REST/Telegram/Copiloto) não decidem escopo.
+ */
+async function canSeeHandoff(
+  ctx: { db: QueryCtx["db"] },
+  scope: MemberScope,
+  handoff: Pick<Doc<"handoffs">, "toMemberId" | "leadId" | "conversationId">,
+): Promise<boolean> {
+  if (scope.all) return true;
+  if (handoff.toMemberId !== undefined && handoff.toMemberId === scope.memberId) return true;
+  if (handoff.leadId && (await canSeeLeadId(ctx, scope, handoff.leadId))) return true;
+  return !!handoff.conversationId && (await canSeeConversationId(ctx, scope, handoff.conversationId));
+}
+
+async function filterVisibleHandoffs<H extends Doc<"handoffs">>(
+  ctx: { db: QueryCtx["db"] },
+  scope: MemberScope,
+  handoffs: H[],
+): Promise<H[]> {
+  if (scope.all) return handoffs;
+  const verdicts = await Promise.all(handoffs.map((h) => canSeeHandoff(ctx, scope, h)));
+  return handoffs.filter((_, i) => verdicts[i]);
+}
+
 // Get handoffs for organization
 export const getHandoffs = query({
   args: {
@@ -762,7 +796,8 @@ export const getHandoffs = query({
   },
   returns: v.any(),
   handler: async (ctx, args) => {
-    await requirePermission(ctx, args.organizationId, "inbox", "view_own");
+    const me = await requirePermission(ctx, args.organizationId, "inbox", "view_own");
+    const scope = await loadMemberScope(ctx, me);
 
     let query = ctx.db.query("handoffs").withIndex("by_organization", (q) => q.eq("organizationId", args.organizationId));
 
@@ -773,7 +808,12 @@ export const getHandoffs = query({
     }
 
     // Mais recentes primeiro — a fila mostra o repasse novo no topo.
-    const handoffs = await query.order("desc").take(args.limit ?? 200);
+    const rows = await query.order("desc").take(args.limit ?? 200);
+    // Restrito: filtro DEPOIS de uma leitura limitada da lista da org — aceito só aqui porque é a
+    // janela dos 200 mais recentes de uma tabela pequena e nada invisível sai (o corte é antes do
+    // `enrichHandoffs`, que lê leads/contatos). Limite conhecido: com mais de 200 repasses mais
+    // novos de colegas, o restrito vê uma lista curta (ou vazia).
+    const handoffs = await filterVisibleHandoffs(ctx, scope, rows);
 
     return await enrichHandoffs(ctx, handoffs);
   },
@@ -796,8 +836,11 @@ export const getPendingHandoffCount = query({
       .take(500);
     // D1: `inbox:view_own` não aceita pedido (exige `inbox:reply`): conta só os
     // dirigidos a mim, sem os broadcast.
-    if (seesWholeInbox(me)) return pending.length;
-    return pending.filter((h) => isMyHandoff(h, me._id)).length;
+    const mine = seesWholeInbox(me) ? pending : pending.filter((h) => isMyHandoff(h, me._id));
+    // Carteira: o restrito conta só os visíveis, na mesma janela de 500 (mesmo limite da lista).
+    const scope = await loadMemberScope(ctx, me);
+    if (scope.all) return mine.length;
+    return (await filterVisibleHandoffs(ctx, scope, mine)).length;
   },
 });
 
@@ -814,7 +857,9 @@ export const getPendingHandoffForLead = query({
     if (!lead) return null;
     if (!(await isActiveMemberOf(ctx, lead.organizationId))) return null;
 
-    await requirePermission(ctx, lead.organizationId, "inbox", "view_own");
+    const me = await requirePermission(ctx, lead.organizationId, "inbox", "view_own");
+    // Lead fora da carteira = o mesmo `null` de um lead inexistente.
+    if (!(await canSeeLeadDoc(ctx, await loadMemberScope(ctx, me), lead))) return null;
 
     const handoffs = await ctx.db
       .query("handoffs")
@@ -853,7 +898,9 @@ export const getPendingHandoffForConversation = query({
     const conversation = await ctx.db.get(args.conversationId);
     if (!conversation) return null;
     if (!(await isActiveMemberOf(ctx, conversation.organizationId))) return null;
-    await requirePermission(ctx, conversation.organizationId, "inbox", "view_own");
+    const me = await requirePermission(ctx, conversation.organizationId, "inbox", "view_own");
+    // Conversa fora da carteira = o mesmo `null` de uma conversa inexistente.
+    if (!(await canAccessConversation(ctx, me, conversation))) return null;
 
     const pending = await ctx.db
       .query("handoffs")
@@ -890,6 +937,10 @@ export const requestHandoff = mutation({
     if (!lead) throw new Error("Lead not found");
 
     const userMember = await requireAuth(ctx, lead.organizationId);
+    // Carteira: lead fora dela = o MESMO erro de um lead inexistente (linha acima).
+    if (!(await canSeeLeadDoc(ctx, await loadMemberScope(ctx, userMember), lead))) {
+      throw new Error("Lead not found");
+    }
 
     // onDuplicate "throw": pedido explícito com repasse em aberto é erro visível
     const handoffId = await createHandoffCore(ctx, {
@@ -919,6 +970,10 @@ export const acceptHandoff = mutation({
     if (!handoff) throw new Error("Handoff not found");
 
     const userMember = await requirePermission(ctx, handoff.organizationId, "inbox", "reply");
+    // Carteira: repasse que ele não vê = o MESMO erro de um repasse inexistente.
+    if (!(await canSeeHandoff(ctx, await loadMemberScope(ctx, userMember), handoff))) {
+      throw new Error("Handoff not found");
+    }
 
     const conversationId = await acceptHandoffCore(ctx, {
       handoff,
@@ -948,6 +1003,9 @@ export const rejectHandoff = mutation({
     if (!handoff) throw new Error("Handoff not found");
 
     const userMember = await requirePermission(ctx, handoff.organizationId, "inbox", "reply");
+    if (!(await canSeeHandoff(ctx, await loadMemberScope(ctx, userMember), handoff))) {
+      throw new Error("Handoff not found");
+    }
 
     await rejectHandoffWithInstructionCore(ctx, {
       handoff,

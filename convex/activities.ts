@@ -5,6 +5,7 @@ import { Id } from "./_generated/dataModel";
 import { batchGet } from "./lib/batchGet";
 import { parseCursor, buildCursorFromCreationTime, paginateResults } from "./lib/cursor";
 import { getActiveMembership } from "./lib/auth";
+import { assertLeadAccess, canAccessLead } from "./lib/memberScopeDb";
 
 // Get activities for a lead
 export const getActivities = query({
@@ -23,6 +24,8 @@ export const getActivities = query({
     const userMember = await getActiveMembership(ctx, lead.organizationId, userId);
 
     if (!userMember) throw new Error("Not authorized");
+    // Carteira por responsável: fora da carteira = o mesmo `[]` do lead inexistente.
+    if (!(await canAccessLead(ctx, userMember, lead))) return [];
 
     const activities = await ctx.db
       .query("activities")
@@ -68,6 +71,7 @@ export const createActivity = mutation({
     const userMember = await getActiveMembership(ctx, lead.organizationId, userId);
 
     if (!userMember) throw new Error("Not authorized");
+    await assertLeadAccess(ctx, userMember, lead);
 
     return await ctx.db.insert("activities", {
       organizationId: lead.organizationId,

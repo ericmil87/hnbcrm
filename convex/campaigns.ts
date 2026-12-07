@@ -82,6 +82,7 @@ import {
   transitionRecipient,
 } from "./lib/campaignHooks";
 import { scheduleWebhookEvent } from "./lib/webhookDispatch";
+import { canAccessLead, loadMemberScope } from "./lib/memberScopeDb";
 
 const SNAPSHOT_BATCH_LEADS = 400;
 const MANUAL_CHUNK = 500;
@@ -791,7 +792,13 @@ export const getCampaignRecipientsArgs = {
 export type GetCampaignRecipientsArgs = ObjectType<typeof getCampaignRecipientsArgs> & InternalActorArgs;
 export async function getCampaignRecipientsHandler(ctx: QueryCtx, args: GetCampaignRecipientsArgs) {
     const campaign = await getCampaignInOrg(ctx, args.campaignId);
-    await authorize(ctx, campaign.organizationId, "view", args.actorMemberId);
+    const viewer = await authorize(ctx, campaign.organizationId, "view", args.actorMemberId);
+    // Carteira por responsável (tela, com sessão): a lista traz telefone e nome de clientes de
+    // todas as carteiras; o membro restrito recebe uma página vazia. O caminho REST/MCP
+    // (`actorMemberId`) fica como está até o PR dos wrappers internos.
+    if (args.actorMemberId === undefined && !(await loadMemberScope(ctx, viewer)).all) {
+      return { page: [], isDone: true, continueCursor: "" };
+    }
     const search = args.search?.trim().toLowerCase();
     if (search) {
       // Busca simples: varre até 2000 e filtra (v1)
@@ -843,7 +850,9 @@ export const getCampaignsForLead = query({
   handler: async (ctx, args) => {
     const lead = await ctx.db.get(args.leadId);
     if (!lead) return [];
-    await requirePermission(ctx, lead.organizationId, "campaigns", "view");
+    const me = await requirePermission(ctx, lead.organizationId, "campaigns", "view");
+    // Carteira por responsável: lead fora da carteira = o mesmo `[]` do lead inexistente.
+    if (!(await canAccessLead(ctx, me, lead))) return [];
     const rows = await ctx.db
       .query("campaignRecipients")
       .withIndex("by_lead", (q) => q.eq("leadId", args.leadId))

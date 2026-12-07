@@ -8,6 +8,7 @@ import { paginationOptsValidator } from "convex/server";
 import { query, mutation, QueryCtx, MutationCtx } from "./_generated/server";
 import { Id } from "./_generated/dataModel";
 import { requirePermission } from "./lib/auth";
+import { canAccessContact } from "./lib/memberScopeDb";
 import {
   authorizeCampaigns,
   resolveActorMember,
@@ -79,7 +80,10 @@ export const isContactOptedOut = query({
   handler: async (ctx, args) => {
     const contact = await ctx.db.get(args.contactId);
     if (!contact) return null;
-    await requirePermission(ctx, contact.organizationId, "contacts", "view");
+    const member = await requirePermission(ctx, contact.organizationId, "contacts", "view");
+    // Carteira por responsável: contato fora da carteira = o mesmo `null` de um contato inexistente
+    // (também é o valor de "não está na supressão"; nada do contato do colega é confirmado).
+    if (!(await canAccessContact(ctx, member, contact))) return null;
     const raw = contact.whatsappNumber ?? contact.phone;
     if (!raw) return null;
     const n = normalizeCampaignPhone(raw, await orgDefaultCountry(ctx, contact.organizationId));

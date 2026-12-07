@@ -26,7 +26,13 @@ import { internalMutation, mutation, query, MutationCtx } from "./_generated/ser
 import { internal } from "./_generated/api";
 import { Doc, Id } from "./_generated/dataModel";
 import { requirePermission } from "./lib/auth";
-import { assertConversationAccess, assertConversationIdAccess, canAccessConversation } from "./lib/memberScopeDb";
+import {
+  assertConversationAccess,
+  assertConversationIdAccess,
+  assertTaskAccess,
+  canAccessConversation,
+  canAccessTask,
+} from "./lib/memberScopeDb";
 import { isSessionLostState } from "./lib/channelHealthSignals";
 import { orgAiActive } from "./lib/agentSecurity";
 import { resolveConversationChannelConfig, transportOf } from "./lib/channelResolve";
@@ -793,6 +799,8 @@ export const getForTask = query({
     const task = await ctx.db.get(args.taskId);
     if (!task) return null;
     const member = await requirePermission(ctx, task.organizationId, "tasks", "view_own");
+    // Carteira: tarefa invisível = mesma resposta de "sem follow-up".
+    if (!(await canAccessTask(ctx, member, task))) return null;
     const followUp = await followUpForTask(ctx, args.taskId);
     if (!followUp) return null;
     // Multi-tenant estrito: o follow-up tem de ser da MESMA org da tarefa.
@@ -864,6 +872,8 @@ export const runNow = mutation({
     const member = await requirePermission(ctx, followUp.organizationId, "inbox", "reply");
     const followUpConversation = await ctx.db.get(followUp.conversationId);
     if (followUpConversation) await assertConversationAccess(ctx, member, followUpConversation);
+    const followUpTask = await ctx.db.get(followUp.taskId);
+    if (followUpTask) await assertTaskAccess(ctx, member, followUpTask);
     const org = await ctx.db.get(followUp.organizationId);
     if (!orgAiActive(org)) return { ok: false, reason: "A IA da organização não está ativa" };
     if (isTerminalFollowUp(followUp.status)) {
@@ -897,6 +907,9 @@ export const cancelAuto = mutation({
     if (!followUp) return null;
     const member = await requirePermission(ctx, followUp.organizationId, "tasks", "edit_own");
     await assertConversationIdAccess(ctx, member, followUp.conversationId);
+    // Carteira: desligar a execução automática é mexer na tarefa — precisa vê-la.
+    const followUpTask = await ctx.db.get(followUp.taskId);
+    if (followUpTask) await assertTaskAccess(ctx, member, followUpTask);
     if (isTerminalFollowUp(followUp.status)) return null;
     await resolveFollowUpOutcome(ctx, followUp._id, {
       kind: "canceled",
@@ -920,6 +933,8 @@ export const adoptTask = mutation({
     // Adotar ARMA um envio automático ao cliente — mesmo par de gates do runNow.
     await requirePermission(ctx, task.organizationId, "tasks", "edit_own");
     const member = await requirePermission(ctx, task.organizationId, "inbox", "reply");
+    // Carteira: além da conversa (conferida no core), a própria tarefa precisa estar visível.
+    await assertTaskAccess(ctx, member, task);
     const org = await ctx.db.get(task.organizationId);
     if (!orgAiActive(org)) {
       return { ok: false as const, reason: "A IA da organização não está ativa" };

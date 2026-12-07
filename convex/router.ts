@@ -1459,6 +1459,7 @@ http.route({
         organizationId: apiKeyRecord.organizationId,
         contactId,
         title: body.leadTitle,
+        ...(metaConfigId ? { channelConfigId: metaConfigId } : {}),
       });
 
       // Meta: a janela de 7 dias (`referral` de anúncio) e o `standby` só podem vir da própria Meta

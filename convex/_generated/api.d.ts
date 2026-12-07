@@ -404,6 +404,7 @@ import type * as opsBridgeReparse from "../opsBridgeReparse.js";
 import type * as opsCalendar from "../opsCalendar.js";
 import type * as opsContactAvatar from "../opsContactAvatar.js";
 import type * as opsContactRelation from "../opsContactRelation.js";
+import type * as opsMemberScope from "../opsMemberScope.js";
 import type * as opsMeta from "../opsMeta.js";
 import type * as opsMigration from "../opsMigration.js";
 import type * as opsPromptReplay from "../opsPromptReplay.js";
@@ -870,6 +871,7 @@ declare const fullApi: ApiFromModules<{
   opsCalendar: typeof opsCalendar;
   opsContactAvatar: typeof opsContactAvatar;
   opsContactRelation: typeof opsContactRelation;
+  opsMemberScope: typeof opsMemberScope;
   opsMeta: typeof opsMeta;
   opsMigration: typeof opsMigration;
   opsPromptReplay: typeof opsPromptReplay;

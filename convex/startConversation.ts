@@ -6,7 +6,8 @@
  * Toda conversa 1:1 pendura num lead, então o lead sempre existe ao final;
  * o que é opcional para quem usa é escolher ONDE ele nasce. Contato com lead
  * nesta org → reaproveita o lead (o mesmo critério de `ensureLeadForContact`:
- * o mais recente); lead com conversa de WhatsApp → reaproveita a conversa.
+ * o mais recente; com a carteira por responsável ligada, o lead DO NÚMERO escolhido,
+ * `lib/leadChannel.ts`); lead com conversa de WhatsApp → reaproveita a conversa.
  * Por isso a mutation é idempotente: chamar de novo para o mesmo número só
  * devolve a conversa que já existe (é o que o botão "Abrir conversa" faz).
  *
@@ -40,7 +41,14 @@ import { getModules } from "./lib/orgModules";
 import { Doc, Id } from "./_generated/dataModel";
 import { isMembershipRevoked, requireAuth, requirePermission } from "./lib/auth";
 import { ownsChannel, type MemberScope } from "./lib/memberScope";
-import { canSeeConversationDoc, loadMemberScope } from "./lib/memberScopeDb";
+import { canSeeConversationDoc, canSeeLeadDoc, loadMemberScope } from "./lib/memberScopeDb";
+import {
+  peekLeadForChannel,
+  leadChannelInsertFields,
+  resolveLeadForChannel,
+  type PortfolioChannel,
+} from "./lib/leadChannel";
+import { modulesOf } from "./lib/orgModules";
 import { assertOutboundAllowed } from "./lib/readOnly";
 import { permissionsValidator } from "./schema";
 import { completeLegacyPermissions, hasPermission, resolvePermissions, type Permissions, type Role } from "./lib/permissions";
@@ -175,18 +183,18 @@ async function isOptedOut(ctx: Ctx, organizationId: Id<"organizations">, phone: 
   return false;
 }
 
-/** O mesmo critério de `ensureLeadForContact`: o lead mais recente do contato nesta org. */
-async function findLeadForContact(
+/** Leads do contato nesta org, do mais recente ao mais antigo (a mesma leitura de `ensureLeadForContact`). */
+async function contactLeadsInOrg(
   ctx: Ctx,
   organizationId: Id<"organizations">,
   contactId: Id<"contacts">
-): Promise<Doc<"leads"> | null> {
+): Promise<Doc<"leads">[]> {
   const leads = await ctx.db
     .query("leads")
     .withIndex("by_contact", (q) => q.eq("contactId", contactId))
     .order("desc")
     .take(50);
-  return leads.find((l) => l.organizationId === organizationId) ?? null;
+  return leads.filter((l) => l.organizationId === organizationId);
 }
 
 async function findWhatsappConversation(ctx: Ctx, leadId: Id<"leads">): Promise<Doc<"conversations"> | null> {
@@ -756,12 +764,18 @@ export const previewStartConversation = query({
     contactId: v.optional(v.id("contacts")),
     /** `phone` já veio do gateway (checkWhatsappNumber): não re-normalizar (re-poria o 9). */
     phoneIsCanonical: v.optional(v.boolean()),
+    /**
+     * Carteira por responsável: número escolhido no modal. Com o módulo ligado o lead é POR
+     * número, então a prévia só acerta o lead com ele. Opcional (cliente antigo).
+     */
+    channelConfigId: v.optional(v.id("channelConfigs")),
   },
   returns: previewReturns,
   handler: async (ctx, args) => {
     const member = await requirePermission(ctx, args.organizationId, "inbox", "reply");
     const perms = memberPermissions(member);
-    const defaultCountry = await orgDefaultCountry(ctx, args.organizationId);
+    const org = await ctx.db.get(args.organizationId);
+    const defaultCountry = resolveDefaultCountry(org?.settings);
 
     let contact: Doc<"contacts"> | null = null;
     let phone: string | null = null;
@@ -796,12 +810,38 @@ export const previewStartConversation = query({
       }
     }
 
-    const lead = contact ? await findLeadForContact(ctx, args.organizationId, contact._id) : null;
+    // Carteira por responsável: o lead que a mutation vai usar NESTE número, e nada de um lead que
+    // o restrito não vê (título, funil, etapa e conversa de outro corretor nunca saem daqui).
+    // Módulo desligado: a mesma leitura de sempre (o mais recente), sem leitura extra.
+    const moduleOn = modulesOf(org).memberScope;
+    const scope = await loadMemberScope(ctx, member, org);
+    let lead: Doc<"leads"> | null = null;
+    if (contact) {
+      const contactLeads = await contactLeadsInOrg(ctx, args.organizationId, contact._id);
+      let previewChannel: PortfolioChannel | null = null;
+      if (moduleOn && args.channelConfigId) {
+        const ch = await ctx.db.get(args.channelConfigId);
+        if (ch && ch.organizationId === args.organizationId) {
+          previewChannel = { _id: ch._id, ownerMemberIds: ch.ownerMemberIds };
+        }
+      }
+      if (previewChannel || scope.all) {
+        lead = await peekLeadForChannel(ctx, contactLeads, previewChannel, moduleOn);
+      } else {
+        // Restrito sem o número na prévia (cliente antigo): o primeiro lead que ele vê.
+        for (const l of contactLeads) {
+          if (await canSeeLeadDoc(ctx, scope, l)) {
+            lead = l;
+            break;
+          }
+        }
+      }
+      if (lead && !scope.all && !(await canSeeLeadDoc(ctx, scope, lead))) lead = null;
+    }
     const foundConversation = lead ? await findWhatsappConversation(ctx, lead._id) : null;
-    // Carteira por responsável: conversa que o restrito não vê some da prévia (o início é recusado
-    // no core com START_HIDDEN_CONVERSATION_ERROR). Quem vê tudo: sem leitura extra.
-    const conversation = foundConversation
-      && (await canSeeConversationDoc(ctx, await loadMemberScope(ctx, member), foundConversation, lead))
+    // Conversa que o restrito não vê some da prévia (rede de segurança: o core recusa com
+    // START_HIDDEN_CONVERSATION_ERROR). Quem vê tudo: sem leitura extra.
+    const conversation = foundConversation && (await canSeeConversationDoc(ctx, scope, foundConversation, lead))
       ? foundConversation
       : null;
 
@@ -1156,7 +1196,21 @@ async function startConversationCore(
     if (canonical) await setWhatsappCheck(ctx, contact._id, "verified", now);
 
     // 6. Lead: reaproveita o mais recente; senão cria no funil escolhido.
-    let lead = await findLeadForContact(ctx, args.organizationId, contact._id);
+    //    Carteira por responsável (módulo ligado + sinal de carteira): o lead é o DESTE número
+    //    (lib/leadChannel.ts) — o membro que fala com um cliente de outro corretor ganha o próprio
+    //    lead e a própria conversa, sem ler nem mexer no lead do outro.
+    const portfolioChannel: PortfolioChannel = { _id: channel._id, ownerMemberIds: channel.ownerMemberIds };
+    const contactLeads = await contactLeadsInOrg(ctx, args.organizationId, contact._id);
+    const resolvedLead = await resolveLeadForChannel(ctx, {
+      organizationId: args.organizationId,
+      contactLeads,
+      channel: portfolioChannel,
+    });
+    let lead: Doc<"leads"> | null = resolvedLead.leadId
+      ? resolvedLead.isolate
+        ? await ctx.db.get(resolvedLead.leadId) // pode ter acabado de ser carimbado (adoção)
+        : contactLeads.find((l) => l._id === resolvedLead.leadId) ?? null
+      : null;
     let createdLead = false;
     if (!lead) {
       if (!actor.can("leads", "edit_own")) {
@@ -1177,6 +1231,7 @@ async function startConversationCore(
         boardId: board._id,
         stageId: stage._id,
         assignedTo: member._id,
+        ...leadChannelInsertFields(resolvedLead, portfolioChannel),
         value: 0,
         currency: org?.settings.currency || "USD",
         priority: "medium",
@@ -1223,8 +1278,9 @@ async function startConversationCore(
 
     // 7. Conversa
     const existing = await findWhatsappConversation(ctx, lead._id);
-    // Carteira por responsável: reabrir conversa que o restrito NÃO vê trocaria o número dela para
-    // o dele (e a conversa passaria para a carteira dele). Recusa; a transação desfaz o que veio antes.
+    // Carteira por responsável: com o lead por número a conversa resolvida já é a do número dele.
+    // Rede de segurança: se ainda assim for uma conversa que o restrito NÃO vê (reabrir trocaria o
+    // número dela para o dele), recusa; a transação desfaz o que veio antes.
     if (existing && !(await canSeeConversationDoc(ctx, scope, existing, lead))) {
       throw new ConvexError(START_HIDDEN_CONVERSATION_ERROR);
     }
