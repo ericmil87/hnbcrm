@@ -469,7 +469,7 @@ export const internalGetSetupContext = internalQuery({
       whatsappConnected: v.boolean(),
       attendant: v.union(
         v.null(),
-        v.object({ name: v.string(), mode: v.union(v.literal("suggest"), v.literal("autopilot")) }),
+        v.object({ name: v.string(), mode: v.union(v.literal("suggest"), v.literal("autopilot"), v.literal("classify")) }),
       ),
       ...statusDetailValidator.fields,
     }),

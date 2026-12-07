@@ -2006,7 +2006,7 @@ Two native AI products, opt-in per organization (\`aiConfig.enabled\` defaults t
 - Coach-initiated turns ALWAYS produce a draft for review, even in organizations running autopilot.
 
 ### AI enums
-- Attendant mode: \`suggest\` | \`autopilot\`
+- Attendant mode: \`suggest\` | \`autopilot\` | \`classify\` (only classifies: qualification, temperature, stage; never replies)
 - AI draft status (message metadata): \`pending\` | \`sent\` | \`sent_edited\` | \`discarded\` | \`revised\`
 - Provider mode: \`platform\` | \`byo\`
 

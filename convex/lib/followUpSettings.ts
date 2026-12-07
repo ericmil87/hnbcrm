@@ -88,7 +88,7 @@ function intOr(value: number | undefined, fallback: number, min: number, max: nu
  * têm cap próprio (`DEFAULT_DAILY_CAP_META_MESSAGING`, F3).
  */
 export function resolveFollowUpSettings(
-  profile: { followUps?: FollowUpProfileConfig } | null | undefined,
+  profile: { followUps?: FollowUpProfileConfig; mode?: string } | null | undefined,
   provider: ChannelTransport | null | undefined
 ): FollowUpSettings {
   const cfg = profile?.followUps;
@@ -103,7 +103,9 @@ export function resolveFollowUpSettings(
   const quietEnd = intOr(cfg?.quietEndHour, DEFAULT_QUIET_END_HOUR, 0, 24);
 
   return {
-    mode: cfg?.mode ?? DEFAULT_FOLLOW_UP_MODE,
+    // "Só classificar": a IA não conversa nem executa follow-up (o `fire` escala
+    // para a equipe com `modo_desligado`; a UI mostra "desligado").
+    mode: profile?.mode === "classify" ? "off" : (cfg?.mode ?? DEFAULT_FOLLOW_UP_MODE),
     maxChain: intOr(cfg?.maxChain, DEFAULT_MAX_CHAIN, 1, MAX_CHAIN_LIMIT),
     // Faixa invertida ou vazia gravada por uma versão antiga da UI não pode
     // virar "nunca manda nada" nem "manda de madrugada": volta ao default.

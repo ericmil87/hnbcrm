@@ -39,6 +39,12 @@ export const AI_STATE_REASON_CODES = [
   "humano_respondeu",
   "cliente_falou",
   "lock_perdido",
+  // "Só classificar" (lib/attendantClassify.ts): sem inbound novo desde a última classificação; franquia de
+  // atendimentos IA esgotada (sem repasse); commit de resposta/rascunho recusado em perfil classify; modo trocado no meio da run
+  "sem_novidade",
+  "franquia_esgotada",
+  "modo_so_classificar",
+  "modo_alterado",
   // agente de grupo (groupAgentCore + loadGroupTurnContext)
   "agente_de_grupo_desativado",
   "canal_sem_grupos",

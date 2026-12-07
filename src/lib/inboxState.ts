@@ -45,17 +45,28 @@ export type AiConvState =
       reason: string | null;
       at: number;
       afterLastInbound: boolean;
+      /** "classify" = atendente em "Só classificar" (`getConversationAiState`). */
+      mode?: "classify";
     }
   | null
   | undefined;
 
-export type AiChipInfo = { label: string; tone: "processing" | "waiting" };
+export type AiChipInfo = { label: string; tone: "processing" | "waiting" | "classify" };
 
 // "done" ou item antigo (já superado por uma mensagem inbound mais nova) → sem chip.
 export function aiStateChipInfo(state: AiConvState): AiChipInfo | null {
   if (!state || state.status === "done") return null;
+  const classify = state.mode === "classify";
   if (state.status === "pending" || state.status === "processing") {
-    return { label: "IA preparando resposta…", tone: "processing" };
+    return { label: classify ? "IA classificando…" : "IA preparando resposta…", tone: "processing" };
+  }
+  // "Só classificar": pular é normal (sem novidade, franquia, modo mudou…) e nunca é "em espera";
+  // só uma falha ao classificar merece aviso.
+  if (classify) {
+    if (state.status === "failed" && state.afterLastInbound && state.reason !== CONTACT_RELATION_AI_REASON) {
+      return { label: "IA não conseguiu classificar a última mensagem", tone: "classify" };
+    }
+    return null;
   }
   if ((state.status === "skipped" || state.status === "failed") && state.afterLastInbound) {
     // Contato que não é cliente: o estado é "IA desligada · <Tipo>" (botão da IA e selo), não uma espera.
@@ -557,7 +568,7 @@ export interface AiRowFields {
  */
 export function rowAiMode(row: AiRowFields, now: number): ConversationAiMode | null {
   const mode =
-    row.aiMode === "auto" || row.aiMode === "suggest" || row.aiMode === "off"
+    row.aiMode === "auto" || row.aiMode === "suggest" || row.aiMode === "off" || row.aiMode === "classify"
       ? row.aiMode
       : typeof row.aiAttending === "boolean"
         ? row.aiAttending
@@ -565,7 +576,8 @@ export function rowAiMode(row: AiRowFields, now: number): ConversationAiMode | n
           : "off"
         : null;
   if (mode === null) return null;
-  return mode !== "off" && isAiPaused(row.aiPausedUntil ?? undefined, now) ? "off" : mode;
+  // "Só classificar": a pausa não a derruba (o corretor está na conversa; é para isso que o modo existe).
+  return mode !== "off" && mode !== "classify" && isAiPaused(row.aiPausedUntil ?? undefined, now) ? "off" : mode;
 }
 
 /**

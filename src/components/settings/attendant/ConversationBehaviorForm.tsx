@@ -8,7 +8,7 @@ import {
   type ConfigFormProps,
 } from "@/lib/attendantConfig";
 import { BOT_TAG_MAX_CHARS, DEFAULT_BOT_TAG } from "../../../../convex/lib/botGuard";
-import { NumberField, SwitchRow, WarningNote } from "./fields";
+import { ClassifyNotApplicableNote, NumberField, SwitchRow, WarningNote } from "./fields";
 
 /** Agrupamento de mensagens, limite de respostas seguidas, data/hora e proteção contra robôs. */
 export function ConversationBehaviorForm({
@@ -17,7 +17,11 @@ export function ConversationBehaviorForm({
   disabled,
   errors,
   variant = "panel",
-}: ConfigFormProps<BehaviorForm>) {
+  classify = false,
+}: ConfigFormProps<BehaviorForm> & {
+  /** "Só classificar": limites de resposta e proteção contra robôs não agem (a IA não responde). */
+  classify?: boolean;
+}) {
   const panel = variant === "panel";
   const set = (patch: Partial<BehaviorForm>) => onChange({ ...value, ...patch });
   const warnings = behaviorWarnings(value);
@@ -43,38 +47,42 @@ export function ConversationBehaviorForm({
         <WarningNote messages={warnings.debounce} />
       </div>
 
+      {!classify && (
+        <>
       <div className="space-y-2">
-        <p className="text-[13px] font-medium text-text-secondary">Limite de respostas seguidas</p>
-        {panel && (
-          <p className="text-xs text-text-muted">
-            Para quando o outro lado também é uma automação. Em branco = padrão ({DEFAULT_REPLIES_PER_CONVERSATION} por
-            conversa, {DEFAULT_REPLIES_PER_HOUR} por hora). 0 = sem limite (use só em testes).
-          </p>
-        )}
-        <div className="flex flex-wrap gap-4">
-          <NumberField
-            className="w-40"
-            label="Máx. por conversa"
-            min={0}
-            placeholder={String(DEFAULT_REPLIES_PER_CONVERSATION)}
-            value={value.maxPerConversation}
-            disabled={disabled}
-            error={errors?.maxPerConversation}
-            onChange={(maxPerConversation) => set({ maxPerConversation })}
-          />
-          <NumberField
-            className="w-40"
-            label="Máx. por hora"
-            min={0}
-            placeholder={String(DEFAULT_REPLIES_PER_HOUR)}
-            value={value.maxPerHour}
-            disabled={disabled}
-            error={errors?.maxPerHour}
-            onChange={(maxPerHour) => set({ maxPerHour })}
-          />
+          <p className="text-[13px] font-medium text-text-secondary">Limite de respostas seguidas</p>
+          {panel && (
+            <p className="text-xs text-text-muted">
+              Para quando o outro lado também é uma automação. Em branco = padrão ({DEFAULT_REPLIES_PER_CONVERSATION} por
+              conversa, {DEFAULT_REPLIES_PER_HOUR} por hora). 0 = sem limite (use só em testes).
+            </p>
+          )}
+          <div className="flex flex-wrap gap-4">
+            <NumberField
+              className="w-40"
+              label="Máx. por conversa"
+              min={0}
+              placeholder={String(DEFAULT_REPLIES_PER_CONVERSATION)}
+              value={value.maxPerConversation}
+              disabled={disabled}
+              error={errors?.maxPerConversation}
+              onChange={(maxPerConversation) => set({ maxPerConversation })}
+            />
+            <NumberField
+              className="w-40"
+              label="Máx. por hora"
+              min={0}
+              placeholder={String(DEFAULT_REPLIES_PER_HOUR)}
+              value={value.maxPerHour}
+              disabled={disabled}
+              error={errors?.maxPerHour}
+              onChange={(maxPerHour) => set({ maxPerHour })}
+            />
+          </div>
+          <WarningNote messages={warnings.limits} />
         </div>
-        <WarningNote messages={warnings.limits} />
-      </div>
+        </>
+      )}
 
       <SwitchRow
         title="Informar data e hora atuais à IA"
@@ -88,32 +96,36 @@ export function ConversationBehaviorForm({
         onChange={(includeCurrentDateTime) => set({ includeCurrentDateTime })}
       />
 
+      {classify ? (
+        <ClassifyNotApplicableNote message="Limites de resposta e proteção contra robôs: não se aplicam no modo Só classificar, a IA não responde ao cliente." />
+      ) : (
       <div className="space-y-2">
-        <SwitchRow
-          title="Proteção contra robôs e mensagens automáticas"
-          description={
-            panel
-              ? "Quando o outro lado parece um robô (auto-resposta, boletim, outra IA), a IA para de responder, abre um pedido de ajuda e etiqueta o lead. Ligado por padrão."
-              : undefined
-          }
-          checked={value.botGuardEnabled}
-          disabled={disabled}
-          onChange={(botGuardEnabled) => set({ botGuardEnabled })}
-        />
-        {value.botGuardEnabled && (
-          <NumberField
-            type="text"
-            label="Etiqueta do lead"
-            maxLength={BOT_TAG_MAX_CHARS}
-            placeholder={DEFAULT_BOT_TAG}
-            value={value.botGuardTag}
+          <SwitchRow
+            title="Proteção contra robôs e mensagens automáticas"
+            description={
+              panel
+                ? "Quando o outro lado parece um robô (auto-resposta, boletim, outra IA), a IA para de responder, abre um pedido de ajuda e etiqueta o lead. Ligado por padrão."
+                : undefined
+            }
+            checked={value.botGuardEnabled}
             disabled={disabled}
-            error={errors?.botGuardTag}
-            hint={panel ? "Aplicada ao lead quando a suspeita é registrada: útil para filtrar no funil." : undefined}
-            onChange={(botGuardTag) => set({ botGuardTag })}
+            onChange={(botGuardEnabled) => set({ botGuardEnabled })}
           />
-        )}
-      </div>
+          {value.botGuardEnabled && (
+            <NumberField
+              type="text"
+              label="Etiqueta do lead"
+              maxLength={BOT_TAG_MAX_CHARS}
+              placeholder={DEFAULT_BOT_TAG}
+              value={value.botGuardTag}
+              disabled={disabled}
+              error={errors?.botGuardTag}
+              hint={panel ? "Aplicada ao lead quando a suspeita é registrada: útil para filtrar no funil." : undefined}
+              onChange={(botGuardTag) => set({ botGuardTag })}
+            />
+          )}
+        </div>
+      )}
     </div>
   );
 }

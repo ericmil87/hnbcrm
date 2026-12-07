@@ -60,7 +60,10 @@ export function AiControlMenu({
   const now = Date.now();
   const paused = aiPausedUntil !== undefined && aiPausedUntil > now;
   // Mesma regra da lista (`rowAiMode`); só muda o RÓTULO, as ações seguem as de `paused`.
-  const off = !paused && !!aiMode && rowAiMode({ aiMode, aiPausedUntil }, now) === "off";
+  const rowMode = aiMode ? rowAiMode({ aiMode, aiPausedUntil }, now) : null;
+  // "Só classificar" (da conversa ou do item da fila): a pausa não vale e o estado nunca é "em espera".
+  const classify = rowMode === "classify" || aiState?.mode === "classify";
+  const off = !paused && rowMode === "off";
   const isMobile = useMediaQuery("(max-width: 767px)");
   const [open, setOpen] = useState(false);
   const anchor = useRef<HTMLButtonElement>(null);
@@ -70,9 +73,10 @@ export function AiControlMenu({
   // Contato que não é cliente: vale "IA desligada · <Tipo>", nunca "IA em espera".
   const waiting =
     !offBusinessRelation(relation) &&
+    !classify &&
     aiStateChipInfo(aiState)?.tone === "waiting" &&
     !(paused && aiState?.reason === "ia_pausada");
-  const state = { paused, off, waiting, relation };
+  const state = { paused: paused && !classify, off, waiting, classify, relation };
   const quiet = aiQuiet(state);
   const triggerLabel = aiTriggerLabel(state);
   const [labelMain, labelType] = triggerLabel.split(" · ");

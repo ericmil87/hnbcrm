@@ -7,7 +7,7 @@ export type Attendant = {
   removedAt?: number;
   agentProfile: {
     kind: string;
-    mode: "suggest" | "autopilot";
+    mode: "suggest" | "autopilot" | "classify";
     // Persona/conhecimento NÃO vêm em `listAttendants` (perf): o editor carrega
     // `getAttendantTexts` só quando abre.
     schedule?: { timezone: string; startHour: number; endHour: number; days?: number[] };

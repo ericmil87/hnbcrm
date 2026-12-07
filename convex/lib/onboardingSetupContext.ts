@@ -28,7 +28,7 @@ export type SetupContextInput = {
   };
   /** Estado mascarado do canal WhatsApp (só booleano). */
   whatsappConnected?: boolean;
-  attendant?: { name: string; mode: "suggest" | "autopilot" } | null;
+  attendant?: { name: string; mode: "suggest" | "autopilot" | "classify" } | null;
 };
 
 const STEP_LABELS: Record<string, string> = {
@@ -82,7 +82,8 @@ export function buildSetupContextBlock(status: SetupContextInput): string {
 
   lines.push(`WhatsApp: ${status.whatsappConnected ? "conectado" : "não conectado"}.`);
   if (status.attendant) {
-    const mode = status.attendant.mode === "autopilot" ? "Responder sozinha" : "Sugerir";
+    const mode =
+      status.attendant.mode === "autopilot" ? "Responder sozinha" : status.attendant.mode === "classify" ? "Só classificar" : "Sugerir";
     lines.push(`Atendente: ${maskFreeText(status.attendant.name)} (modo ${mode}).`);
   } else {
     lines.push("Atendente: ainda não criado.");

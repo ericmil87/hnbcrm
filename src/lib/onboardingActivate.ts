@@ -47,6 +47,8 @@ export interface ActivationInput {
   /** A IA já estava ativa (a etapa do aceite não existe). */
   aiActive: boolean;
   overwrite?: boolean;
+  /** Modo do atendente que já existe ("Só classificar" é mantido ao montar sem sobrescrever; nunca vira "Sugerir"). */
+  existingMode?: "classify";
 }
 
 /**
@@ -136,6 +138,12 @@ export async function runActivation(
     set({ step: ["mode", "skipped"], finalMode: "suggest" });
   }
 
+  // Atendente já em "Só classificar" mantido pela montagem: a linha final não pode dizer "Sugerir respostas".
+  // Vale para o atendente mantido E para o atualizado: o servidor preserva `classify` ao regenerar.
+  if (input.existingMode === "classify" && result && result.attendant !== "created" && state.finalMode === "suggest") {
+    set({ finalMode: "classify" });
+  }
+
   set({ complete: true });
   return state;
 }
@@ -156,8 +164,9 @@ export function activateBlockedReason(input: { aiActive: boolean; accepted: bool
 }
 
 /** Linha de sucesso depois de ativada: "IA ativa · Responder sozinha". */
-export function activeLine(mode: FinalAttendantMode | "autopilot" | "suggest" | null | undefined): string {
+export function activeLine(mode: FinalAttendantMode | "autopilot" | "suggest" | "classify" | null | undefined): string {
   if (mode === "autopilot") return "IA ativa · Responder sozinha";
+  if (mode === "classify") return "IA ativa · Só classificar";
   if (mode === "suggest" || mode === "autopilot_failed") return "IA ativa · Sugerir respostas";
   return "IA ativa";
 }

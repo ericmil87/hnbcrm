@@ -65,6 +65,8 @@ export interface AiControlState {
   off: boolean;
   /** IA esperando (chip "em espera"); só muda o rótulo do botão. */
   waiting?: boolean;
+  /** `aiMode` "classify" ("Só classificar"): a IA classifica e nunca responde. */
+  classify?: boolean;
   relation?: ContactRelation | null;
 }
 
@@ -72,6 +74,7 @@ export interface AiControlState {
 export function aiTriggerLabel(s: AiControlState): string {
   const off = offBusinessRelation(s.relation);
   if (off) return `IA desligada · ${CONTACT_RELATION_LABEL[off]}`;
+  if (s.classify) return "IA só classificando";
   if (s.paused) return "IA pausada";
   if (s.off) return "IA desligada";
   if (s.waiting) return "IA em espera";
@@ -82,6 +85,7 @@ export function aiTriggerLabel(s: AiControlState): string {
 export function aiStateLine(s: AiControlState): string {
   const off = offBusinessRelation(s.relation);
   if (off) return `IA desligada · contato ${CONTACT_RELATION_LABEL[off]}`;
+  if (s.classify) return "IA só classificando nesta conversa";
   if (s.paused) return "IA pausada nesta conversa";
   if (s.off) return "IA desligada nesta conversa";
   return "IA ativa nesta conversa";
@@ -119,7 +123,10 @@ export function aiMenuModel(input: AiMenuInput): AiMenuModel {
     return { primary: input.canEditContact ? ["turnLead", "changeType"] : [], secondary: [] };
   }
   const primary: AiMenuItem[] = [];
-  if (input.canReply) {
+  if (input.canReply && input.classify) {
+    // "Só classificar": assumir/devolver não mudam nada na classificação; pedir rascunho segue valendo.
+    if (!input.hasPendingDraft) primary.push("ask");
+  } else if (input.canReply) {
     if (input.paused) primary.push("return");
     else {
       primary.push("assume");

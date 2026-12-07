@@ -1231,11 +1231,11 @@ export const COPILOT_WRITE_TOOLS: AgentToolSpec[] = [
   {
     name: "setAttendantMode",
     description:
-      "PROPÕE trocar o modo do Atendente IA: 'suggest' (prepara rascunhos, a equipe aprova) ou 'autopilot' (responde sozinho). Autopilot só é proposto se as métricas de aceitação permitem; antes disso o usuário precisa fazer na tela.",
+      "PROPÕE trocar o modo do Atendente IA: 'suggest' (prepara rascunhos, a equipe aprova), 'autopilot' (responde sozinho) ou 'classify' (\"Só classificar\": a IA só acompanha, atualiza o lead e move de etapa; nunca responde nem deixa rascunho). Autopilot só é proposto se as métricas de aceitação permitem; antes disso o usuário precisa fazer na tela.",
     parameters: schema(
       {
         attendantName: { type: "string", description: "Nome do Atendente IA (omita se a organização tem só um)" },
-        mode: { type: "string", enum: ["suggest", "autopilot"] },
+        mode: { type: "string", enum: ["suggest", "autopilot", "classify"] },
       },
       ["mode"]
     ),

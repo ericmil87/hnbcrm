@@ -276,7 +276,7 @@ export async function loadHistory(
 export type FocusContextInput = {
   lead?: { title: string; stageName?: string; boardName?: string; value?: number; ownerName?: string };
   channel: string;
-  attendantMode?: "suggest" | "autopilot" | null;
+  attendantMode?: "suggest" | "autopilot" | "classify" | null;
   handoff?: { origin?: string; reason: string };
   teamNotes: string[];
   pendingDraft?: string;

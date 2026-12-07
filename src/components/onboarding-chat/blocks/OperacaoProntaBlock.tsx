@@ -220,7 +220,7 @@ export function OperacaoProntaBlock({ block, ctx }: BlockProps<"operacaoPronta">
     const draftHash = session.draftHash;
     const final = await runActivation(
       INITIAL_ACTIVATION,
-      { mode, aiActive: true },
+      { mode, aiActive: true, existingMode: attendant?.agentProfile?.mode === "classify" ? "classify" : undefined },
       buildActivationDeps({
         organizationId,
         sessionId,

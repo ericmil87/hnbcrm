@@ -10,7 +10,7 @@ interface AiStatusChipProps {
 }
 
 /**
- * Chip "IA preparando resposta…" / "IA em espera: motivo". Some quando o item
+ * Chip "IA preparando resposta…" / "IA classificando…" / "IA em espera: motivo". Some quando o item
  * da fila terminou ou já foi superado por uma mensagem mais nova.
  */
 export function AiStatusChip({ state, paused = false, className }: AiStatusChipProps) {
@@ -22,9 +22,7 @@ export function AiStatusChip({ state, paused = false, className }: AiStatusChipP
       data-tone={info.tone}
       className={cn(
         "inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium",
-        info.tone === "processing"
-          ? "bg-brand-500/10 text-brand-400"
-          : "bg-surface-overlay text-text-muted",
+        info.tone === "processing" ? "bg-brand-500/10 text-brand-400" : "bg-surface-overlay text-text-muted",
         className
       )}
     >

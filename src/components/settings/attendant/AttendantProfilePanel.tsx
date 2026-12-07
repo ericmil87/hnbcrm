@@ -1,5 +1,6 @@
 import { SectionCard } from "@/components/ui/SectionCard";
 import {
+  isClassifyMode,
   knowledgeFromTexts,
   knowledgeToPatch,
   personaFromTexts,
@@ -11,6 +12,7 @@ import {
 import { VOCAB } from "@/lib/vocab";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { AttendantHoursForm } from "./AttendantHoursForm";
+import { ClassifyNotApplicableNote } from "./fields";
 import { AttendantKnowledgeForm } from "./AttendantKnowledgeForm";
 import { AttendantPersonaForm } from "./AttendantPersonaForm";
 import { AttendantPanelFrame, SaveBar, usePanelSave, type ReadyProfileCtx } from "./AttendantPanelFrame";
@@ -52,7 +54,11 @@ function Body({ ctx }: { ctx: ReadyProfileCtx }) {
         />
       </SectionCard>
       <SectionCard title="Horário de atendimento">
-        <AttendantHoursForm value={hours.value} onChange={hours.setValue} disabled={locked || saving} errors={hoursErrors} />
+        {isClassifyMode(ctx.profile.mode) ? (
+          <ClassifyNotApplicableNote message="Não se aplica no modo Só classificar: nada é enviado ao cliente, então o horário não vale." />
+        ) : (
+          <AttendantHoursForm value={hours.value} onChange={hours.setValue} disabled={locked || saving} errors={hoursErrors} />
+        )}
       </SectionCard>
       {guardDialog}
       <SaveBar dirty={dirty} saving={saving} onSave={() => void onSave()} onDiscard={onDiscard} />

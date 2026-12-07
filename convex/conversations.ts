@@ -24,6 +24,8 @@ import {
   applyCampaignGroupReplyHook,
 } from "./lib/campaignHooks";
 import { applyOutboundMessageSideEffects } from "./lib/outboundSideEffects";
+import { maybeScheduleClassifyOnTeamMessage } from "./lib/teamMessageClassify";
+import { isOtherAppEcho } from "./lib/attendantClassify";
 import { scheduleAudioTranscription, schedulePdfRead } from "./lib/mediaEnrichment";
 import { configProvider } from "./channelConfigs";
 import { ChannelTransport, configTransport } from "./lib/channelTransport";
@@ -1752,6 +1754,11 @@ export const sendMessage = mutation({
       await scheduleOutboundDispatch(ctx, conversation, messageId);
     }
 
+    // "Só classificar": a fala HUMANA da equipe também arma o turno (porta única; sai cedo sem escrever).
+    if (userMember.type !== "ai") {
+      await maybeScheduleClassifyOnTeamMessage(ctx, { conversation, messageId, isInternal: args.isInternal });
+    }
+
     // Agenda v2 (C1): confirmação de horário escrita por um HUMANO (gancho; custo zero sem pré-filtro positivo).
     await maybeScheduleConfirmationInterpretation(ctx, { organizationId: conversation.organizationId, conversationId: args.conversationId, messageId, content: args.content, contentType: args.contentType, sentAt: now, now, isInternal: args.isInternal, senderIsAi: userMember.type === "ai", isGroup: conversation.kind === "group", contactRelation: conversation.contactRelation, previous: { direction: conversation.lastMessageDirection, preview: conversation.lastMessagePreview, at: conversation.lastMessagePreviewAt ?? conversation.lastMessageAt } });
 
@@ -1892,6 +1899,8 @@ export const forwardMessage = mutation({
 
     if (notOnWhatsappAcked) await recordNotOnWhatsappAck(ctx, { messageId, member, now });
     await applyOutboundMessageSideEffects(ctx, { conversation: target, member, messageId, now });
+    // "Só classificar": encaminhar a um cliente é fala da equipe (1:1; grupo sai na porta).
+    if (member.type !== "ai") await maybeScheduleClassifyOnTeamMessage(ctx, { conversation: target, messageId });
 
     if (!carriesTranscript) {
       await scheduleAudioTranscription(ctx, {
@@ -2317,6 +2326,12 @@ export async function internalSendMessageCore(
   // Real channel dispatch (paced per conversation); channel gate lives in the port
   if (!args.isInternal) {
     await scheduleOutboundDispatch(ctx, conversation, messageId);
+  }
+
+  // "Só classificar": REST, MCP, Telegram (pessoa) e Copiloto (aprovado) são fala da equipe; o
+  // auto-envio do assistente do Telegram (`telegram_auto`) é automação e não arma o turno.
+  if (teamMember.type !== "ai" && args.via !== "telegram_auto") {
+    await maybeScheduleClassifyOnTeamMessage(ctx, { conversation, messageId, isInternal: args.isInternal });
   }
 
   // Nota de voz do TIME (ou da IA) também é transcrita: o atendente e os
@@ -2758,6 +2773,13 @@ export const internalReceiveDeviceMessage = internalMutation({
         externalId: args.externalId,
       },
     });
+
+    // "Só classificar": fala do corretor pelo aparelho (`fromMe`) arma o turno, exceto histórico
+    // importado (mensagem antiga). A conversa lida acima ainda traz o `lastInboundAt` anterior.
+    // Eco de Instagram/Messenger vindo de outro app (ManyChat, automação do Business Suite) também não.
+    if (args.metadata?.importedFromHistory !== true && !isOtherAppEcho(args.metadata)) {
+      await maybeScheduleClassifyOnTeamMessage(ctx, { conversation, messageId });
+    }
 
     // Áudio gravado no celular: transcrito (histórico importado não — ver lib).
     await scheduleAudioTranscription(ctx, {

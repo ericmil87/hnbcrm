@@ -266,6 +266,11 @@ export function StepAttendant({
           <p className="text-sm text-text-secondary">
             Seu atendente está em {VOCAB.attendant.modeAuto}. Para mudar o modo, use Configurações › {VOCAB.attendant.name}.
           </p>
+        ) : attendant?.agentProfile.mode === "classify" ? (
+          <p className="text-sm text-text-secondary">
+            Seu atendente está em {VOCAB.attendant.modeClassify}: a IA classifica o lead e move de etapa, e quem responde é a
+            equipe. Para mudar o modo, use Configurações › {VOCAB.attendant.name}.
+          </p>
         ) : (
           <p className="text-sm text-text-secondary">
             Em {VOCAB.attendant.modeSuggest}, a IA escreve e sua equipe aprova antes de enviar.

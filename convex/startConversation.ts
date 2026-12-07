@@ -46,6 +46,7 @@ import { configProvider } from "./channelConfigs";
 import { getOrCreateConversation } from "./conversations";
 import { findOrCreateContactByPhone, findContactsByPhoneCandidates } from "./lib/inboundRouting";
 import { applyOutboundMessageSideEffects } from "./lib/outboundSideEffects";
+import { maybeScheduleClassifyOnTeamMessage } from "./lib/teamMessageClassify";
 import { buildAuditDescription } from "./lib/auditDescription";
 import { buildSearchText } from "./lib/searchText";
 import { formatPhoneForDisplay } from "./lib/phone";
@@ -1259,6 +1260,9 @@ async function startConversationCore(
         now,
         activityContent: `Message sent via ${conversation.channel}`,
       });
+      // "Só classificar": primeira mensagem ao REABRIR uma conversa em que o cliente já falou é fala
+      // da equipe (conversa nova não tem `lastInboundAt`: a porta recusa).
+      if (actorType === "human") await maybeScheduleClassifyOnTeamMessage(ctx, { conversation, messageId });
     }
 
     return {

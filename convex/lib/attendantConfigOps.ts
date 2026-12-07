@@ -32,7 +32,7 @@ import { OPENCODE_GO_MODELS, OPENROUTER_ONLY_MODELS, isRetiredModel } from "./ll
 export type ConfigVia = "settings" | "copilot" | "wizard" | "telegram" | "onboarding";
 
 export const agentProfilePatchValidator = v.object({
-  mode: v.optional(v.union(v.literal("suggest"), v.literal("autopilot"))),
+  mode: v.optional(v.union(v.literal("suggest"), v.literal("autopilot"), v.literal("classify"))),
   systemPrompt: v.optional(v.string()),
   knowledge: v.optional(v.string()),
   language: v.optional(v.string()),
@@ -132,13 +132,21 @@ export async function computeAcceptanceMetrics(
   organizationId: Id<"organizations">,
   agentMemberId?: Id<"teamMembers">
 ) {
-  const runs = await ctx.db
+  // Janela das 300 runs mais recentes do atendente. Runs de "Só classificar" (`classify`) não
+  // medem rascunho nenhum e não podem empurrar as sugestões revisadas para fora da janela:
+  // saltam sem entrar na conta (teto de leitura para a varredura não crescer sem limite).
+  const runs: Doc<"agentRuns">[] = [];
+  let scanned = 0;
+  for await (const run of ctx.db
     .query("agentRuns")
     .withIndex("by_organization_and_kind_and_started", (q) =>
       q.eq("organizationId", organizationId).eq("kind", "attendant")
     )
-    .order("desc")
-    .take(300);
+    .order("desc")) {
+    if (++scanned > 2000 || runs.length >= 300) break;
+    if (run.classify === true) continue;
+    runs.push(run);
+  }
   const relevant = agentMemberId ? runs.filter((r) => r.memberId === agentMemberId) : runs;
 
   let pending = 0;
@@ -464,7 +472,9 @@ export async function updateAgentProfileCore(
       ? `Ativou o AUTOPILOT ANTECIPADO do atendente '${agent.name}' — pulou o gate de métricas com aceite de risco`
       : patch.mode === "autopilot"
         ? `Ativou o AUTOPILOT do atendente '${agent.name}'`
-        : `Atualizou o perfil do agente IA '${agent.name}'`,
+        : patch.mode === "classify" && agent.agentProfile.mode !== "classify"
+          ? `Colocou o atendente '${agent.name}' em "Só classificar" (a IA acompanha e classifica, não responde)`
+          : `Atualizou o perfil do agente IA '${agent.name}'`,
     severity: patch.mode === "autopilot" ? "high" : "medium",
     createdAt: now,
   });

@@ -56,6 +56,22 @@ describe("aiStateChipInfo", () => {
     expect(aiStateChipInfo(null)).toBeNull();
     expect(aiStateChipInfo({ status: "done", reason: null, at, afterLastInbound: true })).toBeNull();
   });
+  it("Só classificar: classificando no processamento; pular (sem novidade, franquia…) não é espera", () => {
+    for (const status of ["pending", "processing"]) {
+      expect(aiStateChipInfo({ status, reason: null, at, afterLastInbound: false, mode: "classify" })).toEqual({
+        label: "IA classificando…",
+        tone: "processing",
+      });
+    }
+    for (const reason of ["sem_novidade", "franquia_esgotada", "modo_so_classificar", "modo_alterado"]) {
+      expect(aiStateChipInfo({ status: "skipped", reason, at, afterLastInbound: true, mode: "classify" })).toBeNull();
+    }
+    expect(aiStateChipInfo({ status: "failed", reason: "erro", at, afterLastInbound: true, mode: "classify" })).toEqual({
+      label: "IA não conseguiu classificar a última mensagem",
+      tone: "classify",
+    });
+    expect(aiStateChipInfo({ status: "failed", reason: "erro", at, afterLastInbound: false, mode: "classify" })).toBeNull();
+  });
   it("pending e processing: IA preparando resposta", () => {
     for (const status of ["pending", "processing"]) {
       expect(aiStateChipInfo({ status, reason: null, at, afterLastInbound: false })).toEqual({
@@ -401,6 +417,13 @@ describe("estado da IA na linha", () => {
   it("pausa com prazo (que o servidor não vê) desliga; pausa vencida não", () => {
     expect(rowAiMode({ aiMode: "auto", aiPausedUntil: NOW + 1 }, NOW)).toBe("off");
     expect(rowAiMode({ aiMode: "auto", aiPausedUntil: NOW - 1 }, NOW)).toBe("auto");
+  });
+  it("Só classificar: aparece como classify e a pausa não a derruba", () => {
+    expect(rowAiMode({ aiMode: "classify" }, NOW)).toBe("classify");
+    expect(rowAiMode({ aiMode: "classify", aiPausedUntil: NOW + 1 }, NOW)).toBe("classify");
+  });
+  it("listShowsAi: classify conta como IA atuando", () => {
+    expect(listShowsAi([{ aiMode: "classify", aiAttending: true }], false)).toBe(true);
   });
   it("listShowsAi: org sem IA (tudo off) esconde; IA em alguma linha ou filtro ativo mostra", () => {
     expect(listShowsAi([{ aiMode: "off", aiAttending: false }], false)).toBe(false);

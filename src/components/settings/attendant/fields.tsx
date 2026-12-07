@@ -1,4 +1,5 @@
-import { AlertTriangle } from "lucide-react";
+import { AlertTriangle, Info } from "lucide-react";
+import { CLASSIFY_NOT_APPLICABLE } from "@/lib/attendantConfig";
 import { cn } from "@/lib/utils";
 import { FormField } from "@/components/ui/FormField";
 import { Input } from "@/components/ui/Input";
@@ -44,6 +45,19 @@ export function WarningNote({ messages }: { messages: string[] }) {
   );
 }
 
+/** Aviso único e discreto no lugar de uma seção que não vale em "Só classificar". */
+export function ClassifyNotApplicableNote({ message = CLASSIFY_NOT_APPLICABLE }: { message?: string }) {
+  return (
+    <p
+      role="note"
+      data-testid="classify-not-applicable"
+      className="flex items-start gap-2 rounded-lg bg-surface-sunken p-3 text-xs text-text-secondary"
+    >
+      <Info size={14} className="mt-0.5 shrink-0 text-text-muted" aria-hidden="true" />
+      {message}
+    </p>
+  );
+}
 
 /** Cartão de uma das 3 posições do interruptor de follow-up (molde de `ModeButton` do wizard de grupos). */
 export function FollowUpModeCard({
