@@ -110,7 +110,8 @@ function BookingSheetLoader(props: LoaderProps) {
   const config = useQuery(api.schedulingConfig.getConfig, permitted ? { organizationId: props.organizationId, closuresFrom: today } : "skip");
   const gate = bookingSheetGate({ permissionsLoading: perms.isLoading, canEdit: access.canEdit, config });
   if (gate !== "ready") return <BookingGateNotice gate={gate} canManage={access.canManage} canEnable={perms.can("settings", "manage")} />;
-  const services = (config?.services ?? []).filter((s) => s.active);
+  // Remarcar: o serviço do agendamento entra mesmo arquivado (o servidor deixa a equipe remarcar e buscar horário dele).
+  const services = (config?.services ?? []).filter((s) => s.active || s._id === props.reschedule?.serviceId);
   const resources = (config?.resources ?? []).filter((r) => r.active);
   return (
     <BookingFlow

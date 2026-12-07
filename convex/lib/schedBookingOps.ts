@@ -514,7 +514,8 @@ export async function assertCapacityAndAllocate(
 // Carregador mínimo (tudo que decide é lido AQUI, dentro da mutation)
 // ---------------------------------------------------------------------------
 
-type Problem = "service" | "resource" | "contact" | "requirement";
+/** `service_archived`: o serviço existe na org mas foi arquivado (mensagem própria para a equipe; genérica para IA/link). */
+type Problem = "service" | "service_archived" | "resource" | "contact" | "requirement";
 type Resource = Doc<"schedResources">;
 
 type BookingContext = {
@@ -564,14 +565,26 @@ function toPlanItem(req: ServiceRequirementLite, resource: Resource): PlanItem {
   return { role: req.role, req, resource, units: unitsFor(req, resource), exclusive: req.exclusive === true };
 }
 
+/**
+ * Serviço arquivado: MARCAR NOVO é recusado para todos. Ato sobre agendamento EXISTENTE (`existing`: remarcar, proposta
+ * de remarcação, trocar recurso, fechamento/conflito) usa a definição atual do serviço arquivado (duração, folgas,
+ * requisitos), mas só para a classe `staff`: IA e link recebem a resposta genérica (não remarcam serviço arquivado; a
+ * equipe decide). Arquivar nunca pode prender os futuros do serviço só no "cancelar".
+ */
+function serviceUsable(service: Doc<"schedServices">, origin: SchedOrigin, existing: boolean): boolean {
+  return service.active || (existing && originClass(origin) === "staff");
+}
+
 async function loadContext(
   ctx: MutationCtx,
   args: { organizationId: Id<"organizations">; serviceId: Id<"schedServices">; contactId?: Id<"contacts">; leadId?: Id<"leads">; conversationId?: Id<"conversations"> },
   org: Doc<"organizations">,
-  origin: SchedOrigin
+  origin: SchedOrigin,
+  opts: { existing?: boolean } = {}
 ): Promise<{ ok: true; bc: BookingContext } | { ok: false; problems: Problem[] }> {
   const service = await ctx.db.get(args.serviceId);
-  if (!service || service.organizationId !== args.organizationId || !service.active) return { ok: false, problems: ["service"] };
+  if (!service || service.organizationId !== args.organizationId) return { ok: false, problems: ["service"] };
+  if (!serviceUsable(service, origin, opts.existing === true)) return { ok: false, problems: ["service_archived"] };
   const problems: Problem[] = [];
   let conversation: Doc<"conversations"> | null = null;
   if (args.conversationId) {
@@ -614,9 +627,17 @@ async function loadContext(
   };
 }
 
+/** Equipe tentando MARCAR NOVO com serviço arquivado (IA/link recebem a resposta genérica). */
+export const SERVICE_ARCHIVED_MESSAGE =
+  "Este serviço está arquivado: não dá para marcar horário novo com ele. Os horários já marcados podem ser remarcados ou trocar de sala/profissional; para marcar novos, reative o serviço nas configurações da agenda.";
+
 function problemViolations(problems: Problem[], origin: SchedOrigin): Violation[] {
   const out: Violation[] = [];
   for (const p of new Set(problems)) {
+    if (p === "service_archived") {
+      out.push(blockOrAlways("WRONG_ORG_OR_INACTIVE", origin, SERVICE_ARCHIVED_MESSAGE, { entity: "service", archived: true }));
+      continue;
+    }
     const label = p === "service" ? "serviço" : p === "contact" ? "contato" : "recurso";
     out.push(
       blockOrAlways(
@@ -1384,7 +1405,10 @@ async function prepareAttempt(
       return { done: { kind: "existing", appointment: hit, duplicate: false } };
     }
   }
-  const loaded = await loadContext(ctx, args, org, origin);
+  // Remarcar (porta ou proposta `rescheduleOfId`) é ato sobre agendamento EXISTENTE: serviço arquivado depois vale para a
+  // equipe. A proposta só passa com o MESMO serviço do agendamento alvo (`isValidRescheduleTarget`, logo abaixo).
+  const existing = opts.rescheduledFromId !== undefined || args.rescheduleOfId !== undefined;
+  const loaded = await loadContext(ctx, args, org, origin, { existing });
   if (!loaded.ok) return { done: { kind: "failed", failure: { ok: false, violations: problemViolations(loaded.problems, origin), alternatives: [] } } };
   const bc = loaded.bc;
   if (originClass(origin) === "ai" && bc.settings.ai.book === "off") fail("A marcação pela IA está desligada nesta organização.");
@@ -1912,18 +1936,26 @@ export async function cancelAppointmentCore(
     now?: number;
     /** Interno: chamada em cascata para os irmãos do grupo (não expande de novo). */
     viaParty?: boolean;
+    /**
+     * Interno: cancelamento de LIMPEZA pelo sistema (só `cancelAppointmentsOfDeletedContactCore`). Não exige o módulo
+     * ligado (a exclusão do contato não pode travar com a agenda desligada) e não lança por fuso gravado inválido;
+     * vai na auditoria como `metadata.reasonCode` e bloqueia o Desfazer desse cancelamento.
+     */
+    systemReason?: typeof CONTACT_DELETED_CODE;
   }
 ): Promise<{ lateCancel: boolean }> {
   const now = args.now ?? Date.now();
   assertCancelClass(args.actor, args.byClass);
+  if (args.systemReason !== undefined && args.byClass !== "system") fail("Só o sistema cancela por limpeza.");
   const a = await loadAppointment(ctx, args.appointment, args.actor);
   const partySiblings = args.viaParty ? [] : await pendingPartySiblings(ctx, a);
   // "system" (Desfazer da criação automática) cancela como a equipe; o aviso fica por conta de quem chama.
   const machineClass = args.byClass === "system" ? "staff" : args.byClass;
   const check = checkTransition(a.status, "cancelled", machineClass, now, a.startTime);
   if (!check.ok) return statusError(check.reason);
-  const org = assertOrgModule(await ctx.db.get(a.organizationId));
-  const tz = orgTimezone(org);
+  const orgDoc = await ctx.db.get(a.organizationId);
+  const org = args.systemReason !== undefined ? (orgDoc ?? fail("Organização não encontrada")) : assertOrgModule(orgDoc);
+  const tz = args.systemReason !== undefined ? cleanupTimezone(org) : orgTimezone(org);
   const service = await ctx.db.get(a.serviceId);
   // A equipe registrando "o cliente cancelou" é um fato, não um pedido: a política do serviço não a barra.
   if (args.actor.type !== "human" && (args.byClass === "client" || args.byClass === "ai")) {
@@ -1964,10 +1996,10 @@ export async function cancelAppointmentCore(
     action: "update",
     actor: args.actor,
     severity: "medium",
-    description: `Cancelou o horário ${appointmentLabel(after, tz)}`,
+    description: `Cancelou o horário ${appointmentLabel(after, tz)}${args.systemReason === CONTACT_DELETED_CODE ? " (cliente excluído)" : ""}`,
     before: { ...appointmentSnapshot(a), allocations },
     after: { status: "cancelled" },
-    metadata: { statusChange: true, byClass: args.byClass, lateCancel },
+    metadata: { statusChange: true, byClass: args.byClass, lateCancel, ...(args.systemReason !== undefined ? { reasonCode: args.systemReason } : {}) },
     now,
   });
   await recordAppointmentActivity(ctx, { appointment: after, type: "appointment_changed", content: `Horário cancelado: ${appointmentLabel(after, tz)}`, actor: args.actor, now });
@@ -1976,6 +2008,78 @@ export async function cancelAppointmentCore(
   // Recusar um membro do grupo (inclusive a principal) libera os demais, na mesma transação.
   for (const sib of partySiblings) await cancelAppointmentCore(ctx, { ...args, appointment: sib, viaParty: true });
   return { lateCancel };
+}
+
+// ---------------------------------------------------------------------------
+// Contato excluído (cascata `lib/leadCascade.ts`, `cascadeContactRefs`)
+// ---------------------------------------------------------------------------
+
+/** Motivo de sistema do cancelamento por exclusão do contato (`auditLogs.metadata.reasonCode`). */
+export const CONTACT_DELETED_CODE = "contact_deleted";
+
+/** Fuso só para rótulo/webhook de uma LIMPEZA: fuso gravado inválido não pode travar a exclusão do contato (cai em UTC). */
+function cleanupTimezone(org: Doc<"organizations">): string {
+  try {
+    return orgTimezone(org);
+  } catch {
+    return "UTC";
+  }
+}
+
+/**
+ * O que a exclusão do contato cancela: todo pedido ainda pendente (`pending_approval`, inclusive proposta de remarcação
+ * `rescheduleOfId` e proposta vencida, que ninguém mais tem a quem responder) e todo marcado/confirmado que ainda não
+ * terminou. `checked_in` (em atendimento) e o passado ficam como histórico anônimo.
+ */
+export function cancelsOnContactDeletion(a: Pick<AppointmentDoc, "status" | "endTime">, now: number): boolean {
+  return a.status === "pending_approval" || ((a.status === "scheduled" || a.status === "confirmed") && a.endTime > now);
+}
+
+/** Acompanhantes do grupo (`partyKey`, mesmo início, sem contato próprio) ainda ativos. */
+async function partyCompanionsOf(ctx: MutationCtx, a: AppointmentDoc): Promise<AppointmentDoc[]> {
+  if (!a.partyKey) return [];
+  const out: AppointmentDoc[] = [];
+  for (const status of MOVABLE_STATUSES) {
+    const rows = await ctx.db
+      .query("schedAppointments")
+      .withIndex("by_organization_and_status_and_start", (q) => q.eq("organizationId", a.organizationId).eq("status", status).eq("startTime", a.startTime))
+      .take(100);
+    for (const r of rows) if (r.partyKey === a.partyKey && r._id !== a._id && r.contactId === undefined) out.push(r);
+  }
+  return out;
+}
+
+/**
+ * Contato EXCLUÍDO: cancela pela porta (`cancelAppointmentCore`, ator sistema `job`, `byClass: "system"`, motivo
+ * `contact_deleted`) o agendamento do contato que ainda ocuparia a agenda (`cancelsOnContactDeletion`), solta a
+ * alocação na mesma transação, fecha o conflito aberto e emite auditoria + `appointment.cancelled` pelos efeitos de
+ * sempre. Nenhuma mensagem ao cliente (ele não existe mais). Grupo: os acompanhantes (sem contato próprio, ninguém a
+ * avisar nem a gerir) são cancelados junto e perdem o nome/nota (dado pessoal informado pelo titular).
+ * Quem chama zera os dados pessoais do titular DEPOIS (a cascata). Idempotente: o que já saiu da agenda não é tocado
+ * de novo (nenhum webhook repetido). Org inexistente (purga em andamento): não faz nada. Devolve quantos cancelou.
+ */
+export async function cancelAppointmentsOfDeletedContactCore(
+  ctx: MutationCtx,
+  args: { appointment: AppointmentDoc; now: number }
+): Promise<number> {
+  const a = await ctx.db.get(args.appointment._id);
+  if (!a || !cancelsOnContactDeletion(a, args.now)) return 0;
+  if (!(await ctx.db.get(a.organizationId))) return 0;
+  const actor: SchedActor = { type: "system", via: "job" };
+  // Lidos ANTES: cancelar a pendente já leva os irmãos pendentes (`pendingPartySiblings`).
+  const companions = await partyCompanionsOf(ctx, a);
+  await cancelAppointmentCore(ctx, { appointment: a, actor, byClass: "system", now: args.now, systemReason: CONTACT_DELETED_CODE });
+  let cancelled = 1;
+  for (const c of companions) {
+    const fresh = await ctx.db.get(c._id);
+    if (!fresh) continue;
+    if (isActiveStatus(fresh.status)) {
+      await cancelAppointmentCore(ctx, { appointment: fresh, actor, byClass: "system", now: args.now, viaParty: true, systemReason: CONTACT_DELETED_CODE });
+      cancelled++;
+    }
+    await ctx.db.patch(fresh._id, { guestName: undefined, notes: undefined, cancelReason: undefined });
+  }
+  return cancelled;
 }
 
 // ---------------------------------------------------------------------------
@@ -2518,7 +2622,7 @@ const RANK: Partial<Record<SchedStatus, number>> = { scheduled: 1, confirmed: 2,
 async function previousStatusFromAudit(
   ctx: MutationCtx,
   a: Doc<"schedAppointments">
-): Promise<{ status: SchedStatus; allocations?: AllocationSnapshot[] } | null> {
+): Promise<{ status: SchedStatus; allocations?: AllocationSnapshot[]; reasonCode?: string } | null> {
   const logs = await ctx.db
     .query("auditLogs")
     .withIndex("by_entity", (q) => q.eq("entityType", "schedAppointment").eq("entityId", a._id))
@@ -2530,7 +2634,8 @@ async function previousStatusFromAudit(
     const before = log.changes?.before;
     if (typeof before?.status !== "string") return null;
     const allocations = Array.isArray(before.allocations) ? (before.allocations as AllocationSnapshot[]) : undefined;
-    return { status: before.status as SchedStatus, allocations };
+    const reasonCode = typeof log.metadata?.reasonCode === "string" ? log.metadata.reasonCode : undefined;
+    return { status: before.status as SchedStatus, allocations, ...(reasonCode !== undefined ? { reasonCode } : {}) };
   }
   return null;
 }
@@ -2546,7 +2651,7 @@ export async function peekUndoTargetCore(
 ): Promise<SchedStatus | null> {
   const a = await loadAppointment(ctx, appointment, actor);
   const previous = await previousStatusFromAudit(ctx, a);
-  if (!previous || !canUndo(a.status, previous.status, actorClassOf(actor))) return null;
+  if (!previous || previous.reasonCode === CONTACT_DELETED_CODE || !canUndo(a.status, previous.status, actorClassOf(actor))) return null;
   return previous.status;
 }
 
@@ -2559,6 +2664,8 @@ export async function undoAppointmentStatusCore(
   const previous = await previousStatusFromAudit(ctx, a);
   const target = previous?.status;
   if (!previous || !target || !canUndo(a.status, target, actorClassOf(args.actor))) fail("Não há o que desfazer neste agendamento.");
+  // O cliente foi excluído: reativar deixaria um horário ativo sem cliente segurando a vaga (o motivo do cancelamento).
+  if (previous.reasonCode === CONTACT_DELETED_CODE) fail("Este horário foi cancelado porque o cliente foi excluído: não dá para desfazer. Marque um novo horário se precisar.");
   const org = assertOrgModule(await ctx.db.get(a.organizationId));
   const tz = orgTimezone(org);
   let skipped: RestoreSkip[] = [];
@@ -2765,7 +2872,7 @@ export async function changeResourceCore(
   }
   const origin = originForActor(args.actor);
   const org = assertOrgModule(await ctx.db.get(a.organizationId));
-  const loaded = await loadContext(ctx, { organizationId: a.organizationId, serviceId: a.serviceId }, org, origin);
+  const loaded = await loadContext(ctx, { organizationId: a.organizationId, serviceId: a.serviceId }, org, origin, { existing: true });
   if (!loaded.ok) return { ok: false, violations: problemViolations(loaded.problems, origin), alternatives: [] };
   const bc = loaded.bc;
   const rb = newResourceBook(a.organizationId);
@@ -2912,7 +3019,7 @@ export async function planClosureRelocation(
   const reqs: ServiceRequirementLite[] = [];
   let bc: BookingContext | null = null;
   for (const a of appointments) {
-    const loaded = await loadContext(ctx, { organizationId: a.organizationId, serviceId: a.serviceId }, org, "staff");
+    const loaded = await loadContext(ctx, { organizationId: a.organizationId, serviceId: a.serviceId }, org, "staff", { existing: true });
     if (!loaded.ok) return conflict();
     bc ??= loaded.bc;
     const entry = a.resources.find((r) => r.resourceId === args.closedResourceId && r.allocated)!;
@@ -3069,7 +3176,7 @@ export async function canRestoreOriginalPlacement(
   const entry = a.resources.find((r) => r.resourceId === args.resourceId && !r.allocated);
   if (!entry) return null;
   const org = assertOrgModule(await ctx.db.get(a.organizationId));
-  const loaded = await loadContext(ctx, { organizationId: a.organizationId, serviceId: a.serviceId }, org, "staff");
+  const loaded = await loadContext(ctx, { organizationId: a.organizationId, serviceId: a.serviceId }, org, "staff", { existing: true });
   if (!loaded.ok) return null;
   const bc = loaded.bc;
   const req = bc.service.requirements.find((r) => r.role === entry.role);

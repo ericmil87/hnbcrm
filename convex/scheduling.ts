@@ -898,12 +898,15 @@ export async function findSlotsFor(ctx: QueryCtx, reader: AgendaReader | null, a
   const audience = args.audience ?? "staff";
 
   let ignoreAppointmentId: Id<"schedAppointments"> | undefined;
+  let allowArchivedService = false;
   if (args.rescheduleAppointmentId !== undefined) {
     const appt = await ctx.db.get(args.rescheduleAppointmentId);
     if (!appt || !canSeeAppointment(reader, appt, await ownResourceIds(ctx, reader)) || !ACTIVE.has(appt.status)) {
       return emptyWith("appointment_unavailable");
     }
     ignoreAppointmentId = appt._id;
+    // Remarcar agendamento de serviço arquivado depois: a equipe ainda acha horário (mesma regra da porta de reserva).
+    allowArchivedService = audience === "staff" && appt.organizationId === args.organizationId && appt.serviceId === args.serviceId;
   }
   const res = await searchSlots(ctx, {
     organizationId: args.organizationId,
@@ -914,6 +917,7 @@ export async function findSlotsFor(ctx: QueryCtx, reader: AgendaReader | null, a
     period: args.period,
     resourceIds: args.resourceIds,
     ignoreAppointmentId,
+    ...(allowArchivedService ? { allowArchivedService: true } : {}),
     partySize: args.partySize,
     audience,
     now: args.now,

@@ -547,7 +547,7 @@ async function processUnits(
     try {
       const res = await searchSlots(ctx, {
         organizationId: p.organizationId, serviceId: a.serviceId, variantKey: a.variantKey, fromLocalDate: afterDate,
-        toLocalDate: addLocalDays(afterDate, 6), resourceIds: [resourceId], ignoreAppointmentId: a._id, audience: "staff", now: p.now, limit: 1,
+        toLocalDate: addLocalDays(afterDate, 6), resourceIds: [resourceId], ignoreAppointmentId: a._id, allowArchivedService: true, audience: "staff", now: p.now, limit: 1,
       });
       const slot = res.slots[0];
       if (slot) found = { startTime: slot.startTime, endTime: slot.endTime, resourceIds: slot.resourceIds };

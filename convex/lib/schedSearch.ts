@@ -41,6 +41,12 @@ export type SearchSlotsArgs = {
   resourceIds?: Id<"schedResources">[];
   /** Remarcação: as alocações deste agendamento não contam como ocupação. */
   ignoreAppointmentId?: Id<"schedAppointments">;
+  /**
+   * Remarcação pela EQUIPE de agendamento EXISTENTE cujo serviço foi arquivado depois: busca com a definição atual do
+   * serviço arquivado. Só vale com `ignoreAppointmentId` e audiência `staff`; quem liga confere que o agendamento é da
+   * org, está ativo e é DESTE serviço (`findSlotsFor`). Marcar novo com serviço arquivado continua sem horário.
+   */
+  allowArchivedService?: boolean;
   audience: SlotAudience;
   now: number;
   /** Quantos horários devolver (default `MAX_OFFERS`; `ai`/`public` nunca passam de `MAX_OFFERS`). Até 50. */
@@ -225,7 +231,7 @@ export async function searchSlots(ctx: ReadCtx, args: SearchSlotsArgs): Promise<
   const serviceOk =
     service !== null &&
     service.organizationId === args.organizationId &&
-    service.active &&
+    (service.active || (args.allowArchivedService === true && args.ignoreAppointmentId !== undefined && args.audience === "staff")) &&
     (args.audience !== "ai" || service.aiBookable !== false) &&
     (args.audience !== "public" || service.publicBookable === true);
   if (!serviceOk) return EMPTY(args.now, "rank", "service_unavailable");

@@ -691,7 +691,8 @@ async function resolveStart(
       audience: "staff",
       now: Math.floor(env.now / MINUTE_MS) * MINUTE_MS,
       limit: 50,
-      ...(ignoreAppointmentId ? { ignoreAppointmentId } : {}),
+      // Remarcação (o serviço é o do agendamento): serviço arquivado depois ainda acha horário, como na porta.
+      ...(ignoreAppointmentId ? { ignoreAppointmentId, allowArchivedService: true } : {}),
       ...(resourceIds ? { resourceIds } : {}),
     });
   // A oferta só vale se o horário ainda está livre agora (a mesma busca da tela, no mesmo dia).

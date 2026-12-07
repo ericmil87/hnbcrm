@@ -4,6 +4,11 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 
 ## [Unreleased]
 
+### Agenda: serviço arquivado e cliente excluído
+
+- **Serviço arquivado não prende mais os horários já marcados.** Depois de arquivar um serviço, a equipe continua podendo remarcar os horários futuros dele (a tela de remarcar mostra os horários livres normalmente), trocar a sala ou o profissional, desfazer e resolver conflitos, com a duração, as folgas e as exigências que o serviço tinha ao ser arquivado. Marcar um horário NOVO com serviço arquivado continua bloqueado, agora com a mensagem "Este serviço está arquivado: não dá para marcar horário novo com ele…", que explica como reativar. A IA do atendimento não remarca horário de serviço arquivado (o cliente recebe a resposta de sempre e a equipe decide).
+- **Excluir um cliente libera a agenda dele.** Ao excluir um contato (sozinho ou junto do lead), os horários dele que ainda iam acontecer e os pedidos aguardando aprovação são cancelados automaticamente e a vaga fica livre para outro cliente. Num horário em grupo, os acompanhantes saem junto. Nenhuma mensagem é enviada, porque o cliente não existe mais; o cancelamento aparece no Histórico de alterações como "cliente excluído", sai pelo webhook `appointment.cancelled` e não pode ser desfeito. Os atendimentos que já passaram continuam no histórico, sem o nome nem as anotações do cliente. Excluir só o lead, mantendo o contato, não cancela nada: o horário continua do cliente.
+
 ### Agenda: rotina horária de "sem desfecho"
 
 - **Um agendamento com problema não trava mais os outros.** Se um agendamento específico der erro durante a rotina que marca atendimentos sem desfecho (ou que vence propostas), ele é pulado e registrado, e os demais da conta seguem normalmente; antes, todos da mesma leva ficavam sem marca a cada hora.

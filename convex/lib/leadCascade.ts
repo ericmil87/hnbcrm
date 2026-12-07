@@ -30,10 +30,14 @@ import { resolveEntityNotifications, type ResolveTarget } from "./notificationRe
 import { scheduleWebhookEvent } from "./webhookDispatch";
 import { deleteMetaIdentitiesForContact } from "./metaIdentity";
 import { deleteContactAvatarArtifacts, deleteContactAvatarRows } from "./contactAvatarOps";
+import { cancelAppointmentsOfDeletedContactCore } from "./schedBookingOps";
 
 // Escritas por execução do job. Convex aceita muito mais por transação; o teto
 // baixo mantém cada execução curta e o re-agendamento previsível.
 export const CASCADE_WRITE_BUDGET = 150;
+
+/** Escritas estimadas de um cancelamento pela porta (agendamento, alocações, conflito, auditoria, webhook). */
+const SCHED_CANCEL_WRITE_COST = 8;
 
 const QUEUE_STATUSES = ["pending", "processing", "done", "skipped", "failed"] as const;
 const SCHEDULED_STATUSES = ["pending", "sent", "canceled", "failed"] as const;
@@ -349,7 +353,8 @@ export async function cascadeLeadChildren(
   }
   if (budget.left <= 0) return false;
 
-  // Agenda v2: o agendamento é histórico da operação (agenda, relatório): fica, só perde o vínculo.
+  // Agenda v2: o agendamento é histórico da operação (agenda, relatório): fica, só perde o vínculo. Excluir só o LEAD
+  // não cancela nada: o contato (o cliente) continua existindo e o horário segue dele (o cancelamento é da cascata do CONTATO).
   while (budget.left > 0) {
     const page = await ctx.db
       .query("schedAppointments")
@@ -416,14 +421,20 @@ export async function cascadeContactRefs(
   }
   if (budget.left <= 0) return false;
 
-  // Agenda v2: o agendamento é histórico da operação: fica, sem o vínculo e sem dado pessoal.
+  // Agenda v2: o que ainda ocuparia a agenda (pedido pendente, marcado que não terminou) é CANCELADO pela porta antes
+  // (libera a vaga; auditoria + webhook; nenhuma mensagem: o cliente não existe mais); o resto é histórico da operação:
+  // fica, sem o vínculo e sem dado pessoal. Cada linha tratada sai do índice (perde `contactId`): reexecutar retoma de
+  // onde parou e não cancela duas vezes.
+  const now = Date.now();
   while (budget.left > 0) {
     const page = await ctx.db
       .query("schedAppointments")
       .withIndex("by_contact_and_start", (q) => q.eq("contactId", contactId))
-      .take(Math.min(budget.left, 100));
+      .take(Math.min(budget.left, 50));
     if (page.length === 0) break;
     for (const appointment of page) {
+      if (budget.left <= 0) break;
+      budget.left -= SCHED_CANCEL_WRITE_COST * (await cancelAppointmentsOfDeletedContactCore(ctx, { appointment, now }));
       // LGPD: contato apagado = some a cópia do nome e o texto livre (nota, motivo, acompanhante).
       await ctx.db.patch(appointment._id, {
         contactId: undefined,
