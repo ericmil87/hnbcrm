@@ -114,6 +114,9 @@ export async function addOptOutHandler(ctx: MutationCtx, args: AddOptOutArgs) {
     if (contactId) {
       const contact = await ctx.db.get(contactId);
       if (!contact || contact.organizationId !== args.organizationId) throw new Error("Contato não encontrado");
+      // Carteira por responsável: contato fora da carteira = o mesmo erro de um inexistente (sem isso o
+      // restrito suprimia o telefone do cliente do colega e lia, pela resposta, se ele já estava na lista).
+      if (!(await canAccessContact(ctx, member, contact))) throw new Error("Contato não encontrado");
       phoneRaw = phoneRaw ?? contact.whatsappNumber ?? contact.phone;
     }
     if (!phoneRaw) throw new Error("Informe o telefone ou um contato com telefone");

@@ -224,6 +224,23 @@ const PORT_HELPERS: Record<string, { file: string; reason: string }> = {
   listGroupsHandler: { file: "groupChats.ts", reason: "lista de salas via authorizeGroupsScoped (app e REST)" },
   getGroupHandler: { file: "groupChats.ts", reason: "detalhe da sala via authorizeGroupsScoped + canSeeGroupDoc" },
   setMonitoredHandler: { file: "groupChats.ts", reason: "acompanhar sala via authorizeGroupsScoped + assertGroupVisible" },
+  // PR 2: leads, contatos, tarefas e agenda.
+  scopedAppActor: { file: "lib/calendarCore.ts", reason: "ator do calendário no app com loadMemberScope; os cores filtram eventos/tarefas e conferem lead/contato/tarefa vinculados" },
+  getEventsHandler: { file: "calendar.ts", reason: "getEvents/getEventsWithMeta: scopedAppActor antes de listEventsCore/listTaskItemsCore" },
+  withMemberScope: { file: "lib/schedRead.ts", reason: "leitor da agenda na tela com loadMemberScope (restrito perde view_all; appointmentVisibility pela carteira)" },
+  readerIfOn: { file: "scheduling.ts", reason: "queries da agenda: resolveAgendaReader + withMemberScope" },
+  memberSeesAppointment: { file: "lib/schedRead.ts", reason: "mutations da agenda: loadMemberScope + appointmentVisibility (lead/conversa/contato do agendamento)" },
+  loadVisibleAppointment: { file: "schedulingMutations.ts", reason: "agendamento da org + memberSeesAppointment; invisível = 'Agendamento não encontrado'" },
+  assertEntitiesInScope: { file: "schedulingMutations.ts", reason: "marcar para contato/lead/conversa exige canSee*Id com o escopo do membro" },
+  bookAsStaff: { file: "schedulingMutations.ts", reason: "marcação da tela: assertEntitiesInOrg + assertEntitiesInScope antes do core" },
+  assertCommentTaskAccess: { file: "taskComments.ts", reason: "editar/apagar comentário: assertTaskAccess da tarefa do comentário" },
+  internalStartContext: { file: "startConversation.ts", reason: "query da checagem de número (app): startContextCore" },
+  internalStartContextForMember: { file: "startConversation.ts", reason: "idem, REST/MCP: startContextCore com o membro da chave" },
+  loadStartContext: { file: "startConversation.ts", reason: "action: só lê o contexto por internalStartContext/internalStartContextForMember" },
+  internalStartConversation: { file: "startConversation.ts", reason: "escrita de Nova conversa (app): startConversationCore" },
+  internalStartConversationForMember: { file: "startConversation.ts", reason: "idem, REST/MCP: startConversationCore com o membro da chave" },
+  runStartConversation: { file: "startConversation.ts", reason: "action de Nova conversa: loadStartContext + internalStartConversation/ForMember" },
+  addOptOutHandler: { file: "optOuts.ts", reason: "supressão por contactId (app e REST): canAccessContact; fora da carteira = 'Contato não encontrado'" },
 };
 
 /**
@@ -264,8 +281,22 @@ const EXEMPT: Record<string, string> = {
   "notifications.ts:unreadSummary": "avisos do PRÓPRIO membro, só contagens",
   "notifications.ts:unreadCountsByUser": "avisos do PRÓPRIO usuário por org, só contagens",
   "notifications.ts:markAllRead": "marca como lidos os avisos do PRÓPRIO membro; não devolve dado",
-  "schedulingMutations.ts:rescheduleAppointment": "assertEntitiesInOrg recebe só resourceIds; o ramo de conversationId do helper não roda",
-  "schedulingMutations.ts:reassignResources": "assertEntitiesInOrg recebe só resourceIds; o ramo de conversationId do helper não roda",
+  // PR 2
+  "boards.ts:getBoardDeletionImpact": "só papel admin/manager (veem a org inteira na carteira); devolve contagens",
+  "boards.ts:deleteBoard": "só papel admin/manager (veem a org inteira na carteira); não devolve dado",
+  "boards.ts:deleteStage": "só papel admin/manager; só confere se há lead na etapa para recusar",
+  "onboarding.ts:getOnboardingProgress": "computeShouldShowWizard só pergunta se a org tem algum lead/contato (e só para admin); devolve o progresso do PRÓPRIO membro",
+  "onboarding.ts:getOnboardingStatus": "settings:view; idem, o lead/contato só vira o boolean shouldShowWizard",
+  "onboarding.ts:initOnboardingProgress": "idem: 'a org tem lead/contato' vira só o wizardCompleted do registro do PRÓPRIO membro; devolve o id dele",
+  "onboarding.ts:applyFunnelTemplate": "settings:manage; o core só confere se o board padrão tem lead para decidir trocar; devolve boardId/mode",
+  "onboarding.ts:setupPipelineFromWizard": "só papel admin; só confere se a org tem algum lead para recusar",
+  "onboardingSessions.ts:applyOnboardingDraft": "settings:manage; mesmo core do funil (só confere se o board padrão tem lead); devolve o resumo da aplicação",
+  "onboardingSessions.ts:getEntryOverview": "orgs do próprio usuário; com settings:manage, 'tem algum lead' vira só o boolean configured",
+  "taskLabels.ts:updateLabel": "etiqueta é da org; renomear só reescreve o searchText derivado das tarefas que a usam; não devolve dado de tarefa",
+  "taskLabels.ts:deleteLabel": "tasks:edit_all (agent padrão: edit_own); tira a etiqueta das tarefas que a usam; não devolve dado de tarefa",
+  "taskProjects.ts:updateProject": "tasks:edit_all (agent padrão: edit_own); renomear só reescreve o searchText das tarefas do projeto; não devolve dado",
+  "taskProjects.ts:deleteProject": "tasks:edit_all (agent padrão: edit_own); estrutura do projeto: solta as tarefas do kanban; não devolve dado",
+  "taskProjects.ts:deleteColumn": "tasks:edit_all (agent padrão: edit_own); move as tarefas da coluna para a padrão; não devolve dado",
   "schedulingExceptions.ts:resolveConflict": "a porta da agenda revalida o conversationId GRAVADO no agendamento (só org); nada da conversa volta",
 };
 
@@ -275,8 +306,6 @@ const PENDING_LATER_PR: Record<string, Pending> = {
   "notifications.ts:list": { phase: PR3, reason: "sino devolve título/corpo com nome do contato e prévia; o fan-out (createNotification/inboxRepliers) não aplica a carteira" },
   "campaigns.ts:previewAudience": { phase: PR3, reason: "campaigns:manage (agent padrão: view); lê mensagens das salas de qualquer número para montar o público" },
   "copilot.ts:confirmPendingAction": { phase: PR3, reason: "confirma sendGroupMessage proposto pelo Copiloto em sala de qualquer número; ferramentas de leitura do Copiloto sem carteira" },
-  "schedulingMutations.ts:bookAppointment": { phase: PR3, reason: "aceita conversationId conferido só pela org: liga o agendamento (e o lead derivado) a conversa fora da carteira" },
-  "schedulingMutations.ts:previewBooking": { phase: PR3, reason: "idem, prévia (devolve o contexto montado a partir da conversa)" },
 };
 
 /** Internas que servem um membro, leem conversa/mensagem e ainda não passam pela porta. */
@@ -304,6 +333,39 @@ const PENDING_INTERNAL_PR3: Record<string, string> = {
   "schedulingMutations.ts:internalBookParty": "REST/MCP agendamento em grupo, idem",
   "tasks.ts:internalGetTask": "REST tarefa com o follow-up da IA (conversationId, nota) de qualquer lead (fase PR2)",
   "telegramReports.ts:internalBuildReportData": "relatório /hoje do Telegram montado sobre dados da org sem carteira",
+  // PR 2: leads, contatos, tarefas e agenda pela REST/MCP (ator = membro da API key).
+  "activities.ts:internalGetActivities": "REST linha do tempo de qualquer lead da org",
+  "activities.ts:internalCreateActivity": "REST grava atividade em qualquer lead da org",
+  "calendar.ts:internalGetEvents": "REST eventos com restActor (sem escopo): lead/contato de eventos fora da carteira",
+  "calendar.ts:internalCreateEvent": "REST cria evento ligado a lead/contato/tarefa de qualquer carteira (restActor sem escopo)",
+  "calendar.ts:internalUpdateEvent": "REST edita evento e o religa a lead/contato de qualquer carteira (restActor sem escopo)",
+  "contacts.ts:internalGetContacts": "REST lista de contatos da org inteira",
+  "contacts.ts:internalGetContact": "REST detalhe de qualquer contato da org",
+  "contacts.ts:internalFindOrCreateContact": "REST /inbound/lead (e formulário): devolve o id do contato existente por e-mail/telefone, de qualquer carteira",
+  "contacts.ts:enrichContact": "REST /contacts/enrich grava campos em qualquer contato da org",
+  "contacts.ts:internalGetContactEnrichmentGaps": "REST /contacts/gaps devolve nome e campos vazios de qualquer contato da org",
+  "contacts.ts:internalSearchContacts": "REST busca de contatos na org inteira",
+  "leads.ts:internalGetLeads": "REST lista de leads da org inteira",
+  "leads.ts:internalGetLead": "REST detalhe de qualquer lead da org",
+  "leads.ts:internalCreateLead": "REST cria lead ligado a qualquer contato da org",
+  "leads.ts:internalUpdateLead": "REST edita qualquer lead da org",
+  "leads.ts:internalDeleteLead": "REST exclui qualquer lead da org",
+  "leads.ts:internalMoveLeadToStage": "REST move qualquer lead da org de etapa",
+  "leads.ts:internalAssignLead": "REST reatribui qualquer lead da org",
+  "schedulingRest.ts:internalGetAppointment": "REST detalhe do agendamento com restAgendaReader (sem withMemberScope): view_all vê os de fora da carteira",
+  "taskComments.ts:internalAddComment": "REST comenta em qualquer tarefa da org",
+  "taskComments.ts:internalGetComments": "REST comentários de qualquer tarefa da org",
+  "tasks.ts:internalGetTasks": "REST lista de tarefas da org (lead/contato juntados) sem carteira",
+  "tasks.ts:internalGetMyTasks": "REST tarefas do PRÓPRIO membro, mas junta o lead/contato da tarefa sem conferir a carteira",
+  "tasks.ts:internalGetOverdueTasks": "REST tarefas atrasadas da org inteira",
+  "tasks.ts:internalSearchTasks": "REST busca de tarefas na org inteira",
+  "tasks.ts:internalCreateTask": "REST cria tarefa ligada a lead/contato de qualquer carteira",
+  "tasks.ts:internalUpdateTask": "REST edita qualquer tarefa da org",
+  "tasks.ts:internalCompleteTask": "REST conclui qualquer tarefa da org",
+  "tasks.ts:internalDeleteTask": "REST exclui qualquer tarefa da org",
+  "tasks.ts:internalAssignTask": "REST reatribui qualquer tarefa da org",
+  "tasks.ts:internalSnoozeTask": "REST adia qualquer tarefa da org",
+  "tasks.ts:internalBulkUpdate": "REST edição em lote de tarefas da org",
 };
 
 /** Internas que casam o padrão mas não servem leitura a um membro. */
@@ -320,6 +382,13 @@ const INTERNAL_EXEMPT: Record<string, string> = {
   "schedulingMutations.ts:internalReassignResources": "idem",
   "schedulingRest.ts:internalResolveConflict": "mesmo caminho de resolveConflict (conversationId gravado no agendamento)",
   "telegramCopilot.ts:internalCreateSuggestion": "só insere pendingActions com o conversationId recebido; não lê conversa",
+  // PR 2: captura de lead (site/formulário/ingest), não leitura de carteira.
+  "contacts.ts:internalCreateContact": "REST cria contato NOVO; manualAvatarFields é chamado só com photoFileId (o ramo de contactId do helper não roda)",
+  "formSubmissions.ts:internalProcessSubmission": "formulário público: grava o envio e cria/acha contato e lead; devolve só ids ao visitante",
+  "hnbcrmLeads.ts:internalSubmitContactRequest": "formulário do site público (org interna); devolve só ok/erro de validação",
+  "hnbcrmLeads.ts:internalSubscribeNewsletter": "newsletter do site público (org interna); devolve só ok",
+  "inboundLeadWelcome.ts:internalApplyLeadAttribution": "REST /inbound/lead: primeiro toque no lead que a MESMA requisição acabou de criar; devolve boolean",
+  "metaMessaging.ts:internalContactHasMetaIdentity": "ingest /receive (Meta): boolean 'o contato tem identidade nesta conta'; nada do contato volta",
 };
 
 // ── Avaliação ─────────────────────────────────────────────────────────────────

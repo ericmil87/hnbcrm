@@ -7,6 +7,9 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 ### Carteira por responsável (base)
 
 - **Preparação do módulo "Carteira por responsável".** Cada número conectado passa a poder ter responsáveis (até 5 pessoas). Com o módulo ligado, quem tem o papel de atendente só vê as conversas dos números de que é responsável, as conversas atribuídas a ele e as de leads atribuídos a ele: lista, busca, contadores de não lidas, mensagens, anexos, grupos e publicações programadas em grupo. Administradores e gerentes continuam vendo tudo. O módulo vem desligado e nada muda para as contas que não o ligarem; a tela para ligar e para escolher os responsáveis chega numa próxima etapa.
+- **Leads, funil, contatos, tarefas e agenda entram na carteira.** Com o módulo ligado, o atendente vê no funil só os leads dos números dele (ou atribuídos a ele), só os contatos desses leads ou criados por ele, só as próprias tarefas e as dos leads dele, e só os repasses dirigidos a ele ou das conversas dele. Na agenda, o horário ocupado por outra pessoa aparece como ocupado, sem os dados do cliente.
+- **Cada número tem a sua conversa com o cliente.** Com o módulo ligado, quando o mesmo cliente fala com dois números da empresa, cada número fica com o seu lead e a sua conversa. Antes a conversa mudava de número, o que mostraria o histórico de um atendente ao outro. Administradores e gerentes veem os dois leads do cliente no funil.
+- **A IA continua atendendo.** A carteira é definida pelo número, não pela atribuição do lead: o Atendente IA segue respondendo normalmente nos números com responsável.
 
 ### Atendente IA: modo "Só classificar"
 

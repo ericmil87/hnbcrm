@@ -13,7 +13,7 @@ import { scheduleWebhookEvent } from "./webhookDispatch";
 import { safeTimezone } from "./promptDateTime";
 import { hasPermission, type Permissions } from "./permissions";
 import { isOwnTask, type MemberScope } from "./memberScope";
-import { canSeeContactId, canSeeLeadId, loadMemberScope } from "./memberScopeDb";
+import { canSeeContactId, canSeeLeadId, canSeeTaskDoc, loadMemberScope } from "./memberScopeDb";
 import {
   EVENTS_APP_LIMIT,
   EVENTS_SCAN_CAP,
@@ -147,16 +147,20 @@ async function assertEventVisible(ctx: MutationCtx, actor: CalendarActor, event:
   if (!(await eventVisibility(ctx, actor).sees(event))) fail(EVENT_NOT_FOUND);
 }
 
-/** Restrito: vincular evento a lead/contato exige vê-lo (mesma mensagem de um id inexistente). */
+/** Restrito: vincular evento a lead/contato/tarefa exige vê-lo (mesma mensagem de um id inexistente). */
 async function assertRefsInScope(
   ctx: MutationCtx,
   actor: CalendarActor,
-  refs: { leadId?: Id<"leads">; contactId?: Id<"contacts"> },
+  refs: { leadId?: Id<"leads">; contactId?: Id<"contacts">; taskId?: Id<"tasks"> },
 ): Promise<void> {
   const scope = restrictedScope(actor);
   if (!scope) return;
   if (refs.leadId && !(await canSeeLeadId(ctx, scope, refs.leadId))) fail("Lead não encontrado nesta organização");
   if (refs.contactId && !(await canSeeContactId(ctx, scope, refs.contactId))) fail("Contato não encontrado nesta organização");
+  if (refs.taskId) {
+    const task = await ctx.db.get(refs.taskId);
+    if (!task || !(await canSeeTaskDoc(ctx, scope, task))) fail("Tarefa não encontrada nesta organização");
+  }
 }
 
 /**
