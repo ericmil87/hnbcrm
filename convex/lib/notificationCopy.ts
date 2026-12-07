@@ -83,7 +83,9 @@ export type CopyInput =
   | { type: "plan_canceled" }
   | { type: "plan_refunded"; amountBrl?: string; duplicate?: boolean }
   | { type: "appointment_no_outcome"; count: number; capped?: boolean }
-  | { type: "appointment_pending_approval"; label?: string }
+  | { type: "appointment_pending_approval"; label?: string; /** Primeiro pedido do dia que virou pendente pelo teto diário da IA na org (`ai.maxAiBookingsPerOrgPerDay`). */ dailyCap?: number }
+  // Agenda v2: a IA marcou sozinha (`ai.book: "auto"`). `label` = horário + serviço (sem nome de cliente).
+  | { type: "appointment_ai_booked"; label?: string }
   // Agenda v2 (C1): `whenLabel` já vem no formato "qui, 27/11 às 10:00" (fuso da org).
   | { type: "appointment_created"; contactName?: string; whenLabel: string; inConflict?: boolean; /** Aprovou um pedido que já existia (não criou). */ approved?: boolean }
   | { type: "appointment_suggestion"; kind: "confirmou" | "remarcou" | "cancelou" | "aprovar" | "substituir" | "correcao"; contactName?: string; whenLabel?: string; /** Substituir: o horário do pedido antigo. */ fromLabel?: string };
@@ -518,11 +520,23 @@ export function notificationCopy(input: CopyInput, opts: CopyOptions = {}): Noti
       return { title, body: "Marque como concluído, falta ou cancelado para a agenda ficar em dia." };
     }
     case "appointment_pending_approval":
+      if (input.dailyCap !== undefined) {
+        const n = Math.max(1, Math.floor(input.dailyCap));
+        return {
+          title: `A IA atingiu o teto de ${n} ${n === 1 ? "marcação" : "marcações"} de hoje`,
+          body: `${input.label ? `${input.label}. ` : ""}Até amanhã, os horários que ela marcar aguardam a sua aprovação na fila de pendências da Agenda.`,
+        };
+      }
       return {
         title: "A IA reservou um horário e aguarda você",
         body: input.label
           ? `${input.label}. Aprove, escolha outro horário ou recuse na fila de pendências da Agenda.`
           : "Aprove, escolha outro horário ou recuse na fila de pendências da Agenda.",
+      };
+    case "appointment_ai_booked":
+      return {
+        title: "A IA marcou um horário sozinha",
+        body: `${input.label ? `${input.label}. ` : ""}Já está na Agenda. Se não era para marcar, abra o horário para remarcar ou cancelar.`,
       };
     case "appointment_created": {
       const when = entity(input.whenLabel, "o horário");
@@ -629,4 +643,5 @@ export const COPY_TYPES = [
   "appointment_pending_approval",
   "appointment_created",
   "appointment_suggestion",
+  "appointment_ai_booked",
 ] as const satisfies readonly CopyInput["type"][];

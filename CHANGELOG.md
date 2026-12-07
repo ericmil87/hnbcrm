@@ -4,6 +4,11 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 
 ## [Unreleased]
 
+### Agendamento: aviso quando a IA marca sozinha e teto diário da IA
+
+- **Aviso quando a IA marca sozinha.** Com "a IA marca sozinha" ligado, cada horário que ela marca sem passar pela equipe gera um aviso "A IA marcou um horário sozinha", com o dia, a hora e o serviço (sem o nome do cliente). O aviso vai ao profissional daquele horário e a quem pode editar a Agenda, pelo sino e, conforme a sua preferência, no aparelho e no Telegram. Tocar no aviso abre a conversa em que o cliente escolheu o horário. Horário em grupo gera um aviso só. Marcações feitas pela equipe não geram esse aviso. A preferência é a mesma dos pedidos para aprovar, agora chamada "Agenda: horários da IA e para aprovar".
+- **Teto de horários que a IA marca sozinha por dia.** Novo campo em Configurações › Agendamento › Sugestões e IA: "Teto de horários que a IA marca sozinha por dia (toda a empresa)", com padrão de 20. Passou disso, a IA continua atendendo e registrando os pedidos, mas os próximos do dia aguardam a sua aprovação, como na primeira visita. No primeiro pedido acima do teto, a equipe recebe o aviso "A IA atingiu o teto de N marcações de hoje". O dia segue o fuso da sua conta e a contagem zera à meia-noite. Todo horário que a IA registra no dia entra na contagem, inclusive os cancelados depois. O cliente recebe a mesma resposta de qualquer pedido pendente e não fica sabendo do teto. 0 desliga o teto.
+
 ### Atendente IA: modo "Só classificar"
 
 - **Novo modo: a equipe conversa, a IA só classifica.** Em Configurações › IA, o Atendente IA ganhou uma terceira opção ao lado de "Sugerir respostas" e "Responder sozinha": **Só classificar**. A IA acompanha a conversa, classifica o lead (temperatura quente/morno/frio, qualificação, valor estimado e os campos que você pediu para capturar) e move de etapa no funil. Quem responde ao cliente é a equipe: nesse modo a IA não envia mensagem e não deixa rascunho por conta própria.

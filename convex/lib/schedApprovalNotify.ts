@@ -1,9 +1,17 @@
 /**
- * Agenda v2 (D1): aviso `appointment_pending_approval` quando a IA (ou, no futuro, o link público) registra um
- * horário em `pending_approval`. Destinatários: membros HUMANOS ativos da org com `agenda >= edit` (teto 25), a mesma
- * regra do aviso de conflito. Um aviso por agendamento (sem `coalesce`: cada proposta é uma decisão); grupo (`partyKey`) = UM aviso pela pessoa principal, com "grupo de N pessoas". O sino abre
- * `/app/calendario?pendencias=1` (`notificationTargets`). Sem telefone, e-mail nem nome de cliente no texto.
- * Preferência: flag `agendaApproval` (par do tipo em `PREFERENCE_FLAG`).
+ * Agenda v2: avisos à equipe sobre o que a IA (ou, no futuro, o link público) fez na agenda.
+ *
+ * - `appointment_pending_approval` (D1): horário registrado em `pending_approval`. Um aviso por agendamento (sem
+ *   `coalesce`: cada proposta é uma decisão); grupo (`partyKey`) = UM aviso pela pessoa principal, com "grupo de N
+ *   pessoas". O primeiro pedido do dia que ficou pendente por causa do teto diário da IA na org
+ *   (`ai.maxAiBookingsPerOrgPerDay`) sai com o texto de "teto atingido" (`dailyCap`); os seguintes, com o texto normal.
+ * - `appointment_ai_booked`: a IA marcou SOZINHA (nasceu `scheduled`). Vai também ao profissional do horário
+ *   (recurso-pessoa ligado a membro com ao menos `agenda: view_own`), que entra primeiro na lista.
+ *
+ * Destinatários: membros HUMANOS ativos da org com `agenda >= edit` (teto 25), a mesma regra do aviso de conflito.
+ * O sino abre a fila de pendências / a conversa (`notificationTargets`). Sem telefone, e-mail nem nome de cliente no
+ * texto. Preferência: flag `agendaApproval` (par dos tipos em `PREFERENCE_FLAG`). Como os avisos irmãos (conflito),
+ * não há exclusão por org de demonstração nem por `billing.quiet`: o aviso nasce de um ato real na agenda.
  */
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
@@ -15,31 +23,82 @@ import { appointmentLabel } from "./schedBookingEffects";
 
 const MAX_RECIPIENTS = 25;
 
-export async function notifyPendingApproval(
-  ctx: MutationCtx,
-  args: { appointment: Doc<"schedAppointments">; tz: string; /** Grupo: a pessoa principal avisa UMA vez pelas N pessoas. */ partySize?: number }
-): Promise<number> {
-  const a = args.appointment;
+const activeHuman = (m: Doc<"teamMembers">, orgId: Id<"organizations">) =>
+  m.organizationId === orgId && m.type === "human" && !isMembershipRevoked(m) && !!m.userId;
+const agendaAtLeast = (m: Doc<"teamMembers">, level: "view_own" | "edit") =>
+  hasPermission(resolvePermissions(m.role as Role, m.permissions as Permissions | undefined), "agenda", level);
+
+/** Membros humanos ativos com `agenda >= edit` (teto 25). */
+async function agendaEditors(ctx: MutationCtx, organizationId: Id<"organizations">): Promise<Doc<"teamMembers">[]> {
   const members = await ctx.db
     .query("teamMembers")
-    .withIndex("by_organization_and_type", (q) => q.eq("organizationId", a.organizationId).eq("type", "human"))
+    .withIndex("by_organization_and_type", (q) => q.eq("organizationId", organizationId).eq("type", "human"))
     .take(200);
-  const recipients = members
-    .filter(
-      (m) =>
-        !isMembershipRevoked(m) &&
-        !!m.userId &&
-        hasPermission(resolvePermissions(m.role as Role, m.permissions as Permissions | undefined), "agenda", "edit")
-    )
-    .slice(0, MAX_RECIPIENTS);
-  const label = appointmentLabel(a, args.tz);
-  const copy = notificationCopy({ type: "appointment_pending_approval", label: args.partySize && args.partySize > 1 ? `${label} (grupo de ${args.partySize} pessoas)` : label });
+  return members.filter((m) => activeHuman(m, organizationId) && agendaAtLeast(m, "edit")).slice(0, MAX_RECIPIENTS);
+}
+
+/** Membros ligados aos recursos-pessoa do agendamento (≤ 4 leituras por id). */
+async function professionalsOf(ctx: MutationCtx, a: Doc<"schedAppointments">): Promise<Doc<"teamMembers">[]> {
+  const out: Doc<"teamMembers">[] = [];
+  for (const r of a.resources) {
+    const res = await ctx.db.get(r.resourceId);
+    if (!res || res.organizationId !== a.organizationId || res.kind !== "person" || !res.teamMemberId) continue;
+    const m = await ctx.db.get(res.teamMemberId);
+    if (m && activeHuman(m, a.organizationId) && agendaAtLeast(m, "view_own") && !out.some((x) => x._id === m._id)) out.push(m);
+  }
+  return out;
+}
+
+function partyLabel(a: Doc<"schedAppointments">, tz: string, partySize: number | undefined): string {
+  const label = appointmentLabel(a, tz);
+  return partySize && partySize > 1 ? `${label} (grupo de ${partySize} pessoas)` : label;
+}
+
+export async function notifyPendingApproval(
+  ctx: MutationCtx,
+  args: {
+    appointment: Doc<"schedAppointments">;
+    tz: string;
+    /** Grupo: a pessoa principal avisa UMA vez pelas N pessoas. */
+    partySize?: number;
+    /** Primeiro pedido do dia que ficou pendente pelo teto diário da IA na org: o texto diz que o teto foi atingido. */
+    dailyCap?: number;
+  }
+): Promise<number> {
+  const a = args.appointment;
+  const recipients = await agendaEditors(ctx, a.organizationId);
+  const copy = notificationCopy({ type: "appointment_pending_approval", label: partyLabel(a, args.tz, args.partySize), dailyCap: args.dailyCap });
   let sent = 0;
   for (const m of recipients) {
     const id = await createNotification(ctx, {
       organizationId: a.organizationId,
       memberId: m._id,
       type: "appointment_pending_approval",
+      ...copy,
+      ...(a.conversationId ? { conversationId: a.conversationId as Id<"conversations"> } : {}),
+      data: { appointmentId: a._id, ...(args.dailyCap !== undefined ? { reason: "ai_daily_cap", dailyCap: args.dailyCap } : {}) },
+    });
+    if (id) sent++;
+  }
+  return sent;
+}
+
+/** A IA marcou sozinha: profissional do horário + `agenda >= edit` (teto 25, profissional primeiro). */
+export async function notifyAiBooked(
+  ctx: MutationCtx,
+  args: { appointment: Doc<"schedAppointments">; tz: string; partySize?: number }
+): Promise<number> {
+  const a = args.appointment;
+  const pros = await professionalsOf(ctx, a);
+  const editors = await agendaEditors(ctx, a.organizationId);
+  const recipients = [...pros, ...editors.filter((m) => !pros.some((p) => p._id === m._id))].slice(0, MAX_RECIPIENTS);
+  const copy = notificationCopy({ type: "appointment_ai_booked", label: partyLabel(a, args.tz, args.partySize) });
+  let sent = 0;
+  for (const m of recipients) {
+    const id = await createNotification(ctx, {
+      organizationId: a.organizationId,
+      memberId: m._id,
+      type: "appointment_ai_booked",
       ...copy,
       ...(a.conversationId ? { conversationId: a.conversationId as Id<"conversations"> } : {}),
       data: { appointmentId: a._id },

@@ -40,8 +40,19 @@
  *  Plano de unificação: `lib/schedRead.loadWindow` (A3a) fará as leituras de faixa das QUERIES;
  *  as portas continuam com leitura própria dentro da transação (nunca confiam na query).
  *
- * NOTIFICAÇÕES: os tipos da agenda não existem ainda (guard `notificationTypesParity`); os pontos
- * de chamada estão marcados com `NOTIFY:` para A3c (conflito), A4 (sem desfecho) e D1 (aprovação).
+ * NOTIFICAÇÕES: os pontos de chamada estão marcados com `NOTIFY:` (A3c conflito, A4 sem desfecho, D1 aprovação,
+ * IA marcou sozinha / teto diário da IA).
+ *
+ * TETO DIÁRIO DA IA POR ORG (`ai.maxAiBookingsPerOrgPerDay`, padrão 20, 0 = sem teto): só quando a IA PEDE `scheduled`
+ * e a política deixaria (`auto` + aceite, sem aviso), `countAiBookingsToday` lê `schedAppointments` por
+ * `by_organization_and_origin_and_createdAt` (org, `ai`, `createdAt ≥ início do dia local`) com `take(teto + 1)`, na
+ * MESMA mutation. Conta TODO agendamento de origem `ai` criado hoje (qualquer status, inclusive cancelado e cada pessoa
+ * de um grupo): a conta só sobe, então marcar-e-cancelar não reabre vaga. Contagem ≥ teto = nasce `pending_approval`
+ * (nunca recusa). Custo: ≤ teto + 1 documentos, só no modo `auto`. Corrida: com menos de `teto + 1` linhas o read set
+ * cobre a faixa inteira até o fim do índice, então outra marcação da IA da mesma org que insere no mesmo instante
+ * conflita por OCC e reexecuta (o teto é exato entre marcações concorrentes). Aproximado: o "dia" é o de `now` de cada
+ * mutation (duas marcações dos dois lados da meia-noite local contam em dias diferentes) e baixar o teto no meio do dia
+ * pula o texto de "teto atingido" (ele sai quando a contagem é exatamente igual ao teto).
  */
 import { ConvexError, type Value } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
@@ -69,7 +80,7 @@ import {
   type ServiceRequirementLite,
   unitsFor,
 } from "./schedCandidates";
-import { notifyPendingApproval } from "./schedApprovalNotify";
+import { notifyAiBooked, notifyPendingApproval } from "./schedApprovalNotify";
 import { MAX_RESOURCES_PER_ORG, UNDO_BOOKING_WINDOW_MIN, UNDO_HUMAN_CONFIRM_WINDOW_MIN } from "./schedConstants";
 import { MAX_PARTY_COMPANIONS, MAX_PARTY_SIZE, sharedResourceIds } from "./schedParty";
 import { hasPermission, resolvePermissions, type Permissions, type Role } from "./permissions";
@@ -1027,26 +1038,55 @@ async function hasCompletedVisit(ctx: MutationCtx, bc: BookingContext): Promise<
 }
 
 /**
+ * Marcações de origem `ai` criadas hoje (dia LOCAL da org) na org, lidas até `cap + 1` (ver o cabeçalho: read set e
+ * corrida). Nunca chamada com `cap === 0` (sem teto).
+ */
+async function countAiBookingsToday(ctx: MutationCtx, bc: BookingContext, now: number, cap: number): Promise<number> {
+  const dayStart = dayBounds(localDateOf(now, bc.tz), bc.tz).start;
+  const rows = await ctx.db
+    .query("schedAppointments")
+    .withIndex("by_organization_and_origin_and_createdAt", (q) =>
+      q.eq("organizationId", bc.org._id).eq("origin", "ai").gte("createdAt", dayStart)
+    )
+    .take(cap + 1);
+  return rows.length;
+}
+
+type InitialDecision = {
+  status: "pending_approval" | "scheduled";
+  /** O teto diário da IA na org foi atingido EXATAMENTE agora (1º pedido acima do teto): o aviso diz isso. */
+  dailyCapReached?: number;
+};
+
+/**
  * Estado inicial. IA e link nunca se aprovam sozinhos: link = sempre `pending_approval`; IA só em
- * `auto` com aceite, e mesmo assim primeira visita (`firstVisitNeedsApproval`) e qualquer aviso
- * continuam `pending_approval`, qualquer que seja o `initialStatus` pedido.
+ * `auto` com aceite, e mesmo assim qualquer aviso, o teto diário da IA na org e a primeira visita
+ * (`firstVisitNeedsApproval`) continuam `pending_approval`, qualquer que seja o `initialStatus` pedido.
  */
 async function decideInitialStatus(
   ctx: MutationCtx,
   args: BookArgs,
   origin: SchedOrigin,
   bc: BookingContext,
-  violations: Violation[]
-): Promise<"pending_approval" | "scheduled"> {
-  if (args.rescheduleOfId) return "pending_approval";
+  violations: Violation[],
+  now: number
+): Promise<InitialDecision> {
+  const pending: InitialDecision = { status: "pending_approval" };
+  if (args.rescheduleOfId) return pending;
   const cls = originClass(origin);
-  if (cls === "staff") return args.initialStatus ?? "scheduled";
-  if (cls === "public") return "pending_approval";
+  if (cls === "staff") return { status: args.initialStatus ?? "scheduled" };
+  if (cls === "public") return pending;
   const ai = bc.settings.ai;
-  if (args.initialStatus !== "scheduled" || ai.book !== "auto" || ai.autoAck === undefined) return "pending_approval";
-  if (violations.some((v) => v.severity === "warn")) return "pending_approval";
-  if (ai.firstVisitNeedsApproval && !(await hasCompletedVisit(ctx, bc))) return "pending_approval";
-  return "scheduled";
+  if (args.initialStatus !== "scheduled" || ai.book !== "auto" || ai.autoAck === undefined) return pending;
+  if (violations.some((v) => v.severity === "warn")) return pending;
+  // Teto ANTES da primeira visita: o pedido que bate o teto leva o texto de "teto atingido" mesmo se também for 1ª visita.
+  const cap = ai.maxAiBookingsPerOrgPerDay;
+  if (cap > 0) {
+    const today = await countAiBookingsToday(ctx, bc, now, cap);
+    if (today >= cap) return today === cap ? { status: "pending_approval", dailyCapReached: cap } : pending;
+  }
+  if (ai.firstVisitNeedsApproval && !(await hasCompletedVisit(ctx, bc))) return pending;
+  return { status: "scheduled" };
 }
 
 type Placed =
@@ -1060,6 +1100,8 @@ type Placed =
       inConflict: boolean;
       conflictResourceId?: Id<"schedResources">;
       suggestions: Alternative[];
+      /** Ver `InitialDecision.dailyCapReached`. */
+      dailyCapReached?: number;
     }
   | { kind: "failed"; failure: BookFailure };
 
@@ -1372,7 +1414,10 @@ async function placeAppointment(ctx: MutationCtx, args: BookArgs, opts: PlaceOpt
   const warnings = sel.violations.filter((v) => sel.resolution.forced.includes(v.code));
   if (args.mode === "preview") return { kind: "preview", plan: planPreview(att.items, att.origin), warnings };
 
-  const status = opts.forceStatus ?? (await decideInitialStatus(ctx, args, att.origin, att.bc, sel.violations));
+  const decision: InitialDecision = opts.forceStatus
+    ? { status: opts.forceStatus }
+    : await decideInitialStatus(ctx, args, att.origin, att.bc, sel.violations, now);
+  const status = decision.status;
   const placed = await insertAndAllocate(att, sel, status);
   if (!placed.ok) {
     return failWith(att, [blockOrAlways("CAPACITY_EXCEEDED", att.origin, "A capacidade do recurso já foi atingida nesse horário.", { resourceId: placed.resourceId })]);
@@ -1390,7 +1435,7 @@ async function placeAppointment(ctx: MutationCtx, args: BookArgs, opts: PlaceOpt
     });
   }
   const appointment = (await ctx.db.get(appointmentId))!;
-  return { kind: "placed", appointment, bc: att.bc, warnings, inConflict, conflictResourceId: skipped[0], suggestions };
+  return { kind: "placed", appointment, bc: att.bc, warnings, inConflict, conflictResourceId: skipped[0], suggestions, dailyCapReached: decision.dailyCapReached };
 }
 
 /** Efeitos do agendamento novo (audit, activity, webhook, conflito, etapa do funil). */
@@ -1410,7 +1455,7 @@ async function finalizeBooking(
     now: number;
     reschedule?: { previous: Doc<"schedAppointments"> };
     auditMetadata?: Record<string, string | number | boolean>;
-    /** Grupo: tamanho (só a pessoa principal avisa a equipe, uma vez). Acompanhante: `skipPendingNotice`. */
+    /** Grupo: tamanho (só a pessoa principal avisa a equipe, uma vez). Acompanhante: `skipPendingNotice` (vale para os dois avisos da IA). */
     partySize?: number;
     skipPendingNotice?: boolean;
   }
@@ -1450,10 +1495,14 @@ async function finalizeBooking(
     tz: bc.tz,
     previousAppointmentId: p.reschedule?.previous._id,
   });
-  // NOTIFY (D1): `appointment_pending_approval` quando status === "pending_approval" e origem IA/link.
-  // (C1) `appointment_created` quando origem human_message.
+  // NOTIFY (D1): `appointment_pending_approval` quando status === "pending_approval" e origem IA/link (com o texto de
+  // "teto atingido" no 1º pedido acima do teto diário da IA). `appointment_ai_booked` quando a IA marcou sozinha
+  // (`scheduled`). (C1) `appointment_created` quando origem human_message (em `schedInterpretOps`).
   if (a.status === "pending_approval" && (a.origin === "ai" || a.origin === "public") && !p.skipPendingNotice) {
-    await notifyPendingApproval(ctx, { appointment: a, tz: bc.tz, partySize: p.partySize });
+    await notifyPendingApproval(ctx, { appointment: a, tz: bc.tz, partySize: p.partySize, dailyCap: placed.dailyCapReached });
+  }
+  if (a.status === "scheduled" && a.origin === "ai" && !p.reschedule && !p.skipPendingNotice) {
+    await notifyAiBooked(ctx, { appointment: a, tz: bc.tz, partySize: p.partySize });
   }
   if (placed.inConflict) {
     await ctx.db.insert(
@@ -1619,7 +1668,10 @@ export async function bookPartyCore(
       if (plan) attempt = { ...member, resourceIds: plan };
       else if (shared.length > 0) attempt = { ...member, resourceIds: shared };
     }
-    const placed = await placeAppointment(ctx, attempt, {}, now);
+    // O grupo nasce num estado só: os acompanhantes seguem o da pessoa principal (a política da IA, o teto diário e a
+    // primeira visita são decididos UMA vez, por ela; acompanhante sem contato não vira "primeira visita" à parte).
+    const lead = placedList[0]?.appointment.status;
+    const placed = await placeAppointment(ctx, attempt, index > 0 && lead && (lead === "scheduled" || lead === "pending_approval") ? { forceStatus: lead } : {}, now);
     if (index === 0 && placed.kind === "existing" && placed.duplicate) {
       // A pessoa principal já tem esse horário: é o mesmo pedido de grupo repetido, sem acompanhantes duplicados.
       return { ok: true, appointmentIds: [placed.appointment._id], duplicate: true };

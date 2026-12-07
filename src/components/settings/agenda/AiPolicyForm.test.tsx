@@ -8,7 +8,7 @@ const base = (ack = false): AutomationForm =>
   automationFromSettings({
     gridMinutes: 30, minNoticeMin: 120, maxAdvanceDays: 60,
     smart: { mode: "rank", weights: { adjacency: 40, deadGap: 50, openNewResource: 20, earlyFirst: 10, balance: 0, preference: 30 }, minOffer: 3 },
-    ai: { consult: true, book: "propose", reschedule: "propose", cancel: "handoff", firstVisitNeedsApproval: true, maxAiBookingsPerContactPerDay: 2, ...(ack ? { autoAck: { by: "m", at: 1 } } : {}) },
+    ai: { consult: true, book: "propose", reschedule: "propose", cancel: "handoff", firstVisitNeedsApproval: true, maxAiBookingsPerContactPerDay: 2, maxAiBookingsPerOrgPerDay: 20, ...(ack ? { autoAck: { by: "m", at: 1 } } : {}) },
     humanConfirm: { mode: "auto" },
   } as unknown as SettingsView)!;
 

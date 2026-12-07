@@ -85,6 +85,8 @@ export const PREFERENCE_FLAG: Record<NotificationType, string> = {
   // Agenda v2 (C1)
   appointment_created: "agendaActivity",
   appointment_suggestion: "agendaApproval",
+  // Agenda v2: a IA marcou sozinha. Mesmo flag dos outros avisos de horário da IA (informativo, não acionável).
+  appointment_ai_booked: "agendaApproval",
 };
 
 /** `eventType` de e-mail que compartilha o flag de outro evento. */
@@ -119,6 +121,9 @@ export const ACTIONABLE_TYPES: readonly NotificationType[] = [
   "appointment_pending_approval",
   // Agenda v2 (C1): alguém precisa tocar para marcar
   "appointment_suggestion",
+  // Agenda v2: a IA marcou sozinha; o profissional e a equipe conferem o horário (e remarcam/cancelam se não era para marcar).
+  // Mesmo flag (`agendaApproval`) que já era acionável: só acrescenta o push.
+  "appointment_ai_booked",
 ];
 export const ACTIONABLE_FLAGS: readonly string[] = Array.from(
   new Set(ACTIONABLE_TYPES.map((t) => PREFERENCE_FLAG[t]))

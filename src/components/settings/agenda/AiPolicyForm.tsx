@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/Input";
 import { Switch } from "@/components/ui/Switch";
 import { applyWizardAiChoice, autoAckText, type AiLevel, type AutomationForm, type HumanConfirmMode } from "@/lib/agendaAutomation";
 import { VOCAB } from "@/lib/vocab";
+import { MAX_AI_BOOKINGS_PER_ORG_PER_DAY_LIMIT } from "../../../../convex/lib/schedSettingsDefaults";
 
 type AutoField = "book" | "reschedule" | "cancel";
 
@@ -14,7 +15,7 @@ interface AiPolicyFormProps {
   value: AutomationForm;
   onChange: (next: AutomationForm) => void;
   disabled?: boolean;
-  errors?: { maxAiBookingsPerContactPerDay?: string };
+  errors?: { maxAiBookingsPerContactPerDay?: string; maxAiBookingsPerOrgPerDay?: string };
   /** `wizard`: uma escolha só (não mexe / propõe / marca sozinha) e o interruptor das confirmações. */
   variant?: "panel" | "wizard";
   /**
@@ -175,6 +176,14 @@ export function AiPolicyForm({ value, onChange, disabled, errors = {}, variant =
 
           <FormField label="Limite de marcações da IA por cliente, por dia" error={errors.maxAiBookingsPerContactPerDay}>
             {(aria) => <Input {...aria} type="number" inputMode="numeric" min={1} max={50} value={value.maxAiBookingsPerContactPerDay} disabled={disabled} onChange={(e) => set({ maxAiBookingsPerContactPerDay: e.target.value })} />}
+          </FormField>
+
+          <FormField
+            label="Teto de horários que a IA marca sozinha por dia (toda a empresa)"
+            hint="Passou disso, os próximos pedidos do dia aguardam a sua aprovação e você recebe um aviso. 0 = sem teto."
+            error={errors.maxAiBookingsPerOrgPerDay}
+          >
+            {(aria) => <Input {...aria} type="number" inputMode="numeric" min={0} max={MAX_AI_BOOKINGS_PER_ORG_PER_DAY_LIMIT} value={value.maxAiBookingsPerOrgPerDay} disabled={disabled} onChange={(e) => set({ maxAiBookingsPerOrgPerDay: e.target.value })} />}
           </FormField>
         </>
       )}
