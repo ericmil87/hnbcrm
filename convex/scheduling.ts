@@ -513,6 +513,11 @@ const appointmentDetailAppValidator = v.union(
     ...appointmentDetailFields,
     /** Telefone do contato, formatado (`lib/phone.ts`); ausente sem contato, sem número ou sem permissão. */
     contactPhone: v.optional(v.string()),
+    /**
+     * Pedido de grupo (mesmo `partyKey`): algum IRMÃO pendente está sem sala/profissional e sem a marca `no_resource`.
+     * A porta recusa aprovar o grupo inteiro nesse caso ("Resolva o conflito..."); ausente = não é pedido de grupo pendente.
+     */
+    partyNeedsResolve: v.optional(v.boolean()),
   })
 );
 
@@ -522,7 +527,7 @@ export const getAppointment = query({
   handler: async (ctx, args) => {
     const appt = await ctx.db.get(args.appointmentId);
     if (!appt) return null;
-    return await appointmentDetailFor(ctx, await readerIfOn(ctx, appt.organizationId), appt, { includeContactPhone: true });
+    return await appointmentDetailFor(ctx, await readerIfOn(ctx, appt.organizationId), appt, { includeContactPhone: true, includePartyState: true });
   },
 });
 
@@ -531,7 +536,7 @@ export async function appointmentDetailFor(
   ctx: QueryCtx,
   reader: AgendaReader | null,
   appt: Doc<"schedAppointments">,
-  opts?: { includeContactPhone?: boolean }
+  opts?: { includeContactPhone?: boolean; includePartyState?: boolean }
 ) {
   if (!reader) return null;
   const own = await ownResourceIds(ctx, reader);
@@ -544,9 +549,20 @@ export async function appointmentDetailFor(
   // Só o app (`getAppointment`): o REST não declara `contactPhone` e não o devolve.
   const contactPhone =
     opts?.includeContactPhone === true && hasPermission(reader.permissions, "contacts", "view") ? await contactPhoneOf(ctx, appt) : undefined;
+  // Mesma regra da porta (`setAppointmentStatusCore`): aprovar um membro aprova os irmãos PENDENTES do mesmo instante, e
+  // cada um precisa de lugar (ou da marca `no_resource`). Só o app declara o campo (o REST não).
+  let partyNeedsResolve: boolean | undefined;
+  if (opts?.includePartyState === true && appt.partyKey && appt.status === "pending_approval") {
+    const rows = await ctx.db
+      .query("schedAppointments")
+      .withIndex("by_organization_and_status_and_start", (q) => q.eq("organizationId", appt.organizationId).eq("status", "pending_approval").eq("startTime", appt.startTime))
+      .take(300);
+    partyNeedsResolve = rows.some((x) => x.partyKey === appt.partyKey && x._id !== appt._id && x.resources.some((r) => !r.allocated) && x.needsAttention?.code !== "no_resource");
+  }
   return {
     appointment: toAppointmentDetail(appt),
     ...(contactPhone !== undefined ? { contactPhone } : {}),
+    ...(partyNeedsResolve !== undefined ? { partyNeedsResolve } : {}),
     openConflicts: conflicts
       .filter((c) => c.status === "open")
       .map((c) => ({

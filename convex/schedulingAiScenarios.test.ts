@@ -674,6 +674,34 @@ describe("modo sugestão (rascunho): a reserva nunca grava antes do humano aprov
     expect(appts).toHaveLength(1);
     expect(appts[0].status).toBe("scheduled");
   });
+
+  test("auto + teto da IA CHEIO: o rascunho aprovado por uma pessoa (acceptAiDraft) nasce scheduled, sem carimbo nem aviso de 'marcou sozinha'", async () => {
+    const s = await seedAiAgenda(t, { mode: "suggest", ai: { book: "auto", firstVisitNeedsApproval: false, maxAiBookingsPerOrgPerDay: 1 } });
+    await t.run(async (ctx) => {
+      const doc = (await ctx.db.query("schedSettings").first())!;
+      await ctx.db.patch(doc._id, { ai: { ...doc.ai, autoAck: { by: s.adminId, at: Date.now() } } });
+      // O teto do dia já foi gasto: uma marcação que a IA fez SOZINHA hoje (carimbo `aiAutoBooked`).
+      const svc = (await ctx.db.query("schedServices").withIndex("by_organization", (q) => q.eq("organizationId", s.organizationId)).first())!;
+      const start = Date.UTC(2026, 5, 16, 13, 0);
+      await ctx.db.insert("schedAppointments", {
+        organizationId: s.organizationId, serviceId: svc._id, serviceName: svc.name, kind: "normal", startTime: start, endTime: start + 3_600_000,
+        blockStart: start, blockEnd: start + 3_600_000, localDate: "2026-06-16", status: "scheduled", origin: "ai", resources: [],
+        aiAutoBooked: true, statusChangedAt: Date.now(), createdAt: Date.now(), updatedAt: Date.now(),
+      });
+    });
+    stubModel([find("Consulta", "2026-06-15"), offering(), bookFirst, reply("Vou deixar reservado e a equipe confirma em seguida.")]);
+    await turn(s, s.ana, "Quero consulta segunda");
+    await approve(s, (await drafts(s.ana))[0]._id);
+    await turn(s, s.ana, "Pode ser o primeiro");
+    await approve(s, (await pendingDraft(s.ana))._id, [0]);
+    const mine = (await appointments()).filter((a) => a.conversationId === s.ana.conversationId);
+    expect(mine).toHaveLength(1);
+    expect(mine[0].status).toBe("scheduled"); // o que a pessoa aprovou não volta para pendente pelo teto
+    expect(mine[0].aiAutoBooked).toBeUndefined();
+    const notes = await t.run(async (ctx) => (await ctx.db.query("notifications").collect()).filter((n) => n.type === "appointment_ai_booked"));
+    expect(notes).toHaveLength(0);
+    expect((await pendingNotifications()).filter((n) => (n.data as { reason?: string }).reason === "ai_daily_cap")).toHaveLength(0);
+  });
 });
 
 describe("ofertas vigentes: o modelo só usa o que a requisição traz (P1, P1b, P2)", () => {

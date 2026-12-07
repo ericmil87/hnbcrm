@@ -1,4 +1,5 @@
 import { MoreHorizontal } from "lucide-react";
+import { Link } from "react-router";
 import { Button } from "@/components/ui/Button";
 import { Menu, type MenuItem } from "@/components/ui/Menu";
 import { AppointmentStatusChip } from "@/components/agenda/AppointmentStatusChip";
@@ -27,7 +28,7 @@ export interface DetailAppointment extends HistoryInput {
   contactName?: string;
   guestName?: string;
   notes?: string;
-  resources: ReadonlyArray<{ name: string }>;
+  resources: ReadonlyArray<{ name: string; allocated?: boolean }>;
   rescheduleOfId?: string;
   needsAttention?: { code: string };
 }
@@ -52,6 +53,8 @@ export interface AppointmentDetailViewProps {
   onUndoHumanConfirm?: () => void;
   /** "Resolver" no topo, para agendamento com `needsAttention` (sem lugar); ausente = sem o botão. */
   onResolve?: () => void;
+  /** `getAppointment.partyNeedsResolve`: um irmão do pedido de grupo está sem lugar (o servidor recusa aprovar o grupo). */
+  partyNeedsResolve?: boolean;
   /** Telefone do contato já formatado pelo servidor (ausente = sem contato ou sem número). */
   contactPhone?: string;
 }
@@ -72,6 +75,7 @@ export function AppointmentDetailView({
   onUndoHumanConfirm,
   onResolve,
   contactPhone,
+  partyNeedsResolve,
 }: AppointmentDetailViewProps) {
   const expired = isProposalExpired(appt.status, appt.startTime, now, appt.needsAttention?.code);
   const actions = availableActions({
@@ -82,6 +86,8 @@ export function AppointmentDetailView({
     isRescheduleProposal: Boolean(appt.rescheduleOfId),
     needsAttentionCode: appt.needsAttention?.code,
     undoUnavailable,
+    partyNeedsResolve,
+    unallocated: appt.resources.some((r) => r.allocated === false),
   });
   // Proposta que não vale mais (vencida ou falhou ao aprovar): a saída é recusar, então o destaque vai para "Recusar".
   const declineFirst = expired || proposalBroken;
@@ -122,6 +128,14 @@ export function AppointmentDetailView({
       {expired && notice(t.proposalExpired, "alert")}
       {proposalBroken && !expired && notice(t.proposalBroken, "alert")}
       {openConflicts > 0 && notice(t.conflict, "status")}
+      {partyNeedsResolve && appt.status === "pending_approval" && !expired && (
+        <div className="space-y-2">
+          {notice(t.partyNeedsResolve, "status")}
+          <Link to="/app/calendario?pendencias=1" className="inline-flex min-h-11 items-center text-sm font-medium text-brand-600 underline underline-offset-2">
+            {t.partyNeedsResolveLink}
+          </Link>
+        </div>
+      )}
       {onResolve && canEdit && !expired && (appt.needsAttention || openConflicts > 0) && (
         <Button type="button" disabled={busy} onClick={onResolve}>
           {t.resolve}

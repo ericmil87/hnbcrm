@@ -1,4 +1,5 @@
 import { useId } from "react";
+import { AI_AND_LINK_TEXT, CLIENT_SELF_SERVICE_READY } from "@/lib/agendaClientSelfService";
 import { Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { CollapsibleSection } from "@/components/ui/CollapsibleSection";
@@ -200,19 +201,24 @@ export function ServiceFormFields({ value, onChange, errors = {}, disabled, reso
       <section className="space-y-4">
         <p className="text-sm font-medium text-text-primary">Quem pode marcar</p>
         <SwitchRow title="A IA pode oferecer este serviço" description="Ela só marca ou propõe o que estiver ligado aqui." checked={value.aiBookable} disabled={disabled} onChange={(aiBookable) => set({ aiBookable })} />
-        <SwitchRow title="O link público pode oferecer" description="Para clientes marcarem sem falar com a equipe." checked={value.publicBookable} disabled={disabled} onChange={(publicBookable) => set({ publicBookable })} />
-        <SwitchRow title="O cliente pode remarcar" checked={value.clientCanReschedule} disabled={disabled} onChange={(clientCanReschedule) => set({ clientCanReschedule })} />
-        {value.clientCanReschedule && (
-          <NoticeField label="Antecedência para remarcar" value={value.minRescheduleNotice} error={errors.minRescheduleNotice} placeholder="Sem mínimo" disabled={disabled} onChange={(minRescheduleNotice) => set({ minRescheduleNotice })} />
+        {/* Escondidos até existirem o link público e a remarcação pelo cliente; reative com CLIENT_SELF_SERVICE_READY (o valor gravado segue no estado e o patch só manda o que mudou). */}
+        {CLIENT_SELF_SERVICE_READY && (
+          <>
+          <SwitchRow title="O link público pode oferecer" description="Para clientes marcarem sem falar com a equipe." checked={value.publicBookable} disabled={disabled} onChange={(publicBookable) => set({ publicBookable })} />
+          <SwitchRow title="O cliente pode remarcar" checked={value.clientCanReschedule} disabled={disabled} onChange={(clientCanReschedule) => set({ clientCanReschedule })} />
+          {value.clientCanReschedule && (
+            <NoticeField label="Antecedência para remarcar" value={value.minRescheduleNotice} error={errors.minRescheduleNotice} placeholder="Sem mínimo" disabled={disabled} onChange={(minRescheduleNotice) => set({ minRescheduleNotice })} />
+          )}
+          </>
         )}
         <SwitchRow title="O cliente pode cancelar" checked={value.clientCanCancel} disabled={disabled} onChange={(clientCanCancel) => set({ clientCanCancel })} />
       </section>
 
       <CollapsibleSection title="Avançado">
         <div className="space-y-4 pb-3">
-          <NoticeField label="Antecedência mínima para marcar" hint="Vale para a IA e o link público. Em branco = a da agenda." value={value.minNotice} error={errors.minNotice} placeholder="Padrão" disabled={disabled} onChange={(minNotice) => set({ minNotice })} />
+          <NoticeField label="Antecedência mínima para marcar" hint={`Vale para ${AI_AND_LINK_TEXT}. Em branco = a da agenda.`} value={value.minNotice} error={errors.minNotice} placeholder="Padrão" disabled={disabled} onChange={(minNotice) => set({ minNotice })} />
           <NumberInput label="Até quantos dias à frente" hint="Em branco = o da agenda." value={value.maxAdvanceDays} error={errors.maxAdvanceDays} disabled={disabled} onChange={(maxAdvanceDays) => set({ maxAdvanceDays })} />
-          <NumberInput label="Máximo de horários ativos por cliente" hint="Em branco = sem limite para a equipe; a IA e o link usam 1." value={value.maxActivePerContact} error={errors.maxActivePerContact} disabled={disabled} onChange={(maxActivePerContact) => set({ maxActivePerContact })} />
+          <NumberInput label="Máximo de horários ativos por cliente" hint={`Em branco = sem limite para a equipe; ${AI_AND_LINK_TEXT} usam 1.`} value={value.maxActivePerContact} error={errors.maxActivePerContact} disabled={disabled} onChange={(maxActivePerContact) => set({ maxActivePerContact })} />
         </div>
       </CollapsibleSection>
     </div>

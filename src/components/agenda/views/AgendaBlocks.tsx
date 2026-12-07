@@ -234,7 +234,7 @@ export function AppointmentHoverCard({
   onOpen: () => void;
   onDone: () => void;
 }) {
-  const action = quick?.canEdit ? quickStatusAction(a.status, expired) : null;
+  const action = quick?.canEdit ? quickStatusAction(a.status, expired, a) : null;
   const place = placeText(a);
   return (
     <div className="space-y-2 p-3 text-sm">

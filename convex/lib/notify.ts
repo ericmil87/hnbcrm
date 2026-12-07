@@ -50,7 +50,9 @@ export type NotificationType =
   | "appointment_pending_approval"
   // Agenda v2 (C1)
   | "appointment_created"
-  | "appointment_suggestion";
+  | "appointment_suggestion"
+  // Agenda v2: a IA marcou sozinha (nasceu `scheduled`)
+  | "appointment_ai_booked";
 
 // Tipo → flag de preferência: `PREFERENCE_FLAG` mora em `lib/notificationPolicy.ts` (pura).
 
