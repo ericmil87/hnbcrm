@@ -19,7 +19,14 @@ beforeEach(() => {
   vi.useFakeTimers();
   t = convexTest(schema, modules);
 });
-afterEach(() => {
+afterEach(async () => {
+  // Jobs agendados pelas mutações (ex.: efeitos da auditoria) não podem rodar depois do teste.
+  await t.run(async (ctx) => {
+    for (const job of await ctx.db.system.query("_scheduled_functions").collect()) {
+      if (job.state.kind === "pending") await ctx.scheduler.cancel(job._id);
+    }
+  });
+  await t.finishInProgressScheduledFunctions();
   vi.useRealTimers();
 });
 
@@ -177,15 +184,13 @@ describe("módulo memberScope: liga/desliga interno", () => {
     expect(await moduleOn(s)).toBe(false);
   });
 
-  test("setOrgModules público ainda não aceita memberScope", async () => {
-    const s = await seed();
-    await expect(
-      as(s.admin).mutation(api.orgModules.setOrgModules, {
-        organizationId: s.organizationId,
-        modules: { memberScope: true } as never,
-      }),
-    ).rejects.toThrow();
-    expect(await moduleOn(s)).toBe(false);
+  test("mudar outro módulo não mexe na carteira", async () => {
+    const s = await seed({ modules: { memberScope: true } });
+    await as(s.admin).mutation(api.orgModules.setOrgModules, {
+      organizationId: s.organizationId,
+      modules: { scheduling: true },
+    });
+    expect(await moduleOn(s)).toBe(true);
   });
 
   test("mudar outro módulo mantém a severidade medium", async () => {
@@ -198,6 +203,68 @@ describe("módulo memberScope: liga/desliga interno", () => {
     expect(audits).toHaveLength(1);
     expect(audits[0].severity).toBe("medium");
     expect(audits[0].changes?.after?.memberScope).toBe(false);
+  });
+});
+
+const setScopePublic = (s: Seed, actor: { userId: Id<"users"> }, enabled: boolean) =>
+  as(actor).mutation(api.orgModules.setOrgModules, {
+    organizationId: s.organizationId,
+    modules: { memberScope: enabled },
+  });
+
+describe("módulo memberScope: porta pública (Configurações)", () => {
+  test("admin liga e desliga; cada mudança é auditada high com o admin como ator", async () => {
+    const s = await seed();
+    expect((await setScopePublic(s, s.admin, true)).memberScope).toBe(true);
+    expect(await moduleOn(s)).toBe(true);
+    expect((await setScopePublic(s, s.admin, false)).memberScope).toBe(false);
+    expect(await moduleOn(s)).toBe(false);
+    const audits = await auditsFor(s.organizationId);
+    expect(audits).toHaveLength(2);
+    expect(audits.every((a) => a.severity === "high" && a.actorId === s.admin.memberId)).toBe(true);
+    expect(audits[0].changes?.after?.memberScope).toBe(true);
+    expect(audits[1].changes?.after?.memberScope).toBe(false);
+  });
+
+  test("atendente (agent) não liga nem desliga", async () => {
+    const s = await seed();
+    await expect(setScopePublic(s, s.agent, true)).rejects.toThrow();
+    expect(await moduleOn(s)).toBe(false);
+    const on = await seed({ modules: { memberScope: true } });
+    await expect(setScopePublic(on, on.agent, false)).rejects.toThrow();
+    expect(await moduleOn(on)).toBe(true);
+    expect(await auditsFor(s.organizationId)).toHaveLength(0);
+    expect(await auditsFor(on.organizationId)).toHaveLength(0);
+  });
+
+  test("plano sem o recurso recusa só ao ligar; desligar passa", async () => {
+    const s = await seed({ billing: { plan: "essencial", status: "active" } });
+    await expect(setScopePublic(s, s.admin, true)).rejects.toThrow(
+      "Carteira por responsável faz parte do plano Profissional.",
+    );
+    expect(await moduleOn(s)).toBe(false);
+
+    const on = await seed({ billing: { plan: "essencial", status: "active" }, modules: { memberScope: true } });
+    expect((await setScopePublic(on, on.admin, false)).memberScope).toBe(false);
+    expect(await moduleOn(on)).toBe(false);
+
+    const pro = await seed({ billing: { plan: "profissional", status: "active" } });
+    expect((await setScopePublic(pro, pro.admin, true)).memberScope).toBe(true);
+  });
+
+  test("ligar exige conta com e-mail; desligar não", async () => {
+    const s = await seed();
+    await expect(setScopePublic(s, s.noEmail, true)).rejects.toThrow("conta com e-mail");
+    expect(await moduleOn(s)).toBe(false);
+    const on = await seed({ modules: { memberScope: true } });
+    expect((await setScopePublic(on, on.noEmail, false)).memberScope).toBe(false);
+  });
+
+  test("admin de outra org não alcança", async () => {
+    const s = await seed();
+    const other = await seed();
+    await expect(setScopePublic(s, other.admin, true)).rejects.toThrow();
+    expect(await moduleOn(s)).toBe(false);
   });
 });
 

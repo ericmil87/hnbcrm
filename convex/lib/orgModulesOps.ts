@@ -24,7 +24,7 @@ export type OrgModulesPatch = {
   telegram?: boolean;
   translation?: boolean;
   scheduling?: boolean;
-  /** Carteira por responsável (lib/memberScope.ts). Hoje só pelo `orgModules.internalSetMemberScope`. */
+  /** Carteira por responsável (lib/memberScope.ts). Liga/desliga por `orgModules.setOrgModules` (Configurações) e `internalSetMemberScope`. */
   memberScope?: boolean;
 };
 

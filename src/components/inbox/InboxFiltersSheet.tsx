@@ -17,6 +17,8 @@ interface InboxFiltersSheetProps {
   channelChipVisible: boolean;
   channelOptions: readonly string[];
   accountChoices: readonly InboxChannelAccount[];
+  /** Rótulo da opção de conta (padrão: `accountFullLabel`; a Carteira acrescenta os responsáveis). */
+  accountLabelFor?: (account: InboxChannelAccount) => string;
 }
 
 /** Há algo para filtrar no ⋯ (tipo de conversa ou canal/conta)? */
@@ -40,6 +42,7 @@ export function InboxFiltersSheet({
   channelChipVisible,
   channelOptions,
   accountChoices,
+  accountLabelFor = accountFullLabel,
 }: InboxFiltersSheetProps) {
   return (
     <Modal open={open} onClose={onClose} title="Filtrar conversas">
@@ -79,7 +82,7 @@ export function InboxFiltersSheet({
             onValueChange={(v) => onChannelChange({ channel: channel.channel, configId: v || null })}
             options={[
               { value: "", label: "Todas as contas" },
-              ...accountChoices.map((a) => ({ value: a._id as string, label: accountFullLabel(a) })),
+              ...accountChoices.map((a) => ({ value: a._id as string, label: accountLabelFor(a) })),
             ]}
           />
         )}

@@ -203,6 +203,7 @@ export function InboxListColumn({
         channel={filters.channelFilter}
         onChannelChange={filters.updateChannelFilter}
         channelOptions={filters.channelOptions}
+        accountLabelFor={filters.accountLabelFor}
       />
     {canEditContacts && (
       <>
@@ -335,6 +336,7 @@ export function InboxListColumn({
         stage: { organizationId, id: filters.stageId, name: stageName, onChange: filters.setStageId },
         ai: { value: filters.aiFilter, onChange: filters.setAiFilter, show: showAi },
         relation: filters.relationFilter,
+        noOwnedNumber: filters.noOwnedNumber,
       }}
       selection={{
         mode: bulk.selectionMode,
