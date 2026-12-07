@@ -90,3 +90,28 @@ export function ownsChannel(scope: MemberScope, channelConfigId: Id<"channelConf
 export function normalizeOwnerIds<T extends string>(ids: readonly T[]): T[] {
   return [...new Set(ids)];
 }
+
+// ── Leads, contatos e tarefas ────────────────────────────────────────────────
+
+export type ScopeLead = Pick<Doc<"leads">, "assignedTo" | "channelConfigId">;
+
+/**
+ * Lead pela regra direta: atribuído ao membro OU atendido por um número de que ele é responsável
+ * (`leads.channelConfigId`). `false` aqui ainda pode virar `true` pela conversa (porta
+ * `canSeeLeadDoc`: lead sem número cuja conversa está na carteira dele).
+ */
+export function canSeeLeadDirect(scope: MemberScope, lead: ScopeLead): boolean {
+  if (scope.all) return true;
+  if (lead.assignedTo !== undefined && lead.assignedTo === scope.memberId) return true;
+  return !!lead.channelConfigId && scope.ownedChannelIds.has(lead.channelConfigId);
+}
+
+type ScopeTask = Pick<Doc<"tasks">, "assignedTo" | "assigneeIds" | "createdBy">;
+
+/** Tarefa pela regra direta: responsável (principal ou secundário) ou criador. */
+export function isOwnTask(scope: MemberScope, task: ScopeTask): boolean {
+  if (scope.all) return true;
+  if (task.assignedTo !== undefined && task.assignedTo === scope.memberId) return true;
+  if (task.assigneeIds?.includes(scope.memberId)) return true;
+  return task.createdBy !== undefined && task.createdBy === scope.memberId;
+}

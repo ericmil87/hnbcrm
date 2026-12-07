@@ -4,6 +4,7 @@
  * Used by the WhatsApp webhook ingress and the /api/v1/conversations/receive
  * endpoint (same logic as the /api/v1/inbound/lead flow).
  */
+import { resolveLeadForChannel, leadChannelInsertFields, type PortfolioChannel } from "./leadChannel";
 import { MutationCtx, QueryCtx } from "../_generated/server";
 import { phoneLookupCandidates } from "./phone";
 import { Doc, Id } from "../_generated/dataModel";
@@ -216,6 +217,11 @@ export async function ensureLeadForContact(
     resolvePipeline?: () => Promise<
       { boardId?: Id<"boards">; initialStageId?: Id<"stages"> } | undefined
     >;
+    /**
+     * Carteira por responsável: o número por onde o contato está falando. Com o módulo
+     * `memberScope` ligado o lead é POR NÚMERO (lib/leadChannel.ts); desligado, nada muda nem lê.
+     */
+    portfolioChannel?: PortfolioChannel;
   }
 ): Promise<Id<"leads">> {
   // Most recent lead for this contact in this org
@@ -224,8 +230,12 @@ export async function ensureLeadForContact(
     .withIndex("by_contact", (q) => q.eq("contactId", args.contactId))
     .order("desc")
     .take(50);
-  const existing = leads.find((l) => l.organizationId === args.organizationId);
-  if (existing) return existing._id;
+  const resolvedLead = await resolveLeadForChannel(ctx, {
+    organizationId: args.organizationId,
+    contactLeads: leads.filter((l) => l.organizationId === args.organizationId),
+    channel: args.portfolioChannel,
+  });
+  if (resolvedLead.leadId) return resolvedLead.leadId;
 
   const resolved =
     args.preferredBoardId === undefined && args.preferredStageId === undefined && args.resolvePipeline
@@ -306,6 +316,7 @@ export async function ensureLeadForContact(
     boardId: board._id,
     stageId: firstStage._id,
     assignedTo,
+    ...leadChannelInsertFields(resolvedLead, args.portfolioChannel),
     value: 0,
     currency: org?.settings.currency || "USD",
     priority: "medium",
