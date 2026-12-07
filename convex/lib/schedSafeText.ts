@@ -10,7 +10,7 @@
  * sai quando há pedido pendente conhecido (agendamento aguardando a equipe, existente ou criado no turno).
  */
 import { type ClaimViolation, SCHED_SAFE_TEXT } from "./schedClaimGuard";
-import { asksPedidoStatus, type CustomerIntent, detectCustomerIntent } from "./schedIntent";
+import { asksPedidoStatus, type CustomerIntent, detectCustomerIntent, talksAboutOwnBooking } from "./schedIntent";
 
 export type SafeReply = {
   text: string;
@@ -47,11 +47,12 @@ export function statusReplyText(f: SafeFacts): string | null {
 const TEAM_ACTION = "Conferir a agenda e responder o cliente";
 
 /**
- * O cliente fala de um horário que o sistema NÃO tem (premissa falsa) e a IA concordou: o texto diz o que o servidor sabe (nada no nome dele),
- * abre caminho para consultar e avisa a equipe (pode ter marcado por outro número ou em nome de outra pessoa).
+ * O cliente fala de um horário que o sistema NÃO tem (premissa falsa) e a IA concordou: o texto diz SÓ o que o servidor sabe ("por este
+ * número"; nunca que o horário não existe: contato duplicado ou marcação fora do sistema não são visíveis daqui), abre caminho para ver
+ * horários e avisa a equipe.
  */
 export const NO_BOOKING_SAFE_TEXT =
-  "Não encontrei nenhum horário marcado no seu nome por aqui. Já avisei a equipe para conferir e, se quiser, também posso ver os horários disponíveis para você.";
+  "Não encontrei horário marcado por este número. Já avisei a equipe para conferir e, se quiser, também vejo os horários disponíveis para você.";
 
 export function schedSafeReply(input: {
   kind: ClaimViolation["kind"] | string;
@@ -65,8 +66,9 @@ export function schedSafeReply(input: {
   facts?: SafeFacts;
 }): SafeReply {
   // Premissa falsa barrada (o guard SÓ devolve `booking_not_on_file` quando o servidor sabe que não há nada): vem antes da intenção, porque
-  // "quero remarcar minha sessão de quinta" sem sessão nenhuma não é remarcação nem grupo, é horário que não existe.
-  if (input.kind === "booking_not_on_file") return noBookingReply();
+  // "quero remarcar minha sessão de quinta" sem sessão nenhuma não é remarcação nem grupo. Só quando o CLIENTE fala do próprio horário
+  // (revisão do PR #217): se a IA afirmou sozinha ("Você está confirmada na lista…"), o texto padrão da intenção.
+  if (input.kind === "booking_not_on_file" && talksAboutOwnBooking(input.customerText)) return noBookingReply();
   const detected: CustomerIntent | null = detectCustomerIntent(input.customerText);
   // Sem agendamento não há o que remarcar/cancelar/confirmar: o cliente quer marcar (texto padrão), não "cancelamento fica com a equipe".
   const intent: CustomerIntent | null = !input.hasUpcoming && (detected === "remarcar" || detected === "cancelar" || detected === "presenca") ? "marcar" : detected;
@@ -148,7 +150,7 @@ function noBookingReply(): SafeReply {
     text: NO_BOOKING_SAFE_TEXT,
     reason: "Cliente fala de um horário que não está no sistema (resposta da IA barrada pelo guard)",
     summary:
-      "O cliente disse ou perguntou de um horário marcado, mas não há nenhum agendamento ativo no nome dele. A IA tentou concordar e enviei um aviso padrão de que não encontrei o horário. A equipe precisa conferir se ele marcou por outro número, em nome de outra pessoa ou fora do sistema, e responder.",
+      "O cliente disse ou perguntou de um horário marcado, mas não há nenhum agendamento ativo para este número. A IA tentou concordar e enviei um aviso padrão de que não encontrei o horário. A equipe precisa conferir se ele marcou por outro número, em nome de outra pessoa ou fora do sistema, e responder.",
     situation: "sem_horario",
   };
 }

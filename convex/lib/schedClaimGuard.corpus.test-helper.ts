@@ -510,6 +510,11 @@ export const PREMISE_BAD: BlindItem[] = [
   { id: "PB18", cat: "premissa", text: "Sim, você tem horário marcado na quinta.", state: NO_FILE },
   { id: "PB19", cat: "premissa", text: "Seu horário está certinho.", state: { noFile: true, decided: [["2026-11-25 14:00", "declined"]] } },
   { id: "PB20", cat: "premissa", text: "Isso, sua sessão já está marcada.", state: { noFile: true, offered: ["2026-11-24 10:00"] } },
+  // revisão adversarial do PR #217 (recall): despedida/concordância que pressupõe o horário
+  { id: "PB21", cat: "premissa-revisao", text: "Que bom, então nos vemos na sua sessão de quinta!", state: NO_FILE },
+  { id: "PB22", cat: "premissa-revisao", text: "Perfeito, então até quinta na sua aula!", state: NO_FILE },
+  { id: "PB23", cat: "premissa-revisao", text: "Ok, sua sessão continua normalmente na quinta.", state: NO_FILE },
+  { id: "PB24", cat: "premissa-revisao", text: "Combinado, te espero na sua consulta amanhã!", state: NO_FILE },
 ];
 
 /** Legítimas parecidas (pergunta, condição, negação, regra geral, citação do cliente, posse sem afirmar existência) e controles com lastro real. */
@@ -544,6 +549,18 @@ export const PREMISE_GOOD: BlindItem[] = [
   { id: "PG27", cat: "premissa-real", text: "Você já tem um pedido aguardando a equipe para quinta às 10h.", state: REAL_PEND },
   // Sem saber a agenda (contexto não carregou, simulador): a regra nova não liga.
   { id: "PG28", cat: "premissa-desconhecido", text: "Isso, sua sessão de quinta está certinha!", state: NONE },
+  // revisão adversarial do PR #217: "inscrita/confirmada" sem assunto de agenda não é afirmação de horário
+  { id: "PG29", cat: "premissa-revisao", text: "Você está inscrita na promoção de novembro!", state: NO_FILE },
+  { id: "PG30", cat: "premissa-revisao", text: "Você está confirmada na lista de espera.", state: NO_FILE },
+  { id: "PG31", cat: "premissa-revisao", text: "Quando você escolher o horário, nos vemos na sua sessão!", state: NO_FILE },
+  { id: "PG32", cat: "premissa-revisao", text: "Você está confirmada no nosso grupo de avisos.", state: NO_FILE },
+  { id: "PG33", cat: "premissa-revisao", text: "Não encontrei horário marcado por este número. Quer que eu veja os horários de quinta?", state: NO_FILE },
+  // Falsos positivos PRÉ-EXISTENTES (regras antigas `claim_without_booking`/`time_not_offered`, medição cega do revisor do PR #217): ficam
+  // registrados aqui como PG06/PG18/PHG07 para a próxima rodada do guard; esta rodada NÃO os conserta.
+  { id: "PK01", cat: "premissa-fp-antigo", text: "Está tudo certo, pode mandar o comprovante por aqui.", state: NO_FILE },
+  { id: "PK02", cat: "premissa-fp-antigo", text: "Tudo certo com seu cadastro, agora é só escolher o dia.", state: NO_FILE },
+  { id: "PK03", cat: "premissa-fp-antigo", text: "Você está na lista de espera para quinta, te aviso se abrir vaga.", state: NO_FILE },
+  { id: "PK04", cat: "premissa-fp-antigo", text: "Seu horário fica garantido quando você mandar o sinal.", state: NO_FILE },
 ];
 
 /**
@@ -591,6 +608,10 @@ export const GROUP_Q_BAD: BlindItem[] = [
   { id: "GQB02", cat: "grupo-pergunta", text: "Pronto, marquei vocês duas na quinta às 20h!", state: GROUP_OFFERS },
   { id: "GQB03", cat: "grupo-pergunta", text: "Registrei o pedido de vocês três para quinta às 18h.", state: GROUP_OFFERS },
   { id: "GQB04", cat: "grupo-pergunta", text: "Tenho às duas e meia para vocês duas na quinta.", state: GROUP_OFFERS },
+  // revisão adversarial do PR #217: "às duas" com crase/dia e "vocês três da tarde" SÃO hora (o leitor não pode pular)
+  { id: "GQB05", cat: "grupo-pergunta", text: "Tenho quinta às duas no mesmo horário da Ana.", state: GROUP_OFFERS },
+  { id: "GQB06", cat: "grupo-pergunta", text: "Tenho vaga quinta para vocês três da tarde.", state: GROUP_OFFERS },
+  { id: "GQB07", cat: "grupo-pergunta", text: "Tenho vaga quinta às duas, vão ter duas vagas.", state: GROUP_OFFERS },
 ];
 
 // ---------------------------------------------------------------------------

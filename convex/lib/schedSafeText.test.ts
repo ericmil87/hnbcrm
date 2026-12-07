@@ -77,7 +77,7 @@ describe("schedSafeReply: texto conforme a intenção, motivo com o rótulo (nun
       expect(field).not.toContain("Maria");
     }
   });
-  test("premissa falsa barrada (`booking_not_on_file`): 'não encontrei horário no seu nome' + repasse, antes de qualquer intenção", () => {
+  test("premissa falsa barrada (`booking_not_on_file`): 'não encontrei horário por este número' + repasse, antes de qualquer intenção", () => {
     for (const text of ["minha sessão de quinta já está marcada, né?", "quero remarcar minha sessão de quinta", "eu e minha filha temos horário quinta"]) {
       const r = reply(text, { kind: "booking_not_on_file", hasUpcoming: false });
       expect(r.situation).toBe("sem_horario");
@@ -87,6 +87,15 @@ describe("schedSafeReply: texto conforme a intenção, motivo com o rótulo (nun
     }
     // outros motivos não ganham o texto de "não encontrei"
     expect(reply("minha sessão de quinta já está marcada, né?", { hasUpcoming: false }).situation).not.toBe("sem_horario");
+    // revisão do PR #217: o cliente NÃO falou do próprio horário (a IA afirmou sozinha): texto padrão da intenção, sem "não encontrei"
+    for (const text of ["Oi, quanto custa o corte?", "Quero marcar uma aula"]) {
+      const r = reply(text, { kind: "booking_not_on_file", hasUpcoming: false });
+      expect(r.situation).not.toBe("sem_horario");
+      expect(r.text).not.toBe(NO_BOOKING_SAFE_TEXT);
+    }
+    // nunca diz que o horário não existe: só "por este número"
+    expect(NO_BOOKING_SAFE_TEXT).toContain("por este número");
+    expect(NO_BOOKING_SAFE_TEXT).not.toMatch(/não existe|nenhum horário/);
   });
   test("'pedido registrado' nunca sai sem pedido pendente conhecido", () => {
     for (const text of ["quero um horário", "tá confirmado?", "oi"]) expect(reply(text).text).not.toMatch(/já está registrado/);

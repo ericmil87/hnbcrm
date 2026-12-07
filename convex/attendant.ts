@@ -2235,6 +2235,17 @@ function askedWithoutPeople(argsJson: string, iaAsked: boolean): boolean {
 }
 
 /**
+ * Recusa `pedido_de_grupo`? Antes da primeira recusa: busca sem tamanho + sinal de grupo desde a última oferta (ou na resposta à pergunta
+ * de quantas pessoas). Depois dela (`groupAsked`: `schedConversationState.groupAskedAt`, carregada no início da run), só a fala do
+ * cliente DEPOIS da pergunta conta e `people` informado (inclusive 1) vale: a pergunta da IA que não casa `ASKED_HOW_MANY` ("A Carla
+ * também vai fazer a aula com você?" → "Não, é pra mim") recusava de novo até o repasse (revisão do PR #217).
+ */
+export function isGroupRefusal(argsJson: string, history: ReadonlyArray<{ de: string; texto: string }>, groupAsked: boolean): boolean {
+  if (groupAsked) return askedWithoutPeople(argsJson, false) && mentionsGroup(customerTail(history));
+  return askedWithoutPeople(argsJson, iaAskedHowMany(history)) && mentionsGroup(customerTextForGroup(history));
+}
+
+/**
  * Guardrail de SAÍDA (incidente de 07/10/2026): pedido de refação quando o
  * texto que IA ia mandar ao cliente trazia marcação técnica de ferramenta
  * (DSML, `<tool_call>`, `<|…|>`, JSON de função) em vez de texto. Genérico.
@@ -5508,11 +5519,17 @@ export const internalProcessQueueItem = internalAction({
                 proximo_passo:
                   "O cliente quer remarcar ou cancelar um horário que já tem: isso é com a equipe. NÃO ofereça horários novos nem consulte a agenda: chame requestHandoff (diga no motivo o que ele pediu) e responda que a equipe cuida disso e retorna por aqui.",
               };
-            } else if (name === FIND_TOOL && askedWithoutPeople(tc.function.arguments, iaAskedHowMany(context.history)) && mentionsGroup(customerTextForGroup(context.history))) {
+            } else if (name === FIND_TOOL && isGroupRefusal(tc.function.arguments, context.history, context.sched?.groupAskedAt !== undefined)) {
               // O cliente falou em mais de uma pessoa e a busca veio sem `people`: a reserva seria de UMA só e a mensagem diria "para vocês dois"
               // (medido: modelo marcou 1 corte e confirmou "para você e seu filho"). Recusa e manda refazer com people ou repassar.
               schedRoundExecuted = true;
               schedTurn.calls += 1;
+              // Marca a recusa na conversa: no próximo turno a busca vale como vier e só conta a fala do cliente depois da pergunta (saída do laço).
+              try {
+                await ctx.runMutation(internal.schedulingAi.internalMarkGroupAsked, { organizationId: context.organizationId, conversationId: context.conversationId });
+              } catch (e) {
+                console.warn(JSON.stringify({ event: "schedGroupMarkFailed", error: e instanceof Error ? e.message.slice(0, 120) : "erro" }));
+              }
               result = {
                 status: "erro",
                 error: "pedido_de_grupo",

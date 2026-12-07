@@ -509,7 +509,7 @@ export function whatToSay(status: SchedUpcoming["status"] | SchedDecided["kind"]
  * servidor SABE que não há agendamento ativo (`SchedRunContext.noBookingOnFile`), o envelope leva `horarios_do_cliente: []` e esta frase.
  */
 export const NO_BOOKING_WHAT_TO_SAY =
-  "este cliente NÃO tem nenhum horário marcado nem pedido aguardando a equipe no sistema. Se ele disser que já tem horário, NÃO concorde: diga que não encontrou horário marcado no nome dele e ofereça consultar os horários disponíveis; se ele insistir que marcou (por outro número ou em nome de outra pessoa), chame requestHandoff para a equipe conferir.";
+  "nenhum horário ativo por este número. Se o cliente disser que já tem, não confirme: diga que não encontrou por este número e ofereça verificar com a equipe ou ver horários.";
 
 export function noBookingForEnvelope(): { horarios_do_cliente: never[]; o_que_dizer_sobre_horarios: string } {
   return { horarios_do_cliente: [], o_que_dizer_sobre_horarios: NO_BOOKING_WHAT_TO_SAY };
@@ -549,7 +549,7 @@ export function buildSchedPromptBlock(input: {
     'Em horarios_do_cliente (quando houver) cada horário traz a situação REAL, escrita pelo sistema agora, e o_que_dizer: quando o cliente perguntar do pedido ("e aí, confirmou?", "deu certo?", "que dia é o meu?"), responda com ela, que vale mais do que o que você disse antes na conversa (a equipe pode ter decidido depois). Só diga "marcado" ou "confirmado" para o horário cuja situação é marcado/confirmado, e diga o dia e a hora dele. Se foi recusado, venceu ou foi cancelado, peça desculpas, diga que não foi possível confirmar e ofereça consultar outros horários (findAvailableTimes). Nunca fale do motivo da decisão nem de quem decidiu.',
     "Grupo: para 2 a 4 pessoas no MESMO horário passe SEMPRE people na busca (sem people a reserva é de UMA pessoa só); a reserva é do grupo todo e fica sempre aguardando a equipe (diga que o pedido foi registrado para as N pessoas). Mais de 4 pessoas, ou pessoas EM SEQUÊNCIA (\"um depois do outro\") ou em horários diferentes: não marque nem ofereça horário, chame requestHandoff e diga que a equipe organiza.",
     'Qualquer menção a OUTRA pessoa junto no pedido ("eu e a Ana", "nós duas", "meu marido e eu", "pra mim e pra minha filha", "eu e ela") quer dizer people de 2 ou mais: conte as pessoas e passe people. Se não der para saber quantas são ou se vão no mesmo horário, PERGUNTE ao cliente antes de consultar; nunca consulte sem people nem diga "para vocês duas" com horários de uma pessoa. Quem marca só para si não precisa ser perguntado.',
-    'Se horarios_do_cliente vier vazio ([]) com o_que_dizer_sobre_horarios, o cliente NÃO tem horário marcado nem pedido no sistema: se ele disser que já tem ("minha sessão de quinta", "meu horário já está marcado"), nunca concorde nem diga que está confirmado ou certo; diga que não encontrou horário no nome dele e ofereça consultar os horários.',
+    'Se horarios_do_cliente vier vazio ([]) com o_que_dizer_sobre_horarios, não há horário nem pedido por este número: se o cliente disser que já tem ("minha sessão de quinta"), nunca concorde nem diga que está confirmado; diga que não encontrou horário por este número (nunca que não existe) e ofereça verificar com a equipe ou ver horários. Se ele insistir, chame requestHandoff.',
   ];
   if (input.tools.book) {
     lines.push(

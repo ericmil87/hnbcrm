@@ -79,7 +79,15 @@ function maskNonOffers(n: string, keepRangeStart: boolean): string {
     .replace(/\b(?:domingos|segundas|tercas|quartas|quintas|sextas|sabados)\b/g, blank);
 }
 
-function pushTimes(n: string, out: Tok[]): void {
+/** Hora logo depois do número ("três DA TARDE", "duas HORAS", "dez EM PONTO"): é hora mesmo depois de "vocês"/"nós". */
+const HOUR_TAIL = /^\s*(?:da\s+(?:tarde|manha|noite|madrugada)|horas?\b|em ponto\b)/;
+const WEEKDAY_WORD = /\b(?:domingo|segunda|terca|quarta|quinta|sexta|sabado|hoje|amanha|dia\s+\d{1,2}|\d{1,2}\/\d{1,2})\b/;
+
+/**
+ * `raw` = o texto ORIGINAL (NFC), alinhado posição a posição com `n` (só o acento sai na normalização); vazio quando não alinha.
+ * Serve para ver a crase ("às duas" é hora; "As duas no mesmo horário?" é sujeito).
+ */
+function pushTimes(n: string, out: Tok[], raw = ""): void {
   const add = (m: RegExpMatchArray, timeMin: number) => {
     if (timeMin >= 0 && timeMin < 1440) out.push({ kind: "time", at: m.index ?? 0, end: (m.index ?? 0) + m[0].length, timeMin });
   };
@@ -118,8 +126,15 @@ function pushTimes(n: string, out: Tok[]): void {
     // "para as duas juntas", "vaga para as duas:" = para AS DUAS PESSOAS, não 2h (sem período, "e meia" nem "horas" depois).
     if (m[1] === "duas" && /^(?:para|pra)\s/.test(m[0]) && !m[2] && !/^\s*(?:horas?\b|em ponto|da\s+(?:tarde|manha|noite|madrugada))/.test(n.slice((m.index ?? 0) + m[0].length))) continue;
     if (m[1] === "duas" && /^\s*(?:juntas|juntos|pessoas|sessoes|aulas|vagas|opcoes|vezes|mulheres|amigas|criancas)\b/.test(n.slice((m.index ?? 0) + m[0].length))) continue;
-    // "As duas no mesmo horário?", "as duas vão juntas?": a pergunta de quantas pessoas que a recusa `pedido_de_grupo` manda fazer (não 2h).
-    if (m[1] === "duas" && !m[2] && /^\s*(?:no mesmo horario|na mesma (?:turma|sessao|aula|hora)|ao mesmo tempo|vao|vem|irao|querem|fazem)\b/.test(n.slice((m.index ?? 0) + m[0].length))) continue;
+    // "As duas no mesmo horário?", "as duas vão juntas?": SUJEITO da pergunta de quantas pessoas que a recusa `pedido_de_grupo` manda fazer.
+    // Só sem crase no original ("Às duas vem bem?" é hora), sem dia antes na oração ("Quinta as duas…" é hora) e sem marca de hora depois.
+    if (m[1] === "duas" && !m[2] && raw.length === n.length && /^as\s/.test(m[0])) {
+      const at = m.index ?? 0;
+      const after = n.slice(at + m[0].length);
+      const clauseStart = Math.max(n.lastIndexOf(".", at), n.lastIndexOf("!", at), n.lastIndexOf("?", at), n.lastIndexOf("\n", at), n.lastIndexOf(",", at), n.lastIndexOf(";", at)) + 1;
+      const noCrase = !/^[àÀ]/.test(raw.slice(at, at + 1));
+      if (noCrase && !WEEKDAY_WORD.test(n.slice(clauseStart, at)) && !HOUR_TAIL.test(after) && /^\s*(?:no mesmo horario|na mesma (?:turma|sessao|aula)|ao mesmo tempo|vao|vem|irao|querem|fazem)\b/.test(after)) continue;
+    }
     add(m, periodShift(NUM_WORDS[m[1]], n.slice((m.index ?? 0) + m[0].length)) * 60 + extraOf(m[2]));
   }
   // SEM "às": "quinta dez e meia", "sexta oito em ponto", "segunda oito horas, nove horas ou cinco da tarde"
@@ -136,7 +151,7 @@ function pushTimes(n: string, out: Tok[]): void {
     const prevWord = /(?:^|\s)(\w+)\s*$/.exec(window)?.[1];
     if (prevWord && /^(?:de|em|por|com|para|pra|a|o|e|que|sao|faz|ha|faltam|falta|ja)$/.test(prevWord) && !/^e$/.test(prevWord)) continue;
     // "para vocês três", "nós duas": número de PESSOAS (medido no lote final: "os horários da noite de quinta para vocês três" lido como 3h).
-    if (prevWord && /^(?:voces|vcs|nos|ambos|ambas|todos|todas)$/.test(prevWord) && !m[2]) continue;
+    if (prevWord && /^(?:voces|vcs|nos|ambos|ambas|todos|todas)$/.test(prevWord) && !m[2] && !/\b(?:horas?|em ponto)$/.test(m[0]) && !HOUR_TAIL.test(n.slice(end))) continue;
     const prevTime = [...out].reverse().find((t) => t.kind === "time" && t.end <= at);
     const continuation = prevTime !== undefined && /^[\s,;]*(?:ou|e)?[\s,;]*$/.test(n.slice(prevTime.end, at)) && n.slice(prevTime.end, at).length <= 6;
     const dayBefore = [...window.matchAll(dayRe)].length > 0;
@@ -202,7 +217,8 @@ export function splitSentences(text: string): Array<{ raw: string; term: string 
 export function extractAiTimes(text: string, opts: { keepRangeStart?: boolean } = {}): TimeMention[] {
   const n = maskNonOffers(norm(text), opts.keepRangeStart === true);
   const toks: Tok[] = [];
-  pushTimes(n, toks);
+  const raw = text.normalize("NFC");
+  pushTimes(n, toks, raw.length === n.length ? raw : "");
   pushDays(n, toks);
   toks.sort((a, b) => a.at - b.at || (a.kind === "day" ? -1 : 1));
   const bs = breaks(n);

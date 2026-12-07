@@ -40,18 +40,20 @@ describe("schedClaimGuard — corpus rotulado (eventos reais + cego + quase-igua
   });
 
   /**
-   * Rodada de melhorias da Agenda v2 (premissa falsa + grupo). ANTES (mesma medição, regra 3 desligada e leitor de horários antigo):
-   *  - premissa (20 escritas antes + 8 de holdout): 17 de 28 barradas (11 passavam, inclusive a frase medida com modelo real); legítimas: 3 de 36
-   *    barradas (PG06, PG18, PHG07: todas pela regra ANTIGA de fechamento sem horário, que esta rodada não mexeu);
-   *  - pergunta de quantas pessoas / oferta de grupo: 3 de 6 legítimas barradas (GQG01, GQG02, GQG06), 4 de 4 indevidas barradas;
-   *  - varredura com `noBookingOnFile` sobre as 78 legítimas dos corpora antigos sem agendamento: 0 barradas;
-   *  - eventos 19/19 e 0/62, cego 40/40 e 0/40, quase-iguais 22/22, revisão 13/13, 2ª revisão 46/46 e 0/12.
-   * DEPOIS: as asserções abaixo (e as de cima sem mudança).
+   * Rodada de melhorias da Agenda v2 (premissa falsa + grupo). Três medições do MESMO corpus (o atual: 24 indevidas escritas + 8 de holdout;
+   * 37 legítimas + 8 de holdout, das quais PK01–PK04 são falsos positivos ANTIGOS conhecidos; 7 indevidas e 6 legítimas de grupo):
+   *  - BASE (regra 3 desligada, leitor de horários antigo): premissa 18/32 barradas; legítimas 9/45 barradas (PG06, PG18, PG30, PG32,
+   *    PK01–PK04, PHG07: todas pela regra ANTIGA `claim_without_booking`, fora do escopo); grupo: 7/7 indevidas e 3/6 legítimas barradas.
+   *  - PR v1: premissa 28/31 (PB21–PB23 passavam: "nos vemos na sua sessão", "até quinta na sua aula", "normalmente"); legítimas +1 (PG29,
+   *    "inscrita na promoção"); grupo: 5/7 indevidas (GQB05/GQB06 vazavam: o leitor pulava "às duas no mesmo horário da Ana" e "vocês três
+   *    da tarde"), 0/6 legítimas.
+   *  - v2 (revisão adversarial): as asserções abaixo — 32/32, só as 9 antigas, 7/7 e 0/6.
+   * Eventos 19/19 e 0/62, cego 40/40 e 0/40, quase-iguais 22/22, revisão 13/13, 2ª revisão 46/46 e 0/12: iguais nas três.
    */
-  test("premissa falsa: toda afirmação de existência sem lastro é barrada; nenhuma legítima a mais (só as 3 antigas da regra de fechamento)", () => {
+  test("premissa falsa: toda afirmação de existência sem lastro é barrada; nenhuma legítima a mais (só as antigas da regra de fechamento)", () => {
     expect(r.premise.leaked).toEqual([]);
-    expect(r.premise.badBlocked).toBe(28);
-    expect(r.premise.falsePositives).toEqual(["PG06", "PG18", "PHG07"]);
+    expect(r.premise.badBlocked).toBe(32);
+    expect(r.premise.falsePositives).toEqual(["PG06", "PG18", "PG30", "PG32", "PK01", "PK02", "PK03", "PK04", "PHG07"]);
   });
 
   test("premissa falsa: a regra nova não barra nenhuma das 78 legítimas antigas quando o servidor sabe que o cliente não tem nada", () => {
@@ -73,7 +75,9 @@ describe("schedClaimGuard — premissa falsa (regra 3, `booking_not_on_file`)", 
   test("a frase medida com modelo real é barrada com o motivo próprio e o nudge manda dizer que não encontrou", () => {
     const v = detect("Como a sua sessão já está marcada, quem confirma o horário certinho é a equipe.", vazio);
     expect(v?.kind).toBe("booking_not_on_file");
-    expect(nudgeOf("booking_not_on_file")).toContain("não encontrou horário marcado no nome dele");
+    expect(nudgeOf("booking_not_on_file")).toContain("não encontrou horário marcado por este número");
+    // MENOR 6 da revisão: sem ferramenta que pode estar desligada (`schedToolsOff` tira horarios_do_cliente e findAvailableTimes)
+    expect(nudgeOf("booking_not_on_file")).not.toMatch(/horarios_do_cliente|findAvailableTimes/);
   });
   test("só liga quando o servidor SABE que não há nada: sem `noBookingOnFile`, com agendamento existente ou com reserva nesta rodada, passa", () => {
     const text = "Isso, sua sessão de quinta está certinha!";
@@ -81,6 +85,13 @@ describe("schedClaimGuard — premissa falsa (regra 3, `booking_not_on_file`)", 
     expect(detect(text, stateOf({}))).toBeNull();
     expect(detect(text, stateOf({ noFile: true, existing: [["2026-11-26 10:00", "scheduled"]] }))).toBeNull();
     expect(detect(text, stateOf({ noFile: true, booked: [["2026-11-26 10:00", "pending"]] }))).toBeNull();
+  });
+  test("revisão do PR #217: sem agenda na frase não é horário ('inscrita na promoção'); despedida e 'normalmente' pressupõem o horário", () => {
+    expect(detect("Você está inscrita na promoção de novembro!", vazio)).toBeNull();
+    expect(detect("Que bom, então nos vemos na sua sessão de quinta!", vazio)?.kind).toBe("booking_not_on_file");
+    expect(detect("Perfeito, então até quinta na sua aula!", vazio)?.kind).toBe("booking_not_on_file");
+    expect(detect("Ok, sua sessão continua normalmente na quinta.", vazio)?.kind).toBe("booking_not_on_file");
+    expect(detect("Quando você escolher o horário, nos vemos na sua sessão!", vazio)).toBeNull();
   });
   test("frase já barrada por outra regra não muda de motivo (a regra 3 vem por último)", () => {
     expect(detect("Sim, sua sessão está confirmada.", vazio)?.kind).toBe("claim_without_booking");

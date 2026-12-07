@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { customerTextForGroup, mentionsGroup } from "./schedIntent";
+import { customerTextForGroup, detectCustomerIntent, mentionsGroup, talksAboutOwnBooking } from "./schedIntent";
 
 /**
  * Rodada de melhorias da Agenda v2: grupo citado pelo NOME ou pronome. Medido com modelo real (lote final, F-C-amiga-pilates, 1 de 2): "Queria
@@ -25,6 +25,10 @@ describe("mentionsGroup: outra pessoa pelo nome ou pronome", () => {
     "eu e o meu marido queremos marcar",
     "pra mim e pra minha filha no mesmo horário",
     "Eu e ela queremos fazer a aula juntas",
+    // revisão do PR #217
+    "Eu, minha mãe e minha tia queremos marcar",
+    "Quero marcar massagem de casal",
+    "Queria marcar pra mim e pro meu marido",
   ])("grupo: %j", (text) => {
     expect(mentionsGroup(text)).toBe(true);
   });
@@ -54,6 +58,33 @@ describe("mentionsGroup: outra pessoa pelo nome ou pronome", () => {
     expect(mentionsGroup(text)).toBe(false);
   });
 
+  /**
+   * Revisão adversarial do PR #217: o "pedido antes da menção" (v1) levou o falso grupo do blind de 2/34 para 14/34. A menção só vale grudada
+   * no pedido; estas frases são de UMA pessoa e não podem virar grupo nem no detector nem na intenção (`detectCustomerIntent`).
+   */
+  test.each([
+    "Quero agendar, eu e a Carla somos amigas e ela recomendou",
+    "Queria saber se tem horário quinta, eu e ele vamos viajar sexta",
+    "Quero marcar pilates, eu e a Bia trabalhamos juntas",
+    "Queria horário, pra mim é pro final do mês",
+    "Quero um horário de corte, pra mim é pra marcar no sábado",
+    "Quero marcar corte, eu e o Pedro somos irmãos, ele já é cliente",
+    "Queria agendar avaliação, eu e o Lucas nos separamos",
+    "Gostaria de marcar, eu e ela temos o mesmo nome",
+    "Quero marcar um corte, eu e o João temos casamento sábado",
+    "Queria marcar uma aula experimental, eu e a Ju vimos o anúncio",
+    "Quero marcar avaliação, nós dois já conversamos por telefone",
+    "Queria marcar o horário da minha filha, eu e o pai dela vamos levar",
+  ])("uma pessoa (revisão): %j", (text) => {
+    expect(mentionsGroup(text)).toBe(false);
+    expect(detectCustomerIntent(text)).not.toBe("grupo");
+  });
+
+  test("a intenção 'grupo' sai dos positivos", () => {
+    expect(detectCustomerIntent("Eu, minha mãe e minha tia queremos marcar")).toBe("grupo");
+    expect(detectCustomerIntent("Quero marcar massagem de casal")).toBe("grupo");
+  });
+
   test("depois de a IA perguntar quantas pessoas são, só a resposta do cliente conta ('só eu' resolve)", () => {
     const h = [
       { de: "cliente", texto: "Queria uma aula amanhã à noite eu e a Ana, juntas" },
@@ -62,5 +93,25 @@ describe("mentionsGroup: outra pessoa pelo nome ou pronome", () => {
     ];
     expect(mentionsGroup(customerTextForGroup(h))).toBe(false);
     expect(mentionsGroup(customerTextForGroup(h.slice(0, 1)))).toBe(true);
+  });
+
+  test("laço da revisão: pergunta da IA fora de ASKED_HOW_MANY + 'Não, é pra mim' não é grupo", () => {
+    // A pergunta não casa `ASKED_HOW_MANY`: a saída do laço é a marca `groupAskedAt` (attendant.ts), que avalia só a fala do cliente DEPOIS
+    // da pergunta (`customerTail`). Aqui: essa fala sozinha não é grupo.
+    expect(mentionsGroup("Não, é pra mim")).toBe(false);
+    expect(mentionsGroup("Não, só eu")).toBe(false);
+    expect(mentionsGroup("Sim, ela também vai fazer, somos duas")).toBe(true);
+  });
+});
+
+describe("talksAboutOwnBooking: o cliente fala do próprio horário", () => {
+  test.each(["minha sessão de quinta já está marcada, né?", "já tenho horário quinta", "marquei com a Ana sexta", "Tenho uma consulta amanhã", "e aí, confirmou?"])(
+    "sim: %j",
+    (text) => {
+      expect(talksAboutOwnBooking(text)).toBe(true);
+    }
+  );
+  test.each(["Oi, tudo bem?", "Quanto custa o corte?", "Tem horário quinta?", "Queria marcar uma aula"])("não: %j", (text) => {
+    expect(talksAboutOwnBooking(text)).toBe(false);
   });
 });

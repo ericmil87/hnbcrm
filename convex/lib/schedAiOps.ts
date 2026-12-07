@@ -66,7 +66,7 @@ import { consumeOffer, currentOffers, invalidateOffers, issueOffers, type OfferP
 import { resolveDateRef } from "./schedRelativeDates";
 import { type SearchSlotsResult, searchSlots } from "./schedSearch";
 import { resolveSchedSettings, type ResolvedSchedSettings } from "./schedSettingsDefaults";
-import { assertValidTimezone } from "./schedTime";
+import { assertValidTimezone, localDateOf } from "./schedTime";
 import type { Slot } from "./schedViews";
 
 type ReadCtx = { db: QueryCtx["db"] };
@@ -250,11 +250,18 @@ export type SchedRunContext = {
    * conversa. Liga o "nenhum horário" do envelope e a regra da premissa falsa do guard. Ausente = não sabemos.
    */
   noBookingOnFile?: boolean;
+  /**
+   * A recusa `pedido_de_grupo` já foi emitida nesta conversa (há menos de `GROUP_ASK_TTL_MS`): a IA já perguntou quantas pessoas são.
+   * A busca seguinte vale como vier (`people` informado, inclusive 1); sem `people`, só conta o que o cliente disse DEPOIS.
+   */
+  groupAskedAt?: number;
 };
 
 const UPCOMING_STATUSES = ["pending_approval", "scheduled", "confirmed"] as const;
 /** Ativo que já começou (janela de 72 h para trás): ainda é "horário do cliente" para a regra da premissa falsa. */
 const ONGOING_STATUSES = ["pending_approval", "scheduled", "confirmed", "checked_in"] as const;
+/** Validade da marca "a IA já perguntou quantas pessoas são" (`schedConversationState.groupAskedAt`). */
+export const GROUP_ASK_TTL_MS = 6 * 3_600_000;
 const UPCOMING_PAGE_SIZE = 20;
 const UPCOMING_PAGES = 5;
 const UPCOMING_SHOWN = 10;
@@ -297,6 +304,7 @@ export async function loadContactAgenda(
   const decided: Array<{ row: Doc<"schedAppointments">; kind: SchedDecided["kind"]; at: number }> = [];
   const seen = new Set<string>();
   const windowStart = args.now - DECIDED_WINDOW_MS;
+  const today = localDateOf(args.now, args.tz);
   let from = windowStart;
   let inclusive = true;
   for (let page = 0; page < UPCOMING_PAGES && active.length < limit; page++) {
@@ -315,7 +323,7 @@ export async function loadContactAgenda(
         const at = kind === "expired" ? (r.needsAttention?.at ?? r.statusChangedAt) : (r.cancelledAt ?? r.statusChangedAt);
         if (at >= windowStart) decided.push({ row: r, kind, at });
       } else if (r.startTime >= args.now && (UPCOMING_STATUSES as readonly string[]).includes(r.status)) active.push(r);
-      else if ((ONGOING_STATUSES as readonly string[]).includes(r.status)) ongoing = true;
+      else if (isOnFileRow(r, today, args.tz)) ongoing = true;
     }
     if (rows.length < UPCOMING_PAGE_SIZE) {
       complete = true;
@@ -344,6 +352,50 @@ export async function loadContactAgenda(
       kind: d.kind,
     }));
   return { upcoming, decided: recent, noneOnFile: complete && upcoming.length === 0 && !ongoing };
+}
+
+/**
+ * Linha que conta como "o cliente TEM registro" para a premissa falsa: ativo (inclusive o que já começou: em andamento, check-in) ou
+ * atendido/faltou HOJE no dia local ("cheguei atrasada no meu horário das 10h" depois de marcado `no_show`).
+ */
+function isOnFileRow(r: Doc<"schedAppointments">, today: string, tz: string): boolean {
+  if ((ONGOING_STATUSES as readonly string[]).includes(r.status)) return true;
+  return (r.status === "completed" || r.status === "no_show") && localDateOf(r.startTime, tz) === today;
+}
+
+const OTHER_RECORD_TAKE = 20;
+
+/** Compromisso legado de hoje em diante (dia local), ou série recorrente ainda valendo. */
+function legacyAhead(e: Doc<"calendarEvents">, now: number, today: string, tz: string): boolean {
+  if (localDateOf(e.startTime, tz) >= today) return true;
+  return e.recurrence !== undefined && (e.recurrence.endDate === undefined || e.recurrence.endDate >= now);
+}
+
+/**
+ * Outros lugares onde o horário do cliente pode estar e que `by_contact_and_start` não vê (revisão do PR #217): agendamento ligado só ao
+ * LEAD (marcado pela tela/REST sem contato), e compromisso legado (`calendarEvents`) do lead ou do contato de hoje em diante. Lote
+ * cheio = não dá para afirmar nada (conta como registro). Só roda quando o contato não tem nada (candidato a "nada no sistema").
+ */
+async function otherRecordOnFile(
+  ctx: ReadCtx,
+  args: { organizationId: Id<"organizations">; leadId: Id<"leads"> | null; contactId: Id<"contacts">; now: number; tz: string }
+): Promise<boolean> {
+  const today = localDateOf(args.now, args.tz);
+  const leadId = args.leadId;
+  if (leadId) {
+    const rows = await ctx.db
+      .query("schedAppointments")
+      .withIndex("by_lead_and_start", (q) => q.eq("leadId", leadId).gte("startTime", args.now - DECIDED_WINDOW_MS))
+      .take(OTHER_RECORD_TAKE);
+    if (rows.length >= OTHER_RECORD_TAKE) return true;
+    if (rows.some((r) => r.organizationId === args.organizationId && ((r.startTime >= args.now && (UPCOMING_STATUSES as readonly string[]).includes(r.status)) || isOnFileRow(r, today, args.tz)))) return true;
+    const legacyByLead = await ctx.db.query("calendarEvents").withIndex("by_lead", (q) => q.eq("leadId", leadId)).take(OTHER_RECORD_TAKE);
+    if (legacyByLead.length >= OTHER_RECORD_TAKE) return true;
+    if (legacyByLead.some((e) => e.organizationId === args.organizationId && e.status !== "cancelled" && legacyAhead(e, args.now, today, args.tz))) return true;
+  }
+  const legacyByContact = await ctx.db.query("calendarEvents").withIndex("by_contact", (q) => q.eq("contactId", args.contactId)).take(OTHER_RECORD_TAKE);
+  if (legacyByContact.length >= OTHER_RECORD_TAKE) return true;
+  return legacyByContact.some((e) => e.organizationId === args.organizationId && e.status !== "cancelled" && legacyAhead(e, args.now, today, args.tz));
 }
 
 /** Próximos agendamentos ativos do contato (sem as decisões recentes). */
@@ -396,8 +448,10 @@ export async function schedContextCore(
     : false;
   let offers: SchedCurrentOffer[] = [];
   let offerCodes: string[] = [];
+  let groupAskedAt: number | undefined;
   if (access.ok && args.conversationId) {
     const state = await loadConversationState(ctx, args.conversationId);
+    if (state?.groupAskedAt !== undefined && args.now - state.groupAskedAt < GROUP_ASK_TTL_MS) groupAskedAt = state.groupAskedAt;
     offerCodes = offersStateOf(state).offers.map((o) => o.code);
     offers = currentOffers(offersStateOf(state), args.now).map((o) => ({
       code: o.code,
@@ -411,6 +465,10 @@ export async function schedContextCore(
   }
   const listed = access.services.slice(0, MAX_SERVICES_IN_PROMPT);
   const currency = org.settings.currency;
+  // "Nada no sistema": o contato sem nada E nenhum outro registro (lead, compromisso legado). Contato duplicado não é visível daqui:
+  // por isso o envelope e o texto seguro dizem "por este número" e nunca que o horário não existe.
+  const nothingOnFile =
+    noneOnFile && contact !== null && !(await otherRecordOnFile(ctx, { organizationId: org._id, leadId: access.lead?._id ?? null, contactId: contact._id, now: args.now, tz }));
   return {
     tools: { find: true, book: access.canBook },
     book: access.bookPolicy,
@@ -426,7 +484,8 @@ export async function schedContextCore(
     claimJudge: access.settings.ai.claimJudge,
     // Só com a IA na agenda desta conversa (`access.ok`: contato presente, módulo, serviço e recurso): fora disso o cliente pode ter
     // horário em outro lugar e ninguém afirma "nada no sistema".
-    ...(noneOnFile ? { noBookingOnFile: true } : {}),
+    ...(nothingOnFile ? { noBookingOnFile: true } : {}),
+    ...(groupAskedAt !== undefined ? { groupAskedAt } : {}),
   };
 }
 
@@ -1002,5 +1061,6 @@ export const schedContextValidator = v.union(
     offerCodes: v.array(v.string()),
     claimJudge: v.boolean(),
     noBookingOnFile: v.optional(v.boolean()),
+    groupAskedAt: v.optional(v.number()),
   })
 );

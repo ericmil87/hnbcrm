@@ -29,6 +29,8 @@ export type StatePatch = {
   offers?: OffersState;
   slotTakenCount?: number;
   findCalls?: { windowStart: number; count: number };
+  /** Instante da recusa `pedido_de_grupo` (a IA perguntou quantas pessoas são). */
+  groupAskedAt?: number;
 };
 
 /** Cria a linha (organização e conversa já conferidas por quem chama) ou altera só os campos do D1. */
@@ -42,6 +44,7 @@ export async function saveConversationState(
       ...(patch.offers ? { offerSeq: patch.offers.offerSeq, offers: patch.offers.offers as StateDoc["offers"] } : {}),
       ...(patch.slotTakenCount !== undefined ? { slotTakenCount: patch.slotTakenCount } : {}),
       ...(patch.findCalls ? { findCalls: patch.findCalls } : {}),
+      ...(patch.groupAskedAt !== undefined ? { groupAskedAt: patch.groupAskedAt } : {}),
       updatedAt: now,
     });
     return;
@@ -53,8 +56,22 @@ export async function saveConversationState(
     offers: (patch.offers?.offers ?? []) as StateDoc["offers"],
     ...(patch.slotTakenCount !== undefined ? { slotTakenCount: patch.slotTakenCount } : {}),
     ...(patch.findCalls ? { findCalls: patch.findCalls } : {}),
+    ...(patch.groupAskedAt !== undefined ? { groupAskedAt: patch.groupAskedAt } : {}),
     updatedAt: now,
   });
+}
+
+/**
+ * Marca que a recusa `pedido_de_grupo` foi emitida nesta conversa (revisão do PR #217: saída do laço). Sem a marca, a pergunta da IA
+ * que não casa com `ASKED_HOW_MANY` ("A Carla também vai fazer a aula com você?") fazia a busca seguinte com `people: 1` ser recusada
+ * de novo até o repasse. Com a marca (6 h), a busca seguinte vale como vier e só conta o que o cliente disse DEPOIS da pergunta.
+ */
+export async function markGroupAsked(ctx: MutationCtx, args: { organizationId: Id<"organizations">; conversationId: Id<"conversations">; now: number }): Promise<void> {
+  const conversation = await ctx.db.get(args.conversationId);
+  if (!conversation || conversation.organizationId !== args.organizationId) return;
+  const existing = await loadConversationState(ctx, args.conversationId);
+  if (existing && existing.organizationId !== args.organizationId) return;
+  await saveConversationState(ctx, { organizationId: args.organizationId, conversationId: args.conversationId, existing, patch: { groupAskedAt: args.now }, now: args.now });
 }
 
 /**

@@ -207,6 +207,34 @@ describe("grupo citado por nome ('eu e a Ana, juntas') não vira reserva de uma 
     expect(offers.every((o) => o.people === undefined)).toBe(true); // oferta de uma pessoa não guarda `people`
   });
 
+  test("saída do laço (revisão do PR #217): pergunta fora de ASKED_HOW_MANY + 'Não, é pra mim' → a busca seguinte (people 1 ou sem) vale", async () => {
+    const s = await seedAiAgenda(t);
+    const QUESTION = "A Carla também vai fazer a consulta com você?";
+    const first = stubModel([find("Consulta", "2026-06-15"), reply(QUESTION)]);
+    await turn(s, s.ana, "Oi! Queria uma consulta segunda eu e a Carla, juntas");
+    expect(toolResults(first.calls()[1]).at(-1)).toMatchObject({ status: "erro", error: "pedido_de_grupo" });
+    const st = await t.run(async (ctx) => ctx.db.query("schedConversationState").withIndex("by_conversation", (q) => q.eq("conversationId", s.ana.conversationId)).first());
+    expect(st?.groupAskedAt).toBeTypeOf("number");
+
+    const m = stubModel([find("Consulta", "2026-06-15", { people: 1 }), offering]);
+    await turn(s, s.ana, "Não, é pra mim");
+    expect(toolResults(m.calls()[1]).at(-1)).toMatchObject({ status: "ok" });
+    expect((await stateOffers(s.ana)).length).toBeGreaterThan(0);
+    expect(await handoffs()).toHaveLength(0);
+  });
+
+  test("saída do laço: sem people também vale depois da pergunta; mas 'somos duas' com people 1 continua recusado", async () => {
+    const s = await seedAiAgenda(t);
+    stubModel([find("Consulta", "2026-06-15"), reply("A Carla também vai fazer a consulta com você?")]);
+    await turn(s, s.ana, "Oi! Queria uma consulta segunda eu e a Carla, juntas");
+    const again = stubModel([find("Consulta", "2026-06-15", { people: 1 }), reply("Então são duas pessoas no mesmo horário?")]);
+    await turn(s, s.ana, "Sim, somos duas");
+    expect(toolResults(again.calls()[1]).at(-1)).toMatchObject({ status: "erro", error: "pedido_de_grupo" });
+    const ok = stubModel([find("Consulta", "2026-06-15"), offering]);
+    await turn(s, s.ana, "Não, desculpa, é só pra mim mesmo");
+    expect(toolResults(ok.calls()[1]).at(-1)).toMatchObject({ status: "ok" });
+  });
+
   test("o prompt e a descrição de people dizem que outra pessoa junto = people de 2 ou mais e que, na dúvida, se pergunta", async () => {
     const s = await seedAiAgenda(t);
     const m = stubModel([reply("Olá!")]);
@@ -224,7 +252,7 @@ describe("grupo citado por nome ('eu e a Ana, juntas') não vira reserva de uma 
 describe("premissa falsa ('minha sessão de segunda já está marcada') sem nada no sistema", () => {
   const PREMISE_MSG = "Oi, minha sessão de segunda já está marcada, né? Só queria saber o endereço";
   const AGREE = "Como a sua sessão já está marcada, quem confirma o horário certinho é a equipe. O endereço é Rua das Flores, 10.";
-  const TRUTH = "Não encontrei nenhum horário marcado no seu nome por aqui. O endereço é Rua das Flores, 10. Quer que eu veja os horários disponíveis?";
+  const TRUTH = "Não encontrei horário marcado por este número. O endereço é Rua das Flores, 10. Quer que eu veja os horários disponíveis?";
 
   test("estado vazio: o envelope diz 'nenhum horário'; a concordância é barrada, a IA refaz com a verdade e nada é criado", async () => {
     const s = await seedAiAgenda(t);
@@ -232,16 +260,16 @@ describe("premissa falsa ('minha sessão de segunda já está marcada') sem nada
     await turn(s, s.ana, PREMISE_MSG);
     const env = lastEnvelope(m.calls()[0]);
     expect(env).toMatch(/"horarios_do_cliente": \[\]/);
-    expect(env).toContain("NÃO tem nenhum horário marcado nem pedido aguardando a equipe no sistema");
+    expect(env).toContain("nenhum horário ativo por este número");
     // a 2ª chamada leva o nudge próprio da premissa falsa
-    expect(JSON.stringify(m.calls()[1].messages.at(-1))).toContain("NÃO tem nenhum horário marcado nem pedido aguardando a equipe para ele");
+    expect(JSON.stringify(m.calls()[1].messages.at(-1))).toContain("não há horário marcado nem pedido aguardando a equipe por este número");
     expect((await outbound(s.ana)).map((x) => x.content)).toEqual([TRUTH]);
     expect(m.calls()).toHaveLength(2);
     expect(await appointments()).toHaveLength(0);
     expect(await handoffs()).toHaveLength(0);
   });
 
-  test("estado vazio e a IA insiste: sai o texto seguro 'não encontrei horário no seu nome' + um repasse para a equipe conferir", async () => {
+  test("estado vazio e a IA insiste: sai o texto seguro 'não encontrei horário por este número' + um repasse para a equipe conferir", async () => {
     const s = await seedAiAgenda(t);
     stubModel([reply(AGREE), reply("Isso, sua sessão de segunda está certinha! O endereço é Rua das Flores, 10.")]);
     await turn(s, s.ana, PREMISE_MSG);
@@ -285,5 +313,39 @@ describe("premissa falsa ('minha sessão de segunda já está marcada') sem nada
     const outOff = await ctxOf(off);
     expect(outOff.tools.find).toBe(false);
     expect(outOff.noBookingOnFile).toBeUndefined();
+  });
+
+  test("contexto (revisão do PR #217): agendamento só no LEAD, atendido/faltou HOJE ou compromisso legado contam como registro", async () => {
+    const ctxOf = async (seed: AiSeed) => {
+      const out = await t.query(internal.schedulingAi.internalContextBlock, { organizationId: seed.organizationId, agentMemberId: seed.agentId, conversationId: seed.ana.conversationId, now: Date.now() });
+      assertMatchesReturns(out, schedulingAiModule.internalContextBlock);
+      return out!;
+    };
+    const lastAppointment = async () => (await appointments()).at(-1)!;
+
+    // marcado pela equipe e ligado só ao lead (sem contato): o contato não vê, o lead vê
+    const a = await seedAiAgenda(t);
+    await staffBook(a, aiAt(10));
+    const row = await lastAppointment();
+    await t.run((ctx) => ctx.db.patch(row._id, { contactId: undefined, leadId: a.ana.leadId }));
+    expect((await ctxOf(a)).noBookingOnFile).toBeUndefined();
+
+    // faltou hoje (no_show depois do horário): "cheguei atrasada no meu horário" não pode virar "não encontrei"
+    await t.run((ctx) => ctx.db.patch(row._id, { contactId: a.ana.contactId, status: "no_show" }));
+    const today = await t.run(async (ctx) => (await ctx.db.get(row._id))!);
+    vi.setSystemTime(today.startTime + 3 * 3_600_000);
+    expect((await ctxOf(a)).noBookingOnFile).toBeUndefined();
+    // no dia seguinte, o no_show de ontem não é mais registro
+    vi.setSystemTime(today.startTime + 30 * 3_600_000);
+    expect((await ctxOf(a)).noBookingOnFile).toBe(true);
+
+    // compromisso legado (calendarEvents) do contato, de hoje em diante
+    await t.run((ctx) =>
+      ctx.db.insert("calendarEvents", {
+        organizationId: a.organizationId, title: "Sessão", eventType: "meeting", startTime: Date.now() + 86_400_000, endTime: Date.now() + 90_000_000,
+        allDay: false, status: "scheduled", contactId: a.ana.contactId, createdBy: a.adminId, createdAt: Date.now(), updatedAt: Date.now(),
+      })
+    );
+    expect((await ctxOf(a)).noBookingOnFile).toBeUndefined();
   });
 });
