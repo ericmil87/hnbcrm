@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { renderWithRouter } from "@/test/render";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { AppointmentDetailView, type AppointmentDetailViewProps } from "./AppointmentDetailView";
@@ -22,7 +23,7 @@ const appointment = (over: Record<string, unknown> = {}) => ({
 
 function setup(over: Partial<AppointmentDetailViewProps> = {}, appt: Record<string, unknown> = {}) {
   const onAction = vi.fn();
-  render(
+  renderWithRouter(
     <AppointmentDetailView
       appointment={appointment(appt) as never}
       openConflicts={0}
@@ -51,8 +52,9 @@ describe("AppointmentDetailView: sem lugar", () => {
   });
   it("grupo com irmão sem lugar: sem Aprovar e com o aviso", () => {
     setup({ partyNeedsResolve: true }, { status: "pending_approval" });
+    expect(screen.getByRole("link", { name: "Abrir pendências" })).toHaveAttribute("href", "/app/calendario?pendencias=1");
     expect(screen.queryByRole("button", { name: "Aprovar" })).toBeNull();
-    expect(screen.getByText(/Resolva esse conflito antes de aprovar/)).toBeInTheDocument();
+    expect(screen.getByText(/Resolva esse conflito na fila de pendências/)).toBeInTheDocument();
   });
 });
 

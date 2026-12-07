@@ -10,10 +10,12 @@ export interface BookingGateNoticeProps {
   gate: Exclude<BookingSheetGate, "ready">;
   /** `agenda:manage`: só quem pode vê o atalho para os serviços. */
   canManage: boolean;
+  /** `settings:manage`: ligar o módulo exige isso (`orgModules`), não `agenda:manage`. */
+  canEnable?: boolean;
 }
 
 /** Os três estados da folha antes do fluxo: carregando, sem permissão e sem serviços (atalho só para quem administra). */
-export function BookingGateNotice({ gate, canManage }: BookingGateNoticeProps) {
+export function BookingGateNotice({ gate, canManage, canEnable = false }: BookingGateNoticeProps) {
   if (gate === "loading") {
     return (
       <div className="flex justify-center py-10">
@@ -23,7 +25,7 @@ export function BookingGateNotice({ gate, canManage }: BookingGateNoticeProps) {
   }
   if (gate === "no_permission") return <EmptyState icon={Lock} size="sm" title={t.noPermission.title} description={t.noPermission.hint} />;
   if (gate === "disabled") {
-    return canManage ? (
+    return canEnable ? (
       <EmptyState icon={CalendarX} size="sm" title={t.disabled.title} description={t.disabled.hint} action={{ label: t.enable, href: "/app/configuracoes?secao=agenda" }} />
     ) : (
       <EmptyState icon={CalendarX} size="sm" title={t.disabled.title} description={t.disabled.hint} />

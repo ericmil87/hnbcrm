@@ -100,7 +100,7 @@ export function availableActions(ctx: ActionContext): DetailActions {
         out.status.push("decline", "rebook");
         break;
       }
-      // Grupo com irmão sem lugar: o servidor recusa o grupo inteiro; esconde Aprovar e o botão "Resolver" cobre a saída.
+      // Grupo com irmão sem lugar: o servidor recusa o grupo inteiro; esconde Aprovar; o painel aponta para a fila de pendências (o conflito é do irmão, sem "Resolver" aqui).
       if (!ctx.partyNeedsResolve) out.status.push("approve");
       out.status.push("decline");
       if (!ctx.isRescheduleProposal) out.other.push("reschedule");

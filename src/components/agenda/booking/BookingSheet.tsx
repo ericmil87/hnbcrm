@@ -109,7 +109,7 @@ function BookingSheetLoader(props: LoaderProps) {
   const permitted = !perms.isLoading && access.canEdit;
   const config = useQuery(api.schedulingConfig.getConfig, permitted ? { organizationId: props.organizationId, closuresFrom: today } : "skip");
   const gate = bookingSheetGate({ permissionsLoading: perms.isLoading, canEdit: access.canEdit, config });
-  if (gate !== "ready") return <BookingGateNotice gate={gate} canManage={access.canManage} />;
+  if (gate !== "ready") return <BookingGateNotice gate={gate} canManage={access.canManage} canEnable={perms.can("settings", "manage")} />;
   const services = (config?.services ?? []).filter((s) => s.active);
   const resources = (config?.resources ?? []).filter((r) => r.active);
   return (

@@ -1,4 +1,5 @@
 import { MoreHorizontal } from "lucide-react";
+import { Link } from "react-router";
 import { Button } from "@/components/ui/Button";
 import { Menu, type MenuItem } from "@/components/ui/Menu";
 import { AppointmentStatusChip } from "@/components/agenda/AppointmentStatusChip";
@@ -127,7 +128,14 @@ export function AppointmentDetailView({
       {expired && notice(t.proposalExpired, "alert")}
       {proposalBroken && !expired && notice(t.proposalBroken, "alert")}
       {openConflicts > 0 && notice(t.conflict, "status")}
-      {partyNeedsResolve && appt.status === "pending_approval" && !expired && notice(t.partyNeedsResolve, "status")}
+      {partyNeedsResolve && appt.status === "pending_approval" && !expired && (
+        <div className="space-y-2">
+          {notice(t.partyNeedsResolve, "status")}
+          <Link to="/app/calendario?pendencias=1" className="inline-flex min-h-11 items-center text-sm font-medium text-brand-600 underline underline-offset-2">
+            {t.partyNeedsResolveLink}
+          </Link>
+        </div>
+      )}
       {onResolve && canEdit && !expired && (appt.needsAttention || openConflicts > 0) && (
         <Button type="button" disabled={busy} onClick={onResolve}>
           {t.resolve}

@@ -137,7 +137,8 @@ export const DETAIL_COPY = {
   proposalExpired: "Proposta vencida: o horário já passou, então ela não pode mais ser aprovada. Recuse a proposta ou marque de novo para o mesmo cliente e serviço.",
   undoUnavailable: "Não há mais o que desfazer neste horário.",
   conflict: "Este horário está sem sala ou profissional e aguarda uma decisão.",
-  partyNeedsResolve: "Alguém deste pedido em grupo está sem sala ou profissional. Resolva esse conflito antes de aprovar.",
+  partyNeedsResolve: "Alguém deste pedido em grupo está sem sala ou profissional. Resolva esse conflito na fila de pendências antes de aprovar.",
+  partyNeedsResolveLink: "Abrir pendências",
   resolve: "Resolver",
   history: {
     title: "Histórico",

@@ -13,7 +13,7 @@ describe("InternalCutNotice", () => {
 describe("InternalCutNotice na visão Dia", () => {
   it("não pede para reduzir o período", () => {
     render(<InternalCutNotice rangeView={false} />);
-    expect(screen.getByRole("status")).toHaveTextContent("neste dia");
+    expect(screen.getByRole("status")).toHaveTextContent("Nem todos os compromissos deste dia aparecem.");
     expect(screen.getByRole("status")).not.toHaveTextContent("Reduza o período");
   });
 });
