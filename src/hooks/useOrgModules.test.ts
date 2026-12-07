@@ -11,6 +11,7 @@ const off: OrgModules = {
   telegram: false,
   translation: false,
   scheduling: false,
+  memberScope: false,
 };
 
 describe("computeAnyEnabled", () => {

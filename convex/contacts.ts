@@ -1,4 +1,5 @@
 import { ConvexError, v } from "convex/values";
+import { assertConversationAccess } from "./lib/memberScopeDb";
 import { internal } from "./_generated/api";
 import { searchContactsByText } from "./lib/contactTextSearch";
 import { deleteFileRow } from "./lib/storageUsage";
@@ -590,6 +591,7 @@ export const setContactRelationByConversation = mutation({
     const conversation = await ctx.db.get(args.conversationId);
     if (!conversation) throw new ConvexError("Conversa não encontrada");
     const member = await requirePermission(ctx, conversation.organizationId, "contacts", "edit");
+    await assertConversationAccess(ctx, member, conversation);
     assertHumanRelationActor(member);
     if (conversation.kind === "group") {
       throw new ConvexError("Conversa de grupo não tem tipo de contato");

@@ -1,4 +1,5 @@
 import { ConvexError, v } from "convex/values";
+import { assertConversationAccess, canAccessConversation } from "./lib/memberScopeDb";
 import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { type ActionCtx, internalAction, internalMutation, internalQuery, mutation, query } from "./_generated/server";
@@ -256,6 +257,12 @@ export const answerSuggestion = mutation({
   handler: async (ctx, args) => {
     const member = await requirePermission(ctx, args.organizationId, "agenda", "edit");
     await assertModule(ctx, args.organizationId, "scheduling");
+    // Carteira por responsável: a sugestão pertence a uma conversa; sem acesso a ela, nada a responder.
+    const interpretation = await ctx.db.get(args.interpretationId);
+    if (interpretation && interpretation.organizationId === args.organizationId) {
+      const suggestionConversation = await ctx.db.get(interpretation.conversationId);
+      if (suggestionConversation) await assertConversationAccess(ctx, member, suggestionConversation);
+    }
     const now = Date.now();
     if (!args.accept) {
       await dismissSuggestionCore(ctx, { organizationId: args.organizationId, interpretationId: args.interpretationId, member, now });
@@ -293,6 +300,7 @@ export const listOpenForConversation = query({
     if (!reader || !(await isSchedulingOn(ctx, args.organizationId))) return [];
     const conversation = await ctx.db.get(args.conversationId);
     if (!conversation || conversation.organizationId !== args.organizationId) return [];
+    if (!(await canAccessConversation(ctx, reader.member, conversation))) return [];
     const rows = await listOpenSuggestionsOfConversation(ctx, {
       organizationId: args.organizationId,
       conversationId: args.conversationId,

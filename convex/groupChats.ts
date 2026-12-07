@@ -15,7 +15,7 @@
  * API é não-oficial e grupos aumentam a exposição a banimento. Avisar e exigir
  * aceite auditado, não bloquear — é decisão do operador.
  */
-import { v, type ObjectType } from "convex/values";
+import { v, ConvexError, type ObjectType } from "convex/values";
 import { paginationOptsValidator } from "convex/server";
 import {
   action,
@@ -31,7 +31,18 @@ import {
 import { internal } from "./_generated/api";
 import { Doc, Id } from "./_generated/dataModel";
 import { requirePermission } from "./lib/auth";
-import { authorizeGroups, groupsActorHas, type InternalActorArgs } from "./lib/groupAuth";
+import {
+  assertGroupVisible,
+  authorizeGroups,
+  authorizeGroupsScoped,
+  canSeeGroupDoc,
+  groupVisibleByChannel,
+  groupsActorHas,
+  GROUP_NOT_FOUND,
+  type InternalActorArgs,
+} from "./lib/groupAuth";
+import { loadMemberScope, MESSAGE_NOT_FOUND, canSeeConversationDoc } from "./lib/memberScopeDb";
+import type { MemberScope } from "./lib/memberScope";
 import { buildAuditDescription } from "./lib/auditDescription";
 import { configProvider } from "./channelConfigs";
 import { decryptSecret } from "./lib/secretCrypto";
@@ -146,6 +157,29 @@ function countParticipants(
 }
 
 /**
+ * Carteira por responsável: salas dos números de que o membro restrito é responsável, por índice
+ * (um range `by_channel_config` por número). `channelConfigId` restringe a um número (de outro =
+ * nada). Devolve sem ordenar; quem chama ordena e corta.
+ */
+async function scopedGroupsByChannel(
+  ctx: QueryCtx,
+  scope: Extract<MemberScope, { all: false }>,
+  channelConfigId?: Id<"channelConfigs">
+): Promise<Doc<"groupChats">[]> {
+  const owned = [...scope.ownedChannelIds] as Id<"channelConfigs">[];
+  const ids = channelConfigId ? owned.filter((id) => id === channelConfigId) : owned;
+  const perChannel = await Promise.all(
+    ids.map((id) =>
+      ctx.db
+        .query("groupChats")
+        .withIndex("by_channel_config", (q) => q.eq("channelConfigId", id))
+        .take(GROUP_LIST_CAP)
+    )
+  );
+  return perChannel.flat();
+}
+
+/**
  * Grupos conhecidos por um canal (ou por toda a org). Gate `inbox:view_own` —
  * ler grupo é ler conversa (D11). Nunca devolve o doc do canal.
  */
@@ -156,10 +190,21 @@ export const listGroupsArgs = {
 };
 export type ListGroupsArgs = ObjectType<typeof listGroupsArgs> & InternalActorArgs;
 export async function listGroupsHandler(ctx: QueryCtx, args: ListGroupsArgs) {
-    await authorizeGroups(ctx, args.organizationId, "inbox", "view_own", args.actorMemberId);
+    const { scope } = await authorizeGroupsScoped(ctx, args.organizationId, "inbox", "view_own", args.actorMemberId);
 
     let groups: Doc<"groupChats">[];
-    if (args.channelConfigId) {
+    if (!scope.all) {
+      // Carteira por responsável: só as salas dos números dele, por índice (nunca filtro sobre
+      // um `take` da org). Número de outra org/sem posse = lista vazia, como hoje.
+      if (args.channelConfigId) {
+        const config = await ctx.db.get(args.channelConfigId);
+        if (!config || config.organizationId !== args.organizationId) return [];
+      }
+      groups = (await scopedGroupsByChannel(ctx, scope, args.channelConfigId))
+        .filter((g) => g.organizationId === args.organizationId)
+        .sort((a, b) => (b.lastMessageAt ?? b.updatedAt) - (a.lastMessageAt ?? a.updatedAt))
+        .slice(0, GROUP_LIST_CAP);
+    } else if (args.channelConfigId) {
       const config = await ctx.db.get(args.channelConfigId);
       if (!config || config.organizationId !== args.organizationId) return [];
       groups = await ctx.db
@@ -244,7 +289,9 @@ export type GetGroupArgs = ObjectType<typeof getGroupArgs> &
 export async function getGroupHandler(ctx: QueryCtx, args: GetGroupArgs) {
     const group = await ctx.db.get(args.groupChatId);
     if (!group) return null;
-    await authorizeGroups(ctx, group.organizationId, "inbox", "view_own", args.actorMemberId);
+    const { scope } = await authorizeGroupsScoped(ctx, group.organizationId, "inbox", "view_own", args.actorMemberId);
+    // Carteira por responsável: sala fora da carteira = o mesmo `null` de sala inexistente.
+    if (!(await canSeeGroupDoc(ctx, scope, group))) return null;
     const config = await ctx.db.get(group.channelConfigId);
     const selfKey = config?.bridgeLid ?? config?.bridgePhone ?? null;
     const isSelfParticipant = selfMatcher(config);
@@ -418,7 +465,8 @@ export const listGroupMembers = query({
     const group = await ctx.db.get(args.groupChatId);
     if (!group || !groupMembersVisible(group)) return EMPTY_MEMBERS_PAGE;
     try {
-      await authorizeGroups(ctx, group.organizationId, "inbox", "view_own");
+      const { scope } = await authorizeGroupsScoped(ctx, group.organizationId, "inbox", "view_own");
+      if (!(await canSeeGroupDoc(ctx, scope, group))) return EMPTY_MEMBERS_PAGE;
     } catch {
       return EMPTY_MEMBERS_PAGE;
     }
@@ -516,7 +564,8 @@ export const resolveGroupMemberNames = query({
     // LGPD: sala não acompanhada/removida/abandonada não expõe nome de membro.
     if (!group || !groupMembersVisible(group)) return [];
     try {
-      await authorizeGroups(ctx, group.organizationId, "inbox", "view_own");
+      const { scope } = await authorizeGroupsScoped(ctx, group.organizationId, "inbox", "view_own");
+      if (!(await canSeeGroupDoc(ctx, scope, group))) return [];
     } catch {
       return [];
     }
@@ -554,14 +603,15 @@ export const setMonitoredArgs = {
 export type SetMonitoredArgs = ObjectType<typeof setMonitoredArgs> & InternalActorArgs;
 export async function setMonitoredHandler(ctx: MutationCtx, args: SetMonitoredArgs) {
     const group = await ctx.db.get(args.groupChatId);
-    if (!group) throw new Error("Grupo não encontrado");
-    const member = await authorizeGroups(
+    if (!group) throw new Error(GROUP_NOT_FOUND);
+    const { member, scope } = await authorizeGroupsScoped(
       ctx,
       group.organizationId,
       "settings",
       "manage",
       args.actorMemberId
     );
+    await assertGroupVisible(ctx, scope, group);
 
     const config = await ctx.db.get(group.channelConfigId);
     if (args.monitored) {
@@ -694,8 +744,9 @@ export const setAiPolicy = mutation({
   returns: v.null(),
   handler: async (ctx, args) => {
     const group = await ctx.db.get(args.groupChatId);
-    if (!group) throw new Error("Grupo não encontrado");
+    if (!group) throw new Error(GROUP_NOT_FOUND);
     const member = await requirePermission(ctx, group.organizationId, "settings", "manage");
+    await assertGroupVisible(ctx, await loadMemberScope(ctx, member), group);
 
     if (args.extraInstructions && args.extraInstructions.length > 2000) {
       throw new Error("Instruções muito longas (máx. 2000 caracteres)");
@@ -972,8 +1023,9 @@ export const setGroupMediaPolicy = mutation({
     const member = await requirePermission(ctx, args.organizationId, "settings", "manage");
     const group = await ctx.db.get(args.groupChatId);
     if (!group || group.organizationId !== args.organizationId) {
-      throw new Error("Grupo não encontrado");
+      throw new Error(GROUP_NOT_FOUND);
     }
+    await assertGroupVisible(ctx, await loadMemberScope(ctx, member), group);
 
     // Só o que difere de "inherit" é gravado; tudo "inherit" apaga o campo.
     const stored: GroupMediaOverride = {};
@@ -1035,6 +1087,8 @@ export const downloadDeferredMedia = action({
       organizationId: args.organizationId,
       category: "inbox",
       level: "reply",
+      // Carteira por responsável: a mensagem tem de estar numa conversa visível ao membro.
+      messageId: args.messageId,
     });
 
     const claim = await ctx.runMutation(internal.groupMedia.internalClaimDeferredMedia, {
@@ -2064,16 +2118,45 @@ export const internalAuthorizeGroupAccess = internalQuery({
     category: v.union(v.literal("inbox"), v.literal("settings"), v.literal("campaigns")),
     level: v.string(),
     actorMemberId: v.optional(v.id("teamMembers")),
+    // Carteira por responsável (opcionais): a sala / a mensagem sobre a qual a action vai agir.
+    // Ausentes = só o RBAC, como antes. Fora da carteira = "não encontrado".
+    groupChatId: v.optional(v.id("groupChats")),
+    messageId: v.optional(v.id("messages")),
   },
   returns: v.id("teamMembers"),
   handler: async (ctx, args) => {
-    const member = await authorizeGroups(
+    const needsScope = args.groupChatId !== undefined || args.messageId !== undefined;
+    if (!needsScope) {
+      const member = await authorizeGroups(
+        ctx,
+        args.organizationId,
+        args.category,
+        args.level,
+        args.actorMemberId
+      );
+      return member._id;
+    }
+    const { member, scope } = await authorizeGroupsScoped(
       ctx,
       args.organizationId,
       args.category,
       args.level,
       args.actorMemberId
     );
+    if (args.groupChatId) {
+      const group = await ctx.db.get(args.groupChatId);
+      if (!group || group.organizationId !== args.organizationId) throw new Error(GROUP_NOT_FOUND);
+      await assertGroupVisible(ctx, scope, group);
+    }
+    if (args.messageId && !scope.all) {
+      const message = await ctx.db.get(args.messageId);
+      const conversation = message && message.organizationId === args.organizationId
+        ? await ctx.db.get(message.conversationId)
+        : null;
+      if (!conversation || !(await canSeeConversationDoc(ctx, scope, conversation))) {
+        throw new ConvexError(MESSAGE_NOT_FOUND);
+      }
+    }
     return member._id;
   },
 });
@@ -2089,9 +2172,16 @@ export const leaveGroup = action({
     const context = await ctx.runQuery(internal.groupChats.internalGetGroupActionContext, {
       groupChatId: args.groupChatId,
     });
-    if (!context) throw new Error("Grupo não encontrado");
+    if (!context) throw new Error(GROUP_NOT_FOUND);
     await ctx.runQuery(internal.channelConfigs.internalRequireSettingsManage, {
       organizationId: context.organizationId,
+    });
+    // Carteira por responsável: sala fora da carteira = "não encontrado" (antes do gateway).
+    await ctx.runQuery(internal.groupChats.internalAuthorizeGroupAccess, {
+      organizationId: context.organizationId,
+      category: "settings",
+      level: "manage",
+      groupChatId: args.groupChatId,
     });
     if (context.provider !== "bridge") {
       throw new Error("Grupos só estão disponíveis no canal bridge");
@@ -2388,14 +2478,17 @@ export const listChannelGroupSettings = query({
     })
   ),
   handler: async (ctx, args) => {
-    await requirePermission(ctx, args.organizationId, "inbox", "view_own");
+    const member = await requirePermission(ctx, args.organizationId, "inbox", "view_own");
     const manages = await groupsActorHas(ctx, args.organizationId, "settings", "manage");
+    // Carteira por responsável: o restrito só vê os números dele.
+    const scope = await loadMemberScope(ctx, member);
     const configs = await ctx.db
       .query("channelConfigs")
       .withIndex("by_organization", (q) => q.eq("organizationId", args.organizationId))
       .collect();
     return configs
       .filter((c) => c.channel === "whatsapp" && configProvider(c) === "bridge")
+      .filter((c) => groupVisibleByChannel(scope, { channelConfigId: c._id }))
       .map((c) => ({
         channelConfigId: c._id,
         displayName: c.displayName,
@@ -2435,10 +2528,11 @@ export const createLeadFromMember = mutation({
   }),
   handler: async (ctx, args) => {
     const group = await ctx.db.get(args.groupChatId);
-    if (!group) throw new Error("Grupo não encontrado");
+    if (!group) throw new Error(GROUP_NOT_FOUND);
     // Criar lead a partir de um membro cria contato E lead — as duas permissões.
     const member = await requirePermission(ctx, group.organizationId, "leads", "edit_own");
     await requirePermission(ctx, group.organizationId, "contacts", "edit");
+    await assertGroupVisible(ctx, await loadMemberScope(ctx, member), group);
 
     // O NÚCLEO é compartilhado com a tool do copiloto (`lib/groupMemberLead.ts`):
     // gates diferentes, mesma escrita — senão um dia uma das superfícies cria a
@@ -2485,14 +2579,18 @@ export const listGroupsForContact = query({
     })
   ),
   handler: async (ctx, args) => {
-    await requirePermission(ctx, args.organizationId, "inbox", "view_own");
+    const member = await requirePermission(ctx, args.organizationId, "inbox", "view_own");
     const contact = await ctx.db.get(args.contactId);
     if (!contact || contact.organizationId !== args.organizationId) return [];
 
-    const groups = await ctx.db
-      .query("groupChats")
-      .withIndex("by_organization", (q) => q.eq("organizationId", args.organizationId))
-      .take(GROUP_LIST_CAP);
+    // Carteira por responsável: o restrito só varre as salas dos números dele (por índice).
+    const scope = await loadMemberScope(ctx, member);
+    const groups = scope.all
+      ? await ctx.db
+          .query("groupChats")
+          .withIndex("by_organization", (q) => q.eq("organizationId", args.organizationId))
+          .take(GROUP_LIST_CAP)
+      : (await scopedGroupsByChannel(ctx, scope)).filter((g) => g.organizationId === args.organizationId);
 
     const tableRows = await ctx.db
       .query("groupParticipants")
@@ -2564,9 +2662,11 @@ export const internalAssertCanSummarize = internalQuery({
   returns: v.any(),
   handler: async (ctx, args) => {
     const group = await ctx.db.get(args.groupChatId);
-    if (!group) throw new Error("Grupo não encontrado");
-    await requirePermission(ctx, group.organizationId, "inbox", "view_own");
+    if (!group) throw new Error(GROUP_NOT_FOUND);
+    const member = await requirePermission(ctx, group.organizationId, "inbox", "view_own");
     const org = await ctx.db.get(group.organizationId);
+    // Carteira por responsável: sala fora da carteira = "não encontrado" (antes de qualquer custo).
+    await assertGroupVisible(ctx, await loadMemberScope(ctx, member, org), group);
     if (org?.settings.aiConfig?.groupAgentEnabled !== true) {
       throw new Error("Ative a IA em grupos (Configurações → IA) para usar o resumo");
     }

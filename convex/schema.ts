@@ -697,6 +697,9 @@ export const orgModulesValidator = v.object({
   translation: v.optional(v.boolean()),
   // Agendamento (agenda por recurso, Agenda v2). NÃO é da Central: fora de assertAnyModule. Gate de plano.
   scheduling: v.optional(v.boolean()),
+  // Carteira por responsável: membro `agent` só vê as conversas dos números de que é responsável
+  // (lib/memberScope.ts). NÃO é da Central: fora de assertAnyModule. Gate de plano igual ao de Setores.
+  memberScope: v.optional(v.boolean()),
 });
 
 // Tradução automática (F1): opções da org. Ausente = padrões (lib/translationGate.ts).
@@ -1407,6 +1410,10 @@ const applicationTables = {
     metaAccountHandle: v.optional(v.string()), // @username (IG)
     metaAccountAvatarFileId: v.optional(v.id("files")), // foto do NEGÓCIO (F4)
     disabledByModuleAt: v.optional(v.number()), // desativado por desligar o módulo metaMessaging
+    // Carteira por responsável (módulo `memberScope`): membros responsáveis por este número.
+    // Ausente/vazio = sem responsável (com o módulo ligado, só quem vê tudo enxerga as conversas).
+    // Escrita só por `channelConfigs.setChannelOwners` (teto `MAX_CHANNEL_OWNERS`).
+    ownerMemberIds: v.optional(v.array(v.id("teamMembers"))),
     createdAt: v.number(),
     updatedAt: v.number(),
   })
@@ -1705,6 +1712,8 @@ const applicationTables = {
     .index("by_organization_and_channel", ["organizationId", "channel"])
     // D1: badge do inbox de quem só vê as próprias (responsável da conversa).
     .index("by_organization_and_assigned_and_archived_and_unread", ["organizationId", "assignedTo", "archivedAt", "unreadCount"])
+    // Carteira por responsável: lista do membro restrito pelas conversas atribuídas a ele, por última mensagem.
+    .index("by_organization_and_assigned_and_archived_and_last_message", ["organizationId", "assignedTo", "archivedAt", "lastMessageAt"])
     // PR2 "Ver e filtrar": chips por tipo de contato (espelho `contactRelation`)
     // no inbox. Um range por (valor, kind ∈ {ausente, "direct"}) — grupo não tem
     // tipo e fica fora do range sem precisar de pós-filtro —, mesclados por

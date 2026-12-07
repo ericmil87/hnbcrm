@@ -10,7 +10,7 @@ import { ConvexError } from "convex/values";
 import { QueryCtx } from "../_generated/server";
 import { Doc, Id } from "../_generated/dataModel";
 
-export type OrgModuleKey = "units" | "departments" | "attribution" | "central" | "metaMessaging" | "telegram" | "translation" | "scheduling";
+export type OrgModuleKey = "units" | "departments" | "attribution" | "central" | "metaMessaging" | "telegram" | "translation" | "scheduling" | "memberScope";
 
 export type OrgModules = {
   units: boolean;
@@ -25,6 +25,8 @@ export type OrgModules = {
   translation: boolean;
   /** Agendamento (agenda por recurso). NÃO é da Central: fora de `assertAnyModule`. */
   scheduling: boolean;
+  /** Carteira por responsável (lib/memberScope.ts). NÃO é da Central: fora de `assertAnyModule`. */
+  memberScope: boolean;
   demoMode: boolean;
 };
 
@@ -37,6 +39,7 @@ export const MODULE_LABELS: Record<OrgModuleKey, string> = {
   telegram: "Telegram para a equipe",
   translation: "Tradução automática",
   scheduling: "Agendamento",
+  memberScope: "Carteira por responsável",
 };
 
 /** Leitura pura do doc (serve a quem já carregou a org). */
@@ -51,6 +54,7 @@ export function modulesOf(org: Pick<Doc<"organizations">, "settings"> | null | u
     telegram: m?.telegram === true,
     translation: m?.translation === true,
     scheduling: m?.scheduling === true,
+    memberScope: m?.memberScope === true,
     demoMode: org?.settings?.demoMode === true,
   };
 }

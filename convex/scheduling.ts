@@ -10,6 +10,7 @@
  *    carrega `contactName` e `resources` denormalizados).
  * Docs: docs/architecture/agenda.md.
  */
+import { canAccessConversation } from "./lib/memberScopeDb";
 import { ConvexError, v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import { query, type QueryCtx } from "./_generated/server";
@@ -716,6 +717,8 @@ export const listForConversation = query({
     const reader = await readerIfOn(ctx, conv.organizationId);
     if (!reader || !hasPermission(reader.permissions, "inbox", "view_own")) return EMPTY_RELATED;
     if (!hasPermission(reader.permissions, "inbox", "view_all") && conv.assignedTo !== reader.member._id) return EMPTY_RELATED;
+    // Carteira por responsável: vale ALÉM da regra acima (as duas precisam passar).
+    if (!(await canAccessConversation(ctx, reader.member, conv))) return EMPTY_RELATED;
     const lead = await getLeadRef(ctx.db, conv.leadId);
     if (!lead || lead.organizationId !== conv.organizationId) return EMPTY_RELATED;
     return await relatedAppointments(ctx, reader, {

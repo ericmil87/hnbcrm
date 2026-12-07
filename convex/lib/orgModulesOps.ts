@@ -9,7 +9,8 @@ import { ConvexError } from "convex/values";
 import type { Doc } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { requireAccountWithEmail } from "./auth";
-import { modulesOf, type OrgModules } from "./orgModules";
+import { MODULE_LABELS, modulesOf, type OrgModules } from "./orgModules";
+import { PLANS } from "./plans";
 import { checkModule, resolveEntitlements } from "./entitlements";
 import type { ConfigVia } from "./attendantConfigOps";
 
@@ -22,6 +23,8 @@ export type OrgModulesPatch = {
   telegram?: boolean;
   translation?: boolean;
   scheduling?: boolean;
+  /** Carteira por responsável (lib/memberScope.ts). Hoje só pelo `orgModules.internalSetMemberScope`. */
+  memberScope?: boolean;
 };
 
 export async function setOrgModulesCore(
@@ -56,9 +59,19 @@ export async function setOrgModulesCore(
       );
     }
   }
+  // Carteira por responsável: muda QUEM vê os dados dos clientes. Ligar exige conta com e-mail
+  // e o mesmo gate de plano de Setores (só na transição desligado → ligado; desligar nunca recusa).
+  if (modules.memberScope === true && !before.memberScope) {
+    await requireAccountWithEmail(ctx, member.userId);
+    const entitlements = resolveEntitlements(org, Date.now());
+    const check = checkModule(entitlements, "departments");
+    if (!check.ok) {
+      throw new ConvexError(`${MODULE_LABELS.memberScope} faz parte do plano ${PLANS[check.upgradeTo].label}.`);
+    }
+  }
   const current = org.settings.modules ?? {};
   const next = { ...current };
-  for (const key of ["units", "departments", "attribution", "central", "metaMessaging", "telegram", "translation", "scheduling"] as const) {
+  for (const key of ["units", "departments", "attribution", "central", "metaMessaging", "telegram", "translation", "scheduling", "memberScope"] as const) {
     const value = modules[key];
     if (value !== undefined) next[key] = value;
   }
@@ -113,6 +126,7 @@ export async function setOrgModulesCore(
         telegram: before.telegram,
         translation: before.translation,
         scheduling: before.scheduling,
+        memberScope: before.memberScope,
       },
       after: {
         units: after.units,
@@ -123,11 +137,13 @@ export async function setOrgModulesCore(
         telegram: after.telegram,
         translation: after.translation,
         scheduling: after.scheduling,
+        memberScope: after.memberScope,
       },
     },
     metadata: { modules: true, ...(via ? { via } : {}) },
-    description: "Alterou os módulos da organização (Central, Instagram e Messenger, Telegram, Tradução automática, Agendamento)",
-    severity: "medium",
+    description: "Alterou os módulos da organização (Central, Instagram e Messenger, Telegram, Tradução automática, Agendamento, Carteira por responsável)",
+    // Carteira por responsável muda quem vê os dados dos clientes: troca dela é ato de segurança.
+    severity: before.memberScope !== after.memberScope ? "high" : "medium",
     createdAt: now,
   });
   if (metaToggle && metaToggle.configIds.length > 0) {

@@ -24,6 +24,7 @@ import { resolveEntityNotifications } from "./lib/notificationResolve";
 import { getLeadRef } from "./lib/leadRef";
 import { moveLeadToStageCore } from "./lib/leadStageMove";
 import { transferConversationCore } from "./lib/conversationTransfer";
+import { assertConversationAccess, canAccessConversation, loadMemberScope, listScopedConversations } from "./lib/memberScopeDb";
 import { departmentConversationCounts, DEPARTMENT_OPEN_COUNT_CAP } from "./departments";
 import { contactKindValidator, leadAttributionValidator } from "./schema";
 
@@ -37,6 +38,26 @@ async function loadConversation(ctx: MutationCtx, conversationId: Id<"conversati
   const conversation = await ctx.db.get(conversationId);
   if (!conversation) throw new Error("Conversa não encontrada");
   return conversation;
+}
+
+/**
+ * Carteira por responsável: contagem de uma fila (setor/unidade) sobre a carteira já lida do
+ * membro restrito (só ativas), com o mesmo teto e a mesma soma de não lidas de
+ * `departmentConversationCounts`.
+ */
+function scopedOpenCounts(
+  conversations: Doc<"conversations">[],
+  inQueue: (c: Doc<"conversations">) => boolean
+): { openCount: number; unreadCount: number } {
+  let openCount = 0;
+  let unreadCount = 0;
+  for (const c of conversations) {
+    if (c.archivedAt || !inQueue(c)) continue;
+    if (openCount >= DEPARTMENT_OPEN_COUNT_CAP) break;
+    openCount++;
+    unreadCount += c.unreadCount ?? 0;
+  }
+  return { openCount, unreadCount };
 }
 
 async function assertDepartmentInOrg(
@@ -101,6 +122,7 @@ export const transferConversation = mutation({
     const conversation = await loadConversation(ctx, args.conversationId);
     const orgId = conversation.organizationId;
     const actor = await requirePermission(ctx, orgId, "inbox", "reply");
+    await assertConversationAccess(ctx, actor, conversation);
     await assertModule(ctx, orgId, "departments");
     if (!args.toDepartmentId && !args.toMemberId) {
       throw new ConvexError("Informe o setor e/ou a pessoa de destino");
@@ -136,6 +158,7 @@ export const assignConversation = mutation({
     const conversation = await loadConversation(ctx, args.conversationId);
     const orgId = conversation.organizationId;
     const actor = await requirePermission(ctx, orgId, "inbox", "reply");
+    await assertConversationAccess(ctx, actor, conversation);
     await assertModule(ctx, orgId, "departments");
     const member = args.memberId ? await assertAssignableMember(ctx, orgId, args.memberId) : null;
     if ((conversation.assignedTo ?? null) === (member?._id ?? null)) return null;
@@ -202,6 +225,7 @@ export const setConversationUnit = mutation({
     const conversation = await loadConversation(ctx, args.conversationId);
     const orgId = conversation.organizationId;
     const actor = await requirePermission(ctx, orgId, "inbox", "reply");
+    await assertConversationAccess(ctx, actor, conversation);
     await assertModule(ctx, orgId, "units");
     const unit = args.unitId ? await assertUnitInOrg(ctx, orgId, args.unitId) : null;
 
@@ -245,6 +269,7 @@ export const setConversationKind = mutation({
     const conversation = await loadConversation(ctx, args.conversationId);
     const orgId = conversation.organizationId;
     const actor = await requirePermission(ctx, orgId, "inbox", "reply");
+    await assertConversationAccess(ctx, actor, conversation);
     await assertAnyModule(ctx, orgId);
 
     const now = Date.now();
@@ -289,6 +314,7 @@ export const markConversationOutcome = mutation({
     const conversation = await loadConversation(ctx, args.conversationId);
     const orgId = conversation.organizationId;
     const actor = await requirePermission(ctx, orgId, "leads", "edit_own");
+    await assertConversationAccess(ctx, actor, conversation);
     await assertAnyModule(ctx, orgId);
     const lead = await getLeadRef(ctx.db, conversation.leadId);
     if (!lead || lead.organizationId !== orgId) {
@@ -386,11 +412,13 @@ export const getConversationRouting = query({
   handler: async (ctx, args) => {
     const conversation = await ctx.db.get(args.conversationId);
     if (!conversation) return null;
-    await requirePermission(ctx, conversation.organizationId, "inbox", "view_own");
+    const me = await requirePermission(ctx, conversation.organizationId, "inbox", "view_own");
     const modules = await getModules(ctx, conversation.organizationId);
     if (!modules.units && !modules.departments && !modules.attribution && !modules.central) {
       return null;
     }
+    // Carteira por responsável: fora da carteira = o mesmo `null` de conversa inexistente.
+    if (!(await canAccessConversation(ctx, me, conversation))) return null;
 
     const [unit, department, assignee, lead] = await Promise.all([
       conversation.unitId ? ctx.db.get(conversation.unitId) : null,
@@ -492,6 +520,22 @@ export const getInboxQueues = query({
     };
     if (!modules.departments && !modules.units) return empty;
 
+    // Carteira por responsável: o restrito não pode ler o volume da org. Para ele TODAS as
+    // contagens saem de um único conjunto — a carteira dele (`listScopedConversations`, ativas,
+    // até `INBOX_QUEUE_SCAN_CAP` por fonte: cada número de que é responsável, as atribuídas a ele,
+    // os leads atribuídos a ele) —, nunca dos índices da org por setor/unidade/última mensagem.
+    // Mesmo teto e mesmas regras das contagens da org (setor/unidade com `DEPARTMENT_OPEN_COUNT_CAP`
+    // e grupos incluídos; "Minhas/Sem responsável/Sem setor" sem grupos). Nomes de setor/unidade
+    // continuam visíveis (são configuração, não conversa).
+    const scope = await loadMemberScope(ctx, me);
+    const scoped = scope.all
+      ? null
+      : await listScopedConversations(ctx, scope, {
+          organizationId: args.organizationId,
+          archived: false,
+          readLimit: INBOX_QUEUE_SCAN_CAP,
+        });
+
     const departments = modules.departments
       ? await ctx.db
           .query("departments")
@@ -506,7 +550,9 @@ export const getInboxQueues = query({
         color: d.color,
         ...(d.icon ? { icon: d.icon } : {}),
         ...(d.isEntry !== undefined ? { isEntry: d.isEntry } : {}),
-        ...(await departmentConversationCounts(ctx, args.organizationId, d._id)),
+        ...(scoped
+          ? scopedOpenCounts(scoped, (c) => c.departmentId === d._id)
+          : await departmentConversationCounts(ctx, args.organizationId, d._id)),
       }))
     );
 
@@ -519,6 +565,10 @@ export const getInboxQueues = query({
     units.sort((a, b) => a.order - b.order || a.name.localeCompare(b.name));
     const unitQueues = await Promise.all(
       units.map(async (u) => {
+        if (scoped) {
+          const { openCount } = scopedOpenCounts(scoped, (c) => c.unitId === u._id);
+          return { _id: u._id, name: u.name, color: u.color, openCount };
+        }
         const rows = await ctx.db
           .query("conversations")
           .withIndex("by_organization_and_unit", (q) =>
@@ -534,13 +584,15 @@ export const getInboxQueues = query({
       })
     );
 
-    const recent = await ctx.db
-      .query("conversations")
-      .withIndex("by_organization_and_last_message", (q) =>
-        q.eq("organizationId", args.organizationId)
-      )
-      .order("desc")
-      .take(INBOX_QUEUE_SCAN_CAP);
+    const recent =
+      scoped ??
+      (await ctx.db
+        .query("conversations")
+        .withIndex("by_organization_and_last_message", (q) =>
+          q.eq("organizationId", args.organizationId)
+        )
+        .order("desc")
+        .take(INBOX_QUEUE_SCAN_CAP));
     let unassignedCount = 0;
     let noDepartmentCount = 0;
     let mineCount = 0;

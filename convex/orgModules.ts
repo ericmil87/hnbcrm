@@ -5,10 +5,11 @@
  * `demoMode` é só LIDO aqui: quem liga é o simulador interno (`demoSim`), nunca
  * a UI — uma org real com demoMode ligado deixaria de enviar WhatsApp.
  */
-import { v } from "convex/values";
-import { query, mutation, internalQuery } from "./_generated/server";
-import { requireAuth, requirePermission } from "./lib/auth";
-import { getModules, isDemoOrg } from "./lib/orgModules";
+import { v, ConvexError } from "convex/values";
+import { query, mutation, internalQuery, internalMutation } from "./_generated/server";
+import { isMembershipRevoked, requireAuth, requirePermission } from "./lib/auth";
+import { assertAgentCan } from "./lib/agentSecurity";
+import { getModules, isDemoOrg, modulesOf } from "./lib/orgModules";
 import { setOrgModulesCore } from "./lib/orgModulesOps";
 
 export const modulesReturn = v.object({
@@ -20,6 +21,7 @@ export const modulesReturn = v.object({
   telegram: v.boolean(),
   translation: v.boolean(),
   scheduling: v.boolean(),
+  memberScope: v.boolean(),
   demoMode: v.boolean(),
 });
 
@@ -36,6 +38,9 @@ export const setOrgModules = mutation({
   args: {
     organizationId: v.id("organizations"),
     // Parcial: só as chaves informadas mudam.
+    // `memberScope` (Carteira por responsável) fica FORA de propósito: o resto do produto
+    // (Copiloto, REST, notificações) ganha o gate em PRs seguintes. Até lá só
+    // `internalSetMemberScope` liga/desliga; o argumento público entra no PR da UI.
     modules: v.object({
       units: v.optional(v.boolean()),
       departments: v.optional(v.boolean()),
@@ -53,6 +58,42 @@ export const setOrgModules = mutation({
     const org = await ctx.db.get(args.organizationId);
     if (!org) throw new Error("Organização não encontrada");
     return await setOrgModulesCore(ctx, { org, member, modules: args.modules });
+  },
+});
+
+/**
+ * Liga/desliga a Carteira por responsável (`memberScope`) enquanto a UI não existe.
+ * `actorMemberId` = membro humano ativo da org com `settings:manage` (assina a auditoria);
+ * ligar passa pelo gate de plano (igual a Setores) e exige conta com e-mail do ator, no core.
+ * `dryRun` (padrão true) só devolve o antes/depois, sem escrever.
+ */
+export const internalSetMemberScope = internalMutation({
+  args: {
+    organizationId: v.id("organizations"),
+    enabled: v.boolean(),
+    actorMemberId: v.id("teamMembers"),
+    dryRun: v.optional(v.boolean()),
+  },
+  returns: v.object({
+    dryRun: v.boolean(),
+    applied: v.boolean(),
+    before: v.boolean(),
+    after: v.boolean(),
+  }),
+  handler: async (ctx, args) => {
+    const dryRun = args.dryRun ?? true;
+    const org = await ctx.db.get(args.organizationId);
+    if (!org) throw new ConvexError("Organização não encontrada");
+    const member = await assertAgentCan(ctx, args.actorMemberId, "settings", "manage");
+    if (member.organizationId !== org._id || isMembershipRevoked(member) || member.type !== "human") {
+      throw new ConvexError("Membro não encontrado nesta organização");
+    }
+    const before = modulesOf(org).memberScope;
+    if (dryRun || before === args.enabled) {
+      return { dryRun, applied: false, before, after: dryRun ? args.enabled : before };
+    }
+    const after = await setOrgModulesCore(ctx, { org, member, modules: { memberScope: args.enabled } });
+    return { dryRun, applied: true, before, after: after.memberScope };
   },
 });
 

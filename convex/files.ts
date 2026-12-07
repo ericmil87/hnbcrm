@@ -11,13 +11,44 @@ import {
   insertFileRow,
 } from "./lib/storageUsage";
 import { internal } from "./_generated/api";
-import { mutation, query, internalAction, internalMutation, internalQuery, MutationCtx } from "./_generated/server";
+import { mutation, query, internalAction, internalMutation, internalQuery, MutationCtx, QueryCtx } from "./_generated/server";
 import { requireAuth, requirePermission } from "./lib/auth";
 import { validateFileUpload } from "./lib/fileValidation";
 import { IMAGE_HEADER_BYTES, readImageSize, sanitizeImageSize } from "./lib/imageSize";
 import { checkUploadQuota } from "./lib/fileQuotas";
 import { deleteBlobIfUnreferenced } from "./lib/fileRefs";
-import { Id } from "./_generated/dataModel";
+import { Doc, Id } from "./_generated/dataModel";
+import { canSeeConversationDoc, loadMemberScope } from "./lib/memberScopeDb";
+import type { MemberScope } from "./lib/memberScope";
+
+/**
+ * Carteira por responsável: o membro restrito vê o arquivo?
+ *  - anexo de mensagem (`messageId`): só se vê a conversa da mensagem;
+ *  - enviado por ele mesmo (`uploadedBy`, ex.: anexo no composer antes de a mensagem existir,
+ *    mídia de campanha/publicação que ele subiu): vê;
+ *  - documento do lead (`leadId`): só com o lead atribuído a ele (o escopo de leads vem depois);
+ *  - foto de membro da equipe (`teamMemberId`): vê (não é dado de cliente);
+ *  - qualquer outro (foto de contato/grupo/conta, arquivo de importação, mídia recebida ainda
+ *    sem mensagem, flyer da agenda): não vê (fail-closed).
+ * Quem vê tudo: `true` sem leitura.
+ */
+async function scopeAllowsFile(ctx: QueryCtx, scope: MemberScope, file: Doc<"files">): Promise<boolean> {
+  if (scope.all) return true;
+  if (file.messageId) {
+    const message = await ctx.db.get(file.messageId);
+    if (!message || message.organizationId !== file.organizationId) return false;
+    const conversation = await ctx.db.get(message.conversationId);
+    if (!conversation) return false;
+    return await canSeeConversationDoc(ctx, scope, conversation);
+  }
+  if (file.uploadedBy !== undefined && file.uploadedBy === scope.memberId) return true;
+  if (file.leadId) {
+    const lead = await ctx.db.get(file.leadId);
+    return !!lead && lead.organizationId === file.organizationId && lead.assignedTo === scope.memberId;
+  }
+  if (file.fileType === "member_avatar" && file.teamMemberId) return true;
+  return false;
+}
 
 /**
  * Generate upload URL for file storage
@@ -149,11 +180,14 @@ export const getFileUrl = query({
     if (!file) return null;
 
     // Auth: User must be in the same organization
+    let member: Doc<"teamMembers">;
     try {
-      await requireAuth(ctx, file.organizationId);
+      member = await requireAuth(ctx, file.organizationId);
     } catch {
       return null;
     }
+    // Carteira por responsável: fora da carteira = mesmo `null` de outra org.
+    if (!(await scopeAllowsFile(ctx, await loadMemberScope(ctx, member), file))) return null;
 
     // Get URL from storage
     const url = await ctx.storage.getUrl(file.storageId);
@@ -309,11 +343,14 @@ export const getFile = query({
     if (!file) return null;
 
     // Auth
+    let member: Doc<"teamMembers">;
     try {
-      await requireAuth(ctx, file.organizationId);
+      member = await requireAuth(ctx, file.organizationId);
     } catch {
       return null;
     }
+    // Carteira por responsável: fora da carteira = mesmo `null` de outra org.
+    if (!(await scopeAllowsFile(ctx, await loadMemberScope(ctx, member), file))) return null;
 
     const url = await ctx.storage.getUrl(file.storageId);
 

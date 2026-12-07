@@ -6,9 +6,22 @@ import { insertFileRow } from "./lib/storageUsage";
 import { query, mutation, internalQuery, internalMutation, MutationCtx, QueryCtx } from "./_generated/server";
 import { internal } from "./_generated/api";
 import { Doc, Id } from "./_generated/dataModel";
-import { requireAuth, requirePermission, isActiveMemberOf } from "./lib/auth";
+import { getAuthUserId } from "@convex-dev/auth/server";
+import { requireAuth, requirePermission, isActiveMemberOf, getActiveMembership } from "./lib/auth";
 import { assertConversationSendAllowed, assertOutboundAllowed } from "./lib/readOnly";
 import { seesWholeInbox } from "./lib/inboxScope";
+import {
+  loadMemberScope,
+  canSeeConversationDoc,
+  canSeeConversationId,
+  canAccessConversation,
+  assertConversationAccess,
+  assertConversationVisible,
+  assertMessageAccess,
+  filterVisibleConversations,
+  listScopedConversations,
+  MESSAGE_NOT_FOUND,
+} from "./lib/memberScopeDb";
 import { batchGet } from "./lib/batchGet";
 import { buildAuditDescription } from "./lib/auditDescription";
 import { parseCursor, buildCursorFromCreationTime, paginateResults } from "./lib/cursor";
@@ -475,6 +488,8 @@ export const getConversations = query({
   returns: v.any(),
   handler: async (ctx, args) => {
     const me = await requireAuth(ctx, args.organizationId);
+    // Carteira por responsável: admin/gerente/IA e org com o módulo desligado = `all` (nada muda).
+    const scope = await loadMemberScope(ctx, me);
     const limit = clampLimit(args.limit, CONVERSATIONS_DEFAULT_LIMIT, CONVERSATIONS_MAX_LIMIT);
     const mineOnly = !args.leadId && args.mine === true;
     const unreadOnly = !args.leadId && args.unreadOnly === true;
@@ -543,6 +558,8 @@ export const getConversations = query({
       ));
       stageLeadMap = new Map(stageLeads.map((l) => [l._id as string, l]));
       conversations = perLead.flat();
+      // Membro restrito: conjunto completo (todas as conversas dos leads da etapa), filtrado ANTES do corte.
+      conversations = await filterVisibleConversations(ctx, scope, conversations, stageLeadMap);
       if (args.channelConfigId) conversations = conversations.filter(c => c.channelConfigId === args.channelConfigId);
       if (args.archived) conversations = conversations.filter(c => !!c.archivedAt);
       else conversations = conversations.filter(c => !c.archivedAt);
@@ -552,6 +569,20 @@ export const getConversations = query({
           !args.channel && !args.unitId && !args.departmentId && !args.noDepartment && !relationValues) {
         conversations = conversations.slice(0, limit);
       }
+    } else if (!scope.all && !args.leadId) {
+      // Membro restrito (carteira por responsável): a lista sai SÓ dos índices dele (números de que
+      // é responsável, conversas atribuídas, leads atribuídos). Todo outro filtro (não lidas, tipo
+      // de contato, setor, unidade, etapa…) vira pós-filtro sobre esse conjunto, com o piso de leitura.
+      const scopedReadLimit =
+        hasPostFilter || unreadOnly || !!relationFilter || !!args.departmentId || !!args.noDepartment || !!args.unitId
+          ? Math.max(limit, CONVERSATIONS_POST_FILTER_READ_FLOOR)
+          : limit;
+      conversations = await listScopedConversations(ctx, scope, {
+        organizationId: args.organizationId,
+        archived: args.archived === true,
+        readLimit: scopedReadLimit,
+        channelConfigId: args.channelConfigId,
+      });
     } else if (relationByIndex) {
       // Tipo de contato: um range por (valor, kind) — ausente = sem tipo; kind
       // ausente ou "direct" (grupo nunca entra: não tem contato) —, cada um com
@@ -644,6 +675,9 @@ export const getConversations = query({
         .order("desc")
         .take(readLimit);
     }
+
+    // Painel do lead: poucas conversas por lead (conjunto completo), o escopo filtra aqui.
+    if (args.leadId) conversations = await filterVisibleConversations(ctx, scope, conversations);
 
     // Only filter by channel if we used the org-level index and channel was specified
     if (!args.leadId && args.channel) {
@@ -770,6 +804,49 @@ export const getInboxUnreadCount = query({
         .take(INBOX_UNREAD_SCAN_CAP);
       return mine.reduce((sum, c) => sum + (c.unreadCount ?? 0), 0);
     }
+    // Carteira por responsável: o restrito com `view_all` soma só a carteira dele — (a) cada número
+    // de que é responsável e (b) as conversas atribuídas a ele, deduplicadas por id. Não há índice
+    // [org, channelConfigId, archivedAt, unreadCount]: por número lê as `INBOX_UNREAD_SCAN_CAP`
+    // (100) ativas mais recentes e soma as não lidas entre elas (o badge mostra "99+" bem antes).
+    // A fonte "leads atribuídos a ele" fica de fora de propósito (custo: um range por lead numa
+    // query montada em toda tela); essas conversas continuam visíveis na lista.
+    const scope = await loadMemberScope(ctx, me);
+    if (!scope.all) {
+      const [byChannel, assigned] = await Promise.all([
+        Promise.all(
+          [...scope.ownedChannelIds].map((channelConfigId) =>
+            ctx.db
+              .query("conversations")
+              .withIndex("by_organization_and_channel_config_and_archived_and_last_message", (q) =>
+                q
+                  .eq("organizationId", args.organizationId)
+                  .eq("channelConfigId", channelConfigId as Id<"channelConfigs">)
+                  .eq("archivedAt", undefined)
+              )
+              .order("desc")
+              .take(INBOX_UNREAD_SCAN_CAP)
+          )
+        ),
+        ctx.db
+          .query("conversations")
+          .withIndex("by_organization_and_assigned_and_archived_and_unread", (q) =>
+            q
+              .eq("organizationId", args.organizationId)
+              .eq("assignedTo", scope.memberId)
+              .eq("archivedAt", undefined)
+              .gt("unreadCount", 0)
+          )
+          .take(INBOX_UNREAD_SCAN_CAP),
+      ]);
+      const counted = new Set<string>();
+      let total = 0;
+      for (const c of [...byChannel.flat(), ...assigned]) {
+        if (counted.has(c._id) || c.archivedAt) continue;
+        counted.add(c._id);
+        total += c.unreadCount ?? 0;
+      }
+      return total;
+    }
     const unreadConversations = await ctx.db
       .query("conversations")
       .withIndex("by_organization_and_archived_and_unread", (q) =>
@@ -800,9 +877,11 @@ export const getConversationById = query({
     if (!conversation) return null;
     if (!(await isActiveMemberOf(ctx, conversation.organizationId))) return null;
 
-    await requireAuth(ctx, conversation.organizationId);
+    const me = await requireAuth(ctx, conversation.organizationId);
 
     const lead = await getLeadRef(ctx.db, conversation.leadId);
+    // Carteira por responsável: fora da carteira = mesmo `null` de "não existe" (nada mais é lido).
+    if (!(await canAccessConversation(ctx, me, conversation, lead))) return null;
     const [contact, assignee, extrasMap] = await Promise.all([
       lead?.contactId ? ctx.db.get(lead.contactId) : null,
       lead?.assignedTo ? ctx.db.get(lead.assignedTo) : null,
@@ -848,7 +927,15 @@ export const getConversationPresence = query({
   handler: async (ctx, args) => {
     const runtime = await getRuntime(ctx, args.conversationId);
     if (!runtime?.contactPresence) return null;
-    if (!(await isActiveMemberOf(ctx, runtime.organizationId))) return null;
+    // Mesmas leituras do `isActiveMemberOf` (userId + membership), mas com o doc do membro em mãos.
+    const userId = await getAuthUserId(ctx);
+    if (!userId) return null;
+    const me = await getActiveMembership(ctx, runtime.organizationId, userId);
+    if (!me) return null;
+    // Carteira por responsável: o doc da conversa só é lido para o membro RESTRITO (para os
+    // demais a query segue sem depender dele, ver a reatividade acima).
+    const scope = await loadMemberScope(ctx, me);
+    if (!(await canSeeConversationId(ctx, scope, args.conversationId))) return null;
     const { state, at } = runtime.contactPresence;
     return { state, at };
   },
@@ -871,7 +958,8 @@ export const getTypingConversations = query({
   args: { organizationId: v.id("organizations"), since: v.number() },
   returns: v.array(v.object({ conversationId: v.id("conversations"), at: v.number() })),
   handler: async (ctx, args) => {
-    await requireAuth(ctx, args.organizationId);
+    const me = await requireAuth(ctx, args.organizationId);
+    const scope = await loadMemberScope(ctx, me);
     const rows = await ctx.db
       .query("conversationRuntime")
       .withIndex("by_organization_and_presence_at", (q) =>
@@ -882,6 +970,8 @@ export const getTypingConversations = query({
     const out: { conversationId: Id<"conversations">; at: number }[] = [];
     for (const row of rows) {
       if (row.contactPresence?.state === "composing") {
+        // Carteira por responsável: só o restrito lê a conversa de cada linha (≤ TYPING_SCAN_CAP).
+        if (!(await canSeeConversationId(ctx, scope, row.conversationId))) continue;
         out.push({ conversationId: row.conversationId, at: row.contactPresence.at });
       }
     }
@@ -906,7 +996,9 @@ export const getMessages = query({
     if (!conversation) return [];
     if (!(await isActiveMemberOf(ctx, conversation.organizationId))) return [];
 
-    await requireAuth(ctx, conversation.organizationId);
+    const me = await requireAuth(ctx, conversation.organizationId);
+    // Carteira por responsável: ANTES de ler qualquer mensagem (e de gerar URL de anexo).
+    if (!(await canAccessConversation(ctx, me, conversation))) return [];
 
     const limit = clampLimit(args.limit, MESSAGES_DEFAULT_LIMIT, MESSAGES_MAX_LIMIT);
     const messages = (
@@ -1010,10 +1102,15 @@ export const searchMessages = query({
     })
   ),
   handler: async (ctx, args) => {
-    await requireAuth(ctx, args.organizationId);
+    const me = await requireAuth(ctx, args.organizationId);
 
     const term = args.searchQuery.trim();
     if (term.length < 2) return [];
+
+    // Carteira por responsável. Busca dentro de UMA conversa: fora da carteira = `[]` (mesmo
+    // resultado de conversa inexistente), antes de tocar o índice de busca.
+    const scope = await loadMemberScope(ctx, me);
+    if (args.conversationId && !(await canSeeConversationId(ctx, scope, args.conversationId))) return [];
 
     // Busca mais que o limite exibido para o filtro de data ainda ter material.
     // Sem acento (07/11/2026): `search_norm` (o `searchNorm` dobrado de conteúdo +
@@ -1074,9 +1171,27 @@ export const searchMessages = query({
     if (args.dateTo !== undefined) {
       results = results.filter((m) => m.createdAt <= args.dateTo!);
     }
+    // Carteira por responsável, busca na org inteira: o índice de busca não tem número nem
+    // responsável, então os acertos de conversas fora da carteira saem AQUI, antes do corte de 50
+    // (as 50 vêm só dos visíveis entre os lidos). Limitação aceita: a revocação continua limitada
+    // aos 150 acertos de cada índice — numa org grande o restrito pode achar menos que 50 mesmo
+    // havendo mais na carteira dele.
+    let scopedConvMap: Map<string, any> | null = null;
+    if (!scope.all && !args.conversationId) {
+      scopedConvMap = await batchGet(ctx.db, results.map((m) => m.conversationId));
+      const visible = await filterVisibleConversations(
+        ctx,
+        scope,
+        Array.from(scopedConvMap.values()) as Doc<"conversations">[]
+      );
+      const visibleIds = new Set<string>(visible.map((c) => c._id));
+      results = results.filter((m) => visibleIds.has(m.conversationId));
+    }
     const top = results.slice(0, 50);
 
-    const convMap = await batchGet(ctx.db, top.map((m) => m.conversationId));
+    const convMap = scopedConvMap
+      ? new Map(top.map((m) => [m.conversationId as string, scopedConvMap!.get(m.conversationId)]))
+      : await batchGet(ctx.db, top.map((m) => m.conversationId));
     const conversationsFound = Array.from(convMap.values());
     const leadMap = await batchGet(ctx.db, conversationsFound.map((c: any) => c?.leadId));
     const leadsFound = Array.from(leadMap.values());
@@ -1205,9 +1320,10 @@ export const searchConversationsByContact = query({
     })
   ),
   handler: async (ctx, args) => {
-    await requireAuth(ctx, args.organizationId);
+    const me = await requireAuth(ctx, args.organizationId);
     const term = args.searchQuery.trim();
     if (term.length < 2) return [];
+    const scope = await loadMemberScope(ctx, me);
 
     let exactPhone: Doc<"contacts">[] = [];
     if (phoneLikeDigits(term)) {
@@ -1243,6 +1359,9 @@ export const searchConversationsByContact = query({
           if (conversation.organizationId !== args.organizationId) continue;
           if (conversation.kind === "group") continue;
           if (seen.has(conversation._id)) continue;
+          // Carteira por responsável: conversa fora da carteira não entra (o lead já está em mãos,
+          // sem leitura nova); contato sem nenhuma conversa visível não aparece.
+          if (!(await canSeeConversationDoc(ctx, scope, conversation, lead))) continue;
           seen.add(conversation._id);
           perContact.push({ contact, lead, conversation });
         }
@@ -1291,7 +1410,8 @@ export const setConversationArchived = mutation({
   handler: async (ctx, args) => {
     const conversation = await ctx.db.get(args.conversationId);
     if (!conversation) throw new Error("Conversa não encontrada");
-    await requirePermission(ctx, conversation.organizationId, "inbox", "reply");
+    const member = await requirePermission(ctx, conversation.organizationId, "inbox", "reply");
+    await assertConversationAccess(ctx, member, conversation);
     // Desarquivar uma sala de grupo é RETOMAR o acompanhamento, decisão de
     // `settings:manage` ("Acompanhar" no painel de canais). Deixar `inbox:reply`
     // desfazer isso devolvia ao inbox uma conversa meio-viva: visível, com
@@ -1321,6 +1441,7 @@ export const deleteOrphanConversation = mutation({
     const conversation = await ctx.db.get(args.conversationId);
     if (!conversation) throw new Error("Conversa não encontrada");
     const member = await requirePermission(ctx, conversation.organizationId, "leads", "full");
+    await assertConversationAccess(ctx, member, conversation);
     if (conversation.kind === "group") {
       throw new Error("Sala de grupo não é excluída por aqui");
     }
@@ -1399,12 +1520,15 @@ export const bulkSetConversationsArchived = mutation({
   },
   returns: v.number(),
   handler: async (ctx, args) => {
-    await requirePermission(ctx, args.organizationId, "inbox", "reply");
+    const member = await requirePermission(ctx, args.organizationId, "inbox", "reply");
+    const scope = await loadMemberScope(ctx, member);
     const now = Date.now();
     let changed = 0;
     for (const conversationId of args.conversationIds) {
       const conversation = await ctx.db.get(conversationId);
       if (!conversation || conversation.organizationId !== args.organizationId) continue;
+      // Carteira por responsável: fora da carteira é pulada em silêncio, como um id de outra org.
+      if (!(await canSeeConversationDoc(ctx, scope, conversation))) continue;
       // Mesmo motivo do `setConversationArchived`: desarquivar sala de grupo é
       // retomar o acompanhamento. Aqui a linha ruim é PULADA (uma ação em lote
       // não pode morrer por causa de um item).
@@ -1435,16 +1559,19 @@ export const bulkApplyConversationLabel = mutation({
   },
   returns: v.number(),
   handler: async (ctx, args) => {
-    await requirePermission(ctx, args.organizationId, "inbox", "reply");
+    const member = await requirePermission(ctx, args.organizationId, "inbox", "reply");
     const label = await ctx.db.get(args.labelId);
     if (!label || label.organizationId !== args.organizationId) {
       throw new Error("Etiqueta não encontrada");
     }
+    const scope = await loadMemberScope(ctx, member);
     const now = Date.now();
     let changed = 0;
     for (const conversationId of args.conversationIds) {
       const conversation = await ctx.db.get(conversationId);
       if (!conversation || conversation.organizationId !== args.organizationId) continue;
+      // Carteira por responsável: fora da carteira é pulada em silêncio, como um id de outra org.
+      if (!(await canSeeConversationDoc(ctx, scope, conversation))) continue;
       const current = conversation.labelIds ?? [];
       if (current.includes(args.labelId)) continue;
       await ctx.db.patch(conversationId, { labelIds: [...current, args.labelId], updatedAt: now });
@@ -1524,7 +1651,8 @@ export const toggleConversationLabel = mutation({
   handler: async (ctx, args) => {
     const conversation = await ctx.db.get(args.conversationId);
     if (!conversation) throw new Error("Conversa não encontrada");
-    await requirePermission(ctx, conversation.organizationId, "inbox", "reply");
+    const member = await requirePermission(ctx, conversation.organizationId, "inbox", "reply");
+    await assertConversationAccess(ctx, member, conversation);
     const label = await ctx.db.get(args.labelId);
     if (!label || label.organizationId !== conversation.organizationId) {
       throw new Error("Etiqueta não encontrada");
@@ -1612,6 +1740,9 @@ export const sendMessage = mutation({
     if (!conversation) throw new Error("Conversation not found");
 
     const userMember = await requireAuth(ctx, conversation.organizationId);
+    // Carteira por responsável. `replyToMessageId` não precisa de checagem própria:
+    // `resolveReplyMeta` só aceita mensagem DESTA conversa (outra = citação descartada).
+    await assertConversationAccess(ctx, userMember, conversation);
     // Modo leitura (B7): nota interna segue liberada; envio ao cliente não.
     if (!args.isInternal) await assertConversationSendAllowed(ctx, conversation);
     // Sala de grupo: as MESMAS guardas de `POST /api/v1/groups/send`
@@ -1817,6 +1948,12 @@ export const forwardMessage = mutation({
     if (target.organizationId !== source.organizationId) {
       throw new Error("Conversa de destino pertence a outra organização");
     }
+    // Carteira por responsável: a ORIGEM e o DESTINO precisam estar na carteira (um escopo só).
+    const scope = await loadMemberScope(ctx, member);
+    if (!(await canSeeConversationId(ctx, scope, source.conversationId))) {
+      throw new ConvexError(MESSAGE_NOT_FOUND);
+    }
+    await assertConversationVisible(ctx, scope, target);
     // Encaminhar é UM clique, sem confirmação, a partir de uma lista de nomes.
     // Uma sala de grupo nessa lista é o comprovante de Pix do cliente publicado
     // para dezenas de terceiros. Quem quer mandar algo num grupo abre a sala e
@@ -1931,7 +2068,17 @@ export const createConversation = mutation({
   },
   returns: v.id("conversations"),
   handler: async (ctx, args) => {
-    await requireAuth(ctx, args.organizationId);
+    const me = await requireAuth(ctx, args.organizationId);
+    // Carteira por responsável: o restrito só abre conversa para lead atribuído a ele (aí a
+    // conversa — nova ou já existente — entra na carteira pela regra 3). Lead de outro, de outra
+    // org ou inexistente = mesmo "não encontrado". Quem vê tudo segue sem leitura nova.
+    const scope = await loadMemberScope(ctx, me);
+    if (!scope.all) {
+      const lead = await ctx.db.get(args.leadId);
+      if (!lead || lead.organizationId !== args.organizationId || lead.assignedTo !== scope.memberId) {
+        throw new ConvexError("Lead não encontrado");
+      }
+    }
 
     return await getOrCreateConversation(ctx, args);
   },
@@ -3740,6 +3887,8 @@ export const reactToMessage = mutation({
     if (!conversation) throw new Error("Conversation not found");
 
     const member = await requirePermission(ctx, conversation.organizationId, "inbox", "reply");
+    // Carteira por responsável: a conversa já está em mãos (o mesmo "não encontrada" de outra org).
+    await assertConversationAccess(ctx, member, conversation);
 
     const now = Date.now();
     const prior = (message.metadata?.reactions as StoredReaction[] | undefined) ?? [];
@@ -3800,6 +3949,7 @@ export const markConversationRead = mutation({
     // `view_own` basta para resolver os avisos do PRÓPRIO leitor; o recibo de
     // leitura e o `unreadCount` (estado da conversa inteira) exigem `view_all`.
     const reader = await requirePermission(ctx, conversation.organizationId, "inbox", "view_own");
+    await assertConversationAccess(ctx, reader, conversation);
 
     // B1: abrir a conversa lê os avisos DELA para ESTE membro (mensagem nova,
     // transferência, rascunho) — os de outros membros ficam como estão.
@@ -3930,6 +4080,7 @@ export const setAiPaused = mutation({
     const conversation = await ctx.db.get(args.conversationId);
     if (!conversation) throw new Error("Conversa não encontrada");
     const member = await requirePermission(ctx, conversation.organizationId, "inbox", "reply");
+    await assertConversationAccess(ctx, member, conversation);
 
     const now = Date.now();
     await ctx.db.patch(args.conversationId, {
@@ -3963,6 +4114,7 @@ export const assumeConversation = mutation({
     const conversation = await ctx.db.get(args.conversationId);
     if (!conversation) throw new Error("Conversa não encontrada");
     const member = await requirePermission(ctx, conversation.organizationId, "inbox", "reply");
+    await assertConversationAccess(ctx, member, conversation);
     await assumeConversationCore(ctx, { conversation, member });
     return null;
   },
@@ -4042,7 +4194,8 @@ export const sendTypingState = mutation({
     const conversation = await ctx.db.get(args.conversationId);
     if (!conversation) throw new Error("Conversation not found");
 
-    await requirePermission(ctx, conversation.organizationId, "inbox", "reply");
+    const member = await requirePermission(ctx, conversation.organizationId, "inbox", "reply");
+    await assertConversationAccess(ctx, member, conversation);
 
     if (conversation.channel === "instagram" || conversation.channel === "messenger") {
       // Meta Messaging F2: typing_on/typing_off, só dentro da janela de serviço.
