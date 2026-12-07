@@ -16,6 +16,9 @@ import {
   diffQualification,
   hasNewsToClassify,
   isTeamClassifyTrigger,
+  isOtherAppEcho,
+  isInboundRecentForTeamTrigger,
+  CLASSIFY_TEAM_TRIGGER_MAX_INBOUND_AGE_MS,
   isClassifyTool,
   pruneUnchangedLeadInfo,
 } from "./attendantClassify";
@@ -125,6 +128,42 @@ describe("fala da equipe que arma o turno", () => {
     expect(isTeamClassifyTrigger({ ...base, metadata: { via: "telegram_auto" } })).toBe(false);
     expect(isTeamClassifyTrigger({ ...base, metadata: { campaign: {} } })).toBe(false);
     expect(isTeamClassifyTrigger({ ...base, metadata: { inboundWelcome: {} } })).toBe(false);
+  });
+
+  it("eco de Instagram/Messenger vindo de outro app é automação; app nativo e bridge continuam armando", () => {
+    expect(isOtherAppEcho({ via: "device", viaApp: "other" })).toBe(true);
+    expect(isOtherAppEcho({ via: "device", viaApp: "page_inbox" })).toBe(true);
+    expect(isOtherAppEcho({ via: "device", viaApp: "unknown" })).toBe(false);
+    expect(isOtherAppEcho({ via: "device" })).toBe(false);
+    expect(isOtherAppEcho(undefined)).toBe(false);
+    expect(isTeamClassifyTrigger({ ...base, metadata: { via: "device", viaApp: "other" } })).toBe(false);
+    expect(isTeamClassifyTrigger({ ...base, metadata: { via: "device", viaApp: "page_inbox" } })).toBe(false);
+    expect(isTeamClassifyTrigger({ ...base, metadata: { via: "device", viaApp: "unknown" } })).toBe(true);
+  });
+});
+
+describe("fala da equipe exige cliente recente (30 dias)", () => {
+  const DAY = 24 * 60 * 60 * 1000;
+  const now = 1_000 * DAY;
+  it("constante e predicado", () => {
+    expect(CLASSIFY_TEAM_TRIGGER_MAX_INBOUND_AGE_MS).toBe(30 * DAY);
+    expect(isInboundRecentForTeamTrigger({ lastInboundAt: now - 29 * DAY, now })).toBe(true);
+    expect(isInboundRecentForTeamTrigger({ lastInboundAt: now - 30 * DAY, now })).toBe(true);
+    expect(isInboundRecentForTeamTrigger({ lastInboundAt: now - 30 * DAY - 1, now })).toBe(false);
+    expect(isInboundRecentForTeamTrigger({ lastInboundAt: undefined, now })).toBe(false);
+  });
+  it("novidade que depende da equipe olha a idade do inbound; novidade só do cliente não", () => {
+    const old = now - 31 * DAY;
+    const recent = now - 29 * DAY;
+    // Só a equipe falou depois da última classificação.
+    expect(hasNewsToClassify({ lastClassifiedAt: now - 10, lastInboundAt: old, lastTeamMessageAt: now - 1, now })).toBe(false);
+    expect(hasNewsToClassify({ lastClassifiedAt: now - 10, lastInboundAt: recent, lastTeamMessageAt: now - 1, now })).toBe(true);
+    // Nunca classificou, cliente antigo, equipe falou agora: não roda.
+    expect(hasNewsToClassify({ lastClassifiedAt: undefined, lastInboundAt: old, lastTeamMessageAt: now - 1, now })).toBe(false);
+    expect(hasNewsToClassify({ lastClassifiedAt: undefined, lastInboundAt: recent, lastTeamMessageAt: now - 1, now })).toBe(true);
+    // Turno do inbound do cliente (sem fala da equipe pendente): idade não importa.
+    expect(hasNewsToClassify({ lastClassifiedAt: undefined, lastInboundAt: old, now })).toBe(true);
+    expect(hasNewsToClassify({ lastClassifiedAt: old - 5, lastInboundAt: old, lastTeamMessageAt: old - 9, now })).toBe(true);
   });
 });
 

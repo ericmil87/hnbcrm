@@ -25,6 +25,7 @@ import {
 } from "./lib/campaignHooks";
 import { applyOutboundMessageSideEffects } from "./lib/outboundSideEffects";
 import { maybeScheduleClassifyOnTeamMessage } from "./lib/teamMessageClassify";
+import { isOtherAppEcho } from "./lib/attendantClassify";
 import { scheduleAudioTranscription, schedulePdfRead } from "./lib/mediaEnrichment";
 import { configProvider } from "./channelConfigs";
 import { ChannelTransport, configTransport } from "./lib/channelTransport";
@@ -2775,7 +2776,8 @@ export const internalReceiveDeviceMessage = internalMutation({
 
     // "Só classificar": fala do corretor pelo aparelho (`fromMe`) arma o turno, exceto histórico
     // importado (mensagem antiga). A conversa lida acima ainda traz o `lastInboundAt` anterior.
-    if (args.metadata?.importedFromHistory !== true) {
+    // Eco de Instagram/Messenger vindo de outro app (ManyChat, automação do Business Suite) também não.
+    if (args.metadata?.importedFromHistory !== true && !isOtherAppEcho(args.metadata)) {
       await maybeScheduleClassifyOnTeamMessage(ctx, { conversation, messageId });
     }
 

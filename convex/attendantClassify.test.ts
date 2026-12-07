@@ -1144,4 +1144,121 @@ describe("fala da equipe arma o turno (modo classify)", () => {
     expect(snap.attendances).toHaveLength(0);
     await cancelPendingJobs(t);
   });
+  const DAY_MS = 24 * 60 * 60 * 1000;
+
+  test("cliente antigo (> 30 dias) + fala da equipe: nenhum item, nenhuma run, nenhuma linha no livro (porta, enqueue e claim)", async () => {
+    const t = convexTest(schema, modules);
+    const s = await seed(t);
+    await t.run(async (ctx) => {
+      await ctx.db.patch(s.conversationId, { lastInboundAt: Date.now() - 31 * DAY_MS });
+    });
+    const messageId = await teamSend(t, s, "Oi, ainda procura imóvel?");
+    const device = (await deviceSend(t, s))!;
+    // Porta: nada agendado.
+    expect(await scheduledJobs(t, "internalEnqueueFromTeamMessage")).toHaveLength(0);
+    // Enqueue chamado direto: recusa sem carimbar.
+    await runTeamEnqueue(t, messageId);
+    await runTeamEnqueue(t, device);
+    let snap = await snapshot(t, s);
+    expect(snap.items).toHaveLength(0);
+    expect(snap.runtime?.lastTeamMessageAt).toBeUndefined();
+    // Claim com item e carimbo forjados (fala da equipe pendente): sem_novidade, sem run, sem atendimento.
+    const itemId = await t.run(async (ctx) => {
+      const now = Date.now();
+      const rt = await ctx.db.query("conversationRuntime").withIndex("by_conversation", (q) => q.eq("conversationId", s.conversationId)).first();
+      if (rt) await ctx.db.patch(rt._id, { lastTeamMessageAt: now, lastTeamMessageId: messageId });
+      else
+        await ctx.db.insert("conversationRuntime", {
+          organizationId: s.organizationId, conversationId: s.conversationId, lastTeamMessageAt: now, lastTeamMessageId: messageId, updatedAt: now,
+        });
+      return await ctx.db.insert("aiReplyQueue", {
+        organizationId: s.organizationId, conversationId: s.conversationId, agentMemberId: s.agentId, triggerMessageId: messageId,
+        status: "pending", attempts: 0, nextAttemptAt: now - 1, createdAt: now, updatedAt: now,
+      });
+    });
+    await resetPacing(t, s.organizationId);
+    const claim = await t.mutation(internal.attendant.internalClaimForProcessing, { queueItemId: itemId, runId: "r1" });
+    expect(claim).toEqual({ kind: "skip", reason: "sem_novidade" });
+    snap = await snapshot(t, s);
+    expect(snap.runs).toHaveLength(0);
+    expect(snap.attendances).toHaveLength(0);
+    await cancelPendingJobs(t);
+  });
+
+  test("cliente de 29 dias + fala da equipe: arma, roda e registra um atendimento", async () => {
+    const t = convexTest(schema, modules);
+    const s = await seed(t);
+    await t.run(async (ctx) => {
+      await ctx.db.patch(s.conversationId, { lastInboundAt: Date.now() - 29 * DAY_MS });
+    });
+    stubLlm([{ tools: [{ name: "updateThisLeadInfo", args: { temperature: "hot" } }] }, { content: "ok" }]);
+    const messageId = await teamSend(t, s, "Fechado, visita sábado");
+    expect(await scheduledJobs(t, "internalEnqueueFromTeamMessage")).toHaveLength(1);
+    await cancelPendingJobs(t);
+    await runTeamEnqueue(t, messageId);
+    await resetPacing(t, s.organizationId);
+    const item = await makeReady(t);
+    await t.action(internal.attendant.internalProcessQueueItem, { queueItemId: item._id });
+    const snap = await snapshot(t, s);
+    expect(snap.runs).toHaveLength(1);
+    expect(snap.lead.temperature).toBe("hot");
+    expect(snap.attendances).toHaveLength(1);
+    await cancelPendingJobs(t);
+  });
+
+  test("eco de Instagram/Messenger vindo de outro app não arma; app nativo (unknown) e bridge fromMe armam", async () => {
+    const t = convexTest(schema, modules);
+    const s = await seed(t);
+    for (const viaApp of ["other", "page_inbox"]) {
+      const id = (await deviceSend(t, s, "Resposta automática", { viaApp }))!;
+      expect(await scheduledJobs(t, "internalEnqueueFromTeamMessage")).toHaveLength(0);
+      // Mesmo chamado direto, o enqueue recusa (predicado puro).
+      await runTeamEnqueue(t, id);
+    }
+    let snap = await snapshot(t, s);
+    expect(snap.items).toHaveLength(0);
+    expect(snap.runtime?.lastTeamMessageAt).toBeUndefined();
+    await cancelPendingJobs(t);
+
+    await deviceSend(t, s, "Digitado no app do Instagram", { viaApp: "unknown" });
+    expect(await scheduledJobs(t, "internalEnqueueFromTeamMessage")).toHaveLength(1);
+    await cancelPendingJobs(t);
+    const bridge = (await deviceSend(t, s, "Do celular do corretor"))!;
+    expect(await scheduledJobs(t, "internalEnqueueFromTeamMessage")).toHaveLength(1);
+    await cancelPendingJobs(t);
+    await runTeamEnqueue(t, bridge);
+    snap = await snapshot(t, s);
+    expect(snap.items.filter((i) => i.status === "pending")).toHaveLength(1);
+    await cancelPendingJobs(t);
+  });
+  test("ponta a ponta com o scheduler drenado: fala da equipe DURANTE a run termina com exatamente 2 runs", async () => {
+    const t = convexTest(schema, modules);
+    const s = await seed(t);
+    const inner = stubLlm([{ tools: [{ name: "updateThisLeadInfo", args: { temperature: "warm" } }] }, { content: "ok" }]);
+    let spoke = false;
+    vi.stubGlobal("fetch", async (...a: unknown[]) => {
+      // Na primeira chamada do modelo (run em voo, item processing) o corretor fala pelo aparelho.
+      if (!spoke) {
+        spoke = true;
+        vi.setSystemTime(Date.now() + 5_000);
+        const id = (await deviceSend(t, s, "Passei o endereço por telefone"))!;
+        await runTeamEnqueue(t, id);
+      }
+      return await (inner as unknown as (...x: unknown[]) => Promise<Response>)(...a);
+    });
+    await runTurn(t, s);
+    let snap = await snapshot(t, s);
+    expect(spoke).toBe(true);
+    expect(snap.runs).toHaveLength(1);
+    // Drena tudo: pós-turno relê o carimbo, re-enfileira, o debounce vence e a segunda run roda. E para.
+    for (let i = 0; i < 6; i++) {
+      await t.finishAllScheduledFunctions(() => vi.advanceTimersByTime(11 * 60_000));
+      await resetPacing(t, s.organizationId);
+    }
+    snap = await snapshot(t, s);
+    expect(snap.runs).toHaveLength(2);
+    expect(snap.items.filter((i) => i.status === "pending" || i.status === "processing")).toHaveLength(0);
+    expect(snap.attendances).toHaveLength(1);
+    expect(snap.outboundOrDrafts.filter((m) => m.senderType === "ai")).toHaveLength(0);
+  });
 });

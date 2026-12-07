@@ -6,8 +6,10 @@
  * Regra de I/O (orgs sem classify não pagam nada): chamada pelos escritores de mensagem humana 1:1,
  * sai cedo e SEM ESCREVER:
  *  (a) descarta nota interna, grupo, canal fora de whatsapp|instagram|messenger e conversa sem
- *      `lastInboundAt` usando só o que o chamador já tem (zero leitura);
- *  (b) lê a org (ou aceita o doc do chamador em `org`) e sai se `orgAiActive` é falso;
+ *      `lastInboundAt` ou com `lastInboundAt` mais velho que 30 dias
+ *      (`CLASSIFY_TEAM_TRIGGER_MAX_INBOUND_AGE_MS`) usando só o que o chamador já tem (zero leitura);
+ *  (b) lê a org (1 leitura por mensagem humana de saída; nenhum chamador passa `org` hoje) e sai se
+ *      `orgAiActive` é falso;
  *  (c) lê os membros IA (`by_organization_and_type`, até 20) e sai se nenhum atendente ativo está em classify;
  *  (d) só então agenda `internal.attendant.internalEnqueueFromTeamMessage` (runAfter 0), que faz o
  *      trabalho completo (canal, atendente da conversa, elegibilidade `classifyOnly`, debounce/coalescing).
@@ -21,6 +23,7 @@ import type { MutationCtx } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
 import { internal } from "../_generated/api";
 import { orgAiActive } from "./agentSecurity";
+import { isInboundRecentForTeamTrigger } from "./attendantClassify";
 
 export async function maybeScheduleClassifyOnTeamMessage(
   ctx: MutationCtx,
@@ -39,7 +42,8 @@ export async function maybeScheduleClassifyOnTeamMessage(
     return false;
   }
   // Pré-condição: o cliente já falou. Corretor que inicia conversa fria não gera turno.
-  if (conversation.lastInboundAt === undefined) return false;
+  // E falou há pouco (30 dias): conversa antiga reaberta pelo corretor não gera turno nem cobrança.
+  if (!isInboundRecentForTeamTrigger({ lastInboundAt: conversation.lastInboundAt, now: Date.now() })) return false;
 
   const org = args.org !== undefined ? args.org : await ctx.db.get(conversation.organizationId);
   if (!org || !orgAiActive(org) || org.settings.aiConfig?.attendantEnabled === false) return false;

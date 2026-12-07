@@ -72,6 +72,13 @@ export const CLASSIFY_MIN_DEBOUNCE_SECONDS = 60;
 /** Decisão do Eric: o coalescing empurra o item, mas nunca além de `createdAt` + 10 min (conversa que não para não adia a classificação para sempre). */
 export const CLASSIFY_MAX_WAIT_MS = 10 * 60 * 1000;
 
+/**
+ * Idade máxima da última mensagem do CLIENTE para a fala da EQUIPE armar o turno (30 dias). Evita
+ * cobrar atendimento por conversa em que o cliente falou uma vez, meses atrás, e o corretor volta a
+ * escrever. Troque aqui para mudar a janela.
+ */
+export const CLASSIFY_TEAM_TRIGGER_MAX_INBOUND_AGE_MS = 30 * 24 * 60 * 60 * 1000;
+
 /** Decisão do Eric: o horário de atendimento NÃO vale no classify (nada é enviado ao cliente). */
 export const CLASSIFY_IGNORES_SCHEDULE = true;
 
@@ -115,17 +122,48 @@ export function hasNewsToClassify(input: {
   lastClassifiedAt: number | undefined;
   lastInboundAt: number | undefined;
   lastTeamMessageAt?: number | undefined;
+  /** Instante da decisão. Com ele, novidade que depende da fala da equipe exige cliente recente. */
+  now?: number;
 }): boolean {
   if (input.lastInboundAt === undefined) return false;
-  if (input.lastClassifiedAt === undefined) return true;
-  const latest = Math.max(input.lastInboundAt, input.lastTeamMessageAt ?? 0);
-  return latest > input.lastClassifiedAt;
+  const classified = input.lastClassifiedAt;
+  const inboundIsNews = classified === undefined || input.lastInboundAt > classified;
+  const teamIsNews =
+    input.lastTeamMessageAt !== undefined && (classified === undefined || input.lastTeamMessageAt > classified);
+  // Turno do inbound do cliente (sem fala da equipe pendente): nada muda.
+  if (inboundIsNews && !teamIsNews) return true;
+  if (!teamIsNews) return false;
+  // A fala da equipe participa da novidade: só vale com cliente recente (cobrança).
+  if (input.now === undefined) return true;
+  return isInboundRecentForTeamTrigger({ lastInboundAt: input.lastInboundAt, now: input.now });
+}
+
+/**
+ * Fala da equipe só arma o turno (e só gera atendimento no livro) se o cliente falou há pouco:
+ * `now - lastInboundAt <= CLASSIFY_TEAM_TRIGGER_MAX_INBOUND_AGE_MS`. Conferido na porta, no enqueue
+ * da equipe e no claim. Turno disparado por inbound do cliente não passa por aqui.
+ */
+export function isInboundRecentForTeamTrigger(input: { lastInboundAt: number | undefined; now: number }): boolean {
+  if (input.lastInboundAt === undefined) return false;
+  return input.now - input.lastInboundAt <= CLASSIFY_TEAM_TRIGGER_MAX_INBOUND_AGE_MS;
+}
+
+/**
+ * Eco de Instagram/Messenger enviado por OUTRO app (ManyChat, respostas automáticas do Business
+ * Suite): `metaMessaging` grava `metadata.viaApp` = "other" | "page_inbox" | "unknown". Com app
+ * identificado é tratado como automação e não arma o turno; "unknown" (sem `app_id`: digitado no app
+ * do Instagram/Messenger) e o `fromMe` do bridge (sem `viaApp`) continuam contando como fala humana.
+ */
+export function isOtherAppEcho(metadata: Record<string, unknown> | undefined): boolean {
+  const viaApp = metadata?.viaApp;
+  return viaApp === "other" || viaApp === "page_inbox";
 }
 
 /**
  * A mensagem é fala HUMANA da equipe ao cliente que arma o turno de classificação? Recusa: nota
  * interna, mensagem que não é de saída, IA/automação (campanha, boas-vindas do site, follow-up,
- * auto-envio do Telegram), histórico importado do aparelho. Rascunho da IA APROVADO por humano
+ * auto-envio do Telegram), histórico importado do aparelho, eco de Instagram/Messenger vindo de
+ * outro app (`isOtherAppEcho`). Rascunho da IA APROVADO por humano
  * (`metadata.aiDraft.approvedBy`) conta: foi ao cliente com aval humano. Mensagem de grupo e conversa
  * sem fala do cliente são recusadas pelos chamadores (usam a conversa, não a mensagem).
  */
@@ -143,6 +181,7 @@ export function isTeamClassifyTrigger(message: {
   if (meta.importedFromHistory === true) return false;
   if (meta.via === "telegram_auto") return false;
   if (meta.campaign !== undefined || meta.inboundWelcome !== undefined) return false;
+  if (isOtherAppEcho(meta)) return false;
   return true;
 }
 

@@ -168,6 +168,7 @@ import {
   diffQualification,
   hasNewsToClassify,
   isTeamClassifyTrigger,
+  isInboundRecentForTeamTrigger,
   isClassifyTool,
   pruneUnchangedLeadInfo,
 } from "./lib/attendantClassify";
@@ -1118,6 +1119,8 @@ export const internalEnqueueFromTeamMessage = internalMutation({
     const conversation = await ctx.db.get(message.conversationId);
     // Pré-condição: conversa 1:1 em que o cliente JÁ falou.
     if (!conversation || conversation.kind === "group" || conversation.lastInboundAt === undefined) return null;
+    // Cobrança: fala da equipe só arma com cliente recente (30 dias). Vale também para o re-enqueue do pós-turno.
+    if (!isInboundRecentForTeamTrigger({ lastInboundAt: conversation.lastInboundAt, now: Date.now() })) return null;
     const org = await ctx.db.get(conversation.organizationId);
     if (!orgAiActive(org)) return null;
 
@@ -1658,7 +1661,8 @@ export const internalClaimForProcessing = internalMutation({
 
     // Classify: "não reclassifique quando nada mudou". `lastClassifiedAt` (conversationRuntime) é o
     // instante do snapshot da última classificação concluída; sem inbound do cliente depois dele
-    // não há o que classificar (re-run da action, inbound duplicado, item velho).
+    // não há o que classificar (re-run da action, inbound duplicado, item velho). Novidade que depende
+    // da fala da equipe exige cliente recente (30 dias); turno do inbound do cliente não muda.
     const classifyRuntime = classifyTurn ? await getRuntime(ctx, conversation._id) : undefined;
     if (
       classifyTurn &&
@@ -1666,6 +1670,7 @@ export const internalClaimForProcessing = internalMutation({
         lastClassifiedAt: classifyRuntime?.lastClassifiedAt,
         lastInboundAt: conversation.lastInboundAt,
         lastTeamMessageAt: classifyRuntime?.lastTeamMessageAt,
+        now,
       })
     ) {
       await ctx.db.patch(item._id, { status: "skipped", error: CLASSIFY_NO_NEWS_REASON, updatedAt: now });
