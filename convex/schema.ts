@@ -1293,6 +1293,8 @@ const applicationTables = {
     // Contagem de leads ATIVOS por board (seletor do Kanban) sem ler arquivados.
     // Carteira por responsável: leads do número (lista do membro restrito por índice).
     .index("by_organization_and_channel_config_and_board_and_archived", ["organizationId", "channelConfigId", "boardId", "archivedAt"])
+    // Carteira por responsável: leads do número sem recorte de funil (seletores, painel).
+    .index("by_organization_and_channel_config_and_archived", ["organizationId", "channelConfigId", "archivedAt"])
     .index("by_organization_and_board_and_archived", ["organizationId", "boardId", "archivedAt"]),
 
   // Channel configurations (per-org connections to external messaging providers)

@@ -151,6 +151,42 @@ describe("adoção de lead sem número", () => {
     ).toBe(ai.leadId);
   });
 
+  test("lead com WhatsApp no número A e Instagram em outro: a mensagem no A reusa o MESMO lead", async () => {
+    const s = await seed();
+    const { contactId, leadId } = await t.run(async (ctx) => {
+      const now = Date.now();
+      const chInsta = await ctx.db.insert("channelConfigs", {
+        organizationId: s.organizationId, channel: "instagram", provider: "meta", displayName: "Insta", status: "active",
+        createdAt: now, updatedAt: now,
+      } as never);
+      const contactId = await ctx.db.insert("contacts", {
+        organizationId: s.organizationId, firstName: "Dois canais", phone: "5511987650010", tags: [], createdAt: now, updatedAt: now,
+      });
+      const base = await ctx.db.query("stages").first();
+      const leadId = await ctx.db.insert("leads", {
+        organizationId: s.organizationId, title: "Legado", contactId, boardId: base!.boardId, stageId: base!._id,
+        value: 0, currency: "BRL", priority: "medium", temperature: "warm", tags: [], customFields: {},
+        conversationStatus: "active", lastActivityAt: now, createdAt: now, updatedAt: now,
+      });
+      for (const [channel, channelConfigId] of [["whatsapp", s.chA], ["instagram", chInsta]] as const) {
+        await ctx.db.insert("conversations", {
+          organizationId: s.organizationId, leadId, channel, channelConfigId, status: "active", lastMessageAt: now,
+          messageCount: 0, createdAt: now, updatedAt: now,
+        });
+      }
+      return { contactId, leadId };
+    });
+    expect(
+      await t.mutation(internal.leads.internalEnsureLeadForContact, {
+        organizationId: s.organizationId, contactId, channelConfigId: s.chA,
+      }),
+    ).toBe(leadId);
+    await t.run(async (ctx) => {
+      expect((await ctx.db.get(leadId))?.channelConfigId).toBe(s.chA);
+      expect((await ctx.db.query("leads").withIndex("by_contact", (q) => q.eq("contactId", contactId)).collect()).length).toBe(1);
+    });
+  });
+
   test("módulo desligado: o lead mais recente, sem carimbo", async () => {
     const s = await seed(false);
     const { contactId, leadId } = await leadWithAssignee(s, s.A.memberId);

@@ -836,7 +836,9 @@ export const previewStartConversation = query({
           }
         }
       }
-      if (lead && !scope.all && !(await canSeeLeadDoc(ctx, scope, lead))) lead = null;
+      // Lead sem número que a mutation vai ADOTAR para o número do próprio membro conta como dele.
+      const adoptable = !!lead && !!previewChannel && lead.channelConfigId === undefined && ownsChannel(scope, previewChannel._id);
+      if (lead && !scope.all && !adoptable && !(await canSeeLeadDoc(ctx, scope, lead))) lead = null;
     }
     const foundConversation = lead ? await findWhatsappConversation(ctx, lead._id) : null;
     // Conversa que o restrito não vê some da prévia (rede de segurança: o core recusa com

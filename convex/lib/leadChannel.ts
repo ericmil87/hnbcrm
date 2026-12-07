@@ -31,6 +31,8 @@ export type PortfolioChannel = {
 };
 
 const LEAD_CONVERSATIONS_CAP = 10;
+/** Leads do contato examinados na escolha (do mais recente para o mais antigo). */
+const PICK_LEADS_CAP = 10;
 
 /** Há sinal de carteira que justifique ler o doc da org? (puro) */
 export function hasPortfolioSignal(
@@ -77,7 +79,8 @@ export async function resolveLeadForChannel(
 
 /**
  * Leitura pura da escolha (módulo já sabido LIGADO): o lead deste número; senão o primeiro lead
- * legado sem número que pode ser ADOTADO; senão `null` (criar um novo). Não é adotado o lead que
+ * que já tem conversa neste número; senão o primeiro lead legado sem número que pode ser ADOTADO;
+ * senão `null` (criar um novo). Não é adotado o lead que
  *  - já tem conversa em outro número (o histórico é de lá), ou
  *  - está atribuído a um HUMANO que não é responsável por este número (é da carteira dele:
  *    adotá-lo entregaria o lead ao responsável deste número).
@@ -89,18 +92,28 @@ async function pickLeadForChannel(
 ): Promise<Doc<"leads"> | null> {
   const own = contactLeads.find((l) => l.channelConfigId === channel._id);
   if (own) return own;
-  for (const lead of contactLeads) {
+  // Lead (com ou sem número) que JÁ tem conversa neste número: é o lead daqui. Sem isto, um lead
+  // com WhatsApp neste número e Instagram em outro seria pulado e nasceria uma segunda conversa
+  // de WhatsApp no mesmo número, com o histórico partido.
+  const candidates = contactLeads.slice(0, PICK_LEADS_CAP);
+  const conversationsOf = await Promise.all(
+    candidates.map((lead) =>
+      ctx.db
+        .query("conversations")
+        .withIndex("by_lead", (q) => q.eq("leadId", lead._id))
+        .take(LEAD_CONVERSATIONS_CAP),
+    ),
+  );
+  const here = candidates.findIndex((_, i) => conversationsOf[i].some((c) => c.channelConfigId === channel._id));
+  if (here >= 0) return candidates[here];
+  for (let i = 0; i < candidates.length; i++) {
+    const lead = candidates[i];
     if (lead.channelConfigId !== undefined) continue;
     if (lead.assignedTo !== undefined && !(channel.ownerMemberIds ?? []).includes(lead.assignedTo)) {
       const assignee = await ctx.db.get(lead.assignedTo);
       if (assignee && assignee.type !== "ai") continue;
     }
-    const conversations = await ctx.db
-      .query("conversations")
-      .withIndex("by_lead", (q) => q.eq("leadId", lead._id))
-      .take(LEAD_CONVERSATIONS_CAP);
-    const elsewhere = conversations.some((c) => c.channelConfigId !== undefined && c.channelConfigId !== channel._id);
-    if (elsewhere) continue;
+    if (conversationsOf[i].some((c) => c.channelConfigId !== undefined)) continue;
     return lead;
   }
   return null;

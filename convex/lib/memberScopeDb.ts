@@ -344,8 +344,8 @@ export async function filterVisibleLeads<L extends LeadForScope>(ctx: ReadCtx, s
  * Leads do membro RESTRITO, por índice: um range por número de que é responsável
  * (`by_organization_and_channel_config_and_board_and_archived`) + os atribuídos a ele
  * (`by_organization_and_assigned`). `archived`: false = só ativos, true = só arquivados,
- * "any" = os dois. Com `boardId` o corte de arquivados sai do índice; sem ele (seletores) é
- * conferido em memória sobre o que foi lido. Devolve sem ordenar; até `limit` por fonte.
+ * "any" = os dois. O corte de arquivados sai do índice (com ou sem `boardId`) na fonte por número;
+ * na fonte "atribuídos" é conferido em memória. Devolve sem ordenar; até `limit` por fonte.
  * Fica de fora da LISTA o lead sem número e sem dono que só entra pela conversa (por id ele abre).
  */
 export async function listScopedLeads(
@@ -365,17 +365,27 @@ export async function listScopedLeads(
     (archived === "any" || (archived ? !!l.archivedAt : !l.archivedAt));
   const byChannel = Promise.all(
     ([...scope.ownedChannelIds] as Id<"channelConfigs">[]).map((channelConfigId) =>
-      ctx.db
-        .query("leads")
-        .withIndex("by_organization_and_channel_config_and_board_and_archived", (q) => {
-          const base = q.eq("organizationId", organizationId).eq("channelConfigId", channelConfigId);
-          if (!boardId) return base;
-          const onBoard = base.eq("boardId", boardId);
-          if (archived === "any") return onBoard;
-          return archived ? onBoard.gt("archivedAt", undefined) : onBoard.eq("archivedAt", undefined);
-        })
-        .order("desc")
-        .take(limit),
+      boardId
+        ? ctx.db
+            .query("leads")
+            .withIndex("by_organization_and_channel_config_and_board_and_archived", (q) => {
+              const onBoard = q.eq("organizationId", organizationId).eq("channelConfigId", channelConfigId).eq("boardId", boardId);
+              if (archived === "any") return onBoard;
+              return archived ? onBoard.gt("archivedAt", undefined) : onBoard.eq("archivedAt", undefined);
+            })
+            .order("desc")
+            .take(limit)
+        : // Sem funil: o corte de arquivados sai do índice (arquivado não ocupa vaga) e, entre os
+          // ativos, a ordem é a de criação (mais recentes primeiro).
+          ctx.db
+            .query("leads")
+            .withIndex("by_organization_and_channel_config_and_archived", (q) => {
+              const base = q.eq("organizationId", organizationId).eq("channelConfigId", channelConfigId);
+              if (archived === "any") return base;
+              return archived ? base.gt("archivedAt", undefined) : base.eq("archivedAt", undefined);
+            })
+            .order("desc")
+            .take(limit),
     ),
   );
   const byAssigned = ctx.db
