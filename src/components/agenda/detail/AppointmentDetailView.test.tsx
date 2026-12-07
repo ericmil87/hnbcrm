@@ -39,6 +39,23 @@ function setup(over: Partial<AppointmentDetailViewProps> = {}, appt: Record<stri
   return { onAction };
 }
 
+describe("AppointmentDetailView: sem lugar", () => {
+  it("recurso com allocated:false tira Confirmar/Chegou; alocado mantém", () => {
+    setup({}, { resources: [{ name: "Sala 1", allocated: false }] });
+    expect(screen.queryByRole("button", { name: "Confirmar" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Chegou" })).toBeNull();
+  });
+  it("alocado: oferece Confirmar", () => {
+    setup({}, { resources: [{ name: "Sala 1", allocated: true }] });
+    expect(screen.getByRole("button", { name: "Confirmar" })).toBeInTheDocument();
+  });
+  it("grupo com irmão sem lugar: sem Aprovar e com o aviso", () => {
+    setup({ partyNeedsResolve: true }, { status: "pending_approval" });
+    expect(screen.queryByRole("button", { name: "Aprovar" })).toBeNull();
+    expect(screen.getByText(/Resolva esse conflito antes de aprovar/)).toBeInTheDocument();
+  });
+});
+
 describe("AppointmentDetailView: Desfazer do que veio de uma confirmação no WhatsApp (C1)", () => {
   it("criado pela confirmação: mostra o aviso e 'Desfazer'; o clique chama o desfazer", async () => {
     const onUndoHumanConfirm = vi.fn();

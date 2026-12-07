@@ -4,6 +4,7 @@
  * sendo a barreira, isto só decide o que mostrar. Puro: `now` entra por argumento.
  */
 import { UNDO_TARGETS, type SchedStatus } from "../../convex/lib/schedStatus";
+import { mustResolveBeforeApprove } from "./agendaPlacement";
 import { fillVocab } from "./agendaCopy";
 import { isExpiredProposal, originLabel } from "./agendaStatus";
 import { DETAIL_COPY } from "./bookingCopy";
@@ -38,18 +39,18 @@ export interface ActionContext {
   needsAttentionCode?: string;
   /** O servidor já disse que não há o que desfazer (esconde "Desfazer"). */
   undoUnavailable?: boolean;
-  /** Conflitos abertos do agendamento (`getAppointment.openConflicts`). */
-  openConflicts?: number;
-  /** Algum recurso do agendamento sem alocação (`resources[].allocated === false`). */
+  /** `resources[].allocated === false` em algum recurso (ver `mustResolveBeforeApprove`). */
   unallocated?: boolean;
+  /** `getAppointment.partyNeedsResolve`: um irmão do pedido de grupo está sem lugar (o servidor recusa aprovar o grupo). */
+  partyNeedsResolve?: boolean;
 }
 
 /**
- * Agendamento ativo "sem lugar" com conflito em aberto: sem alocação e sem a marca `no_resource` (esta é o operador
- * que já resolveu "por fora": o servidor aceita aprovar e seguir). Espelha `setAppointmentStatusCore` (recusa aprovar).
+ * Sem lugar: recurso sem alocação e sem a marca `no_resource` (o operador já resolveu "por fora"; o servidor aceita).
+ * Mesma regra de `agendaPlacement.mustResolveBeforeApprove` (fila e cartão rápido), pela forma que o painel tem.
  */
-export function hasOpenPlacementConflict(ctx: Pick<ActionContext, "openConflicts" | "unallocated" | "needsAttentionCode">): boolean {
-  return (ctx.openConflicts ?? 0) > 0 || (Boolean(ctx.unallocated) && ctx.needsAttentionCode !== "no_resource");
+export function hasOpenPlacementConflict(ctx: Pick<ActionContext, "unallocated" | "needsAttentionCode">): boolean {
+  return mustResolveBeforeApprove({ resources: ctx.unallocated ? [{ allocated: false }] : [], needsAttention: ctx.needsAttentionCode ? { code: ctx.needsAttentionCode } : undefined });
 }
 
 /** Proposta (aguardando aprovação) cujo início já passou: não dá mais para aprovar, só recusar. */
@@ -65,8 +66,9 @@ export function availableActions(ctx: ActionContext): DetailActions {
   const started = ctx.now >= ctx.startTime;
   const status = ctx.status as SchedStatus;
   const out: DetailActions = { status: [], other: [] };
-  // Conflito aberto: o servidor recusa aprovar e confirmar/chegou/atendido não fazem sentido sem lugar; as saídas são
-  // resolver (botão "Resolver" do painel), trocar sala/profissional, remarcar ou cancelar. `no_resource` segue o fluxo normal.
+  // Sem lugar: o servidor recusa aprovar e confirmar/chegou não fazem sentido; as saídas são resolver (botão "Resolver"),
+  // trocar sala/profissional, remarcar ou cancelar. Já passou da hora: Atendido e Faltou fecham o conflito (como na fila
+  // "sem desfecho"). `no_resource` segue o fluxo normal.
   if (hasOpenPlacementConflict(ctx)) {
     switch (status) {
       case "pending_approval":
@@ -77,6 +79,7 @@ export function availableActions(ctx: ActionContext): DetailActions {
         break;
       case "scheduled":
       case "confirmed":
+        if (started) out.status.push("complete", "noShow");
         out.other.push("reschedule", "swap", "cancel");
         break;
       case "checked_in":
@@ -97,7 +100,9 @@ export function availableActions(ctx: ActionContext): DetailActions {
         out.status.push("decline", "rebook");
         break;
       }
-      out.status.push("approve", "decline");
+      // Grupo com irmão sem lugar: o servidor recusa o grupo inteiro; esconde Aprovar e o botão "Resolver" cobre a saída.
+      if (!ctx.partyNeedsResolve) out.status.push("approve");
+      out.status.push("decline");
       if (!ctx.isRescheduleProposal) out.other.push("reschedule");
       break;
     case "scheduled":

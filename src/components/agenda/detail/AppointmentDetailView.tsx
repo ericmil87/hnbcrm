@@ -52,6 +52,8 @@ export interface AppointmentDetailViewProps {
   onUndoHumanConfirm?: () => void;
   /** "Resolver" no topo, para agendamento com `needsAttention` (sem lugar); ausente = sem o botão. */
   onResolve?: () => void;
+  /** `getAppointment.partyNeedsResolve`: um irmão do pedido de grupo está sem lugar (o servidor recusa aprovar o grupo). */
+  partyNeedsResolve?: boolean;
   /** Telefone do contato já formatado pelo servidor (ausente = sem contato ou sem número). */
   contactPhone?: string;
 }
@@ -72,6 +74,7 @@ export function AppointmentDetailView({
   onUndoHumanConfirm,
   onResolve,
   contactPhone,
+  partyNeedsResolve,
 }: AppointmentDetailViewProps) {
   const expired = isProposalExpired(appt.status, appt.startTime, now, appt.needsAttention?.code);
   const actions = availableActions({
@@ -82,7 +85,7 @@ export function AppointmentDetailView({
     isRescheduleProposal: Boolean(appt.rescheduleOfId),
     needsAttentionCode: appt.needsAttention?.code,
     undoUnavailable,
-    openConflicts,
+    partyNeedsResolve,
     unallocated: appt.resources.some((r) => r.allocated === false),
   });
   // Proposta que não vale mais (vencida ou falhou ao aprovar): a saída é recusar, então o destaque vai para "Recusar".
@@ -124,6 +127,7 @@ export function AppointmentDetailView({
       {expired && notice(t.proposalExpired, "alert")}
       {proposalBroken && !expired && notice(t.proposalBroken, "alert")}
       {openConflicts > 0 && notice(t.conflict, "status")}
+      {partyNeedsResolve && appt.status === "pending_approval" && !expired && notice(t.partyNeedsResolve, "status")}
       {onResolve && canEdit && !expired && (appt.needsAttention || openConflicts > 0) && (
         <Button type="button" disabled={busy} onClick={onResolve}>
           {t.resolve}

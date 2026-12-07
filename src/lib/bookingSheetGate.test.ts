@@ -12,6 +12,9 @@ describe("bookingSheetGate", () => {
     expect(bookingSheetGate({ ...base, config: null })).toBe("no_permission");
     expect(bookingSheetGate({ ...base, canEdit: false, config: { services: [] } })).toBe("no_permission");
   });
+  it("agenda desligada na organização: estado próprio, não 'sem serviços'", () => {
+    expect(bookingSheetGate({ ...base, config: { enabled: false, services: [] } })).toBe("disabled");
+  });
   it("sem serviços ativos", () => {
     expect(bookingSheetGate({ ...base, config: { services: [] } })).toBe("no_services");
     expect(bookingSheetGate({ ...base, config: { services: [{ active: false }] } })).toBe("no_services");

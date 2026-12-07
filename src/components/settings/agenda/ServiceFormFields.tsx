@@ -1,4 +1,5 @@
 import { useId } from "react";
+import { AI_AND_LINK_TEXT, CLIENT_SELF_SERVICE_READY } from "@/lib/agendaClientSelfService";
 import { Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { CollapsibleSection } from "@/components/ui/CollapsibleSection";
@@ -18,9 +19,6 @@ export interface ResourceChoice {
   kind: ResourceKind;
   active: boolean;
 }
-
-/** O link público e o "cliente pode remarcar" ainda não têm função por trás: sem isso o controle prometeria o que não existe. */
-export const CLIENT_SELF_SERVICE_READY = false;
 
 interface ServiceFormFieldsProps {
   value: ServiceForm;
@@ -218,7 +216,7 @@ export function ServiceFormFields({ value, onChange, errors = {}, disabled, reso
 
       <CollapsibleSection title="Avançado">
         <div className="space-y-4 pb-3">
-          <NoticeField label="Antecedência mínima para marcar" hint="Vale para a IA e o link público. Em branco = a da agenda." value={value.minNotice} error={errors.minNotice} placeholder="Padrão" disabled={disabled} onChange={(minNotice) => set({ minNotice })} />
+          <NoticeField label="Antecedência mínima para marcar" hint={`Vale para ${AI_AND_LINK_TEXT}. Em branco = a da agenda.`} value={value.minNotice} error={errors.minNotice} placeholder="Padrão" disabled={disabled} onChange={(minNotice) => set({ minNotice })} />
           <NumberInput label="Até quantos dias à frente" hint="Em branco = o da agenda." value={value.maxAdvanceDays} error={errors.maxAdvanceDays} disabled={disabled} onChange={(maxAdvanceDays) => set({ maxAdvanceDays })} />
           <NumberInput label="Máximo de horários ativos por cliente" hint="Em branco = sem limite para a equipe; a IA e o link usam 1." value={value.maxActivePerContact} error={errors.maxActivePerContact} disabled={disabled} onChange={(maxActivePerContact) => set({ maxActivePerContact })} />
         </div>

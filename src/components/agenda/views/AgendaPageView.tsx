@@ -246,7 +246,8 @@ export function AgendaPageView() {
   const rawEvents = useQuery(api.calendar.getEventsWithMeta, canQuery ? eventArgs : "skip");
   const events = useKeepPrevious(rawEvents, organizationId);
   const internalMeta = useMemo(() => readInternalMeta(events), [events]);
-  const internalCut = internalMeta?.truncated === true;
+  // Dado velho (período anterior mantido enquanto o novo carrega) não acende o aviso.
+  const internalCut = internalMeta?.truncated === true && events === rawEvents;
   const allInternal = useMemo(() => toInternalItems(internalMeta?.items), [internalMeta]);
 
   // --- modelos ---
@@ -846,9 +847,8 @@ export function AgendaPageView() {
         </p>
       )}
 
-      {internalCut && <InternalCutNotice />}
-
       <div aria-busy={stale} className={`flex min-h-0 flex-1 flex-col gap-2 ${stale ? "opacity-60 transition-opacity" : ""}`}>
+        {internalCut && <InternalCutNotice rangeView={rangeView} />}
         {month ? (
           <Suspense fallback={<ContentSkeleton />}>
             <AgendaMonthView

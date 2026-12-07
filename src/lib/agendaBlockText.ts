@@ -3,6 +3,7 @@
  * prioridade do Google Agenda: cliente (negrito), horário, serviço, lugar. Bloco curto (até 30 min na escala padrão)
  * vira uma linha só "11:00 Cliente · Serviço". Tudo no fuso da org.
  */
+import { mustResolveBeforeApprove } from "./agendaPlacement";
 import { appointmentLabel, type GridAppointment } from "./agendaGrid";
 import { minutesLabel, zonedMinutes } from "./agendaZone";
 import { statusMeta } from "./agendaStatus";
@@ -77,9 +78,17 @@ export interface QuickStatusAction {
   to: "confirmed" | "checked_in";
 }
 
-/** Ação rápida do cartão do passar do mouse: Marcado -> Confirmar, Confirmado -> Chegou; o resto abre o painel. */
-export function quickStatusAction(status: string, expired: boolean): QuickStatusAction | null {
+/**
+ * Ação rápida do cartão do passar do mouse: Marcado -> Confirmar, Confirmado -> Chegou; o resto abre o painel.
+ * Sem lugar (recurso sem alocação e sem `no_resource`) não oferece nada: a saída é resolver no painel.
+ */
+export function quickStatusAction(
+  status: string,
+  expired: boolean,
+  placement?: { resources: ReadonlyArray<{ allocated: boolean }>; needsAttention?: { code: string } | undefined }
+): QuickStatusAction | null {
   if (expired) return null;
+  if (placement && mustResolveBeforeApprove(placement)) return null;
   if (status === "scheduled") return { to: "confirmed" };
   if (status === "confirmed") return { to: "checked_in" };
   return null;

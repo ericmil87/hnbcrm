@@ -21,6 +21,15 @@ describe("BookingGateNotice", () => {
     expect(screen.getByText("Nenhum serviço cadastrado")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Configurar serviços" })).toHaveAttribute("href", "/app/configuracoes?secao=agenda-services");
   });
+  it("agenda desligada: não diz 'sem serviços'; atalho para ligar só com agenda:manage", () => {
+    const { unmount } = renderWithRouter(<BookingGateNotice gate="disabled" canManage />);
+    expect(screen.getByText("A agenda está desligada")).toBeInTheDocument();
+    expect(screen.queryByText(/Nenhum serviço/)).toBeNull();
+    expect(screen.getByRole("link", { name: "Ligar a agenda" })).toHaveAttribute("href", "/app/configuracoes?secao=agenda");
+    unmount();
+    renderWithRouter(<BookingGateNotice gate="disabled" canManage={false} />);
+    expect(screen.queryByRole("link")).toBeNull();
+  });
   it("sem serviços e sem agenda:manage: pede a quem administra, sem atalho", () => {
     renderWithRouter(<BookingGateNotice gate="no_services" canManage={false} />);
     expect(screen.getByText(/Nenhum serviço cadastrado/)).toBeInTheDocument();

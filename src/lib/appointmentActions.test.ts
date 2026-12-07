@@ -68,19 +68,27 @@ describe("availableActions", () => {
       }
     }
   });
-  it("conflito aberto: sem aprovar/confirmar/chegou/atendido; resolver, trocar, remarcar ou cancelar", () => {
-    expect(availableActions(ctx("pending_approval", { openConflicts: 1 }))).toEqual({ status: ["decline"], other: ["reschedule"] });
-    expect(availableActions(ctx("scheduled", { openConflicts: 1 }))).toEqual({ status: [], other: ["reschedule", "swap", "cancel"] });
-    expect(availableActions(ctx("confirmed", { unallocated: true, startTime: NOW - 1 }))).toEqual({ status: [], other: ["reschedule", "swap", "cancel", "undo"] });
-    expect(availableActions(ctx("checked_in", { openConflicts: 1 })).status).toEqual(["complete"]);
+  it("sem lugar: sem aprovar/confirmar/chegou; resolver, trocar, remarcar ou cancelar", () => {
+    expect(availableActions(ctx("pending_approval", { unallocated: true }))).toEqual({ status: ["decline"], other: ["reschedule"] });
+    expect(availableActions(ctx("scheduled", { unallocated: true }))).toEqual({ status: [], other: ["reschedule", "swap", "cancel"] });
+    expect(availableActions(ctx("checked_in", { unallocated: true })).status).toEqual(["complete"]);
+  });
+  it("sem lugar e o horário já começou: Atendido e Faltou continuam (fecham o conflito, como na fila sem desfecho)", () => {
+    for (const s of ["scheduled", "confirmed"]) {
+      const a = availableActions(ctx(s, { unallocated: true, startTime: NOW - 1 }));
+      expect(a.status, s).toEqual(["complete", "noShow"]);
+      expect(a.status).not.toContain("confirm");
+      expect(a.status).not.toContain("checkIn");
+    }
+  });
+  it("pedido de grupo com irmão sem lugar: não oferece Aprovar (o servidor recusa o grupo todo)", () => {
+    expect(availableActions(ctx("pending_approval", { partyNeedsResolve: true })).status).toEqual(["decline"]);
+    expect(availableActions(ctx("scheduled", { partyNeedsResolve: true })).status).toEqual(["confirm", "checkIn", "complete"]);
   });
   it("no_resource (resolvido por fora): o servidor aceita, então segue o fluxo normal", () => {
     const c = { unallocated: true, needsAttentionCode: "no_resource" };
     expect(availableActions(ctx("pending_approval", c)).status).toEqual(["approve", "decline"]);
     expect(availableActions(ctx("scheduled", c)).status).toEqual(["confirm", "checkIn", "complete"]);
-  });
-  it("sem alocação e com conflito aberto de verdade, mesmo com marca no_resource antiga, não aprova", () => {
-    expect(availableActions(ctx("pending_approval", { unallocated: true, needsAttentionCode: "no_resource", openConflicts: 1 })).status).toEqual(["decline"]);
   });
   it("rótulos em PT-BR", () => {
     expect(actionLabel("decline")).toBe("Recusar proposta");

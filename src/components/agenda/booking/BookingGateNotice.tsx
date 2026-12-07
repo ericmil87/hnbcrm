@@ -22,6 +22,13 @@ export function BookingGateNotice({ gate, canManage }: BookingGateNoticeProps) {
     );
   }
   if (gate === "no_permission") return <EmptyState icon={Lock} size="sm" title={t.noPermission.title} description={t.noPermission.hint} />;
+  if (gate === "disabled") {
+    return canManage ? (
+      <EmptyState icon={CalendarX} size="sm" title={t.disabled.title} description={t.disabled.hint} action={{ label: t.enable, href: "/app/configuracoes?secao=agenda" }} />
+    ) : (
+      <EmptyState icon={CalendarX} size="sm" title={t.disabled.title} description={t.disabled.hint} />
+    );
+  }
   return canManage ? (
     <EmptyState icon={CalendarX} size="sm" title={t.none.title} description={t.none.hint} action={{ label: t.configure, href: "/app/configuracoes?secao=agenda-services" }} />
   ) : (
