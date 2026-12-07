@@ -4,6 +4,10 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 
 ## [Unreleased]
 
+### Carteira por responsável (base)
+
+- **Preparação do módulo "Carteira por responsável".** Cada número conectado passa a poder ter responsáveis (até 5 pessoas). Com o módulo ligado, quem tem o papel de atendente só vê as conversas dos números de que é responsável, as conversas atribuídas a ele e as de leads atribuídos a ele: lista, busca, contadores de não lidas, mensagens, anexos, grupos e publicações programadas em grupo. Administradores e gerentes continuam vendo tudo. O módulo vem desligado e nada muda para as contas que não o ligarem; a tela para ligar e para escolher os responsáveis chega numa próxima etapa.
+
 ### Atendente IA: modo "Só classificar"
 
 - **Novo modo: a equipe conversa, a IA só classifica.** Em Configurações › IA, o Atendente IA ganhou uma terceira opção ao lado de "Sugerir respostas" e "Responder sozinha": **Só classificar**. A IA acompanha a conversa, classifica o lead (temperatura quente/morno/frio, qualificação, valor estimado e os campos que você pediu para capturar) e move de etapa no funil. Quem responde ao cliente é a equipe: nesse modo a IA não envia mensagem e não deixa rascunho por conta própria.

@@ -128,3 +128,26 @@ export async function groupsActorHas(
 
 /** Marca a auditoria com a origem da chamada ("api" | "mcp"). */
 export const viaMeta = (via?: string): Record<string, unknown> => (via ? { via } : {});
+
+export const GROUP_POST_NOT_FOUND = "Publicação não encontrada";
+
+/** Publicação programada: o restrito só vê/age nas do número de que é responsável. */
+export function groupPostVisible(scope: MemberScope, post: Pick<Doc<"groupPosts">, "channelConfigId">): boolean {
+  return ownsChannel(scope, post.channelConfigId);
+}
+
+/**
+ * Autoriza uma ação sobre UMA publicação (RBAC + carteira). Publicação de outro número lança o
+ * mesmo erro da inexistente.
+ */
+export async function authorizeGroupPost(
+  ctx: QueryCtx | MutationCtx,
+  post: Pick<Doc<"groupPosts">, "organizationId" | "channelConfigId">,
+  category: PermissionCategory,
+  level: string,
+  actorMemberId?: Id<"teamMembers">
+): Promise<GroupAuth["member"]> {
+  const { member, scope } = await authorizeGroupsScoped(ctx, post.organizationId, category, level, actorMemberId);
+  if (!groupPostVisible(scope, post)) throw new Error(GROUP_POST_NOT_FOUND);
+  return member;
+}

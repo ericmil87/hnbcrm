@@ -1,5 +1,5 @@
 import { v } from "convex/values";
-import { assertConversationAccess, canAccessConversation } from "./lib/memberScopeDb";
+import { assertConversationAccess, assertConversationIdAccess, canAccessConversation } from "./lib/memberScopeDb";
 import { query, mutation, internalMutation, type MutationCtx } from "./_generated/server";
 import { internal } from "./_generated/api";
 import { Doc, Id } from "./_generated/dataModel";
@@ -180,8 +180,7 @@ export const cancel = mutation({
     const row = await ctx.db.get(args.scheduledMessageId);
     if (!row) return null;
     const member = await requirePermission(ctx, row.organizationId, "inbox", "reply");
-    const rowConversation = await ctx.db.get(row.conversationId);
-    if (rowConversation) await assertConversationAccess(ctx, member, rowConversation);
+    await assertConversationIdAccess(ctx, member, row.conversationId);
     if (row.status !== "pending") return null;
 
     if (row.scheduledFunctionId) {

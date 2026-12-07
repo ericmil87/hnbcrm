@@ -28,8 +28,14 @@ import { v, type ObjectType } from "convex/values";
 import { action, internalQuery, mutation, query, MutationCtx, QueryCtx } from "./_generated/server";
 import { internal } from "./_generated/api";
 import { Doc, Id } from "./_generated/dataModel";
-import { requirePermission } from "./lib/auth";
-import { authorizeGroups, type InternalActorArgs } from "./lib/groupAuth";
+import { loadMemberScope } from "./lib/memberScopeDb";
+import {
+  authorizeGroupPost,
+  authorizeGroups,
+  authorizeGroupsScoped,
+  groupPostVisible,
+  type InternalActorArgs,
+} from "./lib/groupAuth";
 import { buildAuditDescription } from "./lib/auditDescription";
 import { orgAiActive } from "./lib/agentSecurity";
 import {
@@ -135,9 +141,9 @@ export const listArgs = {
 };
 export type ListArgs = ObjectType<typeof listArgs> & InternalActorArgs;
 export async function listHandler(ctx: QueryCtx, args: ListArgs) {
-    await authorizeGroups(ctx, args.organizationId, "campaigns", "view", args.actorMemberId);
+    const { scope } = await authorizeGroupsScoped(ctx, args.organizationId, "campaigns", "view", args.actorMemberId);
 
-    const rows = args.status
+    const allRows = args.status
       ? await ctx.db
           .query("groupPosts")
           .withIndex("by_organization_and_status", (q) =>
@@ -148,6 +154,9 @@ export async function listHandler(ctx: QueryCtx, args: ListArgs) {
           .query("groupPosts")
           .withIndex("by_organization", (q) => q.eq("organizationId", args.organizationId))
           .take(LIST_CAP);
+    // Carteira por responsável: só as publicações dos números do membro restrito (a lista da org
+    // inteira cabe em LIST_CAP; quem vê tudo recebe a mesma lista de sempre).
+    const rows = scope.all ? allRows : allRows.filter((p) => groupPostVisible(scope, p));
 
     const filtered = args.channelConfigId
       ? rows.filter((p) => p.channelConfigId === args.channelConfigId)
@@ -184,7 +193,8 @@ export type GetArgs = ObjectType<typeof getArgs> & InternalActorArgs;
 export async function getHandler(ctx: QueryCtx, args: GetArgs) {
     const post = await ctx.db.get(args.groupPostId);
     if (!post) return null;
-    await authorizeGroups(ctx, post.organizationId, "campaigns", "view", args.actorMemberId);
+    const { scope } = await authorizeGroupsScoped(ctx, post.organizationId, "campaigns", "view", args.actorMemberId);
+    if (!groupPostVisible(scope, post)) return null;
 
     const targets = [];
     for (const t of post.targets) {
@@ -233,7 +243,8 @@ export const getHistory = query({
   handler: async (ctx, args) => {
     const post = await ctx.db.get(args.groupPostId);
     if (!post) return [];
-    await requirePermission(ctx, post.organizationId, "campaigns", "view");
+    const { scope } = await authorizeGroupsScoped(ctx, post.organizationId, "campaigns", "view");
+    if (!groupPostVisible(scope, post)) return [];
 
     const subjects = new Map<string, string>();
     for (const t of post.targets) {
@@ -296,6 +307,10 @@ export async function createHandler(ctx: MutationCtx, args: CreateArgs) {
     }
 
     const { channelConfigId } = await resolveTargets(ctx, args.organizationId, args.groupChatIds);
+    // Carteira por responsável: o restrito só publica em salas dos números dele.
+    if (!groupPostVisible(await loadMemberScope(ctx, member), { channelConfigId })) {
+      throw new Error("Grupo não encontrado");
+    }
     await assertAttachmentsInOrg(ctx, args.organizationId, args.content);
 
     const now = Date.now();
@@ -357,13 +372,7 @@ export type UpdateArgs = ObjectType<typeof updateArgs> & InternalActorArgs;
 export async function updateHandler(ctx: MutationCtx, args: UpdateArgs) {
     const post = await ctx.db.get(args.groupPostId);
     if (!post) throw new Error("Publicação não encontrada");
-    const member = await authorizeGroups(
-      ctx,
-      post.organizationId,
-      "campaigns",
-      "manage",
-      args.actorMemberId
-    );
+    const member = await authorizeGroupPost(ctx, post, "campaigns", "manage", args.actorMemberId);
     if (post.status === "ended") throw new Error("Publicação encerrada não pode ser editada");
 
     const now = Date.now();
@@ -396,6 +405,9 @@ export async function updateHandler(ctx: MutationCtx, args: UpdateArgs) {
 
     if (args.groupChatIds !== undefined) {
       const { channelConfigId } = await resolveTargets(ctx, post.organizationId, args.groupChatIds);
+      if (!groupPostVisible(await loadMemberScope(ctx, member), { channelConfigId })) {
+        throw new Error("Grupo não encontrado");
+      }
       patch.channelConfigId = channelConfigId;
       patch.targets = Array.from(new Set(args.groupChatIds)).map((groupChatId) => ({ groupChatId }));
     }
@@ -500,13 +512,7 @@ export async function activateHandler(ctx: MutationCtx, args: ActivateArgs) {
     // ativação — o momento em que o CRM passa a escrever sozinho numa sala de
     // gente real — continua exigindo `campaigns:full`.
     const resuming = post.status === "paused" && post.startedAt !== undefined;
-    const member = await authorizeGroups(
-      ctx,
-      post.organizationId,
-      "campaigns",
-      resuming ? "manage" : "full",
-      args.actorMemberId
-    );
+    const member = await authorizeGroupPost(ctx, post, "campaigns", resuming ? "manage" : "full", args.actorMemberId);
     if (post.status === "active") return null;
     if (post.status === "ended") throw new Error("Publicação encerrada — duplique para reativar");
 
@@ -590,13 +596,7 @@ export type PauseArgs = ObjectType<typeof pauseArgs> & InternalActorArgs;
 export async function pauseHandler(ctx: MutationCtx, args: PauseArgs) {
     const post = await ctx.db.get(args.groupPostId);
     if (!post) throw new Error("Publicação não encontrada");
-    const member = await authorizeGroups(
-      ctx,
-      post.organizationId,
-      "campaigns",
-      "manage",
-      args.actorMemberId
-    );
+    const member = await authorizeGroupPost(ctx, post, "campaigns", "manage", args.actorMemberId);
     if (post.status !== "active") throw new Error("Só uma publicação ativa pode ser pausada");
     await pausePostCore(ctx, post, {
       now: Date.now(),
@@ -618,7 +618,7 @@ export const end = mutation({
   handler: async (ctx, args) => {
     const post = await ctx.db.get(args.groupPostId);
     if (!post) throw new Error("Publicação não encontrada");
-    const member = await requirePermission(ctx, post.organizationId, "campaigns", "full");
+    const member = await authorizeGroupPost(ctx, post, "campaigns", "full");
     await endPostCore(ctx, post, { now: Date.now(), actorId: member._id, reason: "Encerrada manualmente" });
     return null;
   },
@@ -631,7 +631,7 @@ export const remove = mutation({
   handler: async (ctx, args) => {
     const post = await ctx.db.get(args.groupPostId);
     if (!post) throw new Error("Publicação não encontrada");
-    const member = await requirePermission(ctx, post.organizationId, "campaigns", "full");
+    const member = await authorizeGroupPost(ctx, post, "campaigns", "full");
     if (post.status !== "draft" && post.status !== "ended") {
       throw new Error("Encerre a publicação antes de excluí-la");
     }
@@ -671,13 +671,7 @@ export type ApprovePendingArgs = ObjectType<typeof approvePendingArgs> & Interna
 export async function approvePendingHandler(ctx: MutationCtx, args: ApprovePendingArgs) {
     const post = await ctx.db.get(args.groupPostId);
     if (!post) throw new Error("Publicação não encontrada");
-    const member = await authorizeGroups(
-      ctx,
-      post.organizationId,
-      "campaigns",
-      "manage",
-      args.actorMemberId
-    );
+    const member = await authorizeGroupPost(ctx, post, "campaigns", "manage", args.actorMemberId);
     if (!post.pending || post.pending.status !== "pendingApproval") {
       throw new Error("Não há texto esperando aprovação");
     }
@@ -727,13 +721,7 @@ export type RejectPendingArgs = ObjectType<typeof rejectPendingArgs> & InternalA
 export async function rejectPendingHandler(ctx: MutationCtx, args: RejectPendingArgs) {
     const post = await ctx.db.get(args.groupPostId);
     if (!post) throw new Error("Publicação não encontrada");
-    const member = await authorizeGroups(
-      ctx,
-      post.organizationId,
-      "campaigns",
-      "manage",
-      args.actorMemberId
-    );
+    const member = await authorizeGroupPost(ctx, post, "campaigns", "manage", args.actorMemberId);
     if (!post.pending || post.pending.status !== "pendingApproval") {
       throw new Error("Não há texto esperando aprovação");
     }
@@ -821,12 +809,7 @@ export const internalAssertCanSendNow = internalQuery({
   handler: async (ctx, args) => {
     const post = await ctx.db.get(args.groupPostId);
     if (!post) throw new Error("Publicação não encontrada");
-    const member = await requirePermission(
-      ctx,
-      post.organizationId,
-      "campaigns",
-      args.dryRun ? "manage" : "full"
-    );
+    const member = await authorizeGroupPost(ctx, post, "campaigns", args.dryRun ? "manage" : "full");
     return { memberId: member._id, organizationId: post.organizationId };
   },
 });

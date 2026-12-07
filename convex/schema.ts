@@ -1278,6 +1278,8 @@ const applicationTables = {
     .index("by_contact", ["contactId"])
     .index("by_organization_and_stage", ["organizationId", "stageId"])
     .index("by_organization_and_assigned", ["organizationId", "assignedTo"])
+    // Carteira por responsável: leads atribuídos ao membro, do mais ativo para o menos (lista de conversas).
+    .index("by_organization_and_assigned_and_last_activity", ["organizationId", "assignedTo", "lastActivityAt"])
     .index("by_organization_and_archived", ["organizationId", "archivedAt"])
     .index("by_handoff_status", ["handoffState.status"])
     .index("by_last_activity", ["lastActivityAt"])

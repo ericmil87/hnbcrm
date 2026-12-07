@@ -32,7 +32,7 @@ type ScopeMember = Pick<Doc<"teamMembers">, "_id" | "organizationId" | "role" | 
 const CHANNEL_SCAN_CAP = 200;
 /** Leads atribuídos ao membro que entram na LISTA (por id e no painel do lead a regra é exata). */
 export const SCOPED_LIST_LEAD_CAP = 50;
-const SCOPED_LIST_CONVERSATIONS_PER_LEAD = 5;
+const SCOPED_LIST_CONVERSATIONS_PER_LEAD = 10;
 
 export const CONVERSATION_NOT_FOUND = "Conversa não encontrada";
 export const MESSAGE_NOT_FOUND = "Mensagem não encontrada";
@@ -89,6 +89,20 @@ export async function assertConversationAccess(
   if (!(await canAccessConversation(ctx, member, conversation, lead))) {
     throw new ConvexError(CONVERSATION_NOT_FOUND);
   }
+}
+
+/**
+ * Mutation que chega à conversa por OUTRO doc (agendada, follow-up): carrega o escopo primeiro e só
+ * lê a conversa para o membro restrito. Quem vê tudo não ganha a conversa (doc quente) no conjunto
+ * de leitura da mutation. Conversa apagada = não vê (restrito).
+ */
+export async function assertConversationIdAccess(
+  ctx: ReadCtx,
+  member: ScopeMember,
+  conversationId: Id<"conversations">,
+): Promise<void> {
+  const scope = await loadMemberScope(ctx, member);
+  if (!(await canSeeConversationId(ctx, scope, conversationId))) throw new ConvexError(CONVERSATION_NOT_FOUND);
 }
 
 /** Mesma coisa com o escopo já carregado (laços sobre várias conversas). */
@@ -163,8 +177,10 @@ export async function filterVisibleConversations<C extends ScopeConversation>(
 /**
  * Lista do membro RESTRITO, por índice e por última mensagem (desc): um range por número de que é
  * responsável + o range das conversas atribuídas a ele + as conversas dos leads atribuídos a ele
- * (teto `SCOPED_LIST_LEAD_CAP` leads). Cada range devolve as `readLimit` mais recentes; a união
- * das top-N de cada fonte contém a top-N da união. Devolve SEM ordenar nem cortar (quem chama faz).
+ * (os `SCOPED_LIST_LEAD_CAP` leads de atividade mais recente, até 10 conversas por lead). Os ranges
+ * por número e por atribuição devolvem as `readLimit` mais recentes (a união das top-N de cada um
+ * contém a top-N da união); a fonte por lead é limitada pelo teto: conversa de um lead atribuído
+ * além dele abre por link e pela busca, mas não entra na lista. Devolve SEM ordenar nem cortar.
  *
  * `channelConfigId`: restringe a um número. Do membro: só o range dele. De outro: só as fontes de
  * atribuição, filtradas por aquele número.
@@ -214,7 +230,8 @@ export async function listScopedConversations(
     : (async () => {
         const leads = await ctx.db
           .query("leads")
-          .withIndex("by_organization_and_assigned", (q) =>
+          // Por atividade (não por criação): o cliente de um lead antigo que escreve agora sobe.
+          .withIndex("by_organization_and_assigned_and_last_activity", (q) =>
             q.eq("organizationId", organizationId).eq("assignedTo", scope.memberId),
           )
           .order("desc")

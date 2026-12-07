@@ -26,7 +26,7 @@ import { internalMutation, mutation, query, MutationCtx } from "./_generated/ser
 import { internal } from "./_generated/api";
 import { Doc, Id } from "./_generated/dataModel";
 import { requirePermission } from "./lib/auth";
-import { assertConversationAccess, canAccessConversation } from "./lib/memberScopeDb";
+import { assertConversationAccess, assertConversationIdAccess, canAccessConversation } from "./lib/memberScopeDb";
 import { isSessionLostState } from "./lib/channelHealthSignals";
 import { orgAiActive } from "./lib/agentSecurity";
 import { resolveConversationChannelConfig, transportOf } from "./lib/channelResolve";
@@ -896,8 +896,7 @@ export const cancelAuto = mutation({
     const followUp = await ctx.db.get(args.followUpId);
     if (!followUp) return null;
     const member = await requirePermission(ctx, followUp.organizationId, "tasks", "edit_own");
-    const followUpConversation = await ctx.db.get(followUp.conversationId);
-    if (followUpConversation) await assertConversationAccess(ctx, member, followUpConversation);
+    await assertConversationIdAccess(ctx, member, followUp.conversationId);
     if (isTerminalFollowUp(followUp.status)) return null;
     await resolveFollowUpOutcome(ctx, followUp._id, {
       kind: "canceled",

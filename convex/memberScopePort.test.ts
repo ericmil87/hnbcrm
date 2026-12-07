@@ -83,6 +83,9 @@ const TOUCHES: RegExp[] = [
   // Conversa/mensagem lida a partir de outro doc (repasse, follow-up, rascunho, agendada…).
   /\bdb\.get\(\s*[\w.!?]*\.(?:conversationId|messageId)\s*\)/,
   /\bbatchGet\([^)]*\.(?:conversationId|messageId)\b/,
+  // Salas de grupo (nome, participantes, resumo, linha do tempo) e as publicações que as citam.
+  /\.query\(\s*["'](?:groupChats|groupParticipants|groupTimeline|groupPosts|groupPostRuns)["']\s*\)/,
+  /\bdb\.get\(\s*[\w.!?]*\.(?:groupChatId|groupPostId)\s*\)/,
   // Tabelas-filhas da conversa lidas pelo índice dela.
   /\.withIndex\(\s*["']by_conversation\w*["']/,
 ];
@@ -194,6 +197,7 @@ const PORT_HELPERS: Record<string, { file: string; reason: string }> = {
   evaluateRetry: { file: "messageRetry.ts", reason: "veredito do 'Tentar novamente'; canAccessConversation antes de tudo" },
   internalPrepareRetry: { file: "messageRetry.ts", reason: "mutation que retryFailedMessage chama primeiro; usa evaluateRetry" },
   authorizeGroupsScoped: { file: "lib/groupAuth.ts", reason: "RBAC de grupo + loadMemberScope do ator" },
+  authorizeGroupPost: { file: "lib/groupAuth.ts", reason: "publicação programada: authorizeGroupsScoped + dono do número da publicação" },
   canSeeGroupDoc: { file: "lib/groupAuth.ts", reason: "detalhe da sala: dono do número ou canSeeConversationDoc da conversa da sala" },
   assertGroupVisible: { file: "lib/groupAuth.ts", reason: "versão que lança de canSeeGroupDoc" },
   scopeAllowsFile: { file: "files.ts", reason: "arquivo de mensagem só com canSeeConversationDoc da conversa" },
@@ -206,6 +210,13 @@ const PORT_HELPERS: Record<string, { file: string; reason: string }> = {
   startContextCore: { file: "startConversation.ts", reason: "contexto da checagem de número: assertCanStartFrom" },
   assertCanStartFrom: { file: "startConversation.ts", reason: "loadMemberScope + ownsChannel: o restrito só inicia pelo número dele" },
   adoptTaskCore: { file: "attendantFollowUp.ts", reason: "adotar tarefa: assertConversationAccess quando a porta pública passa o membro" },
+  listHandler: { file: "groupPosts.ts", reason: "lista de publicações (app e REST): authorizeGroupsScoped + só as do número do membro" },
+  getHandler: { file: "groupPosts.ts", reason: "detalhe da publicação: authorizeGroupsScoped + dono do número" },
+  updateHandler: { file: "groupPosts.ts", reason: "editar publicação via authorizeGroupPost" },
+  activateHandler: { file: "groupPosts.ts", reason: "ativar publicação via authorizeGroupPost" },
+  pauseHandler: { file: "groupPosts.ts", reason: "pausar publicação via authorizeGroupPost" },
+  approvePendingHandler: { file: "groupPosts.ts", reason: "aprovar texto pendente via authorizeGroupPost" },
+  rejectPendingHandler: { file: "groupPosts.ts", reason: "recusar texto pendente via authorizeGroupPost" },
   listGroupsHandler: { file: "groupChats.ts", reason: "lista de salas via authorizeGroupsScoped (app e REST)" },
   getGroupHandler: { file: "groupChats.ts", reason: "detalhe da sala via authorizeGroupsScoped + canSeeGroupDoc" },
   setMonitoredHandler: { file: "groupChats.ts", reason: "acompanhar sala via authorizeGroupsScoped + assertGroupVisible" },
@@ -239,6 +250,7 @@ type Pending = { phase: typeof PR2 | typeof PR3; reason: string };
 
 /** Toca o padrão mas não expõe conversa, ou exige um gate que o restrito não tem por padrão. */
 const EXEMPT: Record<string, string> = {
+  "billing.ts:getChannelAndGroupUsage": "settings:view (agent padrão: none); só a contagem de números e salas acompanhadas para o painel Uso e fatura",
   "channelConfigs.ts:getChannelStats": "settings:view (agent padrão: none); devolve só agregados do número (contagens/tempos), sem id nem texto",
   "channelConfigs.ts:deleteChannelConfig": "settings:manage; lê as conversas do número só para recusar/forçar a exclusão",
   "departments.ts:deleteDepartment": "settings:manage; só confere se alguma conversa ainda aponta para o setor",
@@ -279,6 +291,7 @@ const PENDING_LATER_PR: Record<string, Pending> = {
 /** Internas que servem um membro, leem conversa/mensagem e ainda não passam pela porta. */
 const PENDING_INTERNAL_PR3: Record<string, string> = {
   "conversations.ts:internalGetConversations": "REST GET /conversations: lista da org sem carteira",
+  "groupsInternal.ts:internalResolveGroupConversation": "REST: resolve a conversa da sala de qualquer número antes do envio em grupo",
   "conversations.ts:internalGetMessages": "REST mensagens de qualquer conversa da org",
   "conversations.ts:internalSendMessage": "REST envio em qualquer conversa da org",
   "conversations.ts:internalCreateConversation": "REST cria/reabre conversa para qualquer lead",
@@ -322,7 +335,15 @@ const INTERNAL_EXEMPT: Record<string, string> = {
 const HELPER_NAMES = Object.keys(PORT_HELPERS);
 const STOP = new Set([...PORT, ...HELPER_NAMES, ...Object.keys(NON_EXPOSING_HELPERS)]);
 const touches = (f: Fn) => touchesDeep(SOURCES, STOP, f.file, f.body);
-const gated = (f: Fn) => callsPort(f.body, PORT, HELPER_NAMES);
+/** Helpers da porta importados com OUTRO nome neste arquivo (`listHandler as listGroupPostsHandler`). */
+function aliasedHelpers(file: string): string[] {
+  const out: string[] = [];
+  for (const [local, [target, orig]] of importsOf(file, SOURCES.get(file) ?? "", SOURCES)) {
+    if (local !== orig && PORT_HELPERS[orig]?.file === target) out.push(local);
+  }
+  return out;
+}
+const gated = (f: Fn) => callsPort(f.body, PORT, [...HELPER_NAMES, ...aliasedHelpers(f.file)]);
 const servesMember = (f: Fn) => MEMBER_ARG.test(f.body) || ROUTER_REFS.has(f.key);
 
 // ── Auto-teste da heurística ──────────────────────────────────────────────────
