@@ -36,4 +36,11 @@ describe("PendingCheckoutBannerView", () => {
     fireEvent.click(screen.getByRole("button", { name: "Fechar" }));
     expect(onDismiss).toHaveBeenCalled();
   });
+  it("aguardando o 1º pagamento: sem botões", () => {
+    render(
+      <PendingCheckoutBannerView view={{ kind: "waiting", text: "Aguardando o 1º pagamento do novo cartão.", action: null }} onAction={() => {}} onDismiss={() => {}} />,
+    );
+    expect(screen.getByText(/Aguardando o 1º pagamento/)).toBeTruthy();
+    expect(screen.queryByRole("button")).toBeNull();
+  });
 });

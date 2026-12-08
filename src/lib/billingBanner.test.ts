@@ -107,9 +107,14 @@ describe("alerta de uso de outro mês e teste vencido", () => {
     expect(run({ mode: "trial", trialEndsAt: NOW + DAY })?.kind).toBe("trial_ending");
   });
 
-  it("carência do cartão: teste vencido com cardGraceUntil futuro não vira leitura", () => {
+  it("carência do cartão: processando a 1ª cobrança, sem CTA de assinar", () => {
     const b = run({ mode: "trial", trialEndsAt: NOW - 1000, cardGraceUntil: NOW + 3 * DAY });
-    expect(b?.kind).toBe("trial_ending");
+    expect(b?.kind).toBe("card_processing");
+    expect(b?.title).toBe("Estamos processando a 1ª cobrança do seu cartão");
+    expect(b?.cta).toBeNull();
+    expect(b?.dismissible).toBe(false);
+    // antes do fim do teste a carência não aparece
+    expect(run({ mode: "trial", trialEndsAt: NOW + 2 * DAY, cardGraceUntil: NOW + 5 * DAY })?.kind).toBe("trial_ending");
     expect(run({ mode: "trial", trialEndsAt: NOW - 1000, cardGraceUntil: NOW - 10 })?.kind).toBe("read_only");
   });
 });

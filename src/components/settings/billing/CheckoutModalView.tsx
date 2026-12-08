@@ -46,6 +46,8 @@ export interface ChangePlanContext {
   effectiveAt: number | null;
   /** Upgrade/downgrade decidido pelo servidor (`previewCheckout` modo troca); vence a regra local. */
   selectedKind?: ChangeKind | null;
+  /** Forma de pagamento da assinatura atual (texto do upgrade no cartão). */
+  paymentMethod?: "card" | "invoice" | null;
 }
 
 export interface CheckoutModalViewProps {
@@ -92,11 +94,11 @@ export function CheckoutModalView(p: CheckoutModalViewProps) {
   const kindFor = (plan: PlanKey): ChangeKind | null =>
     change ? planChangeKind({ plan: change.currentPlan, cycle: change.currentCycle }, { plan, cycle: p.form.cycle }) : null;
   const selectedKind = change ? (change.selectedKind ?? kindFor(p.form.plan)) : null;
-  const notice = change && selectedKind ? changeNotice(selectedKind, { chargeBrl: p.summary?.chargeBrl ?? null, effectiveAt: change.effectiveAt }) : null;
+  const notice = change && selectedKind ? changeNotice(selectedKind, { chargeBrl: p.summary?.chargeBrl ?? null, effectiveAt: change.effectiveAt, paymentMethod: change.paymentMethod }) : null;
   const cardUi = !change && p.methods?.card === true;
   const method = effectiveMethod(p.form);
   const firstCharge = formatChargeDay(p.firstChargeOn);
-  const title = p.created ? "Fatura criada" : change ? "Trocar plano" : "Assinar plano";
+  const title = p.created ? (safeAsaasUrl(p.checkoutUrl) ? "Página de pagamento" : "Fatura criada") : change ? "Trocar plano" : "Assinar plano";
   return (
     <Modal open={p.open} onClose={p.onClose} title={title}>
       {p.created && safeAsaasUrl(p.checkoutUrl) ? (

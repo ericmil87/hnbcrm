@@ -73,10 +73,47 @@ describe("SubscriptionManagementView: cartão", () => {
     expect(onConfirm).toHaveBeenCalled();
   });
 
-  it("cancelamento agendado com cartão: sem Reativar, com dica de falar com a gente", () => {
-    render(<SubscriptionManagementView {...mgmt({ sub: { ...cardSub, cancelAt: NOW + 5 * DAY } })} />);
-    expect(screen.queryByRole("button", { name: "Reativar" })).toBeNull();
-    expect(screen.getByText("Para trocar ou reativar com cartão, fale com a gente.")).toBeTruthy();
+  it("cancelamento agendado com cartão: Reativar volta e explica a página do Asaas", () => {
+    const onReactivate = vi.fn();
+    render(<SubscriptionManagementView {...mgmt({ sub: { ...cardSub, cancelAt: NOW + 5 * DAY }, onReactivate })} />);
+    fireEvent.click(screen.getByRole("button", { name: "Reativar" }));
+    expect(onReactivate).toHaveBeenCalled();
+    expect(screen.getByText(/informa o cartão de novo na página segura do Asaas\. A primeira cobrança é em/)).toBeTruthy();
+  });
+
+  it("fatura com cartão disponível: Passar para cartão automático pede confirmação", () => {
+    const onAsk = vi.fn();
+    render(<SubscriptionManagementView {...mgmt({ sub: sub({ cardAvailable: true, nextChargeBrl: 497, nextChargeAt: NOW + DAY }), onAsk })} />);
+    fireEvent.click(screen.getByRole("button", { name: "Passar para cartão automático" }));
+    expect(onAsk).toHaveBeenCalledWith("switch-card");
+    expect(screen.queryByRole("button", { name: "Trocar cartão" })).toBeNull();
+  });
+
+  it("fatura sem cartão disponível (flag off): nada novo", () => {
+    render(<SubscriptionManagementView {...mgmt()} />);
+    expect(screen.queryByRole("button", { name: "Passar para cartão automático" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Trocar cartão" })).toBeNull();
+  });
+
+  it("cartão ativo: Trocar cartão; troca em andamento ou sem permissão esconde", () => {
+    const onAsk = vi.fn();
+    const { rerender } = render(<SubscriptionManagementView {...mgmt({ sub: cardSub, onAsk })} />);
+    fireEvent.click(screen.getByRole("button", { name: "Trocar cartão" }));
+    expect(onAsk).toHaveBeenCalledWith("change-card");
+    rerender(<SubscriptionManagementView {...mgmt({ sub: { ...cardSub, pendingChange: { kind: "upgrade", plan: "escala", cycle: "monthly", paymentMethod: "card" } } })} />);
+    expect(screen.queryByRole("button", { name: "Trocar cartão" })).toBeNull();
+    rerender(<SubscriptionManagementView {...mgmt({ sub: cardSub, canManage: false })} />);
+    expect(screen.queryByRole("button", { name: "Trocar cartão" })).toBeNull();
+  });
+
+  it("confirmações da troca de forma de pagamento", () => {
+    const onConfirm = vi.fn();
+    const { rerender } = render(<SubscriptionManagementView {...mgmt({ sub: cardSub, confirm: "switch-card", onConfirm })} />);
+    expect(screen.getByText("Passar para cartão automático?")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Ir para o cartão" }));
+    expect(onConfirm).toHaveBeenCalled();
+    rerender(<SubscriptionManagementView {...mgmt({ sub: cardSub, confirm: "change-card", onConfirm })} />);
+    expect(screen.getByText("Trocar o cartão?")).toBeTruthy();
   });
 
   it("cartão recusado: alerta enquanto houver cardIssueAt", () => {

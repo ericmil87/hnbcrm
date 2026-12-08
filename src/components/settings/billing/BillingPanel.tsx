@@ -135,7 +135,7 @@ export function BillingPanel({ organizationId }: { organizationId: Id<"organizat
       currentCycle={entitlements.subscription?.billingCycle === "quarterly" ? null : (entitlements.subscription?.billingCycle ?? null)}
       canceling={entitlements.subscription?.cancelAt != null}
       openRequest={retryToken}
-      cardLocked={entitlements.subscription?.paymentMethod === "card"}
+      paymentMethod={entitlements.subscription?.paymentMethod ?? null}
       priceLock={entitlements.pricing?.priceLock ?? null}
       canManage={canManage}
       now={now}

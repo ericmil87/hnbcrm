@@ -5,6 +5,7 @@ import { mutationErrorMessage } from "@/lib/errors";
 import type { SubscriptionInfo } from "@/lib/subscriptionManagement";
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
+import { goToCheckout } from "./goToCheckout";
 import { SubscriptionManagementView, type ManagementConfirm } from "./SubscriptionManagementView";
 
 interface SubscriptionManagementProps {
@@ -24,6 +25,7 @@ export function SubscriptionManagement({ organizationId, sub, mode, canManage, n
   const reactivateSubscription = useAction(api.billing.reactivateSubscription);
   const cancelScheduledChange = useAction(api.billing.cancelScheduledChange);
   const requestRefund = useAction(api.billing.requestRefund);
+  const startSwitch = useAction(api.billing.startPaymentMethodSwitch);
   const cancelCardRegistration = useAction(api.billing.cancelCardRegistration);
   const [confirm, setConfirm] = useState<ManagementConfirm>(null);
   const [busy, setBusy] = useState(false);
@@ -31,7 +33,13 @@ export function SubscriptionManagement({ organizationId, sub, mode, canManage, n
   const run = async (work: () => Promise<unknown>, done: string, fallback: string) => {
     setBusy(true);
     try {
-      await work();
+      const out = await work();
+      const url = (out as { checkoutUrl?: string } | null | undefined)?.checkoutUrl;
+      // Cartão: o servidor devolve a página segura do Asaas (reativar, passar para cartão, trocar cartão).
+      if (url !== undefined) {
+        if (!goToCheckout(url)) throw new Error("unsafe checkout url");
+        return;
+      }
       toast.success(done);
     } catch (e) {
       toast.error(mutationErrorMessage(e, fallback));
@@ -58,6 +66,8 @@ export function SubscriptionManagement({ organizationId, sub, mode, canManage, n
           void run(() => cancelSubscription({ organizationId }), "Cancelamento agendado", "Não foi possível cancelar a assinatura.");
         } else if (confirm === "remove-card") {
           void run(() => cancelCardRegistration({ organizationId }), "Cartão removido", "Não foi possível remover o cartão.");
+        } else if (confirm === "switch-card" || confirm === "change-card") {
+          void run(() => startSwitch({ organizationId, to: "card" }), "", "Não foi possível abrir a página do cartão. Tente de novo.");
         } else if (confirm === "refund") {
           void run(() => requestRefund({ organizationId }), "Reembolso solicitado", "Não foi possível pedir o reembolso.");
         }

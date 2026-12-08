@@ -30,7 +30,17 @@ export interface SubscriptionInfo {
   refundEligibleUntil?: number | null;
   /** Cartão recorrente: ausente/`invoice` = fatura (Pix ou boleto). */
   paymentMethod?: "card" | "invoice" | null;
-  pendingCheckout?: { plan: PlanKey; cycle: "monthly" | "yearly"; createdAt: number; expiresAt: number } | null;
+  pendingCheckout?: {
+    plan: PlanKey;
+    cycle: "monthly" | "yearly";
+    createdAt: number;
+    expiresAt: number;
+    kind?: "new" | "switch" | "upgrade" | "reactivate";
+  } | null;
+  /** Assinatura nova aguardando o 1º pagamento (upgrade ou troca de forma de pagamento). */
+  pendingChange?: { kind: "upgrade" | "switch"; plan: PlanKey; cycle: "monthly" | "yearly"; paymentMethod: "card" | "invoice" } | null;
+  /** O cartão pode ser oferecido (flag, Asaas ligado, fora de `quiet`). */
+  cardAvailable?: boolean;
   /** Cobrança recusada ainda não resolvida. */
   cardIssueAt?: number | null;
   card?: { brand: string | null; last4: string | null } | null;
@@ -135,10 +145,13 @@ export function changeKindLabel(kind: ChangeKind): string {
 /** Texto do que acontece ao trocar (`chargeBrl` = valor cheio do novo ciclo, do servidor). */
 export function changeNotice(
   kind: ChangeKind,
-  args: { chargeBrl: number | null; effectiveAt: number | null },
+  args: { chargeBrl: number | null; effectiveAt: number | null; paymentMethod?: "card" | "invoice" | null },
 ): string | null {
   if (kind === "upgrade") {
     const today = args.chargeBrl != null ? ` ${brl(args.chargeBrl)}` : "";
+    if (args.paymentMethod === "card") {
+      return `Você paga${today} hoje no cartão e o novo ciclo começa hoje. Os dias restantes do plano atual não são devolvidos.`;
+    }
     return `Você paga${today} hoje e o novo ciclo começa hoje. Os dias restantes do plano atual não são devolvidos.`;
   }
   if (kind === "downgrade") {
@@ -181,9 +194,6 @@ export function firstPaidAmountBrl(
 export function isCardSubscription(sub: SubscriptionInfo | null | undefined): boolean {
   return sub?.hasSubscription === true && sub.paymentMethod === "card";
 }
-
-/** Até o PR 3 o servidor recusa trocar de plano e reativar com cartão. */
-export const CARD_CHANGE_HINT = "Para trocar ou reativar com cartão, fale com a gente.";
 
 /** "Cartão final 4242" / "Visa final 4242" / "Cartão" (sem dados). */
 export function cardLabel(card: SubscriptionInfo["card"]): string {
@@ -256,10 +266,31 @@ export function pendingCheckoutState(
 }
 
 export interface CheckoutBannerView {
-  kind: "confirming" | "slow" | "linked" | "canceled" | "expired";
+  kind: "confirming" | "slow" | "waiting" | "linked" | "canceled" | "expired";
   text: string;
   /** Rótulo da ação, se houver. */
   action: "Verificar de novo" | "Tentar de novo" | null;
+}
+
+function confirmingText(kind: "new" | "switch" | "upgrade" | "reactivate" | undefined): string {
+  switch (kind) {
+    case "switch":
+      return "Estamos confirmando o seu novo cartão com o Asaas… Pode levar alguns segundos.";
+    case "upgrade":
+      return "Estamos confirmando o pagamento do novo plano com o Asaas… Pode levar alguns segundos.";
+    case "reactivate":
+      return "Estamos confirmando o cartão da reativação com o Asaas… Pode levar alguns segundos.";
+    default:
+      return "Estamos confirmando o seu cartão com o Asaas… Pode levar alguns segundos.";
+  }
+}
+
+/** Assinatura nova aguardando o 1º pagamento (`pendingChange`). */
+export function pendingChangeText(change: SubscriptionInfo["pendingChange"]): string | null {
+  if (!change) return null;
+  return change.kind === "switch"
+    ? "Aguardando o 1º pagamento do novo cartão. Enquanto isso, a forma atual continua valendo."
+    : `Aguardando o 1º pagamento do novo plano ${PLANS[change.plan].label}. O plano muda assim que o pagamento for confirmado.`;
 }
 
 /**
@@ -284,7 +315,7 @@ export function checkoutBannerView(args: {
   const checking = args.checking ?? args.returned === "ok";
   const pending = pendingCheckoutState(args.sub, args.now, args.waitedMs ?? 0);
   if (checking && pending === "confirming") {
-    return { kind: "confirming", text: "Estamos confirmando o seu cartão com o Asaas… Pode levar alguns segundos.", action: null };
+    return { kind: "confirming", text: confirmingText(args.sub?.pendingCheckout?.kind), action: null };
   }
   if (checking && pending === "slow") {
     return {
@@ -296,6 +327,8 @@ export function checkoutBannerView(args: {
   if (pending === "expired") {
     return { kind: "expired", text: "O link de pagamento expirou. Gere um novo para continuar.", action: "Tentar de novo" };
   }
+  const waiting = pendingChangeText(args.sub?.pendingChange);
+  if (waiting) return { kind: "waiting", text: waiting, action: null };
   if (args.returned === "ok" && isCardSubscription(args.sub)) {
     // Data de exibição: a 1ª cobrança do Asaas (`trialEndsAt`), nunca a carência.
     const first = args.sub?.nextChargeAt ?? args.trialEndsAt ?? null;
@@ -306,4 +339,46 @@ export function checkoutBannerView(args: {
     };
   }
   return null;
+}
+
+// ── Trocar a forma de pagamento (PR 3) ──────────────────────────────────────
+
+const ACTIVE_MODES = ["active", "past_due"];
+
+function noOpenChange(sub: SubscriptionInfo): boolean {
+  // Uma troca de cartão já aberta pode ser refeita (o servidor a substitui); upgrade aguardando pagamento não.
+  return !sub.cancelAt && !sub.scheduledChange && (!sub.pendingChange || sub.pendingChange.kind === "switch");
+}
+
+/** "Passar para cartão automático": paga por fatura, cartão disponível, sem troca em curso. */
+export function canSwitchToCard(args: { mode: string; sub: SubscriptionInfo | null | undefined; canManage: boolean }): boolean {
+  const sub = args.sub;
+  return (
+    args.canManage &&
+    ACTIVE_MODES.includes(args.mode) &&
+    sub?.hasSubscription === true &&
+    sub.paymentMethod !== "card" &&
+    sub.cardAvailable === true &&
+    noOpenChange(sub)
+  );
+}
+
+/** "Trocar cartão": paga no cartão, assinatura ativa, sem troca em curso (o servidor decide o resto). */
+export function canChangeCard(args: { mode: string; sub: SubscriptionInfo | null | undefined; canManage: boolean }): boolean {
+  const sub = args.sub;
+  return args.canManage && ACTIVE_MODES.includes(args.mode) && sub?.hasSubscription === true && sub.paymentMethod === "card" && noOpenChange(sub);
+}
+
+export function switchToCardConfirmText(): string {
+  return "Você vai informar o cartão na página segura do Asaas. Nada é cobrado agora: depois que o cartão for confirmado, a cobrança por fatura é encerrada. Você nunca paga duas vezes.";
+}
+
+export function changeCardConfirmText(): string {
+  return "Você vai informar um novo cartão na página segura do Asaas. Nada é cobrado em duplicidade.";
+}
+
+/** Reativar no cartão: o cartão é informado de novo e a 1ª cobrança é no fim do período pago. */
+export function reactivateCardText(cancelAt: number | null | undefined): string {
+  const when = cancelAt != null ? ` A primeira cobrança é em ${formatDate(cancelAt)}.` : "";
+  return `Para reativar no cartão, você informa o cartão de novo na página segura do Asaas.${when}`;
 }

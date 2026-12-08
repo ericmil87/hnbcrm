@@ -6,6 +6,9 @@ import {
   checkoutBannerView,
   effectiveTrialEnd,
   paymentMethodText,
+  pendingChangeText,
+  canSwitchToCard,
+  canChangeCard,
   pendingCheckoutState,
   trialCardText,
   type SubscriptionInfo as CardSub,
@@ -199,5 +202,37 @@ describe("cartão recorrente", () => {
     expect(v?.text).toContain(new Date(trialEnd).toLocaleDateString("pt-BR"));
     expect(v?.text).not.toContain(new Date(NOW + 5 * DAY).toLocaleDateString("pt-BR"));
     expect(trialCardText(noNext, trialEnd)).toContain(new Date(trialEnd).toLocaleDateString("pt-BR"));
+  });
+  it("pendência por tipo e pendingChange", () => {
+    const k = (kind: "switch" | "upgrade" | "reactivate") => ({ ...base, pendingCheckout: { ...pending, kind } });
+    expect(checkoutBannerView({ returned: "ok", sub: k("switch"), now: NOW })?.text).toMatch(/novo cartão/);
+    expect(checkoutBannerView({ returned: "ok", sub: k("upgrade"), now: NOW })?.text).toMatch(/novo plano/);
+    expect(checkoutBannerView({ returned: "ok", sub: k("reactivate"), now: NOW })?.text).toMatch(/reativação/);
+    const w = checkoutBannerView({
+      returned: null,
+      sub: { ...base, pendingChange: { kind: "upgrade", plan: "escala", cycle: "monthly", paymentMethod: "card" } },
+      now: NOW,
+    });
+    expect(w?.kind).toBe("waiting");
+    expect(w?.text).toMatch(/Aguardando o 1º pagamento do novo plano Escala/);
+    expect(pendingChangeText({ kind: "switch", plan: "escala", cycle: "monthly", paymentMethod: "card" })).toMatch(/Aguardando o 1º pagamento do novo cartão/);
+    expect(pendingChangeText(null)).toBeNull();
+  });
+  it("passar para cartão e trocar cartão", () => {
+    const inv = { ...base, cardAvailable: true };
+    expect(canSwitchToCard({ mode: "active", sub: inv, canManage: true })).toBe(true);
+    expect(canSwitchToCard({ mode: "active", sub: { ...inv, cardAvailable: false }, canManage: true })).toBe(false);
+    expect(canSwitchToCard({ mode: "trial", sub: inv, canManage: true })).toBe(false);
+    expect(canSwitchToCard({ mode: "active", sub: card, canManage: true })).toBe(false);
+    expect(canSwitchToCard({ mode: "active", sub: { ...inv, cancelAt: NOW + DAY }, canManage: true })).toBe(false);
+    expect(canSwitchToCard({ mode: "active", sub: inv, canManage: false })).toBe(false);
+    expect(canChangeCard({ mode: "active", sub: card, canManage: true })).toBe(true);
+    expect(canChangeCard({ mode: "active", sub: { ...card, pendingChange: { kind: "switch", plan: "escala", cycle: "monthly", paymentMethod: "card" } }, canManage: true })).toBe(true);
+    expect(canChangeCard({ mode: "active", sub: { ...card, scheduledChange: { plan: "escala", cycle: "monthly", effectiveAt: NOW + DAY } }, canManage: true })).toBe(false);
+    expect(canChangeCard({ mode: "active", sub: inv, canManage: true })).toBe(false);
+  });
+  it("upgrade no cartão: texto de pagar hoje no cartão", () => {
+    expect(changeNotice("upgrade", { chargeBrl: 997, effectiveAt: null, paymentMethod: "card" })).toMatch(/Você paga R\$\s*997,00 hoje no cartão e o novo ciclo começa hoje/);
+    expect(changeNotice("upgrade", { chargeBrl: 997, effectiveAt: null })).not.toMatch(/no cartão/);
   });
 });

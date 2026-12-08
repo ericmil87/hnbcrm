@@ -1,4 +1,4 @@
-import { AlertTriangle, CheckCircle2, Loader2 } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Clock, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { cn } from "@/lib/utils";
 import type { CheckoutBannerView } from "@/lib/subscriptionManagement";
@@ -14,7 +14,8 @@ export function PendingCheckoutBannerView({ view, onAction, onDismiss }: Pending
   if (!view) return null;
   const warn = view.kind === "canceled" || view.kind === "expired";
   const busy = view.kind === "confirming" || view.kind === "slow";
-  const Icon = view.kind === "linked" ? CheckCircle2 : warn ? AlertTriangle : Loader2;
+  const waiting = view.kind === "waiting";
+  const Icon = view.kind === "linked" ? CheckCircle2 : warn ? AlertTriangle : waiting ? Clock : Loader2;
   return (
     <div
       role="status"
@@ -23,7 +24,7 @@ export function PendingCheckoutBannerView({ view, onAction, onDismiss }: Pending
         "flex flex-wrap items-center gap-x-3 gap-y-2 rounded-card border p-3 text-sm",
         view.kind === "linked" && "border-semantic-success/40 bg-semantic-success/5",
         warn && "border-semantic-warning/40 bg-semantic-warning/5",
-        busy && "border-border bg-surface-sunken",
+        (busy || waiting) && "border-border bg-surface-sunken",
       )}
     >
       <Icon size={16} aria-hidden="true" className={cn("shrink-0", busy && "text-semantic-info motion-safe:animate-spin")} />
@@ -33,7 +34,7 @@ export function PendingCheckoutBannerView({ view, onAction, onDismiss }: Pending
           {view.action}
         </Button>
       )}
-      {!busy && (
+      {!busy && !waiting && (
         <Button variant="ghost" size="sm" onClick={onDismiss}>
           Fechar
         </Button>

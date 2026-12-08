@@ -6,7 +6,7 @@
 import { formatMoney } from "./format";
 import { isEffectivelyReadOnly, monthKeyUtc, trialDaysLeft, type BillingMode } from "./billingPanel";
 
-export type BannerKind = "read_only" | "past_due" | "trial_ending" | "limit100" | "warn80" | "trial";
+export type BannerKind = "card_processing" | "read_only" | "past_due" | "trial_ending" | "limit100" | "warn80" | "trial";
 export type BannerTone = "error" | "warning" | "info";
 
 export interface BannerEntitlements {
@@ -81,6 +81,20 @@ export function resolveBillingBanner(args: {
       title: "Pagamento pendente",
       body: `Regularize o pagamento para a conta não passar para modo leitura.${adminHint}`,
       cta: cta("Ver fatura"),
+      dismissible: false,
+      dismissKey: null,
+    };
+  }
+
+  // Carência do cartão: o teste acabou, o cartão foi cadastrado e a 1ª cobrança está sendo processada.
+  // Sem CTA de assinar: o cliente já assinou.
+  if (ent.mode === "trial" && ent.trialEndsAt != null && ent.cardGraceUntil != null && ent.trialEndsAt <= now && now < ent.cardGraceUntil) {
+    return {
+      kind: "card_processing",
+      tone: "info",
+      title: "Estamos processando a 1ª cobrança do seu cartão",
+      body: "Sua conta segue funcionando enquanto o banco confirma. Você não precisa fazer nada.",
+      cta: null,
       dismissible: false,
       dismissKey: null,
     };

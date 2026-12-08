@@ -1,12 +1,15 @@
-import type { ReactNode } from "react";
 import { AlertTriangle, CreditCard, Receipt } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import {
   canCancelSubscription,
   canReactivateSubscription,
-  CARD_CHANGE_HINT,
+  canChangeCard,
+  canSwitchToCard,
+  changeCardConfirmText,
   isCardSubscription,
+  reactivateCardText,
+  switchToCardConfirmText,
   canRemoveCard,
   cardRefusedText,
   paymentMethodText,
@@ -21,7 +24,7 @@ import {
   type SubscriptionInfo,
 } from "@/lib/subscriptionManagement";
 
-export type ManagementConfirm = "cancel" | "refund" | "remove-card" | null;
+export type ManagementConfirm = "cancel" | "refund" | "remove-card" | "switch-card" | "change-card" | null;
 
 export interface SubscriptionManagementViewProps {
   sub: SubscriptionInfo | null | undefined;
@@ -40,8 +43,6 @@ export interface SubscriptionManagementViewProps {
   onUndoChange: () => void;
   /** Fim do teste (`trialEndsAt`), para o texto do cartão cadastrado. */
   trialEndsAt?: number;
-  /** Slot do PR 3: "Trocar cartão" / "Passar para cartão automático". */
-  methodAction?: ReactNode;
 }
 
 const linkButton =
@@ -59,8 +60,10 @@ export function SubscriptionManagementView(p: SubscriptionManagementViewProps) {
   const isCard = p.sub?.paymentMethod === "card";
   const trialCard = p.mode === "trial" ? trialCardText(p.sub, p.trialEndsAt) : null;
   const canRemove = canRemoveCard({ mode: p.mode, sub: p.sub, canManage: p.canManage });
+  const canSwitch = canSwitchToCard({ mode: p.mode, sub: p.sub, canManage: p.canManage });
+  const canChange = canChangeCard({ mode: p.mode, sub: p.sub, canManage: p.canManage });
   const refused = cardRefusedText(p.sub, { mode: p.mode, trialEndsAt: p.trialEndsAt });
-  if (!next && !cancelText && !changeText && !canCancel && !canRefund && !methodText && !refused) return null;
+  if (!next && !cancelText && !changeText && !canCancel && !canRefund && !methodText && !refused && !canSwitch) return null;
 
   return (
     <div className="space-y-2">
@@ -92,17 +95,32 @@ export function SubscriptionManagementView(p: SubscriptionManagementViewProps) {
           )}
         </div>
       )}
-      {p.methodAction}
+      {(canSwitch || canChange) && (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          {canSwitch && (
+            <Button variant="secondary" size="sm" disabled={p.busy} onClick={() => p.onAsk("switch-card")}>
+              Passar para cartão automático
+            </Button>
+          )}
+          {canChange && (
+            <Button variant="secondary" size="sm" disabled={p.busy} onClick={() => p.onAsk("change-card")}>
+              Trocar cartão
+            </Button>
+          )}
+        </div>
+      )}
       {next && <p className="text-sm tabular-nums text-text-primary">{next}</p>}
 
       {cancelText && (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <p className="text-sm text-text-primary">{cancelText}</p>
-          {canReactivate && isCardSubscription(p.sub) && <p className="text-caption text-text-muted">{CARD_CHANGE_HINT}</p>}
-          {canReactivate && !isCardSubscription(p.sub) && (
+          {canReactivate && (
             <Button variant="secondary" size="sm" loading={p.busy} onClick={p.onReactivate}>
               Reativar
             </Button>
+          )}
+          {canReactivate && isCardSubscription(p.sub) && (
+            <p className="w-full text-caption text-text-muted">{reactivateCardText(p.sub?.cancelAt)}</p>
           )}
         </div>
       )}
@@ -152,6 +170,24 @@ export function SubscriptionManagementView(p: SubscriptionManagementViewProps) {
         description={removeCardConfirmText(p.sub?.nextChargeAt)}
         confirmLabel="Remover cartão"
         cancelLabel="Manter cartão"
+      />
+      <ConfirmDialog
+        open={p.confirm === "switch-card"}
+        onClose={p.onCloseConfirm}
+        onConfirm={p.onConfirm}
+        title="Passar para cartão automático?"
+        description={switchToCardConfirmText()}
+        confirmLabel="Ir para o cartão"
+        cancelLabel="Voltar"
+      />
+      <ConfirmDialog
+        open={p.confirm === "change-card"}
+        onClose={p.onCloseConfirm}
+        onConfirm={p.onConfirm}
+        title="Trocar o cartão?"
+        description={changeCardConfirmText()}
+        confirmLabel="Ir para o cartão"
+        cancelLabel="Voltar"
       />
       <ConfirmDialog
         open={p.confirm === "refund"}

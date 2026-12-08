@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useAction, useQuery } from "convex/react";
 import { toast } from "sonner";
 import { formatDate } from "@/lib/format";
-import { CARD_CHANGE_HINT, type SubscriptionCycle } from "@/lib/subscriptionManagement";
+import type { SubscriptionCycle } from "@/lib/subscriptionManagement";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { Button, buttonClassName } from "@/components/ui/Button";
 import { cn } from "@/lib/utils";
@@ -26,6 +26,7 @@ import type { PriceLock } from "../../../../convex/lib/billingMath";
 import type { PlanKey } from "../../../../convex/lib/plans";
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
+import { goToCheckout } from "./goToCheckout";
 import { CheckoutModalView } from "./CheckoutModalView";
 
 interface PlanCheckoutProps {
@@ -38,8 +39,8 @@ interface PlanCheckoutProps {
   currentCycle: SubscriptionCycle | null;
   /** Cancelamento agendado: o servidor recusa a troca até reativar. */
   canceling?: boolean;
-  /** Assinatura no cartão: o servidor recusa a troca até o PR 3. */
-  cardLocked?: boolean;
+  /** Forma de pagamento da assinatura atual (troca: upgrade no cartão vai ao checkout do Asaas). */
+  paymentMethod?: "card" | "invoice" | null;
   /** Muda a cada "Tentar de novo" do banner do retorno: abre o modal de assinar. */
   openRequest?: number;
   priceLock: PriceLock | null;
@@ -54,7 +55,7 @@ interface PlanCheckoutProps {
  * Org `legacy` NÃO tem self-checkout, de propósito: o painel nem aparece para ela (o Eric
  * migra cada uma para um plano à mão), então este componente só existe com plano gravado.
  */
-export function PlanCheckout({ organizationId, mode, hasSubscription, planLabel, planId, currentCycle, canceling = false, cardLocked = false, openRequest = 0, priceLock, canManage, now }: PlanCheckoutProps) {
+export function PlanCheckout({ organizationId, mode, hasSubscription, planLabel, planId, currentCycle, canceling = false, paymentMethod = null, openRequest = 0, priceLock, canManage, now }: PlanCheckoutProps) {
   const startCheckout = useAction(api.billing.startCheckout);
   const changePlan = useAction(api.billing.changePlan);
   // Com assinatura ativa (ou em atraso) a troca é pelo painel; o Empresa é por contrato.
@@ -150,6 +151,13 @@ export function PlanCheckout({ organizationId, mode, hasSubscription, planLabel,
         if (out.kind === "downgrade") {
           toast.success(out.effectiveAt != null ? `Troca agendada para ${formatDate(out.effectiveAt)}` : "Troca agendada");
           close();
+        } else if (out.checkoutUrl) {
+          // Upgrade no cartão: página segura do Asaas na mesma aba; o link fica no modal se falhar.
+          const asaasUrl = safeAsaasUrl(out.checkoutUrl);
+          if (!asaasUrl) throw new Error("unsafe checkout url");
+          setCheckoutUrl(asaasUrl);
+          setCreated(true);
+          goToCheckout(asaasUrl);
         } else {
           setInvoiceUrl(out.invoiceUrl);
           setCreated(true);
@@ -212,7 +220,7 @@ export function PlanCheckout({ organizationId, mode, hasSubscription, planLabel,
         <Button
           variant={changeMode ? "secondary" : "primary"}
           className="w-full sm:w-auto"
-          disabled={!canManage || (changeMode && (canceling || cardLocked))}
+          disabled={!canManage || (changeMode && canceling)}
           onClick={() => {
             // Troca: começa no plano atual (o servidor diz o que é upgrade/downgrade ao escolher outro).
             if (changeMode) {
@@ -228,8 +236,7 @@ export function PlanCheckout({ organizationId, mode, hasSubscription, planLabel,
           {changeMode ? "Trocar plano" : checkoutButtonLabel(hasSubscription)}
         </Button>
         {!canManage && <p className="text-caption text-text-muted">Peça a um administrador para assinar.</p>}
-        {canManage && changeMode && cardLocked && <p className="text-caption text-text-muted">{CARD_CHANGE_HINT}</p>}
-        {canManage && changeMode && canceling && !cardLocked && (
+        {canManage && changeMode && canceling && (
           <p className="text-caption text-text-muted">Reative a assinatura para trocar de plano.</p>
         )}
       </div>
@@ -242,6 +249,7 @@ export function PlanCheckout({ organizationId, mode, hasSubscription, planLabel,
                 currentCycle: currentCycle ?? "monthly",
                 effectiveAt: fromServer ? serverEffectiveAt : null,
                 selectedKind: fromServer ? serverKind : null,
+                paymentMethod,
               }
             : undefined
         }
