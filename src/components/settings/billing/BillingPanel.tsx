@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router";
-import { BILLING_NEXT } from "@/lib/billingFeatures";
 import { useMutation, useQuery } from "convex/react";
 import { toast } from "sonner";
 import { useNow } from "@/hooks/useNow";
@@ -124,7 +123,7 @@ export function BillingPanel({ organizationId }: { organizationId: Id<"organizat
   const acao = params.get("acao");
   useEffect(() => {
     if (acao !== "adicionar-canal") return;
-    if (BILLING_NEXT.addChannelCta) setAddChannelToken((n) => n + 1);
+    setAddChannelToken((n) => n + 1);
     const next = new URLSearchParams(params);
     next.delete("acao");
     setParams(next, { replace: true });
@@ -150,6 +149,7 @@ export function BillingPanel({ organizationId }: { organizationId: Id<"organizat
       canceling={entitlements.subscription?.cancelAt != null}
       openRequest={retryToken}
       addChannelRequest={addChannelToken}
+      fairFlow={entitlements.subscription?.cardAvailable === true}
       onChangeCard={() => setChangeCardToken((n) => n + 1)}
       methodChangePending={methodChangeInFlight(entitlements.subscription, now)}
       paymentMethod={entitlements.subscription?.paymentMethod ?? null}

@@ -27,7 +27,7 @@ import type { PriceLock } from "../../../../convex/lib/billingMath";
 import type { PlanKey } from "../../../../convex/lib/plans";
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
-import { BILLING_NEXT } from "@/lib/billingFeatures";
+import { goToCheckout } from "./goToCheckout";
 import { billingPhoneError } from "@/lib/billingPhone";
 import { clampExtraChannels } from "@/lib/channelsPlan";
 import { quoteFromPreview } from "@/lib/upgradeQuote";
@@ -51,6 +51,8 @@ interface PlanCheckoutProps {
   addChannelRequest?: number;
   /** "Trocar cartão" na recusa: o painel abre a confirmação de troca de cartão. */
   onChangeCard?: () => void;
+  /** O servidor indica o fluxo novo (flag do cartão da org): "Adicionar canal" e canais extras. */
+  fairFlow?: boolean;
   /** Troca da forma de pagamento em curso: bloqueia trocar de plano. */
   methodChangePending?: boolean;
   priceLock: PriceLock | null;
@@ -65,7 +67,7 @@ interface PlanCheckoutProps {
  * Org `legacy` NÃO tem self-checkout, de propósito: o painel nem aparece para ela (o Eric
  * migra cada uma para um plano à mão), então este componente só existe com plano gravado.
  */
-export function PlanCheckout({ organizationId, mode, hasSubscription, planLabel, planId, currentCycle, canceling = false, paymentMethod = null, openRequest = 0, addChannelRequest = 0, onChangeCard, methodChangePending = false, priceLock, canManage, now }: PlanCheckoutProps) {
+export function PlanCheckout({ organizationId, mode, hasSubscription, planLabel, planId, currentCycle, canceling = false, paymentMethod = null, openRequest = 0, addChannelRequest = 0, onChangeCard, fairFlow = false, methodChangePending = false, priceLock, canManage, now }: PlanCheckoutProps) {
   const startCheckout = useAction(api.billing.startCheckout);
   const changePlan = useAction(api.billing.changePlan);
   // Com assinatura ativa (ou em atraso) a troca é pelo painel; o Empresa é por contrato.
@@ -98,7 +100,7 @@ export function PlanCheckout({ organizationId, mode, hasSubscription, planLabel,
   };
 
   useEffect(() => {
-    if (addChannelRequest > 0 && canManage && changeMode && !canceling && !methodChangePending) openModal(true);
+    if (addChannelRequest > 0 && fairFlow && canManage && changeMode && !canceling && !methodChangePending) openModal(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [addChannelRequest]);
 
@@ -153,6 +155,8 @@ export function PlanCheckout({ organizationId, mode, hasSubscription, planLabel,
   // Troca de plano: upgrade/downgrade e data decididos pelo servidor (mesma regra do `changePlan`).
   const methods = preview && "methods" in preview ? (preview.methods ?? null) : null;
   const firstChargeOn = preview && "firstChargeOn" in preview ? (preview.firstChargeOn ?? null) : null;
+  // O servidor só devolve `extraChannels` na prévia com o fluxo novo (flag do cartão) ligado.
+  const fairServer = preview !== undefined && "extraChannels" in preview && preview.extraChannels !== undefined;
   const cardUi = !changeMode && methods?.card === true;
   const serverKind = preview && "changeKind" in preview ? (preview.changeKind ?? null) : null;
   const serverEffectiveAt = preview && "effectiveAt" in preview ? (preview.effectiveAt ?? null) : null;
@@ -193,10 +197,26 @@ export function PlanCheckout({ organizationId, mode, hasSubscription, planLabel,
           plan: form.plan,
           cycle: form.cycle,
           groupsAddon: form.plan === "essencial" && form.groupsAddon ? true : undefined,
-          extraChannels,
+          ...(fairServer ? { extraChannels } : {}),
         });
         const when = out.effectiveAt != null ? formatDayUtc(out.effectiveAt) : null;
-        if (out.status === "declined") {
+        if (out.status === undefined) {
+          // Fluxo antigo (flag do cartão desligada): downgrade agendado, página do Asaas ou fatura.
+          if (out.kind === "downgrade") {
+            toast.success(when ? `Troca agendada para ${when}` : "Troca agendada");
+            close();
+          } else if (out.checkoutUrl) {
+            const asaasUrl = safeAsaasUrl(out.checkoutUrl);
+            if (!asaasUrl) throw new Error("unsafe checkout url");
+            setCheckoutUrl(asaasUrl);
+            setCreated(true);
+            goToCheckout(asaasUrl);
+          } else {
+            setInvoiceUrl(out.invoiceUrl);
+            setCreated(true);
+            if (out.invoiceUrl) window.open(out.invoiceUrl, "_blank", "noopener,noreferrer");
+          }
+        } else if (out.status === "declined") {
           setDeclined({ message: out.message ?? null, amountBrl: out.chargedCents != null ? out.chargedCents / 100 : null });
         } else if (out.status === "invoice") {
           setInvoiceUrl(out.invoiceUrl);
@@ -222,7 +242,7 @@ export function PlanCheckout({ organizationId, mode, hasSubscription, planLabel,
     }
     if (Object.keys(errors).length > 0) return;
     // Celular (WhatsApp): obrigatório no cartão (o servidor valida de novo).
-    if (BILLING_NEXT.billingPhone && billingPhoneError(form.phone ?? "", cardUi && effectiveMethod(form) === "card")) return;
+    if (billingPhoneError(form.phone ?? "", cardUi && effectiveMethod(form) === "card")) return;
     setSubmitting(true);
     try {
       const out = await startCheckout({ organizationId, ...toCheckoutArgs({ ...form, extraChannels }, { cardUi }) });
@@ -278,7 +298,7 @@ export function PlanCheckout({ organizationId, mode, hasSubscription, planLabel,
         >
           {changeMode ? "Trocar plano" : mode === "canceled" ? "Assinar de novo" : checkoutButtonLabel(hasSubscription)}
         </Button>
-        {BILLING_NEXT.addChannelCta && canManage && changeMode && !canceling && !methodChangePending && (
+        {fairFlow && canManage && changeMode && !canceling && !methodChangePending && (
           <Button variant="ghost" size="sm" className="w-full sm:w-auto" onClick={() => openModal(true)}>
             Adicionar canal
           </Button>
@@ -299,7 +319,7 @@ export function PlanCheckout({ organizationId, mode, hasSubscription, planLabel,
                 effectiveAt: fromServer ? serverEffectiveAt : null,
                 selectedKind: fromServer ? serverKind : null,
                 paymentMethod,
-                quote: BILLING_NEXT.proratedUpgrade && fromServer ? quoteFromPreview(preview) : null,
+                quote: fromServer ? quoteFromPreview(preview) : null,
                 declined,
                 // "Trocar cartão": fecha o modal e o painel abre a confirmação de troca de cartão.
                 onChangeCard: () => {
@@ -325,7 +345,7 @@ export function PlanCheckout({ organizationId, mode, hasSubscription, planLabel,
         priceNote={priceNote}
         invoiceUrl={invoiceUrl}
         created={created}
-        features={{ channelsStepper: BILLING_NEXT.channelsStepper, billingPhone: BILLING_NEXT.billingPhone }}
+        features={{ channelsStepper: fairServer }}
         methods={methods ?? undefined}
         firstChargeOn={firstChargeOn}
         inTrial={mode === "trial"}

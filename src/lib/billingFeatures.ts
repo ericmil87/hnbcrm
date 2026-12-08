@@ -1,18 +1,5 @@
 /**
- * Chaves do que depende do contrato do backend "upgrade justo + canais" (plano de 08/12/2026).
- * Ficam `false` até o backend entregar; o front novo já existe atrás delas (Views testadas por props),
- * então ligar é trocar o valor aqui e ligar os dados em `PlanCheckout`.
+ * Deep link do painel que abre o modal de trocar plano com um canal a mais. O fluxo novo (canais, celular,
+ * pró-rata) só aparece quando o SERVIDOR o indica (flag do cartão por org); o front não liga nada sozinho.
  */
-export const BILLING_NEXT = {
-  /** Stepper de canais e "Grupos com IA" nos modais Assinar e Trocar plano. */
-  channelsStepper: true,
-  /** Troca de plano no cartão sem ir ao Asaas, com pró-rata (`UpgradeQuote`). */
-  proratedUpgrade: true,
-  /** Campo "Celular (WhatsApp)" nos dados de cobrança. */
-  billingPhone: true,
-  /** "Adicionar canal" no painel e CTA na tela de números. */
-  addChannelCta: true,
-} as const;
-
-/** Deep link do painel que abre o modal de trocar plano no passo de canais. */
 export const ADD_CHANNEL_PATH = "/app/configuracoes?secao=billing&acao=adicionar-canal";

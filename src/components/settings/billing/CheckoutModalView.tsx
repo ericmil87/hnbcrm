@@ -95,8 +95,8 @@ export interface CheckoutModalViewProps {
   inTrial?: boolean;
   /** Depois de criada no cartão: página segura do Asaas (a aba pode não ter aberto). Nunca guardada. */
   checkoutUrl?: string | null;
-  /** Recursos que dependem do contrato "upgrade justo + canais" (desligados por padrão). */
-  features?: { channelsStepper?: boolean; billingPhone?: boolean };
+  /** Stepper de canais: só quando o servidor indica o fluxo novo (a flag do cartão para a org). */
+  features?: { channelsStepper?: boolean };
 }
 
 export function CheckoutModalView(p: CheckoutModalViewProps) {
@@ -109,7 +109,8 @@ export function CheckoutModalView(p: CheckoutModalViewProps) {
   const cardUi = !change && p.methods?.card === true;
   const method = effectiveMethod(p.form);
   const stepper = p.features?.channelsStepper === true;
-  const phoneField = p.features?.billingPhone === true && !change;
+  // O celular só é pedido no cartão (o servidor exige com `method: "card"`).
+  const phoneField = cardUi;
   const firstCharge = formatChargeDay(p.firstChargeOn);
   const title = p.created ? (safeAsaasUrl(p.checkoutUrl) ? "Página de pagamento" : "Fatura criada") : change ? "Trocar plano" : "Assinar plano";
   return (

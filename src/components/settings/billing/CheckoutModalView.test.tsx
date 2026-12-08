@@ -301,7 +301,7 @@ describe("CheckoutModalView: upgrade justo, canais e celular (atrás de props)",
 
   it("celular (WhatsApp) com máscara e erro obrigatório no cartão", () => {
     const onChange = vi.fn();
-    render(<CheckoutModalView {...props({ features: { billingPhone: true }, methods: { card: true, invoice: true }, showErrors: true, onChange })} />);
+    render(<CheckoutModalView {...props({ methods: { card: true, invoice: true }, showErrors: true, onChange })} />);
     expect(screen.getByText(/Informe o celular com WhatsApp/)).toBeTruthy();
     fireEvent.change(screen.getByLabelText("Celular (WhatsApp)"), { target: { value: "11912345678" } });
     expect(onChange).toHaveBeenCalledWith({ phone: "(11) 91234-5678" });
