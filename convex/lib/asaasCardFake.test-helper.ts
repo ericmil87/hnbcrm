@@ -31,7 +31,8 @@ export type FakePayment = {
   id: string;
   dateCreated: string;
   customer: string;
-  subscription: string;
+  /** `null` = cobrança avulsa (upgrade justo). */
+  subscription: string | null;
   checkoutSession: string | null;
   value: number;
   netValue: number;
@@ -141,6 +142,53 @@ export class FakeAsaas {
     if (parts[0] === "payments" && parts.length === 2 && method === "GET") {
       const p = this.payments.get(parts[1]);
       return p ? json(p) : json({ errors: [] }, 404);
+    }
+    // Upgrade justo: cobrança avulsa. No cartão o token é obrigatório e confirma na hora (spike 08/12).
+    if (method === "POST" && path === "/payments") {
+      const card = body?.billingType === "CREDIT_CARD";
+      if (card && typeof body?.creditCardToken !== "string") return json({ errors: [{ code: "invalid_creditCard" }] }, 400);
+      const id = `pay_fake_adj${++this.seq}`;
+      const p: FakePayment = {
+        object: "payment",
+        id,
+        dateCreated: "2026-12-07",
+        customer: String(body?.customer),
+        subscription: null,
+        checkoutSession: null,
+        value: Number(body?.value),
+        netValue: Number(body?.value),
+        description: String(body?.description ?? ""),
+        billingType: String(body?.billingType),
+        confirmedDate: card ? String(body?.dueDate) : null,
+        status: card ? "CONFIRMED" : "PENDING",
+        dueDate: String(body?.dueDate),
+        originalDueDate: String(body?.dueDate),
+        paymentDate: card ? String(body?.dueDate) : null,
+        invoiceUrl: `https://${this.checkoutLinkHost}/i/fake`,
+        externalReference: (body?.externalReference as string | undefined) ?? null,
+        deleted: false,
+        creditCard: null,
+      };
+      this.payments.set(id, p);
+      return json(p);
+    }
+    if (method === "GET" && path === "/payments") {
+      const ref = q.get("externalReference");
+      return json({ object: "list", hasMore: false, data: [...this.payments.values()].filter((p) => p.externalReference === ref) });
+    }
+    if (parts[0] === "payments" && parts.length === 2 && method === "DELETE") {
+      const p = this.payments.get(parts[1]);
+      if (!p) return json({ errors: [] }, 404);
+      p.deleted = true;
+      return json({ deleted: true, id: p.id });
+    }
+    // Cliente existente (P1: o endereço pré-preenche o checkout). Dados obviamente falsos.
+    if (parts[0] === "customers" && parts.length === 2 && method === "GET") {
+      return json({
+        object: "customer", id: parts[1], name: "Acme Ltda", cpfCnpj: "11222333000181", email: "financeiro@acme.com.br",
+        mobilePhone: "11900000000", address: "Rua Falsa", addressNumber: "100", postalCode: "01001000", province: "Centro",
+        city: 15873, cityName: "São Paulo",
+      });
     }
     // Fluxo da FATURA (hoje): cliente + assinatura UNDEFINED.
     if (method === "GET" && path === "/customers") return json({ data: [] });

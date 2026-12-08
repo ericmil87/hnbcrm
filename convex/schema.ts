@@ -3435,6 +3435,8 @@ const applicationTables = {
         effectiveAt: v.number(),
         chargeCents: v.number(),
         groupsAddon: v.optional(v.boolean()),
+        // Canais extras (C1): redução vale no próximo ciclo, como o downgrade (ausente = mantém).
+        extraChannels: v.optional(v.number()),
       })
     ),
     refundedAt: v.optional(v.number()),
@@ -3488,6 +3490,31 @@ const applicationTables = {
     cardIssue: v.optional(v.object({ paymentId: v.string(), at: v.number() })),
     cardBrand: v.optional(v.string()),
     cardLast4: v.optional(v.string()),
+    // Celular do tomador (P1, checkout pré-preenchido). PII: nunca em log, audit, visão ou relatório.
+    billingPhone: v.optional(v.string()),
+    // Upgrade justo (U1/U2/C1): cobrança avulsa do pró-rata na MESMA assinatura. Gravada ANTES de chamar o
+    // Asaas (idempotência: `ref` = `externalReference` `upg:<org>:<nonce>`). O plano só troca com o
+    // pagamento relido CONFIRMED/RECEIVED; depois o PUT de valor (`updatePendingPayments: true`).
+    // `pendingAdjustmentRef` espelha `ref` para o índice (o webhook da cobrança avulsa não tem assinatura).
+    pendingAdjustment: v.optional(
+      v.object({
+        ref: v.string(),
+        method: v.union(v.literal("card"), v.literal("invoice")),
+        plan: v.union(v.literal("essencial"), v.literal("profissional"), v.literal("escala"), v.literal("empresa")),
+        cycle: v.union(v.literal("monthly"), v.literal("yearly")),
+        groupsAddon: v.boolean(),
+        extraChannels: v.number(),
+        monthlyCents: v.number(),
+        chargeCents: v.number(),
+        amountCents: v.number(),
+        daysLeft: v.number(),
+        cycleDays: v.number(),
+        createdAt: v.number(),
+        paymentId: v.optional(v.string()),
+        paidAt: v.optional(v.number()),
+      })
+    ),
+    pendingAdjustmentRef: v.optional(v.string()),
     createdAt: v.number(),
     updatedAt: v.number(),
   })
@@ -3495,7 +3522,8 @@ const applicationTables = {
     .index("by_provider_subscription", ["providerSubscriptionId"])
     .index("by_payment_status", ["paymentStatus"])
     .index("by_pending_checkout_id", ["pendingCheckoutId"])
-    .index("by_pending_upgrade_subscription", ["pendingUpgradeSubscriptionId"]),
+    .index("by_pending_upgrade_subscription", ["pendingUpgradeSubscriptionId"])
+    .index("by_pending_adjustment_ref", ["pendingAdjustmentRef"]),
 
   // Cobrança (Asaas): uma linha por fatura, manual ou do gateway. Valores em centavos inteiros;
   // `dueDate` em ms (meia-noite UTC do dia de vencimento). Sem PII: o link da fatura é do Asaas.

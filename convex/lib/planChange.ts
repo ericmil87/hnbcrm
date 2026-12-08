@@ -2,11 +2,14 @@
  * Troca de plano/ciclo de quem já paga (puro). A MESMA decisão serve a `billing.changePlan` e à
  * prévia `previewCheckout({mode:"change"})`: a prévia nunca diverge do que é enviado ao Asaas.
  *
- * Sem pro-rata (estilo App Store): upgrade vale agora, cobrando o valor cheio do plano novo e sem
- * crédito do restante do ciclo; downgrade só entra no fim do ciclo pago.
+ * Upgrade justo (08/12/2026, U1/U2): no MESMO ciclo, o upgrade (plano, canais extras ou add-on) vale
+ * agora e cobra só a diferença proporcional aos dias restantes (`prorataFor`), na mesma assinatura e sem
+ * mudar a data da próxima cobrança. Downgrade, redução de canais e QUALQUER troca de ciclo (mensal <->
+ * anual) valem no fim do ciclo pago (U3), sem devolução: o ciclo pago nunca é cobrado duas vezes.
  */
 import type { Doc } from "../_generated/dataModel";
 import { priceCheckout, FALE_COM_A_GENTE_EMPRESA, type CheckoutCycle, type CheckoutPrice } from "./checkoutPricing";
+import { EXTRA_CHANNELS_INVALID, prorataFor, resolveExtraChannels, type Prorata } from "./prorata";
 import { ANNUAL_MONTHS_CHARGED, type PlanKey } from "./plans";
 
 export type PlanChangeKind = "upgrade" | "downgrade" | "same";
@@ -71,8 +74,14 @@ export type PlanChangeEvaluation =
       kind: PlanChangeKind;
       price: CheckoutPrice;
       currentChargeBrl: number;
-      /** Downgrade: fim do ciclo pago (`null` se ainda não conhecido). Upgrade: vale agora (undefined). */
+      /** Fim do ciclo pago quando a troca vale no próximo ciclo (`null` se ainda não conhecido). */
       effectiveAt?: number | null;
+      /** `now` = upgrade no mesmo ciclo (pró-rata hoje); `next_cycle` = downgrade ou troca de ciclo. */
+      timing: "now" | "next_cycle";
+      /** Só com `timing: "now"`: diferença proporcional a cobrar hoje. */
+      prorata?: Prorata;
+      /** Canais extras do plano novo (pedido do cliente, validado no teto do plano). */
+      extraChannels: number;
     }
   | { ok: false; refusal: string };
 
@@ -82,6 +91,8 @@ export function evaluatePlanChange(args: {
   groupsAddon: boolean;
   org: ChangeOrgInfo;
   now: number;
+  /** Canais extras pedidos (C1). Ausente = os atuais, limitados ao teto do plano novo. */
+  extraChannels?: number;
 }): PlanChangeEvaluation {
   const { org } = args;
   if (args.plan === "empresa" || org.plan === "empresa") return { ok: false, refusal: FALE_COM_A_GENTE_EMPRESA };
@@ -93,22 +104,42 @@ export function evaluatePlanChange(args: {
   }
   if (org.cycle === "quarterly") return { ok: false, refusal: CHANGE_UNSUPPORTED_CYCLE };
   const currentCycle: CheckoutCycle = org.cycle === "yearly" ? "yearly" : "monthly";
+  const extras = resolveExtraChannels(args.plan, args.extraChannels, org.extraChannels);
+  if (!extras.ok) return { ok: false, refusal: EXTRA_CHANNELS_INVALID };
   const billing = { plan: org.plan, extraChannels: org.extraChannels, priceLock: org.priceLock ?? undefined };
-  const target = priceCheckout({ plan: args.plan, cycle: args.cycle, groupsAddon: args.groupsAddon, billing, now: args.now });
+  const target = priceCheckout({
+    plan: args.plan,
+    cycle: args.cycle,
+    groupsAddon: args.groupsAddon,
+    billing: { ...billing, extraChannels: extras.value },
+    now: args.now,
+  });
   if (!target.ok) return { ok: false, refusal: "O add-on Grupos existe só no plano Essencial." };
   const current = priceCheckout({ plan: org.plan, cycle: currentCycle, groupsAddon: org.groupsAddon, billing, now: args.now });
   if (!current.ok) return { ok: false, refusal: FALE_COM_A_GENTE_EMPRESA };
-  const kind = classifyPlanChange(
+  let kind = classifyPlanChange(
     { plan: org.plan, cycle: currentCycle, chargeBrl: current.price.chargeBrl },
     { plan: args.plan, cycle: args.cycle, chargeBrl: target.price.chargeBrl }
   );
-  return {
-    ok: true,
-    kind,
-    price: target.price,
-    currentChargeBrl: current.price.chargeBrl,
-    ...(kind === "downgrade" ? { effectiveAt: org.currentPeriodEnd } : {}),
-  };
+  // Mesmo plano/ciclo/valor, mas outra composição (ex.: tira um canal e liga o add-on pelo mesmo preço) ou
+  // redução de canais sem mudança de valor: vale no próximo ciclo como o downgrade.
+  const sameShape =
+    org.plan === args.plan && currentCycle === args.cycle && org.groupsAddon === args.groupsAddon && org.extraChannels === extras.value;
+  if (kind === "same" && !sameShape) kind = "downgrade";
+  const base = { ok: true as const, kind, price: target.price, currentChargeBrl: current.price.chargeBrl, extraChannels: extras.value };
+  if (kind === "upgrade" && currentCycle === args.cycle) {
+    if (org.currentPeriodEnd === null) return { ok: false, refusal: CHANGE_NO_PERIOD_END };
+    const prorata = prorataFor({
+      currentChargeCents: Math.round(current.price.chargeBrl * 100),
+      targetChargeCents: Math.round(target.price.chargeBrl * 100),
+      periodEnd: org.currentPeriodEnd,
+      cycle: currentCycle,
+      now: args.now,
+    });
+    return { ...base, timing: "now", prorata };
+  }
+  if (kind === "same") return { ...base, timing: "next_cycle" };
+  return { ...base, timing: "next_cycle", effectiveAt: org.currentPeriodEnd };
 }
 
 /** A trava de preço vale só no plano que ela cobriu: ao trocar de plano, perde o valor combinado. */

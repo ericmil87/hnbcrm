@@ -46,6 +46,8 @@ import {
   parseCheckoutExternalReference,
 } from "./lib/checkoutLink";
 import { linkCheckoutSubscription, type LinkOutcome } from "./lib/cardCheckout";
+import { finalizeAdjustment } from "./lib/asaasAdjust";
+import { isAdjustmentReference } from "./lib/prorata";
 
 const planKeyValidator = v.union(v.literal("essencial"), v.literal("profissional"), v.literal("escala"), v.literal("empresa"));
 const CHECKOUT_COOLDOWN_MS = 60_000;
@@ -100,6 +102,8 @@ export const internalCheckoutContext = internalQuery({
       })
     ),
     providerSubscriptionId: v.union(v.string(), v.null()),
+    /** Cliente do Asaas já existente (P1: o endereço dele pré-preenche o checkout). Só id. */
+    providerCustomerId: v.optional(v.union(v.string(), v.null())),
     /** Cartão recorrente: checkout ainda aberto (substituído/cancelado por um novo checkout). */
     pendingCheckoutId: v.union(v.string(), v.null()),
     pendingCheckout: v.union(v.null(), pendingCheckoutValidator),
@@ -123,6 +127,7 @@ export const internalCheckoutContext = internalQuery({
       priceLock: org.billing?.priceLock ? { ...org.billing.priceLock } : null,
       // Cancelada por nós (cancelAt/reembolso): já não existe no Asaas, não é "assinatura anterior".
       providerSubscriptionId: sub?.cancelAt !== undefined ? null : (sub?.providerSubscriptionId ?? null),
+      providerCustomerId: sub?.providerCustomerId ?? null,
       pendingCheckoutId: sub?.pendingCheckoutId ?? null,
       pendingCheckout: sub?.pendingCheckout ? { ...sub.pendingCheckout } : null,
     };
@@ -149,6 +154,7 @@ export const internalCheckoutContextOps = internalQuery({
       })
     ),
     providerSubscriptionId: v.union(v.string(), v.null()),
+    providerCustomerId: v.optional(v.union(v.string(), v.null())),
     pendingCheckoutId: v.union(v.string(), v.null()),
     pendingCheckout: v.union(v.null(), pendingCheckoutValidator),
   }),
@@ -169,6 +175,7 @@ export const internalCheckoutContextOps = internalQuery({
       priceLock: org.billing?.priceLock ? { ...org.billing.priceLock } : null,
       // Cancelada por nós (cancelAt/reembolso): já não existe no Asaas, não é "assinatura anterior".
       providerSubscriptionId: sub?.cancelAt !== undefined ? null : (sub?.providerSubscriptionId ?? null),
+      providerCustomerId: sub?.providerCustomerId ?? null,
       pendingCheckoutId: sub?.pendingCheckoutId ?? null,
       pendingCheckout: sub?.pendingCheckout ? { ...sub.pendingCheckout } : null,
     };
@@ -216,6 +223,7 @@ export const internalSaveCheckout = internalMutation({
     groupsAddon: v.boolean(),
     extraChannels: v.number(),
     monthlyCents: v.number(),
+    billingPhone: v.optional(v.string()),
     firstPayment: v.optional(paymentLiteValidator),
     /** Assinatura anterior cancelada no Asaas por este checkout: as faturas abertas dela viram canceled. */
     canceledSubscriptionId: v.optional(v.string()),
@@ -239,6 +247,7 @@ export const internalSaveCheckout = internalMutation({
           billingEmail: args.billingEmail,
           billingDocument: args.billingDocument,
           billingName: args.billingName,
+          ...(args.billingPhone !== undefined ? { billingPhone: args.billingPhone } : {}),
           pendingPlanChange: { plan: args.plan, at: now },
           basePriceCents: args.monthlyCents,
           addons: { groupsAddon: args.groupsAddon, extraChannels: args.extraChannels },
@@ -313,6 +322,7 @@ export const internalSaveCardCheckout = internalMutation({
     billingName: v.optional(v.string()),
     billingDocument: v.optional(v.string()),
     billingEmail: v.optional(v.string()),
+    billingPhone: v.optional(v.string()),
     extraChannels: v.number(),
     /** Troca/upgrade pendente anterior (nunca paga) já apagada no Asaas: sai daqui também. */
     canceledPendingUpgradeId: v.optional(v.string()),
@@ -330,6 +340,9 @@ export const internalSaveCardCheckout = internalMutation({
           ...(args.billingName !== undefined ? { billingName: args.billingName } : {}),
           ...(args.billingDocument !== undefined ? { billingDocument: args.billingDocument } : {}),
           ...(args.billingEmail !== undefined ? { billingEmail: args.billingEmail } : {}),
+          ...(args.billingPhone !== undefined ? { billingPhone: args.billingPhone } : {}),
+          // Canais extras escolhidos no modal (C1): valem na ativação (o vínculo lê `addons`).
+          addons: { groupsAddon: checkout.groupsAddon, extraChannels: args.extraChannels },
           pendingCheckout: { ...checkout, kind: kind ?? "new", createdAt: now },
           pendingCheckoutId: checkout.checkoutId,
           checkoutStartedAt: undefined,
@@ -984,12 +997,15 @@ export const internalProcessEvent = internalAction({
     let subscription: SubscriptionEvent | null = null;
     // Cartão recorrente: `checkoutSession` RELIDO (o do corpo só serviu de chave na ingestão).
     let rereadCheckout: string | null = null;
+    // Upgrade justo: `externalReference` RELIDO da cobrança avulsa (`upg:<org>:<nonce>`), sem assinatura.
+    let rereadRef: string | null = null;
     try {
       if (ev.providerPaymentId) {
         try {
           const raw = await getPayment(ev.providerPaymentId);
           payment = toPaymentEvent(raw);
           rereadCheckout = raw.checkoutSession ?? null;
+          rereadRef = raw.externalReference ?? null;
         } catch (e) {
           if (!(e instanceof AsaasError && e.status === 404)) throw e;
         }
@@ -1019,6 +1035,43 @@ export const internalProcessEvent = internalAction({
         error: `falha ao reler no Asaas (HTTP ${status})`,
       });
       return null;
+    }
+
+    // ── Upgrade justo: cobrança avulsa do pró-rata (sem assinatura, ref `upg:`) ──
+    // Reconhecida só pelo ref relido; conclui pela MESMA porta da action e da conciliação (relê de novo,
+    // PUT do valor só depois do pago, idempotente pelo ref). Fora de ordem: o pedido ainda sem `paymentId`
+    // acha a cobrança pelo ref; já concluído/encerrado = só a fatura (caminho comum abaixo).
+    if (payment && !payment.subscription && isAdjustmentReference(rereadRef)) {
+      const state = await ctx.runQuery(internal.billingAdjust.internalAdjustmentByRef, { ref: rereadRef });
+      if (state) {
+        try {
+          const result = await finalizeAdjustment(ctx, { organizationId: state.organizationId, ref: rereadRef });
+          await ctx.runMutation(internal.billingAsaas.internalFinishEvent, {
+            eventDocId: args.eventDocId,
+            status: "processed",
+            error: `ajuste do upgrade: ${result}`,
+            organizationId: state.organizationId,
+          });
+        } catch (e) {
+          const status = e instanceof AsaasError ? e.status : 0;
+          await ctx.runMutation(internal.billingAsaas.internalMarkEventFailed, {
+            eventDocId: args.eventDocId,
+            error: `falha ao concluir o ajuste do upgrade (HTTP ${status})`,
+          });
+        }
+        return null;
+      }
+      const invoiceOrg = await ctx.runQuery(internal.billingAdjust.internalAdjustmentInvoiceOrg, { paymentId: payment.id });
+      if (!invoiceOrg && isPaidStatus(payment.status)) {
+        // Cobrança paga com o nosso ref e sem pedido nem fatura: nunca automático com dinheiro (Eric decide).
+        await ctx.runMutation(internal.billingAsaas.internalFinishEvent, {
+          eventDocId: args.eventDocId,
+          status: "failed",
+          error: "upg_orphan: cobrança do ajuste paga sem pedido",
+        });
+        return null;
+      }
+      // Fatura já espelhada (ajuste concluído/encerrado): o caminho comum só atualiza a fatura.
     }
 
     // ── Cartão recorrente: evento de um checkout PENDENTE vincula antes de aplicar ──
@@ -1459,10 +1512,18 @@ export const internalApplyEvent = internalMutation({
             const wasBlocked = !resolveEntitlements(org, now).outboundAllowed;
             const groups = targetPlan === "essencial" && sub.addons?.groupsAddon === true;
             const addons = targetPlan === "essencial" ? { ...(current.addons ?? {}), groups } : current.addons ? { ...current.addons, groups: undefined } : undefined;
+            // Canais extras escolhidos no checkout (C1) passam a valer com o pagamento.
+            const extras = sub.addons?.extraChannels;
             await applySubscriptionChange(ctx, {
               organizationId: orgId,
               patch: {
-                billing: { ...current, plan: targetPlan, status: "active", ...(addons ? { addons } : {}) },
+                billing: {
+                  ...current,
+                  plan: targetPlan,
+                  status: "active",
+                  ...(addons ? { addons } : {}),
+                  ...(extras !== undefined ? { extraChannels: extras } : {}),
+                },
                 subscription: { ...paidSub, pendingPlanChange: undefined },
               },
               source: "webhook",
@@ -1762,6 +1823,7 @@ const scheduledChangeValidator = v.object({
   effectiveAt: v.number(),
   chargeCents: v.number(),
   groupsAddon: v.optional(v.boolean()),
+  extraChannels: v.optional(v.number()),
 });
 const dayOf = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 
@@ -1800,6 +1862,10 @@ export const lifecycleContextValidator = v.object({
     hasCardIssue: v.optional(v.boolean()),
     /** Tipo do `pendingUpgrade` (ausente = upgrade por fatura). */
     pendingUpgradeKind: v.optional(v.union(v.literal("upgrade"), v.literal("switch"))),
+    /** Upgrade justo: ajuste (cobrança avulsa do pró-rata) em andamento e a forma dele. */
+    pendingAdjustmentMethod: v.optional(v.union(v.literal("card"), v.literal("invoice"))),
+    /** Celular do tomador gravado (P1): só presença; o número não sai daqui. */
+    hasBillingPhone: v.optional(v.boolean()),
     refundedAt: v.union(v.number(), v.null()),
     openInvoices: v.array(v.object({ status: v.string(), dueDate: v.number() })),
     /** Faturas de assinatura pagas (ou estornadas) da org: o reembolso exige EXATAMENTE 1. */
@@ -1816,6 +1882,8 @@ export const lifecycleContextValidator = v.object({
         amountCents: v.number(),
       })
     ),
+    /** Upgrade justo: cobranças avulsas do pró-rata pagas (o reembolso devolve junto, ver `runRefund`). */
+    paidAdjustments: v.optional(v.array(v.object({ providerPaymentId: v.string(), paidAt: v.number() }))),
 });
 
 export const internalLifecycleContext = internalQuery({
@@ -1863,6 +1931,8 @@ export const internalLifecycleContext = internalQuery({
       ...(sub?.pendingCheckout ? { pendingCheckout: { ...sub.pendingCheckout } } : {}),
       ...(sub?.cardIssue ? { hasCardIssue: true } : {}),
       ...(sub?.pendingUpgrade?.kind ? { pendingUpgradeKind: sub.pendingUpgrade.kind } : {}),
+      ...(sub?.pendingAdjustment ? { pendingAdjustmentMethod: sub.pendingAdjustment.method } : {}),
+      ...(sub?.billingPhone ? { hasBillingPhone: true } : {}),
       refundedAt: sub?.refundedAt ?? null,
       // Faturas abertas da assinatura ATUAL (a do upgrade pendente não conta).
       openInvoices: invoices
@@ -1871,6 +1941,11 @@ export const internalLifecycleContext = internalQuery({
         .map((i) => ({ status: i.status as string, dueDate: i.dueDate })),
       paidCount: paidSubscriptionCount(invoices),
       lastPaidDue,
+      paidAdjustments: invoices.flatMap((i) =>
+        i.kind === "addon_proration" && i.status === "paid" && i.providerPaymentId && i.paidAt !== undefined
+          ? [{ providerPaymentId: i.providerPaymentId, paidAt: i.paidAt }]
+          : []
+      ),
       firstPaid: first
         ? {
             id: first._id as string,
@@ -2156,11 +2231,26 @@ async function closeRefundIfFirstInvoice(
 
 /** Reembolso automático concluído no Asaas pela ação `requestRefund`. */
 export const internalFinishRefund = internalMutation({
-  args: { organizationId: v.id("organizations"), providerPaymentId: v.string() },
+  args: {
+    organizationId: v.id("organizations"),
+    providerPaymentId: v.string(),
+    /** Cobranças do ajuste do upgrade estornadas junto (faturas `addon_proration` viram `refunded`). */
+    adjustmentPaymentIds: v.optional(v.array(v.string())),
+  },
   returns: v.null(),
   handler: async (ctx, args) => {
     const member = await requirePermission(ctx, args.organizationId, "settings", "manage");
-    await finishRefundCore(ctx, { ...args, source: "checkout", actor: member._id, now: Date.now() });
+    const { adjustmentPaymentIds, ...rest } = args;
+    await finishRefundCore(ctx, { ...rest, source: "checkout", actor: member._id, now: Date.now() });
+    for (const id of adjustmentPaymentIds ?? []) {
+      const inv = await ctx.db
+        .query("billingInvoices")
+        .withIndex("by_provider_payment_id", (q) => q.eq("providerPaymentId", id))
+        .first();
+      if (inv && inv.organizationId === args.organizationId && inv.kind === "addon_proration") {
+        await ctx.db.patch(inv._id, { status: "refunded", updatedAt: Date.now() });
+      }
+    }
     return null;
   },
 });

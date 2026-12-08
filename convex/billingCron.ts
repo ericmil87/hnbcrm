@@ -17,6 +17,7 @@
  *
  * Paginado por cursor (cada execução ~50 orgs); a página seguinte se agenda sozinha.
  */
+import { RECONCILE_ADJUSTMENT_DELAYS_MS } from "./lib/prorata";
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import { internalMutation, type MutationCtx } from "./_generated/server";
@@ -153,15 +154,23 @@ async function applyDueLifecycle(
           ? { ...current.addons, groups: undefined }
           : undefined;
     const priceLock = lockAfterPlanChange(current.priceLock, current.plan, change.plan);
+    // Canais extras (C1): a redução agendada entra junto (ausente = mantém).
+    const extraChannels = change.extraChannels ?? sub.addons?.extraChannels ?? current.extraChannels ?? 0;
     await applySubscriptionChange(ctx, {
       organizationId: org._id,
       patch: {
-        billing: { ...current, plan: change.plan, ...(addons ? { addons } : {}), priceLock },
+        billing: {
+          ...current,
+          plan: change.plan,
+          ...(addons ? { addons } : {}),
+          priceLock,
+          ...(change.extraChannels !== undefined ? { extraChannels: change.extraChannels } : {}),
+        },
         subscription: {
           billingCycle: change.cycle,
           chargeCents: change.chargeCents,
           basePriceCents: Math.round(change.chargeCents / (change.cycle === "yearly" ? 10 : 1)),
-          addons: { groupsAddon: groups, extraChannels: sub.addons?.extraChannels ?? current.extraChannels ?? 0 },
+          addons: { groupsAddon: groups, extraChannels },
           scheduledChange: undefined,
         },
       },
@@ -246,6 +255,26 @@ async function sweepPendingCheckouts(ctx: MutationCtx, now: number): Promise<voi
   }
 }
 
+/**
+ * Upgrade justo: ajuste (cobrança avulsa do pró-rata) parado há mais de 1 h ganha uma conciliação (a ação
+ * caiu, o webhook se perdeu ou a fatura não foi paga e precisa expirar). Passo final: sem reagendar.
+ */
+async function sweepPendingAdjustments(ctx: MutationCtx, now: number): Promise<void> {
+  const pending = await ctx.db
+    .query("orgSubscriptions")
+    .withIndex("by_pending_adjustment_ref", (q) => q.gt("pendingAdjustmentRef", ""))
+    .take(SWEEP_CAP);
+  for (const sub of pending) {
+    const p = sub.pendingAdjustment;
+    if (!p || p.ref !== sub.pendingAdjustmentRef || now - p.createdAt < SWEEP_MIN_AGE_MS) continue;
+    await ctx.scheduler.runAfter(0, internal.billingAdjust.internalReconcileAdjustment, {
+      organizationId: sub.organizationId,
+      ref: p.ref,
+      step: RECONCILE_ADJUSTMENT_DELAYS_MS.length,
+    });
+  }
+}
+
 export const internalBillingTick = internalMutation({
   args: { cursor: v.optional(v.union(v.string(), v.null())) },
   returns: v.object({
@@ -263,6 +292,7 @@ export const internalBillingTick = internalMutation({
     // Cartão recorrente (D13): na 1ª página, checkout pendente há mais de 1 h ganha uma conciliação
     // (o webhook pode ter falhado). Só lê o índice dos pendentes (conjunto pequeno).
     if (!args.cursor) await sweepPendingCheckouts(ctx, now);
+    if (!args.cursor) await sweepPendingAdjustments(ctx, now);
     let expired = 0;
     let noticesSent = 0;
     let campaignsPaused = 0;

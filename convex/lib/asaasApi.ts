@@ -299,6 +299,8 @@ export async function createRecurringCheckout(input: {
   cancelUrl: string;
   expiredUrl: string;
   minutesToExpire: number;
+  /** Pré-preenche a página (P1): nome, documento, e-mail, celular e, se já houver cliente, o endereço. */
+  customerData?: AsaasCustomerData;
 }): Promise<{ id: string; link: string }> {
   const cfg = asaasConfig();
   const res = await call<{ id?: unknown; link?: unknown }>("POST", "/checkouts", {
@@ -310,6 +312,7 @@ export async function createRecurringCheckout(input: {
       callback: { successUrl: input.successUrl, cancelUrl: input.cancelUrl, expiredUrl: input.expiredUrl },
       items: [{ name: input.itemName, description: input.itemName, quantity: 1, value: input.value }],
       subscription: { cycle: input.cycle, nextDueDate: input.nextDueDate },
+      ...(input.customerData && Object.keys(input.customerData).length > 0 ? { customerData: input.customerData } : {}),
     },
   });
   if (typeof res.id !== "string" || res.id.length === 0 || res.id.length > 100) throw new AsaasError("Asaas POST /checkouts: resposta sem id", 0);
@@ -345,6 +348,118 @@ export async function listSubscriptionPayments(subscriptionId: string): Promise<
     query: { limit: 10 },
   });
   return res.data ?? [];
+}
+
+// ── Upgrade justo (cobrança avulsa do pró-rata) ─────────────────────────────
+
+/** Só os campos de pagamento que o app lê (o token e o resto do corpo ficam aqui). */
+function pickPayment(p: AsaasPayment): AsaasPayment {
+  return {
+    id: p.id,
+    customer: p.customer,
+    subscription: p.subscription ?? null,
+    externalReference: p.externalReference ?? null,
+    status: p.status,
+    value: p.value,
+    billingType: p.billingType,
+    dueDate: p.dueDate,
+    paymentDate: p.paymentDate ?? null,
+    confirmedDate: p.confirmedDate ?? null,
+    description: p.description ?? null,
+    invoiceUrl: p.invoiceUrl ?? null,
+    deleted: p.deleted,
+  };
+}
+
+/**
+ * Cobrança avulsa no cartão SALVO da assinatura (upgrade justo, U1). O token do cartão é lido aqui da
+ * assinatura e nunca sai deste arquivo. Ele só vale para o MESMO `customer` (spike 08/12): a assinatura
+ * relida precisa ser desse cliente, senão nada é cobrado (`AsaasError` status 0, "sem token"). Recusa do
+ * cartão = HTTP 400 e o Asaas não grava a cobrança (quem chama não muda nada).
+ */
+export async function createCardPaymentWithToken(input: {
+  subscriptionId: string;
+  customer: string;
+  value: number;
+  dueDate: string; // AAAA-MM-DD
+  description: string;
+  externalReference: string;
+}): Promise<AsaasPayment> {
+  const raw = await call<{ customer?: string; creditCard?: { creditCardToken?: string | null } | null }>(
+    "GET",
+    `/subscriptions/${encodeURIComponent(input.subscriptionId)}`
+  );
+  const token = raw.creditCard?.creditCardToken;
+  if (!token || raw.customer !== input.customer) throw new AsaasError("Asaas POST /payments: cartão salvo indisponível (sem token)", 0);
+  const res = await call<AsaasPayment>("POST", "/payments", {
+    body: {
+      customer: input.customer,
+      billingType: "CREDIT_CARD",
+      value: input.value,
+      dueDate: input.dueDate,
+      description: input.description,
+      externalReference: input.externalReference,
+      creditCardToken: token,
+    },
+  });
+  return pickPayment(res);
+}
+
+/** Cobrança avulsa por fatura (Pix, boleto ou cartão avulso na página do Asaas), upgrade justo U2. */
+export async function createInvoicePayment(input: {
+  customer: string;
+  value: number;
+  dueDate: string; // AAAA-MM-DD
+  description: string;
+  externalReference: string;
+}): Promise<AsaasPayment> {
+  return pickPayment(await call<AsaasPayment>("POST", "/payments", { body: { ...input, billingType: "UNDEFINED" } }));
+}
+
+/** Cobranças com o `externalReference` (conciliação da cobrança avulsa: a chamada pode ter caído depois de cobrar). */
+export async function listPaymentsByExternalReference(externalReference: string): Promise<AsaasPayment[]> {
+  const res = await call<List<AsaasPayment>>("GET", "/payments", { query: { externalReference, limit: 10 } });
+  return (res.data ?? []).map(pickPayment);
+}
+
+/** Remove uma cobrança avulsa ainda não paga (fatura do ajuste que expirou). 404 = já não existe. */
+export async function deletePayment(id: string): Promise<void> {
+  try {
+    await call("DELETE", `/payments/${encodeURIComponent(id)}`);
+  } catch (e) {
+    if (e instanceof AsaasError && e.status === 404) return;
+    throw e;
+  }
+}
+
+/** Endereço e telefone do cliente no Asaas (checkout pré-preenchido, P1). Só os campos do `customerData`. */
+export type AsaasCustomerData = {
+  name?: string;
+  cpfCnpj?: string;
+  email?: string;
+  phone?: string;
+  address?: string;
+  addressNumber?: string;
+  complement?: string;
+  postalCode?: string;
+  province?: string;
+  city?: string;
+};
+
+export async function getCustomer(id: string): Promise<AsaasCustomerData> {
+  const c = await call<Record<string, unknown>>("GET", `/customers/${encodeURIComponent(id)}`);
+  const str = (k: string): string | undefined => (typeof c[k] === "string" && (c[k] as string).trim() ? (c[k] as string).trim() : undefined);
+  const out: AsaasCustomerData = {};
+  for (const k of ["name", "cpfCnpj", "email", "address", "addressNumber", "complement", "postalCode", "province"] as const) {
+    const v = str(k);
+    if (v) out[k] = v;
+  }
+  const phone = str("mobilePhone") ?? str("phone");
+  if (phone) out.phone = phone;
+  // O Asaas devolve a cidade como id (`city`) e o nome em `cityName`: o checkout aceita o nome.
+  const city = str("cityName");
+  if (city) out.city = city;
+  return out;
 }
 
 // ── Webhook e conta ──────────────────────────────────────────────────────────

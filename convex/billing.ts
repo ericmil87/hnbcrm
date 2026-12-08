@@ -8,14 +8,14 @@
  *    + conta com e-mail. Nenhuma query lê o relógio.
  *  - Nunca devolve telefone nem e-mail; nome do contato só com `contacts:view`.
  */
-import { ConvexError, v } from "convex/values";
+import { ConvexError, v, type Infer } from "convex/values";
 import { paginationOptsValidator, paginationResultValidator } from "convex/server";
 import { action, mutation, query, type ActionCtx, type QueryCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internal } from "./_generated/api";
 import { getAuthUserId } from "@convex-dev/auth/server";
 import { firstPaidInvoice, paidSubscriptionCount, REFUND_WINDOW_MS } from "./lib/refund";
-import { billingDayNotBefore, resolvePeriod } from "./lib/billingPeriod";
+import { billingDayNotBefore, billingDayOf, resolvePeriod } from "./lib/billingPeriod";
 import { getActiveMembership, requireAccountWithEmail, requirePermission } from "./lib/auth";
 import { hasPermission, resolvePermissions, type Role } from "./lib/permissions";
 import { applySubscriptionChange } from "./lib/entitlementsOps";
@@ -30,6 +30,7 @@ import { isValidCpfCnpj } from "./lib/brDocument";
 import { isDeliverableEmail } from "./lib/emailAddress";
 import { FALE_COM_A_GENTE_EMPRESA, brazilDay, evaluateCheckout, type CheckoutPrice } from "./lib/checkoutPricing";
 import {
+  CHANGE_NEEDS_SUBSCRIPTION,
   CHANGE_OPEN_INVOICE,
   CHANGE_SAME,
   evaluatePlanChange,
@@ -43,16 +44,20 @@ import {
   runReactivate,
   runRefund,
   runUpdateBillingDetails,
-  runUpgrade,
   CARD_TO_INVOICE_REFUSAL,
   runCardLifecycleCheckout,
   switchDueDate,
   type LifecycleInfo,
 } from "./lib/asaasLifecycle";
 import { runAsaasCheckout } from "./lib/asaasCheckout";
+import { runProrataAdjustment } from "./lib/asaasAdjust";
+import { ADJUSTMENT_INVOICE_OPEN, ADJUSTMENT_PENDING, CHANGE_QUIET_UPGRADE } from "./lib/prorata";
 import {
   CARD_CHECKOUT_OFF,
+  BILLING_PHONE_INVALID,
+  BILLING_PHONE_REQUIRED,
   MANUAL_PAYMENT_ACK_REQUIRED,
+  normalizeBrMobile,
   assertPendingNotPaid,
   cardRefusalFor,
   linkCheckoutSubscription,
@@ -725,6 +730,10 @@ export const startCheckout = action({
     method: v.optional(v.union(v.literal("card"), v.literal("invoice"))),
     /** Só com `method:"invoice"` no mensal (D9): "entendi que pago a fatura todo mês". */
     manualPaymentAck: v.optional(v.boolean()),
+    /** Canais extras (C1; número de EXTRAS, não o total), validados no teto do plano. Ausente = os da org. */
+    extraChannels: v.optional(v.number()),
+    /** Celular (WhatsApp) do tomador (P1): obrigatório no cartão; gravado em `orgSubscriptions.billingPhone`. */
+    billingPhone: v.optional(v.string()),
   },
   returns: v.object({
     invoiceUrl: v.union(v.string(), v.null()),
@@ -754,12 +763,16 @@ export const startCheckout = action({
     if (!isValidCpfCnpj(args.document)) throw new ConvexError("CPF ou CNPJ inválido. Confira os números e tente de novo.");
     const billingEmail = args.billingEmail.trim().toLowerCase();
     if (!isDeliverableEmail(billingEmail)) throw new ConvexError("Informe um e-mail financeiro válido.");
+    const billingPhone = normalizeBrMobile(args.billingPhone);
+    if (args.billingPhone !== undefined && args.billingPhone.trim() !== "" && billingPhone === null) throw new ConvexError(BILLING_PHONE_INVALID);
 
     // Autoriza (settings:manage + conta com e-mail) e lê o necessário.
     const info = await ctx.runQuery(internal.billingAsaas.internalCheckoutContext, { organizationId: args.organizationId });
     if (args.method === "card") {
       const refusal = cardRefusalFor({ organizationId: args.organizationId, quiet: info.quiet, asaasEnabled: true });
       if (refusal) throw new ConvexError(refusal);
+      // P1: o celular vai no `customerData` (a página do Asaas exige) e fica para o contato do financeiro.
+      if (billingPhone === null) throw new ConvexError(BILLING_PHONE_REQUIRED);
     }
     const now = Date.now();
     // Mesma decisão da prévia (`previewCheckout`): plano ativo recusa, senão o preço do servidor.
@@ -768,9 +781,11 @@ export const startCheckout = action({
       cycle: args.cycle,
       groupsAddon: args.groupsAddon === true,
       org: { status: info.status, plan: info.plan, extraChannels: info.extraChannels, priceLock: info.priceLock },
+      extraChannels: args.extraChannels,
       now,
     });
     if (!evaluation.ok) throw new ConvexError(evaluation.refusal);
+    const extraChannels = evaluation.extraChannels;
     const priced = { price: evaluation.price };
 
     await ctx.runMutation(internal.billingAsaas.internalBeginCheckout, { organizationId: args.organizationId });
@@ -783,10 +798,12 @@ export const startCheckout = action({
         plan: args.plan,
         cycle: args.cycle,
         groupsAddon: args.groupsAddon === true,
-        extraChannels: info.extraChannels,
+        extraChannels,
         billingName,
         document: args.document,
         billingEmail,
+        ...(billingPhone ? { billingPhone } : {}),
+        existingCustomerId: info.providerCustomerId ?? null,
         monthlyBrl: priced.price.monthlyBrl,
         chargeBrl: priced.price.chargeBrl,
         nextDueDate,
@@ -803,10 +820,11 @@ export const startCheckout = action({
       plan: args.plan,
       cycle: args.cycle,
       groupsAddon: args.groupsAddon === true,
-      extraChannels: info.extraChannels,
+      extraChannels,
       billingName,
       document: args.document,
       billingEmail,
+      ...(billingPhone ? { billingPhone } : {}),
       monthlyBrl: priced.price.monthlyBrl,
       chargeBrl: priced.price.chargeBrl,
       nextDueDate,
@@ -885,6 +903,46 @@ export const listInvoices = query({
  * cliente, arredondado) só decide se a trava já venceu, como em `getUsageSummary`; ausente = a
  * trava vale. Devolve `refusal` (Empresa, plano ativo, add-on inválido) em vez de lançar.
  */
+/**
+ * Cotação do upgrade justo para o modal (o front lê em `src/lib/upgradeQuote.ts`). Mesmos números de
+ * `changePlan`: `prorataBrl` é o que será cobrado hoje (0 com `belowMinimum`); `nextChargeAt` é a data da
+ * próxima cobrança, que não muda; `newChargeBrl` é o valor de cada cobrança a partir dela.
+ */
+const upgradeQuoteValidator = v.object({
+  kind: v.union(v.literal("upgrade"), v.literal("downgrade"), v.literal("same")),
+  method: v.union(v.literal("card"), v.literal("invoice")),
+  /** `now` = cobra a diferença hoje e vale já; `next_cycle` = vale em `effectiveAt`, sem cobrança agora. */
+  timing: v.union(v.literal("now"), v.literal("next_cycle")),
+  prorataBrl: v.number(),
+  daysRemaining: v.number(),
+  cycleDays: v.number(),
+  belowMinimum: v.boolean(),
+  nextChargeAt: v.union(v.string(), v.null()),
+  newChargeBrl: v.number(),
+  effectiveAt: v.union(v.number(), v.null()),
+});
+type UpgradeQuote = Infer<typeof upgradeQuoteValidator>;
+
+function upgradeQuoteOf(
+  change: Extract<ReturnType<typeof evaluatePlanChange>, { ok: true }>,
+  method: "card" | "invoice",
+  periodEnd: number | null
+): UpgradeQuote {
+  const p = change.prorata;
+  return {
+    kind: change.kind,
+    method,
+    timing: change.timing,
+    prorataBrl: p && p.chargeNow ? p.amountCents / 100 : 0,
+    daysRemaining: p?.daysLeft ?? 0,
+    cycleDays: p?.cycleDays ?? 0,
+    belowMinimum: p !== undefined && !p.chargeNow,
+    nextChargeAt: periodEnd !== null ? billingDayOf(periodEnd) : null,
+    newChargeBrl: change.price.chargeBrl,
+    effectiveAt: change.timing === "next_cycle" ? (change.effectiveAt ?? null) : null,
+  };
+}
+
 export const previewCheckout = query({
   args: {
     organizationId: v.id("organizations"),
@@ -896,6 +954,8 @@ export const previewCheckout = query({
     mode: v.optional(v.union(v.literal("checkout"), v.literal("change"))),
     /** Cartão recorrente: `card` sem o cartão disponível para a org volta em `refusal` (como o `startCheckout`). */
     method: v.optional(v.union(v.literal("card"), v.literal("invoice"))),
+    /** Canais extras escolhidos (C1; número de EXTRAS, não o total). Ausente = os atuais da org. */
+    extraChannels: v.optional(v.number()),
   },
   returns: v.object({
     chargeBrl: v.union(v.number(), v.null()),
@@ -916,6 +976,10 @@ export const previewCheckout = query({
     methods: v.optional(v.object({ card: v.boolean(), invoice: v.boolean() })),
     /** 1ª cobrança (AAAA-MM-DD): fim do teste se ainda vale, senão hoje. `null` sem o `now` do cliente. */
     firstChargeOn: v.optional(v.union(v.string(), v.null())),
+    /** Canais extras considerados no preço (o pedido validado, ou os atuais). */
+    extraChannels: v.optional(v.number()),
+    /** Só no modo `change` (e sem recusa): a cotação do upgrade justo, igual à que `changePlan` cobra. */
+    quote: v.optional(upgradeQuoteValidator),
   }),
   handler: async (ctx, args) => {
     await requirePermission(ctx, args.organizationId, "settings", "view");
@@ -932,7 +996,8 @@ export const previewCheckout = query({
     const groupsAddon = args.groupsAddon === true;
     let changeKind: PlanChangeKind | undefined;
     let effectiveAt: number | undefined;
-    let evaluation: { ok: true; price: CheckoutPrice } | { ok: false; refusal: string };
+    let quote: UpgradeQuote | undefined;
+    let evaluation: { ok: true; price: CheckoutPrice; extraChannels: number } | { ok: false; refusal: string };
     if (args.mode === "change") {
       // A MESMA decisão de `changePlan` (`evaluatePlanChange`): a prévia = o valor enviado ao Asaas.
       const sub = await loadSubscription(ctx, args.organizationId);
@@ -952,13 +1017,15 @@ export const previewCheckout = query({
         plan: args.plan,
         cycle: args.cycle,
         groupsAddon,
+        extraChannels: args.extraChannels,
         org: changeOrgInfo(org, sub, period.periodEnd),
         now,
       });
       if (change.ok) {
-        evaluation = { ok: true, price: change.price };
+        evaluation = { ok: true, price: change.price, extraChannels: change.extraChannels };
         changeKind = change.kind;
         if (typeof change.effectiveAt === "number") effectiveAt = change.effectiveAt;
+        quote = upgradeQuoteOf(change, sub?.paymentMethod === "card" ? "card" : "invoice", period.periodEnd);
       } else {
         evaluation = change;
       }
@@ -973,20 +1040,25 @@ export const previewCheckout = query({
           extraChannels: org.billing?.extraChannels ?? 0,
           priceLock: org.billing?.priceLock ?? null,
         },
+        extraChannels: args.extraChannels,
         now,
       });
     }
     const cycleMonths = args.cycle === "yearly" ? 10 : 1;
     if (evaluation.ok && args.method === "card" && cardRefusal !== null) evaluation = { ok: false, refusal: cardRefusal };
     if (!evaluation.ok) {
-      return { chargeBrl: null, listBrl: null, monthlyBrl: null, priceSource: null, lines: [], cycleMonths, refusal: evaluation.refusal, methods, firstChargeOn };
+      // `undefined` some na serialização; só deixa o tipo com `quote`/`extraChannels` nos dois ramos (o front não estreita).
+      return {
+        chargeBrl: null, listBrl: null, monthlyBrl: null, priceSource: null, lines: [], cycleMonths, refusal: evaluation.refusal, methods, firstChargeOn,
+        quote: undefined, extraChannels: undefined,
+      };
     }
     const { price } = evaluation;
     // Linhas mensais (a cobrança do ciclo é `monthly × cycleMonths`): plano, canais extras, add-on e
     // o ajuste da trava (valor combinado ou desconto) como diferença para a tabela.
     const est = estimateInvoice({
       plan: args.plan,
-      extraChannels: org.billing?.extraChannels,
+      extraChannels: evaluation.extraChannels,
       groupsAddon,
       now,
     });
@@ -1008,6 +1080,8 @@ export const previewCheckout = query({
       ...(effectiveAt !== undefined ? { effectiveAt } : {}),
       methods,
       firstChargeOn,
+      extraChannels: evaluation.extraChannels,
+      ...(quote ? { quote } : {}),
     };
   },
 });
@@ -1092,11 +1166,27 @@ function changeInfoOf(info: LifecycleInfo): ChangeOrgInfo {
 
 const isPaying = (info: LifecycleInfo) => info.status === "active" || info.status === "past_due";
 
+/** Ajuste do upgrade em andamento (cobrança avulsa ainda sem desfecho): cancelar, reembolsar ou trocar a forma esperam. */
+function assertNoPendingAdjustment(info: LifecycleInfo): void {
+  if (info.pendingAdjustmentMethod) throw new ConvexError(info.pendingAdjustmentMethod === "invoice" ? ADJUSTMENT_INVOICE_OPEN : ADJUSTMENT_PENDING);
+}
+
+/** Detalhe do pró-rata para o modal ("Você paga hoje R$ X (diferença proporcional a N dias)"). */
+const prorataViewValidator = v.object({
+  /** Valor exato a cobrar hoje (centavos). 0 = abaixo do mínimo de R$ 5,00: aplica sem cobrar. */
+  amountCents: v.number(),
+  daysLeft: v.number(),
+  cycleDays: v.number(),
+  chargeNow: v.boolean(),
+});
+
 /**
- * Troca de plano/ciclo de quem já paga (`settings:manage` + conta com e-mail). Preço SEMPRE do servidor
- * (`evaluatePlanChange`: o `priceLock` vale só no plano que cobriu). Upgrade: assinatura nova com valor
- * cheio e sem crédito; o plano só troca quando o pagamento confirma, e devolve o link da fatura.
- * Downgrade: agendado para o fim do ciclo pago (`effectiveAt`); o cron aplica.
+ * Troca de plano, ciclo, canais extras ou add-on de quem já paga (`settings:manage` + conta com e-mail).
+ * Preço SEMPRE do servidor (`evaluatePlanChange`, a mesma decisão da prévia). Upgrade justo (08/12/2026):
+ * no mesmo ciclo, cobra hoje só a diferença proporcional aos dias restantes na MESMA assinatura (cartão
+ * salvo, ou fatura avulsa para quem paga por fatura) e o plano vale quando o pagamento relido confirma;
+ * abaixo de R$ 5,00 aplica sem cobrar. Downgrade, redução de canais e troca de ciclo: no fim do ciclo pago
+ * (`effectiveAt`), sem devolução; o cron aplica. "Adicionar canal" = esta ação com o plano e o ciclo atuais.
  */
 export const changePlan = action({
   args: {
@@ -1104,56 +1194,90 @@ export const changePlan = action({
     plan: planKeyValidator,
     cycle: cycleArg,
     groupsAddon: v.optional(v.boolean()),
+    /** Canais extras do plano (C1). Ausente = os atuais (no teto do plano novo). */
+    extraChannels: v.optional(v.number()),
   },
   returns: v.object({
     kind: v.union(v.literal("upgrade"), v.literal("downgrade")),
     invoiceUrl: v.union(v.string(), v.null()),
     effectiveAt: v.union(v.number(), v.null()),
-    /** Upgrade de assinatura no cartão (PR 3): página segura do Asaas (link devolvido por ele; não é gravado). */
+    /** Legado (PWA antigo): o upgrade não abre mais página do Asaas; nunca vem preenchido. */
     checkoutUrl: v.optional(v.string()),
+    /**
+     * `paid` = diferença cobrada e confirmada, plano novo já vale; `applied` = plano novo já vale sem cobrança
+     * (pró-rata abaixo de R$ 5,00); `declined` = cartão recusou, nada mudou (`message`); `invoice` = fatura
+     * avulsa do ajuste (link em `invoiceUrl`), vale ao pagar; `processing` = cobrança no cartão ainda
+     * confirmando (o painel atualiza sozinho); `scheduled` = vale no próximo ciclo (`effectiveAt`).
+     */
+    status: v.optional(
+      v.union(v.literal("paid"), v.literal("applied"), v.literal("declined"), v.literal("invoice"), v.literal("processing"), v.literal("scheduled"))
+    ),
+    /** Só com `status: "declined"`: "O cartão recusou a cobrança de R$ X. Troque o cartão em …". */
+    message: v.optional(v.string()),
+    /** Valor cobrado (ou a cobrar) agora, em centavos (0 sem cobrança). */
+    chargedCents: v.optional(v.number()),
+    prorata: v.optional(prorataViewValidator),
   }),
   handler: async (
     ctx,
     args
-  ): Promise<{ kind: "upgrade" | "downgrade"; invoiceUrl: string | null; effectiveAt: number | null; checkoutUrl?: string }> => {
+  ): Promise<{
+    kind: "upgrade" | "downgrade";
+    invoiceUrl: string | null;
+    effectiveAt: number | null;
+    checkoutUrl?: string;
+    status?: "paid" | "applied" | "declined" | "invoice" | "processing" | "scheduled";
+    message?: string;
+    chargedCents?: number;
+    prorata?: { amountCents: number; daysLeft: number; cycleDays: number; chargeNow: boolean };
+  }> => {
     const info = await lifecycleContext(ctx, args.organizationId);
     const now = Date.now();
     const groupsAddon = args.groupsAddon === true;
-    const change = evaluatePlanChange({ plan: args.plan, cycle: args.cycle, groupsAddon, org: changeInfoOf(info), now });
+    assertNoPendingAdjustment(info);
+    const change = evaluatePlanChange({
+      plan: args.plan,
+      cycle: args.cycle,
+      groupsAddon,
+      extraChannels: args.extraChannels,
+      org: changeInfoOf(info),
+      now,
+    });
     if (!change.ok) throw new ConvexError(change.refusal);
     if (change.kind === "same") throw new ConvexError(CHANGE_SAME);
-    // Fatura vencida ou vencendo hoje bloqueia upgrade e downgrade: no downgrade o PUT com
-    // `updatePendingPayments` a reprecificaria; no upgrade, pagar a nova + a atrasada é cobrança dupla.
+    // Fatura vencida ou vencendo hoje bloqueia: no próximo ciclo o PUT com `updatePendingPayments` a
+    // reprecificaria; no upgrade, pagar o ajuste + a atrasada confunde o cliente.
     if (info.openInvoices.some((i) => i.status === "overdue" || i.dueDate <= now)) throw new ConvexError(CHANGE_OPEN_INVOICE);
     await ctx.runMutation(internal.billingAsaas.internalBeginCheckout, { organizationId: args.organizationId });
-    if (change.kind === "upgrade" && info.paymentMethod === "card") {
-      // Cartão: checkout recorrente novo com o valor cheio, 1ª cobrança hoje. O plano só troca no 1º
-      // pagamento confirmado; a antiga (cartão) cai depois. Sem PUT de data na antiga (sem adiamento de 7 dias).
-      const out = await runCardLifecycleCheckout(ctx, {
+    if (change.timing === "now" && change.prorata) {
+      // VIP (`quiet`) fica fora do caminho novo (cobrança avulsa): upgrade é com a gente. Downgrade segue igual.
+      if (info.quiet) throw new ConvexError(CHANGE_QUIET_UPGRADE);
+      if (!info.providerSubscriptionId || !info.providerCustomerId) throw new ConvexError(CHANGE_NEEDS_SUBSCRIPTION);
+      const out = await runProrataAdjustment(ctx, {
         organizationId: args.organizationId,
-        info,
-        kind: "upgrade",
+        providerSubscriptionId: info.providerSubscriptionId,
+        providerCustomerId: info.providerCustomerId,
+        method: info.paymentMethod === "card" ? "card" : "invoice",
         plan: args.plan,
         cycle: args.cycle,
         groupsAddon,
+        extraChannels: change.extraChannels,
         monthlyBrl: change.price.monthlyBrl,
         chargeBrl: change.price.chargeBrl,
-        nextDueDate: brazilDay(now),
+        prorata: change.prorata,
         now,
       });
-      return { kind: "upgrade", invoiceUrl: null, effectiveAt: null, checkoutUrl: out.checkoutUrl };
-    }
-    if (change.kind === "upgrade") {
-      const out = await runUpgrade(ctx, {
-        organizationId: args.organizationId,
-        info,
-        plan: args.plan,
-        cycle: args.cycle,
-        groupsAddon,
-        price: change.price,
-        now,
-      });
-      return { kind: "upgrade", invoiceUrl: out.invoiceUrl, effectiveAt: null };
+      const prorata = { ...change.prorata, amountCents: change.prorata.chargeNow ? change.prorata.amountCents : 0 };
+      const status = out.outcome === "applied" ? (out.chargedCents > 0 ? ("paid" as const) : ("applied" as const)) : out.outcome;
+      return {
+        kind: "upgrade",
+        invoiceUrl: out.outcome === "invoice" ? out.invoiceUrl : null,
+        effectiveAt: null,
+        status,
+        ...(out.outcome === "declined" ? { message: out.message } : {}),
+        chargedCents: out.chargedCents,
+        prorata,
+      };
     }
     const out = await runDowngrade(ctx, {
       organizationId: args.organizationId,
@@ -1163,8 +1287,9 @@ export const changePlan = action({
       groupsAddon,
       price: change.price,
       currentChargeBrl: change.currentChargeBrl,
+      extraChannels: change.extraChannels,
     });
-    return { kind: "downgrade", invoiceUrl: null, effectiveAt: out.effectiveAt };
+    return { kind: change.kind === "upgrade" ? "upgrade" : "downgrade", invoiceUrl: null, effectiveAt: out.effectiveAt, status: "scheduled", chargedCents: 0 };
   },
 });
 
@@ -1209,6 +1334,7 @@ export const cancelSubscription = action({
     if (!isPaying(info) || info.providerSubscriptionId === null) {
       throw new ConvexError("Sua conta não tem uma assinatura ativa para cancelar.");
     }
+    assertNoPendingAdjustment(info);
     await ctx.runMutation(internal.billingAsaas.internalBeginCheckout, { organizationId: args.organizationId });
     return await runCancel(ctx, { organizationId: args.organizationId, info, now: Date.now() });
   },
@@ -1285,6 +1411,7 @@ export const startPaymentMethodSwitch = action({
       throw new ConvexError("Há uma troca de plano aguardando o pagamento. Conclua-a antes de trocar a forma de pagamento.");
     }
     if (info.cycle !== "monthly" && info.cycle !== "yearly") throw new ConvexError(FALE_COM_A_GENTE_EMPRESA);
+    assertNoPendingAdjustment(info);
     const now = Date.now();
     const current = evaluatePlanChange({
       plan: info.plan,
@@ -1322,6 +1449,7 @@ export const requestRefund = action({
   handler: async (ctx, args): Promise<null> => {
     const info = await lifecycleContext(ctx, args.organizationId);
     // O prazo e a unicidade são decididos em `runRefund` (a mesma função `checkRefund` da visão).
+    assertNoPendingAdjustment(info);
     await ctx.runMutation(internal.billingAsaas.internalBeginCheckout, { organizationId: args.organizationId });
     await runRefund(ctx, { organizationId: args.organizationId, info, now: Date.now() });
     return null;

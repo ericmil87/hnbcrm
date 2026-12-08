@@ -139,60 +139,61 @@ const confirm = async (sub: FakeSub, pay: FakePayment) => {
 };
 const noDatePut = () => asaas.calls.filter((c) => c.method === "PUT" && c.path.startsWith("/subscriptions/") && c.body && "nextDueDate" in c.body);
 
-describe("upgrade com cartão", () => {
-  test("checkout com valor cheio e 1ª cobrança hoje; plano só troca no 1º pagamento; antiga cai depois; a paga depois do pedido é estornada, a do ciclo corrente nunca", async () => {
+describe("upgrade justo com cartão (U1): cobrança avulsa no cartão salvo, sem checkout", () => {
+  // 07/12 -> 27/12: 20 dias de um ciclo de 30. Essencial (197) -> Profissional (497): 300 × 20/30 = R$ 200,00.
+  test("cobra o pró-rata no cartão da assinatura (token + customer dela), PUT do valor depois do pagamento, plano já vale", async () => {
     const s = await seedPaying({ plan: "essencial" });
     const preview = await as(s).query(api.billing.previewCheckout, { organizationId: s.organizationId, plan: "profissional", cycle: "monthly", mode: "change", now: NOW });
+    expect(preview.quote).toMatchObject({ method: "card", timing: "now", prorataBrl: 200, daysRemaining: 20, nextChargeAt: "2026-12-27", newChargeBrl: 497 });
     const out = await as(s).action(api.billing.changePlan, { organizationId: s.organizationId, plan: "profissional", cycle: "monthly" });
     assertMatchesReturns(out, billing.changePlan);
-    expect(out).toMatchObject({ kind: "upgrade", invoiceUrl: null, effectiveAt: null, checkoutUrl: expect.stringMatching(/^https:\/\/sandbox\.asaas\.com\//) });
-    const body = asaas.checkouts[0].body;
-    expect(body.subscription).toEqual({ cycle: "MONTHLY", nextDueDate: "2026-12-07" });
-    expect((body.items as Array<{ value: number }>)[0].value).toBe(preview.chargeBrl);
-    expect(body).not.toHaveProperty("customer");
-    expect(asaas.posted("POST", "/subscriptions")).toHaveLength(0); // nada de assinatura por fatura
-    expect((await subOf(s.organizationId))?.pendingCheckout?.kind).toBe("upgrade");
-
-    // Pagou o checkout: vincula como pendingUpgrade; o plano NÃO muda.
-    const { sub, pay } = payCheckout({ dueDate: "2026-12-07" });
-    await post("SUBSCRIPTION_CREATED", { subscription: { ...sub } });
-    let row = await subOf(s.organizationId);
-    expect(row?.pendingUpgrade).toMatchObject({ subscriptionId: sub.id, plan: "profissional", kind: "upgrade", customerId: "cus_fake_novo", at: NOW });
-    expect(row?.providerSubscriptionId).toBe(s.old.id);
-    expect((await orgOf(s.organizationId))?.billing?.plan).toBe("essencial");
-
-    // Na antiga: uma cobrança paga DEPOIS do pedido (duplicada) e a do ciclo corrente (paga antes).
-    const dup = asaas.addPayment(s.old, { id: "pay_old_dup", status: "CONFIRMED", dueDate: "2026-12-27" });
-    dup.paymentDate = "2026-12-07";
-    vi.setSystemTime(NOW + 60_000);
-    await confirm(sub, pay);
-    const org = await orgOf(s.organizationId);
-    expect(org?.billing).toMatchObject({ status: "active", plan: "profissional" });
-    row = await subOf(s.organizationId);
-    expect(row).toMatchObject({
-      providerSubscriptionId: sub.id,
-      providerCustomerId: "cus_fake_novo",
-      paymentMethod: "card",
-      cardBrand: "MASTERCARD",
-      cardLast4: "8275",
-      lastProviderSubscriptionId: s.old.id,
-    });
-    expect(row?.pendingUpgrade).toBeUndefined();
-    expect(row?.pendingUpgradeSubscriptionId).toBeUndefined();
-    const refunds = asaas.calls.filter((c) => c.method === "POST" && c.path.endsWith("/refund")).map((c) => c.path);
-    expect(refunds).toEqual(["/payments/pay_old_dup/refund"]);
-    expect(asaas.calls.some((c) => c.method === "DELETE" && c.path === `/subscriptions/${s.old.id}`)).toBe(true);
-    expect(noDatePut()).toEqual([]);
-    const types = (await notices(s.organizationId)).map((n) => n.type);
-    expect(types).toContain("plan_changed");
-  });
-
-  test("upgrade por fatura (assinatura sem cartão) segue como antes: assinatura UNDEFINED, sem checkout", async () => {
-    const s = await seedPaying({ method: "invoice", plan: "essencial" });
-    const out = await as(s).action(api.billing.changePlan, { organizationId: s.organizationId, plan: "profissional", cycle: "monthly" });
+    expect(out).toMatchObject({ kind: "upgrade", status: "paid", invoiceUrl: null, effectiveAt: null, chargedCents: 20_000 });
     expect(out.checkoutUrl).toBeUndefined();
     expect(asaas.checkouts).toHaveLength(0);
-    expect(asaas.posted("POST", "/subscriptions")[0].body?.billingType).toBe("UNDEFINED");
+    const charge = asaas.posted("POST", "/payments").filter((c) => c.path === "/payments");
+    expect(charge).toHaveLength(1);
+    expect(charge[0].body).toMatchObject({ customer: "cus_fake_org", billingType: "CREDIT_CARD", value: preview.quote?.prorataBrl, creditCardToken: "<mascarado>" });
+    const put = asaas.posted("PUT", `/subscriptions/${s.old.id}`);
+    expect(put.map((c) => c.body)).toEqual([{ value: 497, cycle: "MONTHLY", updatePendingPayments: true }]);
+    expect(asaas.calls.indexOf(put[0])).toBeGreaterThan(asaas.calls.indexOf(charge[0]));
+    expect(noDatePut()).toEqual([]);
+    expect((await orgOf(s.organizationId))?.billing).toMatchObject({ status: "active", plan: "profissional" });
+    expect(await subOf(s.organizationId)).toMatchObject({ providerSubscriptionId: s.old.id, chargeCents: 49_700, currentPeriodEnd: PERIOD_END });
+  });
+
+  test("depois da troca de cartão (cliente novo criado pelo checkout), o token usado é o do cliente novo", async () => {
+    vi.stubEnv("BILLING_CARD_CHECKOUT", "on");
+    const s = await seedPaying({ method: "invoice", plan: "essencial" });
+    await as(s).action(api.billing.startPaymentMethodSwitch, { organizationId: s.organizationId, to: "card" });
+    const { sub, pay } = payCheckout({ dueDate: SWITCH_DUE });
+    await post("SUBSCRIPTION_CREATED", { subscription: { ...sub } });
+    vi.setSystemTime(PERIOD_END - DAY + 3_600_000);
+    await confirm(sub, pay);
+    expect(await subOf(s.organizationId)).toMatchObject({ providerSubscriptionId: sub.id, providerCustomerId: "cus_fake_novo", paymentMethod: "card" });
+    const out = await as(s).action(api.billing.changePlan, { organizationId: s.organizationId, plan: "profissional", cycle: "monthly" });
+    expect(out.status).toBe("paid");
+    const charge = asaas.posted("POST", "/payments").filter((c) => c.path === "/payments");
+    expect(charge[0].body).toMatchObject({ customer: "cus_fake_novo", billingType: "CREDIT_CARD" });
+    expect(asaas.posted("PUT", `/subscriptions/${sub.id}`).map((c) => c.body)).toEqual([{ value: 497, cycle: "MONTHLY", updatePendingPayments: true }]);
+  });
+
+  test("por fatura: cobrança avulsa UNDEFINED (sem checkout, sem assinatura nova) e o link da fatura", async () => {
+    const s = await seedPaying({ method: "invoice", plan: "essencial" });
+    const out = await as(s).action(api.billing.changePlan, { organizationId: s.organizationId, plan: "profissional", cycle: "monthly" });
+    expect(out).toMatchObject({ status: "invoice", chargedCents: 20_000, invoiceUrl: expect.stringMatching(/^https:\/\/sandbox\.asaas\.com\//) });
+    expect(asaas.checkouts).toHaveLength(0);
+    expect(asaas.posted("POST", "/subscriptions")).toHaveLength(0);
+    expect(asaas.posted("POST", "/payments").filter((c) => c.path === "/payments")[0].body).toMatchObject({ billingType: "UNDEFINED", customer: "cus_fake_org" });
+    expect((await orgOf(s.organizationId))?.billing?.plan).toBe("essencial");
+  });
+
+  test("checkout de troca de cartão aberto: o upgrade espera (nada é cobrado)", async () => {
+    vi.stubEnv("BILLING_CARD_CHECKOUT", "on");
+    const s = await seedPaying({ plan: "essencial" });
+    await as(s).action(api.billing.startPaymentMethodSwitch, { organizationId: s.organizationId, to: "card" });
+    vi.setSystemTime(NOW + 61_000);
+    await expect(as(s).action(api.billing.changePlan, { organizationId: s.organizationId, plan: "profissional", cycle: "monthly" })).rejects.toThrow();
+    expect(asaas.posted("POST", "/payments").filter((c) => c.path === "/payments")).toHaveLength(0);
   });
 });
 
@@ -210,6 +211,11 @@ describe("trocar a forma de pagamento (switch) — datas D12", () => {
     expect(out.firstChargeOn).toBe(due);
     expect(asaas.checkouts[0].body.subscription).toEqual({ cycle: "MONTHLY", nextDueDate: due });
     expect((asaas.checkouts[0].body.items as Array<{ value: number }>)[0].value).toBe(197); // mesmo valor (trava respeitada)
+    // P1: a página abre com os dados e o endereço do cliente atual (GET /customers/{id}), sem digitar de novo.
+    expect(asaas.checkouts[0].body.customerData).toEqual({
+      name: "Acme Ltda", cpfCnpj: "11222333000181", email: "financeiro@acme.com.br", phone: "11900000000",
+      address: "Rua Falsa", addressNumber: "100", postalCode: "01001000", province: "Centro", city: "São Paulo",
+    });
     expect((await subOf(s.organizationId))?.pendingCheckout?.kind).toBe("switch");
 
     const { sub, pay } = payCheckout({ dueDate: due });
@@ -397,18 +403,6 @@ describe("revisão do #225: corridas entre troca de cartão, troca de plano e re
     expect(audits.some((a) => a.severity === "high" && /outra troca pendente/.test(a.description ?? ""))).toBe(true);
   });
 
-  test("cancelamento agendado depois do pedido de upgrade com cartão: o vínculo não age", async () => {
-    const s = await seedPaying({ plan: "essencial" });
-    await as(s).action(api.billing.changePlan, { organizationId: s.organizationId, plan: "profissional", cycle: "monthly" });
-    await t.run(async (ctx) => {
-      const row = await ctx.db.query("orgSubscriptions").withIndex("by_organization", (q) => q.eq("organizationId", s.organizationId)).first();
-      await ctx.db.patch(row!._id, { cancelAt: PERIOD_END });
-    });
-    const { sub } = payCheckout({ dueDate: "2026-12-07" });
-    await post("SUBSCRIPTION_CREATED", { subscription: { ...sub } });
-    expect((await subOf(s.organizationId))?.pendingUpgrade).toBeUndefined();
-  });
-
   test("reembolso com o checkout aberto JÁ pago: recusa (aguarde) e não estorna nada", async () => {
     const s = await seedPaying();
     await t.run(async (ctx) => {
@@ -435,13 +429,6 @@ describe("revisão do #225: corridas entre troca de cartão, troca de plano e re
     expect(asaas.checkouts).toHaveLength(0);
   });
 
-  test("upgrade por fatura grava o espelho indexado do pendingUpgrade", async () => {
-    const s = await seedPaying({ method: "invoice", plan: "essencial" });
-    await as(s).action(api.billing.changePlan, { organizationId: s.organizationId, plan: "profissional", cycle: "monthly" });
-    const row = await subOf(s.organizationId);
-    expect(row?.pendingUpgradeSubscriptionId).toBe(row?.pendingUpgrade?.subscriptionId);
-    expect(row?.pendingUpgradeSubscriptionId).toBeDefined();
-  });
 });
 
 describe("visão e VIP", () => {

@@ -72,6 +72,7 @@ const args = (s: Seed, extra: Record<string, unknown> = {}) => ({
   billingName: "Acme Ltda",
   document: CNPJ,
   billingEmail: "financeiro@acme.com.br",
+  billingPhone: "11 90000-0000",
   ...extra,
 });
 const start = (s: Seed, extra: Record<string, unknown> = {}) => as(s).action(api.billing.startCheckout, args(s, extra) as never);
@@ -144,6 +145,9 @@ describe("flag orgs:<id> e on", () => {
     assertMatchesReturns(out, billing.startCheckout);
     const trialDay = "2026-12-07"; // hoje (Brasília), não mais o fim do teste
     expect(out).toMatchObject({ invoiceUrl: null, method: "card", firstChargeOn: trialDay, priceSource: "table" });
+    // P1: nome, documento, e-mail e celular vão no `customerData` (org nova: sem cliente para ler endereço).
+    expect(asaas.checkouts[0].body.customerData).toEqual({ name: "Acme Ltda", cpfCnpj: CNPJ.replace(/\D/g, ""), email: "financeiro@acme.com.br", phone: "11900000000" });
+    expect((await subOf(s.organizationId))?.billingPhone).toBe("11900000000");
     expect(p.firstChargeOn).toBe(trialDay);
     const [checkout] = asaas.checkouts;
     expect(out.checkoutUrl).toBe(`https://sandbox.asaas.com/c/${checkout.id}`);
@@ -328,5 +332,36 @@ describe("VIP (legacy + quiet) e quiet: cartão self-service recusado (D11)", ()
     vi.stubEnv("BILLING_CARD_CHECKOUT", "on");
     const s = await seed({ status: "active", plan: "essencial", updatedAt: NOW });
     expect((await preview(s, { mode: "change" })).methods?.card).toBe(false);
+  });
+});
+
+describe("P1 (celular) e C1 (canais extras no checkout)", () => {
+  test("cartão sem celular ou com celular inválido: recusa antes de qualquer chamada", async () => {
+    vi.stubEnv("BILLING_CARD_CHECKOUT", "on");
+    const s = await seed(trial());
+    await expect(start(s, { method: "card", billingPhone: undefined })).rejects.toThrow(/Informe o celular \(WhatsApp\)/);
+    await expect(start(s, { method: "card", billingPhone: "1234" })).rejects.toThrow(/Celular inválido/);
+    expect(asaas.calls).toHaveLength(0);
+  });
+
+  test("fatura aceita sem celular (opcional); com +55 normaliza e grava", async () => {
+    const s = await seed(trial());
+    await start(s, { billingPhone: undefined });
+    expect((await subOf(s.organizationId))?.billingPhone).toBeUndefined();
+    const s2 = await seed(trial());
+    await start(s2, { billingPhone: "+55 (11) 90000-0000" });
+    expect((await subOf(s2.organizationId))?.billingPhone).toBe("11900000000");
+  });
+
+  test("canais extras: preço da prévia = valor do checkout; vale na ativação; acima do teto recusa", async () => {
+    vi.stubEnv("BILLING_CARD_CHECKOUT", "on");
+    const s = await seed(trial());
+    const p = await preview(s, { method: "card", extraChannels: 2 });
+    expect(p).toMatchObject({ chargeBrl: 497 + 2 * 79, extraChannels: 2 });
+    await start(s, { method: "card", extraChannels: 2 });
+    expect((asaas.checkouts[0].body.items as Array<{ value: number }>)[0].value).toBe(p.chargeBrl);
+    expect((await subOf(s.organizationId))?.addons).toMatchObject({ extraChannels: 2 });
+    await expect(start(s, { method: "card", extraChannels: 99 })).rejects.toThrow(/Quantidade de canais inválida/);
+    expect((await preview(s, { extraChannels: 1.5 })).refusal).toMatch(/Quantidade de canais inválida/);
   });
 });

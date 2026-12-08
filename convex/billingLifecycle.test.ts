@@ -18,14 +18,37 @@ const TOKEN = "token-do-webhook-fake-com-mais-de-32-caracteres";
 type Billing = Doc<"organizations">["billing"];
 
 type Call = { method: string; path: string; body: Record<string, unknown> | undefined };
-type FakeSub = { id: string; customer: string; value: number; cycle: string; nextDueDate: string; externalReference: string; deleted: boolean };
-type FakePay = { id: string; subscription: string; customer: string; externalReference: string; status: string; value: number; dueDate: string; paymentDate?: string };
+type FakeSub = {
+  id: string;
+  customer: string;
+  value: number;
+  cycle: string;
+  nextDueDate: string;
+  externalReference: string;
+  deleted: boolean;
+  /** Cartão salvo (upgrade justo U1): o token só vale para o `customer` desta assinatura. */
+  creditCardToken?: string;
+};
+type FakePay = {
+  id: string;
+  subscription: string | null;
+  customer: string;
+  externalReference: string;
+  status: string;
+  value: number;
+  dueDate: string;
+  paymentDate?: string;
+  billingType?: string;
+  deleted?: boolean;
+};
 let calls: Call[] = [];
 let subs: Record<string, FakeSub> = {};
 let pays: Record<string, FakePay> = {};
 let counter = 0;
 let failOn: ((c: Call) => number | null) | null = null;
 let eventCounter = 0;
+/** Simula a resposta perdida: o Asaas cria a cobrança avulsa, mas a ação recebe 502. */
+let loseNextPaymentResponse = false;
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -39,6 +62,7 @@ beforeEach(() => {
   counter = 0;
   eventCounter = 0;
   failOn = null;
+  loseNextPaymentResponse = false;
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string, init: RequestInit) => {
@@ -90,7 +114,39 @@ beforeEach(() => {
           if (typeof body?.cycle === "string") s.cycle = body.cycle;
           return ok({ id: s.id });
         }
-        return ok({ ...s, status: s.deleted ? "INACTIVE" : "ACTIVE" });
+        const { creditCardToken, ...rest } = s;
+        return ok({ ...rest, status: s.deleted ? "INACTIVE" : "ACTIVE", ...(creditCardToken ? { creditCard: { creditCardToken, creditCardNumber: "4242" } } : {}) });
+      }
+      // Cobrança avulsa (upgrade justo): cartão salvo confirma na hora; fatura fica pendente.
+      if (path === "/payments" && call.method === "POST") {
+        const id = `pay_adj${++counter}`;
+        const card = body?.billingType === "CREDIT_CARD";
+        pays[id] = {
+          id,
+          subscription: null,
+          customer: String(body?.customer),
+          externalReference: String(body?.externalReference),
+          status: card ? "CONFIRMED" : "PENDING",
+          value: Number(body?.value),
+          dueDate: String(body?.dueDate),
+          billingType: String(body?.billingType),
+          ...(card ? { paymentDate: String(body?.dueDate) } : {}),
+        };
+        if (loseNextPaymentResponse) {
+          loseNextPaymentResponse = false;
+          return new Response("{}", { status: 502 });
+        }
+        return ok({ ...pays[id], invoiceUrl: `https://www.asaas.com/i/${id}` });
+      }
+      if (path === "/payments" && call.method === "GET") {
+        const ref = u.searchParams.get("externalReference");
+        return ok({ data: Object.values(pays).filter((p) => p.externalReference === ref).map((p) => ({ ...p, billingType: p.billingType ?? "PIX" })) });
+      }
+      if (seg[1] === "payments" && seg[2] && !seg[3] && call.method === "DELETE") {
+        const p = pays[seg[2]];
+        if (!p) return new Response("{}", { status: 404 });
+        p.deleted = true;
+        return ok({ deleted: true, id: p.id });
       }
       if (seg[1] === "payments" && seg[3] === "refund") {
         const p = pays[seg[2]];
@@ -100,7 +156,7 @@ beforeEach(() => {
       if (seg[1] === "payments") {
         const p = pays[seg[2]];
         if (!p) return new Response("{}", { status: 404 });
-        return ok({ ...p, billingType: "PIX", invoiceUrl: `https://www.asaas.com/i/${p.id}`, description: "HNBCRM · plano" });
+        return ok({ ...p, billingType: p.billingType ?? "PIX", invoiceUrl: `https://www.asaas.com/i/${p.id}`, description: "HNBCRM · plano" });
       }
       return ok({});
     })
@@ -226,8 +282,13 @@ async function deliver(event: string, paymentId: string) {
   return res;
 }
 const act = {
-  changePlan: (s: Seed, plan: "essencial" | "profissional" | "escala" | "empresa", cycle: "monthly" | "yearly" = "monthly", who = s.admin) =>
-    as(who.userId).action(api.billing.changePlan, { organizationId: s.organizationId, plan, cycle }),
+  changePlan: (
+    s: Seed,
+    plan: "essencial" | "profissional" | "escala" | "empresa",
+    cycle: "monthly" | "yearly" = "monthly",
+    who = s.admin,
+    extra: { extraChannels?: number; groupsAddon?: boolean } = {}
+  ) => as(who.userId).action(api.billing.changePlan, { organizationId: s.organizationId, plan, cycle, ...extra }),
   cancel: (s: Seed, who = s.admin) => as(who.userId).action(api.billing.cancelSubscription, { organizationId: s.organizationId }),
   reactivate: (s: Seed, who = s.admin) => as(who.userId).action(api.billing.reactivateSubscription, { organizationId: s.organizationId }),
   refund: (s: Seed, who = s.admin) => as(who.userId).action(api.billing.requestRefund, { organizationId: s.organizationId }),
@@ -236,27 +297,307 @@ const act = {
 /** Anti duplo clique de 60 s entre ações do mesmo cliente. */
 const wait = () => vi.setSystemTime(Date.now() + 61_000);
 
-describe("upgrade: assinatura nova; o plano só troca quando o pagamento confirma", () => {
-  test("cria assinatura NOVA a valor cheio com vencimento hoje e não troca nada até pagar", async () => {
+/** Assinatura paga no cartão salvo (token no Asaas simulado). */
+async function asCard(s: Seed, token = "tok_fake_1") {
+  await t.run(async (ctx) => {
+    const sub = await ctx.db.query("orgSubscriptions").withIndex("by_organization", (q) => q.eq("organizationId", s.organizationId)).first();
+    await ctx.db.patch(sub!._id, { paymentMethod: "card" });
+  });
+  subs.sub_old.creditCardToken = token;
+}
+
+/**
+ * Upgrade por assinatura NOVA em voo (pedido feito antes do upgrade justo, 08/12/2026): o webhook ainda
+ * precisa concluí-lo. Grava o `pendingUpgrade` como o fluxo antigo gravava.
+ */
+async function legacyUpgrade(s: Seed, plan: "profissional" | "escala") {
+  const charge = { profissional: 497, escala: 997 }[plan];
+  const id = `sub_new${++counter}`;
+  subs[id] = { id, customer: "cus_1", value: charge, cycle: "MONTHLY", nextDueDate: "2026-11-10", externalReference: s.organizationId, deleted: false };
+  pays[`pay_${id}`] = { id: `pay_${id}`, subscription: id, customer: "cus_1", externalReference: s.organizationId, status: "PENDING", value: charge, dueDate: "2026-11-10" };
+  await as(s.admin.userId).mutation(internal.billingAsaas.internalSaveUpgrade, {
+    organizationId: s.organizationId,
+    subscriptionId: id,
+    plan,
+    cycle: "monthly",
+    groupsAddon: false,
+    monthlyCents: charge * 100,
+    chargeCents: charge * 100,
+    firstPayment: { id: `pay_${id}`, subscription: id, status: "PENDING", value: charge, dueDate: "2026-11-10", invoiceUrl: null, billingType: "UNDEFINED", description: null },
+  });
+  return id;
+}
+const adjustmentInvoices = async (id: Id<"organizations">) => (await invoices(id)).filter((i) => i.kind === "addon_proration");
+const eventsOf = () => t.run((ctx) => ctx.db.query("billingWebhookEvents").collect());
+
+// Hoje (10/11, Brasília) até o próximo vencimento (05/12): 25 dias de um ciclo de 30 (05/11 -> 05/12).
+// Profissional (R$ 497) -> Escala (R$ 997): (997 - 497) × 25/30 = R$ 416,67.
+const PRORATA_PRO_ESCALA = 41667;
+
+describe("upgrade justo por fatura (U2): fatura avulsa do pró-rata; o plano troca quando ela é paga", () => {
+  test("cria só a cobrança avulsa (hoje, valor proporcional, ref upg:); nada muda até pagar; pago = PUT do valor e plano novo", async () => {
     const s = await seed({ plan: "profissional" });
     const res = await act.changePlan(s, "escala");
-    expect(res).toMatchObject({ kind: "upgrade", effectiveAt: null });
-    expect(res.invoiceUrl).toMatch(/^https:\/\/www\.asaas\.com\/i\/pay_sub_new/);
-    const create = callsTo("POST", "/subscriptions")[0].body!;
-    expect(create).toMatchObject({ value: 997, cycle: "MONTHLY", nextDueDate: "2026-11-10", customer: "cus_1", externalReference: s.organizationId });
-    // Nada de pro-rata: nenhum crédito, a assinatura antiga segue intacta ate a confirmação.
-    expect(callsTo("DELETE", "/subscriptions")).toHaveLength(0);
+    expect(res).toMatchObject({
+      kind: "upgrade",
+      status: "invoice",
+      effectiveAt: null,
+      chargedCents: PRORATA_PRO_ESCALA,
+      prorata: { amountCents: PRORATA_PRO_ESCALA, daysLeft: 25, cycleDays: 30, chargeNow: true },
+    });
+    expect(res.invoiceUrl).toMatch(/^https:\/\/www\.asaas\.com\/i\/pay_adj/);
+    const post = callsTo("POST", "/payments");
+    expect(post).toHaveLength(1);
+    expect(post[0].body).toMatchObject({ customer: "cus_1", billingType: "UNDEFINED", value: 416.67, dueDate: "2026-11-10" });
+    expect(String(post[0].body?.externalReference)).toMatch(new RegExp(`^upg:${s.organizationId}:[a-f0-9]{24}$`));
+    // Mesma assinatura: nada de assinatura nova, nada de PUT antes do pagamento.
+    expect(callsTo("POST", "/subscriptions")).toHaveLength(0);
+    expect(callsTo("PUT", "/subscriptions")).toHaveLength(0);
     expect((await orgOf(s.organizationId))?.billing).toMatchObject({ plan: "profissional", status: "active" });
+    const pending = (await subOf(s.organizationId))?.pendingAdjustment;
+    expect(pending).toMatchObject({ method: "invoice", plan: "escala", amountCents: PRORATA_PRO_ESCALA, chargeCents: 99700 });
+    const adj = await adjustmentInvoices(s.organizationId);
+    expect(adj).toHaveLength(1);
+    expect(adj[0]).toMatchObject({ status: "pending", description: "Ajuste proporcional do upgrade", amountCents: PRORATA_PRO_ESCALA });
+
+    const payId = pending!.paymentId!;
+    pays[payId].status = "RECEIVED";
+    pays[payId].paymentDate = "2026-11-10";
+    await deliver("PAYMENT_RECEIVED", payId);
+    expect((await orgOf(s.organizationId))?.billing).toMatchObject({ plan: "escala", status: "active" });
+    const put = callsTo("PUT", "/subscriptions/sub_old");
+    expect(put).toHaveLength(1);
+    expect(put[0].body).toEqual({ value: 997, cycle: "MONTHLY", updatePendingPayments: true });
     const sub = await subOf(s.organizationId);
-    expect(sub).toMatchObject({ providerSubscriptionId: "sub_old", pendingUpgrade: { plan: "escala", cycle: "monthly", chargeCents: 99700 } });
-    const open = (await invoices(s.organizationId)).filter((i) => i.status === "pending");
-    expect(open).toHaveLength(1);
-    expect(open[0].providerSubscriptionId).toBe(sub?.pendingUpgrade?.subscriptionId);
+    // A data da próxima cobrança não muda; a assinatura é a mesma.
+    expect(sub).toMatchObject({ providerSubscriptionId: "sub_old", chargeCents: 99700, currentPeriodEnd: PERIOD_END });
+    expect(sub?.pendingAdjustment).toBeUndefined();
+    expect(sub?.pendingAdjustmentRef).toBeUndefined();
+    expect((await adjustmentInvoices(s.organizationId))[0].status).toBe("paid");
+    expect(await notices(s.organizationId, "plan_changed")).toHaveLength(1);
+    // Evento repetido: nada duplica.
+    await deliver("PAYMENT_RECEIVED", payId);
+    expect(callsTo("PUT", "/subscriptions/sub_old")).toHaveLength(1);
+    expect(await notices(s.organizationId, "plan_changed")).toHaveLength(1);
   });
 
+  test("fatura do ajuste aberta: 2º pedido, cancelar e reembolsar esperam (uma cobrança só)", async () => {
+    const s = await seed({ plan: "profissional", paidDaysAgo: 1 });
+    await act.changePlan(s, "escala");
+    wait();
+    await expect(act.changePlan(s, "escala")).rejects.toThrow(/fatura do ajuste de plano em aberto/);
+    await expect(act.cancel(s)).rejects.toThrow(/fatura do ajuste de plano em aberto/);
+    await expect(act.refund(s)).rejects.toThrow(/fatura do ajuste de plano em aberto/);
+    expect(callsTo("POST", "/payments")).toHaveLength(1);
+  });
+
+  test("fatura do ajuste não paga em 3 dias: a conciliação apaga a cobrança e nada muda", async () => {
+    const s = await seed({ plan: "profissional" });
+    await act.changePlan(s, "escala");
+    const pending = (await subOf(s.organizationId))!.pendingAdjustment!;
+    vi.setSystemTime(NOW + 4 * DAY);
+    await t.action(internal.billingAdjust.internalReconcileAdjustment, { organizationId: s.organizationId, ref: pending.ref, step: 5 });
+    expect(callsTo("DELETE", `/payments/${pending.paymentId}`)).toHaveLength(1);
+    expect((await subOf(s.organizationId))?.pendingAdjustment).toBeUndefined();
+    expect((await adjustmentInvoices(s.organizationId))[0].status).toBe("canceled");
+    expect((await orgOf(s.organizationId))?.billing?.plan).toBe("profissional");
+    expect(callsTo("PUT", "/subscriptions")).toHaveLength(0);
+  });
+
+  test("resposta da criação perdida + webhook antes do vínculo (fora de ordem): o ref acha a cobrança e conclui", async () => {
+    const s = await seed({ plan: "profissional" });
+    loseNextPaymentResponse = true;
+    const res = await act.changePlan(s, "escala");
+    expect(res).toMatchObject({ status: "processing", chargedCents: PRORATA_PRO_ESCALA });
+    const pending = (await subOf(s.organizationId))!.pendingAdjustment!;
+    expect(pending.paymentId).toBeUndefined();
+    const payId = Object.keys(pays).find((k) => pays[k].externalReference === pending.ref)!;
+    pays[payId].status = "RECEIVED";
+    pays[payId].paymentDate = "2026-11-10";
+    await deliver("PAYMENT_RECEIVED", payId);
+    expect((await orgOf(s.organizationId))?.billing?.plan).toBe("escala");
+    expect(callsTo("POST", "/payments")).toHaveLength(1);
+    // Webhook e conciliação podem concluir juntos: o PUT é idempotente (mesmo valor); a conclusão, uma só.
+    const puts = callsTo("PUT", "/subscriptions/sub_old");
+    expect(puts.length).toBeGreaterThanOrEqual(1);
+    for (const put of puts) expect(put.body).toEqual({ value: 997, cycle: "MONTHLY", updatePendingPayments: true });
+    expect(await notices(s.organizationId, "plan_changed")).toHaveLength(1);
+    const adj = await adjustmentInvoices(s.organizationId);
+    expect(adj).toHaveLength(1);
+    expect(adj[0].status).toBe("paid");
+    expect((await eventsOf()).find((e) => e.providerPaymentId === payId)?.status).toBe("processed");
+  });
+
+  test("cobrança paga com ref upg: sem pedido nem fatura: evento falha (upg_orphan) e nada muda", async () => {
+    const s = await seed({ plan: "profissional" });
+    pays.pay_orphan = {
+      id: "pay_orphan", subscription: null, customer: "cus_1", externalReference: `upg:${s.organizationId}:abcdef0123456789abcdef01`,
+      status: "RECEIVED", value: 100, dueDate: "2026-11-10", paymentDate: "2026-11-10",
+    };
+    await deliver("PAYMENT_RECEIVED", "pay_orphan");
+    const ev = (await eventsOf()).find((e) => e.providerPaymentId === "pay_orphan");
+    expect(ev).toMatchObject({ status: "failed" });
+    expect(ev?.error).toMatch(/upg_orphan/);
+    expect((await orgOf(s.organizationId))?.billing?.plan).toBe("profissional");
+  });
+
+  test("o cron diário agenda a conciliação de ajuste parado há mais de 1 h", async () => {
+    const s = await seed({ plan: "profissional" });
+    await act.changePlan(s, "escala");
+    const ref = (await subOf(s.organizationId))!.pendingAdjustment!.ref;
+    vi.setSystemTime(NOW + 2 * 3_600_000);
+    await t.mutation(internal.billingCron.internalBillingTick, {});
+    const jobs = await t.run((ctx) => ctx.db.system.query("_scheduled_functions").collect());
+    const sweep = jobs.filter(
+      (j) => j.name.includes("internalReconcileAdjustment") && j.state.kind === "pending" && (j.args[0] as { step: number; ref: string }).step === 5
+    );
+    expect(sweep.map((j) => (j.args[0] as { ref: string }).ref)).toContain(ref);
+  });
+});
+
+describe("upgrade justo no cartão (U1): cobra o pró-rata no cartão salvo da MESMA assinatura", () => {
+  test("cobra com o token do cliente da assinatura, PUT do valor só depois do pagamento, plano novo na hora", async () => {
+    const s = await seed({ plan: "profissional" });
+    await asCard(s);
+    const res = await act.changePlan(s, "escala");
+    expect(res).toMatchObject({ kind: "upgrade", status: "paid", invoiceUrl: null, chargedCents: PRORATA_PRO_ESCALA });
+    const post = callsTo("POST", "/payments");
+    expect(post).toHaveLength(1);
+    expect(post[0].body).toMatchObject({ customer: "cus_1", billingType: "CREDIT_CARD", value: 416.67, creditCardToken: "tok_fake_1" });
+    const postIdx = calls.indexOf(post[0]);
+    const putIdx = calls.findIndex((c) => c.method === "PUT" && c.path === "/subscriptions/sub_old");
+    expect(putIdx).toBeGreaterThan(postIdx);
+    expect(calls[putIdx].body).toEqual({ value: 997, cycle: "MONTHLY", updatePendingPayments: true });
+    expect((await orgOf(s.organizationId))?.billing).toMatchObject({ plan: "escala", status: "active" });
+    expect(await subOf(s.organizationId)).toMatchObject({ chargeCents: 99700, currentPeriodEnd: PERIOD_END, paymentMethod: "card" });
+    const adj = await adjustmentInvoices(s.organizationId);
+    expect(adj).toHaveLength(1);
+    expect(adj[0]).toMatchObject({ status: "paid", description: "Ajuste proporcional do upgrade" });
+    const receipt = await notices(s.organizationId, "plan_payment_received");
+    expect(receipt).toHaveLength(1);
+    expect((receipt[0].data as { paymentMethod?: string } | undefined)?.paymentMethod).toBe("card");
+    // O webhook do mesmo pagamento chega depois: nada repete.
+    await deliver("PAYMENT_CONFIRMED", adj[0].providerPaymentId!);
+    expect(callsTo("PUT", "/subscriptions/sub_old")).toHaveLength(1);
+    expect(await notices(s.organizationId, "plan_changed")).toHaveLength(1);
+  });
+
+  test("cartão recusou (400): devolve declined com o valor, nada muda nem fica pendente; dá para tentar de novo", async () => {
+    const s = await seed({ plan: "profissional" });
+    await asCard(s);
+    failOn = (c) => (c.method === "POST" && c.path === "/payments" ? 400 : null);
+    const res = await act.changePlan(s, "escala");
+    expect(res).toMatchObject({ kind: "upgrade", status: "declined", chargedCents: 0 });
+    expect(res.message).toBe("O cartão recusou a cobrança de R$ 416,67. Troque o cartão em Configurações › Uso e fatura e tente de novo.");
+    expect(callsTo("PUT", "/subscriptions")).toHaveLength(0);
+    expect((await orgOf(s.organizationId))?.billing?.plan).toBe("profissional");
+    const sub = await subOf(s.organizationId);
+    expect(sub?.pendingAdjustment).toBeUndefined();
+    expect(sub?.chargeCents).toBe(49700);
+    expect(await adjustmentInvoices(s.organizationId)).toHaveLength(0);
+    failOn = null;
+    wait();
+    expect((await act.changePlan(s, "escala")).status).toBe("paid");
+  });
+
+  test("token de outro cliente (assinatura relida com customer diferente): nada é cobrado", async () => {
+    const s = await seed({ plan: "profissional" });
+    await asCard(s);
+    subs.sub_old.customer = "cus_outro";
+    await expect(act.changePlan(s, "escala")).rejects.toThrow(/Não conseguimos usar o cartão salvo/);
+    expect(callsTo("POST", "/payments")).toHaveLength(0);
+    expect((await subOf(s.organizationId))?.pendingAdjustment).toBeUndefined();
+  });
+
+  test("a ação caiu depois de cobrar (resposta perdida): processing; a conciliação acha pelo ref e conclui sem 2ª cobrança", async () => {
+    const s = await seed({ plan: "profissional" });
+    await asCard(s);
+    loseNextPaymentResponse = true;
+    const res = await act.changePlan(s, "escala");
+    expect(res.status).toBe("processing");
+    expect((await orgOf(s.organizationId))?.billing?.plan).toBe("profissional");
+    await drain();
+    expect((await orgOf(s.organizationId))?.billing?.plan).toBe("escala");
+    expect(callsTo("POST", "/payments")).toHaveLength(1);
+    expect(callsTo("PUT", "/subscriptions/sub_old")).toHaveLength(1);
+    expect((await subOf(s.organizationId))?.pendingAdjustment).toBeUndefined();
+  });
+
+  test("dois upgrades no ciclo (2 cobranças avulsas) e reembolso na janela devolve as três", async () => {
+    const s = await seed({ plan: "essencial", paidDaysAgo: 1 });
+    await asCard(s);
+    // Essencial (197) -> Profissional (497): 300 × 25/30 = R$ 250,00.
+    expect(await act.changePlan(s, "profissional")).toMatchObject({ status: "paid", chargedCents: 25000 });
+    wait();
+    expect(await act.changePlan(s, "escala")).toMatchObject({ status: "paid", chargedCents: PRORATA_PRO_ESCALA });
+    const adj = await adjustmentInvoices(s.organizationId);
+    expect(adj.map((i) => i.status)).toEqual(["paid", "paid"]);
+    expect(callsTo("POST", "/payments").map((c) => c.body?.value)).toEqual([250, 416.67]);
+    wait();
+    await act.refund(s);
+    expect(callsTo("POST", "/payments/pay_first/refund")).toHaveLength(1);
+    for (const inv of adj) expect(callsTo("POST", `/payments/${inv.providerPaymentId}/refund`)).toHaveLength(1);
+    expect((await adjustmentInvoices(s.organizationId)).map((i) => i.status)).toEqual(["refunded", "refunded"]);
+    expect((await orgOf(s.organizationId))?.billing?.status).toBe("canceled");
+  });
+
+  test("pró-rata abaixo de R$ 5 (1 canal extra no último dia): aplica já, sem cobrança, com PUT do valor novo", async () => {
+    const s = await seed({ plan: "profissional", paidDue: Date.UTC(2026, 9, 11), periodEnd: Date.UTC(2026, 10, 11) });
+    await asCard(s);
+    const res = await act.changePlan(s, "profissional", "monthly", s.admin, { extraChannels: 1 });
+    expect(res).toMatchObject({ kind: "upgrade", status: "applied", chargedCents: 0, prorata: { amountCents: 0, daysLeft: 1, chargeNow: false } });
+    expect(callsTo("POST", "/payments")).toHaveLength(0);
+    expect(callsTo("PUT", "/subscriptions/sub_old")[0].body).toEqual({ value: 576, cycle: "MONTHLY", updatePendingPayments: true });
+    expect((await orgOf(s.organizationId))?.billing).toMatchObject({ plan: "profissional", extraChannels: 1 });
+    expect(await subOf(s.organizationId)).toMatchObject({ chargeCents: 57600 });
+  });
+
+  test("canais extras acima do teto do plano: recusa sem tocar no Asaas", async () => {
+    const s = await seed({ plan: "essencial" });
+    await asCard(s);
+    await expect(act.changePlan(s, "essencial", "monthly", s.admin, { extraChannels: 3 })).rejects.toThrow(/Quantidade de canais inválida/);
+    await expect(act.changePlan(s, "essencial", "monthly", s.admin, { extraChannels: -1 })).rejects.toThrow(/Quantidade de canais inválida/);
+    expect(calls).toHaveLength(0);
+  });
+
+  test("reduzir canais vale no próximo ciclo, sem devolução (U3)", async () => {
+    const s = await seed({ plan: "profissional", billingExtra: { extraChannels: 2 } });
+    await t.run(async (ctx) => {
+      const sub = await ctx.db.query("orgSubscriptions").withIndex("by_organization", (q) => q.eq("organizationId", s.organizationId)).first();
+      await ctx.db.patch(sub!._id, { chargeCents: (497 + 2 * 79) * 100 });
+    });
+    subs.sub_old.value = 497 + 2 * 79;
+    const res = await act.changePlan(s, "profissional", "monthly", s.admin, { extraChannels: 0 });
+    expect(res).toMatchObject({ kind: "downgrade", status: "scheduled", effectiveAt: PERIOD_END, chargedCents: 0 });
+    expect(callsTo("POST", "/payments")).toHaveLength(0);
+    expect((await subOf(s.organizationId))?.scheduledChange).toMatchObject({ plan: "profissional", extraChannels: 0, effectiveAt: PERIOD_END });
+    expect((await orgOf(s.organizationId))?.billing?.extraChannels).toBe(2);
+    vi.setSystemTime(PERIOD_END + 12 * 3_600_000);
+    await tick();
+    expect((await orgOf(s.organizationId))?.billing?.extraChannels).toBe(0);
+  });
+
+  test("org em silêncio (VIP) e legacy ficam fora: upgrade recusado sem nenhuma chamada", async () => {
+    const quiet = await seed({ plan: "profissional", quiet: true });
+    await asCard(quiet);
+    await expect(act.changePlan(quiet, "escala")).rejects.toThrow(/fale com a gente/);
+    const legacy = await seed({ plan: "profissional", status: "legacy" });
+    await expect(act.changePlan(legacy, "escala")).rejects.toThrow();
+    expect(calls).toHaveLength(0);
+  });
+
+  test("mensal -> anual no mesmo plano: vale no próximo ciclo (sem pró-rata)", async () => {
+    const s = await seed({ plan: "profissional" });
+    const res = await act.changePlan(s, "profissional", "yearly");
+    expect(res).toMatchObject({ kind: "upgrade", status: "scheduled", effectiveAt: PERIOD_END });
+    expect(callsTo("PUT", "/subscriptions/sub_old")[0].body).toEqual({ value: 4970, cycle: "YEARLY", updatePendingPayments: true });
+    expect(callsTo("POST", "/payments")).toHaveLength(0);
+  });
+});
+
+describe("upgrade por assinatura nova em voo (pedido de antes do upgrade justo): o webhook ainda conclui", () => {
   test("pagamento confirmado: ativa o plano novo, troca a assinatura, cancela a antiga e as faturas dela", async () => {
     const s = await seed({ plan: "profissional" });
-    // Fatura aberta da assinatura antiga (próximo ciclo ja gerado).
     await t.run((ctx) =>
       ctx.db.insert("billingInvoices", {
         organizationId: s.organizationId, source: "asaas", kind: "subscription", description: "Próximo ciclo", amountCents: 49700,
@@ -264,9 +605,8 @@ describe("upgrade: assinatura nova; o plano só troca quando o pagamento confirm
         createdBy: "system", createdAt: NOW, updatedAt: NOW,
       })
     );
-    await act.changePlan(s, "escala");
-    const pendingId = (await subOf(s.organizationId))!.pendingUpgrade!.subscriptionId;
-    subs[pendingId].nextDueDate = "2026-12-10"; // o Asaas avança a próxima cobrança
+    const pendingId = await legacyUpgrade(s, "escala");
+    subs[pendingId].nextDueDate = "2026-12-10";
     pays[`pay_${pendingId}`].status = "RECEIVED";
     await deliver("PAYMENT_RECEIVED", `pay_${pendingId}`);
     expect((await orgOf(s.organizationId))?.billing).toMatchObject({ plan: "escala", status: "active" });
@@ -274,43 +614,26 @@ describe("upgrade: assinatura nova; o plano só troca quando o pagamento confirm
     expect(sub).toMatchObject({ providerSubscriptionId: pendingId, billingCycle: "monthly", chargeCents: 99700, currentPeriodEnd: Date.UTC(2026, 11, 10), paymentStatus: "ok" });
     expect(sub?.pendingUpgrade).toBeUndefined();
     expect(callsTo("DELETE", "/subscriptions/sub_old")).toHaveLength(1);
-    const old = (await invoices(s.organizationId)).find((i) => i.providerPaymentId === "pay_old_next");
-    expect(old?.status).toBe("canceled");
+    expect((await invoices(s.organizationId)).find((i) => i.providerPaymentId === "pay_old_next")?.status).toBe("canceled");
     expect(await notices(s.organizationId, "plan_changed")).toHaveLength(1);
-    expect(await notices(s.organizationId, "plan_payment_received")).toHaveLength(1);
-    // Evento repetido não duplica avisos.
     await deliver("PAYMENT_RECEIVED", `pay_${pendingId}`);
     expect(await notices(s.organizationId, "plan_changed")).toHaveLength(1);
   });
 
   test("fatura do upgrade vencida sem pagar: a org NÃO muda (nada de past_due)", async () => {
     const s = await seed({ plan: "profissional" });
-    await act.changePlan(s, "escala");
-    const pendingId = (await subOf(s.organizationId))!.pendingUpgrade!.subscriptionId;
+    const pendingId = await legacyUpgrade(s, "escala");
     pays[`pay_${pendingId}`].status = "OVERDUE";
     await deliver("PAYMENT_OVERDUE", `pay_${pendingId}`);
     expect((await orgOf(s.organizationId))?.billing).toMatchObject({ plan: "profissional", status: "active" });
-    expect((await invoices(s.organizationId)).find((i) => i.providerPaymentId === `pay_${pendingId}`)?.status).toBe("overdue");
     expect(await notices(s.organizationId, "plan_payment_overdue")).toHaveLength(0);
   });
 
-  test("segundo pedido de upgrade cancela o primeiro (nunca pago) antes de criar o novo", async () => {
+  test("upgrade em voo segura o upgrade justo (uma troca por vez)", async () => {
     const s = await seed({ plan: "essencial" });
-    await act.changePlan(s, "profissional");
-    const first = (await subOf(s.organizationId))!.pendingUpgrade!.subscriptionId;
-    wait();
-    await act.changePlan(s, "escala");
-    expect(callsTo("DELETE", `/subscriptions/${first}`)).toHaveLength(1);
-    const sub = await subOf(s.organizationId);
-    expect(sub?.pendingUpgrade?.plan).toBe("escala");
-    expect((await invoices(s.organizationId)).find((i) => i.providerSubscriptionId === first)?.status).toBe("canceled");
-  });
-
-  test("mensal -> anual no mesmo plano também é upgrade (valor cheio do ano)", async () => {
-    const s = await seed({ plan: "profissional" });
-    const res = await act.changePlan(s, "profissional", "yearly");
-    expect(res.kind).toBe("upgrade");
-    expect(callsTo("POST", "/subscriptions")[0].body).toMatchObject({ value: 4970, cycle: "YEARLY" });
+    await legacyUpgrade(s, "profissional");
+    await expect(act.changePlan(s, "escala")).rejects.toThrow();
+    expect(callsTo("POST", "/payments")).toHaveLength(0);
   });
 });
 
@@ -318,7 +641,7 @@ describe("downgrade: agendado para o fim do ciclo e aplicado pelo cron", () => {
   test("PUT no Asaas (próximas cobranças), agenda, avisa; o plano atual segue até o fim do ciclo", async () => {
     const s = await seed({ plan: "profissional" });
     const res = await act.changePlan(s, "essencial");
-    expect(res).toEqual({ kind: "downgrade", invoiceUrl: null, effectiveAt: PERIOD_END });
+    expect(res).toEqual({ kind: "downgrade", invoiceUrl: null, effectiveAt: PERIOD_END, status: "scheduled", chargedCents: 0 });
     const put = callsTo("PUT", "/subscriptions/sub_old");
     expect(put).toHaveLength(1);
     expect(put[0].body).toEqual({ value: 197, cycle: "MONTHLY", updatePendingPayments: true });
@@ -394,13 +717,31 @@ describe("prévia no modo change = valor enviado ao Asaas", () => {
     const up = await preview("escala");
     expect(up).toMatchObject({ changeKind: "upgrade", chargeBrl: 997 });
     expect(up).not.toHaveProperty("effectiveAt");
+    // Cotação do upgrade justo (modal "Você paga hoje R$ X (diferença proporcional a N dias)").
+    expect(up.quote).toEqual({
+      kind: "upgrade", method: "invoice", timing: "now", prorataBrl: 416.67, daysRemaining: 25, cycleDays: 30,
+      belowMinimum: false, nextChargeAt: "2026-12-05", newChargeBrl: 997, effectiveAt: null,
+    });
     const down = await preview("essencial");
     expect(down).toMatchObject({ changeKind: "downgrade", chargeBrl: 197, effectiveAt: PERIOD_END });
+    expect(down.quote).toMatchObject({ kind: "downgrade", timing: "next_cycle", prorataBrl: 0, effectiveAt: PERIOD_END, newChargeBrl: 197 });
+    const extra = await as(s.admin.userId).query(api.billing.previewCheckout, {
+      organizationId: s.organizationId, plan: "profissional", cycle: "monthly", mode: "change", now: NOW, extraChannels: 1,
+    });
+    expect(extra).toMatchObject({ changeKind: "upgrade", chargeBrl: 576, extraChannels: 1, quote: { prorataBrl: 65.83, daysRemaining: 25 } });
+    const tooMany = await as(s.admin.userId).query(api.billing.previewCheckout, {
+      organizationId: s.organizationId, plan: "profissional", cycle: "monthly", mode: "change", now: NOW, extraChannels: 99,
+    });
+    expect(tooMany.refusal).toMatch(/Quantidade de canais inválida/);
     expect(await preview("profissional")).toMatchObject({ changeKind: "same" });
     expect(await preview("empresa")).toMatchObject({ chargeBrl: null, refusal: expect.stringMatching(/Empresa/) });
-    // A ação envia exatamente isso.
+    // A ação cobra exatamente isso.
     await act.changePlan(s, "escala");
-    expect(callsTo("POST", "/subscriptions")[0].body?.value).toBe(up.chargeBrl);
+    expect(callsTo("POST", "/payments")[0].body?.value).toBe(up.quote?.prorataBrl);
+    // Cancelar com a fatura do ajuste aberta espera: apaga o pedido para seguir o roteiro.
+    vi.setSystemTime(NOW + 4 * DAY);
+    const ref = (await subOf(s.organizationId))!.pendingAdjustment!.ref;
+    await t.action(internal.billingAdjust.internalReconcileAdjustment, { organizationId: s.organizationId, ref, step: 5 });
     wait();
     await act.cancel(s); // limpa para usar o downgrade em seguida em outra org
     const s2 = await seed({ plan: "profissional" });
@@ -645,7 +986,9 @@ describe("revisão: reprecificação, reembolso, duplicidade, fim do ciclo", () 
 
   test("ALTO 1: upgrade pendente e cancelamento agendado também seguram o repreço", async () => {
     const up = await seed({ plan: "essencial", billingExtra: { priceLock: lock } });
-    await act.changePlan(up, "profissional");
+    await legacyUpgrade(up, "profissional");
+    const adj = await seed({ plan: "essencial", billingExtra: { priceLock: lock } });
+    await act.changePlan(adj, "profissional"); // ajuste (fatura avulsa) em aberto
     const canceled = await seed({ plan: "escala", billingExtra: { priceLock: lock } });
     await act.cancel(canceled);
     const before = calls.length;
@@ -656,8 +999,7 @@ describe("revisão: reprecificação, reembolso, duplicidade, fim do ciclo", () 
 
   test("ALTO 2: Essencial pago + upgrade para Escala pago -> reembolso recusado (caso manual), nada é estornado", async () => {
     const s = await seed({ plan: "essencial", paidDaysAgo: 1 });
-    await act.changePlan(s, "escala");
-    const pendingId = (await subOf(s.organizationId))!.pendingUpgrade!.subscriptionId;
+    const pendingId = await legacyUpgrade(s, "escala");
     pays[`pay_${pendingId}`].status = "RECEIVED";
     await deliver("PAYMENT_RECEIVED", `pay_${pendingId}`);
     expect((await orgOf(s.organizationId))?.billing?.plan).toBe("escala");
@@ -670,10 +1012,9 @@ describe("revisão: reprecificação, reembolso, duplicidade, fim do ciclo", () 
 
   test("MÉDIO 3: cobrança da assinatura antiga paga depois do pedido de upgrade é estornada (audit high + aviso); a anterior não", async () => {
     const s = await seed({ plan: "profissional" });
-    await act.changePlan(s, "escala");
+    const pendingId = await legacyUpgrade(s, "escala");
     // A antiga renovou no mesmo dia, depois do pedido (webhook ainda não processado).
     pays.pay_old_renew = { id: "pay_old_renew", subscription: "sub_old", customer: "cus_1", externalReference: s.organizationId, status: "RECEIVED", value: 497, dueDate: "2026-11-10", paymentDate: "2026-11-10" };
-    const pendingId = (await subOf(s.organizationId))!.pendingUpgrade!.subscriptionId;
     pays[`pay_${pendingId}`].status = "RECEIVED";
     await deliver("PAYMENT_RECEIVED", `pay_${pendingId}`);
     expect(callsTo("POST", "/payments/pay_old_renew/refund")).toHaveLength(1);
@@ -684,29 +1025,6 @@ describe("revisão: reprecificação, reembolso, duplicidade, fim do ciclo", () 
     const notes = await notices(s.organizationId, "plan_refunded");
     expect(notes).toHaveLength(1);
     expect(notes[0].title).toMatch(/duplicada/i);
-  });
-
-  test("MÉDIO 3: próxima cobrança da antiga em ≤ 3 dias -> nextDueDate adiado 7 dias", async () => {
-    const near = await seed({ plan: "profissional", paidDue: Date.UTC(2026, 9, 12) }); // fim do ciclo = 12/11
-    await act.changePlan(near, "escala");
-    expect(putsToOld()).toHaveLength(1);
-    expect(putsToOld()[0].body).toEqual({ nextDueDate: "2026-11-19", updatePendingPayments: true });
-    expect((await auditsOf(near.organizationId)).some((a) => /adiado 7 dias/.test(reasonOf(a)))).toBe(true);
-  });
-
-  test("MÉDIO 3: cobrança da antiga longe (> 3 dias) não é adiada", async () => {
-    const far = await seed({ plan: "profissional" }); // 05/12
-    await act.changePlan(far, "escala");
-    expect(putsToOld()).toHaveLength(0);
-  });
-
-  test("MÉDIO 3: se o adiamento falhar, só audit e o upgrade segue", async () => {
-    failOn = (c) => (c.method === "PUT" ? 500 : null);
-    const failing = await seed({ plan: "profissional", paidDue: Date.UTC(2026, 9, 12) });
-    const res = await act.changePlan(failing, "escala");
-    expect(res.kind).toBe("upgrade");
-    expect((await subOf(failing.organizationId))?.pendingUpgrade?.plan).toBe("escala");
-    expect((await auditsOf(failing.organizationId)).some((a) => /NÃO foi possível adiar/.test(reasonOf(a)))).toBe(true);
   });
 
   test("MÉDIO 4: upgrade exige não ter fatura vencida (mesma regra do downgrade)", async () => {
@@ -720,6 +1038,7 @@ describe("revisão: reprecificação, reembolso, duplicidade, fim do ciclo", () 
     );
     await expect(act.changePlan(s, "escala")).rejects.toThrow(/Pague antes/);
     expect(callsTo("POST", "/subscriptions")).toHaveLength(0);
+    expect(callsTo("POST", "/payments")).toHaveLength(0);
   });
 
   test("BAIXO a: o fim do ciclo é a última fatura paga + 1 ciclo, não o nextDueDate da assinatura", async () => {

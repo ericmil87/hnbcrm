@@ -18,6 +18,8 @@ import {
   getSubscription,
   listSubscriptions,
   type AsaasSubscription,
+  getCustomer,
+  type AsaasCustomerData,
 } from "./asaasApi";
 import { ConvexError } from "convex/values";
 import { PAYMENT_BEING_PROCESSED, assertPreviousNotPaid, checkoutErrorFor } from "./asaasCheckout";
@@ -45,6 +47,47 @@ export function isCardCheckoutEnabled(organizationId: string): boolean {
   return parseCardCheckoutFlag(process.env.BILLING_CARD_CHECKOUT, organizationId);
 }
 
+/** Celular brasileiro (P1): só dígitos, DDD + número (10 ou 11 dígitos), aceitando o +55 na frente. */
+export function normalizeBrMobile(raw: string | undefined): string | null {
+  if (raw === undefined) return null;
+  let d = onlyDigits(raw);
+  if ((d.length === 12 || d.length === 13) && d.startsWith("55")) d = d.slice(2);
+  if (d.length !== 10 && d.length !== 11) return null;
+  if (Number(d.slice(0, 2)) < 11) return null;
+  return d;
+}
+
+export const BILLING_PHONE_REQUIRED = "Informe o celular (WhatsApp) com DDD para pagar no cartão.";
+export const BILLING_PHONE_INVALID = "Celular inválido. Informe o DDD e o número (ex.: 11 91234-5678).";
+
+/**
+ * `customerData` do checkout (P1): o endereço do cliente que a org já tem no Asaas (melhor esforço) e, por
+ * cima, o que o formulário mandou (nome, documento, e-mail, celular). Nunca vai a log.
+ */
+export async function checkoutCustomerData(input: {
+  existingCustomerId?: string | null;
+  billingName?: string;
+  document?: string;
+  billingEmail?: string;
+  billingPhone?: string;
+}): Promise<AsaasCustomerData> {
+  let base: AsaasCustomerData = {};
+  if (input.existingCustomerId) {
+    try {
+      base = await getCustomer(input.existingCustomerId);
+    } catch {
+      base = {}; // sem o endereço o cliente só digita mais campos
+    }
+  }
+  return {
+    ...base,
+    ...(input.billingName ? { name: input.billingName } : {}),
+    ...(input.document ? { cpfCnpj: onlyDigits(input.document) } : {}),
+    ...(input.billingEmail ? { email: input.billingEmail } : {}),
+    ...(input.billingPhone ? { phone: input.billingPhone } : {}),
+  };
+}
+
 export type CardCheckoutInput = {
   organizationId: Id<"organizations">;
   plan: PlanKey;
@@ -55,6 +98,10 @@ export type CardCheckoutInput = {
   billingName?: string;
   document?: string;
   billingEmail?: string;
+  /** Celular normalizado (P1): gravado no `new` e mandado no `customerData`. */
+  billingPhone?: string;
+  /** Cliente que a org já tem no Asaas: o endereço dele pré-preenche a página (P1). */
+  existingCustomerId?: string | null;
   /** Ausente = `new`. PR 3: `switch` (fatura -> cartão, trocar cartão), `upgrade`, `reactivate`. */
   kind?: CheckoutKind;
   /** Troca/upgrade pendente anterior (nunca paga) já apagada no Asaas. */
@@ -77,9 +124,11 @@ export async function runAsaasCardCheckout(ctx: ActionCtx, input: CardCheckoutIn
   await assertPendingNotPaid(ctx, input.organizationId, input.previousPending);
   const nonce = newCheckoutNonce();
   const base = `${appUrl()}/app/configuracoes?secao=billing&checkout=`;
+  const customerData = await checkoutCustomerData(input);
   let created: { id: string; link: string };
   try {
     created = await createRecurringCheckout({
+      customerData,
       value: input.chargeBrl,
       cycle: input.cycle === "yearly" ? "YEARLY" : "MONTHLY",
       nextDueDate: input.nextDueDate,
@@ -111,6 +160,7 @@ export async function runAsaasCardCheckout(ctx: ActionCtx, input: CardCheckoutIn
       ...(input.billingName !== undefined ? { billingName: input.billingName } : {}),
       ...(input.document !== undefined ? { billingDocument: onlyDigits(input.document) } : {}),
       ...(input.billingEmail !== undefined ? { billingEmail: input.billingEmail } : {}),
+      ...(input.billingPhone !== undefined ? { billingPhone: input.billingPhone } : {}),
       extraChannels: input.extraChannels,
       ...(input.canceledPendingUpgradeId ? { canceledPendingUpgradeId: input.canceledPendingUpgradeId } : {}),
     });

@@ -31,6 +31,8 @@ export type CheckoutFlowInput = {
   billingName: string;
   document: string;
   billingEmail: string;
+  /** Celular normalizado (P1), opcional na fatura. */
+  billingPhone?: string;
   /** Mensalidade efetiva (R$) e valor de cada cobrança (R$), já calculados no servidor. */
   monthlyBrl: number;
   chargeBrl: number;
@@ -137,6 +139,7 @@ export async function runAsaasCheckout(
       groupsAddon: input.groupsAddon,
       extraChannels: input.extraChannels,
       monthlyCents: Math.round(input.monthlyBrl * 100),
+      ...(input.billingPhone ? { billingPhone: input.billingPhone } : {}),
       ...(canceledSubscriptionId ? { canceledSubscriptionId } : {}),
       ...(first
         ? {

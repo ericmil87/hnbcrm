@@ -75,105 +75,9 @@ export function periodEndOf(info: LifecycleInfo): number {
 
 const DAY = 86_400_000;
 
-/** Adia a próxima cobrança da assinatura antiga se vence em até 3 dias. `null` = nada a fazer. */
-async function pushOldDueDate(info: LifecycleInfo, now: number): Promise<"ok" | "failed" | null> {
-  if (!info.providerSubscriptionId) return null;
-  let end: number;
-  try {
-    end = periodEndOf(info);
-  } catch {
-    return null;
-  }
-  if (end - now > 3 * DAY) return null;
-  const base = Math.max(end, Math.floor(now / DAY) * DAY);
-  try {
-    await updateSubscription(info.providerSubscriptionId, {
-      nextDueDate: new Date(base + 7 * DAY).toISOString().slice(0, 10),
-      updatePendingPayments: true,
-    });
-    return "ok";
-  } catch {
-    return "failed";
-  }
-}
-
-/**
- * Upgrade: assinatura NOVA (valor cheio, 1º vencimento hoje, sem crédito do ciclo atual). O plano só
- * troca quando o pagamento dela confirma (webhook). Devolve o link da fatura hospedada.
- */
-export async function runUpgrade(
-  ctx: ActionCtx,
-  args: {
-    organizationId: Id<"organizations">;
-    info: LifecycleInfo;
-    plan: PlanKey;
-    cycle: CheckoutCycle;
-    groupsAddon: boolean;
-    price: CheckoutPrice;
-    now: number;
-  }
-): Promise<{ invoiceUrl: string | null }> {
-  const { info, price } = args;
-  if (!info.providerCustomerId) throw new ConvexError(NOT_AVAILABLE);
-  // Troca anterior que ficou sem pagar: sai antes (se ela já recebeu, recusa).
-  if (info.pendingUpgradeSubscriptionId) await assertNoPaymentThenCancel(info.pendingUpgradeSubscriptionId);
-  let createdId: string | null = null;
-  try {
-    const subscription = await createSubscription({
-      customer: info.providerCustomerId,
-      value: price.chargeBrl,
-      cycle: ASAAS_CYCLE[args.cycle],
-      nextDueDate: brazilDay(args.now),
-      description: planLabel(args.plan, args.cycle),
-      externalReference: args.organizationId,
-    });
-    createdId = subscription.id;
-    let first: Awaited<ReturnType<typeof listSubscriptionPayments>>[number] | undefined;
-    try {
-      first = earliestByDueDate(await listSubscriptionPayments(subscription.id));
-    } catch {
-      // o link também chega pelo webhook PAYMENT_CREATED
-    }
-    // A próxima cobrança da assinatura ANTIGA vence em ≤ 3 dias: adia 7 dias para o cliente não pagar
-    // as duas. Falhou: só audit (o estorno automático pós-upgrade cobre o resto).
-    const oldDueDatePush = await pushOldDueDate(info, args.now);
-    await ctx.runMutation(internal.billingAsaas.internalSaveUpgrade, {
-      organizationId: args.organizationId,
-      subscriptionId: subscription.id,
-      plan: args.plan,
-      cycle: args.cycle,
-      groupsAddon: args.groupsAddon,
-      monthlyCents: cents(price.monthlyBrl),
-      chargeCents: cents(price.chargeBrl),
-      ...(info.pendingUpgradeSubscriptionId ? { canceledSubscriptionId: info.pendingUpgradeSubscriptionId } : {}),
-      ...(oldDueDatePush ? { oldDueDatePush } : {}),
-      ...(first
-        ? {
-            firstPayment: {
-              id: first.id,
-              subscription: subscription.id,
-              status: first.status,
-              value: first.value,
-              dueDate: first.dueDate,
-              invoiceUrl: first.invoiceUrl ?? null,
-              billingType: first.billingType,
-              description: first.description ?? null,
-            },
-          }
-        : {}),
-    });
-    return { invoiceUrl: first?.invoiceUrl ?? null };
-  } catch (e) {
-    if (createdId) {
-      try {
-        await cancelSubscription(createdId);
-      } catch {
-        // melhor esforço
-      }
-    }
-    throw checkoutErrorFor(e);
-  }
-}
+// Upgrade por assinatura NOVA (`runUpgrade`, `pendingUpgrade`) saiu em 08/12/2026: o upgrade justo cobra o
+// pró-rata na mesma assinatura (`lib/asaasAdjust.ts`). O webhook ainda conclui `pendingUpgrade` em voo
+// (pedidos feitos antes do deploy) e o checkout de cartão do ciclo de vida (`switch`).
 
 /**
  * Downgrade: o Asaas passa a cobrar o valor/ciclo novo nas PRÓXIMAS cobranças (a cobrança já gerada
@@ -190,6 +94,8 @@ export async function runDowngrade(
     groupsAddon: boolean;
     price: CheckoutPrice;
     currentChargeBrl: number;
+    /** Canais extras (C1) a partir do próximo ciclo; ausente = mantém. */
+    extraChannels?: number;
   }
 ): Promise<{ effectiveAt: number }> {
   const { info, price } = args;
@@ -219,6 +125,7 @@ export async function runDowngrade(
         effectiveAt,
         chargeCents: cents(price.chargeBrl),
         groupsAddon: args.groupsAddon,
+        ...(args.extraChannels !== undefined ? { extraChannels: args.extraChannels } : {}),
       },
     });
   } catch (e) {
@@ -381,6 +288,10 @@ export async function runRefund(
     throw new ConvexError(check.reason === "several_payments" ? REFUND_SPECIAL_CASE_MESSAGE : REFUND_REFUSED_MESSAGE);
   }
   const paymentId = check.invoice.providerPaymentId as string;
+  // Upgrade justo: cobranças do pró-rata pagas voltam JUNTO, desde que todas caiam na janela de 7 dias do
+  // 1º pagamento (o cliente desiste de tudo o que pagou na janela). Alguma fora da janela = caso manual.
+  const adjustments = info.paidAdjustments ?? [];
+  if (adjustments.some((a) => a.paidAt > check.until)) throw new ConvexError(REFUND_SPECIAL_CASE_MESSAGE);
   // Checkout de cartão aberto já pago (troca/upgrade, webhook ainda não chegou): estornar agora deixaria a
   // assinatura nova cobrando. Recusa e pede para aguardar.
   await assertPendingNotPaid(ctx, args.organizationId, info.pendingCheckout ?? null);
@@ -392,6 +303,18 @@ export async function runRefund(
   } catch (e) {
     if (e instanceof ConvexError) throw e;
     throw new ConvexError("Não foi possível estornar agora. Tente de novo em instantes ou fale com a gente: contato@hnbcrm.com");
+  }
+  // Ajustes depois do principal (o principal decide o reembolso). Falha num ajuste não desfaz o principal:
+  // fica para o webhook/relatório (a fatura do ajuste segue `paid` até o estorno ser confirmado).
+  const refundedAdjustments: string[] = [];
+  for (const a of adjustments) {
+    try {
+      const p = await getPayment(a.providerPaymentId);
+      if (isPaidStatus(p.status)) await refundPayment(a.providerPaymentId);
+      refundedAdjustments.push(a.providerPaymentId);
+    } catch {
+      // segue: o estorno manual cobre (o audit do reembolso registra só o principal)
+    }
   }
   // O dinheiro já foi devolvido: o resto é melhor esforço, mas o estado local TEM que refletir.
   await cancelOpenCheckout(info);
@@ -406,6 +329,7 @@ export async function runRefund(
   await ctx.runMutation(internal.billingAsaas.internalFinishRefund, {
     organizationId: args.organizationId,
     providerPaymentId: paymentId,
+    ...(refundedAdjustments.length > 0 ? { adjustmentPaymentIds: refundedAdjustments } : {}),
   });
 }
 
@@ -473,6 +397,8 @@ export async function runCardLifecycleCheckout(
     groupsAddon: args.groupsAddon,
     extraChannels: info.extraChannels,
     kind: args.kind,
+    // P1: troca de cartão e reativação abrem com nome, documento, e-mail, celular e endereço do cliente atual.
+    existingCustomerId: info.providerCustomerId,
     monthlyBrl: args.monthlyBrl,
     chargeBrl: args.chargeBrl,
     nextDueDate: args.nextDueDate,
