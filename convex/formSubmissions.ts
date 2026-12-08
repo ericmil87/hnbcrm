@@ -9,7 +9,7 @@ import { LAYOUT_FIELD_TYPES } from "./lib/formFieldTypes";
 import { appUrl as resolveAppUrl } from "./lib/appUrl";
 import { applyFirstTouchToLead, buildAttributionFromInput, sanitizeAttributionInput } from "./lib/leadAttribution";
 import { scheduleWebhookEvent } from "./lib/webhookDispatch";
-import { loadMemberScope } from "./lib/memberScopeDb";
+import { canSeeLeadId, loadMemberScope } from "./lib/memberScopeDb";
 import type { QueryCtx } from "./_generated/server";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -410,6 +410,8 @@ export const internalProcessSubmission = internalMutation({
       customFields: Object.keys(leadCustomFields).length > 0 ? leadCustomFields : {},
       sourceId: form.settings.sourceId,
       teamMemberId: form.createdBy,
+      // Formulário público é entrada de sistema: a carteira de quem criou o formulário não barra o lead.
+      systemIngest: true,
     });
 
     // T07: UTM/click ids capturados → leads.attribution (primeiro toque).
@@ -515,6 +517,11 @@ export const internalProcessSubmission = internalMutation({
     if (form.settings.notifyOnSubmission && form.settings.notifyMemberIds) {
       const appUrl = resolveAppUrl();
       for (const memberId of form.settings.notifyMemberIds) {
+        // Carteira por responsável: o e-mail leva nome/e-mail do contato; quem não vê o lead não recebe.
+        const recipient = await ctx.db.get(memberId);
+        if (!recipient || recipient.organizationId !== form.organizationId) continue;
+        const recipientScope = await loadMemberScope(ctx, recipient);
+        if (!(await canSeeLeadId(ctx, recipientScope, leadId))) continue;
         await ctx.scheduler.runAfter(0, internal.email.dispatchNotification, {
           organizationId: form.organizationId,
           recipientMemberId: memberId,

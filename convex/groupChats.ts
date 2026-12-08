@@ -42,6 +42,7 @@ import {
   type InternalActorArgs,
 } from "./lib/groupAuth";
 import { loadMemberScope, MESSAGE_NOT_FOUND, canSeeConversationDoc } from "./lib/memberScopeDb";
+import { ownsChannel } from "./lib/memberScope";
 import type { MemberScope } from "./lib/memberScope";
 import { buildAuditDescription } from "./lib/auditDescription";
 import { configProvider } from "./channelConfigs";
@@ -1936,6 +1937,9 @@ export const internalApplyJoinedGroup = internalMutation({
       "manage"
     );
     for (const m of members) {
+      // Carteira por responsável: o aviso cita o número e o nome do grupo; o membro restrito só
+      // recebe o do número dele (a sala ainda não tem id no aviso, então o corte é aqui).
+      if (!ownsChannel(await loadMemberScope(ctx, m), args.channelConfigId)) continue;
       await createNotification(ctx, {
         organizationId: config.organizationId,
         memberId: m._id,

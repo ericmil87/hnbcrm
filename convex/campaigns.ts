@@ -68,7 +68,7 @@ import {
   type GroupAudienceGroup,
   type MemberAudienceFilters,
 } from "./lib/campaignAudience";
-import { groupsActorHas } from "./lib/groupAuth";
+import { groupsActorHas, groupVisibleByChannel } from "./lib/groupAuth";
 import { normalizeCampaignPhone } from "./lib/phone";
 import { resolveDefaultCountry } from "./lib/orgPhone";
 import { isGroupMigrated, participantsOf } from "./lib/groupParticipantsStore";
@@ -82,7 +82,8 @@ import {
   transitionRecipient,
 } from "./lib/campaignHooks";
 import { scheduleWebhookEvent } from "./lib/webhookDispatch";
-import { canAccessLead, loadMemberScope } from "./lib/memberScopeDb";
+import { assertAttachmentsInScope, canAccessLead, canSeeConversationId, loadMemberScope } from "./lib/memberScopeDb";
+import { ownsChannel, type MemberScope } from "./lib/memberScope";
 
 const SNAPSHOT_BATCH_LEADS = 400;
 const MANUAL_CHUNK = 500;
@@ -177,6 +178,38 @@ async function getCampaignInOrg(
     throw new ConvexError("Campanha não encontrada");
   }
   return campaign;
+}
+
+/**
+ * Carteira por responsável: campanha de número que o restrito não administra responde como
+ * campanha inexistente. Quem vê tudo (admin/gerente/IA/módulo desligado) sai sem leitura extra.
+ * Devolve o escopo para o chamador reaproveitar.
+ */
+async function assertCampaignInScope(
+  ctx: QueryCtx | MutationCtx,
+  member: Doc<"teamMembers">,
+  campaign: Pick<Doc<"campaigns">, "channelConfigId">
+): Promise<MemberScope> {
+  const scope = await loadMemberScope(ctx, member);
+  if (!scope.all && !ownsChannel(scope, campaign.channelConfigId)) throw new ConvexError("Campanha não encontrada");
+  return scope;
+}
+
+/** Restrito só escolhe (ou troca para) número que administra; senão, o mesmo erro de canal inexistente. */
+function assertChannelInScope(scope: MemberScope, channelConfigId: Id<"channelConfigs">) {
+  if (!scope.all && !ownsChannel(scope, channelConfigId)) {
+    throw new ConvexError("Canal WhatsApp não encontrado nesta organização");
+  }
+}
+
+const RESTRICTED_SEGMENT_MESSAGE =
+  "Com a Carteira por responsável ligada, o público por segmento é montado por um administrador ou gerente.";
+
+/** Público que congela a org inteira (segmento/importação): só admin/gerente (mesma regra da prévia). */
+function assertAudienceInScope(scope: MemberScope, source: string) {
+  if (!scope.all && (source === "segment" || source === "import")) {
+    throw new ConvexError(RESTRICTED_SEGMENT_MESSAGE);
+  }
 }
 
 async function getChannelInOrg(
@@ -286,12 +319,16 @@ function validateContent(content: Doc<"campaigns">["content"], provider: "meta" 
 async function assertFilesInOrg(
   ctx: QueryCtx | MutationCtx,
   organizationId: Id<"organizations">,
-  fileIds: Id<"files">[]
+  fileIds: Id<"files">[],
+  // Carteira por responsável: com o membro, o restrito só usa arquivo que ele subiu ou anexo de
+  // conversa da carteira dele (`assertAttachmentsInScope`); quem vê tudo não lê nada a mais.
+  member?: Doc<"teamMembers">
 ) {
   for (const fileId of fileIds) {
     const file = await ctx.db.get(fileId);
     if (!file || file.organizationId !== organizationId) throw new ConvexError("Anexo não pertence a esta organização");
   }
+  if (member && fileIds.length > 0) await assertAttachmentsInScope(ctx, member, fileIds);
 }
 
 function contentFileIds(content: Doc<"campaigns">["content"]): Id<"files">[] {
@@ -658,7 +695,8 @@ export const listCampaignsArgs = {
   };
 export type ListCampaignsArgs = ObjectType<typeof listCampaignsArgs> & InternalActorArgs;
 export async function listCampaignsHandler(ctx: QueryCtx, args: ListCampaignsArgs) {
-    await authorize(ctx, args.organizationId, "view", args.actorMemberId);
+    const viewer = await authorize(ctx, args.organizationId, "view", args.actorMemberId);
+    const listScope = await loadMemberScope(ctx, viewer);
     const rows = args.status
       ? await ctx.db
           .query("campaigns")
@@ -674,6 +712,10 @@ export async function listCampaignsHandler(ctx: QueryCtx, args: ListCampaignsArg
           .take(200);
     const out = [];
     for (const c of rows) {
+      // Carteira por responsável: só campanhas dos números dele. O filtro vem depois do take(200):
+      // só pode SUBCONTAR a lista do restrito (nunca vaza), e o ganho de um índice por número não
+      // compensa aqui.
+      if (!listScope.all && !ownsChannel(listScope, c.channelConfigId)) continue;
       const config = await ctx.db.get(c.channelConfigId);
       const creator = await ctx.db.get(c.createdBy);
       out.push({
@@ -709,7 +751,10 @@ export type GetCampaignArgs = ObjectType<typeof getCampaignArgs> & InternalActor
 export async function getCampaignHandler(ctx: QueryCtx, args: GetCampaignArgs) {
     const campaign = await ctx.db.get(args.campaignId);
     if (!campaign) return null;
-    await authorize(ctx, campaign.organizationId, "view", args.actorMemberId);
+    const viewer = await authorize(ctx, campaign.organizationId, "view", args.actorMemberId);
+    // Carteira por responsável: campanha de número alheio = o mesmo `null` de campanha inexistente.
+    const viewScope = await loadMemberScope(ctx, viewer);
+    if (!viewScope.all && !ownsChannel(viewScope, campaign.channelConfigId)) return null;
     const config = await ctx.db.get(campaign.channelConfigId);
     const creator = await ctx.db.get(campaign.createdBy);
     const targetBoard = campaign.audience.targetBoardId ? await ctx.db.get(campaign.audience.targetBoardId) : null;
@@ -749,7 +794,11 @@ export type GetSafeDefaultsArgs = ObjectType<typeof getSafeDefaultsArgs> & Inter
 export async function getSafeDefaultsHandler(ctx: QueryCtx, args: GetSafeDefaultsArgs) {
     const config = await ctx.db.get(args.channelConfigId);
     if (!config) throw new ConvexError("Canal não encontrado");
-    await authorize(ctx, config.organizationId, "view", args.actorMemberId);
+    const defaultsViewer = await authorize(ctx, config.organizationId, "view", args.actorMemberId);
+    {
+      const defaultsScope = await loadMemberScope(ctx, defaultsViewer);
+      if (!defaultsScope.all && !ownsChannel(defaultsScope, config._id)) throw new ConvexError("Canal não encontrado");
+    }
     if (config.channel !== "whatsapp") throw new ConvexError("Campanhas existem só em canais de WhatsApp");
     const provider = configProvider(config);
     const warmupDay = channelAgeDay(config, args.now);
@@ -793,10 +842,11 @@ export type GetCampaignRecipientsArgs = ObjectType<typeof getCampaignRecipientsA
 export async function getCampaignRecipientsHandler(ctx: QueryCtx, args: GetCampaignRecipientsArgs) {
     const campaign = await getCampaignInOrg(ctx, args.campaignId);
     const viewer = await authorize(ctx, campaign.organizationId, "view", args.actorMemberId);
-    // Carteira por responsável (tela, com sessão): a lista traz telefone e nome de clientes de
-    // todas as carteiras; o membro restrito recebe uma página vazia. O caminho REST/MCP
-    // (`actorMemberId`) fica como está até o PR dos wrappers internos.
-    if (args.actorMemberId === undefined && !(await loadMemberScope(ctx, viewer)).all) {
+    // Carteira por responsável (tela e REST/MCP): a lista traz telefone e nome de clientes de
+    // todas as carteiras; o membro restrito recebe uma página vazia (a mesma de campanha sem
+    // destinatários). Regra única e a menor que não vaza: não há como saber, linha a linha, de
+    // qual carteira é cada destinatário sem ler o lead de cada um.
+    if (!(await loadMemberScope(ctx, viewer)).all) {
       return { page: [], isDone: true, continueCursor: "" };
     }
     const search = args.search?.trim().toLowerCase();
@@ -853,6 +903,7 @@ export const getCampaignsForLead = query({
     const me = await requirePermission(ctx, lead.organizationId, "campaigns", "view");
     // Carteira por responsável: lead fora da carteira = o mesmo `[]` do lead inexistente.
     if (!(await canAccessLead(ctx, me, lead))) return [];
+    const scope = await loadMemberScope(ctx, me);
     const rows = await ctx.db
       .query("campaignRecipients")
       .withIndex("by_lead", (q) => q.eq("leadId", args.leadId))
@@ -863,6 +914,15 @@ export const getCampaignsForLead = query({
       if (r.organizationId !== lead.organizationId) continue;
       const campaign = await ctx.db.get(r.campaignId);
       if (!campaign) continue;
+      // Carteira por responsável: o lead é dele, mas o envio pode ter saído do número de um colega.
+      // Campanha de número que ele não administra só aparece com a conversa visível a ele; o
+      // `conversationId` de conversa que ele não vê nunca sai (vira `null`).
+      let conversationId = r.conversationId ?? null;
+      if (!scope.all) {
+        const convVisible = !!conversationId && (await canSeeConversationId(ctx, scope, conversationId));
+        if (!ownsChannel(scope, campaign.channelConfigId) && !convVisible) continue;
+        if (!convVisible) conversationId = null;
+      }
       out.push({
         recipientId: r._id,
         campaignId: r.campaignId,
@@ -875,7 +935,7 @@ export const getCampaignsForLead = query({
         readAt: r.readAt ?? null,
         repliedAt: r.repliedAt ?? null,
         lastError: r.lastError ?? null,
-        conversationId: r.conversationId ?? null,
+        conversationId,
         createdAt: r.createdAt,
       });
     }
@@ -887,7 +947,14 @@ export const getCampaignReportArgs = { campaignId: v.id("campaigns") };
 export type GetCampaignReportArgs = ObjectType<typeof getCampaignReportArgs> & InternalActorArgs;
 export async function getCampaignReportHandler(ctx: QueryCtx, args: GetCampaignReportArgs) {
     const campaign = await getCampaignInOrg(ctx, args.campaignId);
-    await authorize(ctx, campaign.organizationId, "view", args.actorMemberId);
+    const reporter = await authorize(ctx, campaign.organizationId, "view", args.actorMemberId);
+    // Carteira por responsável: relatório de campanha de número que o restrito não administra =
+    // o mesmo "Campanha não encontrada" de campanha inexistente. No número dele, o relatório traz
+    // contagens e as salas do número (sem identidade de destinatário); sala de outro número fica fora.
+    const reportScope = await loadMemberScope(ctx, reporter);
+    if (!reportScope.all && !ownsChannel(reportScope, campaign.channelConfigId)) {
+      throw new ConvexError("Campanha não encontrada");
+    }
     const s = campaign.stats;
     const dispatched = s.sent + s.delivered + s.read + s.replied;
     const delivered = s.delivered + s.read + s.replied;
@@ -944,6 +1011,7 @@ export async function getCampaignReportHandler(ctx: QueryCtx, args: GetCampaignR
         let row = acc.get(key);
         if (!row) {
           const group = await ctx.db.get(id);
+          if (group && !reportScope.all && !groupVisibleByChannel(reportScope, group)) continue;
           row = {
             groupChatId: key,
             subject: group?.subject ?? "(grupo removido)",
@@ -1029,10 +1097,38 @@ export const previewAudienceArgs = {
   };
 export type PreviewAudienceArgs = ObjectType<typeof previewAudienceArgs> & InternalActorArgs;
 export async function previewAudienceHandler(ctx: QueryCtx, args: PreviewAudienceArgs) {
-    await authorize(ctx, args.organizationId, "manage", args.actorMemberId);
+    const previewer = await authorize(ctx, args.organizationId, "manage", args.actorMemberId);
+    // Carteira por responsável: o restrito monta público só com as salas dos números dele
+    // (`groupVisibleByChannel`; sala de outro número, inexistente ou de outra org sai da lista), e
+    // não monta público por segmento/importação (amostra com telefone e nome de leads de toda a
+    // org): recebe a recusa como DADO, como as demais recusas desta query reativa.
+    const previewScope = await loadMemberScope(ctx, previewer);
+    if (!previewScope.all && args.source !== "groups" && args.source !== "group_members") {
+      return {
+        count: 0,
+        sample: [],
+        excluded: {} as Record<string, number>,
+        scanned: 0,
+        truncated: false,
+        source: args.source ?? "segment",
+        funnel: null,
+        perGroup: [],
+        estimatedDays: 0,
+        blockedReason:
+          "Com a Carteira por responsável ligada, o público por segmento é montado por um administrador ou gerente.",
+      };
+    }
 
     if (args.source === "groups" || args.source === "group_members") {
-      const ids = args.groupChatIds ?? [];
+      let ids = args.groupChatIds ?? [];
+      if (!previewScope.all) {
+        const kept: typeof ids = [];
+        for (const id of ids) {
+          const g = await ctx.db.get(id);
+          if (g && g.organizationId === args.organizationId && groupVisibleByChannel(previewScope, g)) kept.push(id);
+        }
+        ids = kept;
+      }
       if (ids.length === 0) {
         return {
           count: 0,
@@ -1201,10 +1297,13 @@ export async function createCampaignHandler(ctx: MutationCtx, args: CreateCampai
     const name = args.name.trim();
     if (!name) throw new ConvexError("Dê um nome à campanha");
     const config = await getChannelInOrg(ctx, args.channelConfigId, args.organizationId);
+    const createScope = await loadMemberScope(ctx, member);
+    assertChannelInScope(createScope, config._id);
+    assertAudienceInScope(createScope, args.audience.source);
     const provider = configProvider(config);
     validateContent(args.content, provider);
     await assertGroupAudienceWritable(ctx, args.organizationId, args.audience, config, provider);
-    await assertFilesInOrg(ctx, args.organizationId, contentFileIds(args.content));
+    await assertFilesInOrg(ctx, args.organizationId, contentFileIds(args.content), member);
     if (args.audience.targetBoardId) {
       const board = await ctx.db.get(args.audience.targetBoardId);
       if (!board || board.organizationId !== args.organizationId) throw new ConvexError("Funil de destino não encontrado");
@@ -1284,6 +1383,7 @@ export type UpdateCampaignArgs = ObjectType<typeof updateCampaignArgs> & Interna
 export async function updateCampaignHandler(ctx: MutationCtx, args: UpdateCampaignArgs) {
     const campaign = await getCampaignInOrg(ctx, args.campaignId);
     const member = await authorize(ctx, campaign.organizationId, "manage", args.actorMemberId);
+    const updateScope = await assertCampaignInScope(ctx, member, campaign);
     const editableAll = campaign.status === "draft";
     const editableLimits = campaign.status === "paused" || campaign.status === "scheduled";
     if (!editableAll && !editableLimits) {
@@ -1301,6 +1401,7 @@ export async function updateCampaignHandler(ctx: MutationCtx, args: UpdateCampai
     let config = await ctx.db.get(campaign.channelConfigId);
     if (p.channelConfigId !== undefined) {
       config = await getChannelInOrg(ctx, p.channelConfigId, campaign.organizationId);
+      assertChannelInScope(updateScope, config._id);
       next.channelConfigId = config._id;
       next.provider = configProvider(config);
     }
@@ -1313,12 +1414,13 @@ export async function updateCampaignHandler(ctx: MutationCtx, args: UpdateCampai
     if (p.description !== undefined) next.description = p.description?.trim() || undefined;
     if (p.content !== undefined) {
       validateContent(p.content, provider);
-      await assertFilesInOrg(ctx, campaign.organizationId, contentFileIds(p.content));
+      await assertFilesInOrg(ctx, campaign.organizationId, contentFileIds(p.content), member);
       next.content = p.content;
     } else if (p.channelConfigId !== undefined) {
       validateContent(campaign.content, provider);
     }
     if (p.audience !== undefined) {
+      assertAudienceInScope(updateScope, p.audience.source);
       if (p.audience.targetBoardId) {
         const board = await ctx.db.get(p.audience.targetBoardId);
         if (!board || board.organizationId !== campaign.organizationId) throw new ConvexError("Funil de destino não encontrado");
@@ -1373,6 +1475,7 @@ export type DuplicateCampaignArgs = ObjectType<typeof duplicateCampaignArgs> & I
 export async function duplicateCampaignHandler(ctx: MutationCtx, args: DuplicateCampaignArgs) {
     const campaign = await getCampaignInOrg(ctx, args.campaignId);
     const member = await authorize(ctx, campaign.organizationId, "manage", args.actorMemberId);
+    await assertCampaignInScope(ctx, member, campaign);
     const now = Date.now();
     const { _id: _i, _creationTime: _c, ...rest } = campaign;
     const id = await ctx.db.insert("campaigns", {
@@ -1413,6 +1516,7 @@ export type DeleteCampaignArgs = ObjectType<typeof deleteCampaignArgs> & Interna
 export async function deleteCampaignHandler(ctx: MutationCtx, args: DeleteCampaignArgs) {
     const campaign = await getCampaignInOrg(ctx, args.campaignId);
     const member = await authorize(ctx, campaign.organizationId, "full", args.actorMemberId);
+    await assertCampaignInScope(ctx, member, campaign);
     if (!["draft", "canceled", "completed", "failed"].includes(campaign.status)) {
       throw new ConvexError("Cancele a campanha antes de excluí-la");
     }
@@ -1558,7 +1662,8 @@ export const addManualRecipientsArgs = {
 export type AddManualRecipientsArgs = ObjectType<typeof addManualRecipientsArgs> & InternalActorArgs;
 export async function addManualRecipientsHandler(ctx: MutationCtx, args: AddManualRecipientsArgs) {
     const campaign = await getCampaignInOrg(ctx, args.campaignId);
-    await authorize(ctx, campaign.organizationId, "manage", args.actorMemberId);
+    const manualMember = await authorize(ctx, campaign.organizationId, "manage", args.actorMemberId);
+    await assertCampaignInScope(ctx, manualMember, campaign);
     assertEditableAudience(campaign);
     if (args.entries.length > MANUAL_CHUNK) {
       throw new ConvexError(`Adicione no máximo ${MANUAL_CHUNK} números por vez`);
@@ -1637,7 +1742,8 @@ export const removeRecipient = mutation({
     const recipient = await ctx.db.get(args.recipientId);
     if (!recipient) return null;
     const campaign = await getCampaignInOrg(ctx, recipient.campaignId);
-    await requirePermission(ctx, campaign.organizationId, "campaigns", "manage");
+    const removeMember = await requirePermission(ctx, campaign.organizationId, "campaigns", "manage");
+    await assertCampaignInScope(ctx, removeMember, campaign);
     if (campaign.status !== "draft") throw new ConvexError("Só é possível remover destinatários de um rascunho");
     await ctx.db.delete(recipient._id);
     await ctx.db.patch(campaign._id, {
@@ -1654,7 +1760,8 @@ export const clearRecipients = mutation({
   returns: v.null(),
   handler: async (ctx, args) => {
     const campaign = await getCampaignInOrg(ctx, args.campaignId);
-    await requirePermission(ctx, campaign.organizationId, "campaigns", "manage");
+    const clearMember = await requirePermission(ctx, campaign.organizationId, "campaigns", "manage");
+    await assertCampaignInScope(ctx, clearMember, campaign);
     if (campaign.status !== "draft") throw new ConvexError("Só é possível limpar destinatários de um rascunho");
     await ctx.db.patch(campaign._id, {
       stats: emptyStats(),
@@ -1847,13 +1954,16 @@ export const internalImportContext = internalQuery({
   }),
   handler: async (ctx, args) => {
     const campaign = await getCampaignInOrg(ctx, args.campaignId);
-    await authorize(ctx, campaign.organizationId, "manage", args.actorMemberId);
+    const importMember = await authorize(ctx, campaign.organizationId, "manage", args.actorMemberId);
+    await assertCampaignInScope(ctx, importMember, campaign);
     assertEditableAudience(campaign);
     let storageId: string | null = null;
     if (args.fileId) {
       const file = await ctx.db.get(args.fileId);
       if (!file || file.organizationId !== campaign.organizationId) throw new ConvexError("Arquivo não encontrado");
       if (file.fileType !== "import_file") throw new ConvexError("Envie o arquivo como import_file");
+      // Carteira por responsável: o CSV de um colega não vira prévia/destinatários do restrito.
+      await assertAttachmentsInScope(ctx, importMember, [args.fileId]);
       storageId = file.storageId;
     }
     const org = await ctx.db.get(campaign.organizationId);
@@ -2032,6 +2142,9 @@ export type LaunchCampaignArgs = ObjectType<typeof launchCampaignArgs> & Interna
 export async function launchCampaignHandler(ctx: MutationCtx, args: LaunchCampaignArgs) {
     const campaign = await getCampaignInOrg(ctx, args.campaignId);
     const member = await authorize(ctx, campaign.organizationId, "full", args.actorMemberId);
+    const launchScope = await assertCampaignInScope(ctx, member, campaign);
+    // Rascunho de segmento criado por admin no número do restrito congelaria a org inteira.
+    if (campaign.audience.source === "segment") assertAudienceInScope(launchScope, "segment");
     if (campaign.status !== "draft") throw new ConvexError("Só rascunhos podem ser lançados");
     // Modo leitura (B7): nenhum disparo novo (app e REST passam por este handler).
     await assertOutboundAllowed(ctx, campaign.organizationId);
@@ -2376,6 +2489,7 @@ export type PauseCampaignArgs = ObjectType<typeof pauseCampaignArgs> & InternalA
 export async function pauseCampaignHandler(ctx: MutationCtx, args: PauseCampaignArgs) {
     const campaign = await getCampaignInOrg(ctx, args.campaignId);
     const member = await authorize(ctx, campaign.organizationId, "manage", args.actorMemberId);
+    await assertCampaignInScope(ctx, member, campaign);
     if (campaign.status !== "running" && campaign.status !== "scheduled") throw new ConvexError("A campanha não está em andamento");
     await pauseCampaignCore(ctx, campaign, {
       reason: args.reason?.trim() || "Pausada manualmente",
@@ -2395,6 +2509,7 @@ export type ResumeCampaignArgs = ObjectType<typeof resumeCampaignArgs> & Interna
 export async function resumeCampaignHandler(ctx: MutationCtx, args: ResumeCampaignArgs) {
     const campaign = await getCampaignInOrg(ctx, args.campaignId);
     const member = await authorize(ctx, campaign.organizationId, "manage", args.actorMemberId);
+    await assertCampaignInScope(ctx, member, campaign);
     if (campaign.status !== "paused") throw new ConvexError("A campanha não está pausada");
     const config = await getChannelInOrg(ctx, campaign.channelConfigId, campaign.organizationId);
     if (config.status !== "active") throw new ConvexError("O canal não está ativo");
@@ -2434,6 +2549,7 @@ export type CancelCampaignArgs = ObjectType<typeof cancelCampaignArgs> & Interna
 export async function cancelCampaignHandler(ctx: MutationCtx, args: CancelCampaignArgs) {
     const campaign = await getCampaignInOrg(ctx, args.campaignId);
     const member = await authorize(ctx, campaign.organizationId, "full", args.actorMemberId);
+    await assertCampaignInScope(ctx, member, campaign);
     if (!["running", "paused", "scheduled"].includes(campaign.status)) throw new ConvexError("A campanha não pode ser cancelada neste estado");
     const now = Date.now();
     if (campaign.schedulerFnId) {
@@ -2499,6 +2615,7 @@ export type RetryFailedArgs = ObjectType<typeof retryFailedArgs> & InternalActor
 export async function retryFailedHandler(ctx: MutationCtx, args: RetryFailedArgs) {
     const campaign = await getCampaignInOrg(ctx, args.campaignId);
     const member = await authorize(ctx, campaign.organizationId, "manage", args.actorMemberId);
+    await assertCampaignInScope(ctx, member, campaign);
     if (!["paused", "completed", "canceled"].includes(campaign.status)) {
       throw new ConvexError("Pause ou conclua a campanha antes de reenviar falhas");
     }

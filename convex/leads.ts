@@ -42,7 +42,8 @@ import {
   CONTACT_NOT_FOUND,
   LEAD_NOT_FOUND,
 } from "./lib/memberScopeDb";
-import type { MemberScope } from "./lib/memberScope";
+import { SCOPE_ALL, type MemberScope } from "./lib/memberScope";
+import { restActorScope } from "./lib/memberScopeRest";
 
 /** Carteira por responsável: teto de leitura da lista do membro restrito (por fonte do índice). */
 const SCOPED_GET_LEADS_MAX = 1000;
@@ -1018,11 +1019,34 @@ export const internalGetLeads = internalQuery({
     assignedTo: v.optional(v.id("teamMembers")),
     limit: v.optional(v.number()),
     cursor: v.optional(v.string()),
+    // Carteira por responsável: membro da API key. Ausente (sistema) = sem escopo.
+    actorMemberId: v.optional(v.id("teamMembers")),
   },
   returns: v.any(),
   handler: async (ctx, args) => {
     const limit = Math.min(args.limit ?? 200, 500);
     const cursor = parseCursor(args.cursor);
+    const scope = await restActorScope(ctx, args.organizationId, args.actorMemberId);
+
+    // Restrito: linhas só dos índices dele (como `getLeads`), nunca `take` da org + filtro.
+    if (!scope.all) {
+      const scoped = (
+        await listScopedLeads(ctx, scope, {
+          organizationId: args.organizationId,
+          boardId: args.boardId,
+          archived: false,
+          limit: SCOPED_GET_LEADS_MAX,
+        })
+      )
+        .filter((l) => (!args.stageId || l.stageId === args.stageId) && (!args.assignedTo || l.assignedTo === args.assignedTo))
+        .sort((a, b) => b._creationTime - a._creationTime || (a._id < b._id ? 1 : -1))
+        .filter(
+          (l) =>
+            !cursor || l._creationTime < cursor.ts || (l._creationTime === cursor.ts && l._id < cursor.id),
+        );
+      const { items, nextCursor, hasMore } = paginateResults(scoped, limit, buildCursorFromCreationTime);
+      return { leads: await withLeadRelations(ctx, items), nextCursor, hasMore };
+    }
 
     let query = ctx.db.query("leads").withIndex("by_organization", (q) => q.eq("organizationId", args.organizationId));
 
@@ -1078,11 +1102,18 @@ export const internalGetLeads = internalQuery({
 // chamador (REST/runtime de IA) informa a org autenticada e um lead de outra
 // org responde como inexistente (não vaza existência cross-tenant).
 export const internalGetLead = internalQuery({
-  args: { leadId: v.id("leads"), organizationId: v.id("organizations") },
+  args: {
+    leadId: v.id("leads"),
+    organizationId: v.id("organizations"),
+    // Carteira por responsável: membro da API key. Fora da carteira = `null`, como lead inexistente.
+    actorMemberId: v.optional(v.id("teamMembers")),
+  },
   returns: v.any(),
   handler: async (ctx, args) => {
     const lead = await ctx.db.get(args.leadId);
     if (!lead || lead.organizationId !== args.organizationId) return null;
+    const scope = await restActorScope(ctx, args.organizationId, args.actorMemberId);
+    if (!(await canSeeLeadDoc(ctx, scope, lead))) return null;
 
     // Get related data
     const [contact, stage, board, assignee, source] = await Promise.all([
@@ -1130,15 +1161,65 @@ export const internalEnsureLeadForContact = internalMutation({
     title: v.optional(v.string()),
     /** Número por onde a mensagem entra (carteira por responsável: lead por número). */
     channelConfigId: v.optional(v.id("channelConfigs")),
+    /**
+     * Carteira por responsável: membro da chave da REST (`/conversations/receive`). Restrito = recebe
+     * um lead que ELE vê (o mais recente visível do contato, ou o do número dele, ou um novo dele),
+     * nunca o lead de outra carteira nem erro que dependa de dado alheio. Ausente/vê tudo = igual a antes.
+     */
+    actorMemberId: v.optional(v.id("teamMembers")),
   },
   returns: v.id("leads"),
-  handler: async (ctx, { channelConfigId, ...args }) => {
+  handler: async (ctx, { channelConfigId, actorMemberId, ...args }) => {
+    const scope = await restActorScope(ctx, args.organizationId, actorMemberId);
+    if (!scope.all) {
+      // Restrito: o número informado vale só se ele é responsável; senão o primeiro número dele.
+      const ownedId =
+        channelConfigId && scope.ownedChannelIds.has(channelConfigId)
+          ? channelConfigId
+          : (leadChannelForNewLead(scope).channelConfigId as Id<"channelConfigs"> | undefined);
+      if (ownedId) {
+        const own = await ctx.db.get(ownedId);
+        if (own && own.organizationId === args.organizationId) {
+          return await ensureLeadForContact(ctx, {
+            ...args,
+            portfolioChannel: { _id: own._id, ownerMemberIds: own.ownerMemberIds },
+          });
+        }
+      }
+      // Sem número dele: reaproveita o lead mais recente que ele vê; sem nenhum, cria um atribuído a ele.
+      const contactLeads = await ctx.db
+        .query("leads")
+        .withIndex("by_contact", (q) => q.eq("contactId", args.contactId))
+        .order("desc")
+        .take(50);
+      for (const lead of contactLeads) {
+        if (lead.organizationId === args.organizationId && (await canSeeLeadDoc(ctx, scope, lead))) return lead._id;
+      }
+      return await ensureLeadForContact(ctx, { ...args, forceNewAssignedTo: scope.memberId });
+    }
     const config = channelConfigId ? await ctx.db.get(channelConfigId) : null;
     const portfolioChannel =
       config && config.organizationId === args.organizationId
         ? { _id: config._id, ownerMemberIds: config.ownerMemberIds }
         : undefined;
     return await ensureLeadForContact(ctx, { ...args, portfolioChannel });
+  },
+});
+
+/**
+ * Carteira por responsável: o membro da chave vê a org inteira? Usada pelas rotas da REST que expõem
+ * dado da org toda (`/audit-logs`): restrito = falso (a rota devolve a página vazia). Ator inexistente
+ * ou de outra org = falso (fail-closed). Não é lista de lead: só decide o escopo.
+ */
+export const internalActorSeesWholeOrg = internalQuery({
+  args: { organizationId: v.id("organizations"), actorMemberId: v.id("teamMembers") },
+  returns: v.boolean(),
+  handler: async (ctx, args) => {
+    try {
+      return (await restActorScope(ctx, args.organizationId, args.actorMemberId)).all;
+    } catch {
+      return false;
+    }
   },
 });
 
@@ -1159,6 +1240,13 @@ export const internalCreateLead = internalMutation({
     tags: v.optional(v.array(v.string())),
     customFields: v.optional(v.record(v.string(), v.any())),
     teamMemberId: v.id("teamMembers"),
+    /**
+     * Carteira por responsável: entrada de SISTEMA (`POST /inbound/lead`, formulário público). O
+     * membro segue como autor (activity/audit), mas a carteira dele NÃO limita o lead: a captura
+     * nunca se perde porque o cliente já é de outra carteira. Só essas duas portas passam `true`
+     * (`memberScopeEdgeFixesC.test.ts` varre o código); nenhuma rota de leitura/escrita de membro.
+     */
+    systemIngest: v.optional(v.boolean()),
   },
   returns: v.id("leads"),
   handler: async (ctx, args) => {
@@ -1194,7 +1282,16 @@ export const internalCreateLead = internalMutation({
       throw new Error("Estágio não pertence ao funil informado");
     }
 
-    if (args.assignedTo) await assertAssignableMember(ctx, args.organizationId, args.assignedTo);
+    // Carteira por responsável (espelho de `createLead`): o restrito cria para ele mesmo e só sobre
+    // contato da carteira dele; sem `assignedTo` o lead nasce no número dele. IA/admin/módulo off: igual a antes.
+    const scope = args.systemIngest ? SCOPE_ALL : await loadMemberScope(ctx, teamMember);
+    assertScopedAssignee(scope, args.assignedTo);
+    await assertScopedContact(ctx, scope, args.contactId);
+    const ownChannel = args.assignedTo === undefined ? leadChannelForNewLead(scope) : {};
+    const assignedTo =
+      scope.all || ownChannel.channelConfigId ? args.assignedTo : (args.assignedTo ?? scope.memberId);
+
+    if (assignedTo) await assertAssignableMember(ctx, args.organizationId, assignedTo);
 
     const now = Date.now();
     const org = await ctx.db.get(args.organizationId);
@@ -1212,7 +1309,8 @@ export const internalCreateLead = internalMutation({
       contactId: args.contactId,
       boardId: args.boardId,
       stageId,
-      assignedTo: args.assignedTo,
+      assignedTo,
+      ...ownChannel,
       value: args.value || 0,
       currency: args.currency || org?.settings.currency || "USD",
       priority: args.priority || "medium",
@@ -1288,6 +1386,9 @@ export const internalUpdateLead = internalMutation({
     if (teamMember.organizationId !== lead.organizationId) {
       throw new Error("Membro não pertence à organização do lead");
     }
+    // Carteira por responsável: lead fora dela responde como inexistente.
+    const scope = await loadMemberScope(ctx, teamMember);
+    if (!(await canSeeLeadDoc(ctx, scope, lead))) throw new Error("Lead not found");
 
     const now = Date.now();
     const changes: Record<string, any> = {};
@@ -1376,6 +1477,9 @@ export const internalDeleteLead = internalMutation({
     if (teamMember.organizationId !== lead.organizationId) {
       throw new Error("Membro não pertence à organização do lead");
     }
+    // Carteira por responsável: lead fora dela responde como inexistente.
+    const scope = await loadMemberScope(ctx, teamMember);
+    if (!(await canSeeLeadDoc(ctx, scope, lead))) throw new Error("Lead not found");
 
     const { deletedContactId } = await hardDeleteLead(ctx, {
       lead,
@@ -1412,6 +1516,11 @@ export const internalMoveLeadToStage = internalMutation({
 
     const lead = await ctx.db.get(args.leadId);
     if (!lead) throw new Error("Lead not found");
+    // Carteira por responsável: lead fora dela responde como inexistente (antes de qualquer outra checagem).
+    if (lead.organizationId === teamMember.organizationId) {
+      const scope = await loadMemberScope(ctx, teamMember);
+      if (!(await canSeeLeadDoc(ctx, scope, lead))) throw new Error("Lead not found");
+    }
     // Camada 1 (assertAgentCan): RBAC do ator + org do ator == org do lead.
     // Vale para qualquer chamador desta internal (REST, runtime de IA).
     await assertAgentCan(ctx, args.teamMemberId, "leads", "edit_own", lead);
@@ -1450,6 +1559,9 @@ export const internalAssignLead = internalMutation({
     if (teamMember.organizationId !== lead.organizationId) {
       throw new Error("Membro não pertence à organização do lead");
     }
+    // Carteira por responsável: lead fora dela responde como inexistente.
+    const scope = await loadMemberScope(ctx, teamMember);
+    if (!(await canSeeLeadDoc(ctx, scope, lead))) throw new Error("Lead not found");
 
     const oldAssignedTo = lead.assignedTo;
     const now = Date.now();
@@ -1458,6 +1570,7 @@ export const internalAssignLead = internalMutation({
     // removido depois: o painel ainda o lista como atual, e clicar nele não
     // pode virar erro "removido".
     if (args.assignedTo === lead.assignedTo) return null;
+    assertScopedAssignee(scope, args.assignedTo);
 
     // Responsável tem que ser da MESMA org do lead (senão a notificação levava
     // o título do lead para fora) e não pode ter sido removido.

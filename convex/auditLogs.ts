@@ -1,6 +1,7 @@
 import { v } from "convex/values";
 import { query, internalQuery } from "./_generated/server";
 import { requireAuth } from "./lib/auth";
+import { loadMemberScope } from "./lib/memberScopeDb";
 import { batchGet } from "./lib/batchGet";
 import { parseCursor, buildCursorFromCreatedAt } from "./lib/cursor";
 
@@ -151,7 +152,10 @@ export const getAuditLogs = query({
   },
   returns: v.any(),
   handler: async (ctx, args) => {
-    await requireAuth(ctx, args.organizationId);
+    const userMember = await requireAuth(ctx, args.organizationId);
+    // Carteira por responsável: a auditoria é da org inteira (leads, contatos, mensagens de todos);
+    // o membro restrito recebe a página vazia (mesma forma). Módulo desligado/quem vê tudo: igual a antes.
+    if (!(await loadMemberScope(ctx, userMember)).all) return { logs: [], nextCursor: null, hasMore: false };
     return queryAuditLogs(ctx, args);
   },
 });

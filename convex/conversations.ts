@@ -1,3 +1,4 @@
+import { stampLeadChannelIfUnset } from "./lib/leadChannel";
 import { v, ConvexError, type Infer } from "convex/values";
 import { resolveEntityNotifications, resolveRepliedNotifications } from "./lib/notificationResolve";
 import { foldForSearch } from "./lib/searchFold";
@@ -23,7 +24,9 @@ import {
   MESSAGE_NOT_FOUND,
   canSeeLeadDoc,
   LEAD_NOT_FOUND,
+  canSeeLeadId,
 } from "./lib/memberScopeDb";
+import { SCOPE_ALL, type MemberScope } from "./lib/memberScope";
 import { batchGet } from "./lib/batchGet";
 import { buildAuditDescription } from "./lib/auditDescription";
 import { parseCursor, buildCursorFromCreationTime, paginateResults } from "./lib/cursor";
@@ -397,7 +400,7 @@ export async function getOrCreateConversation(
 
   const now = Date.now();
 
-  return await ctx.db.insert("conversations", {
+  const conversationId = await ctx.db.insert("conversations", {
     organizationId: args.organizationId,
     leadId: args.leadId,
     channel: args.channel,
@@ -409,6 +412,17 @@ export async function getOrCreateConversation(
     createdAt: now,
     updatedAt: now,
   });
+  // Carteira por responsável: lead ainda sem número que ganha conversa num número COM responsável
+  // é carimbado aqui (só com o módulo ligado), para o ingest dos outros números enxergar o sinal.
+  // Só na criação da conversa e só quando o número tem responsável: sem custo no caminho comum.
+  if (args.channelConfigId) {
+    const config = await ctx.db.get(args.channelConfigId);
+    if (config && config.organizationId === args.organizationId && (config.ownerMemberIds?.length ?? 0) > 0) {
+      const lead = await ctx.db.get(args.leadId);
+      if (lead) await stampLeadChannelIfUnset(ctx, lead, config._id);
+    }
+  }
+  return conversationId;
 }
 
 // Leitura FIXA por execução (nunca por conversa) para `conversationAiMode`: o
@@ -426,6 +440,22 @@ async function loadAiModeContext(ctx: QueryCtx, organizationId: Id<"organization
 
 /** `kind` de conversa 1:1 no índice de tipo (ausente = legado, tratado como direta). */
 const DIRECT_KINDS = [undefined, "direct"] as const;
+
+/**
+ * Carteira por responsável nas internas da REST/MCP: escopo do MEMBRO da chave (`actorMemberId`).
+ * Sem ator (webhook, cron, ingest) = `SCOPE_ALL` sem leitura. Ator que não existe ou é de outra
+ * org = `null` (quem chama responde como "nada encontrado": fail-closed).
+ */
+async function actorScopeOrNull(
+  ctx: { db: QueryCtx["db"] },
+  organizationId: Id<"organizations">,
+  actorMemberId: Id<"teamMembers"> | undefined,
+): Promise<MemberScope | null> {
+  if (!actorMemberId) return SCOPE_ALL;
+  const actor = await ctx.db.get(actorMemberId);
+  if (!actor || actor.organizationId !== organizationId) return null;
+  return await loadMemberScope(ctx, actor);
+}
 
 // Get conversations for organization
 export const getConversations = query({
@@ -2118,6 +2148,8 @@ export const internalGetConversations = internalQuery({
     // Filtro por conta (D11, REST F5): varre a org até juntar a página da conta, para manter o
     // cursor por `_creationTime` desta rota (o índice da conta ordena por lastMessageAt).
     channelConfigId: v.optional(v.id("channelConfigs")),
+    // Carteira por responsável: o membro da chave de API. Ausente = sem escopo (uso do sistema).
+    actorMemberId: v.optional(v.id("teamMembers")),
   },
   returns: v.any(),
   handler: async (ctx, args) => {
@@ -2126,8 +2158,39 @@ export const internalGetConversations = internalQuery({
     const cursor = parseCursor(args.cursor);
     const overRead = limit + 1 + (cursor ? limit * 3 : 0);
 
+    const scope = await actorScopeOrNull(ctx, args.organizationId, args.actorMemberId);
+    if (!scope) return { conversations: [], nextCursor: null, hasMore: false };
+
     let rawConversations;
-    if (args.leadId && args.channel) {
+    if (!scope.all && !args.leadId) {
+      // Membro restrito: a lista sai SÓ dos índices da carteira (números dele, conversas e leads
+      // atribuídos), ativas + arquivadas, na ordem de criação desta rota. Nunca filtro depois de `take`.
+      const [active, archived] = await Promise.all([false, true].map((isArchived) =>
+        listScopedConversations(ctx, scope, {
+          organizationId: args.organizationId,
+          archived: isArchived,
+          readLimit: overRead,
+          channelConfigId: args.channelConfigId,
+        })
+      ));
+      rawConversations = [...active, ...archived]
+        .filter((c) => !cursor || c._creationTime <= cursor.ts)
+        .sort((a, b) => b._creationTime - a._creationTime || (a._id < b._id ? 1 : -1))
+        .slice(0, overRead);
+    } else if (!scope.all && args.leadId) {
+      // Painel do lead: o lead precisa estar na carteira (inexistente/de outra org = vazio).
+      const lead = await ctx.db.get(args.leadId);
+      if (!lead || lead.organizationId !== args.organizationId || !(await canSeeLeadId(ctx, scope, args.leadId))) {
+        return { conversations: [], nextCursor: null, hasMore: false };
+      }
+      const ofLead = await ctx.db.query("conversations")
+        .withIndex("by_lead_and_channel", (q) => q.eq("leadId", args.leadId!))
+        .order("desc")
+        .take(overRead);
+      rawConversations = await filterVisibleConversations(
+        ctx, scope, ofLead.filter((c) => c.organizationId === args.organizationId),
+      );
+    } else if (args.leadId && args.channel) {
       rawConversations = await ctx.db.query("conversations")
         .withIndex("by_lead_and_channel", (q) => q.eq("leadId", args.leadId!).eq("channel", args.channel!))
         .order("desc")
@@ -2163,7 +2226,8 @@ export const internalGetConversations = internalQuery({
 
     // JS filters
     const jsFilters: ((c: any) => boolean)[] = [];
-    if (!args.leadId && args.channel) {
+    // Com `leadId`, quem vê tudo já filtra o canal no índice; o ramo do restrito (`filterVisibleConversations`) não.
+    if ((!args.leadId || !scope.all) && args.channel) {
       jsFilters.push(c => c.channel === args.channel);
     }
     if (args.channelConfigId) {
@@ -2222,11 +2286,18 @@ export const internalGetConversations = internalQuery({
 // Internal: Get messages for conversation. Guarda de org: conversa de outra
 // org responde vazia (o chamador REST/runtime informa a org autenticada).
 export const internalGetMessages = internalQuery({
-  args: { conversationId: v.id("conversations"), organizationId: v.id("organizations") },
+  args: {
+    conversationId: v.id("conversations"),
+    organizationId: v.id("organizations"),
+    // Carteira por responsável: o membro da chave de API. Ausente = sem escopo (uso do sistema).
+    actorMemberId: v.optional(v.id("teamMembers")),
+  },
   returns: v.any(),
   handler: async (ctx, args) => {
     const conversation = await ctx.db.get(args.conversationId);
     if (!conversation || conversation.organizationId !== args.organizationId) return [];
+    const scope = await actorScopeOrNull(ctx, args.organizationId, args.actorMemberId);
+    if (!scope || !(await canSeeConversationDoc(ctx, scope, conversation))) return [];
 
     const messages = await ctx.db
       .query("messages")
@@ -2295,6 +2366,9 @@ export const internalSendMessage = internalMutation({
     translation: v.optional(outboundTranslationArgValidator),
     // Mesma semântica de `sendMessage.notOnWhatsappAck` (REST/MCP).
     notOnWhatsappAck: v.optional(v.boolean()),
+    // Carteira por responsável: SÓ `POST /inbound/lead` (nota do formulário numa conversa que a própria
+    // rota acabou de criar) passa `true`; a carteira do membro da chave não barra a captura.
+    systemIngest: v.optional(v.boolean()),
   },
   returns: v.id("messages"),
   handler: async (ctx, args) => {
@@ -2326,6 +2400,8 @@ export async function internalSendMessageCore(
     translation?: { authoredText: string; sourceLang: string; targetLang: string; edited?: boolean };
     /** Aceite de envio a número sem WhatsApp confirmado (`lib/whatsappCheck`). */
     notOnWhatsappAck?: boolean;
+    /** Entrada de sistema (`/inbound/lead`): não aplica a carteira do ator. Ver `internalSendMessage`. */
+    systemIngest?: boolean;
   }
 ): Promise<Id<"messages">> {
   const teamMember = await ctx.db.get(args.teamMemberId);
@@ -2337,6 +2413,8 @@ export async function internalSendMessageCore(
   if (teamMember.organizationId !== conversation.organizationId) {
     throw new Error("Membro não pertence à organização da conversa");
   }
+  // Carteira por responsável: ANTES de qualquer efeito (mesmo "não encontrada" do envio do app).
+  if (!args.systemIngest) await assertConversationAccess(ctx, teamMember, conversation);
 
   // Modo leitura (B7): vale para o app, a REST e o Telegram (mesmo núcleo).
   if (!args.isInternal) await assertConversationSendAllowed(ctx, conversation);
@@ -2346,6 +2424,7 @@ export async function internalSendMessageCore(
     ? false
     : await assertManualSendAllowed(ctx, conversation, args.notOnWhatsappAck, teamMember);
   await assertAttachmentsInOrg(ctx, conversation.organizationId, args.attachments);
+  await assertAttachmentsInScope(ctx, teamMember, args.attachments);
   const replyMeta = await resolveReplyMeta(ctx, conversation, args.replyToMessageId);
 
   // Menção só existe em grupo, e só para quem está DENTRO da sala.
@@ -2523,9 +2602,21 @@ export const internalCreateConversation = internalMutation({
     // v0.64 (inbound/lead): carimba o número do WhatsApp ao criar. Só aceita
     // canal da MESMA org (senão é ignorado).
     channelConfigId: v.optional(v.id("channelConfigs")),
+    // Carteira por responsável: o membro da chave de API. Ausente = sem escopo (uso do sistema).
+    actorMemberId: v.optional(v.id("teamMembers")),
   },
   returns: v.id("conversations"),
   handler: async (ctx, args) => {
+    if (args.actorMemberId) {
+      const scope = await actorScopeOrNull(ctx, args.organizationId, args.actorMemberId);
+      if (!scope) throw new ConvexError(LEAD_NOT_FOUND);
+      if (!scope.all) {
+        const lead = await ctx.db.get(args.leadId);
+        if (!lead || lead.organizationId !== args.organizationId || !(await canSeeLeadDoc(ctx, scope, lead))) {
+          throw new ConvexError(LEAD_NOT_FOUND);
+        }
+      }
+    }
     let channelConfigId = args.channelConfigId;
     if (channelConfigId) {
       const config = await ctx.db.get(channelConfigId);
@@ -2559,9 +2650,23 @@ export const internalReceiveMessage = internalMutation({
     // REST `/receive` em Instagram/Messenger para contato sem identidade na conta: grava, mas não
     // acorda o atendente (a resposta não teria destinatário).
     skipAiEnqueue: v.optional(v.boolean()),
+    // Carteira por responsável: SÓ a REST `/conversations/receive` informa o membro da chave de API.
+    // O webhook/bridge/ingest não passa ator (sem escopo, como sempre).
+    actorMemberId: v.optional(v.id("teamMembers")),
   },
   returns: v.union(v.id("messages"), v.null()),
   handler: async (ctx, args) => {
+    if (args.actorMemberId) {
+      // Antes da idempotência: o id de uma mensagem existente não pode ser confirmado a quem não vê o lead.
+      const scope = await actorScopeOrNull(ctx, args.organizationId, args.actorMemberId);
+      if (!scope) throw new Error("Lead not found");
+      if (!scope.all) {
+        const scopedLead = await ctx.db.get(args.leadId);
+        if (!scopedLead || scopedLead.organizationId !== args.organizationId || !(await canSeeLeadDoc(ctx, scope, scopedLead))) {
+          throw new Error("Lead not found");
+        }
+      }
+    }
     // Idempotency: providers redeliver webhooks; the same externalId must not duplicate
     if (args.externalId) {
       const existing = await ctx.db
@@ -3529,6 +3634,7 @@ export const internalSendTemplate = internalMutation({
     if (teamMember.organizationId !== conversation.organizationId) {
       throw new Error("Membro não pertence à organização da conversa");
     }
+    await assertConversationAccess(ctx, teamMember, conversation);
     await assertOutboundAllowed(ctx, conversation.organizationId);
     if (conversation.channel !== "whatsapp") {
       if (conversation.channel === "instagram" || conversation.channel === "messenger") {

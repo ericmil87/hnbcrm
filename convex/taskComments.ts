@@ -4,7 +4,8 @@ import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx } from "./_generated/server";
 import { requireAuth } from "./lib/auth";
-import { assertTaskAccess, canAccessTask } from "./lib/memberScopeDb";
+import { assertTaskAccess, canAccessTask, canSeeTaskDoc } from "./lib/memberScopeDb";
+import { restActorScope } from "./lib/memberScopeRest";
 import { batchGet } from "./lib/batchGet";
 import { parseCursor, buildCursorFromCreatedAt, paginateResults } from "./lib/cursor";
 // Núcleo único do comentário (insert + activity + webhook + menções). Mora em
@@ -18,6 +19,12 @@ import { addTaskCommentCore } from "./lib/taskOps";
 async function assertCommentTaskAccess(ctx: MutationCtx, member: Doc<"teamMembers">, comment: Doc<"taskComments">): Promise<void> {
   const task = await ctx.db.get(comment.taskId);
   if (task) await assertTaskAccess(ctx, member, task);
+}
+
+/** Comentário de tarefa fora da carteira = o mesmo erro de comentário inexistente (não confirma o id). */
+async function assertCommentVisible(ctx: MutationCtx, member: Doc<"teamMembers">, comment: Doc<"taskComments">): Promise<void> {
+  const task = await ctx.db.get(comment.taskId);
+  if (task && !(await canAccessTask(ctx, member, task))) throw new Error("Comment not found");
 }
 
 // Get comments for a task
@@ -85,6 +92,8 @@ export const updateComment = mutation({
     const userMember = await requireAuth(ctx, comment.organizationId);
 
     if (comment.authorId !== userMember._id) {
+      // Carteira: comentário de tarefa oculta responde como inexistente (antes do erro de autoria).
+      await assertCommentVisible(ctx, userMember, comment);
       throw new Error("Only the author can edit this comment");
     }
     await assertCommentTaskAccess(ctx, userMember, comment);
@@ -109,6 +118,7 @@ export const deleteComment = mutation({
     const userMember = await requireAuth(ctx, comment.organizationId);
 
     if (comment.authorId !== userMember._id && userMember.role !== "admin") {
+      await assertCommentVisible(ctx, userMember, comment);
       throw new Error("Only the author or an admin can delete this comment");
     }
     await assertCommentTaskAccess(ctx, userMember, comment);
@@ -140,6 +150,8 @@ export const internalAddComment = internalMutation({
     if (!task || task.organizationId !== teamMember.organizationId) {
       throw new Error("Task not found");
     }
+    // Carteira por responsável: tarefa fora dela = o mesmo "Task not found" da inexistente.
+    await assertTaskAccess(ctx, teamMember, task);
 
     return await addTaskCommentCore(ctx, {
       task,
@@ -158,11 +170,18 @@ export const internalGetComments = internalQuery({
     organizationId: v.id("organizations"),
     limit: v.optional(v.number()),
     cursor: v.optional(v.string()),
+    // Carteira por responsável: membro da API key. Ausente (sistema) = sem escopo.
+    actorMemberId: v.optional(v.id("teamMembers")),
   },
   returns: v.any(),
   handler: async (ctx, args) => {
     const task = await ctx.db.get(args.taskId);
     if (!task || task.organizationId !== args.organizationId) {
+      return { comments: [], nextCursor: null, hasMore: false };
+    }
+    // Tarefa fora da carteira = a mesma página vazia da tarefa inexistente.
+    const scope = await restActorScope(ctx, args.organizationId, args.actorMemberId);
+    if (!(await canSeeTaskDoc(ctx, scope, task))) {
       return { comments: [], nextCursor: null, hasMore: false };
     }
     const limit = Math.min(args.limit ?? 200, 500);

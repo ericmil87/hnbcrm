@@ -13,10 +13,11 @@ import {
   loadMemberScope,
 } from "./lib/memberScopeDb";
 import { internal } from "./_generated/api";
+import { restActorScope } from "./lib/memberScopeRest";
 import { searchContactsByText } from "./lib/contactTextSearch";
 import { deleteFileRow } from "./lib/storageUsage";
 import { deleteBlobIfUnreferenced } from "./lib/fileRefs";
-import { avatarFieldsOnNumberChange, deleteContactAvatarArtifacts, manualAvatarFields } from "./lib/contactAvatarOps";
+import { assertPhotoFileInScope, avatarFieldsOnNumberChange, deleteContactAvatarArtifacts, manualAvatarFields } from "./lib/contactAvatarOps";
 import { sanitizeEnrichFields } from "./lib/contactAvatar";
 import { query, mutation, internalQuery, internalMutation } from "./_generated/server";
 import { requireAuth, requirePermission, isActiveMemberOf } from "./lib/auth";
@@ -344,6 +345,7 @@ export const createContact = mutation({
     // dele). Módulo desligado e quem vê tudo gravam exatamente o de antes. Não há dedupe aqui
     // (telefone/e-mail repetido cria outro contato), então nada de um contato alheio é revelado.
     const scope = await loadMemberScope(ctx, userMember);
+    await assertPhotoFileInScope(ctx, userMember, args.photoFileId);
     const now = Date.now();
 
     const searchText = buildSearchText(args);
@@ -513,6 +515,9 @@ export const updateContact = mutation({
     // Fora da carteira = o MESMO erro de um contato inexistente (não "Contato não encontrado",
     // que distinguiria os dois casos).
     if (!(await canAccessContact(ctx, userMember, contact))) throw new Error("Contact not found");
+    if (args.photoFileId !== undefined && args.photoFileId !== contact.photoFileId) {
+      await assertPhotoFileInScope(ctx, userMember, args.photoFileId);
+    }
     const now = Date.now();
 
     const { preferredLanguage, ...rest } = args;
@@ -869,11 +874,31 @@ export const internalGetContacts = internalQuery({
     limit: v.optional(v.number()),
     cursor: v.optional(v.string()),
     relation: v.optional(contactRelationFilterValidator),
+    // Carteira por responsável: membro da API key. Ausente (sistema) = sem escopo.
+    actorMemberId: v.optional(v.id("teamMembers")),
   },
   returns: v.any(),
   handler: async (ctx, args) => {
     const limit = Math.min(args.limit ?? 500, 500);
     const cursor = parseCursor(args.cursor);
+
+    // Restrito: ids dos contatos dos leads da carteira (por índice, como `getContacts`), nunca a org
+    // inteira filtrada depois. Contato criado por ele sem lead abre por id e pela busca.
+    const scope = await restActorScope(ctx, args.organizationId, args.actorMemberId);
+    if (!scope.all) {
+      const ids = await listScopedContactIds(ctx, scope, args.organizationId);
+      const docs = [...(await batchGet(ctx.db, ids)).values()] as Doc<"contacts">[];
+      const relationFilter = args.relation;
+      const visible = docs
+        .filter((c) => c.organizationId === args.organizationId)
+        .filter((c) => !relationFilter || matchesRelationFilter(c.relation, relationFilter))
+        .sort((a, b) => b._creationTime - a._creationTime || (a._id < b._id ? 1 : -1))
+        .filter(
+          (c) => !cursor || c._creationTime < cursor.ts || (c._creationTime === cursor.ts && c._id < cursor.id),
+        );
+      const page = paginateResults(visible, limit, buildCursorFromCreationTime);
+      return { contacts: page.items, nextCursor: page.nextCursor, hasMore: page.hasMore };
+    }
 
     // Filtro por tipo SEM índice (PR1): percorre a org por criação (desc) a
     // partir do cursor até encher a página ou ler RELATION_FILTER_SCAN_CAP
@@ -935,11 +960,18 @@ export const internalGetContacts = internalQuery({
 
 // Guarda de org: contato de outra org responde como inexistente.
 export const internalGetContact = internalQuery({
-  args: { contactId: v.id("contacts"), organizationId: v.id("organizations") },
+  args: {
+    contactId: v.id("contacts"),
+    organizationId: v.id("organizations"),
+    // Carteira por responsável: membro da API key. Fora da carteira = `null`, como contato inexistente.
+    actorMemberId: v.optional(v.id("teamMembers")),
+  },
   returns: v.any(),
   handler: async (ctx, args) => {
     const contact = await ctx.db.get(args.contactId);
     if (!contact || contact.organizationId !== args.organizationId) return null;
+    const scope = await restActorScope(ctx, args.organizationId, args.actorMemberId);
+    if (!(await canSeeContactDoc(ctx, scope, contact))) return null;
     return contact;
   },
 });
@@ -957,10 +989,13 @@ export const internalFindOrCreateContact = internalMutation({
     // neste MESMO contato. Telefone não normalizável segue cru (comportamento
     // antigo). Ausente = comportamento antigo (formulários públicos).
     normalizePhone: v.optional(v.boolean()),
+    // Carteira por responsável: membro da API key. Ausente (formulário, sistema) = sem escopo.
+    actorMemberId: v.optional(v.id("teamMembers")),
   },
   returns: v.id("contacts"),
-  handler: async (ctx, args) => {
-    let contact = null;
+  handler: async (ctx, { actorMemberId, ...args }) => {
+    let contact: Doc<"contacts"> | null = null;
+    const scope = await restActorScope(ctx, args.organizationId, actorMemberId);
 
     const normalized =
       args.normalizePhone && args.phone
@@ -984,25 +1019,46 @@ export const internalFindOrCreateContact = internalMutation({
     // `phone` e `whatsappNumber` — o mesmo helper do ingest. Busca exata duplicava
     // o contato quando o ingest já tinha gravado a outra grafia.
     if (!contact && phone && normalized?.ok) {
-      contact = (await findContactsByPhoneCandidates(ctx, args.organizationId, phone))[0] ?? null;
+      const candidates = await findContactsByPhoneCandidates(ctx, args.organizationId, phone);
+      contact = candidates[0] ?? null;
+      // Carteira: o primeiro candidato pode ser o contato do colega; o restrito reaproveita o PRÓPRIO
+      // contato desse telefone (sem isto, cada chamada criaria mais um contato dele).
+      if (!scope.all) {
+        for (const candidate of candidates) {
+          if (await canSeeContactDoc(ctx, scope, candidate)) {
+            contact = candidate;
+            break;
+          }
+        }
+      }
     }
-    if (!contact && phone) {
-      contact = await ctx.db
+    // Busca exata por `phone`. Quem vê tudo: o primeiro (como sempre). Restrito: o primeiro que ele
+    // VÊ entre os de mesmo telefone — o primeiro pode ser o contato do colega, e sem isto cada
+    // chamada criaria mais um contato dele para o mesmo telefone.
+    const firstByExactPhone = async (value: string) => {
+      const byPhone = ctx.db
         .query("contacts")
         .withIndex("by_organization_and_phone", (q) =>
-          q.eq("organizationId", args.organizationId).eq("phone", phone)
-        )
-        .first();
+          q.eq("organizationId", args.organizationId).eq("phone", value)
+        );
+      if (scope.all) return await byPhone.first();
+      const sameNumber = await byPhone.take(20);
+      for (const candidate of sameNumber) {
+        if (await canSeeContactDoc(ctx, scope, candidate)) return candidate;
+      }
+      return sameNumber[0] ?? null;
+    };
+    if (!contact && phone) {
+      contact = await firstByExactPhone(phone);
     }
     // Contato legado gravado com o telefone CRU (antes da normalização).
     if (!contact && normalized?.ok && args.phone && args.phone !== phone) {
-      contact = await ctx.db
-        .query("contacts")
-        .withIndex("by_organization_and_phone", (q) =>
-          q.eq("organizationId", args.organizationId).eq("phone", args.phone)
-        )
-        .first();
+      contact = await firstByExactPhone(args.phone);
     }
+
+    // Carteira (espelho de `findOrCreateContact`): contato existente fora da carteira do restrito NÃO
+    // é devolvido nem alterado (nem o id): cria um novo dele, como se não existisse.
+    if (contact && !(await canSeeContactDoc(ctx, scope, contact))) contact = null;
 
     if (contact) {
       // Contato achado sem WhatsApp: carimba o número normalizado (é o que o
@@ -1024,6 +1080,7 @@ export const internalFindOrCreateContact = internalMutation({
 
     return await ctx.db.insert("contacts", {
       organizationId: args.organizationId,
+      ...(scope.all || actorMemberId === undefined ? {} : { createdByMemberId: actorMemberId }),
       firstName: args.firstName,
       lastName: args.lastName,
       email: args.email,
@@ -1066,6 +1123,9 @@ export const internalCreateContact = internalMutation({
       throw new Error("Membro não pertence a esta organização");
     }
 
+    // Carteira por responsável: o restrito carimba o criador (põe o contato na carteira dele), como `createContact`.
+    const scope = await loadMemberScope(ctx, teamMember);
+    await assertPhotoFileInScope(ctx, teamMember, args.photoFileId);
     const now = Date.now();
     const searchText = buildSearchText(args);
     const preferredLanguage =
@@ -1073,6 +1133,7 @@ export const internalCreateContact = internalMutation({
 
     const contactId = await ctx.db.insert("contacts", {
       organizationId: args.organizationId,
+      ...(scope.all ? {} : { createdByMemberId: teamMember._id }),
       firstName: args.firstName,
       lastName: args.lastName,
       email: args.email,
@@ -1163,8 +1224,18 @@ export const internalUpdateContact = internalMutation({
     if (teamMember.organizationId !== contact.organizationId) {
       throw new Error("Membro não pertence à organização do contato");
     }
+    // Carteira por responsável: fora dela = o mesmo erro de contato inexistente.
+    const scope = await loadMemberScope(ctx, teamMember);
+    if (!(await canSeeContactDoc(ctx, scope, contact))) throw new Error("Contact not found");
+    if (args.photoFileId !== undefined && args.photoFileId !== contact.photoFileId) {
+      await assertPhotoFileInScope(ctx, teamMember, args.photoFileId);
+    }
     // Tipo de contato ANTES de qualquer escrita: chave de membro IA é recusada inteira.
     if (args.relation !== undefined) assertHumanRelationActor(teamMember);
+    // Tipo do contato arquiva/restaura TODOS os leads dele: o restrito só quando todos são da carteira (como `setContactRelation`).
+    if (args.relation !== undefined && args.relation !== (contact.relation ?? null)) {
+      if (!(await contactWhollyInScope(ctx, scope, contact))) throw new ConvexError(CONTACT_SHARED_ERROR);
+    }
 
     const now = Date.now();
     const { preferredLanguage, relation, ...rest } = args;
@@ -1233,6 +1304,9 @@ export const enrichContact = internalMutation({
     if (teamMember.organizationId !== contact.organizationId) {
       throw new Error("Membro não pertence à organização do contato");
     }
+    // Carteira por responsável: fora dela = o mesmo erro de contato inexistente.
+    const scope = await loadMemberScope(ctx, teamMember);
+    if (!(await canSeeContactDoc(ctx, scope, contact))) throw new Error("Contact not found");
 
     const now = Date.now();
     const before: Record<string, any> = {};
@@ -1301,6 +1375,7 @@ export const updateContactPhoto = mutation({
     if (args.photoFileId) {
       const next = await ctx.db.get(args.photoFileId);
       if (!next || next.organizationId !== contact.organizationId) throw new Error("File not found");
+      if (args.photoFileId !== contact.photoFileId) await assertPhotoFileInScope(ctx, userMember, args.photoFileId);
     }
 
     // Foto manual antiga: pela porta de exclusão (o blob só cai sem outra referência).
@@ -1350,11 +1425,18 @@ export const updateContactPhoto = mutation({
 
 // Internal query for enrichment gaps (guarda de org: cross-tenant = inexistente)
 export const internalGetContactEnrichmentGaps = internalQuery({
-  args: { contactId: v.id("contacts"), organizationId: v.id("organizations") },
+  args: {
+    contactId: v.id("contacts"),
+    organizationId: v.id("organizations"),
+    // Carteira por responsável: membro da API key. Fora da carteira = `null`.
+    actorMemberId: v.optional(v.id("teamMembers")),
+  },
   returns: v.any(),
   handler: async (ctx, args) => {
     const contact = await ctx.db.get(args.contactId);
     if (!contact || contact.organizationId !== args.organizationId) return null;
+    const scope = await restActorScope(ctx, args.organizationId, args.actorMemberId);
+    if (!(await canSeeContactDoc(ctx, scope, contact))) return null;
 
     const allFields = [
       "firstName", "lastName", "email", "phone", "company", "title",
@@ -1380,10 +1462,27 @@ export const internalSearchContacts = internalQuery({
     organizationId: v.id("organizations"),
     searchText: v.string(),
     limit: v.optional(v.number()),
+    // Carteira por responsável: membro da API key. Ausente (sistema) = sem escopo.
+    actorMemberId: v.optional(v.id("teamMembers")),
   },
   returns: v.any(),
   handler: async (ctx, args) => {
-    return await searchContactsByText(ctx, args.organizationId, args.searchText, args.limit ?? 20);
+    const limit = args.limit ?? 20;
+    const scope = await restActorScope(ctx, args.organizationId, args.actorMemberId);
+    if (scope.all) return await searchContactsByText(ctx, args.organizationId, args.searchText, limit);
+    // Restrito (mesmo recall de `searchContacts`): lê até 5× (teto 100) e fica com os da carteira.
+    const candidates = await searchContactsByText(
+      ctx,
+      args.organizationId,
+      args.searchText,
+      Math.max(limit, Math.min(limit * 5, 100)),
+    );
+    const out: Doc<"contacts">[] = [];
+    for (const c of candidates) {
+      if (out.length >= limit) break;
+      if (await canSeeContactDoc(ctx, scope, c)) out.push(c);
+    }
+    return out;
   },
 });
 

@@ -494,13 +494,21 @@ export const internalBookAppointment = internalMutation({
   handler: async (ctx, args) => {
     const { actor: actorArg, rescheduleAppointmentId, ...rest } = args;
     const { actor, now } = await enterInternal(ctx, args.organizationId, actorArg);
+    // Carteira por responsável (REST/MCP, ator humano restrito): mesmas checagens do `bookAsStaff`.
+    // IA, sistema, admin/gerente e módulo desligado: sem leitura nova.
+    const scopedMember = actor.type === "system" ? null : actor.member;
     if (rescheduleAppointmentId) {
       if (args.mode !== "preview") throw new ConvexError("Para remarcar de fato, use internalRescheduleAppointment.");
+      if (scopedMember) await loadVisibleAppointment(ctx, scopedMember, args.organizationId, rescheduleAppointmentId);
       return flatten(
         await previewRescheduleAs(ctx, actor, now, { organizationId: args.organizationId, appointmentId: rescheduleAppointmentId, serviceId: args.serviceId, startTime: args.startTime, resourceIds: args.resourceIds, allowResourceFallback: args.allowResourceFallback, force: args.force })
       );
     }
     await assertEntitiesInOrg(ctx, args.organizationId, rest);
+    if (scopedMember) {
+      await assertEntitiesInScope(ctx, scopedMember, rest);
+      if (rest.rescheduleOfId) await loadVisibleAppointment(ctx, scopedMember, args.organizationId, rest.rescheduleOfId);
+    }
     if (rest.rescheduleOfId) await loadAppointmentInOrg(ctx, args.organizationId, rest.rescheduleOfId);
     const conversationId = rest.conversationId ?? (actor.type === "ai" ? actor.conversationId : undefined);
     if (actor.type === "ai" && conversationId !== actor.conversationId) throw new ConvexError("Conversa diferente da conversa do ator de IA.");
@@ -613,6 +621,7 @@ export const internalBookParty = internalMutation({
       ...rest,
       resourceIds: [...(args.resourceIds ?? []), ...companions.flatMap((c) => c.resourceIds ?? [])],
     });
+    if (actor.type !== "system") await assertEntitiesInScope(ctx, actor.member, rest);
     const result = await bookPartyCore(ctx, { ...rest, companions, actor, now });
     if (!result.ok) return { ok: false, appointmentIds: [], duplicate: false, violations: result.violations, alternatives: result.alternatives };
     return { ok: true, appointmentIds: result.appointmentIds, duplicate: result.duplicate, violations: [], alternatives: [] };

@@ -177,6 +177,36 @@ async function withActorNames(ctx: QueryCtx, activities: Doc<"activities">[]) {
   });
 }
 
+/** Painel inteiro do membro RESTRITO (app e REST usam o MESMO corpo). */
+async function scopedDashboardStats(
+  ctx: QueryCtx,
+  scope: RestrictedScope,
+  organizationId: Id<"organizations">,
+  org: Pick<Doc<"organizations">, "name"> | null,
+) {
+  const leads = await scopedActiveLeads(ctx, scope, organizationId);
+  const [pipelineStats, leadsBySource, teamPerformance, pendingHandoffs, tasks, teamMembers] = await Promise.all([
+    scopedPipelineStats(ctx, scope, organizationId),
+    leadsBySourceFrom(ctx, organizationId, leads),
+    scopedTeamPerformance(ctx, scope, leads),
+    scopedPendingHandoffs(ctx, organizationId, leads, 100),
+    scopedTaskStats(ctx, scope, organizationId),
+    ctx.db
+      .query("teamMembers")
+      .withIndex("by_organization", (q) => q.eq("organizationId", organizationId))
+      .collect(),
+  ]);
+  return {
+    organizationName: org?.name ?? "",
+    teamMemberCount: teamMembers.length,
+    pipelineStats,
+    leadsBySource,
+    teamPerformance,
+    pendingHandoffs,
+    tasks,
+  };
+}
+
 // Get dashboard stats for organization (kept for backward compatibility)
 export const getDashboardStats = query({
   args: { organizationId: v.id("organizations") },
@@ -186,29 +216,7 @@ export const getDashboardStats = query({
 
     const org = await ctx.db.get(args.organizationId);
     const scope = await loadMemberScope(ctx, me, org);
-    if (!scope.all) {
-      const leads = await scopedActiveLeads(ctx, scope, args.organizationId);
-      const [pipelineStats, leadsBySource, teamPerformance, pendingHandoffs, tasks, teamMembers] = await Promise.all([
-        scopedPipelineStats(ctx, scope, args.organizationId),
-        leadsBySourceFrom(ctx, args.organizationId, leads),
-        scopedTeamPerformance(ctx, scope, leads),
-        scopedPendingHandoffs(ctx, args.organizationId, leads, 100),
-        scopedTaskStats(ctx, scope, args.organizationId),
-        ctx.db
-          .query("teamMembers")
-          .withIndex("by_organization", (q) => q.eq("organizationId", args.organizationId))
-          .collect(),
-      ]);
-      return {
-        organizationName: org?.name ?? "",
-        teamMemberCount: teamMembers.length,
-        pipelineStats,
-        leadsBySource,
-        teamPerformance,
-        pendingHandoffs,
-        tasks,
-      };
-    }
+    if (!scope.all) return await scopedDashboardStats(ctx, scope, args.organizationId, org);
 
     // Get boards for the organization
     const boards = (
@@ -556,10 +564,32 @@ export const getDashboardSummary = query({
 
 // Internal query for HTTP API — same logic as getDashboardStats but no auth check
 export const internalGetDashboardStats = internalQuery({
-  args: { organizationId: v.id("organizations") },
+  args: {
+    organizationId: v.id("organizations"),
+    // Carteira por responsável: o membro da chave de API. Ausente = sem escopo (uso do sistema).
+    actorMemberId: v.optional(v.id("teamMembers")),
+  },
   returns: v.any(),
   handler: async (ctx, args) => {
     const org = await ctx.db.get(args.organizationId);
+
+    if (args.actorMemberId) {
+      const actor = await ctx.db.get(args.actorMemberId);
+      // Ator inexistente/de outra org: nada de dado da org (fail-closed), mesmo formato vazio.
+      if (!actor || actor.organizationId !== args.organizationId) {
+        return {
+          organizationName: org?.name ?? "",
+          teamMemberCount: 0,
+          pipelineStats: [],
+          leadsBySource: [],
+          teamPerformance: [],
+          pendingHandoffs: 0,
+          tasks: { total: 0, byStatus: { pending: 0, in_progress: 0, completed: 0, cancelled: 0 } },
+        };
+      }
+      const scope = await loadMemberScope(ctx, actor, org);
+      if (!scope.all) return await scopedDashboardStats(ctx, scope, args.organizationId, org);
+    }
 
     const boards = (
       await ctx.db
