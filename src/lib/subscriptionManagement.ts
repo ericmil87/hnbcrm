@@ -327,7 +327,9 @@ export function checkoutBannerView(args: {
   if (pending === "expired") {
     return { kind: "expired", text: "O link de pagamento expirou. Gere um novo para continuar.", action: "Tentar de novo" };
   }
-  const waiting = pendingChangeText(args.sub?.pendingChange);
+  // Upgrade por fatura pendente fica como antes (sem banner novo): só cartão ou troca de forma de pagamento.
+  const change = args.sub?.pendingChange;
+  const waiting = change && (change.paymentMethod === "card" || change.kind === "switch") ? pendingChangeText(change) : null;
   if (waiting) return { kind: "waiting", text: waiting, action: null };
   if (args.returned === "ok" && isCardSubscription(args.sub)) {
     // Data de exibição: a 1ª cobrança do Asaas (`trialEndsAt`), nunca a carência.
@@ -369,13 +371,28 @@ export function canChangeCard(args: { mode: string; sub: SubscriptionInfo | null
   return args.canManage && ACTIVE_MODES.includes(args.mode) && sub?.hasSubscription === true && sub.paymentMethod === "card" && noOpenChange(sub);
 }
 
-export function switchToCardConfirmText(): string {
-  return "Você vai informar o cartão na página segura do Asaas. Nada é cobrado agora: depois que o cartão for confirmado, a cobrança por fatura é encerrada. Você nunca paga duas vezes.";
+function chargeTimingText(sub: SubscriptionInfo | null | undefined, mode: string | undefined): string {
+  const open = mode === "past_due" || sub?.cardIssueAt != null || sub?.paymentStatus === "overdue";
+  return open ? "A cobrança em aberto é feita hoje no cartão novo." : "A 1ª cobrança no cartão é perto do fim do ciclo atual.";
 }
 
-export function changeCardConfirmText(): string {
-  return "Você vai informar um novo cartão na página segura do Asaas. Nada é cobrado em duplicidade.";
+const DUPLICATE_NOTE = "Se a fatura antiga também for paga, devolvemos o valor duplicado.";
+
+export function switchToCardConfirmText(sub?: SubscriptionInfo | null, mode?: string): string {
+  return `Você vai informar o cartão na página segura do Asaas. ${chargeTimingText(sub, mode)} Depois que o cartão for confirmado, a cobrança por fatura é encerrada. ${DUPLICATE_NOTE}`;
 }
+
+export function changeCardConfirmText(sub?: SubscriptionInfo | null, mode?: string): string {
+  return `Você vai informar um novo cartão na página segura do Asaas. ${chargeTimingText(sub, mode)} ${DUPLICATE_NOTE}`;
+}
+
+/** Troca da forma de pagamento em curso (aguardando o 1º pagamento ou checkout aberto): bloqueia trocar de plano. */
+export function methodChangeInFlight(sub: SubscriptionInfo | null | undefined, now: number): boolean {
+  if (!sub) return false;
+  return sub.pendingChange?.kind === "switch" || (sub.pendingCheckout != null && sub.pendingCheckout.expiresAt > now);
+}
+
+export const METHOD_CHANGE_HINT = "Conclua ou cancele a troca da forma de pagamento antes de trocar de plano.";
 
 /** Reativar no cartão: o cartão é informado de novo e a 1ª cobrança é no fim do período pago. */
 export function reactivateCardText(cancelAt: number | null | undefined): string {

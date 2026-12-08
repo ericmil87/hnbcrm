@@ -113,6 +113,8 @@ describe("alerta de uso de outro mês e teste vencido", () => {
     expect(b?.title).toBe("Estamos processando a 1ª cobrança do seu cartão");
     expect(b?.cta).toBeNull();
     expect(b?.dismissible).toBe(false);
+    // cobrança recusada: vale o alerta de recusa, não o "processando"
+    expect(run({ mode: "trial", trialEndsAt: NOW - 1000, cardGraceUntil: NOW + 3 * DAY, subscription: { cardIssueAt: NOW - 5 } })?.kind).not.toBe("card_processing");
     // antes do fim do teste a carência não aparece
     expect(run({ mode: "trial", trialEndsAt: NOW + 2 * DAY, cardGraceUntil: NOW + 5 * DAY })?.kind).toBe("trial_ending");
     expect(run({ mode: "trial", trialEndsAt: NOW - 1000, cardGraceUntil: NOW - 10 })?.kind).toBe("read_only");

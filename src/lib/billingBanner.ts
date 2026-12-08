@@ -15,6 +15,8 @@ export interface BannerEntitlements {
   trialEndsAt?: number;
   /** Cartão cadastrado no teste: o teste vale até aqui se for depois de `trialEndsAt`. */
   cardGraceUntil?: number;
+  /** Cobrança do cartão recusada: o alerta de recusa vale no lugar do "processando". */
+  subscription?: { cardIssueAt?: number | null } | null;
   /** Pior medidor do mês; ausente = "ok" (backend ainda não manda). */
   usageLevel?: "ok" | "warn80" | "limit100";
   /** Mês ("AAAA-MM") do alerta de uso, para a dispensa valer até o fim dele. */
@@ -88,7 +90,7 @@ export function resolveBillingBanner(args: {
 
   // Carência do cartão: o teste acabou, o cartão foi cadastrado e a 1ª cobrança está sendo processada.
   // Sem CTA de assinar: o cliente já assinou.
-  if (ent.mode === "trial" && ent.trialEndsAt != null && ent.cardGraceUntil != null && ent.trialEndsAt <= now && now < ent.cardGraceUntil) {
+  if (ent.mode === "trial" && ent.trialEndsAt != null && ent.cardGraceUntil != null && ent.trialEndsAt <= now && now < ent.cardGraceUntil && ent.subscription?.cardIssueAt == null) {
     return {
       kind: "card_processing",
       tone: "info",

@@ -176,7 +176,7 @@ export function SubscriptionManagementView(p: SubscriptionManagementViewProps) {
         onClose={p.onCloseConfirm}
         onConfirm={p.onConfirm}
         title="Passar para cartão automático?"
-        description={switchToCardConfirmText()}
+        description={switchToCardConfirmText(p.sub, p.mode)}
         confirmLabel="Ir para o cartão"
         cancelLabel="Voltar"
       />
@@ -185,7 +185,7 @@ export function SubscriptionManagementView(p: SubscriptionManagementViewProps) {
         onClose={p.onCloseConfirm}
         onConfirm={p.onConfirm}
         title="Trocar o cartão?"
-        description={changeCardConfirmText()}
+        description={changeCardConfirmText(p.sub, p.mode)}
         confirmLabel="Ir para o cartão"
         cancelLabel="Voltar"
       />

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useAction, useQuery } from "convex/react";
 import { toast } from "sonner";
 import { formatDate } from "@/lib/format";
-import type { SubscriptionCycle } from "@/lib/subscriptionManagement";
+import { METHOD_CHANGE_HINT, type SubscriptionCycle } from "@/lib/subscriptionManagement";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { Button, buttonClassName } from "@/components/ui/Button";
 import { cn } from "@/lib/utils";
@@ -43,6 +43,8 @@ interface PlanCheckoutProps {
   paymentMethod?: "card" | "invoice" | null;
   /** Muda a cada "Tentar de novo" do banner do retorno: abre o modal de assinar. */
   openRequest?: number;
+  /** Troca da forma de pagamento em curso: bloqueia trocar de plano. */
+  methodChangePending?: boolean;
   priceLock: PriceLock | null;
   canManage: boolean;
   /** Relógio arredondado do painel (só decide se o preço combinado venceu). */
@@ -55,7 +57,7 @@ interface PlanCheckoutProps {
  * Org `legacy` NÃO tem self-checkout, de propósito: o painel nem aparece para ela (o Eric
  * migra cada uma para um plano à mão), então este componente só existe com plano gravado.
  */
-export function PlanCheckout({ organizationId, mode, hasSubscription, planLabel, planId, currentCycle, canceling = false, paymentMethod = null, openRequest = 0, priceLock, canManage, now }: PlanCheckoutProps) {
+export function PlanCheckout({ organizationId, mode, hasSubscription, planLabel, planId, currentCycle, canceling = false, paymentMethod = null, openRequest = 0, methodChangePending = false, priceLock, canManage, now }: PlanCheckoutProps) {
   const startCheckout = useAction(api.billing.startCheckout);
   const changePlan = useAction(api.billing.changePlan);
   // Com assinatura ativa (ou em atraso) a troca é pelo painel; o Empresa é por contrato.
@@ -220,7 +222,7 @@ export function PlanCheckout({ organizationId, mode, hasSubscription, planLabel,
         <Button
           variant={changeMode ? "secondary" : "primary"}
           className="w-full sm:w-auto"
-          disabled={!canManage || (changeMode && canceling)}
+          disabled={!canManage || (changeMode && (canceling || methodChangePending))}
           onClick={() => {
             // Troca: começa no plano atual (o servidor diz o que é upgrade/downgrade ao escolher outro).
             if (changeMode) {
@@ -236,6 +238,7 @@ export function PlanCheckout({ organizationId, mode, hasSubscription, planLabel,
           {changeMode ? "Trocar plano" : checkoutButtonLabel(hasSubscription)}
         </Button>
         {!canManage && <p className="text-caption text-text-muted">Peça a um administrador para assinar.</p>}
+        {canManage && changeMode && methodChangePending && !canceling && <p className="text-caption text-text-muted">{METHOD_CHANGE_HINT}</p>}
         {canManage && changeMode && canceling && (
           <p className="text-caption text-text-muted">Reative a assinatura para trocar de plano.</p>
         )}

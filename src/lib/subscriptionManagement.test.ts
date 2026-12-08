@@ -6,6 +6,10 @@ import {
   checkoutBannerView,
   effectiveTrialEnd,
   paymentMethodText,
+  switchToCardConfirmText,
+  changeCardConfirmText,
+  methodChangeInFlight,
+  METHOD_CHANGE_HINT,
   pendingChangeText,
   canSwitchToCard,
   canChangeCard,
@@ -234,5 +238,34 @@ describe("cartão recorrente", () => {
   it("upgrade no cartão: texto de pagar hoje no cartão", () => {
     expect(changeNotice("upgrade", { chargeBrl: 997, effectiveAt: null, paymentMethod: "card" })).toMatch(/Você paga R\$\s*997,00 hoje no cartão e o novo ciclo começa hoje/);
     expect(changeNotice("upgrade", { chargeBrl: 997, effectiveAt: null })).not.toMatch(/no cartão/);
+  });
+  it("banner waiting só com cartão ou troca de forma de pagamento", () => {
+    const invoiceUpgrade = { ...base, pendingChange: { kind: "upgrade" as const, plan: "escala" as const, cycle: "monthly" as const, paymentMethod: "invoice" as const } };
+    expect(checkoutBannerView({ returned: null, sub: invoiceUpgrade, now: NOW })).toBeNull();
+    const sw = { ...base, pendingChange: { ...invoiceUpgrade.pendingChange, kind: "switch" as const } };
+    expect(checkoutBannerView({ returned: null, sub: sw, now: NOW })?.kind).toBe("waiting");
+    const cardUp = { ...base, pendingChange: { ...invoiceUpgrade.pendingChange, paymentMethod: "card" as const } };
+    expect(checkoutBannerView({ returned: null, sub: cardUp, now: NOW })?.kind).toBe("waiting");
+  });
+  it("confirmação da troca de forma de pagamento: cobrança em aberto x fim do ciclo", () => {
+    const open = "A cobrança em aberto é feita hoje no cartão novo.";
+    const later = "A 1ª cobrança no cartão é perto do fim do ciclo atual.";
+    expect(switchToCardConfirmText(base, "active")).toContain(later);
+    expect(switchToCardConfirmText(base, "past_due")).toContain(open);
+    expect(switchToCardConfirmText({ ...base, paymentStatus: "overdue" }, "active")).toContain(open);
+    expect(changeCardConfirmText({ ...card, cardIssueAt: NOW }, "active")).toContain(open);
+    expect(changeCardConfirmText(card, "active")).toContain(later);
+    for (const txt of [switchToCardConfirmText(base), changeCardConfirmText(card)]) {
+      expect(txt).toContain("Se a fatura antiga também for paga, devolvemos o valor duplicado.");
+      expect(txt).not.toMatch(/nunca paga duas vezes|duplicidade/);
+    }
+  });
+  it("troca da forma de pagamento em curso", () => {
+    const sw = { ...base, pendingChange: { kind: "switch" as const, plan: "escala" as const, cycle: "monthly" as const, paymentMethod: "card" as const } };
+    expect(methodChangeInFlight(sw, NOW)).toBe(true);
+    expect(methodChangeInFlight({ ...base, pendingCheckout: pending }, NOW)).toBe(true);
+    expect(methodChangeInFlight({ ...base, pendingCheckout: pending }, NOW + 2 * 3600_000)).toBe(false);
+    expect(methodChangeInFlight(base, NOW)).toBe(false);
+    expect(METHOD_CHANGE_HINT).toBe("Conclua ou cancele a troca da forma de pagamento antes de trocar de plano.");
   });
 });

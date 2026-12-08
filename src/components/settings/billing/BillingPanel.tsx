@@ -18,7 +18,7 @@ import { InvoicesCard } from "./InvoicesCard";
 import { PlanCheckout } from "./PlanCheckout";
 import { BillingDetailsCard } from "./BillingDetailsCard";
 import { SubscriptionManagement } from "./SubscriptionManagement";
-import { firstPaidAmountBrl } from "@/lib/subscriptionManagement";
+import { firstPaidAmountBrl, methodChangeInFlight } from "@/lib/subscriptionManagement";
 import { PendingCheckoutBanner } from "./PendingCheckoutBanner";
 import { BillingPanelView } from "./BillingPanelView";
 import type { OverageCardViewProps } from "./OverageCard";
@@ -135,6 +135,7 @@ export function BillingPanel({ organizationId }: { organizationId: Id<"organizat
       currentCycle={entitlements.subscription?.billingCycle === "quarterly" ? null : (entitlements.subscription?.billingCycle ?? null)}
       canceling={entitlements.subscription?.cancelAt != null}
       openRequest={retryToken}
+      methodChangePending={methodChangeInFlight(entitlements.subscription, now)}
       paymentMethod={entitlements.subscription?.paymentMethod ?? null}
       priceLock={entitlements.pricing?.priceLock ?? null}
       canManage={canManage}
