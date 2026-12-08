@@ -98,7 +98,9 @@ describe("cartão recusado", () => {
     expect(n[0].title).toBe("Não conseguimos cobrar o seu cartão");
     expect(n[0].body).toContain("R$");
     expect(n[0].body).not.toMatch(/fatura com vencimento/);
-    expect(n[0].body).not.toMatch(/[Aa]tualize o cartão/); // trocar cartão é PR 3: por ora "fale com a gente"
+    // Troca de cartão é self-service (PR 3): a cópia aponta a tela, não "fale com a gente".
+    expect(n[0].body).toContain("Para trocar o cartão, vá em Configurações › Uso e fatura.");
+    expect(n[0].body).not.toMatch(/fale com a gente/);
     expect((await subOf(s.organizationId))?.cardIssue).toEqual({ paymentId: s.pay.id, at: NOW });
     expect((await orgOf(s.organizationId))?.billing?.status).toBe("active");
     expect((await events()).every((e) => e.status === "processed")).toBe(true);

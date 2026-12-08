@@ -81,7 +81,7 @@ export type CopyInput =
       /** Cartão recorrente recusado pelo banco (D5). */
       cardRefused?: boolean;
       amountBrl?: string;
-      /** Teste com cartão: até quando a conta funciona (fim da carência, "DD/MM/AAAA"). */
+      /** Org em teste: até quando a conta funciona (fim efetivo do teste, "DD/MM/AAAA"). */
       worksUntil?: string;
     }
   | { type: "plan_payment_received"; planLabel?: string; amountBrl?: string; /** Troca para cartão concluída (PR 3). */ cardSwitch?: boolean }
@@ -467,7 +467,7 @@ export function notificationCopy(input: CopyInput, opts: CopyOptions = {}): Noti
       if (input.cardPending) {
         return {
           title: input.daysLeft <= 1 ? "Seu teste termina amanhã" : `Seu teste termina em ${input.daysLeft} dias`,
-          body: `A cobrança no cartão ainda não foi concluída. Seu teste termina em ${input.endsAt}; confira o cartão em Configurações → Plano.`,
+          body: `A cobrança no cartão ainda não foi concluída. Seu teste termina em ${input.endsAt}; confira o cartão em Configurações › Uso e fatura.`,
         };
       }
       return {
@@ -496,7 +496,7 @@ export function notificationCopy(input: CopyInput, opts: CopyOptions = {}): Noti
         }
         return {
           title: "Não conseguimos cobrar o seu cartão",
-          body: `${charge} Sua conta continua funcionando. Para trocar o cartão, fale com a gente.`,
+          body: `${charge} Sua conta continua funcionando. Para trocar o cartão, vá em Configurações › Uso e fatura.`,
         };
       }
       return {

@@ -264,7 +264,7 @@ describe("carência legada do cartão (cardGraceUntil: lida, sem escritor desde 
     const n = await t.run(async (ctx) => (await ctx.db.query("notifications").withIndex("by_organization", (q) => q.eq("organizationId", id)).collect()).filter((x) => x.type === "trial_ending"));
     expect(n).toHaveLength(1);
     expect(n[0].body).toMatch(/A cobrança no cartão ainda não foi concluída/);
-    expect(n[0].body).toMatch(/confira o cartão em Configurações → Plano/);
+    expect(n[0].body).toMatch(/confira o cartão em Configurações › Uso e fatura/);
     expect(n[0].body).not.toMatch(/primeira cobrança|remova o cartão|modo só leitura/);
   });
 
