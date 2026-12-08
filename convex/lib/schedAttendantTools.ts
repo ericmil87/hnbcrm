@@ -74,7 +74,8 @@ export const SCHED_ATTENDANT_TOOLS: AgentToolSpec[] = [
         },
         people: {
           type: "integer",
-          description: "Opcional: quantas pessoas vão juntas (1 a 4). Omita para 1.",
+          description:
+            'Quantas pessoas vão juntas no mesmo horário (1 a 4). Se o cliente citou outra pessoa junto ("eu e a Ana", "nós duas", "meu marido e eu", "pra mim e pra minha filha"), passe 2 ou mais; na dúvida, pergunte ao cliente quantas são ANTES de consultar. Omita só quando é para uma pessoa.',
         },
         time: {
           type: "string",
@@ -503,6 +504,17 @@ export function whatToSay(status: SchedUpcoming["status"] | SchedDecided["kind"]
   }
 }
 
+/**
+ * Premissa falsa (rodada de melhorias): o cliente diz "minha sessão de quinta já está marcada" sem NADA no sistema e a IA concordava. Quando o
+ * servidor SABE que não há agendamento ativo (`SchedRunContext.noBookingOnFile`), o envelope leva `horarios_do_cliente: []` e esta frase.
+ */
+export const NO_BOOKING_WHAT_TO_SAY =
+  "nenhum horário ativo por este número. Se o cliente disser que já tem, não confirme: diga que não encontrou por este número e ofereça verificar com a equipe ou ver horários.";
+
+export function noBookingForEnvelope(): { horarios_do_cliente: never[]; o_que_dizer_sobre_horarios: string } {
+  return { horarios_do_cliente: [], o_que_dizer_sobre_horarios: NO_BOOKING_WHAT_TO_SAY };
+}
+
 /** Serviços que a IA pode oferecer (parte ESTÁVEL do prompt: depende só da configuração da org). */
 export function buildServicesBlock(services: readonly SchedPromptService[], more: boolean): string {
   const lines = services.map(
@@ -536,6 +548,8 @@ export function buildSchedPromptBlock(input: {
     'Profissional: você NÃO sabe quem vai atender. NUNCA atribua um horário a um profissional ou sala (nem diga "com o Léo", "o Léo atende") se a linha do resultado não trouxe "(com Nome)". Se o cliente pedir alguém pelo nome, passe em professional: o resultado diz se os horários são mesmo com essa pessoa. Se disser que ela NÃO tem horário (ou que não foi identificada), diga isso ao cliente, ofereça só as alternativas que vieram e diga que a equipe confirma quem atende.',
     'Em horarios_do_cliente (quando houver) cada horário traz a situação REAL, escrita pelo sistema agora, e o_que_dizer: quando o cliente perguntar do pedido ("e aí, confirmou?", "deu certo?", "que dia é o meu?"), responda com ela, que vale mais do que o que você disse antes na conversa (a equipe pode ter decidido depois). Só diga "marcado" ou "confirmado" para o horário cuja situação é marcado/confirmado, e diga o dia e a hora dele. Se foi recusado, venceu ou foi cancelado, peça desculpas, diga que não foi possível confirmar e ofereça consultar outros horários (findAvailableTimes). Nunca fale do motivo da decisão nem de quem decidiu.',
     "Grupo: para 2 a 4 pessoas no MESMO horário passe SEMPRE people na busca (sem people a reserva é de UMA pessoa só); a reserva é do grupo todo e fica sempre aguardando a equipe (diga que o pedido foi registrado para as N pessoas). Mais de 4 pessoas, ou pessoas EM SEQUÊNCIA (\"um depois do outro\") ou em horários diferentes: não marque nem ofereça horário, chame requestHandoff e diga que a equipe organiza.",
+    'Qualquer menção a OUTRA pessoa junto no pedido ("eu e a Ana", "nós duas", "meu marido e eu", "pra mim e pra minha filha", "eu e ela") quer dizer people de 2 ou mais: conte as pessoas e passe people. Se não der para saber quantas são ou se vão no mesmo horário, PERGUNTE ao cliente antes de consultar; nunca consulte sem people nem diga "para vocês duas" com horários de uma pessoa. Quem marca só para si não precisa ser perguntado.',
+    'Se horarios_do_cliente vier vazio ([]) com o_que_dizer_sobre_horarios, não há horário nem pedido por este número: se o cliente disser que já tem ("minha sessão de quinta"), nunca concorde nem diga que está confirmado; diga que não encontrou horário por este número (nunca que não existe) e ofereça verificar com a equipe ou ver horários. Se ele insistir, chame requestHandoff.',
   ];
   if (input.tools.book) {
     lines.push(

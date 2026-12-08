@@ -34,6 +34,8 @@ export function buildClaimState(input: {
   guardNames: readonly string[];
   knowledgeTimes: readonly number[];
   handoff: boolean;
+  /** O servidor sabe que o contato não tem agendamento ativo (`SchedRunContext.noBookingOnFile`): liga a regra da premissa falsa. */
+  noBookingOnFile?: boolean;
 }): ClaimState {
   const { tz } = input;
   // Nome ligado a um horário: o das ofertas vigentes e o das desta rodada (a reserva herda o nome da oferta).
@@ -65,5 +67,6 @@ export function buildClaimState(input: {
     ...((input.decided?.length ?? 0) > 0 ? { decided: input.decided!.map((d) => ({ ...knownTime(d.startTime, tz), kind: d.kind })) } : {}),
     ...(input.handoff ? { handoff: true } : {}),
     ...(input.knowledgeTimes.length > 0 ? { knowledgeTimes: [...input.knowledgeTimes] } : {}),
+    ...(input.noBookingOnFile === true ? { noBookingOnFile: true } : {}),
   };
 }

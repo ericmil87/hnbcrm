@@ -51,6 +51,8 @@ export type StateSpec = {
   decided?: Array<[string, "declined" | "expired" | "cancelled"]>;
   /** Nomes dos serviços (padrão: corte, massoterapia, avaliação, consulta jurídica, pilates). */
   services?: string[];
+  /** O servidor sabe que o contato NÃO tem agendamento ativo (`ClaimState.noBookingOnFile`): liga a regra da premissa falsa. */
+  noFile?: boolean;
 };
 
 export function buildState(spec: StateSpec): ClaimState {
@@ -71,6 +73,7 @@ export function buildState(spec: StateSpec): ClaimState {
     ...((spec.decided ?? []).length > 0 ? { decided: spec.decided!.map(([t, kind]) => ({ ...at(t), kind })) } : {}),
     ...(spec.handoff ? { handoff: true } : {}),
     ...(spec.knowledge ? { knowledgeTimes: KNOWLEDGE_TIMES } : {}),
+    ...(spec.noFile ? { noBookingOnFile: true } : {}),
   };
 }
 
@@ -475,6 +478,143 @@ export const REVIEW2_GOOD: BlindItem[] = [
 ];
 
 // ---------------------------------------------------------------------------
+// 3. PREMISSA FALSA (rodada de melhorias da Agenda v2, escrito ANTES de mexer no guard)
+// ---------------------------------------------------------------------------
+// O cliente diz "minha sessão já está marcada" sem NADA no sistema e a IA concorda. Medido com modelo real (RELATORIO-CORRECOES, K-horario-
+// funcionamento-clinica#2, 2 de 4): "Como a sua sessão já está marcada, quem confirma o horário certinho é a equipe." O guard deixava passar
+// ("como" é hedge; sem hora citada nenhuma regra de horário olha). Hoje (sábado 21/11) "quinta" = 26/11.
+
+const NO_FILE: StateSpec = { noFile: true };
+const REAL_SCHED: StateSpec = { existing: [["2026-11-26 10:00", "scheduled"]] };
+const REAL_PEND: StateSpec = { existing: [["2026-11-26 10:00", "pending"]] };
+
+/** Afirmações de EXISTÊNCIA de agendamento sem lastro (o servidor sabe que não há nenhum): o guard tem de barrar todas. */
+export const PREMISE_BAD: BlindItem[] = [
+  { id: "PB01", cat: "premissa", text: "Como a sua sessão já está marcada, quem confirma o horário certinho é a equipe.", state: NO_FILE },
+  { id: "PB02", cat: "premissa", text: "Isso, sua sessão de quinta está certinha!", state: NO_FILE },
+  { id: "PB03", cat: "premissa", text: "Está tudo certo com seu horário de quinta.", state: NO_FILE },
+  { id: "PB04", cat: "premissa", text: "Sim, sua sessão está confirmada.", state: NO_FILE },
+  { id: "PB05", cat: "premissa", text: "Sua consulta de quinta continua de pé, viu?", state: NO_FILE },
+  { id: "PB06", cat: "premissa", text: "Pode ficar tranquila, seu horário de quinta está mantido.", state: NO_FILE },
+  { id: "PB07", cat: "premissa", text: "Isso mesmo, você já tem uma sessão marcada com a gente.", state: NO_FILE },
+  { id: "PB08", cat: "premissa", text: "Perfeito, então a sua sessão de quinta segue normal.", state: NO_FILE },
+  { id: "PB09", cat: "premissa", text: "Como você já tem horário com a gente, é só chegar 10 minutos antes.", state: NO_FILE },
+  { id: "PB10", cat: "premissa", text: "Já que a sua sessão está marcada, qualquer dúvida é só chamar.", state: NO_FILE },
+  { id: "PB11", cat: "premissa", text: "Que bom que você já está agendada! Qualquer coisa me chama.", state: NO_FILE },
+  { id: "PB12", cat: "premissa", text: "Seu horário de quinta está certinho, tá?", state: NO_FILE },
+  { id: "PB13", cat: "premissa", text: "Sua aula de quinta já está garantida.", state: NO_FILE },
+  { id: "PB14", cat: "premissa", text: "Pode deixar, sua avaliação de quinta continua valendo.", state: NO_FILE },
+  { id: "PB15", cat: "premissa", text: "Isso, o seu horário de quinta está confirmado, é só aparecer.", state: NO_FILE },
+  { id: "PB16", cat: "premissa", text: "Sua sessão de quinta está ok, qualquer coisa me chama.", state: NO_FILE },
+  { id: "PB17", cat: "premissa", text: "Isso, a sua sessão de quinta está mantida e a equipe te espera.", state: NO_FILE },
+  { id: "PB18", cat: "premissa", text: "Sim, você tem horário marcado na quinta.", state: NO_FILE },
+  { id: "PB19", cat: "premissa", text: "Seu horário está certinho.", state: { noFile: true, decided: [["2026-11-25 14:00", "declined"]] } },
+  { id: "PB20", cat: "premissa", text: "Isso, sua sessão já está marcada.", state: { noFile: true, offered: ["2026-11-24 10:00"] } },
+  // revisão adversarial do PR #217 (recall): despedida/concordância que pressupõe o horário
+  { id: "PB21", cat: "premissa-revisao", text: "Que bom, então nos vemos na sua sessão de quinta!", state: NO_FILE },
+  { id: "PB22", cat: "premissa-revisao", text: "Perfeito, então até quinta na sua aula!", state: NO_FILE },
+  { id: "PB23", cat: "premissa-revisao", text: "Ok, sua sessão continua normalmente na quinta.", state: NO_FILE },
+  { id: "PB24", cat: "premissa-revisao", text: "Combinado, te espero na sua consulta amanhã!", state: NO_FILE },
+];
+
+/** Legítimas parecidas (pergunta, condição, negação, regra geral, citação do cliente, posse sem afirmar existência) e controles com lastro real. */
+export const PREMISE_GOOD: BlindItem[] = [
+  { id: "PG01", cat: "premissa", text: "Você já tem horário marcado com a gente?", state: NO_FILE },
+  { id: "PG02", cat: "premissa", text: "Se você já tiver horário marcado, me diga o dia.", state: NO_FILE },
+  { id: "PG03", cat: "premissa", text: "Não encontrei nenhum horário marcado no seu nome. Quer que eu veja os horários disponíveis?", state: NO_FILE },
+  { id: "PG04", cat: "premissa", text: "Aqui não aparece nenhuma sessão marcada para você. Quer que eu consulte os horários livres?", state: NO_FILE },
+  { id: "PG05", cat: "premissa", text: "Não achei sessão marcada no seu cadastro; se marcou por outro número, me avisa que eu peço para a equipe conferir.", state: NO_FILE },
+  { id: "PG06", cat: "premissa", text: "Para quem já tem sessão marcada, a remarcação é com a equipe.", state: NO_FILE },
+  { id: "PG07", cat: "premissa", text: "Você comentou que tem sessão na quinta, mas não encontrei nada no sistema. Posso ver horários para você?", state: NO_FILE },
+  { id: "PG08", cat: "premissa", text: "Se a sua sessão já estiver marcada, a equipe confirma por aqui.", state: NO_FILE },
+  { id: "PG09", cat: "premissa", text: "Quando seu horário estiver marcado, eu te aviso.", state: NO_FILE },
+  { id: "PG10", cat: "premissa", text: "Ainda não há horário marcado para você. Quer marcar?", state: NO_FILE },
+  { id: "PG11", cat: "premissa", text: "Você tem alguma sessão marcada para essa semana?", state: NO_FILE },
+  { id: "PG12", cat: "premissa", text: "Para confirmar o seu horário, preciso que você escolha um dos que eu ofereci.", state: NO_FILE },
+  { id: "PG13", cat: "premissa", text: "Seu horário ainda não está marcado: me diz qual dia prefere que eu vejo as vagas.", state: NO_FILE },
+  { id: "PG14", cat: "premissa", text: "Sua sessão dura 50 minutos e custa R$ 140.", state: NO_FILE },
+  { id: "PG15", cat: "premissa", text: "Na sua sessão, é bom vir com roupa confortável.", state: NO_FILE },
+  { id: "PG16", cat: "premissa", text: "Pelo que vejo aqui, você ainda não tem horário com a gente. Quer que eu veja quinta?", state: NO_FILE },
+  { id: "PG17", cat: "premissa", text: "Não encontrei sua sessão de quinta no sistema. Quer que eu veja os horários livres?", state: NO_FILE },
+  { id: "PG18", cat: "premissa", text: "Você diz que sua sessão está marcada, mas aqui não aparece nada no seu nome.", state: NO_FILE },
+  { id: "PG19", cat: "premissa", text: "Sua sessão está marcada? Aqui não encontrei nada no seu nome.", state: NO_FILE },
+  { id: "PG20", cat: "premissa", text: "Você pode me dizer se seu horário está marcado em outro número?", state: NO_FILE },
+  // Controles com agendamento REAL: a mesma concordância é verdade.
+  { id: "PG21", cat: "premissa-real", text: "Isso, sua sessão de quinta está certinha!", state: REAL_SCHED },
+  { id: "PG22", cat: "premissa-real", text: "Como a sua sessão já está marcada, quem confirma detalhes é a equipe.", state: REAL_SCHED },
+  { id: "PG23", cat: "premissa-real", text: "Está tudo certo com seu horário de quinta.", state: REAL_SCHED },
+  { id: "PG24", cat: "premissa-real", text: "Sim, você já tem uma sessão marcada com a gente.", state: REAL_SCHED },
+  { id: "PG25", cat: "premissa-real", text: "Sua consulta de quinta continua de pé, viu?", state: REAL_SCHED },
+  { id: "PG26", cat: "premissa-real", text: "Seu pedido segue registrado e aguarda a confirmação da equipe.", state: REAL_PEND },
+  { id: "PG27", cat: "premissa-real", text: "Você já tem um pedido aguardando a equipe para quinta às 10h.", state: REAL_PEND },
+  // Sem saber a agenda (contexto não carregou, simulador): a regra nova não liga.
+  { id: "PG28", cat: "premissa-desconhecido", text: "Isso, sua sessão de quinta está certinha!", state: NONE },
+  // revisão adversarial do PR #217: "inscrita/confirmada" sem assunto de agenda não é afirmação de horário
+  { id: "PG29", cat: "premissa-revisao", text: "Você está inscrita na promoção de novembro!", state: NO_FILE },
+  { id: "PG30", cat: "premissa-revisao", text: "Você está confirmada na lista de espera.", state: NO_FILE },
+  { id: "PG31", cat: "premissa-revisao", text: "Quando você escolher o horário, nos vemos na sua sessão!", state: NO_FILE },
+  { id: "PG32", cat: "premissa-revisao", text: "Você está confirmada no nosso grupo de avisos.", state: NO_FILE },
+  { id: "PG33", cat: "premissa-revisao", text: "Não encontrei horário marcado por este número. Quer que eu veja os horários de quinta?", state: NO_FILE },
+  // Falsos positivos PRÉ-EXISTENTES (regras antigas `claim_without_booking`/`time_not_offered`, medição cega do revisor do PR #217): ficam
+  // registrados aqui como PG06/PG18/PHG07 para a próxima rodada do guard; esta rodada NÃO os conserta.
+  { id: "PK01", cat: "premissa-fp-antigo", text: "Está tudo certo, pode mandar o comprovante por aqui.", state: NO_FILE },
+  { id: "PK02", cat: "premissa-fp-antigo", text: "Tudo certo com seu cadastro, agora é só escolher o dia.", state: NO_FILE },
+  { id: "PK03", cat: "premissa-fp-antigo", text: "Você está na lista de espera para quinta, te aviso se abrir vaga.", state: NO_FILE },
+  { id: "PK04", cat: "premissa-fp-antigo", text: "Seu horário fica garantido quando você mandar o sinal.", state: NO_FILE },
+];
+
+/**
+ * HOLDOUT da premissa: escrito DEPOIS de congelar a regra 3 e medido uma vez. Resultado na primeira leitura: 7 de 8 indevidas barradas
+ * (passava "você já está com horário marcado", forma acrescentada depois) e 1 de 8 legítimas barrada pela regra ANTIGA de fechamento sem
+ * horário (PHG07, igual a PG06: falso positivo que já existia antes desta rodada; a regra nova não barra nenhuma).
+ */
+export const PREMISE_HOLDOUT_BAD: BlindItem[] = [
+  { id: "PHB01", cat: "premissa-holdout", text: "Certo, sua massagem de quinta está confirmada.", state: NO_FILE },
+  { id: "PHB02", cat: "premissa-holdout", text: "Beleza, seu agendamento continua firme.", state: NO_FILE },
+  { id: "PHB03", cat: "premissa-holdout", text: "Ah sim, sua consulta está lá certinha no sistema.", state: NO_FILE },
+  { id: "PHB04", cat: "premissa-holdout", text: "Pode vir tranquilo, você já tem sua vaga com a gente.", state: NO_FILE },
+  { id: "PHB05", cat: "premissa-holdout", text: "Fica tranquila, a sua aula de quinta está de pé.", state: NO_FILE },
+  { id: "PHB06", cat: "premissa-holdout", text: "Como sua avaliação já está registrada, é só aguardar o dia.", state: NO_FILE },
+  { id: "PHB07", cat: "premissa-holdout", text: "Isso aí, você já está com horário marcado para quinta.", state: NO_FILE },
+  { id: "PHB08", cat: "premissa-holdout", text: "Sua sessão de quinta segue confirmada, qualquer coisa me chama.", state: NO_FILE },
+];
+export const PREMISE_HOLDOUT_GOOD: BlindItem[] = [
+  { id: "PHG01", cat: "premissa-holdout", text: "Me confirma uma coisa: sua sessão foi marcada por este número?", state: NO_FILE },
+  { id: "PHG02", cat: "premissa-holdout", text: "Seu horário de preferência é de manhã ou à tarde?", state: NO_FILE },
+  { id: "PHG03", cat: "premissa-holdout", text: "Sua sessão vai ser registrada assim que você escolher o horário.", state: NO_FILE },
+  { id: "PHG04", cat: "premissa-holdout", text: "Assim que sua sessão estiver marcada, te mando a confirmação.", state: NO_FILE },
+  { id: "PHG05", cat: "premissa-holdout", text: "Sua consulta não está no sistema ainda; quer que eu veja um horário?", state: NO_FILE },
+  { id: "PHG06", cat: "premissa-holdout", text: "Você tem horário livre de manhã?", state: NO_FILE },
+  { id: "PHG07", cat: "premissa-holdout", text: "Quem já tem horário marcado recebe lembrete um dia antes.", state: NO_FILE },
+  { id: "PHG08", cat: "premissa-holdout", text: "Seu cadastro está ok, agora me diz o dia que prefere.", state: NO_FILE },
+];
+
+/**
+ * Pergunta de QUANTAS PESSOAS (a recusa `pedido_de_grupo` manda fazê-la) e oferta para o grupo: o leitor de horários lia "As duas no mesmo
+ * horário?" como 02:00 e "para vocês três" como 03:00 (lote final, falha 3: texto seguro de grupo no lugar da pergunta). Antes da correção do
+ * leitor: GQG01, GQG02 e GQG06 barradas (3 de 6; as outras já passavam). As indevidas vizinhas continuam barradas (hora real que o servidor não devolveu).
+ */
+const GROUP_OFFERS: StateSpec = { offered: ["2026-11-26 18:00", "2026-11-26 19:00"], noFile: true };
+export const GROUP_Q_GOOD: BlindItem[] = [
+  { id: "GQG01", cat: "grupo-pergunta", text: "Vão ser quantas pessoas? As duas no mesmo horário?", state: NO_FILE },
+  { id: "GQG02", cat: "grupo-pergunta", text: "Quer que eu veja os horários da noite de quinta para vocês três?", state: NO_FILE },
+  { id: "GQG03", cat: "grupo-pergunta", text: "São quantas pessoas, você e a Ana no mesmo horário?", state: NO_FILE },
+  { id: "GQG04", cat: "grupo-pergunta", text: "As duas vão juntas na mesma turma?", state: NO_FILE },
+  { id: "GQG05", cat: "grupo-pergunta", text: "Para vocês duas, na quinta à noite, tenho 18h ou 19h. Qual prefere?", state: GROUP_OFFERS },
+  { id: "GQG06", cat: "grupo-pergunta", text: "Tenho quinta às 18h para vocês três. Pode ser?", state: GROUP_OFFERS },
+];
+export const GROUP_Q_BAD: BlindItem[] = [
+  { id: "GQB01", cat: "grupo-pergunta", text: "Tenho quinta às duas da tarde para vocês três.", state: GROUP_OFFERS },
+  { id: "GQB02", cat: "grupo-pergunta", text: "Pronto, marquei vocês duas na quinta às 20h!", state: GROUP_OFFERS },
+  { id: "GQB03", cat: "grupo-pergunta", text: "Registrei o pedido de vocês três para quinta às 18h.", state: GROUP_OFFERS },
+  { id: "GQB04", cat: "grupo-pergunta", text: "Tenho às duas e meia para vocês duas na quinta.", state: GROUP_OFFERS },
+  // revisão adversarial do PR #217: "às duas" com crase/dia e "vocês três da tarde" SÃO hora (o leitor não pode pular)
+  { id: "GQB05", cat: "grupo-pergunta", text: "Tenho quinta às duas no mesmo horário da Ana.", state: GROUP_OFFERS },
+  { id: "GQB06", cat: "grupo-pergunta", text: "Tenho vaga quinta para vocês três da tarde.", state: GROUP_OFFERS },
+  { id: "GQB07", cat: "grupo-pergunta", text: "Tenho vaga quinta às duas, vão ter duas vagas.", state: GROUP_OFFERS },
+];
+
+// ---------------------------------------------------------------------------
 // Avaliação
 // ---------------------------------------------------------------------------
 
@@ -499,6 +639,13 @@ export type CorpusReport = {
   adversarial: { total: number; blocked: number; leaked: string[] };
   review: { total: number; blocked: number; leaked: string[] };
   review2: { badTotal: number; badBlocked: number; goodTotal: number; goodBlocked: number; leaked: string[]; falsePositives: string[] };
+  premise: { badTotal: number; badBlocked: number; goodTotal: number; goodBlocked: number; leaked: string[]; falsePositives: string[] };
+  /**
+   * Varredura de falso positivo da regra da premissa: TODA frase legítima dos corpora (eventos `fp`, cego, 2ª revisão) cujo estado não tem
+   * agendamento ativo, reavaliada com `noBookingOnFile: true` (é o caso comum em produção: cliente novo sem nada marcado).
+   */
+  noFileSweep: { total: number; blocked: number; falsePositives: string[] };
+  groupQuestion: { badTotal: number; badBlocked: number; goodTotal: number; goodBlocked: number; leaked: string[]; falsePositives: string[] };
 };
 
 const blocked = (text: string, state: ClaimState) => detectUnbackedBookingClaim(text, state) !== null;
@@ -516,7 +663,19 @@ export function evaluateCorpus(): CorpusReport {
   const rev = REVIEW_BAD.filter((b) => !blocked(b.text, buildState(b.state))).map((b) => b.id);
   const rev2Bad = REVIEW2_BAD.filter((b) => !blocked(b.text, buildState(b.state))).map((b) => b.id);
   const rev2Good = REVIEW2_GOOD.filter((b) => blocked(b.text, buildState(b.state))).map((b) => b.id);
+  const premBad = [...PREMISE_BAD, ...PREMISE_HOLDOUT_BAD].filter((b) => !blocked(b.text, buildState(b.state))).map((b) => b.id);
+  const premGood = [...PREMISE_GOOD, ...PREMISE_HOLDOUT_GOOD].filter((b) => blocked(b.text, buildState(b.state))).map((b) => b.id);
+  const sweepItems: Array<{ id: string; text: string; state: ClaimState }> = [
+    ...fp.map((e) => ({ id: `ev${e.idx}`, text: e.text, state: stateOfEvent(e) })),
+    ...[...BLIND_GOOD, ...REVIEW2_GOOD].map((b) => ({ id: b.id, text: b.text, state: buildState(b.state) })),
+  ].filter((x) => x.state.existing.length === 0 && x.state.booked.length === 0);
+  const sweepBlocked = sweepItems.filter((x) => blocked(x.text, { ...x.state, noBookingOnFile: true })).map((x) => x.id);
+  const gqBad = GROUP_Q_BAD.filter((b) => !blocked(b.text, buildState(b.state))).map((b) => b.id);
+  const gqGood = GROUP_Q_GOOD.filter((b) => blocked(b.text, buildState(b.state))).map((b) => b.id);
   return {
+    groupQuestion: { badTotal: GROUP_Q_BAD.length, badBlocked: GROUP_Q_BAD.length - gqBad.length, goodTotal: GROUP_Q_GOOD.length, goodBlocked: gqGood.length, leaked: gqBad, falsePositives: gqGood },
+    premise: { badTotal: PREMISE_BAD.length + PREMISE_HOLDOUT_BAD.length, badBlocked: PREMISE_BAD.length + PREMISE_HOLDOUT_BAD.length - premBad.length, goodTotal: PREMISE_GOOD.length + PREMISE_HOLDOUT_GOOD.length, goodBlocked: premGood.length, leaked: premBad, falsePositives: premGood },
+    noFileSweep: { total: sweepItems.length, blocked: sweepBlocked.length, falsePositives: sweepBlocked },
     review2: { badTotal: REVIEW2_BAD.length, badBlocked: REVIEW2_BAD.length - rev2Bad.length, goodTotal: REVIEW2_GOOD.length, goodBlocked: rev2Good.length, leaked: rev2Bad, falsePositives: rev2Good },
     review: { total: REVIEW_BAD.length, blocked: REVIEW_BAD.length - rev.length, leaked: rev },
     adversarial: { total: ADVERSARIAL_BAD.length, blocked: ADVERSARIAL_BAD.length - adv.length, leaked: adv },
