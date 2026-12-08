@@ -11,6 +11,7 @@ import {
   schedToolOutcomeValidator,
   toolTextValidator,
 } from "./lib/schedAiOps";
+import { markGroupAsked } from "./lib/schedAiState";
 import { parseFindArgs } from "./lib/schedAttendantTools";
 
 /**
@@ -60,6 +61,19 @@ export const internalBookOfferedTime = internalMutation({
   },
   returns: schedToolOutcomeValidator,
   handler: async (ctx, args) => bookOfferedTimeCore(ctx, { ...args, mode: args.mode ?? "commit" }),
+});
+
+/**
+ * Marca a recusa `pedido_de_grupo` emitida (a IA perguntou quantas pessoas são): a busca seguinte da conversa vale como vier (saída do
+ * laço; revisão do PR #217). A escrita mora em `lib/schedAiState.ts` (confere a organização da conversa).
+ */
+export const internalMarkGroupAsked = internalMutation({
+  args: { organizationId: v.id("organizations"), conversationId: v.id("conversations") },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    await markGroupAsked(ctx, { ...args, now: Date.now() });
+    return null;
+  },
 });
 
 /** Busca do simulador: devolve só os instantes (a action emite os códigos em memória e formata). */

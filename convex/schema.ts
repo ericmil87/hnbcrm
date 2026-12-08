@@ -5104,6 +5104,7 @@ const applicationTables = {
       serviceId: v.optional(v.id("schedServices")),
       fromMessageId: v.id("messages"), at: v.number(), expiresAt: v.number(), // 48 h
     })),
+    groupAskedAt: v.optional(v.number()),         // a recusa `pedido_de_grupo` foi emitida (a IA perguntou quantas pessoas): a busca seguinte vale como vier (6 h)
     updatedAt: v.number(),
   }).index("by_conversation", ["conversationId"]),
 
