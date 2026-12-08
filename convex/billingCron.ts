@@ -192,7 +192,8 @@ export function chargeNoticeDue(sub: Doc<"orgSubscriptions">, now: number): bool
 /**
  * Avisa "cobrança a caminho" 1x por `currentPeriodEnd`. Carimba ANTES de notificar (pela porta,
  * audit none: é carimbo, não decisão). Valor: a troca agendada que vale até o fim do ciclo, senão
- * `chargeCents`. Forma de pagamento ausente = fatura (o cartão recorrente chega no PR 2).
+ * `chargeCents`. Forma de pagamento: a gravada na assinatura (`paymentMethod:"card"` = cartão recorrente);
+ * ausente = fatura.
  */
 async function maybeNotifyChargeUpcoming(
   ctx: MutationCtx,
@@ -219,7 +220,7 @@ async function maybeNotifyChargeUpcoming(
       dueDate: formatDueDay(end),
       ...(cents !== undefined ? { amountBrl: formatBrl(cents / 100) } : {}),
       ...(plan ? { planLabel: PLANS[plan].label } : {}),
-      paymentMethod: "invoice",
+      paymentMethod: sub.paymentMethod === "card" ? "card" : "invoice",
     },
     dedupeKey: `plan_charge_upcoming:${org._id}:${end}`,
   });

@@ -1321,9 +1321,9 @@ export const internalApplyEvent = internalMutation({
           data: {
             ...(targetPlan ? { planLabel: PLANS[targetPlan].label } : {}),
             ...(payment.value !== undefined ? { amountBrl: formatBrl(payment.value) } : {}),
-            // Forma de pagamento: hoje toda assinatura é por fatura (`billingType: "UNDEFINED"`: o cliente paga a
-            // fatura hospedada por Pix, boleto OU cartão; o rótulo cobre os três). Cartão recorrente chega no PR 2.
-            paymentMethod: "invoice" as const,
+            // Forma de pagamento: a da assinatura. Cartão recorrente (`paymentMethod:"card"`, checkout do
+            // Asaas) ou fatura (`billingType: "UNDEFINED"`: Pix, boleto OU cartão avulso; o rótulo cobre os três).
+            paymentMethod: sub.paymentMethod === "card" ? ("card" as const) : ("invoice" as const),
             // Próxima cobrança: o fim do ciclo gravado acima (`paidSub`, não o vencimento pago + 1 ciclo, que numa
             // fatura antiga paga com atraso seria uma data passada) e o valor dela. Fim já passado, ou cancelamento
             // agendado: sem a linha. Com troca agendada até essa data, vale o valor do plano novo.
@@ -1397,6 +1397,7 @@ export const internalApplyEvent = internalMutation({
           type: "plan_payment_overdue",
           data: {
             reason: "card_refused",
+            paymentMethod: "card",
             ...(trialEnd !== undefined ? { endsAt: brDayOfMs(trialEnd) } : {}),
             ...(payment.value !== undefined ? { amountBrl: formatBrl(payment.value) } : {}),
             ...(due ? { dueDate: due } : {}),

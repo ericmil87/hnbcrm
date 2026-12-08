@@ -10,6 +10,7 @@ import { convexTest, TestConvex } from "convex-test";
 import type { Doc, Id } from "./_generated/dataModel";
 import schema from "./schema";
 import { FakeAsaas, webhookBody, type FakePayment, type FakeSub } from "./lib/asaasCardFake.test-helper";
+import { MANDATORY_FLAGS, PREFERENCE_FLAG } from "./lib/notificationPolicy";
 
 const modules = import.meta.glob("./**/!(*.*.*)*.*s");
 let t: TestConvex<typeof schema>;
@@ -101,6 +102,23 @@ describe("cartão recusado", () => {
     expect((await subOf(s.organizationId))?.cardIssue).toEqual({ paymentId: s.pay.id, at: NOW });
     expect((await orgOf(s.organizationId))?.billing?.status).toBe("active");
     expect((await events()).every((e) => e.status === "processed")).toBe(true);
+  });
+
+  test("recusa é aviso crítico (#159): classe billingCritical, forma cartão no e-mail, recibo do cartão diz cartão", async () => {
+    // A recusa usa o tipo `plan_payment_overdue`: obrigatório no sino e no e-mail, sem link de desativar.
+    expect(PREFERENCE_FLAG.plan_payment_overdue).toBe("billingCritical");
+    expect(MANDATORY_FLAGS.has(PREFERENCE_FLAG.plan_payment_overdue)).toBe(true);
+    const s = await seedCard(active);
+    await send("PAYMENT_CREDIT_CARD_CAPTURE_REFUSED", s.sub, s.pay);
+    const [n] = await overdueNotices(s.organizationId);
+    expect(n.data).toMatchObject({ reason: "card_refused", paymentMethod: "card" });
+    // Pagou depois: o recibo leva a forma da assinatura (cartão), não "fatura".
+    s.pay.status = "CONFIRMED";
+    s.pay.confirmedDate = "2026-12-09";
+    await send("PAYMENT_CONFIRMED", s.sub, s.pay);
+    const receipts = await t.run(async (ctx) => (await ctx.db.query("notifications").withIndex("by_organization", (q) => q.eq("organizationId", s.organizationId)).collect()).filter((x) => x.type === "plan_payment_received"));
+    expect(receipts).toHaveLength(1);
+    expect(receipts[0].data).toMatchObject({ paymentMethod: "card" });
   });
 
   test("PAYMENT_OVERDUE relido depois: active -> past_due como hoje, sem segundo aviso; CONFIRMED limpa", async () => {
