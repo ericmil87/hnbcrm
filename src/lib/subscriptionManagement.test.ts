@@ -163,6 +163,9 @@ describe("cartão recorrente", () => {
     const r = cardRefusedText({ ...card, cardIssueAt: NOW });
     expect(r?.title).toBe("Não conseguimos cobrar o seu cartão");
     expect(r?.body).toMatch(/R\$\s*497,00/);
+    expect(r?.body).toContain("Para trocar o cartão, fale com a gente.");
+    const t = cardRefusedText({ ...card, cardIssueAt: NOW }, { mode: "trial", trialEndsAt: NOW + 3 * DAY });
+    expect(t?.body).toMatch(/Sua conta funciona até \d{2}\/\d{2}\/\d{4} e depois fica em modo só leitura\. Para cadastrar outro cartão, assine de novo em Configurações › Uso e fatura\./);
   });
   it("checkout pendente: confirmando, lento, vencido", () => {
     expect(pendingCheckoutState({ ...base, pendingCheckout: pending }, NOW)).toBe("confirming");

@@ -59,7 +59,7 @@ export function SubscriptionManagementView(p: SubscriptionManagementViewProps) {
   const isCard = p.sub?.paymentMethod === "card";
   const trialCard = p.mode === "trial" ? trialCardText(p.sub, p.trialEndsAt) : null;
   const canRemove = canRemoveCard({ mode: p.mode, sub: p.sub, canManage: p.canManage });
-  const refused = cardRefusedText(p.sub);
+  const refused = cardRefusedText(p.sub, { mode: p.mode, trialEndsAt: p.trialEndsAt });
   if (!next && !cancelText && !changeText && !canCancel && !canRefund && !methodText && !refused) return null;
 
   return (

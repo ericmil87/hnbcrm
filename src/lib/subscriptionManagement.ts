@@ -222,14 +222,23 @@ export function removeCardConfirmText(firstChargeAt: number | null | undefined):
   return `O cartão sai da assinatura e nada é cobrado.${when} Você continua no teste e pode cadastrar outro cartão depois.`;
 }
 
-/** Banner de recusa do cartão (`role="alert"`) enquanto houver `cardIssueAt`. */
-export function cardRefusedText(sub: SubscriptionInfo | null | undefined): { title: string; body: string } | null {
+/**
+ * Banner de recusa do cartão (`role="alert"`) enquanto houver `cardIssueAt`. A cópia segue a do
+ * aviso do servidor: no teste a conta funciona até o fim do teste; org paga fala com a gente.
+ */
+export function cardRefusedText(
+  sub: SubscriptionInfo | null | undefined,
+  opts: { mode?: string; trialEndsAt?: number } = {},
+): { title: string; body: string } | null {
   if (!sub || sub.cardIssueAt == null) return null;
   const amount = sub.nextChargeBrl != null ? ` de ${brl(sub.nextChargeBrl)}` : "";
-  return {
-    title: "Não conseguimos cobrar o seu cartão",
-    body: `A cobrança${amount} foi recusada pelo banco. Sua conta continua funcionando.`,
-  };
+  const charge = `A cobrança${amount} foi recusada pelo banco.`;
+  const worksUntil = opts.mode === "trial" ? effectiveTrialEnd(opts.trialEndsAt, sub.cardGraceUntil) : undefined;
+  const body =
+    worksUntil !== undefined
+      ? `${charge} Sua conta funciona até ${formatDate(worksUntil)} e depois fica em modo só leitura. Para cadastrar outro cartão, assine de novo em Configurações › Uso e fatura.`
+      : `${charge} Sua conta continua funcionando. Para trocar o cartão, fale com a gente.`;
+  return { title: "Não conseguimos cobrar o seu cartão", body };
 }
 
 export type PendingCheckoutState = "confirming" | "slow" | "expired" | null;
