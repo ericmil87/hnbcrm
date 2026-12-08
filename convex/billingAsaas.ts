@@ -1345,6 +1345,8 @@ export const internalApplyEvent = internalMutation({
           planLabel: PLANS[up.plan].label,
           ...(payment.value !== undefined ? { amountBrl: formatBrl(payment.value) } : {}),
           ...(up.kind === "switch" ? { cardSwitch: true } : {}),
+          // Forma da assinatura NOVA (tabela do e-mail do #159): checkout de cartão (`kind`) = cartão.
+          paymentMethod: up.kind !== undefined || sub.paymentMethod === "card" ? ("card" as const) : ("invoice" as const),
         },
         dedupeKey: `plan_payment_received:${payment.id}`,
       });

@@ -231,6 +231,7 @@ describe("trocar a forma de pagamento (switch) — datas D12", () => {
     const ns = await notices(s.organizationId);
     expect(ns.map((n) => n.type)).not.toContain("plan_changed");
     expect(ns.find((n) => n.type === "plan_payment_received")?.title).toBe("Cartão cadastrado: cobrança automática ativa");
+    expect(ns.find((n) => n.type === "plan_payment_received")?.data).toMatchObject({ paymentMethod: "card" });
     expect(noDatePut()).toEqual([]);
   });
 
