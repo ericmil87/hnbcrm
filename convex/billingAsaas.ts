@@ -226,7 +226,7 @@ export const internalSaveCheckout = internalMutation({
   handler: async (ctx, args) => {
     const now = Date.now();
     const member = args.viaOps ? null : await requirePermission(ctx, args.organizationId, "settings", "manage");
-    // Assinou por fatura depois de cadastrar cartão no teste: a carência do cartão deixa de valer.
+    // Carência legada do cartão (campo sem escritor desde 08/12): assinar por fatura a encerra.
     const graceClear = withoutCardGrace((await ctx.db.get(args.organizationId))?.billing);
     await applySubscriptionChange(ctx, {
       organizationId: args.organizationId,
@@ -373,11 +373,12 @@ const linkCandidateValidator = v.object({
 
 /**
  * Vínculo checkout -> assinatura (idempotente; ator sistema, `source:"webhook"`). Desde 08/12 a cobrança é
- * imediata: o vínculo NÃO grava mais `billing.cardGraceUntil` (o campo segue lido, sem escritor). Confere de novo, na transação, com `matchSubscription` (checkout, cartão,
- * ciclo, valor em centavos, viva, sem dono em outra org). Divergente = audit high e nada muda.
+ * imediata: o vínculo NÃO grava `billing.cardGraceUntil` (campo legado, sem escritor desde 08/12).
+ * Confere de novo, na transação, com `matchSubscription` (checkout, cartão, ciclo, valor em centavos,
+ * viva, sem dono em outra org). Divergente = audit high e nada muda.
  * Vinculou: assinatura, cliente criado pelo Asaas, `paymentMethod:"card"` (da releitura), plano
- * pendente; teste válido ganha a carência (D2); a fatura anterior nunca paga sai; eventos que
- * esperavam o vínculo voltam à fila.
+ * pendente; a fatura anterior nunca paga sai; eventos que esperavam o vínculo voltam à fila. O teste
+ * só termina no 1º pagamento confirmado (webhook).
  */
 export const internalLinkCheckoutSubscription = internalMutation({
   args: {
@@ -1426,7 +1427,7 @@ export const internalApplyEvent = internalMutation({
       case "SUBSCRIPTION_INACTIVATED": {
         // Encerrada por nós (cancelamento agendado, reembolso): o app já sabe, não é "problema".
         if (sub.cancelAt !== undefined) return await finish("ignored", "cancelamento pelo app", orgId);
-        // Teste com cartão: a assinatura acabou, a carência do cartão (D2) não vale mais.
+        // Assinatura acabou: a carência legada do cartão (campo sem escritor desde 08/12) não vale mais.
         const graceClear = org.billing?.status === "trial" ? withoutCardGrace(org.billing) : null;
         await applySubscriptionChange(ctx, {
           organizationId: orgId,

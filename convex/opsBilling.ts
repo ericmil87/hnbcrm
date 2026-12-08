@@ -159,7 +159,7 @@ export const internalSetOrgPlan = internalMutation({
       ...(args.trialEndsAt !== undefined ? { trialEndsAt: args.trialEndsAt } : {}),
     } as OrgBillingInput;
     if (args.plan !== "empresa") delete next.units;
-    // Carência do cartão (D2) só vale para o teste que a gerou: sai fora do teste ou se o operador encurta o teste.
+    // Carência legada do cartão (campo sem escritor desde 08/12): sai fora do teste ou se o operador encurta o teste.
     if (next.cardGraceUntil !== undefined) {
       const shortened = args.trialEndsAt !== undefined && org.billing?.trialEndsAt !== undefined && args.trialEndsAt < org.billing.trialEndsAt;
       if (args.status !== "trial" || shortened) delete next.cardGraceUntil;

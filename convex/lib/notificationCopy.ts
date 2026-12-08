@@ -73,7 +73,7 @@ export type CopyInput =
   | { type: "plan_usage_warning"; meter: "ai" | "campaign"; pct: number; month: string }
   | { type: "plan_usage_reached"; meter: "ai" | "campaign"; overageEnabled: boolean }
   | { type: "plan_overage_cap_reached"; capBrl: string }
-  | { type: "trial_ending"; daysLeft: number; endsAt: string; /** Cartão recorrente cadastrado: a 1ª cobrança é no fim do teste. */ cardScheduled?: boolean }
+  | { type: "trial_ending"; daysLeft: number; endsAt: string; /** Cartão vinculado ainda em teste: a cobrança de hoje não concluiu (recusada ou processando). */ cardPending?: boolean }
   | { type: "plan_read_only"; reason?: "trial_ended" | "manual"; endsAt?: string }
   | {
       type: "plan_payment_overdue";
@@ -464,10 +464,10 @@ export function notificationCopy(input: CopyInput, opts: CopyOptions = {}): Noti
         body: `O teto de ${input.capBrl} em excedente do mês acabou: contatos novos recebem rascunho para a equipe enviar.`,
       };
     case "trial_ending":
-      if (input.cardScheduled) {
+      if (input.cardPending) {
         return {
           title: input.daysLeft <= 1 ? "Seu teste termina amanhã" : `Seu teste termina em ${input.daysLeft} dias`,
-          body: `Sua primeira cobrança no cartão é em ${input.endsAt}. Para não ser cobrado, remova o cartão antes em Configurações › Uso e fatura.`,
+          body: `A cobrança no cartão ainda não foi concluída. Seu teste termina em ${input.endsAt}; confira o cartão em Configurações → Plano.`,
         };
       }
       return {

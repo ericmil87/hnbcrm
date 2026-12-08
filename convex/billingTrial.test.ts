@@ -226,7 +226,7 @@ describe("internalOrgActivityReport", () => {
   });
 });
 
-// ── Cartão recorrente (PR 2): teste com cartão cadastrado e a carência `cardGraceUntil` (D2) ──
+// ── Cartão recorrente (PR 2): carência legada `cardGraceUntil` (sem escritor desde 08/12) e aviso do teste com cartão ──
 
 describe("carência legada do cartão (cardGraceUntil: lida, sem escritor desde a cobrança imediata de 08/12)", () => {
   const grace = (endsAt: number): Billing => ({ plan: "profissional", status: "trial", trialEndsAt: endsAt, cardGraceUntil: endsAt + 3 * DAY, updatedAt: 1 });
@@ -252,7 +252,7 @@ describe("carência legada do cartão (cardGraceUntil: lida, sem escritor desde 
     expect((await getOrg(id))?.billing?.status).toBe("read_only");
   });
 
-  test("aviso de fim do teste com cartão cadastrado diz quando é a 1ª cobrança", async () => {
+  test("aviso de fim do teste com cartão vinculado (cobrança de hoje não concluída) manda conferir o cartão", async () => {
     const id = await orgWith({ plan: "profissional", status: "trial", trialEndsAt: NOW + 2.5 * DAY, updatedAt: 1 }, "aviso-cartao");
     await t.run(async (ctx) => {
       const now = Date.now();
@@ -263,8 +263,9 @@ describe("carência legada do cartão (cardGraceUntil: lida, sem escritor desde 
     await t.mutation(internal.billingCron.internalBillingTick, {});
     const n = await t.run(async (ctx) => (await ctx.db.query("notifications").withIndex("by_organization", (q) => q.eq("organizationId", id)).collect()).filter((x) => x.type === "trial_ending"));
     expect(n).toHaveLength(1);
-    expect(n[0].body).toMatch(/primeira cobrança no cartão/);
-    expect(n[0].body).not.toMatch(/modo só leitura/);
+    expect(n[0].body).toMatch(/A cobrança no cartão ainda não foi concluída/);
+    expect(n[0].body).toMatch(/confira o cartão em Configurações → Plano/);
+    expect(n[0].body).not.toMatch(/primeira cobrança|remova o cartão|modo só leitura/);
   });
 
   /** Org em teste com cartão vinculado + membros (admin, agente, admin sem e-mail). */

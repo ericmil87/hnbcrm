@@ -34,7 +34,7 @@ export type MyEntitlements = {
   planId: PlanKey | null;
   planLabel: string | null;
   trialEndsAt?: number;
-  /** Cartão cadastrado no teste: o teste vale até aqui (`max(trialEndsAt, cardGraceUntil)`, D2). */
+  /** Campo legado, sem escritor desde 08/12 (cobrança imediata): só documentos antigos; o teste vale até `max(trialEndsAt, cardGraceUntil)`. */
   cardGraceUntil?: number;
   readOnly: boolean;
   limits: { channels: number | null; attendances: number | null; campaignSends: number | null; aiGroups: number | null } | null;

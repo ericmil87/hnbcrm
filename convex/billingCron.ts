@@ -296,7 +296,8 @@ export const internalBillingTick = internalMutation({
       // Só `trial`. Qualquer outro status (inclusive canceled/past_due/legacy) fica como está.
       if (!billing || billing.status !== "trial" || billing.trialEndsAt === undefined) continue;
 
-      // Fim efetivo do teste = `max(trialEndsAt, cardGraceUntil)` (cartão cadastrado no teste, D2).
+      // Fim efetivo do teste = `max(trialEndsAt, cardGraceUntil)`. `cardGraceUntil` é campo legado,
+      // sem escritor desde 08/12 (cobrança imediata); só documentos antigos o têm.
       const trialEnd = trialEndOf(billing) ?? billing.trialEndsAt;
       if (trialEnd <= now) {
         await setBillingStatus(ctx, {
@@ -316,7 +317,7 @@ export const internalBillingTick = internalMutation({
         continue;
       }
 
-      // Dentro da carência do cartão (o teste "oficial" já acabou): nenhum aviso de fim do teste.
+      // Dentro da carência legada do cartão (o teste "oficial" já acabou): nenhum aviso de fim do teste.
       if (billing.trialEndsAt <= now) continue;
       const daysLeft = Math.ceil((billing.trialEndsAt - now) / DAY_MS);
       const sent = billing.trialNotices ?? [];
@@ -333,16 +334,17 @@ export const internalBillingTick = internalMutation({
         audit: "none",
       });
       const threshold = Math.min(...due);
-      // Cartão já cadastrado: a cópia diz quando é a 1ª cobrança (não "a conta vai travar").
+      // Cartão vinculado ainda em teste: com a cobrança imediata (08/12) só acontece se a cobrança de
+      // hoje foi recusada ou ainda está processando (pagou = `active`). A cópia manda conferir o cartão.
       const trialSub = await ctx.db
         .query("orgSubscriptions")
         .withIndex("by_organization", (q) => q.eq("organizationId", org._id))
         .first();
-      const cardScheduled = trialSub?.paymentMethod === "card" && trialSub.providerSubscriptionId !== undefined;
+      const cardPending = trialSub?.paymentMethod === "card" && trialSub.providerSubscriptionId !== undefined;
       await notifyBillingAdmins(ctx, {
         organizationId: org._id,
         type: "trial_ending",
-        data: { daysLeft: threshold, endsAt: formatDay(billing.trialEndsAt), ...(cardScheduled ? { reason: "card_scheduled" as const } : {}) },
+        data: { daysLeft: threshold, endsAt: formatDay(billing.trialEndsAt), ...(cardPending ? { reason: "card_pending" as const } : {}) },
         dedupeKey: `trial_ending:${org._id}:${billing.trialEndsAt}:${threshold}`,
       });
       noticesSent++;

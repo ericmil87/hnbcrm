@@ -230,7 +230,7 @@ export const getMyEntitlements = query({
     planId: v.union(planKeyValidator, v.null()),
     planLabel: v.union(v.string(), v.null()),
     trialEndsAt: v.optional(v.number()),
-    /** Cartão cadastrado no teste (D2): o teste vale até `max(trialEndsAt, cardGraceUntil)`. */
+    /** Campo legado, sem escritor desde 08/12 (cobrança imediata): só documentos antigos; teste vale até o max. */
     cardGraceUntil: v.optional(v.number()),
     readOnly: v.boolean(),
     limits: v.union(

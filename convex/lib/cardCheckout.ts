@@ -56,7 +56,7 @@ export type CardCheckoutInput = {
   billingEmail: string;
   monthlyBrl: number;
   chargeBrl: number;
-  /** 1ª cobrança (AAAA-MM-DD): fim do teste se ainda vale (D2), senão hoje. */
+  /** 1ª cobrança (AAAA-MM-DD): hoje (cobrança imediata, 08/12), com ou sem teste. */
   nextDueDate: string;
   previousSubscriptionId: string | null;
   /** Checkout de cartão ainda pendente (vai ser substituído): conferido antes, ver `assertPendingNotPaid`. */

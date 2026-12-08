@@ -197,8 +197,8 @@ export const orgBillingValidator = v.object({
   // Avisos de fim de teste já enviados, em dias restantes (7, 3, 1): carimbo idempotente do
   // cron `internalBillingTick` (cada limiar sai no máximo 1 vez).
   trialNotices: v.optional(v.array(v.number())),
-  // Cartão recorrente (PR 2): carência do teste com cartão cadastrado (`trialEndsAt` + 3 dias). O
-  // teste vale até `max(trialEndsAt, cardGraceUntil)`. Gravada só no vínculo do checkout (porta).
+  // Cartão recorrente: campo legado, sem escritor desde 08/12 (cobrança imediata). Documentos antigos
+  // podem tê-lo: o teste vale até `max(trialEndsAt, cardGraceUntil)`; não voltar a gravar.
   cardGraceUntil: v.optional(v.number()),
   updatedAt: v.number(),
 });

@@ -52,7 +52,7 @@ export const CHECKOUT_SUBSCRIPTION_FIELDS: ReadonlySet<string> = new Set([
   "pendingUpgrade",
   "lastProviderSubscriptionId",
   // Cartão recorrente (PR 2): checkout pendente e o que o cliente vê do cartão. `cardIssue` (só o
-  // webhook) e `billing.cardGraceUntil` (só o vínculo) ficam FORA de propósito.
+  // webhook) e `billing.cardGraceUntil` (campo legado, sem escritor desde 08/12) ficam FORA de propósito.
   "paymentMethod",
   "pendingCheckout",
   "pendingCheckoutId",
@@ -61,8 +61,9 @@ export const CHECKOUT_SUBSCRIPTION_FIELDS: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * Segunda (e última) mudança de `billing` que o `checkout` faz: tirar a carência do cartão
- * (`cardGraceUntil`) quando o cliente remove o cartão no teste ou troca para fatura. Nada mais muda.
+ * Segunda (e última) mudança de `billing` que o `checkout` faz: tirar a carência legada do cartão
+ * (`cardGraceUntil`, campo legado, sem escritor desde 08/12) quando o cliente assina por fatura ou
+ * troca a forma de pagamento. Nada mais muda.
  */
 export function isCardGraceClear(before: OrgBilling | null, next: OrgBillingInput): boolean {
   if (!before || before.cardGraceUntil === undefined || next.cardGraceUntil !== undefined) return false;

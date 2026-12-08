@@ -46,8 +46,8 @@ const allModules = (value: boolean): Record<GatedModule, boolean> =>
   Object.fromEntries(GATED_MODULES.map((m) => [m, value])) as Record<GatedModule, boolean>;
 
 /**
- * Fim efetivo do teste: `max(trialEndsAt, cardGraceUntil)`. A carência (`cardGraceUntil`, cartão
- * recorrente D2) só existe quando o cartão foi cadastrado durante o teste; o cron usa a MESMA regra.
+ * Fim efetivo do teste: `max(trialEndsAt, cardGraceUntil)`. `cardGraceUntil` é campo legado, sem
+ * escritor desde 08/12 (cobrança imediata): só documentos antigos o têm. O cron usa a MESMA regra.
  */
 export function trialEndOf(billing: { trialEndsAt?: number; cardGraceUntil?: number } | null | undefined): number | undefined {
   if (!billing || billing.trialEndsAt === undefined) return undefined;
