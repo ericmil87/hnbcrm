@@ -1,3 +1,4 @@
+import { suppressCustomerNoticesOfAct } from "./lib/schedCustomerNoticeOps";
 import { ConvexError, v } from "convex/values";
 import { internalMutation, mutation, query, type MutationCtx } from "./_generated/server";
 import schema from "./schema";
@@ -193,7 +194,13 @@ const resolveActionV = v.union(
 
 /** Resolve um conflito por uma de quatro vias (recurso, remarcar, cancelar, manual com nota). Erro de regra = `sched_rules`. */
 export const resolveConflict = mutation({
-  args: { organizationId: v.id("organizations"), conflictId: v.id("schedConflicts"), action: resolveActionV },
+  args: {
+    organizationId: v.id("organizations"),
+    conflictId: v.id("schedConflicts"),
+    action: resolveActionV,
+    /** Item 8: `false` = não avisar o cliente desta vez (remarcar/cancelar pelo conflito). Ausente = segue a org. */
+    notifyCustomer: v.optional(v.boolean()),
+  },
   returns: v.null(),
   handler: async (ctx, args) => {
     const { actor, now } = await enter(ctx, args.organizationId, false);
@@ -207,6 +214,7 @@ export const resolveConflict = mutation({
     }
     const result = await resolveConflictCore(ctx, { conflict, actor, action: args.action, now });
     if (!result.ok) throwSchedRules(result.violations, result.alternatives);
+    if (args.notifyCustomer === false) await suppressCustomerNoticesOfAct(ctx, { organizationId: args.organizationId, actAt: now, reason: "skipped_by_actor" });
     return null;
   },
 });

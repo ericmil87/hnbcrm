@@ -20,6 +20,7 @@ import {
   undoAppointmentStatusCore,
   undoBookingCore,
 } from "./lib/schedBookingOps";
+import { suppressCustomerNoticesOfAct } from "./lib/schedCustomerNoticeOps";
 
 /**
  * Agenda v2 (A3b): mutations de reserva. Finas: validam permissão, módulo e que todo id é da MESMA
@@ -131,9 +132,19 @@ const bookFields = {
 };
 const companionV = v.object({ guestName: v.string(), resourceIds: v.optional(v.array(v.id("schedResources"))) });
 
+/**
+ * Item 8: "Não avisar desta vez". Ausente = segue a configuração da org (o ato da equipe já enfileirou o aviso nos efeitos);
+ * `false` = o aviso que ESTE ato enfileirou é marcado `skipped_by_actor` na mesma transação. `true` não força nada.
+ */
+const notifyCustomerArg = v.optional(v.boolean());
+
 // ---------------------------------------------------------------------------
 // Auxiliares
 // ---------------------------------------------------------------------------
+
+async function applyNotifyChoice(ctx: MutationCtx, organizationId: Id<"organizations">, now: number, notifyCustomer: boolean | undefined): Promise<void> {
+  if (notifyCustomer === false) await suppressCustomerNoticesOfAct(ctx, { organizationId, actAt: now, reason: "skipped_by_actor" });
+}
 
 function throwRules(failure: BookFailure): never {
   throwSchedRules(failure.violations, failure.alternatives);
@@ -326,6 +337,7 @@ export const rescheduleAppointment = mutation({
     allowResourceFallback: v.optional(v.boolean()),
     force: v.optional(v.array(v.string())),
     idempotencyKey: v.optional(v.string()),
+    notifyCustomer: notifyCustomerArg,
   },
   returns: rescheduleReturnValidator,
   handler: async (ctx, args) => {
@@ -335,6 +347,7 @@ export const rescheduleAppointment = mutation({
     const result = committed(
       await rescheduleAppointmentCore(ctx, { appointment, actor, startTime: args.startTime, resourceIds: args.resourceIds, allowResourceFallback: args.allowResourceFallback, force: args.force, idempotencyKey: args.idempotencyKey, now })
     );
+    await applyNotifyChoice(ctx, args.organizationId, now, args.notifyCustomer);
     return { appointmentId: result.appointmentId };
   },
 });
@@ -346,12 +359,14 @@ export const cancelAppointment = mutation({
     reason: v.optional(v.string()),
     /** Quem cancelou de fato: a equipe (padrão) ou o cliente, avisando a equipe. */
     cancelledBy: v.optional(v.union(v.literal("staff"), v.literal("client"))),
+    notifyCustomer: notifyCustomerArg,
   },
   returns: v.null(),
   handler: async (ctx, args) => {
     const { actor, now } = await enter(ctx, args.organizationId);
     const appointment = await loadAppointmentInOrg(ctx, args.organizationId, args.appointmentId);
     await cancelAppointmentCore(ctx, { appointment, actor, byClass: args.cancelledBy ?? "staff", reason: args.reason, now });
+    await applyNotifyChoice(ctx, args.organizationId, now, args.notifyCustomer);
     return null;
   },
 });
@@ -378,12 +393,13 @@ export const undoBooking = mutation({
 });
 
 export const setAppointmentStatus = mutation({
-  args: { organizationId: v.id("organizations"), appointmentId: v.id("schedAppointments"), to: statusTargetV },
+  args: { organizationId: v.id("organizations"), appointmentId: v.id("schedAppointments"), to: statusTargetV, notifyCustomer: notifyCustomerArg },
   returns: v.null(),
   handler: async (ctx, args) => {
     const { actor, now } = await enter(ctx, args.organizationId);
     const appointment = await loadAppointmentInOrg(ctx, args.organizationId, args.appointmentId);
     await setAppointmentStatusCore(ctx, { appointment, actor, to: args.to, now });
+    await applyNotifyChoice(ctx, args.organizationId, now, args.notifyCustomer);
     return null;
   },
 });
@@ -474,15 +490,18 @@ export const internalRescheduleAppointment = internalMutation({
     allowResourceFallback: v.optional(v.boolean()),
     force: v.optional(v.array(v.string())),
     idempotencyKey: v.optional(v.string()),
+    notifyCustomer: notifyCustomerArg,
   },
   returns: bookResultValidator,
   handler: async (ctx, args) => {
     const { actor, now } = await enterInternal(ctx, args.organizationId, args.actor);
     const appointment = await loadAppointmentInOrg(ctx, args.organizationId, args.appointmentId);
     await assertEntitiesInOrg(ctx, args.organizationId, { resourceIds: args.resourceIds });
-    return flatten(
+    const result = flatten(
       await rescheduleAppointmentCore(ctx, { appointment, actor, startTime: args.startTime, resourceIds: args.resourceIds, allowResourceFallback: args.allowResourceFallback, force: args.force, idempotencyKey: args.idempotencyKey, now })
     );
+    await applyNotifyChoice(ctx, args.organizationId, now, args.notifyCustomer);
+    return result;
   },
 });
 
@@ -495,6 +514,7 @@ export const internalCancelAppointment = internalMutation({
     reason: v.optional(v.string()),
     /** Recusar proposta (REST `action: reject`): só vale se o agendamento está neste status; outro = recusa clara, nada gravado. */
     expectStatus: v.optional(v.literal("pending_approval")),
+    notifyCustomer: notifyCustomerArg,
   },
   returns: cancelResultValidator,
   handler: async (ctx, args) => {
@@ -503,17 +523,20 @@ export const internalCancelAppointment = internalMutation({
     if (args.expectStatus !== undefined && appointment.status !== args.expectStatus) {
       throw new ConvexError("Este agendamento não é uma proposta pendente; use cancelar.");
     }
-    return await cancelAppointmentCore(ctx, { appointment, actor, byClass: args.byClass, reason: args.reason, now });
+    const result = await cancelAppointmentCore(ctx, { appointment, actor, byClass: args.byClass, reason: args.reason, now });
+    await applyNotifyChoice(ctx, args.organizationId, now, args.notifyCustomer);
+    return result;
   },
 });
 
 export const internalSetAppointmentStatus = internalMutation({
-  args: { organizationId: v.id("organizations"), appointmentId: v.id("schedAppointments"), actor: actorArgV, to: statusTargetV },
+  args: { organizationId: v.id("organizations"), appointmentId: v.id("schedAppointments"), actor: actorArgV, to: statusTargetV, notifyCustomer: notifyCustomerArg },
   returns: v.null(),
   handler: async (ctx, args) => {
     const { actor, now } = await enterInternal(ctx, args.organizationId, args.actor);
     const appointment = await loadAppointmentInOrg(ctx, args.organizationId, args.appointmentId);
     await setAppointmentStatusCore(ctx, { appointment, actor, to: args.to, now });
+    await applyNotifyChoice(ctx, args.organizationId, now, args.notifyCustomer);
     return null;
   },
 });

@@ -3703,6 +3703,13 @@ function schedIdemKey(request: Request, body: Record<string, unknown>) {
  * que manda `resourceIds`). Ausente: com `resourceIds` (ou na remarcação, que parte dos recursos atuais) vale `false`;
  * `true` só por pedido explícito (plano alternativo do mesmo início). Sem `resourceIds` ao marcar, a porta escolhe.
  */
+/** Item 8: `notifyCustomer` opcional (booleano). Ausente = segue a configuração da org; `false` = não avisar o cliente desta vez. */
+function schedNotifyFlag(raw: unknown): { ok: true; value: boolean | undefined } | { ok: false } {
+  if (raw === undefined || raw === null) return { ok: true, value: undefined };
+  return typeof raw === "boolean" ? { ok: true, value: raw } : { ok: false };
+}
+const NOTIFY_FLAG_ERROR = "notifyCustomer deve ser booleano";
+
 function schedFallbackFlag(raw: unknown, pinnedByDefault: boolean): { ok: true; value: boolean | undefined } | { ok: false } {
   if (raw === undefined || raw === null) return { ok: true, value: pinnedByDefault ? false : undefined };
   if (typeof raw !== "boolean") return { ok: false };
@@ -4085,6 +4092,8 @@ http.route({
       if (force === null) return errorResponse("force inválido (lista de códigos de aviso)", 400);
       const fallback = schedFallbackFlag(body.allowResourceFallback, true);
       if (!fallback.ok) return errorResponse("allowResourceFallback deve ser booleano", 400);
+      const notify = schedNotifyFlag(body.notifyCustomer);
+      if (!notify.ok) return errorResponse(NOTIFY_FLAG_ERROR, 400);
       const rawKey = request.headers.get("Idempotency-Key") ?? body.requestId;
       const key = rawKey === undefined || rawKey === null ? undefined : schedIdemKey(request, body);
       if (key && !key.ok) return errorResponse(key.error, 400);
@@ -4097,6 +4106,7 @@ http.route({
         ...(fallback.value !== undefined ? { allowResourceFallback: fallback.value } : {}),
         ...(force ? { force } : {}),
         ...(key && key.ok ? { idempotencyKey: key.key } : {}),
+        ...(notify.value !== undefined ? { notifyCustomer: notify.value } : {}),
       });
       return await schedOutcome(ctx, auth.organizationId, result, () => jsonResponse(schedBookedBody(result)));
     } catch (error) {
@@ -4123,11 +4133,14 @@ http.route({
       if (body.cancelledBy !== undefined && body.cancelledBy !== "staff" && body.cancelledBy !== "client") {
         return errorResponse("cancelledBy deve ser staff ou client", 400);
       }
+      const notify = schedNotifyFlag(body.notifyCustomer);
+      if (!notify.ok) return errorResponse(NOTIFY_FLAG_ERROR, 400);
       const result = await ctx.runMutation(internal.schedulingMutations.internalCancelAppointment, {
         organizationId: auth.organizationId,
         appointmentId,
         actor: schedActor(auth),
         byClass: body.cancelledBy === "client" ? "client" : "staff",
+        ...(notify.value !== undefined ? { notifyCustomer: notify.value } : {}),
         ...(cleanBodyText(body.reason, 200) ? { reason: cleanBodyText(body.reason, 200) } : {}),
       });
       return jsonResponse({ success: true, lateCancel: result.lateCancel });
@@ -4152,12 +4165,16 @@ http.route({
       if (!body) return errorResponse("Corpo JSON inválido", 400);
       const appointmentId = schedId<SchedAppointmentId>(body.appointmentId);
       if (!appointmentId) return errorResponse("appointmentId inválido ou ausente", 400);
+      const notify = schedNotifyFlag(body.notifyCustomer);
+      if (!notify.ok) return errorResponse(NOTIFY_FLAG_ERROR, 400);
+      const notifyArg = notify.value !== undefined ? { notifyCustomer: notify.value } : {};
       if (body.action === "reject") {
         const cancelled = await ctx.runMutation(internal.schedulingMutations.internalCancelAppointment, {
           organizationId: auth.organizationId,
           appointmentId,
           actor: schedActor(auth),
           byClass: "staff",
+          ...notifyArg,
           // recusar só vale para proposta pendente: outro status = erro claro (use /appointments/cancel)
           expectStatus: "pending_approval",
           ...(cleanBodyText(body.reason, 200) ? { reason: cleanBodyText(body.reason, 200) } : {}),
@@ -4173,6 +4190,7 @@ http.route({
         appointmentId,
         actor: schedActor(auth),
         to: to as (typeof SCHED_STATUS_TARGETS)[number],
+        ...notifyArg,
       });
       return jsonResponse({ success: true });
     } catch (error) {
@@ -4407,7 +4425,9 @@ http.route({
       } else {
         return errorResponse("action.type deve ser resource, reschedule, cancel ou manual", 400);
       }
-      await ctx.runMutation(internal.schedulingRest.internalResolveConflict, { ...schedKey(auth), conflictId, action });
+      const notify = schedNotifyFlag(body.notifyCustomer);
+      if (!notify.ok) return errorResponse(NOTIFY_FLAG_ERROR, 400);
+      await ctx.runMutation(internal.schedulingRest.internalResolveConflict, { ...schedKey(auth), conflictId, action, ...(notify.value !== undefined ? { notifyCustomer: notify.value } : {}) });
       return jsonResponse({ success: true });
     } catch (error) {
       return await schedError(ctx, orgId, error);

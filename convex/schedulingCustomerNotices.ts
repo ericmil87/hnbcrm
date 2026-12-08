@@ -1,0 +1,137 @@
+/**
+ * Agenda v2 — aviso ao CLIENTE quando a equipe remarca, cancela, aprova ou recusa (item 8). Funções finas; a regra mora em
+ * `lib/schedCustomerNotice.ts` (puro: eventos, motivos, texto), `lib/schedCustomerNoticeQueue.ts` (gancho do ato, fila) e
+ * `lib/schedCustomerNoticeOps.ts` (canal apto, envio idempotente, "não avisar desta vez").
+ * Docs: docs/architecture/agenda.md ("Aviso ao cliente quando a equipe muda o horário").
+ */
+import { v } from "convex/values";
+import { internalMutation, query } from "./_generated/server";
+import {
+  buildCustomerNoticeText,
+  CUSTOMER_NOTICE_REASON_LABEL,
+  customerNoticeEventValidator,
+  customerNoticeSkipReasonValidator,
+} from "./lib/schedCustomerNotice";
+import { deliverCustomerNoticeCore, eventForAction, planCustomerNotice } from "./lib/schedCustomerNoticeOps";
+import { canSeeAppointment, isSchedulingOn, personResourceIdsOf, resolveAgendaReader } from "./lib/schedRead";
+import { addLocalDays, assertValidTimezone, atLocalMinutes, localDateOf } from "./lib/schedTime";
+
+/** Envio agendado pelo ato (`enqueueAgendaCustomerMessage`). Idempotente: só a linha `pending` envia. */
+export const internalDeliver = internalMutation({
+  args: { noticeId: v.id("schedCustomerNotices") },
+  returns: v.union(v.literal("sent"), v.literal("skipped"), v.literal("noop")),
+  handler: async (ctx, args) => {
+    return await deliverCustomerNoticeCore(ctx, args.noticeId, Date.now());
+  },
+});
+
+const channelLabelV = v.union(v.literal("WhatsApp"), v.literal("Instagram"), v.literal("Messenger"));
+
+export const customerNoticePlanValidator = v.object({
+  willNotify: v.boolean(),
+  channel: v.optional(channelLabelV),
+  reason: v.optional(customerNoticeSkipReasonValidator),
+  /** Frase PT-BR do motivo ("o contato está marcado como não cliente"). */
+  reasonLabel: v.optional(v.string()),
+});
+
+/**
+ * "O cliente seria avisado?" para a folha de remarcar/cancelar/aprovar/recusar. `null` sem `agenda: edit`, módulo
+ * desligado ou agendamento que o leitor não vê. `now` vem da tela (query sem relógio).
+ */
+export const getCustomerNoticePlan = query({
+  args: {
+    organizationId: v.id("organizations"),
+    appointmentId: v.id("schedAppointments"),
+    action: v.union(v.literal("reschedule"), v.literal("cancel"), v.literal("approve"), v.literal("decline")),
+    now: v.number(),
+  },
+  returns: v.union(v.null(), customerNoticePlanValidator),
+  handler: async (ctx, args) => {
+    const reader = await resolveAgendaReader(ctx, args.organizationId, "edit");
+    if (!reader || !(await isSchedulingOn(ctx, args.organizationId))) return null;
+    const a = await ctx.db.get(args.appointmentId);
+    if (!a || a.organizationId !== args.organizationId) return null;
+    if (!canSeeAppointment(reader, a, await personResourceIdsOf(ctx, reader.member._id))) return null;
+    const plan = await planCustomerNotice(ctx, { appointment: a, event: eventForAction(args.action, a.status), now: args.now });
+    return { ...plan, ...(plan.reason ? { reasonLabel: CUSTOMER_NOTICE_REASON_LABEL[plan.reason] } : {}) };
+  },
+});
+
+export const noticePreviewValidator = v.object({
+  serviceName: v.string(),
+  rescheduled: v.string(),
+  cancelled: v.string(),
+  approved: v.string(),
+  declined: v.string(),
+});
+
+/**
+ * Pré-visualização EXATA do que o cliente recebe (o mesmo `buildCustomerNoticeText` do envio), com um serviço da org e
+ * horários de exemplo (amanhã 10:00 → depois de amanhã 14:00, no fuso da org). Só `agenda: manage`.
+ */
+export const previewNoticeTexts = query({
+  args: { organizationId: v.id("organizations"), now: v.number() },
+  returns: v.union(v.null(), noticePreviewValidator),
+  handler: async (ctx, args) => {
+    const reader = await resolveAgendaReader(ctx, args.organizationId, "manage");
+    if (!reader) return null;
+    const org = await ctx.db.get(args.organizationId);
+    if (!org) return null;
+    const tz = assertValidTimezone(org.settings.timezone);
+    const services = await ctx.db
+      .query("schedServices")
+      .withIndex("by_organization", (q) => q.eq("organizationId", args.organizationId))
+      .take(50);
+    const serviceName = services.filter((s) => s.active).sort((x, y) => x.sortOrder - y.sortOrder)[0]?.name ?? "Atendimento";
+    const today = localDateOf(args.now, tz);
+    const from = atLocalMinutes(addLocalDays(today, 1), 600, tz);
+    const to = atLocalMinutes(addLocalDays(today, 2), 840, tz);
+    const base = { serviceName, now: args.now, tz };
+    return {
+      serviceName,
+      rescheduled: buildCustomerNoticeText({ ...base, event: "rescheduled", startTime: to, previousStartTime: from }),
+      cancelled: buildCustomerNoticeText({ ...base, event: "cancelled", startTime: from }),
+      approved: buildCustomerNoticeText({ ...base, event: "approved", startTime: from }),
+      declined: buildCustomerNoticeText({ ...base, event: "declined", startTime: from }),
+    };
+  },
+});
+
+export const noticeRowValidator = v.object({
+  event: customerNoticeEventValidator,
+  status: v.union(v.literal("pending"), v.literal("sent"), v.literal("skipped")),
+  reason: v.optional(customerNoticeSkipReasonValidator),
+  reasonLabel: v.optional(v.string()),
+  channel: v.optional(v.string()),
+  createdAt: v.number(),
+  decidedAt: v.optional(v.number()),
+});
+
+/** Avisos do agendamento (painel: "Cliente avisado pelo WhatsApp" / "Cliente não avisado: …"). Até 5, mais recentes primeiro. */
+export const listForAppointment = query({
+  args: { organizationId: v.id("organizations"), appointmentId: v.id("schedAppointments") },
+  returns: v.array(noticeRowValidator),
+  handler: async (ctx, args) => {
+    const reader = await resolveAgendaReader(ctx, args.organizationId, "view_own");
+    if (!reader || !(await isSchedulingOn(ctx, args.organizationId))) return [];
+    const a = await ctx.db.get(args.appointmentId);
+    if (!a || a.organizationId !== args.organizationId) return [];
+    if (!canSeeAppointment(reader, a, await personResourceIdsOf(ctx, reader.member._id))) return [];
+    const rows = await ctx.db
+      .query("schedCustomerNotices")
+      .withIndex("by_appointment", (q) => q.eq("appointmentId", args.appointmentId))
+      .order("desc")
+      .take(5);
+    return rows
+      .filter((r) => r.organizationId === args.organizationId)
+      .map((r) => ({
+        event: r.event,
+        status: r.status,
+        ...(r.reason ? { reason: r.reason, reasonLabel: CUSTOMER_NOTICE_REASON_LABEL[r.reason] } : {}),
+        ...(r.channel ? { channel: r.channel } : {}),
+        createdAt: r.createdAt,
+        ...(r.decidedAt !== undefined ? { decidedAt: r.decidedAt } : {}),
+      }));
+  },
+});

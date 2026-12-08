@@ -44,7 +44,7 @@ import {
 } from "./schedCustomerNotice";
 import { recordCustomerNoticeAudit } from "./schedCustomerNoticeQueue";
 import { readAppointmentsStartingBetween } from "./schedRead";
-import { orgTimezone } from "./schedTime";
+import { assertValidTimezone } from "./schedTime";
 import { scheduleWebhookEvent } from "./webhookDispatch";
 import { isAutomatedSendBlocked, isOptedOutAnySpelling } from "./whatsappCheck";
 
@@ -219,6 +219,8 @@ async function markSkipped(ctx: MutationCtx, row: Doc<"schedCustomerNotices">, r
     sent: false,
     reason,
     ...(conversationId ? { conversationId } : {}),
+    // "Não avisar desta vez" é escolha de quem agiu: a auditoria leva o membro.
+    ...(reason === "skipped_by_actor" && row.actorMemberId ? { actorMemberId: row.actorMemberId } : {}),
     now,
   });
 }
@@ -259,7 +261,7 @@ export async function deliverCustomerNoticeCore(
   const ch = await resolveCustomerChannel(ctx, { org, contactId: titular.contactId, conversationId: titular.conversationId, now });
   if (!ch.ok) return await skip(ch.reason);
 
-  const tz = orgTimezone(org);
+  const tz = assertValidTimezone(org.settings.timezone);
   const previousStartTime = row.previousStartTime ?? previous?.startTime;
   const previousState: "scheduled" | "pending" | "gone" | undefined =
     row.event === "declined" && row.proposal
