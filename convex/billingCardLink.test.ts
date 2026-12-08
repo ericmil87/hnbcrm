@@ -279,6 +279,16 @@ describe("vínculo confere tudo na releitura", () => {
     expect(after).toMatchObject({ providerSubscriptionId: sub.id, lastProviderSubscriptionId: "sub_fake_invoice_old", paymentMethod: "card" });
     expect((await invoices(s.organizationId)).find((i) => i.providerPaymentId === "pay_fake_old")?.status).toBe("canceled");
     expect(asaas.calls.some((c) => c.method === "DELETE" && c.path === "/subscriptions/sub_fake_invoice_old")).toBe(true);
+    // O SUBSCRIPTION_DELETED tardio da antiga (outro cliente: o nosso da fatura) só registra, sem "cliente divergente".
+    const old = asaas.addCardSubscription({ id: "sub_fake_invoice_old", checkoutSession: null, value: 497, nextDueDate: "2026-12-27", billingType: "UNDEFINED", customer: "cus_fake_invoice", externalReference: s.organizationId });
+    old.deleted = true;
+    old.status = "INACTIVE";
+    await sendSubscription("SUBSCRIPTION_DELETED", old);
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    const ev = (await events()).find((e) => e.event === "SUBSCRIPTION_DELETED");
+    expect(ev).toMatchObject({ status: "processed", error: "assinatura encerrada pelo app" });
+    expect((await audits(s.organizationId)).some((a) => /cliente do pagamento diverge/.test(a.description ?? ""))).toBe(false);
+    expect((await subOf(s.organizationId))?.providerSubscriptionId).toBe(sub.id);
   });
 });
 

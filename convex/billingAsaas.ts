@@ -1131,7 +1131,9 @@ export const internalApplyEvent = internalMutation({
       return await finish("failed", "organização divergente", orgId);
     }
     const customer = payment?.customer ?? subscription?.customer ?? null;
-    if (customer && sub.providerCustomerId && customer !== sub.providerCustomerId) {
+    // Assinatura antiga apagada pelo app (`viaLast`) pode ser de outro cliente: a fatura trocada por cartão
+    // tinha o nosso cliente; o cartão, o cliente que o Asaas criou no checkout.
+    if (customer && sub.providerCustomerId && customer !== sub.providerCustomerId && !viaLast) {
       await auditWebhook(ctx, orgId, ev.event, "cliente do pagamento diverge do cadastrado", "high", now);
       return await finish("failed", "cliente divergente", orgId);
     }
