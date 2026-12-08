@@ -152,6 +152,7 @@ export function BillingPanel({ organizationId }: { organizationId: Id<"organizat
       now={now}
       refundAmountBrl={firstPaidAmountBrl(invoices)}
       trialEndsAt={entitlements.trialEndsAt}
+      refunded={invoices?.some((i) => i.status === "refunded") === true}
     />
   ) : null;
 
@@ -164,7 +165,7 @@ export function BillingPanel({ organizationId }: { organizationId: Id<"organizat
       history={history}
       now={now}
       openInvoiceUrl={openInvoiceUrl(invoices)}
-      banner={entitlements ? <PendingCheckoutBanner organizationId={organizationId} sub={entitlements.subscription} now={now} onRetry={() => setRetryToken((n) => n + 1)} /> : null}
+      banner={entitlements ? <PendingCheckoutBanner mode={entitlements.mode} organizationId={organizationId} sub={entitlements.subscription} now={now} onRetry={() => setRetryToken((n) => n + 1)} /> : null}
       management={management}
       billingDetails={canManage && entitlements?.subscription?.hasSubscription === true ? <BillingDetailsCard organizationId={organizationId} /> : null}
       planAction={planAction}

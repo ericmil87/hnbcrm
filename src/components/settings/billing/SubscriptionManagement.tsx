@@ -17,10 +17,11 @@ interface SubscriptionManagementProps {
   /** Valor da 1ª fatura paga (texto do reembolso). */
   refundAmountBrl: number | null;
   trialEndsAt?: number;
+  refunded?: boolean;
 }
 
 /** Cancelar, reativar, desfazer troca agendada e pedir reembolso (actions do servidor). */
-export function SubscriptionManagement({ organizationId, sub, mode, canManage, now, refundAmountBrl, trialEndsAt }: SubscriptionManagementProps) {
+export function SubscriptionManagement({ organizationId, sub, mode, canManage, now, refundAmountBrl, trialEndsAt, refunded }: SubscriptionManagementProps) {
   const cancelSubscription = useAction(api.billing.cancelSubscription);
   const reactivateSubscription = useAction(api.billing.reactivateSubscription);
   const cancelScheduledChange = useAction(api.billing.cancelScheduledChange);
@@ -56,6 +57,7 @@ export function SubscriptionManagement({ organizationId, sub, mode, canManage, n
       now={now}
       refundAmountBrl={refundAmountBrl}
       trialEndsAt={trialEndsAt}
+      refunded={refunded}
       busy={busy}
       confirm={confirm}
       onAsk={setConfirm}

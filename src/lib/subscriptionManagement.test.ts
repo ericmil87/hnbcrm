@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
+import { formatDate, formatDayUtc } from "./format";
 import {
   cardLabel,
+  endedSubscriptionText,
   cardRefusedText,
   checkoutBannerView,
   effectiveTrialEnd,
@@ -222,5 +224,24 @@ describe("cartão recorrente", () => {
     expect(methodChangeInFlight({ ...base, pendingCheckout: pending }, NOW + 2 * 3600_000)).toBe(false);
     expect(methodChangeInFlight(base, NOW)).toBe(false);
     expect(METHOD_CHANGE_HINT).toBe("Conclua ou cancele a troca da forma de pagamento antes de trocar de plano.");
+  });
+  it("datas-dia do Asaas em UTC: não adianta um dia no fuso do Brasil", () => {
+    const day = Date.UTC(2026, 11, 8); // 08/12/2026 00:00 UTC
+    expect(nextChargeText({ ...base, nextChargeBrl: 497, nextChargeAt: day })).toContain("08/12/2026");
+    expect(cancelScheduledText({ ...base, cancelAt: day })).toContain("08/12/2026");
+    expect(scheduledChangeText({ ...base, scheduledChange: { plan: "escala", cycle: "monthly", effectiveAt: day } })).toContain("08/12/2026");
+    expect(cancelConfirmText(day, undefined)).toContain("08/12/2026");
+    // o formatador local de Recife mostraria o dia anterior
+    expect(formatDate(day, { timeZone: "America/Recife" })).toBe("07/12/2026");
+    expect(formatDayUtc(day)).toBe("08/12/2026");
+  });
+  it("com o plano pago já ativo, o aviso 'pagamento recebido' some", () => {
+    expect(checkoutBannerView({ returned: "ok", sub: card, now: NOW, mode: "trial" })?.kind).toBe("linked");
+    expect(checkoutBannerView({ returned: "ok", sub: card, now: NOW, mode: "active" })).toBeNull();
+    expect(checkoutBannerView({ returned: "ok", sub: card, now: NOW, mode: "past_due" })).toBeNull();
+  });
+  it("org encerrada: só o estado final", () => {
+    expect(endedSubscriptionText(true)).toBe("Assinatura encerrada e reembolsada.");
+    expect(endedSubscriptionText(false)).toBe("Assinatura encerrada.");
   });
 });

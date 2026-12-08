@@ -57,7 +57,7 @@ function OpenInvoiceButton({ url }: { url: string }) {
 }
 
 export function PlanSummaryCard({ entitlements, now, action, openInvoiceUrl = null, management = null }: PlanSummaryCardProps) {
-  const rawPayment = paymentNotice(entitlements.subscription);
+  const rawPayment = paymentNotice(entitlements.subscription, entitlements.mode);
   // Em atraso o aviso do status já cobre; não repete.
   const payment = rawPayment && entitlements.mode === "past_due" && rawPayment.tone === "error" ? null : rawPayment;
   const info = statusInfo(entitlements.mode);

@@ -401,6 +401,8 @@ export function CheckoutModalView(p: CheckoutModalViewProps) {
               Você vai para a página segura do Asaas para informar o cartão. Os dados do cartão não passam pelo HNBCRM. A cobrança se repete
               todo {p.form.cycle === "yearly" ? "ano" : "mês"} até você cancelar em Configurações › Uso e fatura.
             </p>
+          ) : change?.paymentMethod === "card" ? (
+            <p className="text-caption text-text-muted">A cobrança é feita no cartão cadastrado.</p>
           ) : (
             <p className="text-caption text-text-muted">{PAYMENT_NOTE}</p>
           )}

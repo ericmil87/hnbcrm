@@ -7,6 +7,7 @@ import {
   canChangeCard,
   canSwitchToCard,
   changeCardConfirmText,
+  endedSubscriptionText,
   isCardSubscription,
   reactivateCardText,
   switchToCardConfirmText,
@@ -40,6 +41,8 @@ export interface SubscriptionManagementViewProps {
   onUndoChange: () => void;
   /** Fim do teste (`trialEndsAt`), para a cópia da recusa. */
   trialEndsAt?: number;
+  /** A assinatura encerrada teve reembolso (fatura reembolsada). */
+  refunded?: boolean;
 }
 
 const linkButton =
@@ -47,6 +50,9 @@ const linkButton =
 
 /** Próxima cobrança, cancelamento/mudança agendados e ações da assinatura (cartão "Plano atual"). */
 export function SubscriptionManagementView(p: SubscriptionManagementViewProps) {
+  if (p.mode === "canceled") {
+    return <p className="text-sm text-text-primary">{endedSubscriptionText(p.refunded === true)}</p>;
+  }
   const next = nextChargeText(p.sub);
   const cancelText = cancelScheduledText(p.sub);
   const changeText = scheduledChangeText(p.sub);

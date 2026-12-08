@@ -185,6 +185,17 @@ describe("InvoicesCardView", () => {
   });
 });
 
+describe("CheckoutModalView troca de plano no cartão", () => {
+  it("rodapé fala do cartão cadastrado, não de Pix ou boleto", () => {
+    const change = { currentPlan: "essencial" as const, currentCycle: "monthly" as const, effectiveAt: null, selectedKind: "upgrade" as const, paymentMethod: "card" as const };
+    const { rerender } = render(<CheckoutModalView {...props({ change })} />);
+    expect(screen.getByText("A cobrança é feita no cartão cadastrado.")).toBeTruthy();
+    expect(screen.queryByText(/Pix, boleto ou cartão/)).toBeNull();
+    rerender(<CheckoutModalView {...props({ change: { ...change, paymentMethod: "invoice" } })} />);
+    expect(screen.getByText(/Pix, boleto ou cartão/)).toBeTruthy();
+  });
+});
+
 describe("CheckoutModalView com cartão", () => {
   const cardProps = (over: Partial<CheckoutModalViewProps> = {}) =>
     props({ methods: { card: true, invoice: true }, firstChargeOn: "2026-12-14", inTrial: true, ...over });

@@ -307,8 +307,11 @@ export interface SubscriptionLike {
 /** Aviso do estado do pagamento da assinatura (ou `null` quando está tudo certo). */
 export function paymentNotice(
   sub: SubscriptionLike | null | undefined,
+  mode?: string,
 ): { tone: "warning" | "error"; text: string } | null {
   if (!sub) return null;
+  // Assinatura encerrada: não há 1ª fatura a aguardar nem fatura em atraso a pagar.
+  if (mode === "canceled") return null;
   if (sub.paymentStatus === "pending") {
     return {
       tone: "warning",

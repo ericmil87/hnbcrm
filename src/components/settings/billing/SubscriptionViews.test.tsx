@@ -36,6 +36,21 @@ function mgmt(over: Partial<SubscriptionManagementViewProps> = {}): Subscription
   };
 }
 
+describe("SubscriptionManagementView: org encerrada", () => {
+  it("só o estado final, sem Reativar, cancelamento agendado nem ações", () => {
+    const s = sub({ cancelAt: NOW - DAY, nextChargeBrl: 497, nextChargeAt: NOW + DAY });
+    render(<SubscriptionManagementView {...mgmt({ sub: s, mode: "canceled", refunded: true })} />);
+    expect(screen.getByText("Assinatura encerrada e reembolsada.")).toBeTruthy();
+    expect(screen.queryByText(/Cancelamento agendado/)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Reativar" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Cancelar assinatura" })).toBeNull();
+  });
+  it("encerrada sem reembolso", () => {
+    render(<SubscriptionManagementView {...mgmt({ mode: "canceled" })} />);
+    expect(screen.getByText("Assinatura encerrada.")).toBeTruthy();
+  });
+});
+
 describe("SubscriptionManagementView: cartão", () => {
   const cardSub = sub({ paymentMethod: "card", card: { brand: "visa", last4: "4242" }, nextChargeBrl: 497, nextChargeAt: NOW + 7 * DAY });
 

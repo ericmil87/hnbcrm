@@ -4,7 +4,7 @@ import { FileText } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { SectionCard } from "@/components/ui/SectionCard";
 import { invoiceStatusLabel, invoiceStatusTone, type InvoiceStatus } from "@/lib/checkoutForm";
-import { formatDate, formatMoney } from "@/lib/format";
+import { formatDayUtc, formatMoney } from "@/lib/format";
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 
@@ -37,7 +37,7 @@ export function InvoicesCardView({ invoices }: { invoices: InvoiceRow[] | undefi
             <li key={inv.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-3">
               <div className="min-w-0">
                 <p className="truncate text-sm text-text-primary">{inv.description}</p>
-                <p className="text-caption tabular-nums text-text-muted">Vencimento {formatDate(inv.dueDate)}</p>
+                <p className="text-caption tabular-nums text-text-muted">Vencimento {formatDayUtc(inv.dueDate)}</p>
               </div>
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                 <span className="text-sm font-medium tabular-nums text-text-primary">{formatMoney(inv.amountCents / 100)}</span>

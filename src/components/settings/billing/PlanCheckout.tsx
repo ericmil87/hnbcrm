@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useAction, useQuery } from "convex/react";
 import { toast } from "sonner";
-import { formatDate } from "@/lib/format";
+import { formatDayUtc } from "@/lib/format";
 import { METHOD_CHANGE_HINT, type SubscriptionCycle } from "@/lib/subscriptionManagement";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { Button, buttonClassName } from "@/components/ui/Button";
@@ -151,7 +151,7 @@ export function PlanCheckout({ organizationId, mode, hasSubscription, planLabel,
           groupsAddon: form.plan === "essencial" && form.groupsAddon ? true : undefined,
         });
         if (out.kind === "downgrade") {
-          toast.success(out.effectiveAt != null ? `Troca agendada para ${formatDate(out.effectiveAt)}` : "Troca agendada");
+          toast.success(out.effectiveAt != null ? `Troca agendada para ${formatDayUtc(out.effectiveAt)}` : "Troca agendada");
           close();
         } else if (out.checkoutUrl) {
           // Upgrade no cartão: página segura do Asaas na mesma aba; o link fica no modal se falhar.
@@ -235,7 +235,7 @@ export function PlanCheckout({ organizationId, mode, hasSubscription, planLabel,
             setOpen(true);
           }}
         >
-          {changeMode ? "Trocar plano" : checkoutButtonLabel(hasSubscription)}
+          {changeMode ? "Trocar plano" : mode === "canceled" ? "Assinar de novo" : checkoutButtonLabel(hasSubscription)}
         </Button>
         {!canManage && <p className="text-caption text-text-muted">Peça a um administrador para assinar.</p>}
         {canManage && changeMode && methodChangePending && !canceling && <p className="text-caption text-text-muted">{METHOD_CHANGE_HINT}</p>}

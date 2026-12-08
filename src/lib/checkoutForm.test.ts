@@ -192,6 +192,9 @@ describe("estados e rótulos", () => {
   it("aviso do pagamento da assinatura", () => {
     expect(paymentNotice({ paymentStatus: "pending", hasSubscription: true })?.text).toContain("Aguardando o pagamento da 1ª fatura");
     expect(paymentNotice({ paymentStatus: "overdue", hasSubscription: true })?.tone).toBe("error");
+    // org encerrada: sem "aguardando a 1ª fatura" nem "em atraso"
+    expect(paymentNotice({ paymentStatus: "pending", hasSubscription: true }, "canceled")).toBeNull();
+    expect(paymentNotice({ paymentStatus: "overdue", hasSubscription: true }, "canceled")).toBeNull();
     expect(paymentNotice({ paymentStatus: "ok", hasSubscription: true })).toBeNull();
     expect(paymentNotice(undefined)).toBeNull();
   });

@@ -6,7 +6,7 @@
  */
 import { annualMonthlyBrl, monthlyPriceBrl } from "../../convex/lib/billingMath";
 import { PLANS, type PlanKey } from "../../convex/lib/plans";
-import { formatDate, formatMoney } from "./format";
+import { formatDate, formatDayUtc, formatMoney } from "./format";
 import { onlyDigits } from "../../convex/lib/brDocument";
 
 export type SubscriptionCycle = "monthly" | "yearly" | "quarterly";
@@ -53,18 +53,18 @@ const brl = (v: number) => formatMoney(v);
 export function nextChargeText(sub: SubscriptionInfo | null | undefined): string | null {
   if (!sub?.hasSubscription || sub.cancelAt) return null;
   if (sub.nextChargeBrl == null || sub.nextChargeAt == null) return null;
-  return `Próxima cobrança: ${brl(sub.nextChargeBrl)} em ${formatDate(sub.nextChargeAt)}`;
+  return `Próxima cobrança: ${brl(sub.nextChargeBrl)} em ${formatDayUtc(sub.nextChargeAt)}`;
 }
 
 export function cancelScheduledText(sub: SubscriptionInfo | null | undefined): string | null {
   if (!sub?.cancelAt) return null;
-  return `Cancelamento agendado para ${formatDate(sub.cancelAt)}. Você usa o plano até lá.`;
+  return `Cancelamento agendado para ${formatDayUtc(sub.cancelAt)}. Você usa o plano até lá.`;
 }
 
 export function scheduledChangeText(sub: SubscriptionInfo | null | undefined): string | null {
   const c = sub?.scheduledChange;
   if (!c) return null;
-  return `Muda para ${PLANS[c.plan].label} em ${formatDate(c.effectiveAt)}.`;
+  return `Muda para ${PLANS[c.plan].label} em ${formatDayUtc(c.effectiveAt)}.`;
 }
 
 /** Cancelar: assinatura ativa ou em atraso, ainda não cancelada, e quem gerencia. */
@@ -104,7 +104,7 @@ export function canRequestRefund(args: {
 
 export function cancelConfirmText(cancelAt: number | null | undefined, periodEnd: number | null | undefined): string {
   const end = cancelAt ?? periodEnd;
-  const until = end != null ? `até ${formatDate(end)}` : "até o fim do período pago";
+  const until = end != null ? `até ${formatDayUtc(end)}` : "até o fim do período pago";
   return `A assinatura não será renovada. Você usa ${until}; depois a conta fica em modo leitura e você pode exportar tudo.`;
 }
 
@@ -155,7 +155,7 @@ export function changeNotice(
     return `Você paga${today} hoje e o novo ciclo começa hoje. Os dias restantes do plano atual não são devolvidos.`;
   }
   if (kind === "downgrade") {
-    const when = args.effectiveAt != null ? `a partir de ${formatDate(args.effectiveAt)}` : "na próxima renovação";
+    const when = args.effectiveAt != null ? `a partir de ${formatDayUtc(args.effectiveAt)}` : "na próxima renovação";
     return `Vale ${when}; até lá você continua no plano atual.`;
   }
   return null;
@@ -289,6 +289,8 @@ export function checkoutBannerView(args: {
   waitedMs?: number;
   /** Voltou com `ok` ou o usuário pediu para verificar de novo. */
   checking?: boolean;
+  /** Estado da org: com o plano pago já ativo, o aviso de "recebido, aguardando" não vale mais. */
+  mode?: string;
 }): CheckoutBannerView | null {
   if (args.returned === "cancelado") {
     return { kind: "canceled", text: "Você não concluiu o cadastro do cartão. Nada foi cobrado.", action: "Tentar de novo" };
@@ -315,10 +317,16 @@ export function checkoutBannerView(args: {
   const change = args.sub?.pendingChange;
   const waiting = change && (change.paymentMethod === "card" || change.kind === "switch") ? pendingChangeText(change) : null;
   if (waiting) return { kind: "waiting", text: waiting, action: null };
-  if (args.returned === "ok" && isCardSubscription(args.sub)) {
+  const paidActive = args.mode === "active" || args.mode === "past_due";
+  if (args.returned === "ok" && isCardSubscription(args.sub) && !paidActive) {
     return { kind: "linked", text: PAYMENT_RECEIVED_TEXT, action: null };
   }
   return null;
+}
+
+/** Org encerrada (`canceled`): só o estado final, sem agendamentos nem "Reativar". */
+export function endedSubscriptionText(refunded: boolean): string {
+  return refunded ? "Assinatura encerrada e reembolsada." : "Assinatura encerrada.";
 }
 
 // ── Trocar a forma de pagamento (PR 3) ──────────────────────────────────────
@@ -374,6 +382,6 @@ export const METHOD_CHANGE_HINT = "Conclua ou cancele a troca da forma de pagame
 
 /** Reativar no cartão: o cartão é informado de novo e a 1ª cobrança é no fim do período pago. */
 export function reactivateCardText(cancelAt: number | null | undefined): string {
-  const when = cancelAt != null ? ` A primeira cobrança é em ${formatDate(cancelAt)}.` : "";
+  const when = cancelAt != null ? ` A primeira cobrança é em ${formatDayUtc(cancelAt)}.` : "";
   return `Para reativar no cartão, você informa o cartão de novo na página segura do Asaas.${when}`;
 }
