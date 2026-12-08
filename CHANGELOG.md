@@ -4,6 +4,8 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 
 ## [Unreleased]
 
+## [0.83.0] - 2026-12-08
+
 ### Carteira por responsável (base)
 
 - **Preparação do módulo "Carteira por responsável".** Cada número conectado passa a poder ter responsáveis (até 5 pessoas). Com o módulo ligado, quem tem o papel de atendente só vê as conversas dos números de que é responsável, as conversas atribuídas a ele e as de leads atribuídos a ele: lista, busca, contadores de não lidas, mensagens, anexos, grupos e publicações programadas em grupo. Administradores e gerentes continuam vendo tudo. O módulo vem desligado e nada muda para as contas que não o ligarem; a tela para ligar e para escolher os responsáveis chega numa próxima etapa.
@@ -23,6 +25,7 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 ### Segurança
 
 - **Corrigido: histórico de alterações só para quem tem a permissão.** O Histórico de alterações e o quadro de atividade recente do painel liam o histórico da conta para qualquer membro. Agora só quem tem a permissão de ver o histórico (administradores e gerentes, por padrão) recebe os registros; para os demais, o quadro do painel deixa de aparecer. Vale para todas as contas, com ou sem a Carteira por responsável.
+- **Histórico diz qual módulo mudou.** Ao ligar ou desligar um módulo, o histórico de alterações mostra o módulo e o estado novo (por exemplo, "Carteira por responsável: ligado") em vez da lista de todos os módulos.
 
 ### Atendente IA: modo "Só classificar"
 
