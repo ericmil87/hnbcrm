@@ -4,6 +4,11 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 
 ## [Unreleased]
 
+### Agenda: serviço arquivado e cliente excluído
+
+- **Serviço arquivado não prende mais os horários já marcados.** Depois de arquivar um serviço, a equipe continua podendo remarcar os horários futuros dele (a tela de remarcar mostra os horários livres normalmente), trocar a sala ou o profissional, desfazer e resolver conflitos, com a duração, as folgas e as exigências que o serviço tinha ao ser arquivado. Marcar um horário NOVO com serviço arquivado continua bloqueado, agora com a mensagem "Este serviço está arquivado: não dá para marcar horário novo com ele…", que explica como reativar. A IA do atendimento não remarca horário de serviço arquivado (o cliente recebe a resposta de sempre e a equipe decide).
+- **Excluir um cliente libera a agenda dele.** Ao excluir um contato (sozinho ou junto do lead), os horários dele que ainda iam acontecer e os pedidos aguardando aprovação são cancelados automaticamente e a vaga fica livre para outro cliente. Num horário em grupo, os acompanhantes saem junto. Nenhuma mensagem é enviada, porque o cliente não existe mais; o cancelamento aparece no Histórico de alterações como "cliente excluído", sai pelo webhook `appointment.cancelled` e não pode ser desfeito. Se algum cancelamento não puder ser feito, o horário aparece nas pendências da Agenda para a equipe resolver. Os atendimentos que já começaram ou já passaram continuam no histórico, sem o nome nem as anotações do cliente. Excluir só o lead, mantendo o contato, não cancela nada: o horário continua do cliente.
+
 ### Agenda: exceções por data e cartão no Painel
 
 - **Feriados, folgas e horários especiais agora se criam pela tela.** Em Configurações › Agenda › Feriados e fechamentos, o botão **Nova exceção** abre uma folha (no celular, de baixo para cima) com quatro opções: **Fechar** o dia, **Horário especial** (troca o horário normal só naqueles dias, como um sábado mais curto), **Dia extra** (abre um horário a mais num dia em que o recurso não atende) e **Bloquear intervalo** (fecha só um trecho, como uma reunião). Vale para uma sala, um profissional ou um equipamento; quem gerencia a agenda também escolhe todos de um tipo (todas as salas) ou a agenda inteira. Datas de um dia ou de um período de até 60 dias, com motivo opcional.
