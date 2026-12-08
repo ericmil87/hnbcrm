@@ -253,3 +253,68 @@ describe("CheckoutModalView com cartão", () => {
     expect(screen.queryByRole("link", { name: /Abrir página de pagamento/ })).toBeNull();
   });
 });
+
+describe("CheckoutModalView: upgrade justo, canais e celular (atrás de props)", () => {
+  const change = {
+    currentPlan: "essencial" as const,
+    currentCycle: "monthly" as const,
+    effectiveAt: null,
+    selectedKind: "upgrade" as const,
+    paymentMethod: "card" as const,
+  };
+  const quote = {
+    kind: "upgrade" as const,
+    method: "card" as const,
+    prorataBrl: 150,
+    daysRemaining: 12,
+    nextChargeAt: Date.UTC(2026, 11, 20),
+    newChargeBrl: 497,
+    effectiveAt: null,
+  };
+
+  it("sem props novas: sem stepper nem celular (modal de hoje)", () => {
+    render(<CheckoutModalView {...props()} />);
+    expect(screen.queryByRole("group", { name: /Canais/ })).toBeNull();
+    expect(screen.queryByLabelText("Celular (WhatsApp)")).toBeNull();
+  });
+
+  it("stepper de canais ligado: mais e menos um canal, com rótulos", () => {
+    const onChange = vi.fn();
+    render(<CheckoutModalView {...props({ features: { channelsStepper: true }, form: { ...form, plan: "essencial", extraChannels: 1 }, onChange })} />);
+    expect(screen.getByRole("group", { name: /Canais \(números de WhatsApp, Instagram ou Messenger\)/ })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Mais um canal" }));
+    expect(onChange).toHaveBeenCalledWith({ extraChannels: 2 });
+    fireEvent.click(screen.getByRole("button", { name: "Menos um canal" }));
+    expect(onChange).toHaveBeenCalledWith({ extraChannels: 0 });
+    expect(screen.getByText(/Grupos com IA \(\+ R\$\s*99\/mês\)/)).toBeTruthy();
+  });
+
+  it("stepper trava no teto do plano e no zero", () => {
+    const { rerender } = render(<CheckoutModalView {...props({ features: { channelsStepper: true }, form: { ...form, plan: "essencial", extraChannels: 2 } })} />);
+    expect((screen.getByRole("button", { name: "Mais um canal" }) as HTMLButtonElement).disabled).toBe(true);
+    rerender(<CheckoutModalView {...props({ features: { channelsStepper: true }, form: { ...form, plan: "essencial", extraChannels: 0 } })} />);
+    expect((screen.getByRole("button", { name: "Menos um canal" }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("celular (WhatsApp) com máscara e erro obrigatório no cartão", () => {
+    const onChange = vi.fn();
+    render(<CheckoutModalView {...props({ features: { billingPhone: true }, methods: { card: true, invoice: true }, showErrors: true, onChange })} />);
+    expect(screen.getByText(/Informe o celular com WhatsApp/)).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Celular (WhatsApp)"), { target: { value: "11912345678" } });
+    expect(onChange).toHaveBeenCalledWith({ phone: "(11) 91234-5678" });
+  });
+
+  it("troca no cartão com cotação: paga hoje, botão com o valor", () => {
+    render(<CheckoutModalView {...props({ change: { ...change, quote }, form: { ...form, plan: "profissional" } })} />);
+    expect(screen.getByText(/Você paga hoje R\$\s*150,00, diferença proporcional aos 12 dias que faltam no ciclo/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Confirmar e pagar R\$\s*150,00/ })).toBeTruthy();
+  });
+
+  it("recusa do cartão: mensagem com Trocar cartão", () => {
+    const onChangeCard = vi.fn();
+    render(<CheckoutModalView {...props({ change: { ...change, declined: { amountBrl: 150 }, onChangeCard }, form: { ...form, plan: "profissional" } })} />);
+    expect(screen.getByRole("alert").textContent).toMatch(/O cartão recusou a cobrança de R\$\s*150,00/);
+    fireEvent.click(screen.getByRole("button", { name: "Trocar cartão" }));
+    expect(onChangeCard).toHaveBeenCalled();
+  });
+});

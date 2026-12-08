@@ -16,6 +16,7 @@ import {
   priceSourceNote,
   checkoutButtonLabel,
   checkoutSummary,
+  effectiveMethod,
   safeAsaasUrl,
   toCheckoutArgs,
   validateCheckoutForm,
@@ -26,6 +27,9 @@ import type { PriceLock } from "../../../../convex/lib/billingMath";
 import type { PlanKey } from "../../../../convex/lib/plans";
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
+import { BILLING_NEXT } from "@/lib/billingFeatures";
+import { billingPhoneError } from "@/lib/billingPhone";
+import { quoteFromPreview } from "@/lib/upgradeQuote";
 import { goToCheckout } from "./goToCheckout";
 import { CheckoutModalView } from "./CheckoutModalView";
 
@@ -73,8 +77,23 @@ export function PlanCheckout({ organizationId, mode, hasSubscription, planLabel,
   const [notice, setNotice] = useState<string | null>(null);
   const [priceNote, setPriceNote] = useState<string | null>(null);
 
+  // Troca: começa no plano atual (o servidor diz o que é upgrade/downgrade ao escolher outro).
+  const openModal = () => {
+    if (changeMode) {
+      setForm((f) => ({
+        ...f,
+        plan: planId === "essencial" || planId === "profissional" || planId === "escala" ? planId : f.plan,
+        cycle: currentCycle === "yearly" ? "yearly" : "monthly",
+      }));
+    }
+    setOpen(true);
+  };
+
   useEffect(() => {
-    if (openRequest > 0 && canManage && !changeMode) setOpen(true);
+    if (openRequest > 0 && canManage) {
+      if (changeMode && (canceling || methodChangePending)) return;
+      openModal();
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [openRequest]);
 
@@ -173,9 +192,11 @@ export function PlanCheckout({ organizationId, mode, hasSubscription, planLabel,
       return;
     }
     if (Object.keys(errors).length > 0) return;
+    // Celular (WhatsApp): obrigatório no cartão quando o campo está ligado. Ainda não vai ao servidor (contrato pendente).
+    if (BILLING_NEXT.billingPhone && billingPhoneError(form.phone ?? "", effectiveMethod(form) === "card" || !cardUi)) return;
     setSubmitting(true);
     try {
-      const out = await startCheckout({ organizationId, ...toCheckoutArgs(form, { cardUi }) });
+      const out = await startCheckout({ organizationId, ...toCheckoutArgs(form, { cardUi, withExtraChannels: BILLING_NEXT.channelsStepper }) });
       const asaasUrl = safeAsaasUrl(out.checkoutUrl);
       if (out.method === "card" && asaasUrl) {
         // Cartão: página segura do Asaas na mesma aba; o link fica no modal se a navegação falhar.
@@ -223,20 +244,15 @@ export function PlanCheckout({ organizationId, mode, hasSubscription, planLabel,
           variant={changeMode ? "secondary" : "primary"}
           className="w-full sm:w-auto"
           disabled={!canManage || (changeMode && (canceling || methodChangePending))}
-          onClick={() => {
-            // Troca: começa no plano atual (o servidor diz o que é upgrade/downgrade ao escolher outro).
-            if (changeMode) {
-              setForm((f) => ({
-                ...f,
-                plan: planId === "essencial" || planId === "profissional" || planId === "escala" ? planId : f.plan,
-                cycle: currentCycle === "yearly" ? "yearly" : "monthly",
-              }));
-            }
-            setOpen(true);
-          }}
+          onClick={openModal}
         >
           {changeMode ? "Trocar plano" : mode === "canceled" ? "Assinar de novo" : checkoutButtonLabel(hasSubscription)}
         </Button>
+        {BILLING_NEXT.addChannelCta && canManage && changeMode && !canceling && !methodChangePending && (
+          <Button variant="ghost" size="sm" className="w-full sm:w-auto" onClick={openModal}>
+            Adicionar canal
+          </Button>
+        )}
         {!canManage && <p className="text-caption text-text-muted">Peça a um administrador para assinar.</p>}
         {canManage && changeMode && methodChangePending && !canceling && <p className="text-caption text-text-muted">{METHOD_CHANGE_HINT}</p>}
         {canManage && changeMode && canceling && (
@@ -253,6 +269,7 @@ export function PlanCheckout({ organizationId, mode, hasSubscription, planLabel,
                 effectiveAt: fromServer ? serverEffectiveAt : null,
                 selectedKind: fromServer ? serverKind : null,
                 paymentMethod,
+                quote: BILLING_NEXT.proratedUpgrade && fromServer ? quoteFromPreview(preview) : null,
               }
             : undefined
         }
@@ -272,6 +289,7 @@ export function PlanCheckout({ organizationId, mode, hasSubscription, planLabel,
         priceNote={priceNote}
         invoiceUrl={invoiceUrl}
         created={created}
+        features={{ channelsStepper: BILLING_NEXT.channelsStepper, billingPhone: BILLING_NEXT.billingPhone }}
         methods={methods ?? undefined}
         firstChargeOn={firstChargeOn}
         inTrial={mode === "trial"}

@@ -1,4 +1,6 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useSearchParams } from "react-router";
+import { BILLING_NEXT } from "@/lib/billingFeatures";
 import { useMutation, useQuery } from "convex/react";
 import { toast } from "sonner";
 import { useNow } from "@/hooks/useNow";
@@ -115,6 +117,16 @@ export function BillingPanel({ organizationId }: { organizationId: Id<"organizat
   const now = roundNow(nowRaw);
   const month = monthKeyUtc(now);
   const [retryToken, setRetryToken] = useState(0);
+  // `?acao=adicionar-canal` (CTA da tela de números): abre o modal de trocar plano no passo de canais.
+  const [params, setParams] = useSearchParams();
+  const acao = params.get("acao");
+  useEffect(() => {
+    if (acao !== "adicionar-canal") return;
+    if (BILLING_NEXT.addChannelCta) setRetryToken((n) => n + 1);
+    const next = new URLSearchParams(params);
+    next.delete("acao");
+    setParams(next, { replace: true });
+  }, [acao, params, setParams]);
 
   const entitlements = useQuery(api.billing.getMyEntitlements, canView ? { organizationId } : "skip");
   const hasPlan = entitlements != null && entitlements.mode !== "legacy";

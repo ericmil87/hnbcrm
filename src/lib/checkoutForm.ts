@@ -22,6 +22,10 @@ export interface CheckoutForm {
   method?: CheckoutMethod;
   /** Aceite do mensal por fatura ("Vou pagar a fatura todo mês"). */
   manualPaymentAck?: boolean;
+  /** Canais extras escolhidos no stepper (só com o stepper ligado; o servidor valida contra o plano). */
+  extraChannels?: number;
+  /** Celular (WhatsApp) dos dados de cobrança (máscara BR; obrigatório no cartão quando o campo está ligado). */
+  phone?: string;
 }
 
 export type CheckoutMethod = "card" | "invoice";
@@ -68,7 +72,7 @@ export function isCheckoutReady(form: CheckoutForm): boolean {
 }
 
 /** Dados prontos para `startCheckout` (documento só com dígitos, e-mail normalizado). */
-export function toCheckoutArgs(form: CheckoutForm, opts?: { cardUi?: boolean }) {
+export function toCheckoutArgs(form: CheckoutForm, opts?: { cardUi?: boolean; withExtraChannels?: boolean }) {
   const base = {
     plan: form.plan,
     cycle: form.cycle,
@@ -77,11 +81,14 @@ export function toCheckoutArgs(form: CheckoutForm, opts?: { cardUi?: boolean }) 
     document: onlyDigits(form.document),
     billingEmail: normalizeEmail(form.billingEmail),
   };
-  if (!opts?.cardUi) return base;
+  // `extraChannels` só segue quando o contrato do backend estiver ligado (args desconhecidos são rejeitados).
+  const withChannels = opts?.withExtraChannels && (form.extraChannels ?? 0) > 0 ? { extraChannels: form.extraChannels } : {};
+  if (!opts?.cardUi) return { ...base, ...withChannels };
   // Modal do cartão ativo: sempre manda `method`; o aceite só vai no mensal por fatura.
   const method = effectiveMethod(form);
   return {
     ...base,
+    ...withChannels,
     method,
     ...(method === "invoice" && form.cycle === "monthly" ? { manualPaymentAck: form.manualPaymentAck === true } : {}),
   };

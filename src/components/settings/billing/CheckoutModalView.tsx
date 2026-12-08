@@ -1,8 +1,11 @@
+import { billingPhoneError, formatBrPhone } from "@/lib/billingPhone";
+import { quoteConfirmLabel, quoteNotice, cardDeclinedText, type UpgradeQuote } from "@/lib/upgradeQuote";
 import { cardUiCanSubmit, effectiveMethod, formatChargeDay, safeAsaasUrl, safeHttpsUrl, submitLabel } from "@/lib/checkoutForm";
 import { CreditCard, ExternalLink, Info, QrCode } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
+import { ChannelsStepper } from "./ChannelsStepper";
 import { Modal } from "@/components/ui/Modal";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { Switch } from "@/components/ui/Switch";
@@ -46,6 +49,12 @@ export interface ChangePlanContext {
   effectiveAt: number | null;
   /** Upgrade/downgrade decidido pelo servidor (`previewCheckout` modo troca); vence a regra local. */
   selectedKind?: ChangeKind | null;
+  /** Cotação do servidor (pró-rata); ausente = texto de hoje. */
+  quote?: UpgradeQuote | null;
+  /** O cartão recusou a cobrança do upgrade (R$ cobrado, se houver). */
+  declined?: { amountBrl: number | null } | null;
+  /** "Trocar cartão" na mensagem de recusa. */
+  onChangeCard?: () => void;
   /** Forma de pagamento da assinatura atual (texto do upgrade no cartão). */
   paymentMethod?: "card" | "invoice" | null;
 }
@@ -86,6 +95,8 @@ export interface CheckoutModalViewProps {
   inTrial?: boolean;
   /** Depois de criada no cartão: página segura do Asaas (a aba pode não ter aberto). Nunca guardada. */
   checkoutUrl?: string | null;
+  /** Recursos que dependem do contrato "upgrade justo + canais" (desligados por padrão). */
+  features?: { channelsStepper?: boolean; billingPhone?: boolean };
 }
 
 export function CheckoutModalView(p: CheckoutModalViewProps) {
@@ -94,9 +105,11 @@ export function CheckoutModalView(p: CheckoutModalViewProps) {
   const kindFor = (plan: PlanKey): ChangeKind | null =>
     change ? planChangeKind({ plan: change.currentPlan, cycle: change.currentCycle }, { plan, cycle: p.form.cycle }) : null;
   const selectedKind = change ? (change.selectedKind ?? kindFor(p.form.plan)) : null;
-  const notice = change && selectedKind ? changeNotice(selectedKind, { chargeBrl: p.summary?.chargeBrl ?? null, effectiveAt: change.effectiveAt, paymentMethod: change.paymentMethod }) : null;
+  const notice = change?.quote ? quoteNotice(change.quote) : change && selectedKind ? changeNotice(selectedKind, { chargeBrl: p.summary?.chargeBrl ?? null, effectiveAt: change.effectiveAt, paymentMethod: change.paymentMethod }) : null;
   const cardUi = !change && p.methods?.card === true;
   const method = effectiveMethod(p.form);
+  const stepper = p.features?.channelsStepper === true;
+  const phoneField = p.features?.billingPhone === true && !change;
   const firstCharge = formatChargeDay(p.firstChargeOn);
   const title = p.created ? (safeAsaasUrl(p.checkoutUrl) ? "Página de pagamento" : "Fatura criada") : change ? "Trocar plano" : "Assinar plano";
   return (
@@ -206,9 +219,18 @@ export function CheckoutModalView(p: CheckoutModalViewProps) {
             />
           </div>
 
+          {stepper && (
+            <ChannelsStepper
+              plan={p.form.plan}
+              extra={p.form.extraChannels ?? 0}
+              groupsAddon={p.form.groupsAddon}
+              onChange={(extraChannels) => p.onChange({ extraChannels })}
+            />
+          )}
+
           {p.form.plan === "essencial" && (
             <Switch
-              label={`Add-on Grupos (+ ${brl(GROUPS_ADDON_BRL)}/mês)`}
+              label={stepper ? `Grupos com IA (+ ${brl(GROUPS_ADDON_BRL)}/mês)` : `Add-on Grupos (+ ${brl(GROUPS_ADDON_BRL)}/mês)`}
               description={`Até ${PLANS.essencial.groupsAddonMax} grupos com IA e publicações agendadas.`}
               checked={p.form.groupsAddon}
               onCheckedChange={(groupsAddon) => p.onChange({ groupsAddon })}
@@ -334,6 +356,19 @@ export function CheckoutModalView(p: CheckoutModalViewProps) {
               error={err("billingEmail")}
               onChange={(e) => p.onChange({ billingEmail: e.target.value })}
             />
+            {phoneField && (
+              <Input
+                id="checkout-phone"
+                label="Celular (WhatsApp)"
+                type="tel"
+                inputMode="tel"
+                autoComplete="tel-national"
+                className="tabular-nums"
+                value={p.form.phone ?? ""}
+                error={p.showErrors ? billingPhoneError(p.form.phone ?? "", !cardUi || method === "card") : undefined}
+                onChange={(e) => p.onChange({ phone: formatBrPhone(e.target.value) })}
+              />
+            )}
           </div>
           )}
 
@@ -390,6 +425,16 @@ export function CheckoutModalView(p: CheckoutModalViewProps) {
               {p.notice}
             </p>
           )}
+          {change?.declined && (
+            <p role="alert" className="text-sm text-semantic-error">
+              {cardDeclinedText(change.declined.amountBrl)}{" "}
+              {change.onChangeCard && (
+                <button type="button" className="min-h-11 underline underline-offset-2 coarse:min-h-11" onClick={change.onChangeCard}>
+                  Trocar cartão
+                </button>
+              )}
+            </p>
+          )}
           {p.serverError && (
             <p role="alert" className="text-sm text-semantic-error">
               {p.serverError}
@@ -411,7 +456,7 @@ export function CheckoutModalView(p: CheckoutModalViewProps) {
               Cancelar
             </Button>
             <Button type="submit" className="flex-1" loading={p.submitting} disabled={p.refusal !== null || p.summaryLoading || selectedKind === "same" || (cardUi && !cardUiCanSubmit(p.form))}>
-              {change ? (selectedKind === "upgrade" ? "Confirmar e ir para o pagamento" : "Confirmar troca") : cardUi ? submitLabel(p.form) : "Ir para o pagamento"}
+              {change ? (change.quote ? quoteConfirmLabel(change.quote) : selectedKind === "upgrade" ? "Confirmar e ir para o pagamento" : "Confirmar troca") : cardUi ? submitLabel(p.form) : "Ir para o pagamento"}
             </Button>
           </div>
         </form>
