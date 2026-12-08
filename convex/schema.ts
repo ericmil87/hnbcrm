@@ -4846,6 +4846,9 @@ const applicationTables = {
       approved: v.optional(v.boolean()),
       declined: v.optional(v.boolean()),
     })),
+    approval: v.optional(v.object({               // pedido aguardando aprovação (melhorias B2)
+      holdHours: v.optional(v.number()),          // horas até vencer e soltar a vaga (1..168); ausente = só vence quando o horário passa
+    })),
     updatedBy: v.optional(v.id("teamMembers")),
     updatedAt: v.number(),
   }).index("by_organization", ["organizationId"]),

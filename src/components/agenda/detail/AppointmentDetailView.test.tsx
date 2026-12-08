@@ -140,7 +140,7 @@ describe("AppointmentDetailView", () => {
   it("proposta vencida: avisa desde a abertura, esconde Aprovar e deixa Recusar proposta como ação principal", () => {
     setup({}, { status: "pending_approval", origin: "ai", startTime: NOW - HOUR, endTime: NOW });
     expect(screen.queryByRole("button", { name: "Aprovar proposta" })).toBeNull();
-    expect(screen.getByRole("alert")).toHaveTextContent("Proposta vencida: o horário já passou");
+    expect(screen.getByRole("alert")).toHaveTextContent("Proposta vencida: ficou sem resposta ou o horário já passou");
     const decline = screen.getByRole("button", { name: "Recusar proposta" });
     expect(decline.className).toMatch(/bg-brand-600/);
   });

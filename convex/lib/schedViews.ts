@@ -204,6 +204,7 @@ export const settingsViewValidator = v.object({
       declined: v.boolean(),
     })
   ),
+  approval: v.optional(v.object({ holdHours: v.optional(v.number()) })),
   reminders: v.optional(
     v.object({
       enabled: v.boolean(),
@@ -248,6 +249,7 @@ export function toSettingsView(s: ResolvedSchedSettings, includeAutomation: bool
       ack: s.customerNotices.ack ? { by: s.customerNotices.ack.by as Id<"teamMembers">, at: s.customerNotices.ack.at } : undefined,
       ...s.customerNotices.events,
     }),
+    approval: compact({ holdHours: s.approval.holdHours }),
     reminders: compact({ ...s.reminders }),
   });
 }

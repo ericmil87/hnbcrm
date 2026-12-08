@@ -10,6 +10,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import schema from "./schema";
 import { DEFAULT_PERMISSIONS } from "./lib/permissions";
 import { PREF_DEFAULTS } from "./lib/notificationPrefs";
+import { ACTIONABLE_TYPES, PREFERENCE_FLAG } from "./lib/notificationPolicy";
 import * as config from "./schedulingConfig";
 import * as jobs from "./schedulingJobs";
 import { resolveSchedSettings } from "./lib/schedSettingsDefaults";
@@ -427,7 +428,9 @@ describe("passada diária com pending_approval", () => {
     const p = await seedAppt(s, "pending_approval", at(9));
     const r = await t.mutation(internal.schedulingJobs.internalExpireProposalItem, { organizationId: s.organizationId, appointmentId: p, now: NOW });
     assertMatchesReturns(r, jobs.internalExpireProposalItem);
-    expect(r).toBe(true);
+    expect(r).toEqual({ expired: true, professionalIds: [] });
+    const again = await t.mutation(internal.schedulingJobs.internalExpireProposalItem, { organizationId: s.organizationId, appointmentId: p, now: NOW });
+    expect(again).toEqual({ expired: false, professionalIds: [] }); // idempotente
   });
 });
 
@@ -671,5 +674,207 @@ describe("configuração: folga e hora do aviso", () => {
     expect(resolveSchedSettings(base).outcome).toEqual({ graceMin: 30, noticeHour: 23 });
     expect(resolveSchedSettings({ outcome: { graceMin: 9999 } } as Doc<"schedSettings">).outcome.graceMin).toBe(720);
     expect(resolveSchedSettings(null).outcome).toEqual({ graceMin: 120, noticeHour: 8 });
+  });
+});
+
+
+// ---------------------------------------------------------------------------
+// Melhorias B2: prazo do pedido sem resposta (`schedSettings.approval.holdHours`)
+// ---------------------------------------------------------------------------
+
+describe("prazo do pedido sem resposta (approval.holdHours)", () => {
+  /** Passadas HORÁRIAS: o aviso diário (hora 23) não chega; só o prazo vence propostas. */
+  const hold = (hours?: number) => ({ outcome: { noticeHour: 23 }, ...(hours !== undefined ? { approval: { holdHours: hours } } : {}) });
+  /** Pedido criado em NOW (ter 16/06 08:30 SP) para quinta 18/06 10:00, com a alocação da sala. */
+  async function seedHeld(s: Seed, startTime = at(10, 0, 18), extra: Partial<Doc<"schedAppointments">> = {}) {
+    const id = await seedAppt(s, "pending_approval", startTime, startTime + HOUR, { createdAt: NOW, statusChangedAt: NOW, localDate: "2026-06-18", ...extra });
+    await t.run((ctx) =>
+      ctx.db.insert("schedAllocations", {
+        organizationId: s.organizationId, appointmentId: id, resourceId: s.resourceId, role: "Sala",
+        blockStart: startTime, blockEnd: startTime + HOUR, coreStart: startTime, coreEnd: startTime + HOUR, units: 1,
+      }),
+    );
+    return id;
+  }
+  const expiredNotices = async (memberId: Id<"teamMembers">) =>
+    (await notices(memberId)).filter((n) => n.type === "appointment_pending_approval" && n.data?.reason === "proposals_expired");
+  const LATER = NOW + DAY + 2 * HOUR; // 25 h depois, 10:30 do dia seguinte (antes da hora 23 do aviso diário): passada horária
+
+  test("sem prazo configurado: nada vence antes do horário (comportamento de antes) e não há leitura nem continuação a mais", async () => {
+    const s = await seedOrg({ settings: hold() });
+    const p = await seedHeld(s);
+    await orgRun(s, LATER);
+    await orgRun(s, NOW + 2 * DAY + 2 * HOUR);
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    expect((await getAppt(p))!.needsAttention).toBeUndefined();
+    expect(await allocCount(p)).toBe(1);
+    expect(await expiredNotices(s.admin.memberId)).toHaveLength(0);
+    expect(await scheduledRuns()).toHaveLength(0);
+    expect(resolveSchedSettings(null).approval.holdHours).toBeUndefined();
+    expect(resolveSchedSettings({ approval: { holdHours: 0 } } as Doc<"schedSettings">).approval.holdHours).toBeUndefined();
+    expect(resolveSchedSettings({ approval: { holdHours: 999 } } as Doc<"schedSettings">).approval.holdHours).toBe(168);
+  });
+
+  test("dentro do prazo fica intacto; esgotado vence pelo núcleo (sem cancelar), solta a vaga e audita com o motivo", async () => {
+    const s = await seedOrg({ settings: hold(24) });
+    const p = await seedHeld(s);
+    await orgRun(s, NOW + 23 * HOUR);
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    expect((await getAppt(p))!.needsAttention).toBeUndefined();
+    expect(await allocCount(p)).toBe(1);
+
+    await orgRun(s, LATER);
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    const e = (await getAppt(p))!;
+    expect(e.status).toBe("pending_approval"); // NÃO cancela
+    expect(e.needsAttention).toEqual({ code: "proposal_expired", at: LATER });
+    expect(e.resources.every((r) => !r.allocated)).toBe(true);
+    expect(await allocCount(p)).toBe(0);
+    const audits = (await t.run((ctx) => ctx.db.query("auditLogs").collect())).filter((a) => a.entityId === p && a.metadata?.proposalExpired === true);
+    expect(audits).toHaveLength(1);
+    expect(audits[0].metadata).toMatchObject({ expiredReason: "hold_expired", holdHours: 24, statusChange: false });
+    expect(audits[0].description).toMatch(/prazo de resposta esgotado/);
+  });
+
+  test("o horário que passou segue com o motivo start_passed (diária), mesmo com prazo, e também avisa", async () => {
+    const s = await seedOrg({ settings: { approval: { holdHours: 168 } } });
+    const p = await seedAppt(s, "pending_approval", at(7), at(8), { createdAt: NOW - 3 * HOUR, statusChangedAt: NOW - 3 * HOUR });
+    await orgRun(s); // diária (08:30, hora do aviso padrão 8)
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    const audit = (await t.run((ctx) => ctx.db.query("auditLogs").collect())).find((a) => a.entityId === p && a.metadata?.proposalExpired === true);
+    expect(audit!.metadata).toMatchObject({ expiredReason: "start_passed" });
+    expect(await expiredNotices(s.admin.memberId)).toHaveLength(1);
+  });
+
+  test("aviso: UM por passada, com a contagem, para o profissional e quem tem agenda:edit", async () => {
+    const s = await seedOrg({ settings: hold(24) });
+    await t.run((ctx) => ctx.db.patch(s.resourceId, { kind: "person", teamMemberId: s.viewAll.memberId }));
+    const ids = [await seedHeld(s), await seedHeld(s, at(11, 0, 18)), await seedHeld(s, at(12, 0, 18))];
+    await orgRun(s, LATER);
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    for (const id of ids) expect((await getAppt(id))!.needsAttention?.code).toBe("proposal_expired");
+    for (const m of [s.admin, s.agent]) {
+      const n = await expiredNotices(m.memberId);
+      expect(n).toHaveLength(1);
+      expect(n[0].title).toBe("3 pedidos de horário venceram sem resposta");
+      expect(n[0].data).toMatchObject({ reason: "proposals_expired", expiredCount: 3 });
+    }
+    // O profissional que não edita a agenda não recebe a contagem da org.
+    const pro = await expiredNotices(s.viewAll.memberId);
+    expect(pro).toHaveLength(1);
+    expect(pro[0].title).toBe("Pedidos de horário seus venceram sem resposta");
+    expect(pro[0].data?.expiredCount).toBeUndefined();
+    for (const m of [s.none, s.removed, s.pending]) expect(await expiredNotices(m.memberId)).toHaveLength(0);
+    expect(await expiredNotices(s.ai)).toHaveLength(0);
+    // Idempotência: rodar de novo não vence nem avisa outra vez.
+    const before = (await getAppt(ids[0]))!.updatedAt;
+    await orgRun(s, LATER + HOUR);
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    expect((await getAppt(ids[0]))!.updatedAt).toBe(before);
+    expect(await expiredNotices(s.admin.memberId)).toHaveLength(1);
+  });
+
+  test("o aviso é do tipo do pedido para aprovar: flag `agendaApproval` (canais externos) e sino acionável", () => {
+    expect(PREFERENCE_FLAG.appointment_pending_approval).toBe("agendaApproval");
+    expect(ACTIONABLE_TYPES).toContain("appointment_pending_approval");
+  });
+
+  test("o prazo conta da última mudança para pendente (o Desfazer da aprovação reinicia), não só da criação", async () => {
+    const s = await seedOrg({ settings: hold(24) });
+    const p = await seedHeld(s, at(10, 0, 18), { createdAt: NOW - 3 * DAY, statusChangedAt: NOW + 20 * HOUR });
+    await orgRun(s, LATER); // só 5 h desde a última mudança
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    expect((await getAppt(p))!.needsAttention).toBeUndefined();
+    await orgRun(s, NOW + 45 * HOUR + 60_000);
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    expect((await getAppt(p))!.needsAttention?.code).toBe("proposal_expired");
+  });
+
+  test("mais de uma página: continuação em série, cada um vence uma vez e UM aviso com o total", async () => {
+    const s = await seedOrg({ settings: hold(24) });
+    const ids: Id<"schedAppointments">[] = [];
+    for (let i = 0; i < 102; i++) {
+      const start = at(10, 0, 18) + i * 60_000;
+      ids.push(await seedAppt(s, "pending_approval", start, start + HOUR, { createdAt: NOW, statusChangedAt: NOW }));
+    }
+    await orgRun(s, LATER);
+    expect((await scheduledRuns())[0].run).toMatchObject({ statusIndex: 3, cursor: null, overflow: [], holdHours: 24, expired: 100 });
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    for (const id of ids) expect((await getAppt(id))!.needsAttention).toEqual({ code: "proposal_expired", at: LATER });
+    const n = await expiredNotices(s.admin.memberId);
+    expect(n).toHaveLength(1);
+    expect(n[0].data).toMatchObject({ expiredCount: 102 });
+  });
+
+  test("falha por item isolada: as escritas parciais do que lança desfazem, os outros vencem e o aviso conta só os vencidos", async () => {
+    const s = await seedOrg({ settings: hold(24) });
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+    const bad = await seedHeld(s);
+    const ok = await seedHeld(s, at(11, 0, 18));
+    failing.expire.add(bad);
+    await orgRun(s, LATER);
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    expect((await getAppt(ok))!.needsAttention?.code).toBe("proposal_expired");
+    expect((await getAppt(bad))!.needsAttention).toBeUndefined();
+    expect(await allocCount(bad)).toBe(1);
+    expect(err.mock.calls.map((x) => String(x[0])).some((m) => m.includes("status=pending_hold") && m.includes("failed=1/2"))).toBe(true);
+    const n = await expiredNotices(s.admin.memberId);
+    expect(n).toHaveLength(1);
+    expect(n[0].data).toMatchObject({ expiredCount: 1 });
+    // A próxima passada tenta de novo o que falhou.
+    failing.expire.clear();
+    await orgRun(s, LATER + HOUR);
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    expect((await getAppt(bad))!.needsAttention?.code).toBe("proposal_expired");
+    err.mockRestore();
+  });
+
+  test("agendamento ativo e pedido de outra org não são tocados", async () => {
+    const s = await seedOrg({ settings: hold(24) });
+    const other = await seedOrg({ settings: hold(24) });
+    const active = await seedAppt(s, "scheduled", at(10, 0, 18), at(11, 0, 18), { createdAt: NOW - 5 * DAY });
+    const foreign = await seedHeld(other);
+    await orgRun(s, LATER);
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    expect((await getAppt(active))!.needsAttention).toBeUndefined();
+    expect((await getAppt(foreign))!.needsAttention).toBeUndefined();
+  });
+
+  test("internalExpiredProposalsNotice devolve o que o validator descreve e respeita o módulo", async () => {
+    const s = await seedOrg();
+    const sent = await t.mutation(internal.schedulingJobs.internalExpiredProposalsNotice, { organizationId: s.organizationId, count: 2, professionalIds: [] });
+    assertMatchesReturns(sent, jobs.internalExpiredProposalsNotice);
+    expect(sent).toBe(2); // admin + agente
+    const off = await seedOrg({ scheduling: false });
+    expect(await t.mutation(internal.schedulingJobs.internalExpiredProposalsNotice, { organizationId: off.organizationId, count: 2, professionalIds: [] })).toBe(0);
+  });
+});
+
+describe("configuração: prazo do pedido sem resposta", () => {
+  const asAdmin = (s: Seed) => t.withIdentity({ subject: `${s.admin.userId}|s1` });
+  const update = (s: Seed, patch: Record<string, unknown>) =>
+    asAdmin(s).mutation(api.schedulingConfig.updateSettings, { organizationId: s.organizationId, patch } as never);
+  const read = (s: Seed) => asAdmin(s).query(api.schedulingConfig.getConfig, { organizationId: s.organizationId, closuresFrom: "2026-01-01" });
+
+  test("valida a faixa, grava, devolve só ao `manage`, `null` volta a 'só quando o horário passar' e outro grupo preserva", async () => {
+    const s = await seedOrg();
+    await expect(update(s, { approval: { holdHours: 0 } })).rejects.toThrow(/entre 1 e 168/);
+    await expect(update(s, { approval: { holdHours: 169 } })).rejects.toThrow(/entre 1 e 168/);
+    await expect(update(s, { approval: { holdHours: 1.5 } })).rejects.toThrow(/entre 1 e 168/);
+    await update(s, { approval: { holdHours: 24 } });
+    await update(s, { gridMinutes: 15 }); // o replace do salvamento não apaga `approval`
+    const doc = await t.run((ctx) => ctx.db.query("schedSettings").withIndex("by_organization", (q) => q.eq("organizationId", s.organizationId)).first());
+    expect(doc!.approval).toEqual({ holdHours: 24 });
+    const cfg = await read(s);
+    assertMatchesReturns(cfg, config.getConfig);
+    expect(cfg!.settings.approval).toEqual({ holdHours: 24 });
+    await update(s, { approval: { holdHours: null } });
+    const cfg2 = await read(s);
+    assertMatchesReturns(cfg2, config.getConfig);
+    expect(cfg2!.settings.approval).toEqual({});
+    // Sem `manage` (agente: edit) não grava.
+    await expect(
+      t.withIdentity({ subject: `${s.agent.userId}|s1` }).mutation(api.schedulingConfig.updateSettings, { organizationId: s.organizationId, patch: { approval: { holdHours: 5 } } } as never),
+    ).rejects.toThrow();
   });
 });
