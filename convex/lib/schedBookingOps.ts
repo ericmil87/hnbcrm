@@ -765,6 +765,7 @@ async function readContactReads(
   const contactId = bc.contactId;
   if (!contactId) return empty;
   const org = bc.org._id;
+  // Pedido vencido (`proposal_expired`) não segura vaga nem conta contra o cliente (com o prazo o horário pode ser futuro).
   const overlapRows = await ctx.db
     .query("schedAppointments")
     .withIndex("by_contact_and_start", (q) =>
@@ -772,7 +773,7 @@ async function readContactReads(
     )
     .take(CONTACT_WINDOW_CAP);
   const contactOverlaps = overlapRows
-    .filter((r) => r.organizationId === org && isActiveStatus(r.status) && r._id !== p.ignoreAppointmentId && r.endTime > p.startTime)
+    .filter((r) => r.organizationId === org && isActiveStatus(r.status) && !isExpiredProposalRow(r) && r._id !== p.ignoreAppointmentId && r.endTime > p.startTime)
     .map((r) => ({ start: r.startTime, end: r.endTime }));
   const futureRows = await ctx.db
     .query("schedAppointments")
@@ -784,6 +785,7 @@ async function readContactReads(
       r.serviceId === bc.service._id &&
       r._id !== p.ignoreAppointmentId &&
       r.startTime !== p.startTime &&
+      !isExpiredProposalRow(r) && // pedido vencido (prazo) já soltou a vaga: não conta como agendamento ativo do cliente
       (r.status === "pending_approval" || r.status === "scheduled" || r.status === "confirmed" || r.status === "checked_in")
   ).length;
   let aiBookingsToday = 0;
@@ -1157,7 +1159,7 @@ async function findDuplicate(
 ): Promise<Doc<"schedAppointments"> | null> {
   const orgId = bc.org._id;
   const matches = (r: Doc<"schedAppointments">) =>
-    r.organizationId === orgId && r.serviceId === bc.service._id && isActiveStatus(r.status);
+    r.organizationId === orgId && r.serviceId === bc.service._id && isActiveStatus(r.status) && !isExpiredProposalRow(r);
   if (bc.contactId) {
     const contactId = bc.contactId;
     const rows = await ctx.db
@@ -1175,6 +1177,15 @@ async function findDuplicate(
     return rows.find(matches) ?? null;
   }
   return null;
+}
+
+/**
+ * Proposta que já venceu (marca `proposal_expired`, sem alocação): não conta como pedido ativo para o dedupe. Com o prazo
+ * (`approval.holdHours`) o horário pode estar no FUTURO, e o cliente que pede o mesmo horário de novo tem de reservar a vaga,
+ * não receber de volta o pedido morto.
+ */
+function isExpiredProposalRow(r: Pick<Doc<"schedAppointments">, "status" | "needsAttention">): boolean {
+  return r.status === "pending_approval" && r.needsAttention?.code === PROPOSAL_EXPIRED_CODE;
 }
 
 async function discardAppointment(ctx: MutationCtx, appointmentId: Id<"schedAppointments">): Promise<void> {
@@ -2438,6 +2449,7 @@ const STATUS_WORD: Record<StatusTarget, string> = {
 
 const PROPOSAL_STALE = "Esta proposta não vale mais: o horário original já mudou. Recuse a proposta e marque de novo.";
 const PROPOSAL_EXPIRED = "Esta proposta venceu: o horário proposto já passou. Recuse a proposta e marque de novo.";
+const PROPOSAL_HOLD_EXPIRED = "Esta proposta venceu sem resposta e o horário foi liberado. Recuse a proposta e marque de novo.";
 
 /**
  * Antes de aprovar uma proposta de remarcação: o horário proposto ainda é futuro e o agendamento
@@ -2499,6 +2511,8 @@ export async function setAppointmentStatusCore(
   if (!check.ok) return statusError(check.reason);
   // A3e: proposta comum (não só a de remarcação) vencida não é aprovada: o horário já passou (a equipe recusa/cancela).
   if (args.to === "scheduled" && a.status === "pending_approval" && a.startTime < now) fail(PROPOSAL_EXPIRED);
+  // Vencida pelo prazo (horário ainda no futuro): a vaga já foi solta e pode ter sido reaproveitada; aprovar não a recupera.
+  if (args.to === "scheduled" && isExpiredProposalRow(a)) fail(PROPOSAL_HOLD_EXPIRED);
   const org = assertOrgModule(await ctx.db.get(a.organizationId));
   const tz = orgTimezone(org);
   const memberId = actorMemberId(args.actor);
@@ -2591,8 +2605,20 @@ export async function markOutcomePendingCore(
 /** Marca de atenção da proposta que venceu sem decisão (`needsAttention.code`); a fila mostra "vencida". */
 export const PROPOSAL_EXPIRED_CODE = "proposal_expired";
 
+/** Motivo do vencimento (auditoria `metadata.expiredReason`): o horário passou, ou o prazo `approval.holdHours` esgotou. */
+export type ProposalExpiredReason = "start_passed" | "hold_expired";
+
 /**
- * Job diário: proposta `pending_approval` cujo horário JÁ PASSOU vence. NÃO cancela e não muda o status (a equipe
+ * Quando a proposta passou a aguardar aprovação: a criação ou a última mudança de status (o Desfazer da aprovação a devolve
+ * a `pending_approval` e reinicia o prazo). `statusChangedAt` nasce igual a `createdAt`.
+ */
+export function proposalHoldSince(a: Pick<Doc<"schedAppointments">, "createdAt" | "statusChangedAt">): number {
+  return Math.max(a.createdAt, a.statusChangedAt);
+}
+
+/**
+ * Job (diário e, com prazo, horário): proposta `pending_approval` cujo horário JÁ PASSOU vence; com `holdMs` (prazo
+ * `approval.holdHours`) vence também a que esperou `holdMs` desde `proposalHoldSince`, mesmo com o horário no futuro. NÃO cancela e não muda o status (a equipe
  * recusa/cancela): grava a marca `needsAttention: proposal_expired`, solta a alocação (o horário passou: não segura
  * mais capacidade) e registra auditoria + atividade + webhook `appointment.needs_attention`. Sem alocação o
  * invariante se sustenta pela marca (o verificador aceita `proposal_expired` ao lado de conflito aberto e `no_resource`).
@@ -2600,11 +2626,15 @@ export const PROPOSAL_EXPIRED_CODE = "proposal_expired";
  */
 export async function expireProposalCore(
   ctx: MutationCtx,
-  args: { organizationId: Id<"organizations">; appointmentId: Id<"schedAppointments">; now: number }
+  args: { organizationId: Id<"organizations">; appointmentId: Id<"schedAppointments">; now: number; holdMs?: number }
 ): Promise<boolean> {
   const a = await ctx.db.get(args.appointmentId);
   if (!a || a.organizationId !== args.organizationId) return false;
-  if (a.status !== "pending_approval" || a.startTime >= args.now || a.needsAttention?.code === PROPOSAL_EXPIRED_CODE) return false;
+  if (a.status !== "pending_approval" || a.needsAttention?.code === PROPOSAL_EXPIRED_CODE) return false;
+  const startPassed = a.startTime < args.now;
+  // Tudo é relido aqui (o job pode ter lido a linha numa página anterior): sem prazo, ou prazo ainda não esgotado, nada vence antes do horário.
+  if (!startPassed && !(args.holdMs !== undefined && proposalHoldSince(a) + args.holdMs <= args.now)) return false;
+  const reason: ProposalExpiredReason = startPassed ? "start_passed" : "hold_expired";
   await releaseAllocations(ctx, a._id);
   await ctx.db.patch(a._id, {
     resources: a.resources.map((r) => ({ ...r, allocated: false })),
@@ -2621,16 +2651,20 @@ export async function expireProposalCore(
     action: "update",
     actor,
     severity: "low",
-    description: `Proposta ${label} venceu sem decisão: horário passou, vaga liberada (recuse ou cancele)`,
+    description:
+      reason === "hold_expired"
+        ? `Proposta ${label} venceu sem decisão: prazo de resposta esgotado, vaga liberada (recuse ou cancele)`
+        : `Proposta ${label} venceu sem decisão: horário passou, vaga liberada (recuse ou cancele)`,
     before: appointmentSnapshot(a),
     after: appointmentSnapshot(after),
-    metadata: { statusChange: false, proposalExpired: true },
+    metadata: { statusChange: false, proposalExpired: true, expiredReason: reason, ...(reason === "hold_expired" && args.holdMs !== undefined ? { holdHours: Math.round(args.holdMs / 3_600_000) } : {}) },
     now: args.now,
   });
   await recordAppointmentActivity(ctx, { appointment: after, type: "appointment_changed", content: `Proposta vencida: ${label}`, actor, now: args.now });
   await emitAppointmentWebhook(ctx, { event: "appointment.needs_attention", appointment: after, tz });
   // Grupo: a proposta vence para o grupo inteiro (os irmãos ainda não marcados; idempotente).
-  for (const sib of await pendingPartySiblings(ctx, a)) await expireProposalCore(ctx, { ...args, appointmentId: sib._id });
+  // O irmão vence junto mesmo que o prazo dele (um instante depois) ainda não tenha esgotado: `holdMs: 0`.
+  for (const sib of await pendingPartySiblings(ctx, a)) await expireProposalCore(ctx, { ...args, holdMs: 0, appointmentId: sib._id });
   return true;
 }
 

@@ -1,0 +1,44 @@
+import { describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen } from "@testing-library/react";
+import { MemoryRouter } from "react-router";
+import { generalFromSettings, type GeneralForm } from "@/lib/agendaConfigForms";
+import type { SettingsView } from "../../../../convex/lib/schedViews";
+import { GeneralSettingsForm } from "./GeneralSettingsForm";
+
+const settings = (approval?: { holdHours?: number }) =>
+  ({
+    gridMinutes: 30, minNoticeMin: 120, maxAdvanceDays: 60,
+    smart: { mode: "rank", weights: { adjacency: 1, deadGap: 1, openNewResource: 1, earlyFirst: 1, balance: 0, preference: 1 }, minOffer: 3 },
+    ...(approval ? { approval } : {}),
+  }) as unknown as SettingsView;
+
+const renderForm = (value: GeneralForm, onChange = vi.fn(), errors = {}) =>
+  render(
+    <MemoryRouter>
+      <GeneralSettingsForm value={value} onChange={onChange} errors={errors} services={[]} boards={[]} timezoneLabel="America/Sao_Paulo" />
+    </MemoryRouter>,
+  );
+
+describe("GeneralSettingsForm: prazo do pedido sem resposta", () => {
+  it("sem prazo: mostra 'só quando o horário passar' e nenhum campo de horas", () => {
+    renderForm(generalFromSettings(settings()));
+    expect(screen.getByText("Pedidos aguardando aprovação")).toBeInTheDocument();
+    expect(screen.getByText("Vence só quando o horário passar")).toBeInTheDocument();
+    expect(screen.queryByLabelText(/vence depois de \(horas\)/)).not.toBeInTheDocument();
+  });
+
+  it("com prazo: o campo traz o rótulo claro e edita as horas", () => {
+    const onChange = vi.fn();
+    const value = generalFromSettings(settings({ holdHours: 24 }));
+    renderForm(value, onChange);
+    const input = screen.getByLabelText(/Pedido sem resposta vence depois de \(horas\) e libera o horário/);
+    expect(input).toHaveValue(24);
+    fireEvent.change(input, { target: { value: "48" } });
+    expect(onChange).toHaveBeenCalledWith({ ...value, holdHours: "48" });
+  });
+
+  it("mostra o erro de faixa", () => {
+    renderForm(generalFromSettings(settings({ holdHours: 24 })), vi.fn(), { holdHours: "O prazo precisa ser um número inteiro entre 1 e 168." });
+    expect(screen.getByText(/entre 1 e 168/)).toBeInTheDocument();
+  });
+});

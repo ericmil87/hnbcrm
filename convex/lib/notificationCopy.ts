@@ -83,7 +83,7 @@ export type CopyInput =
   | { type: "plan_canceled" }
   | { type: "plan_refunded"; amountBrl?: string; duplicate?: boolean }
   | { type: "appointment_no_outcome"; count: number; capped?: boolean }
-  | { type: "appointment_pending_approval"; label?: string; /** Primeiro pedido do dia que virou pendente pelo teto diário da IA na org (`ai.maxAiBookingsPerOrgPerDay`). */ dailyCap?: number }
+  | { type: "appointment_pending_approval"; label?: string; /** Primeiro pedido do dia que virou pendente pelo teto diário da IA na org (`ai.maxAiBookingsPerOrgPerDay`). */ dailyCap?: number; /** Pedidos que venceram sem resposta (job da agenda): UM aviso por org por passada, com a contagem. */ expiredCount?: number }
   // Agenda v2: a IA marcou sozinha (`ai.book: "auto"`). `label` = horário + serviço (sem nome de cliente).
   | { type: "appointment_ai_booked"; label?: string }
   // Agenda v2 (C1): `whenLabel` já vem no formato "qui, 27/11 às 10:00" (fuso da org).
@@ -520,6 +520,13 @@ export function notificationCopy(input: CopyInput, opts: CopyOptions = {}): Noti
       return { title, body: "Marque como concluído, falta ou cancelado para a agenda ficar em dia." };
     }
     case "appointment_pending_approval":
+      if (input.expiredCount !== undefined) {
+        const n = Math.max(1, Math.floor(input.expiredCount));
+        return {
+          title: n === 1 ? "1 pedido de horário venceu sem resposta" : `${n} pedidos de horário venceram sem resposta`,
+          body: "A vaga foi liberada na Agenda. Veja a fila de pendências: recuse o pedido ou marque o horário de novo para o cliente.",
+        };
+      }
       if (input.dailyCap !== undefined) {
         const n = Math.max(1, Math.floor(input.dailyCap));
         return {

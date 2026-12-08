@@ -37,6 +37,13 @@ export const OUTCOME_LOOKBACK_DAYS = 14;
 export const OUTCOME_SCAN_PAGE = 100;
 export const OUTCOME_NOTICE_CAP = 200;
 export const OUTCOME_ORG_PAGE = 100;
+/**
+ * Prazo do pedido sem resposta (`schedSettings.approval.holdHours`): horas que um `pending_approval` segura a vaga antes de
+ * vencer. Faixa 1..168 (uma semana). AUSENTE = sem prazo (só vence quando o horário passa: o comportamento de antes);
+ * a tela sugere 24 h ao ligar.
+ */
+export const APPROVAL_HOLD_HOURS_LIMITS = { min: 1, max: 168 } as const;
+export const SUGGESTED_APPROVAL_HOLD_HOURS = 24;
 /** Destinatários do aviso diário (mesmo teto das demais notificações da agenda). */
 export const OUTCOME_NOTICE_RECIPIENTS_CAP = 25;
 

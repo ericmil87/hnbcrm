@@ -52,6 +52,44 @@ async function professionalsOf(ctx: MutationCtx, a: Doc<"schedAppointments">): P
   return out;
 }
 
+/** Ids dos membros-profissionais (recurso-pessoa) do agendamento: o job guarda para avisar o dono do horário. */
+export async function professionalMemberIds(ctx: MutationCtx, a: Doc<"schedAppointments">): Promise<Id<"teamMembers">[]> {
+  return (await professionalsOf(ctx, a)).map((m) => m._id);
+}
+
+/**
+ * Pedidos que VENCERAM sem resposta (pelo prazo ou porque o horário passou): UM aviso por org por passada do job, com a
+ * contagem, sem horário nem nome de cliente. Tipo `appointment_pending_approval` (flag `agendaApproval`, abre a fila de
+ * pendências). Destinatários: os profissionais dos horários vencidos (membros humanos ativos com ao menos `agenda: view_own`)
+ * + membros com `agenda >= edit`, teto 25 (profissionais primeiro).
+ */
+export async function notifyProposalsExpired(
+  ctx: MutationCtx,
+  args: { organizationId: Id<"organizations">; count: number; professionalIds: Id<"teamMembers">[] }
+): Promise<number> {
+  if (args.count <= 0) return 0;
+  const pros: Doc<"teamMembers">[] = [];
+  for (const id of args.professionalIds.slice(0, MAX_RECIPIENTS)) {
+    const m = await ctx.db.get(id);
+    if (m && activeHuman(m, args.organizationId) && agendaAtLeast(m, "view_own") && !pros.some((x) => x._id === m._id)) pros.push(m);
+  }
+  const editors = await agendaEditors(ctx, args.organizationId);
+  const recipients = [...pros, ...editors.filter((m) => !pros.some((p) => p._id === m._id))].slice(0, MAX_RECIPIENTS);
+  const copy = notificationCopy({ type: "appointment_pending_approval", expiredCount: args.count });
+  let sent = 0;
+  for (const m of recipients) {
+    const id = await createNotification(ctx, {
+      organizationId: args.organizationId,
+      memberId: m._id,
+      type: "appointment_pending_approval",
+      ...copy,
+      data: { reason: "proposals_expired", expiredCount: args.count },
+    });
+    if (id) sent++;
+  }
+  return sent;
+}
+
 function partyLabel(a: Doc<"schedAppointments">, tz: string, partySize: number | undefined): string {
   const label = appointmentLabel(a, tz);
   return partySize && partySize > 1 ? `${label} (grupo de ${partySize} pessoas)` : label;

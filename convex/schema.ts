@@ -4835,6 +4835,9 @@ const applicationTables = {
       graceMin: v.optional(v.number()),           // folga após o fim antes de marcar; ausente = 120
       noticeHour: v.optional(v.number()),         // hora local (0..23) do aviso diário; ausente = 8
     })),
+    approval: v.optional(v.object({               // pedido aguardando aprovação (melhorias B2)
+      holdHours: v.optional(v.number()),          // horas até vencer e soltar a vaga (1..168); ausente = só vence quando o horário passa
+    })),
     updatedBy: v.optional(v.id("teamMembers")),
     updatedAt: v.number(),
   }).index("by_organization", ["organizationId"]),

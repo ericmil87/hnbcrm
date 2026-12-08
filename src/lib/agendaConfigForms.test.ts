@@ -95,4 +95,20 @@ describe("agendaConfigForms", () => {
     expect(generalErrors({ ...base, outcomeNoticeHour: "24" }).outcomeNoticeHour).toBeDefined();
     expect(generalErrors(base)).toEqual({});
   });
+  it("prazo do pedido sem resposta: vazio = só vence quando o horário passar; 1–168 horas; `null` limpa", () => {
+    const smart = { mode: "rank", weights: { adjacency: 1, deadGap: 1, openNewResource: 1, earlyFirst: 1, balance: 0, preference: 1 }, minOffer: 3 } as const;
+    const off = generalFromSettings({ gridMinutes: 30, minNoticeMin: 120, maxAdvanceDays: 60, smart });
+    expect(off.holdHours).toBe("");
+    expect(generalErrors(off)).toEqual({});
+    expect(generalToPatch(off, off)).toEqual({});
+    expect(generalToPatch({ ...off, holdHours: "24" }, off)).toEqual({ approval: { holdHours: 24 } });
+    const on = generalFromSettings({ gridMinutes: 30, minNoticeMin: 120, maxAdvanceDays: 60, smart, approval: { holdHours: 48 } });
+    expect(on.holdHours).toBe("48");
+    expect(generalToPatch({ ...on, holdHours: "" }, on)).toEqual({ approval: { holdHours: null } });
+    expect(generalToPatch(on, on)).toEqual({});
+    expect(generalErrors({ ...on, holdHours: "0" }).holdHours).toBeDefined();
+    expect(generalErrors({ ...on, holdHours: "169" }).holdHours).toBeDefined();
+    expect(generalErrors({ ...on, holdHours: "1.5" }).holdHours).toBeDefined();
+    expect(generalErrors({ ...on, holdHours: "168" })).toEqual({});
+  });
 });
