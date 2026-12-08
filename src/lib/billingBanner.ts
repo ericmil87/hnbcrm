@@ -6,17 +6,13 @@
 import { formatMoney } from "./format";
 import { isEffectivelyReadOnly, monthKeyUtc, trialDaysLeft, type BillingMode } from "./billingPanel";
 
-export type BannerKind = "card_processing" | "read_only" | "past_due" | "trial_ending" | "limit100" | "warn80" | "trial";
+export type BannerKind = "read_only" | "past_due" | "trial_ending" | "limit100" | "warn80" | "trial";
 export type BannerTone = "error" | "warning" | "info";
 
 export interface BannerEntitlements {
   mode: BillingMode;
   readOnly: boolean;
   trialEndsAt?: number;
-  /** Cartão cadastrado no teste: o teste vale até aqui se for depois de `trialEndsAt`. */
-  cardGraceUntil?: number;
-  /** Cobrança do cartão recusada: o alerta de recusa vale no lugar do "processando". */
-  subscription?: { cardIssueAt?: number | null } | null;
   /** Pior medidor do mês; ausente = "ok" (backend ainda não manda). */
   usageLevel?: "ok" | "warn80" | "limit100";
   /** Mês ("AAAA-MM") do alerta de uso, para a dispensa valer até o fim dele. */
@@ -83,20 +79,6 @@ export function resolveBillingBanner(args: {
       title: "Pagamento pendente",
       body: `Regularize o pagamento para a conta não passar para modo leitura.${adminHint}`,
       cta: cta("Ver fatura"),
-      dismissible: false,
-      dismissKey: null,
-    };
-  }
-
-  // Carência do cartão: o teste acabou, o cartão foi cadastrado e a 1ª cobrança está sendo processada.
-  // Sem CTA de assinar: o cliente já assinou.
-  if (ent.mode === "trial" && ent.trialEndsAt != null && ent.cardGraceUntil != null && ent.trialEndsAt <= now && now < ent.cardGraceUntil && ent.subscription?.cardIssueAt == null) {
-    return {
-      kind: "card_processing",
-      tone: "info",
-      title: "Estamos processando a 1ª cobrança do seu cartão",
-      body: "Sua conta segue funcionando enquanto o banco confirma. Você não precisa fazer nada.",
-      cta: null,
       dismissible: false,
       dismissKey: null,
     };

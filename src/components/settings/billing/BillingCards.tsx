@@ -63,8 +63,7 @@ export function PlanSummaryCard({ entitlements, now, action, openInvoiceUrl = nu
   const info = statusInfo(entitlements.mode);
   // O botão vai no aviso de pagamento (aguardando a 1ª fatura ou em atraso), onde ele aparecer.
   const invoiceButton = rawPayment && openInvoiceUrl ? <OpenInvoiceButton url={openInvoiceUrl} /> : null;
-  // Exibição sempre pelo `trialEndsAt` (o Asaas cobra nele); a carência só vale para a trava.
-  const trialEnd = entitlements.trialEndsAt;
+    const trialEnd = entitlements.trialEndsAt;
   const days = entitlements.mode === "trial" ? trialDaysLeft(trialEnd, now) : null;
   const lock = priceLockText(entitlements.pricing?.priceLock, now);
   const list = entitlements.pricing?.listMonthlyBrl ?? null;

@@ -164,7 +164,7 @@ export function BillingPanel({ organizationId }: { organizationId: Id<"organizat
       history={history}
       now={now}
       openInvoiceUrl={openInvoiceUrl(invoices)}
-      banner={entitlements ? <PendingCheckoutBanner organizationId={organizationId} sub={entitlements.subscription} now={now} trialEndsAt={entitlements.trialEndsAt} onRetry={() => setRetryToken((n) => n + 1)} /> : null}
+      banner={entitlements ? <PendingCheckoutBanner organizationId={organizationId} sub={entitlements.subscription} now={now} onRetry={() => setRetryToken((n) => n + 1)} /> : null}
       management={management}
       billingDetails={canManage && entitlements?.subscription?.hasSubscription === true ? <BillingDetailsCard organizationId={organizationId} /> : null}
       planAction={planAction}

@@ -26,7 +26,6 @@ export function SubscriptionManagement({ organizationId, sub, mode, canManage, n
   const cancelScheduledChange = useAction(api.billing.cancelScheduledChange);
   const requestRefund = useAction(api.billing.requestRefund);
   const startSwitch = useAction(api.billing.startPaymentMethodSwitch);
-  const cancelCardRegistration = useAction(api.billing.cancelCardRegistration);
   const [confirm, setConfirm] = useState<ManagementConfirm>(null);
   const [busy, setBusy] = useState(false);
 
@@ -64,8 +63,6 @@ export function SubscriptionManagement({ organizationId, sub, mode, canManage, n
       onConfirm={() => {
         if (confirm === "cancel") {
           void run(() => cancelSubscription({ organizationId }), "Cancelamento agendado", "Não foi possível cancelar a assinatura.");
-        } else if (confirm === "remove-card") {
-          void run(() => cancelCardRegistration({ organizationId }), "Cartão removido", "Não foi possível remover o cartão.");
         } else if (confirm === "switch-card" || confirm === "change-card") {
           void run(() => startSwitch({ organizationId, to: "card" }), "", "Não foi possível abrir a página do cartão. Tente de novo.");
         } else if (confirm === "refund") {

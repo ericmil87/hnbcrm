@@ -245,9 +245,7 @@ export function CheckoutModalView(p: CheckoutModalViewProps) {
                     <Badge variant="brand">Recomendado</Badge>
                   </span>
                   <span className="block text-caption text-text-secondary">
-                    {p.inTrial && firstCharge
-                      ? `Cadastre o cartão agora; a 1ª cobrança é em ${firstCharge} (fim do teste). Cancele quando quiser no painel.`
-                      : "A primeira cobrança é hoje. Cobrança automática: você não precisa lembrar. Cancele quando quiser no painel."}
+                    Cobrança automática: você não precisa lembrar. Cancele quando quiser no painel.
                   </span>
                 </span>
               </label>
@@ -298,9 +296,10 @@ export function CheckoutModalView(p: CheckoutModalViewProps) {
                   </Button>
                 </div>
               )}
-              {p.inTrial && firstCharge && (
+              {p.inTrial && (
                 <p className="text-caption text-text-muted">
-                  O cartão fica cadastrado e a primeira cobrança é em {firstCharge}. Remova o cartão antes e nada é cobrado.
+                  Você paga hoje{p.summary ? ` ${brl(p.summary.chargeBrl)}` : ""} e o plano começa agora. O teste grátis termina quando o pagamento for
+                  confirmado.
                 </p>
               )}
             </fieldset>
@@ -365,7 +364,7 @@ export function CheckoutModalView(p: CheckoutModalViewProps) {
                   Preço combinado aplicado (tabela: {brl(p.summary.listMonthlyBrl)}/mês).
                 </p>
               )}
-              {cardUi && firstCharge && (
+              {cardUi && !p.inTrial && firstCharge && (
                 <p className="mt-1 flex items-center justify-between gap-3 text-text-primary tabular-nums">
                   <span>Primeira cobrança: {firstCharge}</span>
                   <strong>{brl(p.summary.chargeBrl)}</strong>

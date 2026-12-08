@@ -50,27 +50,10 @@ describe("SubscriptionManagementView: cartão", () => {
     expect(screen.getByText(/Cartão, cobrança automática \(Visa final 4242\)/)).toBeTruthy();
   });
 
-  it("teste com cartão: Remover cartão pede confirmação", () => {
-    const onAsk = vi.fn();
-    render(<SubscriptionManagementView {...mgmt({ sub: cardSub, mode: "trial", onAsk })} />);
-    expect(screen.getByText(/Remova antes e nada será cobrado/)).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Remover cartão" }));
-    expect(onAsk).toHaveBeenCalledWith("remove-card");
-  });
-
-  it("sem permissão ou fora do teste: sem Remover cartão", () => {
-    const { rerender } = render(<SubscriptionManagementView {...mgmt({ sub: cardSub, mode: "trial", canManage: false })} />);
+  it("no teste não há Remover cartão nem texto de 1ª cobrança futura", () => {
+    render(<SubscriptionManagementView {...mgmt({ sub: cardSub, mode: "trial" })} />);
     expect(screen.queryByRole("button", { name: "Remover cartão" })).toBeNull();
-    rerender(<SubscriptionManagementView {...mgmt({ sub: cardSub, mode: "active" })} />);
-    expect(screen.queryByRole("button", { name: "Remover cartão" })).toBeNull();
-  });
-
-  it("confirmação de remoção", () => {
-    const onConfirm = vi.fn();
-    render(<SubscriptionManagementView {...mgmt({ sub: cardSub, mode: "trial", confirm: "remove-card", onConfirm })} />);
-    expect(screen.getByText("Remover o cartão?")).toBeTruthy();
-    fireEvent.click(screen.getAllByRole("button", { name: "Remover cartão" }).at(-1)!);
-    expect(onConfirm).toHaveBeenCalled();
+    expect(screen.queryByText(/Remova antes e nada será cobrado/)).toBeNull();
   });
 
   it("cancelamento agendado com cartão: Reativar volta e explica a página do Asaas", () => {

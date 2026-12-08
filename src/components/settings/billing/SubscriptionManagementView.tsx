@@ -10,11 +10,8 @@ import {
   isCardSubscription,
   reactivateCardText,
   switchToCardConfirmText,
-  canRemoveCard,
   cardRefusedText,
   paymentMethodText,
-  removeCardConfirmText,
-  trialCardText,
   canRequestRefund,
   cancelConfirmText,
   cancelScheduledText,
@@ -24,7 +21,7 @@ import {
   type SubscriptionInfo,
 } from "@/lib/subscriptionManagement";
 
-export type ManagementConfirm = "cancel" | "refund" | "remove-card" | "switch-card" | "change-card" | null;
+export type ManagementConfirm = "cancel" | "refund" | "switch-card" | "change-card" | null;
 
 export interface SubscriptionManagementViewProps {
   sub: SubscriptionInfo | null | undefined;
@@ -41,7 +38,7 @@ export interface SubscriptionManagementViewProps {
   onConfirm: () => void;
   onReactivate: () => void;
   onUndoChange: () => void;
-  /** Fim do teste (`trialEndsAt`), para o texto do cartão cadastrado. */
+  /** Fim do teste (`trialEndsAt`), para a cópia da recusa. */
   trialEndsAt?: number;
 }
 
@@ -58,8 +55,6 @@ export function SubscriptionManagementView(p: SubscriptionManagementViewProps) {
   const canRefund = canRequestRefund({ sub: p.sub, canManage: p.canManage, now: p.now });
   const methodText = paymentMethodText(p.sub);
   const isCard = p.sub?.paymentMethod === "card";
-  const trialCard = p.mode === "trial" ? trialCardText(p.sub, p.trialEndsAt) : null;
-  const canRemove = canRemoveCard({ mode: p.mode, sub: p.sub, canManage: p.canManage });
   const canSwitch = canSwitchToCard({ mode: p.mode, sub: p.sub, canManage: p.canManage });
   const canChange = canChangeCard({ mode: p.mode, sub: p.sub, canManage: p.canManage });
   const refused = cardRefusedText(p.sub, { mode: p.mode, trialEndsAt: p.trialEndsAt });
@@ -84,16 +79,6 @@ export function SubscriptionManagementView(p: SubscriptionManagementViewProps) {
             {methodText}
           </span>
         </p>
-      )}
-      {trialCard && (
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <p className="text-sm text-text-primary">{trialCard}</p>
-          {canRemove && (
-            <Button variant="secondary" size="sm" loading={p.busy} onClick={() => p.onAsk("remove-card")}>
-              Remover cartão
-            </Button>
-          )}
-        </div>
       )}
       {(canSwitch || canChange) && (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -160,16 +145,6 @@ export function SubscriptionManagementView(p: SubscriptionManagementViewProps) {
         description={cancelConfirmText(p.sub?.cancelAt, p.sub?.currentPeriodEnd)}
         confirmLabel="Cancelar assinatura"
         cancelLabel="Manter assinatura"
-      />
-      <ConfirmDialog
-        open={p.confirm === "remove-card"}
-        onClose={p.onCloseConfirm}
-        onConfirm={p.onConfirm}
-        variant="danger"
-        title="Remover o cartão?"
-        description={removeCardConfirmText(p.sub?.nextChargeAt)}
-        confirmLabel="Remover cartão"
-        cancelLabel="Manter cartão"
       />
       <ConfirmDialog
         open={p.confirm === "switch-card"}

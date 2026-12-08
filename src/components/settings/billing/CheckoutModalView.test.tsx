@@ -203,7 +203,9 @@ describe("CheckoutModalView com cartão", () => {
     const radio = screen.getByRole("radio", { name: /Cartão de crédito/ }) as HTMLInputElement;
     expect(radio.checked).toBe(true);
     expect(screen.getByText("Recomendado")).toBeTruthy();
-    expect(screen.getByText(/a 1ª cobrança é em 14\/12\/2026 \(fim do teste\)/)).toBeTruthy();
+    expect(screen.getByText(/Você paga hoje R\$\s*497 e o plano começa agora\. O teste grátis termina quando o pagamento for confirmado\./)).toBeTruthy();
+    expect(screen.queryByText(/fim do teste/)).toBeNull();
+    expect(screen.queryByText(/Remova o cartão antes/)).toBeNull();
     expect(screen.getByRole("button", { name: "Ir para o pagamento no cartão" })).toBeTruthy();
     expect(screen.queryByRole("radio", { name: /Pix ou boleto/ })).toBeNull();
   });

@@ -33,7 +33,7 @@ export function isEffectivelyReadOnly(
 ): boolean {
   if (!ent) return false;
   if (ent.readOnly) return true;
-  // Cartão cadastrado no teste: a carência (`cardGraceUntil`) estende o fim do teste.
+  // `cardGraceUntil` não é mais enviado (cobrança imediata); campo ausente = só `trialEndsAt`.
   const end = effectiveTrialEnd(ent.trialEndsAt, ent.cardGraceUntil);
   return ent.mode === "trial" && end != null && end <= now;
 }

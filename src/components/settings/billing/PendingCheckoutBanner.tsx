@@ -11,8 +11,6 @@ interface PendingCheckoutBannerProps {
   organizationId: Id<"organizations">;
   sub: SubscriptionInfo | null | undefined;
   now: number;
-  /** Fim do teste (`trialEndsAt`): data da 1ª cobrança exibida. */
-  trialEndsAt?: number;
   /** "Tentar de novo": abre o modal do checkout. */
   onRetry: () => void;
 }
@@ -21,7 +19,7 @@ interface PendingCheckoutBannerProps {
  * Lê `?checkout=ok|cancelado|expirado` uma vez, chama `confirmCheckout` (só em `ok`), tira o param
  * da URL (replace) e acompanha a assinatura pela query reativa, sem polling.
  */
-export function PendingCheckoutBanner({ organizationId, sub, now, trialEndsAt, onRetry }: PendingCheckoutBannerProps) {
+export function PendingCheckoutBanner({ organizationId, sub, now, onRetry }: PendingCheckoutBannerProps) {
   const [params, setParams] = useSearchParams();
   const confirmCheckout = useAction(api.billing.confirmCheckout);
   const [returned, setReturned] = useState<CheckoutReturn | null>(null);
@@ -51,7 +49,7 @@ export function PendingCheckoutBanner({ organizationId, sub, now, trialEndsAt, o
     return () => window.clearTimeout(t);
   }, [confirming, waitedMs]);
 
-  const view = dismissed ? null : checkoutBannerView({ returned, sub, now, waitedMs, checking, trialEndsAt });
+  const view = dismissed ? null : checkoutBannerView({ returned, sub, now, waitedMs, checking });
   return (
     <PendingCheckoutBannerView
       view={view}

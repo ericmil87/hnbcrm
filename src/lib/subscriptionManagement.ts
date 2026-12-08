@@ -214,24 +214,6 @@ export function effectiveTrialEnd(trialEndsAt: number | undefined, cardGraceUnti
   return trialEndsAt === undefined ? cardGraceUntil : Math.max(trialEndsAt, cardGraceUntil);
 }
 
-/** Cartão cadastrado durante o teste (nada cobrado ainda). */
-export function trialCardText(sub: SubscriptionInfo | null | undefined, trialEndsAt: number | undefined): string | null {
-  if (!sub || sub.paymentMethod !== "card") return null;
-  const first = sub.nextChargeAt ?? trialEndsAt;
-  const when = first != null ? ` Primeira cobrança em ${formatDate(first)}.` : "";
-  return `Cartão cadastrado.${when} Remova antes e nada será cobrado.`;
-}
-
-/** Remover cartão: só no teste, com cartão cadastrado, para quem gerencia. */
-export function canRemoveCard(args: { mode: string; sub: SubscriptionInfo | null | undefined; canManage: boolean }): boolean {
-  return args.canManage && args.mode === "trial" && args.sub?.paymentMethod === "card" && args.sub.hasSubscription === true;
-}
-
-export function removeCardConfirmText(firstChargeAt: number | null | undefined): string {
-  const when = firstChargeAt != null ? ` A primeira cobrança seria em ${formatDate(firstChargeAt)}.` : "";
-  return `O cartão sai da assinatura e nada é cobrado.${when} Você continua no teste e pode cadastrar outro cartão depois.`;
-}
-
 /**
  * Banner de recusa do cartão (`role="alert"`) enquanto houver `cardIssueAt`. A cópia segue a do
  * aviso do servidor: no teste a conta funciona até o fim do teste; org paga fala com a gente.
@@ -243,7 +225,7 @@ export function cardRefusedText(
   if (!sub || sub.cardIssueAt == null) return null;
   const amount = sub.nextChargeBrl != null ? ` de ${brl(sub.nextChargeBrl)}` : "";
   const charge = `A cobrança${amount} foi recusada pelo banco.`;
-  const worksUntil = opts.mode === "trial" ? effectiveTrialEnd(opts.trialEndsAt, sub.cardGraceUntil) : undefined;
+  const worksUntil = opts.mode === "trial" ? opts.trialEndsAt : undefined;
   const body =
     worksUntil !== undefined
       ? `${charge} Sua conta funciona até ${formatDate(worksUntil)} e depois fica em modo só leitura. Para cadastrar outro cartão, assine de novo em Configurações › Uso e fatura.`
@@ -272,6 +254,9 @@ export interface CheckoutBannerView {
   action: "Verificar de novo" | "Tentar de novo" | null;
 }
 
+/** Cobrança imediata: o plano pago começa quando o Asaas confirma o pagamento. */
+const PAYMENT_RECEIVED_TEXT = "Pagamento recebido? Assim que o Asaas confirmar, o seu plano começa.";
+
 function confirmingText(kind: "new" | "switch" | "upgrade" | "reactivate" | undefined): string {
   switch (kind) {
     case "switch":
@@ -281,7 +266,7 @@ function confirmingText(kind: "new" | "switch" | "upgrade" | "reactivate" | unde
     case "reactivate":
       return "Estamos confirmando o cartão da reativação com o Asaas… Pode levar alguns segundos.";
     default:
-      return "Estamos confirmando o seu cartão com o Asaas… Pode levar alguns segundos.";
+      return PAYMENT_RECEIVED_TEXT;
   }
 }
 
@@ -304,7 +289,6 @@ export function checkoutBannerView(args: {
   waitedMs?: number;
   /** Voltou com `ok` ou o usuário pediu para verificar de novo. */
   checking?: boolean;
-  trialEndsAt?: number;
 }): CheckoutBannerView | null {
   if (args.returned === "cancelado") {
     return { kind: "canceled", text: "Você não concluiu o cadastro do cartão. Nada foi cobrado.", action: "Tentar de novo" };
@@ -332,13 +316,7 @@ export function checkoutBannerView(args: {
   const waiting = change && (change.paymentMethod === "card" || change.kind === "switch") ? pendingChangeText(change) : null;
   if (waiting) return { kind: "waiting", text: waiting, action: null };
   if (args.returned === "ok" && isCardSubscription(args.sub)) {
-    // Data de exibição: a 1ª cobrança do Asaas (`trialEndsAt`), nunca a carência.
-    const first = args.sub?.nextChargeAt ?? args.trialEndsAt ?? null;
-    return {
-      kind: "linked",
-      text: first != null ? `Cartão cadastrado. A primeira cobrança será em ${formatDate(first)}.` : "Cartão cadastrado.",
-      action: null,
-    };
+    return { kind: "linked", text: PAYMENT_RECEIVED_TEXT, action: null };
   }
   return null;
 }
