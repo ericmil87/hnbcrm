@@ -432,7 +432,7 @@ export function TermsPage() {
                 ciclo começa hoje, sem crédito proporcional dos dias restantes do ciclo atual; o plano muda
                 quando o pagamento for confirmado. Seja no cartão ou na fatura, o upgrade cobra hoje o valor cheio do novo plano. Quem paga com cartão informa o cartão na página segura do Asaas
                 para o upgrade, e a cobrança automática do plano anterior é encerrada depois que o
-                primeiro pagamento do novo plano for confirmado, se houver cobrança em duplicidade, ela é estornada. No
+                primeiro pagamento do novo plano for confirmado. Se houver cobrança em duplicidade, ela é estornada. No
                 downgrade, a troca vale a partir da próxima renovação
                 e, até lá, você continua no plano atual. Dá para desfazer um downgrade agendado antes da
                 data.

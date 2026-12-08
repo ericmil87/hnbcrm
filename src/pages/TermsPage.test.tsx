@@ -36,7 +36,7 @@ describe("TermsPage", () => {
       "renovada automaticamente",
       "não recebe nem armazena",
       "Quando disponível, avisamos por e-mail",
-      "se houver cobrança em duplicidade, ela é estornada",
+      "Se houver cobrança em duplicidade, ela é estornada",
       "aceite pagar a fatura todo mês",
       "voltar do cartão para a fatura",
       "não podem ser desativados",
