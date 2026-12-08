@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useAction, useQuery } from "convex/react";
 import { toast } from "sonner";
 import { formatDate } from "@/lib/format";
-import type { SubscriptionCycle } from "@/lib/subscriptionManagement";
+import { CARD_CHANGE_HINT, type SubscriptionCycle } from "@/lib/subscriptionManagement";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { Button, buttonClassName } from "@/components/ui/Button";
 import { cn } from "@/lib/utils";
@@ -16,6 +16,7 @@ import {
   priceSourceNote,
   checkoutButtonLabel,
   checkoutSummary,
+  safeAsaasUrl,
   toCheckoutArgs,
   validateCheckoutForm,
   type CheckoutForm,
@@ -37,6 +38,8 @@ interface PlanCheckoutProps {
   currentCycle: SubscriptionCycle | null;
   /** Cancelamento agendado: o servidor recusa a troca até reativar. */
   canceling?: boolean;
+  /** Assinatura no cartão: o servidor recusa a troca até o PR 3. */
+  cardLocked?: boolean;
   priceLock: PriceLock | null;
   canManage: boolean;
   /** Relógio arredondado do painel (só decide se o preço combinado venceu). */
@@ -49,7 +52,7 @@ interface PlanCheckoutProps {
  * Org `legacy` NÃO tem self-checkout, de propósito: o painel nem aparece para ela (o Eric
  * migra cada uma para um plano à mão), então este componente só existe com plano gravado.
  */
-export function PlanCheckout({ organizationId, mode, hasSubscription, planLabel, planId, currentCycle, canceling = false, priceLock, canManage, now }: PlanCheckoutProps) {
+export function PlanCheckout({ organizationId, mode, hasSubscription, planLabel, planId, currentCycle, canceling = false, cardLocked = false, priceLock, canManage, now }: PlanCheckoutProps) {
   const startCheckout = useAction(api.billing.startCheckout);
   const changePlan = useAction(api.billing.changePlan);
   // Com assinatura ativa (ou em atraso) a troca é pelo painel; o Empresa é por contrato.
@@ -60,6 +63,7 @@ export function PlanCheckout({ organizationId, mode, hasSubscription, planLabel,
   const [submitting, setSubmitting] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
   const [invoiceUrl, setInvoiceUrl] = useState<string | null>(null);
+  const [checkoutUrl, setCheckoutUrl] = useState<string | null>(null);
   const [created, setCreated] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [priceNote, setPriceNote] = useState<string | null>(null);
@@ -103,6 +107,9 @@ export function PlanCheckout({ organizationId, mode, hasSubscription, planLabel,
     [preview],
   );
   // Troca de plano: upgrade/downgrade e data decididos pelo servidor (mesma regra do `changePlan`).
+  const methods = preview && "methods" in preview ? (preview.methods ?? null) : null;
+  const firstChargeOn = preview && "firstChargeOn" in preview ? (preview.firstChargeOn ?? null) : null;
+  const cardUi = !changeMode && methods?.card === true;
   const serverKind = preview && "changeKind" in preview ? (preview.changeKind ?? null) : null;
   const serverEffectiveAt = preview && "effectiveAt" in preview ? (preview.effectiveAt ?? null) : null;
   const summary = useMemo(
@@ -151,7 +158,19 @@ export function PlanCheckout({ organizationId, mode, hasSubscription, planLabel,
     if (Object.keys(errors).length > 0) return;
     setSubmitting(true);
     try {
-      const out = await startCheckout({ organizationId, ...toCheckoutArgs(form) });
+      const out = await startCheckout({ organizationId, ...toCheckoutArgs(form, { cardUi }) });
+      const asaasUrl = safeAsaasUrl(out.checkoutUrl);
+      if (out.method === "card" && asaasUrl) {
+        // Cartão: página segura do Asaas na mesma aba; o link fica no modal se a navegação falhar.
+        setCheckoutUrl(asaasUrl);
+        setCreated(true);
+        window.location.assign(asaasUrl);
+        return;
+      }
+      if (out.method === "card") {
+        setServerError("Não foi possível abrir a página de pagamento. Tente de novo.");
+        return;
+      }
       setInvoiceUrl(out.invoiceUrl);
       setPriceNote(priceSourceNote(out.priceSource));
       setCreated(true);
@@ -173,6 +192,7 @@ export function PlanCheckout({ organizationId, mode, hasSubscription, planLabel,
     setOpen(false);
     setCreated(false);
     setInvoiceUrl(null);
+    setCheckoutUrl(null);
     setServerError(null);
     setNotice(null);
     setPriceNote(null);
@@ -185,7 +205,7 @@ export function PlanCheckout({ organizationId, mode, hasSubscription, planLabel,
         <Button
           variant={changeMode ? "secondary" : "primary"}
           className="w-full sm:w-auto"
-          disabled={!canManage || (changeMode && canceling)}
+          disabled={!canManage || (changeMode && (canceling || cardLocked))}
           onClick={() => {
             // Troca: começa no plano atual (o servidor diz o que é upgrade/downgrade ao escolher outro).
             if (changeMode) {
@@ -201,7 +221,8 @@ export function PlanCheckout({ organizationId, mode, hasSubscription, planLabel,
           {changeMode ? "Trocar plano" : checkoutButtonLabel(hasSubscription)}
         </Button>
         {!canManage && <p className="text-caption text-text-muted">Peça a um administrador para assinar.</p>}
-        {canManage && changeMode && canceling && (
+        {canManage && changeMode && cardLocked && <p className="text-caption text-text-muted">{CARD_CHANGE_HINT}</p>}
+        {canManage && changeMode && canceling && !cardLocked && (
           <p className="text-caption text-text-muted">Reative a assinatura para trocar de plano.</p>
         )}
       </div>
@@ -233,6 +254,10 @@ export function PlanCheckout({ organizationId, mode, hasSubscription, planLabel,
         priceNote={priceNote}
         invoiceUrl={invoiceUrl}
         created={created}
+        methods={methods ?? undefined}
+        firstChargeOn={firstChargeOn}
+        inTrial={mode === "trial"}
+        checkoutUrl={checkoutUrl}
         onSubmit={() => void submit()}
       />
     </>

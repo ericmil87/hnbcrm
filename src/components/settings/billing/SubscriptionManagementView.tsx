@@ -1,8 +1,17 @@
+import type { ReactNode } from "react";
+import { AlertTriangle, CreditCard, Receipt } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import {
   canCancelSubscription,
   canReactivateSubscription,
+  CARD_CHANGE_HINT,
+  isCardSubscription,
+  canRemoveCard,
+  cardRefusedText,
+  paymentMethodText,
+  removeCardConfirmText,
+  trialCardText,
   canRequestRefund,
   cancelConfirmText,
   cancelScheduledText,
@@ -12,7 +21,7 @@ import {
   type SubscriptionInfo,
 } from "@/lib/subscriptionManagement";
 
-export type ManagementConfirm = "cancel" | "refund" | null;
+export type ManagementConfirm = "cancel" | "refund" | "remove-card" | null;
 
 export interface SubscriptionManagementViewProps {
   sub: SubscriptionInfo | null | undefined;
@@ -29,6 +38,10 @@ export interface SubscriptionManagementViewProps {
   onConfirm: () => void;
   onReactivate: () => void;
   onUndoChange: () => void;
+  /** Fim do teste (`trialEndsAt`), para o texto do cartão cadastrado. */
+  trialEndsAt?: number;
+  /** Slot do PR 3: "Trocar cartão" / "Passar para cartão automático". */
+  methodAction?: ReactNode;
 }
 
 const linkButton =
@@ -42,16 +55,51 @@ export function SubscriptionManagementView(p: SubscriptionManagementViewProps) {
   const canCancel = canCancelSubscription({ mode: p.mode, sub: p.sub, canManage: p.canManage });
   const canReactivate = canReactivateSubscription({ sub: p.sub, canManage: p.canManage, now: p.now });
   const canRefund = canRequestRefund({ sub: p.sub, canManage: p.canManage, now: p.now });
-  if (!next && !cancelText && !changeText && !canCancel && !canRefund) return null;
+  const methodText = paymentMethodText(p.sub);
+  const isCard = p.sub?.paymentMethod === "card";
+  const trialCard = p.mode === "trial" ? trialCardText(p.sub, p.trialEndsAt) : null;
+  const canRemove = canRemoveCard({ mode: p.mode, sub: p.sub, canManage: p.canManage });
+  const refused = cardRefusedText(p.sub);
+  if (!next && !cancelText && !changeText && !canCancel && !canRefund && !methodText && !refused) return null;
 
   return (
     <div className="space-y-2">
+      {refused && (
+        <div role="alert" className="flex gap-2 rounded-card border border-semantic-error/40 bg-semantic-error/5 p-3 text-sm">
+          <AlertTriangle size={16} className="mt-0.5 shrink-0 text-semantic-error" aria-hidden="true" />
+          <div>
+            <p className="font-medium text-text-primary">{refused.title}</p>
+            <p className="text-text-secondary">{refused.body}</p>
+          </div>
+        </div>
+      )}
+      {methodText && (
+        <p className="flex items-center gap-2 text-sm text-text-primary">
+          {isCard ? <CreditCard size={16} aria-hidden="true" /> : <Receipt size={16} aria-hidden="true" />}
+          <span>
+            <span className="text-text-muted">Forma de pagamento: </span>
+            {methodText}
+          </span>
+        </p>
+      )}
+      {trialCard && (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <p className="text-sm text-text-primary">{trialCard}</p>
+          {canRemove && (
+            <Button variant="secondary" size="sm" loading={p.busy} onClick={() => p.onAsk("remove-card")}>
+              Remover cartão
+            </Button>
+          )}
+        </div>
+      )}
+      {p.methodAction}
       {next && <p className="text-sm tabular-nums text-text-primary">{next}</p>}
 
       {cancelText && (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <p className="text-sm text-text-primary">{cancelText}</p>
-          {canReactivate && (
+          {canReactivate && isCardSubscription(p.sub) && <p className="text-caption text-text-muted">{CARD_CHANGE_HINT}</p>}
+          {canReactivate && !isCardSubscription(p.sub) && (
             <Button variant="secondary" size="sm" loading={p.busy} onClick={p.onReactivate}>
               Reativar
             </Button>
@@ -94,6 +142,16 @@ export function SubscriptionManagementView(p: SubscriptionManagementViewProps) {
         description={cancelConfirmText(p.sub?.cancelAt, p.sub?.currentPeriodEnd)}
         confirmLabel="Cancelar assinatura"
         cancelLabel="Manter assinatura"
+      />
+      <ConfirmDialog
+        open={p.confirm === "remove-card"}
+        onClose={p.onCloseConfirm}
+        onConfirm={p.onConfirm}
+        variant="danger"
+        title="Remover o cartão?"
+        description={removeCardConfirmText(p.sub?.nextChargeAt)}
+        confirmLabel="Remover cartão"
+        cancelLabel="Manter cartão"
       />
       <ConfirmDialog
         open={p.confirm === "refund"}

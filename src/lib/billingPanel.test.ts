@@ -134,6 +134,11 @@ describe("isEffectivelyReadOnly", () => {
     expect(isEffectivelyReadOnly({ readOnly: false, mode: "active" }, NOW2)).toBe(false);
     expect(isEffectivelyReadOnly(null, NOW2)).toBe(false);
   });
+  it("carência do cartão estende o teste (max de trialEndsAt e cardGraceUntil)", () => {
+    expect(isEffectivelyReadOnly({ readOnly: false, mode: "trial", trialEndsAt: NOW2 - 1, cardGraceUntil: NOW2 + 1000 }, NOW2)).toBe(false);
+    expect(isEffectivelyReadOnly({ readOnly: false, mode: "trial", trialEndsAt: NOW2 - 1, cardGraceUntil: NOW2 - 1 }, NOW2)).toBe(true);
+    expect(isEffectivelyReadOnly({ readOnly: true, mode: "trial", trialEndsAt: NOW2 + 5, cardGraceUntil: NOW2 + 1000 }, NOW2)).toBe(true);
+  });
   it("teste vencido antes do cron conta como leitura", () => {
     expect(isEffectivelyReadOnly({ readOnly: false, mode: "trial", trialEndsAt: NOW2 - 1 }, NOW2)).toBe(true);
     expect(isEffectivelyReadOnly({ readOnly: false, mode: "trial", trialEndsAt: NOW2 }, NOW2)).toBe(true);

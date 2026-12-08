@@ -5,6 +5,7 @@
  */
 import { formatMoney, parseDecimal } from "./format";
 import { meterState, monthKeyUtc, projectUsage, usagePercent, type MeterState } from "./usageProjection";
+import { effectiveTrialEnd } from "./subscriptionManagement";
 
 export type BillingMode = "legacy" | "trial" | "active" | "past_due" | "read_only" | "canceled";
 
@@ -19,6 +20,7 @@ export function roundNow(now: number): number {
   return Math.floor(now / step) * step;
 }
 
+
 export { monthKeyUtc };
 
 /**
@@ -26,12 +28,14 @@ export { monthKeyUtc };
  * vencido que o cron diário ainda não virou (o corte não espera o cron).
  */
 export function isEffectivelyReadOnly(
-  ent: { readOnly: boolean; mode: BillingMode; trialEndsAt?: number } | null | undefined,
+  ent: { readOnly: boolean; mode: BillingMode; trialEndsAt?: number; cardGraceUntil?: number } | null | undefined,
   now: number,
 ): boolean {
   if (!ent) return false;
   if (ent.readOnly) return true;
-  return ent.mode === "trial" && ent.trialEndsAt != null && ent.trialEndsAt <= now;
+  // Cartão cadastrado no teste: a carência (`cardGraceUntil`) estende o fim do teste.
+  const end = effectiveTrialEnd(ent.trialEndsAt, ent.cardGraceUntil);
+  return ent.mode === "trial" && end != null && end <= now;
 }
 
 /** O painel só existe para org com plano gravado (modo diferente de `legacy`). */

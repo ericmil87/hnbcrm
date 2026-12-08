@@ -18,7 +18,13 @@ export interface CheckoutForm {
   billingName: string;
   document: string;
   billingEmail: string;
+  /** Forma de pagamento (só com o modal do cartão ativo; ausente = cartão quando disponível). */
+  method?: CheckoutMethod;
+  /** Aceite do mensal por fatura ("Vou pagar a fatura todo mês"). */
+  manualPaymentAck?: boolean;
 }
+
+export type CheckoutMethod = "card" | "invoice";
 
 export type CheckoutErrors = Partial<Record<"billingName" | "document" | "billingEmail" | "groupsAddon", string>>;
 
@@ -62,8 +68,8 @@ export function isCheckoutReady(form: CheckoutForm): boolean {
 }
 
 /** Dados prontos para `startCheckout` (documento só com dígitos, e-mail normalizado). */
-export function toCheckoutArgs(form: CheckoutForm) {
-  return {
+export function toCheckoutArgs(form: CheckoutForm, opts?: { cardUi?: boolean }) {
+  const base = {
     plan: form.plan,
     cycle: form.cycle,
     groupsAddon: form.plan === "essencial" && form.groupsAddon ? true : undefined,
@@ -71,6 +77,58 @@ export function toCheckoutArgs(form: CheckoutForm) {
     document: onlyDigits(form.document),
     billingEmail: normalizeEmail(form.billingEmail),
   };
+  if (!opts?.cardUi) return base;
+  // Modal do cartão ativo: sempre manda `method`; o aceite só vai no mensal por fatura.
+  const method = effectiveMethod(form);
+  return {
+    ...base,
+    method,
+    ...(method === "invoice" && form.cycle === "monthly" ? { manualPaymentAck: form.manualPaymentAck === true } : {}),
+  };
+}
+
+/** Forma escolhida (cartão é o padrão). */
+export function effectiveMethod(form: Pick<CheckoutForm, "method">): CheckoutMethod {
+  return form.method === "invoice" ? "invoice" : "card";
+}
+
+/** Mensal por Pix/boleto pede o aceite antes de enviar (D9). */
+export function needsManualAck(form: Pick<CheckoutForm, "method" | "cycle">): boolean {
+  return effectiveMethod(form) === "invoice" && form.cycle === "monthly";
+}
+
+/** Pode enviar com o modal do cartão: no mensal por fatura, só com o aceite. */
+export function cardUiCanSubmit(form: Pick<CheckoutForm, "method" | "cycle" | "manualPaymentAck">): boolean {
+  return !needsManualAck(form) || form.manualPaymentAck === true;
+}
+
+export function submitLabel(form: Pick<CheckoutForm, "method">): string {
+  return effectiveMethod(form) === "card" ? "Ir para o pagamento no cartão" : "Ir para o pagamento por Pix ou boleto";
+}
+
+/** "2026-12-14" -> "14/12/2026" (sem passar por Date: a data já é de Brasília). */
+export function formatChargeDay(day: string | null | undefined): string | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day ?? "");
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : null;
+}
+
+/** Só a página do Asaas (https, `asaas.com` ou subdomínio) vira destino de navegação. */
+export function safeAsaasUrl(url: string | null | undefined): string | null {
+  const safe = safeHttpsUrl(url);
+  if (!safe) return null;
+  try {
+    const host = new URL(safe).hostname.toLowerCase();
+    return host === "asaas.com" || host.endsWith(".asaas.com") ? safe : null;
+  } catch {
+    return null;
+  }
+}
+
+export type CheckoutReturn = "ok" | "cancelado" | "expirado";
+
+/** `?checkout=` -> valor conhecido; qualquer outro vira `null`. */
+export function parseCheckoutReturn(raw: string | null | undefined): CheckoutReturn | null {
+  return raw === "ok" || raw === "cancelado" || raw === "expirado" ? raw : null;
 }
 
 export interface CheckoutSummary {

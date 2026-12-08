@@ -19,6 +19,7 @@ import { PlanCheckout } from "./PlanCheckout";
 import { BillingDetailsCard } from "./BillingDetailsCard";
 import { SubscriptionManagement } from "./SubscriptionManagement";
 import { firstPaidAmountBrl } from "@/lib/subscriptionManagement";
+import { PendingCheckoutBanner } from "./PendingCheckoutBanner";
 import { BillingPanelView } from "./BillingPanelView";
 import type { OverageCardViewProps } from "./OverageCard";
 import type { UsageSummary } from "./billingTypes";
@@ -132,6 +133,7 @@ export function BillingPanel({ organizationId }: { organizationId: Id<"organizat
       planId={entitlements.planId}
       currentCycle={entitlements.subscription?.billingCycle === "quarterly" ? null : (entitlements.subscription?.billingCycle ?? null)}
       canceling={entitlements.subscription?.cancelAt != null}
+      cardLocked={entitlements.subscription?.paymentMethod === "card"}
       priceLock={entitlements.pricing?.priceLock ?? null}
       canManage={canManage}
       now={now}
@@ -146,6 +148,7 @@ export function BillingPanel({ organizationId }: { organizationId: Id<"organizat
       canManage={canManage}
       now={now}
       refundAmountBrl={firstPaidAmountBrl(invoices)}
+      trialEndsAt={entitlements.trialEndsAt}
     />
   ) : null;
 
@@ -158,6 +161,7 @@ export function BillingPanel({ organizationId }: { organizationId: Id<"organizat
       history={history}
       now={now}
       openInvoiceUrl={openInvoiceUrl(invoices)}
+      banner={entitlements ? <PendingCheckoutBanner organizationId={organizationId} sub={entitlements.subscription} now={now} /> : null}
       management={management}
       billingDetails={canManage && entitlements?.subscription?.hasSubscription === true ? <BillingDetailsCard organizationId={organizationId} /> : null}
       planAction={planAction}

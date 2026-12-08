@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
+  canRemoveCard,
+  cardLabel,
+  cardRefusedText,
+  checkoutBannerView,
+  effectiveTrialEnd,
+  paymentMethodText,
+  pendingCheckoutState,
+  trialCardText,
+  type SubscriptionInfo as CardSub,
   canCancelSubscription,
   canReactivateSubscription,
   canRequestRefund,
@@ -119,5 +128,55 @@ describe("valor do reembolso", () => {
     expect(firstPaidAmountBrl([inv("paid", 20, 29600), inv("paid", 10, 19700), inv("pending", null, 1)])).toBe(197);
     expect(firstPaidAmountBrl([inv("pending", null, 1)])).toBeNull();
     expect(firstPaidAmountBrl(undefined)).toBeNull();
+  });
+});
+
+describe("cartão recorrente", () => {
+  const NOW = Date.parse("2026-12-07T12:00:00Z");
+  const DAY = 86_400_000;
+  const base: CardSub = { billingCycle: "monthly", paymentStatus: "ok", hasSubscription: true };
+  const card: CardSub = { ...base, paymentMethod: "card", card: { brand: "VISA", last4: "4242" }, nextChargeAt: NOW + 7 * DAY, nextChargeBrl: 497 };
+  const pending = { plan: "profissional" as const, cycle: "monthly" as const, createdAt: NOW, expiresAt: NOW + 3600_000 };
+
+  it("forma de pagamento: cartão com bandeira e final, fatura quando ausente", () => {
+    expect(cardLabel(card.card)).toBe("Visa final 4242");
+    expect(cardLabel(null)).toBe("Cartão");
+    expect(paymentMethodText(card)).toBe("Cartão, cobrança automática (Visa final 4242)");
+    expect(paymentMethodText(base)).toBe("Fatura (Pix ou boleto), você paga a cada ciclo");
+    expect(paymentMethodText({ ...base, hasSubscription: false })).toBeNull();
+  });
+  it("carência estende o teste", () => {
+    expect(effectiveTrialEnd(10, 20)).toBe(20);
+    expect(effectiveTrialEnd(30, 20)).toBe(30);
+    expect(effectiveTrialEnd(undefined, null)).toBeUndefined();
+  });
+  it("texto do cartão no teste e remoção só no teste", () => {
+    expect(trialCardText(card, undefined)).toMatch(/Cartão cadastrado\. Primeira cobrança em .* Remova antes e nada será cobrado\./);
+    expect(trialCardText(base, undefined)).toBeNull();
+    expect(canRemoveCard({ mode: "trial", sub: card, canManage: true })).toBe(true);
+    expect(canRemoveCard({ mode: "trial", sub: card, canManage: false })).toBe(false);
+    expect(canRemoveCard({ mode: "active", sub: card, canManage: true })).toBe(false);
+    expect(canRemoveCard({ mode: "trial", sub: base, canManage: true })).toBe(false);
+  });
+  it("recusa do cartão", () => {
+    expect(cardRefusedText(card)).toBeNull();
+    const r = cardRefusedText({ ...card, cardIssueAt: NOW });
+    expect(r?.title).toBe("Não conseguimos cobrar o seu cartão");
+    expect(r?.body).toMatch(/R\$\s*497,00/);
+  });
+  it("checkout pendente: confirmando, lento, vencido", () => {
+    expect(pendingCheckoutState({ ...base, pendingCheckout: pending }, NOW)).toBe("confirming");
+    expect(pendingCheckoutState({ ...base, pendingCheckout: pending }, NOW, 120_000)).toBe("slow");
+    expect(pendingCheckoutState({ ...base, pendingCheckout: pending }, NOW + 2 * 3600_000)).toBe("expired");
+    expect(pendingCheckoutState(base, NOW)).toBeNull();
+  });
+  it("banner do retorno", () => {
+    expect(checkoutBannerView({ returned: "ok", sub: { ...base, pendingCheckout: pending }, now: NOW })?.text).toMatch(/confirmando o seu cartão com o Asaas/);
+    expect(checkoutBannerView({ returned: "ok", sub: { ...base, pendingCheckout: pending }, now: NOW, waitedMs: 130_000 })?.action).toBe("Verificar de novo");
+    expect(checkoutBannerView({ returned: "ok", sub: card, now: NOW })?.kind).toBe("linked");
+    expect(checkoutBannerView({ returned: "cancelado", sub: base, now: NOW })?.action).toBe("Tentar de novo");
+    expect(checkoutBannerView({ returned: "expirado", sub: base, now: NOW })?.kind).toBe("expired");
+    expect(checkoutBannerView({ returned: null, sub: card, now: NOW })).toBeNull();
+    expect(checkoutBannerView({ returned: "ok", sub: base, now: NOW })).toBeNull();
   });
 });

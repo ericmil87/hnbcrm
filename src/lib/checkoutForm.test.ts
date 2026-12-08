@@ -14,6 +14,12 @@ import {
   summaryFromPreview,
   paymentNotice,
   toCheckoutArgs,
+  needsManualAck,
+  cardUiCanSubmit,
+  submitLabel,
+  formatChargeDay,
+  safeAsaasUrl,
+  parseCheckoutReturn,
   validateCheckoutForm,
   type CheckoutForm,
 } from "./checkoutForm";
@@ -199,5 +205,50 @@ describe("safeHttpsUrl", () => {
     expect(safeHttpsUrl("http://x")).toBeNull();
     expect(safeHttpsUrl(null)).toBeNull();
     expect(openInvoiceUrl([{ status: "pending", invoiceUrl: "javascript:x", dueDate: 1 } as never])).toBeNull();
+  });
+});
+
+describe("cartão recorrente: método, aceite e URLs", () => {
+  it("sem cardUi o payload é o de sempre (sem method)", () => {
+    expect(toCheckoutArgs(ok)).not.toHaveProperty("method");
+    expect(toCheckoutArgs({ ...ok, method: "invoice" })).not.toHaveProperty("method");
+  });
+  it("com cardUi sempre manda method; cartão é o padrão e não manda aceite", () => {
+    const a = toCheckoutArgs(ok, { cardUi: true });
+    expect(a).toMatchObject({ method: "card" });
+    expect(a).not.toHaveProperty("manualPaymentAck");
+  });
+  it("mensal por fatura manda o aceite; anual por fatura não", () => {
+    expect(toCheckoutArgs({ ...ok, method: "invoice", manualPaymentAck: true }, { cardUi: true })).toMatchObject({ method: "invoice", manualPaymentAck: true });
+    expect(toCheckoutArgs({ ...ok, method: "invoice", cycle: "yearly" }, { cardUi: true })).not.toHaveProperty("manualPaymentAck");
+  });
+  it("mensal por fatura só envia com o aceite", () => {
+    expect(needsManualAck({ method: "invoice", cycle: "monthly" })).toBe(true);
+    expect(cardUiCanSubmit({ method: "invoice", cycle: "monthly", manualPaymentAck: false })).toBe(false);
+    expect(cardUiCanSubmit({ method: "invoice", cycle: "monthly", manualPaymentAck: true })).toBe(true);
+    expect(cardUiCanSubmit({ method: "invoice", cycle: "yearly" })).toBe(true);
+    expect(cardUiCanSubmit({ method: "card", cycle: "monthly" })).toBe(true);
+  });
+  it("rótulo do botão e data", () => {
+    expect(submitLabel({})).toBe("Ir para o pagamento no cartão");
+    expect(submitLabel({ method: "invoice" })).toBe("Ir para o pagamento por Pix ou boleto");
+    expect(formatChargeDay("2026-12-14")).toBe("14/12/2026");
+    expect(formatChargeDay(null)).toBeNull();
+    expect(formatChargeDay("14/12")).toBeNull();
+  });
+  it("só o host do Asaas é destino válido", () => {
+    expect(safeAsaasUrl("https://www.asaas.com/checkoutSession/show?id=x")).not.toBeNull();
+    expect(safeAsaasUrl("https://sandbox.asaas.com/c/1")).not.toBeNull();
+    expect(safeAsaasUrl("https://asaas.com.evil.io/c")).toBeNull();
+    expect(safeAsaasUrl("http://www.asaas.com/c")).toBeNull();
+    expect(safeAsaasUrl("javascript:alert(1)")).toBeNull();
+    expect(safeAsaasUrl(undefined)).toBeNull();
+  });
+  it("?checkout= só aceita os três valores", () => {
+    expect(parseCheckoutReturn("ok")).toBe("ok");
+    expect(parseCheckoutReturn("cancelado")).toBe("cancelado");
+    expect(parseCheckoutReturn("expirado")).toBe("expirado");
+    expect(parseCheckoutReturn("x")).toBeNull();
+    expect(parseCheckoutReturn(null)).toBeNull();
   });
 });

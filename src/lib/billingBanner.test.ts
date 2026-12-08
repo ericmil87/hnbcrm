@@ -106,6 +106,12 @@ describe("alerta de uso de outro mês e teste vencido", () => {
     expect(b?.kind).toBe("read_only");
     expect(run({ mode: "trial", trialEndsAt: NOW + DAY })?.kind).toBe("trial_ending");
   });
+
+  it("carência do cartão: teste vencido com cardGraceUntil futuro não vira leitura", () => {
+    const b = run({ mode: "trial", trialEndsAt: NOW - 1000, cardGraceUntil: NOW + 3 * DAY });
+    expect(b?.kind).toBe("trial_ending");
+    expect(run({ mode: "trial", trialEndsAt: NOW - 1000, cardGraceUntil: NOW - 10 })?.kind).toBe("read_only");
+  });
 });
 
 describe("dispensa em localStorage", () => {

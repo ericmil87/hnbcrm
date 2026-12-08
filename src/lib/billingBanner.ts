@@ -4,6 +4,7 @@
  * (até 7 dias) > 100% > 80% > teste em andamento. Nunca em org legada.
  */
 import { formatMoney } from "./format";
+import { effectiveTrialEnd } from "./subscriptionManagement";
 import { isEffectivelyReadOnly, monthKeyUtc, trialDaysLeft, type BillingMode } from "./billingPanel";
 
 export type BannerKind = "read_only" | "past_due" | "trial_ending" | "limit100" | "warn80" | "trial";
@@ -13,6 +14,8 @@ export interface BannerEntitlements {
   mode: BillingMode;
   readOnly: boolean;
   trialEndsAt?: number;
+  /** Cartão cadastrado no teste: o teste vale até aqui se for depois de `trialEndsAt`. */
+  cardGraceUntil?: number;
   /** Pior medidor do mês; ausente = "ok" (backend ainda não manda). */
   usageLevel?: "ok" | "warn80" | "limit100";
   /** Mês ("AAAA-MM") do alerta de uso, para a dispensa valer até o fim dele. */
@@ -84,7 +87,7 @@ export function resolveBillingBanner(args: {
     };
   }
 
-  const days = ent.mode === "trial" ? trialDaysLeft(ent.trialEndsAt, now) : null;
+  const days = ent.mode === "trial" ? trialDaysLeft(effectiveTrialEnd(ent.trialEndsAt, ent.cardGraceUntil), now) : null;
   const dayText = (d: number) => (d === 0 ? "O teste grátis termina hoje" : d === 1 ? "Falta 1 dia do teste grátis" : `Faltam ${d} dias do teste grátis`);
 
   if (days !== null && days <= 7) {

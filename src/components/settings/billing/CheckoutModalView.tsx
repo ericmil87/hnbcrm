@@ -1,5 +1,6 @@
-import { safeHttpsUrl } from "@/lib/checkoutForm";
-import { ExternalLink } from "lucide-react";
+import { cardUiCanSubmit, effectiveMethod, formatChargeDay, safeAsaasUrl, safeHttpsUrl, submitLabel } from "@/lib/checkoutForm";
+import { CreditCard, ExternalLink, Info, QrCode } from "lucide-react";
+import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Modal } from "@/components/ui/Modal";
@@ -75,6 +76,14 @@ export interface CheckoutModalViewProps {
   invoiceUrl: string | null;
   created: boolean;
   onSubmit: () => void;
+  /** Formas de pagamento do servidor (`previewCheckout.methods`); `card` ligado = modal com cartão. */
+  methods?: { card: boolean; invoice: boolean };
+  /** 1ª cobrança (AAAA-MM-DD) devolvida pela prévia. */
+  firstChargeOn?: string | null;
+  /** Em teste: a 1ª cobrança é no fim do teste. */
+  inTrial?: boolean;
+  /** Depois de criada no cartão: página segura do Asaas (a aba pode não ter aberto). Nunca guardada. */
+  checkoutUrl?: string | null;
 }
 
 export function CheckoutModalView(p: CheckoutModalViewProps) {
@@ -84,10 +93,33 @@ export function CheckoutModalView(p: CheckoutModalViewProps) {
     change ? planChangeKind({ plan: change.currentPlan, cycle: change.currentCycle }, { plan, cycle: p.form.cycle }) : null;
   const selectedKind = change ? (change.selectedKind ?? kindFor(p.form.plan)) : null;
   const notice = change && selectedKind ? changeNotice(selectedKind, { chargeBrl: p.summary?.chargeBrl ?? null, effectiveAt: change.effectiveAt }) : null;
+  const cardUi = !change && p.methods?.card === true;
+  const method = effectiveMethod(p.form);
+  const firstCharge = formatChargeDay(p.firstChargeOn);
   const title = p.created ? "Fatura criada" : change ? "Trocar plano" : "Assinar plano";
   return (
     <Modal open={p.open} onClose={p.onClose} title={title}>
-      {p.created ? (
+      {p.created && safeAsaasUrl(p.checkoutUrl) ? (
+        <div className="space-y-4">
+          <p className="text-sm text-text-secondary">
+            Estamos levando você à página segura do Asaas para informar o cartão. Se ela não abrir, use o botão abaixo.
+          </p>
+          <a
+            href={safeAsaasUrl(p.checkoutUrl) ?? undefined}
+            rel="noopener noreferrer"
+            className="inline-flex min-h-11 items-center gap-2 rounded-full bg-brand-600 px-5 text-sm font-semibold text-white hover:bg-brand-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
+          >
+            Abrir página de pagamento
+            <ExternalLink size={16} aria-hidden="true" />
+          </a>
+          <p className="text-caption text-text-muted">Os dados do cartão não passam pelo HNBCRM.</p>
+          <div>
+            <Button variant="secondary" onClick={p.onClose}>
+              Fechar
+            </Button>
+          </div>
+        </div>
+      ) : p.created ? (
         <div className="space-y-4">
           <p className="text-sm text-text-secondary">
             {change
@@ -187,6 +219,91 @@ export function CheckoutModalView(p: CheckoutModalViewProps) {
             </p>
           )}
 
+          {cardUi && (
+            <fieldset className="space-y-2">
+              <legend className="mb-1 text-sm font-medium text-text-secondary">Como pagar</legend>
+              <label
+                className={cn(
+                  "flex min-h-11 cursor-pointer items-start gap-3 rounded-card border p-3",
+                  method === "card" ? "border-brand-500 bg-brand-500/10" : "border-border bg-surface-raised hover:bg-surface-overlay",
+                )}
+              >
+                <input
+                  type="radio"
+                  name="checkout-method"
+                  value="card"
+                  checked={method === "card"}
+                  onChange={() => p.onChange({ method: "card" })}
+                  className="mt-1 h-4 w-4 accent-brand-600"
+                />
+                <span className="min-w-0 flex-1 space-y-1">
+                  <span className="flex flex-wrap items-center gap-2 text-sm font-semibold text-text-primary">
+                    <CreditCard size={16} aria-hidden="true" />
+                    Cartão de crédito · renovação automática
+                    <Badge variant="brand">Recomendado</Badge>
+                  </span>
+                  <span className="block text-caption text-text-secondary">
+                    {p.inTrial && firstCharge
+                      ? `Cadastre o cartão agora; a 1ª cobrança é em ${firstCharge} (fim do teste). Cancele quando quiser no painel.`
+                      : "A primeira cobrança é hoje. Cobrança automática: você não precisa lembrar. Cancele quando quiser no painel."}
+                  </span>
+                </span>
+              </label>
+              {p.form.cycle === "yearly" ? (
+                <label
+                  className={cn(
+                    "flex min-h-11 cursor-pointer items-start gap-3 rounded-card border p-3",
+                    method === "invoice" ? "border-brand-500 bg-brand-500/10" : "border-border bg-surface-raised hover:bg-surface-overlay",
+                  )}
+                >
+                  <input
+                    type="radio"
+                    name="checkout-method"
+                    value="invoice"
+                    checked={method === "invoice"}
+                    onChange={() => p.onChange({ method: "invoice" })}
+                    className="mt-1 h-4 w-4 accent-brand-600"
+                  />
+                  <span className="flex flex-wrap items-center gap-2 text-sm font-medium text-text-primary">
+                    <QrCode size={16} aria-hidden="true" />
+                    Pix ou boleto · um pagamento por ano
+                  </span>
+                </label>
+              ) : method === "card" ? (
+                <button
+                  type="button"
+                  className="inline-flex min-h-9 items-center text-caption text-text-muted underline underline-offset-2 hover:text-text-primary coarse:min-h-11 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
+                  onClick={() => p.onChange({ method: "invoice", manualPaymentAck: false })}
+                >
+                  Não pode usar cartão? Pagar por Pix ou boleto
+                </button>
+              ) : (
+                <div role="status" className="space-y-3 rounded-card border border-border bg-surface-sunken p-3 text-sm">
+                  <p className="flex items-center gap-2 font-medium text-text-primary">
+                    <Info size={16} className="text-semantic-info" aria-hidden="true" />
+                    Pix ou boleto no mensal
+                  </p>
+                  <p className="text-text-secondary">
+                    Você recebe uma fatura todo mês e precisa pagar cada uma. Se esquecer, a conta fica em atraso.
+                  </p>
+                  <Switch
+                    label="Vou pagar a fatura todo mês"
+                    checked={p.form.manualPaymentAck === true}
+                    onCheckedChange={(manualPaymentAck) => p.onChange({ manualPaymentAck })}
+                  />
+                  <Button type="button" variant="secondary" size="sm" onClick={() => p.onChange({ method: "card", manualPaymentAck: false })}>
+                    Voltar ao cartão
+                  </Button>
+                </div>
+              )}
+              {p.inTrial && firstCharge && (
+                <p className="text-caption text-text-muted">
+                  O cartão fica cadastrado e a primeira cobrança é em {firstCharge}. Remova o cartão antes e nada é cobrado.
+                </p>
+              )}
+            </fieldset>
+          )}
+
           {!change && (
           <div className="space-y-3">
             <Input
@@ -246,6 +363,12 @@ export function CheckoutModalView(p: CheckoutModalViewProps) {
                   Preço combinado aplicado (tabela: {brl(p.summary.listMonthlyBrl)}/mês).
                 </p>
               )}
+              {cardUi && firstCharge && (
+                <p className="mt-1 flex items-center justify-between gap-3 text-text-primary tabular-nums">
+                  <span>Primeira cobrança: {firstCharge}</span>
+                  <strong>{brl(p.summary.chargeBrl)}</strong>
+                </p>
+              )}
               <p className="mt-1 text-caption text-text-muted" aria-busy={p.summaryLoading}>
                 {p.summaryLoading
                   ? "Calculando…"
@@ -272,13 +395,20 @@ export function CheckoutModalView(p: CheckoutModalViewProps) {
             </p>
           )}
 
-          <p className="text-caption text-text-muted">{PAYMENT_NOTE}</p>
+          {cardUi && method === "card" ? (
+            <p className="text-caption text-text-muted">
+              Você vai para a página segura do Asaas para informar o cartão. Os dados do cartão não passam pelo HNBCRM. A cobrança se repete
+              todo {p.form.cycle === "yearly" ? "ano" : "mês"} até você cancelar em Configurações › Uso e fatura.
+            </p>
+          ) : (
+            <p className="text-caption text-text-muted">{PAYMENT_NOTE}</p>
+          )}
           <div className="flex gap-3">
             <Button type="button" variant="secondary" className="flex-1" onClick={p.onClose}>
               Cancelar
             </Button>
-            <Button type="submit" className="flex-1" loading={p.submitting} disabled={p.refusal !== null || p.summaryLoading || selectedKind === "same"}>
-              {change ? (selectedKind === "upgrade" ? "Confirmar e ir para o pagamento" : "Confirmar troca") : "Ir para o pagamento"}
+            <Button type="submit" className="flex-1" loading={p.submitting} disabled={p.refusal !== null || p.summaryLoading || selectedKind === "same" || (cardUi && !cardUiCanSubmit(p.form))}>
+              {change ? (selectedKind === "upgrade" ? "Confirmar e ir para o pagamento" : "Confirmar troca") : cardUi ? submitLabel(p.form) : "Ir para o pagamento"}
             </Button>
           </div>
         </form>

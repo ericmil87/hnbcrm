@@ -16,6 +16,8 @@ export interface BillingPanelViewProps {
   channelUsage: ChannelAndGroupUsage | undefined;
   history: UsageHistory | undefined;
   now: number;
+  /** Retorno do checkout do cartão (container). */
+  banner?: ReactNode;
   /** Gestão da assinatura no cartão do plano (container). */
   management?: ReactNode;
   /** Dados de cobrança (container; só para quem gerencia). */
@@ -67,6 +69,7 @@ export function BillingPanelView(p: BillingPanelViewProps) {
   }
   return (
     <div className="space-y-4">
+      {p.banner}
       <PlanSummaryCard entitlements={p.entitlements} now={p.now} action={p.planAction} openInvoiceUrl={p.openInvoiceUrl} management={p.management} />
       {p.summary === undefined ? (
         <LoadingCards />

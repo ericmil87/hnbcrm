@@ -134,6 +134,19 @@ describe("BillingPanelView", () => {
     expect(screen.getByText("Durante o teste grátis não há fatura.")).toBeTruthy();
   });
 
+  it("teste com cartão: a carência estende o fim do teste", () => {
+    renderView({
+      entitlements: ent({ mode: "trial", trialEndsAt: NOW + 4 * DAY, cardGraceUntil: NOW + 7 * DAY - 1000 }),
+      summary: { ...summary, mode: "trial", estimate: null },
+    });
+    expect(screen.getByText("Faltam 7 dias do teste grátis.")).toBeTruthy();
+  });
+
+  it("slot do banner do checkout aparece acima do plano", () => {
+    renderView({ banner: <div>retorno do checkout</div> });
+    expect(screen.getByText("retorno do checkout")).toBeTruthy();
+  });
+
   it("past_due e read_only mostram aviso", () => {
     const { unmount } = renderView({ entitlements: ent({ mode: "past_due" }) });
     expect(screen.getByText(/pagamento pendente/)).toBeTruthy();

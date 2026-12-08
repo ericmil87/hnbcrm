@@ -28,6 +28,13 @@ export interface SubscriptionInfo {
   cancelAt?: number | null;
   scheduledChange?: ScheduledChange | null;
   refundEligibleUntil?: number | null;
+  /** Cartão recorrente: ausente/`invoice` = fatura (Pix ou boleto). */
+  paymentMethod?: "card" | "invoice" | null;
+  pendingCheckout?: { plan: PlanKey; cycle: "monthly" | "yearly"; createdAt: number; expiresAt: number } | null;
+  /** Cobrança recusada ainda não resolvida. */
+  cardIssueAt?: number | null;
+  card?: { brand: string | null; last4: string | null } | null;
+  cardGraceUntil?: number | null;
 }
 
 const brl = (v: number) => formatMoney(v);
@@ -167,4 +174,116 @@ export function firstPaidAmountBrl(
     if (first === null || inv.paidAt < first.paidAt) first = { paidAt: inv.paidAt, amountCents: inv.amountCents };
   }
   return first ? first.amountCents / 100 : null;
+}
+
+// ── Cartão recorrente ───────────────────────────────────────────────────────
+
+export function isCardSubscription(sub: SubscriptionInfo | null | undefined): boolean {
+  return sub?.hasSubscription === true && sub.paymentMethod === "card";
+}
+
+/** Até o PR 3 o servidor recusa trocar de plano e reativar com cartão. */
+export const CARD_CHANGE_HINT = "Para trocar ou reativar com cartão, fale com a gente.";
+
+/** "Cartão final 4242" / "Visa final 4242" / "Cartão" (sem dados). */
+export function cardLabel(card: SubscriptionInfo["card"]): string {
+  const brand = card?.brand ? card.brand.charAt(0).toUpperCase() + card.brand.slice(1).toLowerCase() : "Cartão";
+  return card?.last4 ? `${brand} final ${card.last4}` : brand;
+}
+
+/** Linha "Forma de pagamento" do painel; `null` sem assinatura. */
+export function paymentMethodText(sub: SubscriptionInfo | null | undefined): string | null {
+  if (!sub?.hasSubscription) return null;
+  if (sub.paymentMethod === "card") return `Cartão, cobrança automática (${cardLabel(sub.card)})`;
+  return "Fatura (Pix ou boleto), você paga a cada ciclo";
+}
+
+/** Fim efetivo do teste: a carência do cartão estende o `trialEndsAt`. */
+export function effectiveTrialEnd(trialEndsAt: number | undefined, cardGraceUntil: number | null | undefined): number | undefined {
+  if (cardGraceUntil == null) return trialEndsAt;
+  return trialEndsAt === undefined ? cardGraceUntil : Math.max(trialEndsAt, cardGraceUntil);
+}
+
+/** Cartão cadastrado durante o teste (nada cobrado ainda). */
+export function trialCardText(sub: SubscriptionInfo | null | undefined, trialEndsAt: number | undefined): string | null {
+  if (!sub || sub.paymentMethod !== "card") return null;
+  const first = sub.nextChargeAt ?? effectiveTrialEnd(trialEndsAt, sub.cardGraceUntil);
+  const when = first != null ? ` Primeira cobrança em ${formatDate(first)}.` : "";
+  return `Cartão cadastrado.${when} Remova antes e nada será cobrado.`;
+}
+
+/** Remover cartão: só no teste, com cartão cadastrado, para quem gerencia. */
+export function canRemoveCard(args: { mode: string; sub: SubscriptionInfo | null | undefined; canManage: boolean }): boolean {
+  return args.canManage && args.mode === "trial" && args.sub?.paymentMethod === "card" && args.sub.hasSubscription === true;
+}
+
+export function removeCardConfirmText(firstChargeAt: number | null | undefined): string {
+  const when = firstChargeAt != null ? ` A primeira cobrança seria em ${formatDate(firstChargeAt)}.` : "";
+  return `O cartão sai da assinatura e nada é cobrado.${when} Você continua no teste e pode cadastrar outro cartão depois.`;
+}
+
+/** Banner de recusa do cartão (`role="alert"`) enquanto houver `cardIssueAt`. */
+export function cardRefusedText(sub: SubscriptionInfo | null | undefined): { title: string; body: string } | null {
+  if (!sub || sub.cardIssueAt == null) return null;
+  const amount = sub.nextChargeBrl != null ? ` de ${brl(sub.nextChargeBrl)}` : "";
+  return {
+    title: "Não conseguimos cobrar o seu cartão",
+    body: `A cobrança${amount} foi recusada pelo banco. Sua conta continua funcionando.`,
+  };
+}
+
+export type PendingCheckoutState = "confirming" | "slow" | "expired" | null;
+
+/** Checkout de cartão aberto: confirmando (`slow` depois de 2 min na página) ou vencido. */
+export function pendingCheckoutState(
+  sub: SubscriptionInfo | null | undefined,
+  now: number,
+  waitedMs = 0,
+): PendingCheckoutState {
+  const p = sub?.pendingCheckout;
+  if (!p) return null;
+  if (p.expiresAt <= now) return "expired";
+  return waitedMs >= 2 * 60_000 ? "slow" : "confirming";
+}
+
+export interface CheckoutBannerView {
+  kind: "confirming" | "slow" | "linked" | "canceled" | "expired";
+  text: string;
+  /** Rótulo da ação, se houver. */
+  action: "Verificar de novo" | "Tentar de novo" | null;
+}
+
+/** O que o `PendingCheckoutBanner` mostra (puro; `returned` vem do `?checkout=`). */
+export function checkoutBannerView(args: {
+  returned: "ok" | "cancelado" | "expirado" | null;
+  sub: SubscriptionInfo | null | undefined;
+  now: number;
+  waitedMs?: number;
+}): CheckoutBannerView | null {
+  const pending = pendingCheckoutState(args.sub, args.now, args.waitedMs ?? 0);
+  if (pending === "confirming") {
+    return { kind: "confirming", text: "Estamos confirmando o seu cartão com o Asaas… Pode levar alguns segundos.", action: null };
+  }
+  if (pending === "slow") {
+    return {
+      kind: "slow",
+      text: "Ainda estamos confirmando. Pode sair desta página: avisamos quando terminar.",
+      action: "Verificar de novo",
+    };
+  }
+  if (args.returned === "cancelado") {
+    return { kind: "canceled", text: "Você não concluiu o cadastro do cartão. Nada foi cobrado.", action: "Tentar de novo" };
+  }
+  if (args.returned === "expirado" || pending === "expired") {
+    return { kind: "expired", text: "O link de pagamento expirou. Gere um novo para continuar.", action: "Tentar de novo" };
+  }
+  if (args.returned === "ok" && isCardSubscription(args.sub)) {
+    const first = args.sub?.nextChargeAt ?? args.sub?.cardGraceUntil ?? null;
+    return {
+      kind: "linked",
+      text: first != null ? `Cartão cadastrado. A primeira cobrança será em ${formatDate(first)}.` : "Cartão cadastrado.",
+      action: null,
+    };
+  }
+  return null;
 }

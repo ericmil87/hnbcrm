@@ -16,6 +16,7 @@ import {
   trialText,
   type StatusTone,
 } from "@/lib/billingPanel";
+import { effectiveTrialEnd } from "@/lib/subscriptionManagement";
 import { paymentNotice } from "@/lib/checkoutForm";
 import { formatCount, formatDate, formatMonthValue, formatMoney } from "@/lib/format";
 import { CYCLE_CLOSE_TEXT, daysLeftInMonthUtc } from "@/lib/usageProjection";
@@ -63,7 +64,9 @@ export function PlanSummaryCard({ entitlements, now, action, openInvoiceUrl = nu
   const info = statusInfo(entitlements.mode);
   // O botão vai no aviso de pagamento (aguardando a 1ª fatura ou em atraso), onde ele aparecer.
   const invoiceButton = rawPayment && openInvoiceUrl ? <OpenInvoiceButton url={openInvoiceUrl} /> : null;
-  const days = entitlements.mode === "trial" ? trialDaysLeft(entitlements.trialEndsAt, now) : null;
+  // Cartão cadastrado no teste: a carência (`cardGraceUntil`) estende o fim do teste.
+  const trialEnd = effectiveTrialEnd(entitlements.trialEndsAt, entitlements.cardGraceUntil ?? entitlements.subscription?.cardGraceUntil);
+  const days = entitlements.mode === "trial" ? trialDaysLeft(trialEnd, now) : null;
   const lock = priceLockText(entitlements.pricing?.priceLock, now);
   const list = entitlements.pricing?.listMonthlyBrl ?? null;
   return (
@@ -81,8 +84,8 @@ export function PlanSummaryCard({ entitlements, now, action, openInvoiceUrl = nu
           <p className="flex items-center gap-2 text-sm text-text-primary tabular-nums">
             <CalendarClock size={16} className="text-semantic-info" aria-hidden="true" />
             {trialText(days)}
-            {entitlements.trialEndsAt !== undefined && (
-              <span className="text-text-muted">Termina em {formatDate(entitlements.trialEndsAt)}.</span>
+            {trialEnd !== undefined && (
+              <span className="text-text-muted">Termina em {formatDate(trialEnd)}.</span>
             )}
           </p>
         )}

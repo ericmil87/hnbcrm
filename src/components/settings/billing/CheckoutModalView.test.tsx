@@ -184,3 +184,58 @@ describe("InvoicesCardView", () => {
     expect(screen.getAllByText(/R\$\s*497,00/).length).toBe(2);
   });
 });
+
+describe("CheckoutModalView com cartão", () => {
+  const cardProps = (over: Partial<CheckoutModalViewProps> = {}) =>
+    props({ methods: { card: true, invoice: true }, firstChargeOn: "2026-12-14", inTrial: true, ...over });
+
+  it("flag desligada ou sem methods: modal antigo, sem 'Como pagar'", () => {
+    const { rerender } = render(<CheckoutModalView {...props()} />);
+    expect(screen.queryByText("Como pagar")).toBeNull();
+    expect(screen.getByRole("button", { name: "Ir para o pagamento" })).toBeTruthy();
+    rerender(<CheckoutModalView {...props({ methods: { card: false, invoice: true } })} />);
+    expect(screen.queryByText("Como pagar")).toBeNull();
+    expect(screen.getByText(/Pix, boleto ou cartão na página segura do Asaas/)).toBeTruthy();
+  });
+
+  it("cartão pré-selecionado e dominante, com data da 1ª cobrança", () => {
+    render(<CheckoutModalView {...cardProps()} />);
+    const radio = screen.getByRole("radio", { name: /Cartão de crédito/ }) as HTMLInputElement;
+    expect(radio.checked).toBe(true);
+    expect(screen.getByText("Recomendado")).toBeTruthy();
+    expect(screen.getByText(/a 1ª cobrança é em 14\/12\/2026 \(fim do teste\)/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Ir para o pagamento no cartão" })).toBeTruthy();
+    expect(screen.queryByRole("radio", { name: /Pix ou boleto/ })).toBeNull();
+  });
+
+  it("mensal: Pix ou boleto só como link discreto que abre o aceite", () => {
+    const onChange = vi.fn();
+    const { rerender } = render(<CheckoutModalView {...cardProps({ onChange })} />);
+    fireEvent.click(screen.getByRole("button", { name: /Pagar por Pix ou boleto/ }));
+    expect(onChange).toHaveBeenCalledWith({ method: "invoice", manualPaymentAck: false });
+    const invoiceForm = { ...form, method: "invoice" as const, manualPaymentAck: false };
+    rerender(<CheckoutModalView {...cardProps({ form: invoiceForm, onChange })} />);
+    expect(screen.getByText("Pix ou boleto no mensal")).toBeTruthy();
+    const submit = screen.getByRole("button", { name: "Ir para o pagamento por Pix ou boleto" }) as HTMLButtonElement;
+    expect(submit.disabled).toBe(true);
+    rerender(<CheckoutModalView {...cardProps({ form: { ...invoiceForm, manualPaymentAck: true }, onChange })} />);
+    expect((screen.getByRole("button", { name: "Ir para o pagamento por Pix ou boleto" }) as HTMLButtonElement).disabled).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "Voltar ao cartão" }));
+    expect(onChange).toHaveBeenCalledWith({ method: "card", manualPaymentAck: false });
+  });
+
+  it("anual: Pix ou boleto é uma 2ª opção normal, sem aceite", () => {
+    const onChange = vi.fn();
+    render(<CheckoutModalView {...cardProps({ form: { ...form, cycle: "yearly" }, onChange })} />);
+    fireEvent.click(screen.getByRole("radio", { name: /Pix ou boleto · um pagamento por ano/ }));
+    expect(onChange).toHaveBeenCalledWith({ method: "invoice" });
+    expect(screen.queryByRole("button", { name: /Pagar por Pix ou boleto/ })).toBeNull();
+  });
+
+  it("depois de criada no cartão: link do Asaas; outro host não aparece", () => {
+    const { rerender } = render(<CheckoutModalView {...cardProps({ created: true, checkoutUrl: "https://www.asaas.com/checkoutSession/show?id=1" })} />);
+    expect(screen.getByRole("link", { name: /Abrir página de pagamento/ }).getAttribute("href")).toContain("asaas.com");
+    rerender(<CheckoutModalView {...cardProps({ created: true, checkoutUrl: "https://evil.io/x" })} />);
+    expect(screen.queryByRole("link", { name: /Abrir página de pagamento/ })).toBeNull();
+  });
+});

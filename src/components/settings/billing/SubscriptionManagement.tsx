@@ -15,14 +15,16 @@ interface SubscriptionManagementProps {
   now: number;
   /** Valor da 1ª fatura paga (texto do reembolso). */
   refundAmountBrl: number | null;
+  trialEndsAt?: number;
 }
 
 /** Cancelar, reativar, desfazer troca agendada e pedir reembolso (actions do servidor). */
-export function SubscriptionManagement({ organizationId, sub, mode, canManage, now, refundAmountBrl }: SubscriptionManagementProps) {
+export function SubscriptionManagement({ organizationId, sub, mode, canManage, now, refundAmountBrl, trialEndsAt }: SubscriptionManagementProps) {
   const cancelSubscription = useAction(api.billing.cancelSubscription);
   const reactivateSubscription = useAction(api.billing.reactivateSubscription);
   const cancelScheduledChange = useAction(api.billing.cancelScheduledChange);
   const requestRefund = useAction(api.billing.requestRefund);
+  const cancelCardRegistration = useAction(api.billing.cancelCardRegistration);
   const [confirm, setConfirm] = useState<ManagementConfirm>(null);
   const [busy, setBusy] = useState(false);
 
@@ -46,6 +48,7 @@ export function SubscriptionManagement({ organizationId, sub, mode, canManage, n
       canManage={canManage}
       now={now}
       refundAmountBrl={refundAmountBrl}
+      trialEndsAt={trialEndsAt}
       busy={busy}
       confirm={confirm}
       onAsk={setConfirm}
@@ -53,6 +56,8 @@ export function SubscriptionManagement({ organizationId, sub, mode, canManage, n
       onConfirm={() => {
         if (confirm === "cancel") {
           void run(() => cancelSubscription({ organizationId }), "Cancelamento agendado", "Não foi possível cancelar a assinatura.");
+        } else if (confirm === "remove-card") {
+          void run(() => cancelCardRegistration({ organizationId }), "Cartão removido", "Não foi possível remover o cartão.");
         } else if (confirm === "refund") {
           void run(() => requestRefund({ organizationId }), "Reembolso solicitado", "Não foi possível pedir o reembolso.");
         }

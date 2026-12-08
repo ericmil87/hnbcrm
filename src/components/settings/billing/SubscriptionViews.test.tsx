@@ -36,6 +36,53 @@ function mgmt(over: Partial<SubscriptionManagementViewProps> = {}): Subscription
   };
 }
 
+describe("SubscriptionManagementView: cartão", () => {
+  const cardSub = sub({ paymentMethod: "card", card: { brand: "visa", last4: "4242" }, nextChargeBrl: 497, nextChargeAt: NOW + 7 * DAY });
+
+  it("mostra a forma de pagamento: cartão e fatura", () => {
+    const { rerender } = render(<SubscriptionManagementView {...mgmt({ sub: cardSub })} />);
+    expect(screen.getByText(/Cartão, cobrança automática \(Visa final 4242\)/)).toBeTruthy();
+    rerender(<SubscriptionManagementView {...mgmt()} />);
+    expect(screen.getByText(/Fatura \(Pix ou boleto\)/)).toBeTruthy();
+  });
+
+  it("teste com cartão: Remover cartão pede confirmação", () => {
+    const onAsk = vi.fn();
+    render(<SubscriptionManagementView {...mgmt({ sub: cardSub, mode: "trial", onAsk })} />);
+    expect(screen.getByText(/Remova antes e nada será cobrado/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Remover cartão" }));
+    expect(onAsk).toHaveBeenCalledWith("remove-card");
+  });
+
+  it("sem permissão ou fora do teste: sem Remover cartão", () => {
+    const { rerender } = render(<SubscriptionManagementView {...mgmt({ sub: cardSub, mode: "trial", canManage: false })} />);
+    expect(screen.queryByRole("button", { name: "Remover cartão" })).toBeNull();
+    rerender(<SubscriptionManagementView {...mgmt({ sub: cardSub, mode: "active" })} />);
+    expect(screen.queryByRole("button", { name: "Remover cartão" })).toBeNull();
+  });
+
+  it("confirmação de remoção", () => {
+    const onConfirm = vi.fn();
+    render(<SubscriptionManagementView {...mgmt({ sub: cardSub, mode: "trial", confirm: "remove-card", onConfirm })} />);
+    expect(screen.getByText("Remover o cartão?")).toBeTruthy();
+    fireEvent.click(screen.getAllByRole("button", { name: "Remover cartão" }).at(-1)!);
+    expect(onConfirm).toHaveBeenCalled();
+  });
+
+  it("cancelamento agendado com cartão: sem Reativar, com dica de falar com a gente", () => {
+    render(<SubscriptionManagementView {...mgmt({ sub: { ...cardSub, cancelAt: NOW + 5 * DAY } })} />);
+    expect(screen.queryByRole("button", { name: "Reativar" })).toBeNull();
+    expect(screen.getByText("Para trocar ou reativar com cartão, fale com a gente.")).toBeTruthy();
+  });
+
+  it("cartão recusado: alerta enquanto houver cardIssueAt", () => {
+    render(<SubscriptionManagementView {...mgmt({ sub: { ...cardSub, cardIssueAt: NOW } })} />);
+    const alert = screen.getByRole("alert");
+    expect(alert.textContent).toMatch(/Não conseguimos cobrar o seu cartão/);
+    expect(alert.textContent).toMatch(/Sua conta continua funcionando/);
+  });
+});
+
 describe("SubscriptionManagementView", () => {
   it("próxima cobrança e link discreto de cancelar", () => {
     const onAsk = vi.fn();
