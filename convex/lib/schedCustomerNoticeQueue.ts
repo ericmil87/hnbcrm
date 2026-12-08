@@ -15,6 +15,8 @@ import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import type { SchedActor } from "./schedBookingEffects";
+import type { AppointmentDoc, AppointmentId } from "./schedBookingOps";
+import { normalizeAppointmentId } from "./schedRead";
 import {
   type ActClassification,
   CUSTOMER_NOTICE_DELAY_MS,
@@ -29,7 +31,7 @@ import {
 } from "./schedCustomerNotice";
 
 type AppointmentLike = Pick<
-  Doc<"schedAppointments">,
+  AppointmentDoc,
   "_id" | "organizationId" | "status" | "startTime" | "partyKey" | "rescheduleOfId" | "cancelledFromStatus"
 >;
 
@@ -47,7 +49,7 @@ export async function recordCustomerNoticeAudit(
   ctx: MutationCtx,
   args: {
     organizationId: Id<"organizations">;
-    appointmentId: Id<"schedAppointments">;
+    appointmentId: AppointmentId;
     noticeId: Id<"schedCustomerNotices">;
     event: CustomerNoticeEvent;
     sent: boolean;
@@ -139,7 +141,7 @@ async function pendingNoticeToReplace(
   const ids = [a._id as string, ...(c.previousAppointmentId ? [c.previousAppointmentId] : [])];
   const found: Doc<"schedCustomerNotices">[] = [];
   for (const raw of ids) {
-    const id = ctx.db.normalizeId("schedAppointments", raw);
+    const id = normalizeAppointmentId(ctx.db, raw);
     if (!id) continue;
     found.push(...(await ctx.db.query("schedCustomerNotices").withIndex("by_appointment", (q) => q.eq("appointmentId", id)).order("desc").take(5)));
   }
@@ -213,7 +215,7 @@ export async function enqueueAgendaCustomerMessage(
   }
   if (!skipReason && !cn.events[c.event]) skipReason = "event_disabled";
 
-  const previousAppointmentId = c.previousAppointmentId ? ctx.db.normalizeId("schedAppointments", c.previousAppointmentId) : null;
+  const previousAppointmentId = c.previousAppointmentId ? normalizeAppointmentId(ctx.db, c.previousAppointmentId) : null;
   const noticeId = await ctx.db.insert("schedCustomerNotices", {
     organizationId: a.organizationId,
     appointmentId: a._id,
@@ -250,7 +252,7 @@ export async function enqueueAgendaCustomerMessage(
 export async function maybeQueueCustomerNotice(
   ctx: MutationCtx,
   args: {
-    appointment: Doc<"schedAppointments">;
+    appointment: AppointmentDoc;
     action: "create" | "update";
     actor: SchedActor;
     before?: Record<string, unknown>;

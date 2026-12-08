@@ -563,3 +563,11 @@ export async function hasFutureActiveAppointment(
   }
   return false;
 }
+
+/**
+ * Id de agendamento vindo como texto (auditoria, classificação do ato): normalizado, ou `null`. Para arquivos que escrevem
+ * e por isso não citam a tabela (guard `schedulingPort.test.ts`).
+ */
+export function normalizeAppointmentId(db: QueryCtx["db"], raw: string): Id<"schedAppointments"> | null {
+  return db.normalizeId("schedAppointments", raw);
+}
