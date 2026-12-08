@@ -179,6 +179,26 @@ test("dono do número opera a própria campanha de ponta a ponta", async () => {
   await cancelPendingJobs(t);
 });
 
+test("dono do número lança a própria campanha: sai de rascunho e os destinatários seguem na fila", async () => {
+  const { s, B2 } = await setup();
+  const created = (await B2.mutation(api.campaigns.createCampaign, draftArgs(s, s.chB) as never)) as Id<"campaigns">;
+  const added = (await B2.mutation(api.campaigns.addManualRecipients, { campaignId: created, entries: [{ phone: "11988887777" }] })) as { added: number };
+  expect(added.added).toBe(1);
+  const res = await B2.mutation(api.campaigns.launchCampaign, {
+    campaignId: created, consentAck: true, bridgeRiskAck: true, newNumberRiskAck: true,
+  } as never);
+  expect(res.status).toBe("running");
+  const after = await t.run(async (ctx) => ({
+    campaign: await ctx.db.get(created),
+    recipients: await ctx.db.query("campaignRecipients").withIndex("by_campaign", (q) => q.eq("campaignId", created)).collect(),
+  }));
+  expect(after.campaign?.status).toBe("running");
+  expect(after.campaign?.safety?.consentAck?.acceptedBy).toBe(s.B2.memberId);
+  expect(after.recipients).toHaveLength(1);
+  expect(after.recipients[0].status).toBe("pending");
+  await cancelPendingJobs(t);
+});
+
 test("admin vê e opera tudo (sem mudança)", async () => {
   const { s, campA, campB } = await setup();
   const admin = asMember(t, s.admin);

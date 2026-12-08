@@ -3,6 +3,7 @@
  * A regra de visibilidade em si mora no servidor (`convex/lib/memberScope.ts`); aqui só o que a UI
  * decide: quem edita os responsáveis de um número, quem pode ser escolhido, avisos e textos.
  */
+import { accountFullLabel, type InboxChannelAccount } from "./channelAccounts";
 import { MAX_CHANNEL_OWNERS } from "../../convex/lib/memberScope";
 
 export { MAX_CHANNEL_OWNERS };
@@ -27,8 +28,11 @@ export const MEMBER_SCOPE_COPY = {
   pickerEmpty: "Nenhuma pessoa da equipe encontrada.",
   saved: "Responsáveis atualizados",
   saveError: "Não foi possível salvar os responsáveis.",
-  emptyInboxTitle: "Você ainda não é responsável por nenhum número.",
-  emptyInboxHint: "Peça a um administrador para atribuir um número a você.",
+  emptyInboxTitle: "Nenhum número ativo na sua carteira",
+  emptyInboxHint: "Fale com um administrador para ser responsável por um número ativo.",
+  funnelNumberAll: "Todos os números",
+  funnelNumberLabel: "Número",
+  funnelNumberAria: "Filtrar por número",
 } as const;
 
 /** Membro como vem de `teamMembers.getTeamMembers` (campos usados aqui). */
@@ -175,4 +179,41 @@ export function showNoOwnedNumberEmpty(input: {
   if (!input.moduleOn || input.visibleChannelCount === undefined) return false;
   if (!input.role || seesWholeOrgRole(input.role)) return false;
   return input.visibleChannelCount === 0;
+}
+
+/** Filtro "Número" do Funil: módulo ligado, papel que vê a org inteira e a permissão que a lista de responsáveis exige. */
+export function showFunnelNumberFilter(input: {
+  moduleOn: boolean;
+  role: string | null | undefined;
+  canViewSettings: boolean;
+}): boolean {
+  return input.moduleOn && seesWholeOrgRole(input.role) && input.canViewSettings;
+}
+
+/** Opções do filtro "Número" do Funil: "Todos os números" + cada número com seus responsáveis. */
+export function funnelNumberOptions(
+  accounts: ReadonlyArray<Pick<InboxChannelAccount, "_id" | "channel" | "label" | "handle">>,
+  ownerNames: ReadonlyMap<string, string[]>,
+): Array<{ value: string; label: string }> {
+  return [
+    { value: "all", label: MEMBER_SCOPE_COPY.funnelNumberAll },
+    ...accounts.map((a) => ({
+      value: a._id,
+      label: accountOptionWithOwners(accountFullLabel(a), ownerNames.get(a._id) ?? []),
+    })),
+  ];
+}
+
+/** Args opcionais das queries do Funil: só leva `channelConfigId` com um número escolhido (a chave do cache não muda sem filtro). */
+export function funnelNumberArgs<Id extends string>(numero: string): { channelConfigId?: Id } {
+  return numero === "all" ? {} : { channelConfigId: numero as Id };
+}
+
+/**
+ * Número que pode ir para as queries do funil. Enquanto a lista de números carrega, o valor da URL
+ * ainda não foi conferido (um `?numero=` inválido seria recusado pelo validador do servidor e
+ * derrubaria a tela): nesse intervalo, e para quem não vê o filtro, vale "all".
+ */
+export function funnelNumberForQuery(show: boolean, numbersLoading: boolean, numero: string): string {
+  return show && !numbersLoading ? numero : "all";
 }

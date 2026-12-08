@@ -406,6 +406,57 @@ export async function listScopedLeads(
   return out;
 }
 
+/**
+ * Filtro do funil por número: o leitor pode olhar este número? Quem vê tudo: só se o número existe
+ * NA MESMA org; o restrito: só os números de que é responsável (os da org dele, por construção).
+ * Número de outra org, inexistente ou alheio = `false` (o chamador devolve "sem leads", sem erro).
+ */
+export async function canFilterByChannel(
+  ctx: ReadCtx,
+  scope: MemberScope,
+  organizationId: Id<"organizations">,
+  channelConfigId: Id<"channelConfigs">,
+): Promise<boolean> {
+  if (!scope.all) return scope.ownedChannelIds.has(channelConfigId);
+  const channel = await ctx.db.get(channelConfigId);
+  return !!channel && channel.organizationId === organizationId;
+}
+
+/**
+ * Leads de UM número (já autorizado por `canFilterByChannel`), por índice, mais recentes primeiro.
+ * Com `boardId` o range é o do funil; arquivados saem do índice (não ocupam vaga). Sempre `take(limit)`.
+ */
+export async function listLeadsOfChannel(
+  ctx: ReadCtx,
+  opts: {
+    organizationId: Id<"organizations">;
+    channelConfigId: Id<"channelConfigs">;
+    boardId?: Id<"boards">;
+    archived: boolean;
+    limit: number;
+  },
+): Promise<Doc<"leads">[]> {
+  const { organizationId, channelConfigId, boardId, archived, limit } = opts;
+  if (boardId) {
+    return await ctx.db
+      .query("leads")
+      .withIndex("by_organization_and_channel_config_and_board_and_archived", (q) => {
+        const onBoard = q.eq("organizationId", organizationId).eq("channelConfigId", channelConfigId).eq("boardId", boardId);
+        return archived ? onBoard.gt("archivedAt", undefined) : onBoard.eq("archivedAt", undefined);
+      })
+      .order("desc")
+      .take(limit);
+  }
+  return await ctx.db
+    .query("leads")
+    .withIndex("by_organization_and_channel_config_and_archived", (q) => {
+      const base = q.eq("organizationId", organizationId).eq("channelConfigId", channelConfigId);
+      return archived ? base.gt("archivedAt", undefined) : base.eq("archivedAt", undefined);
+    })
+    .order("desc")
+    .take(limit);
+}
+
 type ContactForScope = Pick<Doc<"contacts">, "_id" | "organizationId" | "createdByMemberId">;
 
 /** Contato na carteira? Criado por ele, ou com ao menos um lead na carteira. */

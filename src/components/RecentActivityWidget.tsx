@@ -1,6 +1,7 @@
 import { useState, useMemo } from "react";
 import { useNavigate } from "react-router";
 import { useQuery } from "convex/react";
+import { usePermissions } from "@/hooks/usePermissions";
 import { api } from "../../convex/_generated/api";
 import { Id } from "../../convex/_generated/dataModel";
 import { cn } from "@/lib/utils";
@@ -69,13 +70,21 @@ export function RecentActivityWidget({
     return { startTimestamp: 0, endTimestamp: 0 };
   }, [datePreset]);
 
-  const auditLogs = useQuery(api.auditLogs.getAuditLogs, {
-    organizationId,
-    action: selectedAction !== "all" ? selectedAction : undefined,
-    startDate: startTimestamp || undefined,
-    endDate: endTimestamp || undefined,
-    limit: 15,
-  });
+  // Sem `auditLogs: view` o servidor devolve página vazia: nem assina, nem mostra caixa vazia.
+  const { can } = usePermissions(organizationId);
+  const canViewAudit = can("auditLogs", "view");
+  const auditLogs = useQuery(
+    api.auditLogs.getAuditLogs,
+    canViewAudit
+      ? {
+          organizationId,
+          action: selectedAction !== "all" ? selectedAction : undefined,
+          startDate: startTimestamp || undefined,
+          endDate: endTimestamp || undefined,
+          limit: 15,
+        }
+      : "skip"
+  );
 
   const hasActiveFilters = selectedAction !== "all" || datePreset !== "7d";
 
@@ -83,6 +92,8 @@ export function RecentActivityWidget({
     setSelectedAction("all");
     setDatePreset("7d");
   };
+
+  if (!canViewAudit) return null;
 
   return (
     <Card>

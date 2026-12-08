@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useQuery } from "convex/react";
 import { api } from "../../convex/_generated/api";
 import { Id } from "../../convex/_generated/dataModel";
+import { useChannelOwnerNames } from "@/hooks/useChannelOwnerNames";
 import { useInboxChannelAccounts } from "@/hooks/useInboxChannelAccounts";
 import { useOrgModules } from "@/hooks/useOrgModules";
 import { usePermissions } from "@/hooks/usePermissions";
@@ -34,10 +35,8 @@ import {
 } from "@/lib/contactRelationList";
 import {
   accountOptionWithOwners,
-  ownerNamesByChannel,
   seesWholeOrgRole,
   showNoOwnedNumberEmpty,
-  type ScopeMemberRow,
 } from "@/lib/memberScopeUi";
 import {
   EMPTY_QUEUE_FILTER,
@@ -167,15 +166,7 @@ export function useInboxFilters(organizationId: Id<"organizations">) {
   const memberScopeOn = centralModules.memberScope;
   const showOwnersInFilter =
     memberScopeOn && seesWholeOrgRole(role) && can("settings", "view") && accountChoices.length > 0;
-  const scopeConfigs = useQuery(
-    api.channelConfigs.getChannelConfigs,
-    showOwnersInFilter ? { organizationId } : "skip"
-  ) as Array<{ _id: string; ownerMemberIds?: string[] }> | undefined;
-  const scopeMembers = useQuery(
-    api.teamMembers.getTeamMembers,
-    showOwnersInFilter ? { organizationId } : "skip"
-  ) as ScopeMemberRow[] | undefined;
-  const ownerNames = ownerNamesByChannel(showOwnersInFilter, scopeConfigs, scopeMembers);
+  const ownerNames = useChannelOwnerNames(organizationId, showOwnersInFilter, showOwnersInFilter);
   const accountLabelFor = (a: InboxChannelAccount) =>
     accountOptionWithOwners(accountFullLabel(a), ownerNames.get(a._id as string) ?? []);
   const noOwnedNumber = showNoOwnedNumberEmpty({

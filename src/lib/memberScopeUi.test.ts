@@ -4,6 +4,9 @@ import {
   MEMBER_SCOPE_COPY,
   accountOptionWithOwners,
   canEditChannelOwners,
+  funnelNumberArgs,
+  funnelNumberOptions,
+  showFunnelNumberFilter,
   channelOwnerNotice,
   isOwnerCandidate,
   ownerCandidates,
@@ -123,5 +126,51 @@ describe("textos", () => {
   it("genéricos: sem tipo de negócio", () => {
     const all = Object.values(MEMBER_SCOPE_COPY).join(" ").toLowerCase();
     for (const banned of ["corretor", "imobili", "imóve", "imove"]) expect(all).not.toContain(banned);
+  });
+});
+
+describe("estado vazio do atendente", () => {
+  it("vale também para quem só tem número desativado", () => {
+    expect(MEMBER_SCOPE_COPY.emptyInboxTitle).toBe("Nenhum número ativo na sua carteira");
+    expect(MEMBER_SCOPE_COPY.emptyInboxTitle.toLowerCase()).not.toContain("não é responsável");
+  });
+});
+
+describe("filtro Número do Funil", () => {
+  it("só com módulo ligado, papel que vê tudo e settings:view", () => {
+    const on = { moduleOn: true, role: "admin", canViewSettings: true };
+    expect(showFunnelNumberFilter(on)).toBe(true);
+    expect(showFunnelNumberFilter({ ...on, role: "manager" })).toBe(true);
+    expect(showFunnelNumberFilter({ ...on, moduleOn: false })).toBe(false);
+    expect(showFunnelNumberFilter({ ...on, role: "agent" })).toBe(false);
+    expect(showFunnelNumberFilter({ ...on, role: null })).toBe(false);
+    expect(showFunnelNumberFilter({ ...on, canViewSettings: false })).toBe(false);
+  });
+
+  it("opções: todos os números e cada número com responsáveis", () => {
+    const accounts = [
+      { _id: "n1", channel: "whatsapp" as const, label: "Vendas", handle: null },
+      { _id: "n2", channel: "whatsapp" as const, label: "Suporte", handle: null },
+    ];
+    const opts = funnelNumberOptions(accounts, new Map([["n1", ["Ana", "Bruno"]]]));
+    expect(opts[0]).toEqual({ value: "all", label: "Todos os números" });
+    expect(opts[1]).toEqual({ value: "n1", label: "Vendas · Ana e Bruno" });
+    expect(opts[2]).toEqual({ value: "n2", label: "Suporte" });
+  });
+
+  it("args: sem número não há chave nenhuma", () => {
+    expect(funnelNumberArgs("all")).toEqual({});
+    expect("channelConfigId" in funnelNumberArgs("all")).toBe(false);
+    expect(funnelNumberArgs("n1")).toEqual({ channelConfigId: "n1" });
+  });
+});
+
+describe("funnelNumberForQuery", () => {
+  it("só manda o número depois que a lista carregou e para quem vê o filtro", async () => {
+    const { funnelNumberForQuery } = await import("./memberScopeUi");
+    expect(funnelNumberForQuery(true, true, "xyz")).toBe("all");
+    expect(funnelNumberForQuery(false, false, "abc")).toBe("all");
+    expect(funnelNumberForQuery(true, false, "abc")).toBe("abc");
+    expect(funnelNumberForQuery(true, false, "all")).toBe("all");
   });
 });

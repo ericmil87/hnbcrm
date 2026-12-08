@@ -235,6 +235,11 @@ describe("emptyListMessage", () => {
     expect(emptyListMessage({ ...base, labelId: "l" }).text).toBe("Nenhuma conversa com essa etiqueta");
     expect(emptyListMessage(base).text).toBe("Nenhuma conversa ainda");
   });
+  it("isDefault só no vazio geral", () => {
+    expect(emptyListMessage(base).isDefault).toBe(true);
+    expect(emptyListMessage({ ...base, labelId: "l" }).isDefault).toBeUndefined();
+    expect(emptyListMessage({ ...base, showArchived: true }).isDefault).toBeUndefined();
+  });
   it("Não lidas", () => {
     expect(emptyListMessage({ ...base, unreadOnly: true }).text).toBe("Nenhuma conversa não lida");
   });

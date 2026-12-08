@@ -19,6 +19,7 @@ import { funnelHeaderPlan, type FunnelHeaderCommand, type FunnelHeaderEntry } fr
 import { SearchInput } from "@/components/ui/SearchInput";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { Select, type SelectOption } from "@/components/ui/Select";
+import { MEMBER_SCOPE_COPY } from "@/lib/memberScopeUi";
 import { memberLabel } from "@/lib/teamMembers";
 import {
   PRIORITY_FILTER_OPTIONS,
@@ -45,6 +46,8 @@ interface FunnelToolbarProps {
   teamMembers: readonly { _id: string; name: string; type: "human" | "ai" }[] | undefined;
   /** Só com o módulo de unidades ligado e ao menos uma unidade cadastrada. */
   units: readonly { _id: string; name: string }[] | null;
+  /** Filtro "Número" (Carteira por responsável): `null` = não aparece. */
+  numberOptions: SelectOption[] | null;
   showArchived: boolean;
   onToggleArchived: () => void;
   /** Preferência de exibição dos cards (só faz sentido no modo quadro). */
@@ -79,6 +82,7 @@ export function FunnelToolbar({
   onClearFilters,
   teamMembers,
   units,
+  numberOptions,
   showArchived,
   onToggleArchived,
   cardPrefs,
@@ -105,7 +109,7 @@ export function FunnelToolbar({
   const [sheet, setSheet] = useState<MobileSheet | null>(null);
   const closeSheet = () => setSheet(null);
   const { archivedItems, settingsItems } = useFunnelBoardMenus(selector);
-  const sheetCount = sheetFilterCount(filters, units !== null);
+  const sheetCount = sheetFilterCount(filters, units !== null, numberOptions !== null);
 
   // Cabeçalho do AppShell no celular: o plano (ids, rótulos, ordem) é puro em
   // `lib/funnelHeader.ts`; aqui só entram ícones e handlers.
@@ -234,6 +238,7 @@ export function FunnelToolbar({
           filters={filters}
           onFiltersChange={onFiltersChange}
           ownerOptions={ownerOptions}
+          numberOptions={numberOptions}
           unitOptions={units && (units.length > 0 || filters.unit !== "all") ? unitOptions : null}
           activeCount={sheetCount}
           onClear={() => onFiltersChange(CLEARED_SHEET_FILTERS)}
@@ -315,6 +320,16 @@ export function FunnelToolbar({
             options={ownerOptions}
           />
         </div>
+        {numberOptions && (
+          <div className="min-w-[9rem] flex-1 sm:flex-none sm:w-56">
+            <Select
+              aria-label={MEMBER_SCOPE_COPY.funnelNumberAria}
+              value={filters.numero}
+              onValueChange={(numero) => onFiltersChange({ numero })}
+              options={numberOptions}
+            />
+          </div>
+        )}
         {units && units.length > 0 && (
           <div className="min-w-[9rem] flex-1 sm:flex-none sm:w-44">
             <Select

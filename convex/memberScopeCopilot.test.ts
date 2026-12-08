@@ -223,6 +223,20 @@ describe("Copiloto: leituras como B", () => {
     expect(tasksB).not.toContain("SEGREDO-TAREFA-A");
   });
 
+  test("restrito recebe o aviso de carteira em cada leitura; admin e módulo desligado, não", async () => {
+    const s = await seed();
+    for (const name of ["listLeads", "getPipelineOverview", "getDashboardStats", "listTasks", "searchContacts"]) {
+      const b = (await read(s, s.B, name, { query: "CLIENTE" })) as Record<string, unknown>;
+      expect(String(b.escopo), name).toContain("na sua carteira");
+      expect(String(b.escopo)).toContain("não a organização inteira");
+      expect(await read(s, s.admin, name, { query: "CLIENTE" }), name).not.toHaveProperty("escopo");
+    }
+    // Erro de recusa continua igual ao do registro inexistente (sem campo extra).
+    expect(await read(s, s.B, "getLeadDetail", { leadId: s.lA })).toEqual({ error: "Lead não encontrado" });
+    const off = await seed({ moduleOn: false });
+    expect(await read(off, off.B, "listLeads", {})).not.toHaveProperty("escopo");
+  });
+
   test("A e admin leem o que é do A", async () => {
     const s = await seed();
     for (const m of [s.A, s.admin]) {

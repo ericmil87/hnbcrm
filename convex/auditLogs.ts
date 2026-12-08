@@ -2,10 +2,22 @@ import { v } from "convex/values";
 import { query, internalQuery } from "./_generated/server";
 import { requireAuth } from "./lib/auth";
 import { loadMemberScope } from "./lib/memberScopeDb";
+import { hasPermission, resolvePermissions, type Permissions, type Role } from "./lib/permissions";
 import { batchGet } from "./lib/batchGet";
 import { parseCursor, buildCursorFromCreatedAt } from "./lib/cursor";
 
 const PAGE_SIZE = 50;
+
+/**
+ * Quem pode ler a auditoria: `auditLogs: view` (papel ou permissões explícitas) E enxergar a org inteira
+ * (Carteira por responsável: restrito não lê). Sem lançar erro: PWAs com bundle antigo assinam estas queries
+ * no painel inicial para qualquer papel; quem não pode recebe a resposta vazia, de mesma forma.
+ */
+async function canReadAuditLogs(ctx: any, userMember: any): Promise<boolean> {
+  const permissions = resolvePermissions(userMember.role as Role, userMember.permissions as Permissions | undefined);
+  if (!hasPermission(permissions, "auditLogs", "view")) return false;
+  return (await loadMemberScope(ctx, userMember)).all;
+}
 
 // Shared enrichment logic
 async function enrichLogs(
@@ -153,9 +165,9 @@ export const getAuditLogs = query({
   returns: v.any(),
   handler: async (ctx, args) => {
     const userMember = await requireAuth(ctx, args.organizationId);
-    // Carteira por responsável: a auditoria é da org inteira (leads, contatos, mensagens de todos);
-    // o membro restrito recebe a página vazia (mesma forma). Módulo desligado/quem vê tudo: igual a antes.
-    if (!(await loadMemberScope(ctx, userMember)).all) return { logs: [], nextCursor: null, hasMore: false };
+    // Sem `auditLogs: view` ou restrito pela Carteira por responsável (a auditoria é da org inteira: leads,
+    // contatos, mensagens de todos): página vazia, mesma forma, sem erro (PWAs antigos chamam para todo papel).
+    if (!(await canReadAuditLogs(ctx, userMember))) return { logs: [], nextCursor: null, hasMore: false };
     return queryAuditLogs(ctx, args);
   },
 });
@@ -197,10 +209,11 @@ export const getAuditLogFilters = query({
   },
   returns: v.any(),
   handler: async (ctx, args) => {
-    await requireAuth(ctx, args.organizationId);
+    const userMember = await requireAuth(ctx, args.organizationId);
+    const canRead = await canReadAuditLogs(ctx, userMember);
 
-    // Fetch team members for actor filter
-    const members = await ctx.db
+    // Fetch team members for actor filter (quem não lê a auditoria não recebe a lista de atores)
+    const members = !canRead ? [] : await ctx.db
       .query("teamMembers")
       .withIndex("by_organization", (q: any) => q.eq("organizationId", args.organizationId))
       .collect();
