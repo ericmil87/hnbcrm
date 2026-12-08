@@ -29,6 +29,9 @@ export function notificationTargetPath(type: NotificationType | string, d: Notif
       const isMeta = Boolean(d.metaConnectionId ?? d.data?.metaConnectionId);
       return `/app/configuracoes?secao=${isMeta ? "instagram" : "channels"}`;
     }
+    // Agenda v2: outra pessoa mexeu no horário do profissional: abre o agendamento (`?appt=`); cancelado também abre (histórico).
+    case "appointment_changed":
+      return typeof d.data?.appointmentId === "string" ? `/app/calendario?appt=${d.data.appointmentId}` : "/app/calendario";
     case "appointment_no_outcome":
     case "appointment_conflict":
     case "appointment_pending_approval":

@@ -1280,10 +1280,10 @@ export async function resolveConflictCore(
     const result = await changeResourceCore(ctx, { appointment, actor: args.actor, resourceIds: finalIds, force: act.force, now: args.now });
     if (!result.ok) return result;
   } else if (act.type === "reschedule") {
-    const result = await rescheduleAppointmentCore(ctx, { appointment, actor: args.actor, startTime: act.startTime, resourceIds: act.resourceIds, force: act.force, allowResourceFallback: act.allowResourceFallback, now: args.now });
+    const result = await rescheduleAppointmentCore(ctx, { appointment, actor: args.actor, startTime: act.startTime, resourceIds: act.resourceIds, force: act.force, allowResourceFallback: act.allowResourceFallback, now: args.now, professionalNotice: false });
     if (!result.ok) return result;
   } else if (act.type === "cancel") {
-    await cancelAppointmentCore(ctx, { appointment, actor: args.actor, byClass: "staff", reason: act.reason, now: args.now });
+    await cancelAppointmentCore(ctx, { appointment, actor: args.actor, byClass: "staff", reason: act.reason, now: args.now, professionalNotice: false });
   } else {
     // Decisão do operador: segue ativo SEM alocação (não ocupa capacidade); a grade marca "sem sala/profissional definido".
     await settleManualConflictCore(ctx, { appointmentId: appointment._id, organizationId: appointment.organizationId, now: args.now });

@@ -4,6 +4,13 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 
 ## [Unreleased]
 
+### Agenda: o profissional é avisado quando outra pessoa mexe no horário dele
+
+- **Marcou, remarcou ou cancelou o horário de um profissional? Ele recebe o aviso.** Quando outra pessoa (um colega da equipe, o Copiloto, a API/MCP ou a IA) marca, remarca ou cancela um horário em que o profissional é o dono, ele recebe um aviso no sino e no Telegram, por exemplo "Marina remarcou: Corte, de ter, 10/12/2026 às 14:00 para qua, 11/12/2026 às 09:00". O aviso traz serviço, dia e hora (no fuso da organização) e quem fez, nunca o telefone nem o nome do cliente, e abre o agendamento. Aprovar um pedido pendente conta como marcar; se a remarcação troca de profissional, o antigo recebe "tirou da sua agenda" e o novo "passou para a sua agenda"; um grupo gera um aviso só ("grupo de 3 pessoas"); desfazer a marcação ou a remarcação avisa a reversão.
+- **Quando NÃO avisa.** Quando quem fez é o próprio profissional; quando a IA marca sozinha (esse caso já tinha aviso próprio); quando o pedido ainda aguarda aprovação (também tem aviso próprio); horário que já passou; e atos em massa: fechar sala ou dia, resolver conflito, cliente excluído, vencimento de pedido e a confirmação pelo WhatsApp. Profissional removido da equipe ou sem acesso à Agenda não recebe.
+- **Já vem ligado**, na preferência "Agenda: atividade" de cada pessoa (Configurações › Notificações); quem não quiser desliga ali. Ao publicar, os profissionais das organizações com a Agenda ligada passam a receber. Não vibra o celular (só sino e Telegram).
+- Ajuste de texto: "Pedidos de horário seus venceram sem resposta" agora diz "Seus pedidos de horário venceram sem resposta".
+
 ### Agenda: prazo para o pedido sem resposta
 
 - **Pedido que ninguém aprova agora pode vencer e liberar o horário.** Em Configurações › Agenda, em **Pedidos aguardando aprovação**, escolha entre "Vence só quando o horário passar" (como sempre foi) e "Vence depois de um prazo", de 1 a 168 horas (a tela sugere 24). Passado o prazo, o pedido (da IA ou do link, inclusive o de remarcação e o de grupo) vence: a vaga volta a ficar livre para outro cliente, o pedido continua na fila de pendências como "Proposta vencida" para a equipe recusar ou marcar de novo, e nada é cancelado. Num pedido de remarcação, o horário original continua valendo. O prazo nasce desligado: sem escolher um, os pedidos continuam segurando a vaga até o horário passar, como antes.

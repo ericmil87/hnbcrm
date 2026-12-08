@@ -2561,7 +2561,9 @@ const applicationTables = {
       v.literal("appointment_created"),
       v.literal("appointment_suggestion"),
       // Agenda v2 — a IA marcou SOZINHA (`ai.book: "auto"` + aceite, nasceu `scheduled`); `data.appointmentId`.
-      v.literal("appointment_ai_booked")
+      v.literal("appointment_ai_booked"),
+      // Agenda v2 — outra pessoa (equipe, Copiloto, API, IA) marcou, remarcou ou cancelou um horário DO profissional; `data.appointmentId`.
+      v.literal("appointment_changed")
     ),
     title: v.string(),
     body: v.optional(v.string()),

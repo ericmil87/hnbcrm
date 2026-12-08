@@ -83,6 +83,7 @@ import {
   unitsFor,
 } from "./schedCandidates";
 import { notifyAiBooked, notifyPendingApproval } from "./schedApprovalNotify";
+import { notifyProfessionalsOfAct, notifyProfessionalsOfBooking } from "./schedProfessionalNotify";
 import { claimAiCapNoticeDay } from "./schedOutcomeNotice";
 import { AI_DAILY_CAP_SCAN_MAX, MAX_RESOURCES_PER_ORG, UNDO_BOOKING_WINDOW_MIN, UNDO_HUMAN_CONFIRM_WINDOW_MIN } from "./schedConstants";
 import { MAX_PARTY_COMPANIONS, MAX_PARTY_SIZE, sharedResourceIds } from "./schedParty";
@@ -1509,6 +1510,8 @@ async function finalizeBooking(
     /** Grupo: tamanho (só a pessoa principal avisa a equipe, uma vez). Acompanhante: `skipPendingNotice` (vale para os dois avisos da IA). */
     partySize?: number;
     skipPendingNotice?: boolean;
+    /** `false` = cascata em massa: nenhum aviso ao profissional (`schedProfessionalNotify`). */
+    professionalNotice?: boolean;
   }
 ): Promise<void> {
   const { appointment: a, bc } = placed;
@@ -1558,6 +1561,10 @@ async function finalizeBooking(
   }
   if (a.aiAutoBooked === true && !p.reschedule && !p.skipPendingNotice) {
     await notifyAiBooked(ctx, { appointment: a, tz: bc.tz, partySize: p.partySize });
+  }
+  // NOTIFY: aviso ao profissional do horário quando OUTRA pessoa marca/remarca (`appointment_changed`).
+  if (!p.skipPendingNotice && p.professionalNotice !== false) {
+    await notifyProfessionalsOfBooking(ctx, { appointment: a, previous: p.reschedule?.previous, actor: p.actor, tz: bc.tz, now: p.now });
   }
   if (placed.inConflict) {
     await ctx.db.insert(
@@ -1793,6 +1800,8 @@ export async function rescheduleAppointmentCore(
     /** `preview`: simula a remarcação (mesmas validações, MESMA leitura de capacidade com as alocações do antigo ignoradas) sem gravar nada. */
     mode?: "commit" | "preview";
     now?: number;
+    /** `false` = cascata em massa: sem aviso ao profissional (`schedProfessionalNotify`). */
+    professionalNotice?: boolean;
   }
 ): Promise<BookResult> {
   const now = args.now ?? Date.now();
@@ -1880,7 +1889,7 @@ export async function rescheduleAppointmentCore(
     now,
   });
   const created = (await ctx.db.get(placed.appointment._id))!;
-  await finalizeBooking(ctx, { ...placed, appointment: created }, { actor: args.actor, now, reschedule: { previous: old } });
+  await finalizeBooking(ctx, { ...placed, appointment: created }, { actor: args.actor, now, reschedule: { previous: old }, professionalNotice: args.professionalNotice });
   return resultOfPlaced({ ...placed, appointment: created });
 }
 
@@ -1951,6 +1960,8 @@ type CancelArgs = {
      * vai na auditoria como `metadata.reasonCode` e bloqueia o Desfazer desse cancelamento.
      */
     systemReason?: typeof CONTACT_DELETED_CODE;
+    /** `false` = cascata em massa: sem aviso ao profissional (`schedProfessionalNotify`). */
+    professionalNotice?: boolean;
 };
 
 export async function cancelAppointmentCore(ctx: MutationCtx, args: CancelArgs): Promise<{ lateCancel: boolean }> {
@@ -2022,6 +2033,10 @@ async function cancelAppointmentCounted(ctx: MutationCtx, args: CancelArgs): Pro
   // Limpeza do contato excluído: o webhook não leva o id do contato que está sendo apagado.
   await emitAppointmentWebhook(ctx, { event: "appointment.cancelled", appointment: args.systemReason !== undefined ? { ...after, contactId: undefined } : after, tz });
   // NOTIFY (D1b): `appointment_changed_by_client` quando byClass é client/ai.
+  // Aviso ao profissional (`a` = como estava antes do patch). Irmão do grupo em cascata e limpeza do contato não avisam.
+  if (!args.viaParty && args.systemReason === undefined && args.professionalNotice !== false) {
+    await notifyProfessionalsOfAct(ctx, { act: { kind: "cancelled", before: [a, ...partySiblings] }, actor: args.actor, tz, now });
+  }
   // Recusar um membro do grupo (inclusive a principal) libera os demais, na mesma transação.
   let cancelled = 1;
   for (const sib of partySiblings) cancelled += (await cancelAppointmentCounted(ctx, { ...args, appointment: sib, viaParty: true })).cancelled;
@@ -2265,6 +2280,7 @@ export async function undoBookingCore(
   // 2) Restaura os antigos pela MESMA avaliação da troca de recurso (ativo, exceções, capacidade); impedimento =
   //    recusa e a transação inteira desfaz.
   const restoredIds: Id<"schedAppointments">[] = [];
+  const restoredDocs: Doc<"schedAppointments">[] = [];
   for (const [newId, { doc: old, before }] of olds) {
     const restored = await recreateAllocations(ctx, old, actor, now, undefined, "refuse");
     if (!restored.ok) {
@@ -2303,7 +2319,10 @@ export async function undoBookingCore(
     // O integrador recebe `appointment.undone` (o novo) e `appointment.restored` (o antigo voltou; `previousAppointmentId` = o desfeito).
     await emitAppointmentWebhook(ctx, { event: "appointment.restored", appointment: after, tz, previousAppointmentId: newId });
     restoredIds.push(old._id);
+    restoredDocs.push(after);
   }
+  // Reversão ao profissional: só a quem o ato original avisaria (ver `schedProfessionalNotify`).
+  await notifyProfessionalsOfAct(ctx, { act: { kind: "undone", before: docs, after: restoredDocs }, actor, tz, now });
   return { undoneIds: docs.map((a) => a._id), restoredIds };
 }
 
@@ -2573,6 +2592,17 @@ export async function setAppointmentStatusCore(
   const stageId =
     args.to === "scheduled" ? settings.funnel.onScheduledStageId : args.to === "completed" ? settings.funnel.onCompletedStageId : args.to === "no_show" ? settings.funnel.onNoShowStageId : undefined;
   await applyFunnel(ctx, after, stageId, args.actor, now);
+  // Aprovar o pedido conta como "marcado" (ou "remarcado", se era proposta de remarcação) para o profissional.
+  if (args.to === "scheduled" && a.status === "pending_approval" && !args.viaParty) {
+    await notifyProfessionalsOfAct(ctx, {
+      act: superseded
+        ? { kind: "rescheduled", before: [superseded], after: [after] }
+        : { kind: "booked", after: [after, ...partySiblings.map((x) => ({ ...x, status: "scheduled" as const }))] },
+      actor: args.actor,
+      tz,
+      now,
+    });
+  }
   for (const sib of partySiblings) await setAppointmentStatusCore(ctx, { ...args, appointment: sib, viaParty: true });
 }
 

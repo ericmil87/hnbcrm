@@ -87,6 +87,8 @@ export const PREFERENCE_FLAG: Record<NotificationType, string> = {
   appointment_suggestion: "agendaApproval",
   // Agenda v2: a IA marcou sozinha. Preferência PRÓPRIA (separa dos pedidos para aprovar).
   appointment_ai_booked: "agendaAiBooked",
+  // Agenda v2: outra pessoa mexeu no horário do profissional. Informativo, mesma preferência "Agenda: atividade".
+  appointment_changed: "agendaActivity",
 };
 
 /** `eventType` de e-mail que compartilha o flag de outro evento. */

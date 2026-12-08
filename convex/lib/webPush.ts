@@ -85,6 +85,8 @@ export const IGNORED_FOR_PUSH: ReadonlySet<NotificationType> = new Set<Notificat
   "appointment_no_outcome",
   // Agenda v2 (C1): "Marquei … a partir da sua confirmação" é informativo (quem confirmou já sabe): sino e Telegram.
   "appointment_created",
+  // Agenda v2: aviso ao profissional de que outra pessoa mexeu no horário dele: informativo (sino e Telegram, sem vibrar).
+  "appointment_changed",
 ]);
 
 export function pushTemplateOf(type: NotificationType): PushTemplate | null {

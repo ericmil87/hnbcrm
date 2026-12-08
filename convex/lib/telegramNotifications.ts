@@ -148,6 +148,8 @@ export const TELEGRAM_TEMPLATES: Partial<Record<NotificationType, TemplateKind>>
   appointment_suggestion: "generic",
   // Agenda v2: a IA marcou sozinha (cartão genérico, sem botão).
   appointment_ai_booked: "generic",
+  // Agenda v2: outra pessoa mexeu no horário do profissional (cartão genérico, sem botão).
+  appointment_changed: "generic",
 };
 
 /** Types deliberately NOT sent to Telegram (none in F1; add with a reason). */
@@ -881,6 +883,7 @@ const GENERIC_EMOJI: Partial<Record<NotificationType, string>> = {
   appointment_created: "📅",
   appointment_suggestion: "📅",
   appointment_ai_booked: "📅",
+  appointment_changed: "📅",
 };
 
 function genericCard(n: NotificationInput, ctx: CardContext): CardOutput {
