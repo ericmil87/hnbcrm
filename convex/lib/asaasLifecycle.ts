@@ -12,6 +12,7 @@ import type { Id } from "../_generated/dataModel";
 import type { ActionCtx } from "../_generated/server";
 import {
   AsaasError,
+  cancelCheckout,
   cancelSubscription,
   createSubscription,
   getPayment,
@@ -28,6 +29,13 @@ import { CHANGE_NO_PERIOD_END } from "./planChange";
 import { PLANS, type PlanKey } from "./plans";
 import { checkRefund, REFUND_REFUSED_MESSAGE, REFUND_SPECIAL_CASE_MESSAGE } from "./refund";
 import { periodEndAfter } from "./billingPeriod";
+import { assertPendingNotPaid, runAsaasCardCheckout } from "./cardCheckout";
+import type { CheckoutKind } from "./checkoutLink";
+
+/** Downgrade de assinatura de cartão que o Asaas recusou (ex.: tokenização): nada é gravado. */
+export const CARD_CHANGE_REFUSAL = "Para trocar o plano da assinatura no cartão, fale com a gente: contato@hnbcrm.com";
+/** D10: cartão -> fatura não é self-service. */
+export const CARD_TO_INVOICE_REFUSAL = "Para voltar a pagar por fatura (Pix ou boleto), fale com a gente: contato@hnbcrm.com";
 
 export type LifecycleInfo = Infer<typeof lifecycleContextValidator>;
 
@@ -38,7 +46,7 @@ const cents = (brl: number) => Math.round(brl * 100);
 const planLabel = (plan: PlanKey, cycle: CheckoutCycle) => `HNBCRM · plano ${PLANS[plan].label}${cycle === "yearly" ? " (anual)" : ""}`;
 
 /** Uma assinatura que ainda não foi paga pode ser descartada; se já recebeu pagamento, recusa. */
-async function assertNoPaymentThenCancel(subscriptionId: string): Promise<void> {
+export async function assertNoPaymentThenCancel(subscriptionId: string): Promise<void> {
   try {
     const payments = await listSubscriptionPayments(subscriptionId);
     if (payments.some((p) => isPaidStatus(p.status))) throw new ConvexError(PAYMENT_BEING_PROCESSED);
@@ -58,7 +66,7 @@ async function assertNoPaymentThenCancel(subscriptionId: string): Promise<void> 
  * (assinatura antiga sem histórico local) vale o `currentPeriodEnd` gravado. Nunca o `nextDueDate`
  * do Asaas, que pode já apontar para o ciclo seguinte.
  */
-function periodEndOf(info: LifecycleInfo): number {
+export function periodEndOf(info: LifecycleInfo): number {
   if (info.lastPaidDue !== null) return periodEndAfter(info.lastPaidDue, info.cycle);
   if (info.currentPeriodEnd !== null) return info.currentPeriodEnd;
   throw new ConvexError(CHANGE_NO_PERIOD_END);
@@ -188,12 +196,16 @@ export async function runDowngrade(
   const effectiveAt = periodEndOf(info);
   const currentCycle: CheckoutCycle = info.cycle === "yearly" ? "yearly" : "monthly";
   try {
+    // Cartão: o mesmo PUT de VALOR/ciclo para as próximas cobranças (G4: exige tokenização em PROD,
+    // aprovada); NUNCA `nextDueDate` (não move a cobrança gerada, spike 7d).
     await updateSubscription(info.providerSubscriptionId, {
       value: price.chargeBrl,
       cycle: ASAAS_CYCLE[args.cycle],
       updatePendingPayments: true,
     });
   } catch (e) {
+    // Recusado pelo Asaas (ex.: tokenização desligada): nada foi gravado. Cartão = "fale com a gente".
+    if (info.paymentMethod === "card" && !(e instanceof AsaasError && e.status === 0)) throw new ConvexError(CARD_CHANGE_REFUSAL);
     throw checkoutErrorFor(e);
   }
   try {
@@ -255,6 +267,9 @@ export async function runCancel(
   const { info } = args;
   if (!info.providerSubscriptionId) throw new ConvexError(NOT_AVAILABLE);
   const cancelAt = Math.max(periodEndOf(info), args.now);
+  // Checkout de cartão aberto (troca/upgrade): se já foi pago, recusa (aguarde); senão é encerrado.
+  await assertPendingNotPaid(ctx, args.organizationId, info.pendingCheckout ?? null);
+  await cancelOpenCheckout(info);
   try {
     await cancelSubscription(info.providerSubscriptionId);
   } catch (e) {
@@ -375,6 +390,7 @@ export async function runRefund(
     throw new ConvexError("Não foi possível estornar agora. Tente de novo em instantes ou fale com a gente: contato@hnbcrm.com");
   }
   // O dinheiro já foi devolvido: o resto é melhor esforço, mas o estado local TEM que refletir.
+  await cancelOpenCheckout(info);
   for (const id of [info.providerSubscriptionId, info.pendingUpgradeSubscriptionId]) {
     if (!id) continue;
     try {
@@ -387,6 +403,78 @@ export async function runRefund(
     organizationId: args.organizationId,
     providerPaymentId: paymentId,
   });
+}
+
+/** Encerra o checkout de cartão aberto (melhor esforço; a porta limpa o pendente). */
+async function cancelOpenCheckout(info: LifecycleInfo): Promise<void> {
+  if (!info.pendingCheckout) return;
+  try {
+    await cancelCheckout(info.pendingCheckout.checkoutId);
+  } catch {
+    // expira sozinho; se for pago, vira órfão (audit high + relatório)
+  }
+}
+
+/**
+ * D12: 1ª cobrança do cartão novo numa troca. Cobrança recusada em aberto ou fatura vencida = hoje
+ * (quita o atraso); troca voluntária ou fatura -> cartão = fim do ciclo − 1 dia (no mínimo hoje), para
+ * a nova confirmar e apagar a antiga antes de ela cobrar. Sem fim de ciclo conhecido = hoje.
+ */
+export function switchDueDate(info: LifecycleInfo, now: number): string {
+  const overdue = info.hasCardIssue === true || info.openInvoices.some((i) => i.status === "overdue");
+  if (overdue) return brazilDay(now);
+  let end: number;
+  try {
+    end = periodEndOf(info);
+  } catch {
+    return brazilDay(now);
+  }
+  return brazilDay(Math.max(now, end - DAY));
+}
+
+/**
+ * Checkout recorrente de cartão do ciclo de vida (PR 3): `switch`, `upgrade` ou `reactivate`. A troca/
+ * upgrade pendente anterior nunca paga sai antes (paga = recusa); checkout de cartão aberto é conferido
+ * (pago = recusa) e substituído. A assinatura ATUAL não é tocada aqui: só cai depois do 1º pagamento da
+ * nova (`pendingUpgrade`), sem PUT de data (no cartão o adiamento de 7 dias do upgrade por fatura não vale).
+ */
+export async function runCardLifecycleCheckout(
+  ctx: ActionCtx,
+  args: {
+    organizationId: Id<"organizations">;
+    info: LifecycleInfo;
+    kind: Exclude<CheckoutKind, "new">;
+    plan: PlanKey;
+    cycle: CheckoutCycle;
+    groupsAddon: boolean;
+    monthlyBrl: number;
+    chargeBrl: number;
+    nextDueDate: string;
+    now: number;
+  }
+): Promise<{ checkoutUrl: string; firstChargeOn: string }> {
+  const { info } = args;
+  let canceledPendingUpgradeId: string | undefined;
+  if (info.pendingUpgradeSubscriptionId) {
+    await assertNoPaymentThenCancel(info.pendingUpgradeSubscriptionId);
+    canceledPendingUpgradeId = info.pendingUpgradeSubscriptionId;
+  }
+  const out = await runAsaasCardCheckout(ctx, {
+    organizationId: args.organizationId,
+    plan: args.plan,
+    cycle: args.cycle,
+    groupsAddon: args.groupsAddon,
+    extraChannels: info.extraChannels,
+    kind: args.kind,
+    monthlyBrl: args.monthlyBrl,
+    chargeBrl: args.chargeBrl,
+    nextDueDate: args.nextDueDate,
+    previousSubscriptionId: null,
+    previousPending: info.pendingCheckout ?? null,
+    now: args.now,
+    ...(canceledPendingUpgradeId ? { canceledPendingUpgradeId } : {}),
+  });
+  return { checkoutUrl: out.checkoutUrl, firstChargeOn: args.nextDueDate };
 }
 
 /** Atualiza o cliente no Asaas e depois os dados guardados no app. */

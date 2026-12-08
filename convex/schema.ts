@@ -3452,8 +3452,17 @@ const applicationTables = {
         monthlyCents: v.number(),
         chargeCents: v.number(),
         at: v.number(),
+        // Cartão recorrente (PR 3): `switch` = fatura -> cartão ou troca de cartão (mesmo plano); ausente =
+        // upgrade por fatura (como antes). `customerId` = cliente que o Asaas criou no checkout.
+        kind: v.optional(v.union(v.literal("upgrade"), v.literal("switch"))),
+        customerId: v.optional(v.string()),
+        cardBrand: v.optional(v.string()),
+        cardLast4: v.optional(v.string()),
       })
     ),
+    // Cartão recorrente (PR 3): espelho de `pendingUpgrade.subscriptionId` para o índice (o webhook da
+    // assinatura nova do cartão pode não trazer `externalReference`). Sempre conferido contra `pendingUpgrade`.
+    pendingUpgradeSubscriptionId: v.optional(v.string()),
     // Cartão recorrente (PR 2, checkout hospedado do Asaas). `paymentMethod` ausente = fatura; gravado
     // no vínculo a partir da RELEITURA da assinatura. `pendingCheckout` existe só entre criar o checkout
     // e vincular/expirar (a URL nunca é gravada); `pendingCheckoutId` espelha o id para o índice.
@@ -3462,7 +3471,7 @@ const applicationTables = {
     pendingCheckout: v.optional(
       v.object({
         checkoutId: v.string(),
-        kind: v.literal("new"),
+        kind: v.union(v.literal("new"), v.literal("switch"), v.literal("upgrade"), v.literal("reactivate")),
         plan: v.union(v.literal("essencial"), v.literal("profissional"), v.literal("escala"), v.literal("empresa")),
         cycle: v.union(v.literal("monthly"), v.literal("yearly")),
         groupsAddon: v.boolean(),
@@ -3485,7 +3494,8 @@ const applicationTables = {
     .index("by_organization", ["organizationId"])
     .index("by_provider_subscription", ["providerSubscriptionId"])
     .index("by_payment_status", ["paymentStatus"])
-    .index("by_pending_checkout_id", ["pendingCheckoutId"]),
+    .index("by_pending_checkout_id", ["pendingCheckoutId"])
+    .index("by_pending_upgrade_subscription", ["pendingUpgradeSubscriptionId"]),
 
   // Cobrança (Asaas): uma linha por fatura, manual ou do gateway. Valores em centavos inteiros;
   // `dueDate` em ms (meia-noite UTC do dia de vencimento). Sem PII: o link da fatura é do Asaas.

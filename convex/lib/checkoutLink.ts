@@ -29,9 +29,12 @@ export const CONFIRM_THROTTLE_MS = 15_000;
 
 export type CheckoutCycleKey = "monthly" | "yearly";
 
+/** `new` = 1ª assinatura; `switch` = fatura -> cartão / trocar cartão; `upgrade`; `reactivate` (PR 3). */
+export type CheckoutKind = "new" | "switch" | "upgrade" | "reactivate";
+
 export type PendingCheckout = {
   checkoutId: string;
-  kind: "new";
+  kind: CheckoutKind;
   plan: PlanKey;
   cycle: CheckoutCycleKey;
   groupsAddon: boolean;

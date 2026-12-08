@@ -30,6 +30,7 @@ import {
   newCheckoutNonce,
   parseCardCheckoutFlag,
   pointsToCheckout,
+  type CheckoutKind,
   type PendingCheckout,
 } from "./checkoutLink";
 import type { CheckoutCycle } from "./checkoutPricing";
@@ -37,7 +38,6 @@ import { PLANS, type PlanKey } from "./plans";
 
 export const CARD_CHECKOUT_OFF = "O pagamento no cartão ainda não está disponível para a sua conta. Escolha Pix ou boleto, ou fale com a gente.";
 export const CARD_QUIET_REFUSAL = "Para cadastrar o cartão nesta conta, fale com a gente: contato@hnbcrm.com";
-export const CARD_LIFECYCLE_REFUSAL = "Para trocar ou reativar com cartão, fale com a gente: contato@hnbcrm.com";
 export const MANUAL_PAYMENT_ACK_REQUIRED = "Confirme que você vai pagar a fatura todo mês para seguir com Pix ou boleto.";
 
 /** Flag (D7) para esta org. Sem a env, nada muda. */
@@ -51,9 +51,14 @@ export type CardCheckoutInput = {
   cycle: CheckoutCycle;
   groupsAddon: boolean;
   extraChannels: number;
-  billingName: string;
-  document: string;
-  billingEmail: string;
+  /** Só no `new` (formulário do checkout). Os fluxos do ciclo de vida não mudam o tomador. */
+  billingName?: string;
+  document?: string;
+  billingEmail?: string;
+  /** Ausente = `new`. PR 3: `switch` (fatura -> cartão, trocar cartão), `upgrade`, `reactivate`. */
+  kind?: CheckoutKind;
+  /** Troca/upgrade pendente anterior (nunca paga) já apagada no Asaas. */
+  canceledPendingUpgradeId?: string;
   monthlyBrl: number;
   chargeBrl: number;
   /** 1ª cobrança (AAAA-MM-DD): hoje (cobrança imediata, 08/12), com ou sem teste. */
@@ -101,11 +106,13 @@ export async function runAsaasCardCheckout(ctx: ActionCtx, input: CardCheckoutIn
         nextDueDate: input.nextDueDate,
         nonce,
         expiresAt: input.now + CHECKOUT_MINUTES_TO_EXPIRE * 60_000,
+        ...(input.kind && input.kind !== "new" ? { kind: input.kind } : {}),
       },
-      billingName: input.billingName,
-      billingDocument: onlyDigits(input.document),
-      billingEmail: input.billingEmail,
+      ...(input.billingName !== undefined ? { billingName: input.billingName } : {}),
+      ...(input.document !== undefined ? { billingDocument: onlyDigits(input.document) } : {}),
+      ...(input.billingEmail !== undefined ? { billingEmail: input.billingEmail } : {}),
       extraChannels: input.extraChannels,
+      ...(input.canceledPendingUpgradeId ? { canceledPendingUpgradeId: input.canceledPendingUpgradeId } : {}),
     });
   } catch (e) {
     // Checkout criado mas não gravado: ninguém conseguiria vinculá-lo. Cancela (melhor esforço).

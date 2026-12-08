@@ -63,7 +63,9 @@ export type MyEntitlements = {
     refundEligibleUntil?: number;
     // Cartão recorrente (PR 2): sem ids do provedor nem do checkout.
     paymentMethod?: "card" | "invoice" | null;
-    pendingCheckout?: { plan: PlanKey; cycle: "monthly" | "yearly"; createdAt: number; expiresAt: number };
+    pendingCheckout?: { plan: PlanKey; cycle: "monthly" | "yearly"; createdAt: number; expiresAt: number; kind?: "new" | "switch" | "upgrade" | "reactivate" };
+    pendingChange?: { kind: "upgrade" | "switch"; plan: PlanKey; cycle: "monthly" | "yearly"; paymentMethod: "card" | "invoice" };
+    cardAvailable?: boolean;
     cardIssueAt?: number;
     card?: { brand: string | null; last4: string | null };
     cardGraceUntil?: number;

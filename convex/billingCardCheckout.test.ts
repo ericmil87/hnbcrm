@@ -306,24 +306,6 @@ describe("VIP (legacy + quiet) e quiet: cartão self-service recusado (D11)", ()
     expect((await orgOf(vip.organizationId))?.billing).toMatchObject({ status: "legacy", quiet: true });
   });
 
-  test("assinatura de cartão: troca de plano e reativação recusam até o PR 3 (nenhum PUT no Asaas)", async () => {
-    const s = await seed({ status: "active", plan: "essencial", updatedAt: NOW });
-    await t.run(async (ctx) => {
-      await ctx.db.insert("orgSubscriptions", {
-        organizationId: s.organizationId, billingProvider: "asaas", providerSubscriptionId: "sub_fake_card", providerCustomerId: "cus_fake", paymentMethod: "card",
-        billingCycle: "monthly", chargeCents: 19_700, currentPeriodEnd: NOW + 20 * DAY, createdAt: NOW, updatedAt: NOW,
-      });
-    });
-    await expect(as(s).action(api.billing.changePlan, { organizationId: s.organizationId, plan: "escala", cycle: "monthly" })).rejects.toThrow(/trocar ou reativar com cartão/);
-    await expect(as(s).action(api.billing.changePlan, { organizationId: s.organizationId, plan: "essencial", cycle: "yearly" })).rejects.toThrow(/trocar ou reativar com cartão/);
-    await t.run(async (ctx) => {
-      const row = await ctx.db.query("orgSubscriptions").withIndex("by_organization", (q) => q.eq("organizationId", s.organizationId)).first();
-      await ctx.db.patch(row!._id, { cancelAt: NOW + 20 * DAY, providerSubscriptionId: undefined, lastProviderSubscriptionId: "sub_fake_card" });
-    });
-    await expect(as(s).action(api.billing.reactivateSubscription, { organizationId: s.organizationId })).rejects.toThrow(/trocar ou reativar com cartão/);
-    expect(asaas.calls).toHaveLength(0);
-  });
-
   test("modo change da prévia nunca oferece cartão (troca é PR 3)", async () => {
     vi.stubEnv("BILLING_CARD_CHECKOUT", "on");
     const s = await seed({ status: "active", plan: "essencial", updatedAt: NOW });

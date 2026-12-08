@@ -65,6 +65,8 @@ export type BillingNoticeData = {
   /** `plan_payment_received`: próxima cobrança (valor e data já formatados). */
   nextChargeBrl?: string;
   nextChargeDate?: string;
+  /** `plan_payment_received`: 1º pagamento do cartão novo (troca de forma de pagamento/cartão, PR 3). */
+  cardSwitch?: boolean;
 };
 
 /** Humanos ativos que administram a org (`settings:manage`). Cap 25. */
@@ -114,7 +116,7 @@ function copyFor(type: BillingNoticeType, d: BillingNoticeData): NotificationCop
         ...(d.reason === "card_refused" ? { cardRefused: true, amountBrl: d.amountBrl, ...(d.endsAt ? { worksUntil: d.endsAt } : {}) } : {}),
       });
     case "plan_payment_received":
-      return notificationCopy({ type, planLabel: d.planLabel, amountBrl: d.amountBrl });
+      return notificationCopy({ type, planLabel: d.planLabel, amountBrl: d.amountBrl, ...(d.cardSwitch ? { cardSwitch: true } : {}) });
     case "plan_charge_upcoming":
       return notificationCopy({
         type,

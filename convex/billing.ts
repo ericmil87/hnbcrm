@@ -44,12 +44,14 @@ import {
   runRefund,
   runUpdateBillingDetails,
   runUpgrade,
+  CARD_TO_INVOICE_REFUSAL,
+  runCardLifecycleCheckout,
+  switchDueDate,
   type LifecycleInfo,
 } from "./lib/asaasLifecycle";
 import { runAsaasCheckout } from "./lib/asaasCheckout";
 import {
   CARD_CHECKOUT_OFF,
-  CARD_LIFECYCLE_REFUSAL,
   MANUAL_PAYMENT_ACK_REQUIRED,
   assertPendingNotPaid,
   cardRefusalFor,
@@ -122,12 +124,38 @@ const subscriptionViewValidator = v.object({
    */
   paymentMethod: v.optional(v.union(v.literal("card"), v.literal("invoice"), v.null())),
   pendingCheckout: v.optional(
-    v.object({ plan: planKeyValidator, cycle: v.union(v.literal("monthly"), v.literal("yearly")), createdAt: v.number(), expiresAt: v.number() })
+    v.object({
+      plan: planKeyValidator,
+      cycle: v.union(v.literal("monthly"), v.literal("yearly")),
+      createdAt: v.number(),
+      expiresAt: v.number(),
+      /** PR 3: o que o checkout aberto faz (`new` = 1ª assinatura). */
+      kind: v.optional(v.union(v.literal("new"), v.literal("switch"), v.literal("upgrade"), v.literal("reactivate"))),
+    })
   ),
+  /**
+   * PR 3: assinatura nova aguardando o 1º pagamento (upgrade ou troca para cartão). `firstChargeOn` não sai
+   * (a fatura dela aparece em `listInvoices`). Sem ids.
+   */
+  pendingChange: v.optional(
+    v.object({
+      kind: v.union(v.literal("upgrade"), v.literal("switch")),
+      plan: planKeyValidator,
+      cycle: v.union(v.literal("monthly"), v.literal("yearly")),
+      paymentMethod: v.union(v.literal("card"), v.literal("invoice")),
+    })
+  ),
+  /** PR 3: o painel pode oferecer "Passar para cartão"/"Trocar cartão" (flag, Asaas ligado, fora de `quiet`). */
+  cardAvailable: v.optional(v.boolean()),
   cardIssueAt: v.optional(v.number()),
   card: v.optional(v.object({ brand: v.union(v.string(), v.null()), last4: v.union(v.string(), v.null()) })),
   cardGraceUntil: v.optional(v.number()),
 });
+
+/** O cartão pode ser oferecido a esta org (flag + Asaas ligado + fora de `quiet`)? Sem relógio. */
+function cardAvailableFor(organizationId: Id<"organizations">, org: Doc<"organizations"> | null): boolean {
+  return cardRefusalFor({ organizationId, quiet: org?.billing?.quiet === true, asaasEnabled: isAsaasEnabled() }) === null;
+}
 
 async function loadSubscription(ctx: QueryCtx, organizationId: Id<"organizations">) {
   return await ctx.db
@@ -140,7 +168,13 @@ async function loadSubscription(ctx: QueryCtx, organizationId: Id<"organizations
  * Visão da assinatura (sem documento, e-mail nem ids). Lê as faturas para a janela de reembolso e para
  * o fim do ciclo quando `currentPeriodEnd` não foi gravado (org que pagou antes do app gravá-lo).
  */
-async function subscriptionView(ctx: QueryCtx, organizationId: Id<"organizations">, orgStatus: string | undefined, cardGraceUntil?: number) {
+async function subscriptionView(
+  ctx: QueryCtx,
+  organizationId: Id<"organizations">,
+  orgStatus: string | undefined,
+  cardGraceUntil?: number,
+  cardAvailable?: boolean
+) {
   const sub = await loadSubscription(ctx, organizationId);
   let refundEligibleUntil: number | undefined;
   let invoices: Doc<"billingInvoices">[] = [];
@@ -189,27 +223,51 @@ async function subscriptionView(ctx: QueryCtx, organizationId: Id<"organizations
         }
       : {}),
     ...(refundEligibleUntil !== undefined ? { refundEligibleUntil } : {}),
-    ...cardView(sub, orgStatus, cardGraceUntil),
+    ...cardView(sub, orgStatus, cardGraceUntil, cardAvailable === true),
   };
 }
 
 /** Campos do cartão na visão (sem `checkoutId`, link, cliente nem assinatura do provedor). */
 type CardView = {
   paymentMethod?: "card" | "invoice" | null;
-  pendingCheckout?: { plan: "essencial" | "profissional" | "escala" | "empresa"; cycle: "monthly" | "yearly"; createdAt: number; expiresAt: number };
+  pendingCheckout?: {
+    plan: "essencial" | "profissional" | "escala" | "empresa";
+    cycle: "monthly" | "yearly";
+    createdAt: number;
+    expiresAt: number;
+    kind?: "new" | "switch" | "upgrade" | "reactivate";
+  };
+  pendingChange?: { kind: "upgrade" | "switch"; plan: "essencial" | "profissional" | "escala" | "empresa"; cycle: "monthly" | "yearly"; paymentMethod: "card" | "invoice" };
+  cardAvailable?: boolean;
   cardIssueAt?: number;
   card?: { brand: string | null; last4: string | null };
   cardGraceUntil?: number;
 };
 
 // Tudo opcional: sem assinatura nem checkout a visão sai idêntica à de antes do cartão.
-function cardView(sub: Doc<"orgSubscriptions"> | null, orgStatus: string | undefined, cardGraceUntil: number | undefined): CardView {
+function cardView(
+  sub: Doc<"orgSubscriptions"> | null,
+  orgStatus: string | undefined,
+  cardGraceUntil: number | undefined,
+  cardAvailable: boolean
+): CardView {
   const linked = sub?.providerSubscriptionId !== undefined;
   const isCard = linked && sub?.paymentMethod === "card";
   const p = sub?.pendingCheckout;
   return {
     ...(linked ? { paymentMethod: isCard ? ("card" as const) : ("invoice" as const) } : {}),
-    ...(p ? { pendingCheckout: { plan: p.plan, cycle: p.cycle, createdAt: p.createdAt, expiresAt: p.expiresAt } } : {}),
+    ...(p ? { pendingCheckout: { plan: p.plan, cycle: p.cycle, createdAt: p.createdAt, expiresAt: p.expiresAt, kind: p.kind } } : {}),
+    ...(sub?.pendingUpgrade
+      ? {
+          pendingChange: {
+            kind: sub.pendingUpgrade.kind ?? ("upgrade" as const),
+            plan: sub.pendingUpgrade.plan,
+            cycle: sub.pendingUpgrade.cycle,
+            paymentMethod: sub.pendingUpgrade.kind !== undefined ? ("card" as const) : ("invoice" as const),
+          },
+        }
+      : {}),
+    ...(cardAvailable ? { cardAvailable: true } : {}),
     ...(isCard && sub?.cardIssue ? { cardIssueAt: sub.cardIssue.at } : {}),
     ...(isCard && (sub?.cardBrand || sub?.cardLast4) ? { card: { brand: sub?.cardBrand ?? null, last4: sub?.cardLast4 ?? null } } : {}),
     ...(orgStatus === "trial" && cardGraceUntil !== undefined ? { cardGraceUntil } : {}),
@@ -265,7 +323,7 @@ export const getMyEntitlements = query({
     const org = await ctx.db.get(args.organizationId);
     const canView = hasPermission(perms, "settings", "view");
     const view = buildMyEntitlements(org, canView);
-    if (canView) view.subscription = await subscriptionView(ctx, args.organizationId, org?.billing?.status, org?.billing?.cardGraceUntil);
+    if (canView) view.subscription = await subscriptionView(ctx, args.organizationId, org?.billing?.status, org?.billing?.cardGraceUntil, cardAvailableFor(args.organizationId, org));
     return view;
   },
 });
@@ -406,7 +464,7 @@ export const getUsageSummary = query({
       byo,
       costUsdMicros: usage?.costUsdMicros ?? 0,
       byKind: usage?.byKind ?? {},
-      subscription: await subscriptionView(ctx, args.organizationId, org?.billing?.status, org?.billing?.cardGraceUntil),
+      subscription: await subscriptionView(ctx, args.organizationId, org?.billing?.status, org?.billing?.cardGraceUntil, cardAvailableFor(args.organizationId, org)),
       estimate,
     };
   },
@@ -1049,11 +1107,14 @@ export const changePlan = action({
     kind: v.union(v.literal("upgrade"), v.literal("downgrade")),
     invoiceUrl: v.union(v.string(), v.null()),
     effectiveAt: v.union(v.number(), v.null()),
+    /** Upgrade de assinatura no cartão (PR 3): página segura do Asaas (link devolvido por ele; não é gravado). */
+    checkoutUrl: v.optional(v.string()),
   }),
-  handler: async (ctx, args): Promise<{ kind: "upgrade" | "downgrade"; invoiceUrl: string | null; effectiveAt: number | null }> => {
+  handler: async (
+    ctx,
+    args
+  ): Promise<{ kind: "upgrade" | "downgrade"; invoiceUrl: string | null; effectiveAt: number | null; checkoutUrl?: string }> => {
     const info = await lifecycleContext(ctx, args.organizationId);
-    // Assinatura de cartão: troca só no PR 3 (nunca PUT de data em assinatura de cartão; `pushOldDueDate` não roda).
-    if (info.paymentMethod === "card") throw new ConvexError(CARD_LIFECYCLE_REFUSAL);
     const now = Date.now();
     const groupsAddon = args.groupsAddon === true;
     const change = evaluatePlanChange({ plan: args.plan, cycle: args.cycle, groupsAddon, org: changeInfoOf(info), now });
@@ -1063,6 +1124,23 @@ export const changePlan = action({
     // `updatePendingPayments` a reprecificaria; no upgrade, pagar a nova + a atrasada é cobrança dupla.
     if (info.openInvoices.some((i) => i.status === "overdue" || i.dueDate <= now)) throw new ConvexError(CHANGE_OPEN_INVOICE);
     await ctx.runMutation(internal.billingAsaas.internalBeginCheckout, { organizationId: args.organizationId });
+    if (change.kind === "upgrade" && info.paymentMethod === "card") {
+      // Cartão: checkout recorrente novo com o valor cheio, 1ª cobrança hoje. O plano só troca no 1º
+      // pagamento confirmado; a antiga (cartão) cai depois. Sem PUT de data na antiga (sem adiamento de 7 dias).
+      const out = await runCardLifecycleCheckout(ctx, {
+        organizationId: args.organizationId,
+        info,
+        kind: "upgrade",
+        plan: args.plan,
+        cycle: args.cycle,
+        groupsAddon,
+        monthlyBrl: change.price.monthlyBrl,
+        chargeBrl: change.price.chargeBrl,
+        nextDueDate: brazilDay(now),
+        now,
+      });
+      return { kind: "upgrade", invoiceUrl: null, effectiveAt: null, checkoutUrl: out.checkoutUrl };
+    }
     if (change.kind === "upgrade") {
       const out = await runUpgrade(ctx, {
         organizationId: args.organizationId,
@@ -1137,10 +1215,10 @@ export const cancelSubscription = action({
 /** Desfaz o cancelamento agendado (antes do fim do ciclo): nada é cobrado agora, a próxima cobrança é no fim do ciclo. */
 export const reactivateSubscription = action({
   args: { organizationId: v.id("organizations") },
-  returns: v.null(),
-  handler: async (ctx, args): Promise<null> => {
+  // `null` na fatura (como antes). Cartão (PR 3): `{checkoutUrl}` do checkout recorrente com 1ª cobrança em `cancelAt`.
+  returns: v.union(v.null(), v.object({ checkoutUrl: v.string(), firstChargeOn: v.string() })),
+  handler: async (ctx, args): Promise<null | { checkoutUrl: string; firstChargeOn: string }> => {
     const info = await lifecycleContext(ctx, args.organizationId);
-    if (info.paymentMethod === "card") throw new ConvexError(CARD_LIFECYCLE_REFUSAL);
     const now = Date.now();
     if (!isPaying(info) || info.cancelAt === null || info.cancelAt <= now || !info.plan) {
       throw new ConvexError("Não há cancelamento agendado para desfazer.");
@@ -1156,8 +1234,77 @@ export const reactivateSubscription = action({
     const chargeBrl = info.chargeCents !== null ? info.chargeCents / 100 : current.ok ? current.currentChargeBrl : null;
     if (chargeBrl === null) throw new ConvexError(FALE_COM_A_GENTE_EMPRESA);
     await ctx.runMutation(internal.billingAsaas.internalBeginCheckout, { organizationId: args.organizationId });
+    if (info.paymentMethod === "card") {
+      // Cartão: checkout recorrente com 1ª cobrança no fim do ciclo pago; o `cancelAt` só sai no vínculo.
+      return await runCardLifecycleCheckout(ctx, {
+        organizationId: args.organizationId,
+        info,
+        kind: "reactivate",
+        plan: info.plan,
+        cycle,
+        groupsAddon: info.groupsAddon,
+        monthlyBrl: Math.round((chargeBrl / (cycle === "yearly" ? 10 : 1)) * 100) / 100,
+        chargeBrl,
+        nextDueDate: brazilDay(Math.max(info.cancelAt, now)),
+        now,
+      });
+    }
     await runReactivate(ctx, { organizationId: args.organizationId, info, plan: info.plan, cycle, chargeBrl, cancelAt: info.cancelAt });
     return null;
+  },
+});
+
+/**
+ * Cartão recorrente (PR 3): fatura -> cartão e trocar cartão. NOVO checkout recorrente (`kind:"switch"`) com o
+ * MESMO plano/ciclo/valor (trava respeitada); a assinatura atual só cai depois do 1º pagamento confirmado da
+ * nova (máquina do `pendingUpgrade`), e o que for pago nela depois do pedido é estornado. Datas (D12): cobrança
+ * recusada ou fatura vencida = hoje; senão fim do ciclo − 1 dia (no mínimo hoje). Cartão -> fatura (D10) não é
+ * self-service. `settings:manage` + conta com e-mail. Fatura -> cartão exige a flag `BILLING_CARD_CHECKOUT`.
+ */
+export const startPaymentMethodSwitch = action({
+  args: { organizationId: v.id("organizations"), to: v.union(v.literal("card"), v.literal("invoice")) },
+  returns: v.object({ checkoutUrl: v.string(), firstChargeOn: v.string() }),
+  handler: async (ctx, args): Promise<{ checkoutUrl: string; firstChargeOn: string }> => {
+    const info = await lifecycleContext(ctx, args.organizationId);
+    if (args.to === "invoice") throw new ConvexError(CARD_TO_INVOICE_REFUSAL);
+    const isCard = info.paymentMethod === "card";
+    // Quem já tem cartão troca de cartão mesmo com a flag desligada (rollback não prende cliente); passar
+    // para cartão é adoção nova e segue a flag. `quiet` nunca (D11).
+    const refusal = cardRefusalFor({ organizationId: args.organizationId, quiet: info.quiet, asaasEnabled: true });
+    if (refusal && !(isCard && !info.quiet)) throw new ConvexError(refusal);
+    if (!isPaying(info) || info.providerSubscriptionId === null || !info.plan) {
+      throw new ConvexError("Sua conta não tem uma assinatura ativa para trocar a forma de pagamento.");
+    }
+    if (info.cancelAt !== null) throw new ConvexError("O cancelamento está agendado: reative a assinatura antes de trocar a forma de pagamento.");
+    if (info.scheduledChange !== null) throw new ConvexError("Há uma troca de plano agendada: desfaça-a antes de trocar a forma de pagamento.");
+    // Upgrade aguardando pagamento: não é cancelado por uma troca de cartão (uma troca de cartão pendente é substituída).
+    if (info.pendingUpgradeSubscriptionId !== null && info.pendingUpgradeKind !== "switch") {
+      throw new ConvexError("Há uma troca de plano aguardando o pagamento. Conclua-a antes de trocar a forma de pagamento.");
+    }
+    if (info.cycle !== "monthly" && info.cycle !== "yearly") throw new ConvexError(FALE_COM_A_GENTE_EMPRESA);
+    const now = Date.now();
+    const current = evaluatePlanChange({
+      plan: info.plan,
+      cycle: info.cycle,
+      groupsAddon: info.groupsAddon,
+      org: { ...changeInfoOf(info), canceling: false },
+      now,
+    });
+    const chargeBrl = info.chargeCents !== null ? info.chargeCents / 100 : current.ok ? current.currentChargeBrl : null;
+    if (chargeBrl === null) throw new ConvexError(FALE_COM_A_GENTE_EMPRESA);
+    await ctx.runMutation(internal.billingAsaas.internalBeginCheckout, { organizationId: args.organizationId });
+    return await runCardLifecycleCheckout(ctx, {
+      organizationId: args.organizationId,
+      info,
+      kind: "switch",
+      plan: info.plan,
+      cycle: info.cycle,
+      groupsAddon: info.groupsAddon,
+      monthlyBrl: Math.round((chargeBrl / (info.cycle === "yearly" ? 10 : 1)) * 100) / 100,
+      chargeBrl,
+      nextDueDate: switchDueDate(info, now),
+      now,
+    });
   },
 });
 

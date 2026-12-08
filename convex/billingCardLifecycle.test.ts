@@ -1,0 +1,381 @@
+/// <reference types="vite/client" />
+/**
+ * Cartão recorrente, PR 3: ciclo de vida da assinatura no cartão (troca para cartão / trocar cartão,
+ * upgrade, reativação, downgrade, cancelar e reembolsar com checkout aberto). Asaas falso com a forma
+ * dos payloads do spike de 07/12. Regras: a antiga só cai depois do 1º pagamento CONFIRMADO da nova;
+ * nunca PUT de data em assinatura de cartão; cartão -> fatura não é self-service; VIP intocado.
+ */
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { convexTest, TestConvex } from "convex-test";
+import { api } from "./_generated/api";
+import type { Doc, Id } from "./_generated/dataModel";
+import schema from "./schema";
+import * as billing from "./billing";
+import { FakeAsaas, webhookBody, type FakePayment, type FakeSub } from "./lib/asaasCardFake.test-helper";
+import { assertMatchesReturns } from "./lib/assertMatchesValidator.test-helper";
+import { periodEndAfter } from "./lib/billingPeriod";
+import { brazilDay } from "./lib/checkoutPricing";
+
+const modules = import.meta.glob("./**/!(*.*.*)*.*s");
+let t: TestConvex<typeof schema>;
+let asaas: FakeAsaas;
+const NOW = Date.UTC(2026, 11, 7, 15);
+const DAY = 86_400_000;
+const TOKEN = "token-do-webhook-fake-com-mais-de-32-caracteres";
+const PAID_DUE = Date.UTC(2026, 10, 27); // fatura do ciclo atual (paga), vence 27/11
+const PERIOD_END = periodEndAfter(PAID_DUE, "monthly"); // 27/12
+type Billing = Doc<"organizations">["billing"];
+let evtSeq = 0;
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.setSystemTime(NOW);
+  vi.stubEnv("ASAAS_API_KEY", "$aact_test_fake");
+  vi.stubEnv("ASAAS_WEBHOOK_TOKEN", TOKEN);
+  t = convexTest(schema, modules);
+  asaas = new FakeAsaas("sandbox.asaas.com");
+  asaas.install();
+  evtSeq = 0;
+});
+afterEach(async () => {
+  await t.run(async (ctx) => {
+    for (const job of await ctx.db.system.query("_scheduled_functions").collect()) {
+      if (job.state.kind === "pending") await ctx.scheduler.cancel(job._id);
+    }
+  });
+  await t.finishInProgressScheduledFunctions();
+  vi.useRealTimers();
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+});
+
+/**
+ * Org pagante com a assinatura `old` no Asaas falso (cartão por padrão) e a fatura do ciclo atual paga
+ * em 27/11 (`pay_old_cur`). `method: "invoice"` = assinatura por fatura (UNDEFINED, sem cartão).
+ */
+async function seedPaying(opts: { method?: "card" | "invoice"; plan?: "essencial" | "profissional"; b?: Partial<NonNullable<Billing>>; sub?: Record<string, unknown> } = {}) {
+  const method = opts.method ?? "card";
+  const old = asaas.addCardSubscription({
+    checkoutSession: method === "card" ? "chk-fake-antigo" : null,
+    value: 197,
+    nextDueDate: "2026-12-27",
+    billingType: method === "card" ? "CREDIT_CARD" : "UNDEFINED",
+    customer: "cus_fake_org",
+  });
+  const cur = asaas.addPayment(old, { id: "pay_old_cur", status: "CONFIRMED", dueDate: "2026-11-27" });
+  cur.paymentDate = "2026-11-27";
+  const ids = await t.run(async (ctx) => {
+    const now = Date.now();
+    const organizationId = await ctx.db.insert("organizations", {
+      name: "Org Ciclo",
+      slug: `org-ciclo-${Math.random().toString(36).slice(2, 8)}`,
+      settings: { timezone: "UTC", currency: "BRL" },
+      billing: { status: "active", plan: opts.plan ?? "essencial", updatedAt: now, ...(opts.b ?? {}) } as NonNullable<Billing>,
+      createdAt: now,
+      updatedAt: now,
+    });
+    const userId = await ctx.db.insert("users", { email: "dono@acme.com.br" });
+    await ctx.db.insert("teamMembers", { organizationId, userId, name: "Dono", role: "admin", type: "human", status: "active", createdAt: now, updatedAt: now });
+    await ctx.db.insert("orgSubscriptions", {
+      organizationId,
+      billingProvider: "asaas",
+      providerSubscriptionId: old.id,
+      providerCustomerId: "cus_fake_org",
+      ...(method === "card" ? { paymentMethod: "card" as const, cardBrand: "VISA", cardLast4: "2220" } : {}),
+      billingCycle: "monthly",
+      paymentStatus: "ok",
+      chargeCents: 19_700,
+      basePriceCents: 19_700,
+      currentPeriodStart: PAID_DUE,
+      currentPeriodEnd: PERIOD_END,
+      createdAt: now,
+      updatedAt: now,
+      ...(opts.sub ?? {}),
+    });
+    await ctx.db.insert("billingInvoices", {
+      organizationId, source: "asaas", kind: "subscription", description: "ciclo atual", amountCents: 19_700, dueDate: PAID_DUE,
+      status: "paid", paidAt: PAID_DUE, providerPaymentId: "pay_old_cur", providerSubscriptionId: old.id, createdBy: "system", createdAt: now, updatedAt: now,
+    });
+    return { organizationId, userId };
+  });
+  return { ...ids, old };
+}
+type Seed = Awaited<ReturnType<typeof seedPaying>>;
+const as = (s: Seed) => t.withIdentity({ subject: `${s.userId}|s1` });
+const subOf = (id: Id<"organizations">) => t.run((ctx) => ctx.db.query("orgSubscriptions").withIndex("by_organization", (q) => q.eq("organizationId", id)).first());
+const orgOf = (id: Id<"organizations">) => t.run((ctx) => ctx.db.get(id));
+const invoices = (id: Id<"organizations">) => t.run((ctx) => ctx.db.query("billingInvoices").withIndex("by_organization_and_due_date", (q) => q.eq("organizationId", id)).collect());
+const notices = (id: Id<"organizations">) => t.run((ctx) => ctx.db.query("notifications").withIndex("by_organization", (q) => q.eq("organizationId", id)).collect());
+
+async function post(event: string, entity: { payment?: object; subscription?: object }) {
+  await t.fetch("/webhooks/asaas", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "asaas-access-token": TOKEN },
+    body: JSON.stringify(webhookBody(event, entity, `evt_${++evtSeq}&1`)),
+  });
+  await t.finishAllScheduledFunctions(vi.runAllTimers);
+}
+/** A pessoa paga o checkout: o Asaas cria a assinatura (cliente NOVO, criado por ele) e a 1ª cobrança. */
+function payCheckout(opts: { status?: string; dueDate: string }): { sub: FakeSub; pay: FakePayment } {
+  const c = asaas.checkouts[asaas.checkouts.length - 1];
+  const value = (c.body.items as Array<{ value: number }>)[0].value;
+  const cycle = (c.body.subscription as { cycle: "MONTHLY" | "YEARLY" }).cycle;
+  const sub = asaas.addCardSubscription({ checkoutSession: c.id, value, cycle, nextDueDate: opts.dueDate, customer: "cus_fake_novo" });
+  sub.creditCard = { creditCardNumber: "****8275", creditCardBrand: "MASTERCARD", creditCardToken: "<mascarado>" };
+  const pay = asaas.addPayment(sub, { status: opts.status ?? "PENDING", dueDate: opts.dueDate });
+  pay.creditCard = sub.creditCard;
+  return { sub, pay };
+}
+const confirm = async (sub: FakeSub, pay: FakePayment) => {
+  pay.status = "CONFIRMED";
+  pay.confirmedDate = pay.dueDate;
+  pay.paymentDate = pay.dueDate;
+  await post("PAYMENT_CONFIRMED", { payment: { id: pay.id, subscription: sub.id, checkoutSession: sub.checkoutSession } });
+};
+const noDatePut = () => asaas.calls.filter((c) => c.method === "PUT" && c.path.startsWith("/subscriptions/") && c.body && "nextDueDate" in c.body);
+
+describe("upgrade com cartão", () => {
+  test("checkout com valor cheio e 1ª cobrança hoje; plano só troca no 1º pagamento; antiga cai depois; a paga depois do pedido é estornada, a do ciclo corrente nunca", async () => {
+    const s = await seedPaying({ plan: "essencial" });
+    const preview = await as(s).query(api.billing.previewCheckout, { organizationId: s.organizationId, plan: "profissional", cycle: "monthly", mode: "change", now: NOW });
+    const out = await as(s).action(api.billing.changePlan, { organizationId: s.organizationId, plan: "profissional", cycle: "monthly" });
+    assertMatchesReturns(out, billing.changePlan);
+    expect(out).toMatchObject({ kind: "upgrade", invoiceUrl: null, effectiveAt: null, checkoutUrl: expect.stringMatching(/^https:\/\/sandbox\.asaas\.com\//) });
+    const body = asaas.checkouts[0].body;
+    expect(body.subscription).toEqual({ cycle: "MONTHLY", nextDueDate: "2026-12-07" });
+    expect((body.items as Array<{ value: number }>)[0].value).toBe(preview.chargeBrl);
+    expect(body).not.toHaveProperty("customer");
+    expect(asaas.posted("POST", "/subscriptions")).toHaveLength(0); // nada de assinatura por fatura
+    expect((await subOf(s.organizationId))?.pendingCheckout?.kind).toBe("upgrade");
+
+    // Pagou o checkout: vincula como pendingUpgrade; o plano NÃO muda.
+    const { sub, pay } = payCheckout({ dueDate: "2026-12-07" });
+    await post("SUBSCRIPTION_CREATED", { subscription: { ...sub } });
+    let row = await subOf(s.organizationId);
+    expect(row?.pendingUpgrade).toMatchObject({ subscriptionId: sub.id, plan: "profissional", kind: "upgrade", customerId: "cus_fake_novo", at: NOW });
+    expect(row?.providerSubscriptionId).toBe(s.old.id);
+    expect((await orgOf(s.organizationId))?.billing?.plan).toBe("essencial");
+
+    // Na antiga: uma cobrança paga DEPOIS do pedido (duplicada) e a do ciclo corrente (paga antes).
+    const dup = asaas.addPayment(s.old, { id: "pay_old_dup", status: "CONFIRMED", dueDate: "2026-12-27" });
+    dup.paymentDate = "2026-12-07";
+    vi.setSystemTime(NOW + 60_000);
+    await confirm(sub, pay);
+    const org = await orgOf(s.organizationId);
+    expect(org?.billing).toMatchObject({ status: "active", plan: "profissional" });
+    row = await subOf(s.organizationId);
+    expect(row).toMatchObject({
+      providerSubscriptionId: sub.id,
+      providerCustomerId: "cus_fake_novo",
+      paymentMethod: "card",
+      cardBrand: "MASTERCARD",
+      cardLast4: "8275",
+      lastProviderSubscriptionId: s.old.id,
+    });
+    expect(row?.pendingUpgrade).toBeUndefined();
+    expect(row?.pendingUpgradeSubscriptionId).toBeUndefined();
+    const refunds = asaas.calls.filter((c) => c.method === "POST" && c.path.endsWith("/refund")).map((c) => c.path);
+    expect(refunds).toEqual(["/payments/pay_old_dup/refund"]);
+    expect(asaas.calls.some((c) => c.method === "DELETE" && c.path === `/subscriptions/${s.old.id}`)).toBe(true);
+    expect(noDatePut()).toEqual([]);
+    const types = (await notices(s.organizationId)).map((n) => n.type);
+    expect(types).toContain("plan_changed");
+  });
+
+  test("upgrade por fatura (assinatura sem cartão) segue como antes: assinatura UNDEFINED, sem checkout", async () => {
+    const s = await seedPaying({ method: "invoice", plan: "essencial" });
+    const out = await as(s).action(api.billing.changePlan, { organizationId: s.organizationId, plan: "profissional", cycle: "monthly" });
+    expect(out.checkoutUrl).toBeUndefined();
+    expect(asaas.checkouts).toHaveLength(0);
+    expect(asaas.posted("POST", "/subscriptions")[0].body?.billingType).toBe("UNDEFINED");
+  });
+});
+
+describe("trocar a forma de pagamento (switch) — datas D12", () => {
+  test("fatura -> cartão: 1ª cobrança no fim do ciclo − 1 dia; a fatura antiga cai só depois do 1º pagamento; aviso de troca sem plan_changed", async () => {
+    vi.stubEnv("BILLING_CARD_CHECKOUT", "on");
+    const s = await seedPaying({ method: "invoice" });
+    // Fatura do próximo ciclo já gerada na antiga (aberta).
+    await t.run(async (ctx) => {
+      await ctx.db.insert("billingInvoices", { organizationId: s.organizationId, source: "asaas", kind: "subscription", description: "próximo ciclo", amountCents: 19_700, dueDate: PERIOD_END, status: "pending", providerPaymentId: "pay_old_next", providerSubscriptionId: s.old.id, createdBy: "system", createdAt: NOW, updatedAt: NOW });
+    });
+    const out = await as(s).action(api.billing.startPaymentMethodSwitch, { organizationId: s.organizationId, to: "card" });
+    assertMatchesReturns(out, billing.startPaymentMethodSwitch);
+    const due = brazilDay(PERIOD_END - DAY);
+    expect(out.firstChargeOn).toBe(due);
+    expect(asaas.checkouts[0].body.subscription).toEqual({ cycle: "MONTHLY", nextDueDate: due });
+    expect((asaas.checkouts[0].body.items as Array<{ value: number }>)[0].value).toBe(197); // mesmo valor (trava respeitada)
+    expect((await subOf(s.organizationId))?.pendingCheckout?.kind).toBe("switch");
+
+    const { sub, pay } = payCheckout({ dueDate: due });
+    await post("SUBSCRIPTION_CREATED", { subscription: { ...sub } });
+    // Vinculado, mas a antiga continua sendo a da org até o 1º pagamento da nova.
+    let row = await subOf(s.organizationId);
+    expect(row?.providerSubscriptionId).toBe(s.old.id);
+    expect(row?.paymentMethod).toBeUndefined();
+    expect(row?.pendingUpgrade?.kind).toBe("switch");
+    expect((await invoices(s.organizationId)).find((i) => i.providerPaymentId === "pay_old_next")?.status).toBe("pending");
+    expect(asaas.calls.some((c) => c.method === "DELETE")).toBe(false);
+
+    vi.setSystemTime(PERIOD_END - DAY + 3_600_000);
+    await confirm(sub, pay);
+    row = await subOf(s.organizationId);
+    expect(row).toMatchObject({ providerSubscriptionId: sub.id, paymentMethod: "card", providerCustomerId: "cus_fake_novo" });
+    expect((await orgOf(s.organizationId))?.billing).toMatchObject({ status: "active", plan: "essencial" });
+    expect((await invoices(s.organizationId)).find((i) => i.providerPaymentId === "pay_old_next")?.status).toBe("canceled");
+    expect(asaas.calls.some((c) => c.method === "DELETE" && c.path === `/subscriptions/${s.old.id}`)).toBe(true);
+    // A do ciclo corrente (paga antes do pedido) nunca é estornada.
+    expect(asaas.calls.filter((c) => c.path.endsWith("/refund"))).toEqual([]);
+    const ns = await notices(s.organizationId);
+    expect(ns.map((n) => n.type)).not.toContain("plan_changed");
+    expect(ns.find((n) => n.type === "plan_payment_received")?.title).toBe("Cartão cadastrado: cobrança automática ativa");
+    expect(noDatePut()).toEqual([]);
+  });
+
+  test("fatura da antiga paga DEPOIS do pedido de troca é estornada quando o cartão confirma", async () => {
+    vi.stubEnv("BILLING_CARD_CHECKOUT", "on");
+    const s = await seedPaying({ method: "invoice" });
+    await as(s).action(api.billing.startPaymentMethodSwitch, { organizationId: s.organizationId, to: "card" });
+    const { sub, pay } = payCheckout({ dueDate: brazilDay(PERIOD_END - DAY) });
+    await post("SUBSCRIPTION_CREATED", { subscription: { ...sub } });
+    const late = asaas.addPayment(s.old, { id: "pay_old_late", status: "RECEIVED", dueDate: "2026-12-27" });
+    late.paymentDate = "2026-12-08";
+    vi.setSystemTime(NOW + 2 * DAY);
+    await confirm(sub, pay);
+    expect(asaas.calls.filter((c) => c.path.endsWith("/refund")).map((c) => c.path)).toEqual(["/payments/pay_old_late/refund"]);
+  });
+
+  test("trocar cartão com cobrança recusada em aberto: 1ª cobrança HOJE (quita o atraso); vale com a flag desligada", async () => {
+    const s = await seedPaying({ sub: { cardIssue: { paymentId: "pay_fake_refused", at: NOW - DAY } } });
+    const out = await as(s).action(api.billing.startPaymentMethodSwitch, { organizationId: s.organizationId, to: "card" });
+    expect(out.firstChargeOn).toBe("2026-12-07");
+  });
+
+  test("passar para cartão segue a flag; cartão -> fatura não é self-service (D10); pendências bloqueiam", async () => {
+    const s = await seedPaying({ method: "invoice" });
+    await expect(as(s).action(api.billing.startPaymentMethodSwitch, { organizationId: s.organizationId, to: "card" })).rejects.toThrow(/cartão ainda não está disponível/);
+    const c = await seedPaying();
+    await expect(as(c).action(api.billing.startPaymentMethodSwitch, { organizationId: c.organizationId, to: "invoice" })).rejects.toThrow(/voltar a pagar por fatura/);
+    const canceling = await seedPaying({ sub: { cancelAt: PERIOD_END } });
+    await expect(as(canceling).action(api.billing.startPaymentMethodSwitch, { organizationId: canceling.organizationId, to: "card" })).rejects.toThrow();
+    const upgrading = await seedPaying({ sub: { pendingUpgrade: { subscriptionId: "sub_fake_up", plan: "profissional", cycle: "monthly", groupsAddon: false, monthlyCents: 1, chargeCents: 1, at: NOW } } });
+    // `pendingUpgradeSubscriptionId` vem do contexto pelo pendingUpgrade.
+    await expect(as(upgrading).action(api.billing.startPaymentMethodSwitch, { organizationId: upgrading.organizationId, to: "card" })).rejects.toThrow(/troca de plano aguardando/);
+    expect(asaas.checkouts).toHaveLength(0);
+  });
+});
+
+describe("reativação com cartão", () => {
+  test("checkout com 1ª cobrança no cancelAt; o cancelAt só sai no vínculo (desistiu = continua cancelado)", async () => {
+    const s = await seedPaying({ sub: { cancelAt: PERIOD_END } });
+    await t.run(async (ctx) => {
+      const row = await ctx.db.query("orgSubscriptions").withIndex("by_organization", (q) => q.eq("organizationId", s.organizationId)).first();
+      await ctx.db.patch(row!._id, { providerSubscriptionId: undefined, lastProviderSubscriptionId: s.old.id });
+    });
+    const out = await as(s).action(api.billing.reactivateSubscription, { organizationId: s.organizationId });
+    assertMatchesReturns(out, billing.reactivateSubscription);
+    expect(out).toMatchObject({ firstChargeOn: brazilDay(PERIOD_END) });
+    expect(asaas.checkouts[0].body.subscription).toEqual({ cycle: "MONTHLY", nextDueDate: brazilDay(PERIOD_END) });
+    expect((await subOf(s.organizationId))?.cancelAt).toBe(PERIOD_END);
+    const { sub } = payCheckout({ dueDate: brazilDay(PERIOD_END) });
+    await post("SUBSCRIPTION_CREATED", { subscription: { ...sub } });
+    const row = await subOf(s.organizationId);
+    expect(row?.cancelAt).toBeUndefined();
+    expect(row).toMatchObject({ providerSubscriptionId: sub.id, paymentMethod: "card", providerCustomerId: "cus_fake_novo" });
+    expect(asaas.posted("POST", "/subscriptions")).toHaveLength(0);
+  });
+});
+
+describe("downgrade com cartão", () => {
+  test("PUT de VALOR (e ciclo) nas próximas cobranças + troca agendada; nunca PUT de data", async () => {
+    const s = await seedPaying({ plan: "profissional", sub: { chargeCents: 49_700, basePriceCents: 49_700 } });
+    const out = await as(s).action(api.billing.changePlan, { organizationId: s.organizationId, plan: "essencial", cycle: "monthly" });
+    expect(out).toMatchObject({ kind: "downgrade", effectiveAt: PERIOD_END });
+    const put = asaas.calls.find((c) => c.method === "PUT" && c.path === `/subscriptions/${s.old.id}`);
+    expect(put?.body).toMatchObject({ cycle: "MONTHLY", updatePendingPayments: true });
+    expect(put?.body).not.toHaveProperty("nextDueDate");
+    expect((await subOf(s.organizationId))?.scheduledChange).toMatchObject({ plan: "essencial", effectiveAt: PERIOD_END });
+  });
+
+  test("Asaas recusa (ex.: tokenização desligada): recusa com 'fale com a gente' e nada é gravado", async () => {
+    const s = await seedPaying({ plan: "profissional", sub: { chargeCents: 49_700, basePriceCents: 49_700 } });
+    asaas.fail.set(`PUT /subscriptions/${s.old.id}`, 400);
+    await expect(as(s).action(api.billing.changePlan, { organizationId: s.organizationId, plan: "essencial", cycle: "monthly" })).rejects.toThrow(/assinatura no cartão, fale com a gente/);
+    expect((await subOf(s.organizationId))?.scheduledChange).toBeUndefined();
+  });
+});
+
+describe("cancelar e reembolsar com checkout aberto", () => {
+  test("cancelar encerra o checkout de cartão aberto e limpa o pendente", async () => {
+    const s = await seedPaying();
+    await as(s).action(api.billing.startPaymentMethodSwitch, { organizationId: s.organizationId, to: "card" });
+    const checkoutId = asaas.checkouts[0].id;
+    vi.setSystemTime(NOW + 61_000);
+    const out = await as(s).action(api.billing.cancelSubscription, { organizationId: s.organizationId });
+    expect(out.cancelAt).toBe(PERIOD_END);
+    expect(asaas.canceledCheckouts).toContain(checkoutId);
+    const row = await subOf(s.organizationId);
+    expect(row?.pendingCheckout).toBeUndefined();
+    expect(row?.pendingCheckoutId).toBeUndefined();
+    expect(row?.cancelAt).toBe(PERIOD_END);
+  });
+
+  test("cancelar com o checkout aberto JÁ pago: recusa (aguarde) e não apaga nada", async () => {
+    const s = await seedPaying();
+    await as(s).action(api.billing.startPaymentMethodSwitch, { organizationId: s.organizationId, to: "card" });
+    payCheckout({ dueDate: brazilDay(PERIOD_END - DAY) });
+    vi.setSystemTime(NOW + 61_000);
+    await expect(as(s).action(api.billing.cancelSubscription, { organizationId: s.organizationId })).rejects.toThrow(/sendo processado/);
+    expect(asaas.calls.some((c) => c.method === "DELETE")).toBe(false);
+  });
+
+  test("reembolso dos 7 dias limpa o checkout aberto e a troca pendente", async () => {
+    const s = await seedPaying();
+    // 1ª fatura paga há 2 dias (dentro dos 7 dias), única paga.
+    await t.run(async (ctx) => {
+      const inv = await ctx.db.query("billingInvoices").withIndex("by_organization_and_due_date", (q) => q.eq("organizationId", s.organizationId)).first();
+      await ctx.db.patch(inv!._id, { paidAt: NOW - 2 * DAY });
+    });
+    await as(s).action(api.billing.startPaymentMethodSwitch, { organizationId: s.organizationId, to: "card" });
+    const checkoutId = asaas.checkouts[0].id;
+    vi.setSystemTime(NOW + 61_000);
+    await as(s).action(api.billing.requestRefund, { organizationId: s.organizationId });
+    const row = await subOf(s.organizationId);
+    expect(row?.refundedAt).toBeDefined();
+    expect(row?.pendingCheckout).toBeUndefined();
+    expect(row?.pendingCheckoutId).toBeUndefined();
+    expect(asaas.canceledCheckouts).toContain(checkoutId);
+    expect((await orgOf(s.organizationId))?.billing?.status).toBe("canceled");
+  });
+});
+
+describe("visão e VIP", () => {
+  test("a visão mostra a troca pendente e se o cartão pode ser oferecido, sem ids", async () => {
+    vi.stubEnv("BILLING_CARD_CHECKOUT", "on");
+    const s = await seedPaying({ method: "invoice" });
+    await as(s).action(api.billing.startPaymentMethodSwitch, { organizationId: s.organizationId, to: "card" });
+    const { sub } = payCheckout({ dueDate: brazilDay(PERIOD_END - DAY) });
+    await post("SUBSCRIPTION_CREATED", { subscription: { ...sub } });
+    const view = await as(s).query(api.billing.getMyEntitlements, { organizationId: s.organizationId });
+    assertMatchesReturns(view, billing.getMyEntitlements);
+    expect(view?.subscription).toMatchObject({ paymentMethod: "invoice", cardAvailable: true, pendingChange: { kind: "switch", plan: "essencial", cycle: "monthly", paymentMethod: "card" } });
+    expect(JSON.stringify(view)).not.toMatch(new RegExp(`${sub.id}|${s.old.id}|cus_fake`));
+  });
+
+  test("VIP (legacy + quiet) e quiet pagante: nenhuma ação de cartão, nenhuma chamada", async () => {
+    vi.stubEnv("BILLING_CARD_CHECKOUT", "on");
+    const vip = await t.run(async (ctx) => {
+      const now = Date.now();
+      const organizationId = await ctx.db.insert("organizations", { name: "VIP", slug: "vip-ciclo", settings: { timezone: "UTC", currency: "BRL" }, billing: { status: "legacy", quiet: true, updatedAt: now }, createdAt: now, updatedAt: now });
+      const userId = await ctx.db.insert("users", { email: "vip@acme.com.br" });
+      await ctx.db.insert("teamMembers", { organizationId, userId, name: "VIP", role: "admin", type: "human", status: "active", createdAt: now, updatedAt: now });
+      return { organizationId, userId };
+    });
+    const asVip = t.withIdentity({ subject: `${vip.userId}|s1` });
+    await expect(asVip.action(api.billing.startPaymentMethodSwitch, { organizationId: vip.organizationId, to: "card" })).rejects.toThrow(/fale com a gente/);
+    const quietPaying = await seedPaying({ method: "invoice", b: { quiet: true } });
+    await expect(as(quietPaying).action(api.billing.startPaymentMethodSwitch, { organizationId: quietPaying.organizationId, to: "card" })).rejects.toThrow(/fale com a gente/);
+    expect(asaas.checkouts).toHaveLength(0);
+    expect((await orgOf(vip.organizationId))?.billing).toEqual({ status: "legacy", quiet: true, updatedAt: NOW });
+  });
+});

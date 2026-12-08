@@ -58,6 +58,8 @@ export const CHECKOUT_SUBSCRIPTION_FIELDS: ReadonlySet<string> = new Set([
   "pendingCheckoutId",
   "cardBrand",
   "cardLast4",
+  // PR 3: espelho indexado do `pendingUpgrade` (cancelamento/reembolso limpam).
+  "pendingUpgradeSubscriptionId",
 ]);
 
 /**
