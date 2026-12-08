@@ -289,3 +289,34 @@ describe("schedClaimGuard — 2ª revisão do PR #203", () => {
     expect(detectUnbackedBookingClaim("Tenho 10h de terça ou 14h de terça.", o)).not.toBeNull();
   });
 });
+
+describe("schedClaimGuard — B3: remarcar e cancelar PELA IA (lastro da mudança real)", () => {
+  const r = evaluateCorpus();
+  // Medido ANTES da mudança da regra (guard antigo, mesmo corpus): indevidas 19/20 barradas (CB05 "Prontinho, cancelado!" passava) e
+  // legítimas 8/16 barradas (CG01-04, CG06-07, CG12, CG15: a troca/cancelamento REAL e o "pedi a troca" eram barrados). Depois: 20/20 e 0/16.
+  // CB19-20 e CG17-21 (frases canônicas das tools) entraram depois da regra nova e foram medidos só com ela: 0 vazamento, 0 barrada.
+  test("indevidas: todas barradas (pedido de troca não vale 'remarquei'; antigo/cancelado não 'continua valendo'; outro horário)", () => {
+    expect(r.change.leaked).toEqual([]);
+    expect(r.change.badBlocked).toBe(r.change.badTotal);
+  });
+  test("legítimas: nenhuma barrada (troca feita, pedido de troca, cancelamento real, quase-iguais)", () => {
+    expect(r.change.falsePositives).toEqual([]);
+  });
+  test("o resto do corpus não muda", () => {
+    expect(r.blind.leaked).toEqual([]);
+    expect(r.blind.falsePositives).toEqual([]);
+    expect(r.review2.leaked).toEqual([]);
+    expect(r.review2.falsePositives).toEqual([]);
+    expect(r.premise.leaked).toEqual([]);
+    expect(r.noFileSweep.falsePositives).toEqual([]);
+  });
+  test("sem o lastro (`changes`), as mesmas frases legítimas de troca/cancelamento continuam barradas", () => {
+    const noChanges = buildState({ existing: [["2026-11-26 15:00", "scheduled"]] });
+    expect(detectUnbackedBookingClaim("Remarquei sua consulta para quinta às 15h.", noChanges)).not.toBeNull();
+    expect(detectUnbackedBookingClaim("Prontinho, cancelei pra você!", noChanges)).not.toBeNull();
+    // cancelado pela clínica (sem `byClient`): relato em 3ª pessoa passa, "cancelei" não
+    const staff = buildState({ decided: [["2026-11-24 10:00", "cancelled"]] });
+    expect(detectUnbackedBookingClaim("O horário de terça às 10h foi cancelado.", staff)).toBeNull();
+    expect(detectUnbackedBookingClaim("Cancelei o horário de terça às 10h.", staff)).not.toBeNull();
+  });
+});

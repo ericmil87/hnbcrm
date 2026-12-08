@@ -3,6 +3,17 @@ import { INJECTED_PARAM_NAMES } from "./agentTools";
 import {
   bookedResult,
   buildSchedPromptBlock,
+  cancelledResult,
+  cancelQuestionResult,
+  changeAbilityOf,
+  changeBlockedResult,
+  type ChangeFacts,
+  type ChangePolicy,
+  parseConfirmCancelArgs,
+  parseFindRescheduleArgs,
+  parseRefArg,
+  rescheduledResult,
+  whichAppointmentResult,
   FIND_TOOL,
   BOOK_TOOL,
   formatOfferLine,
@@ -20,7 +31,7 @@ const at = (iso: string) => new Date(iso).getTime();
 
 describe("specs das tools", () => {
   test("nomes em inglês camelCase, sem 'Agenda', nenhum parâmetro de escopo nem id", () => {
-    expect(SCHED_ATTENDANT_TOOLS.map((t) => t.name)).toEqual([FIND_TOOL, BOOK_TOOL]);
+    expect(SCHED_ATTENDANT_TOOLS.map((t) => t.name)).toEqual([FIND_TOOL, BOOK_TOOL, "findRescheduleTimes", "rescheduleToOfferedTime", "requestCancel", "confirmCancel"]);
     for (const tool of SCHED_ATTENDANT_TOOLS) {
       expect(tool.name).toMatch(/^[a-z][A-Za-z]+$/);
       expect(tool.name).not.toMatch(/agenda/i);
@@ -315,5 +326,142 @@ describe("2ª revisão — nome de exibição quando o cliente só disse o papel
 describe("D2 — nome de exibição curto (o que o cliente disse)", () => {
   test.each([["o Léo", "Léo"], ["com a Dra. Helena", "Helena"], ["  barbeiro Tato ", "Tato"], ["Terapeuta Carla", "Carla"]])("%j → %s", (i, o) => {
     expect(shortProfessionalName(i)).toBe(o);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// B3: remarcar e cancelar (regra única, argumentos, envelope, prompt, frases)
+// ---------------------------------------------------------------------------
+
+describe("B3: o que a IA pode fazer com um horário (changeAbilityOf)", () => {
+  const HOUR = 3_600_000;
+  const facts = (x: Partial<ChangeFacts> = {}): ChangeFacts => ({
+    status: "scheduled",
+    startTime: NOW + 72 * HOUR,
+    proposal: false,
+    hasPendingChange: false,
+    party: false,
+    conflict: false,
+    serviceBlocked: false,
+    clientCanCancel: true,
+    clientCanReschedule: true,
+    rescheduleNoticeMin: 0,
+    ...x,
+  });
+  const policy = (x: Partial<ChangePolicy> = {}): ChangePolicy => ({ reschedule: "propose", cancel: true, withdraw: true, cancelMinNoticeHours: 24, ...x });
+
+  test("marcado, longe, política ligada: remarcar e cancelar", () => {
+    expect(changeAbilityOf(facts(), policy(), NOW)).toEqual({ reschedule: { ok: true }, cancel: { ok: true, kind: "cancel" } });
+  });
+  test("dentro da antecedência mínima: cancelar é com a equipe (prazo); 0 = sem mínimo", () => {
+    const near = facts({ startTime: NOW + 5 * HOUR });
+    expect(changeAbilityOf(near, policy(), NOW).cancel).toEqual({ ok: false, why: "prazo", noticeHours: 24 });
+    expect(changeAbilityOf(near, policy({ cancelMinNoticeHours: 0 }), NOW).cancel).toEqual({ ok: true, kind: "cancel" });
+  });
+  test("pedido pendente: remarcar não (desistir e marcar outro); desistir sim, mesmo com `ai.cancel` em repasse", () => {
+    const pend = changeAbilityOf(facts({ status: "pending_approval" }), policy({ cancel: false }), NOW);
+    expect(pend.reschedule).toEqual({ ok: false, why: "pedido_pendente" });
+    expect(pend.cancel).toEqual({ ok: true, kind: "withdraw" });
+    // desistir não depende do prazo de cancelamento (não há compromisso firme)
+    expect(changeAbilityOf(facts({ status: "pending_approval", startTime: NOW + HOUR }), policy(), NOW).cancel).toEqual({ ok: true, kind: "withdraw" });
+    // sem `ai.book` (withdraw false): repasse
+    expect(changeAbilityOf(facts({ status: "pending_approval" }), policy({ withdraw: false }), NOW).cancel).toEqual({ ok: false, why: "politica" });
+  });
+  test("pedido de troca: o original não remarca de novo (troca pendente); o pedido pode ser desistido", () => {
+    expect(changeAbilityOf(facts({ hasPendingChange: true }), policy(), NOW).reschedule).toEqual({ ok: false, why: "troca_pendente" });
+    const prop = changeAbilityOf(facts({ status: "pending_approval", proposal: true }), policy(), NOW);
+    expect(prop.reschedule).toEqual({ ok: false, why: "troca_pendente" });
+    expect(prop.cancel).toEqual({ ok: true, kind: "withdraw" });
+  });
+  test("grupo, conflito, serviço que não permite, já começou e política desligada", () => {
+    expect(changeAbilityOf(facts({ party: true }), policy(), NOW)).toEqual({ reschedule: { ok: false, why: "grupo" }, cancel: { ok: false, why: "grupo" } });
+    // grupo PENDENTE: desistir vale (a porta cancela os irmãos pendentes junto)
+    expect(changeAbilityOf(facts({ party: true, status: "pending_approval" }), policy(), NOW).cancel).toEqual({ ok: true, kind: "withdraw" });
+    expect(changeAbilityOf(facts({ conflict: true }), policy(), NOW).reschedule).toEqual({ ok: false, why: "conflito" });
+    expect(changeAbilityOf(facts({ clientCanReschedule: false }), policy(), NOW).reschedule).toEqual({ ok: false, why: "servico" });
+    expect(changeAbilityOf(facts({ rescheduleNoticeMin: 6000 }), policy(), NOW).reschedule).toEqual({ ok: false, why: "servico" });
+    expect(changeAbilityOf(facts({ clientCanCancel: false }), policy(), NOW).cancel).toEqual({ ok: false, why: "servico" });
+    expect(changeAbilityOf(facts({ startTime: NOW - 1 }), policy(), NOW).cancel).toEqual({ ok: false, why: "ja_comecou" });
+    expect(changeAbilityOf(facts(), policy({ reschedule: "off", cancel: false }), NOW)).toEqual({ reschedule: { ok: false, why: "politica" }, cancel: { ok: false, why: "politica" } });
+  });
+});
+
+describe("B3: argumentos (a IA nunca manda id)", () => {
+  test("ref curta a1…; ausente = implícita; id ou texto livre recusados", () => {
+    expect(parseRefArg(undefined)).toEqual({ ok: true, ref: undefined });
+    expect(parseRefArg("A2")).toEqual({ ok: true, ref: "a2" });
+    expect(parseRefArg("k57abc123").ok).toBe(false);
+    expect(parseRefArg("o horário da Maria").ok).toBe(false);
+  });
+  test("busca de remarcação: as regras de data/hora da busca normal; serviço nunca vem do modelo", () => {
+    expect(parseFindRescheduleArgs(JSON.stringify({ appointment: "a1", dateRef: "amanha", time: "14h" }))).toEqual({ ok: true, args: { ref: "a1", dateRef: "amanha", period: undefined, timeMin: 14 * 60 } });
+    expect(parseFindRescheduleArgs(JSON.stringify({ appointment: "a1" })).ok).toBe(false);
+  });
+  test("confirmação só com o código c…", () => {
+    expect(parseConfirmCancelArgs(JSON.stringify({ code: "c3" }))).toEqual({ ok: true, code: "c3" });
+    expect(parseConfirmCancelArgs(JSON.stringify({ code: "h3" })).ok).toBe(false);
+    expect(parseConfirmCancelArgs(JSON.stringify({ appointmentId: "x" })).ok).toBe(false);
+  });
+});
+
+describe("B3: envelope e prompt", () => {
+  const base = { ref: "a1", label: "terça-feira, 24/11, às 10:00", startTime: at("2026-11-24T13:00:00Z"), serviceName: "Consulta" };
+  test("sem `change` (tools desligadas) o envelope é o de antes; com ele, pode_remarcar/pode_cancelar escritos pelo servidor", () => {
+    const off = upcomingForEnvelope([{ ...base, status: "scheduled" }]);
+    expect(Object.keys(off[0])).toEqual(["ref", "horario", "servico", "situacao", "o_que_dizer"]);
+    const on = upcomingForEnvelope([{ ...base, status: "scheduled", change: { reschedule: { ok: true }, cancel: { ok: false, why: "prazo", noticeHours: 24 } } }]);
+    expect(on[0].pode_remarcar).toBe("sim");
+    expect(on[0].pode_cancelar).toMatch(/^não: .*requestHandoff.*não fale de multa/);
+  });
+  test("pedido de troca: situação e o_que_dizer dizem que o original continua valendo", () => {
+    const [prop, orig] = upcomingForEnvelope([
+      { ...base, ref: "a2", label: "quinta-feira, 26/11, às 15:00", status: "pending_approval", rescheduleOf: "terça-feira, 24/11, às 10:00" },
+      { ...base, status: "scheduled", pendingChangeTo: "quinta-feira, 26/11, às 15:00" },
+    ]);
+    expect(prop.situacao).toBe("pedido de troca aguardando a equipe");
+    expect(prop.o_que_dizer).toMatch(/não diga que foi remarcado.*terça-feira, 24\/11, às 10:00 continua valendo/);
+    expect(orig.o_que_dizer).toMatch(/pedido de troca para quinta-feira, 26\/11, às 15:00 aguardando a equipe: este horário continua valendo/);
+  });
+  test("prompt: sem `change` idêntico ao de antes (repasse); com ele, as instruções de remarcar/cancelar em duas fases", () => {
+    const services = [{ name: "Consulta", durationMin: 30 }];
+    const off = buildSchedPromptBlock({ services, moreServices: false, tools: { find: true, book: true }, book: "propose" });
+    expect(off).toMatch(/REMARCAR ou CANCELAR .*chame requestHandoff/);
+    expect(off).not.toMatch(/findRescheduleTimes|requestCancel/);
+    const on = buildSchedPromptBlock({ services, moreServices: false, tools: { find: true, book: true, change: { reschedule: "propose", cancel: true, withdraw: true, cancelMinNoticeHours: 24 } }, book: "propose" });
+    expect(on).toMatch(/findRescheduleTimes/);
+    expect(on).toMatch(/NUNCA diga "remarcado"/);
+    expect(on).toMatch(/requestCancel.*confirmCancel/);
+    expect(on).toMatch(/horário de outra pessoa é recusado/);
+  });
+});
+
+describe("B3: frases dos resultados", () => {
+  test("troca feita × pedida (o original continua valendo)", () => {
+    expect(rescheduledResult("done", "terça", "quinta", false)).toMatchObject({ status: "remarcado", resultado: "Remarcado: seu horário de terça passou para quinta." });
+    const p = rescheduledResult("proposed", "terça", "quinta", false);
+    expect(p.status).toBe("troca_pedida_aguardando_equipe");
+    expect(p.resultado).toBe("Pedi a troca para quinta e a equipe confirma. Por enquanto, seu horário de terça continua valendo.");
+    expect(p.proximo_passo).toMatch(/NUNCA diga "remarcado"/);
+  });
+  test("pergunta de confirmação: nada cancelado, código só para a IA", () => {
+    const q = cancelQuestionResult({ code: "c1", kind: "cancel", label: "terça" });
+    expect(q.status).toBe("confirmar_com_cliente");
+    expect(q.resultado).toMatch(/Nada foi cancelado ainda/);
+    expect(q.proximo_passo).toMatch(/Você confirma o cancelamento do seu horário de terça\?/);
+    expect(cancelQuestionResult({ code: "c2", kind: "withdraw", label: "quinta", originalLabel: "terça" }).proximo_passo).toMatch(/desistir do pedido de troca para quinta\? Seu horário de terça continua valendo/);
+  });
+  test("cancelado / desistido e bloqueado (nunca cita multa nem diz que mudou)", () => {
+    expect(cancelledResult({ kind: "cancel", label: "terça", duplicate: false }).resultado).toBe("O horário de terça foi cancelado, como você pediu.");
+    expect(cancelledResult({ kind: "withdraw", label: "quinta", duplicate: false }).resultado).toBe("Seu pedido de quinta foi retirado, como você pediu.");
+    const b = changeBlockedResult("cancelar", "prazo", { handoff: true, noticeHours: 24 });
+    expect(b.error).toBe("cancelamento_dentro_do_prazo");
+    expect(b.proximo_passo).toMatch(/menos de 24 h/);
+    expect(b.proximo_passo).toMatch(/NÃO diga que o horário foi cancelado/);
+    expect(changeBlockedResult("remarcar", "grupo", { handoff: false }).proximo_passo).toMatch(/Chame requestHandoff/);
+  });
+  test("qual horário: lista curta com as refs; sem horário, nunca 'não existe'", () => {
+    expect(whichAppointmentResult([], false).error).toBe("sem_horario_ativo");
+    expect(whichAppointmentResult([{ ref: "a1", label: "terça", serviceName: "Consulta" }, { ref: "a2", label: "quinta", serviceName: "Consulta" }], false).proximo_passo).toMatch(/a1 — terça .*a2 — quinta/);
+    expect(whichAppointmentResult([{ ref: "a1", label: "terça", serviceName: "Consulta" }], true).error).toBe("horario_desconhecido");
   });
 });

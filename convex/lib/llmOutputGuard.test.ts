@@ -209,3 +209,16 @@ describe("detectLeakedModelMarkup — agenda (D2): código de oferta EMITIDO e r
     expect(describeLeakedModelMarkup(leak)).toMatch(/^Saída com (?:código de oferta ou nome de ferramenta vazado \(offer_code\)|raciocínio em terceira pessoa)/);
   });
 });
+
+describe("detectLeakedModelMarkup — B3: código da confirmação de cancelamento (c…) e nomes das tools novas", () => {
+  const agenda = { agenda: true, offerCodes: ["h4", "c1"] };
+  it("c1 EMITIDO com contexto de código vaza; c1 não emitido ou sem contexto não", () => {
+    expect(detectLeakedModelMarkup("Confirmado, vou usar o código c1 para cancelar.", agenda)?.kind).toBe("offer_code");
+    expect(detectLeakedModelMarkup("Confirmado, vou usar o código c2 para cancelar.", agenda)).toBeNull();
+    expect(detectLeakedModelMarkup("Sua carteira é categoria c1? Pode trazer.", agenda)).toBeNull();
+  });
+  it("nome de tool nova no texto ao cliente vaza", () => {
+    expect(detectLeakedModelMarkup("Vou chamar confirmCancel agora.", agenda)).not.toBeNull();
+    expect(detectLeakedModelMarkup("Vou usar findRescheduleTimes para ver.", agenda)).not.toBeNull();
+  });
+});

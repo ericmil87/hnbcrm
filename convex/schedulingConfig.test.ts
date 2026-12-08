@@ -447,6 +447,22 @@ describe("configurações (schedSettings)", () => {
     const doc = await t.run((ctx) => ctx.db.query("schedSettings").first());
     expect(doc?.ai?.claimJudge).toBe(true);
   });
+
+  test("B3: interruptor das tools de remarcar/cancelar (ausente = desligado) e antecedência mínima para cancelar (ausente = 24 h; 0 a 720)", async () => {
+    const before = await cfg();
+    expect(before.ai).toMatchObject({ changeToolsEnabled: false, cancelMinNoticeHours: 24 });
+    assertMatchesValidator(before, settingsViewValidator);
+    const ret = await upd(s.admin, { ai: { changeToolsEnabled: true, cancelMinNoticeHours: 0 } });
+    assertMatchesReturns(ret, config.updateSettings);
+    const after = await cfg();
+    expect(after.ai).toMatchObject({ changeToolsEnabled: true, cancelMinNoticeHours: 0 });
+    const full = await as(s.admin).query(api.schedulingConfig.getConfig, { organizationId: s.orgId, closuresFrom: "2026-01-01" });
+    assertMatchesReturns(full, config.getConfig);
+    await expect(upd(s.admin, { ai: { cancelMinNoticeHours: 721 } })).rejects.toThrow(/antecedência mínima para a IA cancelar/);
+    await expect(upd(s.admin, { ai: { cancelMinNoticeHours: 2.5 } })).rejects.toThrow(/antecedência mínima para a IA cancelar/);
+    await upd(s.admin, { ai: { cancelMinNoticeHours: 48 } });
+    expect((await cfg()).ai).toMatchObject({ changeToolsEnabled: true, cancelMinNoticeHours: 48 });
+  });
 });
 
 describe("modelos prontos", () => {

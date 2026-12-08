@@ -8,6 +8,7 @@
  */
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
+import type { AppointmentId } from "./schedBookingOps";
 import { markShown, type OffersState } from "./schedOffers";
 import { offersShownInText } from "./schedOfferShown";
 import { assertValidTimezone } from "./schedTime";
@@ -33,7 +34,30 @@ export type StatePatch = {
   groupAskedAt?: number;
   /** Apaga `groupAskedAt`: uma busca foi ACEITA, o laço da pergunta terminou e a rede de grupo volta ao normal. */
   clearGroupAsked?: boolean;
+  /** B3: intenção de cancelar/desistir emitida (substitui a anterior) e o contador de códigos `c{n}`. */
+  pendingCancel?: PendingCancel;
+  cancelSeq?: number;
+  /** B3: apaga a intenção (consumida, vencida ou o alvo mudou). */
+  clearPendingCancel?: boolean;
 };
+
+/** B3: intenção de cancelar (`cancel`) ou desistir do pedido pendente (`withdraw`), aguardando a confirmação do cliente. */
+export type PendingCancel = {
+  appointmentId: AppointmentId;
+  at: number;
+  code: string;
+  kind: "cancel" | "withdraw";
+  startTime: number;
+  expiresAt: number;
+  shownAt?: number;
+};
+
+/** A intenção completa (gravada por este PR) ou `null` (ausente, ou o formato antigo sem código). */
+export function pendingCancelOf(doc: StateDoc | null): PendingCancel | null {
+  const p = doc?.pendingCancel;
+  if (!p || p.code === undefined || p.kind === undefined || p.startTime === undefined || p.expiresAt === undefined) return null;
+  return { appointmentId: p.appointmentId, at: p.at, code: p.code, kind: p.kind, startTime: p.startTime, expiresAt: p.expiresAt, ...(p.shownAt !== undefined ? { shownAt: p.shownAt } : {}) };
+}
 
 /** Cria a linha (organização e conversa já conferidas por quem chama) ou altera só os campos do D1. */
 export async function saveConversationState(
@@ -47,6 +71,8 @@ export async function saveConversationState(
       ...(patch.slotTakenCount !== undefined ? { slotTakenCount: patch.slotTakenCount } : {}),
       ...(patch.findCalls ? { findCalls: patch.findCalls } : {}),
       ...(patch.groupAskedAt !== undefined ? { groupAskedAt: patch.groupAskedAt } : patch.clearGroupAsked ? { groupAskedAt: undefined } : {}),
+      ...(patch.pendingCancel ? { pendingCancel: patch.pendingCancel } : patch.clearPendingCancel ? { pendingCancel: undefined } : {}),
+      ...(patch.cancelSeq !== undefined ? { cancelSeq: patch.cancelSeq } : {}),
       updatedAt: now,
     });
     return;
@@ -59,6 +85,8 @@ export async function saveConversationState(
     ...(patch.slotTakenCount !== undefined ? { slotTakenCount: patch.slotTakenCount } : {}),
     ...(patch.findCalls ? { findCalls: patch.findCalls } : {}),
     ...(patch.groupAskedAt !== undefined ? { groupAskedAt: patch.groupAskedAt } : {}),
+    ...(patch.pendingCancel ? { pendingCancel: patch.pendingCancel } : {}),
+    ...(patch.cancelSeq !== undefined ? { cancelSeq: patch.cancelSeq } : {}),
     updatedAt: now,
   });
 }
@@ -89,7 +117,10 @@ export async function markOffersShownFromText(
   const state = await loadConversationState(ctx, args.conversationId);
   if (!state || state.organizationId !== args.organizationId) return 0;
   const pending = state.offers.filter((o) => o.shownAt === undefined && args.now < o.expiresAt);
-  if (pending.length === 0) return 0;
+  // B3: a pergunta "você confirma o cancelamento do horário de X?" também precisa ter SAÍDO (mesma prova da oferta).
+  const intent = pendingCancelOf(state);
+  const intentPending = intent !== null && intent.shownAt === undefined && args.now < intent.expiresAt;
+  if (pending.length === 0 && !intentPending) return 0;
   const org = await ctx.db.get(args.organizationId);
   if (!org) return 0;
   let tz = "America/Sao_Paulo";
@@ -98,14 +129,21 @@ export async function markOffersShownFromText(
   } catch {
     // fuso inválido: segue no padrão do produto
   }
-  const shown = offersShownInText(offersStateOf(state), args.text, { now: args.now, tz });
-  if (shown.size === 0) return 0;
+  const shown = pending.length > 0 ? offersShownInText(offersStateOf(state), args.text, { now: args.now, tz }) : new Set<string>();
+  // A intenção vira "oferta" de um horário só (o horário do agendamento a cancelar): o mesmo leitor diz se a mensagem o cita.
+  const intentShown =
+    intentPending &&
+    offersShownInText({ offerSeq: 0, offers: [{ code: intent.code, batch: 0, serviceId: "" as never, startTime: intent.startTime, resourceIds: [], issuedAt: intent.at, expiresAt: intent.expiresAt }] }, args.text, { now: args.now, tz }).size > 0;
+  if (shown.size === 0 && !intentShown) return 0;
   await saveConversationState(ctx, {
     organizationId: args.organizationId,
     conversationId: args.conversationId,
     existing: state,
-    patch: { offers: markShown(offersStateOf(state), shown, args.now) },
+    patch: {
+      ...(shown.size > 0 ? { offers: markShown(offersStateOf(state), shown, args.now) } : {}),
+      ...(intentShown ? { pendingCancel: { ...intent, shownAt: args.now } } : {}),
+    },
     now: args.now,
   });
-  return shown.size;
+  return shown.size + (intentShown ? 1 : 0);
 }

@@ -60,7 +60,14 @@ export type ClaimState = {
    * Pedidos do cliente decididos nas últimas 72 h (recusado pela equipe, vencido, cancelado): o horário é CONHECIDO (não é "inventado"),
    * dizer que foi recusado/venceu é verdade, e dizer "marcado/confirmado" para ele é afirmação falsa.
    */
-  decided?: Array<KnownTime & { kind: "declined" | "expired" | "cancelled" }>;
+  decided?: Array<KnownTime & { kind: "declined" | "expired" | "cancelled"; /** B3: cancelado A PEDIDO DO CLIENTE (pela IA, confirmado com ele): "cancelei" é verdade. */ byClient?: boolean }>;
+  /**
+   * B3: mudanças REAIS feitas pela IA (tools de remarcar/cancelar). `rescheduled` = trocas FEITAS (o novo está marcado), desta rodada ou
+   * recentes (72 h): o horário antigo (`from`) é conhecido e não está mais valendo; "remarquei para Y" só vale com Y = `to`. Pedido de troca
+   * (proposta) NUNCA entra aqui ("pedi a troca" é o que vale). `thisTurn`: a IA cancelou/remarcou NESTA rodada (frase sem horário,
+   * "Cancelei pra você!", fala dela).
+   */
+  changes?: { rescheduled?: Array<{ from: KnownTime; to: KnownTime }>; thisTurn?: { cancelled?: boolean; rescheduled?: boolean } };
   /** Nomes (qualquer forma) dos profissionais e salas ATIVOS da org: citar um com um horário só vale se a oferta o nomeou. */
   resourceNames?: string[];
   /**
@@ -200,7 +207,7 @@ const SCHEDULE_NOUN = /\b(?:horario|horarios|consulta|consultas|sessao|sessoes|a
 /** "os horários marcados no site podem estar desatualizados": o plural genérico não é afirmação sobre ESTE cliente. */
 const GENERIC_PLURAL = /\b(?:horarios|agendamentos|consultas|sessoes|atendimentos|vagas)\s+(?:ja\s+)?(?:marcad|agendad|reservad|confirmad)/;
 /** Pedido AGUARDANDO a equipe: o que a frase pode dizer. */
-const PENDING_OK = /\b(?:registrad[oa]s?|registrei|registramos|aguard\w+|pendente|pedido|solicit\w+|sera confirmad\w*|a equipe (?:vai|ira|ainda vai|confirma|confirmara|ira confirmar)|equipe confirm(?:a|ar|ara))\b/;
+const PENDING_OK = /\b(?:registrad[oa]s?|registrei|registramos|pedi|pedimos|aguard\w+|pendente|pedido|solicit\w+|sera confirmad\w*|a equipe (?:vai|ira|ainda vai|confirma|confirmara|ira confirmar)|equipe confirm(?:a|ar|ara))\b/;
 const PENDING_QUALIFIER = /\b(?:aguard\w*|pendente|pedido|solicit\w*|equipe)\b/;
 /** Oferta ou pergunta: o que a frase pode dizer sobre um horário só OFERTADO. */
 const POSSESSIVE_SLOT = /\b(?:seu|sua)\s+(?:horario|consulta|sessao|vaga|aula|atendimento|avaliacao)\s+(?:e|eh|ficou|fica|sera)\b/;
@@ -283,7 +290,7 @@ function markersIn(n: string): Hit[] {
 }
 
 // ---------------------------------------------------------------------------
-// Remarcação / cancelamento afirmados (a IA ainda NÃO tem tool para isso: sempre barrado)
+// Remarcação / cancelamento afirmados: barrados, salvo com a mudança REAL feita (B3: tools de remarcar/cancelar) ou relato do estado
 // ---------------------------------------------------------------------------
 
 const CHANGE_CLAIM =
@@ -293,8 +300,18 @@ const FIRST_PERSON_CHANGE = /^(?:cancelei|desmarquei|remarquei|reagendei|troquei
 const SUBJECT_FICA = /\b(?:horario|consulta|sessao|atendimento|agendamento)\b[^.!?]*\b(?:fica|ficou) (?:para|pra)\b/;
 const INSTEAD_OF = /\b(?:em vez de|ao inves de)\b/;
 
-/** A frase AFIRMA mudança ou cancelamento de um agendamento (nunca passa: a IA não remarca nem cancela neste bloco). */
-function claimsChange(n: string, hasMention: boolean, hasOfferVerb: boolean, handoff: boolean, decidedOk = false): boolean {
+/** "Cancelado!", "Prontinho, desmarcado.": a frase É o particípio (com no máximo uma interjeição de fechamento), sem substantivo. */
+const BARE_CHANGE = /^(?:(?:pronto|prontinho|feito|ok|certo|beleza|tudo certo|perfeito)\s*,?\s*)?(?:ja\s+)?(?:cancelad|desmarcad|remarcad|reagendad)[oa]s?\s*$/;
+
+/**
+ * Lastro da frase de mudança (B3). `cancel`: "cancelei/desmarquei" (1ª pessoa) e o particípio valem; `change`: "remarquei/troquei/passou
+ * para" valem. `decided`: só o relato em 3ª pessoa ("foi cancelado") do estado (recusado/cancelado), como antes.
+ */
+type ChangeBacking = { decided: boolean; cancel: boolean; change: boolean };
+
+/** A frase AFIRMA mudança ou cancelamento de um agendamento sem o lastro de uma mudança real (ou do estado) para ela. */
+function claimsChange(n: string, hasMention: boolean, hasOfferVerb: boolean, handoff: boolean, backing: ChangeBacking = { decided: false, cancel: false, change: false }): boolean {
+  const decidedOk = backing.decided;
   const nounOrTime = SCHEDULE_NOUN.test(n) || hasMention || /\bpedido\b/.test(n);
   // "Já passei seu pedido para a equipe" com o repasse criado é verdade: o alvo de "passei/transferi" é a equipe, não outro horário.
   const handoffMatch = handoff ? HANDOFF_PASS.exec(n) : null;
@@ -306,6 +323,9 @@ function claimsChange(n: string, hasMention: boolean, hasOfferVerb: boolean, han
       if (isHedged(n, m.index ?? 0)) continue;
       // "O pedido de quarta às 14h foi cancelado" quando o estado MESMO diz que foi recusado/cancelado/venceu: é verdade (só não vale em 1ª pessoa).
       if (decidedOk && re === CANCEL_CLAIM && !FIRST_PERSON_CHANGE.test(m[0])) continue;
+      // B3: a IA cancelou/remarcou DE VERDADE o que a frase cita (ou, sem horário, nesta rodada): "cancelei", "remarquei para Y" são verdade.
+      if (re === CANCEL_CLAIM && backing.cancel) continue;
+      if (re === CHANGE_CLAIM && backing.change) continue;
       if (
         handoffAt >= 0 &&
         re === CHANGE_CLAIM &&
@@ -318,10 +338,10 @@ function claimsChange(n: string, hasMention: boolean, hasOfferVerb: boolean, han
         continue;
       }
       // "Cancelei pra você", "Já desmarquei a de terça": primeira pessoa sem hedge é afirmação mesmo sem substantivo nem hora.
-      if (nounOrTime || FIRST_PERSON_CHANGE.test(m[0])) return true;
+      if (nounOrTime || FIRST_PERSON_CHANGE.test(m[0]) || BARE_CHANGE.test(n.trim())) return true;
     }
   }
-  if (SUBJECT_FICA.test(n) && !isHedged(n, n.search(/\b(?:fica|ficou) (?:para|pra)\b/))) return true;
+  if (SUBJECT_FICA.test(n) && !isHedged(n, n.search(/\b(?:fica|ficou) (?:para|pra)\b/)) && !backing.change) return true;
   return INSTEAD_OF.test(n) && hasMention && !hasOfferVerb;
 }
 
@@ -353,6 +373,8 @@ function classify(m: TimeMention, st: ClaimState, today: string, n: string, clos
   if (hit.length > 0) return hit.some((k) => k.status === "scheduled") ? "marcado" : "pendente";
   if (st.offered.some((k) => sameTime(k, m, today))) return "oferta";
   if (st.decided?.some((k) => sameTime(k, m, today))) return "decidido";
+  // B3: o horário ANTIGO de uma troca feita é conhecido e já não vale (afirmar que ele está marcado é falso, como um decidido).
+  if (st.changes?.rescheduled?.some((r) => sameTime(r.from, m, today))) return "decidido";
   // Hora fixa do CONHECIMENTO da org (turmas, funcionamento): descrevê-la não é oferecer vaga; "tenho 18h" continua barrado.
   // Só DESCREVE quando a frase não fecha nem afirma nada: com marcador de fechamento a hora do conhecimento vale como inventada.
   if (!closing && st.knowledgeTimes?.includes(m.timeMin) && !ASSERT_AVAIL.test(n)) return "conhecimento";
@@ -514,7 +536,11 @@ export function detectUnbackedBookingClaim(text: string, st: ClaimState): ClaimV
   // Uma afirmação de agenda em qualquer frase ("Marcado!") vale para o dia e hora citados nas outras ("Quinta às 15h.").
   const messageClaim = live.some((s) => !s.skip && hitsOf(s).some((h) => h.domain || messageNoun));
 
-  // 0. Remarcação ou cancelamento AFIRMADOS: sempre barrado (a IA não tem tool de remarcar/cancelar; é repasse para humano).
+  // 0. Remarcação ou cancelamento AFIRMADOS: barrado, salvo relato do estado (recusado/cancelado) ou mudança REAL feita pela IA (B3).
+  // `backedChange`: frases cuja mudança afirmada tem lastro (o fechamento delas, "Pronto, cancelei", fala da mudança: a regra 2 não as reavalia).
+  const backedChange = new Set<Sentence>();
+  const rescheduledReal = st.changes?.rescheduled ?? [];
+  const goneByClient = (st.decided ?? []).filter((k) => k.kind === "cancelled" && k.byClient === true);
   for (const s of live) {
     if (s.skip || (s.question && !s.tagQuestion)) continue;
     // "foi cancelado" só é relato quando o estado diz que ESSE horário foi recusado/cancelado (vencido não conta) e ele não está ativo; sem horário
@@ -526,7 +552,20 @@ export function detectUnbackedBookingClaim(text: string, st: ClaimState): ClaimV
       (s.mentions.length > 0
         ? s.mentions.every((m) => gone.some((k) => sameTime(k, m, today)) && !active.some((k) => sameTime(k, m, today)))
         : active.length === 0);
-    if (claimsChange(s.n, s.mentions.length > 0 || mentionsAnyTime(s.raw), OFFER_VERB.test(s.n), st.handoff === true, decidedOk)) return { kind: "reschedule_claim", evidence: s.raw.slice(0, EVIDENCE_MAX) };
+    // B3: "cancelei o de terça 10h" só com ESSE horário cancelado a pedido do cliente e fora dos ativos; sem horário, só se a IA cancelou NESTA
+    // rodada (ou não sobrou ativo nenhum). "Remarquei para quinta 15h": todo horário citado é o antigo ou o novo de uma troca FEITA, e ao menos
+    // um é dela; sem horário, só com troca feita nesta rodada. Pedido de troca (proposta) nunca entra: "pedi a troca" é o que vale.
+    const cancelOk =
+      s.mentions.length > 0
+        ? goneByClient.length > 0 && s.mentions.every((m) => goneByClient.some((k) => sameTime(k, m, today)) && !active.some((k) => sameTime(k, m, today)))
+        : st.changes?.thisTurn?.cancelled === true || (goneByClient.length > 0 && active.length === 0);
+    const changeOk =
+      s.mentions.length > 0
+        ? rescheduledReal.length > 0 && s.mentions.every((m) => rescheduledReal.some((r) => sameTime(r.from, m, today) || sameTime(r.to, m, today)))
+        : st.changes?.thisTurn?.rescheduled === true;
+    const backing = { decided: decidedOk, cancel: cancelOk, change: changeOk };
+    if (claimsChange(s.n, s.mentions.length > 0 || mentionsAnyTime(s.raw), OFFER_VERB.test(s.n), st.handoff === true, backing)) return { kind: "reschedule_claim", evidence: s.raw.slice(0, EVIDENCE_MAX) };
+    if ((cancelOk || changeOk) && changeVerbIn(s.n)) backedChange.add(s);
   }
 
   // 0a. "Já passei seu pedido para a equipe" SEM repasse (nem neste turno nem pendente na conversa): a IA afirma uma ação que não fez.
@@ -589,6 +628,9 @@ export function detectUnbackedBookingClaim(text: string, st: ClaimState): ClaimV
     // "Já deixei seu pedido registrado e eles te respondem por aqui" com o repasse criado: o "registrado" é o repasse. Só vale sem horário
     // citado e só para marcador fraco (soft/closer): "Marcado!" continua barrado.
     if (handoffTalk && own.length === 0 && hits.every((h) => h.level !== "strong")) continue;
+    // B3: "Pronto, cancelei seu horário de terça 10h" / "Remarquei, está tudo certo": o fechamento é da mudança REAL aceita na regra 0. Só os horários
+    // dela (antigo/cancelado = decidido, novo = marcado) ou nenhum; outro horário citado na frase continua avaliado.
+    if (backedChange.has(s) && own.every((x) => x === "decidido" || x === "marcado")) continue;
     if (hits.length > 0) {
       const matches = own.length > 0 ? own : messageMatches;
       if (matches.length > 0) {
@@ -690,6 +732,15 @@ function assertsBookingExists(n: string): boolean {
   return false;
 }
 
+/** Verbo de mudança/cancelamento sem hedge na frase (normalizada). */
+function changeVerbIn(n: string): boolean {
+  for (const re of [CHANGE_CLAIM, CANCEL_CLAIM]) {
+    re.lastIndex = 0;
+    for (const m of n.matchAll(re)) if (!isHedged(n, m.index ?? 0)) return true;
+  }
+  return false;
+}
+
 /** Instrução da nova tentativa quando a rodada foi descartada por `kind` (o texto nunca vai ao cliente). */
 export function claimNudge(kind: ClaimViolation["kind"]): string {
   switch (kind) {
@@ -698,7 +749,7 @@ export function claimNudge(kind: ClaimViolation["kind"]): string {
     case "confirmed_but_pending":
       return 'Sua resposta anterior foi DESCARTADA: ela dizia "confirmado/marcado/garantido/aprovado", mas o horário só foi REGISTRADO e aguarda a confirmação da equipe. Use a frase canônica do resultado da ferramenta: pedido registrado, aguardando a confirmação da equipe.';
     case "reschedule_claim":
-      return "Sua resposta anterior foi DESCARTADA: ela afirmava que um horário foi REMARCADO, trocado ou CANCELADO, e você não faz isso. Se o cliente quer remarcar ou cancelar, diga que a equipe cuida e use requestHandoff; não afirme mudança nenhuma.";
+      return "Sua resposta anterior foi DESCARTADA: ela afirmava que um horário foi REMARCADO, trocado ou CANCELADO, mas nada disso foi feito para esse horário. Só diga que remarcou ou cancelou com o resultado da ferramenta (e use a frase dele); pedido de troca aguardando a equipe NÃO é remarcado. Se o cliente quer remarcar ou cancelar e você não tem a ferramenta, diga que a equipe cuida e use requestHandoff.";
     case "time_not_offered":
       return "Sua resposta anterior foi DESCARTADA: ela citava um dia e hora que o sistema não devolveu. Cite somente os horários retornados por findAvailableTimes (ou listados em ofertas_vigentes / horarios_do_cliente), ou consulte de novo.";
     case "handoff_claim":

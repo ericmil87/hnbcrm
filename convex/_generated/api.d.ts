@@ -292,6 +292,7 @@ import type * as lib_refund from "../lib/refund.js";
 import type * as lib_safeFetch from "../lib/safeFetch.js";
 import type * as lib_safeFetchNode from "../lib/safeFetchNode.js";
 import type * as lib_schedAgendaReads from "../lib/schedAgendaReads.js";
+import type * as lib_schedAiChangeOps from "../lib/schedAiChangeOps.js";
 import type * as lib_schedAiOps from "../lib/schedAiOps.js";
 import type * as lib_schedAiState from "../lib/schedAiState.js";
 import type * as lib_schedApprovalNotify from "../lib/schedApprovalNotify.js";
@@ -759,6 +760,7 @@ declare const fullApi: ApiFromModules<{
   "lib/safeFetch": typeof lib_safeFetch;
   "lib/safeFetchNode": typeof lib_safeFetchNode;
   "lib/schedAgendaReads": typeof lib_schedAgendaReads;
+  "lib/schedAiChangeOps": typeof lib_schedAiChangeOps;
   "lib/schedAiOps": typeof lib_schedAiOps;
   "lib/schedAiState": typeof lib_schedAiState;
   "lib/schedApprovalNotify": typeof lib_schedApprovalNotify;

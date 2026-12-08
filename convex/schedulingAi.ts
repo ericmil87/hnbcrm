@@ -11,6 +11,7 @@ import {
   schedToolOutcomeValidator,
   toolTextValidator,
 } from "./lib/schedAiOps";
+import { confirmCancelCore, findRescheduleTimesCore, requestCancelCore, rescheduleToOfferedTimeCore } from "./lib/schedAiChangeOps";
 import { markGroupAsked } from "./lib/schedAiState";
 import { parseFindArgs } from "./lib/schedAttendantTools";
 
@@ -61,6 +62,42 @@ export const internalBookOfferedTime = internalMutation({
   },
   returns: schedToolOutcomeValidator,
   handler: async (ctx, args) => bookOfferedTimeCore(ctx, { ...args, mode: args.mode ?? "commit" }),
+});
+
+/**
+ * B3: remarcar e cancelar pelo Atendente (`lib/schedAiChangeOps.ts`). Só existem com `ai.changeToolsEnabled` (o registry filtra pelo
+ * contexto e cada core reconfere a política); a IA nunca manda id, só a ref `a1`… do envelope ou o código `h…`/`c…` emitido aqui.
+ */
+const changeToolArgs = {
+  organizationId: v.id("organizations"),
+  agentMemberId: v.id("teamMembers"),
+  conversationId: v.id("conversations"),
+  argsJson: v.string(),
+  agentRunId: v.optional(v.string()),
+};
+
+export const internalFindRescheduleTimes = internalMutation({
+  args: changeToolArgs,
+  returns: schedToolOutcomeValidator,
+  handler: async (ctx, args) => findRescheduleTimesCore(ctx, args),
+});
+
+export const internalRescheduleToOfferedTime = internalMutation({
+  args: changeToolArgs,
+  returns: schedToolOutcomeValidator,
+  handler: async (ctx, args) => rescheduleToOfferedTimeCore(ctx, args),
+});
+
+export const internalRequestCancel = internalMutation({
+  args: changeToolArgs,
+  returns: schedToolOutcomeValidator,
+  handler: async (ctx, args) => requestCancelCore(ctx, args),
+});
+
+export const internalConfirmCancel = internalMutation({
+  args: changeToolArgs,
+  returns: schedToolOutcomeValidator,
+  handler: async (ctx, args) => confirmCancelCore(ctx, args),
 });
 
 /**

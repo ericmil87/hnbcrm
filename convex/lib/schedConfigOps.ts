@@ -37,7 +37,7 @@ import { openCapacityExcessConflictsCore, openRemovedResourceConflictsCore, prev
 import { countFutureAppointmentsOfService, effectiveAllocationUnits, hasFutureActiveAppointment, listFutureAllocations } from "./schedRead";
 import { assertValidTimezone, localDateOf } from "./schedTime";
 import { type SchedTemplateDraft, isSchedTemplateKey } from "./schedTemplates";
-import { MAX_AI_BOOKINGS_PER_ORG_PER_DAY_LIMIT } from "./schedSettingsDefaults";
+import { AI_CANCEL_MIN_NOTICE_HOURS_LIMIT, MAX_AI_BOOKINGS_PER_ORG_PER_DAY_LIMIT } from "./schedSettingsDefaults";
 import { smartMode as smartModeValidator } from "../schema";
 
 export const resourceKindValidator = v.union(v.literal("person"), v.literal("room"), v.literal("equipment"));
@@ -846,6 +846,8 @@ export const settingsPatchValidator = v.object({
       maxAiBookingsPerContactPerDay: v.optional(v.number()),
       maxAiBookingsPerOrgPerDay: v.optional(v.number()),
       claimJudge: v.optional(v.boolean()),
+      changeToolsEnabled: v.optional(v.boolean()),
+      cancelMinNoticeHours: v.optional(v.number()),
     })
   ),
   humanConfirm: v.optional(
@@ -888,6 +890,8 @@ export type SettingsPatch = {
     maxAiBookingsPerContactPerDay?: number;
     maxAiBookingsPerOrgPerDay?: number;
     claimJudge?: boolean;
+    changeToolsEnabled?: boolean;
+    cancelMinNoticeHours?: number;
   };
   humanConfirm?: { mode?: "auto" | "suggest" | "off"; defaultServiceId?: Id<"schedServices"> | null };
   funnel?: {
@@ -947,6 +951,7 @@ export async function updateSchedSettingsCore(
   }
   optInt("O limite de marcações da IA por dia", patch.ai?.maxAiBookingsPerContactPerDay, 1, 50);
   optInt("O teto de marcações da IA por dia na organização", patch.ai?.maxAiBookingsPerOrgPerDay, 0, MAX_AI_BOOKINGS_PER_ORG_PER_DAY_LIMIT);
+  optInt("A antecedência mínima para a IA cancelar (horas)", patch.ai?.cancelMinNoticeHours, 0, AI_CANCEL_MIN_NOTICE_HOURS_LIMIT);
   if (patch.outcome?.graceMin != null) int("A folga para marcar o atendimento como sem desfecho (min)", patch.outcome.graceMin, OUTCOME_GRACE_MIN_LIMITS.min, OUTCOME_GRACE_MIN_LIMITS.max);
   if (patch.outcome?.noticeHour != null) int("A hora do aviso de atendimentos sem desfecho", patch.outcome.noticeHour, 0, 23);
 

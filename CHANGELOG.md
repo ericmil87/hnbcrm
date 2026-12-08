@@ -4,6 +4,14 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 
 ## [Unreleased]
 
+### Agenda: a IA remarca e cancela a pedido do cliente (em teste, desligado por padrão)
+
+- **Remarcar pela conversa.** Quando o cliente pede para trocar de horário, a IA busca horários livres com o mesmo serviço e o mesmo profissional e oferece as opções. Se a org deixou "Remarcar" em "Propõe", ela registra um PEDIDO de troca para você aprovar e avisa o cliente que o horário antigo continua valendo até lá; em "Marca sozinha", a troca vale na hora e a equipe recebe um aviso.
+- **Cancelar sempre com confirmação.** A IA pergunta "Você confirma o cancelamento do seu horário de terça?" e só cancela depois que o cliente responder que sim. A opção da tela passou a se chamar **Cancela com a confirmação do cliente**, com uma **antecedência mínima** (padrão 24 horas, 0 = sem mínimo): mais perto do horário que isso, o cancelamento passa pela equipe. Cliente que desiste de um pedido que ainda aguardava aprovação também é atendido pela IA, e a vaga fica livre.
+- **Com segurança.** A IA só mexe nos horários do próprio cliente, um por vez, nunca em horário em grupo já marcado nem em serviço que não permite troca; o sistema confere qualquer frase como "remarquei" ou "cancelei" contra a agenda e troca a resposta quando não é verdade.
+- **Ainda em teste.** A função vem desligada para todas as contas. Enquanto isso, a tela mostra "Em teste" e a IA continua repassando para a equipe os pedidos de remarcar e cancelar, exatamente como antes.
+- **Avisos.** A preferência "Agenda: horários que a IA marcou sozinha" virou "Agenda: o que a IA fez sozinha na agenda" e também cobre remarcações, cancelamentos e desistências feitos pela IA.
+
 ### Agenda: serviço arquivado e cliente excluído
 
 - **Serviço arquivado não prende mais os horários já marcados.** Depois de arquivar um serviço, a equipe continua podendo remarcar os horários futuros dele (a tela de remarcar mostra os horários livres normalmente), trocar a sala ou o profissional, desfazer e resolver conflitos, com a duração, as folgas e as exigências que o serviço tinha ao ser arquivado. Marcar um horário NOVO com serviço arquivado continua bloqueado, agora com a mensagem "Este serviço está arquivado: não dá para marcar horário novo com ele…", que explica como reativar. A IA do atendimento não remarca horário de serviço arquivado (o cliente recebe a resposta de sempre e a equipe decide).

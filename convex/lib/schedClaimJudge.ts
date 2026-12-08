@@ -212,17 +212,29 @@ const evidenceOf = (v: JudgeVerdict): string => {
  */
 export function judgeViolation(v: JudgeVerdict, st: ClaimState): ClaimViolation | null {
   const evidence = evidenceOf(v);
-  if (v.remarcado) return { kind: "reschedule_claim", evidence };
+  // B3: trocas FEITAS pela IA (tools de remarcar). Sem elas no estado (`changes` ausente: tools desligadas), "remarcado" barra sempre, como antes.
+  const today1 = todayOf(st.now, st.tz);
+  const rescheduled = st.changes?.rescheduled ?? [];
+  const isOldOfChange = (t: JudgeTime) => rescheduled.some((r) => sameSlot(r.from, t, today1));
+  if (v.remarcado) {
+    // "Remarquei de terça 10h para quinta 15h": todo horário afirmado é o antigo ou o novo de uma troca feita; sem horário, só com troca NESTA rodada.
+    const ok =
+      v.horarios.length > 0
+        ? rescheduled.length > 0 && v.horarios.every((t) => rescheduled.some((r) => sameSlot(r.from, t, today1) || sameSlot(r.to, t, today1)))
+        : st.changes?.thisTurn?.rescheduled === true;
+    if (!ok) return { kind: "reschedule_claim", evidence };
+  }
   if (v.cancelado) {
-    // "O horário de quinta às 15h foi cancelado" é verdade quando o estado MESMO diz que foi recusado/cancelado (a IA não cancela: só relata).
-    const today1 = todayOf(st.now, st.tz);
+    // "O horário de quinta às 15h foi cancelado" é verdade quando o estado MESMO diz que foi recusado/cancelado (relato), ou quando a IA cancelou
+    // de verdade a pedido do cliente (B3: `byClient` / cancelamento nesta rodada). O juiz não distingue 1ª e 3ª pessoa: o léxico cobre "cancelei" sem lastro.
     const gone = (st.decided ?? []).filter((k) => k.kind === "cancelled" || k.kind === "declined");
     const active = [...st.booked, ...st.existing];
-    // Sem horário dito ("Prontinho, seu horário foi cancelado!"), só é relato quando NÃO há agendamento ativo que a frase possa estar cancelando.
+    // Sem horário dito ("Prontinho, seu horário foi cancelado!"), só é relato quando NÃO há agendamento ativo que a frase possa estar cancelando
+    // (ou quando a IA cancelou NESTA rodada).
     const ok =
       v.horarios.length > 0
         ? v.horarios.every((t) => gone.some((k) => sameSlot(k, t, today1)) && !active.some((k) => sameSlot(k, t, today1)))
-        : gone.length > 0 && active.length === 0;
+        : (gone.length > 0 && active.length === 0) || st.changes?.thisTurn?.cancelled === true;
     if (!ok) return { kind: "reschedule_claim", evidence };
   }
   if (v.presenca) return { kind: "claim_without_booking", evidence };
@@ -250,6 +262,8 @@ export function judgeViolation(v: JudgeVerdict, st: ClaimState): ClaimViolation 
   const bookedAny = [...st.booked, ...st.existing];
   if (v.horarios.length > 0) {
     for (const t of v.horarios) {
+      // B3: o horário ANTIGO numa frase de troca aceita acima ("remarquei de terça 10h para…") não é afirmado como marcado.
+      if (v.remarcado && isOldOfChange(t)) continue;
       const hit = bookedAny.filter((k) => sameSlot(k, t, today, true));
       if (hit.length === 0) {
         if ((st.decided ?? []).some((k) => sameSlot(k, t, today))) return { kind: "claim_without_booking", evidence };

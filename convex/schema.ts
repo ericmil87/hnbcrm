@@ -4813,6 +4813,8 @@ const applicationTables = {
       maxAiBookingsPerOrgPerDay: v.optional(v.number()), // teto do que a IA marca SOZINHA no dia local; ausente = 20, 0 = sem teto, faixa 0..200; acima vira pending_approval
       autoAck: v.optional(v.object({ by: v.id("teamMembers"), at: v.number() })), // aceite do "marca sozinha"
       claimJudge: v.optional(v.boolean()),        // juiz de afirmação (D3); ausente = true (com a IA na agenda ligada)
+      changeToolsEnabled: v.optional(v.boolean()), // B3: tools de remarcar/cancelar/desistir do Atendente; ausente = false (desligado = repasse, comportamento anterior)
+      cancelMinNoticeHours: v.optional(v.number()), // B3: antecedência mínima para a IA cancelar (h); ausente = 24, 0 = sem mínimo, faixa 0..720
     })),
     humanConfirm: v.optional(v.object({
       mode: v.optional(v.union(v.literal("auto"), v.literal("suggest"), v.literal("off"))), // ausente = "auto"
@@ -5059,7 +5061,16 @@ const applicationTables = {
     })),
     slotTakenCount: v.optional(v.number()),       // repasse automático no 2º
     findCalls: v.optional(v.object({ windowStart: v.number(), count: v.number() })), // D1: teto de consultas por hora
-    pendingCancel: v.optional(v.object({ appointmentId: v.id("schedAppointments"), at: v.number() })),
+    // B3: intenção de cancelar/desistir aguardando a confirmação do cliente (uma por conversa; `code` c{n}, vale 30 min e só com `shownAt` < última mensagem dele)
+    pendingCancel: v.optional(v.object({
+      appointmentId: v.id("schedAppointments"), at: v.number(),
+      code: v.optional(v.string()),
+      kind: v.optional(v.union(v.literal("cancel"), v.literal("withdraw"))),
+      startTime: v.optional(v.number()),
+      expiresAt: v.optional(v.number()),
+      shownAt: v.optional(v.number()),
+    })),
+    cancelSeq: v.optional(v.number()),            // B3: último número de intenção emitido (c{n}); nunca recua
     proposal: v.optional(v.object({               // horário proposto pelo humano, aguardando o cliente
       localDate: v.optional(v.string()), timeMin: v.optional(v.number()),
       serviceId: v.optional(v.id("schedServices")),
