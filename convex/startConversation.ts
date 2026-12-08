@@ -41,7 +41,7 @@ import { getModules } from "./lib/orgModules";
 import { Doc, Id } from "./_generated/dataModel";
 import { isMembershipRevoked, requireAuth, requirePermission } from "./lib/auth";
 import { ownsChannel, type MemberScope } from "./lib/memberScope";
-import { canSeeConversationDoc, canSeeLeadDoc, loadMemberScope } from "./lib/memberScopeDb";
+import { canSeeContactDoc, canSeeConversationDoc, canSeeLeadDoc, loadMemberScope } from "./lib/memberScopeDb";
 import {
   peekLeadForChannel,
   leadChannelInsertFields,
@@ -776,13 +776,18 @@ export const previewStartConversation = query({
     const perms = memberPermissions(member);
     const org = await ctx.db.get(args.organizationId);
     const defaultCountry = resolveDefaultCountry(org?.settings);
+    const scope = await loadMemberScope(ctx, member, org);
 
     let contact: Doc<"contacts"> | null = null;
     let phone: string | null = null;
     let phoneError: string | null = null;
+    // Carteira: o telefone é de um contato fora da carteira (a prévia o trata como telefone de ninguém).
+    let hiddenPhoneContact = false;
 
     if (args.contactId) {
-      const c = await ctx.db.get(args.contactId);
+      let c = await ctx.db.get(args.contactId);
+      // Carteira: contato fora da carteira = o mesmo "contato não encontrado" de um id inexistente.
+      if (c && !scope.all && !(await canSeeContactDoc(ctx, scope, c))) c = null;
       // Prévia NÃO lança para contato inexistente/de outra org: ela roda num
       // useQuery alimentado por deep-link (`?nova=<id>`), e um throw ali
       // derrubaria a tela inteira. A mutation, essa sim, recusa.
@@ -800,11 +805,21 @@ export const previewStartConversation = query({
     } else if (args.phoneIsCanonical && isCanonicalPhone(args.phone)) {
       phone = args.phone;
       contact = await findContactByPhone(ctx, args.organizationId, phone);
+      // Carteira: contato do telefone fora da carteira = a resposta de um telefone que ninguém tem
+      // (a prévia não vira oráculo "telefone -> nome"; a mutation cria o lead do restrito no número dele).
+      if (contact && !scope.all && !(await canSeeContactDoc(ctx, scope, contact))) {
+        contact = null;
+        hiddenPhoneContact = true;
+      }
     } else {
       const r = resolveStartPhone(args.phone, defaultCountry);
       if (r.ok) {
         phone = r.phone;
         contact = await findContactByPhone(ctx, args.organizationId, phone);
+        if (contact && !scope.all && !(await canSeeContactDoc(ctx, scope, contact))) {
+          contact = null;
+          hiddenPhoneContact = true;
+        }
       } else {
         phoneError = r.error;
       }
@@ -814,7 +829,6 @@ export const previewStartConversation = query({
     // o restrito não vê (título, funil, etapa e conversa de outro corretor nunca saem daqui).
     // Módulo desligado: a mesma leitura de sempre (o mais recente), sem leitura extra.
     const moduleOn = modulesOf(org).memberScope;
-    const scope = await loadMemberScope(ctx, member, org);
     let lead: Doc<"leads"> | null = null;
     if (contact) {
       const contactLeads = await contactLeadsInOrg(ctx, args.organizationId, contact._id);
@@ -900,7 +914,7 @@ export const previewStartConversation = query({
             channelConfigId: conversation.channelConfigId ?? null,
           }
         : null,
-      optedOut: phone ? await isOptedOut(ctx, args.organizationId, phone) : false,
+      optedOut: phone && !hiddenPhoneContact ? await isOptedOut(ctx, args.organizationId, phone) : false,
       defaultBoard,
       canCreateContact: hasPermission(perms, "contacts", "edit"),
       canCreateLead: hasPermission(perms, "leads", "edit_own"),

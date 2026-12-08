@@ -28,7 +28,7 @@ import { v, type ObjectType } from "convex/values";
 import { action, internalQuery, mutation, query, MutationCtx, QueryCtx } from "./_generated/server";
 import { internal } from "./_generated/api";
 import { Doc, Id } from "./_generated/dataModel";
-import { loadMemberScope } from "./lib/memberScopeDb";
+import { assertAttachmentsInScope, loadMemberScope } from "./lib/memberScopeDb";
 import {
   authorizeGroupPost,
   authorizeGroups,
@@ -311,7 +311,7 @@ export async function createHandler(ctx: MutationCtx, args: CreateArgs) {
     if (!groupPostVisible(await loadMemberScope(ctx, member), { channelConfigId })) {
       throw new Error("Grupo não encontrado");
     }
-    await assertAttachmentsInOrg(ctx, args.organizationId, args.content);
+    await assertAttachmentsInOrg(ctx, args.organizationId, args.content, member);
 
     const now = Date.now();
     const postId = await ctx.db.insert("groupPosts", {
@@ -397,7 +397,7 @@ export async function updateHandler(ctx: MutationCtx, args: UpdateArgs) {
       if (args.content.kind === "ai" && args.content.ai?.requiresApproval === false) {
         await authorizeGroups(ctx, post.organizationId, "campaigns", "full", args.actorMemberId);
       }
-      await assertAttachmentsInOrg(ctx, post.organizationId, args.content);
+      await assertAttachmentsInOrg(ctx, post.organizationId, args.content, member);
       patch.content = args.content;
       // Texto pendente pertence ao conteúdo ANTIGO — mudar o conteúdo o invalida.
       patch.pending = undefined;
@@ -787,16 +787,22 @@ export const sendNow = action({
 async function assertAttachmentsInOrg(
   ctx: QueryCtx,
   organizationId: Id<"organizations">,
-  content: { library?: { items: Array<{ attachmentFileIds?: Id<"files">[] }> } }
+  content: { library?: { items: Array<{ attachmentFileIds?: Id<"files">[] }> } },
+  // Carteira por responsável: o restrito só usa arquivo que subiu ou anexo de conversa da carteira
+  // dele (`assertAttachmentsInScope`); quem vê tudo não lê nada a mais.
+  member?: Doc<"teamMembers">
 ): Promise<void> {
+  const ids: Id<"files">[] = [];
   for (const item of content.library?.items ?? []) {
     for (const fileId of item.attachmentFileIds ?? []) {
       const file = await ctx.db.get(fileId);
       if (!file || file.organizationId !== organizationId) {
         throw new Error("Anexo inválido para esta organização");
       }
+      ids.push(fileId);
     }
   }
+  if (member && ids.length > 0) await assertAttachmentsInScope(ctx, member, ids);
 }
 
 /**

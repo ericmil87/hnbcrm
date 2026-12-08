@@ -8,7 +8,9 @@ import { paginationOptsValidator } from "convex/server";
 import { query, mutation, QueryCtx, MutationCtx } from "./_generated/server";
 import { Id } from "./_generated/dataModel";
 import { requirePermission } from "./lib/auth";
-import { canAccessContact } from "./lib/memberScopeDb";
+import { canAccessContact, canSeeContactDoc, canSeeContactId, loadMemberScope } from "./lib/memberScopeDb";
+import type { MemberScope } from "./lib/memberScope";
+import { findContactsByPhoneCandidates } from "./lib/inboundRouting";
 import {
   authorizeCampaigns,
   resolveActorMember,
@@ -26,6 +28,23 @@ async function orgDefaultCountry(ctx: QueryCtx | MutationCtx, organizationId: Id
   return resolveDefaultCountry(org?.settings);
 }
 
+/**
+ * Carteira por responsável: o telefone é de um contato que EXISTE e o membro restrito não vê?
+ * (Telefone sem contato nenhum não conta: é um número que ele pode estar digitando.)
+ */
+async function phoneBelongsToHiddenContact(
+  ctx: QueryCtx | MutationCtx,
+  scope: MemberScope,
+  organizationId: Id<"organizations">,
+  phone: string
+): Promise<boolean> {
+  if (scope.all) return false;
+  const contacts = await findContactsByPhoneCandidates(ctx, organizationId, phone);
+  if (contacts.length === 0) return false;
+  for (const c of contacts) if (await canSeeContactDoc(ctx, scope, c)) return false;
+  return true;
+}
+
 export const listOptOutsArgs = {
     organizationId: v.id("organizations"),
     paginationOpts: paginationOptsValidator,
@@ -33,21 +52,40 @@ export const listOptOutsArgs = {
   };
 export type ListOptOutsArgs = ObjectType<typeof listOptOutsArgs> & InternalActorArgs;
 export async function listOptOutsHandler(ctx: QueryCtx, args: ListOptOutsArgs) {
-    await authorizeCampaigns(ctx, args.organizationId, "view", args.actorMemberId);
+    const member = await authorizeCampaigns(ctx, args.organizationId, "view", args.actorMemberId);
+    // Carteira: o restrito só vê a supressão de contato da carteira dele (ou que ele mesmo criou);
+    // linha sem contato e de outro autor fica de fora (fail-closed). Quem vê tudo: sem leitura a mais.
+    const scope = await loadMemberScope(ctx, member);
+    const visibleRows = async <R extends { contactId?: Id<"contacts">; createdBy?: Id<"teamMembers"> }>(rows: R[]): Promise<R[]> => {
+      if (scope.all) return rows;
+      const verdicts = await Promise.all(
+        rows.map(async (r) =>
+          r.createdBy !== undefined && r.createdBy === scope.memberId
+            ? true
+            : r.contactId
+              ? await canSeeContactId(ctx, scope, r.contactId)
+              : false
+        )
+      );
+      return rows.filter((_, i) => verdicts[i]);
+    };
     const search = args.search?.replace(/\D+/g, "");
     if (search) {
       const rows = await ctx.db
         .query("optOuts")
         .withIndex("by_organization", (q) => q.eq("organizationId", args.organizationId))
         .take(2000);
-      const page = rows.filter((r) => r.phone.includes(search)).slice(0, args.paginationOpts.numItems);
+      const matched = rows.filter((r) => r.phone.includes(search));
+      const page = (await visibleRows(matched)).slice(0, args.paginationOpts.numItems);
       return { page, isDone: true, continueCursor: "" };
     }
-    return await ctx.db
+    const result = await ctx.db
       .query("optOuts")
       .withIndex("by_organization", (q) => q.eq("organizationId", args.organizationId))
       .order("desc")
       .paginate(args.paginationOpts);
+    if (scope.all) return result;
+    return { ...result, page: await visibleRows(result.page) };
   }
 export const listOptOuts = query({
   args: listOptOutsArgs,
@@ -62,9 +100,12 @@ export const isPhoneOptedOut = query({
     v.object({ _id: v.id("optOuts"), source: v.string(), createdAt: v.number(), reason: v.optional(v.string()) })
   ),
   handler: async (ctx, args) => {
-    await requirePermission(ctx, args.organizationId, "campaigns", "view");
+    const member = await requirePermission(ctx, args.organizationId, "campaigns", "view");
     const n = normalizeCampaignPhone(args.phone, await orgDefaultCountry(ctx, args.organizationId));
     if (!n.ok) return null;
+    // Carteira: telefone de contato fora da carteira = o mesmo `null` de "não está na supressão".
+    // Telefone sem contato nenhum (o membro está digitando um número) responde a verdade.
+    if (await phoneBelongsToHiddenContact(ctx, await loadMemberScope(ctx, member), args.organizationId, n.phone)) return null;
     const row = await ctx.db
       .query("optOuts")
       .withIndex("by_organization_and_phone", (q) => q.eq("organizationId", args.organizationId).eq("phone", n.phone))
@@ -122,6 +163,10 @@ export async function addOptOutHandler(ctx: MutationCtx, args: AddOptOutArgs) {
     if (!phoneRaw) throw new Error("Informe o telefone ou um contato com telefone");
     const n = normalizeCampaignPhone(phoneRaw, await orgDefaultCountry(ctx, args.organizationId));
     if (!n.ok) throw new Error("Telefone inválido");
+    // Carteira: telefone de contato que existe e está fora da carteira = o mesmo erro de contato inexistente.
+    if (await phoneBelongsToHiddenContact(ctx, await loadMemberScope(ctx, member), args.organizationId, n.phone)) {
+      throw new Error("Contato não encontrado");
+    }
     const existing = await ctx.db
       .query("optOuts")
       .withIndex("by_organization_and_phone", (q) => q.eq("organizationId", args.organizationId).eq("phone", n.phone))

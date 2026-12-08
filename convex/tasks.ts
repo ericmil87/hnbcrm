@@ -104,13 +104,18 @@ async function validateParentTask(
   ctx: QueryCtx | MutationCtx,
   organizationId: Id<"organizations">,
   taskId: Id<"tasks"> | null,
-  parentTaskId: Id<"tasks">
+  parentTaskId: Id<"tasks">,
+  scope?: MemberScope
 ): Promise<void> {
   if (taskId && parentTaskId === taskId) {
     throw new Error("Uma tarefa não pode ser subtarefa dela mesma");
   }
   const parent = await ctx.db.get(parentTaskId);
   if (!parent || parent.organizationId !== organizationId) {
+    throw new Error("Tarefa-pai não encontrada");
+  }
+  // Carteira: tarefa-pai oculta = o mesmo erro de uma inexistente.
+  if (scope && !scope.all && !(await canSeeTaskDoc(ctx, scope, parent))) {
     throw new Error("Tarefa-pai não encontrada");
   }
   // Sobe a cadeia de ancestrais: a própria task não pode aparecer nela.
@@ -131,12 +136,18 @@ async function normalizeBlockedBy(
   ctx: QueryCtx | MutationCtx,
   organizationId: Id<"organizations">,
   taskId: Id<"tasks"> | null,
-  blockedBy: Id<"tasks">[]
+  blockedBy: Id<"tasks">[],
+  scope?: MemberScope,
+  alreadyLinked: Id<"tasks">[] = []
 ): Promise<Id<"tasks">[]> {
   const unique = dedupeIds(blockedBy).filter((id) => id !== taskId);
   for (const id of unique) {
     const blocker = await ctx.db.get(id);
     if (!blocker || blocker.organizationId !== organizationId) {
+      throw new Error("Tarefa bloqueadora não encontrada");
+    }
+    // Carteira: bloqueadora oculta = o mesmo erro de uma inexistente (a que já estava ligada segue).
+    if (scope && !scope.all && !alreadyLinked.includes(id) && !(await canSeeTaskDoc(ctx, scope, blocker))) {
       throw new Error("Tarefa bloqueadora não encontrada");
     }
   }
@@ -637,6 +648,8 @@ export const getTasks = query({
       tasks = await ctx.db.query("tasks").withIndex("by_lead", (idx) => idx.eq("leadId", args.leadId!)).order("desc").take(limit * 3);
     } else if (!scope.all && args.contactId) {
       tasks = await ctx.db.query("tasks").withIndex("by_contact", (idx) => idx.eq("contactId", args.contactId!)).order("desc").take(limit * 3);
+      // Contato compartilhado: a tarefa do lead de um colega (leadId fora da carteira) sai, como no `getTask`.
+      tasks = await filterVisibleTasks(ctx, scope, tasks);
     } else if (!scope.all) {
       // Lista global do membro restrito: só as PRÓPRIAS, por índice (nunca os ramos da org inteira).
       tasks = await collectOwnTasks(ctx, args.organizationId, scope, args.status);
@@ -1002,13 +1015,16 @@ export const getTasksByContact = query({
     if (!contact) return [];
 
     const userMember = await requireAuth(ctx, contact.organizationId);
-    if (!(await canSeeContactId(ctx, await loadMemberScope(ctx, userMember), args.contactId))) return [];
+    const scope = await loadMemberScope(ctx, userMember);
+    if (!(await canSeeContactId(ctx, scope, args.contactId))) return [];
 
-    const tasks = await ctx.db
+    let tasks = await ctx.db
       .query("tasks")
       .withIndex("by_contact", (q) => q.eq("contactId", args.contactId))
       .order("desc")
       .take(200);
+    // Contato compartilhado: a tarefa do lead de um colega sai (a lista concorda com `getTask`).
+    if (!scope.all) tasks = await filterVisibleTasks(ctx, scope, tasks);
 
     const assigneeMap = await batchGet(ctx.db, tasks.map(t => t.assignedTo));
 
@@ -1169,10 +1185,10 @@ export const createTask = mutation({
     }
 
     if (args.parentTaskId) {
-      await validateParentTask(ctx, args.organizationId, null, args.parentTaskId);
+      await validateParentTask(ctx, args.organizationId, null, args.parentTaskId, scope);
     }
     const blockedBy = args.blockedBy
-      ? await normalizeBlockedBy(ctx, args.organizationId, null, args.blockedBy)
+      ? await normalizeBlockedBy(ctx, args.organizationId, null, args.blockedBy, scope)
       : undefined;
     const labelIds = args.labelIds
       ? await normalizeLabelIds(ctx, args.organizationId, args.labelIds)
@@ -1377,7 +1393,7 @@ export const updateTask = mutation({
 
     // ---- P1: dependências ----
     if (args.blockedBy !== undefined) {
-      const blockedBy = await normalizeBlockedBy(ctx, task.organizationId, args.taskId, args.blockedBy);
+      const blockedBy = await normalizeBlockedBy(ctx, task.organizationId, args.taskId, args.blockedBy, await loadMemberScope(ctx, userMember), task.blockedBy ?? []);
       if (JSON.stringify(blockedBy) !== JSON.stringify(task.blockedBy ?? [])) {
         changes.blockedBy = blockedBy;
         before.blockedBy = task.blockedBy;
@@ -1392,7 +1408,7 @@ export const updateTask = mutation({
           before.parentTaskId = task.parentTaskId;
         }
       } else if (args.parentTaskId !== task.parentTaskId) {
-        await validateParentTask(ctx, task.organizationId, args.taskId, args.parentTaskId);
+        await validateParentTask(ctx, task.organizationId, args.taskId, args.parentTaskId, await loadMemberScope(ctx, userMember));
         changes.parentTaskId = args.parentTaskId;
         before.parentTaskId = task.parentTaskId;
       }
@@ -2141,6 +2157,8 @@ export const internalGetTasks = internalQuery({
         rows = await collectOwnTasks(ctx, args.organizationId, scope, args.status);
       }
       rows = rows.filter((t) => t.organizationId === args.organizationId);
+      // Por contato (ou lista própria): cada tarefa passa por `canSeeTaskDoc`, igual ao `getTask`.
+      if (args.contactId && !args.leadId) rows = await filterVisibleTasks(ctx, scope, rows);
       rows.sort((a, b) => b._creationTime - a._creationTime || (a._id < b._id ? 1 : -1));
       if (cursor) {
         rows = rows.filter((t) => t._creationTime < cursor.ts || (t._creationTime === cursor.ts && t._id < cursor.id));

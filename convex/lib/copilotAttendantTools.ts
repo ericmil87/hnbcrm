@@ -248,13 +248,15 @@ export async function runAttendantCopilotReadTool(
     const out = [];
     for (const [i, t] of tasks.entries()) {
       const lead = await getLeadRef(db, t.leadId);
+      // Carteira: tarefa delegada sobre lead de outra carteira vem sem o nome do lead.
+      const leadVisible = !lead || !scope.memberScope || scope.memberScope.all || (await canSeeLeadDoc({ db }, scope.memberScope, lead));
       out.push({
         number: i + 1,
         title: t.title,
         dueDate: at(t.dueDate),
         createdAt: at(t.createdAt),
         status: t.status,
-        leadTitle: lead && lead.organizationId === scope.organizationId ? lead.title : null,
+        leadTitle: lead && leadVisible && lead.organizationId === scope.organizationId ? lead.title : null,
       });
     }
     return { tasks: out };

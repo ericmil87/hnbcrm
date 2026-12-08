@@ -42,7 +42,7 @@ import {
   CONTACT_NOT_FOUND,
   LEAD_NOT_FOUND,
 } from "./lib/memberScopeDb";
-import type { MemberScope } from "./lib/memberScope";
+import { SCOPE_ALL, type MemberScope } from "./lib/memberScope";
 import { restActorScope } from "./lib/memberScopeRest";
 
 /** Carteira por responsável: teto de leitura da lista do membro restrito (por fonte do índice). */
@@ -1161,15 +1161,65 @@ export const internalEnsureLeadForContact = internalMutation({
     title: v.optional(v.string()),
     /** Número por onde a mensagem entra (carteira por responsável: lead por número). */
     channelConfigId: v.optional(v.id("channelConfigs")),
+    /**
+     * Carteira por responsável: membro da chave da REST (`/conversations/receive`). Restrito = recebe
+     * um lead que ELE vê (o mais recente visível do contato, ou o do número dele, ou um novo dele),
+     * nunca o lead de outra carteira nem erro que dependa de dado alheio. Ausente/vê tudo = igual a antes.
+     */
+    actorMemberId: v.optional(v.id("teamMembers")),
   },
   returns: v.id("leads"),
-  handler: async (ctx, { channelConfigId, ...args }) => {
+  handler: async (ctx, { channelConfigId, actorMemberId, ...args }) => {
+    const scope = await restActorScope(ctx, args.organizationId, actorMemberId);
+    if (!scope.all) {
+      // Restrito: o número informado vale só se ele é responsável; senão o primeiro número dele.
+      const ownedId =
+        channelConfigId && scope.ownedChannelIds.has(channelConfigId)
+          ? channelConfigId
+          : (leadChannelForNewLead(scope).channelConfigId as Id<"channelConfigs"> | undefined);
+      if (ownedId) {
+        const own = await ctx.db.get(ownedId);
+        if (own && own.organizationId === args.organizationId) {
+          return await ensureLeadForContact(ctx, {
+            ...args,
+            portfolioChannel: { _id: own._id, ownerMemberIds: own.ownerMemberIds },
+          });
+        }
+      }
+      // Sem número dele: reaproveita o lead mais recente que ele vê; sem nenhum, cria um atribuído a ele.
+      const contactLeads = await ctx.db
+        .query("leads")
+        .withIndex("by_contact", (q) => q.eq("contactId", args.contactId))
+        .order("desc")
+        .take(50);
+      for (const lead of contactLeads) {
+        if (lead.organizationId === args.organizationId && (await canSeeLeadDoc(ctx, scope, lead))) return lead._id;
+      }
+      return await ensureLeadForContact(ctx, { ...args, forceNewAssignedTo: scope.memberId });
+    }
     const config = channelConfigId ? await ctx.db.get(channelConfigId) : null;
     const portfolioChannel =
       config && config.organizationId === args.organizationId
         ? { _id: config._id, ownerMemberIds: config.ownerMemberIds }
         : undefined;
     return await ensureLeadForContact(ctx, { ...args, portfolioChannel });
+  },
+});
+
+/**
+ * Carteira por responsável: o membro da chave vê a org inteira? Usada pelas rotas da REST que expõem
+ * dado da org toda (`/audit-logs`): restrito = falso (a rota devolve a página vazia). Ator inexistente
+ * ou de outra org = falso (fail-closed). Não é lista de lead: só decide o escopo.
+ */
+export const internalActorSeesWholeOrg = internalQuery({
+  args: { organizationId: v.id("organizations"), actorMemberId: v.id("teamMembers") },
+  returns: v.boolean(),
+  handler: async (ctx, args) => {
+    try {
+      return (await restActorScope(ctx, args.organizationId, args.actorMemberId)).all;
+    } catch {
+      return false;
+    }
   },
 });
 
@@ -1190,6 +1240,13 @@ export const internalCreateLead = internalMutation({
     tags: v.optional(v.array(v.string())),
     customFields: v.optional(v.record(v.string(), v.any())),
     teamMemberId: v.id("teamMembers"),
+    /**
+     * Carteira por responsável: entrada de SISTEMA (`POST /inbound/lead`, formulário público). O
+     * membro segue como autor (activity/audit), mas a carteira dele NÃO limita o lead: a captura
+     * nunca se perde porque o cliente já é de outra carteira. Só essas duas portas passam `true`
+     * (`memberScopeEdgeFixesC.test.ts` varre o código); nenhuma rota de leitura/escrita de membro.
+     */
+    systemIngest: v.optional(v.boolean()),
   },
   returns: v.id("leads"),
   handler: async (ctx, args) => {
@@ -1227,7 +1284,7 @@ export const internalCreateLead = internalMutation({
 
     // Carteira por responsável (espelho de `createLead`): o restrito cria para ele mesmo e só sobre
     // contato da carteira dele; sem `assignedTo` o lead nasce no número dele. IA/admin/módulo off: igual a antes.
-    const scope = await loadMemberScope(ctx, teamMember);
+    const scope = args.systemIngest ? SCOPE_ALL : await loadMemberScope(ctx, teamMember);
     assertScopedAssignee(scope, args.assignedTo);
     await assertScopedContact(ctx, scope, args.contactId);
     const ownChannel = args.assignedTo === undefined ? leadChannelForNewLead(scope) : {};

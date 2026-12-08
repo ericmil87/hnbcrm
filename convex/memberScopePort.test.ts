@@ -317,7 +317,6 @@ const PENDING_INTERNAL_PR3: Record<string, string> = {
 
 /** Internas que casam o padrão mas não servem leitura a um membro. */
 const INTERNAL_EXEMPT: Record<string, string> = {
-  "leads.ts:internalEnsureLeadForContact": "ingest da REST /receive: escolhe o lead do contato para o número (lib/leadChannel); devolve só o id do lead, nada de conversa",
   "agentRuns.ts:internalStartRun": "grava o log da execução com os ids recebidos; não lê conversa",
   "notifications.ts:internalMarkAllReadBatch": "marca os avisos do PRÓPRIO membro",
   "opsContactRelation.ts:internalSetRelationByPhones": "ops por CLI (dryRun), não é superfície de membro",
@@ -330,7 +329,6 @@ const INTERNAL_EXEMPT: Record<string, string> = {
   "schedulingRest.ts:internalResolveConflict": "mesmo caminho de resolveConflict (conversationId gravado no agendamento)",
   "telegramCopilot.ts:internalCreateSuggestion": "só insere pendingActions com o conversationId recebido; não lê conversa",
   // PR 2: captura de lead (site/formulário/ingest), não leitura de carteira.
-  "formSubmissions.ts:internalProcessSubmission": "formulário público: grava o envio e cria/acha contato e lead; devolve só ids ao visitante",
   "hnbcrmLeads.ts:internalSubmitContactRequest": "formulário do site público (org interna); devolve só ok/erro de validação",
   "hnbcrmLeads.ts:internalSubscribeNewsletter": "newsletter do site público (org interna); devolve só ok",
   "inboundLeadWelcome.ts:internalApplyLeadAttribution": "REST /inbound/lead: primeiro toque no lead que a MESMA requisição acabou de criar; devolve boolean",

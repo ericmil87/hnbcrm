@@ -2226,7 +2226,8 @@ export const internalGetConversations = internalQuery({
 
     // JS filters
     const jsFilters: ((c: any) => boolean)[] = [];
-    if (!args.leadId && args.channel) {
+    // Com `leadId`, quem vê tudo já filtra o canal no índice; o ramo do restrito (`filterVisibleConversations`) não.
+    if ((!args.leadId || !scope.all) && args.channel) {
       jsFilters.push(c => c.channel === args.channel);
     }
     if (args.channelConfigId) {
@@ -2365,6 +2366,9 @@ export const internalSendMessage = internalMutation({
     translation: v.optional(outboundTranslationArgValidator),
     // Mesma semântica de `sendMessage.notOnWhatsappAck` (REST/MCP).
     notOnWhatsappAck: v.optional(v.boolean()),
+    // Carteira por responsável: SÓ `POST /inbound/lead` (nota do formulário numa conversa que a própria
+    // rota acabou de criar) passa `true`; a carteira do membro da chave não barra a captura.
+    systemIngest: v.optional(v.boolean()),
   },
   returns: v.id("messages"),
   handler: async (ctx, args) => {
@@ -2396,6 +2400,8 @@ export async function internalSendMessageCore(
     translation?: { authoredText: string; sourceLang: string; targetLang: string; edited?: boolean };
     /** Aceite de envio a número sem WhatsApp confirmado (`lib/whatsappCheck`). */
     notOnWhatsappAck?: boolean;
+    /** Entrada de sistema (`/inbound/lead`): não aplica a carteira do ator. Ver `internalSendMessage`. */
+    systemIngest?: boolean;
   }
 ): Promise<Id<"messages">> {
   const teamMember = await ctx.db.get(args.teamMemberId);
@@ -2408,7 +2414,7 @@ export async function internalSendMessageCore(
     throw new Error("Membro não pertence à organização da conversa");
   }
   // Carteira por responsável: ANTES de qualquer efeito (mesmo "não encontrada" do envio do app).
-  await assertConversationAccess(ctx, teamMember, conversation);
+  if (!args.systemIngest) await assertConversationAccess(ctx, teamMember, conversation);
 
   // Modo leitura (B7): vale para o app, a REST e o Telegram (mesmo núcleo).
   if (!args.isInternal) await assertConversationSendAllowed(ctx, conversation);

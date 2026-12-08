@@ -456,6 +456,9 @@ http.route({
         tags,
         customFields: body.customFields || {},
         teamMemberId: apiKeyRecord.teamMemberId,
+        // Carteira por responsável: captura é entrada de SISTEMA; o lead nunca se perde por causa da
+        // carteira do dono da chave (o membro segue como autor no audit/atividade).
+        systemIngest: true,
       });
 
       // T07: origem do site (utm_*, gclid, fbclid…) → leads.attribution,
@@ -508,6 +511,7 @@ http.route({
             content: `${FORM_NOTE_PREFIX}${formMessage}`,
             isInternal: true,
             teamMemberId: apiKeyRecord.teamMemberId,
+            systemIngest: true,
           });
         } else {
           // Legado (sem boas-vindas e sem canal WhatsApp): comportamento antigo.
@@ -521,6 +525,7 @@ http.route({
             content: formMessage,
             isInternal: false,
             teamMemberId: apiKeyRecord.teamMemberId,
+            systemIngest: true,
           });
         }
       }
@@ -1453,7 +1458,9 @@ http.route({
           return errorResponse("Contact not found", 404);
         }
       } else {
+        // Carteira: o restrito só reaproveita contato que ele vê; senão nasce um contato dele (nunca erro).
         contactId = await ctx.runMutation(internal.contacts.internalFindOrCreateContact, {
+          actorMemberId: apiKeyRecord.teamMemberId,
           organizationId: apiKeyRecord.organizationId,
           phone: body.contactPhone,
           firstName: body.contactFirstName,
@@ -1468,6 +1475,8 @@ http.route({
         contactId,
         title: body.leadTitle,
         ...(metaConfigId ? { channelConfigId: metaConfigId } : {}),
+        // Carteira: o restrito recebe o lead DELE (reaproveita o visível ou cria o seu), sem órfão.
+        actorMemberId: apiKeyRecord.teamMemberId,
       });
 
       // Meta: a janela de 7 dias (`referral` de anúncio) e o `standby` só podem vir da própria Meta
@@ -1951,6 +1960,11 @@ http.route({
       const auth = await authenticateApiKey(ctx, request);
       const denied = requireRoutePermission(auth, "POST", "/api/v1/imports");
       if (denied) return denied;
+      // Carteira por responsável: o restrito não importa (a importação grava na org inteira).
+      await ctx.runQuery(internal.imports.internalAssertImportAllowed, {
+        organizationId: auth.organizationId,
+        actorMemberId: auth.teamMemberId,
+      });
 
       const body = await request.json();
 
@@ -2017,6 +2031,11 @@ http.route({
       const auth = await authenticateApiKey(ctx, request);
       const denied = requireRoutePermission(auth, "GET", "/api/v1/imports");
       if (denied) return denied;
+      // Carteira por responsável: o restrito não importa (a importação grava na org inteira).
+      await ctx.runQuery(internal.imports.internalAssertImportAllowed, {
+        organizationId: auth.organizationId,
+        actorMemberId: auth.teamMemberId,
+      });
 
       const jobs = await ctx.runQuery(internal.imports.internalListImportJobs, {
         organizationId: auth.organizationId,
@@ -2039,6 +2058,11 @@ http.route({
       const auth = await authenticateApiKey(ctx, request);
       const denied = requireRoutePermission(auth, "GET", "/api/v1/imports/get");
       if (denied) return denied;
+      // Carteira por responsável: o restrito não importa (a importação grava na org inteira).
+      await ctx.runQuery(internal.imports.internalAssertImportAllowed, {
+        organizationId: auth.organizationId,
+        actorMemberId: auth.teamMemberId,
+      });
 
       const jobId = new URL(request.url).searchParams.get("id");
       if (!jobId) return errorResponse("Parâmetro \"id\" é obrigatório", 400);
@@ -2066,6 +2090,11 @@ http.route({
       const auth = await authenticateApiKey(ctx, request);
       const denied = requireRoutePermission(auth, "POST", "/api/v1/imports/mapping");
       if (denied) return denied;
+      // Carteira por responsável: o restrito não importa (a importação grava na org inteira).
+      await ctx.runQuery(internal.imports.internalAssertImportAllowed, {
+        organizationId: auth.organizationId,
+        actorMemberId: auth.teamMemberId,
+      });
 
       const body = await request.json();
       if (typeof body.jobId !== "string") return errorResponse("jobId é obrigatório", 400);
@@ -2111,6 +2140,11 @@ http.route({
       const auth = await authenticateApiKey(ctx, request);
       const denied = requireRoutePermission(auth, "POST", "/api/v1/imports/preview");
       if (denied) return denied;
+      // Carteira por responsável: o restrito não importa (a importação grava na org inteira).
+      await ctx.runQuery(internal.imports.internalAssertImportAllowed, {
+        organizationId: auth.organizationId,
+        actorMemberId: auth.teamMemberId,
+      });
 
       const body = await request.json();
       if (typeof body.jobId !== "string") return errorResponse("jobId é obrigatório", 400);
@@ -2143,6 +2177,11 @@ http.route({
       const auth = await authenticateApiKey(ctx, request);
       const denied = requireRoutePermission(auth, "POST", "/api/v1/imports/confirm");
       if (denied) return denied;
+      // Carteira por responsável: o restrito não importa (a importação grava na org inteira).
+      await ctx.runQuery(internal.imports.internalAssertImportAllowed, {
+        organizationId: auth.organizationId,
+        actorMemberId: auth.teamMemberId,
+      });
 
       const body = await request.json();
       if (typeof body.jobId !== "string") return errorResponse("jobId é obrigatório", 400);
@@ -2175,6 +2214,11 @@ http.route({
       const auth = await authenticateApiKey(ctx, request);
       const denied = requireRoutePermission(auth, "POST", "/api/v1/imports/rollback");
       if (denied) return denied;
+      // Carteira por responsável: o restrito não importa (a importação grava na org inteira).
+      await ctx.runQuery(internal.imports.internalAssertImportAllowed, {
+        organizationId: auth.organizationId,
+        actorMemberId: auth.teamMemberId,
+      });
 
       const body = await request.json();
       if (typeof body.jobId !== "string") return errorResponse("jobId é obrigatório", 400);
@@ -2207,6 +2251,11 @@ http.route({
       const auth = await authenticateApiKey(ctx, request);
       const denied = requireRoutePermission(auth, "GET", "/api/v1/imports/failed-rows");
       if (denied) return denied;
+      // Carteira por responsável: o restrito não importa (a importação grava na org inteira).
+      await ctx.runQuery(internal.imports.internalAssertImportAllowed, {
+        organizationId: auth.organizationId,
+        actorMemberId: auth.teamMemberId,
+      });
 
       const jobId = new URL(request.url).searchParams.get("id");
       if (!jobId) return errorResponse("Parâmetro \"id\" é obrigatório", 400);
@@ -2451,6 +2500,13 @@ http.route({
       const apiKeyRecord = await authenticateApiKey(ctx, request);
       const denied = requireRoutePermission(apiKeyRecord, "GET", "/api/v1/audit-logs");
       if (denied) return denied;
+      // Carteira por responsável: a auditoria é da org inteira; chave de membro restrito recebe a página vazia.
+      if (!(await ctx.runQuery(internal.leads.internalActorSeesWholeOrg, {
+        organizationId: apiKeyRecord.organizationId,
+        actorMemberId: apiKeyRecord.teamMemberId,
+      }))) {
+        return jsonResponse({ logs: [], nextCursor: null, hasMore: false });
+      }
       const url = new URL(request.url);
 
       const entityType = url.searchParams.get("entityType") || undefined;

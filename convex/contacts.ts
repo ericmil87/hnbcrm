@@ -17,7 +17,7 @@ import { restActorScope } from "./lib/memberScopeRest";
 import { searchContactsByText } from "./lib/contactTextSearch";
 import { deleteFileRow } from "./lib/storageUsage";
 import { deleteBlobIfUnreferenced } from "./lib/fileRefs";
-import { avatarFieldsOnNumberChange, deleteContactAvatarArtifacts, manualAvatarFields } from "./lib/contactAvatarOps";
+import { assertPhotoFileInScope, avatarFieldsOnNumberChange, deleteContactAvatarArtifacts, manualAvatarFields } from "./lib/contactAvatarOps";
 import { sanitizeEnrichFields } from "./lib/contactAvatar";
 import { query, mutation, internalQuery, internalMutation } from "./_generated/server";
 import { requireAuth, requirePermission, isActiveMemberOf } from "./lib/auth";
@@ -345,6 +345,7 @@ export const createContact = mutation({
     // dele). Módulo desligado e quem vê tudo gravam exatamente o de antes. Não há dedupe aqui
     // (telefone/e-mail repetido cria outro contato), então nada de um contato alheio é revelado.
     const scope = await loadMemberScope(ctx, userMember);
+    await assertPhotoFileInScope(ctx, userMember, args.photoFileId);
     const now = Date.now();
 
     const searchText = buildSearchText(args);
@@ -514,6 +515,9 @@ export const updateContact = mutation({
     // Fora da carteira = o MESMO erro de um contato inexistente (não "Contato não encontrado",
     // que distinguiria os dois casos).
     if (!(await canAccessContact(ctx, userMember, contact))) throw new Error("Contact not found");
+    if (args.photoFileId !== undefined && args.photoFileId !== contact.photoFileId) {
+      await assertPhotoFileInScope(ctx, userMember, args.photoFileId);
+    }
     const now = Date.now();
 
     const { preferredLanguage, ...rest } = args;
@@ -1015,7 +1019,18 @@ export const internalFindOrCreateContact = internalMutation({
     // `phone` e `whatsappNumber` — o mesmo helper do ingest. Busca exata duplicava
     // o contato quando o ingest já tinha gravado a outra grafia.
     if (!contact && phone && normalized?.ok) {
-      contact = (await findContactsByPhoneCandidates(ctx, args.organizationId, phone))[0] ?? null;
+      const candidates = await findContactsByPhoneCandidates(ctx, args.organizationId, phone);
+      contact = candidates[0] ?? null;
+      // Carteira: o primeiro candidato pode ser o contato do colega; o restrito reaproveita o PRÓPRIO
+      // contato desse telefone (sem isto, cada chamada criaria mais um contato dele).
+      if (!scope.all) {
+        for (const candidate of candidates) {
+          if (await canSeeContactDoc(ctx, scope, candidate)) {
+            contact = candidate;
+            break;
+          }
+        }
+      }
     }
     if (!contact && phone) {
       contact = await ctx.db
@@ -1104,6 +1119,7 @@ export const internalCreateContact = internalMutation({
 
     // Carteira por responsável: o restrito carimba o criador (põe o contato na carteira dele), como `createContact`.
     const scope = await loadMemberScope(ctx, teamMember);
+    await assertPhotoFileInScope(ctx, teamMember, args.photoFileId);
     const now = Date.now();
     const searchText = buildSearchText(args);
     const preferredLanguage =
@@ -1205,6 +1221,9 @@ export const internalUpdateContact = internalMutation({
     // Carteira por responsável: fora dela = o mesmo erro de contato inexistente.
     const scope = await loadMemberScope(ctx, teamMember);
     if (!(await canSeeContactDoc(ctx, scope, contact))) throw new Error("Contact not found");
+    if (args.photoFileId !== undefined && args.photoFileId !== contact.photoFileId) {
+      await assertPhotoFileInScope(ctx, teamMember, args.photoFileId);
+    }
     // Tipo de contato ANTES de qualquer escrita: chave de membro IA é recusada inteira.
     if (args.relation !== undefined) assertHumanRelationActor(teamMember);
     // Tipo do contato arquiva/restaura TODOS os leads dele: o restrito só quando todos são da carteira (como `setContactRelation`).
@@ -1350,6 +1369,7 @@ export const updateContactPhoto = mutation({
     if (args.photoFileId) {
       const next = await ctx.db.get(args.photoFileId);
       if (!next || next.organizationId !== contact.organizationId) throw new Error("File not found");
+      if (args.photoFileId !== contact.photoFileId) await assertPhotoFileInScope(ctx, userMember, args.photoFileId);
     }
 
     // Foto manual antiga: pela porta de exclusão (o blob só cai sem outra referência).

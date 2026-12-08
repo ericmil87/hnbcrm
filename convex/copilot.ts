@@ -1047,6 +1047,13 @@ async function listTasksTool(
     batchGet(ctx.db, tasks.map((t: Doc<"tasks">) => t.assignedTo)),
     batchGet(ctx.db, tasks.map((t: Doc<"tasks">) => t.leadId)),
   ]);
+  // Carteira: tarefa delegada ao restrito sobre lead de outra carteira vem SEM o nome do lead (como a REST).
+  const hiddenLeadIds = new Set<string>();
+  if (!memberScope.all) {
+    for (const lead of leadMap.values()) {
+      if (lead && !(await canSeeLeadDoc(ctx, memberScope, lead))) hiddenLeadIds.add(lead._id);
+    }
+  }
   return {
     ...(byDue ? { period: { from: after !== null ? clock.at(after) : null, to: before !== null ? clock.at(before) : null, timezone: clock.tz } } : {}),
     tasks: tasks.map((t: Doc<"tasks">) => {
@@ -1060,7 +1067,7 @@ async function listTasksTool(
         createdAt: clock.at(t.createdAt),
         completedAt: clock.at(t.completedAt),
         assignee: t.assignedTo ? assigneeMap.get(t.assignedTo)?.name ?? null : null,
-        leadTitle: lead && lead.organizationId === organizationId ? lead.title : null,
+        leadTitle: lead && lead.organizationId === organizationId && !hiddenLeadIds.has(lead._id) ? lead.title : null,
       };
     }),
   };

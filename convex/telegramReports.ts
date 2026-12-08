@@ -33,7 +33,7 @@ import { monthKeyUtc, resolveSpendCap } from "./lib/aiSpend";
 import { getLeadRef } from "./lib/leadRef";
 import { isLinkMemberAlive, scopeOf as viewerScopeOf } from "./lib/telegramLinks";
 import { canSeeLeadDirect, isOwnTask, ownsChannel, type MemberScope } from "./lib/memberScope";
-import { filterVisibleConversations, loadMemberScope } from "./lib/memberScopeDb";
+import { canSeeLeadDoc, filterVisibleConversations, loadMemberScope } from "./lib/memberScopeDb";
 import { canSeeHandoffDoc } from "./lib/notify";
 import { sendMessageChunks } from "./lib/telegramApi";
 import { splitMessage } from "./lib/telegramFormat";
@@ -155,19 +155,33 @@ async function take<T>(q: { take: (n: number) => Promise<T[]> }, n = SCAN): Prom
   return { rows: rows.slice(0, n), capped: rows.length > n };
 }
 
-async function leadTitle(db: Db, orgId: Id<"organizations">, leadId: Id<"leads"> | undefined): Promise<string | undefined> {
+async function leadTitle(
+  db: Db,
+  orgId: Id<"organizations">,
+  leadId: Id<"leads"> | undefined,
+  memberScope?: MemberScope,
+): Promise<string | undefined> {
   const lead = await getLeadRef(db, leadId);
-  return lead && lead.organizationId === orgId ? lead.title : undefined;
+  if (!lead || lead.organizationId !== orgId) return undefined;
+  // Carteira: tarefa delegada ao restrito sobre lead de outra carteira vem sem o nome do lead.
+  if (memberScope && !memberScope.all && !(await canSeeLeadDoc({ db }, memberScope, lead))) return undefined;
+  return lead.title;
 }
 
-async function taskItems(db: Db, orgId: Id<"organizations">, tasks: Doc<"tasks">[], max: number): Promise<ReportTask[]> {
+async function taskItems(
+  db: Db,
+  orgId: Id<"organizations">,
+  tasks: Doc<"tasks">[],
+  max: number,
+  memberScope?: MemberScope,
+): Promise<ReportTask[]> {
   const out: ReportTask[] = [];
   for (const t of tasks.slice(0, max)) {
     out.push({
       id: t._id,
       title: t.title,
       ...(t.dueDate !== undefined ? { dueDate: t.dueDate } : {}),
-      ...(t.leadId ? { leadName: await leadTitle(db, orgId, t.leadId) } : {}),
+      ...(t.leadId ? { leadName: await leadTitle(db, orgId, t.leadId, memberScope) } : {}),
     });
   }
   return out;
@@ -368,8 +382,8 @@ async function buildMorning(
       items: await handoffItems(db, orgId, pending, 3),
     },
     followUps,
-    tasksToday: { ...count(today.rows, today.capped), items: await taskItems(db, orgId, today.rows, 5) },
-    tasksOverdue: { ...count(overdue.rows, overdue.capped), items: await taskItems(db, orgId, overdue.rows, 3) },
+    tasksToday: { ...count(today.rows, today.capped), items: await taskItems(db, orgId, today.rows, 5, memberScope) },
+    tasksOverdue: { ...count(overdue.rows, overdue.capped), items: await taskItems(db, orgId, overdue.rows, 3, memberScope) },
     newLeads: {
       ...count(leadsInScope, createdPage.capped),
       mine: Math.min(mineLeads.length, REPORT_CAP),
@@ -453,7 +467,7 @@ async function buildEvening(
     tasksPending: count(pendingToday.rows, pendingToday.capped),
     ownerlessHandoffs: { ...count(ownerless, pendingPage.capped), items: await handoffItems(db, orgId, ownerless, 3) },
     ai,
-    tomorrowTasks: { ...count(tomorrow.rows, tomorrow.capped), items: await taskItems(db, orgId, tomorrow.rows, 4) },
+    tomorrowTasks: { ...count(tomorrow.rows, tomorrow.capped), items: await taskItems(db, orgId, tomorrow.rows, 4, memberScope) },
   };
 }
 

@@ -66,4 +66,4 @@ Escritas de agenda (todas `pendingActions`, nunca `autoWriteTools`): marcar, rem
 
 ## Carteira por responsável (12/2026)
 
-As ferramentas do Copiloto recebem a carteira de quem conversa (`loadMemberScope` em `copilot.ts`). Ferramentas de grupo e de agenda são recusadas ao membro restrito (`SCOPE_ADMIN_ONLY_TOOL`) até terem corte próprio. A ação pendente é reconferida ao confirmar (`lib/copilotPendingActions.ts`). Regras completas: `security.md`.
+As ferramentas do Copiloto recebem a carteira de quem conversa (`loadMemberScope` em `copilot.ts`). Ferramentas de grupo são recusadas ao membro restrito (`SCOPE_ADMIN_ONLY_TOOL`) até terem corte próprio; as de agenda, quando o nível de agenda dele é `view_all` ou maior. A ação pendente é reconferida ao confirmar (`lib/copilotPendingActions.ts`). Regras completas: `security.md`.
