@@ -1,8 +1,8 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useAction } from "convex/react";
 import { toast } from "sonner";
 import { mutationErrorMessage } from "@/lib/errors";
-import type { SubscriptionInfo } from "@/lib/subscriptionManagement";
+import { canChangeCard, type SubscriptionInfo } from "@/lib/subscriptionManagement";
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { goToCheckout } from "./goToCheckout";
@@ -18,10 +18,12 @@ interface SubscriptionManagementProps {
   refundAmountBrl: number | null;
   trialEndsAt?: number;
   refunded?: boolean;
+  /** Muda quando alguém pede "Trocar cartão" fora daqui (recusa na troca de plano): abre a confirmação. */
+  changeCardRequest?: number;
 }
 
 /** Cancelar, reativar, desfazer troca agendada e pedir reembolso (actions do servidor). */
-export function SubscriptionManagement({ organizationId, sub, mode, canManage, now, refundAmountBrl, trialEndsAt, refunded }: SubscriptionManagementProps) {
+export function SubscriptionManagement({ organizationId, sub, mode, canManage, now, refundAmountBrl, trialEndsAt, refunded, changeCardRequest = 0 }: SubscriptionManagementProps) {
   const cancelSubscription = useAction(api.billing.cancelSubscription);
   const reactivateSubscription = useAction(api.billing.reactivateSubscription);
   const cancelScheduledChange = useAction(api.billing.cancelScheduledChange);
@@ -29,6 +31,11 @@ export function SubscriptionManagement({ organizationId, sub, mode, canManage, n
   const startSwitch = useAction(api.billing.startPaymentMethodSwitch);
   const [confirm, setConfirm] = useState<ManagementConfirm>(null);
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (changeCardRequest > 0 && canChangeCard({ mode, sub, canManage })) setConfirm("change-card");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [changeCardRequest]);
 
   const run = async (work: () => Promise<unknown>, done: string, fallback: string) => {
     setBusy(true);

@@ -117,12 +117,14 @@ export function BillingPanel({ organizationId }: { organizationId: Id<"organizat
   const now = roundNow(nowRaw);
   const month = monthKeyUtc(now);
   const [retryToken, setRetryToken] = useState(0);
+  const [addChannelToken, setAddChannelToken] = useState(0);
+  const [changeCardToken, setChangeCardToken] = useState(0);
   // `?acao=adicionar-canal` (CTA da tela de números): abre o modal de trocar plano no passo de canais.
   const [params, setParams] = useSearchParams();
   const acao = params.get("acao");
   useEffect(() => {
     if (acao !== "adicionar-canal") return;
-    if (BILLING_NEXT.addChannelCta) setRetryToken((n) => n + 1);
+    if (BILLING_NEXT.addChannelCta) setAddChannelToken((n) => n + 1);
     const next = new URLSearchParams(params);
     next.delete("acao");
     setParams(next, { replace: true });
@@ -147,6 +149,8 @@ export function BillingPanel({ organizationId }: { organizationId: Id<"organizat
       currentCycle={entitlements.subscription?.billingCycle === "quarterly" ? null : (entitlements.subscription?.billingCycle ?? null)}
       canceling={entitlements.subscription?.cancelAt != null}
       openRequest={retryToken}
+      addChannelRequest={addChannelToken}
+      onChangeCard={() => setChangeCardToken((n) => n + 1)}
       methodChangePending={methodChangeInFlight(entitlements.subscription, now)}
       paymentMethod={entitlements.subscription?.paymentMethod ?? null}
       priceLock={entitlements.pricing?.priceLock ?? null}
@@ -165,6 +169,7 @@ export function BillingPanel({ organizationId }: { organizationId: Id<"organizat
       refundAmountBrl={firstPaidAmountBrl(invoices)}
       trialEndsAt={entitlements.trialEndsAt}
       refunded={invoices?.some((i) => i.status === "refunded") === true}
+      changeCardRequest={changeCardToken}
     />
   ) : null;
 

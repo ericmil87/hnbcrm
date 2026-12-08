@@ -29,6 +29,7 @@ import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { BILLING_NEXT } from "@/lib/billingFeatures";
 import { billingPhoneError } from "@/lib/billingPhone";
+import { clampExtraChannels } from "@/lib/channelsPlan";
 import { quoteFromPreview } from "@/lib/upgradeQuote";
 import { CheckoutModalView } from "./CheckoutModalView";
 
@@ -46,6 +47,10 @@ interface PlanCheckoutProps {
   paymentMethod?: "card" | "invoice" | null;
   /** Muda a cada "Tentar de novo" do banner do retorno: abre o modal de assinar. */
   openRequest?: number;
+  /** Muda a cada pedido de "Adicionar canal" de fora (link da tela de números): abre com +1 canal. */
+  addChannelRequest?: number;
+  /** "Trocar cartão" na recusa: o painel abre a confirmação de troca de cartão. */
+  onChangeCard?: () => void;
   /** Troca da forma de pagamento em curso: bloqueia trocar de plano. */
   methodChangePending?: boolean;
   priceLock: PriceLock | null;
@@ -60,7 +65,7 @@ interface PlanCheckoutProps {
  * Org `legacy` NÃO tem self-checkout, de propósito: o painel nem aparece para ela (o Eric
  * migra cada uma para um plano à mão), então este componente só existe com plano gravado.
  */
-export function PlanCheckout({ organizationId, mode, hasSubscription, planLabel, planId, currentCycle, canceling = false, paymentMethod = null, openRequest = 0, methodChangePending = false, priceLock, canManage, now }: PlanCheckoutProps) {
+export function PlanCheckout({ organizationId, mode, hasSubscription, planLabel, planId, currentCycle, canceling = false, paymentMethod = null, openRequest = 0, addChannelRequest = 0, onChangeCard, methodChangePending = false, priceLock, canManage, now }: PlanCheckoutProps) {
   const startCheckout = useAction(api.billing.startCheckout);
   const changePlan = useAction(api.billing.changePlan);
   // Com assinatura ativa (ou em atraso) a troca é pelo painel; o Empresa é por contrato.
@@ -78,7 +83,9 @@ export function PlanCheckout({ organizationId, mode, hasSubscription, planLabel,
   const [declined, setDeclined] = useState<{ message: string | null; amountBrl: number | null } | null>(null);
 
   // Troca: começa no plano atual (o servidor diz o que é upgrade/downgrade ao escolher outro).
-  const openModal = () => {
+  const [addChannelPending, setAddChannelPending] = useState(false);
+  const openModal = (addChannel = false) => {
+    setAddChannelPending(addChannel);
     setForm((f) => ({ ...f, extraChannels: undefined }));
     if (changeMode) {
       setForm((f) => ({
@@ -89,6 +96,11 @@ export function PlanCheckout({ organizationId, mode, hasSubscription, planLabel,
     }
     setOpen(true);
   };
+
+  useEffect(() => {
+    if (addChannelRequest > 0 && canManage && changeMode && !canceling && !methodChangePending) openModal(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [addChannelRequest]);
 
   useEffect(() => {
     if (openRequest > 0 && canManage) {
@@ -147,6 +159,12 @@ export function PlanCheckout({ organizationId, mode, hasSubscription, planLabel,
   // Stepper: o que o usuário escolheu, ou o que o servidor considera hoje (troca) / zero (assinar).
   const serverExtra = preview && "extraChannels" in preview ? (preview.extraChannels ?? 0) : 0;
   const extraChannels = form.extraChannels ?? (changeMode ? serverExtra : 0);
+  // "Adicionar canal": com o preview carregado, pré-seleciona o próximo canal (atuais + 1, no teto do plano).
+  useEffect(() => {
+    if (!addChannelPending || !fromServer || form.extraChannels !== undefined) return;
+    setAddChannelPending(false);
+    setForm((f) => ({ ...f, extraChannels: clampExtraChannels(f.plan, serverExtra + 1) }));
+  }, [addChannelPending, fromServer, serverExtra, form.extraChannels, form.plan]);
   const summary = useMemo(
     () => checkoutSummary({ plan: form.plan, cycle: form.cycle, groupsAddon: form.groupsAddon, priceLock, now }),
     [form.plan, form.cycle, form.groupsAddon, priceLock, now],
@@ -256,12 +274,12 @@ export function PlanCheckout({ organizationId, mode, hasSubscription, planLabel,
           variant={changeMode ? "secondary" : "primary"}
           className="w-full sm:w-auto"
           disabled={!canManage || (changeMode && (canceling || methodChangePending))}
-          onClick={openModal}
+          onClick={() => openModal()}
         >
           {changeMode ? "Trocar plano" : mode === "canceled" ? "Assinar de novo" : checkoutButtonLabel(hasSubscription)}
         </Button>
         {BILLING_NEXT.addChannelCta && canManage && changeMode && !canceling && !methodChangePending && (
-          <Button variant="ghost" size="sm" className="w-full sm:w-auto" onClick={openModal}>
+          <Button variant="ghost" size="sm" className="w-full sm:w-auto" onClick={() => openModal(true)}>
             Adicionar canal
           </Button>
         )}
@@ -283,8 +301,11 @@ export function PlanCheckout({ organizationId, mode, hasSubscription, planLabel,
                 paymentMethod,
                 quote: BILLING_NEXT.proratedUpgrade && fromServer ? quoteFromPreview(preview) : null,
                 declined,
-                // "Trocar cartão" está na forma de pagamento do painel: fecha o modal para chegar nela.
-                onChangeCard: close,
+                // "Trocar cartão": fecha o modal e o painel abre a confirmação de troca de cartão.
+                onChangeCard: () => {
+                  close();
+                  onChangeCard?.();
+                },
               }
             : undefined
         }
