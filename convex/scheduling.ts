@@ -156,7 +156,12 @@ const busyValidator = v.object({
  * Sem permissão, de outra org ou com o módulo desligado: vazio.
  */
 export const listTodayAppointments = query({
-  args: { organizationId: v.id("organizations"), localDate: v.string() },
+  args: {
+    organizationId: v.id("organizations"),
+    localDate: v.string(),
+    /** UTC ms já arredondado pelo cliente (hora cheia): a leitura pula o que já passou, para o teto não ser gasto com ele. */
+    fromTime: v.optional(v.number()),
+  },
   returns: v.object({
     enabled: v.boolean(),
     localDate: v.string(),
@@ -166,7 +171,7 @@ export const listTodayAppointments = query({
   handler: async (ctx, args) => {
     const reader = await readerIfOn(ctx, args.organizationId);
     if (!reader) return emptyTodayAppointments(args.localDate);
-    return await readTodayAppointments(ctx, args.organizationId, args.localDate, reader);
+    return await readTodayAppointments(ctx, args.organizationId, args.localDate, reader, args.fromTime);
   },
 });
 

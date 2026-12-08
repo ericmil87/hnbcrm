@@ -79,12 +79,15 @@ export const EXCEPTIONS_COPY = {
     confirm: { plain: "Remover", anyway: "Remover mesmo assim", sending: "Removendo…" },
     done: "Exceção removida",
     failed: "Não foi possível remover a exceção.",
+    past: "Esse dia já passou: a exceção não pode mais ser removida.",
+    capped: "A lista mostra só parte das exceções: pode haver outras linhas do mesmo tipo neste dia, e todas saem juntas.",
     many: "Remove {n} {tipo}",
     stillCovered: "A agenda inteira continua fechada neste dia.",
     stillCoveredKind: "O fechamento de \u201c{escopo}\u201d continua valendo neste dia.",
   },
   warnings: {
     customExists: "Já existe horário especial neste dia: os horários se somam. Para trocar, remova o atual.",
+    extraExists: "Já existe dia extra neste dia: o horário especial e o dia extra se somam.",
     closedFor: "Este dia está fechado para {alvo}: o horário novo não vale enquanto o fechamento existir.",
   },
   errors: {

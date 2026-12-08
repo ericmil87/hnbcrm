@@ -60,12 +60,12 @@ import { actorMemberId, actorVia, recordActorTypeOf, type SchedActor } from "./s
 import { notifyClosureConflicts } from "./schedConflictNotify";
 import { computeDayAvailability, type AllocationLite, type ExceptionLite, overlaps, peakUnits, validateIntervals } from "./schedAvailability";
 import { MAX_BLOCK_MIN, MAX_CLOSURE_DAYS, MAX_EXCEPTION_INTERVALS } from "./schedConstants";
-
-export { MAX_CLOSURE_DAYS };
 import { readAppointmentsStartingBetween, readExceptionsRange, readResourceAllocations } from "./schedRead";
 import { searchSlots } from "./schedSearch";
 import { type Slot, toSlot } from "./schedViews";
 import { addLocalDays, assertValidTimezone, dayBounds, diffLocalDays, isValidLocalDate, type LocalDate, localDateOf } from "./schedTime";
+
+export { MAX_CLOSURE_DAYS };
 
 /** Unidades (agendamento ou grupo) tratadas na transação do commit. */
 export const CLOSURE_INLINE_AFFECTED = 15;

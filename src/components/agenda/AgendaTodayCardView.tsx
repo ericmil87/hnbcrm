@@ -49,6 +49,11 @@ export function AgendaTodayCardView({ day, pending, canBook }: AgendaTodayCardVi
           <Skeleton className="h-11 w-full" />
           <Skeleton className="h-11 w-full" />
         </div>
+      ) : day.capped && day.rows.length === 0 ? (
+        <div className="py-2">
+          <p className="text-sm font-medium text-text-primary">{t.more}</p>
+          <p className="text-sm text-text-muted">{t.moreHint}</p>
+        </div>
       ) : day.total === 0 ? (
         <div className="py-2">
           <p className="text-sm font-medium text-text-primary">{t.empty}</p>
@@ -75,6 +80,7 @@ export function AgendaTodayCardView({ day, pending, canBook }: AgendaTodayCardVi
           ))}
         </ul>
       )}
+      {day !== null && day.capped && day.rows.length > 0 && <p className="mt-2 text-sm text-text-muted">{t.more}</p>}
 
       <div className="mt-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t border-border-subtle pt-3">
         <PendingLine pending={pending} />
@@ -84,7 +90,7 @@ export function AgendaTodayCardView({ day, pending, canBook }: AgendaTodayCardVi
               {fillVocab(t.seeAllCount, { n: day.upcoming })}
             </Link>
           )}
-          {day !== null && day.hidden === 0 && day.total > 0 && (
+          {day !== null && day.hidden === 0 && (day.total > 0 || day.capped) && (
             <Link to={AGENDA_HREF} className={cn(linkClass, "text-brand-600 hover:bg-surface-sunken")}>
               {t.openAgenda}
             </Link>

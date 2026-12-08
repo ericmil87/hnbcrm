@@ -59,9 +59,10 @@ export function RemoveExceptionSheet({
   row,
   rows,
   resourceKind,
+  listCapped,
   onClose,
   onOpenPending,
-}: SheetCommon & { row: ClosureRow; rows: readonly ClosureRow[]; resourceKind: ResourceKind | null }) {
+}: SheetCommon & { row: ClosureRow; rows: readonly ClosureRow[]; resourceKind: ResourceKind | null; listCapped?: boolean }) {
   const api = useClosureApi(organizationId);
   const [runId, setRunId] = useState<string | null>(null);
   const run = useClosureRun(organizationId, runId);
@@ -73,6 +74,7 @@ export function RemoveExceptionSheet({
         rows={rows}
         tz={tz}
         resourceKind={resourceKind}
+        listCapped={listCapped}
         run={run}
         onRunId={setRunId}
         onClose={onClose}

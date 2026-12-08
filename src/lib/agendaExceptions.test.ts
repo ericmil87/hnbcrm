@@ -16,6 +16,7 @@ import {
   scopeKey,
   validateDraft,
   withKind,
+  isPeriodPast,
   type ExceptionDraft,
 } from "./agendaExceptions";
 import { EXCEPTIONS_COPY } from "./agendaExceptionsCopy";
@@ -205,7 +206,36 @@ describe("exceptionWarnings", () => {
     expect(exceptionWarnings({ ...custom, kind: "extra" }, [row("custom")], res)).toEqual([]);
     expect(exceptionWarnings({ ...custom, kind: "closed" }, [row("custom")], res)).toEqual([]);
   });
+  it("o nível de cima junta agenda inteira e tipo: custom para 'Todas as salas' com 'Toda a agenda' fechada, e o inverso", () => {
+    const kindDraft = { ...custom, target: "kind" as const, resourceKind: "room" as const, resourceId: "" };
+    const orgClosed = row("closed", { scopeType: "org", resourceId: undefined });
+    expect(exceptionWarnings(kindDraft, [orgClosed], res)).toEqual(["Este dia está fechado para Todas as salas: o horário novo não vale enquanto o fechamento existir."]);
+    const orgDraft = { ...custom, target: "org" as const, resourceId: "" };
+    const kindClosed = row("closed", { scopeType: "kind", resourceId: undefined, resourceKind: "room" });
+    expect(exceptionWarnings(orgDraft, [kindClosed], res)).toHaveLength(1);
+    // Tipo diferente não interage, e linha de um recurso não conta para o nível de cima.
+    expect(exceptionWarnings(kindDraft, [row("closed", { scopeType: "kind", resourceId: undefined, resourceKind: "person" })], res)).toEqual([]);
+    expect(exceptionWarnings(kindDraft, [row("closed")], res)).toEqual([]);
+  });
+  it("custom sobre dia extra existente também soma", () => {
+    expect(exceptionWarnings(custom, [row("extra")], res)).toEqual([EXCEPTIONS_COPY.warnings.extraExists]);
+    expect(exceptionWarnings({ ...custom, kind: "extra" }, [row("extra")], res)).toEqual([]);
+  });
+  it("período com vários dias cita as datas que já têm exceção", () => {
+    const multi = { ...custom, to: "2026-12-14" };
+    const w = exceptionWarnings(multi, [row("custom", { localDate: "2026-12-12" }), row("custom", { localDate: "2026-12-14" }), row("custom", { localDate: "2026-12-20" })], res);
+    expect(w).toEqual([`${EXCEPTIONS_COPY.warnings.customExists} Dias: sáb, 12/12 e seg, 14/12.`]);
+  });
   it("vale para o período inteiro", () => {
     expect(exceptionWarnings({ ...custom, to: "2026-12-14" }, [row("custom", { localDate: "2026-12-13" })], res)).toHaveLength(1);
+  });
+});
+
+describe("isPeriodPast", () => {
+  it("reconhece a recusa do servidor", async () => {
+    const { ConvexError } = await import("convex/values");
+    expect(isPeriodPast(new ConvexError("Esse período já passou."))).toBe(true);
+    expect(isPeriodPast(new ConvexError("outra"))).toBe(false);
+    expect(isPeriodPast(new Error("Esse período já passou."))).toBe(false);
   });
 });

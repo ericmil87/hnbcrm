@@ -22,7 +22,9 @@ export const TODAY_COPY = {
   loading: "Carregando a agenda de hoje…",
   seeAll: "Ver todos",
   seeAllCount: "Ver todos ({n})",
-  openAgenda: "Abrir agenda",
+  openAgenda: "Abrir a agenda",
+  more: "Há mais horários hoje",
+  moreHint: "A lista é longa e só parte dela cabe aqui.",
   book: "Marcar horário",
   pendingNone: "Sem pendências",
   pendingLink: "Ver pendências",
@@ -67,13 +69,15 @@ export interface TodayModel {
   upcoming: number;
   /** Horários do dia, inclusive os que já passaram. */
   total: number;
+  /** A leitura do servidor foi cortada: a lista pode estar incompleta e nunca vale como "vazio". */
+  capped: boolean;
 }
 
 /**
  * Próximos horários do dia por início. Só status ATIVOS (`ACTIVE_STATUSES` do servidor): cancelado, remarcado e
  * faltou não entram em nada. `completed` é ativo no servidor, mas já foi atendido: conta no dia, não é "próximo".
  */
-export function todayModel(appointments: readonly TodayAppointment[], now: number, tz: string, limit: number = TODAY_CARD_LIMIT): TodayModel {
+export function todayModel(appointments: readonly TodayAppointment[], now: number, tz: string, limit: number = TODAY_CARD_LIMIT, capped = false): TodayModel {
   const active = appointments.filter((a) => isActiveStatus(a.status as SchedStatus));
   const sorted = [...active].sort((a, b) => a.startTime - b.startTime || (a._id < b._id ? -1 : 1));
   const upcoming = sorted.filter((a) => a.endTime > now && a.status !== "completed");
@@ -88,7 +92,7 @@ export function todayModel(appointments: readonly TodayAppointment[], now: numbe
       expired: proposalExpired(a.status, a.startTime, now, a.needsAttention?.code),
     };
   });
-  return { rows, hidden: Math.max(0, upcoming.length - rows.length), upcoming: upcoming.length, total: sorted.length };
+  return { rows, hidden: Math.max(0, upcoming.length - rows.length), upcoming: upcoming.length, total: sorted.length, capped };
 }
 
 export interface TodayPending {

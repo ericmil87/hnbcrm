@@ -285,10 +285,10 @@ export async function readAgendaPending(
     };
 }
 
-/** Agendamentos ATIVOS lidos por status no cartão "Agenda de hoje" (teto por status; `capped` quando algum estourou). */
+/** Agendamentos ATIVOS aceitos (visíveis ao leitor) por status no cartão "Agenda de hoje"; acima disso `capped`. */
 export const TODAY_PER_STATUS_CAP = 50;
-/** Quem começou antes do dia e cruza a meia-noite: documentos lidos por status na faixa anterior. */
-const TODAY_CROSSING_PER_STATUS_CAP = 10;
+/** Quem começou antes do dia e cruza a meia-noite: aceitos por status na faixa anterior (a faixa tem no máximo `MAX_BLOCK_MIN`). */
+const TODAY_CROSSING_PER_STATUS_CAP = 50;
 
 export function emptyTodayAppointments(localDate: string) {
   return { enabled: false, localDate, appointments: [], capped: false };
@@ -298,38 +298,67 @@ export function emptyTodayAppointments(localDate: string) {
  * Leitura LEVE do dia para o Painel: só agendamentos ATIVOS (por índice de status e início, sem recursos, exceções
  * nem disponibilidade), só os que o leitor pode ver (`canSeeAppointment`; `view_own` não recebe ocupação anônima).
  * O leitor já foi resolvido e o módulo conferido pelo chamador.
+ *
+ * - `fromTime` (UTC ms, já arredondado pelo cliente; a query não lê o relógio): a leitura do dia começa em
+ *   `max(início do dia, fromTime - MAX_BLOCK_MIN)`, para o teto não ser gasto com o que já passou.
+ * - O teto vale para os VISÍVEIS (`scanVisible`): o filtro de visibilidade corre durante a leitura, então o
+ *   horário de um `view_own` depois do 50º da org não se perde. `view_own` lê até `VISIBLE_READ_CAP` documentos por
+ *   status (índice por status e início; não há índice por criador ou profissional sem `undefined`).
+ * - `capped` é calculado sobre o que o leitor vê (ou sobre o teto de leitura, que não diz quantos agendamentos a org tem).
+ * - Fuso inválido da org: vazio, nunca erro (o Painel não pode cair por isso).
  */
-export async function readTodayAppointments(ctx: QueryCtx, organizationId: Id<"organizations">, localDate: LocalDate, reader: AgendaReader) {
+export async function readTodayAppointments(
+  ctx: QueryCtx,
+  organizationId: Id<"organizations">,
+  localDate: LocalDate,
+  reader: AgendaReader,
+  fromTime?: number
+) {
   if (!isValidLocalDate(localDate)) throw new ConvexError("Data inválida: use o formato AAAA-MM-DD.");
   const org = await ctx.db.get(organizationId);
   if (!org) return emptyTodayAppointments(localDate);
-  const tz = assertValidTimezone(org.settings.timezone);
-  const bounds = dayBounds(localDate, tz);
-  const windowStart = bounds.start - MAX_BLOCK_MIN * MINUTE_MS;
+  let bounds: { start: number; end: number };
+  try {
+    bounds = dayBounds(localDate, assertValidTimezone(org.settings.timezone));
+  } catch {
+    return emptyTodayAppointments(localDate);
+  }
+  const lo = fromTime !== undefined && Number.isFinite(fromTime) ? Math.max(bounds.start, fromTime - MAX_BLOCK_MIN * MINUTE_MS) : bounds.start;
+  const own = await ownResourceIds(ctx, reader);
+  const visible = (a: Doc<"schedAppointments">) => canSeeAppointment(reader, a, own);
+  const readCap = reader.seesAll ? TODAY_PER_STATUS_CAP + 1 : VISIBLE_READ_CAP;
   const found: Doc<"schedAppointments">[] = [];
   let capped = false;
   for (const status of ACTIVE_STATUSES) {
-    const day = await ctx.db
-      .query("schedAppointments")
-      .withIndex("by_organization_and_status_and_start", (q) =>
-        q.eq("organizationId", organizationId).eq("status", status).gte("startTime", bounds.start).lt("startTime", bounds.end)
-      )
-      .take(TODAY_PER_STATUS_CAP + 1);
-    if (day.length > TODAY_PER_STATUS_CAP) capped = true;
-    found.push(...day.slice(0, TODAY_PER_STATUS_CAP));
-    const before = await ctx.db
-      .query("schedAppointments")
-      .withIndex("by_organization_and_status_and_start", (q) =>
-        q.eq("organizationId", organizationId).eq("status", status).gte("startTime", windowStart).lt("startTime", bounds.start)
-      )
-      .order("desc")
-      .take(TODAY_CROSSING_PER_STATUS_CAP);
-    found.push(...before.filter((a) => a.endTime > bounds.start));
+    const day = await scanVisible(
+      ctx.db
+        .query("schedAppointments")
+        .withIndex("by_organization_and_status_and_start", (q) =>
+          q.eq("organizationId", organizationId).eq("status", status).gte("startTime", lo).lt("startTime", bounds.end)
+        ),
+      visible,
+      TODAY_PER_STATUS_CAP,
+      readCap
+    );
+    capped = capped || day.more;
+    found.push(...day.items);
+    // Quem cruza a meia-noite só interessa se a leitura começa no início do dia (senão já terminou antes de `fromTime`).
+    if (lo === bounds.start) {
+      const before = await scanVisible(
+        ctx.db
+          .query("schedAppointments")
+          .withIndex("by_organization_and_status_and_start", (q) =>
+            q.eq("organizationId", organizationId).eq("status", status).gte("startTime", bounds.start - MAX_BLOCK_MIN * MINUTE_MS).lt("startTime", bounds.start)
+          )
+          .order("desc"),
+        (a) => a.endTime > bounds.start && visible(a),
+        TODAY_CROSSING_PER_STATUS_CAP,
+        reader.seesAll ? TODAY_CROSSING_PER_STATUS_CAP + 1 : VISIBLE_READ_CAP
+      );
+      capped = capped || before.more;
+      found.push(...before.items);
+    }
   }
-  const own = await ownResourceIds(ctx, reader);
-  const appointments = found
-    .filter((a) => canSeeAppointment(reader, a, own))
-    .sort((a, b) => a.startTime - b.startTime || a._creationTime - b._creationTime)
-    .map(toAppointmentRow);
+  const appointments = found.sort((a, b) => a.startTime - b.startTime || a._creationTime - b._creationTime).map(toAppointmentRow);
   return { enabled: true, localDate, appointments, capped };
 }

@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/Button";
 import { fillVocab } from "@/lib/agendaCopy";
 import { isSituationChanged, reopenNotice, type ClosureResult, type ClosureRunLike } from "@/lib/agendaClosure";
 import { removalSummary, stillCoveredNote, type ClosureRow } from "@/lib/agendaClosures";
+import { isPeriodPast } from "@/lib/agendaExceptions";
 import { EXCEPTIONS_COPY } from "@/lib/agendaExceptionsCopy";
 import { VIEWS_COPY } from "@/lib/agendaViewsCopy";
 import { mutationErrorMessage } from "@/lib/errors";
@@ -24,6 +25,8 @@ export interface RemoveExceptionFlowProps {
   tz: string;
   /** Tipo do recurso da linha (sala e equipamento realocam sozinhos); `null` = tipo ou agenda inteira. */
   resourceKind: ResourceKind | null;
+  /** A leitura das exceções foi cortada: pode haver mais linhas do mesmo tipo no dia. */
+  listCapped?: boolean;
   run: ClosureRunLike | null | undefined;
   onRunId: (runId: string | null) => void;
   onClose: () => void;
@@ -45,7 +48,7 @@ export function removalScope(row: ClosureRow): ClosureScope {
  * horários sem lugar), confirmação com `expectedAffected` e `acceptAffected`, "a situação mudou" refaz a prévia,
  * e `reason` do servidor (`covered_by_org_closure`, `nothing_to_reopen`) vira aviso no lugar do "removida".
  */
-export function RemoveExceptionFlow({ api, row, rows, tz, resourceKind, run, onRunId, onClose, onOpenPending }: RemoveExceptionFlowProps) {
+export function RemoveExceptionFlow({ api, row, rows, tz, resourceKind, listCapped, run, onRunId, onClose, onOpenPending }: RemoveExceptionFlowProps) {
   const [raw, setRaw] = useState<ClosurePreviewState>({ status: "loading" });
   const [stale, setStale] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -61,7 +64,7 @@ export function RemoveExceptionFlow({ api, row, rows, tz, resourceKind, run, onR
       const result = await api.previewReopen(removalScope(row));
       if (mine === seq.current) setRaw({ status: "ready", result });
     } catch (e) {
-      if (mine === seq.current) setRaw({ status: "error", message: mutationErrorMessage(e, t.failed) });
+      if (mine === seq.current) setRaw({ status: "error", message: isPeriodPast(e) ? t.past : mutationErrorMessage(e, t.failed) });
     }
   };
 
@@ -87,7 +90,7 @@ export function RemoveExceptionFlow({ api, row, rows, tz, resourceKind, run, onR
         setStale(true);
         void loadPreview();
       } else {
-        setSubmitError(mutationErrorMessage(e, t.failed));
+        setSubmitError(isPeriodPast(e) ? t.past : mutationErrorMessage(e, t.failed));
       }
     } finally {
       setSubmitting(false);
@@ -146,6 +149,7 @@ export function RemoveExceptionFlow({ api, row, rows, tz, resourceKind, run, onR
         {t.assurance}
       </p>
       {covered && <p className="text-sm text-text-secondary">{covered}</p>}
+      {listCapped && <p className="text-sm text-text-secondary">{t.capped}</p>}
       <ClosureImpact
         preview={raw}
         stale={stale}

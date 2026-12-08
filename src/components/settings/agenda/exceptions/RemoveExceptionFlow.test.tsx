@@ -59,6 +59,28 @@ describe("RemoveExceptionFlow: linhas irmãs", () => {
   });
 });
 
+describe("RemoveExceptionFlow: dia que já passou e lista cortada", () => {
+  it("'Esse período já passou' vira mensagem própria, sem repetir o texto técnico", async () => {
+    setup("c1", { reopen: vi.fn().mockRejectedValue(new ConvexError("Esse período já passou.")) });
+    await screen.findByText("Nenhum horário marcado é afetado.");
+    fireEvent.click(screen.getByRole("button", { name: "Remover" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Esse dia já passou: a exceção não pode mais ser removida.");
+  });
+  it("a mesma recusa na prévia (a folha abriu na virada do dia)", async () => {
+    setup("c1", { previewReopen: vi.fn().mockRejectedValue(new ConvexError("Esse período já passou.")) });
+    expect(await screen.findByText("Esse dia já passou: a exceção não pode mais ser removida.")).toBeInTheDocument();
+  });
+  it("com a lista cortada avisa que pode haver outras linhas do mesmo dia", async () => {
+    setup("c1", {}, { listCapped: true });
+    expect(await screen.findByText(/pode haver outras linhas do mesmo tipo neste dia/)).toBeInTheDocument();
+  });
+  it("lista completa não avisa", async () => {
+    setup("c1");
+    await screen.findByText("Nenhum horário marcado é afetado.");
+    expect(screen.queryByText(/pode haver outras linhas/)).toBeNull();
+  });
+});
+
 describe("RemoveExceptionFlow", () => {
   it("pede a prévia ao abrir com o kind da linha e remove com expectedAffected", async () => {
     const preview = result({ affected: 2, conflicts: 2, simulated: 2, items: [] });

@@ -8,7 +8,7 @@ import { Spinner } from "@/components/ui/Spinner";
 import { useAgendaConfig } from "@/hooks/useAgendaConfig";
 import { usePermissions } from "@/hooks/usePermissions";
 import { agendaAccess } from "@/lib/agendaAccess";
-import { closureRows, groupClosureRows, type ClosureRow } from "@/lib/agendaClosures";
+import { closureRows, groupClosureRows, upcomingClosures, type ClosureRow } from "@/lib/agendaClosures";
 import { EXCEPTIONS_COPY } from "@/lib/agendaExceptionsCopy";
 import { PENDING_HREF } from "@/lib/agendaToday";
 import type { ResourceKind } from "@/lib/agendaTypes";
@@ -33,7 +33,8 @@ export function AgendaClosuresPanel({ organizationId }: SettingsPanelProps) {
   const [removing, setRemoving] = useState<ClosureRow | null>(null);
 
   const resources = useMemo(() => (config?.resources ?? []).filter((r) => r.active).map((r) => ({ _id: r._id as string, name: r.name, kind: r.kind as ResourceKind })), [config?.resources]);
-  const rows = useMemo(() => (config ? closureRows(config.closures, config.resources) : []), [config]);
+  // Linha de "hoje" que já virou ontem sai assim que o relógio passa a meia-noite (o servidor recusaria remover).
+  const rows = useMemo(() => (config ? closureRows(upcomingClosures(config.closures, today), config.resources) : []), [config, today]);
   const groups = useMemo(() => groupClosureRows(rows, today), [rows, today]);
 
   if (config === undefined) return <div className="flex justify-center py-12"><Spinner size="lg" /></div>;
@@ -84,6 +85,7 @@ export function AgendaClosuresPanel({ organizationId }: SettingsPanelProps) {
           tz={timezone}
           row={removing}
           rows={rows}
+          listCapped={config.closuresCapped}
           resourceKind={resources.find((r) => r._id === removing.resourceId)?.kind ?? null}
           onClose={() => setRemoving(null)}
           onOpenPending={openPending}

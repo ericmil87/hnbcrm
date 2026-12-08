@@ -427,6 +427,69 @@ describe("grade do dia e do período", () => {
     expect((await today(s.admin)).appointments[0]._id).toBe(cross);
   });
 
+  /** Insere `n` agendamentos de 1 min, 1 por minuto a partir de `from`, no status dado (cru: o teste mede só a leitura). */
+  const flood = (n: number, from: number, status: "scheduled" | "confirmed" = "scheduled", resources: Array<{ id: Id<"schedResources">; role: string; name: string }> = []) =>
+    t.run(async (ctx) => {
+      for (let i = 0; i < n; i++) {
+        const start = from + i * 60_000;
+        await ctx.db.insert("schedAppointments", {
+          organizationId: s.orgId, serviceId: clinic.serviceId, serviceName: "Sessão", kind: "normal", startTime: start, endTime: start + 60_000,
+          blockStart: start, blockEnd: start + 60_000, localDate: MON, status, origin: "staff",
+          resources: resources.map((r) => ({ resourceId: r.id, role: r.role, name: r.name, allocated: true })), statusChangedAt: 1, createdAt: 1, updatedAt: 1,
+        });
+      }
+    });
+
+  test("listTodayAppointments: mais de 50 no status não esconde a tarde (fromTime) e `capped` avisa quando não dá", async () => {
+    await flood(60, at(MON, 8));
+    const afternoon = await book({ start: at(MON, 21), resources: [R(clinic.pros.ana, "Profissional", "Ana")] });
+    const q = (fromTime?: number) => as(s.admin).query(api.scheduling.listTodayAppointments, { organizationId: s.orgId, localDate: MON, fromTime });
+    // Sem fromTime o teto é gasto com a manhã: a tela precisa saber que há mais.
+    const all = await q();
+    expect(all.capped).toBe(true);
+    expect(all.appointments.map((a) => a._id)).not.toContain(afternoon);
+    // Com fromTime (hora cheia das 20h; a leitura recua `MAX_BLOCK_MIN`) o horário da noite aparece.
+    const late = await q(at(MON, 20));
+    assertMatchesReturns(late, sched.listTodayAppointments);
+    expect(late.capped).toBe(false);
+    expect(late.appointments.map((a) => a._id)).toEqual([afternoon]);
+  });
+
+  test("listTodayAppointments: view_own depois do teto da org continua vendo os dele, e `capped` não revela o volume da org", async () => {
+    await flood(60, at(MON, 8), "scheduled", [R(clinic.pros.ana, "Profissional", "Ana")]);
+    // Quem não tem nenhum horário recebe vazio e `capped: false`, mesmo com a org cheia.
+    expect(await as(s.viewOwn).query(api.scheduling.listTodayAppointments, { organizationId: s.orgId, localDate: MON })).toMatchObject({ appointments: [], capped: false });
+    const mine = await book({ start: at(MON, 17), resources: [R(clinic.pros.bia, "Profissional", "Bia")] });
+    const own = await as(s.viewOwn).query(api.scheduling.listTodayAppointments, { organizationId: s.orgId, localDate: MON });
+    assertMatchesReturns(own, sched.listTodayAppointments);
+    expect(own.appointments.map((a) => a._id)).toEqual([mine]);
+    expect(own.capped).toBe(false);
+    // `view_all` vê o teto.
+    expect((await as(s.admin).query(api.scheduling.listTodayAppointments, { organizationId: s.orgId, localDate: MON })).capped).toBe(true);
+  });
+
+  test("listTodayAppointments: vários longos que cruzam a meia-noite entram todos", async () => {
+    const SUN = "2026-06-14";
+    const ids: Id<"schedAppointments">[] = [];
+    for (let i = 0; i < 12; i++) {
+      ids.push(await book({ start: at(SUN, 22) + i * 60_000, durationMin: 240, localDate: SUN, resources: [R(clinic.pros.ana, "Profissional", "Ana")], status: i % 2 ? "confirmed" : "scheduled" }));
+    }
+    const r = await as(s.admin).query(api.scheduling.listTodayAppointments, { organizationId: s.orgId, localDate: MON });
+    expect(r.appointments.map((a) => a._id).sort()).toEqual([...ids].sort());
+    expect(r.capped).toBe(false);
+  });
+
+  test("listTodayAppointments: fuso inválido da org devolve vazio, não erro", async () => {
+    await book({ start: at(MON, 9), resources: [R(clinic.pros.ana, "Profissional", "Ana")] });
+    await t.run(async (ctx) => {
+      const org = (await ctx.db.get(s.orgId))!;
+      await ctx.db.patch(s.orgId, { settings: { ...org.settings, timezone: "Marte/Olympus" } });
+    });
+    const r = await as(s.admin).query(api.scheduling.listTodayAppointments, { organizationId: s.orgId, localDate: MON });
+    assertMatchesReturns(r, sched.listTodayAppointments);
+    expect(r).toMatchObject({ enabled: false, appointments: [], capped: false });
+  });
+
   test("listTodayAppointments: teto por status marca `capped`; módulo desligado devolve vazio", async () => {
     await t.run(async (ctx) => {
       for (let i = 0; i < 51; i++) {

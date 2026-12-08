@@ -31,10 +31,10 @@ export function AgendaTodayCard({ organizationId }: { organizationId: Id<"organi
   const hourNow = useRoundedNow(HOUR_MS);
   const now = useNow(ready);
   const today = zonedToday(now, tz);
-  const day = useQuery(api.scheduling.listTodayAppointments, ready ? { organizationId, localDate: today } : "skip");
+  const day = useQuery(api.scheduling.listTodayAppointments, ready ? { organizationId, localDate: today, fromTime: hourNow } : "skip");
   const pending = useQuery(api.scheduling.listPending, ready ? { organizationId, now: hourNow } : "skip");
 
-  const dayModel = useMemo(() => (day ? todayModel(day.appointments, now, tz) : null), [day, now, tz]);
+  const dayModel = useMemo(() => (day ? todayModel(day.appointments, now, tz, undefined, day.capped) : null), [day, now, tz]);
   const pendingModel = useMemo(
     () =>
       pending

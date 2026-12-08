@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canRemoveRow, closureRows, groupClosureRows, removalSummary, removeAriaLabel, sourceLabel, stillCoveredNote } from "./agendaClosures";
+import { canRemoveRow, closureRows, groupClosureRows, removalSummary, removeAriaLabel, sourceLabel, upcomingClosures, stillCoveredNote } from "./agendaClosures";
 
 describe("closureRows", () => {
   it("ordena por data e descreve escopo, modo, horários e motivo", () => {
@@ -100,5 +100,12 @@ describe("linhas irmãs", () => {
     expect(stillCoveredNote(by("a"), all)).toBe("O fechamento de \u201cTodas as salas\u201d continua valendo neste dia.");
     expect(stillCoveredNote(by("p"), all)).toBeNull();
     expect(stillCoveredNote(by("k"), all)).toBeNull();
+  });
+});
+
+describe("upcomingClosures", () => {
+  it("tira o que já virou ontem", () => {
+    const list = [{ localDate: "2026-12-06" }, { localDate: "2026-12-07" }, { localDate: "2026-12-08" }];
+    expect(upcomingClosures(list, "2026-12-08")).toEqual([{ localDate: "2026-12-08" }]);
   });
 });

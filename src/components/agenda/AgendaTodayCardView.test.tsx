@@ -85,6 +85,23 @@ describe("AgendaTodayCardView", () => {
     expect(screen.getByRole("link", { name: "Ver todos (8)" })).toHaveAttribute("href", "/app/calendario?visao=dia");
   });
 
+  it("leitura cortada nunca vira vazio nem 'Nada mais por hoje': avisa e leva à agenda", () => {
+    setup({ day: todayModel([], at(8), TZ, undefined, true) });
+    expect(screen.getByText("Há mais horários hoje")).toBeInTheDocument();
+    expect(screen.queryByText("Nenhum horário marcado para hoje")).toBeNull();
+    expect(screen.getByRole("link", { name: "Abrir a agenda" })).toHaveAttribute("href", "/app/calendario");
+  });
+  it("cortada, com horários que já passaram, também não diz 'Nada mais por hoje'", () => {
+    setup({ day: todayModel([appt("a", 8, { status: "completed" })], at(20), TZ, undefined, true) });
+    expect(screen.getByText("Há mais horários hoje")).toBeInTheDocument();
+    expect(screen.queryByText("Nada mais por hoje")).toBeNull();
+  });
+  it("cortada, com linhas: mostra as linhas e o aviso", () => {
+    setup({ day: todayModel([appt("a", 9)], at(8), TZ, undefined, true) });
+    expect(screen.getByText("Maria")).toBeInTheDocument();
+    expect(screen.getByText("Há mais horários hoje")).toBeInTheDocument();
+  });
+
   it("proposta vencida aparece como Vencida", () => {
     setup({ day: todayModel([appt("a", 9, { status: "pending_approval", endTime: at(12) })], at(10), TZ) });
     expect(screen.getByText("Vencida")).toBeInTheDocument();

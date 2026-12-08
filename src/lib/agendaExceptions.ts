@@ -4,6 +4,7 @@
  * servidor continua sendo a barreira e a mensagem dele vence; aqui só se evita pedir o que vai falhar.
  * Limites (60 dias, 6 intervalos) vêm de `convex/lib/schedConstants.ts`, a mesma fonte do servidor.
  */
+import { ConvexError } from "convex/values";
 import { validateIntervals } from "../../convex/lib/schedAvailability";
 import { MAX_CLOSURE_DAYS, MAX_EXCEPTION_INTERVALS } from "../../convex/lib/schedConstants";
 import { fillVocab } from "./agendaCopy";
@@ -39,6 +40,11 @@ export function kindNeedsRanges(kind: ExceptionKind | null): boolean {
  * Alvos que a pessoa pode escolher: recurso com `edit`; tipo e agenda inteira só com `manage` (o servidor exige
  * `manage` sem `resourceId`). Bloquear intervalo nunca vale para a agenda inteira (o servidor recusa).
  */
+/** O servidor recusou porque o período já passou (o dia virou enquanto a folha estava aberta). */
+export function isPeriodPast(error: unknown): boolean {
+  return error instanceof ConvexError && error.data === "Esse período já passou.";
+}
+
 export function allowedTargets(access: ExceptionAccess, kind: ExceptionKind | null): ExceptionTarget[] {
   const out: ExceptionTarget[] = [];
   if (access.canEdit || access.canManage) out.push("resource");
@@ -211,24 +217,45 @@ export function reviewSummary(draft: ExceptionDraft, resources: ReadonlyArray<{ 
   return ranges ? `${base} · ${ranges}` : base;
 }
 
+type WarnRow = Pick<ClosureRow, "localDate" | "kind" | "scopeType" | "resourceId" | "resourceKind">;
+
 /**
- * Avisos de quem já tem exceção na mesma data e no mesmo escopo (não bloqueiam): `custom` onde já há `custom` SOMA os
- * horários (`applyLevel` em `schedAvailability`), e `custom`/`extra` em dia FECHADO no mesmo nível não muda nada.
+ * A linha `r` fica no MESMO nível de `draft` em `applyLevel` (`schedAvailability`)? O nível de cima reúne a agenda
+ * inteira e o tipo de recurso (uma linha de tipo só pesa sobre recursos desse tipo); o do recurso é por recurso.
  */
-export function exceptionWarnings(
-  draft: ExceptionDraft,
-  rows: ReadonlyArray<Pick<ClosureRow, "localDate" | "kind" | "scopeType" | "resourceId" | "resourceKind">>,
-  resources: ReadonlyArray<{ _id: string; name: string }>
-): string[] {
+function sameLevel(draft: ExceptionDraft, r: WarnRow): boolean {
+  if (draft.target === "resource") return r.scopeType === "resource" && r.resourceId === draft.resourceId;
+  if (r.scopeType === "resource") return false;
+  if (draft.target === "org" || r.scopeType === "org") return true;
+  return r.resourceKind === draft.resourceKind;
+}
+
+const listDates = (dates: readonly string[]) => {
+  const labels = [...new Set(dates)].sort().map(shortDateLabel);
+  return labels.length > 1 ? `${labels.slice(0, -1).join(", ")} e ${labels[labels.length - 1]}` : (labels[0] ?? "");
+};
+
+/**
+ * Avisos de quem já tem exceção na mesma data e no mesmo nível (não bloqueiam): `custom` onde já há `custom` ou
+ * `extra` SOMA os horários, e `custom`/`extra` em dia FECHADO no mesmo nível não muda nada. Com período de vários
+ * dias, o aviso cita as datas afetadas.
+ */
+export function exceptionWarnings(draft: ExceptionDraft, rows: ReadonlyArray<WarnRow>, resources: ReadonlyArray<{ _id: string; name: string }>): string[] {
   if ((draft.kind !== "custom" && draft.kind !== "extra") || !isValidLocalDate(draft.from) || !isValidLocalDate(draft.to)) return [];
   if (diffLocalDays(draft.from, draft.to) < 0) return [];
-  const sameScope = (r: (typeof rows)[number]) =>
-    r.scopeType === draft.target && (draft.target === "resource" ? r.resourceId === draft.resourceId : draft.target === "kind" ? r.resourceKind === draft.resourceKind : true);
-  const inRange = rows.filter((r) => r.localDate >= draft.from && r.localDate <= draft.to && sameScope(r));
   if (draft.target === "resource" && !draft.resourceId) return [];
   if (draft.target === "kind" && !draft.resourceKind) return [];
+  const inRange = rows.filter((r) => r.localDate >= draft.from && r.localDate <= draft.to && sameLevel(draft, r));
+  const many = draft.from !== draft.to;
+  const withDates = (text: string, hit: readonly WarnRow[]) => (many ? `${text} Dias: ${listDates(hit.map((r) => r.localDate))}.` : text);
   const out: string[] = [];
-  if (draft.kind === "custom" && inRange.some((r) => r.kind === "custom")) out.push(t.warnings.customExists);
-  if (inRange.some((r) => r.kind === "closed")) out.push(fillVocab(t.warnings.closedFor, { alvo: targetName(draft, resources) }));
+  if (draft.kind === "custom") {
+    const customs = inRange.filter((r) => r.kind === "custom");
+    if (customs.length > 0) out.push(withDates(t.warnings.customExists, customs));
+    const extras = inRange.filter((r) => r.kind === "extra");
+    if (extras.length > 0) out.push(withDates(t.warnings.extraExists, extras));
+  }
+  const closed = inRange.filter((r) => r.kind === "closed");
+  if (closed.length > 0) out.push(withDates(fillVocab(t.warnings.closedFor, { alvo: targetName(draft, resources) }), closed));
   return out;
 }

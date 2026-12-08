@@ -164,3 +164,8 @@ export function stillCoveredNote(row: CoverRow, rows: ReadonlyArray<CoverRow>): 
   const byKind = row.scopeType === "resource" ? rows.find((r) => same(r) && r.scopeType === "kind" && r.resourceKind === row.resourceType) : undefined;
   return byKind ? fillVocab(EXCEPTIONS_COPY.removal.stillCoveredKind, { escopo: byKind.scope }) : null;
 }
+
+/** Só de hoje em diante: uma linha de "hoje" some assim que o relógio da org vira o dia (o servidor recusaria remover). */
+export function upcomingClosures<T extends { localDate: string }>(closures: readonly T[], today: string): T[] {
+  return closures.filter((c) => c.localDate >= today);
+}

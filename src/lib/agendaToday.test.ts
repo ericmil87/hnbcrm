@@ -66,6 +66,13 @@ describe("todayModel", () => {
   });
 });
 
+describe("todayModel: leitura cortada", () => {
+  it("carrega `capped` para a tela nunca tratar lista cortada como vazia", () => {
+    expect(todayModel([], at(10), TZ, undefined, true)).toMatchObject({ total: 0, capped: true });
+    expect(todayModel([], at(10), TZ)).toMatchObject({ capped: false });
+  });
+});
+
 describe("todayPendingModel", () => {
   const free = { approvals: false, conflicts: false, noOutcome: false };
   it("só as seções com algo", () => {
