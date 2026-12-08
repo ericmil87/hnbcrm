@@ -82,9 +82,9 @@ export function GeneralSettingsForm({ value, onChange, errors = {}, disabled, se
           {(aria) => (
             <Select
               {...aria}
-              value={value.holdHours === "" ? "off" : "on"}
+              value={value.holdMode}
               disabled={disabled}
-              onValueChange={(mode) => set({ holdHours: mode === "off" ? "" : value.holdHours || String(SUGGESTED_APPROVAL_HOLD_HOURS) })}
+              onValueChange={(mode) => set({ holdMode: mode === "on" ? "on" : "off", ...(mode === "on" && value.holdHours === "" ? { holdHours: String(SUGGESTED_APPROVAL_HOLD_HOURS) } : {}) })}
               options={[
                 { value: "off", label: "Vence só quando o horário passar" },
                 { value: "on", label: "Vence depois de um prazo" },
@@ -92,7 +92,7 @@ export function GeneralSettingsForm({ value, onChange, errors = {}, disabled, se
             />
           )}
         </FormField>
-        {value.holdHours !== "" && (
+        {value.holdMode === "on" && (
           <FormField label="Pedido sem resposta vence depois de (horas) e libera o horário" hint={`De ${APPROVAL_HOLD_HOURS_LIMITS.min} a ${APPROVAL_HOLD_HOURS_LIMITS.max} horas. Sugestão: ${SUGGESTED_APPROVAL_HOLD_HOURS}.`} error={errors.holdHours}>
             {(aria) => <Input {...aria} type="number" inputMode="numeric" min={APPROVAL_HOLD_HOURS_LIMITS.min} max={APPROVAL_HOLD_HOURS_LIMITS.max} value={value.holdHours} disabled={disabled} onChange={(e) => set({ holdHours: e.target.value })} />}
           </FormField>

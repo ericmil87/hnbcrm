@@ -37,6 +37,21 @@ describe("GeneralSettingsForm: prazo do pedido sem resposta", () => {
     expect(onChange).toHaveBeenCalledWith({ ...value, holdHours: "48" });
   });
 
+  it("apagar o número para digitar outro não desliga o prazo: o campo continua na tela", () => {
+    const onChange = vi.fn();
+    const value = generalFromSettings(settings({ holdHours: 24 }));
+    const { rerender } = renderForm(value, onChange);
+    fireEvent.change(screen.getByLabelText(/vence depois de \(horas\)/), { target: { value: "" } });
+    expect(onChange).toHaveBeenCalledWith({ ...value, holdHours: "" });
+    expect(onChange.mock.calls[0][0].holdMode).toBe("on");
+    rerender(
+      <MemoryRouter>
+        <GeneralSettingsForm value={{ ...value, holdHours: "" }} onChange={onChange} services={[]} boards={[]} timezoneLabel="America/Sao_Paulo" />
+      </MemoryRouter>,
+    );
+    expect(screen.getByLabelText(/vence depois de \(horas\)/)).toHaveValue(null);
+  });
+
   it("mostra o erro de faixa", () => {
     renderForm(generalFromSettings(settings({ holdHours: 24 })), vi.fn(), { holdHours: "O prazo precisa ser um número inteiro entre 1 e 168." });
     expect(screen.getByText(/entre 1 e 168/)).toBeInTheDocument();

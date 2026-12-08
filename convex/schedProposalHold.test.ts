@@ -183,6 +183,40 @@ describe("vencimento pelo prazo: a vaga volta", () => {
   });
 });
 
+describe("outros atos sobre o pedido vencido", () => {
+  test("trocar o recurso de um pedido vencido é recusado (não prende a vaga de novo)", async () => {
+    const s = await seed();
+    const id = (await propose(s, at(10))).appointmentId!;
+    await runJob(s, LATER);
+    vi.setSystemTime(LATER);
+    await expect(
+      asAdmin(s).mutation(api.schedulingMutations.reassignResources, { organizationId: s.organizationId, appointmentId: id, resourceIds: [s.resources.p1] } as never),
+    ).rejects.toThrow(/venceu sem resposta e o horário foi liberado/);
+    expect(await allocs(id)).toHaveLength(0);
+    expect(await invariants(s)).toEqual([]);
+  });
+
+  test("remarcar pela equipe um pedido vencido marca no horário novo e encerra o morto sem prender vaga", async () => {
+    const s = await seed();
+    const id = (await propose(s, at(10))).appointmentId!;
+    await runJob(s, LATER);
+    vi.setSystemTime(LATER);
+    await asAdmin(s).mutation(api.schedulingMutations.rescheduleAppointment, { organizationId: s.organizationId, appointmentId: id, startTime: at(14) } as never);
+    expect((await getAppt(id))!.status).toBe("rescheduled");
+    expect(await allocs(id)).toHaveLength(0);
+    expect(await invariants(s)).toEqual([]);
+  });
+
+  test("propor remarcação de um pedido vencido é recusado (alvo inválido)", async () => {
+    const s = await seed();
+    const id = (await propose(s, at(10))).appointmentId!;
+    await runJob(s, LATER);
+    vi.setSystemTime(LATER);
+    const r = await propose(s, at(14), { rescheduleOfId: id });
+    expect(r.ok).toBe(false);
+  });
+});
+
 describe("o cliente desiste do pedido pendente (cancelledBy client): o núcleo já solta a vaga", () => {
   const cancelByClient = (s: Seed, appointmentId: Id<"schedAppointments">) =>
     t.mutation(internal.schedulingMutations.internalCancelAppointment, {

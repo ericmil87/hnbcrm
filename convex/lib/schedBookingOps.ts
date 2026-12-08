@@ -1184,7 +1184,7 @@ async function findDuplicate(
  * (`approval.holdHours`) o horário pode estar no FUTURO, e o cliente que pede o mesmo horário de novo tem de reservar a vaga,
  * não receber de volta o pedido morto.
  */
-function isExpiredProposalRow(r: Pick<Doc<"schedAppointments">, "status" | "needsAttention">): boolean {
+export function isExpiredProposalRow(r: Pick<Doc<"schedAppointments">, "status" | "needsAttention">): boolean {
   return r.status === "pending_approval" && r.needsAttention?.code === PROPOSAL_EXPIRED_CODE;
 }
 
@@ -1379,7 +1379,7 @@ async function isValidRescheduleTarget(
   const old = await ctx.db.get(oldId);
   if (!old || old.organizationId !== bc.org._id) return false;
   if (old.status !== "pending_approval" && old.status !== "scheduled" && old.status !== "confirmed") return false;
-  if (old.serviceId !== serviceId || old.rescheduleOfId !== undefined) return false;
+  if (old.serviceId !== serviceId || old.rescheduleOfId !== undefined || isExpiredProposalRow(old)) return false;
   if (old.contactId === undefined || old.contactId !== bc.contactId) return false;
   return bc.leadId === undefined || old.leadId === undefined || old.leadId === bc.leadId;
 }
@@ -2933,6 +2933,8 @@ export async function changeResourceCore(
   if (a.status !== "pending_approval" && a.status !== "scheduled" && a.status !== "confirmed" && a.status !== "checked_in") {
     fail("Só dá para trocar o recurso de um agendamento em andamento.");
   }
+  // Vencido (prazo ou horário): a vaga já foi solta e não volta por aqui (realocar prenderia a vaga de um pedido que não se aprova).
+  if (isExpiredProposalRow(a)) fail(PROPOSAL_HOLD_EXPIRED);
   const origin = originForActor(args.actor);
   const org = assertOrgModule(await ctx.db.get(a.organizationId));
   const loaded = await loadContext(ctx, { organizationId: a.organizationId, serviceId: a.serviceId }, org, origin, { existing: true });

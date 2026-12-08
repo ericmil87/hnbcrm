@@ -75,15 +75,18 @@ export async function notifyProposalsExpired(
   }
   const editors = await agendaEditors(ctx, args.organizationId);
   const recipients = [...pros, ...editors.filter((m) => !pros.some((p) => p._id === m._id))].slice(0, MAX_RECIPIENTS);
-  const copy = notificationCopy({ type: "appointment_pending_approval", expiredCount: args.count });
+  const orgCopy = notificationCopy({ type: "appointment_pending_approval", expiredCount: args.count });
+  // O profissional que não edita a agenda recebe texto SEM número: a contagem é da org inteira, não dos pedidos dele.
+  const ownCopy = notificationCopy({ type: "appointment_pending_approval", expiredOwn: true });
   let sent = 0;
   for (const m of recipients) {
+    const isEditor = editors.some((e) => e._id === m._id);
     const id = await createNotification(ctx, {
       organizationId: args.organizationId,
       memberId: m._id,
       type: "appointment_pending_approval",
-      ...copy,
-      data: { reason: "proposals_expired", expiredCount: args.count },
+      ...(isEditor ? orgCopy : ownCopy),
+      data: { reason: "proposals_expired", ...(isEditor ? { expiredCount: args.count } : {}) },
     });
     if (id) sent++;
   }

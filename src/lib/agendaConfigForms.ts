@@ -102,6 +102,8 @@ export interface GeneralForm {
   outcomeNoticeHour: string;
   /** Pedido sem resposta: horas até vencer e soltar o horário (1–168). Vazio = só vence quando o horário passar. */
   holdHours: string;
+  /** Modo próprio (apagar o número para digitar outro não desliga o prazo). */
+  holdMode: "off" | "on";
 }
 
 export type GeneralPatch = {
@@ -130,6 +132,7 @@ export function generalFromSettings(s: SettingsView): GeneralForm {
     outcomeGraceMin: String(s.outcome?.graceMin ?? DEFAULT_OUTCOME_GRACE_MIN),
     outcomeNoticeHour: String(s.outcome?.noticeHour ?? DEFAULT_OUTCOME_NOTICE_HOUR),
     holdHours: s.approval?.holdHours === undefined ? "" : String(s.approval.holdHours),
+    holdMode: s.approval?.holdHours === undefined ? "off" : "on",
   };
 }
 
@@ -144,7 +147,7 @@ export function generalErrors(f: GeneralForm): FormErrors<"gridMinutes" | "minNo
     maxAdvanceDays: checkInt(f.maxAdvanceDays, "A antecedência máxima", 1, 730, true),
     outcomeGraceMin: checkInt(f.outcomeGraceMin, "A folga", OUTCOME_GRACE_MIN_LIMITS.min, OUTCOME_GRACE_MIN_LIMITS.max, true),
     outcomeNoticeHour: checkInt(f.outcomeNoticeHour, "A hora do aviso", 0, 23, true),
-    holdHours: f.holdHours.trim() === "" ? undefined : checkInt(f.holdHours, "O prazo", APPROVAL_HOLD_HOURS_LIMITS.min, APPROVAL_HOLD_HOURS_LIMITS.max, true),
+    holdHours: f.holdMode === "off" ? undefined : f.holdHours.trim() === "" ? "O prazo é obrigatório (de 1 a 168 horas)." : checkInt(f.holdHours, "O prazo", APPROVAL_HOLD_HOURS_LIMITS.min, APPROVAL_HOLD_HOURS_LIMITS.max, true),
   });
 }
 
@@ -167,7 +170,8 @@ export function generalToPatch(f: GeneralForm, saved: GeneralForm): GeneralPatch
   if (f.outcomeGraceMin.trim() !== saved.outcomeGraceMin.trim()) outcome.graceMin = Number(f.outcomeGraceMin);
   if (f.outcomeNoticeHour.trim() !== saved.outcomeNoticeHour.trim()) outcome.noticeHour = Number(f.outcomeNoticeHour);
   if (Object.keys(outcome).length > 0) patch.outcome = outcome;
-  if (f.holdHours.trim() !== saved.holdHours.trim()) patch.approval = { holdHours: f.holdHours.trim() === "" ? null : Number(f.holdHours) };
+  const holdOf = (x: GeneralForm) => (x.holdMode === "off" ? "" : x.holdHours.trim());
+  if (holdOf(f) !== holdOf(saved)) patch.approval = { holdHours: holdOf(f) === "" ? null : Number(holdOf(f)) };
   return patch;
 }
 

@@ -753,12 +753,17 @@ describe("prazo do pedido sem resposta (approval.holdHours)", () => {
     await orgRun(s, LATER);
     await t.finishAllScheduledFunctions(vi.runAllTimers);
     for (const id of ids) expect((await getAppt(id))!.needsAttention?.code).toBe("proposal_expired");
-    for (const m of [s.admin, s.agent, s.viewAll]) {
+    for (const m of [s.admin, s.agent]) {
       const n = await expiredNotices(m.memberId);
       expect(n).toHaveLength(1);
       expect(n[0].title).toBe("3 pedidos de horário venceram sem resposta");
       expect(n[0].data).toMatchObject({ reason: "proposals_expired", expiredCount: 3 });
     }
+    // O profissional que não edita a agenda não recebe a contagem da org.
+    const pro = await expiredNotices(s.viewAll.memberId);
+    expect(pro).toHaveLength(1);
+    expect(pro[0].title).toBe("Pedidos de horário seus venceram sem resposta");
+    expect(pro[0].data?.expiredCount).toBeUndefined();
     for (const m of [s.none, s.removed, s.pending]) expect(await expiredNotices(m.memberId)).toHaveLength(0);
     expect(await expiredNotices(s.ai)).toHaveLength(0);
     // Idempotência: rodar de novo não vence nem avisa outra vez.

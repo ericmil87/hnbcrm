@@ -101,7 +101,7 @@ describe("agendaConfigForms", () => {
     expect(off.holdHours).toBe("");
     expect(generalErrors(off)).toEqual({});
     expect(generalToPatch(off, off)).toEqual({});
-    expect(generalToPatch({ ...off, holdHours: "24" }, off)).toEqual({ approval: { holdHours: 24 } });
+    expect(generalToPatch({ ...off, holdMode: "on", holdHours: "24" }, off)).toEqual({ approval: { holdHours: 24 } });
     const on = generalFromSettings({ gridMinutes: 30, minNoticeMin: 120, maxAdvanceDays: 60, smart, approval: { holdHours: 48 } });
     expect(on.holdHours).toBe("48");
     expect(generalToPatch({ ...on, holdHours: "" }, on)).toEqual({ approval: { holdHours: null } });
@@ -110,5 +110,9 @@ describe("agendaConfigForms", () => {
     expect(generalErrors({ ...on, holdHours: "169" }).holdHours).toBeDefined();
     expect(generalErrors({ ...on, holdHours: "1.5" }).holdHours).toBeDefined();
     expect(generalErrors({ ...on, holdHours: "168" })).toEqual({});
+    // Modo ligado + campo vazio é erro (não desliga); desligar é escolher o modo.
+    expect(generalErrors({ ...on, holdHours: "" }).holdHours).toMatch(/obrigatório/);
+    expect(generalToPatch({ ...on, holdMode: "off" }, on)).toEqual({ approval: { holdHours: null } });
+    expect(generalToPatch({ ...off, holdMode: "on", holdHours: "" }, off)).toEqual({});
   });
 });
