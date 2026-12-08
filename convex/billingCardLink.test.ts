@@ -151,7 +151,8 @@ describe("ordem dos eventos do spike", () => {
     expect(linked?.pendingCheckoutId).toBeUndefined();
     const org = await orgOf(s.organizationId);
     expect(org?.billing?.status).toBe("trial"); // nada é ativado sem pagamento confirmado
-    expect(org?.billing?.cardGraceUntil).toBe(NOW + 20 * DAY + 3 * DAY);
+    // Cobrança imediata (08/12): o vínculo não grava mais carência; o teste acaba quando o pagamento confirmar.
+    expect(org?.billing?.cardGraceUntil).toBeUndefined();
     evs = await events();
     expect(evs.every((e) => e.status === "processed")).toBe(true);
     expect(evs.map((e) => e.event).sort()).toEqual(["PAYMENT_CREATED", "PAYMENT_CREATED", "SUBSCRIPTION_CREATED"]); // real + sintético
@@ -204,6 +205,27 @@ describe("ordem dos eventos do spike", () => {
     const evs = await events();
     expect(evs.filter((e) => e.event === "PAYMENT_CONFIRMED")).toHaveLength(2);
     expect(evs.every((e) => e.status === "processed")).toBe(true);
+  });
+});
+
+describe("cobrança imediata (decisão de 08/12)", () => {
+  test("org em teste: o 1º pagamento confirmado do cartão encerra o teste e abre o período pago agora (porta, baseline)", async () => {
+    const s = await seedPending(trialBilling(20), { nextDueDate: "2026-12-07" });
+    const sub = asaas.addCardSubscription({ checkoutSession: s.checkoutId, value: 497, nextDueDate: "2027-01-07" });
+    const pay = asaas.addPayment(sub, { status: "CONFIRMED", dueDate: "2026-12-07" });
+    pay.confirmedDate = "2026-12-07";
+    vi.setSystemTime(NOW + 60_000);
+    await sendSubscription("SUBSCRIPTION_CREATED", sub);
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    const org = await orgOf(s.organizationId);
+    expect(org?.billing).toMatchObject({ status: "active", plan: "profissional", periodBaseline: { month: "2026-12" } });
+    expect(org?.billing?.periodStart).toBeGreaterThanOrEqual(NOW + 60_000);
+    expect(org?.billing?.cardGraceUntil).toBeUndefined();
+    const row = await subOf(s.organizationId);
+    expect(row).toMatchObject({ paymentMethod: "card", paymentStatus: "ok", currentPeriodEnd: Date.UTC(2027, 0, 7) });
+    expect(row?.pendingPlanChange).toBeUndefined();
+    const activation = (await audits(s.organizationId)).find((a) => /trial para profissional\/active/.test(a.description ?? ""));
+    expect(activation?.severity).toBe("high");
   });
 });
 

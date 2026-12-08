@@ -136,13 +136,13 @@ describe("flag orgs:<id> e on", () => {
     expect(out.checkoutUrl).toMatch(/^https:\/\/sandbox\.asaas\.com\//);
   });
 
-  test("em teste: checkout sem customer, 1ª cobrança no fim do teste, preço == prévia, pendente gravado sem assinatura", async () => {
+  test("em teste: checkout sem customer, 1ª cobrança HOJE (cobrança imediata, 08/12), preço == prévia, pendente gravado sem assinatura", async () => {
     vi.stubEnv("BILLING_CARD_CHECKOUT", "on");
     const s = await seed(trial(20));
     const p = await preview(s, { method: "card" });
     const out = await start(s, { method: "card" });
     assertMatchesReturns(out, billing.startCheckout);
-    const trialDay = new Date(NOW + 20 * DAY).toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
+    const trialDay = "2026-12-07"; // hoje (Brasília), não mais o fim do teste
     expect(out).toMatchObject({ invoiceUrl: null, method: "card", firstChargeOn: trialDay, priceSource: "table" });
     expect(p.firstChargeOn).toBe(trialDay);
     const [checkout] = asaas.checkouts;

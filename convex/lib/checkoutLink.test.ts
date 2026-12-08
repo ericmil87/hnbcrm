@@ -1,8 +1,6 @@
 import { describe, expect, test } from "vitest";
 import {
-  CARD_GRACE_DAYS,
   checkoutAbandoned,
-  cardGraceFor,
   checkoutExternalReference,
   last4Of,
   matchSubscription,
@@ -125,14 +123,7 @@ describe("flag BILLING_CARD_CHECKOUT (D7)", () => {
   });
 });
 
-describe("carência e conciliação", () => {
-  test("carência só para teste válido: trialEndsAt + 3 dias", () => {
-    expect(cardGraceFor({ status: "trial", trialEndsAt: 10 * DAY }, DAY)).toBe(10 * DAY + CARD_GRACE_DAYS * DAY);
-    expect(cardGraceFor({ status: "trial", trialEndsAt: DAY }, 2 * DAY)).toBeUndefined();
-    expect(cardGraceFor({ status: "read_only", trialEndsAt: 10 * DAY }, DAY)).toBeUndefined();
-    expect(cardGraceFor({ status: "legacy" }, DAY)).toBeUndefined();
-    expect(cardGraceFor(null, DAY)).toBeUndefined();
-  });
+describe("conciliação", () => {
   test("cadeia 5 min / 30 min / 2 h / 24 h contada da criação; depois acaba", () => {
     expect(nextReconcileDelay(0, 0, 0)).toBe(5 * 60_000);
     expect(nextReconcileDelay(0, 1, 5 * 60_000)).toBe(25 * 60_000);

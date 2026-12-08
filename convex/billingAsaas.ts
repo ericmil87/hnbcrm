@@ -40,7 +40,6 @@ import {
   CHECKOUT_ORPHAN,
   CONFIRM_THROTTLE_MS,
   RECONCILE_DELAYS_MS,
-  cardGraceFor,
   checkoutAbandoned,
   matchSubscription,
   nextReconcileDelay,
@@ -373,8 +372,8 @@ const linkCandidateValidator = v.object({
 });
 
 /**
- * Vínculo checkout -> assinatura (idempotente; ator sistema, `source:"webhook"` porque grava
- * `billing.cardGraceUntil`). Confere de novo, na transação, com `matchSubscription` (checkout, cartão,
+ * Vínculo checkout -> assinatura (idempotente; ator sistema, `source:"webhook"`). Desde 08/12 a cobrança é
+ * imediata: o vínculo NÃO grava mais `billing.cardGraceUntil` (o campo segue lido, sem escritor). Confere de novo, na transação, com `matchSubscription` (checkout, cartão,
  * ciclo, valor em centavos, viva, sem dono em outra org). Divergente = audit high e nada muda.
  * Vinculou: assinatura, cliente criado pelo Asaas, `paymentMethod:"card"` (da releitura), plano
  * pendente; teste válido ganha a carência (D2); a fatura anterior nunca paga sai; eventos que
@@ -411,18 +410,10 @@ export const internalLinkCheckoutSubscription = internalMutation({
     }
     const org = await ctx.db.get(args.organizationId);
     if (!org) return { outcome: "stale" as const };
-    const grace = cardGraceFor(org.billing, now);
-    let graceBilling: OrgBillingInput | undefined;
-    if (grace !== undefined && org.billing) {
-      const { updatedAt: _u, ...current } = org.billing;
-      void _u;
-      graceBilling = { ...current, cardGraceUntil: grace };
-    }
     const previous = sub.providerSubscriptionId && sub.providerSubscriptionId !== args.subscription.id ? sub.providerSubscriptionId : undefined;
     await applySubscriptionChange(ctx, {
       organizationId: args.organizationId,
       patch: {
-        ...(graceBilling ? { billing: graceBilling } : {}),
         subscription: {
           billingProvider: "asaas",
           providerSubscriptionId: args.subscription.id,
@@ -448,7 +439,7 @@ export const internalLinkCheckoutSubscription = internalMutation({
         },
       },
       source: "webhook",
-      reason: "Cartão cadastrado pelo checkout do Asaas",
+      reason: "Cartão cadastrado pelo checkout do Asaas (1ª cobrança hoje)",
       severity: "high",
     });
     // Assinatura anterior por fatura, nunca paga (o checkout recusou se estivesse paga): sai. Paga depois
@@ -481,16 +472,6 @@ export const internalLinkCheckoutSubscription = internalMutation({
       quiet: org.billing?.quiet === true,
     });
     return { outcome: "linked" as const };
-  },
-});
-
-/** Audit high de um problema do cartão que exige revisão manual (sem ids nem valores). */
-export const internalAuditCardProblem = internalMutation({
-  args: { organizationId: v.id("organizations"), reason: v.string() },
-  returns: v.null(),
-  handler: async (ctx, args) => {
-    await auditWebhook(ctx, args.organizationId, "CARD", args.reason.slice(0, 200), "high", Date.now());
-    return null;
   },
 });
 
@@ -693,7 +674,7 @@ export const internalCheckoutState = internalQuery({
   },
 });
 
-/** Remover o cartão no teste: contexto (`settings:manage` + conta com e-mail). Sem PII. */
+/** Autorização do `cancelCardRegistration` legado (`settings:manage` + conta com e-mail). Sem PII. */
 export const internalCardRemovalContext = internalQuery({
   args: { organizationId: v.id("organizations") },
   returns: v.object({
@@ -714,51 +695,6 @@ export const internalCardRemovalContext = internalQuery({
       paymentMethod: sub?.paymentMethod ?? null,
       providerSubscriptionId: sub?.cancelAt !== undefined ? null : (sub?.providerSubscriptionId ?? null),
     };
-  },
-});
-
-/**
- * Cartão removido no teste (a assinatura já foi apagada no Asaas): sai a assinatura, o plano pendente,
- * o cartão e a carência (exceção `isCardGraceClear` da porta). A org segue em `trial`. Audit high.
- */
-export const internalSaveCardRemoval = internalMutation({
-  args: { organizationId: v.id("organizations"), subscriptionId: v.string() },
-  returns: v.null(),
-  handler: async (ctx, args) => {
-    const member = await requirePermission(ctx, args.organizationId, "settings", "manage");
-    const now = Date.now();
-    const org = await ctx.db.get(args.organizationId);
-    const current = await ctx.db
-      .query("orgSubscriptions")
-      .withIndex("by_organization", (q) => q.eq("organizationId", args.organizationId))
-      .first();
-    // Revalida na transação: o estado pode ter mudado desde o contexto (vínculo novo, ativação).
-    if (org?.billing?.status !== "trial" || current?.providerSubscriptionId !== args.subscriptionId || current.paymentMethod !== "card") {
-      throw new ConvexError("O cartão não pode mais ser removido por aqui. Fale com a gente: contato@hnbcrm.com");
-    }
-    const graceClear = withoutCardGrace(org?.billing);
-    await applySubscriptionChange(ctx, {
-      organizationId: args.organizationId,
-      patch: {
-        ...(graceClear ? { billing: graceClear } : {}),
-        subscription: {
-          providerSubscriptionId: undefined,
-          lastProviderSubscriptionId: args.subscriptionId,
-          paymentMethod: undefined,
-          pendingPlanChange: undefined,
-          chargeCents: undefined,
-          paymentStatus: undefined,
-          cardBrand: undefined,
-          cardLast4: undefined,
-        },
-      },
-      source: "checkout",
-      reason: "Cartão removido durante o teste (nada foi cobrado)",
-      actor: member._id,
-      severity: "high",
-    });
-    await cancelOpenInvoicesForSubscription(ctx, args.organizationId, args.subscriptionId, now);
-    return null;
   },
 });
 

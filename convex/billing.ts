@@ -25,18 +25,10 @@ import { totalAttendances } from "./lib/attendanceLedger";
 
 import { buildMyEntitlements, initialsOf, isValidOverageCap, resolvePlanView, safeContactName } from "./lib/billingViews";
 import { estimateInvoice } from "./lib/billingMath";
-import {
-  AsaasError,
-  cancelCheckout,
-  cancelSubscription as cancelAsaasSubscription,
-  getPayment,
-  isAsaasEnabled,
-  listSubscriptionPayments,
-} from "./lib/asaasApi";
-import { isPaidStatus } from "./lib/billingInvoices";
+import { cancelCheckout, isAsaasEnabled } from "./lib/asaasApi";
 import { isValidCpfCnpj } from "./lib/brDocument";
 import { isDeliverableEmail } from "./lib/emailAddress";
-import { FALE_COM_A_GENTE_EMPRESA, evaluateCheckout, firstDueDate, type CheckoutPrice } from "./lib/checkoutPricing";
+import { FALE_COM_A_GENTE_EMPRESA, brazilDay, evaluateCheckout, type CheckoutPrice } from "./lib/checkoutPricing";
 import {
   CHANGE_OPEN_INVOICE,
   CHANGE_SAME,
@@ -54,7 +46,7 @@ import {
   runUpgrade,
   type LifecycleInfo,
 } from "./lib/asaasLifecycle";
-import { PAYMENT_BEING_PROCESSED, runAsaasCheckout } from "./lib/asaasCheckout";
+import { runAsaasCheckout } from "./lib/asaasCheckout";
 import {
   CARD_CHECKOUT_OFF,
   CARD_LIFECYCLE_REFUSAL,
@@ -724,8 +716,9 @@ export const startCheckout = action({
     const priced = { price: evaluation.price };
 
     await ctx.runMutation(internal.billingAsaas.internalBeginCheckout, { organizationId: args.organizationId });
-    const trialValid = info.status === "trial" && info.trialEndsAt !== null && info.trialEndsAt > now;
-    const nextDueDate = firstDueDate(now, trialValid ? (info.trialEndsAt ?? undefined) : undefined);
+    // Decisão de 08/12 (Eric): cobrança IMEDIATA, também durante o teste (cartão ou fatura). O teste segue
+    // valendo até o pagamento confirmar (webhook relido) e aí vira o plano pago (`active`, período novo).
+    const nextDueDate = brazilDay(now);
     if (args.method === "card") {
       const card = await runAsaasCardCheckout(ctx, {
         organizationId: args.organizationId,
@@ -876,8 +869,8 @@ export const previewCheckout = query({
         ? CARD_CHECKOUT_OFF
         : cardRefusalFor({ organizationId: args.organizationId, quiet: org.billing?.quiet === true, asaasEnabled: isAsaasEnabled() });
     const methods = { card: cardRefusal === null, invoice: true };
-    const trialEndsAt = org.billing?.status === "trial" ? org.billing.trialEndsAt : undefined;
-    const firstChargeOn = args.now !== undefined ? firstDueDate(args.now, trialEndsAt) : null;
+    // Cobrança imediata (08/12): a 1ª cobrança é hoje, com ou sem teste.
+    const firstChargeOn = args.now !== undefined ? brazilDay(args.now) : null;
     const groupsAddon = args.groupsAddon === true;
     let changeKind: PlanChangeKind | undefined;
     let effectiveAt: number | undefined;
@@ -1230,57 +1223,16 @@ export const confirmCheckout = action({
 });
 
 /**
- * Remove o cartão cadastrado DURANTE o teste (nada foi cobrado): apaga a assinatura no Asaas, limpa o
- * plano pendente e a carência (`cardGraceUntil`); a org segue em `trial`. `settings:manage` + conta
- * com e-mail. Recusa se já houver pagamento (aguarde o processamento).
+ * Mantida só para bundles antigos do PWA (nunca remover função pública no mesmo deploy). Desde 08/12 a
+ * cobrança é imediata: não existe mais "cartão cadastrado no teste sem cobrança" para remover. Autoriza
+ * (`settings:manage` + conta com e-mail) e recusa, sem tocar no Asaas nem no banco.
  */
+export const CARD_REGISTRATION_GONE = "Para cancelar, use Cancelar assinatura ou peça reembolso em até 7 dias.";
 export const cancelCardRegistration = action({
   args: { organizationId: v.id("organizations") },
   returns: v.null(),
   handler: async (ctx, args): Promise<null> => {
-    if (!isAsaasEnabled()) throw new ConvexError(LIFECYCLE_OFF);
-    const info = await ctx.runQuery(internal.billingAsaas.internalCardRemovalContext, { organizationId: args.organizationId });
-    if (info.status !== "trial" || info.paymentMethod !== "card" || info.providerSubscriptionId === null) {
-      throw new ConvexError("Não há cartão cadastrado no teste para remover.");
-    }
-    await ctx.runMutation(internal.billingAsaas.internalBeginCheckout, { organizationId: args.organizationId });
-    // Lista ANTES do DELETE e guarda os ids: depois do DELETE as listas voltam VAZIAS (200, E2E 08/12), mas
-    // cada cobrança continua legível por id (`deleted:true`). Falhou a lista = falha fechado.
-    let before: Array<{ id: string; status?: string }>;
-    try {
-      before = await listSubscriptionPayments(info.providerSubscriptionId);
-    } catch {
-      throw new ConvexError("Não foi possível remover o cartão agora. Tente de novo em instantes.");
-    }
-    if (before.some((p) => isPaidStatus(p.status))) throw new ConvexError(PAYMENT_BEING_PROCESSED);
-    try {
-      await cancelAsaasSubscription(info.providerSubscriptionId);
-    } catch (e) {
-      if (!(e instanceof AsaasError && e.status === 404)) {
-        throw new ConvexError("Não foi possível remover o cartão agora. Tente de novo em instantes.");
-      }
-    }
-    // Corrida: o Asaas pode ter cobrado entre a checagem e o DELETE. Relê cada cobrança POR ID; pago (ou não
-    // deu para conferir) = não limpa nada, audit high e o Eric decide.
-    let paidAfter = false;
-    for (const p of before) {
-      try {
-        if (isPaidStatus((await getPayment(p.id)).status)) paidAfter = true;
-      } catch (e) {
-        if (!(e instanceof AsaasError && e.status === 404)) paidAfter = true;
-      }
-    }
-    if (paidAfter) {
-      await ctx.runMutation(internal.billingAsaas.internalAuditCardProblem, {
-        organizationId: args.organizationId,
-        reason: "cartão removido no teste, mas a assinatura tem pagamento (ou não deu para conferir): revisar à mão",
-      });
-      throw new ConvexError("Não conseguimos confirmar a remoção do cartão. Fale com a gente: contato@hnbcrm.com");
-    }
-    await ctx.runMutation(internal.billingAsaas.internalSaveCardRemoval, {
-      organizationId: args.organizationId,
-      subscriptionId: info.providerSubscriptionId,
-    });
-    return null;
+    await ctx.runQuery(internal.billingAsaas.internalCardRemovalContext, { organizationId: args.organizationId });
+    throw new ConvexError(CARD_REGISTRATION_GONE);
   },
 });

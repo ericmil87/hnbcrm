@@ -228,7 +228,7 @@ describe("internalOrgActivityReport", () => {
 
 // ── Cartão recorrente (PR 2): teste com cartão cadastrado e a carência `cardGraceUntil` (D2) ──
 
-describe("teste com cartão: carência de 3 dias (cardGraceUntil)", () => {
+describe("carência legada do cartão (cardGraceUntil: lida, sem escritor desde a cobrança imediata de 08/12)", () => {
   const grace = (endsAt: number): Billing => ({ plan: "profissional", status: "trial", trialEndsAt: endsAt, cardGraceUntil: endsAt + 3 * DAY, updatedAt: 1 });
 
   test("resolveEntitlements: teste vale até max(trialEndsAt, cardGraceUntil); sem carência nada muda", () => {
@@ -265,54 +265,6 @@ describe("teste com cartão: carência de 3 dias (cardGraceUntil)", () => {
     expect(n).toHaveLength(1);
     expect(n[0].body).toMatch(/primeira cobrança no cartão/);
     expect(n[0].body).not.toMatch(/modo só leitura/);
-  });
-
-  test("remover o cartão no teste: DELETE no Asaas, limpa assinatura/cartão/carência e segue em trial", async () => {
-    vi.stubEnv("ASAAS_API_KEY", "$aact_test_fake");
-    const calls: Array<{ method: string; path: string }> = [];
-    let paid = false;
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async (url: string, init: RequestInit) => {
-        const path = new URL(url).pathname.replace("/v3", "");
-        calls.push({ method: String(init.method), path });
-        const data = path.endsWith("/payments") ? { data: [{ id: "pay_fake", status: paid ? "CONFIRMED" : "PENDING" }] } : { deleted: true };
-        return new Response(JSON.stringify(data), { status: 200 });
-      })
-    );
-    try {
-      const id = await orgWith(grace(NOW + 10 * DAY), "remover");
-      const userId = await t.run(async (ctx) => {
-        const now = Date.now();
-        const u = await ctx.db.insert("users", { email: "dono@acme.com.br" });
-        await ctx.db.insert("teamMembers", { organizationId: id, userId: u, name: "Dono", role: "admin", type: "human", status: "active", createdAt: now, updatedAt: now });
-        await ctx.db.insert("orgSubscriptions", {
-          organizationId: id, billingProvider: "asaas", providerSubscriptionId: "sub_fake_card", providerCustomerId: "cus_fake", paymentMethod: "card",
-          pendingPlanChange: { plan: "profissional", at: now }, chargeCents: 49_700, paymentStatus: "pending", cardBrand: "VISA", cardLast4: "2220", createdAt: now, updatedAt: now,
-        });
-        return u;
-      });
-      // Com pagamento já feito: recusa (aguarde o processamento) e não apaga nada.
-      paid = true;
-      await expect(as(userId).action(api.billing.cancelCardRegistration, { organizationId: id })).rejects.toThrow(/sendo processado/);
-      expect(calls.some((c) => c.method === "DELETE")).toBe(false);
-      paid = false;
-      vi.setSystemTime(NOW + 61_000);
-      await as(userId).action(api.billing.cancelCardRegistration, { organizationId: id });
-      expect(calls.some((c) => c.method === "DELETE" && c.path === "/subscriptions/sub_fake_card")).toBe(true);
-      const org = await getOrg(id);
-      expect(org?.billing).toMatchObject({ status: "trial", trialEndsAt: NOW + 10 * DAY });
-      expect(org?.billing?.cardGraceUntil).toBeUndefined();
-      const sub = await t.run((ctx) => ctx.db.query("orgSubscriptions").withIndex("by_organization", (q) => q.eq("organizationId", id)).first());
-      expect(sub).toMatchObject({ lastProviderSubscriptionId: "sub_fake_card" });
-      for (const k of ["providerSubscriptionId", "paymentMethod", "pendingPlanChange", "cardBrand", "cardLast4", "chargeCents"] as const) expect(sub?.[k], k).toBeUndefined();
-      expect((await auditsOf(id)).some((a) => a.severity === "high" && a.metadata?.reason === "Cartão removido durante o teste (nada foi cobrado)")).toBe(true);
-      // Sem cartão: recusa clara.
-      vi.setSystemTime(NOW + 130_000);
-      await expect(as(userId).action(api.billing.cancelCardRegistration, { organizationId: id })).rejects.toThrow(/Não há cartão/);
-    } finally {
-      vi.unstubAllGlobals();
-    }
   });
 
   /** Org em teste com cartão vinculado + membros (admin, agente, admin sem e-mail). */
@@ -362,44 +314,18 @@ describe("teste com cartão: carência de 3 dias (cardGraceUntil)", () => {
     return calls;
   }
 
-  test("remover cartão: corrida (o Asaas cobrou entre a checagem e o DELETE) não limpa nada e audita high", async () => {
-    vi.stubEnv("ASAAS_API_KEY", "$aact_test_fake");
-    const calls = stubCardApi({ paidOnDelete: true });
-    try {
-      const s = await seedCardTrial("corrida");
-      await expect(as(s.admin.u).action(api.billing.cancelCardRegistration, { organizationId: s.id })).rejects.toThrow(/Não conseguimos confirmar a remoção/);
-      expect(calls.some((c) => c.method === "DELETE")).toBe(true);
-      // A lista pós-DELETE veio vazia: quem pegou o pagamento foi a releitura POR ID (guardado antes do DELETE).
-      expect(calls.some((c) => c.method === "GET" && c.path === "/payments/pay_fake")).toBe(true);
-      const sub = await t.run((ctx) => ctx.db.query("orgSubscriptions").withIndex("by_organization", (q) => q.eq("organizationId", s.id)).first());
-      expect(sub).toMatchObject({ providerSubscriptionId: "sub_fake_card", paymentMethod: "card" });
-      expect((await getOrg(s.id))?.billing?.cardGraceUntil).toBe(NOW + 13 * DAY);
-      expect((await auditsOf(s.id)).some((a) => a.severity === "high" && /revisar à mão/.test(a.description ?? ""))).toBe(true);
-    } finally {
-      vi.unstubAllGlobals();
-    }
-  });
-
-  test("remover cartão: a mutation revalida (assinatura trocada ou fora do teste = recusa sem limpar)", async () => {
-    const s = await seedCardTrial("revalida");
-    await expect(as(s.admin.u).mutation(internal.billingAsaas.internalSaveCardRemoval, { organizationId: s.id, subscriptionId: "sub_outra" })).rejects.toThrow(/não pode mais ser removido/);
-    await t.run(async (ctx) => {
-      const org = await ctx.db.get(s.id);
-      await ctx.db.patch(s.id, { billing: { ...org!.billing!, status: "active" } });
-    });
-    await expect(as(s.admin.u).mutation(internal.billingAsaas.internalSaveCardRemoval, { organizationId: s.id, subscriptionId: "sub_fake_card" })).rejects.toThrow(/não pode mais ser removido/);
-    const sub = await t.run((ctx) => ctx.db.query("orgSubscriptions").withIndex("by_organization", (q) => q.eq("organizationId", s.id)).first());
-    expect(sub?.providerSubscriptionId).toBe("sub_fake_card");
-  });
-
-  test("remover cartão: RBAC (agente e admin sem e-mail recusados, nada chega ao Asaas)", async () => {
+  test("cancelCardRegistration (só para bundle antigo): cobrança imediata desde 08/12, recusa sem tocar no Asaas nem no banco; RBAC antes", async () => {
     vi.stubEnv("ASAAS_API_KEY", "$aact_test_fake");
     const calls = stubCardApi({});
     try {
       const s = await seedCardTrial("rbac");
-      await expect(as(s.agent.u).action(api.billing.cancelCardRegistration, { organizationId: s.id })).rejects.toThrow();
+      await expect(as(s.admin.u).action(api.billing.cancelCardRegistration, { organizationId: s.id })).rejects.toThrow(/Para cancelar, use Cancelar assinatura ou peça reembolso em até 7 dias/);
+      await expect(as(s.agent.u).action(api.billing.cancelCardRegistration, { organizationId: s.id })).rejects.toThrow(/settings|permiss|Sem permiss|acesso/i);
       await expect(as(s.noEmail.u).action(api.billing.cancelCardRegistration, { organizationId: s.id })).rejects.toThrow();
       expect(calls).toHaveLength(0);
+      const sub = await t.run((ctx) => ctx.db.query("orgSubscriptions").withIndex("by_organization", (q) => q.eq("organizationId", s.id)).first());
+      expect(sub).toMatchObject({ providerSubscriptionId: "sub_fake_card", paymentMethod: "card" });
+      expect((await getOrg(s.id))?.billing?.cardGraceUntil).toBe(NOW + 13 * DAY);
     } finally {
       vi.unstubAllGlobals();
     }

@@ -14,9 +14,6 @@
 import type { PlanKey } from "./plans";
 import { brazilDay } from "./checkoutPricing";
 
-/** Carência do teste depois do vínculo do cartão (D2): o Asaas tenta o cartão no dia D e mais 1–2 dias. */
-export const CARD_GRACE_DAYS = 3;
-const DAY_MS = 24 * 60 * 60 * 1000;
 /** Validade do checkout no Asaas (10 a 1440 min). */
 export const CHECKOUT_MINUTES_TO_EXPIRE = 60;
 /**
@@ -155,12 +152,6 @@ export function matchSubscription(
   }
   if (opts.ownerOrgId !== null && opts.ownerOrgId !== opts.organizationId) return { ok: false, reason: "owned_elsewhere" };
   return { ok: true };
-}
-
-/** Carência gravada no vínculo: só se o teste ainda vale (`trialEndsAt` + 3 dias). */
-export function cardGraceFor(billing: { status?: string; trialEndsAt?: number } | null | undefined, now: number): number | undefined {
-  if (!billing || billing.status !== "trial" || billing.trialEndsAt === undefined || billing.trialEndsAt <= now) return undefined;
-  return billing.trialEndsAt + CARD_GRACE_DAYS * DAY_MS;
 }
 
 /** Próxima tentativa da cadeia de conciliação (ms a partir de agora), ou null quando acabou. */
