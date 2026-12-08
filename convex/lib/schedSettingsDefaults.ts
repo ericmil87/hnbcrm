@@ -38,6 +38,13 @@ export const DEFAULT_SMART_WEIGHTS: SchedSmartWeights = {
 
 export const DEFAULT_MIN_OFFER = 3;
 export const DEFAULT_MAX_AI_BOOKINGS_PER_CONTACT_PER_DAY = 2;
+/**
+ * Teto do que a IA marca SOZINHA por org no dia LOCAL (`ai.maxAiBookingsPerOrgPerDay`; conta `schedAppointments.aiAutoBooked`).
+ * Acima dele a marcação NÃO é recusada: nasce `pending_approval` (a equipe aprova). `0` = sem teto. Faixa aceita: 0..200
+ * (a leitura da porta tem teto duro `AI_DAILY_CAP_SCAN_MAX` = 2 × o maior teto; ver `schedConstants.ts`).
+ */
+export const DEFAULT_MAX_AI_BOOKINGS_PER_ORG_PER_DAY = 20;
+export const MAX_AI_BOOKINGS_PER_ORG_PER_DAY_LIMIT = 200;
 export const DEFAULT_REMINDER_DAY_BEFORE_AT_MIN = 600; // 10:00 locais
 
 export type ResolvedSchedSettings = {
@@ -58,6 +65,8 @@ export type ResolvedSchedSettings = {
     cancel: SchedAiCancelMode;
     firstVisitNeedsApproval: boolean;
     maxAiBookingsPerContactPerDay: number;
+    /** Teto do que a IA marca SOZINHA por org no dia local; `0` = sem teto. Acima dele, `pending_approval`. */
+    maxAiBookingsPerOrgPerDay: number;
     /** Aceite do "marca sozinha" (auditado); sem ele `book:"auto"` não vale. */
     autoAck: { by: Id<"teamMembers">; at: number } | undefined;
     /** Juiz de afirmação (D3, segunda camada do guard): ausente = ligado. */
@@ -114,6 +123,12 @@ export function resolveSchedSettings(
       firstVisitNeedsApproval: ai?.firstVisitNeedsApproval ?? true,
       maxAiBookingsPerContactPerDay:
         ai?.maxAiBookingsPerContactPerDay ?? DEFAULT_MAX_AI_BOOKINGS_PER_CONTACT_PER_DAY,
+      maxAiBookingsPerOrgPerDay: clampInt(
+        ai?.maxAiBookingsPerOrgPerDay,
+        0,
+        MAX_AI_BOOKINGS_PER_ORG_PER_DAY_LIMIT,
+        DEFAULT_MAX_AI_BOOKINGS_PER_ORG_PER_DAY,
+      ),
       autoAck: ai?.autoAck,
       claimJudge: ai?.claimJudge ?? true,
     },

@@ -36,6 +36,8 @@ export function notificationTargetPath(type: NotificationType | string, d: Notif
     // Agenda v2 (C1): abre a conversa de onde veio a confirmação.
     case "appointment_created":
     case "appointment_suggestion":
+    // Agenda v2: a IA marcou sozinha; abre a conversa em que o cliente escolheu o horário.
+    case "appointment_ai_booked":
       return conversation ?? "/app/calendario?pendencias=1";
     case "ai_followup_needs_human":
       return d.taskId ? `/app/tarefas?task=${d.taskId}` : (conversation ?? "/app/tarefas");

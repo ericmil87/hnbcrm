@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { renderWithRouter } from "@/test/render";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { AppointmentDetailView, type AppointmentDetailViewProps } from "./AppointmentDetailView";
@@ -22,7 +23,7 @@ const appointment = (over: Record<string, unknown> = {}) => ({
 
 function setup(over: Partial<AppointmentDetailViewProps> = {}, appt: Record<string, unknown> = {}) {
   const onAction = vi.fn();
-  render(
+  renderWithRouter(
     <AppointmentDetailView
       appointment={appointment(appt) as never}
       openConflicts={0}
@@ -38,6 +39,24 @@ function setup(over: Partial<AppointmentDetailViewProps> = {}, appt: Record<stri
   );
   return { onAction };
 }
+
+describe("AppointmentDetailView: sem lugar", () => {
+  it("recurso com allocated:false tira Confirmar/Chegou; alocado mantém", () => {
+    setup({}, { resources: [{ name: "Sala 1", allocated: false }] });
+    expect(screen.queryByRole("button", { name: "Confirmar" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Chegou" })).toBeNull();
+  });
+  it("alocado: oferece Confirmar", () => {
+    setup({}, { resources: [{ name: "Sala 1", allocated: true }] });
+    expect(screen.getByRole("button", { name: "Confirmar" })).toBeInTheDocument();
+  });
+  it("grupo com irmão sem lugar: sem Aprovar e com o aviso", () => {
+    setup({ partyNeedsResolve: true }, { status: "pending_approval" });
+    expect(screen.getByRole("link", { name: "Abrir pendências" })).toHaveAttribute("href", "/app/calendario?pendencias=1");
+    expect(screen.queryByRole("button", { name: "Aprovar" })).toBeNull();
+    expect(screen.getByText(/Resolva esse conflito na fila de pendências/)).toBeInTheDocument();
+  });
+});
 
 describe("AppointmentDetailView: Desfazer do que veio de uma confirmação no WhatsApp (C1)", () => {
   it("criado pela confirmação: mostra o aviso e 'Desfazer'; o clique chama o desfazer", async () => {

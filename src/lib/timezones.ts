@@ -24,6 +24,17 @@ export function timezoneLabel(value: string): string {
   return TIMEZONES.find((tz) => tz.value === value)?.label ?? value;
 }
 
+/** O `Intl` conhece o fuso (e é Região/Cidade ou UTC, a mesma regra do servidor)? */
+export function isValidTimezone(value: string | undefined | null): boolean {
+  if (!value) return false;
+  try {
+    const canonical = new Intl.DateTimeFormat("en-US", { timeZone: value }).resolvedOptions().timeZone;
+    return canonical === "UTC" || canonical.includes("/");
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Opções para um `Select`. Se o fuso salvo na organização não está na lista
  * (dado antigo), ele é mantido como opção para não ser trocado sem querer.

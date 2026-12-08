@@ -920,3 +920,17 @@ async function ghostAppt(): Promise<string> {
     return id as string;
   });
 }
+
+describe("redação do catálogo por nível", () => {
+  test("GET /services: priceCents só de view_all para cima; retorno confere com o validator", async () => {
+    await t.run((ctx) => ctx.db.patch(svc, { priceCents: 12_000 }));
+    expect("priceCents" in (await get("own", "/services")).json.services[0]).toBe(false);
+    for (const key of ["all", "edit", "manage"]) {
+      expect((await get(key, "/services")).json.services[0].priceCents, key).toBe(12_000);
+    }
+    const base = { organizationId: s.orgId, teamMemberId: s.viewOwn.memberId };
+    const own = await t.query(internal.schedulingRest.internalCatalog, base);
+    expect("priceCents" in own.services[0]).toBe(false);
+    assertMatchesReturns(own, R.internalCatalog);
+  });
+});

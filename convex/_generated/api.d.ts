@@ -395,6 +395,7 @@ import type * as onboardingSessions from "../onboardingSessions.js";
 import type * as onboardingSources from "../onboardingSources.js";
 import type * as openapiScheduling from "../openapiScheduling.js";
 import type * as openapiSpec from "../openapiSpec.js";
+import type * as opsAgendaTimezone from "../opsAgendaTimezone.js";
 import type * as opsAgentProfile from "../opsAgentProfile.js";
 import type * as opsAnonymous from "../opsAnonymous.js";
 import type * as opsAttendant from "../opsAttendant.js";
@@ -861,6 +862,7 @@ declare const fullApi: ApiFromModules<{
   onboardingSources: typeof onboardingSources;
   openapiScheduling: typeof openapiScheduling;
   openapiSpec: typeof openapiSpec;
+  opsAgendaTimezone: typeof opsAgendaTimezone;
   opsAgentProfile: typeof opsAgentProfile;
   opsAnonymous: typeof opsAnonymous;
   opsAttendant: typeof opsAttendant;

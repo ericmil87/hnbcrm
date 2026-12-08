@@ -6,7 +6,12 @@
  * "Marca sozinha" só vale com o ACEITE auditado no servidor (`updateSettings({ aiAutoAck: true })`):
  * a tela avisa, pede o aceite e não trava depois (filosofia do produto: avisar, não bloquear).
  */
-import { DEFAULT_SMART_WEIGHTS, type SchedSmartWeights } from "../../convex/lib/schedSettingsDefaults";
+import {
+  DEFAULT_MAX_AI_BOOKINGS_PER_ORG_PER_DAY,
+  DEFAULT_SMART_WEIGHTS,
+  MAX_AI_BOOKINGS_PER_ORG_PER_DAY_LIMIT,
+  type SchedSmartWeights,
+} from "../../convex/lib/schedSettingsDefaults";
 import type { SettingsView } from "../../convex/lib/schedViews";
 import { addLocalDays, type LocalDate } from "./agendaZone";
 import { parseIntField, type FormErrors } from "./agendaConfigForms";
@@ -31,6 +36,8 @@ export interface AutomationForm {
   cancel: AiCancelLevel;
   firstVisitNeedsApproval: boolean;
   maxAiBookingsPerContactPerDay: string;
+  /** Teto de marcações da IA na organização por dia (`ai.maxAiBookingsPerOrgPerDay`; 0 = sem teto). Acima dele, os pedidos aguardam aprovação. */
+  maxAiBookingsPerOrgPerDay: string;
   /** Conferir as respostas da IA contra a agenda (juiz de afirmação, `schedSettings.ai.claimJudge`; ausente no servidor = ligado). */
   claimJudge: boolean;
   humanConfirmMode: HumanConfirmMode;
@@ -67,6 +74,7 @@ export function automationFromSettings(s: SettingsView): AutomationForm | undefi
     cancel: s.ai.cancel,
     firstVisitNeedsApproval: s.ai.firstVisitNeedsApproval,
     maxAiBookingsPerContactPerDay: String(s.ai.maxAiBookingsPerContactPerDay),
+    maxAiBookingsPerOrgPerDay: String(s.ai.maxAiBookingsPerOrgPerDay),
     claimJudge: s.ai.claimJudge ?? true,
     humanConfirmMode: s.humanConfirm.mode,
     hasAck: s.ai.autoAck !== undefined,
@@ -90,7 +98,7 @@ export function weightsAreDefault(w: Record<WeightKey, string>): boolean {
   return WEIGHT_KEYS.every((k) => w[k].trim() === DEFAULT_WEIGHTS_FORM[k]);
 }
 
-export type AutomationErrorKey = "weights" | "minOffer" | "maxAiBookingsPerContactPerDay" | "ack";
+export type AutomationErrorKey = "weights" | "minOffer" | "maxAiBookingsPerContactPerDay" | "maxAiBookingsPerOrgPerDay" | "ack";
 
 export function automationErrors(f: AutomationForm): FormErrors<AutomationErrorKey> {
   const out: FormErrors<AutomationErrorKey> = {};
@@ -106,6 +114,10 @@ export function automationErrors(f: AutomationForm): FormErrors<AutomationErrorK
   const max = parseIntField(f.maxAiBookingsPerContactPerDay);
   if (max === undefined || !Number.isInteger(max) || max < 1 || max > 50) {
     out.maxAiBookingsPerContactPerDay = "O limite por cliente precisa ficar entre 1 e 50.";
+  }
+  const orgCap = parseIntField(f.maxAiBookingsPerOrgPerDay);
+  if (orgCap === undefined || !Number.isInteger(orgCap) || orgCap < 0 || orgCap > MAX_AI_BOOKINGS_PER_ORG_PER_DAY_LIMIT) {
+    out.maxAiBookingsPerOrgPerDay = `O teto do dia precisa ficar entre 0 (sem teto) e ${MAX_AI_BOOKINGS_PER_ORG_PER_DAY_LIMIT}.`;
   }
   if (needsAutoAck(f)) out.ack = "Confirme o aviso para a IA agir sozinha.";
   return out;
@@ -124,6 +136,7 @@ export interface AutomationPatch {
     cancel?: AiCancelLevel;
     firstVisitNeedsApproval?: boolean;
     maxAiBookingsPerContactPerDay?: number;
+    maxAiBookingsPerOrgPerDay?: number;
     claimJudge?: boolean;
   };
   humanConfirm?: { mode: HumanConfirmMode };
@@ -161,6 +174,9 @@ export function automationToPatch(f: AutomationForm, saved: AutomationForm): { p
   if (f.firstVisitNeedsApproval !== saved.firstVisitNeedsApproval) ai.firstVisitNeedsApproval = f.firstVisitNeedsApproval;
   if (f.maxAiBookingsPerContactPerDay.trim() !== saved.maxAiBookingsPerContactPerDay.trim()) {
     ai.maxAiBookingsPerContactPerDay = Number(f.maxAiBookingsPerContactPerDay);
+  }
+  if (f.maxAiBookingsPerOrgPerDay.trim() !== saved.maxAiBookingsPerOrgPerDay.trim()) {
+    ai.maxAiBookingsPerOrgPerDay = Number(f.maxAiBookingsPerOrgPerDay);
   }
   if (f.claimJudge !== saved.claimJudge) ai.claimJudge = f.claimJudge;
   if (Object.keys(ai).length > 0) patch.ai = ai;
@@ -233,6 +249,7 @@ export function defaultAutomationForm(): AutomationForm {
     cancel: "handoff",
     firstVisitNeedsApproval: true,
     maxAiBookingsPerContactPerDay: "2",
+    maxAiBookingsPerOrgPerDay: String(DEFAULT_MAX_AI_BOOKINGS_PER_ORG_PER_DAY),
     claimJudge: true,
     humanConfirmMode: "suggest",
     hasAck: false,

@@ -859,6 +859,8 @@ export async function bookOfferedTimeCore(
     resourceIds: offer.resourceIds as Id<"schedResources">[],
     idempotencyKey: key,
     auditMetadata,
+    // Rascunho aprovado por uma pessoa (modo sugestão): não é "a IA marcou sozinha" (teto e aviso ficam de fora).
+    humanApproved: args.approvedBy !== undefined,
     now,
   };
 
