@@ -4,6 +4,7 @@ import { internal } from "./_generated/api";
 import { Doc, Id } from "./_generated/dataModel";
 import { requireAuth } from "./lib/auth";
 import { createBoardWithStagesCore } from "./lib/boardOps";
+import { loadMemberScope, listScopedLeads } from "./lib/memberScopeDb";
 import { buildAuditDescription } from "./lib/auditDescription";
 import {
   CASCADE_WRITE_BUDGET,
@@ -84,8 +85,25 @@ export const getLeadCountsByBoard = query({
     v.object({ boardId: v.id("boards"), count: v.number(), capped: v.boolean() })
   ),
   handler: async (ctx, args) => {
-    await requireAuth(ctx, args.organizationId);
+    const me = await requireAuth(ctx, args.organizationId);
     const boards = (await loadOrgBoards(ctx, args.organizationId)).filter(isActiveBoard);
+    // Carteira por responsável: o restrito conta só os leads que ele lista (mesma fonte de
+    // `leads.getLeads`), com o mesmo teto; somar a org inteira vazaria o volume dos colegas.
+    const scope = await loadMemberScope(ctx, me);
+    if (!scope.all) {
+      return await Promise.all(
+        boards.map(async (board) => {
+          const leads = await listScopedLeads(ctx, scope, {
+            organizationId: args.organizationId,
+            boardId: board._id,
+            archived: false,
+            limit: LEAD_COUNT_CAP + 1,
+          });
+          const capped = leads.length > LEAD_COUNT_CAP;
+          return { boardId: board._id, count: capped ? LEAD_COUNT_CAP : leads.length, capped };
+        })
+      );
+    }
     return await Promise.all(
       boards.map(async (board) => {
         const leads = await ctx.db

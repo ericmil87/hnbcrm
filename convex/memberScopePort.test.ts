@@ -86,6 +86,10 @@ const TOUCHES: RegExp[] = [
   // Salas de grupo (nome, participantes, resumo, linha do tempo) e as publicações que as citam.
   /\.query\(\s*["'](?:groupChats|groupParticipants|groupTimeline|groupPosts|groupPostRuns)["']\s*\)/,
   /\bdb\.get\(\s*[\w.!?]*\.(?:groupChatId|groupPostId)\s*\)/,
+  // PR 2: leads, contatos e tarefas (e o que chega neles por id).
+  /\.query\(\s*["'](?:leads|contacts|tasks)["']\s*\)/,
+  /\bargs\.(?:leadIds?|contactIds?|taskIds?)\b/,
+  /\bdb\.get\(\s*[\w.!?]*\.(?:leadId|contactId|taskId)\s*\)/,
   // Tabelas-filhas da conversa lidas pelo índice dela.
   /\.withIndex\(\s*["']by_conversation\w*["']/,
 ];
@@ -217,9 +221,32 @@ const PORT_HELPERS: Record<string, { file: string; reason: string }> = {
   pauseHandler: { file: "groupPosts.ts", reason: "pausar publicação via authorizeGroupPost" },
   approvePendingHandler: { file: "groupPosts.ts", reason: "aprovar texto pendente via authorizeGroupPost" },
   rejectPendingHandler: { file: "groupPosts.ts", reason: "recusar texto pendente via authorizeGroupPost" },
+  confirmPendingActionCore: { file: "lib/copilotPendingActions.ts", reason: "confirmação de ação pendente: recarrega a carteira de quem confirma e reconfere lead/sala/número" },
+  restActorScope: { file: "lib/memberScopeRest.ts", reason: "escopo do ator REST via loadMemberScope" },
+  restActor: { file: "lib/calendarCore.ts", reason: "ator REST do calendário com loadMemberScope" },
+  enterRead: { file: "schedulingRest.ts", reason: "leitor REST da agenda com withMemberScope" },
+  internalSendMessageCore: { file: "conversations.ts", reason: "núcleo do envio REST/Telegram/Copiloto: assertConversationAccess + anexos" },
+  previewAudienceHandler: { file: "campaigns.ts", reason: "prévia de público (app e REST): só salas dos números do membro restrito" },
   listGroupsHandler: { file: "groupChats.ts", reason: "lista de salas via authorizeGroupsScoped (app e REST)" },
   getGroupHandler: { file: "groupChats.ts", reason: "detalhe da sala via authorizeGroupsScoped + canSeeGroupDoc" },
   setMonitoredHandler: { file: "groupChats.ts", reason: "acompanhar sala via authorizeGroupsScoped + assertGroupVisible" },
+  // PR 2: leads, contatos, tarefas e agenda.
+  scopedAppActor: { file: "lib/calendarCore.ts", reason: "ator do calendário no app com loadMemberScope; os cores filtram eventos/tarefas e conferem lead/contato/tarefa vinculados" },
+  getEventsHandler: { file: "calendar.ts", reason: "getEvents/getEventsWithMeta: scopedAppActor antes de listEventsCore/listTaskItemsCore" },
+  withMemberScope: { file: "lib/schedRead.ts", reason: "leitor da agenda na tela com loadMemberScope (restrito perde view_all; appointmentVisibility pela carteira)" },
+  readerIfOn: { file: "scheduling.ts", reason: "queries da agenda: resolveAgendaReader + withMemberScope" },
+  memberSeesAppointment: { file: "lib/schedRead.ts", reason: "mutations da agenda: loadMemberScope + appointmentVisibility (lead/conversa/contato do agendamento)" },
+  loadVisibleAppointment: { file: "schedulingMutations.ts", reason: "agendamento da org + memberSeesAppointment; invisível = 'Agendamento não encontrado'" },
+  assertEntitiesInScope: { file: "schedulingMutations.ts", reason: "marcar para contato/lead/conversa exige canSee*Id com o escopo do membro" },
+  bookAsStaff: { file: "schedulingMutations.ts", reason: "marcação da tela: assertEntitiesInOrg + assertEntitiesInScope antes do core" },
+  assertCommentTaskAccess: { file: "taskComments.ts", reason: "editar/apagar comentário: assertTaskAccess da tarefa do comentário" },
+  internalStartContext: { file: "startConversation.ts", reason: "query da checagem de número (app): startContextCore" },
+  internalStartContextForMember: { file: "startConversation.ts", reason: "idem, REST/MCP: startContextCore com o membro da chave" },
+  loadStartContext: { file: "startConversation.ts", reason: "action: só lê o contexto por internalStartContext/internalStartContextForMember" },
+  internalStartConversation: { file: "startConversation.ts", reason: "escrita de Nova conversa (app): startConversationCore" },
+  internalStartConversationForMember: { file: "startConversation.ts", reason: "idem, REST/MCP: startConversationCore com o membro da chave" },
+  runStartConversation: { file: "startConversation.ts", reason: "action de Nova conversa: loadStartContext + internalStartConversation/ForMember" },
+  addOptOutHandler: { file: "optOuts.ts", reason: "supressão por contactId (app e REST): canAccessContact; fora da carteira = 'Contato não encontrado'" },
 };
 
 /**
@@ -256,63 +283,36 @@ const EXEMPT: Record<string, string> = {
   "departments.ts:deleteDepartment": "settings:manage; só confere se alguma conversa ainda aponta para o setor",
   "units.ts:deleteUnit": "settings:manage; só confere se algum lead/conversa ainda aponta para a unidade",
   "groupChats.ts:setGroupsEnabled": "settings:manage; arquiva as salas do número ao desligar grupos",
-  "leads.ts:getLeadDeletionImpact": "leads:full (agent padrão: edit_own); devolve só contagens para o diálogo de exclusão",
   "notifications.ts:unreadCount": "avisos do PRÓPRIO membro, só contagem (o vazamento está no fan-out: ver notifications.ts:list)",
   "notifications.ts:unreadSummary": "avisos do PRÓPRIO membro, só contagens",
   "notifications.ts:unreadCountsByUser": "avisos do PRÓPRIO usuário por org, só contagens",
   "notifications.ts:markAllRead": "marca como lidos os avisos do PRÓPRIO membro; não devolve dado",
-  "schedulingMutations.ts:rescheduleAppointment": "assertEntitiesInOrg recebe só resourceIds; o ramo de conversationId do helper não roda",
-  "schedulingMutations.ts:reassignResources": "assertEntitiesInOrg recebe só resourceIds; o ramo de conversationId do helper não roda",
+  // PR 2
+  "boards.ts:getBoardDeletionImpact": "só papel admin/manager (veem a org inteira na carteira); devolve contagens",
+  "boards.ts:deleteBoard": "só papel admin/manager (veem a org inteira na carteira); não devolve dado",
+  "boards.ts:deleteStage": "só papel admin/manager; só confere se há lead na etapa para recusar",
+  "onboarding.ts:getOnboardingProgress": "computeShouldShowWizard só pergunta se a org tem algum lead/contato (e só para admin); devolve o progresso do PRÓPRIO membro",
+  "onboarding.ts:getOnboardingStatus": "settings:view; idem, o lead/contato só vira o boolean shouldShowWizard",
+  "onboarding.ts:initOnboardingProgress": "idem: 'a org tem lead/contato' vira só o wizardCompleted do registro do PRÓPRIO membro; devolve o id dele",
+  "onboarding.ts:applyFunnelTemplate": "settings:manage; o core só confere se o board padrão tem lead para decidir trocar; devolve boardId/mode",
+  "onboarding.ts:setupPipelineFromWizard": "só papel admin; só confere se a org tem algum lead para recusar",
+  "onboardingSessions.ts:applyOnboardingDraft": "settings:manage; mesmo core do funil (só confere se o board padrão tem lead); devolve o resumo da aplicação",
+  "onboardingSessions.ts:getEntryOverview": "orgs do próprio usuário; com settings:manage, 'tem algum lead' vira só o boolean configured",
+  "taskLabels.ts:updateLabel": "etiqueta é da org; renomear só reescreve o searchText derivado das tarefas que a usam; não devolve dado de tarefa",
+  "taskLabels.ts:deleteLabel": "tasks:edit_all (agent padrão: edit_own); tira a etiqueta das tarefas que a usam; não devolve dado de tarefa",
+  "taskProjects.ts:updateProject": "tasks:edit_all (agent padrão: edit_own); renomear só reescreve o searchText das tarefas do projeto; não devolve dado",
+  "taskProjects.ts:deleteProject": "tasks:edit_all (agent padrão: edit_own); estrutura do projeto: solta as tarefas do kanban; não devolve dado",
+  "taskProjects.ts:deleteColumn": "tasks:edit_all (agent padrão: edit_own); move as tarefas da coluna para a padrão; não devolve dado",
   "schedulingExceptions.ts:resolveConflict": "a porta da agenda revalida o conversationId GRAVADO no agendamento (só org); nada da conversa volta",
 };
 
 /** EXPÕE dado de conversa e ainda não passa pela porta. Lista de trabalho dos próximos PRs. */
 const PENDING_LATER_PR: Record<string, Pending> = {
-  "handoffs.ts:getHandoffs": { phase: PR2, reason: "lista de repasses da org com lead/contato/conversa (motivo, resumo) sem carteira" },
-  "handoffs.ts:getPendingHandoffCount": { phase: PR2, reason: "quem tem inbox:view_all (agent padrão: reply) conta os repasses pendentes da org" },
-  "handoffs.ts:getPendingHandoffForLead": { phase: PR2, reason: "repasse pendente (motivo, resumo) + conversationId principal de qualquer lead" },
-  "handoffs.ts:getPendingHandoffForConversation": { phase: PR2, reason: "recebe conversationId e devolve o repasse pendente (motivo, resumo) de conversa fora da carteira" },
-  "handoffs.ts:requestHandoff": { phase: PR2, reason: "cria repasse na conversa de qualquer lead da org" },
-  "handoffs.ts:acceptHandoff": { phase: PR2, reason: "aceitar atribui a conversa ao membro (entra na carteira pela regra 2) e devolve o conversationId" },
-  "handoffs.ts:rejectHandoff": { phase: PR2, reason: "devolve à IA com instrução a conversa de qualquer repasse da org" },
-  "contacts.ts:setContactRelation": { phase: PR2, reason: "porta por CONTATO: cancela repasses, descarta rascunho da IA e arquiva leads de conversas fora da carteira (a porta por conversa já tem gate)" },
-  "contacts.ts:bulkSetContactRelation": { phase: PR2, reason: "idem, em lote" },
-  "dashboard.ts:getDashboardSummary": { phase: PR2, reason: "atividades recentes da org (linha do tempo de leads) + contagem de repasses pendentes, para qualquer membro" },
-  "dashboard.ts:getDashboardStats": { phase: PR3, reason: "agregados da org (funil, desempenho por membro, repasses pendentes) para qualquer membro" },
-  "centralAnalytics.ts:getCentralDashboard": { phase: PR3, reason: "reports:view (agent padrão tem): agregados de conversas/transferências/repasses da org por unidade/setor/membro" },
-  "departments.ts:listDepartments": { phase: PR3, reason: "openCount por setor sobre a org inteira para qualquer membro; getInboxQueues já escopa a mesma contagem" },
-  "notifications.ts:list": { phase: PR3, reason: "sino devolve título/corpo com nome do contato e prévia; o fan-out (createNotification/inboxRepliers) não aplica a carteira" },
-  "campaigns.ts:previewAudience": { phase: PR3, reason: "campaigns:manage (agent padrão: view); lê mensagens das salas de qualquer número para montar o público" },
-  "copilot.ts:confirmPendingAction": { phase: PR3, reason: "confirma sendGroupMessage proposto pelo Copiloto em sala de qualquer número; ferramentas de leitura do Copiloto sem carteira" },
-  "schedulingMutations.ts:bookAppointment": { phase: PR3, reason: "aceita conversationId conferido só pela org: liga o agendamento (e o lead derivado) a conversa fora da carteira" },
-  "schedulingMutations.ts:previewBooking": { phase: PR3, reason: "idem, prévia (devolve o contexto montado a partir da conversa)" },
 };
 
 /** Internas que servem um membro, leem conversa/mensagem e ainda não passam pela porta. */
 const PENDING_INTERNAL_PR3: Record<string, string> = {
-  "conversations.ts:internalGetConversations": "REST GET /conversations: lista da org sem carteira",
-  "groupsInternal.ts:internalResolveGroupConversation": "REST: resolve a conversa da sala de qualquer número antes do envio em grupo",
-  "conversations.ts:internalGetMessages": "REST mensagens de qualquer conversa da org",
-  "conversations.ts:internalSendMessage": "REST envio em qualquer conversa da org",
-  "conversations.ts:internalCreateConversation": "REST cria/reabre conversa para qualquer lead",
-  "conversations.ts:internalReceiveMessage": "REST /receive grava inbound em qualquer conversa da org",
-  "conversations.ts:internalSendTemplate": "REST template em qualquer conversa da org",
-  "campaignsInternal.ts:internalPreviewAudience": "REST prévia de público (mensagens das salas de qualquer número)",
-  "contacts.ts:internalUpdateContact": "REST: tipo de contato via setContactRelationCore (repasses/rascunhos/leads de conversas fora da carteira)",
-  "copilot.ts:internalRunCopilotReadTool": "ferramentas de LEITURA do Copiloto (conversas, mensagens, repasses) sem carteira",
-  "copilot.ts:internalRunCopilotWriteTool": "ferramentas de escrita do Copiloto sobre conversas da org",
-  "copilot.ts:internalConfirmPendingAction": "confirmação (Telegram/HTTP) de ação pendente sobre conversa/sala de qualquer número",
-  "dashboard.ts:internalGetDashboardStats": "REST agregados da org",
-  "files.ts:internalSaveFile": "REST liga arquivo a qualquer messageId da org",
-  "groupsInternal.ts:internalListGroupMessages": "REST mensagens de sala de qualquer número (o irmão internalGetGroup já tem gate)",
-  "handoffs.ts:internalGetHandoffs": "REST repasses da org (fase PR2)",
-  "handoffs.ts:internalRequestHandoff": "REST cria repasse em qualquer lead (fase PR2)",
-  "handoffs.ts:internalAcceptHandoff": "REST aceita repasse de qualquer conversa (fase PR2)",
-  "handoffs.ts:internalRejectHandoff": "REST rejeita repasse de qualquer conversa (fase PR2)",
-  "schedulingMutations.ts:internalBookAppointment": "REST/MCP agendamento com conversationId conferido só pela org",
-  "schedulingMutations.ts:internalBookParty": "REST/MCP agendamento em grupo, idem",
-  "tasks.ts:internalGetTask": "REST tarefa com o follow-up da IA (conversationId, nota) de qualquer lead (fase PR2)",
-  "telegramReports.ts:internalBuildReportData": "relatório /hoje do Telegram montado sobre dados da org sem carteira",
+  // PR 2: leads, contatos, tarefas e agenda pela REST/MCP (ator = membro da API key).
 };
 
 /** Internas que casam o padrão mas não servem leitura a um membro. */
@@ -328,6 +328,11 @@ const INTERNAL_EXEMPT: Record<string, string> = {
   "schedulingMutations.ts:internalReassignResources": "idem",
   "schedulingRest.ts:internalResolveConflict": "mesmo caminho de resolveConflict (conversationId gravado no agendamento)",
   "telegramCopilot.ts:internalCreateSuggestion": "só insere pendingActions com o conversationId recebido; não lê conversa",
+  // PR 2: captura de lead (site/formulário/ingest), não leitura de carteira.
+  "hnbcrmLeads.ts:internalSubmitContactRequest": "formulário do site público (org interna); devolve só ok/erro de validação",
+  "hnbcrmLeads.ts:internalSubscribeNewsletter": "newsletter do site público (org interna); devolve só ok",
+  "inboundLeadWelcome.ts:internalApplyLeadAttribution": "REST /inbound/lead: primeiro toque no lead que a MESMA requisição acabou de criar; devolve boolean",
+  "metaMessaging.ts:internalContactHasMetaIdentity": "ingest /receive (Meta): boolean 'o contato tem identidade nesta conta'; nada do contato volta",
 };
 
 // ── Avaliação ─────────────────────────────────────────────────────────────────

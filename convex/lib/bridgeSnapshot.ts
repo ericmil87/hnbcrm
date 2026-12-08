@@ -54,6 +54,12 @@ export const bridgeConfigSnapshotValidator = v.object({
       document: v.optional(groupMediaModeValidator),
     })
   ),
+  /**
+   * Carteira por responsável: responsáveis do número (`channelConfigs.ownerMemberIds`). O
+   * roteamento decide por ele se vale ler a org (lib/leadChannel.ts). Opcional: job agendado antes
+   * deste campo chega sem ele e segue funcionando (sem sinal de carteira pelo número).
+   */
+  ownerMemberIds: v.optional(v.array(v.id("teamMembers"))),
 });
 
 export type BridgeConfigSnapshot = Infer<typeof bridgeConfigSnapshotValidator>;
@@ -67,6 +73,8 @@ export const inboundRouteChannelValidator = v.object({
   organizationId: v.id("organizations"),
   status: configStatusValidator,
   provider: v.union(v.literal("meta"), v.literal("bridge")),
+  /** Responsáveis do número (carteira). Ausente em jobs antigos = sem sinal pelo número. */
+  ownerMemberIds: v.optional(v.array(v.id("teamMembers"))),
 });
 
 export type InboundRouteChannel = Infer<typeof inboundRouteChannelValidator>;
@@ -82,6 +90,7 @@ type ConfigLike = {
   bridgeLid?: string;
   bridgePhone?: string;
   bridgeGroupMedia?: BridgeConfigSnapshot["bridgeGroupMedia"];
+  ownerMemberIds?: BridgeConfigSnapshot["ownerMemberIds"];
 };
 
 /** Monta o snapshot a partir do doc já lido — allowlist explícita de campos. */
@@ -102,15 +111,22 @@ export function buildBridgeConfigSnapshot(config: ConfigLike): BridgeConfigSnaps
   if (config.bridgeLid !== undefined) snapshot.bridgeLid = config.bridgeLid;
   if (config.bridgePhone !== undefined) snapshot.bridgePhone = config.bridgePhone;
   if (config.bridgeGroupMedia !== undefined) snapshot.bridgeGroupMedia = config.bridgeGroupMedia;
+  if (config.ownerMemberIds !== undefined && config.ownerMemberIds.length > 0) {
+    snapshot.ownerMemberIds = config.ownerMemberIds;
+  }
   return snapshot;
 }
 
 /** Recorte de roteamento (subconjunto do snapshot; serve também para Meta). */
 export function toInboundRouteChannel(config: ConfigLike): InboundRouteChannel {
-  return {
+  const channel: InboundRouteChannel = {
     _id: config._id,
     organizationId: config.organizationId,
     status: config.status,
     provider: config.provider === "bridge" ? "bridge" : "meta",
   };
+  if (config.ownerMemberIds !== undefined && config.ownerMemberIds.length > 0) {
+    channel.ownerMemberIds = config.ownerMemberIds;
+  }
+  return channel;
 }

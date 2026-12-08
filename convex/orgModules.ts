@@ -38,9 +38,8 @@ export const setOrgModules = mutation({
   args: {
     organizationId: v.id("organizations"),
     // Parcial: só as chaves informadas mudam.
-    // `memberScope` (Carteira por responsável) fica FORA de propósito: o resto do produto
-    // (Copiloto, REST, notificações) ganha o gate em PRs seguintes. Até lá só
-    // `internalSetMemberScope` liga/desliga; o argumento público entra no PR da UI.
+    // `memberScope` (Carteira por responsável): gate de plano, conta com e-mail e auditoria `high`
+    // ficam no core; aqui só a mesma exigência de ator humano do `internalSetMemberScope`.
     modules: v.object({
       units: v.optional(v.boolean()),
       departments: v.optional(v.boolean()),
@@ -50,6 +49,7 @@ export const setOrgModules = mutation({
       telegram: v.optional(v.boolean()),
       translation: v.optional(v.boolean()),
       scheduling: v.optional(v.boolean()),
+      memberScope: v.optional(v.boolean()),
     }),
   },
   returns: modulesReturn,
@@ -57,12 +57,15 @@ export const setOrgModules = mutation({
     const member = await requirePermission(ctx, args.organizationId, "settings", "manage");
     const org = await ctx.db.get(args.organizationId);
     if (!org) throw new Error("Organização não encontrada");
+    if (args.modules.memberScope !== undefined && (isMembershipRevoked(member) || member.type !== "human")) {
+      throw new ConvexError("Membro não encontrado nesta organização");
+    }
     return await setOrgModulesCore(ctx, { org, member, modules: args.modules });
   },
 });
 
 /**
- * Liga/desliga a Carteira por responsável (`memberScope`) enquanto a UI não existe.
+ * Liga/desliga a Carteira por responsável (`memberScope`) por ops (a tela usa `setOrgModules`).
  * `actorMemberId` = membro humano ativo da org com `settings:manage` (assina a auditoria);
  * ligar passa pelo gate de plano (igual a Setores) e exige conta com e-mail do ator, no core.
  * `dryRun` (padrão true) só devolve o antes/depois, sem escrever.

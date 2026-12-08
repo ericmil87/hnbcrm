@@ -12,6 +12,8 @@ import { buildAuditDescription } from "./auditDescription";
 import { scheduleWebhookEvent } from "./webhookDispatch";
 import { safeTimezone } from "./promptDateTime";
 import { hasPermission, type Permissions } from "./permissions";
+import { isOwnTask, type MemberScope } from "./memberScope";
+import { canSeeContactId, canSeeLeadId, canSeeTaskDoc, loadMemberScope } from "./memberScopeDb";
 import {
   EVENTS_APP_LIMIT,
   EVENTS_SCAN_CAP,
@@ -23,6 +25,7 @@ import {
   canViewAllEvents,
   canViewAnyEvent,
   canViewEvent,
+  canViewOwnEvent,
   clampLimit,
   dedupeIds,
   fail,
@@ -40,7 +43,11 @@ import {
 type EventDoc = Doc<"calendarEvents">;
 type Member = Doc<"teamMembers">;
 
-export type CalendarActor = { member: Member; permissions: Permissions };
+/**
+ * `scope` (Carteira por responsável): OPCIONAL e ausente = vê conforme `agenda` (comportamento de
+ * sempre). As funções públicas do app (`scopedAppActor`) e o ator REST/MCP (`restActor`) passam o escopo.
+ */
+export type CalendarActor = { member: Member; permissions: Permissions; scope?: MemberScope };
 
 /** Recorrência gravada pelo servidor: sem `lastGeneratedAt` do cliente e, na mensal, com a âncora do dia. */
 async function storedRecurrence(
@@ -76,6 +83,86 @@ export function appActor(member: Member): CalendarActor {
   return { member, permissions: memberPermissions(member) };
 }
 
+/** Ator do app com a Carteira por responsável (admin/gerente/IA e módulo desligado: sem leitura). */
+export async function scopedAppActor(ctx: QueryCtx | MutationCtx, member: Member): Promise<CalendarActor> {
+  return { ...appActor(member), scope: await loadMemberScope(ctx, member) };
+}
+
+function restrictedScope(actor: CalendarActor): Extract<MemberScope, { all: false }> | null {
+  return actor.scope && !actor.scope.all ? actor.scope : null;
+}
+
+function memoBool(cache: Map<string, Promise<boolean>>, key: string, load: () => Promise<boolean>): Promise<boolean> {
+  let hit = cache.get(key);
+  if (!hit) {
+    hit = load();
+    cache.set(key, hit);
+  }
+  return hit;
+}
+
+/**
+ * Visibilidade de eventos para UMA leitura. Sem escopo restrito: `canViewEvent` puro (sem leitura).
+ * Restrito: o caminho "próprio" (`canViewOwnEvent`) OU o lead (ou, sem lead, o contato) do evento na
+ * carteira, com memória por lead/contato. `leadVisible`/`contactVisible` servem também para zerar
+ * referências (título do lead, nome do contato) de evento próprio cujo lead não é da carteira.
+ */
+function eventVisibility(ctx: QueryCtx | MutationCtx, actor: CalendarActor) {
+  const scope = restrictedScope(actor);
+  const leads = new Map<string, Promise<boolean>>();
+  const contacts = new Map<string, Promise<boolean>>();
+  const leadVisible = (id: Id<"leads">) => (scope ? memoBool(leads, id, () => canSeeLeadId(ctx, scope, id)) : Promise.resolve(true));
+  const contactVisible = (id: Id<"contacts">) =>
+    scope ? memoBool(contacts, id, () => canSeeContactId(ctx, scope, id)) : Promise.resolve(true);
+  const sees = async (e: EventDoc): Promise<boolean> => {
+    if (!scope) return canViewEvent(actor.permissions, actor.member._id, e);
+    if (!canViewAnyEvent(actor.permissions)) return false;
+    if (canViewOwnEvent(actor.permissions, actor.member._id, e)) return true;
+    if (e.leadId) return await leadVisible(e.leadId);
+    if (e.contactId) return await contactVisible(e.contactId);
+    return false;
+  };
+  return { restricted: scope !== null, sees, leadVisible, contactVisible };
+}
+
+async function filterAsync<T>(rows: T[], keep: (row: T) => Promise<boolean>): Promise<T[]> {
+  const verdicts = await Promise.all(rows.map(keep));
+  return rows.filter((_, i) => verdicts[i]);
+}
+
+/** Restrito: referências de lead/contato fora da carteira saem do mapa (viram `null` na projeção). */
+async function dropForeignRefs(refs: RefMaps, vis: ReturnType<typeof eventVisibility>): Promise<RefMaps> {
+  if (!vis.restricted) return refs;
+  for (const id of [...refs.leads.keys()]) if (!(await vis.leadVisible(id as Id<"leads">))) refs.leads.delete(id);
+  for (const id of [...refs.contacts.keys()]) if (!(await vis.contactVisible(id as Id<"contacts">))) refs.contacts.delete(id);
+  return refs;
+}
+
+/**
+ * Mutations: evento que o membro restrito não vê responde como inexistente (antes do teste de edição,
+ * que diria "sem permissão" e confirmaria o id). Sem escopo: nada muda.
+ */
+async function assertEventVisible(ctx: MutationCtx, actor: CalendarActor, event: EventDoc): Promise<void> {
+  if (!restrictedScope(actor)) return;
+  if (!(await eventVisibility(ctx, actor).sees(event))) fail(EVENT_NOT_FOUND);
+}
+
+/** Restrito: vincular evento a lead/contato/tarefa exige vê-lo (mesma mensagem de um id inexistente). */
+async function assertRefsInScope(
+  ctx: MutationCtx,
+  actor: CalendarActor,
+  refs: { leadId?: Id<"leads">; contactId?: Id<"contacts">; taskId?: Id<"tasks"> },
+): Promise<void> {
+  const scope = restrictedScope(actor);
+  if (!scope) return;
+  if (refs.leadId && !(await canSeeLeadId(ctx, scope, refs.leadId))) fail("Lead não encontrado nesta organização");
+  if (refs.contactId && !(await canSeeContactId(ctx, scope, refs.contactId))) fail("Contato não encontrado nesta organização");
+  if (refs.taskId) {
+    const task = await ctx.db.get(refs.taskId);
+    if (!task || !(await canSeeTaskDoc(ctx, scope, task))) fail("Tarefa não encontrada nesta organização");
+  }
+}
+
 /**
  * Ator do REST/MCP: o `teamMemberId` da API key. A chave só alcança a própria
  * org e nunca age como membro removido; `permissions` (da chave) vence as do
@@ -91,7 +178,9 @@ export async function restActor(
   if (!member || member.organizationId !== organizationId || isMembershipRevoked(member)) {
     fail("Membro não encontrado");
   }
-  return { member, permissions: memberPermissions(member, permissions) };
+  // Carteira por responsável: o ator REST carrega o mesmo escopo do ator do app (admin/gerente/IA e
+  // módulo desligado = `all`, nada muda).
+  return { member, permissions: memberPermissions(member, permissions), scope: await loadMemberScope(ctx, member) };
 }
 
 function actorType(member: Member): "ai" | "human" {
@@ -251,6 +340,7 @@ export async function createEventCore(
   validateRecurrence(input.recurrence, input.startTime);
   const attendees = dedupeIds(input.attendees);
   await assertEventRefs(ctx, organizationId, { ...input, attendees });
+  await assertRefsInScope(ctx, actor, input);
 
   const now = Date.now();
   const eventId = await ctx.db.insert("calendarEvents", {
@@ -326,6 +416,7 @@ export async function updateEventCore(
   input: UpdateEventInput,
 ): Promise<void> {
   const event = assertEventInOrg(await ctx.db.get(eventId), actor.member.organizationId);
+  await assertEventVisible(ctx, actor, event);
   assertEditable(actor, event);
 
   const next: Record<string, any> = { ...input };
@@ -367,6 +458,7 @@ export async function updateEventCore(
     assignedTo: changes.assignedTo,
     attendees: (changes.attendees as Id<"teamMembers">[] | undefined)?.filter((id) => !existingAttendees.has(id)),
   });
+  await assertRefsInScope(ctx, actor, { leadId: changes.leadId, contactId: changes.contactId });
 
   if (changes.title || changes.description || changes.location || changes.notes) {
     changes.searchText = buildEventSearchText({
@@ -402,6 +494,7 @@ export async function rescheduleEventCore(
   newEndTime?: number,
 ): Promise<void> {
   const event = assertEventInOrg(await ctx.db.get(eventId), actor.member.organizationId);
+  await assertEventVisible(ctx, actor, event);
   assertEditable(actor, event);
   assertCanTransition(event.status, "reschedule");
 
@@ -489,6 +582,7 @@ export async function completeEventCore(
   eventId: Id<"calendarEvents">,
 ): Promise<void> {
   const event = assertEventInOrg(await ctx.db.get(eventId), actor.member.organizationId);
+  await assertEventVisible(ctx, actor, event);
   assertEditable(actor, event);
   assertCanTransition(event.status, "complete");
 
@@ -520,6 +614,7 @@ export async function cancelEventCore(
   eventId: Id<"calendarEvents">,
 ): Promise<void> {
   const event = assertEventInOrg(await ctx.db.get(eventId), actor.member.organizationId);
+  await assertEventVisible(ctx, actor, event);
   assertEditable(actor, event);
   assertCanTransition(event.status, "cancel");
 
@@ -553,6 +648,7 @@ export async function deleteEventCore(
   eventId: Id<"calendarEvents">,
 ): Promise<{ deleted: number; preserved: number }> {
   const event = assertEventInOrg(await ctx.db.get(eventId), actor.member.organizationId);
+  await assertEventVisible(ctx, actor, event);
   assertEditable(actor, event);
 
   // 1) Planeja sem escrever.
@@ -723,6 +819,14 @@ export async function listEventsCore(
   const organizationId = actor.member.organizationId;
   const limit = clampLimit(args.limit, EVENTS_APP_LIMIT, EVENTS_APP_LIMIT);
   const cursor = parseEventCursor(args.cursor);
+  const vis = eventVisibility(ctx, actor);
+  // Carteira: filtro por lead/contato fora da carteira = vazio (como `getEventsByLead`).
+  if (
+    vis.restricted &&
+    ((args.leadId && !(await vis.leadVisible(args.leadId))) || (args.contactId && !(await vis.contactVisible(args.contactId))))
+  ) {
+    return { events: [], nextCursor: null, hasMore: false, truncated: false };
+  }
   const byRelation = args.leadId !== undefined || args.contactId !== undefined;
   const afterCursor = (e: EventKey) =>
     !cursor || e.startTime > cursor.start || (e.startTime === cursor.start && e._creationTime > cursor.ct);
@@ -785,7 +889,7 @@ export async function listEventsCore(
     candidates = candidates.filter((e) => compareKeys(e, h) <= 0);
   }
 
-  const matches = candidates.filter((e) => {
+  const inRange = (e: EventDoc) => {
     if (e.organizationId !== organizationId) return false;
     if (e.endTime < args.startDate || e.startTime > args.endDate) return false;
     if (!afterCursor(e)) return false;
@@ -794,8 +898,13 @@ export async function listEventsCore(
     if (args.status && e.status !== args.status) return false;
     if (args.leadId && e.leadId !== args.leadId) return false;
     if (args.contactId && e.contactId !== args.contactId) return false;
-    return canViewEvent(actor.permissions, actor.member._id, e);
-  });
+    return true;
+  };
+  // Restrito: mesmo teto/horizonte/cursor da leitura de sempre (`view_own` já filtrava depois do
+  // índice); só a decisão de visibilidade passa pela porta da carteira.
+  const matches = vis.restricted
+    ? await filterAsync(candidates.filter(inRange), vis.sees)
+    : candidates.filter((e) => inRange(e) && canViewEvent(actor.permissions, actor.member._id, e));
 
   let page = matches;
   let hasMore = false;
@@ -812,11 +921,14 @@ export async function listEventsCore(
   }
   const truncated = capped || matches.length > limit;
 
-  const refs = await loadRefs(ctx, organizationId, {
-    members: page.map((e) => e.assignedTo),
-    leads: page.map((e) => e.leadId),
-    contacts: page.map((e) => e.contactId),
-  });
+  const refs = await dropForeignRefs(
+    await loadRefs(ctx, organizationId, {
+      members: page.map((e) => e.assignedTo),
+      leads: page.map((e) => e.leadId),
+      contacts: page.map((e) => e.contactId),
+    }),
+    vis,
+  );
   const events = page.map((event) => ({
     ...event,
     _source: "event" as const,
@@ -848,15 +960,22 @@ export async function listTaskItemsCore(
     .take(EVENTS_SCAN_CAP + 1);
   const truncated = rows.length > EVENTS_SCAN_CAP;
   const seeAll = hasPermission(actor.permissions, "tasks", "view_all");
+  // Carteira: o membro restrito vê só as PRÓPRIAS (responsável principal/secundário ou criador),
+  // qualquer que seja o nível de `tasks` — a mesma regra da lista global de Tarefas.
+  const scope = restrictedScope(actor);
   const tasks = rows.slice(0, EVENTS_SCAN_CAP).filter((t) => {
     if (args.assignedTo && t.assignedTo !== args.assignedTo) return false;
+    if (scope) return isOwnTask(scope, t);
     return seeAll || t.assignedTo === actor.member._id || t.createdBy === actor.member._id;
   });
-  const refs = await loadRefs(ctx, organizationId, {
-    members: tasks.map((t) => t.assignedTo),
-    leads: tasks.map((t) => t.leadId),
-    contacts: tasks.map((t) => t.contactId),
-  });
+  const refs = await dropForeignRefs(
+    await loadRefs(ctx, organizationId, {
+      members: tasks.map((t) => t.assignedTo),
+      leads: tasks.map((t) => t.leadId),
+      contacts: tasks.map((t) => t.contactId),
+    }),
+    eventVisibility(ctx, actor),
+  );
   const items = tasks.map((task) => ({
     ...task,
     _source: "task" as const,
@@ -877,13 +996,17 @@ export async function getEventCore(
   event: EventDoc | null,
 ): Promise<(Record<string, any> & { attendeesResolved: any[] | null }) | null> {
   if (!event || event.organizationId !== actor.member.organizationId) return null;
-  if (!canViewEvent(actor.permissions, actor.member._id, event)) return null;
+  const vis = eventVisibility(ctx, actor);
+  if (!(await vis.sees(event))) return null;
   const attendeeIds = event.attendees ?? [];
-  const refs = await loadRefs(ctx, event.organizationId, {
-    members: [event.assignedTo, event.createdBy, ...attendeeIds],
-    leads: [event.leadId],
-    contacts: [event.contactId],
-  });
+  const refs = await dropForeignRefs(
+    await loadRefs(ctx, event.organizationId, {
+      members: [event.assignedTo, event.createdBy, ...attendeeIds],
+      leads: [event.leadId],
+      contacts: [event.contactId],
+    }),
+    vis,
+  );
   const attendees = attendeeIds
     .map((id) => refs.members.get(id))
     .filter((m): m is MemberRef => m !== undefined);
@@ -902,8 +1025,11 @@ export async function listEventsByRelationCore(
   actor: CalendarActor,
   events: EventDoc[],
 ): Promise<Record<string, any>[]> {
-  const visible = events.filter(
-    (e) => e.organizationId === actor.member.organizationId && canViewEvent(actor.permissions, actor.member._id, e),
+  // Conjunto COMPLETO do lead/contato (já conferido na carteira por quem chama): sem corte depois de `take`.
+  const vis = eventVisibility(ctx, actor);
+  const visible = await filterAsync(
+    events.filter((e) => e.organizationId === actor.member.organizationId),
+    vis.sees,
   );
   const refs = await loadRefs(ctx, actor.member.organizationId, {
     members: visible.map((e) => e.assignedTo),

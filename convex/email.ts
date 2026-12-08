@@ -6,6 +6,10 @@ import { buildTemplate } from "./emailTemplates";
 import { appUrl } from "./lib/appUrl";
 import { isDeliverableEmail, maskEmailForLog, normalizeEmail } from "./lib/emailAddress";
 import { isMembershipRevoked } from "./lib/auth";
+import { loadMemberScope } from "./lib/memberScopeDb";
+import { notificationVisibility } from "./lib/notify";
+import { modulesOf } from "./lib/orgModules";
+import { seesWholeOrg } from "./lib/memberScope";
 import { cronsDisabled } from "./lib/cronGuard";
 import { shouldDeliver } from "./lib/notificationPolicy";
 import { loadMemberPrefs, orgDefaultsOf } from "./lib/notificationPrefs";
@@ -87,9 +91,22 @@ export const dispatchNotification = internalMutation({
   handler: async (ctx, args) => {
     if (args.onlyIfUnread) {
       let pending = false;
+      // Carteira por responsável: o assunto do aviso pode ter saído da carteira entre o aviso e o
+      // e-mail (número trocou de responsável) — como push e Telegram, reconfere na entrega.
+      let visible: ReturnType<typeof notificationVisibility> | null | undefined;
       for (const id of args.onlyIfUnread.slice(0, 50)) {
         const n = await ctx.db.get(id);
         if (n && !n.readAt && n.memberId === args.recipientMemberId) {
+          if (visible === undefined) {
+            const recipient = await ctx.db.get(args.recipientMemberId);
+            if (recipient && recipient.organizationId === args.organizationId) {
+              const scope = await loadMemberScope(ctx, recipient);
+              visible = scope.all ? null : notificationVisibility(ctx, scope, recipient);
+            } else {
+              visible = null;
+            }
+          }
+          if (visible && !(await visible(n))) continue;
           pending = true;
           break;
         }
@@ -289,7 +306,12 @@ export const internalSendOrgDigest = internalMutation({
       .collect();
 
     // Só quem tem conta vinculada recebe (mesmo gate do dispatch).
-    const recipients = members.filter((m) => m.userId && m.email && !isMembershipRevoked(m));
+    // Carteira por responsável: o digest traz contagens da org inteira, então o restrito não o recebe
+    // (fail-closed; o doc da org já está lido, sem leitura extra). Módulo desligado: igual a antes.
+    const scopeOn = modulesOf(org).memberScope;
+    const recipients = members.filter(
+      (m) => m.userId && m.email && !isMembershipRevoked(m) && (!scopeOn || seesWholeOrg(m))
+    );
     if (recipients.length === 0) return null;
 
     // Contagens por RANGE de índice (perf Convex I/O, fase 1): antes lia os

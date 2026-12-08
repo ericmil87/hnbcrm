@@ -22,8 +22,11 @@ import {
   canSeeConversation,
   conversationVerdictWithoutLead,
   seesWholeOrg,
+  canSeeLeadDirect,
+  isOwnTask,
   type MemberScope,
   type ScopeConversation,
+  type ScopeLead,
 } from "./memberScope";
 
 type ReadCtx = { db: QueryCtx["db"] };
@@ -282,4 +285,214 @@ export async function assertAttachmentsInScope(
     }
     if (!ok) throw new ConvexError("Anexo inválido para esta organização");
   }
+}
+
+// ── Leads, contatos e tarefas (PR 2) ─────────────────────────────────────────
+
+export const LEAD_NOT_FOUND = "Lead não encontrado";
+export const CONTACT_NOT_FOUND = "Contato não encontrado";
+export const TASK_NOT_FOUND = "Task not found";
+
+const LEAD_CONVERSATIONS_CAP = 10;
+const CONTACT_LEADS_CAP = 50;
+/** Leads lidos por número para montar a lista de CONTATOS do membro restrito. */
+export const SCOPED_CONTACTS_LEAD_CAP = 500;
+
+type LeadForScope = ScopeLead & Pick<Doc<"leads">, "_id">;
+
+/**
+ * Lead na carteira? Regra direta (atribuído a ele / número dele) e, só quando ela nega, a conversa:
+ * lead sem número cuja conversa está num número dele ou atribuída a ele (Central).
+ */
+export async function canSeeLeadDoc(ctx: ReadCtx, scope: MemberScope, lead: LeadForScope): Promise<boolean> {
+  if (scope.all || canSeeLeadDirect(scope, lead)) return true;
+  const conversations = await ctx.db
+    .query("conversations")
+    .withIndex("by_lead", (q) => q.eq("leadId", lead._id))
+    .take(LEAD_CONVERSATIONS_CAP);
+  // O lead não é dele (regra direta negou): só número/atribuição da CONVERSA contam aqui.
+  return conversations.some((c) => conversationVerdictWithoutLead(scope, { ...c, leadId: undefined }) === true);
+}
+
+export async function canAccessLead(ctx: ReadCtx, member: ScopeMember, lead: LeadForScope): Promise<boolean> {
+  return await canSeeLeadDoc(ctx, await loadMemberScope(ctx, member), lead);
+}
+
+export async function assertLeadAccess(ctx: ReadCtx, member: ScopeMember, lead: LeadForScope): Promise<void> {
+  if (!(await canAccessLead(ctx, member, lead))) throw new ConvexError(LEAD_NOT_FOUND);
+}
+
+export async function assertLeadVisible(ctx: ReadCtx, scope: MemberScope, lead: LeadForScope): Promise<void> {
+  if (!(await canSeeLeadDoc(ctx, scope, lead))) throw new ConvexError(LEAD_NOT_FOUND);
+}
+
+/** Id de lead: inexistente = `false` para o restrito. */
+export async function canSeeLeadId(ctx: ReadCtx, scope: MemberScope, leadId: Id<"leads">): Promise<boolean> {
+  if (scope.all) return true;
+  const lead = await ctx.db.get(leadId);
+  return !!lead && (await canSeeLeadDoc(ctx, scope, lead));
+}
+
+/** Filtra leads de um conjunto COMPLETO (ex.: os de um contato). Lista do restrito: `listScopedLeads`. */
+export async function filterVisibleLeads<L extends LeadForScope>(ctx: ReadCtx, scope: MemberScope, leads: L[]): Promise<L[]> {
+  if (scope.all) return leads;
+  const verdicts = await Promise.all(leads.map((l) => canSeeLeadDoc(ctx, scope, l)));
+  return leads.filter((_, i) => verdicts[i]);
+}
+
+/**
+ * Leads do membro RESTRITO, por índice: um range por número de que é responsável
+ * (`by_organization_and_channel_config_and_board_and_archived`) + os atribuídos a ele
+ * (`by_organization_and_assigned`). `archived`: false = só ativos, true = só arquivados,
+ * "any" = os dois. O corte de arquivados sai do índice (com ou sem `boardId`) na fonte por número;
+ * na fonte "atribuídos" é conferido em memória. Devolve sem ordenar; até `limit` por fonte.
+ * Fica de fora da LISTA o lead sem número e sem dono que só entra pela conversa (por id ele abre).
+ */
+export async function listScopedLeads(
+  ctx: ReadCtx,
+  scope: Extract<MemberScope, { all: false }>,
+  opts: {
+    organizationId: Id<"organizations">;
+    boardId?: Id<"boards">;
+    archived: boolean | "any";
+    limit: number;
+  },
+): Promise<Doc<"leads">[]> {
+  const { organizationId, boardId, archived, limit } = opts;
+  const matches = (l: Doc<"leads">) =>
+    l.organizationId === organizationId &&
+    (!boardId || l.boardId === boardId) &&
+    (archived === "any" || (archived ? !!l.archivedAt : !l.archivedAt));
+  const byChannel = Promise.all(
+    ([...scope.ownedChannelIds] as Id<"channelConfigs">[]).map((channelConfigId) =>
+      boardId
+        ? ctx.db
+            .query("leads")
+            .withIndex("by_organization_and_channel_config_and_board_and_archived", (q) => {
+              const onBoard = q.eq("organizationId", organizationId).eq("channelConfigId", channelConfigId).eq("boardId", boardId);
+              if (archived === "any") return onBoard;
+              return archived ? onBoard.gt("archivedAt", undefined) : onBoard.eq("archivedAt", undefined);
+            })
+            .order("desc")
+            .take(limit)
+        : // Sem funil: o corte de arquivados sai do índice (arquivado não ocupa vaga) e, entre os
+          // ativos, a ordem é a de criação (mais recentes primeiro).
+          ctx.db
+            .query("leads")
+            .withIndex("by_organization_and_channel_config_and_archived", (q) => {
+              const base = q.eq("organizationId", organizationId).eq("channelConfigId", channelConfigId);
+              if (archived === "any") return base;
+              return archived ? base.gt("archivedAt", undefined) : base.eq("archivedAt", undefined);
+            })
+            .order("desc")
+            .take(limit),
+    ),
+  );
+  const byAssigned = ctx.db
+    .query("leads")
+    .withIndex("by_organization_and_assigned", (q) =>
+      q.eq("organizationId", organizationId).eq("assignedTo", scope.memberId),
+    )
+    .order("desc")
+    .take(limit);
+  const [channelRows, assignedRows] = await Promise.all([byChannel, byAssigned]);
+  const seen = new Set<string>();
+  const out: Doc<"leads">[] = [];
+  for (const l of [...channelRows.flat(), ...assignedRows]) {
+    if (seen.has(l._id) || !matches(l)) continue;
+    seen.add(l._id);
+    out.push(l);
+  }
+  return out;
+}
+
+type ContactForScope = Pick<Doc<"contacts">, "_id" | "organizationId" | "createdByMemberId">;
+
+/** Contato na carteira? Criado por ele, ou com ao menos um lead na carteira. */
+export async function canSeeContactDoc(ctx: ReadCtx, scope: MemberScope, contact: ContactForScope): Promise<boolean> {
+  if (scope.all) return true;
+  if (contact.createdByMemberId !== undefined && contact.createdByMemberId === scope.memberId) return true;
+  const leads = await ctx.db
+    .query("leads")
+    .withIndex("by_contact", (q) => q.eq("contactId", contact._id))
+    .order("desc")
+    .take(CONTACT_LEADS_CAP);
+  const inOrg = leads.filter((l) => l.organizationId === contact.organizationId);
+  if (inOrg.some((l) => canSeeLeadDirect(scope, l))) return true;
+  for (const l of inOrg) {
+    if (await canSeeLeadDoc(ctx, scope, l)) return true;
+  }
+  return false;
+}
+
+export async function canAccessContact(ctx: ReadCtx, member: ScopeMember, contact: ContactForScope): Promise<boolean> {
+  return await canSeeContactDoc(ctx, await loadMemberScope(ctx, member), contact);
+}
+
+export async function assertContactAccess(ctx: ReadCtx, member: ScopeMember, contact: ContactForScope): Promise<void> {
+  if (!(await canAccessContact(ctx, member, contact))) throw new ConvexError(CONTACT_NOT_FOUND);
+}
+
+export async function canSeeContactId(ctx: ReadCtx, scope: MemberScope, contactId: Id<"contacts">): Promise<boolean> {
+  if (scope.all) return true;
+  const contact = await ctx.db.get(contactId);
+  return !!contact && (await canSeeContactDoc(ctx, scope, contact));
+}
+
+/**
+ * Ids dos contatos do membro RESTRITO, derivados dos leads dele (por índice): até
+ * `SCOPED_CONTACTS_LEAD_CAP` leads por número + os atribuídos a ele. Contato criado por ele sem
+ * lead não entra aqui (abre por id e pela busca).
+ */
+export async function listScopedContactIds(
+  ctx: ReadCtx,
+  scope: Extract<MemberScope, { all: false }>,
+  organizationId: Id<"organizations">,
+): Promise<Id<"contacts">[]> {
+  const leads = await listScopedLeads(ctx, scope, { organizationId, archived: "any", limit: SCOPED_CONTACTS_LEAD_CAP });
+  const ids = new Set<Id<"contacts">>();
+  for (const l of leads) if (l.contactId) ids.add(l.contactId);
+  return [...ids];
+}
+
+type TaskForScope = Pick<Doc<"tasks">, "assignedTo" | "assigneeIds" | "createdBy" | "leadId" | "contactId">;
+
+/** Tarefa na carteira? Dele (responsável/criador), ou de um lead/contato da carteira. */
+export async function canSeeTaskDoc(ctx: ReadCtx, scope: MemberScope, task: TaskForScope): Promise<boolean> {
+  if (scope.all || isOwnTask(scope, task)) return true;
+  if (task.leadId) return await canSeeLeadId(ctx, scope, task.leadId);
+  if (task.contactId) return await canSeeContactId(ctx, scope, task.contactId);
+  return false;
+}
+
+export async function canAccessTask(ctx: ReadCtx, member: ScopeMember, task: TaskForScope): Promise<boolean> {
+  return await canSeeTaskDoc(ctx, await loadMemberScope(ctx, member), task);
+}
+
+export async function assertTaskAccess(ctx: ReadCtx, member: ScopeMember, task: TaskForScope): Promise<void> {
+  // Mesmo erro (e mesmo tipo) da tarefa inexistente nas funções de tarefa: não confirma que o id existe.
+  if (!(await canAccessTask(ctx, member, task))) throw new Error(TASK_NOT_FOUND);
+}
+
+export const CONTACT_SHARED_ERROR =
+  "Este contato também é atendido por outro responsável. Peça a um administrador para mudar o tipo do contato.";
+
+/**
+ * Ações que mexem em TODOS os leads do contato (tipo do contato: arquiva/restaura leads, cancela
+ * repasses e follow-ups). O membro restrito só as faz quando todos os leads do contato são da
+ * carteira dele; senão a marcação dele arquivaria o lead de um colega. Quem vê tudo: sem leitura.
+ */
+export async function contactWhollyInScope(
+  ctx: ReadCtx,
+  scope: MemberScope,
+  contact: Pick<Doc<"contacts">, "_id" | "organizationId">,
+): Promise<boolean> {
+  if (scope.all) return true;
+  const leads = await ctx.db
+    .query("leads")
+    .withIndex("by_contact", (q) => q.eq("contactId", contact._id))
+    .take(51);
+  if (leads.length > 50) return false;
+  const own = leads.filter((l) => l.organizationId === contact.organizationId);
+  return (await filterVisibleLeads(ctx, scope, own)).length === own.length;
 }

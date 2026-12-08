@@ -698,6 +698,15 @@ export const setChannelOwners = mutation({
       severity: "high",
       createdAt: now,
     });
+    // Número entrou na carteira de alguém: carimba os leads legados das conversas DESTE número
+    // (o ops só escreve com o módulo ligado; desligado ele sai sem ler conversas).
+    if (next.length > 0) {
+      await ctx.scheduler.runAfter(0, internal.opsMemberScope.internalBackfillLeadChannel, {
+        organizationId: config.organizationId,
+        channelConfigId: args.channelConfigId,
+        dryRun: false,
+      });
+    }
     return null;
   },
 });

@@ -12,6 +12,8 @@ import { modulesOf } from "./orgModules";
 import { resolvePermissions, type Permissions, type Role } from "./permissions";
 import type { CleanupReason } from "./telegramCore";
 import { discardChatPromptForOrg } from "./telegramDrafts";
+import type { MemberScope } from "./memberScope";
+import { loadMemberScope } from "./memberScopeDb";
 
 export type RevokeReason = CleanupReason | "relinked";
 
@@ -132,6 +134,8 @@ export type TelegramViewer = {
    * `inbox:reply`) is `own`; admin/manager defaults are `org`.
    */
   scope: { leads: "org" | "own"; inbox: "org" | "own" };
+  /** Carteira por responsável do membro (carregada uma vez): `all` = vê tudo, sem leitura extra. */
+  memberScope: MemberScope;
 };
 
 // Levels that mean "the whole org". `edit_own`/`reply` rank above `view_all` in the
@@ -163,5 +167,6 @@ export async function resolveTelegramViewer(
   const org = await ctx.db.get(link.organizationId);
   if (!org || !modulesOf(org).telegram) return { ok: false, reason: "module_off" };
   const perms = resolvePermissions(member.role as Role, member.permissions as Permissions | undefined);
-  return { ok: true, viewer: { link, member, org, perms, scope: scopeOf(perms) } };
+  const memberScope = await loadMemberScope(ctx, member, org);
+  return { ok: true, viewer: { link, member, org, perms, scope: scopeOf(perms), memberScope } };
 }

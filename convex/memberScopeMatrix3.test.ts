@@ -357,18 +357,25 @@ describe("autorizadores internos com a identidade do membro", () => {
     await cancelPendingJobs(t);
   });
 
-  test("startConversation.internalStartConversation: número alheio recusado; reabrir conversa de A pelo número de B recusado sem rastro; A inicia", async () => {
+  test("startConversation.internalStartConversation: número alheio recusado; pelo número de B nasce lead e conversa de B sem tocar a de A; A inicia", async () => {
     const s = await seedMatrix(t);
     const start = (w: Who, ss: Seed, channelConfigId: Id<"channelConfigs">) =>
       asMember(t, w).mutation(internal.startConversation.internalStartConversation, { organizationId: ss.organizationId, channelConfigId, contactId: ss.tA.contactId });
 
     await expectRefused(start(s.B, s, s.chA));
 
+    // Etapa 2 (lead por número): B pelo número DELE não reabre a conversa de A; ganha lead e
+    // conversa próprios, e a conversa de A fica intocada.
     const before = await snapshot(t, [s.tA.conversationId]);
-    const leads0 = await t.run(async (ctx) => (await ctx.db.query("leads").collect()).length);
-    await expect(start(s.B, s, s.chB)).rejects.toThrow(START_HIDDEN_CONVERSATION_ERROR);
-    expect(await snapshot(t, [s.tA.conversationId])).toEqual(before);
-    expect(await t.run(async (ctx) => (await ctx.db.query("leads").collect()).length)).toBe(leads0);
+    const own = await passesGate(start(s.B, s, s.chB));
+    expect(own.ok, JSON.stringify(own)).toBe(true);
+    const ownValue = (own as { value: { conversationId: string; leadId: string } }).value;
+    expect(ownValue.conversationId).not.toBe(s.tA.conversationId);
+    expect(ownValue.leadId).not.toBe(s.tA.leadId);
+    const after = await snapshot(t, [s.tA.conversationId]);
+    expect(after.conversations).toEqual(before.conversations);
+    expect(after.messages).toEqual(before.messages);
+    expect(after.runtime).toEqual(before.runtime);
 
     const r = await passesGate(start(s.A, s, s.chA));
     expect(r.ok && (r.value as { conversationId: string }).conversationId, JSON.stringify(r)).toBe(s.tA.conversationId);

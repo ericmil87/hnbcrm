@@ -5,9 +5,11 @@
  * já autorizou o `member` (settings:manage); ligar a tradução exige conta com
  * e-mail AQUI (porta crítica, como os toggles de IA).
  */
+import { seesWholeOrg } from "./memberScope";
 import { ConvexError } from "convex/values";
 import type { Doc } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
+import { internal } from "../_generated/api";
 import { requireAccountWithEmail } from "./auth";
 import { MODULE_LABELS, modulesOf, type OrgModules } from "./orgModules";
 import { PLANS } from "./plans";
@@ -23,7 +25,7 @@ export type OrgModulesPatch = {
   telegram?: boolean;
   translation?: boolean;
   scheduling?: boolean;
-  /** Carteira por responsável (lib/memberScope.ts). Hoje só pelo `orgModules.internalSetMemberScope`. */
+  /** Carteira por responsável (lib/memberScope.ts). Liga/desliga por `orgModules.setOrgModules` (Configurações) e `internalSetMemberScope`. */
   memberScope?: boolean;
 };
 
@@ -61,6 +63,12 @@ export async function setOrgModulesCore(
   }
   // Carteira por responsável: muda QUEM vê os dados dos clientes. Ligar exige conta com e-mail
   // e o mesmo gate de plano de Setores (só na transição desligado → ligado; desligar nunca recusa).
+  // Quem liga ou desliga não pode ser alguém que a carteira restringe: um `agent` com
+  // `settings:manage` explícito desligaria o módulo e passaria a ver a org inteira (mesma regra
+  // de `channelConfigs.setChannelOwners`). Só na mudança de valor: reenviar o valor atual passa.
+  if (modules.memberScope !== undefined && modules.memberScope !== before.memberScope && !seesWholeOrg(member)) {
+    throw new ConvexError("Só administradores e gerentes ligam ou desligam a Carteira por responsável.");
+  }
   if (modules.memberScope === true && !before.memberScope) {
     await requireAccountWithEmail(ctx, member.userId);
     const entitlements = resolveEntitlements(org, Date.now());
@@ -108,6 +116,14 @@ export async function setOrgModulesCore(
       }
     }
     metaToggle = { action: after.metaMessaging ? "reenabled" : "disabled", configIds: touched };
+  }
+  // Carteira por responsável ligada: carimba o número nos leads legados a partir das conversas
+  // (ops paginado, re-agenda por cursor; ver opsMemberScope.ts).
+  if (!before.memberScope && after.memberScope) {
+    await ctx.scheduler.runAfter(0, internal.opsMemberScope.internalBackfillLeadChannel, {
+      organizationId: org._id,
+      dryRun: false,
+    });
   }
   await ctx.db.insert("auditLogs", {
     organizationId: org._id,

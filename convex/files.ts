@@ -18,7 +18,18 @@ import { IMAGE_HEADER_BYTES, readImageSize, sanitizeImageSize } from "./lib/imag
 import { checkUploadQuota } from "./lib/fileQuotas";
 import { deleteBlobIfUnreferenced } from "./lib/fileRefs";
 import { Doc, Id } from "./_generated/dataModel";
-import { canSeeConversationDoc, loadMemberScope } from "./lib/memberScopeDb";
+import { ConvexError } from "convex/values";
+import {
+  canSeeConversationDoc,
+  canSeeConversationId,
+  canSeeContactId,
+  canSeeLeadDoc,
+  canAccessLead,
+  loadMemberScope,
+  CONTACT_NOT_FOUND,
+  LEAD_NOT_FOUND,
+  MESSAGE_NOT_FOUND,
+} from "./lib/memberScopeDb";
 import type { MemberScope } from "./lib/memberScope";
 
 /**
@@ -26,7 +37,7 @@ import type { MemberScope } from "./lib/memberScope";
  *  - anexo de mensagem (`messageId`): só se vê a conversa da mensagem;
  *  - enviado por ele mesmo (`uploadedBy`, ex.: anexo no composer antes de a mensagem existir,
  *    mídia de campanha/publicação que ele subiu): vê;
- *  - documento do lead (`leadId`): só com o lead atribuído a ele (o escopo de leads vem depois);
+ *  - documento do lead (`leadId`): só com o lead na carteira dele (`canSeeLeadDoc`);
  *  - foto de membro da equipe (`teamMemberId`): vê (não é dado de cliente);
  *  - qualquer outro (foto de contato/grupo/conta, arquivo de importação, mídia recebida ainda
  *    sem mensagem, flyer da agenda): não vê (fail-closed).
@@ -44,7 +55,7 @@ async function scopeAllowsFile(ctx: QueryCtx, scope: MemberScope, file: Doc<"fil
   if (file.uploadedBy !== undefined && file.uploadedBy === scope.memberId) return true;
   if (file.leadId) {
     const lead = await ctx.db.get(file.leadId);
-    return !!lead && lead.organizationId === file.organizationId && lead.assignedTo === scope.memberId;
+    return !!lead && lead.organizationId === file.organizationId && (await canSeeLeadDoc(ctx, scope, lead));
   }
   if (file.fileType === "member_avatar" && file.teamMemberId) return true;
   return false;
@@ -109,6 +120,39 @@ export const saveFile = mutation({
   handler: async (ctx, args) => {
     // Auth
     const userMember = await requirePermission(ctx, args.organizationId, "leads", "edit_own");
+
+    // Carteira por responsável: o vínculo (lead, mensagem, contato) tem de estar na carteira do
+    // membro restrito, senão ele grudaria um arquivo num registro de outra carteira. Quem vê tudo
+    // segue sem leitura a mais.
+    const scope = await loadMemberScope(ctx, userMember);
+    if (!scope.all) {
+      if (args.leadId) {
+        const lead = await ctx.db.get(args.leadId);
+        if (!lead || lead.organizationId !== args.organizationId || !(await canSeeLeadDoc(ctx, scope, lead))) {
+          throw new ConvexError(LEAD_NOT_FOUND);
+        }
+      }
+      if (args.messageId) {
+        const message = await ctx.db.get(args.messageId);
+        if (
+          !message ||
+          message.organizationId !== args.organizationId ||
+          !(await canSeeConversationId(ctx, scope, message.conversationId))
+        ) {
+          throw new ConvexError(MESSAGE_NOT_FOUND);
+        }
+      }
+      if (args.contactId && !(await canSeeContactId(ctx, scope, args.contactId))) {
+        throw new ConvexError(CONTACT_NOT_FOUND);
+      }
+      // Um blob que já tem linha em `files` não é um upload novo: registrá-lo de novo daria ao
+      // membro restrito (como `uploadedBy`) a URL do arquivo de outra carteira.
+      const reused = await ctx.db
+        .query("files")
+        .withIndex("by_storage_id", (q) => q.eq("storageId", args.storageId))
+        .first();
+      if (reused) throw new ConvexError("Arquivo inválido. Envie o arquivo novamente.");
+    }
 
     // Validate file
     validateFileUpload({
@@ -211,6 +255,10 @@ export const deleteFile = mutation({
 
     // Auth: Requires edit permission
     const userMember = await requirePermission(ctx, file.organizationId, "leads", "edit_own");
+    // Carteira por responsável: arquivo que ele não vê = o mesmo "não encontrado".
+    if (!(await scopeAllowsFile(ctx, await loadMemberScope(ctx, userMember), file))) {
+      throw new Error("Arquivo não encontrado");
+    }
 
     // Delete from storage — só quando nenhuma outra linha de `files` compartilha
     // o blob (mensagem encaminhada duplica a linha, não o blob).
@@ -275,7 +323,9 @@ export const getLeadDocuments = query({
     if (!lead) return [];
 
     // Auth
-    await requireAuth(ctx, lead.organizationId);
+    const me = await requireAuth(ctx, lead.organizationId);
+    // Carteira por responsável: fora da carteira = o mesmo `[]` do lead inexistente.
+    if (!(await canAccessLead(ctx, me, lead))) return [];
 
     // Get lead documents
     const documents = await ctx.db
@@ -406,6 +456,38 @@ export const internalSaveFile = internalMutation({
   },
   returns: v.id("files"),
   handler: async (ctx, args) => {
+    // Carteira por responsável (mesmas regras do `saveFile` público): o vínculo precisa estar na
+    // carteira do membro da chave. IA, admin, gerente e módulo desligado: sem leitura a mais.
+    const actor = await ctx.db.get(args.teamMemberId);
+    if (!actor || actor.organizationId !== args.organizationId) throw new Error("Team member not found");
+    const scope = await loadMemberScope(ctx, actor);
+    if (!scope.all) {
+      if (args.leadId) {
+        const lead = await ctx.db.get(args.leadId);
+        if (!lead || lead.organizationId !== args.organizationId || !(await canSeeLeadDoc(ctx, scope, lead))) {
+          throw new ConvexError(LEAD_NOT_FOUND);
+        }
+      }
+      if (args.messageId) {
+        const message = await ctx.db.get(args.messageId);
+        if (
+          !message ||
+          message.organizationId !== args.organizationId ||
+          !(await canSeeConversationId(ctx, scope, message.conversationId))
+        ) {
+          throw new ConvexError(MESSAGE_NOT_FOUND);
+        }
+      }
+      if (args.contactId && !(await canSeeContactId(ctx, scope, args.contactId))) {
+        throw new ConvexError(CONTACT_NOT_FOUND);
+      }
+      const reused = await ctx.db
+        .query("files")
+        .withIndex("by_storage_id", (q) => q.eq("storageId", args.storageId))
+        .first();
+      if (reused) throw new ConvexError("Arquivo inválido. Envie o arquivo novamente.");
+    }
+
     // Validate file
     validateFileUpload({
       mimeType: args.mimeType,
@@ -463,12 +545,20 @@ export const internalGetFileUrl = internalQuery({
   args: {
     fileId: v.id("files"),
     organizationId: v.id("organizations"),
+    // Carteira por responsável: o membro da chave de API. Ausente = sem escopo (uso do sistema).
+    actorMemberId: v.optional(v.id("teamMembers")),
   },
   returns: v.union(v.string(), v.null()),
   handler: async (ctx, args) => {
     const file = await ctx.db.get(args.fileId);
     if (!file || file.organizationId !== args.organizationId) {
       return null;
+    }
+    if (args.actorMemberId) {
+      const actor = await ctx.db.get(args.actorMemberId);
+      if (!actor || actor.organizationId !== args.organizationId) return null;
+      // Fora da carteira = mesmo `null` de outra org (como o `getFileUrl` público).
+      if (!(await scopeAllowsFile(ctx, await loadMemberScope(ctx, actor), file))) return null;
     }
 
     const url = await ctx.storage.getUrl(file.storageId);
@@ -486,6 +576,12 @@ export const internalDeleteFile = internalMutation({
   handler: async (ctx, args) => {
     const file = await ctx.db.get(args.fileId);
     if (!file || file.organizationId !== args.organizationId) {
+      throw new Error("Arquivo não encontrado");
+    }
+    // Carteira por responsável (como o `deleteFile` público): arquivo que ele não vê = "não encontrado".
+    const actor = await ctx.db.get(args.teamMemberId);
+    if (!actor || actor.organizationId !== args.organizationId) throw new Error("Arquivo não encontrado");
+    if (!(await scopeAllowsFile(ctx, await loadMemberScope(ctx, actor), file))) {
       throw new Error("Arquivo não encontrado");
     }
 

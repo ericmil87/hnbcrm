@@ -6,6 +6,8 @@ import { slotValidator } from "./lib/schedViews";
 import { assertModule } from "./lib/orgModules";
 import { completeLegacyPermissions, hasPermission, resolvePermissions, type Permissions, type Role } from "./lib/permissions";
 import { permissionsValidator } from "./schema";
+import { canSeeContactId, canSeeConversationId, canSeeLeadId, loadMemberScope } from "./lib/memberScopeDb";
+import { memberSeesAppointment } from "./lib/schedRead";
 import {
   type BookFailure,
   type BookResult,
@@ -171,6 +173,40 @@ async function loadAppointmentInOrg(
   return a;
 }
 
+/**
+ * Carteira por responsável (só as mutations PÚBLICAS; as `internal*` não mudam): o membro restrito só
+ * age sobre agendamento que ele vê (próprio ou de lead/conversa/contato da carteira). Invisível = a
+ * MESMA resposta de inexistente/de outra org.
+ */
+async function loadVisibleAppointment(
+  ctx: MutationCtx,
+  member: Doc<"teamMembers">,
+  organizationId: Id<"organizations">,
+  appointmentId: Id<"schedAppointments">
+): Promise<Doc<"schedAppointments">> {
+  const a = await loadAppointmentInOrg(ctx, organizationId, appointmentId);
+  if (!(await memberSeesAppointment(ctx, member, a))) throw new ConvexError("Agendamento não encontrado");
+  return a;
+}
+
+/** Carteira: marcar para lead/contato/conversa exige vê-los (mesmas mensagens de `assertEntitiesInOrg`). */
+async function assertEntitiesInScope(
+  ctx: MutationCtx,
+  member: Doc<"teamMembers">,
+  ids: { contactId?: Id<"contacts">; leadId?: Id<"leads">; conversationId?: Id<"conversations"> }
+): Promise<void> {
+  const scope = await loadMemberScope(ctx, member);
+  if (scope.all) return;
+  if (ids.contactId && !(await canSeeContactId(ctx, scope, ids.contactId))) throw new ConvexError("Contato não encontrado");
+  if (ids.leadId && !(await canSeeLeadId(ctx, scope, ids.leadId))) throw new ConvexError("Lead não encontrado");
+  if (ids.conversationId && !(await canSeeConversationId(ctx, scope, ids.conversationId))) throw new ConvexError("Conversa não encontrada");
+}
+
+function humanMember(actor: SchedActor): Doc<"teamMembers"> {
+  if (actor.type !== "human") throw new ConvexError("Ator inesperado.");
+  return actor.member;
+}
+
 /** Entrada comum das mutations públicas: permissão primeiro, depois o módulo, depois o relógio. */
 async function enter(ctx: MutationCtx, organizationId: Id<"organizations">): Promise<{ actor: SchedActor; now: number }> {
   const member = await requirePermission(ctx, organizationId, "agenda", "edit");
@@ -256,6 +292,7 @@ async function bookAsStaff(
     ...rest,
     resourceIds: [...(args.resourceIds ?? []), ...(companions ?? []).flatMap((c) => c.resourceIds ?? [])],
   });
+  await assertEntitiesInScope(ctx, humanMember(actor), rest);
   const base = { ...rest, actor, origin: "staff" as const, mode, now };
   if (companions && companions.length > 0) return bookPartyCore(ctx, { ...base, companions });
   return bookAppointmentCore(ctx, base);
@@ -294,6 +331,7 @@ export const previewBooking = mutation({
     const { rescheduleAppointmentId, ...rest } = args;
     if (rescheduleAppointmentId) {
       const { actor, now } = await enter(ctx, args.organizationId);
+      await loadVisibleAppointment(ctx, humanMember(actor), args.organizationId, rescheduleAppointmentId);
       return flatten(
         await previewRescheduleAs(ctx, actor, now, { organizationId: args.organizationId, appointmentId: rescheduleAppointmentId, serviceId: args.serviceId, startTime: args.startTime, resourceIds: args.resourceIds, allowResourceFallback: args.allowResourceFallback, force: args.force })
       );
@@ -330,7 +368,7 @@ export const rescheduleAppointment = mutation({
   returns: rescheduleReturnValidator,
   handler: async (ctx, args) => {
     const { actor, now } = await enter(ctx, args.organizationId);
-    const appointment = await loadAppointmentInOrg(ctx, args.organizationId, args.appointmentId);
+    const appointment = await loadVisibleAppointment(ctx, humanMember(actor), args.organizationId, args.appointmentId);
     await assertEntitiesInOrg(ctx, args.organizationId, { resourceIds: args.resourceIds });
     const result = committed(
       await rescheduleAppointmentCore(ctx, { appointment, actor, startTime: args.startTime, resourceIds: args.resourceIds, allowResourceFallback: args.allowResourceFallback, force: args.force, idempotencyKey: args.idempotencyKey, now })
@@ -350,7 +388,7 @@ export const cancelAppointment = mutation({
   returns: v.null(),
   handler: async (ctx, args) => {
     const { actor, now } = await enter(ctx, args.organizationId);
-    const appointment = await loadAppointmentInOrg(ctx, args.organizationId, args.appointmentId);
+    const appointment = await loadVisibleAppointment(ctx, humanMember(actor), args.organizationId, args.appointmentId);
     await cancelAppointmentCore(ctx, { appointment, actor, byClass: args.cancelledBy ?? "staff", reason: args.reason, now });
     return null;
   },
@@ -373,6 +411,13 @@ export const undoBooking = mutation({
   handler: async (ctx, args) => {
     const member = await requirePermission(ctx, args.organizationId, "agenda", "view_own");
     await assertModule(ctx, args.organizationId, "scheduling");
+    // Carteira: todo id precisa ser visível ao membro (inexistente/de outra org segue a regra do core).
+    for (const id of args.appointmentIds) {
+      const a = await ctx.db.get(id);
+      if (a && a.organizationId === args.organizationId && !(await memberSeesAppointment(ctx, member, a))) {
+        throw new ConvexError("Agendamento não encontrado");
+      }
+    }
     return await undoBookingCore(ctx, { organizationId: args.organizationId, appointmentIds: args.appointmentIds, actor: { type: "human", member, via: "app" }, now: Date.now() });
   },
 });
@@ -382,7 +427,7 @@ export const setAppointmentStatus = mutation({
   returns: v.null(),
   handler: async (ctx, args) => {
     const { actor, now } = await enter(ctx, args.organizationId);
-    const appointment = await loadAppointmentInOrg(ctx, args.organizationId, args.appointmentId);
+    const appointment = await loadVisibleAppointment(ctx, humanMember(actor), args.organizationId, args.appointmentId);
     await setAppointmentStatusCore(ctx, { appointment, actor, to: args.to, now });
     return null;
   },
@@ -393,7 +438,7 @@ export const undoAppointmentStatus = mutation({
   returns: undoReturnValidator,
   handler: async (ctx, args) => {
     const { actor, now } = await enter(ctx, args.organizationId);
-    const appointment = await loadAppointmentInOrg(ctx, args.organizationId, args.appointmentId);
+    const appointment = await loadVisibleAppointment(ctx, humanMember(actor), args.organizationId, args.appointmentId);
     const result = await undoAppointmentStatusCore(ctx, { appointment, actor, now });
     if (!result.ok) throwRules(result);
     return { restoredTo: result.restoredTo };
@@ -411,7 +456,7 @@ export const reassignResources = mutation({
   returns: v.null(),
   handler: async (ctx, args) => {
     const { actor, now } = await enter(ctx, args.organizationId);
-    const appointment = await loadAppointmentInOrg(ctx, args.organizationId, args.appointmentId);
+    const appointment = await loadVisibleAppointment(ctx, humanMember(actor), args.organizationId, args.appointmentId);
     await assertEntitiesInOrg(ctx, args.organizationId, { resourceIds: args.resourceIds });
     committed(await changeResourceCore(ctx, { appointment, actor, resourceIds: args.resourceIds, force: args.force, now }));
     return null;
@@ -449,13 +494,21 @@ export const internalBookAppointment = internalMutation({
   handler: async (ctx, args) => {
     const { actor: actorArg, rescheduleAppointmentId, ...rest } = args;
     const { actor, now } = await enterInternal(ctx, args.organizationId, actorArg);
+    // Carteira por responsável (REST/MCP, ator humano restrito): mesmas checagens do `bookAsStaff`.
+    // IA, sistema, admin/gerente e módulo desligado: sem leitura nova.
+    const scopedMember = actor.type === "system" ? null : actor.member;
     if (rescheduleAppointmentId) {
       if (args.mode !== "preview") throw new ConvexError("Para remarcar de fato, use internalRescheduleAppointment.");
+      if (scopedMember) await loadVisibleAppointment(ctx, scopedMember, args.organizationId, rescheduleAppointmentId);
       return flatten(
         await previewRescheduleAs(ctx, actor, now, { organizationId: args.organizationId, appointmentId: rescheduleAppointmentId, serviceId: args.serviceId, startTime: args.startTime, resourceIds: args.resourceIds, allowResourceFallback: args.allowResourceFallback, force: args.force })
       );
     }
     await assertEntitiesInOrg(ctx, args.organizationId, rest);
+    if (scopedMember) {
+      await assertEntitiesInScope(ctx, scopedMember, rest);
+      if (rest.rescheduleOfId) await loadVisibleAppointment(ctx, scopedMember, args.organizationId, rest.rescheduleOfId);
+    }
     if (rest.rescheduleOfId) await loadAppointmentInOrg(ctx, args.organizationId, rest.rescheduleOfId);
     const conversationId = rest.conversationId ?? (actor.type === "ai" ? actor.conversationId : undefined);
     if (actor.type === "ai" && conversationId !== actor.conversationId) throw new ConvexError("Conversa diferente da conversa do ator de IA.");
@@ -568,6 +621,7 @@ export const internalBookParty = internalMutation({
       ...rest,
       resourceIds: [...(args.resourceIds ?? []), ...companions.flatMap((c) => c.resourceIds ?? [])],
     });
+    if (actor.type !== "system") await assertEntitiesInScope(ctx, actor.member, rest);
     const result = await bookPartyCore(ctx, { ...rest, companions, actor, now });
     if (!result.ok) return { ok: false, appointmentIds: [], duplicate: false, violations: result.violations, alternatives: result.alternatives };
     return { ok: true, appointmentIds: result.appointmentIds, duplicate: result.duplicate, violations: [], alternatives: [] };

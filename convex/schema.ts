@@ -1078,6 +1078,9 @@ const applicationTables = {
   // Contacts
   contacts: defineTable({
     organizationId: v.id("organizations"),
+    // Carteira por responsável: membro que criou o contato à mão (para ele enxergar o próprio
+    // contato antes de existir lead). Ausente em contatos criados pelo ingest/importação.
+    createdByMemberId: v.optional(v.id("teamMembers")),
     firstName: v.optional(v.string()),
     lastName: v.optional(v.string()),
     email: v.optional(v.string()),
@@ -1214,6 +1217,10 @@ const applicationTables = {
     boardId: v.id("boards"),
     stageId: v.id("stages"),
     assignedTo: v.optional(v.id("teamMembers")),
+    // Carteira por responsável (módulo `memberScope`): número pelo qual o lead é atendido. Decide a
+    // carteira SEM tocar em `assignedTo` (que é o interruptor da IA: `lead_de_humano`). Só é gravado
+    // com o módulo ligado, pela porta `lib/leadChannel.ts`; ausente = lead sem número (manual, site).
+    channelConfigId: v.optional(v.id("channelConfigs")),
     value: v.number(),
     currency: v.string(),
     priority: v.union(v.literal("low"), v.literal("medium"), v.literal("high"), v.literal("urgent")),
@@ -1284,6 +1291,10 @@ const applicationTables = {
     .index("by_handoff_status", ["handoffState.status"])
     .index("by_last_activity", ["lastActivityAt"])
     // Contagem de leads ATIVOS por board (seletor do Kanban) sem ler arquivados.
+    // Carteira por responsável: leads do número (lista do membro restrito por índice).
+    .index("by_organization_and_channel_config_and_board_and_archived", ["organizationId", "channelConfigId", "boardId", "archivedAt"])
+    // Carteira por responsável: leads do número sem recorte de funil (seletores, painel).
+    .index("by_organization_and_channel_config_and_archived", ["organizationId", "channelConfigId", "archivedAt"])
     .index("by_organization_and_board_and_archived", ["organizationId", "boardId", "archivedAt"]),
 
   // Channel configurations (per-org connections to external messaging providers)
