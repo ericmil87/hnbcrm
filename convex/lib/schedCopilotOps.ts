@@ -1098,6 +1098,7 @@ async function previewApprove(ctx: MutationCtx, args: Record<string, unknown>, e
   const a = found.appointment;
   if (a.status !== "pending_approval") return toolErr(`Esse agendamento está ${statusPt(a.status)}, não aguarda aprovação.`);
   if (a.startTime < env.now) return toolErr("Esse horário já passou: a proposta venceu. Recuse ou marque de novo.");
+  if (a.needsAttention?.code === "proposal_expired") return toolErr("Esta proposta venceu sem resposta e o horário foi liberado. Recuse ou marque de novo.");
   // As mesmas recusas da porta, já na prévia (não prometer o que o clique vai recusar).
   if (a.resources.some((r) => !r.allocated) && a.needsAttention?.code !== "no_resource") {
     return toolErr("Esse agendamento está sem sala/profissional (conflito).", "Resolva o conflito antes de aprovar (resolveAgendaConflict).");
