@@ -17,7 +17,7 @@ import {
   upsertCustomer,
 } from "./asaasApi";
 import { onlyDigits } from "./brDocument";
-import { isPaidStatus } from "./billingInvoices";
+import { earliestByDueDate, isPaidStatus } from "./billingInvoices";
 import type { CheckoutCycle } from "./checkoutPricing";
 import { PLANS, type PlanKey } from "./plans";
 
@@ -114,7 +114,7 @@ export async function runAsaasCheckout(
     } catch {
       // o link também chega pelo webhook PAYMENT_CREATED
     }
-    const first = payments[0];
+    const first = earliestByDueDate(payments);
     await ctx.runMutation(internal.billingAsaas.internalSaveCheckout, {
       organizationId: input.organizationId,
       plan: input.plan,

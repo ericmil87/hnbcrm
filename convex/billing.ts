@@ -29,6 +29,7 @@ import {
   AsaasError,
   cancelCheckout,
   cancelSubscription as cancelAsaasSubscription,
+  getPayment,
   isAsaasEnabled,
   listSubscriptionPayments,
 } from "./lib/asaasApi";
@@ -53,7 +54,7 @@ import {
   runUpgrade,
   type LifecycleInfo,
 } from "./lib/asaasLifecycle";
-import { assertPreviousNotPaid, runAsaasCheckout } from "./lib/asaasCheckout";
+import { PAYMENT_BEING_PROCESSED, runAsaasCheckout } from "./lib/asaasCheckout";
 import {
   CARD_CHECKOUT_OFF,
   CARD_LIFECYCLE_REFUSAL,
@@ -1243,7 +1244,15 @@ export const cancelCardRegistration = action({
       throw new ConvexError("Não há cartão cadastrado no teste para remover.");
     }
     await ctx.runMutation(internal.billingAsaas.internalBeginCheckout, { organizationId: args.organizationId });
-    await assertPreviousNotPaid(info.providerSubscriptionId);
+    // Lista ANTES do DELETE e guarda os ids: depois do DELETE as listas voltam VAZIAS (200, E2E 08/12), mas
+    // cada cobrança continua legível por id (`deleted:true`). Falhou a lista = falha fechado.
+    let before: Array<{ id: string; status?: string }>;
+    try {
+      before = await listSubscriptionPayments(info.providerSubscriptionId);
+    } catch {
+      throw new ConvexError("Não foi possível remover o cartão agora. Tente de novo em instantes.");
+    }
+    if (before.some((p) => isPaidStatus(p.status))) throw new ConvexError(PAYMENT_BEING_PROCESSED);
     try {
       await cancelAsaasSubscription(info.providerSubscriptionId);
     } catch (e) {
@@ -1251,12 +1260,15 @@ export const cancelCardRegistration = action({
         throw new ConvexError("Não foi possível remover o cartão agora. Tente de novo em instantes.");
       }
     }
-    // Corrida: o Asaas pode ter cobrado entre a checagem e o DELETE. Pago = não limpa nada; o Eric decide.
+    // Corrida: o Asaas pode ter cobrado entre a checagem e o DELETE. Relê cada cobrança POR ID; pago (ou não
+    // deu para conferir) = não limpa nada, audit high e o Eric decide.
     let paidAfter = false;
-    try {
-      paidAfter = (await listSubscriptionPayments(info.providerSubscriptionId)).some((p) => isPaidStatus(p.status));
-    } catch (e) {
-      paidAfter = !(e instanceof AsaasError && e.status === 404);
+    for (const p of before) {
+      try {
+        if (isPaidStatus((await getPayment(p.id)).status)) paidAfter = true;
+      } catch (e) {
+        if (!(e instanceof AsaasError && e.status === 404)) paidAfter = true;
+      }
     }
     if (paidAfter) {
       await ctx.runMutation(internal.billingAsaas.internalAuditCardProblem, {

@@ -49,8 +49,10 @@ describe("matchSubscription", () => {
   test("checkoutSession igual + cartão + ciclo + valor em centavos = vincula", () => {
     expect(match(sub())).toEqual({ ok: true });
   });
-  test("sem checkoutSession, o externalReference com o nosso nonce também é elo", () => {
-    expect(match(sub({ checkoutSession: null, externalReference: checkoutExternalReference(ORG, pending.nonce) }))).toEqual({ ok: true });
+  test("o Asaas NÃO copia o externalReference do checkout (E2E 08/12): sem checkoutSession, nem o nosso externalReference vincula", () => {
+    expect(match(sub({ checkoutSession: null, externalReference: checkoutExternalReference(ORG, pending.nonce) }))).toEqual({ ok: false, reason: "no_link_key" });
+    // O caso real do sandbox: checkoutSession igual e externalReference null.
+    expect(match(sub({ externalReference: null }))).toEqual({ ok: true });
   });
   test("sem elo nenhum (assinatura criada por API, checkoutSession null) não vincula", () => {
     expect(match(sub({ checkoutSession: null }))).toEqual({ ok: false, reason: "no_link_key" });

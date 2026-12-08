@@ -104,6 +104,8 @@ export class FakeAsaas {
       });
     }
     if (parts[0] === "checkouts" && parts[2] === "cancel" && method === "POST") {
+      // Repetir o cancel dá 400 invalid_action (E2E 08/12).
+      if (this.canceledCheckouts.includes(parts[1])) return json({ errors: [{ code: "invalid_action", description: "O Checkout não está ativo para ser cancelado." }] }, 400);
       this.canceledCheckouts.push(parts[1]);
       return json({ id: parts[1], status: "CANCELED" });
     }
@@ -119,13 +121,18 @@ export class FakeAsaas {
       return json({ object: "list", hasMore: false, totalCount: list.length, data: list });
     }
     if (parts[0] === "subscriptions" && parts[2] === "payments" && method === "GET") {
-      const list = [...this.payments.values()].filter((p) => p.subscription === parts[1]);
+      // R1 (E2E 08/12): assinatura apagada = lista VAZIA (200, não 404); as cobranças seguem legíveis por id.
+      const list = this.subs.get(parts[1])?.deleted ? [] : [...this.payments.values()].filter((p) => p.subscription === parts[1] && !p.deleted);
       return json({ object: "list", hasMore: false, data: list });
     }
     if (parts[0] === "subscriptions" && parts.length === 2) {
       const s = this.subs.get(parts[1]);
       if (method === "DELETE") {
-        if (s) s.deleted = true;
+        if (s) {
+          s.deleted = true;
+          s.status = "INACTIVE";
+          for (const p of this.payments.values()) if (p.subscription === s.id && p.status === "PENDING") p.deleted = true;
+        }
         return json({ deleted: true, id: parts[1] });
       }
       if (!s || this.hidden.has(s.id)) return json({ errors: [] }, 404);

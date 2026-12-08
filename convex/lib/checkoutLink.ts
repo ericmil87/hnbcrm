@@ -119,17 +119,19 @@ export function parseCardCheckoutFlag(raw: string | undefined, organizationId: s
 const ASAAS_CYCLE: Record<CheckoutCycleKey, string> = { monthly: "MONTHLY", yearly: "YEARLY" };
 const CREATED_SLACK_MS = 5 * 60_000;
 
-/** A assinatura aponta para ESTE checkout (pelo `checkoutSession` ou pelo nosso `externalReference`)? */
-export function pointsToCheckout(pending: Pick<PendingCheckout, "checkoutId" | "nonce">, organizationId: string, c: SubscriptionCandidate): boolean {
-  if (c.checkoutSession && c.checkoutSession === pending.checkoutId) return true;
-  return c.externalReference === checkoutExternalReference(organizationId, pending.nonce);
+/**
+ * A assinatura aponta para ESTE checkout? Só pelo `checkoutSession` relido: o E2E no sandbox (08/12) mostrou
+ * que o Asaas NÃO copia o `externalReference` do checkout para a assinatura nem para a cobrança (vem `null`).
+ */
+export function pointsToCheckout(pending: Pick<PendingCheckout, "checkoutId">, c: SubscriptionCandidate): boolean {
+  return !!c.checkoutSession && c.checkoutSession === pending.checkoutId;
 }
 
 /**
- * Decide se a assinatura RELIDA na API é a do checkout pendente. Exige: elo (`checkoutSession` igual
- * ou `externalReference` com o nosso nonce), nenhum elo contraditório, cartão, ciclo e valor em
- * centavos iguais ao gravado, assinatura viva, criada a partir do dia de `createdAt − 5 min` e sem
- * dono em outra org (`ownerOrgId`).
+ * Decide se a assinatura RELIDA na API é a do checkout pendente. Exige: `checkoutSession` igual (o único
+ * elo: o Asaas não copia o `externalReference`), cartão, ciclo e valor em centavos iguais ao gravado,
+ * assinatura viva, criada a partir do dia de `createdAt − 5 min` e sem dono em outra org (`ownerOrgId`).
+ * Um `externalReference` presente e de OUTRA org/checkout (assinatura criada por API) ainda recusa.
  */
 export function matchSubscription(
   pending: PendingCheckout,
@@ -142,7 +144,7 @@ export function matchSubscription(
   if (c.externalReference && c.externalReference !== ownRef && c.externalReference !== opts.organizationId) {
     return { ok: false, reason: "external_reference" };
   }
-  if (!pointsToCheckout(pending, opts.organizationId, c)) return { ok: false, reason: "no_link_key" };
+  if (!pointsToCheckout(pending, c)) return { ok: false, reason: "no_link_key" };
   if (c.billingType !== "CREDIT_CARD") return { ok: false, reason: "billing_type" };
   if (c.cycle !== ASAAS_CYCLE[pending.cycle]) return { ok: false, reason: "cycle" };
   if (typeof c.value !== "number" || Math.round(c.value * 100) !== pending.valueCents) return { ok: false, reason: "value" };

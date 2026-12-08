@@ -170,15 +170,14 @@ export function toLinkCandidate(s: AsaasSubscription) {
 
 /**
  * Procura a assinatura criada pelo checkout quando o evento não trouxe o id dela (CHECKOUT_PAID,
- * conciliação): pelo `externalReference` com o nosso nonce e, se o Asaas não o copiar, pelas
- * assinaturas de cartão mais recentes com `checkoutSession` igual. Erro de API propaga.
+ * conciliação): as 100 assinaturas de cartão mais recentes (`order=desc`, o padrão confirmado no E2E de
+ * 08/12) filtradas pelo `checkoutSession`. Não depende da posição na lista (o `dateCreated` só tem o dia):
+ * o filtro é exato. O `externalReference` do checkout não é copiado pelo Asaas, então não serve de busca.
+ * Erro de API propaga.
  */
-async function findCheckoutSubscriptions(organizationId: string, pending: PendingCheckout): Promise<AsaasSubscription[]> {
-  const byRef = await listSubscriptions({ externalReference: checkoutExternalReference(organizationId, pending.nonce), limit: 10 });
-  const hits = byRef.filter((s) => pointsToCheckout(pending, organizationId, s));
-  if (hits.length > 0) return hits;
-  const recent = await listSubscriptions({ billingType: "CREDIT_CARD", limit: 100 });
-  return recent.filter((s) => s.checkoutSession === pending.checkoutId);
+async function findCheckoutSubscriptions(pending: PendingCheckout): Promise<AsaasSubscription[]> {
+  const recent = await listSubscriptions({ billingType: "CREDIT_CARD", limit: 100, order: "desc" });
+  return recent.filter((s) => pointsToCheckout(pending, s));
 }
 
 /**
@@ -198,7 +197,7 @@ export async function linkCheckoutSubscription(
       throw e;
     }
   } else {
-    candidates = await findCheckoutSubscriptions(args.organizationId, args.pending);
+    candidates = await findCheckoutSubscriptions(args.pending);
   }
   if (candidates.length === 0) return "not_found";
   if (candidates.length > 1) {

@@ -175,6 +175,11 @@ describe("checkout recorrente (adaptador)", () => {
     await cancelCheckout("abc/../x");
     expect(seen[0].method).toBe("POST");
     expect(seen[0].url).toContain("/v3/checkouts/abc%2F..%2Fx/cancel");
+    // Repetir dá 400 invalid_action (E2E 08/12): já cancelado, não é erro.
+    stub({ errors: [{ code: "invalid_action" }] }, 400);
+    await expect(cancelCheckout("c1")).resolves.toBeUndefined();
+    stub({}, 500);
+    await expect(cancelCheckout("c1")).rejects.toThrow(/HTTP 500/);
     stub({ data: [{ id: "sub_1", billingType: "CREDIT_CARD", checkoutSession: "c1", creditCard: { creditCardNumber: "****2220", creditCardBrand: "VISA", creditCardToken: "tok-fake" } }] });
     const list = await listSubscriptions({ billingType: "CREDIT_CARD", limit: 500 });
     expect(new URL(seen[0].url).searchParams.get("limit")).toBe("100");

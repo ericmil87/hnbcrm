@@ -252,8 +252,11 @@ export async function listSubscriptions(filter: {
   billingType?: "CREDIT_CARD";
   customer?: string;
   limit?: number;
+  /** `desc` (padrão do Asaas, confirmado no E2E): a mais nova primeiro. */
+  order?: "asc" | "desc";
 }): Promise<AsaasSubscription[]> {
   const query: Record<string, string | number> = { limit: Math.min(Math.max(Math.floor(filter.limit ?? 20), 1), 100) };
+  if (filter.order) query.order = filter.order;
   if (filter.externalReference) query.externalReference = filter.externalReference;
   if (filter.billingType) query.billingType = filter.billingType;
   if (filter.customer) query.customer = filter.customer;
@@ -314,9 +317,18 @@ export async function createRecurringCheckout(input: {
   return { id: res.id, link: res.link };
 }
 
-/** Cancela um checkout ainda aberto (`POST /checkouts/{id}/cancel`). Quem chama trata como melhor esforço. */
+/**
+ * Cancela um checkout ainda aberto (`POST /checkouts/{id}/cancel`, 200 `CANCELED`). Repetir dá 400
+ * `invalid_action` ("não está ativo"): tratado como já cancelado/expirado/pago (idempotente). Quem chama
+ * trata o resto como melhor esforço.
+ */
 export async function cancelCheckout(id: string): Promise<void> {
-  await call("POST", `/checkouts/${encodeURIComponent(id)}/cancel`, { body: {} });
+  try {
+    await call("POST", `/checkouts/${encodeURIComponent(id)}/cancel`, { body: {} });
+  } catch (e) {
+    if (e instanceof AsaasError && e.status === 400) return;
+    throw e;
+  }
 }
 
 export async function cancelSubscription(id: string): Promise<void> {

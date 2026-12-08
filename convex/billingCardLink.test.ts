@@ -164,6 +164,19 @@ describe("ordem dos eventos do spike", () => {
     expect(asaas.calls.some((c) => c.method === "GET" && c.path.startsWith("/checkouts"))).toBe(false);
   });
 
+  test("assinatura com DUAS cobranças PENDING (ciclo seguinte gerado antes, E2E 08/12): as duas espelhadas pela própria dueDate", async () => {
+    const s = await seedPending(trialBilling(20));
+    const sub = asaas.addCardSubscription({ checkoutSession: s.checkoutId, value: 497, nextDueDate: "2027-02-27" });
+    const next = asaas.addPayment(sub, { dueDate: "2027-01-27" }); // gerada antes, aparece primeiro na lista
+    const first = asaas.addPayment(sub, { dueDate: "2026-12-27" });
+    await sendSubscription("SUBSCRIPTION_CREATED", sub);
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    const inv = await invoices(s.organizationId);
+    expect(inv.map((i) => [i.providerPaymentId, i.status]).sort()).toEqual([[first.id, "pending"], [next.id, "pending"]].sort());
+    expect(inv.find((i) => i.providerPaymentId === first.id)?.dueDate).toBe(Date.UTC(2026, 11, 27));
+    expect((await orgOf(s.organizationId))?.billing?.status).toBe("trial");
+  });
+
   test("PAYMENT_CONFIRMED antes do vínculo + CHECKOUT_PAID: ativa UMA vez (real e sintético), recibo único", async () => {
     const s = await seedPending({ status: "read_only", plan: "profissional", trialEndsAt: NOW - DAY, updatedAt: NOW }, { nextDueDate: "2026-12-07" });
     const sub = asaas.addCardSubscription({ checkoutSession: s.checkoutId, value: 497, nextDueDate: "2027-01-07", hidden: true });
@@ -350,10 +363,13 @@ describe("expiração e conciliação (D13)", () => {
     asaas.addCardSubscription({ checkoutSession: s.checkoutId, value: 497, nextDueDate: "2027-01-27" });
     await t.action(internal.billingAsaas.internalReconcileCheckout, { organizationId: s.organizationId, checkoutId: s.checkoutId, step: 0 });
     expect((await subOf(s.organizationId))?.paymentMethod).toBe("card");
-    // A busca tentou primeiro pelo externalReference com o nosso nonce.
+    // Uma busca só: as de cartão mais recentes (`order=desc`), filtradas pelo checkoutSession (o Asaas não
+    // copia o externalReference do checkout, E2E 08/12).
     const lists = asaas.calls.filter((c) => c.method === "GET" && c.path === "/subscriptions");
-    expect(lists[0].query.get("externalReference")).toBe(checkoutExternalReference(s.organizationId, NONCE));
-    expect(lists[1].query.get("billingType")).toBe("CREDIT_CARD");
+    expect(lists).toHaveLength(1);
+    expect(lists[0].query.get("billingType")).toBe("CREDIT_CARD");
+    expect(lists[0].query.get("order")).toBe("desc");
+    expect(lists[0].query.get("externalReference")).toBeNull();
   });
 
   test("sem assinatura: agenda o próximo passo; depois de vencido há 1 h, limpa (abandonado); zumbi para", async () => {

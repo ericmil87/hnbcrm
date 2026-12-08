@@ -335,8 +335,13 @@ describe("teste com cartão: carência de 3 dias (cardGraceUntil)", () => {
       return { id, admin, agent, noEmail };
     });
   }
+  /**
+   * Asaas falso com o R1 do E2E (08/12): depois do DELETE, `GET /subscriptions/{id}/payments` volta 200 com
+   * lista VAZIA; a cobrança segue legível por id (`deleted:true`).
+   */
   function stubCardApi(state: { paidOnDelete?: boolean }) {
     let paid = false;
+    let deleted = false;
     const calls: Array<{ method: string; path: string }> = [];
     vi.stubGlobal(
       "fetch",
@@ -344,8 +349,13 @@ describe("teste com cartão: carência de 3 dias (cardGraceUntil)", () => {
         const path = new URL(url).pathname.replace("/v3", "");
         const method = String(init.method);
         calls.push({ method, path });
-        if (method === "DELETE" && state.paidOnDelete) paid = true;
-        const data = path.endsWith("/payments") ? { data: [{ id: "pay_fake", status: paid ? "CONFIRMED" : "PENDING" }] } : { deleted: true };
+        if (method === "DELETE") {
+          deleted = true;
+          if (state.paidOnDelete) paid = true;
+        }
+        let data: unknown = { deleted: true };
+        if (path.endsWith("/payments")) data = { data: deleted ? [] : [{ id: "pay_fake", status: paid ? "CONFIRMED" : "PENDING" }] };
+        else if (path === "/payments/pay_fake") data = { id: "pay_fake", status: paid ? "CONFIRMED" : "PENDING", deleted };
         return new Response(JSON.stringify(data), { status: 200 });
       })
     );
@@ -359,6 +369,8 @@ describe("teste com cartão: carência de 3 dias (cardGraceUntil)", () => {
       const s = await seedCardTrial("corrida");
       await expect(as(s.admin.u).action(api.billing.cancelCardRegistration, { organizationId: s.id })).rejects.toThrow(/Não conseguimos confirmar a remoção/);
       expect(calls.some((c) => c.method === "DELETE")).toBe(true);
+      // A lista pós-DELETE veio vazia: quem pegou o pagamento foi a releitura POR ID (guardado antes do DELETE).
+      expect(calls.some((c) => c.method === "GET" && c.path === "/payments/pay_fake")).toBe(true);
       const sub = await t.run((ctx) => ctx.db.query("orgSubscriptions").withIndex("by_organization", (q) => q.eq("organizationId", s.id)).first());
       expect(sub).toMatchObject({ providerSubscriptionId: "sub_fake_card", paymentMethod: "card" });
       expect((await getOrg(s.id))?.billing?.cardGraceUntil).toBe(NOW + 13 * DAY);
