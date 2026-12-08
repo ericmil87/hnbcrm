@@ -60,6 +60,7 @@ const APPT_WRITE_ALLOWED: Record<string, string> = {
   [PORT]: "a porta única de reserva",
   "lib/leadCascade.ts": "excluir lead/contato zera leadId/contactId/contactName/guestName/notes/cancelReason do agendamento (LGPD), mantendo o histórico",
   "opsPurge.ts": "purga da org apaga os agendamentos (delete puro)",
+  "lib/notify.ts": "só LÊ o agendamento (normalizeId + get) para decidir se o aviso está na carteira do destinatário (Carteira por responsável); os .patch do arquivo são de notifications",
   "exports.ts": "hoje só LÊ os agendamentos (BACKUP_TABLES, internalCollectPage); os .patch do arquivo são de exportJobs, nenhum em sched*. Escrever em sched* aqui reprova na revisão",
 };
 /** Regra 4: quem pode dar patch/replace com chaves de agendamento/alocação (nenhum fora da porta). */

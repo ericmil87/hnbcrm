@@ -32,6 +32,9 @@ import { safeTimezone } from "./lib/promptDateTime";
 import { monthKeyUtc, resolveSpendCap } from "./lib/aiSpend";
 import { getLeadRef } from "./lib/leadRef";
 import { isLinkMemberAlive, scopeOf as viewerScopeOf } from "./lib/telegramLinks";
+import { canSeeLeadDirect, isOwnTask, ownsChannel, type MemberScope } from "./lib/memberScope";
+import { canSeeLeadDoc, filterVisibleConversations, loadMemberScope } from "./lib/memberScopeDb";
+import { canSeeHandoffDoc } from "./lib/notify";
 import { sendMessageChunks } from "./lib/telegramApi";
 import { splitMessage } from "./lib/telegramFormat";
 import { MAX_SEND_ATTEMPTS } from "./lib/telegramCore";
@@ -152,19 +155,33 @@ async function take<T>(q: { take: (n: number) => Promise<T[]> }, n = SCAN): Prom
   return { rows: rows.slice(0, n), capped: rows.length > n };
 }
 
-async function leadTitle(db: Db, orgId: Id<"organizations">, leadId: Id<"leads"> | undefined): Promise<string | undefined> {
+async function leadTitle(
+  db: Db,
+  orgId: Id<"organizations">,
+  leadId: Id<"leads"> | undefined,
+  memberScope?: MemberScope,
+): Promise<string | undefined> {
   const lead = await getLeadRef(db, leadId);
-  return lead && lead.organizationId === orgId ? lead.title : undefined;
+  if (!lead || lead.organizationId !== orgId) return undefined;
+  // Carteira: tarefa delegada ao restrito sobre lead de outra carteira vem sem o nome do lead.
+  if (memberScope && !memberScope.all && !(await canSeeLeadDoc({ db }, memberScope, lead))) return undefined;
+  return lead.title;
 }
 
-async function taskItems(db: Db, orgId: Id<"organizations">, tasks: Doc<"tasks">[], max: number): Promise<ReportTask[]> {
+async function taskItems(
+  db: Db,
+  orgId: Id<"organizations">,
+  tasks: Doc<"tasks">[],
+  max: number,
+  memberScope?: MemberScope,
+): Promise<ReportTask[]> {
   const out: ReportTask[] = [];
   for (const t of tasks.slice(0, max)) {
     out.push({
       id: t._id,
       title: t.title,
       ...(t.dueDate !== undefined ? { dueDate: t.dueDate } : {}),
-      ...(t.leadId ? { leadName: await leadTitle(db, orgId, t.leadId) } : {}),
+      ...(t.leadId ? { leadName: await leadTitle(db, orgId, t.leadId, memberScope) } : {}),
     });
   }
   return out;
@@ -254,31 +271,45 @@ export function morningLeadsSince(now: number, tz: string, weekends: boolean): {
   return { since: atLocal(now, tz, -1, 18), label: "ontem 18h" };
 }
 
-type Scope = { scope: "org" | "own"; inboxScope: "org" | "own"; seesAi: boolean };
+/**
+ * `memberScope`: Carteira por responsável. Restrito = toda lista e contador cobre só a carteira dele
+ * (filtro sobre as mesmas páginas limitadas, que já renderizam "N+" quando a leitura bate no teto);
+ * linha que não dá para limitar barato (follow-ups da org, custo de IA, agenda da org) sai do relatório.
+ */
+type Scope = { scope: "org" | "own"; inboxScope: "org" | "own"; seesAi: boolean; memberScope: MemberScope };
+
+async function visibleHandoffs(db: Db, scope: MemberScope, rows: Doc<"handoffs">[]): Promise<Doc<"handoffs">[]> {
+  if (scope.all) return rows;
+  const verdicts = await Promise.all(rows.map((h) => canSeeHandoffDoc({ db }, scope, h)));
+  return rows.filter((_, i) => verdicts[i]);
+}
 
 async function buildMorning(
   db: Db,
   org: Doc<"organizations">,
   member: Doc<"teamMembers">,
-  { scope, inboxScope }: Scope,
+  { scope, inboxScope, memberScope }: Scope,
   now: number,
   tz: string,
   weekends: boolean,
 ): Promise<MorningData> {
+  const restricted = !memberScope.all;
   const orgId = org._id;
   const dayStart = atLocal(now, tz, 0, 0);
   const dayEnd = atLocal(now, tz, 1, 0);
 
   // Repasses: the org's pending ones; an agent sees broadcast + addressed to them.
   const pendingPage = await pendingHandoffs(db, orgId);
-  const pending = pendingPage.rows.filter(
-    (h) => inboxScope === "org" || h.toMemberId === undefined || h.toMemberId === member._id,
+  const pending = await visibleHandoffs(
+    db,
+    memberScope,
+    pendingPage.rows.filter((h) => inboxScope === "org" || h.toMemberId === undefined || h.toMemberId === member._id),
   );
 
   // Follow-ups da IA hoje (org scope). `by_status_and_due` is deployment-wide
   // (no org), so: org + status index, due-day filter, raw cap propagated.
   let followUps: MorningData["followUps"] = null;
-  if (scope === "org") {
+  if (scope === "org" && !restricted) {
     const due: Doc<"aiFollowUps">[] = [];
     let capped = false;
     for (const status of ["scheduled", "queued"] as const) {
@@ -306,7 +337,8 @@ async function buildMorning(
   const createdPage = await take(
     db.query("leads").withIndex("by_organization_and_created", (q) => q.eq("organizationId", orgId).gt("createdAt", since)),
   );
-  const created = createdPage.rows.filter((l) => l.archivedAt === undefined);
+  // Restrito: só leads da carteira pela regra direta (atribuído a ele / número dele), sem leitura.
+  const created = createdPage.rows.filter((l) => l.archivedAt === undefined && canSeeLeadDirect(memberScope, l));
   const mineLeads = created.filter((l) => l.assignedTo === member._id);
   const leadsInScope = scope === "org" ? created : mineLeads;
   const leadItems = [...mineLeads, ...created.filter((l) => l.assignedTo !== member._id)]
@@ -322,7 +354,11 @@ async function buildMorning(
         q.eq("organizationId", orgId).eq("archivedAt", undefined).gt("unreadCount", 0),
       ),
   );
-  const unreadRows = unreadPage.rows.filter((c) => inboxScope === "org" || c.assignedTo === member._id);
+  const unreadRows = await filterVisibleConversations(
+    { db },
+    memberScope,
+    unreadPage.rows.filter((c) => inboxScope === "org" || c.assignedTo === member._id),
+  );
 
   // Canais fora do ar.
   const configs = (
@@ -330,13 +366,14 @@ async function buildMorning(
       .query("channelConfigs")
       .withIndex("by_organization", (q) => q.eq("organizationId", orgId))
       .take(50)
-  ).filter((c) => c.status !== "disabled");
+  ).filter((c) => c.status !== "disabled" && ownsChannel(memberScope, c._id));
   const down = configs
     .filter((c) => c.status === "error" || (c.bridgeSessionState !== undefined && DOWN_BRIDGE_STATES.has(c.bridgeSessionState)))
     .map((c) => c.displayName ?? c.channel);
 
   // Agenda v2 (E1): só com o módulo ligado e conforme a permissão `agenda` do membro; contagens e horários, sem nome de cliente.
-  const agenda = await buildAgendaMorningSummary(db, org, member, now, tz);
+  // Restrito: a contagem da agenda sai do leitor sem a carteira (vê a org com `agenda:edit`): fora.
+  const agenda = restricted ? null : await buildAgendaMorningSummary(db, org, member, now, tz);
 
   return {
     handoffs: {
@@ -345,8 +382,8 @@ async function buildMorning(
       items: await handoffItems(db, orgId, pending, 3),
     },
     followUps,
-    tasksToday: { ...count(today.rows, today.capped), items: await taskItems(db, orgId, today.rows, 5) },
-    tasksOverdue: { ...count(overdue.rows, overdue.capped), items: await taskItems(db, orgId, overdue.rows, 3) },
+    tasksToday: { ...count(today.rows, today.capped), items: await taskItems(db, orgId, today.rows, 5, memberScope) },
+    tasksOverdue: { ...count(overdue.rows, overdue.capped), items: await taskItems(db, orgId, overdue.rows, 3, memberScope) },
     newLeads: {
       ...count(leadsInScope, createdPage.capped),
       mine: Math.min(mineLeads.length, REPORT_CAP),
@@ -363,10 +400,11 @@ async function buildEvening(
   db: Db,
   org: Doc<"organizations">,
   member: Doc<"teamMembers">,
-  { scope, seesAi }: Scope,
+  { scope, seesAi, memberScope }: Scope,
   now: number,
   tz: string,
 ): Promise<EveningData> {
+  const restricted = !memberScope.all;
   const orgId = org._id;
   const dayStart = atLocal(now, tz, 0, 0);
   const dayEnd = atLocal(now, tz, 1, 0);
@@ -377,11 +415,13 @@ async function buildEvening(
   const createdPage = await take(
     db.query("leads").withIndex("by_organization_and_created", (q) => q.eq("organizationId", orgId).gte("createdAt", dayStart)),
   );
-  const created = own(createdPage.rows.filter((l) => l.archivedAt === undefined));
+  // Restrito: leads pela regra direta da carteira e tarefas dele (sem leitura extra).
+  const leadInScope = (l: Doc<"leads">) => canSeeLeadDirect(memberScope, l);
+  const created = own(createdPage.rows.filter((l) => l.archivedAt === undefined && leadInScope(l)));
   const closedPage = await take(
     db.query("leads").withIndex("by_organization_and_closed", (q) => q.eq("organizationId", orgId).gte("closedAt", dayStart)),
   );
-  const closed = own(closedPage.rows);
+  const closed = own(closedPage.rows.filter(leadInScope));
   const won = closed.filter((l) => l.closedType === "won");
   const lost = closed.filter((l) => l.closedType === "lost");
 
@@ -390,16 +430,16 @@ async function buildEvening(
       .query("tasks")
       .withIndex("by_organization_and_completed_at", (q) => q.eq("organizationId", orgId).gte("completedAt", dayStart)),
   );
-  const completed = own(completedPage.rows.filter((t) => t.status === "completed"));
+  const completed = own(completedPage.rows.filter((t) => t.status === "completed" && isOwnTask(memberScope, t)));
 
   // Due today and still open: org = the whole range; own = the same range, filtered.
-  const pendingToday = await openTasksDue(db, orgId, dayStart, dayEnd, scope === "org" ? undefined : member._id);
+  const pendingToday = await openTasksDue(db, orgId, dayStart, dayEnd, scope === "org" && !restricted ? undefined : member._id);
 
   const pendingPage = await pendingHandoffs(db, orgId);
-  const ownerless = pendingPage.rows.filter((h) => h.toMemberId === undefined);
+  const ownerless = await visibleHandoffs(db, memberScope, pendingPage.rows.filter((h) => h.toMemberId === undefined));
 
   let ai: EveningData["ai"] = null;
-  if (seesAi) {
+  if (seesAi && !restricted) {
     const runs = await db
       .query("agentRuns")
       .withIndex("by_organization_and_started", (q) => q.eq("organizationId", orgId).gte("startedAt", dayStart))
@@ -427,7 +467,7 @@ async function buildEvening(
     tasksPending: count(pendingToday.rows, pendingToday.capped),
     ownerlessHandoffs: { ...count(ownerless, pendingPage.capped), items: await handoffItems(db, orgId, ownerless, 3) },
     ai,
-    tomorrowTasks: { ...count(tomorrow.rows, tomorrow.capped), items: await taskItems(db, orgId, tomorrow.rows, 4) },
+    tomorrowTasks: { ...count(tomorrow.rows, tomorrow.capped), items: await taskItems(db, orgId, tomorrow.rows, 4, memberScope) },
   };
 }
 
@@ -437,10 +477,10 @@ async function buildEvening(
  * lists follow `leads`, conversations/handoffs follow `inbox`. The AI cost
  * block needs `settings:view`, the gate of the app's AI usage (review F2 #4).
  */
-function reportScopeOf(member: Doc<"teamMembers">): Scope & { perms: Permissions } {
+function reportScopeOf(member: Doc<"teamMembers">, memberScope: MemberScope): Scope & { perms: Permissions } {
   const perms = resolvePermissions(member.role as Role, member.permissions as Permissions | undefined);
   const s = viewerScopeOf(perms);
-  return { scope: s.leads, inboxScope: s.inbox, seesAi: hasPermission(perms, "settings", "view"), perms };
+  return { scope: s.leads, inboxScope: s.inbox, seesAi: hasPermission(perms, "settings", "view"), memberScope, perms };
 }
 
 /**
@@ -463,7 +503,7 @@ export const internalBuildReportData = internalQuery({
     const member = await ctx.db.get(args.memberId);
     if (!org || !member || member.organizationId !== org._id) return null;
     const tz = safeTimezone(org.settings.timezone);
-    const sc = reportScopeOf(member);
+    const sc = reportScopeOf(member, await loadMemberScope(ctx, member, org));
     const base = { scope: sc.scope, canReply: hasPermission(sc.perms, "inbox", "reply") };
     if (args.kind === "morning") {
       return { ...base, morning: await buildMorning(ctx.db, org, member, sc, args.now, tz, args.weekends === true) };

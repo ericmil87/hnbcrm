@@ -25,7 +25,8 @@ import { internal } from "./_generated/api";
 import { Doc, Id } from "./_generated/dataModel";
 import { requireAccountWithEmail, requireAuth, requirePermission } from "./lib/auth";
 import { hasPermission, resolvePermissions, type Permissions, type Role } from "./lib/permissions";
-import { coalesceKeys, createNotification } from "./lib/notify";
+import { canSeeHandoffDoc, coalesceKeys, createNotification, notificationVisibility } from "./lib/notify";
+import { canSeeConversationDoc, loadMemberScope } from "./lib/memberScopeDb";
 import { shouldDeliver } from "./lib/notificationPolicy";
 import { loadMemberPrefs, orgDefaultsOf } from "./lib/notificationPrefs";
 import { messagePreview, notificationCopy } from "./lib/notificationCopy";
@@ -1663,7 +1664,7 @@ async function deliverableLink(
   }
   const org = await ctx.db.get(organizationId);
   if (!org || !modulesOf(org).telegram) return null;
-  return { link, org };
+  return { link, org, member };
 }
 
 /** Everything the delivery action needs, in one read (`now` passed in: no clock in queries). */
@@ -1685,6 +1686,10 @@ export const internalGetNotificationDelivery = internalQuery({
       conversationContent: n.conversationId !== undefined || n.handoffId !== undefined,
     });
     if (!target) return null;
+    // Carteira por responsável: o assunto pode ter saído da carteira depois do aviso (número trocou
+    // de responsável) — o cartão não sai.
+    const scope = await loadMemberScope(ctx, target.member, target.org);
+    if (!scope.all && !(await notificationVisibility(ctx, scope, target.member)(n))) return null;
     const context = await loadCardContext(ctx.db, {
       organizationId: n.organizationId,
       now: args.now,
@@ -1948,6 +1953,9 @@ export const internalGetAiRelayTargets = internalQuery({
     if (!memberId) return [];
     const target = await deliverableLink(ctx, memberId, conversation.organizationId, args.now, { conversationContent: true, explicitRequest: true });
     if (!target) return [];
+    // Carteira por responsável: quem pediu pode ter perdido a conversa entre o pedido e a resposta.
+    const relayScope = await loadMemberScope(ctx, target.member, target.org);
+    if (!(await canSeeConversationDoc(ctx, relayScope, conversation))) return [];
     const link = target.link;
     // Once per CRM message (a retried job must not send it twice).
     const recent = await ctx.db
@@ -2103,7 +2111,11 @@ export const internalGetHandoffCardEdits = internalQuery({
       const link = await ctx.db.get(d.linkId);
       if (!link || link.status !== "active" || link.organizationId !== handoff.organizationId) continue;
       if (args.skipMemberId && link.teamMemberId === args.skipMemberId) continue;
-      if (!isLinkMemberAlive(link, await ctx.db.get(link.teamMemberId))) continue;
+      const copyMember = await ctx.db.get(link.teamMemberId);
+      if (!isLinkMemberAlive(link, copyMember)) continue;
+      // Carteira por responsável: cópia de quem não vê mais o repasse não é reescrita.
+      const copyScope = await loadMemberScope(ctx, copyMember!);
+      if (!(await canSeeHandoffDoc(ctx, copyScope, handoff))) continue;
       out.push({ chatId: d.chatId, messageId: d.messageId, text: record.text, keyboard: record.keyboard });
     }
     return out;

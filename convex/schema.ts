@@ -697,6 +697,9 @@ export const orgModulesValidator = v.object({
   translation: v.optional(v.boolean()),
   // Agendamento (agenda por recurso, Agenda v2). NÃO é da Central: fora de assertAnyModule. Gate de plano.
   scheduling: v.optional(v.boolean()),
+  // Carteira por responsável: membro `agent` só vê as conversas dos números de que é responsável
+  // (lib/memberScope.ts). NÃO é da Central: fora de assertAnyModule. Gate de plano igual ao de Setores.
+  memberScope: v.optional(v.boolean()),
 });
 
 // Tradução automática (F1): opções da org. Ausente = padrões (lib/translationGate.ts).
@@ -1075,6 +1078,9 @@ const applicationTables = {
   // Contacts
   contacts: defineTable({
     organizationId: v.id("organizations"),
+    // Carteira por responsável: membro que criou o contato à mão (para ele enxergar o próprio
+    // contato antes de existir lead). Ausente em contatos criados pelo ingest/importação.
+    createdByMemberId: v.optional(v.id("teamMembers")),
     firstName: v.optional(v.string()),
     lastName: v.optional(v.string()),
     email: v.optional(v.string()),
@@ -1211,6 +1217,10 @@ const applicationTables = {
     boardId: v.id("boards"),
     stageId: v.id("stages"),
     assignedTo: v.optional(v.id("teamMembers")),
+    // Carteira por responsável (módulo `memberScope`): número pelo qual o lead é atendido. Decide a
+    // carteira SEM tocar em `assignedTo` (que é o interruptor da IA: `lead_de_humano`). Só é gravado
+    // com o módulo ligado, pela porta `lib/leadChannel.ts`; ausente = lead sem número (manual, site).
+    channelConfigId: v.optional(v.id("channelConfigs")),
     value: v.number(),
     currency: v.string(),
     priority: v.union(v.literal("low"), v.literal("medium"), v.literal("high"), v.literal("urgent")),
@@ -1275,10 +1285,16 @@ const applicationTables = {
     .index("by_contact", ["contactId"])
     .index("by_organization_and_stage", ["organizationId", "stageId"])
     .index("by_organization_and_assigned", ["organizationId", "assignedTo"])
+    // Carteira por responsável: leads atribuídos ao membro, do mais ativo para o menos (lista de conversas).
+    .index("by_organization_and_assigned_and_last_activity", ["organizationId", "assignedTo", "lastActivityAt"])
     .index("by_organization_and_archived", ["organizationId", "archivedAt"])
     .index("by_handoff_status", ["handoffState.status"])
     .index("by_last_activity", ["lastActivityAt"])
     // Contagem de leads ATIVOS por board (seletor do Kanban) sem ler arquivados.
+    // Carteira por responsável: leads do número (lista do membro restrito por índice).
+    .index("by_organization_and_channel_config_and_board_and_archived", ["organizationId", "channelConfigId", "boardId", "archivedAt"])
+    // Carteira por responsável: leads do número sem recorte de funil (seletores, painel).
+    .index("by_organization_and_channel_config_and_archived", ["organizationId", "channelConfigId", "archivedAt"])
     .index("by_organization_and_board_and_archived", ["organizationId", "boardId", "archivedAt"]),
 
   // Channel configurations (per-org connections to external messaging providers)
@@ -1407,6 +1423,10 @@ const applicationTables = {
     metaAccountHandle: v.optional(v.string()), // @username (IG)
     metaAccountAvatarFileId: v.optional(v.id("files")), // foto do NEGÓCIO (F4)
     disabledByModuleAt: v.optional(v.number()), // desativado por desligar o módulo metaMessaging
+    // Carteira por responsável (módulo `memberScope`): membros responsáveis por este número.
+    // Ausente/vazio = sem responsável (com o módulo ligado, só quem vê tudo enxerga as conversas).
+    // Escrita só por `channelConfigs.setChannelOwners` (teto `MAX_CHANNEL_OWNERS`).
+    ownerMemberIds: v.optional(v.array(v.id("teamMembers"))),
     createdAt: v.number(),
     updatedAt: v.number(),
   })
@@ -1705,6 +1725,8 @@ const applicationTables = {
     .index("by_organization_and_channel", ["organizationId", "channel"])
     // D1: badge do inbox de quem só vê as próprias (responsável da conversa).
     .index("by_organization_and_assigned_and_archived_and_unread", ["organizationId", "assignedTo", "archivedAt", "unreadCount"])
+    // Carteira por responsável: lista do membro restrito pelas conversas atribuídas a ele, por última mensagem.
+    .index("by_organization_and_assigned_and_archived_and_last_message", ["organizationId", "assignedTo", "archivedAt", "lastMessageAt"])
     // PR2 "Ver e filtrar": chips por tipo de contato (espelho `contactRelation`)
     // no inbox. Um range por (valor, kind ∈ {ausente, "direct"}) — grupo não tem
     // tipo e fica fora do range sem precisar de pós-filtro —, mesclados por

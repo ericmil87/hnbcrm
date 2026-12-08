@@ -58,6 +58,8 @@ import { assertHumanRelationActor, attendantPipeline, setContactRelationCore } f
 import { hasPermission, resolvePermissions, type Permissions, type Role } from "./lib/permissions";
 import { canRollbackStatus, RELATION_RESTORE_KEY } from "./imports";
 import { deleteStagedRows, insertImportedLead, releaseStaleImports } from "./lib/importJobOps";
+import { canSeeContactDoc, loadMemberScope } from "./lib/memberScopeDb";
+import { SCOPE_ALL } from "./lib/memberScope";
 
 // ===== Limites =====
 
@@ -194,6 +196,9 @@ export function canChangeLeads(member: Pick<Doc<"teamMembers">, "role" | "permis
   return hasPermission(perms, "leads", "edit_all") || hasPermission(perms, "contacts", "full");
 }
 
+/** Linha sem telefone/e-mail válido (também a do contato fora da carteira do restrito). */
+const INVALID_ROW_ERROR = "Sem telefone ou e-mail válido";
+
 export const NO_LEAD_POWER_ROW_ERROR =
   "Tipo não alterado: o contato tem lead aberto e mudar isso precisa da permissão de editar todos os leads";
 
@@ -274,11 +279,14 @@ export const matchPhoneContacts = query({
     }),
   ),
   handler: async (ctx, args) => {
-    await requireHumanEditor(ctx, args.organizationId);
+    const member = await requireHumanEditor(ctx, args.organizationId);
     if (args.rows.length > MATCH_CHUNK_ROWS) {
       throw new ConvexError(`No máximo ${MATCH_CHUNK_ROWS} contatos por consulta`);
     }
     const defaultCountry = await orgDefaultCountry(ctx, args.organizationId);
+    // Carteira por responsável: para o restrito, contato achado fora da carteira volta igual a
+    // "sem correspondência" (a consulta não pode virar oráculo de telefones de colegas).
+    const scope = await loadMemberScope(ctx, member);
     const out: Array<{
       key: string;
       contactId: Id<"contacts">;
@@ -293,6 +301,7 @@ export const matchPhoneContacts = query({
       if (phones.length === 0 && emails.length === 0) continue;
       const existing = await findExistingContact(ctx, args.organizationId, phones, emails);
       if (!existing) continue;
+      if (!scope.all && !(await canSeeContactDoc(ctx, scope, existing))) continue;
       out.push({
         key: row.key,
         contactId: existing._id,
@@ -564,6 +573,8 @@ export const internalProcessPhoneChunk = internalMutation({
     // Permissão lida AGORA (pode ter mudado desde o início da importação).
     const leadPower = actorOk && actor ? canChangeLeads(actor) : false;
     const createLeads = job.createLeads === true && leadPower;
+    // Carteira por responsável: escopo de quem pediu (lido agora, uma vez por lote).
+    const scope = actorOk && actor ? await loadMemberScope(ctx, actor) : SCOPE_ALL;
     const defaultCountry = await orgDefaultCountry(ctx, organizationId);
     const now = Date.now();
 
@@ -586,11 +597,19 @@ export const internalProcessPhoneChunk = internalMutation({
         const emails = normalizeRowEmails(item.emails);
         if (phones.length === 0 && emails.length === 0) {
           failed++;
-          errors.push({ row: item.row, message: "Sem telefone ou e-mail válido" });
+          errors.push({ row: item.row, message: INVALID_ROW_ERROR });
           continue;
         }
         const relation = relationForChoice(item.choice);
         let contact = await findExistingContact(ctx, organizationId, phones, emails);
+        // Restrito: contato existente fora da carteira (de um colega) não é completado nem tem o
+        // tipo trocado. A linha sai como uma linha inválida, com a MESMA mensagem: a triagem já
+        // mostrou "sem correspondência" e o resultado não pode confirmar que o número existe.
+        if (contact && !scope.all && !(await canSeeContactDoc(ctx, scope, contact))) {
+          failed++;
+          errors.push({ row: item.row, message: INVALID_ROW_ERROR });
+          continue;
+        }
 
         if (contact) {
           const current = contact;
@@ -625,6 +644,8 @@ export const internalProcessPhoneChunk = internalMutation({
         } else {
           const doc = {
             organizationId,
+            // Restrito: o contato criado por ele entra na carteira dele (como em `createContact`).
+            ...(scope.all ? {} : { createdByMemberId: actor._id }),
             firstName: item.firstName,
             lastName: item.lastName,
             phone: phones[0],

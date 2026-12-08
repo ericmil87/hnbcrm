@@ -39,6 +39,7 @@ import {
   WELCOME_SENT_TAG,
 } from "./lib/inboundLeadWelcome";
 import { channelProviderPatch } from "./lib/conversationListFields";
+import { stampLeadChannelIfUnset } from "./lib/leadChannel";
 import { withMessageSearch } from "./lib/messageSearch";
 import { decryptSecret } from "./lib/secretCrypto";
 import { checkBridgeNumber } from "./lib/bridgeNumberCheck";
@@ -514,6 +515,11 @@ export const internalSendInboundLeadWelcome = internalMutation({
     if (!conversation.channelConfigId) {
       await ctx.db.patch(conversationId, { channelConfigId: config._id, ...channelProviderPatch(config) });
       conversation = (await ctx.db.get(conversationId))!;
+    }
+    // Carteira por responsável: lead do site sem número ganha o número da conversa (só com o
+    // módulo ligado; lead e org já lidos pelos guards = nenhuma leitura a mais).
+    if (conversation.channelConfigId) {
+      await stampLeadChannelIfUnset(ctx, lead, conversation.channelConfigId, g.org);
     }
 
     const now = Date.now();

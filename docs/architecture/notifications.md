@@ -74,3 +74,7 @@ Manifest com `id` `/app/` e `scope` `/` (o login `/entrar` abre dentro do app in
 - Sessão expirada não cancela a assinatura: só o logout explícito desvincula; o aparelho segue recebendo até outra conta assinar ou o aparelho expirar (60 dias).
 - Painel de métricas do push (entregues, falhas, expiradas) não foi feito.
 - Validar no E2E, em aparelho real, `renotify` e o formato Declarative no iOS 18.4+.
+
+## Carteira por responsável (12/2026)
+
+`createNotification` não grava aviso cujo assunto está fora da carteira do destinatário restrito (`notificationVisibility` em `convex/lib/notify.ts`); `notifications.list`, os contadores de não lidas e a entrega de push/Telegram reconferem na leitura e no envio, para que uma troca de responsável esconda os avisos antigos. Quem vê tudo não faz leitura a mais. Aviso novo que carrega um registro precisa passar o id dele (ou `data.leadId`/`data.appointmentId`) para o corte funcionar. Regras completas: `security.md`.

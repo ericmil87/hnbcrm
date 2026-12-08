@@ -15,6 +15,7 @@
  * Modo sugestão (default): a IA gera mas NÃO envia — vira rascunho interno na
  * conversa com aceitar/editar/descartar. Autopilot só via F4, com métricas.
  */
+import { assertConversationAccess, canAccessConversation } from "./lib/memberScopeDb";
 import { resolveEntityNotifications, resolveRepliedNotifications, draftNotificationAlreadyPending } from "./lib/notificationResolve";
 import { notificationCopy } from "./lib/notificationCopy";
 import { isSupersededByResume, latestReactiveQueueItem } from "./lib/aiStateQueue";
@@ -6007,7 +6008,8 @@ export const getConversationAiState = query({
   handler: async (ctx, args) => {
     const conversation = await ctx.db.get(args.conversationId);
     if (!conversation) return null;
-    await requireAuth(ctx, conversation.organizationId);
+    const member = await requireAuth(ctx, conversation.organizationId);
+    if (!(await canAccessConversation(ctx, member, conversation))) return null;
 
     // PR1: contato fora do comercial — a IA nunca atende aqui e o enqueue não
     // deixa rastro na fila; o estado sai do espelho (sem escrita por mensagem).
@@ -6070,6 +6072,7 @@ export const acceptAiDraft = mutation({
     const conversation = await ctx.db.get(draft.conversationId);
     if (!conversation) throw new Error("Conversa não encontrada");
     const member = await requirePermission(ctx, conversation.organizationId, "inbox", "reply");
+    await assertConversationAccess(ctx, member, conversation);
     return await acceptAiDraftCore(ctx, {
       draft,
       conversation,
@@ -6365,6 +6368,7 @@ export const discardAiDraft = mutation({
     const conversation = await ctx.db.get(draft.conversationId);
     if (!conversation) return null;
     const member = await requirePermission(ctx, conversation.organizationId, "inbox", "reply");
+    await assertConversationAccess(ctx, member, conversation);
     await discardAiDraftCore(ctx, { draft, member });
     return null;
   },
@@ -6392,6 +6396,7 @@ export const requestAiDraft = mutation({
     const conversation = await ctx.db.get(args.conversationId);
     if (!conversation) throw new Error("Conversa não encontrada");
     const member = await requirePermission(ctx, conversation.organizationId, "inbox", "reply");
+    await assertConversationAccess(ctx, member, conversation);
     await requestAiDraftCore(ctx, {
       conversation,
       member,
@@ -6711,6 +6716,7 @@ export const returnToAi = mutation({
     const conversation = await ctx.db.get(args.conversationId);
     if (!conversation) throw new Error("Conversa não encontrada");
     const member = await requirePermission(ctx, conversation.organizationId, "inbox", "reply");
+    await assertConversationAccess(ctx, member, conversation);
     await returnToAiCore(ctx, { conversation, member, instruction: args.instruction });
     return null;
   },
