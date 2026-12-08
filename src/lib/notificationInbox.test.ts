@@ -83,6 +83,13 @@ describe("notificationHref", () => {
     }
   });
 
+  it("appointment_changed_by_other (aviso ao profissional): abre o agendamento; se saiu da agenda dele, a Agenda no dia, sem appt", () => {
+    const data = { appointmentId: "A1", localDate: "2026-06-15" };
+    expect(notificationHref(n({ type: "appointment_changed_by_other", data: { ...data, change: "rescheduled" } }))).toBe("/app/calendario?appt=A1");
+    expect(notificationHref(n({ type: "appointment_changed_by_other", data: { ...data, change: "moved_out" } }))).toBe("/app/calendario?data=2026-06-15");
+    expect(notificationHref(n({ type: "appointment_changed_by_other", data: { ...data, change: "cancelled" } }))).toBe("/app/calendario?data=2026-06-15");
+  });
+
   it("lead_assigned abre o lead", () => {
     expect(notificationHref(n({ type: "lead_assigned", leadId: "L1" }))).toBe("/app/pipeline?lead=L1");
     expect(notificationHref(n({ type: "lead_assigned", leadId: null, data: { leadId: "L2" } }))).toBe("/app/pipeline?lead=L2");

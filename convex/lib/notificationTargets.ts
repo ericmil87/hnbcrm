@@ -29,6 +29,15 @@ export function notificationTargetPath(type: NotificationType | string, d: Notif
       const isMeta = Boolean(d.metaConnectionId ?? d.data?.metaConnectionId);
       return `/app/configuracoes?secao=${isMeta ? "instagram" : "channels"}`;
     }
+    // Agenda v2: outra pessoa mexeu no horário do profissional: abre o agendamento (`?appt=`); cancelado também abre (histórico).
+    // Quando o horário saiu da agenda dele (cancelado, desfeito, passou para outro profissional) o agendamento pode não ser mais visível
+    // para um `view_own`: o link vai para a Agenda no dia, sem `appt`.
+    case "appointment_changed_by_other": {
+      const gone = d.data?.change === "cancelled" || d.data?.change === "moved_out" || d.data?.change === "undone";
+      const day = typeof d.data?.localDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d.data.localDate) ? d.data.localDate : null;
+      if (gone) return day ? `/app/calendario?data=${day}` : "/app/calendario";
+      return typeof d.data?.appointmentId === "string" ? `/app/calendario?appt=${d.data.appointmentId}` : day ? `/app/calendario?data=${day}` : "/app/calendario";
+    }
     case "appointment_no_outcome":
     case "appointment_conflict":
     case "appointment_pending_approval":

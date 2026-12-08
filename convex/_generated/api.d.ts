@@ -322,6 +322,7 @@ import type * as lib_schedOfferShown from "../lib/schedOfferShown.js";
 import type * as lib_schedOffers from "../lib/schedOffers.js";
 import type * as lib_schedOutcomeNotice from "../lib/schedOutcomeNotice.js";
 import type * as lib_schedParty from "../lib/schedParty.js";
+import type * as lib_schedProfessionalNotify from "../lib/schedProfessionalNotify.js";
 import type * as lib_schedRead from "../lib/schedRead.js";
 import type * as lib_schedRelativeDates from "../lib/schedRelativeDates.js";
 import type * as lib_schedRestView from "../lib/schedRestView.js";
@@ -793,6 +794,7 @@ declare const fullApi: ApiFromModules<{
   "lib/schedOffers": typeof lib_schedOffers;
   "lib/schedOutcomeNotice": typeof lib_schedOutcomeNotice;
   "lib/schedParty": typeof lib_schedParty;
+  "lib/schedProfessionalNotify": typeof lib_schedProfessionalNotify;
   "lib/schedRead": typeof lib_schedRead;
   "lib/schedRelativeDates": typeof lib_schedRelativeDates;
   "lib/schedRestView": typeof lib_schedRestView;

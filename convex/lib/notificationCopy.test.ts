@@ -276,6 +276,38 @@ const golden: Array<[CopyInput, { title: string; body?: string }]> = [
     },
   ],
   [
+    { type: "appointment_pending_approval", expiredOwn: true },
+    { title: "Seus pedidos de horário venceram sem resposta", body: "A vaga foi liberada na Agenda. Veja a fila de pendências: recuse o pedido ou marque o horário de novo para o cliente." },
+  ],
+  [
+    { type: "appointment_changed_by_other", kind: "booked", actorName: "Marina", serviceName: "Corte", whenLabel: "qua, 11/12/2026 às 09:00" },
+    { title: "Marina marcou: Corte, qua, 11/12/2026 às 09:00", body: "Já está na sua agenda." },
+  ],
+  [
+    { type: "appointment_changed_by_other", kind: "booked", actorName: "Marina", serviceName: "Corte", whenLabel: "qua, 11/12/2026 às 09:00", people: 3 },
+    { title: "Marina marcou: Corte, qua, 11/12/2026 às 09:00", body: "Grupo de 3 pessoas. Já está na sua agenda." },
+  ],
+  [
+    { type: "appointment_changed_by_other", kind: "rescheduled", actorName: "Marina", serviceName: "Corte", fromLabel: "ter, 10/12/2026 às 14:00", whenLabel: "qua, 11/12/2026 às 09:00" },
+    { title: "Marina remarcou: Corte, de ter, 10/12/2026 às 14:00 para qua, 11/12/2026 às 09:00", body: "Confira o novo horário na Agenda." },
+  ],
+  [
+    { type: "appointment_changed_by_other", kind: "reinstated", actorName: "Marina", serviceName: "Corte", whenLabel: "qua, 11/12/2026 às 09:00" },
+    { title: "Marina desfez o cancelamento: Corte, qua, 11/12/2026 às 09:00", body: "O horário voltou para a sua agenda." },
+  ],
+  [
+    { type: "appointment_changed_by_other", kind: "unapproved", actorName: "Marina", serviceName: "Corte", whenLabel: "qua, 11/12/2026 às 09:00" },
+    { title: "Marina desfez a aprovação: Corte, qua, 11/12/2026 às 09:00", body: "O horário saiu da sua agenda e voltou a aguardar a equipe." },
+  ],
+  [
+    { type: "appointment_changed_by_other", kind: "cancelled", byAi: true, serviceName: "Corte", whenLabel: "qua, 11/12/2026 às 09:00" },
+    { title: "A IA cancelou: Corte, qua, 11/12/2026 às 09:00", body: "O horário saiu da sua agenda." },
+  ],
+  [
+    { type: "appointment_changed_by_other", kind: "cancelled", actorName: "+55 11 91234-5678", serviceName: "Corte", whenLabel: "qua, 11/12/2026 às 09:00" },
+    { title: "Alguém cancelou: Corte, qua, 11/12/2026 às 09:00", body: "O horário saiu da sua agenda." },
+  ],
+  [
     { type: "appointment_created", contactName: "Ana Souza", whenLabel: "qui, 27/11 às 10:00" },
     { title: "Marquei Ana Souza para qui, 27/11 às 10:00 a partir de uma confirmação no WhatsApp", body: "Se não era isso, abra o horário na Agenda e toque em Desfazer." },
   ],

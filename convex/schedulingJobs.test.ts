@@ -762,7 +762,7 @@ describe("prazo do pedido sem resposta (approval.holdHours)", () => {
     // O profissional que não edita a agenda não recebe a contagem da org.
     const pro = await expiredNotices(s.viewAll.memberId);
     expect(pro).toHaveLength(1);
-    expect(pro[0].title).toBe("Pedidos de horário seus venceram sem resposta");
+    expect(pro[0].title).toBe("Seus pedidos de horário venceram sem resposta");
     expect(pro[0].data?.expiredCount).toBeUndefined();
     for (const m of [s.none, s.removed, s.pending]) expect(await expiredNotices(m.memberId)).toHaveLength(0);
     expect(await expiredNotices(s.ai)).toHaveLength(0);

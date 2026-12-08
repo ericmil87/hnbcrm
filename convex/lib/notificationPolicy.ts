@@ -87,6 +87,8 @@ export const PREFERENCE_FLAG: Record<NotificationType, string> = {
   appointment_suggestion: "agendaApproval",
   // Agenda v2: a IA marcou sozinha. Preferência PRÓPRIA (separa dos pedidos para aprovar).
   appointment_ai_booked: "agendaAiBooked",
+  // Agenda v2: outra pessoa mexeu no horário do profissional. Preferência PRÓPRIA e pessoal (fora de NON_PERSONAL_FLAGS).
+  appointment_changed_by_other: "agendaChanged",
 };
 
 /** `eventType` de e-mail que compartilha o flag de outro evento. */
@@ -125,6 +127,9 @@ export const ACTIONABLE_TYPES: readonly NotificationType[] = [
   // Na lista porque push só sai para tipo acionável (guard de `webPush.test.ts`, regra D1); a flag é própria
   // (`agendaAiBooked`), então quem não quer o push/Telegram desliga só este aviso.
   "appointment_ai_booked",
+  // Agenda v2: outra pessoa mexeu no horário DO profissional; é pessoal e sensível a tempo (push). Flag própria (`agendaChanged`):
+  // não altera o comportamento de nenhum outro tipo.
+  "appointment_changed_by_other",
 ];
 export const ACTIONABLE_FLAGS: readonly string[] = Array.from(
   new Set(ACTIONABLE_TYPES.map((t) => PREFERENCE_FLAG[t]))
