@@ -171,14 +171,17 @@ export function NewConversationModal({
 
   // Só vale para o número digitado AGORA (a prévia usa o debounce mais curto).
   const canonicalForPreview = !contactId && checkTerm === debouncedTerm ? canonicalPhone : null;
+  // Carteira por responsável: a prévia precisa do número escolhido para dizer se a conversa
+  // existente é a DESTE número (com o módulo desligado o backend ignora o argumento).
+  const previewChannelArg = channel ? { channelConfigId: channel._id } : {};
   const preview = useQuery(
     api.startConversation.previewStartConversation,
     open && (contactId || phoneMode)
       ? contactId
-        ? { organizationId, contactId }
+        ? { organizationId, contactId, ...previewChannelArg }
         : canonicalForPreview
-          ? { organizationId, phone: canonicalForPreview, phoneIsCanonical: true }
-          : { organizationId, phone: debouncedTerm }
+          ? { organizationId, phone: canonicalForPreview, phoneIsCanonical: true, ...previewChannelArg }
+          : { organizationId, phone: debouncedTerm, ...previewChannelArg }
       : "skip"
   );
   const previewPhoneValid = !!preview?.phoneValid;

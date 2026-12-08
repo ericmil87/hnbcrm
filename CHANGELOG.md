@@ -14,6 +14,8 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 - **Exportação, importação e histórico ficam com administradores e gerentes.** Com o módulo ligado, o atendente não exporta nem importa dados da conta, não vê o histórico de alterações e não cria campanha para um segmento da conta inteira. No Copiloto, as ações de grupos também ficam com administradores e gerentes por enquanto.
 - **Captura de leads do site não muda.** Formulários e integrações que criam leads continuam funcionando com a chave de qualquer membro: o lead sempre entra.
 - **Corrigido: avatar de membro.** Trocar a foto de um membro não aceita mais um arquivo de outra conta nem apaga um arquivo que não seja a foto anterior.
+- **Onde ligar.** Em Configurações › Números conectados há o novo cartão "Carteira por responsável". Ligar pede confirmação, porque muda o que cada atendente vê. Em cada número (WhatsApp, Instagram e Messenger) aparece "Responsáveis", onde o administrador escolhe até 5 pessoas. Número sem responsável mostra um aviso: com o módulo ligado, só administradores e gerentes veem as conversas dele.
+- **Filtro por número na lista de conversas.** Administradores e gerentes veem, no filtro por conta, o nome dos responsáveis de cada número. O atendente que ainda não é responsável por nenhum número vê a mensagem "Você ainda não é responsável por nenhum número" em vez de uma lista vazia sem explicação.
 
 ### Atendente IA: modo "Só classificar"
 
