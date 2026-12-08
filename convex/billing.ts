@@ -25,7 +25,7 @@ import { totalAttendances } from "./lib/attendanceLedger";
 
 import { buildMyEntitlements, initialsOf, isValidOverageCap, resolvePlanView, safeContactName } from "./lib/billingViews";
 import { estimateInvoice } from "./lib/billingMath";
-import { isAsaasEnabled } from "./lib/asaasApi";
+import { AsaasError, cancelCheckout, cancelSubscription as cancelAsaasSubscription, isAsaasEnabled } from "./lib/asaasApi";
 import { isValidCpfCnpj } from "./lib/brDocument";
 import { isDeliverableEmail } from "./lib/emailAddress";
 import { FALE_COM_A_GENTE_EMPRESA, evaluateCheckout, firstDueDate, type CheckoutPrice } from "./lib/checkoutPricing";
@@ -46,7 +46,8 @@ import {
   runUpgrade,
   type LifecycleInfo,
 } from "./lib/asaasLifecycle";
-import { runAsaasCheckout } from "./lib/asaasCheckout";
+import { assertPreviousNotPaid, runAsaasCheckout } from "./lib/asaasCheckout";
+import { CARD_CHECKOUT_OFF, MANUAL_PAYMENT_ACK_REQUIRED, cardRefusalFor, linkCheckoutSubscription, runAsaasCardCheckout } from "./lib/cardCheckout";
 import { PLANS } from "./lib/plans";
 
 const planKeyValidator = v.union(
@@ -105,6 +106,19 @@ const subscriptionViewValidator = v.object({
     v.object({ plan: planKeyValidator, cycle: v.union(v.literal("monthly"), v.literal("yearly")), effectiveAt: v.number() })
   ),
   refundEligibleUntil: v.optional(v.number()),
+  /**
+   * Cartão recorrente (PR 2). `paymentMethod`: forma da assinatura atual (ausente sem assinatura;
+   * ausente no doc = fatura). `pendingCheckout`: checkout de cartão aberto (sem id nem link; o front
+   * compara `expiresAt` com o próprio relógio). `cardIssueAt`: cobrança recusada ainda não resolvida.
+   * `card`: bandeira e final, se a releitura os trouxe. `cardGraceUntil`: teste vale até aqui.
+   */
+  paymentMethod: v.optional(v.union(v.literal("card"), v.literal("invoice"), v.null())),
+  pendingCheckout: v.optional(
+    v.object({ plan: planKeyValidator, cycle: v.union(v.literal("monthly"), v.literal("yearly")), createdAt: v.number(), expiresAt: v.number() })
+  ),
+  cardIssueAt: v.optional(v.number()),
+  card: v.optional(v.object({ brand: v.union(v.string(), v.null()), last4: v.union(v.string(), v.null()) })),
+  cardGraceUntil: v.optional(v.number()),
 });
 
 async function loadSubscription(ctx: QueryCtx, organizationId: Id<"organizations">) {
@@ -118,7 +132,7 @@ async function loadSubscription(ctx: QueryCtx, organizationId: Id<"organizations
  * Visão da assinatura (sem documento, e-mail nem ids). Lê as faturas para a janela de reembolso e para
  * o fim do ciclo quando `currentPeriodEnd` não foi gravado (org que pagou antes do app gravá-lo).
  */
-async function subscriptionView(ctx: QueryCtx, organizationId: Id<"organizations">, orgStatus: string | undefined) {
+async function subscriptionView(ctx: QueryCtx, organizationId: Id<"organizations">, orgStatus: string | undefined, cardGraceUntil?: number) {
   const sub = await loadSubscription(ctx, organizationId);
   let refundEligibleUntil: number | undefined;
   let invoices: Doc<"billingInvoices">[] = [];
@@ -167,6 +181,30 @@ async function subscriptionView(ctx: QueryCtx, organizationId: Id<"organizations
         }
       : {}),
     ...(refundEligibleUntil !== undefined ? { refundEligibleUntil } : {}),
+    ...cardView(sub, orgStatus, cardGraceUntil),
+  };
+}
+
+/** Campos do cartão na visão (sem `checkoutId`, link, cliente nem assinatura do provedor). */
+type CardView = {
+  paymentMethod?: "card" | "invoice" | null;
+  pendingCheckout?: { plan: "essencial" | "profissional" | "escala" | "empresa"; cycle: "monthly" | "yearly"; createdAt: number; expiresAt: number };
+  cardIssueAt?: number;
+  card?: { brand: string | null; last4: string | null };
+  cardGraceUntil?: number;
+};
+
+// Tudo opcional: sem assinatura nem checkout a visão sai idêntica à de antes do cartão.
+function cardView(sub: Doc<"orgSubscriptions"> | null, orgStatus: string | undefined, cardGraceUntil: number | undefined): CardView {
+  const linked = sub?.providerSubscriptionId !== undefined;
+  const isCard = linked && sub?.paymentMethod === "card";
+  const p = sub?.pendingCheckout;
+  return {
+    ...(linked ? { paymentMethod: isCard ? ("card" as const) : ("invoice" as const) } : {}),
+    ...(p ? { pendingCheckout: { plan: p.plan, cycle: p.cycle, createdAt: p.createdAt, expiresAt: p.expiresAt } } : {}),
+    ...(isCard && sub?.cardIssue ? { cardIssueAt: sub.cardIssue.at } : {}),
+    ...(isCard && (sub?.cardBrand || sub?.cardLast4) ? { card: { brand: sub?.cardBrand ?? null, last4: sub?.cardLast4 ?? null } } : {}),
+    ...(orgStatus === "trial" && cardGraceUntil !== undefined ? { cardGraceUntil } : {}),
   };
 }
 
@@ -184,6 +222,8 @@ export const getMyEntitlements = query({
     planId: v.union(planKeyValidator, v.null()),
     planLabel: v.union(v.string(), v.null()),
     trialEndsAt: v.optional(v.number()),
+    /** Cartão cadastrado no teste (D2): o teste vale até `max(trialEndsAt, cardGraceUntil)`. */
+    cardGraceUntil: v.optional(v.number()),
     readOnly: v.boolean(),
     limits: v.union(
       v.null(),
@@ -217,7 +257,7 @@ export const getMyEntitlements = query({
     const org = await ctx.db.get(args.organizationId);
     const canView = hasPermission(perms, "settings", "view");
     const view = buildMyEntitlements(org, canView);
-    if (canView) view.subscription = await subscriptionView(ctx, args.organizationId, org?.billing?.status);
+    if (canView) view.subscription = await subscriptionView(ctx, args.organizationId, org?.billing?.status, org?.billing?.cardGraceUntil);
     return view;
   },
 });
@@ -358,7 +398,7 @@ export const getUsageSummary = query({
       byo,
       costUsdMicros: usage?.costUsdMicros ?? 0,
       byKind: usage?.byKind ?? {},
-      subscription: await subscriptionView(ctx, args.organizationId, org?.billing?.status),
+      subscription: await subscriptionView(ctx, args.organizationId, org?.billing?.status, org?.billing?.cardGraceUntil),
       estimate,
     };
   },
@@ -612,13 +652,35 @@ export const startCheckout = action({
     billingName: v.string(),
     document: v.string(),
     billingEmail: v.string(),
+    /**
+     * Cartão recorrente (PR 2, flag `BILLING_CARD_CHECKOUT`). Ausente = fatura, como sempre (D18; o
+     * PWA antigo não manda). `card` = checkout hospedado do Asaas (devolve `checkoutUrl`).
+     */
+    method: v.optional(v.union(v.literal("card"), v.literal("invoice"))),
+    /** Só com `method:"invoice"` no mensal (D9): "entendi que pago a fatura todo mês". */
+    manualPaymentAck: v.optional(v.boolean()),
   },
-  returns: v.object({ invoiceUrl: v.union(v.string(), v.null()), priceSource: v.union(v.literal("price_lock"), v.literal("table")) }),
-  handler: async (ctx, args): Promise<{ invoiceUrl: string | null; priceSource: "price_lock" | "table" }> => {
+  returns: v.object({
+    invoiceUrl: v.union(v.string(), v.null()),
+    priceSource: v.union(v.literal("price_lock"), v.literal("table")),
+    /** Só com `method`: o caminho seguido e a 1ª cobrança (AAAA-MM-DD, fuso de Brasília). */
+    method: v.optional(v.union(v.literal("card"), v.literal("invoice"))),
+    firstChargeOn: v.optional(v.string()),
+    /** Só no cartão: página segura do Asaas (link devolvido por ele; não é gravado). */
+    checkoutUrl: v.optional(v.string()),
+  }),
+  handler: async (
+    ctx,
+    args
+  ): Promise<{ invoiceUrl: string | null; priceSource: "price_lock" | "table"; method?: "card" | "invoice"; firstChargeOn?: string; checkoutUrl?: string }> => {
     if (!isAsaasEnabled()) {
       throw new ConvexError("A assinatura online ainda não está disponível. Fale com a gente para contratar.");
     }
     if (args.plan === "empresa") throw new ConvexError(FALE_COM_A_GENTE_EMPRESA);
+    // D9: o mensal por fatura exige o aceite SÓ quando o front novo manda `method`.
+    if (args.method === "invoice" && args.cycle === "monthly" && args.manualPaymentAck !== true) {
+      throw new ConvexError(MANUAL_PAYMENT_ACK_REQUIRED);
+    }
     const billingName = args.billingName.trim();
     if (billingName.length < 2 || billingName.length > 120) {
       throw new ConvexError("Informe o nome ou a razão social para a nota fiscal (2 a 120 caracteres).");
@@ -629,6 +691,10 @@ export const startCheckout = action({
 
     // Autoriza (settings:manage + conta com e-mail) e lê o necessário.
     const info = await ctx.runQuery(internal.billingAsaas.internalCheckoutContext, { organizationId: args.organizationId });
+    if (args.method === "card") {
+      const refusal = cardRefusalFor({ organizationId: args.organizationId, quiet: info.quiet, asaasEnabled: true });
+      if (refusal) throw new ConvexError(refusal);
+    }
     const now = Date.now();
     // Mesma decisão da prévia (`previewCheckout`): plano ativo recusa, senão o preço do servidor.
     const evaluation = evaluateCheckout({
@@ -643,6 +709,26 @@ export const startCheckout = action({
 
     await ctx.runMutation(internal.billingAsaas.internalBeginCheckout, { organizationId: args.organizationId });
     const trialValid = info.status === "trial" && info.trialEndsAt !== null && info.trialEndsAt > now;
+    const nextDueDate = firstDueDate(now, trialValid ? (info.trialEndsAt ?? undefined) : undefined);
+    if (args.method === "card") {
+      const card = await runAsaasCardCheckout(ctx, {
+        organizationId: args.organizationId,
+        plan: args.plan,
+        cycle: args.cycle,
+        groupsAddon: args.groupsAddon === true,
+        extraChannels: info.extraChannels,
+        billingName,
+        document: args.document,
+        billingEmail,
+        monthlyBrl: priced.price.monthlyBrl,
+        chargeBrl: priced.price.chargeBrl,
+        nextDueDate,
+        previousSubscriptionId: info.providerSubscriptionId,
+        previousCheckoutId: info.pendingCheckoutId,
+        now,
+      });
+      return { invoiceUrl: null, priceSource: priced.price.priceSource, method: "card", firstChargeOn: nextDueDate, checkoutUrl: card.checkoutUrl };
+    }
     const out = await runAsaasCheckout(ctx, {
       organizationId: args.organizationId,
       plan: args.plan,
@@ -654,11 +740,23 @@ export const startCheckout = action({
       billingEmail,
       monthlyBrl: priced.price.monthlyBrl,
       chargeBrl: priced.price.chargeBrl,
-      nextDueDate: firstDueDate(now, trialValid ? (info.trialEndsAt ?? undefined) : undefined),
+      nextDueDate,
       quiet: info.quiet,
       previousSubscriptionId: info.providerSubscriptionId,
     });
-    return { invoiceUrl: out.invoiceUrl, priceSource: priced.price.priceSource };
+    // Escolheu fatura com um checkout de cartão aberto: o pendente já saiu da porta; o checkout é cancelado.
+    if (info.pendingCheckoutId) {
+      try {
+        await cancelCheckout(info.pendingCheckoutId);
+      } catch {
+        // melhor esforço
+      }
+    }
+    return {
+      invoiceUrl: out.invoiceUrl,
+      priceSource: priced.price.priceSource,
+      ...(args.method ? { method: "invoice" as const, firstChargeOn: nextDueDate } : {}),
+    };
   },
 });
 
@@ -727,6 +825,8 @@ export const previewCheckout = query({
     now: v.optional(v.number()),
     /** `checkout` (padrão): quem ainda não paga. `change`: quem já paga e quer trocar de plano/ciclo. */
     mode: v.optional(v.union(v.literal("checkout"), v.literal("change"))),
+    /** Cartão recorrente: `card` sem o cartão disponível para a org volta em `refusal` (como o `startCheckout`). */
+    method: v.optional(v.union(v.literal("card"), v.literal("invoice"))),
   },
   returns: v.object({
     chargeBrl: v.union(v.number(), v.null()),
@@ -739,12 +839,27 @@ export const previewCheckout = query({
     /** Só no modo `change`: upgrade vale agora; downgrade só no fim do ciclo (`effectiveAt`). */
     changeKind: v.optional(v.union(v.literal("upgrade"), v.literal("downgrade"), v.literal("same"))),
     effectiveAt: v.optional(v.number()),
+    /**
+     * Formas de pagamento oferecidas (opcional no tipo; a query sempre devolve). `card` = flag
+     * `BILLING_CARD_CHECKOUT` ligada para a org, Asaas ligado e org fora de `quiet`. Flag desligada =
+     * o modal fica idêntico ao de hoje.
+     */
+    methods: v.optional(v.object({ card: v.boolean(), invoice: v.boolean() })),
+    /** 1ª cobrança (AAAA-MM-DD): fim do teste se ainda vale, senão hoje. `null` sem o `now` do cliente. */
+    firstChargeOn: v.optional(v.union(v.string(), v.null())),
   }),
   handler: async (ctx, args) => {
     await requirePermission(ctx, args.organizationId, "settings", "view");
     const org = await ctx.db.get(args.organizationId);
     if (!org) throw new ConvexError("Organização não encontrada");
     const now = args.now ?? 0;
+    const cardRefusal =
+      args.mode === "change"
+        ? CARD_CHECKOUT_OFF
+        : cardRefusalFor({ organizationId: args.organizationId, quiet: org.billing?.quiet === true, asaasEnabled: isAsaasEnabled() });
+    const methods = { card: cardRefusal === null, invoice: true };
+    const trialEndsAt = org.billing?.status === "trial" ? org.billing.trialEndsAt : undefined;
+    const firstChargeOn = args.now !== undefined ? firstDueDate(args.now, trialEndsAt) : null;
     const groupsAddon = args.groupsAddon === true;
     let changeKind: PlanChangeKind | undefined;
     let effectiveAt: number | undefined;
@@ -793,8 +908,9 @@ export const previewCheckout = query({
       });
     }
     const cycleMonths = args.cycle === "yearly" ? 10 : 1;
+    if (evaluation.ok && args.method === "card" && cardRefusal !== null) evaluation = { ok: false, refusal: cardRefusal };
     if (!evaluation.ok) {
-      return { chargeBrl: null, listBrl: null, monthlyBrl: null, priceSource: null, lines: [], cycleMonths, refusal: evaluation.refusal };
+      return { chargeBrl: null, listBrl: null, monthlyBrl: null, priceSource: null, lines: [], cycleMonths, refusal: evaluation.refusal, methods, firstChargeOn };
     }
     const { price } = evaluation;
     // Linhas mensais (a cobrança do ciclo é `monthly × cycleMonths`): plano, canais extras, add-on e
@@ -821,6 +937,8 @@ export const previewCheckout = query({
       cycleMonths,
       ...(changeKind ? { changeKind } : {}),
       ...(effectiveAt !== undefined ? { effectiveAt } : {}),
+      methods,
+      firstChargeOn,
     };
   },
 });
@@ -1065,3 +1183,58 @@ export const updateBillingDetails = action({
   },
 });
 
+// ── Cartão recorrente (PR 2): retorno do checkout e remoção do cartão no teste ──
+
+/**
+ * Retorno `?checkout=ok` da página do Asaas (D13): UMA conciliação, no máximo 1 a cada 15 s por org.
+ * `settings:view`. Devolve só o estado (`linked` = cartão cadastrado; `pending` = ainda confirmando;
+ * `none` = nenhum checkout de cartão). O front acompanha pela query reativa da assinatura, sem polling.
+ */
+export const confirmCheckout = action({
+  args: { organizationId: v.id("organizations") },
+  returns: v.object({ state: v.union(v.literal("linked"), v.literal("pending"), v.literal("none")) }),
+  handler: async (ctx, args): Promise<{ state: "linked" | "pending" | "none" }> => {
+    const begin = await ctx.runMutation(internal.billingAsaas.internalConfirmCheckoutBegin, { organizationId: args.organizationId });
+    if (!begin.pending || !isAsaasEnabled()) return { state: begin.state };
+    try {
+      await linkCheckoutSubscription(ctx, { organizationId: args.organizationId, pending: begin.pending, subscriptionId: null });
+    } catch {
+      // a cadeia agendada e o webhook cobrem
+    }
+    const state: "linked" | "pending" | "none" = await ctx.runQuery(internal.billingAsaas.internalCheckoutState, {
+      organizationId: args.organizationId,
+    });
+    return { state };
+  },
+});
+
+/**
+ * Remove o cartão cadastrado DURANTE o teste (nada foi cobrado): apaga a assinatura no Asaas, limpa o
+ * plano pendente e a carência (`cardGraceUntil`); a org segue em `trial`. `settings:manage` + conta
+ * com e-mail. Recusa se já houver pagamento (aguarde o processamento).
+ */
+export const cancelCardRegistration = action({
+  args: { organizationId: v.id("organizations") },
+  returns: v.null(),
+  handler: async (ctx, args): Promise<null> => {
+    if (!isAsaasEnabled()) throw new ConvexError(LIFECYCLE_OFF);
+    const info = await ctx.runQuery(internal.billingAsaas.internalCardRemovalContext, { organizationId: args.organizationId });
+    if (info.status !== "trial" || info.paymentMethod !== "card" || info.providerSubscriptionId === null) {
+      throw new ConvexError("Não há cartão cadastrado no teste para remover.");
+    }
+    await ctx.runMutation(internal.billingAsaas.internalBeginCheckout, { organizationId: args.organizationId });
+    await assertPreviousNotPaid(info.providerSubscriptionId);
+    try {
+      await cancelAsaasSubscription(info.providerSubscriptionId);
+    } catch (e) {
+      if (!(e instanceof AsaasError && e.status === 404)) {
+        throw new ConvexError("Não foi possível remover o cartão agora. Tente de novo em instantes.");
+      }
+    }
+    await ctx.runMutation(internal.billingAsaas.internalSaveCardRemoval, {
+      organizationId: args.organizationId,
+      subscriptionId: info.providerSubscriptionId,
+    });
+    return null;
+  },
+});

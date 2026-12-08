@@ -22,6 +22,7 @@ import { internal } from "./_generated/api";
 import { internalMutation, type MutationCtx } from "./_generated/server";
 import type { Doc } from "./_generated/dataModel";
 import { applySubscriptionChange, setBillingStatus } from "./lib/entitlementsOps";
+import { trialEndOf } from "./lib/entitlements";
 import { notifyBillingAdmins } from "./lib/billingNotify";
 import { pauseCampaignCore } from "./lib/campaignHooks";
 import { repriceAfterLockExpiry } from "./lib/lockExpiry";
@@ -29,6 +30,7 @@ import { formatBrl } from "./lib/aiSpend";
 import { lockAfterPlanChange } from "./lib/planChange";
 import { PLANS } from "./lib/plans";
 import { formatDueDay } from "./lib/billingPeriod";
+import { RECONCILE_DELAYS_MS } from "./lib/checkoutLink";
 import { READ_ONLY_STALE_MS, expireScheduled } from "./scheduledMessages";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -224,6 +226,25 @@ async function maybeNotifyChargeUpcoming(
   return true;
 }
 
+const SWEEP_CAP = 100;
+const SWEEP_MIN_AGE_MS = 60 * 60_000;
+
+async function sweepPendingCheckouts(ctx: MutationCtx, now: number): Promise<void> {
+  const pending = await ctx.db
+    .query("orgSubscriptions")
+    .withIndex("by_pending_checkout_id", (q) => q.gt("pendingCheckoutId", ""))
+    .take(SWEEP_CAP);
+  for (const sub of pending) {
+    const p = sub.pendingCheckout;
+    if (!p || p.checkoutId !== sub.pendingCheckoutId || now - p.createdAt < SWEEP_MIN_AGE_MS) continue;
+    await ctx.scheduler.runAfter(0, internal.billingAsaas.internalReconcileCheckout, {
+      organizationId: sub.organizationId,
+      checkoutId: p.checkoutId,
+      step: RECONCILE_DELAYS_MS.length,
+    });
+  }
+}
+
 export const internalBillingTick = internalMutation({
   args: { cursor: v.optional(v.union(v.string(), v.null())) },
   returns: v.object({
@@ -238,6 +259,9 @@ export const internalBillingTick = internalMutation({
   handler: async (ctx, args) => {
     const now = Date.now();
     const page = await ctx.db.query("organizations").paginate({ numItems: PAGE, cursor: args.cursor ?? null });
+    // Cartão recorrente (D13): na 1ª página, checkout pendente há mais de 1 h ganha uma conciliação
+    // (o webhook pode ter falhado). Só lê o índice dos pendentes (conjunto pequeno).
+    if (!args.cursor) await sweepPendingCheckouts(ctx, now);
     let expired = 0;
     let noticesSent = 0;
     let campaignsPaused = 0;
@@ -272,7 +296,9 @@ export const internalBillingTick = internalMutation({
       // Só `trial`. Qualquer outro status (inclusive canceled/past_due/legacy) fica como está.
       if (!billing || billing.status !== "trial" || billing.trialEndsAt === undefined) continue;
 
-      if (billing.trialEndsAt <= now) {
+      // Fim efetivo do teste = `max(trialEndsAt, cardGraceUntil)` (cartão cadastrado no teste, D2).
+      const trialEnd = trialEndOf(billing) ?? billing.trialEndsAt;
+      if (trialEnd <= now) {
         await setBillingStatus(ctx, {
           organizationId: org._id,
           status: "read_only",
@@ -290,6 +316,8 @@ export const internalBillingTick = internalMutation({
         continue;
       }
 
+      // Dentro da carência do cartão (o teste "oficial" já acabou): nenhum aviso de fim do teste.
+      if (billing.trialEndsAt <= now) continue;
       const daysLeft = Math.ceil((billing.trialEndsAt - now) / DAY_MS);
       const sent = billing.trialNotices ?? [];
       const due = dueTrialNotices(daysLeft, sent);
@@ -305,10 +333,16 @@ export const internalBillingTick = internalMutation({
         audit: "none",
       });
       const threshold = Math.min(...due);
+      // Cartão já cadastrado: a cópia diz quando é a 1ª cobrança (não "a conta vai travar").
+      const trialSub = await ctx.db
+        .query("orgSubscriptions")
+        .withIndex("by_organization", (q) => q.eq("organizationId", org._id))
+        .first();
+      const cardScheduled = trialSub?.paymentMethod === "card" && trialSub.providerSubscriptionId !== undefined;
       await notifyBillingAdmins(ctx, {
         organizationId: org._id,
         type: "trial_ending",
-        data: { daysLeft: threshold, endsAt: formatDay(billing.trialEndsAt) },
+        data: { daysLeft: threshold, endsAt: formatDay(billing.trialEndsAt), ...(cardScheduled ? { reason: "card_scheduled" as const } : {}) },
         dedupeKey: `trial_ending:${org._id}:${billing.trialEndsAt}:${threshold}`,
       });
       noticesSent++;

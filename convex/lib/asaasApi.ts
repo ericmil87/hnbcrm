@@ -108,6 +108,9 @@ export type AsaasPayment = {
   invoiceNumber?: string | null;
   transactionReceiptUrl?: string | null;
   deleted?: boolean;
+  /** Cartão recorrente: id do checkout hospedado que gerou a cobrança (null quando criada por API). */
+  checkoutSession?: string | null;
+  creditCard?: { creditCardNumber?: string | null; creditCardBrand?: string | null } | null;
 };
 
 export type AsaasSubscription = {
@@ -119,9 +122,15 @@ export type AsaasSubscription = {
   cycle?: string;
   nextDueDate?: string;
   deleted?: boolean;
+  billingType?: string;
+  dateCreated?: string;
+  /** Cartão recorrente: id do checkout hospedado que criou a assinatura (o elo do vínculo). */
+  checkoutSession?: string | null;
+  /** Só final e bandeira são lidos (o token do cartão nunca sai deste arquivo). */
+  creditCard?: { creditCardNumber?: string | null; creditCardBrand?: string | null } | null;
 };
 
-export type AsaasWebhookConfig = { id?: string; name?: string; url?: string; enabled?: boolean };
+export type AsaasWebhookConfig = { id?: string; name?: string; url?: string; enabled?: boolean; events?: string[] };
 
 // ── Clientes ─────────────────────────────────────────────────────────────────
 
@@ -211,7 +220,103 @@ export async function refundPayment(id: string): Promise<AsaasPayment> {
 }
 
 export async function getSubscription(id: string): Promise<AsaasSubscription> {
-  return await call<AsaasSubscription>("GET", `/subscriptions/${encodeURIComponent(id)}`);
+  return pickSubscription(await call<AsaasSubscription>("GET", `/subscriptions/${encodeURIComponent(id)}`));
+}
+
+/** Só os campos que o app lê (o token do cartão e o resto do corpo ficam aqui). */
+function pickSubscription(s: AsaasSubscription): AsaasSubscription {
+  return {
+    id: s.id,
+    customer: s.customer,
+    externalReference: s.externalReference,
+    status: s.status,
+    value: s.value,
+    cycle: s.cycle,
+    nextDueDate: s.nextDueDate,
+    deleted: s.deleted,
+    billingType: s.billingType,
+    dateCreated: s.dateCreated,
+    checkoutSession: s.checkoutSession ?? null,
+    creditCard: s.creditCard
+      ? { creditCardNumber: s.creditCard.creditCardNumber ?? null, creditCardBrand: s.creditCard.creditCardBrand ?? null }
+      : null,
+  };
+}
+
+/**
+ * Lista assinaturas (cartão recorrente: achar a criada por um checkout, que não tem consulta própria).
+ * Filtros do Asaas: `externalReference`, `billingType`, `customer`; no máximo 100 por página.
+ */
+export async function listSubscriptions(filter: {
+  externalReference?: string;
+  billingType?: "CREDIT_CARD";
+  customer?: string;
+  limit?: number;
+}): Promise<AsaasSubscription[]> {
+  const query: Record<string, string | number> = { limit: Math.min(Math.max(Math.floor(filter.limit ?? 20), 1), 100) };
+  if (filter.externalReference) query.externalReference = filter.externalReference;
+  if (filter.billingType) query.billingType = filter.billingType;
+  if (filter.customer) query.customer = filter.customer;
+  const res = await call<List<AsaasSubscription>>("GET", "/subscriptions", { query });
+  return (res.data ?? []).map(pickSubscription);
+}
+
+// ── Checkout hospedado recorrente (cartão) ──────────────────────────────────
+
+/** Hosts aceitos para o link da página de pagamento (o link vem do Asaas; nunca é montado aqui nem fora). */
+const CHECKOUT_HOSTS: Record<AsaasEnv, ReadonlySet<string>> = {
+  production: new Set(["asaas.com", "www.asaas.com"]),
+  sandbox: new Set(["sandbox.asaas.com"]),
+};
+
+/** O link devolvido é `https://` de um host do Asaas do ambiente certo? (guard contra link trocado). */
+export function isAsaasCheckoutUrl(link: unknown, env: AsaasEnv): link is string {
+  if (typeof link !== "string" || link.length > 500) return false;
+  try {
+    const u = new URL(link);
+    return u.protocol === "https:" && u.username === "" && u.password === "" && CHECKOUT_HOSTS[env].has(u.hostname);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * `POST /checkouts` recorrente só com cartão, SEM `customer` (spike 07/12: com cliente pré-existente o
+ * Asaas exige telefone e endereço completos; sem ele quem paga preenche tudo na página e o Asaas cria
+ * o cliente). `nextDueDate` = 1ª cobrança (fim do teste, se ainda vale; senão hoje). Devolve o `link`
+ * que o Asaas mandou (validado pelo host); o link não é gravado nem logado por ninguém.
+ */
+export async function createRecurringCheckout(input: {
+  value: number;
+  cycle: "MONTHLY" | "YEARLY";
+  nextDueDate: string; // AAAA-MM-DD
+  itemName: string;
+  externalReference: string;
+  successUrl: string;
+  cancelUrl: string;
+  expiredUrl: string;
+  minutesToExpire: number;
+}): Promise<{ id: string; link: string }> {
+  const cfg = asaasConfig();
+  const res = await call<{ id?: unknown; link?: unknown }>("POST", "/checkouts", {
+    body: {
+      billingTypes: ["CREDIT_CARD"],
+      chargeTypes: ["RECURRENT"],
+      minutesToExpire: input.minutesToExpire,
+      externalReference: input.externalReference,
+      callback: { successUrl: input.successUrl, cancelUrl: input.cancelUrl, expiredUrl: input.expiredUrl },
+      items: [{ name: input.itemName, description: input.itemName, quantity: 1, value: input.value }],
+      subscription: { cycle: input.cycle, nextDueDate: input.nextDueDate },
+    },
+  });
+  if (typeof res.id !== "string" || res.id.length === 0 || res.id.length > 100) throw new AsaasError("Asaas POST /checkouts: resposta sem id", 0);
+  if (!cfg || !isAsaasCheckoutUrl(res.link, cfg.env)) throw new AsaasError("Asaas POST /checkouts: link inválido", 0);
+  return { id: res.id, link: res.link };
+}
+
+/** Cancela um checkout ainda aberto (`POST /checkouts/{id}/cancel`). Quem chama trata como melhor esforço. */
+export async function cancelCheckout(id: string): Promise<void> {
+  await call("POST", `/checkouts/${encodeURIComponent(id)}/cancel`, { body: {} });
 }
 
 export async function cancelSubscription(id: string): Promise<void> {
@@ -242,6 +347,12 @@ export const ASAAS_WEBHOOK_EVENTS = [
   "PAYMENT_DELETED",
   "SUBSCRIPTION_DELETED",
   "SUBSCRIPTION_INACTIVATED",
+  // Cartão recorrente (PR 2, D15). O webhook já criado em PROD não recebe estes sozinho:
+  // `opsBilling.internalAsaasUpdateWebhookEvents`.
+  "CHECKOUT_PAID",
+  "CHECKOUT_EXPIRED",
+  "SUBSCRIPTION_CREATED",
+  "PAYMENT_CREDIT_CARD_CAPTURE_REFUSED",
 ] as const;
 
 export async function listWebhooks(): Promise<AsaasWebhookConfig[]> {
@@ -262,6 +373,13 @@ export async function createWebhook(input: { name: string; url: string; email: s
       sendType: "SEQUENTIALLY",
       events: [...ASAAS_WEBHOOK_EVENTS],
     },
+  });
+}
+
+/** Troca a lista de eventos de um webhook existente (op de update; o resto da configuração fica). */
+export async function updateWebhook(id: string, input: { events: readonly string[]; email?: string }): Promise<void> {
+  await call("PUT", `/webhooks/${encodeURIComponent(id)}`, {
+    body: { events: [...input.events], ...(input.email ? { email: input.email } : {}) },
   });
 }
 

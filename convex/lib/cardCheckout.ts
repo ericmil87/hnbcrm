@@ -1,0 +1,206 @@
+/**
+ * Cartão recorrente (PR 2, atrás da flag `BILLING_CARD_CHECKOUT`): fluxos de ACTION do checkout
+ * hospedado do Asaas. A API só é tocada por `lib/asaasApi.ts`; o banco só pelas mutations de
+ * `billingAsaas.ts` (porta `applySubscriptionChange`). Regras puras em `lib/checkoutLink.ts`.
+ *
+ *  - `runAsaasCardCheckout`: cria o checkout (sem `customer`, ver o spike), grava `pendingCheckout`
+ *    ANTES de devolver o link (falhou ao gravar: cancela o checkout) e agenda a conciliação.
+ *  - `linkCheckoutSubscription`: acha a assinatura criada pelo checkout (pelo id que veio no evento ou
+ *    pela lista do Asaas), relê e entrega à mutation de vínculo, que confere tudo de novo.
+ */
+import { internal } from "../_generated/api";
+import type { Id } from "../_generated/dataModel";
+import type { ActionCtx } from "../_generated/server";
+import {
+  AsaasError,
+  cancelCheckout,
+  createRecurringCheckout,
+  getSubscription,
+  listSubscriptions,
+  type AsaasSubscription,
+} from "./asaasApi";
+import { assertPreviousNotPaid, checkoutErrorFor } from "./asaasCheckout";
+import { appUrl } from "./appUrl";
+import { onlyDigits } from "./brDocument";
+import {
+  CHECKOUT_MINUTES_TO_EXPIRE,
+  checkoutExternalReference,
+  last4Of,
+  newCheckoutNonce,
+  parseCardCheckoutFlag,
+  pointsToCheckout,
+  type PendingCheckout,
+} from "./checkoutLink";
+import type { CheckoutCycle } from "./checkoutPricing";
+import { PLANS, type PlanKey } from "./plans";
+
+export const CARD_CHECKOUT_OFF = "O pagamento no cartão ainda não está disponível para a sua conta. Escolha Pix ou boleto, ou fale com a gente.";
+export const CARD_QUIET_REFUSAL = "Para cadastrar o cartão nesta conta, fale com a gente: contato@hnbcrm.com";
+export const MANUAL_PAYMENT_ACK_REQUIRED = "Confirme que você vai pagar a fatura todo mês para seguir com Pix ou boleto.";
+
+/** Flag (D7) para esta org. Sem a env, nada muda. */
+export function isCardCheckoutEnabled(organizationId: string): boolean {
+  return parseCardCheckoutFlag(process.env.BILLING_CARD_CHECKOUT, organizationId);
+}
+
+export type CardCheckoutInput = {
+  organizationId: Id<"organizations">;
+  plan: PlanKey;
+  cycle: CheckoutCycle;
+  groupsAddon: boolean;
+  extraChannels: number;
+  billingName: string;
+  document: string;
+  billingEmail: string;
+  monthlyBrl: number;
+  chargeBrl: number;
+  /** 1ª cobrança (AAAA-MM-DD): fim do teste se ainda vale (D2), senão hoje. */
+  nextDueDate: string;
+  previousSubscriptionId: string | null;
+  previousCheckoutId: string | null;
+  now: number;
+};
+
+/** Cria o checkout recorrente e devolve o link do Asaas (o link não é gravado nem logado). */
+export async function runAsaasCardCheckout(ctx: ActionCtx, input: CardCheckoutInput): Promise<{ checkoutUrl: string }> {
+  // Assinatura anterior (fatura) já paga e ainda não processada: trocar cobraria em duplicidade.
+  await assertPreviousNotPaid(input.previousSubscriptionId);
+  const nonce = newCheckoutNonce();
+  const base = `${appUrl()}/app/configuracoes?secao=billing&checkout=`;
+  let created: { id: string; link: string };
+  try {
+    created = await createRecurringCheckout({
+      value: input.chargeBrl,
+      cycle: input.cycle === "yearly" ? "YEARLY" : "MONTHLY",
+      nextDueDate: input.nextDueDate,
+      itemName: `HNBCRM plano ${PLANS[input.plan].label}${input.cycle === "yearly" ? " (anual)" : ""}`,
+      externalReference: checkoutExternalReference(input.organizationId, nonce),
+      successUrl: `${base}ok`,
+      cancelUrl: `${base}cancelado`,
+      expiredUrl: `${base}expirado`,
+      minutesToExpire: CHECKOUT_MINUTES_TO_EXPIRE,
+    });
+  } catch (e) {
+    throw checkoutErrorFor(e);
+  }
+  try {
+    await ctx.runMutation(internal.billingAsaas.internalSaveCardCheckout, {
+      organizationId: input.organizationId,
+      checkout: {
+        checkoutId: created.id,
+        plan: input.plan,
+        cycle: input.cycle === "yearly" ? "yearly" : "monthly",
+        groupsAddon: input.groupsAddon,
+        monthlyCents: Math.round(input.monthlyBrl * 100),
+        valueCents: Math.round(input.chargeBrl * 100),
+        nextDueDate: input.nextDueDate,
+        nonce,
+        expiresAt: input.now + CHECKOUT_MINUTES_TO_EXPIRE * 60_000,
+      },
+      billingName: input.billingName,
+      billingDocument: onlyDigits(input.document),
+      billingEmail: input.billingEmail,
+      extraChannels: input.extraChannels,
+    });
+  } catch (e) {
+    // Checkout criado mas não gravado: ninguém conseguiria vinculá-lo. Cancela (melhor esforço).
+    try {
+      await cancelCheckout(created.id);
+    } catch {
+      // segue
+    }
+    throw checkoutErrorFor(e);
+  }
+  // Checkout anterior ainda aberto (o pendente foi substituído): cancela para não ser pago (melhor esforço).
+  if (input.previousCheckoutId && input.previousCheckoutId !== created.id) {
+    try {
+      await cancelCheckout(input.previousCheckoutId);
+    } catch {
+      // segue: se for pago mesmo assim, vira órfão (audit high + relatório)
+    }
+  }
+  return { checkoutUrl: created.link };
+}
+
+export type LinkOutcome = "linked" | "already" | "stale" | "not_found" | "mismatch" | "ambiguous";
+
+/** Assinatura relida -> argumento da mutation de vínculo (sem token do cartão). */
+export function toLinkCandidate(s: AsaasSubscription) {
+  const last4 = last4Of(s.creditCard?.creditCardNumber);
+  const brand = s.creditCard?.creditCardBrand ?? undefined;
+  return {
+    id: s.id,
+    customer: s.customer ?? null,
+    ...(s.value !== undefined ? { value: s.value } : {}),
+    ...(s.cycle !== undefined ? { cycle: s.cycle } : {}),
+    ...(s.billingType !== undefined ? { billingType: s.billingType } : {}),
+    checkoutSession: s.checkoutSession ?? null,
+    externalReference: s.externalReference ?? null,
+    ...(s.status !== undefined ? { status: s.status } : {}),
+    deleted: s.deleted === true,
+    ...(brand ? { cardBrand: brand.slice(0, 20) } : {}),
+    ...(last4 ? { cardLast4: last4 } : {}),
+  };
+}
+
+/**
+ * Procura a assinatura criada pelo checkout quando o evento não trouxe o id dela (CHECKOUT_PAID,
+ * conciliação): pelo `externalReference` com o nosso nonce e, se o Asaas não o copiar, pelas
+ * assinaturas de cartão mais recentes com `checkoutSession` igual. Erro de API propaga.
+ */
+async function findCheckoutSubscriptions(organizationId: string, pending: PendingCheckout): Promise<AsaasSubscription[]> {
+  const byRef = await listSubscriptions({ externalReference: checkoutExternalReference(organizationId, pending.nonce), limit: 10 });
+  const hits = byRef.filter((s) => pointsToCheckout(pending, organizationId, s));
+  if (hits.length > 0) return hits;
+  const recent = await listSubscriptions({ billingType: "CREDIT_CARD", limit: 100 });
+  return recent.filter((s) => s.checkoutSession === pending.checkoutId);
+}
+
+/**
+ * Vínculo pelo caminho da action. `subscriptionId` vem do evento (PAYMENT_* ou SUBSCRIPTION_CREATED);
+ * sem ele, procura na lista. Lança `AsaasError` se a API falhar (quem chama decide o retry).
+ */
+export async function linkCheckoutSubscription(
+  ctx: ActionCtx,
+  args: { organizationId: Id<"organizations">; pending: PendingCheckout; subscriptionId: string | null; triggerEventDocId?: Id<"billingWebhookEvents"> }
+): Promise<LinkOutcome> {
+  let candidates: AsaasSubscription[];
+  if (args.subscriptionId) {
+    try {
+      candidates = [await getSubscription(args.subscriptionId)];
+    } catch (e) {
+      if (e instanceof AsaasError && e.status === 404) return "not_found";
+      throw e;
+    }
+  } else {
+    candidates = await findCheckoutSubscriptions(args.organizationId, args.pending);
+  }
+  if (candidates.length === 0) return "not_found";
+  if (candidates.length > 1) {
+    await ctx.runMutation(internal.billingAsaas.internalRecordCheckoutAmbiguous, {
+      organizationId: args.organizationId,
+      checkoutId: args.pending.checkoutId,
+      count: candidates.length,
+    });
+    return "ambiguous";
+  }
+  const res: { outcome: "linked" | "already" | "stale" | "mismatch" } = await ctx.runMutation(
+    internal.billingAsaas.internalLinkCheckoutSubscription,
+    {
+      organizationId: args.organizationId,
+      checkoutId: args.pending.checkoutId,
+      subscription: toLinkCandidate(candidates[0]),
+      ...(args.triggerEventDocId ? { triggerEventDocId: args.triggerEventDocId } : {}),
+    }
+  );
+  return res.outcome;
+}
+
+/** Recusa padrão quando a org não pode usar o cartão (flag, `quiet`). `null` = pode. */
+export function cardRefusalFor(args: { organizationId: string; quiet: boolean; asaasEnabled: boolean }): string | null {
+  if (!args.asaasEnabled || !isCardCheckoutEnabled(args.organizationId)) return CARD_CHECKOUT_OFF;
+  // D11: VIP/`quiet` nunca assina cartão sozinho (nenhuma notificação do Asaas pode sair para eles).
+  if (args.quiet) return CARD_QUIET_REFUSAL;
+  return null;
+}
+

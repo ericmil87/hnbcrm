@@ -52,25 +52,30 @@ export function checkoutErrorFor(e: unknown): ConvexError<string> {
   return new ConvexError(CHECKOUT_UNAVAILABLE);
 }
 
+/**
+ * Antes de cancelar/substituir a assinatura anterior: se ela JÁ recebeu pagamento (o webhook ainda não
+ * processou), cancelar e recriar cobraria em duplicidade. Recusa e pede para aguardar. Falha fechado.
+ */
+export async function assertPreviousNotPaid(previousSubscriptionId: string | null | undefined): Promise<void> {
+  if (!previousSubscriptionId) return;
+  let previous: Awaited<ReturnType<typeof listSubscriptionPayments>>;
+  try {
+    previous = await listSubscriptionPayments(previousSubscriptionId);
+  } catch (e) {
+    // Não dá para provar que nada foi pago: falha fechado.
+    if (e instanceof AsaasError && e.status === 404) previous = [];
+    else throw checkoutErrorFor(e);
+  }
+  if (previous.some((p) => isPaidStatus(p.status))) throw new ConvexError(PAYMENT_BEING_PROCESSED);
+}
+
 export async function runAsaasCheckout(
   ctx: ActionCtx,
   input: CheckoutFlowInput
 ): Promise<{ invoiceUrl: string | null; providerSubscriptionId: string; providerCustomerId: string }> {
   const document = onlyDigits(input.document);
   let createdSubscriptionId: string | null = null;
-  // Antes de cancelar a assinatura anterior: se ela JÁ recebeu pagamento (o webhook ainda não
-  // processou), cancelar e recriar cobraria em duplicidade. Recusa e pede para aguardar.
-  if (input.previousSubscriptionId) {
-    let previous: Awaited<ReturnType<typeof listSubscriptionPayments>>;
-    try {
-      previous = await listSubscriptionPayments(input.previousSubscriptionId);
-    } catch (e) {
-      // Não dá para provar que nada foi pago: falha fechado.
-      if (e instanceof AsaasError && e.status === 404) previous = [];
-      else throw checkoutErrorFor(e);
-    }
-    if (previous.some((p) => isPaidStatus(p.status))) throw new ConvexError(PAYMENT_BEING_PROCESSED);
-  }
+  await assertPreviousNotPaid(input.previousSubscriptionId);
   try {
     const customer = await upsertCustomer({
       name: input.billingName,

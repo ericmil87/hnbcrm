@@ -51,7 +51,26 @@ export const CHECKOUT_SUBSCRIPTION_FIELDS: ReadonlySet<string> = new Set([
   "refundedAt",
   "pendingUpgrade",
   "lastProviderSubscriptionId",
+  // Cartão recorrente (PR 2): checkout pendente e o que o cliente vê do cartão. `cardIssue` (só o
+  // webhook) e `billing.cardGraceUntil` (só o vínculo) ficam FORA de propósito.
+  "paymentMethod",
+  "pendingCheckout",
+  "pendingCheckoutId",
+  "cardBrand",
+  "cardLast4",
 ]);
+
+/**
+ * Segunda (e última) mudança de `billing` que o `checkout` faz: tirar a carência do cartão
+ * (`cardGraceUntil`) quando o cliente remove o cartão no teste ou troca para fatura. Nada mais muda.
+ */
+export function isCardGraceClear(before: OrgBilling | null, next: OrgBillingInput): boolean {
+  if (!before || before.cardGraceUntil === undefined || next.cardGraceUntil !== undefined) return false;
+  const { updatedAt: _u, cardGraceUntil: _g, ...rest } = before;
+  void _u;
+  void _g;
+  return stable(rest) === stable(next);
+}
 
 /**
  * Única mudança de `billing` que o `checkout` faz: o reembolso automático leva a org paga
@@ -223,7 +242,7 @@ export async function applySubscriptionChange(
     throw new ConvexError({ code: "customer_forbidden", fields: ["subscription"], source: args.source });
   }
   if (args.source === "checkout") {
-    if (args.patch.billing && !isRefundCancel(before, args.patch.billing)) {
+    if (args.patch.billing && !isRefundCancel(before, args.patch.billing) && !isCardGraceClear(before, args.patch.billing)) {
       throw new ConvexError({ code: "checkout_forbidden", fields: ["billing"], source: args.source });
     }
     const forbidden = Object.keys(args.patch.subscription ?? {}).filter((k) => !CHECKOUT_SUBSCRIPTION_FIELDS.has(k));

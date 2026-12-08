@@ -8,7 +8,8 @@
  *
  * HEURÍSTICA (lê os fontes, sem AST; comentários removidos antes).
  */
-import { describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
+import { ASAAS_WEBHOOK_EVENTS, cancelCheckout, createRecurringCheckout, isAsaasCheckoutUrl, listSubscriptions } from "./lib/asaasApi";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
 
@@ -95,5 +96,104 @@ describe("adaptador único do Asaas", () => {
 
   test("o adaptador nunca loga (sem console.*)", () => {
     expect(stripComments(readFileSync(path.join(CONVEX_DIR, ADAPTER), "utf8"))).not.toMatch(/console\./);
+  });
+});
+
+// ── Cartão recorrente (PR 2): checkout hospedado ────────────────────────────
+
+describe("checkout recorrente (adaptador)", () => {
+  type Seen = { url: string; method: string; body: Record<string, unknown> | undefined };
+  let seen: Seen[] = [];
+  const stub = (reply: Record<string, unknown>, status = 200) => {
+    seen = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init: RequestInit) => {
+        seen.push({ url, method: String(init.method), body: init.body ? JSON.parse(String(init.body)) : undefined });
+        return new Response(JSON.stringify(reply), { status, headers: { "Content-Type": "application/json" } });
+      })
+    );
+  };
+  const input = {
+    value: 497,
+    cycle: "MONTHLY" as const,
+    nextDueDate: "2027-01-06",
+    itemName: "HNBCRM plano Profissional",
+    externalReference: "k57abcdefghijklmnopqrstuv0123456:a1b2c3d4e5f6a7b8c9d0e1f2",
+    successUrl: "https://hnbcrm.com/app/configuracoes?secao=billing&checkout=ok",
+    cancelUrl: "https://hnbcrm.com/app/configuracoes?secao=billing&checkout=cancelado",
+    expiredUrl: "https://hnbcrm.com/app/configuracoes?secao=billing&checkout=expirado",
+    minutesToExpire: 60,
+  };
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  });
+
+  test("corpo do spike: só cartão, RECURRENT, SEM customer, externalReference, item sem imagem, subscription", async () => {
+    vi.stubEnv("ASAAS_API_KEY", "$aact_test_fake");
+    stub({ id: "3bd00821-a87f-4a05-8010-cae7fa62e32d", link: "https://sandbox.asaas.com/c/3bd00821" });
+    const out = await createRecurringCheckout(input);
+    expect(out).toEqual({ id: "3bd00821-a87f-4a05-8010-cae7fa62e32d", link: "https://sandbox.asaas.com/c/3bd00821" });
+    expect(seen).toHaveLength(1);
+    expect(seen[0].method).toBe("POST");
+    expect(new URL(seen[0].url).pathname).toBe("/v3/checkouts");
+    const body = seen[0].body!;
+    expect(body.billingTypes).toEqual(["CREDIT_CARD"]);
+    expect(body.chargeTypes).toEqual(["RECURRENT"]);
+    expect(body).not.toHaveProperty("customer");
+    expect(body).not.toHaveProperty("customerData");
+    expect(body.externalReference).toBe(input.externalReference);
+    expect(body.subscription).toEqual({ cycle: "MONTHLY", nextDueDate: "2027-01-06" });
+    expect(body.minutesToExpire).toBe(60);
+    expect((body.callback as Record<string, string>).successUrl).toBe(input.successUrl);
+    const items = body.items as Array<Record<string, unknown>>;
+    expect(items).toEqual([{ name: input.itemName, description: input.itemName, quantity: 1, value: 497 }]);
+    expect(items[0]).not.toHaveProperty("imageBase64");
+  });
+
+  test("o link vem do Asaas e só vale https de host do Asaas do ambiente certo", async () => {
+    vi.stubEnv("ASAAS_API_KEY", "$aact_test_fake");
+    stub({ id: "c1", link: "https://evil.example.com/c/c1" });
+    await expect(createRecurringCheckout(input)).rejects.toThrow(/link inválido/);
+    stub({ id: "c1", link: null });
+    await expect(createRecurringCheckout(input)).rejects.toThrow(/link inválido/);
+    stub({ link: "https://sandbox.asaas.com/x" });
+    await expect(createRecurringCheckout(input)).rejects.toThrow(/sem id/);
+    expect(isAsaasCheckoutUrl("https://www.asaas.com/c/x", "production")).toBe(true);
+    expect(isAsaasCheckoutUrl("https://asaas.com/c?id=x", "production")).toBe(true);
+    expect(isAsaasCheckoutUrl("https://sandbox.asaas.com/x", "production")).toBe(false);
+    expect(isAsaasCheckoutUrl("https://asaas.com/x", "sandbox")).toBe(false);
+    expect(isAsaasCheckoutUrl("http://sandbox.asaas.com/x", "sandbox")).toBe(false);
+    expect(isAsaasCheckoutUrl("https://user:pw@sandbox.asaas.com/x", "sandbox")).toBe(false);
+    expect(isAsaasCheckoutUrl("https://sandbox.asaas.com.evil.io/x", "sandbox")).toBe(false);
+  });
+
+  test("cancelar usa POST /checkouts/{id}/cancel; listar filtra e corta o token do cartão", async () => {
+    vi.stubEnv("ASAAS_API_KEY", "$aact_test_fake");
+    stub({});
+    await cancelCheckout("abc/../x");
+    expect(seen[0].method).toBe("POST");
+    expect(seen[0].url).toContain("/v3/checkouts/abc%2F..%2Fx/cancel");
+    stub({ data: [{ id: "sub_1", billingType: "CREDIT_CARD", checkoutSession: "c1", creditCard: { creditCardNumber: "****2220", creditCardBrand: "VISA", creditCardToken: "tok-fake" } }] });
+    const list = await listSubscriptions({ billingType: "CREDIT_CARD", limit: 500 });
+    expect(new URL(seen[0].url).searchParams.get("limit")).toBe("100");
+    expect(new URL(seen[0].url).searchParams.get("billingType")).toBe("CREDIT_CARD");
+    expect(list[0].checkoutSession).toBe("c1");
+    expect(JSON.stringify(list)).not.toContain("tok-fake");
+  });
+
+  test("eventos novos do webhook (D15)", () => {
+    for (const e of ["CHECKOUT_PAID", "CHECKOUT_EXPIRED", "SUBSCRIPTION_CREATED", "PAYMENT_CREDIT_CARD_CAPTURE_REFUSED"]) {
+      expect(ASAAS_WEBHOOK_EVENTS as readonly string[]).toContain(e);
+    }
+  });
+
+  test("ninguém monta a URL do checkout (nem o adaptador): usa o `link` devolvido", () => {
+    const offenders: string[] = [];
+    for (const abs of walk(CONVEX_DIR)) {
+      if (/checkoutSession\/show/.test(stripComments(readFileSync(abs, "utf8")))) offenders.push(rel(abs));
+    }
+    expect(offenders).toEqual([]);
   });
 });

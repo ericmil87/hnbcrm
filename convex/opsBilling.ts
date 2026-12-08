@@ -27,11 +27,14 @@ import {
   getPayment,
   isAsaasEnabled,
   listWebhooks,
+  updateWebhook,
 } from "./lib/asaasApi";
 import { isValidCpfCnpj, maskCpfCnpj } from "./lib/brDocument";
 import { dayToMs, invoiceStatusOf } from "./lib/billingInvoices";
 import { resolvePeriod } from "./lib/billingPeriod";
-import { isDeliverableEmail } from "./lib/emailAddress";
+import { isDeliverableEmail, maskEmailForLog } from "./lib/emailAddress";
+import { repriceAfterLockExpiry } from "./lib/lockExpiry";
+import { CHECKOUT_ORPHAN } from "./lib/checkoutLink";
 import { firstDueDate, priceCheckout } from "./lib/checkoutPricing";
 import { runAsaasCheckout } from "./lib/asaasCheckout";
 import { maskDigitRuns } from "./lib/telegramFormat";
@@ -353,6 +356,23 @@ export const internalBillingReport = internalQuery({
         /** Trava CONGELADA vencida: não reprecifica sozinha; avisar o cliente e o Eric decide. */
         frozenLockExpired: v.boolean(),
         legacyUntil: v.union(v.number(), v.null()),
+        /** Cartão recorrente (PR 2): forma da assinatura (`null` sem assinatura) e cobrança recusada aberta. */
+        paymentMethod: v.union(v.literal("card"), v.literal("invoice"), v.null()),
+        cardIssue: v.boolean(),
+        /** Fim da trava de fundador vencido há mais de 1 dia e ainda sem repreço (ex.: PUT recusado sem tokenização). */
+        repriceBlocked: v.boolean(),
+      })
+    ),
+    /**
+     * Só na 1ª página: eventos de assinatura de checkout sem dono (órfã: checkout substituído, pago numa
+     * aba antiga, divergente). O Eric estorna ou cancela por op; nunca automático para dinheiro recebido.
+     */
+    cardOrphans: v.array(
+      v.object({
+        receivedAt: v.number(),
+        event: v.string(),
+        organizationId: v.union(v.id("organizations"), v.null()),
+        reason: v.string(),
       })
     ),
     /** `NOTIFICATION_UNSUB_SECRET` ausente/curto: e-mails de `billingNotices` ficam RETIDOS. */
@@ -384,6 +404,12 @@ export const internalBillingReport = internalQuery({
       }
       const trialEndsAt = org.billing?.status === "trial" ? org.billing.trialEndsAt : undefined;
       const days = trialEndsAt === undefined ? null : Math.ceil((trialEndsAt - now) / DAY_MS);
+      const sub = await ctx.db
+        .query("orgSubscriptions")
+        .withIndex("by_organization", (q) => q.eq("organizationId", org._id))
+        .first();
+      const linked = sub?.providerSubscriptionId !== undefined;
+      const lockUntil = org.billing?.priceLock?.until;
       rows.push({
         organizationId: org._id,
         name: maskDigitRuns(org.name),
@@ -401,11 +427,27 @@ export const internalBillingReport = internalQuery({
           org.billing.priceLock.until !== undefined &&
           org.billing.priceLock.until <= now,
         legacyUntil: org.billing?.legacyUntil ?? null,
+        paymentMethod: linked ? (sub?.paymentMethod === "card" ? ("card" as const) : ("invoice" as const)) : null,
+        cardIssue: linked && sub?.paymentMethod === "card" && sub.cardIssue !== undefined,
+        repriceBlocked: lockUntil !== undefined && lockUntil <= now - DAY_MS && repriceAfterLockExpiry(org, sub, now) !== null,
       });
+    }
+    const cardOrphans: Array<{ receivedAt: number; event: string; organizationId: Id<"organizations"> | null; reason: string }> = [];
+    if (!args.cursor) {
+      const failed = await ctx.db
+        .query("billingWebhookEvents")
+        .withIndex("by_status_and_received_at", (q) => q.eq("status", "failed"))
+        .order("desc")
+        .take(200);
+      for (const e of failed) {
+        if (!e.error?.startsWith(CHECKOUT_ORPHAN)) continue;
+        cardOrphans.push({ receivedAt: e.receivedAt, event: e.event, organizationId: e.organizationId ?? null, reason: e.error });
+      }
     }
     return {
       month,
       rows,
+      cardOrphans,
       unsubSecretMissing: unsubSecretsFromEnv().current === undefined,
       isDone: page.isDone,
       continueCursor: page.continueCursor,
@@ -832,6 +874,43 @@ export const internalAsaasConfigureWebhook = internalAction({
     if (!email || !isDeliverableEmail(email)) throw new ConvexError("Informe `email` (caixa de avisos do webhook) para criar de verdade");
     await createWebhook({ name: "HNBCRM", url, email, authToken: token });
     return { dryRun, action: "created" as const, url, events: [...ASAAS_WEBHOOK_EVENTS] };
+  },
+});
+
+/**
+ * Atualiza a LISTA DE EVENTOS do webhook já criado (`internalAsaasConfigureWebhook` devolve `exists` e
+ * não mexe nele): o cartão recorrente precisa de `CHECKOUT_PAID`, `CHECKOUT_EXPIRED`,
+ * `SUBSCRIPTION_CREATED` e `PAYMENT_CREDIT_CARD_CAPTURE_REFUSED` (D15). Dry run (padrão) só mostra o que
+ * falta. `email` opcional (a caixa de avisos da fila; sai mascarado). Sem webhook da URL: `missing`.
+ */
+export const internalAsaasUpdateWebhookEvents = internalAction({
+  args: { dryRun: v.optional(v.boolean()), email: v.optional(v.string()) },
+  returns: v.object({
+    dryRun: v.boolean(),
+    action: v.union(v.literal("missing"), v.literal("up_to_date"), v.literal("would_update"), v.literal("updated")),
+    url: v.string(),
+    missingEvents: v.array(v.string()),
+    events: v.array(v.string()),
+    email: v.union(v.string(), v.null()),
+  }),
+  handler: async (_ctx, args) => {
+    const dryRun = args.dryRun !== false;
+    if (!isAsaasEnabled()) throw new ConvexError("Chave da API do Asaas não configurada neste deployment");
+    const site = process.env.CONVEX_SITE_URL?.trim();
+    if (!site) throw new ConvexError("CONVEX_SITE_URL ausente neste deployment");
+    const url = `${site.replace(/\/+$/, "")}/webhooks/asaas`;
+    const email = args.email?.trim().toLowerCase();
+    if (email !== undefined && email !== "" && !isDeliverableEmail(email)) throw new ConvexError("`email` inválido");
+    const maskedEmail = email ? maskEmailForLog(email) : null;
+    const events = [...ASAAS_WEBHOOK_EVENTS];
+    const existing = (await listWebhooks()).find((w) => w.url === url);
+    if (!existing?.id) return { dryRun, action: "missing" as const, url, missingEvents: events, events, email: maskedEmail };
+    const current = new Set(existing.events ?? []);
+    const missingEvents = events.filter((e) => !current.has(e));
+    if (missingEvents.length === 0) return { dryRun, action: "up_to_date" as const, url, missingEvents, events, email: maskedEmail };
+    if (dryRun) return { dryRun, action: "would_update" as const, url, missingEvents, events, email: maskedEmail };
+    await updateWebhook(existing.id, { events, ...(email ? { email } : {}) });
+    return { dryRun, action: "updated" as const, url, missingEvents, events, email: maskedEmail };
   },
 });
 
