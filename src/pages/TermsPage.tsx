@@ -428,14 +428,16 @@ export function TermsPage() {
             <LegalSection id="cancelamento" title="10. Troca de plano, cancelamento e reembolso">
               <p id="troca-de-plano">
                 <span className="text-text-primary font-medium">Troca de plano.</span> Você troca de plano
-                pelo painel "Uso e fatura". No upgrade, cobramos hoje o valor cheio do novo plano e um novo
-                ciclo começa hoje, sem crédito proporcional dos dias restantes do ciclo atual; o plano muda
-                quando o pagamento for confirmado. Seja no cartão ou na fatura, o upgrade cobra hoje o valor cheio do novo plano. Quem paga com cartão informa o cartão na página segura do Asaas
-                para o upgrade, e a cobrança automática do plano anterior é encerrada depois que o
-                primeiro pagamento do novo plano for confirmado. Se houver cobrança em duplicidade, ela é estornada. No
-                downgrade, a troca vale a partir da próxima renovação
-                e, até lá, você continua no plano atual. Dá para desfazer um downgrade agendado antes da
-                data.
+                pelo painel "Uso e fatura". No upgrade, cobramos hoje só a diferença proporcional aos dias
+                restantes do ciclo, no mesmo meio de pagamento (cartão ou fatura). A data da sua cobrança
+                não muda, e o valor novo vale a partir da próxima cobrança. O plano muda quando o
+                pagamento da diferença for confirmado. Se a diferença for menor que R$ 5,00, não há
+                cobrança imediata: o plano novo vale já e o valor novo é cobrado a partir da próxima
+                renovação. No downgrade e na redução de canais, a troca vale a partir do próximo ciclo,
+                sem devolução, e até lá você continua com o plano atual. Dá para desfazer um downgrade
+                agendado antes da data. Os canais extras (R$ 79 por mês cada) e o adicional Grupos com IA
+                do plano Essencial (R$ 99 por mês) seguem a mesma regra: aumentar no meio do ciclo cobra a
+                diferença proporcional, e diminuir vale no próximo ciclo.
               </p>
               <p id="trocar-cartao">
                 <span className="text-text-primary font-medium">Trocar o cartão ou a forma de pagamento.</span> Você pode trocar o cartão, ou passar
