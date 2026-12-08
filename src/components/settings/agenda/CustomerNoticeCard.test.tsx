@@ -46,6 +46,12 @@ describe("CustomerNoticeCard (item 8)", () => {
     );
   });
 
+  it("nota: integração só avisa quando pede; marcar novo e fechar sala não avisam", () => {
+    render(<CustomerNoticeCard organizationId={"org1" as never} now={0} canManage value={OFF} />);
+    expect(screen.getByText(/só avisam o cliente quando a integração pede isso de forma explícita/)).toBeInTheDocument();
+    expect(screen.getByText(/Marcar um horário novo e fechar uma sala não avisam/)).toBeInTheDocument();
+  });
+
   it("sem agenda:manage fica só leitura", () => {
     render(<CustomerNoticeCard organizationId={"org1" as never} now={0} canManage={false} value={OFF} />);
     expect(screen.getByRole("switch", { name: "Avisar o cliente automaticamente" })).toBeDisabled();

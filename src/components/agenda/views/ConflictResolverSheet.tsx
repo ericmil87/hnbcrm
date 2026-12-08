@@ -16,6 +16,7 @@ import {
 import { pendingRowInfo } from "@/lib/agendaPending";
 import { VIEWS_COPY } from "@/lib/agendaViewsCopy";
 import { mutationErrorMessage } from "@/lib/errors";
+import { useNoticeGate, useNoticePlan, type NotifyArg } from "@/components/agenda/detail/useCustomerNotice";
 import { ConflictResolverView } from "./ConflictResolverView";
 import type { PendingConflict } from "./PendingQueueView";
 import { useClosureApi } from "./useResourceClosure";
@@ -39,11 +40,15 @@ export function ConflictResolverSheet({ organizationId, conflict, resources, tz,
   const appt = conflict.appointment;
   const info = pendingRowInfo(appt, tz);
 
-  const run = async (action: ConflictAction) => {
+  // Item 8: cancelar avisa o cliente (linha na subfolha); escolher outro horário é de 1 toque e só confirma se avisaria.
+  const cancelPlan = useNoticePlan(organizationId, appt._id as Id<"schedAppointments">, "cancel");
+  const noticeGate = useNoticeGate(organizationId);
+
+  const run = async (action: ConflictAction, extra?: NotifyArg) => {
     if (busy) return;
     setBusy(true);
     try {
-      await api.resolve(conflict._id, action);
+      await api.resolve(conflict._id, action, extra);
       toast.success(t.toast.resolved);
       onClose();
     } catch (e) {
@@ -54,6 +59,7 @@ export function ConflictResolverSheet({ organizationId, conflict, resources, tz,
   };
 
   return (
+    <>
     <Modal open onClose={() => !busy && onClose()} title={t.title}>
       <ConflictResolverView
         who={info.who}
@@ -68,12 +74,25 @@ export function ConflictResolverSheet({ organizationId, conflict, resources, tz,
           const ids = Object.values(choices);
           void run({ type: "resource", resourceIds: ids.length === 1 ? ids : applyReplacements(appt.resources, choices) });
         }}
-        onPickSuggestion={(s) => void run(suggestionAction(s, appt.startTime))}
+        onPickSuggestion={(s) => {
+          const action = suggestionAction(s, appt.startTime);
+          if (action.type !== "reschedule") return void run(action);
+          void noticeGate.request({
+            appointmentId: appt._id as Id<"schedAppointments">,
+            action: "reschedule",
+            title: t.rescheduleTitle,
+            confirmLabel: t.rescheduleConfirm,
+            perform: (extra) => run(action, extra),
+          });
+        }}
         onReschedule={() => onReschedule(conflict)}
-        onCancel={(reason) => void run(cancelAction(reason))}
+        notice={cancelPlan}
+        onCancel={(reason, notify) => void run(cancelAction(reason), notify === false ? { notifyCustomer: false } : undefined)}
         onManual={(note) => void run(manualAction(note))}
         onClose={onClose}
       />
     </Modal>
+    {noticeGate.dialog}
+    </>
   );
 }
