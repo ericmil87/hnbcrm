@@ -10,6 +10,8 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 - **Leads, funil, contatos, tarefas e agenda entram na carteira.** Com o módulo ligado, o atendente vê no funil só os leads dos números dele (ou atribuídos a ele), só os contatos desses leads ou criados por ele, só as próprias tarefas e as dos leads dele, e só os repasses dirigidos a ele ou das conversas dele. Na agenda, o horário ocupado por outra pessoa aparece como ocupado, sem os dados do cliente.
 - **Cada número tem a sua conversa com o cliente.** Com o módulo ligado, quando o mesmo cliente fala com dois números da empresa, cada número fica com o seu lead e a sua conversa. Antes a conversa mudava de número, o que mostraria o histórico de um atendente ao outro. Administradores e gerentes veem os dois leads do cliente no funil.
 - **A IA continua atendendo.** A carteira é definida pelo número, não pela atribuição do lead: o Atendente IA segue respondendo normalmente nos números com responsável.
+- **A carteira vale também fora da tela.** Com o módulo ligado, o atendente só recebe avisos (sino, notificação no celular e Telegram) do que é da carteira dele, o Copiloto só responde sobre os clientes dele, e uma chave de API criada por ele só enxerga a carteira dele. Relatórios do Telegram, números do painel e campanhas seguem a mesma regra. Quando o responsável de um número muda, os avisos antigos somem para quem saiu.
+- **Exportação fica com administradores e gerentes.** Com o módulo ligado, o atendente não exporta os dados da conta. No Copiloto, as ações de grupos e de agenda também ficam com administradores e gerentes por enquanto.
 
 ### Atendente IA: modo "Só classificar"
 

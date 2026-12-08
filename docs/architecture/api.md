@@ -26,3 +26,7 @@ Rotas `/api/v1/*` em `convex/router.ts`, RBAC fail-closed por rota (`ROUTE_PERMI
 Trechos movidos literalmente do `convex/CLAUDE.md` ao enxugá-lo (identificadores que não existiam em nenhum outro lugar).
 
 - `llmsTxt.ts` — `/llms.txt` and `/llms-full.txt` endpoint content
+
+## Carteira por responsável na REST (12/2026)
+
+Com o módulo `memberScope` ligado, a chave de API de um membro de papel `agent` enxerga só a carteira dele: `router.ts` passa `actorMemberId` às funções internas, que resolvem o escopo com `restActorScope` (`convex/lib/memberScopeRest.ts`). Registro fora da carteira responde como inexistente; exportação é recusada. Chave de admin, gerente ou membro IA não muda. O ingest (`/inbound/lead`, `/receive`) não tem ator. Regras completas: `security.md` › Carteira por responsável.
