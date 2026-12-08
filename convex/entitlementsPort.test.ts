@@ -336,10 +336,13 @@ describe("cartão recorrente (PR 2): allowlist do checkout", () => {
     expect(isCardGraceClear(null, { status: "trial", plan: "profissional" })).toBe(false);
   });
 
-  test("o vínculo grava a carência pela porta (applySubscriptionChange, source webhook, audit high)", () => {
-    const src = read("billingAsaas.ts");
-    expect(src).toMatch(/cardGraceUntil: grace/);
-    expect(src).toMatch(/reason: "Cartão cadastrado pelo checkout do Asaas"[\s\S]{0,40}severity: "high"/);
+  test("cobrança imediata (08/12): ninguém grava cardGraceUntil (só leitura e limpeza); o vínculo segue pela porta com audit high", () => {
+    // O escritor antigo calculava a carência (`cardGraceFor`, `trialEndsAt + 3 dias`) e a punha no billing do vínculo.
+    for (const abs of walk(CONVEX_DIR)) {
+      const src = readFileSync(abs, "utf8");
+      expect(/cardGraceFor|cardGraceUntil:\s*(grace|[^,}]*trialEndsAt)/.test(src), rel(abs)).toBe(false);
+    }
+    expect(read("billingAsaas.ts")).toMatch(/reason: "Cartão cadastrado pelo checkout do Asaas \(1ª cobrança hoje\)"[\s\S]{0,40}severity: "high"/);
   });
 });
 
