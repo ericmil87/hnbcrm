@@ -456,6 +456,38 @@ export const internalSaveFile = internalMutation({
   },
   returns: v.id("files"),
   handler: async (ctx, args) => {
+    // Carteira por responsável (mesmas regras do `saveFile` público): o vínculo precisa estar na
+    // carteira do membro da chave. IA, admin, gerente e módulo desligado: sem leitura a mais.
+    const actor = await ctx.db.get(args.teamMemberId);
+    if (!actor || actor.organizationId !== args.organizationId) throw new Error("Team member not found");
+    const scope = await loadMemberScope(ctx, actor);
+    if (!scope.all) {
+      if (args.leadId) {
+        const lead = await ctx.db.get(args.leadId);
+        if (!lead || lead.organizationId !== args.organizationId || !(await canSeeLeadDoc(ctx, scope, lead))) {
+          throw new ConvexError(LEAD_NOT_FOUND);
+        }
+      }
+      if (args.messageId) {
+        const message = await ctx.db.get(args.messageId);
+        if (
+          !message ||
+          message.organizationId !== args.organizationId ||
+          !(await canSeeConversationId(ctx, scope, message.conversationId))
+        ) {
+          throw new ConvexError(MESSAGE_NOT_FOUND);
+        }
+      }
+      if (args.contactId && !(await canSeeContactId(ctx, scope, args.contactId))) {
+        throw new ConvexError(CONTACT_NOT_FOUND);
+      }
+      const reused = await ctx.db
+        .query("files")
+        .withIndex("by_storage_id", (q) => q.eq("storageId", args.storageId))
+        .first();
+      if (reused) throw new ConvexError("Arquivo inválido. Envie o arquivo novamente.");
+    }
+
     // Validate file
     validateFileUpload({
       mimeType: args.mimeType,
@@ -513,12 +545,20 @@ export const internalGetFileUrl = internalQuery({
   args: {
     fileId: v.id("files"),
     organizationId: v.id("organizations"),
+    // Carteira por responsável: o membro da chave de API. Ausente = sem escopo (uso do sistema).
+    actorMemberId: v.optional(v.id("teamMembers")),
   },
   returns: v.union(v.string(), v.null()),
   handler: async (ctx, args) => {
     const file = await ctx.db.get(args.fileId);
     if (!file || file.organizationId !== args.organizationId) {
       return null;
+    }
+    if (args.actorMemberId) {
+      const actor = await ctx.db.get(args.actorMemberId);
+      if (!actor || actor.organizationId !== args.organizationId) return null;
+      // Fora da carteira = mesmo `null` de outra org (como o `getFileUrl` público).
+      if (!(await scopeAllowsFile(ctx, await loadMemberScope(ctx, actor), file))) return null;
     }
 
     const url = await ctx.storage.getUrl(file.storageId);
@@ -536,6 +576,12 @@ export const internalDeleteFile = internalMutation({
   handler: async (ctx, args) => {
     const file = await ctx.db.get(args.fileId);
     if (!file || file.organizationId !== args.organizationId) {
+      throw new Error("Arquivo não encontrado");
+    }
+    // Carteira por responsável (como o `deleteFile` público): arquivo que ele não vê = "não encontrado".
+    const actor = await ctx.db.get(args.teamMemberId);
+    if (!actor || actor.organizationId !== args.organizationId) throw new Error("Arquivo não encontrado");
+    if (!(await scopeAllowsFile(ctx, await loadMemberScope(ctx, actor), file))) {
       throw new Error("Arquivo não encontrado");
     }
 

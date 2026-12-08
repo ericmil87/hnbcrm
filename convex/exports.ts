@@ -12,7 +12,7 @@
  * validators em toda função, `Date.now()` nunca em query, e nenhum segredo no
  * arquivo gerado (denylist central + teste de build `exportSecurity.test.ts`).
  */
-import { v } from "convex/values";
+import { v, ConvexError } from "convex/values";
 import {
   mutation,
   query,
@@ -24,6 +24,7 @@ import {
 import { internal } from "./_generated/api";
 import { Doc, Id } from "./_generated/dataModel";
 import { requirePermission } from "./lib/auth";
+import { loadMemberScope } from "./lib/memberScopeDb";
 import { parseCursor, buildCursorFromCreationTime, paginateResults } from "./lib/cursor";
 import { serializeCsv } from "./lib/csv";
 import {
@@ -153,6 +154,14 @@ async function requireApiMember(
   return member;
 }
 
+export const EXPORT_RESTRICTED_MESSAGE =
+  "Com a Carteira por responsável ligada, a exportação é feita por um administrador ou gerente.";
+
+/** Job visível ao membro: quem vê a org toda vê todos; o restrito só os que ele mesmo pediu. */
+function jobVisibleTo(scope: Awaited<ReturnType<typeof loadMemberScope>>, memberId: Id<"teamMembers">, job: Doc<"exportJobs">): boolean {
+  return scope.all || job.requestedBy === memberId;
+}
+
 interface CreateExportInput {
   organizationId: Id<"organizations">;
   requestedBy: Id<"teamMembers">;
@@ -172,6 +181,13 @@ async function createExportJobCore(
   ctx: MutationCtx,
   args: CreateExportInput
 ): Promise<Id<"exportJobs">> {
+  // Carteira por responsável: a exportação lê a org INTEIRA (contatos, leads, tarefas, backup).
+  // Quem não vê a org toda (agent restrito) não inicia export; admin/gerente/IA e módulo desligado
+  // seguem sem leitura a mais. Vale para o app e para a REST (mesmo núcleo).
+  const requester = await ctx.db.get(args.requestedBy);
+  if (!requester || requester.organizationId !== args.organizationId || !(await loadMemberScope(ctx, requester)).all) {
+    throw new ConvexError(EXPORT_RESTRICTED_MESSAGE);
+  }
   if (args.scope === "entity" && !args.entity) {
     throw new Error("Informe a entidade a exportar (contatos, leads ou tarefas)");
   }
@@ -276,12 +292,15 @@ export const getExportJobs = query({
   args: { organizationId: v.id("organizations") },
   returns: v.array(v.any()),
   handler: async (ctx, args) => {
-    await requirePermission(ctx, args.organizationId, "settings", "manage");
-    return await ctx.db
+    const me = await requirePermission(ctx, args.organizationId, "settings", "manage");
+    const scope = await loadMemberScope(ctx, me);
+    const jobs = await ctx.db
       .query("exportJobs")
       .withIndex("by_organization", (q) => q.eq("organizationId", args.organizationId))
       .order("desc")
       .take(20);
+    // Restrito: só os jobs que ele mesmo pediu (sem índice por criador; a lista já é a janela de 20).
+    return scope.all ? jobs : jobs.filter((j) => jobVisibleTo(scope, me._id, j));
   },
 });
 
@@ -289,9 +308,10 @@ export const getExportJob = query({
   args: { organizationId: v.id("organizations"), jobId: v.id("exportJobs") },
   returns: v.any(), // doc do job ou null
   handler: async (ctx, args) => {
-    await requirePermission(ctx, args.organizationId, "settings", "manage");
+    const me = await requirePermission(ctx, args.organizationId, "settings", "manage");
     const job = await ctx.db.get(args.jobId);
     if (!job || job.organizationId !== args.organizationId) return null;
+    if (!jobVisibleTo(await loadMemberScope(ctx, me), me._id, job)) return null;
     return job;
   },
 });
@@ -300,9 +320,10 @@ export const getExportDownloadUrl = query({
   args: { organizationId: v.id("organizations"), jobId: v.id("exportJobs") },
   returns: v.union(v.string(), v.null()),
   handler: async (ctx, args) => {
-    await requirePermission(ctx, args.organizationId, "settings", "manage");
+    const me = await requirePermission(ctx, args.organizationId, "settings", "manage");
     const job = await ctx.db.get(args.jobId);
     if (!job || job.organizationId !== args.organizationId) return null;
+    if (!jobVisibleTo(await loadMemberScope(ctx, me), me._id, job)) return null;
     if (job.status !== "completed" || !job.resultStorageId) return null;
     // Job expirado já teve o blob apagado pelo cron → getUrl devolve null.
     return await ctx.storage.getUrl(job.resultStorageId);
@@ -341,14 +362,23 @@ export const internalCreateExportJob = internalMutation({
 });
 
 export const internalListExportJobs = internalQuery({
-  args: { organizationId: v.id("organizations") },
+  args: {
+    organizationId: v.id("organizations"),
+    // Carteira por responsável: o membro da chave de API. Ausente = sem escopo (uso do sistema).
+    actorMemberId: v.optional(v.id("teamMembers")),
+  },
   returns: v.array(v.any()),
   handler: async (ctx, args) => {
-    return await ctx.db
+    const jobs = await ctx.db
       .query("exportJobs")
       .withIndex("by_organization", (q) => q.eq("organizationId", args.organizationId))
       .order("desc")
       .take(20);
+    if (!args.actorMemberId) return jobs;
+    const actor = await ctx.db.get(args.actorMemberId);
+    if (!actor || actor.organizationId !== args.organizationId) return [];
+    const scope = await loadMemberScope(ctx, actor);
+    return scope.all ? jobs : jobs.filter((j) => jobVisibleTo(scope, actor._id, j));
   },
 });
 
@@ -357,13 +387,23 @@ export const internalListExportJobs = internalQuery({
  * Id inválido ou de outra organização devolve `null` → 404 no router.
  */
 export const internalGetExportJob = internalQuery({
-  args: { organizationId: v.id("organizations"), jobId: v.string() },
+  args: {
+    organizationId: v.id("organizations"),
+    jobId: v.string(),
+    // Carteira por responsável: o membro da chave de API. Ausente = sem escopo (uso do sistema).
+    actorMemberId: v.optional(v.id("teamMembers")),
+  },
   returns: v.any(), // doc do job ou null
   handler: async (ctx, args) => {
     const jobId = ctx.db.normalizeId("exportJobs", args.jobId);
     if (!jobId) return null;
     const job = await ctx.db.get(jobId);
     if (!job || job.organizationId !== args.organizationId) return null;
+    if (args.actorMemberId) {
+      const actor = await ctx.db.get(args.actorMemberId);
+      if (!actor || actor.organizationId !== args.organizationId) return null;
+      if (!jobVisibleTo(await loadMemberScope(ctx, actor), actor._id, job)) return null;
+    }
     return job;
   },
 });

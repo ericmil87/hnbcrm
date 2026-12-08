@@ -5,7 +5,8 @@ import { Id } from "./_generated/dataModel";
 import { batchGet } from "./lib/batchGet";
 import { parseCursor, buildCursorFromCreationTime, paginateResults } from "./lib/cursor";
 import { getActiveMembership } from "./lib/auth";
-import { assertLeadAccess, canAccessLead } from "./lib/memberScopeDb";
+import { assertLeadAccess, canAccessLead, canSeeLeadDoc, loadMemberScope } from "./lib/memberScopeDb";
+import { restActorScope } from "./lib/memberScopeRest";
 
 // Get activities for a lead
 export const getActivities = query({
@@ -123,11 +124,31 @@ export const internalGetActivities = internalQuery({
     leadId: v.id("leads"),
     limit: v.optional(v.number()),
     cursor: v.optional(v.string()),
+    // Carteira por responsável: org e membro da API key (juntos). Lead de outra org ou fora da
+    // carteira = a mesma página vazia de um lead inexistente. Ausentes (sistema) = sem escopo.
+    organizationId: v.optional(v.id("organizations")),
+    actorMemberId: v.optional(v.id("teamMembers")),
   },
   returns: v.any(),
   handler: async (ctx, args) => {
     const limit = Math.min(args.limit || 50, 200);
     const cursor = parseCursor(args.cursor);
+
+    if (args.organizationId !== undefined) {
+      const lead = await ctx.db.get(args.leadId);
+      const scope = await restActorScope(ctx, args.organizationId, args.actorMemberId);
+      if (!lead || lead.organizationId !== args.organizationId || !(await canSeeLeadDoc(ctx, scope, lead))) {
+        return { activities: [], nextCursor: null, hasMore: false };
+      }
+    } else if (args.actorMemberId !== undefined) {
+      const actor = await ctx.db.get(args.actorMemberId);
+      const lead = await ctx.db.get(args.leadId);
+      if (!actor || !lead || lead.organizationId !== actor.organizationId) {
+        return { activities: [], nextCursor: null, hasMore: false };
+      }
+      const scope = await restActorScope(ctx, lead.organizationId, args.actorMemberId);
+      if (!(await canSeeLeadDoc(ctx, scope, lead))) return { activities: [], nextCursor: null, hasMore: false };
+    }
     const overRead = limit + 1 + (cursor ? limit * 3 : 0);
 
     const rawActivities = await ctx.db
@@ -180,6 +201,11 @@ export const internalCreateActivity = internalMutation({
 
     const teamMember = await ctx.db.get(args.teamMemberId);
     if (!teamMember) throw new Error("Team member not found");
+
+    // Carteira por responsável: lead fora dela = o mesmo "Lead not found" do inexistente. Lead de
+    // OUTRA org também (a regra do restrito nega qualquer lead que não é dele).
+    const scope = await loadMemberScope(ctx, teamMember);
+    if (!(await canSeeLeadDoc(ctx, scope, lead))) throw new Error("Lead not found");
 
     return await ctx.db.insert("activities", {
       organizationId: lead.organizationId,

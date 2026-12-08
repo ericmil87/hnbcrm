@@ -30,6 +30,15 @@ import { safeTimezone } from "./promptDateTime";
 import { toolTime } from "./copilotDates";
 import { atLocal } from "./executiveReport";
 import { docReadOf } from "./pdfRead";
+import { SCOPE_ALL, type MemberScope } from "./memberScope";
+import { canSeeConversationDoc, canSeeLeadDoc, filterVisibleConversations, loadMemberScope } from "./memberScopeDb";
+
+/**
+ * Carteira por responsável — recusa do Copiloto para o membro restrito quando a ferramenta ainda
+ * não aplica a carteira (grupos, agenda em "ver todos"): nunca devolve dados de outra carteira.
+ */
+export const SCOPE_ADMIN_ONLY_TOOL =
+  "Com a Carteira por responsável ligada, esta ferramenta só está disponível para administradores e gerentes.";
 
 export type AttendantToolScope = {
   organizationId: Id<"organizations">;
@@ -46,6 +55,8 @@ export type AttendantToolScope = {
   turnStartedAt?: number;
   /** Telegram (0.77.2): the member's effective assistant mode; absent on the web Copilot. */
   assistantMode?: "suggest" | "auto";
+  /** Carteira por responsável do membro (carregada pelo executor). Ausente = vê tudo (chamadores antigos/testes). */
+  memberScope?: MemberScope;
 };
 
 /**
@@ -90,25 +101,31 @@ type Db = QueryCtx["db"];
 /** The conversation the tool acts on: the lead's latest 1:1 conversation, or the focus. */
 export async function resolveToolConversation(
   db: Db,
-  scope: Pick<AttendantToolScope, "organizationId" | "focusConversationId">,
+  scope: Pick<AttendantToolScope, "organizationId" | "focusConversationId" | "memberScope">,
   leadIdRaw: unknown,
 ): Promise<{ conversation: Doc<"conversations">; lead: Doc<"leads"> | null } | null> {
+  // Carteira por responsável: lead ou conversa fora da carteira = o mesmo "sem conversa" do inexistente.
+  const memberScope = scope.memberScope ?? SCOPE_ALL;
   if (typeof leadIdRaw === "string" && leadIdRaw.trim()) {
     const leadId = db.normalizeId("leads", leadIdRaw.trim());
     const lead = leadId ? await db.get(leadId) : null;
     if (!lead || lead.organizationId !== scope.organizationId) return null;
-    const conversations = (
+    if (!(await canSeeLeadDoc({ db }, memberScope, lead))) return null;
+    const all = (
       await db
         .query("conversations")
         .withIndex("by_lead", (q) => q.eq("leadId", lead._id))
         .take(20)
     ).filter((c) => c.organizationId === scope.organizationId && c.kind !== "group");
+    // Conjunto completo das conversas do lead (≤ 20): só as da carteira (lead com conversas em dois números).
+    const conversations = await filterVisibleConversations({ db }, memberScope, all, new Map([[lead._id, lead]]));
     conversations.sort((a, b) => (b.lastMessageAt ?? b.createdAt) - (a.lastMessageAt ?? a.createdAt));
     return conversations[0] ? { conversation: conversations[0], lead } : null;
   }
   if (scope.focusConversationId) {
     const conversation = await db.get(scope.focusConversationId);
     if (!conversation || conversation.organizationId !== scope.organizationId) return null;
+    if (!(await canSeeConversationDoc({ db }, memberScope, conversation))) return null;
     return { conversation, lead: await getLeadRef(db, conversation.leadId) };
   }
   return null;
@@ -218,7 +235,7 @@ export async function runAttendantCopilotReadTool(
   ctx: { db: Db },
   name: string,
   args: Record<string, unknown>,
-  scope: Pick<AttendantToolScope, "organizationId" | "member" | "focusConversationId" | "turnStartedAt"> & { now?: number },
+  scope: Pick<AttendantToolScope, "organizationId" | "member" | "focusConversationId" | "turnStartedAt" | "memberScope"> & { now?: number },
 ): Promise<Record<string, unknown>> {
   const db = ctx.db;
   // v0.78.1: timestamps as {iso, label} in the org timezone.
@@ -536,6 +553,11 @@ export async function executeAttendantPendingAction(
     typeof pa.args.conversationId === "string" ? ctx.db.normalizeId("conversations", pa.args.conversationId) : null;
   const conversation = conversationId ? await ctx.db.get(conversationId) : null;
   if (!conversation || conversation.organizationId !== pa.organizationId || conversation.organizationId !== member.organizationId) {
+    return { ok: false, message: "Conversa não encontrada." };
+  }
+  // Carteira por responsável: re-checada NA CONFIRMAÇÃO (o número pode ter trocado de responsável
+  // depois da proposta) — mesma resposta da conversa inexistente.
+  if (!(await canSeeConversationDoc(ctx, await loadMemberScope(ctx, member), conversation))) {
     return { ok: false, message: "Conversa não encontrada." };
   }
   const via = pa.args.via === "telegram_auto" ? "telegram_auto" : confirmedVia;

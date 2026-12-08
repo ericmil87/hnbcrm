@@ -10,6 +10,7 @@ import { Id } from "./_generated/dataModel";
 import { requireAuth, requirePermission, assertAssignableMember } from "./lib/auth";
 import { assertModule, getModules } from "./lib/orgModules";
 import { departmentFields } from "./schema";
+import { loadMemberScope, listScopedConversations } from "./lib/memberScopeDb";
 
 // Teto da contagem de conversas abertas por setor (a UI mostra "500+").
 export const DEPARTMENT_OPEN_COUNT_CAP = 500;
@@ -115,8 +116,19 @@ export const listDepartments = query({
     })
   ),
   handler: async (ctx, args) => {
-    await requireAuth(ctx, args.organizationId);
+    const me = await requireAuth(ctx, args.organizationId);
     if (!(await getModules(ctx, args.organizationId)).departments) return [];
+    // Carteira por responsável: o restrito conta SÓ a carteira dele (mesma regra de
+    // `getInboxQueues`/`scopedOpenCounts`: ativas de `listScopedConversations`, mesmo teto);
+    // setores e membros são configuração e continuam visíveis. Quem vê tudo: caminho de sempre.
+    const scope = await loadMemberScope(ctx, me);
+    const scoped = scope.all
+      ? null
+      : await listScopedConversations(ctx, scope, {
+          organizationId: args.organizationId,
+          archived: false,
+          readLimit: DEPARTMENT_OPEN_COUNT_CAP,
+        });
     const departments = await ctx.db
       .query("departments")
       .withIndex("by_organization", (q) => q.eq("organizationId", args.organizationId))
@@ -128,7 +140,9 @@ export const listDepartments = query({
         const members = (await Promise.all(dept.memberIds.map((id) => ctx.db.get(id))))
           .filter((m): m is NonNullable<typeof m> => m !== null && m.organizationId === args.organizationId)
           .map((m) => ({ _id: m._id, name: m.name, type: m.type }));
-        const { openCount } = await departmentConversationCounts(ctx, args.organizationId, dept._id);
+        const openCount = scoped
+          ? Math.min(scoped.filter((c) => !c.archivedAt && c.departmentId === dept._id).length, DEPARTMENT_OPEN_COUNT_CAP)
+          : (await departmentConversationCounts(ctx, args.organizationId, dept._id)).openCount;
         return { ...dept, members, openCount };
       })
     );

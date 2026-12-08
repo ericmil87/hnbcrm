@@ -45,7 +45,7 @@ type Member = Doc<"teamMembers">;
 
 /**
  * `scope` (Carteira por responsável): OPCIONAL e ausente = vê conforme `agenda` (comportamento de
- * sempre). Só as funções públicas do app passam (`scopedAppActor`); REST/MCP e internos não mudam.
+ * sempre). As funções públicas do app (`scopedAppActor`) e o ator REST/MCP (`restActor`) passam o escopo.
  */
 export type CalendarActor = { member: Member; permissions: Permissions; scope?: MemberScope };
 
@@ -178,7 +178,9 @@ export async function restActor(
   if (!member || member.organizationId !== organizationId || isMembershipRevoked(member)) {
     fail("Membro não encontrado");
   }
-  return { member, permissions: memberPermissions(member, permissions) };
+  // Carteira por responsável: o ator REST carrega o mesmo escopo do ator do app (admin/gerente/IA e
+  // módulo desligado = `all`, nada muda).
+  return { member, permissions: memberPermissions(member, permissions), scope: await loadMemberScope(ctx, member) };
 }
 
 function actorType(member: Member): "ai" | "human" {

@@ -68,7 +68,7 @@ import {
   type GroupAudienceGroup,
   type MemberAudienceFilters,
 } from "./lib/campaignAudience";
-import { groupsActorHas } from "./lib/groupAuth";
+import { groupsActorHas, groupVisibleByChannel } from "./lib/groupAuth";
 import { normalizeCampaignPhone } from "./lib/phone";
 import { resolveDefaultCountry } from "./lib/orgPhone";
 import { isGroupMigrated, participantsOf } from "./lib/groupParticipantsStore";
@@ -82,7 +82,8 @@ import {
   transitionRecipient,
 } from "./lib/campaignHooks";
 import { scheduleWebhookEvent } from "./lib/webhookDispatch";
-import { canAccessLead, loadMemberScope } from "./lib/memberScopeDb";
+import { canAccessLead, canSeeConversationId, loadMemberScope } from "./lib/memberScopeDb";
+import { ownsChannel } from "./lib/memberScope";
 
 const SNAPSHOT_BATCH_LEADS = 400;
 const MANUAL_CHUNK = 500;
@@ -793,10 +794,11 @@ export type GetCampaignRecipientsArgs = ObjectType<typeof getCampaignRecipientsA
 export async function getCampaignRecipientsHandler(ctx: QueryCtx, args: GetCampaignRecipientsArgs) {
     const campaign = await getCampaignInOrg(ctx, args.campaignId);
     const viewer = await authorize(ctx, campaign.organizationId, "view", args.actorMemberId);
-    // Carteira por responsável (tela, com sessão): a lista traz telefone e nome de clientes de
-    // todas as carteiras; o membro restrito recebe uma página vazia. O caminho REST/MCP
-    // (`actorMemberId`) fica como está até o PR dos wrappers internos.
-    if (args.actorMemberId === undefined && !(await loadMemberScope(ctx, viewer)).all) {
+    // Carteira por responsável (tela e REST/MCP): a lista traz telefone e nome de clientes de
+    // todas as carteiras; o membro restrito recebe uma página vazia (a mesma de campanha sem
+    // destinatários). Regra única e a menor que não vaza: não há como saber, linha a linha, de
+    // qual carteira é cada destinatário sem ler o lead de cada um.
+    if (!(await loadMemberScope(ctx, viewer)).all) {
       return { page: [], isDone: true, continueCursor: "" };
     }
     const search = args.search?.trim().toLowerCase();
@@ -853,6 +855,7 @@ export const getCampaignsForLead = query({
     const me = await requirePermission(ctx, lead.organizationId, "campaigns", "view");
     // Carteira por responsável: lead fora da carteira = o mesmo `[]` do lead inexistente.
     if (!(await canAccessLead(ctx, me, lead))) return [];
+    const scope = await loadMemberScope(ctx, me);
     const rows = await ctx.db
       .query("campaignRecipients")
       .withIndex("by_lead", (q) => q.eq("leadId", args.leadId))
@@ -863,6 +866,15 @@ export const getCampaignsForLead = query({
       if (r.organizationId !== lead.organizationId) continue;
       const campaign = await ctx.db.get(r.campaignId);
       if (!campaign) continue;
+      // Carteira por responsável: o lead é dele, mas o envio pode ter saído do número de um colega.
+      // Campanha de número que ele não administra só aparece com a conversa visível a ele; o
+      // `conversationId` de conversa que ele não vê nunca sai (vira `null`).
+      let conversationId = r.conversationId ?? null;
+      if (!scope.all) {
+        const convVisible = !!conversationId && (await canSeeConversationId(ctx, scope, conversationId));
+        if (!ownsChannel(scope, campaign.channelConfigId) && !convVisible) continue;
+        if (!convVisible) conversationId = null;
+      }
       out.push({
         recipientId: r._id,
         campaignId: r.campaignId,
@@ -875,7 +887,7 @@ export const getCampaignsForLead = query({
         readAt: r.readAt ?? null,
         repliedAt: r.repliedAt ?? null,
         lastError: r.lastError ?? null,
-        conversationId: r.conversationId ?? null,
+        conversationId,
         createdAt: r.createdAt,
       });
     }
@@ -887,7 +899,14 @@ export const getCampaignReportArgs = { campaignId: v.id("campaigns") };
 export type GetCampaignReportArgs = ObjectType<typeof getCampaignReportArgs> & InternalActorArgs;
 export async function getCampaignReportHandler(ctx: QueryCtx, args: GetCampaignReportArgs) {
     const campaign = await getCampaignInOrg(ctx, args.campaignId);
-    await authorize(ctx, campaign.organizationId, "view", args.actorMemberId);
+    const reporter = await authorize(ctx, campaign.organizationId, "view", args.actorMemberId);
+    // Carteira por responsável: relatório de campanha de número que o restrito não administra =
+    // o mesmo "Campanha não encontrada" de campanha inexistente. No número dele, o relatório traz
+    // contagens e as salas do número (sem identidade de destinatário); sala de outro número fica fora.
+    const reportScope = await loadMemberScope(ctx, reporter);
+    if (!reportScope.all && !ownsChannel(reportScope, campaign.channelConfigId)) {
+      throw new ConvexError("Campanha não encontrada");
+    }
     const s = campaign.stats;
     const dispatched = s.sent + s.delivered + s.read + s.replied;
     const delivered = s.delivered + s.read + s.replied;
@@ -944,6 +963,7 @@ export async function getCampaignReportHandler(ctx: QueryCtx, args: GetCampaignR
         let row = acc.get(key);
         if (!row) {
           const group = await ctx.db.get(id);
+          if (group && !reportScope.all && !groupVisibleByChannel(reportScope, group)) continue;
           row = {
             groupChatId: key,
             subject: group?.subject ?? "(grupo removido)",
@@ -1029,10 +1049,38 @@ export const previewAudienceArgs = {
   };
 export type PreviewAudienceArgs = ObjectType<typeof previewAudienceArgs> & InternalActorArgs;
 export async function previewAudienceHandler(ctx: QueryCtx, args: PreviewAudienceArgs) {
-    await authorize(ctx, args.organizationId, "manage", args.actorMemberId);
+    const previewer = await authorize(ctx, args.organizationId, "manage", args.actorMemberId);
+    // Carteira por responsável: o restrito monta público só com as salas dos números dele
+    // (`groupVisibleByChannel`; sala de outro número, inexistente ou de outra org sai da lista), e
+    // não monta público por segmento/importação (amostra com telefone e nome de leads de toda a
+    // org): recebe a recusa como DADO, como as demais recusas desta query reativa.
+    const previewScope = await loadMemberScope(ctx, previewer);
+    if (!previewScope.all && args.source !== "groups" && args.source !== "group_members") {
+      return {
+        count: 0,
+        sample: [],
+        excluded: {} as Record<string, number>,
+        scanned: 0,
+        truncated: false,
+        source: args.source ?? "segment",
+        funnel: null,
+        perGroup: [],
+        estimatedDays: 0,
+        blockedReason:
+          "Com a Carteira por responsável ligada, o público por segmento é montado por um administrador ou gerente.",
+      };
+    }
 
     if (args.source === "groups" || args.source === "group_members") {
-      const ids = args.groupChatIds ?? [];
+      let ids = args.groupChatIds ?? [];
+      if (!previewScope.all) {
+        const kept: typeof ids = [];
+        for (const id of ids) {
+          const g = await ctx.db.get(id);
+          if (g && g.organizationId === args.organizationId && groupVisibleByChannel(previewScope, g)) kept.push(id);
+        }
+        ids = kept;
+      }
       if (ids.length === 0) {
         return {
           count: 0,

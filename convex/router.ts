@@ -586,6 +586,7 @@ http.route({
       const cursor = url.searchParams.get("cursor") || undefined;
 
       const result = await ctx.runQuery(internal.leads.internalGetLeads, {
+        actorMemberId: apiKeyRecord.teamMemberId,
         organizationId: apiKeyRecord.organizationId,
         boardId: boardId ? (boardId as Id<"boards">) : undefined,
         stageId: stageId ? (stageId as Id<"stages">) : undefined,
@@ -615,6 +616,7 @@ http.route({
       if (!leadId) return errorResponse("Lead ID required", 400);
 
       const lead = await ctx.runQuery(internal.leads.internalGetLead, {
+        actorMemberId: apiKeyRecord.teamMemberId,
         leadId: leadId as Id<"leads">,
         organizationId: apiKeyRecord.organizationId,
       });
@@ -794,6 +796,7 @@ http.route({
       }
 
       const result = await ctx.runQuery(internal.contacts.internalGetContacts, {
+        actorMemberId: apiKeyRecord.teamMemberId,
         organizationId: apiKeyRecord.organizationId,
         limit,
         cursor,
@@ -883,6 +886,7 @@ http.route({
       if (!contactId) return errorResponse("Contact ID required", 400);
 
       const contact = await ctx.runQuery(internal.contacts.internalGetContact, {
+        actorMemberId: apiKeyRecord.teamMemberId,
         contactId: contactId as Id<"contacts">,
         organizationId: apiKeyRecord.organizationId,
       });
@@ -1010,6 +1014,7 @@ http.route({
       if (!contactId) return errorResponse("Contact ID required", 400);
 
       const result = await ctx.runQuery(internal.contacts.internalGetContactEnrichmentGaps, {
+        actorMemberId: apiKeyRecord.teamMemberId,
         contactId: contactId as Id<"contacts">,
         organizationId: apiKeyRecord.organizationId,
       });
@@ -1051,6 +1056,7 @@ http.route({
       const channelConfigParam = url.searchParams.get("channelConfigId");
 
       const result = await ctx.runQuery(internal.conversations.internalGetConversations, {
+        actorMemberId: apiKeyRecord.teamMemberId,
         organizationId: apiKeyRecord.organizationId,
         leadId: leadId ? (leadId as Id<"leads">) : undefined,
         ...(channelParam ? { channel: channelParam as "whatsapp" } : {}),
@@ -1081,6 +1087,7 @@ http.route({
       if (!conversationId) return errorResponse("conversationId required", 400);
 
       const messages = await ctx.runQuery(internal.conversations.internalGetMessages, {
+        actorMemberId: apiKeyRecord.teamMemberId,
         conversationId: conversationId as Id<"conversations">,
         organizationId: apiKeyRecord.organizationId,
       });
@@ -1438,6 +1445,7 @@ http.route({
       if (body.contactId) {
         contactId = body.contactId as Id<"contacts">;
         const contact = await ctx.runQuery(internal.contacts.internalGetContact, {
+          actorMemberId: apiKeyRecord.teamMemberId,
           contactId,
           organizationId: apiKeyRecord.organizationId,
         });
@@ -1479,6 +1487,7 @@ http.route({
       }
 
       const messageId = await ctx.runMutation(internal.conversations.internalReceiveMessage, {
+        actorMemberId: apiKeyRecord.teamMemberId,
         organizationId: apiKeyRecord.organizationId,
         leadId,
         channel,
@@ -1514,6 +1523,7 @@ http.route({
       const cursor = url.searchParams.get("cursor") || undefined;
 
       const result = await ctx.runQuery(internal.handoffs.internalGetHandoffs, {
+        actorMemberId: apiKeyRecord.teamMemberId,
         organizationId: apiKeyRecord.organizationId,
         status: status || undefined,
         limit,
@@ -1538,6 +1548,7 @@ http.route({
       if (denied) return denied;
 
       const handoffs = await ctx.runQuery(internal.handoffs.internalGetHandoffs, {
+        actorMemberId: apiKeyRecord.teamMemberId,
         organizationId: apiKeyRecord.organizationId,
         status: "pending",
       });
@@ -1677,6 +1688,7 @@ http.route({
       if (!fileId) return errorResponse("File ID required", 400);
 
       const fileUrl = await ctx.runQuery(internal.files.internalGetFileUrl, {
+        actorMemberId: apiKeyRecord.teamMemberId,
         fileId: fileId as Id<"files">,
         organizationId: apiKeyRecord.organizationId,
       });
@@ -1840,6 +1852,7 @@ http.route({
       if (denied) return denied;
 
       const jobs = await ctx.runQuery(internal.exports.internalListExportJobs, {
+        actorMemberId: auth.teamMemberId,
         organizationId: auth.organizationId,
       });
 
@@ -1865,6 +1878,7 @@ http.route({
       if (!jobId) return errorResponse("Parâmetro \"id\" é obrigatório", 400);
 
       const job = await ctx.runQuery(internal.exports.internalGetExportJob, {
+        actorMemberId: auth.teamMemberId,
         organizationId: auth.organizationId,
         jobId,
       });
@@ -1892,6 +1906,7 @@ http.route({
       if (!jobId) return errorResponse("Parâmetro \"id\" é obrigatório", 400);
 
       const job = await ctx.runQuery(internal.exports.internalGetExportJob, {
+        actorMemberId: auth.teamMemberId,
         organizationId: auth.organizationId,
         jobId,
       });
@@ -2307,6 +2322,8 @@ http.route({
       const cursor = url.searchParams.get("cursor") || undefined;
 
       const result = await ctx.runQuery(internal.activities.internalGetActivities, {
+        actorMemberId: auth.teamMemberId,
+        organizationId: auth.organizationId,
         leadId: leadId as Id<"leads">,
         limit,
         cursor,
@@ -2360,6 +2377,7 @@ http.route({
       if (denied) return denied;
 
       const stats = await ctx.runQuery(internal.dashboard.internalGetDashboardStats, {
+        actorMemberId: apiKeyRecord.teamMemberId,
         organizationId: apiKeyRecord.organizationId,
       });
 
@@ -2387,6 +2405,7 @@ http.route({
       const limit = Math.min(parseInt(url.searchParams.get("limit") || "20"), 100);
 
       const contacts = await ctx.runQuery(internal.contacts.internalSearchContacts, {
+        actorMemberId: apiKeyRecord.teamMemberId,
         organizationId: apiKeyRecord.organizationId,
         searchText: q,
         limit,
@@ -2919,6 +2938,7 @@ http.route({
       const cursor = url.searchParams.get("cursor") || undefined;
 
       const result = await ctx.runQuery(internal.tasks.internalGetTasks, {
+        actorMemberId: apiKeyRecord.teamMemberId,
         organizationId: apiKeyRecord.organizationId,
         status,
         priority,
@@ -2955,6 +2975,7 @@ http.route({
       if (!taskId) return errorResponse("Task ID required", 400);
 
       const task = await ctx.runQuery(internal.tasks.internalGetTask, {
+        actorMemberId: auth.teamMemberId,
         taskId: taskId as Id<"tasks">,
         organizationId,
       });
@@ -3003,6 +3024,7 @@ http.route({
       const cursor = url.searchParams.get("cursor") || undefined;
 
       const result = await ctx.runQuery(internal.tasks.internalGetOverdueTasks, {
+        actorMemberId: apiKeyRecord.teamMemberId,
         organizationId: apiKeyRecord.organizationId,
         limit,
         cursor,
@@ -3030,6 +3052,7 @@ http.route({
       const limit = Math.min(parseInt(url.searchParams.get("limit") || "50"), 100);
 
       const tasks = await ctx.runQuery(internal.tasks.internalSearchTasks, {
+        actorMemberId: apiKeyRecord.teamMemberId,
         organizationId: apiKeyRecord.organizationId,
         searchText: q,
         limit,
@@ -3249,6 +3272,7 @@ http.route({
       const cursor = url.searchParams.get("cursor") || undefined;
 
       const result = await ctx.runQuery(internal.taskComments.internalGetComments, {
+        actorMemberId: auth.teamMemberId,
         taskId: taskId as Id<"tasks">,
         organizationId,
         limit,

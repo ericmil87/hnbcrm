@@ -1071,6 +1071,8 @@ export const internalGetHandoffs = internalQuery({
     status: v.optional(handoffStatusValidator),
     limit: v.optional(v.number()),
     cursor: v.optional(v.string()),
+    // Carteira por responsável: o membro da chave de API. Ausente = sem escopo (uso do sistema).
+    actorMemberId: v.optional(v.id("teamMembers")),
   },
   returns: v.any(),
   handler: async (ctx, args) => {
@@ -1086,7 +1088,18 @@ export const internalGetHandoffs = internalQuery({
       );
     }
 
-    const rawHandoffs = await query.order("desc").take(overRead);
+    let rawHandoffs = await query.order("desc").take(overRead);
+
+    // Carteira: restrito vê só repasses dele/da carteira (mesma janela e mesma regra do `getHandoffs`:
+    // filtro sobre a leitura limitada, ANTES do `enrichHandoffs` que lê lead/contato). Ator que não
+    // existe ou é de outra org: nada.
+    if (args.actorMemberId) {
+      const actor = await ctx.db.get(args.actorMemberId);
+      if (!actor || actor.organizationId !== args.organizationId) {
+        return { handoffs: [], nextCursor: null, hasMore: false };
+      }
+      rawHandoffs = await filterVisibleHandoffs(ctx, await loadMemberScope(ctx, actor), rawHandoffs);
+    }
 
     let filtered = rawHandoffs;
     if (cursor) {
@@ -1121,6 +1134,15 @@ export const internalRequestHandoff = internalMutation({
   handler: async (ctx, args) => {
     const teamMember = await ctx.db.get(args.teamMemberId);
     if (!teamMember) throw new Error("Team member not found");
+
+    // Carteira: lead fora dela = o MESMO erro de um lead inexistente (como `requestHandoff`). Lead de
+    // outra org segue para o core (guarda de org). IA e quem vê tudo: sem leitura nova.
+    const scopedLead = await ctx.db.get(args.leadId);
+    if (scopedLead && scopedLead.organizationId === teamMember.organizationId) {
+      if (!(await canSeeLeadDoc(ctx, await loadMemberScope(ctx, teamMember), scopedLead))) {
+        throw new Error("Lead not found");
+      }
+    }
 
     // Guardas de org (ator/destinatário) ficam no core — caminho único.
     const handoffId = await createHandoffCore(ctx, {
@@ -1157,6 +1179,10 @@ export const internalAcceptHandoff = internalMutation({
     if (teamMember.organizationId !== handoff.organizationId) {
       throw new Error("Membro não pertence à organização do repasse");
     }
+    // Carteira: repasse que ele não vê = o MESMO erro de um repasse inexistente.
+    if (!(await canSeeHandoff(ctx, await loadMemberScope(ctx, teamMember), handoff))) {
+      throw new Error("Handoff not found");
+    }
 
     await acceptHandoffCore(ctx, { handoff, member: teamMember, notes: args.notes });
 
@@ -1181,6 +1207,10 @@ export const internalRejectHandoff = internalMutation({
     // Guarda de org: o ator tem de pertencer à org do handoff
     if (teamMember.organizationId !== handoff.organizationId) {
       throw new Error("Membro não pertence à organização do repasse");
+    }
+    // Carteira: repasse que ele não vê = o MESMO erro de um repasse inexistente.
+    if (!(await canSeeHandoff(ctx, await loadMemberScope(ctx, teamMember), handoff))) {
+      throw new Error("Handoff not found");
     }
 
     await rejectHandoffCore(ctx, { handoff, member: teamMember, notes: args.notes });
