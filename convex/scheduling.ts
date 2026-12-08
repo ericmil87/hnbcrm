@@ -43,9 +43,11 @@ import { getLeadRef } from "./lib/leadRef";
 import schema from "./schema";
 import {
   emptyAgendaDay,
+  emptyTodayAppointments,
   ownResourceIds,
   readAgendaDay,
   readAgendaPending,
+  readTodayAppointments,
   scanVisible,
 } from "./lib/schedAgendaReads";
 
@@ -146,6 +148,31 @@ const busyValidator = v.object({
   resourceIds: v.array(v.id("schedResources")),
   start: v.number(),
   end: v.number(),
+});
+
+/**
+ * Leitura LEVE do dia para o cartão "Agenda de hoje" do Painel: só agendamentos ATIVOS que o leitor pode ver
+ * (por status e início, teto por status; `capped`), sem recursos, exceções, ocupação anônima nem disponibilidade.
+ * Sem permissão, de outra org ou com o módulo desligado: vazio.
+ */
+export const listTodayAppointments = query({
+  args: {
+    organizationId: v.id("organizations"),
+    localDate: v.string(),
+    /** UTC ms já arredondado pelo cliente (hora cheia): a leitura pula o que já passou, para o teto não ser gasto com ele. */
+    fromTime: v.optional(v.number()),
+  },
+  returns: v.object({
+    enabled: v.boolean(),
+    localDate: v.string(),
+    appointments: v.array(appointmentRowValidator),
+    capped: v.boolean(),
+  }),
+  handler: async (ctx, args) => {
+    const reader = await readerIfOn(ctx, args.organizationId);
+    if (!reader) return emptyTodayAppointments(args.localDate);
+    return await readTodayAppointments(ctx, args.organizationId, args.localDate, reader, args.fromTime);
+  },
 });
 
 export const listAgendaDay = query({

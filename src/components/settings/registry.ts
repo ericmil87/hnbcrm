@@ -288,7 +288,7 @@ export const SETTINGS_PANELS: ReadonlyArray<SettingsPanelDef> = [
     label: VOCAB.scheduling.settings.closures.label,
     description: VOCAB.scheduling.settings.closures.description,
     icon: CalendarOff,
-    keywords: ["feriado", "fechamento", "exceção", "exceções", "folga", "férias", "horário especial", "bloqueio", "horários e exceções"],
+    keywords: ["feriado", "fechamento", "exceção", "exceções", "folga", "férias", "horário especial", "dia extra", "bloqueio", "horários e exceções", "nova exceção"],
     permission: manage("agenda"),
     visible: schedulingOn,
     Component: lazy(() => import("./agenda/AgendaClosuresPanel").then((m) => ({ default: m.AgendaClosuresPanel }))),

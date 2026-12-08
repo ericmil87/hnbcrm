@@ -12,8 +12,14 @@ import type { ConflictAction } from "@/lib/agendaConflict";
 export interface ClosureScope {
   /** Ausente = a agenda inteira (exige `agenda:manage`; nada é realocado, tudo vira conflito). */
   resourceId?: string;
+  /** Sem `resourceId`: só os recursos desse tipo (exige `agenda:manage`; nada é realocado). */
+  resourceKind?: "room" | "person" | "equipment";
   fromLocalDate: string;
   toLocalDate?: string;
+  /** Tipo da exceção; ausente = `closed` (dia inteiro). Em `removeResourceClosure` é o tipo a remover. */
+  kind?: "closed" | "custom" | "extra" | "block";
+  /** Obrigatório em `custom`, `extra` e `block` (1 a 6); proibido em `closed`. */
+  intervals?: Array<{ startMin: number; endMin: number }>;
 }
 
 export interface CloseExtras {
@@ -39,15 +45,21 @@ export function useClosureApi(organizationId: Id<"organizations">): ClosureApi {
   return useMemo(() => {
     const base = (s: ClosureScope) => ({
       organizationId,
-      ...(s.resourceId ? { resourceId: rid(s.resourceId) } : {}),
+      ...(s.resourceId ? { resourceId: rid(s.resourceId) } : s.resourceKind ? { resourceKind: s.resourceKind } : {}),
+      ...(s.kind && s.kind !== "closed" ? { kind: s.kind } : {}),
       fromLocalDate: s.fromLocalDate,
       ...(s.toLocalDate && s.toLocalDate !== s.fromLocalDate ? { toLocalDate: s.toLocalDate } : {}),
     });
+    // `removeResourceClosure` não aceita `intervals`: só preview e set levam.
+    const withIntervals = (s: ClosureScope) => ({
+      ...base(s),
+      ...(s.intervals && s.intervals.length > 0 ? { intervals: s.intervals.map((i) => ({ startMin: i.startMin, endMin: i.endMin })) } : {}),
+    });
     return {
-      previewClose: (s) => preview(base(s)) as Promise<ClosureResult>,
+      previewClose: (s) => preview(withIntervals(s)) as Promise<ClosureResult>,
       close: (s, e) =>
         set({
-          ...base(s),
+          ...withIntervals(s),
           ...(e.reasonCode ? { reasonCode: e.reasonCode } : {}),
           ...(e.reason ? { reason: e.reason } : {}),
           expectedAffected: e.expectedAffected,
