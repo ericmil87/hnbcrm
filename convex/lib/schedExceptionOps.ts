@@ -59,13 +59,14 @@ import {
 import { actorMemberId, actorVia, recordActorTypeOf, type SchedActor } from "./schedBookingEffects";
 import { notifyClosureConflicts } from "./schedConflictNotify";
 import { computeDayAvailability, type AllocationLite, type ExceptionLite, overlaps, peakUnits, validateIntervals } from "./schedAvailability";
-import { MAX_BLOCK_MIN } from "./schedConstants";
+import { MAX_BLOCK_MIN, MAX_CLOSURE_DAYS, MAX_EXCEPTION_INTERVALS } from "./schedConstants";
 import { readAppointmentsStartingBetween, readExceptionsRange, readResourceAllocations } from "./schedRead";
 import { searchSlots } from "./schedSearch";
 import { type Slot, toSlot } from "./schedViews";
 import { addLocalDays, assertValidTimezone, dayBounds, diffLocalDays, isValidLocalDate, type LocalDate, localDateOf } from "./schedTime";
 
-export const MAX_CLOSURE_DAYS = 60;
+export { MAX_CLOSURE_DAYS };
+
 /** Unidades (agendamento ou grupo) tratadas na transação do commit. */
 export const CLOSURE_INLINE_AFFECTED = 15;
 /** Unidades por lote agendado. */
@@ -77,7 +78,7 @@ export const PREVIEW_SIM_UNITS = 40;
 /** Páginas encadeadas no máximo por fechamento (freio contra laço se algo travar). */
 export const CLOSURE_MAX_PASSES = 400;
 const REASON_MAX = 120;
-const MAX_INTERVALS = 6;
+const MAX_INTERVALS = MAX_EXCEPTION_INTERVALS;
 const MAX_SUGGESTIONS = 3;
 const MAX_NEXT_FREE_SEARCHES = 5;
 const REMOVAL_LOOKAHEAD_MS = 4 * 365 * 24 * 3_600_000;
@@ -547,7 +548,7 @@ async function processUnits(
     try {
       const res = await searchSlots(ctx, {
         organizationId: p.organizationId, serviceId: a.serviceId, variantKey: a.variantKey, fromLocalDate: afterDate,
-        toLocalDate: addLocalDays(afterDate, 6), resourceIds: [resourceId], ignoreAppointmentId: a._id, audience: "staff", now: p.now, limit: 1,
+        toLocalDate: addLocalDays(afterDate, 6), resourceIds: [resourceId], ignoreAppointmentId: a._id, allowArchivedService: true, audience: "staff", now: p.now, limit: 1,
       });
       const slot = res.slots[0];
       if (slot) found = { startTime: slot.startTime, endTime: slot.endTime, resourceIds: slot.resourceIds };

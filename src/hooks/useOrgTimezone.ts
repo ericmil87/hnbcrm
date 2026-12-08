@@ -13,3 +13,10 @@ export function useOrgTimezone(organizationId: Id<"organizations"> | undefined |
   const org = orgs?.find((o) => o?._id === organizationId);
   return resolveOrgTimezone(org?.settings?.timezone);
 }
+
+/** Como `useOrgTimezone`, mas `null` enquanto as organizações carregam: quem assina por data espera o fuso real. */
+export function useOrgTimezoneOrNull(organizationId: Id<"organizations"> | undefined | null): string | null {
+  const orgs = useQuery(api.organizations.getUserOrganizations);
+  if (orgs === undefined) return null;
+  return resolveOrgTimezone(orgs?.find((o) => o?._id === organizationId)?.settings?.timezone);
+}

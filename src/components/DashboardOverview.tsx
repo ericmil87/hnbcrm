@@ -19,6 +19,7 @@ import { useRoundedNow } from "@/hooks/useRoundedNow";
 import { RecentActivityWidget } from "@/components/RecentActivityWidget";
 import { UpcomingTasksWidget } from "@/components/UpcomingTasksWidget";
 import { UpcomingEventsWidget } from "@/components/UpcomingEventsWidget";
+import { AgendaTodayCard } from "@/components/agenda/AgendaTodayCard";
 import { TaskLabelChips } from "@/components/tasks/TaskKanbanBoard";
 import { VOCAB } from "@/lib/vocab";
 import { toast } from "sonner";
@@ -134,6 +135,9 @@ export function DashboardOverview() {
           <QuickActionCard icon={Users} label="Gerenciar equipe" onClick={() => onTabChange("team")} />
         </div>
       </div>
+
+      {/* 3b. Agenda de hoje (módulo `scheduling` ligado e agenda >= view_own; sozinho, sem isso não desenha nada) */}
+      <AgendaTodayCard organizationId={organizationId} />
 
       {/* 4. Pipeline + Team Performance */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">

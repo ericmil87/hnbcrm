@@ -4976,7 +4976,10 @@ const applicationTables = {
     .index("by_lead_and_start", ["leadId", "startTime"])
     .index("by_organization_and_idempotency", ["organizationId", "idempotencyKey"])
     // Teto diário do que a IA marca sozinha (`ai.maxAiBookingsPerOrgPerDay`): faixa `[início do dia local, ∞)` lida na porta.
-    .index("by_organization_and_origin_and_createdAt", ["organizationId", "origin", "createdAt"]),
+    .index("by_organization_and_origin_and_createdAt", ["organizationId", "origin", "createdAt"])
+    // Irmãos do grupo (`partyKey` opcional: NUNCA consultar com `undefined`). Remarcar um membro sozinho muda o início dele,
+    // então o grupo não se acha pelo horário (cascata do contato excluído).
+    .index("by_organization_and_partyKey", ["organizationId", "partyKey"]),
 
   // Tabela quente. Só agendamento ATIVO tem linha (cancelar/remarcar/faltar apaga).
   schedAllocations: defineTable({

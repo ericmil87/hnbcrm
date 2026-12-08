@@ -29,6 +29,7 @@ import {
   backfillPatchForLead,
 } from "./lib/leadStageMove";
 import { scheduleWebhookEvent } from "./lib/webhookDispatch";
+import { appointmentIdValidator, cancelAppointmentsOfDeletedContactCore } from "./lib/schedBookingOps";
 import { notifyLeadAssigned } from "./lib/notify";
 import { resolveLeadReassignedNotifications } from "./lib/notificationResolve";
 
@@ -545,6 +546,16 @@ export const internalCascadeDeleteLeads = internalMutation({
 
     return null;
   },
+});
+
+/**
+ * Subtransação da cascata do contato excluído (`cascadeContactRefs`): cancela pela porta UM agendamento do contato
+ * (e o grupo dele). Se lançar, só ela é desfeita e a cascata segue com os demais (o chamador marca `needsAttention`).
+ */
+export const internalCancelAppointmentOfDeletedContact = internalMutation({
+  args: { appointmentId: appointmentIdValidator, now: v.number() },
+  returns: v.object({ cancelled: v.number() }),
+  handler: async (ctx, args) => ({ cancelled: await cancelAppointmentsOfDeletedContactCore(ctx, args) }),
 });
 
 // Move lead to stage
