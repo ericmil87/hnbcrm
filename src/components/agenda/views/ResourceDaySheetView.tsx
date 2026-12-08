@@ -1,15 +1,13 @@
-import { AlertTriangle, Lock, TriangleAlert } from "lucide-react";
+import { Lock } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { FilterChips } from "@/components/ui/FilterChips";
 import { Input } from "@/components/ui/Input";
-import { Skeleton } from "@/components/ui/Skeleton";
 import { fillVocab } from "@/lib/agendaCopy";
 import {
   CLOSURE_REASONS,
+  closureDoneText,
   confirmLabel,
-  lineOutcomeText,
-  reopenNotice,
-  runView,
+  periodText,
   summarizePreview,
   type ClosureReasonCode,
   type ClosureResult,
@@ -18,14 +16,11 @@ import {
 import { CLOSURE_REASON_TEXT } from "@/lib/agendaGrid";
 import type { ResourceKind } from "@/lib/agendaTypes";
 import { VIEWS_COPY } from "@/lib/agendaViewsCopy";
-import { closureDoneText, periodText } from "@/lib/agendaClosure";
-import { zonedTimeLabel } from "@/lib/agendaZone";
-import { cn } from "@/lib/utils";
-import { VOCAB } from "@/lib/vocab";
+import { ClosureImpact, ClosureRunStatus, closureNeedsQueue, type ClosurePreviewState } from "./ClosureImpact";
 
 const t = VIEWS_COPY.closure;
 
-export type ClosurePreviewState = { status: "loading" } | { status: "error"; message: string } | { status: "ready"; result: ClosureResult };
+export type { ClosurePreviewState };
 
 export interface ResourceDaySheetViewProps {
   mode: "close" | "reopen";
@@ -64,14 +59,15 @@ export interface ResourceDaySheetViewProps {
  * Folha de fechar e reabrir recurso no dia. PRÉVIA obrigatória do impacto antes de confirmar, com o que acontece
  * com cada agendamento (muda para qual sala × fica sem lugar; profissional nunca é passado a outro sozinho),
  * aceite explícito no botão e, depois, andamento do lote. Apresentacional: o contêiner (`ResourceDaySheet`)
- * faz as chamadas.
+ * faz as chamadas. A prévia e o andamento vêm de `ClosureImpact`/`ClosureRunStatus` (também usados nas exceções
+ * de Configurações).
  */
 export function ResourceDaySheetView(p: ResourceDaySheetViewProps) {
   if (p.committed) return <Done {...p} committed={p.committed} />;
   const reopen = p.mode === "reopen";
   const ready = p.preview.status === "ready" ? p.preview.result : null;
   const summary = ready ? summarizePreview(ready, { resourceName: p.resourceName, kind: p.kind, org: p.org }) : null;
-  const notice = reopen && ready ? reopenNotice(ready.reason) : null;
+  const notice = reopen && ready ? ready.reason !== undefined : false;
   const canConfirm = !!ready && !p.dateError && !p.submitting && !notice;
   const when = periodText(p.from, p.to, p.today);
   const label = reopen ? `${t.confirm.reopen} em ${when}` : summary ? confirmLabel(summary, when) : `${t.confirm.plain} em ${when}`;
@@ -112,70 +108,16 @@ export function ResourceDaySheetView(p: ResourceDaySheetViewProps) {
         </div>
       )}
 
-      <section aria-label={t.previewTitle} aria-live="polite" className="space-y-2">
-        <h3 className="text-sm font-semibold text-text-primary">{t.previewTitle}</h3>
-        {p.stale && (
-          <p role="status" className="flex items-center gap-2 rounded-card border border-semantic-warning/40 bg-semantic-warning/10 px-3 py-2 text-sm text-text-primary">
-            <TriangleAlert size={16} className="shrink-0 text-semantic-warning" aria-hidden="true" />
-            {t.stale}
-          </p>
-        )}
-        {p.preview.status === "loading" && (
-          <div role="status" aria-label={t.loading} className="space-y-2">
-            <Skeleton className="h-4 w-3/4" />
-            <Skeleton className="h-4 w-1/2" />
-          </div>
-        )}
-        {p.preview.status === "error" && (
-          <div role="alert" className="space-y-2">
-            <p className="text-sm text-semantic-error">{p.preview.message}</p>
-            <Button size="sm" variant="secondary" onClick={p.onRetry}>
-              {t.retry}
-            </Button>
-          </div>
-        )}
-        {ready && summary && (
-          <>
-            {notice ? (
-              <p className="text-sm text-text-primary">{notice}</p>
-            ) : summary.none ? (
-              <p className="text-sm text-text-primary">{reopen ? t.reopen.assurance : VOCAB.scheduling.closeImpactNone}</p>
-            ) : (
-              <ul className="space-y-1 text-sm text-text-primary">
-                {summary.sentences.map((s, i) => (
-                  <li key={`sentence:${i}`} className={cn(i === 0 && "font-medium")}>
-                    {s}
-                  </li>
-                ))}
-              </ul>
-            )}
-            {ready.items.filter((i) => i.outcome !== "unknown").length > 0 && (
-              <ul className="divide-y divide-border-subtle rounded-card border border-border-subtle" aria-label={t.previewTitle}>
-                {ready.items
-                  .filter((i) => i.outcome !== "unknown")
-                  .map((it) => (
-                    <li key={`line:${it.appointmentId}`} className="flex min-h-11 items-center gap-3 px-3 py-2 text-sm">
-                      <span className="w-12 shrink-0 font-semibold tabular-nums text-text-primary">{zonedTimeLabel(it.startTime, p.tz)}</span>
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate text-text-primary">{it.contactName ?? it.serviceName}</span>
-                        <span className="block truncate text-caption text-text-secondary">{it.serviceName}</span>
-                      </span>
-                      <span
-                        className={cn(
-                          "inline-flex shrink-0 items-center gap-1 text-caption font-medium",
-                          it.outcome === "conflict" ? "text-semantic-warning" : "text-text-secondary"
-                        )}
-                      >
-                        {it.outcome === "conflict" && <AlertTriangle size={12} aria-hidden="true" />}
-                        {lineOutcomeText(it)}
-                      </span>
-                    </li>
-                  ))}
-              </ul>
-            )}
-          </>
-        )}
-      </section>
+      <ClosureImpact
+        preview={p.preview}
+        stale={p.stale}
+        tz={p.tz}
+        resourceName={p.resourceName}
+        kind={p.kind}
+        org={p.org}
+        reopen={reopen}
+        onRetry={p.onRetry}
+      />
 
       {p.submitError && (
         <p role="alert" className="text-sm text-semantic-error">
@@ -197,34 +139,22 @@ export function ResourceDaySheetView(p: ResourceDaySheetViewProps) {
 
 function Done(p: ResourceDaySheetViewProps & { committed: ClosureResult }) {
   const reopen = p.mode === "reopen";
-  const run = p.committed.runId ? (p.run ? runView(p.run) : null) : null;
-  const incomplete = run?.state === "incomplete";
-  const running = run?.state === "running";
-  const needsQueue = incomplete || p.committed.conflicts > 0 || (run?.state === "done" && (p.run?.conflicts ?? 0) + (p.run?.failed ?? 0) > 0);
-  const immediate = p.committed.pending === 0 && !p.committed.runId
-    ? p.committed.affected === 0
-      ? t.run.doneNone
-      : closureDoneText(p.committed.reallocated, p.committed.conflicts)
-    : null;
+  const needsQueue = closureNeedsQueue(p.committed, p.run);
+  const immediate =
+    p.committed.pending === 0 && !p.committed.runId
+      ? p.committed.affected === 0
+        ? t.run.doneNone
+        : closureDoneText(p.committed.reallocated, p.committed.conflicts)
+      : null;
   return (
     <div className="space-y-4">
-      <div role="status" aria-live="polite" className="space-y-2">
-        {reopen ? (
+      {reopen ? (
+        <div role="status" aria-live="polite">
           <p className="text-sm text-text-primary">{p.org ? t.reopen.doneOrg : p.kind === "room" ? t.reopen.doneFem : t.reopen.doneMasc}</p>
-        ) : (
-          <>
-            <p className={cn("flex items-start gap-2 text-sm", incomplete ? "text-semantic-warning" : "text-text-primary")}>
-              {incomplete && <TriangleAlert size={16} className="mt-0.5 shrink-0" aria-hidden="true" />}
-              {run ? run.text : (immediate ?? fillVocab(t.run.runningPartial, { done: 0 }))}
-            </p>
-            {running && run?.progress !== null && run?.progress !== undefined && (
-              <div className="h-2 overflow-hidden rounded-full bg-surface-sunken" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(run.progress * 100)}>
-                <div className="h-full bg-brand-600 transition-all" style={{ width: `${Math.round(run.progress * 100)}%` }} />
-              </div>
-            )}
-          </>
-        )}
-      </div>
+        </div>
+      ) : (
+        <ClosureRunStatus committed={p.committed} run={p.run} immediateText={immediate} />
+      )}
       <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
         <Button variant="secondary" size="lg" onClick={p.onClose} className="sm:w-auto">
           {t.run.close}

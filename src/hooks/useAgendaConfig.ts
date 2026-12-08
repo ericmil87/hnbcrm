@@ -2,8 +2,8 @@ import { useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
-import { zonedToday } from "@/lib/agendaZone";
-import { useOrgTimezone } from "./useOrgTimezone";
+import { resolveOrgTimezone, zonedToday } from "@/lib/agendaZone";
+import { useOrgTimezoneOrNull } from "./useOrgTimezone";
 import { useRoundedNow } from "./useRoundedNow";
 
 export type AgendaConfig = NonNullable<FunctionReturnType<typeof api.schedulingConfig.getConfig>>;
@@ -13,9 +13,13 @@ export type AgendaConfig = NonNullable<FunctionReturnType<typeof api.schedulingC
  * org. `config === undefined` carrega; `null` = sem acesso. `enabled=false` não assina.
  */
 export function useAgendaConfig(organizationId: Id<"organizations">, enabled = true) {
-  const timezone = useOrgTimezone(organizationId);
+  const zone = useOrgTimezoneOrNull(organizationId);
+  const timezone = zone ?? resolveOrgTimezone(undefined);
   const now = useRoundedNow(60 * 60_000);
-  const today = zonedToday(now, timezone);
-  const config = useQuery(api.schedulingConfig.getConfig, enabled ? { organizationId, closuresFrom: today } : "skip");
+  // A data usa o relógio por minuto (fuso de meia hora atrasaria na hora cheia); a string só muda na virada do dia.
+  const minuteNow = useRoundedNow(60_000);
+  const today = zonedToday(minuteNow, timezone);
+  // Sem o fuso da org ainda, `today` seria o do fuso padrão: espera.
+  const config = useQuery(api.schedulingConfig.getConfig, enabled && zone !== null ? { organizationId, closuresFrom: today } : "skip");
   return { config, timezone, today, now };
 }

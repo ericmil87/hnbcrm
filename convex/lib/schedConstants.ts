@@ -58,3 +58,7 @@ export const GRID_MINUTES_OPTIONS = [5, 10, 15, 20, 30, 60] as const;
 export const SCHED_CLAIM_JUDGE_ENABLED = true;
 /** Tempo máximo do juiz: passou disso, vale o veredito do léxico (a mensagem já tinha passado por ele). */
 export const CLAIM_JUDGE_TIMEOUT_MS = 6_000;
+
+/** Exceções por data (fechar, horário especial, dia extra, bloqueio): dias por pedido e intervalos por linha. A tela importa daqui. */
+export const MAX_CLOSURE_DAYS = 60;
+export const MAX_EXCEPTION_INTERVALS = 6;
