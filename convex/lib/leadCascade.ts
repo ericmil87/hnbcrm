@@ -30,7 +30,7 @@ import { resolveEntityNotifications, type ResolveTarget } from "./notificationRe
 import { scheduleWebhookEvent } from "./webhookDispatch";
 import { deleteMetaIdentitiesForContact } from "./metaIdentity";
 import { deleteContactAvatarArtifacts, deleteContactAvatarRows } from "./contactAvatarOps";
-import { cancelAppointmentsOfDeletedContactCore } from "./schedBookingOps";
+import { markContactDeletedCancelFailedCore } from "./schedBookingOps";
 
 // Escritas por execução do job. Convex aceita muito mais por transação; o teto
 // baixo mantém cada execução curta e o re-agendamento previsível.
@@ -426,6 +426,7 @@ export async function cascadeContactRefs(
   // fica, sem o vínculo e sem dado pessoal. Cada linha tratada sai do índice (perde `contactId`): reexecutar retoma de
   // onde parou e não cancela duas vezes.
   const now = Date.now();
+  let failed = 0;
   while (budget.left > 0) {
     const page = await ctx.db
       .query("schedAppointments")
@@ -434,7 +435,21 @@ export async function cascadeContactRefs(
     if (page.length === 0) break;
     for (const appointment of page) {
       if (budget.left <= 0) break;
-      budget.left -= SCHED_CANCEL_WRITE_COST * (await cancelAppointmentsOfDeletedContactCore(ctx, { appointment, now }));
+      // Subtransação por agendamento: um cancelamento que lança não derruba o lote (nem a cascata inteira).
+      try {
+        const { cancelled } = await ctx.runMutation(internal.leads.internalCancelAppointmentOfDeletedContact, { appointmentId: appointment._id, now });
+        budget.left -= SCHED_CANCEL_WRITE_COST * cancelled;
+      } catch (error) {
+        failed++;
+        // Sem dado pessoal: só ids e o tipo do erro.
+        console.error("[leadCascade] cancelamento do agendamento do contato excluído falhou", {
+          appointmentId: appointment._id,
+          organizationId: appointment.organizationId,
+          error: error instanceof Error ? error.name : typeof error,
+        });
+        // Ficaria ativo e anônimo segurando a vaga: vai para a fila da equipe.
+        if (await markContactDeletedCancelFailedCore(ctx, { appointmentId: appointment._id, now })) budget.left -= 1;
+      }
       // LGPD: contato apagado = some a cópia do nome e o texto livre (nota, motivo, acompanhante).
       await ctx.db.patch(appointment._id, {
         contactId: undefined,
@@ -446,6 +461,7 @@ export async function cascadeContactRefs(
       budget.left -= 1;
     }
   }
+  if (failed > 0) console.error("[leadCascade] cancelamentos que falharam nesta execução", { contactId, failed });
   if (budget.left <= 0) return false;
 
   while (budget.left > 0) {

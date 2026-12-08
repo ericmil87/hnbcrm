@@ -283,6 +283,12 @@ describe("excluir o contato cancela o futuro ativo (12b)", () => {
     expect(cancelAudit).toMatchObject({ actorType: "system", metadata: { statusChange: true, byClass: "system" } });
     expect(cancelAudit!.description).toMatch(/cliente excluído/);
     expect((await scheduledEvents()).filter((e) => e === "appointment.cancelled")).toHaveLength(1);
+    // O webhook do cancelamento por contato excluído não leva o id do contato que está sendo apagado.
+    const payloads = await t.run(async (ctx) =>
+      (await ctx.db.system.query("_scheduled_functions").collect()).map((f) => f.args[0] as { event?: string; payload?: Record<string, unknown> }).filter((a) => a?.event === "appointment.cancelled")
+    );
+    expect(payloads[0].payload!.appointmentId).toBe(future);
+    expect(payloads[0].payload!.contactId).toBeUndefined();
 
     const p = (await appointmentOf(past))!;
     expect(p.status).toBe("completed");
@@ -394,5 +400,84 @@ describe("excluir o contato cancela o futuro ativo (12b)", () => {
     const final = await Promise.all(ids.map(appointmentOf));
     expect(final.every((a) => a!.status === "cancelled" && a!.contactId === undefined)).toBe(true);
     for (const id of ids) expect((await auditsOf(id)).filter((a) => a.metadata?.reasonCode === "contact_deleted")).toHaveLength(1);
+  });
+
+  test("grupo com o TITULAR remarcado sozinho: o acompanhante no horário antigo também é cancelado e perde o nome", async () => {
+    const s = await seedOrg();
+    const bia = s.contacts[1];
+    const [titular, companion] = (await book(s, "dupla", at(10), { contactId: bia, companions: [{ guestName: "Carla Acompanhante" }] })).appointmentIds;
+    const moved = await asAdmin(s).mutation(api.schedulingMutations.rescheduleAppointment, { organizationId: s.organizationId, appointmentId: titular, startTime: at(15) });
+    await deleteContact(s, bia);
+    await cascade(s, [bia]);
+    const c = (await appointmentOf(companion))!;
+    expect(c.status).toBe("cancelled");
+    expect(c.guestName).toBeUndefined();
+    expect(await allocationsOf(companion)).toHaveLength(0);
+    expect((await appointmentOf(moved.appointmentId))!.status).toBe("cancelled");
+    expect(await allocationsOf(moved.appointmentId)).toHaveLength(0);
+  });
+
+  test("grupo com o ACOMPANHANTE remarcado sozinho: o novo horário dele é cancelado e perde o nome", async () => {
+    const s = await seedOrg();
+    const bia = s.contacts[1];
+    const [titular, companion] = (await book(s, "dupla", at(10), { contactId: bia, companions: [{ guestName: "Carla Acompanhante" }] })).appointmentIds;
+    const moved = await asAdmin(s).mutation(api.schedulingMutations.rescheduleAppointment, { organizationId: s.organizationId, appointmentId: companion, startTime: at(15) });
+    expect((await appointmentOf(moved.appointmentId))!.guestName).toBe("Carla Acompanhante");
+    await deleteContact(s, bia);
+    await cascade(s, [bia]);
+    const c = (await appointmentOf(moved.appointmentId))!;
+    expect(c.status).toBe("cancelled");
+    expect(c.guestName).toBeUndefined();
+    expect(await allocationsOf(moved.appointmentId)).toHaveLength(0);
+    expect((await appointmentOf(companion))!.guestName).toBeUndefined(); // o antigo (rescheduled) também perde o nome
+    expect((await appointmentOf(titular))!.status).toBe("cancelled");
+  });
+
+  test("atendimento que já começou fica como histórico anônimo; o pedido pendente é cancelado sempre", async () => {
+    const s = await seedOrg();
+    const bia = s.contacts[1];
+    const ids = await t.run(async (ctx) => {
+      const base = {
+        organizationId: s.organizationId, serviceId: s.services.solo, serviceName: "Consulta", kind: "normal" as const, localDate: "2026-06-12",
+        origin: "staff" as const, contactId: bia, contactName: "Bia Teste",
+        resources: [{ resourceId: s.resources.p1, role: "Profissional", name: "Profissional Um", allocated: true }],
+        statusChangedAt: NOW, createdAt: NOW, updatedAt: NOW,
+      };
+      const startedAt = NOW - 30 * 60_000;
+      const started = await ctx.db.insert("schedAppointments", { ...base, status: "confirmed", startTime: startedAt, endTime: NOW + 30 * 60_000, blockStart: startedAt, blockEnd: NOW + 30 * 60_000 });
+      const oldPending = await ctx.db.insert("schedAppointments", { ...base, status: "pending_approval", startTime: NOW - 86_400_000, endTime: NOW - 82_800_000, blockStart: NOW - 86_400_000, blockEnd: NOW - 82_800_000 });
+      return { started, oldPending };
+    });
+    await deleteContact(s, bia);
+    await cascade(s, [bia]);
+    const started = (await appointmentOf(ids.started))!;
+    expect(started.status).toBe("confirmed");
+    expect(started.contactId).toBeUndefined();
+    expect(started.contactName).toBeUndefined();
+    expect((await appointmentOf(ids.oldPending))!.status).toBe("cancelled");
+  });
+
+  test("titular histórico (em atendimento) não é cancelado, mas os acompanhantes perdem nome e nota", async () => {
+    const s = await seedOrg();
+    const bia = s.contacts[1];
+    const ids = await t.run(async (ctx) => {
+      const startedAt = NOW - 10 * 60_000;
+      const base = {
+        organizationId: s.organizationId, serviceId: s.services.dupla, serviceName: "Massagem casal", kind: "normal" as const, localDate: "2026-06-12",
+        origin: "staff" as const, status: "checked_in" as const, partyKey: "party:teste", startTime: startedAt, endTime: startedAt + 3_600_000,
+        blockStart: startedAt, blockEnd: startedAt + 3_600_000, resources: [{ resourceId: s.resources.dupla, role: "Sala", name: "Sala Dupla", allocated: true }],
+        statusChangedAt: NOW, createdAt: NOW, updatedAt: NOW,
+      };
+      const titular = await ctx.db.insert("schedAppointments", { ...base, contactId: bia, contactName: "Bia Teste" });
+      const companion = await ctx.db.insert("schedAppointments", { ...base, guestName: "Carla Acompanhante", notes: "alergia" });
+      return { titular, companion };
+    });
+    await deleteContact(s, bia);
+    await cascade(s, [bia]);
+    const c = (await appointmentOf(ids.companion))!;
+    expect(c.status).toBe("checked_in");
+    expect(c.guestName).toBeUndefined();
+    expect(c.notes).toBeUndefined();
+    expect((await appointmentOf(ids.titular))!.status).toBe("checked_in");
   });
 });

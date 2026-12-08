@@ -1926,9 +1926,7 @@ async function pendingPartySiblings(ctx: MutationCtx, a: Doc<"schedAppointments"
   return rows.filter((x) => x.partyKey === a.partyKey && x._id !== a._id);
 }
 
-export async function cancelAppointmentCore(
-  ctx: MutationCtx,
-  args: {
+type CancelArgs = {
     appointment: Doc<"schedAppointments">;
     actor: SchedActor;
     byClass: "staff" | "client" | "ai" | "system";
@@ -1942,8 +1940,15 @@ export async function cancelAppointmentCore(
      * vai na auditoria como `metadata.reasonCode` e bloqueia o Desfazer desse cancelamento.
      */
     systemReason?: typeof CONTACT_DELETED_CODE;
-  }
-): Promise<{ lateCancel: boolean }> {
+};
+
+export async function cancelAppointmentCore(ctx: MutationCtx, args: CancelArgs): Promise<{ lateCancel: boolean }> {
+  const { lateCancel } = await cancelAppointmentCounted(ctx, args);
+  return { lateCancel };
+}
+
+/** O cancelamento de fato; `cancelled` conta este + os irmãos do grupo cancelados em cascata (orçamento da cascata do contato). */
+async function cancelAppointmentCounted(ctx: MutationCtx, args: CancelArgs): Promise<{ lateCancel: boolean; cancelled: number }> {
   const now = args.now ?? Date.now();
   assertCancelClass(args.actor, args.byClass);
   if (args.systemReason !== undefined && args.byClass !== "system") fail("Só o sistema cancela por limpeza.");
@@ -2003,11 +2008,13 @@ export async function cancelAppointmentCore(
     now,
   });
   await recordAppointmentActivity(ctx, { appointment: after, type: "appointment_changed", content: `Horário cancelado: ${appointmentLabel(after, tz)}`, actor: args.actor, now });
-  await emitAppointmentWebhook(ctx, { event: "appointment.cancelled", appointment: after, tz });
+  // Limpeza do contato excluído: o webhook não leva o id do contato que está sendo apagado.
+  await emitAppointmentWebhook(ctx, { event: "appointment.cancelled", appointment: args.systemReason !== undefined ? { ...after, contactId: undefined } : after, tz });
   // NOTIFY (D1b): `appointment_changed_by_client` quando byClass é client/ai.
   // Recusar um membro do grupo (inclusive a principal) libera os demais, na mesma transação.
-  for (const sib of partySiblings) await cancelAppointmentCore(ctx, { ...args, appointment: sib, viaParty: true });
-  return { lateCancel };
+  let cancelled = 1;
+  for (const sib of partySiblings) cancelled += (await cancelAppointmentCounted(ctx, { ...args, appointment: sib, viaParty: true })).cancelled;
+  return { lateCancel, cancelled };
 }
 
 // ---------------------------------------------------------------------------
@@ -2028,58 +2035,77 @@ function cleanupTimezone(org: Doc<"organizations">): string {
 
 /**
  * O que a exclusão do contato cancela: todo pedido ainda pendente (`pending_approval`, inclusive proposta de remarcação
- * `rescheduleOfId` e proposta vencida, que ninguém mais tem a quem responder) e todo marcado/confirmado que ainda não
- * terminou. `checked_in` (em atendimento) e o passado ficam como histórico anônimo.
+ * `rescheduleOfId` e proposta vencida, que ninguém mais tem a quem responder) e todo marcado/confirmado que ainda NÃO
+ * COMEÇOU. O que já começou (inclusive `checked_in`) e o passado ficam como histórico anônimo.
  */
-export function cancelsOnContactDeletion(a: Pick<AppointmentDoc, "status" | "endTime">, now: number): boolean {
-  return a.status === "pending_approval" || ((a.status === "scheduled" || a.status === "confirmed") && a.endTime > now);
+export function cancelsOnContactDeletion(a: Pick<AppointmentDoc, "status" | "startTime">, now: number): boolean {
+  return a.status === "pending_approval" || ((a.status === "scheduled" || a.status === "confirmed") && a.startTime > now);
 }
 
-/** Acompanhantes do grupo (`partyKey`, mesmo início, sem contato próprio) ainda ativos. */
+/** Marca de atenção do agendamento cujo cancelamento pela exclusão do contato falhou (fica ativo e anônimo: vai para a fila). */
+export const CONTACT_DELETED_CANCEL_FAILED_CODE = "contact_deleted_cancel_failed";
+
+const PARTY_SCAN_MAX = 20;
+
+/**
+ * Acompanhantes do grupo (mesmo `partyKey`, sem contato próprio), em QUALQUER horário e status: remarcar um membro
+ * sozinho muda o início dele, então o grupo é lido pelo índice `by_organization_and_partyKey` (nunca com `undefined`).
+ */
 async function partyCompanionsOf(ctx: MutationCtx, a: AppointmentDoc): Promise<AppointmentDoc[]> {
-  if (!a.partyKey) return [];
-  const out: AppointmentDoc[] = [];
-  for (const status of MOVABLE_STATUSES) {
-    const rows = await ctx.db
-      .query("schedAppointments")
-      .withIndex("by_organization_and_status_and_start", (q) => q.eq("organizationId", a.organizationId).eq("status", status).eq("startTime", a.startTime))
-      .take(100);
-    for (const r of rows) if (r.partyKey === a.partyKey && r._id !== a._id && r.contactId === undefined) out.push(r);
-  }
-  return out;
+  const partyKey = a.partyKey;
+  if (partyKey === undefined) return [];
+  const rows = await ctx.db
+    .query("schedAppointments")
+    .withIndex("by_organization_and_partyKey", (q) => q.eq("organizationId", a.organizationId).eq("partyKey", partyKey))
+    .take(PARTY_SCAN_MAX);
+  return rows.filter((r) => r._id !== a._id && r.contactId === undefined);
 }
 
 /**
- * Contato EXCLUÍDO: cancela pela porta (`cancelAppointmentCore`, ator sistema `job`, `byClass: "system"`, motivo
- * `contact_deleted`) o agendamento do contato que ainda ocuparia a agenda (`cancelsOnContactDeletion`), solta a
- * alocação na mesma transação, fecha o conflito aberto e emite auditoria + `appointment.cancelled` pelos efeitos de
- * sempre. Nenhuma mensagem ao cliente (ele não existe mais). Grupo: os acompanhantes (sem contato próprio, ninguém a
- * avisar nem a gerir) são cancelados junto e perdem o nome/nota (dado pessoal informado pelo titular).
- * Quem chama zera os dados pessoais do titular DEPOIS (a cascata). Idempotente: o que já saiu da agenda não é tocado
- * de novo (nenhum webhook repetido). Org inexistente (purga em andamento): não faz nada. Devolve quantos cancelou.
+ * Contato EXCLUÍDO, um agendamento dele: cancela pela porta (`cancelAppointmentCore`, ator sistema `job`,
+ * `byClass: "system"`, motivo `contact_deleted`) se ainda ocuparia a agenda (`cancelsOnContactDeletion`): solta a
+ * alocação na mesma transação, fecha o conflito aberto, auditoria + `appointment.cancelled` (sem o id do contato).
+ * Nenhuma mensagem ao cliente (ele não existe mais). Grupo: cada acompanhante (sem contato próprio, ninguém a avisar
+ * nem a gerir) segue a MESMA regra pelo próprio horário (pode ter sido remarcado sozinho) e perde nome/nota/motivo
+ * (dado pessoal informado pelo titular), também quando o titular é histórico e não é cancelado.
+ * Quem chama zera os dados pessoais do titular DEPOIS. Idempotente: o que já saiu da agenda não é tocado de novo
+ * (nenhum webhook repetido). Org inexistente (purga em andamento): não faz nada. Devolve quantos cancelou de fato
+ * (inclusive irmãos pendentes cancelados em cascata pelo core).
  */
 export async function cancelAppointmentsOfDeletedContactCore(
   ctx: MutationCtx,
-  args: { appointment: AppointmentDoc; now: number }
+  args: { appointmentId: AppointmentId; now: number }
 ): Promise<number> {
-  const a = await ctx.db.get(args.appointment._id);
-  if (!a || !cancelsOnContactDeletion(a, args.now)) return 0;
-  if (!(await ctx.db.get(a.organizationId))) return 0;
+  const a = await ctx.db.get(args.appointmentId);
+  if (!a || !(await ctx.db.get(a.organizationId))) return 0;
   const actor: SchedActor = { type: "system", via: "job" };
-  // Lidos ANTES: cancelar a pendente já leva os irmãos pendentes (`pendingPartySiblings`).
   const companions = await partyCompanionsOf(ctx, a);
-  await cancelAppointmentCore(ctx, { appointment: a, actor, byClass: "system", now: args.now, systemReason: CONTACT_DELETED_CODE });
-  let cancelled = 1;
+  let cancelled = 0;
+  if (cancelsOnContactDeletion(a, args.now)) {
+    cancelled += (await cancelAppointmentCounted(ctx, { appointment: a, actor, byClass: "system", now: args.now, systemReason: CONTACT_DELETED_CODE })).cancelled;
+  }
   for (const c of companions) {
     const fresh = await ctx.db.get(c._id);
     if (!fresh) continue;
-    if (isActiveStatus(fresh.status)) {
-      await cancelAppointmentCore(ctx, { appointment: fresh, actor, byClass: "system", now: args.now, viaParty: true, systemReason: CONTACT_DELETED_CODE });
-      cancelled++;
+    if (cancelsOnContactDeletion(fresh, args.now)) {
+      cancelled += (await cancelAppointmentCounted(ctx, { appointment: fresh, actor, byClass: "system", now: args.now, viaParty: true, systemReason: CONTACT_DELETED_CODE })).cancelled;
     }
-    await ctx.db.patch(fresh._id, { guestName: undefined, notes: undefined, cancelReason: undefined });
+    if (fresh.guestName !== undefined || fresh.notes !== undefined || fresh.cancelReason !== undefined) {
+      await ctx.db.patch(fresh._id, { guestName: undefined, notes: undefined, cancelReason: undefined });
+    }
   }
   return cancelled;
+}
+
+/**
+ * O cancelamento acima LANÇOU (subtransação desfeita): o agendamento ainda ativo ganha `needsAttention`
+ * `contact_deleted_cancel_failed` para a equipe resolver pela fila (a cascata segue e o anonimiza). Idempotente.
+ */
+export async function markContactDeletedCancelFailedCore(ctx: MutationCtx, args: { appointmentId: AppointmentId; now: number }): Promise<boolean> {
+  const a = await ctx.db.get(args.appointmentId);
+  if (!a || !isActiveStatus(a.status) || a.needsAttention?.code === CONTACT_DELETED_CANCEL_FAILED_CODE) return false;
+  await ctx.db.patch(a._id, { needsAttention: { code: CONTACT_DELETED_CANCEL_FAILED_CODE, at: args.now }, updatedAt: args.now });
+  return true;
 }
 
 // ---------------------------------------------------------------------------
