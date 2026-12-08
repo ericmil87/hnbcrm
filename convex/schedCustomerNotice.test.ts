@@ -746,3 +746,140 @@ describe("revisão: dois atos antes do envio, desfazer, canal e permissões", ()
     expect(conv).toMatchObject({ lastMessageDirection: "inbound", lastMessagePreview: "Posso levar meu filho?" });
   });
 });
+
+describe("re-revisão: desfazer o 2º ato devolve a palavra ao 1º aviso; grupo; prévia do desfazer", () => {
+  const reschedule = (s: S, id: Id<"schedAppointments">, startTime: number) =>
+    admin(s).mutation(api.schedulingMutations.rescheduleAppointment, { organizationId: s.orgId, appointmentId: id, startTime });
+  const later = () => vi.setSystemTime(Date.now() + 2_000);
+  const undoState = (s: S, id: Id<"schedAppointments">) =>
+    admin(s).query(api.schedulingCustomerNotices.getUndoNoticeState, { organizationId: s.orgId, appointmentId: id });
+
+  test("T0 → T1 → T2 e desfazer a 2ª (undoBooking): sai 'de T0 para T1' (o 1º aviso não foi apagado)", async () => {
+    const s = await setup();
+    const id = await book(s);
+    const r1 = await reschedule(s, id, at(14));
+    later();
+    const r2 = await reschedule(s, r1.appointmentId, at(15));
+    await admin(s).mutation(api.schedulingMutations.undoBooking, { organizationId: s.orgId, appointmentIds: [r2.appointmentId] });
+    await drain();
+    expect((await appt(r1.appointmentId))).toMatchObject({ status: "scheduled", startTime: at(14) });
+    const msgs = await noticeMessages(s);
+    expect(msgs).toHaveLength(1);
+    expect(msgs[0].content).toContain("de segunda-feira, 15/06, às 10:00 para segunda-feira, 15/06, às 14:00");
+    const rows = await rowsOf(s);
+    expect(rows.find((r) => r.appointmentId === r1.appointmentId)).toMatchObject({ status: "sent", supersededBy: rows.find((r) => r.appointmentId === r2.appointmentId)?._id });
+    expect(rows.find((r) => r.appointmentId === r2.appointmentId)).toMatchObject({ status: "skipped", reason: "superseded" });
+  });
+
+  test("T0 → T1, cancelar e desfazer o cancelamento: sai 'de T0 para T1'", async () => {
+    const s = await setup();
+    const id = await book(s);
+    const r1 = await reschedule(s, id, at(14));
+    later();
+    await admin(s).mutation(api.schedulingMutations.cancelAppointment, { organizationId: s.orgId, appointmentId: r1.appointmentId });
+    later();
+    await admin(s).mutation(api.schedulingMutations.undoAppointmentStatus, { organizationId: s.orgId, appointmentId: r1.appointmentId });
+    await drain();
+    expect((await appt(r1.appointmentId))?.status).toBe("scheduled");
+    const msgs = await noticeMessages(s);
+    expect(msgs).toHaveLength(1);
+    expect(msgs[0].content).toContain("de segunda-feira, 15/06, às 10:00 para segunda-feira, 15/06, às 14:00");
+  });
+
+  test("aprovar, cancelar e desfazer o cancelamento: o cliente recebe a aprovação", async () => {
+    const s = await setup();
+    const p = await bookPending(s);
+    await admin(s).mutation(api.schedulingMutations.setAppointmentStatus, { organizationId: s.orgId, appointmentId: p, to: "scheduled" });
+    later();
+    await admin(s).mutation(api.schedulingMutations.cancelAppointment, { organizationId: s.orgId, appointmentId: p });
+    later();
+    await admin(s).mutation(api.schedulingMutations.undoAppointmentStatus, { organizationId: s.orgId, appointmentId: p });
+    await drain();
+    expect((await appt(p))?.status).toBe("scheduled");
+    const msgs = await noticeMessages(s);
+    expect(msgs).toHaveLength(1);
+    expect(msgs[0].content).toBe("Olá! Seu pedido de Corte foi aprovado: está marcado para segunda-feira, 15/06, às 10:00.");
+  });
+
+  test("cadeia de três (T0 → T1 → T2 → T3) e desfazer a 3ª: UMA mensagem 'de T0 para T2'", async () => {
+    const s = await setup();
+    const id = await book(s);
+    const r1 = await reschedule(s, id, at(13));
+    later();
+    const r2 = await reschedule(s, r1.appointmentId, at(14));
+    later();
+    const r3 = await reschedule(s, r2.appointmentId, at(15));
+    await admin(s).mutation(api.schedulingMutations.undoBooking, { organizationId: s.orgId, appointmentIds: [r3.appointmentId] });
+    await drain();
+    const msgs = await noticeMessages(s);
+    expect(msgs).toHaveLength(1);
+    expect(msgs[0].content).toContain("de segunda-feira, 15/06, às 10:00 para segunda-feira, 15/06, às 14:00");
+    expect((await rowsOf(s)).map((r) => `${r.status}:${r.reason ?? ""}`).sort()).toEqual(["sent:", "skipped:superseded", "skipped:superseded"]);
+  });
+
+  test("cadeia de três sem desfazer: UMA mensagem 'de T0 para T3'", async () => {
+    const s = await setup();
+    const id = await book(s);
+    const r1 = await reschedule(s, id, at(13));
+    later();
+    const r2 = await reschedule(s, r1.appointmentId, at(14));
+    later();
+    await reschedule(s, r2.appointmentId, at(15));
+    await drain();
+    const msgs = await noticeMessages(s);
+    expect(msgs).toHaveLength(1);
+    expect(msgs[0].content).toContain("de segunda-feira, 15/06, às 10:00 para segunda-feira, 15/06, às 15:00");
+  });
+
+  test("grupo: remarcar o titular e logo cancelar o acompanhante não funde avisos de pessoas diferentes", async () => {
+    const s = await setup();
+    const ids = await t.run(async (ctx) => {
+      const member = (await ctx.db.get(s.admin.memberId))!;
+      const r = await bookPartyCore(ctx, {
+        organizationId: s.orgId, serviceId: s.serviceId, startTime: at(10), contactId: s.contactId, conversationId: s.conversationId,
+        companions: [{ guestName: "A1" }], actor: { type: "human", member, via: "app" }, origin: "staff", now: Date.now(),
+      });
+      if (!r.ok) throw new Error("grupo não marcado");
+      return r.appointmentIds;
+    });
+    const r1 = await reschedule(s, ids[0], at(14));
+    later();
+    const companion = (await appt(ids[1]))!;
+    if (companion.status !== "cancelled") {
+      await admin(s).mutation(api.schedulingMutations.cancelAppointment, { organizationId: s.orgId, appointmentId: ids[1] });
+    }
+    await drain();
+    const rows = await rowsOf(s);
+    const titularRow = rows.find((r) => r.appointmentId === r1.appointmentId);
+    expect(titularRow?.supersededBy).toBeUndefined();
+    expect(titularRow?.status).toBe("sent");
+    expect((await noticeMessages(s)).some((m) => m.content.includes("para segunda-feira, 15/06, às 14:00"))).toBe(true);
+  });
+
+  test("getUndoNoticeState: cancelar avisado, desfazer, cancelar de novo sem avisar → ainda avisa que o cliente sabe do cancelamento", async () => {
+    const s = await setup();
+    const id = await book(s);
+    await admin(s).mutation(api.schedulingMutations.cancelAppointment, { organizationId: s.orgId, appointmentId: id });
+    await drain();
+    later();
+    await admin(s).mutation(api.schedulingMutations.undoAppointmentStatus, { organizationId: s.orgId, appointmentId: id });
+    later();
+    await admin(s).mutation(api.schedulingMutations.cancelAppointment, { organizationId: s.orgId, appointmentId: id, notifyCustomer: false });
+    await drain();
+    const state = await undoState(s, id);
+    assertMatchesReturns(state, notices.getUndoNoticeState);
+    expect(state?.customerAlreadyNotified).toMatchObject({ event: "cancelled", conversationId: s.conversationId });
+  });
+
+  test("getUndoNoticeState: aviso enviado que continua verdade depois do desfazer não alerta", async () => {
+    const s = await setup();
+    const id = await book(s);
+    const r1 = await reschedule(s, id, at(14));
+    await drain();
+    // Remarcação avisada; cancelar sem avisar: desfazer o cancelamento volta ao horário que o cliente conhece.
+    later();
+    await admin(s).mutation(api.schedulingMutations.cancelAppointment, { organizationId: s.orgId, appointmentId: r1.appointmentId, notifyCustomer: false });
+    await drain();
+    expect(await undoState(s, r1.appointmentId)).toEqual({});
+  });
+});

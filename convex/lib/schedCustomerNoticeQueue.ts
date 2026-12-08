@@ -129,8 +129,10 @@ export async function skipNoticeRow(
 }
 
 /**
- * Aviso AINDA PENDENTE do mesmo cliente que o novo ato torna velho: o do agendamento antigo (remarcação) ou o do próprio
- * agendamento/grupo (cancelar logo depois de remarcar ou aprovar). O mais recente vence.
+ * Aviso AINDA PENDENTE da MESMA CADEIA que o novo ato torna velho: o do agendamento antigo (remarcação) ou o do próprio
+ * agendamento (cancelar logo depois de remarcar ou aprovar). Nunca por grupo: o pendente de OUTRA pessoa do grupo não é o
+ * que este cliente conhece (a cascata do mesmo ato já cai na `dedupeKey`). Linha já herdada (`supersededBy`) não entra:
+ * quem a representa é a posterior. O mais recente vence.
  */
 async function pendingNoticeToReplace(
   ctx: MutationCtx,
@@ -145,19 +147,9 @@ async function pendingNoticeToReplace(
     if (!id) continue;
     found.push(...(await ctx.db.query("schedCustomerNotices").withIndex("by_appointment", (q) => q.eq("appointmentId", id)).order("desc").take(5)));
   }
-  const partyKey = a.partyKey;
-  if (partyKey) {
-    found.push(
-      ...(await ctx.db
-        .query("schedCustomerNotices")
-        .withIndex("by_organization_and_group_key", (q) => q.eq("organizationId", a.organizationId).eq("groupKey", partyKey))
-        .order("desc")
-        .take(5))
-    );
-  }
   return (
     found
-      .filter((r) => r.organizationId === a.organizationId && r.status === "pending" && r.createdAt < now)
+      .filter((r) => r.organizationId === a.organizationId && r.status === "pending" && r.supersededBy === undefined && r.createdAt < now)
       .sort((x, y) => y.createdAt - x.createdAt)[0] ?? null
   );
 }
@@ -165,8 +157,9 @@ async function pendingNoticeToReplace(
 /**
  * ENTRADA ÚNICA de "mensagem da agenda ao cliente" (também a do lembrete, quando existir: outro `event`). Grava a linha de
  * idempotência (`dedupeKey`: repetir o mesmo ato, reexecutar o scheduler ou o OCC não cria um segundo aviso) e agenda o
- * envio. Se um aviso anterior do mesmo cliente AINDA não saiu, ele é substituído (`superseded`) e o novo herda o horário
- * que o cliente conhece (`mergeWithPendingNotice`); se o horário voltou ao conhecido, nada sai (`reverted_to_known_time`).
+ * envio. Se um aviso anterior da mesma cadeia AINDA não saiu, o novo herda o horário que o cliente conhece
+ * (`mergeWithPendingNotice`) e o anterior ganha `supersededBy` (continua `pending`; na entrega cala-se se o novo ainda vale
+ * e fala se o novo foi desfeito). Horário de volta ao conhecido: o novo nasce `reverted_to_known_time` e nada sai.
  * Evento desligado na org: grava `skipped` (`event_disabled`) e não agenda. Devolve a linha (nova ou existente) ou `null`
  * quando a org não deu o aceite (nada é escrito).
  */
@@ -200,14 +193,14 @@ export async function enqueueAgendaCustomerMessage(
   }
 
   // Dois atos antes do primeiro aviso sair: o cliente só conhece o que estava antes do primeiro.
+  // O anterior NÃO é descartado aqui: fica `pending` com `supersededBy` e decide na própria entrega (desfazer este ato
+  // antes do envio devolve a palavra a ele; ver `deliverCustomerNoticeCore`).
   let knownStartTime: number | undefined;
   let skipReason: CustomerNoticeSkipReason | null = null;
   const older = await pendingNoticeToReplace(ctx, a, c, now);
-  if (older) {
-    const merge = mergeWithPendingNotice({ classification: c, startTime: a.startTime }, older);
-    // Sem combinação (ex.: o pendente é de outro agendamento do grupo, já cancelado), cada aviso segue o seu caminho.
-    if (merge) await skipNoticeRow(ctx, older, merge.kind === "reverted" ? "reverted_to_known_time" : "superseded", now);
-    if (merge?.kind === "reverted") skipReason = "reverted_to_known_time";
+  const merge = older ? mergeWithPendingNotice({ classification: c, startTime: a.startTime }, older) : null;
+  if (merge) {
+    if (merge.kind === "reverted") skipReason = "reverted_to_known_time";
     else if (merge?.kind === "merged") {
       c = merge.classification;
       knownStartTime = merge.knownStartTime;
@@ -235,6 +228,7 @@ export async function enqueueAgendaCustomerMessage(
     createdAt: now,
   });
   rememberCreated(ctx, noticeId);
+  if (older && merge) await ctx.db.patch(older._id, { supersededBy: noticeId });
   if (skipReason) {
     await recordCustomerNoticeAudit(ctx, {
       organizationId: a.organizationId, appointmentId: a._id, noticeId, event: c.event, sent: false, reason: skipReason, now,

@@ -5026,6 +5026,9 @@ const applicationTables = {
     previousStartTime: v.optional(v.number()),
     // Horário que o CLIENTE conhece, herdado de um aviso anterior que não chegou a sair (cancelar logo depois de remarcar).
     knownStartTime: v.optional(v.number()),
+    // Aviso posterior (mesma cadeia, antes deste sair) que herdou este. Esta linha fica `pending`: na entrega, cala-se se
+    // o posterior ainda vale (ou já saiu) e fala se o posterior foi desfeito (desfazer o 2º ato não apaga o 1º aviso).
+    supersededBy: v.optional(v.id("schedCustomerNotices")),
     actorMemberId: v.optional(v.id("teamMembers")),
     actorVia: v.string(),                         // app | copilot | telegram | rest | mcp
     status: v.union(v.literal("pending"), v.literal("sent"), v.literal("skipped")),

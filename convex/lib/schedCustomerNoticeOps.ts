@@ -239,6 +239,50 @@ function stillValid(row: Doc<"schedCustomerNotices">, a: AppointmentDoc, previou
 const markSkipped = (ctx: MutationCtx, row: Doc<"schedCustomerNotices">, reason: CustomerNoticeSkipReason, now: number, conversationId?: Id<"conversations">) =>
   skipNoticeRow(ctx, row, reason, now, conversationId);
 
+/** A linha ainda descreve o estado atual do agendamento (e do antigo, na remarcação direta)? */
+async function rowStillValid(ctx: ReadCtx, row: Doc<"schedCustomerNotices">): Promise<boolean> {
+  const a = await ctx.db.get(row.appointmentId);
+  if (!a || a.organizationId !== row.organizationId) return false;
+  const previousDoc = row.event === "rescheduled" && row.previousAppointmentId ? await ctx.db.get(row.previousAppointmentId) : null;
+  const previous = previousDoc && previousDoc.organizationId === row.organizationId ? previousDoc : null;
+  return stillValid(row, a, previous);
+}
+
+/**
+ * Desfechos decididos NO ATO do aviso posterior (não na entrega): com o estado ainda como aquele ato deixou, o posterior
+ * representa o cliente e o anterior se cala (horário de volta ao conhecido, "não avisar desta vez", já falado na conversa,
+ * chave de API sem `notifyCustomer: true`, evento desligado).
+ */
+const DECIDED_AT_ACT: ReadonlySet<CustomerNoticeSkipReason> = new Set<CustomerNoticeSkipReason>([
+  "reverted_to_known_time",
+  "skipped_by_actor",
+  "already_told_in_chat",
+  "api_not_requested",
+  "event_disabled",
+]);
+const SUPERSEDE_CHAIN_MAX = 10;
+
+/**
+ * Aviso anterior que um posterior herdou (`supersededBy`): algum elo da cadeia ainda cobre o cliente? Cobre quem já saiu ou
+ * quem ainda vale contra o estado atual (pendente ou calado por decisão do ato). Se todos foram desfeitos, o anterior fala
+ * (e se revalida sozinho). Devolve o motivo para calar o anterior, ou `null`.
+ */
+async function coveredByLaterNotice(
+  ctx: MutationCtx,
+  row: Doc<"schedCustomerNotices">
+): Promise<"superseded" | "reverted_to_known_time" | null> {
+  let nextId = row.supersededBy;
+  for (let i = 0; nextId && i < SUPERSEDE_CHAIN_MAX; i++) {
+    const next: Doc<"schedCustomerNotices"> | null = await ctx.db.get(nextId);
+    if (!next || next.organizationId !== row.organizationId) return null;
+    if (next.status === "sent") return "superseded";
+    const live = next.status === "pending" || (next.reason !== undefined && DECIDED_AT_ACT.has(next.reason));
+    if (live && (await rowStillValid(ctx, next))) return next.reason === "reverted_to_known_time" ? "reverted_to_known_time" : "superseded";
+    nextId = next.supersededBy;
+  }
+  return null;
+}
+
 /**
  * Envio (a `internalMutation` agendada pelo ato chama isto). Idempotente: só a linha `pending` envia, e ela vira `sent` NA
  * MESMA transação do insert da mensagem (reexecução do scheduler ou OCC = no máximo uma mensagem). Reconfere TUDO agora:
@@ -261,6 +305,11 @@ export async function deliverCustomerNoticeCore(
   const cn = resolveCustomerNotices(settingsDoc?.customerNotices);
   if (!cn.enabled) return await skip("org_disabled");
   if (!cn.events[row.event]) return await skip("event_disabled");
+  // Herdado por um aviso posterior: cala-se se ele ainda cobre o cliente; se ele foi desfeito, este fala (revalidado abaixo).
+  if (row.supersededBy) {
+    const covered = await coveredByLaterNotice(ctx, row);
+    if (covered) return await skip(covered);
+  }
 
   const appointment = await ctx.db.get(row.appointmentId);
   if (!appointment || appointment.organizationId !== row.organizationId) return await skip("superseded");
@@ -388,10 +437,30 @@ export async function suppressCustomerNoticesOfAct(
 export type CustomerAlreadyNotified = { event: CustomerNoticeEvent; sentAt: number; conversationId?: Id<"conversations"> };
 
 /**
- * Prévia do DESFAZER (tela e Copiloto): o cliente já recebeu o aviso do ato que seria desfeito? O desfazer nunca avisa
- * sozinho; isto só deixa claro que é preciso combinar com o cliente pela conversa. "O ato a desfazer" = o último registro
- * de mudança de status (sem desfazeres) com a situação atual; sem registro (remarcação recém-feita, desfeita por
- * `undoBooking`), vale o aviso de remarcação do próprio agendamento. Só leitura.
+ * O que o cliente ouviu por último (`event`) continua verdade no estado para onde o desfazer leva? `target` = status que o
+ * desfazer restaura, ou `previous_time` quando o desfazer devolve a remarcação ao horário antigo.
+ */
+function noticeMatchesUndoTarget(event: CustomerNoticeEvent, target: string): boolean {
+  switch (event) {
+    case "cancelled":
+    case "declined":
+      return target === "cancelled";
+    case "approved":
+      return target === "scheduled" || target === "confirmed";
+    case "rescheduled":
+      // O cliente conhece o horário NOVO: só um desfazer que mantém o agendamento ativo nesse horário bate.
+      return (ACTIVE as readonly string[]).includes(target);
+  }
+}
+
+/**
+ * Prévia do DESFAZER (tela e Copiloto): o cliente vai ficar com uma informação errada se o desfazer acontecer? O desfazer
+ * nunca avisa sozinho; isto só deixa claro que é preciso combinar com o cliente pela conversa. Compara o ÚLTIMO aviso
+ * enviado (do agendamento ou do grupo no mesmo horário) com o estado de destino do desfazer: o status anterior do último
+ * registro de mudança de status (sem desfazeres) que levou à situação atual; sem registro (remarcação recém-feita,
+ * desfeita por `undoBooking`), o horário antigo. Incompatível = `customerAlreadyNotified`, mesmo que o aviso seja de um ato
+ * anterior (cancelar avisado, desfazer, cancelar de novo sem avisar: desfazer agora deixaria o cliente achando que está
+ * cancelado). Só leitura.
  */
 export async function customerAlreadyNotifiedFor(ctx: ReadCtx, a: AppointmentDoc): Promise<CustomerAlreadyNotified | null> {
   const logs = await ctx.db
@@ -402,20 +471,24 @@ export async function customerAlreadyNotifiedFor(ctx: ReadCtx, a: AppointmentDoc
   const act = logs.find(
     (l) => l.organizationId === a.organizationId && l.metadata?.statusChange === true && l.metadata?.undo !== true && l.changes?.after?.status === a.status
   );
+  const beforeStatus = act?.changes?.before?.status;
+  const target = typeof beforeStatus === "string" ? beforeStatus : act ? null : "previous_time";
+  if (target === null) return null;
   const own = await ctx.db.query("schedCustomerNotices").withIndex("by_appointment", (q) => q.eq("appointmentId", a._id)).order("desc").take(10);
   const partyKey = a.partyKey;
   const party = partyKey
-    ? await ctx.db
-        .query("schedCustomerNotices")
-        .withIndex("by_organization_and_group_key", (q) => q.eq("organizationId", a.organizationId).eq("groupKey", partyKey))
-        .order("desc")
-        .take(10)
+    ? (
+        await ctx.db
+          .query("schedCustomerNotices")
+          .withIndex("by_organization_and_group_key", (q) => q.eq("organizationId", a.organizationId).eq("groupKey", partyKey))
+          .order("desc")
+          .take(10)
+      ).filter((r) => r.startTime === a.startTime)
     : [];
   const sent = [...own, ...party]
     .filter((r) => r.organizationId === a.organizationId && r.status === "sent")
-    .filter((r) => (act ? r.createdAt >= act.createdAt : r.event === "rescheduled" && r.appointmentId === a._id))
-    .sort((x, y) => y.createdAt - x.createdAt)[0];
-  if (!sent) return null;
+    .sort((x, y) => (y.decidedAt ?? y.createdAt) - (x.decidedAt ?? x.createdAt))[0];
+  if (!sent || noticeMatchesUndoTarget(sent.event, target)) return null;
   return { event: sent.event, sentAt: sent.decidedAt ?? sent.createdAt, ...(sent.conversationId ? { conversationId: sent.conversationId } : {}) };
 }
 
