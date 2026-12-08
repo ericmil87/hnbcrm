@@ -51,6 +51,7 @@ import type * as crons from "../crons.js";
 import type * as dashboard from "../dashboard.js";
 import type * as demoSim from "../demoSim.js";
 import type * as departments from "../departments.js";
+import type * as e2eLocalSeed from "../e2eLocalSeed.js";
 import type * as email from "../email.js";
 import type * as emailTemplates from "../emailTemplates.js";
 import type * as emailVerification from "../emailVerification.js";
@@ -518,6 +519,7 @@ declare const fullApi: ApiFromModules<{
   dashboard: typeof dashboard;
   demoSim: typeof demoSim;
   departments: typeof departments;
+  e2eLocalSeed: typeof e2eLocalSeed;
   email: typeof email;
   emailTemplates: typeof emailTemplates;
   emailVerification: typeof emailVerification;
