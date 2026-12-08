@@ -1562,7 +1562,7 @@ async function finalizeBooking(
   if (a.aiAutoBooked === true && !p.reschedule && !p.skipPendingNotice) {
     await notifyAiBooked(ctx, { appointment: a, tz: bc.tz, partySize: p.partySize });
   }
-  // NOTIFY: aviso ao profissional do horário quando OUTRA pessoa marca/remarca (`appointment_changed`).
+  // NOTIFY: aviso ao profissional do horário quando OUTRA pessoa marca/remarca (`appointment_changed_by_other`).
   if (!p.skipPendingNotice && p.professionalNotice !== false) {
     await notifyProfessionalsOfBooking(ctx, { appointment: a, previous: p.reschedule?.previous, actor: p.actor, tz: bc.tz, now: p.now });
   }
@@ -2441,6 +2441,8 @@ async function undoHumanApprovalCore(
   });
   await recordAppointmentActivity(ctx, { appointment: after, type: "appointment_changed", content: `Aprovação desfeita: ${label}`, actor, now });
   await emitAppointmentWebhook(ctx, { event: "appointment.undone", appointment: after, tz });
+  // O horário que o profissional via como marcado volta a aguardar a equipe: saiu da agenda dele.
+  await notifyProfessionalsOfAct(ctx, { act: { kind: "unapproved", before: [appt] }, actor, tz, now });
   await restoreStageAfterUndo(ctx, { appointment: after, actor, now });
   return { appointmentId: appt._id, kind: "approved" };
 }
@@ -2806,6 +2808,9 @@ export async function undoAppointmentStatusCore(
     now,
   });
   await recordAppointmentActivity(ctx, { appointment: after, type: "appointment_changed", content: `Mudança desfeita: ${label}`, actor: args.actor, now });
+  // Cancelamento desfeito (vaga recriada, destino ativo) = o horário voltou.
+  // (Ativo que volta a pendente não existe por aqui: `canUndo` recusa; a aprovação feita pelo sistema se desfaz em `undoHumanApprovalCore`.)
+  if (a.status === "cancelled") await notifyProfessionalsOfAct(ctx, { act: { kind: "reinstated", after: [after] }, actor: args.actor, tz, now });
   return { ok: true, restoredTo: target };
 }
 
@@ -2956,7 +2961,7 @@ async function markRestoreSkipped(
 
 export async function changeResourceCore(
   ctx: MutationCtx,
-  args: { appointment: Doc<"schedAppointments">; actor: SchedActor; resourceIds: Id<"schedResources">[]; force?: string[]; /** E1: `preview` avalia as MESMAS regras (capacidade incluída) e devolve o plano sem gravar. */ mode?: "commit" | "preview"; now?: number }
+  args: { appointment: Doc<"schedAppointments">; actor: SchedActor; resourceIds: Id<"schedResources">[]; force?: string[]; /** E1: `preview` avalia as MESMAS regras (capacidade incluída) e devolve o plano sem gravar. */ mode?: "commit" | "preview"; now?: number; /** `false` = cascata em massa: sem aviso ao profissional. */ professionalNotice?: boolean }
 ): Promise<BookResult> {
   const now = args.now ?? Date.now();
   const a = await loadAppointment(ctx, args.appointment, args.actor);
@@ -3037,6 +3042,10 @@ export async function changeResourceCore(
     now,
   });
   await recordAppointmentActivity(ctx, { appointment: after, type: "appointment_changed", content: `Recurso trocado: ${label}`, actor: args.actor, now });
+  // Trocar o profissional sem mudar a hora: o que saiu recebe "tirou", o que entrou "passou para"; quem fica não é avisado.
+  if (args.professionalNotice !== false) {
+    await notifyProfessionalsOfAct(ctx, { act: { kind: "rescheduled", before: [a], after: [after], skipStaying: true }, actor: args.actor, tz: bc.tz, now });
+  }
   return { ok: true, appointmentId: a._id, status: after.status, created: false, duplicate: false, inConflict: false, warnings: violations.filter((v) => resolution.forced.includes(v.code)) };
 }
 

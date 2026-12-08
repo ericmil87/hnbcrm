@@ -54,6 +54,8 @@ export const PUSH_TEMPLATES: Partial<Record<NotificationType, PushTemplate>> = {
   appointment_suggestion: TASKS,
   // Agenda v2: a IA marcou sozinha; o profissional do horário e quem cuida da agenda ficam sabendo na hora.
   appointment_ai_booked: TASKS,
+  // Agenda v2: outra pessoa mexeu no horário do profissional (pessoal, sensível a tempo).
+  appointment_changed_by_other: TASKS,
 };
 
 /** Informativos (sino/e-mail/Telegram conforme preferência) e o lead atribuído (tabela do PLANO, seção 4). */
@@ -85,8 +87,6 @@ export const IGNORED_FOR_PUSH: ReadonlySet<NotificationType> = new Set<Notificat
   "appointment_no_outcome",
   // Agenda v2 (C1): "Marquei … a partir da sua confirmação" é informativo (quem confirmou já sabe): sino e Telegram.
   "appointment_created",
-  // Agenda v2: aviso ao profissional de que outra pessoa mexeu no horário dele: informativo (sino e Telegram, sem vibrar).
-  "appointment_changed",
 ]);
 
 export function pushTemplateOf(type: NotificationType): PushTemplate | null {

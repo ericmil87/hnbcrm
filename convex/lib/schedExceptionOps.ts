@@ -1277,7 +1277,7 @@ export async function resolveConflictCore(
       if (at < 0) fail("Esse agendamento não está sem recurso.");
       finalIds = ids.map((id, i) => (i === at ? act.resourceIds[0] : id));
     } else fail("Informe o recurso que substitui o que saiu (ou a lista completa de recursos).");
-    const result = await changeResourceCore(ctx, { appointment, actor: args.actor, resourceIds: finalIds, force: act.force, now: args.now });
+    const result = await changeResourceCore(ctx, { appointment, actor: args.actor, resourceIds: finalIds, force: act.force, now: args.now, professionalNotice: false });
     if (!result.ok) return result;
   } else if (act.type === "reschedule") {
     const result = await rescheduleAppointmentCore(ctx, { appointment, actor: args.actor, startTime: act.startTime, resourceIds: act.resourceIds, force: act.force, allowResourceFallback: act.allowResourceFallback, now: args.now, professionalNotice: false });

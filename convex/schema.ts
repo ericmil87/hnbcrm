@@ -2563,7 +2563,7 @@ const applicationTables = {
       // Agenda v2 — a IA marcou SOZINHA (`ai.book: "auto"` + aceite, nasceu `scheduled`); `data.appointmentId`.
       v.literal("appointment_ai_booked"),
       // Agenda v2 — outra pessoa (equipe, Copiloto, API, IA) marcou, remarcou ou cancelou um horário DO profissional; `data.appointmentId`.
-      v.literal("appointment_changed")
+      v.literal("appointment_changed_by_other")
     ),
     title: v.string(),
     body: v.optional(v.string()),
@@ -2809,6 +2809,8 @@ const applicationTables = {
     agendaApproval: v.optional(v.boolean()),
     // Agenda v2 — horário que a IA marcou SOZINHA (`appointment_ai_booked`). Sino + push + Telegram; ausente = ligado.
     agendaAiBooked: v.optional(v.boolean()),
+    // Agenda v2 — outra pessoa marcou/remarcou/cancelou um horário MEU (`appointment_changed_by_other`). Sino + push + Telegram; ausente = ligado.
+    agendaChanged: v.optional(v.boolean()),
     // C1 — todos opcionais; ausente = comportamento de antes (flags valem para todos os canais).
     channels: v.optional(notifChannelFlagsValidator),
     preset: v.optional(notifPresetValidator),
