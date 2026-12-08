@@ -1032,22 +1032,28 @@ export const internalFindOrCreateContact = internalMutation({
         }
       }
     }
-    if (!contact && phone) {
-      contact = await ctx.db
+    // Busca exata por `phone`. Quem vê tudo: o primeiro (como sempre). Restrito: o primeiro que ele
+    // VÊ entre os de mesmo telefone — o primeiro pode ser o contato do colega, e sem isto cada
+    // chamada criaria mais um contato dele para o mesmo telefone.
+    const firstByExactPhone = async (value: string) => {
+      const byPhone = ctx.db
         .query("contacts")
         .withIndex("by_organization_and_phone", (q) =>
-          q.eq("organizationId", args.organizationId).eq("phone", phone)
-        )
-        .first();
+          q.eq("organizationId", args.organizationId).eq("phone", value)
+        );
+      if (scope.all) return await byPhone.first();
+      const sameNumber = await byPhone.take(20);
+      for (const candidate of sameNumber) {
+        if (await canSeeContactDoc(ctx, scope, candidate)) return candidate;
+      }
+      return sameNumber[0] ?? null;
+    };
+    if (!contact && phone) {
+      contact = await firstByExactPhone(phone);
     }
     // Contato legado gravado com o telefone CRU (antes da normalização).
     if (!contact && normalized?.ok && args.phone && args.phone !== phone) {
-      contact = await ctx.db
-        .query("contacts")
-        .withIndex("by_organization_and_phone", (q) =>
-          q.eq("organizationId", args.organizationId).eq("phone", args.phone)
-        )
-        .first();
+      contact = await firstByExactPhone(args.phone);
     }
 
     // Carteira (espelho de `findOrCreateContact`): contato existente fora da carteira do restrito NÃO

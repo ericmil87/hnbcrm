@@ -163,6 +163,9 @@ describe("1. /conversations/receive — contato e lead do restrito", () => {
     expect(again.status).toBe(201);
     expect(again.json.leadId).not.toBe(s.leadA);
     expect(again.json.contactId).not.toBe(s.contactA);
+    // E reaproveita o contato e o lead DELE (visto ao vivo no DEV: cada chamada criava outro contato).
+    expect(again.json.contactId).toBe(r.json.contactId);
+    expect(again.json.leadId).toBe(r.json.leadId);
   });
 
   test("restrito sem número (C): lead novo atribuído a ele, sem erro", async () => {
