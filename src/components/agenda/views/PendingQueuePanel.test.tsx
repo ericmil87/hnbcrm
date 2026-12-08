@@ -103,4 +103,22 @@ describe("PendingQueuePanel: aviso ao cliente nas ações de 1 toque (item 8)", 
     await waitFor(() => expect(cancel()).toHaveBeenCalledTimes(1));
     expect(screen.queryByRole("dialog", { name: "Recusar esta proposta?" })).toBeNull();
   });
+
+  it("toque durante a checagem do plano: o botão fica desabilitado (nada é descartado em silêncio)", async () => {
+    let release: (v: unknown) => void = () => undefined;
+    query.mockImplementation(() => new Promise((r) => (release = r)));
+    setup();
+    await userEvent.click(screen.getByRole("button", { name: "Aprovar" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Aprovar" })).toBeDisabled());
+    release({ willNotify: false, reason: "org_disabled" });
+    await waitFor(() => expect(setStatus()).toHaveBeenCalledTimes(1));
+  });
+
+  it("erro na consulta do plano: não aprova às cegas; pede confirmação", async () => {
+    query.mockRejectedValue(new Error("falhou"));
+    setup();
+    await userEvent.click(screen.getByRole("button", { name: "Aprovar" }));
+    expect(await screen.findByText("Não foi possível verificar se o cliente será avisado.")).toBeInTheDocument();
+    expect(setStatus()).not.toHaveBeenCalled();
+  });
 });

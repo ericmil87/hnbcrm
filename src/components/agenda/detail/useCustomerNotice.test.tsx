@@ -63,8 +63,8 @@ describe("useNoticeGate: ação de 1 toque que pode avisar o cliente", () => {
     await waitFor(() => expect(perform).toHaveBeenCalledWith({ notifyCustomer: false }));
   });
 
-  it("recurso desligado, motivo ou plano indisponível: continua 1 toque, sem diálogo", async () => {
-    for (const plan of [{ willNotify: false, reason: "org_disabled" }, { willNotify: false, reason: "opted_out", reasonLabel: "x" }, null, new Error("falhou")]) {
+  it("recurso desligado, motivo ou sem plano legítimo (null): continua 1 toque, sem diálogo", async () => {
+    for (const plan of [{ willNotify: false, reason: "org_disabled" }, { willNotify: false, reason: "opted_out", reasonLabel: "x" }, null]) {
       plans(plan);
       const perform = vi.fn().mockResolvedValue(undefined);
       const { unmount } = render(<GateHarness perform={perform} />);
@@ -73,6 +73,25 @@ describe("useNoticeGate: ação de 1 toque que pode avisar o cliente", () => {
       expect(screen.queryByRole("dialog")).toBeNull();
       unmount();
     }
+  });
+
+  it("erro na consulta NÃO executa às cegas: pede confirmação, e a caixa marcada manda notifyCustomer false", async () => {
+    plans(new Error("falhou"));
+    const perform = vi.fn().mockResolvedValue(undefined);
+    const { unmount } = render(<GateHarness perform={perform} />);
+    await userEvent.click(screen.getByText("go"));
+    expect(await screen.findByText("Não foi possível verificar se o cliente será avisado.")).toBeInTheDocument();
+    expect(perform).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole("button", { name: "Aprovar proposta" }));
+    await waitFor(() => expect(perform).toHaveBeenCalledWith({}));
+    unmount();
+
+    const perform2 = vi.fn().mockResolvedValue(undefined);
+    render(<GateHarness perform={perform2} />);
+    await userEvent.click(screen.getByText("go"));
+    await userEvent.click(await screen.findByLabelText("Não avisar desta vez"));
+    await userEvent.click(screen.getByRole("button", { name: "Aprovar proposta" }));
+    await waitFor(() => expect(perform2).toHaveBeenCalledWith({ notifyCustomer: false }));
   });
 
   it("segundo toque durante a checagem é ignorado", async () => {
@@ -125,12 +144,13 @@ describe("useUndoNoticeGate: desfazer depois do aviso", () => {
     expect(screen.queryByRole("button", { name: "Abrir conversa" })).toBeNull();
   });
 
-  it("sem permissão (null): desfaz direto", async () => {
+  it("sem permissão (null): não consulta a lista e desfaz direto", async () => {
     plans(null, [], null);
     const perform = vi.fn();
     render(<UndoHarness perform={perform} />);
     await userEvent.click(screen.getByText("undo"));
     await waitFor(() => expect(perform).toHaveBeenCalledTimes(1));
+    expect(query.mock.calls.map((c) => getFunctionName(c[0]))).toEqual(["schedulingCustomerNotices:getUndoNoticeState"]);
   });
 
   it("aviso ainda pendente: diz que será cancelado e desfaz ao confirmar", async () => {

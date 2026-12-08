@@ -23,10 +23,18 @@ export type NotifyArg = { notifyCustomer?: false };
 /**
  * Plano do aviso ao cliente de UMA ação (`getCustomerNoticePlan`). `undefined` = carregando (o botão de confirmar
  * espera); `null` = sem plano (sem acesso/módulo desligado: nada aparece). O relógio é congelado enquanto a folha
- * está aberta: um `now` que muda a cada minuto refaria a busca e piscaria o botão.
+ * está aberta: um `now` que muda a cada minuto refaria a busca e piscaria o botão. `renewOn` renova o relógio uma vez
+ * (ex.: ao entrar no passo de confirmação). Plano com `now` antigo só erra para o lado inofensivo: as condições que
+ * dependem do relógio (janela de 24 h, horário passado) só PIORAM com o tempo, então "avisa" velho vira "não avisa"
+ * no envio; nunca o contrário. Reabrir a janela (cliente escreveu) muda dados, e a assinatura reativa refaz a conta.
  */
-export function useNoticePlan(organizationId: Id<"organizations">, appointmentId: Id<"schedAppointments"> | null, action: NoticeAction): CustomerNoticePlanView | null | undefined {
-  const now = useMemo(() => Date.now(), [appointmentId, action]); // eslint-disable-line react-hooks/exhaustive-deps
+export function useNoticePlan(
+  organizationId: Id<"organizations">,
+  appointmentId: Id<"schedAppointments"> | null,
+  action: NoticeAction,
+  renewOn?: unknown
+): CustomerNoticePlanView | null | undefined {
+  const now = useMemo(() => Date.now(), [appointmentId, action, renewOn]); // eslint-disable-line react-hooks/exhaustive-deps
   return useQuery(api.schedulingCustomerNotices.getCustomerNoticePlan, appointmentId ? { organizationId, appointmentId, action, now } : "skip") as CustomerNoticePlanView | null | undefined;
 }
 
@@ -44,47 +52,52 @@ export interface NoticeRequest {
  * Ação de 1 toque que pode avisar o cliente (aprovar/recusar na fila e no painel, escolher horário num conflito).
  * `request` pergunta ao servidor se o cliente SERIA avisado: se sim, abre uma confirmação compacta com a linha e
  * "Não avisar desta vez"; se não (recurso desligado, motivo, sem acesso ao plano), executa direto, como sempre.
+ * Se a consulta FALHAR não dá para saber (o servidor avisa conforme a org): abre a confirmação com "Não foi possível
+ * verificar..." e a caixa, em vez de executar às cegas. `checking` = consulta em andamento (a tela desabilita o botão).
  */
-export function useNoticeGate(organizationId: Id<"organizations">): { request: (r: NoticeRequest) => Promise<void>; dialog: ReactNode; checking: boolean } {
+export function useNoticeGate(organizationId: Id<"organizations">): { request: (r: NoticeRequest) => Promise<void>; dialog: ReactNode; checking: boolean; checkingId: string | null } {
   const convex = useConvex();
-  const [pending, setPending] = useState<{ req: NoticeRequest; plan: CustomerNoticePlanView } | null>(null);
-  const [checking, setChecking] = useState(false);
+  const [pending, setPending] = useState<{ req: NoticeRequest; plan: CustomerNoticePlanView | null } | null>(null);
+  const [checkingId, setCheckingId] = useState<string | null>(null);
   const checkingRef = useRef(false);
 
   const request = useCallback(
     async (req: NoticeRequest) => {
       if (checkingRef.current) return;
       checkingRef.current = true;
-      setChecking(true);
+      setCheckingId(req.appointmentId);
       let plan: CustomerNoticePlanView | null = null;
+      let failed = false;
       try {
         plan = (await convex.query(api.schedulingCustomerNotices.getCustomerNoticePlan, { organizationId, appointmentId: req.appointmentId, action: req.action, now: Date.now() })) as CustomerNoticePlanView | null;
       } catch {
-        plan = null; // sem plano: o servidor continua decidindo; não trava a ação
+        failed = true; // "não consegui saber" não é "sem plano": pergunta em vez de executar
       }
       try {
-        if (noticeNeedsConfirm(plan)) setPending({ req, plan: plan as CustomerNoticePlanView });
+        if (failed) setPending({ req, plan: null });
+        else if (noticeNeedsConfirm(plan)) setPending({ req, plan });
         else await req.perform({});
       } finally {
         checkingRef.current = false;
-        setChecking(false);
+        setCheckingId(null);
       }
     },
     [convex, organizationId]
   );
 
   const dialog = pending ? <NoticeConfirmDialog key={`${pending.req.appointmentId}:${pending.req.action}`} pending={pending} onClose={() => setPending(null)} /> : null;
-  return { request, dialog, checking };
+  return { request, dialog, checking: checkingId !== null, checkingId };
 }
 
-function NoticeConfirmDialog({ pending, onClose }: { pending: { req: NoticeRequest; plan: CustomerNoticePlanView }; onClose: () => void }) {
+function NoticeConfirmDialog({ pending, onClose }: { pending: { req: NoticeRequest; plan: CustomerNoticePlanView | null }; onClose: () => void }) {
   const { req, plan } = pending;
   const [skip, setSkip] = useState(false);
   const [busy, setBusy] = useState(false);
   const confirm = async () => {
     setBusy(true);
     try {
-      await req.perform(notifyArgs(plan, skip));
+      // `plan` nulo = consulta falhou: a caixa marcada vale do mesmo jeito.
+      await req.perform(plan === null ? (skip ? { notifyCustomer: false } : {}) : notifyArgs(plan, skip));
     } finally {
       setBusy(false);
       onClose();
@@ -93,7 +106,7 @@ function NoticeConfirmDialog({ pending, onClose }: { pending: { req: NoticeReque
   return (
     <Modal open onClose={() => !busy && onClose()} title={req.title}>
       <div className="space-y-4">
-        <CustomerNoticeLine notice={plan} skip={skip} onSkipChange={setSkip} />
+        <CustomerNoticeLine notice={plan} unverified={plan === null} skip={skip} onSkipChange={setSkip} />
         <div className="flex flex-col-reverse gap-2 sm:flex-row">
           <Button type="button" variant="secondary" className="sm:flex-1" disabled={busy} onClick={onClose}>
             Voltar
@@ -137,7 +150,8 @@ export function useUndoNoticeGate(
       } catch {
         state = undefined;
       }
-      if (!state?.customerAlreadyNotified && req.events.length > 0) {
+      // `null` = sem acesso/módulo desligado: nada a mostrar (nem pendente).
+      if (state !== null && !state?.customerAlreadyNotified && req.events.length > 0) {
         try {
           rows = (await convex.query(api.schedulingCustomerNotices.listForAppointment, { organizationId, appointmentId: req.appointmentId })) as CustomerNoticeRowView[];
         } catch {

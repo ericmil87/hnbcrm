@@ -96,6 +96,20 @@ describe("AppointmentDetailPanel: aviso ao cliente (item 8)", () => {
     expect(mut("cancelAppointment").mock.calls[0][0]).toMatchObject({ appointmentId: "a1", notifyCustomer: false });
   });
 
+  it("cancelar pela folha: linha do aviso e 'Não avisar desta vez' chegam à mutation cancelAppointment", async () => {
+    queries.plan = { willNotify: true, channel: "WhatsApp" };
+    queries["schedulingCustomerNotices:getCustomerNoticePlan"] = queries.plan;
+    open("scheduled");
+    await userEvent.click(await screen.findByRole("button", { name: "Mais ações do horário" }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Cancelar horário" }));
+    const dialog = await screen.findByRole("dialog", { name: "Cancelar este horário?" });
+    expect(within(dialog).getByText("O cliente será avisado pelo WhatsApp com uma mensagem automática.")).toBeInTheDocument();
+    await userEvent.click(within(dialog).getByLabelText("Não avisar desta vez"));
+    await userEvent.click(within(dialog).getByRole("button", { name: "Cancelar horário" }));
+    await waitFor(() => expect(mut("cancelAppointment")).toHaveBeenCalledTimes(1));
+    expect(mut("cancelAppointment").mock.calls[0][0]).toMatchObject({ appointmentId: "a1", notifyCustomer: false });
+  });
+
   it("desfazer depois do aviso enviado: avisa que o cliente já recebeu, com 'Abrir conversa'; só desfaz ao confirmar", async () => {
     const onOpenConversation = open("cancelled", [], vi.fn(), { customerAlreadyNotified: { event: "cancelled", sentAt: NOW - 50_000, conversationId: "conv1" } });
     await chooseUndo();

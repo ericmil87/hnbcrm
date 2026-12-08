@@ -29,7 +29,7 @@ export interface ConflictResolverViewProps {
   /** `notifyCustomer` só vai `false` quando a pessoa marca "Não avisar desta vez". */
   onCancel: (reason: string, notifyCustomer?: false) => void;
   /** Item 8: "o cliente seria avisado se cancelar?". `undefined` = carregando (o cancelar espera); `null` = sem linha. */
-  notice?: CustomerNoticePlanView | null;
+  notice: CustomerNoticePlanView | null | undefined;
   onManual: (note: string) => void;
   onClose: () => void;
 }

@@ -100,7 +100,7 @@ export function PendingQueuePanel({ organizationId, open, onClose, data, tz, now
         tz={tz}
         now={now}
         canEdit={canEdit}
-        busyId={busyId}
+        busyId={busyId ?? noticeGate.checkingId}
         onOpen={onOpenAppointment}
         onRebook={onRebook}
         onResolve={onResolveConflict}

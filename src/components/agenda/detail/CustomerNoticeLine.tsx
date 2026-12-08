@@ -1,3 +1,4 @@
+import { useId } from "react";
 import { MessageSquareText } from "lucide-react";
 import { Checkbox } from "@/components/ui/Checkbox";
 import { formatDate } from "@/lib/format";
@@ -9,7 +10,30 @@ export type { CustomerNoticePlanView, CustomerNoticeRowView };
  * Item 8: linha da folha (cancelar/recusar) dizendo se o cliente será avisado, com "Não avisar desta vez".
  * Org sem o aviso ligado (`org_disabled`) ou evento desligado: nenhuma linha (nada muda para quem não ligou).
  */
-export function CustomerNoticeLine({ notice, skip, onSkipChange }: { notice?: CustomerNoticePlanView | null; skip: boolean; onSkipChange: (skip: boolean) => void }) {
+export function CustomerNoticeLine({
+  notice,
+  skip,
+  onSkipChange,
+  unverified = false,
+}: {
+  notice: CustomerNoticePlanView | null | undefined;
+  skip: boolean;
+  onSkipChange: (skip: boolean) => void;
+  /** A consulta do plano falhou: não dá para dizer se o cliente será avisado, mas a caixa continua valendo. */
+  unverified?: boolean;
+}) {
+  const checkboxId = useId();
+  if (unverified) {
+    return (
+      <div className="space-y-1 rounded-card border border-border bg-surface-sunken p-3">
+        <p className="flex items-start gap-2 text-sm text-text-primary">
+          <MessageSquareText size={16} className="mt-0.5 shrink-0" aria-hidden />
+          <span>{skip ? "O cliente não será avisado desta vez." : "Não foi possível verificar se o cliente será avisado."}</span>
+        </p>
+        <Checkbox id={checkboxId} label="Não avisar desta vez" checked={skip} onChange={(e) => onSkipChange(e.target.checked)} containerClassName="flex min-h-11 w-full items-center" />
+      </div>
+    );
+  }
   // `undefined` = plano ainda carregando (quem usa desabilita o confirmar); `null`/desligado = nada aparece.
   const state = noticePlanState(notice);
   if (!notice || state === "loading" || state === "hidden") return null;
@@ -29,7 +53,7 @@ export function CustomerNoticeLine({ notice, skip, onSkipChange }: { notice?: Cu
           {skip ? "O cliente não será avisado desta vez." : `O cliente será avisado pelo ${notice.channel ?? "WhatsApp"} com uma mensagem automática.`}
         </span>
       </p>
-      <Checkbox id="customer-notice-skip" label="Não avisar desta vez" checked={skip} onChange={(e) => onSkipChange(e.target.checked)} containerClassName="flex min-h-11 w-full items-center" />
+      <Checkbox id={checkboxId} label="Não avisar desta vez" checked={skip} onChange={(e) => onSkipChange(e.target.checked)} containerClassName="flex min-h-11 w-full items-center" />
     </div>
   );
 }

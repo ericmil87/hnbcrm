@@ -219,7 +219,6 @@ function BookingFlow({ organizationId, onClose, onOpenConversation, who, resched
   const now = useRoundedNow("minute");
   const today = zonedToday(now, tz);
   // Item 8: remarcar avisa o cliente (marcar horário novo, não). A linha e a caixa ficam na revisão; o confirmar espera o plano.
-  const noticePlan = useNoticePlan(organizationId, reschedule?.appointmentId ?? null, "reschedule");
   const [skipNotice, setSkipNotice] = useState(false);
   const undoGate = useUndoNoticeGate(organizationId, onOpenConversation ? (id) => onOpenConversation(id as Id<"conversations">) : undefined, "toast");
 
@@ -240,6 +239,7 @@ function BookingFlow({ organizationId, onClose, onOpenConversation, who, resched
       });
     }
   );
+  const noticePlan = useNoticePlan(organizationId, reschedule?.appointmentId ?? null, "reschedule", state.step === "review");
   const service = services.find((s) => s._id === state.serviceId);
   const durationMin = chosenDurationMin(service, state.variantKey);
   const clientName = clientLabel(who.name, who.phone ? formatPhone(who.phone) : undefined);

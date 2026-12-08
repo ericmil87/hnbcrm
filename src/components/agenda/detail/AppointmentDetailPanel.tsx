@@ -215,7 +215,7 @@ function DetailBody({
         tz={tz}
         now={now}
         canEdit={canEdit}
-        busy={busy}
+        busy={busy || noticeGate.checking}
         proposalBroken={proposalBroken}
         undoUnavailable={undoUnavailable}
         contactPhone={data.contactPhone}
@@ -279,7 +279,7 @@ export function CancelDialog({
   /** `notifyCustomer` só vai `false` quando a pessoa marca "Não avisar desta vez". */
   onConfirm: (reason: string, notifyCustomer?: false) => void;
   /** Item 8: "o cliente seria avisado?" (`getCustomerNoticePlan`). `undefined` = carregando (confirmar desabilitado); `null` = sem linha. */
-  notice?: CustomerNoticePlanView | null;
+  notice: CustomerNoticePlanView | null | undefined;
 }) {
   const [reason, setReason] = useState("");
   const [skipNotice, setSkipNotice] = useState(false);
