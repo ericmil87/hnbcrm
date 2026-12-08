@@ -5021,6 +5021,8 @@ const applicationTables = {
     previousAppointmentId: v.optional(v.id("schedAppointments")),
     startTime: v.number(),                        // início do alvo no momento do ato (envio confere que não mudou)
     previousStartTime: v.optional(v.number()),
+    // Horário que o CLIENTE conhece, herdado de um aviso anterior que não chegou a sair (cancelar logo depois de remarcar).
+    knownStartTime: v.optional(v.number()),
     actorMemberId: v.optional(v.id("teamMembers")),
     actorVia: v.string(),                         // app | copilot | telegram | rest | mcp
     status: v.union(v.literal("pending"), v.literal("sent"), v.literal("skipped")),
@@ -5033,7 +5035,8 @@ const applicationTables = {
   })
     .index("by_organization_and_dedupe_key", ["organizationId", "dedupeKey"])
     .index("by_organization_and_created", ["organizationId", "createdAt"])
-    .index("by_appointment", ["appointmentId"]),
+    .index("by_appointment", ["appointmentId"])
+    .index("by_organization_and_group_key", ["organizationId", "groupKey"]),
 
   schedConflicts: defineTable({
     organizationId: v.id("organizations"),

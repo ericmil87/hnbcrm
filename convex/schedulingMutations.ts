@@ -20,7 +20,7 @@ import {
   undoAppointmentStatusCore,
   undoBookingCore,
 } from "./lib/schedBookingOps";
-import { suppressCustomerNoticesOfAct } from "./lib/schedCustomerNoticeOps";
+import { applyCustomerNoticeChoice } from "./lib/schedCustomerNoticeOps";
 
 /**
  * Agenda v2 (A3b): mutations de reserva. Finas: validam permissão, módulo e que todo id é da MESMA
@@ -142,9 +142,12 @@ const notifyCustomerArg = v.optional(v.boolean());
 // Auxiliares
 // ---------------------------------------------------------------------------
 
-async function applyNotifyChoice(ctx: MutationCtx, organizationId: Id<"organizations">, now: number, notifyCustomer: boolean | undefined): Promise<void> {
-  if (notifyCustomer === false) await suppressCustomerNoticesOfAct(ctx, { organizationId, actAt: now, reason: "skipped_by_actor" });
+/** Item 8: aplica `notifyCustomer` aos avisos que o ato desta transação enfileirou (REST/MCP só avisam com `true`). */
+async function applyNotifyChoice(ctx: MutationCtx, via: string | undefined, now: number, notifyCustomer: boolean | undefined): Promise<void> {
+  await applyCustomerNoticeChoice(ctx, { notifyCustomer, via, now });
 }
+type ActorArg = { type: "human"; via?: string } | { type: "ai" } | { type: "system" };
+const viaOfActorArg = (a: ActorArg): string | undefined => (a.type === "human" ? a.via : undefined);
 
 function throwRules(failure: BookFailure): never {
   throwSchedRules(failure.violations, failure.alternatives);
@@ -347,7 +350,7 @@ export const rescheduleAppointment = mutation({
     const result = committed(
       await rescheduleAppointmentCore(ctx, { appointment, actor, startTime: args.startTime, resourceIds: args.resourceIds, allowResourceFallback: args.allowResourceFallback, force: args.force, idempotencyKey: args.idempotencyKey, now })
     );
-    await applyNotifyChoice(ctx, args.organizationId, now, args.notifyCustomer);
+    await applyNotifyChoice(ctx, "app", now, args.notifyCustomer);
     return { appointmentId: result.appointmentId };
   },
 });
@@ -366,7 +369,7 @@ export const cancelAppointment = mutation({
     const { actor, now } = await enter(ctx, args.organizationId);
     const appointment = await loadAppointmentInOrg(ctx, args.organizationId, args.appointmentId);
     await cancelAppointmentCore(ctx, { appointment, actor, byClass: args.cancelledBy ?? "staff", reason: args.reason, now });
-    await applyNotifyChoice(ctx, args.organizationId, now, args.notifyCustomer);
+    await applyNotifyChoice(ctx, "app", now, args.notifyCustomer);
     return null;
   },
 });
@@ -399,7 +402,7 @@ export const setAppointmentStatus = mutation({
     const { actor, now } = await enter(ctx, args.organizationId);
     const appointment = await loadAppointmentInOrg(ctx, args.organizationId, args.appointmentId);
     await setAppointmentStatusCore(ctx, { appointment, actor, to: args.to, now });
-    await applyNotifyChoice(ctx, args.organizationId, now, args.notifyCustomer);
+    await applyNotifyChoice(ctx, "app", now, args.notifyCustomer);
     return null;
   },
 });
@@ -500,7 +503,7 @@ export const internalRescheduleAppointment = internalMutation({
     const result = flatten(
       await rescheduleAppointmentCore(ctx, { appointment, actor, startTime: args.startTime, resourceIds: args.resourceIds, allowResourceFallback: args.allowResourceFallback, force: args.force, idempotencyKey: args.idempotencyKey, now })
     );
-    await applyNotifyChoice(ctx, args.organizationId, now, args.notifyCustomer);
+    await applyNotifyChoice(ctx, viaOfActorArg(args.actor), now, args.notifyCustomer);
     return result;
   },
 });
@@ -524,7 +527,7 @@ export const internalCancelAppointment = internalMutation({
       throw new ConvexError("Este agendamento não é uma proposta pendente; use cancelar.");
     }
     const result = await cancelAppointmentCore(ctx, { appointment, actor, byClass: args.byClass, reason: args.reason, now });
-    await applyNotifyChoice(ctx, args.organizationId, now, args.notifyCustomer);
+    await applyNotifyChoice(ctx, viaOfActorArg(args.actor), now, args.notifyCustomer);
     return result;
   },
 });
@@ -536,7 +539,7 @@ export const internalSetAppointmentStatus = internalMutation({
     const { actor, now } = await enterInternal(ctx, args.organizationId, args.actor);
     const appointment = await loadAppointmentInOrg(ctx, args.organizationId, args.appointmentId);
     await setAppointmentStatusCore(ctx, { appointment, actor, to: args.to, now });
-    await applyNotifyChoice(ctx, args.organizationId, now, args.notifyCustomer);
+    await applyNotifyChoice(ctx, viaOfActorArg(args.actor), now, args.notifyCustomer);
     return null;
   },
 });

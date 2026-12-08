@@ -1181,15 +1181,15 @@ Appointments for services that use resources (people, rooms, equipment), with th
 | GET /scheduling/pending | agenda: view_own | \`{ approvals, conflicts, noOutcome, suggestions, capped }\` (up to 50 each; suggestions need view_all) |
 | POST /scheduling/appointments/preview | agenda: edit | Dry run of a booking (or of a reschedule with \`rescheduleAppointmentId\`); writes nothing |
 | POST /scheduling/appointments/book | agenda: edit | Book. **Idempotency required** |
-| POST /scheduling/appointments/reschedule | agenda: edit | New appointment + the old one \`rescheduled\`, atomically. \`notifyCustomer?: false\` skips the customer notice |
-| POST /scheduling/appointments/cancel | agenda: edit | \`{ appointmentId, reason?, cancelledBy?: staff|client, notifyCustomer?: boolean }\` → \`{ lateCancel }\` |
-| POST /scheduling/appointments/status | agenda: edit | \`{ appointmentId, to: scheduled(approve) | confirmed | checked_in | completed | no_show }\` or \`{ action: approve | reject }\` (reject refuses a PENDING proposal = cancel; on any other status it is a 400 "use cancelar" and nothing changes). \`notifyCustomer?: false\` skips the customer notice |
+| POST /scheduling/appointments/reschedule | agenda: edit | New appointment + the old one \`rescheduled\`, atomically. \`notifyCustomer?: true\` sends the customer notice (API default: no notice) |
+| POST /scheduling/appointments/cancel | agenda: edit | \`{ appointmentId, reason?, cancelledBy?: staff|client, notifyCustomer?: boolean (true = notify; default no) }\` → \`{ lateCancel }\` |
+| POST /scheduling/appointments/status | agenda: edit | \`{ appointmentId, to: scheduled(approve) | confirmed | checked_in | completed | no_show }\` or \`{ action: approve | reject }\` (reject refuses a PENDING proposal = cancel; on any other status it is a 400 "use cancelar" and nothing changes). \`notifyCustomer?: true\` sends the customer notice (API default: no notice) |
 | POST /scheduling/appointments/undo-status | agenda: edit | Undo the last status change → \`{ restoredTo }\` |
 | POST /scheduling/appointments/resources | agenda: edit | Change room/professional/equipment (\`resourceIds\`, \`force?\`) |
 | POST /scheduling/resources/day | agenda: edit (manage without \`resourceId\`) | Close a resource/day (or \`kind: custom | extra | block\` with \`intervals\`); \`mode: preview\` (default) or \`commit\` |
 | POST /scheduling/resources/reopen | agenda: edit (manage without \`resourceId\`) | Remove manual exceptions; same preview |
 | GET /scheduling/closures/get | agenda: view_all | Progress of a batched closure (\`runId\`) |
-| POST /scheduling/conflicts/resolve | agenda: edit | \`{ conflictId, action: { type: resource | reschedule | cancel | manual, ... }, notifyCustomer?: boolean }\` |
+| POST /scheduling/conflicts/resolve | agenda: edit | \`{ conflictId, action: { type: resource | reschedule | cancel | manual, ... }, notifyCustomer?: boolean (true = notify; default no) }\` |
 
 **Slots.** A key with \`agenda: edit\` or higher gets the staff audience (\`resourceNames\`, \`reasons\`, \`reasonCodes\`, \`score\`); lower keys get the same times with those fields empty. Slot = \`{ startTime, endTime, localDate, label, resourceIds, resourceNames, score, reasons, reasonCodes, startsAt, startsAtLocal, endsAt, endsAtLocal, timezone }\`. \`reasonCodes\` (staff audience): \`ADJACENT\`, \`ADJACENT_BEFORE\`, \`ADJACENT_AFTER\`, \`EDGE_OF_DAY\`, \`DEAD_GAP\`, \`NEW_RESOURCE\`, \`EARLY\`, \`BALANCE\`, \`PREFERENCE\`. \`reason\` ≠ \`ok\` explains an empty list: \`service_unavailable\`, \`no_matching_resource\`, \`unverifiable\` (a read cap stopped it from being checked safely: the time is NOT offered), \`appointment_unavailable\`. A slot is a hint, not a lock: another booking can take it before you book, so handle the 409 below.
 

@@ -991,6 +991,25 @@ describe("sugestão de 1 toque", () => {
     ).rejects.toThrow(/não é deste cliente/);
   });
 
+  test("item 8: cancelou sem agendamento achado; a equipe só ESCOLHE qual: não é edição, nada de aviso em dobro", async () => {
+    const s = await seedOrg({ ai: false, mode: "auto" });
+    const { appointmentIds } = await as(s.admin).mutation(api.schedulingMutations.bookAppointment, { organizationId: s.organizationId, serviceId: s.consulta, startTime: at(14), contactId: s.contactId, idempotencyKey: "pre-i5" });
+    await t.run(async (ctx) => {
+      const doc = (await ctx.db.query("schedSettings").withIndex("by_organization", (q) => q.eq("organizationId", s.organizationId)).first())!;
+      await ctx.db.patch(doc._id, { customerNotices: { ack: { by: s.admin.memberId, at: Date.now() } } });
+    });
+    await humanOnPhone(s, "Cancelei sua consulta de segunda");
+    await drain();
+    const row = await onlyRow(s);
+    // A interpretação não conseguiu apontar o agendamento (ex.: dois candidatos): a equipe escolhe.
+    await t.run((ctx) => ctx.db.patch(row._id, { appointmentId: undefined }));
+    await as(s.admin).mutation(api.schedulingInterpret.answerSuggestion, { organizationId: s.organizationId, interpretationId: row._id, accept: true, edits: { appointmentId: appointmentIds[0] } });
+    expect((await t.run((ctx) => ctx.db.get(row._id)))!.outcome).toBe("accepted");
+    const notices = await t.run((ctx) => ctx.db.query("schedCustomerNotices").withIndex("by_appointment", (q) => q.eq("appointmentId", appointmentIds[0])).collect());
+    expect(notices).toHaveLength(1);
+    expect(notices[0]).toMatchObject({ event: "cancelled", status: "skipped", reason: "already_told_in_chat" });
+  });
+
   test("há um pendente de aprovação do contato nesse horário: aceitar aprova o pendente (não cria outro)", async () => {
     const { s, row } = await suggestion();
     const pend = await t.run((ctx) =>

@@ -5,6 +5,7 @@ import {
   CUSTOMER_NOTICE_REASON_LABEL,
   CUSTOMER_NOTICE_SKIP_REASONS,
   customerNoticeDedupeKey,
+  mergeWithPendingNotice,
   resolveCustomerNotices,
 } from "./schedCustomerNotice";
 
@@ -117,5 +118,24 @@ describe("interruptor e idempotência", () => {
   });
   it("todo motivo tem rótulo PT-BR", () => {
     for (const r of CUSTOMER_NOTICE_SKIP_REASONS) expect(CUSTOMER_NOTICE_REASON_LABEL[r].length).toBeGreaterThan(5);
+  });
+});
+
+describe("dois atos antes do envio (mergeWithPendingNotice)", () => {
+  const resched = { event: "rescheduled" as const, proposal: false, fromPending: false, previousStartTime: 1 };
+  it("T0→T1→T2: herda T0; T0→T1→T0: nada; remarcar e cancelar: cita T0", () => {
+    const pending = { event: "rescheduled" as const, startTime: 1, previousStartTime: 0 };
+    expect(mergeWithPendingNotice({ classification: resched, startTime: 2 }, pending)).toMatchObject({ kind: "merged", classification: { previousStartTime: 0 } });
+    expect(mergeWithPendingNotice({ classification: resched, startTime: 0 }, pending)).toEqual({ kind: "reverted" });
+    expect(mergeWithPendingNotice({ classification: { event: "cancelled", proposal: false, fromPending: false }, startTime: 1 }, pending)).toMatchObject({
+      kind: "merged", classification: { event: "cancelled" }, knownStartTime: 0,
+    });
+  });
+  it("aprovar e logo cancelar = recusa; aprovar e logo remarcar = confirmado em outro horário; proposta fica como está", () => {
+    const approved = { event: "approved" as const, startTime: 5 };
+    expect(mergeWithPendingNotice({ classification: { event: "cancelled", proposal: false, fromPending: false }, startTime: 5 }, approved)).toMatchObject({ classification: { event: "declined" }, knownStartTime: 5 });
+    expect(mergeWithPendingNotice({ classification: resched, startTime: 7 }, approved)).toMatchObject({ classification: { event: "rescheduled", fromPending: true, previousStartTime: 5 } });
+    expect(mergeWithPendingNotice({ classification: resched, startTime: 7 }, { ...approved, proposal: true })).toBeNull();
+    expect(mergeWithPendingNotice({ classification: resched, startTime: 7 }, { event: "cancelled", startTime: 5 })).toBeNull();
   });
 });

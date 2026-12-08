@@ -1174,7 +1174,9 @@ export async function acceptSuggestionCore(
     (e.localDate !== undefined && e.localDate !== parsed.localDate) ||
     (e.timeMin !== undefined && e.timeMin !== parsed.timeMin) ||
     (e.serviceId !== undefined && e.serviceId !== parsed.serviceId) ||
-    (e.appointmentId !== undefined && e.appointmentId !== row.appointmentId);
+    // Escolher o agendamento quando a interpretação não achou um (`row.appointmentId` ausente) não é "edição": a equipe
+    // só apontou qual horário do cliente; o que foi dito no chat continua valendo (item 8: não avisa em dobro).
+    (e.appointmentId !== undefined && row.appointmentId !== undefined && e.appointmentId !== row.appointmentId);
 
   let appointmentId: AppointmentDoc["_id"] | undefined;
   if (row.act === "cancelou" || row.act === "remarcou") {
@@ -1227,7 +1229,7 @@ export async function acceptSuggestionCore(
   }
   // Item 8: a sugestão nasceu da mensagem em que a pessoa da equipe JÁ disse o horário ao cliente: o aviso automático seria
   // repetido. Editada (outro dia/hora/serviço/agendamento) = o cliente não sabe do novo, segue a configuração da org.
-  if (!edited) await suppressCustomerNoticesOfAct(ctx, { organizationId: args.organizationId, actAt: args.now, reason: "already_told_in_chat" });
+  if (!edited) await suppressCustomerNoticesOfAct(ctx, { reason: "already_told_in_chat", now: args.now });
   await ctx.db.patch(row._id, compact({ status: "accepted" as const, outcome: edited ? ("edited" as const) : ("accepted" as const), appointmentId, answeredBy: args.member._id, answeredAt: args.now }));
   await auditInterpretation(ctx, row, args.member, { description: "Aceitou a sugestão de marcar horário", metadata: { accepted: true, edited, appointmentId }, now: args.now });
   await resolveRowNotifications(ctx, row, ["appointment_suggestion"], args.member, "interpretation_answered");

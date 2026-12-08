@@ -1005,6 +1005,8 @@ export async function updateSchedSettingsCore(
     fail("O aviso ao cliente só pode ser ligado na tela de configurações da Agenda.");
   }
   if (patch.customerNotices?.enabled === true && !doc?.customerNotices?.ack) {
+    // Mesmo requisito do aceite do "marca sozinha": o aceite é de uma pessoa identificável (conta com e-mail).
+    await requireAccountWithEmail(ctx, member.userId);
     customerNotices = { ...(customerNotices ?? {}), ack: { by: member._id, at: now } };
     noticeAck = "granted";
   }

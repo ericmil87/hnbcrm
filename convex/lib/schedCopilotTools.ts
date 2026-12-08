@@ -167,7 +167,7 @@ const RESOURCE_NAME_HELP =
 /** Item 8: o servidor avisa o cliente conforme a configuração da org (a prévia diz se avisa e por qual canal). */
 const NOTIFY_HELP = "Opcional: false = NÃO avisar o cliente desta vez (só quando o usuário pedir para não avisar). Ausente = segue a configuração da organização, dita na prévia.";
 const WRITE_NOTE =
-  " Escrita em DUAS FASES: esta ferramenta só monta a prévia e devolve confirmacao_necessaria; nada muda até o usuário confirmar no cartão. Avisos de regra aparecem na prévia e a decisão é dele. Nenhuma mensagem é enviada ao cliente.";
+  " Escrita em DUAS FASES: esta ferramenta só monta a prévia e devolve confirmacao_necessaria; nada muda até o usuário confirmar no cartão. Avisos de regra aparecem na prévia e a decisão é dele. A prévia diz se o cliente será avisado.";
 
 export const SCHED_COPILOT_WRITE_TOOLS: AgentToolSpec[] = [
   {
@@ -332,7 +332,7 @@ export function schedPromptBlock(info: SchedSessionInfo | undefined): string {
   const base =
     "AGENDA: você consulta a agenda de agendamentos de clientes (getAgendaDay, listAgendaPending, findFreeTimes, findAgendaGaps). Não calcule datas: passe 'hoje', 'amanha', dia da semana ou AAAA-MM-DD e o servidor resolve no fuso da organização. Responda com dia da semana e horário (ex.: qui, 27/11 às 14:30).";
   if (!info.canEdit) return `${base} O usuário só pode consultar a agenda.`;
-  return `${base} Para marcar, remarcar, cancelar, aprovar, mudar situação, fechar sala/profissional ou resolver conflito, use as ferramentas de escrita: elas só montam a PRÉVIA e o usuário confirma no cartão (nada é enviado ao cliente). Marque só com o id vindo de searchContacts/listLeads; se houver mais de um candidato, pergunte. Use a referência (ref) devolvida pelas leituras desta conversa para remarcar/cancelar/aprovar, e o horário de findFreeTimes (offer). Avisos de regra: mostre ao usuário, a decisão é dele; se a prévia trouxer ATENÇÃO (recurso fechado que ELE pediu) ou \"Troca de lugar\", repita isso com clareza antes de pedir a confirmação. Só cite sala/profissional (resourceName) quando o usuário pedir.`;
+  return `${base} Para marcar, remarcar, cancelar, aprovar, mudar situação, fechar sala/profissional ou resolver conflito, use as ferramentas de escrita: elas só montam a PRÉVIA e o usuário confirma no cartão (a prévia diz se o cliente será avisado; repita isso ao usuário). Marque só com o id vindo de searchContacts/listLeads; se houver mais de um candidato, pergunte. Use a referência (ref) devolvida pelas leituras desta conversa para remarcar/cancelar/aprovar, e o horário de findFreeTimes (offer). Avisos de regra: mostre ao usuário, a decisão é dele; se a prévia trouxer ATENÇÃO (recurso fechado que ELE pediu) ou \"Troca de lugar\", repita isso com clareza antes de pedir a confirmação. Só cite sala/profissional (resourceName) quando o usuário pedir.`;
 }
 
 // ---------------------------------------------------------------------------

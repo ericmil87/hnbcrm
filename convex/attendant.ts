@@ -1904,7 +1904,8 @@ export const internalClaimForProcessing = internalMutation({
     // Último outbound HUMANO: no turno de follow-up é o que diz à IA se alguém
     // do time já falou com a pessoa depois de ela agendar o lembrete.
     const lastHumanOutbound = rawHistory.find(
-      (m) => m.direction === "outbound" && m.senderType === "human" && !m.isInternal
+      // Aviso automático da agenda (`metadata.schedNotice`) não é fala do time.
+      (m) => m.direction === "outbound" && m.senderType === "human" && !m.isInternal && !m.metadata?.schedNotice
     );
 
     // Follow-ups pendentes DESTA conversa, numerados na MESMA ordem que o
@@ -3660,7 +3661,9 @@ export const internalCommitAiReply = internalMutation({
       (m) =>
         m.direction === "outbound" &&
         m.senderType === "human" &&
-        m.createdAt >= args.runStartedAt
+        m.createdAt >= args.runStartedAt &&
+        // Aviso automático da agenda (item 8) não é humano respondendo: a resposta da IA segue.
+        !m.metadata?.schedNotice
     );
     if (humanReplied) return { committed: false as const, reason: "humano_respondeu" };
 

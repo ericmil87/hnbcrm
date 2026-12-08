@@ -10,7 +10,7 @@
  *   `internal*` de `schedulingMutations.ts` (ator explícito `human`/`rest`, origem `api`).
  * - Nada de `Date.now()` nas queries: `now` entra por argumento.
  */
-import { suppressCustomerNoticesOfAct } from "./lib/schedCustomerNoticeOps";
+import { applyCustomerNoticeChoice } from "./lib/schedCustomerNoticeOps";
 import { ConvexError, v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
@@ -433,7 +433,7 @@ export const internalResolveConflict = internalMutation({
     }
     const result = await resolveConflictCore(ctx, { conflict, actor, action: args.action, now });
     if (!result.ok) throwSchedRules(result.violations, result.alternatives);
-    if (args.notifyCustomer === false) await suppressCustomerNoticesOfAct(ctx, { organizationId: args.organizationId, actAt: now, reason: "skipped_by_actor" });
+    await applyCustomerNoticeChoice(ctx, { notifyCustomer: args.notifyCustomer, via: actor.type === "human" ? actor.via : "rest", now });
     return null;
   },
 });

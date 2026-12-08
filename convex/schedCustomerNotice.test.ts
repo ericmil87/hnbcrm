@@ -413,9 +413,57 @@ describe("grupo, idempotência e falha", () => {
         appointment: { ...a, status: "scheduled" }, action: "update", actor: { type: "human", member, via: "app" },
         before: { status: "pending_approval" }, metadata: { statusChange: true }, now: 779,
       });
-      expect(await suppressCustomerNoticesOfAct(ctx, { organizationId: s.orgId, actAt: 779, reason: "already_told_in_chat" })).toBe(1);
+      expect(await suppressCustomerNoticesOfAct(ctx, { reason: "already_told_in_chat", now: 779 })).toBe(1);
     });
     expect((await rowsOf(s)).find((r) => r.createdAt === 779)).toMatchObject({ status: "skipped", reason: "already_told_in_chat" });
+  });
+
+  test("'não avisar' só atinge o aviso que ESTA transação criou (nunca outro do mesmo relógio)", async () => {
+    const s = await setup();
+    const id = await book(s);
+    // Aviso de outro ato, mesmo relógio, em outra transação.
+    await admin(s).mutation(api.schedulingMutations.cancelAppointment, { organizationId: s.orgId, appointmentId: id });
+    const [other] = await rowsOf(s);
+    expect(other.status).toBe("pending");
+    expect(await t.run((ctx) => suppressCustomerNoticesOfAct(ctx, { reason: "skipped_by_actor", now: other.createdAt }))).toBe(0);
+    expect((await rowsOf(s))[0].status).toBe("pending");
+  });
+
+  test("envio que lança (fuso quebrado): subtransação desfeita, linha vai a 'error' (não fica pendente)", async () => {
+    const s = await setup();
+    await admin(s).mutation(api.schedulingMutations.cancelAppointment, { organizationId: s.orgId, appointmentId: await book(s) });
+    await t.run(async (ctx) => {
+      const org = (await ctx.db.get(s.orgId))!;
+      await ctx.db.patch(s.orgId, { settings: { ...org.settings, timezone: "Fuso/Inexistente" } });
+    });
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    await drain();
+    warn.mockRestore();
+    expect((await rowsOf(s))[0]).toMatchObject({ status: "skipped", reason: "error" });
+    expect(await noticeMessages(s)).toHaveLength(0);
+  });
+
+  test("grupo: cancelar conta só quem ESTE ato cancelou (acompanhante cancelado antes fica fora do 'N pessoas')", async () => {
+    const s = await setup();
+    const ids = await t.run(async (ctx) => {
+      const member = (await ctx.db.get(s.admin.memberId))!;
+      const r = await bookPartyCore(ctx, {
+        organizationId: s.orgId, serviceId: s.serviceId, startTime: at(10), contactId: s.contactId, conversationId: s.conversationId,
+        companions: [{ guestName: "A1" }, { guestName: "A2" }], actor: { type: "human", member, via: "app" }, origin: "staff", now: Date.now(),
+      });
+      if (!r.ok) throw new Error("grupo não marcado");
+      return r.appointmentIds;
+    });
+    // Um acompanhante cancelado antes (pela equipe, "Não avisar desta vez"), depois o titular e o outro.
+    await admin(s).mutation(api.schedulingMutations.cancelAppointment, { organizationId: s.orgId, appointmentId: ids[2], notifyCustomer: false });
+    vi.setSystemTime(Date.now() + 1000);
+    await admin(s).mutation(api.schedulingMutations.cancelAppointment, { organizationId: s.orgId, appointmentId: ids[0] });
+    vi.setSystemTime(Date.now() + 1000);
+    await admin(s).mutation(api.schedulingMutations.cancelAppointment, { organizationId: s.orgId, appointmentId: ids[1], notifyCustomer: false });
+    await drain();
+    const msgs = await noticeMessages(s);
+    expect(msgs).toHaveLength(1);
+    expect(msgs[0].content).toContain("Seu horário de Corte de segunda-feira");
   });
 });
 
@@ -511,7 +559,7 @@ describe("Copiloto (duas fases) e REST", () => {
     expect(r.preview).not.toContain("você pediu");
   });
 
-  test("REST: notifyCustomer não booleano = 400; false = skipped_by_actor; ausente = envia (via rest)", async () => {
+  test("REST/MCP: padrão NÃO avisa (api_not_requested); true avisa; false = skipped_by_actor; não booleano = 400", async () => {
     const s = await setup();
     const KEY = "hnb_test_notice_manage_key_0001";
     const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(KEY));
@@ -525,9 +573,176 @@ describe("Copiloto (duas fases) e REST", () => {
     expect((await cancel({ appointmentId: a1, notifyCustomer: false })).status).toBe(200);
     const a2 = await book(s, at(11));
     expect((await cancel({ appointmentId: a2 })).status).toBe(200);
+    const a3 = await book(s, at(13));
+    expect((await cancel({ appointmentId: a3, notifyCustomer: true })).status).toBe(200);
     await drain();
     const rows = await rowsOf(s);
     expect(rows.find((r) => r.appointmentId === a1)).toMatchObject({ status: "skipped", reason: "skipped_by_actor", actorVia: "rest" });
-    expect(rows.find((r) => r.appointmentId === a2)).toMatchObject({ status: "sent", actorVia: "rest" });
+    expect(rows.find((r) => r.appointmentId === a2)).toMatchObject({ status: "skipped", reason: "api_not_requested", actorVia: "rest" });
+    expect(rows.find((r) => r.appointmentId === a3)).toMatchObject({ status: "sent", actorVia: "rest" });
+    expect(await noticeMessages(s)).toHaveLength(1);
+  });
+});
+
+describe("revisão: dois atos antes do envio, desfazer, canal e permissões", () => {
+  const reschedule = (s: S, id: Id<"schedAppointments">, startTime: number) =>
+    admin(s).mutation(api.schedulingMutations.rescheduleAppointment, { organizationId: s.orgId, appointmentId: id, startTime });
+
+  test("T0 → T1 → T2 em segundos: UMA mensagem 'de T0 para T2' (o cliente só conhecia T0)", async () => {
+    const s = await setup();
+    const id = await book(s);
+    const r1 = await reschedule(s, id, at(14));
+    vi.setSystemTime(Date.now() + 2_000);
+    await reschedule(s, r1.appointmentId, at(15));
+    await drain();
+    const msgs = await noticeMessages(s);
+    expect(msgs).toHaveLength(1);
+    expect(msgs[0].content).toContain("de segunda-feira, 15/06, às 10:00 para segunda-feira, 15/06, às 15:00");
+    const rows = await rowsOf(s);
+    expect(rows.map((r) => `${r.status}:${r.reason ?? ""}`).sort()).toEqual(["sent:", "skipped:superseded"]);
+  });
+
+  test("remarcar T0 → T1 e logo cancelar: 'seu horário de T0 foi cancelado'", async () => {
+    const s = await setup();
+    const id = await book(s);
+    const r1 = await reschedule(s, id, at(14));
+    vi.setSystemTime(Date.now() + 2_000);
+    await admin(s).mutation(api.schedulingMutations.cancelAppointment, { organizationId: s.orgId, appointmentId: r1.appointmentId });
+    await drain();
+    const msgs = await noticeMessages(s);
+    expect(msgs).toHaveLength(1);
+    expect(msgs[0].content).toBe("Olá! Seu horário de Corte de segunda-feira, 15/06, às 10:00 foi cancelado. Se quiser marcar outro horário, é só responder por aqui.");
+  });
+
+  test("A → B → A antes do envio: nenhuma mensagem (reverted_to_known_time)", async () => {
+    const s = await setup();
+    const id = await book(s);
+    const r1 = await reschedule(s, id, at(14));
+    vi.setSystemTime(Date.now() + 2_000);
+    await reschedule(s, r1.appointmentId, at(10));
+    await drain();
+    expect(await noticeMessages(s)).toHaveLength(0);
+    expect((await rowsOf(s)).map((r) => r.reason)).toEqual(["reverted_to_known_time", "reverted_to_known_time"]);
+  });
+
+  test("aprovar e logo cancelar: o cliente só conhecia o PEDIDO → recusa do pedido", async () => {
+    const s = await setup();
+    const p = await bookPending(s);
+    await admin(s).mutation(api.schedulingMutations.setAppointmentStatus, { organizationId: s.orgId, appointmentId: p, to: "scheduled" });
+    vi.setSystemTime(Date.now() + 2_000);
+    await admin(s).mutation(api.schedulingMutations.cancelAppointment, { organizationId: s.orgId, appointmentId: p });
+    await drain();
+    const msgs = await noticeMessages(s);
+    expect(msgs).toHaveLength(1);
+    expect(msgs[0].content).toContain("Não foi possível confirmar seu pedido de Corte para segunda-feira, 15/06, às 10:00");
+  });
+
+  test("desfazer depois do envio: getUndoNoticeState e a prévia do Copiloto dizem que o cliente já foi avisado", async () => {
+    const s = await setup();
+    const id = await book(s);
+    await admin(s).mutation(api.schedulingMutations.cancelAppointment, { organizationId: s.orgId, appointmentId: id });
+    expect(await admin(s).query(api.schedulingCustomerNotices.getUndoNoticeState, { organizationId: s.orgId, appointmentId: id })).toEqual({});
+    await drain();
+    const after = await admin(s).query(api.schedulingCustomerNotices.getUndoNoticeState, { organizationId: s.orgId, appointmentId: id });
+    assertMatchesReturns(after, notices.getUndoNoticeState);
+    expect(after?.customerAlreadyNotified).toMatchObject({ event: "cancelled", conversationId: s.conversationId });
+    expect(await t.withIdentity(identityOf(s.viewAll)).query(api.schedulingCustomerNotices.getUndoNoticeState, { organizationId: s.orgId, appointmentId: id })).toBeNull();
+  });
+
+  test("Copiloto: a prévia do desfazer do cancelamento diz que o cliente já recebeu o aviso", async () => {
+    const s = await setup();
+    const id = await book(s);
+    const thread = await t.run((ctx) => ctx.db.insert("copilotThreads", { organizationId: s.orgId, memberId: s.admin.memberId, createdAt: NOW, updatedAt: NOW }));
+    // A referência vem da leitura ANTES de cancelar (cancelado não aparece no dia).
+    const day: any = await t.query(internal.copilot.internalRunCopilotReadTool, {
+      name: "getAgendaDay", argsJson: JSON.stringify({ date: "2026-06-15" }), organizationId: s.orgId, memberId: s.admin.memberId, now: Date.now(), threadId: thread,
+    });
+    const ref = day.itens[0].ref as string;
+    await admin(s).mutation(api.schedulingMutations.cancelAppointment, { organizationId: s.orgId, appointmentId: id });
+    const undo = () =>
+      t.mutation(internal.copilot.internalRunCopilotWriteTool, {
+        name: "undoAppointmentChange", argsJson: JSON.stringify({ ref }), organizationId: s.orgId, memberId: s.admin.memberId, threadId: thread,
+      }) as Promise<any>;
+    expect((await undo()).preview).not.toContain("já recebeu");
+    await drain();
+    expect((await undo()).preview).toContain("O cliente já recebeu o aviso de cancelamento. Combine com ele pela conversa");
+  });
+
+  test("conversa do agendamento falha no canal: tenta a outra 1:1 apta do contato", async () => {
+    const s = await setup();
+    const id = await book(s);
+    const other = await t.run(async (ctx) => {
+      const now = Date.now();
+      return await ctx.db.insert("conversations", {
+        organizationId: s.orgId, leadId: s.leadId, channel: "whatsapp", channelConfigId: s.configId, status: "active", messageCount: 0, lastInboundAt: now - 60_000, createdAt: now, updatedAt: now,
+      });
+    });
+    await t.run(async (ctx) => {
+      const now = Date.now();
+      const dead = await ctx.db.insert("channelConfigs", {
+        organizationId: s.orgId, channel: "whatsapp", provider: "bridge", displayName: "Antigo", bridgeSessionState: "logged_out", status: "active", createdAt: now, updatedAt: now,
+      });
+      await ctx.db.patch(s.conversationId, { channelConfigId: dead, lastInboundAt: now });
+    });
+    await admin(s).mutation(api.schedulingMutations.cancelAppointment, { organizationId: s.orgId, appointmentId: id });
+    await drain();
+    expect((await rowsOf(s))[0]).toMatchObject({ status: "sent", conversationId: other });
+  });
+
+  test("Instagram/Messenger sem identidade do contato no config: não envia (no_channel_identity)", async () => {
+    const s = await setup();
+    const id = await book(s);
+    const igConfig = await t.run(async (ctx) => {
+      const now = Date.now();
+      const org = (await ctx.db.get(s.orgId))!;
+      await ctx.db.patch(s.orgId, { settings: { ...org.settings, modules: { ...org.settings.modules, metaMessaging: true } } });
+      const cfg = (await ctx.db.insert("channelConfigs", { organizationId: s.orgId, channel: "instagram", displayName: "IG", status: "active", createdAt: now, updatedAt: now } as never)) as Id<"channelConfigs">;
+      await ctx.db.patch(s.conversationId, { channel: "instagram", channelConfigId: cfg, lastInboundAt: now });
+      return cfg;
+    });
+    const plan = () => admin(s).query(api.schedulingCustomerNotices.getCustomerNoticePlan, { organizationId: s.orgId, appointmentId: id, action: "cancel", now: Date.now() });
+    expect(await plan()).toMatchObject({ willNotify: false, reason: "no_channel_identity" });
+    await t.run((ctx) =>
+      ctx.db.insert("contactChannelIdentities", { organizationId: s.orgId, contactId: s.contactId, channelConfigId: igConfig, kind: "instagram", externalId: "ig-1", createdAt: Date.now() } as never)
+    );
+    expect(await plan()).toMatchObject({ willNotify: true, channel: "Instagram" });
+  });
+
+  test("ligar exige conta com e-mail (como o aceite do 'marca sozinha')", async () => {
+    const s = await setup({ ack: false });
+    const noEmail = await t.run(async (ctx) => {
+      const userId = await ctx.db.insert("users", { name: "Sem email" });
+      await ctx.db.insert("teamMembers", { organizationId: s.orgId, userId, name: "Sem email", role: "admin", type: "human", status: "active", createdAt: Date.now(), updatedAt: Date.now() });
+      return userId;
+    });
+    await expect(
+      t.withIdentity({ subject: `${noEmail}|s1` }).mutation(api.schedulingConfig.updateSettings, { organizationId: s.orgId, patch: { customerNotices: { enabled: true } } })
+    ).rejects.toThrow(/conta com e-mail/);
+  });
+
+  test("histórico para view_own: motivo sobre o contato vira 'não avisado' genérico; view_all vê o motivo", async () => {
+    const s = await setup();
+    const appointmentId = await book(s);
+    await admin(s).mutation(api.schedulingMutations.cancelAppointment, { organizationId: s.orgId, appointmentId });
+    await t.run((ctx) => ctx.db.patch(s.contactId, { relation: "supplier" }));
+    await drain();
+    await t.run((ctx) => ctx.db.patch(appointmentId, { createdBy: s.viewOwn.memberId }));
+    const own = await t.withIdentity(identityOf(s.viewOwn)).query(api.schedulingCustomerNotices.listForAppointment, { organizationId: s.orgId, appointmentId });
+    expect(own).toHaveLength(1);
+    expect((own[0] as { reason?: string }).reason).toBeUndefined();
+    expect((own[0] as { reasonLabel?: string }).reasonLabel).toBe("não foi possível avisar o cliente");
+    const all = await t.withIdentity(identityOf(s.viewAll)).query(api.schedulingCustomerNotices.listForAppointment, { organizationId: s.orgId, appointmentId });
+    expect(all[0]).toMatchObject({ reason: "not_a_client" });
+  });
+
+  test("última mensagem do cliente: o aviso não troca a prévia/direção da lista (a pergunta dele não some)", async () => {
+    const s = await setup();
+    const id = await book(s);
+    await t.run((ctx) => ctx.db.patch(s.conversationId, { lastMessageDirection: "inbound", lastMessagePreview: "Posso levar meu filho?" }));
+    await admin(s).mutation(api.schedulingMutations.cancelAppointment, { organizationId: s.orgId, appointmentId: id });
+    await drain();
+    expect(await noticeMessages(s)).toHaveLength(1);
+    const conv = await t.run((ctx) => ctx.db.get(s.conversationId));
+    expect(conv).toMatchObject({ lastMessageDirection: "inbound", lastMessagePreview: "Posso levar meu filho?" });
   });
 });

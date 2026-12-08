@@ -48,6 +48,10 @@ export const CUSTOMER_NOTICE_SKIP_REASONS = [
   "plan_readonly",
   "past_appointment",
   "superseded",
+  "reverted_to_known_time",
+  "no_channel_identity",
+  "api_not_requested",
+  "error",
 ] as const;
 export type CustomerNoticeSkipReason = (typeof CUSTOMER_NOTICE_SKIP_REASONS)[number];
 export const customerNoticeSkipReasonValidator = v.union(
@@ -67,6 +71,10 @@ export const customerNoticeSkipReasonValidator = v.union(
   v.literal("plan_readonly"),
   v.literal("past_appointment"),
   v.literal("superseded"),
+  v.literal("reverted_to_known_time"),
+  v.literal("no_channel_identity"),
+  v.literal("api_not_requested"),
+  v.literal("error"),
 );
 
 /** Rótulo PT-BR para a tela ("O cliente não será avisado: <rótulo>") e para a auditoria. */
@@ -87,7 +95,22 @@ export const CUSTOMER_NOTICE_REASON_LABEL: Record<CustomerNoticeSkipReason, stri
   plan_readonly: "a conta está em modo leitura",
   past_appointment: "o horário já passou",
   superseded: "o agendamento mudou de novo antes do envio",
+  reverted_to_known_time: "o horário voltou ao que o cliente já conhecia antes do envio",
+  no_channel_identity: "o contato não tem identificação neste canal do Instagram/Messenger",
+  api_not_requested: "a integração (API/MCP) não pediu para avisar o cliente",
+  error: "ocorreu um erro ao preparar o aviso",
 };
+
+/**
+ * Motivos que expõem algo do CONTATO (tipo, opt-out, número): quem só vê a própria agenda recebe um "não avisado"
+ * genérico (`listForAppointment`).
+ */
+export const CUSTOMER_NOTICE_CONTACT_DETAIL_REASONS: ReadonlySet<CustomerNoticeSkipReason> = new Set([
+  "not_a_client",
+  "opted_out",
+  "not_on_whatsapp",
+  "no_channel_identity",
+]);
 
 export const CUSTOMER_NOTICE_EVENT_LABEL: Record<CustomerNoticeEvent, string> = {
   rescheduled: "remarcação",
@@ -191,6 +214,53 @@ export function classifyStaffAct(input: {
       fromPending: false,
       ...(wasPending && a.rescheduleOfId ? { previousAppointmentId: a.rescheduleOfId } : {}),
     };
+  }
+  return null;
+}
+
+/** O que um aviso AINDA PENDENTE (não saiu) diria: base para o próximo ato descobrir o que o cliente realmente conhece. */
+export type PendingNoticeFacts = {
+  event: CustomerNoticeEvent;
+  startTime: number;
+  previousStartTime?: number;
+  knownStartTime?: number;
+  fromPending?: boolean;
+  proposal?: boolean;
+};
+
+export type NoticeMerge =
+  | { kind: "merged"; classification: ActClassification; knownStartTime?: number }
+  /** O horário voltou ao que o cliente conhece (A → B → A antes do envio): nenhuma mensagem. */
+  | { kind: "reverted" };
+
+/**
+ * Dois atos da equipe antes do primeiro aviso sair (atraso de `CUSTOMER_NOTICE_DELAY_MS`): o cliente só conhece o que
+ * estava ANTES do primeiro. O aviso pendente é substituído pelo novo, que fala a partir desse horário conhecido:
+ * T0 → T1 → T2 = "de T0 para T2"; remarcar T0 → T1 e cancelar = "seu horário de T0 foi cancelado"; A → B → A = nada;
+ * aprovar e logo remarcar = "seu pedido para T foi confirmado em outro horário"; aprovar e logo cancelar = recusa do pedido.
+ * Proposta e combinações sem sentido (o pendente já era cancelamento) ficam como estão (`null`).
+ */
+export function mergeWithPendingNotice(next: { classification: ActClassification; startTime: number }, pending: PendingNoticeFacts): NoticeMerge | null {
+  if (pending.proposal || next.classification.proposal) return null;
+  let known: { time: number; pendingRequest: boolean };
+  if (pending.event === "rescheduled") {
+    const time = pending.previousStartTime ?? pending.knownStartTime;
+    if (time === undefined) return null;
+    known = { time, pendingRequest: pending.fromPending === true };
+  } else if (pending.event === "approved") {
+    known = { time: pending.startTime, pendingRequest: true };
+  } else {
+    return null;
+  }
+  const c = next.classification;
+  if (c.event === "rescheduled") {
+    if (next.startTime === known.time) {
+      return known.pendingRequest ? { kind: "merged", classification: { event: "approved", proposal: false, fromPending: false } } : { kind: "reverted" };
+    }
+    return { kind: "merged", classification: { ...c, previousStartTime: known.time, fromPending: known.pendingRequest } };
+  }
+  if (c.event === "cancelled" || c.event === "declined") {
+    return { kind: "merged", classification: { ...c, event: known.pendingRequest ? "declined" : "cancelled" }, knownStartTime: known.time };
   }
   return null;
 }

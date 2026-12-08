@@ -34,7 +34,7 @@ const WHEN_PROPS = {
 const NOTIFY_PROP = {
   type: "boolean",
   description:
-    "Aviso ao cliente. Ausente = segue a configuração da organização (Configurações › Agendamento: só envia se a org ligou o aviso e o evento; a mensagem sai ~10 s depois, na conversa 1:1 do contato, se o canal permitir). false = NÃO avisar desta vez. true não força nada: os mesmos bloqueios valem (contato não cliente, grupo, janela de 24 h, canal desconectado, modo leitura). O texto é do sistema: serviço, data e hora; nunca o motivo (reason), sala ou profissional.",
+    "Aviso ao cliente. Pela API o padrão é NÃO avisar: só true envia (integração que sincroniza agenda não dispara mensagens em lote). true = a mensagem do sistema sai ~10 s depois, na conversa 1:1 do contato, SE a org ligou o aviso e o evento em Configurações › Agendamento e o canal permitir; os bloqueios valem (contato não cliente, grupo, janela de 24 h, canal desconectado, modo leitura). Ausente ou false = não avisa. O texto é do sistema: serviço, data e hora; nunca o motivo (reason), sala ou profissional.",
 };
 const BOOK_PROPS = {
   serviceId: str("ID do serviço (de GET /scheduling/services)"),
