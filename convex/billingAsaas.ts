@@ -425,6 +425,12 @@ export const internalLinkCheckoutSubscription = internalMutation({
     const org = await ctx.db.get(args.organizationId);
     if (!org) return { outcome: "stale" as const };
     if (pending.kind !== "new") {
+      // O estado mudou depois do pedido (outra troca pendente, cancelamento ou troca agendada): não sobrescreve.
+      const conflict = lifecycleLinkConflict(sub, pending, args.subscription.id);
+      if (conflict) {
+        await auditWebhook(ctx, args.organizationId, "CHECKOUT_LINK", `assinatura do checkout não vinculada (${conflict})`, "high", now);
+        return { outcome: "mismatch" as const };
+      }
       await linkLifecycleCheckout(ctx, { organizationId: args.organizationId, sub, org, pending, candidate: args.subscription, now });
       await requeueCheckoutEvents(ctx, args.checkoutId, args.triggerEventDocId);
       await ctx.scheduler.runAfter(0, internal.billingAsaas.internalAfterCardLink, {
@@ -502,6 +508,23 @@ async function requeueCheckoutEvents(ctx: MutationCtx, checkoutId: string, trigg
       await ctx.scheduler.runAfter(0, internal.billingAsaas.internalProcessEvent, { eventDocId: e._id });
     }
   }
+}
+
+/**
+ * O checkout do ciclo de vida ainda vale para o estado atual? `null` = pode vincular. Troca/upgrade: nada de
+ * outra assinatura pendente nem cancelamento/troca agendados surgidos depois do pedido. Reativação: ainda
+ * sem assinatura em cobrança e sem troca agendada.
+ */
+function lifecycleLinkConflict(sub: Doc<"orgSubscriptions">, pending: NonNullable<Doc<"orgSubscriptions">["pendingCheckout"]>, candidateId: string): string | null {
+  if (pending.kind === "reactivate") {
+    if (sub.providerSubscriptionId !== undefined && sub.providerSubscriptionId !== candidateId) return "assinatura em cobrança surgiu depois do pedido";
+    if (sub.scheduledChange) return "troca agendada surgiu depois do pedido";
+    return null;
+  }
+  if (sub.pendingUpgrade && sub.pendingUpgrade.subscriptionId !== candidateId) return "outra troca pendente";
+  if (sub.cancelAt !== undefined) return "cancelamento agendado depois do pedido";
+  if (sub.scheduledChange) return "troca agendada depois do pedido";
+  return null;
 }
 
 /**
@@ -1892,6 +1915,8 @@ export const internalSaveUpgrade = internalMutation({
             chargeCents: args.chargeCents,
             at: now,
           },
+          // Espelho indexado sempre igual ao `pendingUpgrade` (PR 3).
+          pendingUpgradeSubscriptionId: args.subscriptionId,
           checkoutStartedAt: undefined,
         },
       },

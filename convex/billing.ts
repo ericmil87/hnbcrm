@@ -1024,6 +1024,7 @@ function changeOrgInfo(org: Doc<"organizations">, sub: Doc<"orgSubscriptions"> |
     hasSubscription: sub?.providerSubscriptionId !== undefined,
     canceling: sub?.cancelAt !== undefined,
     currentPeriodEnd: periodEnd,
+    paymentSwitchPending: sub?.pendingUpgrade?.kind === "switch" || sub?.pendingCheckout !== undefined,
   };
 }
 
@@ -1085,6 +1086,7 @@ function changeInfoOf(info: LifecycleInfo): ChangeOrgInfo {
     hasSubscription: info.providerSubscriptionId !== null,
     canceling: info.cancelAt !== null,
     currentPeriodEnd: info.currentPeriodEnd,
+    paymentSwitchPending: info.pendingUpgradeKind === "switch" || info.pendingCheckout !== undefined,
   };
 }
 
@@ -1178,7 +1180,7 @@ export const cancelScheduledChange = action({
           plan: info.plan,
           cycle: info.cycle === "yearly" ? "yearly" : "monthly",
           groupsAddon: info.groupsAddon,
-          org: { ...changeInfoOf(info), canceling: false },
+          org: { ...changeInfoOf(info), canceling: false, paymentSwitchPending: false },
           now: Date.now(),
         })
       : null;
@@ -1228,7 +1230,7 @@ export const reactivateSubscription = action({
       plan: info.plan,
       cycle,
       groupsAddon: info.groupsAddon,
-      org: { ...changeInfoOf(info), canceling: false, hasSubscription: true },
+      org: { ...changeInfoOf(info), canceling: false, hasSubscription: true, paymentSwitchPending: false },
       now,
     });
     const chargeBrl = info.chargeCents !== null ? info.chargeCents / 100 : current.ok ? current.currentChargeBrl : null;
@@ -1287,7 +1289,7 @@ export const startPaymentMethodSwitch = action({
       plan: info.plan,
       cycle: info.cycle,
       groupsAddon: info.groupsAddon,
-      org: { ...changeInfoOf(info), canceling: false },
+      org: { ...changeInfoOf(info), canceling: false, paymentSwitchPending: false },
       now,
     });
     const chargeBrl = info.chargeCents !== null ? info.chargeCents / 100 : current.ok ? current.currentChargeBrl : null;

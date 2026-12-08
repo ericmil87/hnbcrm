@@ -56,7 +56,14 @@ export type ChangeOrgInfo = {
   /** Cancelamento agendado (`cancelAt`): reative antes de trocar. */
   canceling: boolean;
   currentPeriodEnd: number | null;
+  /**
+   * Cartão (PR 3): troca da forma de pagamento em andamento (`pendingUpgrade.kind === "switch"`) ou checkout
+   * de cartão aberto. Trocar de plano por cima disso deixaria duas assinaturas novas disputando o lugar.
+   */
+  paymentSwitchPending?: boolean;
 };
+
+export const CHANGE_PAYMENT_SWITCH_PENDING = "Conclua ou cancele a troca da forma de pagamento antes de trocar de plano.";
 
 export type PlanChangeEvaluation =
   | {
@@ -80,6 +87,7 @@ export function evaluatePlanChange(args: {
   if (args.plan === "empresa" || org.plan === "empresa") return { ok: false, refusal: FALE_COM_A_GENTE_EMPRESA };
   // Cancelamento agendado antes de tudo: a assinatura já foi apagada no Asaas (sem id em cobrança).
   if (org.canceling && (org.status === "active" || org.status === "past_due")) return { ok: false, refusal: CHANGE_CANCELING };
+  if (org.paymentSwitchPending === true) return { ok: false, refusal: CHANGE_PAYMENT_SWITCH_PENDING };
   if ((org.status !== "active" && org.status !== "past_due") || !org.plan || !org.hasSubscription) {
     return { ok: false, refusal: CHANGE_NEEDS_SUBSCRIPTION };
   }

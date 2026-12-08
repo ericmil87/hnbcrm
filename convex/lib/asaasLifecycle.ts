@@ -29,7 +29,7 @@ import { CHANGE_NO_PERIOD_END } from "./planChange";
 import { PLANS, type PlanKey } from "./plans";
 import { checkRefund, REFUND_REFUSED_MESSAGE, REFUND_SPECIAL_CASE_MESSAGE } from "./refund";
 import { periodEndAfter } from "./billingPeriod";
-import { assertPendingNotPaid, runAsaasCardCheckout } from "./cardCheckout";
+import { CARD_QUIET_REFUSAL, assertPendingNotPaid, runAsaasCardCheckout } from "./cardCheckout";
 import type { CheckoutKind } from "./checkoutLink";
 
 /** Downgrade de assinatura de cartão que o Asaas recusou (ex.: tokenização): nada é gravado. */
@@ -380,6 +380,9 @@ export async function runRefund(
     throw new ConvexError(check.reason === "several_payments" ? REFUND_SPECIAL_CASE_MESSAGE : REFUND_REFUSED_MESSAGE);
   }
   const paymentId = check.invoice.providerPaymentId as string;
+  // Checkout de cartão aberto já pago (troca/upgrade, webhook ainda não chegou): estornar agora deixaria a
+  // assinatura nova cobrando. Recusa e pede para aguardar.
+  await assertPendingNotPaid(ctx, args.organizationId, info.pendingCheckout ?? null);
   try {
     // O pagamento tem que estar pago também no Asaas (o estado local pode estar atrasado).
     const payment = await getPayment(paymentId);
@@ -454,6 +457,8 @@ export async function runCardLifecycleCheckout(
   }
 ): Promise<{ checkoutUrl: string; firstChargeOn: string }> {
   const { info } = args;
+  // D11: org em silêncio (VIP) nunca abre checkout de cartão sozinha, em nenhum tipo.
+  if (info.quiet) throw new ConvexError(CARD_QUIET_REFUSAL);
   let canceledPendingUpgradeId: string | undefined;
   if (info.pendingUpgradeSubscriptionId) {
     await assertNoPaymentThenCancel(info.pendingUpgradeSubscriptionId);

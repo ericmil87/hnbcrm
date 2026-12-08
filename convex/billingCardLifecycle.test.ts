@@ -17,6 +17,8 @@ import { periodEndAfter } from "./lib/billingPeriod";
 import { brazilDay } from "./lib/checkoutPricing";
 
 const modules = import.meta.glob("./**/!(*.*.*)*.*s");
+// Cada caso drena o webhook + a cadeia de conciliação inteira (24 h simuladas): sob carga passa dos 5 s padrão.
+vi.setConfig({ testTimeout: 30_000 });
 let t: TestConvex<typeof schema>;
 let asaas: FakeAsaas;
 const NOW = Date.UTC(2026, 11, 7, 15);
@@ -346,6 +348,95 @@ describe("cancelar e reembolsar com checkout aberto", () => {
     expect(row?.pendingCheckoutId).toBeUndefined();
     expect(asaas.canceledCheckouts).toContain(checkoutId);
     expect((await orgOf(s.organizationId))?.billing?.status).toBe("canceled");
+  });
+});
+
+describe("revisão do #225: corridas entre troca de cartão, troca de plano e reembolso", () => {
+  test("troca de plano recusa com troca de cartão pendente (vinculada) e com checkout de cartão aberto", async () => {
+    const s = await seedPaying({ plan: "profissional", sub: { chargeCents: 49_700, basePriceCents: 49_700 } });
+    await as(s).action(api.billing.startPaymentMethodSwitch, { organizationId: s.organizationId, to: "card" });
+    vi.setSystemTime(NOW + 61_000);
+    // Checkout aberto + downgrade: recusa (a prévia diz o mesmo).
+    await expect(as(s).action(api.billing.changePlan, { organizationId: s.organizationId, plan: "essencial", cycle: "monthly" })).rejects.toThrow(/Conclua ou cancele a troca da forma de pagamento/);
+    const p = await as(s).query(api.billing.previewCheckout, { organizationId: s.organizationId, plan: "essencial", cycle: "monthly", mode: "change", now: NOW });
+    expect(p.refusal).toMatch(/Conclua ou cancele a troca/);
+    // Pagou: vira troca pendente (vinculada); downgrade continua recusado.
+    const { sub } = payCheckout({ dueDate: brazilDay(PERIOD_END - DAY) });
+    await post("SUBSCRIPTION_CREATED", { subscription: { ...sub } });
+    expect((await subOf(s.organizationId))?.pendingUpgrade?.kind).toBe("switch");
+    vi.setSystemTime(NOW + 122_000);
+    await expect(as(s).action(api.billing.changePlan, { organizationId: s.organizationId, plan: "essencial", cycle: "monthly" })).rejects.toThrow(/Conclua ou cancele a troca da forma de pagamento/);
+    expect(asaas.calls.some((c) => c.method === "PUT" && c.path.startsWith("/subscriptions/"))).toBe(false);
+    expect((await subOf(s.organizationId))?.scheduledChange).toBeUndefined();
+  });
+
+  test("switch aberto + upgrade por fatura pendente + paga a aba do switch: não sobrescreve, órfã + audit high", async () => {
+    vi.stubEnv("BILLING_CARD_CHECKOUT", "on");
+    const s = await seedPaying({ method: "invoice" });
+    await as(s).action(api.billing.startPaymentMethodSwitch, { organizationId: s.organizationId, to: "card" });
+    // Upgrade por fatura gravado depois do pedido de troca (ex.: aba antiga, ou op).
+    await t.run(async (ctx) => {
+      const row = await ctx.db.query("orgSubscriptions").withIndex("by_organization", (q) => q.eq("organizationId", s.organizationId)).first();
+      await ctx.db.patch(row!._id, {
+        pendingUpgrade: { subscriptionId: "sub_fake_upgrade_fatura", plan: "profissional", cycle: "monthly", groupsAddon: false, monthlyCents: 49_700, chargeCents: 49_700, at: NOW + 1 },
+        pendingUpgradeSubscriptionId: "sub_fake_upgrade_fatura",
+      });
+    });
+    const { sub } = payCheckout({ dueDate: brazilDay(PERIOD_END - DAY) });
+    await post("SUBSCRIPTION_CREATED", { subscription: { ...sub } });
+    const row = await subOf(s.organizationId);
+    expect(row?.pendingUpgrade?.subscriptionId).toBe("sub_fake_upgrade_fatura");
+    // (A conciliação depois limpa o pendente vencido como órfão; a troca pendente de outra assinatura fica intacta.)
+    const ev = (await t.run((ctx) => ctx.db.query("billingWebhookEvents").collect())).find((e) => e.event === "SUBSCRIPTION_CREATED");
+    expect(ev).toMatchObject({ status: "failed", error: "checkout_orphan: mismatch" });
+    const audits = await t.run((ctx) => ctx.db.query("auditLogs").withIndex("by_organization", (q) => q.eq("organizationId", s.organizationId)).collect());
+    expect(audits.some((a) => a.severity === "high" && /outra troca pendente/.test(a.description ?? ""))).toBe(true);
+  });
+
+  test("cancelamento agendado depois do pedido de upgrade com cartão: o vínculo não age", async () => {
+    const s = await seedPaying({ plan: "essencial" });
+    await as(s).action(api.billing.changePlan, { organizationId: s.organizationId, plan: "profissional", cycle: "monthly" });
+    await t.run(async (ctx) => {
+      const row = await ctx.db.query("orgSubscriptions").withIndex("by_organization", (q) => q.eq("organizationId", s.organizationId)).first();
+      await ctx.db.patch(row!._id, { cancelAt: PERIOD_END });
+    });
+    const { sub } = payCheckout({ dueDate: "2026-12-07" });
+    await post("SUBSCRIPTION_CREATED", { subscription: { ...sub } });
+    expect((await subOf(s.organizationId))?.pendingUpgrade).toBeUndefined();
+  });
+
+  test("reembolso com o checkout aberto JÁ pago: recusa (aguarde) e não estorna nada", async () => {
+    const s = await seedPaying();
+    await t.run(async (ctx) => {
+      const inv = await ctx.db.query("billingInvoices").withIndex("by_organization_and_due_date", (q) => q.eq("organizationId", s.organizationId)).first();
+      await ctx.db.patch(inv!._id, { paidAt: NOW - 2 * DAY });
+    });
+    await as(s).action(api.billing.startPaymentMethodSwitch, { organizationId: s.organizationId, to: "card" });
+    payCheckout({ dueDate: brazilDay(PERIOD_END - DAY) });
+    vi.setSystemTime(NOW + 61_000);
+    await expect(as(s).action(api.billing.requestRefund, { organizationId: s.organizationId })).rejects.toThrow(/sendo processado/);
+    expect(asaas.calls.some((c) => c.path.endsWith("/refund"))).toBe(false);
+    expect((await subOf(s.organizationId))?.refundedAt).toBeUndefined();
+  });
+
+  test("org quiet com cartão: upgrade e reativação também recusam (nenhum checkout)", async () => {
+    const s = await seedPaying({ plan: "essencial", b: { quiet: true } });
+    await expect(as(s).action(api.billing.changePlan, { organizationId: s.organizationId, plan: "profissional", cycle: "monthly" })).rejects.toThrow(/fale com a gente/);
+    const r = await seedPaying({ b: { quiet: true }, sub: { cancelAt: PERIOD_END } });
+    await t.run(async (ctx) => {
+      const row = await ctx.db.query("orgSubscriptions").withIndex("by_organization", (q) => q.eq("organizationId", r.organizationId)).first();
+      await ctx.db.patch(row!._id, { providerSubscriptionId: undefined, lastProviderSubscriptionId: r.old.id });
+    });
+    await expect(as(r).action(api.billing.reactivateSubscription, { organizationId: r.organizationId })).rejects.toThrow(/fale com a gente/);
+    expect(asaas.checkouts).toHaveLength(0);
+  });
+
+  test("upgrade por fatura grava o espelho indexado do pendingUpgrade", async () => {
+    const s = await seedPaying({ method: "invoice", plan: "essencial" });
+    await as(s).action(api.billing.changePlan, { organizationId: s.organizationId, plan: "profissional", cycle: "monthly" });
+    const row = await subOf(s.organizationId);
+    expect(row?.pendingUpgradeSubscriptionId).toBe(row?.pendingUpgrade?.subscriptionId);
+    expect(row?.pendingUpgradeSubscriptionId).toBeDefined();
   });
 });
 
