@@ -514,7 +514,7 @@ export function emptyListMessage(input: {
   stageId?: string | null;
   ai?: InboxAiFilter | null;
   relation?: RelationFilter | null;
-}): { text: string; chooseGroups: boolean; hint?: string } {
+}): { text: string; chooseGroups: boolean; hint?: string; isDefault?: boolean } {
   const { kind, showArchived, queueFilterActive, labelId, unreadOnly, mine, stageId, ai, relation } = input;
   if (kind === "group") {
     return showArchived
@@ -546,7 +546,7 @@ export function emptyListMessage(input: {
   if (unreadOnly) return { text: "Nenhuma conversa não lida", chooseGroups: false };
   if (showArchived) return { text: "Nenhuma conversa arquivada", chooseGroups: false };
   if (labelId) return { text: "Nenhuma conversa com essa etiqueta", chooseGroups: false };
-  return { text: VOCAB.conversations.empty.title, chooseGroups: false };
+  return { text: VOCAB.conversations.empty.title, chooseGroups: false, isDefault: true };
 }
 
 /** Id de documento do Convex (32 caracteres minúsculos/dígitos): barra lixo da URL antes de virar arg. */

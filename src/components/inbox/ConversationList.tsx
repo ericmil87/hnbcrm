@@ -449,7 +449,7 @@ export function ConversationList({
   });
   // Carteira por responsável: só troca o vazio genérico (sem filtro nenhum), nunca o de um filtro.
   const noOwnedNumberEmpty =
-    !!filters.noOwnedNumber && !empty.chooseGroups && !empty.hint && empty.text === VOCAB.conversations.empty.title;
+    !!filters.noOwnedNumber && !empty.chooseGroups && !empty.hint && !!empty.isDefault;
   // "IA desligada" só aparece em org que usa IA (ver `listShowsAi`).
   const showAi = listShowsAi(conversations, !!filters.ai?.value);
   const searchMonthRow = search.active && (
@@ -641,7 +641,7 @@ export function ConversationList({
                 size="sm"
                 title={empty.text}
                 description={
-                  empty.hint ?? (empty.text === VOCAB.conversations.empty.title ? VOCAB.conversations.empty.hint : undefined)
+                  empty.hint ?? (empty.isDefault ? VOCAB.conversations.empty.hint : undefined)
                 }
                 action={empty.chooseGroups ? { label: "Escolher grupos", onClick: onChooseGroups } : undefined}
               />

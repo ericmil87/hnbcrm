@@ -469,9 +469,16 @@ export const internalRunCopilotReadTool = internalQuery({
       threadId: args.threadId,
     });
     if ("error" in raw) return raw;
-    return projectToolResult(spec, raw);
+    const projected = projectToolResult(spec, raw);
+    // Carteira por responsável: o modelo não vê o filtro, então um "2 leads" soaria como a org inteira.
+    // Só para o restrito (quem vê tudo recebe o resultado byte a byte igual).
+    return memberScope.all ? projected : { ...projected, escopo: COPILOT_SCOPE_NOTE };
   },
 });
+
+/** Aviso anexado (campo `escopo`) a todo resultado de leitura do Copiloto para o membro restrito. */
+export const COPILOT_SCOPE_NOTE =
+  "Todos os números e listas deste resultado cobrem apenas a carteira do usuário (os atendimentos, leads, contatos e tarefas dele), não a organização inteira. Ao resumir, diga \"na sua carteira\" e nunca \"na organização\".";
 
 type ReadCtx = QueryCtx;
 

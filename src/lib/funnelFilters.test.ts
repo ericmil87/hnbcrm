@@ -67,6 +67,7 @@ describe("parseFunnelFilters", () => {
       temp: "hot",
       priority: "urgent",
       unit: "none",
+      numero: "all",
     });
   });
 
@@ -258,5 +259,27 @@ describe("normalizeFunnelFilters", () => {
 
   it("lista não carregada não invalida", () => {
     expect(normalizeFunnelFilters(f, {})).toBe(f);
+  });
+});
+
+describe("filtro por número (?numero=)", () => {
+  it("lê, grava e limpa da URL", () => {
+    expect(parseFunnelFilters("numero=n1").numero).toBe("n1");
+    expect(parseFunnelFilters("").numero).toBe("all");
+    expect(writeFunnelFilters(new URLSearchParams(), { numero: "n1" }).get("numero")).toBe("n1");
+    expect(writeFunnelFilters(new URLSearchParams("numero=n1"), { numero: "all" }).has("numero")).toBe(false);
+  });
+  it("número que não existe mais vira todos; lista não carregada não invalida", () => {
+    const f = { ...DEFAULT_FUNNEL_FILTERS, numero: "n1" };
+    expect(normalizeFunnelFilters(f, { numberIds: ["n2"] }).numero).toBe("all");
+    expect(normalizeFunnelFilters(f, { numberIds: [] }).numero).toBe("all");
+    expect(normalizeFunnelFilters(f, { numberIds: ["n1"] })).toBe(f);
+    expect(normalizeFunnelFilters(f, {})).toBe(f);
+  });
+  it("conta como filtro; na folha só quando disponível", () => {
+    const f = { ...DEFAULT_FUNNEL_FILTERS, numero: "n1" };
+    expect(activeFilterCount(f)).toBe(1);
+    expect(sheetFilterCount(f, false)).toBe(0);
+    expect(sheetFilterCount(f, false, true)).toBe(1);
   });
 });

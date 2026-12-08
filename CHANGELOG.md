@@ -4,6 +4,8 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 
 ## [Unreleased]
 
+## [0.83.0] - 2026-12-08
+
 ### Carteira por responsável (base)
 
 - **Preparação do módulo "Carteira por responsável".** Cada número conectado passa a poder ter responsáveis (até 5 pessoas). Com o módulo ligado, quem tem o papel de atendente só vê as conversas dos números de que é responsável, as conversas atribuídas a ele e as de leads atribuídos a ele: lista, busca, contadores de não lidas, mensagens, anexos, grupos e publicações programadas em grupo. Administradores e gerentes continuam vendo tudo. O módulo vem desligado e nada muda para as contas que não o ligarem; a tela para ligar e para escolher os responsáveis chega numa próxima etapa.
@@ -15,7 +17,15 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 - **Captura de leads do site não muda.** Formulários e integrações que criam leads continuam funcionando com a chave de qualquer membro: o lead sempre entra.
 - **Corrigido: avatar de membro.** Trocar a foto de um membro não aceita mais um arquivo de outra conta nem apaga um arquivo que não seja a foto anterior.
 - **Onde ligar.** Em Configurações › Números conectados há o novo cartão "Carteira por responsável". Ligar pede confirmação, porque muda o que cada atendente vê. Em cada número (WhatsApp, Instagram e Messenger) aparece "Responsáveis", onde o administrador escolhe até 5 pessoas. Número sem responsável mostra um aviso: com o módulo ligado, só administradores e gerentes veem as conversas dele.
-- **Filtro por número na lista de conversas.** Administradores e gerentes veem, no filtro por conta, o nome dos responsáveis de cada número. O atendente que ainda não é responsável por nenhum número vê a mensagem "Você ainda não é responsável por nenhum número" em vez de uma lista vazia sem explicação.
+- **Filtro por número na lista de conversas.** Administradores e gerentes veem, no filtro por conta, o nome dos responsáveis de cada número. O atendente que ainda não é responsável por nenhum número vê um aviso próprio em vez de uma lista vazia sem explicação.
+- **Filtro por número no funil.** Com o módulo ligado, administradores e gerentes ganham no funil o filtro "Número", com o nome dos responsáveis ao lado de cada um: dá para ver a carteira de um atendente de cada vez. Os contadores dos funis acompanham o filtro.
+- **O Copiloto fala "na sua carteira".** Para o atendente com a carteira ligada, os totais que o Copiloto informa são os da carteira dele, e agora ele diz isso em vez de "na organização".
+- **Aviso do atendente sem número.** O texto passou a ser "Nenhum número ativo na sua carteira", que também vale para quem só é responsável por um número desativado.
+
+### Segurança
+
+- **Corrigido: histórico de alterações só para quem tem a permissão.** O Histórico de alterações e o quadro de atividade recente do painel liam o histórico da conta para qualquer membro. Agora só quem tem a permissão de ver o histórico (administradores e gerentes, por padrão) recebe os registros; para os demais, o quadro do painel deixa de aparecer. Vale para todas as contas, com ou sem a Carteira por responsável.
+- **Histórico diz qual módulo mudou.** Ao ligar ou desligar um módulo, o histórico de alterações mostra o módulo e o estado novo (por exemplo, "Carteira por responsável: ligado") em vez da lista de todos os módulos.
 
 ### Atendente IA: modo "Só classificar"
 

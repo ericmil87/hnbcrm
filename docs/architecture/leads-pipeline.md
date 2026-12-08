@@ -56,5 +56,7 @@ Toda conversa 1:1 precisa de lead, então o contato marcado como não-cliente MA
 
 ## Carteira por responsável: lead por número (12/2026)
 
+Filtro do funil por número: `getLeads`/`getLeadCountsByBoard` com `channelConfigId` opcional (detalhes e limites em `security.md`).
+
 Com o módulo `memberScope` ligado, o lead carrega o número por onde o cliente fala (`leads.channelConfigId`, escrito só por `convex/lib/leadChannel.ts`) e o mesmo contato pode ter um lead por número. O funil do membro restrito sai de `listScopedLeads` (índice `by_organization_and_channel_config_and_board_and_archived` + os atribuídos a ele); contadores e painéis usam o mesmo conjunto. `leads.assignedTo` continua sendo só o interruptor da IA. Detalhes e limites: `security.md` → "Carteira por responsável".
 

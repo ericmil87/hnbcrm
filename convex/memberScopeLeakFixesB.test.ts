@@ -9,6 +9,7 @@ import { convexTest } from "convex-test";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import schema from "./schema";
+import { resolvePermissions } from "./lib/permissions";
 import { insertFileRow } from "./lib/storageUsage";
 import { MARK, seedMatrix, asMember, cancelPendingJobs, type Seed, type T } from "./lib/memberScopeMatrix.test-helper";
 
@@ -339,8 +340,13 @@ test("auditoria: o restrito recebe a página vazia; admin e módulo desligado ve
   expect(J(await t.query(internal.auditLogs.internalGetAuditLogs, { organizationId: s.organizationId } as never))).toContain("AUDIT-SEGREDO-DO-A");
 });
 
-test("auditoria: módulo desligado, o agent vê o log como antes", async () => {
+test("auditoria: módulo desligado, o agent só vê o log com auditLogs:view (sem a permissão, página vazia)", async () => {
   const { s } = await setup({ moduleOn: false });
+  expect(await asMember(t, s.B).query(api.auditLogs.getAuditLogs, { organizationId: s.organizationId } as never)).toEqual({ logs: [], nextCursor: null, hasMore: false });
+  await t.run(async (ctx) => {
+    const m = await ctx.db.get(s.B.memberId);
+    await ctx.db.patch(s.B.memberId, { permissions: { ...resolvePermissions(m!.role, m!.permissions), auditLogs: "view" } as never });
+  });
   expect(J(await asMember(t, s.B).query(api.auditLogs.getAuditLogs, { organizationId: s.organizationId } as never))).toContain("AUDIT-SEGREDO-DO-A");
 });
 

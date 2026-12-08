@@ -25,11 +25,19 @@ import type { AppOutletContext } from "@/components/layout/AuthLayout";
 import { usePageTitle } from "@/hooks/usePageTitle";
 import { usePermissions } from "@/hooks/usePermissions";
 import { useOrgModules } from "@/hooks/useOrgModules";
+import { useInboxChannelAccounts } from "@/hooks/useInboxChannelAccounts";
+import { useChannelOwnerNames } from "@/hooks/useChannelOwnerNames";
 import { useFunnelUrlState } from "@/hooks/useFunnelUrlState";
 import { useFunnelCardPrefs } from "@/hooks/useFunnelCardPrefs";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { planMove } from "@/lib/funnelMove";
 import { VOCAB } from "@/lib/vocab";
+import {
+  funnelNumberArgs,
+  funnelNumberForQuery,
+  funnelNumberOptions,
+  showFunnelNumberFilter,
+} from "@/lib/memberScopeUi";
 import { assignableMembers } from "@/lib/teamMembers";
 import { defaultSortOrder, filterLeads, normalizeFunnelFilters, sortLeads, type SortOrder } from "@/lib/funnelFilters";
 import { cn } from "@/lib/utils";
@@ -66,7 +74,7 @@ const collisionDetectionStrategy: CollisionDetection = (args) => {
 export function FunnelPage() {
   usePageTitle(VOCAB.funnel.title);
   const { organizationId } = useOutletContext<AppOutletContext>();
-  const { can } = usePermissions(organizationId);
+  const { can, role } = usePermissions(organizationId);
   const canDeleteLeads = can("leads", "full");
 
   const boards = useQuery(api.boards.getBoards, { organizationId });
@@ -102,14 +110,42 @@ export function FunnelPage() {
 
   const teamMembers = useQuery(api.teamMembers.getTeamMembers, { organizationId });
 
-  // Id de responsável/unidade que não existe mais na org vale como "todos".
+  // Carteira por responsável: o filtro "Número" só existe com o módulo ligado para quem vê a org
+  // inteira. Fora disso nada é assinado e o Funil consulta exatamente como antes.
+  const showNumberFilter = showFunnelNumberFilter({
+    moduleOn: orgModules.memberScope,
+    role,
+    canViewSettings: can("settings", "view"),
+  });
+  const { accounts: numberAccounts, isLoading: numberAccountsLoading } = useInboxChannelAccounts(
+    showNumberFilter ? organizationId : null
+  );
+  const ownerNames = useChannelOwnerNames(organizationId, showNumberFilter, showNumberFilter);
+  const numberOptions = useMemo(
+    () => (showNumberFilter ? funnelNumberOptions(numberAccounts, ownerNames) : null),
+    [showNumberFilter, numberAccounts, ownerNames]
+  );
+
+  // Id de responsável/unidade/número que não existe mais na org vale como "todos".
   const filters = useMemo(
     () =>
       normalizeFunnelFilters(urlFilters, {
         memberIds: teamMembers?.map((m) => m._id),
         unitIds: orgModules.units ? units?.map((u) => u._id) : undefined,
+        numberIds: !showNumberFilter
+          ? []
+          : numberAccountsLoading
+            ? undefined
+            : numberAccounts.map((a) => a._id),
       }),
-    [urlFilters, teamMembers, units, orgModules.units]
+    [urlFilters, teamMembers, units, orgModules.units, showNumberFilter, numberAccounts, numberAccountsLoading]
+  );
+  // Só leva `channelConfigId` com um número escolhido: sem filtro a chave do cache é a de sempre.
+  const numberArgs = useMemo(
+    () => funnelNumberArgs<Id<"channelConfigs">>(
+        funnelNumberForQuery(showNumberFilter, numberAccountsLoading, filters.numero)
+      ),
+    [showNumberFilter, numberAccountsLoading, filters.numero]
   );
 
   const bulk = useFunnelBulkActions(organizationId, showArchived);
@@ -120,7 +156,7 @@ export function FunnelPage() {
     [allBoards]
   );
   // Contador leve por board (só leads ativos, teto de 500) para o seletor.
-  const leadCounts = useQuery(api.boards.getLeadCountsByBoard, { organizationId });
+  const leadCounts = useQuery(api.boards.getLeadCountsByBoard, { organizationId, ...numberArgs });
   const leadCountByBoard = useMemo(
     () =>
       new Map(
@@ -132,17 +168,16 @@ export function FunnelPage() {
     api.boards.getStages,
     selectedBoardId ? { boardId: selectedBoardId } : "skip"
   );
-  const leads = useQuery(
-    api.leads.getLeads,
-    selectedBoardId
-      ? { organizationId, boardId: selectedBoardId, archivedOnly: showArchived }
-      : "skip"
-  );
+  // Mesmos args na assinatura e no optimistic update (senão o arrastar não acha a query).
+  const leadsQueryArgs = selectedBoardId
+    ? { organizationId, boardId: selectedBoardId, archivedOnly: showArchived, ...numberArgs }
+    : null;
+  const leads = useQuery(api.leads.getLeads, leadsQueryArgs ?? "skip");
 
   const moveLeadToStage = useMutation(api.leads.moveLeadToStage).withOptimisticUpdate(
     (localStore, args) => {
-      if (!selectedBoardId) return;
-      const queryArgs = { organizationId, boardId: selectedBoardId, archivedOnly: showArchived };
+      if (!leadsQueryArgs) return;
+      const queryArgs = leadsQueryArgs;
       const existing = localStore.getQuery(api.leads.getLeads, queryArgs);
       if (!existing) return;
       localStore.setQuery(
@@ -365,6 +400,7 @@ export function FunnelPage() {
           onCardPrefsChange={setCardPrefs}
           teamMembers={teamMembers}
           units={orgModules.units ? (units ?? null) : null}
+          numberOptions={numberOptions}
           showArchived={showArchived}
           onToggleArchived={() => {
             setShowArchived((v) => !v);

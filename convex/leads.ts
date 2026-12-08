@@ -39,6 +39,8 @@ import {
   canSeeContactId,
   assertLeadAccess,
   listScopedLeads,
+  canFilterByChannel,
+  listLeadsOfChannel,
   CONTACT_NOT_FOUND,
   LEAD_NOT_FOUND,
 } from "./lib/memberScopeDb";
@@ -78,12 +80,37 @@ export const getLeads = query({
     assignedTo: v.optional(v.id("teamMembers")),
     limit: v.optional(v.number()),
     archivedOnly: v.optional(v.boolean()),
+    // Funil de UM número (carteira de um responsável). Ausente = comportamento de sempre.
+    channelConfigId: v.optional(v.id("channelConfigs")),
   },
   returns: v.any(),
   handler: async (ctx, args) => {
     const me = await requireAuth(ctx, args.organizationId);
     // Carteira por responsável: admin/gerente/IA e org com o módulo desligado = `all` (nada muda).
     const scope = await loadMemberScope(ctx, me);
+    if (args.channelConfigId) {
+      // Número de outra org / inexistente / que o restrito não possui = lista vazia (sem erro).
+      if (!(await canFilterByChannel(ctx, scope, args.organizationId, args.channelConfigId))) return [];
+      const limit = Math.max(1, Math.floor(args.limit ?? 200) || 200);
+      const narrowing = !!args.stageId || !!args.assignedTo;
+      // Etapa/responsável não estão no índice: estreitam em memória um range lido por inteiro até
+      // `SCOPED_GET_LEADS_MAX` (nunca sobre um `take(limit)` menor que o range).
+      // Teto de leitura igual para todos neste caminho (argumento novo: nunca um `take` sem limite).
+      const readLimit = narrowing ? SCOPED_GET_LEADS_MAX : Math.min(limit, SCOPED_GET_LEADS_MAX);
+      const rows = await listLeadsOfChannel(ctx, {
+        organizationId: args.organizationId,
+        channelConfigId: args.channelConfigId,
+        boardId: args.boardId,
+        archived: args.archivedOnly === true,
+        limit: readLimit,
+      });
+      const outLimit = scope.all ? limit : Math.min(limit, SCOPED_GET_LEADS_MAX);
+      const picked = rows
+        .filter((l) => (!args.stageId || l.stageId === args.stageId) && (!args.assignedTo || l.assignedTo === args.assignedTo))
+        .slice(0, outLimit)
+        .reverse();
+      return await withLeadRelations(ctx, picked);
+    }
     if (!scope.all) {
       // Membro restrito: as linhas saem SÓ dos índices dele (números de que é responsável + leads
       // atribuídos a ele); etapa/responsável filtram em memória sobre esse conjunto.
