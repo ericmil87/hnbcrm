@@ -1277,13 +1277,13 @@ export async function resolveConflictCore(
       if (at < 0) fail("Esse agendamento não está sem recurso.");
       finalIds = ids.map((id, i) => (i === at ? act.resourceIds[0] : id));
     } else fail("Informe o recurso que substitui o que saiu (ou a lista completa de recursos).");
-    const result = await changeResourceCore(ctx, { appointment, actor: args.actor, resourceIds: finalIds, force: act.force, now: args.now });
+    const result = await changeResourceCore(ctx, { appointment, actor: args.actor, resourceIds: finalIds, force: act.force, now: args.now, professionalNotice: false });
     if (!result.ok) return result;
   } else if (act.type === "reschedule") {
-    const result = await rescheduleAppointmentCore(ctx, { appointment, actor: args.actor, startTime: act.startTime, resourceIds: act.resourceIds, force: act.force, allowResourceFallback: act.allowResourceFallback, now: args.now });
+    const result = await rescheduleAppointmentCore(ctx, { appointment, actor: args.actor, startTime: act.startTime, resourceIds: act.resourceIds, force: act.force, allowResourceFallback: act.allowResourceFallback, now: args.now, professionalNotice: false });
     if (!result.ok) return result;
   } else if (act.type === "cancel") {
-    await cancelAppointmentCore(ctx, { appointment, actor: args.actor, byClass: "staff", reason: act.reason, now: args.now });
+    await cancelAppointmentCore(ctx, { appointment, actor: args.actor, byClass: "staff", reason: act.reason, now: args.now, professionalNotice: false });
   } else {
     // Decisão do operador: segue ativo SEM alocação (não ocupa capacidade); a grade marca "sem sala/profissional definido".
     await settleManualConflictCore(ctx, { appointmentId: appointment._id, organizationId: appointment.organizationId, now: args.now });

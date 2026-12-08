@@ -421,6 +421,22 @@ describe("criar sozinho (§8.1)", () => {
     expect((await onlyRow(s)).decision).toBe("created");
   });
 
+  test("só um pedido VENCIDO pelo prazo no arquivo + \"remarcou\"/\"cancelou\" do humano: ignorado (sem_agendamento), nenhuma sugestão", async () => {
+    const s = await seedOrg({ ai: true, mode: "auto" });
+    const llm = stubLlm(GOOD);
+    const dead = await seedHoldExpired(s);
+    await humanOnPhone(s, "Remarcado para terça 14h");
+    await humanOnPhone(s, "Cancelei sua consulta de segunda");
+    await drain();
+    const rows = await interpretations(s);
+    expect(rows.map((r) => r.act).sort()).toEqual(["cancelou", "remarcou"]);
+    expect(rows.every((r) => r.decision === "ignored" && r.reason === "sem_agendamento")).toBe(true);
+    expect(await notificationsOf(s, "appointment_suggestion")).toHaveLength(0);
+    expect(llmCalls(llm)).toHaveLength(0);
+    // O pedido vencido segue como estava: nada foi aplicado nele.
+    expect((await appointments(s)).find((x) => x._id === dead)).toMatchObject({ status: "pending_approval", needsAttention: { code: "proposal_expired" } });
+  });
+
   test("aceitar a sugestão com um pendente vencido no mesmo horário marca um novo", async () => {
     const s = await seedOrg({ ai: false, mode: "auto" });
     const dead = await seedHoldExpired(s);

@@ -86,6 +86,20 @@ describe("paridade tipo → template", () => {
   });
 });
 
+describe("aviso ao profissional (appointment_changed_by_other)", () => {
+  test("o botão \"Abrir no CRM\" leva ao agendamento, ou à Agenda no dia quando o horário saiu da agenda dele", () => {
+    const urlOf = (data: Record<string, unknown>) => {
+      const card = buildNotificationCard({
+        notification: { _id: "n1", type: "appointment_changed_by_other", title: "t", createdAt: NOW, data } as never,
+        context: ctx({ lead: undefined, conversation: undefined }),
+      });
+      return JSON.stringify(card.keyboard);
+    };
+    expect(urlOf({ appointmentId: "A1", localDate: "2026-06-15", change: "booked" })).toContain("https://app.example.test/app/calendario?appt=A1");
+    expect(urlOf({ appointmentId: "A1", localDate: "2026-06-15", change: "cancelled" })).toContain("https://app.example.test/app/calendario?data=2026-06-15");
+  });
+});
+
 describe("goldens (§4)", () => {
   test("4.2 repasse em modo completo", () => {
     const card = buildNotificationCard({ notification: handoffN, context: ctx() });
