@@ -5,23 +5,50 @@
  * Docs: docs/architecture/agenda.md ("Aviso ao cliente quando a equipe muda o horário").
  */
 import { v } from "convex/values";
+import { internal } from "./_generated/api";
 import { internalMutation, query } from "./_generated/server";
 import {
   buildCustomerNoticeText,
+  CUSTOMER_NOTICE_CONTACT_DETAIL_REASONS,
   CUSTOMER_NOTICE_REASON_LABEL,
   customerNoticeEventValidator,
   customerNoticeSkipReasonValidator,
 } from "./lib/schedCustomerNotice";
-import { deliverCustomerNoticeCore, eventForAction, planCustomerNotice } from "./lib/schedCustomerNoticeOps";
+import { customerAlreadyNotifiedFor, deliverCustomerNoticeCore, eventForAction, planCustomerNotice } from "./lib/schedCustomerNoticeOps";
+import { skipNoticeRow } from "./lib/schedCustomerNoticeQueue";
 import { canSeeAppointment, isSchedulingOn, personResourceIdsOf, resolveAgendaReader } from "./lib/schedRead";
 import { addLocalDays, assertValidTimezone, atLocalMinutes, localDateOf } from "./lib/schedTime";
 
-/** Envio agendado pelo ato (`enqueueAgendaCustomerMessage`). Idempotente: só a linha `pending` envia. */
+/**
+ * Envio agendado pelo ato (`enqueueAgendaCustomerMessage`). Idempotente: só a linha `pending` envia. O envio roda numa
+ * SUBTRANSAÇÃO (`internalDeliverAttempt`): se ela lançar (fuso inválido, dado quebrado), as escritas parciais dela
+ * desfazem e a linha vai a `skipped`/`error` aqui, nunca fica "sai em instantes" para sempre.
+ */
 export const internalDeliver = internalMutation({
   args: { noticeId: v.id("schedCustomerNotices") },
   returns: v.union(v.literal("sent"), v.literal("skipped"), v.literal("noop")),
-  handler: async (ctx, args) => {
-    return await deliverCustomerNoticeCore(ctx, args.noticeId, Date.now());
+  handler: async (ctx, args): Promise<"sent" | "skipped" | "noop"> => {
+    const now = Date.now();
+    try {
+      const outcome: "sent" | "skipped" | "noop" = await ctx.runMutation(internal.schedulingCustomerNotices.internalDeliverAttempt, { noticeId: args.noticeId, now });
+      return outcome;
+    } catch (e) {
+      // Só o TIPO do erro vai ao log (a mensagem pode ter dado pessoal).
+      console.warn("[schedCustomerNotice] envio falhou:", e instanceof Error ? e.name : typeof e);
+      const row = await ctx.db.get(args.noticeId);
+      if (!row || row.status !== "pending") return "noop";
+      await skipNoticeRow(ctx, row, "error", now);
+      return "skipped";
+    }
+  },
+});
+
+/** Uma tentativa de envio (subtransação de `internalDeliver`). */
+export const internalDeliverAttempt = internalMutation({
+  args: { noticeId: v.id("schedCustomerNotices"), now: v.number() },
+  returns: v.union(v.literal("sent"), v.literal("skipped"), v.literal("noop")),
+  handler: async (ctx, args): Promise<"sent" | "skipped" | "noop"> => {
+    return await deliverCustomerNoticeCore(ctx, args.noticeId, args.now);
   },
 });
 
@@ -128,10 +155,40 @@ export const listForAppointment = query({
       .map((r) => ({
         event: r.event,
         status: r.status,
-        ...(r.reason ? { reason: r.reason, reasonLabel: CUSTOMER_NOTICE_REASON_LABEL[r.reason] } : {}),
+        // Abaixo de `view_all`, motivo que expõe algo do CONTATO (tipo, opt-out, número) vira "não avisado" genérico.
+        ...(r.reason
+          ? !reader.seesAll && CUSTOMER_NOTICE_CONTACT_DETAIL_REASONS.has(r.reason)
+            ? { reasonLabel: "não foi possível avisar o cliente" }
+            : { reason: r.reason, reasonLabel: CUSTOMER_NOTICE_REASON_LABEL[r.reason] }
+          : {}),
         ...(r.channel ? { channel: r.channel } : {}),
         createdAt: r.createdAt,
         ...(r.decidedAt !== undefined ? { decidedAt: r.decidedAt } : {}),
       }));
+  },
+});
+
+export const customerAlreadyNotifiedValidator = v.object({
+  event: customerNoticeEventValidator,
+  sentAt: v.number(),
+  conversationId: v.optional(v.id("conversations")),
+});
+
+/**
+ * Contrato da prévia do DESFAZER (tela; o Copiloto usa o mesmo `customerAlreadyNotifiedFor`): o cliente já recebeu o aviso
+ * do ato que o desfazer desfaria? O desfazer NUNCA avisa sozinho; com `customerAlreadyNotified`, a tela diz "O cliente já
+ * recebeu o aviso de <evento>. Combine com ele pela conversa." `null` sem `agenda: edit`/módulo/visão; `{}` = não avisado.
+ */
+export const getUndoNoticeState = query({
+  args: { organizationId: v.id("organizations"), appointmentId: v.id("schedAppointments") },
+  returns: v.union(v.null(), v.object({ customerAlreadyNotified: v.optional(customerAlreadyNotifiedValidator) })),
+  handler: async (ctx, args) => {
+    const reader = await resolveAgendaReader(ctx, args.organizationId, "edit");
+    if (!reader || !(await isSchedulingOn(ctx, args.organizationId))) return null;
+    const a = await ctx.db.get(args.appointmentId);
+    if (!a || a.organizationId !== args.organizationId) return null;
+    if (!canSeeAppointment(reader, a, await personResourceIdsOf(ctx, reader.member._id))) return null;
+    const notified = await customerAlreadyNotifiedFor(ctx, a);
+    return notified ? { customerAlreadyNotified: notified } : {};
   },
 });

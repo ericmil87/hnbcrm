@@ -47,6 +47,7 @@ import {
   type AppointmentDoc,
   bookAppointmentCore,
   cancelAppointmentCore,
+  isExpiredProposalRow,
   loadAppointmentOfOrg,
   rescheduleAppointmentCore,
   setAppointmentStatusCore,
@@ -722,7 +723,7 @@ async function planInterpretation(
   const contactId = c.contact?._id;
 
   if (p.act === "remarcou" || p.act === "cancelou") {
-    const actives = await readContactAppointmentsFrom(ctx, c.org._id, contactId, c.now, BOOKED, 20);
+    const actives = (await readContactAppointmentsFrom(ctx, c.org._id, contactId, c.now, BOOKED, 20)).filter((a) => !isExpiredProposalRow(a));
     if (actives.length === 0) return ignored("sem_agendamento");
     const target = actives.length === 1 ? actives[0] : undefined;
     return {
@@ -757,7 +758,7 @@ async function planInterpretation(
 
   // Pedidos pendentes de aprovação do contato (da IA ou do link). Aprovar pela mensagem SÓ com dia E hora da própria mensagem
   // iguais aos do pendente (modo auto, IA concordando). Sem dia/hora, ou em outro horário: sugestão, nunca ato.
-  const pendings = (await readContactAppointmentsFrom(ctx, c.org._id, contactId, c.now, ["pending_approval"], 20)).filter((a) => a.rescheduleOfId === undefined);
+  const pendings = (await readContactAppointmentsFrom(ctx, c.org._id, contactId, c.now, ["pending_approval"], 20)).filter((a) => a.rescheduleOfId === undefined && !isExpiredProposalRow(a));
   if (pendings.length > 0) {
     const pendParsed = (a: (typeof pendings)[number]): Parsed => ({ localDate: localDateOf(a.startTime, c.tz), timeMin: localMinutesOf(a.startTime, c.tz), serviceId: a.serviceId });
     const explicitBoth = p.fromMessage.localDate !== undefined && p.fromMessage.timeMin !== undefined;
@@ -1174,7 +1175,9 @@ export async function acceptSuggestionCore(
     (e.localDate !== undefined && e.localDate !== parsed.localDate) ||
     (e.timeMin !== undefined && e.timeMin !== parsed.timeMin) ||
     (e.serviceId !== undefined && e.serviceId !== parsed.serviceId) ||
-    (e.appointmentId !== undefined && e.appointmentId !== row.appointmentId);
+    // Escolher o agendamento quando a interpretação não achou um (`row.appointmentId` ausente) não é "edição": a equipe
+    // só apontou qual horário do cliente; o que foi dito no chat continua valendo (item 8: não avisa em dobro).
+    (e.appointmentId !== undefined && row.appointmentId !== undefined && e.appointmentId !== row.appointmentId);
 
   let appointmentId: AppointmentDoc["_id"] | undefined;
   if (row.act === "cancelou" || row.act === "remarcou") {
@@ -1200,7 +1203,7 @@ export async function acceptSuggestionCore(
     if (!service || service.organizationId !== args.organizationId || !service.active) throw new ConvexError("Serviço não encontrado");
     const startTime = atLocalMinutes(localDate, timeMin, tz);
     // Já existe um pendente de aprovação desse contato nesse horário: a confirmação do humano o aprova.
-    const pend = (await readContactAppointmentsFrom(ctx, args.organizationId, contact?._id, startTime, ["pending_approval"], 10)).find((a) => a.startTime === startTime && a.rescheduleOfId === undefined);
+    const pend = (await readContactAppointmentsFrom(ctx, args.organizationId, contact?._id, startTime, ["pending_approval"], 10)).find((a) => a.startTime === startTime && a.rescheduleOfId === undefined && !isExpiredProposalRow(a));
     if (pend) {
       await setAppointmentStatusCore(ctx, { appointment: pend, actor, to: "scheduled", now: args.now });
       appointmentId = pend._id;
@@ -1227,7 +1230,7 @@ export async function acceptSuggestionCore(
   }
   // Item 8: a sugestão nasceu da mensagem em que a pessoa da equipe JÁ disse o horário ao cliente: o aviso automático seria
   // repetido. Editada (outro dia/hora/serviço/agendamento) = o cliente não sabe do novo, segue a configuração da org.
-  if (!edited) await suppressCustomerNoticesOfAct(ctx, { organizationId: args.organizationId, actAt: args.now, reason: "already_told_in_chat" });
+  if (!edited) await suppressCustomerNoticesOfAct(ctx, { reason: "already_told_in_chat", now: args.now });
   await ctx.db.patch(row._id, compact({ status: "accepted" as const, outcome: edited ? ("edited" as const) : ("accepted" as const), appointmentId, answeredBy: args.member._id, answeredAt: args.now }));
   await auditInterpretation(ctx, row, args.member, { description: "Aceitou a sugestão de marcar horário", metadata: { accepted: true, edited, appointmentId }, now: args.now });
   await resolveRowNotifications(ctx, row, ["appointment_suggestion"], args.member, "interpretation_answered");

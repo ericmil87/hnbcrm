@@ -13,6 +13,7 @@ import {
   type CustomerNoticePlanView,
   type CustomerNoticeRowView,
   type NoticeEvent,
+  type UndoNoticeStateView,
 } from "@/lib/customerNoticeUi";
 import { CustomerNoticeLine } from "./CustomerNoticeLine";
 
@@ -110,8 +111,6 @@ export interface UndoNoticeRequest {
   appointmentId: Id<"schedAppointments">;
   /** Avisos que este "Desfazer" desfaz (`undoNoticeEvents(status)` ou o evento da ação, ex.: remarcação). */
   events: readonly NoticeEvent[];
-  /** Conversa do agendamento: destino do "Abrir conversa" quando o aviso não traz a sua. */
-  conversationId?: string;
   perform: () => Promise<unknown> | void;
 }
 
@@ -130,17 +129,24 @@ export function useUndoNoticeGate(
 
   const request = useCallback(
     async (req: UndoNoticeRequest) => {
+      let state: UndoNoticeStateView | undefined;
       let rows: CustomerNoticeRowView[] | null = null;
-      if (req.events.length > 0) {
+      // Falha na leitura nunca trava o desfazer: segue sem o aviso.
+      try {
+        state = (await convex.query(api.schedulingCustomerNotices.getUndoNoticeState, { organizationId, appointmentId: req.appointmentId })) as UndoNoticeStateView;
+      } catch {
+        state = undefined;
+      }
+      if (!state?.customerAlreadyNotified && req.events.length > 0) {
         try {
           rows = (await convex.query(api.schedulingCustomerNotices.listForAppointment, { organizationId, appointmentId: req.appointmentId })) as CustomerNoticeRowView[];
         } catch {
           rows = null;
         }
       }
-      const warning = undoNoticeWarning(rows, req.events);
+      const warning = undoNoticeWarning(state, rows, req.events);
       if (!warning) return void (await req.perform());
-      const conversationId = warning.kind === "sent" ? (warning.conversationId ?? req.conversationId) : undefined;
+      const conversationId = warning.kind === "sent" ? warning.conversationId : undefined;
       if (mode === "toast") {
         toast.warning(undoNoticeText(warning), {
           duration: 15_000,

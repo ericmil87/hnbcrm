@@ -134,7 +134,7 @@ function DetailBody({
     }
   };
   const doUndo = () =>
-    undoGate.request({ appointmentId, events: undoNoticeEvents(appt.status), conversationId: appt.conversationId, perform: runUndo });
+    undoGate.request({ appointmentId, events: undoNoticeEvents(appt.status), perform: runUndo });
   const undoAction = { label: VOCAB.scheduling.undo, onClick: () => void doUndo() };
   // C1: "Desfazer" do que o sistema marcou/aprovou por uma confirmação no WhatsApp (via própria, 24 h).
   const humanUndo = humanConfirmUndoKind({ ...appt, statusActors: data.statusActors }, now);

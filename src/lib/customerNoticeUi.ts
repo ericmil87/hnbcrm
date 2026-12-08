@@ -26,12 +26,16 @@ export interface CustomerNoticeRowView {
   conversationId?: string;
 }
 
+/** Espelho de `CUSTOMER_NOTICE_EVENT_LABEL` (`convex/lib/schedCustomerNotice.ts`; não importado para não puxar código do servidor): a paridade é testada. */
 export const NOTICE_EVENT_PT: Record<NoticeEvent, string> = {
   rescheduled: "remarcação",
   cancelled: "cancelamento",
-  approved: "aprovação",
-  declined: "recusa",
+  approved: "aprovação do pedido",
+  declined: "recusa do pedido",
 };
+
+/** Retorno de `schedulingCustomerNotices.getUndoNoticeState`: `null` = sem acesso (nada aparece); `{}` = cliente não avisado. */
+export type UndoNoticeStateView = { customerAlreadyNotified?: { event: NoticeEvent; sentAt: number; conversationId?: string } } | null;
 
 /** `undefined` = ainda carregando; `null` = sem plano (sem acesso ou módulo desligado). */
 export type NoticePlanState = "loading" | "hidden" | "unavailable" | "will";
@@ -66,18 +70,26 @@ export interface UndoNoticeWarning {
   conversationId?: string;
 }
 
-/** Aviso mais recente de um dos eventos: `sent` (já recebeu) ou `pending` (ainda não saiu). `skipped` não pede nada. */
-export function undoNoticeWarning(rows: readonly CustomerNoticeRowView[] | null | undefined, events: readonly NoticeEvent[]): UndoNoticeWarning | null {
-  if (!rows || events.length === 0) return null;
+/**
+ * O que dizer antes de desfazer. `sent` vem do servidor (`getUndoNoticeState.customerAlreadyNotified`: ele sabe qual ato o
+ * desfazer desfaria); `pending` (os 10 s, ainda não saiu) vem de `listForAppointment`, no evento compatível.
+ */
+export function undoNoticeWarning(
+  state: UndoNoticeStateView | undefined,
+  rows: readonly CustomerNoticeRowView[] | null | undefined,
+  events: readonly NoticeEvent[]
+): UndoNoticeWarning | null {
+  const sent = state?.customerAlreadyNotified;
+  if (sent) return { kind: "sent", event: sent.event, ...(sent.conversationId ? { conversationId: sent.conversationId } : {}) };
+  if (state === null || !rows || events.length === 0) return null;
   const latest = rows.filter((r) => events.includes(r.event)).sort((a, b) => b.createdAt - a.createdAt)[0];
-  if (!latest || latest.status === "skipped") return null;
-  return { kind: latest.status, event: latest.event, ...(latest.conversationId ? { conversationId: latest.conversationId } : {}) };
+  return latest?.status === "pending" ? { kind: "pending", event: latest.event } : null;
 }
 
 /** Texto do aviso antes de desfazer. */
 export function undoNoticeText(w: UndoNoticeWarning): string {
   return w.kind === "sent"
-    ? `O cliente já recebeu o aviso de ${NOTICE_EVENT_PT[w.event]}. Desfazer não avisa de novo: combine com ele pela conversa.`
+    ? `O cliente já recebeu o aviso de ${NOTICE_EVENT_PT[w.event]}. Combine com ele pela conversa (o desfazer não manda mensagem).`
     : "O aviso ao cliente ainda não saiu e será cancelado.";
 }
 

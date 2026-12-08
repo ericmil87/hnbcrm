@@ -15,6 +15,8 @@ import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import type { SchedActor } from "./schedBookingEffects";
+import type { AppointmentDoc, AppointmentId } from "./schedBookingOps";
+import { normalizeAppointmentId } from "./schedRead";
 import {
   type ActClassification,
   CUSTOMER_NOTICE_DELAY_MS,
@@ -24,11 +26,12 @@ import {
   type CustomerNoticeSkipReason,
   classifyStaffAct,
   customerNoticeDedupeKey,
+  mergeWithPendingNotice,
   resolveCustomerNotices,
 } from "./schedCustomerNotice";
 
 type AppointmentLike = Pick<
-  Doc<"schedAppointments">,
+  AppointmentDoc,
   "_id" | "organizationId" | "status" | "startTime" | "partyKey" | "rescheduleOfId" | "cancelledFromStatus"
 >;
 
@@ -46,7 +49,7 @@ export async function recordCustomerNoticeAudit(
   ctx: MutationCtx,
   args: {
     organizationId: Id<"organizations">;
-    appointmentId: Id<"schedAppointments">;
+    appointmentId: AppointmentId;
     noticeId: Id<"schedCustomerNotices">;
     event: CustomerNoticeEvent;
     sent: boolean;
@@ -86,10 +89,86 @@ export async function recordCustomerNoticeAudit(
 }
 
 /**
+ * Avisos enfileirados NESTA transação (chave = `ctx.db`, um objeto por transação; some com ela). É o que o "Não avisar
+ * desta vez" (`suppressCustomerNoticesOfAct`) marca: os ids devolvidos pelo enqueue, nunca uma busca por relógio.
+ */
+const createdInTransaction = new WeakMap<object, Id<"schedCustomerNotices">[]>();
+
+export function noticesCreatedInThisTransaction(ctx: MutationCtx): readonly Id<"schedCustomerNotices">[] {
+  return createdInTransaction.get(ctx.db) ?? [];
+}
+
+function rememberCreated(ctx: MutationCtx, id: Id<"schedCustomerNotices">): void {
+  const list = createdInTransaction.get(ctx.db);
+  if (list) {
+    if (!list.includes(id)) list.push(id);
+  } else createdInTransaction.set(ctx.db, [id]);
+}
+
+/** Desfecho "não enviado" de uma linha (status final `skipped` + auditoria própria). */
+export async function skipNoticeRow(
+  ctx: MutationCtx,
+  row: Doc<"schedCustomerNotices">,
+  reason: CustomerNoticeSkipReason,
+  now: number,
+  conversationId?: Id<"conversations">
+): Promise<void> {
+  await ctx.db.patch(row._id, { status: "skipped", reason, decidedAt: now, ...(conversationId ? { conversationId } : {}) });
+  await recordCustomerNoticeAudit(ctx, {
+    organizationId: row.organizationId,
+    appointmentId: row.appointmentId,
+    noticeId: row._id,
+    event: row.event,
+    sent: false,
+    reason,
+    ...(conversationId ? { conversationId } : {}),
+    // "Não avisar desta vez" é escolha de quem agiu: a auditoria leva o membro.
+    ...(reason === "skipped_by_actor" && row.actorMemberId ? { actorMemberId: row.actorMemberId } : {}),
+    now,
+  });
+}
+
+/**
+ * Aviso AINDA PENDENTE do mesmo cliente que o novo ato torna velho: o do agendamento antigo (remarcação) ou o do próprio
+ * agendamento/grupo (cancelar logo depois de remarcar ou aprovar). O mais recente vence.
+ */
+async function pendingNoticeToReplace(
+  ctx: MutationCtx,
+  a: AppointmentLike,
+  c: ActClassification,
+  now: number
+): Promise<Doc<"schedCustomerNotices"> | null> {
+  const ids = [a._id as string, ...(c.previousAppointmentId ? [c.previousAppointmentId] : [])];
+  const found: Doc<"schedCustomerNotices">[] = [];
+  for (const raw of ids) {
+    const id = normalizeAppointmentId(ctx.db, raw);
+    if (!id) continue;
+    found.push(...(await ctx.db.query("schedCustomerNotices").withIndex("by_appointment", (q) => q.eq("appointmentId", id)).order("desc").take(5)));
+  }
+  const partyKey = a.partyKey;
+  if (partyKey) {
+    found.push(
+      ...(await ctx.db
+        .query("schedCustomerNotices")
+        .withIndex("by_organization_and_group_key", (q) => q.eq("organizationId", a.organizationId).eq("groupKey", partyKey))
+        .order("desc")
+        .take(5))
+    );
+  }
+  return (
+    found
+      .filter((r) => r.organizationId === a.organizationId && r.status === "pending" && r.createdAt < now)
+      .sort((x, y) => y.createdAt - x.createdAt)[0] ?? null
+  );
+}
+
+/**
  * ENTRADA ÚNICA de "mensagem da agenda ao cliente" (também a do lembrete, quando existir: outro `event`). Grava a linha de
  * idempotência (`dedupeKey`: repetir o mesmo ato, reexecutar o scheduler ou o OCC não cria um segundo aviso) e agenda o
- * envio. Evento desligado na org: grava `skipped` (`event_disabled`) e não agenda. Devolve a linha (nova ou existente) ou
- * `null` quando a org não deu o aceite (nada é escrito).
+ * envio. Se um aviso anterior do mesmo cliente AINDA não saiu, ele é substituído (`superseded`) e o novo herda o horário
+ * que o cliente conhece (`mergeWithPendingNotice`); se o horário voltou ao conhecido, nada sai (`reverted_to_known_time`).
+ * Evento desligado na org: grava `skipped` (`event_disabled`) e não agenda. Devolve a linha (nova ou existente) ou `null`
+ * quando a org não deu o aceite (nada é escrito).
  */
 export async function enqueueAgendaCustomerMessage(
   ctx: MutationCtx,
@@ -102,7 +181,8 @@ export async function enqueueAgendaCustomerMessage(
     delayMs?: number;
   }
 ): Promise<Id<"schedCustomerNotices"> | null> {
-  const { appointment: a, classification: c, now } = args;
+  const { appointment: a, now } = args;
+  let c = args.classification;
   const settingsDoc = await ctx.db
     .query("schedSettings")
     .withIndex("by_organization", (q) => q.eq("organizationId", a.organizationId))
@@ -114,9 +194,28 @@ export async function enqueueAgendaCustomerMessage(
     .query("schedCustomerNotices")
     .withIndex("by_organization_and_dedupe_key", (q) => q.eq("organizationId", a.organizationId).eq("dedupeKey", dedupeKey))
     .first();
-  if (existing) return existing._id;
-  const eventOn = cn.events[c.event];
-  const previousAppointmentId = c.previousAppointmentId ? ctx.db.normalizeId("schedAppointments", c.previousAppointmentId) : null;
+  if (existing) {
+    rememberCreated(ctx, existing._id);
+    return existing._id;
+  }
+
+  // Dois atos antes do primeiro aviso sair: o cliente só conhece o que estava antes do primeiro.
+  let knownStartTime: number | undefined;
+  let skipReason: CustomerNoticeSkipReason | null = null;
+  const older = await pendingNoticeToReplace(ctx, a, c, now);
+  if (older) {
+    const merge = mergeWithPendingNotice({ classification: c, startTime: a.startTime }, older);
+    // Sem combinação (ex.: o pendente é de outro agendamento do grupo, já cancelado), cada aviso segue o seu caminho.
+    if (merge) await skipNoticeRow(ctx, older, merge.kind === "reverted" ? "reverted_to_known_time" : "superseded", now);
+    if (merge?.kind === "reverted") skipReason = "reverted_to_known_time";
+    else if (merge?.kind === "merged") {
+      c = merge.classification;
+      knownStartTime = merge.knownStartTime;
+    }
+  }
+  if (!skipReason && !cn.events[c.event]) skipReason = "event_disabled";
+
+  const previousAppointmentId = c.previousAppointmentId ? normalizeAppointmentId(ctx.db, c.previousAppointmentId) : null;
   const noticeId = await ctx.db.insert("schedCustomerNotices", {
     organizationId: a.organizationId,
     appointmentId: a._id,
@@ -128,15 +227,17 @@ export async function enqueueAgendaCustomerMessage(
     ...(previousAppointmentId ? { previousAppointmentId } : {}),
     startTime: a.startTime,
     ...(c.previousStartTime !== undefined ? { previousStartTime: c.previousStartTime } : {}),
+    ...(knownStartTime !== undefined ? { knownStartTime } : {}),
     ...(args.actorMemberId ? { actorMemberId: args.actorMemberId } : {}),
     actorVia: args.actorVia,
-    status: eventOn ? "pending" : "skipped",
-    ...(eventOn ? {} : { reason: "event_disabled" as const, decidedAt: now }),
+    status: skipReason ? "skipped" : "pending",
+    ...(skipReason ? { reason: skipReason, decidedAt: now } : {}),
     createdAt: now,
   });
-  if (!eventOn) {
+  rememberCreated(ctx, noticeId);
+  if (skipReason) {
     await recordCustomerNoticeAudit(ctx, {
-      organizationId: a.organizationId, appointmentId: a._id, noticeId, event: c.event, sent: false, reason: "event_disabled", now,
+      organizationId: a.organizationId, appointmentId: a._id, noticeId, event: c.event, sent: false, reason: skipReason, now,
     });
     return noticeId;
   }
@@ -151,7 +252,7 @@ export async function enqueueAgendaCustomerMessage(
 export async function maybeQueueCustomerNotice(
   ctx: MutationCtx,
   args: {
-    appointment: Doc<"schedAppointments">;
+    appointment: AppointmentDoc;
     action: "create" | "update";
     actor: SchedActor;
     before?: Record<string, unknown>;

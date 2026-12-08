@@ -22,11 +22,11 @@ const resourceIds = z
   .array(z.string())
   .max(10)
   .describe("Resource IDs of the plan (copy the resourceIds of the chosen crm_find_slots slot or 409 alternative)");
-/** Item 8: aviso automático ao cliente. Ausente = configuração da org; false = não avisar desta vez. */
+/** Item 8: aviso automático ao cliente. Pela API/MCP só avisa com `true` explícito (ausente = não avisa). */
 const notifyCustomer = z
   .boolean()
   .describe(
-    "Customer notice. Omit = follow the organization setting (the system sends its own short message to the contact's 1:1 conversation only if the org turned customer notices on, and only when the channel allows it). false = do NOT notify the customer this time (use it when the user says so). true forces nothing."
+    "Customer notice. Through the API/MCP the customer is NOT notified unless you send true (omit or false = no message). true = send the system's short message to the contact's 1:1 conversation, but only if the organization turned customer notices on for this event and the channel allows it (it never bypasses those blocks). Send true only when the user asks to notify the customer."
   );
 const allowResourceFallback = z
   .boolean()

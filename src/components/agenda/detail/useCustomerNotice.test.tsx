@@ -15,13 +15,14 @@ import { useNoticeGate, useUndoNoticeGate, type NoticeRequest } from "./useCusto
 const ORG = "org1" as never;
 const APPT = "appt1" as never;
 
-function plans(plan: unknown, rows: unknown[] = []) {
+function plans(plan: unknown, rows: unknown[] = [], undoState: unknown = {}) {
   query.mockImplementation(async (ref: never) => {
     const name = getFunctionName(ref);
     if (name.endsWith("getCustomerNoticePlan")) {
       if (plan instanceof Error) throw plan;
       return plan;
     }
+    if (name.endsWith("getUndoNoticeState")) return undoState;
     return rows;
   });
 }
@@ -91,7 +92,7 @@ function UndoHarness({ perform, mode, open }: { perform: () => void; mode?: "dia
   const gate = useUndoNoticeGate(ORG, open, mode);
   return (
     <>
-      <button onClick={() => void gate.request({ appointmentId: APPT, events: ["cancelled", "declined"], conversationId: "conv1", perform })}>undo</button>
+      <button onClick={() => void gate.request({ appointmentId: APPT, events: ["cancelled", "declined"], perform })}>undo</button>
       {gate.dialog}
     </>
   );
@@ -103,17 +104,33 @@ describe("useUndoNoticeGate: desfazer depois do aviso", () => {
     toast.warning.mockReset();
   });
 
-  it("aviso já enviado: explica, oferece 'Abrir conversa' e só desfaz ao confirmar", async () => {
-    plans(null, [{ event: "cancelled", status: "sent", createdAt: 5, channel: "WhatsApp" }]);
+  it("aviso já enviado: explica, oferece 'Abrir conversa' (só com conversationId) e só desfaz ao confirmar", async () => {
+    plans(null, [], { customerAlreadyNotified: { event: "cancelled", sentAt: 5, conversationId: "conv1" } });
     const perform = vi.fn();
     const open = vi.fn();
     render(<UndoHarness perform={perform} open={open} />);
     await userEvent.click(screen.getByText("undo"));
-    expect(await screen.findByText("O cliente já recebeu o aviso de cancelamento. Desfazer não avisa de novo: combine com ele pela conversa.")).toBeInTheDocument();
+    expect(await screen.findByText("O cliente já recebeu o aviso de cancelamento. Combine com ele pela conversa (o desfazer não manda mensagem).")).toBeInTheDocument();
     expect(perform).not.toHaveBeenCalled();
     await userEvent.click(screen.getByRole("button", { name: "Abrir conversa" }));
     expect(open).toHaveBeenCalledWith("conv1");
     expect(perform).not.toHaveBeenCalled();
+  });
+
+  it("aviso já enviado sem conversationId: sem 'Abrir conversa'", async () => {
+    plans(null, [], { customerAlreadyNotified: { event: "declined", sentAt: 5 } });
+    render(<UndoHarness perform={vi.fn()} open={vi.fn()} />);
+    await userEvent.click(screen.getByText("undo"));
+    expect(await screen.findByText(/recusa do pedido/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Abrir conversa" })).toBeNull();
+  });
+
+  it("sem permissão (null): desfaz direto", async () => {
+    plans(null, [], null);
+    const perform = vi.fn();
+    render(<UndoHarness perform={perform} />);
+    await userEvent.click(screen.getByText("undo"));
+    await waitFor(() => expect(perform).toHaveBeenCalledTimes(1));
   });
 
   it("aviso ainda pendente: diz que será cancelado e desfaz ao confirmar", async () => {
@@ -128,7 +145,7 @@ describe("useUndoNoticeGate: desfazer depois do aviso", () => {
   });
 
   it("sem aviso (nenhuma linha ou 'não avisado'): desfaz direto", async () => {
-    plans(null, [{ event: "cancelled", status: "skipped", createdAt: 5 }]);
+    plans(null, [{ event: "cancelled", status: "skipped", createdAt: 5 }], {});
     const perform = vi.fn();
     render(<UndoHarness perform={perform} />);
     await userEvent.click(screen.getByText("undo"));
@@ -137,7 +154,7 @@ describe("useUndoNoticeGate: desfazer depois do aviso", () => {
   });
 
   it("modo toast (folha que fecha antes): o aviso vira toast com 'Desfazer mesmo assim'", async () => {
-    plans(null, [{ event: "cancelled", status: "sent", createdAt: 5 }]);
+    plans(null, [], { customerAlreadyNotified: { event: "cancelled", sentAt: 5, conversationId: "conv1" } });
     const perform = vi.fn();
     render(<UndoHarness perform={perform} mode="toast" open={() => undefined} />);
     await userEvent.click(screen.getByText("undo"));

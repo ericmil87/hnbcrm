@@ -44,8 +44,8 @@ import {
 import type { Violation } from "./schedRules";
 import { addLocalDays, formatLocalDateLabel, formatSlotLabel, type LocalDate, localDateOf, minutesOfDay } from "./schedTime";
 import { creatorLabelFromOrigin } from "./schedViews";
-import { CUSTOMER_NOTICE_REASON_LABEL } from "./schedCustomerNotice";
-import { eventForAction, planCustomerNotice, suppressCustomerNoticesOfAct } from "./schedCustomerNoticeOps";
+import { CUSTOMER_NOTICE_EVENT_LABEL, CUSTOMER_NOTICE_REASON_LABEL } from "./schedCustomerNotice";
+import { customerAlreadyNotifiedFor, eventForAction, planCustomerNotice, suppressCustomerNoticesOfAct } from "./schedCustomerNoticeOps";
 import {
   DEFAULT_GAP_MIN,
   durationText,
@@ -1125,6 +1125,7 @@ async function previewApprove(ctx: MutationCtx, args: Record<string, unknown>, e
   const a = found.appointment;
   if (a.status !== "pending_approval") return toolErr(`Esse agendamento está ${statusPt(a.status)}, não aguarda aprovação.`);
   if (a.startTime < env.now) return toolErr("Esse horário já passou: a proposta venceu. Recuse ou marque de novo.");
+  if (a.needsAttention?.code === "proposal_expired") return toolErr("Esta proposta venceu sem resposta e o horário foi liberado. Recuse ou marque de novo.");
   // As mesmas recusas da porta, já na prévia (não prometer o que o clique vai recusar).
   if (a.resources.some((r) => !r.allocated) && a.needsAttention?.code !== "no_resource") {
     return toolErr("Esse agendamento está sem sala/profissional (conflito).", "Resolva o conflito antes de aprovar (resolveAgendaConflict).");
@@ -1154,7 +1155,11 @@ async function previewUndo(ctx: MutationCtx, args: Record<string, unknown>, env:
   const a = found.appointment;
   const target = await peekUndoTargetCore(ctx, a, humanActor(env.sc.member, "copilot"));
   if (!target) return toolErr("Não há o que desfazer neste agendamento.");
-  const preview = `Desfazer a última mudança de ${describeAppointment(a, env.tz, env.now)}: de ${statusPt(a.status)} volta para ${statusPt(target)}.`;
+  // Item 8: o desfazer nunca avisa o cliente; se ele JÁ recebeu o aviso do ato, a prévia diz isso.
+  const notified = await customerAlreadyNotifiedFor(ctx, a);
+  const preview =
+    `Desfazer a última mudança de ${describeAppointment(a, env.tz, env.now)}: de ${statusPt(a.status)} volta para ${statusPt(target)}.` +
+    (notified ? ` O cliente já recebeu o aviso de ${CUSTOMER_NOTICE_EVENT_LABEL[notified.event]}. Combine com ele pela conversa (o desfazer não manda mensagem).` : "");
   return await savePending(ctx, env.sc, env.now, "undoAppointmentChange", { kind: "undo", ...snapshotArgs(a), target }, preview);
 }
 
@@ -1425,7 +1430,7 @@ export async function executeSchedPendingAction(
 
   const result = await executeSchedPendingActionInner(ctx, pending, args, { orgId, wholeOrg, tz, actor, key, sameOrg, now });
   // Item 8: "sem avisar o cliente" mostrado na prévia: o aviso que ESTE ato enfileirou não sai.
-  if (args.notifyCustomer === false) await suppressCustomerNoticesOfAct(ctx, { organizationId: orgId, actAt: now, reason: "skipped_by_actor" });
+  if (args.notifyCustomer === false) await suppressCustomerNoticesOfAct(ctx, { reason: "skipped_by_actor", now });
   return result;
 }
 

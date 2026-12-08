@@ -173,7 +173,7 @@ describe("PendingQueueView: casos sem saída", () => {
   it("proposta vencida explica por que só há Recusar", () => {
     const a = appt(["sala1"], NOW - 3_600_000, NOW, { status: "pending_approval" });
     setup(data({ approvals: [a] }));
-    expect(screen.getByText(/Proposta vencida: o horário já passou, então só dá para recusar a proposta ou marcar de novo/)).toBeInTheDocument();
+    expect(screen.getByText(/Proposta vencida: ficou sem resposta ou o horário já passou, então só dá para recusar a proposta ou marcar de novo/)).toBeInTheDocument();
   });
   it("vencida pelo relógio por minuto: 10 minutos depois do início já não oferece Aprovar", () => {
     const start = NOW;

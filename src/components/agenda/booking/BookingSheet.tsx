@@ -257,7 +257,7 @@ function BookingFlow({ organizationId, onClose, onOpenConversation, who, resched
     // Remarcar avisou o cliente: se o aviso já saiu (ou ainda sai), diz antes de desfazer. Marcar novo nunca avisou.
     if (reschedule) {
       const first = ids[0] as Id<"schedAppointments">;
-      return undoGate.request({ appointmentId: first, events: ["rescheduled"], conversationId: who.conversationId, perform: () => runUndoNow(ids) });
+      return undoGate.request({ appointmentId: first, events: ["rescheduled"], perform: () => runUndoNow(ids) });
     }
     return runUndoNow(ids);
   };

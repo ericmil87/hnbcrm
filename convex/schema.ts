@@ -4846,6 +4846,9 @@ const applicationTables = {
       approved: v.optional(v.boolean()),
       declined: v.optional(v.boolean()),
     })),
+    approval: v.optional(v.object({               // pedido aguardando aprovação (melhorias B2)
+      holdHours: v.optional(v.number()),          // horas até vencer e soltar a vaga (1..168); ausente = só vence quando o horário passa
+    })),
     updatedBy: v.optional(v.id("teamMembers")),
     updatedAt: v.number(),
   }).index("by_organization", ["organizationId"]),
@@ -5021,6 +5024,8 @@ const applicationTables = {
     previousAppointmentId: v.optional(v.id("schedAppointments")),
     startTime: v.number(),                        // início do alvo no momento do ato (envio confere que não mudou)
     previousStartTime: v.optional(v.number()),
+    // Horário que o CLIENTE conhece, herdado de um aviso anterior que não chegou a sair (cancelar logo depois de remarcar).
+    knownStartTime: v.optional(v.number()),
     actorMemberId: v.optional(v.id("teamMembers")),
     actorVia: v.string(),                         // app | copilot | telegram | rest | mcp
     status: v.union(v.literal("pending"), v.literal("sent"), v.literal("skipped")),
@@ -5033,7 +5038,8 @@ const applicationTables = {
   })
     .index("by_organization_and_dedupe_key", ["organizationId", "dedupeKey"])
     .index("by_organization_and_created", ["organizationId", "createdAt"])
-    .index("by_appointment", ["appointmentId"]),
+    .index("by_appointment", ["appointmentId"])
+    .index("by_organization_and_group_key", ["organizationId", "groupKey"]),
 
   schedConflicts: defineTable({
     organizationId: v.id("organizations"),
@@ -5104,6 +5110,7 @@ const applicationTables = {
       serviceId: v.optional(v.id("schedServices")),
       fromMessageId: v.id("messages"), at: v.number(), expiresAt: v.number(), // 48 h
     })),
+    groupAskedAt: v.optional(v.number()),         // a recusa `pedido_de_grupo` foi emitida (a IA perguntou quantas pessoas): a busca seguinte vale como vier (6 h)
     updatedAt: v.number(),
   }).index("by_conversation", ["conversationId"]),
 

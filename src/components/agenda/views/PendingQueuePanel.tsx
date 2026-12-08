@@ -76,7 +76,6 @@ export function PendingQueuePanel({ organizationId, open, onClose, data, tz, now
     undoGate.request({
       appointmentId: appointmentId as Id<"schedAppointments">,
       events,
-      conversationId: data?.approvals.find((a) => a._id === appointmentId)?.conversationId,
       perform: () => runUndo(appointmentId),
     });
 

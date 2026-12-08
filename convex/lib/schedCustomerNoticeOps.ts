@@ -9,12 +9,11 @@
  *    transação vira `sent`), pela PORTA de saída (`scheduleOutboundDispatch`), sem falar com o bridge.
  *  - `suppressCustomerNoticesOfAct`: "Não avisar desta vez" (e a sugestão de 1 toque do C1, em que a equipe já falou).
  *
- * A mensagem é gravada como saída da EMPRESA sem membro (`senderType: "human"`, sem `senderId`, como a digitada no
- * aparelho) com `metadata.schedNotice`: não acorda o Atendente (nenhuma mensagem de saída enfileira a IA), não passa pelo
- * gancho do "Só classificar" nem pela interpretação da confirmação do humano (C1, que ignora `schedNotice`), não conta
- * como primeira resposta e não pausa nem assume a conversa. Efeito conhecido e desejado: um turno da IA que COMEÇOU antes
- * do aviso não envia por cima dele (`humano_respondeu` no commit do Atendente): aquela resposta foi escrita com o estado
- * antigo; a próxima mensagem do cliente é respondida normalmente (D3 já mostra o estado novo).
+ * A mensagem é gravada como saída da EMPRESA (`senderType: "human"`, o mesmo das outras automáticas: boas-vindas ao lead,
+ * agendadas; o schema não tem valor de sistema) sem `senderId`, com `metadata.schedNotice`: não acorda o Atendente (nenhuma
+ * saída enfileira a IA), não conta como "humano respondeu" no commit do Atendente nem como fala do time no follow-up
+ * (`attendant.ts` ignora `schedNotice`), não passa pela interpretação C1, não conta como primeira resposta, não pausa nem
+ * assume a conversa e, se a última mensagem era do cliente, não troca a prévia/direção da lista (a pergunta dele não some).
  *
  * Arquivo que escreve (patch) e por isso NÃO cita o nome da tabela de agendamentos (guard `schedulingPort.test.ts`):
  * tipos `AppointmentDoc`/`AppointmentId` da porta e leitura por `lib/schedRead`.
@@ -42,7 +41,7 @@ import {
   type CustomerNoticeSkipReason,
   resolveCustomerNotices,
 } from "./schedCustomerNotice";
-import { recordCustomerNoticeAudit } from "./schedCustomerNoticeQueue";
+import { noticesCreatedInThisTransaction, recordCustomerNoticeAudit, skipNoticeRow } from "./schedCustomerNoticeQueue";
 import { readAppointmentsStartingBetween } from "./schedRead";
 import { assertValidTimezone } from "./schedTime";
 import { scheduleWebhookEvent } from "./webhookDispatch";
@@ -53,6 +52,8 @@ type ReadCtx = QueryCtx | MutationCtx;
 /** Janela de 24 h da API oficial do WhatsApp (a mesma régua do Atendente). */
 const SERVICE_WINDOW_MS = 24 * 60 * 60 * 1000;
 const PARTY_SCAN = 50;
+/** Registros de auditoria lidos para achar o ato que o desfazer desfaria (o mesmo teto da porta). */
+const UNDO_AUDIT_SCAN = 20;
 const LEADS_SCAN = 10;
 const CONVERSATIONS_PER_LEAD = 10;
 
@@ -64,11 +65,13 @@ const recency = (c: Doc<"conversations">) => c.lastInboundAt ?? c.lastMessageAt 
 
 /**
  * Conversa apta do contato do agendamento e o canal, ou o motivo de não enviar. Regras:
- * contato ausente/de outra org → `no_contact`; "não é cliente" (`isOffBusiness`) → `not_a_client`; a conversa do agendamento
- * vale se é 1:1, da org e do MESMO contato; senão a 1:1 mais recente do contato num canal que despacha (WhatsApp, Instagram,
- * Messenger); só grupo → `group_conversation`; nada → `no_conversation`; só canal que não despacha → `channel_unsupported`;
- * canal sem config ativa/sessão perdida/conexão Meta caída → `channel_disconnected`; API oficial fora da janela (com a margem
- * de 15 min da IA) → `outside_24h_window`; opt-out → `opted_out`; marcado "sem WhatsApp" no bridge → `not_on_whatsapp`.
+ * contato ausente/de outra org → `no_contact`; "não é cliente" (`isOffBusiness`) → `not_a_client`. Candidatas, nesta ordem:
+ * a conversa do agendamento (se 1:1, da org e do MESMO contato) e depois as outras 1:1 do contato, mais recente primeiro
+ * (canais que despacham antes). A PRIMEIRA que passa em todas as conferências é a escolhida; se nenhuma passa, vale o motivo
+ * da primeira candidata: só grupo → `group_conversation`; nada → `no_conversation`; canal que não despacha →
+ * `channel_unsupported`; config inativa/sessão perdida/conexão Meta caída → `channel_disconnected`; API oficial fora da
+ * janela (margem de 15 min da IA) → `outside_24h_window`; Instagram/Messenger sem identidade do contato no config →
+ * `no_channel_identity` (falha fechado, como o follow-up); opt-out → `opted_out`; "sem WhatsApp" no bridge → `not_on_whatsapp`.
  */
 export async function resolveCustomerChannel(
   ctx: ReadCtx,
@@ -90,31 +93,46 @@ export async function resolveCustomerChannel(
     const lead = await getLeadRef(ctx.db, c.leadId);
     return !!lead && lead.organizationId === org._id && lead.contactId === contact._id;
   };
-  let conversation: Doc<"conversations"> | null = null;
+  const candidates: Doc<"conversations">[] = [];
   if (args.conversationId) {
     const c = await ctx.db.get(args.conversationId);
-    if (await ofContact(c)) conversation = c;
+    if (c && (await ofContact(c))) candidates.push(c);
   }
-  if (!conversation) {
-    const leads = (await ctx.db.query("leads").withIndex("by_contact", (q) => q.eq("contactId", contact._id)).take(LEADS_SCAN)).filter(
-      (l) => l.organizationId === org._id
-    );
-    const candidates: Doc<"conversations">[] = [];
-    for (const lead of leads) {
-      const convs = await ctx.db.query("conversations").withIndex("by_lead", (q) => q.eq("leadId", lead._id)).take(CONVERSATIONS_PER_LEAD);
-      for (const c of convs) {
-        if (c.organizationId !== org._id) continue;
-        if (c.kind === "group") sawGroup = true;
-        else candidates.push(c);
-      }
+  // Mais recentes primeiro (o `take` crescente perderia a conversa nova de um contato antigo).
+  const leads = (await ctx.db.query("leads").withIndex("by_contact", (q) => q.eq("contactId", contact._id)).order("desc").take(LEADS_SCAN)).filter(
+    (l) => l.organizationId === org._id
+  );
+  const others: Doc<"conversations">[] = [];
+  for (const lead of leads) {
+    const convs = await ctx.db.query("conversations").withIndex("by_lead", (q) => q.eq("leadId", lead._id)).order("desc").take(CONVERSATIONS_PER_LEAD);
+    for (const c of convs) {
+      if (c.organizationId !== org._id || candidates.some((x) => x._id === c._id)) continue;
+      if (c.kind === "group") sawGroup = true;
+      else others.push(c);
     }
-    const dispatching = candidates.filter((c) => DISPATCHING_CHANNELS.has(c.channel));
-    const pool = dispatching.length > 0 ? dispatching : candidates;
-    conversation = pool.sort((x, y) => recency(y) - recency(x))[0] ?? null;
   }
-  if (!conversation) return { ok: false, reason: sawGroup ? "group_conversation" : "no_conversation" };
-  if (!DISPATCHING_CHANNELS.has(conversation.channel)) return { ok: false, reason: "channel_unsupported" };
+  others.sort((x, y) => Number(DISPATCHING_CHANNELS.has(y.channel)) - Number(DISPATCHING_CHANNELS.has(x.channel)) || recency(y) - recency(x));
+  candidates.push(...others);
+  if (candidates.length === 0) return { ok: false, reason: sawGroup ? "group_conversation" : "no_conversation" };
 
+  let firstFailure: CustomerNoticeSkipReason | null = null;
+  for (const conversation of candidates) {
+    const r = await checkConversation(ctx, org, contact, conversation, now);
+    if (r.ok) return r;
+    firstFailure ??= r.reason;
+  }
+  return { ok: false, reason: firstFailure ?? "no_conversation" };
+}
+
+/** Uma conversa candidata: canal, conexão, janela, identidade e opt-out. */
+async function checkConversation(
+  ctx: ReadCtx,
+  org: Doc<"organizations">,
+  contact: Doc<"contacts">,
+  conversation: Doc<"conversations">,
+  now: number
+): Promise<ChannelResolution> {
+  if (!DISPATCHING_CHANNELS.has(conversation.channel)) return { ok: false, reason: "channel_unsupported" };
   const config = await resolveConversationChannelConfig(ctx, conversation);
   if (!config || config.status !== "active") return { ok: false, reason: "channel_disconnected" };
   let transport: ChannelTransport;
@@ -132,8 +150,11 @@ export async function resolveCustomerChannel(
     }
     const w = metaConversationWindow(transport, conversation, now);
     if (!w.open || w.closesAt === undefined || w.closesAt - META_AI_WINDOW_MARGIN_MS <= now) return { ok: false, reason: "outside_24h_window" };
-    const identities = await ctx.db.query("contactChannelIdentities").withIndex("by_contact", (q) => q.eq("contactId", contact._id)).take(20);
-    if (identities.some((i) => i.channelConfigId === config._id && i.optedOutAt !== undefined)) return { ok: false, reason: "opted_out" };
+    // Opt-out é por IDENTIDADE do config (sem telefone): sem identidade resolvível, falha fechado (regra do follow-up).
+    const identities = await ctx.db.query("contactChannelIdentities").withIndex("by_contact", (q) => q.eq("contactId", contact._id)).take(50);
+    const identity = identities.find((i) => i.channelConfigId === config._id && i.organizationId === org._id);
+    if (!identity) return { ok: false, reason: "no_channel_identity" };
+    if (identity.optedOutAt !== undefined) return { ok: false, reason: "opted_out" };
   } else {
     // WhatsApp: a API oficial só aceita texto livre dentro da janela (template NUNCA nesta rodada); o bridge não tem janela.
     if (transport === "meta" && (!conversation.lastInboundAt || conversation.lastInboundAt + SERVICE_WINDOW_MS - META_AI_WINDOW_MARGIN_MS <= now)) {
@@ -146,15 +167,21 @@ export async function resolveCustomerChannel(
   return { ok: true, conversation, channel: channelDisplayName(transport, conversation.channel), transport };
 }
 
-/** Grupo: o titular (quem tem contato) e quantas pessoas do grupo estão no mesmo início com um status de `statuses`. */
+/**
+ * Grupo: o titular (quem tem contato) e quantas pessoas do grupo ESTE ato afetou: no mesmo início, com status de `statuses`
+ * e, no cancelamento, cancelados no relógio do ato (`cancelledAt === actAt`; acompanhante cancelado antes não conta).
+ */
 async function partyOf(
   ctx: ReadCtx,
   a: AppointmentDoc,
-  statuses: readonly string[]
+  statuses: readonly string[],
+  actAt?: number
 ): Promise<{ titular: AppointmentDoc; size: number }> {
   if (!a.partyKey) return { titular: a, size: 1 };
   const { rows } = await readAppointmentsStartingBetween(ctx, a.organizationId, a.startTime, a.startTime + 1, PARTY_SCAN);
-  const party = rows.filter((r) => r.partyKey === a.partyKey && statuses.includes(r.status));
+  const party = rows.filter(
+    (r) => r.partyKey === a.partyKey && statuses.includes(r.status) && (actAt === undefined || r.status !== "cancelled" || r.cancelledAt === actAt)
+  );
   const titular = party.find((r) => r.contactId !== undefined) ?? (a.contactId ? a : party[0] ?? a);
   return { titular, size: Math.max(1, party.length) };
 }
@@ -209,21 +236,8 @@ function stillValid(row: Doc<"schedCustomerNotices">, a: AppointmentDoc, previou
   }
 }
 
-async function markSkipped(ctx: MutationCtx, row: Doc<"schedCustomerNotices">, reason: CustomerNoticeSkipReason, now: number, conversationId?: Id<"conversations">) {
-  await ctx.db.patch(row._id, { status: "skipped", reason, decidedAt: now, ...(conversationId ? { conversationId } : {}) });
-  await recordCustomerNoticeAudit(ctx, {
-    organizationId: row.organizationId,
-    appointmentId: row.appointmentId,
-    noticeId: row._id,
-    event: row.event,
-    sent: false,
-    reason,
-    ...(conversationId ? { conversationId } : {}),
-    // "Não avisar desta vez" é escolha de quem agiu: a auditoria leva o membro.
-    ...(reason === "skipped_by_actor" && row.actorMemberId ? { actorMemberId: row.actorMemberId } : {}),
-    now,
-  });
-}
+const markSkipped = (ctx: MutationCtx, row: Doc<"schedCustomerNotices">, reason: CustomerNoticeSkipReason, now: number, conversationId?: Id<"conversations">) =>
+  skipNoticeRow(ctx, row, reason, now, conversationId);
 
 /**
  * Envio (a `internalMutation` agendada pelo ato chama isto). Idempotente: só a linha `pending` envia, e ela vira `sent` NA
@@ -257,7 +271,7 @@ export async function deliverCustomerNoticeCore(
   if (row.startTime <= now) return await skip("past_appointment");
   if (outboundBlockedFor(org, now)) return await skip("plan_readonly");
 
-  const { titular, size } = await partyOf(ctx, appointment, statusesFor(row.event));
+  const { titular, size } = await partyOf(ctx, appointment, statusesFor(row.event), row.createdAt);
   const ch = await resolveCustomerChannel(ctx, { org, contactId: titular.contactId, conversationId: titular.conversationId, now });
   if (!ch.ok) return await skip(ch.reason);
 
@@ -274,7 +288,8 @@ export async function deliverCustomerNoticeCore(
   const content = buildCustomerNoticeText({
     event: row.event,
     serviceName: appointment.serviceName,
-    startTime: appointment.startTime,
+    // Cancelamento de uma remarcação que ainda não tinha saído: o texto cita o horário que o cliente CONHECE.
+    startTime: row.knownStartTime ?? appointment.startTime,
     ...(previousStartTime !== undefined ? { previousStartTime } : {}),
     proposal: row.proposal === true,
     fromPending: row.fromPending === true,
@@ -306,8 +321,9 @@ export async function deliverCustomerNoticeCore(
     lastMessageAt: now,
     messageCount: conversation.messageCount + 1,
     updatedAt: now,
-    // Sem `firstResponsePatch`: aviso automático não é resposta da equipe.
-    ...(await lastMessagePatchForId(ctx, conversation, messageId)),
+    // Sem `firstResponsePatch`: aviso automático não é resposta da equipe. Se a última mensagem era do CLIENTE, a prévia e a
+    // direção da lista não mudam (o aviso não pode fazer a conversa parecer respondida e esconder a pergunta dele).
+    ...(conversation.lastMessageDirection === "inbound" ? {} : await lastMessagePatchForId(ctx, conversation, messageId)),
   });
   const what = CUSTOMER_NOTICE_EVENT_LABEL[row.event];
   const lead = await getLeadRef(ctx.db, conversation.leadId);
@@ -351,23 +367,69 @@ export async function deliverCustomerNoticeCore(
 }
 
 /**
- * "Não avisar desta vez": marca `skipped` os avisos AINDA PENDENTES que o ato desta mutation acabou de enfileirar (mesma org,
- * criados com o relógio do ato `actAt`, que a mutation lê uma vez e passa à porta). O envio agendado acha a linha não
- * pendente e não faz nada. Chamado DEPOIS do core, na mesma transação.
+ * "Não avisar desta vez": marca `skipped` os avisos AINDA PENDENTES que ESTA transação enfileirou (ids guardados por
+ * `enqueueAgendaCustomerMessage`, nunca uma busca por relógio). O envio agendado acha a linha não pendente e não faz nada.
+ * Chamado DEPOIS do core, na mesma transação.
  */
 export async function suppressCustomerNoticesOfAct(
   ctx: MutationCtx,
-  args: { organizationId: Id<"organizations">; actAt: number; reason: "skipped_by_actor" | "already_told_in_chat" }
+  args: { reason: "skipped_by_actor" | "already_told_in_chat" | "api_not_requested"; now: number }
 ): Promise<number> {
-  const rows = await ctx.db
-    .query("schedCustomerNotices")
-    .withIndex("by_organization_and_created", (q) => q.eq("organizationId", args.organizationId).eq("createdAt", args.actAt))
-    .take(20);
   let n = 0;
-  for (const row of rows) {
-    if (row.status !== "pending") continue;
-    await markSkipped(ctx, row, args.reason, args.actAt);
+  for (const id of noticesCreatedInThisTransaction(ctx)) {
+    const row = await ctx.db.get(id);
+    if (!row || row.status !== "pending") continue;
+    await markSkipped(ctx, row, args.reason, args.now);
     n++;
   }
   return n;
+}
+
+export type CustomerAlreadyNotified = { event: CustomerNoticeEvent; sentAt: number; conversationId?: Id<"conversations"> };
+
+/**
+ * Prévia do DESFAZER (tela e Copiloto): o cliente já recebeu o aviso do ato que seria desfeito? O desfazer nunca avisa
+ * sozinho; isto só deixa claro que é preciso combinar com o cliente pela conversa. "O ato a desfazer" = o último registro
+ * de mudança de status (sem desfazeres) com a situação atual; sem registro (remarcação recém-feita, desfeita por
+ * `undoBooking`), vale o aviso de remarcação do próprio agendamento. Só leitura.
+ */
+export async function customerAlreadyNotifiedFor(ctx: ReadCtx, a: AppointmentDoc): Promise<CustomerAlreadyNotified | null> {
+  const logs = await ctx.db
+    .query("auditLogs")
+    .withIndex("by_entity", (q) => q.eq("entityType", "schedAppointment").eq("entityId", a._id))
+    .order("desc")
+    .take(UNDO_AUDIT_SCAN);
+  const act = logs.find(
+    (l) => l.organizationId === a.organizationId && l.metadata?.statusChange === true && l.metadata?.undo !== true && l.changes?.after?.status === a.status
+  );
+  const own = await ctx.db.query("schedCustomerNotices").withIndex("by_appointment", (q) => q.eq("appointmentId", a._id)).order("desc").take(10);
+  const partyKey = a.partyKey;
+  const party = partyKey
+    ? await ctx.db
+        .query("schedCustomerNotices")
+        .withIndex("by_organization_and_group_key", (q) => q.eq("organizationId", a.organizationId).eq("groupKey", partyKey))
+        .order("desc")
+        .take(10)
+    : [];
+  const sent = [...own, ...party]
+    .filter((r) => r.organizationId === a.organizationId && r.status === "sent")
+    .filter((r) => (act ? r.createdAt >= act.createdAt : r.event === "rescheduled" && r.appointmentId === a._id))
+    .sort((x, y) => y.createdAt - x.createdAt)[0];
+  if (!sent) return null;
+  return { event: sent.event, sentAt: sent.decidedAt ?? sent.createdAt, ...(sent.conversationId ? { conversationId: sent.conversationId } : {}) };
+}
+
+/**
+ * Escolha do aviso por ato (item 8): `notifyCustomer: false` = "Não avisar desta vez" (`skipped_by_actor`). Chave de API
+ * (REST/MCP, `via` `rest`/`mcp`) NÃO avisa por padrão: integração que sincroniza agenda não pode disparar mensagens em
+ * lote; só com `notifyCustomer: true` explícito (`api_not_requested` quando ausente). Chamada DEPOIS do core.
+ */
+export async function applyCustomerNoticeChoice(
+  ctx: MutationCtx,
+  args: { notifyCustomer: boolean | undefined; via: string | undefined; now: number }
+): Promise<void> {
+  if (args.notifyCustomer === false) await suppressCustomerNoticesOfAct(ctx, { reason: "skipped_by_actor", now: args.now });
+  else if ((args.via === "rest" || args.via === "mcp") && args.notifyCustomer !== true) {
+    await suppressCustomerNoticesOfAct(ctx, { reason: "api_not_requested", now: args.now });
+  }
 }

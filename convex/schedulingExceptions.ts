@@ -1,4 +1,4 @@
-import { suppressCustomerNoticesOfAct } from "./lib/schedCustomerNoticeOps";
+import { applyCustomerNoticeChoice } from "./lib/schedCustomerNoticeOps";
 import { ConvexError, v } from "convex/values";
 import { internalMutation, mutation, query, type MutationCtx } from "./_generated/server";
 import schema from "./schema";
@@ -214,7 +214,7 @@ export const resolveConflict = mutation({
     }
     const result = await resolveConflictCore(ctx, { conflict, actor, action: args.action, now });
     if (!result.ok) throwSchedRules(result.violations, result.alternatives);
-    if (args.notifyCustomer === false) await suppressCustomerNoticesOfAct(ctx, { organizationId: args.organizationId, actAt: now, reason: "skipped_by_actor" });
+    await applyCustomerNoticeChoice(ctx, { notifyCustomer: args.notifyCustomer, via: "app", now });
     return null;
   },
 });

@@ -140,7 +140,7 @@ describe("AppointmentDetailView", () => {
   it("proposta vencida: avisa desde a abertura, esconde Aprovar e deixa Recusar proposta como ação principal", () => {
     setup({}, { status: "pending_approval", origin: "ai", startTime: NOW - HOUR, endTime: NOW });
     expect(screen.queryByRole("button", { name: "Aprovar proposta" })).toBeNull();
-    expect(screen.getByRole("alert")).toHaveTextContent("Proposta vencida: o horário já passou");
+    expect(screen.getByRole("alert")).toHaveTextContent("Proposta vencida: ficou sem resposta ou o horário já passou");
     const decline = screen.getByRole("button", { name: "Recusar proposta" });
     expect(decline.className).toMatch(/bg-brand-600/);
   });
@@ -240,6 +240,14 @@ describe("CancelDialog", () => {
     expect(screen.getByLabelText("Não avisar desta vez")).not.toBeChecked();
     await userEvent.click(screen.getByRole("button", { name: "Cancelar horário" }));
     expect(onConfirm).toHaveBeenCalledWith("");
+  });
+
+  it("motivos novos do servidor (sem identidade, voltou ao horário conhecido, integração, erro) mostram o rótulo PT-BR dele", () => {
+    for (const label of ["o contato não tem identificação neste canal do Instagram/Messenger", "o horário voltou ao que o cliente já conhecia antes do envio", "a integração (API/MCP) não pediu para avisar o cliente", "ocorreu um erro ao preparar o aviso"]) {
+      const { unmount } = render(<CancelDialog open busy={false} onClose={() => undefined} onConfirm={() => undefined} notice={{ willNotify: false, reason: "x", reasonLabel: label }} />);
+      expect(screen.getByText(`O cliente não será avisado: ${label}.`)).toBeInTheDocument();
+      unmount();
+    }
   });
 
   it("aviso ao cliente: motivo de não avisar; org sem o aviso ligado não mostra nada", () => {

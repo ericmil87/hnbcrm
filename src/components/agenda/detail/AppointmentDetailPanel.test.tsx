@@ -25,7 +25,7 @@ const HOUR = 3_600_000;
 const NOW = Date.now();
 const mut = (name: string) => (mutations[`schedulingMutations:${name}`] ??= vi.fn().mockResolvedValue(null));
 
-function open(status: string, rows: unknown[] = [], onOpenConversation = vi.fn()) {
+function open(status: string, rows: unknown[] = [], onOpenConversation = vi.fn(), undoState: unknown = {}) {
   queries["scheduling:getAppointment"] = {
     appointment: {
       _id: "a1",
@@ -45,7 +45,10 @@ function open(status: string, rows: unknown[] = [], onOpenConversation = vi.fn()
   };
   queries["schedulingConfig:getConfig"] = { resources: [], services: [], closures: [], settings: {} };
   queries["schedulingCustomerNotices:listForAppointment"] = rows;
-  query.mockImplementation(async (ref: never) => (getFunctionName(ref).endsWith("listForAppointment") ? rows : queries.plan));
+  query.mockImplementation(async (ref: never) => {
+    const n = getFunctionName(ref);
+    return n.endsWith("listForAppointment") ? rows : n.endsWith("getUndoNoticeState") ? undoState : queries.plan;
+  });
   render(<AppointmentDetailPanel organizationId={"org1" as never} appointmentId={"a1" as never} onClose={() => undefined} onOpenConversation={onOpenConversation} />);
   return onOpenConversation;
 }
@@ -94,9 +97,9 @@ describe("AppointmentDetailPanel: aviso ao cliente (item 8)", () => {
   });
 
   it("desfazer depois do aviso enviado: avisa que o cliente já recebeu, com 'Abrir conversa'; só desfaz ao confirmar", async () => {
-    const onOpenConversation = open("cancelled", [{ event: "cancelled", status: "sent", channel: "WhatsApp", createdAt: NOW - 60_000, decidedAt: NOW - 50_000 }]);
+    const onOpenConversation = open("cancelled", [], vi.fn(), { customerAlreadyNotified: { event: "cancelled", sentAt: NOW - 50_000, conversationId: "conv1" } });
     await chooseUndo();
-    expect(await screen.findByText("O cliente já recebeu o aviso de cancelamento. Desfazer não avisa de novo: combine com ele pela conversa.")).toBeInTheDocument();
+    expect(await screen.findByText("O cliente já recebeu o aviso de cancelamento. Combine com ele pela conversa (o desfazer não manda mensagem).")).toBeInTheDocument();
     expect(mut("undoAppointmentStatus")).not.toHaveBeenCalled();
     await userEvent.click(within(screen.getByRole("dialog", { name: "Desfazer" })).getByRole("button", { name: "Abrir conversa" }));
     expect(onOpenConversation).toHaveBeenCalledWith("conv1");
@@ -126,6 +129,6 @@ describe("AppointmentDetailPanel: aviso ao cliente (item 8)", () => {
     const list = await screen.findByRole("list", { name: "Avisos ao cliente" });
     expect(within(list).getByText(/Cliente avisado pelo WhatsApp \(remarcação\)/)).toBeInTheDocument();
     expect(within(list).getByText("Cliente não avisado (cancelamento)")).toBeInTheDocument();
-    expect(within(list).getByText("Cliente não avisado (aprovação): o contato pediu para não receber mensagens")).toBeInTheDocument();
+    expect(within(list).getByText("Cliente não avisado (aprovação do pedido): o contato pediu para não receber mensagens")).toBeInTheDocument();
   });
 });
