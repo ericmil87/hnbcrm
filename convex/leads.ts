@@ -29,7 +29,7 @@ import {
   backfillPatchForLead,
 } from "./lib/leadStageMove";
 import { scheduleWebhookEvent } from "./lib/webhookDispatch";
-import { cancelAppointmentsOfDeletedContactCore } from "./lib/schedBookingOps";
+import { appointmentIdValidator, cancelAppointmentsOfDeletedContactCore } from "./lib/schedBookingOps";
 import { notifyLeadAssigned } from "./lib/notify";
 import { resolveLeadReassignedNotifications } from "./lib/notificationResolve";
 
@@ -553,7 +553,7 @@ export const internalCascadeDeleteLeads = internalMutation({
  * (e o grupo dele). Se lançar, só ela é desfeita e a cascata segue com os demais (o chamador marca `needsAttention`).
  */
 export const internalCancelAppointmentOfDeletedContact = internalMutation({
-  args: { appointmentId: v.id("schedAppointments"), now: v.number() },
+  args: { appointmentId: appointmentIdValidator, now: v.number() },
   returns: v.object({ cancelled: v.number() }),
   handler: async (ctx, args) => ({ cancelled: await cancelAppointmentsOfDeletedContactCore(ctx, args) }),
 });

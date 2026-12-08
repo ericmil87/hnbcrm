@@ -56,7 +56,7 @@
  * Aproximado: o "dia" é o do `now` de cada mutation. O aviso "teto atingido" sai uma vez por dia local por org
  * (carimbo `schedJobState.lastAiCapNoticeDate`).
  */
-import { ConvexError, type Value } from "convex/values";
+import { ConvexError, v as values, type Value } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { isOffBusiness } from "./contactRelation";
@@ -2044,6 +2044,9 @@ export function cancelsOnContactDeletion(a: Pick<AppointmentDoc, "status" | "sta
 
 /** Marca de atenção do agendamento cujo cancelamento pela exclusão do contato falhou (fica ativo e anônimo: vai para a fila). */
 export const CONTACT_DELETED_CANCEL_FAILED_CODE = "contact_deleted_cancel_failed";
+
+/** Validator do id de agendamento para a subtransação da cascata (`leads.ts` não cita a tabela: guard `schedulingPort.test.ts`). */
+export const appointmentIdValidator = values.id("schedAppointments");
 
 const PARTY_SCAN_MAX = 20;
 
