@@ -39,11 +39,15 @@ function mgmt(over: Partial<SubscriptionManagementViewProps> = {}): Subscription
 describe("SubscriptionManagementView: cartão", () => {
   const cardSub = sub({ paymentMethod: "card", card: { brand: "visa", last4: "4242" }, nextChargeBrl: 497, nextChargeAt: NOW + 7 * DAY });
 
-  it("mostra a forma de pagamento: cartão e fatura", () => {
-    const { rerender } = render(<SubscriptionManagementView {...mgmt({ sub: cardSub })} />);
+  it("assinatura por fatura renderiza igual a antes (sem linha de forma de pagamento)", () => {
+    render(<SubscriptionManagementView {...mgmt()} />);
+    expect(screen.queryByText(/Forma de pagamento/)).toBeNull();
+    expect(screen.getByText(/Próxima cobrança: R\$\s*497,00 em/)).toBeTruthy();
+  });
+
+  it("mostra a forma de pagamento do cartão", () => {
+    render(<SubscriptionManagementView {...mgmt({ sub: cardSub })} />);
     expect(screen.getByText(/Cartão, cobrança automática \(Visa final 4242\)/)).toBeTruthy();
-    rerender(<SubscriptionManagementView {...mgmt()} />);
-    expect(screen.getByText(/Fatura \(Pix ou boleto\)/)).toBeTruthy();
   });
 
   it("teste com cartão: Remover cartão pede confirmação", () => {

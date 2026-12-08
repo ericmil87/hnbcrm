@@ -216,6 +216,7 @@ describe("CheckoutModalView com cartão", () => {
     const invoiceForm = { ...form, method: "invoice" as const, manualPaymentAck: false };
     rerender(<CheckoutModalView {...cardProps({ form: invoiceForm, onChange })} />);
     expect(screen.getByText("Pix ou boleto no mensal")).toBeTruthy();
+    expect(screen.getByText("Pix ou boleto no mensal").closest('[role="status"]')).toBeNull();
     const submit = screen.getByRole("button", { name: "Ir para o pagamento por Pix ou boleto" }) as HTMLButtonElement;
     expect(submit.disabled).toBe(true);
     rerender(<CheckoutModalView {...cardProps({ form: { ...invoiceForm, manualPaymentAck: true }, onChange })} />);

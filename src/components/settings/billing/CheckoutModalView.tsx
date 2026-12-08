@@ -278,7 +278,7 @@ export function CheckoutModalView(p: CheckoutModalViewProps) {
                   Não pode usar cartão? Pagar por Pix ou boleto
                 </button>
               ) : (
-                <div role="status" className="space-y-3 rounded-card border border-border bg-surface-sunken p-3 text-sm">
+                <div className="space-y-3 rounded-card border border-border bg-surface-sunken p-3 text-sm">
                   <p className="flex items-center gap-2 font-medium text-text-primary">
                     <Info size={16} className="text-semantic-info" aria-hidden="true" />
                     Pix ou boleto no mensal

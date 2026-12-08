@@ -16,7 +16,6 @@ import {
   trialText,
   type StatusTone,
 } from "@/lib/billingPanel";
-import { effectiveTrialEnd } from "@/lib/subscriptionManagement";
 import { paymentNotice } from "@/lib/checkoutForm";
 import { formatCount, formatDate, formatMonthValue, formatMoney } from "@/lib/format";
 import { CYCLE_CLOSE_TEXT, daysLeftInMonthUtc } from "@/lib/usageProjection";
@@ -64,8 +63,8 @@ export function PlanSummaryCard({ entitlements, now, action, openInvoiceUrl = nu
   const info = statusInfo(entitlements.mode);
   // O botão vai no aviso de pagamento (aguardando a 1ª fatura ou em atraso), onde ele aparecer.
   const invoiceButton = rawPayment && openInvoiceUrl ? <OpenInvoiceButton url={openInvoiceUrl} /> : null;
-  // Cartão cadastrado no teste: a carência (`cardGraceUntil`) estende o fim do teste.
-  const trialEnd = effectiveTrialEnd(entitlements.trialEndsAt, entitlements.cardGraceUntil ?? entitlements.subscription?.cardGraceUntil);
+  // Exibição sempre pelo `trialEndsAt` (o Asaas cobra nele); a carência só vale para a trava.
+  const trialEnd = entitlements.trialEndsAt;
   const days = entitlements.mode === "trial" ? trialDaysLeft(trialEnd, now) : null;
   const lock = priceLockText(entitlements.pricing?.priceLock, now);
   const list = entitlements.pricing?.listMonthlyBrl ?? null;

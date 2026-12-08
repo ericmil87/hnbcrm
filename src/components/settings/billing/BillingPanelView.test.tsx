@@ -134,12 +134,12 @@ describe("BillingPanelView", () => {
     expect(screen.getByText("Durante o teste grátis não há fatura.")).toBeTruthy();
   });
 
-  it("teste com cartão: a carência estende o fim do teste", () => {
+  it("teste com cartão mostra trialEndsAt, não a carência", () => {
     renderView({
       entitlements: ent({ mode: "trial", trialEndsAt: NOW + 4 * DAY, cardGraceUntil: NOW + 7 * DAY - 1000 }),
       summary: { ...summary, mode: "trial", estimate: null },
     });
-    expect(screen.getByText("Faltam 7 dias do teste grátis.")).toBeTruthy();
+    expect(screen.getByText("Faltam 4 dias do teste grátis.")).toBeTruthy();
   });
 
   it("slot do banner do checkout aparece acima do plano", () => {

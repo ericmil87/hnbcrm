@@ -40,6 +40,8 @@ interface PlanCheckoutProps {
   canceling?: boolean;
   /** Assinatura no cartão: o servidor recusa a troca até o PR 3. */
   cardLocked?: boolean;
+  /** Muda a cada "Tentar de novo" do banner do retorno: abre o modal de assinar. */
+  openRequest?: number;
   priceLock: PriceLock | null;
   canManage: boolean;
   /** Relógio arredondado do painel (só decide se o preço combinado venceu). */
@@ -52,7 +54,7 @@ interface PlanCheckoutProps {
  * Org `legacy` NÃO tem self-checkout, de propósito: o painel nem aparece para ela (o Eric
  * migra cada uma para um plano à mão), então este componente só existe com plano gravado.
  */
-export function PlanCheckout({ organizationId, mode, hasSubscription, planLabel, planId, currentCycle, canceling = false, cardLocked = false, priceLock, canManage, now }: PlanCheckoutProps) {
+export function PlanCheckout({ organizationId, mode, hasSubscription, planLabel, planId, currentCycle, canceling = false, cardLocked = false, openRequest = 0, priceLock, canManage, now }: PlanCheckoutProps) {
   const startCheckout = useAction(api.billing.startCheckout);
   const changePlan = useAction(api.billing.changePlan);
   // Com assinatura ativa (ou em atraso) a troca é pelo painel; o Empresa é por contrato.
@@ -67,6 +69,11 @@ export function PlanCheckout({ organizationId, mode, hasSubscription, planLabel,
   const [created, setCreated] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [priceNote, setPriceNote] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (openRequest > 0 && canManage && !changeMode) setOpen(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openRequest]);
 
   // Dados de cobrança de um checkout anterior (só com o modal aberto e quem pode assinar).
   const prefill = useQuery(api.billing.getCheckoutPrefill, open && canManage && !changeMode ? { organizationId } : "skip");

@@ -191,11 +191,11 @@ export function cardLabel(card: SubscriptionInfo["card"]): string {
   return card?.last4 ? `${brand} final ${card.last4}` : brand;
 }
 
-/** Linha "Forma de pagamento" do painel; `null` sem assinatura. */
+/** Linha "Forma de pagamento" do painel; só para cartão (fatura segue como antes: sem linha). */
 export function paymentMethodText(sub: SubscriptionInfo | null | undefined): string | null {
   if (!sub?.hasSubscription) return null;
-  if (sub.paymentMethod === "card") return `Cartão, cobrança automática (${cardLabel(sub.card)})`;
-  return "Fatura (Pix ou boleto), você paga a cada ciclo";
+  if (sub.paymentMethod !== "card") return null;
+  return `Cartão, cobrança automática (${cardLabel(sub.card)})`;
 }
 
 /** Fim efetivo do teste: a carência do cartão estende o `trialEndsAt`. */
@@ -207,7 +207,7 @@ export function effectiveTrialEnd(trialEndsAt: number | undefined, cardGraceUnti
 /** Cartão cadastrado durante o teste (nada cobrado ainda). */
 export function trialCardText(sub: SubscriptionInfo | null | undefined, trialEndsAt: number | undefined): string | null {
   if (!sub || sub.paymentMethod !== "card") return null;
-  const first = sub.nextChargeAt ?? effectiveTrialEnd(trialEndsAt, sub.cardGraceUntil);
+  const first = sub.nextChargeAt ?? trialEndsAt;
   const when = first != null ? ` Primeira cobrança em ${formatDate(first)}.` : "";
   return `Cartão cadastrado.${when} Remova antes e nada será cobrado.`;
 }
@@ -262,32 +262,43 @@ export interface CheckoutBannerView {
   action: "Verificar de novo" | "Tentar de novo" | null;
 }
 
-/** O que o `PendingCheckoutBanner` mostra (puro; `returned` vem do `?checkout=`). */
+/**
+ * O que o `PendingCheckoutBanner` mostra (puro). `returned` vem do `?checkout=`; cancelado/expirado
+ * vencem sobre "confirmando", que só aparece depois de `ok` ou de "Verificar de novo" (`checking`).
+ */
 export function checkoutBannerView(args: {
   returned: "ok" | "cancelado" | "expirado" | null;
   sub: SubscriptionInfo | null | undefined;
   now: number;
   waitedMs?: number;
+  /** Voltou com `ok` ou o usuário pediu para verificar de novo. */
+  checking?: boolean;
+  trialEndsAt?: number;
 }): CheckoutBannerView | null {
+  if (args.returned === "cancelado") {
+    return { kind: "canceled", text: "Você não concluiu o cadastro do cartão. Nada foi cobrado.", action: "Tentar de novo" };
+  }
+  if (args.returned === "expirado") {
+    return { kind: "expired", text: "O link de pagamento expirou. Gere um novo para continuar.", action: "Tentar de novo" };
+  }
+  const checking = args.checking ?? args.returned === "ok";
   const pending = pendingCheckoutState(args.sub, args.now, args.waitedMs ?? 0);
-  if (pending === "confirming") {
+  if (checking && pending === "confirming") {
     return { kind: "confirming", text: "Estamos confirmando o seu cartão com o Asaas… Pode levar alguns segundos.", action: null };
   }
-  if (pending === "slow") {
+  if (checking && pending === "slow") {
     return {
       kind: "slow",
       text: "Ainda estamos confirmando. Pode sair desta página: avisamos quando terminar.",
       action: "Verificar de novo",
     };
   }
-  if (args.returned === "cancelado") {
-    return { kind: "canceled", text: "Você não concluiu o cadastro do cartão. Nada foi cobrado.", action: "Tentar de novo" };
-  }
-  if (args.returned === "expirado" || pending === "expired") {
+  if (pending === "expired") {
     return { kind: "expired", text: "O link de pagamento expirou. Gere um novo para continuar.", action: "Tentar de novo" };
   }
   if (args.returned === "ok" && isCardSubscription(args.sub)) {
-    const first = args.sub?.nextChargeAt ?? args.sub?.cardGraceUntil ?? null;
+    // Data de exibição: a 1ª cobrança do Asaas (`trialEndsAt`), nunca a carência.
+    const first = args.sub?.nextChargeAt ?? args.trialEndsAt ?? null;
     return {
       kind: "linked",
       text: first != null ? `Cartão cadastrado. A primeira cobrança será em ${formatDate(first)}.` : "Cartão cadastrado.",

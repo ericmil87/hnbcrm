@@ -114,6 +114,7 @@ export function BillingPanel({ organizationId }: { organizationId: Id<"organizat
   const nowRaw = useNow(true, 15 * 60_000);
   const now = roundNow(nowRaw);
   const month = monthKeyUtc(now);
+  const [retryToken, setRetryToken] = useState(0);
 
   const entitlements = useQuery(api.billing.getMyEntitlements, canView ? { organizationId } : "skip");
   const hasPlan = entitlements != null && entitlements.mode !== "legacy";
@@ -133,6 +134,7 @@ export function BillingPanel({ organizationId }: { organizationId: Id<"organizat
       planId={entitlements.planId}
       currentCycle={entitlements.subscription?.billingCycle === "quarterly" ? null : (entitlements.subscription?.billingCycle ?? null)}
       canceling={entitlements.subscription?.cancelAt != null}
+      openRequest={retryToken}
       cardLocked={entitlements.subscription?.paymentMethod === "card"}
       priceLock={entitlements.pricing?.priceLock ?? null}
       canManage={canManage}
@@ -161,7 +163,7 @@ export function BillingPanel({ organizationId }: { organizationId: Id<"organizat
       history={history}
       now={now}
       openInvoiceUrl={openInvoiceUrl(invoices)}
-      banner={entitlements ? <PendingCheckoutBanner organizationId={organizationId} sub={entitlements.subscription} now={now} /> : null}
+      banner={entitlements ? <PendingCheckoutBanner organizationId={organizationId} sub={entitlements.subscription} now={now} trialEndsAt={entitlements.trialEndsAt} onRetry={() => setRetryToken((n) => n + 1)} /> : null}
       management={management}
       billingDetails={canManage && entitlements?.subscription?.hasSubscription === true ? <BillingDetailsCard organizationId={organizationId} /> : null}
       planAction={planAction}

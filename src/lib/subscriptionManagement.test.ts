@@ -142,7 +142,8 @@ describe("cartão recorrente", () => {
     expect(cardLabel(card.card)).toBe("Visa final 4242");
     expect(cardLabel(null)).toBe("Cartão");
     expect(paymentMethodText(card)).toBe("Cartão, cobrança automática (Visa final 4242)");
-    expect(paymentMethodText(base)).toBe("Fatura (Pix ou boleto), você paga a cada ciclo");
+    expect(paymentMethodText(base)).toBeNull();
+    expect(paymentMethodText({ ...base, paymentMethod: "invoice" })).toBeNull();
     expect(paymentMethodText({ ...base, hasSubscription: false })).toBeNull();
   });
   it("carência estende o teste", () => {
@@ -174,12 +175,29 @@ describe("cartão recorrente", () => {
     expect(pendingCheckoutState(base, NOW)).toBeNull();
   });
   it("banner do retorno", () => {
-    expect(checkoutBannerView({ returned: "ok", sub: { ...base, pendingCheckout: pending }, now: NOW })?.text).toMatch(/confirmando o seu cartão com o Asaas/);
-    expect(checkoutBannerView({ returned: "ok", sub: { ...base, pendingCheckout: pending }, now: NOW, waitedMs: 130_000 })?.action).toBe("Verificar de novo");
+    const withPending = { ...base, pendingCheckout: pending };
+    expect(checkoutBannerView({ returned: "ok", sub: withPending, now: NOW })?.text).toMatch(/confirmando o seu cartão com o Asaas/);
+    expect(checkoutBannerView({ returned: "ok", sub: withPending, now: NOW, waitedMs: 130_000 })?.action).toBe("Verificar de novo");
     expect(checkoutBannerView({ returned: "ok", sub: card, now: NOW })?.kind).toBe("linked");
     expect(checkoutBannerView({ returned: "cancelado", sub: base, now: NOW })?.action).toBe("Tentar de novo");
     expect(checkoutBannerView({ returned: "expirado", sub: base, now: NOW })?.kind).toBe("expired");
     expect(checkoutBannerView({ returned: null, sub: card, now: NOW })).toBeNull();
     expect(checkoutBannerView({ returned: "ok", sub: base, now: NOW })).toBeNull();
+  });
+  it("cancelado/expirado vencem sobre confirmando; confirmando só com ok ou verificação", () => {
+    const withPending = { ...base, pendingCheckout: pending };
+    expect(checkoutBannerView({ returned: "cancelado", sub: withPending, now: NOW, checking: true })?.kind).toBe("canceled");
+    expect(checkoutBannerView({ returned: "expirado", sub: withPending, now: NOW })?.kind).toBe("expired");
+    expect(checkoutBannerView({ returned: null, sub: withPending, now: NOW })).toBeNull();
+    expect(checkoutBannerView({ returned: null, sub: withPending, now: NOW, checking: true })?.kind).toBe("confirming");
+    expect(checkoutBannerView({ returned: null, sub: withPending, now: NOW + 2 * 3600_000 })?.kind).toBe("expired");
+  });
+  it("cartão cadastrado mostra a 1ª cobrança pelo trialEndsAt, nunca pela carência", () => {
+    const trialEnd = NOW + 2 * DAY;
+    const noNext = { ...base, paymentMethod: "card" as const, cardGraceUntil: NOW + 5 * DAY };
+    const v = checkoutBannerView({ returned: "ok", sub: noNext, now: NOW, trialEndsAt: trialEnd });
+    expect(v?.text).toContain(new Date(trialEnd).toLocaleDateString("pt-BR"));
+    expect(v?.text).not.toContain(new Date(NOW + 5 * DAY).toLocaleDateString("pt-BR"));
+    expect(trialCardText(noNext, trialEnd)).toContain(new Date(trialEnd).toLocaleDateString("pt-BR"));
   });
 });
