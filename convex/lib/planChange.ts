@@ -91,8 +91,14 @@ export function evaluatePlanChange(args: {
   groupsAddon: boolean;
   org: ChangeOrgInfo;
   now: number;
-  /** Canais extras pedidos (C1). Ausente = os atuais, limitados ao teto do plano novo. */
+  /** Canais extras pedidos (C1). Ausente = os atuais (preservados, mesmo acima do teto dado por op). */
   extraChannels?: number;
+  /**
+   * Upgrade justo ligado para a org (mesma flag do cartão, `BILLING_CARD_CHECKOUT`). `false` = a decisão da
+   * main de antes de 08/12: upgrade (inclusive mensal -> anual) vale agora com o valor cheio, sem pró-rata
+   * nem canais pedidos; downgrade no fim do ciclo. Padrão `true`.
+   */
+  fair?: boolean;
 }): PlanChangeEvaluation {
   const { org } = args;
   if (args.plan === "empresa" || org.plan === "empresa") return { ok: false, refusal: FALE_COM_A_GENTE_EMPRESA };
@@ -104,6 +110,7 @@ export function evaluatePlanChange(args: {
   }
   if (org.cycle === "quarterly") return { ok: false, refusal: CHANGE_UNSUPPORTED_CYCLE };
   const currentCycle: CheckoutCycle = org.cycle === "yearly" ? "yearly" : "monthly";
+  if (args.fair === false) return legacyEvaluation(args, currentCycle);
   const extras = resolveExtraChannels(args.plan, args.extraChannels, org.extraChannels);
   if (!extras.ok) return { ok: false, refusal: EXTRA_CHANNELS_INVALID };
   const billing = { plan: org.plan, extraChannels: org.extraChannels, priceLock: org.priceLock ?? undefined };
@@ -136,10 +143,39 @@ export function evaluatePlanChange(args: {
       cycle: currentCycle,
       now: args.now,
     });
+    // Ciclo vencido sem renovação registrada ainda (0 dias): não dá para cotar o que resta.
+    if (prorata.daysLeft === 0) return { ok: false, refusal: CHANGE_NO_PERIOD_END };
     return { ...base, timing: "now", prorata };
   }
   if (kind === "same") return { ...base, timing: "next_cycle" };
   return { ...base, timing: "next_cycle", effectiveAt: org.currentPeriodEnd };
+}
+
+/** Decisão de antes do upgrade justo (flag desligada): idêntica à da main. */
+function legacyEvaluation(
+  args: { plan: PlanKey; cycle: CheckoutCycle; groupsAddon: boolean; org: ChangeOrgInfo; now: number },
+  currentCycle: CheckoutCycle
+): PlanChangeEvaluation {
+  const { org } = args;
+  const orgPlan = org.plan as PlanKey; // conferido por quem chama (pagante com plano)
+  const billing = { plan: orgPlan, extraChannels: org.extraChannels, priceLock: org.priceLock ?? undefined };
+  const target = priceCheckout({ plan: args.plan, cycle: args.cycle, groupsAddon: args.groupsAddon, billing, now: args.now });
+  if (!target.ok) return { ok: false, refusal: "O add-on Grupos existe só no plano Essencial." };
+  const current = priceCheckout({ plan: orgPlan, cycle: currentCycle, groupsAddon: org.groupsAddon, billing, now: args.now });
+  if (!current.ok) return { ok: false, refusal: FALE_COM_A_GENTE_EMPRESA };
+  const kind = classifyPlanChange(
+    { plan: org.plan as PlanKey, cycle: currentCycle, chargeBrl: current.price.chargeBrl },
+    { plan: args.plan, cycle: args.cycle, chargeBrl: target.price.chargeBrl }
+  );
+  return {
+    ok: true,
+    kind,
+    price: target.price,
+    currentChargeBrl: current.price.chargeBrl,
+    extraChannels: org.extraChannels,
+    timing: kind === "downgrade" ? "next_cycle" : "now",
+    ...(kind === "downgrade" ? { effectiveAt: org.currentPeriodEnd } : {}),
+  };
 }
 
 /** A trava de preço vale só no plano que ela cobriu: ao trocar de plano, perde o valor combinado. */

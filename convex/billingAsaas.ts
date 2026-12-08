@@ -35,7 +35,7 @@ import { formatBrl } from "./lib/aiSpend";
 import { PLANS } from "./lib/plans";
 import { lockAfterPlanChange } from "./lib/planChange";
 import { firstPaidInvoice, paidSubscriptionCount } from "./lib/refund";
-import { formatDueDay, nextPaidPeriod, periodEndAfter } from "./lib/billingPeriod";
+import { formatDueDay, nextPaidPeriod, periodEndAfter, resolvePeriod } from "./lib/billingPeriod";
 import {
   CHECKOUT_ORPHAN,
   CONFIRM_THROTTLE_MS,
@@ -47,7 +47,7 @@ import {
 } from "./lib/checkoutLink";
 import { linkCheckoutSubscription, type LinkOutcome } from "./lib/cardCheckout";
 import { finalizeAdjustment } from "./lib/asaasAdjust";
-import { isAdjustmentReference } from "./lib/prorata";
+import { isAdjustmentReference, UPG_ORPHAN } from "./lib/prorata";
 
 const planKeyValidator = v.union(v.literal("essencial"), v.literal("profissional"), v.literal("escala"), v.literal("empresa"));
 const CHECKOUT_COOLDOWN_MS = 60_000;
@@ -707,6 +707,28 @@ export const internalClosePendingCheckout = internalMutation({
 });
 
 /** Encerra um evento ainda pendente (caminho do cartão, que decide na action). */
+/** B2: cobrança paga com ref `upg:` sem pedido nem fatura. Audit high na org do ref (se existe); evento `failed`. */
+export const internalMarkUpgOrphan = internalMutation({
+  args: { eventDocId: v.id("billingWebhookEvents"), ref: v.string() },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const ev = await ctx.db.get(args.eventDocId);
+    if (!ev || ev.status !== "pending") return null;
+    const now = Date.now();
+    const rawOrg = args.ref.split(":")[1] ?? "";
+    const orgId = ctx.db.normalizeId("organizations", rawOrg);
+    const org = orgId ? await ctx.db.get(orgId) : null;
+    if (org) await auditWebhook(ctx, org._id, ev.event, "cobrança do ajuste de plano paga sem pedido (órfã): o Eric decide o estorno", "high", now);
+    await ctx.db.patch(ev._id, {
+      status: "failed",
+      processedAt: now,
+      error: `${UPG_ORPHAN}: cobrança do ajuste paga sem pedido`,
+      ...(org ? { organizationId: org._id } : {}),
+    });
+    return null;
+  },
+});
+
 export const internalFinishEvent = internalMutation({
   args: {
     eventDocId: v.id("billingWebhookEvents"),
@@ -1064,11 +1086,8 @@ export const internalProcessEvent = internalAction({
       const invoiceOrg = await ctx.runQuery(internal.billingAdjust.internalAdjustmentInvoiceOrg, { paymentId: payment.id });
       if (!invoiceOrg && isPaidStatus(payment.status)) {
         // Cobrança paga com o nosso ref e sem pedido nem fatura: nunca automático com dinheiro (Eric decide).
-        await ctx.runMutation(internal.billingAsaas.internalFinishEvent, {
-          eventDocId: args.eventDocId,
-          status: "failed",
-          error: "upg_orphan: cobrança do ajuste paga sem pedido",
-        });
+        // Audit high na org do ref + `upgOrphans` no `internalBillingReport`.
+        await ctx.runMutation(internal.billingAsaas.internalMarkUpgOrphan, { eventDocId: args.eventDocId, ref: rereadRef });
         return null;
       }
       // Fatura já espelhada (ajuste concluído/encerrado): o caminho comum só atualiza a fatura.
@@ -1882,6 +1901,8 @@ export const lifecycleContextValidator = v.object({
         amountCents: v.number(),
       })
     ),
+    /** Fim do ciclo pela MESMA regra da prévia (`resolvePeriod`): o gravado ou a última fatura paga + 1 ciclo. */
+    resolvedPeriodEnd: v.optional(v.union(v.number(), v.null())),
     /** Upgrade justo: cobranças avulsas do pró-rata pagas (o reembolso devolve junto, ver `runRefund`). */
     paidAdjustments: v.optional(v.array(v.object({ providerPaymentId: v.string(), paidAt: v.number() }))),
 });
@@ -1941,6 +1962,12 @@ export const internalLifecycleContext = internalQuery({
         .map((i) => ({ status: i.status as string, dueDate: i.dueDate })),
       paidCount: paidSubscriptionCount(invoices),
       lastPaidDue,
+      resolvedPeriodEnd: resolvePeriod({
+        currentPeriodEnd: sub?.currentPeriodEnd,
+        cycle: sub?.billingCycle,
+        invoices,
+        subscriptionIds: [sub?.providerSubscriptionId],
+      }).periodEnd,
       paidAdjustments: invoices.flatMap((i) =>
         i.kind === "addon_proration" && i.status === "paid" && i.providerPaymentId && i.paidAt !== undefined
           ? [{ providerPaymentId: i.providerPaymentId, paidAt: i.paidAt }]
@@ -2242,6 +2269,19 @@ export const internalFinishRefund = internalMutation({
     const member = await requirePermission(ctx, args.organizationId, "settings", "manage");
     const { adjustmentPaymentIds, ...rest } = args;
     await finishRefundCore(ctx, { ...rest, source: "checkout", actor: member._id, now: Date.now() });
+    const subAfter = await ctx.db
+      .query("orgSubscriptions")
+      .withIndex("by_organization", (q) => q.eq("organizationId", args.organizationId))
+      .first();
+    if (subAfter?.adjustmentRefundIssue) {
+      await applySubscriptionChange(ctx, {
+        organizationId: args.organizationId,
+        patch: { subscription: { adjustmentRefundIssue: undefined } },
+        source: "checkout",
+        reason: "Reembolso concluído: pendência de estorno do ajuste resolvida",
+        audit: "none",
+      });
+    }
     for (const id of adjustmentPaymentIds ?? []) {
       const inv = await ctx.db
         .query("billingInvoices")

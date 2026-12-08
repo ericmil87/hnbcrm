@@ -68,11 +68,11 @@ export function maxExtraChannelsOnline(plan: PlanKey): number {
 
 export const EXTRA_CHANNELS_INVALID = "Quantidade de canais inválida para esse plano.";
 
-/** Canais extras pedidos pelo cliente (C1): inteiro de 0 ao teto do plano. Ausente = mantém `current`. */
+/** Canais extras pedidos pelo cliente (C1): inteiro de 0 ao teto do plano. Ausente = mantém `current` (sem cortar). */
 export function resolveExtraChannels(plan: PlanKey, requested: number | undefined, current: number): { ok: true; value: number } | { ok: false } {
   if (requested === undefined) {
-    // Mantém o que a org tem, limitado ao novo plano (descer de plano corta o excedente).
-    return { ok: true, value: Math.min(Math.max(0, Math.floor(current)), maxExtraChannelsOnline(plan)) };
+    // Mantém o que a org tem, mesmo acima do teto (canais dados por op): só o pedido explícito é validado.
+    return { ok: true, value: Math.max(0, Math.floor(current)) };
   }
   if (!Number.isInteger(requested) || requested < 0 || requested > maxExtraChannelsOnline(plan)) return { ok: false };
   return { ok: true, value: requested };
@@ -100,3 +100,8 @@ export const ADJUSTMENT_INVOICE_OPEN =
 export const ADJUSTMENT_NO_TOKEN =
   "Não conseguimos usar o cartão salvo agora. Troque o cartão em Configurações › Uso e fatura e tente de novo.";
 export const CHANGE_QUIET_UPGRADE = "Para fazer o upgrade nesta conta, fale com a gente: contato@hnbcrm.com";
+export const ADJUSTMENT_ABANDON_FAILED =
+  "Não conseguimos encerrar a fatura do ajuste de plano agora. Tente de novo em instantes ou fale com a gente: contato@hnbcrm.com";
+export const ADJUSTMENT_BASE_CHANGED = "O valor da sua assinatura mudou enquanto você pedia a troca. Confira a prévia e tente de novo.";
+/** Prefixo do erro de evento para cobrança `upg:` paga sem pedido (relatório `upgOrphans`). */
+export const UPG_ORPHAN = "upg_orphan";

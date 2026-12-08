@@ -3515,6 +3515,11 @@ const applicationTables = {
       })
     ),
     pendingAdjustmentRef: v.optional(v.string()),
+    /**
+     * Reembolso dos 7 dias abortado porque o estorno de uma cobrança do ajuste falhou (nada foi cancelado).
+     * Só ids do Asaas; aparece no `internalBillingReport` até um reembolso concluir.
+     */
+    adjustmentRefundIssue: v.optional(v.object({ at: v.number(), paymentIds: v.array(v.string()) })),
     createdAt: v.number(),
     updatedAt: v.number(),
   })

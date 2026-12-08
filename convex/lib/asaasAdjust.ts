@@ -25,6 +25,8 @@ import {
   ADJUSTMENT_CARD_STALE_MS,
   ADJUSTMENT_INVOICE_TTL_MS,
   ADJUSTMENT_NO_TOKEN,
+  ADJUSTMENT_PENDING,
+  ADJUSTMENT_ABANDON_FAILED,
   RECONCILE_ADJUSTMENT_DELAYS_MS,
   adjustmentExternalReference,
   type Prorata,
@@ -78,6 +80,8 @@ export async function runProrataAdjustment(
     monthlyBrl: number;
     chargeBrl: number;
     prorata: Prorata;
+    /** Valor de cada cobrança que a ação leu (`orgSubscriptions.chargeCents`): a base do pró-rata não pode ter mudado. */
+    fromChargeCents?: number;
     now: number;
   }
 ): Promise<AdjustmentOutcome> {
@@ -97,7 +101,11 @@ export async function runProrataAdjustment(
     createdAt: args.now,
   };
   // 1) Pedido gravado ANTES de qualquer chamada (duplo clique ou outra aba recusam aqui).
-  await ctx.runMutation(internal.billingAdjust.internalSaveAdjustment, { organizationId: args.organizationId, pending });
+  await ctx.runMutation(internal.billingAdjust.internalSaveAdjustment, {
+    organizationId: args.organizationId,
+    pending,
+    ...(args.fromChargeCents !== undefined ? { fromChargeCents: args.fromChargeCents } : {}),
+  });
 
   // 2) Pró-rata abaixo do mínimo do cartão: aplica já e cobra o valor novo a partir do próximo ciclo.
   if (!args.prorata.chargeNow) {
@@ -108,8 +116,15 @@ export async function runProrataAdjustment(
         updatePendingPayments: true,
       });
     } catch (e) {
-      await ctx.runMutation(internal.billingAdjust.internalClearAdjustment, { organizationId: args.organizationId, ref, reason: "failed" });
-      throw checkoutErrorFor(e);
+      // Recusado (4xx): o Asaas não mudou o valor; nada muda.
+      if (e instanceof AsaasError && e.status >= 400 && e.status < 500) {
+        await ctx.runMutation(internal.billingAdjust.internalClearAdjustment, { organizationId: args.organizationId, ref, reason: "failed" });
+        throw checkoutErrorFor(e);
+      }
+      // Rede/5xx: o PUT pode ter valido. O pedido fica e a conciliação refaz o PUT (idempotente) e conclui.
+      checkoutErrorFor(e);
+      await scheduleReconcile(ctx, args.organizationId, ref, 0);
+      return { outcome: "processing", chargedCents: 0 };
     }
     await ctx.runMutation(internal.billingAdjust.internalCompleteAdjustment, { organizationId: args.organizationId, ref });
     return { outcome: "applied", chargedCents: 0 };
@@ -197,6 +212,18 @@ export async function finalizeAdjustment(
   if (!state || state.pending.ref !== args.ref) return "stale";
   const { pending } = state;
   const now = Date.now();
+  // Sem cobrança (pró-rata abaixo do mínimo): a ação caiu entre o PUT e a conclusão. Refaz o PUT
+  // (mesmo valor, idempotente) e conclui; nunca encerra como falha um upgrade que não cobra nada.
+  if (pending.amountCents === 0) {
+    if (!state.providerSubscriptionId) throw new Error("assinatura ausente para o PUT do ajuste");
+    await updateSubscription(state.providerSubscriptionId, {
+      value: pending.chargeCents / 100,
+      cycle: ASAAS_CYCLE[pending.cycle],
+      updatePendingPayments: true,
+    });
+    const done = await ctx.runMutation(internal.billingAdjust.internalCompleteAdjustment, { organizationId: args.organizationId, ref: args.ref });
+    return done === "completed" ? "completed" : "stale";
+  }
   let payment: AsaasPayment | null = null;
   if (pending.paymentId) {
     try {
@@ -248,6 +275,8 @@ export async function finalizeAdjustment(
     });
     return "cleared";
   }
+  // Cartão em análise de risco do Asaas: não é recusa; espera o desfecho (webhook/conciliação/cron diário).
+  if (status === "AWAITING_RISK_ANALYSIS") return "waiting";
   if (status === "OVERDUE" || (pending.method === "invoice" && age >= ADJUSTMENT_INVOICE_TTL_MS) || (pending.method === "card" && age >= ADJUSTMENT_CARD_STALE_MS && status !== "PENDING")) {
     try {
       await deletePayment(payment.id);
@@ -263,4 +292,40 @@ export async function finalizeAdjustment(
     return "cleared";
   }
   return "waiting";
+}
+
+/**
+ * Cancelar ou reembolsar com um ajuste aberto (M2): a fatura avulsa ainda não paga é apagada no Asaas e o
+ * pedido encerrado, e a ação segue. Recusa só quando não dá para encerrar com segurança: cobrança de
+ * CARTÃO do ajuste em andamento, fatura já paga (o webhook conclui) ou falha ao apagar.
+ */
+export async function abandonOpenAdjustment(ctx: ActionCtx, organizationId: Id<"organizations">): Promise<void> {
+  const state = await ctx.runQuery(internal.billingAdjust.internalAdjustmentState, { organizationId });
+  if (!state) return;
+  const { pending } = state;
+  if (pending.method === "card") throw new ConvexError(ADJUSTMENT_PENDING);
+  let payment: AsaasPayment | null = null;
+  try {
+    if (pending.paymentId) payment = await getPayment(pending.paymentId);
+    else {
+      const found = (await listPaymentsByExternalReference(pending.ref)).filter((p) => p.externalReference === pending.ref);
+      payment = found.find((p) => isPaidStatus(p.status)) ?? found.find((p) => !p.deleted) ?? null;
+    }
+  } catch (e) {
+    if (!(e instanceof AsaasError && e.status === 404)) throw new ConvexError(ADJUSTMENT_ABANDON_FAILED);
+  }
+  if (payment && isPaidStatus(payment.status) && payment.deleted !== true) throw new ConvexError(ADJUSTMENT_PENDING);
+  if (payment && payment.deleted !== true) {
+    try {
+      await deletePayment(payment.id);
+    } catch {
+      throw new ConvexError(ADJUSTMENT_ABANDON_FAILED);
+    }
+  }
+  await ctx.runMutation(internal.billingAdjust.internalClearAdjustment, {
+    organizationId,
+    ref: pending.ref,
+    reason: "abandoned",
+    ...(payment ? { payment: { ...toLite(payment), deleted: true } } : {}),
+  });
 }

@@ -58,13 +58,13 @@ describe("canais extras (C1)", () => {
     expect(maxExtraChannelsOnline("escala")).toBe(MAX_ONLINE_EXTRA_CHANNELS);
   });
 
-  test("pedido: inteiro de 0 ao teto; ausente mantém o atual cortado no teto do plano", () => {
+  test("pedido: inteiro de 0 ao teto; ausente mantém o atual (mesmo acima do teto, dado por op)", () => {
     expect(resolveExtraChannels("essencial", 2, 0)).toEqual({ ok: true, value: 2 });
     expect(resolveExtraChannels("essencial", 3, 0)).toEqual({ ok: false });
     expect(resolveExtraChannels("essencial", -1, 0)).toEqual({ ok: false });
     expect(resolveExtraChannels("essencial", 1.5, 0)).toEqual({ ok: false });
     expect(resolveExtraChannels("essencial", Number.NaN, 0)).toEqual({ ok: false });
-    expect(resolveExtraChannels("essencial", undefined, 3)).toEqual({ ok: true, value: 2 });
+    expect(resolveExtraChannels("essencial", undefined, 3)).toEqual({ ok: true, value: 3 });
     expect(resolveExtraChannels("escala", undefined, 3)).toEqual({ ok: true, value: 3 });
   });
 });

@@ -64,6 +64,7 @@ export const CHECKOUT_SUBSCRIPTION_FIELDS: ReadonlySet<string> = new Set([
   // e o celular do tomador (P1).
   "pendingAdjustment",
   "pendingAdjustmentRef",
+  "adjustmentRefundIssue",
   "billingPhone",
 ]);
 

@@ -20,7 +20,7 @@ import { notifyBillingAdmins } from "./lib/billingNotify";
 import { formatBrl } from "./lib/aiSpend";
 import { PLANS } from "./lib/plans";
 import { lockAfterPlanChange } from "./lib/planChange";
-import { ADJUSTMENT_PENDING, brlOfCents } from "./lib/prorata";
+import { ADJUSTMENT_BASE_CHANGED, ADJUSTMENT_PENDING, brlOfCents } from "./lib/prorata";
 import { paymentLiteValidator } from "./billingAsaas";
 import { finalizeAdjustment, RECONCILE_ADJUSTMENT_DELAYS_MS } from "./lib/asaasAdjust";
 
@@ -76,13 +76,19 @@ function stateOf(sub: Doc<"orgSubscriptions">) {
  * outra aba: nunca duas cobranças) ou se a assinatura mudou no meio (cancelamento, troca de forma de pagamento).
  */
 export const internalSaveAdjustment = internalMutation({
-  args: { organizationId: v.id("organizations"), pending: pendingAdjustmentValidator },
+  args: {
+    organizationId: v.id("organizations"),
+    pending: pendingAdjustmentValidator,
+    /** `chargeCents` que a ação leu: se mudou até aqui (webhook, outra aba), o pró-rata está velho. */
+    fromChargeCents: v.optional(v.number()),
+  },
   returns: v.null(),
   handler: async (ctx, args) => {
     const member = await requirePermission(ctx, args.organizationId, "settings", "manage");
     const sub = await subOf(ctx, args.organizationId);
     if (!sub?.providerSubscriptionId) throw new ConvexError("Para trocar de plano você precisa de uma assinatura ativa.");
     if (sub.pendingAdjustment) throw new ConvexError(ADJUSTMENT_PENDING);
+    if (args.fromChargeCents !== undefined && sub.chargeCents !== args.fromChargeCents) throw new ConvexError(ADJUSTMENT_BASE_CHANGED);
     if (sub.cancelAt !== undefined || sub.pendingCheckout || sub.pendingUpgrade) {
       throw new ConvexError("Conclua ou cancele a troca em andamento antes de trocar de plano.");
     }
@@ -256,7 +262,7 @@ export const internalClearAdjustment = internalMutation({
   args: {
     organizationId: v.id("organizations"),
     ref: v.string(),
-    reason: v.union(v.literal("refused"), v.literal("expired"), v.literal("failed"), v.literal("refunded")),
+    reason: v.union(v.literal("refused"), v.literal("expired"), v.literal("failed"), v.literal("refunded"), v.literal("abandoned")),
     payment: v.optional(paymentLiteValidator),
   },
   returns: v.null(),
@@ -287,6 +293,7 @@ export const internalClearAdjustment = internalMutation({
       expired: "a fatura do ajuste não foi paga a tempo",
       failed: "nenhuma cobrança foi feita",
       refunded: "a cobrança do ajuste foi estornada",
+      abandoned: "a fatura do ajuste foi apagada pelo cancelamento ou reembolso",
     }[args.reason];
     await applySubscriptionChange(ctx, {
       organizationId: args.organizationId,
@@ -324,3 +331,26 @@ export const internalReconcileAdjustment = internalAction({
   },
 });
 
+
+/**
+ * Reembolso abortado (B1): o estorno de uma cobrança do ajuste falhou ANTES do principal; nada foi cancelado.
+ * Audit high pela porta e o marcador `adjustmentRefundIssue` (relatório) até um reembolso concluir.
+ */
+export const internalRecordAdjustmentRefundFailure = internalMutation({
+  args: { organizationId: v.id("organizations"), failedPaymentIds: v.array(v.string()), refundedPaymentIds: v.array(v.string()) },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const member = await requirePermission(ctx, args.organizationId, "settings", "manage");
+    await applySubscriptionChange(ctx, {
+      organizationId: args.organizationId,
+      patch: { subscription: { adjustmentRefundIssue: { at: Date.now(), paymentIds: args.failedPaymentIds } } },
+      source: "checkout",
+      reason:
+        `Reembolso NÃO concluído: o estorno de ${args.failedPaymentIds.length} cobrança(s) do ajuste de plano falhou ` +
+        `(${args.refundedPaymentIds.length} já estornada(s)). Nada foi cancelado; o cliente pode tentar de novo.`,
+      actor: member._id,
+      severity: "high",
+    });
+    return null;
+  },
+});
