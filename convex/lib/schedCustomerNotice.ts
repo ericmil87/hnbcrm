@@ -1,0 +1,290 @@
+/**
+ * Agenda v2 — mensagem da AGENDA ao CLIENTE (item 8 da rodada de melhorias; lacunas C3/C4 do relatório 11). PURO (sem ctx):
+ * eventos, motivos de não envio (lista fechada), classificação do ato da equipe e o TEXTO montado pelo servidor.
+ *
+ * Quem usa: `lib/schedCustomerNoticeQueue.ts` (gancho nos efeitos do ato), `lib/schedCustomerNoticeOps.ts` (canal apto,
+ * envio idempotente, registro) e o front (rótulos dos motivos, pré-visualização do texto).
+ *
+ * Texto: fixo do sistema nesta rodada. Ponto de extensão para texto editável por org: `CustomerNoticeTemplates` (o
+ * `buildCustomerNoticeText` recebe o conjunto; hoje só existe `DEFAULT_CUSTOMER_NOTICE_TEMPLATES`). O texto NUNCA leva nome
+ * de profissional/sala, motivo interno da decisão, `cancelReason` digitado pela equipe nem preço: só serviço, dia da semana,
+ * data e hora no fuso da org (o MESMO formatador das falas da IA, `formatSlotText`).
+ */
+import { v } from "convex/values";
+import { formatSlotText } from "./schedAttendantTools";
+
+// ---------------------------------------------------------------------------
+// Eventos e motivos
+// ---------------------------------------------------------------------------
+
+/**
+ * Eventos que a equipe causa e que avisam o cliente. Lembrete (F1) e outros entram aqui de forma ADITIVA (schema, texto,
+ * conferência de estado em `stillValidFor` e interruptor), pela mesma entrada `enqueueAgendaCustomerMessage`.
+ */
+export const CUSTOMER_NOTICE_EVENTS = ["rescheduled", "cancelled", "approved", "declined"] as const;
+export type CustomerNoticeEvent = (typeof CUSTOMER_NOTICE_EVENTS)[number];
+export const customerNoticeEventValidator = v.union(
+  v.literal("rescheduled"),
+  v.literal("cancelled"),
+  v.literal("approved"),
+  v.literal("declined"),
+);
+
+/** Por que a mensagem NÃO saiu (código curto; nunca texto). Lista fechada: novo motivo = schema + rótulo + teste. */
+export const CUSTOMER_NOTICE_SKIP_REASONS = [
+  "org_disabled",
+  "event_disabled",
+  "skipped_by_actor",
+  "already_told_in_chat",
+  "no_contact",
+  "not_a_client",
+  "no_conversation",
+  "group_conversation",
+  "channel_unsupported",
+  "channel_disconnected",
+  "outside_24h_window",
+  "opted_out",
+  "not_on_whatsapp",
+  "plan_readonly",
+  "past_appointment",
+  "superseded",
+] as const;
+export type CustomerNoticeSkipReason = (typeof CUSTOMER_NOTICE_SKIP_REASONS)[number];
+export const customerNoticeSkipReasonValidator = v.union(
+  v.literal("org_disabled"),
+  v.literal("event_disabled"),
+  v.literal("skipped_by_actor"),
+  v.literal("already_told_in_chat"),
+  v.literal("no_contact"),
+  v.literal("not_a_client"),
+  v.literal("no_conversation"),
+  v.literal("group_conversation"),
+  v.literal("channel_unsupported"),
+  v.literal("channel_disconnected"),
+  v.literal("outside_24h_window"),
+  v.literal("opted_out"),
+  v.literal("not_on_whatsapp"),
+  v.literal("plan_readonly"),
+  v.literal("past_appointment"),
+  v.literal("superseded"),
+);
+
+/** Rótulo PT-BR para a tela ("O cliente não será avisado: <rótulo>") e para a auditoria. */
+export const CUSTOMER_NOTICE_REASON_LABEL: Record<CustomerNoticeSkipReason, string> = {
+  org_disabled: "os avisos ao cliente estão desligados nas configurações da Agenda",
+  event_disabled: "o aviso deste tipo de mudança está desligado nas configurações da Agenda",
+  skipped_by_actor: "foi escolhido não avisar desta vez",
+  already_told_in_chat: "a equipe já combinou com o cliente na conversa",
+  no_contact: "o agendamento não tem contato",
+  not_a_client: "o contato está marcado como não cliente",
+  no_conversation: "não há conversa com o contato",
+  group_conversation: "a conversa do agendamento é um grupo",
+  channel_unsupported: "o canal da conversa não envia mensagens",
+  channel_disconnected: "o canal da conversa está desconectado",
+  outside_24h_window: "a janela de 24 horas da conversa está fechada",
+  opted_out: "o contato pediu para não receber mensagens",
+  not_on_whatsapp: "o número do contato não está no WhatsApp",
+  plan_readonly: "a conta está em modo leitura",
+  past_appointment: "o horário já passou",
+  superseded: "o agendamento mudou de novo antes do envio",
+};
+
+export const CUSTOMER_NOTICE_EVENT_LABEL: Record<CustomerNoticeEvent, string> = {
+  rescheduled: "remarcação",
+  cancelled: "cancelamento",
+  approved: "aprovação do pedido",
+  declined: "recusa do pedido",
+};
+
+/** Espera entre o ato e o envio: o "Desfazer" do aviso da tela dentro dela cancela o aviso (`superseded`). */
+export const CUSTOMER_NOTICE_DELAY_MS = 10_000;
+
+// ---------------------------------------------------------------------------
+// Interruptor por org (resolvido em `resolveSchedSettings`)
+// ---------------------------------------------------------------------------
+
+export type CustomerNoticeEvents = Record<CustomerNoticeEvent, boolean>;
+export type ResolvedCustomerNotices = {
+  /** Liga SÓ com o aceite (`ack`) gravado por alguém com `agenda: manage` na tela; desligar depois mantém o aceite. */
+  enabled: boolean;
+  ack: { by: string; at: number } | undefined;
+  /** Pré-marcados (ausente = ligado) para quando a org ligar o geral. */
+  events: CustomerNoticeEvents;
+};
+
+export function resolveCustomerNotices(
+  doc:
+    | {
+        enabled?: boolean;
+        ack?: { by: string; at: number };
+        rescheduled?: boolean;
+        cancelled?: boolean;
+        approved?: boolean;
+        declined?: boolean;
+      }
+    | undefined,
+): ResolvedCustomerNotices {
+  return {
+    enabled: doc?.ack !== undefined && doc.enabled !== false,
+    ack: doc?.ack,
+    events: {
+      rescheduled: doc?.rescheduled ?? true,
+      cancelled: doc?.cancelled ?? true,
+      approved: doc?.approved ?? true,
+      declined: doc?.declined ?? true,
+    },
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Classificação do ato (o que a auditoria do ato diz → qual aviso, se algum)
+// ---------------------------------------------------------------------------
+
+export type ActClassification = {
+  event: CustomerNoticeEvent;
+  /** Aprovar/recusar uma PROPOSTA de remarcação (`rescheduleOfId`). */
+  proposal: boolean;
+  /** Remarcação de um pedido que aguardava aprovação (a equipe confirmou em outro horário). */
+  fromPending: boolean;
+  /** Remarcação: o agendamento antigo. Proposta: o original que ela substitui (ou não, se recusada). */
+  previousAppointmentId?: string;
+  previousStartTime?: number;
+};
+
+/**
+ * Lê os MESMOS fatos que a auditoria do ato grava (`recordAppointmentAudit`) e decide o aviso. Só a classe `staff` avisa
+ * (tela, Copiloto, REST/MCP); IA, link, mensagem do humano e job nunca. Desfazer (`metadata.undo`) nunca avisa. Marcar
+ * horário novo, trocar sala/profissional, fechamento de sala e mudanças de presença (confirmar, chegou, atendido,
+ * faltou) não avisam. Cancelamento que a equipe só REGISTRA ("o cliente cancelou", `byClass: "client"`) não avisa.
+ */
+export function classifyStaffAct(input: {
+  actorClass: "staff" | "ai" | "system";
+  action: "create" | "update";
+  appointment: { status: string; rescheduleOfId?: string; cancelledFromStatus?: string };
+  beforeStatus?: string;
+  beforeStart?: number;
+  metadata?: Record<string, unknown>;
+}): ActClassification | null {
+  if (input.actorClass !== "staff") return null;
+  const md = input.metadata ?? {};
+  if (md.undo === true) return null;
+  const a = input.appointment;
+  // Auditoria do agendamento NOVO de uma remarcação direta (`finalizeBooking` com `reschedule`).
+  if (input.action === "update" && typeof md.rescheduledFromId === "string") {
+    return {
+      event: "rescheduled",
+      proposal: false,
+      fromPending: input.beforeStatus === "pending_approval",
+      previousAppointmentId: md.rescheduledFromId,
+      ...(input.beforeStart !== undefined ? { previousStartTime: input.beforeStart } : {}),
+    };
+  }
+  if (md.statusChange !== true) return null;
+  if (a.status === "scheduled" && input.beforeStatus === "pending_approval") {
+    return { event: "approved", proposal: !!a.rescheduleOfId, fromPending: false, ...(a.rescheduleOfId ? { previousAppointmentId: a.rescheduleOfId } : {}) };
+  }
+  if (a.status === "cancelled" && md.byClass === "staff") {
+    const wasPending = (a.cancelledFromStatus ?? input.beforeStatus) === "pending_approval";
+    return {
+      event: wasPending ? "declined" : "cancelled",
+      proposal: wasPending && !!a.rescheduleOfId,
+      fromPending: false,
+      ...(wasPending && a.rescheduleOfId ? { previousAppointmentId: a.rescheduleOfId } : {}),
+    };
+  }
+  return null;
+}
+
+/** Chave de idempotência: o mesmo ato (mesmo relógio `now`) do mesmo agendamento ou grupo gera UM aviso. */
+export function customerNoticeDedupeKey(args: { appointmentId: string; partyKey?: string; event: CustomerNoticeEvent; actAt: number }): string {
+  const who = args.partyKey ? `p:${args.partyKey}` : `a:${args.appointmentId}`;
+  return `${who}:${args.event}:${args.actAt}`;
+}
+
+// ---------------------------------------------------------------------------
+// Texto
+// ---------------------------------------------------------------------------
+
+export type CustomerNoticeTextInput = {
+  event: CustomerNoticeEvent;
+  serviceName: string;
+  /** Início do agendamento do evento (o novo, na remarcação; o proposto, na proposta). */
+  startTime: number;
+  /** Remarcação/proposta: o horário anterior. */
+  previousStartTime?: number;
+  proposal?: boolean;
+  fromPending?: boolean;
+  /** Proposta recusada: situação do horário original agora (ativo marcado, ainda pedido, ou nenhum). */
+  previousState?: "scheduled" | "pending" | "gone";
+  /** Grupo: pessoas no agendamento (1 = sem grupo). */
+  partySize?: number;
+  now: number;
+  tz: string;
+};
+
+type Parts = { svc: string; when: string; prev: string; party: number };
+
+/**
+ * Conjunto de textos (ponto de extensão do texto editável por org: um conjunto alternativo com as MESMAS funções).
+ * Regras: começa com "Olá!", termina dizendo o que o cliente pode fazer, nunca cita recurso, motivo, preço nem a pessoa da equipe.
+ */
+export type CustomerNoticeTemplates = {
+  rescheduled: (p: Parts) => string;
+  rescheduledFromPending: (p: Parts) => string;
+  cancelled: (p: Parts) => string;
+  approved: (p: Parts) => string;
+  approvedProposal: (p: Parts) => string;
+  declined: (p: Parts) => string;
+  declinedProposalKeepsScheduled: (p: Parts) => string;
+  declinedProposalKeepsPending: (p: Parts) => string;
+  declinedProposal: (p: Parts) => string;
+};
+
+const slotOf = (p: Parts) => (p.party > 1 ? `o horário de ${p.svc} para ${p.party} pessoas` : `seu horário de ${p.svc}`);
+const requestOf = (p: Parts) => (p.party > 1 ? `o pedido de ${p.svc} para ${p.party} pessoas` : `seu pedido de ${p.svc}`);
+const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
+export const DEFAULT_CUSTOMER_NOTICE_TEMPLATES: CustomerNoticeTemplates = {
+  rescheduled: (p) => `Olá! ${cap(slotOf(p))} foi remarcado: de ${p.prev} para ${p.when}. Se esse horário não for bom, é só responder por aqui.`,
+  rescheduledFromPending: (p) => `Olá! ${cap(requestOf(p))} para ${p.prev} foi confirmado em outro horário: ${p.when}. Se esse horário não for bom, é só responder por aqui.`,
+  cancelled: (p) => `Olá! ${cap(slotOf(p))} de ${p.when} foi cancelado. Se quiser marcar outro horário, é só responder por aqui.`,
+  approved: (p) => `Olá! ${cap(requestOf(p))} foi aprovado: está marcado para ${p.when}.`,
+  approvedProposal: (p) => `Olá! A remarcação foi aprovada: ${slotOf(p)} passou de ${p.prev} para ${p.when}.`,
+  declined: (p) => `Olá! Não foi possível confirmar ${requestOf(p)} para ${p.when}. Se quiser, responda por aqui que vemos outro horário.`,
+  declinedProposalKeepsScheduled: (p) => `Olá! Não foi possível remarcar ${slotOf(p)} para ${p.when}. O horário de ${p.prev} continua marcado.`,
+  declinedProposalKeepsPending: (p) => `Olá! Não foi possível remarcar ${requestOf(p)} para ${p.when}. O pedido de ${p.prev} continua aguardando a confirmação da equipe.`,
+  declinedProposal: (p) => `Olá! Não foi possível remarcar ${slotOf(p)} para ${p.when}. Se quiser, responda por aqui que vemos outro horário.`,
+};
+
+/** Nome do serviço numa linha, sem controle nem marcação (é texto da org, mas vai ao cliente). */
+function cleanServiceName(name: string): string {
+  const one = name.replace(/[\u0000-\u001f\u007f*_~`]/g, " ").replace(/\s+/g, " ").trim();
+  return one.length > 60 ? `${one.slice(0, 59)}…` : one || "atendimento";
+}
+
+export function buildCustomerNoticeText(input: CustomerNoticeTextInput, templates: CustomerNoticeTemplates = DEFAULT_CUSTOMER_NOTICE_TEMPLATES): string {
+  const p: Parts = {
+    svc: cleanServiceName(input.serviceName),
+    when: formatSlotText(input.startTime, input.now, input.tz),
+    prev: input.previousStartTime !== undefined ? formatSlotText(input.previousStartTime, input.now, input.tz) : "",
+    party: Math.max(1, Math.floor(input.partySize ?? 1)),
+  };
+  const hasPrev = input.previousStartTime !== undefined;
+  switch (input.event) {
+    case "rescheduled":
+      if (!hasPrev) return templates.approved(p);
+      return input.fromPending ? templates.rescheduledFromPending(p) : templates.rescheduled(p);
+    case "cancelled":
+      return templates.cancelled(p);
+    case "approved":
+      return input.proposal && hasPrev ? templates.approvedProposal(p) : templates.approved(p);
+    case "declined":
+      if (!input.proposal || !hasPrev) return templates.declined(p);
+      if (input.previousState === "scheduled") return templates.declinedProposalKeepsScheduled(p);
+      if (input.previousState === "pending") return templates.declinedProposalKeepsPending(p);
+      return templates.declinedProposal(p);
+  }
+}
+
+/** Canal em PT-BR para a tela ("O cliente será avisado pelo WhatsApp"). */
+export type CustomerNoticeChannelLabel = "WhatsApp" | "Instagram" | "Messenger";

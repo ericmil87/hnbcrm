@@ -5,6 +5,7 @@ import { uiThemeValidator } from "./lib/uiTheme";
 import { onboardingDraftValidator } from "./lib/onboardingDraft";
 import { onboardingBlockValidator } from "./lib/onboardingBlocks";
 import { contactRelationMetaValidator, contactRelationValidator } from "./lib/contactRelation";
+import { customerNoticeEventValidator, customerNoticeSkipReasonValidator } from "./lib/schedCustomerNotice";
 
 // Shared saved-view filters validator — single source of truth, reused by
 // convex/savedViews.ts arg validators (never duplicate this shape inline).
@@ -4835,6 +4836,16 @@ const applicationTables = {
       graceMin: v.optional(v.number()),           // folga após o fim antes de marcar; ausente = 120
       noticeHour: v.optional(v.number()),         // hora local (0..23) do aviso diário; ausente = 8
     })),
+    // Aviso ao CLIENTE quando a equipe remarca/cancela/aprova/recusa (item 8). Ausente = NADA sai: só liga com o
+    // aceite (`ack`) gravado por alguém com `agenda: manage` na tela (auditado). Eventos ausentes = pré-marcados.
+    customerNotices: v.optional(v.object({
+      enabled: v.optional(v.boolean()),           // false = desligado depois do aceite (o aceite fica)
+      ack: v.optional(v.object({ by: v.id("teamMembers"), at: v.number() })),
+      rescheduled: v.optional(v.boolean()),
+      cancelled: v.optional(v.boolean()),
+      approved: v.optional(v.boolean()),
+      declined: v.optional(v.boolean()),
+    })),
     updatedBy: v.optional(v.id("teamMembers")),
     updatedAt: v.number(),
   }).index("by_organization", ["organizationId"]),
@@ -4992,6 +5003,34 @@ const applicationTables = {
     lastAiCapNoticeDate: v.optional(v.string()),   // data local do último aviso "a IA atingiu o teto do dia" (um por dia por org)
     updatedAt: v.number(),
   }).index("by_organization", ["organizationId"]),
+
+  // Mensagem da agenda ao CLIENTE (item 8): uma linha por aviso decidido (enviado ou não, com o motivo). Idempotência por
+  // `dedupeKey` (mesmo ato = um aviso; grupo = um aviso), registro sem texto de mensagem nem telefone. Entrada única:
+  // `lib/schedCustomerNoticeOps.ts`. Fora do backup (registro técnico; o rastro fica em `auditLogs` e na mensagem).
+  schedCustomerNotices: defineTable({
+    organizationId: v.id("organizations"),
+    appointmentId: v.id("schedAppointments"),     // alvo do ato (o NOVO na remarcação; o proposto na proposta)
+    event: customerNoticeEventValidator,
+    dedupeKey: v.string(),
+    groupKey: v.optional(v.string()),             // `partyKey` do grupo: uma mensagem para o titular
+    proposal: v.optional(v.boolean()),
+    fromPending: v.optional(v.boolean()),
+    previousAppointmentId: v.optional(v.id("schedAppointments")),
+    startTime: v.number(),                        // início do alvo no momento do ato (envio confere que não mudou)
+    previousStartTime: v.optional(v.number()),
+    actorMemberId: v.optional(v.id("teamMembers")),
+    actorVia: v.string(),                         // app | copilot | telegram | rest | mcp
+    status: v.union(v.literal("pending"), v.literal("sent"), v.literal("skipped")),
+    reason: v.optional(customerNoticeSkipReasonValidator),
+    conversationId: v.optional(v.id("conversations")),
+    messageId: v.optional(v.id("messages")),
+    channel: v.optional(v.string()),              // WhatsApp | Instagram | Messenger (rótulo)
+    createdAt: v.number(),                        // = relógio do ato
+    decidedAt: v.optional(v.number()),
+  })
+    .index("by_organization_and_dedupe_key", ["organizationId", "dedupeKey"])
+    .index("by_organization_and_created", ["organizationId", "createdAt"])
+    .index("by_appointment", ["appointmentId"]),
 
   schedConflicts: defineTable({
     organizationId: v.id("organizations"),

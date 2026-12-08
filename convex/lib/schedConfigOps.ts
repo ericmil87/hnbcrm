@@ -868,6 +868,16 @@ export const settingsPatchValidator = v.object({
       noticeHour: nullable(v.number()),
     })
   ),
+  // Aviso ao cliente (item 8). `enabled: true` na primeira vez grava o aceite (só pela tela: `via: "settings"`).
+  customerNotices: v.optional(
+    v.object({
+      enabled: v.optional(v.boolean()),
+      rescheduled: v.optional(v.boolean()),
+      cancelled: v.optional(v.boolean()),
+      approved: v.optional(v.boolean()),
+      declined: v.optional(v.boolean()),
+    })
+  ),
 });
 export type SettingsPatch = {
   gridMinutes?: number;
@@ -896,6 +906,7 @@ export type SettingsPatch = {
     onNoShowStageId?: Id<"stages"> | null;
   };
   outcome?: { graceMin?: number | null; noticeHour?: number | null };
+  customerNotices?: { enabled?: boolean; rescheduled?: boolean; cancelled?: boolean; approved?: boolean; declined?: boolean };
 };
 
 type Group = Record<string, unknown>;
@@ -985,6 +996,16 @@ export async function updateSchedSettingsCore(
     fail("Para a IA marcar, remarcar ou cancelar sozinha é preciso confirmar o aviso (aceite) de que ela passa a agir sem a sua aprovação.");
   }
 
+  // Aviso ao cliente (item 8): ligar pela PRIMEIRA vez grava o aceite (quem e quando, auditoria `high`). Só uma pessoa na
+  // tela de configurações liga (o assistente do módulo, o Copiloto e o onboarding nunca: org nova nasce desligada).
+  let customerNotices = mergeGroup(doc?.customerNotices as Group | undefined, patch.customerNotices as Group | undefined);
+  let noticeAck: "granted" | null = null;
+  if (patch.customerNotices?.enabled === true && !doc?.customerNotices?.ack) {
+    if ((args.via ?? "settings") !== "settings") fail("O aviso ao cliente só pode ser ligado na tela de configurações da Agenda.");
+    customerNotices = { ...(customerNotices ?? {}), ack: { by: member._id, at: now } };
+    noticeAck = "granted";
+  }
+
   const before: Group = {
     gridMinutes: doc?.gridMinutes,
     minNoticeMin: doc?.minNoticeMin,
@@ -994,6 +1015,7 @@ export async function updateSchedSettingsCore(
     humanConfirm: doc?.humanConfirm,
     funnel: doc?.funnel,
     outcome: doc?.outcome,
+    customerNotices: doc?.customerNotices,
     templateKey: doc?.templateKey,
   };
   let ai = mergeGroup(doc?.ai as Group | undefined, patch.ai as Group | undefined);
@@ -1017,6 +1039,7 @@ export async function updateSchedSettingsCore(
     humanConfirm: mergeGroup(doc?.humanConfirm as Group | undefined, patch.humanConfirm as Group | undefined),
     funnel: mergeGroup(doc?.funnel as Group | undefined, patch.funnel as Group | undefined),
     outcome: mergeGroup(doc?.outcome as Group | undefined, patch.outcome as Group | undefined),
+    customerNotices,
     templateKey: args.templateKey ?? doc?.templateKey,
   };
   const changed = Object.keys(next).filter((k) => JSON.stringify(next[k] ?? null) !== JSON.stringify(before[k] ?? null));
@@ -1031,6 +1054,7 @@ export async function updateSchedSettingsCore(
     humanConfirm: next.humanConfirm as Doc<"schedSettings">["humanConfirm"],
     funnel: next.funnel as Doc<"schedSettings">["funnel"],
     outcome: next.outcome as Doc<"schedSettings">["outcome"],
+    customerNotices: next.customerNotices as Doc<"schedSettings">["customerNotices"],
     templateKey: next.templateKey as string | undefined,
     updatedBy: member._id,
     updatedAt: now,
@@ -1055,6 +1079,19 @@ export async function updateSchedSettingsCore(
     metadata: { via: args.via ?? "settings", fields: changed },
     now,
   });
+  if (noticeAck) {
+    await writeAudit(ctx, {
+      organizationId,
+      member,
+      entityType: "schedSettings",
+      entityId: id,
+      action: "update",
+      description: "Ligou o aviso automático ao cliente quando a equipe remarca, cancela, aprova ou recusa um horário",
+      severity: "high",
+      metadata: { customerNoticesAck: "granted" },
+      now,
+    });
+  }
   if (ackChange) {
     await writeAudit(ctx, {
       organizationId,
