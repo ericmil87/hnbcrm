@@ -75,7 +75,15 @@ export type CopyInput =
   | { type: "plan_overage_cap_reached"; capBrl: string }
   | { type: "trial_ending"; daysLeft: number; endsAt: string; /** Cartão recorrente cadastrado: a 1ª cobrança é no fim do teste. */ cardScheduled?: boolean }
   | { type: "plan_read_only"; reason?: "trial_ended" | "manual"; endsAt?: string }
-  | { type: "plan_payment_overdue"; dueDate?: string; /** Cartão recorrente recusado pelo banco (D5). */ cardRefused?: boolean; amountBrl?: string }
+  | {
+      type: "plan_payment_overdue";
+      dueDate?: string;
+      /** Cartão recorrente recusado pelo banco (D5). */
+      cardRefused?: boolean;
+      amountBrl?: string;
+      /** Teste com cartão: até quando a conta funciona (fim da carência, "DD/MM/AAAA"). */
+      worksUntil?: string;
+    }
   | { type: "plan_payment_received"; planLabel?: string; amountBrl?: string }
   | { type: "plan_charge_upcoming"; planLabel?: string; amountBrl?: string; dueDate?: string; paymentMethod?: "card" | "invoice" }
   | { type: "plan_changed"; planLabel: string }
@@ -479,9 +487,16 @@ export function notificationCopy(input: CopyInput, opts: CopyOptions = {}): Noti
       };
     case "plan_payment_overdue":
       if (input.cardRefused) {
+        const charge = `A cobrança${input.amountBrl ? ` de ${input.amountBrl}` : ""} foi recusada pelo banco.`;
+        if (input.worksUntil) {
+          return {
+            title: "Não conseguimos cobrar o seu cartão",
+            body: `${charge} Sua conta funciona até ${input.worksUntil} e depois fica em modo só leitura. Para cadastrar outro cartão, assine de novo em Configurações › Uso e fatura.`,
+          };
+        }
         return {
           title: "Não conseguimos cobrar o seu cartão",
-          body: `A cobrança${input.amountBrl ? ` de ${input.amountBrl}` : ""} foi recusada pelo banco. Sua conta continua funcionando. Atualize o cartão em Configurações › Uso e fatura para evitar interrupções.`,
+          body: `${charge} Sua conta continua funcionando. Para trocar o cartão, fale com a gente.`,
         };
       }
       return {

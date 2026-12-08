@@ -159,6 +159,11 @@ export const internalSetOrgPlan = internalMutation({
       ...(args.trialEndsAt !== undefined ? { trialEndsAt: args.trialEndsAt } : {}),
     } as OrgBillingInput;
     if (args.plan !== "empresa") delete next.units;
+    // Carência do cartão (D2) só vale para o teste que a gerou: sai fora do teste ou se o operador encurta o teste.
+    if (next.cardGraceUntil !== undefined) {
+      const shortened = args.trialEndsAt !== undefined && org.billing?.trialEndsAt !== undefined && args.trialEndsAt < org.billing.trialEndsAt;
+      if (args.status !== "trial" || shortened) delete next.cardGraceUntil;
+    }
     if (args.plan !== "essencial" && next.addons) next.addons = { ...next.addons, groups: undefined };
 
     // A MESMA validação da porta, antes do dry run: ele não aprova o que a porta recusa.
@@ -880,8 +885,9 @@ export const internalAsaasConfigureWebhook = internalAction({
 /**
  * Atualiza a LISTA DE EVENTOS do webhook já criado (`internalAsaasConfigureWebhook` devolve `exists` e
  * não mexe nele): o cartão recorrente precisa de `CHECKOUT_PAID`, `CHECKOUT_EXPIRED`,
- * `SUBSCRIPTION_CREATED` e `PAYMENT_CREDIT_CARD_CAPTURE_REFUSED` (D15). Dry run (padrão) só mostra o que
- * falta. `email` opcional (a caixa de avisos da fila; sai mascarado). Sem webhook da URL: `missing`.
+ * `SUBSCRIPTION_CREATED` e `PAYMENT_CREDIT_CARD_CAPTURE_REFUSED` (D15). Grava a UNIÃO dos eventos já
+ * ligados com `ASAAS_WEBHOOK_EVENTS` (nunca desliga nada). Dry run (padrão) só mostra o que falta.
+ * `email` opcional (a caixa de avisos da fila; sai mascarado). Sem webhook da URL: `missing`.
  */
 export const internalAsaasUpdateWebhookEvents = internalAction({
   args: { dryRun: v.optional(v.boolean()), email: v.optional(v.string()) },
@@ -902,11 +908,15 @@ export const internalAsaasUpdateWebhookEvents = internalAction({
     const email = args.email?.trim().toLowerCase();
     if (email !== undefined && email !== "" && !isDeliverableEmail(email)) throw new ConvexError("`email` inválido");
     const maskedEmail = email ? maskEmailForLog(email) : null;
-    const events = [...ASAAS_WEBHOOK_EVENTS];
     const existing = (await listWebhooks()).find((w) => w.url === url);
-    if (!existing?.id) return { dryRun, action: "missing" as const, url, missingEvents: events, events, email: maskedEmail };
+    if (!existing?.id) {
+      const all = [...ASAAS_WEBHOOK_EVENTS];
+      return { dryRun, action: "missing" as const, url, missingEvents: all, events: all, email: maskedEmail };
+    }
+    // UNIÃO: o que já está ligado no Asaas (inclusive eventos que o app não lista) continua ligado.
     const current = new Set(existing.events ?? []);
-    const missingEvents = events.filter((e) => !current.has(e));
+    const missingEvents = ASAAS_WEBHOOK_EVENTS.filter((e) => !current.has(e));
+    const events = [...current, ...missingEvents];
     if (missingEvents.length === 0) return { dryRun, action: "up_to_date" as const, url, missingEvents, events, email: maskedEmail };
     if (dryRun) return { dryRun, action: "would_update" as const, url, missingEvents, events, email: maskedEmail };
     await updateWebhook(existing.id, { events, ...(email ? { email } : {}) });

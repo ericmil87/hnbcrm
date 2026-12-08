@@ -12,6 +12,7 @@
  * sobre a assinatura relida. Sem relógio aqui: quem chama passa `now`.
  */
 import type { PlanKey } from "./plans";
+import { brazilDay } from "./checkoutPricing";
 
 /** Carência do teste depois do vínculo do cartão (D2): o Asaas tenta o cartão no dia D e mais 1–2 dias. */
 export const CARD_GRACE_DAYS = 3;
@@ -57,6 +58,8 @@ export type SubscriptionCandidate = {
   externalReference?: string | null;
   status?: string;
   deleted?: boolean;
+  /** "AAAA-MM-DD" (o Asaas só dá o dia). */
+  dateCreated?: string;
 };
 
 export type MatchFailure =
@@ -67,6 +70,7 @@ export type MatchFailure =
   | "cycle"
   | "value"
   | "inactive"
+  | "too_old"
   | "owned_elsewhere";
 
 export type MatchResult = { ok: true } | { ok: false; reason: MatchFailure };
@@ -113,6 +117,7 @@ export function parseCardCheckoutFlag(raw: string | undefined, organizationId: s
 // ── Vínculo ─────────────────────────────────────────────────────────────────
 
 const ASAAS_CYCLE: Record<CheckoutCycleKey, string> = { monthly: "MONTHLY", yearly: "YEARLY" };
+const CREATED_SLACK_MS = 5 * 60_000;
 
 /** A assinatura aponta para ESTE checkout (pelo `checkoutSession` ou pelo nosso `externalReference`)? */
 export function pointsToCheckout(pending: Pick<PendingCheckout, "checkoutId" | "nonce">, organizationId: string, c: SubscriptionCandidate): boolean {
@@ -123,7 +128,8 @@ export function pointsToCheckout(pending: Pick<PendingCheckout, "checkoutId" | "
 /**
  * Decide se a assinatura RELIDA na API é a do checkout pendente. Exige: elo (`checkoutSession` igual
  * ou `externalReference` com o nosso nonce), nenhum elo contraditório, cartão, ciclo e valor em
- * centavos iguais ao gravado, assinatura viva e sem dono em outra org (`ownerOrgId`).
+ * centavos iguais ao gravado, assinatura viva, criada a partir do dia de `createdAt − 5 min` e sem
+ * dono em outra org (`ownerOrgId`).
  */
 export function matchSubscription(
   pending: PendingCheckout,
@@ -141,6 +147,10 @@ export function matchSubscription(
   if (c.cycle !== ASAAS_CYCLE[pending.cycle]) return { ok: false, reason: "cycle" };
   if (typeof c.value !== "number" || Math.round(c.value * 100) !== pending.valueCents) return { ok: false, reason: "value" };
   if (c.deleted === true || (c.status !== undefined && c.status !== "ACTIVE")) return { ok: false, reason: "inactive" };
+  // §3.3: criada no máximo 5 min antes do checkout. O Asaas só dá o DIA (fuso de Brasília): compara dias.
+  if (c.dateCreated && /^\d{4}-\d{2}-\d{2}/.test(c.dateCreated) && c.dateCreated.slice(0, 10) < brazilDay(pending.createdAt - CREATED_SLACK_MS)) {
+    return { ok: false, reason: "too_old" };
+  }
   if (opts.ownerOrgId !== null && opts.ownerOrgId !== opts.organizationId) return { ok: false, reason: "owned_elsewhere" };
   return { ok: true };
 }

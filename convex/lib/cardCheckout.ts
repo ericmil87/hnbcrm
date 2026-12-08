@@ -19,7 +19,8 @@ import {
   listSubscriptions,
   type AsaasSubscription,
 } from "./asaasApi";
-import { assertPreviousNotPaid, checkoutErrorFor } from "./asaasCheckout";
+import { ConvexError } from "convex/values";
+import { PAYMENT_BEING_PROCESSED, assertPreviousNotPaid, checkoutErrorFor } from "./asaasCheckout";
 import { appUrl } from "./appUrl";
 import { onlyDigits } from "./brDocument";
 import {
@@ -36,6 +37,7 @@ import { PLANS, type PlanKey } from "./plans";
 
 export const CARD_CHECKOUT_OFF = "O pagamento no cartão ainda não está disponível para a sua conta. Escolha Pix ou boleto, ou fale com a gente.";
 export const CARD_QUIET_REFUSAL = "Para cadastrar o cartão nesta conta, fale com a gente: contato@hnbcrm.com";
+export const CARD_LIFECYCLE_REFUSAL = "Para trocar ou reativar com cartão, fale com a gente: contato@hnbcrm.com";
 export const MANUAL_PAYMENT_ACK_REQUIRED = "Confirme que você vai pagar a fatura todo mês para seguir com Pix ou boleto.";
 
 /** Flag (D7) para esta org. Sem a env, nada muda. */
@@ -57,7 +59,8 @@ export type CardCheckoutInput = {
   /** 1ª cobrança (AAAA-MM-DD): fim do teste se ainda vale (D2), senão hoje. */
   nextDueDate: string;
   previousSubscriptionId: string | null;
-  previousCheckoutId: string | null;
+  /** Checkout de cartão ainda pendente (vai ser substituído): conferido antes, ver `assertPendingNotPaid`. */
+  previousPending: PendingCheckout | null;
   now: number;
 };
 
@@ -65,6 +68,8 @@ export type CardCheckoutInput = {
 export async function runAsaasCardCheckout(ctx: ActionCtx, input: CardCheckoutInput): Promise<{ checkoutUrl: string }> {
   // Assinatura anterior (fatura) já paga e ainda não processada: trocar cobraria em duplicidade.
   await assertPreviousNotPaid(input.previousSubscriptionId);
+  // Checkout de cartão anterior já pago (assinatura criada, webhook ainda não processado): idem.
+  await assertPendingNotPaid(ctx, input.organizationId, input.previousPending);
   const nonce = newCheckoutNonce();
   const base = `${appUrl()}/app/configuracoes?secao=billing&checkout=`;
   let created: { id: string; link: string };
@@ -112,9 +117,10 @@ export async function runAsaasCardCheckout(ctx: ActionCtx, input: CardCheckoutIn
     throw checkoutErrorFor(e);
   }
   // Checkout anterior ainda aberto (o pendente foi substituído): cancela para não ser pago (melhor esforço).
-  if (input.previousCheckoutId && input.previousCheckoutId !== created.id) {
+  const previousCheckoutId = input.previousPending?.checkoutId;
+  if (previousCheckoutId && previousCheckoutId !== created.id) {
     try {
-      await cancelCheckout(input.previousCheckoutId);
+      await cancelCheckout(previousCheckoutId);
     } catch {
       // segue: se for pago mesmo assim, vira órfão (audit high + relatório)
     }
@@ -123,6 +129,24 @@ export async function runAsaasCardCheckout(ctx: ActionCtx, input: CardCheckoutIn
 }
 
 export type LinkOutcome = "linked" | "already" | "stale" | "not_found" | "mismatch" | "ambiguous";
+
+/**
+ * Antes de SUBSTITUIR um checkout pendente (novo checkout ou fatura): tenta vinculá-lo. Se o Asaas já tem
+ * uma assinatura dele (vinculou, já estava, divergente ou ambígua), recusa: criar outra cobraria em
+ * duplicidade. Só `not_found`/`stale` seguem. Falha de API = falha fechado (não dá para provar que nada foi pago).
+ */
+export async function assertPendingNotPaid(ctx: ActionCtx, organizationId: Id<"organizations">, pending: PendingCheckout | null): Promise<void> {
+  if (!pending) return;
+  let outcome: LinkOutcome;
+  try {
+    outcome = await linkCheckoutSubscription(ctx, { organizationId, pending, subscriptionId: null });
+  } catch (e) {
+    throw checkoutErrorFor(e);
+  }
+  if (outcome === "linked" || outcome === "already" || outcome === "mismatch" || outcome === "ambiguous") {
+    throw new ConvexError(PAYMENT_BEING_PROCESSED);
+  }
+}
 
 /** Assinatura relida -> argumento da mutation de vínculo (sem token do cartão). */
 export function toLinkCandidate(s: AsaasSubscription) {
@@ -138,6 +162,7 @@ export function toLinkCandidate(s: AsaasSubscription) {
     externalReference: s.externalReference ?? null,
     ...(s.status !== undefined ? { status: s.status } : {}),
     deleted: s.deleted === true,
+    ...(s.dateCreated ? { dateCreated: s.dateCreated.slice(0, 10) } : {}),
     ...(brand ? { cardBrand: brand.slice(0, 20) } : {}),
     ...(last4 ? { cardLast4: last4 } : {}),
   };

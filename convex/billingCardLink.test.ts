@@ -224,6 +224,45 @@ describe("vínculo confere tudo na releitura", () => {
     expect((await audits(s.organizationId)).some((a) => /billing_type/.test(a.description ?? ""))).toBe(true);
   });
 
+  test("o checkoutSession RELIDO vale sobre o do corpo (corpo com checkout errado ainda vincula)", async () => {
+    const s = await seedPending(trialBilling());
+    const sub = asaas.addCardSubscription({ checkoutSession: s.checkoutId, value: 497, nextDueDate: "2027-01-27" });
+    const pay = asaas.addPayment(sub, { dueDate: "2026-12-27" });
+    await sendPayment("PAYMENT_CREATED", { id: pay.id, subscription: sub.id, checkoutSession: "corpo-adulterado" });
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    expect((await subOf(s.organizationId))?.providerSubscriptionId).toBe(sub.id);
+    expect((await invoices(s.organizationId)).map((i) => i.providerPaymentId)).toEqual([pay.id]);
+  });
+
+  test("assinatura criada antes do checkout (dateCreated < createdAt − 5 min, §3.3) não vincula", async () => {
+    const s = await seedPending(trialBilling());
+    const sub = asaas.addCardSubscription({ checkoutSession: s.checkoutId, value: 497, nextDueDate: "2027-01-27" });
+    sub.dateCreated = "2026-12-06";
+    await sendSubscription("SUBSCRIPTION_CREATED", sub);
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    expect((await subOf(s.organizationId))?.providerSubscriptionId).toBeUndefined();
+    expect((await audits(s.organizationId)).some((a) => /too_old/.test(a.description ?? ""))).toBe(true);
+  });
+
+  test("regressão com a flag desligada: fatura com checkoutSession null segue o caminho de sempre", async () => {
+    const ids = await t.run(async (ctx) => {
+      const now = Date.now();
+      const organizationId = await ctx.db.insert("organizations", { name: "Org Fatura", slug: "org-fatura", settings: { timezone: "UTC", currency: "BRL" }, billing: trialBilling(), createdAt: now, updatedAt: now });
+      await ctx.db.insert("orgSubscriptions", { organizationId, billingProvider: "asaas", providerCustomerId: "cus_fake_invoice", providerSubscriptionId: "sub_fake_inv", billingCycle: "monthly", paymentStatus: "pending", pendingPlanChange: { plan: "profissional", at: now }, createdAt: now, updatedAt: now });
+      return { organizationId };
+    });
+    const sub = asaas.addCardSubscription({ id: "sub_fake_inv", checkoutSession: null, value: 497, nextDueDate: "2027-01-07", billingType: "UNDEFINED", customer: "cus_fake_invoice", externalReference: ids.organizationId });
+    const pay = asaas.addPayment(sub, { status: "RECEIVED", dueDate: "2026-12-07" });
+    await sendPayment("PAYMENT_RECEIVED", { id: pay.id, subscription: sub.id, checkoutSession: null });
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    expect((await orgOf(ids.organizationId))?.billing?.status).toBe("active");
+    const ev = (await events())[0];
+    expect(ev.status).toBe("processed");
+    expect(ev.providerCheckoutId).toBeUndefined();
+    expect((await subOf(ids.organizationId))?.paymentMethod).toBeUndefined();
+    expect(asaas.calls.some((c) => c.path.startsWith("/checkouts") || (c.path === "/subscriptions" && c.method === "GET"))).toBe(false);
+  });
+
   test("valor diferente do gravado (centavos) não vincula", async () => {
     const s = await seedPending(trialBilling());
     const sub = asaas.addCardSubscription({ checkoutSession: s.checkoutId, value: 397, nextDueDate: "2027-01-27" });
@@ -331,6 +370,23 @@ describe("expiração e conciliação (D13)", () => {
     expect((await subOf(s.organizationId))?.pendingCheckout).toBeUndefined();
   });
 
+  test("vencido + 1 h com assinatura divergente: pendente limpo, audit high UMA vez; o órfão segue no relatório", async () => {
+    const s = await seedPending(trialBilling());
+    const sub = asaas.addCardSubscription({ checkoutSession: s.checkoutId, value: 1, nextDueDate: "2027-01-27" });
+    await sendSubscription("SUBSCRIPTION_CREATED", sub);
+    await runImmediate();
+    expect((await subOf(s.organizationId))?.pendingCheckout).toBeDefined(); // antes de vencer: fica
+    vi.setSystemTime(NOW + 2 * 60 * 60_000 + 1);
+    await t.action(internal.billingAsaas.internalReconcileCheckout, { organizationId: s.organizationId, checkoutId: s.checkoutId, step: 2 });
+    await t.action(internal.billingAsaas.internalReconcileCheckout, { organizationId: s.organizationId, checkoutId: s.checkoutId, step: 3 });
+    expect((await subOf(s.organizationId))?.pendingCheckout).toBeUndefined();
+    const cleared = (await audits(s.organizationId)).filter((a) => /checkout vencido com assinatura divergente/.test(a.description ?? ""));
+    expect(cleared).toHaveLength(1);
+    expect(cleared[0].severity).toBe("high");
+    const report = await t.query(internal.opsBilling.internalBillingReport, { now: Date.now() });
+    expect(report.cardOrphans.length).toBeGreaterThanOrEqual(1);
+  });
+
   test("varredura diária do cron: pendente com mais de 1 h ganha uma conciliação", async () => {
     const s = await seedPending(trialBilling());
     vi.setSystemTime(NOW + 2 * 60 * 60_000);
@@ -359,7 +415,7 @@ describe("op internalAsaasUpdateWebhookEvents", () => {
   test("dry run mostra o que falta; real faz PUT só da lista; depois fica up_to_date; sem webhook = missing", async () => {
     vi.stubEnv("CONVEX_SITE_URL", "https://fake-deploy.convex.site");
     expect((await t.action(internal.opsBilling.internalAsaasUpdateWebhookEvents, {})).action).toBe("missing");
-    asaas.webhooks.push({ id: "wh_fake", url: "https://fake-deploy.convex.site/webhooks/asaas", events: ["PAYMENT_CREATED", "PAYMENT_RECEIVED"] });
+    asaas.webhooks.push({ id: "wh_fake", url: "https://fake-deploy.convex.site/webhooks/asaas", events: ["PAYMENT_CREATED", "PAYMENT_RECEIVED", "PAYMENT_AUTHORIZED"] });
     const dry = await t.action(internal.opsBilling.internalAsaasUpdateWebhookEvents, { email: "ops@acme.com.br" });
     expect(dry).toMatchObject({ dryRun: true, action: "would_update" });
     expect(dry.missingEvents).toEqual(expect.arrayContaining(["CHECKOUT_PAID", "CHECKOUT_EXPIRED", "SUBSCRIPTION_CREATED", "PAYMENT_CREDIT_CARD_CAPTURE_REFUSED"]));
@@ -369,6 +425,9 @@ describe("op internalAsaasUpdateWebhookEvents", () => {
     expect(real.action).toBe("updated");
     const put = asaas.calls.find((c) => c.method === "PUT" && c.path === "/webhooks/wh_fake");
     expect(Object.keys(put!.body!)).toEqual(["events"]);
+    // UNIÃO: o evento que já estava ligado (e o app não lista) continua.
+    expect(put!.body!.events).toEqual(expect.arrayContaining(["PAYMENT_AUTHORIZED", "PAYMENT_CREATED", "CHECKOUT_PAID", "SUBSCRIPTION_CREATED"]));
+    expect(new Set(put!.body!.events as string[]).size).toBe((put!.body!.events as string[]).length);
     expect((await t.action(internal.opsBilling.internalAsaasUpdateWebhookEvents, {})).action).toBe("up_to_date");
   });
 });

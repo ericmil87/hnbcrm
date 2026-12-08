@@ -25,7 +25,14 @@ import { totalAttendances } from "./lib/attendanceLedger";
 
 import { buildMyEntitlements, initialsOf, isValidOverageCap, resolvePlanView, safeContactName } from "./lib/billingViews";
 import { estimateInvoice } from "./lib/billingMath";
-import { AsaasError, cancelCheckout, cancelSubscription as cancelAsaasSubscription, isAsaasEnabled } from "./lib/asaasApi";
+import {
+  AsaasError,
+  cancelCheckout,
+  cancelSubscription as cancelAsaasSubscription,
+  isAsaasEnabled,
+  listSubscriptionPayments,
+} from "./lib/asaasApi";
+import { isPaidStatus } from "./lib/billingInvoices";
 import { isValidCpfCnpj } from "./lib/brDocument";
 import { isDeliverableEmail } from "./lib/emailAddress";
 import { FALE_COM_A_GENTE_EMPRESA, evaluateCheckout, firstDueDate, type CheckoutPrice } from "./lib/checkoutPricing";
@@ -47,7 +54,15 @@ import {
   type LifecycleInfo,
 } from "./lib/asaasLifecycle";
 import { assertPreviousNotPaid, runAsaasCheckout } from "./lib/asaasCheckout";
-import { CARD_CHECKOUT_OFF, MANUAL_PAYMENT_ACK_REQUIRED, cardRefusalFor, linkCheckoutSubscription, runAsaasCardCheckout } from "./lib/cardCheckout";
+import {
+  CARD_CHECKOUT_OFF,
+  CARD_LIFECYCLE_REFUSAL,
+  MANUAL_PAYMENT_ACK_REQUIRED,
+  assertPendingNotPaid,
+  cardRefusalFor,
+  linkCheckoutSubscription,
+  runAsaasCardCheckout,
+} from "./lib/cardCheckout";
 import { PLANS } from "./lib/plans";
 
 const planKeyValidator = v.union(
@@ -724,11 +739,13 @@ export const startCheckout = action({
         chargeBrl: priced.price.chargeBrl,
         nextDueDate,
         previousSubscriptionId: info.providerSubscriptionId,
-        previousCheckoutId: info.pendingCheckoutId,
+        previousPending: info.pendingCheckout,
         now,
       });
       return { invoiceUrl: null, priceSource: priced.price.priceSource, method: "card", firstChargeOn: nextDueDate, checkoutUrl: card.checkoutUrl };
     }
+    // Fatura com checkout de cartão pendente: se ele já foi pago, a fatura cobraria em duplicidade.
+    await assertPendingNotPaid(ctx, args.organizationId, info.pendingCheckout);
     const out = await runAsaasCheckout(ctx, {
       organizationId: args.organizationId,
       plan: args.plan,
@@ -1041,6 +1058,8 @@ export const changePlan = action({
   }),
   handler: async (ctx, args): Promise<{ kind: "upgrade" | "downgrade"; invoiceUrl: string | null; effectiveAt: number | null }> => {
     const info = await lifecycleContext(ctx, args.organizationId);
+    // Assinatura de cartão: troca só no PR 3 (nunca PUT de data em assinatura de cartão; `pushOldDueDate` não roda).
+    if (info.paymentMethod === "card") throw new ConvexError(CARD_LIFECYCLE_REFUSAL);
     const now = Date.now();
     const groupsAddon = args.groupsAddon === true;
     const change = evaluatePlanChange({ plan: args.plan, cycle: args.cycle, groupsAddon, org: changeInfoOf(info), now });
@@ -1127,6 +1146,7 @@ export const reactivateSubscription = action({
   returns: v.null(),
   handler: async (ctx, args): Promise<null> => {
     const info = await lifecycleContext(ctx, args.organizationId);
+    if (info.paymentMethod === "card") throw new ConvexError(CARD_LIFECYCLE_REFUSAL);
     const now = Date.now();
     if (!isPaying(info) || info.cancelAt === null || info.cancelAt <= now || !info.plan) {
       throw new ConvexError("Não há cancelamento agendado para desfazer.");
@@ -1230,6 +1250,20 @@ export const cancelCardRegistration = action({
       if (!(e instanceof AsaasError && e.status === 404)) {
         throw new ConvexError("Não foi possível remover o cartão agora. Tente de novo em instantes.");
       }
+    }
+    // Corrida: o Asaas pode ter cobrado entre a checagem e o DELETE. Pago = não limpa nada; o Eric decide.
+    let paidAfter = false;
+    try {
+      paidAfter = (await listSubscriptionPayments(info.providerSubscriptionId)).some((p) => isPaidStatus(p.status));
+    } catch (e) {
+      paidAfter = !(e instanceof AsaasError && e.status === 404);
+    }
+    if (paidAfter) {
+      await ctx.runMutation(internal.billingAsaas.internalAuditCardProblem, {
+        organizationId: args.organizationId,
+        reason: "cartão removido no teste, mas a assinatura tem pagamento (ou não deu para conferir): revisar à mão",
+      });
+      throw new ConvexError("Não conseguimos confirmar a remoção do cartão. Fale com a gente: contato@hnbcrm.com");
     }
     await ctx.runMutation(internal.billingAsaas.internalSaveCardRemoval, {
       organizationId: args.organizationId,

@@ -76,6 +76,19 @@ describe("matchSubscription", () => {
     expect(match(sub(), OTHER)).toEqual({ ok: false, reason: "owned_elsewhere" });
     expect(match(sub(), ORG)).toEqual({ ok: true });
   });
+  test("§3.3: criada a partir do dia (Brasília) de createdAt − 5 min; o Asaas só dá o dia", () => {
+    const createdAt = Date.UTC(2026, 11, 7, 3, 2); // 07/12 00:02 BRT: −5 min cai em 06/12
+    const p = { ...pending, createdAt };
+    const m = (dateCreated?: string) => matchSubscription(p, sub({ dateCreated }), { organizationId: ORG, ownerOrgId: null });
+    expect(m("2026-12-07")).toEqual({ ok: true });
+    expect(m("2026-12-06")).toEqual({ ok: true });
+    expect(m("2026-12-05")).toEqual({ ok: false, reason: "too_old" });
+    expect(m("2026-12-07 10:00:00")).toEqual({ ok: true });
+    expect(m(undefined)).toEqual({ ok: true });
+    const midday = { ...pending, createdAt: Date.UTC(2026, 11, 7, 15) };
+    expect(matchSubscription(midday, sub({ dateCreated: "2026-12-06" }), { organizationId: ORG, ownerOrgId: null })).toEqual({ ok: false, reason: "too_old" });
+  });
+
   test("valor em reais com ponto flutuante casa pelos centavos", () => {
     expect(matchSubscription({ ...pending, valueCents: 497_000, cycle: "yearly" }, sub({ value: 4970.0, cycle: "YEARLY" }), { organizationId: ORG, ownerOrgId: null })).toEqual({ ok: true });
     expect(matchSubscription({ ...pending, valueCents: 19_710 }, sub({ value: 197.1 }), { organizationId: ORG, ownerOrgId: null })).toEqual({ ok: true });

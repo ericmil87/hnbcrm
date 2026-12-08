@@ -315,6 +315,94 @@ describe("teste com cartão: carência de 3 dias (cardGraceUntil)", () => {
     }
   });
 
+  /** Org em teste com cartão vinculado + membros (admin, agente, admin sem e-mail). */
+  async function seedCardTrial(slug: string) {
+    const id = await orgWith(grace(NOW + 10 * DAY), slug);
+    return await t.run(async (ctx) => {
+      const now = Date.now();
+      const mk = async (role: "admin" | "agent", email: string | null) => {
+        const u = await ctx.db.insert("users", email ? { email } : {});
+        const m = await ctx.db.insert("teamMembers", { organizationId: id, userId: u, name: role, role, type: "human", status: "active", createdAt: now, updatedAt: now });
+        return { u, m };
+      };
+      const admin = await mk("admin", "dono@acme.com.br");
+      const agent = await mk("agent", "agente@acme.com.br");
+      const noEmail = await mk("admin", null);
+      await ctx.db.insert("orgSubscriptions", {
+        organizationId: id, billingProvider: "asaas", providerSubscriptionId: "sub_fake_card", providerCustomerId: "cus_fake", paymentMethod: "card",
+        pendingPlanChange: { plan: "profissional", at: now }, chargeCents: 49_700, paymentStatus: "pending", createdAt: now, updatedAt: now,
+      });
+      return { id, admin, agent, noEmail };
+    });
+  }
+  function stubCardApi(state: { paidOnDelete?: boolean }) {
+    let paid = false;
+    const calls: Array<{ method: string; path: string }> = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init: RequestInit) => {
+        const path = new URL(url).pathname.replace("/v3", "");
+        const method = String(init.method);
+        calls.push({ method, path });
+        if (method === "DELETE" && state.paidOnDelete) paid = true;
+        const data = path.endsWith("/payments") ? { data: [{ id: "pay_fake", status: paid ? "CONFIRMED" : "PENDING" }] } : { deleted: true };
+        return new Response(JSON.stringify(data), { status: 200 });
+      })
+    );
+    return calls;
+  }
+
+  test("remover cartão: corrida (o Asaas cobrou entre a checagem e o DELETE) não limpa nada e audita high", async () => {
+    vi.stubEnv("ASAAS_API_KEY", "$aact_test_fake");
+    const calls = stubCardApi({ paidOnDelete: true });
+    try {
+      const s = await seedCardTrial("corrida");
+      await expect(as(s.admin.u).action(api.billing.cancelCardRegistration, { organizationId: s.id })).rejects.toThrow(/Não conseguimos confirmar a remoção/);
+      expect(calls.some((c) => c.method === "DELETE")).toBe(true);
+      const sub = await t.run((ctx) => ctx.db.query("orgSubscriptions").withIndex("by_organization", (q) => q.eq("organizationId", s.id)).first());
+      expect(sub).toMatchObject({ providerSubscriptionId: "sub_fake_card", paymentMethod: "card" });
+      expect((await getOrg(s.id))?.billing?.cardGraceUntil).toBe(NOW + 13 * DAY);
+      expect((await auditsOf(s.id)).some((a) => a.severity === "high" && /revisar à mão/.test(a.description ?? ""))).toBe(true);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  test("remover cartão: a mutation revalida (assinatura trocada ou fora do teste = recusa sem limpar)", async () => {
+    const s = await seedCardTrial("revalida");
+    await expect(as(s.admin.u).mutation(internal.billingAsaas.internalSaveCardRemoval, { organizationId: s.id, subscriptionId: "sub_outra" })).rejects.toThrow(/não pode mais ser removido/);
+    await t.run(async (ctx) => {
+      const org = await ctx.db.get(s.id);
+      await ctx.db.patch(s.id, { billing: { ...org!.billing!, status: "active" } });
+    });
+    await expect(as(s.admin.u).mutation(internal.billingAsaas.internalSaveCardRemoval, { organizationId: s.id, subscriptionId: "sub_fake_card" })).rejects.toThrow(/não pode mais ser removido/);
+    const sub = await t.run((ctx) => ctx.db.query("orgSubscriptions").withIndex("by_organization", (q) => q.eq("organizationId", s.id)).first());
+    expect(sub?.providerSubscriptionId).toBe("sub_fake_card");
+  });
+
+  test("remover cartão: RBAC (agente e admin sem e-mail recusados, nada chega ao Asaas)", async () => {
+    vi.stubEnv("ASAAS_API_KEY", "$aact_test_fake");
+    const calls = stubCardApi({});
+    try {
+      const s = await seedCardTrial("rbac");
+      await expect(as(s.agent.u).action(api.billing.cancelCardRegistration, { organizationId: s.id })).rejects.toThrow();
+      await expect(as(s.noEmail.u).action(api.billing.cancelCardRegistration, { organizationId: s.id })).rejects.toThrow();
+      expect(calls).toHaveLength(0);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  test("op que encurta o teste (ou tira do teste) remove a carência do cartão", async () => {
+    const id = await orgWith(grace(NOW + 10 * DAY), "op-encurta");
+    await t.mutation(internal.opsBilling.internalSetOrgPlan, { organizationId: id, plan: "profissional", status: "trial", trialEndsAt: NOW + 2 * DAY, dryRun: false });
+    expect((await getOrg(id))?.billing).toMatchObject({ trialEndsAt: NOW + 2 * DAY });
+    expect((await getOrg(id))?.billing?.cardGraceUntil).toBeUndefined();
+    const kept = await orgWith(grace(NOW + 10 * DAY), "op-alonga");
+    await t.mutation(internal.opsBilling.internalSetOrgPlan, { organizationId: kept, plan: "profissional", status: "trial", trialEndsAt: NOW + 12 * DAY, dryRun: false });
+    expect((await getOrg(kept))?.billing?.cardGraceUntil).toBe(NOW + 13 * DAY);
+  });
+
   test("getMyEntitlements e a visão da assinatura mostram a carência e o cartão, sem ids", async () => {
     const id = await orgWith(grace(NOW + 10 * DAY), "visao");
     const userId = await t.run(async (ctx) => {

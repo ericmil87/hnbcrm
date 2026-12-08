@@ -108,7 +108,11 @@ function copyFor(type: BillingNoticeType, d: BillingNoticeData): NotificationCop
     case "plan_read_only":
       return notificationCopy({ type, reason: d.reason === "trial_ended" || d.reason === "manual" ? d.reason : undefined, endsAt: d.endsAt });
     case "plan_payment_overdue":
-      return notificationCopy({ type, dueDate: d.dueDate, ...(d.reason === "card_refused" ? { cardRefused: true, amountBrl: d.amountBrl } : {}) });
+      return notificationCopy({
+        type,
+        dueDate: d.dueDate,
+        ...(d.reason === "card_refused" ? { cardRefused: true, amountBrl: d.amountBrl, ...(d.endsAt ? { worksUntil: d.endsAt } : {}) } : {}),
+      });
     case "plan_payment_received":
       return notificationCopy({ type, planLabel: d.planLabel, amountBrl: d.amountBrl });
     case "plan_charge_upcoming":

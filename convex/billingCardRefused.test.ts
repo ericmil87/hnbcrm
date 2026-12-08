@@ -97,6 +97,7 @@ describe("cartão recusado", () => {
     expect(n[0].title).toBe("Não conseguimos cobrar o seu cartão");
     expect(n[0].body).toContain("R$");
     expect(n[0].body).not.toMatch(/fatura com vencimento/);
+    expect(n[0].body).not.toMatch(/[Aa]tualize o cartão/); // trocar cartão é PR 3: por ora "fale com a gente"
     expect((await subOf(s.organizationId))?.cardIssue).toEqual({ paymentId: s.pay.id, at: NOW });
     expect((await orgOf(s.organizationId))?.billing?.status).toBe("active");
     expect((await events()).every((e) => e.status === "processed")).toBe(true);
@@ -133,7 +134,30 @@ describe("cartão recusado", () => {
     await send("PAYMENT_OVERDUE", s.sub, s.pay);
     const org = await orgOf(s.organizationId);
     expect(org?.billing).toMatchObject({ status: "trial", cardGraceUntil: trialEndsAt + 3 * DAY });
-    expect(await overdueNotices(s.organizationId)).toHaveLength(1);
+    const n = await overdueNotices(s.organizationId);
+    expect(n).toHaveLength(1);
+    // Cópia do teste: até quando funciona e como cadastrar outro cartão (não "atualize o cartão").
+    const until = new Date(trialEndsAt + 3 * DAY).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" });
+    expect(n[0].body).toContain(`funciona até ${until}`);
+    expect(n[0].body).toMatch(/modo só leitura/);
+    expect(n[0].body).toMatch(/assine de novo/);
+    expect(n[0].body).not.toMatch(/[Aa]tualize o cartão/);
+  });
+
+  test("assinatura de cartão encerrada no Asaas durante o teste: a carência sai", async () => {
+    const trialEndsAt = NOW + 5 * DAY;
+    const s = await seedCard({ status: "trial", plan: "profissional", trialEndsAt, cardGraceUntil: trialEndsAt + 3 * DAY, updatedAt: NOW });
+    s.sub.deleted = true;
+    s.sub.status = "INACTIVE";
+    await t.fetch("/webhooks/asaas", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "asaas-access-token": TOKEN },
+      body: JSON.stringify(webhookBody("SUBSCRIPTION_DELETED", { subscription: { ...s.sub } }, "evt_sub_del&1")),
+    });
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    const org = await orgOf(s.organizationId);
+    expect(org?.billing).toMatchObject({ status: "trial", trialEndsAt });
+    expect(org?.billing?.cardGraceUntil).toBeUndefined();
   });
 
   test("VIP (legacy + quiet, sem assinatura gravada): recusa de qualquer cobrança não toca a org", async () => {

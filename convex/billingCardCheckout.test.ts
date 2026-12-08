@@ -193,6 +193,49 @@ describe("flag orgs:<id> e on", () => {
     expect(sub?.pendingCheckout?.cycle).toBe("yearly");
   });
 
+  test("clicar de novo com o anterior PAGO (webhook ainda não chegou) não cria 2ª assinatura: vincula e recusa", async () => {
+    vi.stubEnv("BILLING_CARD_CHECKOUT", "on");
+    const s = await seed(trial());
+    await start(s, { method: "card" });
+    const first = asaas.checkouts[0];
+    const amount = (first.body.items as Array<{ value: number }>)[0].value;
+    asaas.addCardSubscription({ checkoutSession: first.id, value: amount, nextDueDate: "2026-12-27" });
+    vi.setSystemTime(NOW + 61_000);
+    await expect(start(s, { method: "card", cycle: "yearly" })).rejects.toThrow(/sendo processado/);
+    expect(asaas.checkouts).toHaveLength(1);
+    expect(asaas.canceledCheckouts).toEqual([]);
+    // O anterior foi vinculado na hora (a conferência é o próprio vínculo).
+    const sub = await subOf(s.organizationId);
+    expect(sub?.paymentMethod).toBe("card");
+    expect(sub?.pendingCheckout).toBeUndefined();
+  });
+
+  test("fatura com checkout de cartão pendente JÁ pago: recusa e não cria assinatura por fatura", async () => {
+    vi.stubEnv("BILLING_CARD_CHECKOUT", "on");
+    const s = await seed(trial());
+    await start(s, { method: "card" });
+    const first = asaas.checkouts[0];
+    asaas.addCardSubscription({ checkoutSession: first.id, value: (first.body.items as Array<{ value: number }>)[0].value, nextDueDate: "2026-12-27" });
+    vi.setSystemTime(NOW + 61_000);
+    await expect(start(s, { method: "invoice", manualPaymentAck: true })).rejects.toThrow(/sendo processado/);
+    expect(asaas.posted("POST", "/subscriptions")).toHaveLength(0);
+  });
+
+  test("anterior com assinatura divergente (órfã) também recusa; sem assinatura segue", async () => {
+    vi.stubEnv("BILLING_CARD_CHECKOUT", "on");
+    const s = await seed(trial());
+    await start(s, { method: "card" });
+    asaas.addCardSubscription({ checkoutSession: asaas.checkouts[0].id, value: 1, nextDueDate: "2026-12-27" });
+    vi.setSystemTime(NOW + 61_000);
+    await expect(start(s, { method: "card" })).rejects.toThrow(/sendo processado/);
+    // API do Asaas fora do ar na conferência: falha fechado.
+    asaas.subs.clear();
+    asaas.fail.set("GET /subscriptions", 500);
+    vi.setSystemTime(NOW + 122_000);
+    await expect(start(s, { method: "card" })).rejects.toThrow(/Não foi possível iniciar/);
+    expect(asaas.checkouts).toHaveLength(1);
+  });
+
   test("falhou ao gravar o pendente: cancela o checkout recém-criado e não devolve link", async () => {
     vi.stubEnv("BILLING_CARD_CHECKOUT", "on");
     const s = await seed(trial());
@@ -261,6 +304,24 @@ describe("VIP (legacy + quiet) e quiet: cartão self-service recusado (D11)", ()
     expect(asaas.calls).toHaveLength(0);
     expect(await subOf(vip.organizationId)).toBeNull();
     expect((await orgOf(vip.organizationId))?.billing).toMatchObject({ status: "legacy", quiet: true });
+  });
+
+  test("assinatura de cartão: troca de plano e reativação recusam até o PR 3 (nenhum PUT no Asaas)", async () => {
+    const s = await seed({ status: "active", plan: "essencial", updatedAt: NOW });
+    await t.run(async (ctx) => {
+      await ctx.db.insert("orgSubscriptions", {
+        organizationId: s.organizationId, billingProvider: "asaas", providerSubscriptionId: "sub_fake_card", providerCustomerId: "cus_fake", paymentMethod: "card",
+        billingCycle: "monthly", chargeCents: 19_700, currentPeriodEnd: NOW + 20 * DAY, createdAt: NOW, updatedAt: NOW,
+      });
+    });
+    await expect(as(s).action(api.billing.changePlan, { organizationId: s.organizationId, plan: "escala", cycle: "monthly" })).rejects.toThrow(/trocar ou reativar com cartão/);
+    await expect(as(s).action(api.billing.changePlan, { organizationId: s.organizationId, plan: "essencial", cycle: "yearly" })).rejects.toThrow(/trocar ou reativar com cartão/);
+    await t.run(async (ctx) => {
+      const row = await ctx.db.query("orgSubscriptions").withIndex("by_organization", (q) => q.eq("organizationId", s.organizationId)).first();
+      await ctx.db.patch(row!._id, { cancelAt: NOW + 20 * DAY, providerSubscriptionId: undefined, lastProviderSubscriptionId: "sub_fake_card" });
+    });
+    await expect(as(s).action(api.billing.reactivateSubscription, { organizationId: s.organizationId })).rejects.toThrow(/trocar ou reativar com cartão/);
+    expect(asaas.calls).toHaveLength(0);
   });
 
   test("modo change da prévia nunca oferece cartão (troca é PR 3)", async () => {
