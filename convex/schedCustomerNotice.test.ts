@@ -11,7 +11,7 @@ import type { Id } from "./_generated/dataModel";
 import schema from "./schema";
 import { identityOf, seedAgenda } from "./lib/schedTestSeed.test-helper";
 import { assertMatchesReturns } from "./lib/assertMatchesValidator.test-helper";
-import { bookPartyCore } from "./lib/schedBookingOps";
+import { bookPartyCore, cancelAppointmentsOfDeletedContactCore } from "./lib/schedBookingOps";
 import { maybeQueueCustomerNotice } from "./lib/schedCustomerNoticeQueue";
 import { suppressCustomerNoticesOfAct } from "./lib/schedCustomerNoticeOps";
 import { updateSchedSettingsCore } from "./lib/schedConfigOps";
@@ -182,6 +182,17 @@ describe("staff avisa; IA, cliente, sistema e marcação nova não", () => {
     await admin(s).mutation(api.schedulingMutations.cancelAppointment, { organizationId: s.orgId, appointmentId: a3, cancelledBy: "client" });
     await drain();
     expect([(await appt(a1))?.status, (await appt(a2))?.status, (await appt(a3))?.status]).toEqual(["cancelled", "cancelled", "cancelled"]);
+    expect(await rowsOf(s)).toHaveLength(0);
+    expect(await noticeMessages(s)).toHaveLength(0);
+  });
+
+  test("contato excluído (#220, cancelAppointmentsOfDeletedContactCore, sistema/job): cancela sem aviso", async () => {
+    const s = await setup();
+    const id = await book(s);
+    const n = await t.run((ctx) => cancelAppointmentsOfDeletedContactCore(ctx, { appointmentId: id, now: Date.now() }));
+    expect(n).toBe(1);
+    await drain();
+    expect((await appt(id))?.status).toBe("cancelled");
     expect(await rowsOf(s)).toHaveLength(0);
     expect(await noticeMessages(s)).toHaveLength(0);
   });

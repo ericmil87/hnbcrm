@@ -79,7 +79,7 @@ export async function recordCustomerNoticeAudit(
     },
     description: args.sent
       ? `Cliente avisado pelo ${args.channel ?? "WhatsApp"} (${what})`
-      : `Cliente não avisado da ${what}: ${CUSTOMER_NOTICE_REASON_LABEL[args.reason ?? "superseded"]}`,
+      : `Cliente não avisado (${what}): ${CUSTOMER_NOTICE_REASON_LABEL[args.reason ?? "superseded"]}`,
     severity: "low",
     createdAt: args.now,
   });

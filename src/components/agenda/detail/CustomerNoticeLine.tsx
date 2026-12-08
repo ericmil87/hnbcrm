@@ -67,7 +67,7 @@ export function CustomerNoticeHistory({ rows, tz }: { rows: CustomerNoticeRowVie
             ? `Cliente avisado pelo ${r.channel ?? "WhatsApp"} (${EVENT_PT[r.event]}) em ${when}`
             : r.status === "pending"
               ? `Aviso ao cliente (${EVENT_PT[r.event]}) sai em instantes`
-              : `Cliente não avisado da ${EVENT_PT[r.event]}: ${r.reasonLabel ?? "sem motivo registrado"}`;
+              : `Cliente não avisado (${EVENT_PT[r.event]}): ${r.reasonLabel ?? "sem motivo registrado"}`;
         return (
           <li key={`notice:${r.createdAt}:${r.event}`} className="flex items-start gap-2 text-xs text-text-muted">
             <MessageSquareText size={14} className="mt-0.5 shrink-0" aria-hidden />
