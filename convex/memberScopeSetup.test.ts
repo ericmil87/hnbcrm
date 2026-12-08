@@ -237,6 +237,21 @@ describe("módulo memberScope: porta pública (Configurações)", () => {
     expect(await auditsFor(on.organizationId)).toHaveLength(0);
   });
 
+  test("atendente com settings:manage explícito não liga nem desliga (a carteira o restringe)", async () => {
+    const s = await seed();
+    await expect(setScopePublic(s, s.agentManager, true)).rejects.toThrow(
+      "Só administradores e gerentes ligam ou desligam a Carteira por responsável.",
+    );
+    expect(await moduleOn(s)).toBe(false);
+    const on = await seed({ modules: { memberScope: true } });
+    await expect(setScopePublic(on, on.agentManager, false)).rejects.toThrow(
+      "Só administradores e gerentes ligam ou desligam a Carteira por responsável.",
+    );
+    expect(await moduleOn(on)).toBe(true);
+    // Reenviar o valor atual não é mudança: passa (a tela de módulos manda o objeto parcial).
+    expect((await setScopePublic(on, on.agentManager, true)).memberScope).toBe(true);
+  });
+
   test("plano sem o recurso recusa só ao ligar; desligar passa", async () => {
     const s = await seed({ billing: { plan: "essencial", status: "active" } });
     await expect(setScopePublic(s, s.admin, true)).rejects.toThrow(

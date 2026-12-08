@@ -55,6 +55,7 @@ Módulo opcional por org, desligado por padrão. Ligado, o membro humano de pape
 - **Reatividade**: para o restrito, `getTypingConversations` e `getConversationPresence` passam a ler o doc da conversa (para decidir a visão). Para quem vê tudo, nada muda.
 - **Erros**: conversa fora da carteira responde `ConvexError("Conversa não encontrada")`. Algumas mutations antigas respondem `Error("Conversation not found")` para id inexistente; a diferença só distingue "existe" de "não existe" para quem já tem o id, e não foi igualada para não mudar o erro de quem vê tudo.
 - **Anexos**: o restrito só anexa arquivo que ele subiu ou que já está numa conversa visível (`assertAttachmentsInScope`); sem isso, mandar o `fileId` do colega religava o arquivo.
+- **Quem liga e desliga**: só quem vê a org inteira (admin/gerente) com `settings: manage`; `setOrgModulesCore` recusa o `agent` com a permissão explícita, que de outro modo desligaria a própria restrição. Mesma regra de `setChannelOwners`.
 - **Ligar o módulo**: gate de plano igual ao de Setores (`checkModule(…, "departments")`, só recusa ligar; legacy passa), conta com e-mail, auditoria `high`. Ops: `orgModules.internalSetMemberScope` (`dryRun` padrão true; o dry run não roda o gate de plano).
 - **Deploy**: schema só aditivo (`channelConfigs.ownerMemberIds`, chave `memberScope` em `settings.modules`, índices novos em `conversations` e `leads`, sem `staged`, como os anteriores dessas tabelas).
 

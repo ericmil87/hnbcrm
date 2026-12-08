@@ -120,6 +120,7 @@ export function ChannelOwnersControl({
           channelConfigId={channelConfigId}
           channelName={channelName}
           initialIds={activeOwners.map((m) => m._id)}
+          storedIds={(ownerMemberIds ?? []) as string[]}
           members={members}
           onClose={() => setOpen(false)}
         />
@@ -132,12 +133,15 @@ function ChannelOwnersModal({
   channelConfigId,
   channelName,
   initialIds,
+  storedIds,
   members,
   onClose,
 }: {
   channelConfigId: Id<"channelConfigs">;
   channelName: string;
   initialIds: string[];
+  /** Ids gravados no número (inclui membro removido): é contra eles que "sem mudança" é medido. */
+  storedIds: string[];
   members: MemberRow[] | undefined;
   onClose: () => void;
 }) {
@@ -149,7 +153,8 @@ function ChannelOwnersModal({
 
   const candidates = ownerCandidates(members, search);
   const toSave = ownersToSave(draft, members);
-  const unchanged = sameOwnerSet(toSave, initialIds);
+  // Responsável removido da equipe ainda gravado: salvar a lista limpa precisa estar habilitado.
+  const unchanged = sameOwnerSet(toSave, storedIds);
 
   const toggle = (id: string) => {
     const result = toggleOwner(draft, id);
