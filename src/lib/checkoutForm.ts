@@ -5,6 +5,7 @@
 import { isValidCpfCnpj, onlyDigits } from "../../convex/lib/brDocument";
 import { hasEmailShape, normalizeEmail } from "../../convex/lib/emailAddress";
 import { priceCheckout, CHECKOUT_PLANS, type CheckoutCycle, type CheckoutPlan } from "../../convex/lib/checkoutPricing";
+import { phoneDigits } from "./billingPhone";
 import { ANNUAL_MONTHS_CHARGED } from "../../convex/lib/plans";
 import type { PriceLock } from "../../convex/lib/billingMath";
 
@@ -72,7 +73,7 @@ export function isCheckoutReady(form: CheckoutForm): boolean {
 }
 
 /** Dados prontos para `startCheckout` (documento só com dígitos, e-mail normalizado). */
-export function toCheckoutArgs(form: CheckoutForm, opts?: { cardUi?: boolean; withExtraChannels?: boolean }) {
+export function toCheckoutArgs(form: CheckoutForm, opts?: { cardUi?: boolean }) {
   const base = {
     plan: form.plan,
     cycle: form.cycle,
@@ -81,14 +82,17 @@ export function toCheckoutArgs(form: CheckoutForm, opts?: { cardUi?: boolean; wi
     document: onlyDigits(form.document),
     billingEmail: normalizeEmail(form.billingEmail),
   };
-  // `extraChannels` só segue quando o contrato do backend estiver ligado (args desconhecidos são rejeitados).
-  const withChannels = opts?.withExtraChannels && (form.extraChannels ?? 0) > 0 ? { extraChannels: form.extraChannels } : {};
-  if (!opts?.cardUi) return { ...base, ...withChannels };
+  // Canais extras (número de EXTRAS) e celular do tomador (obrigatório no cartão; o servidor valida).
+  const withChannels = (form.extraChannels ?? 0) > 0 ? { extraChannels: form.extraChannels } : {};
+  const phone = phoneDigits(form.phone ?? "");
+  const withPhone = phone ? { billingPhone: phone } : {};
+  if (!opts?.cardUi) return { ...base, ...withChannels, ...withPhone };
   // Modal do cartão ativo: sempre manda `method`; o aceite só vai no mensal por fatura.
   const method = effectiveMethod(form);
   return {
     ...base,
     ...withChannels,
+    ...withPhone,
     method,
     ...(method === "invoice" && form.cycle === "monthly" ? { manualPaymentAck: form.manualPaymentAck === true } : {}),
   };

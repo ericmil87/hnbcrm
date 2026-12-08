@@ -30,7 +30,6 @@ import type { Id } from "../../../../convex/_generated/dataModel";
 import { BILLING_NEXT } from "@/lib/billingFeatures";
 import { billingPhoneError } from "@/lib/billingPhone";
 import { quoteFromPreview } from "@/lib/upgradeQuote";
-import { goToCheckout } from "./goToCheckout";
 import { CheckoutModalView } from "./CheckoutModalView";
 
 interface PlanCheckoutProps {
@@ -76,9 +75,11 @@ export function PlanCheckout({ organizationId, mode, hasSubscription, planLabel,
   const [created, setCreated] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [priceNote, setPriceNote] = useState<string | null>(null);
+  const [declined, setDeclined] = useState<{ message: string | null; amountBrl: number | null } | null>(null);
 
   // Troca: começa no plano atual (o servidor diz o que é upgrade/downgrade ao escolher outro).
   const openModal = () => {
+    setForm((f) => ({ ...f, extraChannels: undefined }));
     if (changeMode) {
       setForm((f) => ({
         ...f,
@@ -121,8 +122,10 @@ export function PlanCheckout({ organizationId, mode, hasSubscription, planLabel,
       cycle: form.cycle,
       groupsAddon: form.plan === "essencial" && form.groupsAddon,
       ...(changeMode ? { mode: "change" as const } : {}),
+      // Sem escolha ainda, o servidor usa os canais extras atuais da org.
+      ...(form.extraChannels !== undefined ? { extraChannels: form.extraChannels } : {}),
     }),
-    [form.plan, form.cycle, form.groupsAddon, changeMode],
+    [form.plan, form.cycle, form.groupsAddon, form.extraChannels, changeMode],
   );
   const settledArgs = useDebouncedValue(previewArgs, 250);
   const preview = useQuery(
@@ -141,6 +144,9 @@ export function PlanCheckout({ organizationId, mode, hasSubscription, planLabel,
   const cardUi = !changeMode && methods?.card === true;
   const serverKind = preview && "changeKind" in preview ? (preview.changeKind ?? null) : null;
   const serverEffectiveAt = preview && "effectiveAt" in preview ? (preview.effectiveAt ?? null) : null;
+  // Stepper: o que o usuário escolheu, ou o que o servidor considera hoje (troca) / zero (assinar).
+  const serverExtra = preview && "extraChannels" in preview ? (preview.extraChannels ?? 0) : 0;
+  const extraChannels = form.extraChannels ?? (changeMode ? serverExtra : 0);
   const summary = useMemo(
     () => checkoutSummary({ plan: form.plan, cycle: form.cycle, groupsAddon: form.groupsAddon, priceLock, now }),
     [form.plan, form.cycle, form.groupsAddon, priceLock, now],
@@ -160,6 +166,7 @@ export function PlanCheckout({ organizationId, mode, hasSubscription, planLabel,
     setShowErrors(true);
     setServerError(null);
     setNotice(null);
+    setDeclined(null);
     if (changeMode) {
       setSubmitting(true);
       try {
@@ -168,21 +175,25 @@ export function PlanCheckout({ organizationId, mode, hasSubscription, planLabel,
           plan: form.plan,
           cycle: form.cycle,
           groupsAddon: form.plan === "essencial" && form.groupsAddon ? true : undefined,
+          extraChannels,
         });
-        if (out.kind === "downgrade") {
-          toast.success(out.effectiveAt != null ? `Troca agendada para ${formatDayUtc(out.effectiveAt)}` : "Troca agendada");
-          close();
-        } else if (out.checkoutUrl) {
-          // Upgrade no cartão: página segura do Asaas na mesma aba; o link fica no modal se falhar.
-          const asaasUrl = safeAsaasUrl(out.checkoutUrl);
-          if (!asaasUrl) throw new Error("unsafe checkout url");
-          setCheckoutUrl(asaasUrl);
-          setCreated(true);
-          goToCheckout(asaasUrl);
-        } else {
+        const when = out.effectiveAt != null ? formatDayUtc(out.effectiveAt) : null;
+        if (out.status === "declined") {
+          setDeclined({ message: out.message ?? null, amountBrl: out.chargedCents != null ? out.chargedCents / 100 : null });
+        } else if (out.status === "invoice") {
           setInvoiceUrl(out.invoiceUrl);
           setCreated(true);
           if (out.invoiceUrl) window.open(out.invoiceUrl, "_blank", "noopener,noreferrer");
+        } else if (out.status === "processing") {
+          toast.success("Confirmando o pagamento. O painel atualiza sozinho.");
+          close();
+        } else if (out.status === "scheduled" || out.kind === "downgrade") {
+          toast.success(when ? `Troca agendada para ${when}` : "Troca agendada");
+          close();
+        } else {
+          // paid / applied: o plano novo já vale.
+          toast.success("Plano atualizado");
+          close();
         }
       } catch (e) {
         setServerError(mutationErrorMessage(e, "Não foi possível trocar de plano. Tente de novo."));
@@ -192,11 +203,11 @@ export function PlanCheckout({ organizationId, mode, hasSubscription, planLabel,
       return;
     }
     if (Object.keys(errors).length > 0) return;
-    // Celular (WhatsApp): obrigatório no cartão quando o campo está ligado. Ainda não vai ao servidor (contrato pendente).
-    if (BILLING_NEXT.billingPhone && billingPhoneError(form.phone ?? "", effectiveMethod(form) === "card" || !cardUi)) return;
+    // Celular (WhatsApp): obrigatório no cartão (o servidor valida de novo).
+    if (BILLING_NEXT.billingPhone && billingPhoneError(form.phone ?? "", cardUi && effectiveMethod(form) === "card")) return;
     setSubmitting(true);
     try {
-      const out = await startCheckout({ organizationId, ...toCheckoutArgs(form, { cardUi, withExtraChannels: BILLING_NEXT.channelsStepper }) });
+      const out = await startCheckout({ organizationId, ...toCheckoutArgs({ ...form, extraChannels }, { cardUi }) });
       const asaasUrl = safeAsaasUrl(out.checkoutUrl);
       if (out.method === "card" && asaasUrl) {
         // Cartão: página segura do Asaas na mesma aba; o link fica no modal se a navegação falhar.
@@ -234,6 +245,7 @@ export function PlanCheckout({ organizationId, mode, hasSubscription, planLabel,
     setServerError(null);
     setNotice(null);
     setPriceNote(null);
+    setDeclined(null);
     setShowErrors(false);
   };
 
@@ -270,11 +282,14 @@ export function PlanCheckout({ organizationId, mode, hasSubscription, planLabel,
                 selectedKind: fromServer ? serverKind : null,
                 paymentMethod,
                 quote: BILLING_NEXT.proratedUpgrade && fromServer ? quoteFromPreview(preview) : null,
+                declined,
+                // "Trocar cartão" está na forma de pagamento do painel: fecha o modal para chegar nela.
+                onChangeCard: close,
               }
             : undefined
         }
         onClose={close}
-        form={form}
+        form={{ ...form, extraChannels }}
         onChange={(patch) => setForm((f) => ({ ...f, ...patch }))}
         errors={errors}
         showErrors={showErrors}

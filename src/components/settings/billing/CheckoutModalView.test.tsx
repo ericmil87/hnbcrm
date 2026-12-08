@@ -265,9 +265,12 @@ describe("CheckoutModalView: upgrade justo, canais e celular (atrás de props)",
   const quote = {
     kind: "upgrade" as const,
     method: "card" as const,
+    timing: "now" as const,
     prorataBrl: 150,
     daysRemaining: 12,
-    nextChargeAt: Date.UTC(2026, 11, 20),
+    cycleDays: 30,
+    belowMinimum: false,
+    nextChargeAt: "2026-12-20",
     newChargeBrl: 497,
     effectiveAt: null,
   };

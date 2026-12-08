@@ -52,7 +52,7 @@ export interface ChangePlanContext {
   /** Cotação do servidor (pró-rata); ausente = texto de hoje. */
   quote?: UpgradeQuote | null;
   /** O cartão recusou a cobrança do upgrade (R$ cobrado, se houver). */
-  declined?: { amountBrl: number | null } | null;
+  declined?: { amountBrl: number | null; message?: string | null } | null;
   /** "Trocar cartão" na mensagem de recusa. */
   onChangeCard?: () => void;
   /** Forma de pagamento da assinatura atual (texto do upgrade no cartão). */
@@ -365,7 +365,7 @@ export function CheckoutModalView(p: CheckoutModalViewProps) {
                 autoComplete="tel-national"
                 className="tabular-nums"
                 value={p.form.phone ?? ""}
-                error={p.showErrors ? billingPhoneError(p.form.phone ?? "", !cardUi || method === "card") : undefined}
+                error={p.showErrors ? billingPhoneError(p.form.phone ?? "", cardUi && method === "card") : undefined}
                 onChange={(e) => p.onChange({ phone: formatBrPhone(e.target.value) })}
               />
             )}
@@ -427,7 +427,7 @@ export function CheckoutModalView(p: CheckoutModalViewProps) {
           )}
           {change?.declined && (
             <p role="alert" className="text-sm text-semantic-error">
-              {cardDeclinedText(change.declined.amountBrl)}{" "}
+              {change.declined.message ?? cardDeclinedText(change.declined.amountBrl)}{" "}
               {change.onChangeCard && (
                 <button type="button" className="min-h-11 underline underline-offset-2 coarse:min-h-11" onClick={change.onChangeCard}>
                   Trocar cartão

@@ -6,9 +6,12 @@ const DAY = Date.UTC(2026, 11, 20);
 const card: UpgradeQuote = {
   kind: "upgrade",
   method: "card",
+  timing: "now",
   prorataBrl: 150,
   daysRemaining: 12,
-  nextChargeAt: DAY,
+  cycleDays: 30,
+  belowMinimum: false,
+  nextChargeAt: "2026-12-20",
   newChargeBrl: 497,
   effectiveAt: null,
 };
@@ -25,12 +28,12 @@ describe("upgradeQuote", () => {
     expect(quoteNotice({ ...card, daysRemaining: 1 })).toContain("ao 1 dia que falta no ciclo");
   });
   it("pró-rata abaixo de R$ 5: sem cobrança agora", () => {
-    const q = { ...card, prorataBrl: 3.2 };
+    const q = { ...card, prorataBrl: 0, belowMinimum: true };
     expect(isFreeUpgrade(q)).toBe(true);
     expect(n(quoteNotice(q))).toBe("Sem cobrança agora; o valor novo vale a partir de 20/12/2026.");
     expect(n(quoteConfirmLabel(q))).toBe("Confirmar troca");
     expect(quotePaysInPlace(q)).toBe(false);
-    expect(isFreeUpgrade({ ...card, prorataBrl: 5 })).toBe(false);
+    expect(isFreeUpgrade(card)).toBe(false);
   });
   it("fatura: gera fatura com vencimento hoje", () => {
     const q: UpgradeQuote = { ...card, method: "invoice" };
@@ -38,10 +41,10 @@ describe("upgradeQuote", () => {
       "Geramos uma fatura de R$ 150,00 (diferença proporcional) com vencimento hoje; o plano muda quando ela for paga.",
     );
     expect(n(quoteConfirmLabel(q))).toBe("Confirmar e gerar fatura");
-    expect(isFreeUpgrade({ ...q, prorataBrl: 1 })).toBe(false);
+    expect(isFreeUpgrade({ ...q, belowMinimum: true, prorataBrl: 0 })).toBe(true);
   });
   it("downgrade vale depois, sem devolução", () => {
-    const q: UpgradeQuote = { ...card, kind: "downgrade", prorataBrl: null, effectiveAt: DAY };
+    const q: UpgradeQuote = { ...card, kind: "downgrade", timing: "next_cycle", prorataBrl: 0, effectiveAt: DAY };
     expect(n(quoteNotice(q))).toBe("Vale a partir de 20/12/2026, sem devolução.");
     expect(n(quoteConfirmLabel(q))).toBe("Confirmar troca");
   });
@@ -49,7 +52,9 @@ describe("upgradeQuote", () => {
     expect(n(cardDeclinedText(150))).toBe("O cartão recusou a cobrança de R$ 150,00. Troque o cartão em Configurações › Uso e fatura e tente de novo.");
     expect(cardDeclinedText(null)).toContain("recusou a cobrança.");
   });
-  it("sem contrato ainda: nenhuma cotação", () => {
+  it("cotação do servidor (sem cotação ou \"same\": nada)", () => {
     expect(quoteFromPreview({})).toBeNull();
+    expect(quoteFromPreview({ quote: { ...card, kind: "same" } })).toBeNull();
+    expect(quoteFromPreview({ quote: card })).toEqual(card);
   });
 });

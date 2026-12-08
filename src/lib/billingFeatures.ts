@@ -5,13 +5,13 @@
  */
 export const BILLING_NEXT = {
   /** Stepper de canais e "Grupos com IA" nos modais Assinar e Trocar plano. */
-  channelsStepper: false,
+  channelsStepper: true,
   /** Troca de plano no cartão sem ir ao Asaas, com pró-rata (`UpgradeQuote`). */
-  proratedUpgrade: false,
+  proratedUpgrade: true,
   /** Campo "Celular (WhatsApp)" nos dados de cobrança. */
-  billingPhone: false,
+  billingPhone: true,
   /** "Adicionar canal" no painel e CTA na tela de números. */
-  addChannelCta: false,
+  addChannelCta: true,
 } as const;
 
 /** Deep link do painel que abre o modal de trocar plano no passo de canais. */
