@@ -1000,8 +1000,11 @@ export async function updateSchedSettingsCore(
   // tela de configurações liga (o assistente do módulo, o Copiloto e o onboarding nunca: org nova nasce desligada).
   let customerNotices = mergeGroup(doc?.customerNotices as Group | undefined, patch.customerNotices as Group | undefined);
   let noticeAck: "granted" | null = null;
+  // Qualquer mudança no aviso só pela tela (religar depois do aceite também): o Copiloto e o assistente não mexem.
+  if (patch.customerNotices !== undefined && (args.via ?? "settings") !== "settings") {
+    fail("O aviso ao cliente só pode ser ligado na tela de configurações da Agenda.");
+  }
   if (patch.customerNotices?.enabled === true && !doc?.customerNotices?.ack) {
-    if ((args.via ?? "settings") !== "settings") fail("O aviso ao cliente só pode ser ligado na tela de configurações da Agenda.");
     customerNotices = { ...(customerNotices ?? {}), ack: { by: member._id, at: now } };
     noticeAck = "granted";
   }

@@ -4,6 +4,12 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 
 ## [Unreleased]
 
+### Agenda: avisar o cliente quando a equipe muda o horário
+
+- **Mensagem automática ao cliente (desligada até você ligar).** Novo cartão em Configurações › Agendamento › Sugestões e IA: "Avisar o cliente quando a equipe mudar o horário". Ligado, quando alguém da equipe remarca, cancela, aprova ou recusa um horário (pela tela, pelo Copiloto, pela API ou pelo MCP), o cliente recebe uma mensagem curta na conversa que já tem com você pelo WhatsApp, Instagram ou Messenger, com o serviço, o dia e a hora. A mensagem nunca leva o nome do profissional, a sala, o preço nem o motivo do cancelamento. Em grupo, vai uma mensagem só, para quem marcou. Você escolhe em quais dos quatro casos avisar e vê a mensagem exata antes de ligar. Quem ligou e quando fica registrado. Nenhuma conta foi ligada automaticamente.
+- **Quando não avisa.** Mudanças feitas pela IA ou pelo próprio cliente, horários novos marcados pela equipe, fechamento de sala e "Desfazer" não geram mensagem; desfazer logo depois cancela o aviso que ainda não saiu. Também não sai mensagem quando o contato é marcado como não cliente, não tem conversa, a conversa é de grupo, o canal está desconectado, a janela de 24 horas da API oficial do WhatsApp fechou (nunca é usado modelo de mensagem), o cliente pediu para não receber mensagens ou a conta está em modo leitura. O painel do agendamento mostra "Cliente avisado pelo WhatsApp" ou o motivo de não ter avisado.
+- **"Não avisar desta vez".** Ao cancelar pelo painel, a folha mostra se o cliente será avisado e por qual canal, com a opção "Não avisar desta vez". O Copiloto diz na prévia se vai avisar (peça "sem avisar o cliente"), e a API e o MCP aceitam `notifyCustomer: false`. No inbox, a mensagem aparece com o selo "Aviso da agenda"; ela não pausa a IA nem conta como resposta da equipe.
+
 ### Agenda: rotina horária de "sem desfecho"
 
 - **Um agendamento com problema não trava mais os outros.** Se um agendamento específico der erro durante a rotina que marca atendimentos sem desfecho (ou que vence propostas), ele é pulado e registrado, e os demais da conta seguem normalmente; antes, todos da mesma leva ficavam sem marca a cada hora.

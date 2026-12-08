@@ -28,6 +28,7 @@ import { HUMAN_UNDO_COPY, humanConfirmUndoKind } from "@/lib/agendaHumanConfirm"
 import { STATUS_TARGET, STATUS_TOAST, detailPanelTitle, type DetailAction } from "@/lib/appointmentActions";
 import { clientLabel, isProposalFailure, parseSchedRulesError, type ViolationView } from "@/lib/bookingFlow";
 import { AppointmentDetailView } from "./AppointmentDetailView";
+import { CustomerNoticeHistory, CustomerNoticeLine, type CustomerNoticePlanView } from "./CustomerNoticeLine";
 
 const t = DETAIL_COPY;
 
@@ -88,6 +89,8 @@ function DetailBody({
   const undo = useMutation(api.schedulingMutations.undoAppointmentStatus);
   const reassign = useMutation(api.schedulingMutations.reassignResources);
   const undoHuman = useMutation(api.schedulingInterpret.undoHumanConfirmBooking);
+  // Item 8: linha "o cliente será avisado" da folha de cancelar/recusar e o histórico de avisos do agendamento.
+  const noticeRows = useQuery(api.schedulingCustomerNotices.listForAppointment, { organizationId, appointmentId });
 
   const [busy, setBusy] = useState(false);
   const [proposalBroken, setProposalBroken] = useState(false);
@@ -96,6 +99,7 @@ function DetailBody({
   const [cancelOpen, setCancelOpen] = useState(false);
   const [swapOpen, setSwapOpen] = useState(false);
   const [rebooking, setRebooking] = useState(false);
+  const noticePlan = useQuery(api.schedulingCustomerNotices.getCustomerNoticePlan, cancelOpen ? { organizationId, appointmentId, action: "cancel", now } : "skip");
 
   if (data === undefined) {
     return (
@@ -164,10 +168,10 @@ function DetailBody({
     }
   };
 
-  const confirmCancel = async (reason: string) => {
+  const confirmCancel = async (reason: string, notifyCustomer?: false) => {
     setBusy(true);
     try {
-      await cancel({ organizationId, appointmentId, ...(reason.trim() ? { reason: reason.trim() } : {}) });
+      await cancel({ organizationId, appointmentId, ...(reason.trim() ? { reason: reason.trim() } : {}), ...(notifyCustomer === false ? { notifyCustomer } : {}) });
       toast.success(VOCAB.scheduling.toast.cancelled, { action: undoAction });
       setCancelOpen(false);
       setUndoUnavailable(false);
@@ -225,7 +229,8 @@ function DetailBody({
           initialService={{ serviceId: appt.serviceId, variantKey: appt.variantKey }}
         />
       )}
-      <CancelDialog open={cancelOpen} busy={busy} onClose={() => setCancelOpen(false)} onConfirm={(reason) => void confirmCancel(reason)} />
+      <CustomerNoticeHistory rows={noticeRows} tz={tz} />
+      <CancelDialog open={cancelOpen} busy={busy} notice={noticePlan} onClose={() => setCancelOpen(false)} onConfirm={(reason, notify) => void confirmCancel(reason, notify)} />
       {swapOpen && (
         <SwapDialog
           tz={tz}
@@ -242,18 +247,34 @@ function DetailBody({
   );
 }
 
-export function CancelDialog({ open, busy, onClose, onConfirm }: { open: boolean; busy: boolean; onClose: () => void; onConfirm: (reason: string) => void }) {
+export function CancelDialog({
+  open,
+  busy,
+  onClose,
+  onConfirm,
+  notice,
+}: {
+  open: boolean;
+  busy: boolean;
+  onClose: () => void;
+  /** `notifyCustomer` só vai `false` quando a pessoa marca "Não avisar desta vez". */
+  onConfirm: (reason: string, notifyCustomer?: false) => void;
+  /** Item 8: "o cliente seria avisado?" (`getCustomerNoticePlan`). Ausente/`null` = sem linha. */
+  notice?: CustomerNoticePlanView | null;
+}) {
   const [reason, setReason] = useState("");
+  const [skipNotice, setSkipNotice] = useState(false);
   return (
     <Modal open={open} onClose={onClose} title={t.cancel.title}>
       <div className="space-y-4">
         <p className="text-sm text-text-secondary">{t.cancel.hint}</p>
         <Textarea label={t.cancel.reason} rows={2} maxLength={300} value={reason} onChange={(e) => setReason(e.target.value)} />
+        <CustomerNoticeLine notice={notice} skip={skipNotice} onSkipChange={setSkipNotice} />
         <div className="flex flex-col-reverse gap-2 sm:flex-row">
           <Button type="button" variant="secondary" className="sm:flex-1" onClick={onClose}>
             {t.cancel.keep}
           </Button>
-          <Button type="button" variant="danger" className="sm:flex-1" loading={busy} onClick={() => onConfirm(reason)}>
+          <Button type="button" variant="danger" className="sm:flex-1" loading={busy} onClick={() => (notice?.willNotify && skipNotice ? onConfirm(reason, false) : onConfirm(reason))}>
             {t.cancel.confirm}
           </Button>
         </div>

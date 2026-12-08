@@ -895,6 +895,24 @@ describe("sugestão de 1 toque", () => {
     expect(await appointments(s)).toHaveLength(1);
   });
 
+  test("item 8: aceitar sem editar aprova o pendente SEM aviso automático (a equipe já disse no chat); editado segue a org", async () => {
+    const { s, row } = await suggestion();
+    await t.run(async (ctx) => {
+      const doc = (await ctx.db.query("schedSettings").withIndex("by_organization", (q) => q.eq("organizationId", s.organizationId)).first())!;
+      await ctx.db.patch(doc._id, { customerNotices: { ack: { by: s.admin.memberId, at: Date.now() } } });
+    });
+    const booked = (await t.mutation(internal.schedulingMutations.internalBookAppointment, {
+      organizationId: s.organizationId, serviceId: s.consulta, startTime: at(10), contactId: s.contactId, conversationId: s.conversationId,
+      actor: { type: "human", memberId: s.admin.memberId }, origin: "staff", initialStatus: "pending_approval",
+    } as never)) as { ok: boolean; appointmentId?: Id<"schedAppointments"> };
+    expect(booked.ok).toBe(true);
+    const out = await as(s.editor).mutation(api.schedulingInterpret.answerSuggestion, { organizationId: s.organizationId, interpretationId: row._id, accept: true });
+    expect(out.appointmentId).toBe(booked.appointmentId);
+    const notices = await t.run((ctx) => ctx.db.query("schedCustomerNotices").withIndex("by_appointment", (q) => q.eq("appointmentId", booked.appointmentId!)).collect());
+    expect(notices).toHaveLength(1);
+    expect(notices[0]).toMatchObject({ event: "approved", status: "skipped", reason: "already_told_in_chat" });
+  });
+
   test("aceitar com edições (outro horário e serviço) marca o editado e registra `edited`", async () => {
     const { s, row } = await suggestion({ ai: false, services: 2 });
     await as(s.admin).mutation(api.schedulingInterpret.answerSuggestion, {

@@ -1053,10 +1053,11 @@ async function customerNoticeLine(
   now: number,
   offText: string
 ): Promise<{ text: string; pendingArgs: { notifyCustomer?: false } }> {
-  if (args.avisarCliente === false) return { text: " O cliente NÃO será avisado (você pediu para não avisar).", pendingArgs: { notifyCustomer: false } };
   const plan = await planCustomerNotice(ctx, { appointment: a, event: eventForAction(action, a.status), now });
+  if (plan.reason === "org_disabled") return { text: offText, pendingArgs: {} };
+  if (args.avisarCliente === false) return { text: " O cliente NÃO será avisado (você pediu para não avisar).", pendingArgs: { notifyCustomer: false } };
   if (plan.willNotify) return { text: ` O cliente será avisado pelo ${plan.channel} com uma mensagem automática (para não avisar desta vez, peça "sem avisar o cliente").`, pendingArgs: {} };
-  if (!plan.reason || plan.reason === "org_disabled") return { text: offText, pendingArgs: {} };
+  if (!plan.reason) return { text: offText, pendingArgs: {} };
   return { text: ` O cliente não será avisado: ${CUSTOMER_NOTICE_REASON_LABEL[plan.reason]}.`, pendingArgs: {} };
 }
 
