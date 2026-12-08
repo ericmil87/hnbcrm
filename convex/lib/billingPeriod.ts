@@ -86,6 +86,29 @@ export function nextPaidPeriod(args: {
   return { ...(currentStart !== undefined ? { currentPeriodStart: currentStart } : {}), currentPeriodEnd: currentEnd };
 }
 
+/**
+ * Data do Asaas ("AAAA-MM-DD") para um instante de cobrança. Dia gravado em meia-noite UTC
+ * (`currentPeriodEnd`, `cancelAt` vindo dele, vencimento) = o próprio dia UTC: o fuso de Brasília o
+ * recuaria um dia (E2E 08/12: ciclo pago até 08/01 virou 1ª cobrança em 07/01). Outro instante
+ * (ex.: `now`) = o dia em Brasília.
+ */
+export function billingDayOf(ms: number): string {
+  if (ms % DAY_MS === 0) return new Date(ms).toISOString().slice(0, 10);
+  return saoPauloDay(ms);
+}
+
+/** `billingDayOf(ms)`, mas nunca antes de hoje (dia de `now` em Brasília). Datas ISO comparam como texto. */
+export function billingDayNotBefore(ms: number, now: number): string {
+  const day = billingDayOf(ms);
+  const today = saoPauloDay(now);
+  return day > today ? day : today;
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+function saoPauloDay(ms: number): string {
+  return new Date(ms).toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
+}
+
 /** "14/12/2026" de um dia gravado em meia-noite UTC (`currentPeriodEnd`, vencimento): sem fuso local, que recuaria o dia. */
 export function formatDueDay(ms: number): string {
   return new Date(ms).toLocaleDateString("pt-BR", { timeZone: "UTC" });

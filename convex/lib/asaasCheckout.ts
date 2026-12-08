@@ -45,9 +45,19 @@ export const CHECKOUT_UNAVAILABLE =
 export const PAYMENT_BEING_PROCESSED = "Recebemos um pagamento e ele está sendo processado; aguarde alguns minutos.";
 export const CHECKOUT_BAD_DATA = "Confira os dados de cobrança (documento e e-mail) e tente de novo.";
 
-/** Erro do Asaas -> mensagem PT-BR segura (sem corpo, sem dados do cliente). */
+/**
+ * Erro do Asaas -> mensagem PT-BR segura (sem corpo, sem dados do cliente). Antes de converter, loga a
+ * causa para o operador (E2E 08/12: um `POST /checkouts` falhou e só a mensagem genérica ficou): a
+ * mensagem do `AsaasError` é montada no adaptador só com método, 1º segmento do caminho e status
+ * (nunca corpo, link, documento, e-mail ou id); erro inesperado loga só o nome.
+ */
 export function checkoutErrorFor(e: unknown): ConvexError<string> {
   if (e instanceof ConvexError) return e as ConvexError<string>;
+  if (e instanceof AsaasError) {
+    console.error(`[billing] checkout: ${e.message} (status ${e.status === 0 ? "sem resposta" : e.status})`);
+  } else {
+    console.error(`[billing] checkout: erro inesperado (${e instanceof Error ? e.name : typeof e})`);
+  }
   if (e instanceof AsaasError && (e.status === 400 || e.status === 422)) return new ConvexError(CHECKOUT_BAD_DATA);
   return new ConvexError(CHECKOUT_UNAVAILABLE);
 }

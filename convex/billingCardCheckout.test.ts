@@ -258,6 +258,24 @@ describe("flag orgs:<id> e on", () => {
     expect((await subOf(s.organizationId))?.pendingCheckout).toBeUndefined();
   });
 
+  test("falha do POST /checkouts loga rota e status antes da mensagem genérica, sem dados do cliente (E2E 08/12)", async () => {
+    vi.stubEnv("BILLING_CARD_CHECKOUT", "on");
+    const s = await seed(trial());
+    asaas.fail.set("POST /checkouts", 503);
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      await expect(start(s, { method: "card" })).rejects.toThrow(/Não foi possível iniciar a cobrança agora/);
+      const logged = spy.mock.calls.map((c) => c.map(String).join(" ")).join("\n");
+      expect(logged).toContain("[billing] checkout: Asaas POST /checkouts: HTTP 503 (status 503)");
+      // Nada do cliente nem do provedor: documento (com ou sem máscara), e-mail, nome, org, link/host, chave.
+      for (const secret of [CNPJ, CNPJ.replace(/\D/g, ""), "financeiro@acme.com.br", "Acme Ltda", String(s.organizationId), "asaas.com", "$aact_"]) {
+        expect(logged).not.toContain(secret);
+      }
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
   test("assinatura anterior por fatura já paga: recusa o cartão (aguarde o processamento)", async () => {
     vi.stubEnv("BILLING_CARD_CHECKOUT", "on");
     const s = await seed(trial());

@@ -15,7 +15,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { internal } from "./_generated/api";
 import { getAuthUserId } from "@convex-dev/auth/server";
 import { firstPaidInvoice, paidSubscriptionCount, REFUND_WINDOW_MS } from "./lib/refund";
-import { resolvePeriod } from "./lib/billingPeriod";
+import { billingDayNotBefore, resolvePeriod } from "./lib/billingPeriod";
 import { getActiveMembership, requireAccountWithEmail, requirePermission } from "./lib/auth";
 import { hasPermission, resolvePermissions, type Role } from "./lib/permissions";
 import { applySubscriptionChange } from "./lib/entitlementsOps";
@@ -1237,7 +1237,8 @@ export const reactivateSubscription = action({
     if (chargeBrl === null) throw new ConvexError(FALE_COM_A_GENTE_EMPRESA);
     await ctx.runMutation(internal.billingAsaas.internalBeginCheckout, { organizationId: args.organizationId });
     if (info.paymentMethod === "card") {
-      // Cartão: checkout recorrente com 1ª cobrança no fim do ciclo pago; o `cancelAt` só sai no vínculo.
+      // Cartão: checkout recorrente com 1ª cobrança no dia em que o ciclo pago acaba (o `nextDueDate` que a
+      // assinatura cancelada teria; dia UTC do `cancelAt`, sem dia de sobreposição); o `cancelAt` só sai no vínculo.
       return await runCardLifecycleCheckout(ctx, {
         organizationId: args.organizationId,
         info,
@@ -1247,7 +1248,7 @@ export const reactivateSubscription = action({
         groupsAddon: info.groupsAddon,
         monthlyBrl: Math.round((chargeBrl / (cycle === "yearly" ? 10 : 1)) * 100) / 100,
         chargeBrl,
-        nextDueDate: brazilDay(Math.max(info.cancelAt, now)),
+        nextDueDate: billingDayNotBefore(info.cancelAt, now),
         now,
       });
     }

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { addMonthsUtc, formatDueDay, lastPaidSubscriptionInvoice, nextPaidPeriod, periodEndAfter, resolvePeriod } from "./billingPeriod";
+import { addMonthsUtc, billingDayNotBefore, billingDayOf, formatDueDay, lastPaidSubscriptionInvoice, nextPaidPeriod, periodEndAfter, resolvePeriod } from "./billingPeriod";
 
 const d = (y: number, m: number, day: number) => Date.UTC(y, m - 1, day);
 
@@ -69,5 +69,20 @@ describe("formatDueDay", () => {
   test("meia-noite UTC mostra o mesmo dia (não o anterior, como em Brasília)", () => {
     expect(formatDueDay(d(2026, 12, 14))).toBe("14/12/2026");
     expect(formatDueDay(d(2027, 1, 1))).toBe("01/01/2027");
+  });
+});
+
+describe("billingDayOf / billingDayNotBefore (data do Asaas)", () => {
+  test("dia gravado em meia-noite UTC é o próprio dia (E2E 08/12: ciclo pago até 08/01 cobrava em 07/01)", () => {
+    expect(billingDayOf(Date.UTC(2027, 0, 8))).toBe("2027-01-08");
+    expect(billingDayOf(Date.UTC(2027, 0, 8) - 86_400_000)).toBe("2027-01-07");
+  });
+  test("outro instante = dia em Brasília (23h30 de 08/12 em São Paulo ainda é 08/12)", () => {
+    expect(billingDayOf(Date.parse("2026-12-09T02:30:00Z"))).toBe("2026-12-08");
+  });
+  test("nunca antes de hoje; futuro mantém o dia UTC", () => {
+    const now = Date.parse("2026-12-09T02:30:00Z");
+    expect(billingDayNotBefore(Date.UTC(2026, 11, 1), now)).toBe("2026-12-08");
+    expect(billingDayNotBefore(Date.UTC(2027, 0, 8), now)).toBe("2027-01-08");
   });
 });

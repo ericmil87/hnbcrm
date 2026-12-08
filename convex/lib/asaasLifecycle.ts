@@ -24,6 +24,7 @@ import {
 import { onlyDigits } from "./brDocument";
 import { earliestByDueDate, isPaidStatus } from "./billingInvoices";
 import { brazilDay, type CheckoutCycle, type CheckoutPrice } from "./checkoutPricing";
+import { billingDayNotBefore, billingDayOf } from "./billingPeriod";
 import { checkoutErrorFor, PAYMENT_BEING_PROCESSED } from "./asaasCheckout";
 import { CHANGE_NO_PERIOD_END } from "./planChange";
 import { PLANS, type PlanKey } from "./plans";
@@ -305,7 +306,7 @@ export async function runReactivate(
       customer: info.providerCustomerId,
       value: args.chargeBrl,
       cycle: ASAAS_CYCLE[args.cycle],
-      nextDueDate: new Date(args.cancelAt).toISOString().slice(0, 10),
+      nextDueDate: billingDayOf(args.cancelAt),
       description: planLabel(args.plan, args.cycle),
       externalReference: args.organizationId,
     });
@@ -421,7 +422,8 @@ async function cancelOpenCheckout(info: LifecycleInfo): Promise<void> {
 /**
  * D12: 1ª cobrança do cartão novo numa troca. Cobrança recusada em aberto ou fatura vencida = hoje
  * (quita o atraso); troca voluntária ou fatura -> cartão = fim do ciclo − 1 dia (no mínimo hoje), para
- * a nova confirmar e apagar a antiga antes de ela cobrar. Sem fim de ciclo conhecido = hoje.
+ * a nova confirmar e apagar a antiga antes de ela cobrar. Sem fim de ciclo conhecido = hoje. O fim do
+ * ciclo é dia em meia-noite UTC: `billingDayOf` lê o dia UTC (o fuso de Brasília recuaria mais um dia).
  */
 export function switchDueDate(info: LifecycleInfo, now: number): string {
   const overdue = info.hasCardIssue === true || info.openInvoices.some((i) => i.status === "overdue");
@@ -432,7 +434,7 @@ export function switchDueDate(info: LifecycleInfo, now: number): string {
   } catch {
     return brazilDay(now);
   }
-  return brazilDay(Math.max(now, end - DAY));
+  return billingDayNotBefore(end - DAY, now);
 }
 
 /**

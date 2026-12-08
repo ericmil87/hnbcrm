@@ -14,7 +14,6 @@ import * as billing from "./billing";
 import { FakeAsaas, webhookBody, type FakePayment, type FakeSub } from "./lib/asaasCardFake.test-helper";
 import { assertMatchesReturns } from "./lib/assertMatchesValidator.test-helper";
 import { periodEndAfter } from "./lib/billingPeriod";
-import { brazilDay } from "./lib/checkoutPricing";
 
 const modules = import.meta.glob("./**/!(*.*.*)*.*s");
 // Cada caso drena o webhook + a cadeia de conciliação inteira (24 h simuladas): sob carga passa dos 5 s padrão.
@@ -26,6 +25,10 @@ const DAY = 86_400_000;
 const TOKEN = "token-do-webhook-fake-com-mais-de-32-caracteres";
 const PAID_DUE = Date.UTC(2026, 10, 27); // fatura do ciclo atual (paga), vence 27/11
 const PERIOD_END = periodEndAfter(PAID_DUE, "monthly"); // 27/12
+// Datas do Asaas escritas à mão (não pela mesma função do código): o ciclo pago acaba em 27/12 (meia-noite UTC).
+// Reativar cobra NO dia 27 (sem sobreposição nem buraco); a troca D12 cobra 1 dia antes, 26/12.
+const REACTIVATE_DUE = "2026-12-27";
+const SWITCH_DUE = "2026-12-26";
 type Billing = Doc<"organizations">["billing"];
 let evtSeq = 0;
 
@@ -203,7 +206,7 @@ describe("trocar a forma de pagamento (switch) — datas D12", () => {
     });
     const out = await as(s).action(api.billing.startPaymentMethodSwitch, { organizationId: s.organizationId, to: "card" });
     assertMatchesReturns(out, billing.startPaymentMethodSwitch);
-    const due = brazilDay(PERIOD_END - DAY);
+    const due = SWITCH_DUE;
     expect(out.firstChargeOn).toBe(due);
     expect(asaas.checkouts[0].body.subscription).toEqual({ cycle: "MONTHLY", nextDueDate: due });
     expect((asaas.checkouts[0].body.items as Array<{ value: number }>)[0].value).toBe(197); // mesmo valor (trava respeitada)
@@ -239,7 +242,7 @@ describe("trocar a forma de pagamento (switch) — datas D12", () => {
     vi.stubEnv("BILLING_CARD_CHECKOUT", "on");
     const s = await seedPaying({ method: "invoice" });
     await as(s).action(api.billing.startPaymentMethodSwitch, { organizationId: s.organizationId, to: "card" });
-    const { sub, pay } = payCheckout({ dueDate: brazilDay(PERIOD_END - DAY) });
+    const { sub, pay } = payCheckout({ dueDate: SWITCH_DUE });
     await post("SUBSCRIPTION_CREATED", { subscription: { ...sub } });
     const late = asaas.addPayment(s.old, { id: "pay_old_late", status: "RECEIVED", dueDate: "2026-12-27" });
     late.paymentDate = "2026-12-08";
@@ -277,10 +280,10 @@ describe("reativação com cartão", () => {
     });
     const out = await as(s).action(api.billing.reactivateSubscription, { organizationId: s.organizationId });
     assertMatchesReturns(out, billing.reactivateSubscription);
-    expect(out).toMatchObject({ firstChargeOn: brazilDay(PERIOD_END) });
-    expect(asaas.checkouts[0].body.subscription).toEqual({ cycle: "MONTHLY", nextDueDate: brazilDay(PERIOD_END) });
+    expect(out).toMatchObject({ firstChargeOn: REACTIVATE_DUE });
+    expect(asaas.checkouts[0].body.subscription).toEqual({ cycle: "MONTHLY", nextDueDate: REACTIVATE_DUE });
     expect((await subOf(s.organizationId))?.cancelAt).toBe(PERIOD_END);
-    const { sub } = payCheckout({ dueDate: brazilDay(PERIOD_END) });
+    const { sub } = payCheckout({ dueDate: REACTIVATE_DUE });
     await post("SUBSCRIPTION_CREATED", { subscription: { ...sub } });
     const row = await subOf(s.organizationId);
     expect(row?.cancelAt).toBeUndefined();
@@ -326,7 +329,7 @@ describe("cancelar e reembolsar com checkout aberto", () => {
   test("cancelar com o checkout aberto JÁ pago: recusa (aguarde) e não apaga nada", async () => {
     const s = await seedPaying();
     await as(s).action(api.billing.startPaymentMethodSwitch, { organizationId: s.organizationId, to: "card" });
-    payCheckout({ dueDate: brazilDay(PERIOD_END - DAY) });
+    payCheckout({ dueDate: SWITCH_DUE });
     vi.setSystemTime(NOW + 61_000);
     await expect(as(s).action(api.billing.cancelSubscription, { organizationId: s.organizationId })).rejects.toThrow(/sendo processado/);
     expect(asaas.calls.some((c) => c.method === "DELETE")).toBe(false);
@@ -362,7 +365,7 @@ describe("revisão do #225: corridas entre troca de cartão, troca de plano e re
     const p = await as(s).query(api.billing.previewCheckout, { organizationId: s.organizationId, plan: "essencial", cycle: "monthly", mode: "change", now: NOW });
     expect(p.refusal).toMatch(/Conclua ou cancele a troca/);
     // Pagou: vira troca pendente (vinculada); downgrade continua recusado.
-    const { sub } = payCheckout({ dueDate: brazilDay(PERIOD_END - DAY) });
+    const { sub } = payCheckout({ dueDate: SWITCH_DUE });
     await post("SUBSCRIPTION_CREATED", { subscription: { ...sub } });
     expect((await subOf(s.organizationId))?.pendingUpgrade?.kind).toBe("switch");
     vi.setSystemTime(NOW + 122_000);
@@ -383,7 +386,7 @@ describe("revisão do #225: corridas entre troca de cartão, troca de plano e re
         pendingUpgradeSubscriptionId: "sub_fake_upgrade_fatura",
       });
     });
-    const { sub } = payCheckout({ dueDate: brazilDay(PERIOD_END - DAY) });
+    const { sub } = payCheckout({ dueDate: SWITCH_DUE });
     await post("SUBSCRIPTION_CREATED", { subscription: { ...sub } });
     const row = await subOf(s.organizationId);
     expect(row?.pendingUpgrade?.subscriptionId).toBe("sub_fake_upgrade_fatura");
@@ -413,7 +416,7 @@ describe("revisão do #225: corridas entre troca de cartão, troca de plano e re
       await ctx.db.patch(inv!._id, { paidAt: NOW - 2 * DAY });
     });
     await as(s).action(api.billing.startPaymentMethodSwitch, { organizationId: s.organizationId, to: "card" });
-    payCheckout({ dueDate: brazilDay(PERIOD_END - DAY) });
+    payCheckout({ dueDate: SWITCH_DUE });
     vi.setSystemTime(NOW + 61_000);
     await expect(as(s).action(api.billing.requestRefund, { organizationId: s.organizationId })).rejects.toThrow(/sendo processado/);
     expect(asaas.calls.some((c) => c.path.endsWith("/refund"))).toBe(false);
@@ -446,7 +449,7 @@ describe("visão e VIP", () => {
     vi.stubEnv("BILLING_CARD_CHECKOUT", "on");
     const s = await seedPaying({ method: "invoice" });
     await as(s).action(api.billing.startPaymentMethodSwitch, { organizationId: s.organizationId, to: "card" });
-    const { sub } = payCheckout({ dueDate: brazilDay(PERIOD_END - DAY) });
+    const { sub } = payCheckout({ dueDate: SWITCH_DUE });
     await post("SUBSCRIPTION_CREATED", { subscription: { ...sub } });
     const view = await as(s).query(api.billing.getMyEntitlements, { organizationId: s.organizationId });
     assertMatchesReturns(view, billing.getMyEntitlements);
