@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { customerTextForGroup, detectCustomerIntent, mentionsGroup, talksAboutOwnBooking } from "./schedIntent";
+import { customerTextForGroup, detectCustomerIntent, groupCountAnswer, mentionsGroup, talksAboutOwnBooking } from "./schedIntent";
 
 /**
  * Rodada de melhorias da Agenda v2: grupo citado pelo NOME ou pronome. Medido com modelo real (lote final, F-C-amiga-pilates, 1 de 2): "Queria
@@ -29,6 +29,7 @@ describe("mentionsGroup: outra pessoa pelo nome ou pronome", () => {
     "Eu, minha mãe e minha tia queremos marcar",
     "Quero marcar massagem de casal",
     "Queria marcar pra mim e pro meu marido",
+    "Pode marcar eu e a Sofia quinta de manhã?",
   ])("grupo: %j", (text) => {
     expect(mentionsGroup(text)).toBe(true);
   });
@@ -75,6 +76,9 @@ describe("mentionsGroup: outra pessoa pelo nome ou pronome", () => {
     "Queria marcar uma aula experimental, eu e a Ju vimos o anúncio",
     "Quero marcar avaliação, nós dois já conversamos por telefone",
     "Queria marcar o horário da minha filha, eu e o pai dela vamos levar",
+    // re-revisão: "mesmo horário" de OUTRA oração e "mas é pra mim"
+    "Quero marcar no mesmo horário de sempre, eu e a Ana conversamos e ela indicou",
+    "Queria marcar uma aula, eu e a Ana somos amigas, mas é pra mim",
   ])("uma pessoa (revisão): %j", (text) => {
     expect(mentionsGroup(text)).toBe(false);
     expect(detectCustomerIntent(text)).not.toBe("grupo");
@@ -104,6 +108,35 @@ describe("mentionsGroup: outra pessoa pelo nome ou pronome", () => {
   });
 });
 
+describe("groupCountAnswer: resposta curta à pergunta de quantas pessoas (só depois da pergunta)", () => {
+  test.each<[string, number | "grupo"]>([
+    ["duas", 2],
+    ["nós duas", 2],
+    ["2", 2],
+    ["duas pessoas", 2],
+    ["sim, as duas", 2],
+    ["somos 3", 3],
+    ["três pessoas no mesmo horário", 3],
+    ["isso, nós dois juntos", 2],
+    ["eu e ela", 2],
+    ["eu e a Ana", 2],
+    ["eu e minha filha", 2],
+    ["eu e o meu marido", 2],
+    ["ambas", 2],
+    ["a gente", "grupo"],
+    ["sim, ela também", "grupo"],
+    ["eu, minha mãe e minha tia", "grupo"],
+  ])("grupo: %j → %j", (text, expected) => {
+    expect(groupCountAnswer(text)).toBe(expected);
+  });
+  test.each(["só eu", "uma", "1 pessoa", "é pra mim", "Não, é pra mim", "Não", "sou eu mesma", "às duas da tarde", "quinta às 2", "dia 2", "2 da tarde", "Não, só eu", "pode ser quinta de manhã"])(
+    "individual ou nada de grupo: %j",
+    (text) => {
+      expect(groupCountAnswer(text)).toBeNull();
+    }
+  );
+});
+
 describe("talksAboutOwnBooking: o cliente fala do próprio horário", () => {
   test.each(["minha sessão de quinta já está marcada, né?", "já tenho horário quinta", "marquei com a Ana sexta", "Tenho uma consulta amanhã", "e aí, confirmou?"])(
     "sim: %j",
@@ -111,7 +144,7 @@ describe("talksAboutOwnBooking: o cliente fala do próprio horário", () => {
       expect(talksAboutOwnBooking(text)).toBe(true);
     }
   );
-  test.each(["Oi, tudo bem?", "Quanto custa o corte?", "Tem horário quinta?", "Queria marcar uma aula"])("não: %j", (text) => {
+  test.each(["Oi, tudo bem?", "Quanto custa o corte?", "Tem horário quinta?", "Queria marcar uma aula", "não tenho horário ainda", "eu tenho uma dúvida sobre o preço", "nunca marquei aí"])("não: %j", (text) => {
     expect(talksAboutOwnBooking(text)).toBe(false);
   });
 });

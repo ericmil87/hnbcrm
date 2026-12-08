@@ -711,7 +711,9 @@ export async function findAvailableTimesCore(
     organizationId: args.organizationId,
     conversationId: args.conversationId,
     existing: state,
-    patch: { findCalls: { windowStart, count } },
+    // Busca ACEITA pelo atendente: a pergunta de quantas pessoas (se houve) foi respondida; sem a marca, a rede de grupo volta a olhar
+    // desde a última oferta (um pedido de grupo em duas falas dentro das 6 h não passa sem `people`).
+    patch: { findCalls: { windowStart, count }, ...(state?.groupAskedAt !== undefined ? { clearGroupAsked: true } : {}) },
     now,
   });
 

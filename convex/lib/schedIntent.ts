@@ -50,6 +50,17 @@ const CASAL = /\b(?:de|para|pra|em)\s+casal\b|\bmassagem\s+(?:de\s+)?casal\b/;
 const TOGETHER_NEXT = /^\s*,?\s*(?:juntas?|juntos?)\b/;
 /** Juntos no MESMO horário, em qualquer lugar do pedido. */
 const SAME_SLOT = /\b(?:mesma turma|mesmo horario|ao mesmo tempo|mesma sessao|mesma aula)\b/;
+/**
+ * A oração da menção: da última pontuação (inclusive vírgula) antes dela até o fim da frase. "No mesmo horário de sempre, eu e a Ana
+ * conversamos…" não liga o "mesmo horário" à menção (revisão do PR #217).
+ */
+function clauseOf(n: string, at: number): string {
+  const start = Math.max(...[".", "!", "?", ";", ",", "\n"].map((c) => n.lastIndexOf(c, at))) + 1;
+  const rest = n.slice(at);
+  const end = rest.search(/[.!?;\n]/);
+  return n.slice(start, end < 0 ? n.length : at + end);
+}
+
 /** A menção fecha o pedido: só pontuação depois ("Queria marcar um corte, eu e o Pedro"). */
 const MENTION_ENDS = /^\s*[.!?]*\s*$/;
 
@@ -67,8 +78,10 @@ function mentionsCompanionByName(n: string): boolean {
     re.lastIndex = 0;
     for (let m = re.exec(n); m; m = re.exec(n)) {
       const after = n.slice(m.index + m[0].length);
-      if (new RegExp(`^${PLURAL_REQ}`).test(after) || TOGETHER_NEXT.test(after) || SAME_SLOT.test(n)) return true;
+      if (new RegExp(`^${PLURAL_REQ}`).test(after) || TOGETHER_NEXT.test(after) || SAME_SLOT.test(clauseOf(n, m.index))) return true;
       if (re === NAME_FWD && MENTION_ENDS.test(after) && BOOKING_INTENT.test(n.slice(0, m.index))) return true;
+      // Objeto direto do pedido: "Pode marcar eu e a Sofia quinta de manhã?" (verbo de marcar IMEDIATAMENTE antes, sem vírgula)
+      if (re === NAME_FWD && /\b(?:marcar|agendar|marca|agenda|reservar)\s+(?:(?:pra|para)\s+)?$/.test(n.slice(0, m.index))) return true;
     }
   }
   return false;
@@ -94,7 +107,7 @@ const NOS_N = /\bnos\s+(?:duas|dois|tres|quatro)\b/;
 const NOS_N_BOOK = /\b(?:marcar|agendar|horario|vaga)\b/;
 const NOS_N_PAST = /\bja\b|\b(?:conversamos|falamos|fizemos|viemos|tivemos|vimos|combinamos|marcamos|agendamos)\b/;
 /** "Só pra mim", "só eu", "a sessão é só minha", "apenas eu": negação explícita vence qualquer menção a outra pessoa. */
-const ONLY_ME = /\b(?:so|apenas|somente)\s+(?:pra|para|eu|comigo|mim|minh[ao]|meu|uma\s+pessoa)\b|\bsou so eu\b|\bsou eu mesm[oa]\b|\b(?:1|uma)\s+pessoa\b|^\s*(?:so\s+)?(?:1|uma|eu)\s*[.!]?\s*$/;
+const ONLY_ME = /\b(?:so|apenas|somente)\s+(?:pra|para|eu|comigo|mim|minh[ao]|meu|uma\s+pessoa)\b|\bsou so eu\b|\bsou eu mesm[oa]\b|\b(?:1|uma)\s+pessoa\b|^\s*(?:so\s+)?(?:1|uma|eu)\s*[.!]?\s*$|\beh\s+(?:so\s+)?(?:pra|para)\s+mim\b(?!\s+e\b)/;
 /** A companhia só espera/acompanha: não é mais uma pessoa a atender. */
 const COMPANION_ONLY = /\b(?:so|apenas|somente)\s+(?:espera\w*|acompanha\w*|assiste|vai junto|vem junto)\b|\bnao\s+(?:vai|vem|quer)\s+(?:fazer|marcar|cortar)\b/;
 const MARCAR = /\b(?:marcar|agendar|horario|vaga|consulta|sessao|atendimento|agenda)\b/;
@@ -113,10 +126,52 @@ export function mentionsGroup(text: string): boolean {
 }
 
 /** O cliente fala do PRÓPRIO horário ("minha sessão já está marcada", "já tenho horário", "marquei quinta"): só aí o texto seguro da premissa falsa. */
-const OWN_BOOKING = /\b(?:ja tenho|ja temos|eu tenho|a gente (?:ja\s+)?tem\s+(?:um\s+|uma\s+)?(?:horario|sessao|consulta|aula|agendamento|reserva)|(?:tenho|temos)\s+(?:um\s+|uma\s+)?(?:horario|sessao|consulta|aula|agendamento|hora marcada|reserva)|marquei|marcamos|agendei|agendamos|ja\s+(?:esta|ta)\s+(?:marcad|agendad|confirmad))/;
+const OWN_BOOKING = /\b(?:ja tenho|ja temos|a gente (?:ja\s+)?tem\s+(?:um\s+|uma\s+)?(?:horario|sessao|consulta|aula|agendamento|reserva)|(?:tenho|temos)\s+(?:um\s+|uma\s+)?(?:horario|sessao|consulta|aula|agendamento|hora marcada|reserva)|marquei|marcamos|agendei|agendamos|ja\s+(?:esta|ta)\s+(?:marcad|agendad|confirmad))/;
 export function talksAboutOwnBooking(text: string): boolean {
   const n = norm(text);
-  return STATUS_POSSESSIVE.test(n) || STATUS_ONLY.test(n) || OWN_BOOKING.test(n);
+  if (STATUS_POSSESSIVE.test(n) || STATUS_ONLY.test(n)) return true;
+  const m = OWN_BOOKING.exec(n);
+  // "não tenho horário ainda", "nunca marquei": negação logo antes não é falar do próprio horário
+  return m !== null && !/\b(?:nao|nunca|nem)\s+(?:\S+\s+){0,2}$/.test(n.slice(0, m.index));
+}
+
+const COUNT_WORD: Record<string, number> = { duas: 2, dois: 2, tres: 3, quatro: 4, cinco: 5, seis: 6, ambas: 2, ambos: 2 };
+const COUNT = "(duas|dois|tres|quatro|cinco|seis|[2-9])";
+/** Número logo seguido de marca de hora ("2 da tarde", "duas horas", "2h"): é hora, não pessoas. */
+const COUNT_IS_HOUR = /^\s*(?:h\b|:|horas?\b|da\s+(?:tarde|manha|noite)|em ponto)/;
+/** Resposta INDIVIDUAL à pergunta de quantas pessoas ("só eu", "uma", "é pra mim", "não", "sou eu mesma"). */
+const ANSWER_ALONE = /^\W*(?:nao|nao\W+obrigad[oa])\W*$/;
+
+/**
+ * Resposta CURTA do cliente à pergunta de quantas pessoas são (revisão do PR #217): "duas", "nós duas", "2", "duas pessoas", "sim, as
+ * duas", "somos 3" → o número; "eu e ela", "eu e a Ana", "eu e minha filha" → 2; "a gente", "eu, minha mãe e minha tia" → "grupo"
+ * (tamanho não dito). `null` = individual ou nada de grupo. Usada SÓ depois da pergunta (não exige intenção de marcar, ao contrário de
+ * `mentionsGroup`). "às duas" (com crase) é hora e sai antes.
+ */
+export function groupCountAnswer(text: string): number | "grupo" | null {
+  const raw = withEh(text).replace(/(^|\s)[àÀ]s\s+\S+/g, "$1 ");
+  const n = norm(raw);
+  if (!n.trim() || ONLY_ME.test(n) || ANSWER_ALONE.test(n) || COMPANION_ONLY.test(n)) return null;
+  const counted = (word: string) => COUNT_WORD[word] ?? Number(word);
+  const patterns = [
+    new RegExp(`\\b(?:somos|seremos|sao|serao|vamos ser|vai ser|a gente eh|nos|as|os|todas|todos)\\s+(?:em\\s+)?${COUNT}\\b`, "g"),
+    new RegExp(`\\b${COUNT}\\s+pessoas\\b`, "g"),
+    new RegExp(`^\\W*(?:(?:sim|isso|sao|serao|seremos|somos)\\W+)*${COUNT}\\b`, "g"),
+  ];
+  for (const re of patterns) {
+    for (const m of n.matchAll(re)) {
+      const after = n.slice((m.index ?? 0) + m[0].length);
+      if (COUNT_IS_HOUR.test(after)) continue;
+      // "dia 2", "quinta as 2" (sem crase): dígito depois de "dia"/"as"/"os" é data ou hora
+      if (/^\d/.test(m[1]) && (/\bdia\s*$/.test(n.slice(0, m.index ?? 0)) || /^(?:as|os)\s/.test(m[0]))) continue;
+      return counted(m[1]);
+    }
+  }
+  if (/\b(?:ambas|ambos)\b/.test(n)) return 2;
+  if (/\beu\s*,\s*(?:(?:a|o)\s+)?(?:minha|meu|[a-z]{2,})\b[^.!?]{0,40}\be\s+/.test(n)) return "grupo";
+  if (new RegExp(`\\beu\\s+e\\s+(?:(?:(?:a|o)\\s+)?(?:minha|meu)\\s+${KIN}|ela|ele|(?:a|o)\\s+(?!${NOT_PERSON}\\b)[a-z]{2,})\\b`).test(n)) return 2;
+  if (/\ba gente\b|\b(?:ela|ele)\s+tambem\b|\bmais\s+(?:uma|um)\s+pessoa\b/.test(n)) return "grupo";
+  return null;
 }
 
 /**

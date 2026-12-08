@@ -31,6 +31,8 @@ export type StatePatch = {
   findCalls?: { windowStart: number; count: number };
   /** Instante da recusa `pedido_de_grupo` (a IA perguntou quantas pessoas são). */
   groupAskedAt?: number;
+  /** Apaga `groupAskedAt`: uma busca foi ACEITA, o laço da pergunta terminou e a rede de grupo volta ao normal. */
+  clearGroupAsked?: boolean;
 };
 
 /** Cria a linha (organização e conversa já conferidas por quem chama) ou altera só os campos do D1. */
@@ -44,7 +46,7 @@ export async function saveConversationState(
       ...(patch.offers ? { offerSeq: patch.offers.offerSeq, offers: patch.offers.offers as StateDoc["offers"] } : {}),
       ...(patch.slotTakenCount !== undefined ? { slotTakenCount: patch.slotTakenCount } : {}),
       ...(patch.findCalls ? { findCalls: patch.findCalls } : {}),
-      ...(patch.groupAskedAt !== undefined ? { groupAskedAt: patch.groupAskedAt } : {}),
+      ...(patch.groupAskedAt !== undefined ? { groupAskedAt: patch.groupAskedAt } : patch.clearGroupAsked ? { groupAskedAt: undefined } : {}),
       updatedAt: now,
     });
     return;
