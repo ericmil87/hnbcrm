@@ -157,7 +157,7 @@ export async function setOrgModulesCore(
       },
     },
     metadata: { modules: true, ...(via ? { via } : {}) },
-    description: "Alterou os módulos da organização (Central, Instagram e Messenger, Telegram, Tradução automática, Agendamento, Carteira por responsável)",
+    description: describeModuleChange(before, after),
     // Carteira por responsável muda quem vê os dados dos clientes: troca dela é ato de segurança.
     severity: before.memberScope !== after.memberScope ? "high" : "medium",
     createdAt: now,
@@ -180,4 +180,32 @@ export async function setOrgModulesCore(
     });
   }
   return after;
+}
+
+const MODULE_AUDIT_LABELS: ReadonlyArray<readonly [string, string]> = [
+  ["units", "Unidades"],
+  ["departments", "Setores"],
+  ["attribution", "Atribuição"],
+  ["central", "Central"],
+  ["metaMessaging", "Instagram e Messenger"],
+  ["telegram", "Telegram"],
+  ["translation", "Tradução automática"],
+  ["scheduling", "Agendamento"],
+  ["memberScope", "Carteira por responsável"],
+];
+
+/** Texto do histórico: diz qual módulo mudou e para qual estado (quem lê não abre o antes/depois). */
+export function describeModuleChange(
+  before: Readonly<Record<string, unknown>>,
+  after: Readonly<Record<string, unknown>>,
+): string {
+  const parts: string[] = [];
+  for (const [key, label] of MODULE_AUDIT_LABELS) {
+    const was = before[key] === true;
+    const is = after[key] === true;
+    if (was !== is) parts.push(`${label}: ${is ? "ligado" : "desligado"}`);
+  }
+  return parts.length > 0
+    ? `Alterou os módulos da organização (${parts.join("; ")})`
+    : "Alterou os módulos da organização";
 }
