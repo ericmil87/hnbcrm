@@ -41,6 +41,33 @@ const ALREADY_ONBOARDED: {
   wizardCurrentStep: 4,
 };
 
+/** Janela para tratar o admin mais antigo como o criador de uma org sem `createdByMemberId`. */
+const LEGACY_CREATOR_WINDOW_MS = 5 * 60 * 1000;
+
+/**
+ * Quem criou a org. Com `createdByMemberId`, é ele. Org anterior ao campo: o
+ * membro humano admin mais antigo, se nasceu até 5 min depois da org (mesmo ato
+ * do cadastro); senão ninguém (org montada por outra pessoa/script).
+ */
+async function isOrgCreator(
+  ctx: QueryCtx,
+  org: Doc<"organizations"> | null,
+  memberId: Id<"teamMembers">,
+): Promise<boolean> {
+  if (!org) return false;
+  if (org.createdByMemberId) return org.createdByMemberId === memberId;
+  const humans = await ctx.db
+    .query("teamMembers")
+    .withIndex("by_organization_and_type", (q) => q.eq("organizationId", org._id).eq("type", "human"))
+    .take(50);
+  const oldestAdmin = humans.find((m) => m.role === "admin");
+  return (
+    !!oldestAdmin &&
+    oldestAdmin._id === memberId &&
+    oldestAdmin._creationTime - org._creationTime <= LEGACY_CREATOR_WINDOW_MS
+  );
+}
+
 // Quem decide se o assistente aparece é a ORG (`onboardingMeta.
 // wizardCompletedAt`), não o registro do membro: o assistente configura o
 // funil da empresa, só admin pode rodá-lo (`setupPipelineFromWizard`), e um
@@ -65,7 +92,7 @@ export const getOnboardingProgress = query({
     const shouldShowWizard = await computeShouldShowWizard(ctx, {
       organizationId: args.organizationId,
       isAdmin: userMember.role === "admin",
-      isCreator: org?.createdByMemberId === userMember._id,
+      isCreator: await isOrgCreator(ctx, org, userMember._id),
       orgWizardCompleted: !!org?.onboardingMeta?.wizardCompletedAt,
       deferred: !!org?.onboardingMeta?.wizardDeferredAt,
       memberWizardCompleted: progress ? progress.wizardCompleted : null,
@@ -293,7 +320,7 @@ async function resolveShouldShowWizard(
   return await computeShouldShowWizard(ctx, {
     organizationId: member.organizationId,
     isAdmin: member.role === "admin",
-    isCreator: org?.createdByMemberId === member._id,
+    isCreator: await isOrgCreator(ctx, org, member._id),
     orgWizardCompleted: !!org?.onboardingMeta?.wizardCompletedAt,
     deferred: !!org?.onboardingMeta?.wizardDeferredAt,
     memberWizardCompleted: progress ? progress.wizardCompleted : null,
