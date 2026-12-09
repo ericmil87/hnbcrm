@@ -47,7 +47,9 @@ import {
   runUpgrade,
   CARD_TO_INVOICE_REFUSAL,
   runCardLifecycleCheckout,
+  runCardReactivate,
   switchDueDate,
+  type DiscardedScheduledChange,
   type LifecycleInfo,
 } from "./lib/asaasLifecycle";
 import { runAsaasCheckout } from "./lib/asaasCheckout";
@@ -129,9 +131,24 @@ const subscriptionViewValidator = v.object({
   nextChargeAt: v.optional(v.union(v.number(), v.null())),
   cancelAt: v.optional(v.number()),
   scheduledChange: v.optional(
-    v.object({ plan: planKeyValidator, cycle: v.union(v.literal("monthly"), v.literal("yearly")), effectiveAt: v.number() })
+    v.object({
+      plan: planKeyValidator,
+      cycle: v.union(v.literal("monthly"), v.literal("yearly")),
+      effectiveAt: v.number(),
+      /** Canais extras depois da mudança (sempre devolvido; opcional no tipo para fixtures antigas). */
+      extraChannels: v.optional(v.number()),
+      /** Valor da próxima cobrança depois da mudança (R$). */
+      chargeBrl: v.optional(v.number()),
+    })
   ),
   refundEligibleUntil: v.optional(v.number()),
+  /**
+   * B3 (E2E 09/12): o que o reembolso dos 7 dias estorna, junto com `refundEligibleUntil`: a 1ª fatura da
+   * assinatura MAIS os ajustes proporcionais pagos na janela (mesma regra do `requestRefund`). `totalBrl` = soma.
+   */
+  refundBreakdown: v.optional(
+    v.object({ totalBrl: v.number(), lines: v.array(v.object({ label: v.string(), amountBrl: v.number() })) })
+  ),
   /**
    * Cartão recorrente (PR 2). `paymentMethod`: forma da assinatura atual (ausente sem assinatura;
    * ausente no doc = fatura). `pendingCheckout`: checkout de cartão aberto (sem id nem link; o front
@@ -180,6 +197,20 @@ async function loadSubscription(ctx: QueryCtx, organizationId: Id<"organizations
     .first();
 }
 
+type RefundBreakdown = { totalBrl: number; lines: Array<{ label: string; amountBrl: number }> };
+
+/** B3: 1ª fatura + ajustes proporcionais pagos até `until` (o que `runRefund` estorna), por data de pagamento. Puro. */
+function refundBreakdownOf(first: Doc<"billingInvoices">, invoices: Doc<"billingInvoices">[], until: number): RefundBreakdown {
+  const rows = [{ label: first.description, cents: first.amountCents, paidAt: first.paidAt as number }];
+  for (const i of invoices) {
+    if (i.kind !== "addon_proration" || i.status !== "paid" || !i.providerPaymentId || i.paidAt === undefined || i.paidAt > until) continue;
+    rows.push({ label: i.description, cents: i.amountCents, paidAt: i.paidAt });
+  }
+  rows.sort((a, b) => a.paidAt - b.paidAt);
+  const totalCents = rows.reduce((sum, r) => sum + r.cents, 0);
+  return { totalBrl: totalCents / 100, lines: rows.map((r) => ({ label: r.label, amountBrl: r.cents / 100 })) };
+}
+
 /**
  * Visão da assinatura (sem documento, e-mail nem ids). Lê as faturas para a janela de reembolso e para
  * o fim do ciclo quando `currentPeriodEnd` não foi gravado (org que pagou antes do app gravá-lo).
@@ -189,10 +220,12 @@ async function subscriptionView(
   organizationId: Id<"organizations">,
   orgStatus: string | undefined,
   cardGraceUntil?: number,
-  cardAvailable?: boolean
+  cardAvailable?: boolean,
+  orgExtraChannels?: number
 ) {
   const sub = await loadSubscription(ctx, organizationId);
   let refundEligibleUntil: number | undefined;
+  let refundBreakdown: RefundBreakdown | undefined;
   let invoices: Doc<"billingInvoices">[] = [];
   if (sub?.providerSubscriptionId !== undefined || sub?.cancelAt !== undefined) {
     invoices = await ctx.db
@@ -207,6 +240,7 @@ async function subscriptionView(
     // Só com EXATAMENTE 1 pagamento de assinatura (upgrade pago ou renovação tornam o caso manual).
     if (first && first.status === "paid" && paidSubscriptionCount(invoices) === 1 && (orgStatus === "active" || orgStatus === "past_due")) {
       refundEligibleUntil = (first.paidAt as number) + REFUND_WINDOW_MS;
+      refundBreakdown = refundBreakdownOf(first, invoices, refundEligibleUntil);
     }
   }
   const period = resolvePeriod({
@@ -235,10 +269,14 @@ async function subscriptionView(
             plan: sub.scheduledChange.plan,
             cycle: sub.scheduledChange.cycle,
             effectiveAt: sub.scheduledChange.effectiveAt,
+            // Mesma regra do cron que aplica a troca (`billingCron`): ausente = mantém os extras atuais.
+            extraChannels: sub.scheduledChange.extraChannels ?? sub.addons?.extraChannels ?? orgExtraChannels ?? 0,
+            chargeBrl: sub.scheduledChange.chargeCents / 100,
           },
         }
       : {}),
     ...(refundEligibleUntil !== undefined ? { refundEligibleUntil } : {}),
+    ...(refundBreakdown ? { refundBreakdown } : {}),
     ...cardView(sub, orgStatus, cardGraceUntil, cardAvailable === true),
   };
 }
@@ -339,7 +377,7 @@ export const getMyEntitlements = query({
     const org = await ctx.db.get(args.organizationId);
     const canView = hasPermission(perms, "settings", "view");
     const view = buildMyEntitlements(org, canView);
-    if (canView) view.subscription = await subscriptionView(ctx, args.organizationId, org?.billing?.status, org?.billing?.cardGraceUntil, cardAvailableFor(args.organizationId, org));
+    if (canView) view.subscription = await subscriptionView(ctx, args.organizationId, org?.billing?.status, org?.billing?.cardGraceUntil, cardAvailableFor(args.organizationId, org), org?.billing?.extraChannels);
     return view;
   },
 });
@@ -437,7 +475,8 @@ export const getUsageSummary = query({
     const byo = org.settings.aiConfig?.providerConfig?.mode === "byo";
     const overageUnits = meter?.attendancesOverage ?? 0;
     const estimate =
-      ent.gated && ent.plan && billing?.status !== "trial"
+      // B4: conta encerrada (cancelada/reembolsada) não tem próxima fatura a estimar.
+      ent.gated && ent.plan && billing?.status !== "trial" && billing?.status !== "canceled"
         ? estimateInvoice({
             plan: ent.plan,
             units: billing?.units,
@@ -480,7 +519,7 @@ export const getUsageSummary = query({
       byo,
       costUsdMicros: usage?.costUsdMicros ?? 0,
       byKind: usage?.byKind ?? {},
-      subscription: await subscriptionView(ctx, args.organizationId, org?.billing?.status, org?.billing?.cardGraceUntil, cardAvailableFor(args.organizationId, org)),
+      subscription: await subscriptionView(ctx, args.organizationId, org?.billing?.status, org?.billing?.cardGraceUntil, cardAvailableFor(args.organizationId, org), org?.billing?.extraChannels),
       estimate,
     };
   },
@@ -1514,8 +1553,24 @@ export const cancelScheduledChange = action({
  */
 export const cancelSubscription = action({
   args: { organizationId: v.id("organizations") },
-  returns: v.object({ cancelAt: v.number() }),
-  handler: async (ctx, args): Promise<{ cancelAt: number }> => {
+  returns: v.object({
+    cancelAt: v.number(),
+    /**
+     * B2 (E2E 09/12): a troca agendada (downgrade/redução de canais) que o cancelamento DESCARTOU. Ausente = não
+     * havia. Reativar volta ao plano atual (`chargeCents` da assinatura), não à troca descartada.
+     */
+    discardedScheduledChange: v.optional(
+      v.object({
+        plan: planKeyValidator,
+        cycle: cycleArg,
+        effectiveAt: v.number(),
+        chargeCents: v.number(),
+        extraChannels: v.optional(v.number()),
+        groupsAddon: v.optional(v.boolean()),
+      })
+    ),
+  }),
+  handler: async (ctx, args): Promise<{ cancelAt: number; discardedScheduledChange?: DiscardedScheduledChange }> => {
     const info = await lifecycleContext(ctx, args.organizationId);
     if (isPaying(info) && info.cancelAt !== null) {
       throw new ConvexError("O cancelamento já está agendado. Dá para reativar antes do fim do ciclo.");
@@ -1523,7 +1578,7 @@ export const cancelSubscription = action({
     if (!isPaying(info) || info.providerSubscriptionId === null) {
       throw new ConvexError("Sua conta não tem uma assinatura ativa para cancelar.");
     }
-    return await withCheckoutLock(ctx, args.organizationId, async (): Promise<{ cancelAt: number }> => {
+    return await withCheckoutLock(ctx, args.organizationId, async (): Promise<{ cancelAt: number; discardedScheduledChange?: DiscardedScheduledChange }> => {
       // Fatura do ajuste aberta: apagada e encerrada antes (só cobrança de cartão do ajuste em andamento bloqueia).
       const fresh = info.pendingAdjustmentMethod ? (await abandonOpenAdjustment(ctx, args.organizationId), await lifecycleContext(ctx, args.organizationId)) : info;
       return await runCancel(ctx, { organizationId: args.organizationId, info: fresh, now: Date.now() });
@@ -1534,7 +1589,8 @@ export const cancelSubscription = action({
 /** Desfaz o cancelamento agendado (antes do fim do ciclo): nada é cobrado agora, a próxima cobrança é no fim do ciclo. */
 export const reactivateSubscription = action({
   args: { organizationId: v.id("organizations") },
-  // `null` na fatura (como antes). Cartão (PR 3): `{checkoutUrl}` do checkout recorrente com 1ª cobrança em `cancelAt`.
+  // `null` = reativada sem página (fatura, ou cartão salvo: B1). `{checkoutUrl}` só no cartão sem token/recusado:
+  // checkout recorrente com 1ª cobrança em `cancelAt`.
   returns: v.union(v.null(), v.object({ checkoutUrl: v.string(), firstChargeOn: v.string() })),
   handler: async (ctx, args): Promise<null | { checkoutUrl: string; firstChargeOn: string }> => {
     const info = await lifecycleContext(ctx, args.organizationId);
@@ -1556,8 +1612,11 @@ export const reactivateSubscription = action({
     const cancelAt = info.cancelAt;
     return await withCheckoutLock(ctx, args.organizationId, async (): Promise<null | { checkoutUrl: string; firstChargeOn: string }> => {
       if (info.paymentMethod === "card") {
-        // Cartão: checkout recorrente com 1ª cobrança no dia em que o ciclo pago acaba (o `nextDueDate` que a
-        // assinatura cancelada teria; dia UTC do `cancelAt`, sem dia de sobreposição); o `cancelAt` só sai no vínculo.
+        // B1 (E2E 09/12): primeiro reativa direto no cartão salvo (sem página, nada cobrado hoje, 1ª cobrança no
+        // fim do ciclo pago). Sem token ou recusa: checkout recorrente com a mesma data (o `cancelAt` só sai no vínculo).
+        const nextDueDate = billingDayNotBefore(cancelAt, now);
+        const direct = await runCardReactivate(ctx, { organizationId: args.organizationId, info, plan, cycle, chargeBrl, nextDueDate });
+        if (direct === "done") return null;
         return await runCardLifecycleCheckout(ctx, {
           organizationId: args.organizationId,
           info,
@@ -1567,7 +1626,7 @@ export const reactivateSubscription = action({
           groupsAddon: info.groupsAddon,
           monthlyBrl: Math.round((chargeBrl / (cycle === "yearly" ? 10 : 1)) * 100) / 100,
           chargeBrl,
-          nextDueDate: billingDayNotBefore(cancelAt, now),
+          nextDueDate,
           now,
         });
       }

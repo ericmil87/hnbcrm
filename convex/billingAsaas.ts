@@ -2001,6 +2001,10 @@ export const lifecycleContextValidator = v.object({
     resolvedPeriodEnd: v.optional(v.union(v.number(), v.null())),
     /** Upgrade justo: cobranças avulsas do pró-rata pagas (o reembolso devolve junto, ver `runRefund`). */
     paidAdjustments: v.optional(v.array(v.object({ providerPaymentId: v.string(), paidAt: v.number() }))),
+    /** B1: assinatura apagada pelo cancelamento (fonte do cartão salvo na reativação). Só id. */
+    lastProviderSubscriptionId: v.optional(v.union(v.string(), v.null())),
+    /** B1: cobranças pagas dessa assinatura, da mais recente (outra fonte do cartão salvo). Até 3 ids. */
+    lastPaidPaymentIds: v.optional(v.array(v.string())),
 });
 
 export const internalLifecycleContext = internalQuery({
@@ -2064,6 +2068,18 @@ export const internalLifecycleContext = internalQuery({
         invoices,
         subscriptionIds: [sub?.providerSubscriptionId],
       }).periodEnd,
+      lastProviderSubscriptionId: sub?.lastProviderSubscriptionId ?? null,
+      lastPaidPaymentIds: invoices
+        .filter(
+          (i) =>
+            i.kind === "subscription" &&
+            i.status === "paid" &&
+            i.providerPaymentId !== undefined &&
+            i.providerSubscriptionId !== undefined &&
+            i.providerSubscriptionId === (sub?.providerSubscriptionId ?? sub?.lastProviderSubscriptionId)
+        )
+        .slice(0, 3)
+        .map((i) => i.providerPaymentId as string),
       paidAdjustments: invoices.flatMap((i) =>
         i.kind === "addon_proration" && i.status === "paid" && i.providerPaymentId && i.paidAt !== undefined
           ? [{ providerPaymentId: i.providerPaymentId, paidAt: i.paidAt }]
@@ -2191,7 +2207,8 @@ export const internalSaveCancel = internalMutation({
     /** Upgrade pendente que também foi cancelado no Asaas. */
     canceledPendingSubscriptionId: v.optional(v.string()),
   },
-  returns: v.null(),
+  /** B2: a troca agendada que o cancelamento descartou (o front avisa); `null` = não havia. */
+  returns: v.object({ discardedScheduledChange: v.union(v.null(), scheduledChangeValidator) }),
   handler: async (ctx, args) => {
     const now = Date.now();
     const member = await requirePermission(ctx, args.organizationId, "settings", "manage");
@@ -2200,6 +2217,9 @@ export const internalSaveCancel = internalMutation({
       .withIndex("by_organization", (q) => q.eq("organizationId", args.organizationId))
       .first();
     if (!sub?.providerSubscriptionId) throw new ConvexError("Sua conta não tem uma assinatura para cancelar.");
+    // Regra: cancelar descarta a troca agendada (a assinatura sai do Asaas; reativar volta ao plano atual).
+    // Não é mais silencioso: vai no motivo do audit e volta para a ação.
+    const discarded = sub.scheduledChange ? { ...sub.scheduledChange } : null;
     await applySubscriptionChange(ctx, {
       organizationId: args.organizationId,
       patch: {
@@ -2220,7 +2240,9 @@ export const internalSaveCancel = internalMutation({
         },
       },
       source: "checkout",
-      reason: "Cancelamento agendado para o fim do ciclo",
+      reason: discarded
+        ? `Cancelamento agendado para o fim do ciclo; troca agendada descartada (${PLANS[discarded.plan].label}, ${discarded.cycle === "yearly" ? "anual" : "mensal"}, ${brDay(dayOf(discarded.effectiveAt)) ?? ""})`
+        : "Cancelamento agendado para o fim do ciclo",
       actor: member._id,
       severity: "high",
     });
@@ -2234,7 +2256,7 @@ export const internalSaveCancel = internalMutation({
       data: { endsAt: brDay(dayOf(args.cancelAt)) ?? "" },
       dedupeKey: `plan_cancel_scheduled:${args.organizationId}:${args.cancelAt}`,
     });
-    return null;
+    return { discardedScheduledChange: discarded };
   },
 });
 

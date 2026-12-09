@@ -491,6 +491,56 @@ export async function createCardPaymentWithToken(input: {
   return pickPayment(res);
 }
 
+/**
+ * Reativação no cartão (B1, E2E 09/12): assinatura NOVA no MESMO cliente com o cartão SALVO, 1ª cobrança no
+ * fim do ciclo pago (nada é cobrado hoje). O token é lido aqui (nunca sai deste arquivo): primeiro da
+ * assinatura anterior (`GET /subscriptions/{id}`, também apagada), senão de uma cobrança paga dela
+ * (`GET /payments/{id}`). Só vale token do MESMO `customer` (spike 08/12); sem token = `AsaasError` status 0
+ * "sem token" ANTES de qualquer POST (quem chama cai no checkout). Recusa = 4xx e nada é criado.
+ */
+export async function createCardSubscriptionWithToken(input: {
+  customer: string;
+  /** Onde procurar o token, em ordem: assinaturas e depois cobranças (ids do Asaas da org). */
+  tokenFrom: { subscriptionIds: readonly string[]; paymentIds: readonly string[] };
+  value: number;
+  cycle: "MONTHLY" | "YEARLY";
+  nextDueDate: string; // AAAA-MM-DD
+  description: string;
+  externalReference: string;
+}): Promise<AsaasSubscription> {
+  type WithCard = { customer?: string; creditCard?: { creditCardToken?: string | null } | null };
+  let token: string | null = null;
+  const sources = [
+    ...input.tokenFrom.subscriptionIds.map((id) => `/subscriptions/${encodeURIComponent(id)}`),
+    ...input.tokenFrom.paymentIds.map((id) => `/payments/${encodeURIComponent(id)}`),
+  ];
+  for (const path of sources) {
+    try {
+      const raw = await call<WithCard>("GET", path);
+      const t = raw.creditCard?.creditCardToken;
+      if (t && raw.customer === input.customer) {
+        token = t;
+        break;
+      }
+    } catch {
+      // segue para a próxima fonte
+    }
+  }
+  if (!token) throw new AsaasError("Asaas POST /subscriptions: cartão salvo indisponível (sem token)", 0);
+  return await call<AsaasSubscription>("POST", "/subscriptions", {
+    body: {
+      customer: input.customer,
+      billingType: "CREDIT_CARD",
+      value: input.value,
+      cycle: input.cycle,
+      nextDueDate: input.nextDueDate,
+      description: input.description,
+      externalReference: input.externalReference,
+      creditCardToken: token,
+    },
+  });
+}
+
 /** Cobrança avulsa por fatura (Pix, boleto ou cartão avulso na página do Asaas), upgrade justo U2. */
 export async function createInvoicePayment(input: {
   customer: string;

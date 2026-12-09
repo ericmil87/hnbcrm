@@ -231,6 +231,13 @@ export class FakeAsaas {
     // Fluxo da FATURA (hoje): cliente + assinatura UNDEFINED.
     if (method === "GET" && path === "/customers") return json({ data: [] });
     if (method === "POST" && path === "/customers") return json({ id: "cus_fake_invoice" });
+    // Reativação no cartão salvo (B1): assinatura CREDIT_CARD com token no MESMO cliente, nada cobrado hoje.
+    if (method === "POST" && path === "/subscriptions" && body?.billingType === "CREDIT_CARD") {
+      if (typeof body.creditCardToken !== "string") return json({ errors: [{ code: "invalid_creditCard" }] }, 400);
+      const s = this.addCardSubscription({ checkoutSession: null, value: Number(body.value), nextDueDate: String(body.nextDueDate), externalReference: String(body.externalReference), customer: String(body.customer), cycle: body.cycle as "MONTHLY" | "YEARLY" });
+      this.addPayment(s);
+      return json(s);
+    }
     if (method === "POST" && path === "/subscriptions") {
       const s = this.addCardSubscription({ checkoutSession: null, value: Number(body?.value), nextDueDate: String(body?.nextDueDate), billingType: "UNDEFINED", externalReference: String(body?.externalReference), customer: "cus_fake_invoice" });
       s.creditCard = null;

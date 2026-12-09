@@ -406,6 +406,9 @@ describe("pré-preenchimento da troca de cartão e da reativação (T2/T4)", () 
       const row = await ctx.db.query("orgSubscriptions").withIndex("by_organization", (q) => q.eq("organizationId", s.organizationId)).first();
       await ctx.db.patch(row!._id, { providerSubscriptionId: undefined, lastProviderSubscriptionId: s.old.id });
     });
+    // Sem cartão salvo (B1 não se aplica): segue pelo checkout.
+    s.old.creditCard = null;
+    asaas.payments.get("pay_old_cur")!.creditCard = null;
     asaas.failIf = (c) =>
       c.method === "POST" && c.path === "/checkouts" && c.body && "customer" in c.body
         ? { status: 400, descriptions: ["O campo address deve existir para o customer informado.", "O campo postalCode deve existir para o customer informado."] }
@@ -439,12 +442,77 @@ describe("pré-preenchimento da troca de cartão e da reativação (T2/T4)", () 
 });
 
 describe("reativação com cartão", () => {
-  test("checkout com 1ª cobrança no cancelAt; o cancelAt só sai no vínculo (desistiu = continua cancelado)", async () => {
-    const s = await seedPaying({ sub: { cancelAt: PERIOD_END } });
+  /** Cancelamento agendado como o `runCancel` deixa: a assinatura sai do Asaas e o id vai para `lastProviderSubscriptionId`. */
+  const scheduleCancel = async (s: Seed) => {
+    s.old.deleted = true;
+    s.old.status = "INACTIVE";
     await t.run(async (ctx) => {
       const row = await ctx.db.query("orgSubscriptions").withIndex("by_organization", (q) => q.eq("organizationId", s.organizationId)).first();
       await ctx.db.patch(row!._id, { providerSubscriptionId: undefined, lastProviderSubscriptionId: s.old.id });
     });
+  };
+
+  test("B1: reativa no cartão SALVO, sem página e sem cobrança hoje: mesmo cliente, valor atual, 1ª cobrança no fim do ciclo", async () => {
+    const s = await seedPaying({ sub: { cancelAt: PERIOD_END } });
+    await scheduleCancel(s);
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    let out: unknown;
+    try {
+      out = await as(s).action(api.billing.reactivateSubscription, { organizationId: s.organizationId });
+    } finally {
+      spy.mockRestore();
+    }
+    assertMatchesReturns(out, billing.reactivateSubscription);
+    expect(out).toBeNull();
+    expect(asaas.checkouts).toHaveLength(0);
+    const post = asaas.posted("POST", "/subscriptions");
+    expect(post).toHaveLength(1);
+    expect(post[0].body).toMatchObject({
+      customer: "cus_fake_org", billingType: "CREDIT_CARD", value: 197, cycle: "MONTHLY", nextDueDate: REACTIVATE_DUE, creditCardToken: "<mascarado>",
+    });
+    // Nada cobrado hoje: nenhuma cobrança avulsa e a 1ª da nova vence no fim do ciclo pago.
+    expect(asaas.posted("POST", "/payments")).toHaveLength(0);
+    const row = await subOf(s.organizationId);
+    expect(row?.cancelAt).toBeUndefined();
+    expect(row?.providerSubscriptionId).toBeTruthy();
+    expect(row?.providerSubscriptionId).not.toBe(s.old.id);
+    expect(row).toMatchObject({ paymentMethod: "card", providerCustomerId: "cus_fake_org" });
+    expect(row?.checkoutStartedAt).toBeUndefined();
+    expect((await orgOf(s.organizationId))?.billing).toMatchObject({ status: "active", plan: "essencial" });
+    // O token nunca sai do adaptador: nem no banco, nem no retorno.
+    expect(JSON.stringify(row)).not.toContain("mascarado");
+  });
+
+  test("B1: token só da assinatura anterior não disponível: usa o da cobrança paga; de outro cliente não serve", async () => {
+    const s = await seedPaying({ sub: { cancelAt: PERIOD_END } });
+    await scheduleCancel(s);
+    s.old.creditCard = null;
+    await as(s).action(api.billing.reactivateSubscription, { organizationId: s.organizationId });
+    expect(asaas.calls.some((c) => c.method === "GET" && c.path === "/payments/pay_old_cur")).toBe(true);
+    expect(asaas.posted("POST", "/subscriptions")[0].body).toMatchObject({ creditCardToken: "<mascarado>", customer: "cus_fake_org" });
+    expect(asaas.checkouts).toHaveLength(0);
+  });
+
+  test("B1: Asaas recusa o cartão salvo (400): nada criado, cai no checkout como antes", async () => {
+    const s = await seedPaying({ sub: { cancelAt: PERIOD_END } });
+    await scheduleCancel(s);
+    asaas.failIf = (c) => (c.method === "POST" && c.path === "/subscriptions" ? { status: 400, codes: ["invalid_creditCard"] } : null);
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const out = await as(s).action(api.billing.reactivateSubscription, { organizationId: s.organizationId });
+      expect(out).toMatchObject({ firstChargeOn: REACTIVATE_DUE, checkoutUrl: expect.any(String) });
+    } finally {
+      spy.mockRestore();
+    }
+    expect(asaas.checkouts).toHaveLength(1);
+    expect((await subOf(s.organizationId))?.cancelAt).toBe(PERIOD_END);
+  });
+
+  test("sem cartão salvo: checkout com 1ª cobrança no cancelAt; o cancelAt só sai no vínculo (desistiu = continua cancelado)", async () => {
+    const s = await seedPaying({ sub: { cancelAt: PERIOD_END } });
+    await scheduleCancel(s);
+    s.old.creditCard = null;
+    asaas.payments.get("pay_old_cur")!.creditCard = null;
     const out = await as(s).action(api.billing.reactivateSubscription, { organizationId: s.organizationId });
     assertMatchesReturns(out, billing.reactivateSubscription);
     expect(out).toMatchObject({ firstChargeOn: REACTIVATE_DUE });
@@ -601,8 +669,12 @@ describe("revisão do #225: corridas entre troca de cartão, troca de plano e re
       const row = await ctx.db.query("orgSubscriptions").withIndex("by_organization", (q) => q.eq("organizationId", r.organizationId)).first();
       await ctx.db.patch(row!._id, { providerSubscriptionId: undefined, lastProviderSubscriptionId: r.old.id });
     });
+    const callsBefore = asaas.calls.length;
     await expect(as(r).action(api.billing.reactivateSubscription, { organizationId: r.organizationId })).rejects.toThrow(/fale com a gente/);
     expect(asaas.checkouts).toHaveLength(0);
+    // B1: nem a reativação no cartão salvo chega ao Asaas (nenhuma leitura de token, nenhuma assinatura).
+    expect(asaas.calls.slice(callsBefore)).toEqual([]);
+    expect((await subOf(r.organizationId))?.cancelAt).toBe(PERIOD_END);
   });
 
 });

@@ -14,8 +14,10 @@ import {
   AsaasError,
   cancelCheckout,
   cancelSubscription,
+  createCardSubscriptionWithToken,
   createSubscription,
   getPayment,
+  type AsaasSubscription,
   listSubscriptionPayments,
   refundPayment,
   updateSubscription,
@@ -25,7 +27,7 @@ import { onlyDigits } from "./brDocument";
 import { earliestByDueDate, isPaidStatus } from "./billingInvoices";
 import { brazilDay, type CheckoutCycle, type CheckoutPrice } from "./checkoutPricing";
 import { billingDayNotBefore, billingDayOf } from "./billingPeriod";
-import { checkoutErrorFor, PAYMENT_BEING_PROCESSED } from "./asaasCheckout";
+import { checkoutErrorFor, logAsaasFailure, PAYMENT_BEING_PROCESSED } from "./asaasCheckout";
 import { isOutcomeUnknown, keepCheckoutLock } from "./checkoutLock";
 import { CHANGE_NO_PERIOD_END } from "./planChange";
 import { PLANS, type PlanKey } from "./plans";
@@ -274,10 +276,19 @@ export async function runCancelScheduledChange(
  * Cancelamento: apaga a assinatura no Asaas agora (nenhuma cobrança nova) e agenda o fim do acesso
  * para o fim do ciclo já pago. O status segue `active` até `cancelAt` (o cron encerra).
  */
+export type DiscardedScheduledChange = {
+  plan: PlanKey;
+  cycle: "monthly" | "yearly";
+  effectiveAt: number;
+  chargeCents: number;
+  extraChannels?: number;
+  groupsAddon?: boolean;
+};
+
 export async function runCancel(
   ctx: ActionCtx,
   args: { organizationId: Id<"organizations">; info: LifecycleInfo; now: number }
-): Promise<{ cancelAt: number }> {
+): Promise<{ cancelAt: number; discardedScheduledChange?: DiscardedScheduledChange }> {
   const { info } = args;
   if (!info.providerSubscriptionId) throw new ConvexError(NOT_AVAILABLE);
   const cancelAt = Math.max(periodEndOf(info), args.now);
@@ -298,12 +309,27 @@ export async function runCancel(
     }
     canceledPending = info.pendingUpgradeSubscriptionId;
   }
-  await ctx.runMutation(internal.billingAsaas.internalSaveCancel, {
+  const saved = await ctx.runMutation(internal.billingAsaas.internalSaveCancel, {
     organizationId: args.organizationId,
     cancelAt,
     ...(canceledPending ? { canceledPendingSubscriptionId: canceledPending } : {}),
   });
-  return { cancelAt };
+  const d = saved.discardedScheduledChange;
+  return {
+    cancelAt,
+    ...(d
+      ? {
+          discardedScheduledChange: {
+            plan: d.plan,
+            cycle: d.cycle,
+            effectiveAt: d.effectiveAt,
+            chargeCents: d.chargeCents,
+            ...(d.extraChannels !== undefined ? { extraChannels: d.extraChannels } : {}),
+            ...(d.groupsAddon !== undefined ? { groupsAddon: d.groupsAddon } : {}),
+          },
+        }
+      : {}),
+  };
 }
 
 /** Reativa antes do fim: assinatura nova, 1º vencimento no `cancelAt` (nada é cobrado agora). */
@@ -313,9 +339,9 @@ export async function runReactivate(
 ): Promise<void> {
   const { info } = args;
   if (!info.providerCustomerId) throw new ConvexError(NOT_AVAILABLE);
-  let createdId: string | null = null;
+  let subscription: AsaasSubscription;
   try {
-    const subscription = await createSubscription({
+    subscription = await createSubscription({
       customer: info.providerCustomerId,
       value: args.chargeBrl,
       cycle: ASAAS_CYCLE[args.cycle],
@@ -323,21 +349,70 @@ export async function runReactivate(
       description: planLabel(args.plan, args.cycle),
       externalReference: args.organizationId,
     });
-    createdId = subscription.id;
+  } catch (e) {
+    throw checkoutErrorFor(e);
+  }
+  await saveReactivated(ctx, args.organizationId, subscription.id);
+}
+
+export const REACTIVATE_NEEDS_CHECKOUT = "needs_checkout" as const;
+
+/**
+ * Reativação no CARTÃO (B1, E2E 09/12): sem página e sem cobrança hoje. Assinatura nova no MESMO cliente com o
+ * cartão salvo (token lido em `asaasApi.ts`), valor atual, 1ª cobrança no fim do ciclo pago (`cancelAt`); o
+ * vínculo é imediato (`internalSaveReactivate` limpa o `cancelAt`). Sem token ou recusa do Asaas (4xx, nada
+ * criado) = `needs_checkout` (quem chama abre o checkout recorrente, como antes). Rede/5xx: erro, trava fica.
+ * VIP/`quiet` nunca (D11).
+ */
+export async function runCardReactivate(
+  ctx: ActionCtx,
+  args: { organizationId: Id<"organizations">; info: LifecycleInfo; plan: PlanKey; cycle: CheckoutCycle; chargeBrl: number; nextDueDate: string }
+): Promise<"done" | typeof REACTIVATE_NEEDS_CHECKOUT> {
+  const { info } = args;
+  if (info.quiet) throw new ConvexError(CARD_QUIET_REFUSAL);
+  const subscriptionIds = info.lastProviderSubscriptionId ? [info.lastProviderSubscriptionId] : [];
+  const paymentIds = info.lastPaidPaymentIds ?? [];
+  if (!info.providerCustomerId || (subscriptionIds.length === 0 && paymentIds.length === 0)) return REACTIVATE_NEEDS_CHECKOUT;
+  let subscription: AsaasSubscription;
+  try {
+    subscription = await createCardSubscriptionWithToken({
+      customer: info.providerCustomerId,
+      tokenFrom: { subscriptionIds, paymentIds },
+      value: args.chargeBrl,
+      cycle: ASAAS_CYCLE[args.cycle],
+      nextDueDate: args.nextDueDate,
+      description: planLabel(args.plan, args.cycle),
+      externalReference: args.organizationId,
+    });
+  } catch (e) {
+    if (e instanceof AsaasError && e.status === 0 && /sem token/.test(e.message)) return REACTIVATE_NEEDS_CHECKOUT;
+    if (e instanceof AsaasError && (e.status === 400 || e.status === 422)) {
+      logAsaasFailure(e, "; reativação no cartão salvo recusada, segue pelo checkout");
+      return REACTIVATE_NEEDS_CHECKOUT;
+    }
+    throw checkoutErrorFor(e);
+  }
+  await saveReactivated(ctx, args.organizationId, subscription.id);
+  return "done";
+}
+
+/** Grava a assinatura da reativação (e a 1ª fatura); falhou ao gravar = apaga a recém-criada no Asaas. */
+async function saveReactivated(ctx: ActionCtx, organizationId: Id<"organizations">, subscriptionId: string): Promise<void> {
+  try {
     let first: Awaited<ReturnType<typeof listSubscriptionPayments>>[number] | undefined;
     try {
-      first = earliestByDueDate(await listSubscriptionPayments(subscription.id));
+      first = earliestByDueDate(await listSubscriptionPayments(subscriptionId));
     } catch {
       // o webhook PAYMENT_CREATED traz a fatura
     }
     await ctx.runMutation(internal.billingAsaas.internalSaveReactivate, {
-      organizationId: args.organizationId,
-      subscriptionId: subscription.id,
+      organizationId,
+      subscriptionId,
       ...(first
         ? {
             firstPayment: {
               id: first.id,
-              subscription: subscription.id,
+              subscription: subscriptionId,
               status: first.status,
               value: first.value,
               dueDate: first.dueDate,
@@ -351,12 +426,10 @@ export async function runReactivate(
   } catch (e) {
     // Limpeza falhou: sobrou assinatura no Asaas; a trava de 60 s fica (um novo clique criaria outra).
     let cleanupFailed = false;
-    if (createdId) {
-      try {
-        await cancelSubscription(createdId);
-      } catch {
-        cleanupFailed = true;
-      }
+    try {
+      await cancelSubscription(subscriptionId);
+    } catch {
+      cleanupFailed = true;
     }
     const err = checkoutErrorFor(e);
     throw cleanupFailed ? keepCheckoutLock(err) : err;

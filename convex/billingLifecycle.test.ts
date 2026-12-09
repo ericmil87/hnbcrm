@@ -8,6 +8,9 @@ import { convexTest, TestConvex } from "convex-test";
 import { api, internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import schema from "./schema";
+import * as billingModule from "./billing";
+import { assertMatchesReturns } from "./lib/assertMatchesValidator.test-helper";
+import { resolveEntitlements } from "./lib/entitlements";
 
 const modules = import.meta.glob("./**/!(*.*.*)*.*s");
 let t: TestConvex<typeof schema>;
@@ -773,7 +776,7 @@ describe("downgrade: agendado para o fim do ciclo e aplicado pelo cron", () => {
     expect(await notices(s.organizationId, "plan_change_scheduled")).toHaveLength(1);
     // Visão do cliente.
     const ent = await as(s.admin.userId).query(api.billing.getMyEntitlements, { organizationId: s.organizationId });
-    expect(ent?.subscription).toMatchObject({ scheduledChange: { plan: "essencial", cycle: "monthly", effectiveAt: PERIOD_END }, nextChargeBrl: 197, nextChargeAt: PERIOD_END });
+    expect(ent?.subscription).toMatchObject({ scheduledChange: { plan: "essencial", cycle: "monthly", effectiveAt: PERIOD_END, extraChannels: 0, chargeBrl: 197 }, nextChargeBrl: 197, nextChargeAt: PERIOD_END });
   });
 
   test("o cron só aplica a partir de effectiveAt; antes disso nada muda", async () => {
@@ -910,6 +913,21 @@ describe("cancelamento e reativação", () => {
     expect((await tick()).lifecycle).toBe(0);
   });
 
+  test("B2: cancelar com troca agendada descarta a troca, devolve e registra no audit", async () => {
+    const s = await seed({ plan: "profissional" });
+    await act.changePlan(s, "essencial");
+    wait();
+    const res = await act.cancel(s);
+    expect(res).toEqual({
+      cancelAt: PERIOD_END,
+      discardedScheduledChange: expect.objectContaining({ plan: "essencial", cycle: "monthly", effectiveAt: PERIOD_END, chargeCents: 19700 }),
+    });
+    assertMatchesReturns(res, billingModule.cancelSubscription);
+    expect((await subOf(s.organizationId))?.scheduledChange).toBeUndefined();
+    const audits = await t.run((ctx) => ctx.db.query("auditLogs").withIndex("by_organization", (q) => q.eq("organizationId", s.organizationId)).collect());
+    expect(audits.some((a) => /troca agendada descartada \(Essencial, mensal/.test(String((a.metadata as { reason?: string })?.reason)))).toBe(true);
+  });
+
   test("não cancela duas vezes; agente é recusado", async () => {
     const s = await seed();
     await expect(act.cancel(s, s.agent)).rejects.toThrow();
@@ -955,12 +973,41 @@ describe("reembolso de 7 dias", () => {
     const after = await as(s.admin.userId).query(api.billing.getMyEntitlements, { organizationId: s.organizationId });
     expect(after).toMatchObject({ mode: "canceled", readOnly: true });
     expect(after?.subscription).not.toHaveProperty("refundEligibleUntil");
+    expect(after?.subscription).not.toHaveProperty("refundBreakdown");
+    // B4: conta encerrada não mostra preço de tabela nem estimativa de próxima fatura; os gates reais param.
+    expect(after?.pricing?.listMonthlyBrl).toBeNull();
+    const usage = await as(s.admin.userId).query(api.billing.getUsageSummary, { organizationId: s.organizationId, month: "2026-12" });
+    expect(usage).toMatchObject({ mode: "canceled", estimate: null });
+    const gate = await t.run(async (ctx) => resolveEntitlements(await ctx.db.get(s.organizationId), NOW));
+    expect(gate).toMatchObject({ aiAllowed: false, outboundAllowed: false });
+    expect(Object.values(gate.modules).every((m) => m === false)).toBe(true);
     // O PAYMENT_REFUNDED que o Asaas manda depois só confirma a fatura (sem audit extra).
     const auditsBefore = audits.length;
     await deliver("PAYMENT_REFUNDED", "pay_first");
     const auditsAfter = await t.run((ctx) => ctx.db.query("auditLogs").withIndex("by_organization", (q) => q.eq("organizationId", s.organizationId)).collect());
     expect(auditsAfter.length).toBe(auditsBefore);
     expect((await orgOf(s.organizationId))?.billing?.status).toBe("canceled");
+  });
+
+  test("B3: a visão traz o total que será estornado (assinatura + ajustes pagos na janela) e as linhas", async () => {
+    const s = await seed({ paidDaysAgo: 3 });
+    let ent = await as(s.admin.userId).query(api.billing.getMyEntitlements, { organizationId: s.organizationId });
+    expect(ent?.subscription?.refundBreakdown).toEqual({ totalBrl: 497, lines: [{ label: expect.any(String), amountBrl: 497 }] });
+    await t.run((ctx) =>
+      ctx.db.insert("billingInvoices", {
+        organizationId: s.organizationId, source: "asaas", kind: "addon_proration", description: "Ajuste proporcional do upgrade", amountCents: 14200,
+        dueDate: NOW - DAY, status: "paid", paidAt: NOW - DAY, providerPaymentId: "pay_adj",
+        createdBy: "system", createdAt: NOW, updatedAt: NOW,
+      })
+    );
+    ent = await as(s.admin.userId).query(api.billing.getMyEntitlements, { organizationId: s.organizationId });
+    expect(ent?.subscription?.refundBreakdown).toEqual({
+      totalBrl: 639,
+      lines: [
+        { label: expect.any(String), amountBrl: 497 },
+        { label: "Ajuste proporcional do upgrade", amountBrl: 142 },
+      ],
+    });
   });
 
   test("passou de 7 dias: recusa com a mensagem e não estorna nada", async () => {
