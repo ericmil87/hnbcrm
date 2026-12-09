@@ -486,10 +486,11 @@ describe("assistente de onboarding", () => {
   test("admin de org nova vê; agente não vê; org concluída ninguém vê", async () => {
     const { adminUser, orgA } = await setup();
     const agente = await makeUser("agente@acme.com.br");
-    await addMember(orgA, agente, "agent", "agente@acme.com.br");
 
+    // Criador sozinho: vê. Depois de convidar alguém, a org já está em uso.
     const adminView = await as(adminUser).query(api.onboarding.getOnboardingProgress, { organizationId: orgA });
     expect(adminView.shouldShowWizard).toBe(true);
+    await addMember(orgA, agente, "agent", "agente@acme.com.br");
     const agentView = await as(agente).query(api.onboarding.getOnboardingProgress, { organizationId: orgA });
     expect(agentView.shouldShowWizard).toBe(false);
     expect(agentView.wizardCompleted).toBe(true);
@@ -500,7 +501,15 @@ describe("assistente de onboarding", () => {
       (await as(agente).query(api.onboarding.getOnboardingProgress, { organizationId: orgA })).shouldShowWizard
     ).toBe(false);
 
-    await as(adminUser).mutation(api.onboarding.initOnboardingProgress, { organizationId: orgA });
+    await t.run(async (ctx) => {
+      const now = Date.now();
+      await ctx.db.insert("onboardingProgress", {
+        organizationId: orgA,
+        teamMemberId: (await ctx.db.query("teamMembers").withIndex("by_organization_and_user", (q) => q.eq("organizationId", orgA).eq("userId", adminUser)).first())!._id,
+        wizardCompleted: false, wizardCurrentStep: 0, checklistDismissed: false,
+        seenSpotlights: [], celebratedMilestones: [], createdAt: now, updatedAt: now,
+      });
+    });
     await as(adminUser).mutation(api.onboarding.completeWizard, { organizationId: orgA });
     const org = await t.run((ctx) => ctx.db.get(orgA));
     expect(org?.onboardingMeta?.wizardCompletedAt).toBeTypeOf("number");

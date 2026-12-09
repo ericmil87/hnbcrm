@@ -129,7 +129,28 @@ async function computeShouldShowWizard(
     .query("contacts")
     .withIndex("by_organization", (q) => q.eq("organizationId", input.organizationId))
     .first();
-  return !existingContact;
+  if (existingContact) return false;
+
+  // Org já em uso sem lead nem contato (canal conectado, conversa, ou mais de
+  // um membro ativo): quem entra por um link nunca cai no assistente. Quem está
+  // configurando tem registro de progresso (ramo acima) e não passa por aqui.
+  const channel = await ctx.db
+    .query("channelConfigs")
+    .withIndex("by_organization", (q) => q.eq("organizationId", input.organizationId))
+    .first();
+  if (channel) return false;
+  const conversation = await ctx.db
+    .query("conversations")
+    .withIndex("by_organization", (q) => q.eq("organizationId", input.organizationId))
+    .first();
+  if (conversation) return false;
+  const members = await ctx.db
+    .query("teamMembers")
+    .withIndex("by_organization_and_type", (q) =>
+      q.eq("organizationId", input.organizationId).eq("type", "human"),
+    )
+    .take(20);
+  return members.filter((m) => m.removedAt === undefined && m.status !== "inactive").length <= 1;
 }
 
 // ── Configuração inicial v2: status derivado de dados reais ──────────────────

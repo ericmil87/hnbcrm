@@ -41,8 +41,8 @@ async function seed(t: T, opts: { onboardingMeta?: Record<string, unknown> } = {
         createdAt: now, updatedAt: now,
       });
     const adminId = await member(adminUserId, "Admin", "admin");
-    await member(agentUserId, "Agente", "agent");
-    await member(managerUserId, "Gerente", "manager");
+    const agentMemberId = await member(agentUserId, "Agente", "agent");
+    const managerMemberId = await member(managerUserId, "Gerente", "manager");
 
     const boardId = await ctx.db.insert("boards", {
       organizationId, name: "Pipeline de Vendas", color: "#3B82F6", isDefault: true,
@@ -65,7 +65,15 @@ async function seed(t: T, opts: { onboardingMeta?: Record<string, unknown> } = {
       },
       createdAt: now, updatedAt: now,
     });
-    return { organizationId, adminUserId, agentUserId, managerUserId, adminId, boardId, stageIds, aiId };
+    return { organizationId, adminUserId, agentUserId, managerUserId, adminId, agentMemberId, managerMemberId, boardId, stageIds, aiId };
+  });
+}
+
+/** Org recém-criada: só o criador (admin) como membro humano. */
+async function makeSolo(t: T, s: Awaited<ReturnType<typeof seed>>) {
+  await t.run(async (ctx) => {
+    await ctx.db.delete(s.agentMemberId);
+    await ctx.db.delete(s.managerMemberId);
   });
 }
 
@@ -282,6 +290,7 @@ test("applyFunnelTemplate em org legada cria funil novo", async () => {
 test("deferWizard esconde o wizard", async () => {
   const t = convexTest(schema, modules);
   const s = await seed(t);
+  await makeSolo(t, s);
   const prog = () => as(t, s.adminUserId).query(api.onboarding.getOnboardingProgress, { organizationId: s.organizationId });
   expect((await prog()).shouldShowWizard).toBe(true);
   await as(t, s.adminUserId).mutation(api.onboarding.deferWizard, { organizationId: s.organizationId });
@@ -490,7 +499,50 @@ test("initOnboardingProgress: org antiga com dados nasce concluída; org vazia s
   expect(p1.shouldShowWizard).toBe(false);
 
   const fresh = await seed(t);
+  await makeSolo(t, fresh);
   await as(t, fresh.adminUserId).mutation(api.onboarding.initOnboardingProgress, { organizationId: fresh.organizationId });
   const p2 = await as(t, fresh.adminUserId).query(api.onboarding.getOnboardingProgress, { organizationId: fresh.organizationId });
   expect(p2.shouldShowWizard).toBe(true);
+});
+
+test("org já em uso (canal, conversa ou mais de um membro) nunca abre o wizard sozinha", async () => {
+  const prog = (t: T, s: Awaited<ReturnType<typeof seed>>) =>
+    as(t, s.adminUserId).query(api.onboarding.getOnboardingProgress, { organizationId: s.organizationId });
+
+  // Convidados na org: membro adicional já basta.
+  const withTeam = convexTest(schema, modules);
+  const a = await seed(withTeam);
+  expect((await prog(withTeam, a)).shouldShowWizard).toBe(false);
+
+  // Criador sozinho em org vazia: continua vendo (fluxo de conta nova).
+  const t = convexTest(schema, modules);
+  const s = await seed(t);
+  await makeSolo(t, s);
+  expect((await prog(t, s)).shouldShowWizard).toBe(true);
+
+  // Canal conectado.
+  await t.run(async (ctx) => {
+    const now = Date.now();
+    await ctx.db.insert("channelConfigs", {
+      organizationId: s.organizationId, channel: "whatsapp", provider: "bridge", displayName: "Zap",
+      bridgeSessionState: "connected", status: "active", createdAt: now, updatedAt: now,
+    });
+  });
+  expect((await prog(t, s)).shouldShowWizard).toBe(false);
+});
+
+test("quem está no meio da configuração (registro de progresso) segue vendo o wizard após criar canal", async () => {
+  const t = convexTest(schema, modules);
+  const s = await seed(t);
+  await makeSolo(t, s);
+  await as(t, s.adminUserId).mutation(api.onboarding.initOnboardingProgress, { organizationId: s.organizationId });
+  await t.run(async (ctx) => {
+    const now = Date.now();
+    await ctx.db.insert("channelConfigs", {
+      organizationId: s.organizationId, channel: "whatsapp", provider: "bridge", displayName: "Zap",
+      bridgeSessionState: "qr", status: "active", createdAt: now, updatedAt: now,
+    });
+  });
+  const p = await as(t, s.adminUserId).query(api.onboarding.getOnboardingProgress, { organizationId: s.organizationId });
+  expect(p.shouldShowWizard).toBe(true);
 });
