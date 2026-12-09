@@ -4,6 +4,40 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 
 ## [Unreleased]
 
+## [0.84.0] - 2026-12-09
+
+### Pagamento por cartão com cobrança automática
+
+- **Assinar no cartão, sem fatura todo mês.** Em Configurações › Uso e fatura, a assinatura ganha a opção de cartão com renovação automática. O cartão é digitado na página de pagamento segura do Asaas e nunca passa pelo HNBCRM. A fatura (Pix, boleto ou cartão avulso) continua disponível para quem preferir. O cartão está sendo liberado aos poucos, conta por conta.
+- **Cobrança na hora e fim do teste ao pagar.** Quem cadastra o cartão durante o teste grátis é cobrado no mesmo dia, e o plano começa assim que o pagamento é confirmado: o teste acaba nesse momento e o ciclo mensal (ou anual) conta a partir daí. Enquanto o pagamento não confirma, nada muda e o teste continua valendo.
+- **Fatura no teste vence no dia.** Quem escolhe pagar por fatura durante o teste recebe a fatura com vencimento no mesmo dia da assinatura, pela mesma regra do cartão. Vale para todas as contas novas que assinarem; quem já paga não é afetado.
+- **Página de pagamento já preenchida.** Nome, CPF ou CNPJ, e-mail, celular e endereço vão preenchidos para a página do Asaas. O endereço é pedido pelo CEP: cidade, estado e rua vêm da busca, e basta completar o número. Se a busca de CEP estiver fora do ar, a assinatura segue sem o endereço.
+- **Canais e Grupos com IA já na assinatura.** Ao assinar, dá para escolher quantos números extras quer conectar (R$ 79 por mês cada) e ligar o adicional Grupos com IA. A página de pagamento mostra cada item numa linha. Em Números conectados, quando a conta chega ao limite de números, o botão "Adicionar canal" leva direto para a contratação.
+- **Upgrade justo, sem nova página.** Subir de plano ou adicionar canais no meio do ciclo cobra só a diferença proporcional aos dias que faltam, no cartão já cadastrado (ou numa fatura da diferença, para quem paga por fatura). A data da próxima cobrança não muda e o plano novo vale assim que a diferença é paga. Diferenças abaixo de R$ 5 entram sem cobrança. Reduzir o plano, tirar canais ou trocar entre mensal e anual vale a partir do próximo ciclo, sem devolução. Se o cartão recusar, nada muda e a tela diz o valor recusado.
+- **Trocar o cartão ou passar da fatura para o cartão.** Em Uso e fatura, quem paga pode trocar o cartão ou mudar a forma de pagamento sem perder o plano: a assinatura antiga só é encerrada depois que a nova é confirmada.
+- **Reativar com o cartão salvo.** Quem cancelou e muda de ideia antes do fim do ciclo reativa sem abrir a página de pagamento: o mesmo cartão é usado e a próxima cobrança cai no dia em que o ciclo pago acabaria. Sem cartão salvo, abre a página de pagamento como antes.
+- **Reembolso total em 7 dias.** O pedido de reembolso dos 7 dias devolve o primeiro pagamento e também as diferenças de upgrade pagas nesse período, e a tela mostra o que vai voltar antes de confirmar.
+- **Cartão recusado avisa.** Quando a cobrança automática não passa, os administradores recebem o aviso "Não conseguimos cobrar o seu cartão" com o caminho para trocar o cartão. O aviso não pode ser desativado, porque protege a conta.
+- **Contas legadas e parceiras não mudam.** Contas fora da cobrança pelo HNBCRM continuam sem nenhuma cobrança, aviso ou opção nova.
+
+### Avisos de cobrança por e-mail
+
+- **Avisos de cobrança separados em classes.** Em Configurações › Notificações, "Avisos do plano" continua cuidando só do uso (franquia, teto, fim do teste). Cobrança a caminho, pagamento confirmado (recibo) e confirmações de troca de plano passam a ser avisos próprios e podem ser desativados. Falha de pagamento, modo leitura, cancelamento e reembolso são obrigatórios: protegem a conta e não têm como desativar.
+- **Desativar com 1 clique.** Os e-mails de cobrança e recibo trazem o link "Desativar" no rodapé e o cabeçalho de descadastro do próprio e-mail (Gmail e Apple Mail mostram o botão "Cancelar inscrição"). Nada muda ao abrir a página: só o clique em Desativar age, e dá para reativar na mesma tela.
+- **Lembrete "cobrança a caminho".** Os administradores de quem paga por fatura recebem um aviso 3 dias antes da renovação mensal (7 dias antes da anual), uma vez por ciclo, com valor e data. Não sai quando há cancelamento ou troca de plano em andamento.
+- **Recibo mais completo.** O aviso de pagamento confirmado mostra a forma de pagamento e a próxima cobrança.
+- **Forma de pagamento certa para quem paga a fatura no cartão.** O aviso e o recibo de quem paga por fatura agora dizem "Fatura (Pix, boleto ou cartão)", porque a fatura também aceita cartão.
+- **Mudança deliberada: quem desligou "Avisos do plano" volta a receber por e-mail os avisos de falha de pagamento, modo leitura, cancelamento e reembolso.** Antes, desligar essa opção também calava esses e-mails, e pausa ou horário de silêncio os descartava. Agora eles chegam sempre. Contas legadas e VIP (sem cobrança por aqui) continuam sem nenhum desses avisos.
+- **Quem tinha "Avisos do plano" desligado passa a receber recibos e confirmações de troca.** Eles agora são a classe nova "Cobrança e recibos", ligada por padrão, e dá para desligar em Configurações › Notificações ou pelo link "Desativar" do e-mail.
+
+### Termos de Uso
+
+- **Termos de Uso atualizados** com as regras do cartão com renovação automática: cobrança imediata ao cadastrar o cartão ou pagar a fatura no teste, troca de cartão, upgrade, cancelamento, reembolso e avisos por e-mail. O upgrade cobra só a diferença proporcional, sem mudar a data da cobrança, e canais extras e Grupos com IA seguem a mesma regra. Quem já aceitou os Termos não precisa aceitar de novo.
+
+### Configuração inicial
+
+- **O assistente de configuração inicial abre só para quem criou a empresa.** O administrador convidado depois (por exemplo, o cliente de uma conta montada por um parceiro) entra direto no app. Conta já em uso (com número conectado, conversa ou mais de uma pessoa na equipe) também não abre o assistente sozinha, e quem chega por um link (por exemplo, para a tela de pagamento) vê a página pedida, com o aviso "Configuração inicial pendente" quando for o caso.
+
 ## [0.83.0] - 2026-12-08
 
 ### Carteira por responsável (base)
@@ -27,10 +61,6 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 - **Corrigido: histórico de alterações só para quem tem a permissão.** O Histórico de alterações e o quadro de atividade recente do painel liam o histórico da conta para qualquer membro. Agora só quem tem a permissão de ver o histórico (administradores e gerentes, por padrão) recebe os registros; para os demais, o quadro do painel deixa de aparecer. Vale para todas as contas, com ou sem a Carteira por responsável.
 - **Histórico diz qual módulo mudou.** Ao ligar ou desligar um módulo, o histórico de alterações mostra o módulo e o estado novo (por exemplo, "Carteira por responsável: ligado") em vez da lista de todos os módulos.
 
-### Pagamento por cartão com renovação automática (Termos)
-
-- **Termos de Uso atualizados** com as regras do cartão com renovação automática: cobrança imediata ao cadastrar o cartão ou pagar a fatura no teste, troca de cartão, upgrade, cancelamento, reembolso e avisos por e-mail. Quem já aceitou os Termos não precisa aceitar de novo.
-
 ### Atendente IA: modo "Só classificar"
 
 - **Novo modo: a equipe conversa, a IA só classifica.** Em Configurações › IA, o Atendente IA ganhou uma terceira opção ao lado de "Sugerir respostas" e "Responder sozinha": **Só classificar**. A IA acompanha a conversa, classifica o lead (temperatura quente/morno/frio, qualificação, valor estimado e os campos que você pediu para capturar) e move de etapa no funil. Quem responde ao cliente é a equipe: nesse modo a IA não envia mensagem e não deixa rascunho por conta própria.
@@ -40,16 +70,6 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 - **O que continua valendo.** IA ligada na conta, contato marcado como "não é cliente", pedido do contato para não ser atendido por IA, plano em modo leitura, franquia de atendimentos e teto de gastos: em qualquer um desses casos a classificação simplesmente não roda. Um contato que a IA analisou conta como um atendimento IA no mês (uma vez por contato, mesmo quando a análise conclui que nada mudou).
 - **Na tela.** A lista e o cabeçalho da conversa mostram "IA só classificando". Nas configurações do atendente, o que não se aplica ao modo (follow-up, resposta por voz, limites de resposta, palavras de repasse, proteção contra robôs e horário) aparece com um aviso em vez dos campos. "Pedir resposta sugerida" continua disponível quando alguém da equipe quiser um rascunho.
 - **Copiloto e integrações** aceitam o novo valor (`classify`) ao ler ou trocar o modo do atendente.
-
-### Avisos de cobrança por e-mail
-
-- **Avisos de cobrança separados em classes.** Em Configurações › Notificações, "Avisos do plano" continua cuidando só do uso (franquia, teto, fim do teste). Cobrança a caminho, pagamento confirmado (recibo) e confirmações de troca de plano passam a ser avisos próprios e podem ser desativados. Falha de pagamento, modo leitura, cancelamento e reembolso são obrigatórios: protegem a conta e não têm como desativar.
-- **Desativar com 1 clique.** Os e-mails de cobrança e recibo trazem o link "Desativar" no rodapé e o cabeçalho de descadastro do próprio e-mail (Gmail e Apple Mail mostram o botão "Cancelar inscrição"). Nada muda ao abrir a página: só o clique em Desativar age, e dá para reativar na mesma tela.
-- **Lembrete "cobrança a caminho".** Os administradores de quem paga por fatura recebem um aviso 3 dias antes da renovação mensal (7 dias antes da anual), uma vez por ciclo, com valor e data. Não sai quando há cancelamento ou troca de plano em andamento.
-- **Recibo mais completo.** O aviso de pagamento confirmado mostra a forma de pagamento e a próxima cobrança.
-- **Forma de pagamento certa para quem paga a fatura no cartão.** O aviso e o recibo de quem paga por fatura agora dizem "Fatura (Pix, boleto ou cartão)", porque a fatura também aceita cartão.
-- **Mudança deliberada: quem desligou "Avisos do plano" volta a receber por e-mail os avisos de falha de pagamento, modo leitura, cancelamento e reembolso.** Antes, desligar essa opção também calava esses e-mails, e pausa ou horário de silêncio os descartava. Agora eles chegam sempre. Contas legadas e VIP (sem cobrança por aqui) continuam sem nenhum desses avisos.
-- **Quem tinha "Avisos do plano" desligado passa a receber recibos e confirmações de troca.** Eles agora são a classe nova "Cobrança e recibos", ligada por padrão, e dá para desligar em Configurações › Notificações ou pelo link "Desativar" do e-mail.
 
 ### Cobrança
 
