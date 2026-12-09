@@ -10,6 +10,7 @@ import {
   creditSourceLabel,
   invoiceLines,
 
+  planComposition,
   priceLockText,
   statusInfo,
   trialDaysLeft,
@@ -40,6 +41,8 @@ interface PlanSummaryCardProps {
   openInvoiceUrl?: string | null;
   /** Próxima cobrança, cancelamento/mudança agendados e ações (container). */
   management?: ReactNode;
+  /** Canais e grupos em uso/limite (para a composição do plano). */
+  channelUsage?: ChannelAndGroupUsage;
 }
 
 function OpenInvoiceButton({ url }: { url: string }) {
@@ -56,7 +59,7 @@ function OpenInvoiceButton({ url }: { url: string }) {
   );
 }
 
-export function PlanSummaryCard({ entitlements, now, action, openInvoiceUrl = null, management = null }: PlanSummaryCardProps) {
+export function PlanSummaryCard({ entitlements, now, action, openInvoiceUrl = null, management = null, channelUsage }: PlanSummaryCardProps) {
   const rawPayment = paymentNotice(entitlements.subscription, entitlements.mode);
   // Em atraso o aviso do status já cobre; não repete.
   const payment = rawPayment && entitlements.mode === "past_due" && rawPayment.tone === "error" ? null : rawPayment;
@@ -67,17 +70,22 @@ export function PlanSummaryCard({ entitlements, now, action, openInvoiceUrl = nu
   const days = entitlements.mode === "trial" ? trialDaysLeft(trialEnd, now) : null;
   const lock = priceLockText(entitlements.pricing?.priceLock, now);
   const list = entitlements.pricing?.listMonthlyBrl ?? null;
+  // Assinatura encerrada (cancelada ou reembolsada): nada do plano antigo aparece como se estivesse ativo.
+  const ended = entitlements.mode === "canceled";
+  const composition = ended ? { channelsText: null, groupsText: null } : planComposition(entitlements.planId, channelUsage);
   return (
     <SectionCard title="Plano atual" icon={<WalletCards size={18} />}>
       <div className="space-y-3">
         <div className="flex flex-wrap items-center gap-2">
-          <p className="text-xl font-bold text-text-primary">{entitlements.planLabel ?? "Sem plano"}</p>
+          <p className="text-xl font-bold text-text-primary">{ended ? "Assinatura encerrada" : (entitlements.planLabel ?? "Sem plano")}</p>
           <Badge variant={TONE_BADGE[info.tone]}>{info.label}</Badge>
         </div>
-        {list !== null && (
-          <p className="text-sm tabular-nums text-text-secondary">Tabela: {formatMoney(list)} por mês</p>
+        {composition.channelsText && <p className="text-sm text-text-secondary tabular-nums">{composition.channelsText}</p>}
+        {composition.groupsText && <p className="text-sm text-text-secondary">{composition.groupsText}</p>}
+        {!ended && list !== null && (
+          <p className="text-sm tabular-nums text-text-secondary">Total: {formatMoney(list)} por mês</p>
         )}
-        {lock && <p className="text-sm text-text-secondary tabular-nums">{lock}</p>}
+        {!ended && lock && <p className="text-sm text-text-secondary tabular-nums">{lock}</p>}
         {days !== null && (
           <p className="flex items-center gap-2 text-sm text-text-primary tabular-nums">
             <CalendarClock size={16} className="text-semantic-info" aria-hidden="true" />

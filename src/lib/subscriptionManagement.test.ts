@@ -55,7 +55,7 @@ describe("textos da assinatura", () => {
     expect(cancelScheduledText(sub({ cancelAt: NOW + DAY }))).toMatch(/^Cancelamento agendado para .*Você usa o plano até lá\.$/);
     expect(cancelScheduledText(sub())).toBeNull();
     expect(scheduledChangeText(sub({ scheduledChange: { plan: "essencial", cycle: "monthly", effectiveAt: NOW + DAY } }))).toMatch(
-      /^Muda para Essencial em \d{2}\/\d{2}\/\d{4}\.$/,
+      /^Em \d{2}\/\d{2}\/\d{4}: Essencial\.$/,
     );
     expect(scheduledChangeText(sub())).toBeNull();
   });

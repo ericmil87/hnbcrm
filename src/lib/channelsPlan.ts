@@ -49,12 +49,18 @@ function monthlyListBrl(plan: PlanKey, extra: number, groupsAddon: boolean): num
  * Outro plano que comporta a mesma quantidade de canais e custa igual ou menos (preço de tabela).
  * O add-on Grupos só existe no Essencial (os outros planos já trazem Grupos). `null` quando o atual é o melhor.
  */
-export function cheaperPlanHint(plan: PlanKey, extra: number, groupsAddon: boolean): { plan: PlanKey; text: string } | null {
+export function cheaperPlanHint(
+  plan: PlanKey,
+  extra: number,
+  groupsAddon: boolean,
+  /** Plano que nunca é sugerido (o plano atual da assinatura). */
+  exclude?: PlanKey,
+): { plan: PlanKey; text: string } | null {
   const needed = channelStepperBounds(plan).included + extra;
   const current = monthlyListBrl(plan, extra, groupsAddon);
   let best: { plan: PlanKey; price: number } | null = null;
   for (const other of SELF_SERVICE) {
-    if (other === plan) continue;
+    if (other === plan || other === exclude) continue;
     const bounds = channelStepperBounds(other);
     const otherExtra = Math.max(0, needed - bounds.included);
     if (otherExtra > bounds.maxExtra) continue;

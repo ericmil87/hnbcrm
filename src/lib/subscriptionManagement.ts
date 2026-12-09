@@ -15,6 +15,9 @@ export interface ScheduledChange {
   plan: PlanKey;
   cycle: SubscriptionCycle;
   effectiveAt: number;
+  /** Canais extras e valor da cobrança que entram na data (o servidor passa a trazer; ausentes = só o plano). */
+  extraChannels?: number;
+  chargeBrl?: number;
 }
 
 /** Assinatura como o front a recebe (`subscription` de getMyEntitlements/getUsageSummary). */
@@ -61,10 +64,19 @@ export function cancelScheduledText(sub: SubscriptionInfo | null | undefined): s
   return `Cancelamento agendado para ${formatDayUtc(sub.cancelAt)}. Você usa o plano até lá.`;
 }
 
+/** O que muda e quando: "Em 09/01/2027: Essencial, 2 canais, R$ 276/mês." (canais e valor entram quando o servidor os traz). */
 export function scheduledChangeText(sub: SubscriptionInfo | null | undefined): string | null {
   const c = sub?.scheduledChange;
   if (!c) return null;
-  return `Muda para ${PLANS[c.plan].label} em ${formatDayUtc(c.effectiveAt)}.`;
+  const parts: string[] = [PLANS[c.plan].label];
+  const included = PLANS[c.plan].channels;
+  if (c.extraChannels !== undefined && typeof included === "number") {
+    const total = included + c.extraChannels;
+    parts.push(`${total} ${total === 1 ? "canal" : "canais"}`);
+  }
+  const amount = c.chargeBrl ?? sub?.nextChargeBrl;
+  if (amount != null) parts.push(`${brl(amount)}/${c.cycle === "yearly" ? "ano" : "mês"}`);
+  return `Em ${formatDayUtc(c.effectiveAt)}: ${parts.join(", ")}.`;
 }
 
 /** Cancelar: assinatura ativa ou em atraso, ainda não cancelada, e quem gerencia. */
@@ -384,4 +396,10 @@ export const METHOD_CHANGE_HINT = "Conclua ou cancele a troca da forma de pagame
 export function reactivateCardText(cancelAt: number | null | undefined): string {
   const when = cancelAt != null ? ` A primeira cobrança é em ${formatDayUtc(cancelAt)}.` : "";
   return `Para reativar no cartão, você informa o cartão de novo na página segura do Asaas.${when}`;
+}
+
+/** Reembolso com o que o servidor devolve: total e a lista das cobranças (assinatura, ajustes, canais). */
+export interface RefundBreakdown {
+  totalBrl: number;
+  lines: { label: string; amountBrl: number }[];
 }

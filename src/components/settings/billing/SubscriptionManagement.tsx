@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useAction } from "convex/react";
 import { toast } from "sonner";
 import { mutationErrorMessage } from "@/lib/errors";
-import { canChangeCard, type SubscriptionInfo } from "@/lib/subscriptionManagement";
+import { canChangeCard, type RefundBreakdown, type SubscriptionInfo } from "@/lib/subscriptionManagement";
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { goToCheckout } from "./goToCheckout";
@@ -18,12 +18,14 @@ interface SubscriptionManagementProps {
   refundAmountBrl: number | null;
   trialEndsAt?: number;
   refunded?: boolean;
+  /** Total e lista do reembolso quando o servidor os devolve. */
+  refundBreakdown?: RefundBreakdown | null;
   /** Muda quando alguém pede "Trocar cartão" fora daqui (recusa na troca de plano): abre a confirmação. */
   changeCardRequest?: number;
 }
 
 /** Cancelar, reativar, desfazer troca agendada e pedir reembolso (actions do servidor). */
-export function SubscriptionManagement({ organizationId, sub, mode, canManage, now, refundAmountBrl, trialEndsAt, refunded, changeCardRequest = 0 }: SubscriptionManagementProps) {
+export function SubscriptionManagement({ organizationId, sub, mode, canManage, now, refundAmountBrl, trialEndsAt, refunded, refundBreakdown, changeCardRequest = 0 }: SubscriptionManagementProps) {
   const cancelSubscription = useAction(api.billing.cancelSubscription);
   const reactivateSubscription = useAction(api.billing.reactivateSubscription);
   const cancelScheduledChange = useAction(api.billing.cancelScheduledChange);
@@ -63,6 +65,7 @@ export function SubscriptionManagement({ organizationId, sub, mode, canManage, n
       canManage={canManage}
       now={now}
       refundAmountBrl={refundAmountBrl}
+      refundBreakdown={refundBreakdown}
       trialEndsAt={trialEndsAt}
       refunded={refunded}
       busy={busy}

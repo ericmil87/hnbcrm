@@ -3,6 +3,7 @@
  * relógio: o `now` entra por argumento. Dinheiro e números são formatados na
  * UI por `lib/format.ts`; aqui só se decide o quê mostrar.
  */
+import { channelStepperBounds, channelsSummaryText } from "./channelsPlan";
 import { formatMoney, parseDecimal } from "./format";
 import { meterState, monthKeyUtc, projectUsage, usagePercent, type MeterState } from "./usageProjection";
 import { effectiveTrialEnd } from "./subscriptionManagement";
@@ -305,4 +306,27 @@ export function changePlanMailto(orgName: string | null, planLabel: string | nul
   const subject = `Quero mudar de plano${orgName ? ` (${orgName})` : ""}`;
   const body = `Olá! Quero conversar sobre a troca de plano. Plano atual: ${planLabel ?? "sem plano"}.`;
   return `mailto:${BILLING_CONTACT_EMAIL}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+}
+
+export interface PlanComposition {
+  /** "3 canais (1 incluído + 2 extras)"; `null` sem dado ou plano sem catálogo. */
+  channelsText: string | null;
+  /** Essencial: "Grupos com IA: contratado" / "não contratado"; nos outros planos, `null`. */
+  groupsText: string | null;
+}
+
+/** Composição do plano atual a partir do que o servidor informa (limite de canais e de grupos com IA). */
+export function planComposition(
+  planId: string | null | undefined,
+  usage: { channels: { limit: number | null }; aiGroups: { limit: number | null } } | undefined,
+): PlanComposition {
+  if (!usage || (planId !== "essencial" && planId !== "profissional" && planId !== "escala")) {
+    return { channelsText: null, groupsText: null };
+  }
+  const limit = usage.channels.limit;
+  const { included } = channelStepperBounds(planId);
+  const channelsText = limit === null || limit < included ? null : channelsSummaryText(planId, limit - included);
+  const groupsLimit = usage.aiGroups.limit;
+  const groupsText = planId === "essencial" && groupsLimit !== null ? `Grupos com IA: ${groupsLimit > 0 ? "contratado" : "não contratado"}` : null;
+  return { channelsText, groupsText };
 }

@@ -149,6 +149,7 @@ export function BillingPanel({ organizationId }: { organizationId: Id<"organizat
       canceling={entitlements.subscription?.cancelAt != null}
       openRequest={retryToken}
       addChannelRequest={addChannelToken}
+      awaitingPayment={entitlements.mode === "trial" && entitlements.subscription?.paymentStatus === "pending"}
       fairFlow={entitlements.subscription?.cardAvailable === true}
       onChangeCard={() => setChangeCardToken((n) => n + 1)}
       methodChangePending={methodChangeInFlight(entitlements.subscription, now)}

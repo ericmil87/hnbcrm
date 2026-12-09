@@ -328,7 +328,23 @@ describe("CheckoutModalView: upgrade justo, canais e celular (atrás de props)",
     expect(a.getAttribute("href")).toBe("/termos");
     rerender(<CheckoutModalView {...props({ change: { ...change, selectedKind: "upgrade" as const }, form: { ...form, plan: "profissional" } })} />);
     expect(screen.getByRole("link", { name: "Termos de uso" }).getAttribute("href")).toBe("/termos#troca-de-plano");
-    expect(screen.getByText(/proporcional aos dias que faltam no ciclo/)).toBeTruthy();
+    // Sem cobrança hoje (sem cotação): sem a frase da diferença proporcional.
+    expect(screen.queryByText(/proporcional aos dias que faltam no ciclo/)).toBeNull();
+    const quote = { kind: "upgrade" as const, method: "card" as const, timing: "now" as const, prorataBrl: 150, daysRemaining: 12, cycleDays: 30, belowMinimum: false, nextChargeAt: "2026-12-20", newChargeBrl: 497, effectiveAt: null };
+    rerender(<CheckoutModalView {...props({ change: { ...change, quote }, form: { ...form, plan: "profissional" } })} />);
+    expect(screen.getAllByText(/proporcional aos dias que faltam no ciclo/).length).toBeGreaterThan(0);
+    rerender(<CheckoutModalView {...props({ change: { ...change, quote: { ...quote, belowMinimum: true, prorataBrl: 0 } }, form: { ...form, plan: "profissional" } })} />);
+    expect(screen.queryByText(/A diferença é proporcional/)).toBeNull();
+  });
+
+  it("dica de plano mais barato só depois de mexer nos canais e nunca aponta para o plano atual", () => {
+    const base = { features: { channelsStepper: true }, form: { ...form, plan: "escala" as const, extraChannels: 0 } };
+    const { rerender } = render(<CheckoutModalView {...props(base)} />);
+    expect(screen.queryByText(/comporta 6 canais/)).toBeNull();
+    rerender(<CheckoutModalView {...props({ ...base, form: { ...base.form, extraTouched: true } })} />);
+    expect(screen.getByText(/O plano Profissional comporta 6 canais/)).toBeTruthy();
+    rerender(<CheckoutModalView {...props({ ...base, form: { ...base.form, extraTouched: true }, change: { ...change, currentPlan: "profissional" as const } })} />);
+    expect(screen.queryByText(/O plano Profissional comporta/)).toBeNull();
   });
 
   it("trocar o plano preserva o total de canais", () => {

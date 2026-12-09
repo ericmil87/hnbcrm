@@ -70,16 +70,18 @@ export function BillingPanelView(p: BillingPanelViewProps) {
   return (
     <div className="space-y-4">
       {p.banner}
-      <PlanSummaryCard entitlements={p.entitlements} now={p.now} action={p.planAction} openInvoiceUrl={p.openInvoiceUrl} management={p.management} />
+      <PlanSummaryCard entitlements={p.entitlements} now={p.now} action={p.planAction} openInvoiceUrl={p.openInvoiceUrl} management={p.management} channelUsage={p.channelUsage} />
       {p.summary === undefined ? (
         <LoadingCards />
       ) : (
         <>
-          <div className="grid gap-4 lg:grid-cols-2">
-            <UsageMetersCard summary={p.summary} channelUsage={p.channelUsage} now={p.now} />
-            <InvoiceEstimateCard summary={p.summary} planLabel={p.entitlements.planLabel} mode={p.entitlements.mode} />
-          </div>
-          <OverageCardView {...p.overage} />
+          {p.entitlements.mode !== "canceled" && (
+            <div className="grid gap-4 lg:grid-cols-2">
+              <UsageMetersCard summary={p.summary} channelUsage={p.channelUsage} now={p.now} />
+              <InvoiceEstimateCard summary={p.summary} planLabel={p.entitlements.planLabel} mode={p.entitlements.mode} />
+            </div>
+          )}
+          {p.entitlements.mode !== "canceled" && <OverageCardView {...p.overage} />}
           {p.billingDetails}
           {p.invoices}
           <CreditsCard summary={p.summary} now={p.now} />

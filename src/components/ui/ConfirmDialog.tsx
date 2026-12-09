@@ -11,6 +11,8 @@ interface ConfirmDialogProps {
   confirmLabel?: string;
   cancelLabel?: string;
   variant?: "danger" | "default";
+  /** Conteúdo extra abaixo da descrição (ex.: lista de valores). */
+  children?: React.ReactNode;
 }
 
 export function ConfirmDialog({
@@ -22,6 +24,7 @@ export function ConfirmDialog({
   confirmLabel = "Confirmar",
   cancelLabel = "Cancelar",
   variant = "default",
+  children,
 }: ConfirmDialogProps) {
   return (
     <Modal open={open} onClose={onClose} title={title}>
@@ -38,6 +41,8 @@ export function ConfirmDialog({
             </p>
           </div>
         )}
+
+        {children}
 
         <div className="flex gap-2 pt-2">
           <Button

@@ -149,9 +149,31 @@ describe("SubscriptionManagementView", () => {
         {...mgmt({ sub: sub({ scheduledChange: { plan: "essencial", cycle: "monthly", effectiveAt: NOW + 9 * DAY } }), onUndoChange })}
       />,
     );
-    expect(screen.getByText(/Muda para Essencial em/)).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Desfazer" }));
+    expect(screen.getByText(/Em \d{2}\/\d{2}\/\d{4}: Essencial/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar mudança agendada" }));
     expect(onUndoChange).toHaveBeenCalled();
+  });
+
+  it("mudança agendada diz o que muda: canais e valor", () => {
+    render(
+      <SubscriptionManagementView
+        {...mgmt({ sub: sub({ scheduledChange: { plan: "essencial", cycle: "monthly", effectiveAt: Date.UTC(2027, 0, 9), extraChannels: 1, chargeBrl: 276 } }) })}
+      />,
+    );
+    expect(screen.getByText(/^Em 09\/01\/2027: Essencial, 2 canais, R\$\s*276,00\/mês\.$/)).toBeTruthy();
+  });
+
+  it("reembolso mostra o total e a lista quando o servidor os traz", () => {
+    const onAsk = vi.fn();
+    render(
+      <SubscriptionManagementView
+        {...mgmt({ confirm: "refund", refundBreakdown: { totalBrl: 276, lines: [{ label: "Plano Essencial", amountBrl: 197 }, { label: "Canais extras", amountBrl: 79 }] }, onAsk })}
+      />,
+    );
+    const list = screen.getByRole("list", { name: "O que será reembolsado" });
+    expect(list.textContent).toMatch(/Plano Essencial/);
+    expect(list.textContent).toMatch(/Total/);
+    expect(screen.getByText(/Reembolso integral de R\$\s*276,00/)).toBeTruthy();
   });
 
   it("reembolso só enquanto a janela está aberta", () => {

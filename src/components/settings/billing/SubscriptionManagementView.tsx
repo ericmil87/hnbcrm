@@ -1,3 +1,4 @@
+import { formatMoney } from "@/lib/format";
 import { AlertTriangle, CreditCard, Receipt } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
@@ -20,6 +21,7 @@ import {
   refundConfirmText,
   scheduledChangeText,
   type SubscriptionInfo,
+  type RefundBreakdown,
 } from "@/lib/subscriptionManagement";
 
 export type ManagementConfirm = "cancel" | "refund" | "switch-card" | "change-card" | null;
@@ -31,6 +33,8 @@ export interface SubscriptionManagementViewProps {
   now: number;
   /** Valor da 1ª cobrança, para o texto do reembolso (a fatura paga mais recente). */
   refundAmountBrl: number | null;
+  /** Total e lista do reembolso (o servidor passa a devolver); ausente = só o valor da 1ª fatura. */
+  refundBreakdown?: RefundBreakdown | null;
   /** Ação em andamento (desabilita os botões). */
   busy: boolean;
   confirm: ManagementConfirm;
@@ -121,7 +125,7 @@ export function SubscriptionManagementView(p: SubscriptionManagementViewProps) {
           <p className="text-sm text-text-primary">{changeText}</p>
           {p.canManage && (
             <Button variant="secondary" size="sm" loading={p.busy} onClick={p.onUndoChange}>
-              Desfazer
+              Cancelar mudança agendada
             </Button>
           )}
         </div>
@@ -176,10 +180,25 @@ export function SubscriptionManagementView(p: SubscriptionManagementViewProps) {
         onConfirm={p.onConfirm}
         variant="danger"
         title="Pedir reembolso?"
-        description={refundConfirmText(p.refundAmountBrl)}
+        description={refundConfirmText(p.refundBreakdown?.totalBrl ?? p.refundAmountBrl)}
         confirmLabel="Pedir reembolso"
         cancelLabel="Voltar"
-      />
+      >
+        {p.refundBreakdown && p.refundBreakdown.lines.length > 0 && (
+          <ul aria-label="O que será reembolsado" className="space-y-1 rounded-card border border-border bg-surface-sunken p-3 text-sm tabular-nums">
+            {p.refundBreakdown.lines.map((l, i) => (
+              <li key={`${i}:${l.label}`} className="flex items-center justify-between gap-3 text-text-secondary">
+                <span>{l.label}</span>
+                <span>{formatMoney(l.amountBrl)}</span>
+              </li>
+            ))}
+            <li className="flex items-center justify-between gap-3 border-t border-border pt-1 font-semibold text-text-primary">
+              <span>Total</span>
+              <span>{formatMoney(p.refundBreakdown.totalBrl)}</span>
+            </li>
+          </ul>
+        )}
+      </ConfirmDialog>
     </div>
   );
 }

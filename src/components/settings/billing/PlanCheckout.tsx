@@ -62,6 +62,8 @@ interface PlanCheckoutProps {
   onChangeCard?: () => void;
   /** O servidor indica o fluxo novo (flag do cartão da org): "Adicionar canal" e canais extras. */
   fairFlow?: boolean;
+  /** Teste com a 1ª fatura aguardando pagamento: sem botão de plano (só o aviso de pagamento do painel). */
+  awaitingPayment?: boolean;
   /** Troca da forma de pagamento em curso: bloqueia trocar de plano. */
   methodChangePending?: boolean;
   priceLock: PriceLock | null;
@@ -76,7 +78,7 @@ interface PlanCheckoutProps {
  * Org `legacy` NÃO tem self-checkout, de propósito: o painel nem aparece para ela (o Eric
  * migra cada uma para um plano à mão), então este componente só existe com plano gravado.
  */
-export function PlanCheckout({ organizationId, mode, hasSubscription, planLabel, planId, currentCycle, canceling = false, paymentMethod = null, openRequest = 0, addChannelRequest = 0, onChangeCard, fairFlow = false, methodChangePending = false, priceLock, canManage, now }: PlanCheckoutProps) {
+export function PlanCheckout({ organizationId, mode, hasSubscription, planLabel, planId, currentCycle, canceling = false, paymentMethod = null, openRequest = 0, addChannelRequest = 0, onChangeCard, fairFlow = false, awaitingPayment = false, methodChangePending = false, priceLock, canManage, now }: PlanCheckoutProps) {
   const startCheckout = useAction(api.billing.startCheckout);
   const changePlan = useAction(api.billing.changePlan);
   const lookupPostalCode = useAction(api.billing.lookupPostalCode);
@@ -331,6 +333,7 @@ export function PlanCheckout({ organizationId, mode, hasSubscription, planLabel,
 
   return (
     <>
+      {!awaitingPayment && (
       <div className="space-y-1">
         <Button
           variant={changeMode ? "secondary" : "primary"}
@@ -354,6 +357,7 @@ export function PlanCheckout({ organizationId, mode, hasSubscription, planLabel,
           <p className="text-caption text-text-muted">Reative a assinatura para trocar de plano.</p>
         )}
       </div>
+      )}
       <CheckoutModalView
         open={open}
         change={

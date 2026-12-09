@@ -116,6 +116,8 @@ export function CheckoutModalView(p: CheckoutModalViewProps) {
   const stepper = p.features?.channelsStepper === true;
   // O celular só é pedido no cartão (o servidor exige com `method: "card"`).
   const phoneField = cardUi;
+  // Só há "diferença proporcional" quando a troca cobra algo hoje.
+  const chargesToday = change?.quote ? change.quote.timing === "now" && !change.quote.belowMinimum && change.quote.prorataBrl > 0 : false;
   const firstCharge = formatChargeDay(p.firstChargeOn);
   const title = p.created ? (safeAsaasUrl(p.checkoutUrl) ? "Página de pagamento" : "Fatura criada") : change ? "Trocar plano" : "Assinar plano";
   return (
@@ -240,6 +242,8 @@ export function CheckoutModalView(p: CheckoutModalViewProps) {
               plan={p.form.plan}
               extra={p.form.extraChannels ?? 0}
               groupsAddon={p.form.groupsAddon}
+              showHint={p.form.extraTouched === true}
+              excludePlan={change?.currentPlan}
               onChange={(extraChannels) => p.onChange({ extraChannels, extraTouched: true })}
             />
           )}
@@ -477,8 +481,7 @@ export function CheckoutModalView(p: CheckoutModalViewProps) {
             <p className="text-caption text-text-muted">{PAYMENT_NOTE}</p>
           )}
           <p className="text-caption text-text-muted">
-            {change ? "A diferença é proporcional aos dias que faltam no ciclo. " : "Ao continuar, você aceita os "}
-            {change ? "Veja os " : ""}
+            {change ? (chargesToday ? "A diferença é proporcional aos dias que faltam no ciclo. Veja os " : "Veja os ") : "Ao continuar, você aceita os "}
             <a
               href={change ? "/termos#troca-de-plano" : "/termos"}
               target="_blank"

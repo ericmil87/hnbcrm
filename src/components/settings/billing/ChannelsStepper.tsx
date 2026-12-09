@@ -16,17 +16,21 @@ export interface ChannelsStepperProps {
   disabled?: boolean;
   /** Piso do stepper (ex.: troca de plano não reduz abaixo do que já está em uso). */
   min?: number;
+  /** Dica de plano mais barato: só depois que a pessoa mexeu nos canais. */
+  showHint?: boolean;
+  /** Plano atual da assinatura: nunca é o alvo da dica. */
+  excludePlan?: PlanKey;
 }
 
 const stepButton =
   "inline-flex h-11 w-11 items-center justify-center rounded-full border border-border bg-surface-raised text-text-primary hover:bg-surface-overlay disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500";
 
 /** Canais (números de WhatsApp, Instagram ou Messenger): do incluído do plano até incluído + máximo de extras. */
-export function ChannelsStepper({ plan, extra, onChange, groupsAddon = false, disabled = false, min = 0 }: ChannelsStepperProps) {
+export function ChannelsStepper({ plan, extra, onChange, groupsAddon = false, disabled = false, min = 0, showHint = false, excludePlan }: ChannelsStepperProps) {
   const { included, maxExtra } = channelStepperBounds(plan);
   const value = clampExtraChannels(plan, extra);
   const total = included + value;
-  const hint = cheaperPlanHint(plan, value, groupsAddon);
+  const hint = showHint ? cheaperPlanHint(plan, value, groupsAddon, excludePlan) : null;
   return (
     <div role="group" aria-labelledby="channels-stepper-label" className="space-y-2">
       <p id="channels-stepper-label" className="text-sm font-medium text-text-secondary">
