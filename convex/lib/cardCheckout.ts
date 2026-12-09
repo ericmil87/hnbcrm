@@ -22,7 +22,7 @@ import {
   type AsaasCustomerData,
 } from "./asaasApi";
 import { ConvexError } from "convex/values";
-import { PAYMENT_BEING_PROCESSED, assertPreviousNotPaid, checkoutErrorFor } from "./asaasCheckout";
+import { PAYMENT_BEING_PROCESSED, assertPreviousNotPaid, checkoutErrorFor, logAsaasFailure } from "./asaasCheckout";
 import { appUrl } from "./appUrl";
 import { onlyDigits } from "./brDocument";
 import {
@@ -108,6 +108,11 @@ export async function checkoutCustomerData(input: {
   });
 }
 
+/** Recusa de validação do Asaas (400/422): nada foi criado, dá para tentar sem o pré-preenchimento. */
+export function isPrefillRefusal(e: unknown): boolean {
+  return e instanceof AsaasError && (e.status === 400 || e.status === 422);
+}
+
 export type CardCheckoutInput = {
   organizationId: Id<"organizations">;
   plan: PlanKey;
@@ -145,10 +150,9 @@ export async function runAsaasCardCheckout(ctx: ActionCtx, input: CardCheckoutIn
   const nonce = newCheckoutNonce();
   const base = `${appUrl()}/app/configuracoes?secao=billing&checkout=`;
   const customerData = await checkoutCustomerData(input);
-  let created: { id: string; link: string };
-  try {
-    created = await createRecurringCheckout({
-      ...(customerData ? { customerData } : {}),
+  const attempt = (withPrefill: boolean) =>
+    createRecurringCheckout({
+      ...(withPrefill && customerData ? { customerData } : {}),
       value: input.chargeBrl,
       cycle: input.cycle === "yearly" ? "YEARLY" : "MONTHLY",
       nextDueDate: input.nextDueDate,
@@ -159,8 +163,19 @@ export async function runAsaasCardCheckout(ctx: ActionCtx, input: CardCheckoutIn
       expiredUrl: `${base}expirado`,
       minutesToExpire: CHECKOUT_MINUTES_TO_EXPIRE,
     });
+  let created: { id: string; link: string };
+  try {
+    created = await attempt(true);
   } catch (e) {
-    throw checkoutErrorFor(e);
+    // D-C (09/12): o pré-preenchimento nunca derruba a venda. 400/422 = nada foi criado; tenta UMA vez sem
+    // os dados do pagador (a página pede). O log diz quais campos o Asaas recusou (só os nomes).
+    if (!customerData || !isPrefillRefusal(e)) throw checkoutErrorFor(e);
+    logAsaasFailure(e, "; nova tentativa sem os dados do pagador");
+    try {
+      created = await attempt(false);
+    } catch (e2) {
+      throw checkoutErrorFor(e2);
+    }
   }
   try {
     await ctx.runMutation(internal.billingAsaas.internalSaveCardCheckout, {

@@ -48,31 +48,43 @@ export const CHECKOUT_UNAVAILABLE =
 // Mora na porta da trava (que não pode importar este arquivo): "em processamento" não solta a trava.
 export { PAYMENT_BEING_PROCESSED } from "./checkoutLock";
 export const CHECKOUT_BAD_DATA = "Confira os dados de cobrança (documento e e-mail) e tente de novo.";
-/** 400/422 que não aponta documento nem e-mail (E2E 09/12: "documento e e-mail" mandava conferir o que estava certo). */
-export const CHECKOUT_BAD_REQUEST = "Não conseguimos abrir o pagamento com esses dados. Confira e tente de novo.";
+/**
+ * 400/422 que não aponta documento nem e-mail (E2E 09/12: "documento e e-mail" mandava conferir o que estava
+ * certo). Não pede para conferir dados: o cliente não tem o que corrigir.
+ */
+export const CHECKOUT_BAD_REQUEST = "Não conseguimos abrir o pagamento agora. Tente de novo em instantes; se continuar, fale com a gente.";
 
 /** Código do Asaas que aponta claramente documento ou e-mail (ex.: `invalid_cpfCnpj`, `invalid_email`). */
 export function isDocumentOrEmailCode(code: string): boolean {
   return /cpf|cnpj|email/i.test(code);
 }
 
+/** O 4xx recusou documento ou e-mail (pelo código ou pelo campo extraído da descrição). */
+export function pointsToDocumentOrEmail(e: AsaasError): boolean {
+  return e.codes.some(isDocumentOrEmailCode) || e.fields.includes("cpfCnpj") || e.fields.includes("email");
+}
+
 /**
- * Erro do Asaas -> mensagem PT-BR segura (sem corpo, sem dados do cliente). Antes de converter, loga a
- * causa para o operador (E2E 08/12: um `POST /checkouts` falhou e só a mensagem genérica ficou): a
- * mensagem do `AsaasError` é montada no adaptador só com método, 1º segmento do caminho e status
- * (nunca corpo, link, documento, e-mail ou id), mais os `errors[].code` do 4xx (só o código, nunca
- * `description`); erro inesperado loga só o nome.
+ * Loga a causa de uma falha do Asaas para o operador: a mensagem do `AsaasError` (método, 1º segmento do
+ * caminho e status, montada no adaptador), os `errors[].code` e os NOMES dos campos recusados (lista fixa,
+ * `AsaasError.fields`). Nunca corpo, `description`, link, documento, e-mail ou id. Erro inesperado: só o nome.
  */
-export function checkoutErrorFor(e: unknown): ConvexError<string> {
-  if (e instanceof ConvexError) return e as ConvexError<string>;
+export function logAsaasFailure(e: unknown, suffix = ""): void {
   if (e instanceof AsaasError) {
     const codes = e.codes.length > 0 ? ` códigos: ${e.codes.join(",")}` : "";
-    console.error(`[billing] checkout: ${e.message} (status ${e.status === 0 ? "sem resposta" : e.status})${codes}`);
+    const fields = e.fields.length > 0 ? ` campos: ${e.fields.join(",")}` : "";
+    console.error(`[billing] checkout: ${e.message} (status ${e.status === 0 ? "sem resposta" : e.status})${codes}${fields}${suffix}`);
   } else {
-    console.error(`[billing] checkout: erro inesperado (${e instanceof Error ? e.name : typeof e})`);
+    console.error(`[billing] checkout: erro inesperado (${e instanceof Error ? e.name : typeof e})${suffix}`);
   }
+}
+
+/** Erro do Asaas -> mensagem PT-BR segura (sem corpo, sem dados do cliente). Loga antes (`logAsaasFailure`). */
+export function checkoutErrorFor(e: unknown): ConvexError<string> {
+  if (e instanceof ConvexError) return e as ConvexError<string>;
+  logAsaasFailure(e);
   if (e instanceof AsaasError && (e.status === 400 || e.status === 422)) {
-    return new ConvexError(e.codes.some(isDocumentOrEmailCode) ? CHECKOUT_BAD_DATA : CHECKOUT_BAD_REQUEST);
+    return new ConvexError(pointsToDocumentOrEmail(e) ? CHECKOUT_BAD_DATA : CHECKOUT_BAD_REQUEST);
   }
   // Rede/tempo esgotado: o Asaas pode ter criado. A trava de 60 s fica (`withCheckoutLock`).
   const out = new ConvexError(CHECKOUT_UNAVAILABLE);

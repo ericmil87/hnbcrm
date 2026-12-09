@@ -40,12 +40,51 @@ export class AsaasError extends Error {
   readonly status: number;
   /** `errors[].code` da resposta 4xx (só o código, nunca `description` nem corpo; saneado, até 5). */
   readonly codes: readonly string[];
-  constructor(message: string, status: number, codes: readonly string[] = []) {
+  /**
+   * Campos recusados no 4xx, extraídos da `description` SÓ por uma lista fixa de nomes
+   * (`ASAAS_ERROR_FIELDS`): o texto da `description` nunca sai daqui (E2E 09/12: o código
+   * `invalid_object` é genérico e o campo só aparece no texto).
+   */
+  readonly fields: readonly AsaasErrorField[];
+  constructor(message: string, status: number, codes: readonly string[] = [], fields: readonly AsaasErrorField[] = []) {
     super(message);
     this.name = "AsaasError";
     this.status = status;
     this.codes = codes;
+    this.fields = fields;
   }
+}
+
+/** Nomes de campo que podem ir a log (D-F do plano de 09/12). Nada fora desta lista sai da `description`. */
+export const ASAAS_ERROR_FIELDS = [
+  "phone", "address", "addressNumber", "postalCode", "province", "city", "cpfCnpj", "email", "name", "value", "nextDueDate", "items",
+] as const;
+export type AsaasErrorField = (typeof ASAAS_ERROR_FIELDS)[number];
+
+/** Grafias em português que apontam um campo da lista (a `description` do Asaas mistura as duas). */
+const FIELD_ALIASES: ReadonlyArray<[RegExp, AsaasErrorField]> = [
+  [/(^|[^A-Za-z0-9])(CPF|CNPJ)([^A-Za-z0-9]|$)/i, "cpfCnpj"],
+  [/(^|[^A-Za-z0-9])e-mail([^A-Za-z0-9]|$)/i, "email"],
+];
+
+/**
+ * Só os NOMES de campo (lista fixa) citados nas `errors[].description` de um 4xx. Devolve nomes da lista,
+ * nunca trecho do texto: valor, documento ou e-mail que o Asaas ecoe na descrição não sai daqui.
+ */
+export function asaasErrorFields(body: unknown): AsaasErrorField[] {
+  const errors = (body as { errors?: unknown } | null)?.errors;
+  if (!Array.isArray(errors)) return [];
+  const out = new Set<AsaasErrorField>();
+  for (const e of errors.slice(0, 20)) {
+    const d = (e as { description?: unknown } | null)?.description;
+    if (typeof d !== "string") continue;
+    const text = d.slice(0, 500);
+    for (const f of ASAAS_ERROR_FIELDS) {
+      if (new RegExp(`(^|[^A-Za-z0-9])${f}([^A-Za-z0-9]|$)`).test(text)) out.add(f);
+    }
+    for (const [re, f] of FIELD_ALIASES) if (re.test(text)) out.add(f);
+  }
+  return ASAAS_ERROR_FIELDS.filter((f) => out.has(f));
 }
 
 /** Só os `errors[].code` de um corpo de erro do Asaas: forma de identificador, sem dado do cliente. */
@@ -95,14 +134,17 @@ async function call<T>(
   }
   if (!res.ok) {
     let codes: string[] = [];
+    let fields: AsaasErrorField[] = [];
     if (res.status >= 400 && res.status < 500) {
       try {
-        codes = asaasErrorCodes(await res.json());
+        const body = await res.json();
+        codes = asaasErrorCodes(body);
+        fields = asaasErrorFields(body);
       } catch {
         codes = [];
       }
     }
-    throw new AsaasError(`Asaas ${label}: HTTP ${res.status}`, res.status, codes);
+    throw new AsaasError(`Asaas ${label}: HTTP ${res.status}`, res.status, codes, fields);
   }
   if (res.status === 204) return undefined as T;
   try {

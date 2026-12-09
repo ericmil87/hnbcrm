@@ -262,7 +262,7 @@ describe("flag orgs:<id> e on", () => {
     asaas.failCodes.set("POST /checkouts", ["invalid_object"]);
     const spy = vi.spyOn(console, "error").mockImplementation(() => {});
     try {
-      await expect(start(s, { method: "card" })).rejects.toThrow("Não conseguimos abrir o pagamento com esses dados. Confira e tente de novo.");
+      await expect(start(s, { method: "card" })).rejects.toThrow("Não conseguimos abrir o pagamento agora. Tente de novo em instantes; se continuar, fale com a gente.");
       const logged = spy.mock.calls.map((c) => c.map(String).join(" ")).join("\n");
       expect(logged).toContain("[billing] checkout: Asaas POST /checkouts: HTTP 400 (status 400) códigos: invalid_object");
       // `description` (e qualquer corpo) nunca vai a log.

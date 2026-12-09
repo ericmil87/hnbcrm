@@ -40,6 +40,8 @@ function stubAsaas() {
       const fail = failOn?.(call);
       // -1 = falha de rede/tempo esgotado (resultado desconhecido).
       if (fail === -1) throw new TypeError("fetch failed");
+      // 4001 = 400 com código genérico e o campo só na descrição (forma real do Asaas, sonda 09/12).
+      if (fail === 4001) return new Response(JSON.stringify({ errors: [{ code: "invalid_object", description: "O CPF/CNPJ 11222333000181 informado é inválido." }] }), { status: 400 });
       if (fail) return new Response(fail === 400 ? JSON.stringify({ errors: [{ code: "invalid_cpfCnpj", description: "detalhe-sensivel-falso" }] }) : "{}", { status: fail });
       const path = new URL(url).pathname.replace("/v3", "");
       let out: unknown = {};
@@ -326,6 +328,21 @@ describe("robustez", () => {
     const s = await seed();
     await expect(checkout(s)).rejects.toThrow(/Confira os dados de cobrança/);
     expect((await subOf(s.organizationId))?.providerSubscriptionId).toBeUndefined();
+  });
+
+  test("CPF recusado com código genérico (invalid_object): volta a dizer \"documento e e-mail\" e o log só traz o nome do campo (T2)", async () => {
+    failOn = (c) => (c.method === "POST" && c.url.endsWith("/customers") ? 4001 : null);
+    const s = await seed();
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      await expect(checkout(s)).rejects.toThrow(/Confira os dados de cobrança \(documento e e-mail\)/);
+      const logged = spy.mock.calls.map((c) => c.map(String).join(" ")).join("\n");
+      expect(logged).toContain("campos: cpfCnpj");
+      expect(logged).not.toContain("11222333000181");
+      expect(logged).not.toContain("informado é inválido");
+    } finally {
+      spy.mockRestore();
+    }
   });
 
   test("Asaas fora do ar (500): mensagem genérica, sem vazar detalhe", async () => {
