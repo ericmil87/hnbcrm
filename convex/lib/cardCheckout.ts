@@ -22,6 +22,7 @@ import {
 } from "./asaasApi";
 import { ConvexError } from "convex/values";
 import { PAYMENT_BEING_PROCESSED, assertPreviousNotPaid, checkoutErrorFor, logAsaasFailure } from "./asaasCheckout";
+import { keepCheckoutLock } from "./checkoutLock";
 import { appUrl } from "./appUrl";
 import { onlyDigits } from "./brDocument";
 import {
@@ -240,13 +241,16 @@ export async function runAsaasCardCheckout(ctx: ActionCtx, input: CardCheckoutIn
       ...(input.canceledPendingUpgradeId ? { canceledPendingUpgradeId: input.canceledPendingUpgradeId } : {}),
     });
   } catch (e) {
-    // Checkout criado mas não gravado: ninguém conseguiria vinculá-lo. Cancela (melhor esforço).
+    // Checkout criado mas não gravado: ninguém conseguiria vinculá-lo. Cancela (melhor esforço); se nem isso
+    // deu, o checkout segue aberto no Asaas e a trava de 60 s fica.
+    let cleanupFailed = false;
     try {
       await cancelCheckout(created.id);
     } catch {
-      // segue
+      cleanupFailed = true;
     }
-    throw checkoutErrorFor(e);
+    const err = checkoutErrorFor(e);
+    throw cleanupFailed ? keepCheckoutLock(err) : err;
   }
   // Checkout anterior ainda aberto (o pendente foi substituído): cancela para não ser pago (melhor esforço).
   const previousCheckoutId = input.previousPending?.checkoutId;

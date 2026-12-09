@@ -475,6 +475,21 @@ describe("downgrade com cartão", () => {
     asaas.fail.set(`PUT /subscriptions/${s.old.id}`, 400);
     await expect(as(s).action(api.billing.changePlan, { organizationId: s.organizationId, plan: "essencial", cycle: "monthly" })).rejects.toThrow(/assinatura no cartão, fale com a gente/);
     expect((await subOf(s.organizationId))?.scheduledChange).toBeUndefined();
+    // 400 prova que nada mudou: a trava sai e dá para tentar de novo na hora.
+    expect((await subOf(s.organizationId))?.checkoutStartedAt).toBeUndefined();
+  });
+
+  test("PUT respondeu 2xx ilegível (pode ter valido): não diz 'fale com a gente'; mensagem genérica e a trava fica", async () => {
+    const s = await seedPaying({ plan: "profissional", sub: { chargeCents: 49_700, basePriceCents: 49_700 } });
+    asaas.badJson.add(`PUT /subscriptions/${s.old.id}`);
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      await expect(as(s).action(api.billing.changePlan, { organizationId: s.organizationId, plan: "essencial", cycle: "monthly" })).rejects.toThrow(/Não foi possível iniciar a cobrança agora/);
+    } finally {
+      spy.mockRestore();
+    }
+    expect((await subOf(s.organizationId))?.checkoutStartedAt).toBe(NOW);
+    await expect(as(s).action(api.billing.changePlan, { organizationId: s.organizationId, plan: "essencial", cycle: "monthly" })).rejects.toThrow(/Já estamos criando/);
   });
 });
 

@@ -119,6 +119,19 @@ describe("lookupPostalCode (busca de CEP no servidor)", () => {
     expect((await lookup(s, "01001000")).status).toBe("found");
   });
 
+  test("flag do cartão desligada para a org ou Asaas desligado: unavailable sem chamar o ViaCEP", async () => {
+    const s = await seed();
+    vi.stubEnv("BILLING_CARD_CHECKOUT", "orgs:outra-org");
+    expect(await lookup(s, "01001000")).toEqual({ status: "unavailable" });
+    vi.stubEnv("BILLING_CARD_CHECKOUT", "on");
+    vi.stubEnv("ASAAS_API_KEY", "");
+    expect(await lookup(s, "01001000")).toEqual({ status: "unavailable" });
+    expect(asaas.cepCalls).toEqual([]);
+    vi.stubEnv("ASAAS_API_KEY", "$aact_test_fake");
+    vi.stubEnv("BILLING_CARD_CHECKOUT", `orgs:${s.organizationId}`);
+    expect((await lookup(s, "01001000")).status).toBe("found");
+  });
+
   test("VIP (legacy + quiet): nenhuma chamada externa", async () => {
     const s = await seed({ status: "legacy", quiet: true, updatedAt: NOW } as Billing);
     expect(await lookup(s, "01001000")).toEqual({ status: "unavailable" });

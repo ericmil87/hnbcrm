@@ -381,13 +381,44 @@ describe("trava de 60 s solta na falha (T1, E2E 09/12)", () => {
     expect((await subOf(s.organizationId))?.providerSubscriptionId).toBe("sub_1");
   });
 
-  test("500 do Asaas e recusa nossa depois do carimbo também soltam", async () => {
+  test("5xx do Asaas (um 504 pode ter criado a assinatura): a trava FICA os 60 s", async () => {
     const s = await seed();
     failOn = (c) => (c.method === "POST" && c.url.endsWith("/subscriptions") ? 500 : null);
     await expect(checkout(s)).rejects.toThrow(/Não foi possível iniciar a cobrança/);
+    expect((await subOf(s.organizationId))?.checkoutStartedAt).toBe(NOW);
+    failOn = null;
+    await expect(checkout(s)).rejects.toThrow(/Já estamos criando a sua assinatura/);
+    vi.setSystemTime(NOW + 61_000);
+    await checkout(s);
+  });
+
+  test("422 do Asaas (nada criado) solta: nova tentativa imediata funciona", async () => {
+    const s = await seed();
+    failOn = (c) => (c.method === "POST" && c.url.endsWith("/subscriptions") ? 422 : null);
+    await expect(checkout(s)).rejects.toThrow(/Não conseguimos abrir o pagamento agora/);
+    expect((await subOf(s.organizationId))?.checkoutStartedAt).toBeUndefined();
     failOn = null;
     await checkout(s);
-    expect((await subOf(s.organizationId))?.checkoutStartedAt).toBeUndefined();
+    expect((await subOf(s.organizationId))?.providerSubscriptionId).toBe("sub_1");
+  });
+
+  test("assinatura criada mas não gravada: cancelada = trava solta; cancelamento falhou = trava fica", async () => {
+    const loseRole = (s: Seed) => async (c: Call) => {
+      // Perdeu o papel de admin no meio do fluxo: a gravação recusa depois de o Asaas criar a assinatura.
+      if (c.method === "GET" && c.url.includes("/payments")) await t.run((ctx) => ctx.db.patch(s.admin.memberId, { role: "agent" }));
+    };
+    const ok = await seed();
+    hook = loseRole(ok);
+    await expect(checkout(ok)).rejects.toThrow();
+    expect(calls.some((c) => c.method === "DELETE" && c.url.endsWith("/subscriptions/sub_1"))).toBe(true);
+    expect((await subOf(ok.organizationId))?.checkoutStartedAt).toBeUndefined();
+
+    stubAsaas();
+    const bad = await seed();
+    hook = loseRole(bad);
+    failOn = (c) => (c.method === "DELETE" ? 500 : null);
+    await expect(checkout(bad)).rejects.toThrow();
+    expect((await subOf(bad.organizationId))?.checkoutStartedAt).toBe(NOW);
   });
 
   test("duas chamadas simultâneas: a 2ª continua recusada", async () => {

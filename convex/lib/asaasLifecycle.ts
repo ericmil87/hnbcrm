@@ -170,14 +170,17 @@ export async function runUpgrade(
     });
     return { invoiceUrl: first?.invoiceUrl ?? null };
   } catch (e) {
+    // Limpeza falhou: sobrou assinatura no Asaas; a trava de 60 s fica (um novo clique criaria outra).
+    let cleanupFailed = false;
     if (createdId) {
       try {
         await cancelSubscription(createdId);
       } catch {
-        // melhor esforço
+        cleanupFailed = true;
       }
     }
-    throw checkoutErrorFor(e);
+    const err = checkoutErrorFor(e);
+    throw cleanupFailed ? keepCheckoutLock(err) : err;
   }
 }
 
@@ -214,7 +217,8 @@ export async function runDowngrade(
     });
   } catch (e) {
     // Recusado pelo Asaas (ex.: tokenização desligada): nada foi gravado. Cartão = "fale com a gente".
-    if (info.paymentMethod === "card" && !(e instanceof AsaasError && e.status === 0)) throw new ConvexError(CARD_CHANGE_REFUSAL);
+    // Sem resposta, 5xx ou 2xx ilegível: o PUT pode ter valido; mensagem genérica e a trava fica.
+    if (info.paymentMethod === "card" && !isOutcomeUnknown(e)) throw new ConvexError(CARD_CHANGE_REFUSAL);
     throw checkoutErrorFor(e);
   }
   try {
@@ -345,14 +349,17 @@ export async function runReactivate(
         : {}),
     });
   } catch (e) {
+    // Limpeza falhou: sobrou assinatura no Asaas; a trava de 60 s fica (um novo clique criaria outra).
+    let cleanupFailed = false;
     if (createdId) {
       try {
         await cancelSubscription(createdId);
       } catch {
-        // melhor esforço
+        cleanupFailed = true;
       }
     }
-    throw checkoutErrorFor(e);
+    const err = checkoutErrorFor(e);
+    throw cleanupFailed ? keepCheckoutLock(err) : err;
   }
 }
 

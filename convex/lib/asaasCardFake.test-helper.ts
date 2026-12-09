@@ -78,6 +78,8 @@ export class FakeAsaas {
   ]);
   cepDown = false;
   cepCalls: string[] = [];
+  /** Rotas que respondem 200 com corpo ilegível (o Asaas pode ter aplicado): resultado desconhecido. */
+  badJson = new Set<string>();
   /** Rotas que dão falha de rede/tempo esgotado (`fetch` lança): resultado desconhecido. */
   networkFail = new Set<string>();
   /** Gancho antes da resposta (ex.: tirar a permissão no meio do fluxo). */
@@ -105,6 +107,7 @@ export class FakeAsaas {
         await this.onCall?.(call);
         const key = `${method} ${path.replace(/\/[^/]+$/, "/:id")}`;
         if (this.networkFail.has(`${method} ${path}`) || this.networkFail.has(key)) throw new TypeError("fetch failed");
+        if (this.badJson.has(`${method} ${path}`) || this.badJson.has(key)) return new Response("<html>ok</html>", { status: 200 });
         const cond = this.failIf?.(call);
         if (cond) {
           const descriptions = cond.descriptions ?? [];

@@ -350,6 +350,23 @@ describe("trava de 60 s no cartão (T1)", () => {
     expect(out.checkoutUrl).toContain("/c/");
   });
 
+  test("checkout criado e não gravado: cancelado = trava solta; cancelamento falhou = trava fica", async () => {
+    vi.stubEnv("BILLING_CARD_CHECKOUT", "on");
+    const loseRole = (s: Seed) => async (c: { method: string; path: string }) => {
+      if (c.method === "POST" && c.path === "/checkouts") await t.run((ctx) => ctx.db.patch(s.memberId, { role: "agent" }));
+    };
+    const ok = await seed(trial());
+    asaas.onCall = loseRole(ok);
+    await expect(start(ok, { method: "card" })).rejects.toThrow();
+    expect((await subOf(ok.organizationId))?.checkoutStartedAt).toBeUndefined();
+
+    const bad = await seed(trial());
+    asaas.onCall = loseRole(bad);
+    asaas.failIf = (c) => (c.method === "POST" && c.path.endsWith("/cancel") ? { status: 500 } : null);
+    await expect(start(bad, { method: "card" })).rejects.toThrow();
+    expect((await subOf(bad.organizationId))?.checkoutStartedAt).toBe(NOW);
+  });
+
   test("tempo esgotado no POST /checkouts: a trava fica 60 s", async () => {
     vi.stubEnv("BILLING_CARD_CHECKOUT", "on");
     const s = await seed(trial());

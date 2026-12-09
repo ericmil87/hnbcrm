@@ -191,13 +191,16 @@ export async function runAsaasCheckout(
     };
   } catch (e) {
     // Assinatura criada mas não gravada: remove para não sobrar cobrança órfã.
+    // Limpeza falhou: sobrou assinatura no Asaas; a trava de 60 s fica (um novo clique criaria outra).
+    let cleanupFailed = false;
     if (createdSubscriptionId) {
       try {
         await cancelSubscription(createdSubscriptionId);
       } catch {
-        // melhor esforço
+        cleanupFailed = true;
       }
     }
-    throw checkoutErrorFor(e);
+    const err = checkoutErrorFor(e);
+    throw cleanupFailed ? keepCheckoutLock(err) : err;
   }
 }

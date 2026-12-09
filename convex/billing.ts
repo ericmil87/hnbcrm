@@ -758,6 +758,8 @@ export const lookupPostalCode = action({
     const gate: { allowed: boolean; reason?: "quiet" | "rate_limited" } = await ctx.runMutation(internal.billingAsaas.internalBeginCepLookup, {
       organizationId: args.organizationId,
     });
+    // Endereço só serve ao cartão: Asaas desligado ou flag do cartão desligada para a org = sem chamada externa.
+    if (!isAsaasEnabled() || !isCardCheckoutEnabled(args.organizationId)) return { status: "unavailable" };
     const cep = normalizeCep(args.postalCode);
     if (!cep) return { status: "invalid" };
     // VIP/`quiet`: sem chamada externa (o cartão não é oferecido a ela).
