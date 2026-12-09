@@ -217,7 +217,7 @@ describe("CheckoutModalView com cartão", () => {
     expect(screen.getByText(/Você paga hoje R\$\s*497 e o plano começa agora\. O teste grátis termina quando o pagamento for confirmado\./)).toBeTruthy();
     expect(screen.queryByText(/fim do teste/)).toBeNull();
     expect(screen.queryByText(/Remova o cartão antes/)).toBeNull();
-    expect(screen.getByRole("button", { name: "Ir para o pagamento no cartão" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Pagar no cartão" })).toBeTruthy();
     expect(screen.queryByRole("radio", { name: /Pix ou boleto/ })).toBeNull();
   });
 
@@ -230,10 +230,10 @@ describe("CheckoutModalView com cartão", () => {
     rerender(<CheckoutModalView {...cardProps({ form: invoiceForm, onChange })} />);
     expect(screen.getByText("Pix ou boleto no mensal")).toBeTruthy();
     expect(screen.getByText("Pix ou boleto no mensal").closest('[role="status"]')).toBeNull();
-    const submit = screen.getByRole("button", { name: "Ir para o pagamento por Pix ou boleto" }) as HTMLButtonElement;
+    const submit = screen.getByRole("button", { name: "Gerar fatura" }) as HTMLButtonElement;
     expect(submit.disabled).toBe(true);
     rerender(<CheckoutModalView {...cardProps({ form: { ...invoiceForm, manualPaymentAck: true }, onChange })} />);
-    expect((screen.getByRole("button", { name: "Ir para o pagamento por Pix ou boleto" }) as HTMLButtonElement).disabled).toBe(false);
+    expect((screen.getByRole("button", { name: "Gerar fatura" }) as HTMLButtonElement).disabled).toBe(false);
     fireEvent.click(screen.getByRole("button", { name: "Voltar ao cartão" }));
     expect(onChange).toHaveBeenCalledWith({ method: "card", manualPaymentAck: false });
   });
@@ -319,5 +319,22 @@ describe("CheckoutModalView: upgrade justo, canais e celular (atrás de props)",
     expect(screen.getByRole("alert").textContent).toMatch(/O cartão recusou a cobrança de R\$\s*150,00/);
     fireEvent.click(screen.getByRole("button", { name: "Trocar cartão" }));
     expect(onChangeCard).toHaveBeenCalled();
+  });
+
+  it("link dos Termos de uso em nova aba, com a frase da cobrança", () => {
+    const { rerender } = render(<CheckoutModalView {...props()} />);
+    const a = screen.getByRole("link", { name: "Termos de uso" });
+    expect(a.getAttribute("target")).toBe("_blank");
+    expect(a.getAttribute("href")).toBe("/termos");
+    rerender(<CheckoutModalView {...props({ change: { ...change, selectedKind: "upgrade" as const }, form: { ...form, plan: "profissional" } })} />);
+    expect(screen.getByRole("link", { name: "Termos de uso" }).getAttribute("href")).toBe("/termos#troca-de-plano");
+    expect(screen.getByText(/proporcional aos dias que faltam no ciclo/)).toBeTruthy();
+  });
+
+  it("trocar o plano preserva o total de canais", () => {
+    const onChange = vi.fn();
+    render(<CheckoutModalView {...props({ features: { channelsStepper: true }, form: { ...form, plan: "essencial", extraChannels: 2 }, onChange })} />);
+    fireEvent.click(screen.getByRole("radio", { name: /Escala/ }));
+    expect(onChange).toHaveBeenCalledWith({ plan: "escala", extraChannels: 0 });
   });
 });

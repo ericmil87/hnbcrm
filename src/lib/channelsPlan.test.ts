@@ -7,6 +7,7 @@ import {
   extraChannelsCostText,
   UNCAPPED_EXTRA_STEPPER_MAX,
 } from "./channelsPlan";
+import { extrasPreservingTotal } from "./channelsPlan";
 import { channelLimitReached } from "./channelLimit";
 
 describe("canais no checkout", () => {
@@ -39,6 +40,14 @@ describe("canais no checkout", () => {
     const hint = cheaperPlanHint("escala", 0, false);
     expect(hint?.plan).toBe("profissional");
     expect(hint?.text).toBe("O plano Profissional comporta 6 canais por R$ 734/mês, R$ 263 a menos.");
+  });
+  it("trocar de plano preserva o total de canais (nos limites do plano novo)", () => {
+    expect(extrasPreservingTotal("essencial", 2, "profissional")).toBe(0); // 3 canais = incluído do Profissional
+    expect(extrasPreservingTotal("essencial", 2, "escala")).toBe(0);
+    expect(extrasPreservingTotal("profissional", 3, "essencial")).toBe(2); // 6 -> teto 3 canais
+    expect(extrasPreservingTotal("profissional", 3, "escala")).toBe(0);
+    expect(extrasPreservingTotal("escala", 4, "profissional")).toBe(3); // 10 -> teto 6
+    expect(extrasPreservingTotal("essencial", 0, "profissional")).toBe(0);
   });
   it("limite de canais atingido", () => {
     expect(channelLimitReached(1, 1)).toBe(true);

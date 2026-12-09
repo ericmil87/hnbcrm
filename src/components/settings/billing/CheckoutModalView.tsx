@@ -5,6 +5,7 @@ import { CreditCard, ExternalLink, Info, QrCode } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
+import { extrasPreservingTotal } from "@/lib/channelsPlan";
 import { ChannelsStepper } from "./ChannelsStepper";
 import { Modal } from "@/components/ui/Modal";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
@@ -191,7 +192,12 @@ export function CheckoutModalView(p: CheckoutModalViewProps) {
                       value={k}
                       checked={selected}
                       disabled={isCurrent}
-                      onChange={() => p.onChange({ plan: k as CheckoutPlan })}
+                      onChange={() =>
+                        p.onChange({
+                          plan: k as CheckoutPlan,
+                          ...(stepper ? { extraChannels: extrasPreservingTotal(p.form.plan, p.form.extraChannels ?? 0, k) } : {}),
+                        })
+                      }
                       className="h-4 w-4 accent-brand-600"
                     />
                     <span className="text-sm font-medium text-text-primary">{PLANS[k].label}</span>
@@ -380,7 +386,8 @@ export function CheckoutModalView(p: CheckoutModalViewProps) {
                 <strong>{brl(p.summary.chargeBrl)}</strong>
               </p>
               {p.summaryLines.length > 0 && (
-                <ul className="mb-1 mt-1 space-y-0.5 text-caption text-text-muted tabular-nums">
+                <ul className="mb-1 mt-1 space-y-0.5 text-caption text-text-muted tabular-nums" aria-label={p.form.cycle === "yearly" ? "Composição por mês (equivalente mensal)" : "Composição por mês"}>
+                  {p.form.cycle === "yearly" && <li className="list-none text-text-secondary">Composição, equivalente por mês:</li>}
                   {p.summaryLines.map((l) => (
                     <li key={l.id} className="flex items-center justify-between gap-3">
                       <span>{l.label}</span>
@@ -452,11 +459,24 @@ export function CheckoutModalView(p: CheckoutModalViewProps) {
           ) : (
             <p className="text-caption text-text-muted">{PAYMENT_NOTE}</p>
           )}
+          <p className="text-caption text-text-muted">
+            {change ? "A diferença é proporcional aos dias que faltam no ciclo. " : "Ao continuar, você aceita os "}
+            {change ? "Veja os " : ""}
+            <a
+              href={change ? "/termos#troca-de-plano" : "/termos"}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex min-h-11 items-center text-brand-400 underline underline-offset-2 coarse:min-h-11"
+            >
+              Termos de uso
+            </a>
+            .
+          </p>
           <div className="flex gap-3">
-            <Button type="button" variant="secondary" className="flex-1" onClick={p.onClose}>
+            <Button type="button" variant="secondary" className="min-h-11 flex-1" onClick={p.onClose}>
               Cancelar
             </Button>
-            <Button type="submit" className="flex-1" loading={p.submitting} disabled={p.refusal !== null || p.summaryLoading || selectedKind === "same" || (cardUi && !cardUiCanSubmit(p.form))}>
+            <Button type="submit" className="min-h-11 flex-1" loading={p.submitting} disabled={p.refusal !== null || p.summaryLoading || selectedKind === "same" || (cardUi && !cardUiCanSubmit(p.form))}>
               {change ? (change.quote ? quoteConfirmLabel(change.quote) : selectedKind === "upgrade" ? "Confirmar e ir para o pagamento" : "Confirmar troca") : cardUi ? submitLabel(p.form) : "Ir para o pagamento"}
             </Button>
           </div>

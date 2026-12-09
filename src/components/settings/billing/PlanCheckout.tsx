@@ -303,6 +303,9 @@ export function PlanCheckout({ organizationId, mode, hasSubscription, planLabel,
             Adicionar canal
           </Button>
         )}
+        {mode === "trial" && !changeMode && (
+          <p className="text-caption text-text-muted">Trocar de plano e adicionar canais ficam disponíveis depois de assinar.</p>
+        )}
         {!canManage && <p className="text-caption text-text-muted">Peça a um administrador para assinar.</p>}
         {canManage && changeMode && methodChangePending && !canceling && <p className="text-caption text-text-muted">{METHOD_CHANGE_HINT}</p>}
         {canManage && changeMode && canceling && (

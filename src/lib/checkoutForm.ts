@@ -114,7 +114,7 @@ export function cardUiCanSubmit(form: Pick<CheckoutForm, "method" | "cycle" | "m
 }
 
 export function submitLabel(form: Pick<CheckoutForm, "method">): string {
-  return effectiveMethod(form) === "card" ? "Ir para o pagamento no cartão" : "Ir para o pagamento por Pix ou boleto";
+  return effectiveMethod(form) === "card" ? "Pagar no cartão" : "Gerar fatura";
 }
 
 /** "2026-12-14" -> "14/12/2026" (sem passar por Date: a data já é de Brasília). */

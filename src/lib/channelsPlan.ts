@@ -68,3 +68,9 @@ export function cheaperPlanHint(plan: PlanKey, extra: number, groupsAddon: boole
     text: `O plano ${PLANS[best.plan].label} comporta ${needed} canais por R$ ${best.price}/mês, ${diff === 0 ? "o mesmo valor" : `R$ ${diff} a menos`}.`,
   };
 }
+
+/** Troca de plano: preserva o TOTAL de canais escolhido, limitado ao que o plano novo comporta. */
+export function extrasPreservingTotal(fromPlan: PlanKey, fromExtra: number, toPlan: PlanKey): number {
+  const total = channelStepperBounds(fromPlan).included + Math.max(0, fromExtra);
+  return clampExtraChannels(toPlan, Math.max(0, total - channelStepperBounds(toPlan).included));
+}

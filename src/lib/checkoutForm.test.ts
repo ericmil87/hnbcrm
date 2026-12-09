@@ -233,8 +233,8 @@ describe("cartão recorrente: método, aceite e URLs", () => {
     expect(cardUiCanSubmit({ method: "card", cycle: "monthly" })).toBe(true);
   });
   it("rótulo do botão e data", () => {
-    expect(submitLabel({})).toBe("Ir para o pagamento no cartão");
-    expect(submitLabel({ method: "invoice" })).toBe("Ir para o pagamento por Pix ou boleto");
+    expect(submitLabel({})).toBe("Pagar no cartão");
+    expect(submitLabel({ method: "invoice" })).toBe("Gerar fatura");
     expect(formatChargeDay("2026-12-14")).toBe("14/12/2026");
     expect(formatChargeDay(null)).toBeNull();
     expect(formatChargeDay("14/12")).toBeNull();
