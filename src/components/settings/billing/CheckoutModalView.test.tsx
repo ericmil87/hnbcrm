@@ -337,4 +337,36 @@ describe("CheckoutModalView: upgrade justo, canais e celular (atrás de props)",
     fireEvent.click(screen.getByRole("radio", { name: /Escala/ }));
     expect(onChange).toHaveBeenCalledWith({ plan: "escala", extraChannels: 0 });
   });
+
+  const cardProps = (over: Partial<CheckoutModalViewProps> = {}) =>
+    props({ methods: { card: true, invoice: true }, firstChargeOn: "2026-12-14", inTrial: true, ...over });
+
+  it("endereço de cobrança: só no cartão, com CEP, número, complemento e a linha de uso", () => {
+    const onChange = vi.fn();
+    const lookup = { cep: "01310100", phase: "done" as const, result: { status: "found" as const, postalCode: "01310100", street: "Avenida Paulista", province: "Bela Vista", city: "São Paulo", state: "SP", cityCode: null } };
+    const addr = { postalCode: "01310-100", addressNumber: "", noNumber: false, complement: "", street: "", province: "" };
+    const { rerender } = render(<CheckoutModalView {...cardProps({ form: { ...form, address: addr }, addressLookup: lookup, onChange })} />);
+    expect(screen.getByText("Endereço de cobrança")).toBeTruthy();
+    expect(screen.getByText(/você só digita o cartão/)).toBeTruthy();
+    expect(screen.getByText("Avenida Paulista, Bela Vista — São Paulo/SP")).toBeTruthy();
+    expect(screen.queryByLabelText("Rua")).toBeNull();
+    fireEvent.change(screen.getByLabelText("CEP"), { target: { value: "20040020" } });
+    expect(onChange).toHaveBeenCalledWith({ address: { ...addr, postalCode: "20040-020" } });
+    fireEvent.click(screen.getByLabelText("Sem número"));
+    expect(onChange).toHaveBeenCalledWith({ address: { ...addr, noNumber: true, addressNumber: "" } });
+    rerender(<CheckoutModalView {...cardProps({ form: { ...form, method: "invoice" as const, manualPaymentAck: true, address: addr }, addressLookup: lookup })} />);
+    expect(screen.queryByText("Endereço de cobrança")).toBeNull();
+  });
+
+  it("endereço: rua e bairro abrem quando faltam; CEP inexistente dá erro no campo", () => {
+    const addr = { postalCode: "01310-100", addressNumber: "10", noNumber: false, complement: "", street: "", province: "" };
+    const partial = { cep: "01310100", phase: "done" as const, result: { status: "found" as const, postalCode: "01310100", street: null, province: null, city: "São Paulo", state: "SP", cityCode: null } };
+    const { rerender } = render(<CheckoutModalView {...cardProps({ form: { ...form, address: addr }, addressLookup: partial })} />);
+    expect(screen.getByLabelText("Rua")).toBeTruthy();
+    expect(screen.getByLabelText("Bairro")).toBeTruthy();
+    const missing = { cep: "01310100", phase: "done" as const, result: { status: "not_found" as const } };
+    rerender(<CheckoutModalView {...cardProps({ form: { ...form, address: addr }, addressLookup: missing })} />);
+    expect(screen.getByText(/Não encontramos esse CEP/)).toBeTruthy();
+    expect(screen.queryByLabelText("Rua")).toBeNull();
+  });
 });

@@ -5,7 +5,8 @@
 import { isValidCpfCnpj, onlyDigits } from "../../convex/lib/brDocument";
 import { hasEmailShape, normalizeEmail } from "../../convex/lib/emailAddress";
 import { priceCheckout, CHECKOUT_PLANS, type CheckoutCycle, type CheckoutPlan } from "../../convex/lib/checkoutPricing";
-import { phoneDigits } from "./billingPhone";
+import { phoneDigits, formatBrPhone } from "./billingPhone";
+import { addressFromPrefill, isEmptyAddress, toBillingAddressArgs, type AddressFields, type PrefillAddress } from "./billingAddress";
 import { ANNUAL_MONTHS_CHARGED } from "../../convex/lib/plans";
 import type { PriceLock } from "../../convex/lib/billingMath";
 
@@ -27,6 +28,8 @@ export interface CheckoutForm {
   extraChannels?: number;
   /** Celular (WhatsApp) dos dados de cobrança (máscara BR; obrigatório no cartão quando o campo está ligado). */
   phone?: string;
+  /** Endereço de cobrança (só no cartão; o servidor completa cidade, UF e código IBGE). */
+  address?: AddressFields;
 }
 
 export type CheckoutMethod = "card" | "invoice";
@@ -93,6 +96,7 @@ export function toCheckoutArgs(form: CheckoutForm, opts?: { cardUi?: boolean }) 
     ...base,
     ...withChannels,
     ...withPhone,
+    ...(method === "card" && form.address ? { billingAddress: toBillingAddressArgs(form.address) } : {}),
     method,
     ...(method === "invoice" && form.cycle === "monthly" ? { manualPaymentAck: form.manualPaymentAck === true } : {}),
   };
@@ -230,6 +234,10 @@ export interface CheckoutPrefill {
   billingName: string | null;
   billingEmail: string | null;
   document: string | null;
+  /** Celular salvo (só dígitos). */
+  billingPhone?: string | null;
+  /** Endereço de cobrança salvo. */
+  billingAddress?: PrefillAddress | null;
 }
 
 /** Pré-preenche só os campos vazios (o que o usuário já digitou fica); documento com máscara. */
@@ -240,6 +248,8 @@ export function applyPrefill(form: CheckoutForm, prefill: CheckoutPrefill | null
     billingName: form.billingName.trim() === "" ? (prefill.billingName ?? form.billingName) : form.billingName,
     document: onlyDigits(form.document) === "" && prefill.document ? formatCpfCnpj(prefill.document) : form.document,
     billingEmail: form.billingEmail.trim() === "" ? (prefill.billingEmail ?? form.billingEmail) : form.billingEmail,
+    phone: (form.phone ?? "").trim() === "" && prefill.billingPhone ? formatBrPhone(prefill.billingPhone) : form.phone,
+    address: isEmptyAddress(form.address) && prefill.billingAddress ? addressFromPrefill(prefill.billingAddress) : form.address,
   };
 }
 

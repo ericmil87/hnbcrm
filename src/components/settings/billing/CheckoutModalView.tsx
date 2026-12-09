@@ -6,6 +6,8 @@ import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { extrasPreservingTotal } from "@/lib/channelsPlan";
+import { EMPTY_ADDRESS, type AddressLookupState } from "@/lib/billingAddress";
+import { BillingAddressFields } from "./BillingAddressFields";
 import { ChannelsStepper } from "./ChannelsStepper";
 import { Modal } from "@/components/ui/Modal";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
@@ -96,6 +98,8 @@ export interface CheckoutModalViewProps {
   inTrial?: boolean;
   /** Depois de criada no cartão: página segura do Asaas (a aba pode não ter aberto). Nunca guardada. */
   checkoutUrl?: string | null;
+  /** Busca do CEP do endereço de cobrança (só no cartão). */
+  addressLookup?: AddressLookupState;
   /** Stepper de canais: só quando o servidor indica o fluxo novo (a flag do cartão para a org). */
   features?: { channelsStepper?: boolean };
 }
@@ -374,6 +378,14 @@ export function CheckoutModalView(p: CheckoutModalViewProps) {
                 value={p.form.phone ?? ""}
                 error={p.showErrors ? billingPhoneError(p.form.phone ?? "", cardUi && method === "card") : undefined}
                 onChange={(e) => p.onChange({ phone: formatBrPhone(e.target.value) })}
+              />
+            )}
+            {cardUi && method === "card" && (
+              <BillingAddressFields
+                value={p.form.address ?? EMPTY_ADDRESS}
+                onChange={(address) => p.onChange({ address })}
+                lookup={p.addressLookup ?? null}
+                showErrors={p.showErrors}
               />
             )}
           </div>

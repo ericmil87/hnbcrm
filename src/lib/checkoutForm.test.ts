@@ -154,6 +154,22 @@ describe("pré-preenchimento", () => {
     const f = applyPrefill(EMPTY_CHECKOUT_FORM, { billingName: "Acme", billingEmail: null, document: null });
     expect(f).toMatchObject({ billingName: "Acme", billingEmail: "", document: "" });
   });
+  it("celular e endereço salvos entram só nos campos vazios", () => {
+    const saved = { postalCode: "01310100", street: "Avenida Paulista", addressNumber: "1000", complement: "sala 3", province: "Bela Vista", city: "São Paulo", state: "SP" };
+    const f = applyPrefill(EMPTY_CHECKOUT_FORM, { ...prefill, billingPhone: "11912345678", billingAddress: saved });
+    expect(f.phone).toBe("(11) 91234-5678");
+    expect(f.address).toMatchObject({ postalCode: "01310-100", addressNumber: "1000", complement: "sala 3" });
+    const typed = applyPrefill({ ...EMPTY_CHECKOUT_FORM, phone: "(21) 98888-7777", address: { postalCode: "20000-000", addressNumber: "1", noNumber: false, complement: "", street: "", province: "" } }, { ...prefill, billingPhone: "11912345678", billingAddress: saved });
+    expect(typed.phone).toBe("(21) 98888-7777");
+    expect(typed.address?.postalCode).toBe("20000-000");
+  });
+  it("endereço vai no startCheckout só no cartão", () => {
+    const address = { postalCode: "01310-100", addressNumber: "1000", noNumber: false, complement: "", street: "", province: "" };
+    const card = toCheckoutArgs({ ...EMPTY_CHECKOUT_FORM, address }, { cardUi: true });
+    expect(card).toMatchObject({ method: "card", billingAddress: { postalCode: "01310100", addressNumber: "1000" } });
+    expect(toCheckoutArgs({ ...EMPTY_CHECKOUT_FORM, method: "invoice", address }, { cardUi: true })).not.toHaveProperty("billingAddress");
+    expect(toCheckoutArgs({ ...EMPTY_CHECKOUT_FORM, address })).not.toHaveProperty("billingAddress");
+  });
   it("sem prefill, devolve o formulário como está", () => {
     expect(applyPrefill(EMPTY_CHECKOUT_FORM, null)).toBe(EMPTY_CHECKOUT_FORM);
     expect(applyPrefill(EMPTY_CHECKOUT_FORM, undefined)).toBe(EMPTY_CHECKOUT_FORM);

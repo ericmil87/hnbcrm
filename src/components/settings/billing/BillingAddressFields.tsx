@@ -1,0 +1,104 @@
+import { Checkbox } from "@/components/ui/Checkbox";
+import { Input } from "@/components/ui/Input";
+import {
+  CEP_LOOKUP_HINT,
+  formatAddressNumber,
+  formatCep,
+  lookupFor,
+  lookupView,
+  validateAddress,
+  type AddressFields,
+  type AddressLookupState,
+} from "@/lib/billingAddress";
+
+export interface BillingAddressFieldsProps {
+  value: AddressFields;
+  onChange: (next: AddressFields) => void;
+  /** Busca do CEP (feita pelo container; a View só mostra). */
+  lookup: AddressLookupState;
+  showErrors: boolean;
+}
+
+/** "Endereço de cobrança" do checkout no cartão: CEP, número e complemento; rua e bairro só se faltarem. */
+export function BillingAddressFields({ value, onChange, lookup, showErrors }: BillingAddressFieldsProps) {
+  const view = lookupView(lookupFor(lookup, value.postalCode));
+  const errors = validateAddress(value, view);
+  const set = (patch: Partial<AddressFields>) => onChange({ ...value, ...patch });
+  // O erro do CEP inexistente aparece na hora; os demais só depois da primeira tentativa de enviar.
+  const cepError = view.error ?? (showErrors ? errors.postalCode : undefined);
+  return (
+    <fieldset className="space-y-3">
+      <legend className="text-sm font-medium text-text-secondary">Endereço de cobrança</legend>
+      <p className="text-caption text-text-muted">{CEP_LOOKUP_HINT}</p>
+      <div>
+        <Input
+          id="checkout-cep"
+          label="CEP"
+          inputMode="numeric"
+          autoComplete="postal-code"
+          className="tabular-nums"
+          value={value.postalCode}
+          error={cepError}
+          onChange={(e) => set({ postalCode: formatCep(e.target.value) })}
+        />
+        <p className="mt-1.5 min-h-4 text-caption text-text-muted" role="status" aria-live="polite">
+          {view.loading ? "Buscando o CEP…" : (view.summary ?? view.hint ?? "")}
+        </p>
+      </div>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <div className="space-y-1">
+          <Input
+            id="checkout-address-number"
+            label="Número"
+            inputMode="numeric"
+            autoComplete="off"
+            className="tabular-nums"
+            disabled={value.noNumber}
+            value={value.noNumber ? "" : value.addressNumber}
+            error={showErrors ? errors.addressNumber : undefined}
+            onChange={(e) => set({ addressNumber: formatAddressNumber(e.target.value) })}
+          />
+          <Checkbox
+            label="Sem número"
+            checked={value.noNumber}
+            onChange={(e) => set({ noNumber: e.target.checked, addressNumber: e.target.checked ? "" : value.addressNumber })}
+          />
+        </div>
+        <Input
+          id="checkout-complement"
+          label="Complemento (opcional)"
+          autoComplete="off"
+          maxLength={60}
+          value={value.complement}
+          onChange={(e) => set({ complement: e.target.value })}
+        />
+      </div>
+      {(view.manualStreet || view.manualProvince) && (
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          {view.manualStreet && (
+            <Input
+              id="checkout-street"
+              label="Rua"
+              autoComplete="address-line1"
+              maxLength={120}
+              value={value.street}
+              error={showErrors ? errors.street : undefined}
+              onChange={(e) => set({ street: e.target.value })}
+            />
+          )}
+          {view.manualProvince && (
+            <Input
+              id="checkout-province"
+              label="Bairro"
+              autoComplete="address-level3"
+              maxLength={80}
+              value={value.province}
+              error={showErrors ? errors.province : undefined}
+              onChange={(e) => set({ province: e.target.value })}
+            />
+          )}
+        </div>
+      )}
+    </fieldset>
+  );
+}

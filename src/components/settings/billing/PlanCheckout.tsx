@@ -29,6 +29,15 @@ import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { goToCheckout } from "./goToCheckout";
 import { billingPhoneError } from "@/lib/billingPhone";
+import {
+  EMPTY_ADDRESS,
+  cepDigits,
+  lookupFor,
+  lookupFromPrefill,
+  lookupView,
+  validateAddress,
+  type AddressLookupState,
+} from "@/lib/billingAddress";
 import { clampExtraChannels } from "@/lib/channelsPlan";
 import { quoteFromPreview } from "@/lib/upgradeQuote";
 import { CheckoutModalView } from "./CheckoutModalView";
@@ -70,6 +79,7 @@ interface PlanCheckoutProps {
 export function PlanCheckout({ organizationId, mode, hasSubscription, planLabel, planId, currentCycle, canceling = false, paymentMethod = null, openRequest = 0, addChannelRequest = 0, onChangeCard, fairFlow = false, methodChangePending = false, priceLock, canManage, now }: PlanCheckoutProps) {
   const startCheckout = useAction(api.billing.startCheckout);
   const changePlan = useAction(api.billing.changePlan);
+  const lookupPostalCode = useAction(api.billing.lookupPostalCode);
   // Com assinatura ativa (ou em atraso) a troca é pelo painel; o Empresa é por contrato.
   const changeMode = hasSubscription && (mode === "active" || mode === "past_due") && planId !== null && planId !== "empresa";
   const [open, setOpen] = useState(false);
@@ -82,6 +92,7 @@ export function PlanCheckout({ organizationId, mode, hasSubscription, planLabel,
   const [created, setCreated] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [priceNote, setPriceNote] = useState<string | null>(null);
+  const [addressLookup, setAddressLookup] = useState<AddressLookupState>(null);
   const [declined, setDeclined] = useState<{ message: string | null; amountBrl: number | null } | null>(null);
 
   // Troca: começa no plano atual (o servidor diz o que é upgrade/downgrade ao escolher outro).
@@ -124,8 +135,30 @@ export function PlanCheckout({ organizationId, mode, hasSubscription, planLabel,
     if (prefill !== undefined && !prefilledRef.current) {
       prefilledRef.current = true;
       setForm((f) => applyPrefill(f, prefill));
+      // Endereço salvo: a busca já está feita (rua, bairro, cidade e UF vêm do que foi gravado).
+      if (prefill?.billingAddress) setAddressLookup(lookupFromPrefill(prefill.billingAddress));
     }
   }, [open, prefill]);
+
+  // Busca do CEP ao completar 8 dígitos (uma vez por CEP; a resposta de um CEP antigo é descartada).
+  const cep = cepDigits(form.address?.postalCode ?? "");
+  useEffect(() => {
+    if (!open || cep.length !== 8) return;
+    if (addressLookup?.cep === cep) return;
+    let stale = false;
+    setAddressLookup({ cep, phase: "loading" });
+    lookupPostalCode({ organizationId, postalCode: cep })
+      .then((result) => {
+        if (!stale) setAddressLookup({ cep, phase: "done", result });
+      })
+      .catch(() => {
+        if (!stale) setAddressLookup({ cep, phase: "done", result: { status: "unavailable" } });
+      });
+    return () => {
+      stale = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, cep]);
 
   const errors = useMemo(() => validateCheckoutForm(form), [form]);
   // Valor do servidor (previewCheckout): só depende de plano/ciclo/add-on, não do que se digita.
@@ -241,6 +274,14 @@ export function PlanCheckout({ organizationId, mode, hasSubscription, planLabel,
       return;
     }
     if (Object.keys(errors).length > 0) return;
+    // Endereço de cobrança (só no cartão): CEP achado, número e, se faltarem, rua e bairro.
+    if (
+      cardUi &&
+      effectiveMethod(form) === "card" &&
+      Object.keys(validateAddress(form.address ?? EMPTY_ADDRESS, lookupView(lookupFor(addressLookup, form.address?.postalCode ?? "")))).length > 0
+    ) {
+      return;
+    }
     // Celular (WhatsApp): obrigatório no cartão (o servidor valida de novo).
     if (billingPhoneError(form.phone ?? "", cardUi && effectiveMethod(form) === "card")) return;
     setSubmitting(true);
@@ -284,6 +325,7 @@ export function PlanCheckout({ organizationId, mode, hasSubscription, planLabel,
     setNotice(null);
     setPriceNote(null);
     setDeclined(null);
+    setAddressLookup(null);
     setShowErrors(false);
   };
 
@@ -353,6 +395,7 @@ export function PlanCheckout({ organizationId, mode, hasSubscription, planLabel,
         firstChargeOn={firstChargeOn}
         inTrial={mode === "trial"}
         checkoutUrl={checkoutUrl}
+        addressLookup={addressLookup}
         onSubmit={() => void submit()}
       />
     </>
