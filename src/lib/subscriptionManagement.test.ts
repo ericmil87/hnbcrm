@@ -1,3 +1,4 @@
+import { discardedChangeText, reactivatedText } from "./subscriptionManagement";
 import { describe, expect, it } from "vitest";
 import { formatDate, formatDayUtc } from "./format";
 import {
@@ -243,5 +244,18 @@ describe("cartão recorrente", () => {
   it("org encerrada: só o estado final", () => {
     expect(endedSubscriptionText(true)).toBe("Assinatura encerrada e reembolsada.");
     expect(endedSubscriptionText(false)).toBe("Assinatura encerrada.");
+  });
+});
+
+describe("cancelar e reativar: textos do servidor", () => {
+  it("mudança agendada descartada", () => {
+    expect(discardedChangeText({ plan: "essencial", effectiveAt: Date.UTC(2027, 0, 9), extraChannels: 1 })).toBe(
+      "A mudança agendada (Essencial, 2 canais em 09/01/2027) foi descartada.",
+    );
+    expect(discardedChangeText({ plan: "essencial", effectiveAt: Date.UTC(2027, 0, 9) })).toBe("A mudança agendada (Essencial em 09/01/2027) foi descartada.");
+  });
+  it("reativado sem página", () => {
+    expect(reactivatedText(Date.UTC(2027, 0, 9))).toBe("Assinatura reativada; próxima cobrança em 09/01/2027.");
+    expect(reactivatedText(null)).toBe("Assinatura reativada.");
   });
 });

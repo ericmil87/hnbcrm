@@ -2,7 +2,8 @@ import { useEffect, useState } from "react";
 import { useAction } from "convex/react";
 import { toast } from "sonner";
 import { mutationErrorMessage } from "@/lib/errors";
-import { canChangeCard, type RefundBreakdown, type SubscriptionInfo } from "@/lib/subscriptionManagement";
+import { canChangeCard, discardedChangeText, reactivatedText, type RefundBreakdown, type SubscriptionInfo } from "@/lib/subscriptionManagement";
+import type { PlanKey } from "../../../../convex/lib/plans";
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { goToCheckout } from "./goToCheckout";
@@ -39,7 +40,7 @@ export function SubscriptionManagement({ organizationId, sub, mode, canManage, n
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [changeCardRequest]);
 
-  const run = async (work: () => Promise<unknown>, done: string, fallback: string) => {
+  const run = async (work: () => Promise<unknown>, done: string | ((out: unknown) => string), fallback: string) => {
     setBusy(true);
     try {
       const out = await work();
@@ -49,7 +50,7 @@ export function SubscriptionManagement({ organizationId, sub, mode, canManage, n
         if (!goToCheckout(url)) throw new Error("unsafe checkout url");
         return;
       }
-      toast.success(done);
+      toast.success(typeof done === "function" ? done(out) : done);
     } catch (e) {
       toast.error(mutationErrorMessage(e, fallback));
     } finally {
@@ -65,7 +66,7 @@ export function SubscriptionManagement({ organizationId, sub, mode, canManage, n
       canManage={canManage}
       now={now}
       refundAmountBrl={refundAmountBrl}
-      refundBreakdown={refundBreakdown}
+      refundBreakdown={refundBreakdown ?? sub?.refundBreakdown ?? null}
       trialEndsAt={trialEndsAt}
       refunded={refunded}
       busy={busy}
@@ -74,7 +75,14 @@ export function SubscriptionManagement({ organizationId, sub, mode, canManage, n
       onCloseConfirm={() => setConfirm(null)}
       onConfirm={() => {
         if (confirm === "cancel") {
-          void run(() => cancelSubscription({ organizationId }), "Cancelamento agendado", "Não foi possível cancelar a assinatura.");
+          void run(
+            () => cancelSubscription({ organizationId }),
+            (out) => {
+              const d = (out as { discardedScheduledChange?: { plan: PlanKey; effectiveAt: number; extraChannels?: number } } | null)?.discardedScheduledChange;
+              return d ? `Cancelamento agendado. ${discardedChangeText(d)}` : "Cancelamento agendado";
+            },
+            "Não foi possível cancelar a assinatura.",
+          );
         } else if (confirm === "switch-card" || confirm === "change-card") {
           void run(() => startSwitch({ organizationId, to: "card" }), "", "Não foi possível abrir a página do cartão. Tente de novo.");
         } else if (confirm === "refund") {
@@ -82,7 +90,7 @@ export function SubscriptionManagement({ organizationId, sub, mode, canManage, n
         }
       }}
       onReactivate={() =>
-        void run(() => reactivateSubscription({ organizationId }), "Assinatura reativada", "Não foi possível reativar a assinatura.")
+        void run(() => reactivateSubscription({ organizationId }), () => reactivatedText(sub?.cancelAt ?? sub?.nextChargeAt), "Não foi possível reativar a assinatura.")
       }
       onUndoChange={() =>
         void run(() => cancelScheduledChange({ organizationId }), "Troca desfeita", "Não foi possível desfazer a troca.")

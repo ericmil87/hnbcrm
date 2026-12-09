@@ -72,7 +72,8 @@ export function PlanSummaryCard({ entitlements, now, action, openInvoiceUrl = nu
   const list = entitlements.pricing?.listMonthlyBrl ?? null;
   // Assinatura encerrada (cancelada ou reembolsada): nada do plano antigo aparece como se estivesse ativo.
   const ended = entitlements.mode === "canceled";
-  const composition = ended ? { channelsText: null, groupsText: null } : planComposition(entitlements.planId, channelUsage);
+  const hideLimits = ended || entitlements.readOnly === true;
+  const composition = hideLimits ? { channelsText: null, groupsText: null } : planComposition(entitlements.planId, channelUsage);
   return (
     <SectionCard title="Plano atual" icon={<WalletCards size={18} />}>
       <div className="space-y-3">
@@ -82,10 +83,10 @@ export function PlanSummaryCard({ entitlements, now, action, openInvoiceUrl = nu
         </div>
         {composition.channelsText && <p className="text-sm text-text-secondary tabular-nums">{composition.channelsText}</p>}
         {composition.groupsText && <p className="text-sm text-text-secondary">{composition.groupsText}</p>}
-        {!ended && list !== null && (
+        {!hideLimits && list !== null && (
           <p className="text-sm tabular-nums text-text-secondary">Total: {formatMoney(list)} por mês</p>
         )}
-        {!ended && lock && <p className="text-sm text-text-secondary tabular-nums">{lock}</p>}
+        {!hideLimits && lock && <p className="text-sm text-text-secondary tabular-nums">{lock}</p>}
         {days !== null && (
           <p className="flex items-center gap-2 text-sm text-text-primary tabular-nums">
             <CalendarClock size={16} className="text-semantic-info" aria-hidden="true" />

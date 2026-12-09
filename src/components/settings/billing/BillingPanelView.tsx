@@ -67,6 +67,8 @@ export function BillingPanelView(p: BillingPanelViewProps) {
       />
     );
   }
+  // Conta encerrada ou em modo leitura: sem limites do plano nem "Uso do mês" como se estivesse ativo.
+  const limitsHidden = p.entitlements.mode === "canceled" || p.entitlements.readOnly === true;
   return (
     <div className="space-y-4">
       {p.banner}
@@ -75,13 +77,13 @@ export function BillingPanelView(p: BillingPanelViewProps) {
         <LoadingCards />
       ) : (
         <>
-          {p.entitlements.mode !== "canceled" && (
+          {!limitsHidden && (
             <div className="grid gap-4 lg:grid-cols-2">
               <UsageMetersCard summary={p.summary} channelUsage={p.channelUsage} now={p.now} />
               <InvoiceEstimateCard summary={p.summary} planLabel={p.entitlements.planLabel} mode={p.entitlements.mode} />
             </div>
           )}
-          {p.entitlements.mode !== "canceled" && <OverageCardView {...p.overage} />}
+          {!limitsHidden && <OverageCardView {...p.overage} />}
           {p.billingDetails}
           {p.invoices}
           <CreditsCard summary={p.summary} now={p.now} />

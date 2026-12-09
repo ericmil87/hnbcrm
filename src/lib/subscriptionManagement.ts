@@ -31,6 +31,8 @@ export interface SubscriptionInfo {
   cancelAt?: number | null;
   scheduledChange?: ScheduledChange | null;
   refundEligibleUntil?: number | null;
+  /** Total e lista do reembolso (só na janela de reembolso). */
+  refundBreakdown?: RefundBreakdown | null;
   /** Cartão recorrente: ausente/`invoice` = fatura (Pix ou boleto). */
   paymentMethod?: "card" | "invoice" | null;
   pendingCheckout?: {
@@ -402,4 +404,20 @@ export function reactivateCardText(cancelAt: number | null | undefined): string 
 export interface RefundBreakdown {
   totalBrl: number;
   lines: { label: string; amountBrl: number }[];
+}
+
+/** Aviso de que o cancelamento descartou a mudança de plano que estava agendada. */
+export function discardedChangeText(d: { plan: PlanKey; effectiveAt: number; extraChannels?: number }): string {
+  const parts: string[] = [PLANS[d.plan].label];
+  const included = PLANS[d.plan].channels;
+  if (d.extraChannels !== undefined && typeof included === "number") {
+    const total = included + d.extraChannels;
+    parts.push(`${total} ${total === 1 ? "canal" : "canais"}`);
+  }
+  return `A mudança agendada (${parts.join(", ")} em ${formatDayUtc(d.effectiveAt)}) foi descartada.`;
+}
+
+/** Reativação sem página do Asaas (cartão salvo): a próxima cobrança segue o ciclo. */
+export function reactivatedText(nextChargeAt: number | null | undefined): string {
+  return nextChargeAt != null ? `Assinatura reativada; próxima cobrança em ${formatDayUtc(nextChargeAt)}.` : "Assinatura reativada.";
 }

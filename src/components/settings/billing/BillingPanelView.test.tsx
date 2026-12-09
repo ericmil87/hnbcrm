@@ -133,6 +133,12 @@ describe("BillingPanelView", () => {
     expect(screen.queryByText("Uso do mês")).toBeNull();
   });
 
+  it("modo leitura: sem medidores nem limites do plano", () => {
+    renderView({ entitlements: ent({ mode: "read_only", readOnly: true }) });
+    expect(screen.queryByText("Uso do mês")).toBeNull();
+    expect(screen.queryByRole("meter")).toBeNull();
+  });
+
   it("limite 0: sem barra nem porcentagem, 'Não incluído no plano'", () => {
     renderView({ channelUsage: { channels: { active: 1, limit: 1, truncated: false }, aiGroups: { used: 0, limit: 0, truncated: false } } });
     expect(screen.getByText("Não incluído no plano")).toBeTruthy();
