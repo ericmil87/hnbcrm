@@ -19,7 +19,7 @@ import { InvoicesCard } from "./InvoicesCard";
 import { PlanCheckout } from "./PlanCheckout";
 import { BillingDetailsCard } from "./BillingDetailsCard";
 import { SubscriptionManagement } from "./SubscriptionManagement";
-import { firstPaidAmountBrl, methodChangeInFlight } from "@/lib/subscriptionManagement";
+import { awaitingCardPayment, firstPaidAmountBrl, methodChangeInFlight } from "@/lib/subscriptionManagement";
 import { PendingCheckoutBanner } from "./PendingCheckoutBanner";
 import { BillingPanelView } from "./BillingPanelView";
 import type { OverageCardViewProps } from "./OverageCard";
@@ -149,7 +149,7 @@ export function BillingPanel({ organizationId }: { organizationId: Id<"organizat
       canceling={entitlements.subscription?.cancelAt != null}
       openRequest={retryToken}
       addChannelRequest={addChannelToken}
-      awaitingPayment={entitlements.mode === "trial" && entitlements.subscription?.paymentStatus === "pending"}
+      awaitingPayment={awaitingCardPayment(entitlements.mode, entitlements.subscription)}
       fairFlow={entitlements.subscription?.cardAvailable === true}
       onChangeCard={() => setChangeCardToken((n) => n + 1)}
       methodChangePending={methodChangeInFlight(entitlements.subscription, now)}

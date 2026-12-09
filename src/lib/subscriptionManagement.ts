@@ -421,3 +421,11 @@ export function discardedChangeText(d: { plan: PlanKey; effectiveAt: number; ext
 export function reactivatedText(nextChargeAt: number | null | undefined): string {
   return nextChargeAt != null ? `Assinatura reativada; próxima cobrança em ${formatDayUtc(nextChargeAt)}.` : "Assinatura reativada.";
 }
+
+/**
+ * Teste com a 1ª cobrança no CARTÃO aguardando confirmação: o painel não oferece trocar plano (só o aviso).
+ * Quem paga por fatura segue como na main (pode refazer o checkout; o servidor cancela a anterior não paga).
+ */
+export function awaitingCardPayment(mode: string, sub: SubscriptionInfo | null | undefined): boolean {
+  return mode === "trial" && sub?.paymentStatus === "pending" && sub.paymentMethod === "card";
+}

@@ -1,4 +1,4 @@
-import { discardedChangeText, reactivatedText } from "./subscriptionManagement";
+import { awaitingCardPayment, discardedChangeText, reactivatedText } from "./subscriptionManagement";
 import { describe, expect, it } from "vitest";
 import { formatDate, formatDayUtc } from "./format";
 import {
@@ -257,5 +257,18 @@ describe("cancelar e reativar: textos do servidor", () => {
   it("reativado sem página", () => {
     expect(reactivatedText(Date.UTC(2027, 0, 9))).toBe("Assinatura reativada; próxima cobrança em 09/01/2027.");
     expect(reactivatedText(null)).toBe("Assinatura reativada.");
+  });
+});
+
+describe("awaitingCardPayment", () => {
+  const sub = (over: Record<string, unknown>) => ({ billingCycle: "monthly", paymentStatus: "pending", hasSubscription: true, paymentMethod: "card", ...over }) as never;
+  it("só teste + cartão + pendente esconde o botão de plano", () => {
+    expect(awaitingCardPayment("trial", sub({}))).toBe(true);
+    // fatura (Pix ou boleto): como na main, pode refazer o checkout
+    expect(awaitingCardPayment("trial", sub({ paymentMethod: "invoice" }))).toBe(false);
+    expect(awaitingCardPayment("trial", sub({ paymentMethod: null }))).toBe(false);
+    expect(awaitingCardPayment("trial", sub({ paymentStatus: "ok" }))).toBe(false);
+    expect(awaitingCardPayment("active", sub({}))).toBe(false);
+    expect(awaitingCardPayment("trial", null)).toBe(false);
   });
 });

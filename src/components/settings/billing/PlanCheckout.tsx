@@ -62,7 +62,7 @@ interface PlanCheckoutProps {
   onChangeCard?: () => void;
   /** O servidor indica o fluxo novo (flag do cartão da org): "Adicionar canal" e canais extras. */
   fairFlow?: boolean;
-  /** Teste com a 1ª fatura aguardando pagamento: sem botão de plano (só o aviso de pagamento do painel). */
+  /** Teste com a 1ª cobrança no cartão aguardando: sem botão de plano (só o aviso de pagamento do painel). */
   awaitingPayment?: boolean;
   /** Troca da forma de pagamento em curso: bloqueia trocar de plano. */
   methodChangePending?: boolean;
@@ -348,7 +348,7 @@ export function PlanCheckout({ organizationId, mode, hasSubscription, planLabel,
             Adicionar canal
           </Button>
         )}
-        {mode === "trial" && !changeMode && (
+        {mode === "trial" && !changeMode && !hasSubscription && (
           <p className="text-caption text-text-muted">Trocar de plano e adicionar canais ficam disponíveis depois de assinar.</p>
         )}
         {!canManage && <p className="text-caption text-text-muted">Peça a um administrador para assinar.</p>}
