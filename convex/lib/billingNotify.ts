@@ -51,7 +51,7 @@ export type BillingNoticeData = {
   daysLeft?: number;
   endsAt?: string;
   /** `plan_read_only`: por que a conta entrou em so leitura (`endsAt` = fim do teste, opcional). */
-  reason?: "trial_ended" | "manual";
+  reason?: "trial_ended" | "manual" | "card_refused" | "card_pending";
   /** `plan_payment_overdue`: vencimento da fatura em atraso (texto ja formatado). */
   dueDate?: string;
   /** Ciclo de vida: nome do plano, valor ("R$ 497,00") e datas (textos ja formatados). */
@@ -104,11 +104,15 @@ function copyFor(type: BillingNoticeType, d: BillingNoticeData): NotificationCop
     case "plan_overage_cap_reached":
       return notificationCopy({ type, capBrl: formatBrl((d.capBrlCents ?? 0) / 100) });
     case "trial_ending":
-      return notificationCopy({ type, daysLeft: d.daysLeft ?? 1, endsAt: d.endsAt ?? "" });
+      return notificationCopy({ type, daysLeft: d.daysLeft ?? 1, endsAt: d.endsAt ?? "", ...(d.reason === "card_pending" ? { cardPending: true } : {}) });
     case "plan_read_only":
-      return notificationCopy({ type, reason: d.reason, endsAt: d.endsAt });
+      return notificationCopy({ type, reason: d.reason === "trial_ended" || d.reason === "manual" ? d.reason : undefined, endsAt: d.endsAt });
     case "plan_payment_overdue":
-      return notificationCopy({ type, dueDate: d.dueDate });
+      return notificationCopy({
+        type,
+        dueDate: d.dueDate,
+        ...(d.reason === "card_refused" ? { cardRefused: true, amountBrl: d.amountBrl, ...(d.endsAt ? { worksUntil: d.endsAt } : {}) } : {}),
+      });
     case "plan_payment_received":
       return notificationCopy({ type, planLabel: d.planLabel, amountBrl: d.amountBrl });
     case "plan_charge_upcoming":

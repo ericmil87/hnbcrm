@@ -21,7 +21,7 @@ import {
   upsertCustomer,
 } from "./asaasApi";
 import { onlyDigits } from "./brDocument";
-import { isPaidStatus } from "./billingInvoices";
+import { earliestByDueDate, isPaidStatus } from "./billingInvoices";
 import { brazilDay, type CheckoutCycle, type CheckoutPrice } from "./checkoutPricing";
 import { checkoutErrorFor, PAYMENT_BEING_PROCESSED } from "./asaasCheckout";
 import { CHANGE_NO_PERIOD_END } from "./planChange";
@@ -121,7 +121,7 @@ export async function runUpgrade(
     createdId = subscription.id;
     let first: Awaited<ReturnType<typeof listSubscriptionPayments>>[number] | undefined;
     try {
-      first = (await listSubscriptionPayments(subscription.id))[0];
+      first = earliestByDueDate(await listSubscriptionPayments(subscription.id));
     } catch {
       // o link também chega pelo webhook PAYMENT_CREATED
     }
@@ -297,7 +297,7 @@ export async function runReactivate(
     createdId = subscription.id;
     let first: Awaited<ReturnType<typeof listSubscriptionPayments>>[number] | undefined;
     try {
-      first = (await listSubscriptionPayments(subscription.id))[0];
+      first = earliestByDueDate(await listSubscriptionPayments(subscription.id));
     } catch {
       // o webhook PAYMENT_CREATED traz a fatura
     }

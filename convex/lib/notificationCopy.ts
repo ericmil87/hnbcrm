@@ -73,9 +73,17 @@ export type CopyInput =
   | { type: "plan_usage_warning"; meter: "ai" | "campaign"; pct: number; month: string }
   | { type: "plan_usage_reached"; meter: "ai" | "campaign"; overageEnabled: boolean }
   | { type: "plan_overage_cap_reached"; capBrl: string }
-  | { type: "trial_ending"; daysLeft: number; endsAt: string }
+  | { type: "trial_ending"; daysLeft: number; endsAt: string; /** Cartão vinculado ainda em teste: a cobrança de hoje não concluiu (recusada ou processando). */ cardPending?: boolean }
   | { type: "plan_read_only"; reason?: "trial_ended" | "manual"; endsAt?: string }
-  | { type: "plan_payment_overdue"; dueDate?: string }
+  | {
+      type: "plan_payment_overdue";
+      dueDate?: string;
+      /** Cartão recorrente recusado pelo banco (D5). */
+      cardRefused?: boolean;
+      amountBrl?: string;
+      /** Teste com cartão: até quando a conta funciona (fim da carência, "DD/MM/AAAA"). */
+      worksUntil?: string;
+    }
   | { type: "plan_payment_received"; planLabel?: string; amountBrl?: string }
   | { type: "plan_charge_upcoming"; planLabel?: string; amountBrl?: string; dueDate?: string; paymentMethod?: "card" | "invoice" }
   | { type: "plan_changed"; planLabel: string }
@@ -456,6 +464,12 @@ export function notificationCopy(input: CopyInput, opts: CopyOptions = {}): Noti
         body: `O teto de ${input.capBrl} em excedente do mês acabou: contatos novos recebem rascunho para a equipe enviar.`,
       };
     case "trial_ending":
+      if (input.cardPending) {
+        return {
+          title: input.daysLeft <= 1 ? "Seu teste termina amanhã" : `Seu teste termina em ${input.daysLeft} dias`,
+          body: `A cobrança no cartão ainda não foi concluída. Seu teste termina em ${input.endsAt}; confira o cartão em Configurações → Plano.`,
+        };
+      }
       return {
         title: input.daysLeft <= 1 ? "Seu teste termina amanhã" : `Seu teste termina em ${input.daysLeft} dias`,
         body: `O teste grátis acaba em ${input.endsAt}. Depois disso a conta fica em modo só leitura até você contratar um plano.`,
@@ -472,6 +486,19 @@ export function notificationCopy(input: CopyInput, opts: CopyOptions = {}): Noti
         body: "A IA e os envios estão pausados. Você continua vendo seus dados e pode exportá-los. Contrate um plano para voltar.",
       };
     case "plan_payment_overdue":
+      if (input.cardRefused) {
+        const charge = `A cobrança${input.amountBrl ? ` de ${input.amountBrl}` : ""} foi recusada pelo banco.`;
+        if (input.worksUntil) {
+          return {
+            title: "Não conseguimos cobrar o seu cartão",
+            body: `${charge} Sua conta funciona até ${input.worksUntil} e depois fica em modo só leitura. Para cadastrar outro cartão, assine de novo em Configurações › Uso e fatura.`,
+          };
+        }
+        return {
+          title: "Não conseguimos cobrar o seu cartão",
+          body: `${charge} Sua conta continua funcionando. Para trocar o cartão, fale com a gente.`,
+        };
+      }
       return {
         title: "Pagamento em atraso",
         body: `${input.dueDate ? `A fatura com vencimento em ${input.dueDate} não foi paga. ` : "Há uma fatura vencida. "}A conta segue funcionando por alguns dias; regularize pelo link da fatura em Configurações › Uso e fatura.`,

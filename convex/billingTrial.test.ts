@@ -225,3 +225,135 @@ describe("internalOrgActivityReport", () => {
     expect(await t.run((ctx) => ctx.db.query("organizations").collect())).toEqual(before); // nada escrito
   });
 });
+
+// ── Cartão recorrente (PR 2): carência legada `cardGraceUntil` (sem escritor desde 08/12) e aviso do teste com cartão ──
+
+describe("carência legada do cartão (cardGraceUntil: lida, sem escritor desde a cobrança imediata de 08/12)", () => {
+  const grace = (endsAt: number): Billing => ({ plan: "profissional", status: "trial", trialEndsAt: endsAt, cardGraceUntil: endsAt + 3 * DAY, updatedAt: 1 });
+
+  test("resolveEntitlements: teste vale até max(trialEndsAt, cardGraceUntil); sem carência nada muda", () => {
+    const org = { settings: { timezone: "UTC", currency: "BRL" }, billing: grace(NOW) } as never;
+    expect(resolveEntitlements(org, NOW + DAY)).toMatchObject({ aiAllowed: true, outboundAllowed: true });
+    expect(resolveEntitlements(org, NOW + 3 * DAY - 1)).toMatchObject({ aiAllowed: true });
+    expect(resolveEntitlements(org, NOW + 3 * DAY)).toMatchObject({ aiAllowed: false, outboundAllowed: false });
+    const plain = { settings: { timezone: "UTC", currency: "BRL" }, billing: { plan: "profissional", status: "trial", trialEndsAt: NOW, updatedAt: 1 } } as never;
+    expect(resolveEntitlements(plain, NOW + 1)).toMatchObject({ aiAllowed: false });
+    // Carência não ressuscita quem não é trial.
+    const ro = { settings: { timezone: "UTC", currency: "BRL" }, billing: { ...grace(NOW), status: "read_only" } } as never;
+    expect(resolveEntitlements(ro, NOW + DAY)).toMatchObject({ aiAllowed: false });
+  });
+
+  test("cron: com cartão não trava antes do fim da carência (nem reavisa); trava depois", async () => {
+    const id = await orgWith(grace(NOW - DAY), "carencia");
+    expect(await t.mutation(internal.billingCron.internalBillingTick, {})).toMatchObject({ expired: 0, noticesSent: 0 });
+    expect((await getOrg(id))?.billing?.status).toBe("trial");
+    vi.setSystemTime(NOW + 2 * DAY + 1);
+    expect(await t.mutation(internal.billingCron.internalBillingTick, {})).toMatchObject({ expired: 1 });
+    expect((await getOrg(id))?.billing?.status).toBe("read_only");
+  });
+
+  test("aviso de fim do teste com cartão vinculado (cobrança de hoje não concluída) manda conferir o cartão", async () => {
+    const id = await orgWith({ plan: "profissional", status: "trial", trialEndsAt: NOW + 2.5 * DAY, updatedAt: 1 }, "aviso-cartao");
+    await t.run(async (ctx) => {
+      const now = Date.now();
+      const userId = await ctx.db.insert("users", { email: "dono@acme.com.br" });
+      await ctx.db.insert("teamMembers", { organizationId: id, userId, name: "Dono", role: "admin", type: "human", status: "active", createdAt: now, updatedAt: now });
+      await ctx.db.insert("orgSubscriptions", { organizationId: id, providerSubscriptionId: "sub_fake_card", paymentMethod: "card", createdAt: now, updatedAt: now });
+    });
+    await t.mutation(internal.billingCron.internalBillingTick, {});
+    const n = await t.run(async (ctx) => (await ctx.db.query("notifications").withIndex("by_organization", (q) => q.eq("organizationId", id)).collect()).filter((x) => x.type === "trial_ending"));
+    expect(n).toHaveLength(1);
+    expect(n[0].body).toMatch(/A cobrança no cartão ainda não foi concluída/);
+    expect(n[0].body).toMatch(/confira o cartão em Configurações → Plano/);
+    expect(n[0].body).not.toMatch(/primeira cobrança|remova o cartão|modo só leitura/);
+  });
+
+  /** Org em teste com cartão vinculado + membros (admin, agente, admin sem e-mail). */
+  async function seedCardTrial(slug: string) {
+    const id = await orgWith(grace(NOW + 10 * DAY), slug);
+    return await t.run(async (ctx) => {
+      const now = Date.now();
+      const mk = async (role: "admin" | "agent", email: string | null) => {
+        const u = await ctx.db.insert("users", email ? { email } : {});
+        const m = await ctx.db.insert("teamMembers", { organizationId: id, userId: u, name: role, role, type: "human", status: "active", createdAt: now, updatedAt: now });
+        return { u, m };
+      };
+      const admin = await mk("admin", "dono@acme.com.br");
+      const agent = await mk("agent", "agente@acme.com.br");
+      const noEmail = await mk("admin", null);
+      await ctx.db.insert("orgSubscriptions", {
+        organizationId: id, billingProvider: "asaas", providerSubscriptionId: "sub_fake_card", providerCustomerId: "cus_fake", paymentMethod: "card",
+        pendingPlanChange: { plan: "profissional", at: now }, chargeCents: 49_700, paymentStatus: "pending", createdAt: now, updatedAt: now,
+      });
+      return { id, admin, agent, noEmail };
+    });
+  }
+  /**
+   * Asaas falso com o R1 do E2E (08/12): depois do DELETE, `GET /subscriptions/{id}/payments` volta 200 com
+   * lista VAZIA; a cobrança segue legível por id (`deleted:true`).
+   */
+  function stubCardApi(state: { paidOnDelete?: boolean }) {
+    let paid = false;
+    let deleted = false;
+    const calls: Array<{ method: string; path: string }> = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init: RequestInit) => {
+        const path = new URL(url).pathname.replace("/v3", "");
+        const method = String(init.method);
+        calls.push({ method, path });
+        if (method === "DELETE") {
+          deleted = true;
+          if (state.paidOnDelete) paid = true;
+        }
+        let data: unknown = { deleted: true };
+        if (path.endsWith("/payments")) data = { data: deleted ? [] : [{ id: "pay_fake", status: paid ? "CONFIRMED" : "PENDING" }] };
+        else if (path === "/payments/pay_fake") data = { id: "pay_fake", status: paid ? "CONFIRMED" : "PENDING", deleted };
+        return new Response(JSON.stringify(data), { status: 200 });
+      })
+    );
+    return calls;
+  }
+
+  test("cancelCardRegistration (só para bundle antigo): cobrança imediata desde 08/12, recusa sem tocar no Asaas nem no banco; RBAC antes", async () => {
+    vi.stubEnv("ASAAS_API_KEY", "$aact_test_fake");
+    const calls = stubCardApi({});
+    try {
+      const s = await seedCardTrial("rbac");
+      await expect(as(s.admin.u).action(api.billing.cancelCardRegistration, { organizationId: s.id })).rejects.toThrow(/Para cancelar, use Cancelar assinatura ou peça reembolso em até 7 dias/);
+      await expect(as(s.agent.u).action(api.billing.cancelCardRegistration, { organizationId: s.id })).rejects.toThrow(/settings|permiss|Sem permiss|acesso/i);
+      await expect(as(s.noEmail.u).action(api.billing.cancelCardRegistration, { organizationId: s.id })).rejects.toThrow();
+      expect(calls).toHaveLength(0);
+      const sub = await t.run((ctx) => ctx.db.query("orgSubscriptions").withIndex("by_organization", (q) => q.eq("organizationId", s.id)).first());
+      expect(sub).toMatchObject({ providerSubscriptionId: "sub_fake_card", paymentMethod: "card" });
+      expect((await getOrg(s.id))?.billing?.cardGraceUntil).toBe(NOW + 13 * DAY);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  test("op que encurta o teste (ou tira do teste) remove a carência do cartão", async () => {
+    const id = await orgWith(grace(NOW + 10 * DAY), "op-encurta");
+    await t.mutation(internal.opsBilling.internalSetOrgPlan, { organizationId: id, plan: "profissional", status: "trial", trialEndsAt: NOW + 2 * DAY, dryRun: false });
+    expect((await getOrg(id))?.billing).toMatchObject({ trialEndsAt: NOW + 2 * DAY });
+    expect((await getOrg(id))?.billing?.cardGraceUntil).toBeUndefined();
+    const kept = await orgWith(grace(NOW + 10 * DAY), "op-alonga");
+    await t.mutation(internal.opsBilling.internalSetOrgPlan, { organizationId: kept, plan: "profissional", status: "trial", trialEndsAt: NOW + 12 * DAY, dryRun: false });
+    expect((await getOrg(kept))?.billing?.cardGraceUntil).toBe(NOW + 13 * DAY);
+  });
+
+  test("getMyEntitlements e a visão da assinatura mostram a carência e o cartão, sem ids", async () => {
+    const id = await orgWith(grace(NOW + 10 * DAY), "visao");
+    const userId = await t.run(async (ctx) => {
+      const now = Date.now();
+      const u = await ctx.db.insert("users", { email: "dono@acme.com.br" });
+      await ctx.db.insert("teamMembers", { organizationId: id, userId: u, name: "Dono", role: "admin", type: "human", status: "active", createdAt: now, updatedAt: now });
+      await ctx.db.insert("orgSubscriptions", { organizationId: id, billingProvider: "asaas", providerSubscriptionId: "sub_fake_card", providerCustomerId: "cus_fake", paymentMethod: "card", cardBrand: "VISA", cardLast4: "2220", billingCycle: "monthly", createdAt: now, updatedAt: now });
+      return u;
+    });
+    const view = await as(userId).query(api.billing.getMyEntitlements, { organizationId: id });
+    expect(view?.cardGraceUntil).toBe(NOW + 13 * DAY);
+    expect(view?.subscription).toMatchObject({ paymentMethod: "card", card: { brand: "VISA", last4: "2220" }, cardGraceUntil: NOW + 13 * DAY });
+    expect(JSON.stringify(view)).not.toMatch(/sub_fake_card|cus_fake/);
+  });
+});

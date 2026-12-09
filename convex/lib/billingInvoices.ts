@@ -40,6 +40,19 @@ export function invoiceStatusOf(payment: Pick<PaymentLite, "status" | "deleted">
 }
 
 /** A cobrança está paga (CONFIRMED/RECEIVED)? Cartão confirma antes de receber: os dois liberam. */
+/**
+ * A cobrança mais antiga por vencimento (a 1ª do ciclo). O Asaas gera o ciclo seguinte com antecedência
+ * (lote noturno, E2E 08/12): uma assinatura pode ter DUAS pendentes, e a ordem da lista não é garantida.
+ */
+export function earliestByDueDate<T extends { dueDate?: string | null }>(payments: readonly T[]): T | undefined {
+  let best: T | undefined;
+  for (const p of payments) {
+    if (!p.dueDate) continue;
+    if (!best || (p.dueDate < (best.dueDate as string))) best = p;
+  }
+  return best ?? payments[0];
+}
+
 export function isPaidStatus(status: string | undefined): boolean {
   return status === "CONFIRMED" || status === "RECEIVED" || status === "RECEIVED_IN_CASH";
 }

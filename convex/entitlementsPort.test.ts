@@ -13,6 +13,7 @@
 import { describe, expect, test } from "vitest";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
+import { CHECKOUT_SUBSCRIPTION_FIELDS, isCardGraceClear } from "./lib/entitlementsOps";
 
 const CONVEX_DIR = __dirname;
 const PORT_FILES = new Set(["lib/entitlementsOps.ts", "opsBilling.ts"]);
@@ -317,3 +318,31 @@ describe("convites e exportação nunca têm gate de plano", () => {
     expect(src).not.toMatch(/resolveEntitlements|loadEntitlements/);
   });
 });
+
+describe("cartão recorrente (PR 2): allowlist do checkout", () => {
+  test("checkout grava o pendente e o que o cliente vê do cartão; NUNCA cardIssue (só webhook) nem status", () => {
+    for (const f of ["paymentMethod", "pendingCheckout", "pendingCheckoutId", "cardBrand", "cardLast4"]) expect(CHECKOUT_SUBSCRIPTION_FIELDS.has(f), f).toBe(true);
+    for (const f of ["cardIssue", "graceUntil", "cardGraceUntil"]) expect(CHECKOUT_SUBSCRIPTION_FIELDS.has(f), f).toBe(false);
+  });
+
+  test("a única mudança de billing do checkout além do reembolso é TIRAR a carência do cartão", () => {
+    const before = { status: "trial" as const, plan: "profissional" as const, trialEndsAt: 10, cardGraceUntil: 20, updatedAt: 1 };
+    expect(isCardGraceClear(before, { status: "trial", plan: "profissional", trialEndsAt: 10 })).toBe(true);
+    // Pôr/alongar a carência, ou mudar qualquer outra coisa junto, não.
+    expect(isCardGraceClear(before, { status: "trial", plan: "profissional", trialEndsAt: 10, cardGraceUntil: 30 })).toBe(false);
+    expect(isCardGraceClear(before, { status: "trial", plan: "escala", trialEndsAt: 10 })).toBe(false);
+    expect(isCardGraceClear(before, { status: "active", plan: "profissional", trialEndsAt: 10 })).toBe(false);
+    expect(isCardGraceClear({ status: "trial", plan: "profissional", trialEndsAt: 10, updatedAt: 1 }, { status: "trial", plan: "profissional", trialEndsAt: 10 })).toBe(false);
+    expect(isCardGraceClear(null, { status: "trial", plan: "profissional" })).toBe(false);
+  });
+
+  test("cobrança imediata (08/12): ninguém grava cardGraceUntil (só leitura e limpeza); o vínculo segue pela porta com audit high", () => {
+    // O escritor antigo calculava a carência (`cardGraceFor`, `trialEndsAt + 3 dias`) e a punha no billing do vínculo.
+    for (const abs of walk(CONVEX_DIR)) {
+      const src = readFileSync(abs, "utf8");
+      expect(/cardGraceFor|cardGraceUntil:\s*(grace|[^,}]*trialEndsAt)/.test(src), rel(abs)).toBe(false);
+    }
+    expect(read("billingAsaas.ts")).toMatch(/reason: "Cartão cadastrado pelo checkout do Asaas \(1ª cobrança hoje\)"[\s\S]{0,40}severity: "high"/);
+  });
+});
+
