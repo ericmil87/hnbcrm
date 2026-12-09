@@ -434,7 +434,7 @@ describe("expiração e conciliação (D13)", () => {
     expect(sweep.map((j) => j.args[0])).toEqual([{ organizationId: s.organizationId, checkoutId: s.checkoutId, step: 4 }]);
   });
 
-  test("retorno ?checkout=ok: uma conciliação, no máximo 1 a cada 15 s por org; settings:view", async () => {
+  test("retorno ?checkout=ok: uma conciliação, no máximo 1 a cada 15 s por org; settings:manage", async () => {
     const s = await seedPending(trialBilling());
     const as = t.withIdentity({ subject: `${s.userId}|s1` });
     expect(await as.action(api.billing.confirmCheckout, { organizationId: s.organizationId })).toEqual({ state: "pending" });
@@ -446,6 +446,13 @@ describe("expiração e conciliação (D13)", () => {
     expect(await as.action(api.billing.confirmCheckout, { organizationId: s.organizationId })).toEqual({ state: "linked" });
     const stranger = await t.run(async (ctx) => ctx.db.insert("users", { email: "x@acme.com.br" }));
     await expect(t.withIdentity({ subject: `${stranger}|s1` }).action(api.billing.confirmCheckout, { organizationId: s.organizationId })).rejects.toThrow();
+    // M4: só `settings:view` (gerente) não concilia: a função escreve.
+    const viewer = await t.run(async (ctx) => {
+      const userId = await ctx.db.insert("users", { email: "gerente@acme.com.br" });
+      await ctx.db.insert("teamMembers", { organizationId: s.organizationId, userId, name: "Gerente", role: "manager", type: "human", status: "active", createdAt: NOW, updatedAt: NOW });
+      return userId;
+    });
+    await expect(t.withIdentity({ subject: `${viewer}|s1` }).action(api.billing.confirmCheckout, { organizationId: s.organizationId })).rejects.toThrow();
   });
 });
 
@@ -456,7 +463,7 @@ describe("op internalAsaasUpdateWebhookEvents", () => {
     asaas.webhooks.push({ id: "wh_fake", url: "https://fake-deploy.convex.site/webhooks/asaas", events: ["PAYMENT_CREATED", "PAYMENT_RECEIVED", "PAYMENT_AUTHORIZED"] });
     const dry = await t.action(internal.opsBilling.internalAsaasUpdateWebhookEvents, { email: "ops@acme.com.br" });
     expect(dry).toMatchObject({ dryRun: true, action: "would_update" });
-    expect(dry.missingEvents).toEqual(expect.arrayContaining(["CHECKOUT_PAID", "CHECKOUT_EXPIRED", "SUBSCRIPTION_CREATED", "PAYMENT_CREDIT_CARD_CAPTURE_REFUSED"]));
+    expect(dry.missingEvents).toEqual(expect.arrayContaining(["CHECKOUT_PAID", "CHECKOUT_EXPIRED", "SUBSCRIPTION_CREATED", "PAYMENT_CREDIT_CARD_CAPTURE_REFUSED", "PAYMENT_RECEIVED_IN_CASH"]));
     expect(dry.email).not.toBe("ops@acme.com.br");
     expect(asaas.calls.some((c) => c.method === "PUT")).toBe(false);
     const real = await t.action(internal.opsBilling.internalAsaasUpdateWebhookEvents, { dryRun: false });

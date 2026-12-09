@@ -31,7 +31,8 @@ export type FakePayment = {
   id: string;
   dateCreated: string;
   customer: string;
-  subscription: string;
+  /** `null` = cobrança avulsa (upgrade justo). */
+  subscription: string | null;
   checkoutSession: string | null;
   value: number;
   netValue: number;
@@ -60,6 +61,27 @@ export class FakeAsaas {
   webhooks: Array<{ id: string; url: string; events: string[] }> = [];
   /** Falha forçada por rota (`"POST /checkouts"` -> status). */
   fail = new Map<string, number>();
+  /** `errors[].code` da falha forçada (mesma chave de `fail`); a `description` traz dado "sensível" falso para provar que não vaza. */
+  failCodes = new Map<string, string[]>();
+  /**
+   * Falha condicional (ex.: só quando o corpo traz `customerData`). `descriptions` imita o texto real do
+   * Asaas, com dado "sensível" falso, para provar que só o NOME do campo vai a log.
+   */
+  failIf: ((c: Call) => { status: number; codes?: string[]; descriptions?: string[] } | null) | null = null;
+  /**
+   * ViaCEP falso (T3): CEP de 8 dígitos -> corpo do provedor (forma real: `logradouro`, `bairro`, `localidade`,
+   * `uf`, `ibge`) ou `{erro: "true"}`. CEP ausente do mapa = `{erro: "true"}`. `cepDown` = falha de rede.
+   */
+  cep = new Map<string, Record<string, unknown>>([
+    ["01001000", { cep: "01001-000", logradouro: "Praça da Sé", complemento: "lado ímpar", bairro: "Sé", localidade: "São Paulo", uf: "SP", ibge: "3550308" }],
+    ["13560970", { cep: "13560-970", logradouro: "", bairro: "", localidade: "São Carlos", uf: "SP", ibge: "3548906" }],
+  ]);
+  cepDown = false;
+  cepCalls: string[] = [];
+  /** Rotas que respondem 200 com corpo ilegível (o Asaas pode ter aplicado): resultado desconhecido. */
+  badJson = new Set<string>();
+  /** Rotas que dão falha de rede/tempo esgotado (`fetch` lança): resultado desconhecido. */
+  networkFail = new Set<string>();
   /** Gancho antes da resposta (ex.: tirar a permissão no meio do fluxo). */
   onCall: ((c: Call) => Promise<void>) | null = null;
   private seq = 0;
@@ -71,6 +93,12 @@ export class FakeAsaas {
       "fetch",
       vi.fn(async (url: string, init: RequestInit) => {
         const u = new URL(url);
+        if (u.hostname === "viacep.com.br") {
+          const cep = u.pathname.split("/")[2] ?? "";
+          this.cepCalls.push(cep);
+          if (this.cepDown) throw new TypeError("fetch failed");
+          return json(this.cep.get(cep) ?? { erro: "true" });
+        }
         const path = decodeURIComponent(u.pathname.replace(/^\/v3/, ""));
         const method = String(init.method ?? "GET");
         const body = init.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : undefined;
@@ -78,8 +106,19 @@ export class FakeAsaas {
         this.calls.push(call);
         await this.onCall?.(call);
         const key = `${method} ${path.replace(/\/[^/]+$/, "/:id")}`;
+        if (this.networkFail.has(`${method} ${path}`) || this.networkFail.has(key)) throw new TypeError("fetch failed");
+        if (this.badJson.has(`${method} ${path}`) || this.badJson.has(key)) return new Response("<html>ok</html>", { status: 200 });
+        const cond = this.failIf?.(call);
+        if (cond) {
+          const descriptions = cond.descriptions ?? [];
+          const codes = cond.codes ?? descriptions.map(() => "invalid_object");
+          return json({ errors: codes.map((code, i) => ({ code, description: descriptions[i] ?? "detalhe-sensivel-falso@exemplo.invalid" })) }, cond.status);
+        }
         const forced = this.fail.get(`${method} ${path}`) ?? this.fail.get(key);
-        if (forced) return json({ errors: [] }, forced);
+        if (forced) {
+          const codes = this.failCodes.get(`${method} ${path}`) ?? this.failCodes.get(key) ?? [];
+          return json({ errors: codes.map((code) => ({ code, description: "detalhe-sensivel-falso@exemplo.invalid" })) }, forced);
+        }
         return this.route(method, path, u.searchParams, body);
       })
     );
@@ -142,9 +181,63 @@ export class FakeAsaas {
       const p = this.payments.get(parts[1]);
       return p ? json(p) : json({ errors: [] }, 404);
     }
+    // Upgrade justo: cobrança avulsa. No cartão o token é obrigatório e confirma na hora (spike 08/12).
+    if (method === "POST" && path === "/payments") {
+      const card = body?.billingType === "CREDIT_CARD";
+      if (card && typeof body?.creditCardToken !== "string") return json({ errors: [{ code: "invalid_creditCard" }] }, 400);
+      const id = `pay_fake_adj${++this.seq}`;
+      const p: FakePayment = {
+        object: "payment",
+        id,
+        dateCreated: "2026-12-07",
+        customer: String(body?.customer),
+        subscription: null,
+        checkoutSession: null,
+        value: Number(body?.value),
+        netValue: Number(body?.value),
+        description: String(body?.description ?? ""),
+        billingType: String(body?.billingType),
+        confirmedDate: card ? String(body?.dueDate) : null,
+        status: card ? "CONFIRMED" : "PENDING",
+        dueDate: String(body?.dueDate),
+        originalDueDate: String(body?.dueDate),
+        paymentDate: card ? String(body?.dueDate) : null,
+        invoiceUrl: `https://${this.checkoutLinkHost}/i/fake`,
+        externalReference: (body?.externalReference as string | undefined) ?? null,
+        deleted: false,
+        creditCard: null,
+      };
+      this.payments.set(id, p);
+      return json(p);
+    }
+    if (method === "GET" && path === "/payments") {
+      const ref = q.get("externalReference");
+      return json({ object: "list", hasMore: false, data: [...this.payments.values()].filter((p) => p.externalReference === ref) });
+    }
+    if (parts[0] === "payments" && parts.length === 2 && method === "DELETE") {
+      const p = this.payments.get(parts[1]);
+      if (!p) return json({ errors: [] }, 404);
+      p.deleted = true;
+      return json({ deleted: true, id: p.id });
+    }
+    // Cliente existente (P1: o endereço pré-preenche o checkout). Dados obviamente falsos.
+    if (parts[0] === "customers" && parts.length === 2 && method === "GET") {
+      return json({
+        object: "customer", id: parts[1], name: "Acme Ltda", cpfCnpj: "11222333000181", email: "financeiro@acme.com.br",
+        mobilePhone: "11900000000", address: "Rua Falsa", addressNumber: "100", postalCode: "01001000", province: "Centro",
+        city: 15873, cityName: "São Paulo",
+      });
+    }
     // Fluxo da FATURA (hoje): cliente + assinatura UNDEFINED.
     if (method === "GET" && path === "/customers") return json({ data: [] });
     if (method === "POST" && path === "/customers") return json({ id: "cus_fake_invoice" });
+    // Reativação no cartão salvo (B1): assinatura CREDIT_CARD com token no MESMO cliente, nada cobrado hoje.
+    if (method === "POST" && path === "/subscriptions" && body?.billingType === "CREDIT_CARD") {
+      if (typeof body.creditCardToken !== "string") return json({ errors: [{ code: "invalid_creditCard" }] }, 400);
+      const s = this.addCardSubscription({ checkoutSession: null, value: Number(body.value), nextDueDate: String(body.nextDueDate), externalReference: String(body.externalReference), customer: String(body.customer), cycle: body.cycle as "MONTHLY" | "YEARLY" });
+      this.addPayment(s);
+      return json(s);
+    }
     if (method === "POST" && path === "/subscriptions") {
       const s = this.addCardSubscription({ checkoutSession: null, value: Number(body?.value), nextDueDate: String(body?.nextDueDate), billingType: "UNDEFINED", externalReference: String(body?.externalReference), customer: "cus_fake_invoice" });
       s.creditCard = null;

@@ -35,6 +35,7 @@ import { resolvePeriod } from "./lib/billingPeriod";
 import { isDeliverableEmail, maskEmailForLog } from "./lib/emailAddress";
 import { repriceAfterLockExpiry } from "./lib/lockExpiry";
 import { CHECKOUT_ORPHAN } from "./lib/checkoutLink";
+import { UPG_ORPHAN } from "./lib/prorata";
 import { firstDueDate, priceCheckout } from "./lib/checkoutPricing";
 import { runAsaasCheckout } from "./lib/asaasCheckout";
 import { maskDigitRuns } from "./lib/telegramFormat";
@@ -366,6 +367,8 @@ export const internalBillingReport = internalQuery({
         cardIssue: v.boolean(),
         /** Fim da trava de fundador vencido há mais de 1 dia e ainda sem repreço (ex.: PUT recusado sem tokenização). */
         repriceBlocked: v.boolean(),
+        /** Reembolso abortado: estorno de cobrança do ajuste falhou (ids em `adjustmentRefundIssue`). */
+        adjustmentRefundIssue: v.boolean(),
       })
     ),
     /**
@@ -373,6 +376,15 @@ export const internalBillingReport = internalQuery({
      * aba antiga, divergente). O Eric estorna ou cancela por op; nunca automático para dinheiro recebido.
      */
     cardOrphans: v.array(
+      v.object({
+        receivedAt: v.number(),
+        event: v.string(),
+        organizationId: v.union(v.id("organizations"), v.null()),
+        reason: v.string(),
+      })
+    ),
+    /** Só na 1ª página: cobranças `upg:` pagas sem pedido nem fatura. O Eric decide; nada automático. */
+    upgOrphans: v.array(
       v.object({
         receivedAt: v.number(),
         event: v.string(),
@@ -435,9 +447,11 @@ export const internalBillingReport = internalQuery({
         paymentMethod: linked ? (sub?.paymentMethod === "card" ? ("card" as const) : ("invoice" as const)) : null,
         cardIssue: linked && sub?.paymentMethod === "card" && sub.cardIssue !== undefined,
         repriceBlocked: lockUntil !== undefined && lockUntil <= now - DAY_MS && repriceAfterLockExpiry(org, sub, now) !== null,
+        adjustmentRefundIssue: sub?.adjustmentRefundIssue !== undefined,
       });
     }
     const cardOrphans: Array<{ receivedAt: number; event: string; organizationId: Id<"organizations"> | null; reason: string }> = [];
+    const upgOrphans: typeof cardOrphans = [];
     if (!args.cursor) {
       const failed = await ctx.db
         .query("billingWebhookEvents")
@@ -445,6 +459,10 @@ export const internalBillingReport = internalQuery({
         .order("desc")
         .take(200);
       for (const e of failed) {
+        if (e.error?.startsWith(UPG_ORPHAN)) {
+          upgOrphans.push({ receivedAt: e.receivedAt, event: e.event, organizationId: e.organizationId ?? null, reason: e.error });
+          continue;
+        }
         if (!e.error?.startsWith(CHECKOUT_ORPHAN)) continue;
         cardOrphans.push({ receivedAt: e.receivedAt, event: e.event, organizationId: e.organizationId ?? null, reason: e.error });
       }
@@ -453,6 +471,7 @@ export const internalBillingReport = internalQuery({
       month,
       rows,
       cardOrphans,
+      upgOrphans,
       unsubSecretMissing: unsubSecretsFromEnv().current === undefined,
       isDone: page.isDone,
       continueCursor: page.continueCursor,

@@ -98,7 +98,9 @@ describe("cartão recusado", () => {
     expect(n[0].title).toBe("Não conseguimos cobrar o seu cartão");
     expect(n[0].body).toContain("R$");
     expect(n[0].body).not.toMatch(/fatura com vencimento/);
-    expect(n[0].body).not.toMatch(/[Aa]tualize o cartão/); // trocar cartão é PR 3: por ora "fale com a gente"
+    // Troca de cartão é self-service (PR 3): a cópia aponta a tela, não "fale com a gente".
+    expect(n[0].body).toContain("Para trocar o cartão, vá em Configurações › Uso e fatura.");
+    expect(n[0].body).not.toMatch(/fale com a gente/);
     expect((await subOf(s.organizationId))?.cardIssue).toEqual({ paymentId: s.pay.id, at: NOW });
     expect((await orgOf(s.organizationId))?.billing?.status).toBe("active");
     expect((await events()).every((e) => e.status === "processed")).toBe(true);
@@ -133,6 +135,27 @@ describe("cartão recusado", () => {
     await send("PAYMENT_CONFIRMED", s.sub, s.pay);
     expect((await orgOf(s.organizationId))?.billing?.status).toBe("active");
     expect((await subOf(s.organizationId))?.cardIssue).toBeUndefined();
+  });
+
+  test("M1: quem paga por FATURA (cartão avulso recusado na página): só espelha a fatura; o aviso de atraso sai depois", async () => {
+    const s = await seedCard(active);
+    await t.run(async (ctx) => {
+      const row = await ctx.db.query("orgSubscriptions").withIndex("by_organization", (q) => q.eq("organizationId", s.organizationId)).first();
+      await ctx.db.patch(row!._id, { paymentMethod: "invoice" });
+    });
+    await send("PAYMENT_CREDIT_CARD_CAPTURE_REFUSED", s.sub, s.pay);
+    expect((await subOf(s.organizationId))?.cardIssue).toBeUndefined();
+    expect(await overdueNotices(s.organizationId)).toHaveLength(0);
+    expect((await events())[0]).toMatchObject({ status: "processed", error: "recusa de cartão em fatura" });
+    const inv = await t.run((ctx) => ctx.db.query("billingInvoices").withIndex("by_organization_and_due_date", (q) => q.eq("organizationId", s.organizationId)).collect());
+    expect(inv).toHaveLength(1);
+    // O PAYMENT_OVERDUE dessa cobrança ainda avisa (a chave não foi gasta pela recusa).
+    s.pay.status = "OVERDUE";
+    await send("PAYMENT_OVERDUE", s.sub, s.pay);
+    const n = await overdueNotices(s.organizationId);
+    expect(n).toHaveLength(1);
+    expect(n[0].data).not.toMatchObject({ reason: "card_refused" });
+    expect((await orgOf(s.organizationId))?.billing?.status).toBe("past_due");
   });
 
   test("recusa fora de ordem (a API já diz pago): ignorado, sem aviso e sem cardIssue", async () => {

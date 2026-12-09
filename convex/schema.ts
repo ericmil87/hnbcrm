@@ -136,6 +136,20 @@ export const attendanceBillingValidator = v.union(
   v.literal("legacy")
 );
 
+// Endereço de cobrança do tomador (T3, 09/12/2026): pré-preenche a página de pagamento do cartão.
+// Cidade, UF e código IBGE vêm SEMPRE da busca de CEP no servidor; rua/bairro da busca ou digitados
+// (CEP geral). `addressNumber` só dígitos; ausente = sem número. PII: nunca em log, audit ou visão.
+export const billingAddressValidator = v.object({
+  postalCode: v.string(),
+  street: v.string(),
+  addressNumber: v.optional(v.string()),
+  complement: v.optional(v.string()),
+  province: v.string(),
+  city: v.string(),
+  state: v.string(),
+  cityCode: v.optional(v.string()),
+});
+
 export const orgBillingValidator = v.object({
   // Opcional: `legacy` não tem plano. Os demais status exigem plano (validado pela porta).
   plan: v.optional(v.union(v.literal("essencial"), v.literal("profissional"), v.literal("escala"), v.literal("empresa"))),
@@ -3435,6 +3449,8 @@ const applicationTables = {
         effectiveAt: v.number(),
         chargeCents: v.number(),
         groupsAddon: v.optional(v.boolean()),
+        // Canais extras (C1): redução vale no próximo ciclo, como o downgrade (ausente = mantém).
+        extraChannels: v.optional(v.number()),
       })
     ),
     refundedAt: v.optional(v.number()),
@@ -3452,8 +3468,17 @@ const applicationTables = {
         monthlyCents: v.number(),
         chargeCents: v.number(),
         at: v.number(),
+        // Cartão recorrente (PR 3): `switch` = fatura -> cartão ou troca de cartão (mesmo plano); ausente =
+        // upgrade por fatura (como antes). `customerId` = cliente que o Asaas criou no checkout.
+        kind: v.optional(v.union(v.literal("upgrade"), v.literal("switch"))),
+        customerId: v.optional(v.string()),
+        cardBrand: v.optional(v.string()),
+        cardLast4: v.optional(v.string()),
       })
     ),
+    // Cartão recorrente (PR 3): espelho de `pendingUpgrade.subscriptionId` para o índice (o webhook da
+    // assinatura nova do cartão pode não trazer `externalReference`). Sempre conferido contra `pendingUpgrade`.
+    pendingUpgradeSubscriptionId: v.optional(v.string()),
     // Cartão recorrente (PR 2, checkout hospedado do Asaas). `paymentMethod` ausente = fatura; gravado
     // no vínculo a partir da RELEITURA da assinatura. `pendingCheckout` existe só entre criar o checkout
     // e vincular/expirar (a URL nunca é gravada); `pendingCheckoutId` espelha o id para o índice.
@@ -3462,7 +3487,7 @@ const applicationTables = {
     pendingCheckout: v.optional(
       v.object({
         checkoutId: v.string(),
-        kind: v.literal("new"),
+        kind: v.union(v.literal("new"), v.literal("switch"), v.literal("upgrade"), v.literal("reactivate")),
         plan: v.union(v.literal("essencial"), v.literal("profissional"), v.literal("escala"), v.literal("empresa")),
         cycle: v.union(v.literal("monthly"), v.literal("yearly")),
         groupsAddon: v.boolean(),
@@ -3479,13 +3504,47 @@ const applicationTables = {
     cardIssue: v.optional(v.object({ paymentId: v.string(), at: v.number() })),
     cardBrand: v.optional(v.string()),
     cardLast4: v.optional(v.string()),
+    // Celular do tomador (P1, checkout pré-preenchido). PII: nunca em log, audit, visão ou relatório.
+    billingPhone: v.optional(v.string()),
+    // Upgrade justo (U1/U2/C1): cobrança avulsa do pró-rata na MESMA assinatura. Gravada ANTES de chamar o
+    // Asaas (idempotência: `ref` = `externalReference` `upg:<org>:<nonce>`). O plano só troca com o
+    // pagamento relido CONFIRMED/RECEIVED; depois o PUT de valor (`updatePendingPayments: true`).
+    // `pendingAdjustmentRef` espelha `ref` para o índice (o webhook da cobrança avulsa não tem assinatura).
+    pendingAdjustment: v.optional(
+      v.object({
+        ref: v.string(),
+        method: v.union(v.literal("card"), v.literal("invoice")),
+        plan: v.union(v.literal("essencial"), v.literal("profissional"), v.literal("escala"), v.literal("empresa")),
+        cycle: v.union(v.literal("monthly"), v.literal("yearly")),
+        groupsAddon: v.boolean(),
+        extraChannels: v.number(),
+        monthlyCents: v.number(),
+        chargeCents: v.number(),
+        amountCents: v.number(),
+        daysLeft: v.number(),
+        cycleDays: v.number(),
+        createdAt: v.number(),
+        paymentId: v.optional(v.string()),
+        paidAt: v.optional(v.number()),
+      })
+    ),
+    pendingAdjustmentRef: v.optional(v.string()),
+    /**
+     * Reembolso dos 7 dias abortado porque o estorno de uma cobrança do ajuste falhou (nada foi cancelado).
+     * Só ids do Asaas; aparece no `internalBillingReport` até um reembolso concluir.
+     */
+    adjustmentRefundIssue: v.optional(v.object({ at: v.number(), paymentIds: v.array(v.string()) })),
+    // Endereço de cobrança (T3): gravado pelo checkout de cartão; troca de cartão e reativação reusam.
+    billingAddress: v.optional(billingAddressValidator),
     createdAt: v.number(),
     updatedAt: v.number(),
   })
     .index("by_organization", ["organizationId"])
     .index("by_provider_subscription", ["providerSubscriptionId"])
     .index("by_payment_status", ["paymentStatus"])
-    .index("by_pending_checkout_id", ["pendingCheckoutId"]),
+    .index("by_pending_checkout_id", ["pendingCheckoutId"])
+    .index("by_pending_upgrade_subscription", ["pendingUpgradeSubscriptionId"])
+    .index("by_pending_adjustment_ref", ["pendingAdjustmentRef"]),
 
   // Cobrança (Asaas): uma linha por fatura, manual ou do gateway. Valores em centavos inteiros;
   // `dueDate` em ms (meia-noite UTC do dia de vencimento). Sem PII: o link da fatura é do Asaas.

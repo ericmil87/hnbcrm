@@ -10,6 +10,7 @@ import { api } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import schema from "./schema";
 import * as billing from "./billing";
+import { itemsTotal } from "./lib/checkoutItems.test-helper";
 import { FakeAsaas } from "./lib/asaasCardFake.test-helper";
 import { assertMatchesReturns } from "./lib/assertMatchesValidator.test-helper";
 
@@ -72,6 +73,7 @@ const args = (s: Seed, extra: Record<string, unknown> = {}) => ({
   billingName: "Acme Ltda",
   document: CNPJ,
   billingEmail: "financeiro@acme.com.br",
+  billingPhone: "11 90000-0000",
   ...extra,
 });
 const start = (s: Seed, extra: Record<string, unknown> = {}) => as(s).action(api.billing.startCheckout, args(s, extra) as never);
@@ -144,12 +146,16 @@ describe("flag orgs:<id> e on", () => {
     assertMatchesReturns(out, billing.startCheckout);
     const trialDay = "2026-12-07"; // hoje (Brasília), não mais o fim do teste
     expect(out).toMatchObject({ invoiceUrl: null, method: "card", firstChargeOn: trialDay, priceSource: "table" });
+    // E2E 09/12: org nova não tem endereço no Asaas, então `customerData` incompleto NÃO vai (o Asaas
+    // recusava com 400); a página do Asaas pede os dados. O celular continua gravado para o financeiro.
+    expect(asaas.checkouts[0].body).not.toHaveProperty("customerData");
+    expect((await subOf(s.organizationId))?.billingPhone).toBe("11900000000");
     expect(p.firstChargeOn).toBe(trialDay);
     const [checkout] = asaas.checkouts;
     expect(out.checkoutUrl).toBe(`https://sandbox.asaas.com/c/${checkout.id}`);
     expect(checkout.body).not.toHaveProperty("customer");
     expect(checkout.body.subscription).toEqual({ cycle: "MONTHLY", nextDueDate: trialDay });
-    expect((checkout.body.items as Array<{ value: number }>)[0].value).toBe(p.chargeBrl);
+    expect(itemsTotal(checkout.body)).toBe(p.chargeBrl);
     expect(String(checkout.body.externalReference)).toMatch(new RegExp(`^${s.organizationId}:[a-f0-9]{24}$`));
     // Nada de cliente, assinatura ou cobrança criados por nós.
     expect(asaas.posted("POST", "/customers")).toHaveLength(0);
@@ -177,7 +183,7 @@ describe("flag orgs:<id> e on", () => {
     const out = await start(s, { method: "card", cycle: "yearly" });
     expect(out.firstChargeOn).toBe("2026-12-07");
     expect(asaas.checkouts[0].body.subscription).toEqual({ cycle: "YEARLY", nextDueDate: "2026-12-07" });
-    expect((asaas.checkouts[0].body.items as Array<{ value: number }>)[0].value).toBe(p.chargeBrl);
+    expect(itemsTotal(asaas.checkouts[0].body)).toBe(p.chargeBrl);
   });
 
   test("clicar de novo cria outro checkout (o link não é guardado) e cancela o anterior", async () => {
@@ -198,7 +204,7 @@ describe("flag orgs:<id> e on", () => {
     const s = await seed(trial());
     await start(s, { method: "card" });
     const first = asaas.checkouts[0];
-    const amount = (first.body.items as Array<{ value: number }>)[0].value;
+    const amount = itemsTotal(first.body);
     asaas.addCardSubscription({ checkoutSession: first.id, value: amount, nextDueDate: "2026-12-27" });
     vi.setSystemTime(NOW + 61_000);
     await expect(start(s, { method: "card", cycle: "yearly" })).rejects.toThrow(/sendo processado/);
@@ -215,7 +221,7 @@ describe("flag orgs:<id> e on", () => {
     const s = await seed(trial());
     await start(s, { method: "card" });
     const first = asaas.checkouts[0];
-    asaas.addCardSubscription({ checkoutSession: first.id, value: (first.body.items as Array<{ value: number }>)[0].value, nextDueDate: "2026-12-27" });
+    asaas.addCardSubscription({ checkoutSession: first.id, value: itemsTotal(first.body), nextDueDate: "2026-12-27" });
     vi.setSystemTime(NOW + 61_000);
     await expect(start(s, { method: "invoice", manualPaymentAck: true })).rejects.toThrow(/sendo processado/);
     expect(asaas.posted("POST", "/subscriptions")).toHaveLength(0);
@@ -250,12 +256,57 @@ describe("flag orgs:<id> e on", () => {
     expect((await subOf(s.organizationId))?.pendingCheckout).toBeUndefined();
   });
 
-  test("POST /checkouts recusado (400): mensagem segura, nada gravado", async () => {
+  test("POST /checkouts recusado (400) sem código de documento/e-mail: mensagem genérica, loga só os códigos, nada gravado (E2E 09/12)", async () => {
     vi.stubEnv("BILLING_CARD_CHECKOUT", "on");
     const s = await seed(trial());
     asaas.fail.set("POST /checkouts", 400);
-    await expect(start(s, { method: "card" })).rejects.toThrow(/Confira os dados de cobrança/);
+    asaas.failCodes.set("POST /checkouts", ["invalid_object"]);
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      await expect(start(s, { method: "card" })).rejects.toThrow("Não conseguimos abrir o pagamento agora. Tente de novo em instantes; se continuar, fale com a gente.");
+      const logged = spy.mock.calls.map((c) => c.map(String).join(" ")).join("\n");
+      expect(logged).toContain("[billing] checkout: Asaas POST /checkouts: HTTP 400 (status 400) códigos: invalid_object");
+      // `description` (e qualquer corpo) nunca vai a log.
+      expect(logged).not.toContain("detalhe-sensivel-falso");
+      expect(logged).not.toContain("documento e e-mail");
+    } finally {
+      spy.mockRestore();
+    }
     expect((await subOf(s.organizationId))?.pendingCheckout).toBeUndefined();
+  });
+
+  test("POST /checkouts recusado (400) com código de documento ou e-mail: pede para conferir documento e e-mail", async () => {
+    vi.stubEnv("BILLING_CARD_CHECKOUT", "on");
+    const s = await seed(trial());
+    asaas.fail.set("POST /checkouts", 400);
+    asaas.failCodes.set("POST /checkouts", ["invalid_cpfCnpj"]);
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      await expect(start(s, { method: "card" })).rejects.toThrow(/Confira os dados de cobrança \(documento e e-mail\)/);
+      asaas.failCodes.set("POST /checkouts", ["invalid_email"]);
+      vi.setSystemTime(NOW + 61_000);
+      await expect(start(s, { method: "card" })).rejects.toThrow(/documento e e-mail/);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  test("falha do POST /checkouts loga rota e status antes da mensagem genérica, sem dados do cliente (E2E 08/12)", async () => {
+    vi.stubEnv("BILLING_CARD_CHECKOUT", "on");
+    const s = await seed(trial());
+    asaas.fail.set("POST /checkouts", 503);
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      await expect(start(s, { method: "card" })).rejects.toThrow(/Não foi possível iniciar a cobrança agora/);
+      const logged = spy.mock.calls.map((c) => c.map(String).join(" ")).join("\n");
+      expect(logged).toContain("[billing] checkout: Asaas POST /checkouts: HTTP 503 (status 503)");
+      // Nada do cliente nem do provedor: documento (com ou sem máscara), e-mail, nome, org, link/host, chave.
+      for (const secret of [CNPJ, CNPJ.replace(/\D/g, ""), "financeiro@acme.com.br", "Acme Ltda", String(s.organizationId), "asaas.com", "$aact_"]) {
+        expect(logged).not.toContain(secret);
+      }
+    } finally {
+      spy.mockRestore();
+    }
   });
 
   test("assinatura anterior por fatura já paga: recusa o cartão (aguarde o processamento)", async () => {
@@ -279,6 +330,57 @@ describe("flag orgs:<id> e on", () => {
     expect(sub?.pendingCheckout).toBeUndefined();
     expect(sub?.pendingCheckoutId).toBeUndefined();
     expect(asaas.canceledCheckouts).toEqual([asaas.checkouts[0].id]);
+  });
+});
+
+describe("trava de 60 s no cartão (T1)", () => {
+  test("400 do POST /checkouts: a nova tentativa IMEDIATA abre o checkout", async () => {
+    vi.stubEnv("BILLING_CARD_CHECKOUT", "on");
+    const s = await seed(trial());
+    asaas.fail.set("POST /checkouts", 400);
+    asaas.failCodes.set("POST /checkouts", ["invalid_object"]);
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      await expect(start(s, { method: "card" })).rejects.toThrow();
+    } finally {
+      spy.mockRestore();
+    }
+    asaas.fail.clear();
+    const out = await start(s, { method: "card" });
+    expect(out.checkoutUrl).toContain("/c/");
+  });
+
+  test("checkout criado e não gravado: cancelado = trava solta; cancelamento falhou = trava fica", async () => {
+    vi.stubEnv("BILLING_CARD_CHECKOUT", "on");
+    const loseRole = (s: Seed) => async (c: { method: string; path: string }) => {
+      if (c.method === "POST" && c.path === "/checkouts") await t.run((ctx) => ctx.db.patch(s.memberId, { role: "agent" }));
+    };
+    const ok = await seed(trial());
+    asaas.onCall = loseRole(ok);
+    await expect(start(ok, { method: "card" })).rejects.toThrow();
+    expect((await subOf(ok.organizationId))?.checkoutStartedAt).toBeUndefined();
+
+    const bad = await seed(trial());
+    asaas.onCall = loseRole(bad);
+    asaas.failIf = (c) => (c.method === "POST" && c.path.endsWith("/cancel") ? { status: 500 } : null);
+    await expect(start(bad, { method: "card" })).rejects.toThrow();
+    expect((await subOf(bad.organizationId))?.checkoutStartedAt).toBe(NOW);
+  });
+
+  test("tempo esgotado no POST /checkouts: a trava fica 60 s", async () => {
+    vi.stubEnv("BILLING_CARD_CHECKOUT", "on");
+    const s = await seed(trial());
+    asaas.networkFail.add("POST /checkouts");
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      await expect(start(s, { method: "card" })).rejects.toThrow(/Não foi possível iniciar a cobrança/);
+    } finally {
+      spy.mockRestore();
+    }
+    asaas.networkFail.clear();
+    await expect(start(s, { method: "card" })).rejects.toThrow(/Já estamos criando a sua assinatura/);
+    vi.setSystemTime(NOW + 61_000);
+    expect((await start(s, { method: "card" })).checkoutUrl).toBeTruthy();
   });
 });
 
@@ -306,27 +408,40 @@ describe("VIP (legacy + quiet) e quiet: cartão self-service recusado (D11)", ()
     expect((await orgOf(vip.organizationId))?.billing).toMatchObject({ status: "legacy", quiet: true });
   });
 
-  test("assinatura de cartão: troca de plano e reativação recusam até o PR 3 (nenhum PUT no Asaas)", async () => {
-    const s = await seed({ status: "active", plan: "essencial", updatedAt: NOW });
-    await t.run(async (ctx) => {
-      await ctx.db.insert("orgSubscriptions", {
-        organizationId: s.organizationId, billingProvider: "asaas", providerSubscriptionId: "sub_fake_card", providerCustomerId: "cus_fake", paymentMethod: "card",
-        billingCycle: "monthly", chargeCents: 19_700, currentPeriodEnd: NOW + 20 * DAY, createdAt: NOW, updatedAt: NOW,
-      });
-    });
-    await expect(as(s).action(api.billing.changePlan, { organizationId: s.organizationId, plan: "escala", cycle: "monthly" })).rejects.toThrow(/trocar ou reativar com cartão/);
-    await expect(as(s).action(api.billing.changePlan, { organizationId: s.organizationId, plan: "essencial", cycle: "yearly" })).rejects.toThrow(/trocar ou reativar com cartão/);
-    await t.run(async (ctx) => {
-      const row = await ctx.db.query("orgSubscriptions").withIndex("by_organization", (q) => q.eq("organizationId", s.organizationId)).first();
-      await ctx.db.patch(row!._id, { cancelAt: NOW + 20 * DAY, providerSubscriptionId: undefined, lastProviderSubscriptionId: "sub_fake_card" });
-    });
-    await expect(as(s).action(api.billing.reactivateSubscription, { organizationId: s.organizationId })).rejects.toThrow(/trocar ou reativar com cartão/);
-    expect(asaas.calls).toHaveLength(0);
-  });
-
   test("modo change da prévia nunca oferece cartão (troca é PR 3)", async () => {
     vi.stubEnv("BILLING_CARD_CHECKOUT", "on");
     const s = await seed({ status: "active", plan: "essencial", updatedAt: NOW });
     expect((await preview(s, { mode: "change" })).methods?.card).toBe(false);
+  });
+});
+
+describe("P1 (celular) e C1 (canais extras no checkout)", () => {
+  test("cartão sem celular ou com celular inválido: recusa antes de qualquer chamada", async () => {
+    vi.stubEnv("BILLING_CARD_CHECKOUT", "on");
+    const s = await seed(trial());
+    await expect(start(s, { method: "card", billingPhone: undefined })).rejects.toThrow(/Informe o celular \(WhatsApp\)/);
+    await expect(start(s, { method: "card", billingPhone: "1234" })).rejects.toThrow(/Celular inválido/);
+    expect(asaas.calls).toHaveLength(0);
+  });
+
+  test("fatura aceita sem celular (opcional); com +55 normaliza e grava", async () => {
+    const s = await seed(trial());
+    await start(s, { billingPhone: undefined });
+    expect((await subOf(s.organizationId))?.billingPhone).toBeUndefined();
+    const s2 = await seed(trial());
+    await start(s2, { billingPhone: "+55 (11) 90000-0000" });
+    expect((await subOf(s2.organizationId))?.billingPhone).toBe("11900000000");
+  });
+
+  test("canais extras: preço da prévia = valor do checkout; vale na ativação; acima do teto recusa", async () => {
+    vi.stubEnv("BILLING_CARD_CHECKOUT", "on");
+    const s = await seed(trial());
+    const p = await preview(s, { method: "card", extraChannels: 2 });
+    expect(p).toMatchObject({ chargeBrl: 497 + 2 * 79, extraChannels: 2 });
+    await start(s, { method: "card", extraChannels: 2 });
+    expect(itemsTotal(asaas.checkouts[0].body)).toBe(p.chargeBrl);
+    expect((await subOf(s.organizationId))?.addons).toMatchObject({ extraChannels: 2 });
+    await expect(start(s, { method: "card", extraChannels: 99 })).rejects.toThrow(/Quantidade de canais inválida/);
+    expect((await preview(s, { extraChannels: 1.5 })).refusal).toMatch(/Quantidade de canais inválida/);
   });
 });

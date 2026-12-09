@@ -82,7 +82,7 @@ export function dayToMs(day: string | null | undefined): number | undefined {
 /** Cria ou atualiza a fatura de um pagamento do Asaas (idempotente por `providerPaymentId`). */
 export async function upsertInvoiceFromPayment(
   ctx: MutationCtx,
-  args: { organizationId: Id<"organizations">; payment: PaymentLite; now: number }
+  args: { organizationId: Id<"organizations">; payment: PaymentLite; now: number; kind?: Doc<"billingInvoices">["kind"] }
 ): Promise<Id<"billingInvoices">> {
   const { payment, now } = args;
   const status = invoiceStatusOf(payment);
@@ -120,7 +120,7 @@ export async function upsertInvoiceFromPayment(
   return await ctx.db.insert("billingInvoices", {
     organizationId: args.organizationId,
     source: "asaas",
-    kind: "subscription",
+    kind: args.kind ?? "subscription",
     description: payment.description?.slice(0, 200) ?? "Assinatura HNBCRM",
     amountCents: Math.round((payment.value ?? 0) * 100),
     dueDate: dueDate ?? now,

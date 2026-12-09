@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
-import { checkChannelSlot, checkModule, resolveEntitlements, usageCrossings } from "./entitlements";
+import { attendancePeriodStart, checkChannelSlot, checkModule, resolveEntitlements, usageCrossings } from "./entitlements";
+import { buildMyEntitlements } from "./billingViews";
 import type { OrgBilling } from "./entitlementsOps";
 
 const NOW = Date.UTC(2026, 10, 9);
@@ -153,5 +154,20 @@ describe("checks puros", () => {
     expect(usageCrossings({ used: 101, limit: 100, warnedAt: 1 })).toEqual({ warn: false, reached: true });
     expect(usageCrossings({ used: 101, limit: 100, warnedAt: 1, reachedAt: 2 })).toEqual({ warn: false, reached: false });
     expect(usageCrossings({ used: 5, limit: Infinity })).toEqual({ warn: false, reached: false });
+  });
+});
+
+describe("org ativa com trialEndsAt antigo gravado (teste de fatura local 09/12)", () => {
+  test("trialEndsAt (vencido ou não) não pesa em nada quando status = active", () => {
+    for (const trialEndsAt of [NOW - 10 * DAY, NOW + 10 * DAY]) {
+      const withTrial = org({ plan: "essencial", status: "active", trialEndsAt, periodStart: NOW - DAY });
+      const clean = org({ plan: "essencial", status: "active", periodStart: NOW - DAY });
+      expect(resolveEntitlements(withTrial, NOW)).toEqual(resolveEntitlements(clean, NOW));
+      expect(resolveEntitlements(withTrial, NOW)).toMatchObject({ aiAllowed: true, outboundAllowed: true, plan: "essencial" });
+      const view = buildMyEntitlements(withTrial, true);
+      expect(view).not.toHaveProperty("trialEndsAt");
+      expect(view).toEqual(buildMyEntitlements(clean, true));
+      expect(attendancePeriodStart(withTrial.billing as never)).toBe(NOW - DAY);
+    }
   });
 });

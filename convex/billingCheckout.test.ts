@@ -38,7 +38,11 @@ function stubAsaas() {
         lastRef = String(call.body?.externalReference);
       }
       const fail = failOn?.(call);
-      if (fail) return new Response("{}", { status: fail });
+      // -1 = falha de rede/tempo esgotado (resultado desconhecido).
+      if (fail === -1) throw new TypeError("fetch failed");
+      // 4001 = 400 com código genérico e o campo só na descrição (forma real do Asaas, sonda 09/12).
+      if (fail === 4001) return new Response(JSON.stringify({ errors: [{ code: "invalid_object", description: "O CPF/CNPJ 11222333000181 informado é inválido." }] }), { status: 400 });
+      if (fail) return new Response(fail === 400 ? JSON.stringify({ errors: [{ code: "invalid_cpfCnpj", description: "detalhe-sensivel-falso" }] }) : "{}", { status: fail });
       const path = new URL(url).pathname.replace("/v3", "");
       let out: unknown = {};
       if (call.method === "GET" && path === "/customers") out = { data: [] };
@@ -326,6 +330,21 @@ describe("robustez", () => {
     expect((await subOf(s.organizationId))?.providerSubscriptionId).toBeUndefined();
   });
 
+  test("CPF recusado com código genérico (invalid_object): volta a dizer \"documento e e-mail\" e o log só traz o nome do campo (T2)", async () => {
+    failOn = (c) => (c.method === "POST" && c.url.endsWith("/customers") ? 4001 : null);
+    const s = await seed();
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      await expect(checkout(s)).rejects.toThrow(/Confira os dados de cobrança \(documento e e-mail\)/);
+      const logged = spy.mock.calls.map((c) => c.map(String).join(" ")).join("\n");
+      expect(logged).toContain("campos: cpfCnpj");
+      expect(logged).not.toContain("11222333000181");
+      expect(logged).not.toContain("informado é inválido");
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
   test("Asaas fora do ar (500): mensagem genérica, sem vazar detalhe", async () => {
     failOn = (c) => (c.method === "POST" && c.url.endsWith("/subscriptions") ? 500 : null);
     const s = await seed();
@@ -342,6 +361,112 @@ describe("robustez", () => {
     };
     await expect(checkout(s)).rejects.toThrow();
     expect(calls.some((c) => c.method === "DELETE" && c.url.endsWith("/subscriptions/sub_1"))).toBe(true);
+  });
+});
+
+describe("trava de 60 s solta na falha (T1, E2E 09/12)", () => {
+  const deferred = () => {
+    let resolve!: () => void;
+    const promise = new Promise<void>((r) => (resolve = r));
+    return { promise, resolve };
+  };
+
+  test("400 do Asaas (fatura, flag desligada): nova tentativa IMEDIATA funciona, sem \"Já estamos criando\"", async () => {
+    const s = await seed();
+    failOn = (c) => (c.method === "POST" && c.url.endsWith("/customers") ? 400 : null);
+    await expect(checkout(s)).rejects.toThrow(/Confira os dados de cobrança/);
+    expect((await subOf(s.organizationId))?.checkoutStartedAt).toBeUndefined();
+    failOn = null;
+    await checkout(s); // mesmo instante
+    expect((await subOf(s.organizationId))?.providerSubscriptionId).toBe("sub_1");
+  });
+
+  test("5xx do Asaas (um 504 pode ter criado a assinatura): a trava FICA os 60 s", async () => {
+    const s = await seed();
+    failOn = (c) => (c.method === "POST" && c.url.endsWith("/subscriptions") ? 500 : null);
+    await expect(checkout(s)).rejects.toThrow(/Não foi possível iniciar a cobrança/);
+    expect((await subOf(s.organizationId))?.checkoutStartedAt).toBe(NOW);
+    failOn = null;
+    await expect(checkout(s)).rejects.toThrow(/Já estamos criando a sua assinatura/);
+    vi.setSystemTime(NOW + 61_000);
+    await checkout(s);
+  });
+
+  test("422 do Asaas (nada criado) solta: nova tentativa imediata funciona", async () => {
+    const s = await seed();
+    failOn = (c) => (c.method === "POST" && c.url.endsWith("/subscriptions") ? 422 : null);
+    await expect(checkout(s)).rejects.toThrow(/Não conseguimos abrir o pagamento agora/);
+    expect((await subOf(s.organizationId))?.checkoutStartedAt).toBeUndefined();
+    failOn = null;
+    await checkout(s);
+    expect((await subOf(s.organizationId))?.providerSubscriptionId).toBe("sub_1");
+  });
+
+  test("assinatura criada mas não gravada: cancelada = trava solta; cancelamento falhou = trava fica", async () => {
+    const loseRole = (s: Seed) => async (c: Call) => {
+      // Perdeu o papel de admin no meio do fluxo: a gravação recusa depois de o Asaas criar a assinatura.
+      if (c.method === "GET" && c.url.includes("/payments")) await t.run((ctx) => ctx.db.patch(s.admin.memberId, { role: "agent" }));
+    };
+    const ok = await seed();
+    hook = loseRole(ok);
+    await expect(checkout(ok)).rejects.toThrow();
+    expect(calls.some((c) => c.method === "DELETE" && c.url.endsWith("/subscriptions/sub_1"))).toBe(true);
+    expect((await subOf(ok.organizationId))?.checkoutStartedAt).toBeUndefined();
+
+    stubAsaas();
+    const bad = await seed();
+    hook = loseRole(bad);
+    failOn = (c) => (c.method === "DELETE" ? 500 : null);
+    await expect(checkout(bad)).rejects.toThrow();
+    expect((await subOf(bad.organizationId))?.checkoutStartedAt).toBe(NOW);
+  });
+
+  test("duas chamadas simultâneas: a 2ª continua recusada", async () => {
+    const s = await seed();
+    const entered = deferred();
+    const gate = deferred();
+    hook = async (c) => {
+      if (c.method === "GET" && c.url.includes("/customers")) {
+        hook = null;
+        entered.resolve();
+        await gate.promise;
+      }
+    };
+    const first = checkout(s);
+    await entered.promise;
+    await expect(checkout(s)).rejects.toThrow(/Já estamos criando a sua assinatura/);
+    gate.resolve();
+    await first;
+    expect(calls.filter((c) => c.method === "POST" && c.url.endsWith("/subscriptions"))).toHaveLength(1);
+  });
+
+  test("tempo esgotado / falha de rede (resultado desconhecido): a trava FICA os 60 s", async () => {
+    const s = await seed();
+    failOn = (c) => (c.method === "POST" && c.url.endsWith("/subscriptions") ? -1 : null);
+    await expect(checkout(s)).rejects.toThrow(/Não foi possível iniciar a cobrança/);
+    expect((await subOf(s.organizationId))?.checkoutStartedAt).toBe(NOW);
+    failOn = null;
+    await expect(checkout(s)).rejects.toThrow(/Já estamos criando a sua assinatura/);
+    vi.setSystemTime(NOW + 61_000);
+    await checkout(s);
+  });
+
+  test("pagamento em processamento: a trava não sai", async () => {
+    const s = await seed();
+    await checkout(s);
+    stubAsaas();
+    previousPaid = true;
+    await expect(checkout(s, { plan: "escala" })).rejects.toThrow(/sendo processado/);
+    await expect(checkout(s, { plan: "escala" })).rejects.toThrow(/Já estamos criando a sua assinatura/);
+  });
+
+  test("soltar só apaga o carimbo da própria tentativa", async () => {
+    const s = await seed();
+    const { startedAt } = await as(s.admin.userId).mutation(internal.billingAsaas.internalBeginCheckout, { organizationId: s.organizationId });
+    expect(await t.mutation(internal.billingAsaas.internalReleaseCheckout, { organizationId: s.organizationId, startedAt: startedAt - 1 })).toEqual({ released: false });
+    expect((await subOf(s.organizationId))?.checkoutStartedAt).toBe(startedAt);
+    expect(await t.mutation(internal.billingAsaas.internalReleaseCheckout, { organizationId: s.organizationId, startedAt })).toEqual({ released: true });
+    expect((await subOf(s.organizationId))?.checkoutStartedAt).toBeUndefined();
   });
 });
 
