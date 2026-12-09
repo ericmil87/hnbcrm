@@ -78,6 +78,7 @@ async function seed(t: T, opts: { aiActive?: boolean; meta?: Meta } = {}) {
       organizationId: orgId, userId, name: "Admin", role: "admin", type: "human", status: "active",
       createdAt: now, updatedAt: now,
     });
+    await ctx.db.patch(orgId, { createdByMemberId: memberId });
     if (opts.aiActive) {
       const org = (await ctx.db.get(orgId))!;
       await ctx.db.patch(orgId, {

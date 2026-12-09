@@ -41,6 +41,33 @@ const ALREADY_ONBOARDED: {
   wizardCurrentStep: 4,
 };
 
+/** Janela para tratar o admin mais antigo como o criador de uma org sem `createdByMemberId`. */
+const LEGACY_CREATOR_WINDOW_MS = 5 * 60 * 1000;
+
+/**
+ * Quem criou a org. Com `createdByMemberId`, é ele. Org anterior ao campo: o
+ * membro humano admin mais antigo, se nasceu até 5 min depois da org (mesmo ato
+ * do cadastro); senão ninguém (org montada por outra pessoa/script).
+ */
+async function isOrgCreator(
+  ctx: QueryCtx,
+  org: Doc<"organizations"> | null,
+  memberId: Id<"teamMembers">,
+): Promise<boolean> {
+  if (!org) return false;
+  if (org.createdByMemberId) return org.createdByMemberId === memberId;
+  const humans = await ctx.db
+    .query("teamMembers")
+    .withIndex("by_organization_and_type", (q) => q.eq("organizationId", org._id).eq("type", "human"))
+    .take(50);
+  const oldestAdmin = humans.find((m) => m.role === "admin");
+  return (
+    !!oldestAdmin &&
+    oldestAdmin._id === memberId &&
+    oldestAdmin._creationTime - org._creationTime <= LEGACY_CREATOR_WINDOW_MS
+  );
+}
+
 // Quem decide se o assistente aparece é a ORG (`onboardingMeta.
 // wizardCompletedAt`), não o registro do membro: o assistente configura o
 // funil da empresa, só admin pode rodá-lo (`setupPipelineFromWizard`), e um
@@ -65,6 +92,7 @@ export const getOnboardingProgress = query({
     const shouldShowWizard = await computeShouldShowWizard(ctx, {
       organizationId: args.organizationId,
       isAdmin: userMember.role === "admin",
+      isCreator: await isOrgCreator(ctx, org, userMember._id),
       orgWizardCompleted: !!org?.onboardingMeta?.wizardCompletedAt,
       deferred: !!org?.onboardingMeta?.wizardDeferredAt,
       memberWizardCompleted: progress ? progress.wizardCompleted : null,
@@ -104,6 +132,8 @@ async function computeShouldShowWizard(
   input: {
     organizationId: Id<"organizations">;
     isAdmin: boolean;
+    /** Quem criou a org (`createdByMemberId`). Org antiga/por script sem o campo: ninguém. */
+    isCreator: boolean;
     orgWizardCompleted: boolean;
     /** "Continuar depois" (v2): `onboardingMeta.wizardDeferredAt`. */
     deferred?: boolean;
@@ -112,7 +142,9 @@ async function computeShouldShowWizard(
 ): Promise<boolean> {
   // Org legada (wizardCompletedAt sem wizardVersion) nunca recebe o wizard à
   // força: `orgWizardCompleted` já cobre; o adiamento v2 também esconde.
-  if (!input.isAdmin || input.orgWizardCompleted || input.deferred) return false;
+  // Só quem CRIOU a org recebe o assistente sozinho: o admin que o criador
+  // coloca depois (cliente) entra direto no app.
+  if (!input.isAdmin || !input.isCreator || input.orgWizardCompleted || input.deferred) return false;
   // Operação montada pela conversa de configuração (`/comecar`): o Painel e o
   // checklist cuidam do resto. Derivado aqui para as orgs que aplicaram antes
   // de a aplicação gravar `wizardDeferredAt` (sem migração).
@@ -129,7 +161,28 @@ async function computeShouldShowWizard(
     .query("contacts")
     .withIndex("by_organization", (q) => q.eq("organizationId", input.organizationId))
     .first();
-  return !existingContact;
+  if (existingContact) return false;
+
+  // Org já em uso sem lead nem contato (canal conectado, conversa, ou mais de
+  // um membro ativo): quem entra por um link nunca cai no assistente. Quem está
+  // configurando tem registro de progresso (ramo acima) e não passa por aqui.
+  const channel = await ctx.db
+    .query("channelConfigs")
+    .withIndex("by_organization", (q) => q.eq("organizationId", input.organizationId))
+    .first();
+  if (channel) return false;
+  const conversation = await ctx.db
+    .query("conversations")
+    .withIndex("by_organization", (q) => q.eq("organizationId", input.organizationId))
+    .first();
+  if (conversation) return false;
+  const members = await ctx.db
+    .query("teamMembers")
+    .withIndex("by_organization_and_type", (q) =>
+      q.eq("organizationId", input.organizationId).eq("type", "human"),
+    )
+    .take(20);
+  return members.filter((m) => m.removedAt === undefined && m.status !== "inactive").length <= 1;
 }
 
 // ── Configuração inicial v2: status derivado de dados reais ──────────────────
@@ -267,6 +320,7 @@ async function resolveShouldShowWizard(
   return await computeShouldShowWizard(ctx, {
     organizationId: member.organizationId,
     isAdmin: member.role === "admin",
+    isCreator: await isOrgCreator(ctx, org, member._id),
     orgWizardCompleted: !!org?.onboardingMeta?.wizardCompletedAt,
     deferred: !!org?.onboardingMeta?.wizardDeferredAt,
     memberWizardCompleted: progress ? progress.wizardCompleted : null,
@@ -755,6 +809,7 @@ export const initOnboardingProgress = mutation({
     const wouldShow = await computeShouldShowWizard(ctx, {
       organizationId: args.organizationId,
       isAdmin: true,
+      isCreator: true,
       orgWizardCompleted: !!org?.onboardingMeta?.wizardCompletedAt,
       memberWizardCompleted: null,
     });
