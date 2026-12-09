@@ -61,8 +61,28 @@ export const BILLING_PHONE_REQUIRED = "Informe o celular (WhatsApp) com DDD para
 export const BILLING_PHONE_INVALID = "Celular inválido. Informe o DDD e o número (ex.: 11 91234-5678).";
 
 /**
+ * Campos que o `customerData` do checkout precisa ter juntos (E2E 09/12: org nova mandando só nome,
+ * documento, e-mail e celular levou 400 no `POST /checkouts`; antes do P1, sem `customerData`, o mesmo
+ * fluxo abria a página). A doc lista todos como opcionais, mas o Asaas recusa o bloco sem endereço:
+ * só mandamos com tudo, senão omitimos e quem paga preenche na página.
+ */
+export const CHECKOUT_CUSTOMER_DATA_REQUIRED = [
+  "name", "cpfCnpj", "email", "phone", "address", "addressNumber", "postalCode", "province", "city",
+] as const;
+
+/** O bloco completo (com os inteiros válidos) ou `undefined` (não manda nada). Puro. */
+export function completeCheckoutCustomerData(d: AsaasCustomerData): AsaasCustomerData | undefined {
+  for (const k of CHECKOUT_CUSTOMER_DATA_REQUIRED) {
+    const v = d[k];
+    if (typeof v === "number" ? !(Number.isSafeInteger(v) && v > 0) : !(typeof v === "string" && v.trim())) return undefined;
+  }
+  return d;
+}
+
+/**
  * `customerData` do checkout (P1): o endereço do cliente que a org já tem no Asaas (melhor esforço) e, por
- * cima, o que o formulário mandou (nome, documento, e-mail, celular). Nunca vai a log.
+ * cima, o que o formulário mandou (nome, documento, e-mail, celular). Só sai completo; incompleto (org
+ * nova, cliente sem endereço, GET falhou) = `undefined` e a página pede os dados. Nunca vai a log.
  */
 export async function checkoutCustomerData(input: {
   existingCustomerId?: string | null;
@@ -70,22 +90,22 @@ export async function checkoutCustomerData(input: {
   document?: string;
   billingEmail?: string;
   billingPhone?: string;
-}): Promise<AsaasCustomerData> {
-  let base: AsaasCustomerData = {};
-  if (input.existingCustomerId) {
-    try {
-      base = await getCustomer(input.existingCustomerId);
-    } catch {
-      base = {}; // sem o endereço o cliente só digita mais campos
-    }
+}): Promise<AsaasCustomerData | undefined> {
+  // Sem cliente no Asaas não há endereço: o bloco nunca fica completo.
+  if (!input.existingCustomerId) return undefined;
+  let base: AsaasCustomerData;
+  try {
+    base = await getCustomer(input.existingCustomerId);
+  } catch {
+    return undefined; // sem o endereço o cliente só digita mais campos
   }
-  return {
+  return completeCheckoutCustomerData({
     ...base,
     ...(input.billingName ? { name: input.billingName } : {}),
     ...(input.document ? { cpfCnpj: onlyDigits(input.document) } : {}),
     ...(input.billingEmail ? { email: input.billingEmail } : {}),
     ...(input.billingPhone ? { phone: input.billingPhone } : {}),
-  };
+  });
 }
 
 export type CardCheckoutInput = {
@@ -128,7 +148,7 @@ export async function runAsaasCardCheckout(ctx: ActionCtx, input: CardCheckoutIn
   let created: { id: string; link: string };
   try {
     created = await createRecurringCheckout({
-      customerData,
+      ...(customerData ? { customerData } : {}),
       value: input.chargeBrl,
       cycle: input.cycle === "yearly" ? "YEARLY" : "MONTHLY",
       nextDueDate: input.nextDueDate,

@@ -16,7 +16,7 @@ import {
   updateSubscription,
   type AsaasPayment,
 } from "./asaasApi";
-import { checkoutErrorFor, CHECKOUT_BAD_DATA } from "./asaasCheckout";
+import { checkoutErrorFor } from "./asaasCheckout";
 import { brazilDay } from "./checkoutPricing";
 import { isPaidStatus } from "./billingInvoices";
 import { newCheckoutNonce } from "./checkoutLink";
@@ -150,10 +150,10 @@ export async function runProrataAdjustment(
   } catch (e) {
     // Recusa/validação (400/422): o Asaas não grava a cobrança. Nada muda.
     if (e instanceof AsaasError && (e.status === 400 || e.status === 422)) {
-      checkoutErrorFor(e); // loga rota e status (sem dados do cliente)
+      const mapped = checkoutErrorFor(e); // loga rota, status e códigos (sem dados do cliente)
       await ctx.runMutation(internal.billingAdjust.internalClearAdjustment, { organizationId: args.organizationId, ref, reason: "refused" });
       if (args.method === "card") return { outcome: "declined", chargedCents: 0, message: ADJUSTMENT_CARD_REFUSED(pending.amountCents) };
-      throw new ConvexError(CHECKOUT_BAD_DATA);
+      throw mapped;
     }
     // Sem token do mesmo cliente: nada foi cobrado.
     if (e instanceof AsaasError && e.status === 0 && /sem token/.test(e.message)) {

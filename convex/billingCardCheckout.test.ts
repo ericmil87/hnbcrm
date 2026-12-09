@@ -145,8 +145,9 @@ describe("flag orgs:<id> e on", () => {
     assertMatchesReturns(out, billing.startCheckout);
     const trialDay = "2026-12-07"; // hoje (Brasília), não mais o fim do teste
     expect(out).toMatchObject({ invoiceUrl: null, method: "card", firstChargeOn: trialDay, priceSource: "table" });
-    // P1: nome, documento, e-mail e celular vão no `customerData` (org nova: sem cliente para ler endereço).
-    expect(asaas.checkouts[0].body.customerData).toEqual({ name: "Acme Ltda", cpfCnpj: CNPJ.replace(/\D/g, ""), email: "financeiro@acme.com.br", phone: "11900000000" });
+    // E2E 09/12: org nova não tem endereço no Asaas, então `customerData` incompleto NÃO vai (o Asaas
+    // recusava com 400); a página do Asaas pede os dados. O celular continua gravado para o financeiro.
+    expect(asaas.checkouts[0].body).not.toHaveProperty("customerData");
     expect((await subOf(s.organizationId))?.billingPhone).toBe("11900000000");
     expect(p.firstChargeOn).toBe(trialDay);
     const [checkout] = asaas.checkouts;
@@ -254,12 +255,39 @@ describe("flag orgs:<id> e on", () => {
     expect((await subOf(s.organizationId))?.pendingCheckout).toBeUndefined();
   });
 
-  test("POST /checkouts recusado (400): mensagem segura, nada gravado", async () => {
+  test("POST /checkouts recusado (400) sem código de documento/e-mail: mensagem genérica, loga só os códigos, nada gravado (E2E 09/12)", async () => {
     vi.stubEnv("BILLING_CARD_CHECKOUT", "on");
     const s = await seed(trial());
     asaas.fail.set("POST /checkouts", 400);
-    await expect(start(s, { method: "card" })).rejects.toThrow(/Confira os dados de cobrança/);
+    asaas.failCodes.set("POST /checkouts", ["invalid_object"]);
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      await expect(start(s, { method: "card" })).rejects.toThrow("Não conseguimos abrir o pagamento com esses dados. Confira e tente de novo.");
+      const logged = spy.mock.calls.map((c) => c.map(String).join(" ")).join("\n");
+      expect(logged).toContain("[billing] checkout: Asaas POST /checkouts: HTTP 400 (status 400) códigos: invalid_object");
+      // `description` (e qualquer corpo) nunca vai a log.
+      expect(logged).not.toContain("detalhe-sensivel-falso");
+      expect(logged).not.toContain("documento e e-mail");
+    } finally {
+      spy.mockRestore();
+    }
     expect((await subOf(s.organizationId))?.pendingCheckout).toBeUndefined();
+  });
+
+  test("POST /checkouts recusado (400) com código de documento ou e-mail: pede para conferir documento e e-mail", async () => {
+    vi.stubEnv("BILLING_CARD_CHECKOUT", "on");
+    const s = await seed(trial());
+    asaas.fail.set("POST /checkouts", 400);
+    asaas.failCodes.set("POST /checkouts", ["invalid_cpfCnpj"]);
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      await expect(start(s, { method: "card" })).rejects.toThrow(/Confira os dados de cobrança \(documento e e-mail\)/);
+      asaas.failCodes.set("POST /checkouts", ["invalid_email"]);
+      vi.setSystemTime(NOW + 61_000);
+      await expect(start(s, { method: "card" })).rejects.toThrow(/documento e e-mail/);
+    } finally {
+      spy.mockRestore();
+    }
   });
 
   test("falha do POST /checkouts loga rota e status antes da mensagem genérica, sem dados do cliente (E2E 08/12)", async () => {

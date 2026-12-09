@@ -291,7 +291,7 @@ describe("trocar a forma de pagamento (switch) — datas D12", () => {
     // P1: a página abre com os dados e o endereço do cliente atual (GET /customers/{id}), sem digitar de novo.
     expect(asaas.checkouts[0].body.customerData).toEqual({
       name: "Acme Ltda", cpfCnpj: "11222333000181", email: "financeiro@acme.com.br", phone: "11900000000",
-      address: "Rua Falsa", addressNumber: "100", postalCode: "01001000", province: "Centro", city: "São Paulo",
+      address: "Rua Falsa", addressNumber: 100, postalCode: "01001000", province: "Centro", city: 15873, // inteiros (doc do checkout)
     });
     expect((await subOf(s.organizationId))?.pendingCheckout?.kind).toBe("switch");
 

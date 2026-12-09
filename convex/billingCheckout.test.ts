@@ -38,7 +38,7 @@ function stubAsaas() {
         lastRef = String(call.body?.externalReference);
       }
       const fail = failOn?.(call);
-      if (fail) return new Response("{}", { status: fail });
+      if (fail) return new Response(fail === 400 ? JSON.stringify({ errors: [{ code: "invalid_cpfCnpj", description: "detalhe-sensivel-falso" }] }) : "{}", { status: fail });
       const path = new URL(url).pathname.replace("/v3", "");
       let out: unknown = {};
       if (call.method === "GET" && path === "/customers") out = { data: [] };

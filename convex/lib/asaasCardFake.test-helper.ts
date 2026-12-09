@@ -61,6 +61,8 @@ export class FakeAsaas {
   webhooks: Array<{ id: string; url: string; events: string[] }> = [];
   /** Falha forçada por rota (`"POST /checkouts"` -> status). */
   fail = new Map<string, number>();
+  /** `errors[].code` da falha forçada (mesma chave de `fail`); a `description` traz dado "sensível" falso para provar que não vaza. */
+  failCodes = new Map<string, string[]>();
   /** Gancho antes da resposta (ex.: tirar a permissão no meio do fluxo). */
   onCall: ((c: Call) => Promise<void>) | null = null;
   private seq = 0;
@@ -80,7 +82,10 @@ export class FakeAsaas {
         await this.onCall?.(call);
         const key = `${method} ${path.replace(/\/[^/]+$/, "/:id")}`;
         const forced = this.fail.get(`${method} ${path}`) ?? this.fail.get(key);
-        if (forced) return json({ errors: [] }, forced);
+        if (forced) {
+          const codes = this.failCodes.get(`${method} ${path}`) ?? this.failCodes.get(key) ?? [];
+          return json({ errors: codes.map((code) => ({ code, description: "detalhe-sensivel-falso@exemplo.invalid" })) }, forced);
+        }
         return this.route(method, path, u.searchParams, body);
       })
     );

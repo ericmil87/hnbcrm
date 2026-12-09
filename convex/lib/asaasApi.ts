@@ -38,11 +38,27 @@ export function asaasWebhookToken(): string | null {
 
 export class AsaasError extends Error {
   readonly status: number;
-  constructor(message: string, status: number) {
+  /** `errors[].code` da resposta 4xx (só o código, nunca `description` nem corpo; saneado, até 5). */
+  readonly codes: readonly string[];
+  constructor(message: string, status: number, codes: readonly string[] = []) {
     super(message);
     this.name = "AsaasError";
     this.status = status;
+    this.codes = codes;
   }
+}
+
+/** Só os `errors[].code` de um corpo de erro do Asaas: forma de identificador, sem dado do cliente. */
+export function asaasErrorCodes(body: unknown): string[] {
+  const errors = (body as { errors?: unknown } | null)?.errors;
+  if (!Array.isArray(errors)) return [];
+  const out: string[] = [];
+  for (const e of errors) {
+    const code = (e as { code?: unknown } | null)?.code;
+    if (typeof code === "string" && /^[A-Za-z0-9_.-]{1,60}$/.test(code) && !out.includes(code)) out.push(code);
+    if (out.length >= 5) break;
+  }
+  return out;
 }
 
 async function call<T>(
@@ -77,7 +93,17 @@ async function call<T>(
   } finally {
     clearTimeout(timer);
   }
-  if (!res.ok) throw new AsaasError(`Asaas ${label}: HTTP ${res.status}`, res.status);
+  if (!res.ok) {
+    let codes: string[] = [];
+    if (res.status >= 400 && res.status < 500) {
+      try {
+        codes = asaasErrorCodes(await res.json());
+      } catch {
+        codes = [];
+      }
+    }
+    throw new AsaasError(`Asaas ${label}: HTTP ${res.status}`, res.status, codes);
+  }
   if (res.status === 204) return undefined as T;
   try {
     return (await res.json()) as T;
@@ -299,7 +325,7 @@ export async function createRecurringCheckout(input: {
   cancelUrl: string;
   expiredUrl: string;
   minutesToExpire: number;
-  /** Pré-preenche a página (P1): nome, documento, e-mail, celular e, se já houver cliente, o endereço. */
+  /** Pré-preenche a página (P1). Só vai COMPLETO (ver `completeCheckoutCustomerData`); ausente = a página pede tudo. */
   customerData?: AsaasCustomerData;
 }): Promise<{ id: string; link: string }> {
   const cfg = asaasConfig();
@@ -439,26 +465,35 @@ export type AsaasCustomerData = {
   email?: string;
   phone?: string;
   address?: string;
-  addressNumber?: string;
+  /** Inteiro na API do checkout (`CheckoutSessionCustomerDataDTO`). */
+  addressNumber?: number;
   complement?: string;
   postalCode?: string;
   province?: string;
-  city?: string;
+  /** Código da cidade (inteiro) na API do checkout, não o nome. */
+  city?: number;
 };
 
 export async function getCustomer(id: string): Promise<AsaasCustomerData> {
   const c = await call<Record<string, unknown>>("GET", `/customers/${encodeURIComponent(id)}`);
   const str = (k: string): string | undefined => (typeof c[k] === "string" && (c[k] as string).trim() ? (c[k] as string).trim() : undefined);
   const out: AsaasCustomerData = {};
-  for (const k of ["name", "cpfCnpj", "email", "address", "addressNumber", "complement", "postalCode", "province"] as const) {
+  for (const k of ["name", "cpfCnpj", "email", "address", "complement", "postalCode", "province"] as const) {
     const v = str(k);
     if (v) out[k] = v;
   }
   const phone = str("mobilePhone") ?? str("phone");
   if (phone) out.phone = phone;
-  // O Asaas devolve a cidade como id (`city`) e o nome em `cityName`: o checkout aceita o nome.
-  const city = str("cityName");
-  if (city) out.city = city;
+  // O checkout quer inteiros: número do endereço ("S/N" fica de fora) e o CÓDIGO da cidade (`city`), não `cityName`.
+  const int = (k: string): number | undefined => {
+    const raw = c[k];
+    const n = typeof raw === "number" ? raw : typeof raw === "string" && /^\d{1,9}$/.test(raw.trim()) ? Number(raw.trim()) : NaN;
+    return Number.isSafeInteger(n) && n > 0 ? n : undefined;
+  };
+  const addressNumber = int("addressNumber");
+  if (addressNumber !== undefined) out.addressNumber = addressNumber;
+  const city = int("city");
+  if (city !== undefined) out.city = city;
   return out;
 }
 

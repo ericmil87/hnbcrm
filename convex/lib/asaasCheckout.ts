@@ -46,21 +46,32 @@ export const CHECKOUT_UNAVAILABLE =
   "Não foi possível iniciar a cobrança agora. Tente de novo em instantes ou fale com a gente.";
 export const PAYMENT_BEING_PROCESSED = "Recebemos um pagamento e ele está sendo processado; aguarde alguns minutos.";
 export const CHECKOUT_BAD_DATA = "Confira os dados de cobrança (documento e e-mail) e tente de novo.";
+/** 400/422 que não aponta documento nem e-mail (E2E 09/12: "documento e e-mail" mandava conferir o que estava certo). */
+export const CHECKOUT_BAD_REQUEST = "Não conseguimos abrir o pagamento com esses dados. Confira e tente de novo.";
+
+/** Código do Asaas que aponta claramente documento ou e-mail (ex.: `invalid_cpfCnpj`, `invalid_email`). */
+export function isDocumentOrEmailCode(code: string): boolean {
+  return /cpf|cnpj|email/i.test(code);
+}
 
 /**
  * Erro do Asaas -> mensagem PT-BR segura (sem corpo, sem dados do cliente). Antes de converter, loga a
  * causa para o operador (E2E 08/12: um `POST /checkouts` falhou e só a mensagem genérica ficou): a
  * mensagem do `AsaasError` é montada no adaptador só com método, 1º segmento do caminho e status
- * (nunca corpo, link, documento, e-mail ou id); erro inesperado loga só o nome.
+ * (nunca corpo, link, documento, e-mail ou id), mais os `errors[].code` do 4xx (só o código, nunca
+ * `description`); erro inesperado loga só o nome.
  */
 export function checkoutErrorFor(e: unknown): ConvexError<string> {
   if (e instanceof ConvexError) return e as ConvexError<string>;
   if (e instanceof AsaasError) {
-    console.error(`[billing] checkout: ${e.message} (status ${e.status === 0 ? "sem resposta" : e.status})`);
+    const codes = e.codes.length > 0 ? ` códigos: ${e.codes.join(",")}` : "";
+    console.error(`[billing] checkout: ${e.message} (status ${e.status === 0 ? "sem resposta" : e.status})${codes}`);
   } else {
     console.error(`[billing] checkout: erro inesperado (${e instanceof Error ? e.name : typeof e})`);
   }
-  if (e instanceof AsaasError && (e.status === 400 || e.status === 422)) return new ConvexError(CHECKOUT_BAD_DATA);
+  if (e instanceof AsaasError && (e.status === 400 || e.status === 422)) {
+    return new ConvexError(e.codes.some(isDocumentOrEmailCode) ? CHECKOUT_BAD_DATA : CHECKOUT_BAD_REQUEST);
+  }
   return new ConvexError(CHECKOUT_UNAVAILABLE);
 }
 
