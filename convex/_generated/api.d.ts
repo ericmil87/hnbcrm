@@ -149,6 +149,7 @@ import type * as lib_channelResolve from "../lib/channelResolve.js";
 import type * as lib_channelTransport from "../lib/channelTransport.js";
 import type * as lib_chatText from "../lib/chatText.js";
 import type * as lib_checkoutLink from "../lib/checkoutLink.js";
+import type * as lib_checkoutLock from "../lib/checkoutLock.js";
 import type * as lib_checkoutPricing from "../lib/checkoutPricing.js";
 import type * as lib_contactAvatar from "../lib/contactAvatar.js";
 import type * as lib_contactAvatarOps from "../lib/contactAvatarOps.js";
@@ -630,6 +631,7 @@ declare const fullApi: ApiFromModules<{
   "lib/channelTransport": typeof lib_channelTransport;
   "lib/chatText": typeof lib_chatText;
   "lib/checkoutLink": typeof lib_checkoutLink;
+  "lib/checkoutLock": typeof lib_checkoutLock;
   "lib/checkoutPricing": typeof lib_checkoutPricing;
   "lib/contactAvatar": typeof lib_contactAvatar;
   "lib/contactAvatarOps": typeof lib_contactAvatarOps;

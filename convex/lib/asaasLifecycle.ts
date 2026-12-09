@@ -26,6 +26,7 @@ import { earliestByDueDate, isPaidStatus } from "./billingInvoices";
 import { brazilDay, type CheckoutCycle, type CheckoutPrice } from "./checkoutPricing";
 import { billingDayNotBefore, billingDayOf } from "./billingPeriod";
 import { checkoutErrorFor, PAYMENT_BEING_PROCESSED } from "./asaasCheckout";
+import { isOutcomeUnknown, keepCheckoutLock } from "./checkoutLock";
 import { CHANGE_NO_PERIOD_END } from "./planChange";
 import { PLANS, type PlanKey } from "./plans";
 import { checkRefund, REFUND_REFUSED_MESSAGE, REFUND_SPECIAL_CASE_MESSAGE } from "./refund";
@@ -403,6 +404,8 @@ export async function runRefund(
   // (audit high + `adjustmentRefundIssue` no relatório). Já estornado no Asaas conta como feito.
   const refundedAdjustments: string[] = [];
   const failedAdjustments: string[] = [];
+  // Estorno sem resposta (rede/tempo): pode ter valido; a trava de 60 s fica (`withCheckoutLock`).
+  let unknownOutcome = false;
   for (const a of adjustments) {
     try {
       const p = await getPayment(a.providerPaymentId);
@@ -414,7 +417,8 @@ export async function runRefund(
       if (!isPaidStatus(st)) throw new Error("ajuste sem pagamento estornável");
       await refundPayment(a.providerPaymentId);
       refundedAdjustments.push(a.providerPaymentId);
-    } catch {
+    } catch (e) {
+      if (isOutcomeUnknown(e)) unknownOutcome = true;
       failedAdjustments.push(a.providerPaymentId);
     }
   }
@@ -424,7 +428,8 @@ export async function runRefund(
       failedPaymentIds: failedAdjustments,
       refundedPaymentIds: refundedAdjustments,
     });
-    throw new ConvexError(REFUND_TRY_AGAIN);
+    const err = new ConvexError(REFUND_TRY_AGAIN);
+    throw unknownOutcome ? keepCheckoutLock(err) : err;
   }
   try {
     // O pagamento tem que estar pago também no Asaas (o estado local pode estar atrasado).
@@ -433,7 +438,8 @@ export async function runRefund(
     await refundPayment(paymentId);
   } catch (e) {
     if (e instanceof ConvexError) throw e;
-    throw new ConvexError(REFUND_TRY_AGAIN);
+    const err = new ConvexError(REFUND_TRY_AGAIN);
+    throw isOutcomeUnknown(e) ? keepCheckoutLock(err) : err;
   }
   // O dinheiro já foi devolvido: o resto é melhor esforço, mas o estado local TEM que refletir.
   await cancelOpenCheckout(info);

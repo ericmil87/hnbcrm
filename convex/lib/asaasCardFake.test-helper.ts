@@ -63,6 +63,8 @@ export class FakeAsaas {
   fail = new Map<string, number>();
   /** `errors[].code` da falha forçada (mesma chave de `fail`); a `description` traz dado "sensível" falso para provar que não vaza. */
   failCodes = new Map<string, string[]>();
+  /** Rotas que dão falha de rede/tempo esgotado (`fetch` lança): resultado desconhecido. */
+  networkFail = new Set<string>();
   /** Gancho antes da resposta (ex.: tirar a permissão no meio do fluxo). */
   onCall: ((c: Call) => Promise<void>) | null = null;
   private seq = 0;
@@ -81,6 +83,7 @@ export class FakeAsaas {
         this.calls.push(call);
         await this.onCall?.(call);
         const key = `${method} ${path.replace(/\/[^/]+$/, "/:id")}`;
+        if (this.networkFail.has(`${method} ${path}`) || this.networkFail.has(key)) throw new TypeError("fetch failed");
         const forced = this.fail.get(`${method} ${path}`) ?? this.fail.get(key);
         if (forced) {
           const codes = this.failCodes.get(`${method} ${path}`) ?? this.failCodes.get(key) ?? [];

@@ -332,6 +332,40 @@ describe("flag orgs:<id> e on", () => {
   });
 });
 
+describe("trava de 60 s no cartão (T1)", () => {
+  test("400 do POST /checkouts: a nova tentativa IMEDIATA abre o checkout", async () => {
+    vi.stubEnv("BILLING_CARD_CHECKOUT", "on");
+    const s = await seed(trial());
+    asaas.fail.set("POST /checkouts", 400);
+    asaas.failCodes.set("POST /checkouts", ["invalid_object"]);
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      await expect(start(s, { method: "card" })).rejects.toThrow();
+    } finally {
+      spy.mockRestore();
+    }
+    asaas.fail.clear();
+    const out = await start(s, { method: "card" });
+    expect(out.checkoutUrl).toContain("/c/");
+  });
+
+  test("tempo esgotado no POST /checkouts: a trava fica 60 s", async () => {
+    vi.stubEnv("BILLING_CARD_CHECKOUT", "on");
+    const s = await seed(trial());
+    asaas.networkFail.add("POST /checkouts");
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      await expect(start(s, { method: "card" })).rejects.toThrow(/Não foi possível iniciar a cobrança/);
+    } finally {
+      spy.mockRestore();
+    }
+    asaas.networkFail.clear();
+    await expect(start(s, { method: "card" })).rejects.toThrow(/Já estamos criando a sua assinatura/);
+    vi.setSystemTime(NOW + 61_000);
+    expect((await start(s, { method: "card" })).checkoutUrl).toBeTruthy();
+  });
+});
+
 describe("mensal por fatura exige o aceite só com method (D9)", () => {
   test("method:invoice mensal sem aceite recusa antes de qualquer chamada; anual não precisa", async () => {
     const s = await seed(trial());

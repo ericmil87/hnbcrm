@@ -17,6 +17,7 @@ import {
   upsertCustomer,
 } from "./asaasApi";
 import { onlyDigits } from "./brDocument";
+import { isOutcomeUnknown, keepCheckoutLock, PAYMENT_BEING_PROCESSED } from "./checkoutLock";
 import { earliestByDueDate, isPaidStatus } from "./billingInvoices";
 import type { CheckoutCycle } from "./checkoutPricing";
 import { PLANS, type PlanKey } from "./plans";
@@ -44,7 +45,8 @@ export type CheckoutFlowInput = {
 
 export const CHECKOUT_UNAVAILABLE =
   "Não foi possível iniciar a cobrança agora. Tente de novo em instantes ou fale com a gente.";
-export const PAYMENT_BEING_PROCESSED = "Recebemos um pagamento e ele está sendo processado; aguarde alguns minutos.";
+// Mora na porta da trava (que não pode importar este arquivo): "em processamento" não solta a trava.
+export { PAYMENT_BEING_PROCESSED } from "./checkoutLock";
 export const CHECKOUT_BAD_DATA = "Confira os dados de cobrança (documento e e-mail) e tente de novo.";
 /** 400/422 que não aponta documento nem e-mail (E2E 09/12: "documento e e-mail" mandava conferir o que estava certo). */
 export const CHECKOUT_BAD_REQUEST = "Não conseguimos abrir o pagamento com esses dados. Confira e tente de novo.";
@@ -72,7 +74,9 @@ export function checkoutErrorFor(e: unknown): ConvexError<string> {
   if (e instanceof AsaasError && (e.status === 400 || e.status === 422)) {
     return new ConvexError(e.codes.some(isDocumentOrEmailCode) ? CHECKOUT_BAD_DATA : CHECKOUT_BAD_REQUEST);
   }
-  return new ConvexError(CHECKOUT_UNAVAILABLE);
+  // Rede/tempo esgotado: o Asaas pode ter criado. A trava de 60 s fica (`withCheckoutLock`).
+  const out = new ConvexError(CHECKOUT_UNAVAILABLE);
+  return isOutcomeUnknown(e) ? keepCheckoutLock(out) : out;
 }
 
 /**

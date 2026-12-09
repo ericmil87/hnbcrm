@@ -51,6 +51,7 @@ import {
   type LifecycleInfo,
 } from "./lib/asaasLifecycle";
 import { runAsaasCheckout } from "./lib/asaasCheckout";
+import { withCheckoutLock } from "./lib/checkoutLock";
 import { abandonOpenAdjustment, runProrataAdjustment } from "./lib/asaasAdjust";
 import { ADJUSTMENT_INVOICE_OPEN, ADJUSTMENT_PENDING, CHANGE_QUIET_UPGRADE } from "./lib/prorata";
 import {
@@ -716,6 +717,14 @@ export const setOverage = mutation({
  * e-mail. O preço é SEMPRE calculado no servidor pelo catálogo (o `priceLock` da org vence); o
  * cliente não envia valor. O status da org NÃO muda aqui: só o pagamento confirmado libera o plano.
  */
+type StartCheckoutResult = {
+  invoiceUrl: string | null;
+  priceSource: "price_lock" | "table";
+  method?: "card" | "invoice";
+  firstChargeOn?: string;
+  checkoutUrl?: string;
+};
+
 export const startCheckout = action({
   args: {
     organizationId: v.id("organizations"),
@@ -749,7 +758,7 @@ export const startCheckout = action({
   handler: async (
     ctx,
     args
-  ): Promise<{ invoiceUrl: string | null; priceSource: "price_lock" | "table"; method?: "card" | "invoice"; firstChargeOn?: string; checkoutUrl?: string }> => {
+  ): Promise<StartCheckoutResult> => {
     if (!isAsaasEnabled()) {
       throw new ConvexError("A assinatura online ainda não está disponível. Fale com a gente para contratar.");
     }
@@ -790,12 +799,35 @@ export const startCheckout = action({
     const extraChannels = evaluation.extraChannels;
     const priced = { price: evaluation.price };
 
-    await ctx.runMutation(internal.billingAsaas.internalBeginCheckout, { organizationId: args.organizationId });
-    // Decisão de 08/12 (Eric): cobrança IMEDIATA, também durante o teste (cartão ou fatura). O teste segue
-    // valendo até o pagamento confirmar (webhook relido) e aí vira o plano pago (`active`, período novo).
-    const nextDueDate = brazilDay(now);
-    if (args.method === "card") {
-      const card = await runAsaasCardCheckout(ctx, {
+    // Trava de 60 s; falha sem efeito no Asaas solta na hora (`lib/checkoutLock.ts`).
+    return await withCheckoutLock(ctx, args.organizationId, async (): Promise<StartCheckoutResult> => {
+      // Decisão de 08/12 (Eric): cobrança IMEDIATA, também durante o teste (cartão ou fatura). O teste segue
+      // valendo até o pagamento confirmar (webhook relido) e aí vira o plano pago (`active`, período novo).
+      const nextDueDate = brazilDay(now);
+      if (args.method === "card") {
+        const card = await runAsaasCardCheckout(ctx, {
+          organizationId: args.organizationId,
+          plan: args.plan,
+          cycle: args.cycle,
+          groupsAddon: args.groupsAddon === true,
+          extraChannels,
+          billingName,
+          document: args.document,
+          billingEmail,
+          ...(billingPhone ? { billingPhone } : {}),
+          existingCustomerId: info.providerCustomerId ?? null,
+          monthlyBrl: priced.price.monthlyBrl,
+          chargeBrl: priced.price.chargeBrl,
+          nextDueDate,
+          previousSubscriptionId: info.providerSubscriptionId,
+          previousPending: info.pendingCheckout,
+          now,
+        });
+        return { invoiceUrl: null, priceSource: priced.price.priceSource, method: "card", firstChargeOn: nextDueDate, checkoutUrl: card.checkoutUrl };
+      }
+      // Fatura com checkout de cartão pendente: se ele já foi pago, a fatura cobraria em duplicidade.
+      await assertPendingNotPaid(ctx, args.organizationId, info.pendingCheckout);
+      const out = await runAsaasCheckout(ctx, {
         organizationId: args.organizationId,
         plan: args.plan,
         cycle: args.cycle,
@@ -805,47 +837,26 @@ export const startCheckout = action({
         document: args.document,
         billingEmail,
         ...(billingPhone ? { billingPhone } : {}),
-        existingCustomerId: info.providerCustomerId ?? null,
         monthlyBrl: priced.price.monthlyBrl,
         chargeBrl: priced.price.chargeBrl,
         nextDueDate,
+        quiet: info.quiet,
         previousSubscriptionId: info.providerSubscriptionId,
-        previousPending: info.pendingCheckout,
-        now,
       });
-      return { invoiceUrl: null, priceSource: priced.price.priceSource, method: "card", firstChargeOn: nextDueDate, checkoutUrl: card.checkoutUrl };
-    }
-    // Fatura com checkout de cartão pendente: se ele já foi pago, a fatura cobraria em duplicidade.
-    await assertPendingNotPaid(ctx, args.organizationId, info.pendingCheckout);
-    const out = await runAsaasCheckout(ctx, {
-      organizationId: args.organizationId,
-      plan: args.plan,
-      cycle: args.cycle,
-      groupsAddon: args.groupsAddon === true,
-      extraChannels,
-      billingName,
-      document: args.document,
-      billingEmail,
-      ...(billingPhone ? { billingPhone } : {}),
-      monthlyBrl: priced.price.monthlyBrl,
-      chargeBrl: priced.price.chargeBrl,
-      nextDueDate,
-      quiet: info.quiet,
-      previousSubscriptionId: info.providerSubscriptionId,
-    });
-    // Escolheu fatura com um checkout de cartão aberto: o pendente já saiu da porta; o checkout é cancelado.
-    if (info.pendingCheckoutId) {
-      try {
-        await cancelCheckout(info.pendingCheckoutId);
-      } catch {
-        // melhor esforço
+      // Escolheu fatura com um checkout de cartão aberto: o pendente já saiu da porta; o checkout é cancelado.
+      if (info.pendingCheckoutId) {
+        try {
+          await cancelCheckout(info.pendingCheckoutId);
+        } catch {
+          // melhor esforço
+        }
       }
-    }
-    return {
-      invoiceUrl: out.invoiceUrl,
-      priceSource: priced.price.priceSource,
-      ...(args.method ? { method: "invoice" as const, firstChargeOn: nextDueDate } : {}),
-    };
+      return {
+        invoiceUrl: out.invoiceUrl,
+        priceSource: priced.price.priceSource,
+        ...(args.method ? { method: "invoice" as const, firstChargeOn: nextDueDate } : {}),
+      };
+    });
   },
 });
 
@@ -1191,44 +1202,45 @@ async function legacyChangePlan(
 ): Promise<{ kind: "upgrade" | "downgrade"; invoiceUrl: string | null; effectiveAt: number | null; checkoutUrl?: string }> {
   const { info, change, now } = args;
   if (info.openInvoices.some((i) => i.status === "overdue" || i.dueDate <= now)) throw new ConvexError(CHANGE_OPEN_INVOICE);
-  await ctx.runMutation(internal.billingAsaas.internalBeginCheckout, { organizationId: args.organizationId });
-  if (change.kind === "upgrade" && info.paymentMethod === "card") {
-    const out = await runCardLifecycleCheckout(ctx, {
-      organizationId: args.organizationId,
-      info,
-      kind: "upgrade",
-      plan: args.plan,
-      cycle: args.cycle,
-      groupsAddon: args.groupsAddon,
-      monthlyBrl: change.price.monthlyBrl,
-      chargeBrl: change.price.chargeBrl,
-      nextDueDate: brazilDay(now),
-      now,
-    });
-    return { kind: "upgrade", invoiceUrl: null, effectiveAt: null, checkoutUrl: out.checkoutUrl };
-  }
-  if (change.kind === "upgrade") {
-    const out = await runUpgrade(ctx, {
+  return await withCheckoutLock(ctx, args.organizationId, async (): Promise<{ kind: "upgrade" | "downgrade"; invoiceUrl: string | null; effectiveAt: number | null; checkoutUrl?: string }> => {
+    if (change.kind === "upgrade" && info.paymentMethod === "card") {
+      const out = await runCardLifecycleCheckout(ctx, {
+        organizationId: args.organizationId,
+        info,
+        kind: "upgrade",
+        plan: args.plan,
+        cycle: args.cycle,
+        groupsAddon: args.groupsAddon,
+        monthlyBrl: change.price.monthlyBrl,
+        chargeBrl: change.price.chargeBrl,
+        nextDueDate: brazilDay(now),
+        now,
+      });
+      return { kind: "upgrade", invoiceUrl: null, effectiveAt: null, checkoutUrl: out.checkoutUrl };
+    }
+    if (change.kind === "upgrade") {
+      const out = await runUpgrade(ctx, {
+        organizationId: args.organizationId,
+        info,
+        plan: args.plan,
+        cycle: args.cycle,
+        groupsAddon: args.groupsAddon,
+        price: change.price,
+        now,
+      });
+      return { kind: "upgrade", invoiceUrl: out.invoiceUrl, effectiveAt: null };
+    }
+    const out = await runDowngrade(ctx, {
       organizationId: args.organizationId,
       info,
       plan: args.plan,
       cycle: args.cycle,
       groupsAddon: args.groupsAddon,
       price: change.price,
-      now,
+      currentChargeBrl: change.currentChargeBrl,
     });
-    return { kind: "upgrade", invoiceUrl: out.invoiceUrl, effectiveAt: null };
-  }
-  const out = await runDowngrade(ctx, {
-    organizationId: args.organizationId,
-    info,
-    plan: args.plan,
-    cycle: args.cycle,
-    groupsAddon: args.groupsAddon,
-    price: change.price,
-    currentChargeBrl: change.currentChargeBrl,
+    return { kind: "downgrade", invoiceUrl: null, effectiveAt: out.effectiveAt };
   });
-  return { kind: "downgrade", invoiceUrl: null, effectiveAt: out.effectiveAt };
 }
 
 /** Ajuste do upgrade em andamento (cobrança avulsa ainda sem desfecho): cancelar, reembolsar ou trocar a forma esperam. */
@@ -1253,6 +1265,17 @@ const prorataViewValidator = v.object({
  * abaixo de R$ 5,00 aplica sem cobrar. Downgrade, redução de canais e troca de ciclo: no fim do ciclo pago
  * (`effectiveAt`), sem devolução; o cron aplica. "Adicionar canal" = esta ação com o plano e o ciclo atuais.
  */
+type ChangePlanResult = {
+  kind: "upgrade" | "downgrade";
+  invoiceUrl: string | null;
+  effectiveAt: number | null;
+  checkoutUrl?: string;
+  status?: "paid" | "applied" | "declined" | "invoice" | "processing" | "scheduled";
+  message?: string;
+  chargedCents?: number;
+  prorata?: { amountCents: number; daysLeft: number; cycleDays: number; chargeNow: boolean };
+};
+
 export const changePlan = action({
   args: {
     organizationId: v.id("organizations"),
@@ -1283,19 +1306,7 @@ export const changePlan = action({
     chargedCents: v.optional(v.number()),
     prorata: v.optional(prorataViewValidator),
   }),
-  handler: async (
-    ctx,
-    args
-  ): Promise<{
-    kind: "upgrade" | "downgrade";
-    invoiceUrl: string | null;
-    effectiveAt: number | null;
-    checkoutUrl?: string;
-    status?: "paid" | "applied" | "declined" | "invoice" | "processing" | "scheduled";
-    message?: string;
-    chargedCents?: number;
-    prorata?: { amountCents: number; daysLeft: number; cycleDays: number; chargeNow: boolean };
-  }> => {
+  handler: async (ctx, args): Promise<ChangePlanResult> => {
     const info = await lifecycleContext(ctx, args.organizationId);
     const now = Date.now();
     const groupsAddon = args.groupsAddon === true;
@@ -1317,49 +1328,50 @@ export const changePlan = action({
     // Fatura vencida ou vencendo hoje bloqueia: no próximo ciclo o PUT com `updatePendingPayments` a
     // reprecificaria; no upgrade, pagar o ajuste + a atrasada confunde o cliente.
     if (info.openInvoices.some((i) => i.status === "overdue" || i.dueDate <= now)) throw new ConvexError(CHANGE_OPEN_INVOICE);
-    await ctx.runMutation(internal.billingAsaas.internalBeginCheckout, { organizationId: args.organizationId });
-    if (change.timing === "now" && change.prorata) {
-      // VIP (`quiet`) fica fora do caminho novo (cobrança avulsa): upgrade é com a gente. Downgrade segue igual.
-      if (info.quiet) throw new ConvexError(CHANGE_QUIET_UPGRADE);
-      if (!info.providerSubscriptionId || !info.providerCustomerId) throw new ConvexError(CHANGE_NEEDS_SUBSCRIPTION);
-      const out = await runProrataAdjustment(ctx, {
+    return await withCheckoutLock(ctx, args.organizationId, async (): Promise<ChangePlanResult> => {
+      if (change.timing === "now" && change.prorata) {
+        // VIP (`quiet`) fica fora do caminho novo (cobrança avulsa): upgrade é com a gente. Downgrade segue igual.
+        if (info.quiet) throw new ConvexError(CHANGE_QUIET_UPGRADE);
+        if (!info.providerSubscriptionId || !info.providerCustomerId) throw new ConvexError(CHANGE_NEEDS_SUBSCRIPTION);
+        const out = await runProrataAdjustment(ctx, {
+          organizationId: args.organizationId,
+          providerSubscriptionId: info.providerSubscriptionId,
+          providerCustomerId: info.providerCustomerId,
+          method: info.paymentMethod === "card" ? "card" : "invoice",
+          plan: args.plan,
+          cycle: args.cycle,
+          groupsAddon,
+          extraChannels: change.extraChannels,
+          monthlyBrl: change.price.monthlyBrl,
+          chargeBrl: change.price.chargeBrl,
+          prorata: change.prorata,
+          ...(info.chargeCents !== null ? { fromChargeCents: info.chargeCents } : {}),
+          now,
+        });
+        const prorata = { ...change.prorata, amountCents: change.prorata.chargeNow ? change.prorata.amountCents : 0 };
+        const status = out.outcome === "applied" ? (out.chargedCents > 0 ? ("paid" as const) : ("applied" as const)) : out.outcome;
+        return {
+          kind: "upgrade",
+          invoiceUrl: out.outcome === "invoice" ? out.invoiceUrl : null,
+          effectiveAt: null,
+          status,
+          ...(out.outcome === "declined" ? { message: out.message } : {}),
+          chargedCents: out.chargedCents,
+          prorata,
+        };
+      }
+      const out = await runDowngrade(ctx, {
         organizationId: args.organizationId,
-        providerSubscriptionId: info.providerSubscriptionId,
-        providerCustomerId: info.providerCustomerId,
-        method: info.paymentMethod === "card" ? "card" : "invoice",
+        info,
         plan: args.plan,
         cycle: args.cycle,
         groupsAddon,
+        price: change.price,
+        currentChargeBrl: change.currentChargeBrl,
         extraChannels: change.extraChannels,
-        monthlyBrl: change.price.monthlyBrl,
-        chargeBrl: change.price.chargeBrl,
-        prorata: change.prorata,
-        ...(info.chargeCents !== null ? { fromChargeCents: info.chargeCents } : {}),
-        now,
       });
-      const prorata = { ...change.prorata, amountCents: change.prorata.chargeNow ? change.prorata.amountCents : 0 };
-      const status = out.outcome === "applied" ? (out.chargedCents > 0 ? ("paid" as const) : ("applied" as const)) : out.outcome;
-      return {
-        kind: "upgrade",
-        invoiceUrl: out.outcome === "invoice" ? out.invoiceUrl : null,
-        effectiveAt: null,
-        status,
-        ...(out.outcome === "declined" ? { message: out.message } : {}),
-        chargedCents: out.chargedCents,
-        prorata,
-      };
-    }
-    const out = await runDowngrade(ctx, {
-      organizationId: args.organizationId,
-      info,
-      plan: args.plan,
-      cycle: args.cycle,
-      groupsAddon,
-      price: change.price,
-      currentChargeBrl: change.currentChargeBrl,
-      extraChannels: change.extraChannels,
+      return { kind: change.kind === "upgrade" ? "upgrade" : "downgrade", invoiceUrl: null, effectiveAt: out.effectiveAt, status: "scheduled", chargedCents: 0 };
     });
-    return { kind: change.kind === "upgrade" ? "upgrade" : "downgrade", invoiceUrl: null, effectiveAt: out.effectiveAt, status: "scheduled", chargedCents: 0 };
   },
 });
 
@@ -1379,13 +1391,14 @@ export const cancelScheduledChange = action({
           now: Date.now(),
         })
       : null;
-    await ctx.runMutation(internal.billingAsaas.internalBeginCheckout, { organizationId: args.organizationId });
-    await runCancelScheduledChange(ctx, {
-      organizationId: args.organizationId,
-      info,
-      currentChargeBrl: same?.ok ? same.currentChargeBrl : 0,
+    return await withCheckoutLock(ctx, args.organizationId, async (): Promise<null> => {
+      await runCancelScheduledChange(ctx, {
+        organizationId: args.organizationId,
+        info,
+        currentChargeBrl: same?.ok ? same.currentChargeBrl : 0,
+      });
+      return null;
     });
-    return null;
   },
 });
 
@@ -1404,10 +1417,11 @@ export const cancelSubscription = action({
     if (!isPaying(info) || info.providerSubscriptionId === null) {
       throw new ConvexError("Sua conta não tem uma assinatura ativa para cancelar.");
     }
-    await ctx.runMutation(internal.billingAsaas.internalBeginCheckout, { organizationId: args.organizationId });
-    // Fatura do ajuste aberta: apagada e encerrada antes (só cobrança de cartão do ajuste em andamento bloqueia).
-    const fresh = info.pendingAdjustmentMethod ? (await abandonOpenAdjustment(ctx, args.organizationId), await lifecycleContext(ctx, args.organizationId)) : info;
-    return await runCancel(ctx, { organizationId: args.organizationId, info: fresh, now: Date.now() });
+    return await withCheckoutLock(ctx, args.organizationId, async (): Promise<{ cancelAt: number }> => {
+      // Fatura do ajuste aberta: apagada e encerrada antes (só cobrança de cartão do ajuste em andamento bloqueia).
+      const fresh = info.pendingAdjustmentMethod ? (await abandonOpenAdjustment(ctx, args.organizationId), await lifecycleContext(ctx, args.organizationId)) : info;
+      return await runCancel(ctx, { organizationId: args.organizationId, info: fresh, now: Date.now() });
+    });
   },
 });
 
@@ -1432,25 +1446,28 @@ export const reactivateSubscription = action({
     });
     const chargeBrl = info.chargeCents !== null ? info.chargeCents / 100 : current.ok ? current.currentChargeBrl : null;
     if (chargeBrl === null) throw new ConvexError(FALE_COM_A_GENTE_EMPRESA);
-    await ctx.runMutation(internal.billingAsaas.internalBeginCheckout, { organizationId: args.organizationId });
-    if (info.paymentMethod === "card") {
-      // Cartão: checkout recorrente com 1ª cobrança no dia em que o ciclo pago acaba (o `nextDueDate` que a
-      // assinatura cancelada teria; dia UTC do `cancelAt`, sem dia de sobreposição); o `cancelAt` só sai no vínculo.
-      return await runCardLifecycleCheckout(ctx, {
-        organizationId: args.organizationId,
-        info,
-        kind: "reactivate",
-        plan: info.plan,
-        cycle,
-        groupsAddon: info.groupsAddon,
-        monthlyBrl: Math.round((chargeBrl / (cycle === "yearly" ? 10 : 1)) * 100) / 100,
-        chargeBrl,
-        nextDueDate: billingDayNotBefore(info.cancelAt, now),
-        now,
-      });
-    }
-    await runReactivate(ctx, { organizationId: args.organizationId, info, plan: info.plan, cycle, chargeBrl, cancelAt: info.cancelAt });
-    return null;
+    const plan = info.plan;
+    const cancelAt = info.cancelAt;
+    return await withCheckoutLock(ctx, args.organizationId, async (): Promise<null | { checkoutUrl: string; firstChargeOn: string }> => {
+      if (info.paymentMethod === "card") {
+        // Cartão: checkout recorrente com 1ª cobrança no dia em que o ciclo pago acaba (o `nextDueDate` que a
+        // assinatura cancelada teria; dia UTC do `cancelAt`, sem dia de sobreposição); o `cancelAt` só sai no vínculo.
+        return await runCardLifecycleCheckout(ctx, {
+          organizationId: args.organizationId,
+          info,
+          kind: "reactivate",
+          plan,
+          cycle,
+          groupsAddon: info.groupsAddon,
+          monthlyBrl: Math.round((chargeBrl / (cycle === "yearly" ? 10 : 1)) * 100) / 100,
+          chargeBrl,
+          nextDueDate: billingDayNotBefore(cancelAt, now),
+          now,
+        });
+      }
+      await runReactivate(ctx, { organizationId: args.organizationId, info, plan, cycle, chargeBrl, cancelAt });
+      return null;
+    });
   },
 });
 
@@ -1493,18 +1510,21 @@ export const startPaymentMethodSwitch = action({
     });
     const chargeBrl = info.chargeCents !== null ? info.chargeCents / 100 : current.ok ? current.currentChargeBrl : null;
     if (chargeBrl === null) throw new ConvexError(FALE_COM_A_GENTE_EMPRESA);
-    await ctx.runMutation(internal.billingAsaas.internalBeginCheckout, { organizationId: args.organizationId });
-    return await runCardLifecycleCheckout(ctx, {
-      organizationId: args.organizationId,
-      info,
-      kind: "switch",
-      plan: info.plan,
-      cycle: info.cycle,
-      groupsAddon: info.groupsAddon,
-      monthlyBrl: Math.round((chargeBrl / (info.cycle === "yearly" ? 10 : 1)) * 100) / 100,
-      chargeBrl,
-      nextDueDate: switchDueDate(info, now),
-      now,
+    const plan = info.plan;
+    const cycle = info.cycle;
+    return await withCheckoutLock(ctx, args.organizationId, async (): Promise<{ checkoutUrl: string; firstChargeOn: string }> => {
+      return await runCardLifecycleCheckout(ctx, {
+        organizationId: args.organizationId,
+        info,
+        kind: "switch",
+        plan,
+        cycle,
+        groupsAddon: info.groupsAddon,
+        monthlyBrl: Math.round((chargeBrl / (cycle === "yearly" ? 10 : 1)) * 100) / 100,
+        chargeBrl,
+        nextDueDate: switchDueDate(info, now),
+        now,
+      });
     });
   },
 });
@@ -1520,10 +1540,11 @@ export const requestRefund = action({
   handler: async (ctx, args): Promise<null> => {
     const info = await lifecycleContext(ctx, args.organizationId);
     // O prazo e a unicidade são decididos em `runRefund` (a mesma função `checkRefund` da visão).
-    await ctx.runMutation(internal.billingAsaas.internalBeginCheckout, { organizationId: args.organizationId });
-    // Fatura do ajuste aberta: apagada só DEPOIS de o reembolso se mostrar elegível (dentro de `runRefund`).
-    await runRefund(ctx, { organizationId: args.organizationId, info, now: Date.now() });
-    return null;
+    return await withCheckoutLock(ctx, args.organizationId, async (): Promise<null> => {
+      // Fatura do ajuste aberta: apagada só DEPOIS de o reembolso se mostrar elegível (dentro de `runRefund`).
+      await runRefund(ctx, { organizationId: args.organizationId, info, now: Date.now() });
+      return null;
+    });
   },
 });
 

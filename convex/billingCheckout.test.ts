@@ -38,6 +38,8 @@ function stubAsaas() {
         lastRef = String(call.body?.externalReference);
       }
       const fail = failOn?.(call);
+      // -1 = falha de rede/tempo esgotado (resultado desconhecido).
+      if (fail === -1) throw new TypeError("fetch failed");
       if (fail) return new Response(fail === 400 ? JSON.stringify({ errors: [{ code: "invalid_cpfCnpj", description: "detalhe-sensivel-falso" }] }) : "{}", { status: fail });
       const path = new URL(url).pathname.replace("/v3", "");
       let out: unknown = {};
@@ -342,6 +344,81 @@ describe("robustez", () => {
     };
     await expect(checkout(s)).rejects.toThrow();
     expect(calls.some((c) => c.method === "DELETE" && c.url.endsWith("/subscriptions/sub_1"))).toBe(true);
+  });
+});
+
+describe("trava de 60 s solta na falha (T1, E2E 09/12)", () => {
+  const deferred = () => {
+    let resolve!: () => void;
+    const promise = new Promise<void>((r) => (resolve = r));
+    return { promise, resolve };
+  };
+
+  test("400 do Asaas (fatura, flag desligada): nova tentativa IMEDIATA funciona, sem \"Já estamos criando\"", async () => {
+    const s = await seed();
+    failOn = (c) => (c.method === "POST" && c.url.endsWith("/customers") ? 400 : null);
+    await expect(checkout(s)).rejects.toThrow(/Confira os dados de cobrança/);
+    expect((await subOf(s.organizationId))?.checkoutStartedAt).toBeUndefined();
+    failOn = null;
+    await checkout(s); // mesmo instante
+    expect((await subOf(s.organizationId))?.providerSubscriptionId).toBe("sub_1");
+  });
+
+  test("500 do Asaas e recusa nossa depois do carimbo também soltam", async () => {
+    const s = await seed();
+    failOn = (c) => (c.method === "POST" && c.url.endsWith("/subscriptions") ? 500 : null);
+    await expect(checkout(s)).rejects.toThrow(/Não foi possível iniciar a cobrança/);
+    failOn = null;
+    await checkout(s);
+    expect((await subOf(s.organizationId))?.checkoutStartedAt).toBeUndefined();
+  });
+
+  test("duas chamadas simultâneas: a 2ª continua recusada", async () => {
+    const s = await seed();
+    const entered = deferred();
+    const gate = deferred();
+    hook = async (c) => {
+      if (c.method === "GET" && c.url.includes("/customers")) {
+        hook = null;
+        entered.resolve();
+        await gate.promise;
+      }
+    };
+    const first = checkout(s);
+    await entered.promise;
+    await expect(checkout(s)).rejects.toThrow(/Já estamos criando a sua assinatura/);
+    gate.resolve();
+    await first;
+    expect(calls.filter((c) => c.method === "POST" && c.url.endsWith("/subscriptions"))).toHaveLength(1);
+  });
+
+  test("tempo esgotado / falha de rede (resultado desconhecido): a trava FICA os 60 s", async () => {
+    const s = await seed();
+    failOn = (c) => (c.method === "POST" && c.url.endsWith("/subscriptions") ? -1 : null);
+    await expect(checkout(s)).rejects.toThrow(/Não foi possível iniciar a cobrança/);
+    expect((await subOf(s.organizationId))?.checkoutStartedAt).toBe(NOW);
+    failOn = null;
+    await expect(checkout(s)).rejects.toThrow(/Já estamos criando a sua assinatura/);
+    vi.setSystemTime(NOW + 61_000);
+    await checkout(s);
+  });
+
+  test("pagamento em processamento: a trava não sai", async () => {
+    const s = await seed();
+    await checkout(s);
+    stubAsaas();
+    previousPaid = true;
+    await expect(checkout(s, { plan: "escala" })).rejects.toThrow(/sendo processado/);
+    await expect(checkout(s, { plan: "escala" })).rejects.toThrow(/Já estamos criando a sua assinatura/);
+  });
+
+  test("soltar só apaga o carimbo da própria tentativa", async () => {
+    const s = await seed();
+    const { startedAt } = await as(s.admin.userId).mutation(internal.billingAsaas.internalBeginCheckout, { organizationId: s.organizationId });
+    expect(await t.mutation(internal.billingAsaas.internalReleaseCheckout, { organizationId: s.organizationId, startedAt: startedAt - 1 })).toEqual({ released: false });
+    expect((await subOf(s.organizationId))?.checkoutStartedAt).toBe(startedAt);
+    expect(await t.mutation(internal.billingAsaas.internalReleaseCheckout, { organizationId: s.organizationId, startedAt })).toEqual({ released: true });
+    expect((await subOf(s.organizationId))?.checkoutStartedAt).toBeUndefined();
   });
 });
 

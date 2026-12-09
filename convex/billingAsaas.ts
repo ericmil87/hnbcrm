@@ -182,10 +182,13 @@ export const internalCheckoutContextOps = internalQuery({
   },
 });
 
-/** Anti duplo clique: carimba a tentativa (60 s) pela porta; uma segunda dentro da janela é recusada. */
+/**
+ * Anti duplo clique: carimba a tentativa (60 s) pela porta; uma segunda dentro da janela é recusada.
+ * Devolve o carimbo para `withCheckoutLock` (`lib/checkoutLock.ts`) soltá-lo se a tentativa falhar.
+ */
 export const internalBeginCheckout = internalMutation({
   args: { organizationId: v.id("organizations") },
-  returns: v.null(),
+  returns: v.object({ startedAt: v.number() }),
   handler: async (ctx, args) => {
     const member = await requirePermission(ctx, args.organizationId, "settings", "manage");
     await requireAccountWithEmail(ctx);
@@ -205,7 +208,31 @@ export const internalBeginCheckout = internalMutation({
       actor: member._id,
       audit: "none",
     });
-    return null;
+    return { startedAt: now };
+  },
+});
+
+/**
+ * Solta a trava de uma tentativa que FALHOU sem efeito no Asaas (`withCheckoutLock`). Só apaga o carimbo
+ * se ainda for o desta tentativa: o de outra aba (ou já limpo por uma gravação de sucesso) fica.
+ */
+export const internalReleaseCheckout = internalMutation({
+  args: { organizationId: v.id("organizations"), startedAt: v.number() },
+  returns: v.object({ released: v.boolean() }),
+  handler: async (ctx, args) => {
+    const sub = await ctx.db
+      .query("orgSubscriptions")
+      .withIndex("by_organization", (q) => q.eq("organizationId", args.organizationId))
+      .first();
+    if (!sub || sub.checkoutStartedAt !== args.startedAt) return { released: false };
+    await applySubscriptionChange(ctx, {
+      organizationId: args.organizationId,
+      patch: { subscription: { checkoutStartedAt: undefined } },
+      source: "checkout",
+      reason: "Checkout falhou: trava liberada",
+      audit: "none",
+    });
+    return { released: true };
   },
 });
 
