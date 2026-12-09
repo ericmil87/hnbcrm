@@ -351,25 +351,42 @@ export function isAsaasCheckoutUrl(link: unknown, env: AsaasEnv): link is string
   }
 }
 
+/** Linha da página de pagamento (`items[]`). Limites medidos na sonda de 09/12: nome ≤ 30, descrição ≤ 150. */
+export type AsaasCheckoutItem = { name: string; description: string; quantity: number; value: number };
+export const CHECKOUT_ITEM_NAME_MAX = 30;
+export const CHECKOUT_ITEM_DESCRIPTION_MAX = 150;
+
 /**
- * `POST /checkouts` recorrente só com cartão, SEM `customer` (spike 07/12: com cliente pré-existente o
- * Asaas exige telefone e endereço completos; sem ele quem paga preenche tudo na página e o Asaas cria
- * o cliente). `nextDueDate` = 1ª cobrança (fim do teste, se ainda vale; senão hoje). Devolve o `link`
- * que o Asaas mandou (validado pelo host); o link não é gravado nem logado por ninguém.
+ * `POST /checkouts` recorrente só com cartão. Quem paga é identificado de UM jeito (sonda de 09/12):
+ *  - `customerData` (rota A): bloco COMPLETO (nome, CPF/CNPJ, e-mail, celular, rua, número, CEP, bairro;
+ *    cidade opcional), ver `completeCheckoutCustomerData`;
+ *  - `customer` (rota B): cliente que a org já tem no Asaas (a página vem com os dados dele);
+ *  - nenhum: a página pede tudo (decisão do spike de 07/12).
+ * Nunca os dois juntos (recusa antes da chamada). Itens validados pelos limites medidos. `nextDueDate` = 1ª
+ * cobrança. Devolve o `link` que o Asaas mandou (validado pelo host); o link não é gravado nem logado.
  */
 export async function createRecurringCheckout(input: {
-  value: number;
   cycle: "MONTHLY" | "YEARLY";
   nextDueDate: string; // AAAA-MM-DD
-  itemName: string;
+  /** Soma = valor de cada cobrança da assinatura (o Asaas soma os itens; sonda S7). */
+  items: readonly AsaasCheckoutItem[];
   externalReference: string;
   successUrl: string;
   cancelUrl: string;
   expiredUrl: string;
   minutesToExpire: number;
-  /** Pré-preenche a página (P1). Só vai COMPLETO (ver `completeCheckoutCustomerData`); ausente = a página pede tudo. */
   customerData?: AsaasCustomerData;
+  customer?: string;
 }): Promise<{ id: string; link: string }> {
+  if (input.customerData && input.customer) throw new Error("checkout com customer e customerData juntos");
+  if (
+    input.items.length === 0 ||
+    input.items.some(
+      (i) => !i.name || i.name.length > CHECKOUT_ITEM_NAME_MAX || i.description.length > CHECKOUT_ITEM_DESCRIPTION_MAX || !(i.value > 0) || !(i.quantity > 0)
+    )
+  ) {
+    throw new Error("itens do checkout fora dos limites");
+  }
   const cfg = asaasConfig();
   const res = await call<{ id?: unknown; link?: unknown }>("POST", "/checkouts", {
     body: {
@@ -378,9 +395,10 @@ export async function createRecurringCheckout(input: {
       minutesToExpire: input.minutesToExpire,
       externalReference: input.externalReference,
       callback: { successUrl: input.successUrl, cancelUrl: input.cancelUrl, expiredUrl: input.expiredUrl },
-      items: [{ name: input.itemName, description: input.itemName, quantity: 1, value: input.value }],
+      items: input.items.map((i) => ({ name: i.name, description: i.description, quantity: i.quantity, value: i.value })),
       subscription: { cycle: input.cycle, nextDueDate: input.nextDueDate },
       ...(input.customerData && Object.keys(input.customerData).length > 0 ? { customerData: input.customerData } : {}),
+      ...(input.customer ? { customer: input.customer } : {}),
     },
   });
   if (typeof res.id !== "string" || res.id.length === 0 || res.id.length > 100) throw new AsaasError("Asaas POST /checkouts: resposta sem id", 0);

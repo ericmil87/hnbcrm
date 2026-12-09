@@ -11,6 +11,7 @@ import { api } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import schema from "./schema";
 import * as billing from "./billing";
+import { itemsTotal } from "./lib/checkoutItems.test-helper";
 import { FakeAsaas, webhookBody, type FakePayment, type FakeSub } from "./lib/asaasCardFake.test-helper";
 import { assertMatchesReturns } from "./lib/assertMatchesValidator.test-helper";
 import { periodEndAfter } from "./lib/billingPeriod";
@@ -123,7 +124,7 @@ async function post(event: string, entity: { payment?: object; subscription?: ob
 /** A pessoa paga o checkout: o Asaas cria a assinatura (cliente NOVO, criado por ele) e a 1ª cobrança. */
 function payCheckout(opts: { status?: string; dueDate: string }): { sub: FakeSub; pay: FakePayment } {
   const c = asaas.checkouts[asaas.checkouts.length - 1];
-  const value = (c.body.items as Array<{ value: number }>)[0].value;
+  const value = itemsTotal(c.body);
   const cycle = (c.body.subscription as { cycle: "MONTHLY" | "YEARLY" }).cycle;
   const sub = asaas.addCardSubscription({ checkoutSession: c.id, value, cycle, nextDueDate: opts.dueDate, customer: "cus_fake_novo" });
   sub.creditCard = { creditCardNumber: "****8275", creditCardBrand: "MASTERCARD", creditCardToken: "<mascarado>" };
@@ -207,8 +208,10 @@ describe("flag desligada (main/PR 3 antigo): upgrade com cartão por checkout, f
     expect(out).toMatchObject({ kind: "upgrade", invoiceUrl: null, effectiveAt: null, checkoutUrl: expect.stringMatching(/^https:\/\/sandbox\.asaas\.com\//) });
     const body = asaas.checkouts[0].body;
     expect(body.subscription).toEqual({ cycle: "MONTHLY", nextDueDate: "2026-12-07" });
-    expect((body.items as Array<{ value: number }>)[0].value).toBe(preview.chargeBrl);
-    expect(body).not.toHaveProperty("customer");
+    expect(itemsTotal(body)).toBe(preview.chargeBrl);
+    // T4: sem endereço gravado, rota B (o cliente que a org já tem no Asaas), nunca junto com customerData.
+    expect(body.customer).toBe("cus_fake_org");
+    expect(body).not.toHaveProperty("customerData");
     expect(asaas.posted("POST", "/subscriptions")).toHaveLength(0); // nada de assinatura por fatura
     expect((await subOf(s.organizationId))?.pendingCheckout?.kind).toBe("upgrade");
 
@@ -287,12 +290,11 @@ describe("trocar a forma de pagamento (switch) — datas D12", () => {
     const due = SWITCH_DUE;
     expect(out.firstChargeOn).toBe(due);
     expect(asaas.checkouts[0].body.subscription).toEqual({ cycle: "MONTHLY", nextDueDate: due });
-    expect((asaas.checkouts[0].body.items as Array<{ value: number }>)[0].value).toBe(197); // mesmo valor (trava respeitada)
-    // P1: a página abre com os dados e o endereço do cliente atual (GET /customers/{id}), sem digitar de novo.
-    expect(asaas.checkouts[0].body.customerData).toEqual({
-      name: "Acme Ltda", cpfCnpj: "11222333000181", email: "financeiro@acme.com.br", phone: "11900000000",
-      address: "Rua Falsa", addressNumber: 100, postalCode: "01001000", province: "Centro", city: 15873, // inteiros (doc do checkout)
-    });
+    expect(itemsTotal(asaas.checkouts[0].body)).toBe(197); // mesmo valor (trava respeitada)
+    // T4: sem endereço de cobrança gravado, rota B (cliente atual no Asaas); o GET /customers não é mais fonte.
+    expect(asaas.checkouts[0].body.customer).toBe("cus_fake_org");
+    expect(asaas.checkouts[0].body).not.toHaveProperty("customerData");
+    expect(asaas.calls.some((c) => c.method === "GET" && c.path.startsWith("/customers/"))).toBe(false);
     expect((await subOf(s.organizationId))?.pendingCheckout?.kind).toBe("switch");
 
     const { sub, pay } = payCheckout({ dueDate: due });
@@ -351,6 +353,88 @@ describe("trocar a forma de pagamento (switch) — datas D12", () => {
     // `pendingUpgradeSubscriptionId` vem do contexto pelo pendingUpgrade.
     await expect(as(upgrading).action(api.billing.startPaymentMethodSwitch, { organizationId: upgrading.organizationId, to: "card" })).rejects.toThrow(/troca de plano aguardando/);
     expect(asaas.checkouts).toHaveLength(0);
+  });
+});
+
+describe("pré-preenchimento da troca de cartão e da reativação (T2/T4)", () => {
+  const SAVED = {
+    billingName: "Acme Ltda",
+    billingDocument: "11222333000181",
+    billingEmail: "financeiro@acme.com.br",
+    billingPhone: "11900000000",
+    billingAddress: { postalCode: "01001000", street: "Rua Falsa", addressNumber: "100", province: "Centro", city: "São Paulo", state: "SP", cityCode: "3550308" },
+  };
+  const FULL = {
+    name: "Acme Ltda", cpfCnpj: "11222333000181", email: "financeiro@acme.com.br", phone: "11900000000",
+    address: "Rua Falsa", addressNumber: 100, postalCode: "01001000", province: "Centro", city: 3550308,
+  };
+
+  test("dados e endereço gravados: rota A com o IBGE da busca de CEP (nunca o city do GET /customers)", async () => {
+    const s = await seedPaying({ sub: SAVED });
+    await as(s).action(api.billing.startPaymentMethodSwitch, { organizationId: s.organizationId, to: "card" });
+    const body = asaas.checkouts[0].body;
+    expect(body.customerData).toEqual(FULL);
+    expect(body).not.toHaveProperty("customer");
+  });
+
+  test("troca de cartão: Asaas recusa o bloco (400) -> UMA nova tentativa sem ele; a página abre; log só com nomes de campo", async () => {
+    const s = await seedPaying({ sub: SAVED });
+    asaas.failIf = (c) =>
+      c.method === "POST" && c.path === "/checkouts" && c.body && "customerData" in c.body
+        ? { status: 400, descriptions: ["O campo cpfCnpj 11222333000181 é inválido para Acme Ltda (financeiro@acme.com.br)."] }
+        : null;
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const out = await as(s).action(api.billing.startPaymentMethodSwitch, { organizationId: s.organizationId, to: "card" });
+      expect(out.checkoutUrl).toMatch(/^https:\/\/sandbox\.asaas\.com\//);
+      const logged = spy.mock.calls.map((c) => c.map(String).join(" ")).join("\n");
+      expect(logged).toContain("campos: cpfCnpj; nova tentativa sem os dados do pagador");
+      for (const leak of ["11222333000181", "Acme", "financeiro@", "é inválido"]) expect(logged).not.toContain(leak);
+    } finally {
+      spy.mockRestore();
+    }
+    const posts = asaas.posted("POST", "/checkouts").filter((c) => c.path === "/checkouts");
+    expect(posts).toHaveLength(2);
+    expect(posts[1].body).not.toHaveProperty("customerData");
+    expect(posts[1].body).not.toHaveProperty("customer");
+    expect((await subOf(s.organizationId))?.pendingCheckout?.kind).toBe("switch");
+  });
+
+  test("reativação: rota B recusada (cliente sem endereço no Asaas) -> tenta sem o customer e abre", async () => {
+    const s = await seedPaying({ sub: { cancelAt: PERIOD_END } });
+    await t.run(async (ctx) => {
+      const row = await ctx.db.query("orgSubscriptions").withIndex("by_organization", (q) => q.eq("organizationId", s.organizationId)).first();
+      await ctx.db.patch(row!._id, { providerSubscriptionId: undefined, lastProviderSubscriptionId: s.old.id });
+    });
+    asaas.failIf = (c) =>
+      c.method === "POST" && c.path === "/checkouts" && c.body && "customer" in c.body
+        ? { status: 400, descriptions: ["O campo address deve existir para o customer informado.", "O campo postalCode deve existir para o customer informado."] }
+        : null;
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const out = await as(s).action(api.billing.reactivateSubscription, { organizationId: s.organizationId });
+      expect(out).toMatchObject({ firstChargeOn: REACTIVATE_DUE });
+      const logged = spy.mock.calls.map((c) => c.map(String).join(" ")).join("\n");
+      expect(logged).toContain("campos: address,postalCode; nova tentativa sem o cliente");
+    } finally {
+      spy.mockRestore();
+    }
+    const posts = asaas.posted("POST", "/checkouts").filter((c) => c.path === "/checkouts");
+    expect(posts.map((p) => "customer" in (p.body ?? {}))).toEqual([true, false]);
+  });
+
+  test("400 também sem o bloco: falha com a mensagem genérica e a trava sai (nova tentativa na hora)", async () => {
+    const s = await seedPaying({ sub: SAVED });
+    asaas.failIf = (c) => (c.method === "POST" && c.path === "/checkouts" ? { status: 400, codes: ["invalid_object"] } : null);
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      await expect(as(s).action(api.billing.startPaymentMethodSwitch, { organizationId: s.organizationId, to: "card" })).rejects.toThrow(/Não conseguimos abrir o pagamento agora/);
+    } finally {
+      spy.mockRestore();
+    }
+    expect(asaas.posted("POST", "/checkouts").filter((c) => c.path === "/checkouts")).toHaveLength(2);
+    asaas.failIf = null;
+    expect((await as(s).action(api.billing.startPaymentMethodSwitch, { organizationId: s.organizationId, to: "card" })).checkoutUrl).toBeTruthy();
   });
 });
 

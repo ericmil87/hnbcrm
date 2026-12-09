@@ -66,6 +66,8 @@ export const CHECKOUT_SUBSCRIPTION_FIELDS: ReadonlySet<string> = new Set([
   "pendingAdjustmentRef",
   "adjustmentRefundIssue",
   "billingPhone",
+  // Endereço de cobrança do checkout de cartão (T3, PII).
+  "billingAddress",
 ]);
 
 /**

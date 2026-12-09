@@ -515,6 +515,9 @@ export async function runCardLifecycleCheckout(
     await assertNoPaymentThenCancel(info.pendingUpgradeSubscriptionId);
     canceledPendingUpgradeId = info.pendingUpgradeSubscriptionId;
   }
+  // T4: troca de cartão, upgrade e reativação abrem com os dados GRAVADOS de quem paga (rota A, com o endereço
+  // de cobrança do T3); faltando algo, com o cliente que a org já tem no Asaas (rota B); 400 = tenta sem nada.
+  const payer = await ctx.runQuery(internal.billingAsaas.internalCheckoutPayer, { organizationId: args.organizationId });
   const out = await runAsaasCardCheckout(ctx, {
     organizationId: args.organizationId,
     plan: args.plan,
@@ -522,8 +525,14 @@ export async function runCardLifecycleCheckout(
     groupsAddon: args.groupsAddon,
     extraChannels: info.extraChannels,
     kind: args.kind,
-    // P1: troca de cartão e reativação abrem com nome, documento, e-mail, celular e endereço do cliente atual.
-    existingCustomerId: info.providerCustomerId,
+    payer: {
+      billingName: payer.billingName,
+      document: payer.billingDocument,
+      billingEmail: payer.billingEmail,
+      billingPhone: payer.billingPhone,
+      billingAddress: payer.billingAddress ?? null,
+    },
+    fallbackCustomerId: info.providerCustomerId,
     monthlyBrl: args.monthlyBrl,
     chargeBrl: args.chargeBrl,
     nextDueDate: args.nextDueDate,

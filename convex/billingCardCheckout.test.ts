@@ -10,6 +10,7 @@ import { api } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import schema from "./schema";
 import * as billing from "./billing";
+import { itemsTotal } from "./lib/checkoutItems.test-helper";
 import { FakeAsaas } from "./lib/asaasCardFake.test-helper";
 import { assertMatchesReturns } from "./lib/assertMatchesValidator.test-helper";
 
@@ -154,7 +155,7 @@ describe("flag orgs:<id> e on", () => {
     expect(out.checkoutUrl).toBe(`https://sandbox.asaas.com/c/${checkout.id}`);
     expect(checkout.body).not.toHaveProperty("customer");
     expect(checkout.body.subscription).toEqual({ cycle: "MONTHLY", nextDueDate: trialDay });
-    expect((checkout.body.items as Array<{ value: number }>)[0].value).toBe(p.chargeBrl);
+    expect(itemsTotal(checkout.body)).toBe(p.chargeBrl);
     expect(String(checkout.body.externalReference)).toMatch(new RegExp(`^${s.organizationId}:[a-f0-9]{24}$`));
     // Nada de cliente, assinatura ou cobrança criados por nós.
     expect(asaas.posted("POST", "/customers")).toHaveLength(0);
@@ -182,7 +183,7 @@ describe("flag orgs:<id> e on", () => {
     const out = await start(s, { method: "card", cycle: "yearly" });
     expect(out.firstChargeOn).toBe("2026-12-07");
     expect(asaas.checkouts[0].body.subscription).toEqual({ cycle: "YEARLY", nextDueDate: "2026-12-07" });
-    expect((asaas.checkouts[0].body.items as Array<{ value: number }>)[0].value).toBe(p.chargeBrl);
+    expect(itemsTotal(asaas.checkouts[0].body)).toBe(p.chargeBrl);
   });
 
   test("clicar de novo cria outro checkout (o link não é guardado) e cancela o anterior", async () => {
@@ -203,7 +204,7 @@ describe("flag orgs:<id> e on", () => {
     const s = await seed(trial());
     await start(s, { method: "card" });
     const first = asaas.checkouts[0];
-    const amount = (first.body.items as Array<{ value: number }>)[0].value;
+    const amount = itemsTotal(first.body);
     asaas.addCardSubscription({ checkoutSession: first.id, value: amount, nextDueDate: "2026-12-27" });
     vi.setSystemTime(NOW + 61_000);
     await expect(start(s, { method: "card", cycle: "yearly" })).rejects.toThrow(/sendo processado/);
@@ -220,7 +221,7 @@ describe("flag orgs:<id> e on", () => {
     const s = await seed(trial());
     await start(s, { method: "card" });
     const first = asaas.checkouts[0];
-    asaas.addCardSubscription({ checkoutSession: first.id, value: (first.body.items as Array<{ value: number }>)[0].value, nextDueDate: "2026-12-27" });
+    asaas.addCardSubscription({ checkoutSession: first.id, value: itemsTotal(first.body), nextDueDate: "2026-12-27" });
     vi.setSystemTime(NOW + 61_000);
     await expect(start(s, { method: "invoice", manualPaymentAck: true })).rejects.toThrow(/sendo processado/);
     expect(asaas.posted("POST", "/subscriptions")).toHaveLength(0);
@@ -421,7 +422,7 @@ describe("P1 (celular) e C1 (canais extras no checkout)", () => {
     const p = await preview(s, { method: "card", extraChannels: 2 });
     expect(p).toMatchObject({ chargeBrl: 497 + 2 * 79, extraChannels: 2 });
     await start(s, { method: "card", extraChannels: 2 });
-    expect((asaas.checkouts[0].body.items as Array<{ value: number }>)[0].value).toBe(p.chargeBrl);
+    expect(itemsTotal(asaas.checkouts[0].body)).toBe(p.chargeBrl);
     expect((await subOf(s.organizationId))?.addons).toMatchObject({ extraChannels: 2 });
     await expect(start(s, { method: "card", extraChannels: 99 })).rejects.toThrow(/Quantidade de canais inválida/);
     expect((await preview(s, { extraChannels: 1.5 })).refusal).toMatch(/Quantidade de canais inválida/);

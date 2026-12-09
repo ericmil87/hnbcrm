@@ -46,6 +46,9 @@ import {
   parseCheckoutExternalReference,
 } from "./lib/checkoutLink";
 import { linkCheckoutSubscription, type LinkOutcome } from "./lib/cardCheckout";
+import { CEP_RATE_LIMITS, cepRateKey } from "./lib/cepLookup";
+import { evaluateFixedWindow } from "./lib/onboardingBudget";
+import { billingAddressValidator } from "./schema";
 import { finalizeAdjustment } from "./lib/asaasAdjust";
 import { isAdjustmentReference, UPG_ORPHAN } from "./lib/prorata";
 
@@ -236,6 +239,69 @@ export const internalReleaseCheckout = internalMutation({
   },
 });
 
+/**
+ * Busca de CEP (T3): `settings:manage` + conta com e-mail e limite de taxa por pessoa e por org (janela
+ * fixa em `authEmailThrottle`, chave `cep-lookup user:<id>`/`org:<id>`; a poda diária já existente apaga as
+ * janelas velhas). Estourado não incrementa. Nada do CEP é gravado.
+ */
+export const internalBeginCepLookup = internalMutation({
+  args: { organizationId: v.id("organizations") },
+  returns: v.object({ allowed: v.boolean(), reason: v.optional(v.union(v.literal("quiet"), v.literal("rate_limited"))) }),
+  handler: async (ctx, args) => {
+    const member = await requirePermission(ctx, args.organizationId, "settings", "manage");
+    await requireAccountWithEmail(ctx);
+    // VIP/`quiet` não paga no cartão sozinho (D11): a busca nem sai daqui.
+    if ((await ctx.db.get(args.organizationId))?.billing?.quiet === true) return { allowed: false, reason: "quiet" as const };
+    const now = Date.now();
+    const plan: Array<{ key: string; row: Doc<"authEmailThrottle"> | null; next: { windowStart: number; count: number } }> = [];
+    for (const spec of CEP_RATE_LIMITS) {
+      const key = cepRateKey(spec.scope, spec.scope === "user" ? String(member.userId) : String(args.organizationId));
+      const row = await ctx.db
+        .query("authEmailThrottle")
+        .withIndex("by_email", (q) => q.eq("email", key))
+        .first();
+      const decision = evaluateFixedWindow(row ? { windowStart: row.windowStart, count: row.count } : null, now, spec);
+      if (!decision.allowed) return { allowed: false, reason: "rate_limited" as const };
+      plan.push({ key, row, next: decision.next });
+    }
+    for (const p of plan) {
+      if (p.row) await ctx.db.patch(p.row._id, p.next);
+      else await ctx.db.insert("authEmailThrottle", { email: p.key, ...p.next });
+    }
+    return { allowed: true };
+  },
+});
+
+/**
+ * Dados do pagador para pré-preencher a página do cartão na troca de cartão e na reativação (T4, rota A):
+ * nome, documento, e-mail, celular e endereço gravados. PII: só volta para a action que monta o
+ * `customerData` (nunca para o cliente nem para log). `settings:manage`.
+ */
+export const internalCheckoutPayer = internalQuery({
+  args: { organizationId: v.id("organizations") },
+  returns: v.object({
+    billingName: v.union(v.string(), v.null()),
+    billingDocument: v.union(v.string(), v.null()),
+    billingEmail: v.union(v.string(), v.null()),
+    billingPhone: v.union(v.string(), v.null()),
+    billingAddress: v.union(v.null(), billingAddressValidator),
+  }),
+  handler: async (ctx, args) => {
+    await requirePermission(ctx, args.organizationId, "settings", "manage");
+    const sub = await ctx.db
+      .query("orgSubscriptions")
+      .withIndex("by_organization", (q) => q.eq("organizationId", args.organizationId))
+      .first();
+    return {
+      billingName: sub?.billingName ?? null,
+      billingDocument: sub?.billingDocument ?? null,
+      billingEmail: sub?.billingEmail ?? null,
+      billingPhone: sub?.billingPhone ?? null,
+      billingAddress: sub?.billingAddress ? { ...sub.billingAddress } : null,
+    };
+  },
+});
+
 /** Grava o resultado do checkout (ids, ciclo, tomador, plano pendente) e a 1ª fatura. NÃO muda status nem plano. */
 export const internalSaveCheckout = internalMutation({
   args: {
@@ -350,6 +416,8 @@ export const internalSaveCardCheckout = internalMutation({
     billingDocument: v.optional(v.string()),
     billingEmail: v.optional(v.string()),
     billingPhone: v.optional(v.string()),
+    /** Endereço de cobrança do formulário, já completado pela busca de CEP do servidor (T3). */
+    billingAddress: v.optional(billingAddressValidator),
     extraChannels: v.number(),
     /** Troca/upgrade pendente anterior (nunca paga) já apagada no Asaas: sai daqui também. */
     canceledPendingUpgradeId: v.optional(v.string()),
@@ -368,6 +436,7 @@ export const internalSaveCardCheckout = internalMutation({
           ...(args.billingDocument !== undefined ? { billingDocument: args.billingDocument } : {}),
           ...(args.billingEmail !== undefined ? { billingEmail: args.billingEmail } : {}),
           ...(args.billingPhone !== undefined ? { billingPhone: args.billingPhone } : {}),
+          ...(args.billingAddress !== undefined ? { billingAddress: args.billingAddress } : {}),
           // Canais extras escolhidos no modal (C1): valem na ativação (o vínculo lê `addons`).
           addons: { groupsAddon: checkout.groupsAddon, extraChannels: args.extraChannels },
           pendingCheckout: { ...checkout, kind: kind ?? "new", createdAt: now },

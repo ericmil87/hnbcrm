@@ -136,6 +136,20 @@ export const attendanceBillingValidator = v.union(
   v.literal("legacy")
 );
 
+// Endereço de cobrança do tomador (T3, 09/12/2026): pré-preenche a página de pagamento do cartão.
+// Cidade, UF e código IBGE vêm SEMPRE da busca de CEP no servidor; rua/bairro da busca ou digitados
+// (CEP geral). `addressNumber` só dígitos; ausente = sem número. PII: nunca em log, audit ou visão.
+export const billingAddressValidator = v.object({
+  postalCode: v.string(),
+  street: v.string(),
+  addressNumber: v.optional(v.string()),
+  complement: v.optional(v.string()),
+  province: v.string(),
+  city: v.string(),
+  state: v.string(),
+  cityCode: v.optional(v.string()),
+});
+
 export const orgBillingValidator = v.object({
   // Opcional: `legacy` não tem plano. Os demais status exigem plano (validado pela porta).
   plan: v.optional(v.union(v.literal("essencial"), v.literal("profissional"), v.literal("escala"), v.literal("empresa"))),
@@ -3520,6 +3534,8 @@ const applicationTables = {
      * Só ids do Asaas; aparece no `internalBillingReport` até um reembolso concluir.
      */
     adjustmentRefundIssue: v.optional(v.object({ at: v.number(), paymentIds: v.array(v.string()) })),
+    // Endereço de cobrança (T3): gravado pelo checkout de cartão; troca de cartão e reativação reusam.
+    billingAddress: v.optional(billingAddressValidator),
     createdAt: v.number(),
     updatedAt: v.number(),
   })

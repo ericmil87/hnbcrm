@@ -52,6 +52,14 @@ import {
 } from "./lib/asaasLifecycle";
 import { runAsaasCheckout } from "./lib/asaasCheckout";
 import { withCheckoutLock } from "./lib/checkoutLock";
+import {
+  lookupCep,
+  normalizeBillingAddressInput,
+  normalizeCep,
+  resolveBillingAddress,
+  type CepLookupResult,
+  type StoredBillingAddress,
+} from "./lib/cepLookup";
 import { abandonOpenAdjustment, runProrataAdjustment } from "./lib/asaasAdjust";
 import { ADJUSTMENT_INVOICE_OPEN, ADJUSTMENT_PENDING, CHANGE_QUIET_UPGRADE } from "./lib/prorata";
 import {
@@ -717,6 +725,47 @@ export const setOverage = mutation({
  * e-mail. O preço é SEMPRE calculado no servidor pelo catálogo (o `priceLock` da org vence); o
  * cliente não envia valor. O status da org NÃO muda aqui: só o pagamento confirmado libera o plano.
  */
+// ── Busca de CEP (T3) ──────────────────────────────────────────────────────
+
+const cepLookupResultValidator = v.union(
+  v.object({
+    status: v.literal("found"),
+    postalCode: v.string(),
+    /** `null` = CEP geral (sem rua): o formulário abre Rua e Bairro. */
+    street: v.union(v.string(), v.null()),
+    province: v.union(v.string(), v.null()),
+    city: v.string(),
+    state: v.string(),
+    /** Código IBGE do município (7 dígitos). */
+    cityCode: v.union(v.string(), v.null()),
+  }),
+  v.object({ status: v.literal("invalid") }),
+  v.object({ status: v.literal("not_found") }),
+  v.object({ status: v.literal("unavailable") }),
+  v.object({ status: v.literal("rate_limited") })
+);
+
+/**
+ * Busca o endereço de um CEP no servidor (ViaCEP, timeout curto), para o modal do cartão. `settings:manage` +
+ * conta com e-mail + limite de taxa por pessoa e por org. Nunca lança por falha do provedor: `unavailable`
+ * (o modal abre Rua e Bairro para digitar). Nada é gravado nem logado.
+ */
+export const lookupPostalCode = action({
+  args: { organizationId: v.id("organizations"), postalCode: v.string() },
+  returns: cepLookupResultValidator,
+  handler: async (ctx, args): Promise<Infer<typeof cepLookupResultValidator>> => {
+    if (args.postalCode.length > 20) return { status: "invalid" };
+    const gate: { allowed: boolean; reason?: "quiet" | "rate_limited" } = await ctx.runMutation(internal.billingAsaas.internalBeginCepLookup, {
+      organizationId: args.organizationId,
+    });
+    const cep = normalizeCep(args.postalCode);
+    if (!cep) return { status: "invalid" };
+    // VIP/`quiet`: sem chamada externa (o cartão não é oferecido a ela).
+    if (!gate.allowed) return { status: gate.reason === "rate_limited" ? "rate_limited" : "unavailable" };
+    return await lookupCep(cep);
+  },
+});
+
 type StartCheckoutResult = {
   invoiceUrl: string | null;
   priceSource: "price_lock" | "table";
@@ -745,6 +794,20 @@ export const startCheckout = action({
     extraChannels: v.optional(v.number()),
     /** Celular (WhatsApp) do tomador (P1): obrigatório no cartão; gravado em `orgSubscriptions.billingPhone`. */
     billingPhone: v.optional(v.string()),
+    /**
+     * Endereço de cobrança (T3), só no cartão (ignorado na fatura). O servidor busca o CEP e completa cidade,
+     * UF e código IBGE (e rua/bairro, se não vierem); grava em `orgSubscriptions.billingAddress` e pré-preenche
+     * a página do Asaas. Ausente = como antes (PWA antigo). `addressNumber` só dígitos; vazio ou "S/N" = sem número.
+     */
+    billingAddress: v.optional(
+      v.object({
+        postalCode: v.string(),
+        addressNumber: v.optional(v.string()),
+        complement: v.optional(v.string()),
+        street: v.optional(v.string()),
+        province: v.optional(v.string()),
+      })
+    ),
   },
   returns: v.object({
     invoiceUrl: v.union(v.string(), v.null()),
@@ -776,6 +839,9 @@ export const startCheckout = action({
     if (!isDeliverableEmail(billingEmail)) throw new ConvexError("Informe um e-mail financeiro válido.");
     const billingPhone = normalizeBrMobile(args.billingPhone);
     if (args.billingPhone !== undefined && args.billingPhone.trim() !== "" && billingPhone === null) throw new ConvexError(BILLING_PHONE_INVALID);
+    // Endereço só vale no cartão (a fatura segue idêntica à main).
+    const addressInput = args.method === "card" && args.billingAddress ? normalizeBillingAddressInput(args.billingAddress) : null;
+    if (addressInput && !addressInput.ok) throw new ConvexError(addressInput.error);
 
     // Autoriza (settings:manage + conta com e-mail) e lê o necessário.
     const info = await ctx.runQuery(internal.billingAsaas.internalCheckoutContext, { organizationId: args.organizationId });
@@ -784,6 +850,16 @@ export const startCheckout = action({
       if (refusal) throw new ConvexError(refusal);
       // P1: o celular vai no `customerData` (a página do Asaas exige) e fica para o contato do financeiro.
       if (billingPhone === null) throw new ConvexError(BILLING_PHONE_REQUIRED);
+    }
+    // Endereço completado pelo servidor (busca de CEP com limite de taxa). Busca fora do ar ou limite
+    // estourado: segue sem endereço (a página do Asaas pede); CEP inexistente ou sem rua: recusa.
+    let billingAddress: StoredBillingAddress | null = null;
+    if (addressInput?.ok) {
+      const gate: { allowed: boolean } = await ctx.runMutation(internal.billingAsaas.internalBeginCepLookup, { organizationId: args.organizationId });
+      const lookup: CepLookupResult = gate.allowed ? await lookupCep(addressInput.value.postalCode) : { status: "unavailable" };
+      const resolved = resolveBillingAddress(addressInput.value, lookup);
+      if (!resolved.ok) throw new ConvexError(resolved.error);
+      billingAddress = resolved.value;
     }
     const now = Date.now();
     // Mesma decisão da prévia (`previewCheckout`): plano ativo recusa, senão o preço do servidor.
@@ -815,7 +891,7 @@ export const startCheckout = action({
           document: args.document,
           billingEmail,
           ...(billingPhone ? { billingPhone } : {}),
-          existingCustomerId: info.providerCustomerId ?? null,
+          ...(billingAddress ? { billingAddress } : {}),
           monthlyBrl: priced.price.monthlyBrl,
           chargeBrl: priced.price.chargeBrl,
           nextDueDate,
@@ -1127,6 +1203,17 @@ function changeOrgInfo(org: Doc<"organizations">, sub: Doc<"orgSubscriptions"> |
  * `settings:manage`. Quem não pode (ou não é membro) recebe `null`, sem erro: o front apenas não
  * pré-preenche. Nunca devolve ids do provedor.
  */
+const prefillAddressValidator = v.object({
+  postalCode: v.string(),
+  street: v.string(),
+  /** `null` = sem número. */
+  addressNumber: v.union(v.string(), v.null()),
+  complement: v.union(v.string(), v.null()),
+  province: v.string(),
+  city: v.string(),
+  state: v.string(),
+});
+
 export const getCheckoutPrefill = query({
   args: { organizationId: v.id("organizations") },
   returns: v.union(
@@ -1135,6 +1222,10 @@ export const getCheckoutPrefill = query({
       billingName: v.union(v.string(), v.null()),
       billingEmail: v.union(v.string(), v.null()),
       document: v.union(v.string(), v.null()),
+      /** Celular gravado (só dígitos, DDD + número). T3. */
+      billingPhone: v.union(v.string(), v.null()),
+      /** Endereço de cobrança gravado pelo checkout de cartão (sem o código IBGE). T3. */
+      billingAddress: v.union(v.null(), prefillAddressValidator),
     })
   ),
   handler: async (ctx, args) => {
@@ -1146,12 +1237,25 @@ export const getCheckoutPrefill = query({
     if (!hasPermission(perms, "settings", "manage")) return null;
     const sub = await loadSubscription(ctx, args.organizationId);
     if (!sub) return null;
+    const a = sub.billingAddress;
     const out = {
       billingName: sub.billingName ?? null,
       billingEmail: sub.billingEmail ?? null,
       document: sub.billingDocument ?? null,
+      billingPhone: sub.billingPhone ?? null,
+      billingAddress: a
+        ? {
+            postalCode: a.postalCode,
+            street: a.street,
+            addressNumber: a.addressNumber ?? null,
+            complement: a.complement ?? null,
+            province: a.province,
+            city: a.city,
+            state: a.state,
+          }
+        : null,
     };
-    return out.billingName || out.billingEmail || out.document ? out : null;
+    return out.billingName || out.billingEmail || out.document || out.billingPhone || out.billingAddress ? out : null;
   },
 });
 

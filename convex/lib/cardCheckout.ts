@@ -18,7 +18,6 @@ import {
   getSubscription,
   listSubscriptions,
   type AsaasSubscription,
-  getCustomer,
   type AsaasCustomerData,
 } from "./asaasApi";
 import { ConvexError } from "convex/values";
@@ -36,7 +35,9 @@ import {
   type PendingCheckout,
 } from "./checkoutLink";
 import type { CheckoutCycle } from "./checkoutPricing";
-import { PLANS, type PlanKey } from "./plans";
+import type { PlanKey } from "./plans";
+import { checkoutItems } from "./checkoutItems";
+import type { StoredBillingAddress } from "./cepLookup";
 
 export const CARD_CHECKOUT_OFF = "O pagamento no cartão ainda não está disponível para a sua conta. Escolha Pix ou boleto, ou fale com a gente.";
 export const CARD_QUIET_REFUSAL = "Para cadastrar o cartão nesta conta, fale com a gente: contato@hnbcrm.com";
@@ -61,51 +62,72 @@ export const BILLING_PHONE_REQUIRED = "Informe o celular (WhatsApp) com DDD para
 export const BILLING_PHONE_INVALID = "Celular inválido. Informe o DDD e o número (ex.: 11 91234-5678).";
 
 /**
- * Campos que o `customerData` do checkout precisa ter juntos (E2E 09/12: org nova mandando só nome,
- * documento, e-mail e celular levou 400 no `POST /checkouts`; antes do P1, sem `customerData`, o mesmo
- * fluxo abria a página). A doc lista todos como opcionais, mas o Asaas recusa o bloco sem endereço:
- * só mandamos com tudo, senão omitimos e quem paga preenche na página.
+ * Campos que o `customerData` do checkout precisa ter juntos. Sonda no sandbox (09/12/2026): sem endereço
+ * o Asaas recusa com `cpfCnpj, address, addressNumber, postalCode, province`; com o endereço completo só
+ * faltava o `cpfCnpj`. `city` é OPCIONAL (aceito com IBGE, com o código do `GET /customers` ou ausente) e
+ * `addressNumber` vai inteiro (string também passou). Incompleto = não manda (a página pede tudo).
  */
 export const CHECKOUT_CUSTOMER_DATA_REQUIRED = [
-  "name", "cpfCnpj", "email", "phone", "address", "addressNumber", "postalCode", "province", "city",
+  "name", "cpfCnpj", "email", "phone", "address", "addressNumber", "postalCode", "province",
 ] as const;
 
-/** O bloco completo (com os inteiros válidos) ou `undefined` (não manda nada). Puro. */
+const validField = (v: unknown) => (typeof v === "number" ? Number.isSafeInteger(v) && v > 0 : typeof v === "string" && v.trim() !== "");
+
+/** O bloco completo (com os inteiros válidos; `city` inválida sai) ou `undefined` (não manda nada). Puro. */
 export function completeCheckoutCustomerData(d: AsaasCustomerData): AsaasCustomerData | undefined {
-  for (const k of CHECKOUT_CUSTOMER_DATA_REQUIRED) {
-    const v = d[k];
-    if (typeof v === "number" ? !(Number.isSafeInteger(v) && v > 0) : !(typeof v === "string" && v.trim())) return undefined;
+  for (const k of CHECKOUT_CUSTOMER_DATA_REQUIRED) if (!validField(d[k])) return undefined;
+  if (d.city !== undefined && !validField(d.city)) {
+    const { city: _c, ...rest } = d;
+    void _c;
+    return rest;
   }
   return d;
 }
 
+/** Quem paga, como gravado/digitado: nome, documento, e-mail, celular e endereço de cobrança (T3). */
+export type CheckoutPayer = {
+  billingName?: string | null;
+  document?: string | null;
+  billingEmail?: string | null;
+  billingPhone?: string | null;
+  billingAddress?: StoredBillingAddress | null;
+};
+
 /**
- * `customerData` do checkout (P1): o endereço do cliente que a org já tem no Asaas (melhor esforço) e, por
- * cima, o que o formulário mandou (nome, documento, e-mail, celular). Só sai completo; incompleto (org
- * nova, cliente sem endereço, GET falhou) = `undefined` e a página pede os dados. Nunca vai a log.
+ * Rota A (T4): `customerData` a partir do formulário (novo checkout) ou do gravado (troca de cartão,
+ * reativação). Cidade só com o código IBGE da busca de CEP; sem número (S/N) ou sem endereço = `undefined`.
+ * Nunca vai a log. Puro.
  */
-export async function checkoutCustomerData(input: {
-  existingCustomerId?: string | null;
-  billingName?: string;
-  document?: string;
-  billingEmail?: string;
-  billingPhone?: string;
-}): Promise<AsaasCustomerData | undefined> {
-  // Sem cliente no Asaas não há endereço: o bloco nunca fica completo.
-  if (!input.existingCustomerId) return undefined;
-  let base: AsaasCustomerData;
-  try {
-    base = await getCustomer(input.existingCustomerId);
-  } catch {
-    return undefined; // sem o endereço o cliente só digita mais campos
-  }
+export function checkoutCustomerDataFrom(p: CheckoutPayer): AsaasCustomerData | undefined {
+  const a = p.billingAddress;
+  if (!a) return undefined;
+  const number = a.addressNumber && /^\d{1,6}$/.test(a.addressNumber) ? Number(a.addressNumber) : undefined;
   return completeCheckoutCustomerData({
-    ...base,
-    ...(input.billingName ? { name: input.billingName } : {}),
-    ...(input.document ? { cpfCnpj: onlyDigits(input.document) } : {}),
-    ...(input.billingEmail ? { email: input.billingEmail } : {}),
-    ...(input.billingPhone ? { phone: input.billingPhone } : {}),
+    ...(p.billingName ? { name: p.billingName } : {}),
+    ...(p.document ? { cpfCnpj: onlyDigits(p.document) } : {}),
+    ...(p.billingEmail ? { email: p.billingEmail } : {}),
+    ...(p.billingPhone ? { phone: p.billingPhone } : {}),
+    address: a.street,
+    ...(number !== undefined ? { addressNumber: number } : {}),
+    ...(a.complement ? { complement: a.complement } : {}),
+    postalCode: a.postalCode,
+    province: a.province,
+    ...(a.cityCode && /^\d{7}$/.test(a.cityCode) ? { city: Number(a.cityCode) } : {}),
   });
+}
+
+/** Como a página do Asaas identifica quem paga. `null` = a página pede tudo. */
+export type CheckoutPrefill = { customerData: AsaasCustomerData } | { customer: string } | null;
+
+/**
+ * Rota A quando há todos os dados; senão rota B (cliente que a org já tem no Asaas, só nos fluxos do ciclo
+ * de vida); senão nada. Puro.
+ */
+export function checkoutPrefillFor(payer: CheckoutPayer, fallbackCustomerId?: string | null): CheckoutPrefill {
+  const customerData = checkoutCustomerDataFrom(payer);
+  if (customerData) return { customerData };
+  if (fallbackCustomerId) return { customer: fallbackCustomerId };
+  return null;
 }
 
 /** Recusa de validação do Asaas (400/422): nada foi criado, dá para tentar sem o pré-preenchimento. */
@@ -125,8 +147,12 @@ export type CardCheckoutInput = {
   billingEmail?: string;
   /** Celular normalizado (P1): gravado no `new` e mandado no `customerData`. */
   billingPhone?: string;
-  /** Cliente que a org já tem no Asaas: o endereço dele pré-preenche a página (P1). */
-  existingCustomerId?: string | null;
+  /** Endereço de cobrança completado pelo servidor (T3): gravado no `new` e mandado no `customerData`. */
+  billingAddress?: StoredBillingAddress;
+  /** Ciclo de vida (T4): dados gravados de quem paga. Ausente = os do formulário acima. */
+  payer?: CheckoutPayer;
+  /** Ciclo de vida (T4, rota B): cliente que a org já tem no Asaas, usado se o `customerData` não fica completo. */
+  fallbackCustomerId?: string | null;
   /** Ausente = `new`. PR 3: `switch` (fatura -> cartão, trocar cartão), `upgrade`, `reactivate`. */
   kind?: CheckoutKind;
   /** Troca/upgrade pendente anterior (nunca paga) já apagada no Asaas. */
@@ -149,14 +175,27 @@ export async function runAsaasCardCheckout(ctx: ActionCtx, input: CardCheckoutIn
   await assertPendingNotPaid(ctx, input.organizationId, input.previousPending);
   const nonce = newCheckoutNonce();
   const base = `${appUrl()}/app/configuracoes?secao=billing&checkout=`;
-  const customerData = await checkoutCustomerData(input);
+  const payer: CheckoutPayer = input.payer ?? {
+    billingName: input.billingName,
+    document: input.document,
+    billingEmail: input.billingEmail,
+    billingPhone: input.billingPhone,
+    billingAddress: input.billingAddress,
+  };
+  const prefill = checkoutPrefillFor(payer, input.fallbackCustomerId);
+  const items = checkoutItems({
+    plan: input.plan,
+    cycle: input.cycle,
+    groupsAddon: input.groupsAddon,
+    extraChannels: input.extraChannels,
+    chargeBrl: input.chargeBrl,
+  });
   const attempt = (withPrefill: boolean) =>
     createRecurringCheckout({
-      ...(withPrefill && customerData ? { customerData } : {}),
-      value: input.chargeBrl,
+      ...(withPrefill && prefill ? prefill : {}),
       cycle: input.cycle === "yearly" ? "YEARLY" : "MONTHLY",
       nextDueDate: input.nextDueDate,
-      itemName: `HNBCRM plano ${PLANS[input.plan].label}${input.cycle === "yearly" ? " (anual)" : ""}`,
+      items,
       externalReference: checkoutExternalReference(input.organizationId, nonce),
       successUrl: `${base}ok`,
       cancelUrl: `${base}cancelado`,
@@ -168,9 +207,9 @@ export async function runAsaasCardCheckout(ctx: ActionCtx, input: CardCheckoutIn
     created = await attempt(true);
   } catch (e) {
     // D-C (09/12): o pré-preenchimento nunca derruba a venda. 400/422 = nada foi criado; tenta UMA vez sem
-    // os dados do pagador (a página pede). O log diz quais campos o Asaas recusou (só os nomes).
-    if (!customerData || !isPrefillRefusal(e)) throw checkoutErrorFor(e);
-    logAsaasFailure(e, "; nova tentativa sem os dados do pagador");
+    // os dados do pagador nem o cliente (a página pede). O log diz quais campos o Asaas recusou (só os nomes).
+    if (!prefill || !isPrefillRefusal(e)) throw checkoutErrorFor(e);
+    logAsaasFailure(e, `; nova tentativa sem ${"customer" in prefill ? "o cliente" : "os dados do pagador"}`);
     try {
       created = await attempt(false);
     } catch (e2) {
@@ -196,6 +235,7 @@ export async function runAsaasCardCheckout(ctx: ActionCtx, input: CardCheckoutIn
       ...(input.document !== undefined ? { billingDocument: onlyDigits(input.document) } : {}),
       ...(input.billingEmail !== undefined ? { billingEmail: input.billingEmail } : {}),
       ...(input.billingPhone !== undefined ? { billingPhone: input.billingPhone } : {}),
+      ...(input.billingAddress !== undefined ? { billingAddress: input.billingAddress } : {}),
       extraChannels: input.extraChannels,
       ...(input.canceledPendingUpgradeId ? { canceledPendingUpgradeId: input.canceledPendingUpgradeId } : {}),
     });

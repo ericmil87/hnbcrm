@@ -114,11 +114,11 @@ describe("checkout recorrente (adaptador)", () => {
       })
     );
   };
+  const ITEM = { name: "HNBCRM Profissional", description: "Plano Profissional do HNBCRM, cobrança mensal", quantity: 1, value: 497 };
   const input = {
-    value: 497,
     cycle: "MONTHLY" as const,
     nextDueDate: "2027-01-06",
-    itemName: "HNBCRM plano Profissional",
+    items: [ITEM],
     externalReference: "k57abcdefghijklmnopqrstuv0123456:a1b2c3d4e5f6a7b8c9d0e1f2",
     successUrl: "https://hnbcrm.com/app/configuracoes?secao=billing&checkout=ok",
     cancelUrl: "https://hnbcrm.com/app/configuracoes?secao=billing&checkout=cancelado",
@@ -148,8 +148,22 @@ describe("checkout recorrente (adaptador)", () => {
     expect(body.minutesToExpire).toBe(60);
     expect((body.callback as Record<string, string>).successUrl).toBe(input.successUrl);
     const items = body.items as Array<Record<string, unknown>>;
-    expect(items).toEqual([{ name: input.itemName, description: input.itemName, quantity: 1, value: 497 }]);
+    expect(items).toEqual([ITEM]);
     expect(items[0]).not.toHaveProperty("imageBase64");
+  });
+
+  test("T4/T5: customer (rota B) vai sozinho; customer + customerData juntos e item fora do limite são recusados antes da rede", async () => {
+    vi.stubEnv("ASAAS_API_KEY", "$aact_test_fake");
+    stub({ id: "c1", link: "https://sandbox.asaas.com/c/c1" });
+    await createRecurringCheckout({ ...input, customer: "cus_fake_org" });
+    expect(seen[0].body).toMatchObject({ customer: "cus_fake_org" });
+    expect(seen[0].body).not.toHaveProperty("customerData");
+    stub({ id: "c1", link: "https://sandbox.asaas.com/c/c1" });
+    await expect(createRecurringCheckout({ ...input, customer: "cus_fake_org", customerData: { name: "Acme" } })).rejects.toThrow(/juntos/);
+    await expect(createRecurringCheckout({ ...input, items: [{ ...ITEM, name: "x".repeat(31) }] })).rejects.toThrow(/limites/);
+    await expect(createRecurringCheckout({ ...input, items: [{ ...ITEM, description: "x".repeat(151) }] })).rejects.toThrow(/limites/);
+    await expect(createRecurringCheckout({ ...input, items: [] })).rejects.toThrow(/limites/);
+    expect(seen).toHaveLength(0);
   });
 
   test("o link vem do Asaas e só vale https de host do Asaas do ambiente certo", async () => {

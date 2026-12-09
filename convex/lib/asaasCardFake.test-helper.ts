@@ -63,6 +63,21 @@ export class FakeAsaas {
   fail = new Map<string, number>();
   /** `errors[].code` da falha forçada (mesma chave de `fail`); a `description` traz dado "sensível" falso para provar que não vaza. */
   failCodes = new Map<string, string[]>();
+  /**
+   * Falha condicional (ex.: só quando o corpo traz `customerData`). `descriptions` imita o texto real do
+   * Asaas, com dado "sensível" falso, para provar que só o NOME do campo vai a log.
+   */
+  failIf: ((c: Call) => { status: number; codes?: string[]; descriptions?: string[] } | null) | null = null;
+  /**
+   * ViaCEP falso (T3): CEP de 8 dígitos -> corpo do provedor (forma real: `logradouro`, `bairro`, `localidade`,
+   * `uf`, `ibge`) ou `{erro: "true"}`. CEP ausente do mapa = `{erro: "true"}`. `cepDown` = falha de rede.
+   */
+  cep = new Map<string, Record<string, unknown>>([
+    ["01001000", { cep: "01001-000", logradouro: "Praça da Sé", complemento: "lado ímpar", bairro: "Sé", localidade: "São Paulo", uf: "SP", ibge: "3550308" }],
+    ["13560970", { cep: "13560-970", logradouro: "", bairro: "", localidade: "São Carlos", uf: "SP", ibge: "3548906" }],
+  ]);
+  cepDown = false;
+  cepCalls: string[] = [];
   /** Rotas que dão falha de rede/tempo esgotado (`fetch` lança): resultado desconhecido. */
   networkFail = new Set<string>();
   /** Gancho antes da resposta (ex.: tirar a permissão no meio do fluxo). */
@@ -76,6 +91,12 @@ export class FakeAsaas {
       "fetch",
       vi.fn(async (url: string, init: RequestInit) => {
         const u = new URL(url);
+        if (u.hostname === "viacep.com.br") {
+          const cep = u.pathname.split("/")[2] ?? "";
+          this.cepCalls.push(cep);
+          if (this.cepDown) throw new TypeError("fetch failed");
+          return json(this.cep.get(cep) ?? { erro: "true" });
+        }
         const path = decodeURIComponent(u.pathname.replace(/^\/v3/, ""));
         const method = String(init.method ?? "GET");
         const body = init.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : undefined;
@@ -84,6 +105,12 @@ export class FakeAsaas {
         await this.onCall?.(call);
         const key = `${method} ${path.replace(/\/[^/]+$/, "/:id")}`;
         if (this.networkFail.has(`${method} ${path}`) || this.networkFail.has(key)) throw new TypeError("fetch failed");
+        const cond = this.failIf?.(call);
+        if (cond) {
+          const descriptions = cond.descriptions ?? [];
+          const codes = cond.codes ?? descriptions.map(() => "invalid_object");
+          return json({ errors: codes.map((code, i) => ({ code, description: descriptions[i] ?? "detalhe-sensivel-falso@exemplo.invalid" })) }, cond.status);
+        }
         const forced = this.fail.get(`${method} ${path}`) ?? this.fail.get(key);
         if (forced) {
           const codes = this.failCodes.get(`${method} ${path}`) ?? this.failCodes.get(key) ?? [];
