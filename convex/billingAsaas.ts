@@ -24,6 +24,7 @@ import {
   getSubscription,
   isAsaasEnabled,
   updateSubscriptionValue,
+  isPaymentReceivedEvent,
   type AsaasPayment,
   type AsaasSubscription,
 } from "./lib/asaasApi";
@@ -1129,7 +1130,7 @@ export const internalProcessEvent = internalAction({
         }
         // Pagamento confirmado: relê a ASSINATURA para gravar o fim do ciclo (`nextDueDate`) e o valor.
         // Melhor esforço: sem isso a ativação segue, só sem a data do próximo ciclo.
-        if ((ev.event === "PAYMENT_CONFIRMED" || ev.event === "PAYMENT_RECEIVED") && payment?.subscription) {
+        if (isPaymentReceivedEvent(ev.event) && payment?.subscription) {
           try {
             subscription = toSubscriptionEvent(await getSubscription(payment.subscription));
           } catch {
@@ -1433,7 +1434,7 @@ export const internalApplyEvent = internalMutation({
     if (viaPending && sub.pendingUpgrade) {
       if (!payment) return await finish("ignored", "pagamento não encontrado", orgId);
       await upsertInvoiceFromPayment(ctx, { organizationId: orgId, payment, now });
-      const confirmed = ev.event === "PAYMENT_CONFIRMED" || ev.event === "PAYMENT_RECEIVED";
+      const confirmed = isPaymentReceivedEvent(ev.event);
       // Vencida, estornada, criada...: só espelha a fatura. Nada muda na org até pagar.
       if (!confirmed || !isPaidStatus(payment.status)) return await finish("processed", "troca de plano aguardando pagamento", orgId);
       const up = sub.pendingUpgrade;
@@ -1550,7 +1551,8 @@ export const internalApplyEvent = internalMutation({
       }
 
       case "PAYMENT_CONFIRMED":
-      case "PAYMENT_RECEIVED": {
+      case "PAYMENT_RECEIVED":
+      case "PAYMENT_RECEIVED_IN_CASH": {
         if (!payment) return await finish("ignored", "pagamento não encontrado", orgId);
         if (!isPaidStatus(payment.status)) return await finish("ignored", `pagamento ${payment.status ?? "sem status"}`, orgId);
         // Lê ANTES do upsert, só para o motivo gravado: fatura local `paid` NÃO prova que este pagamento já

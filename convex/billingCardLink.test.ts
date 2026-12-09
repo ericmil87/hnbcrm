@@ -456,7 +456,7 @@ describe("op internalAsaasUpdateWebhookEvents", () => {
     asaas.webhooks.push({ id: "wh_fake", url: "https://fake-deploy.convex.site/webhooks/asaas", events: ["PAYMENT_CREATED", "PAYMENT_RECEIVED", "PAYMENT_AUTHORIZED"] });
     const dry = await t.action(internal.opsBilling.internalAsaasUpdateWebhookEvents, { email: "ops@acme.com.br" });
     expect(dry).toMatchObject({ dryRun: true, action: "would_update" });
-    expect(dry.missingEvents).toEqual(expect.arrayContaining(["CHECKOUT_PAID", "CHECKOUT_EXPIRED", "SUBSCRIPTION_CREATED", "PAYMENT_CREDIT_CARD_CAPTURE_REFUSED"]));
+    expect(dry.missingEvents).toEqual(expect.arrayContaining(["CHECKOUT_PAID", "CHECKOUT_EXPIRED", "SUBSCRIPTION_CREATED", "PAYMENT_CREDIT_CARD_CAPTURE_REFUSED", "PAYMENT_RECEIVED_IN_CASH"]));
     expect(dry.email).not.toBe("ops@acme.com.br");
     expect(asaas.calls.some((c) => c.method === "PUT")).toBe(false);
     const real = await t.action(internal.opsBilling.internalAsaasUpdateWebhookEvents, { dryRun: false });

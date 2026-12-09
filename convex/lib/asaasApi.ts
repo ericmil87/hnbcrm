@@ -625,7 +625,14 @@ export const ASAAS_WEBHOOK_EVENTS = [
   "CHECKOUT_EXPIRED",
   "SUBSCRIPTION_CREATED",
   "PAYMENT_CREDIT_CARD_CAPTURE_REFUSED",
+  // Baixa manual no Asaas ("recebido em dinheiro"): tratado como recebido (teste de fatura local 09/12).
+  "PAYMENT_RECEIVED_IN_CASH",
 ] as const;
+
+/** Eventos que dizem "pago" (relidos na API antes de qualquer mudança): mesmo caminho do PAYMENT_RECEIVED. */
+export function isPaymentReceivedEvent(event: string): boolean {
+  return event === "PAYMENT_CONFIRMED" || event === "PAYMENT_RECEIVED" || event === "PAYMENT_RECEIVED_IN_CASH";
+}
 
 export async function listWebhooks(): Promise<AsaasWebhookConfig[]> {
   const res = await call<List<AsaasWebhookConfig>>("GET", "/webhooks", { query: { limit: 100 } });
