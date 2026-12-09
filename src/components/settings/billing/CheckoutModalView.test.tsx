@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeAll, afterAll, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { CheckoutModalView, type CheckoutModalViewProps } from "./CheckoutModalView";
 import { InvoicesCardView } from "./InvoicesCard";
@@ -182,6 +182,25 @@ describe("InvoicesCardView", () => {
     expect(screen.getByRole("link", { name: "Ver fatura" }).getAttribute("href")).toBe("https://a/1");
     expect(screen.getByRole("link", { name: /Nota fiscal 123/ }).getAttribute("href")).toBe("https://a/n");
     expect(screen.getAllByText(/R\$\s*497,00/).length).toBe(2);
+  });
+});
+
+describe("InvoicesCardView: dia de calendário em UTC", () => {
+  const prevTz = process.env.TZ;
+  beforeAll(() => {
+    process.env.TZ = "America/Sao_Paulo";
+  });
+  afterAll(() => {
+    if (prevTz === undefined) delete process.env.TZ;
+    else process.env.TZ = prevTz;
+  });
+  it("vencimento 2026-12-09T00:00Z aparece como 09/12/2026 (não 08/12) em São Paulo", () => {
+    render(
+      <InvoicesCardView
+        invoices={[{ id: "1", description: "Plano Essencial", amountCents: 19700, dueDate: Date.UTC(2026, 11, 9), status: "pending", invoiceUrl: null, nfseNumber: null, nfseUrl: null }]}
+      />,
+    );
+    expect(screen.getByText("Vencimento 09/12/2026")).toBeTruthy();
   });
 });
 
