@@ -484,7 +484,8 @@ describe("organização", () => {
 
 describe("assistente de onboarding", () => {
   test("admin de org nova vê; agente não vê; org concluída ninguém vê", async () => {
-    const { adminUser, orgA } = await setup();
+    const { adminUser, orgA, adminA } = await setup();
+    await t.run((ctx) => ctx.db.patch(orgA, { createdByMemberId: adminA }));
     const agente = await makeUser("agente@acme.com.br");
 
     // Criador sozinho: vê. Depois de convidar alguém, a org já está em uso.
@@ -844,5 +845,8 @@ describe("rodada 3 — senha temporária é da conta, nome e funil PT-BR", () =>
     expect(org?.settings.timezone).toBe("America/Sao_Paulo");
     expect(board?.name).toBe("Funil de Vendas");
     expect(stages.map((s) => s.name)).toContain("Novo lead");
+    // Criador gravado: só ele recebe o assistente de configuração sozinho.
+    expect(org?.createdByMemberId).toBeDefined();
+    expect((await as(user).query(api.onboarding.getOnboardingProgress, { organizationId: orgId })).shouldShowWizard).toBe(true);
   });
 });

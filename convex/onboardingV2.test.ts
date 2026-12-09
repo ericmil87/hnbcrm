@@ -41,6 +41,7 @@ async function seed(t: T, opts: { onboardingMeta?: Record<string, unknown> } = {
         createdAt: now, updatedAt: now,
       });
     const adminId = await member(adminUserId, "Admin", "admin");
+    await ctx.db.patch(organizationId, { createdByMemberId: adminId });
     const agentMemberId = await member(agentUserId, "Agente", "agent");
     const managerMemberId = await member(managerUserId, "Gerente", "manager");
 
@@ -545,4 +546,29 @@ test("quem está no meio da configuração (registro de progresso) segue vendo o
   });
   const p = await as(t, s.adminUserId).query(api.onboarding.getOnboardingProgress, { organizationId: s.organizationId });
   expect(p.shouldShowWizard).toBe(true);
+});
+
+test("admin que não criou a org nunca recebe o wizard sozinho; org sem criador também não", async () => {
+  const t = convexTest(schema, modules);
+  const s = await seed(t);
+  await makeSolo(t, s);
+  const other = await t.run(async (ctx) => {
+    const now = Date.now();
+    const userId = await ctx.db.insert("users", { email: "cliente@teste.com" });
+    await ctx.db.insert("teamMembers", {
+      organizationId: s.organizationId, userId, name: "Cliente", role: "admin", type: "human", status: "active",
+      createdAt: now, updatedAt: now,
+    });
+    return userId;
+  });
+  // Dois humanos: já em uso; remove o outro para isolar a regra do criador.
+  await t.run(async (ctx) => {
+    const m = await ctx.db.query("teamMembers").withIndex("by_organization_and_user", (q) => q.eq("organizationId", s.organizationId).eq("userId", other)).first();
+    await ctx.db.patch(m!._id, { removedAt: Date.now(), status: "inactive" });
+  });
+  expect((await as(t, s.adminUserId).query(api.onboarding.getOnboardingProgress, { organizationId: s.organizationId })).shouldShowWizard).toBe(true);
+  await t.run(async (ctx) => {
+    await ctx.db.patch(s.organizationId, { createdByMemberId: undefined });
+  });
+  expect((await as(t, s.adminUserId).query(api.onboarding.getOnboardingProgress, { organizationId: s.organizationId })).shouldShowWizard).toBe(false);
 });

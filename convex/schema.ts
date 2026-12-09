@@ -839,6 +839,10 @@ const applicationTables = {
   organizations: defineTable({
     name: v.string(),
     slug: v.string(),
+    // Membro que criou a org pelo cadastro (`createOrganization`). Só ele recebe o
+    // assistente de configuração inicial sozinho. Ausente (org antiga ou criada
+    // por script) = ninguém.
+    createdByMemberId: v.optional(v.id("teamMembers")),
     settings: v.object({
       timezone: v.string(),
       currency: v.string(),

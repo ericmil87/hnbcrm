@@ -65,6 +65,7 @@ export const getOnboardingProgress = query({
     const shouldShowWizard = await computeShouldShowWizard(ctx, {
       organizationId: args.organizationId,
       isAdmin: userMember.role === "admin",
+      isCreator: org?.createdByMemberId === userMember._id,
       orgWizardCompleted: !!org?.onboardingMeta?.wizardCompletedAt,
       deferred: !!org?.onboardingMeta?.wizardDeferredAt,
       memberWizardCompleted: progress ? progress.wizardCompleted : null,
@@ -104,6 +105,8 @@ async function computeShouldShowWizard(
   input: {
     organizationId: Id<"organizations">;
     isAdmin: boolean;
+    /** Quem criou a org (`createdByMemberId`). Org antiga/por script sem o campo: ninguém. */
+    isCreator: boolean;
     orgWizardCompleted: boolean;
     /** "Continuar depois" (v2): `onboardingMeta.wizardDeferredAt`. */
     deferred?: boolean;
@@ -112,7 +115,9 @@ async function computeShouldShowWizard(
 ): Promise<boolean> {
   // Org legada (wizardCompletedAt sem wizardVersion) nunca recebe o wizard à
   // força: `orgWizardCompleted` já cobre; o adiamento v2 também esconde.
-  if (!input.isAdmin || input.orgWizardCompleted || input.deferred) return false;
+  // Só quem CRIOU a org recebe o assistente sozinho: o admin que o criador
+  // coloca depois (cliente) entra direto no app.
+  if (!input.isAdmin || !input.isCreator || input.orgWizardCompleted || input.deferred) return false;
   // Operação montada pela conversa de configuração (`/comecar`): o Painel e o
   // checklist cuidam do resto. Derivado aqui para as orgs que aplicaram antes
   // de a aplicação gravar `wizardDeferredAt` (sem migração).
@@ -288,6 +293,7 @@ async function resolveShouldShowWizard(
   return await computeShouldShowWizard(ctx, {
     organizationId: member.organizationId,
     isAdmin: member.role === "admin",
+    isCreator: org?.createdByMemberId === member._id,
     orgWizardCompleted: !!org?.onboardingMeta?.wizardCompletedAt,
     deferred: !!org?.onboardingMeta?.wizardDeferredAt,
     memberWizardCompleted: progress ? progress.wizardCompleted : null,
@@ -776,6 +782,7 @@ export const initOnboardingProgress = mutation({
     const wouldShow = await computeShouldShowWizard(ctx, {
       organizationId: args.organizationId,
       isAdmin: true,
+      isCreator: true,
       orgWizardCompleted: !!org?.onboardingMeta?.wizardCompletedAt,
       memberWizardCompleted: null,
     });

@@ -137,6 +137,8 @@ export const createOrganization = mutation({
       updatedAt: now,
     });
 
+    await ctx.db.patch(orgId, { createdByMemberId: teamMemberId });
+
     // E-mail de boas-vindas para o admin que acabou de se cadastrar.
     await ctx.scheduler.runAfter(0, internal.authEmails.sendWelcomeEmail, {
       organizationId: orgId,
