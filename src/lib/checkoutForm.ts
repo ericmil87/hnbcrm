@@ -26,6 +26,8 @@ export interface CheckoutForm {
   manualPaymentAck?: boolean;
   /** Canais extras escolhidos no stepper (só com o stepper ligado; o servidor valida contra o plano). */
   extraChannels?: number;
+  /** A pessoa mexeu no stepper (Assinar: só então trocar de plano preserva o total de canais). */
+  extraTouched?: boolean;
   /** Celular (WhatsApp) dos dados de cobrança (máscara BR; obrigatório no cartão quando o campo está ligado). */
   phone?: string;
   /** Endereço de cobrança (só no cartão; o servidor completa cidade, UF e código IBGE). */

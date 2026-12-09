@@ -199,7 +199,12 @@ export function CheckoutModalView(p: CheckoutModalViewProps) {
                       onChange={() =>
                         p.onChange({
                           plan: k as CheckoutPlan,
-                          ...(stepper ? { extraChannels: extrasPreservingTotal(p.form.plan, p.form.extraChannels ?? 0, k) } : {}),
+                          ...(stepper
+                            ? {
+                                // Troca de plano: mantém o total já em uso; ao assinar, só se a pessoa mexeu no stepper.
+                                extraChannels: change || p.form.extraTouched ? extrasPreservingTotal(p.form.plan, p.form.extraChannels ?? 0, k) : 0,
+                              }
+                            : {}),
                         })
                       }
                       className="h-4 w-4 accent-brand-600"
@@ -235,7 +240,7 @@ export function CheckoutModalView(p: CheckoutModalViewProps) {
               plan={p.form.plan}
               extra={p.form.extraChannels ?? 0}
               groupsAddon={p.form.groupsAddon}
-              onChange={(extraChannels) => p.onChange({ extraChannels })}
+              onChange={(extraChannels) => p.onChange({ extraChannels, extraTouched: true })}
             />
           )}
 

@@ -1,9 +1,12 @@
+import { useState } from "react";
 import { Checkbox } from "@/components/ui/Checkbox";
 import { Input } from "@/components/ui/Input";
 import {
   CEP_LOOKUP_HINT,
   formatAddressNumber,
   formatCep,
+  isCompleteCep,
+  CEP_INVALID_TEXT,
   lookupFor,
   lookupView,
   validateAddress,
@@ -21,11 +24,15 @@ export interface BillingAddressFieldsProps {
 
 /** "Endereço de cobrança" do checkout no cartão: CEP, número e complemento; rua e bairro só se faltarem. */
 export function BillingAddressFields({ value, onChange, lookup, showErrors }: BillingAddressFieldsProps) {
+  const [cepBlurred, setCepBlurred] = useState(false);
   const view = lookupView(lookupFor(lookup, value.postalCode));
   const errors = validateAddress(value, view);
   const set = (patch: Partial<AddressFields>) => onChange({ ...value, ...patch });
   // O erro do CEP inexistente aparece na hora; os demais só depois da primeira tentativa de enviar.
-  const cepError = view.error ?? (showErrors ? errors.postalCode : undefined);
+  // CEP incompleto também aparece ao sair do campo.
+  const incompleteOnBlur = cepBlurred && value.postalCode !== "" && !isCompleteCep(value.postalCode) ? CEP_INVALID_TEXT : undefined;
+  const cepError = view.error ?? incompleteOnBlur ?? (showErrors ? errors.postalCode : undefined);
+  const cepStatus = view.loading ? "Buscando o CEP…" : (view.summary ?? view.hint ?? "");
   return (
     <fieldset className="space-y-3">
       <legend className="text-sm font-medium text-text-secondary">Endereço de cobrança</legend>
@@ -39,11 +46,14 @@ export function BillingAddressFields({ value, onChange, lookup, showErrors }: Bi
           className="tabular-nums"
           value={value.postalCode}
           error={cepError}
+          onBlur={() => setCepBlurred(true)}
           onChange={(e) => set({ postalCode: formatCep(e.target.value) })}
         />
-        <p className="mt-1.5 min-h-4 text-caption text-text-muted" role="status" aria-live="polite">
-          {view.loading ? "Buscando o CEP…" : (view.summary ?? view.hint ?? "")}
-        </p>
+        {cepStatus && (
+          <p className="mt-1.5 text-caption text-text-muted" role="status" aria-live="polite">
+            {cepStatus}
+          </p>
+        )}
       </div>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <div className="space-y-1">

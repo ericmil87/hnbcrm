@@ -286,9 +286,9 @@ describe("CheckoutModalView: upgrade justo, canais e celular (atrás de props)",
     render(<CheckoutModalView {...props({ features: { channelsStepper: true }, form: { ...form, plan: "essencial", extraChannels: 1 }, onChange })} />);
     expect(screen.getByRole("group", { name: /Canais \(números de WhatsApp, Instagram ou Messenger\)/ })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Mais um canal" }));
-    expect(onChange).toHaveBeenCalledWith({ extraChannels: 2 });
+    expect(onChange).toHaveBeenCalledWith({ extraChannels: 2, extraTouched: true });
     fireEvent.click(screen.getByRole("button", { name: "Menos um canal" }));
-    expect(onChange).toHaveBeenCalledWith({ extraChannels: 0 });
+    expect(onChange).toHaveBeenCalledWith({ extraChannels: 0, extraTouched: true });
     expect(screen.getByText(/Grupos com IA \(\+ R\$\s*99\/mês\)/)).toBeTruthy();
   });
 
@@ -333,9 +333,27 @@ describe("CheckoutModalView: upgrade justo, canais e celular (atrás de props)",
 
   it("trocar o plano preserva o total de canais", () => {
     const onChange = vi.fn();
-    render(<CheckoutModalView {...props({ features: { channelsStepper: true }, form: { ...form, plan: "essencial", extraChannels: 2 }, onChange })} />);
+    render(<CheckoutModalView {...props({ features: { channelsStepper: true }, form: { ...form, plan: "essencial", extraChannels: 2, extraTouched: true }, onChange })} />);
     fireEvent.click(screen.getByRole("radio", { name: /Escala/ }));
     expect(onChange).toHaveBeenCalledWith({ plan: "escala", extraChannels: 0 });
+  });
+
+  it("assinar: sem mexer no stepper, trocar de plano volta ao incluído; mexendo, preserva o total", () => {
+    const onChange = vi.fn();
+    const { rerender } = render(<CheckoutModalView {...props({ features: { channelsStepper: true }, form: { ...form, plan: "profissional", extraChannels: 2 }, onChange })} />);
+    fireEvent.click(screen.getByRole("radio", { name: /Essencial/ }));
+    expect(onChange).toHaveBeenLastCalledWith({ plan: "essencial", extraChannels: 0 });
+    rerender(<CheckoutModalView {...props({ features: { channelsStepper: true }, form: { ...form, plan: "profissional", extraChannels: 3, extraTouched: true }, onChange })} />);
+    fireEvent.click(screen.getByRole("radio", { name: /Essencial/ }));
+    expect(onChange).toHaveBeenLastCalledWith({ plan: "essencial", extraChannels: 2 });
+  });
+
+  it("CEP incompleto mostra erro ao sair do campo; sem CEP não reserva espaço", () => {
+    const addr = { postalCode: "0131", addressNumber: "", noNumber: false, complement: "", street: "", province: "" };
+    render(<CheckoutModalView {...cardProps({ form: { ...form, address: addr } })} />);
+    expect(screen.queryByText(/CEP inválido/)).toBeNull();
+    fireEvent.blur(screen.getByLabelText("CEP"));
+    expect(screen.getByText(/CEP inválido/)).toBeTruthy();
   });
 
   const cardProps = (over: Partial<CheckoutModalViewProps> = {}) =>

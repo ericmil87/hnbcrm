@@ -99,7 +99,7 @@ export function PlanCheckout({ organizationId, mode, hasSubscription, planLabel,
   const [addChannelPending, setAddChannelPending] = useState(false);
   const openModal = (addChannel = false) => {
     setAddChannelPending(addChannel);
-    setForm((f) => ({ ...f, extraChannels: undefined }));
+    setForm((f) => ({ ...f, extraChannels: undefined, extraTouched: false }));
     if (changeMode) {
       setForm((f) => ({
         ...f,
