@@ -27,6 +27,10 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 - **Corrigido: histórico de alterações só para quem tem a permissão.** O Histórico de alterações e o quadro de atividade recente do painel liam o histórico da conta para qualquer membro. Agora só quem tem a permissão de ver o histórico (administradores e gerentes, por padrão) recebe os registros; para os demais, o quadro do painel deixa de aparecer. Vale para todas as contas, com ou sem a Carteira por responsável.
 - **Histórico diz qual módulo mudou.** Ao ligar ou desligar um módulo, o histórico de alterações mostra o módulo e o estado novo (por exemplo, "Carteira por responsável: ligado") em vez da lista de todos os módulos.
 
+### Pagamento por cartão com renovação automática (Termos)
+
+- **Termos de Uso atualizados** com as regras do cartão com renovação automática: cobrança imediata ao cadastrar o cartão ou pagar a fatura no teste, troca de cartão, upgrade, cancelamento, reembolso e avisos por e-mail. Quem já aceitou os Termos não precisa aceitar de novo.
+
 ### Atendente IA: modo "Só classificar"
 
 - **Novo modo: a equipe conversa, a IA só classifica.** Em Configurações › IA, o Atendente IA ganhou uma terceira opção ao lado de "Sugerir respostas" e "Responder sozinha": **Só classificar**. A IA acompanha a conversa, classifica o lead (temperatura quente/morno/frio, qualificação, valor estimado e os campos que você pediu para capturar) e move de etapa no funil. Quem responde ao cliente é a equipe: nesse modo a IA não envia mensagem e não deixa rascunho por conta própria.

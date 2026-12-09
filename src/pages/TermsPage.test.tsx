@@ -29,7 +29,21 @@ describe("TermsPage", () => {
       "INOVAWAY LTDA",
       "CNPJ 18.652.375/0001-00",
       "contato@hnbcrm.com",
-      "10 de novembro de 2026",
+      "8 de dezembro de 2026",
+      "cláusula 8.3",
+      "a cobrança é feita na hora",
+      "o teste termina e o plano pago começa naquele momento",
+      "renovada automaticamente",
+      "não recebe nem armazena",
+      "Quando disponível, avisamos por e-mail",
+      "diferença proporcional aos dias",
+      "menor que R$ 5,00",
+      "R$ 79 por mês cada",
+      "R$ 99 por mês",
+      "aceite pagar a fatura todo mês",
+      "voltar do cartão para a fatura",
+      "não podem ser desativados",
+      "Não há renovação automática nem débito",
       "Atendimento IA",
       "O excedente só é cobrado se você o ligar",
       "30 dias do plano Profissional",
@@ -41,7 +55,7 @@ describe("TermsPage", () => {
       "Nunca apagamos dados",
       "continuam sendo gravadas",
       "sem multa",
-      "sem crédito proporcional",
+      "sem devolução",
       "a partir da próxima renovação",
       "pelo painel",
       "fim do período já pago",
@@ -63,6 +77,11 @@ describe("TermsPage", () => {
     ]) {
       expect(t, needle).toContain(needle);
     }
+  });
+
+  it("sem cobrança no último dia do teste nem carência", () => {
+    expect(t).not.toContain("último dia do teste");
+    expect(t).not.toContain("carência");
   });
 
   it("franquias vêm do catálogo", () => {
