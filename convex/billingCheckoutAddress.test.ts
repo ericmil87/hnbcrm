@@ -132,6 +132,22 @@ describe("lookupPostalCode (busca de CEP no servidor)", () => {
     expect((await lookup(s, "01001000")).status).toBe("found");
   });
 
+  test("M5: flag/Asaas desligados ou CEP inválido não gastam a cota; a autorização vale mesmo assim", async () => {
+    const s = await seed();
+    const throttleRows = () => t.run((ctx) => ctx.db.query("authEmailThrottle").collect());
+    const before = (await throttleRows()).length;
+    vi.stubEnv("BILLING_CARD_CHECKOUT", "orgs:outra-org");
+    for (let i = 0; i < 30; i++) expect(await lookup(s, "01001000")).toEqual({ status: "unavailable" });
+    vi.stubEnv("BILLING_CARD_CHECKOUT", "on");
+    for (let i = 0; i < 30; i++) expect(await lookup(s, "123")).toEqual({ status: "invalid" });
+    expect((await throttleRows()).length).toBe(before);
+    expect((await lookup(s, "01001000")).status).toBe("found");
+    // Sem permissão: recusa também no caminho que não gasta cota.
+    vi.stubEnv("BILLING_CARD_CHECKOUT", "orgs:outra-org");
+    await expect(lookup(s, "01001000", s.agentId)).rejects.toThrow();
+    await expect(lookup(s, "123", s.agentId)).rejects.toThrow();
+  });
+
   test("VIP (legacy + quiet): nenhuma chamada externa", async () => {
     const s = await seed({ status: "legacy", quiet: true, updatedAt: NOW } as Billing);
     expect(await lookup(s, "01001000")).toEqual({ status: "unavailable" });

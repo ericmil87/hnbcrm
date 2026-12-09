@@ -794,13 +794,17 @@ export const lookupPostalCode = action({
   returns: cepLookupResultValidator,
   handler: async (ctx, args): Promise<Infer<typeof cepLookupResultValidator>> => {
     if (args.postalCode.length > 20) return { status: "invalid" };
+    // M5: flag/Asaas e o formato do CEP são vistos ANTES da cota; a autorização vem sempre primeiro.
+    // Endereço só serve ao cartão: Asaas desligado ou flag do cartão desligada para a org = sem chamada externa.
+    const available = isAsaasEnabled() && isCardCheckoutEnabled(args.organizationId);
+    const cep = normalizeCep(args.postalCode);
+    if (!available || !cep) {
+      await ctx.runMutation(internal.billingAsaas.internalBeginCepLookup, { organizationId: args.organizationId, authOnly: true });
+      return { status: available ? "invalid" : "unavailable" };
+    }
     const gate: { allowed: boolean; reason?: "quiet" | "rate_limited" } = await ctx.runMutation(internal.billingAsaas.internalBeginCepLookup, {
       organizationId: args.organizationId,
     });
-    // Endereço só serve ao cartão: Asaas desligado ou flag do cartão desligada para a org = sem chamada externa.
-    if (!isAsaasEnabled() || !isCardCheckoutEnabled(args.organizationId)) return { status: "unavailable" };
-    const cep = normalizeCep(args.postalCode);
-    if (!cep) return { status: "invalid" };
     // VIP/`quiet`: sem chamada externa (o cartão não é oferecido a ela).
     if (!gate.allowed) return { status: gate.reason === "rate_limited" ? "rate_limited" : "unavailable" };
     return await lookupCep(cep);
@@ -1736,7 +1740,7 @@ export const updateBillingDetails = action({
 
 /**
  * Retorno `?checkout=ok` da página do Asaas (D13): UMA conciliação, no máximo 1 a cada 15 s por org.
- * `settings:view`. Devolve só o estado (`linked` = cartão cadastrado; `pending` = ainda confirmando;
+ * `settings:manage` (escreve; só quem gerencia abre o checkout). Devolve só o estado (`linked` = cartão cadastrado; `pending` = ainda confirmando;
  * `none` = nenhum checkout de cartão). O front acompanha pela query reativa da assinatura, sem polling.
  */
 export const confirmCheckout = action({

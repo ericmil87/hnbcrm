@@ -246,11 +246,16 @@ export const internalReleaseCheckout = internalMutation({
  * janelas velhas). Estourado não incrementa. Nada do CEP é gravado.
  */
 export const internalBeginCepLookup = internalMutation({
-  args: { organizationId: v.id("organizations") },
+  args: {
+    organizationId: v.id("organizations"),
+    /** M5: só autoriza (Asaas/flag desligados ou CEP inválido): não gasta a cota. */
+    authOnly: v.optional(v.boolean()),
+  },
   returns: v.object({ allowed: v.boolean(), reason: v.optional(v.union(v.literal("quiet"), v.literal("rate_limited"))) }),
   handler: async (ctx, args) => {
     const member = await requirePermission(ctx, args.organizationId, "settings", "manage");
     await requireAccountWithEmail(ctx);
+    if (args.authOnly === true) return { allowed: false };
     // VIP/`quiet` não paga no cartão sozinho (D11): a busca nem sai daqui.
     if ((await ctx.db.get(args.organizationId))?.billing?.quiet === true) return { allowed: false, reason: "quiet" as const };
     const now = Date.now();
@@ -888,7 +893,7 @@ export const internalReconcileCheckout = internalAction({
 });
 
 /**
- * Retorno `?checkout=ok` (`billing.confirmCheckout`): `settings:view`; carimba a tentativa (no máximo
+ * Retorno `?checkout=ok` (`billing.confirmCheckout`): `settings:manage`; carimba a tentativa (no máximo
  * 1 a cada 15 s por org) e devolve o checkout pendente para a action conciliar uma vez.
  */
 export const internalConfirmCheckoutBegin = internalMutation({
@@ -898,7 +903,8 @@ export const internalConfirmCheckoutBegin = internalMutation({
     pending: v.union(v.null(), pendingCheckoutValidator),
   }),
   handler: async (ctx, args) => {
-    await requirePermission(ctx, args.organizationId, "settings", "view");
+    // Revisão final (M4): escreve (carimbo + conciliação), então `settings:manage` como quem abriu o checkout.
+    await requirePermission(ctx, args.organizationId, "settings", "manage");
     const now = Date.now();
     const sub = await ctx.db
       .query("orgSubscriptions")
@@ -1714,9 +1720,16 @@ export const internalApplyEvent = internalMutation({
 
       case "PAYMENT_CREDIT_CARD_CAPTURE_REFUSED": {
         // D5/D6: cartão recusado. Relido pago (fora de ordem) = nada. Senão espelha a fatura, marca
-        // `cardIssue` e avisa UMA vez por cobrança (mesma chave do PAYMENT_OVERDUE). Status não muda:
-        // quem leva `active` a `past_due` é o PAYMENT_OVERDUE relido; nunca `read_only` por evento.
+        // `cardIssue` e avisa UMA vez por cobrança (mesma chave do PAYMENT_OVERDUE: no cartão a recusa JÁ é o
+        // aviso de atraso, D5/D6; só chega aqui assinatura de cartão, ver abaixo). Status não muda: quem leva
+        // `active` a `past_due` é o PAYMENT_OVERDUE relido; nunca `read_only` por evento.
         if (!payment) return await finish("ignored", "pagamento não encontrado", orgId);
+        // Revisão final (M1): quem paga por FATURA (cartão avulso na página do Asaas recusado) não tem
+        // cartão salvo para trocar: só espelha a fatura, sem `cardIssue` nem aviso.
+        if (sub.paymentMethod !== "card") {
+          await upsertInvoiceFromPayment(ctx, { organizationId: orgId, payment, now });
+          return await finish("processed", "recusa de cartão em fatura", orgId);
+        }
         if (isPaidStatus(payment.status)) {
           await upsertInvoiceFromPayment(ctx, { organizationId: orgId, payment, now });
           return await finish("ignored", "pagamento já confirmado (fora de ordem)", orgId);
