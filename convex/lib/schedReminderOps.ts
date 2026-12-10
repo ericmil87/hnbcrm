@@ -14,6 +14,7 @@
  */
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
+import type { AppointmentId } from "./schedBookingOps";
 import { lastMessagePatchForId } from "./conversationListFields";
 import { getLeadRef } from "./leadRef";
 import { withMessageSearch } from "./messageSearch";
@@ -58,7 +59,7 @@ function asReminderReason(reason: string): ReminderSkipReason {
  */
 export async function sendReminderCore(
   ctx: MutationCtx,
-  args: { organizationId: Id<"organizations">; appointmentId: Id<"schedAppointments">; kind: ReminderKind; now: number }
+  args: { organizationId: Id<"organizations">; appointmentId: AppointmentId; kind: ReminderKind; now: number }
 ): Promise<ReminderOutcome> {
   const { organizationId, kind, now } = args;
   if (remindersDisabledByEnv()) return "noop";
@@ -143,7 +144,6 @@ export async function sendReminderCore(
     tz,
   });
   const conversation: Doc<"conversations"> = ch.conversation;
-  const reminderId = await ctx.db.insert("schedReminders", { ...base, status: "sent", conversationId: conversation._id, channel: ch.channel });
   const messageId = await ctx.db.insert(
     "messages",
     withMessageSearch({
@@ -155,7 +155,7 @@ export async function sendReminderCore(
       content,
       contentType: "text",
       isInternal: false,
-      metadata: { schedNotice: { event: `reminder_${kind}`, appointmentId: titular._id, reminderId }, scheduled: true },
+      metadata: { schedNotice: { event: `reminder_${kind}`, appointmentId: titular._id }, scheduled: true },
       createdAt: now,
     })
   );
@@ -192,7 +192,7 @@ export async function sendReminderCore(
     },
   });
   await scheduleOutboundDispatch(ctx, conversation, messageId, { org });
-  await ctx.db.patch(reminderId, { messageId });
+  const reminderId = await ctx.db.insert("schedReminders", { ...base, status: "sent", conversationId: conversation._id, messageId, channel: ch.channel });
   await audit(true, reminderId, { channel: ch.channel, conversationId: conversation._id });
   return "sent";
 }
