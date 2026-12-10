@@ -119,6 +119,12 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 - **Aviso quando a IA marca sozinha.** Com "a IA marca sozinha" ligado, cada horário que ela marca sem passar pela equipe gera o aviso "A IA marcou um horário sozinha", com o dia, a hora e o serviço (sem o nome do cliente). Ele vai ao profissional daquele horário e a quem pode editar a Agenda, pelo sino e, conforme a sua preferência, no aparelho e no Telegram. Tocar no aviso abre a conversa em que o cliente escolheu o horário. Não há aviso para marcações da equipe, para pedidos que aguardam aprovação nem para o horário que alguém da equipe aprovou no rascunho da IA. O aviso tem preferência própria, "Agenda: horários que a IA marcou sozinha", ligada por padrão.
 - **Teto de horários que a IA marca sozinha por dia.** Novo campo em Configurações › Agendamento › Sugestões e IA: "Teto de horários que a IA marca sozinha por dia (toda a empresa)", com padrão de 20 (de 0 a 200; 0 desliga o teto). Conta só o que a IA marcou sozinha no dia, inclusive se foi cancelado depois. Pedidos que nasceram aguardando aprovação e horários aprovados por alguém da equipe não contam. Passou do teto, a IA continua atendendo e registrando os pedidos, mas os próximos do dia aguardam a sua aprovação, como na primeira visita, e o histórico de alterações registra o motivo. A equipe recebe uma vez por dia o aviso "A IA atingiu o teto de N marcações de hoje". O dia segue o fuso da sua conta e a contagem zera à meia-noite. O cliente recebe a mesma resposta de qualquer pedido pendente e não fica sabendo do teto.
 
+## [0.84.3] - 2026-12-10
+
+### Cobrança
+
+- **O dono fica sabendo na hora quando um cartão é recusado.** Assim que o Asaas avisa que o cartão de uma conta foi recusado numa cobrança, o dono recebe um e-mail com o nome da conta, o valor e o número da cobrança (um aviso por recusa nova; se o Asaas repetir o mesmo aviso, o e-mail não se repete). O nome da conta vai com os números mascarados. Antes ele só sabia 48 h depois, pelo alerta de renovação parada. O aviso ao cliente não muda, e contas legadas e em silêncio continuam fora.
+
 ## [0.84.2] - 2026-12-10
 
 ### Cobrança

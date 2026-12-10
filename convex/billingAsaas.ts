@@ -55,6 +55,13 @@ import { isAdjustmentReference, UPG_ORPHAN } from "./lib/prorata";
 import { currentPlanAddons, expectedSubscriptionDescription } from "./lib/subscriptionDescription";
 import { syncSubscriptionDescription } from "./lib/asaasDescription";
 import { selfCheckoutRefusalFor } from "./lib/checkoutPricing";
+import { platformAlert } from "./lib/platformAlert";
+import {
+  billingWatchExcluded,
+  CARD_REFUSED_ALERT_KIND,
+  CARD_REFUSED_ALERT_THROTTLE_MS,
+  cardRefusedAlertText,
+} from "./lib/platformSentinel";
 
 const planKeyValidator = v.union(v.literal("essencial"), v.literal("profissional"), v.literal("escala"), v.literal("empresa"));
 const CHECKOUT_COOLDOWN_MS = 60_000;
@@ -1906,6 +1913,24 @@ export const internalApplyEvent = internalMutation({
             source: "webhook",
             reason: "Cartão recusado na cobrança (Asaas)",
           });
+          // Alerta de plataforma ao dono NA HORA (1x por cobrança, pelo mesmo `if`). VIP (legacy/quiet)
+          // fica fora. Best-effort: nunca derruba o processamento do webhook.
+          if (!billingWatchExcluded(org.billing)) {
+            try {
+              await platformAlert(ctx, {
+                kind: CARD_REFUSED_ALERT_KIND,
+                severity: "warning",
+                throttleMs: CARD_REFUSED_ALERT_THROTTLE_MS,
+                ...cardRefusedAlertText({
+                  orgName: org.name,
+                  paymentId: payment.id,
+                  ...(payment.value !== undefined ? { valueBrl: formatBrl(payment.value) } : {}),
+                }),
+              });
+            } catch (e) {
+              console.error(`[billingAsaas] alerta ${CARD_REFUSED_ALERT_KIND} falhou: ${e instanceof Error ? e.name : "erro"}`);
+            }
+          }
         }
         const due = brDay(payment.dueDate);
         const trialEnd = org.billing?.status === "trial" ? trialEndOf(org.billing) : undefined;

@@ -81,6 +81,42 @@ describe("platformAlert", () => {
     }
   });
 
+  test("throttleMs 0: envia a cada chamada e nunca lê nem grava platformAlerts", async () => {
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const t = convexTest(schema, modules);
+      // Sem destinatário: não envia.
+      expect(await t.run((ctx) => platformAlert(ctx, { ...INPUT, throttleMs: 0 }))).toEqual({ sent: false, reason: "no_recipient" });
+      expect(sendAttempts(spy, INPUT.kind)).toBe(0);
+      vi.stubEnv("PLATFORM_ALERT_EMAIL", "alertas@acme.com.br");
+      // Uma linha antiga do kind (com carimbo no futuro, relógio para trás) não segura o envio nem é tocada.
+      const old = { kind: INPUT.kind, lastSentAt: Date.now() + 3_600_000, suppressedCount: 4, updatedAt: 1 };
+      await t.run((ctx) => ctx.db.insert("platformAlerts", old));
+      await t.run((ctx) => platformAlert(ctx, { ...INPUT, throttleMs: 0 }));
+      await t.run((ctx) => platformAlert(ctx, { ...INPUT, throttleMs: 0 }));
+      expect(sendAttempts(spy, INPUT.kind)).toBe(2);
+      const rows = await t.run((ctx) => ctx.db.query("platformAlerts").collect());
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toMatchObject(old);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  test("internalRaise com throttleMs 0 segue com o mínimo de 60 s (dedupe pela linha)", async () => {
+    vi.stubEnv("PLATFORM_ALERT_EMAIL", "alertas@acme.com.br");
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const t = convexTest(schema, modules);
+      const args = { kind: "raise_zero", severity: "warning" as const, title: "x", detail: "y", throttleMs: 0 };
+      await t.mutation(internal.platformAlerts.internalRaise, args);
+      expect(await t.mutation(internal.platformAlerts.internalRaise, args)).toEqual({ sent: false, reason: "throttled" });
+      expect(sendAttempts(spy, "raise_zero")).toBe(1);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
   test("janela configurável por chamada", async () => {
     vi.stubEnv("PLATFORM_ALERT_EMAIL", "alertas@acme.com.br");
     const spy = vi.spyOn(console, "error").mockImplementation(() => {});
