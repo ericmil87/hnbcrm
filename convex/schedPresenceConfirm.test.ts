@@ -19,6 +19,8 @@ import * as ai from "./schedulingAi";
 import { seedAiAgenda } from "./lib/schedAiTestSeed.test-helper";
 
 const modules = import.meta.glob("./**/!(*.*.*)*.*s");
+// Arquivo pesado (passada do lembrete + recebimento real + drenagem por teste): sob carga o primeiro teste encostou nos 5 s.
+vi.setConfig({ testTimeout: 30_000 });
 
 /** Sexta 12/06/2026, 10:30 em São Paulo (13:30Z). */
 const NOW = Date.UTC(2026, 5, 12, 13, 30);

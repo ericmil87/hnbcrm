@@ -131,10 +131,25 @@ describe("guard léxico: presença afirmada só com o carimbo (e só com a funç
     "Anotei que você vem, obrigada!",
     "Registrei sua presença para terça às 10h.",
     "Sua presença na terça às 10h já está confirmada.",
+    // revisão final do #251: o aperto do P5 não pode deixar passar a presença genérica (é a do cliente)
+    "Já confirmei a presença.",
+    "Confirmei a presença de vocês para terça às 10h.",
+    "A presença está confirmada.",
+    "Tudo certo, a presença está confirmada!",
+    "Pronto! Presença confirmada.",
+    "Está confirmada a sua presença.",
   ];
 
   test.each(CLAIMS)("ligado SEM carimbo: barra %j", (t) => expect(detectUnbackedBookingClaim(t, onNoStamp)?.kind).toBe("claim_without_booking"));
   test.each(CLAIMS)("ligado COM carimbo: passa %j", (t) => expect(detectUnbackedBookingClaim(t, onStamp)).toBeNull());
+
+  test("presença do cliente sem hora ('para terça', 'de vocês') sem carimbo: barra", () => {
+    expect(detectUnbackedBookingClaim("Confirmei a presença de vocês para terça.", onNoStamp)?.kind).toBe("claim_without_booking");
+  });
+
+  test("negação antes do verbo de estado não afirma", () => {
+    expect(detectUnbackedBookingClaim("Ainda não está confirmada a sua presença.", onNoStamp)).toBeNull();
+  });
 
   test("carimbo de OUTRO horário não serve para o horário citado", () => {
     expect(detectUnbackedBookingClaim("Sua presença na quinta às 15h está confirmada.", onStamp)).not.toBeNull();
