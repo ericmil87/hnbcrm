@@ -75,20 +75,26 @@ export async function scanVisible<T>(
 }
 
 /**
+ * Redação por PERMISSÃO (`agenda: view_all`+), nunca por `seesAll`: o restrito pela carteira tem `seesAll:false` na tela e
+ * na REST (`withMemberScope`), mas preço e motivo de fechamento são da permissão, não do escopo de clientes; assim app e REST coincidem.
+ */
+const seesAllByPermission = (reader: Pick<AgendaReader, "permissions">) => hasPermission(reader.permissions, "agenda", "view_all");
+
+/**
  * Regra ÚNICA de redação de fechamento/serviço para quem só tem `agenda: view_own` (usada por `listAgendaDay` e
- * `schedulingConfig.getConfig`). `view_all`+ (`reader.seesAll`) vê tudo; `view_own` perde o motivo livre e o autor
+ * `schedulingConfig.getConfig`). `view_all`+ (permissão, não `reader.seesAll`) vê tudo; `view_own` perde o motivo livre e o autor
  * do fechamento (`reason`, `createdBy`; o `reasonCode` estruturado fica) e o preço do serviço (`priceCents`).
  * Os campos são `v.optional` nos validators de retorno, então a ausência é válida.
  */
-export function redactException<T extends { reason?: string; createdBy?: unknown }>(reader: Pick<AgendaReader, "seesAll">, row: T) {
-  if (reader.seesAll) return row;
+export function redactException<T extends { reason?: string; createdBy?: unknown }>(reader: Pick<AgendaReader, "permissions">, row: T) {
+  if (seesAllByPermission(reader)) return row;
   const { reason: _reason, createdBy: _createdBy, ...rest } = row;
   void [_reason, _createdBy];
   return rest;
 }
 
-export function redactService<T extends { priceCents?: number }>(reader: Pick<AgendaReader, "seesAll">, row: T) {
-  if (reader.seesAll) return row;
+export function redactService<T extends { priceCents?: number }>(reader: Pick<AgendaReader, "permissions">, row: T) {
+  if (seesAllByPermission(reader)) return row;
   const { priceCents: _price, ...rest } = row;
   void _price;
   return rest;
@@ -307,7 +313,7 @@ export function emptyTodayAppointments(localDate: string) {
 
 /**
  * Leitura LEVE do dia para o Painel: só agendamentos ATIVOS (por índice de status e início, sem recursos, exceções
- * nem disponibilidade), só os que o leitor pode ver (`canSeeAppointment`; `view_own` não recebe ocupação anônima).
+ * nem disponibilidade), só os que o leitor pode ver (`appointmentVisibility`; `view_own` não recebe ocupação anônima).
  * O leitor já foi resolvido e o módulo conferido pelo chamador.
  *
  * - `fromTime` (UTC ms, já arredondado pelo cliente; a query não lê o relógio): a leitura do dia começa em

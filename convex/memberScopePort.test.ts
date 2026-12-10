@@ -303,7 +303,7 @@ const EXEMPT: Record<string, string> = {
   "taskProjects.ts:updateProject": "tasks:edit_all (agent padrão: edit_own); renomear só reescreve o searchText das tarefas do projeto; não devolve dado",
   "taskProjects.ts:deleteProject": "tasks:edit_all (agent padrão: edit_own); estrutura do projeto: solta as tarefas do kanban; não devolve dado",
   "taskProjects.ts:deleteColumn": "tasks:edit_all (agent padrão: edit_own); move as tarefas da coluna para a padrão; não devolve dado",
-  "schedulingExceptions.ts:resolveConflict": "a porta da agenda revalida o conversationId GRAVADO no agendamento (só org); nada da conversa volta",
+  "schedulingExceptions.ts:resolveConflict": "a porta da agenda revalida o conversationId GRAVADO no agendamento (só org); nada da conversa volta; resolveConflictCore recusa conflito de agendamento invisível ao membro restrito (memberSeesAppointment)",
 };
 
 /** EXPÕE dado de conversa e ainda não passa pela porta. Lista de trabalho dos próximos PRs. */
@@ -326,7 +326,7 @@ const INTERNAL_EXEMPT: Record<string, string> = {
   "schedulingMutations.ts:internalSetAppointmentStatus": "idem",
   "schedulingMutations.ts:internalUndoAppointmentStatus": "idem",
   "schedulingMutations.ts:internalReassignResources": "idem",
-  "schedulingRest.ts:internalResolveConflict": "mesmo caminho de resolveConflict (conversationId gravado no agendamento)",
+  "schedulingRest.ts:internalResolveConflict": "mesmo caminho de resolveConflict (conversationId gravado no agendamento; resolveConflictCore recusa o invisível ao restrito)",
   "telegramCopilot.ts:internalCreateSuggestion": "só insere pendingActions com o conversationId recebido; não lê conversa",
   // PR 2: captura de lead (site/formulário/ingest), não leitura de carteira.
   "hnbcrmLeads.ts:internalSubmitContactRequest": "formulário do site público (org interna); devolve só ok/erro de validação",
