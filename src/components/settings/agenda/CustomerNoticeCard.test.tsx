@@ -66,4 +66,17 @@ describe("CustomerNoticeCard (item 8)", () => {
     expect(screen.getByRole("switch", { name: "Avisar o cliente automaticamente" })).toBeDisabled();
     expect(screen.getByLabelText(/^Quando a equipe cancela/)).toBeDisabled();
   });
+
+  it("sem permissão: diz por que as chaves estão desabilitadas", () => {
+    render(<CustomerNoticeCard organizationId={"org1" as never} now={0} canManage={false} value={OFF} />);
+    expect(screen.getByText("Só quem administra a agenda altera isto.")).toBeInTheDocument();
+    expect(screen.getByRole("switch", { name: "Avisar o cliente automaticamente" })).toBeDisabled();
+  });
+
+  it("com a chave principal desligada, as caixas avisam que só valem depois de ligar", () => {
+    const { rerender } = render(<CustomerNoticeCard organizationId={"org1" as never} now={0} canManage value={OFF} />);
+    expect(screen.getByText("Valem depois de ligar o aviso.")).toBeInTheDocument();
+    rerender(<CustomerNoticeCard organizationId={"org1" as never} now={0} canManage value={{ ...OFF, enabled: true }} />);
+    expect(screen.queryByText("Valem depois de ligar o aviso.")).toBeNull();
+  });
 });

@@ -1,7 +1,8 @@
 import { useId } from "react";
 import { MessageSquareText } from "lucide-react";
 import { Checkbox } from "@/components/ui/Checkbox";
-import { formatDate } from "@/lib/format";
+import { Spinner } from "@/components/ui/Spinner";
+import { formatDateTime } from "@/lib/format";
 import { noticeHistoryText, noticePlanState, type CustomerNoticePlanView, type CustomerNoticeRowView } from "@/lib/customerNoticeUi";
 
 export type { CustomerNoticePlanView, CustomerNoticeRowView };
@@ -36,7 +37,16 @@ export function CustomerNoticeLine({
   }
   // `undefined` = plano ainda carregando (quem usa desabilita o confirmar); `null`/desligado = nada aparece.
   const state = noticePlanState(notice);
-  if (!notice || state === "loading" || state === "hidden") return null;
+  if (state === "loading") {
+    // O confirmar fica desabilitado enquanto isto carrega: diga por quê. O Spinner já é `role="status"`; aqui fica só o texto lido.
+    return (
+      <div role="status" className="flex items-center gap-2 text-sm text-text-muted">
+        <span aria-hidden="true"><Spinner size="sm" /></span>
+        Verificando se o cliente será avisado…
+      </div>
+    );
+  }
+  if (!notice || state === "hidden") return null;
   if (state === "unavailable") {
     return (
       <p className="flex items-start gap-2 text-sm text-text-muted">
@@ -64,7 +74,7 @@ export function CustomerNoticeHistory({ rows, tz }: { rows: CustomerNoticeRowVie
   return (
     <ul className="space-y-1 border-t border-border pt-3" aria-label="Avisos ao cliente">
       {rows.map((r) => {
-        const when = formatDate(r.decidedAt ?? r.createdAt, { timeZone: tz });
+        const when = formatDateTime(r.decidedAt ?? r.createdAt, { timeZone: tz });
         const text = noticeHistoryText(r, when);
         return (
           <li key={`notice:${r.createdAt}:${r.event}`} className="flex items-start gap-2 text-xs text-text-muted">

@@ -453,9 +453,9 @@ export function MessageBubble({
       {message.metadata?.schedNotice && (
         <span
           className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-black/15 px-1.5 py-px text-micro font-medium opacity-80"
-          title="Mensagem automática da agenda (aviso de mudança de horário ou lembrete)"
         >
-          <CalendarClock size={9} aria-hidden /> Aviso da agenda
+          <CalendarClock size={12} aria-hidden /> Aviso da agenda
+          <span className="sr-only"> (mensagem automática da agenda: aviso de mudança de horário ou lembrete)</span>
         </span>
       )}
       {message.metadata?.campaign && (

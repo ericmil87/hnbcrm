@@ -129,6 +129,8 @@ export interface InitialStateInput {
   idempotencyKey: string;
   /** Abre já num dia (ex.: "+ livre" da Agenda). */
   date?: LocalDate | null;
+  /** Hoje (fuso da org): com ele, abrir em hoje/amanhã marca o chip "Hoje"/"Amanhã" em vez de "Outro dia". */
+  today?: LocalDate;
   /** Recursos já fixados (ex.: coluna da Agenda). */
   pinned?: Record<string, string>;
 }
@@ -149,6 +151,14 @@ export function pinsForService(pinned: Readonly<Record<string, string>>, service
   return out;
 }
 
+/** Chip do dia: hoje e amanhã têm o seu; qualquer outro dia (ou sem `today`) é "Outro dia". A busca é a mesma nos três. */
+export function presetForDate(date: LocalDate, today?: LocalDate): DayPreset {
+  if (!today) return "other";
+  if (date === today) return "today";
+  if (date === addLocalDays(today, 1)) return "tomorrow";
+  return "other";
+}
+
 /** Estado de abertura. Com serviço decidido ou pré-selecionável, abre no passo 2 (o caminho feliz fica em 2 toques). */
 export function initialBookingState(input: InitialStateInput): BookingState {
   const serviceId = input.serviceId ?? defaultServiceId(input.services, input.preferredServiceId);
@@ -161,7 +171,7 @@ export function initialBookingState(input: InitialStateInput): BookingState {
     step: serviceId && (!hasVariants || decided) ? "slot" : "service",
     serviceId: serviceId ?? null,
     variantKey,
-    dayPreset: input.date ? "other" : "today",
+    dayPreset: input.date ? presetForDate(input.date, input.today) : "today",
     otherDate: input.date ?? null,
     period: "qualquer",
     // Sem serviço decidido os fixados ficam inteiros até a escolha (`pickService` filtra pelo serviço escolhido).
@@ -894,7 +904,7 @@ export async function submitBooking(
 
 export type UndoOutcome =
   /** Desfeito (em grupo, o grupo inteiro; em remarcação, o horário antigo voltou). */
-  | { kind: "ok" }
+  | { kind: "ok"; /** Horários antigos que voltaram (remarcação desfeita): o painel navega para o primeiro. */ restoredIds: string[] }
   /** O servidor recusou com um motivo claro (passou da janela, mudou de status, lugar antigo tomado...). */
   | { kind: "refused"; message: string }
   | { kind: "error"; error: unknown };
@@ -910,8 +920,9 @@ export async function undoFreshBooking(
   input: { organizationId: string; appointmentIds: readonly string[] }
 ): Promise<UndoOutcome> {
   try {
-    await undo({ organizationId: input.organizationId as Id<"organizations">, appointmentIds: input.appointmentIds as Id<"schedAppointments">[] });
-    return { kind: "ok" };
+    const done = await undo({ organizationId: input.organizationId as Id<"organizations">, appointmentIds: input.appointmentIds as Id<"schedAppointments">[] });
+    const restored = typeof done === "object" && done !== null ? (done as { restoredIds?: unknown }).restoredIds : undefined;
+    return { kind: "ok", restoredIds: Array.isArray(restored) ? restored.filter((id): id is string => typeof id === "string") : [] };
   } catch (error) {
     if (error instanceof ConvexError && typeof error.data === "string" && error.data.trim()) return { kind: "refused", message: error.data.trim() };
     return { kind: "error", error };

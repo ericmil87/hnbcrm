@@ -411,7 +411,7 @@ function MatrixBlock({
                           <p className="mt-1 text-xs text-text-muted">{LOCKED_NOTE}</p>
                         )}
                       </div>
-                      <div className="flex items-center justify-between gap-2 md:justify-center">
+                      <div className="flex min-h-11 items-center justify-between gap-2 md:justify-center">
                         <span className="text-xs text-text-muted md:hidden">Sino</span>
                         {!row.bell ? (
                           <NoCell text={`${row.label}: não aparece no sino`} />
@@ -432,14 +432,21 @@ function MatrixBlock({
                         )}
                       </div>
                       {columns.map((c) => (
-                        <div key={c} className="flex items-center justify-between gap-2 md:justify-center">
-                          <span className="text-xs text-text-muted md:hidden">{CHANNEL_LABEL[c]}</span>
+                        <div key={c} className="flex min-h-11 items-center justify-between gap-2 md:justify-center">
+                          {row.channels.includes(c) && !(row.locked && c === "email") ? (
+                            <label htmlFor={`pref-${c}-${row.flag}`} className="text-xs text-text-muted md:hidden">
+                              {CHANNEL_LABEL[c]}
+                            </label>
+                          ) : (
+                            <span className="text-xs text-text-muted md:hidden">{CHANNEL_LABEL[c]}</span>
+                          )}
                           {row.channels.includes(c) && row.locked && c === "email" ? (
                             <AlwaysOnCell label={`${row.label}: ${CHANNEL_LABEL[c]}`} />
                           ) : row.channels.includes(c) ? (
                             <Switch
                               checked={valueOf(c, row.flag)}
                               onCheckedChange={(v) => onToggle(c, row.flag, v)}
+                              id={`pref-${c}-${row.flag}`}
                               label={`${row.label}: ${CHANNEL_LABEL[c]}`}
                               hideLabel
                               size="sm"

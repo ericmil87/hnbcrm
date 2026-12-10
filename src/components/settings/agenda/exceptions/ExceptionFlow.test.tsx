@@ -95,7 +95,7 @@ describe("ExceptionFlow: permissão edit × manage", () => {
     pick("Fechar");
     const group = screen.getByRole("radiogroup", { name: "Para quem vale" });
     expect(group).toHaveTextContent("Um recurso");
-    expect(group).toHaveTextContent("Todos de um tipo");
+    expect(group).toHaveTextContent("Um tipo");
     expect(group).toHaveTextContent("Toda a agenda");
   });
 
@@ -104,7 +104,7 @@ describe("ExceptionFlow: permissão edit × manage", () => {
     pick("Fechar");
     expect(screen.queryByRole("radiogroup", { name: "Para quem vale" })).toBeNull();
     expect(screen.queryByText("Toda a agenda")).toBeNull();
-    expect(screen.queryByText("Todos de um tipo")).toBeNull();
+    expect(screen.queryByText("Um tipo")).toBeNull();
     expect(screen.getByText(/permissão de gerenciar a agenda/)).toBeInTheDocument();
     expect(screen.getByLabelText("Sala, profissional ou equipamento")).toBeInTheDocument();
   });
@@ -156,6 +156,16 @@ describe("ExceptionFlow: prévia, confirmação e expectedAffected", () => {
     fireEvent.click(screen.getByRole("button", { name: "Gravar exceção" }));
     await waitFor(() => expect(api.close).toHaveBeenCalled());
     expect(api.close).toHaveBeenCalledWith(expect.anything(), { expectedAffected: 0, acceptAffected: false });
+  });
+
+  it("depois de gravar, a confirmação fica na própria folha (um toast cobria o 'Fechar' no celular)", async () => {
+    setup();
+    pick("Fechar");
+    chooseResource("r1");
+    review();
+    await screen.findByText("Nenhum horário marcado é afetado.");
+    fireEvent.click(screen.getByRole("button", { name: "Gravar exceção" }));
+    expect((await screen.findByText("Exceção gravada")).getAttribute("role")).toBe("status");
   });
 
   it("horário especial manda os minutos na prévia e no commit", async () => {

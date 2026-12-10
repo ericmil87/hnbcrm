@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/Button";
 import { FormField } from "@/components/ui/FormField";
 import { Input } from "@/components/ui/Input";
 import { EmptyState } from "@/components/ui/EmptyState";
-import { Modal } from "@/components/ui/Modal";
+import { AgendaSheet } from "@/components/agenda/AgendaSheet";
 import { SearchInput } from "@/components/ui/SearchInput";
 import { Spinner } from "@/components/ui/Spinner";
 import { fillVocab } from "@/lib/agendaCopy";
@@ -191,7 +191,7 @@ export function ClientPickerSheet({ organizationId, open, context, onClose, onPi
 
   // Esc/fechar enquanto cria volta para a busca (a pilha de Esc fecha uma camada por vez); só então fecha a folha.
   return (
-    <Modal open={open} onClose={creating ? (busy ? () => undefined : () => setCreating(false)) : onClose} title={creating ? nc.title : t.title}>
+    <AgendaSheet open={open} onClose={creating ? (busy ? () => undefined : () => setCreating(false)) : onClose} title={creating ? nc.title : t.title}>
       {creating ? (
         <NewContactFormView value={form} onChange={setForm} errors={showErrors ? errors : {}} busy={busy} onSubmit={() => void submit()} onBack={() => setCreating(false)} />
       ) : (
@@ -204,6 +204,6 @@ export function ClientPickerSheet({ organizationId, open, context, onClose, onPi
           onNewContact={can("contacts", "edit") ? startCreating : undefined}
         />
       )}
-    </Modal>
+    </AgendaSheet>
   );
 }

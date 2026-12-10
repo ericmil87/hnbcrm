@@ -4,6 +4,14 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 
 ## [Unreleased]
 
+### Agenda: ajustes de toque no celular
+
+- **Terceira rodada no celular.** Detalhe aberto sobre as Pendências recebe o foco e esconde a fila de baixo para o teclado e o leitor de tela; desfazer uma remarcação é um toque só, diz "Remarcação desfeita" e abre o horário original; a remarcação não oferece o horário atual e avisa quando só um membro do grupo muda; a confirmação de aprovar diz cliente, serviço, dia e hora; título e "Fechar" das folhas ficam fixos com o teclado aberto.
+
+- **Segunda rodada, testada no celular.** Tocar num cartão das Pendências agora abre o detalhe por cima da fila (e fechar volta à fila). Depois de remarcar, o detalhe abre o horário novo e os dois mostram "Remarcado para/de" tocável. O aviso "Desfazer" fica 10 s na tela. As folhas da Agenda mantêm o botão principal e os passos visíveis com o teclado aberto. O botão de perigo ficou legível nos temas escuros. "Chegou" e "Atendido" só aparecem a partir do dia do horário. Horários de aviso e lembrete mostram a hora, "Recusar proposta" deixou de ser verde, e vários ajustes menores de texto, concordância e área de toque.
+
+- **Telas da Agenda mais fáceis de tocar no celular.** Históricos de aviso e lembrete sem encostar na borda, "Verificando se o cliente será avisado…" enquanto o botão espera, botões e campos de hora e data que cabem na tela, interruptores de preferências de aviso com 44 px, avisos de "Desfazer" com os botões embaixo do texto e textos de apoio onde um botão ficava desabilitado sem explicação.
+
 ### Agenda: IA, aviso ao cliente e lembrete funcionando juntos
 
 - **A IA mudou o horário, mas a resposta dela não chegou ao cliente.** Se a IA remarca ou cancela um horário marcado a pedido do cliente e a resposta dela não sai (a conversa foi assumida ou pausada no meio, a IA atingiu o limite de respostas, deu erro), o cliente recebe o aviso automático da agenda com a mudança, como se a equipe tivesse feito. Vale só para quem ligou "Avisar o cliente quando a equipe mudar o horário"; o aviso espera alguns minutos para dar tempo de a IA responder e não sai se a resposta dela chegou. Sem o aviso ligado, a equipe continua sabendo pelo aviso "o que a IA fez sozinha na agenda".

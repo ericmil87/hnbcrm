@@ -14,12 +14,34 @@ export function nextLayerOrder(): number {
   return counter;
 }
 
+/** Raiz DOM de cada camada que aceita ser inerte (SlideOver). A camada que NÃO é a do topo fica `inert`. */
+const elements = new Map<string, HTMLElement>();
+
+function syncInert(): void {
+  let max = -Infinity;
+  for (const order of layers.values()) if (order > max) max = order;
+  for (const [id, el] of elements) {
+    const mine = layers.get(id);
+    if (mine !== undefined && mine < max) el.setAttribute("inert", "");
+    else el.removeAttribute("inert");
+  }
+}
+
+/** Registra (ou, com `null`, solta) a raiz DOM da camada. Imperativo de propósito: o `inert` sai no mesmo instante do `popLayer`, antes de o foco voltar. */
+export function registerLayerElement(id: string, el: HTMLElement | null): void {
+  if (el) elements.set(id, el);
+  else elements.delete(id);
+  syncInert();
+}
+
 export function pushLayer(id: string, order: number): void {
   layers.set(id, order);
+  syncInert();
 }
 
 export function popLayer(id: string): void {
   layers.delete(id);
+  syncInert();
 }
 
 /** A camada é a de cima (a única que reage ao Esc). */

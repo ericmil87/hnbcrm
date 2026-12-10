@@ -318,6 +318,7 @@ export const VIEWS_COPY = {
     undefinedPlace: { sala: "Sem sala definida", profissional: "Sem profissional definido" },
     replaceFor: "Trocar {nome}",
     applyChoices: "Usar estas escolhas",
+    chooseEachHint: "Escolha um lugar para cada horário",
   },
   clientPicker: {
     title: "Marcar horário",

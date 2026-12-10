@@ -1,4 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { undoToastOptions } from "@/lib/agendaUndoToast";
 import { useNavigate, useOutletContext, useSearchParams } from "react-router";
 import { useMutation, useQuery } from "convex/react";
 import { Plus, Settings2, TriangleAlert } from "lucide-react";
@@ -392,17 +393,12 @@ export function AgendaPageView() {
         // Como no painel: o toast oferece "Desfazer" (só onde o servidor aceita).
         const undo =
           (UNDO_TARGETS[to as SchedStatus] ?? []).length > 0
-            ? {
-                action: {
-                  label: VOCAB.scheduling.undo,
-                  onClick: () => {
-                    undoStatus({ organizationId, appointmentId: id }).then(
-                      () => toast.success(VIEWS_COPY.pendingQueue.toast.undone),
-                      (e) => toast.error(mutationErrorMessage(e, t.dense.quick.failed))
-                    );
-                  },
-                },
-              }
+            ? undoToastOptions(VOCAB.scheduling.undo, () => {
+                undoStatus({ organizationId, appointmentId: id }).then(
+                  () => toast.success(VIEWS_COPY.pendingQueue.toast.undone),
+                  (e) => toast.error(mutationErrorMessage(e, t.dense.quick.failed))
+                );
+              })
             : undefined;
         setStatus({ organizationId, appointmentId: id, to }).then(
           () => toast.success(to === "confirmed" ? t.dense.quick.confirmed : t.dense.quick.arrivedDone, undo),
@@ -680,21 +676,6 @@ export function AgendaPageView() {
         </Suspense>
       )}
 
-      {apptState.value && (
-        <Suspense fallback={null}>
-          <AppointmentDetailPanel
-            organizationId={organizationId}
-            appointmentId={apptState.value as Id<"schedAppointments">}
-            onClose={closeAppointment}
-            onOpenConversation={canOpenInbox ? (id) => openConversation(id) : undefined}
-            onResolveConflict={(id) => {
-              const conflictId = conflictOf(id);
-              if (conflictId) setResolvingId(conflictId);
-            }}
-          />
-        </Suspense>
-      )}
-
       {pendingState.value && (
         <Suspense fallback={null}>
           <PendingQueuePanel
@@ -715,6 +696,23 @@ export function AgendaPageView() {
               if (appointmentId) setResolvingId(conflictId);
             }}
             onOpenConversation={openConversation}
+          />
+        </Suspense>
+      )}
+
+      {/* Empilhado POR CIMA da fila de Pendências (os dois são `z-50`: a ordem no DOM decide); fechar devolve à fila. */}
+      {apptState.value && (
+        <Suspense fallback={null}>
+          <AppointmentDetailPanel
+            organizationId={organizationId}
+            appointmentId={apptState.value as Id<"schedAppointments">}
+            onClose={closeAppointment}
+            onOpenAppointment={(id) => openAppointment(id)}
+            onOpenConversation={canOpenInbox ? (id) => openConversation(id) : undefined}
+            onResolveConflict={(id) => {
+              const conflictId = conflictOf(id);
+              if (conflictId) setResolvingId(conflictId);
+            }}
           />
         </Suspense>
       )}
@@ -763,6 +761,7 @@ export function AgendaPageView() {
               variantKey: rescheduling.appointment.variantKey,
               startTime: rescheduling.appointment.startTime,
               resourceIds: rescheduling.appointment.resources.filter((r) => r.allocated).map((r) => r.resourceId),
+              inParty: Boolean((rescheduling.appointment as { partyKey?: string }).partyKey),
             }}
           />
         </Suspense>

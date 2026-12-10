@@ -1,5 +1,5 @@
 import { useId } from "react";
-import { AI_AND_LINK_TEXT, CLIENT_SELF_SERVICE_READY } from "@/lib/agendaClientSelfService";
+import { AI_AND_LINK_TEXT, AI_AND_LINK_USE, CLIENT_SELF_SERVICE_READY } from "@/lib/agendaClientSelfService";
 import { Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { CollapsibleSection } from "@/components/ui/CollapsibleSection";
@@ -218,7 +218,7 @@ export function ServiceFormFields({ value, onChange, errors = {}, disabled, reso
         <div className="space-y-4 pb-3">
           <NoticeField label="Antecedência mínima para marcar" hint={`Vale para ${AI_AND_LINK_TEXT}. Em branco = a da agenda.`} value={value.minNotice} error={errors.minNotice} placeholder="Padrão" disabled={disabled} onChange={(minNotice) => set({ minNotice })} />
           <NumberInput label="Até quantos dias à frente" hint="Em branco = o da agenda." value={value.maxAdvanceDays} error={errors.maxAdvanceDays} disabled={disabled} onChange={(maxAdvanceDays) => set({ maxAdvanceDays })} />
-          <NumberInput label="Máximo de horários ativos por cliente" hint={`Em branco = sem limite para a equipe; ${AI_AND_LINK_TEXT} usam 1.`} value={value.maxActivePerContact} error={errors.maxActivePerContact} disabled={disabled} onChange={(maxActivePerContact) => set({ maxActivePerContact })} />
+          <NumberInput label="Máximo de horários ativos por cliente" hint={`Em branco = sem limite para a equipe; ${AI_AND_LINK_TEXT} ${AI_AND_LINK_USE} 1.`} value={value.maxActivePerContact} error={errors.maxActivePerContact} disabled={disabled} onChange={(maxActivePerContact) => set({ maxActivePerContact })} />
         </div>
       </CollapsibleSection>
     </div>

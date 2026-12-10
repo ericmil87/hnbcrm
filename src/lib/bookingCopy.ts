@@ -61,6 +61,7 @@ export const BOOKING_COPY = {
   review: {
     heading: "Confira e marque",
     headingReschedule: "Confira e remarque",
+    partyNote: "Só o horário de {nome} muda. Os outros do grupo continuam às {hora}.",
     who: "Cliente",
     service: "Serviço",
     when: "Quando",
@@ -100,6 +101,7 @@ export const BOOKING_COPY = {
   },
   toast: {
     undone: "Marcação desfeita",
+    undoneReschedule: "Remarcação desfeita",
     undoFailed: "Não foi possível desfazer.",
     undoRefused: "Já não dá para desfazer: {motivo}.",
   },
