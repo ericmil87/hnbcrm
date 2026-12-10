@@ -18,6 +18,7 @@
  * Arquivo que escreve (patch) e por isso NÃO cita o nome da tabela de agendamentos (guard `schedulingPort.test.ts`):
  * tipos `AppointmentDoc`/`AppointmentId` da porta e leitura por `lib/schedRead`.
  */
+import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import type { AppointmentDoc } from "./schedBookingOps";
@@ -34,6 +35,8 @@ import { scheduleOutboundDispatch } from "./outboundDispatch";
 import { DISPATCHING_CHANNELS, outboundBlockedFor } from "./readOnly";
 import { appointmentLabel } from "./schedBookingEffects";
 import {
+  AI_ACT_NOTICE_DELAY_MS,
+  AI_ACT_NOTICE_MAX_WAIT_MS,
   buildCustomerNoticeText,
   CUSTOMER_NOTICE_EVENT_LABEL,
   type CustomerNoticeChannelLabel,
@@ -258,6 +261,42 @@ async function liveOfChain(ctx: ReadCtx, row: Doc<"schedCustomerNotices">): Prom
   return docs.filter((d) => d.status === "cancelled").sort((x, y) => (y.cancelledAt ?? 0) - (x.cancelledAt ?? 0))[0] ?? null;
 }
 
+/** Mensagens da conversa lidas depois do ato da IA (a resposta daquela rodada é a primeira saída da IA depois dele). */
+const AI_REPLY_SCAN = 30;
+
+/**
+ * A resposta da IA da rodada que remarcou/cancelou SAIU? `told` = há mensagem de saída da IA (não interna, não rascunho,
+ * não aviso da agenda, sem falha de entrega registrada) gravada na conversa do ato depois dele; `wait` = ainda não, mas o
+ * turno da IA da conversa segue na fila (`processing`, ou `pending` de nova tentativa) e o teto de espera não passou;
+ * `not_told` = a resposta foi descartada (commit recusado: repasse, pausa, teto de respostas, lock perdido, humano
+ * respondeu; erro sem nova tentativa; robô). Falha de entrega que o canal só registra DEPOIS desta conferência não é vista.
+ */
+async function aiReplyAfterAct(ctx: MutationCtx, conversationId: Id<"conversations">, at: number, now: number): Promise<"told" | "wait" | "not_told"> {
+  const after = await ctx.db
+    .query("messages")
+    .withIndex("by_conversation_and_created", (q) => q.eq("conversationId", conversationId).gte("createdAt", at))
+    .take(AI_REPLY_SCAN);
+  const replied = after.some(
+    (m) =>
+      m.direction === "outbound" &&
+      m.senderType === "ai" &&
+      !m.isInternal &&
+      m.deliveryStatus !== "failed" &&
+      m.metadata?.aiDraft === undefined &&
+      m.metadata?.schedNotice === undefined
+  );
+  if (replied) return "told";
+  if (now >= at + AI_ACT_NOTICE_MAX_WAIT_MS) return "not_told";
+  for (const status of ["processing", "pending"] as const) {
+    const busy = await ctx.db
+      .query("aiReplyQueue")
+      .withIndex("by_conversation_and_status", (q) => q.eq("conversationId", conversationId).eq("status", status))
+      .first();
+    if (busy) return "wait";
+  }
+  return "not_told";
+}
+
 /** O que dizer (ou o motivo de não dizer), decidido na entrega. */
 type DeliveryPlan =
   | {
@@ -427,6 +466,34 @@ export async function deliverCustomerNoticeCore(
 
   const reconcile = row.chainKey !== undefined && !row.proposal;
   const byProposal = row.proposal === true && row.version !== undefined;
+
+  // Ato da IA a pedido do cliente: ele só sabe do estado se a resposta da IA daquela rodada saiu.
+  if (row.aiAct) {
+    const ai = row.aiAct;
+    const heard = await aiReplyAfterAct(ctx, ai.conversationId, ai.at, now);
+    if (heard === "wait") {
+      // A rodada da IA (ou a nova tentativa dela) ainda está na fila: adia, até o teto `AI_ACT_NOTICE_MAX_WAIT_MS`.
+      await ctx.scheduler.runAfter(AI_ACT_NOTICE_DELAY_MS, internal.schedulingCustomerNotices.internalDeliver, {
+        noticeId: row._id,
+        ...(row.version !== undefined ? { version: row.version } : {}),
+      });
+      return "noop";
+    }
+    if (heard === "told") {
+      if ((row.lastActAt ?? row.createdAt) <= ai.at) {
+        // Nada mudou depois do ato da IA: o cliente sabe como ficou (o mesmo desfecho de antes do #227 para ato do cliente).
+        await ctx.db.patch(row._id, row.proposal ? { knownResetAt: now } : { toldStatus: ai.status, toldStartTime: ai.startTime });
+        row = (await ctx.db.get(row._id))!;
+        return await skip("customer_changed");
+      }
+      // A equipe agiu depois, na mesma janela: o que o cliente conhece passa a ser o estado que a IA disse.
+      if (reconcile) {
+        await ctx.db.patch(row._id, { knownStatus: ai.status, knownStartTime: ai.startTime });
+        row = (await ctx.db.get(row._id))!;
+      }
+    }
+    // "not_told": a resposta da IA não saiu (descartada no commit, erro, robô): segue como ato da equipe que avisa.
+  }
   const plan = reconcile ? await planByReconciliation(ctx, row) : byProposal ? await planByProposal(ctx, row) : await planByAct(ctx, row);
   // A linha passa a apontar para o agendamento vivo e o evento decidido (painel, auditoria, prévia do desfazer).
   const target = plan.ok ? { appointmentId: plan.appointment._id, event: plan.event } : { ...(plan.appointmentId ? { appointmentId: plan.appointmentId } : {}), ...(plan.event ? { event: plan.event } : {}) };

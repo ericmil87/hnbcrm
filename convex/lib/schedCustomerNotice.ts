@@ -221,6 +221,37 @@ export function classifyStaffAct(input: {
   return null;
 }
 
+/**
+ * Espera do aviso de um ato da IA (remarcou/cancelou a pedido do cliente). O cliente só "já sabe" se a resposta da IA
+ * daquela rodada SAIU; ela é gravada DEPOIS da tool (mais uma rodada do modelo, juiz, voz) e pode ser descartada (repasse,
+ * pausa, teto de respostas, lock perdido, erro com novas tentativas em 5 s/30 s/2 min). A entrega espera isso.
+ */
+export const AI_ACT_NOTICE_DELAY_MS = 3 * 60_000;
+/** Teto da espera: com o turno da IA ainda em andamento (fila `processing`/`pending` da conversa) a entrega adia até aqui. */
+export const AI_ACT_NOTICE_MAX_WAIT_MS = 15 * 60_000;
+
+/**
+ * Ato da IA (a pedido do cliente) que entra na fila do aviso caso a resposta dela não saia: só a MUDANÇA do horário
+ * marcado (remarcar direto; cancelar o que estava marcado/confirmado). Fora, de propósito: desistência de pedido pendente
+ * (o texto seria o da recusa, "Não foi possível confirmar", que culparia a equipe pelo que o cliente pediu) e pedido de
+ * troca (não muda o horário; a aprovação/recusa da equipe avisa depois). Os fora seguem "o cliente já sabe".
+ */
+export function classifyAiAct(input: {
+  action: "create" | "update";
+  appointment: { status: string; rescheduleOfId?: string; cancelledFromStatus?: string };
+  beforeStatus?: string;
+  beforeStart?: number;
+  metadata?: Record<string, unknown>;
+}): ActClassification | null {
+  const md = input.metadata ?? {};
+  if (md.undo === true) return null;
+  // Mesmos fatos da auditoria, lidos como se fosse a equipe (o cancelamento da IA chega com `byClass: "client"`).
+  const c = classifyStaffAct({ ...input, actorClass: "staff", metadata: { ...md, byClass: "staff" } });
+  if (!c || c.proposal) return null;
+  if (c.event === "rescheduled") return c.fromPending ? null : c;
+  return c.event === "cancelled" ? c : null;
+}
+
 // ---------------------------------------------------------------------------
 // Reconciliação: o que o cliente CONHECE x o estado ATUAL (a decisão de enviar)
 // ---------------------------------------------------------------------------

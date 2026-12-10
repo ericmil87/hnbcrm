@@ -26,6 +26,8 @@ import type { AppointmentDoc, AppointmentId } from "./schedBookingOps";
 import { normalizeAppointmentId } from "./schedRead";
 import {
   type ActClassification,
+  AI_ACT_NOTICE_DELAY_MS,
+  classifyAiAct,
   CUSTOMER_NOTICE_DELAY_MS,
   CUSTOMER_NOTICE_EVENT_LABEL,
   CUSTOMER_NOTICE_REASON_LABEL,
@@ -195,6 +197,8 @@ export async function enqueueAgendaCustomerMessage(
     actorVia: string;
     now: number;
     delayMs?: number;
+    /** Ato da IA a pedido do cliente: a entrega confere se a resposta da IA saiu (ver `aiAct` no schema). */
+    aiAct?: { conversationId: Id<"conversations">; status: NoticeState["status"]; startTime: number };
   }
 ): Promise<Id<"schedCustomerNotices"> | null> {
   const { appointment: a, now } = args;
@@ -217,7 +221,7 @@ export async function enqueueAgendaCustomerMessage(
 
   const chainKey = (await chainRootOf(ctx, a)) as string;
   const previousAppointmentId = c.previousAppointmentId ? normalizeAppointmentId(ctx.db, c.previousAppointmentId) : null;
-  const delay = args.delayMs ?? CUSTOMER_NOTICE_DELAY_MS;
+  const baseDelay = args.delayMs ?? CUSTOMER_NOTICE_DELAY_MS;
   const actFields = {
     appointmentId: a._id,
     event: c.event,
@@ -226,7 +230,13 @@ export async function enqueueAgendaCustomerMessage(
     startTime: a.startTime,
     ...(args.actorMemberId ? { actorMemberId: args.actorMemberId } : {}),
     actorVia: args.actorVia,
+    ...(args.aiAct ? { aiAct: { ...args.aiAct, at: now } } : {}),
   };
+  // Linha que já tem um ato da IA esperando a resposta dela: um ato seguinte na janela não antecipa a entrega para antes
+  // dessa espera (senão a entrega decidiria "a resposta não saiu" com a rodada da IA ainda em curso).
+  const delayFor = (row: Doc<"schedCustomerNotices"> | undefined) =>
+    row?.aiAct && !args.aiAct ? Math.max(baseDelay, row.aiAct.at + AI_ACT_NOTICE_DELAY_MS - now) : baseDelay;
+  const delay = baseDelay;
 
   const rows = await chainRows(ctx, a.organizationId, chainKey);
 
@@ -239,7 +249,7 @@ export async function enqueueAgendaCustomerMessage(
       const version = (pendingProposal.version ?? 0) + 1;
       await ctx.db.patch(pendingProposal._id, { ...actFields, prevChoice: pendingProposal.choice ?? "notify", choice: "notify", version, lastActAt: now });
       rememberCreated(ctx, pendingProposal._id);
-      await ctx.scheduler.runAfter(delay, internal.schedulingCustomerNotices.internalDeliver, { noticeId: pendingProposal._id, version });
+      await ctx.scheduler.runAfter(delayFor(pendingProposal), internal.schedulingCustomerNotices.internalDeliver, { noticeId: pendingProposal._id, version });
       return pendingProposal._id;
     }
     const lastOfProposal = rows.find((r) => r.status !== "pending" && r.proposal === true && r.appointmentId === a._id);
@@ -280,7 +290,7 @@ export async function enqueueAgendaCustomerMessage(
     const version = (pending.version ?? 0) + 1;
     await ctx.db.patch(pending._id, { ...actFields, chainIds, prevChoice: pending.choice ?? "notify", choice: "notify", version, lastActAt: now });
     rememberCreated(ctx, pending._id);
-    await ctx.scheduler.runAfter(delay, internal.schedulingCustomerNotices.internalDeliver, { noticeId: pending._id, version });
+    await ctx.scheduler.runAfter(delayFor(pending), internal.schedulingCustomerNotices.internalDeliver, { noticeId: pending._id, version });
     return pending._id;
   }
 
@@ -328,6 +338,21 @@ async function noteCustomerDrivenChange(ctx: MutationCtx, a: AppointmentLike, no
     const ids = (r.chainIds ?? [r.appointmentId]).map(String);
     return ids.includes(String(a._id)) || (a.rescheduledFromId !== undefined && ids.includes(String(a.rescheduledFromId)));
   };
+  // Linha pendente da PRÓPRIA proposta (a equipe aprovou/recusou e, antes do envio, o cliente mexeu nessa proposta: a IA
+  // cancela a pedido dele, ele desiste pelo link): ele sabe como ficou, então ela fecha sem mensagem (`customer_changed`).
+  // Sem isto saía "Seu horário foi cancelado" repetindo o que ele acabou de fazer (revisão do #227). `knownResetAt`: o
+  // que essa linha "conhecia" (o pedido) não vale para a próxima da cadeia.
+  const ownProposal = rows.find(
+    (r) =>
+      r.status === "pending" &&
+      r.proposal === true &&
+      (String(r.appointmentId) === String(a._id) || (a.rescheduledFromId !== undefined && String(r.appointmentId) === String(a.rescheduledFromId)))
+  );
+  if (ownProposal) {
+    await ctx.db.patch(ownProposal._id, { knownResetAt: now });
+    await skipNoticeRow(ctx, (await ctx.db.get(ownProposal._id))!, "customer_changed", now);
+    return;
+  }
   const pending = rows.find((r) => r.status === "pending" && !r.proposal);
   if (pending && inWindowOf(pending)) {
     const st = noticeStatusOf(a.status);
@@ -470,6 +495,30 @@ export async function maybeQueueCustomerNotice(
     const changesSlot = md.undo !== true && (md.statusChange === true || typeof md.rescheduledFromId === "string");
     const customerDriven = args.actor.type === "ai" || (args.actor.type === "system" && args.actor.via === "public_link") || (args.actor.type === "human" && md.byClass === "client");
     if (changesSlot && customerDriven) {
+      // IA a pedido do cliente: ele só sabe se a resposta da IA daquela rodada SAIR (ela é gravada depois da tool e pode
+      // ser descartada: repasse/pausa/teto/lock perdido/erro). A mudança do horário marcado entra na fila como ato da
+      // equipe, com espera maior e a conferência da resposta na entrega (`aiAct`); org sem aceite = nada gravado.
+      if (args.actor.type === "ai" && !(a.partyKey && !a.contactId)) {
+        const aiClass = classifyAiAct({
+          action: args.action,
+          appointment: { status: a.status, rescheduleOfId: a.rescheduleOfId, cancelledFromStatus: a.cancelledFromStatus },
+          beforeStatus: typeof args.before?.status === "string" ? args.before.status : undefined,
+          beforeStart: typeof args.before?.startTime === "number" ? args.before.startTime : undefined,
+          metadata: args.metadata,
+        });
+        const state = noticeStatusOf(a.status);
+        if (aiClass && state) {
+          await enqueueAgendaCustomerMessage(ctx, {
+            appointment: a,
+            classification: aiClass,
+            actorVia: actorViaOf(args.actor),
+            now: args.now,
+            delayMs: AI_ACT_NOTICE_DELAY_MS,
+            aiAct: { conversationId: args.actor.conversationId, status: state, startTime: a.startTime },
+          });
+          return;
+        }
+      }
       await noteCustomerDrivenChange(ctx, a, args.now);
       return;
     }
