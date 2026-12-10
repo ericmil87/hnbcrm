@@ -6,6 +6,7 @@
 import type { Doc } from "../_generated/dataModel";
 import { ANNUAL_MONTHS_CHARGED, PLANS, type PlanKey } from "./plans";
 import { estimateInvoice } from "./billingMath";
+import { EXTRA_CHANNELS_INVALID, resolveExtraChannels } from "./prorata";
 
 export type CheckoutPlan = Exclude<PlanKey, "empresa">;
 export type CheckoutCycle = "monthly" | "yearly";
@@ -98,18 +99,22 @@ export function evaluateCheckout(args: {
   groupsAddon: boolean;
   org: CheckoutOrgInfo;
   now: number;
-}): { ok: true; price: CheckoutPrice } | { ok: false; refusal: string } {
+  /** Canais extras escolhidos no modal (C1). Ausente = os da org (gravados por op), no teto do plano. */
+  extraChannels?: number;
+}): { ok: true; price: CheckoutPrice; extraChannels: number } | { ok: false; refusal: string } {
   if (args.plan === "empresa") return { ok: false, refusal: FALE_COM_A_GENTE_EMPRESA };
   if (args.org.status === "active" || args.org.status === "past_due") return { ok: false, refusal: ALREADY_PAYING };
+  const extras = resolveExtraChannels(args.plan, args.extraChannels, args.org.extraChannels);
+  if (!extras.ok) return { ok: false, refusal: EXTRA_CHANNELS_INVALID };
   const priced = priceCheckout({
     plan: args.plan,
     cycle: args.cycle,
     groupsAddon: args.groupsAddon,
-    billing: { plan: args.org.plan ?? undefined, extraChannels: args.org.extraChannels, priceLock: args.org.priceLock ?? undefined },
+    billing: { plan: args.org.plan ?? undefined, extraChannels: extras.value, priceLock: args.org.priceLock ?? undefined },
     now: args.now,
   });
   if (!priced.ok) {
     return { ok: false, refusal: priced.error === "empresa" ? FALE_COM_A_GENTE_EMPRESA : GROUPS_ADDON_ONLY_ESSENCIAL };
   }
-  return { ok: true, price: priced.price };
+  return { ok: true, price: priced.price, extraChannels: extras.value };
 }

@@ -185,7 +185,7 @@ const golden: Array<[CopyInput, { title: string; body?: string }]> = [
     { type: "trial_ending", daysLeft: 1, endsAt: "20/12/2026", cardPending: true },
     {
       title: "Seu teste termina amanhã",
-      body: "A cobrança no cartão ainda não foi concluída. Seu teste termina em 20/12/2026; confira o cartão em Configurações → Plano.",
+      body: "A cobrança no cartão ainda não foi concluída. Seu teste termina em 20/12/2026; confira o cartão em Configurações › Uso e fatura.",
     },
   ],
   [

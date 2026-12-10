@@ -231,6 +231,24 @@ describe("pagamento confirmado ativa a org (releitura na API)", () => {
     expect(await subOf(d.organizationId)).toMatchObject({ paymentStatus: "ok" });
   });
 
+  test("PAYMENT_RECEIVED_IN_CASH (baixa manual) segue o caminho do recebido: relê na API e ativa", async () => {
+    const s = await seed({ plan: "profissional", status: "read_only", updatedAt: 1 }, { pending: "profissional" });
+    payment.status = "RECEIVED_IN_CASH";
+    await send("PAYMENT_RECEIVED_IN_CASH");
+    expect((await orgOf(s.organizationId))?.billing).toMatchObject({ status: "active", plan: "profissional" });
+    expect((await invoices(s.organizationId))[0]).toMatchObject({ status: "paid" });
+    expect((await events())[0]).toMatchObject({ status: "processed" });
+    expect(apiCalls.some((p) => p.startsWith("/payments/"))).toBe(true);
+  });
+
+  test("PAYMENT_RECEIVED_IN_CASH com o pagamento relido PENDING: ignorado, org intacta", async () => {
+    const s = await seed({ plan: "profissional", status: "read_only", updatedAt: 1 });
+    payment.status = "PENDING";
+    await send("PAYMENT_RECEIVED_IN_CASH");
+    expect((await orgOf(s.organizationId))?.billing?.status).toBe("read_only");
+    expect((await events())[0]).toMatchObject({ status: "ignored" });
+  });
+
   test("a API manda: webhook diz RECEIVED, mas o pagamento relido está PENDING -> ignorado, org intacta", async () => {
     const s = await seed({ plan: "profissional", status: "read_only", updatedAt: 1 });
     payment.status = "PENDING";

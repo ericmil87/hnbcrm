@@ -81,10 +81,10 @@ export type CopyInput =
       /** Cartão recorrente recusado pelo banco (D5). */
       cardRefused?: boolean;
       amountBrl?: string;
-      /** Teste com cartão: até quando a conta funciona (fim da carência, "DD/MM/AAAA"). */
+      /** Org em teste: até quando a conta funciona (fim efetivo do teste, "DD/MM/AAAA"). */
       worksUntil?: string;
     }
-  | { type: "plan_payment_received"; planLabel?: string; amountBrl?: string }
+  | { type: "plan_payment_received"; planLabel?: string; amountBrl?: string; /** Troca para cartão concluída (PR 3). */ cardSwitch?: boolean }
   | { type: "plan_charge_upcoming"; planLabel?: string; amountBrl?: string; dueDate?: string; paymentMethod?: "card" | "invoice" }
   | { type: "plan_changed"; planLabel: string }
   | { type: "plan_change_scheduled"; planLabel: string; effectiveAt: string }
@@ -467,7 +467,7 @@ export function notificationCopy(input: CopyInput, opts: CopyOptions = {}): Noti
       if (input.cardPending) {
         return {
           title: input.daysLeft <= 1 ? "Seu teste termina amanhã" : `Seu teste termina em ${input.daysLeft} dias`,
-          body: `A cobrança no cartão ainda não foi concluída. Seu teste termina em ${input.endsAt}; confira o cartão em Configurações → Plano.`,
+          body: `A cobrança no cartão ainda não foi concluída. Seu teste termina em ${input.endsAt}; confira o cartão em Configurações › Uso e fatura.`,
         };
       }
       return {
@@ -496,7 +496,7 @@ export function notificationCopy(input: CopyInput, opts: CopyOptions = {}): Noti
         }
         return {
           title: "Não conseguimos cobrar o seu cartão",
-          body: `${charge} Sua conta continua funcionando. Para trocar o cartão, fale com a gente.`,
+          body: `${charge} Sua conta continua funcionando. Para trocar o cartão, vá em Configurações › Uso e fatura.`,
         };
       }
       return {
@@ -504,6 +504,12 @@ export function notificationCopy(input: CopyInput, opts: CopyOptions = {}): Noti
         body: `${input.dueDate ? `A fatura com vencimento em ${input.dueDate} não foi paga. ` : "Há uma fatura vencida. "}A conta segue funcionando por alguns dias; regularize pelo link da fatura em Configurações › Uso e fatura.`,
       };
     case "plan_payment_received":
+      if (input.cardSwitch) {
+        return {
+          title: "Cartão cadastrado: cobrança automática ativa",
+          body: `Recebemos ${input.amountBrl ?? "o pagamento"} no cartão novo${input.planLabel ? ` do plano ${input.planLabel}` : ""}. A forma de pagamento anterior foi encerrada; as próximas cobranças saem sozinhas no cartão.`,
+        };
+      }
       return {
         title: "Pagamento confirmado",
         body: `Recebemos ${input.amountBrl ?? "o pagamento"}${input.planLabel ? ` do plano ${input.planLabel}` : ""}. O recibo e a nota fiscal ficam na fatura, em Configurações › Uso e fatura.`,

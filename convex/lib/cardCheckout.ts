@@ -18,9 +18,11 @@ import {
   getSubscription,
   listSubscriptions,
   type AsaasSubscription,
+  type AsaasCustomerData,
 } from "./asaasApi";
 import { ConvexError } from "convex/values";
-import { PAYMENT_BEING_PROCESSED, assertPreviousNotPaid, checkoutErrorFor } from "./asaasCheckout";
+import { PAYMENT_BEING_PROCESSED, assertPreviousNotPaid, checkoutErrorFor, logAsaasFailure } from "./asaasCheckout";
+import { keepCheckoutLock } from "./checkoutLock";
 import { appUrl } from "./appUrl";
 import { onlyDigits } from "./brDocument";
 import {
@@ -30,19 +32,108 @@ import {
   newCheckoutNonce,
   parseCardCheckoutFlag,
   pointsToCheckout,
+  type CheckoutKind,
   type PendingCheckout,
 } from "./checkoutLink";
 import type { CheckoutCycle } from "./checkoutPricing";
-import { PLANS, type PlanKey } from "./plans";
+import type { PlanKey } from "./plans";
+import { checkoutItems } from "./checkoutItems";
+import type { StoredBillingAddress } from "./cepLookup";
 
 export const CARD_CHECKOUT_OFF = "O pagamento no cartão ainda não está disponível para a sua conta. Escolha Pix ou boleto, ou fale com a gente.";
 export const CARD_QUIET_REFUSAL = "Para cadastrar o cartão nesta conta, fale com a gente: contato@hnbcrm.com";
-export const CARD_LIFECYCLE_REFUSAL = "Para trocar ou reativar com cartão, fale com a gente: contato@hnbcrm.com";
 export const MANUAL_PAYMENT_ACK_REQUIRED = "Confirme que você vai pagar a fatura todo mês para seguir com Pix ou boleto.";
 
 /** Flag (D7) para esta org. Sem a env, nada muda. */
 export function isCardCheckoutEnabled(organizationId: string): boolean {
   return parseCardCheckoutFlag(process.env.BILLING_CARD_CHECKOUT, organizationId);
+}
+
+/** Celular brasileiro (P1): só dígitos, DDD + número (10 ou 11 dígitos), aceitando o +55 na frente. */
+export function normalizeBrMobile(raw: string | undefined): string | null {
+  if (raw === undefined) return null;
+  let d = onlyDigits(raw);
+  if ((d.length === 12 || d.length === 13) && d.startsWith("55")) d = d.slice(2);
+  if (d.length !== 10 && d.length !== 11) return null;
+  if (Number(d.slice(0, 2)) < 11) return null;
+  return d;
+}
+
+export const BILLING_PHONE_REQUIRED = "Informe o celular (WhatsApp) com DDD para pagar no cartão.";
+export const BILLING_PHONE_INVALID = "Celular inválido. Informe o DDD e o número (ex.: 11 91234-5678).";
+
+/**
+ * Campos que o `customerData` do checkout precisa ter juntos. Sonda no sandbox (09/12/2026): sem endereço
+ * o Asaas recusa com `cpfCnpj, address, addressNumber, postalCode, province`; com o endereço completo só
+ * faltava o `cpfCnpj`. `city` é OPCIONAL (aceito com IBGE, com o código do `GET /customers` ou ausente) e
+ * `addressNumber` vai inteiro (string também passou). Incompleto = não manda (a página pede tudo).
+ */
+export const CHECKOUT_CUSTOMER_DATA_REQUIRED = [
+  "name", "cpfCnpj", "email", "phone", "address", "addressNumber", "postalCode", "province",
+] as const;
+
+const validField = (v: unknown) => (typeof v === "number" ? Number.isSafeInteger(v) && v > 0 : typeof v === "string" && v.trim() !== "");
+
+/** O bloco completo (com os inteiros válidos; `city` inválida sai) ou `undefined` (não manda nada). Puro. */
+export function completeCheckoutCustomerData(d: AsaasCustomerData): AsaasCustomerData | undefined {
+  for (const k of CHECKOUT_CUSTOMER_DATA_REQUIRED) if (!validField(d[k])) return undefined;
+  if (d.city !== undefined && !validField(d.city)) {
+    const { city: _c, ...rest } = d;
+    void _c;
+    return rest;
+  }
+  return d;
+}
+
+/** Quem paga, como gravado/digitado: nome, documento, e-mail, celular e endereço de cobrança (T3). */
+export type CheckoutPayer = {
+  billingName?: string | null;
+  document?: string | null;
+  billingEmail?: string | null;
+  billingPhone?: string | null;
+  billingAddress?: StoredBillingAddress | null;
+};
+
+/**
+ * Rota A (T4): `customerData` a partir do formulário (novo checkout) ou do gravado (troca de cartão,
+ * reativação). Cidade só com o código IBGE da busca de CEP; sem número (S/N) ou sem endereço = `undefined`.
+ * Nunca vai a log. Puro.
+ */
+export function checkoutCustomerDataFrom(p: CheckoutPayer): AsaasCustomerData | undefined {
+  const a = p.billingAddress;
+  if (!a) return undefined;
+  const number = a.addressNumber && /^\d{1,6}$/.test(a.addressNumber) ? Number(a.addressNumber) : undefined;
+  return completeCheckoutCustomerData({
+    ...(p.billingName ? { name: p.billingName } : {}),
+    ...(p.document ? { cpfCnpj: onlyDigits(p.document) } : {}),
+    ...(p.billingEmail ? { email: p.billingEmail } : {}),
+    ...(p.billingPhone ? { phone: p.billingPhone } : {}),
+    address: a.street,
+    ...(number !== undefined ? { addressNumber: number } : {}),
+    ...(a.complement ? { complement: a.complement } : {}),
+    postalCode: a.postalCode,
+    province: a.province,
+    ...(a.cityCode && /^\d{7}$/.test(a.cityCode) ? { city: Number(a.cityCode) } : {}),
+  });
+}
+
+/** Como a página do Asaas identifica quem paga. `null` = a página pede tudo. */
+export type CheckoutPrefill = { customerData: AsaasCustomerData } | { customer: string } | null;
+
+/**
+ * Rota A quando há todos os dados; senão rota B (cliente que a org já tem no Asaas, só nos fluxos do ciclo
+ * de vida); senão nada. Puro.
+ */
+export function checkoutPrefillFor(payer: CheckoutPayer, fallbackCustomerId?: string | null): CheckoutPrefill {
+  const customerData = checkoutCustomerDataFrom(payer);
+  if (customerData) return { customerData };
+  if (fallbackCustomerId) return { customer: fallbackCustomerId };
+  return null;
+}
+
+/** Recusa de validação do Asaas (400/422): nada foi criado, dá para tentar sem o pré-preenchimento. */
+export function isPrefillRefusal(e: unknown): boolean {
+  return e instanceof AsaasError && (e.status === 400 || e.status === 422);
 }
 
 export type CardCheckoutInput = {
@@ -51,9 +142,22 @@ export type CardCheckoutInput = {
   cycle: CheckoutCycle;
   groupsAddon: boolean;
   extraChannels: number;
-  billingName: string;
-  document: string;
-  billingEmail: string;
+  /** Só no `new` (formulário do checkout). Os fluxos do ciclo de vida não mudam o tomador. */
+  billingName?: string;
+  document?: string;
+  billingEmail?: string;
+  /** Celular normalizado (P1): gravado no `new` e mandado no `customerData`. */
+  billingPhone?: string;
+  /** Endereço de cobrança completado pelo servidor (T3): gravado no `new` e mandado no `customerData`. */
+  billingAddress?: StoredBillingAddress;
+  /** Ciclo de vida (T4): dados gravados de quem paga. Ausente = os do formulário acima. */
+  payer?: CheckoutPayer;
+  /** Ciclo de vida (T4, rota B): cliente que a org já tem no Asaas, usado se o `customerData` não fica completo. */
+  fallbackCustomerId?: string | null;
+  /** Ausente = `new`. PR 3: `switch` (fatura -> cartão, trocar cartão), `upgrade`, `reactivate`. */
+  kind?: CheckoutKind;
+  /** Troca/upgrade pendente anterior (nunca paga) já apagada no Asaas. */
+  canceledPendingUpgradeId?: string;
   monthlyBrl: number;
   chargeBrl: number;
   /** 1ª cobrança (AAAA-MM-DD): hoje (cobrança imediata, 08/12), com ou sem teste. */
@@ -72,21 +176,46 @@ export async function runAsaasCardCheckout(ctx: ActionCtx, input: CardCheckoutIn
   await assertPendingNotPaid(ctx, input.organizationId, input.previousPending);
   const nonce = newCheckoutNonce();
   const base = `${appUrl()}/app/configuracoes?secao=billing&checkout=`;
-  let created: { id: string; link: string };
-  try {
-    created = await createRecurringCheckout({
-      value: input.chargeBrl,
+  const payer: CheckoutPayer = input.payer ?? {
+    billingName: input.billingName,
+    document: input.document,
+    billingEmail: input.billingEmail,
+    billingPhone: input.billingPhone,
+    billingAddress: input.billingAddress,
+  };
+  const prefill = checkoutPrefillFor(payer, input.fallbackCustomerId);
+  const items = checkoutItems({
+    plan: input.plan,
+    cycle: input.cycle,
+    groupsAddon: input.groupsAddon,
+    extraChannels: input.extraChannels,
+    chargeBrl: input.chargeBrl,
+  });
+  const attempt = (withPrefill: boolean) =>
+    createRecurringCheckout({
+      ...(withPrefill && prefill ? prefill : {}),
       cycle: input.cycle === "yearly" ? "YEARLY" : "MONTHLY",
       nextDueDate: input.nextDueDate,
-      itemName: `HNBCRM plano ${PLANS[input.plan].label}${input.cycle === "yearly" ? " (anual)" : ""}`,
+      items,
       externalReference: checkoutExternalReference(input.organizationId, nonce),
       successUrl: `${base}ok`,
       cancelUrl: `${base}cancelado`,
       expiredUrl: `${base}expirado`,
       minutesToExpire: CHECKOUT_MINUTES_TO_EXPIRE,
     });
+  let created: { id: string; link: string };
+  try {
+    created = await attempt(true);
   } catch (e) {
-    throw checkoutErrorFor(e);
+    // D-C (09/12): o pré-preenchimento nunca derruba a venda. 400/422 = nada foi criado; tenta UMA vez sem
+    // os dados do pagador nem o cliente (a página pede). O log diz quais campos o Asaas recusou (só os nomes).
+    if (!prefill || !isPrefillRefusal(e)) throw checkoutErrorFor(e);
+    logAsaasFailure(e, `; nova tentativa sem ${"customer" in prefill ? "o cliente" : "os dados do pagador"}`);
+    try {
+      created = await attempt(false);
+    } catch (e2) {
+      throw checkoutErrorFor(e2);
+    }
   }
   try {
     await ctx.runMutation(internal.billingAsaas.internalSaveCardCheckout, {
@@ -101,20 +230,27 @@ export async function runAsaasCardCheckout(ctx: ActionCtx, input: CardCheckoutIn
         nextDueDate: input.nextDueDate,
         nonce,
         expiresAt: input.now + CHECKOUT_MINUTES_TO_EXPIRE * 60_000,
+        ...(input.kind && input.kind !== "new" ? { kind: input.kind } : {}),
       },
-      billingName: input.billingName,
-      billingDocument: onlyDigits(input.document),
-      billingEmail: input.billingEmail,
+      ...(input.billingName !== undefined ? { billingName: input.billingName } : {}),
+      ...(input.document !== undefined ? { billingDocument: onlyDigits(input.document) } : {}),
+      ...(input.billingEmail !== undefined ? { billingEmail: input.billingEmail } : {}),
+      ...(input.billingPhone !== undefined ? { billingPhone: input.billingPhone } : {}),
+      ...(input.billingAddress !== undefined ? { billingAddress: input.billingAddress } : {}),
       extraChannels: input.extraChannels,
+      ...(input.canceledPendingUpgradeId ? { canceledPendingUpgradeId: input.canceledPendingUpgradeId } : {}),
     });
   } catch (e) {
-    // Checkout criado mas não gravado: ninguém conseguiria vinculá-lo. Cancela (melhor esforço).
+    // Checkout criado mas não gravado: ninguém conseguiria vinculá-lo. Cancela (melhor esforço); se nem isso
+    // deu, o checkout segue aberto no Asaas e a trava de 60 s fica.
+    let cleanupFailed = false;
     try {
       await cancelCheckout(created.id);
     } catch {
-      // segue
+      cleanupFailed = true;
     }
-    throw checkoutErrorFor(e);
+    const err = checkoutErrorFor(e);
+    throw cleanupFailed ? keepCheckoutLock(err) : err;
   }
   // Checkout anterior ainda aberto (o pendente foi substituído): cancela para não ser pago (melhor esforço).
   const previousCheckoutId = input.previousPending?.checkoutId;

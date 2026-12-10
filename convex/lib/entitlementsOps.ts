@@ -58,6 +58,16 @@ export const CHECKOUT_SUBSCRIPTION_FIELDS: ReadonlySet<string> = new Set([
   "pendingCheckoutId",
   "cardBrand",
   "cardLast4",
+  // PR 3: espelho indexado do `pendingUpgrade` (cancelamento/reembolso limpam).
+  "pendingUpgradeSubscriptionId",
+  // Upgrade justo (U1/U2/C1): pedido do ajuste gravado antes do Asaas (o plano só troca pelo webhook/sistema)
+  // e o celular do tomador (P1).
+  "pendingAdjustment",
+  "pendingAdjustmentRef",
+  "adjustmentRefundIssue",
+  "billingPhone",
+  // Endereço de cobrança do checkout de cartão (T3, PII).
+  "billingAddress",
 ]);
 
 /**
