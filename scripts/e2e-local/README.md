@@ -63,6 +63,24 @@ integracao desligada). `CONVEX_SITE_URL` vem do proprio backend. Se um cenario f
   `clearAppointments`, e dois controles negativos (`negDoublePaginate`, `negExtraReturnField`).
 * Como o seed escreve em `schedAppointments`, `schedulingPort.test.ts` (guard da porta) **falha neste ramo**. Esperado.
 
+### 2a leva (aviso ao cliente, lembrete, IA remarca/cancela): `e2eLocalWorld.ts` e `e2eLocalChat.ts`
+
+* `t.world({provider?: "bridge"|"meta", ai?, aiSettingsJson?})` (`seedWorld`): org `demoMode` (o despachante entrega
+  local, nada vai a rede) com carteira (`memberScope`): admin, `edit` (gerente), `carteira` (agent restrito), `viewOwn`,
+  canal simulado (conector QR `bridge`; `meta` = API oficial), clientes `ana` (carteira) e `bia` (outra carteira),
+  salas A/B, profissional, servicos "Corte" e "Consulta"; com `ai: true` os leads ficam com a IA (autopiloto).
+* `t.tweak` (muda canal/conversa/contato), `seedAppointment` (insere direto, sem alocacao), `inspectComms`
+  (`t.comms(w)`: avisos, lembretes e mensagens marcadas), `t.enableNotices(w)` (liga o aviso ao cliente com o aceite).
+* `e2eLocalChat:clientSays/aiShows`: as duas pontas do commit do atendente (cliente escreve; resposta da IA SAIU).
+  Nao ha modelo: o cenario chama as tools `schedulingAi:internal*` com os ids que o claim passaria.
+* `t.parallel([{fn,args,as}])`: chamadas simultaneas de verdade (processos paralelos) para o cenario S.
+* Cenarios: M aviso, N aviso x canal, O aviso x proposta, P lembrete, Q IA remarca/cancela, R varredura de `returns`
+  (admin/gerente/restrito/view_own/estranho), S concorrencia.
+* Limites desta leva: relogio simulado so para o FUTURO nas passadas de lembrete (recusam tick > 30 min velho);
+  `hoursBefore` so 2..12; o aviso usa o `Date.now()` real (atraso de 10 s); sem o loop do atendente (prompt, guard,
+  juiz de afirmacao: exigem modelo e as URLs de LLM sao fixas). Se, apos `push.sh`, `Could not find function`
+  aparecer para `e2eLocalWorld`/`e2eLocalChat`, rode `push.sh` de novo (o primeiro push as vezes nao as publica).
+
 ## Chamar como um membro
 
 `convex run --identity '{"subject":"<userId>|s1","issuer":"https://e2e.local"}' modulo:funcao '{...}'` funciona no

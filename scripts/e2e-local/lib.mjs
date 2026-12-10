@@ -1,6 +1,6 @@
 // Biblioteca do runner E2E local. Sem dependencias. Toda chamada ao Convex passa por scripts/e2e-local/cx.sh
 // (que recusa qualquer alvo que nao seja o backend local). Ver README.md.
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -85,6 +85,31 @@ export class Ctx {
     }
     return { ok: true, value, error: null };
   }
+  /** Varias chamadas EM PARALELO de verdade (processos simultaneos). `calls` = [{fn,args,as}]. Devolve [{ok,value,error}] na ordem. */
+  async parallel(calls, timeoutMs = 120_000) {
+    const one = ({ fn, args = {}, as }) =>
+      new Promise((resolve) => {
+        const argv = ["run", fn, JSON.stringify(args)];
+        if (as) argv.push("--identity", identityOf(as));
+        this.calls++;
+        const child = spawn(CX, argv, { cwd: ROOT });
+        let out = "", err = "";
+        const timer = setTimeout(() => child.kill("SIGKILL"), timeoutMs);
+        child.stdout.on("data", (d) => (out += d));
+        child.stderr.on("data", (d) => (err += d));
+        child.on("close", (code) => {
+          clearTimeout(timer);
+          out = strip(out); err = strip(err);
+          if (code !== 0) {
+            const e = (err || out).trim();
+            if (RUNTIME_ONLY_PATTERNS.some((re) => re.test(e))) this.runtimeErrors.push({ fn, message: e.split("\n").slice(0, 6).join(" | ").slice(0, 600) });
+            return resolve({ ok: false, error: e, value: undefined });
+          }
+          try { resolve({ ok: true, value: parseOut(out), error: null }); } catch { resolve({ ok: false, error: `saida nao-JSON: ${out.slice(0, 200)}`, value: undefined }); }
+        });
+      });
+    return await Promise.all(calls.map(one));
+  }
   /** Como `try`, mas lanca se falhar. */
   call(fn, args = {}, opts = {}) {
     const r = this.try(fn, args, opts);
@@ -101,6 +126,32 @@ export class Ctx {
   /** Org nova com membros, recursos e servico (internal e2eLocalSeed:seedOrg). */
   seed(name = `Clinica E2E ${this.id}`) {
     return this.call("e2eLocalSeed:seedOrg", { name });
+  }
+  /** Mundo da 2a leva (convex/e2eLocalWorld.ts): canal simulado + carteira + clientes Ana/Bia (+ IA). */
+  world(opts = {}) {
+    return this.call("e2eLocalWorld:seedWorld", { name: `Mundo E2E ${this.id} ${Math.random().toString(36).slice(2, 6)}`, ...opts });
+  }
+  tweak(args) {
+    return this.call("e2eLocalWorld:tweak", args);
+  }
+  /** Avisos/lembretes/mensagens de agenda da org (conversas de Ana e Bia por padrao). */
+  comms(w, convs = [w.ana.conversationId, w.bia.conversationId]) {
+    return this.call("e2eLocalWorld:inspectComms", { organizationId: w.organizationId, conversationIds: convs });
+  }
+  /** Liga o aviso ao cliente pela "tela" (updateSettings como admin: grava o aceite). */
+  enableNotices(w) {
+    return this.call("schedulingConfig:updateSettings", { organizationId: w.organizationId, patch: { customerNotices: { enabled: true } } }, { as: w.admin });
+  }
+  /** Funcoes agendadas em `failed` (qualquer uma = alguma funcao lancou). */
+  failedScheduled() {
+    return this.call("e2eLocalSeed:schedulerStats", {}).filter((r) => r.state === "failed");
+  }
+  pendingScheduled(prefix = "") {
+    return this.call("e2eLocalSeed:schedulerStats", {}).filter((r) => (r.state === "pending" || r.state === "inProgress") && r.name.startsWith(prefix)).reduce((n, r) => n + r.count, 0);
+  }
+  setEnv(name, value) {
+    const r = cx(value === null ? ["env", "remove", name] : ["env", "set", name, value]);
+    if (r.code !== 0 && value !== null) throw new Error(`env set ${name} falhou: ${r.stderr.slice(0, 200)}`);
   }
   expect(cond, msg) {
     if (!cond) throw new Error(`esperado: ${msg}`);
