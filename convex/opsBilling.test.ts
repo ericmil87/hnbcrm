@@ -10,6 +10,8 @@ import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import schema from "./schema";
 import { applySubscriptionChange, setBillingStatus } from "./lib/entitlementsOps";
+import { assertMatchesReturns } from "./lib/assertMatchesValidator.test-helper";
+import * as opsBilling from "./opsBilling";
 
 const modules = import.meta.glob("./**/!(*.*.*)*.*s");
 let t: TestConvex<typeof schema>;
@@ -307,6 +309,57 @@ describe("internalBillingReport", () => {
     const none = res.rows.find((r) => r.organizationId === legacy)!;
     expect(none).toMatchObject({ status: "none", plan: null, aiAttendancesLimit: null });
     expect(JSON.stringify(res)).not.toMatch(/@|email|phone/i);
+  });
+
+  test("atraso visível: paymentStatus, currentPeriodEnd, graceUntil e graceExpired (com o now da op); retorno bate com o validator", async () => {
+    const now = Date.UTC(2027, 0, 20);
+    const late = await seedOrg(t, "Org Devendo", { billing: { plan: "profissional", status: "past_due", updatedAt: 1 } });
+    const recent = await seedOrg(t, "Org Recente", { billing: { plan: "profissional", status: "past_due", updatedAt: 1 } });
+    const paid = await seedOrg(t, "Org Em Dia", { billing: { plan: "profissional", status: "active", updatedAt: 1 } });
+    const noSub = await seedOrg(t, "Org Sem Assinatura");
+    await t.run(async (ctx) => {
+      const base = { billingProvider: "asaas" as const, createdAt: 1, updatedAt: 1 };
+      await ctx.db.insert("orgSubscriptions", {
+        ...base,
+        organizationId: late,
+        providerSubscriptionId: "sub_late",
+        billingEmail: "financeiro@cliente-exemplo.com.br",
+        paymentStatus: "overdue",
+        graceUntil: now - 86_400_000,
+        currentPeriodEnd: Date.UTC(2027, 0, 6),
+      });
+      await ctx.db.insert("orgSubscriptions", {
+        ...base,
+        organizationId: recent,
+        providerSubscriptionId: "sub_recent",
+        paymentStatus: "overdue",
+        graceUntil: now + 86_400_000,
+      });
+      await ctx.db.insert("orgSubscriptions", {
+        ...base,
+        organizationId: paid,
+        providerSubscriptionId: "sub_paid",
+        paymentStatus: "ok",
+        currentPeriodEnd: Date.UTC(2027, 1, 6),
+      });
+    });
+    const res = await t.query(internal.opsBilling.internalBillingReport, { now });
+    const row = (id: Id<"organizations">) => res.rows.find((r) => r.organizationId === id)!;
+    expect(row(late)).toMatchObject({
+      paymentStatus: "overdue",
+      currentPeriodEnd: Date.UTC(2027, 0, 6),
+      graceUntil: now - 86_400_000,
+      graceExpired: true,
+    });
+    expect(row(recent)).toMatchObject({ paymentStatus: "overdue", currentPeriodEnd: null, graceExpired: false });
+    expect(row(paid)).toMatchObject({ paymentStatus: "ok", graceUntil: null, graceExpired: false });
+    expect(row(noSub)).toMatchObject({ paymentStatus: null, currentPeriodEnd: null, graceUntil: null, graceExpired: false });
+    // O mesmo relatório rodado antes da carência vencer não marca.
+    const earlier = await t.query(internal.opsBilling.internalBillingReport, { now: now - 2 * 86_400_000 });
+    expect(earlier.rows.find((r) => r.organizationId === late)!.graceExpired).toBe(false);
+    // convex-test não valida `returns`: o runtime recusaria chave a mais ou faltando.
+    assertMatchesReturns(res, opsBilling.internalBillingReport);
+    expect(JSON.stringify(res)).not.toMatch(/@|sub_/);
   });
 
   test("unsubSecretMissing reflete NOTIFICATION_UNSUB_SECRET (ausente ou curto = true)", async () => {

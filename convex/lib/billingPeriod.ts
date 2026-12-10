@@ -113,3 +113,15 @@ function saoPauloDay(ms: number): string {
 export function formatDueDay(ms: number): string {
   return new Date(ms).toLocaleDateString("pt-BR", { timeZone: "UTC" });
 }
+
+/** Carência depois do vencimento: o PAYMENT_OVERDUE grava `graceUntil` = vencimento + isto. */
+export const PAST_DUE_GRACE_DAYS = 7;
+export const PAST_DUE_GRACE_MS = PAST_DUE_GRACE_DAYS * 24 * 60 * 60 * 1000;
+
+/**
+ * Carência do atraso vencida (P1.1): org `past_due` com `graceUntil` (vencimento + 7 dias, gravado pelo
+ * PAYMENT_OVERDUE) já passado. Só leitura: alimenta o relatório e a sentinela; nada corta a conta.
+ */
+export function pastDueGraceExpired(status: string | undefined, graceUntil: number | undefined, now: number): boolean {
+  return status === "past_due" && graceUntil !== undefined && graceUntil <= now;
+}

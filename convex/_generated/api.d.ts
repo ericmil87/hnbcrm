@@ -93,6 +93,7 @@ import type * as lib_aiStateQueue from "../lib/aiStateQueue.js";
 import type * as lib_aiStateReasons from "../lib/aiStateReasons.js";
 import type * as lib_appUrl from "../lib/appUrl.js";
 import type * as lib_asaasApi from "../lib/asaasApi.js";
+import type * as lib_asaasAudit from "../lib/asaasAudit.js";
 import type * as lib_asaasCheckout from "../lib/asaasCheckout.js";
 import type * as lib_asaasLifecycle from "../lib/asaasLifecycle.js";
 import type * as lib_attendanceLedger from "../lib/attendanceLedger.js";
@@ -577,6 +578,7 @@ declare const fullApi: ApiFromModules<{
   "lib/aiStateReasons": typeof lib_aiStateReasons;
   "lib/appUrl": typeof lib_appUrl;
   "lib/asaasApi": typeof lib_asaasApi;
+  "lib/asaasAudit": typeof lib_asaasAudit;
   "lib/asaasCheckout": typeof lib_asaasCheckout;
   "lib/asaasLifecycle": typeof lib_asaasLifecycle;
   "lib/attendanceLedger": typeof lib_attendanceLedger;
