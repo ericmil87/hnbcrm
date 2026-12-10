@@ -904,7 +904,7 @@ export async function submitBooking(
 
 export type UndoOutcome =
   /** Desfeito (em grupo, o grupo inteiro; em remarcação, o horário antigo voltou). */
-  | { kind: "ok" }
+  | { kind: "ok"; /** Horários antigos que voltaram (remarcação desfeita): o painel navega para o primeiro. */ restoredIds: string[] }
   /** O servidor recusou com um motivo claro (passou da janela, mudou de status, lugar antigo tomado...). */
   | { kind: "refused"; message: string }
   | { kind: "error"; error: unknown };
@@ -920,8 +920,9 @@ export async function undoFreshBooking(
   input: { organizationId: string; appointmentIds: readonly string[] }
 ): Promise<UndoOutcome> {
   try {
-    await undo({ organizationId: input.organizationId as Id<"organizations">, appointmentIds: input.appointmentIds as Id<"schedAppointments">[] });
-    return { kind: "ok" };
+    const done = await undo({ organizationId: input.organizationId as Id<"organizations">, appointmentIds: input.appointmentIds as Id<"schedAppointments">[] });
+    const restored = typeof done === "object" && done !== null ? (done as { restoredIds?: unknown }).restoredIds : undefined;
+    return { kind: "ok", restoredIds: Array.isArray(restored) ? restored.filter((id): id is string => typeof id === "string") : [] };
   } catch (error) {
     if (error instanceof ConvexError && typeof error.data === "string" && error.data.trim()) return { kind: "refused", message: error.data.trim() };
     return { kind: "error", error };

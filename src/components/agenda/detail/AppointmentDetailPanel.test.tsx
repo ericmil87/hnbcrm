@@ -121,12 +121,12 @@ describe("AppointmentDetailPanel: aviso ao cliente (item 8)", () => {
     expect(onOpenConversation).toHaveBeenCalledWith("conv1");
   });
 
-  it("desfazer com o aviso ainda pendente: será cancelado; confirmar desfaz", async () => {
+  it("desfazer com o aviso ainda pendente: um toque desfaz e informa que o aviso foi cancelado", async () => {
     open("cancelled", [{ event: "declined", status: "pending", createdAt: NOW - 3_000 }]);
     await chooseUndo();
-    expect(await screen.findByText("O aviso ao cliente ainda não saiu e será cancelado.")).toBeInTheDocument();
-    await userEvent.click(within(screen.getByRole("dialog", { name: "Desfazer" })).getByRole("button", { name: "Desfazer" }));
     await waitFor(() => expect(mut("undoAppointmentStatus")).toHaveBeenCalledTimes(1));
+    expect(toast.info).toHaveBeenCalledWith("O aviso ao cliente foi cancelado.");
+    expect(screen.queryByRole("dialog", { name: "Desfazer" })).toBeNull();
   });
 
   it("desfazer sem aviso envolvido: direto", async () => {

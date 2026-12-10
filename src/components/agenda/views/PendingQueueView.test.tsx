@@ -54,6 +54,8 @@ describe("PendingQueueView", () => {
     setup(data({ approvals: [a] }));
     expect(screen.queryByRole("button", { name: "Aprovar" })).toBeNull();
     expect(screen.getByRole("button", { name: "Recusar proposta" })).toBeInTheDocument();
+    // Aprovar é o primário; recusar (mesmo vencida) fica discreto, nunca o verde do primário.
+    expect(screen.getByRole("button", { name: "Recusar proposta" }).className).not.toMatch(/bg-brand-600/);
   });
   it("proposta vencida: chip Vencida (texto) e Marcar de novo leva o agendamento", () => {
     const a = appt(["sala1"], NOW - 3_600_000, NOW, { status: "pending_approval", contactName: "Maria" });

@@ -13,7 +13,7 @@ import { Spinner } from "@/components/ui/Spinner";
 import { BOOKING_COPY } from "@/lib/bookingCopy";
 import { fillVocab } from "@/lib/agendaCopy";
 import { VOCAB } from "@/lib/vocab";
-import { isValidLocalDate, parseMinutes, zonedAtMinutes, zonedDateTimeLabel, type LocalDate } from "@/lib/agendaZone";
+import { isValidLocalDate, parseMinutes, zonedAtMinutes, zonedDateTimeLabel, zonedTimeLabel, type LocalDate } from "@/lib/agendaZone";
 import {
   BOOKING_STEPS,
   MAX_COMPANIONS,
@@ -85,7 +85,7 @@ export interface BookingFlowViewProps {
   clientName: string;
   whoOk: boolean;
   /** Modo remarcar; `fromStartTime` mostra "De X para Y" na revisão. */
-  reschedule?: { fromStartTime?: number } | null;
+  reschedule?: { fromStartTime?: number; inParty?: boolean } | null;
   busy: boolean;
   failure: FailureView | null;
   onRetry: () => void;
@@ -230,7 +230,7 @@ function SlotStep({
   resources,
   tz,
   today,
-  slots,
+  slots: allSlots,
   reschedule,
   clientName,
   onPickOffered,
@@ -240,6 +240,8 @@ function SlotStep({
   initialTimeMin,
   dayOff,
 }: BookingFlowViewProps & { service: ServiceLike | undefined }) {
+  // Remarcar: o horário ATUAL não é opção (o servidor recusa "O novo horário é igual ao atual").
+  const slots = reschedule?.fromStartTime === undefined ? allSlots : ({ ...allSlots, slots: allSlots.slots.filter((s) => s.startTime !== reschedule.fromStartTime) } as typeof allSlots);
   const [showPeople, setShowPeople] = useState(Object.keys(state.pinned).length > 0);
   const prefill = timeInputValue(initialTimeMin);
   // "Outro horário" abre só pelo toque (a hora pedida já vem no campo): aberto de antemão ficava fora da vista e o
@@ -621,6 +623,12 @@ function ReviewStep({
       <Textarea label={t.review.notes} rows={2} maxLength={500} value={state.notes} onChange={(e) => dispatch({ type: "setNotes", notes: e.target.value })} />
 
       {!whoOk && <p className="text-sm text-semantic-warning">{t.review.noWho}</p>}
+
+      {reschedule?.inParty && reschedule.fromStartTime !== undefined && (
+        <p role="status" className="rounded-card border border-semantic-warning/40 bg-semantic-warning/5 p-3 text-sm text-text-primary">
+          {fillVocab(t.review.partyNote, { nome: clientName, hora: zonedTimeLabel(reschedule.fromStartTime, tz) })}
+        </p>
+      )}
 
       {notice}
 

@@ -153,15 +153,24 @@ describe("useUndoNoticeGate: desfazer depois do aviso", () => {
     expect(query.mock.calls.map((c) => getFunctionName(c[0]))).toEqual(["schedulingCustomerNotices:getUndoNoticeState"]);
   });
 
-  it("aviso ainda pendente: diz que será cancelado e desfaz ao confirmar", async () => {
+  it("aviso ainda pendente: UM toque desfaz e avisa que o aviso foi cancelado (sem segunda confirmação)", async () => {
     plans(null, [{ event: "declined", status: "pending", createdAt: 5 }]);
     const perform = vi.fn();
     render(<UndoHarness perform={perform} />);
     await userEvent.click(screen.getByText("undo"));
-    expect(await screen.findByText("O aviso ao cliente ainda não saiu e será cancelado.")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Abrir conversa" })).toBeNull();
-    await userEvent.click(screen.getByRole("button", { name: "Desfazer" }));
     await waitFor(() => expect(perform).toHaveBeenCalledTimes(1));
+    expect(toast.info).toHaveBeenCalledWith("O aviso ao cliente foi cancelado.");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(toast.warning).not.toHaveBeenCalled();
+  });
+
+  it("modo toast com aviso pendente: também desfaz direto", async () => {
+    plans(null, [{ event: "rescheduled", status: "pending", createdAt: 5 }]);
+    const perform = vi.fn();
+    render(<UndoHarness perform={perform} mode="toast" />);
+    await userEvent.click(screen.getByText("undo"));
+    await waitFor(() => expect(perform).toHaveBeenCalledTimes(1));
+    expect(toast.warning).not.toHaveBeenCalled();
   });
 
   it("sem aviso (nenhuma linha ou 'não avisado'): desfaz direto", async () => {
@@ -182,6 +191,7 @@ describe("useUndoNoticeGate: desfazer depois do aviso", () => {
     const [text, opts] = toast.warning.mock.calls[0];
     expect(text).toContain("já recebeu o aviso de cancelamento");
     expect(opts.cancel.label).toBe("Abrir conversa");
+    expect(opts.action.label).toBe("Desfazer mesmo assim");
     opts.action.onClick();
     expect(perform).toHaveBeenCalledTimes(1);
   });

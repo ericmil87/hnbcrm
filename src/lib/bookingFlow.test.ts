@@ -648,8 +648,12 @@ describe("desfazer a marcação recém-feita", () => {
   it("chama undoBooking uma vez com todos os ids (grupo inteiro) e devolve ok", async () => {
     const calls: unknown[] = [];
     const out = await undoFreshBooking((async (a: unknown) => { calls.push(a); return { undoneIds: [], restoredIds: [] }; }) as never, { organizationId: "org", appointmentIds: ["a", "b", "c"] });
-    expect(out).toEqual({ kind: "ok" });
+    expect(out).toEqual({ kind: "ok", restoredIds: [] });
     expect(calls).toEqual([{ organizationId: "org", appointmentIds: ["a", "b", "c"] }]);
+  });
+  it("remarcação desfeita: devolve o horário antigo restaurado", async () => {
+    const out = await undoFreshBooking((async () => ({ undoneIds: ["novo"], restoredIds: ["velho"] })) as never, { organizationId: "org", appointmentIds: ["novo"] });
+    expect(out).toEqual({ kind: "ok", restoredIds: ["velho"] });
   });
   it("recusa do servidor vira 'refused' com a mensagem; outro erro é devolvido", async () => {
     const refused = await undoFreshBooking((async () => { throw new ConvexError("O horário já mudou de situação."); }) as never, { organizationId: "o", appointmentIds: ["a"] });

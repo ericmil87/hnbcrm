@@ -24,7 +24,7 @@ const PLAN = "schedulingCustomerNotices:getCustomerNoticePlan";
 const reschedule = () => (mutations["schedulingMutations:rescheduleAppointment"] ??= vi.fn().mockResolvedValue({ appointmentId: "new1" }));
 const submitButton = () => screen.getByRole("button", { name: /Remarcar|Marcar horário/ });
 
-function setup(onDone?: (info: unknown) => void) {
+function setup(onDone?: (info: unknown) => void, onOpenAppointment?: (id: string) => void) {
   const start = Math.ceil((Date.now() + 5 * 3_600_000) / 300_000) * 300_000;
   queries["schedulingConfig:getConfig"] = {
     enabled: true,
@@ -45,6 +45,7 @@ function setup(onDone?: (info: unknown) => void) {
       open
       onClose={() => undefined}
       onDone={onDone}
+      onOpenAppointment={onOpenAppointment as never}
       who={{ contactId: "c1" as never, name: "Maria" }}
       reschedule={{ appointmentId: "a1" as never, serviceId: "svc1" as never, startTime: start - 86_400_000, resourceIds: ["room1"] }}
     />
@@ -107,5 +108,24 @@ describe("BookingSheet em modo remarcação: aviso ao cliente (item 8)", () => {
     await waitFor(() => expect(onDone).toHaveBeenCalled());
     expect(onDone).toHaveBeenCalledWith({ appointmentIds: ["a1"], rescheduled: true, newAppointmentId: "new1" });
     expect(toast.success).toHaveBeenCalledWith("Horário remarcado", expect.objectContaining({ duration: 10_000 }));
+  });
+
+  it("desfazer a remarcação: 'Remarcação desfeita' e abre o horário ORIGINAL restaurado", async () => {
+    queries[PLAN] = { willNotify: false, reason: "org_disabled" };
+    mutations["schedulingMutations:undoBooking"] = vi.fn().mockResolvedValue({ undoneIds: ["new1"], restoredIds: ["a1"] });
+    const onOpenAppointment = vi.fn();
+    setup(undefined, onOpenAppointment);
+    const slotsResult = await findSlots();
+    findSlots.mockImplementation(async (ref: never) => {
+      const name = getFunctionName(ref);
+      return name.endsWith("getUndoNoticeState") ? {} : name.endsWith("listForAppointment") ? [] : slotsResult;
+    });
+    await toReview();
+    await userEvent.click(submitButton());
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Horário remarcado", expect.anything()));
+    const opts = [...toast.success.mock.calls].reverse().find((c) => c[0] === "Horário remarcado")![1];
+    await opts.action.onClick();
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Remarcação desfeita"));
+    expect(onOpenAppointment).toHaveBeenCalledWith("a1");
   });
 });

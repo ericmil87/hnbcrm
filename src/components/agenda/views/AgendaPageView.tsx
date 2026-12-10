@@ -761,6 +761,7 @@ export function AgendaPageView() {
               variantKey: rescheduling.appointment.variantKey,
               startTime: rescheduling.appointment.startTime,
               resourceIds: rescheduling.appointment.resources.filter((r) => r.allocated).map((r) => r.resourceId),
+              inParty: Boolean((rescheduling.appointment as { partyKey?: string }).partyKey),
             }}
           />
         </Suspense>

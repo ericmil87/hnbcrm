@@ -4,7 +4,7 @@ import { useConvex, useMutation, useQuery } from "convex/react";
 import { toast } from "sonner";
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
-import { Modal } from "@/components/ui/Modal";
+import { AgendaSheet } from "@/components/agenda/AgendaSheet";
 import { usePermissions } from "@/hooks/usePermissions";
 import { agendaAccess } from "@/lib/agendaAccess";
 import { bookingSheetGate } from "@/lib/bookingSheetGate";
@@ -70,7 +70,7 @@ export interface BookingSheetProps {
   /** Quem será marcado (contato, lead e/ou conversa). Obrigatório para marcar; remarcar dispensa. */
   who: BookingSheetWho;
   /** Modo remarcar: o horário atual deixa de contar como ocupado na busca; `startTime` alimenta "De X para Y". */
-  reschedule?: { appointmentId: Id<"schedAppointments">; serviceId: Id<"schedServices">; variantKey?: string; startTime?: number; resourceIds?: readonly string[] };
+  reschedule?: { appointmentId: Id<"schedAppointments">; serviceId: Id<"schedServices">; variantKey?: string; startTime?: number; resourceIds?: readonly string[]; /** O horário é de um grupo (`partyKey`): a remarcação move só este membro. */ inParty?: boolean };
   /** Serviço (e variação) já decididos ao marcar de novo uma proposta vencida; o passo de serviço não é repetido. */
   initialService?: { serviceId: Id<"schedServices">; variantKey?: string };
   /** Abre num dia (`YYYY-MM-DD`), ex.: "+ livre" da Agenda. */
@@ -96,9 +96,9 @@ export function BookingSheet(props: BookingSheetProps) {
   const { open, onClose, reschedule } = props;
   const [busy, setBusy] = useState(false);
   return (
-    <Modal open={open} onClose={busy ? () => undefined : onClose} title={reschedule ? t.rescheduleTitle : t.title} className="sm:max-w-xl">
+    <AgendaSheet open={open} onClose={busy ? () => undefined : onClose} title={reschedule ? t.rescheduleTitle : t.title} className="sm:max-w-xl">
       <BookingSheetLoader {...props} busy={busy} setBusy={setBusy} />
-    </Modal>
+    </AgendaSheet>
   );
 }
 
@@ -267,7 +267,12 @@ function BookingFlow({ organizationId, onClose, onOpenConversation, who, resched
   };
   const runUndoNow = async (ids: readonly string[]) => {
     const out = await undoFreshBooking(undoBooking, { organizationId, appointmentIds: ids });
-    if (out.kind === "ok") toast.success(t.toast.undone);
+    if (out.kind === "ok") {
+      toast.success(reschedule ? t.toast.undoneReschedule : t.toast.undone);
+      // Remarcação desfeita: o horário NOVO ficou cancelado; leva ao ORIGINAL restaurado.
+      const restored = out.restoredIds[0];
+      if (reschedule && restored && onOpenAppointment) onOpenAppointment(restored as Id<"schedAppointments">);
+    }
     else if (out.kind === "refused") {
       const first = ids[0] as Id<"schedAppointments">;
       toast.error(undoRefusedText(out.message), {
@@ -364,7 +369,7 @@ function BookingFlow({ organizationId, onClose, onOpenConversation, who, resched
       clientName={clientName}
       whoOk={whoOk}
       initialTimeMin={initialDate ? initialTimeMin : undefined}
-      reschedule={reschedule ? { fromStartTime: reschedule.startTime } : null}
+      reschedule={reschedule ? { fromStartTime: reschedule.startTime, inParty: reschedule.inParty } : null}
       busy={busy}
       notice={reschedule ? <CustomerNoticeLine notice={noticePlan} skip={skipNotice} onSkipChange={setSkipNotice} /> : undefined}
       submitDisabled={Boolean(reschedule) && noticeBlocksConfirm(noticePlan)}

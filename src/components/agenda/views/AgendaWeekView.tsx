@@ -357,7 +357,7 @@ export function AgendaWeekView({
                           onOpenDay(d.localDate);
                         }}
                         style={{ top: Math.max(0, bottom - 20) }}
-                        className="absolute right-0.5 z-20 flex h-[18px] min-w-[26px] before:absolute before:-inset-1.5 before:content-[''] coarse:before:-inset-x-3 coarse:before:-top-3.5 coarse:before:bottom-0 items-center justify-center rounded-full border border-border bg-surface-raised px-1.5 text-micro font-semibold text-text-primary shadow-card hover:bg-surface-overlay focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
+                        className="absolute right-0.5 z-20 flex h-[18px] min-w-[26px] before:absolute before:-inset-1.5 before:content-[''] coarse:h-8 coarse:min-w-8 coarse:before:hidden items-center justify-center rounded-full border border-border bg-surface-raised px-1.5 text-micro font-semibold text-text-primary shadow-card hover:bg-surface-overlay focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
                       >
                         {fillVocab(blk.moreLabel, { n: o.hidden })}
                       </button>

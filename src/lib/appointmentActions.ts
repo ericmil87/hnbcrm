@@ -5,7 +5,7 @@
  */
 import { UNDO_TARGETS, type SchedStatus } from "../../convex/lib/schedStatus";
 import { mustResolveBeforeApprove } from "./agendaPlacement";
-import { zonedDateTimeLabel } from "./agendaZone";
+import { zonedDateTimeLabel, zonedWhenPhrase } from "./agendaZone";
 import { fillVocab } from "./agendaCopy";
 import { isExpiredProposal, originLabel } from "./agendaStatus";
 import { DETAIL_COPY } from "./bookingCopy";
@@ -152,6 +152,12 @@ export function rescheduleLinkOf(
   return { text, ...(onOpen ? { onOpen: () => onOpen(linkedId) } : {}) };
 }
 
+/** "Maria · Sessão · qui, 26/11 às 14:00": quem, o quê e quando, para a confirmação de aprovar/recusar não ser às cegas. */
+export function appointmentSummary(a: { contactName?: string; guestName?: string; serviceName?: string; startTime: number }, tz: string): string {
+  const who = a.contactName ?? a.guestName;
+  return [who, a.serviceName, zonedWhenPhrase(a.startTime, tz)].filter(Boolean).join(" · ");
+}
+
 /** Rótulo do botão. */
 export function actionLabel(action: DetailAction): string {
   return DETAIL_COPY.actions[action];
@@ -184,6 +190,8 @@ export interface HistoryInput {
   noShowAt?: number;
   cancelledAt?: number;
   cancelReason?: string;
+  /** Presente no horário NOVO de uma remarcação (desfazer a remarcação o cancela com o motivo "Desfeito ao marcar"). */
+  rescheduledFromId?: string;
   lateCancel?: boolean;
   /** Quem marcou (`getAppointment.createdByName`: membro, "IA", "Link público" ou "Sistema"). */
   createdByName?: string;
@@ -219,7 +227,9 @@ export function appointmentHistory(a: HistoryInput): HistoryEvent[] {
   if (a.completedAt) events.push({ at: a.completedAt, label: by("completed", h.completed, h.completedBy) });
   if (a.noShowAt) events.push({ at: a.noShowAt, label: by("no_show", h.noShow, h.noShowBy) });
   if (a.cancelledAt) {
-    const reason = a.cancelReason?.trim();
+    // O servidor grava "Desfeito ao marcar" ao desfazer; num horário vindo de remarcação o que se desfez foi a REMARCAÇÃO.
+    const raw = a.cancelReason?.trim();
+    const reason = raw === "Desfeito ao marcar" && a.rescheduledFromId ? "remarcação desfeita" : raw;
     const head = by("cancelled", h.cancelled, h.cancelledBy);
     events.push({ at: a.cancelledAt, label: reason ? `${head}. ${fillVocab(h.reason, { motivo: reason })}` : head });
   }

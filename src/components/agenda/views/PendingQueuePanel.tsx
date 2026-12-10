@@ -6,6 +6,7 @@ import type { Id } from "../../../../convex/_generated/dataModel";
 import { SlideOver } from "@/components/ui/SlideOver";
 import { mutationErrorMessage } from "@/lib/errors";
 import { undoToastOptions } from "@/lib/agendaUndoToast";
+import { appointmentSummary } from "@/lib/appointmentActions";
 import { OUTCOME_TARGETS } from "@/lib/agendaPending";
 import { VIEWS_COPY } from "@/lib/agendaViewsCopy";
 import { RuleWarningsDialog } from "@/components/agenda/booking/RuleWarningsDialog";
@@ -94,6 +95,10 @@ export function PendingQueuePanel({ organizationId, open, onClose, data, tz, now
   };
 
   const id = (s: string) => s as Id<"schedAppointments">;
+  const describe = (appointmentId: string) => {
+    const a = data?.approvals.find((x) => x._id === appointmentId);
+    return a ? appointmentSummary(a, tz) : undefined;
+  };
   return (
     <SlideOver open={open} onClose={onClose} title={t.title} bodyClassName="flex-1 overflow-y-auto p-4 md:p-6">
       <PendingQueueView
@@ -113,6 +118,7 @@ export function PendingQueuePanel({ organizationId, open, onClose, data, tz, now
             appointmentId: id(a),
             action: "approve",
             title: t.approveTitle,
+            description: describe(a),
             confirmLabel: t.approve,
             perform: (extra) => run(a, () => setStatus({ organizationId, appointmentId: id(a), to: "scheduled", ...extra }), t.toast.approved, false),
           })
@@ -122,6 +128,7 @@ export function PendingQueuePanel({ organizationId, open, onClose, data, tz, now
             appointmentId: id(a),
             action: "decline",
             title: t.declineTitle,
+            description: describe(a),
             confirmLabel: t.declineProposal,
             danger: true,
             perform: (extra) => run(a, () => cancel({ organizationId, appointmentId: id(a), ...extra }), t.toast.declined, true, undoNoticeEvents("cancelled")),

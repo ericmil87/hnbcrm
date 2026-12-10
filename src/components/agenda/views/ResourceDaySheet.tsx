@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import type { Id } from "../../../../convex/_generated/dataModel";
-import { Modal } from "@/components/ui/Modal";
+import { AgendaSheet } from "@/components/agenda/AgendaSheet";
 import { fillVocab } from "@/lib/agendaCopy";
 import { isSituationChanged, periodText, validatePeriod, type ClosureReasonCode, type ClosureResult } from "@/lib/agendaClosure";
 import type { ResourceKind } from "@/lib/agendaTypes";
@@ -123,7 +123,7 @@ export function ResourceDaySheet({ organizationId, target, tz, date, today, onCl
       : fillVocab(reopen ? t.titleReopen : t.titleDay, { nome: target.name, quando });
 
   return (
-    <Modal open onClose={() => !submitting && onClose()} title={title}>
+    <AgendaSheet open onClose={() => !submitting && onClose()} title={title}>
       <ResourceDaySheetView
         mode={target.mode}
         period={target.period}
@@ -158,6 +158,6 @@ export function ResourceDaySheet({ organizationId, target, tz, date, today, onCl
           onOpenPending();
         }}
       />
-    </Modal>
+    </AgendaSheet>
   );
 }

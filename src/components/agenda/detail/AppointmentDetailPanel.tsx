@@ -25,7 +25,7 @@ import { BOOKING_COPY, DETAIL_COPY } from "@/lib/bookingCopy";
 import { VOCAB } from "@/lib/vocab";
 import { zonedToday } from "@/lib/agendaZone";
 import { HUMAN_UNDO_COPY, humanConfirmUndoKind } from "@/lib/agendaHumanConfirm";
-import { STATUS_TARGET, STATUS_TOAST, detailPanelTitle, rescheduleLinkOf, type DetailAction } from "@/lib/appointmentActions";
+import { STATUS_TARGET, STATUS_TOAST, detailPanelTitle, appointmentSummary, rescheduleLinkOf, type DetailAction } from "@/lib/appointmentActions";
 import { clientLabel, isProposalFailure, parseSchedRulesError, type ViolationView } from "@/lib/bookingFlow";
 import { AppointmentDetailView } from "./AppointmentDetailView";
 import { ReminderHistory } from "./ReminderHistory";
@@ -214,6 +214,7 @@ function DetailBody({
         appointmentId,
         action,
         title: action === "approve" ? t.approve.title : t.decline.title,
+        description: appointmentSummary(appt, tz),
         confirmLabel: action === "approve" ? t.approve.confirm : t.decline.confirm,
         danger: action === "decline",
         perform: (extra) => run(action, extra),
@@ -250,8 +251,9 @@ function DetailBody({
           open
           onClose={() => setRescheduling(false)}
           onOpenConversation={onOpenConversation && canOpenInbox ? onOpenConversation : undefined}
+          onOpenAppointment={onOpenAppointment}
           who={{ contactId: appt.contactId, leadId: appt.leadId, conversationId: appt.conversationId, name: clientLabel(who) }}
-          reschedule={{ appointmentId, serviceId: appt.serviceId, variantKey: appt.variantKey, startTime: appt.startTime, resourceIds: appt.resources.map((r) => r.resourceId) }}
+          reschedule={{ appointmentId, serviceId: appt.serviceId, variantKey: appt.variantKey, startTime: appt.startTime, resourceIds: appt.resources.map((r) => r.resourceId), inParty: Boolean(appt.partyKey) }}
           onDone={(info) => {
             // O agendamento antigo fica "Remarcado": abre o NOVO (a pessoa quer ver o horário que acabou de marcar).
             if (info.newAppointmentId && onOpenAppointment) onOpenAppointment(info.newAppointmentId as Id<"schedAppointments">);

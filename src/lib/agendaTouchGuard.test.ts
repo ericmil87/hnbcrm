@@ -202,7 +202,9 @@ describe("Agenda v2: alvos de toque e layout no celular", () => {
   });
 
   it("o '+N' da semana não estende a área de toque para baixo (invadia o bloco seguinte)", () => {
-    expect(read("src/components/agenda/views/AgendaWeekView.tsx")).not.toContain("coarse:before:-inset-4");
+    const src = read("src/components/agenda/views/AgendaWeekView.tsx");
+    expect(src).not.toMatch(/coarse:before:-(?:inset|top)/);
+    expect(src).toContain("coarse:before:hidden");
   });
 
   it("folhas da agenda (Modal): rodapé do botão principal e indicador de passos fixos, sem mexer no Modal global", () => {
@@ -213,7 +215,7 @@ describe("Agenda v2: alvos de toque e layout no celular", () => {
     const classes = read("src/lib/agendaSheetClasses.ts");
     expect(classes).toMatch(/SHEET_FOOTER = "sticky bottom-0 [^"]*bg-surface-overlay/);
     expect(classes).toContain("pb-[max(0.75rem,env(safe-area-inset-bottom))]");
-    expect(classes).toMatch(/SHEET_HEADER = "sticky top-0 [^"]*bg-surface-overlay/);
+    expect(classes).toMatch(/SHEET_HEADER = "sticky top-14 [^"]*bg-surface-overlay/);
   });
 
   it("a descrição de Notificações em Configurações cita todos os canais", () => {
@@ -224,5 +226,20 @@ describe("Agenda v2: alvos de toque e layout no celular", () => {
 
   it("o toast de 'Exceção gravada' não cobre o 'Fechar' da folha (a confirmação mora na folha)", () => {
     expect(read("src/components/settings/agenda/exceptions/ExceptionFlow.tsx")).not.toMatch(/toast\.success\(t\.done\)/);
+  });
+
+  it("folhas da agenda sobre `Modal` usam `AgendaSheet` (cabeçalho com título e Fechar fixos com o teclado aberto)", () => {
+    for (const f of ["booking/BookingSheet", "views/ClientPickerSheet", "views/ConflictResolverSheet", "views/ResourceDaySheet"]) {
+      const src = read(`src/components/agenda/${f}.tsx`);
+      expect(src, f).toContain("<AgendaSheet ");
+      expect(src, f).not.toMatch(/<Modal[ >]/);
+    }
+  });
+
+  it("a camada de baixo de dois painéis empilhados fica inerte e o foco volta a quem abriu (SlideOver)", () => {
+    const so = read("src/components/ui/SlideOver.tsx");
+    expect(so).toContain("registerLayerElement");
+    expect(so).toContain("trigger.focus");
+    expect(read("src/lib/layerStack.ts")).toContain('setAttribute("inert"');
   });
 });

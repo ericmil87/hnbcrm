@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { ALL_STATUSES, canTransition } from "../../convex/lib/schedStatus";
-import { actionLabel, isFutureDay, rescheduleLinkOf, isProposalExpired, appointmentHistory, availableActions, STATUS_TARGET, type DetailAction } from "./appointmentActions";
+import { actionLabel, appointmentSummary, isFutureDay, rescheduleLinkOf, isProposalExpired, appointmentHistory, availableActions, STATUS_TARGET, type DetailAction } from "./appointmentActions";
 
 const NOW = 1_000_000;
 const ctx = (status: string, over = {}) => ({ status, canEdit: true, startTime: NOW + 3_600_000, now: NOW, ...over });
@@ -210,5 +210,21 @@ describe("rescheduleLinkOf", () => {
     expect(rescheduleLinkOf("to", "n1", null, "UTC")).toBeUndefined();
     expect(rescheduleLinkOf("to", undefined, { startTime: start }, "UTC")).toBeUndefined();
     expect(rescheduleLinkOf("to", "n1", { startTime: start }, "UTC")?.onOpen).toBeUndefined();
+  });
+});
+
+describe("appointmentSummary e motivo de remarcação desfeita", () => {
+  it("quem, serviço, dia e hora", () => {
+    const start = Date.UTC(2030, 4, 2, 17, 0);
+    expect(appointmentSummary({ contactName: "Maria", serviceName: "Sessão", startTime: start }, "America/Sao_Paulo")).toMatch(/^Maria · Sessão · .* às 14:00$/);
+    expect(appointmentSummary({ guestName: "Ana", startTime: start }, "America/Sao_Paulo")).toMatch(/^Ana · .* às 14:00$/);
+  });
+  it("cancelado por 'Desfeito ao marcar' num horário vindo de remarcação diz 'remarcação desfeita'", () => {
+    const base = { origin: "staff", createdAt: 1, cancelledAt: 5, cancelReason: "Desfeito ao marcar" };
+    const novo = appointmentHistory({ ...base, rescheduledFromId: "velho" }).map((e) => e.label).join("|");
+    expect(novo).toContain("remarcação desfeita");
+    expect(novo).not.toContain("ao marcar");
+    const marcado = appointmentHistory(base).map((e) => e.label).join("|");
+    expect(marcado).toContain("Desfeito ao marcar");
   });
 });

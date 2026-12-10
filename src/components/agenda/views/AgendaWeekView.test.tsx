@@ -127,10 +127,10 @@ describe("AgendaWeekView: arrastar, toque e dia fechado", () => {
   it("alvos de toque: ficha '+N' e faixas de dia inteiro ampliadas no toque (coarse)", () => {
     setup(Array.from({ length: 5 }, (_, i) => appt(`m${i}`, 24, 10)), [ev("f", 27, 0, { allDay: true, startTime: at(27, 0), endTime: at(28, 0), title: "Feriado" })]);
     const more = screen.getByRole("button", { name: /a mais, abrir o dia/ }).className;
-    expect(more).toContain("coarse:before:-inset-x-3");
-    // A área estendida cresce só para cima e para os lados: para baixo invadia o bloco seguinte.
-    expect(more).toContain("coarse:before:bottom-0");
-    expect(more).not.toContain("coarse:before:-inset-4");
+    // Sem pseudo-elemento estendido no toque (cobria metade do bloco de baixo): a ficha ganha altura própria de 32 px.
+    expect(more).toContain("coarse:before:hidden");
+    expect(more).toContain("coarse:h-8");
+    expect(more).not.toMatch(/coarse:before:-(?:inset|top)/);
     expect(screen.getByRole("button", { name: /Feriado/ }).className).toContain("coarse:min-h-11");
   });
   it("dia com a agenda toda fechada não abre a folha ao clicar no vazio", () => {
