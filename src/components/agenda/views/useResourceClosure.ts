@@ -32,7 +32,8 @@ export interface ClosureApi {
   close: (scope: ClosureScope, extras: CloseExtras & { expectedAffected: number; acceptAffected: boolean }) => Promise<ClosureResult>;
   previewReopen: (scope: ClosureScope) => Promise<ClosureResult>;
   reopen: (scope: ClosureScope, extras: { expectedAffected: number; acceptAffected: boolean }) => Promise<ClosureResult>;
-  resolve: (conflictId: string, action: ConflictAction) => Promise<null>;
+  /** `extra.notifyCustomer: false` = "Não avisar desta vez" (remarcar/cancelar pelo conflito). */
+  resolve: (conflictId: string, action: ConflictAction, extra?: { notifyCustomer?: false }) => Promise<null>;
 }
 
 const rid = (s: string) => s as Id<"schedResources">;
@@ -68,14 +69,14 @@ export function useClosureApi(organizationId: Id<"organizations">): ClosureApi {
       previewReopen: (s) => remove({ ...base(s), mode: "preview" }) as Promise<ClosureResult>,
       reopen: (s, e) =>
         remove({ ...base(s), mode: "commit", expectedAffected: e.expectedAffected, ...(e.acceptAffected ? { acceptAffected: true } : {}) }) as Promise<ClosureResult>,
-      resolve: async (conflictId, action) => {
+      resolve: async (conflictId, action, extra) => {
         const a =
           action.type === "resource"
             ? { type: "resource" as const, resourceIds: action.resourceIds.map(rid) }
             : action.type === "reschedule"
               ? { type: "reschedule" as const, startTime: action.startTime, ...(action.resourceIds ? { resourceIds: action.resourceIds.map(rid) } : {}) }
               : action;
-        return await resolve({ organizationId, conflictId: conflictId as Id<"schedConflicts">, action: a });
+        return await resolve({ organizationId, conflictId: conflictId as Id<"schedConflicts">, action: a, ...(extra?.notifyCustomer === false ? { notifyCustomer: false } : {}) });
       },
     };
   }, [organizationId, preview, set, remove, resolve]);

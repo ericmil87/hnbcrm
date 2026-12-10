@@ -36,6 +36,7 @@ import { notifyProposalsExpired, professionalMemberIds } from "./lib/schedApprov
 import { OUTCOME_LOOKBACK_DAYS, OUTCOME_NOTICE_CAP, OUTCOME_ORG_PAGE, OUTCOME_SCAN_PAGE } from "./lib/schedConstants";
 import { resolveSchedSettings } from "./lib/schedSettingsDefaults";
 import { AWAITING_OUTCOME_STATUSES } from "./lib/schedStatus";
+import { remindersDisabledByEnv } from "./lib/schedReminder";
 import { loadOutcomeNoticeStamp, noticeAlreadySent, sendOutcomePendingNotice } from "./lib/schedOutcomeNotice";
 import { addLocalDays, dayBounds, localDateOf, minutesOfDay } from "./lib/schedTime";
 
@@ -118,6 +119,11 @@ export const internalOutcomePendingOrg = internalMutation({
       graceMin = g;
       full = noticeDue;
       holdHours = resolved.approval.holdHours;
+      // Lembrete ao cliente (melhorias B2, item 9): passada própria, SÓ para a org que ligou (com o aceite). Org sem lembrete
+      // = nenhuma leitura a mais; interruptor de emergência `AGENDA_REMINDERS_DISABLED` = nem agenda.
+      if (resolved.reminders.enabled && !remindersDisabledByEnv()) {
+        await ctx.scheduler.runAfter(0, internal.schedulingReminders.internalRemindersOrg, { organizationId: args.organizationId, now: args.now });
+      }
     } else {
       ({ graceMin, full, noticeDue, holdHours } = run);
     }

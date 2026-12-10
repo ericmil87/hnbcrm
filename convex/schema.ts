@@ -4952,9 +4952,13 @@ const applicationTables = {
       onNoShowStageId: v.optional(v.id("stages")),
     })),
     reminders: v.optional(v.object({              // fase F
-      enabled: v.optional(v.boolean()),           // ausente = false
+      enabled: v.optional(v.boolean()),           // ausente = false; só vale com o aceite (`ack`)
+      ack: v.optional(v.object({ by: v.id("teamMembers"), at: v.number() })), // aceite do lembrete (melhorias B2, item 9)
+      dayBeforeFrom: v.optional(v.number()),      // carimbo da transição desligado->ligado da véspera: nada retroativo
+      hoursBeforeFrom: v.optional(v.number()),    // idem para o "N horas antes"
+      dayBefore: v.optional(v.boolean()),         // lembrete da véspera; ausente = ligado (com `enabled`)
       dayBeforeAtMin: v.optional(v.number()),     // hora local do envio D-1; ausente = 600 (10:00)
-      hoursBefore: v.optional(v.number()),        // H-2 opcional; ausente = desligado
+      hoursBefore: v.optional(v.number()),        // N horas antes (2..12; valor maior vira 12); ausente = desligado
       mentionService: v.optional(v.boolean()),    // ausente = false (privacidade)
       template: v.optional(v.string()),
     })),
@@ -5190,6 +5194,27 @@ const applicationTables = {
     .index("by_appointment", ["appointmentId"])
     .index("by_organization_and_group_key", ["organizationId", "groupKey"])
     .index("by_organization_and_chain_key", ["organizationId", "chainKey"]),
+
+  // Lembrete ao cliente antes do horário (melhorias B2, item 9). UMA linha por (agendamento ou grupo, tipo): a `dedupeKey` é
+  // a idempotência (a linha nasce na MESMA transação que grava a mensagem). Sem texto nem telefone.
+  schedReminders: defineTable({
+    organizationId: v.id("organizations"),
+    appointmentId: v.id("schedAppointments"),     // o titular (quem tem contato) do grupo
+    kind: v.union(v.literal("day_before"), v.literal("hours_before")),
+    dedupeKey: v.string(),
+    groupKey: v.optional(v.string()),
+    startTime: v.number(),
+    status: v.union(v.literal("sent"), v.literal("skipped")),
+    reason: v.optional(v.string()),               // lista fechada em `lib/schedReminder.ts`
+    conversationId: v.optional(v.id("conversations")),
+    messageId: v.optional(v.id("messages")),
+    channel: v.optional(v.string()),
+    createdAt: v.number(),
+  })
+    .index("by_organization_and_dedupe_key", ["organizationId", "dedupeKey"])
+    .index("by_organization_and_created", ["organizationId", "createdAt"])
+    .index("by_appointment", ["appointmentId"])
+    .index("by_organization_and_group_key", ["organizationId", "groupKey"]),
 
   schedConflicts: defineTable({
     organizationId: v.id("organizations"),

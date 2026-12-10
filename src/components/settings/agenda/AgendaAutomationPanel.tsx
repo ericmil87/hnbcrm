@@ -27,6 +27,7 @@ import type { SettingsPanelProps } from "../registry";
 import { SaveBar, useUnsavedGuard } from "../attendant/AttendantPanelFrame";
 import { AiPolicyForm } from "./AiPolicyForm";
 import { CustomerNoticeCard } from "./CustomerNoticeCard";
+import { ReminderCard } from "./ReminderCard";
 import { SuggestionPreviewView } from "./SuggestionPreviewView";
 
 const SMART_MODES = (["off", "rank", "restrict"] as const).map((value) => ({ value, ...VOCAB.scheduling.config.smartModes[value] }));
@@ -158,6 +159,8 @@ export function AgendaAutomationPanel({ organizationId }: SettingsPanelProps) {
       {config.settings.customerNotices && (
         <CustomerNoticeCard organizationId={organizationId} now={now} canManage={config.canManage} value={config.settings.customerNotices} />
       )}
+
+      {config.settings.reminders && <ReminderCard organizationId={organizationId} now={now} canManage={config.canManage} value={config.settings.reminders} />}
 
       {guard}
       <SaveBar dirty={dirty} saving={saving} onSave={() => void save()} onDiscard={() => { setDraft(null); setShowErrors(false); }} />
