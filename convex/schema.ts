@@ -5024,11 +5024,30 @@ const applicationTables = {
     previousAppointmentId: v.optional(v.id("schedAppointments")),
     startTime: v.number(),                        // início do alvo no momento do ato (envio confere que não mudou)
     previousStartTime: v.optional(v.number()),
-    // Horário que o CLIENTE conhece, herdado de um aviso anterior que não chegou a sair (cancelar logo depois de remarcar).
+    // RECONCILIAÇÃO (linha que não é proposta): UMA linha `pending` por cadeia de remarcação. Todo ato da equipe na janela
+    // só atualiza esta linha e reagenda UMA entrega (`version`); a entrega compara o que o cliente CONHECE
+    // (`knownStatus` + `knownStartTime`) com o estado atual do agendamento vivo da cadeia (`chainIds`) e manda no máximo
+    // uma mensagem com a diferença. Linha antiga sem `chainKey` (ou proposta) segue a conferência por ato.
     knownStartTime: v.optional(v.number()),
-    // Aviso posterior (mesma cadeia, antes deste sair) que herdou este. Esta linha fica `pending`: na entrega, cala-se se
-    // o posterior ainda vale (ou já saiu) e fala se o posterior foi desfeito (desfazer o 2º ato não apaga o 1º aviso).
-    supersededBy: v.optional(v.id("schedCustomerNotices")),
+    knownStatus: v.optional(v.union(v.literal("pending"), v.literal("booked"), v.literal("cancelled"))),
+    chainKey: v.optional(v.string()),             // id do primeiro agendamento da cadeia de remarcação
+    chainIds: v.optional(v.array(v.id("schedAppointments"))),
+    // Escolha do ÚLTIMO ato (desfazer não muda): avisar, "não avisar desta vez", já dito no chat, API sem opt-in.
+    choice: v.optional(
+      v.union(v.literal("notify"), v.literal("skipped_by_actor"), v.literal("already_told_in_chat"), v.literal("api_not_requested"))
+    ),
+    // Escolha do ato ANTERIOR ao último: o desfazer do último volta a ela.
+    prevChoice: v.optional(
+      v.union(v.literal("notify"), v.literal("skipped_by_actor"), v.literal("already_told_in_chat"), v.literal("api_not_requested"))
+    ),
+    version: v.optional(v.number()),              // carimbo da entrega agendada (entrega antiga = no-op)
+    lastActAt: v.optional(v.number()),
+    // O que o cliente passou a conhecer quando esta linha fechou (enviada ou já dita no chat): base da próxima linha.
+    toldStatus: v.optional(v.union(v.literal("pending"), v.literal("booked"), v.literal("cancelled"))),
+    toldStartTime: v.optional(v.number()),
+    // O cliente mudou o horário por conta própria (IA, link, "o cliente cancelou") depois que esta linha fechou: a
+    // próxima não herda `known`/`told` dela.
+    knownResetAt: v.optional(v.number()),
     actorMemberId: v.optional(v.id("teamMembers")),
     actorVia: v.string(),                         // app | copilot | telegram | rest | mcp
     status: v.union(v.literal("pending"), v.literal("sent"), v.literal("skipped")),
@@ -5042,7 +5061,8 @@ const applicationTables = {
     .index("by_organization_and_dedupe_key", ["organizationId", "dedupeKey"])
     .index("by_organization_and_created", ["organizationId", "createdAt"])
     .index("by_appointment", ["appointmentId"])
-    .index("by_organization_and_group_key", ["organizationId", "groupKey"]),
+    .index("by_organization_and_group_key", ["organizationId", "groupKey"])
+    .index("by_organization_and_chain_key", ["organizationId", "chainKey"]),
 
   schedConflicts: defineTable({
     organizationId: v.id("organizations"),

@@ -3,11 +3,18 @@
  * `recordAppointmentAudit`, em `lib/schedBookingEffects.ts`, que todo ato da porta usa para todos os atores), então:
  *
  *  - custo zero quando não há o que avisar: ator que não é da equipe, ato que não avisa (classificação pura) ou org sem o
- *    aceite (o padrão de TODA org) saem sem escrever nada; só a org que ligou paga 1 leitura de `schedSettings` +
- *    1 de idempotência + 1 insert + 1 agendamento por ato que avisa;
+ *    aceite (o padrão de TODA org) saem sem escrever nada; só a org que ligou paga a leitura de `schedSettings`, a
+ *    caminhada da cadeia de remarcação, 1 escrita e 1 agendamento por ato que avisa;
  *  - NUNCA derruba o ato: qualquer erro aqui é registrado e engolido; o envio em si é AGENDADO
  *    (`ctx.scheduler.runAfter(CUSTOMER_NOTICE_DELAY_MS, internal.schedulingCustomerNotices.internalDeliver)`) e roda
  *    depois do commit, em outra transação (`lib/schedCustomerNoticeOps.ts`).
+ *
+ * RECONCILIAÇÃO (o que não é proposta): por cadeia de remarcação existe no máximo UMA linha `pending`. Ela guarda o que o
+ * cliente CONHECE (`knownStatus`/`knownStartTime`: o que o último aviso enviado disse, ou o estado anterior ao primeiro
+ * ato não avisado) e a escolha do último ato. Todo ato da equipe na janela só atualiza essa linha e reagenda UMA entrega
+ * (`version`: a entrega antiga vira no-op). O desfazer não cria nem toca linha: a entrega compara `known` com o estado
+ * ATUAL do agendamento vivo da cadeia e diz a diferença (ou nada). Proposta (aprovar/recusar uma remarcação pedida)
+ * segue com linha própria e conferência por ato.
  *
  * Este arquivo não escreve em `schedAppointments`/`schedAllocations` (guard `schedulingPort.test.ts`).
  */
@@ -26,14 +33,20 @@ import {
   type CustomerNoticeSkipReason,
   classifyStaffAct,
   customerNoticeDedupeKey,
-  mergeWithPendingNotice,
+  knownBeforeAct,
+  type NoticeState,
   resolveCustomerNotices,
 } from "./schedCustomerNotice";
 
 type AppointmentLike = Pick<
   AppointmentDoc,
   "_id" | "organizationId" | "status" | "startTime" | "partyKey" | "rescheduleOfId" | "cancelledFromStatus"
->;
+> &
+  Partial<Pick<AppointmentDoc, "rescheduledFromId" | "contactId">>;
+
+/** Teto da caminhada até o primeiro agendamento da cadeia de remarcação. */
+const CHAIN_WALK_MAX = 20;
+const CHAIN_ROWS_SCAN = 10;
 
 function actorViaOf(actor: SchedActor): string {
   if (actor.type === "human") return actor.via ?? "app";
@@ -89,8 +102,8 @@ export async function recordCustomerNoticeAudit(
 }
 
 /**
- * Avisos enfileirados NESTA transação (chave = `ctx.db`, um objeto por transação; some com ela). É o que o "Não avisar
- * desta vez" (`suppressCustomerNoticesOfAct`) marca: os ids devolvidos pelo enqueue, nunca uma busca por relógio.
+ * Avisos enfileirados ou atualizados NESTA transação (chave = `ctx.db`, um objeto por transação; some com ela). É o que o
+ * "Não avisar desta vez" (`suppressCustomerNoticesOfAct`) marca: os ids devolvidos pelo enqueue, nunca uma busca por relógio.
  */
 const createdInTransaction = new WeakMap<object, Id<"schedCustomerNotices">[]>();
 
@@ -128,40 +141,47 @@ export async function skipNoticeRow(
   });
 }
 
-/**
- * Aviso AINDA PENDENTE da MESMA CADEIA que o novo ato torna velho: o do agendamento antigo (remarcação) ou o do próprio
- * agendamento (cancelar logo depois de remarcar ou aprovar). Nunca por grupo: o pendente de OUTRA pessoa do grupo não é o
- * que este cliente conhece (a cascata do mesmo ato já cai na `dedupeKey`). Linha já herdada (`supersededBy`) não entra:
- * quem a representa é a posterior. O mais recente vence.
- */
-async function pendingNoticeToReplace(
-  ctx: MutationCtx,
-  a: AppointmentLike,
-  c: ActClassification,
-  now: number
-): Promise<Doc<"schedCustomerNotices"> | null> {
-  const ids = [a._id as string, ...(c.previousAppointmentId ? [c.previousAppointmentId] : [])];
-  const found: Doc<"schedCustomerNotices">[] = [];
-  for (const raw of ids) {
-    const id = normalizeAppointmentId(ctx.db, raw);
-    if (!id) continue;
-    found.push(...(await ctx.db.query("schedCustomerNotices").withIndex("by_appointment", (q) => q.eq("appointmentId", id)).order("desc").take(5)));
+/** Primeiro agendamento da cadeia de remarcação (remarcação direta ou proposta): a chave da linha única. */
+async function chainRootOf(ctx: MutationCtx, a: AppointmentLike): Promise<AppointmentId> {
+  let id: AppointmentId = a._id;
+  let prev: string | undefined = a.rescheduledFromId ?? a.rescheduleOfId;
+  for (let i = 0; prev && i < CHAIN_WALK_MAX; i++) {
+    const pid = normalizeAppointmentId(ctx.db, prev);
+    const doc = pid ? await ctx.db.get(pid) : null;
+    if (!doc || doc.organizationId !== a.organizationId) break;
+    id = doc._id;
+    prev = doc.rescheduledFromId ?? doc.rescheduleOfId;
   }
-  return (
-    found
-      .filter((r) => r.organizationId === a.organizationId && r.status === "pending" && r.supersededBy === undefined && r.createdAt < now)
-      .sort((x, y) => y.createdAt - x.createdAt)[0] ?? null
-  );
+  return id;
+}
+
+async function chainRows(ctx: MutationCtx, organizationId: Id<"organizations">, chainKey: string): Promise<Doc<"schedCustomerNotices">[]> {
+  return await ctx.db
+    .query("schedCustomerNotices")
+    .withIndex("by_organization_and_chain_key", (q) => q.eq("organizationId", organizationId).eq("chainKey", chainKey))
+    .order("desc")
+    .take(CHAIN_ROWS_SCAN);
 }
 
 /**
- * ENTRADA ÚNICA de "mensagem da agenda ao cliente" (também a do lembrete, quando existir: outro `event`). Grava a linha de
- * idempotência (`dedupeKey`: repetir o mesmo ato, reexecutar o scheduler ou o OCC não cria um segundo aviso) e agenda o
- * envio. Se um aviso anterior da mesma cadeia AINDA não saiu, o novo herda o horário que o cliente conhece
- * (`mergeWithPendingNotice`) e o anterior ganha `supersededBy` (continua `pending`; na entrega cala-se se o novo ainda vale
- * e fala se o novo foi desfeito). Horário de volta ao conhecido: o novo nasce `reverted_to_known_time` e nada sai.
- * Evento desligado na org: grava `skipped` (`event_disabled`) e não agenda. Devolve a linha (nova ou existente) ou `null`
- * quando a org não deu o aceite (nada é escrito).
+ * O que o cliente conhece quando uma linha NOVA nasce: o que a última linha fechada da cadeia deixou (o que foi dito, ou
+ * o que ela já herdava, se nada saiu), salvo se o cliente mudou o horário por conta própria depois (`knownResetAt`) ou a
+ * última foi uma proposta; senão, o estado anterior a este ato.
+ */
+function knownForNewRow(rows: Doc<"schedCustomerNotices">[], fallback: NoticeState): NoticeState {
+  const last = rows.find((r) => r.status !== "pending");
+  if (!last || last.proposal || last.knownResetAt !== undefined || last.chainKey === undefined) return fallback;
+  if (last.toldStatus && last.toldStartTime !== undefined) return { status: last.toldStatus, startTime: last.toldStartTime };
+  if (last.knownStatus && last.knownStartTime !== undefined) return { status: last.knownStatus, startTime: last.knownStartTime };
+  return fallback;
+}
+
+/**
+ * ENTRADA ÚNICA de "mensagem da agenda ao cliente" (também a do lembrete, quando existir: outro `event`). A `dedupeKey`
+ * do ato evita duas escritas pelo mesmo ato (cascata do grupo, scheduler reexecutado, OCC). Ato que não é proposta:
+ * atualiza a linha `pending` da cadeia (ou cria uma, com o `known` herdado) e reagenda a entrega única. Proposta: linha
+ * própria (evento desligado = `skipped`/`event_disabled` na hora). Devolve a linha ou `null` quando a org não deu o aceite
+ * (nada é escrito).
  */
 export async function enqueueAgendaCustomerMessage(
   ctx: MutationCtx,
@@ -175,7 +195,7 @@ export async function enqueueAgendaCustomerMessage(
   }
 ): Promise<Id<"schedCustomerNotices"> | null> {
   const { appointment: a, now } = args;
-  let c = args.classification;
+  const c = args.classification;
   const settingsDoc = await ctx.db
     .query("schedSettings")
     .withIndex("by_organization", (q) => q.eq("organizationId", a.organizationId))
@@ -192,51 +212,157 @@ export async function enqueueAgendaCustomerMessage(
     return existing._id;
   }
 
-  // Dois atos antes do primeiro aviso sair: o cliente só conhece o que estava antes do primeiro.
-  // O anterior NÃO é descartado aqui: fica `pending` com `supersededBy` e decide na própria entrega (desfazer este ato
-  // antes do envio devolve a palavra a ele; ver `deliverCustomerNoticeCore`).
-  let knownStartTime: number | undefined;
-  let skipReason: CustomerNoticeSkipReason | null = null;
-  const older = await pendingNoticeToReplace(ctx, a, c, now);
-  const merge = older ? mergeWithPendingNotice({ classification: c, startTime: a.startTime }, older) : null;
-  if (merge) {
-    if (merge.kind === "reverted") skipReason = "reverted_to_known_time";
-    else if (merge?.kind === "merged") {
-      c = merge.classification;
-      knownStartTime = merge.knownStartTime;
-    }
-  }
-  if (!skipReason && !cn.events[c.event]) skipReason = "event_disabled";
-
+  const chainKey = (await chainRootOf(ctx, a)) as string;
   const previousAppointmentId = c.previousAppointmentId ? normalizeAppointmentId(ctx.db, c.previousAppointmentId) : null;
-  const noticeId = await ctx.db.insert("schedCustomerNotices", {
-    organizationId: a.organizationId,
+  const delay = args.delayMs ?? CUSTOMER_NOTICE_DELAY_MS;
+  const actFields = {
     appointmentId: a._id,
     event: c.event,
     dedupeKey,
     ...(a.partyKey ? { groupKey: a.partyKey } : {}),
-    ...(c.proposal ? { proposal: true } : {}),
-    ...(c.fromPending ? { fromPending: true } : {}),
-    ...(previousAppointmentId ? { previousAppointmentId } : {}),
     startTime: a.startTime,
-    ...(c.previousStartTime !== undefined ? { previousStartTime: c.previousStartTime } : {}),
-    ...(knownStartTime !== undefined ? { knownStartTime } : {}),
     ...(args.actorMemberId ? { actorMemberId: args.actorMemberId } : {}),
     actorVia: args.actorVia,
-    status: skipReason ? "skipped" : "pending",
-    ...(skipReason ? { reason: skipReason, decidedAt: now } : {}),
+  };
+
+  if (c.proposal) {
+    const skip = !cn.events[c.event];
+    const noticeId = await ctx.db.insert("schedCustomerNotices", {
+      organizationId: a.organizationId,
+      ...actFields,
+      chainKey,
+      proposal: true,
+      ...(previousAppointmentId ? { previousAppointmentId } : {}),
+      ...(c.previousStartTime !== undefined ? { previousStartTime: c.previousStartTime } : {}),
+      status: skip ? "skipped" : "pending",
+      ...(skip ? { reason: "event_disabled" as const, decidedAt: now } : {}),
+      createdAt: now,
+    });
+    rememberCreated(ctx, noticeId);
+    if (skip) {
+      await recordCustomerNoticeAudit(ctx, {
+        organizationId: a.organizationId, appointmentId: a._id, noticeId, event: c.event, sent: false, reason: "event_disabled", now,
+      });
+    } else {
+      await ctx.scheduler.runAfter(delay, internal.schedulingCustomerNotices.internalDeliver, { noticeId });
+    }
+    return noticeId;
+  }
+
+  const touched = [a._id, ...(previousAppointmentId ? [previousAppointmentId] : [])];
+  const rows = await chainRows(ctx, a.organizationId, chainKey);
+  const pending = rows.find((r) => r.status === "pending" && !r.proposal);
+  if (pending) {
+    const chainIds = [...(pending.chainIds ?? [pending.appointmentId])];
+    for (const id of touched) if (!chainIds.includes(id)) chainIds.push(id);
+    const version = (pending.version ?? 0) + 1;
+    await ctx.db.patch(pending._id, { ...actFields, chainIds, prevChoice: pending.choice ?? "notify", choice: "notify", version, lastActAt: now });
+    rememberCreated(ctx, pending._id);
+    await ctx.scheduler.runAfter(delay, internal.schedulingCustomerNotices.internalDeliver, { noticeId: pending._id, version });
+    return pending._id;
+  }
+
+  const known = knownForNewRow(rows, knownBeforeAct(c, a.startTime));
+  const lastClosed = rows.find((r) => r.status !== "pending" && !r.proposal && r.chainKey !== undefined);
+  const noticeId = await ctx.db.insert("schedCustomerNotices", {
+    organizationId: a.organizationId,
+    ...actFields,
+    ...(c.fromPending ? { fromPending: true } : {}),
+    ...(previousAppointmentId ? { previousAppointmentId } : {}),
+    ...(c.previousStartTime !== undefined ? { previousStartTime: c.previousStartTime } : {}),
+    chainKey,
+    chainIds: touched,
+    knownStatus: known.status,
+    knownStartTime: known.startTime,
+    prevChoice: lastClosed?.choice ?? "notify",
+    choice: "notify",
+    version: 1,
+    lastActAt: now,
+    status: "pending",
     createdAt: now,
   });
   rememberCreated(ctx, noticeId);
-  if (older && merge) await ctx.db.patch(older._id, { supersededBy: noticeId });
-  if (skipReason) {
-    await recordCustomerNoticeAudit(ctx, {
-      organizationId: a.organizationId, appointmentId: a._id, noticeId, event: c.event, sent: false, reason: skipReason, now,
-    });
-    return noticeId;
-  }
-  await ctx.scheduler.runAfter(args.delayMs ?? CUSTOMER_NOTICE_DELAY_MS, internal.schedulingCustomerNotices.internalDeliver, { noticeId });
+  await ctx.scheduler.runAfter(delay, internal.schedulingCustomerNotices.internalDeliver, { noticeId, version: 1 });
   return noticeId;
+}
+
+/**
+ * O cliente mudou o horário por conta própria (IA a pedido dele, link público, "o cliente cancelou" registrado pela equipe):
+ * ele sabe do estado novo, então a próxima linha da cadeia não herda o `known` da última fechada. Só toca a org que ligou.
+ */
+async function noteCustomerDrivenChange(ctx: MutationCtx, a: AppointmentLike, now: number): Promise<void> {
+  const settingsDoc = await ctx.db
+    .query("schedSettings")
+    .withIndex("by_organization", (q) => q.eq("organizationId", a.organizationId))
+    .first();
+  if (!resolveCustomerNotices(settingsDoc?.customerNotices).enabled) return;
+  const rows = await chainRows(ctx, a.organizationId, (await chainRootOf(ctx, a)) as string);
+  const last = rows.find((r) => r.status !== "pending");
+  if (last && last.knownResetAt === undefined && !rows.some((r) => r.status === "pending" && r._creationTime > last._creationTime)) {
+    await ctx.db.patch(last._id, { knownResetAt: now });
+  }
+}
+
+/** Linhas já ajustadas por um desfazer NESTA transação (o desfazer da remarcação audita dois agendamentos). */
+const undoneInTransaction = new WeakMap<object, Set<string>>();
+
+/**
+ * Desfazer da equipe: tira da história o último ato, então a escolha volta à do ato anterior (`prevChoice`) e a entrega
+ * única é reagendada para reconciliar com o estado restaurado. Linha pendente na cadeia: só isso. Sem pendente: se a
+ * última linha da cadeia SAIU (o cliente já recebeu o aviso), nada (regra de produto: desfazer depois do aviso enviado não
+ * manda mensagem; a prévia do desfazer alerta a equipe); se ela fechou sem enviar (nada a dizer, "não avisar", canal),
+ * reabre uma linha com o que o cliente conhece e a escolha do ato anterior (ex.: remarcar avisando, voltar ao horário
+ * original, entrega sem mensagem, desfazer a volta = o cliente recebe a remarcação).
+ */
+async function applyUndoToChain(ctx: MutationCtx, a: AppointmentLike, metadata: Record<string, unknown>, now: number): Promise<void> {
+  const settingsDoc = await ctx.db
+    .query("schedSettings")
+    .withIndex("by_organization", (q) => q.eq("organizationId", a.organizationId))
+    .first();
+  if (!resolveCustomerNotices(settingsDoc?.customerNotices).enabled) return;
+  const chainKey = (await chainRootOf(ctx, a)) as string;
+  const done = undoneInTransaction.get(ctx.db) ?? new Set<string>();
+  undoneInTransaction.set(ctx.db, done);
+  if (done.has(chainKey)) return;
+  done.add(chainKey);
+  const rows = await chainRows(ctx, a.organizationId, chainKey);
+  const restored = typeof metadata.restoredAppointmentId === "string" ? normalizeAppointmentId(ctx.db, metadata.restoredAppointmentId) : null;
+  const touched = [a._id, ...(restored ? [restored] : [])];
+  const pending = rows.find((r) => r.status === "pending" && !r.proposal);
+  if (pending) {
+    const chainIds = [...(pending.chainIds ?? [pending.appointmentId])];
+    for (const id of touched) if (!chainIds.includes(id)) chainIds.push(id);
+    const version = (pending.version ?? 0) + 1;
+    await ctx.db.patch(pending._id, { chainIds, choice: pending.prevChoice ?? "notify", version });
+    await ctx.scheduler.runAfter(CUSTOMER_NOTICE_DELAY_MS, internal.schedulingCustomerNotices.internalDeliver, { noticeId: pending._id, version });
+    return;
+  }
+  const last = rows.find((r) => r.status !== "pending");
+  if (!last || last.proposal || last.chainKey === undefined || last.status === "sent" || last.knownResetAt !== undefined) return;
+  if (!last.knownStatus || last.knownStartTime === undefined) return;
+  const known = last.toldStatus && last.toldStartTime !== undefined ? { status: last.toldStatus, startTime: last.toldStartTime } : { status: last.knownStatus, startTime: last.knownStartTime };
+  const chainIds = [...(last.chainIds ?? [last.appointmentId])];
+  for (const id of touched) if (!chainIds.includes(id)) chainIds.push(id);
+  const noticeId = await ctx.db.insert("schedCustomerNotices", {
+    organizationId: a.organizationId,
+    appointmentId: restored ?? a._id,
+    event: last.event,
+    dedupeKey: `undo:${chainKey}:${now}`,
+    ...(last.groupKey ? { groupKey: last.groupKey } : {}),
+    startTime: a.startTime,
+    ...(last.actorMemberId ? { actorMemberId: last.actorMemberId } : {}),
+    actorVia: last.actorVia,
+    chainKey,
+    chainIds,
+    knownStatus: known.status,
+    knownStartTime: known.startTime,
+    choice: last.prevChoice ?? "notify",
+    version: 1,
+    lastActAt: now,
+    status: "pending",
+    createdAt: now,
+  });
+  await ctx.scheduler.runAfter(CUSTOMER_NOTICE_DELAY_MS, internal.schedulingCustomerNotices.internalDeliver, { noticeId, version: 1 });
 }
 
 /**
@@ -254,9 +380,23 @@ export async function maybeQueueCustomerNotice(
     now: number;
   }
 ): Promise<void> {
-  if (args.actor.type !== "human") return; // só a equipe avisa; IA, link, mensagem do humano e job: nada
   try {
     const a = args.appointment;
+    const md = args.metadata ?? {};
+    const changesSlot = md.undo !== true && (md.statusChange === true || typeof md.rescheduledFromId === "string");
+    const customerDriven = args.actor.type === "ai" || (args.actor.type === "system" && args.actor.via === "public_link") || (args.actor.type === "human" && md.byClass === "client");
+    if (changesSlot && customerDriven) {
+      await noteCustomerDrivenChange(ctx, a, args.now);
+      return;
+    }
+    if (args.actor.type !== "human") return; // só a equipe avisa; IA, link, mensagem do humano e job: nada
+    // Grupo: o aviso é do membro COM contato (titular); o acompanhante (sem contato) não grava linha própria. A cascata do
+    // ato de grupo passa pelo titular e o "N pessoas" é contado na entrega.
+    if (a.partyKey && !a.contactId) return;
+    if (md.undo === true && md.statusChange === true) {
+      await applyUndoToChain(ctx, a, md, args.now);
+      return;
+    }
     const classification = classifyStaffAct({
       actorClass: "staff",
       action: args.action,

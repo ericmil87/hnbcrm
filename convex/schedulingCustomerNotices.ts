@@ -25,18 +25,21 @@ import { addLocalDays, assertValidTimezone, atLocalMinutes, localDateOf } from "
  * desfazem e a linha vai a `skipped`/`error` aqui, nunca fica "sai em instantes" para sempre.
  */
 export const internalDeliver = internalMutation({
-  args: { noticeId: v.id("schedCustomerNotices") },
+  // `version`: carimbo da entrega agendada (linha da cadeia). Cada ato na janela reagenda; só a última age.
+  args: { noticeId: v.id("schedCustomerNotices"), version: v.optional(v.number()) },
   returns: v.union(v.literal("sent"), v.literal("skipped"), v.literal("noop")),
   handler: async (ctx, args): Promise<"sent" | "skipped" | "noop"> => {
     const now = Date.now();
     try {
-      const outcome: "sent" | "skipped" | "noop" = await ctx.runMutation(internal.schedulingCustomerNotices.internalDeliverAttempt, { noticeId: args.noticeId, now });
+      const outcome: "sent" | "skipped" | "noop" = await ctx.runMutation(internal.schedulingCustomerNotices.internalDeliverAttempt, {
+        noticeId: args.noticeId, now, ...(args.version !== undefined ? { version: args.version } : {}),
+      });
       return outcome;
     } catch (e) {
       // Só o TIPO do erro vai ao log (a mensagem pode ter dado pessoal).
       console.warn("[schedCustomerNotice] envio falhou:", e instanceof Error ? e.name : typeof e);
       const row = await ctx.db.get(args.noticeId);
-      if (!row || row.status !== "pending") return "noop";
+      if (!row || row.status !== "pending" || (row.version !== undefined && row.version !== args.version)) return "noop";
       await skipNoticeRow(ctx, row, "error", now);
       return "skipped";
     }
@@ -45,10 +48,10 @@ export const internalDeliver = internalMutation({
 
 /** Uma tentativa de envio (subtransação de `internalDeliver`). */
 export const internalDeliverAttempt = internalMutation({
-  args: { noticeId: v.id("schedCustomerNotices"), now: v.number() },
+  args: { noticeId: v.id("schedCustomerNotices"), now: v.number(), version: v.optional(v.number()) },
   returns: v.union(v.literal("sent"), v.literal("skipped"), v.literal("noop")),
   handler: async (ctx, args): Promise<"sent" | "skipped" | "noop"> => {
-    return await deliverCustomerNoticeCore(ctx, args.noticeId, args.now);
+    return await deliverCustomerNoticeCore(ctx, args.noticeId, args.now, args.version);
   },
 });
 

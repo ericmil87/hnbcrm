@@ -39,6 +39,9 @@ import {
   type CustomerNoticeChannelLabel,
   type CustomerNoticeEvent,
   type CustomerNoticeSkipReason,
+  type NoticeState,
+  noticeStatusOf,
+  reconcileCustomerNotice,
   resolveCustomerNotices,
 } from "./schedCustomerNotice";
 import { noticesCreatedInThisTransaction, recordCustomerNoticeAudit, skipNoticeRow } from "./schedCustomerNoticeQueue";
@@ -222,7 +225,7 @@ export async function planCustomerNotice(
   return ch.ok ? { willNotify: true, channel: ch.channel } : { willNotify: false, reason: ch.reason };
 }
 
-/** O agendamento ainda está como o ato o deixou? (desfazer, nova remarcação ou mudança de horário antes do envio = não envia) */
+/** Proposta (e linha antiga sem `chainKey`): o agendamento ainda está como o ato o deixou? */
 function stillValid(row: Doc<"schedCustomerNotices">, a: AppointmentDoc, previous: AppointmentDoc | null): boolean {
   if (a.startTime !== row.startTime) return false;
   switch (row.event) {
@@ -239,92 +242,47 @@ function stillValid(row: Doc<"schedCustomerNotices">, a: AppointmentDoc, previou
 const markSkipped = (ctx: MutationCtx, row: Doc<"schedCustomerNotices">, reason: CustomerNoticeSkipReason, now: number, conversationId?: Id<"conversations">) =>
   skipNoticeRow(ctx, row, reason, now, conversationId);
 
-/** A linha ainda descreve o estado atual do agendamento (e do antigo, na remarcação direta)? */
-async function rowStillValid(ctx: ReadCtx, row: Doc<"schedCustomerNotices">): Promise<boolean> {
-  const a = await ctx.db.get(row.appointmentId);
-  if (!a || a.organizationId !== row.organizationId) return false;
-  const previousDoc = row.event === "rescheduled" && row.previousAppointmentId ? await ctx.db.get(row.previousAppointmentId) : null;
-  const previous = previousDoc && previousDoc.organizationId === row.organizationId ? previousDoc : null;
-  return stillValid(row, a, previous);
+/**
+ * Agendamento VIVO da cadeia (os agendamentos que os atos da janela tocaram): o ativo (no máximo um: remarcar marca o
+ * antigo `rescheduled`, desfazer cancela o novo e restaura o antigo); sem ativo, o cancelado por último.
+ */
+async function liveOfChain(ctx: ReadCtx, row: Doc<"schedCustomerNotices">): Promise<AppointmentDoc | null> {
+  const ids = row.chainIds ?? [row.appointmentId];
+  const docs: AppointmentDoc[] = [];
+  for (const id of ids) {
+    const d = await ctx.db.get(id);
+    if (d && d.organizationId === row.organizationId) docs.push(d);
+  }
+  const active = docs.filter((d) => (ACTIVE as readonly string[]).includes(d.status)).sort((x, y) => y._creationTime - x._creationTime)[0];
+  if (active) return active;
+  return docs.filter((d) => d.status === "cancelled").sort((x, y) => (y.cancelledAt ?? 0) - (x.cancelledAt ?? 0))[0] ?? null;
 }
 
-/**
- * Desfechos decididos NO ATO do aviso posterior (não na entrega): com o estado ainda como aquele ato deixou, o posterior
- * representa o cliente e o anterior se cala (horário de volta ao conhecido, "não avisar desta vez", já falado na conversa,
- * chave de API sem `notifyCustomer: true`, evento desligado).
- */
-const DECIDED_AT_ACT: ReadonlySet<CustomerNoticeSkipReason> = new Set<CustomerNoticeSkipReason>([
-  "reverted_to_known_time",
-  "skipped_by_actor",
-  "already_told_in_chat",
-  "api_not_requested",
-  "event_disabled",
-]);
-const SUPERSEDE_CHAIN_MAX = 10;
+/** O que dizer (ou o motivo de não dizer), decidido na entrega. */
+type DeliveryPlan =
+  | {
+      ok: true;
+      event: CustomerNoticeEvent;
+      appointment: AppointmentDoc;
+      textStartTime: number;
+      previousStartTime?: number;
+      proposal: boolean;
+      fromPending: boolean;
+      previousState?: "scheduled" | "pending" | "gone";
+      /** Grupo: no cancelamento, conta só quem foi cancelado no mesmo instante. */
+      partyActAt?: number;
+      told?: NoticeState;
+    }
+  | { ok: false; reason: CustomerNoticeSkipReason; event?: CustomerNoticeEvent; appointmentId?: AppointmentDoc["_id"] };
 
-/**
- * Aviso anterior que um posterior herdou (`supersededBy`): algum elo da cadeia ainda cobre o cliente? Cobre quem já saiu ou
- * quem ainda vale contra o estado atual (pendente ou calado por decisão do ato). Se todos foram desfeitos, o anterior fala
- * (e se revalida sozinho). Devolve o motivo para calar o anterior, ou `null`.
- */
-async function coveredByLaterNotice(
-  ctx: MutationCtx,
-  row: Doc<"schedCustomerNotices">
-): Promise<"superseded" | "reverted_to_known_time" | null> {
-  let nextId = row.supersededBy;
-  for (let i = 0; nextId && i < SUPERSEDE_CHAIN_MAX; i++) {
-    const next: Doc<"schedCustomerNotices"> | null = await ctx.db.get(nextId);
-    if (!next || next.organizationId !== row.organizationId) return null;
-    if (next.status === "sent") return "superseded";
-    const live = next.status === "pending" || (next.reason !== undefined && DECIDED_AT_ACT.has(next.reason));
-    if (live && (await rowStillValid(ctx, next))) return next.reason === "reverted_to_known_time" ? "reverted_to_known_time" : "superseded";
-    nextId = next.supersededBy;
-  }
-  return null;
-}
-
-/**
- * Envio (a `internalMutation` agendada pelo ato chama isto). Idempotente: só a linha `pending` envia, e ela vira `sent` NA
- * MESMA transação do insert da mensagem (reexecução do scheduler ou OCC = no máximo uma mensagem). Reconfere TUDO agora:
- * módulo, interruptor geral e do evento, estado do agendamento, horário no passado, modo leitura, contato e canal.
- */
-export async function deliverCustomerNoticeCore(
-  ctx: MutationCtx,
-  noticeId: Id<"schedCustomerNotices">,
-  now: number
-): Promise<"sent" | "skipped" | "noop"> {
-  const row = await ctx.db.get(noticeId);
-  if (!row || row.status !== "pending") return "noop";
-  const skip = async (reason: CustomerNoticeSkipReason, conversationId?: Id<"conversations">) => {
-    await markSkipped(ctx, row, reason, now, conversationId);
-    return "skipped" as const;
-  };
-  const org = await ctx.db.get(row.organizationId);
-  if (!org || !modulesOf(org).scheduling) return await skip("org_disabled");
-  const settingsDoc = await ctx.db.query("schedSettings").withIndex("by_organization", (q) => q.eq("organizationId", row.organizationId)).first();
-  const cn = resolveCustomerNotices(settingsDoc?.customerNotices);
-  if (!cn.enabled) return await skip("org_disabled");
-  if (!cn.events[row.event]) return await skip("event_disabled");
-  // Herdado por um aviso posterior: cala-se se ele ainda cobre o cliente; se ele foi desfeito, este fala (revalidado abaixo).
-  if (row.supersededBy) {
-    const covered = await coveredByLaterNotice(ctx, row);
-    if (covered) return await skip(covered);
-  }
-
+/** Proposta e linha antiga: conferência do ato (o estado ainda é o que o ato deixou?). */
+async function planByAct(ctx: MutationCtx, row: Doc<"schedCustomerNotices">): Promise<DeliveryPlan> {
   const appointment = await ctx.db.get(row.appointmentId);
-  if (!appointment || appointment.organizationId !== row.organizationId) return await skip("superseded");
+  if (!appointment || appointment.organizationId !== row.organizationId) return { ok: false, reason: "superseded" };
   const previousDoc = row.previousAppointmentId ? await ctx.db.get(row.previousAppointmentId) : null;
   const previous = previousDoc && previousDoc.organizationId === row.organizationId ? previousDoc : null;
   // Remarcação direta: o antigo tem de ter virado `rescheduled`; proposta: o original é só referência do texto.
-  if (!stillValid(row, appointment, row.event === "rescheduled" ? previous : null)) return await skip("superseded");
-  if (row.startTime <= now) return await skip("past_appointment");
-  if (outboundBlockedFor(org, now)) return await skip("plan_readonly");
-
-  const { titular, size } = await partyOf(ctx, appointment, statusesFor(row.event), row.createdAt);
-  const ch = await resolveCustomerChannel(ctx, { org, contactId: titular.contactId, conversationId: titular.conversationId, now });
-  if (!ch.ok) return await skip(ch.reason);
-
-  const tz = assertValidTimezone(org.settings.timezone);
+  if (!stillValid(row, appointment, row.event === "rescheduled" ? previous : null)) return { ok: false, reason: "superseded" };
   const previousStartTime = row.previousStartTime ?? previous?.startTime;
   const previousState: "scheduled" | "pending" | "gone" | undefined =
     row.event === "declined" && row.proposal
@@ -334,15 +292,107 @@ export async function deliverCustomerNoticeCore(
           ? "pending"
           : "gone"
       : undefined;
-  const content = buildCustomerNoticeText({
+  return {
+    ok: true,
     event: row.event,
-    serviceName: appointment.serviceName,
-    // Cancelamento de uma remarcação que ainda não tinha saído: o texto cita o horário que o cliente CONHECE.
-    startTime: row.knownStartTime ?? appointment.startTime,
+    appointment,
+    textStartTime: row.knownStartTime ?? appointment.startTime,
     ...(previousStartTime !== undefined ? { previousStartTime } : {}),
     proposal: row.proposal === true,
     fromPending: row.fromPending === true,
     ...(previousState ? { previousState } : {}),
+    partyActAt: row.createdAt,
+  };
+}
+
+/** Linha da cadeia: reconcilia o que o cliente conhece com o estado atual do agendamento vivo. */
+async function planByReconciliation(ctx: MutationCtx, row: Doc<"schedCustomerNotices">): Promise<DeliveryPlan> {
+  const live = await liveOfChain(ctx, row);
+  const current = live ? noticeStatusOf(live.status) : null;
+  if (!live || !current || !row.knownStatus || row.knownStartTime === undefined) return { ok: false, reason: "superseded" };
+  const known: NoticeState = { status: row.knownStatus, startTime: row.knownStartTime };
+  const r = reconcileCustomerNotice(known, { status: current, startTime: live.startTime });
+  if (!r) return { ok: false, reason: "reverted_to_known_time", appointmentId: live._id };
+  const told: NoticeState = { status: current, startTime: live.startTime };
+  const choice = row.choice ?? "notify";
+  if (choice !== "notify") {
+    return { ok: false, reason: choice, event: r.event, appointmentId: live._id };
+  }
+  return {
+    ok: true,
+    event: r.event,
+    appointment: live,
+    textStartTime: r.startTime,
+    ...(r.previousStartTime !== undefined ? { previousStartTime: r.previousStartTime } : {}),
+    proposal: false,
+    fromPending: r.fromPending,
+    ...(live.status === "cancelled" && live.cancelledAt !== undefined ? { partyActAt: live.cancelledAt } : {}),
+    told,
+  };
+}
+
+/**
+ * Envio (a `internalMutation` agendada pelo ato chama isto). Idempotente: só a linha `pending` com o carimbo (`version`)
+ * da ÚLTIMA entrega agendada age (entrega antiga = no-op), e ela vira `sent` NA MESMA transação do insert da mensagem
+ * (reexecução do scheduler ou OCC = no máximo uma mensagem). Decide AGORA o que dizer (reconciliação; proposta: conferência
+ * do ato) e reconfere módulo, interruptores, horário no passado, modo leitura, contato e canal.
+ */
+export async function deliverCustomerNoticeCore(
+  ctx: MutationCtx,
+  noticeId: Id<"schedCustomerNotices">,
+  now: number,
+  version?: number
+): Promise<"sent" | "skipped" | "noop"> {
+  const first = await ctx.db.get(noticeId);
+  if (!first || first.status !== "pending") return "noop";
+  if (first.version !== undefined && version !== first.version) return "noop";
+  let row = first;
+  const skip = async (reason: CustomerNoticeSkipReason, conversationId?: Id<"conversations">) => {
+    await markSkipped(ctx, row, reason, now, conversationId);
+    return "skipped" as const;
+  };
+  const org = await ctx.db.get(row.organizationId);
+  if (!org || !modulesOf(org).scheduling) return await skip("org_disabled");
+  const settingsDoc = await ctx.db.query("schedSettings").withIndex("by_organization", (q) => q.eq("organizationId", row.organizationId)).first();
+  const cn = resolveCustomerNotices(settingsDoc?.customerNotices);
+  if (!cn.enabled) return await skip("org_disabled");
+
+  const reconcile = row.chainKey !== undefined && !row.proposal;
+  const plan = reconcile ? await planByReconciliation(ctx, row) : await planByAct(ctx, row);
+  // A linha passa a apontar para o agendamento vivo e o evento decidido (painel, auditoria, prévia do desfazer).
+  const target = plan.ok ? { appointmentId: plan.appointment._id, event: plan.event } : { ...(plan.appointmentId ? { appointmentId: plan.appointmentId } : {}), ...(plan.event ? { event: plan.event } : {}) };
+  if (reconcile && (target.appointmentId !== undefined || target.event !== undefined)) {
+    await ctx.db.patch(row._id, target);
+    row = (await ctx.db.get(row._id))!;
+  }
+  if (!plan.ok) {
+    // "Já dito no chat": o cliente passou a conhecer o estado atual (a próxima linha herda daqui).
+    if (plan.reason === "already_told_in_chat" && reconcile) {
+      const live = await liveOfChain(ctx, row);
+      const st = live ? noticeStatusOf(live.status) : null;
+      if (live && st) await ctx.db.patch(row._id, { toldStatus: st, toldStartTime: live.startTime });
+    }
+    return await skip(plan.reason);
+  }
+  if (!cn.events[plan.event]) return await skip("event_disabled");
+  const appointment = plan.appointment;
+  if (appointment.startTime <= now) return await skip("past_appointment");
+  if (outboundBlockedFor(org, now)) return await skip("plan_readonly");
+
+  const { titular, size } = await partyOf(ctx, appointment, statusesFor(plan.event), plan.partyActAt);
+  const ch = await resolveCustomerChannel(ctx, { org, contactId: titular.contactId, conversationId: titular.conversationId, now });
+  if (!ch.ok) return await skip(ch.reason);
+
+  const tz = assertValidTimezone(org.settings.timezone);
+  const content = buildCustomerNoticeText({
+    event: plan.event,
+    serviceName: appointment.serviceName,
+    // Cancelamento/recusa: o texto cita o horário que o cliente CONHECE.
+    startTime: plan.textStartTime,
+    ...(plan.previousStartTime !== undefined ? { previousStartTime: plan.previousStartTime } : {}),
+    proposal: plan.proposal,
+    fromPending: plan.fromPending,
+    ...(plan.previousState ? { previousState: plan.previousState } : {}),
     partySize: size,
     now,
     tz,
@@ -362,7 +412,7 @@ export async function deliverCustomerNoticeCore(
       isInternal: false,
       // `scheduled: true` = digitação humanizada no bridge (como agendadas e boas-vindas). `schedNotice` marca a mensagem
       // de SISTEMA da agenda (o inbox mostra "Aviso da agenda"; a interpretação do C1 a ignora).
-      metadata: { schedNotice: { event: row.event, appointmentId: row.appointmentId, noticeId: row._id }, scheduled: true },
+      metadata: { schedNotice: { event: plan.event, appointmentId: appointment._id, noticeId: row._id }, scheduled: true },
       createdAt: now,
     })
   );
@@ -374,7 +424,7 @@ export async function deliverCustomerNoticeCore(
     // direção da lista não mudam (o aviso não pode fazer a conversa parecer respondida e esconder a pergunta dele).
     ...(conversation.lastMessageDirection === "inbound" ? {} : await lastMessagePatchForId(ctx, conversation, messageId)),
   });
-  const what = CUSTOMER_NOTICE_EVENT_LABEL[row.event];
+  const what = CUSTOMER_NOTICE_EVENT_LABEL[plan.event];
   const lead = await getLeadRef(ctx.db, conversation.leadId);
   if (lead && lead.organizationId === conversation.organizationId) {
     await ctx.db.patch(lead._id, { lastActivityAt: now, updatedAt: now });
@@ -384,7 +434,7 @@ export async function deliverCustomerNoticeCore(
       type: "message_sent",
       actorType: "system",
       content: `Cliente avisado pelo ${ch.channel}: ${what} do horário ${appointmentLabel(appointment, tz)}`,
-      metadata: { conversationId: conversation._id, appointmentId: row.appointmentId, schedNotice: true },
+      metadata: { conversationId: conversation._id, appointmentId: appointment._id, schedNotice: true },
       createdAt: now,
     });
   }
@@ -401,12 +451,21 @@ export async function deliverCustomerNoticeCore(
     },
   });
   await scheduleOutboundDispatch(ctx, conversation, messageId, { org });
-  await ctx.db.patch(row._id, { status: "sent", conversationId: conversation._id, messageId, channel: ch.channel, decidedAt: now });
+  await ctx.db.patch(row._id, {
+    status: "sent",
+    conversationId: conversation._id,
+    messageId,
+    channel: ch.channel,
+    decidedAt: now,
+    startTime: appointment.startTime,
+    ...(plan.previousStartTime !== undefined ? { previousStartTime: plan.previousStartTime } : {}),
+    ...(plan.told ? { toldStatus: plan.told.status, toldStartTime: plan.told.startTime } : {}),
+  });
   await recordCustomerNoticeAudit(ctx, {
     organizationId: row.organizationId,
-    appointmentId: row.appointmentId,
+    appointmentId: appointment._id,
     noticeId: row._id,
-    event: row.event,
+    event: plan.event,
     sent: true,
     conversationId: conversation._id,
     channel: ch.channel,
@@ -416,9 +475,10 @@ export async function deliverCustomerNoticeCore(
 }
 
 /**
- * "Não avisar desta vez": marca `skipped` os avisos AINDA PENDENTES que ESTA transação enfileirou (ids guardados por
- * `enqueueAgendaCustomerMessage`, nunca uma busca por relógio). O envio agendado acha a linha não pendente e não faz nada.
- * Chamado DEPOIS do core, na mesma transação.
+ * Escolha do ato na linha que ESTA transação enfileirou ou atualizou (ids guardados por `enqueueAgendaCustomerMessage`,
+ * nunca uma busca por relógio): "Não avisar desta vez", "já dito no chat" ou API sem opt-in. Linha da cadeia: grava a
+ * escolha do ÚLTIMO ato (a entrega decide; um ato posterior avisado volta a `notify` e fala a partir do que o cliente
+ * conhece). Proposta (linha própria): `skipped` na hora. Chamado DEPOIS do core, na mesma transação.
  */
 export async function suppressCustomerNoticesOfAct(
   ctx: MutationCtx,
@@ -428,7 +488,8 @@ export async function suppressCustomerNoticesOfAct(
   for (const id of noticesCreatedInThisTransaction(ctx)) {
     const row = await ctx.db.get(id);
     if (!row || row.status !== "pending") continue;
-    await markSkipped(ctx, row, args.reason, args.now);
+    if (row.chainKey !== undefined && !row.proposal) await ctx.db.patch(row._id, { choice: args.reason });
+    else await markSkipped(ctx, row, args.reason, args.now);
     n++;
   }
   return n;
