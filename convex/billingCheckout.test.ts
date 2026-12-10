@@ -74,7 +74,13 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-async function seed(billing?: Billing, opts: { adminEmail?: string | null } = {}) {
+/**
+ * Padrão: org sem plano que PODE assinar sozinha (`read_only`). Org sem `billing` (`null`) conta como `legacy` e
+ * é recusada (10/12/2026); antes este arquivo usava a org sem `billing` como "org sem plano".
+ */
+const SELF_SERVE: Billing = { status: "read_only", updatedAt: 1 };
+async function seed(input: Billing | null = SELF_SERVE, opts: { adminEmail?: string | null } = {}) {
+  const billing = input ?? undefined;
   return await t.run(async (ctx) => {
     const now = Date.now();
     const organizationId = await ctx.db.insert("organizations", {
@@ -173,7 +179,7 @@ describe("preço calculado no servidor", () => {
     expect(subscriptionBody()).toMatchObject({ value: 296 });
 
     stubAsaas();
-    const locked = await seed({ plan: "profissional", status: "legacy", priceLock: { kind: "frozen", monthlyBrl: 300 }, updatedAt: 1 });
+    const locked = await seed({ plan: "profissional", status: "read_only", priceLock: { kind: "frozen", monthlyBrl: 300 }, updatedAt: 1 });
     await as(locked.admin.userId).action(api.billing.startCheckout, input(locked) as never);
     expect(subscriptionBody()).toMatchObject({ value: 300 });
   });
@@ -181,11 +187,11 @@ describe("preço calculado no servidor", () => {
 
 describe("trava de preço só no plano que a org tem", () => {
   test("lock frozen 600 no Profissional: Profissional = 600 (price_lock); Escala = tabela 997 (table)", async () => {
-    const s1 = await seed({ plan: "profissional", status: "legacy", priceLock: { kind: "frozen", monthlyBrl: 600 }, updatedAt: 1 });
+    const s1 = await seed({ plan: "profissional", status: "read_only", priceLock: { kind: "frozen", monthlyBrl: 600 }, updatedAt: 1 });
     expect(await as(s1.admin.userId).action(api.billing.startCheckout, input(s1) as never)).toMatchObject({ priceSource: "price_lock" });
     expect(subscriptionBody()).toMatchObject({ value: 600 });
     stubAsaas();
-    const s2 = await seed({ plan: "profissional", status: "legacy", priceLock: { kind: "frozen", monthlyBrl: 600 }, updatedAt: 1 });
+    const s2 = await seed({ plan: "profissional", status: "read_only", priceLock: { kind: "frozen", monthlyBrl: 600 }, updatedAt: 1 });
     expect(await as(s2.admin.userId).action(api.billing.startCheckout, input(s2, { plan: "escala" }) as never)).toMatchObject({ priceSource: "table" });
     expect(subscriptionBody()).toMatchObject({ value: 997 });
   });
@@ -222,7 +228,7 @@ describe("o que é criado e gravado", () => {
   });
 
   test("grava ids/ciclo/tomador/plano pendente e a 1ª fatura; status e plano da org NÃO mudam", async () => {
-    for (const billing of [{ plan: "profissional", status: "trial", trialEndsAt: NOW + DAY, updatedAt: 1 }, { plan: "escala", status: "read_only", updatedAt: 1 }, { status: "legacy", updatedAt: 1 }, undefined] as Billing[]) {
+    for (const billing of [{ plan: "profissional", status: "trial", trialEndsAt: NOW + DAY, updatedAt: 1 }, { plan: "escala", status: "read_only", updatedAt: 1 }, { plan: "essencial", status: "canceled", updatedAt: 1 }, SELF_SERVE] as Billing[]) {
       const s = await seed(billing);
       const before = (await orgOf(s.organizationId))?.billing;
       await checkout(s, { plan: "escala", cycle: "yearly" });
@@ -259,12 +265,64 @@ describe("o que é criado e gravado", () => {
     expect(raw).not.toContain("financeiro@acme.com.br");
   });
 
-  test("org em silêncio (billing.quiet): notificações do Asaas desligadas no cliente", async () => {
-    const s = await seed({ status: "legacy", quiet: true, updatedAt: 1 });
-    await checkout(s);
-    const puts = calls.filter((c) => c.method === "PUT" && c.url.includes("/customers/"));
-    expect(puts.some((c) => c.body?.notificationDisabled === true)).toBe(true);
-    expect(calls.some((c) => c.url.includes("/notifications/"))).toBe(false);
+});
+
+describe("legacy e quiet não assinam sozinhas (decisão do Eric, 10/12/2026)", () => {
+  // `notificationDisabled` do `quiet` agora só vale na venda manual (billingAsaasOps.test.ts).
+  const cases = [
+    ["legacy (VIP sem quiet)", { status: "legacy", updatedAt: 1 }],
+    ["legacy + quiet (VIP)", { status: "legacy", quiet: true, updatedAt: 1 }],
+    ["legacy com plano e trava", { plan: "profissional", status: "legacy", priceLock: { kind: "frozen", monthlyBrl: 300 }, updatedAt: 1 }],
+    ["quiet em teste", { plan: "profissional", status: "trial", trialEndsAt: NOW + 5 * DAY, quiet: true, updatedAt: 1 }],
+    ["quiet em modo leitura", { plan: "profissional", status: "read_only", quiet: true, updatedAt: 1 }],
+    // Documento anterior ao campo: conta como `legacy` (entitlements, `mode` da visão, webhook e painel já tratam assim).
+    ["sem billing", null],
+  ] as Array<[string, Billing | null]>;
+
+  test.each(cases)("%s: fatura (sem method = PWA antigo, e method:\"invoice\") e cartão recusam sem Asaas, sem trava e sem gravar", async (_n, billing) => {
+    vi.stubEnv("BILLING_CARD_CHECKOUT", "on");
+    const s = await seed(billing);
+    const before = (await orgOf(s.organizationId))?.billing;
+    await expect(checkout(s)).rejects.toThrow("Para assinar nesta conta, fale com a gente: contato@hnbcrm.com");
+    await expect(checkout(s, { method: "invoice", manualPaymentAck: true })).rejects.toThrow(/Para assinar nesta conta, fale com a gente/);
+    await expect(checkout(s, { method: "invoice", cycle: "yearly" })).rejects.toThrow(/Para assinar nesta conta, fale com a gente/);
+    await expect(
+      checkout(s, { method: "card", billingPhone: "(11) 98765-4321", billingAddress: { postalCode: "01001-000", addressNumber: "10" } })
+    ).rejects.toThrow(/Para assinar nesta conta, fale com a gente/);
+    expect(calls).toHaveLength(0);
+    // Nada gravado: nem a trava anti duplo clique (carimbo em `orgSubscriptions`), nem a busca de CEP.
+    expect(await subOf(s.organizationId)).toBeNull();
+    const throttles = await t.run((ctx) => ctx.db.query("authEmailThrottle").collect());
+    expect(throttles).toHaveLength(0);
+    expect((await orgOf(s.organizationId))?.billing).toEqual(before);
+    // A prévia devolve a mesma recusa (mesma regra, `evaluateCheckout`), sem lançar.
+    for (const method of [undefined, "invoice", "card"] as const) {
+      const p = await as(s.admin.userId).query(api.billing.previewCheckout, { organizationId: s.organizationId, plan: "profissional", cycle: "monthly", now: NOW, ...(method ? { method } : {}) });
+      expect(p).toMatchObject({ refusal: "Para assinar nesta conta, fale com a gente: contato@hnbcrm.com", chargeBrl: null });
+      // Nenhuma forma de pagamento é oferecida a quem não assina sozinha.
+      expect(p.methods).toEqual({ card: false, invoice: false });
+    }
+    // O modo `change` (quem já paga) não passa por essa regra: recusa pela própria decisão (sem assinatura).
+    const change = await as(s.admin.userId).query(api.billing.previewCheckout, { organizationId: s.organizationId, plan: "profissional", cycle: "monthly", now: NOW, mode: "change" });
+    expect(change.refusal).toBeDefined();
+    expect(change.refusal).not.toMatch(/Para assinar nesta conta/);
+    expect(change.methods).toEqual({ card: false, invoice: true });
+    expect(calls).toHaveLength(0);
+  });
+
+  test("org sem plano que pode assinar (read_only): a prévia oferece as formas e não recusa", async () => {
+    vi.stubEnv("BILLING_CARD_CHECKOUT", "on");
+    const s = await seed();
+    const p = await as(s.admin.userId).query(api.billing.previewCheckout, { organizationId: s.organizationId, plan: "profissional", cycle: "monthly", now: NOW });
+    expect(p.refusal).toBeUndefined();
+    expect(p.methods).toEqual({ card: true, invoice: true });
+  });
+
+  test("validações de formato continuam antes da autorização (nada muda para quem erra o formulário)", async () => {
+    const s = await seed({ status: "legacy", updatedAt: 1 });
+    await expect(checkout(s, { plan: "empresa" })).rejects.toThrow(/Empresa é por contrato/);
+    await expect(checkout(s, { document: "123" })).rejects.toThrow(/CPF ou CNPJ inválido/);
+    expect(calls).toHaveLength(0);
   });
 });
 

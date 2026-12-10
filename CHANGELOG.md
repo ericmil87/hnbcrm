@@ -96,6 +96,21 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 
 - **Aviso quando a IA marca sozinha.** Com "a IA marca sozinha" ligado, cada horário que ela marca sem passar pela equipe gera o aviso "A IA marcou um horário sozinha", com o dia, a hora e o serviço (sem o nome do cliente). Ele vai ao profissional daquele horário e a quem pode editar a Agenda, pelo sino e, conforme a sua preferência, no aparelho e no Telegram. Tocar no aviso abre a conversa em que o cliente escolheu o horário. Não há aviso para marcações da equipe, para pedidos que aguardam aprovação nem para o horário que alguém da equipe aprovou no rascunho da IA. O aviso tem preferência própria, "Agenda: horários que a IA marcou sozinha", ligada por padrão.
 - **Teto de horários que a IA marca sozinha por dia.** Novo campo em Configurações › Agendamento › Sugestões e IA: "Teto de horários que a IA marca sozinha por dia (toda a empresa)", com padrão de 20 (de 0 a 200; 0 desliga o teto). Conta só o que a IA marcou sozinha no dia, inclusive se foi cancelado depois. Pedidos que nasceram aguardando aprovação e horários aprovados por alguém da equipe não contam. Passou do teto, a IA continua atendendo e registrando os pedidos, mas os próximos do dia aguardam a sua aprovação, como na primeira visita, e o histórico de alterações registra o motivo. A equipe recebe uma vez por dia o aviso "A IA atingiu o teto de N marcações de hoje". O dia segue o fuso da sua conta e a contagem zera à meia-noite. O cliente recebe a mesma resposta de qualquer pedido pendente e não fica sabendo do teto.
+
+## [0.84.2] - 2026-12-10
+
+### Cobrança
+
+- **O dono é avisado quando a cobrança automática para.** Três alertas novos por e-mail: o webhook do Asaas desligado ou interrompido (pagamentos deixam de chegar ao app), renovação parada (ciclo vencido sem pagamento processado, ou pagamento confirmado no Asaas que o app não registrou) e atraso com os 7 dias de carência vencidos. Os alertas só avisam: nenhuma conta é cortada nem alterada por eles.
+- **Relatório de cobrança mostra o atraso.** Cada conta ganha a situação do pagamento, o fim do ciclo, a carência e se ela já venceu. O relatório também lista contas em teste com assinatura nunca paga, para o dono decidir o que fazer.
+- **Aviso de atraso mais claro.** A mensagem diz que a conta segue funcionando, mas pode passar para modo só leitura se o atraso continuar, sem prometer prazo.
+- **Contas legadas e parceiras não assinam sozinhas.** Conta legada, conta em silêncio e conta antiga sem dados de cobrança não conseguem mais abrir o checkout (cartão ou fatura): veem "Para assinar nesta conta, fale com a gente". Conta parceira também não reativa a assinatura sozinha. A assinatura dessas contas continua sendo feita pelo dono.
+- **"Cobrança a caminho" espera o ajuste.** Se há um upgrade ou um checkout em andamento, o aviso é adiado para não anunciar um valor que está mudando. Na última rodada antes da cobrança ele sai com o valor atual.
+- **Conferência da assinatura contra o Asaas.** Nova operação do dono, só de leitura, compara cada assinatura com o que o Asaas cobra (valor, ciclo, forma de pagamento, data) e lista as diferenças. Deve rodar antes da primeira renovação real, em 09/01/2027.
+- **Correção do espelho da assinatura.** Nova operação do dono que realinha o valor e a data da próxima cobrança guardados no HNBCRM com o que o Asaas cobra, uma conta por vez e com simulação antes. Recusa os casos duvidosos (atraso, troca em andamento, cancelamento).
+
+Esta entrada exige deploy do backend.
+
 ## [0.84.1] - 2026-12-09
 
 ### Cobrança
