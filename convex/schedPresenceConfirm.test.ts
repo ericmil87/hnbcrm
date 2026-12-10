@@ -12,6 +12,7 @@ import schema from "./schema";
 import { identityOf, seedAgenda } from "./lib/schedTestSeed.test-helper";
 import { assertMatchesReturns } from "./lib/assertMatchesValidator.test-helper";
 import { PRESENCE_PROMPT } from "./lib/schedReminder";
+import { maybeSchedulePresenceConfirm } from "./lib/schedReminderOps";
 import * as scheduling from "./scheduling";
 import * as config from "./schedulingConfig";
 import * as ops from "./opsSchedPresenceConfirm";
@@ -150,6 +151,60 @@ describe("desligado = comportamento de antes (contrato)", () => {
     expect(await jobsFor(msg)).toEqual([ENQUEUE]);
     await settle();
     expect((await appt(id))?.status).toBe("scheduled");
+  });
+});
+
+describe("caminho quente: o gancho do recebimento lê o mínimo (contrato de leituras)", () => {
+  /** Roda o gancho com um `db` que conta `get`/`query` (tabela de cada query) e devolve o resultado e as leituras. */
+  const hookReads = (orgId: Id<"organizations">, messageId: Id<"messages">, content: string) =>
+    t.run(async (ctx) => {
+      const reads: string[] = [];
+      const db = new Proxy(ctx.db, {
+        get(target, prop, recv) {
+          if (prop === "get") return (id: string) => (reads.push("get"), target.get(id as never));
+          if (prop === "query") return (table: string) => (reads.push(`query:${table}`), target.query(table as never));
+          return Reflect.get(target, prop, recv);
+        },
+      });
+      const ok = await maybeSchedulePresenceConfirm({ ...ctx, db } as never, { organizationId: orgId, messageId, content, contentType: "text", enqueueAi: true, now: Date.now() });
+      return { ok, reads };
+    });
+  const forgedReminderAndReply = async (s: S, id: Id<"schedAppointments">) =>
+    t.run(async (ctx) => {
+      await ctx.db.insert("messages", {
+        organizationId: s.orgId, conversationId: s.conversationId, leadId: s.leadId, direction: "outbound", senderType: "human",
+        content: `Lembrete. ${PRESENCE_PROMPT}`, contentType: "text", isInternal: false,
+        metadata: { schedNotice: { event: "reminder_day_before", appointmentId: id, presencePrompt: true, startTime: at(9) } }, createdAt: NOW - 1000,
+      });
+      return ctx.db.insert("messages", {
+        organizationId: s.orgId, conversationId: s.conversationId, leadId: s.leadId, direction: "inbound", senderType: "contact",
+        content: "sim", contentType: "text", isInternal: false, createdAt: NOW,
+      });
+    });
+
+  test("texto fora da lista branca: nenhuma leitura", async () => {
+    const s = await setup();
+    const msg = await forgedReminderAndReply(s, await insertAppt(s, at(9)));
+    expect(await hookReads(s.orgId, msg, "quero remarcar")).toEqual({ ok: false, reads: [] });
+  });
+
+  test("org com módulo e SEM a função: só org + schedSettings (nenhuma mensagem lida); sem módulo: só a org", async () => {
+    const s = await setup({ confirm: false });
+    const msg = await forgedReminderAndReply(s, await insertAppt(s, at(9)));
+    expect(await hookReads(s.orgId, msg, "sim")).toEqual({ ok: false, reads: ["get", "query:schedSettings"] });
+    await t.run(async (ctx) => {
+      const org = (await ctx.db.get(s.orgId))!;
+      await ctx.db.patch(s.orgId, { settings: { ...org.settings, modules: { ...org.settings.modules, scheduling: false } } });
+    });
+    expect(await hookReads(s.orgId, msg, "sim")).toEqual({ ok: false, reads: ["get"] });
+  });
+
+  test("com a função: só então lê a mensagem e as anteriores (e confirma)", async () => {
+    const s = await setup();
+    const msg = await forgedReminderAndReply(s, await insertAppt(s, at(9)));
+    const r = await hookReads(s.orgId, msg, "sim");
+    expect(r.ok).toBe(true);
+    expect(r.reads.slice(0, 4)).toEqual(["get", "query:schedSettings", "get", "query:messages"]);
   });
 });
 

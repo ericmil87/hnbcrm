@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { ALL_STATUSES, canTransition } from "../../convex/lib/schedStatus";
+import { UNDO_BOOKING_REASON } from "../../convex/lib/schedConstants";
 import { actionLabel, appointmentSummary, isFutureDay, rescheduleLinkOf, isProposalExpired, appointmentHistory, availableActions, STATUS_TARGET, type DetailAction } from "./appointmentActions";
 
 const NOW = 1_000_000;
@@ -220,11 +221,11 @@ describe("appointmentSummary e motivo de remarcação desfeita", () => {
     expect(appointmentSummary({ guestName: "Ana", startTime: start }, "America/Sao_Paulo")).toMatch(/^Ana · .* às 14:00$/);
   });
   it("cancelado por 'Desfeito ao marcar' num horário vindo de remarcação diz 'remarcação desfeita'", () => {
-    const base = { origin: "staff", createdAt: 1, cancelledAt: 5, cancelReason: "Desfeito ao marcar" };
+    const base = { origin: "staff", createdAt: 1, cancelledAt: 5, cancelReason: UNDO_BOOKING_REASON };
     const novo = appointmentHistory({ ...base, rescheduledFromId: "velho" }).map((e) => e.label).join("|");
     expect(novo).toContain("remarcação desfeita");
     expect(novo).not.toContain("ao marcar");
     const marcado = appointmentHistory(base).map((e) => e.label).join("|");
-    expect(marcado).toContain("Desfeito ao marcar");
+    expect(marcado).toContain(UNDO_BOOKING_REASON);
   });
 });

@@ -54,6 +54,17 @@ describe("ReminderCard (item 9)", () => {
     expect(Array.from(hb.options).map((o) => o.value)).toEqual(["", "2", "3", "4", "6", "8", "12"]);
   });
 
+  it("texto da resposta e da véspera: certo com e sem a confirmação de presença por resposta", () => {
+    const { unmount } = render(<ReminderCard organizationId={"org1" as never} now={0} canManage value={OFF} />);
+    expect(screen.getByText(/O cliente pode responder e a equipe ou a IA cuidam da resposta/)).toBeInTheDocument();
+    expect(screen.queryByText(/Confirmação de presença por resposta/)).not.toBeInTheDocument();
+    expect(screen.getByText(/a partir da hora que você escolher \(até cerca de uma hora depois\)/)).toBeInTheDocument();
+    unmount();
+    render(<ReminderCard organizationId={"org1" as never} now={0} canManage value={{ ...OFF, confirmByReply: true }} />);
+    expect(screen.getByText(/responder SIM ao lembrete que pede confirmação, a presença fica confirmada sozinha/)).toBeInTheDocument();
+    expect(screen.getByText("Confirmação de presença por resposta: em teste")).toBeInTheDocument();
+  });
+
   it("sem agenda:manage fica só leitura", () => {
     render(<ReminderCard organizationId={"org1" as never} now={0} canManage={false} value={OFF} />);
     expect(screen.getByRole("switch", { name: "Lembrar o cliente automaticamente" })).toBeDisabled();

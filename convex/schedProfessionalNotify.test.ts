@@ -216,6 +216,37 @@ describe("marcar", () => {
   });
 });
 
+describe("ato por integração (REST/MCP)", () => {
+  test("remarcar e cancelar por chave de API: o aviso fica no sino, sem push nem Telegram; pelo app segue com os canais", async () => {
+    const s = await seed();
+    // Telegram vinculado do profissional: o ato pelo app agenda a entrega; o de integração não.
+    await t.run(async (ctx) => {
+      const org = await ctx.db.get(s.organizationId);
+      await ctx.db.patch(s.organizationId, { settings: { ...org!.settings, modules: { scheduling: true, telegram: true } } });
+      await ctx.db.insert("telegramLinks", {
+        organizationId: s.organizationId, teamMemberId: s.pro1.memberId, userId: s.pro1.userId, chatId: 1, telegramUserId: 1, status: "active",
+        prefs: { relayAssignedConversations: true, mediaInbound: true },
+        assistant: { mode: "suggest", suggestOnEvents: false, autoSendDelaySeconds: 15, autoAllowed: { instructAi: true, createTask: true, moveStage: true, acceptHandoff: true, replyCustomer: false } },
+        reports: { enabled: false, morningHour: 8, eveningHour: 18 }, linkedAt: NOW, lastSeenAt: NOW,
+      } as never);
+    });
+    const r = await book(s, human(s.marina));
+    const scheduledChannels = async () =>
+      (await t.run(async (ctx) => await ctx.db.system.query("_scheduled_functions").collect())).filter((f) => /telegram|push/i.test(f.name)).length;
+    const baseline = await scheduledChannels();
+    expect(baseline).toBeGreaterThan(0); // ato pelo app: push/Telegram agendados
+    for (const via of ["rest", "mcp"] as const) {
+      const before = await scheduledChannels();
+      const id = via === "rest" ? r.appointmentId! : (await t.run(async (ctx) => (await ctx.db.query("schedAppointments").collect()).find((a) => a.status === "scheduled")))!._id;
+      if (via === "rest") await resched(s, id, { ...human(s.marina), via });
+      else await cancel(s, id, { ...human(s.marina), via });
+      expect(await scheduledChannels()).toBe(before);
+    }
+    const notes = await forMember(s.pro1);
+    expect(notes.map((n) => n.data?.change)).toEqual(["booked", "rescheduled", "cancelled"]); // os três no sino
+  });
+});
+
 describe("remarcar e cancelar", () => {
   test("remarcar: texto \"de ... para ...\" ao profissional; o próprio profissional remarcando não avisa", async () => {
     const s = await seed();

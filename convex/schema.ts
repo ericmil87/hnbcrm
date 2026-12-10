@@ -4984,6 +4984,7 @@ const applicationTables = {
     })),
     approval: v.optional(v.object({               // pedido aguardando aprovação (melhorias B2)
       holdHours: v.optional(v.number()),          // horas até vencer e soltar a vaga (1..168); ausente = só vence quando o horário passa
+      holdFrom: v.optional(v.number()),           // carimbo da transição desligado->ligado do prazo: o prazo conta de max(pedido, holdFrom), nada retroativo
     })),
     updatedBy: v.optional(v.id("teamMembers")),
     updatedAt: v.number(),

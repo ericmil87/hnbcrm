@@ -147,7 +147,7 @@ export async function maybeScheduleConfirmationInterpretation(ctx: MutationCtx, 
   try {
     return await scheduleInterpretationIfWorthIt(ctx, args);
   } catch (e) {
-    console.error("[schedInterpret] gancho falhou (a mensagem segue):", e instanceof Error ? e.message : "erro desconhecido");
+    console.error("[schedInterpret] gancho falhou (a mensagem segue):", e instanceof Error ? e.name : typeof e);
     return false;
   }
 }

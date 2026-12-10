@@ -547,6 +547,7 @@ export async function maybeQueueCustomerNotice(
       now: args.now,
     });
   } catch (e) {
-    console.warn("[schedCustomerNotice] aviso ao cliente não enfileirado:", e instanceof Error ? e.message : e);
+    // Só o tipo do erro (a mensagem pode ter dado pessoal).
+    console.warn("[schedCustomerNotice] aviso ao cliente não enfileirado:", e instanceof Error ? e.name : typeof e);
   }
 }

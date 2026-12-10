@@ -16,6 +16,7 @@ import { bookAppointmentCore, bookPartyCore } from "./lib/schedBookingOps";
 import * as M from "./schedulingMutations";
 import { assertMatchesReturns } from "./lib/assertMatchesValidator.test-helper";
 import { schedInvariantProblems } from "./lib/schedInvariants.test-helper";
+import { UNDO_BOOKING_REASON } from "./lib/schedConstants";
 
 const modules = import.meta.glob("./**/!(*.*.*)*.*s");
 
@@ -1917,7 +1918,7 @@ describe("A3d: undoBooking", () => {
     assertMatchesReturns(res, M.undoBooking);
     expect(res).toEqual({ undoneIds: [a], restoredIds: [] });
     const doc = (await appointmentOf(a))!;
-    expect(doc).toMatchObject({ status: "cancelled", cancelledByClass: "system", cancelReason: "Desfeito ao marcar" });
+    expect(doc).toMatchObject({ status: "cancelled", cancelledByClass: "system", cancelReason: UNDO_BOOKING_REASON });
     expect(doc.lateCancel).toBeUndefined();
     expect(await allocationsOf(a)).toHaveLength(0);
     const events = await scheduledEvents();

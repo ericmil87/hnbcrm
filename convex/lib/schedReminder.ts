@@ -50,6 +50,8 @@ export const REMINDER_SKIP_REASONS = [
   "quiet_hours",
   /** O momento do lembrete já tinha passado quando o recurso (ou a configuração) foi ligado: nada retroativo. */
   "before_activation",
+  /** Um aviso de mudança DESTE agendamento (remarcação, aprovação…) foi ENVIADO há menos de `RECENT_CHANGE_NOTICE_MS`: duas mensagens automáticas seguidas não. */
+  "recent_change_notice",
 ] as const;
 export type ReminderSkipReason = (typeof REMINDER_SKIP_REASONS)[number];
 export const reminderSkipReasonValidator = v.union(
@@ -69,6 +71,7 @@ export const reminderSkipReasonValidator = v.union(
   v.literal("already_reminded"),
   v.literal("quiet_hours"),
   v.literal("before_activation"),
+  v.literal("recent_change_notice"),
 );
 
 export const REMINDER_REASON_LABEL: Record<ReminderSkipReason, string> = {
@@ -88,7 +91,11 @@ export const REMINDER_REASON_LABEL: Record<ReminderSkipReason, string> = {
   already_reminded: "o cliente já recebeu o outro lembrete deste horário",
   quiet_hours: "o momento do lembrete cai fora do horário de envio (08:00 às 21:00)",
   before_activation: "o momento do lembrete já tinha passado quando o lembrete foi ligado",
+  recent_change_notice: "o cliente acabou de receber o aviso de mudança deste horário",
 };
+
+/** Aviso de mudança ENVIADO há menos disto barra o lembrete do mesmo agendamento (`recent_change_notice`). */
+export const RECENT_CHANGE_NOTICE_MS = 3 * 3_600_000;
 
 /** Motivos que expõem algo do CONTATO: quem só vê a própria agenda recebe um "não enviado" genérico. */
 export const REMINDER_CONTACT_DETAIL_REASONS: ReadonlySet<ReminderSkipReason> = new Set(["not_a_client", "opted_out", "not_on_whatsapp", "no_channel_identity"]);

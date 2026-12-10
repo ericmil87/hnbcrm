@@ -13,6 +13,7 @@ import { api, internal } from "./_generated/api";
 import { Id } from "./_generated/dataModel";
 import schema from "./schema";
 import { scheduleMessageTranslation } from "./lib/translationOps";
+import { scheduleOutboundDispatch } from "./lib/outboundDispatch";
 
 const modules = import.meta.glob("./**/!(*.*.*)*.*s");
 const TEST_KEY = btoa("A".repeat(32));
@@ -310,6 +311,30 @@ describe("inbound com o módulo (LibreTranslate)", () => {
 });
 
 describe("outbound com o módulo", () => {
+  test("mensagem da agenda (`schedNotice`) numa conversa com tradução: despacha direto, no texto do servidor, sem desvio", async () => {
+    vi.stubEnv("LIBRETRANSLATE_URL", LT_URL);
+    vi.stubGlobal("fetch", vi.fn(async () => ltResponse("no debería llamarse")));
+    const t = convexTest(schema, modules);
+    const s = await seed(t, { module: true, convLang: "es" });
+    const text = "Olá! Lembrete: Corte amanhã às 09:00. Para confirmar presença, responda SIM.";
+    const id = await t.run(async (ctx) => {
+      const messageId = await ctx.db.insert("messages", {
+        organizationId: s.organizationId, conversationId: s.conversationId, leadId: s.leadId, direction: "outbound", senderType: "human",
+        content: text, contentType: "text", isInternal: false,
+        metadata: { schedNotice: { event: "reminder_day_before", appointmentId: "x", presencePrompt: true } }, createdAt: Date.now(),
+      });
+      await scheduleOutboundDispatch(ctx, (await ctx.db.get(s.conversationId))!, messageId);
+      return messageId;
+    });
+    const names = await scheduledNames(t);
+    expect(names.some((n) => n.includes("translateAndDispatch"))).toBe(false);
+    expect(names.filter(isWaDispatch)).toHaveLength(1);
+    const m = await getMsg(t, id);
+    expect(m.content).toBe(text);
+    expect(m.metadata?.translation).toBeUndefined();
+    await cancelPendingJobs(t);
+  });
+
   test("não despacha antes de done; despacha exatamente uma vez depois", async () => {
     vi.stubEnv("LIBRETRANSLATE_URL", LT_URL);
     const fetchSpy = vi.fn(async () => ltResponse("¡Hola! El apartamento cuesta R$ 500 mil y tiene 3 habitaciones."));

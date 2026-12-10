@@ -54,6 +54,8 @@ const runValidator = v.object({
   overflow: v.optional(v.array(v.number())),
   /** Prazo do pedido sem resposta (horas), lido na primeira invocação; ausente = sem prazo (e, em continuação antiga, sem a varredura do prazo). */
   holdHours: v.optional(v.number()),
+  /** Quando o prazo foi LIGADO (`approval.holdFrom`): o prazo conta de `max(pedido, holdFrom)`; ausente = do pedido. */
+  holdFrom: v.optional(v.number()),
   /** Propostas vencidas até aqui na cadeia (o aviso sai da última invocação) e os profissionais dos horários vencidos. */
   expired: v.optional(v.number()),
   expiredPros: v.optional(v.array(v.id("teamMembers"))),
@@ -103,6 +105,7 @@ export const internalOutcomePendingOrg = internalMutation({
     let full: boolean;
     let noticeDue: boolean;
     let holdHours: number | undefined;
+    let holdFrom: number | undefined;
     if (!run) {
       const org = await ctx.db.get(args.organizationId);
       if (!org || !modulesOf(org).scheduling) return null;
@@ -119,13 +122,14 @@ export const internalOutcomePendingOrg = internalMutation({
       graceMin = g;
       full = noticeDue;
       holdHours = resolved.approval.holdHours;
+      holdFrom = resolved.approval.holdFrom;
       // Lembrete ao cliente (melhorias B2, item 9): passada própria, SÓ para a org que ligou (com o aceite). Org sem lembrete
       // = nenhuma leitura a mais; interruptor de emergência `AGENDA_REMINDERS_DISABLED` = nem agenda.
       if (resolved.reminders.enabled && !remindersDisabledByEnv()) {
         await ctx.scheduler.runAfter(0, internal.schedulingReminders.internalRemindersOrg, { organizationId: args.organizationId, now: args.now });
       }
     } else {
-      ({ graceMin, full, noticeDue, holdHours } = run);
+      ({ graceMin, full, noticeDue, holdHours, holdFrom } = run);
     }
     const graceMs = graceMin * 60 * 1000;
     const holdMs = holdHours === undefined ? undefined : holdHours * HOUR_MS;
@@ -156,13 +160,13 @@ export const internalOutcomePendingOrg = internalMutation({
           if (kind === "pending_approval" || kind === "pending_hold") {
             if (appt.needsAttention?.code === PROPOSAL_EXPIRED_CODE) continue;
             // Prazo ainda não esgotado: nada a fazer (o núcleo confere de novo na subtransação).
-            if (kind === "pending_hold" && (holdMs === undefined || proposalHoldSince(appt) + holdMs > args.now)) continue;
+            if (kind === "pending_hold" && (holdMs === undefined || proposalHoldSince(appt, holdFrom) + holdMs > args.now)) continue;
             // `expireProposalCore` faz várias escritas: só uma subtransação (`runMutation`) desfaz as parciais ao lançar.
             const res: { expired: boolean; professionalIds: Id<"teamMembers">[] } = await ctx.runMutation(internal.schedulingJobs.internalExpireProposalItem, {
               organizationId: args.organizationId,
               appointmentId: appt._id,
               now: args.now,
-              ...(kind === "pending_hold" ? { holdMs } : {}),
+              ...(kind === "pending_hold" ? { holdMs, ...(holdFrom !== undefined ? { holdFrom } : {}) } : {}),
             });
             if (res.expired) {
               expiredCount += 1;
@@ -196,6 +200,7 @@ export const internalOutcomePendingOrg = internalMutation({
           full,
           noticeDue,
           ...(holdHours !== undefined ? { holdHours } : {}),
+          ...(holdFrom !== undefined ? { holdFrom } : {}),
           ...(expiredCount > 0 ? { expired: expiredCount, expiredPros: [...expiredPros] } : {}),
           ...next,
         },
@@ -251,7 +256,7 @@ export const internalOutcomePendingOrg = internalMutation({
  * Devolve também os profissionais do horário (para o aviso da passada).
  */
 export const internalExpireProposalItem = internalMutation({
-  args: { organizationId: v.id("organizations"), appointmentId: v.id("schedAppointments"), now: v.number(), holdMs: v.optional(v.number()) },
+  args: { organizationId: v.id("organizations"), appointmentId: v.id("schedAppointments"), now: v.number(), holdMs: v.optional(v.number()), holdFrom: v.optional(v.number()) },
   returns: v.object({ expired: v.boolean(), professionalIds: v.array(v.id("teamMembers")) }),
   handler: async (ctx, args) => {
     if (cronsDisabled()) return { expired: false, professionalIds: [] };
