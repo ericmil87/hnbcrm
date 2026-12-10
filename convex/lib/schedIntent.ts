@@ -306,7 +306,17 @@ const CANCEL_YES = new Set([
   "isso sim",
   "sim por favor",
   "pode",
+  // acabamento do PR #231 (variantes seguras)
+  "sim cancela",
+  "cancela sim",
+  "sim cancele",
+  "cancele",
+  "sim confirmo",
+  "sim sim",
+  "sim quero",
 ]);
+/** Só quando a intenção pendente é DESISTIR de um pedido ("desisto" de um horário marcado não é pedido de cancelamento claro). */
+const WITHDRAW_YES = new Set(["desisto", "sim desisto"]);
 /** Cortesia que pode vir DEPOIS da afirmação (nunca sozinha). Mais longas primeiro. */
 const COURTESY = ["ta bom", "por favor", "obrigado", "obrigada", "valeu", "ok", "ta"];
 /** Teto de palavras da resposta inteira (afirmação + cortesia). */
@@ -329,7 +339,8 @@ function normalizeAnswer(text: string): string {
  * texto inteiro é uma afirmação da lista branca, seguida no máximo de cortesia, em até 6 palavras, sem `?` nem número. Qualquer outra coisa
  * NÃO cancela ("nao" quando há negativa/vontade de manter ou trocar; "vago" no resto, inclusive cortesia sozinha e áudio sem texto).
  */
-export function cancelConfirmAnswer(text: string): CancelConfirmAnswer {
+export function cancelConfirmAnswer(text: string, kind: "cancel" | "withdraw" = "cancel"): CancelConfirmAnswer {
+  const isYes = (x: string) => CANCEL_YES.has(x) || (kind === "withdraw" && WITHDRAW_YES.has(x));
   const n = normalizeAnswer(text);
   if (n.length === 0) return "vago";
   if (n.includes("?") || /\d/.test(n)) return ANSWER_NO.test(n) ? "nao" : "vago";
@@ -347,7 +358,7 @@ export function cancelConfirmAnswer(text: string): CancelConfirmAnswer {
       }
     }
     const core = rest.trim();
-    if (CANCEL_YES.has(core) || CANCEL_YES.has(n)) return "sim";
+    if (isYes(core) || isYes(n)) return "sim";
   }
   return ANSWER_NO.test(n) ? "nao" : "vago";
 }

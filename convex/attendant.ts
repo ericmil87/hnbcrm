@@ -5965,7 +5965,10 @@ export const internalProcessQueueItem = internalAction({
       // Agenda v2 (D1): trava final da regra de afirmação de horário (cobre também o texto da recuperação sem tools).
       if (schedGuardOn && !schedSafeFallback) {
         const finalState = schedClaimState();
-        const finalClaim = detectUnbackedBookingClaim(replyText, finalState) ?? (await claimJudgeFor(replyText, finalState));
+        // B3: a pergunta canônica do servidor, EXATA, não vai ao juiz (LLM): ele poderia ler "…cancelamento…" como afirmação e barrar a
+        // própria pergunta (laço). A trava determinística (acima) e a de vazamento continuam valendo para ela.
+        const isCancelPrompt = schedTurn.cancelPrompt !== null && !handoffRequestedThisRun && replyText === schedTurn.cancelPrompt.text;
+        const finalClaim = detectUnbackedBookingClaim(replyText, finalState) ?? (isCancelPrompt ? null : await claimJudgeFor(replyText, finalState));
         if (finalClaim) {
           console.warn(JSON.stringify({ event: "attendantSchedClaim", path: "final", kind: finalClaim.kind, sample: finalClaim.evidence }));
           await useSafeSchedText(finalClaim.kind);

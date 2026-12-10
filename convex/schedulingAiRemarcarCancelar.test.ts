@@ -873,7 +873,7 @@ describe("menores da revisão", () => {
       for (const a of await ctx.db.query("schedAppointments").collect()) await ctx.db.patch(a._id, { status: "pending_approval" });
     });
     const asked = await t.mutation(internal.schedulingAi.internalRequestCancel, directArgs(s, s.ana, { appointment: "a1" }));
-    expect(asked.result.proximo_passo).toMatch(/para as 2 pessoas\? O pedido sai para todas/);
+    expect(asked.result.proximo_passo).toMatch(/para as 2 pessoas\? O pedido sai para todas as pessoas\./);
     await showOffersAndAnswer(s.ana, "sim");
     const done = await cancelOf(s, s.ana, asked.control.codes![0]);
     expect(done.result.resultado).toMatch(/para as 2 pessoas foi retirado/);
@@ -1098,5 +1098,23 @@ describe("B1 determinístico: a RESPOSTA é por lista branca", () => {
     await turn(s, s.ana, answer);
     expect(await lastReply(s.ana)).toBe(`O horário de ${TUE} foi cancelado, como você pediu.`);
     expect((await appointments()).find((a) => a._id === appt)).toMatchObject({ status: "cancelled", cancelledByClass: "client" });
+  });
+});
+
+describe("acabamento do PR #231: 'desisto' só para desistir de pedido", () => {
+  test("pedido PENDENTE: 'sim, desisto' retira o pedido; horário MARCADO: 'desisto' não cancela", async () => {
+    const s = await seedOn();
+    await staffBook(s);
+    await t.run(async (ctx) => {
+      for (const a of await ctx.db.query("schedAppointments").collect()) await ctx.db.patch(a._id, { status: "pending_approval" });
+    });
+    expect((await cancelOf(s, s.ana, await askAndAnswer(s, s.ana, "sim, desisto"))).result.status).toBe("pedido_desistido");
+
+    const s2 = await seedOn();
+    await staffBook(s2, { who: s2.ana });
+    const out = await t.mutation(internal.schedulingAi.internalRequestCancel, directArgs(s2, s2.ana, {}));
+    await showOffersAndAnswer(s2.ana, "desisto");
+    expect((await t.mutation(internal.schedulingAi.internalConfirmCancel, directArgs(s2, s2.ana, { code: out.control.codes![0] }))).result.status).toBe("erro");
+    expect((await appointments()).filter((a) => a.organizationId === s2.organizationId)[0].status).toBe("scheduled");
   });
 });

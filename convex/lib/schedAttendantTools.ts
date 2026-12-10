@@ -931,7 +931,7 @@ export function cancelPromptText(input: CancelPromptInput): string {
       : input.originalLabel
         ? `Você confirma que quer desistir do pedido de troca para ${input.label}${what}? Seu horário de ${input.originalLabel} continua valendo.`
         : people
-          ? `Você confirma que quer desistir do pedido de ${input.label}${what}${people}? O pedido sai para todas.`
+          ? `Você confirma que quer desistir do pedido de ${input.label}${what}${people}? O pedido sai para todas as pessoas.`
           : `Você confirma que quer desistir do pedido de ${input.label}${what}?`;
   return `${question} ${CANCEL_PROMPT_REPLY_HINT}`;
 }

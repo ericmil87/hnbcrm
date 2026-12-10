@@ -499,7 +499,7 @@ describe("B3 (revisão do PR #231): outro cadastro, teto do dia e grupo pendente
   });
   test("desistir de grupo pendente diz quantas pessoas, na pergunta e na frase", () => {
     expect(cancelPromptText({ kind: "withdraw", label: "terça", serviceName: "Aula", people: 3 })).toBe(
-      `Você confirma que quer desistir do pedido de terça (Aula) para as 3 pessoas? O pedido sai para todas. ${CANCEL_PROMPT_REPLY_HINT}`
+      `Você confirma que quer desistir do pedido de terça (Aula) para as 3 pessoas? O pedido sai para todas as pessoas. ${CANCEL_PROMPT_REPLY_HINT}`
     );
     expect(cancelledResult({ kind: "withdraw", label: "terça", duplicate: false, people: 3 }).resultado).toBe("Seu pedido de terça para as 3 pessoas foi retirado, como você pediu.");
   });

@@ -568,7 +568,7 @@ export async function confirmCancelCore(ctx: MutationCtx, args: ToolArgs): Promi
       )
     );
   }
-  const verdict = cancelConfirmAnswer(answer.text);
+  const verdict = cancelConfirmAnswer(answer.text, intent.kind);
   if (verdict !== "sim") {
     await saveConversationState(ctx, { organizationId: args.organizationId, conversationId: args.conversationId, existing: state, patch: { clearPendingCancel: true }, now });
     return outcome(ANSWER_ERROR[verdict]);
