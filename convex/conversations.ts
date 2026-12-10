@@ -42,6 +42,7 @@ import {
   applyCampaignGroupReplyHook,
 } from "./lib/campaignHooks";
 import { applyOutboundMessageSideEffects } from "./lib/outboundSideEffects";
+import { maybeAcceptHandoffOnReply } from "./lib/handoffOnReply";
 import { maybeScheduleClassifyOnTeamMessage } from "./lib/teamMessageClassify";
 import { isOtherAppEcho } from "./lib/attendantClassify";
 import { scheduleAudioTranscription, schedulePdfRead } from "./lib/mediaEnrichment";
@@ -1925,6 +1926,8 @@ export const sendMessage = mutation({
     if (userMember.type !== "ai") {
       await maybeScheduleClassifyOnTeamMessage(ctx, { conversation, messageId, isInternal: args.isInternal });
     }
+    // Painel v2 (PR-3): responder é assumir o repasse pendente (env HANDOFF_ACCEPT_ON_REPLY; regra em lib/handoffOnReply).
+    if (userMember.type === "human") await maybeAcceptHandoffOnReply(ctx, { conversation, via: "reply_app", at: now, senderMemberId: userMember._id, isInternal: args.isInternal, lead });
 
     // Agenda v2 (C1): confirmação de horário escrita por um HUMANO (gancho; custo zero sem pré-filtro positivo).
     await maybeScheduleConfirmationInterpretation(ctx, { organizationId: conversation.organizationId, conversationId: args.conversationId, messageId, content: args.content, contentType: args.contentType, sentAt: now, now, isInternal: args.isInternal, senderIsAi: userMember.type === "ai", isGroup: conversation.kind === "group", contactRelation: conversation.contactRelation, previous: { direction: conversation.lastMessageDirection, preview: conversation.lastMessagePreview, at: conversation.lastMessagePreviewAt ?? conversation.lastMessageAt } });
@@ -2071,7 +2074,7 @@ export const forwardMessage = mutation({
     }
 
     if (notOnWhatsappAcked) await recordNotOnWhatsappAck(ctx, { messageId, member, now });
-    await applyOutboundMessageSideEffects(ctx, { conversation: target, member, messageId, now });
+    await applyOutboundMessageSideEffects(ctx, { conversation: target, member, messageId, now, humanReply: true });
     // "Só classificar": encaminhar a um cliente é fala da equipe (1:1; grupo sai na porta).
     if (member.type !== "ai") await maybeScheduleClassifyOnTeamMessage(ctx, { conversation: target, messageId });
 
@@ -3052,6 +3055,8 @@ export const internalReceiveDeviceMessage = internalMutation({
     if (args.metadata?.importedFromHistory !== true && !isOtherAppEcho(args.metadata)) {
       await maybeScheduleClassifyOnTeamMessage(ctx, { conversation, messageId });
     }
+    // Painel v2 (PR-3): resposta pelo celular assume o repasse (histórico, eco de outro app e automática ficam de fora na lib).
+    await maybeAcceptHandoffOnReply(ctx, { conversation, via: "reply_device", at: sentAt, channelConfigId: args.channelConfigId, metadata: { ...(args.metadata ?? {}), ...autoReply }, lead });
 
     // Áudio gravado no celular: transcrito (histórico importado não — ver lib).
     await scheduleAudioTranscription(ctx, {

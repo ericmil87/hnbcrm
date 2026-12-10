@@ -377,7 +377,8 @@ export async function createHandoffCore(
  */
 export async function acceptHandoffCore(
   ctx: MutationCtx,
-  args: { handoff: Doc<"handoffs">; member: Doc<"teamMembers">; notes?: string; via?: "telegram" | "telegram_auto" | "copilot" }
+  // `reply_app`/`reply_device` + `silent`: aceite por resposta (lib/handoffOnReply.ts); `silent` só na op em massa.
+  args: { handoff: Doc<"handoffs">; member: Doc<"teamMembers">; notes?: string; via?: "telegram" | "telegram_auto" | "copilot" | "reply_app" | "reply_device"; silent?: boolean }
 ): Promise<Id<"conversations"> | null> {
   const { handoff, member } = args;
 
@@ -522,7 +523,7 @@ export async function acceptHandoffCore(
   });
 
   // Email notification
-  await ctx.scheduler.runAfter(0, internal.email.dispatchNotification, {
+  if (!args.silent) await ctx.scheduler.runAfter(0, internal.email.dispatchNotification, {
     organizationId: handoff.organizationId,
     recipientMemberId: handoff.fromMemberId,
     eventType: "handoffResolved",
@@ -535,7 +536,7 @@ export async function acceptHandoffCore(
   });
 
   // Notificação in-app para quem pediu o repasse (no-op quando foi a IA).
-  await createNotification(ctx, {
+  if (!args.silent) await createNotification(ctx, {
     organizationId: handoff.organizationId,
     memberId: handoff.fromMemberId,
     type: "handoff_resolved",
