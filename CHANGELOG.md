@@ -4,6 +4,8 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 
 ## [Unreleased]
 
+## [0.84.3] - 2026-12-10
+
 ### Cobrança
 
 - **O dono fica sabendo na hora quando um cartão é recusado.** Assim que o Asaas avisa que o cartão de uma conta foi recusado numa cobrança, o dono recebe um e-mail com o nome da conta, o valor e o número da cobrança (um aviso por recusa nova; se o Asaas repetir o mesmo aviso, o e-mail não se repete). O nome da conta vai com os números mascarados. Antes ele só sabia 48 h depois, pelo alerta de renovação parada. O aviso ao cliente não muda, e contas legadas e em silêncio continuam fora.
