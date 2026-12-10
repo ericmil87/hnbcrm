@@ -4,6 +4,10 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 
 ## [Unreleased]
 
+### Agenda: ajustes de toque no celular
+
+- **Telas da Agenda mais fáceis de tocar no celular.** Históricos de aviso e lembrete sem encostar na borda, "Verificando se o cliente será avisado…" enquanto o botão espera, botões e campos de hora e data que cabem na tela, interruptores de preferências de aviso com 44 px, avisos de "Desfazer" com os botões embaixo do texto e textos de apoio onde um botão ficava desabilitado sem explicação.
+
 ### Agenda: lembrete ao cliente antes do horário
 
 - **Lembrete automático (desligado até você ligar).** Novo cartão em Configurações › Agenda: "Lembrar o cliente antes do horário". Ligar pela primeira vez pede a sua confirmação no diálogo (fica registrado quem e quando), separada da confirmação do aviso de mudança de horário.

@@ -114,7 +114,8 @@ describe("Agenda v2: alvos de toque e layout no celular", () => {
     const bad: string[] = [];
     for (const file of SCAN_FILES) {
       const src = read(file);
-      for (const m of src.matchAll(/<input\b[^>]*?type="time"[^>]*?>/gs)) {
+      for (const m of src.matchAll(/<input\b[\s\S]*?\/>/g)) {
+        if (!m[0].includes('type="time"')) continue;
         const cls = /className="([^"]*)"/.exec(m[0])?.[1] ?? "";
         if (/(?:^| )flex-1(?: |$)/.test(cls) && !/min-w-\[8rem\]|(?:^| )w-32(?: |$)/.test(cls)) bad.push(`${file}: ${m[0].replace(/\s+/g, " ").slice(0, 80)}`);
       }
@@ -139,12 +140,18 @@ describe("Agenda v2: alvos de toque e layout no celular", () => {
     const bad: string[] = [];
     for (const file of SCAN_FILES) {
       const src = read(file);
-      for (const m of src.matchAll(/<Switch\b[^>]*?hideLabel[^>]*?\/>/gs)) {
+      for (const m of src.matchAll(/<Switch\b[\s\S]*?\/>/g)) {
+        if (!/\bhideLabel\b/.test(m[0])) continue;
         const before = src.slice(Math.max(0, m.index - 1800), m.index);
         if (!before.includes(".map(")) continue;
-        const open = before.slice(before.lastIndexOf("<div"));
-        const tag = open.slice(0, open.indexOf(">") + 1);
-        if (!/min-h-11/.test(tag)) bad.push(`${file}: ${tag.replace(/\s+/g, " ").slice(0, 90)}`);
+        // Contêiner mais próximo ainda aberto (abre/fecha de `<div>` em pilha).
+        const stack: string[] = [];
+        for (const t of before.matchAll(/<div\b[^>]*>|<\/div>/g)) {
+          if (t[0] === "</div>") stack.pop();
+          else stack.push(t[0]);
+        }
+        const tag = stack[stack.length - 1] ?? "";
+        if (!/min-h-11|min-h-\[44px\]/.test(tag)) bad.push(`${file}: ${tag.replace(/\s+/g, " ").slice(0, 90)}`);
       }
     }
     expect(bad).toEqual([]);
