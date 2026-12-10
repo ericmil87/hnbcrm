@@ -152,6 +152,22 @@ describe("alerta ao dono: cartão recusado", () => {
     await refuse(a.sub, pay2);
     expect(alerts()).toHaveLength(3);
     expect(alerts()[2].html).toContain(pay2.id);
+    // Sem janela, a porta não toca `platformAlerts` (nenhuma linha disputada entre recusas de orgs diferentes).
+    expect(await t.run((ctx) => ctx.db.query("platformAlerts").collect())).toEqual([]);
+  });
+
+  test("nome da org com CPF/CNPJ sai mascarado", async () => {
+    const s = await seedCard("Org 12345678901", active);
+    await refuse(s.sub, s.pay);
+    const [a] = alerts();
+    expect(a.html).toContain("Org ");
+    expect(a.html).not.toContain("12345678901");
+  });
+
+  test("org com assinatura de cartão e sem billing: sem alerta (billingWatchExcluded(undefined))", async () => {
+    const s = await seedCard("Org Sem Billing", undefined);
+    await refuse(s.sub, s.pay);
+    expect(alerts()).toHaveLength(0);
   });
 
   test("legacy com assinatura de cartão: cardIssue gravado como hoje, sem alerta", async () => {
