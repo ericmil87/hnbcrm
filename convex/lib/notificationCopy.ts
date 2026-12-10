@@ -501,7 +501,7 @@ export function notificationCopy(input: CopyInput, opts: CopyOptions = {}): Noti
       }
       return {
         title: "Pagamento em atraso",
-        body: `${input.dueDate ? `A fatura com vencimento em ${input.dueDate} não foi paga. ` : "Há uma fatura vencida. "}A conta segue funcionando por alguns dias; regularize pelo link da fatura em Configurações › Uso e fatura.`,
+        body: `${input.dueDate ? `A fatura com vencimento em ${input.dueDate} não foi paga. ` : "Há uma fatura vencida. "}A conta segue funcionando; regularize pelo link da fatura em Configurações › Uso e fatura para ela não passar para modo leitura.`,
       };
     case "plan_payment_received":
       if (input.cardSwitch) {
