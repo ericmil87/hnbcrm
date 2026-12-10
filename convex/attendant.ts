@@ -4378,7 +4378,7 @@ type VoiceReplyOutcome =
 async function prepareVoiceReply(
   ctx: ActionCtx,
   context: RunContext,
-  input: { text: string; draft: boolean; hasImage: boolean }
+  input: { text: string; draft: boolean; hasImage: boolean; serverText?: boolean }
 ): Promise<VoiceReplyOutcome> {
   const voiceCtx = context.voiceReply;
   if (!voiceCtx) return null;
@@ -4392,6 +4392,7 @@ async function prepareVoiceReply(
     draft: input.draft,
     followUp: context.followUp !== null,
     hasImage: input.hasImage,
+    ...(input.serverText ? { serverText: true } : {}),
     text: input.text,
     notice: voiceCtx.notice,
     language: context.language === "auto" ? context.conversationLang ?? null : context.language,
@@ -6003,14 +6004,13 @@ export const internalProcessQueueItem = internalAction({
       // (`voiceReplyNode`); qualquer falha devolve motivo e a resposta sai em
       // TEXTO pelo mesmo commit. O áudio vira anexo da mensagem (o texto fica
       // no `content` para histórico e busca) e sai pela porta única de envio.
-      // B3: a pergunta de confirmação sai em TEXTO (o texto enviado tem de ser a frase canônica, exata).
-      const voice = cancelPromptCode
-        ? null
-        : await prepareVoiceReply(ctx, context, {
-            text: replyText,
-            draft: effectiveMode === "suggest",
-            hasImage: imageFileId !== null,
-          });
+      // B3: a pergunta de confirmação sai em TEXTO (frase canônica, exata): decidido pela regra pura (`serverText` → `frase_do_sistema`).
+      const voice = await prepareVoiceReply(ctx, context, {
+        text: replyText,
+        draft: effectiveMode === "suggest",
+        hasImage: imageFileId !== null,
+        ...(cancelPromptCode ? { serverText: true } : {}),
+      });
       if (voice?.kind === "audio") voiceFileId = voice.fileId;
 
       // Commit transacional (a checagem que conta).
