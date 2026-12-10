@@ -13,7 +13,7 @@
 import { v } from "convex/values";
 import { internalAction, internalMutation, internalQuery } from "./_generated/server";
 import { Doc } from "./_generated/dataModel";
-import { authorizeGroups } from "./lib/groupAuth";
+import { assertGroupVisible, authorizeGroupsScoped } from "./lib/groupAuth";
 import { batchGet } from "./lib/batchGet";
 import {
   listGroupsArgs,
@@ -96,7 +96,9 @@ export const internalResolveGroupConversation = internalQuery({
   handler: async (ctx, args) => {
     const group = await ctx.db.get(args.groupChatId);
     if (!group) throw new Error("Grupo não encontrado");
-    await authorizeGroups(ctx, group.organizationId, "inbox", "view_own", args.actorMemberId);
+    // Carteira por responsável: sala fora dela = o MESMO "Grupo não encontrado" de sala inexistente.
+    const { scope } = await authorizeGroupsScoped(ctx, group.organizationId, "inbox", "view_own", args.actorMemberId);
+    await assertGroupVisible(ctx, scope, group);
     if (!group.monitored || !group.conversationId) {
       throw new Error("Acompanhe o grupo antes de enviar mensagens nele");
     }
@@ -127,7 +129,9 @@ export const internalListGroupMessages = internalQuery({
   handler: async (ctx, args) => {
     const group = await ctx.db.get(args.groupChatId);
     if (!group) throw new Error("Grupo não encontrado");
-    await authorizeGroups(ctx, group.organizationId, "inbox", "view_own", args.actorMemberId);
+    // Carteira por responsável: sala fora dela = o MESMO "Grupo não encontrado" de sala inexistente.
+    const { scope } = await authorizeGroupsScoped(ctx, group.organizationId, "inbox", "view_own", args.actorMemberId);
+    await assertGroupVisible(ctx, scope, group);
     if (!group.conversationId) return [];
 
     const limit = Math.max(1, Math.min(200, args.limit ?? 50));

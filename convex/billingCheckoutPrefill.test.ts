@@ -9,6 +9,8 @@ import { api } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import schema from "./schema";
 import { resolvePermissions } from "./lib/permissions";
+import * as billing from "./billing";
+import { assertMatchesReturns } from "./lib/assertMatchesValidator.test-helper";
 
 const modules = import.meta.glob("./**/!(*.*.*)*.*s");
 let t: TestConvex<typeof schema>;
@@ -65,7 +67,8 @@ describe("getCheckoutPrefill", () => {
   test("admin recebe os dados; sem ids do provedor", async () => {
     const s = await seed("org-pf-a");
     const res = await prefill(s.admin.userId, s.organizationId);
-    expect(res).toEqual({ billingName: "Acme Ltda", billingEmail: "financeiro@acme.com.br", document: "11222333000181" });
+    expect(res).toEqual({ billingName: "Acme Ltda", billingEmail: "financeiro@acme.com.br", document: "11222333000181", billingPhone: null, billingAddress: null });
+    assertMatchesReturns(res, billing.getCheckoutPrefill);
     expect(JSON.stringify(res)).not.toMatch(/cus_segredo|sub_segredo/);
   });
 
@@ -92,10 +95,36 @@ describe("getCheckoutPrefill", () => {
     expect(await prefill(s.admin.userId, s.organizationId)).toBeNull();
   });
 
+  test("T3: celular e endereço salvos voltam (sem o código IBGE); só eles já bastam; agente e outra org seguem null", async () => {
+    const s = await seed("org-pf-f", false);
+    const other = await seed("org-pf-f2");
+    await t.run((ctx) =>
+      ctx.db.insert("orgSubscriptions", {
+        organizationId: s.organizationId,
+        billingPhone: "11900000000",
+        billingAddress: { postalCode: "01001000", street: "Rua Falsa", province: "Centro", city: "São Paulo", state: "SP", cityCode: "3550308" },
+        createdAt: NOW,
+        updatedAt: NOW,
+      })
+    );
+    const res = await prefill(s.admin.userId, s.organizationId);
+    expect(res).toEqual({
+      billingName: null,
+      billingEmail: null,
+      document: null,
+      billingPhone: "11900000000",
+      billingAddress: { postalCode: "01001000", street: "Rua Falsa", addressNumber: null, complement: null, province: "Centro", city: "São Paulo", state: "SP" },
+    });
+    assertMatchesReturns(res, billing.getCheckoutPrefill);
+    expect(JSON.stringify(res)).not.toContain("3550308");
+    expect(await prefill(s.agent.userId, s.organizationId)).toBeNull();
+    expect(await prefill(other.admin.userId, s.organizationId)).toBeNull();
+  });
+
   test("dado parcial: o que existe vem, o resto null", async () => {
     const s = await seed("org-pf-e", false);
     await t.run((ctx) => ctx.db.insert("orgSubscriptions", { organizationId: s.organizationId, billingEmail: "so-email@acme.com.br", createdAt: NOW, updatedAt: NOW }));
-    expect(await prefill(s.admin.userId, s.organizationId)).toEqual({ billingName: null, billingEmail: "so-email@acme.com.br", document: null });
+    expect(await prefill(s.admin.userId, s.organizationId)).toEqual({ billingName: null, billingEmail: "so-email@acme.com.br", document: null, billingPhone: null, billingAddress: null });
   });
 });
 

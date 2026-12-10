@@ -16,6 +16,7 @@ import { BridgeGroupsPanel } from "@/components/settings/BridgeGroupsPanel";
 import { ChannelTranscriptionToggle } from "./ChannelTranscriptionToggle";
 import type { ChannelConfig } from "./types";
 import { BridgeHistoryPanel } from "./BridgeHistoryPanel";
+import { ChannelOwnersControl } from "./ChannelOwnersControl";
 import { BridgeAiMutedNotice } from "@/components/settings/ai/BridgeAiCard";
 import { usePermissions } from "@/hooks/usePermissions";
 
@@ -177,6 +178,13 @@ export function ChannelCard({
           <BridgeAiMutedNotice organizationId={organizationId} status={aiStatus} canManage={can("settings", "manage")} />
         </div>
       )}
+
+      <ChannelOwnersControl
+        organizationId={organizationId}
+        channelConfigId={config._id}
+        channelName={config.displayName}
+        ownerMemberIds={config.ownerMemberIds}
+      />
 
       <div className="mt-3">
         <ChannelTranscriptionToggle

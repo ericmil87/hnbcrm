@@ -9,7 +9,8 @@ import type { Doc, Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
 import { computeDayAvailability, MAX_BLOCK_MIN, usableIntervals } from "./schedAvailability";
 import { hasPermission, resolvePermissions, type Permissions, type Role } from "./permissions";
-import { type AgendaReader, canSeeAppointment, memberResourcesOf, personResourceIdsOf, readInternalEventsOfMembers } from "./schedRead";
+import { type AgendaReader, appointmentVisibility, memberResourcesOf, personResourceIdsOf, readInternalEventsOfMembers } from "./schedRead";
+import { canSeeConversationId } from "./memberScopeDb";
 import { SUGGESTION_TTL_MS } from "./schedInterpretPure";
 import { ACTIVE_STATUSES } from "./schedStatus";
 import { assertValidTimezone, dayBounds, isValidLocalDate, type LocalDate } from "./schedTime";
@@ -134,11 +135,14 @@ export async function readAgendaDay(ctx: QueryCtx, organizationId: Id<"organizat
     const all = [...crossing, ...rows];
     const own = await ownResourceIds(ctx, reader);
     const page = all.slice(0, DAY_APPOINTMENTS_CAP);
-    const appointments = page.filter((a) => canSeeAppointment(reader, a, own)).map(toAppointmentRow);
+    // Carteira: com escopo restrito a visibilidade inclui a carteira (lê lead/conversa/contato, com memória).
+    const sees = appointmentVisibility(ctx, reader, own);
+    const seen = await Promise.all(page.map(sees));
+    const appointments = page.filter((_, i) => seen[i]).map(toAppointmentRow);
     const busy = reader.seesAll
       ? []
       : page
-          .filter((a) => !canSeeAppointment(reader, a, own) && ACTIVE.has(a.status))
+          .filter((a, i) => !seen[i] && ACTIVE.has(a.status))
           .map((a) => ({ resourceIds: a.resources.filter((r) => r.allocated).map((r) => r.resourceId), start: a.blockStart, end: a.blockEnd }))
           .filter((b) => b.resourceIds.length > 0);
     const exceptions = exceptionRows.map((e) => redactException(reader, e));
@@ -191,7 +195,7 @@ export async function readAgendaPending(
     const VISIBLE_READ_CAP = limits?.readCap ?? DEFAULT_VISIBLE_READ_CAP;
     const now = Math.floor(nowArg / HOUR_MS) * HOUR_MS;
     const own = await ownResourceIds(ctx, reader);
-    const visible = (a: Doc<"schedAppointments">) => canSeeAppointment(reader, a, own);
+    const visible = appointmentVisibility(ctx, reader, own);
     // `view_all`+ aceita tudo: lê só `limit + 1`; `view_own` lê até VISIBLE_READ_CAP.
     const readCap = reader.seesAll ? PENDING_CAP + 1 : VISIBLE_READ_CAP;
 
@@ -234,7 +238,7 @@ export async function readAgendaPending(
           .query("schedAppointments")
           .withIndex("by_organization_and_status_and_start", (q) => q.eq("organizationId", organizationId).eq("status", status).lt("startTime", now))
           .order("desc"),
-        (a) => a.endTime <= now && visible(a),
+        async (a) => a.endTime <= now && (await visible(a)),
         PENDING_CAP,
         // `view_all`: poucos em andamento ficam de fora do filtro; folga para eles.
         reader.seesAll ? PENDING_CAP + 20 : VISIBLE_READ_CAP
@@ -255,14 +259,21 @@ export async function readAgendaPending(
       createdAt: number;
     }> = [];
     let suggestionsCapped = false;
-    if (reader.seesAll) {
+    // Carteira: o restrito com `agenda` ≥ `view_all` continua recebendo as sugestões, só as de conversa
+    // da carteira (filtro sobre as 100 mais recentes; `capped` já sinaliza quando a janela bate o teto).
+    const scope = reader.scope && !reader.scope.all ? reader.scope : null;
+    if (reader.seesAll || (scope && hasPermission(reader.permissions, "agenda", "view_all"))) {
       const recent = await ctx.db
         .query("schedInterpretations")
         .withIndex("by_organization_and_status_and_created", (q) => q.eq("organizationId", organizationId).eq("status", "open"))
         .order("desc")
         .take(100);
       // Aberta e ainda dentro das 48 h (a validade é lida aqui: não há job que a feche; `now` já vem arredondado à hora).
-      const matching = recent.filter((i) => i.status === "open" && i.decision === "proposed" && now - i.createdAt < SUGGESTION_TTL_MS);
+      let matching = recent.filter((i) => i.status === "open" && i.decision === "proposed" && now - i.createdAt < SUGGESTION_TTL_MS);
+      if (scope) {
+        const verdicts = await Promise.all(matching.map((i) => canSeeConversationId(ctx, scope, i.conversationId)));
+        matching = matching.filter((_, k) => verdicts[k]);
+      }
       suggestionsCapped = matching.length > PENDING_CAP || recent.length >= 100;
       suggestions = matching.slice(0, PENDING_CAP).map((i) => ({
         _id: i._id,
@@ -325,7 +336,7 @@ export async function readTodayAppointments(
   }
   const lo = fromTime !== undefined && Number.isFinite(fromTime) ? Math.max(bounds.start, fromTime - MAX_BLOCK_MIN * MINUTE_MS) : bounds.start;
   const own = await ownResourceIds(ctx, reader);
-  const visible = (a: Doc<"schedAppointments">) => canSeeAppointment(reader, a, own);
+  const visible = appointmentVisibility(ctx, reader, own);
   const readCap = reader.seesAll ? TODAY_PER_STATUS_CAP + 1 : VISIBLE_READ_CAP;
   const found: Doc<"schedAppointments">[] = [];
   let capped = false;
@@ -351,7 +362,7 @@ export async function readTodayAppointments(
             q.eq("organizationId", organizationId).eq("status", status).gte("startTime", bounds.start - MAX_BLOCK_MIN * MINUTE_MS).lt("startTime", bounds.start)
           )
           .order("desc"),
-        (a) => a.endTime > bounds.start && visible(a),
+        async (a) => a.endTime > bounds.start && (await visible(a)),
         TODAY_CROSSING_PER_STATUS_CAP,
         reader.seesAll ? TODAY_CROSSING_PER_STATUS_CAP + 1 : VISIBLE_READ_CAP
       );

@@ -5,6 +5,8 @@
 import { isValidCpfCnpj, onlyDigits } from "../../convex/lib/brDocument";
 import { hasEmailShape, normalizeEmail } from "../../convex/lib/emailAddress";
 import { priceCheckout, CHECKOUT_PLANS, type CheckoutCycle, type CheckoutPlan } from "../../convex/lib/checkoutPricing";
+import { phoneDigits, formatBrPhone } from "./billingPhone";
+import { addressFromPrefill, isEmptyAddress, toBillingAddressArgs, type AddressFields, type PrefillAddress } from "./billingAddress";
 import { ANNUAL_MONTHS_CHARGED } from "../../convex/lib/plans";
 import type { PriceLock } from "../../convex/lib/billingMath";
 
@@ -18,7 +20,21 @@ export interface CheckoutForm {
   billingName: string;
   document: string;
   billingEmail: string;
+  /** Forma de pagamento (só com o modal do cartão ativo; ausente = cartão quando disponível). */
+  method?: CheckoutMethod;
+  /** Aceite do mensal por fatura ("Vou pagar a fatura todo mês"). */
+  manualPaymentAck?: boolean;
+  /** Canais extras escolhidos no stepper (só com o stepper ligado; o servidor valida contra o plano). */
+  extraChannels?: number;
+  /** A pessoa mexeu no stepper (Assinar: só então trocar de plano preserva o total de canais). */
+  extraTouched?: boolean;
+  /** Celular (WhatsApp) dos dados de cobrança (máscara BR; obrigatório no cartão quando o campo está ligado). */
+  phone?: string;
+  /** Endereço de cobrança (só no cartão; o servidor completa cidade, UF e código IBGE). */
+  address?: AddressFields;
 }
+
+export type CheckoutMethod = "card" | "invoice";
 
 export type CheckoutErrors = Partial<Record<"billingName" | "document" | "billingEmail" | "groupsAddon", string>>;
 
@@ -62,8 +78,8 @@ export function isCheckoutReady(form: CheckoutForm): boolean {
 }
 
 /** Dados prontos para `startCheckout` (documento só com dígitos, e-mail normalizado). */
-export function toCheckoutArgs(form: CheckoutForm) {
-  return {
+export function toCheckoutArgs(form: CheckoutForm, opts?: { cardUi?: boolean }) {
+  const base = {
     plan: form.plan,
     cycle: form.cycle,
     groupsAddon: form.plan === "essencial" && form.groupsAddon ? true : undefined,
@@ -71,6 +87,65 @@ export function toCheckoutArgs(form: CheckoutForm) {
     document: onlyDigits(form.document),
     billingEmail: normalizeEmail(form.billingEmail),
   };
+  // Canais extras (número de EXTRAS) e celular do tomador (obrigatório no cartão; o servidor valida).
+  const withChannels = (form.extraChannels ?? 0) > 0 ? { extraChannels: form.extraChannels } : {};
+  const phone = phoneDigits(form.phone ?? "");
+  const withPhone = phone ? { billingPhone: phone } : {};
+  if (!opts?.cardUi) return { ...base, ...withChannels, ...withPhone };
+  // Modal do cartão ativo: sempre manda `method`; o aceite só vai no mensal por fatura.
+  const method = effectiveMethod(form);
+  return {
+    ...base,
+    ...withChannels,
+    ...withPhone,
+    ...(method === "card" && form.address ? { billingAddress: toBillingAddressArgs(form.address) } : {}),
+    method,
+    ...(method === "invoice" && form.cycle === "monthly" ? { manualPaymentAck: form.manualPaymentAck === true } : {}),
+  };
+}
+
+/** Forma escolhida (cartão é o padrão). */
+export function effectiveMethod(form: Pick<CheckoutForm, "method">): CheckoutMethod {
+  return form.method === "invoice" ? "invoice" : "card";
+}
+
+/** Mensal por Pix/boleto pede o aceite antes de enviar (D9). */
+export function needsManualAck(form: Pick<CheckoutForm, "method" | "cycle">): boolean {
+  return effectiveMethod(form) === "invoice" && form.cycle === "monthly";
+}
+
+/** Pode enviar com o modal do cartão: no mensal por fatura, só com o aceite. */
+export function cardUiCanSubmit(form: Pick<CheckoutForm, "method" | "cycle" | "manualPaymentAck">): boolean {
+  return !needsManualAck(form) || form.manualPaymentAck === true;
+}
+
+export function submitLabel(form: Pick<CheckoutForm, "method">): string {
+  return effectiveMethod(form) === "card" ? "Pagar no cartão" : "Gerar fatura";
+}
+
+/** "2026-12-14" -> "14/12/2026" (sem passar por Date: a data já é de Brasília). */
+export function formatChargeDay(day: string | null | undefined): string | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day ?? "");
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : null;
+}
+
+/** Só a página do Asaas (https, `asaas.com` ou subdomínio) vira destino de navegação. */
+export function safeAsaasUrl(url: string | null | undefined): string | null {
+  const safe = safeHttpsUrl(url);
+  if (!safe) return null;
+  try {
+    const host = new URL(safe).hostname.toLowerCase();
+    return host === "asaas.com" || host.endsWith(".asaas.com") ? safe : null;
+  } catch {
+    return null;
+  }
+}
+
+export type CheckoutReturn = "ok" | "cancelado" | "expirado";
+
+/** `?checkout=` -> valor conhecido; qualquer outro vira `null`. */
+export function parseCheckoutReturn(raw: string | null | undefined): CheckoutReturn | null {
+  return raw === "ok" || raw === "cancelado" || raw === "expirado" ? raw : null;
 }
 
 export interface CheckoutSummary {
@@ -161,6 +236,10 @@ export interface CheckoutPrefill {
   billingName: string | null;
   billingEmail: string | null;
   document: string | null;
+  /** Celular salvo (só dígitos). */
+  billingPhone?: string | null;
+  /** Endereço de cobrança salvo. */
+  billingAddress?: PrefillAddress | null;
 }
 
 /** Pré-preenche só os campos vazios (o que o usuário já digitou fica); documento com máscara. */
@@ -171,6 +250,8 @@ export function applyPrefill(form: CheckoutForm, prefill: CheckoutPrefill | null
     billingName: form.billingName.trim() === "" ? (prefill.billingName ?? form.billingName) : form.billingName,
     document: onlyDigits(form.document) === "" && prefill.document ? formatCpfCnpj(prefill.document) : form.document,
     billingEmail: form.billingEmail.trim() === "" ? (prefill.billingEmail ?? form.billingEmail) : form.billingEmail,
+    phone: (form.phone ?? "").trim() === "" && prefill.billingPhone ? formatBrPhone(prefill.billingPhone) : form.phone,
+    address: isEmptyAddress(form.address) && prefill.billingAddress ? addressFromPrefill(prefill.billingAddress) : form.address,
   };
 }
 
@@ -249,8 +330,11 @@ export interface SubscriptionLike {
 /** Aviso do estado do pagamento da assinatura (ou `null` quando está tudo certo). */
 export function paymentNotice(
   sub: SubscriptionLike | null | undefined,
+  mode?: string,
 ): { tone: "warning" | "error"; text: string } | null {
   if (!sub) return null;
+  // Assinatura encerrada: não há 1ª fatura a aguardar nem fatura em atraso a pagar.
+  if (mode === "canceled") return null;
   if (sub.paymentStatus === "pending") {
     return {
       tone: "warning",

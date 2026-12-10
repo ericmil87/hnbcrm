@@ -11,6 +11,7 @@ import { query } from "./_generated/server";
 import { Doc, Id } from "./_generated/dataModel";
 import { requirePermission } from "./lib/auth";
 import { getModules } from "./lib/orgModules";
+import { loadMemberScope } from "./lib/memberScopeDb";
 import { localToEpoch } from "./lib/agentSchedule";
 import { safeTimezone } from "./lib/promptDateTime";
 import { addDays, computeCentralDashboard, daysBetween } from "./lib/centralDashboard";
@@ -122,9 +123,12 @@ export const getCentralDashboard = query({
   // null = módulo `central` desligado.
   returns: v.union(v.null(), dashboardValidator),
   handler: async (ctx, args) => {
-    await requirePermission(ctx, args.organizationId, "reports", "view");
+    const me = await requirePermission(ctx, args.organizationId, "reports", "view");
     const org = await ctx.db.get(args.organizationId);
     if (!org) return null;
+    // Carteira por responsável: a Central é painel de gestão; o membro restrito recebe o mesmo
+    // `null` de "módulo desligado" (os números da org inteira vazariam o volume dos colegas).
+    if (!(await loadMemberScope(ctx, me, org)).all) return null;
     const modules = await getModules(ctx, args.organizationId);
     if (!modules.central) return null;
 

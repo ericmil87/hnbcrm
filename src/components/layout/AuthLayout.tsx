@@ -3,6 +3,7 @@ import {
   Navigate,
   Outlet,
   ScrollRestoration,
+  Link,
   useLocation,
   useNavigate,
   useNavigationType,
@@ -17,7 +18,9 @@ import { Spinner } from "../ui/Spinner";
 import { Modal } from "../ui/Modal";
 import { Card } from "../ui/Card";
 import { Badge } from "../ui/Badge";
-import { Building2, LogOut, Plus } from "lucide-react";
+import { Building2, LogOut, Plus, Settings2 } from "lucide-react";
+import { wizardGate } from "@/lib/onboardingGate";
+import { ONBOARDING_ROUTE } from "@/lib/routes";
 import { toast } from "sonner";
 import { useOrgNews } from "@/hooks/useOrgNews";
 import { useUiTheme } from "@/hooks/useUiTheme";
@@ -439,9 +442,8 @@ function AuthLayoutContent() {
     return <FullScreenSpinner />;
   }
 
-  if (
-    shouldShowWizard(onboardingProgress, currentMember.role)
-  ) {
+  const gate = wizardGate(shouldShowWizard(onboardingProgress, currentMember.role), location.pathname);
+  if (gate === "fullscreen") {
     // Tela cheia no lugar do AppShell. "Continuar depois" (`deferWizard`) e "Ir para o Painel"
     // (`completeWizard`) gravam no servidor e `shouldShowWizard` passa a falso, então
     // recarregar a página não reabre o assistente (`computeShouldShowWizard` respeita `wizardDeferredAt`).
@@ -476,6 +478,16 @@ function AuthLayoutContent() {
         setTheme={setTheme}
       >
         {/* resetKey: navegar para outra tela sai do "Algo deu errado" sem F5 */}
+        {gate === "banner" && (
+          <Link
+            to={ONBOARDING_ROUTE}
+            className="mb-3 flex min-h-11 items-center gap-2 rounded-card border border-brand-500/30 bg-brand-500/10 px-3 text-sm text-text-primary transition-colors hover:bg-brand-500/15 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
+          >
+            <Settings2 size={16} className="shrink-0 text-brand-500" aria-hidden="true" />
+            <span className="min-w-0 flex-1">Configuração inicial pendente</span>
+            <span className="shrink-0 font-medium text-brand-600">Continuar</span>
+          </Link>
+        )}
         <ErrorBoundary resetKey={location.pathname}>
           {deepLinkPending ? (
             // Segura a tela até saber a org do item: sem isso a conversa/tarefa

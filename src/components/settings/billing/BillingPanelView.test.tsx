@@ -108,6 +108,44 @@ describe("BillingPanelView", () => {
     expect(screen.queryByText("Uso do mês")).toBeNull();
   });
 
+  it("plano atual mostra a composição de canais e o total mensal", () => {
+    renderView({ entitlements: ent({ planId: "profissional", pricing: { listMonthlyBrl: 734, priceLock: null } as Entitlements["pricing"] }), channelUsage: { channels: { active: 2, limit: 5, truncated: false }, aiGroups: { used: 0, limit: 10, truncated: false } } });
+    expect(screen.getByText("5 canais (3 incluídos + 2 extras)")).toBeTruthy();
+    expect(screen.getByText(/Total: R\$\s*734,00 por mês/)).toBeTruthy();
+    expect(screen.queryByText(/Tabela:/)).toBeNull();
+    expect(screen.queryByText(/Grupos com IA: /)).toBeNull();
+  });
+
+  it("Essencial: Grupos com IA contratado ou não", () => {
+    const usage = (groups: number): ChannelAndGroupUsage => ({ channels: { active: 1, limit: 1, truncated: false }, aiGroups: { used: 0, limit: groups, truncated: false } });
+    const { unmount } = renderView({ entitlements: ent({ planId: "essencial", planLabel: "Essencial" }), channelUsage: usage(0) });
+    expect(screen.getByText("Grupos com IA: não contratado")).toBeTruthy();
+    unmount();
+    renderView({ entitlements: ent({ planId: "essencial", planLabel: "Essencial" }), channelUsage: usage(5) });
+    expect(screen.getByText("Grupos com IA: contratado")).toBeTruthy();
+  });
+
+  it("assinatura encerrada: sem tabela, composição nem medidores do plano antigo", () => {
+    renderView({ entitlements: ent({ mode: "canceled", pricing: { listMonthlyBrl: 734, priceLock: null } as Entitlements["pricing"] }) });
+    expect(screen.getByText("Assinatura encerrada")).toBeTruthy();
+    expect(screen.queryByText(/Total: R\$/)).toBeNull();
+    expect(screen.queryByText(/canais \(/)).toBeNull();
+    expect(screen.queryByText("Uso do mês")).toBeNull();
+  });
+
+  it("modo leitura: sem medidores nem limites do plano", () => {
+    renderView({ entitlements: ent({ mode: "read_only", readOnly: true }) });
+    expect(screen.queryByText("Uso do mês")).toBeNull();
+    expect(screen.queryByRole("meter")).toBeNull();
+  });
+
+  it("limite 0: sem barra nem porcentagem, 'Não incluído no plano'", () => {
+    renderView({ channelUsage: { channels: { active: 1, limit: 1, truncated: false }, aiGroups: { used: 0, limit: 0, truncated: false } } });
+    expect(screen.getByText("Não incluído no plano")).toBeTruthy();
+    expect(screen.getByText(/Contrate o add-on Grupos com IA/)).toBeTruthy();
+    expect(screen.queryByRole("meter", { name: /Grupos com IA/ })).toBeNull();
+  });
+
   it("plano ativo: medidores, estimativa, creditos e historico vazio", () => {
     renderView({});
     expect(screen.getByText("Profissional")).toBeTruthy();
@@ -132,6 +170,19 @@ describe("BillingPanelView", () => {
     });
     expect(screen.getByText("Faltam 12 dias do teste grátis.")).toBeTruthy();
     expect(screen.getByText("Durante o teste grátis não há fatura.")).toBeTruthy();
+  });
+
+  it("teste com cartão mostra trialEndsAt, não a carência", () => {
+    renderView({
+      entitlements: ent({ mode: "trial", trialEndsAt: NOW + 4 * DAY, cardGraceUntil: NOW + 7 * DAY - 1000 }),
+      summary: { ...summary, mode: "trial", estimate: null },
+    });
+    expect(screen.getByText("Faltam 4 dias do teste grátis.")).toBeTruthy();
+  });
+
+  it("slot do banner do checkout aparece acima do plano", () => {
+    renderView({ banner: <div>retorno do checkout</div> });
+    expect(screen.getByText("retorno do checkout")).toBeTruthy();
   });
 
   it("past_due e read_only mostram aviso", () => {

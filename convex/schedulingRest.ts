@@ -16,7 +16,7 @@ import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from
 import { assertModule } from "./lib/orgModules";
 import { type Permissions } from "./lib/permissions";
 import { redactService } from "./lib/schedAgendaReads";
-import { type AgendaReader, restAgendaReader } from "./lib/schedRead";
+import { type AgendaReader, restAgendaReader, withMemberScope } from "./lib/schedRead";
 import { type SchedActor, throwSchedRules } from "./lib/schedBookingOps";
 import { clearResourceDayExceptionCore, resolveConflictCore, setResourceDayExceptionCore } from "./lib/schedExceptionOps";
 import { addLocalDays, diffLocalDays, isValidLocalDate } from "./lib/schedTime";
@@ -58,7 +58,9 @@ async function enterRead(ctx: QueryCtx, args: KeyArgs, min: "view_own" | "view_a
   const reader = await restAgendaReader(ctx, { ...args, permissions: args.permissions as Permissions | undefined }, min);
   if (!reader) throw new Error(PERMISSION_DENIED);
   await assertModule(ctx, args.organizationId, "scheduling");
-  return reader;
+  // Carteira por responsável (como `readerIfOn` de `scheduling.ts`): o membro restrito da chave nunca pega o
+  // ramo `view_all`; o que não é dele nem da carteira dele sai como inexistente/ocupação anônima.
+  return await withMemberScope(ctx, reader);
 }
 
 async function enterWrite(

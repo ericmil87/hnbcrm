@@ -11,7 +11,7 @@ import { BrandLogo } from "@/components/ui/BrandLogo";
 import { PublicThemeButton } from "@/components/landing/PublicThemeButton";
 import { HomeLogoLink } from "@/components/landing/HomeLogoLink";
 
-const EFFECTIVE_DATE = "10 de novembro de 2026";
+const EFFECTIVE_DATE = "8 de dezembro de 2026";
 
 const brl = (v: number) => formatMoney(v, "BRL", { fractionDigits: 0 });
 
@@ -355,10 +355,12 @@ export function TermsPage() {
               <p>
                 <span className="text-text-primary font-medium">Teste gratuito.</span> Quem cria uma
                 organização recebe {TRIAL.days} dias do plano {PLANS[TRIAL.plan].label}, com{" "}
-                {formatCount(TRIAL.aiAttendances)} atendimentos IA, sem informar cartão e sem cobrança
-                automática ao fim. É permitido um teste por pessoa; criar contas para obter novos testes é
-                abuso e pode levar ao encerramento. Ao fim do teste, a conta passa a só leitura (cláusula 8)
-                até a contratação de um plano.
+                {formatCount(TRIAL.aiAttendances)} atendimentos IA, sem precisar informar cartão. Se
+                você não cadastrar um cartão, não há cobrança ao fim do teste. Se você cadastrar
+                um cartão ou pagar uma fatura durante o teste, a cobrança é feita na hora e o plano pago
+                começa nesse momento (cláusula 8.3). É permitido um teste por pessoa; criar contas para obter novos testes é
+                abuso e pode levar ao encerramento. Sem cartão cadastrado, ao fim do teste a conta passa a só
+                leitura (cláusula 8) até a contratação de um plano.
               </p>
               <p id="reajuste">
                 <span className="text-text-primary font-medium">Preço e reajuste.</span> Os preços são em
@@ -378,19 +380,39 @@ export function TermsPage() {
               </p>
             </LegalSection>
 
-            <LegalSection id="inadimplencia" title="8. Pagamento, atraso e modo só leitura">
-              <p>
-                O pagamento é feito por meio de cobrança enviada por e-mail (Pix, boleto ou cartão), e
-                emitimos nota fiscal a cada pagamento. Em caso de atraso, avisamos por e-mail. Se o atraso
-                passar de 7 dias, a conta{" "}
+            <LegalSection id="inadimplencia" title="8. Pagamento, renovação automática, atraso e modo só leitura">
+              <p id="formas-de-pagamento">
+                <span className="text-text-primary font-medium">8.1 Formas de pagamento.</span> Você pode pagar por cartão de crédito, com renovação automática, ou por fatura (Pix ou boleto), e emitimos nota fiscal a cada pagamento. O pagamento é processado pelo Asaas, nosso provedor de pagamentos.
+              </p>
+              <p id="cartao-renovacao">
+                <span className="text-text-primary font-medium">8.2 Cartão de crédito: renovação automática.</span> Se você escolher o cartão, a assinatura é renovada automaticamente, todo mês ou todo ano, conforme o ciclo que você escolheu. A cada renovação cobramos o valor do plano vigente no mesmo cartão, até você cancelar. Antes de confirmar, você vê o valor, o ciclo e a data da cobrança no app ou na página segura do Asaas. Ao confirmar o cadastro do cartão, você autoriza essas cobranças recorrentes. Os dados do cartão são digitados na página segura do Asaas (cláusula 8.4).
+              </p>
+              <p id="cartao-teste">
+                <span className="text-text-primary font-medium">8.3 Cartão cadastrado durante o teste gratuito.</span> Se você cadastrar o cartão ou pagar uma fatura durante o teste, a cobrança é feita na hora, no valor do plano escolhido. Confirmado o pagamento, o teste termina e o plano pago começa naquele momento, com um novo ciclo contado a partir dessa data. Quem quiser desistir pode usar o cancelamento ou o reembolso de 7 dias do primeiro pagamento (cláusula 10). Quem não cadastrar pagamento mantém o teste até o fim, quando a conta passa a só leitura (cláusula 7).
+              </p>
+              <p id="dados-do-cartao">
+                <span className="text-text-primary font-medium">8.4 Dados do cartão.</span> Os dados do cartão são informados na página segura do Asaas. O HNBCRM não recebe nem armazena número, validade ou código de segurança do cartão. Guardamos apenas a bandeira e os quatro últimos dígitos, para você reconhecer o cartão, e o resultado das cobranças.
+              </p>
+              <p id="pix-boleto">
+                <span className="text-text-primary font-medium">8.5 Pix e boleto.</span> A fatura (Pix ou boleto) continua disponível. No plano anual, é uma opção normal. No plano mensal, exige que você aceite pagar a fatura todo mês. Pagando por fatura, você recebe uma a cada ciclo e precisa pagar cada uma. Não há renovação automática nem débito sem a sua ação.
+              </p>
+              <p id="atraso">
+                <span className="text-text-primary font-medium">8.6 Cobrança recusada e atraso.</span> Se o banco recusar a cobrança no cartão,
+                avisamos por e-mail e o Asaas pode tentar de novo nos dias seguintes. Para quem já é
+                pagante, a conta continua funcionando enquanto você regulariza (por exemplo, informando
+                outro cartão). No teste, se a cobrança no cartão for recusada, o plano pago não começa e o
+                teste segue até o seu fim normal. Se o atraso de uma
+                fatura ou cobrança de quem já pagou algum ciclo passar de 7 dias, a conta{" "}
                 <span className="text-text-primary font-medium">poderá ser colocada em modo só leitura</span>
                 , por decisão nossa, caso a caso: a equipe continua vendo tudo e exportando os dados, mas a
                 IA e o envio de mensagens e campanhas ficam pausados. As mensagens que chegarem continuam
                 sendo gravadas. Pagando o valor em aberto, o acesso volta.
               </p>
-              <p>
-                Nunca apagamos dados por atraso de pagamento. Em caso de multa e juros por atraso, valem os
-                limites da lei.
+              <p id="avisos-cobranca">
+                <span className="text-text-primary font-medium">8.7 Avisos por e-mail.</span> Enviamos aos administradores da organização dois tipos de e-mail sobre cobrança. Avisos que protegem a conta, como cartão recusado, fatura vencida, modo só leitura, cancelamento e reembolso, não podem ser desativados. Avisos de conveniência, como o recibo de pagamento e os demais avisos de cobrança, podem ser desativados em Configurações › Notificações ou por um link no próprio e-mail.
+              </p>
+              <p id="dados-e-multa">
+                <span className="text-text-primary font-medium">8.8 Dados e multa.</span> Nunca apagamos dados por atraso de pagamento. Em caso de multa e juros por atraso, valem os limites da lei.
               </p>
             </LegalSection>
 
@@ -406,17 +428,36 @@ export function TermsPage() {
             <LegalSection id="cancelamento" title="10. Troca de plano, cancelamento e reembolso">
               <p id="troca-de-plano">
                 <span className="text-text-primary font-medium">Troca de plano.</span> Você troca de plano
-                pelo painel "Uso e fatura". No upgrade, cobramos hoje o valor cheio do novo plano e um novo
-                ciclo começa hoje, sem crédito proporcional dos dias restantes do ciclo atual; o plano muda
-                quando o pagamento for confirmado. No downgrade, a troca vale a partir da próxima renovação
-                e, até lá, você continua no plano atual. Dá para desfazer um downgrade agendado antes da
-                data.
+                pelo painel "Uso e fatura". No upgrade, cobramos hoje só a diferença proporcional aos dias
+                restantes do ciclo, no mesmo meio de pagamento (cartão ou fatura). A data da sua cobrança
+                não muda, e o valor novo vale a partir da próxima cobrança. O plano muda quando o
+                pagamento da diferença for confirmado. Se a diferença for menor que R$ 5,00, não há
+                cobrança imediata: o plano novo vale já e o valor novo é cobrado a partir da próxima
+                renovação. No downgrade e na redução de canais, a troca vale a partir do próximo ciclo,
+                sem devolução, e até lá você continua com o plano atual. Dá para desfazer um downgrade
+                agendado antes da data. Os canais extras (R$ 79 por mês cada) e o adicional Grupos com IA
+                do plano Essencial (R$ 99 por mês) seguem a mesma regra: aumentar no meio do ciclo cobra a
+                diferença proporcional, e diminuir vale no próximo ciclo.
+              </p>
+              <p id="trocar-cartao">
+                <span className="text-text-primary font-medium">Trocar o cartão ou a forma de pagamento.</span> Você pode trocar o cartão, ou passar
+                de fatura (Pix ou boleto) para cartão automático, pelo painel "Uso e fatura". Você informa
+                o novo cartão na página segura do Asaas, e a cobrança anterior só é encerrada depois que
+                a nova for confirmada. Para voltar do cartão para a fatura, fale com a gente em{" "}
+                <a
+                  href={`mailto:${LEGAL_ENTITY.email}`}
+                  className="text-brand-400 hover:text-brand-300 transition-colors"
+                >
+                  {LEGAL_ENTITY.email}
+                </a>
+                .
               </p>
               <p>
                 <span className="text-text-primary font-medium">Cancelamento.</span> Você pode cancelar a
-                qualquer momento pelo painel "Uso e fatura", sem multa e sem fidelidade. A assinatura não é
-                renovada e o acesso vale até o fim do período já pago; depois a conta passa para modo
-                leitura, com a exportação dos dados liberada. Antes do fim do período você pode reativar a
+                qualquer momento em Configurações › Uso e fatura, sem multa e sem fidelidade. Cancelar
+                encerra a renovação automática: não haverá novas cobranças no cartão. O acesso vale até o
+                fim do período já pago; depois a conta passa para modo leitura, com a exportação dos dados
+                liberada. Antes do fim do período você pode reativar a
                 assinatura, sem cobrança no ato. Se preferir, também atendemos pedidos de cancelamento por
                 e-mail, em{" "}
                 <a
@@ -433,13 +474,17 @@ export function TermsPage() {
                 clientes, devolvemos o valor integral do primeiro pagamento se você pedir em até 7 dias
                 corridos depois dele, sem precisar explicar o motivo. Pelo painel, quando houver um único
                 pagamento, o reembolso é automático, pelo mesmo meio de pagamento, e a conta passa para
-                modo leitura. Nos demais casos (por exemplo, depois de uma troca de plano), fale com a
+                modo leitura. No cartão, o estorno é feito pelo mesmo cartão e pode levar até 10 dias
+                úteis para aparecer na fatura, conforme o prazo do emissor. Nos demais casos (por exemplo, depois de uma troca de plano), fale com a
                 gente e devolvemos o primeiro pagamento. As renovações não são reembolsáveis, salvo
                 exigência legal. Ficam
                 fora dessa garantia serviços de implantação já executados a seu pedido, atendimentos extras
                 já consumidos e taxas de terceiros (Meta, provedor de IA). O serviço é contratado para uso
                 profissional; essa garantia é uma liberalidade nossa e, quando o Código de Defesa do
                 Consumidor se aplicar ao seu caso, nada aqui reduz os direitos que ele garante.
+              </p>
+              <p id="avisos-renovacao">
+                <span className="text-text-primary font-medium">Avisos sobre renovação.</span> Quando disponível, avisamos por e-mail antes da renovação; esse aviso é uma cortesia e não é condição da cobrança. Ele pode ser desativado (cláusula 8.7), e a falta dele não impede a cobrança nem muda a data de renovação, que é a que você viu ao contratar.
               </p>
             </LegalSection>
 

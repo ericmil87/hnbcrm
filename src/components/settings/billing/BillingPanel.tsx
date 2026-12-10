@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useSearchParams } from "react-router";
 import { useMutation, useQuery } from "convex/react";
 import { toast } from "sonner";
 import { useNow } from "@/hooks/useNow";
@@ -18,7 +19,8 @@ import { InvoicesCard } from "./InvoicesCard";
 import { PlanCheckout } from "./PlanCheckout";
 import { BillingDetailsCard } from "./BillingDetailsCard";
 import { SubscriptionManagement } from "./SubscriptionManagement";
-import { firstPaidAmountBrl } from "@/lib/subscriptionManagement";
+import { awaitingCardPayment, firstPaidAmountBrl, methodChangeInFlight } from "@/lib/subscriptionManagement";
+import { PendingCheckoutBanner } from "./PendingCheckoutBanner";
 import { BillingPanelView } from "./BillingPanelView";
 import type { OverageCardViewProps } from "./OverageCard";
 import type { UsageSummary } from "./billingTypes";
@@ -113,6 +115,19 @@ export function BillingPanel({ organizationId }: { organizationId: Id<"organizat
   const nowRaw = useNow(true, 15 * 60_000);
   const now = roundNow(nowRaw);
   const month = monthKeyUtc(now);
+  const [retryToken, setRetryToken] = useState(0);
+  const [addChannelToken, setAddChannelToken] = useState(0);
+  const [changeCardToken, setChangeCardToken] = useState(0);
+  // `?acao=adicionar-canal` (CTA da tela de números): abre o modal de trocar plano no passo de canais.
+  const [params, setParams] = useSearchParams();
+  const acao = params.get("acao");
+  useEffect(() => {
+    if (acao !== "adicionar-canal") return;
+    setAddChannelToken((n) => n + 1);
+    const next = new URLSearchParams(params);
+    next.delete("acao");
+    setParams(next, { replace: true });
+  }, [acao, params, setParams]);
 
   const entitlements = useQuery(api.billing.getMyEntitlements, canView ? { organizationId } : "skip");
   const hasPlan = entitlements != null && entitlements.mode !== "legacy";
@@ -132,6 +147,13 @@ export function BillingPanel({ organizationId }: { organizationId: Id<"organizat
       planId={entitlements.planId}
       currentCycle={entitlements.subscription?.billingCycle === "quarterly" ? null : (entitlements.subscription?.billingCycle ?? null)}
       canceling={entitlements.subscription?.cancelAt != null}
+      openRequest={retryToken}
+      addChannelRequest={addChannelToken}
+      awaitingPayment={awaitingCardPayment(entitlements.mode, entitlements.subscription)}
+      fairFlow={entitlements.subscription?.cardAvailable === true}
+      onChangeCard={() => setChangeCardToken((n) => n + 1)}
+      methodChangePending={methodChangeInFlight(entitlements.subscription, now)}
+      paymentMethod={entitlements.subscription?.paymentMethod ?? null}
       priceLock={entitlements.pricing?.priceLock ?? null}
       canManage={canManage}
       now={now}
@@ -146,6 +168,9 @@ export function BillingPanel({ organizationId }: { organizationId: Id<"organizat
       canManage={canManage}
       now={now}
       refundAmountBrl={firstPaidAmountBrl(invoices)}
+      trialEndsAt={entitlements.trialEndsAt}
+      refunded={invoices?.some((i) => i.status === "refunded") === true}
+      changeCardRequest={changeCardToken}
     />
   ) : null;
 
@@ -158,6 +183,7 @@ export function BillingPanel({ organizationId }: { organizationId: Id<"organizat
       history={history}
       now={now}
       openInvoiceUrl={openInvoiceUrl(invoices)}
+      banner={entitlements ? <PendingCheckoutBanner mode={entitlements.mode} organizationId={organizationId} sub={entitlements.subscription} now={now} onRetry={() => setRetryToken((n) => n + 1)} /> : null}
       management={management}
       billingDetails={canManage && entitlements?.subscription?.hasSubscription === true ? <BillingDetailsCard organizationId={organizationId} /> : null}
       planAction={planAction}

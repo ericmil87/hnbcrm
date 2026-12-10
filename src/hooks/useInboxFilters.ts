@@ -2,12 +2,16 @@ import { useEffect, useState } from "react";
 import { useQuery } from "convex/react";
 import { api } from "../../convex/_generated/api";
 import { Id } from "../../convex/_generated/dataModel";
+import { useChannelOwnerNames } from "@/hooks/useChannelOwnerNames";
 import { useInboxChannelAccounts } from "@/hooks/useInboxChannelAccounts";
 import { useOrgModules } from "@/hooks/useOrgModules";
+import { usePermissions } from "@/hooks/usePermissions";
 import { useSearchParamState } from "@/hooks/useSearchParamState";
 import {
   INBOX_FILTER_STORAGE_KEY,
   accountChipOptions,
+  accountFullLabel,
+  type InboxChannelAccount,
   parseStoredInboxFilter,
   sanitizeInboxFilter,
   showChannelChip,
@@ -29,6 +33,11 @@ import {
   relationParamFromFilter,
   type RelationFilter,
 } from "@/lib/contactRelationList";
+import {
+  accountOptionWithOwners,
+  seesWholeOrgRole,
+  showNoOwnedNumberEmpty,
+} from "@/lib/memberScopeUi";
 import {
   EMPTY_QUEUE_FILTER,
   queueFilterArgs,
@@ -101,7 +110,11 @@ export function useInboxFilters(organizationId: Id<"organizations">) {
   // Chips Canal e Conta (D11; valem para WhatsApp com 2+ números, sem módulo
   // Meta). Persistidos com try/catch, como o filtro acima. O valor salvo é
   // validado contra as contas atuais antes de virar arg da query.
-  const { accounts: channelAccounts, byId: accountById } = useInboxChannelAccounts(organizationId);
+  const {
+    accounts: channelAccounts,
+    byId: accountById,
+    isLoading: channelAccountsLoading,
+  } = useInboxChannelAccounts(organizationId);
   const [storedChannelFilter, setStoredChannelFilter] = useState<InboxFilterState>(() => {
     try {
       return parseStoredInboxFilter(window.localStorage.getItem(INBOX_FILTER_STORAGE_KEY));
@@ -147,6 +160,20 @@ export function useInboxFilters(organizationId: Id<"organizations">) {
   );
   const queueArgs = queueFilterArgs(queueFilter, centralModules);
   const queueFilterActive = Object.keys(queueArgs).length > 0;
+  // Carteira por responsável: quem vê tudo lê os responsáveis no filtro de conta ("Vendas · Ana");
+  // o atendente restrito sem número algum ganha um estado vazio próprio. Módulo desligado = nada muda.
+  const { role, can } = usePermissions(organizationId);
+  const memberScopeOn = centralModules.memberScope;
+  const showOwnersInFilter =
+    memberScopeOn && seesWholeOrgRole(role) && can("settings", "view") && accountChoices.length > 0;
+  const ownerNames = useChannelOwnerNames(organizationId, showOwnersInFilter, showOwnersInFilter);
+  const accountLabelFor = (a: InboxChannelAccount) =>
+    accountOptionWithOwners(accountFullLabel(a), ownerNames.get(a._id as string) ?? []);
+  const noOwnedNumber = showNoOwnedNumberEmpty({
+    moduleOn: memberScopeOn,
+    role,
+    visibleChannelCount: channelAccountsLoading ? undefined : channelAccounts.length,
+  });
   const unitById = new Map((inboxQueues?.units ?? []).map((u) => [u._id as string, u]));
   const departmentById = new Map((inboxQueues?.departments ?? []).map((d) => [d._id as string, d]));
 
@@ -208,6 +235,8 @@ export function useInboxFilters(organizationId: Id<"organizations">) {
     updateChannelFilter,
     channelChipVisible,
     accountChoices,
+    accountLabelFor,
+    noOwnedNumber,
     channelOptions,
     channelArgs,
     // Central

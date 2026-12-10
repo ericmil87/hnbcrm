@@ -16,7 +16,7 @@ import {
  *
  * - `?board=`: só leitura, na escolha do funil inicial (depois dela o usuário manda).
  * - `?lead=`: abre o painel do lead; escrito com replace (como sempre foi).
- * - `?view=&q=&owner=&temp=&priority=&unit=`: modo e filtros, sempre com replace;
+ * - `?view=&q=&owner=&temp=&priority=&unit=&numero=`: modo e filtros, sempre com replace;
  *   o valor padrão sai da URL.
  * - Último funil por org: `localStorage` (preferência pessoal, não é filtro de tela).
  */
@@ -107,6 +107,7 @@ export function useFunnelUrlState(
         temp: DEFAULT_FUNNEL_FILTERS.temp,
         priority: DEFAULT_FUNNEL_FILTERS.priority,
         unit: DEFAULT_FUNNEL_FILTERS.unit,
+        numero: DEFAULT_FUNNEL_FILTERS.numero,
       }),
     [setFilters]
   );

@@ -24,11 +24,16 @@ import { ChannelEditForm } from "./ChannelEditForm";
 import { Modal } from "@/components/ui/Modal";
 import { VOCAB } from "@/lib/vocab";
 import { ChannelCard } from "./ChannelCard";
+import { ChannelLimitCta } from "./ChannelLimitCta";
 import { BridgeQrModal } from "./BridgeQrModal";
+import { MemberScopeCard } from "@/components/settings/MemberScopeCard";
+import { canEditChannelOwners } from "@/lib/memberScopeUi";
 
 export function ChannelsPanel({ organizationId }: { organizationId: Id<"organizations"> }) {
-  const { can } = usePermissions(organizationId);
+  const { can, role } = usePermissions(organizationId);
   const canManage = can("settings", "manage");
+  // A carteira restringe o papel `agent`: mesmo com settings:manage ele não liga nem desliga.
+  const canToggleMemberScope = canEditChannelOwners(role, canManage);
 
   const [showForm, setShowForm] = useState(false);
   const [editingConfig, setEditingConfig] = useState<ChannelConfig | null>(null);
@@ -237,6 +242,7 @@ export function ChannelsPanel({ organizationId }: { organizationId: Id<"organiza
 
   return (
     <div className="space-y-6">
+      <ChannelLimitCta organizationId={organizationId} canView={can("settings", "view")} />
       {finalizing && (
         <div
           role="status"
@@ -279,6 +285,8 @@ export function ChannelsPanel({ organizationId }: { organizationId: Id<"organiza
           </Link>
         </div>
       )}
+
+      {canToggleMemberScope && <MemberScopeCard organizationId={organizationId} enabled={modules.memberScope} />}
 
       <Card>
         <div className="flex items-start justify-between gap-3 mb-4 flex-wrap">
