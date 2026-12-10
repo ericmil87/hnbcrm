@@ -208,6 +208,8 @@ export const settingsViewValidator = v.object({
   reminders: v.optional(
     v.object({
       enabled: v.boolean(),
+      ack: v.optional(v.object({ by: v.id("teamMembers"), at: v.number() })),
+      dayBefore: v.boolean(),
       dayBeforeAtMin: v.number(),
       hoursBefore: v.optional(v.number()),
       mentionService: v.boolean(),
@@ -250,6 +252,6 @@ export function toSettingsView(s: ResolvedSchedSettings, includeAutomation: bool
       ...s.customerNotices.events,
     }),
     approval: compact({ holdHours: s.approval.holdHours }),
-    reminders: compact({ ...s.reminders }),
+    reminders: compact({ ...s.reminders, ack: s.reminders.ack ? { by: s.reminders.ack.by as Id<"teamMembers">, at: s.reminders.ack.at } : undefined }),
   });
 }

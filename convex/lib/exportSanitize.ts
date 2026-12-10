@@ -32,6 +32,8 @@ export const EXCLUDED_BACKUP_TABLES: readonly string[] = [
   // Item 8: registro técnico dos avisos ao cliente (idempotência e motivo de não envio; sem texto nem telefone). O rastro
   // auditável fica em `auditLogs` e na própria mensagem; restaurar linhas não reenviaria nada, mas também não serve.
   "schedCustomerNotices",
+  // Melhorias B2 (item 9): registro técnico dos lembretes ao cliente (idempotência e motivo); mesmo critério dos avisos.
+  "schedReminders",
   "apiKeys",
   "orgSecrets",
   // Descriptor CIFRADO da mídia de grupo não baixada (carrega o `MediaKey`).

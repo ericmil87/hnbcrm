@@ -1,0 +1,489 @@
+/// <reference types="vite/client" />
+/**
+ * Agenda v2, melhorias B2 item 9: LEMBRETE ao cliente antes do horário. Passada `internalRemindersOrg` (agendada pela
+ * passada horária só para a org que ligou), envio idempotente `sendReminderCore`, janelas pelo fuso da org.
+ */
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { convexTest, type TestConvex } from "convex-test";
+import { api, internal } from "./_generated/api";
+import type { Doc } from "./_generated/dataModel";
+import schema from "./schema";
+import { identityOf, seedAgenda } from "./lib/schedTestSeed.test-helper";
+import { assertMatchesReturns } from "./lib/assertMatchesValidator.test-helper";
+import { updateSchedSettingsCore } from "./lib/schedConfigOps";
+import { buildReminderText, reminderWindows, REMINDER_REASON_LABEL, REMINDER_SKIP_REASONS } from "./lib/schedReminder";
+import * as reminders from "./schedulingReminders";
+import * as config from "./schedulingConfig";
+
+const modules = import.meta.glob("./**/!(*.*.*)*.*s");
+
+/** Sexta 12/06/2026, 10:30 em São Paulo (13:30Z). */
+const NOW = Date.UTC(2026, 5, 12, 13, 30);
+/** `h:m` em São Paulo (UTC-3) do dia `day` de junho/2026 (13 = sábado). */
+const at = (h: number, m = 0, day = 13) => Date.UTC(2026, 5, day, h + 3, m);
+
+let t: TestConvex<typeof schema>;
+const KILL = "AGENDA_REMINDERS_DISABLED";
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.setSystemTime(NOW);
+  delete process.env[KILL];
+  t = convexTest(schema, modules);
+});
+afterEach(() => {
+  delete process.env[KILL];
+  vi.useRealTimers();
+});
+
+type Rem = { enabled?: boolean; dayBefore?: boolean; dayBeforeAtMin?: number; hoursBefore?: number };
+
+async function setup(opts: { reminders?: Rem | false; tz?: string; provider?: string } = {}) {
+  const s = await seedAgenda(t);
+  const extra = await t.run(async (ctx) => {
+    const now = Date.now();
+    const org = (await ctx.db.get(s.orgId))!;
+    await ctx.db.patch(s.orgId, { settings: { ...org.settings, demoMode: true, ...(opts.tz ? { timezone: opts.tz } : {}) } });
+    const configId = await ctx.db.insert("channelConfigs", {
+      organizationId: s.orgId, channel: "whatsapp", provider: (opts.provider ?? "bridge") as "bridge", displayName: "WhatsApp Loja",
+      bridgeSessionState: "connected", status: "active", ...(opts.provider === "meta" ? { phoneNumberId: "555000111" } : {}), createdAt: now, updatedAt: now,
+    });
+    await ctx.db.patch(s.conversationId, { channelConfigId: configId, lastInboundAt: now - 3_600_000 });
+    await ctx.db.patch(s.contactId, { phone: "5511988887777", firstName: "Ana" });
+    const serviceId = await ctx.db.insert("schedServices", {
+      organizationId: s.orgId, name: "Corte", durationMin: 60, bufferBeforeMin: 0, bufferAfterMin: 0, priceCents: 9900,
+      requirements: [], sortOrder: 0, active: true, createdAt: now, updatedAt: now,
+    });
+    if (opts.reminders !== false) {
+      await ctx.db.insert("schedSettings", {
+        organizationId: s.orgId,
+        reminders: { enabled: true, ack: { by: s.admin.memberId, at: now }, ...(opts.reminders ?? {}) },
+        updatedAt: now,
+      });
+    }
+    return { configId, serviceId };
+  });
+  return { ...s, ...extra };
+}
+type S = Awaited<ReturnType<typeof setup>>;
+const admin = (s: S) => t.withIdentity(identityOf(s.admin));
+const drain = () => t.finishAllScheduledFunctions(vi.runAllTimers);
+
+/** Agendamento direto (os estados são o que o job lê; marcar/remarcar de verdade é coberto na porta). */
+const insertAppt = (s: S, startTime: number, extra: Partial<Doc<"schedAppointments">> = {}) =>
+  t.run(async (ctx) =>
+    ctx.db.insert("schedAppointments", {
+      organizationId: s.orgId, serviceId: s.serviceId, serviceName: "Corte", kind: "normal", startTime, endTime: startTime + 3_600_000,
+      blockStart: startTime, blockEnd: startTime + 3_600_000, localDate: "2026-06-13", status: "scheduled", origin: "staff",
+      contactId: s.contactId, conversationId: s.conversationId, resources: [], statusChangedAt: 1, createdAt: NOW - 3 * 86_400_000, updatedAt: 1,
+      ...extra,
+    } as never)
+  );
+
+const pass = async (s: S, now: number) => {
+  await t.mutation(internal.schedulingReminders.internalRemindersOrg, { organizationId: s.orgId, now });
+  await drain();
+};
+const rowsOf = (s: S) => t.run((ctx) => ctx.db.query("schedReminders").withIndex("by_organization_and_created", (q) => q.eq("organizationId", s.orgId)).collect());
+const reminderMessages = (s: S) =>
+  t.run(async (ctx) =>
+    (await ctx.db.query("messages").withIndex("by_conversation", (q) => q.eq("conversationId", s.conversationId)).collect()).filter(
+      (m) => (m.metadata as { schedNotice?: unknown } | undefined)?.schedNotice !== undefined
+    )
+  );
+const scheduledNames = () =>
+  t.run(async (ctx) => (await ctx.db.system.query("_scheduled_functions").collect()).map((f) => f.name));
+
+describe("véspera", () => {
+  test("10:30 de sexta, agendamento de sábado 09:00: UM lembrete, texto fixo, não conta como resposta nem acorda a IA", async () => {
+    const s = await setup();
+    const id = await insertAppt(s, at(9));
+    await pass(s, NOW);
+    const msgs = await reminderMessages(s);
+    expect(msgs).toHaveLength(1);
+    expect(msgs[0]).toMatchObject({ direction: "outbound", senderType: "human" });
+    expect(msgs[0].senderId).toBeUndefined();
+    expect(msgs[0].content).toBe("Olá, Ana! Lembrete: Corte amanhã, sábado, 13/06, às 09:00. Se precisar mudar ou cancelar, responda por aqui.");
+    expect(msgs[0].metadata).toMatchObject({ schedNotice: { event: "reminder_day_before", appointmentId: id } });
+    const rows = await rowsOf(s);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ status: "sent", kind: "day_before", appointmentId: id, channel: "WhatsApp", messageId: msgs[0]._id });
+    const conv = await t.run((ctx) => ctx.db.get(s.conversationId));
+    expect(conv?.firstResponseAt).toBeUndefined();
+    expect(conv?.aiPausedUntil).toBeUndefined();
+    expect(await t.run(async (ctx) => (await ctx.db.query("aiReplyQueue").collect()).filter((q) => q.conversationId === s.conversationId))).toHaveLength(0);
+    const audits = await t.run(async (ctx) => (await ctx.db.query("auditLogs").collect()).filter((l) => (l.metadata as { via?: string })?.via === "reminder"));
+    expect(audits).toHaveLength(1);
+    expect(JSON.stringify(audits[0])).not.toMatch(/5511988887777|Olá/);
+  });
+
+  test("antes da hora configurada (09:30) nada; a partir dela (10:00) sai; passada perdida se recupera até 6 h depois", async () => {
+    const s = await setup();
+    await insertAppt(s, at(20));
+    await pass(s, at(9, 30, 12));
+    expect(await reminderMessages(s)).toHaveLength(0);
+    await pass(s, at(14, 30, 12)); // passadas das 10h às 14h perdidas: ainda dentro das 6 h de tolerância
+    expect(await reminderMessages(s)).toHaveLength(1);
+  });
+
+  test("depois do limite (16:30 = 6 h30 depois das 10h) o lembrete da véspera não sai mais", async () => {
+    const s = await setup();
+    await insertAppt(s, at(20));
+    await pass(s, at(16, 30, 12));
+    expect(await reminderMessages(s)).toHaveLength(0);
+    expect(await rowsOf(s)).toHaveLength(0);
+  });
+
+  test("faltando menos de 3 h para o início não manda o da véspera (madrugada)", async () => {
+    const s = await setup({ reminders: { dayBeforeAtMin: 1320 } }); // 22:00
+    await insertAppt(s, at(0, 30)); // 00:30 de sábado: faltam 2h30 às 22:00
+    await pass(s, at(22, 0, 12));
+    expect(await reminderMessages(s)).toHaveLength(0);
+  });
+
+  test("marcado DEPOIS da hora do lembrete da véspera: não manda (registra o motivo)", async () => {
+    const s = await setup();
+    await insertAppt(s, at(9), { createdAt: at(10, 15, 12) });
+    await pass(s, NOW);
+    expect(await reminderMessages(s)).toHaveLength(0);
+    expect(await rowsOf(s)).toMatchObject([{ status: "skipped", reason: "booked_after_reminder_time" }]);
+  });
+
+  test("marcado ANTES da hora (09:00) para amanhã: manda; agendamento de HOJE nunca recebe o da véspera", async () => {
+    const s = await setup();
+    await insertAppt(s, at(9), { createdAt: at(9, 0, 12) });
+    await insertAppt(s, at(15, 0, 12), { localDate: "2026-06-12" });
+    await pass(s, NOW);
+    const rows = await rowsOf(s);
+    expect(rows).toHaveLength(1);
+    expect(rows[0].startTime).toBe(at(9));
+  });
+
+  test("IDEMPOTÊNCIA: job duas vezes e continuação reexecutada = um só lembrete", async () => {
+    const s = await setup();
+    await insertAppt(s, at(9));
+    await pass(s, NOW);
+    await pass(s, NOW);
+    await pass(s, at(11, 30, 12));
+    await t.mutation(internal.schedulingReminders.internalRemindersOrg, {
+      organizationId: s.orgId, now: NOW, run: { scanIndex: 0, cursor: null, overflow: [], handled: 0 },
+    });
+    await drain();
+    expect(await reminderMessages(s)).toHaveLength(1);
+    expect(await rowsOf(s)).toHaveLength(1);
+  });
+
+  test("fuso fora do Brasil: Europe/Lisbon (UTC+1 em junho) usa a hora de Lisboa", async () => {
+    const s = await setup({ tz: "Europe/Lisbon" });
+    await insertAppt(s, Date.UTC(2026, 5, 13, 8, 0)); // sábado 09:00 em Lisboa
+    await pass(s, Date.UTC(2026, 5, 12, 8, 30)); // sexta 09:30 em Lisboa: antes das 10h
+    expect(await reminderMessages(s)).toHaveLength(0);
+    await pass(s, Date.UTC(2026, 5, 12, 9, 30)); // 10:30 em Lisboa
+    const [m] = await reminderMessages(s);
+    expect(m.content).toContain("amanhã, sábado, 13/06, às 09:00");
+  });
+
+  test("janelas: dia civil local no horário de verão (America/New_York, 08/03/2026 tem 23 h)", () => {
+    const tz = "America/New_York";
+    const now = Date.UTC(2026, 2, 7, 15, 0); // sábado 10:00 EST
+    const [w] = reminderWindows({ now, tz, dayBefore: true, dayBeforeAtMin: 600, hoursBefore: undefined });
+    expect(w.to - Date.UTC(2026, 2, 8, 5, 0)).toBe(23 * 3_600_000); // domingo local: 05:00Z até 04:00Z de segunda
+  });
+});
+
+describe("N horas antes", () => {
+  test("independente da véspera: só 'horas antes' ligado; sai quando faltam <= N h e diz 'hoje'", async () => {
+    const s = await setup({ reminders: { dayBefore: false, hoursBefore: 2 } });
+    await insertAppt(s, at(15, 0, 12), { localDate: "2026-06-12", createdAt: at(8, 0, 12) });
+    await insertAppt(s, at(9)); // amanhã: a véspera está desligada
+    await pass(s, at(12, 0, 12)); // faltam 3 h
+    expect(await reminderMessages(s)).toHaveLength(0);
+    await pass(s, at(13, 30, 12)); // faltam 1 h30
+    const msgs = await reminderMessages(s);
+    expect(msgs).toHaveLength(1);
+    expect(msgs[0].content).toBe("Olá, Ana! Lembrete: Corte hoje, sexta-feira, 12/06, às 15:00. Se precisar mudar ou cancelar, responda por aqui.");
+    expect((await rowsOf(s))[0]).toMatchObject({ kind: "hours_before", status: "sent" });
+  });
+
+  test("os dois ligados mandam UM de cada tipo (duas mensagens) sem se confundir", async () => {
+    const s = await setup({ reminders: { hoursBefore: 24 } });
+    await insertAppt(s, at(9)); // véspera às 10:30 de sexta; 22 h 30 de antecedência (<= 24 h)
+    await pass(s, NOW);
+    await pass(s, NOW);
+    expect((await rowsOf(s)).map((r) => r.kind).sort()).toEqual(["day_before", "hours_before"]);
+    expect(await reminderMessages(s)).toHaveLength(2);
+  });
+
+  test("marcado já dentro do prazo (depois de início - N h) não recebe", async () => {
+    const s = await setup({ reminders: { dayBefore: false, hoursBefore: 2 } });
+    await insertAppt(s, at(15, 0, 12), { localDate: "2026-06-12", createdAt: at(13, 15, 12) });
+    await pass(s, at(13, 30, 12));
+    expect(await reminderMessages(s)).toHaveLength(0);
+    expect(await rowsOf(s)).toMatchObject([{ status: "skipped", reason: "booked_after_reminder_time" }]);
+  });
+
+  test("validação: horas fora de 2..48 e hora da véspera inválida são recusadas; null desliga", async () => {
+    const s = await setup({ reminders: false });
+    for (const bad of [1, 49]) {
+      await expect(admin(s).mutation(api.schedulingConfig.updateSettings, { organizationId: s.orgId, patch: { reminders: { hoursBefore: bad } } })).rejects.toThrow();
+    }
+    await expect(admin(s).mutation(api.schedulingConfig.updateSettings, { organizationId: s.orgId, patch: { reminders: { dayBeforeAtMin: 1440 } } })).rejects.toThrow();
+    await admin(s).mutation(api.schedulingConfig.updateSettings, { organizationId: s.orgId, patch: { reminders: { hoursBefore: 4 } } });
+    await admin(s).mutation(api.schedulingConfig.updateSettings, { organizationId: s.orgId, patch: { reminders: { hoursBefore: null } } });
+    const cfg = await admin(s).query(api.schedulingConfig.getConfig, { organizationId: s.orgId, closuresFrom: "2026-06-12" });
+    expect(cfg?.settings.reminders?.hoursBefore).toBeUndefined();
+  });
+});
+
+describe("estados que NÃO lembram", () => {
+  test.each(["cancelled", "no_show", "completed", "pending_approval", "rescheduled", "checked_in"])("%s", async (status) => {
+    const s = await setup();
+    await insertAppt(s, at(9), { status: status as never });
+    await pass(s, NOW);
+    expect(await reminderMessages(s)).toHaveLength(0);
+    expect(await rowsOf(s)).toHaveLength(0);
+  });
+
+  test("sem lugar (needsAttention) e pedido vencido não lembram", async () => {
+    const s = await setup();
+    await insertAppt(s, at(9), { needsAttention: { code: "no_resource", at: 1 } });
+    await insertAppt(s, at(10), { status: "pending_approval", needsAttention: { code: "proposal_expired", at: 1 } });
+    await pass(s, NOW);
+    expect(await reminderMessages(s)).toHaveLength(0);
+  });
+
+  test("cancelado ENTRE a varredura e o envio: o envio reconfere o estado", async () => {
+    const s = await setup();
+    const id = await insertAppt(s, at(9));
+    await t.run((ctx) => ctx.db.patch(id, { status: "cancelled" }));
+    const out = await t.mutation(internal.schedulingReminders.internalReminderItem, { organizationId: s.orgId, appointmentId: id, kind: "day_before", now: NOW });
+    expect(out).toBe("noop");
+    expect(await rowsOf(s)).toHaveLength(0);
+  });
+
+  test("remarcado depois do lembrete: o documento NOVO recebe o lembrete próprio; o antigo (rescheduled) não", async () => {
+    const s = await setup();
+    const oldId = await insertAppt(s, at(9));
+    await pass(s, NOW);
+    await t.run((ctx) => ctx.db.patch(oldId, { status: "rescheduled" }));
+    const newId = await insertAppt(s, at(11), { rescheduledFromId: oldId, createdAt: at(10, 40, 12) });
+    // O novo foi marcado depois do momento da véspera (10:00): o motivo é gravado; sem o da véspera, vale o "horas antes".
+    await pass(s, at(11, 30, 12));
+    expect((await rowsOf(s)).map((r) => [r.appointmentId, r.status, r.reason])).toEqual([
+      [oldId, "sent", undefined],
+      [newId, "skipped", "booked_after_reminder_time"],
+    ]);
+    expect(await reminderMessages(s)).toHaveLength(1);
+  });
+
+  test("remarcado para amanhã ANTES da hora da véspera: o novo recebe o seu", async () => {
+    const s = await setup();
+    const oldId = await insertAppt(s, at(9), { status: "rescheduled" });
+    const newId = await insertAppt(s, at(14), { rescheduledFromId: oldId, createdAt: at(9, 0, 12) });
+    await pass(s, NOW);
+    expect(await rowsOf(s)).toMatchObject([{ appointmentId: newId, status: "sent" }]);
+  });
+});
+
+describe("grupo", () => {
+  test("UM lembrete para o titular, citando 'N pessoas'; acompanhante sem contato: nada", async () => {
+    const s = await setup();
+    // O acompanhante (sem contato) vem PRIMEIRO na varredura: o titular continua sendo quem tem contato.
+    const guest = await insertAppt(s, at(9), { partyKey: "g1", contactId: undefined, conversationId: undefined, guestName: "Bia" });
+    const owner = await insertAppt(s, at(9), { partyKey: "g1" });
+    await pass(s, NOW);
+    const msgs = await reminderMessages(s);
+    expect(msgs).toHaveLength(1);
+    expect(msgs[0].content).toContain("Corte para 2 pessoas amanhã");
+    const rows = await rowsOf(s);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ appointmentId: owner, groupKey: "g1" });
+    expect(rows[0].appointmentId).not.toBe(guest);
+  });
+
+  test("grupo sem ninguém com contato: no_contact", async () => {
+    const s = await setup();
+    await insertAppt(s, at(9), { partyKey: "g2", contactId: undefined, conversationId: undefined });
+    await pass(s, NOW);
+    expect(await rowsOf(s)).toMatchObject([{ status: "skipped", reason: "no_contact" }]);
+  });
+});
+
+describe("elegibilidade e motivos de não envio", () => {
+  const cases: Array<[string, (s: S, ctx: Parameters<Parameters<TestConvex<typeof schema>["run"]>[0]>[0]) => Promise<unknown>]> = [
+    ["not_a_client", (s, ctx) => ctx.db.patch(s.contactId, { relation: "supplier" })],
+    ["group_conversation", (s, ctx) => ctx.db.patch(s.conversationId, { kind: "group" })],
+    ["no_conversation", (s, ctx) => ctx.db.delete(s.conversationId)],
+    ["channel_unsupported", (s, ctx) => ctx.db.patch(s.conversationId, { channel: "email" })],
+    ["opted_out", (s, ctx) => ctx.db.insert("optOuts", { organizationId: s.orgId, phone: "5511988887777", source: "manual", createdAt: Date.now() } as never)],
+    ["not_on_whatsapp", (s, ctx) => ctx.db.patch(s.contactId, { whatsappCheck: { phone: "5511988887777", status: "not_on_whatsapp", checkedAt: Date.now() } })],
+  ];
+  for (const [reason, mutate] of cases) {
+    test(reason, async () => {
+      const s = await setup();
+      await insertAppt(s, at(9));
+      await t.run((ctx) => mutate(s, ctx));
+      await pass(s, NOW);
+      expect(await rowsOf(s)).toMatchObject([{ status: "skipped", reason }]);
+      expect(await reminderMessages(s)).toHaveLength(0);
+    });
+  }
+
+  test("sem contato no agendamento: no_contact", async () => {
+    const s = await setup();
+    await insertAppt(s, at(9), { contactId: undefined });
+    await pass(s, NOW);
+    expect(await rowsOf(s)).toMatchObject([{ status: "skipped", reason: "no_contact" }]);
+  });
+
+  test("API oficial do WhatsApp NÃO envia (official_api_not_supported), mesmo dentro da janela de 24 h", async () => {
+    const s = await setup({ provider: "meta" });
+    await insertAppt(s, at(9));
+    await t.run((ctx) => ctx.db.patch(s.conversationId, { lastInboundAt: Date.now() - 600_000 }));
+    await pass(s, NOW);
+    expect(await rowsOf(s)).toMatchObject([{ status: "skipped", reason: "official_api_not_supported" }]);
+    expect(await reminderMessages(s)).toHaveLength(0);
+  });
+
+  test("canal desconectado é passageiro: sem linha enquanto há outra passada; na última chance grava; reconectar a tempo envia", async () => {
+    const s = await setup();
+    await insertAppt(s, at(20));
+    await t.run((ctx) => ctx.db.patch(s.configId, { bridgeSessionState: "logged_out" }));
+    await pass(s, NOW);
+    expect(await rowsOf(s)).toHaveLength(0);
+    await t.run((ctx) => ctx.db.patch(s.configId, { bridgeSessionState: "connected" }));
+    await pass(s, at(11, 30, 12));
+    expect(await reminderMessages(s)).toHaveLength(1);
+
+    const s2 = await setup();
+    await insertAppt(s2, at(20));
+    await t.run((ctx) => ctx.db.patch(s2.configId, { bridgeSessionState: "logged_out" }));
+    await pass(s2, at(15, 30, 12)); // a próxima passada (16:30) já estaria fora da tolerância
+    expect(await rowsOf(s2)).toMatchObject([{ status: "skipped", reason: "channel_disconnected" }]);
+  });
+
+  test("modo leitura (plan_readonly) na última chance", async () => {
+    const s = await setup();
+    await insertAppt(s, at(20));
+    await t.run((ctx) => ctx.db.patch(s.orgId, { billing: { plan: "profissional", status: "read_only", updatedAt: 1 } }));
+    await pass(s, at(15, 30, 12));
+    expect(await rowsOf(s)).toMatchObject([{ status: "skipped", reason: "plan_readonly" }]);
+  });
+
+  test("todo motivo tem rótulo PT-BR", () => {
+    for (const r of REMINDER_SKIP_REASONS) expect(REMINDER_REASON_LABEL[r].length).toBeGreaterThan(5);
+  });
+});
+
+describe("interruptores", () => {
+  test("org sem lembrete ligado: a passada horária NÃO agenda nada de lembrete; com ele, agenda", async () => {
+    const off = await setup({ reminders: false });
+    await t.mutation(internal.schedulingJobs.internalOutcomePendingOrg, { organizationId: off.orgId, now: NOW });
+    expect(await scheduledNames()).not.toContain("schedulingReminders:internalRemindersOrg");
+    // Sem aceite (enabled sem `ack`) também é desligado.
+    const noAck = await setup({ reminders: false });
+    await t.run((ctx) => ctx.db.insert("schedSettings", { organizationId: noAck.orgId, reminders: { enabled: true }, updatedAt: 1 }));
+    await t.mutation(internal.schedulingJobs.internalOutcomePendingOrg, { organizationId: noAck.orgId, now: NOW });
+    expect(await scheduledNames()).not.toContain("schedulingReminders:internalRemindersOrg");
+    const on = await setup();
+    await t.mutation(internal.schedulingJobs.internalOutcomePendingOrg, { organizationId: on.orgId, now: NOW });
+    expect(await scheduledNames()).toContain("schedulingReminders:internalRemindersOrg");
+  });
+
+  test("org com lembrete desligado: a passada direta não lê nem envia nada", async () => {
+    const s = await setup({ reminders: { enabled: false } });
+    await insertAppt(s, at(9));
+    await pass(s, NOW);
+    expect(await rowsOf(s)).toHaveLength(0);
+    expect(await reminderMessages(s)).toHaveLength(0);
+  });
+
+  test("AGENDA_REMINDERS_DISABLED=true: nada agenda nem envia (nem o envio direto)", async () => {
+    const s = await setup();
+    const id = await insertAppt(s, at(9));
+    process.env[KILL] = "true";
+    await t.mutation(internal.schedulingJobs.internalOutcomePendingOrg, { organizationId: s.orgId, now: NOW });
+    await drain();
+    expect(await scheduledNames()).not.toContain("schedulingReminders:internalRemindersOrg");
+    await pass(s, NOW);
+    expect(await t.mutation(internal.schedulingReminders.internalReminderItem, { organizationId: s.orgId, appointmentId: id, kind: "day_before", now: NOW })).toBe("noop");
+    expect(await rowsOf(s)).toHaveLength(0);
+    delete process.env[KILL];
+    await pass(s, NOW);
+    expect(await reminderMessages(s)).toHaveLength(1);
+  });
+
+  test("outra org com os mesmos horários nunca é tocada", async () => {
+    const s = await setup();
+    await insertAppt(s, at(9));
+    const other = await setup();
+    await pass(s, NOW);
+    expect(await rowsOf(other)).toHaveLength(0);
+  });
+});
+
+describe("volume", () => {
+  test("150 agendamentos: a continuação paginada envia todos, uma vez cada (e uma segunda passada não repete)", async () => {
+    const s = await setup();
+    for (let i = 0; i < 150; i++) await insertAppt(s, at(9) + i * 60_000);
+    await pass(s, NOW);
+    expect(await reminderMessages(s)).toHaveLength(150);
+    await pass(s, NOW);
+    expect(await reminderMessages(s)).toHaveLength(150);
+    expect(await rowsOf(s)).toHaveLength(150);
+  }, 60_000);
+
+  test("teto por passada (200): 230 agendamentos mandam 200 e o resto sai na passada seguinte", async () => {
+    const s = await setup();
+    for (let i = 0; i < 230; i++) await insertAppt(s, at(9) + i * 60_000);
+    await pass(s, NOW);
+    expect(await rowsOf(s)).toHaveLength(200);
+    await pass(s, at(11, 30, 12));
+    expect(await rowsOf(s)).toHaveLength(230);
+  }, 120_000);
+});
+
+describe("configuração e telas", () => {
+  test("ligar: aceite próprio gravado uma vez (auditoria high); Copiloto não liga; getConfig e a linha do tempo batem com o returns", async () => {
+    const s = await setup({ reminders: false });
+    const cfg0 = await admin(s).query(api.schedulingConfig.getConfig, { organizationId: s.orgId, closuresFrom: "2026-06-12" });
+    expect(cfg0?.settings.reminders).toMatchObject({ enabled: false, dayBefore: true, dayBeforeAtMin: 600 });
+    assertMatchesReturns(cfg0, config.getConfig);
+    await expect(
+      t.run(async (ctx) =>
+        updateSchedSettingsCore(ctx, { organizationId: s.orgId, member: (await ctx.db.get(s.admin.memberId))!, patch: { reminders: { enabled: true } }, via: "copilot", now: Date.now() })
+      )
+    ).rejects.toThrow(/tela de configurações/);
+    await expect(t.withIdentity(identityOf(s.agent)).mutation(api.schedulingConfig.updateSettings, { organizationId: s.orgId, patch: { reminders: { enabled: true } } })).rejects.toThrow();
+    await admin(s).mutation(api.schedulingConfig.updateSettings, { organizationId: s.orgId, patch: { reminders: { enabled: true, hoursBefore: 3 } } });
+    await admin(s).mutation(api.schedulingConfig.updateSettings, { organizationId: s.orgId, patch: { reminders: { enabled: false } } });
+    await admin(s).mutation(api.schedulingConfig.updateSettings, { organizationId: s.orgId, patch: { reminders: { enabled: true } } });
+    const cfg = await admin(s).query(api.schedulingConfig.getConfig, { organizationId: s.orgId, closuresFrom: "2026-06-12" });
+    expect(cfg?.settings.reminders).toMatchObject({ enabled: true, hoursBefore: 3, ack: { by: s.admin.memberId } });
+    assertMatchesReturns(cfg, config.getConfig);
+    const high = await t.run(async (ctx) =>
+      (await ctx.db.query("auditLogs").collect()).filter((l) => l.organizationId === s.orgId && (l.metadata as { remindersAck?: string })?.remindersAck === "granted")
+    );
+    expect(high).toHaveLength(1);
+    expect(high[0].severity).toBe("high");
+    // O aceite do aviso ao cliente é OUTRO: ligar o lembrete não o concede.
+    expect(cfg?.settings.customerNotices?.enabled).toBe(false);
+  });
+
+  test("listForAppointment e previewReminderTexts", async () => {
+    const s = await setup();
+    const id = await insertAppt(s, at(9));
+    await pass(s, NOW);
+    const list = await admin(s).query(api.schedulingReminders.listForAppointment, { organizationId: s.orgId, appointmentId: id });
+    expect(list).toMatchObject([{ kind: "day_before", status: "sent", channel: "WhatsApp" }]);
+    assertMatchesReturns(list, reminders.listForAppointment);
+    const pv = await admin(s).query(api.schedulingReminders.previewReminderTexts, { organizationId: s.orgId, now: NOW });
+    expect(pv?.dayBefore).toBe("Olá, Ana! Lembrete: Corte amanhã, sábado, 13/06, às 10:00. Se precisar mudar ou cancelar, responda por aqui.");
+    assertMatchesReturns(pv, reminders.previewReminderTexts);
+    expect(await t.withIdentity(identityOf(s.agent)).query(api.schedulingReminders.previewReminderTexts, { organizationId: s.orgId, now: NOW })).toBeNull();
+  });
+
+  test("texto: sem nome vira 'Olá!'; nome do serviço limpo; nunca profissional/preço", () => {
+    const txt = buildReminderText({ kind: "day_before", serviceName: "  *Corte*\n_x_ ", startTime: at(9), now: NOW, tz: "America/Sao_Paulo" });
+    expect(txt).toBe("Olá! Lembrete: Corte x amanhã, sábado, 13/06, às 09:00. Se precisar mudar ou cancelar, responda por aqui.");
+  });
+});

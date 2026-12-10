@@ -48,6 +48,8 @@ export const DEFAULT_MAX_AI_BOOKINGS_PER_CONTACT_PER_DAY = 2;
 export const DEFAULT_MAX_AI_BOOKINGS_PER_ORG_PER_DAY = 20;
 export const MAX_AI_BOOKINGS_PER_ORG_PER_DAY_LIMIT = 200;
 export const DEFAULT_REMINDER_DAY_BEFORE_AT_MIN = 600; // 10:00 locais
+/** "N horas antes": com a passada horária, menos de 2 h deixaria horários sem cobertura. */
+export const REMINDER_HOURS_BEFORE_LIMITS = { min: 2, max: 48 } as const;
 
 export type ResolvedSchedSettings = {
   gridMinutes: number;
@@ -81,7 +83,11 @@ export type ResolvedSchedSettings = {
     onNoShowStageId: Id<"stages"> | undefined;
   };
   reminders: {
+    /** Liga SÓ com o aceite (`ack`) gravado na tela; desligar depois mantém o aceite. */
     enabled: boolean;
+    ack: { by: Id<"teamMembers">; at: number } | undefined;
+    /** Lembrete da véspera (independente do "N horas antes"). */
+    dayBefore: boolean;
     dayBeforeAtMin: number;
     /** `undefined` = lembrete H-N desligado. */
     hoursBefore: number | undefined;
@@ -145,9 +151,14 @@ export function resolveSchedSettings(
       onNoShowStageId: fn?.onNoShowStageId,
     },
     reminders: {
-      enabled: rem?.enabled ?? false,
-      dayBeforeAtMin: rem?.dayBeforeAtMin ?? DEFAULT_REMINDER_DAY_BEFORE_AT_MIN,
-      hoursBefore: rem?.hoursBefore,
+      enabled: rem?.ack !== undefined && rem.enabled === true,
+      ack: rem?.ack,
+      dayBefore: rem?.dayBefore ?? true,
+      dayBeforeAtMin: clampInt(rem?.dayBeforeAtMin, 0, 1439, DEFAULT_REMINDER_DAY_BEFORE_AT_MIN),
+      hoursBefore:
+        rem?.hoursBefore === undefined || !Number.isFinite(rem.hoursBefore)
+          ? undefined
+          : clampInt(rem.hoursBefore, REMINDER_HOURS_BEFORE_LIMITS.min, REMINDER_HOURS_BEFORE_LIMITS.max, REMINDER_HOURS_BEFORE_LIMITS.min),
       mentionService: rem?.mentionService ?? false,
       template: rem?.template,
     },

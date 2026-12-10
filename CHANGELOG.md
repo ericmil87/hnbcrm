@@ -4,6 +4,14 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 
 ## [Unreleased]
 
+### Agenda: lembrete ao cliente antes do horário
+
+- **Lembrete automático (desligado até você ligar).** Novo cartão em Configurações › Agenda: "Lembrar o cliente antes do horário". Ligar pela primeira vez pede a sua confirmação (fica registrado quem e quando), separada da confirmação do aviso de mudança de horário.
+- **Véspera e "algumas horas antes", cada um por si.** A véspera sai na hora que você escolher (padrão 10:00, no fuso da organização); o "N horas antes" (de 2 a 48) é opcional. O texto cita o serviço, o dia e a hora e convida o cliente a responder por aqui se precisar mudar ou cancelar; em grupo, vai uma mensagem só para o titular ("para 2 pessoas").
+- **Só pelo WhatsApp conectado por QR code.** Pela API oficial do WhatsApp, Instagram e Messenger o lembrete não sai (o motivo aparece na linha do tempo do horário).
+- **Quem não recebe.** Horário marcado depois do momento do lembrete, pedidos aguardando aprovação, cancelados, faltas, atendidos, horários sem lugar, contatos marcados como não cliente ou que pediram para parar, conversas de grupo e números sem WhatsApp. Remarcado: o horário novo recebe o seu lembrete.
+- **Não confunde a IA nem a equipe.** O lembrete aparece na conversa como "Aviso da agenda", não conta como resposta da equipe e não aciona o Atendente sozinho.
+
 ### Agenda: avisar o cliente quando a equipe muda o horário
 
 - **Mensagem automática ao cliente (desligada até você ligar).** Novo cartão em Configurações › Agendamento › Sugestões e IA: "Avisar o cliente quando a equipe mudar o horário". Ligado, quando alguém da equipe remarca, cancela, aprova ou recusa um horário (pela tela, pelo Copiloto, pela API ou pelo MCP), o cliente recebe uma mensagem curta na conversa que já tem com você pelo WhatsApp, Instagram ou Messenger, com o serviço, o dia e a hora. A mensagem nunca leva o nome do profissional, a sala, o preço nem o motivo do cancelamento. Em grupo, vai uma mensagem só, para quem marcou. Você escolhe em quais dos quatro casos avisar e vê a mensagem exata antes de ligar. Quem ligou e quando fica registrado. Nenhuma conta foi ligada automaticamente.
