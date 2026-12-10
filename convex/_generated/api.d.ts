@@ -177,6 +177,7 @@ import type * as lib_copilotTurn from "../lib/copilotTurn.js";
 import type * as lib_cronGuard from "../lib/cronGuard.js";
 import type * as lib_csv from "../lib/csv.js";
 import type * as lib_cursor from "../lib/cursor.js";
+import type * as lib_dashboardOverview from "../lib/dashboardOverview.js";
 import type * as lib_disclosure from "../lib/disclosure.js";
 import type * as lib_emailAddress from "../lib/emailAddress.js";
 import type * as lib_emailVerification from "../lib/emailVerification.js";
@@ -692,6 +693,7 @@ declare const fullApi: ApiFromModules<{
   "lib/cronGuard": typeof lib_cronGuard;
   "lib/csv": typeof lib_csv;
   "lib/cursor": typeof lib_cursor;
+  "lib/dashboardOverview": typeof lib_dashboardOverview;
   "lib/disclosure": typeof lib_disclosure;
   "lib/emailAddress": typeof lib_emailAddress;
   "lib/emailVerification": typeof lib_emailVerification;
