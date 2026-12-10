@@ -24,6 +24,7 @@ import {
   upsertResourceCore,
   upsertServiceCore,
 } from "./lib/schedConfigOps";
+import { redactException, redactService } from "./lib/schedAgendaReads";
 import { isSchedulingOn, resolveAgendaReader } from "./lib/schedRead";
 import { searchSlots } from "./lib/schedSearch";
 import { buildTemplateDraft, isSchedTemplateKey, TEMPLATE_MAX_PEOPLE, type SchedTemplateDraft } from "./lib/schedTemplates";
@@ -107,9 +108,9 @@ export const getConfig = query({
       canManage: reader.canManage,
       timezone: org.settings.timezone,
       settings,
-      services: services.sort((a, b) => a.sortOrder - b.sortOrder),
+      services: services.sort((a, b) => a.sortOrder - b.sortOrder).map((sv) => redactService(reader, sv)),
       resources: resources.sort((a, b) => a.sortOrder - b.sortOrder),
-      closures: closureRows.slice(0, CLOSURES_CAP),
+      closures: closureRows.slice(0, CLOSURES_CAP).map((c) => redactException(reader, c)),
       closuresCapped: closureRows.length > CLOSURES_CAP,
     };
   },
@@ -298,7 +299,7 @@ export const reactivateResource = mutation({
 });
 
 export const updateSettings = mutation({
-  args: { organizationId: v.id("organizations"), patch: settingsPatchValidator, aiAutoAck: v.optional(v.boolean()) },
+  args: { organizationId: v.id("organizations"), patch: settingsPatchValidator, aiAutoAck: v.optional(v.boolean()), remindersAck: v.optional(v.boolean()) },
   returns: v.null(),
   handler: async (ctx, args) => {
     const member = await gate(ctx, args.organizationId);
@@ -306,7 +307,7 @@ export const updateSettings = mutation({
       organizationId: args.organizationId,
       member,
       patch: args.patch,
-      acks: args.aiAutoAck === undefined ? undefined : { aiAuto: args.aiAutoAck },
+      acks: args.aiAutoAck === undefined && args.remindersAck === undefined ? undefined : { aiAuto: args.aiAutoAck, reminders: args.remindersAck },
       via: "settings",
       now: Date.now(),
     });

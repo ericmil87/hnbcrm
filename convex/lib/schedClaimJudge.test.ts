@@ -239,3 +239,26 @@ describe("prompt e interruptores", () => {
     expect(claimJudgeOn(true, false)).toBe(false);
   });
 });
+
+describe("B3: o juiz aceita remarcado/cancelado só com a mudança REAL (`ClaimState.changes`)", () => {
+  const THU_15 = { dia: "quinta" as const, timeMin: 900 };
+  const SAT_11 = { dia: "sabado" as const, timeMin: 660 };
+  const done = buildState({ booked: [["2026-11-26 15:00", "scheduled"]], rescheduled: [["2026-11-24 10:00", "2026-11-26 15:00"]], turnRescheduled: true });
+  test("troca feita: 'remarquei de terça 10h para quinta 15h' passa (o antigo não é afirmado como marcado); outro destino barra", () => {
+    expect(judgeViolation(v({ remarcado: true, marcado: true, horarios: [TUE_10, THU_15] }), done)).toBeNull();
+    expect(judgeViolation(v({ remarcado: true }), done)).toBeNull();
+    expect(judgeViolation(v({ remarcado: true, horarios: [SAT_11] }), done)?.kind).toBe("reschedule_claim");
+  });
+  test("só o PEDIDO de troca (sem `changes`): remarcado barra como antes", () => {
+    const proposed = buildState({ existing: [["2026-11-24 10:00", "scheduled"]], booked: [["2026-11-26 15:00", "pending"]] });
+    expect(judgeViolation(v({ remarcado: true, horarios: [THU_15] }), proposed)?.kind).toBe("reschedule_claim");
+    expect(judgeViolation(v({ remarcado: true }), proposed)?.kind).toBe("reschedule_claim");
+  });
+  test("cancelamento nesta rodada: 'cancelado' sem horário passa mesmo com outro horário ativo; sem cancelamento, barra", () => {
+    const cx = buildState({ existing: [["2026-11-28 09:00", "scheduled"]], decided: [["2026-11-24 10:00", "cancelled"]], byClient: ["2026-11-24 10:00"], turnCancelled: true });
+    expect(judgeViolation(v({ cancelado: true }), cx)).toBeNull();
+    expect(judgeViolation(v({ cancelado: true, horarios: [TUE_10] }), cx)).toBeNull();
+    const none = buildState({ existing: [["2026-11-28 09:00", "scheduled"]] });
+    expect(judgeViolation(v({ cancelado: true }), none)?.kind).toBe("reschedule_claim");
+  });
+});

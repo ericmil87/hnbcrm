@@ -1,5 +1,7 @@
 import { useState } from "react";
-import { CalendarClock, CheckCheck, Undo2, XCircle } from "lucide-react";
+import { SHEET_FOOTER } from "@/lib/agendaSheetClasses";
+import { cn } from "@/lib/utils";
+import { CalendarClock, Check, CheckCheck, Undo2, XCircle } from "lucide-react";
 import { OriginMark as AppointmentOriginBadge } from "./OriginMark";
 import { Button } from "@/components/ui/Button";
 import { Textarea } from "@/components/ui/Textarea";
@@ -7,6 +9,8 @@ import { fillVocab } from "@/lib/agendaCopy";
 import { conflictKindText, type MissingGroup, type SuggestionRow } from "@/lib/agendaConflict";
 import { VIEWS_COPY } from "@/lib/agendaViewsCopy";
 import { VOCAB } from "@/lib/vocab";
+import { noticeBlocksConfirm, notifyArgs, type CustomerNoticePlanView } from "@/lib/customerNoticeUi";
+import { CustomerNoticeLine } from "@/components/agenda/detail/CustomerNoticeLine";
 
 const t = VIEWS_COPY.conflict;
 
@@ -24,7 +28,10 @@ export interface ConflictResolverViewProps {
   onApplyResources: (choices: Record<string, string>) => void;
   onPickSuggestion: (s: SuggestionRow) => void;
   onReschedule: () => void;
-  onCancel: (reason: string) => void;
+  /** `notifyCustomer` só vai `false` quando a pessoa marca "Não avisar desta vez". */
+  onCancel: (reason: string, notifyCustomer?: false) => void;
+  /** Item 8: "o cliente seria avisado se cancelar?". `undefined` = carregando (o cancelar espera); `null` = sem linha. */
+  notice: CustomerNoticePlanView | null | undefined;
   onManual: (note: string) => void;
   onClose: () => void;
 }
@@ -41,6 +48,7 @@ const optionClass =
 export function ConflictResolverView(p: ConflictResolverViewProps) {
   const [sub, setSub] = useState<Sub>(null);
   const [text, setText] = useState("");
+  const [skipNotice, setSkipNotice] = useState(false);
   const [choices, setChoices] = useState<Record<string, string>>({});
   const single = p.groups.length === 1;
   const allChosen = p.groups.length > 0 && p.groups.every((g) => choices[g.missing._id]);
@@ -49,7 +57,7 @@ export function ConflictResolverView(p: ConflictResolverViewProps) {
     const cancel = sub === "cancel";
     return (
       <div className="space-y-4">
-        <p className="text-sm text-text-secondary">{cancel ? "" : t.manualHint}</p>
+        {!cancel && <p className="text-sm text-text-secondary">{t.manualHint}</p>}
         <Textarea
           label={cancel ? t.cancelReason : t.manualNote}
           value={text}
@@ -57,11 +65,19 @@ export function ConflictResolverView(p: ConflictResolverViewProps) {
           onChange={(e) => setText(e.target.value)}
           rows={3}
         />
-        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-          <Button variant="secondary" size="lg" disabled={p.busy} onClick={() => setSub(null)}>
+        {cancel && <CustomerNoticeLine notice={p.notice} skip={skipNotice} onSkipChange={setSkipNotice} />}
+        <div className={cn(SHEET_FOOTER, "flex flex-col-reverse gap-2 sm:flex-row sm:justify-end")}>
+          <Button variant="secondary" size="lg" className="sm:flex-1" disabled={p.busy} onClick={() => setSub(null)}>
             {t.back}
           </Button>
-          <Button size="lg" variant={cancel ? "danger" : "primary"} loading={p.busy} onClick={() => (cancel ? p.onCancel(text) : p.onManual(text))}>
+          <Button
+            size="lg"
+            className="sm:flex-1"
+            variant={cancel ? "danger" : "primary"}
+            loading={p.busy}
+            disabled={cancel && noticeBlocksConfirm(p.notice)}
+            onClick={() => (cancel ? (notifyArgs(p.notice, skipNotice).notifyCustomer === false ? p.onCancel(text, false) : p.onCancel(text)) : p.onManual(text))}
+          >
             {cancel ? t.cancelConfirm : t.manualConfirm}
           </Button>
         </div>
@@ -120,8 +136,9 @@ export function ConflictResolverView(p: ConflictResolverViewProps) {
                         disabled={p.busy}
                         aria-pressed={single ? undefined : choices[g.missing._id] === r._id}
                         onClick={() => (single ? p.onApplyResources({ [g.missing._id]: r._id }) : setChoices((c) => ({ ...c, [g.missing._id]: r._id })))}
-                        className={`${optionClass} ${!single && choices[g.missing._id] === r._id ? "border-brand-500 bg-brand-500/10" : ""}`}
+                        className={`${optionClass} ${!single && choices[g.missing._id] === r._id ? "border-brand-500 bg-brand-500/15 ring-1 ring-brand-500" : ""}`}
                       >
+                        {!single && choices[g.missing._id] === r._id && <Check size={16} className="shrink-0 text-brand-500" aria-hidden="true" />}
                         <span className="flex-1">{r.name}</span>
                         <span className="text-caption text-text-muted">{VOCAB.scheduling.resource[r.kind].title}</span>
                       </button>
@@ -133,9 +150,12 @@ export function ConflictResolverView(p: ConflictResolverViewProps) {
           ))
         )}
         {!single && p.groups.length > 1 && (
-          <Button size="sm" disabled={!allChosen || p.busy} onClick={() => p.onApplyResources(choices)}>
-            {t.applyChoices}
-          </Button>
+          <div className="space-y-1">
+            <Button size="sm" disabled={!allChosen || p.busy} onClick={() => p.onApplyResources(choices)}>
+              {t.applyChoices}
+            </Button>
+            {!allChosen && <p className="text-caption text-text-muted">{t.chooseEachHint}</p>}
+          </div>
         )}
       </section>
 
@@ -161,6 +181,7 @@ export function ConflictResolverView(p: ConflictResolverViewProps) {
           disabled={p.busy}
           onClick={() => {
             setText("");
+            setSkipNotice(false);
             setSub("cancel");
           }}
           className={optionClass}

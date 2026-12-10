@@ -126,6 +126,10 @@ const TYPE_ICON: Record<NotificationDoc["type"], React.ElementType> = {
   // Agenda v2 (C1)
   appointment_created: CalendarCheck,
   appointment_suggestion: CalendarPlus,
+  // Agenda v2 — a IA marcou sozinha.
+  appointment_ai_booked: CalendarCheck,
+  // Agenda v2 — outra pessoa mexeu no horário do profissional.
+  appointment_changed_by_other: CalendarClock,
 };
 
 /** Canal gravado pelo servidor em `data.channel` nos avisos de conversa; ausente nos antigos. */

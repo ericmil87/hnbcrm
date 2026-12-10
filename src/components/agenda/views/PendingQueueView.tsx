@@ -158,7 +158,7 @@ export function PendingQueueView(p: PendingQueueViewProps) {
                   )}
                   {expired && <p className="basis-full text-caption text-text-secondary">{t.expired}</p>}
                   {!expired && groupMustResolve(a) && <p className="self-center text-caption text-semantic-warning">{VIEWS_COPY.conflict.needsFirst}</p>}
-                  <Button size="sm" variant={expired ? "primary" : "secondary"} disabled={busy} onClick={() => p.onDecline(a._id)}>
+                  <Button size="sm" variant="secondary" disabled={busy} onClick={() => p.onDecline(a._id)}>
                     {expired ? t.declineProposal : t.decline}
                   </Button>
                   {expired && (

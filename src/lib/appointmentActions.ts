@@ -4,6 +4,9 @@
  * sendo a barreira, isto só decide o que mostrar. Puro: `now` entra por argumento.
  */
 import { UNDO_TARGETS, type SchedStatus } from "../../convex/lib/schedStatus";
+import { UNDO_BOOKING_REASON } from "../../convex/lib/schedConstants";
+import { mustResolveBeforeApprove } from "./agendaPlacement";
+import { zonedDateTimeLabel, zonedWhenPhrase } from "./agendaZone";
 import { fillVocab } from "./agendaCopy";
 import { isExpiredProposal, originLabel } from "./agendaStatus";
 import { DETAIL_COPY } from "./bookingCopy";
@@ -38,6 +41,25 @@ export interface ActionContext {
   needsAttentionCode?: string;
   /** O servidor já disse que não há o que desfazer (esconde "Desfazer"). */
   undoUnavailable?: boolean;
+  /** `resources[].allocated === false` em algum recurso (ver `mustResolveBeforeApprove`). */
+  unallocated?: boolean;
+  /** `getAppointment.partyNeedsResolve`: um irmão do pedido de grupo está sem lugar (o servidor recusa aprovar o grupo). */
+  partyNeedsResolve?: boolean;
+  /** O horário é de um DIA depois de hoje (no fuso da org): "Chegou" e "Atendido" ainda não fazem sentido. */
+  futureDay?: boolean;
+}
+
+/** Dia do horário depois de hoje no fuso da org (chaves `YYYY-MM-DD` comparam como texto). */
+export function isFutureDay(startTimeLocalDate: string, todayLocalDate: string): boolean {
+  return startTimeLocalDate > todayLocalDate;
+}
+
+/**
+ * Sem lugar: recurso sem alocação e sem a marca `no_resource` (o operador já resolveu "por fora"; o servidor aceita).
+ * Mesma regra de `agendaPlacement.mustResolveBeforeApprove` (fila e cartão rápido), pela forma que o painel tem.
+ */
+export function hasOpenPlacementConflict(ctx: Pick<ActionContext, "unallocated" | "needsAttentionCode">): boolean {
+  return mustResolveBeforeApprove({ resources: ctx.unallocated ? [{ allocated: false }] : [], needsAttention: ctx.needsAttentionCode ? { code: ctx.needsAttentionCode } : undefined });
 }
 
 /** Proposta (aguardando aprovação) cujo início já passou: não dá mais para aprovar, só recusar. */
@@ -53,6 +75,33 @@ export function availableActions(ctx: ActionContext): DetailActions {
   const started = ctx.now >= ctx.startTime;
   const status = ctx.status as SchedStatus;
   const out: DetailActions = { status: [], other: [] };
+  // Sem lugar: o servidor recusa aprovar e confirmar/chegou não fazem sentido; as saídas são resolver (botão "Resolver"),
+  // trocar sala/profissional, remarcar ou cancelar. Já passou da hora: Atendido e Faltou fecham o conflito (como na fila
+  // "sem desfecho"). `no_resource` segue o fluxo normal.
+  if (hasOpenPlacementConflict(ctx)) {
+    switch (status) {
+      case "pending_approval":
+        out.status.push("decline");
+        if (!isProposalExpired(ctx.status, ctx.startTime, ctx.now, ctx.needsAttentionCode)) {
+          if (!ctx.isRescheduleProposal) out.other.push("reschedule");
+        } else out.status.push("rebook");
+        break;
+      case "scheduled":
+      case "confirmed":
+        if (started) out.status.push("complete", "noShow");
+        out.other.push("reschedule", "swap", "cancel");
+        break;
+      case "checked_in":
+        // A pessoa já está lá: concluir o atendimento continua valendo.
+        out.status.push("complete");
+        out.other.push("swap");
+        break;
+      default:
+        break;
+    }
+    if ((UNDO_TARGETS[status] ?? []).length > 0 && !ctx.undoUnavailable) out.other.push("undo");
+    return out;
+  }
   switch (status) {
     case "pending_approval":
       // Vencida: aprovar falharia; as saídas são recusar ou marcar de novo (nunca aprovar nem remarcar a proposta).
@@ -60,16 +109,19 @@ export function availableActions(ctx: ActionContext): DetailActions {
         out.status.push("decline", "rebook");
         break;
       }
-      out.status.push("approve", "decline");
+      // Grupo com irmão sem lugar: o servidor recusa o grupo inteiro; esconde Aprovar; o painel aponta para a fila de pendências (o conflito é do irmão, sem "Resolver" aqui).
+      if (!ctx.partyNeedsResolve) out.status.push("approve");
+      out.status.push("decline");
       if (!ctx.isRescheduleProposal) out.other.push("reschedule");
       break;
     case "scheduled":
-      out.status.push("confirm", "checkIn", "complete");
+      out.status.push("confirm");
+      if (!ctx.futureDay) out.status.push("checkIn", "complete");
       if (started) out.status.push("noShow");
       out.other.push("reschedule", "swap", "cancel");
       break;
     case "confirmed":
-      out.status.push("checkIn", "complete");
+      if (!ctx.futureDay) out.status.push("checkIn", "complete");
       if (started) out.status.push("noShow");
       out.other.push("reschedule", "swap", "cancel");
       break;
@@ -82,6 +134,29 @@ export function availableActions(ctx: ActionContext): DetailActions {
   }
   if ((UNDO_TARGETS[status] ?? []).length > 0 && !ctx.undoUnavailable) out.other.push("undo");
   return out;
+}
+
+/**
+ * "Remarcado para <dia hora> ›" no agendamento antigo e "Remarcado de <dia hora> ›" no novo, a partir do par
+ * `rescheduledToId`/`rescheduledFromId` que `getAppointment` já devolve (o horário do outro lado vem de uma segunda
+ * leitura do mesmo `getAppointment`). Sem o outro lado carregado (ou sem acesso a ele) não há link.
+ */
+export function rescheduleLinkOf(
+  kind: "to" | "from",
+  linkedId: string | undefined,
+  linked: { startTime: number } | null | undefined,
+  tz: string,
+  onOpen?: (id: string) => void
+): { text: string; onOpen?: () => void } | undefined {
+  if (!linkedId || !linked) return undefined;
+  const text = `${kind === "to" ? "Remarcado para" : "Remarcado de"} ${zonedDateTimeLabel(linked.startTime, tz)}`;
+  return { text, ...(onOpen ? { onOpen: () => onOpen(linkedId) } : {}) };
+}
+
+/** "Maria · Sessão · qui, 26/11 às 14:00": quem, o quê e quando, para a confirmação de aprovar/recusar não ser às cegas. */
+export function appointmentSummary(a: { contactName?: string; guestName?: string; serviceName?: string; startTime: number }, tz: string): string {
+  const who = a.contactName ?? a.guestName;
+  return [who, a.serviceName, zonedWhenPhrase(a.startTime, tz)].filter(Boolean).join(" · ");
 }
 
 /** Rótulo do botão. */
@@ -116,6 +191,8 @@ export interface HistoryInput {
   noShowAt?: number;
   cancelledAt?: number;
   cancelReason?: string;
+  /** Presente no horário NOVO de uma remarcação (desfazer a remarcação o cancela com o motivo "Desfeito ao marcar"). */
+  rescheduledFromId?: string;
   lateCancel?: boolean;
   /** Quem marcou (`getAppointment.createdByName`: membro, "IA", "Link público" ou "Sistema"). */
   createdByName?: string;
@@ -151,7 +228,9 @@ export function appointmentHistory(a: HistoryInput): HistoryEvent[] {
   if (a.completedAt) events.push({ at: a.completedAt, label: by("completed", h.completed, h.completedBy) });
   if (a.noShowAt) events.push({ at: a.noShowAt, label: by("no_show", h.noShow, h.noShowBy) });
   if (a.cancelledAt) {
-    const reason = a.cancelReason?.trim();
+    // O servidor grava `UNDO_BOOKING_REASON` ao desfazer; num horário vindo de remarcação o que se desfez foi a REMARCAÇÃO.
+    const raw = a.cancelReason?.trim();
+    const reason = raw === UNDO_BOOKING_REASON && a.rescheduledFromId ? "remarcação desfeita" : raw;
     const head = by("cancelled", h.cancelled, h.cancelledBy);
     events.push({ at: a.cancelledAt, label: reason ? `${head}. ${fillVocab(h.reason, { motivo: reason })}` : head });
   }

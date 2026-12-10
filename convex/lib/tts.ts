@@ -269,6 +269,8 @@ export type VoiceTextReason =
   | "rascunho"
   | "follow_up"
   | "imagem"
+  // Agenda (B3): a resposta é uma frase do SERVIDOR que tem de sair exata (pergunta de confirmação do cancelamento).
+  | "frase_do_sistema"
   | "dado_sensivel"
   | "longo"
   | "vazio"
@@ -292,7 +294,7 @@ export type VoiceTextReason =
   | "falha_armazenamento";
 
 export const VOICE_TEXT_REASONS: readonly VoiceTextReason[] = [
-  "desligado", "canal", "grupo", "cliente_mandou_texto", "rascunho", "follow_up", "imagem",
+  "desligado", "canal", "grupo", "cliente_mandou_texto", "rascunho", "follow_up", "imagem", "frase_do_sistema",
   "dado_sensivel", "longo", "vazio", "marcacao", "idioma", "zdr_nao_validado", "sem_tempo", "sem_chave",
   "rota_sem_openrouter", "sem_conversor", "teto_de_gastos", "orcamento_onboarding", "falha_tts", "formato_tts", "audio_longo",
   "falha_conversao", "falha_armazenamento",
@@ -312,6 +314,11 @@ export type VoiceReplyInput = {
   followUp: boolean;
   /** A resposta leva imagem (flyer): legenda é texto. */
   hasImage: boolean;
+  /**
+   * Agenda (B3): o texto é uma frase canônica do SERVIDOR que tem de chegar EXATA ao cliente (a pergunta de confirmação do
+   * cancelamento: só a mensagem com esse texto abre a janela). Sempre texto. Ausente = falso.
+   */
+  serverText?: boolean;
   /** Texto final da resposta (já passou pelo output guard e pela formatação). */
   text: string;
   /** Aviso de voz sintética a falar ANTES (primeiro áudio da conversa), ou null. */
@@ -405,7 +412,7 @@ export function voiceTextAfter(textPart: string | null, disclosure: string, disc
 /**
  * Decide se a resposta do atendente sai em áudio. Regras fixas, nesta ordem:
  * desligado → canal sem voice note (só bridge) → grupo → cliente não mandou
- * áudio → rascunho → follow-up → imagem → idioma fora do português → texto
+ * áudio → rascunho → follow-up → imagem → frase do sistema → idioma fora do português → texto
  * vazio → marcação técnica (defesa em profundidade: o guard já rodou) → dados
  * (separa ou tudo em texto) → longo.
  */
@@ -417,6 +424,7 @@ export function planVoiceReply(input: VoiceReplyInput): VoiceReplyPlan {
   if (input.draft) return { kind: "text", reason: "rascunho" };
   if (input.followUp) return { kind: "text", reason: "follow_up" };
   if (input.hasImage) return { kind: "text", reason: "imagem" };
+  if (input.serverText === true) return { kind: "text", reason: "frase_do_sistema" };
   if (!isPortugueseLanguage(input.language)) return { kind: "text", reason: "idioma" };
   return planSpokenPart(input.text, input.notice);
 }

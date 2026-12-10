@@ -207,6 +207,11 @@ export type BotGuardMessage = {
   contentType?: "text" | "image" | "file" | "audio" | string;
   /** Transcrição do Whisper (`messages.transcriptText`), quando já existe. */
   transcriptText?: string;
+  /**
+   * Mensagem automática da agenda (`metadata.schedNotice`: lembrete, aviso de mudança, presença confirmada). Sai com
+   * `senderType: "human"`, mas NÃO é fala da equipe: não abre episódio novo (como o Atendente, que também a ignora).
+   */
+  agendaNotice?: boolean;
 };
 
 /**
@@ -312,6 +317,7 @@ export function evaluateBotSignals(input: {
       m.direction === "outbound" &&
       m.senderType === "human" &&
       !m.isInternal &&
+      !m.agendaNotice &&
       m.createdAt >= input.sinceAt
     ) {
       episodeStartIndex = i + 1;

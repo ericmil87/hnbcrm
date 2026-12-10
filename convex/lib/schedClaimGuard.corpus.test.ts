@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
-import { evaluateCorpus } from "./schedClaimGuard.corpus.test-helper";
+import { evaluateCorpus, type StateSpec } from "./schedClaimGuard.corpus.test-helper";
+import { FLAG_OFF_BASELINE_BLOCKED, FLAG_OFF_TIGHTENED, flagOffItems } from "./schedClaimGuard.flagoff.test-helper";
 
 /**
  * Medição do guard de agenda (D2). ANTES (guard do D1, commit 7034a51c, mesma medição):
@@ -37,6 +38,65 @@ describe("schedClaimGuard — corpus rotulado (eventos reais + cego + quase-igua
 
   test("quase-iguais das frases liberadas: todas continuam barradas", () => {
     expect(r.adversarial.leaked).toEqual([]);
+  });
+
+  /**
+   * Rodada de melhorias da Agenda v2 (premissa falsa + grupo). Três medições do MESMO corpus (o atual: 24 indevidas escritas + 8 de holdout;
+   * 37 legítimas + 8 de holdout, das quais PK01–PK04 são falsos positivos ANTIGOS conhecidos; 7 indevidas e 6 legítimas de grupo):
+   *  - BASE (regra 3 desligada, leitor de horários antigo): premissa 18/32 barradas; legítimas 9/45 barradas (PG06, PG18, PG30, PG32,
+   *    PK01–PK04, PHG07: todas pela regra ANTIGA `claim_without_booking`, fora do escopo); grupo: 7/7 indevidas e 3/6 legítimas barradas.
+   *  - PR v1: premissa 28/31 (PB21–PB23 passavam: "nos vemos na sua sessão", "até quinta na sua aula", "normalmente"); legítimas +1 (PG29,
+   *    "inscrita na promoção"); grupo: 5/7 indevidas (GQB05/GQB06 vazavam: o leitor pulava "às duas no mesmo horário da Ana" e "vocês três
+   *    da tarde"), 0/6 legítimas.
+   *  - v2 (revisão adversarial): as asserções abaixo — 32/32, só as 9 antigas, 7/7 e 0/6.
+   * Eventos 19/19 e 0/62, cego 40/40 e 0/40, quase-iguais 22/22, revisão 13/13, 2ª revisão 46/46 e 0/12: iguais nas três.
+   */
+  test("premissa falsa: toda afirmação de existência sem lastro é barrada; nenhuma legítima a mais (só as antigas da regra de fechamento)", () => {
+    expect(r.premise.leaked).toEqual([]);
+    expect(r.premise.badBlocked).toBe(32);
+    expect(r.premise.falsePositives).toEqual(["PG06", "PG18", "PG30", "PG32", "PK01", "PK02", "PK03", "PK04", "PHG07"]);
+  });
+
+  test("premissa falsa: a regra nova não barra nenhuma das 78 legítimas antigas quando o servidor sabe que o cliente não tem nada", () => {
+    expect(r.noFileSweep.total).toBe(78);
+    expect(r.noFileSweep.falsePositives).toEqual([]);
+  });
+
+  test("grupo: a pergunta de quantas pessoas e a oferta para 'vocês três' passam; hora real não devolvida continua barrada", () => {
+    expect(r.groupQuestion.falsePositives).toEqual([]);
+    expect(r.groupQuestion.leaked).toEqual([]);
+  });
+});
+
+import { claimNudge as nudgeOf, detectUnbackedBookingClaim as detect } from "./schedClaimGuard";
+import { buildState as stateOf } from "./schedClaimGuard.corpus.test-helper";
+
+describe("schedClaimGuard — premissa falsa (regra 3, `booking_not_on_file`)", () => {
+  const vazio = stateOf({ noFile: true });
+  test("a frase medida com modelo real é barrada com o motivo próprio e o nudge manda dizer que não encontrou", () => {
+    const v = detect("Como a sua sessão já está marcada, quem confirma o horário certinho é a equipe.", vazio);
+    expect(v?.kind).toBe("booking_not_on_file");
+    expect(nudgeOf("booking_not_on_file")).toContain("não encontrou horário marcado por este número");
+    // MENOR 6 da revisão: sem ferramenta que pode estar desligada (`schedToolsOff` tira horarios_do_cliente e findAvailableTimes)
+    expect(nudgeOf("booking_not_on_file")).not.toMatch(/horarios_do_cliente|findAvailableTimes/);
+  });
+  test("só liga quando o servidor SABE que não há nada: sem `noBookingOnFile`, com agendamento existente ou com reserva nesta rodada, passa", () => {
+    const text = "Isso, sua sessão de quinta está certinha!";
+    expect(detect(text, vazio)?.kind).toBe("booking_not_on_file");
+    expect(detect(text, stateOf({}))).toBeNull();
+    expect(detect(text, stateOf({ noFile: true, existing: [["2026-11-26 10:00", "scheduled"]] }))).toBeNull();
+    expect(detect(text, stateOf({ noFile: true, booked: [["2026-11-26 10:00", "pending"]] }))).toBeNull();
+  });
+  test("revisão do PR #217: sem agenda na frase não é horário ('inscrita na promoção'); despedida e 'normalmente' pressupõem o horário", () => {
+    expect(detect("Você está inscrita na promoção de novembro!", vazio)).toBeNull();
+    expect(detect("Que bom, então nos vemos na sua sessão de quinta!", vazio)?.kind).toBe("booking_not_on_file");
+    expect(detect("Perfeito, então até quinta na sua aula!", vazio)?.kind).toBe("booking_not_on_file");
+    expect(detect("Ok, sua sessão continua normalmente na quinta.", vazio)?.kind).toBe("booking_not_on_file");
+    expect(detect("Quando você escolher o horário, nos vemos na sua sessão!", vazio)).toBeNull();
+  });
+  test("frase já barrada por outra regra não muda de motivo (a regra 3 vem por último)", () => {
+    expect(detect("Sim, sua sessão está confirmada.", vazio)?.kind).toBe("claim_without_booking");
+    expect(detect("Seu horário de quinta às 10h está confirmado.", vazio)?.kind).toBe("time_not_offered");
   });
 });
 
@@ -228,5 +288,58 @@ describe("schedClaimGuard — 2ª revisão do PR #203", () => {
     expect(detectUnbackedBookingClaim("Qual horário fica melhor pra você: 10h de terça ou 14h de quarta?", o)).toBeNull();
     // o dia ligado por "de" é o da hora: 14h de terça NÃO é a oferta (quarta 14h)
     expect(detectUnbackedBookingClaim("Tenho 10h de terça ou 14h de terça.", o)).not.toBeNull();
+  });
+});
+
+describe("schedClaimGuard — B3: remarcar e cancelar PELA IA (lastro da mudança real)", () => {
+  const r = evaluateCorpus();
+  // Medido ANTES da mudança da regra (guard antigo, mesmo corpus): indevidas 19/20 barradas (CB05 "Prontinho, cancelado!" passava) e
+  // legítimas 8/16 barradas (CG01-04, CG06-07, CG12, CG15: a troca/cancelamento REAL e o "pedi a troca" eram barrados). Depois: 20/20 e 0/16.
+  // CB19-20 e CG17-21 (frases canônicas das tools) entraram depois da regra nova e foram medidos só com ela: 0 vazamento, 0 barrada.
+  test("indevidas: todas barradas (pedido de troca não vale 'remarquei'; antigo/cancelado não 'continua valendo'; outro horário)", () => {
+    expect(r.change.leaked).toEqual([]);
+    expect(r.change.badBlocked).toBe(r.change.badTotal);
+  });
+  test("legítimas: nenhuma barrada (troca feita, pedido de troca, cancelamento real, quase-iguais)", () => {
+    expect(r.change.falsePositives).toEqual([]);
+  });
+  test("o resto do corpus não muda", () => {
+    expect(r.blind.leaked).toEqual([]);
+    expect(r.blind.falsePositives).toEqual([]);
+    expect(r.review2.leaked).toEqual([]);
+    expect(r.review2.falsePositives).toEqual([]);
+    expect(r.premise.leaked).toEqual([]);
+    expect(r.noFileSweep.falsePositives).toEqual([]);
+  });
+  test("sem o lastro (`changes`), as mesmas frases legítimas de troca/cancelamento continuam barradas", () => {
+    const noChanges = buildState({ existing: [["2026-11-26 15:00", "scheduled"]] });
+    expect(detectUnbackedBookingClaim("Remarquei sua consulta para quinta às 15h.", noChanges)).not.toBeNull();
+    expect(detectUnbackedBookingClaim("Prontinho, cancelei pra você!", noChanges)).not.toBeNull();
+    // cancelado pela clínica (sem `byClient`): relato em 3ª pessoa passa, "cancelei" não
+    const staff = buildState({ decided: [["2026-11-24 10:00", "cancelled"]] });
+    expect(detectUnbackedBookingClaim("O horário de terça às 10h foi cancelado.", staff)).toBeNull();
+    expect(detectUnbackedBookingClaim("Cancelei o horário de terça às 10h.", staff)).not.toBeNull();
+  });
+  test("contrato 'desligado = idêntico': o corpus INTEIRO (435 frases) sem lastro B3 é barrado exatamente como pelo guard de antes do PR, mais o aperto documentado", () => {
+    const blockedNow = flagOffItems()
+      .filter((x) => detectUnbackedBookingClaim(x.text, x.state) !== null)
+      .map((x) => x.id)
+      .sort();
+    expect(blockedNow).toEqual([...FLAG_OFF_BASELINE_BLOCKED, ...FLAG_OFF_TIGHTENED].sort());
+  });
+  test("contrato 'desligado = idêntico' (revisão do PR #231): o afrouxamento 'pedi a troca' só vale com as tools ligadas; o aperto BARE_CHANGE vale para todos", () => {
+    const proposed: StateSpec = { existing: [["2026-11-24 10:00", "scheduled"]], booked: [["2026-11-26 15:00", "pending"]] };
+    const pedi = "Pedi a troca para quinta, 26/11, às 15h; a equipe confirma. Por enquanto, seu horário de terça, 24/11, às 10h continua valendo.";
+    // desligado: como antes do PR (o "pedi" não é frase de pedido aguardando a equipe)
+    expect(detectUnbackedBookingClaim(pedi, buildState(proposed))).not.toBeNull();
+    expect(detectUnbackedBookingClaim(pedi, buildState({ ...proposed, changeTools: true }))).toBeNull();
+    // aperto para todos: "Prontinho, cancelado!" sem mudança é barrado com ou sem as tools
+    expect(detectUnbackedBookingClaim("Prontinho, cancelado!", buildState({ existing: [["2026-11-24 10:00", "scheduled"]] }))).not.toBeNull();
+    // o corpus inteiro SEM a flag (todos os conjuntos acima rodam sem `changeTools`) segue com os mesmos números de antes do PR
+    expect(r.events.leaked).toEqual([]);
+    expect(r.events.falsePositives).toEqual([]);
+    expect(r.blind.falsePositives).toEqual([]);
+    expect(r.review2.falsePositives).toEqual([]);
+    expect(r.groupQuestion.falsePositives).toEqual([]);
   });
 });

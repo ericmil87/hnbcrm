@@ -1,19 +1,19 @@
-import { MoreHorizontal } from "lucide-react";
+import { ChevronRight, MoreHorizontal } from "lucide-react";
+import { Link } from "react-router";
 import { Button } from "@/components/ui/Button";
 import { Menu, type MenuItem } from "@/components/ui/Menu";
 import { AppointmentStatusChip } from "@/components/agenda/AppointmentStatusChip";
 import { AppointmentOriginBadge } from "@/components/agenda/AppointmentOriginBadge";
 import { DETAIL_COPY } from "@/lib/bookingCopy";
 import { VOCAB } from "@/lib/vocab";
-import { zonedDateTimeLabel } from "@/lib/agendaZone";
+import { zonedDateTimeLabel, zonedToday } from "@/lib/agendaZone";
 import {
   actionLabel,
   appointmentHistory,
   availableActions,
   isProposalExpired,
   type DetailAction,
-  type HistoryInput,
-} from "@/lib/appointmentActions";
+  type HistoryInput, isFutureDay } from "@/lib/appointmentActions";
 import { joinNames, longRangePhrase } from "@/lib/bookingFlow";
 import { HUMAN_UNDO_COPY } from "@/lib/agendaHumanConfirm";
 
@@ -27,7 +27,7 @@ export interface DetailAppointment extends HistoryInput {
   contactName?: string;
   guestName?: string;
   notes?: string;
-  resources: ReadonlyArray<{ name: string }>;
+  resources: ReadonlyArray<{ name: string; allocated?: boolean }>;
   rescheduleOfId?: string;
   needsAttention?: { code: string };
 }
@@ -52,8 +52,12 @@ export interface AppointmentDetailViewProps {
   onUndoHumanConfirm?: () => void;
   /** "Resolver" no topo, para agendamento com `needsAttention` (sem lugar); ausente = sem o botão. */
   onResolve?: () => void;
+  /** `getAppointment.partyNeedsResolve`: um irmão do pedido de grupo está sem lugar (o servidor recusa aprovar o grupo). */
+  partyNeedsResolve?: boolean;
   /** Telefone do contato já formatado pelo servidor (ausente = sem contato ou sem número). */
   contactPhone?: string;
+  /** Remarcação: o outro lado ("Remarcado para ..." no antigo, "Remarcado de ..." no novo). Sem `onOpen` é só texto. */
+  rescheduleLinks?: ReadonlyArray<{ text: string; onOpen?: () => void }>;
 }
 
 /** Conteúdo do painel do agendamento, só por props: dados, status, origem, avisos, ações e histórico. */
@@ -72,6 +76,8 @@ export function AppointmentDetailView({
   onUndoHumanConfirm,
   onResolve,
   contactPhone,
+  partyNeedsResolve,
+  rescheduleLinks,
 }: AppointmentDetailViewProps) {
   const expired = isProposalExpired(appt.status, appt.startTime, now, appt.needsAttention?.code);
   const actions = availableActions({
@@ -82,6 +88,9 @@ export function AppointmentDetailView({
     isRescheduleProposal: Boolean(appt.rescheduleOfId),
     needsAttentionCode: appt.needsAttention?.code,
     undoUnavailable,
+    partyNeedsResolve,
+    unallocated: appt.resources.some((r) => r.allocated === false),
+    futureDay: isFutureDay(zonedToday(appt.startTime, tz), zonedToday(now, tz)),
   });
   // Proposta que não vale mais (vencida ou falhou ao aprovar): a saída é recusar, então o destaque vai para "Recusar".
   const declineFirst = expired || proposalBroken;
@@ -122,10 +131,28 @@ export function AppointmentDetailView({
       {expired && notice(t.proposalExpired, "alert")}
       {proposalBroken && !expired && notice(t.proposalBroken, "alert")}
       {openConflicts > 0 && notice(t.conflict, "status")}
+      {partyNeedsResolve && appt.status === "pending_approval" && !expired && (
+        <div className="space-y-2">
+          {notice(t.partyNeedsResolve, "status")}
+          <Link to="/app/calendario?pendencias=1" className="inline-flex min-h-11 items-center text-sm font-medium text-brand-600 underline underline-offset-2">
+            {t.partyNeedsResolveLink}
+          </Link>
+        </div>
+      )}
       {onResolve && canEdit && !expired && (appt.needsAttention || openConflicts > 0) && (
         <Button type="button" disabled={busy} onClick={onResolve}>
           {t.resolve}
         </Button>
+      )}
+      {rescheduleLinks?.map((link) =>
+        link.onOpen ? (
+          <Button key={link.text} type="button" variant="ghost" className="-ml-4 justify-start" onClick={link.onOpen}>
+            {link.text}
+            <ChevronRight size={16} aria-hidden="true" />
+          </Button>
+        ) : (
+          <p key={link.text} className="text-sm text-text-secondary">{link.text}</p>
+        )
       )}
       {undoUnavailable && <p role="status" className="text-sm text-text-secondary">{t.undoUnavailable}</p>}
 
@@ -144,7 +171,7 @@ export function AppointmentDetailView({
             <Button
               key={action}
               type="button"
-              variant={action === "rebook" ? "secondary" : action === "decline" ? (declineFirst ? "primary" : "secondary") : "primary"}
+              variant={action === "rebook" ? "secondary" : action === "decline" ? (declineFirst ? "danger" : "secondary") : "primary"}
               disabled={busy}
               onClick={() => onAction(action)}
             >
@@ -175,7 +202,7 @@ export function AppointmentDetailView({
       )}
 
       {onOpenConversation && (
-        <Button type="button" variant="ghost" onClick={onOpenConversation}>
+        <Button type="button" variant="ghost" className="-ml-4 justify-start" onClick={onOpenConversation}>
           {t.fields.openConversation}
         </Button>
       )}

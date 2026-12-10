@@ -92,9 +92,19 @@ export type CopyInput =
   | { type: "plan_canceled" }
   | { type: "plan_refunded"; amountBrl?: string; duplicate?: boolean }
   | { type: "appointment_no_outcome"; count: number; capped?: boolean }
-  | { type: "appointment_pending_approval"; label?: string }
+  | { type: "appointment_pending_approval"; label?: string; /** Primeiro pedido do dia que virou pendente pelo teto diário da IA na org (`ai.maxAiBookingsPerOrgPerDay`). */ dailyCap?: number; /** Pedidos que venceram sem resposta (job da agenda): UM aviso por org por passada, com a contagem. */ expiredCount?: number; /** Aviso ao profissional (sem a contagem da org): pedidos DELE venceram. */ expiredOwn?: boolean }
+  // Agenda v2: a IA marcou sozinha (`ai.book: "auto"`). `label` = horário + serviço (sem nome de cliente).
+  | {
+      type: "appointment_ai_booked";
+      label?: string;
+      /** B3: o que a IA fez sozinha (ausente = marcou). `rescheduled`: `label` = horário novo, `fromLabel` = o antigo; `cancelled`/`withdrawn`: `label` = o horário cancelado/desistido. */
+      kind?: "booked" | "rescheduled" | "cancelled" | "withdrawn";
+      fromLabel?: string;
+    }
   // Agenda v2 (C1): `whenLabel` já vem no formato "qui, 27/11 às 10:00" (fuso da org).
   | { type: "appointment_created"; contactName?: string; whenLabel: string; inConflict?: boolean; /** Aprovou um pedido que já existia (não criou). */ approved?: boolean }
+  // Agenda v2: outra pessoa mexeu no horário DO profissional (aviso a ele). `whenLabel`/`fromLabel` já vêm no fuso da org; sem dado do cliente.
+  | { type: "appointment_changed_by_other"; kind: "booked" | "rescheduled" | "moved_in" | "moved_out" | "cancelled" | "undone" | "restored" | "reinstated" | "unapproved"; actorName?: string; byAi?: boolean; serviceName: string; whenLabel: string; fromLabel?: string; people?: number }
   | { type: "appointment_suggestion"; kind: "confirmou" | "remarcou" | "cancelou" | "aprovar" | "substituir" | "correcao"; contactName?: string; whenLabel?: string; /** Substituir: o horário do pedido antigo. */ fromLabel?: string };
 
 export type CopyOptions = { timeZone?: string | null; now?: number };
@@ -563,12 +573,82 @@ export function notificationCopy(input: CopyInput, opts: CopyOptions = {}): Noti
       return { title, body: "Marque como concluído, falta ou cancelado para a agenda ficar em dia." };
     }
     case "appointment_pending_approval":
+      if (input.expiredOwn) {
+        return {
+          title: "Seus pedidos de horário venceram sem resposta",
+          body: "A vaga foi liberada na Agenda. Veja a fila de pendências: recuse o pedido ou marque o horário de novo para o cliente.",
+        };
+      }
+      if (input.expiredCount !== undefined) {
+        const n = Math.max(1, Math.floor(input.expiredCount));
+        return {
+          title: n === 1 ? "1 pedido de horário venceu sem resposta" : `${n} pedidos de horário venceram sem resposta`,
+          body: "A vaga foi liberada na Agenda. Veja a fila de pendências: recuse o pedido ou marque o horário de novo para o cliente.",
+        };
+      }
+      if (input.dailyCap !== undefined) {
+        const n = Math.max(1, Math.floor(input.dailyCap));
+        return {
+          title: `A IA atingiu o teto de ${n} ${n === 1 ? "marcação" : "marcações"} de hoje`,
+          body: `${input.label ? `${input.label}. ` : ""}Até amanhã, os horários que ela marcar aguardam a sua aprovação na fila de pendências da Agenda.`,
+        };
+      }
       return {
         title: "A IA reservou um horário e aguarda você",
         body: input.label
           ? `${input.label}. Aprove, escolha outro horário ou recuse na fila de pendências da Agenda.`
           : "Aprove, escolha outro horário ou recuse na fila de pendências da Agenda.",
       };
+    case "appointment_ai_booked":
+      if (input.kind === "rescheduled") {
+        return {
+          title: "A IA remarcou um horário a pedido do cliente",
+          body: `${input.fromLabel ? `De ${input.fromLabel} ` : ""}${input.label ? `${input.fromLabel ? "para" : "Para"} ${input.label}. ` : ""}Já está na Agenda. Se não era para trocar, abra o horário na Agenda.`,
+        };
+      }
+      if (input.kind === "cancelled") {
+        return {
+          title: "A IA cancelou um horário a pedido do cliente",
+          body: `${input.label ? `${input.label}. ` : ""}O cliente confirmou o cancelamento na conversa e o horário foi liberado na Agenda.`,
+        };
+      }
+      if (input.kind === "withdrawn") {
+        return {
+          title: "O cliente desistiu de um pedido de horário",
+          body: `${input.label ? `${input.label}. ` : ""}O cliente confirmou na conversa e o pedido saiu da fila de pendências.`,
+        };
+      }
+      return {
+        title: "A IA marcou um horário sozinha",
+        body: `${input.label ? `${input.label}. ` : ""}Já está na Agenda. Se não era para marcar, abra o horário para remarcar ou cancelar.`,
+      };
+    case "appointment_changed_by_other": {
+      const who = input.byAi ? "A IA" : entity(input.actorName, "Alguém");
+      const what = entity(input.serviceName, "Atendimento");
+      const when = entity(input.whenLabel, "o horário");
+      const from = entity(input.fromLabel, "o horário anterior");
+      const group = input.people && input.people > 1 ? `Grupo de ${input.people} pessoas. ` : "";
+      switch (input.kind) {
+        case "booked":
+          return { title: `${who} marcou: ${what}, ${when}`, body: `${group}Já está na sua agenda.` };
+        case "rescheduled":
+          return { title: `${who} remarcou: ${what}, de ${from} para ${when}`, body: "Confira o novo horário na Agenda." };
+        case "moved_in":
+          return { title: `${who} passou para a sua agenda: ${what}, ${when}`, body: "O horário era de outro profissional." };
+        case "moved_out":
+          return { title: `${who} tirou da sua agenda: ${what}, ${from}`, body: "O horário passou para outro profissional." };
+        case "cancelled":
+          return { title: `${who} cancelou: ${what}, ${when}`, body: `${group}O horário saiu da sua agenda.` };
+        case "undone":
+          return { title: `${who} desfez a marcação: ${what}, ${when}`, body: `${group}O horário saiu da sua agenda.` };
+        case "reinstated":
+          return { title: `${who} desfez o cancelamento: ${what}, ${when}`, body: "O horário voltou para a sua agenda." };
+        case "unapproved":
+          return { title: `${who} desfez a aprovação: ${what}, ${when}`, body: "O horário saiu da sua agenda e voltou a aguardar a equipe." };
+        default:
+          return { title: `${who} desfez a remarcação: ${what}, voltou para ${when}`, body: "O horário anterior voltou para a sua agenda." };
+      }
+    }
     case "appointment_created": {
       const when = entity(input.whenLabel, "o horário");
       const who = contactLabel(input.contactName);
@@ -675,4 +755,6 @@ export const COPY_TYPES = [
   "appointment_pending_approval",
   "appointment_created",
   "appointment_suggestion",
+  "appointment_ai_booked",
+  "appointment_changed_by_other",
 ] as const satisfies readonly CopyInput["type"][];

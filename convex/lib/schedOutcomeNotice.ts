@@ -5,7 +5,8 @@
  * dia local anterior não gera segundo aviso). Destinatários: membros
  * humanos com `agenda: edit` ou mais (teto 25), pelo sino e pelas preferências de `createNotification`
  * (flag `agendaActivity`). Org com `billing.quiet` ou plano em modo leitura/cancelado não é avisada.
- * Este arquivo não lê nem escreve `schedAppointments` (a contagem vem do job).
+ * Este arquivo não lê nem escreve `schedAppointments` (a contagem vem do job). Também guarda o carimbo diário do
+ * aviso "a IA atingiu o teto de hoje" (`claimAiCapNoticeDay`, mesma linha de `schedJobState`; a porta de reserva chama).
  */
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
@@ -90,4 +91,20 @@ export async function sendOutcomePendingNotice(
     createdAt: args.now,
   });
   return notified;
+}
+
+/**
+ * O aviso "a IA atingiu o teto de hoje" ainda não saiu neste dia local? Carimba e devolve `true` (uma vez por dia por org).
+ * Lê e grava a linha única da org em `schedJobState` na MESMA mutation: dois rebaixados concorrentes conflitam por OCC e
+ * só um leva o texto. Compara com `>=` (fuso trocado para um dia anterior não repete).
+ */
+export async function claimAiCapNoticeDay(ctx: MutationCtx, organizationId: Id<"organizations">, localDate: string, now: number): Promise<boolean> {
+  const row = await ctx.db
+    .query("schedJobState")
+    .withIndex("by_organization", (q) => q.eq("organizationId", organizationId))
+    .first();
+  if (row?.lastAiCapNoticeDate !== undefined && row.lastAiCapNoticeDate >= localDate) return false;
+  if (row) await ctx.db.patch(row._id, { lastAiCapNoticeDate: localDate, updatedAt: now });
+  else await ctx.db.insert("schedJobState", { organizationId, lastAiCapNoticeDate: localDate, updatedAt: now });
+  return true;
 }

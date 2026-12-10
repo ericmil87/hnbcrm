@@ -76,11 +76,18 @@ describe("notificationHref", () => {
     expect(notificationHref(n({ type: "appointment_no_outcome" }))).toBe("/app/calendario?pendencias=1");
   });
 
-  it("appointment_created e appointment_suggestion (C1) abrem a conversa de origem; sem conversa, a fila da agenda", () => {
-    for (const type of ["appointment_created", "appointment_suggestion"] as const) {
+  it("appointment_created, appointment_suggestion (C1) e appointment_ai_booked abrem a conversa de origem; sem conversa, a fila da agenda", () => {
+    for (const type of ["appointment_created", "appointment_suggestion", "appointment_ai_booked"] as const) {
       expect(notificationHref(n({ type, conversationId: "C1" } as never))).toBe("/app/entrada?conversation=C1");
       expect(notificationHref(n({ type }))).toBe("/app/calendario?pendencias=1");
     }
+  });
+
+  it("appointment_changed_by_other (aviso ao profissional): abre o agendamento; se saiu da agenda dele, a Agenda no dia, sem appt", () => {
+    const data = { appointmentId: "A1", localDate: "2026-06-15" };
+    expect(notificationHref(n({ type: "appointment_changed_by_other", data: { ...data, change: "rescheduled" } }))).toBe("/app/calendario?appt=A1");
+    expect(notificationHref(n({ type: "appointment_changed_by_other", data: { ...data, change: "moved_out" } }))).toBe("/app/calendario?data=2026-06-15");
+    expect(notificationHref(n({ type: "appointment_changed_by_other", data: { ...data, change: "cancelled" } }))).toBe("/app/calendario?data=2026-06-15");
   });
 
   it("lead_assigned abre o lead", () => {

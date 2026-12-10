@@ -1,0 +1,36 @@
+import { describe, expect, test } from "vitest";
+import { extractAiTimes } from "./schedTimeText";
+
+const hours = (text: string) => extractAiTimes(text).map((m) => m.timeMin / 60);
+
+/**
+ * Rodada de melhorias (grupo): "As duas no mesmo horário?" e "para vocês três" são NÚMERO DE PESSOAS, não 2h/3h (a pergunta que a recusa
+ * `pedido_de_grupo` manda fazer virava texto seguro). A revisão adversarial do PR #217 achou o aperto largo demais: com crase, com dia antes
+ * ou com "da tarde"/"horas" depois, continua sendo hora (o leitor alimenta o guard, `offersShownInText` e `knowledgeTimesOf`).
+ */
+describe("schedTimeText: número de pessoas × hora", () => {
+  test.each([
+    ["Quinta às duas vão ter duas vagas", 2],
+    ["Às duas vem bem pra você?", 2],
+    ["Quinta às duas fazem a aula juntas", 2],
+    ["Quinta às duas no mesmo horário da Ana", 2],
+    ["Quinta, vocês três da tarde pode?", 15],
+    ["Quinta nós três da tarde", 15],
+    // "Todos três da tarde" SOZINHO nem a base lia (hora por extenso sem "às" precisa de dia/substantivo antes): com o dia, lê
+    ["Quinta, todos três da tarde", 15],
+    ["Quinta, vocês três horas pode?", 3],
+    ["Quinta as duas no mesmo horário", 2], // sem crase, mas com dia antes na oração: hora
+  ])("lê a hora: %j", (text, h) => {
+    expect(hours(text)).toContain(h);
+  });
+
+  test.each([
+    "As duas no mesmo horário?",
+    "Vão ser quantas pessoas? As duas no mesmo horário?",
+    "As duas vão juntas na mesma turma?",
+    "Quer que eu veja os horários da noite de quinta para vocês três?",
+    "Na quinta tenho vaga para vocês três, quer ver?",
+  ])("não lê hora (número de pessoas): %j", (text) => {
+    expect(hours(text)).toEqual([]);
+  });
+});

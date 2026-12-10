@@ -40,10 +40,23 @@
  *  Plano de unificação: `lib/schedRead.loadWindow` (A3a) fará as leituras de faixa das QUERIES;
  *  as portas continuam com leitura própria dentro da transação (nunca confiam na query).
  *
- * NOTIFICAÇÕES: os tipos da agenda não existem ainda (guard `notificationTypesParity`); os pontos
- * de chamada estão marcados com `NOTIFY:` para A3c (conflito), A4 (sem desfecho) e D1 (aprovação).
+ * NOTIFICAÇÕES: os pontos de chamada estão marcados com `NOTIFY:` (A3c conflito, A4 sem desfecho, D1 aprovação,
+ * IA marcou sozinha / teto diário da IA).
+ *
+ * TETO DIÁRIO DA IA POR ORG (`ai.maxAiBookingsPerOrgPerDay`, padrão 20, 0 = sem teto): conta só o que a IA marcou
+ * SOZINHA (carimbo de nascimento `aiAutoBooked`; pendente, aprovado depois ou aprovado por humano no rascunho não conta).
+ * Só quando a IA pede `scheduled` sem aprovação humana e a política deixaria (`auto` + aceite, sem aviso, não é 1ª visita),
+ * `aiDailyCapReached` percorre `schedAppointments.by_organization_and_origin_and_createdAt` (org, `ai`,
+ * `createdAt ≥ início do dia local`) na MESMA mutation, parando ao achar `teto` carimbados ou ao ler
+ * `AI_DAILY_CAP_SCAN_MAX` linhas (estouro sem conclusão = FAIL-CLOSED: teto atingido). Acima do teto nasce
+ * `pending_approval` (nunca recusa); a conta só sobe (cancelar não reabre vaga). Corrida: a faixa percorrida entra no
+ * read set; se a leitura chegou ao fim da faixa, outra marcação da IA da mesma org inserida ao mesmo tempo conflita por
+ * OCC e reexecuta (teto exato entre concorrentes); se parou antes, já decidiu "acima do teto" e inserção nova não muda
+ * isso. Custo de OCC: a faixa também conflita com patch concorrente em agendamento da IA criado hoje (aprovar, cancelar).
+ * Aproximado: o "dia" é o do `now` de cada mutation. O aviso "teto atingido" sai uma vez por dia local por org
+ * (carimbo `schedJobState.lastAiCapNoticeDate`).
  */
-import { ConvexError, type Value } from "convex/values";
+import { ConvexError, v as values, type Value } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { isOffBusiness } from "./contactRelation";
@@ -69,8 +82,10 @@ import {
   type ServiceRequirementLite,
   unitsFor,
 } from "./schedCandidates";
-import { notifyPendingApproval } from "./schedApprovalNotify";
-import { MAX_RESOURCES_PER_ORG, UNDO_BOOKING_WINDOW_MIN, UNDO_HUMAN_CONFIRM_WINDOW_MIN } from "./schedConstants";
+import { notifyAiBooked, notifyPendingApproval } from "./schedApprovalNotify";
+import { notifyProfessionalsOfAct, notifyProfessionalsOfBooking } from "./schedProfessionalNotify";
+import { claimAiCapNoticeDay } from "./schedOutcomeNotice";
+import { AI_DAILY_CAP_SCAN_MAX, MAX_RESOURCES_PER_ORG, UNDO_BOOKING_REASON, UNDO_BOOKING_WINDOW_MIN, UNDO_HUMAN_CONFIRM_WINDOW_MIN } from "./schedConstants";
 import { MAX_PARTY_COMPANIONS, MAX_PARTY_SIZE, sharedResourceIds } from "./schedParty";
 import { hasPermission, resolvePermissions, type Permissions, type Role } from "./permissions";
 import {
@@ -212,6 +227,12 @@ export type BookArgs = {
   sourceMessageId?: Id<"messages">;
   /** Campos extras da auditoria de criação (D1: `conversationId`, `offer`, `agentRunId` da tool da IA). Sem texto de cliente. */
   auditMetadata?: Record<string, string | number | boolean>;
+  /**
+   * IA com aprovação HUMANA do ato (modo sugestão: a pessoa aprovou o rascunho que reserva; `approvedBy` da tool).
+   * Não é "a IA marcou sozinha": pula o teto diário da IA, não ganha `aiAutoBooked` e não gera `appointment_ai_booked`.
+   * Só vale para ator `ai` (nas outras classes é ignorado).
+   */
+  humanApproved?: boolean;
   now?: number;
 };
 
@@ -277,7 +298,9 @@ function assertActorOrigin(actor: SchedActor, origin: SchedOrigin): void {
           ? ["public"]
           : actor.via === "human_message"
             ? ["human_message"]
-            : ["waitlist", "import"];
+            : actor.via === "reminder_reply"
+              ? [] // a resposta ao lembrete só CONFIRMA presença; nunca marca
+              : ["waitlist", "import"];
   if (!allowed.includes(origin)) fail("Origem do agendamento incompatível com quem está marcando.");
 }
 
@@ -494,7 +517,8 @@ export async function assertCapacityAndAllocate(
 // Carregador mínimo (tudo que decide é lido AQUI, dentro da mutation)
 // ---------------------------------------------------------------------------
 
-type Problem = "service" | "resource" | "contact" | "requirement";
+/** `service_archived`: o serviço existe na org mas foi arquivado (mensagem própria para a equipe; genérica para IA/link). */
+type Problem = "service" | "service_archived" | "resource" | "contact" | "requirement";
 type Resource = Doc<"schedResources">;
 
 type BookingContext = {
@@ -544,14 +568,26 @@ function toPlanItem(req: ServiceRequirementLite, resource: Resource): PlanItem {
   return { role: req.role, req, resource, units: unitsFor(req, resource), exclusive: req.exclusive === true };
 }
 
+/**
+ * Serviço arquivado: MARCAR NOVO é recusado para todos. Ato sobre agendamento EXISTENTE (`existing`: remarcar, proposta
+ * de remarcação, trocar recurso, fechamento/conflito) usa a definição atual do serviço arquivado (duração, folgas,
+ * requisitos), mas só para a classe `staff`: IA e link recebem a resposta genérica (não remarcam serviço arquivado; a
+ * equipe decide). Arquivar nunca pode prender os futuros do serviço só no "cancelar".
+ */
+function serviceUsable(service: Doc<"schedServices">, origin: SchedOrigin, existing: boolean): boolean {
+  return service.active || (existing && originClass(origin) === "staff");
+}
+
 async function loadContext(
   ctx: MutationCtx,
   args: { organizationId: Id<"organizations">; serviceId: Id<"schedServices">; contactId?: Id<"contacts">; leadId?: Id<"leads">; conversationId?: Id<"conversations"> },
   org: Doc<"organizations">,
-  origin: SchedOrigin
+  origin: SchedOrigin,
+  opts: { existing?: boolean } = {}
 ): Promise<{ ok: true; bc: BookingContext } | { ok: false; problems: Problem[] }> {
   const service = await ctx.db.get(args.serviceId);
-  if (!service || service.organizationId !== args.organizationId || !service.active) return { ok: false, problems: ["service"] };
+  if (!service || service.organizationId !== args.organizationId) return { ok: false, problems: ["service"] };
+  if (!serviceUsable(service, origin, opts.existing === true)) return { ok: false, problems: ["service_archived"] };
   const problems: Problem[] = [];
   let conversation: Doc<"conversations"> | null = null;
   if (args.conversationId) {
@@ -594,9 +630,17 @@ async function loadContext(
   };
 }
 
+/** Equipe tentando MARCAR NOVO com serviço arquivado (IA/link recebem a resposta genérica). */
+export const SERVICE_ARCHIVED_MESSAGE =
+  "Este serviço está arquivado: não dá para marcar horário novo com ele. Os horários já marcados podem ser remarcados ou trocar de sala/profissional; para marcar novos, reative o serviço nas configurações da agenda.";
+
 function problemViolations(problems: Problem[], origin: SchedOrigin): Violation[] {
   const out: Violation[] = [];
   for (const p of new Set(problems)) {
+    if (p === "service_archived") {
+      out.push(blockOrAlways("WRONG_ORG_OR_INACTIVE", origin, SERVICE_ARCHIVED_MESSAGE, { entity: "service", archived: true }));
+      continue;
+    }
     const label = p === "service" ? "serviço" : p === "contact" ? "contato" : "recurso";
     out.push(
       blockOrAlways(
@@ -724,6 +768,7 @@ async function readContactReads(
   const contactId = bc.contactId;
   if (!contactId) return empty;
   const org = bc.org._id;
+  // Pedido vencido (`proposal_expired`) não segura vaga nem conta contra o cliente (com o prazo o horário pode ser futuro).
   const overlapRows = await ctx.db
     .query("schedAppointments")
     .withIndex("by_contact_and_start", (q) =>
@@ -731,7 +776,7 @@ async function readContactReads(
     )
     .take(CONTACT_WINDOW_CAP);
   const contactOverlaps = overlapRows
-    .filter((r) => r.organizationId === org && isActiveStatus(r.status) && r._id !== p.ignoreAppointmentId && r.endTime > p.startTime)
+    .filter((r) => r.organizationId === org && isActiveStatus(r.status) && !isExpiredProposalRow(r) && r._id !== p.ignoreAppointmentId && r.endTime > p.startTime)
     .map((r) => ({ start: r.startTime, end: r.endTime }));
   const futureRows = await ctx.db
     .query("schedAppointments")
@@ -743,6 +788,7 @@ async function readContactReads(
       r.serviceId === bc.service._id &&
       r._id !== p.ignoreAppointmentId &&
       r.startTime !== p.startTime &&
+      !isExpiredProposalRow(r) && // pedido vencido (prazo) já soltou a vaga: não conta como agendamento ativo do cliente
       (r.status === "pending_approval" || r.status === "scheduled" || r.status === "confirmed" || r.status === "checked_in")
   ).length;
   let aiBookingsToday = 0;
@@ -1027,26 +1073,60 @@ async function hasCompletedVisit(ctx: MutationCtx, bc: BookingContext): Promise<
 }
 
 /**
+ * A IA já marcou SOZINHA `cap` ou mais hoje (dia LOCAL da org)? Percorre a faixa do dia por índice e conta
+ * `aiAutoBooked` em memória, parando no `cap`-ésimo carimbado ou em `AI_DAILY_CAP_SCAN_MAX` linhas (estouro = `true`,
+ * FAIL-CLOSED). Ver o cabeçalho: read set e corrida. Nunca chamada com `cap === 0` (sem teto).
+ */
+async function aiDailyCapReached(ctx: MutationCtx, bc: BookingContext, now: number, cap: number): Promise<boolean> {
+  const dayStart = dayBounds(localDateOf(now, bc.tz), bc.tz).start;
+  let marked = 0;
+  let read = 0;
+  for await (const row of ctx.db
+    .query("schedAppointments")
+    .withIndex("by_organization_and_origin_and_createdAt", (q) =>
+      q.eq("organizationId", bc.org._id).eq("origin", "ai").gte("createdAt", dayStart)
+    )) {
+    if (row.aiAutoBooked === true && ++marked >= cap) return true;
+    if (++read >= AI_DAILY_CAP_SCAN_MAX) return true;
+  }
+  return false;
+}
+
+type InitialDecision = {
+  status: "pending_approval" | "scheduled";
+  /** A IA marcou sozinha (vai para `aiAutoBooked` e gera `appointment_ai_booked`). */
+  aiAuto?: boolean;
+  /** Rebaixado para `pending_approval` pelo teto diário da IA na org (valor do teto). */
+  dailyCap?: number;
+};
+
+/**
  * Estado inicial. IA e link nunca se aprovam sozinhos: link = sempre `pending_approval`; IA só em
- * `auto` com aceite, e mesmo assim primeira visita (`firstVisitNeedsApproval`) e qualquer aviso
- * continuam `pending_approval`, qualquer que seja o `initialStatus` pedido.
+ * `auto` com aceite, e mesmo assim qualquer aviso, o teto diário da IA na org e a primeira visita
+ * (`firstVisitNeedsApproval`) continuam `pending_approval`, qualquer que seja o `initialStatus` pedido.
  */
 async function decideInitialStatus(
   ctx: MutationCtx,
   args: BookArgs,
   origin: SchedOrigin,
   bc: BookingContext,
-  violations: Violation[]
-): Promise<"pending_approval" | "scheduled"> {
-  if (args.rescheduleOfId) return "pending_approval";
+  violations: Violation[],
+  now: number
+): Promise<InitialDecision> {
+  const pending: InitialDecision = { status: "pending_approval" };
+  if (args.rescheduleOfId) return pending;
   const cls = originClass(origin);
-  if (cls === "staff") return args.initialStatus ?? "scheduled";
-  if (cls === "public") return "pending_approval";
+  if (cls === "staff") return { status: args.initialStatus ?? "scheduled" };
+  if (cls === "public") return pending;
   const ai = bc.settings.ai;
-  if (args.initialStatus !== "scheduled" || ai.book !== "auto" || ai.autoAck === undefined) return "pending_approval";
-  if (violations.some((v) => v.severity === "warn")) return "pending_approval";
-  if (ai.firstVisitNeedsApproval && !(await hasCompletedVisit(ctx, bc))) return "pending_approval";
-  return "scheduled";
+  if (args.initialStatus !== "scheduled" || ai.book !== "auto" || ai.autoAck === undefined) return pending;
+  if (violations.some((v) => v.severity === "warn")) return pending;
+  if (ai.firstVisitNeedsApproval && !(await hasCompletedVisit(ctx, bc))) return pending;
+  // Uma pessoa aprovou o ato (rascunho do modo sugestão): não é "sozinha", não passa pelo teto nem conta nele.
+  if (args.humanApproved) return { status: "scheduled" };
+  const cap = ai.maxAiBookingsPerOrgPerDay;
+  if (cap > 0 && (await aiDailyCapReached(ctx, bc, now, cap))) return { status: "pending_approval", dailyCap: cap };
+  return { status: "scheduled", aiAuto: true };
 }
 
 type Placed =
@@ -1060,6 +1140,8 @@ type Placed =
       inConflict: boolean;
       conflictResourceId?: Id<"schedResources">;
       suggestions: Alternative[];
+      /** Ver `InitialDecision.dailyCap`. */
+      dailyCap?: number;
     }
   | { kind: "failed"; failure: BookFailure };
 
@@ -1080,7 +1162,7 @@ async function findDuplicate(
 ): Promise<Doc<"schedAppointments"> | null> {
   const orgId = bc.org._id;
   const matches = (r: Doc<"schedAppointments">) =>
-    r.organizationId === orgId && r.serviceId === bc.service._id && isActiveStatus(r.status);
+    r.organizationId === orgId && r.serviceId === bc.service._id && isActiveStatus(r.status) && !isExpiredProposalRow(r);
   if (bc.contactId) {
     const contactId = bc.contactId;
     const rows = await ctx.db
@@ -1098,6 +1180,15 @@ async function findDuplicate(
     return rows.find(matches) ?? null;
   }
   return null;
+}
+
+/**
+ * Proposta que já venceu (marca `proposal_expired`, sem alocação): não conta como pedido ativo para o dedupe. Com o prazo
+ * (`approval.holdHours`) o horário pode estar no FUTURO, e o cliente que pede o mesmo horário de novo tem de reservar a vaga,
+ * não receber de volta o pedido morto.
+ */
+export function isExpiredProposalRow(r: Pick<Doc<"schedAppointments">, "status" | "needsAttention">): boolean {
+  return r.status === "pending_approval" && r.needsAttention?.code === PROPOSAL_EXPIRED_CODE;
 }
 
 async function discardAppointment(ctx: MutationCtx, appointmentId: Id<"schedAppointments">): Promise<void> {
@@ -1194,7 +1285,7 @@ async function selectPlan(att: Attempt): Promise<Selection> {
   return { violations, resolution, fallbackTried: true };
 }
 
-function insertAppointmentDoc(att: Attempt, sel: Selection, status: "pending_approval" | "scheduled") {
+function insertAppointmentDoc(att: Attempt, sel: Selection, status: "pending_approval" | "scheduled", aiAuto: boolean) {
   const { args, bc, timing } = att;
   const strict = originClass(att.origin) !== "staff";
   return att.ctx.db.insert(
@@ -1226,6 +1317,12 @@ function insertAppointmentDoc(att: Attempt, sel: Selection, status: "pending_app
       rescheduledFromId: att.opts.rescheduledFromId,
       rescheduleOfId: args.rescheduleOfId,
       createdBy: actorMemberId(args.actor),
+      aiAutoBooked: aiAuto ? true : undefined,
+      // B3: troca (novo da remarcação) ou pedido de troca feitos pela IA na conversa: lastro do guard e teto diário de mudanças.
+      aiChange:
+        args.actor.type === "ai" && (att.opts.rescheduledFromId !== undefined || args.rescheduleOfId !== undefined)
+          ? { kind: att.opts.rescheduledFromId !== undefined ? ("rescheduled" as const) : ("proposed" as const), conversationId: args.actor.conversationId, at: att.now }
+          : undefined,
       statusChangedAt: att.now,
       createdAt: att.now,
       updatedAt: att.now,
@@ -1256,9 +1353,10 @@ type AllocOutcome = Awaited<ReturnType<typeof assertCapacityAndAllocate>>;
 async function insertAndAllocate(
   att: Attempt,
   sel: Selection,
-  status: "pending_approval" | "scheduled"
+  status: "pending_approval" | "scheduled",
+  aiAuto: boolean
 ): Promise<{ ok: true; appointmentId: Id<"schedAppointments">; skipped: Id<"schedResources">[] } | { ok: false; resourceId: Id<"schedResources"> }> {
-  let appointmentId = await insertAppointmentDoc(att, sel, status);
+  let appointmentId = await insertAppointmentDoc(att, sel, status, aiAuto);
   let alloc: AllocOutcome = await allocateAttempt(att, appointmentId);
   if (!alloc.ok) {
     await discardAppointment(att.ctx, appointmentId);
@@ -1269,7 +1367,7 @@ async function insertAndAllocate(
         : null;
     if (!alt) return alloc;
     att.items = alt;
-    appointmentId = await insertAppointmentDoc(att, sel, status);
+    appointmentId = await insertAppointmentDoc(att, sel, status, aiAuto);
     alloc = await allocateAttempt(att, appointmentId);
     if (!alloc.ok) {
       await discardAppointment(att.ctx, appointmentId);
@@ -1289,7 +1387,7 @@ async function isValidRescheduleTarget(
   const old = await ctx.db.get(oldId);
   if (!old || old.organizationId !== bc.org._id) return false;
   if (old.status !== "pending_approval" && old.status !== "scheduled" && old.status !== "confirmed") return false;
-  if (old.serviceId !== serviceId || old.rescheduleOfId !== undefined) return false;
+  if (old.serviceId !== serviceId || old.rescheduleOfId !== undefined || isExpiredProposalRow(old)) return false;
   if (old.contactId === undefined || old.contactId !== bc.contactId) return false;
   return bc.leadId === undefined || old.leadId === undefined || old.leadId === bc.leadId;
 }
@@ -1326,7 +1424,10 @@ async function prepareAttempt(
       return { done: { kind: "existing", appointment: hit, duplicate: false } };
     }
   }
-  const loaded = await loadContext(ctx, args, org, origin);
+  // Remarcar (porta ou proposta `rescheduleOfId`) é ato sobre agendamento EXISTENTE: serviço arquivado depois vale para a
+  // equipe. A proposta só passa com o MESMO serviço do agendamento alvo (`isValidRescheduleTarget`, logo abaixo).
+  const existing = opts.rescheduledFromId !== undefined || args.rescheduleOfId !== undefined;
+  const loaded = await loadContext(ctx, args, org, origin, { existing });
   if (!loaded.ok) return { done: { kind: "failed", failure: { ok: false, violations: problemViolations(loaded.problems, origin), alternatives: [] } } };
   const bc = loaded.bc;
   if (originClass(origin) === "ai" && bc.settings.ai.book === "off") fail("A marcação pela IA está desligada nesta organização.");
@@ -1372,8 +1473,11 @@ async function placeAppointment(ctx: MutationCtx, args: BookArgs, opts: PlaceOpt
   const warnings = sel.violations.filter((v) => sel.resolution.forced.includes(v.code));
   if (args.mode === "preview") return { kind: "preview", plan: planPreview(att.items, att.origin), warnings };
 
-  const status = opts.forceStatus ?? (await decideInitialStatus(ctx, args, att.origin, att.bc, sel.violations));
-  const placed = await insertAndAllocate(att, sel, status);
+  const decision: InitialDecision = opts.forceStatus
+    ? { status: opts.forceStatus }
+    : await decideInitialStatus(ctx, args, att.origin, att.bc, sel.violations, now);
+  const status = decision.status;
+  const placed = await insertAndAllocate(att, sel, status, decision.aiAuto === true);
   if (!placed.ok) {
     return failWith(att, [blockOrAlways("CAPACITY_EXCEEDED", att.origin, "A capacidade do recurso já foi atingida nesse horário.", { resourceId: placed.resourceId })]);
   }
@@ -1390,7 +1494,7 @@ async function placeAppointment(ctx: MutationCtx, args: BookArgs, opts: PlaceOpt
     });
   }
   const appointment = (await ctx.db.get(appointmentId))!;
-  return { kind: "placed", appointment, bc: att.bc, warnings, inConflict, conflictResourceId: skipped[0], suggestions };
+  return { kind: "placed", appointment, bc: att.bc, warnings, inConflict, conflictResourceId: skipped[0], suggestions, dailyCap: decision.dailyCap };
 }
 
 /** Efeitos do agendamento novo (audit, activity, webhook, conflito, etapa do funil). */
@@ -1410,9 +1514,11 @@ async function finalizeBooking(
     now: number;
     reschedule?: { previous: Doc<"schedAppointments"> };
     auditMetadata?: Record<string, string | number | boolean>;
-    /** Grupo: tamanho (só a pessoa principal avisa a equipe, uma vez). Acompanhante: `skipPendingNotice`. */
+    /** Grupo: tamanho (só a pessoa principal avisa a equipe, uma vez). Acompanhante: `skipPendingNotice` (vale para os dois avisos da IA). */
     partySize?: number;
     skipPendingNotice?: boolean;
+    /** `false` = cascata em massa: nenhum aviso ao profissional (`schedProfessionalNotify`). */
+    professionalNotice?: boolean;
   }
 ): Promise<void> {
   const { appointment: a, bc } = placed;
@@ -1430,6 +1536,8 @@ async function finalizeBooking(
       ...safeAuditMetadata(p.auditMetadata),
       forcedRules: a.forcedRules ?? [],
       statusChange: false,
+      // Por que nasceu pendente: todo agendamento rebaixado pelo teto diário da IA (não só o primeiro do dia).
+      ...(placed.dailyCap !== undefined ? { pendingReason: "ai_daily_cap", dailyCap: placed.dailyCap } : {}),
       ...(a.sourceMessageId ? { messageId: a.sourceMessageId } : {}),
       ...(p.reschedule ? { rescheduledFromId: p.reschedule.previous._id } : {}),
     },
@@ -1450,10 +1558,20 @@ async function finalizeBooking(
     tz: bc.tz,
     previousAppointmentId: p.reschedule?.previous._id,
   });
-  // NOTIFY (D1): `appointment_pending_approval` quando status === "pending_approval" e origem IA/link.
-  // (C1) `appointment_created` quando origem human_message.
+  // NOTIFY (D1): `appointment_pending_approval` quando status === "pending_approval" e origem IA/link (com o texto de
+  // "teto atingido" no 1º pedido acima do teto diário da IA). `appointment_ai_booked` quando a IA marcou sozinha
+  // (`scheduled`). (C1) `appointment_created` quando origem human_message (em `schedInterpretOps`).
   if (a.status === "pending_approval" && (a.origin === "ai" || a.origin === "public") && !p.skipPendingNotice) {
-    await notifyPendingApproval(ctx, { appointment: a, tz: bc.tz, partySize: p.partySize });
+    // "Teto atingido" uma vez por dia local por org (carimbo em `schedJobState`); os demais rebaixados levam o aviso normal.
+    const capNotice = placed.dailyCap !== undefined && (await claimAiCapNoticeDay(ctx, a.organizationId, localDateOf(p.now, bc.tz), p.now));
+    await notifyPendingApproval(ctx, { appointment: a, tz: bc.tz, partySize: p.partySize, dailyCap: capNotice ? placed.dailyCap : undefined });
+  }
+  if (a.aiAutoBooked === true && !p.reschedule && !p.skipPendingNotice) {
+    await notifyAiBooked(ctx, { appointment: a, tz: bc.tz, partySize: p.partySize });
+  }
+  // NOTIFY: aviso ao profissional do horário quando OUTRA pessoa marca/remarca (`appointment_changed_by_other`).
+  if (!p.skipPendingNotice && p.professionalNotice !== false) {
+    await notifyProfessionalsOfBooking(ctx, { appointment: a, previous: p.reschedule?.previous, actor: p.actor, tz: bc.tz, now: p.now });
   }
   if (placed.inConflict) {
     await ctx.db.insert(
@@ -1520,7 +1638,11 @@ function resultOfPlaced(placed: Placed): BookResult {
 
 export async function bookAppointmentCore(ctx: MutationCtx, args: BookArgs): Promise<BookResult> {
   const now = args.now ?? Date.now();
-  const placed = await placeAppointment(ctx, args, {}, now);
+  // Pedido de troca (`rescheduleOfId`): avaliado como REMARCAÇÃO do alvo (o serviço que não deixa o cliente remarcar e a antecedência
+  // da remarcação valem para o pedido também). Alvo inválido: `prepareAttempt` recusa com a resposta de sempre.
+  const of = args.rescheduleOfId ? await ctx.db.get(args.rescheduleOfId) : null;
+  const opts: PlaceOpts = of && of.organizationId === args.organizationId ? { action: "reschedule", existingStartTime: of.startTime } : {};
+  const placed = await placeAppointment(ctx, args, opts, now);
   if (placed.kind === "placed") await finalizeBooking(ctx, placed, { actor: args.actor, now, auditMetadata: args.auditMetadata });
   return resultOfPlaced(placed);
 }
@@ -1619,6 +1741,7 @@ export async function bookPartyCore(
       if (plan) attempt = { ...member, resourceIds: plan };
       else if (shared.length > 0) attempt = { ...member, resourceIds: shared };
     }
+    // Grupo da IA nunca nasce marcado (a tool pede `pending_approval`): não existe "a IA marcou sozinha" de grupo.
     const placed = await placeAppointment(ctx, attempt, {}, now);
     if (index === 0 && placed.kind === "existing" && placed.duplicate) {
       // A pessoa principal já tem esse horário: é o mesmo pedido de grupo repetido, sem acompanhantes duplicados.
@@ -1688,6 +1811,8 @@ export async function rescheduleAppointmentCore(
     /** `preview`: simula a remarcação (mesmas validações, MESMA leitura de capacidade com as alocações do antigo ignoradas) sem gravar nada. */
     mode?: "commit" | "preview";
     now?: number;
+    /** `false` = cascata em massa: sem aviso ao profissional (`schedProfessionalNotify`). */
+    professionalNotice?: boolean;
   }
 ): Promise<BookResult> {
   const now = args.now ?? Date.now();
@@ -1722,7 +1847,8 @@ export async function rescheduleAppointmentCore(
       startTime: args.startTime,
       contactId: old.contactId,
       leadId: old.leadId,
-      conversationId: old.conversationId,
+      // Marcado pela equipe (sem conversa) e trocado pela IA na conversa: o novo fica ligado à conversa onde a troca aconteceu.
+      conversationId: old.conversationId ?? (args.actor.type === "ai" ? args.actor.conversationId : undefined),
       guestName: old.guestName,
       partyKey: old.partyKey,
       resourceIds: args.resourceIds ?? old.resources.map((r) => r.resourceId),
@@ -1775,7 +1901,7 @@ export async function rescheduleAppointmentCore(
     now,
   });
   const created = (await ctx.db.get(placed.appointment._id))!;
-  await finalizeBooking(ctx, { ...placed, appointment: created }, { actor: args.actor, now, reschedule: { previous: old } });
+  await finalizeBooking(ctx, { ...placed, appointment: created }, { actor: args.actor, now, reschedule: { previous: old }, professionalNotice: args.professionalNotice });
   return resultOfPlaced({ ...placed, appointment: created });
 }
 
@@ -1832,28 +1958,51 @@ async function pendingPartySiblings(ctx: MutationCtx, a: Doc<"schedAppointments"
   return rows.filter((x) => x.partyKey === a.partyKey && x._id !== a._id);
 }
 
-export async function cancelAppointmentCore(
-  ctx: MutationCtx,
-  args: {
+/** Argumentos PÚBLICOS do cancelamento. A cascata do grupo (`viaParty`) não está aqui: só este módulo a liga (`CancelArgsInternal`). */
+type CancelArgs = {
     appointment: Doc<"schedAppointments">;
     actor: SchedActor;
     byClass: "staff" | "client" | "ai" | "system";
     reason?: string;
     now?: number;
-    /** Interno: chamada em cascata para os irmãos do grupo (não expande de novo). */
-    viaParty?: boolean;
-  }
-): Promise<{ lateCancel: boolean }> {
+    /**
+     * Interno: cancelamento de LIMPEZA pelo sistema (só `cancelAppointmentsOfDeletedContactCore`). Não exige o módulo
+     * ligado (a exclusão do contato não pode travar com a agenda desligada) e não lança por fuso gravado inválido;
+     * vai na auditoria como `metadata.reasonCode` e bloqueia o Desfazer desse cancelamento.
+     */
+    systemReason?: typeof CONTACT_DELETED_CODE;
+    /** `false` = cascata em massa: sem aviso ao profissional (`schedProfessionalNotify`). */
+    professionalNotice?: boolean;
+};
+
+/**
+ * Interno do módulo da porta: `viaParty` = chamada em cascata para os irmãos do grupo (não expande de novo e pula a conferência de conversa
+ * do ator IA, que já valeu para o principal) ou limpeza do contato excluído. Re-revisão do PR #231: nenhum chamador externo liga isto.
+ */
+type CancelArgsInternal = CancelArgs & { viaParty?: boolean };
+
+export async function cancelAppointmentCore(ctx: MutationCtx, args: CancelArgs): Promise<{ lateCancel: boolean }> {
+  // O tipo público não tem `viaParty`; um chamador que o force (`as never`) também não o liga: o campo é descartado aqui.
+  const { viaParty: _ignored, ...publicArgs } = args as CancelArgsInternal;
+  const { lateCancel } = await cancelAppointmentCounted(ctx, publicArgs);
+  return { lateCancel };
+}
+
+/** O cancelamento de fato; `cancelled` conta este + os irmãos do grupo cancelados em cascata (orçamento da cascata do contato). */
+async function cancelAppointmentCounted(ctx: MutationCtx, args: CancelArgsInternal): Promise<{ lateCancel: boolean; cancelled: number }> {
   const now = args.now ?? Date.now();
   assertCancelClass(args.actor, args.byClass);
-  const a = await loadAppointment(ctx, args.appointment, args.actor);
+  if (args.systemReason !== undefined && args.byClass !== "system") fail("Só o sistema cancela por limpeza.");
+  // Irmão do grupo em cascata: a conferência de conversa do ator IA já valeu para o principal (o acompanhante não tem contato próprio).
+  const a = await loadAppointment(ctx, args.appointment, args.viaParty ? undefined : args.actor);
   const partySiblings = args.viaParty ? [] : await pendingPartySiblings(ctx, a);
   // "system" (Desfazer da criação automática) cancela como a equipe; o aviso fica por conta de quem chama.
   const machineClass = args.byClass === "system" ? "staff" : args.byClass;
   const check = checkTransition(a.status, "cancelled", machineClass, now, a.startTime);
   if (!check.ok) return statusError(check.reason);
-  const org = assertOrgModule(await ctx.db.get(a.organizationId));
-  const tz = orgTimezone(org);
+  const orgDoc = await ctx.db.get(a.organizationId);
+  const org = args.systemReason !== undefined ? (orgDoc ?? fail("Organização não encontrada")) : assertOrgModule(orgDoc);
+  const tz = args.systemReason !== undefined ? cleanupTimezone(org) : orgTimezone(org);
   const service = await ctx.db.get(a.serviceId);
   // A equipe registrando "o cliente cancelou" é um fato, não um pedido: a política do serviço não a barra.
   if (args.actor.type !== "human" && (args.byClass === "client" || args.byClass === "ai")) {
@@ -1878,6 +2027,8 @@ export async function cancelAppointmentCore(
       cancelledFromStatus: a.status,
       cancelReason: cleanText(args.reason, REASON_MAX, strict),
       lateCancel: lateCancel ? true : undefined,
+      // B3: cancelamento/desistência pela IA na conversa (confirmado pelo cliente): o ÚNICO lastro do guard para "cancelei".
+      aiChange: args.actor.type === "ai" ? { kind: "cancelled" as const, conversationId: args.actor.conversationId, at: now } : undefined,
       statusChangedAt: now,
       updatedAt: now,
     }),
@@ -1894,25 +2045,123 @@ export async function cancelAppointmentCore(
     action: "update",
     actor: args.actor,
     severity: "medium",
-    description: `Cancelou o horário ${appointmentLabel(after, tz)}`,
+    description: `Cancelou o horário ${appointmentLabel(after, tz)}${args.systemReason === CONTACT_DELETED_CODE ? " (cliente excluído)" : ""}`,
     before: { ...appointmentSnapshot(a), allocations },
     after: { status: "cancelled" },
-    metadata: { statusChange: true, byClass: args.byClass, lateCancel },
+    metadata: { statusChange: true, byClass: args.byClass, lateCancel, ...(args.systemReason !== undefined ? { reasonCode: args.systemReason } : {}) },
     now,
   });
   await recordAppointmentActivity(ctx, { appointment: after, type: "appointment_changed", content: `Horário cancelado: ${appointmentLabel(after, tz)}`, actor: args.actor, now });
-  await emitAppointmentWebhook(ctx, { event: "appointment.cancelled", appointment: after, tz });
+  // Limpeza do contato excluído: o webhook não leva o id do contato que está sendo apagado.
+  await emitAppointmentWebhook(ctx, { event: "appointment.cancelled", appointment: args.systemReason !== undefined ? { ...after, contactId: undefined } : after, tz });
   // NOTIFY (D1b): `appointment_changed_by_client` quando byClass é client/ai.
+  // Aviso ao profissional (`a` = como estava antes do patch). Irmão do grupo em cascata e limpeza do contato não avisam.
+  if (!args.viaParty && args.systemReason === undefined && args.professionalNotice !== false) {
+    await notifyProfessionalsOfAct(ctx, { act: { kind: "cancelled", before: [a, ...partySiblings] }, actor: args.actor, tz, now });
+  }
   // Recusar um membro do grupo (inclusive a principal) libera os demais, na mesma transação.
-  for (const sib of partySiblings) await cancelAppointmentCore(ctx, { ...args, appointment: sib, viaParty: true });
-  return { lateCancel };
+  let cancelled = 1;
+  for (const sib of partySiblings) cancelled += (await cancelAppointmentCounted(ctx, { ...args, appointment: sib, viaParty: true })).cancelled;
+  return { lateCancel, cancelled };
+}
+
+// ---------------------------------------------------------------------------
+// Contato excluído (cascata `lib/leadCascade.ts`, `cascadeContactRefs`)
+// ---------------------------------------------------------------------------
+
+/** Motivo de sistema do cancelamento por exclusão do contato (`auditLogs.metadata.reasonCode`). */
+export const CONTACT_DELETED_CODE = "contact_deleted";
+
+/** Fuso só para rótulo/webhook de uma LIMPEZA: fuso gravado inválido não pode travar a exclusão do contato (cai em UTC). */
+function cleanupTimezone(org: Doc<"organizations">): string {
+  try {
+    return orgTimezone(org);
+  } catch {
+    return "UTC";
+  }
+}
+
+/**
+ * O que a exclusão do contato cancela: todo pedido ainda pendente (`pending_approval`, inclusive proposta de remarcação
+ * `rescheduleOfId` e proposta vencida, que ninguém mais tem a quem responder) e todo marcado/confirmado que ainda NÃO
+ * COMEÇOU. O que já começou (inclusive `checked_in`) e o passado ficam como histórico anônimo.
+ */
+export function cancelsOnContactDeletion(a: Pick<AppointmentDoc, "status" | "startTime">, now: number): boolean {
+  return a.status === "pending_approval" || ((a.status === "scheduled" || a.status === "confirmed") && a.startTime > now);
+}
+
+/** Marca de atenção do agendamento cujo cancelamento pela exclusão do contato falhou (fica ativo e anônimo: vai para a fila). */
+export const CONTACT_DELETED_CANCEL_FAILED_CODE = "contact_deleted_cancel_failed";
+
+/** Validator do id de agendamento para a subtransação da cascata (`leads.ts` não cita a tabela: guard `schedulingPort.test.ts`). */
+export const appointmentIdValidator = values.id("schedAppointments");
+
+const PARTY_SCAN_MAX = 20;
+
+/**
+ * Acompanhantes do grupo (mesmo `partyKey`, sem contato próprio), em QUALQUER horário e status: remarcar um membro
+ * sozinho muda o início dele, então o grupo é lido pelo índice `by_organization_and_partyKey` (nunca com `undefined`).
+ */
+async function partyCompanionsOf(ctx: MutationCtx, a: AppointmentDoc): Promise<AppointmentDoc[]> {
+  const partyKey = a.partyKey;
+  if (partyKey === undefined) return [];
+  const rows = await ctx.db
+    .query("schedAppointments")
+    .withIndex("by_organization_and_partyKey", (q) => q.eq("organizationId", a.organizationId).eq("partyKey", partyKey))
+    .take(PARTY_SCAN_MAX);
+  return rows.filter((r) => r._id !== a._id && r.contactId === undefined);
+}
+
+/**
+ * Contato EXCLUÍDO, um agendamento dele: cancela pela porta (`cancelAppointmentCore`, ator sistema `job`,
+ * `byClass: "system"`, motivo `contact_deleted`) se ainda ocuparia a agenda (`cancelsOnContactDeletion`): solta a
+ * alocação na mesma transação, fecha o conflito aberto, auditoria + `appointment.cancelled` (sem o id do contato).
+ * Nenhuma mensagem ao cliente (ele não existe mais). Grupo: cada acompanhante (sem contato próprio, ninguém a avisar
+ * nem a gerir) segue a MESMA regra pelo próprio horário (pode ter sido remarcado sozinho) e perde nome/nota/motivo
+ * (dado pessoal informado pelo titular), também quando o titular é histórico e não é cancelado.
+ * Quem chama zera os dados pessoais do titular DEPOIS. Idempotente: o que já saiu da agenda não é tocado de novo
+ * (nenhum webhook repetido). Org inexistente (purga em andamento): não faz nada. Devolve quantos cancelou de fato
+ * (inclusive irmãos pendentes cancelados em cascata pelo core).
+ */
+export async function cancelAppointmentsOfDeletedContactCore(
+  ctx: MutationCtx,
+  args: { appointmentId: AppointmentId; now: number }
+): Promise<number> {
+  const a = await ctx.db.get(args.appointmentId);
+  if (!a || !(await ctx.db.get(a.organizationId))) return 0;
+  const actor: SchedActor = { type: "system", via: "job" };
+  const companions = await partyCompanionsOf(ctx, a);
+  let cancelled = 0;
+  if (cancelsOnContactDeletion(a, args.now)) {
+    cancelled += (await cancelAppointmentCounted(ctx, { appointment: a, actor, byClass: "system", now: args.now, systemReason: CONTACT_DELETED_CODE })).cancelled;
+  }
+  for (const c of companions) {
+    const fresh = await ctx.db.get(c._id);
+    if (!fresh) continue;
+    if (cancelsOnContactDeletion(fresh, args.now)) {
+      cancelled += (await cancelAppointmentCounted(ctx, { appointment: fresh, actor, byClass: "system", now: args.now, viaParty: true, systemReason: CONTACT_DELETED_CODE })).cancelled;
+    }
+    if (fresh.guestName !== undefined || fresh.notes !== undefined || fresh.cancelReason !== undefined) {
+      await ctx.db.patch(fresh._id, { guestName: undefined, notes: undefined, cancelReason: undefined });
+    }
+  }
+  return cancelled;
+}
+
+/**
+ * O cancelamento acima LANÇOU (subtransação desfeita): o agendamento ainda ativo ganha `needsAttention`
+ * `contact_deleted_cancel_failed` para a equipe resolver pela fila (a cascata segue e o anonimiza). Idempotente.
+ */
+export async function markContactDeletedCancelFailedCore(ctx: MutationCtx, args: { appointmentId: AppointmentId; now: number }): Promise<boolean> {
+  const a = await ctx.db.get(args.appointmentId);
+  if (!a || !isActiveStatus(a.status) || a.needsAttention?.code === CONTACT_DELETED_CANCEL_FAILED_CODE) return false;
+  await ctx.db.patch(a._id, { needsAttention: { code: CONTACT_DELETED_CANCEL_FAILED_CODE, at: args.now }, updatedAt: args.now });
+  return true;
 }
 
 // ---------------------------------------------------------------------------
 // Desfazer a marcação recém-feita (toast "Desfazer" depois de marcar/remarcar)
 // ---------------------------------------------------------------------------
-
-const UNDO_BOOKING_REASON = "Desfeito ao marcar";
 
 /** Status em que o agendamento nasce e do qual `undoBooking` ainda pode desfazer. */
 function isFreshUndoable(a: Doc<"schedAppointments">, now: number): string | null {
@@ -2051,6 +2300,7 @@ export async function undoBookingCore(
   // 2) Restaura os antigos pela MESMA avaliação da troca de recurso (ativo, exceções, capacidade); impedimento =
   //    recusa e a transação inteira desfaz.
   const restoredIds: Id<"schedAppointments">[] = [];
+  const restoredDocs: Doc<"schedAppointments">[] = [];
   for (const [newId, { doc: old, before }] of olds) {
     const restored = await recreateAllocations(ctx, old, actor, now, undefined, "refuse");
     if (!restored.ok) {
@@ -2089,7 +2339,10 @@ export async function undoBookingCore(
     // O integrador recebe `appointment.undone` (o novo) e `appointment.restored` (o antigo voltou; `previousAppointmentId` = o desfeito).
     await emitAppointmentWebhook(ctx, { event: "appointment.restored", appointment: after, tz, previousAppointmentId: newId });
     restoredIds.push(old._id);
+    restoredDocs.push(after);
   }
+  // Reversão ao profissional: só a quem o ato original avisaria (ver `schedProfessionalNotify`).
+  await notifyProfessionalsOfAct(ctx, { act: { kind: "undone", before: docs, after: restoredDocs }, actor, tz, now });
   return { undoneIds: docs.map((a) => a._id), restoredIds };
 }
 
@@ -2208,6 +2461,8 @@ async function undoHumanApprovalCore(
   });
   await recordAppointmentActivity(ctx, { appointment: after, type: "appointment_changed", content: `Aprovação desfeita: ${label}`, actor, now });
   await emitAppointmentWebhook(ctx, { event: "appointment.undone", appointment: after, tz });
+  // O horário que o profissional via como marcado volta a aguardar a equipe: saiu da agenda dele.
+  await notifyProfessionalsOfAct(ctx, { act: { kind: "unapproved", before: [appt] }, actor, tz, now });
   await restoreStageAfterUndo(ctx, { appointment: after, actor, now });
   return { appointmentId: appt._id, kind: "approved" };
 }
@@ -2235,6 +2490,7 @@ const STATUS_WORD: Record<StatusTarget, string> = {
 
 const PROPOSAL_STALE = "Esta proposta não vale mais: o horário original já mudou. Recuse a proposta e marque de novo.";
 const PROPOSAL_EXPIRED = "Esta proposta venceu: o horário proposto já passou. Recuse a proposta e marque de novo.";
+const PROPOSAL_HOLD_EXPIRED = "Esta proposta venceu sem resposta e o horário foi liberado. Recuse a proposta e marque de novo.";
 
 /**
  * Antes de aprovar uma proposta de remarcação: o horário proposto ainda é futuro e o agendamento
@@ -2296,6 +2552,8 @@ export async function setAppointmentStatusCore(
   if (!check.ok) return statusError(check.reason);
   // A3e: proposta comum (não só a de remarcação) vencida não é aprovada: o horário já passou (a equipe recusa/cancela).
   if (args.to === "scheduled" && a.status === "pending_approval" && a.startTime < now) fail(PROPOSAL_EXPIRED);
+  // Vencida pelo prazo (horário ainda no futuro): a vaga já foi solta e pode ter sido reaproveitada; aprovar não a recupera.
+  if (args.to === "scheduled" && isExpiredProposalRow(a)) fail(PROPOSAL_HOLD_EXPIRED);
   const org = assertOrgModule(await ctx.db.get(a.organizationId));
   const tz = orgTimezone(org);
   const memberId = actorMemberId(args.actor);
@@ -2356,6 +2614,17 @@ export async function setAppointmentStatusCore(
   const stageId =
     args.to === "scheduled" ? settings.funnel.onScheduledStageId : args.to === "completed" ? settings.funnel.onCompletedStageId : args.to === "no_show" ? settings.funnel.onNoShowStageId : undefined;
   await applyFunnel(ctx, after, stageId, args.actor, now);
+  // Aprovar o pedido conta como "marcado" (ou "remarcado", se era proposta de remarcação) para o profissional.
+  if (args.to === "scheduled" && a.status === "pending_approval" && !args.viaParty) {
+    await notifyProfessionalsOfAct(ctx, {
+      act: superseded
+        ? { kind: "rescheduled", before: [superseded], after: [after] }
+        : { kind: "booked", after: [after, ...partySiblings.map((x) => ({ ...x, status: "scheduled" as const }))] },
+      actor: args.actor,
+      tz,
+      now,
+    });
+  }
   for (const sib of partySiblings) await setAppointmentStatusCore(ctx, { ...args, appointment: sib, viaParty: true });
 }
 
@@ -2388,8 +2657,22 @@ export async function markOutcomePendingCore(
 /** Marca de atenção da proposta que venceu sem decisão (`needsAttention.code`); a fila mostra "vencida". */
 export const PROPOSAL_EXPIRED_CODE = "proposal_expired";
 
+/** Motivo do vencimento (auditoria `metadata.expiredReason`): o horário passou, ou o prazo `approval.holdHours` esgotou. */
+export type ProposalExpiredReason = "start_passed" | "hold_expired";
+
 /**
- * Job diário: proposta `pending_approval` cujo horário JÁ PASSOU vence. NÃO cancela e não muda o status (a equipe
+ * Desde quando o prazo do pedido conta: a criação ou a última mudança de status (o Desfazer da aprovação a devolve a
+ * `pending_approval` e reinicia o prazo; `statusChangedAt` nasce igual a `createdAt`), nunca antes de o prazo ser LIGADO
+ * (`approval.holdFrom`): ligar o prazo não vence em massa os pedidos que já aguardavam. Conta ÚNICA, usada pelo job (pré-filtro)
+ * e pelo núcleo `expireProposalCore`; as leituras (`isExpiredProposalRow`) só olham a marca que o núcleo grava.
+ */
+export function proposalHoldSince(a: Pick<Doc<"schedAppointments">, "createdAt" | "statusChangedAt">, holdFrom?: number): number {
+  return Math.max(a.createdAt, a.statusChangedAt, holdFrom ?? 0);
+}
+
+/**
+ * Job (diário e, com prazo, horário): proposta `pending_approval` cujo horário JÁ PASSOU vence; com `holdMs` (prazo
+ * `approval.holdHours`) vence também a que esperou `holdMs` desde `proposalHoldSince`, mesmo com o horário no futuro. NÃO cancela e não muda o status (a equipe
  * recusa/cancela): grava a marca `needsAttention: proposal_expired`, solta a alocação (o horário passou: não segura
  * mais capacidade) e registra auditoria + atividade + webhook `appointment.needs_attention`. Sem alocação o
  * invariante se sustenta pela marca (o verificador aceita `proposal_expired` ao lado de conflito aberto e `no_resource`).
@@ -2397,11 +2680,15 @@ export const PROPOSAL_EXPIRED_CODE = "proposal_expired";
  */
 export async function expireProposalCore(
   ctx: MutationCtx,
-  args: { organizationId: Id<"organizations">; appointmentId: Id<"schedAppointments">; now: number }
+  args: { organizationId: Id<"organizations">; appointmentId: Id<"schedAppointments">; now: number; holdMs?: number; holdFrom?: number }
 ): Promise<boolean> {
   const a = await ctx.db.get(args.appointmentId);
   if (!a || a.organizationId !== args.organizationId) return false;
-  if (a.status !== "pending_approval" || a.startTime >= args.now || a.needsAttention?.code === PROPOSAL_EXPIRED_CODE) return false;
+  if (a.status !== "pending_approval" || a.needsAttention?.code === PROPOSAL_EXPIRED_CODE) return false;
+  const startPassed = a.startTime < args.now;
+  // Tudo é relido aqui (o job pode ter lido a linha numa página anterior): sem prazo, ou prazo ainda não esgotado, nada vence antes do horário.
+  if (!startPassed && !(args.holdMs !== undefined && proposalHoldSince(a, args.holdFrom) + args.holdMs <= args.now)) return false;
+  const reason: ProposalExpiredReason = startPassed ? "start_passed" : "hold_expired";
   await releaseAllocations(ctx, a._id);
   await ctx.db.patch(a._id, {
     resources: a.resources.map((r) => ({ ...r, allocated: false })),
@@ -2418,16 +2705,20 @@ export async function expireProposalCore(
     action: "update",
     actor,
     severity: "low",
-    description: `Proposta ${label} venceu sem decisão: horário passou, vaga liberada (recuse ou cancele)`,
+    description:
+      reason === "hold_expired"
+        ? `Proposta ${label} venceu sem decisão: prazo de resposta esgotado, vaga liberada (recuse ou cancele)`
+        : `Proposta ${label} venceu sem decisão: horário passou, vaga liberada (recuse ou cancele)`,
     before: appointmentSnapshot(a),
     after: appointmentSnapshot(after),
-    metadata: { statusChange: false, proposalExpired: true },
+    metadata: { statusChange: false, proposalExpired: true, expiredReason: reason, ...(reason === "hold_expired" && args.holdMs !== undefined ? { holdHours: Math.round(args.holdMs / 3_600_000) } : {}) },
     now: args.now,
   });
   await recordAppointmentActivity(ctx, { appointment: after, type: "appointment_changed", content: `Proposta vencida: ${label}`, actor, now: args.now });
   await emitAppointmentWebhook(ctx, { event: "appointment.needs_attention", appointment: after, tz });
   // Grupo: a proposta vence para o grupo inteiro (os irmãos ainda não marcados; idempotente).
-  for (const sib of await pendingPartySiblings(ctx, a)) await expireProposalCore(ctx, { ...args, appointmentId: sib._id });
+  // O irmão vence junto mesmo que o prazo dele (um instante depois) ainda não tenha esgotado: `holdMs: 0`.
+  for (const sib of await pendingPartySiblings(ctx, a)) await expireProposalCore(ctx, { ...args, holdMs: 0, appointmentId: sib._id });
   return true;
 }
 
@@ -2448,7 +2739,7 @@ const RANK: Partial<Record<SchedStatus, number>> = { scheduled: 1, confirmed: 2,
 async function previousStatusFromAudit(
   ctx: MutationCtx,
   a: Doc<"schedAppointments">
-): Promise<{ status: SchedStatus; allocations?: AllocationSnapshot[] } | null> {
+): Promise<{ status: SchedStatus; allocations?: AllocationSnapshot[]; reasonCode?: string } | null> {
   const logs = await ctx.db
     .query("auditLogs")
     .withIndex("by_entity", (q) => q.eq("entityType", "schedAppointment").eq("entityId", a._id))
@@ -2460,7 +2751,8 @@ async function previousStatusFromAudit(
     const before = log.changes?.before;
     if (typeof before?.status !== "string") return null;
     const allocations = Array.isArray(before.allocations) ? (before.allocations as AllocationSnapshot[]) : undefined;
-    return { status: before.status as SchedStatus, allocations };
+    const reasonCode = typeof log.metadata?.reasonCode === "string" ? log.metadata.reasonCode : undefined;
+    return { status: before.status as SchedStatus, allocations, ...(reasonCode !== undefined ? { reasonCode } : {}) };
   }
   return null;
 }
@@ -2476,7 +2768,7 @@ export async function peekUndoTargetCore(
 ): Promise<SchedStatus | null> {
   const a = await loadAppointment(ctx, appointment, actor);
   const previous = await previousStatusFromAudit(ctx, a);
-  if (!previous || !canUndo(a.status, previous.status, actorClassOf(actor))) return null;
+  if (!previous || previous.reasonCode === CONTACT_DELETED_CODE || !canUndo(a.status, previous.status, actorClassOf(actor))) return null;
   return previous.status;
 }
 
@@ -2489,6 +2781,8 @@ export async function undoAppointmentStatusCore(
   const previous = await previousStatusFromAudit(ctx, a);
   const target = previous?.status;
   if (!previous || !target || !canUndo(a.status, target, actorClassOf(args.actor))) fail("Não há o que desfazer neste agendamento.");
+  // O cliente foi excluído: reativar deixaria um horário ativo sem cliente segurando a vaga (o motivo do cancelamento).
+  if (previous.reasonCode === CONTACT_DELETED_CODE) fail("Este horário foi cancelado porque o cliente foi excluído: não dá para desfazer. Marque um novo horário se precisar.");
   const org = assertOrgModule(await ctx.db.get(a.organizationId));
   const tz = orgTimezone(org);
   let skipped: RestoreSkip[] = [];
@@ -2536,6 +2830,9 @@ export async function undoAppointmentStatusCore(
     now,
   });
   await recordAppointmentActivity(ctx, { appointment: after, type: "appointment_changed", content: `Mudança desfeita: ${label}`, actor: args.actor, now });
+  // Cancelamento desfeito (vaga recriada, destino ativo) = o horário voltou.
+  // (Ativo que volta a pendente não existe por aqui: `canUndo` recusa; a aprovação feita pelo sistema se desfaz em `undoHumanApprovalCore`.)
+  if (a.status === "cancelled") await notifyProfessionalsOfAct(ctx, { act: { kind: "reinstated", after: [after] }, actor: args.actor, tz, now });
   return { ok: true, restoredTo: target };
 }
 
@@ -2686,16 +2983,18 @@ async function markRestoreSkipped(
 
 export async function changeResourceCore(
   ctx: MutationCtx,
-  args: { appointment: Doc<"schedAppointments">; actor: SchedActor; resourceIds: Id<"schedResources">[]; force?: string[]; /** E1: `preview` avalia as MESMAS regras (capacidade incluída) e devolve o plano sem gravar. */ mode?: "commit" | "preview"; now?: number }
+  args: { appointment: Doc<"schedAppointments">; actor: SchedActor; resourceIds: Id<"schedResources">[]; force?: string[]; /** E1: `preview` avalia as MESMAS regras (capacidade incluída) e devolve o plano sem gravar. */ mode?: "commit" | "preview"; now?: number; /** `false` = cascata em massa: sem aviso ao profissional. */ professionalNotice?: boolean }
 ): Promise<BookResult> {
   const now = args.now ?? Date.now();
   const a = await loadAppointment(ctx, args.appointment, args.actor);
   if (a.status !== "pending_approval" && a.status !== "scheduled" && a.status !== "confirmed" && a.status !== "checked_in") {
     fail("Só dá para trocar o recurso de um agendamento em andamento.");
   }
+  // Vencido (prazo ou horário): a vaga já foi solta e não volta por aqui (realocar prenderia a vaga de um pedido que não se aprova).
+  if (isExpiredProposalRow(a)) fail(PROPOSAL_HOLD_EXPIRED);
   const origin = originForActor(args.actor);
   const org = assertOrgModule(await ctx.db.get(a.organizationId));
-  const loaded = await loadContext(ctx, { organizationId: a.organizationId, serviceId: a.serviceId }, org, origin);
+  const loaded = await loadContext(ctx, { organizationId: a.organizationId, serviceId: a.serviceId }, org, origin, { existing: true });
   if (!loaded.ok) return { ok: false, violations: problemViolations(loaded.problems, origin), alternatives: [] };
   const bc = loaded.bc;
   const rb = newResourceBook(a.organizationId);
@@ -2765,6 +3064,10 @@ export async function changeResourceCore(
     now,
   });
   await recordAppointmentActivity(ctx, { appointment: after, type: "appointment_changed", content: `Recurso trocado: ${label}`, actor: args.actor, now });
+  // Trocar o profissional sem mudar a hora: o que saiu recebe "tirou", o que entrou "passou para"; quem fica não é avisado.
+  if (args.professionalNotice !== false) {
+    await notifyProfessionalsOfAct(ctx, { act: { kind: "rescheduled", before: [a], after: [after], skipStaying: true }, actor: args.actor, tz: bc.tz, now });
+  }
   return { ok: true, appointmentId: a._id, status: after.status, created: false, duplicate: false, inConflict: false, warnings: violations.filter((v) => resolution.forced.includes(v.code)) };
 }
 
@@ -2842,7 +3145,7 @@ export async function planClosureRelocation(
   const reqs: ServiceRequirementLite[] = [];
   let bc: BookingContext | null = null;
   for (const a of appointments) {
-    const loaded = await loadContext(ctx, { organizationId: a.organizationId, serviceId: a.serviceId }, org, "staff");
+    const loaded = await loadContext(ctx, { organizationId: a.organizationId, serviceId: a.serviceId }, org, "staff", { existing: true });
     if (!loaded.ok) return conflict();
     bc ??= loaded.bc;
     const entry = a.resources.find((r) => r.resourceId === args.closedResourceId && r.allocated)!;
@@ -2999,7 +3302,7 @@ export async function canRestoreOriginalPlacement(
   const entry = a.resources.find((r) => r.resourceId === args.resourceId && !r.allocated);
   if (!entry) return null;
   const org = assertOrgModule(await ctx.db.get(a.organizationId));
-  const loaded = await loadContext(ctx, { organizationId: a.organizationId, serviceId: a.serviceId }, org, "staff");
+  const loaded = await loadContext(ctx, { organizationId: a.organizationId, serviceId: a.serviceId }, org, "staff", { existing: true });
   if (!loaded.ok) return null;
   const bc = loaded.bc;
   const req = bc.service.requirements.find((r) => r.role === entry.role);

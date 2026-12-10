@@ -11,6 +11,8 @@ import {
   schedToolOutcomeValidator,
   toolTextValidator,
 } from "./lib/schedAiOps";
+import { confirmCancelCore, findRescheduleTimesCore, requestCancelCore, rescheduleToOfferedTimeCore } from "./lib/schedAiChangeOps";
+import { endPendingCancelWindow, markGroupAsked } from "./lib/schedAiState";
 import { parseFindArgs } from "./lib/schedAttendantTools";
 
 /**
@@ -60,6 +62,65 @@ export const internalBookOfferedTime = internalMutation({
   },
   returns: schedToolOutcomeValidator,
   handler: async (ctx, args) => bookOfferedTimeCore(ctx, { ...args, mode: args.mode ?? "commit" }),
+});
+
+/**
+ * B3: remarcar e cancelar pelo Atendente (`lib/schedAiChangeOps.ts`). Só existem com `ai.changeToolsEnabled` (o registry filtra pelo
+ * contexto e cada core reconfere a política); a IA nunca manda id, só a ref `a1`… do envelope ou o código `h…`/`c…` emitido aqui.
+ */
+const changeToolArgs = {
+  organizationId: v.id("organizations"),
+  agentMemberId: v.id("teamMembers"),
+  conversationId: v.id("conversations"),
+  argsJson: v.string(),
+  agentRunId: v.optional(v.string()),
+};
+
+export const internalFindRescheduleTimes = internalMutation({
+  args: changeToolArgs,
+  returns: schedToolOutcomeValidator,
+  handler: async (ctx, args) => findRescheduleTimesCore(ctx, args),
+});
+
+export const internalRescheduleToOfferedTime = internalMutation({
+  args: changeToolArgs,
+  returns: schedToolOutcomeValidator,
+  handler: async (ctx, args) => rescheduleToOfferedTimeCore(ctx, args),
+});
+
+export const internalRequestCancel = internalMutation({
+  args: changeToolArgs,
+  returns: schedToolOutcomeValidator,
+  handler: async (ctx, args) => requestCancelCore(ctx, args),
+});
+
+export const internalConfirmCancel = internalMutation({
+  args: changeToolArgs,
+  returns: schedToolOutcomeValidator,
+  handler: async (ctx, args) => confirmCancelCore(ctx, args),
+});
+
+/**
+ * B3: o turno que podia confirmar o cancelamento terminou SEM mensagem ao cliente e sem `confirmCancel` (silencioso, suspeita de robô, commit
+ * recusado): fecha a janela de UM tiro da confirmação com este código. A escrita mora em `lib/schedAiState.ts`.
+ */
+export const internalEndPendingCancelWindow = internalMutation({
+  args: { organizationId: v.id("organizations"), conversationId: v.id("conversations"), code: v.string() },
+  returns: v.boolean(),
+  handler: async (ctx, args) => endPendingCancelWindow(ctx, { ...args, now: Date.now() }),
+});
+
+/**
+ * Marca a recusa `pedido_de_grupo` emitida (a IA perguntou quantas pessoas são): a busca seguinte da conversa vale como vier (saída do
+ * laço; revisão do PR #217). A escrita mora em `lib/schedAiState.ts` (confere a organização da conversa).
+ */
+export const internalMarkGroupAsked = internalMutation({
+  args: { organizationId: v.id("organizations"), conversationId: v.id("conversations") },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    await markGroupAsked(ctx, { ...args, now: Date.now() });
+    return null;
+  },
 });
 
 /** Busca do simulador: devolve só os instantes (a action emite os códigos em memória e formata). */

@@ -1,6 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { ALL_STATUSES, canTransition } from "../../convex/lib/schedStatus";
-import { actionLabel, isProposalExpired, appointmentHistory, availableActions, STATUS_TARGET, type DetailAction } from "./appointmentActions";
+import { UNDO_BOOKING_REASON } from "../../convex/lib/schedConstants";
+import { actionLabel, appointmentSummary, isFutureDay, rescheduleLinkOf, isProposalExpired, appointmentHistory, availableActions, STATUS_TARGET, type DetailAction } from "./appointmentActions";
 
 const NOW = 1_000_000;
 const ctx = (status: string, over = {}) => ({ status, canEdit: true, startTime: NOW + 3_600_000, now: NOW, ...over });
@@ -67,6 +68,28 @@ describe("availableActions", () => {
         expect(canTransition(s, to!, "staff", NOW, startTime), `${s} -> ${to}`).toBe(true);
       }
     }
+  });
+  it("sem lugar: sem aprovar/confirmar/chegou; resolver, trocar, remarcar ou cancelar", () => {
+    expect(availableActions(ctx("pending_approval", { unallocated: true }))).toEqual({ status: ["decline"], other: ["reschedule"] });
+    expect(availableActions(ctx("scheduled", { unallocated: true }))).toEqual({ status: [], other: ["reschedule", "swap", "cancel"] });
+    expect(availableActions(ctx("checked_in", { unallocated: true })).status).toEqual(["complete"]);
+  });
+  it("sem lugar e o horário já começou: Atendido e Faltou continuam (fecham o conflito, como na fila sem desfecho)", () => {
+    for (const s of ["scheduled", "confirmed"]) {
+      const a = availableActions(ctx(s, { unallocated: true, startTime: NOW - 1 }));
+      expect(a.status, s).toEqual(["complete", "noShow"]);
+      expect(a.status).not.toContain("confirm");
+      expect(a.status).not.toContain("checkIn");
+    }
+  });
+  it("pedido de grupo com irmão sem lugar: não oferece Aprovar (o servidor recusa o grupo todo)", () => {
+    expect(availableActions(ctx("pending_approval", { partyNeedsResolve: true })).status).toEqual(["decline"]);
+    expect(availableActions(ctx("scheduled", { partyNeedsResolve: true })).status).toEqual(["confirm", "checkIn", "complete"]);
+  });
+  it("no_resource (resolvido por fora): o servidor aceita, então segue o fluxo normal", () => {
+    const c = { unallocated: true, needsAttentionCode: "no_resource" };
+    expect(availableActions(ctx("pending_approval", c)).status).toEqual(["approve", "decline"]);
+    expect(availableActions(ctx("scheduled", c)).status).toEqual(["confirm", "checkIn", "complete"]);
   });
   it("rótulos em PT-BR", () => {
     expect(actionLabel("decline")).toBe("Recusar proposta");
@@ -147,5 +170,62 @@ describe("título do painel do agendamento segue a situação", () => {
     expect(detailPanelTitle(a("pending_approval", { needsAttention: { code: "proposal_expired" } }), T0)).toBe("Proposta vencida");
     expect(detailPanelTitle(undefined, T0)).toBe("Horário marcado");
     expect(detailPanelTitle(a("novo_status"), T0)).toBe("Horário marcado");
+  });
+});
+
+describe("horário de um dia futuro", () => {
+  it("scheduled/confirmed: só Confirmar (e Faltou nunca); Chegou e Atendido ficam para o dia", () => {
+    expect(availableActions(ctx("scheduled", { futureDay: true })).status).toEqual(["confirm"]);
+    expect(availableActions(ctx("confirmed", { futureDay: true })).status).toEqual([]);
+    expect(availableActions(ctx("confirmed", { futureDay: true })).other).toContain("reschedule");
+  });
+  it("hoje e passado continuam com Chegou e Atendido", () => {
+    expect(availableActions(ctx("scheduled", { futureDay: false })).status).toEqual(["confirm", "checkIn", "complete"]);
+    expect(availableActions(ctx("confirmed")).status).toEqual(["checkIn", "complete"]);
+  });
+  it("isFutureDay compara datas locais", () => {
+    expect(isFutureDay("2030-05-02", "2030-05-01")).toBe(true);
+    expect(isFutureDay("2030-05-01", "2030-05-01")).toBe(false);
+    expect(isFutureDay("2030-04-30", "2030-05-01")).toBe(false);
+  });
+});
+
+describe("rescheduleLinkOf", () => {
+  const start = Date.UTC(2030, 4, 2, 17, 0); // 14:00 em São Paulo
+  it("antigo: 'Remarcado para ...' abre o novo", () => {
+    const open = vi.fn();
+    const link = rescheduleLinkOf("to", "n1", { startTime: start }, "America/Sao_Paulo", open);
+    expect(link?.text).toMatch(/^Remarcado para .*14:00$/);
+    link?.onOpen?.();
+    expect(open).toHaveBeenCalledWith("n1");
+  });
+  it("novo: 'Remarcado de ...' abre o antigo", () => {
+    const open = vi.fn();
+    const link = rescheduleLinkOf("from", "o1", { startTime: start }, "America/Sao_Paulo", open);
+    expect(link?.text).toMatch(/^Remarcado de /);
+    link?.onOpen?.();
+    expect(open).toHaveBeenCalledWith("o1");
+  });
+  it("sem o outro lado carregado, sem acesso ou sem id: nada; sem abrir: só texto", () => {
+    expect(rescheduleLinkOf("to", "n1", undefined, "UTC")).toBeUndefined();
+    expect(rescheduleLinkOf("to", "n1", null, "UTC")).toBeUndefined();
+    expect(rescheduleLinkOf("to", undefined, { startTime: start }, "UTC")).toBeUndefined();
+    expect(rescheduleLinkOf("to", "n1", { startTime: start }, "UTC")?.onOpen).toBeUndefined();
+  });
+});
+
+describe("appointmentSummary e motivo de remarcação desfeita", () => {
+  it("quem, serviço, dia e hora", () => {
+    const start = Date.UTC(2030, 4, 2, 17, 0);
+    expect(appointmentSummary({ contactName: "Maria", serviceName: "Sessão", startTime: start }, "America/Sao_Paulo")).toMatch(/^Maria · Sessão · .* às 14:00$/);
+    expect(appointmentSummary({ guestName: "Ana", startTime: start }, "America/Sao_Paulo")).toMatch(/^Ana · .* às 14:00$/);
+  });
+  it("cancelado por 'Desfeito ao marcar' num horário vindo de remarcação diz 'remarcação desfeita'", () => {
+    const base = { origin: "staff", createdAt: 1, cancelledAt: 5, cancelReason: UNDO_BOOKING_REASON };
+    const novo = appointmentHistory({ ...base, rescheduledFromId: "velho" }).map((e) => e.label).join("|");
+    expect(novo).toContain("remarcação desfeita");
+    expect(novo).not.toContain("ao marcar");
+    const marcado = appointmentHistory(base).map((e) => e.label).join("|");
+    expect(marcado).toContain(UNDO_BOOKING_REASON);
   });
 });

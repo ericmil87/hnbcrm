@@ -571,4 +571,8 @@ describe("schedClaimGuard — estrutura", () => {
   test("nudge por violação", () => {
     for (const k of ["claim_without_booking", "confirmed_but_pending", "time_not_offered"] as const) expect(claimNudge(k)).toContain("DESCARTADA");
   });
+  test("B3: nudge de remarcação sem as tools de mudança é o de antes (repasse); com elas, manda usar a frase da ferramenta", () => {
+    expect(claimNudge("reschedule_claim")).toMatch(/e você não faz isso\. Se o cliente quer remarcar ou cancelar, diga que a equipe cuida e use requestHandoff/);
+    expect(claimNudge("reschedule_claim", { changeTools: true })).toMatch(/Só diga que remarcou ou cancelou com o resultado da ferramenta/);
+  });
 });

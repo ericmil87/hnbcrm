@@ -91,7 +91,7 @@ export function useConversationBooking({ organizationId, conversationId, leadId,
             setOpenId(id);
           }}
         />
-        <LazyAppointmentDetailPanel organizationId={organizationId} appointmentId={openId} onClose={() => setOpenId(null)} />
+        <LazyAppointmentDetailPanel organizationId={organizationId} appointmentId={openId} onClose={() => setOpenId(null)} onOpenAppointment={(id) => setOpenId(id)} />
       </>
     ),
   };

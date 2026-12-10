@@ -31,6 +31,7 @@ import {
   classifyViolations,
   defaultServiceId,
   initialBookingState,
+  presetForDate,
   isAdjacentSlot,
   isProposalFailure,
   isSlotTaken,
@@ -647,8 +648,12 @@ describe("desfazer a marcação recém-feita", () => {
   it("chama undoBooking uma vez com todos os ids (grupo inteiro) e devolve ok", async () => {
     const calls: unknown[] = [];
     const out = await undoFreshBooking((async (a: unknown) => { calls.push(a); return { undoneIds: [], restoredIds: [] }; }) as never, { organizationId: "org", appointmentIds: ["a", "b", "c"] });
-    expect(out).toEqual({ kind: "ok" });
+    expect(out).toEqual({ kind: "ok", restoredIds: [] });
     expect(calls).toEqual([{ organizationId: "org", appointmentIds: ["a", "b", "c"] }]);
+  });
+  it("remarcação desfeita: devolve o horário antigo restaurado", async () => {
+    const out = await undoFreshBooking((async () => ({ undoneIds: ["novo"], restoredIds: ["velho"] })) as never, { organizationId: "org", appointmentIds: ["novo"] });
+    expect(out).toEqual({ kind: "ok", restoredIds: ["velho"] });
   });
   it("recusa do servidor vira 'refused' com a mensagem; outro erro é devolvido", async () => {
     const refused = await undoFreshBooking((async () => { throw new ConvexError("O horário já mudou de situação."); }) as never, { organizationId: "o", appointmentIds: ["a"] });
@@ -858,5 +863,21 @@ describe("force por par código:recurso", () => {
     const res = (ok: boolean, warnings: unknown[]) => ({ ok, warnings: ok ? warnings : [], violations: ok ? [] : warnings, alternatives: [], plan: ok ? [{ resourceId: "r1", resourceName: "Sala" }] : [] });
     await previewManualSlot(async (force) => (calls.push(force), force ? res(true, []) : res(false, [w("RESOURCE_CLOSED", "r1")])), { tz: TZ, now: NOW });
     expect(calls).toEqual([undefined, ["RESOURCE_CLOSED:r1"]]);
+  });
+});
+
+describe("presetForDate: o chip do dia de abertura", () => {
+  it("hoje e amanhã marcam o próprio chip; outro dia (ou sem hoje) é 'Outro dia'", () => {
+    expect(presetForDate("2030-05-01", "2030-05-01")).toBe("today");
+    expect(presetForDate("2030-05-02", "2030-05-01")).toBe("tomorrow");
+    expect(presetForDate("2030-05-09", "2030-05-01")).toBe("other");
+    expect(presetForDate("2030-05-01")).toBe("other");
+  });
+  it("abrir num dia de hoje/amanhã guarda a data e marca o chip certo", () => {
+    const base = { services: [] as never[], idempotencyKey: "k" };
+    const s = initialBookingState({ ...base, date: "2030-05-02", today: "2030-05-01" });
+    expect(s.dayPreset).toBe("tomorrow");
+    expect(s.otherDate).toBe("2030-05-02");
+    expect(initialBookingState({ ...base, date: "2030-05-20", today: "2030-05-01" }).dayPreset).toBe("other");
   });
 });

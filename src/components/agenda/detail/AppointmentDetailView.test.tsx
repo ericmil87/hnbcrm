@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { renderWithRouter } from "@/test/render";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { AppointmentDetailView, type AppointmentDetailViewProps } from "./AppointmentDetailView";
@@ -22,7 +23,7 @@ const appointment = (over: Record<string, unknown> = {}) => ({
 
 function setup(over: Partial<AppointmentDetailViewProps> = {}, appt: Record<string, unknown> = {}) {
   const onAction = vi.fn();
-  render(
+  renderWithRouter(
     <AppointmentDetailView
       appointment={appointment(appt) as never}
       openConflicts={0}
@@ -38,6 +39,24 @@ function setup(over: Partial<AppointmentDetailViewProps> = {}, appt: Record<stri
   );
   return { onAction };
 }
+
+describe("AppointmentDetailView: sem lugar", () => {
+  it("recurso com allocated:false tira Confirmar/Chegou; alocado mantém", () => {
+    setup({}, { resources: [{ name: "Sala 1", allocated: false }] });
+    expect(screen.queryByRole("button", { name: "Confirmar" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Chegou" })).toBeNull();
+  });
+  it("alocado: oferece Confirmar", () => {
+    setup({}, { resources: [{ name: "Sala 1", allocated: true }] });
+    expect(screen.getByRole("button", { name: "Confirmar" })).toBeInTheDocument();
+  });
+  it("grupo com irmão sem lugar: sem Aprovar e com o aviso", () => {
+    setup({ partyNeedsResolve: true }, { status: "pending_approval" });
+    expect(screen.getByRole("link", { name: "Abrir pendências" })).toHaveAttribute("href", "/app/calendario?pendencias=1");
+    expect(screen.queryByRole("button", { name: "Aprovar" })).toBeNull();
+    expect(screen.getByText(/Resolva esse conflito na fila de pendências/)).toBeInTheDocument();
+  });
+});
 
 describe("AppointmentDetailView: Desfazer do que veio de uma confirmação no WhatsApp (C1)", () => {
   it("criado pela confirmação: mostra o aviso e 'Desfazer'; o clique chama o desfazer", async () => {
@@ -121,9 +140,9 @@ describe("AppointmentDetailView", () => {
   it("proposta vencida: avisa desde a abertura, esconde Aprovar e deixa Recusar proposta como ação principal", () => {
     setup({}, { status: "pending_approval", origin: "ai", startTime: NOW - HOUR, endTime: NOW });
     expect(screen.queryByRole("button", { name: "Aprovar proposta" })).toBeNull();
-    expect(screen.getByRole("alert")).toHaveTextContent("Proposta vencida: o horário já passou");
+    expect(screen.getByRole("alert")).toHaveTextContent("Proposta vencida: ficou sem resposta ou o horário já passou");
     const decline = screen.getByRole("button", { name: "Recusar proposta" });
-    expect(decline.className).toMatch(/bg-brand-600/);
+    expect(decline.className).toMatch(/bg-semantic-error/);
   });
 
   it("proposta vencida: chip Vencida (texto, não só cor) e ações só Recusar proposta e Marcar de novo", async () => {
@@ -151,7 +170,7 @@ describe("AppointmentDetailView", () => {
   it("aprovação que falhou (não vale mais): aviso e Recusar em destaque", () => {
     setup({ proposalBroken: true }, { status: "pending_approval", origin: "ai" });
     expect(screen.getByRole("alert")).toHaveTextContent("não vale mais");
-    expect(screen.getByRole("button", { name: "Recusar proposta" }).className).toMatch(/bg-brand-600/);
+    expect(screen.getByRole("button", { name: "Recusar proposta" }).className).toMatch(/bg-semantic-error/);
   });
 
   it("quem só vê não tem ação nenhuma", () => {
@@ -181,13 +200,99 @@ describe("AppointmentDetailView", () => {
   });
 });
 
+describe("AppointmentDetailView: dia futuro, remarcação e alinhamento (celular)", () => {
+  it("horário de outro dia: Confirmar sim, Chegou e Atendido não; no dia, sim", () => {
+    setup({}, { startTime: NOW + 48 * HOUR, endTime: NOW + 49 * HOUR });
+    expect(screen.getByRole("button", { name: "Confirmar" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Chegou" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Atendido" })).toBeNull();
+  });
+  it("horário de hoje: Chegou e Atendido continuam", () => {
+    setup({}, { startTime: NOW, endTime: NOW + HOUR });
+    expect(screen.getByRole("button", { name: "Chegou" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Atendido" })).toBeInTheDocument();
+  });
+  it("'Remarcado para ...' é um botão que abre o outro agendamento; sem onOpen é só texto", async () => {
+    const onOpen = vi.fn();
+    setup({ rescheduleLinks: [{ text: "Remarcado para qui, 26/11 · 14:00", onOpen }] }, { status: "rescheduled" });
+    await userEvent.click(screen.getByRole("button", { name: /Remarcado para qui, 26\/11 · 14:00/ }));
+    expect(onOpen).toHaveBeenCalled();
+  });
+  it("link de remarcação sem como abrir vira texto", () => {
+    setup({ rescheduleLinks: [{ text: "Remarcado de qua, 25/11 · 10:00" }] }, { status: "scheduled" });
+    expect(screen.getByText("Remarcado de qua, 25/11 · 10:00").tagName).toBe("P");
+  });
+  it("'Abrir conversa' alinha à esquerda com o resto (sem o recuo do botão fantasma)", () => {
+    setup({ onOpenConversation: () => undefined });
+    expect(screen.getByRole("button", { name: "Abrir conversa" }).className).toContain("-ml-4");
+  });
+});
+
 describe("CancelDialog", () => {
   it("motivo é opcional e vai no confirmar", async () => {
     const onConfirm = vi.fn();
-    render(<CancelDialog open busy={false} onClose={() => undefined} onConfirm={onConfirm} />);
+    render(<CancelDialog open busy={false} onClose={() => undefined} onConfirm={onConfirm} notice={null} />);
     await userEvent.type(screen.getByLabelText("Motivo (opcional)"), "viajou");
     await userEvent.click(screen.getByRole("button", { name: "Cancelar horário" }));
     expect(onConfirm).toHaveBeenCalledWith("viajou");
+  });
+
+  it("aviso ao cliente: diz o canal; 'Não avisar desta vez' manda notifyCustomer false", async () => {
+    const onConfirm = vi.fn();
+    render(<CancelDialog open busy={false} onClose={() => undefined} onConfirm={onConfirm} notice={{ willNotify: true, channel: "WhatsApp" }} />);
+    expect(screen.getByText("O cliente será avisado pelo WhatsApp com uma mensagem automática.")).toBeInTheDocument();
+    await userEvent.click(screen.getByLabelText("Não avisar desta vez"));
+    expect(screen.getByText("O cliente não será avisado desta vez.")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Cancelar horário" }));
+    expect(onConfirm).toHaveBeenCalledWith("", false);
+  });
+
+  it("plano carregando: explica a espera com role=status (o confirmar desabilitado não fica mudo)", () => {
+    render(<CancelDialog open busy={false} onClose={() => undefined} onConfirm={() => undefined} notice={undefined} />);
+    expect(screen.getByRole("status")).toHaveTextContent("Verificando se o cliente será avisado…");
+    // O Spinner renderiza um <div>: o contêiner não pode ser <p> (HTML inválido).
+    expect(screen.getByRole("status").tagName).toBe("DIV");
+  });
+
+  it("plano carregando: o confirmar espera (o aviso não sai antes de a linha aparecer)", async () => {
+    const onConfirm = vi.fn();
+    const { rerender } = render(<CancelDialog open busy={false} onClose={() => undefined} onConfirm={onConfirm} notice={undefined} />);
+    const confirm = screen.getByRole("button", { name: "Cancelar horário" });
+    expect(confirm).toBeDisabled();
+    await userEvent.click(confirm);
+    expect(onConfirm).not.toHaveBeenCalled();
+    rerender(<CancelDialog open busy={false} onClose={() => undefined} onConfirm={onConfirm} notice={{ willNotify: true, channel: "WhatsApp" }} />);
+    expect(screen.getByRole("button", { name: "Cancelar horário" })).toBeEnabled();
+  });
+
+  it("'Não avisar desta vez' zera ao reabrir a folha", async () => {
+    const onConfirm = vi.fn();
+    const notice = { willNotify: true, channel: "WhatsApp" };
+    const { rerender } = render(<CancelDialog open busy={false} onClose={() => undefined} onConfirm={onConfirm} notice={notice} />);
+    await userEvent.click(screen.getByLabelText("Não avisar desta vez"));
+    rerender(<CancelDialog open={false} busy={false} onClose={() => undefined} onConfirm={onConfirm} notice={notice} />);
+    rerender(<CancelDialog open busy={false} onClose={() => undefined} onConfirm={onConfirm} notice={notice} />);
+    expect(screen.getByLabelText("Não avisar desta vez")).not.toBeChecked();
+    await userEvent.click(screen.getByRole("button", { name: "Cancelar horário" }));
+    expect(onConfirm).toHaveBeenCalledWith("");
+  });
+
+  it("motivos novos do servidor (sem identidade, voltou ao horário conhecido, integração, erro) mostram o rótulo PT-BR dele", () => {
+    for (const label of ["o contato não tem identificação neste canal do Instagram/Messenger", "o horário voltou ao que o cliente já conhecia antes do envio", "a integração (API/MCP) não pediu para avisar o cliente", "ocorreu um erro ao preparar o aviso"]) {
+      const { unmount } = render(<CancelDialog open busy={false} onClose={() => undefined} onConfirm={() => undefined} notice={{ willNotify: false, reason: "x", reasonLabel: label }} />);
+      expect(screen.getByText(`O cliente não será avisado: ${label}.`)).toBeInTheDocument();
+      unmount();
+    }
+  });
+
+  it("aviso ao cliente: motivo de não avisar; org sem o aviso ligado não mostra nada", () => {
+    const { rerender } = render(
+      <CancelDialog open busy={false} onClose={() => undefined} onConfirm={() => undefined} notice={{ willNotify: false, reason: "no_conversation", reasonLabel: "o contato não tem conversa" }} />
+    );
+    expect(screen.getByText("O cliente não será avisado: o contato não tem conversa.")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Não avisar desta vez")).toBeNull();
+    rerender(<CancelDialog open busy={false} onClose={() => undefined} onConfirm={() => undefined} notice={{ willNotify: false, reason: "org_disabled" }} />);
+    expect(screen.queryByText(/O cliente/)).toBeNull();
   });
 });
 

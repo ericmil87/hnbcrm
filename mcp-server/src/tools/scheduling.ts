@@ -22,6 +22,12 @@ const resourceIds = z
   .array(z.string())
   .max(10)
   .describe("Resource IDs of the plan (copy the resourceIds of the chosen crm_find_slots slot or 409 alternative)");
+/** Item 8: aviso automático ao cliente. Pela API/MCP só avisa com `true` explícito (ausente = não avisa). */
+const notifyCustomer = z
+  .boolean()
+  .describe(
+    "Customer notice. Through the API/MCP the customer is NOT notified unless you send true (omit or false = no message). true = send the system's short message to the contact's 1:1 conversation, but only if the organization turned customer notices on for this event and the channel allows it (it never bypasses those blocks). Send true only when the user asks to notify the customer."
+  );
 const allowResourceFallback = z
   .boolean()
   .describe(
@@ -248,6 +254,7 @@ export function registerSchedulingTools(server: McpServer, client: HnbCrmClient)
       allowResourceFallback: allowResourceFallback.optional(),
       force: force.optional(),
       idempotencyKey: z.string().min(1).max(128).regex(/^[A-Za-z0-9._:-]+$/).optional().describe("Recommended: makes a retry return the same result"),
+      notifyCustomer: notifyCustomer.optional(),
     },
     { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
     async ({ idempotencyKey, ...rest }) => {
@@ -265,7 +272,8 @@ export function registerSchedulingTools(server: McpServer, client: HnbCrmClient)
     {
       appointmentId: z.string().describe("Appointment to cancel"),
       reason: z.string().max(200).optional().describe("Why it was cancelled"),
-      cancelledBy: z.enum(["staff", "client"]).optional().describe("Who asked for the cancellation (default staff)"),
+      cancelledBy: z.enum(["staff", "client"]).optional().describe("Who asked for the cancellation (default staff; client = only records it, never notifies the customer)"),
+      notifyCustomer: notifyCustomer.optional(),
     },
     { destructiveHint: true },
     async (args) => {
@@ -291,13 +299,14 @@ export function registerSchedulingTools(server: McpServer, client: HnbCrmClient)
     {
       appointmentId: z.string().describe("Appointment ID"),
       action: z.enum(["approve", "reject", "confirm", "check_in", "complete", "no_show"]).describe("What happened"),
-      reason: z.string().max(200).optional().describe("Reason (used with reject)"),
+      reason: z.string().max(200).optional().describe("Reason (used with reject; never sent to the customer)"),
+      notifyCustomer: notifyCustomer.optional().describe("approve/reject only: see crm_cancel_appointment"),
     },
     { destructiveHint: false },
     async (args) => {
       try {
         return successResult(
-          await client.post("/api/v1/scheduling/appointments/status", compact({ appointmentId: args.appointmentId, ...ACTIONS[args.action], reason: args.reason }))
+          await client.post("/api/v1/scheduling/appointments/status", compact({ appointmentId: args.appointmentId, ...ACTIONS[args.action], reason: args.reason, notifyCustomer: args.notifyCustomer }))
         );
       } catch (error) {
         return schedulingError(error);
@@ -418,11 +427,12 @@ export function registerSchedulingTools(server: McpServer, client: HnbCrmClient)
       reason: z.string().max(200).optional().describe("For cancel"),
       note: z.string().max(200).optional().describe("For manual"),
       force: force.optional(),
+      notifyCustomer: notifyCustomer.optional().describe("For reschedule/cancel: see crm_cancel_appointment"),
     },
     { destructiveHint: true },
-    async ({ conflictId, action, ...rest }) => {
+    async ({ conflictId, action, notifyCustomer: notify, ...rest }) => {
       try {
-        return successResult(await client.post("/api/v1/scheduling/conflicts/resolve", { conflictId, action: compact({ type: action, ...rest }) }));
+        return successResult(await client.post("/api/v1/scheduling/conflicts/resolve", compact({ conflictId, action: compact({ type: action, ...rest }), notifyCustomer: notify })));
       } catch (error) {
         return schedulingError(error);
       }

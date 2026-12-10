@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { AI_AND_LINK_OFFER, AI_AND_LINK_TEXT } from "@/lib/agendaClientSelfService";
 import { useMutation, useQuery } from "convex/react";
 import { toast } from "sonner";
 import { Sparkles } from "lucide-react";
@@ -25,6 +26,8 @@ import { VOCAB } from "@/lib/vocab";
 import type { SettingsPanelProps } from "../registry";
 import { SaveBar, useUnsavedGuard } from "../attendant/AttendantPanelFrame";
 import { AiPolicyForm } from "./AiPolicyForm";
+import { CustomerNoticeCard } from "./CustomerNoticeCard";
+import { ReminderCard } from "./ReminderCard";
 import { SuggestionPreviewView } from "./SuggestionPreviewView";
 
 const SMART_MODES = (["off", "rank", "restrict"] as const).map((value) => ({ value, ...VOCAB.scheduling.config.smartModes[value] }));
@@ -96,7 +99,7 @@ export function AgendaAutomationPanel({ organizationId }: SettingsPanelProps) {
 
   return (
     <div className="space-y-4">
-      <SectionCard title="Horários sugeridos" description="Quais horários a IA e o link público oferecem primeiro.">
+      <SectionCard title="Horários sugeridos" description={`Quais horários ${AI_AND_LINK_TEXT} ${AI_AND_LINK_OFFER} primeiro.`}>
         <div className="space-y-5">
           <ChoiceCards label="Modo de sugestão" options={SMART_MODES} value={value.smartMode} disabled={disabled} onChange={(smartMode: SmartMode) => set({ ...value, smartMode })} />
 
@@ -152,6 +155,12 @@ export function AgendaAutomationPanel({ organizationId }: SettingsPanelProps) {
           ackNote={saved.hasAck && saved.ackAt !== undefined ? ackSentence({ by: saved.ackBy, dateText: formatDate(saved.ackAt, { timeZone: timezone }) }, me?._id, (id) => members?.find((m) => m._id === id)?.name) : undefined}
         />
       </SectionCard>
+
+      {config.settings.customerNotices && (
+        <CustomerNoticeCard organizationId={organizationId} now={now} canManage={config.canManage} value={config.settings.customerNotices} />
+      )}
+
+      {config.settings.reminders && <ReminderCard organizationId={organizationId} now={now} canManage={config.canManage} value={config.settings.reminders} />}
 
       {guard}
       <SaveBar dirty={dirty} saving={saving} onSave={() => void save()} onDiscard={() => { setDraft(null); setShowErrors(false); }} />

@@ -63,6 +63,8 @@ export const INJECTED_PARAM_NAMES = [
   "serviceId",
   "resourceId",
   "offerId",
+  // B3: remarcar/cancelar apontam o horário pela ref curta do envelope (`a1`) ou pelo código emitido (`h…`/`c…`), nunca pelo id do alvo.
+  "rescheduleOfId",
 ] as const;
 
 function schema(properties: Record<string, unknown>, required: string[]): Record<string, unknown> {

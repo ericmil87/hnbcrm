@@ -149,7 +149,7 @@ describe("padrões de schedSettings", () => {
     expect(r).toMatchObject({
       gridMinutes: 30, minNoticeMin: 120, maxAdvanceDays: 60,
       smart: { mode: "rank", weights: DEFAULT_SMART_WEIGHTS, minOffer: 3 },
-      ai: { consult: true, book: "propose", reschedule: "propose", cancel: "handoff", firstVisitNeedsApproval: true, maxAiBookingsPerContactPerDay: 2 },
+      ai: { consult: true, book: "propose", reschedule: "propose", cancel: "handoff", firstVisitNeedsApproval: true, maxAiBookingsPerContactPerDay: 2, maxAiBookingsPerOrgPerDay: 20 },
       humanConfirm: { mode: "suggest" },
       reminders: { enabled: false, dayBeforeAtMin: 600, mentionService: false },
     });
@@ -204,6 +204,21 @@ async function insertAppointment(s: Seed, extra: Record<string, unknown>) {
 }
 
 describe("cascata de lead/contato com agendamento", () => {
+  /** Uma linha de aviso ao cliente e uma de lembrete do agendamento (o registro das mensagens da agenda). */
+  async function agendaMessageRows(s: Seed, appointmentId: Id<"schedAppointments">) {
+    return await t.run(async (ctx) => {
+      const now = Date.now();
+      const noticeId = await ctx.db.insert("schedCustomerNotices", {
+        organizationId: s.organizationId, appointmentId, event: "cancelled", dedupeKey: `a:${appointmentId}:cancelled:${now}`,
+        startTime: now + 86_400_000, actorVia: "app", status: "sent", createdAt: now,
+      });
+      const reminderId = await ctx.db.insert("schedReminders", {
+        organizationId: s.organizationId, appointmentId, kind: "day_before", dedupeKey: `a:${appointmentId}:day_before`,
+        startTime: now + 86_400_000, status: "sent", createdAt: now,
+      });
+      return { noticeId, reminderId };
+    });
+  }
   async function leadAndContact(s: Seed) {
     return await t.run(async (ctx) => {
       const now = Date.now();
@@ -224,6 +239,7 @@ describe("cascata de lead/contato com agendamento", () => {
     const s = await seed();
     const { contactId, leadId, conversationId } = await leadAndContact(s);
     const { appointmentId } = await insertAppointment(s, { leadId, contactId, contactName: "Cliente" });
+    const rows = await agendaMessageRows(s, appointmentId);
     await t.run(async (ctx) => {
       const now = Date.now();
       await ctx.db.insert("schedConversationState", { organizationId: s.organizationId, conversationId, offerSeq: 1, offers: [], updatedAt: now });
@@ -253,23 +269,35 @@ describe("cascata de lead/contato com agendamento", () => {
     expect(after.allocations).toHaveLength(1);
     expect(after.state).toHaveLength(0);
     expect(after.interp).toHaveLength(0);
+    // Só o lead: o contato e o agendamento seguem, e a linha do lembrete é a idempotência dele (não some).
+    const kept = await t.run(async (ctx) => ({ notice: await ctx.db.get(rows.noticeId), reminder: await ctx.db.get(rows.reminderId) }));
+    expect(kept.notice).not.toBeNull();
+    expect(kept.reminder).not.toBeNull();
   });
 
-  test("excluir o contato junto zera contactId do agendamento", async () => {
+  test("excluir o contato junto cancela o futuro ativo (vaga solta) e zera contactId e dado pessoal", async () => {
     const s = await seed();
     const { contactId, leadId } = await leadAndContact(s);
     const { appointmentId } = await insertAppointment(s, { leadId, contactId, contactName: "Cliente", guestName: "Acompanhante", notes: "nota interna", cancelReason: "motivo" });
+    const rows = await agendaMessageRows(s, appointmentId);
     await asAdmin(s).mutation(api.leads.deleteLead, { leadId, deleteContact: true });
     await t.finishAllScheduledFunctions(vi.runAllTimers);
     const after = await t.run(async (ctx) => ({ contact: await ctx.db.get(contactId), appt: await ctx.db.get(appointmentId) }));
     expect(after.contact).toBeNull();
-    expect(after.appt).toMatchObject({ status: "scheduled", serviceName: "Sessão" });
+    // O contato não existe mais: o horário futuro sai da agenda pela porta (12b); o passado ficaria como histórico.
+    expect(after.appt).toMatchObject({ status: "cancelled", cancelledByClass: "system", serviceName: "Sessão" });
+    const allocations = await t.run((ctx) => ctx.db.query("schedAllocations").withIndex("by_appointment", (q) => q.eq("appointmentId", appointmentId)).collect());
+    expect(allocations).toHaveLength(0);
     expect(after.appt!.contactName).toBeUndefined();
     expect(after.appt!.guestName).toBeUndefined();
     expect(after.appt!.notes).toBeUndefined();
     expect(after.appt!.cancelReason).toBeUndefined();
     expect(after.appt!.contactId).toBeUndefined();
     expect(after.appt!.leadId).toBeUndefined();
+    // Registro das mensagens da agenda ao cliente (aviso e lembrete) sai junto do contato.
+    const gone = await t.run(async (ctx) => ({ notice: await ctx.db.get(rows.noticeId), reminder: await ctx.db.get(rows.reminderId) }));
+    expect(gone.notice).toBeNull();
+    expect(gone.reminder).toBeNull();
   });
 });
 
@@ -286,6 +314,15 @@ describe("deleteContact (contato sem lead) passa pela cascata de referências", 
       return { contactId, eventId };
     });
     const { appointmentId } = await insertAppointment(s, { contactId: ids.contactId, contactName: "Solo", notes: "n" });
+    const rows = await t.run(async (ctx) => {
+      const now = Date.now();
+      return {
+        reminderId: await ctx.db.insert("schedReminders", {
+          organizationId: s.organizationId, appointmentId, kind: "hours_before", dedupeKey: `a:${appointmentId}:hours_before`,
+          startTime: now + 86_400_000, status: "skipped", reason: "quiet_hours", createdAt: now,
+        }),
+      };
+    });
     await asAdmin(s).mutation(api.contacts.deleteContact, { contactId: ids.contactId });
     await t.finishAllScheduledFunctions(vi.runAllTimers);
     const after = await t.run(async (ctx) => ({
@@ -298,6 +335,7 @@ describe("deleteContact (contato sem lead) passa pela cascata de referências", 
     expect(after.appt!.notes).toBeUndefined();
     expect(after.event).not.toBeNull();
     expect(after.event!.contactId).toBeUndefined();
+    expect(await t.run((ctx) => ctx.db.get(rows.reminderId))).toBeNull();
   });
 });
 

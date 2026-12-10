@@ -30,10 +30,14 @@ import { resolveEntityNotifications, type ResolveTarget } from "./notificationRe
 import { scheduleWebhookEvent } from "./webhookDispatch";
 import { deleteMetaIdentitiesForContact } from "./metaIdentity";
 import { deleteContactAvatarArtifacts, deleteContactAvatarRows } from "./contactAvatarOps";
+import { markContactDeletedCancelFailedCore } from "./schedBookingOps";
 
 // Escritas por execução do job. Convex aceita muito mais por transação; o teto
 // baixo mantém cada execução curta e o re-agendamento previsível.
 export const CASCADE_WRITE_BUDGET = 150;
+
+/** Escritas estimadas de um cancelamento pela porta (agendamento, alocações, conflito, auditoria, webhook). */
+const SCHED_CANCEL_WRITE_COST = 8;
 
 const QUEUE_STATUSES = ["pending", "processing", "done", "skipped", "failed"] as const;
 const SCHEDULED_STATUSES = ["pending", "sent", "canceled", "failed"] as const;
@@ -349,7 +353,8 @@ export async function cascadeLeadChildren(
   }
   if (budget.left <= 0) return false;
 
-  // Agenda v2: o agendamento é histórico da operação (agenda, relatório): fica, só perde o vínculo.
+  // Agenda v2: o agendamento é histórico da operação (agenda, relatório): fica, só perde o vínculo. Excluir só o LEAD
+  // não cancela nada: o contato (o cliente) continua existindo e o horário segue dele (o cancelamento é da cascata do CONTATO).
   while (budget.left > 0) {
     const page = await ctx.db
       .query("schedAppointments")
@@ -375,6 +380,35 @@ export async function cascadeLeadChildren(
     }
   }
   return budget.left > 0;
+}
+
+/** Teto por agendamento (lembrete: até 2 linhas; aviso: poucas por cadeia): uma leitura limitada por tabela. */
+const AGENDA_MESSAGE_ROWS_PER_APPOINTMENT = 50;
+
+/**
+ * Linhas de `schedCustomerNotices` e `schedReminders` de UM agendamento (`by_appointment`). Só na cascata do CONTATO:
+ * excluir só o lead mantém o agendamento do contato vivo, e a linha do lembrete é a idempotência dele (apagar deixaria
+ * o mesmo horário ser lembrado de novo por outra conversa). Devolve quantas escritas fez.
+ */
+async function deleteAgendaCustomerMessageRows(ctx: MutationCtx, appointmentId: Id<"schedAppointments">): Promise<number> {
+  let writes = 0;
+  const notices = await ctx.db
+    .query("schedCustomerNotices")
+    .withIndex("by_appointment", (q) => q.eq("appointmentId", appointmentId))
+    .take(AGENDA_MESSAGE_ROWS_PER_APPOINTMENT);
+  for (const row of notices) {
+    await ctx.db.delete(row._id);
+    writes++;
+  }
+  const reminders = await ctx.db
+    .query("schedReminders")
+    .withIndex("by_appointment", (q) => q.eq("appointmentId", appointmentId))
+    .take(AGENDA_MESSAGE_ROWS_PER_APPOINTMENT);
+  for (const row of reminders) {
+    await ctx.db.delete(row._id);
+    writes++;
+  }
+  return writes;
 }
 
 /**
@@ -416,14 +450,39 @@ export async function cascadeContactRefs(
   }
   if (budget.left <= 0) return false;
 
-  // Agenda v2: o agendamento é histórico da operação: fica, sem o vínculo e sem dado pessoal.
+  // Agenda v2: o que ainda ocuparia a agenda (pedido pendente, marcado que não terminou) é CANCELADO pela porta antes
+  // (libera a vaga; auditoria + webhook; nenhuma mensagem: o cliente não existe mais); o resto é histórico da operação:
+  // fica, sem o vínculo e sem dado pessoal. Cada linha tratada sai do índice (perde `contactId`): reexecutar retoma de
+  // onde parou e não cancela duas vezes.
+  const now = Date.now();
+  let failed = 0;
   while (budget.left > 0) {
     const page = await ctx.db
       .query("schedAppointments")
       .withIndex("by_contact_and_start", (q) => q.eq("contactId", contactId))
-      .take(Math.min(budget.left, 100));
+      .take(Math.min(budget.left, 50));
     if (page.length === 0) break;
     for (const appointment of page) {
+      if (budget.left <= 0) break;
+      // Subtransação por agendamento: um cancelamento que lança não derruba o lote (nem a cascata inteira).
+      try {
+        const { cancelled } = await ctx.runMutation(internal.leads.internalCancelAppointmentOfDeletedContact, { appointmentId: appointment._id, now });
+        budget.left -= SCHED_CANCEL_WRITE_COST * cancelled;
+      } catch (error) {
+        failed++;
+        // Sem dado pessoal: só ids e o tipo do erro.
+        console.error("[leadCascade] cancelamento do agendamento do contato excluído falhou", {
+          appointmentId: appointment._id,
+          organizationId: appointment.organizationId,
+          error: error instanceof Error ? error.name : typeof error,
+        });
+        // Ficaria ativo e anônimo segurando a vaga: vai para a fila da equipe.
+        if (await markContactDeletedCancelFailedCore(ctx, { appointmentId: appointment._id, now })) budget.left -= 1;
+      }
+      // Registro das mensagens da agenda a este cliente (aviso de mudança e lembrete): sai junto do contato, ANTES de o
+      // agendamento perder `contactId` (depois disso ele não volta a esta faixa). Aviso pendente apagado = a entrega
+      // agendada vira no-op (linha ausente).
+      budget.left -= await deleteAgendaCustomerMessageRows(ctx, appointment._id);
       // LGPD: contato apagado = some a cópia do nome e o texto livre (nota, motivo, acompanhante).
       await ctx.db.patch(appointment._id, {
         contactId: undefined,
@@ -435,6 +494,7 @@ export async function cascadeContactRefs(
       budget.left -= 1;
     }
   }
+  if (failed > 0) console.error("[leadCascade] cancelamentos que falharam nesta execução", { contactId, failed });
   if (budget.left <= 0) return false;
 
   while (budget.left > 0) {

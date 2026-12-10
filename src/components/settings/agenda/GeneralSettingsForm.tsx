@@ -1,10 +1,11 @@
 import { Link } from "react-router";
+import { AI_AND_LINK_CAN, AI_AND_LINK_TEXT } from "@/lib/agendaClientSelfService";
 import { Globe } from "lucide-react";
 import { CollapsibleSection } from "@/components/ui/CollapsibleSection";
 import { FormField } from "@/components/ui/FormField";
 import { Input } from "@/components/ui/Input";
 import { Select } from "@/components/ui/Select";
-import { GRID_MINUTES_OPTIONS } from "../../../../convex/lib/schedConstants";
+import { APPROVAL_HOLD_HOURS_LIMITS, GRID_MINUTES_OPTIONS, SUGGESTED_APPROVAL_HOLD_HOURS } from "../../../../convex/lib/schedConstants";
 import { stageChoiceGroups, type FormErrors, type GeneralForm, type StageOption } from "@/lib/agendaConfigForms";
 import { TAB_ROUTES } from "@/lib/routes";
 import { NoticeField } from "./NoticeField";
@@ -12,7 +13,7 @@ import { NoticeField } from "./NoticeField";
 interface GeneralSettingsFormProps {
   value: GeneralForm;
   onChange: (next: GeneralForm) => void;
-  errors?: FormErrors<"gridMinutes" | "minNotice" | "maxAdvanceDays" | "outcomeGraceMin" | "outcomeNoticeHour">;
+  errors?: FormErrors<"gridMinutes" | "minNotice" | "maxAdvanceDays" | "outcomeGraceMin" | "outcomeNoticeHour" | "holdHours">;
   disabled?: boolean;
   services: Array<{ _id: string; name: string }>;
   boards: Array<{ _id: string; name: string; stages: StageOption[] }>;
@@ -39,7 +40,7 @@ export function GeneralSettingsForm({ value, onChange, errors = {}, disabled, se
             <Select {...aria} value={value.gridMinutes} disabled={disabled} onValueChange={(gridMinutes) => set({ gridMinutes })} options={GRID_MINUTES_OPTIONS.map((m) => ({ value: String(m), label: `${m} minutos` }))} />
           )}
         </FormField>
-        <NoticeField label="Antecedência mínima" hint="Quanto tempo antes a IA e o link público podem marcar. A equipe pode marcar a qualquer hora." value={value.minNotice} error={errors.minNotice} disabled={disabled} onChange={(minNotice) => set({ minNotice })} />
+        <NoticeField label="Antecedência mínima" hint={`Quanto tempo antes ${AI_AND_LINK_TEXT} ${AI_AND_LINK_CAN} marcar. A equipe pode marcar a qualquer hora.`} value={value.minNotice} error={errors.minNotice} disabled={disabled} onChange={(minNotice) => set({ minNotice })} />
         <FormField label="Até quantos dias à frente" hint="Quão longe no futuro dá para marcar." error={errors.maxAdvanceDays}>
           {(aria) => <Input {...aria} type="number" inputMode="numeric" min={1} max={730} value={value.maxAdvanceDays} disabled={disabled} onChange={(e) => set({ maxAdvanceDays: e.target.value })} />}
         </FormField>
@@ -70,6 +71,32 @@ export function GeneralSettingsForm({ value, onChange, errors = {}, disabled, se
         {stageSelect("Ao marcar um horário", "O lead vai para esta etapa quando o horário é marcado.", "onScheduledStageId")}
         {stageSelect("Ao atender", "Quando o atendimento é concluído.", "onCompletedStageId")}
         {stageSelect("Quando o cliente faltar", "Quando o horário é marcado como falta.", "onNoShowStageId")}
+      </section>
+
+      <section className="space-y-3">
+        <div>
+          <p className="text-sm font-medium text-text-primary">Pedidos aguardando aprovação</p>
+          <p className="text-sm text-text-muted">Pedidos da IA e do link ficam segurando o horário até a equipe decidir. Defina até quando.</p>
+        </div>
+        <FormField label="Pedido sem resposta" hint="Ao vencer, o horário volta a ficar livre e a equipe é avisada. O pedido continua na fila de pendências para recusar ou marcar de novo.">
+          {(aria) => (
+            <Select
+              {...aria}
+              value={value.holdMode}
+              disabled={disabled}
+              onValueChange={(mode) => set({ holdMode: mode === "on" ? "on" : "off", ...(mode === "on" && value.holdHours === "" ? { holdHours: String(SUGGESTED_APPROVAL_HOLD_HOURS) } : {}) })}
+              options={[
+                { value: "off", label: "Vence só quando o horário passar" },
+                { value: "on", label: "Vence depois de um prazo" },
+              ]}
+            />
+          )}
+        </FormField>
+        {value.holdMode === "on" && (
+          <FormField label="Pedido sem resposta vence depois de (horas) e libera o horário" hint={`De ${APPROVAL_HOLD_HOURS_LIMITS.min} a ${APPROVAL_HOLD_HOURS_LIMITS.max} horas. Sugestão: ${SUGGESTED_APPROVAL_HOLD_HOURS}. Pedidos que já estavam aguardando contam o prazo a partir de quando você ligar.`} error={errors.holdHours}>
+            {(aria) => <Input {...aria} type="number" inputMode="numeric" min={APPROVAL_HOLD_HOURS_LIMITS.min} max={APPROVAL_HOLD_HOURS_LIMITS.max} value={value.holdHours} disabled={disabled} onChange={(e) => set({ holdHours: e.target.value })} />}
+          </FormField>
+        )}
       </section>
 
       <CollapsibleSection title="Atendimentos sem desfecho">

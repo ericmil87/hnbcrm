@@ -1,6 +1,6 @@
 import { useEffect, useCallback, useId, useRef } from "react";
 import { lockBodyScroll } from "@/lib/scrollLock";
-import { isTopLayer, nextLayerOrder, popLayer, pushLayer } from "@/lib/layerStack";
+import { isTopLayer, nextLayerOrder, popLayer, pushLayer, registerLayerElement } from "@/lib/layerStack";
 import { useKeyboardViewportBox } from "@/hooks/useKeyboardViewportBox";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { cn } from "@/lib/utils";
@@ -34,6 +34,10 @@ export function SlideOver({
   className,
   bodyClassName,
 }: SlideOverProps) {
+  // Quem tinha o foco ao abrir (capturado no render: um filho com `autoFocus` toma o foco no commit, antes dos efeitos).
+  const triggerRef = useRef<HTMLElement | null>(null);
+  if (!open) triggerRef.current = null;
+  else if (triggerRef.current === null && document.activeElement instanceof HTMLElement && document.activeElement !== document.body) triggerRef.current = document.activeElement;
   // Esc fecha só a camada do topo (pilha em `lib/layerStack`).
   const layerId = useId();
   // Posição na pilha: tirada na 1ª renderização aberta (pai antes do filho), devolvida ao fechar.
@@ -53,7 +57,13 @@ export function SlideOver({
     if (!open) return;
     if (layerOrder === null) return;
     pushLayer(layerId, layerOrder);
-    return () => popLayer(layerId);
+    // Lido já: o render que FECHA zera o ref antes deste cleanup.
+    const trigger = triggerRef.current;
+    return () => {
+      // Primeiro tira a camada da pilha (a de baixo deixa de ser inerte), depois devolve o foco a quem abriu.
+      popLayer(layerId);
+      if (trigger && trigger.isConnected) trigger.focus({ preventScroll: true });
+    };
   }, [open, layerId, layerOrder]);
 
   useEffect(() => {
@@ -70,6 +80,7 @@ export function SlideOver({
 
   return (
     <SlideOverLayer
+      layerId={layerId}
       onClose={onClose}
       title={title}
       titleIcon={titleIcon}
@@ -89,6 +100,7 @@ export function SlideOver({
  * fica logo acima do teclado.
  */
 function SlideOverLayer({
+  layerId,
   onClose,
   title,
   titleIcon,
@@ -96,14 +108,21 @@ function SlideOverLayer({
   children,
   className,
   bodyClassName,
-}: Omit<SlideOverProps, "open">) {
+}: Omit<SlideOverProps, "open"> & { layerId: string }) {
   const isFullScreen = useMediaQuery("(max-width: 767px)");
   // Toque em tela larga (iPad, iPhone deitado): o painel lateral também encolhe com o teclado.
   const isTouch = useMediaQuery("(pointer: coarse)");
   const panelRef = useRef<HTMLDivElement>(null);
   const { style, keyboardOpen } = useKeyboardViewportBox(isFullScreen || isTouch, panelRef);
+  // Raiz da camada: fica `inert` enquanto outra camada (SlideOver ou Modal) está por cima (Tab e leitor de tela não entram).
+  const rootRef = useCallback((el: HTMLDivElement | null) => registerLayerElement(layerId, el), [layerId]);
+  // Foco para dentro ao abrir (a menos que um filho já o tenha tomado, ex.: `autoFocus`).
+  useEffect(() => {
+    const panel = panelRef.current;
+    if (panel && !panel.contains(document.activeElement)) panel.focus({ preventScroll: true });
+  }, []);
   return (
-    <div className="fixed inset-0 z-50">
+    <div ref={rootRef} className="fixed inset-0 z-50">
       {/* Overlay (desktop only) */}
       <div
         className="hidden md:block fixed inset-0 bg-black/60 backdrop-blur-sm animate-fade-in"
@@ -117,10 +136,11 @@ function SlideOverLayer({
         role="dialog"
         aria-modal="true"
         aria-label={title}
+        tabIndex={-1}
         style={style}
         data-keyboard={keyboardOpen ? "open" : "closed"}
         className={cn(
-          "fixed bg-surface-raised border-l border-border flex flex-col",
+          "fixed bg-surface-raised border-l border-border flex flex-col outline-none",
           // Mobile: full screen
           "inset-0 animate-fade-in",
           // Desktop: side panel

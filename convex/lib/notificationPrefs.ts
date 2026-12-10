@@ -31,6 +31,8 @@ export const PREF_DEFAULTS = {
   agendaConflict: true,
   agendaActivity: true,
   agendaApproval: true,
+  agendaAiBooked: true,
+  agendaChanged: true,
   billingNotices: true,
 };
 
