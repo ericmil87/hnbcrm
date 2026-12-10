@@ -33,7 +33,15 @@ import {
   updateWebhook,
   type AsaasPaymentStatusRow,
 } from "./lib/asaasApi";
-import { AUDIT_CODES, auditSubscription, unpaidTrialSubscription, type AuditLocal, type AuditRemote } from "./lib/asaasAudit";
+import {
+  AUDIT_CODES,
+  auditSubscription,
+  localOnlyFindings,
+  repricedChargeCents,
+  unpaidTrialSubscription,
+  type AuditLocal,
+  type AuditRemote,
+} from "./lib/asaasAudit";
 import { billingWatchExcluded } from "./lib/platformSentinel";
 import { syncSubscriptionDescription } from "./lib/asaasDescription";
 import { isValidCpfCnpj, maskCpfCnpj } from "./lib/brDocument";
@@ -1359,6 +1367,10 @@ const AUDIT_PAYMENT_PAGE_SIZE = 100;
 /** Teto de chamadas ao Asaas por execução: o `pageSize` é limitado para nunca passar disso. */
 const AUDIT_MAX_API_CALLS = 80;
 const AUDIT_MAX_PAGE_SIZE = Math.floor(AUDIT_MAX_API_CALLS / (1 + AUDIT_PAYMENT_PAGES));
+/** Relógio da action (limite do Convex: 10 min). Passou disso, as orgs restantes da página saem `unknown`. */
+const AUDIT_TIME_BUDGET_MS = 8 * 60 * 1000;
+/** Orgs sem assinatura vinculada lidas na 1ª página (trava de leitura; hoje são poucas). */
+const AUDIT_UNLINKED_SCAN = 500;
 
 const auditLocalValidator = v.object({
   status: v.union(v.string(), v.null()),
@@ -1372,9 +1384,10 @@ const auditLocalValidator = v.object({
     v.object({ cycle: v.union(v.literal("monthly"), v.literal("yearly")), chargeCents: v.number(), effectiveAt: v.number() }),
     v.null()
   ),
-  pendingAdjustment: v.union(v.object({ chargeCents: v.number() }), v.null()),
-  /** Fim de trava já reprecificado (`priceLockedUntil`): o Asaas pode estar no valor novo e `chargeCents` no antigo. */
-  repriced: v.boolean(),
+  pendingAdjustment: v.union(v.object({ chargeCents: v.number(), cycle: v.union(v.literal("monthly"), v.literal("yearly")) }), v.null()),
+  pendingUpgrade: v.boolean(),
+  /** Repreço do fim da trava em vigor (`repricedChargeCents`): o Asaas cobra este valor e `chargeCents` ainda não. */
+  repricedChargeCents: v.union(v.number(), v.null()),
 });
 
 type AuditPageItem = {
@@ -1390,10 +1403,31 @@ type AuditPageItem = {
     currentPeriodEnd: number | null;
     paymentStatus: "ok" | "pending" | "overdue" | null;
     scheduledChange: { cycle: "monthly" | "yearly"; chargeCents: number; effectiveAt: number } | null;
-    pendingAdjustment: { chargeCents: number } | null;
-    repriced: boolean;
+    pendingAdjustment: { chargeCents: number; cycle: "monthly" | "yearly" } | null;
+    pendingUpgrade: boolean;
+    repricedChargeCents: number | null;
   };
 };
+type AuditUnlinked = { organizationId: Id<"organizations">; name: string; status: string; code: "subscription_unlinked" };
+
+const unlinkedValidator = v.object({
+  organizationId: v.id("organizations"),
+  name: v.string(),
+  status: v.string(),
+  code: v.literal("subscription_unlinked"),
+});
+
+/**
+ * Org pagante (`active`/`past_due`) com provedor Asaas, sem `cancelAt` e SEM `providerSubscriptionId`: o espelho
+ * diz que cobra pelo Asaas, mas não há assinatura para auditar (o índice da auditoria só lê vinculadas).
+ */
+function unlinkedOf(org: Doc<"organizations"> | null, sub: Doc<"orgSubscriptions">): AuditUnlinked | null {
+  if (!org || billingWatchExcluded(org.billing)) return null;
+  if (sub.providerSubscriptionId || sub.billingProvider !== "asaas" || sub.cancelAt !== undefined) return null;
+  const status = org.billing?.status;
+  if (status !== "active" && status !== "past_due") return null;
+  return { organizationId: org._id, name: maskDigitRuns(org.name), status, code: "subscription_unlinked" };
+}
 
 /** Página de assinaturas vinculadas para a auditoria. Interna: o id do Asaas só vai à action, nunca à saída. */
 export const internalAuditSubscriptionsPage = internalQuery({
@@ -1412,6 +1446,9 @@ export const internalAuditSubscriptionsPage = internalQuery({
       })
     ),
     skipped: v.number(),
+    /** Só na 1ª página (ou com `organizationId`). */
+    unlinked: v.array(unlinkedValidator),
+    unlinkedTruncated: v.boolean(),
     isDone: v.boolean(),
     continueCursor: v.string(),
   }),
@@ -1421,6 +1458,8 @@ export const internalAuditSubscriptionsPage = internalQuery({
     let rows: Doc<"orgSubscriptions">[];
     let isDone = true;
     let continueCursor = "";
+    const unlinked: AuditUnlinked[] = [];
+    let unlinkedTruncated = false;
     if (orgId) {
       const one = await ctx.db.query("orgSubscriptions").withIndex("by_organization", (q) => q.eq("organizationId", orgId)).first();
       rows = one ? [one] : [];
@@ -1433,21 +1472,37 @@ export const internalAuditSubscriptionsPage = internalQuery({
       rows = page.page;
       isDone = page.isDone;
       continueCursor = page.continueCursor;
+      if (!args.cursor) {
+        // Mesmo índice, faixa "sem id": só as assinaturas NÃO vinculadas (sem `.paginate()` extra).
+        const loose = await ctx.db
+          .query("orgSubscriptions")
+          .withIndex("by_provider_subscription", (q) => q.eq("providerSubscriptionId", undefined))
+          .take(AUDIT_UNLINKED_SCAN + 1);
+        unlinkedTruncated = loose.length > AUDIT_UNLINKED_SCAN;
+        for (const sub of loose.slice(0, AUDIT_UNLINKED_SCAN)) {
+          const u = unlinkedOf(await ctx.db.get(sub.organizationId), sub);
+          if (u) unlinked.push(u);
+        }
+      }
     }
     let skipped = 0;
     const items: AuditPageItem[] = [];
     for (const sub of rows) {
+      const org = await ctx.db.get(sub.organizationId);
       if (!sub.providerSubscriptionId || sub.billingProvider === "manual") {
-        skipped++;
+        // Com `organizationId`: a org sem assinatura vinculada também é apontada.
+        const u = orgId ? unlinkedOf(org, sub) : null;
+        if (u) unlinked.push(u);
+        else skipped++;
         continue;
       }
-      const org = await ctx.db.get(sub.organizationId);
       // VIP (legacy + quiet) e org sem billing: fora de tudo, nem chegam à API.
       if (!org || billingWatchExcluded(org.billing)) {
         skipped++;
         continue;
       }
       const sc = sub.scheduledChange;
+      const adj = sub.pendingAdjustment;
       items.push({
         organizationId: org._id,
         name: maskDigitRuns(org.name),
@@ -1461,12 +1516,13 @@ export const internalAuditSubscriptionsPage = internalQuery({
           currentPeriodEnd: sub.currentPeriodEnd ?? null,
           paymentStatus: sub.paymentStatus ?? null,
           scheduledChange: sc ? { cycle: sc.cycle, chargeCents: sc.chargeCents, effectiveAt: sc.effectiveAt } : null,
-          pendingAdjustment: sub.pendingAdjustment ? { chargeCents: sub.pendingAdjustment.chargeCents } : null,
-          repriced: sub.priceLockedUntil !== undefined,
+          pendingAdjustment: adj ? { chargeCents: adj.chargeCents, cycle: adj.cycle } : null,
+          pendingUpgrade: sub.pendingUpgrade !== undefined,
+          repricedChargeCents: repricedChargeCents(org.billing, sub),
         },
       });
     }
-    return { items, skipped, isDone, continueCursor };
+    return { items, skipped, unlinked, unlinkedTruncated, isDone, continueCursor };
   },
 });
 
@@ -1481,6 +1537,8 @@ function toAuditLocal(l: AuditPageItem["local"]): AuditLocal {
     paymentStatus: l.paymentStatus ?? undefined,
     scheduledChange: l.scheduledChange ?? undefined,
     pendingAdjustment: l.pendingAdjustment ?? undefined,
+    pendingUpgrade: l.pendingUpgrade,
+    repricedChargeCents: l.repricedChargeCents ?? undefined,
   };
 }
 
@@ -1491,10 +1549,13 @@ const auditSideValidator = v.union(v.number(), v.string(), v.null());
  * Compara, por org com assinatura vinculada, o espelho local com a assinatura e as cobranças RELIDAS no Asaas
  * e devolve as divergências (`lib/asaasAudit.ts`): `subscription_missing`, `value_mismatch`,
  * `charge_cents_missing`, `cycle_mismatch`, `payment_method_mismatch`, `next_due_mismatch`,
- * `open_charge_value_mismatch`, `overdue_open`, `period_end_missing`. SÓ LEITURA (sem `dryRun`: não há o que
- * aplicar); o operador decide cada caso. Pagina por `cursor`/`pageSize` (rode de novo com o `continueCursor`
- * até `isDone`), com teto de `AUDIT_MAX_API_CALLS` chamadas por execução. Falha da API numa org = linha
- * `unknown` com o status HTTP (0 = rede/tempo), sem abortar a rodada. legacy/quiet: só contados em `skipped`.
+ * `open_charge_value_mismatch`, `overdue_open`, `period_end_missing`. Na 1ª página, `unlinked` lista as orgs
+ * pagantes com provedor Asaas sem assinatura vinculada (`subscription_unlinked`, só leitura local). SÓ LEITURA
+ * (sem `dryRun`: não há o que aplicar); o operador decide cada caso. Pagina por `cursor`/`pageSize` (rode de
+ * novo com o `continueCursor` até `isDone`), com teto de `AUDIT_MAX_API_CALLS` chamadas e ~8 min de relógio
+ * por execução. Org não lida = linha `unknown` (`reason` `api_error` com o status HTTP, 0 = rede; ou
+ * `time_budget`: rode de novo só ela com `organizationId`), com os achados só locais; a rodada não aborta.
+ * legacy/quiet: só contados em `skipped`.
  */
 export const internalAsaasAuditSubscriptions = internalAction({
   args: {
@@ -1514,36 +1575,69 @@ export const internalAsaasAuditSubscriptions = internalAction({
         name: v.string(),
         status: v.union(v.string(), v.null()),
         result: v.union(v.literal("ok"), v.literal("divergent"), v.literal("unknown")),
-        /** Só em `unknown`: status HTTP da falha (0 = rede/tempo esgotado). */
+        /** Só em `unknown`: por que a org não foi lida. */
+        reason: v.union(v.literal("api_error"), v.literal("time_budget"), v.null()),
+        /** Só em `unknown` por `api_error`: status HTTP da falha (0 = rede/tempo esgotado). */
         httpStatus: v.union(v.number(), v.null()),
         findings: v.array(
           v.object({ code: auditCodeValidator, local: auditSideValidator, remote: auditSideValidator, dueDay: v.union(v.string(), v.null()) })
         ),
         /** Contexto para ler as divergências (estados em que o Asaas e o espelho podem diferir de propósito). */
-        context: v.object({ scheduledChange: v.boolean(), pendingAdjustment: v.boolean(), repriced: v.boolean() }),
+        context: v.object({
+          scheduledChange: v.boolean(),
+          pendingAdjustment: v.boolean(),
+          pendingUpgrade: v.boolean(),
+          /** Repreço do fim da trava em vigor: o valor de tabela é aceito até `chargeCents` acompanhar. */
+          repriced: v.boolean(),
+        }),
         /** Mais cobranças do que as lidas (`AUDIT_PAYMENT_PAGES` × 100): a comparação das cobranças é parcial. */
         paymentsTruncated: v.boolean(),
       })
     ),
+    unlinked: v.array(unlinkedValidator),
+    unlinkedTruncated: v.boolean(),
     isDone: v.boolean(),
     continueCursor: v.string(),
   }),
   handler: async (ctx, args) => {
     if (!isAsaasEnabled()) throw new ConvexError("Chave da API do Asaas não configurada neste deployment");
+    const startedAt = Date.now();
     const pageSize = Math.min(Math.max(Math.floor(args.pageSize ?? AUDIT_MAX_PAGE_SIZE), 1), AUDIT_MAX_PAGE_SIZE);
-    const page: { items: AuditPageItem[]; skipped: number; isDone: boolean; continueCursor: string } = await ctx.runQuery(
-      internal.opsBilling.internalAuditSubscriptionsPage,
-      { organizationId: args.organizationId, cursor: args.cursor, pageSize }
-    );
+    const page: {
+      items: AuditPageItem[];
+      skipped: number;
+      unlinked: AuditUnlinked[];
+      unlinkedTruncated: boolean;
+      isDone: boolean;
+      continueCursor: string;
+    } = await ctx.runQuery(internal.opsBilling.internalAuditSubscriptionsPage, {
+      organizationId: args.organizationId,
+      cursor: args.cursor,
+      pageSize,
+    });
     let apiCalls = 0;
     const rows = [];
     for (const item of page.items) {
       const context = {
         scheduledChange: item.local.scheduledChange !== null,
         pendingAdjustment: item.local.pendingAdjustment !== null,
-        repriced: item.local.repriced,
+        pendingUpgrade: item.local.pendingUpgrade,
+        repriced: item.local.repricedChargeCents !== null,
       };
+      const local = toAuditLocal(item.local);
       const base = { organizationId: item.organizationId, name: item.name, status: item.local.status, context };
+      const unknownRow = (reason: "api_error" | "time_budget", httpStatus: number | null, paymentsTruncated: boolean) => ({
+        ...base,
+        result: "unknown" as const,
+        reason,
+        httpStatus,
+        findings: localOnlyFindings(local),
+        paymentsTruncated,
+      });
+      if (Date.now() - startedAt > AUDIT_TIME_BUDGET_MS) {
+        rows.push(unknownRow("time_budget", null, false));
+        continue;
+      }
       let remote: AuditRemote;
       let paymentsTruncated = false;
       let subscription: Awaited<ReturnType<typeof getSubscription>> | null = null;
@@ -1567,15 +1661,15 @@ export const internalAsaasAuditSubscriptions = internalAction({
         if (subscription === null && e instanceof AsaasError && e.status === 404) {
           remote = { kind: "not_found" };
         } else {
-          const httpStatus = e instanceof AsaasError ? e.status : 0;
-          rows.push({ ...base, result: "unknown" as const, httpStatus, findings: [], paymentsTruncated });
+          rows.push(unknownRow("api_error", e instanceof AsaasError ? e.status : 0, paymentsTruncated));
           continue;
         }
       }
-      const findings = auditSubscription(toAuditLocal(item.local), remote);
+      const findings = auditSubscription(local, remote);
       rows.push({
         ...base,
         result: findings.length > 0 ? ("divergent" as const) : ("ok" as const),
+        reason: null,
         httpStatus: null,
         findings,
         paymentsTruncated,
@@ -1588,6 +1682,8 @@ export const internalAsaasAuditSubscriptions = internalAction({
       unknown: rows.filter((r) => r.result === "unknown").length,
       apiCalls,
       rows,
+      unlinked: page.unlinked,
+      unlinkedTruncated: page.unlinkedTruncated,
       isDone: page.isDone,
       continueCursor: page.continueCursor,
     };

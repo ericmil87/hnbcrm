@@ -167,21 +167,120 @@ describe("internalAsaasAuditSubscriptions", () => {
     const gone = await seed({ name: "Org Sumiu", billing: active, sub: { ...prodSub, providerSubscriptionId: "sub_gone" } });
     const fine = await seed({ name: "Org Ok", billing: active, sub: { ...prodSub, providerSubscriptionId: "sub_ok" } });
     const listFails = await seed({ name: "Org Lista", billing: active, sub: { ...prodSub, providerSubscriptionId: "sub_list" } });
+    // Espelho sem chargeCents e sem fim de ciclo: os achados só locais saem mesmo sem ler o Asaas.
+    const brokenLocal = await seed({ name: "Org Falha Local", billing: active, sub: { providerSubscriptionId: "sub_503", paymentStatus: "ok" } });
     stubAsaas({
       sub_500: { subscriptionStatus: 500 },
+      sub_503: { subscriptionStatus: 503 },
       sub_ok: { payments: [{ id: "p", status: "PENDING", dueDate: "2027-02-06", value: 497 }] },
       sub_list: { paymentsStatus: 404 },
     });
     const res = await t.action(internal.opsBilling.internalAsaasAuditSubscriptions, {});
     const row = (id: Id<"organizations">) => res.rows.find((r) => r.organizationId === id)!;
-    expect(row(broken)).toMatchObject({ result: "unknown", httpStatus: 500, findings: [] });
-    expect(row(gone)).toMatchObject({ result: "divergent" });
+    expect(row(broken)).toMatchObject({ result: "unknown", reason: "api_error", httpStatus: 500, findings: [] });
+    expect(row(brokenLocal)).toMatchObject({ result: "unknown", reason: "api_error", httpStatus: 503 });
+    expect(row(brokenLocal).findings.map((f) => f.code)).toEqual(["charge_cents_missing", "period_end_missing"]);
+    expect(row(gone)).toMatchObject({ result: "divergent", reason: null });
     expect(row(gone).findings).toEqual([{ code: "subscription_missing", local: "active", remote: "not_found", dueDay: null }]);
     expect(row(fine)).toMatchObject({ result: "ok", findings: [] });
     // 404 na lista de cobranças (assinatura existe) não é "sumiu": é desconhecido.
-    expect(row(listFails)).toMatchObject({ result: "unknown", httpStatus: 404 });
-    expect(res).toMatchObject({ scanned: 4, divergent: 1, unknown: 2 });
+    expect(row(listFails)).toMatchObject({ result: "unknown", reason: "api_error", httpStatus: 404 });
+    expect(res).toMatchObject({ scanned: 5, divergent: 1, unknown: 3 });
     assertMatchesReturns(res, opsBilling.internalAsaasAuditSubscriptions);
+  });
+
+  test("orçamento de relógio: passou de ~8 min, as orgs restantes da página saem unknown (time_budget) e o cursor é o da página", async () => {
+    for (let i = 0; i < 3; i++) await seed({ name: `Org Lenta ${i}`, billing: active, sub: { ...prodSub, providerSubscriptionId: `sub_slow${i}` } });
+    stubAsaas({ sub_slow0: {}, sub_slow1: {}, sub_slow2: {} });
+    const realFetch = globalThis.fetch;
+    let first = true;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: { method?: string }) => {
+        // A 1ª org leva 9 minutos (relógio falso).
+        if (first) {
+          first = false;
+          vi.setSystemTime(Date.now() + 9 * 60 * 1000);
+        }
+        return await realFetch(url, init as never);
+      })
+    );
+    const res = await t.action(internal.opsBilling.internalAsaasAuditSubscriptions, { pageSize: 3 });
+    expect(res.rows.map((r) => r.reason)).toEqual([null, "time_budget", "time_budget"]);
+    expect(res.rows.slice(1).every((r) => r.result === "unknown" && r.httpStatus === null)).toBe(true);
+    expect(res).toMatchObject({ scanned: 3, unknown: 2, apiCalls: 2 });
+    // O cursor devolvido é o da página (a próxima rodada segue dela; as `time_budget` se refazem por organizationId).
+    expect(res.continueCursor).not.toBe("");
+    assertMatchesReturns(res, opsBilling.internalAsaasAuditSubscriptions);
+  });
+
+  test("repreço do fim da trava em vigor: valor de tabela aceito e context.repriced só enquanto chargeCents não acompanhou", async () => {
+    const until = Date.UTC(2026, 10, 1);
+    const lockBilling = { ...active, priceLock: { kind: "founder", monthlyBrl: 297, until } };
+    const repriced = await seed({
+      name: "Org Reprecificada",
+      billing: lockBilling,
+      sub: { ...prodSub, chargeCents: 29700, priceLockedUntil: until, providerSubscriptionId: "sub_rp" },
+    });
+    const caughtUp = await seed({
+      name: "Org Acompanhou",
+      billing: lockBilling,
+      sub: { ...prodSub, chargeCents: 49700, priceLockedUntil: until, providerSubscriptionId: "sub_cu" },
+    });
+    // Profissional mensal de tabela (o mesmo cálculo do repreço).
+    const tableBrl = 497;
+    stubAsaas({
+      sub_rp: { subscription: { value: tableBrl }, payments: [{ id: "p1", status: "PENDING", dueDate: "2027-02-06", value: 297 }] },
+      sub_cu: { subscription: { value: tableBrl }, payments: [{ id: "p2", status: "PENDING", dueDate: "2027-02-06", value: tableBrl }] },
+    });
+    const res = await t.action(internal.opsBilling.internalAsaasAuditSubscriptions, {});
+    const row = (id: Id<"organizations">) => res.rows.find((r) => r.organizationId === id)!;
+    expect(row(repriced)).toMatchObject({ result: "ok", findings: [], context: { repriced: true } });
+    expect(row(caughtUp)).toMatchObject({ result: "ok", findings: [], context: { repriced: false } });
+  });
+
+  test("subscription_unlinked: org pagante com provedor Asaas, sem cancelAt e sem assinatura vinculada; VIP e demais fora", async () => {
+    const unlinked = await seed({ name: "Org Solta 11 91234-5678", billing: active, sub: { ...prodSub } });
+    const pastDue = await seed({ name: "Org Solta Atrasada", billing: { ...active, status: "past_due" }, sub: { ...prodSub } });
+    await seed({ name: "Org Cancelando", billing: active, sub: { ...prodSub, cancelAt: FEB06 } });
+    await seed({ name: "Org Manual", billing: active, sub: { ...prodSub, billingProvider: "manual" } });
+    await seed({ name: "Org Teste Solta", billing: { plan: "profissional", status: "trial", trialEndsAt: T0 + DAY }, sub: {} });
+    await seed({ name: "Org Legacy Solta", billing: { status: "legacy" }, sub: { ...prodSub } });
+    await seed({ name: "Org Quieta Solta", billing: { ...active, quiet: true }, sub: { ...prodSub } });
+    await seed({ name: "Org Vinculada", billing: active, sub: { ...prodSub, providerSubscriptionId: "sub_v" } });
+    stubAsaas({ sub_v: { payments: [{ id: "p", status: "PENDING", dueDate: "2027-02-06", value: 497 }] } });
+
+    const res = await t.action(internal.opsBilling.internalAsaasAuditSubscriptions, { pageSize: 1 });
+    expect(res.unlinked.map((u) => u.organizationId).sort()).toEqual([unlinked, pastDue].sort());
+    expect(res.unlinked.every((u) => u.code === "subscription_unlinked")).toBe(true);
+    expect(res.unlinked.find((u) => u.organizationId === unlinked)!.name).not.toContain("91234");
+    expect(res.unlinkedTruncated).toBe(false);
+    assertMatchesReturns(res, opsBilling.internalAsaasAuditSubscriptions);
+    // Só na 1ª página.
+    if (!res.isDone) {
+      const next = await t.action(internal.opsBilling.internalAsaasAuditSubscriptions, { pageSize: 1, cursor: res.continueCursor });
+      expect(next.unlinked).toEqual([]);
+    }
+    // Por organizationId também aponta (sem chamar o Asaas).
+    const one = await t.action(internal.opsBilling.internalAsaasAuditSubscriptions, { organizationId: unlinked });
+    expect(one).toMatchObject({ scanned: 0, apiCalls: 0, rows: [] });
+    expect(one.unlinked).toEqual([{ organizationId: unlinked, name: expect.any(String), status: "active", code: "subscription_unlinked" }]);
+  });
+
+  test("pendingUpgrade vai ao contexto e a data da antiga não é comparada", async () => {
+    const org = await seed({
+      name: "Org Upgrade",
+      billing: active,
+      sub: {
+        ...prodSub,
+        providerSubscriptionId: "sub_old",
+        pendingUpgrade: { subscriptionId: "sub_new", plan: "escala", cycle: "monthly", groupsAddon: false, monthlyCents: 99700, chargeCents: 99700, at: T0 },
+      },
+    });
+    stubAsaas({ sub_old: { payments: [{ id: "p", status: "PENDING", dueDate: "2027-02-13", value: 497 }] } });
+    const res = await t.action(internal.opsBilling.internalAsaasAuditSubscriptions, { organizationId: org });
+    expect(res.rows[0]).toMatchObject({ result: "ok", findings: [], context: { pendingUpgrade: true } });
+    expect(JSON.stringify(res)).not.toContain("sub_");
   });
 
   test("VIP (legacy e quiet) e org sem billing ficam fora: nenhuma chamada ao Asaas, nenhuma linha", async () => {
@@ -201,20 +300,22 @@ describe("internalAsaasAuditSubscriptions", () => {
     expect(calls.some((c) => c.url.includes("sub_vip"))).toBe(false);
   });
 
-  test("pagina por cursor com teto de chamadas por execução; sem chave = erro claro", async () => {
-    for (let i = 0; i < 3; i++) {
+  test("teto por execução: 25 orgs = 20 na 1ª página (isDone false) e 5 na 2ª pelo cursor; sem chave = erro claro", async () => {
+    const remotes: Record<string, Remote> = {};
+    for (let i = 0; i < 25; i++) {
       await seed({ name: `Org ${i}`, billing: active, sub: { ...prodSub, providerSubscriptionId: `sub_${i}` } });
+      remotes[`sub_${i}`] = {};
     }
     await expect(t.action(internal.opsBilling.internalAsaasAuditSubscriptions, {})).rejects.toThrow(/Asaas não configurada/);
-    stubAsaas({ sub_0: {}, sub_1: {}, sub_2: {} });
-    const first = await t.action(internal.opsBilling.internalAsaasAuditSubscriptions, { pageSize: 2 });
-    expect(first).toMatchObject({ scanned: 2, isDone: false });
-    const second = await t.action(internal.opsBilling.internalAsaasAuditSubscriptions, { pageSize: 2, cursor: first.continueCursor });
-    expect(second).toMatchObject({ scanned: 1, isDone: true });
-    // pageSize enorme é cortado: no máximo 80 chamadas ao Asaas por execução.
-    const big = await t.action(internal.opsBilling.internalAsaasAuditSubscriptions, { pageSize: 10_000 });
-    expect(big.apiCalls).toBeLessThanOrEqual(80);
-    expect(big.scanned).toBe(3);
+    stubAsaas(remotes);
+    // pageSize enorme é cortado no teto (20 orgs × até 4 chamadas = 80).
+    const first = await t.action(internal.opsBilling.internalAsaasAuditSubscriptions, { pageSize: 10_000 });
+    expect(first).toMatchObject({ scanned: 20, isDone: false });
+    expect(first.apiCalls).toBeLessThanOrEqual(80);
+    const second = await t.action(internal.opsBilling.internalAsaasAuditSubscriptions, { cursor: first.continueCursor });
+    expect(second).toMatchObject({ scanned: 5, isDone: true });
+    const seen = new Set([...first.rows, ...second.rows].map((r) => r.organizationId));
+    expect(seen.size).toBe(25);
   });
 });
 

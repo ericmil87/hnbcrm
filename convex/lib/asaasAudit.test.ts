@@ -2,7 +2,12 @@
  * Auditoria local × Asaas (P2.2) e teste com assinatura nunca paga (P2.3): regras puras.
  */
 import { describe, expect, test } from "vitest";
-import { auditSubscription, unpaidTrialSubscription, type AuditLocal, type AuditRemote, type AuditRemotePayment } from "./asaasAudit";
+import {
+  auditSubscription,
+  localOnlyFindings,
+  repricedChargeCents,
+  unpaidTrialSubscription,
+  type AuditLocal, type AuditRemote, type AuditRemotePayment } from "./asaasAudit";
 
 const DAY = 86_400_000;
 const FEB06 = Date.UTC(2027, 1, 6);
@@ -63,7 +68,7 @@ describe("auditSubscription", () => {
     const scheduled: AuditLocal = { ...okLocal, scheduledChange: { cycle: "monthly", chargeCents: 29700, effectiveAt: FEB06 } };
     expect(codes(scheduled, found({ value: 297, nextDueDate: "2027-02-06" }))).toEqual([]);
     expect(codes(scheduled, found({ value: 497, nextDueDate: "2027-02-06" }))).toEqual(["value_mismatch"]);
-    const adjusting: AuditLocal = { ...okLocal, pendingAdjustment: { chargeCents: 99700 } };
+    const adjusting: AuditLocal = { ...okLocal, pendingAdjustment: { chargeCents: 99700, cycle: "monthly" } };
     expect(codes(adjusting, found({ value: 497, nextDueDate: "2027-02-06" }))).toEqual([]);
     expect(codes(adjusting, found({ value: 997, nextDueDate: "2027-02-06" }))).toEqual([]);
   });
@@ -129,6 +134,118 @@ describe("auditSubscription", () => {
     expect(auditSubscription(okLocal, remote)).toContainEqual({ code: "overdue_open", local: "ok", remote: 49700, dueDay: "2027-02-06" });
     expect(codes({ ...okLocal, paymentStatus: "overdue" }, remote)).not.toContain("overdue_open");
     expect(codes({ ...okLocal, status: "past_due", paymentStatus: "overdue" }, remote)).not.toContain("overdue_open");
+  });
+
+  test("open_charge_value_mismatch também para cobrança OVERDUE", () => {
+    const local: AuditLocal = { ...okLocal, status: "past_due", paymentStatus: "overdue" };
+    expect(auditSubscription(local, found({}, [{ status: "OVERDUE", dueDate: "2027-02-06", value: 734 }]))).toEqual([
+      { code: "open_charge_value_mismatch", local: 49700, remote: 73400, dueDay: "2027-02-06" },
+    ]);
+  });
+
+  test("repreço do fim da trava em vigor: aceita o valor de tabela na assinatura e nas abertas", () => {
+    const repriced: AuditLocal = { ...okLocal, repricedChargeCents: 59700 };
+    const remote = found({ value: 597 }, [{ status: "PENDING", dueDate: "2027-02-06", value: 597 }]);
+    expect(codes(repriced, remote)).toEqual([]);
+    // Cobrança já emitida no valor antigo (PUT com updatePendingPayments:false) também passa.
+    expect(codes(repriced, found({ value: 597 }, [{ status: "PENDING", dueDate: "2027-02-06", value: 497 }]))).toEqual([]);
+    // Sem o repreço em vigor, o mesmo Asaas é divergência.
+    expect(codes(okLocal, remote)).toEqual(["value_mismatch", "open_charge_value_mismatch"]);
+    // Terceiro valor continua divergente.
+    expect(codes(repriced, found({ value: 647, nextDueDate: "2027-02-06" }))).toEqual(["value_mismatch"]);
+  });
+
+  test("data: AWAITING_RISK_ANALYSIS conta como aberta; cobrança paga no dia do fim local não aponta", () => {
+    expect(
+      codes(
+        okLocal,
+        found({}, [
+          { status: "AWAITING_RISK_ANALYSIS", dueDate: "2027-02-06", value: 497 },
+          { status: "PENDING", dueDate: "2027-03-06", value: 497 },
+        ])
+      )
+    ).toEqual([]);
+    // Paga no Asaas e o webhook ainda não processou (a sentinela vigia): a PENDING seguinte não é divergência.
+    for (const status of ["CONFIRMED", "RECEIVED"]) {
+      expect(
+        codes(
+          okLocal,
+          found({}, [
+            { status, dueDate: "2027-02-06", value: 497 },
+            { status: "PENDING", dueDate: "2027-03-06", value: 497 },
+          ])
+        )
+      ).toEqual([]);
+    }
+    // Paga em OUTRO dia não dispensa a comparação.
+    expect(
+      codes(
+        okLocal,
+        found({}, [
+          { status: "RECEIVED", dueDate: "2027-01-06", value: 497 },
+          { status: "PENDING", dueDate: "2027-03-06", value: 497 },
+        ])
+      )
+    ).toEqual(["next_due_mismatch"]);
+  });
+
+  test("pendingUpgrade: não compara a data (o fluxo antigo adia a antiga em 7 dias)", () => {
+    const remote = found({}, [{ status: "PENDING", dueDate: "2027-02-13", value: 497 }]);
+    expect(codes(okLocal, remote)).toEqual(["next_due_mismatch"]);
+    expect(codes({ ...okLocal, pendingUpgrade: true }, remote)).toEqual([]);
+  });
+
+  test("ciclo local ausente = mensal", () => {
+    const noCycle: AuditLocal = { ...okLocal, billingCycle: undefined };
+    expect(codes(noCycle, found({ nextDueDate: "2027-02-06" }))).toEqual([]);
+    expect(auditSubscription(noCycle, found({ cycle: "YEARLY", nextDueDate: "2027-02-06" }))).toEqual([
+      { code: "cycle_mismatch", local: "MONTHLY", remote: "YEARLY", dueDay: null },
+    ]);
+  });
+
+  test("pendingAdjustment com troca de ciclo: aceita os dois ciclos, como o valor", () => {
+    const adjusting: AuditLocal = { ...okLocal, pendingAdjustment: { chargeCents: 497000, cycle: "yearly" } };
+    expect(codes(adjusting, found({ nextDueDate: "2027-02-06" }))).toEqual([]);
+    expect(codes(adjusting, found({ cycle: "YEARLY", value: 4970, nextDueDate: "2027-02-06" }))).toEqual([]);
+    expect(codes(adjusting, found({ cycle: "QUARTERLY", nextDueDate: "2027-02-06" }))).toEqual(["cycle_mismatch"]);
+  });
+
+  test("localOnlyFindings: só o que depende do espelho", () => {
+    expect(localOnlyFindings({ status: "active" }).map((f) => f.code)).toEqual(["charge_cents_missing", "period_end_missing"]);
+    expect(localOnlyFindings(okLocal)).toEqual([]);
+    expect(localOnlyFindings({ status: "trial" })).toEqual([]);
+  });
+});
+
+describe("repricedChargeCents", () => {
+  const until = Date.UTC(2026, 10, 1);
+  const lock = { kind: "founder" as const, monthlyBrl: 297, until };
+  const billing = { plan: "profissional" as const, priceLock: lock };
+  const table = auditTable();
+  function auditTable() {
+    // Valor de tabela do Profissional mensal, pelo mesmo cálculo do repreço (trava vencida = tabela).
+    const r = repricedChargeCents(billing, { priceLockedUntil: until, billingCycle: "monthly", chargeCents: 1 });
+    if (r === null) throw new Error("esperava valor de tabela");
+    return r;
+  }
+
+  test("em vigor só depois do repreço desta trava e enquanto chargeCents não acompanhou", () => {
+    expect(table).toBeGreaterThan(29700);
+    expect(repricedChargeCents(billing, { priceLockedUntil: until, billingCycle: "monthly", chargeCents: 29700 })).toBe(table);
+    // Espelho já acompanhou (próximo pagamento): não está mais em vigor.
+    expect(repricedChargeCents(billing, { priceLockedUntil: until, billingCycle: "monthly", chargeCents: table })).toBeNull();
+    // Anual = 10 mensalidades.
+    expect(repricedChargeCents(billing, { priceLockedUntil: until, billingCycle: "yearly", chargeCents: 297000 })).toBe(table * 10);
+  });
+
+  test("nada reprecificado, trava trocada, congelada, Empresa ou trimestral: null", () => {
+    const sub = { billingCycle: "monthly" as const, chargeCents: 29700 };
+    expect(repricedChargeCents(billing, sub)).toBeNull();
+    expect(repricedChargeCents(billing, { ...sub, priceLockedUntil: until - DAY })).toBeNull();
+    expect(repricedChargeCents({ ...billing, priceLock: { ...lock, kind: "frozen" } }, { ...sub, priceLockedUntil: until })).toBeNull();
+    expect(repricedChargeCents({ ...billing, plan: "empresa" }, { ...sub, priceLockedUntil: until })).toBeNull();
+    expect(repricedChargeCents(billing, { ...sub, billingCycle: "quarterly", priceLockedUntil: until })).toBeNull();
+    expect(repricedChargeCents(undefined, { ...sub, priceLockedUntil: until })).toBeNull();
   });
 });
 
