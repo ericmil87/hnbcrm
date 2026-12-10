@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   SUBSCRIPTION_DESCRIPTION_MAX,
+  currentPlanAddons,
   descriptionNeedsUpdate,
   expectedSubscriptionDescription,
   subscriptionDescription,
@@ -33,13 +34,19 @@ describe("expectedSubscriptionDescription", () => {
   const billing = { plan: "essencial" as const, status: "active", extraChannels: 1, addons: { groups: true } };
   const sub = { providerSubscriptionId: "sub_1", billingCycle: "monthly" as const, addons: { extraChannels: 2, groupsAddon: true } };
 
-  it("assinatura vinculada: plano atual com os add-ons gravados na assinatura", () => {
-    expect(expectedSubscriptionDescription(billing, sub)).toBe("HNBCRM Essencial mensal + 2 canais extras + Grupos com IA");
+  it("assinatura vinculada: plano atual com os add-ons em vigor (billing, mesma fonte do ciclo de vida)", () => {
+    expect(expectedSubscriptionDescription(billing, sub)).toBe("HNBCRM Essencial mensal + 1 canal extra + Grupos com IA");
+    expect(currentPlanAddons(billing)).toEqual({ groupsAddon: true, extraChannels: 1 });
+    expect(currentPlanAddons(undefined)).toEqual({ groupsAddon: false, extraChannels: 0 });
   });
 
   it("plano pendente (checkout pago aguardando ativação) vale", () => {
     expect(expectedSubscriptionDescription({ status: "trial", plan: "essencial" }, { ...sub, addons: {}, pendingPlanChange: { plan: "escala" } })).toBe(
       "HNBCRM Escala mensal"
+    );
+    // Add-ons do checkout ainda não ativado vêm da assinatura gravada com ele.
+    expect(expectedSubscriptionDescription({ status: "trial", plan: "essencial" }, { ...sub, pendingPlanChange: { plan: "essencial" } })).toBe(
+      "HNBCRM Essencial mensal + 2 canais extras + Grupos com IA"
     );
   });
 
@@ -59,11 +66,13 @@ describe("expectedSubscriptionDescription", () => {
     expect(expectedSubscriptionDescription(billing, { ...sub, billingCycle: "quarterly" })).toBeNull();
   });
 
-  it("descriptionNeedsUpdate: vazia ou divergente", () => {
+  it("descriptionNeedsUpdate: só vazia ou no formato antigo; formato novo diferente nunca é sobrescrito", () => {
     expect(descriptionNeedsUpdate(null, "HNBCRM Essencial mensal")).toBe(true);
     expect(descriptionNeedsUpdate("", "HNBCRM Essencial mensal")).toBe(true);
     expect(descriptionNeedsUpdate("HNBCRM · plano Essencial", "HNBCRM Essencial mensal")).toBe(true);
+    expect(descriptionNeedsUpdate("HNBCRM · plano Profissional (anual)", "HNBCRM Essencial mensal")).toBe(true);
     expect(descriptionNeedsUpdate(" HNBCRM Essencial mensal ", "HNBCRM Essencial mensal")).toBe(false);
+    expect(descriptionNeedsUpdate("HNBCRM Profissional mensal", "HNBCRM Essencial mensal")).toBe(false);
   });
 });
 
@@ -73,7 +82,7 @@ describe("porta asaasApi: corpo do PUT da descrição", () => {
     vi.unstubAllGlobals();
   });
 
-  it("setSubscriptionDescription manda SÓ description + updatePendingPayments (nunca value/nextDueDate)", async () => {
+  it("setSubscriptionDescription manda SÓ description + updatePendingPayments:false (nunca value/nextDueDate)", async () => {
     vi.stubEnv("ASAAS_API_KEY", "$aact_test_fake");
     const calls: Array<{ url: string; method: string; body: unknown }> = [];
     vi.stubGlobal(
@@ -87,7 +96,8 @@ describe("porta asaasApi: corpo do PUT da descrição", () => {
     expect(calls).toHaveLength(1);
     expect(calls[0].method).toBe("PUT");
     expect(calls[0].url.endsWith("/subscriptions/sub_1")).toBe(true);
-    expect(calls[0].body).toEqual({ description: "HNBCRM Essencial mensal", updatePendingPayments: true });
+    // Sandbox 09/12: `true` reaplicaria o valor atual da assinatura nas cobranças PENDING.
+    expect(calls[0].body).toEqual({ description: "HNBCRM Essencial mensal", updatePendingPayments: false });
 
     await updateSubscription("sub_1", { value: 197, cycle: "MONTHLY", description: "HNBCRM Essencial mensal", updatePendingPayments: true });
     expect(calls[1].body).toEqual({ value: 197, cycle: "MONTHLY", description: "HNBCRM Essencial mensal", updatePendingPayments: true });

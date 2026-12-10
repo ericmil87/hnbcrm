@@ -178,7 +178,7 @@ describe("upgrade justo com cartão (U1): cobrança avulsa no cartão salvo, sem
     expect(charge[0].body).toMatchObject({ customer: "cus_fake_novo", billingType: "CREDIT_CARD" });
     // v0.84.1: a assinatura nova da troca de cartão ganha a descrição (só descrição) e o PUT do upgrade leva a do plano novo.
     expect(asaas.posted("PUT", `/subscriptions/${sub.id}`).map((c) => c.body)).toEqual([
-      { description: "HNBCRM Essencial mensal", updatePendingPayments: true },
+      { description: "HNBCRM Essencial mensal", updatePendingPayments: false },
       { value: 497, cycle: "MONTHLY", description: "HNBCRM Profissional mensal", updatePendingPayments: true },
     ]);
   });

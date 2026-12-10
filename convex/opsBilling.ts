@@ -1224,9 +1224,10 @@ export const internalBackfillPeriodEnd = internalMutation({
 /**
  * Descrição da assinatura no Asaas (v0.84.1): as assinaturas criadas pelo Checkout do Asaas nasceram com
  * `description` vazia (e as cobranças herdam vazio). Percorre `orgSubscriptions` com assinatura vinculada
- * (legacy sem assinatura nunca entra), relê cada uma na API e, só onde a descrição está vazia ou diverge da
- * esperada (`expectedSubscriptionDescription`), faz o PUT pela porta (`setSubscriptionDescription`: só
- * descrição + `updatePendingPayments`, nunca valor nem `nextDueDate`). Assinatura apagada/inativa, org
+ * (legacy sem assinatura nunca entra), relê cada uma na API e, só onde a descrição está vazia ou no formato
+ * antigo (`descriptionNeedsUpdate`), grava a esperada (`expectedSubscriptionDescription`) pela porta
+ * (`setSubscriptionDescription`: só descrição + `updatePendingPayments:false`, nunca valor nem `nextDueDate`;
+ * cobranças já geradas, inclusive as com valor antigo de propósito, não mudam). Assinatura apagada/inativa, org
  * cancelada ou com cancelamento agendado: pula. `dryRun` padrão true; pagina por `cursor`/`pageSize` (rode de
  * novo com o `continueCursor` até `isDone`). Saída só com ids de org e contagens (sem PII, sem texto do Asaas).
  */

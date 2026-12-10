@@ -7,6 +7,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { convexTest, TestConvex } from "convex-test";
 import { internal } from "./_generated/api";
+import { updateSubscription, updateSubscriptionValue } from "./lib/asaasApi";
 import type { Doc, Id } from "./_generated/dataModel";
 import schema from "./schema";
 import { FakeAsaas, webhookBody, type Call } from "./lib/asaasCardFake.test-helper";
@@ -122,15 +123,16 @@ async function payCardCheckout(opts: { groupsAddon?: boolean; extraChannels?: nu
 }
 
 describe("vínculo checkout -> assinatura grava a descrição", () => {
-  test("pagamento confirmado relido: PUT só da descrição (com add-ons), assinatura e cobrança pendente passam a mostrá-la", async () => {
+  test("pagamento confirmado relido: PUT só da descrição (com add-ons), a assinatura passa a mostrá-la e a cobrança gerada não muda", async () => {
     const { organizationId, sub, next } = await payCardCheckout({ groupsAddon: true, extraChannels: 2 });
     expect((await orgOf(organizationId))?.billing).toMatchObject({ status: "active", plan: "essencial" });
     const puts = descriptionPuts(sub.id);
     expect(puts).toHaveLength(1);
-    expect(puts[0].body).toEqual({ description: "HNBCRM Essencial mensal + 2 canais extras + Grupos com IA", updatePendingPayments: true });
+    expect(puts[0].body).toEqual({ description: "HNBCRM Essencial mensal + 2 canais extras + Grupos com IA", updatePendingPayments: false });
     expectNoMoneyFields(puts);
     expect(asaas.subs.get(sub.id)?.description).toBe("HNBCRM Essencial mensal + 2 canais extras + Grupos com IA");
-    expect(asaas.payments.get(next.id)?.description).toBe("HNBCRM Essencial mensal + 2 canais extras + Grupos com IA");
+    // `updatePendingPayments:false`: a cobrança já gerada não muda (nem valor nem descrição); as próximas herdam.
+    expect(asaas.payments.get(next.id)).toMatchObject({ description: "", value: 197 });
     expect(asaas.subs.get(sub.id)?.value).toBe(197);
   });
 
@@ -171,7 +173,7 @@ describe("troca agendada aplicada pelo cron", () => {
     await t.finishAllScheduledFunctions(vi.runAllTimers);
     expect((await orgOf(organizationId))?.billing?.plan).toBe("essencial");
     const puts = descriptionPuts(sub.id);
-    expect(puts.map((c) => c.body)).toEqual([{ description: "HNBCRM Essencial mensal + Grupos com IA", updatePendingPayments: true }]);
+    expect(puts.map((c) => c.body)).toEqual([{ description: "HNBCRM Essencial mensal + Grupos com IA", updatePendingPayments: false }]);
     expectNoMoneyFields(puts);
   });
 
@@ -202,7 +204,7 @@ describe("op internalAsaasBackfillSubscriptionDescriptions", () => {
     const gone = asaas.addCardSubscription({ checkoutSession: null, value: 497, nextDueDate: "2027-01-07" });
     gone.deleted = true;
     gone.status = "INACTIVE";
-    const a = await seedOrg({ status: "active", plan: "profissional", updatedAt: NOW }, { providerSubscriptionId: empty.id, billingCycle: "monthly", addons: { extraChannels: 1 } });
+    const a = await seedOrg({ status: "active", plan: "profissional", extraChannels: 1, updatedAt: NOW }, { providerSubscriptionId: empty.id, billingCycle: "monthly", addons: { extraChannels: 1 } });
     const b = await seedOrg({ status: "active", plan: "escala", updatedAt: NOW }, { providerSubscriptionId: right.id, billingCycle: "monthly" });
     const c = await seedOrg({ status: "active", plan: "profissional", updatedAt: NOW }, { providerSubscriptionId: gone.id, billingCycle: "monthly" });
     const legacy = await seedOrg({ status: "legacy", updatedAt: NOW }, null);
@@ -225,7 +227,7 @@ describe("op internalAsaasBackfillSubscriptionDescriptions", () => {
     expect(real).toMatchObject({ dryRun: false, toUpdate: 1, updated: 1, errors: 0 });
     expect(real.organizationIds).toEqual([s.a]);
     const puts = asaas.calls.filter((c) => c.method === "PUT");
-    expect(puts.map((c) => [c.path, c.body])).toEqual([[`/subscriptions/${s.empty.id}`, { description: "HNBCRM Profissional mensal + 1 canal extra", updatePendingPayments: true }]]);
+    expect(puts.map((c) => [c.path, c.body])).toEqual([[`/subscriptions/${s.empty.id}`, { description: "HNBCRM Profissional mensal + 1 canal extra", updatePendingPayments: false }]]);
     expectNoMoneyFields(puts);
 
     const again = await t.action(internal.opsBilling.internalAsaasBackfillSubscriptionDescriptions, { dryRun: false });
@@ -255,5 +257,49 @@ describe("op internalAsaasBackfillSubscriptionDescriptions", () => {
     expect(errors).toBe(1);
     expect(failed).toEqual([s.a]);
     expect(asaas.calls.some((c) => c.method === "PUT")).toBe(false);
+  });
+
+  test("formato antigo é trocado; formato novo diferente nunca é sobrescrito (o PUT de valor é a fonte mais nova)", async () => {
+    const old = asaas.addCardSubscription({ checkoutSession: null, value: 997, nextDueDate: "2027-01-07", billingType: "UNDEFINED" });
+    old.description = "HNBCRM · plano Escala";
+    const other = asaas.addCardSubscription({ checkoutSession: null, value: 497, nextDueDate: "2027-01-07" });
+    other.description = "HNBCRM Escala mensal";
+    const a = await seedOrg({ status: "active", plan: "escala", updatedAt: NOW }, { providerSubscriptionId: old.id, billingCycle: "monthly" });
+    await seedOrg({ status: "active", plan: "profissional", updatedAt: NOW }, { providerSubscriptionId: other.id, billingCycle: "monthly" });
+    const real = await t.action(internal.opsBilling.internalAsaasBackfillSubscriptionDescriptions, { dryRun: false });
+    expect(real).toMatchObject({ scanned: 2, toUpdate: 1, updated: 1, unchanged: 1 });
+    expect(real.organizationIds).toEqual([a]);
+    expect(old.description).toBe("HNBCRM Escala mensal");
+    expect(other.description).toBe("HNBCRM Escala mensal");
+    expect(descriptionPuts(other.id)).toHaveLength(0);
+  });
+});
+
+describe("cobrança PENDING com valor divergente (trava de preço vencida) nunca é reprecificada", () => {
+  test("reprice com updatePendingPayments:false + sync e backfill da descrição: a PENDING mantém o valor", async () => {
+    const sub = asaas.addCardSubscription({ checkoutSession: null, value: 497, nextDueDate: "2027-01-07" });
+    const pending = asaas.addPayment(sub, { dueDate: "2027-01-07" });
+    const organizationId = await seedOrg(
+      { status: "active", plan: "profissional", updatedAt: NOW },
+      { providerSubscriptionId: sub.id, paymentMethod: "card", billingCycle: "monthly", chargeCents: 54_700 }
+    );
+    // Como `internalRepriceExpiredLock`: sobe a assinatura e deixa a cobrança emitida no valor antigo.
+    await updateSubscriptionValue(sub.id, 547);
+    expect(sub.value).toBe(547);
+    expect(pending.value).toBe(497);
+
+    expect(await t.action(internal.billingAsaas.internalSyncSubscriptionDescription, { organizationId, reason: "test" })).toBe("updated");
+    expect(sub.description).toBe("HNBCRM Profissional mensal");
+    expect(pending).toMatchObject({ value: 497, description: "" });
+
+    sub.description = "";
+    const real = await t.action(internal.opsBilling.internalAsaasBackfillSubscriptionDescriptions, { dryRun: false });
+    expect(real).toMatchObject({ updated: 1 });
+    expect(pending.value).toBe(497);
+    expectNoMoneyFields(descriptionPuts(sub.id));
+
+    // O fake modela o risco medido: `updatePendingPayments:true` reaplicaria o valor atual na PENDING.
+    await updateSubscription(sub.id, { updatePendingPayments: true });
+    expect(pending.value).toBe(547);
   });
 });

@@ -292,13 +292,16 @@ export async function updateSubscription(
 }
 
 /**
- * Só a descrição da assinatura (v0.84.1). Medido no sandbox (09/12): `PUT` com `{description,
- * updatePendingPayments: true}` numa assinatura CREDIT_CARD ACTIVE = 200, valor e `nextDueDate` intactos e a
- * cobrança PENDING já gerada passa a ter a descrição. O corpo é SÓ isso: nunca `value` nem `nextDueDate`
- * (regra: nunca PUT `nextDueDate` em assinatura de cartão).
+ * Só a descrição da assinatura (v0.84.1), SEMPRE com `updatePendingPayments: false`. Medido no sandbox
+ * (09/12): o PUT com `updatePendingPayments: true` REAPLICA o valor ATUAL da assinatura nas cobranças PENDING,
+ * mesmo sem `value` no corpo (assinatura subida 497 -> 547 com `false` deixou a PENDING em 497; o PUT só de
+ * descrição com `true` mudou a PENDING para 547), em cartão e em fatura (UNDEFINED). Isso desfaria o
+ * `internalRepriceExpiredLock` (cobrança emitida fica no valor antigo de propósito) e reprecificaria cobrança em
+ * aberto. Consequência aceita: a cobrança já gerada fica sem a descrição; as próximas saem com ela. Corpo só
+ * isso: nunca `value` nem `nextDueDate` (regra: nunca PUT `nextDueDate` em assinatura de cartão).
  */
 export async function setSubscriptionDescription(id: string, description: string): Promise<void> {
-  await call("PUT", `/subscriptions/${encodeURIComponent(id)}`, { body: { description, updatePendingPayments: true } });
+  await call("PUT", `/subscriptions/${encodeURIComponent(id)}`, { body: { description, updatePendingPayments: false } });
 }
 
 /** Estorno TOTAL da cobrança (reembolso automático dentro dos 7 dias). */

@@ -1,7 +1,7 @@
 /**
  * Lado da action da descrição da assinatura (v0.84.1): relê a assinatura no Asaas e só faz o PUT
- * (`setSubscriptionDescription`, corpo = descrição + `updatePendingPayments`) quando a descrição está vazia
- * ou diverge da esperada. Usado pelo sync best-effort (`billingAsaas.internalSyncSubscriptionDescription`) e
+ * (`setSubscriptionDescription`, corpo = descrição + `updatePendingPayments:false`) quando a descrição está
+ * vazia ou no formato antigo (`descriptionNeedsUpdate`): cobranças já geradas nunca são tocadas. Usado pelo sync best-effort (`billingAsaas.internalSyncSubscriptionDescription`) e
  * pela op de backfill (`opsBilling.internalAsaasBackfillSubscriptionDescriptions`). Só `lib/asaasApi.ts`
  * fala com o Asaas.
  */

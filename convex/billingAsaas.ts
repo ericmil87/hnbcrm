@@ -52,7 +52,7 @@ import { evaluateFixedWindow } from "./lib/onboardingBudget";
 import { billingAddressValidator } from "./schema";
 import { finalizeAdjustment } from "./lib/asaasAdjust";
 import { isAdjustmentReference, UPG_ORPHAN } from "./lib/prorata";
-import { expectedSubscriptionDescription } from "./lib/subscriptionDescription";
+import { currentPlanAddons, expectedSubscriptionDescription } from "./lib/subscriptionDescription";
 import { syncSubscriptionDescription } from "./lib/asaasDescription";
 
 const planKeyValidator = v.union(v.literal("essencial"), v.literal("profissional"), v.literal("escala"), v.literal("empresa"));
@@ -875,8 +875,8 @@ export const internalRecordDescriptionFailure = internalMutation({
 
 /**
  * Best-effort (v0.84.1): a assinatura passou a refletir um plano (ativação/vínculo, troca agendada aplicada
- * pelo cron, reativação por checkout). Relê no Asaas e só faz o PUT da descrição se ela estiver vazia ou
- * diferente. NUNCA lança nem desfaz nada: falha = log/audit com o status. Agendado só por `internal.*`.
+ * pelo cron, reativação por checkout). Relê no Asaas e só faz o PUT da descrição se ela estiver vazia ou no
+ * formato antigo (`descriptionNeedsUpdate`); `updatePendingPayments:false`, então cobrança já gerada não muda. NUNCA lança nem desfaz nada: falha = log/audit com o status. Agendado só por `internal.*`.
  */
 export const internalSyncSubscriptionDescription = internalAction({
   args: { organizationId: v.id("organizations"), reason: v.string() },
@@ -904,6 +904,15 @@ export const internalSyncSubscriptionDescription = internalAction({
       return "skipped" as const;
     } catch {
       console.warn(`[billing] descrição da assinatura não gravada (${args.reason}): erro interno`);
+      try {
+        await ctx.runMutation(internal.billingAsaas.internalRecordDescriptionFailure, {
+          organizationId: args.organizationId,
+          status: 0,
+          reason: args.reason,
+        });
+      } catch {
+        // melhor esforço
+      }
       return "failed" as const;
     }
   },
@@ -2204,8 +2213,7 @@ export const internalLifecycleContext = internalQuery({
       quiet: org.billing?.quiet === true,
       status: org.billing?.status ?? null,
       plan: org.billing?.plan ?? null,
-      groupsAddon: org.billing?.addons?.groups === true,
-      extraChannels: org.billing?.extraChannels ?? 0,
+      ...currentPlanAddons(org.billing),
       priceLock: org.billing?.priceLock ? { ...org.billing.priceLock } : null,
       providerSubscriptionId: sub?.providerSubscriptionId ?? null,
       providerCustomerId: sub?.providerCustomerId ?? null,

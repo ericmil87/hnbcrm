@@ -51,7 +51,10 @@ const ASAAS_CYCLE = { monthly: "MONTHLY", yearly: "YEARLY" } as const;
 const NOT_AVAILABLE = "Não foi possível concluir agora. Tente de novo em instantes ou fale com a gente.";
 
 const cents = (brl: number) => Math.round(brl * 100);
-/** Descrição do plano ATUAL da org (`subscriptionDescription`); sem plano ou ciclo trimestral = sem descrição no PUT. */
+/**
+ * Descrição do plano ATUAL da org (`subscriptionDescription`); sem plano ou ciclo trimestral = sem descrição no PUT.
+ * `info.groupsAddon`/`info.extraChannels` vêm de `currentPlanAddons` (a mesma fonte de `expectedSubscriptionDescription`).
+ */
 function currentDescription(info: LifecycleInfo): { description?: string } {
   if (!info.plan || (info.cycle !== "monthly" && info.cycle !== "yearly")) return {};
   return {
