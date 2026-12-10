@@ -38,7 +38,8 @@ export interface PendingConflict {
 
 export interface PendingSuggestion {
   _id: string;
-  conversationId: string;
+  /** Ausente = o leitor não vê a conversa: sem botão "Abrir conversa". */
+  conversationId?: string;
   act: string;
   parsed: { localDate?: string; timeMin?: number; serviceId?: string };
   /** Por que o sistema não marcou sozinho (código curto do servidor). */
@@ -235,9 +236,11 @@ export function PendingQueueView(p: PendingQueueViewProps) {
                     {SUGGESTION_COPY.dismiss}
                   </Button>
                 )}
-                <Button size="sm" variant="secondary" onClick={() => p.onOpenConversation(s.conversationId)}>
-                  {t.openConversation}
-                </Button>
+                {s.conversationId && (
+                  <Button size="sm" variant="secondary" onClick={() => p.onOpenConversation(s.conversationId!)}>
+                    {t.openConversation}
+                  </Button>
+                )}
               </div>
             </li>
           );

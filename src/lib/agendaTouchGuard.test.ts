@@ -243,6 +243,12 @@ describe("Agenda v2: alvos de toque e layout no celular", () => {
     expect(src).not.toContain('prefs.density ?? "padrao"');
   });
 
+  it("remarcar a partir da grade/fila lê `getAppointment` (só para grupo) e passa `party` à folha", () => {
+    const src = read("src/components/agenda/views/AgendaPageView.tsx");
+    expect(src).toMatch(/useQuery\(api\.scheduling\.getAppointment, reschedulingAppt && reschedulingPartyKey \?/);
+    expect(src).toContain("party: reschedulingDetail?.party");
+  });
+
   it("toda BookingSheet de REMARCAR na agenda recebe `onOpenAppointment` (o Desfazer da remarcação leva ao horário que ficou valendo)", () => {
     const bad: string[] = [];
     for (const file of SCAN_FILES) {

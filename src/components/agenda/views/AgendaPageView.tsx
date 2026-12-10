@@ -212,6 +212,11 @@ export function AgendaPageView() {
   const [closure, setClosure] = useState<ClosureTarget | null>(null);
   const [resolvingId, setResolvingId] = useState<string | null>(null);
   const [rescheduling, setRescheduling] = useState<PendingConflict | null>(null);
+  // Remarcar a partir da grade/fila: o aviso de grupo precisa do `party` (a fila não o traz). Mesma leitura do detalhe
+  // (`getAppointment` com só o id, o Convex reaproveita a assinatura) e só para quem está em grupo.
+  const reschedulingAppt = rescheduling?.appointment;
+  const reschedulingPartyKey = (reschedulingAppt as { partyKey?: string } | null | undefined)?.partyKey;
+  const reschedulingDetail = useQuery(api.scheduling.getAppointment, reschedulingAppt && reschedulingPartyKey ? { appointmentId: reschedulingAppt._id as Id<"schedAppointments"> } : "skip");
   const [rebooking, setRebooking] = useState<NonNullable<ReturnType<typeof rebookTarget>> | null>(null);
 
   // --- período visível ---
@@ -782,6 +787,7 @@ export function AgendaPageView() {
               startTime: rescheduling.appointment.startTime,
               resourceIds: rescheduling.appointment.resources.filter((r) => r.allocated).map((r) => r.resourceId),
               inParty: Boolean((rescheduling.appointment as { partyKey?: string }).partyKey),
+              party: reschedulingDetail?.party,
             }}
           />
         </Suspense>

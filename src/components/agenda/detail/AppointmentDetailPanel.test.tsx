@@ -25,7 +25,7 @@ const HOUR = 3_600_000;
 const NOW = Date.now();
 const mut = (name: string) => (mutations[`schedulingMutations:${name}`] ??= vi.fn().mockResolvedValue(null));
 
-function open(status: string, rows: unknown[] = [], onOpenConversation = vi.fn(), undoState: unknown = {}, extra: { rescheduledToId?: string; rescheduledFromId?: string; onOpenAppointment?: (id: string) => void } = {}) {
+function open(status: string, rows: unknown[] = [], onOpenConversation = vi.fn(), undoState: unknown = {}, extra: { noConversation?: boolean; rescheduledToId?: string; rescheduledFromId?: string; onOpenAppointment?: (id: string) => void } = {}) {
   queries["scheduling:getAppointment"] = {
     appointment: {
       _id: "a1",
@@ -37,7 +37,7 @@ function open(status: string, rows: unknown[] = [], onOpenConversation = vi.fn()
       startTime: NOW + 24 * HOUR,
       endTime: NOW + 25 * HOUR,
       contactName: "Maria",
-      conversationId: "conv1",
+      ...(extra.noConversation ? {} : { conversationId: "conv1" }),
       resources: [{ resourceId: "r1", name: "Sala 1", role: "room" }],
       createdAt: NOW - HOUR,
     },
@@ -48,7 +48,7 @@ function open(status: string, rows: unknown[] = [], onOpenConversation = vi.fn()
   queries["schedulingConfig:getConfig"] = { resources: [], services: [], closures: [], settings: {} };
   queries["schedulingCustomerNotices:listForAppointment"] = rows;
   query.mockImplementation(async (ref: never) => {
-    const n = getFunctionName(ref);
+    const n = ref ? getFunctionName(ref) : "";
     return n.endsWith("listForAppointment") ? rows : n.endsWith("getUndoNoticeState") ? undoState : queries.plan;
   });
   render(<AppointmentDetailPanel organizationId={"org1" as never} appointmentId={"a1" as never} onClose={() => undefined} onOpenConversation={onOpenConversation} onOpenAppointment={extra.onOpenAppointment as never} />);
@@ -210,5 +210,22 @@ describe("AppointmentDetailPanel: aviso ao cliente (item 8)", () => {
       expect(list.textContent).toMatch(/\d{2}\/\d{2}\/\d{4} \d{2}:\d{2}/);
     }
     delete queries["schedulingReminders:listForAppointment"];
+  });
+});
+
+describe("AppointmentDetailPanel: 'Abrir conversa' só com conversationId (o servidor omite quando o leitor não vê)", () => {
+  beforeEach(() => query.mockReset());
+  const failedNotice = [{ event: "cancelled", status: "sent", delivery: "failed", createdAt: NOW - 1000 }];
+
+  it("com conversationId: botão no detalhe e na linha 'não entregue'", async () => {
+    open("scheduled", failedNotice);
+    expect(await screen.findByText(/Aviso não entregue ao cliente/)).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "Abrir conversa" })).toHaveLength(2);
+  });
+
+  it("sem conversationId: nenhum botão nem link morto, e nada quebra", async () => {
+    open("scheduled", failedNotice, vi.fn(), {}, { noConversation: true });
+    expect(await screen.findByText(/Aviso não entregue ao cliente/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Abrir conversa" })).toBeNull();
   });
 });
