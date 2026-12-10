@@ -28,7 +28,7 @@ import { estimateInvoice } from "./lib/billingMath";
 import { cancelCheckout, isAsaasEnabled } from "./lib/asaasApi";
 import { isValidCpfCnpj } from "./lib/brDocument";
 import { isDeliverableEmail } from "./lib/emailAddress";
-import { FALE_COM_A_GENTE_EMPRESA, brazilDay, evaluateCheckout, type CheckoutPrice } from "./lib/checkoutPricing";
+import { FALE_COM_A_GENTE_EMPRESA, brazilDay, evaluateCheckout, selfCheckoutRefusalFor, type CheckoutPrice } from "./lib/checkoutPricing";
 import {
   CHANGE_NEEDS_SUBSCRIPTION,
   CHANGE_OPEN_INVOICE,
@@ -890,6 +890,10 @@ export const startCheckout = action({
 
     // Autoriza (settings:manage + conta com e-mail) e lê o necessário.
     const info = await ctx.runQuery(internal.billingAsaas.internalCheckoutContext, { organizationId: args.organizationId });
+    // `legacy` e `quiet` (VIP) não assinam sozinhas, em nenhuma forma (inclusive sem `method` = fatura do PWA
+    // antigo): recusa ANTES da busca de CEP, da trava e do Asaas. Mesma regra da prévia (`evaluateCheckout`).
+    const selfRefusal = selfCheckoutRefusalFor({ status: info.status, quiet: info.quiet });
+    if (selfRefusal) throw new ConvexError(selfRefusal);
     if (args.method === "card") {
       const refusal = cardRefusalFor({ organizationId: args.organizationId, quiet: info.quiet, asaasEnabled: true });
       if (refusal) throw new ConvexError(refusal);
@@ -912,7 +916,7 @@ export const startCheckout = action({
       plan: args.plan,
       cycle: args.cycle,
       groupsAddon: args.groupsAddon === true,
-      org: { status: info.status, plan: info.plan, extraChannels: info.extraChannels, priceLock: info.priceLock },
+      org: { status: info.status, quiet: info.quiet, plan: info.plan, extraChannels: info.extraChannels, priceLock: info.priceLock },
       ...(isCardCheckoutEnabled(args.organizationId) ? { extraChannels: args.extraChannels } : {}),
       now,
     });
@@ -1035,7 +1039,7 @@ export const listInvoices = query({
  * Prévia do que o `startCheckout` vai cobrar: roda EXATAMENTE a mesma `evaluateCheckout` com o
  * billing real da org (plano, canais extras, trava). `settings:view`. Sem relógio: `now` (do
  * cliente, arredondado) só decide se a trava já venceu, como em `getUsageSummary`; ausente = a
- * trava vale. Devolve `refusal` (Empresa, plano ativo, add-on inválido) em vez de lançar.
+ * trava vale. Devolve `refusal` (Empresa, `legacy`/`quiet`, plano ativo, add-on inválido) em vez de lançar.
  */
 /**
  * Cotação do upgrade justo para o modal (o front lê em `src/lib/upgradeQuote.ts`). Mesmos números de
@@ -1174,6 +1178,7 @@ export const previewCheckout = query({
         groupsAddon,
         org: {
           status: org.billing?.status ?? null,
+          quiet: org.billing?.quiet === true,
           plan: org.billing?.plan ?? null,
           extraChannels: org.billing?.extraChannels ?? 0,
           priceLock: org.billing?.priceLock ?? null,

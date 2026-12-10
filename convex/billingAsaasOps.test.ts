@@ -160,6 +160,19 @@ describe("internalAsaasCreateSubscriptionForOrg", () => {
     expect(await subOf(orgId)).toMatchObject({ pendingPlanChange: { plan: "empresa" } });
   });
 
+  test("org legacy + quiet (VIP): a venda manual segue sendo a saída; notificações do Asaas desligadas", async () => {
+    // O self-checkout recusa `legacy`/`quiet` (10/12/2026); a op do operador não passa por essa trava.
+    const orgId = await seedOrg({ status: "legacy", quiet: true, updatedAt: 1 });
+    const res = await t.action(internal.opsBilling.internalAsaasCreateSubscriptionForOrg, sale(orgId, { dryRun: false }));
+    expect(res).toMatchObject({ created: true, chargeBrl: 497 });
+    expect(await subOf(orgId)).toMatchObject({ providerSubscriptionId: "sub_1", pendingPlanChange: { plan: "profissional" } });
+    const puts = calls.filter((c) => c.method === "PUT" && c.url.includes("/customers/"));
+    expect(puts.some((c) => c.body?.notificationDisabled === true)).toBe(true);
+    expect(calls.some((c) => c.url.includes("/notifications/"))).toBe(false);
+    // O status não muda na venda: só o pagamento confirmado (webhook) tira de `legacy`.
+    expect((await t.run((ctx) => ctx.db.get(orgId)))?.billing).toMatchObject({ status: "legacy", quiet: true });
+  });
+
   test("validações: documento, e-mail, valor e assinatura já ativa", async () => {
     const orgId = await seedOrg({ status: "legacy", updatedAt: 1 });
     await expect(t.action(internal.opsBilling.internalAsaasCreateSubscriptionForOrg, sale(orgId, { document: "123" }))).rejects.toThrow(/CPF\/CNPJ/);
