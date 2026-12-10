@@ -4,6 +4,8 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 
 ## [Unreleased]
 
+## [0.84.2] - 2026-12-10
+
 ### Cobrança
 
 - **O dono é avisado quando a cobrança automática para.** Três alertas novos por e-mail: o webhook do Asaas desligado ou interrompido (pagamentos deixam de chegar ao app), renovação parada (ciclo vencido sem pagamento processado, ou pagamento confirmado no Asaas que o app não registrou) e atraso com os 7 dias de carência vencidos. Os alertas só avisam: nenhuma conta é cortada nem alterada por eles.
