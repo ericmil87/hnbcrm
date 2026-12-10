@@ -193,22 +193,22 @@ describe("rescheduleLinkOf", () => {
   const start = Date.UTC(2030, 4, 2, 17, 0); // 14:00 em São Paulo
   it("antigo: 'Remarcado para ...' abre o novo", () => {
     const open = vi.fn();
-    const link = rescheduleLinkOf({ rescheduledToId: "n1" }, { startTime: start }, "America/Sao_Paulo", open);
+    const link = rescheduleLinkOf("to", "n1", { startTime: start }, "America/Sao_Paulo", open);
     expect(link?.text).toMatch(/^Remarcado para .*14:00$/);
     link?.onOpen?.();
     expect(open).toHaveBeenCalledWith("n1");
   });
   it("novo: 'Remarcado de ...' abre o antigo", () => {
     const open = vi.fn();
-    const link = rescheduleLinkOf({ rescheduledFromId: "o1" }, { startTime: start }, "America/Sao_Paulo", open);
+    const link = rescheduleLinkOf("from", "o1", { startTime: start }, "America/Sao_Paulo", open);
     expect(link?.text).toMatch(/^Remarcado de /);
     link?.onOpen?.();
     expect(open).toHaveBeenCalledWith("o1");
   });
-  it("sem o outro lado carregado, sem acesso ou sem par: nada; sem abrir: só texto", () => {
-    expect(rescheduleLinkOf({ rescheduledToId: "n1" }, undefined, "UTC")).toBeUndefined();
-    expect(rescheduleLinkOf({ rescheduledToId: "n1" }, null, "UTC")).toBeUndefined();
-    expect(rescheduleLinkOf({}, { startTime: start }, "UTC")).toBeUndefined();
-    expect(rescheduleLinkOf({ rescheduledToId: "n1" }, { startTime: start }, "UTC")?.onOpen).toBeUndefined();
+  it("sem o outro lado carregado, sem acesso ou sem id: nada; sem abrir: só texto", () => {
+    expect(rescheduleLinkOf("to", "n1", undefined, "UTC")).toBeUndefined();
+    expect(rescheduleLinkOf("to", "n1", null, "UTC")).toBeUndefined();
+    expect(rescheduleLinkOf("to", undefined, { startTime: start }, "UTC")).toBeUndefined();
+    expect(rescheduleLinkOf("to", "n1", { startTime: start }, "UTC")?.onOpen).toBeUndefined();
   });
 });

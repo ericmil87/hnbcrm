@@ -30,7 +30,7 @@ import { clientLabel, isProposalFailure, parseSchedRulesError, type ViolationVie
 import { AppointmentDetailView } from "./AppointmentDetailView";
 import { ReminderHistory } from "./ReminderHistory";
 import { CustomerNoticeHistory,CustomerNoticeLine, type CustomerNoticePlanView } from "./CustomerNoticeLine";
-import { UNDO_TOAST_MS } from "@/lib/agendaUndoToast";
+import { undoToastOptions } from "@/lib/agendaUndoToast";
 import { noticeBlocksConfirm, notifyArgs, undoNoticeEvents } from "@/lib/customerNoticeUi";
 import { useNoticeGate, useNoticePlan, useUndoNoticeGate, type NotifyArg } from "./useCustomerNotice";
 
@@ -103,8 +103,10 @@ function DetailBody({
   const reminderRows = useQuery(api.schedulingReminders.listForAppointment, { organizationId, appointmentId });
 
   // Remarcação: o outro lado do par (`rescheduledToId` no antigo, `rescheduledFromId` no novo), só para o rótulo do link.
-  const linkedId = data?.appointment.rescheduledToId ?? data?.appointment.rescheduledFromId;
-  const linked = useQuery(api.scheduling.getAppointment, linkedId ? { appointmentId: linkedId } : "skip");
+  const toId = data?.appointment.rescheduledToId;
+  const fromId = data?.appointment.rescheduledFromId;
+  const linkedTo = useQuery(api.scheduling.getAppointment, toId ? { appointmentId: toId } : "skip");
+  const linkedFrom = useQuery(api.scheduling.getAppointment, fromId ? { appointmentId: fromId } : "skip");
 
   const [busy, setBusy] = useState(false);
   const [proposalBroken, setProposalBroken] = useState(false);
@@ -147,7 +149,7 @@ function DetailBody({
   };
   const doUndo = () =>
     undoGate.request({ appointmentId, events: undoNoticeEvents(appt.status), perform: runUndo });
-  const undoAction = { label: VOCAB.scheduling.undo, onClick: () => void doUndo() };
+  const undoToast = () => undoToastOptions(VOCAB.scheduling.undo, () => void doUndo());
   // C1: "Desfazer" do que o sistema marcou/aprovou por uma confirmação no WhatsApp (via própria, 24 h).
   const humanUndo = humanConfirmUndoKind({ ...appt, statusActors: data.statusActors }, now);
   const doUndoHuman = async () => {
@@ -170,12 +172,12 @@ function DetailBody({
       if (action === "decline") {
         await cancel({ organizationId, appointmentId, ...extra });
         // O servidor deixa voltar para "aguardando aprovação".
-        toast.success(t.toast.declined, { action: undoAction, duration: UNDO_TOAST_MS });
+        toast.success(t.toast.declined, undoToast());
       } else {
         const to = STATUS_TARGET[action];
         if (!to) return;
         await setStatus({ organizationId, appointmentId, to, ...extra });
-        toast.success(STATUS_TOAST[action] ?? t.toast.undone, (UNDO_TARGETS[to as SchedStatus] ?? []).length > 0 ? { action: undoAction, duration: UNDO_TOAST_MS } : undefined);
+        toast.success(STATUS_TOAST[action] ?? t.toast.undone, (UNDO_TARGETS[to as SchedStatus] ?? []).length > 0 ? undoToast() : undefined);
       }
       setProposalBroken(false);
       setUndoUnavailable(false);
@@ -191,7 +193,7 @@ function DetailBody({
     setBusy(true);
     try {
       await cancel({ organizationId, appointmentId, ...(reason.trim() ? { reason: reason.trim() } : {}), ...(notifyCustomer === false ? { notifyCustomer } : {}) });
-      toast.success(VOCAB.scheduling.toast.cancelled, { action: undoAction, duration: UNDO_TOAST_MS });
+      toast.success(VOCAB.scheduling.toast.cancelled, undoToast());
       setCancelOpen(false);
       setUndoUnavailable(false);
     } catch (e) {
@@ -232,7 +234,10 @@ function DetailBody({
         undoUnavailable={undoUnavailable}
         contactPhone={data.contactPhone}
         partyNeedsResolve={data.partyNeedsResolve}
-        rescheduleLink={rescheduleLinkOf(appt, linked?.appointment, tz, onOpenAppointment as ((id: string) => void) | undefined)}
+        rescheduleLinks={[
+          rescheduleLinkOf("from", fromId, linkedFrom?.appointment, tz, onOpenAppointment as ((id: string) => void) | undefined),
+          rescheduleLinkOf("to", toId, linkedTo?.appointment, tz, onOpenAppointment as ((id: string) => void) | undefined),
+        ].filter((l): l is NonNullable<typeof l> => l !== undefined)}
         onAction={onAction}
         onResolve={onResolveConflict && data.openConflicts.length > 0 ? () => onResolveConflict(appointmentId) : undefined}
         onOpenConversation={openConversationAction(appt.conversationId, canOpenInbox, onOpenConversation)}

@@ -214,12 +214,12 @@ describe("AppointmentDetailView: dia futuro, remarcação e alinhamento (celular
   });
   it("'Remarcado para ...' é um botão que abre o outro agendamento; sem onOpen é só texto", async () => {
     const onOpen = vi.fn();
-    setup({ rescheduleLink: { text: "Remarcado para qui, 26/11 · 14:00", onOpen } }, { status: "rescheduled" });
+    setup({ rescheduleLinks: [{ text: "Remarcado para qui, 26/11 · 14:00", onOpen }] }, { status: "rescheduled" });
     await userEvent.click(screen.getByRole("button", { name: /Remarcado para qui, 26\/11 · 14:00/ }));
     expect(onOpen).toHaveBeenCalled();
   });
   it("link de remarcação sem como abrir vira texto", () => {
-    setup({ rescheduleLink: { text: "Remarcado de qua, 25/11 · 10:00" } }, { status: "scheduled" });
+    setup({ rescheduleLinks: [{ text: "Remarcado de qua, 25/11 · 10:00" }] }, { status: "scheduled" });
     expect(screen.getByText("Remarcado de qua, 25/11 · 10:00").tagName).toBe("P");
   });
   it("'Abrir conversa' alinha à esquerda com o resto (sem o recuo do botão fantasma)", () => {

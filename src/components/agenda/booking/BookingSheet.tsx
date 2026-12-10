@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
-import { UNDO_TOAST_MS } from "@/lib/agendaUndoToast";
+import { undoToastOptions } from "@/lib/agendaUndoToast";
 import { useConvex, useMutation, useQuery } from "convex/react";
 import { toast } from "sonner";
 import { api } from "../../../../convex/_generated/api";
@@ -288,22 +288,19 @@ function BookingFlow({ organizationId, onClose, onOpenConversation, who, resched
         case "invalid":
           return;
         case "rescheduled":
-          toast.success(VOCAB.scheduling.toast.rescheduled, out.newAppointmentId ? { duration: UNDO_TOAST_MS, action: { label: VOCAB.scheduling.undo, onClick: () => void runUndo([out.newAppointmentId!]) } } : undefined);
+          toast.success(VOCAB.scheduling.toast.rescheduled, out.newAppointmentId ? undoToastOptions(VOCAB.scheduling.undo, () => void runUndo([out.newAppointmentId!])) : undefined);
           onDone?.({ appointmentIds: [out.appointmentId], rescheduled: true, ...(out.newAppointmentId ? { newAppointmentId: out.newAppointmentId } : {}) });
           setFailure(null);
           onClose();
           return;
         case "booked": {
           const ids = out.appointmentIds;
-          toast.success(VOCAB.scheduling.toast.booked, {
-            duration: UNDO_TOAST_MS,
-            action: {
-              label: VOCAB.scheduling.undo,
-              onClick: () => {
-                void runUndo(ids);
-              },
-            },
-          });
+          toast.success(
+            VOCAB.scheduling.toast.booked,
+            undoToastOptions(VOCAB.scheduling.undo, () => {
+              void runUndo(ids);
+            })
+          );
           onDone?.({ appointmentIds: ids, rescheduled: false });
           setFailure(null);
           onClose();

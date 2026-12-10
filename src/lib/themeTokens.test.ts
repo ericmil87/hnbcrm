@@ -29,6 +29,8 @@ const DARK_HEX: Record<string, string> = {
   "brand-700": "C2410C",
   "brand-800": "9A3412",
   "on-danger": "0F0F11",
+  "danger-hover": "F87171",
+  "danger-active": "FCA5A5",
   "brand-900": "7C2D12",
   "semantic-success": "22C55E",
   "semantic-error": "EF4444",
@@ -373,6 +375,11 @@ describe("themeTokens: botão de perigo (texto `on-danger` sobre `semantic-error
   it.each(["dark", "whatsapp-dark", "light", "whatsapp"])("%s: >= 4,5:1", (theme) => {
     expect(contrastWithAlpha(tokenIn(theme, "on-danger"), tokenIn(theme, "semantic-error"))).toBeGreaterThanOrEqual(4.5);
   });
+  it.each(["dark", "whatsapp-dark", "light", "whatsapp"])("%s: repouso, hover e active mantêm >= 4,5:1 (o hover grudado no toque não derruba a leitura)", (theme) => {
+    for (const bg of ["semantic-error", "danger-hover", "danger-active"]) {
+      expect(contrastWithAlpha(tokenIn(theme, "on-danger"), tokenIn(theme, bg)), `${theme}/${bg}`).toBeGreaterThanOrEqual(4.5);
+    }
+  });
   it("os temas claros seguem com texto branco (não mudaram)", () => {
     for (const theme of ["light", "whatsapp"]) expect(tokenIn(theme, "on-danger")).toEqual([255, 255, 255]);
   });
@@ -380,5 +387,7 @@ describe("themeTokens: botão de perigo (texto `on-danger` sobre `semantic-error
     const button = readFileSync(resolve(__dirname, "../components/ui/Button.tsx"), "utf8");
     expect(button).toMatch(/danger: "[^"]*text-on-danger/);
     expect(button).not.toMatch(/danger: "[^"]*text-white/);
+    expect(button).toMatch(/danger: "[^"]*hover:bg-danger-hover[^"]*active:bg-danger-active/);
+    expect(button).not.toMatch(/danger: "[^"]*brightness/);
   });
 });

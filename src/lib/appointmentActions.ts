@@ -141,15 +141,14 @@ export function availableActions(ctx: ActionContext): DetailActions {
  * leitura do mesmo `getAppointment`). Sem o outro lado carregado (ou sem acesso a ele) não há link.
  */
 export function rescheduleLinkOf(
-  appt: { rescheduledToId?: string; rescheduledFromId?: string },
+  kind: "to" | "from",
+  linkedId: string | undefined,
   linked: { startTime: number } | null | undefined,
   tz: string,
   onOpen?: (id: string) => void
 ): { text: string; onOpen?: () => void } | undefined {
-  const toId = appt.rescheduledToId;
-  const linkedId = toId ?? appt.rescheduledFromId;
   if (!linkedId || !linked) return undefined;
-  const text = `${toId ? "Remarcado para" : "Remarcado de"} ${zonedDateTimeLabel(linked.startTime, tz)}`;
+  const text = `${kind === "to" ? "Remarcado para" : "Remarcado de"} ${zonedDateTimeLabel(linked.startTime, tz)}`;
   return { text, ...(onOpen ? { onOpen: () => onOpen(linkedId) } : {}) };
 }
 

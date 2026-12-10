@@ -180,6 +180,14 @@ describe("AppointmentDetailPanel: aviso ao cliente (item 8)", () => {
     expect(onOpenAppointment).toHaveBeenCalledWith("novo1");
   });
 
+  it("remarcado duas vezes mostra os dois links ('de' e 'para')", async () => {
+    queries.plan = null;
+    const onOpenAppointment = vi.fn();
+    open("rescheduled", [], vi.fn(), {}, { rescheduledFromId: "velho1", rescheduledToId: "novo1", onOpenAppointment });
+    expect(await screen.findByRole("button", { name: /^Remarcado de / })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Remarcado para / })).toBeInTheDocument();
+  });
+
   it("o novo agendamento diz 'Remarcado de ...' e volta ao antigo", async () => {
     queries.plan = null;
     const onOpenAppointment = vi.fn();

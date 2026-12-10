@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { UNDO_TOAST_MS } from "@/lib/agendaUndoToast";
+import { undoToastOptions } from "@/lib/agendaUndoToast";
 import { useNavigate, useOutletContext, useSearchParams } from "react-router";
 import { useMutation, useQuery } from "convex/react";
 import { Plus, Settings2, TriangleAlert } from "lucide-react";
@@ -393,18 +393,12 @@ export function AgendaPageView() {
         // Como no painel: o toast oferece "Desfazer" (só onde o servidor aceita).
         const undo =
           (UNDO_TARGETS[to as SchedStatus] ?? []).length > 0
-            ? {
-                duration: UNDO_TOAST_MS,
-                action: {
-                  label: VOCAB.scheduling.undo,
-                  onClick: () => {
-                    undoStatus({ organizationId, appointmentId: id }).then(
-                      () => toast.success(VIEWS_COPY.pendingQueue.toast.undone),
-                      (e) => toast.error(mutationErrorMessage(e, t.dense.quick.failed))
-                    );
-                  },
-                },
-              }
+            ? undoToastOptions(VOCAB.scheduling.undo, () => {
+                undoStatus({ organizationId, appointmentId: id }).then(
+                  () => toast.success(VIEWS_COPY.pendingQueue.toast.undone),
+                  (e) => toast.error(mutationErrorMessage(e, t.dense.quick.failed))
+                );
+              })
             : undefined;
         setStatus({ organizationId, appointmentId: id, to }).then(
           () => toast.success(to === "confirmed" ? t.dense.quick.confirmed : t.dense.quick.arrivedDone, undo),

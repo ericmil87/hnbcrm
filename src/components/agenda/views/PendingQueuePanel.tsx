@@ -5,7 +5,7 @@ import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { SlideOver } from "@/components/ui/SlideOver";
 import { mutationErrorMessage } from "@/lib/errors";
-import { UNDO_TOAST_MS } from "@/lib/agendaUndoToast";
+import { undoToastOptions } from "@/lib/agendaUndoToast";
 import { OUTCOME_TARGETS } from "@/lib/agendaPending";
 import { VIEWS_COPY } from "@/lib/agendaViewsCopy";
 import { RuleWarningsDialog } from "@/components/agenda/booking/RuleWarningsDialog";
@@ -85,7 +85,7 @@ export function PendingQueuePanel({ organizationId, open, onClose, data, tz, now
     setBusyId(appointmentId);
     try {
       await action();
-      toast.success(message, withUndo ? { action: { label: t.undo, onClick: () => void doUndo(appointmentId, undoEvents) }, duration: UNDO_TOAST_MS } : undefined);
+      toast.success(message, withUndo ? undoToastOptions(t.undo, () => void doUndo(appointmentId, undoEvents)) : undefined);
     } catch (e) {
       toast.error(mutationErrorMessage(e, t.toast.failed));
     } finally {

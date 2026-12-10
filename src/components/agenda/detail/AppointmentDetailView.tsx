@@ -57,7 +57,7 @@ export interface AppointmentDetailViewProps {
   /** Telefone do contato já formatado pelo servidor (ausente = sem contato ou sem número). */
   contactPhone?: string;
   /** Remarcação: o outro lado ("Remarcado para ..." no antigo, "Remarcado de ..." no novo). Sem `onOpen` é só texto. */
-  rescheduleLink?: { text: string; onOpen?: () => void };
+  rescheduleLinks?: ReadonlyArray<{ text: string; onOpen?: () => void }>;
 }
 
 /** Conteúdo do painel do agendamento, só por props: dados, status, origem, avisos, ações e histórico. */
@@ -77,7 +77,7 @@ export function AppointmentDetailView({
   onResolve,
   contactPhone,
   partyNeedsResolve,
-  rescheduleLink,
+  rescheduleLinks,
 }: AppointmentDetailViewProps) {
   const expired = isProposalExpired(appt.status, appt.startTime, now, appt.needsAttention?.code);
   const actions = availableActions({
@@ -144,15 +144,16 @@ export function AppointmentDetailView({
           {t.resolve}
         </Button>
       )}
-      {rescheduleLink &&
-        (rescheduleLink.onOpen ? (
-          <Button type="button" variant="ghost" className="-ml-4 justify-start" onClick={rescheduleLink.onOpen}>
-            {rescheduleLink.text}
+      {rescheduleLinks?.map((link) =>
+        link.onOpen ? (
+          <Button key={link.text} type="button" variant="ghost" className="-ml-4 justify-start" onClick={link.onOpen}>
+            {link.text}
             <ChevronRight size={16} aria-hidden="true" />
           </Button>
         ) : (
-          <p className="text-sm text-text-secondary">{rescheduleLink.text}</p>
-        ))}
+          <p key={link.text} className="text-sm text-text-secondary">{link.text}</p>
+        )
+      )}
       {undoUnavailable && <p role="status" className="text-sm text-text-secondary">{t.undoUnavailable}</p>}
 
       <dl className="space-y-3">

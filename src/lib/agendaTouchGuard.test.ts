@@ -173,8 +173,8 @@ describe("Agenda v2: alvos de toque e layout no celular", () => {
     const coarse = css.slice(css.indexOf("Ações do aviso (toast, sonner)"));
     expect(coarse).toMatch(/\[data-sonner-toast\]\[data-styled='true'\]:has\(\[data-cancel\]\)\s*\{\s*flex-wrap:\s*wrap/);
     expect(coarse).toMatch(/:has\(\[data-cancel\]\) \[data-content\]\s*\{\s*flex:\s*1 1 calc\(100% - /);
-    // As ações do aviso de desfazer têm rótulo curto: o par "Desfazer mesmo assim" + "Abrir conversa" não cabe em 326 px.
-    expect(read("src/components/agenda/detail/useCustomerNotice.tsx")).not.toContain('label: "Desfazer mesmo assim"');
+    // "Desfazer mesmo assim" (aviso JÁ enviado) volta no toast de duas ações: a quebra de linha acima garante que cabe.
+    expect(read("src/components/agenda/detail/useCustomerNotice.tsx")).toContain('"Desfazer mesmo assim"');
   });
 
   it("o detalhe do agendamento é renderizado DEPOIS da fila de Pendências (os dois são z-50: a ordem no DOM empilha)", () => {
@@ -183,15 +183,22 @@ describe("Agenda v2: alvos de toque e layout no celular", () => {
     expect(src.indexOf("<PendingQueuePanel")).toBeGreaterThan(0);
   });
 
-  it("todo toast com 'Desfazer' da agenda dura UNDO_TOAST_MS (10 s; os 4 s do padrão somem antes de o toque chegar)", () => {
+  it("toast com ação de desfazer na agenda só nasce de `undoToastOptions` (ação e 10 s saem juntas; não dá para esquecer a duração)", () => {
     const bad: string[] = [];
     for (const file of SCAN_FILES) {
       const src = read(file);
-      const hasUndoToast = /label: (?:VOCAB\.scheduling\.undo|t\.undo)\b/.test(src) || /const undoAction = \{ label: VOCAB\.scheduling\.undo/.test(src);
-      if (hasUndoToast && !src.includes("UNDO_TOAST_MS")) bad.push(file);
+      // Ação escrita à mão (`action: { label: ... }`) ou o objeto antigo `undoAction`: ambos contornam o helper.
+      for (const m of src.matchAll(/action:\s*\{\s*label:\s*(?:[^,}]*[uU]ndo|["'`]Desfazer)|action:\s*undoAction|const undoAction\b/g)) bad.push(`${file}: ${m[0]}`);
     }
     expect(bad).toEqual([]);
-    expect(read("src/lib/agendaUndoToast.ts")).toContain("UNDO_TOAST_MS = 10_000");
+    const using = SCAN_FILES.filter((f) => read(f).includes("undoToastOptions("));
+    expect(using.length).toBeGreaterThanOrEqual(5);
+  });
+
+  it("`undoToastOptions` põe UNDO_TOAST_MS por padrão e deixa mudar só de propósito", () => {
+    const src = read("src/lib/agendaUndoToast.ts");
+    expect(src).toContain("UNDO_TOAST_MS = 10_000");
+    expect(src).toMatch(/duration: UNDO_TOAST_MS, \.\.\.\(extra as T\), action/);
   });
 
   it("o '+N' da semana não estende a área de toque para baixo (invadia o bloco seguinte)", () => {
@@ -205,6 +212,7 @@ describe("Agenda v2: alvos de toque e layout no celular", () => {
     expect(read("src/components/agenda/booking/BookingFlowView.tsx")).toContain("SHEET_HEADER");
     const classes = read("src/lib/agendaSheetClasses.ts");
     expect(classes).toMatch(/SHEET_FOOTER = "sticky bottom-0 [^"]*bg-surface-overlay/);
+    expect(classes).toContain("pb-[max(0.75rem,env(safe-area-inset-bottom))]");
     expect(classes).toMatch(/SHEET_HEADER = "sticky top-0 [^"]*bg-surface-overlay/);
   });
 
