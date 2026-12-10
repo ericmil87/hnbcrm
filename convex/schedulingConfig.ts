@@ -299,7 +299,7 @@ export const reactivateResource = mutation({
 });
 
 export const updateSettings = mutation({
-  args: { organizationId: v.id("organizations"), patch: settingsPatchValidator, aiAutoAck: v.optional(v.boolean()) },
+  args: { organizationId: v.id("organizations"), patch: settingsPatchValidator, aiAutoAck: v.optional(v.boolean()), remindersAck: v.optional(v.boolean()) },
   returns: v.null(),
   handler: async (ctx, args) => {
     const member = await gate(ctx, args.organizationId);
@@ -307,7 +307,7 @@ export const updateSettings = mutation({
       organizationId: args.organizationId,
       member,
       patch: args.patch,
-      acks: args.aiAutoAck === undefined ? undefined : { aiAuto: args.aiAutoAck },
+      acks: args.aiAutoAck === undefined && args.remindersAck === undefined ? undefined : { aiAuto: args.aiAutoAck, reminders: args.remindersAck },
       via: "settings",
       now: Date.now(),
     });
