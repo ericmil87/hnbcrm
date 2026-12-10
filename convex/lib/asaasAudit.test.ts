@@ -6,6 +6,8 @@ import {
   auditSubscription,
   localOnlyFindings,
   repricedChargeCents,
+  resyncLocalRefusal,
+  resyncMirrorPlan,
   unpaidTrialSubscription,
   type AuditLocal, type AuditRemote, type AuditRemotePayment } from "./asaasAudit";
 
@@ -277,5 +279,135 @@ describe("unpaidTrialSubscription", () => {
     expect(unpaidTrialSubscription({ status: "trial", quiet: true, trialEndsAt: now - DAY }, true, now)).toBeNull();
     expect(unpaidTrialSubscription({ status: "read_only", quiet: true, trialEndsAt: now - DAY }, true, now)).toBeNull();
     expect(unpaidTrialSubscription(undefined, true, now)).toBeNull();
+  });
+});
+
+describe("resyncLocalRefusal (correção do espelho: recusas locais)", () => {
+  const sub = { billingProvider: "asaas" as const, providerSubscriptionId: "sub_x" };
+  const active = { status: "active" };
+
+  test("org active com assinatura Asaas e nada pendente passa", () => {
+    expect(resyncLocalRefusal(active, sub)).toBeNull();
+  });
+
+  test("VIP (legacy, quiet) e sem billing ficam fora", () => {
+    expect(resyncLocalRefusal({ status: "legacy" }, sub)).toBe("excluded");
+    expect(resyncLocalRefusal({ status: "active", quiet: true }, sub)).toBe("excluded");
+    expect(resyncLocalRefusal(undefined, sub)).toBe("excluded");
+  });
+
+  test("past_due e qualquer status fora de active recusam", () => {
+    expect(resyncLocalRefusal({ status: "past_due" }, sub)).toBe("past_due");
+    for (const status of ["trial", "read_only", "canceled"]) expect(resyncLocalRefusal({ status }, sub)).toBe("not_active");
+  });
+
+  test("sem assinatura Asaas vinculada recusa", () => {
+    expect(resyncLocalRefusal(active, null)).toBe("no_subscription");
+    expect(resyncLocalRefusal(active, { billingProvider: "manual", providerSubscriptionId: "sub_x" })).toBe("no_subscription");
+    expect(resyncLocalRefusal(active, { billingProvider: "asaas" })).toBe("no_subscription");
+  });
+
+  test("cada pendente recusa", () => {
+    for (const extra of [
+      { cancelAt: FEB06 },
+      { scheduledChange: {} },
+      { pendingUpgrade: {} },
+      { pendingAdjustment: {} },
+      { pendingCheckout: {} },
+    ]) {
+      expect(resyncLocalRefusal(active, { ...sub, ...extra })).toBe("pending_change");
+    }
+  });
+});
+
+describe("resyncMirrorPlan (correção do espelho: alvo)", () => {
+  /** 10/12/2026, meio da tarde: o dia em que o caso real foi visto. */
+  const T0 = Date.UTC(2026, 11, 10, 15);
+  const JAN07 = Date.UTC(2027, 0, 7);
+  const local = { chargeCents: 49700, currentPeriodEnd: FEB06, billingCycle: "monthly" as const };
+  const prodRemote = found({ value: 734, nextDueDate: "2027-02-07" }, [
+    { status: "RECEIVED", dueDate: "2027-01-06", value: 497 },
+    { status: "PENDING", dueDate: "2027-01-07", value: 734 },
+  ]);
+
+  test("caso real: valor da assinatura e vencimento da cobrança aberta mais cedo", () => {
+    expect(resyncMirrorPlan(local, prodRemote, T0)).toEqual({
+      ok: true,
+      before: { chargeCents: 49700, currentPeriodEnd: FEB06 },
+      after: { chargeCents: 73400, currentPeriodEnd: JAN07 },
+      wouldChange: true,
+    });
+  });
+
+  test("idempotente: espelho já no alvo = wouldChange false", () => {
+    const plan = resyncMirrorPlan({ ...local, chargeCents: 73400, currentPeriodEnd: JAN07 }, prodRemote, T0);
+    expect(plan).toMatchObject({ ok: true, wouldChange: false });
+  });
+
+  test("mesmo arredondamento do webhook (Math.round de reais para centavos)", () => {
+    const plan = resyncMirrorPlan(local, found({ value: 199.9 }, [{ status: "PENDING", dueDate: "2027-01-07", value: 199.9 }]), T0);
+    expect(plan).toMatchObject({ ok: true, after: { chargeCents: 19990 } });
+  });
+
+  test("mais cedo por vencimento, nunca pela posição; análise de risco conta como aberta; apagada não conta", () => {
+    const plan = resyncMirrorPlan(
+      local,
+      found({ value: 734 }, [
+        { status: "PENDING", dueDate: "2027-02-07", value: 734 },
+        { status: "PENDING", dueDate: "2026-12-20", value: 734, deleted: true },
+        { status: "AWAITING_RISK_ANALYSIS", dueDate: "2027-01-07", value: 734 },
+      ]),
+      T0
+    );
+    expect(plan).toMatchObject({ ok: true, after: { currentPeriodEnd: JAN07 } });
+  });
+
+  test("sem cobrança aberta: nextDueDate da assinatura", () => {
+    const plan = resyncMirrorPlan(local, found({ value: 497, nextDueDate: "2027-01-07" }, []), T0);
+    expect(plan).toMatchObject({ ok: true, after: { chargeCents: 49700, currentPeriodEnd: JAN07 } });
+  });
+
+  test("assinatura apagada, inativa ou 404 recusa", () => {
+    expect(resyncMirrorPlan(local, { kind: "not_found" }, T0)).toEqual({ ok: false, reason: "subscription_gone" });
+    expect(resyncMirrorPlan(local, found({ deleted: true }), T0)).toEqual({ ok: false, reason: "subscription_gone" });
+    expect(resyncMirrorPlan(local, found({ status: "INACTIVE" }), T0)).toEqual({ ok: false, reason: "subscription_gone" });
+  });
+
+  test("cobrança vencida recusa (atraso não é resync)", () => {
+    const plan = resyncMirrorPlan(local, found({}, [{ status: "OVERDUE", dueDate: "2026-12-06", value: 497 }]), T0);
+    expect(plan).toEqual({ ok: false, reason: "overdue_open" });
+  });
+
+  test("ciclo e forma de pagamento divergentes (ou ausentes) recusam", () => {
+    expect(resyncMirrorPlan(local, found({ cycle: "YEARLY" }), T0)).toEqual({ ok: false, reason: "cycle_mismatch" });
+    expect(resyncMirrorPlan(local, found({ cycle: undefined }), T0)).toEqual({ ok: false, reason: "cycle_mismatch" });
+    expect(resyncMirrorPlan(local, found({ billingType: "CREDIT_CARD" }), T0)).toEqual({ ok: false, reason: "payment_method_mismatch" });
+    expect(resyncMirrorPlan({ ...local, paymentMethod: "card" }, found({}), T0)).toEqual({ ok: false, reason: "payment_method_mismatch" });
+    expect(resyncMirrorPlan(local, found({ billingType: undefined }), T0)).toEqual({ ok: false, reason: "payment_method_mismatch" });
+    // Cartão nos dois lados passa.
+    expect(resyncMirrorPlan({ ...local, paymentMethod: "card" }, found({ billingType: "CREDIT_CARD" }), T0)).toMatchObject({ ok: true });
+  });
+
+  test("alvo antes de hoje (dia de Brasília) recusa; hoje passa", () => {
+    expect(resyncMirrorPlan(local, found({ nextDueDate: "2026-12-09" }), T0)).toEqual({ ok: false, reason: "target_in_past" });
+    expect(resyncMirrorPlan(local, found({ nextDueDate: "2026-12-10" }), T0)).toMatchObject({ ok: true });
+  });
+
+  test("sem valor ou sem data recusa", () => {
+    expect(resyncMirrorPlan(local, found({ value: undefined }), T0)).toEqual({ ok: false, reason: "no_target" });
+    expect(resyncMirrorPlan(local, found({ nextDueDate: undefined }), T0)).toEqual({ ok: false, reason: "no_target" });
+  });
+
+  test("cobrança paga ainda não refletida (vence no alvo/fim local ou depois) recusa", () => {
+    const paidAtEnd = found({ value: 734 }, [
+      { status: "CONFIRMED", dueDate: "2027-02-06", value: 497 },
+      { status: "PENDING", dueDate: "2027-03-06", value: 734 },
+    ]);
+    expect(resyncMirrorPlan(local, paidAtEnd, T0)).toEqual({ ok: false, reason: "paid_unprocessed" });
+    const paidAfterOpen = found({ value: 734 }, [
+      { status: "PENDING", dueDate: "2027-01-07", value: 734 },
+      { status: "RECEIVED", dueDate: "2027-01-08", value: 734 },
+    ]);
+    expect(resyncMirrorPlan(local, paidAfterOpen, T0)).toEqual({ ok: false, reason: "paid_unprocessed" });
   });
 });

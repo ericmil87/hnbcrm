@@ -38,15 +38,19 @@ import {
   auditSubscription,
   localOnlyFindings,
   repricedChargeCents,
+  RESYNC_REFUSALS,
+  resyncLocalRefusal,
+  resyncMirrorPlan,
   unpaidTrialSubscription,
   type AuditLocal,
   type AuditRemote,
+  type ResyncRefusal,
 } from "./lib/asaasAudit";
 import { billingWatchExcluded } from "./lib/platformSentinel";
 import { syncSubscriptionDescription } from "./lib/asaasDescription";
 import { isValidCpfCnpj, maskCpfCnpj } from "./lib/brDocument";
 import { dayToMs, invoiceStatusOf } from "./lib/billingInvoices";
-import { pastDueGraceExpired, resolvePeriod } from "./lib/billingPeriod";
+import { billingDayOf, pastDueGraceExpired, resolvePeriod } from "./lib/billingPeriod";
 import { isDeliverableEmail, maskEmailForLog } from "./lib/emailAddress";
 import { repriceAfterLockExpiry } from "./lib/lockExpiry";
 import { CHECKOUT_ORPHAN } from "./lib/checkoutLink";
@@ -1689,5 +1693,201 @@ export const internalAsaasAuditSubscriptions = internalAction({
       isDone: page.isDone,
       continueCursor: page.continueCursor,
     };
+  },
+});
+
+// ── Correção do espelho a partir do Asaas (só `chargeCents`/`currentPeriodEnd`) ──
+// O operador roda, UMA org por vez, dry run antes. Sem cron, sem varredura, sem chamada a partir da auditoria.
+// No Asaas só GET (assinatura + cobranças). Grava pela porta (`source:"ops"`) com UM audit high.
+
+const resyncRefusalValidator = v.union(...RESYNC_REFUSALS.map((r) => v.literal(r)));
+const resyncMirrorValidator = v.object({ chargeCents: v.union(v.number(), v.null()), currentPeriodEnd: v.union(v.number(), v.null()) });
+
+type ResyncContext =
+  | { ok: false; reason: ResyncRefusal }
+  | {
+      ok: true;
+      providerSubscriptionId: string;
+      billingCycle: "monthly" | "yearly" | "quarterly" | null;
+      paymentMethod: "card" | "invoice" | null;
+      chargeCents: number | null;
+      currentPeriodEnd: number | null;
+    };
+
+async function subscriptionOf(ctx: QueryCtx, organizationId: Id<"organizations">): Promise<Doc<"orgSubscriptions"> | null> {
+  return await ctx.db.query("orgSubscriptions").withIndex("by_organization", (q) => q.eq("organizationId", organizationId)).first();
+}
+
+/** Estado local para o resync. Interna: o id do Asaas só vai à action, nunca à saída da op. */
+export const internalResyncMirrorContext = internalQuery({
+  args: { organizationId: v.id("organizations") },
+  returns: v.union(
+    v.object({ ok: v.literal(false), reason: resyncRefusalValidator }),
+    v.object({
+      ok: v.literal(true),
+      providerSubscriptionId: v.string(),
+      billingCycle: v.union(v.literal("monthly"), v.literal("yearly"), v.literal("quarterly"), v.null()),
+      paymentMethod: v.union(v.literal("card"), v.literal("invoice"), v.null()),
+      chargeCents: v.union(v.number(), v.null()),
+      currentPeriodEnd: v.union(v.number(), v.null()),
+    })
+  ),
+  handler: async (ctx, args): Promise<ResyncContext> => {
+    const org = await ctx.db.get(args.organizationId);
+    const sub = await subscriptionOf(ctx, args.organizationId);
+    const refusal = resyncLocalRefusal(org?.billing, sub);
+    if (refusal || !sub?.providerSubscriptionId) return { ok: false, reason: refusal ?? "no_subscription" };
+    return {
+      ok: true,
+      providerSubscriptionId: sub.providerSubscriptionId,
+      billingCycle: sub.billingCycle ?? null,
+      paymentMethod: sub.paymentMethod ?? null,
+      chargeCents: sub.chargeCents ?? null,
+      currentPeriodEnd: sub.currentPeriodEnd ?? null,
+    };
+  },
+});
+
+const dayOrNull = (ms: number | null) => (ms === null ? null : billingDayOf(ms));
+
+type ResyncOutput = {
+  dryRun: boolean;
+  applied: boolean;
+  reason: ResyncRefusal | null;
+  httpStatus: number | null;
+  before: { chargeCents: number | null; currentPeriodEnd: string | null } | null;
+  after: { chargeCents: number; currentPeriodEnd: string } | null;
+  wouldChange: boolean;
+};
+
+/**
+ * Grava o alvo do resync. Reconfere que NADA mudou desde a leitura da action (mesma assinatura, mesmos
+ * `chargeCents`/`currentPeriodEnd`, nenhum pendente/cancelamento novo, ainda `active` fora de VIP): mudou =
+ * não grava (`changed`). Só `chargeCents`/`currentPeriodEnd` (os que mudam), pela porta, com UM audit high.
+ */
+export const internalApplyResyncMirror = internalMutation({
+  args: {
+    organizationId: v.id("organizations"),
+    providerSubscriptionId: v.string(),
+    before: resyncMirrorValidator,
+    after: v.object({ chargeCents: v.number(), currentPeriodEnd: v.number() }),
+  },
+  returns: v.object({ applied: v.boolean(), reason: v.union(v.literal("changed"), v.null()) }),
+  handler: async (ctx, args) => {
+    const org = await ctx.db.get(args.organizationId);
+    const sub = await subscriptionOf(ctx, args.organizationId);
+    if (
+      resyncLocalRefusal(org?.billing, sub) !== null ||
+      !sub ||
+      sub.providerSubscriptionId !== args.providerSubscriptionId ||
+      (sub.chargeCents ?? null) !== args.before.chargeCents ||
+      (sub.currentPeriodEnd ?? null) !== args.before.currentPeriodEnd
+    ) {
+      return { applied: false, reason: "changed" as const };
+    }
+    const patch: { chargeCents?: number; currentPeriodEnd?: number } = {};
+    const notes: string[] = [];
+    if (args.after.chargeCents !== args.before.chargeCents) {
+      patch.chargeCents = args.after.chargeCents;
+      notes.push(`chargeCents ${args.before.chargeCents ?? "ausente"} -> ${args.after.chargeCents}`);
+    }
+    if (args.after.currentPeriodEnd !== args.before.currentPeriodEnd) {
+      patch.currentPeriodEnd = args.after.currentPeriodEnd;
+      notes.push(`currentPeriodEnd ${dayOrNull(args.before.currentPeriodEnd) ?? "ausente"} -> ${billingDayOf(args.after.currentPeriodEnd)}`);
+    }
+    if (notes.length === 0) return { applied: false, reason: null };
+    await applySubscriptionChange(ctx, {
+      organizationId: args.organizationId,
+      patch: { subscription: patch },
+      source: "ops",
+      reason: `internalAsaasResyncSubscriptionMirror (espelho relido do Asaas): ${notes.join("; ")}`,
+      severity: "high",
+    });
+    return { applied: true, reason: null };
+  },
+});
+
+/**
+ * Corrige o espelho `orgSubscriptions.chargeCents`/`currentPeriodEnd` de UMA org a partir da assinatura e das
+ * cobranças relidas no Asaas (só GET), quando o valor/data mudaram no Asaas sem pagamento que atualizasse o
+ * espelho (ex.: valor ajustado no painel do Asaas). Alvo e recusas em `lib/asaasAudit.ts` (`resyncMirrorPlan`,
+ * `resyncLocalRefusal`): legacy/quiet/sem billing, status diferente de `active` (inclusive `past_due`), sem
+ * assinatura Asaas, cancelamento ou troca/ajuste/checkout pendente, assinatura apagada/inativa, cobrança
+ * vencida, ciclo/forma divergentes, pagamento ainda não refletido, data no passado e falha de API recusam sem
+ * escrever. `dryRun` padrão true: devolve antes/depois (dias AAAA-MM-DD, centavos) e `wouldChange`. Real:
+ * `internalApplyResyncMirror` (porta, `source:"ops"`, audit high). Não toca `billing`, `basePriceCents`,
+ * `addons`, `paymentStatus`, faturas nem `chargeNoticeFor`. Saída sem id do Asaas e sem PII.
+ */
+export const internalAsaasResyncSubscriptionMirror = internalAction({
+  args: { organizationId: v.id("organizations"), dryRun: v.optional(v.boolean()) },
+  returns: v.object({
+    dryRun: v.boolean(),
+    applied: v.boolean(),
+    reason: v.union(resyncRefusalValidator, v.null()),
+    /** Só em `api_error`: status HTTP da falha (0 = rede/tempo esgotado). */
+    httpStatus: v.union(v.number(), v.null()),
+    before: v.union(v.object({ chargeCents: v.union(v.number(), v.null()), currentPeriodEnd: v.union(v.string(), v.null()) }), v.null()),
+    after: v.union(v.object({ chargeCents: v.number(), currentPeriodEnd: v.string() }), v.null()),
+    wouldChange: v.boolean(),
+  }),
+  handler: async (ctx, args): Promise<ResyncOutput> => {
+    const dryRun = args.dryRun !== false;
+    if (!isAsaasEnabled()) throw new ConvexError("Chave da API do Asaas não configurada neste deployment");
+    const refuse = (reason: ResyncRefusal, httpStatus: number | null = null): ResyncOutput => ({
+      dryRun,
+      applied: false,
+      reason,
+      httpStatus,
+      before: null,
+      after: null,
+      wouldChange: false,
+    });
+    const local: ResyncContext = await ctx.runQuery(internal.opsBilling.internalResyncMirrorContext, { organizationId: args.organizationId });
+    if (!local.ok) return refuse(local.reason);
+
+    let remote: AuditRemote;
+    let subscription: Awaited<ReturnType<typeof getSubscription>> | null = null;
+    try {
+      subscription = await getSubscription(local.providerSubscriptionId);
+      const payments: AsaasPaymentStatusRow[] = [];
+      for (let p = 0; p < AUDIT_PAYMENT_PAGES; p++) {
+        const r = await listSubscriptionPaymentsPage(local.providerSubscriptionId, { offset: p * AUDIT_PAYMENT_PAGE_SIZE, limit: AUDIT_PAYMENT_PAGE_SIZE });
+        payments.push(...r.payments);
+        if (!r.hasMore) break;
+        if (p === AUDIT_PAYMENT_PAGES - 1) return refuse("payments_truncated");
+      }
+      remote = { kind: "found", subscription, payments };
+    } catch (e) {
+      // 404 só da ASSINATURA = sumiu no Asaas; qualquer outra falha (inclusive na lista) = não grava.
+      if (subscription === null && e instanceof AsaasError && e.status === 404) remote = { kind: "not_found" };
+      else return refuse("api_error", e instanceof AsaasError ? e.status : 0);
+    }
+
+    const plan = resyncMirrorPlan(
+      {
+        chargeCents: local.chargeCents ?? undefined,
+        currentPeriodEnd: local.currentPeriodEnd ?? undefined,
+        billingCycle: local.billingCycle ?? undefined,
+        paymentMethod: local.paymentMethod ?? undefined,
+      },
+      remote,
+      Date.now()
+    );
+    if (!plan.ok) return refuse(plan.reason);
+    const out = {
+      dryRun,
+      httpStatus: null,
+      before: { chargeCents: plan.before.chargeCents, currentPeriodEnd: dayOrNull(plan.before.currentPeriodEnd) },
+      after: { chargeCents: plan.after.chargeCents, currentPeriodEnd: billingDayOf(plan.after.currentPeriodEnd) },
+      wouldChange: plan.wouldChange,
+    };
+    if (dryRun || !plan.wouldChange) return { ...out, applied: false, reason: null };
+    const res: { applied: boolean; reason: "changed" | null } = await ctx.runMutation(internal.opsBilling.internalApplyResyncMirror, {
+      organizationId: args.organizationId,
+      providerSubscriptionId: local.providerSubscriptionId,
+      before: plan.before,
+      after: plan.after,
+    });
+    return { ...out, applied: res.applied, reason: res.reason };
   },
 });

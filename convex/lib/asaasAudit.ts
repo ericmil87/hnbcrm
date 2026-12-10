@@ -7,7 +7,8 @@
  * em meia-noite UTC, saem por `billingDayOf`). Nada de id do Asaas, e-mail, documento ou link aqui.
  */
 import type { Doc } from "../_generated/dataModel";
-import { billingDayOf } from "./billingPeriod";
+import { billingDayNotBefore, billingDayOf } from "./billingPeriod";
+import { dayToMs } from "./billingInvoices";
 import { priceCheckout } from "./checkoutPricing";
 import { trialEndOf } from "./entitlements";
 import { billingWatchExcluded } from "./platformSentinel";
@@ -258,4 +259,131 @@ export function auditSubscription(local: AuditLocal, remote: AuditRemote): Audit
   }
 
   return out;
+}
+
+// ── Correção do espelho (op `internalAsaasResyncSubscriptionMirror`), PURA ──
+// Só `chargeCents` e `currentPeriodEnd`, uma org por vez, com o operador rodando. Tudo que não é "o Asaas
+// mudou valor/data da MESMA assinatura em dia" recusa (fail-closed): é caso manual, não de resync.
+
+export const RESYNC_REFUSALS = [
+  /** legacy, quiet (VIP) ou sem `billing`. */
+  "excluded",
+  /** Atraso se resolve pelo pagamento, nunca por resync. */
+  "past_due",
+  /** Qualquer status diferente de `active` (trial, read_only, canceled). */
+  "not_active",
+  /** Provedor diferente do Asaas ou sem `providerSubscriptionId`. */
+  "no_subscription",
+  /** `cancelAt`, `scheduledChange`, `pendingUpgrade`, `pendingAdjustment` ou `pendingCheckout`. */
+  "pending_change",
+  /** 404, `deleted` ou status diferente de ACTIVE no Asaas. */
+  "subscription_gone",
+  "overdue_open",
+  "cycle_mismatch",
+  "payment_method_mismatch",
+  /** Cobrança paga no Asaas com vencimento a partir do fim local ou do alvo: webhook pendente, caso manual. */
+  "paid_unprocessed",
+  /** Sem valor na assinatura ou sem data (nenhuma aberta e sem `nextDueDate`). */
+  "no_target",
+  "target_in_past",
+  /** Mais cobranças do que as lidas: não dá para afirmar que não há vencida. */
+  "payments_truncated",
+  "api_error",
+  /** O espelho mudou entre a leitura e a gravação (outra escrita no meio). */
+  "changed",
+] as const;
+export type ResyncRefusal = (typeof RESYNC_REFUSALS)[number];
+
+/** Espelho mínimo para decidir (tipo estrutural: esta lib não cita a tabela; guard `entitlementsPort`). */
+export type ResyncLocalSub = {
+  billingProvider?: "manual" | "asaas";
+  providerSubscriptionId?: string;
+  cancelAt?: number;
+  scheduledChange?: unknown;
+  pendingUpgrade?: unknown;
+  pendingAdjustment?: unknown;
+  pendingCheckout?: unknown;
+};
+
+/** Recusas que só dependem do estado local (valem antes da API e de novo dentro da mutation). */
+export function resyncLocalRefusal(
+  billing: { status?: string; quiet?: boolean } | undefined,
+  sub: ResyncLocalSub | null
+): ResyncRefusal | null {
+  if (billingWatchExcluded(billing)) return "excluded";
+  if (billing?.status === "past_due") return "past_due";
+  if (billing?.status !== "active") return "not_active";
+  if (!sub || sub.billingProvider !== "asaas" || !sub.providerSubscriptionId) return "no_subscription";
+  if (
+    sub.cancelAt !== undefined ||
+    sub.scheduledChange !== undefined ||
+    sub.pendingUpgrade !== undefined ||
+    sub.pendingAdjustment !== undefined ||
+    sub.pendingCheckout !== undefined
+  ) {
+    return "pending_change";
+  }
+  return null;
+}
+
+export type ResyncMirror = { chargeCents: number | null; currentPeriodEnd: number | null };
+export type ResyncPlan =
+  | { ok: false; reason: ResyncRefusal }
+  | { ok: true; before: ResyncMirror; after: { chargeCents: number; currentPeriodEnd: number }; wouldChange: boolean };
+
+/** Abertas para a data alvo (OVERDUE recusa antes). */
+const OPEN_FOR_TARGET = new Set(["PENDING", "AWAITING_RISK_ANALYSIS"]);
+
+/**
+ * Alvo do espelho a partir da assinatura e das cobranças RELIDAS: `chargeCents` = valor da assinatura em
+ * centavos (mesmo `Math.round(value * 100)` do webhook); `currentPeriodEnd` = meia-noite UTC do vencimento da
+ * cobrança aberta mais cedo (PENDING/AWAITING_RISK_ANALYSIS, por `dueDate`, nunca pela posição) ou, sem
+ * aberta, do `nextDueDate` da assinatura. Recusa (fail-closed) assinatura apagada/inativa, cobrança vencida,
+ * ciclo/forma divergentes (ausentes contam como divergentes), cobrança paga ainda não refletida e alvo antes
+ * de hoje (dia de Brasília).
+ */
+export function resyncMirrorPlan(
+  local: {
+    chargeCents?: number;
+    currentPeriodEnd?: number;
+    billingCycle?: "monthly" | "yearly" | "quarterly";
+    paymentMethod?: "card" | "invoice";
+  },
+  remote: AuditRemote,
+  now: number
+): ResyncPlan {
+  if (remote.kind !== "found" || remoteSubscriptionGone(remote)) return { ok: false, reason: "subscription_gone" };
+  const sub = remote.subscription;
+  const payments = remote.payments.filter((p) => p.deleted !== true);
+  if (payments.some((p) => p.status === "OVERDUE")) return { ok: false, reason: "overdue_open" };
+  if (sub.cycle !== CYCLE_TO_ASAAS[local.billingCycle ?? "monthly"]) return { ok: false, reason: "cycle_mismatch" };
+  if (sub.billingType === undefined) return { ok: false, reason: "payment_method_mismatch" };
+  const remoteMethod = sub.billingType === "CREDIT_CARD" ? "card" : "invoice";
+  if (remoteMethod !== (local.paymentMethod === "card" ? "card" : "invoice")) return { ok: false, reason: "payment_method_mismatch" };
+
+  const chargeCents = cents(sub.value);
+  const openDays = payments
+    .filter((p) => OPEN_FOR_TARGET.has(p.status ?? ""))
+    .map((p) => day(p.dueDate))
+    .filter((d): d is string => d !== null)
+    .sort();
+  const targetDay = openDays[0] ?? day(sub.nextDueDate);
+  const targetMs = targetDay !== null ? dayToMs(targetDay) : undefined;
+  if (chargeCents === null || chargeCents <= 0 || targetDay === null || targetMs === undefined) return { ok: false, reason: "no_target" };
+  if (billingDayNotBefore(targetMs, now) !== targetDay) return { ok: false, reason: "target_in_past" };
+
+  // Paga no Asaas com vencimento no alvo ou depois, ou no fim local ou depois: o webhook ainda vai mexer no
+  // período (ou perdeu o evento). Mexer agora faria o pagamento parecer "de ciclo anterior" e sumir o recibo.
+  const localEndDay = local.currentPeriodEnd !== undefined ? billingDayOf(local.currentPeriodEnd) : null;
+  const floor = localEndDay !== null && localEndDay < targetDay ? localEndDay : targetDay;
+  if (payments.some((p) => PAID.has(p.status ?? "") && (day(p.dueDate) ?? "") >= floor)) return { ok: false, reason: "paid_unprocessed" };
+
+  const before: ResyncMirror = { chargeCents: local.chargeCents ?? null, currentPeriodEnd: local.currentPeriodEnd ?? null };
+  const after = { chargeCents, currentPeriodEnd: targetMs };
+  return {
+    ok: true,
+    before,
+    after,
+    wouldChange: before.chargeCents !== after.chargeCents || before.currentPeriodEnd !== after.currentPeriodEnd,
+  };
 }
