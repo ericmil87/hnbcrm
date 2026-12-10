@@ -4963,6 +4963,15 @@ const applicationTables = {
     // Marcado SOZINHO pela IA (`ai.book: "auto"`: nasceu `scheduled` pela política, sem aprovação humana). Carimbo de
     // nascimento, nunca muda; é o que o teto diário da IA conta (`ai.maxAiBookingsPerOrgPerDay`). Ausente = não.
     aiAutoBooked: v.optional(v.boolean()),
+    // B3: mudança feita pelas tools da IA NA CONVERSA (ator `ai`), gravada pela porta: `rescheduled` (no novo da troca),
+    // `proposed` (pedido de troca), `cancelled` (cancelamento/desistência confirmados pelo cliente). É o ÚNICO lastro do guard
+    // para "remarquei/cancelei" (a equipe registrar "o cliente cancelou" também grava `cancelledByClass: client`) e o que o teto
+    // diário de mudanças por contato conta. Ausente = não foi a IA.
+    aiChange: v.optional(v.object({
+      kind: v.union(v.literal("rescheduled"), v.literal("proposed"), v.literal("cancelled")),
+      conversationId: v.id("conversations"),
+      at: v.number(),
+    })),
     statusChangedAt: v.number(),
     createdAt: v.number(), updatedAt: v.number(),
   })

@@ -143,10 +143,15 @@ export async function notifyAiBooked(
   }
 ): Promise<number> {
   const a = args.appointment;
+  const kind = args.change?.kind;
   const pros = await professionalsOf(ctx, a);
   const editors = await agendaEditors(ctx, a.organizationId);
-  const recipients = [...pros, ...editors.filter((m) => !pros.some((p) => p._id === m._id))].slice(0, MAX_RECIPIENTS);
-  const kind = args.change?.kind;
+  // Troca feita e cancelamento de horário MARCADO: o profissional do horário (antigo e novo) já recebe o aviso da porta
+  // (`appointment_changed_by_other`, `schedProfessionalNotify`); aqui vai só para quem edita a agenda, sem repetir para ele.
+  // Desistência de PEDIDO (pendente) a porta não avisa ao profissional: este aviso continua indo para ele.
+  const skipPros = kind === "rescheduled" || kind === "cancelled";
+  const skip = skipPros ? [...pros, ...(args.change?.from ? await professionalsOf(ctx, args.change.from) : [])] : [];
+  const recipients = (skipPros ? editors.filter((m) => !skip.some((p) => p._id === m._id)) : [...pros, ...editors.filter((m) => !pros.some((p) => p._id === m._id))]).slice(0, MAX_RECIPIENTS);
   const copy = notificationCopy({
     type: "appointment_ai_booked",
     label: partyLabel(a, args.tz, args.partySize),

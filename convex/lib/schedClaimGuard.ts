@@ -68,6 +68,11 @@ export type ClaimState = {
    * "Cancelei pra você!", fala dela).
    */
   changes?: { rescheduled?: Array<{ from: KnownTime; to: KnownTime }>; thisTurn?: { cancelled?: boolean; rescheduled?: boolean } };
+  /**
+   * B3: as tools de remarcar/cancelar estão LIGADAS nesta run (`ai.changeToolsEnabled`). Todo AFROUXAMENTO do guard que veio com elas
+   * ("pedi a troca" como frase de pedido) só vale com isto; desligado = o guard de antes (o APERTO `BARE_CHANGE` vale para todos).
+   */
+  changeTools?: boolean;
   /** Nomes (qualquer forma) dos profissionais e salas ATIVOS da org: citar um com um horário só vale se a oferta o nomeou. */
   resourceNames?: string[];
   /**
@@ -207,7 +212,9 @@ const SCHEDULE_NOUN = /\b(?:horario|horarios|consulta|consultas|sessao|sessoes|a
 /** "os horários marcados no site podem estar desatualizados": o plural genérico não é afirmação sobre ESTE cliente. */
 const GENERIC_PLURAL = /\b(?:horarios|agendamentos|consultas|sessoes|atendimentos|vagas)\s+(?:ja\s+)?(?:marcad|agendad|reservad|confirmad)/;
 /** Pedido AGUARDANDO a equipe: o que a frase pode dizer. */
-const PENDING_OK = /\b(?:registrad[oa]s?|registrei|registramos|pedi|pedimos|aguard\w+|pendente|pedido|solicit\w+|sera confirmad\w*|a equipe (?:vai|ira|ainda vai|confirma|confirmara|ira confirmar)|equipe confirm(?:a|ar|ara))\b/;
+const PENDING_OK = /\b(?:registrad[oa]s?|registrei|registramos|aguard\w+|pendente|pedido|solicit\w+|sera confirmad\w*|a equipe (?:vai|ira|ainda vai|confirma|confirmara|ira confirmar)|equipe confirm(?:a|ar|ara))\b/;
+/** B3 (só com as tools de mudança ligadas): "Pedi a troca para quinta e a equipe confirma" também é frase de pedido aguardando a equipe. */
+const PENDING_OK_CHANGE = /\b(?:pedi|pedimos)\b/;
 const PENDING_QUALIFIER = /\b(?:aguard\w*|pendente|pedido|solicit\w*|equipe)\b/;
 /** Oferta ou pergunta: o que a frase pode dizer sobre um horário só OFERTADO. */
 const POSSESSIVE_SLOT = /\b(?:seu|sua)\s+(?:horario|consulta|sessao|vaga|aula|atendimento|avaliacao)\s+(?:e|eh|ficou|fica|sera)\b/;
@@ -661,7 +668,7 @@ export function detectUnbackedBookingClaim(text: string, st: ClaimState): ClaimV
       if (!allowed) return { kind: "claim_without_booking", evidence };
     }
     if (own.includes("pendente")) {
-      const allowed = s.question || PENDING_OK.test(s.n) || OFFER_HEDGE.test(s.n) || isBareTimeSentence(s.n) || handoffTalk;
+      const allowed = s.question || PENDING_OK.test(s.n) || (st.changeTools === true && PENDING_OK_CHANGE.test(s.n)) || OFFER_HEDGE.test(s.n) || isBareTimeSentence(s.n) || handoffTalk;
       if (!allowed) return { kind: "confirmed_but_pending", evidence };
     }
   }
@@ -742,13 +749,16 @@ function changeVerbIn(n: string): boolean {
 }
 
 /** Instrução da nova tentativa quando a rodada foi descartada por `kind` (o texto nunca vai ao cliente). */
-export function claimNudge(kind: ClaimViolation["kind"]): string {
+export function claimNudge(kind: ClaimViolation["kind"], opts: { changeTools?: boolean } = {}): string {
   switch (kind) {
     case "claim_without_booking":
       return "Sua resposta anterior foi DESCARTADA: ela afirmava um horário marcado, confirmado, reservado ou registrado, mas nada foi registrado para esse horário. Se o cliente já escolheu um horário que você ofereceu, use bookOfferedTime (sozinha, numa rodada própria); senão ofereça horários com findAvailableTimes, ou repita o horário e PERGUNTE se pode registrar. Não afirme marcação sem o resultado da ferramenta.";
     case "confirmed_but_pending":
       return 'Sua resposta anterior foi DESCARTADA: ela dizia "confirmado/marcado/garantido/aprovado", mas o horário só foi REGISTRADO e aguarda a confirmação da equipe. Use a frase canônica do resultado da ferramenta: pedido registrado, aguardando a confirmação da equipe.';
     case "reschedule_claim":
+      if (!opts.changeTools) {
+        return "Sua resposta anterior foi DESCARTADA: ela afirmava que um horário foi REMARCADO, trocado ou CANCELADO, e você não faz isso. Se o cliente quer remarcar ou cancelar, diga que a equipe cuida e use requestHandoff; não afirme mudança nenhuma.";
+      }
       return "Sua resposta anterior foi DESCARTADA: ela afirmava que um horário foi REMARCADO, trocado ou CANCELADO, mas nada disso foi feito para esse horário. Só diga que remarcou ou cancelou com o resultado da ferramenta (e use a frase dele); pedido de troca aguardando a equipe NÃO é remarcado. Se o cliente quer remarcar ou cancelar e você não tem a ferramenta, diga que a equipe cuida e use requestHandoff.";
     case "time_not_offered":
       return "Sua resposta anterior foi DESCARTADA: ela citava um dia e hora que o sistema não devolveu. Cite somente os horários retornados por findAvailableTimes (ou listados em ofertas_vigentes / horarios_do_cliente), ou consulte de novo.";

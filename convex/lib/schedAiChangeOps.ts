@@ -11,8 +11,13 @@
  *  - mesmo serviço, mesma variação e o MESMO profissional (pessoas do plano fixadas, `allowResourceFallback: false`): nunca troca de
  *    profissional em silêncio;
  *  - cancelar tem DUAS fases: `requestCancel` grava a intenção (`pendingCancel`, código `c{n}`, 30 min) e devolve a pergunta;
- *    `confirmCancel` só vale se a pergunta SAIU (`shownAt`, marcada no commit da mensagem que cita o horário) e o cliente respondeu
- *    DEPOIS (`lastInboundAt > shownAt`). A IA decide se a resposta foi "sim" (como a escolha da oferta); o servidor prova a ordem;
+ *    `confirmCancel` só vale se a mensagem que SAIU foi a pergunta de confirmação (`shownAt`, marcada no commit só quando o texto é a
+ *    pergunta com o horário, `isCancelConfirmQuestion`) e o cliente respondeu DEPOIS, sem outra mensagem da equipe/IA no meio (janela
+ *    de UM tiro: qualquer outra saída apaga a intenção). O modelo decide se a resposta foi "sim"; o servidor prova a ordem e, por léxico
+ *    (`cancelConfirmAnswer`), recusa negativa ou dúvida nas mensagens do cliente depois da pergunta;
+ *  - conversa que a IA não pode atender agora (pausada, repasse aberto, lead de humano, opt-out, atendente desligado, suspeita de robô) não
+ *    muda nada (`changeHold`, subconjunto de `evaluateEligibility`, conferido no ato: ação destrutiva, fail-closed);
+ *  - teto de `AI_CHANGES_PER_CONTACT_PER_DAY` mudanças da IA por contato por dia local (`aiChangesToday`, carimbo `aiChange` da porta);
  *  - o que pode e o que não pode é UMA regra (`changeAbilityOf`), a mesma do envelope; aqui é reconferida no ato, com o documento;
  *  - toda escrita de agendamento pela porta (`rescheduleAppointmentCore`, `bookAppointmentCore` com `rescheduleOfId`,
  *    `cancelAppointmentCore`); estado da conversa só por `schedAiState`; nenhum `catch` em volta da porta.
@@ -43,6 +48,7 @@ import {
   parseConfirmCancelArgs,
   parseFindRescheduleArgs,
   parseRefArg,
+  AI_CHANGES_PER_CONTACT_PER_DAY,
   rescheduledResult,
   rescheduleSlotsHeader,
   type ToolText,
@@ -51,6 +57,7 @@ import {
 } from "./schedAttendantTools";
 import {
   accessError,
+  aiChangesToday,
   changeFactsOf,
   chargeFindCall,
   loadContactAgenda,
@@ -64,7 +71,8 @@ import {
 } from "./schedAiOps";
 import { loadConversationState, offersStateOf, pendingCancelOf, saveConversationState } from "./schedAiState";
 import { notifyAiBooked } from "./schedApprovalNotify";
-import { type AppointmentDoc, bookAppointmentCore, cancelAppointmentCore, rescheduleAppointmentCore } from "./schedBookingOps";
+import { type AppointmentDoc, bookAppointmentCore, cancelAppointmentCore, isExpiredProposalRow, rescheduleAppointmentCore } from "./schedBookingOps";
+import { cancelConfirmAnswer } from "./schedIntent";
 import { OFFER_TTL_MS } from "./schedConstants";
 import { consumeOffer, invalidateOffers, issueOffers, type OfferPick, resolveOffer } from "./schedOffers";
 import { resolveDateRef } from "./schedRelativeDates";
@@ -74,12 +82,36 @@ type Access = Extract<SchedAiAccess, { ok: true }>;
 type ToolArgs = { organizationId: Id<"organizations">; agentMemberId: Id<"teamMembers">; conversationId: Id<"conversations">; argsJson: string; agentRunId?: string };
 
 const ACTIVE = ["pending_approval", "scheduled", "confirmed"] as const;
-const isActive = (a: AppointmentDoc) => (ACTIVE as readonly string[]).includes(a.status);
+/** Ativo para a IA: pedido vencido pelo prazo (`proposal_expired`) já soltou a vaga e não é mais um pedido vivo. */
+const isActive = (a: AppointmentDoc) => (ACTIVE as readonly string[]).includes(a.status) && !isExpiredProposalRow(a);
 
 const UNAVAILABLE = toolError(
   "ferramenta_indisponivel",
   "Mudar horário pela conversa não está disponível aqui. Diga que a equipe cuida disso e chame requestHandoff."
 );
+
+const ON_HOLD = toolError(
+  "ferramenta_indisponivel",
+  "A equipe está cuidando desta conversa agora (ou a IA não pode atender este contato): NÃO mude nenhum horário. Diga que a equipe responde por aqui."
+);
+
+/**
+ * Elegibilidade do atendente reconferida NO ATO (subconjunto de `evaluateEligibility` em `attendant.ts`, que este arquivo não importa):
+ * a run pode ter começado antes de a equipe pausar a IA, assumir o lead, abrir um repasse ou o contato pedir opt-out. Mudar horário é
+ * destrutivo: qualquer uma dessas recusa, sem tocar a porta. `null` = pode.
+ */
+function changeHold(access: Access, now: number): string | null {
+  const conversation = access.conversation!;
+  const lead = access.lead;
+  if (access.org.settings.aiConfig?.attendantEnabled === false) return "atendente_desativado";
+  if (access.agent.agentProfile?.kind !== "attendant") return "sem_atendente";
+  if (conversation.aiPausedUntil !== undefined && conversation.aiPausedUntil > now) return "ia_pausada";
+  if (lead?.handoffState && lead.handoffState.status !== "completed") return "handoff_pendente";
+  if (conversation.botSuspicion && conversation.botSuspicion.clearedAt === undefined) return "suspeita_de_bot";
+  if (lead?.assignedTo !== undefined && lead.assignedTo !== access.agent._id) return "lead_de_humano";
+  if (access.contact?.aiOptOut === true) return "opt_out";
+  return null;
+}
 
 /** Ator da porta: a IA desta conversa (a porta confere que o agendamento é do contato da conversa). */
 const aiActor = (access: Access, conversationId: Id<"conversations">) => ({ type: "ai" as const, member: access.agent, conversationId });
@@ -100,10 +132,11 @@ async function serviceDocOf(ctx: MutationCtx, access: Access, row: AppointmentDo
   return doc && doc.organizationId === access.org._id ? doc : null;
 }
 
-/** Fatos e veredito de UM agendamento (lido agora), com a lista de ativos do contato para "há pedido de troca dele". */
+/** Fatos e veredito de UM agendamento (lido agora), com a lista de ativos do contato para "há pedido de troca dele" e o teto do dia. */
 async function abilityOf(ctx: MutationCtx, access: Access, row: AppointmentDoc, activeRows: readonly AppointmentDoc[], now: number) {
   const serviceDoc = await serviceDocOf(ctx, access, row);
-  const facts = changeFactsOf(row, { services: access.services, serviceDoc, activeRows });
+  const limitReached = (await aiChangesToday(ctx, { organizationId: access.org._id, contactId: access.contact!._id, now, tz: access.tz })) >= AI_CHANGES_PER_CONTACT_PER_DAY;
+  const facts = changeFactsOf(row, { services: access.services, serviceDoc, activeRows, leadId: access.lead?._id ?? null, limitReached });
   // Variação que o serviço já não tem: a busca não acha o plano; é com a equipe.
   if (row.variantKey !== undefined && !serviceDoc?.variants?.some((v) => v.key === row.variantKey)) facts.serviceBlocked = true;
   return changeAbilityOf(facts, access.changePolicy!, now);
@@ -161,6 +194,7 @@ export async function findRescheduleTimesCore(ctx: MutationCtx, args: ToolArgs):
   if (!access.ok) return accessError(access.reason);
   const policy = access.changePolicy;
   if (!policy) return outcome(UNAVAILABLE);
+  if (changeHold(access, now)) return outcome(ON_HOLD);
   if (policy.reschedule === "off") return await blocked(ctx, access, args.conversationId, "remarcar", "politica");
 
   const capped = await chargeFindCall(ctx, access, args, now);
@@ -254,6 +288,7 @@ export async function rescheduleToOfferedTimeCore(ctx: MutationCtx, args: ToolAr
   if (!access.ok) return accessError(access.reason);
   const policy = access.changePolicy;
   if (!policy) return outcome(UNAVAILABLE);
+  if (changeHold(access, now)) return outcome(ON_HOLD);
   if (policy.reschedule === "off") return await blocked(ctx, access, args.conversationId, "remarcar", "politica");
   const conversation = access.conversation!;
   const contact = access.contact!;
@@ -361,7 +396,13 @@ export async function rescheduleToOfferedTimeCore(ctx: MutationCtx, args: ToolAr
 
   const codes = new Set(result.violations.map((x) => x.code as string));
   if (codes.has("AI_DAILY_LIMIT")) {
-    const handoff = await openHandoff(ctx, access, args.conversationId, "Limite diário de marcações da IA", "A IA atingiu o limite diário de marcações e não pôde pedir a troca de horário. A equipe precisa conferir.");
+    const handoff = await openHandoff(
+      ctx,
+      access,
+      args.conversationId,
+      "Cliente quer remarcar um horário (limite diário de marcações da IA para este cliente)",
+      "A IA atingiu o limite diário de marcações para este cliente e não pôde pedir a troca de horário. A equipe precisa conferir."
+    );
     return outcome(changeBlockedResult("remarcar", "politica", { handoff, label: fromLabel }), { handoff });
   }
   if ([...codes].some((c) => TAKEN_CODES.has(c))) {
@@ -408,12 +449,15 @@ export async function requestCancelCore(ctx: MutationCtx, args: ToolArgs): Promi
   const access = await loadSchedAiAccess(ctx, { ...args, need: "consult" });
   if (!access.ok) return accessError(access.reason);
   if (!access.changePolicy) return outcome(UNAVAILABLE);
+  if (changeHold(access, now)) return outcome(ON_HOLD);
 
   const resolved = await resolveTarget(ctx, access, parseRequestCancelArgs(args.argsJson), now);
   if (!resolved.ok) return outcome(resolved.result);
   const { row, label, originalLabel, ability } = resolved.target;
   if (!ability.cancel.ok) return await blocked(ctx, access, args.conversationId, "cancelar", ability.cancel.why, { label, ...(ability.cancel.noticeHours !== undefined ? { noticeHours: ability.cancel.noticeHours } : {}) });
   const kind = ability.cancel.kind ?? "cancel";
+  // Grupo PENDENTE: desistir retira o pedido de todos (a porta cancela os irmãos junto). A pergunta diz quantas pessoas.
+  const people = kind === "withdraw" && row.partyKey ? await partySizeOf(ctx, row) : 1;
 
   const state = await loadConversationState(ctx, args.conversationId);
   const seq = (state?.cancelSeq ?? 0) + 1;
@@ -426,7 +470,44 @@ export async function requestCancelCore(ctx: MutationCtx, args: ToolArgs): Promi
     patch: { pendingCancel: { appointmentId: row._id, at: now, code, kind, startTime: row.startTime, expiresAt: now + OFFER_TTL_MS }, cancelSeq: seq },
     now,
   });
-  return outcome(cancelQuestionResult({ code, kind, label, ...(originalLabel ? { originalLabel } : {}) }), { codes: [code] });
+  return outcome(cancelQuestionResult({ code, kind, label, ...(originalLabel ? { originalLabel } : {}), ...(people > 1 ? { people } : {}) }), { codes: [code] });
+}
+
+/** Pessoas do grupo pendente (a linha + os irmãos pendentes do mesmo instante; mesma leitura de `pendingPartySiblings` na porta). */
+async function partySizeOf(ctx: MutationCtx, row: AppointmentDoc): Promise<number> {
+  const rows = await ctx.db
+    .query("schedAppointments")
+    .withIndex("by_organization_and_status_and_start", (q) => q.eq("organizationId", row.organizationId).eq("status", "pending_approval").eq("startTime", row.startTime))
+    .take(300);
+  return Math.max(1, rows.filter((x) => x.partyKey === row.partyKey).length);
+}
+
+const ANSWER_ERROR = {
+  nao: toolError(
+    "cliente_nao_confirmou",
+    "A resposta do cliente à pergunta NÃO foi um sim (ele disse não ou quer manter): nada foi cancelado e a confirmação foi encerrada. Diga que o horário continua valendo. NÃO diga que cancelou."
+  ),
+  vago: toolError(
+    "confirmacao_nao_clara",
+    "A resposta do cliente não foi um sim claro à pergunta de confirmação: nada foi cancelado e a confirmação foi encerrada. Se ele ainda parece querer cancelar, chame requestCancel e pergunte de novo, de forma direta (sim ou não). NÃO diga que cancelou."
+  ),
+} as const;
+
+/**
+ * Janela de UM tiro (revisão do PR #231): as mensagens DEPOIS da pergunta (`shownAt`, o instante do commit dela). Mensagem enviada ao
+ * cliente depois dela (IA ou equipe) = a janela fechou; senão, o texto do cliente, junto, para o léxico de sim/não. Até 40 mensagens.
+ */
+async function answerSincePrompt(ctx: MutationCtx, conversationId: Id<"conversations">, shownAt: number): Promise<{ closed: boolean; text: string }> {
+  const rows = await ctx.db
+    .query("messages")
+    .withIndex("by_conversation_and_created", (q) => q.eq("conversationId", conversationId).gt("createdAt", shownAt))
+    .take(40);
+  if (rows.some((m) => m.direction === "outbound" && !m.isInternal)) return { closed: true, text: "" };
+  const text = rows
+    .filter((m) => m.direction === "inbound")
+    .map((m) => m.transcriptText ?? m.content)
+    .join("\n");
+  return { closed: false, text };
 }
 
 export async function confirmCancelCore(ctx: MutationCtx, args: ToolArgs): Promise<SchedToolOutcome> {
@@ -434,6 +515,7 @@ export async function confirmCancelCore(ctx: MutationCtx, args: ToolArgs): Promi
   const access = await loadSchedAiAccess(ctx, { ...args, need: "consult" });
   if (!access.ok) return accessError(access.reason);
   if (!access.changePolicy) return outcome(UNAVAILABLE);
+  if (changeHold(access, now)) return outcome(ON_HOLD);
   const conversation = access.conversation!;
   const contact = access.contact!;
 
@@ -455,7 +537,7 @@ export async function confirmCancelCore(ctx: MutationCtx, args: ToolArgs): Promi
   const changeKind = intent.kind === "cancel" ? ("cancelled" as const) : ("withdrawn" as const);
 
   // Retry do mesmo ato (o commit da resposta abortou): o cancelamento já feito por esta confirmação devolve o MESMO resultado.
-  if (target.status === "cancelled" && target.cancelledByClass === "client" && (target.cancelledAt ?? 0) >= intent.at) {
+  if (target.status === "cancelled" && target.aiChange?.kind === "cancelled" && target.aiChange.conversationId === args.conversationId && (target.cancelledAt ?? 0) >= intent.at) {
     return outcome(cancelledResult({ kind: intent.kind, label, ...(originalLabel ? { originalLabel } : {}), duplicate: true }), { change: { kind: changeKind, from: target.startTime } });
   }
   if (now >= intent.expiresAt) {
@@ -468,6 +550,31 @@ export async function confirmCancelCore(ctx: MutationCtx, args: ToolArgs): Promi
       toolError(
         "aguarde_resposta_do_cliente",
         "O cliente ainda não respondeu à pergunta de confirmação. Pergunte (com o dia e a hora), espere a resposta e só então, em outra rodada, use confirmCancel. NÃO diga que cancelou."
+      )
+    );
+  }
+  const answer = await answerSincePrompt(ctx, args.conversationId, intent.shownAt);
+  if (answer.closed) {
+    await saveConversationState(ctx, { organizationId: args.organizationId, conversationId: args.conversationId, existing: state, patch: { clearPendingCancel: true }, now });
+    return outcome(
+      toolError(
+        "confirmacao_encerrada",
+        "Depois da pergunta de confirmação já saiu outra mensagem: a resposta do cliente agora não é mais a essa pergunta e nada foi cancelado. Se ele quer cancelar, chame requestCancel e pergunte de novo. NÃO diga que cancelou."
+      )
+    );
+  }
+  const verdict = cancelConfirmAnswer(answer.text);
+  if (verdict !== "sim") {
+    await saveConversationState(ctx, { organizationId: args.organizationId, conversationId: args.conversationId, existing: state, patch: { clearPendingCancel: true }, now });
+    return outcome(ANSWER_ERROR[verdict]);
+  }
+  if (isExpiredProposalRow(target)) {
+    // Pedido que venceu pelo prazo sem resposta da equipe: já não segura vaga nem é pedido vivo. Desistir dele = nada a fazer.
+    await saveConversationState(ctx, { organizationId: args.organizationId, conversationId: args.conversationId, existing: state, patch: { clearPendingCancel: true }, now });
+    return outcome(
+      toolError(
+        "pedido_vencido",
+        `O pedido de ${label} já tinha vencido sem resposta da equipe: não está mais valendo e não há nada a retirar. Diga isso ao cliente e, se ele quiser, ofereça consultar outro horário. NÃO diga que cancelou nem que retirou.`
       )
     );
   }
@@ -484,6 +591,7 @@ export async function confirmCancelCore(ctx: MutationCtx, args: ToolArgs): Promi
     return await blocked(ctx, access, args.conversationId, "cancelar", ability.cancel.why, { label, ...(ability.cancel.noticeHours !== undefined ? { noticeHours: ability.cancel.noticeHours } : {}) });
   }
 
+  const people = intent.kind === "withdraw" && target.partyKey ? await partySizeOf(ctx, target) : 1;
   // `client`: quem decidiu foi o cliente (a IA só executou, depois da confirmação dele); a porta avalia a política de cancelamento do serviço.
   await cancelAppointmentCore(ctx, {
     appointment: target,
@@ -494,6 +602,8 @@ export async function confirmCancelCore(ctx: MutationCtx, args: ToolArgs): Promi
   });
   const after = (await ctx.db.get(target._id)) ?? target;
   await notifyAiBooked(ctx, { appointment: after, tz: access.tz, change: { kind: changeKind } });
-  // A intenção FICA gravada (retry idempotente acima); a próxima `requestCancel` a substitui.
-  return outcome(cancelledResult({ kind: intent.kind, label, ...(originalLabel ? { originalLabel } : {}), duplicate: false }), { change: { kind: changeKind, from: target.startTime } });
+  // A intenção FICA gravada até a resposta sair (retry idempotente acima); a mensagem seguinte da IA a apaga (janela de um tiro).
+  return outcome(cancelledResult({ kind: intent.kind, label, ...(originalLabel ? { originalLabel } : {}), duplicate: false, ...(people > 1 ? { people } : {}) }), {
+    change: { kind: changeKind, from: target.startTime },
+  });
 }

@@ -12,7 +12,7 @@ import {
   toolTextValidator,
 } from "./lib/schedAiOps";
 import { confirmCancelCore, findRescheduleTimesCore, requestCancelCore, rescheduleToOfferedTimeCore } from "./lib/schedAiChangeOps";
-import { markGroupAsked } from "./lib/schedAiState";
+import { endPendingCancelWindow, markGroupAsked } from "./lib/schedAiState";
 import { parseFindArgs } from "./lib/schedAttendantTools";
 
 /**
@@ -98,6 +98,16 @@ export const internalConfirmCancel = internalMutation({
   args: changeToolArgs,
   returns: schedToolOutcomeValidator,
   handler: async (ctx, args) => confirmCancelCore(ctx, args),
+});
+
+/**
+ * B3: o turno que podia confirmar o cancelamento terminou SEM mensagem ao cliente e sem `confirmCancel` (silencioso, suspeita de robô, commit
+ * recusado): fecha a janela de UM tiro da confirmação com este código. A escrita mora em `lib/schedAiState.ts`.
+ */
+export const internalEndPendingCancelWindow = internalMutation({
+  args: { organizationId: v.id("organizations"), conversationId: v.id("conversations"), code: v.string() },
+  returns: v.boolean(),
+  handler: async (ctx, args) => endPendingCancelWindow(ctx, { ...args, now: Date.now() }),
 });
 
 /**

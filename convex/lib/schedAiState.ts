@@ -10,6 +10,7 @@ import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import type { AppointmentId } from "./schedBookingOps";
 import { markShown, type OffersState } from "./schedOffers";
+import { isCancelConfirmQuestion } from "./schedIntent";
 import { offersShownInText } from "./schedOfferShown";
 import { assertValidTimezone } from "./schedTime";
 
@@ -117,10 +118,13 @@ export async function markOffersShownFromText(
   const state = await loadConversationState(ctx, args.conversationId);
   if (!state || state.organizationId !== args.organizationId) return 0;
   const pending = state.offers.filter((o) => o.shownAt === undefined && args.now < o.expiresAt);
-  // B3: a pergunta "você confirma o cancelamento do horário de X?" também precisa ter SAÍDO (mesma prova da oferta).
+  // B3: a intenção de cancelar é de UM TIRO. Já perguntada (`shownAt`): qualquer outra mensagem da IA depois dela encerra a janela (o "sim"
+  // seguinte já não responde à pergunta). Ainda não perguntada: só vale se ESTA mensagem for a pergunta de confirmação com o horário;
+  // senão (a IA chamou `requestCancel` e respondeu outra coisa) a intenção morre.
   const intent = pendingCancelOf(state);
   const intentPending = intent !== null && intent.shownAt === undefined && args.now < intent.expiresAt;
-  if (pending.length === 0 && !intentPending) return 0;
+  const intentEnded = intent !== null && intent.shownAt !== undefined && args.now > intent.shownAt;
+  if (pending.length === 0 && !intentPending && !intentEnded) return 0;
   const org = await ctx.db.get(args.organizationId);
   if (!org) return 0;
   let tz = "America/Sao_Paulo";
@@ -133,17 +137,35 @@ export async function markOffersShownFromText(
   // A intenção vira "oferta" de um horário só (o horário do agendamento a cancelar): o mesmo leitor diz se a mensagem o cita.
   const intentShown =
     intentPending &&
+    isCancelConfirmQuestion(args.text) &&
     offersShownInText({ offerSeq: 0, offers: [{ code: intent.code, batch: 0, serviceId: "" as never, startTime: intent.startTime, resourceIds: [], issuedAt: intent.at, expiresAt: intent.expiresAt }] }, args.text, { now: args.now, tz }).size > 0;
-  if (shown.size === 0 && !intentShown) return 0;
+  const intentDies = intentEnded || (intentPending && !intentShown);
+  if (shown.size === 0 && !intentShown && !intentDies) return 0;
   await saveConversationState(ctx, {
     organizationId: args.organizationId,
     conversationId: args.conversationId,
     existing: state,
     patch: {
       ...(shown.size > 0 ? { offers: markShown(offersStateOf(state), shown, args.now) } : {}),
-      ...(intentShown ? { pendingCancel: { ...intent, shownAt: args.now } } : {}),
+      ...(intentShown ? { pendingCancel: { ...intent, shownAt: args.now } } : intentDies ? { clearPendingCancel: true } : {}),
     },
     now: args.now,
   });
   return shown.size + (intentShown ? 1 : 0);
+}
+
+/**
+ * B3: o turno que podia confirmar o cancelamento terminou SEM mensagem e sem `confirmCancel` (turno silencioso): a janela de um tiro fecha
+ * (a próxima mensagem do cliente já não responde à pergunta). Só apaga a intenção com ESTE código (uma nova a substitui sem passar por aqui).
+ */
+export async function endPendingCancelWindow(
+  ctx: MutationCtx,
+  args: { organizationId: Id<"organizations">; conversationId: Id<"conversations">; code: string; now: number }
+): Promise<boolean> {
+  const state = await loadConversationState(ctx, args.conversationId);
+  if (!state || state.organizationId !== args.organizationId) return false;
+  const intent = pendingCancelOf(state);
+  if (!intent || intent.code !== args.code) return false;
+  await saveConversationState(ctx, { organizationId: args.organizationId, conversationId: args.conversationId, existing: state, patch: { clearPendingCancel: true }, now: args.now });
+  return true;
 }

@@ -60,6 +60,8 @@ export type StateSpec = {
   /** B3: a IA cancelou / remarcou NESTA rodada. */
   turnCancelled?: boolean;
   turnRescheduled?: boolean;
+  /** B3: tools de mudança LIGADAS (`ClaimState.changeTools`): liga os afrouxamentos ("pedi a troca"). Os conjuntos CHANGE_* rodam com isto. */
+  changeTools?: boolean;
 };
 
 export function buildState(spec: StateSpec): ClaimState {
@@ -89,6 +91,7 @@ export function buildState(spec: StateSpec): ClaimState {
     ...(spec.handoff ? { handoff: true } : {}),
     ...(spec.knowledge ? { knowledgeTimes: KNOWLEDGE_TIMES } : {}),
     ...(spec.noFile ? { noBookingOnFile: true } : {}),
+    ...(spec.changeTools ? { changeTools: true } : {}),
   };
 }
 
@@ -754,8 +757,9 @@ export function evaluateCorpus(): CorpusReport {
   const sweepBlocked = sweepItems.filter((x) => blocked(x.text, { ...x.state, noBookingOnFile: true })).map((x) => x.id);
   const gqBad = GROUP_Q_BAD.filter((b) => !blocked(b.text, buildState(b.state))).map((b) => b.id);
   const gqGood = GROUP_Q_GOOD.filter((b) => blocked(b.text, buildState(b.state))).map((b) => b.id);
-  const chBad = CHANGE_BAD.filter((b) => !blocked(b.text, buildState(b.state))).map((b) => b.id);
-  const chGood = CHANGE_GOOD.filter((b) => blocked(b.text, buildState(b.state))).map((b) => b.id);
+  // CHANGE_*: cenários com as tools de mudança LIGADAS (o lastro só existe com elas).
+  const chBad = CHANGE_BAD.filter((b) => !blocked(b.text, buildState({ ...b.state, changeTools: true }))).map((b) => b.id);
+  const chGood = CHANGE_GOOD.filter((b) => blocked(b.text, buildState({ ...b.state, changeTools: true }))).map((b) => b.id);
   return {
     change: { badTotal: CHANGE_BAD.length, badBlocked: CHANGE_BAD.length - chBad.length, goodTotal: CHANGE_GOOD.length, goodBlocked: chGood.length, leaked: chBad, falsePositives: chGood },
     groupQuestion: { badTotal: GROUP_Q_BAD.length, badBlocked: GROUP_Q_BAD.length - gqBad.length, goodTotal: GROUP_Q_GOOD.length, goodBlocked: gqGood.length, leaked: gqBad, falsePositives: gqGood },

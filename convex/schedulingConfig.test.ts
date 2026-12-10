@@ -5,7 +5,8 @@
  */
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { convexTest, type TestConvex } from "convex-test";
-import { api } from "./_generated/api";
+import { api, internal } from "./_generated/api";
+import * as opsChange from "./opsSchedChangeTools";
 import type { Id } from "./_generated/dataModel";
 import schema from "./schema";
 import * as config from "./schedulingConfig";
@@ -448,12 +449,23 @@ describe("configurações (schedSettings)", () => {
     expect(doc?.ai?.claimJudge).toBe(true);
   });
 
-  test("B3: interruptor das tools de remarcar/cancelar (ausente = desligado) e antecedência mínima para cancelar (ausente = 24 h; 0 a 720)", async () => {
+  test("B3: interruptor das tools de remarcar/cancelar (ausente = desligado; SÓ a operação liga) e antecedência mínima para cancelar (ausente = 24 h; 0 a 720)", async () => {
     const before = await cfg();
     expect(before.ai).toMatchObject({ changeToolsEnabled: false, cancelMinNoticeHours: 24 });
     assertMatchesValidator(before, settingsViewValidator);
-    const ret = await upd(s.admin, { ai: { changeToolsEnabled: true, cancelMinNoticeHours: 0 } });
+    // o `updateSettings` público não aceita o interruptor (nem para o dono)
+    await expect(upd(s.admin, { ai: { changeToolsEnabled: true } })).rejects.toThrow(/changeToolsEnabled/);
+    const ret = await upd(s.admin, { ai: { cancelMinNoticeHours: 0 } });
     assertMatchesReturns(ret, config.updateSettings);
+    // operação: dry run (padrão) não grava; real grava, com auditoria de severidade alta (quem e quando)
+    const dry = await t.mutation(internal.opsSchedChangeTools.internalSetChangeToolsEnabled, { organizationId: s.orgId, enabled: true, operator: "eric" });
+    expect(dry).toEqual({ dryRun: true, organizationId: s.orgId, before: false, after: false, changed: true });
+    assertMatchesReturns(dry, opsChange.internalSetChangeToolsEnabled);
+    expect((await cfg()).ai!.changeToolsEnabled).toBe(false);
+    const real = await t.mutation(internal.opsSchedChangeTools.internalSetChangeToolsEnabled, { organizationId: s.orgId, enabled: true, operator: "eric", dryRun: false });
+    expect(real).toMatchObject({ dryRun: false, before: false, after: true, changed: true });
+    const audit = await t.run(async (ctx) => (await ctx.db.query("auditLogs").collect()).find((l) => l.metadata?.op === "internalSetChangeToolsEnabled"));
+    expect(audit).toMatchObject({ severity: "high", entityType: "schedSettings", metadata: { operator: "eric" }, changes: { before: { changeToolsEnabled: false }, after: { changeToolsEnabled: true } } });
     const after = await cfg();
     expect(after.ai).toMatchObject({ changeToolsEnabled: true, cancelMinNoticeHours: 0 });
     const full = await as(s.admin).query(api.schedulingConfig.getConfig, { organizationId: s.orgId, closuresFrom: "2026-01-01" });

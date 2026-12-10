@@ -847,7 +847,7 @@ export const settingsPatchValidator = v.object({
       maxAiBookingsPerContactPerDay: v.optional(v.number()),
       maxAiBookingsPerOrgPerDay: v.optional(v.number()),
       claimJudge: v.optional(v.boolean()),
-      changeToolsEnabled: v.optional(v.boolean()),
+      // `changeToolsEnabled` NÃO entra aqui: só a operação liga (`opsSchedChangeTools.internalSetChangeToolsEnabled`).
       cancelMinNoticeHours: v.optional(v.number()),
     })
   ),
@@ -893,7 +893,6 @@ export type SettingsPatch = {
     maxAiBookingsPerContactPerDay?: number;
     maxAiBookingsPerOrgPerDay?: number;
     claimJudge?: boolean;
-    changeToolsEnabled?: boolean;
     cancelMinNoticeHours?: number;
   };
   humanConfirm?: { mode?: "auto" | "suggest" | "off"; defaultServiceId?: Id<"schedServices"> | null };

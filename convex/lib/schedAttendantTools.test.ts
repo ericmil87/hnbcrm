@@ -1,12 +1,14 @@
 import { describe, expect, test } from "vitest";
 import { INJECTED_PARAM_NAMES } from "./agentTools";
 import {
+  AI_CHANGES_PER_CONTACT_PER_DAY,
   bookedResult,
   buildSchedPromptBlock,
   cancelledResult,
   cancelQuestionResult,
   changeAbilityOf,
   changeBlockedResult,
+  changeHandoffReason,
   type ChangeFacts,
   type ChangePolicy,
   parseConfirmCancelArgs,
@@ -463,5 +465,32 @@ describe("B3: frases dos resultados", () => {
     expect(whichAppointmentResult([], false).error).toBe("sem_horario_ativo");
     expect(whichAppointmentResult([{ ref: "a1", label: "terça", serviceName: "Consulta" }, { ref: "a2", label: "quinta", serviceName: "Consulta" }], false).proximo_passo).toMatch(/a1 — terça .*a2 — quinta/);
     expect(whichAppointmentResult([{ ref: "a1", label: "terça", serviceName: "Consulta" }], true).error).toBe("horario_desconhecido");
+  });
+});
+
+describe("B3 (revisão do PR #231): outro cadastro, teto do dia e grupo pendente", () => {
+  const HOUR = 3_600_000;
+  const facts = (x: Partial<ChangeFacts> = {}): ChangeFacts => ({
+    status: "scheduled",
+    startTime: NOW + 72 * HOUR,
+    proposal: false,
+    hasPendingChange: false,
+    party: false,
+    conflict: false,
+    serviceBlocked: false,
+    clientCanCancel: true,
+    clientCanReschedule: true,
+    rescheduleNoticeMin: 0,
+    ...x,
+  });
+  const policy: ChangePolicy = { reschedule: "auto", cancel: true, withdraw: true, cancelMinNoticeHours: 0 };
+  test("horário de OUTRO lead do contato e teto diário atingido: nem remarcar nem cancelar/desistir (repasse)", () => {
+    expect(changeAbilityOf(facts({ otherLead: true }), policy, NOW)).toEqual({ reschedule: { ok: false, why: "outro_cadastro" }, cancel: { ok: false, why: "outro_cadastro" } });
+    expect(changeAbilityOf(facts({ limitReached: true, status: "pending_approval" }), policy, NOW)).toEqual({ reschedule: { ok: false, why: "limite_diario" }, cancel: { ok: false, why: "limite_diario" } });
+    expect(changeHandoffReason("remarcar", "limite_diario")).toBe(`Cliente quer remarcar um horário (limite de ${AI_CHANGES_PER_CONTACT_PER_DAY} mudanças por dia pela IA para este cliente)`);
+  });
+  test("desistir de grupo pendente diz quantas pessoas, na pergunta e na frase", () => {
+    expect(cancelQuestionResult({ code: "c1", kind: "withdraw", label: "terça", people: 3 }).proximo_passo).toMatch(/desistir do pedido de terça para as 3 pessoas\? O pedido sai para todas/);
+    expect(cancelledResult({ kind: "withdraw", label: "terça", duplicate: false, people: 3 }).resultado).toBe("Seu pedido de terça para as 3 pessoas foi retirado, como você pediu.");
   });
 });

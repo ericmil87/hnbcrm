@@ -5156,6 +5156,13 @@ export const internalProcessQueueItem = internalAction({
         const original = c.kind === "withdrawn" ? (context.sched?.upcoming ?? []).find((u) => u.startTime === c.from)?.rescheduleOf : undefined;
         return { kind: c.kind, fromLabel: label(c.from), ...(c.to !== undefined ? { toLabel: label(c.to) } : {}), ...(original ? { originalLabel: original } : {}) };
       };
+      // B3: janela de UM tiro da confirmação de cancelamento. Turno que termina SEM mensagem ao cliente (silencioso, robô, commit recusado)
+      // e sem cancelamento feito fecha a janela (com mensagem, o commit já fecha em `markOffersShownFromText`).
+      const endCancelWindowIfSilent = async () => {
+        const open = context.sched?.pendingCancel;
+        if (!open || schedTurn.changes.some((c) => c.kind === "cancelled" || c.kind === "withdrawn")) return;
+        await ctx.runMutation(internal.schedulingAi.internalEndPendingCancelWindow, { organizationId: context.organizationId, conversationId: context.conversationId, code: open.code });
+      };
       const schedClaimState = (): ClaimState =>
         buildClaimState({
           now: Date.now(),
@@ -5169,6 +5176,7 @@ export const internalProcessQueueItem = internalAction({
           knowledgeTimes: schedKnowledgeTimes,
           handoff: handoffRequestedThisRun || context.sched?.handoffPending === true,
           noBookingOnFile: context.sched?.noBookingOnFile === true,
+          changeTools: context.sched?.tools.change !== undefined,
         });
       // O guard liga com o módulo (não com as tools): a IA não pode afirmar marcação em nenhum turno.
       const schedGuardOn = context.schedulingOn === true;
@@ -5444,7 +5452,7 @@ export const internalProcessQueueItem = internalAction({
               break;
             }
             claimedOnce = true;
-            messages.push({ role: "user", content: claimNudge(claim.kind) });
+            messages.push({ role: "user", content: claimNudge(claim.kind, { changeTools: context.sched?.tools.change !== undefined }) });
             continue;
           }
         }
@@ -5866,6 +5874,7 @@ export const internalProcessQueueItem = internalAction({
       // nem rascunho. O item sai `skipped`/`suspeita_de_bot` (chip do inbox) e,
       // num turno de follow-up, `releaseFollowUpFromQueue` escala para humano.
       if (botFlaggedThisRun) {
+        await endCancelWindowIfSilent();
         await ctx.runMutation(internal.agentRuns.internalFinishRun, {
           runId: context.agentRunId,
           status: "done",
@@ -5891,6 +5900,7 @@ export const internalProcessQueueItem = internalAction({
         // ferramenta (resolveFollowUp), encerramos em silêncio; se ela não
         // decidiu nada, a tarefa vai para um humano, sem retry.
         if (context.followUp) {
+          await endCancelWindowIfSilent();
           await ctx.runMutation(internal.agentRuns.internalFinishRun, {
             runId: context.agentRunId,
             status: "done",
@@ -6045,6 +6055,7 @@ export const internalProcessQueueItem = internalAction({
             fileIds: unlinked,
           });
         }
+        await endCancelWindowIfSilent();
         // Elegibilidade caiu durante a geração — item encerrado sem envio.
         await ctx.runMutation(internal.attendant.internalMarkItemSkipped, {
           queueItemId: args.queueItemId,

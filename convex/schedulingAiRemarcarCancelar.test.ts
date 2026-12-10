@@ -123,14 +123,14 @@ const appointments = () => t.run((ctx) => ctx.db.query("schedAppointments").coll
 const notifications = (type: string) => t.run(async (ctx) => (await ctx.db.query("notifications").collect()).filter((n) => n.type === type));
 
 /** O horário que o cliente JÁ TEM, marcado pela equipe pela porta: terça 16/06 às 10h, Consulta com a Dra. Helena (ou `startTime`). */
-async function staffBook(s: AiSeed, opts: { startTime?: number; who?: Who; service?: Id<"schedServices">; resourceIds?: Id<"schedResources">[]; partyKey?: string } = {}) {
+async function staffBook(s: AiSeed, opts: { startTime?: number; who?: Who; service?: Id<"schedServices">; resourceIds?: Id<"schedResources">[]; partyKey?: string; leadId?: Id<"leads"> } = {}) {
   return await t.run(async (ctx) => {
     const { bookAppointmentCore } = await import("./lib/schedBookingOps");
     const admin = (await ctx.db.get(s.adminId))!;
     const r = await bookAppointmentCore(ctx, {
       organizationId: s.organizationId, actor: { type: "human", member: admin, via: "app" }, origin: "staff",
       serviceId: opts.service ?? s.services.consulta, startTime: opts.startTime ?? aiAt(10, 0, 16), contactId: (opts.who ?? s.ana).contactId,
-      resourceIds: opts.resourceIds ?? [s.p1!], ...(opts.partyKey ? { partyKey: opts.partyKey } : {}), now: Date.now(),
+      resourceIds: opts.resourceIds ?? [s.p1!], ...(opts.partyKey ? { partyKey: opts.partyKey } : {}), ...(opts.leadId ? { leadId: opts.leadId } : {}), now: Date.now(),
     });
     if (!r.ok || "preview" in r) throw new Error("staffBook falhou");
     return r.appointmentId;
@@ -162,12 +162,20 @@ async function seedOn(opts: { reschedule?: "off" | "propose" | "auto"; cancel?: 
 const directArgs = (s: AiSeed, who: Who, args: Record<string, unknown>) => ({
   organizationId: s.organizationId, agentMemberId: s.agentId, conversationId: who.conversationId, argsJson: JSON.stringify(args),
 });
-/** Marca as ofertas como MOSTRADAS e o cliente respondendo depois (o que o commit da mensagem + a resposta fazem no fluxo real). */
-async function showOffersAndAnswer(who: Who) {
+/**
+ * Marca as ofertas (e a pergunta de confirmação) como MOSTRADAS e o cliente respondendo depois com `answer` (o que o commit da mensagem + a
+ * resposta fazem no fluxo real).
+ */
+async function showOffersAndAnswer(who: Who, answer = "sim, pode") {
   await t.run(async (ctx) => {
     const st = (await ctx.db.query("schedConversationState").withIndex("by_conversation", (q) => q.eq("conversationId", who.conversationId)).first())!;
     await ctx.db.patch(st._id, { offers: st.offers.map((o) => ({ ...o, shownAt: Date.now() - 2 * MIN })), ...(st.pendingCancel ? { pendingCancel: { ...st.pendingCancel, shownAt: Date.now() - 2 * MIN } } : {}) });
     await ctx.db.patch(who.conversationId, { lastInboundAt: Date.now() - MIN });
+    const conv = (await ctx.db.get(who.conversationId))!;
+    await ctx.db.insert("messages", {
+      organizationId: conv.organizationId, conversationId: who.conversationId, leadId: who.leadId,
+      direction: "inbound", senderType: "contact", content: answer, contentType: "text", isInternal: false, createdAt: Date.now() - MIN,
+    });
   });
 }
 
@@ -443,9 +451,13 @@ describe("cancelar (duas fases) e desistir do pedido", () => {
     await turn(s, s.ana, "acho que vou cancelar a consulta");
     await turn(s, s.ana, "hmm, deixa eu ver primeiro");
     expect((await appointments())[0].status).toBe("scheduled");
+    // a resposta da IA ao "hmm" encerrou a janela de um tiro: o código antigo não vale mais
+    expect((await t.mutation(internal.schedulingAi.internalConfirmCancel, directArgs(s, s.ana, { code: "c1" }))).result.error).toBe("codigo_desconhecido");
+    // pergunta nova, mostrada, e o "sim" chega depois de 30 min: venceu
+    await t.mutation(internal.schedulingAi.internalRequestCancel, directArgs(s, s.ana, {}));
+    await showOffersAndAnswer(s.ana);
     vi.setSystemTime(Date.now() + 31 * MIN);
-    await t.run((ctx) => ctx.db.patch(s.ana.conversationId, { lastInboundAt: Date.now() }));
-    const late = await t.mutation(internal.schedulingAi.internalConfirmCancel, directArgs(s, s.ana, { code: "c1" }));
+    const late = await t.mutation(internal.schedulingAi.internalConfirmCancel, directArgs(s, s.ana, { code: "c2" }));
     expect(late.result.error).toBe("confirmacao_vencida");
     expect((await appointments())[0].status).toBe("scheduled");
   });
@@ -640,3 +652,274 @@ describe("validators de retorno", () => {
   });
 });
 
+
+// ---------------------------------------------------------------------------
+// Revisão adversarial do PR #231
+// ---------------------------------------------------------------------------
+
+/** Pede o cancelamento direto, marca a pergunta como mostrada e grava a resposta do cliente; devolve o código. */
+async function askAndAnswer(s: AiSeed, who: Who, answer: string, ref?: string): Promise<string> {
+  const asked = await t.mutation(internal.schedulingAi.internalRequestCancel, directArgs(s, who, ref ? { appointment: ref } : {}));
+  expect(asked.result.status).toBe("confirmar_com_cliente");
+  await showOffersAndAnswer(who, answer);
+  return asked.control.codes![0];
+}
+const cancelOf = (s: AiSeed, who: Who, code: string) => t.mutation(internal.schedulingAi.internalConfirmCancel, directArgs(s, who, { code }));
+
+describe("B1: confirmação de cancelamento é de UM tiro e só vale com a pergunta enviada", () => {
+  test("R1: pergunta → 'não, quero manter' → IA responde outra coisa → 'sim, manda' (a outra pergunta) NÃO cancela", async () => {
+    const s = await seedOn();
+    await staffBook(s);
+    stubLlm([
+      call("requestCancel"),
+      askConfirm,
+      reply(`Tudo bem! Seu horário de ${TUE} continua valendo. Quer que eu mande o endereço?`),
+      call("confirmCancel", { code: "c1" }),
+      (req) => reply(`Aqui está o endereço: Rua das Flores, 100. (${lastResult(req).error})`),
+    ]);
+    await turn(s, s.ana, "acho que vou cancelar");
+    expect(await lastReply(s.ana)).toBe(`Você confirma o cancelamento do seu horário de ${TUE}?`);
+    await turn(s, s.ana, "não, quero manter");
+    await turn(s, s.ana, "sim, manda");
+    expect(await lastReply(s.ana)).toMatch(/codigo_desconhecido/);
+    expect((await appointments())[0].status).toBe("scheduled");
+  });
+
+  test("R2: requestCancel + resposta que NÃO é a pergunta ('deixa eu ver') mata a intenção; citar o horário depois não a ressuscita", async () => {
+    const s = await seedOn();
+    await staffBook(s);
+    stubLlm([
+      call("requestCancel"),
+      reply("Deixa eu ver aqui."),
+      reply(`Seu horário de ${TUE} está confirmado, viu?`),
+      call("confirmCancel", { code: "c1" }),
+      (req) => reply(`Por nada! (${lastResult(req).error})`),
+    ]);
+    await turn(s, s.ana, "quero cancelar");
+    const st = await t.run((ctx) => ctx.db.query("schedConversationState").withIndex("by_conversation", (q) => q.eq("conversationId", s.ana.conversationId)).first());
+    expect(st?.pendingCancel).toBeUndefined();
+    await turn(s, s.ana, "e aí?");
+    await turn(s, s.ana, "beleza, obrigada");
+    expect(await lastReply(s.ana)).toMatch(/codigo_desconhecido/);
+    expect((await appointments())[0].status).toBe("scheduled");
+  });
+
+  test("mensagem da EQUIPE depois da pergunta encerra a janela: o 'sim' seguinte não cancela", async () => {
+    const s = await seedOn();
+    await staffBook(s);
+    const code = await askAndAnswer(s, s.ana, "sim");
+    await t.run(async (ctx) => {
+      await ctx.db.insert("messages", {
+        organizationId: s.organizationId, conversationId: s.ana.conversationId, leadId: s.ana.leadId, direction: "outbound", senderType: "human",
+        senderId: s.adminId, content: "Oi Ana, aqui é a recepção. Posso te ajudar com algo mais?", contentType: "text", isInternal: false, createdAt: Date.now() - MIN / 2,
+      });
+    });
+    expect((await cancelOf(s, s.ana, code)).result.error).toBe("confirmacao_encerrada");
+    expect((await appointments())[0].status).toBe("scheduled");
+  });
+
+  test.each(["acho que sim", "pode ser", "tanto faz", "qual horário mesmo?"])("resposta vaga ('%s'): não cancela, encerra e manda perguntar de novo", async (answer) => {
+    const s = await seedOn();
+    await staffBook(s);
+    const code = await askAndAnswer(s, s.ana, answer);
+    const out = await cancelOf(s, s.ana, code);
+    expect(out.result.error).toBe("confirmacao_nao_clara");
+    expect(out.result.proximo_passo).toMatch(/requestCancel e pergunte de novo/);
+    expect((await appointments())[0].status).toBe("scheduled");
+    expect((await cancelOf(s, s.ana, code)).result.error).toBe("codigo_desconhecido");
+  });
+
+  test("negativa clara ('não, quero manter') mesmo com o modelo chamando confirmCancel: não cancela", async () => {
+    const s = await seedOn();
+    await staffBook(s);
+    const code = await askAndAnswer(s, s.ana, "não, quero manter");
+    expect((await cancelOf(s, s.ana, code)).result.error).toBe("cliente_nao_confirmou");
+    expect((await appointments())[0].status).toBe("scheduled");
+  });
+
+  test("caminho feliz direto: 'sim, pode cancelar' cancela e grava o carimbo `aiChange` da conversa", async () => {
+    const s = await seedOn();
+    const appt = await staffBook(s);
+    const code = await askAndAnswer(s, s.ana, "sim, pode cancelar");
+    expect((await cancelOf(s, s.ana, code)).result.status).toBe("cancelado");
+    const row = (await appointments()).find((a) => a._id === appt)!;
+    expect(row).toMatchObject({ status: "cancelled", cancelledByClass: "client", aiChange: { kind: "cancelled", conversationId: s.ana.conversationId } });
+  });
+});
+
+describe("B2: lastro do guard só da mudança feita PELA TOOL (carimbo `aiChange`) e só com as tools ligadas", () => {
+  const CANCELEI = `Pronto, cancelei seu horário de ${TUE}.`;
+  async function staffRegistersClientCancel(s: AiSeed, appt: Id<"schedAppointments">) {
+    await t.run(async (ctx) => {
+      const { cancelAppointmentCore } = await import("./lib/schedBookingOps");
+      const admin = (await ctx.db.get(s.adminId))!;
+      await cancelAppointmentCore(ctx, { appointment: (await ctx.db.get(appt))!, actor: { type: "human", member: admin, via: "app" }, byClass: "client", now: Date.now() });
+    });
+  }
+
+  test("R4: interruptor DESLIGADO + a equipe registra 'o cliente cancelou': 'cancelei' é barrado (texto seguro)", async () => {
+    const s = await seedAiAgenda(t, {});
+    const appt = await staffBook(s);
+    await staffRegistersClientCancel(s, appt);
+    expect((await appointments())[0]).toMatchObject({ status: "cancelled", cancelledByClass: "client" });
+    stubLlm([reply(CANCELEI), reply(CANCELEI)]);
+    await turn(s, s.ana, "e o meu horário?");
+    expect(await lastReply(s.ana)).not.toBe(CANCELEI);
+  });
+
+  test("R5: interruptor LIGADO + cancelado pela EQUIPE: 'cancelei' barrado; cancelado pela TOOL nesta conversa: passa", async () => {
+    const s = await seedOn();
+    const appt = await staffBook(s);
+    await staffRegistersClientCancel(s, appt);
+    stubLlm([reply(CANCELEI), reply(CANCELEI)]);
+    await turn(s, s.ana, "e o meu horário?");
+    expect(await lastReply(s.ana)).not.toBe(CANCELEI);
+
+    const s2 = await seedOn();
+    await staffBook(s2);
+    const code = await askAndAnswer(s2, s2.ana, "sim");
+    expect((await cancelOf(s2, s2.ana, code)).result.status).toBe("cancelado");
+    stubLlm([reply(CANCELEI)]);
+    await turn(s2, s2.ana, "cancelou mesmo?");
+    expect(await lastReply(s2.ana)).toBe(CANCELEI);
+  });
+});
+
+describe("I1: elegibilidade do atendente reconferida nas quatro mutations", () => {
+  test("conversa pausada / lead de humano / repasse aberto / opt-out: confirmCancel não cancela (indisponível)", async () => {
+    const setups: Array<(s: AiSeed) => Promise<void>> = [
+      (s) => t.run(async (ctx) => void (await ctx.db.patch(s.ana.conversationId, { aiPausedUntil: Date.now() + 60 * MIN }))),
+      (s) => t.run(async (ctx) => void (await ctx.db.patch(s.ana.leadId, { assignedTo: s.adminId }))),
+      (s) => t.run(async (ctx) => void (await ctx.db.patch(s.ana.leadId, { handoffState: { status: "pending", fromMemberId: s.agentId, reason: "teste", requestedAt: Date.now() } }))),
+      (s) => t.run(async (ctx) => void (await ctx.db.patch(s.ana.contactId, { aiOptOut: true }))),
+    ];
+    for (const setup of setups) {
+      const s = await seedOn();
+      await staffBook(s);
+      const code = await askAndAnswer(s, s.ana, "sim");
+      await setup(s);
+      expect((await cancelOf(s, s.ana, code)).result.error).toBe("ferramenta_indisponivel");
+      expect((await t.mutation(internal.schedulingAi.internalFindRescheduleTimes, directArgs(s, s.ana, { dateRef: "2026-06-18" }))).result.error).toBe("ferramenta_indisponivel");
+      expect((await t.mutation(internal.schedulingAi.internalRequestCancel, directArgs(s, s.ana, {}))).result.error).toBe("ferramenta_indisponivel");
+      expect((await t.mutation(internal.schedulingAi.internalRescheduleToOfferedTime, directArgs(s, s.ana, { offer: "h1" }))).result.error).toBe("ferramenta_indisponivel");
+      expect((await appointments()).filter((a) => a.organizationId === s.organizationId)[0].status).toBe("scheduled");
+    }
+  });
+});
+
+describe("I2: teto de mudanças da IA por contato por dia", () => {
+  test(`depois de ${2} mudanças no dia, a terceira vai para a equipe com o rótulo do limite; o envelope já diz não`, async () => {
+    const s = await seedOn();
+    await staffBook(s, { startTime: aiAt(10, 0, 16) });
+    await staffBook(s, { startTime: aiAt(10, 0, 17) });
+    await staffBook(s, { startTime: aiAt(10, 0, 18) });
+    expect((await cancelOf(s, s.ana, await askAndAnswer(s, s.ana, "sim", "a1"))).result.status).toBe("cancelado");
+    expect((await cancelOf(s, s.ana, await askAndAnswer(s, s.ana, "sim", "a1"))).result.status).toBe("cancelado");
+    const third = await t.mutation(internal.schedulingAi.internalRequestCancel, directArgs(s, s.ana, { appointment: "a1" }));
+    expect(third.result.error).toBe("cancelamento_e_com_a_equipe");
+    expect((await handoffs())[0].reason).toBe("Cliente quer cancelar um horário (limite de 2 mudanças por dia pela IA para este cliente)");
+    const ctx = await t.query(internal.schedulingAi.internalContextBlock, { organizationId: s.organizationId, agentMemberId: s.agentId, conversationId: s.ana.conversationId, now: Date.now() });
+    expect(ctx!.upcoming[0].change).toEqual({ reschedule: { ok: false, why: "limite_diario" }, cancel: { ok: false, why: "limite_diario" } });
+  });
+
+  test("a troca automática conta como mudança, não ganha o carimbo do teto da org (`aiAutoBooked`) e fica ligada à conversa (porta c)", async () => {
+    const s = await seedOn({ reschedule: "auto" });
+    await staffBook(s);
+    const found = await t.mutation(internal.schedulingAi.internalFindRescheduleTimes, directArgs(s, s.ana, { dateRef: "2026-06-18" }));
+    await showOffersAndAnswer(s.ana);
+    expect((await t.mutation(internal.schedulingAi.internalRescheduleToOfferedTime, directArgs(s, s.ana, { offer: found.control.codes![0] }))).result.status).toBe("remarcado");
+    const fresh = (await appointments()).find((a) => a.status === "scheduled")!;
+    expect(fresh.aiAutoBooked).toBeUndefined();
+    expect(fresh.aiChange).toMatchObject({ kind: "rescheduled", conversationId: s.ana.conversationId });
+    expect(fresh.conversationId).toBe(s.ana.conversationId);
+  });
+});
+
+describe("menores da revisão", () => {
+  test("porta (a): pedido de troca é avaliado como REMARCAÇÃO (serviço que não deixa o cliente remarcar recusa na porta)", async () => {
+    const s = await seedOn();
+    const appt = await staffBook(s);
+    await t.run(async (ctx) => {
+      await ctx.db.patch(s.services.consulta, { clientCanReschedule: false });
+      const { bookAppointmentCore } = await import("./lib/schedBookingOps");
+      const agent = (await ctx.db.get(s.agentId))!;
+      const r = await bookAppointmentCore(ctx, {
+        organizationId: s.organizationId, actor: { type: "ai", member: agent, conversationId: s.ana.conversationId }, origin: "ai",
+        serviceId: s.services.consulta, startTime: aiAt(14, 0, 18), contactId: s.ana.contactId, leadId: s.ana.leadId, conversationId: s.ana.conversationId,
+        resourceIds: [s.p1!], initialStatus: "pending_approval", rescheduleOfId: appt, now: Date.now(),
+      });
+      expect(r.ok).toBe(false);
+      expect(!r.ok && r.violations.map((v) => v.code)).toContain("CLIENT_CANNOT_RESCHEDULE");
+    });
+  });
+
+  test("grupo PENDENTE: a pergunta e a frase dizem quantas pessoas; a desistência retira todas", async () => {
+    const s = await seedOn();
+    // casal pela porta de grupo (a cliente + um acompanhante do mesmo contato)
+    await t.run(async (ctx) => {
+      const { bookPartyCore } = await import("./lib/schedBookingOps");
+      const admin = (await ctx.db.get(s.adminId))!;
+      const r = await bookPartyCore(ctx, {
+        organizationId: s.organizationId, actor: { type: "human", member: admin, via: "app" }, origin: "staff", serviceId: s.services.casal,
+        startTime: aiAt(10, 0, 18), contactId: s.ana.contactId, resourceIds: [s.dupla!], companions: [{ guestName: "Bia" }], now: Date.now(),
+      });
+      if (!r.ok) throw new Error("grupo falhou");
+    });
+    await t.run(async (ctx) => {
+      for (const a of await ctx.db.query("schedAppointments").collect()) await ctx.db.patch(a._id, { status: "pending_approval" });
+    });
+    const asked = await t.mutation(internal.schedulingAi.internalRequestCancel, directArgs(s, s.ana, { appointment: "a1" }));
+    expect(asked.result.proximo_passo).toMatch(/para as 2 pessoas\? O pedido sai para todas/);
+    await showOffersAndAnswer(s.ana, "sim");
+    const done = await cancelOf(s, s.ana, asked.control.codes![0]);
+    expect(done.result.resultado).toMatch(/para as 2 pessoas foi retirado/);
+    expect((await appointments()).every((a) => a.status === "cancelled")).toBe(true);
+  });
+
+  test("contato com dois leads: horário do OUTRO lead não aparece como cancelável e vai para a equipe", async () => {
+    const s = await seedOn();
+    const otherLead = await t.run(async (ctx) => {
+      const { _id, _creationTime, ...lead } = (await ctx.db.get(s.ana.leadId))!;
+      void _id;
+      void _creationTime;
+      return await ctx.db.insert("leads", { ...lead, title: "Ana (outro cadastro)" });
+    });
+    await staffBook(s, { leadId: otherLead });
+    const ctx = await t.query(internal.schedulingAi.internalContextBlock, { organizationId: s.organizationId, agentMemberId: s.agentId, conversationId: s.ana.conversationId, now: Date.now() });
+    expect(ctx!.upcoming[0].change).toEqual({ reschedule: { ok: false, why: "outro_cadastro" }, cancel: { ok: false, why: "outro_cadastro" } });
+    const out = await t.mutation(internal.schedulingAi.internalRequestCancel, directArgs(s, s.ana, {}));
+    expect(out.result.error).toBe("cancelamento_e_com_a_equipe");
+    expect((await handoffs())[0].reason).toBe("Cliente quer cancelar um horário (horário em outro cadastro do cliente)");
+  });
+
+  test("profissional é avisado UMA vez (pela porta, `appointment_changed_by_other`); o aviso 'a IA cancelou' vai só para quem edita a agenda", async () => {
+    const s = await seedOn();
+    const helena = await t.run(async (ctx) => {
+      const userId = await ctx.db.insert("users", { email: "helena@teste.dev", name: "Helena" });
+      const id = await ctx.db.insert("teamMembers", { organizationId: s.organizationId, userId, name: "Helena", role: "admin", type: "human", status: "active", createdAt: Date.now(), updatedAt: Date.now() });
+      await ctx.db.patch(s.p1!, { teamMemberId: id });
+      return id;
+    });
+    await staffBook(s);
+    expect((await cancelOf(s, s.ana, await askAndAnswer(s, s.ana, "sim"))).result.status).toBe("cancelado");
+    const aiNotes = await notifications("appointment_ai_booked");
+    const proNotes = await notifications("appointment_changed_by_other");
+    expect(proNotes.filter((n) => n.memberId === helena && (n.data as { change?: string })?.change === "cancelled")).toHaveLength(1);
+    expect(aiNotes.filter((n) => n.memberId === helena)).toHaveLength(0);
+    expect(aiNotes.filter((n) => n.memberId === s.adminId)).toHaveLength(1);
+  });
+
+  test("pedido VENCIDO pelo prazo: não é pedido vivo; 'desistir' dele não cancela nada e diz que já tinha vencido", async () => {
+    const s = await seedOn();
+    const appt = await staffBook(s);
+    await t.run((ctx) => ctx.db.patch(appt, { status: "pending_approval" }));
+    const code = await askAndAnswer(s, s.ana, "sim");
+    await t.run((ctx) => ctx.db.patch(appt, { needsAttention: { code: "proposal_expired", at: Date.now() } }));
+    const out = await cancelOf(s, s.ana, code);
+    expect(out.result.error).toBe("pedido_vencido");
+    expect(out.result.proximo_passo).toMatch(/já tinha vencido/);
+    expect((await appointments())[0].status).toBe("pending_approval");
+    const ctx = await t.query(internal.schedulingAi.internalContextBlock, { organizationId: s.organizationId, agentMemberId: s.agentId, conversationId: s.ana.conversationId, now: Date.now() });
+    expect(ctx!.upcoming).toHaveLength(0);
+  });
+});

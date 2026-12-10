@@ -718,7 +718,10 @@ export function upcomingForEnvelope(
 // ---------------------------------------------------------------------------
 
 /** Por que a IA NÃO pode remarcar/cancelar este horário (categoria; nunca o motivo interno). */
-export type ChangeBlock = "politica" | "prazo" | "grupo" | "pedido_pendente" | "troca_pendente" | "conflito" | "servico" | "ja_comecou";
+export type ChangeBlock = "politica" | "prazo" | "grupo" | "pedido_pendente" | "troca_pendente" | "conflito" | "servico" | "ja_comecou" | "outro_cadastro" | "limite_diario";
+
+/** Teto FIXO de mudanças feitas pela IA (troca, pedido de troca, cancelamento, desistência) por contato por dia local; acima, repasse. */
+export const AI_CHANGES_PER_CONTACT_PER_DAY = 2;
 export type ChangeVerdict = { ok: true; kind?: "cancel" | "withdraw" } | { ok: false; why: ChangeBlock; noticeHours?: number };
 export type ChangeAbility = { reschedule: ChangeVerdict; cancel: ChangeVerdict };
 
@@ -750,6 +753,13 @@ export type ChangeFacts = {
   clientCanReschedule: boolean;
   /** `minRescheduleNoticeMin` do serviço (0 = sem mínimo). */
   rescheduleNoticeMin: number;
+  /**
+   * O agendamento é de OUTRO lead do mesmo contato (a conversa é de outro cadastro): a porta recusa o ator IA (`belongsToConversation`),
+   * então o envelope também diz "não" (repasse). Ausente = falso.
+   */
+  otherLead?: boolean;
+  /** O contato já chegou ao teto de mudanças da IA hoje (`AI_CHANGES_PER_CONTACT_PER_DAY`). Ausente = falso. */
+  limitReached?: boolean;
 };
 
 const HOUR_MS = 3_600_000;
@@ -757,6 +767,8 @@ const HOUR_MS = 3_600_000;
 /** Regra ÚNICA do que a IA pode fazer com um horário: o contexto (envelope) e o executor usam a mesma (o executor reconfere no ato). */
 export function changeAbilityOf(f: ChangeFacts, p: ChangePolicy, now: number): ChangeAbility {
   if (f.startTime <= now) return { reschedule: { ok: false, why: "ja_comecou" }, cancel: { ok: false, why: "ja_comecou" } };
+  if (f.otherLead) return { reschedule: { ok: false, why: "outro_cadastro" }, cancel: { ok: false, why: "outro_cadastro" } };
+  if (f.limitReached) return { reschedule: { ok: false, why: "limite_diario" }, cancel: { ok: false, why: "limite_diario" } };
   // Remarcar: só horário MARCADO (pedido pendente = desistir e marcar outro; a porta recusa remarcar proposta).
   let reschedule: ChangeVerdict;
   if (p.reschedule === "off") reschedule = { ok: false, why: "politica" };
@@ -790,6 +802,8 @@ const BLOCK_LINE: Record<ChangeBlock, string> = {
   conflito: "não: este horário precisa de ajuste da equipe (chame requestHandoff)",
   servico: "não: este serviço não permite pela conversa, a equipe cuida (chame requestHandoff)",
   ja_comecou: "não: o horário já começou",
+  outro_cadastro: "não: este horário está em outro cadastro do cliente, a equipe cuida (chame requestHandoff)",
+  limite_diario: "não: o cliente já mudou horários pela conversa hoje, a equipe cuida das próximas mudanças (chame requestHandoff)",
 };
 
 function changeLine(v: ChangeVerdict): string {
@@ -843,6 +857,8 @@ export function changeHandoffReason(action: "remarcar" | "cancelar", why: Change
     conflito: " (horário com conflito ou sem lugar)",
     servico: " (serviço não permite pela conversa)",
     ja_comecou: " (horário já começou)",
+    outro_cadastro: " (horário em outro cadastro do cliente)",
+    limite_diario: ` (limite de ${AI_CHANGES_PER_CONTACT_PER_DAY} mudanças por dia pela IA para este cliente)`,
   };
   return `${base}${tail[why]}`;
 }
@@ -897,13 +913,15 @@ export function rescheduledResult(kind: "done" | "proposed", fromLabel: string, 
 }
 
 /** Primeira fase: a pergunta de confirmação que a IA faz (o código fica com ela). */
-export function cancelQuestionResult(input: { code: string; kind: "cancel" | "withdraw"; label: string; originalLabel?: string }): ToolText {
+export function cancelQuestionResult(input: { code: string; kind: "cancel" | "withdraw"; label: string; originalLabel?: string; people?: number }): ToolText {
   const question =
     input.kind === "cancel"
       ? `Você confirma o cancelamento do seu horário de ${input.label}?`
       : input.originalLabel
         ? `Você confirma que quer desistir do pedido de troca para ${input.label}? Seu horário de ${input.originalLabel} continua valendo.`
-        : `Você confirma que quer desistir do pedido de ${input.label}?`;
+        : (input.people ?? 1) > 1
+          ? `Você confirma que quer desistir do pedido de ${input.label} para as ${input.people} pessoas? O pedido sai para todas.`
+          : `Você confirma que quer desistir do pedido de ${input.label}?`;
   return {
     status: "confirmar_com_cliente",
     resultado: `Nada foi cancelado ainda. Código desta confirmação (só para você, nunca o mostre): ${input.code}.`,
@@ -912,10 +930,11 @@ export function cancelQuestionResult(input: { code: string; kind: "cancel" | "wi
 }
 
 /** Frase canônica do cancelamento/desistência feitos (a mesma do resultado da tool e do texto seguro). */
-export function cancelledPhrase(input: { kind: "cancel" | "withdraw"; label: string; originalLabel?: string; duplicate?: boolean }): string {
+export function cancelledPhrase(input: { kind: "cancel" | "withdraw"; label: string; originalLabel?: string; duplicate?: boolean; people?: number }): string {
   if (input.kind === "cancel") return `O horário de ${input.label} ${input.duplicate ? "já estava cancelado" : "foi cancelado, como você pediu"}.`;
-  return input.originalLabel
-    ? `Desisti do pedido de troca para ${input.label}. Seu horário de ${input.originalLabel} continua valendo.`
+  if (input.originalLabel) return `Desisti do pedido de troca para ${input.label}. Seu horário de ${input.originalLabel} continua valendo.`;
+  return (input.people ?? 1) > 1
+    ? `Seu pedido de ${input.label} para as ${input.people} pessoas foi retirado, como você pediu.`
     : `Seu pedido de ${input.label} foi retirado, como você pediu.`;
 }
 
@@ -933,12 +952,12 @@ export function pendingCancelForEnvelope(p: { code: string; label: string; kind:
     horario: p.label,
     o_que_e:
       p.kind === "cancel"
-        ? `você perguntou se o cliente confirma o CANCELAMENTO do horário de ${p.label}: só se a resposta dele for um sim claro, chame confirmCancel com este código; se não, não cancele`
-        : `você perguntou se o cliente quer DESISTIR do pedido de ${p.label}: só se a resposta dele for um sim claro, chame confirmCancel com este código; se não, não desista`,
+        ? `sua ÚLTIMA mensagem perguntou se o cliente confirma o CANCELAMENTO do horário de ${p.label}: só se a resposta dele, agora, for um sim claro a ESSA pergunta, chame confirmCancel com este código; se ele disse não, ficou em dúvida ou falou de outra coisa, não cancele (o código vale só para esta resposta)`
+        : `sua ÚLTIMA mensagem perguntou se o cliente quer DESISTIR do pedido de ${p.label}: só se a resposta dele, agora, for um sim claro a ESSA pergunta, chame confirmCancel com este código; se ele disse não, ficou em dúvida ou falou de outra coisa, não desista (o código vale só para esta resposta)`,
   };
 }
 
-export function cancelledResult(input: { kind: "cancel" | "withdraw"; label: string; originalLabel?: string; duplicate: boolean }): ToolText {
+export function cancelledResult(input: { kind: "cancel" | "withdraw"; label: string; originalLabel?: string; duplicate: boolean; people?: number }): ToolText {
   const phrase = cancelledPhrase(input);
   return {
     status: input.kind === "cancel" ? "cancelado" : "pedido_desistido",

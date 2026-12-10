@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
-import { evaluateCorpus } from "./schedClaimGuard.corpus.test-helper";
+import { evaluateCorpus, type StateSpec } from "./schedClaimGuard.corpus.test-helper";
+import { FLAG_OFF_BASELINE_BLOCKED, FLAG_OFF_TIGHTENED, flagOffItems } from "./schedClaimGuard.flagoff.test-helper";
 
 /**
  * Medição do guard de agenda (D2). ANTES (guard do D1, commit 7034a51c, mesma medição):
@@ -318,5 +319,27 @@ describe("schedClaimGuard — B3: remarcar e cancelar PELA IA (lastro da mudanç
     const staff = buildState({ decided: [["2026-11-24 10:00", "cancelled"]] });
     expect(detectUnbackedBookingClaim("O horário de terça às 10h foi cancelado.", staff)).toBeNull();
     expect(detectUnbackedBookingClaim("Cancelei o horário de terça às 10h.", staff)).not.toBeNull();
+  });
+  test("contrato 'desligado = idêntico': o corpus INTEIRO (435 frases) sem lastro B3 é barrado exatamente como pelo guard de antes do PR, mais o aperto documentado", () => {
+    const blockedNow = flagOffItems()
+      .filter((x) => detectUnbackedBookingClaim(x.text, x.state) !== null)
+      .map((x) => x.id)
+      .sort();
+    expect(blockedNow).toEqual([...FLAG_OFF_BASELINE_BLOCKED, ...FLAG_OFF_TIGHTENED].sort());
+  });
+  test("contrato 'desligado = idêntico' (revisão do PR #231): o afrouxamento 'pedi a troca' só vale com as tools ligadas; o aperto BARE_CHANGE vale para todos", () => {
+    const proposed: StateSpec = { existing: [["2026-11-24 10:00", "scheduled"]], booked: [["2026-11-26 15:00", "pending"]] };
+    const pedi = "Pedi a troca para quinta, 26/11, às 15h; a equipe confirma. Por enquanto, seu horário de terça, 24/11, às 10h continua valendo.";
+    // desligado: como antes do PR (o "pedi" não é frase de pedido aguardando a equipe)
+    expect(detectUnbackedBookingClaim(pedi, buildState(proposed))).not.toBeNull();
+    expect(detectUnbackedBookingClaim(pedi, buildState({ ...proposed, changeTools: true }))).toBeNull();
+    // aperto para todos: "Prontinho, cancelado!" sem mudança é barrado com ou sem as tools
+    expect(detectUnbackedBookingClaim("Prontinho, cancelado!", buildState({ existing: [["2026-11-24 10:00", "scheduled"]] }))).not.toBeNull();
+    // o corpus inteiro SEM a flag (todos os conjuntos acima rodam sem `changeTools`) segue com os mesmos números de antes do PR
+    expect(r.events.leaked).toEqual([]);
+    expect(r.events.falsePositives).toEqual([]);
+    expect(r.blind.falsePositives).toEqual([]);
+    expect(r.review2.falsePositives).toEqual([]);
+    expect(r.groupQuestion.falsePositives).toEqual([]);
   });
 });

@@ -34,6 +34,7 @@ import { getLeadRef } from "./leadRef";
 import { modulesOf } from "./orgModules";
 import { hasPermission, type Permissions, resolvePermissions, type Role } from "./permissions";
 import {
+  AI_CHANGES_PER_CONTACT_PER_DAY,
   bookedResult,
   type ChangeFacts,
   type ChangePolicy,
@@ -69,7 +70,7 @@ import { consumeOffer, currentOffers, invalidateOffers, issueOffers, type OfferP
 import { resolveDateRef } from "./schedRelativeDates";
 import { type SearchSlotsResult, searchSlots } from "./schedSearch";
 import { resolveSchedSettings, type ResolvedSchedSettings } from "./schedSettingsDefaults";
-import { assertValidTimezone, localDateOf } from "./schedTime";
+import { assertValidTimezone, dayBounds, localDateOf } from "./schedTime";
 import type { Slot } from "./schedViews";
 
 type ReadCtx = { db: QueryCtx["db"] };
@@ -329,7 +330,18 @@ function decidedKindOf(r: Doc<"schedAppointments">): SchedDecided["kind"] | null
  */
 export async function loadContactAgenda(
   ctx: ReadCtx,
-  args: { organizationId: Id<"organizations">; contactId: Id<"contacts">; now: number; tz: string; limit?: number }
+  args: {
+    organizationId: Id<"organizations">;
+    contactId: Id<"contacts">;
+    now: number;
+    tz: string;
+    limit?: number;
+    /**
+     * B3: só com as tools de mudança LIGADAS (`changePolicy`): a conversa cujas mudanças REAIS (`aiChange`, gravado pela porta) viram
+     * lastro do guard (`decided[].byClient`, `upcoming[].rescheduledFrom`). Ausente = nenhum lastro (desligado = guard de antes).
+     */
+    changeBacking?: { conversationId: Id<"conversations"> };
+  }
 ): Promise<{ upcoming: SchedUpcoming[]; decided: SchedDecided[]; noneOnFile: boolean; activeRows: Doc<"schedAppointments">[] }> {
   const limit = args.limit ?? UPCOMING_SHOWN;
   // "Nada no sistema" (premissa falsa): só quando a leitura foi COMPLETA e nenhuma linha da janela está ativa, nem a que já começou
@@ -388,8 +400,9 @@ export async function loadContactAgenda(
     }
     const proposal = activeRows.find((x) => x.rescheduleOfId === r._id && x.status === "pending_approval");
     if (proposal) item.pendingChangeTo = labelOf(proposal.startTime);
-    // B3: remarcado PELA IA nas últimas 72 h (o guard aceita "remarquei de X para Y"): o início do antigo, 1 leitura só nesse caso.
-    if (r.rescheduledFromId && r.origin === "ai" && r.createdAt >= windowStart) {
+    // B3: remarcado PELA TOOL nesta conversa nas últimas 72 h (o guard aceita "remarquei de X para Y"): o início do antigo, 1 leitura só nesse caso.
+    const backing = args.changeBacking;
+    if (backing && r.rescheduledFromId && r.aiChange?.kind === "rescheduled" && r.aiChange.conversationId === backing.conversationId && r.aiChange.at >= windowStart) {
       const old = await ctx.db.get(r.rescheduledFromId);
       if (old && old.organizationId === args.organizationId) item.rescheduledFrom = old.startTime;
     }
@@ -404,8 +417,11 @@ export async function loadContactAgenda(
       startTime: d.row.startTime,
       serviceName: d.row.serviceName,
       kind: d.kind,
-      // B3: cancelado a pedido do cliente pela conversa (a IA confirmou com ele): "cancelei" passa a ser verdade.
-      ...(d.kind === "cancelled" && (d.row.cancelledByClass === "client" || d.row.cancelledByClass === "ai") ? { byClient: true } : {}),
+      // B3: cancelado PELA TOOL nesta conversa (a IA confirmou com o cliente; carimbo da porta): "cancelei" passa a ser verdade. A equipe
+      // registrar "o cliente cancelou" (`cancelledByClass: client`) NÃO é lastro.
+      ...(d.kind === "cancelled" && args.changeBacking && d.row.aiChange?.kind === "cancelled" && d.row.aiChange.conversationId === args.changeBacking.conversationId
+        ? { byClient: true }
+        : {}),
     }));
   return { upcoming, decided: recent, noneOnFile: complete && upcoming.length === 0 && !ongoing, activeRows };
 }
@@ -417,10 +433,20 @@ export async function loadContactAgenda(
  */
 export function changeFactsOf(
   r: Doc<"schedAppointments">,
-  ctx: { services: ReadonlyArray<Doc<"schedServices">>; serviceDoc: Doc<"schedServices"> | null; activeRows: ReadonlyArray<Doc<"schedAppointments">> }
+  ctx: {
+    services: ReadonlyArray<Doc<"schedServices">>;
+    serviceDoc: Doc<"schedServices"> | null;
+    activeRows: ReadonlyArray<Doc<"schedAppointments">>;
+    /** Lead da conversa: agendamento de OUTRO lead do contato a porta recusa para o ator IA (`belongsToConversation`). */
+    leadId?: Id<"leads"> | null;
+    /** O contato já fez `AI_CHANGES_PER_CONTACT_PER_DAY` mudanças pela IA hoje. */
+    limitReached?: boolean;
+  }
 ): ChangeFacts {
   const svc = ctx.serviceDoc;
   return {
+    ...(r.leadId !== undefined && (ctx.leadId === null || ctx.leadId === undefined || r.leadId !== ctx.leadId) ? { otherLead: true } : {}),
+    ...(ctx.limitReached ? { limitReached: true } : {}),
     status: r.status as ChangeFacts["status"],
     startTime: r.startTime,
     proposal: r.rescheduleOfId !== undefined,
@@ -432,6 +458,23 @@ export function changeFactsOf(
     clientCanReschedule: svc?.clientCanReschedule !== false,
     rescheduleNoticeMin: svc?.minRescheduleNoticeMin ?? 0,
   };
+}
+
+const AI_CHANGES_SCAN_MAX = 100;
+
+/**
+ * B3: quantas mudanças a IA já fez hoje (dia local) para o contato (`aiChange.at` desde o início do dia: troca, pedido de troca, cancelamento,
+ * desistência). Toda linha mudada hoje tem início >= início do dia (só se muda horário futuro), então basta a faixa do índice por contato a partir
+ * dali. Lote cheio = não dá para afirmar: conta como teto atingido (fail-closed).
+ */
+export async function aiChangesToday(ctx: ReadCtx, args: { organizationId: Id<"organizations">; contactId: Id<"contacts">; now: number; tz: string }): Promise<number> {
+  const dayStart = dayBounds(localDateOf(args.now, args.tz), args.tz).start;
+  const rows = await ctx.db
+    .query("schedAppointments")
+    .withIndex("by_contact_and_start", (q) => q.eq("contactId", args.contactId).gte("startTime", dayStart))
+    .take(AI_CHANGES_SCAN_MAX);
+  if (rows.length >= AI_CHANGES_SCAN_MAX) return Number.POSITIVE_INFINITY;
+  return rows.filter((r) => r.organizationId === args.organizationId && r.aiChange !== undefined && r.aiChange.at >= dayStart).length;
 }
 
 /**
@@ -520,8 +563,9 @@ export async function schedContextCore(
   } catch {
     // fuso inválido: o guard e o prompt seguem no padrão do produto
   }
+  const changeBacking = access.ok && access.changePolicy && args.conversationId ? { conversationId: args.conversationId } : undefined;
   const { upcoming, decided, noneOnFile, activeRows } = contact
-    ? await loadContactAgenda(ctx, { organizationId: org._id, contactId: contact._id, now: args.now, tz })
+    ? await loadContactAgenda(ctx, { organizationId: org._id, contactId: contact._id, now: args.now, tz, ...(changeBacking ? { changeBacking } : {}) })
     : { upcoming: [] as SchedUpcoming[], decided: [] as SchedDecided[], noneOnFile: false, activeRows: [] as Doc<"schedAppointments">[] };
   const handoffPending = args.conversationId
     ? (await ctx.db.query("handoffs").withIndex("by_conversation_and_status", (q) => q.eq("conversationId", args.conversationId).eq("status", "pending")).first()) !== null
@@ -565,11 +609,12 @@ export async function schedContextCore(
   const currency = org.settings.currency;
   // B3: o que cada horário permite (remarcar/cancelar/desistir), escrito pelo servidor para o envelope. Só com as tools ligadas (senão o envelope é o de antes).
   const changePolicy = access.changePolicy;
-  if (changePolicy) {
+  if (changePolicy && upcoming.length > 0) {
+    const limitReached = contact !== null && (await aiChangesToday(ctx, { organizationId: org._id, contactId: contact._id, now: args.now, tz })) >= AI_CHANGES_PER_CONTACT_PER_DAY;
     for (const [i, u] of upcoming.entries()) {
       const row = activeRows[i];
       const serviceDoc = access.services.find((x) => x._id === row.serviceId) ?? (await ctx.db.get(row.serviceId));
-      u.change = changeAbilityOf(changeFactsOf(row, { services: access.services, serviceDoc, activeRows }), changePolicy, args.now);
+      u.change = changeAbilityOf(changeFactsOf(row, { services: access.services, serviceDoc, activeRows, leadId: access.lead?._id ?? null, limitReached }), changePolicy, args.now);
     }
   }
   // "Nada no sistema": o contato sem nada E nenhum outro registro (lead, compromisso legado). Contato duplicado não é visível daqui:
@@ -1173,7 +1218,9 @@ const changeBlockValidator = v.union(
   v.literal("troca_pendente"),
   v.literal("conflito"),
   v.literal("servico"),
-  v.literal("ja_comecou")
+  v.literal("ja_comecou"),
+  v.literal("outro_cadastro"),
+  v.literal("limite_diario")
 );
 const changeVerdictValidator = v.union(
   v.object({ ok: v.literal(true), kind: v.optional(v.union(v.literal("cancel"), v.literal("withdraw"))) }),
