@@ -33,6 +33,14 @@ export function formatDate(ts: Timestamp, { timeZone }: TimeZoneOption = {}): st
   });
 }
 
+/**
+ * Data-dia do Asaas (vencimento, fim de período, cancelamento): gravada à meia-noite UTC, então
+ * é formatada em UTC (no fuso de Brasília o `formatDate` local mostraria o dia anterior).
+ */
+export function formatDayUtc(ts: Timestamp): string {
+  return formatDate(ts, { timeZone: "UTC" });
+}
+
 /** 14:30 */
 export function formatTime(ts: Timestamp, { timeZone }: TimeZoneOption = {}): string {
   if (!isValid(ts)) return EMPTY;

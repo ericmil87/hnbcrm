@@ -109,6 +109,7 @@ const TYPE_ICON: Record<NotificationDoc["type"], React.ElementType> = {
   plan_read_only: Gauge,
   plan_payment_overdue: Gauge,
   plan_payment_received: Gauge,
+  plan_charge_upcoming: CalendarClock,
   plan_changed: Gauge,
   plan_change_scheduled: Gauge,
   plan_cancel_scheduled: Gauge,
@@ -127,6 +128,8 @@ const TYPE_ICON: Record<NotificationDoc["type"], React.ElementType> = {
   appointment_suggestion: CalendarPlus,
   // Agenda v2 — a IA marcou sozinha.
   appointment_ai_booked: CalendarCheck,
+  // Agenda v2 — outra pessoa mexeu no horário do profissional.
+  appointment_changed_by_other: CalendarClock,
 };
 
 /** Canal gravado pelo servidor em `data.channel` nos avisos de conversa; ausente nos antigos. */

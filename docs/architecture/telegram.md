@@ -375,3 +375,6 @@ Itens técnicos registrados pelos reviewers, sem data; nenhum bloqueia o uso:
 - **Texto de recusa desatualizado.** `TEXT_ONLY_COPY` (`lib/telegramActions.ts`) ainda diz que áudio e foto "chegam na próxima versão", embora voz e arquivos já funcionem no Responder; ajustar o texto no código.
 - **Validação viva em PROD** (vínculo pelo celular, modo Automático, envio com veto) é do Eric.
 
+## Carteira por responsável (12/2026)
+
+O membro vinculado ao Telegram leva a carteira dele para comandos, botões, relatórios e reconexão: conversa, repasse e número fora da carteira respondem "não encontrado", e os relatórios contam só o que ele vê. Regras completas: `security.md`.

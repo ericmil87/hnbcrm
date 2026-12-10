@@ -4,6 +4,7 @@ import { internal } from "./_generated/api";
 import { Doc, Id } from "./_generated/dataModel";
 import { requireAuth } from "./lib/auth";
 import { createBoardWithStagesCore } from "./lib/boardOps";
+import { loadMemberScope, listScopedLeads, canFilterByChannel, listLeadsOfChannel } from "./lib/memberScopeDb";
 import { buildAuditDescription } from "./lib/auditDescription";
 import {
   CASCADE_WRITE_BUDGET,
@@ -79,13 +80,52 @@ export const LEAD_COUNT_CAP = 500;
 // Contagem de leads ativos (não arquivados) por board ativo — substitui o uso do
 // getDashboardStats no Kanban, que lia ~5.000 docs só para este contador.
 export const getLeadCountsByBoard = query({
-  args: { organizationId: v.id("organizations") },
+  args: { organizationId: v.id("organizations"), channelConfigId: v.optional(v.id("channelConfigs")) },
   returns: v.array(
     v.object({ boardId: v.id("boards"), count: v.number(), capped: v.boolean() })
   ),
   handler: async (ctx, args) => {
-    await requireAuth(ctx, args.organizationId);
+    const me = await requireAuth(ctx, args.organizationId);
     const boards = (await loadOrgBoards(ctx, args.organizationId)).filter(isActiveBoard);
+    if (args.channelConfigId) {
+      // Funil de UM número: mesmo conjunto de `leads.getLeads` com o filtro, mesmo teto. Número que
+      // o leitor não pode olhar (outra org, inexistente, alheio ao restrito) = zeros.
+      const channelConfigId = args.channelConfigId;
+      const scope = await loadMemberScope(ctx, me);
+      const allowed = await canFilterByChannel(ctx, scope, args.organizationId, channelConfigId);
+      return await Promise.all(
+        boards.map(async (board) => {
+          const leads = allowed
+            ? await listLeadsOfChannel(ctx, {
+                organizationId: args.organizationId,
+                channelConfigId,
+                boardId: board._id,
+                archived: false,
+                limit: LEAD_COUNT_CAP + 1,
+              })
+            : [];
+          const capped = leads.length > LEAD_COUNT_CAP;
+          return { boardId: board._id, count: capped ? LEAD_COUNT_CAP : leads.length, capped };
+        })
+      );
+    }
+    // Carteira por responsável: o restrito conta só os leads que ele lista (mesma fonte de
+    // `leads.getLeads`), com o mesmo teto; somar a org inteira vazaria o volume dos colegas.
+    const scope = await loadMemberScope(ctx, me);
+    if (!scope.all) {
+      return await Promise.all(
+        boards.map(async (board) => {
+          const leads = await listScopedLeads(ctx, scope, {
+            organizationId: args.organizationId,
+            boardId: board._id,
+            archived: false,
+            limit: LEAD_COUNT_CAP + 1,
+          });
+          const capped = leads.length > LEAD_COUNT_CAP;
+          return { boardId: board._id, count: capped ? LEAD_COUNT_CAP : leads.length, capped };
+        })
+      );
+    }
     return await Promise.all(
       boards.map(async (board) => {
         const leads = await ctx.db

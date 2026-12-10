@@ -36,6 +36,92 @@ function mgmt(over: Partial<SubscriptionManagementViewProps> = {}): Subscription
   };
 }
 
+describe("SubscriptionManagementView: org encerrada", () => {
+  it("só o estado final, sem Reativar, cancelamento agendado nem ações", () => {
+    const s = sub({ cancelAt: NOW - DAY, nextChargeBrl: 497, nextChargeAt: NOW + DAY });
+    render(<SubscriptionManagementView {...mgmt({ sub: s, mode: "canceled", refunded: true })} />);
+    expect(screen.getByText("Assinatura encerrada e reembolsada.")).toBeTruthy();
+    expect(screen.queryByText(/Cancelamento agendado/)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Reativar" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Cancelar assinatura" })).toBeNull();
+  });
+  it("encerrada sem reembolso", () => {
+    render(<SubscriptionManagementView {...mgmt({ mode: "canceled" })} />);
+    expect(screen.getByText("Assinatura encerrada.")).toBeTruthy();
+  });
+});
+
+describe("SubscriptionManagementView: cartão", () => {
+  const cardSub = sub({ paymentMethod: "card", card: { brand: "visa", last4: "4242" }, nextChargeBrl: 497, nextChargeAt: NOW + 7 * DAY });
+
+  it("assinatura por fatura renderiza igual a antes (sem linha de forma de pagamento)", () => {
+    render(<SubscriptionManagementView {...mgmt()} />);
+    expect(screen.queryByText(/Forma de pagamento/)).toBeNull();
+    expect(screen.getByText(/Próxima cobrança: R\$\s*497,00 em/)).toBeTruthy();
+  });
+
+  it("mostra a forma de pagamento do cartão", () => {
+    render(<SubscriptionManagementView {...mgmt({ sub: cardSub })} />);
+    expect(screen.getByText(/Cartão, cobrança automática \(Visa final 4242\)/)).toBeTruthy();
+  });
+
+  it("no teste não há Remover cartão nem texto de 1ª cobrança futura", () => {
+    render(<SubscriptionManagementView {...mgmt({ sub: cardSub, mode: "trial" })} />);
+    expect(screen.queryByRole("button", { name: "Remover cartão" })).toBeNull();
+    expect(screen.queryByText(/Remova antes e nada será cobrado/)).toBeNull();
+  });
+
+  it("cancelamento agendado com cartão: Reativar volta e explica a página do Asaas", () => {
+    const onReactivate = vi.fn();
+    render(<SubscriptionManagementView {...mgmt({ sub: { ...cardSub, cancelAt: NOW + 5 * DAY }, onReactivate })} />);
+    fireEvent.click(screen.getByRole("button", { name: "Reativar" }));
+    expect(onReactivate).toHaveBeenCalled();
+    expect(screen.getByText(/informa o cartão de novo na página segura do Asaas\. A primeira cobrança é em/)).toBeTruthy();
+  });
+
+  it("fatura com cartão disponível: Passar para cartão automático pede confirmação", () => {
+    const onAsk = vi.fn();
+    render(<SubscriptionManagementView {...mgmt({ sub: sub({ cardAvailable: true, nextChargeBrl: 497, nextChargeAt: NOW + DAY }), onAsk })} />);
+    fireEvent.click(screen.getByRole("button", { name: "Passar para cartão automático" }));
+    expect(onAsk).toHaveBeenCalledWith("switch-card");
+    expect(screen.queryByRole("button", { name: "Trocar cartão" })).toBeNull();
+  });
+
+  it("fatura sem cartão disponível (flag off): nada novo", () => {
+    render(<SubscriptionManagementView {...mgmt()} />);
+    expect(screen.queryByRole("button", { name: "Passar para cartão automático" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Trocar cartão" })).toBeNull();
+  });
+
+  it("cartão ativo: Trocar cartão; troca em andamento ou sem permissão esconde", () => {
+    const onAsk = vi.fn();
+    const { rerender } = render(<SubscriptionManagementView {...mgmt({ sub: cardSub, onAsk })} />);
+    fireEvent.click(screen.getByRole("button", { name: "Trocar cartão" }));
+    expect(onAsk).toHaveBeenCalledWith("change-card");
+    rerender(<SubscriptionManagementView {...mgmt({ sub: { ...cardSub, pendingChange: { kind: "upgrade", plan: "escala", cycle: "monthly", paymentMethod: "card" } } })} />);
+    expect(screen.queryByRole("button", { name: "Trocar cartão" })).toBeNull();
+    rerender(<SubscriptionManagementView {...mgmt({ sub: cardSub, canManage: false })} />);
+    expect(screen.queryByRole("button", { name: "Trocar cartão" })).toBeNull();
+  });
+
+  it("confirmações da troca de forma de pagamento", () => {
+    const onConfirm = vi.fn();
+    const { rerender } = render(<SubscriptionManagementView {...mgmt({ sub: cardSub, confirm: "switch-card", onConfirm })} />);
+    expect(screen.getByText("Passar para cartão automático?")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Ir para o cartão" }));
+    expect(onConfirm).toHaveBeenCalled();
+    rerender(<SubscriptionManagementView {...mgmt({ sub: cardSub, confirm: "change-card", onConfirm })} />);
+    expect(screen.getByText("Trocar o cartão?")).toBeTruthy();
+  });
+
+  it("cartão recusado: alerta enquanto houver cardIssueAt", () => {
+    render(<SubscriptionManagementView {...mgmt({ sub: { ...cardSub, cardIssueAt: NOW } })} />);
+    const alert = screen.getByRole("alert");
+    expect(alert.textContent).toMatch(/Não conseguimos cobrar o seu cartão/);
+    expect(alert.textContent).toMatch(/Sua conta continua funcionando/);
+  });
+});
+
 describe("SubscriptionManagementView", () => {
   it("próxima cobrança e link discreto de cancelar", () => {
     const onAsk = vi.fn();
@@ -63,9 +149,31 @@ describe("SubscriptionManagementView", () => {
         {...mgmt({ sub: sub({ scheduledChange: { plan: "essencial", cycle: "monthly", effectiveAt: NOW + 9 * DAY } }), onUndoChange })}
       />,
     );
-    expect(screen.getByText(/Muda para Essencial em/)).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Desfazer" }));
+    expect(screen.getByText(/Em \d{2}\/\d{2}\/\d{4}: Essencial/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar mudança agendada" }));
     expect(onUndoChange).toHaveBeenCalled();
+  });
+
+  it("mudança agendada diz o que muda: canais e valor", () => {
+    render(
+      <SubscriptionManagementView
+        {...mgmt({ sub: sub({ scheduledChange: { plan: "essencial", cycle: "monthly", effectiveAt: Date.UTC(2027, 0, 9), extraChannels: 1, chargeBrl: 276 } }) })}
+      />,
+    );
+    expect(screen.getByText(/^Em 09\/01\/2027: Essencial, 2 canais, R\$\s*276,00\/mês\.$/)).toBeTruthy();
+  });
+
+  it("reembolso mostra o total e a lista quando o servidor os traz", () => {
+    const onAsk = vi.fn();
+    render(
+      <SubscriptionManagementView
+        {...mgmt({ confirm: "refund", refundBreakdown: { totalBrl: 276, lines: [{ label: "Plano Essencial", amountBrl: 197 }, { label: "Canais extras", amountBrl: 79 }] }, onAsk })}
+      />,
+    );
+    const list = screen.getByRole("list", { name: "O que será reembolsado" });
+    expect(list.textContent).toMatch(/Plano Essencial/);
+    expect(list.textContent).toMatch(/Total/);
+    expect(screen.getByText(/Reembolso integral de R\$\s*276,00/)).toBeTruthy();
   });
 
   it("reembolso só enquanto a janela está aberta", () => {

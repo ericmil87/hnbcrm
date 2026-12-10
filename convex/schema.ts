@@ -137,6 +137,20 @@ export const attendanceBillingValidator = v.union(
   v.literal("legacy")
 );
 
+// Endereço de cobrança do tomador (T3, 09/12/2026): pré-preenche a página de pagamento do cartão.
+// Cidade, UF e código IBGE vêm SEMPRE da busca de CEP no servidor; rua/bairro da busca ou digitados
+// (CEP geral). `addressNumber` só dígitos; ausente = sem número. PII: nunca em log, audit ou visão.
+export const billingAddressValidator = v.object({
+  postalCode: v.string(),
+  street: v.string(),
+  addressNumber: v.optional(v.string()),
+  complement: v.optional(v.string()),
+  province: v.string(),
+  city: v.string(),
+  state: v.string(),
+  cityCode: v.optional(v.string()),
+});
+
 export const orgBillingValidator = v.object({
   // Opcional: `legacy` não tem plano. Os demais status exigem plano (validado pela porta).
   plan: v.optional(v.union(v.literal("essencial"), v.literal("profissional"), v.literal("escala"), v.literal("empresa"))),
@@ -198,6 +212,9 @@ export const orgBillingValidator = v.object({
   // Avisos de fim de teste já enviados, em dias restantes (7, 3, 1): carimbo idempotente do
   // cron `internalBillingTick` (cada limiar sai no máximo 1 vez).
   trialNotices: v.optional(v.array(v.number())),
+  // Cartão recorrente: campo legado, sem escritor desde 08/12 (cobrança imediata). Documentos antigos
+  // podem tê-lo: o teste vale até `max(trialEndsAt, cardGraceUntil)`; não voltar a gravar.
+  cardGraceUntil: v.optional(v.number()),
   updatedAt: v.number(),
 });
 
@@ -698,6 +715,9 @@ export const orgModulesValidator = v.object({
   translation: v.optional(v.boolean()),
   // Agendamento (agenda por recurso, Agenda v2). NÃO é da Central: fora de assertAnyModule. Gate de plano.
   scheduling: v.optional(v.boolean()),
+  // Carteira por responsável: membro `agent` só vê as conversas dos números de que é responsável
+  // (lib/memberScope.ts). NÃO é da Central: fora de assertAnyModule. Gate de plano igual ao de Setores.
+  memberScope: v.optional(v.boolean()),
 });
 
 // Tradução automática (F1): opções da org. Ausente = padrões (lib/translationGate.ts).
@@ -837,6 +857,10 @@ const applicationTables = {
   organizations: defineTable({
     name: v.string(),
     slug: v.string(),
+    // Membro que criou a org pelo cadastro (`createOrganization`). Só ele recebe o
+    // assistente de configuração inicial sozinho. Ausente (org antiga ou criada
+    // por script) = ninguém.
+    createdByMemberId: v.optional(v.id("teamMembers")),
     settings: v.object({
       timezone: v.string(),
       currency: v.string(),
@@ -1076,6 +1100,9 @@ const applicationTables = {
   // Contacts
   contacts: defineTable({
     organizationId: v.id("organizations"),
+    // Carteira por responsável: membro que criou o contato à mão (para ele enxergar o próprio
+    // contato antes de existir lead). Ausente em contatos criados pelo ingest/importação.
+    createdByMemberId: v.optional(v.id("teamMembers")),
     firstName: v.optional(v.string()),
     lastName: v.optional(v.string()),
     email: v.optional(v.string()),
@@ -1212,6 +1239,10 @@ const applicationTables = {
     boardId: v.id("boards"),
     stageId: v.id("stages"),
     assignedTo: v.optional(v.id("teamMembers")),
+    // Carteira por responsável (módulo `memberScope`): número pelo qual o lead é atendido. Decide a
+    // carteira SEM tocar em `assignedTo` (que é o interruptor da IA: `lead_de_humano`). Só é gravado
+    // com o módulo ligado, pela porta `lib/leadChannel.ts`; ausente = lead sem número (manual, site).
+    channelConfigId: v.optional(v.id("channelConfigs")),
     value: v.number(),
     currency: v.string(),
     priority: v.union(v.literal("low"), v.literal("medium"), v.literal("high"), v.literal("urgent")),
@@ -1276,10 +1307,16 @@ const applicationTables = {
     .index("by_contact", ["contactId"])
     .index("by_organization_and_stage", ["organizationId", "stageId"])
     .index("by_organization_and_assigned", ["organizationId", "assignedTo"])
+    // Carteira por responsável: leads atribuídos ao membro, do mais ativo para o menos (lista de conversas).
+    .index("by_organization_and_assigned_and_last_activity", ["organizationId", "assignedTo", "lastActivityAt"])
     .index("by_organization_and_archived", ["organizationId", "archivedAt"])
     .index("by_handoff_status", ["handoffState.status"])
     .index("by_last_activity", ["lastActivityAt"])
     // Contagem de leads ATIVOS por board (seletor do Kanban) sem ler arquivados.
+    // Carteira por responsável: leads do número (lista do membro restrito por índice).
+    .index("by_organization_and_channel_config_and_board_and_archived", ["organizationId", "channelConfigId", "boardId", "archivedAt"])
+    // Carteira por responsável: leads do número sem recorte de funil (seletores, painel).
+    .index("by_organization_and_channel_config_and_archived", ["organizationId", "channelConfigId", "archivedAt"])
     .index("by_organization_and_board_and_archived", ["organizationId", "boardId", "archivedAt"]),
 
   // Channel configurations (per-org connections to external messaging providers)
@@ -1408,6 +1445,10 @@ const applicationTables = {
     metaAccountHandle: v.optional(v.string()), // @username (IG)
     metaAccountAvatarFileId: v.optional(v.id("files")), // foto do NEGÓCIO (F4)
     disabledByModuleAt: v.optional(v.number()), // desativado por desligar o módulo metaMessaging
+    // Carteira por responsável (módulo `memberScope`): membros responsáveis por este número.
+    // Ausente/vazio = sem responsável (com o módulo ligado, só quem vê tudo enxerga as conversas).
+    // Escrita só por `channelConfigs.setChannelOwners` (teto `MAX_CHANNEL_OWNERS`).
+    ownerMemberIds: v.optional(v.array(v.id("teamMembers"))),
     createdAt: v.number(),
     updatedAt: v.number(),
   })
@@ -1706,6 +1747,8 @@ const applicationTables = {
     .index("by_organization_and_channel", ["organizationId", "channel"])
     // D1: badge do inbox de quem só vê as próprias (responsável da conversa).
     .index("by_organization_and_assigned_and_archived_and_unread", ["organizationId", "assignedTo", "archivedAt", "unreadCount"])
+    // Carteira por responsável: lista do membro restrito pelas conversas atribuídas a ele, por última mensagem.
+    .index("by_organization_and_assigned_and_archived_and_last_message", ["organizationId", "assignedTo", "archivedAt", "lastMessageAt"])
     // PR2 "Ver e filtrar": chips por tipo de contato (espelho `contactRelation`)
     // no inbox. Um range por (valor, kind ∈ {ausente, "direct"}) — grupo não tem
     // tipo e fica fora do range sem precisar de pós-filtro —, mesclados por
@@ -2547,6 +2590,7 @@ const applicationTables = {
       v.literal("plan_payment_overdue"),
       // Ciclo de vida self-service (Asaas): recibo, troca, agendamentos, cancelamento e reembolso.
       v.literal("plan_payment_received"),
+      v.literal("plan_charge_upcoming"),
       v.literal("plan_changed"),
       v.literal("plan_change_scheduled"),
       v.literal("plan_cancel_scheduled"),
@@ -2562,7 +2606,9 @@ const applicationTables = {
       v.literal("appointment_created"),
       v.literal("appointment_suggestion"),
       // Agenda v2 — a IA marcou SOZINHA (`ai.book: "auto"` + aceite, nasceu `scheduled`); `data.appointmentId`.
-      v.literal("appointment_ai_booked")
+      v.literal("appointment_ai_booked"),
+      // Agenda v2 — outra pessoa (equipe, Copiloto, API, IA) marcou, remarcou ou cancelou um horário DO profissional; `data.appointmentId`.
+      v.literal("appointment_changed_by_other")
     ),
     title: v.string(),
     body: v.optional(v.string()),
@@ -2808,6 +2854,10 @@ const applicationTables = {
     agendaApproval: v.optional(v.boolean()),
     // Agenda v2 — horário que a IA marcou SOZINHA (`appointment_ai_booked`). Sino + push + Telegram; ausente = ligado.
     agendaAiBooked: v.optional(v.boolean()),
+    // Agenda v2 — outra pessoa marcou/remarcou/cancelou um horário MEU (`appointment_changed_by_other`). Sino + push + Telegram; ausente = ligado.
+    agendaChanged: v.optional(v.boolean()),
+    // Cobranca desativavel (recibo, cobranca a caminho, trocas); ausente = ligado. O critico nao tem coluna.
+    billingNotices: v.optional(v.boolean()),
     // C1 — todos opcionais; ausente = comportamento de antes (flags valem para todos os canais).
     channels: v.optional(notifChannelFlagsValidator),
     preset: v.optional(notifPresetValidator),
@@ -3412,9 +3462,13 @@ const applicationTables = {
         effectiveAt: v.number(),
         chargeCents: v.number(),
         groupsAddon: v.optional(v.boolean()),
+        // Canais extras (C1): redução vale no próximo ciclo, como o downgrade (ausente = mantém).
+        extraChannels: v.optional(v.number()),
       })
     ),
     refundedAt: v.optional(v.number()),
+    // Aviso "cobranca a caminho" ja enviado para este `currentPeriodEnd` (carimbo do cron, 1x por ciclo).
+    chargeNoticeFor: v.optional(v.number()),
     // Assinatura apagada no Asaas (cancelamento/reembolso): o id sai de `providerSubscriptionId` e fica
     // aqui só para casar um webhook tardio (ex.: PAYMENT_REFUNDED).
     lastProviderSubscriptionId: v.optional(v.string()),
@@ -3427,14 +3481,83 @@ const applicationTables = {
         monthlyCents: v.number(),
         chargeCents: v.number(),
         at: v.number(),
+        // Cartão recorrente (PR 3): `switch` = fatura -> cartão ou troca de cartão (mesmo plano); ausente =
+        // upgrade por fatura (como antes). `customerId` = cliente que o Asaas criou no checkout.
+        kind: v.optional(v.union(v.literal("upgrade"), v.literal("switch"))),
+        customerId: v.optional(v.string()),
+        cardBrand: v.optional(v.string()),
+        cardLast4: v.optional(v.string()),
       })
     ),
+    // Cartão recorrente (PR 3): espelho de `pendingUpgrade.subscriptionId` para o índice (o webhook da
+    // assinatura nova do cartão pode não trazer `externalReference`). Sempre conferido contra `pendingUpgrade`.
+    pendingUpgradeSubscriptionId: v.optional(v.string()),
+    // Cartão recorrente (PR 2, checkout hospedado do Asaas). `paymentMethod` ausente = fatura; gravado
+    // no vínculo a partir da RELEITURA da assinatura. `pendingCheckout` existe só entre criar o checkout
+    // e vincular/expirar (a URL nunca é gravada); `pendingCheckoutId` espelha o id para o índice.
+    // `cardIssue`: cobrança recusada (só o webhook escreve). Bandeira e final só para exibir.
+    paymentMethod: v.optional(v.union(v.literal("card"), v.literal("invoice"))),
+    pendingCheckout: v.optional(
+      v.object({
+        checkoutId: v.string(),
+        kind: v.union(v.literal("new"), v.literal("switch"), v.literal("upgrade"), v.literal("reactivate")),
+        plan: v.union(v.literal("essencial"), v.literal("profissional"), v.literal("escala"), v.literal("empresa")),
+        cycle: v.union(v.literal("monthly"), v.literal("yearly")),
+        groupsAddon: v.boolean(),
+        monthlyCents: v.number(),
+        valueCents: v.number(),
+        nextDueDate: v.string(),
+        nonce: v.string(),
+        createdAt: v.number(),
+        expiresAt: v.number(),
+        lastConfirmAt: v.optional(v.number()),
+      })
+    ),
+    pendingCheckoutId: v.optional(v.string()),
+    cardIssue: v.optional(v.object({ paymentId: v.string(), at: v.number() })),
+    cardBrand: v.optional(v.string()),
+    cardLast4: v.optional(v.string()),
+    // Celular do tomador (P1, checkout pré-preenchido). PII: nunca em log, audit, visão ou relatório.
+    billingPhone: v.optional(v.string()),
+    // Upgrade justo (U1/U2/C1): cobrança avulsa do pró-rata na MESMA assinatura. Gravada ANTES de chamar o
+    // Asaas (idempotência: `ref` = `externalReference` `upg:<org>:<nonce>`). O plano só troca com o
+    // pagamento relido CONFIRMED/RECEIVED; depois o PUT de valor (`updatePendingPayments: true`).
+    // `pendingAdjustmentRef` espelha `ref` para o índice (o webhook da cobrança avulsa não tem assinatura).
+    pendingAdjustment: v.optional(
+      v.object({
+        ref: v.string(),
+        method: v.union(v.literal("card"), v.literal("invoice")),
+        plan: v.union(v.literal("essencial"), v.literal("profissional"), v.literal("escala"), v.literal("empresa")),
+        cycle: v.union(v.literal("monthly"), v.literal("yearly")),
+        groupsAddon: v.boolean(),
+        extraChannels: v.number(),
+        monthlyCents: v.number(),
+        chargeCents: v.number(),
+        amountCents: v.number(),
+        daysLeft: v.number(),
+        cycleDays: v.number(),
+        createdAt: v.number(),
+        paymentId: v.optional(v.string()),
+        paidAt: v.optional(v.number()),
+      })
+    ),
+    pendingAdjustmentRef: v.optional(v.string()),
+    /**
+     * Reembolso dos 7 dias abortado porque o estorno de uma cobrança do ajuste falhou (nada foi cancelado).
+     * Só ids do Asaas; aparece no `internalBillingReport` até um reembolso concluir.
+     */
+    adjustmentRefundIssue: v.optional(v.object({ at: v.number(), paymentIds: v.array(v.string()) })),
+    // Endereço de cobrança (T3): gravado pelo checkout de cartão; troca de cartão e reativação reusam.
+    billingAddress: v.optional(billingAddressValidator),
     createdAt: v.number(),
     updatedAt: v.number(),
   })
     .index("by_organization", ["organizationId"])
     .index("by_provider_subscription", ["providerSubscriptionId"])
-    .index("by_payment_status", ["paymentStatus"]),
+    .index("by_payment_status", ["paymentStatus"])
+    .index("by_pending_checkout_id", ["pendingCheckoutId"])
+    .index("by_pending_upgrade_subscription", ["pendingUpgradeSubscriptionId"])
+    .index("by_pending_adjustment_ref", ["pendingAdjustmentRef"]),
 
   // Cobrança (Asaas): uma linha por fatura, manual ou do gateway. Valores em centavos inteiros;
   // `dueDate` em ms (meia-noite UTC do dia de vencimento). Sem PII: o link da fatura é do Asaas.
@@ -3492,9 +3615,13 @@ const applicationTables = {
     status: v.union(v.literal("pending"), v.literal("processed"), v.literal("ignored"), v.literal("failed")),
     attempts: v.number(),
     error: v.optional(v.string()),
+    // Cartão recorrente (PR 2): `checkout.id` dos eventos CHECKOUT_* ou `checkoutSession` do pagamento/
+    // assinatura. Só chave de busca: o vínculo sempre relê a assinatura na API.
+    providerCheckoutId: v.optional(v.string()),
   })
     .index("by_event_id", ["eventId"])
-    .index("by_status_and_received_at", ["status", "receivedAt"]),
+    .index("by_status_and_received_at", ["status", "receivedAt"])
+    .index("by_provider_checkout", ["providerCheckoutId"]),
 
   // 7b: aceite dos Termos de Uso. APPEND-ONLY (só insert, nenhuma função atualiza ou apaga):
   // é a prova do consentimento. `organizationId` só quando o aceite aconteceu ao criar a org.

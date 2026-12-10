@@ -9,24 +9,35 @@
  *  - Ciclo de vida self-service (só `active`/`past_due` com assinatura): `cancelAt` vencido leva a
  *    org a `canceled` (só leitura, exportação liberada) e avisa; `scheduledChange.effectiveAt`
  *    vencido aplica a troca (downgrade) pela porta e avisa.
+ *  - "Cobrança a caminho" (só `active` com assinatura Asaas, sem cancelamento nem upgrade
+ *    pendente): D-3 (mensal/trimestral) ou D-7 (anual) antes de `currentPeriodEnd`, 1x por ciclo
+ *    (`chargeNoticeFor`, carimbado pela porta ANTES de avisar). Reaproveita a página de orgs e a
+ *    leitura da assinatura do ciclo de vida; legacy e `quiet` nem leem a assinatura.
  *  - Fora isso NUNCA toca `active`, `past_due`, `legacy` nem `canceled`: o resto só age em `trial`.
  *
  * Paginado por cursor (cada execução ~50 orgs); a página seguinte se agenda sozinha.
  */
+import { RECONCILE_ADJUSTMENT_DELAYS_MS } from "./lib/prorata";
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import { internalMutation, type MutationCtx } from "./_generated/server";
 import type { Doc } from "./_generated/dataModel";
 import { applySubscriptionChange, setBillingStatus } from "./lib/entitlementsOps";
+import { trialEndOf } from "./lib/entitlements";
 import { notifyBillingAdmins } from "./lib/billingNotify";
 import { pauseCampaignCore } from "./lib/campaignHooks";
 import { repriceAfterLockExpiry } from "./lib/lockExpiry";
+import { formatBrl } from "./lib/aiSpend";
 import { lockAfterPlanChange } from "./lib/planChange";
 import { PLANS } from "./lib/plans";
+import { formatDueDay } from "./lib/billingPeriod";
+import { RECONCILE_DELAYS_MS } from "./lib/checkoutLink";
 import { READ_ONLY_STALE_MS, expireScheduled } from "./scheduledMessages";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 export const TRIAL_NOTICE_DAYS = [7, 3, 1] as const;
+/** Antecedência do aviso "cobrança a caminho": 3 dias (mensal; trimestral idem) e 7 dias (anual). */
+export const CHARGE_NOTICE_DAYS = { monthly: 3, yearly: 7 } as const;
 const PAGE = 50;
 const CAMPAIGN_SCAN_CAP = 500;
 
@@ -104,12 +115,17 @@ export async function rearmScheduledMessagesForOrg(
  * plano (`scheduledChange`). Devolve true se mudou algo. Idempotente: depois de aplicado o campo some
  * (troca) ou o status deixa de ser `active`/`past_due` (cancelamento).
  */
-async function applyDueLifecycle(ctx: MutationCtx, org: Doc<"organizations">, now: number): Promise<boolean> {
+async function applyDueLifecycle(
+  ctx: MutationCtx,
+  org: Doc<"organizations">,
+  now: number
+): Promise<{ changed: boolean; sub: Doc<"orgSubscriptions"> | null }> {
   const sub = await ctx.db
     .query("orgSubscriptions")
     .withIndex("by_organization", (q) => q.eq("organizationId", org._id))
     .first();
-  if (!sub || !org.billing) return false;
+  const unchanged = { changed: false, sub };
+  if (!sub || !org.billing) return unchanged;
   if (sub.cancelAt !== undefined && sub.cancelAt <= now) {
     await setBillingStatus(ctx, {
       organizationId: org._id,
@@ -124,7 +140,7 @@ async function applyDueLifecycle(ctx: MutationCtx, org: Doc<"organizations">, no
       data: {},
       dedupeKey: `plan_canceled:${org._id}:${sub.cancelAt}`,
     });
-    return true;
+    return { changed: true, sub };
   }
   const change = sub.scheduledChange;
   if (change && change.effectiveAt <= now) {
@@ -138,20 +154,34 @@ async function applyDueLifecycle(ctx: MutationCtx, org: Doc<"organizations">, no
           ? { ...current.addons, groups: undefined }
           : undefined;
     const priceLock = lockAfterPlanChange(current.priceLock, current.plan, change.plan);
+    // Canais extras (C1): a redução agendada entra junto (ausente = mantém).
+    const extraChannels = change.extraChannels ?? sub.addons?.extraChannels ?? current.extraChannels ?? 0;
     await applySubscriptionChange(ctx, {
       organizationId: org._id,
       patch: {
-        billing: { ...current, plan: change.plan, ...(addons ? { addons } : {}), priceLock },
+        billing: {
+          ...current,
+          plan: change.plan,
+          ...(addons ? { addons } : {}),
+          priceLock,
+          ...(change.extraChannels !== undefined ? { extraChannels: change.extraChannels } : {}),
+        },
         subscription: {
           billingCycle: change.cycle,
           chargeCents: change.chargeCents,
           basePriceCents: Math.round(change.chargeCents / (change.cycle === "yearly" ? 10 : 1)),
-          addons: { groupsAddon: groups, extraChannels: sub.addons?.extraChannels ?? current.extraChannels ?? 0 },
+          addons: { groupsAddon: groups, extraChannels },
           scheduledChange: undefined,
         },
       },
       source: "cron",
       reason: "Troca de plano agendada aplicada no fim do ciclo",
+    });
+    // Descrição da assinatura no Asaas (v0.84.1): o PUT de valor do pedido já a levou; confere e grava se
+    // faltar (best-effort, nunca desfaz a troca).
+    await ctx.scheduler.runAfter(0, internal.billingAsaas.internalSyncSubscriptionDescription, {
+      organizationId: org._id,
+      reason: "scheduled_change",
     });
     await notifyBillingAdmins(ctx, {
       organizationId: org._id,
@@ -159,9 +189,96 @@ async function applyDueLifecycle(ctx: MutationCtx, org: Doc<"organizations">, no
       data: { planLabel: PLANS[change.plan].label },
       dedupeKey: `plan_changed:${org._id}:${change.effectiveAt}`,
     });
-    return true;
+    return { changed: true, sub };
   }
-  return false;
+  return unchanged;
+}
+
+/** Fim do ciclo (`currentPeriodEnd`) já cabe na janela do aviso? Pura, para teste. */
+export function chargeNoticeDue(sub: Doc<"orgSubscriptions">, now: number): boolean {
+  if (!sub.providerSubscriptionId || sub.currentPeriodEnd === undefined) return false;
+  if (sub.cancelAt !== undefined || sub.pendingUpgrade !== undefined) return false;
+  if (sub.chargeNoticeFor === sub.currentPeriodEnd) return false;
+  const days = sub.billingCycle === "yearly" ? CHARGE_NOTICE_DAYS.yearly : CHARGE_NOTICE_DAYS.monthly;
+  const left = sub.currentPeriodEnd - now;
+  return left > 0 && left <= days * DAY_MS;
+}
+
+/**
+ * Avisa "cobrança a caminho" 1x por `currentPeriodEnd`. Carimba ANTES de notificar (pela porta,
+ * audit none: é carimbo, não decisão). Valor: a troca agendada que vale até o fim do ciclo, senão
+ * `chargeCents`. Forma de pagamento: a gravada na assinatura (`paymentMethod:"card"` = cartão recorrente);
+ * ausente = fatura.
+ */
+async function maybeNotifyChargeUpcoming(
+  ctx: MutationCtx,
+  org: Doc<"organizations">,
+  sub: Doc<"orgSubscriptions">,
+  now: number
+): Promise<boolean> {
+  if (!chargeNoticeDue(sub, now) || sub.currentPeriodEnd === undefined) return false;
+  const end = sub.currentPeriodEnd;
+  await applySubscriptionChange(ctx, {
+    organizationId: org._id,
+    patch: { subscription: { chargeNoticeFor: end } },
+    source: "cron",
+    reason: "Aviso de cobrança a caminho",
+    audit: "none",
+  });
+  const change = sub.scheduledChange && sub.scheduledChange.effectiveAt <= end ? sub.scheduledChange : undefined;
+  const cents = change?.chargeCents ?? sub.chargeCents;
+  const plan = change?.plan ?? org.billing?.plan;
+  await notifyBillingAdmins(ctx, {
+    organizationId: org._id,
+    type: "plan_charge_upcoming",
+    data: {
+      dueDate: formatDueDay(end),
+      ...(cents !== undefined ? { amountBrl: formatBrl(cents / 100) } : {}),
+      ...(plan ? { planLabel: PLANS[plan].label } : {}),
+      paymentMethod: sub.paymentMethod === "card" ? "card" : "invoice",
+    },
+    dedupeKey: `plan_charge_upcoming:${org._id}:${end}`,
+  });
+  return true;
+}
+
+const SWEEP_CAP = 100;
+const SWEEP_MIN_AGE_MS = 60 * 60_000;
+
+async function sweepPendingCheckouts(ctx: MutationCtx, now: number): Promise<void> {
+  const pending = await ctx.db
+    .query("orgSubscriptions")
+    .withIndex("by_pending_checkout_id", (q) => q.gt("pendingCheckoutId", ""))
+    .take(SWEEP_CAP);
+  for (const sub of pending) {
+    const p = sub.pendingCheckout;
+    if (!p || p.checkoutId !== sub.pendingCheckoutId || now - p.createdAt < SWEEP_MIN_AGE_MS) continue;
+    await ctx.scheduler.runAfter(0, internal.billingAsaas.internalReconcileCheckout, {
+      organizationId: sub.organizationId,
+      checkoutId: p.checkoutId,
+      step: RECONCILE_DELAYS_MS.length,
+    });
+  }
+}
+
+/**
+ * Upgrade justo: ajuste (cobrança avulsa do pró-rata) parado há mais de 1 h ganha uma conciliação (a ação
+ * caiu, o webhook se perdeu ou a fatura não foi paga e precisa expirar). Passo final: sem reagendar.
+ */
+async function sweepPendingAdjustments(ctx: MutationCtx, now: number): Promise<void> {
+  const pending = await ctx.db
+    .query("orgSubscriptions")
+    .withIndex("by_pending_adjustment_ref", (q) => q.gt("pendingAdjustmentRef", ""))
+    .take(SWEEP_CAP);
+  for (const sub of pending) {
+    const p = sub.pendingAdjustment;
+    if (!p || p.ref !== sub.pendingAdjustmentRef || now - p.createdAt < SWEEP_MIN_AGE_MS) continue;
+    await ctx.scheduler.runAfter(0, internal.billingAdjust.internalReconcileAdjustment, {
+      organizationId: sub.organizationId,
+      ref: p.ref,
+      step: RECONCILE_ADJUSTMENT_DELAYS_MS.length,
+    });
+  }
 }
 
 export const internalBillingTick = internalMutation({
@@ -178,6 +295,10 @@ export const internalBillingTick = internalMutation({
   handler: async (ctx, args) => {
     const now = Date.now();
     const page = await ctx.db.query("organizations").paginate({ numItems: PAGE, cursor: args.cursor ?? null });
+    // Cartão recorrente (D13): na 1ª página, checkout pendente há mais de 1 h ganha uma conciliação
+    // (o webhook pode ter falhado). Só lê o índice dos pendentes (conjunto pequeno).
+    if (!args.cursor) await sweepPendingCheckouts(ctx, now);
+    if (!args.cursor) await sweepPendingAdjustments(ctx, now);
     let expired = 0;
     let noticesSent = 0;
     let campaignsPaused = 0;
@@ -185,11 +306,18 @@ export const internalBillingTick = internalMutation({
     let lifecycle = 0;
     for (const org of page.page) {
       const billing = org.billing;
+      let sub: Doc<"orgSubscriptions"> | null = null;
       if (billing && (billing.status === "active" || billing.status === "past_due")) {
-        if (await applyDueLifecycle(ctx, org, now)) {
+        const result = await applyDueLifecycle(ctx, org, now);
+        if (result.changed) {
           lifecycle++;
           continue;
         }
+        sub = result.sub;
+      }
+      // Cobrança a caminho (só `active`; `quiet` fica fora do sistema de billing).
+      if (billing?.status === "active" && billing.quiet !== true && sub && (await maybeNotifyChargeUpcoming(ctx, org, sub, now))) {
+        noticesSent++;
       }
       // Fim da trava/desconto (só quem tem assinatura no Asaas e paga): reprecifica para a tabela.
       if (billing?.priceLock?.until !== undefined && billing.priceLock.until <= now) {
@@ -205,7 +333,10 @@ export const internalBillingTick = internalMutation({
       // Só `trial`. Qualquer outro status (inclusive canceled/past_due/legacy) fica como está.
       if (!billing || billing.status !== "trial" || billing.trialEndsAt === undefined) continue;
 
-      if (billing.trialEndsAt <= now) {
+      // Fim efetivo do teste = `max(trialEndsAt, cardGraceUntil)`. `cardGraceUntil` é campo legado,
+      // sem escritor desde 08/12 (cobrança imediata); só documentos antigos o têm.
+      const trialEnd = trialEndOf(billing) ?? billing.trialEndsAt;
+      if (trialEnd <= now) {
         await setBillingStatus(ctx, {
           organizationId: org._id,
           status: "read_only",
@@ -223,6 +354,8 @@ export const internalBillingTick = internalMutation({
         continue;
       }
 
+      // Dentro da carência legada do cartão (o teste "oficial" já acabou): nenhum aviso de fim do teste.
+      if (billing.trialEndsAt <= now) continue;
       const daysLeft = Math.ceil((billing.trialEndsAt - now) / DAY_MS);
       const sent = billing.trialNotices ?? [];
       const due = dueTrialNotices(daysLeft, sent);
@@ -238,10 +371,17 @@ export const internalBillingTick = internalMutation({
         audit: "none",
       });
       const threshold = Math.min(...due);
+      // Cartão vinculado ainda em teste: com a cobrança imediata (08/12) só acontece se a cobrança de
+      // hoje foi recusada ou ainda está processando (pagou = `active`). A cópia manda conferir o cartão.
+      const trialSub = await ctx.db
+        .query("orgSubscriptions")
+        .withIndex("by_organization", (q) => q.eq("organizationId", org._id))
+        .first();
+      const cardPending = trialSub?.paymentMethod === "card" && trialSub.providerSubscriptionId !== undefined;
       await notifyBillingAdmins(ctx, {
         organizationId: org._id,
         type: "trial_ending",
-        data: { daysLeft: threshold, endsAt: formatDay(billing.trialEndsAt) },
+        data: { daysLeft: threshold, endsAt: formatDay(billing.trialEndsAt), ...(cardPending ? { reason: "card_pending" as const } : {}) },
         dedupeKey: `trial_ending:${org._id}:${billing.trialEndsAt}:${threshold}`,
       });
       noticesSent++;

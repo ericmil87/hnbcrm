@@ -47,6 +47,7 @@
  *    atendente tem a REGRA 7 (D14).
  */
 
+import { canAccessMessage } from "./lib/memberScopeDb";
 import { v } from "convex/values";
 import { isOffBusiness } from "./lib/contactRelation";
 import { withMessageSearchPatch } from "./lib/messageSearch";
@@ -872,6 +873,8 @@ export const internalGetImageMessageForMember = internalQuery({
     if (message.organizationId !== args.organizationId) {
       throw new Error("Mensagem não pertence a esta organização");
     }
+    // Carteira: sem acesso à conversa = mesma resposta de mensagem inexistente.
+    if (!(await canAccessMessage(ctx, userMember, message))) throw new Error("Mensagem não encontrada");
     if (message.contentType !== "image") throw new Error("Mensagem não é uma imagem");
     if (isSticker(message.metadata)) throw new Error("Figurinhas não são descritas");
 

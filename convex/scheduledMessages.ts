@@ -1,4 +1,5 @@
 import { v } from "convex/values";
+import { assertConversationAccess, assertConversationIdAccess, canAccessConversation } from "./lib/memberScopeDb";
 import { query, mutation, internalMutation, type MutationCtx } from "./_generated/server";
 import { internal } from "./_generated/api";
 import { Doc, Id } from "./_generated/dataModel";
@@ -76,6 +77,7 @@ export const schedule = mutation({
       "inbox",
       "reply"
     );
+    await assertConversationAccess(ctx, userMember, conversation);
     // Modo leitura (B7): não cria envio novo (o que já estava agendado fica pending).
     await assertOutboundAllowed(ctx, conversation.organizationId);
     // Sala de grupo: mesmas guardas do envio imediato. Agendar para uma sala
@@ -149,7 +151,8 @@ export const listPending = query({
   handler: async (ctx, args) => {
     const conversation = await ctx.db.get(args.conversationId);
     if (!conversation) return [];
-    await requirePermission(ctx, conversation.organizationId, "inbox", "view_own");
+    const member = await requirePermission(ctx, conversation.organizationId, "inbox", "view_own");
+    if (!(await canAccessConversation(ctx, member, conversation))) return [];
 
     const rows = await ctx.db
       .query("scheduledMessages")
@@ -176,7 +179,8 @@ export const cancel = mutation({
   handler: async (ctx, args) => {
     const row = await ctx.db.get(args.scheduledMessageId);
     if (!row) return null;
-    await requirePermission(ctx, row.organizationId, "inbox", "reply");
+    const member = await requirePermission(ctx, row.organizationId, "inbox", "reply");
+    await assertConversationIdAccess(ctx, member, row.conversationId);
     if (row.status !== "pending") return null;
 
     if (row.scheduledFunctionId) {

@@ -14,6 +14,12 @@ import {
   summaryFromPreview,
   paymentNotice,
   toCheckoutArgs,
+  needsManualAck,
+  cardUiCanSubmit,
+  submitLabel,
+  formatChargeDay,
+  safeAsaasUrl,
+  parseCheckoutReturn,
   validateCheckoutForm,
   type CheckoutForm,
 } from "./checkoutForm";
@@ -148,6 +154,22 @@ describe("pré-preenchimento", () => {
     const f = applyPrefill(EMPTY_CHECKOUT_FORM, { billingName: "Acme", billingEmail: null, document: null });
     expect(f).toMatchObject({ billingName: "Acme", billingEmail: "", document: "" });
   });
+  it("celular e endereço salvos entram só nos campos vazios", () => {
+    const saved = { postalCode: "01310100", street: "Avenida Paulista", addressNumber: "1000", complement: "sala 3", province: "Bela Vista", city: "São Paulo", state: "SP" };
+    const f = applyPrefill(EMPTY_CHECKOUT_FORM, { ...prefill, billingPhone: "11912345678", billingAddress: saved });
+    expect(f.phone).toBe("(11) 91234-5678");
+    expect(f.address).toMatchObject({ postalCode: "01310-100", addressNumber: "1000", complement: "sala 3" });
+    const typed = applyPrefill({ ...EMPTY_CHECKOUT_FORM, phone: "(21) 98888-7777", address: { postalCode: "20000-000", addressNumber: "1", noNumber: false, complement: "", street: "", province: "" } }, { ...prefill, billingPhone: "11912345678", billingAddress: saved });
+    expect(typed.phone).toBe("(21) 98888-7777");
+    expect(typed.address?.postalCode).toBe("20000-000");
+  });
+  it("endereço vai no startCheckout só no cartão", () => {
+    const address = { postalCode: "01310-100", addressNumber: "1000", noNumber: false, complement: "", street: "", province: "" };
+    const card = toCheckoutArgs({ ...EMPTY_CHECKOUT_FORM, address }, { cardUi: true });
+    expect(card).toMatchObject({ method: "card", billingAddress: { postalCode: "01310100", addressNumber: "1000" } });
+    expect(toCheckoutArgs({ ...EMPTY_CHECKOUT_FORM, method: "invoice", address }, { cardUi: true })).not.toHaveProperty("billingAddress");
+    expect(toCheckoutArgs({ ...EMPTY_CHECKOUT_FORM, address })).not.toHaveProperty("billingAddress");
+  });
   it("sem prefill, devolve o formulário como está", () => {
     expect(applyPrefill(EMPTY_CHECKOUT_FORM, null)).toBe(EMPTY_CHECKOUT_FORM);
     expect(applyPrefill(EMPTY_CHECKOUT_FORM, undefined)).toBe(EMPTY_CHECKOUT_FORM);
@@ -186,6 +208,9 @@ describe("estados e rótulos", () => {
   it("aviso do pagamento da assinatura", () => {
     expect(paymentNotice({ paymentStatus: "pending", hasSubscription: true })?.text).toContain("Aguardando o pagamento da 1ª fatura");
     expect(paymentNotice({ paymentStatus: "overdue", hasSubscription: true })?.tone).toBe("error");
+    // org encerrada: sem "aguardando a 1ª fatura" nem "em atraso"
+    expect(paymentNotice({ paymentStatus: "pending", hasSubscription: true }, "canceled")).toBeNull();
+    expect(paymentNotice({ paymentStatus: "overdue", hasSubscription: true }, "canceled")).toBeNull();
     expect(paymentNotice({ paymentStatus: "ok", hasSubscription: true })).toBeNull();
     expect(paymentNotice(undefined)).toBeNull();
   });
@@ -199,5 +224,50 @@ describe("safeHttpsUrl", () => {
     expect(safeHttpsUrl("http://x")).toBeNull();
     expect(safeHttpsUrl(null)).toBeNull();
     expect(openInvoiceUrl([{ status: "pending", invoiceUrl: "javascript:x", dueDate: 1 } as never])).toBeNull();
+  });
+});
+
+describe("cartão recorrente: método, aceite e URLs", () => {
+  it("sem cardUi o payload é o de sempre (sem method)", () => {
+    expect(toCheckoutArgs(ok)).not.toHaveProperty("method");
+    expect(toCheckoutArgs({ ...ok, method: "invoice" })).not.toHaveProperty("method");
+  });
+  it("com cardUi sempre manda method; cartão é o padrão e não manda aceite", () => {
+    const a = toCheckoutArgs(ok, { cardUi: true });
+    expect(a).toMatchObject({ method: "card" });
+    expect(a).not.toHaveProperty("manualPaymentAck");
+  });
+  it("mensal por fatura manda o aceite; anual por fatura não", () => {
+    expect(toCheckoutArgs({ ...ok, method: "invoice", manualPaymentAck: true }, { cardUi: true })).toMatchObject({ method: "invoice", manualPaymentAck: true });
+    expect(toCheckoutArgs({ ...ok, method: "invoice", cycle: "yearly" }, { cardUi: true })).not.toHaveProperty("manualPaymentAck");
+  });
+  it("mensal por fatura só envia com o aceite", () => {
+    expect(needsManualAck({ method: "invoice", cycle: "monthly" })).toBe(true);
+    expect(cardUiCanSubmit({ method: "invoice", cycle: "monthly", manualPaymentAck: false })).toBe(false);
+    expect(cardUiCanSubmit({ method: "invoice", cycle: "monthly", manualPaymentAck: true })).toBe(true);
+    expect(cardUiCanSubmit({ method: "invoice", cycle: "yearly" })).toBe(true);
+    expect(cardUiCanSubmit({ method: "card", cycle: "monthly" })).toBe(true);
+  });
+  it("rótulo do botão e data", () => {
+    expect(submitLabel({})).toBe("Pagar no cartão");
+    expect(submitLabel({ method: "invoice" })).toBe("Gerar fatura");
+    expect(formatChargeDay("2026-12-14")).toBe("14/12/2026");
+    expect(formatChargeDay(null)).toBeNull();
+    expect(formatChargeDay("14/12")).toBeNull();
+  });
+  it("só o host do Asaas é destino válido", () => {
+    expect(safeAsaasUrl("https://www.asaas.com/checkoutSession/show?id=x")).not.toBeNull();
+    expect(safeAsaasUrl("https://sandbox.asaas.com/c/1")).not.toBeNull();
+    expect(safeAsaasUrl("https://asaas.com.evil.io/c")).toBeNull();
+    expect(safeAsaasUrl("http://www.asaas.com/c")).toBeNull();
+    expect(safeAsaasUrl("javascript:alert(1)")).toBeNull();
+    expect(safeAsaasUrl(undefined)).toBeNull();
+  });
+  it("?checkout= só aceita os três valores", () => {
+    expect(parseCheckoutReturn("ok")).toBe("ok");
+    expect(parseCheckoutReturn("cancelado")).toBe("cancelado");
+    expect(parseCheckoutReturn("expirado")).toBe("expirado");
+    expect(parseCheckoutReturn("x")).toBeNull();
+    expect(parseCheckoutReturn(null)).toBeNull();
   });
 });

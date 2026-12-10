@@ -4,6 +4,8 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { requireAuth, requirePermission } from "./lib/auth";
 import { buildTaskSearchText } from "./lib/taskSearchText";
 import { scheduleWebhookEvent } from "./lib/webhookDispatch";
+import { isOwnTask } from "./lib/memberScope";
+import { loadMemberScope } from "./lib/memberScopeDb";
 
 // Gestão de projetos/colunas (create/update/archive/delete) exige tasks:edit_all
 // via RBAC (defaults: admin=full, manager=edit_all, agent/ai=edit_own — sempre
@@ -27,7 +29,8 @@ export const getProjects = query({
   },
   returns: v.any(),
   handler: async (ctx, args) => {
-    await requireAuth(ctx, args.organizationId);
+    const userMember = await requireAuth(ctx, args.organizationId);
+    const scope = await loadMemberScope(ctx, userMember);
 
     const projects = await ctx.db
       .query("taskProjects")
@@ -65,7 +68,12 @@ export const getProjects = query({
             )
             .take(OPEN_TASKS_CAP),
         ]);
-        return { ...project, columns, openTaskCount: pending.length + inProgress.length };
+        // Carteira: o restrito conta só as PRÓPRIAS (responsável/criador), sobre as MESMAS linhas
+        // já lidas — sem leitura extra; tarefa de outro (mesmo de um lead dele) não entra na contagem.
+        const openTaskCount = scope.all
+          ? pending.length + inProgress.length
+          : pending.filter((t) => isOwnTask(scope, t)).length + inProgress.filter((t) => isOwnTask(scope, t)).length;
+        return { ...project, columns, openTaskCount };
       })
     );
 

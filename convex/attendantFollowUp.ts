@@ -26,6 +26,13 @@ import { internalMutation, mutation, query, MutationCtx } from "./_generated/ser
 import { internal } from "./_generated/api";
 import { Doc, Id } from "./_generated/dataModel";
 import { requirePermission } from "./lib/auth";
+import {
+  assertConversationAccess,
+  assertConversationIdAccess,
+  assertTaskAccess,
+  canAccessConversation,
+  canAccessTask,
+} from "./lib/memberScopeDb";
 import { isSessionLostState } from "./lib/channelHealthSignals";
 import { orgAiActive } from "./lib/agentSecurity";
 import { resolveConversationChannelConfig, transportOf } from "./lib/channelResolve";
@@ -591,7 +598,8 @@ export const internalWatchdog = internalMutation({
 
 async function adoptTaskCore(
   ctx: MutationCtx,
-  args: { taskId: Id<"tasks">; dueAt?: number; note?: string }
+  // `member`: só a porta pública (app) passa; a Carteira por responsável vale para quem age pela tela.
+  args: { taskId: Id<"tasks">; dueAt?: number; note?: string; member?: Doc<"teamMembers"> }
 ): Promise<{ ok: true; followUpId: Id<"aiFollowUps"> } | { ok: false; reason: string }> {
   const task = await ctx.db.get(args.taskId);
   if (!task) return { ok: false, reason: "Tarefa não encontrada" };
@@ -638,6 +646,7 @@ async function adoptTaskCore(
     .filter((c) => c.archivedAt === undefined && c.kind !== "group")
     .sort((a, b) => (b.lastMessageAt ?? b.createdAt) - (a.lastMessageAt ?? a.createdAt))[0];
   if (!candidate) return { ok: false, reason: "O lead não tem conversa ativa" };
+  if (args.member) await assertConversationAccess(ctx, args.member, candidate, lead);
 
   const now = Date.now();
   const dueAt = args.dueAt ?? task.dueDate;
@@ -789,11 +798,16 @@ export const getForTask = query({
   handler: async (ctx, args) => {
     const task = await ctx.db.get(args.taskId);
     if (!task) return null;
-    await requirePermission(ctx, task.organizationId, "tasks", "view_own");
+    const member = await requirePermission(ctx, task.organizationId, "tasks", "view_own");
+    // Carteira: tarefa invisível = mesma resposta de "sem follow-up".
+    if (!(await canAccessTask(ctx, member, task))) return null;
     const followUp = await followUpForTask(ctx, args.taskId);
     if (!followUp) return null;
     // Multi-tenant estrito: o follow-up tem de ser da MESMA org da tarefa.
     if (followUp.organizationId !== task.organizationId) return null;
+    // Carteira: o resumo carrega conversationId/motivo/canal da conversa do follow-up.
+    const followUpConversation = await ctx.db.get(followUp.conversationId);
+    if (followUpConversation && !(await canAccessConversation(ctx, member, followUpConversation))) return null;
     return await summarizeFollowUp(ctx as never, followUp);
   },
 });
@@ -814,7 +828,8 @@ export const listForConversation = query({
   handler: async (ctx, args) => {
     const conversation = await ctx.db.get(args.conversationId);
     if (!conversation) return [];
-    await requirePermission(ctx, conversation.organizationId, "inbox", "view_own");
+    const member = await requirePermission(ctx, conversation.organizationId, "inbox", "view_own");
+    if (!(await canAccessConversation(ctx, member, conversation))) return [];
     const pending = await pendingFollowUpsForConversation(ctx, args.conversationId);
     const out: {
       _id: Id<"aiFollowUps">;
@@ -854,7 +869,11 @@ export const runNow = mutation({
     // Dois gates: mexer na tarefa E poder falar com o cliente — "Executar
     // agora" dispara uma mensagem no WhatsApp, não é só editar uma tarefa.
     await requirePermission(ctx, followUp.organizationId, "tasks", "edit_own");
-    await requirePermission(ctx, followUp.organizationId, "inbox", "reply");
+    const member = await requirePermission(ctx, followUp.organizationId, "inbox", "reply");
+    const followUpConversation = await ctx.db.get(followUp.conversationId);
+    if (followUpConversation) await assertConversationAccess(ctx, member, followUpConversation);
+    const followUpTask = await ctx.db.get(followUp.taskId);
+    if (followUpTask) await assertTaskAccess(ctx, member, followUpTask);
     const org = await ctx.db.get(followUp.organizationId);
     if (!orgAiActive(org)) return { ok: false, reason: "A IA da organização não está ativa" };
     if (isTerminalFollowUp(followUp.status)) {
@@ -887,6 +906,10 @@ export const cancelAuto = mutation({
     const followUp = await ctx.db.get(args.followUpId);
     if (!followUp) return null;
     const member = await requirePermission(ctx, followUp.organizationId, "tasks", "edit_own");
+    await assertConversationIdAccess(ctx, member, followUp.conversationId);
+    // Carteira: desligar a execução automática é mexer na tarefa — precisa vê-la.
+    const followUpTask = await ctx.db.get(followUp.taskId);
+    if (followUpTask) await assertTaskAccess(ctx, member, followUpTask);
     if (isTerminalFollowUp(followUp.status)) return null;
     await resolveFollowUpOutcome(ctx, followUp._id, {
       kind: "canceled",
@@ -909,11 +932,13 @@ export const adoptTask = mutation({
     if (!task) return { ok: false as const, reason: "Tarefa não encontrada" };
     // Adotar ARMA um envio automático ao cliente — mesmo par de gates do runNow.
     await requirePermission(ctx, task.organizationId, "tasks", "edit_own");
-    await requirePermission(ctx, task.organizationId, "inbox", "reply");
+    const member = await requirePermission(ctx, task.organizationId, "inbox", "reply");
+    // Carteira: além da conversa (conferida no core), a própria tarefa precisa estar visível.
+    await assertTaskAccess(ctx, member, task);
     const org = await ctx.db.get(task.organizationId);
     if (!orgAiActive(org)) {
       return { ok: false as const, reason: "A IA da organização não está ativa" };
     }
-    return await adoptTaskCore(ctx, { taskId: args.taskId });
+    return await adoptTaskCore(ctx, { taskId: args.taskId, member });
   },
 });

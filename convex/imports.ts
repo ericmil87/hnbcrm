@@ -18,7 +18,7 @@
  *   o cabeçalho) em erros, preview e no CSV de linhas com erro.
  */
 
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import {
   action,
   internalAction,
@@ -32,6 +32,7 @@ import {
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { requirePermission } from "./lib/auth";
+import { loadMemberScope } from "./lib/memberScopeDb";
 import { buildSearchText } from "./lib/searchText";
 import { formatFileSize } from "./lib/fileValidation";
 import { parseCsv, serializeCsv } from "./lib/csv";
@@ -282,6 +283,24 @@ async function requireApiMember(
     throw new Error("Membro da chave de API não pertence a esta organização");
   }
   return member;
+}
+
+export const IMPORT_RESTRICTED_MESSAGE =
+  "Com a Carteira por responsável ligada, a importação é feita por um administrador ou gerente.";
+
+/**
+ * Carteira por responsável: a importação grava (e o desfazer apaga) na org INTEIRA; o restrito não
+ * importa, não lista, não consulta nem baixa as linhas com erro. Admin, gerente, IA e módulo
+ * desligado: sem leitura a mais além do membro (já lido pelo chamador quando há).
+ */
+async function assertImportAllowed(
+  ctx: { db: QueryCtx["db"] },
+  organizationId: Id<"organizations">,
+  member: Doc<"teamMembers"> | null
+): Promise<void> {
+  if (!member || member.organizationId !== organizationId || !(await loadMemberScope(ctx, member)).all) {
+    throw new ConvexError(IMPORT_RESTRICTED_MESSAGE);
+  }
 }
 
 // ===== Núcleo compartilhado (app + REST) =====
@@ -567,6 +586,7 @@ export const createImportJob = mutation({
   returns: v.id("importJobs"),
   handler: async (ctx, args) => {
     const member = await requirePermission(ctx, args.organizationId, "settings", "manage");
+    await assertImportAllowed(ctx, args.organizationId, member);
     return await createImportJobCore(ctx, { ...args, requestedBy: member._id });
   },
 });
@@ -579,7 +599,7 @@ export const updateMapping = mutation({
   },
   returns: v.null(),
   handler: async (ctx, args) => {
-    await requirePermission(ctx, args.organizationId, "settings", "manage");
+    await assertImportAllowed(ctx, args.organizationId, await requirePermission(ctx, args.organizationId, "settings", "manage"));
     return await updateMappingCore(ctx, args.organizationId, args.jobId, args.mapping);
   },
 });
@@ -588,7 +608,7 @@ export const runPreview = mutation({
   args: { organizationId: v.id("organizations"), jobId: v.id("importJobs") },
   returns: v.null(),
   handler: async (ctx, args) => {
-    await requirePermission(ctx, args.organizationId, "settings", "manage");
+    await assertImportAllowed(ctx, args.organizationId, await requirePermission(ctx, args.organizationId, "settings", "manage"));
     return await runPreviewCore(ctx, args.organizationId, args.jobId);
   },
 });
@@ -597,7 +617,7 @@ export const confirmImport = mutation({
   args: { organizationId: v.id("organizations"), jobId: v.id("importJobs") },
   returns: v.null(),
   handler: async (ctx, args) => {
-    await requirePermission(ctx, args.organizationId, "settings", "manage");
+    await assertImportAllowed(ctx, args.organizationId, await requirePermission(ctx, args.organizationId, "settings", "manage"));
     return await confirmImportCore(ctx, args.organizationId, args.jobId);
   },
 });
@@ -606,7 +626,7 @@ export const rollbackImport = mutation({
   args: { organizationId: v.id("organizations"), jobId: v.id("importJobs") },
   returns: v.null(),
   handler: async (ctx, args) => {
-    await requirePermission(ctx, args.organizationId, "settings", "manage");
+    await assertImportAllowed(ctx, args.organizationId, await requirePermission(ctx, args.organizationId, "settings", "manage"));
     return await rollbackImportCore(ctx, args.organizationId, args.jobId);
   },
 });
@@ -615,7 +635,7 @@ export const cancelImport = mutation({
   args: { organizationId: v.id("organizations"), jobId: v.id("importJobs") },
   returns: v.null(),
   handler: async (ctx, args) => {
-    await requirePermission(ctx, args.organizationId, "settings", "manage");
+    await assertImportAllowed(ctx, args.organizationId, await requirePermission(ctx, args.organizationId, "settings", "manage"));
     const job = await requireJob(ctx, args.organizationId, args.jobId);
     const now = Date.now();
     // Execução travada (CSV ou celular): encerra como `failed`, que pode ser desfeito.
@@ -647,7 +667,7 @@ export const getImportJobs = query({
   args: { organizationId: v.id("organizations") },
   returns: v.array(v.any()),
   handler: async (ctx, args) => {
-    await requirePermission(ctx, args.organizationId, "settings", "manage");
+    await assertImportAllowed(ctx, args.organizationId, await requirePermission(ctx, args.organizationId, "settings", "manage"));
     return await ctx.db
       .query("importJobs")
       .withIndex("by_organization", (q) => q.eq("organizationId", args.organizationId))
@@ -660,7 +680,7 @@ export const getImportJob = query({
   args: { organizationId: v.id("organizations"), jobId: v.id("importJobs") },
   returns: v.any(),
   handler: async (ctx, args) => {
-    await requirePermission(ctx, args.organizationId, "settings", "manage");
+    await assertImportAllowed(ctx, args.organizationId, await requirePermission(ctx, args.organizationId, "settings", "manage"));
     return await requireJob(ctx, args.organizationId, args.jobId);
   },
 });
@@ -713,6 +733,7 @@ export const internalCreateImportJob = internalMutation({
   returns: v.id("importJobs"),
   handler: async (ctx, args) => {
     const member = await requireApiMember(ctx, args.organizationId, args.teamMemberId);
+    await assertImportAllowed(ctx, args.organizationId, member);
     const fileId = ctx.db.normalizeId("files", args.fileId);
     if (!fileId) throw new Error("Arquivo não encontrado nesta organização");
     return await createImportJobCore(ctx, {
@@ -723,6 +744,16 @@ export const internalCreateImportJob = internalMutation({
       fileName: args.fileName,
       duplicateStrategy: args.duplicateStrategy,
     });
+  },
+});
+
+/** Gate das rotas `/imports/*` da REST: o restrito é recusado como no app (antes de qualquer upload ou leitura). */
+export const internalAssertImportAllowed = internalQuery({
+  args: { organizationId: v.id("organizations"), actorMemberId: v.id("teamMembers") },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    await assertImportAllowed(ctx, args.organizationId, await ctx.db.get(args.actorMemberId));
+    return null;
   },
 });
 
@@ -837,7 +868,7 @@ export const internalGetFailedRowsContext = internalQuery({
   args: { organizationId: v.id("organizations"), jobId: v.id("importJobs") },
   returns: v.any(),
   handler: async (ctx, args) => {
-    await requirePermission(ctx, args.organizationId, "settings", "manage");
+    await assertImportAllowed(ctx, args.organizationId, await requirePermission(ctx, args.organizationId, "settings", "manage"));
     const job = await requireJob(ctx, args.organizationId, args.jobId);
     return await collectFailedRows(ctx, job);
   },

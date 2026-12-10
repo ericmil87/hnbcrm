@@ -719,3 +719,152 @@ export const internalPurgeAnonymousOrganizations = internalMutation({
     return { ...base, phase: more ? ("users" as const) : ("done" as const), usersDeleted: batch.length, rescheduled: more };
   },
 });
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Purga de UMA org nomeada (`internalPurgeOneOrganization`): limpa uma org
+// abandonada no PROD sem varrer nada. Só a org de `organizationId`, conferida
+// pelo slug e pelo deployment, e só se não for cliente (pagante, legacy, teste
+// em andamento, `quiet`, ou com assinatura/checkout vivo no Asaas). Usuários e
+// auth NUNCA saem (o membro pode estar em outra org; órfão de verdade sai pela
+// op de órfãos). Reagenda-se só para a MESMA org e apaga a org no fim.
+// ─────────────────────────────────────────────────────────────────────────────
+
+const ONE_BATCH = 180;
+const ONE_COUNT_CAP = 100;
+const ONE_KEEP_STATUSES = new Set(["legacy", "active", "past_due", "trial"]);
+
+/** Motivo da recusa (ou null). Fail-closed: sem `billing` conta como legacy. */
+async function oneOrgRefusal(ctx: MutationCtx, org: Doc<"organizations">, confirmSlug: string): Promise<string | null> {
+  if (!confirmSlug || confirmSlug !== org.slug) return `confirmSlug "${confirmSlug}" não casa com a org`;
+  if (NEVER_PURGE_SLUGS.includes(org.slug)) return "slug protegido (NEVER_PURGE_SLUGS)";
+  const billing = org.billing;
+  if (!billing) return "org sem billing (conta como legacy)";
+  if (billing.quiet) return "org com billing.quiet";
+  if (ONE_KEEP_STATUSES.has(billing.status)) return `billing.status "${billing.status}" não pode ser purgado`;
+  const subs = await ctx.db
+    .query("orgSubscriptions")
+    .withIndex("by_organization", (q) => q.eq("organizationId", org._id))
+    .take(5);
+  for (const s of subs) {
+    // Cancelar/reembolsar move o id para `lastProviderSubscriptionId`: id presente = assinatura viva no Asaas.
+    if (s.providerSubscriptionId) return "org com assinatura ativa no Asaas";
+    if (s.pendingUpgrade || s.pendingUpgradeSubscriptionId || s.pendingCheckout || s.pendingCheckoutId) {
+      return "org com assinatura/checkout pendente no Asaas";
+    }
+  }
+  const channels = await ctx.db
+    .query("channelConfigs")
+    .withIndex("by_organization", (q) => q.eq("organizationId", org._id))
+    .take(50);
+  if (channels.some((c) => c.provider === "bridge" && c.bridgeSessionState === "connected")) {
+    return "WhatsApp (bridge) pareado — desconecte antes";
+  }
+  return null;
+}
+
+const oneCountValidator = v.object({ table: v.string(), count: v.number(), truncated: v.boolean() });
+
+const oneReturnsValidator = v.object({
+  dryRun: v.boolean(),
+  organizationId: v.id("organizations"),
+  slug: v.string(),
+  billingStatus: v.union(v.string(), v.null()),
+  // Dry run: contagem por tabela com linha (até ONE_COUNT_CAP cada) + última atividade.
+  counts: v.optional(v.array(oneCountValidator)),
+  lastMessageAt: v.optional(v.union(v.number(), v.null())),
+  lastConversationAt: v.optional(v.union(v.number(), v.null())),
+  orgCreatedAt: v.optional(v.number()),
+  // Execução real.
+  deletedThisRun: v.number(),
+  deletedSoFar: v.number(),
+  orgRemoved: v.boolean(),
+  rescheduled: v.boolean(),
+});
+
+export const internalPurgeOneOrganization = internalMutation({
+  args: {
+    organizationId: v.id("organizations"),
+    confirmSlug: v.string(),
+    confirmDeployment: v.string(),
+    dryRun: v.optional(v.boolean()),
+    // Interno (reagendamento): documentos já apagados nas passadas anteriores.
+    deletedSoFar: v.optional(v.number()),
+  },
+  returns: oneReturnsValidator,
+  handler: async (ctx, args): Promise<Infer<typeof oneReturnsValidator>> => {
+    assertDeployment(args.confirmDeployment);
+    const dryRun = args.dryRun ?? true;
+    const org = await ctx.db.get(args.organizationId);
+    if (!org) throw new Error("org não existe (já purgada?)");
+    const refusal = await oneOrgRefusal(ctx, org, args.confirmSlug);
+    if (refusal) throw new Error(`recusado: ${refusal}`);
+    const base = {
+      dryRun,
+      organizationId: org._id,
+      slug: org.slug,
+      billingStatus: org.billing?.status ?? null,
+    };
+
+    if (dryRun) {
+      const db = ctx.db as unknown as {
+        query: (t: string) => { withIndex: (i: string, f: (q: { eq: (k: string, v: unknown) => unknown }) => unknown) => { take: (n: number) => Promise<unknown[]> } };
+      };
+      const counts: Infer<typeof oneCountValidator>[] = [];
+      for (const { table, index } of ORG_TABLES) {
+        const rows = await db.query(table).withIndex(index, (q) => q.eq("organizationId", org._id)).take(ONE_COUNT_CAP);
+        if (rows.length > 0) counts.push({ table, count: rows.length, truncated: rows.length >= ONE_COUNT_CAP });
+      }
+      const lastMsg = await ctx.db
+        .query("messages")
+        .withIndex("by_organization", (q) => q.eq("organizationId", org._id))
+        .order("desc")
+        .first();
+      const lastConv = await ctx.db
+        .query("conversations")
+        .withIndex("by_organization_and_last_message", (q) => q.eq("organizationId", org._id))
+        .order("desc")
+        .first();
+      return {
+        ...base,
+        counts,
+        lastMessageAt: lastMsg?._creationTime ?? null,
+        lastConversationAt: lastConv ? (lastConv.lastMessageAt ?? lastConv.updatedAt) : null,
+        orgCreatedAt: org.createdAt,
+        deletedThisRun: 0,
+        deletedSoFar: 0,
+        orgRemoved: false,
+        rescheduled: false,
+      };
+    }
+
+    // Modo cuidadoso: blob compartilhado com outra org fica; pai só sai sem filhos.
+    const { deleted, exhausted } = await purgeSome(ctx, org._id, ONE_BATCH, { careful: true });
+    const deletedSoFar = (args.deletedSoFar ?? 0) + deleted;
+    if (!exhausted) {
+      await ctx.scheduler.runAfter(0, internal.opsPurge.internalPurgeOneOrganization, {
+        organizationId: org._id,
+        confirmSlug: args.confirmSlug,
+        confirmDeployment: args.confirmDeployment,
+        dryRun: false,
+        deletedSoFar,
+      });
+      return { ...base, deletedThisRun: deleted, deletedSoFar, orgRemoved: false, rescheduled: true };
+    }
+    await ctx.db.delete(org._id);
+    // Auditoria no fim: os `auditLogs` da org saíram com ela, então a linha fica com o id da org
+    // apagada (lápide, sem dado pessoal) e o log estruturado sai junto.
+    await ctx.db.insert("auditLogs", {
+      organizationId: org._id,
+      entityType: "organization",
+      entityId: org._id,
+      action: "delete",
+      actorType: "system",
+      severity: "high",
+      description: "Organização purgada por operação interna (internalPurgeOneOrganization)",
+      metadata: { op: "purgeOneOrganization", slug: org.slug, billingStatus: base.billingStatus, deletedDocs: deletedSoFar },
+      createdAt: Date.now(),
+    });
+    console.log(JSON.stringify({ op: "purgeOneOrganization", event: "done", organizationId: org._id, slug: org.slug, deletedDocs: deletedSoFar }));
+    return { ...base, deletedThisRun: deleted, deletedSoFar, orgRemoved: true, rescheduled: false };
+  },
+});

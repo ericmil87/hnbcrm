@@ -5,11 +5,14 @@
  * já autorizou o `member` (settings:manage); ligar a tradução exige conta com
  * e-mail AQUI (porta crítica, como os toggles de IA).
  */
+import { seesWholeOrg } from "./memberScope";
 import { ConvexError } from "convex/values";
 import type { Doc } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
+import { internal } from "../_generated/api";
 import { requireAccountWithEmail } from "./auth";
-import { modulesOf, type OrgModules } from "./orgModules";
+import { MODULE_LABELS, modulesOf, type OrgModules } from "./orgModules";
+import { PLANS } from "./plans";
 import { checkModule, resolveEntitlements } from "./entitlements";
 import type { ConfigVia } from "./attendantConfigOps";
 
@@ -22,6 +25,8 @@ export type OrgModulesPatch = {
   telegram?: boolean;
   translation?: boolean;
   scheduling?: boolean;
+  /** Carteira por responsável (lib/memberScope.ts). Liga/desliga por `orgModules.setOrgModules` (Configurações) e `internalSetMemberScope`. */
+  memberScope?: boolean;
 };
 
 export async function setOrgModulesCore(
@@ -56,9 +61,25 @@ export async function setOrgModulesCore(
       );
     }
   }
+  // Carteira por responsável: muda QUEM vê os dados dos clientes. Ligar exige conta com e-mail
+  // e o mesmo gate de plano de Setores (só na transição desligado → ligado; desligar nunca recusa).
+  // Quem liga ou desliga não pode ser alguém que a carteira restringe: um `agent` com
+  // `settings:manage` explícito desligaria o módulo e passaria a ver a org inteira (mesma regra
+  // de `channelConfigs.setChannelOwners`). Só na mudança de valor: reenviar o valor atual passa.
+  if (modules.memberScope !== undefined && modules.memberScope !== before.memberScope && !seesWholeOrg(member)) {
+    throw new ConvexError("Só administradores e gerentes ligam ou desligam a Carteira por responsável.");
+  }
+  if (modules.memberScope === true && !before.memberScope) {
+    await requireAccountWithEmail(ctx, member.userId);
+    const entitlements = resolveEntitlements(org, Date.now());
+    const check = checkModule(entitlements, "departments");
+    if (!check.ok) {
+      throw new ConvexError(`${MODULE_LABELS.memberScope} faz parte do plano ${PLANS[check.upgradeTo].label}.`);
+    }
+  }
   const current = org.settings.modules ?? {};
   const next = { ...current };
-  for (const key of ["units", "departments", "attribution", "central", "metaMessaging", "telegram", "translation", "scheduling"] as const) {
+  for (const key of ["units", "departments", "attribution", "central", "metaMessaging", "telegram", "translation", "scheduling", "memberScope"] as const) {
     const value = modules[key];
     if (value !== undefined) next[key] = value;
   }
@@ -96,6 +117,14 @@ export async function setOrgModulesCore(
     }
     metaToggle = { action: after.metaMessaging ? "reenabled" : "disabled", configIds: touched };
   }
+  // Carteira por responsável ligada: carimba o número nos leads legados a partir das conversas
+  // (ops paginado, re-agenda por cursor; ver opsMemberScope.ts).
+  if (!before.memberScope && after.memberScope) {
+    await ctx.scheduler.runAfter(0, internal.opsMemberScope.internalBackfillLeadChannel, {
+      organizationId: org._id,
+      dryRun: false,
+    });
+  }
   await ctx.db.insert("auditLogs", {
     organizationId: org._id,
     entityType: "organization",
@@ -113,6 +142,7 @@ export async function setOrgModulesCore(
         telegram: before.telegram,
         translation: before.translation,
         scheduling: before.scheduling,
+        memberScope: before.memberScope,
       },
       after: {
         units: after.units,
@@ -123,11 +153,13 @@ export async function setOrgModulesCore(
         telegram: after.telegram,
         translation: after.translation,
         scheduling: after.scheduling,
+        memberScope: after.memberScope,
       },
     },
     metadata: { modules: true, ...(via ? { via } : {}) },
-    description: "Alterou os módulos da organização (Central, Instagram e Messenger, Telegram, Tradução automática, Agendamento)",
-    severity: "medium",
+    description: describeModuleChange(before, after),
+    // Carteira por responsável muda quem vê os dados dos clientes: troca dela é ato de segurança.
+    severity: before.memberScope !== after.memberScope ? "high" : "medium",
     createdAt: now,
   });
   if (metaToggle && metaToggle.configIds.length > 0) {
@@ -148,4 +180,32 @@ export async function setOrgModulesCore(
     });
   }
   return after;
+}
+
+const MODULE_AUDIT_LABELS: ReadonlyArray<readonly [string, string]> = [
+  ["units", "Unidades"],
+  ["departments", "Setores"],
+  ["attribution", "Atribuição"],
+  ["central", "Central"],
+  ["metaMessaging", "Instagram e Messenger"],
+  ["telegram", "Telegram"],
+  ["translation", "Tradução automática"],
+  ["scheduling", "Agendamento"],
+  ["memberScope", "Carteira por responsável"],
+];
+
+/** Texto do histórico: diz qual módulo mudou e para qual estado (quem lê não abre o antes/depois). */
+export function describeModuleChange(
+  before: Readonly<Record<string, unknown>>,
+  after: Readonly<Record<string, unknown>>,
+): string {
+  const parts: string[] = [];
+  for (const [key, label] of MODULE_AUDIT_LABELS) {
+    const was = before[key] === true;
+    const is = after[key] === true;
+    if (was !== is) parts.push(`${label}: ${is ? "ligado" : "desligado"}`);
+  }
+  return parts.length > 0
+    ? `Alterou os módulos da organização (${parts.join("; ")})`
+    : "Alterou os módulos da organização";
 }

@@ -26,6 +26,7 @@ import {
   verifiedAgoLabel,
   type MetaAuthState,
 } from "@/lib/metaConnect";
+import { ChannelOwnersControl } from "@/components/settings/channels/ChannelOwnersControl";
 
 /** Campos de getChannelConfigs usados pelos canais Instagram / Messenger. */
 export interface MetaChannelConfig {
@@ -45,6 +46,8 @@ export interface MetaChannelConfig {
   metaAvatarUrl?: string | null;
   healthDetail?: string | null;
   disabledByModuleAt: number | null;
+  /** Carteira por responsável: ids dos responsáveis (vazio = nenhum; servidor antigo não manda). */
+  ownerMemberIds?: string[];
 }
 
 type Pending =
@@ -334,6 +337,13 @@ function MetaChannelCard({
           <span>{view.notice.text}</span>
         </p>
       )}
+
+      <ChannelOwnersControl
+        organizationId={organizationId}
+        channelConfigId={config._id}
+        channelName={handle ?? name}
+        ownerMemberIds={config.ownerMemberIds}
+      />
 
       <button
         type="button"

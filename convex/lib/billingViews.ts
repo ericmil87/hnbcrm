@@ -34,6 +34,8 @@ export type MyEntitlements = {
   planId: PlanKey | null;
   planLabel: string | null;
   trialEndsAt?: number;
+  /** Campo legado, sem escritor desde 08/12 (cobrança imediata): só documentos antigos; o teste vale até `max(trialEndsAt, cardGraceUntil)`. */
+  cardGraceUntil?: number;
   readOnly: boolean;
   limits: { channels: number | null; attendances: number | null; campaignSends: number | null; aiGroups: number | null } | null;
   features: Record<GatedModule, boolean>;
@@ -57,8 +59,17 @@ export type MyEntitlements = {
     nextChargeBrl?: number | null;
     nextChargeAt?: number | null;
     cancelAt?: number;
-    scheduledChange?: { plan: PlanKey; cycle: "monthly" | "yearly"; effectiveAt: number };
+    scheduledChange?: { plan: PlanKey; cycle: "monthly" | "yearly"; effectiveAt: number; extraChannels?: number; chargeBrl?: number };
     refundEligibleUntil?: number;
+    refundBreakdown?: { totalBrl: number; lines: Array<{ label: string; amountBrl: number }> };
+    // Cartão recorrente (PR 2): sem ids do provedor nem do checkout.
+    paymentMethod?: "card" | "invoice" | null;
+    pendingCheckout?: { plan: PlanKey; cycle: "monthly" | "yearly"; createdAt: number; expiresAt: number; kind?: "new" | "switch" | "upgrade" | "reactivate" };
+    pendingChange?: { kind: "upgrade" | "switch"; plan: PlanKey; cycle: "monthly" | "yearly"; paymentMethod: "card" | "invoice" };
+    cardAvailable?: boolean;
+    cardIssueAt?: number;
+    card?: { brand: string | null; last4: string | null };
+    cardGraceUntil?: number;
   };
   /** Só para quem tem `settings:view`. */
   pricing?: {
@@ -84,6 +95,7 @@ export function buildMyEntitlements(org: OrgForBilling | null | undefined, canSe
     planId,
     planLabel: planId ? PLANS[planId].label : null,
     ...(mode === "trial" && billing?.trialEndsAt !== undefined ? { trialEndsAt: billing.trialEndsAt } : {}),
+    ...(mode === "trial" && billing?.cardGraceUntil !== undefined ? { cardGraceUntil: billing.cardGraceUntil } : {}),
     readOnly: mode === "read_only" || mode === "canceled",
     limits: ent.gated
       ? {
@@ -104,7 +116,8 @@ export function buildMyEntitlements(org: OrgForBilling | null | undefined, canSe
     const b = billing;
     view.pricing = {
       listMonthlyBrl:
-        ent.gated && planId && b?.status !== "trial"
+        // B4 (E2E 09/12): conta encerrada (cancelada/reembolsada) não tem preço de tabela a mostrar.
+        ent.gated && planId && b?.status !== "trial" && b?.status !== "canceled"
           ? monthlyPriceBrl(planId, {
               units: b?.units,
               extraChannels: b?.extraChannels,

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { ACTIONABLE_TYPES } from "../../convex/lib/notificationPolicy";
+import { ACTIONABLE_TYPES, PREFERENCE_FLAG } from "../../convex/lib/notificationPolicy";
 import { notificationTargetPath } from "../../convex/lib/notificationTargets";
 import {
   TOAST_TYPES,
@@ -81,6 +81,13 @@ describe("notificationHref", () => {
       expect(notificationHref(n({ type, conversationId: "C1" } as never))).toBe("/app/entrada?conversation=C1");
       expect(notificationHref(n({ type }))).toBe("/app/calendario?pendencias=1");
     }
+  });
+
+  it("appointment_changed_by_other (aviso ao profissional): abre o agendamento; se saiu da agenda dele, a Agenda no dia, sem appt", () => {
+    const data = { appointmentId: "A1", localDate: "2026-06-15" };
+    expect(notificationHref(n({ type: "appointment_changed_by_other", data: { ...data, change: "rescheduled" } }))).toBe("/app/calendario?appt=A1");
+    expect(notificationHref(n({ type: "appointment_changed_by_other", data: { ...data, change: "moved_out" } }))).toBe("/app/calendario?data=2026-06-15");
+    expect(notificationHref(n({ type: "appointment_changed_by_other", data: { ...data, change: "cancelled" } }))).toBe("/app/calendario?data=2026-06-15");
   });
 
   it("lead_assigned abre o lead", () => {
@@ -214,7 +221,15 @@ describe("TOAST_TYPES", () => {
     expect(TOAST_TYPES.has("ai_followup_needs_human")).toBe(true);
     expect(TOAST_TYPES.has("lead_assigned")).toBe(false);
     expect(TOAST_TYPES.has("campaign_completed")).toBe(false);
-    for (const t of ACTIONABLE_TYPES) if (t !== "lead_assigned") expect(TOAST_TYPES.has(t), t).toBe(true);
+    for (const t of ACTIONABLE_TYPES) if (t !== "lead_assigned" && PREFERENCE_FLAG[t] !== "billingNotices") expect(TOAST_TYPES.has(t), t).toBe(true);
+  });
+});
+
+describe("TOAST_TYPES e avisos de cobranca", () => {
+  it("recibo e confirmacoes de troca (billingNotices) nao tocam; os criticos seguem", () => {
+    for (const t of ACTIONABLE_TYPES) if (PREFERENCE_FLAG[t] === "billingNotices") expect(TOAST_TYPES.has(t), t).toBe(false);
+    expect(TOAST_TYPES.has("plan_payment_received")).toBe(false);
+    expect(TOAST_TYPES.has("plan_payment_overdue")).toBe(true);
   });
 });
 

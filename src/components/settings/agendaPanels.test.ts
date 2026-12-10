@@ -5,7 +5,7 @@ import { groupSettingsPanels, resolveSettingsPanel, visibleSettingsPanels, type 
 import { resolvePermissions, hasPermission, type Role } from "../../../convex/lib/permissions";
 
 const NO_MODULES: OrgModules = {
-  units: false, departments: false, attribution: false, central: false, demoMode: false, metaMessaging: false, telegram: false, translation: false, scheduling: false,
+  units: false, departments: false, attribution: false, central: false, demoMode: false, metaMessaging: false, telegram: false, translation: false, scheduling: false, memberScope: false,
 };
 const ctxFor = (role: Role, scheduling: boolean, explicit?: Parameters<typeof resolvePermissions>[1]): SettingsCtx => {
   const perms = resolvePermissions(role, explicit);
