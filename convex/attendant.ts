@@ -997,6 +997,8 @@ export const internalEnqueueFromInbound = internalMutation({
           // modelo, no claim, já espera a transcrição antes de inferir).
           contentType: m.contentType,
           transcriptText: m.transcriptText,
+          // Lembrete/aviso da agenda é `senderType: "human"`, mas não reinicia o episódio de suspeita.
+          agendaNotice: m.metadata?.schedNotice !== undefined,
         })),
         sinceAt: conversation.botSuspicion?.clearedAt ?? 0,
       });
@@ -5650,7 +5652,7 @@ export const internalProcessQueueItem = internalAction({
               try {
                 await ctx.runMutation(internal.schedulingAi.internalMarkGroupAsked, { organizationId: context.organizationId, conversationId: context.conversationId });
               } catch (e) {
-                console.warn(JSON.stringify({ event: "schedGroupMarkFailed", error: e instanceof Error ? e.message.slice(0, 120) : "erro" }));
+                console.warn(JSON.stringify({ event: "schedGroupMarkFailed", error: e instanceof Error ? e.name : typeof e })); // só o tipo do erro
               }
               result = {
                 status: "erro",

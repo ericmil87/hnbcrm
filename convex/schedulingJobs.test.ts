@@ -736,6 +736,45 @@ describe("prazo do pedido sem resposta (approval.holdHours)", () => {
     expect(audits[0].description).toMatch(/prazo de resposta esgotado/);
   });
 
+  test("ligar o prazo NÃO vence em massa os pedidos antigos: conta de max(pedido, ligou); mudar só as horas não recarimba", async () => {
+    const s = await seedOrg({ settings: { outcome: { noticeHour: 23 } } });
+    const start = at(10, 0, 25); // quinta 25/06, bem no futuro
+    const old = await seedHeld(s, start, { localDate: "2026-06-25" }); // pedido de NOW, aguardando há 3 dias quando o prazo liga
+    const update = (patch: Record<string, unknown>) =>
+      t.withIdentity({ subject: `${s.admin.userId}|s1` }).mutation(api.schedulingConfig.updateSettings, { organizationId: s.organizationId, patch } as never);
+    const ON = NOW + 3 * DAY;
+    vi.setSystemTime(ON);
+    await update({ approval: { holdHours: 24 } });
+    const doc = await t.run((ctx) => ctx.db.query("schedSettings").withIndex("by_organization", (q) => q.eq("organizationId", s.organizationId)).first());
+    expect(doc!.approval).toEqual({ holdHours: 24, holdFrom: ON });
+
+    await orgRun(s, ON + HOUR); // passada seguinte: o pedido tem 3 dias, mas o prazo só conta desde que ligou
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    expect((await getAppt(old))!.needsAttention).toBeUndefined();
+    expect(await allocCount(old)).toBe(1);
+
+    vi.setSystemTime(ON + 2 * HOUR);
+    await update({ approval: { holdHours: 30 } }); // já ligado: só muda as horas, o carimbo fica
+    await update({ approval: { holdHours: 24 } });
+    const doc2 = await t.run((ctx) => ctx.db.query("schedSettings").withIndex("by_organization", (q) => q.eq("organizationId", s.organizationId)).first());
+    expect(doc2!.approval).toEqual({ holdHours: 24, holdFrom: ON });
+
+    await orgRun(s, ON + 23 * HOUR);
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    expect((await getAppt(old))!.needsAttention).toBeUndefined();
+    await orgRun(s, ON + 24 * HOUR); // 24 h depois de ligar: vence pelo prazo
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    expect((await getAppt(old))!.needsAttention).toMatchObject({ code: "proposal_expired" });
+    expect(await allocCount(old)).toBe(0);
+
+    // Desligar e ligar de novo recarimba (nova transição desligado->ligado).
+    vi.setSystemTime(ON + 30 * HOUR);
+    await update({ approval: { holdHours: null } });
+    await update({ approval: { holdHours: 12 } });
+    const doc3 = await t.run((ctx) => ctx.db.query("schedSettings").withIndex("by_organization", (q) => q.eq("organizationId", s.organizationId)).first());
+    expect(doc3!.approval).toEqual({ holdHours: 12, holdFrom: ON + 30 * HOUR });
+  });
+
   test("o horário que passou segue com o motivo start_passed (diária), mesmo com prazo, e também avisa", async () => {
     const s = await seedOrg({ settings: { approval: { holdHours: 168 } } });
     const p = await seedAppt(s, "pending_approval", at(7), at(8), { createdAt: NOW - 3 * HOUR, statusChangedAt: NOW - 3 * HOUR });
@@ -864,7 +903,7 @@ describe("configuração: prazo do pedido sem resposta", () => {
     await update(s, { approval: { holdHours: 24 } });
     await update(s, { gridMinutes: 15 }); // o replace do salvamento não apaga `approval`
     const doc = await t.run((ctx) => ctx.db.query("schedSettings").withIndex("by_organization", (q) => q.eq("organizationId", s.organizationId)).first());
-    expect(doc!.approval).toEqual({ holdHours: 24 });
+    expect(doc!.approval).toEqual({ holdHours: 24, holdFrom: NOW }); // carimbo da transição desligado->ligado (fica fora da visão)
     const cfg = await read(s);
     assertMatchesReturns(cfg, config.getConfig);
     expect(cfg!.settings.approval).toEqual({ holdHours: 24 });

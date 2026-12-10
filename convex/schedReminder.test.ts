@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { convexTest, type TestConvex } from "convex-test";
 import { api, internal } from "./_generated/api";
-import type { Doc } from "./_generated/dataModel";
+import type { Doc, Id } from "./_generated/dataModel";
 import schema from "./schema";
 import { identityOf, seedAgenda } from "./lib/schedTestSeed.test-helper";
 import { assertMatchesReturns } from "./lib/assertMatchesValidator.test-helper";
@@ -478,6 +478,31 @@ describe("elegibilidade e motivos de não envio", () => {
       expect(await reminderMessages(s)).toHaveLength(0);
     });
   }
+
+  test("recent_change_notice: aviso de mudança DESTE horário ENVIADO há < 3 h pula o lembrete; pendente ou mais velho não", async () => {
+    const notice = (s: S, appointmentId: Id<"schedAppointments">, status: "sent" | "pending", decidedAt: number) =>
+      t.run((ctx) =>
+        ctx.db.insert("schedCustomerNotices", {
+          organizationId: s.orgId, appointmentId, event: "rescheduled", dedupeKey: `k:${appointmentId}:${decidedAt}`, startTime: at(9),
+          actorVia: "app", status, createdAt: decidedAt - 60_000, ...(status === "sent" ? { decidedAt } : {}),
+        })
+      );
+    // Enviado 30 min antes da passada: o lembrete é pulado com o motivo próprio (nenhuma segunda mensagem).
+    const s1 = await setup();
+    const a1 = await insertAppt(s1, at(9));
+    await notice(s1, a1, "sent", NOW - 30 * 60_000);
+    await pass(s1, NOW);
+    expect(await rowsOf(s1)).toMatchObject([{ status: "skipped", reason: "recent_change_notice", appointmentId: a1 }]);
+    expect(await reminderMessages(s1)).toHaveLength(0);
+    // Enviado há mais de 3 h, ou ainda pendente (não saiu): o lembrete sai.
+    for (const [status, at0] of [["sent", NOW - 3 * 3_600_000 - 60_000], ["pending", NOW - 10 * 60_000]] as const) {
+      const s = await setup();
+      const a = await insertAppt(s, at(9));
+      await notice(s, a, status, at0);
+      await pass(s, NOW);
+      expect(await rowsOf(s)).toMatchObject([{ status: "sent", appointmentId: a }]);
+    }
+  });
 
   test("sem contato no agendamento: no_contact", async () => {
     const s = await setup();

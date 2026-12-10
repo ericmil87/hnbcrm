@@ -93,7 +93,7 @@ export function GeneralSettingsForm({ value, onChange, errors = {}, disabled, se
           )}
         </FormField>
         {value.holdMode === "on" && (
-          <FormField label="Pedido sem resposta vence depois de (horas) e libera o horário" hint={`De ${APPROVAL_HOLD_HOURS_LIMITS.min} a ${APPROVAL_HOLD_HOURS_LIMITS.max} horas. Sugestão: ${SUGGESTED_APPROVAL_HOLD_HOURS}.`} error={errors.holdHours}>
+          <FormField label="Pedido sem resposta vence depois de (horas) e libera o horário" hint={`De ${APPROVAL_HOLD_HOURS_LIMITS.min} a ${APPROVAL_HOLD_HOURS_LIMITS.max} horas. Sugestão: ${SUGGESTED_APPROVAL_HOLD_HOURS}. Pedidos que já estavam aguardando contam o prazo a partir de quando você ligar.`} error={errors.holdHours}>
             {(aria) => <Input {...aria} type="number" inputMode="numeric" min={APPROVAL_HOLD_HOURS_LIMITS.min} max={APPROVAL_HOLD_HOURS_LIMITS.max} value={value.holdHours} disabled={disabled} onChange={(e) => set({ holdHours: e.target.value })} />}
           </FormField>
         )}

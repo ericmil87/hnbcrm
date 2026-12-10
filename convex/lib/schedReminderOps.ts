@@ -34,6 +34,7 @@ import {
   buildPresenceConfirmedText,
   buildReminderText,
   PRESENCE_PROMPT,
+  RECENT_CHANGE_NOTICE_MS,
   hoursBeforeTimingOk,
   otherReminderBlocks,
   isLastChance,
@@ -169,6 +170,8 @@ export async function sendReminderCore(
   // "N horas antes" com o momento no silêncio só envia na passada `shift` (a última ativa antes dele); numa normal já passou.
   // Exceção: momento entre 07:00 e 08:00 (a passada deslocada não o cobre): a primeira passada da manhã manda.
   if (kind === "hours_before" && !hoursBeforeTimingOk({ mode: win.mode, moment, tz })) return await skip("quiet_hours");
+  // Duas mensagens automáticas seguidas não: aviso de mudança DESTE horário enviado há pouco (o cliente acabou de ler a data).
+  if (await recentChangeNoticeSent(ctx, titular, now)) return await skip("recent_change_notice");
   if (outboundBlockedFor(org, now)) return await skip("plan_readonly");
   const ch = await resolveCustomerChannel(ctx, { org, contactId: titular.contactId, conversationId: titular.conversationId, now });
   if (!ch.ok) return await skip(asReminderReason(ch.reason));
@@ -208,6 +211,25 @@ export async function sendReminderCore(
   const reminderId = await ctx.db.insert("schedReminders", { ...base, status: "sent", conversationId: conversation._id, messageId, channel: ch.channel });
   await audit(true, reminderId, { channel: ch.channel, conversationId: conversation._id });
   return "sent";
+}
+
+/**
+ * Aviso de mudança (`schedCustomerNotices`, linha `sent`) do MESMO agendamento (ou do mesmo grupo no mesmo início) com `decidedAt`
+ * nas últimas `RECENT_CHANGE_NOTICE_MS`. Leituras exatas por índice, no máximo 10 linhas cada (as mais novas primeiro).
+ */
+async function recentChangeNoticeSent(ctx: MutationCtx, a: AppointmentDoc, now: number): Promise<boolean> {
+  const since = now - RECENT_CHANGE_NOTICE_MS;
+  const recent = (r: Doc<"schedCustomerNotices">) => r.organizationId === a.organizationId && r.status === "sent" && (r.decidedAt ?? r.createdAt) >= since;
+  const own = await ctx.db.query("schedCustomerNotices").withIndex("by_appointment", (q) => q.eq("appointmentId", a._id)).order("desc").take(10);
+  if (own.some(recent)) return true;
+  const partyKey = a.partyKey;
+  if (!partyKey) return false;
+  const party = await ctx.db
+    .query("schedCustomerNotices")
+    .withIndex("by_organization_and_group_key", (q) => q.eq("organizationId", a.organizationId).eq("groupKey", partyKey))
+    .order("desc")
+    .take(10);
+  return party.some((r) => r.startTime === a.startTime && recent(r));
 }
 
 /**
@@ -354,7 +376,8 @@ export type PresencePlan =
  *  1. texto (não áudio/imagem) INTEIRO da lista branca fechada `presenceConfirmAnswer`;
  *  2. a mensagem VISÍVEL imediatamente anterior à resposta (notas internas puladas) é o lembrete desta porta com a marca
  *     `schedNotice.presencePrompt` e o texto terminando com `PRESENCE_PROMPT` (qualquer outra fala no meio invalida: é a PRIMEIRA resposta).
- *     Lido ANTES de org/configuração: com a função desligada nenhum lembrete tem a marca e o "sim" custa 2 leituras (a mensagem e a faixa);
+ *     Lido DEPOIS de org/configuração: com a função desligada o "sim" custa 2 leituras pequenas (org + `schedSettings`), sem
+ *     módulo 1, e nenhuma mensagem é lida;
  *  3. a conversa estava PARADA quando o lembrete saiu (nenhuma fala visível nas `PRESENCE_QUIET_MS` antes dele: reconfere a regra do envio
  *     contra corrida) e não há cancelamento pendente vivo da IA (o "sim" seria a resposta à pergunta de cancelamento);
  *  4. módulo ligado, interruptor `AGENDA_REMINDERS_DISABLED` desligado, `reminders.confirmByReply` efetivo; conversa 1:1 da org;
@@ -365,6 +388,20 @@ export async function planPresenceConfirm(
   ctx: ReadCtx,
   args: { organizationId: Id<"organizations">; messageId: Id<"messages">; now: number }
 ): Promise<PresencePlan> {
+  // Org e configuração ANTES das mensagens (caminho quente: o gancho roda em todo "sim" recebido em toda org). Org sem a função =
+  // 2 leituras pequenas (org + `schedSettings`), sem módulo = 1; as mensagens só são lidas com a função efetiva.
+  if (remindersDisabledByEnv()) return { ok: false, reason: "off" };
+  const org = await ctx.db.get(args.organizationId);
+  if (!org || !modulesOf(org).scheduling) return { ok: false, reason: "off" };
+  const settingsDoc = await ctx.db.query("schedSettings").withIndex("by_organization", (q) => q.eq("organizationId", args.organizationId)).first();
+  if (!resolveSchedSettings(settingsDoc).reminders.confirmByReply) return { ok: false, reason: "off" };
+  let tz: string;
+  try {
+    tz = assertValidTimezone(org.settings.timezone);
+  } catch {
+    return { ok: false, reason: "off" };
+  }
+
   const reply = await ctx.db.get(args.messageId);
   if (!reply || reply.organizationId !== args.organizationId || reply.direction !== "inbound" || reply.isInternal) return { ok: false, reason: "not_an_answer" };
   if ((reply.contentType ?? "text") !== "text" || !presenceConfirmAnswer(reply.content)) return { ok: false, reason: "not_an_answer" };
@@ -387,18 +424,6 @@ export async function planPresenceConfirm(
     !prev.content.endsWith(PRESENCE_PROMPT)
   ) {
     return { ok: false, reason: "not_a_reply_to_prompt" };
-  }
-
-  if (remindersDisabledByEnv()) return { ok: false, reason: "off" };
-  const org = await ctx.db.get(args.organizationId);
-  if (!org || !modulesOf(org).scheduling) return { ok: false, reason: "off" };
-  const settingsDoc = await ctx.db.query("schedSettings").withIndex("by_organization", (q) => q.eq("organizationId", args.organizationId)).first();
-  if (!resolveSchedSettings(settingsDoc).reminders.confirmByReply) return { ok: false, reason: "off" };
-  let tz: string;
-  try {
-    tz = assertValidTimezone(org.settings.timezone);
-  } catch {
-    return { ok: false, reason: "off" };
   }
   const conversation = await ctx.db.get(reply.conversationId);
   if (!conversation || conversation.organizationId !== args.organizationId || conversation.kind === "group") return { ok: false, reason: "not_a_reply_to_prompt" };

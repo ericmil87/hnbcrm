@@ -258,6 +258,12 @@ describe("evaluateBotSignals — review de 02/10/2026", () => {
       sinceAt: 0,
     });
     expect(comNota.triggered).toBe(true);
+    // Lembrete/aviso automático da agenda (`schedNotice`, `senderType: "human"`) também não abre episódio.
+    const comLembrete = evaluateBotSignals({
+      messages: [...msgs.slice(0, 3), { ...humano, content: "Olá! Lembrete: seu horário…", agendaNotice: true }, ai("oi de novo", T0 + 40_000), msgs[4]],
+      sinceAt: 0,
+    });
+    expect(comLembrete.triggered).toBe(true);
   });
 
   test('"protocolo não chegou", "reaja com" e "resgate agora" não são frase automática', () => {

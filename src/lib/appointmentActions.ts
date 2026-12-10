@@ -4,6 +4,7 @@
  * sendo a barreira, isto só decide o que mostrar. Puro: `now` entra por argumento.
  */
 import { UNDO_TARGETS, type SchedStatus } from "../../convex/lib/schedStatus";
+import { UNDO_BOOKING_REASON } from "../../convex/lib/schedConstants";
 import { mustResolveBeforeApprove } from "./agendaPlacement";
 import { zonedDateTimeLabel, zonedWhenPhrase } from "./agendaZone";
 import { fillVocab } from "./agendaCopy";
@@ -227,9 +228,9 @@ export function appointmentHistory(a: HistoryInput): HistoryEvent[] {
   if (a.completedAt) events.push({ at: a.completedAt, label: by("completed", h.completed, h.completedBy) });
   if (a.noShowAt) events.push({ at: a.noShowAt, label: by("no_show", h.noShow, h.noShowBy) });
   if (a.cancelledAt) {
-    // O servidor grava "Desfeito ao marcar" ao desfazer; num horário vindo de remarcação o que se desfez foi a REMARCAÇÃO.
+    // O servidor grava `UNDO_BOOKING_REASON` ao desfazer; num horário vindo de remarcação o que se desfez foi a REMARCAÇÃO.
     const raw = a.cancelReason?.trim();
-    const reason = raw === "Desfeito ao marcar" && a.rescheduledFromId ? "remarcação desfeita" : raw;
+    const reason = raw === UNDO_BOOKING_REASON && a.rescheduledFromId ? "remarcação desfeita" : raw;
     const head = by("cancelled", h.cancelled, h.cancelledBy);
     events.push({ at: a.cancelledAt, label: reason ? `${head}. ${fillVocab(h.reason, { motivo: reason })}` : head });
   }

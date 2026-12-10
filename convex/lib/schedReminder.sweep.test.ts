@@ -7,6 +7,9 @@
  *  (a) todo horário elegível recebe >= 1 lembrete;  (b) nunca 2 no mesmo dia civil local;
  *  (c) nunca fora de 08:00-21:00 locais;           (d) nunca com menos de 15 min de antecedência.
  * Elegível = tem algum tipo ligado (agendamento marcado com folga, antes de qualquer momento de lembrete).
+ * EXCEÇÃO EXPLÍCITA a (a), fora desta varredura (depende de banco, não de janela): aviso de mudança DESTE agendamento ENVIADO há
+ * menos de `RECENT_CHANGE_NOTICE_MS` (3 h) pula o lembrete com `recent_change_notice` (duas mensagens automáticas seguidas não);
+ * coberto em `schedReminder.test.ts`. Aqui não há aviso de mudança: todo elegível segue recebendo.
  */
 import { describe, expect, test } from "vitest";
 import {

@@ -4,6 +4,14 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 
 ## [Unreleased]
 
+### Agenda: acabamento antes de publicar
+
+- **Ligar o prazo do pedido não vence os pedidos antigos de uma vez.** O prazo de resposta dos pedidos aguardando aprovação passa a contar a partir de quando você o liga (ou de quando o pedido chegou, o que for mais recente). Antes, ligar o prazo de 24 horas vencia na hora seguinte todo pedido que já esperava havia mais de um dia. Trocar só o número de horas com o prazo já ligado não reinicia a contagem.
+- **Integração não enche o celular do profissional.** Quando uma integração (chave de API, REST ou MCP) marca, remarca ou cancela horários, o profissional continua vendo o aviso no sino, mas sem notificação no celular nem mensagem no Telegram.
+- **Lembrete e aviso da agenda saem como foram escritos.** Em conversa com tradução automática, o lembrete, o aviso de mudança e a pergunta de confirmação de cancelamento não são mais traduzidos (a resposta "SIM" do cliente continua sendo reconhecida). O lembrete também não reinicia mais a suspeita de mensagem automática do cliente.
+- **Sem duas mensagens automáticas seguidas.** Se o cliente acabou de receber o aviso de mudança de um horário (nas últimas 3 horas), o lembrete daquele horário não sai; o histórico de lembretes mostra o motivo "o cliente acabou de receber o aviso de mudança deste horário".
+- **Textos.** O cartão do lembrete diz que a véspera sai a partir da hora escolhida (até cerca de uma hora depois) e explica o que acontece quando o cliente responde, com e sem a confirmação de presença por resposta (que aparece como "em teste" quando ligada).
+
 ### Agenda: ajustes de toque no celular
 
 - **Terceira rodada no celular.** Detalhe aberto sobre as Pendências recebe o foco e esconde a fila de baixo para o teclado e o leitor de tela; desfazer uma remarcação é um toque só, diz "Remarcação desfeita" e abre o horário original; a remarcação não oferece o horário atual e avisa quando só um membro do grupo muda; a confirmação de aprovar diz cliente, serviço, dia e hora; título e "Fechar" das folhas ficam fixos com o teclado aberto.

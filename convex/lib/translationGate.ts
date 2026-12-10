@@ -146,7 +146,10 @@ export function translatableText(
   return text;
 }
 
-const OUTBOUND_EXCLUDED_METADATA = ["template", "forwarded", "campaign", "inboundWelcome"] as const;
+// Agenda: `schedNotice` (lembrete, aviso de mudança, presença confirmada) e `schedCancelPrompt` (pergunta canônica de
+// cancelamento) são texto DO SERVIDOR, determinístico: saem como foram escritos. Traduzidos, a pergunta canônica de
+// presença/cancelamento deixaria de casar com o texto gravado que o recebimento confere.
+const OUTBOUND_EXCLUDED_METADATA = ["template", "forwarded", "campaign", "inboundWelcome", "schedNotice", "schedCancelPrompt"] as const;
 
 export type GateDecision = { ok: true } | { ok: false; reason: string };
 
