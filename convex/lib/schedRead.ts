@@ -262,6 +262,19 @@ export async function readAppointmentsStartingBetween(
   return { rows: rows.slice(0, limit), more: rows.length > limit };
 }
 
+/** Agendamentos de UM grupo (`partyKey`, índice `by_organization_and_partyKey`, teto `limit`). Nunca com `partyKey` indefinido. */
+export async function readPartyAppointments(
+  ctx: ReadCtx,
+  organizationId: Id<"organizations">,
+  partyKey: string,
+  limit: number
+): Promise<Doc<"schedAppointments">[]> {
+  return await ctx.db
+    .query("schedAppointments")
+    .withIndex("by_organization_and_partyKey", (q) => q.eq("organizationId", organizationId).eq("partyKey", partyKey))
+    .take(limit);
+}
+
 /**
  * Agendamentos do CONTATO a partir de `fromStart` (índice por contato, ordem crescente, teto `cap`), só os da org e só os
  * `statuses` pedidos. Nunca consulta com `contactId` indefinido (leria documentos de outra org). Usado pela interpretação

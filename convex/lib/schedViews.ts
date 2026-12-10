@@ -209,6 +209,7 @@ export const settingsViewValidator = v.object({
     v.object({
       enabled: v.boolean(),
       ack: v.optional(v.object({ by: v.id("teamMembers"), at: v.number() })),
+      activeFrom: v.optional(v.number()),
       dayBefore: v.boolean(),
       dayBeforeAtMin: v.number(),
       hoursBefore: v.optional(v.number()),

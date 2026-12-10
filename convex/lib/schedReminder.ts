@@ -11,8 +11,13 @@
  *    ou com menos de `DAY_BEFORE_MIN_LEAD_MS` (3 h) para o início, NÃO manda (o cliente receberia o "amanhã" tarde demais).
  *    Agendamento marcado DEPOIS da hora do lembrete da véspera (ou para o mesmo dia) não recebe o da véspera: acabou de ser
  *    combinado; o "N horas antes" cobre. Dia civil = `dayBounds` (horário de verão e fusos fora do Brasil sem conta de 24 h).
- *  - N HORAS ANTES (2..48): a primeira passada em que faltam <= N h manda, desde que falte mais de `HOURS_BEFORE_MIN_LEAD_MS`
- *    (15 min); marcado DEPOIS do momento (início − N h) não recebe.
+ *  - N HORAS ANTES (2..12): a primeira passada em que faltam <= N h manda (janela `[agora+N h−2 h, agora+N h]`, piso de 15 min de
+ *    antecedência: uma passada perdida ainda é coberta pela seguinte); marcado DEPOIS do momento (início − N h) não recebe.
+ *  - HORÁRIO DE SILÊNCIO: só se manda entre 08:00 e 21:00 locais (`isActiveHour`). A hora da véspera só aceita 08:00..20:00. Se o
+ *    momento do "N horas antes" cai no silêncio (ex.: 07:00 com 4 h antes = 03:00), a ÚLTIMA passada ativa antes dele (a que
+ *    termina antes das 21:00, `mode: "shift"`) manda; sem ela (job parado), o item grava `quiet_hours`.
+ *  - UM lembrete por horário em 12 h: se o outro tipo já foi enviado nas últimas 12 h, `already_reminded`.
+ *  - Ligar/alterar a configuração (`activeFrom`) nunca dispara retroativo: momento anterior à ligação = `before_activation`.
  */
 import { v } from "convex/values";
 import { formatSlotText } from "./schedAttendantTools";
@@ -38,6 +43,12 @@ export const REMINDER_SKIP_REASONS = [
   /** API oficial do WhatsApp, Instagram e Messenger: o lembrete só sai pelo WhatsApp conectado por QR code nesta rodada. */
   "official_api_not_supported",
   "booked_after_reminder_time",
+  /** Já foi enviado o lembrete do OUTRO tipo (véspera/horas antes) nas últimas 12 h para o mesmo horário. */
+  "already_reminded",
+  /** O momento do lembrete cai fora de 08:00-21:00 e não há passada ativa antes do limite de antecedência. */
+  "quiet_hours",
+  /** O momento do lembrete já tinha passado quando o recurso (ou a configuração) foi ligado: nada retroativo. */
+  "before_activation",
 ] as const;
 export type ReminderSkipReason = (typeof REMINDER_SKIP_REASONS)[number];
 export const reminderSkipReasonValidator = v.union(
@@ -54,6 +65,9 @@ export const reminderSkipReasonValidator = v.union(
   v.literal("no_channel_identity"),
   v.literal("official_api_not_supported"),
   v.literal("booked_after_reminder_time"),
+  v.literal("already_reminded"),
+  v.literal("quiet_hours"),
+  v.literal("before_activation"),
 );
 
 export const REMINDER_REASON_LABEL: Record<ReminderSkipReason, string> = {
@@ -70,6 +84,9 @@ export const REMINDER_REASON_LABEL: Record<ReminderSkipReason, string> = {
   no_channel_identity: "o contato não tem identificação neste canal",
   official_api_not_supported: "o lembrete só sai pelo WhatsApp conectado por QR code, não pela API oficial, Instagram ou Messenger",
   booked_after_reminder_time: "o horário foi marcado depois do momento do lembrete",
+  already_reminded: "o cliente já recebeu o outro lembrete deste horário nas últimas 12 horas",
+  quiet_hours: "o momento do lembrete cai fora do horário de envio (08:00 às 21:00)",
+  before_activation: "o momento do lembrete já tinha passado quando o lembrete foi ligado",
 };
 
 /** Motivos que expõem algo do CONTATO: quem só vê a própria agenda recebe um "não enviado" genérico. */
@@ -90,6 +107,8 @@ export const DAY_BEFORE_MIN_LEAD_MS = 3 * HOUR_MS;
 export const HOURS_BEFORE_MIN_LEAD_MS = 15 * MIN_MS;
 /** Teto de lembretes ENVIADOS por org por passada (a cadeia de continuação soma). O resto fica para a passada seguinte. */
 export const REMINDERS_PER_ORG_PER_PASS = 200;
+/** Teto de agendamentos LIDOS por org por passada (inclui os já lembrados): a cadeia termina e o custo é limitado. */
+export const REMINDER_READS_PER_ORG_PER_PASS = 400;
 /** Itens lidos por página (mesmo tamanho da passada "sem desfecho"). */
 export const REMINDER_SCAN_PAGE = 100;
 
@@ -99,11 +118,24 @@ export function remindersDisabledByEnv(): boolean {
   return v === "true" || v === "1";
 }
 
-export type ReminderWindow = { kind: ReminderKind; from: number; to: number; };
+/** Janela de envio: [08:00, 21:00) locais. Fora dela nada sai (o "N horas antes" desloca para a última passada ativa). */
+export const ACTIVE_HOURS_MIN = { from: 480, to: 1260 } as const;
+/** Hora da véspera configurável só entre 08:00 e 20:00 (a tolerância de 6 h pode passar das 21:00: aí a passada não age). */
+export const DAY_BEFORE_AT_LIMITS = { min: 480, max: 1200 } as const;
+/** Um lembrete do outro tipo enviado há menos que isto (mesmo horário) barra este. */
+export const ALREADY_REMINDED_MS = 12 * HOUR_MS;
+
+export function isActiveHour(ms: number, tz: string): boolean {
+  const m = minutesOfDay(ms, tz);
+  return m >= ACTIVE_HOURS_MIN.from && m < ACTIVE_HOURS_MIN.to;
+}
+
+export type ReminderWindow = { kind: ReminderKind; mode: "normal" | "shift"; from: number; to: number };
 
 /**
- * Faixa de INÍCIO dos agendamentos que a passada de `now` deve lembrar, por tipo. `from <= start < to` (véspera) e
- * `from <= start <= to` (horas antes; `to` inclusivo não muda a cobertura, só evita um buraco de 1 ms).
+ * Faixa de INÍCIO dos agendamentos que a passada de `now` deve lembrar, por tipo. Fora do horário de silêncio nada (lista
+ * vazia). `from <= start <= to`. `shift` (só "horas antes"): a última passada ativa antes do silêncio cobre os horários cujo
+ * momento cai entre ela e as 08:00 seguintes.
  */
 export function reminderWindows(args: {
   now: number;
@@ -114,34 +146,39 @@ export function reminderWindows(args: {
 }): ReminderWindow[] {
   const { now, tz } = args;
   const out: ReminderWindow[] = [];
+  if (!isActiveHour(now, tz)) return out;
   if (args.dayBefore) {
     const mod = minutesOfDay(now, tz);
     if (mod >= args.dayBeforeAtMin && mod < args.dayBeforeAtMin + DAY_BEFORE_CATCHUP_MIN) {
       const tomorrow = dayBounds(addLocalDays(localDateOf(now, tz), 1), tz);
       const from = Math.max(tomorrow.start, now + DAY_BEFORE_MIN_LEAD_MS);
-      if (from < tomorrow.end) {
-        out.push({
-          kind: "day_before",
-          from,
-          to: tomorrow.end,
-        });
-      }
+      if (from < tomorrow.end) out.push({ kind: "day_before", mode: "normal", from, to: tomorrow.end });
     }
   }
-  if (args.hoursBefore !== undefined) {
-    out.push({
-      kind: "hours_before",
-      from: now + HOURS_BEFORE_MIN_LEAD_MS,
-      to: now + args.hoursBefore * HOUR_MS
-    });
+  const n = args.hoursBefore;
+  if (n !== undefined) {
+    out.push({ kind: "hours_before", mode: "normal", from: Math.max(now + HOURS_BEFORE_MIN_LEAD_MS, now + (n - 2) * HOUR_MS), to: now + n * HOUR_MS });
+    if (!isActiveHour(now + HOUR_MS, tz)) {
+      const nextActive = atLocalMinutes(addLocalDays(localDateOf(now, tz), 1), ACTIVE_HOURS_MIN.from, tz);
+      out.push({ kind: "hours_before", mode: "shift", from: now + n * HOUR_MS + 1, to: nextActive + n * HOUR_MS - 1 });
+    }
   }
   return out;
 }
 
 /** A próxima passada horária já NÃO cobriria este agendamento? (falha passageira só vira linha de "não enviado" aqui) */
-export function isLastChance(args: { kind: ReminderKind; now: number; startTime: number; tz: string; dayBeforeAtMin: number }): boolean {
+export function isLastChance(args: {
+  kind: ReminderKind;
+  mode: "normal" | "shift";
+  now: number;
+  startTime: number;
+  tz: string;
+  dayBeforeAtMin: number;
+  hoursBefore: number | undefined;
+}): boolean {
   const next = args.now + HOUR_MS;
-  if (args.kind === "hours_before") return args.startTime - next < HOURS_BEFORE_MIN_LEAD_MS;
+  if (!isActiveHour(next, args.tz) || args.mode === "shift") return true;
+  if (args.kind === "hours_before") return args.startTime < next + ((args.hoursBefore ?? 2) - 2) * HOUR_MS;
   return args.startTime - next < DAY_BEFORE_MIN_LEAD_MS || minutesOfDay(next, args.tz) >= args.dayBeforeAtMin + DAY_BEFORE_CATCHUP_MIN || localDateOf(next, args.tz) !== localDateOf(args.now, args.tz);
 }
 

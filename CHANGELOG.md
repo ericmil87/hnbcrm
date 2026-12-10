@@ -6,10 +6,10 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 
 ### Agenda: lembrete ao cliente antes do horário
 
-- **Lembrete automático (desligado até você ligar).** Novo cartão em Configurações › Agenda: "Lembrar o cliente antes do horário". Ligar pela primeira vez pede a sua confirmação (fica registrado quem e quando), separada da confirmação do aviso de mudança de horário.
-- **Véspera e "algumas horas antes", cada um por si.** A véspera sai na hora que você escolher (padrão 10:00, no fuso da organização); o "N horas antes" (de 2 a 48) é opcional. O texto cita o serviço, o dia e a hora e convida o cliente a responder por aqui se precisar mudar ou cancelar; em grupo, vai uma mensagem só para o titular ("para 2 pessoas").
+- **Lembrete automático (desligado até você ligar).** Novo cartão em Configurações › Agenda: "Lembrar o cliente antes do horário". Ligar pela primeira vez pede a sua confirmação no diálogo (fica registrado quem e quando), separada da confirmação do aviso de mudança de horário.
+- **Véspera e "algumas horas antes", cada um por si.** A véspera sai na hora que você escolher (padrão 10:00, no fuso da organização); o "N horas antes" (de 2 a 12) é opcional. O lembrete só sai entre 08:00 e 21:00 (a hora da véspera vai de 08:00 a 20:00; um horário cedo de manhã é lembrado na noite anterior), nunca repete o outro lembrete do mesmo horário em 12 horas e não dispara retroativamente ao ligar. O texto cita o serviço, o dia e a hora e convida o cliente a responder por aqui se precisar mudar ou cancelar; em grupo, vai uma mensagem só para o titular ("para 2 pessoas").
 - **Só pelo WhatsApp conectado por QR code.** Pela API oficial do WhatsApp, Instagram e Messenger o lembrete não sai (o motivo aparece na linha do tempo do horário).
-- **Quem não recebe.** Horário marcado depois do momento do lembrete, pedidos aguardando aprovação, cancelados, faltas, atendidos, horários sem lugar, contatos marcados como não cliente ou que pediram para parar, conversas de grupo e números sem WhatsApp. Remarcado: o horário novo recebe o seu lembrete.
+- **Quem não recebe.** Horário marcado depois do momento do lembrete, pedidos aguardando aprovação, cancelados, faltas, atendidos, horários sem lugar, contatos marcados como não cliente ou que pediram para parar, conversas de grupo e números sem WhatsApp. Remarcado: o horário novo recebe o seu lembrete. Cada lembrete (ou o motivo de não ter saído) aparece na linha do tempo do horário.
 - **Não confunde a IA nem a equipe.** O lembrete aparece na conversa como "Aviso da agenda", não conta como resposta da equipe e não aciona o Atendente sozinho.
 
 ### Agenda: avisar o cliente quando a equipe muda o horário

@@ -11,6 +11,10 @@
  * (o Atendente a ignora no `humano_respondeu` e no follow-up, a interpretação do C1 também; não conta como primeira resposta,
  * não pausa nem assume a conversa). Este arquivo escreve só `schedReminders`, mensagens e conversa: nunca em agendamentos
  * (guard `schedulingPort.test.ts`).
+ *
+ * Janela de segundos: a revalidação e a mensagem saem na MESMA transação; o despacho ao bridge é do #227 e não tem gancho de
+ * revalidação. FALHA FECHADA: se a conversa escolhida por `resolveCustomerChannel` é da API oficial (ou Instagram/Messenger),
+ * grava `official_api_not_supported` sem procurar outra conversa por QR code do mesmo contato.
  */
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
@@ -24,7 +28,9 @@ import { outboundBlockedFor } from "./readOnly";
 import { appointmentLabel } from "./schedBookingEffects";
 import { resolveCustomerChannel } from "./schedCustomerNoticeOps";
 import {
+  ALREADY_REMINDED_MS,
   buildReminderText,
+  isActiveHour,
   isLastChance,
   REMINDER_KIND_LABEL,
   REMINDER_RETRYABLE_REASONS,
@@ -37,11 +43,12 @@ import {
   reminderWindows,
   remindersDisabledByEnv,
 } from "./schedReminder";
-import { readAppointmentsStartingBetween } from "./schedRead";
+import { readPartyAppointments } from "./schedRead";
 import { resolveSchedSettings } from "./schedSettingsDefaults";
 import { assertValidTimezone } from "./schedTime";
 import { scheduleWebhookEvent } from "./webhookDispatch";
 
+/** Tamanho máximo de um grupo lido pelo índice `by_organization_and_partyKey`. */
 const PARTY_SCAN = 50;
 /** Estados que recebem lembrete (`pending_approval`, cancelado, faltou, atendido, remarcado e chegou ficam de fora). */
 export const REMINDER_STATUSES = ["scheduled", "confirmed"] as const;
@@ -72,16 +79,24 @@ export async function sendReminderCore(
 
   const appt = await ctx.db.get(args.appointmentId);
   if (!appt || appt.organizationId !== organizationId || !isReminderStatus(appt.status) || appt.needsAttention) return "noop";
-  const tz = assertValidTimezone(org.settings.timezone);
-  const win = reminderWindows({ now, tz, dayBefore: rem.dayBefore, dayBeforeAtMin: rem.dayBeforeAtMin, hoursBefore: rem.hoursBefore }).find((w) => w.kind === kind);
-  if (!win || appt.startTime < win.from || appt.startTime > win.to) return "noop";
+  let tz: string;
+  try {
+    tz = assertValidTimezone(org.settings.timezone);
+  } catch {
+    return "noop"; // fuso inválido: não envia e não grava (a configuração da org é que precisa de conserto)
+  }
+  const win = reminderWindows({ now, tz, dayBefore: rem.dayBefore, dayBeforeAtMin: rem.dayBeforeAtMin, hoursBefore: rem.hoursBefore }).find(
+    (w) => w.kind === kind && appt.startTime >= w.from && appt.startTime <= w.to
+  );
+  if (!win) return "noop"; // inclui o horário de silêncio (08:00-21:00): a próxima passada ativa pega
 
   // Grupo: UM lembrete para o titular (quem tem contato), citando quantas pessoas. Acompanhante sem contato: nada.
   let titular = appt;
   let size = 1;
   if (appt.partyKey) {
-    const { rows } = await readAppointmentsStartingBetween(ctx, organizationId, appt.startTime, appt.startTime + 1, PARTY_SCAN);
-    const party = rows.filter((r) => r.partyKey === appt.partyKey && isReminderStatus(r.status) && !r.needsAttention);
+    const partyKey = appt.partyKey;
+    const rows = await readPartyAppointments(ctx, organizationId, partyKey, PARTY_SCAN);
+    const party = rows.filter((r) => r.startTime === appt.startTime && isReminderStatus(r.status) && !r.needsAttention);
     titular = party.find((r) => r.contactId !== undefined) ?? appt;
     size = Math.max(1, party.length);
   }
@@ -119,14 +134,32 @@ export async function sendReminderCore(
   };
   const skip = async (reason: ReminderSkipReason): Promise<ReminderOutcome> => {
     // Falha passageira (canal caído, modo leitura) com outra passada pela frente: sem linha, tenta de novo.
-    if (REMINDER_RETRYABLE_REASONS.has(reason) && !isLastChance({ kind, now, startTime: appt.startTime, tz, dayBeforeAtMin: rem.dayBeforeAtMin })) return "noop";
+    if (
+      REMINDER_RETRYABLE_REASONS.has(reason) &&
+      !isLastChance({ kind, mode: win.mode, now, startTime: appt.startTime, tz, dayBeforeAtMin: rem.dayBeforeAtMin, hoursBefore: rem.hoursBefore })
+    ) {
+      return "noop";
+    }
     const id = await ctx.db.insert("schedReminders", { ...base, status: "skipped", reason });
     await audit(false, id, { reason });
     return "skipped";
   };
 
   const moment = reminderMoment({ kind, startTime: appt.startTime, tz, dayBeforeAtMin: rem.dayBeforeAtMin, hoursBefore: rem.hoursBefore });
+  // Um lembrete por horário em 12 h: o OUTRO tipo já saiu (leitura exata pela chave, sem varredura).
+  const otherKind: ReminderKind = kind === "day_before" ? "hours_before" : "day_before";
+  const other = await ctx.db
+    .query("schedReminders")
+    .withIndex("by_organization_and_dedupe_key", (q) =>
+      q.eq("organizationId", organizationId).eq("dedupeKey", reminderDedupeKey({ appointmentId: titular._id, partyKey: appt.partyKey, startTime: appt.startTime, kind: otherKind }))
+    )
+    .first();
+  if (other && other.status === "sent" && now - other.createdAt < ALREADY_REMINDED_MS) return await skip("already_reminded");
   if (titular.createdAt > moment) return await skip("booked_after_reminder_time");
+  // Nada retroativo: o momento já tinha passado quando o lembrete foi ligado/alterado.
+  if (rem.activeFrom !== undefined && moment < rem.activeFrom) return await skip("before_activation");
+  // "N horas antes" com o momento no silêncio só envia na passada `shift` (a última ativa antes dele); numa normal já passou.
+  if (kind === "hours_before" && win.mode === "normal" && !isActiveHour(moment, tz)) return await skip("quiet_hours");
   if (outboundBlockedFor(org, now)) return await skip("plan_readonly");
   const ch = await resolveCustomerChannel(ctx, { org, contactId: titular.contactId, conversationId: titular.conversationId, now });
   if (!ch.ok) return await skip(asReminderReason(ch.reason));

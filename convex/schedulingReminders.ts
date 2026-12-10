@@ -5,9 +5,9 @@
  *
  * Passada: `schedulingJobs.internalOutcomePendingOrg` (a HORÁRIA) agenda `internalRemindersOrg` SÓ para a org que ligou o
  * lembrete (com o aceite) e com o interruptor de emergência `AGENDA_REMINDERS_DISABLED` desligado: org sem lembrete = nenhuma
- * leitura a mais. A passada lê as faixas de início por `by_organization_and_status_and_start` (um `.take(PAGE + 1)` por
- * faixa/estado na primeira chamada; o que passa do teto continua EM SÉRIE por `.paginate()`, uma por invocação), cada item
- * numa subtransação (falha isolada, só o tipo do erro no log) e para ao chegar em `REMINDERS_PER_ORG_PER_PASS`.
+ * leitura a mais. A passada lê as faixas de início por `by_organization_and_status_and_start` (uma
+ * faixa (janela × estado) por invocação, `.paginate()` em série), cada item numa subtransação (falha isolada, só o tipo do
+ * erro no log) e para ao chegar nos tetos de tratados/lidos por passada.
  */
 import { ConvexError, v } from "convex/values";
 import { internal } from "./_generated/api";
@@ -20,7 +20,9 @@ import {
   REMINDER_CONTACT_DETAIL_REASONS,
   REMINDER_REASON_LABEL,
   REMINDER_SCAN_PAGE,
+  REMINDER_READS_PER_ORG_PER_PASS,
   REMINDERS_PER_ORG_PER_PASS,
+  reminderDedupeKey,
   type ReminderKind,
   reminderKindValidator,
   reminderSkipReasonValidator,
@@ -33,84 +35,85 @@ import { resolveSchedSettings } from "./lib/schedSettingsDefaults";
 import { addLocalDays, assertValidTimezone, atLocalMinutes, localDateOf } from "./lib/schedTime";
 
 const runValidator = v.object({
+  /** Faixa (janela × estado) desta invocação; uma faixa por invocação, em série. */
   scanIndex: v.number(),
   cursor: v.union(v.string(), v.null()),
-  /** Faixas que ainda faltam depois da atual (em série). */
-  overflow: v.array(v.number()),
   /** Lembretes tratados (enviados ou registrados como não enviados) até aqui na cadeia. */
   handled: v.number(),
+  /** Agendamentos LIDOS até aqui (inclui os já lembrados): o teto de leitura faz a cadeia terminar. */
+  read: v.number(),
 });
 
+/** Tick mais velho que isto (a cadeia atrasou, o scheduler travou) não envia mais: a próxima passada horária refaz. */
+const STALE_TICK_MS = 30 * 60 * 1000;
+
 /**
- * UMA org (agendada pela passada horária). Sem `run` = primeira chamada. Reler a mesma página é idempotente (a chave de
- * idempotência está no envio, não aqui).
+ * UMA org (agendada pela passada horária). Uma FAIXA (tipo × estado) por invocação, paginada (`.paginate()` uma por
+ * função), com a continuação em série. Reler a mesma página é idempotente (a chave de idempotência está no envio). Quem já
+ * tem linha em `schedReminders` é pulado ANTES da subtransação (uma leitura por índice).
  */
 export const internalRemindersOrg = internalMutation({
   args: { organizationId: v.id("organizations"), now: v.number(), run: v.optional(runValidator) },
   returns: v.null(),
   handler: async (ctx, args) => {
     if (cronsDisabled() || remindersDisabledByEnv()) return null;
+    if (Date.now() - args.now > STALE_TICK_MS) return null;
     const org = await ctx.db.get(args.organizationId);
     if (!org || !modulesOf(org).scheduling) return null;
     const settingsDoc = await ctx.db.query("schedSettings").withIndex("by_organization", (q) => q.eq("organizationId", args.organizationId)).first();
     const rem = resolveSchedSettings(settingsDoc).reminders;
     if (!rem.enabled) return null;
-    const tz = assertValidTimezone(org.settings.timezone);
+    let tz: string;
+    try {
+      tz = assertValidTimezone(org.settings.timezone);
+    } catch {
+      return null; // fuso inválido: não envia, sem erro a cada hora
+    }
     const windows = reminderWindows({ now: args.now, tz, dayBefore: rem.dayBefore, dayBeforeAtMin: rem.dayBeforeAtMin, hoursBefore: rem.hoursBefore });
     const scans = windows.flatMap((w) => REMINDER_STATUSES.map((status) => ({ w, status })));
-    if (scans.length === 0) return null;
+    const run = args.run ?? { scanIndex: 0, cursor: null, handled: 0, read: 0 };
+    if (run.scanIndex >= scans.length || run.handled >= REMINDERS_PER_ORG_PER_PASS || run.read >= REMINDER_READS_PER_ORG_PER_PASS) return null;
+    const { w, status } = scans[run.scanIndex];
 
-    let handled = args.run?.handled ?? 0;
-    const scan = (i: number) => {
-      const { w, status } = scans[i];
-      return ctx.db
-        .query("schedAppointments")
-        .withIndex("by_organization_and_status_and_start", (q) =>
-          q.eq("organizationId", args.organizationId).eq("status", status).gte("startTime", w.from).lte("startTime", w.to),
-        );
-    };
-    const process = async (i: number, rows: Doc<"schedAppointments">[]) => {
-      const failed: string[] = [];
-      const errorTypes = new Set<string>();
-      for (const row of rows) {
-        if (handled >= REMINDERS_PER_ORG_PER_PASS) break;
-        if (row.needsAttention) continue;
-        try {
-          const outcome: "sent" | "skipped" | "noop" = await ctx.runMutation(internal.schedulingReminders.internalReminderItem, {
-            organizationId: args.organizationId,
-            appointmentId: row._id,
-            kind: scans[i].w.kind,
-            now: args.now,
-          });
-          if (outcome !== "noop") handled += 1;
-        } catch (e) {
-          failed.push(row._id);
-          errorTypes.add(e instanceof ConvexError ? "ConvexError" : e instanceof Error ? e.name : typeof e);
-        }
+    const page = await ctx.db
+      .query("schedAppointments")
+      .withIndex("by_organization_and_status_and_start", (q) =>
+        q.eq("organizationId", args.organizationId).eq("status", status).gte("startTime", w.from).lte("startTime", w.to),
+      )
+      .paginate({ numItems: REMINDER_SCAN_PAGE, cursor: run.cursor });
+    let handled = run.handled;
+    let read = run.read;
+    const failed: string[] = [];
+    const errorTypes = new Set<string>();
+    for (const row of page.page) {
+      if (handled >= REMINDERS_PER_ORG_PER_PASS) break;
+      read += 1;
+      if (row.needsAttention) continue;
+      // Barato: quem já tem a linha deste tipo não precisa de subtransação.
+      const key = reminderDedupeKey({ appointmentId: row._id, partyKey: row.partyKey, startTime: row.startTime, kind: w.kind });
+      const done = await ctx.db.query("schedReminders").withIndex("by_organization_and_dedupe_key", (q) => q.eq("organizationId", args.organizationId).eq("dedupeKey", key)).first();
+      if (done) continue;
+      try {
+        const outcome: "sent" | "skipped" | "noop" = await ctx.runMutation(internal.schedulingReminders.internalReminderItem, {
+          organizationId: args.organizationId,
+          appointmentId: row._id,
+          kind: w.kind,
+          now: args.now,
+        });
+        if (outcome !== "noop") handled += 1;
+      } catch (e) {
+        failed.push(row._id);
+        errorTypes.add(e instanceof ConvexError ? "ConvexError" : e instanceof Error ? e.name : typeof e);
       }
-      if (failed.length > 0) {
-        // Sem dado pessoal: ids, contagem e o TIPO do erro. O item volta na próxima passada que ainda o cobre.
-        console.error(`[sched-reminder-job] org=${args.organizationId} failed=${failed.length}/${rows.length} errors=${[...errorTypes].join(",")} appointments=${failed.slice(0, 10).join(",")}`);
-      }
-    };
-    const next = (n: { scanIndex: number; cursor: string | null; overflow: number[] }) =>
-      ctx.scheduler.runAfter(0, internal.schedulingReminders.internalRemindersOrg, { organizationId: args.organizationId, now: args.now, run: { ...n, handled } });
-
-    const run = args.run;
-    if (!run) {
-      const overflow: number[] = [];
-      for (let i = 0; i < scans.length; i++) {
-        const rows = await scan(i).take(REMINDER_SCAN_PAGE + 1);
-        await process(i, rows.slice(0, REMINDER_SCAN_PAGE));
-        if (rows.length > REMINDER_SCAN_PAGE) overflow.push(i);
-      }
-      if (overflow.length > 0 && handled < REMINDERS_PER_ORG_PER_PASS) await next({ scanIndex: overflow[0], cursor: null, overflow: overflow.slice(1) });
-    } else if (run.scanIndex < scans.length && handled < REMINDERS_PER_ORG_PER_PASS) {
-      const page = await scan(run.scanIndex).paginate({ numItems: REMINDER_SCAN_PAGE, cursor: run.cursor });
-      await process(run.scanIndex, page.page);
-      if (handled >= REMINDERS_PER_ORG_PER_PASS) return null;
-      if (!page.isDone) await next({ scanIndex: run.scanIndex, cursor: page.continueCursor, overflow: run.overflow });
-      else if (run.overflow.length > 0) await next({ scanIndex: run.overflow[0], cursor: null, overflow: run.overflow.slice(1) });
+    }
+    if (failed.length > 0) {
+      // Sem dado pessoal: ids, contagem e o TIPO do erro. O item volta na próxima passada que ainda o cobre.
+      console.error(`[sched-reminder-job] org=${args.organizationId} failed=${failed.length}/${page.page.length} errors=${[...errorTypes].join(",")} appointments=${failed.slice(0, 10).join(",")}`);
+    }
+    if (handled >= REMINDERS_PER_ORG_PER_PASS || read >= REMINDER_READS_PER_ORG_PER_PASS) return null; // o resto sai na passada seguinte
+    const nextRun = page.isDone ? { scanIndex: run.scanIndex + 1, cursor: null } : { scanIndex: run.scanIndex, cursor: page.continueCursor };
+    if (nextRun.scanIndex < scans.length) {
+      await ctx.scheduler.runAfter(0, internal.schedulingReminders.internalRemindersOrg, { organizationId: args.organizationId, now: args.now, run: { ...nextRun, handled, read } });
     }
     return null;
   },
@@ -121,7 +124,8 @@ export const internalReminderItem = internalMutation({
   args: { organizationId: v.id("organizations"), appointmentId: v.id("schedAppointments"), kind: reminderKindValidator, now: v.number() },
   returns: v.union(v.literal("sent"), v.literal("skipped"), v.literal("noop")),
   handler: async (ctx, args) => {
-    if (cronsDisabled()) return "noop";
+    // Interruptor de emergência e tick velho (a cadeia atrasou): nada sai. O envio também confere o interruptor.
+    if (cronsDisabled() || remindersDisabledByEnv() || Date.now() - args.now > STALE_TICK_MS) return "noop";
     return await sendReminderCore(ctx, args);
   },
 });
@@ -172,7 +176,19 @@ export const listForAppointment = query({
     const a = await ctx.db.get(args.appointmentId);
     if (!a || a.organizationId !== args.organizationId) return [];
     if (!canSeeAppointment(reader, a, await personResourceIdsOf(ctx, reader.member._id))) return [];
-    const rows = await ctx.db.query("schedReminders").withIndex("by_appointment", (q) => q.eq("appointmentId", args.appointmentId)).order("desc").take(5);
+    const own = await ctx.db.query("schedReminders").withIndex("by_appointment", (q) => q.eq("appointmentId", args.appointmentId)).order("desc").take(5);
+    // Acompanhante enxerga o lembrete do grupo (a linha fica no titular): busca pela chave do grupo, no mesmo horário.
+    const groupKey = a.partyKey;
+    const party = groupKey
+      ? (await ctx.db.query("schedReminders").withIndex("by_organization_and_group_key", (q) => q.eq("organizationId", args.organizationId).eq("groupKey", groupKey)).order("desc").take(10)).filter(
+          (r) => r.startTime === a.startTime
+        )
+      : [];
+    const seen = new Set<string>();
+    const rows = [...own, ...party]
+      .filter((r) => (seen.has(r._id) ? false : (seen.add(r._id), true)))
+      .sort((x, y) => y.createdAt - x.createdAt)
+      .slice(0, 5);
     return rows
       .filter((r) => r.organizationId === args.organizationId)
       .map((r) => {

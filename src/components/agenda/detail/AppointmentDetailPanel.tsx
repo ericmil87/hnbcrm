@@ -28,7 +28,8 @@ import { HUMAN_UNDO_COPY, humanConfirmUndoKind } from "@/lib/agendaHumanConfirm"
 import { STATUS_TARGET, STATUS_TOAST, detailPanelTitle, type DetailAction } from "@/lib/appointmentActions";
 import { clientLabel, isProposalFailure, parseSchedRulesError, type ViolationView } from "@/lib/bookingFlow";
 import { AppointmentDetailView } from "./AppointmentDetailView";
-import { CustomerNoticeHistory, CustomerNoticeLine, type CustomerNoticePlanView } from "./CustomerNoticeLine";
+import { ReminderHistory } from "./ReminderHistory";
+import { CustomerNoticeHistory,CustomerNoticeLine, type CustomerNoticePlanView } from "./CustomerNoticeLine";
 import { noticeBlocksConfirm, notifyArgs, undoNoticeEvents } from "@/lib/customerNoticeUi";
 import { useNoticeGate, useNoticePlan, useUndoNoticeGate, type NotifyArg } from "./useCustomerNotice";
 
@@ -93,6 +94,7 @@ function DetailBody({
   const undoHuman = useMutation(api.schedulingInterpret.undoHumanConfirmBooking);
   // Item 8: linha "o cliente será avisado" da folha de cancelar/recusar e o histórico de avisos do agendamento.
   const noticeRows = useQuery(api.schedulingCustomerNotices.listForAppointment, { organizationId, appointmentId });
+  const reminderRows = useQuery(api.schedulingReminders.listForAppointment, { organizationId, appointmentId });
 
   const [busy, setBusy] = useState(false);
   const [proposalBroken, setProposalBroken] = useState(false);
@@ -247,6 +249,7 @@ function DetailBody({
         />
       )}
       <CustomerNoticeHistory rows={noticeRows} tz={tz} />
+      <ReminderHistory rows={reminderRows} tz={tz} />
       <CancelDialog open={cancelOpen} busy={busy} notice={noticePlan} onClose={() => setCancelOpen(false)} onConfirm={(reason, notify) => void confirmCancel(reason, notify)} />
       {noticeGate.dialog}
       {undoGate.dialog}

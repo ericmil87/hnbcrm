@@ -4831,9 +4831,10 @@ const applicationTables = {
     reminders: v.optional(v.object({              // fase F
       enabled: v.optional(v.boolean()),           // ausente = false; só vale com o aceite (`ack`)
       ack: v.optional(v.object({ by: v.id("teamMembers"), at: v.number() })), // aceite do lembrete (melhorias B2, item 9)
+      activeFrom: v.optional(v.number()),         // carimbo da última ligação/alteração: nada retroativo
       dayBefore: v.optional(v.boolean()),         // lembrete da véspera; ausente = ligado (com `enabled`)
       dayBeforeAtMin: v.optional(v.number()),     // hora local do envio D-1; ausente = 600 (10:00)
-      hoursBefore: v.optional(v.number()),        // N horas antes (2..48); ausente = desligado
+      hoursBefore: v.optional(v.number()),        // N horas antes (2..12; valor maior vira 12); ausente = desligado
       mentionService: v.optional(v.boolean()),    // ausente = false (privacidade)
       template: v.optional(v.string()),
     })),
@@ -5068,7 +5069,8 @@ const applicationTables = {
   })
     .index("by_organization_and_dedupe_key", ["organizationId", "dedupeKey"])
     .index("by_organization_and_created", ["organizationId", "createdAt"])
-    .index("by_appointment", ["appointmentId"]),
+    .index("by_appointment", ["appointmentId"])
+    .index("by_organization_and_group_key", ["organizationId", "groupKey"]),
 
   schedConflicts: defineTable({
     organizationId: v.id("organizations"),

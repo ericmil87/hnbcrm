@@ -145,4 +145,17 @@ describe("AppointmentDetailPanel: aviso ao cliente (item 8)", () => {
     expect(within(list).getByText("Cliente não avisado (cancelamento)")).toBeInTheDocument();
     expect(within(list).getByText("Cliente não avisado (aprovação do pedido): o contato pediu para não receber mensagens")).toBeInTheDocument();
   });
+
+  it("linha do tempo: lembrete enviado e lembrete não enviado (com o motivo)", async () => {
+    queries.plan = null;
+    queries["schedulingReminders:listForAppointment"] = [
+      { kind: "day_before", status: "sent", channel: "WhatsApp", createdAt: NOW - 1000 },
+      { kind: "hours_before", status: "skipped", reason: "official_api_not_supported", reasonLabel: "o lembrete só sai pelo WhatsApp conectado por QR code", createdAt: NOW - 2000 },
+    ];
+    open("scheduled", []);
+    const list = await screen.findByRole("list", { name: "Lembretes ao cliente" });
+    expect(within(list).getByText(/Cliente lembrado pelo WhatsApp \(lembrete da véspera\)/)).toBeInTheDocument();
+    expect(within(list).getByText("Cliente não lembrado (lembrete antes do horário): o lembrete só sai pelo WhatsApp conectado por QR code")).toBeInTheDocument();
+    delete queries["schedulingReminders:listForAppointment"];
+  });
 });

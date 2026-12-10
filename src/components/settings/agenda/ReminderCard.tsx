@@ -19,9 +19,10 @@ interface ReminderCardProps {
 
 const HOUR_OPTIONS = [
   { value: "", label: "Desligado" },
-  ...[2, 3, 4, 6, 12, 24, 48].map((h) => ({ value: String(h), label: `${h} horas antes` })),
+  ...[2, 3, 4, 6, 8, 12].map((h) => ({ value: String(h), label: `${h} horas antes` })),
 ];
-const AT_OPTIONS = Array.from({ length: 24 }, (_, h) => ({ value: String(h * 60), label: `${String(h).padStart(2, "0")}:00` }));
+/** Véspera só entre 08:00 e 20:00: o lembrete nunca sai fora de 08:00-21:00. */
+const AT_OPTIONS = Array.from({ length: 13 }, (_, i) => i + 8).map((h) => ({ value: String(h * 60), label: `${String(h).padStart(2, "0")}:00` }));
 
 /**
  * Lembrete ao cliente antes do horário. Desligado em toda org até uma pessoa com `agenda: manage` ligar AQUI (o primeiro
@@ -34,10 +35,10 @@ export function ReminderCard({ organizationId, now, canManage, value }: Reminder
   const [saving, setSaving] = useState(false);
   const disabled = saving || !canManage;
 
-  const save = async (patch: { enabled?: boolean; dayBefore?: boolean; dayBeforeAtMin?: number; hoursBefore?: number | null }, ok: string) => {
+  const save = async (patch: { enabled?: boolean; dayBefore?: boolean; dayBeforeAtMin?: number; hoursBefore?: number | null }, ok: string, remindersAck?: boolean) => {
     setSaving(true);
     try {
-      await updateSettings({ organizationId, patch: { reminders: patch } });
+      await updateSettings({ organizationId, patch: { reminders: patch }, ...(remindersAck ? { remindersAck: true } : {}) });
       toast.success(ok);
     } catch (e) {
       toast.error(mutationErrorMessage(e, "Não foi possível salvar."));
@@ -82,7 +83,7 @@ export function ReminderCard({ organizationId, now, canManage, value }: Reminder
               onValueChange={(val) => void save({ dayBeforeAtMin: Number(val) }, "Alterações salvas")}
               options={AT_OPTIONS}
               disabled={disabled}
-              hint="Horário marcado depois dessa hora não recebe o lembrete da véspera."
+              hint="Entre 08:00 e 20:00. Horário marcado depois dessa hora não recebe o lembrete da véspera."
             />
           )}
           <Select
@@ -92,7 +93,7 @@ export function ReminderCard({ organizationId, now, canManage, value }: Reminder
             onValueChange={(val) => void save({ hoursBefore: val === "" ? null : Number(val) }, "Alterações salvas")}
             options={HOUR_OPTIONS}
             disabled={disabled}
-            hint="Independente do da véspera. Horário marcado já dentro desse prazo não recebe."
+            hint="De 2 a 12 horas. Se a véspera já foi enviada há menos de 12 horas, este não repete. Fora de 08:00-21:00 sai na última passada antes das 21:00 da véspera."
           />
         </div>
 
@@ -117,10 +118,10 @@ export function ReminderCard({ organizationId, now, canManage, value }: Reminder
         onClose={() => setAsking(false)}
         onConfirm={() => {
           setAsking(false);
-          void save({ enabled: true }, "Lembrete ao cliente ligado");
+          void save({ enabled: true }, "Lembrete ao cliente ligado", true);
         }}
         title="Ligar o lembrete automático ao cliente?"
-        description="A partir de agora, o cliente recebe uma mensagem automática no WhatsApp antes de cada horário marcado, sem ninguém da equipe enviar. Quem ligou e quando fica registrado. Dá para desligar quando quiser."
+        description="A partir de agora, clientes com horário marcado recebem um lembrete automático pelo WhatsApp conectado por QR code, entre 08:00 e 21:00, sem ninguém da equipe enviar. Nada é enviado retroativamente: só valem os horários cujo momento de lembrete ainda não passou. Quem ligou e quando fica registrado. Dá para desligar quando quiser."
         confirmLabel="Ligar o lembrete"
         cancelLabel="Voltar"
       />

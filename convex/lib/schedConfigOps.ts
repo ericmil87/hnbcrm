@@ -38,7 +38,7 @@ import { openCapacityExcessConflictsCore, openRemovedResourceConflictsCore, prev
 import { countFutureAppointmentsOfService, effectiveAllocationUnits, hasFutureActiveAppointment, listFutureAllocations } from "./schedRead";
 import { assertValidTimezone, localDateOf } from "./schedTime";
 import { type SchedTemplateDraft, isSchedTemplateKey } from "./schedTemplates";
-import { MAX_AI_BOOKINGS_PER_ORG_PER_DAY_LIMIT, REMINDER_HOURS_BEFORE_LIMITS } from "./schedSettingsDefaults";
+import { MAX_AI_BOOKINGS_PER_ORG_PER_DAY_LIMIT, REMINDER_DAY_BEFORE_AT_LIMITS, REMINDER_HOURS_BEFORE_LIMITS } from "./schedSettingsDefaults";
 import { smartMode as smartModeValidator } from "../schema";
 
 export const resourceKindValidator = v.union(v.literal("person"), v.literal("room"), v.literal("equipment"));
@@ -943,7 +943,7 @@ export async function updateSchedSettingsCore(
     member: Doc<"teamMembers">;
     patch: SettingsPatch;
     /** `true` registra o aceite do "marca sozinha"; `false` revoga (e rebaixa o que estava em "auto"). */
-    acks?: { aiAuto?: boolean };
+    acks?: { aiAuto?: boolean; /** Aceite explícito do lembrete (a tela só manda depois do diálogo). */ reminders?: boolean };
     templateKey?: string;
     via?: "settings" | "onboarding" | "copilot";
     now: number;
@@ -976,7 +976,7 @@ export async function updateSchedSettingsCore(
   if (patch.outcome?.noticeHour != null) int("A hora do aviso de atendimentos sem desfecho", patch.outcome.noticeHour, 0, 23);
   if (patch.approval?.holdHours != null) int("O prazo do pedido sem resposta (horas)", patch.approval.holdHours, APPROVAL_HOLD_HOURS_LIMITS.min, APPROVAL_HOLD_HOURS_LIMITS.max);
 
-  optInt("A hora do lembrete da véspera (minutos do dia)", patch.reminders?.dayBeforeAtMin, 0, 1439);
+  optInt("A hora do lembrete da véspera (minutos do dia, de 08:00 a 20:00)", patch.reminders?.dayBeforeAtMin, REMINDER_DAY_BEFORE_AT_LIMITS.min, REMINDER_DAY_BEFORE_AT_LIMITS.max);
   if (patch.reminders?.hoursBefore != null) {
     int("As horas do lembrete antes do horário", patch.reminders.hoursBefore, REMINDER_HOURS_BEFORE_LIMITS.min, REMINDER_HOURS_BEFORE_LIMITS.max);
   }
@@ -1038,9 +1038,16 @@ export async function updateSchedSettingsCore(
     fail("O lembrete ao cliente só pode ser configurado na tela de configurações da Agenda.");
   }
   if (patch.reminders?.enabled === true && !doc?.reminders?.ack) {
+    // Aceite EXPLÍCITO (argumento `remindersAck: true`, que a tela só manda depois do diálogo): `enabled: true` sozinho não liga.
+    if (args.acks?.reminders !== true) fail("Para ligar o lembrete ao cliente é preciso confirmar o aviso (aceite) de que ele passa a receber mensagens automáticas antes do horário.");
     await requireAccountWithEmail(ctx, member.userId);
     reminders = { ...(reminders ?? {}), ack: { by: member._id, at: now } };
     reminderAck = "granted";
+  }
+  // Nada retroativo: qualquer mudança na configuração do lembrete carimba `activeFrom` (o que já passou não dispara).
+  if (patch.reminders !== undefined && reminders) {
+    const sans = (g: Group | undefined) => JSON.stringify(Object.entries(g ?? {}).filter(([k]) => k !== "activeFrom").sort(([a], [b]) => a.localeCompare(b)));
+    if (sans(reminders) !== sans(doc?.reminders as Group | undefined)) reminders = { ...reminders, activeFrom: now };
   }
 
   const before: Group = {
