@@ -1,6 +1,7 @@
 /// <reference types="vite/client" />
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { convexTest, TestConvex } from "convex-test";
+import { trackT } from "./lib/pendingJobs.test-helper";
 import { api } from "./_generated/api";
 import schema from "./schema";
 import { encryptSecret } from "./lib/secretCrypto";
@@ -86,7 +87,7 @@ const pairCalls = () => gwCalls.filter((c) => c.path === "/session/pairphone");
 
 describe("startBridgePairing / pollBridgePairing", () => {
   test("código: normaliza número e chama pairphone", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const { adminUserId, configId } = await seed(t);
     const res = await as(t, adminUserId).action(api.channelConfigs.startBridgePairing, { configId, mode: "code", phone: "(11) 98765-4321" });
     expect(res.state).toBe("code");
@@ -102,7 +103,7 @@ describe("startBridgePairing / pollBridgePairing", () => {
   });
 
   test("código: número curto devolve erro sem chamar gateway", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const { adminUserId, configId } = await seed(t);
     const res = await as(t, adminUserId).action(api.channelConfigs.startBridgePairing, { configId, mode: "code", phone: "12345" });
     expect(res.state).toBe("error");
@@ -111,7 +112,7 @@ describe("startBridgePairing / pollBridgePairing", () => {
   });
 
   test("código: quarta tentativa na hora é recusada", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const { adminUserId, configId } = await seed(t);
     const a = as(t, adminUserId);
     for (let i = 0; i < 3; i++) {
@@ -127,7 +128,7 @@ describe("startBridgePairing / pollBridgePairing", () => {
   });
 
   test("cota é compartilhada com o Telegram", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const { organizationId, adminUserId, configId } = await seed(t);
     const rowId = await t.run((ctx) =>
       ctx.db.insert("telegramReconnects", {
@@ -150,7 +151,7 @@ describe("startBridgePairing / pollBridgePairing", () => {
   });
 
   test("falha do gateway devolve a tentativa", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const { adminUserId, configId } = await seed(t);
     const a = as(t, adminUserId);
     gw.pairOk = false;
@@ -165,7 +166,7 @@ describe("startBridgePairing / pollBridgePairing", () => {
   });
 
   test("canal já conectado não gasta cota; banido e Telegram em curso são recusados", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const { organizationId, adminUserId, configId } = await seed(t);
     const a = as(t, adminUserId);
     gw.loggedIn = true;
@@ -187,7 +188,7 @@ describe("startBridgePairing / pollBridgePairing", () => {
   });
 
   test("poll nunca pede código novo", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const { adminUserId, configId } = await seed(t);
     const res = await as(t, adminUserId).action(api.channelConfigs.pollBridgePairing, { configId, mode: "code" });
     expect(res.state).toBe("code");
@@ -197,7 +198,7 @@ describe("startBridgePairing / pollBridgePairing", () => {
   });
 
   test("conectado grava bridgePhone e claim", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const { adminUserId, configId } = await seed(t);
     gw.loggedIn = true;
     const res = await as(t, adminUserId).action(api.channelConfigs.pollBridgePairing, { configId, mode: "code" });
@@ -210,7 +211,7 @@ describe("startBridgePairing / pollBridgePairing", () => {
   });
 
   test("membro sem settings:manage é recusado", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const { agentUserId, configId } = await seed(t);
     await expect(
       as(t, agentUserId).action(api.channelConfigs.startBridgePairing, { configId, mode: "code", phone: "11987654321" }),
@@ -224,7 +225,7 @@ describe("provisionBridgeChannel sem webhookUrl", () => {
   test("provision sem webhookUrl usa CONVEX_SITE_URL", async () => {
     vi.stubEnv("WA_BRIDGE_HMAC_SECRET", "fake-hmac-secret-with-at-least-32-chars!");
     vi.stubEnv("CONVEX_SITE_URL", "https://deploy.convex.site/");
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const { organizationId, adminUserId } = await seed(t);
     const a = as(t, adminUserId);
     const args = { organizationId, displayName: "P", bridgeBaseUrl: GW, adminToken: "admin_fake" };

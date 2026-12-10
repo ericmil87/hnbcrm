@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router";
-import { dayKeysEnding, emptyDay, todayKey, type AdminDayRow } from "@/lib/adminDays";
+import { dayKeysEnding, emptyDay, kpiQueryNow, todayKey, type AdminDayRow } from "@/lib/adminDays";
 import { AdminOverviewView, type AdminSnapshot } from "./AdminOverviewPage";
 import { AdminOnlineView } from "./AdminOnlinePage";
 import { AdminOrganizationsView, type AdminOrgRow } from "./AdminOrganizationsPage";
@@ -58,11 +58,45 @@ describe("AdminOverviewView", () => {
     expect(screen.getByText("Teste grátis")).toBeInTheDocument();
     expect(screen.getByText(/Resumo gerado em 10\/12\/2026 03:20/)).toBeInTheDocument();
     expect(screen.getByText("cartão online")).toBeInTheDocument();
+    // growth (1 multi-series chart) + 8 single-series charts (3 in "Receita", 5 in "Outros números")
     const charts = screen.getAllByRole("img");
-    expect(charts).toHaveLength(9);
-    for (const c of charts) expect(c).toHaveAccessibleName(/dias, total/);
+    const single = charts.filter((c) => /dias, total/.test(c.getAttribute("aria-label") ?? ""));
+    expect(single).toHaveLength(8);
+    expect(charts.length - single.length).toBe(1);
+    expect(screen.getByRole("img", { name: /Cadastros, ativações, canais e novos pagantes/ })).toBeInTheDocument();
     // previous equal period is covered by the 14 rows: a comparison is shown
     expect(screen.getAllByText(/vs\. período anterior|igual ao período anterior|sem registros/).length).toBeGreaterThan(0);
+  });
+
+  it("KPI tiles: unmeasured values are dashes with a hint, never zeros; the trials tile links to the expiring bucket", () => {
+    inRouter(
+      <AdminOverviewView
+        period={7}
+        onPeriodChange={noop}
+        now={NOW}
+        data={{ snapshot: { ...snapshot, trialsActive: 30, trialsExpiring7d: 4 }, days: days(7, () => ({})) }}
+      />,
+    );
+    const tiles = screen.getByRole("region", { name: "Números de hoje" });
+    expect(within(tiles).getByText("Em teste").closest("a")).toHaveAttribute("href", "/admin/testes?bucket=expiring");
+    expect(within(tiles).getByText("4 acabando em 7 dias")).toBeInTheDocument();
+    const active = within(tiles).getByText("Empresas ativas (7 dias)").parentElement as HTMLElement;
+    expect(within(active).getByText("—")).toBeInTheDocument();
+    expect(within(active).getByText("Ainda sem medição")).toBeInTheDocument();
+  });
+
+  it("funnel and usage explain themselves honestly", () => {
+    inRouter(
+      <AdminOverviewView
+        period={7}
+        onPeriodChange={noop}
+        now={NOW}
+        data={{ snapshot, days: days(7, (i) => ({ signups: 10, orgsCreated: 5, orgsActivated: 6, firstPayments: 1, activeUsers: i >= 5 ? 4 : null, activeOrgs: i >= 5 ? 2 : null })) }}
+      />,
+    );
+    expect(screen.getByText(/não de uma turma/)).toBeInTheDocument();
+    expect(screen.getByRole("figure", { name: "Do cadastro ao primeiro pagamento" })).toBeInTheDocument();
+    expect(screen.getByText(/Medindo desde 09\/12/)).toBeInTheDocument();
   });
 
   it("says when the history does not cover the previous period", () => {
@@ -73,7 +107,7 @@ describe("AdminOverviewView", () => {
   it("explains a missing snapshot but still draws the series", () => {
     inRouter(<AdminOverviewView period={7} onPeriodChange={noop} now={NOW} data={{ snapshot: null, days: days(7, () => ({ signups: 1 })) }} />);
     expect(screen.getByText(/resumo geral .* ainda não foi gerado/)).toBeInTheDocument();
-    expect(screen.getAllByRole("img")).toHaveLength(9);
+    expect(screen.getAllByRole("img").length).toBe(9);
   });
 
   it("offers 7, 30 and 90 days and reports the choice", async () => {
@@ -127,6 +161,7 @@ const orgRow = (over: Partial<AdminOrgRow> = {}): AdminOrgRow => ({
   status: "trial",
   plan: "profissional",
   trialEndsAt: Date.UTC(2026, 11, 20, 12),
+  activatedAt: Date.UTC(2026, 11, 2, 12),
   quiet: false,
   memberCount: 3,
   memberCountCapped: false,
@@ -156,10 +191,27 @@ describe("AdminOrganizationsView", () => {
     expect(screen.getAllByText(/Bia · bia@acme.com/)).toHaveLength(2);
   });
 
+  it("cards show 'Ativada' and the trial-end hint with days left (urgent at 3 days or less)", () => {
+    inRouter(
+      <AdminOrganizationsView
+        {...base}
+        desktop={false}
+        rows={[
+          orgRow({ trialEndsAt: NOW + 2 * 86_400_000 }),
+          orgRow({ _id: "o2" as AdminOrgRow["_id"], name: "Beta", activatedAt: null, trialEndsAt: NOW + 20 * 86_400_000 }),
+        ]}
+      />,
+    );
+    expect(screen.getByText("Ativada")).toBeInTheDocument();
+    expect(screen.getByText("Não ativada")).toBeInTheDocument();
+    expect(screen.getByText("Faltam 2 dias")).toBeInTheDocument();
+    expect(screen.getByText("Faltam 20 dias")).toBeInTheDocument();
+  });
+
   it("desktop table has the requested columns", () => {
     inRouter(<AdminOrganizationsView {...base} desktop rows={[orgRow({ memberCountCapped: true })]} />);
     const table = screen.getByRole("table", { name: "Empresas" });
-    for (const h of ["Empresa", "Plano", "Status", "Fim do teste", "Membros", "Responsável", "Criada em", "Última atividade"]) {
+    for (const h of ["Empresa", "Plano", "Status", "Ativada", "Fim do teste", "Membros", "Responsável", "Criada em", "Última atividade"]) {
       expect(within(table).getByRole("columnheader", { name: h })).toBeInTheDocument();
     }
     expect(within(table).getByText("3+")).toBeInTheDocument();
@@ -185,7 +237,9 @@ const detail: AdminOrgDetail = {
   createdAt: Date.UTC(2026, 10, 1, 12),
   timezone: "America/Sao_Paulo",
   demoMode: false,
-  billing: { status: "active", plan: "escala", trialEndsAt: null, periodStart: Date.UTC(2026, 11, 1, 12), extraChannels: 1, units: 2, groupsAddon: true, quiet: false, priceLockKind: "founder" },
+  billing: { status: "active", plan: "escala", trialEndsAt: null, periodStart: Date.UTC(2026, 11, 1, 12), extraChannels: 1, units: 2, groupsAddon: true, quiet: false, priceLockKind: "founder", trialEnd: null, trialExtensions: null, canExtend: false, extensionCount: 0, extensionRemainingDays: 60 },
+  activatedAt: Date.UTC(2026, 10, 3, 12),
+  lastActiveDay: "2026-12-09",
   subscription: {
     billingCycle: "yearly",
     chargeCents: 99_000,
@@ -215,6 +269,32 @@ const detail: AdminOrgDetail = {
   channelCount: 2,
   onboarding: { wizardCompletedAt: Date.UTC(2026, 10, 2, 12), wizardVersion: 2, industry: "Clínica" },
 };
+
+describe("AdminOrganizationDetailView: estender teste", () => {
+  const activity = { rows: [], status: "Exhausted" as const, onLoadMore: noop };
+  const trialOrg = (over: Partial<AdminOrgDetail["billing"]> = {}): AdminOrgDetail => ({
+    ...detail,
+    billing: { ...detail.billing, status: "trial", trialEndsAt: NOW + 2 * 86_400_000, trialEnd: NOW + 2 * 86_400_000, trialExtensions: { count: 1, totalDays: 7, lastAt: NOW - 1000 }, canExtend: true, extensionCount: 1, extensionRemainingDays: 53, ...over },
+    subscription: null,
+  });
+
+  it("shows trial end with days left, extensions, activation and offers the button for a running trial", async () => {
+    const onExtend = vi.fn();
+    inRouter(<AdminOrganizationDetailView org={trialOrg()} now={NOW} activity={activity} onExtend={onExtend} />);
+    expect(screen.getByText("Faltam 2 dias")).toBeInTheDocument();
+    expect(screen.getByText("1 (7 dias)")).toBeInTheDocument();
+    expect(screen.getByText("Última atividade")).toBeInTheDocument();
+    await userEvent.setup().click(screen.getByRole("button", { name: "Estender teste" }));
+    expect(onExtend).toHaveBeenCalledWith(expect.objectContaining({ organizationId: "o1", extensionRemainingDays: 53, extensionCount: 1, reopening: false }));
+  });
+
+  it("no button for a subscriber, nor when the server says it cannot be extended", () => {
+    const { rerender } = inRouter(<AdminOrganizationDetailView org={detail} now={NOW} activity={activity} onExtend={noop} />);
+    expect(screen.queryByRole("button", { name: "Estender teste" })).not.toBeInTheDocument();
+    rerender(<MemoryRouter><AdminOrganizationDetailView org={trialOrg({ canExtend: false })} now={NOW} activity={activity} onExtend={noop} /></MemoryRouter>);
+    expect(screen.queryByRole("button", { name: "Estender teste" })).not.toBeInTheDocument();
+  });
+});
 
 describe("AdminOrganizationDetailView", () => {
   const activity = { rows: [], status: "Exhausted" as const, onLoadMore: noop };
@@ -314,6 +394,12 @@ const pay = (over: Partial<AdminPaymentRow> = {}): AdminPaymentRow => ({
   paidAt: null,
   paymentMethod: "card",
   createdAt: NOW,
+  plan: "profissional",
+  billingCycle: "monthly",
+  subscriptionMethod: "invoice",
+  chargeCents: null,
+  discountPct: null,
+  addons: { groupsAddon: false, extraChannels: 0, units: 1 },
   ...over,
 });
 
@@ -335,6 +421,46 @@ describe("AdminPaymentsView", () => {
     expect(screen.getByText(/vence em 05\/12\/2026/)).toBeInTheDocument();
     await userEvent.setup().selectOptions(screen.getByLabelText("Status"), "paid");
     expect(onFilterChange).toHaveBeenCalledWith("paid");
+  });
+
+  it("shows plan, cycle, charge method, discount and add-on chips", () => {
+    inRouter(
+      <AdminPaymentsView
+        {...base}
+        desktop={false}
+        rows={[pay({ plan: "escala", billingCycle: "yearly", subscriptionMethod: "card", discountPct: 10, addons: { groupsAddon: true, extraChannels: 2, units: 3 } })]}
+      />,
+    );
+    expect(screen.getByText("Escala")).toBeInTheDocument();
+    expect(screen.getByText(/Anual · Cartão/)).toBeInTheDocument();
+    expect(screen.getByText("Desconto 10%")).toBeInTheDocument();
+    for (const chip of ["+2 canais", "3 unidades", "Grupos"]) expect(screen.getByText(chip)).toBeInTheDocument();
+  });
+
+  it("desktop table has plan, cycle, charge and extras columns", () => {
+    inRouter(<AdminPaymentsView {...base} rows={[pay({ billingCycle: "monthly", addons: { groupsAddon: false, extraChannels: 1, units: 1 } })]} desktop />);
+    const table = screen.getByRole("table", { name: "Pagamentos" });
+    for (const h of ["Plano", "Ciclo", "Cobrança", "Extras"]) expect(within(table).getByRole("columnheader", { name: h })).toBeInTheDocument();
+    expect(within(table).getByText("Mensal")).toBeInTheDocument();
+    expect(within(table).getByText("Fatura")).toBeInTheDocument();
+    expect(within(table).getByText("+1 canal")).toBeInTheDocument();
+  });
+
+  it("summary strip only from kpis, never from the loaded page", () => {
+    const kpis = {
+      from: "2026-12-04",
+      to: "2026-12-10",
+      days: 7,
+      rates: { activation: null, trialToPaid: null, activatedToPaid: null, churn: null },
+      snapshot: { day: "2026-12-10", payingOrgs: 73, mrrCents: 1_234_500, arpaCents: 16_900, activatedShare: null, activeShare7d: null, activeShare30d: null, orgStickiness: null, annualShare: 0.4, cardShare: null, aiPerActivatedOrg: null, trialsExpiringShare: null, channelsPerActivatedOrg: null },
+    };
+    const { rerender } = inRouter(<AdminPaymentsView {...base} rows={[pay()]} desktop={false} />);
+    expect(screen.queryByRole("region", { name: "Resumo da base paga" })).not.toBeInTheDocument();
+    rerender(<MemoryRouter><AdminPaymentsView {...base} kpis={kpis} rows={[pay()]} desktop={false} /></MemoryRouter>);
+    const strip = screen.getByRole("region", { name: "Resumo da base paga" });
+    expect(within(strip).getByText("73")).toBeInTheDocument();
+    expect(within(strip).getByText("40%")).toBeInTheDocument();
+    expect(within(strip).getByText("—")).toBeInTheDocument(); // cartão: not measured
   });
 
   it("desktop table", () => {
@@ -370,6 +496,7 @@ describe("AdminPaymentsView", () => {
 const h = vi.hoisted(() => ({
   answers: {} as Record<string, unknown>,
   asked: [] as Array<{ name: string; args: unknown }>,
+  throws: [] as string[],
 }));
 
 vi.mock("convex/react", async () => {
@@ -379,6 +506,7 @@ vi.mock("convex/react", async () => {
       if (args === "skip") return undefined;
       const name = server.getFunctionName(ref);
       h.asked.push({ name, args });
+      if (h.throws.includes(name)) throw new Error("backend not deployed");
       return h.answers[name];
     },
     usePaginatedQuery: (ref: Parameters<typeof server.getFunctionName>[0], args: unknown) => {
@@ -409,6 +537,31 @@ describe("page containers", () => {
   beforeEach(() => {
     h.answers = {};
     h.asked = [];
+    h.throws = [];
+  });
+
+  it("overview: the KPI query has a day-stable arg and its failure leaves the page working (own boundary)", async () => {
+    h.answers["platformAdmin:overview"] = { snapshot, days: [{ ...emptyDay(todayKey(Date.now())), signups: 4 }] };
+    h.throws = ["platformAdmin:kpis"];
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    await mountPage("/x", "/x?periodo=30", async () => (await import("./AdminOverviewPage")).AdminOverviewPage);
+    expect(await screen.findByRole("region", { name: "Números de hoje" })).toBeInTheDocument();
+    expect(screen.getByText("Empresas pagantes")).toBeInTheDocument();
+    const kpiArgs = h.asked.find((q) => q.name === "platformAdmin:kpis")?.args as { now: number; days: number };
+    expect(kpiArgs.days).toBe(30);
+    expect(kpiArgs).toHaveProperty("now");
+    expect(kpiQueryNow(kpiArgs.now)).toBe(kpiArgs.now); // already the start of the SP day
+    vi.restoreAllMocks();
+  });
+
+  it("payments: a failing KPI query leaves the list working without the summary strip", async () => {
+    h.answers["platformAdmin:listPayments"] = [pay()];
+    h.throws = ["platformAdmin:kpis"];
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    await mountPage("/x", "/x", async () => (await import("./AdminPaymentsPage")).AdminPaymentsPage);
+    expect(await screen.findByRole("link", { name: "Acme" })).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Resumo da base paga" })).not.toBeInTheDocument();
+    vi.restoreAllMocks();
   });
 
   it("overview: asks for two periods (capped at 120) and the online card has its own query", async () => {
@@ -435,7 +588,7 @@ describe("page containers", () => {
     h.answers["platformAdmin:listOrgActivity"] = [];
     await mountPage("/admin/empresas/:organizationId", `/admin/empresas/${ORG_ID}`, async () => (await import("./AdminOrganizationDetailPage")).AdminOrganizationDetailPage);
     expect(await screen.findByRole("heading", { level: 1, name: "Acme" })).toBeInTheDocument();
-    expect(h.asked.find((q) => q.name === "platformAdmin:getOrganization")?.args).toEqual({ organizationId: ORG_ID });
+    expect(h.asked.find((q) => q.name === "platformAdmin:getOrganization")?.args).toEqual({ organizationId: ORG_ID, now: expect.any(Number) });
     expect(h.asked.find((q) => q.name === "platformAdmin:listOrgActivity")?.args).toEqual({ organizationId: ORG_ID });
   });
 

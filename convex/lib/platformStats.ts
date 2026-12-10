@@ -15,7 +15,7 @@
  * para pagante; `paidAt` da fatura é carimbado pela 1ª vez; `refundedAt` da fatura é carimbado
  * pela 1ª vez), nunca no recebimento do evento. Webhook reprocessado não conta de novo.
  */
-import type { Doc } from "../_generated/dataModel";
+import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { internal } from "../_generated/api";
 import { ANNUAL_MONTHS_CHARGED, type BillingStatus } from "./plans";
@@ -63,7 +63,12 @@ export type PlatformMetric =
   | "paymentsCount"
   | "paymentsCents"
   | "refundsCents"
-  | "ticketsOpened";
+  | "ticketsOpened"
+  | "channelsConnected"
+  | "orgsActivated"
+  | "firstPayments"
+  | "activeUsers"
+  | "activeOrgs";
 
 export const PLATFORM_METRICS: readonly PlatformMetric[] = [
   "signups",
@@ -75,6 +80,11 @@ export const PLATFORM_METRICS: readonly PlatformMetric[] = [
   "paymentsCents",
   "refundsCents",
   "ticketsOpened",
+  "channelsConnected",
+  "orgsActivated",
+  "firstPayments",
+  "activeUsers",
+  "activeOrgs",
 ];
 
 export type DayCounters = Pick<
@@ -193,17 +203,39 @@ export async function noteInvoiceStatusTransition(
   after: InvoiceStatus,
   amountCents: number,
   at: number,
+  /** Org (e fatura, se já existe) para decidir `firstPayments`; sem ela a métrica não é contada. */
+  owner?: { organizationId: Id<"organizations">; invoiceId?: Id<"billingInvoices"> },
 ): Promise<{ refundedAt?: number }> {
   const cents = Number.isFinite(amountCents) ? Math.max(0, Math.round(amountCents)) : 0;
   if (after === "paid" && before?.paidAt === undefined) {
     await bumpPlatformStat(ctx, "paymentsCount", 1, at);
     if (cents > 0) await bumpPlatformStat(ctx, "paymentsCents", cents, at);
+    // Cliente novo pagante: nenhuma OUTRA fatura da org jamais teve `paidAt` (paga ou estornada).
+    if (owner && !(await orgHasOtherPaidInvoice(ctx, owner.organizationId, owner.invoiceId))) {
+      await bumpPlatformStat(ctx, "firstPayments", 1, at);
+    }
   }
   if (after === "refunded" && before?.refundedAt === undefined) {
     if (cents > 0) await bumpPlatformStat(ctx, "refundsCents", cents, at);
     return { refundedAt: at };
   }
   return {};
+}
+
+/** Faturas lidas por org na checagem de "1º pagamento" (poucas por org; teto de segurança). */
+const FIRST_PAYMENT_SCAN = 200;
+
+/** Alguma fatura da org (fora `exceptId`) já teve `paidAt` (por índice da org, até 200). */
+export async function orgHasOtherPaidInvoice(
+  ctx: MutationCtx,
+  organizationId: Id<"organizations">,
+  exceptId?: Id<"billingInvoices">,
+): Promise<boolean> {
+  const rows = await ctx.db
+    .query("billingInvoices")
+    .withIndex("by_organization_and_due_date", (q) => q.eq("organizationId", organizationId))
+    .take(FIRST_PAYMENT_SCAN);
+  return rows.some((r) => r._id !== exceptId && r.paidAt !== undefined);
 }
 
 // ── MRR ─────────────────────────────────────────────────────────────────────────

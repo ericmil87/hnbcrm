@@ -8,6 +8,7 @@
  */
 import { expect, test, describe, beforeEach, afterEach, vi } from "vitest";
 import { convexTest, TestConvex } from "convex-test";
+import { trackT } from "./lib/pendingJobs.test-helper";
 import { api, internal } from "./_generated/api";
 import { Id } from "./_generated/dataModel";
 import schema from "./schema";
@@ -78,7 +79,7 @@ const pacing = (t: TestConvex<typeof schema>, s: Seed) =>
 
 describe("rate_limited do bridge congela o canal para envio em volume", () => {
   test("mensagem de campanha: congela pela base, registra auditoria e ainda tem o retry", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const s = await seed(t);
     const id = await newMessage(t, s, { campaign: { campaignId: "x", recipientId: "y" }, scheduled: true });
     expect(await rateLimit(t, id)).toBe("retry");
@@ -92,7 +93,7 @@ describe("rate_limited do bridge congela o canal para envio em volume", () => {
   });
 
   test("post de grupo agendado também congela", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const s = await seed(t);
     const id = await newMessage(t, s, { groupPost: { postId: "p", slotKey: "k", generated: false }, scheduled: true });
     await rateLimit(t, id);
@@ -100,7 +101,7 @@ describe("rate_limited do bridge congela o canal para envio em volume", () => {
   });
 
   test("reincidência aumenta a duração até o teto; rajada no mesmo incidente não escala; período limpo zera", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const s = await seed(t);
     const meta = { campaign: { campaignId: "x", recipientId: "y" }, scheduled: true };
     const expected = [5, 10, 20, 40, 60, 60].map((m) => m * 60 * 1000);
@@ -130,7 +131,7 @@ describe("rate_limited do bridge congela o canal para envio em volume", () => {
   });
 
   test("rate limit num envio humano 1:1 congela o volume, mas a própria mensagem só ganha o retry", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const s = await seed(t);
     const human = await newMessage(t, s, {});
     expect(await rateLimit(t, human)).toBe("retry");

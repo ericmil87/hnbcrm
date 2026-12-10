@@ -16,6 +16,9 @@ import {
   statusBucket,
 } from "./lib/platformStats";
 import { orgsByStatusValidator } from "./schemaPlatform";
+import { trialEndOf } from "./lib/entitlements";
+import { isChannelConnectedNow } from "./lib/platformActivation";
+import { monthKeyUtc } from "./lib/aiSpend";
 
 /** Teto de cadastros lidos por dia na recontagem (acima disso o dia fica no teto e loga). */
 export const SIGNUP_SCAN_MAX = 5000;
@@ -33,6 +36,11 @@ export const platformMetricValidator = v.union(
   v.literal("paymentsCents"),
   v.literal("refundsCents"),
   v.literal("ticketsOpened"),
+  v.literal("channelsConnected"),
+  v.literal("orgsActivated"),
+  v.literal("firstPayments"),
+  v.literal("activeUsers"),
+  v.literal("activeOrgs"),
 );
 
 /**
@@ -90,6 +98,17 @@ const accValidator = v.object({
   mrrCents: v.number(),
   orgsByStatus: orgsByStatusValidator,
   totalUsers: v.number(),
+  // Aditivos (opcionais: um acc de uma rodada em voo antes do deploy não os traz).
+  trialsActive: v.optional(v.number()),
+  trialsExpiring7d: v.optional(v.number()),
+  connectedChannels: v.optional(v.number()),
+  activatedOrgs: v.optional(v.number()),
+  aiAttendancesMonth: v.optional(v.number()),
+  trialExtendedOrgs: v.optional(v.number()),
+  payingAnnual: v.optional(v.number()),
+  payingCard: v.optional(v.number()),
+  activeOrgs7d: v.optional(v.number()),
+  activeOrgs30d: v.optional(v.number()),
 });
 type SnapshotAcc = typeof accValidator.type;
 
@@ -99,7 +118,20 @@ const emptyAcc = (): SnapshotAcc => ({
   mrrCents: 0,
   orgsByStatus: { trial: 0, active: 0, past_due: 0, read_only: 0, canceled: 0, legacy: 0 },
   totalUsers: 0,
+  trialsActive: 0,
+  trialsExpiring7d: 0,
+  connectedChannels: 0,
+  activatedOrgs: 0,
+  aiAttendancesMonth: 0,
+  trialExtendedOrgs: 0,
+  payingAnnual: 0,
+  payingCard: 0,
+  activeOrgs7d: 0,
+  activeOrgs30d: 0,
 });
+
+const CHANNELS_PER_ORG_CAP = 20;
+const ACTIVITY_PAGE = 2000;
 
 /**
  * Fotografia do dia (medidores): pagina `organizations` (+ a assinatura de cada uma, por índice)
@@ -110,14 +142,14 @@ const emptyAcc = (): SnapshotAcc => ({
 export const internalRefreshPlatformSnapshot = internalMutation({
   args: {
     day: v.optional(v.string()),
-    phase: v.optional(v.union(v.literal("orgs"), v.literal("users"))),
+    phase: v.optional(v.union(v.literal("orgs"), v.literal("users"), v.literal("activity"))),
     cursor: v.optional(v.union(v.string(), v.null())),
     acc: v.optional(accValidator),
     fromCron: v.optional(v.boolean()),
   },
   returns: v.object({
     day: v.string(),
-    phase: v.union(v.literal("orgs"), v.literal("users"), v.literal("done")),
+    phase: v.union(v.literal("orgs"), v.literal("users"), v.literal("activity"), v.literal("done")),
     acc: accValidator,
   }),
   handler: async (ctx, args) => {
@@ -130,9 +162,34 @@ export const internalRefreshPlatformSnapshot = internalMutation({
 
     if (phase === "orgs") {
       const page = await ctx.db.query("organizations").paginate({ cursor, numItems: ORG_PAGE });
+      const month = monthKeyUtc(now);
       for (const org of page.page) {
         acc.totalOrgs++;
         acc.orgsByStatus[statusBucket(org)]++;
+        if (org.activatedAt !== undefined && org.settings?.demoMode !== true) acc.activatedOrgs = (acc.activatedOrgs ?? 0) + 1;
+        if (org.billing?.trialExtensions) acc.trialExtendedOrgs = (acc.trialExtendedOrgs ?? 0) + 1;
+        if (org.billing?.status === "trial") {
+          acc.trialsActive = (acc.trialsActive ?? 0) + 1;
+          const end = trialEndOf(org.billing);
+          if (end !== undefined && end <= now + 7 * DAY_MS) acc.trialsExpiring7d = (acc.trialsExpiring7d ?? 0) + 1;
+        }
+        if (org.settings?.demoMode !== true) {
+          const channels = await ctx.db
+            .query("channelConfigs")
+            .withIndex("by_organization", (q) => q.eq("organizationId", org._id))
+            .take(CHANNELS_PER_ORG_CAP);
+          acc.connectedChannels = (acc.connectedChannels ?? 0) + channels.filter(isChannelConnectedNow).length;
+        }
+        const usage = await ctx.db
+          .query("orgUsageMonthly")
+          .withIndex("by_organization_and_month", (q) => q.eq("organizationId", org._id).eq("month", month))
+          .unique();
+        // Total do cliente = `orgUsageMonthly.aiAttendances` + `aiUsageMonthly.conversations` (o 2º está congelado).
+        const aiMonth = await ctx.db
+          .query("aiUsageMonthly")
+          .withIndex("by_organization_and_month", (q) => q.eq("organizationId", org._id).eq("month", month))
+          .first();
+        acc.aiAttendancesMonth = (acc.aiAttendancesMonth ?? 0) + (usage?.aiAttendances ?? 0) + (aiMonth?.conversations ?? 0);
         if (!org.billing || (org.billing.status !== "active" && org.billing.status !== "past_due")) continue;
         const sub = await ctx.db
           .query("orgSubscriptions")
@@ -142,6 +199,8 @@ export const internalRefreshPlatformSnapshot = internalMutation({
         if (mrr > 0) {
           acc.payingOrgs++;
           acc.mrrCents += mrr;
+          if (sub?.billingCycle === "yearly") acc.payingAnnual = (acc.payingAnnual ?? 0) + 1;
+          if (sub?.paymentMethod === "card") acc.payingCard = (acc.payingCard ?? 0) + 1;
         }
       }
       const next = page.isDone
@@ -151,16 +210,35 @@ export const internalRefreshPlatformSnapshot = internalMutation({
       return { day, phase: next.phase, acc };
     }
 
-    const page = await ctx.db.query("users").paginate({ cursor, numItems: USER_PAGE });
-    acc.totalUsers += page.page.length;
+    if (phase === "users") {
+      const page = await ctx.db.query("users").paginate({ cursor, numItems: USER_PAGE });
+      acc.totalUsers += page.page.length;
+      const next = page.isDone
+        ? { day, phase: "activity" as const, cursor: null, acc }
+        : { day, phase: "users" as const, cursor: page.continueCursor, acc };
+      await ctx.scheduler.runAfter(0, internal.platformStats.internalRefreshPlatformSnapshot, next);
+      return { day, phase: next.phase, acc };
+    }
+
+    // activity: orgs com usuário visto nos últimos 7/30 dias (hoje incluído), por faixa de índice.
+    const since30 = spDayKey(spDayStart(day)! - 29 * DAY_MS);
+    const since7 = spDayKey(spDayStart(day)! - 6 * DAY_MS);
+    const page = await ctx.db
+      .query("platformOrgActivity")
+      .withIndex("by_last_active_day", (q) => q.gte("lastActiveDay", since30).lte("lastActiveDay", day))
+      .paginate({ cursor, numItems: ACTIVITY_PAGE });
+    for (const row of page.page) {
+      acc.activeOrgs30d = (acc.activeOrgs30d ?? 0) + 1;
+      if (row.lastActiveDay >= since7) acc.activeOrgs7d = (acc.activeOrgs7d ?? 0) + 1;
+    }
     if (!page.isDone) {
       await ctx.scheduler.runAfter(0, internal.platformStats.internalRefreshPlatformSnapshot, {
         day,
-        phase: "users",
+        phase: "activity",
         cursor: page.continueCursor,
         acc,
       });
-      return { day, phase: "users" as const, acc };
+      return { day, phase: "activity" as const, acc };
     }
 
     const doc = await getOrCreateDayDoc(ctx, day, now);
@@ -172,6 +250,16 @@ export const internalRefreshPlatformSnapshot = internalMutation({
         orgsByStatus: acc.orgsByStatus,
         payingOrgs: acc.payingOrgs,
         mrrCents: acc.mrrCents,
+        trialsActive: acc.trialsActive ?? 0,
+        trialsExpiring7d: acc.trialsExpiring7d ?? 0,
+        connectedChannels: acc.connectedChannels ?? 0,
+        activatedOrgs: acc.activatedOrgs ?? 0,
+        activeOrgs7d: acc.activeOrgs7d ?? 0,
+        activeOrgs30d: acc.activeOrgs30d ?? 0,
+        aiAttendancesMonth: acc.aiAttendancesMonth ?? 0,
+        trialExtendedOrgs: acc.trialExtendedOrgs ?? 0,
+        payingAnnual: acc.payingAnnual ?? 0,
+        payingCard: acc.payingCard ?? 0,
       },
       updatedAt: now,
     });

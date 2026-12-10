@@ -6,6 +6,7 @@
  */
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { convexTest, TestConvex } from "convex-test";
+import { trackT } from "./lib/pendingJobs.test-helper";
 import { api, internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import schema from "./schema";
@@ -32,7 +33,7 @@ const LEGACY: Billing = { status: "legacy", updatedAt: 1 };
 beforeEach(() => {
   vi.useFakeTimers();
   vi.setSystemTime(NOW);
-  t = convexTest(schema, modules);
+  t = trackT(convexTest(schema, modules));
 });
 afterEach(() => {
   vi.useRealTimers();

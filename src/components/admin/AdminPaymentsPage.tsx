@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Link } from "react-router";
 import { usePaginatedQuery, useQuery } from "convex/react";
 import { AlertTriangle, CreditCard } from "lucide-react";
@@ -6,13 +7,29 @@ import { PageHeader } from "@/components/ui/PageHeader";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Select } from "@/components/ui/Select";
 import { Card } from "@/components/ui/Card";
+import { Badge } from "@/components/ui/Badge";
+import { AdminKpiTile } from "./charts/AdminKpiTile";
 import { usePageTitle } from "@/hooks/usePageTitle";
 import { useNow } from "@/hooks/useNow";
+import { useRoundedNow } from "@/hooks/useRoundedNow";
 import { useSearchParamState } from "@/hooks/useSearchParamState";
 import { enumParam } from "@/lib/searchParamState";
 import { EMPTY, formatDate, formatDateTime, formatDayUtc, formatMoney, formatRelative } from "@/lib/format";
 import type { InvoiceStatus } from "@/lib/checkoutForm";
-import { ADMIN_INVOICE_STATUSES, adminInvoiceKind, adminInvoiceStatus, adminPaymentMethod } from "@/lib/adminLabels";
+import {
+  ADMIN_INVOICE_STATUSES,
+  adminAddonChips,
+  adminChargeMethod,
+  adminCycleLabel,
+  adminInvoiceKind,
+  adminInvoiceStatus,
+  adminPaymentMethod,
+  adminPlanLabel,
+  type AdminAddons,
+} from "@/lib/adminLabels";
+import { buildPaymentsSummary, type AdminKpis } from "@/lib/adminKpis";
+import { kpiQueryNow } from "@/lib/adminDays";
+import { KpisBoundary } from "./KpisBoundary";
 import { AdminBadgeView, AdminLoading, ADMIN_TIME_ZONE, LoadMoreFooter, useIsDesktop, type PagedStatus } from "./adminUi";
 
 export interface AdminPaymentRow {
@@ -27,6 +44,13 @@ export interface AdminPaymentRow {
   paidAt: number | null;
   paymentMethod: string | null;
   createdAt: number;
+  /** Current state of the organization (not the state on the day of the invoice). */
+  plan: string | null;
+  billingCycle: "monthly" | "yearly" | "quarterly" | null;
+  subscriptionMethod: "invoice" | "card";
+  chargeCents: number | null;
+  discountPct: number | null;
+  addons: AdminAddons;
 }
 
 export interface AdminWebhookFailure {
@@ -50,6 +74,29 @@ function CompanyLink({ row }: { row: AdminPaymentRow }) {
       {row.organizationName ?? "Empresa removida"}
     </Link>
   );
+}
+
+function PlanBadge({ plan }: { plan: string | null }) {
+  return <Badge variant={plan ? "brand" : "default"}>{adminPlanLabel(plan)}</Badge>;
+}
+
+/** Add-ons as chips (spans, not a list: the row stays one block). */
+function AddonChips({ addons }: { addons: AdminAddons }) {
+  const chips = adminAddonChips(addons);
+  if (chips.length === 0) return <span className="text-text-muted">{EMPTY}</span>;
+  return (
+    <span className="flex flex-wrap gap-1.5">
+      {chips.map((c) => (
+        <Badge key={c} variant="info">
+          {c}
+        </Badge>
+      ))}
+    </span>
+  );
+}
+
+function DiscountChip({ pct }: { pct: number | null }) {
+  return pct ? <Badge variant="success">Desconto {pct}%</Badge> : null;
 }
 
 /** Failed webhook events: collapsed when there are none, open when there are. */
@@ -103,12 +150,25 @@ interface AdminPaymentsViewProps {
   failures: ReadonlyArray<AdminWebhookFailure> | undefined;
   now: number;
   desktop: boolean;
+  /** Period KPIs (`platformAdmin.kpis`) for the summary strip; absent while loading. */
+  kpis?: AdminKpis | null;
 }
 
-export function AdminPaymentsView({ rows, pageStatus, onLoadMore, filter, onFilterChange, failures, now, desktop }: AdminPaymentsViewProps) {
+export function AdminPaymentsView({ rows, pageStatus, onLoadMore, filter, onFilterChange, failures, now, desktop, kpis }: AdminPaymentsViewProps) {
+  const summary = buildPaymentsSummary(kpis);
   return (
     <div className="space-y-6">
       <PageHeader title="Pagamentos" subtitle="Faturas de todas as empresas, da mais nova para a mais antiga" />
+      {summary.length > 0 && (
+        <section aria-label="Resumo da base paga" className="space-y-2">
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+            {summary.map((t) => (
+              <AdminKpiTile key={t.key} label={t.label} value={t.value} hint={t.hint} />
+            ))}
+          </div>
+          <p className="text-caption text-text-muted">Resumo da base paga, não só das faturas listadas abaixo.</p>
+        </section>
+      )}
       <div className="max-w-xs">
         <Select
           label="Status"
@@ -128,21 +188,30 @@ export function AdminPaymentsView({ rows, pageStatus, onLoadMore, filter, onFilt
             <caption className="sr-only">Pagamentos</caption>
             <thead className="text-caption text-text-muted">
               <tr>
-                {["Empresa", "Tipo", "Valor", "Status", "Vencimento", "Pago em", "Forma"].map((h) => (
-                  <th key={h} scope="col" className="px-3 py-2.5 font-medium">{h}</th>
+                {["Empresa", "Plano", "Ciclo", "Cobrança", "Extras", "Valor", "Status", "Vencimento", "Pago em"].map((h) => (
+                  <th key={h} scope="col" className="whitespace-nowrap px-3 py-2.5 font-medium">{h}</th>
                 ))}
               </tr>
             </thead>
             <tbody>
               {rows.map((p) => (
                 <tr key={p._id} className="border-t border-border-subtle align-top">
-                  <th scope="row" className="px-3 py-2.5 text-left font-medium"><CompanyLink row={p} /></th>
-                  <td className="px-3 py-2.5 text-text-secondary">{adminInvoiceKind(p.kind)}</td>
-                  <td className="px-3 py-2.5 font-semibold tabular-nums text-text-primary">{brl(p.amountCents)}</td>
+                  <th scope="row" className="max-w-[14rem] px-3 py-2.5 text-left font-medium"><CompanyLink row={p} /></th>
+                  <td className="px-3 py-2.5"><PlanBadge plan={p.plan} /></td>
+                  <td className="px-3 py-2.5 text-text-secondary">{adminCycleLabel(p.billingCycle)}</td>
+                  <td className="px-3 py-2.5 text-text-secondary">{adminChargeMethod(p.subscriptionMethod)}</td>
+                  <td className="px-3 py-2.5"><AddonChips addons={p.addons} /></td>
+                  <td className="px-3 py-2.5">
+                    <span className="block font-semibold tabular-nums text-text-primary">{brl(p.amountCents)}</span>
+                    <span className="block text-caption text-text-muted">{adminInvoiceKind(p.kind)}</span>
+                    <DiscountChip pct={p.discountPct} />
+                  </td>
                   <td className="px-3 py-2.5"><AdminBadgeView badge={adminInvoiceStatus(p.status)} /></td>
-                  <td className="px-3 py-2.5 tabular-nums text-text-secondary">{formatDayUtc(p.dueDate)}</td>
-                  <td className="px-3 py-2.5 tabular-nums text-text-secondary">{p.paidAt ? formatDateTime(p.paidAt, tz) : EMPTY}</td>
-                  <td className="px-3 py-2.5 text-text-secondary">{adminPaymentMethod(p.paymentMethod)}</td>
+                  <td className="whitespace-nowrap px-3 py-2.5 tabular-nums text-text-secondary">{formatDayUtc(p.dueDate)}</td>
+                  <td className="px-3 py-2.5 tabular-nums text-text-secondary">
+                    {p.paidAt ? formatDateTime(p.paidAt, tz) : EMPTY}
+                    {p.paidAt && p.paymentMethod && <span className="block text-caption text-text-muted">{adminPaymentMethod(p.paymentMethod)}</span>}
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -157,10 +226,19 @@ export function AdminPaymentsView({ rows, pageStatus, onLoadMore, filter, onFilt
                   <span className="min-w-0 truncate text-sm font-medium"><CompanyLink row={p} /></span>
                   <AdminBadgeView badge={adminInvoiceStatus(p.status)} />
                 </div>
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
+                  <PlanBadge plan={p.plan} />
+                  <span className="text-caption text-text-secondary">
+                    {adminCycleLabel(p.billingCycle)} · {adminChargeMethod(p.subscriptionMethod)}
+                  </span>
+                  <DiscountChip pct={p.discountPct} />
+                </div>
                 <p className="text-lg font-semibold tabular-nums text-text-primary">{brl(p.amountCents)}</p>
+                {adminAddonChips(p.addons).length > 0 && <AddonChips addons={p.addons} />}
                 <p className="text-caption text-text-muted tabular-nums">
                   {adminInvoiceKind(p.kind)} · vence em {formatDayUtc(p.dueDate)}
-                  {p.paidAt ? ` · paga em ${formatDate(p.paidAt, tz)}` : ""} · {adminPaymentMethod(p.paymentMethod)}
+                  {p.paidAt ? ` · paga em ${formatDate(p.paidAt, tz)}` : ""}
+                  {p.paidAt && p.paymentMethod ? ` · ${adminPaymentMethod(p.paymentMethod)}` : ""}
                 </p>
               </Card>
             </li>
@@ -168,6 +246,10 @@ export function AdminPaymentsView({ rows, pageStatus, onLoadMore, filter, onFilt
         </ul>
       )}
       <LoadMoreFooter status={pageStatus} onLoadMore={onLoadMore} />
+
+      {rows !== undefined && rows.length > 0 && (
+        <p className="text-caption text-text-muted">Plano, ciclo, cobrança e extras mostram a situação atual da empresa, não a do dia da fatura.</p>
+      )}
 
       <WebhookFailuresSection failures={failures} now={now} />
     </div>
@@ -185,16 +267,23 @@ export function AdminPaymentsPage() {
     { initialNumItems: 25 },
   );
   const failures = useQuery(api.platformAdmin.listWebhookFailures, { limit: 20 });
+  // The summary strip is an extra: own boundary, day-stable arg, previous value kept while reloading.
+  const kpiNow = useRoundedNow(60_000);
+  const [kpis, setKpis] = useState<AdminKpis | null | undefined>(undefined);
   return (
-    <AdminPaymentsView
-      rows={status === "LoadingFirstPage" ? undefined : (results as AdminPaymentRow[])}
-      pageStatus={status}
-      onLoadMore={() => loadMore(25)}
-      filter={filter.value}
-      onFilterChange={(v) => filter.set(v, { history: "replace" })}
-      failures={failures}
-      now={now}
-      desktop={desktop}
-    />
+    <>
+      <KpisBoundary days={7} now={kpiQueryNow(kpiNow)} onKpis={setKpis} />
+      <AdminPaymentsView
+        rows={status === "LoadingFirstPage" ? undefined : (results as AdminPaymentRow[])}
+        pageStatus={status}
+        onLoadMore={() => loadMore(25)}
+        filter={filter.value}
+        onFilterChange={(v) => filter.set(v, { history: "replace" })}
+        failures={failures}
+        kpis={kpis}
+        now={now}
+        desktop={desktop}
+      />
+    </>
   );
 }

@@ -140,6 +140,7 @@ export const ROUTES: RouteObject[] = [
           { path: "online", ...appPage(() => import("./components/admin/AdminOnlinePage").then(m => ({ default: m.AdminOnlinePage }))) },
           { path: "empresas", ...appPage(() => import("./components/admin/AdminOrganizationsPage").then(m => ({ default: m.AdminOrganizationsPage }))) },
           { path: "empresas/:organizationId", ...appPage(() => import("./components/admin/AdminOrganizationDetailPage").then(m => ({ default: m.AdminOrganizationDetailPage }))) },
+          { path: "testes", ...appPage(() => import("./components/admin/AdminTrialsPage").then(m => ({ default: m.AdminTrialsPage }))) },
           { path: "usuarios", ...appPage(() => import("./components/admin/AdminUsersPage").then(m => ({ default: m.AdminUsersPage }))) },
           { path: "pagamentos", ...appPage(() => import("./components/admin/AdminPaymentsPage").then(m => ({ default: m.AdminPaymentsPage }))) },
           // Support inbox (list) and one chamado (thread + composer).

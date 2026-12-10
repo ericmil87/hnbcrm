@@ -5,6 +5,7 @@
  */
 import { expect, test, describe, beforeEach, afterEach, vi } from "vitest";
 import { convexTest, TestConvex } from "convex-test";
+import { trackT } from "./lib/pendingJobs.test-helper";
 import { internal } from "./_generated/api";
 import { Id } from "./_generated/dataModel";
 import schema from "./schema";
@@ -203,7 +204,7 @@ async function sessionLostWebhooks(t: TestConvex<typeof schema>) {
 
 describe("webhook session_event", () => {
   test("LoggedOut grava estado, pausa campanha, audita, notifica admin e agenda webhook — e a repetição não duplica", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const { configId, campaignId, organizationId, adminId } = await seed(t);
 
     const r1 = await t.mutation(internal.channelHealth.internalRecordSessionEvent, {
@@ -254,7 +255,7 @@ describe("webhook session_event", () => {
   });
 
   test("TemporaryBan grava expiresAt; mudar de estado volta a notificar", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const { configId } = await seed(t);
     const now = Date.now();
     await t.mutation(internal.channelHealth.internalRecordSessionEvent, {
@@ -273,7 +274,7 @@ describe("webhook session_event", () => {
   });
 
   test("publicação de grupo ativa do canal é pausada com o motivo", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const { configId, organizationId, adminId } = await seed(t);
     const postId = await t.run(async (ctx) => {
       const now = Date.now();
@@ -299,7 +300,7 @@ describe("webhook session_event", () => {
   });
 
   test("reconectar limpa os marcadores e a próxima queda notifica de novo", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const { configId } = await seed(t);
     await t.mutation(internal.channelHealth.internalRecordSessionEvent, { configId, event: "LoggedOut" });
     await t.mutation(internal.channelConfigs.internalRecordHealthCheck, {
@@ -317,7 +318,7 @@ describe("webhook session_event", () => {
   });
 
   test("opt-out do membro não tira o sino (acionável); só e-mail/Telegram", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const { configId, organizationId, adminId } = await seed(t);
     await t.run(async (ctx) => {
       const now = Date.now();
@@ -345,7 +346,7 @@ describe("webhook session_event", () => {
 
 describe("cron: observação fora do ar", () => {
   test("1ª observação só marca; a 2ª, depois do intervalo, alerta UMA vez; repetição não notifica", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const { configId, campaignId } = await seed(t);
     const obs = () =>
       t.mutation(internal.channelHealth.internalApplyUnhealthyObservation, {
@@ -374,7 +375,7 @@ describe("cron: observação fora do ar", () => {
   });
 
   test("conectar no meio limpa a marca (queda transitória não alerta)", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const { configId } = await seed(t);
     await t.mutation(internal.channelHealth.internalApplyUnhealthyObservation, { configId, healthDetail: "x" });
     await t.mutation(internal.channelConfigs.internalRecordHealthCheck, {
@@ -394,7 +395,7 @@ describe("cron: observação fora do ar", () => {
   });
 
   test("não rebaixa um estado grave já gravado pelo webhook", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const { configId } = await seed(t);
     await t.mutation(internal.channelHealth.internalRecordSessionEvent, { configId, event: "TemporaryBan" });
     vi.advanceTimersByTime(30 * 60_000);
@@ -408,7 +409,7 @@ describe("cron: observação fora do ar", () => {
 
 describe("cenário B e isolamento", () => {
   test("cron alerta disconnected; depois chega LoggedOut → estado sobe e re-notifica", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const { configId } = await seed(t);
     const obs = () =>
       t.mutation(internal.channelHealth.internalApplyUnhealthyObservation, { configId, healthDetail: "x" });
@@ -424,7 +425,7 @@ describe("cenário B e isolamento", () => {
   });
 
   test("sonda dizendo banned grava banned", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const { configId } = await seed(t);
     const obs = () =>
       t.mutation(internal.channelHealth.internalApplyUnhealthyObservation, {
@@ -440,7 +441,7 @@ describe("cenário B e isolamento", () => {
   });
 
   test("admin de OUTRA org não é notificado; admin 'busy' é", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const { configId, adminId } = await seed(t);
     const otherAdmin = await t.run(async (ctx) => {
       const now = Date.now();
@@ -474,7 +475,7 @@ describe("cenário B e isolamento", () => {
 
 describe("cron: listagem de canais", () => {
   test("pula Meta, desativado, nunca conectado e org demo", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const { configId, organizationId } = await seed(t);
     await t.run(async (ctx) => {
       const now = Date.now();
@@ -516,7 +517,7 @@ describe("cron: listagem de canais", () => {
       tokenEncrypted: "cifrado",
     });
 
-    const demo = convexTest(schema, modules);
+    const demo = trackT(convexTest(schema, modules));
     await seed(demo, { demo: true });
     const demoPage = await demo.query(internal.channelHealth.internalListBridgeChannelsPage, {
       cursor: null,
@@ -536,7 +537,7 @@ describe("cron: tick sonda só os bridge elegíveis", () => {
   test("canal Meta e bridge desativado não são sondados; bridge normal é", async () => {
     vi.stubEnv("CHANNEL_ENCRYPTION_KEY", btoa("A".repeat(32)));
     const { encryptSecret } = await import("./lib/secretCrypto");
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const { configId, organizationId } = await seed(t);
     const tokenEncrypted = await encryptSecret("tok-loja");
     await t.run(async (ctx) => {
@@ -638,7 +639,7 @@ describe("cron: canal desativado entre a página e a sonda não reivindica o nú
   test("gateway ainda diz connected: o rival segue active e nenhum logout é agendado", async () => {
     vi.stubEnv("CHANNEL_ENCRYPTION_KEY", btoa("A".repeat(32)));
     const { encryptSecret } = await import("./lib/secretCrypto");
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const { configId } = await seed(t);
     const tokenEncrypted = await encryptSecret("tok-loja");
     // A (org X) ainda não estava "connected" no doc — o pior caso: sem a guarda,
@@ -678,7 +679,7 @@ describe("cron: canal desativado entre a página e a sonda não reivindica o nú
   });
 
   test("'Testar conexão' (forceStamp) num canal desativado também não reivindica", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const { configId } = await seed(t);
     await t.run(async (ctx) => {
       await ctx.db.patch(configId, { status: "disabled" });
@@ -701,7 +702,7 @@ describe("cron: canal desativado entre a página e a sonda não reivindica o nú
   });
 
   test("bridge sem bridgeInstanceId fica fora da sonda (todo bridge criado tem instância)", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const { configId } = await seed(t);
     // `createChannelConfig` recusa bridge sem `bridgeInstanceId` (channelConfigs.ts,
     // ramo "provider === bridge"), então o índice `by_bridge_instance` cobre

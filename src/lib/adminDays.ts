@@ -13,9 +13,20 @@ export interface AdminDayRow {
   paymentsCents: number;
   refundsCents: number;
   ticketsOpened: number;
+  /** First channel connected that day ("canais novos"). */
+  channelsConnected: number;
+  /** Organizations activated (first channel connected) that day. */
+  orgsActivated: number;
+  /** Organizations that paid for the first time ever that day ("novos pagantes"). */
+  firstPayments: number;
+  /** Distinct users seen that day; `null` = not measured (before the presence rollup existed). */
+  activeUsers: number | null;
+  /** Distinct organizations with someone seen that day; `null` = not measured. */
+  activeOrgs: number | null;
 }
 
-export type AdminMetricKey = Exclude<keyof AdminDayRow, "day">;
+/** Summable metrics (the two "active" columns are measurements, never summed). */
+export type AdminMetricKey = Exclude<keyof AdminDayRow, "day" | "activeUsers" | "activeOrgs">;
 
 export const ADMIN_PERIODS = [7, 30, 90] as const;
 export type AdminPeriod = (typeof ADMIN_PERIODS)[number];
@@ -43,6 +54,9 @@ export const ADMIN_METRICS: ReadonlyArray<AdminMetricDef> = [
   { key: "paymentsCents", label: "Pagamentos (R$)", kind: "money", good: "up" },
   { key: "refundsCents", label: "Reembolsos (R$)", kind: "money", good: "down" },
   { key: "ticketsOpened", label: "Chamados abertos", kind: "count", good: "neutral" },
+  { key: "channelsConnected", label: "Canais conectados", kind: "count", good: "up" },
+  { key: "orgsActivated", label: "Empresas ativadas", kind: "count", good: "up" },
+  { key: "firstPayments", label: "Novos pagantes", kind: "count", good: "up" },
 ];
 
 const METRIC_KEYS: AdminMetricKey[] = [
@@ -55,6 +69,9 @@ const METRIC_KEYS: AdminMetricKey[] = [
   "paymentsCents",
   "refundsCents",
   "ticketsOpened",
+  "channelsConnected",
+  "orgsActivated",
+  "firstPayments",
 ];
 
 /** Number of days the overview query asks for: the period plus the previous equal one, capped by the backend. */
@@ -65,6 +82,14 @@ export function overviewQueryDays(period: number): number {
 /** Calendar day (São Paulo) of `now`. */
 export function todayKey(now: number): string {
   return spDayKey(now);
+}
+
+/**
+ * `now` for the `kpis` query: the start of the São Paulo day of `now`. The backend only reads the day of `now`, so
+ * the arg is stable all day (no re-subscription and no "loading" flicker every minute).
+ */
+export function kpiQueryNow(now: number): number {
+  return spDayStart(spDayKey(now)) ?? now;
 }
 
 /** `count` consecutive day keys ending at `endDay` (inclusive), oldest first. Invalid `endDay` = []. */
@@ -88,6 +113,11 @@ export function emptyDay(day: string): AdminDayRow {
     paymentsCents: 0,
     refundsCents: 0,
     ticketsOpened: 0,
+    channelsConnected: 0,
+    orgsActivated: 0,
+    firstPayments: 0,
+    activeUsers: null,
+    activeOrgs: null,
   };
 }
 
@@ -164,4 +194,13 @@ export function metricComparison(def: Pick<AdminMetricDef, "key" | "good">, tota
   const up = cur > prev;
   const good = (def.good === "up") === up;
   return { text: `${pct > 0 ? "+" : ""}${pct}% vs. período anterior`, tone: good ? "good" : "bad" };
+}
+
+/** First day with a real measurement of active users/orgs ("medindo desde"), or `null` when none. */
+export function firstMeasuredDay(rows: ReadonlyArray<AdminDayRow>): string | null {
+  let first: string | null = null;
+  for (const r of rows) {
+    if ((r.activeUsers !== null || r.activeOrgs !== null) && (first === null || r.day < first)) first = r.day;
+  }
+  return first;
 }

@@ -5,6 +5,7 @@
  */
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { convexTest, TestConvex } from "convex-test";
+import { trackT } from "./lib/pendingJobs.test-helper";
 import { internal } from "./_generated/api";
 import schema from "./schema";
 import { createNotification } from "./lib/notify";
@@ -81,7 +82,7 @@ beforeEach(() => {
     }),
   );
   for (const level of ["log", "warn", "error", "info"] as const) vi.spyOn(console, level).mockImplementation(() => {});
-  t = convexTest(schema, modules);
+  t = trackT(convexTest(schema, modules));
 });
 
 afterEach(() => {
@@ -297,7 +298,7 @@ describe("reconexão por código (padrão)", () => {
       [{ provider: "meta" as const }, "não pode ser reconectado pelo Telegram"],
     ] as const) {
       calls = [];
-      t = convexTest(schema, modules);
+      t = trackT(convexTest(schema, modules));
       const s = await seed(opts as any);
       await tap(700, `rc:${s.channelConfigId}`);
       expect(edits().at(-1)!.body.text).toContain(expected);

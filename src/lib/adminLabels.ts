@@ -126,3 +126,24 @@ export function adminPriceLock(kind: "founder" | "frozen" | null): string {
   if (kind === "frozen") return "Preço congelado";
   return "Sem trava";
 }
+
+export interface AdminAddons {
+  groupsAddon: boolean;
+  extraChannels: number;
+  units: number;
+}
+
+/** Extras of the current subscription as short chips ("+2 canais", "3 unidades", "Grupos"). */
+export function adminAddonChips(addons: AdminAddons | null | undefined): string[] {
+  if (!addons) return [];
+  const chips: string[] = [];
+  if (addons.extraChannels > 0) chips.push(`+${addons.extraChannels} ${addons.extraChannels === 1 ? "canal" : "canais"}`);
+  if (addons.units > 1) chips.push(`${addons.units} unidades`);
+  if (addons.groupsAddon) chips.push("Grupos");
+  return chips;
+}
+
+/** How the subscription is charged: card or invoice (absent = invoice, as the backend says). */
+export function adminChargeMethod(method: "card" | "invoice" | null | undefined): string {
+  return method === "card" ? "Cartão" : "Fatura";
+}

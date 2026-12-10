@@ -3,6 +3,8 @@ import { PRESENCE_AREAS } from "../../convex/lib/platformPresence";
 import {
   ADMIN_ORG_STATUSES,
   adminActivityTitle,
+  adminAddonChips,
+  adminChargeMethod,
   adminCycleLabel,
   adminPriceLock,
   adminSubscriptionPayment,
@@ -48,5 +50,19 @@ describe("adminLabels", () => {
     expect(adminSubscriptionPayment(null)).toBeNull();
     expect(adminPriceLock("founder")).toBe("Preço de fundador");
     expect(adminPriceLock(null)).toBe("Sem trava");
+  });
+});
+
+describe("payment extras", () => {
+  it("adminAddonChips lists only what is on", () => {
+    expect(adminAddonChips({ groupsAddon: false, extraChannels: 0, units: 1 })).toEqual([]);
+    expect(adminAddonChips({ groupsAddon: true, extraChannels: 2, units: 3 })).toEqual(["+2 canais", "3 unidades", "Grupos"]);
+    expect(adminAddonChips({ groupsAddon: false, extraChannels: 1, units: 1 })).toEqual(["+1 canal"]);
+    expect(adminAddonChips(null)).toEqual([]);
+  });
+  it("adminChargeMethod: absent = invoice", () => {
+    expect(adminChargeMethod("card")).toBe("Cartão");
+    expect(adminChargeMethod("invoice")).toBe("Fatura");
+    expect(adminChargeMethod(undefined)).toBe("Fatura");
   });
 });

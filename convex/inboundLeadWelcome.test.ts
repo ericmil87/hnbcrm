@@ -10,6 +10,7 @@
  */
 import { expect, test, describe, beforeEach, afterEach, vi } from "vitest";
 import { convexTest, TestConvex } from "convex-test";
+import { trackT } from "./lib/pendingJobs.test-helper";
 import { api, internal } from "./_generated/api";
 import { Id } from "./_generated/dataModel";
 import schema from "./schema";
@@ -183,7 +184,7 @@ async function dispatchesFor(t: TestConvex<typeof schema>, messageId: Id<"messag
 
 describe("POST /api/v1/inbound/lead — v0.64", () => {
   test("(a) telefone normalizado no contato; segundo lead com o mesmo número reusa o contato", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const s = await seed(t);
     const r1 = await post(t, { title: "Lead 1", contact: { firstName: "Ana", phone: "+55 (11) 98765-4321" } });
     expect(r1.status).toBe(201);
@@ -198,7 +199,7 @@ describe("POST /api/v1/inbound/lead — v0.64", () => {
   });
 
   test("(b) regra por tag manda o lead ao board/estágio configurado; sem regra → default", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const s = await seed(t);
     await configure(t, s, { welcome: false });
     const routed = await post(t, { title: "Retiro", tags: ["evento:retiro"] });
@@ -221,7 +222,7 @@ describe("POST /api/v1/inbound/lead — v0.64", () => {
   });
 
   test("(c) boas-vindas: outbound renderizado no canal bridge, tag contato:iniciado, formulário vira nota interna, dispatch agendado", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const s = await seed(t);
     await configure(t, s);
     const r = await post(t, {
@@ -262,7 +263,7 @@ describe("POST /api/v1/inbound/lead — v0.64", () => {
   });
 
   test("(d) sem telefone ou sem a tag exigida → nada sai, lead criado", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const s = await seed(t);
     await configure(t, s);
     const noPhone = await post(t, { title: "Sem fone", contact: { email: "a@exemplo.com.br" }, tags: ["optin:whatsapp"] });
@@ -285,7 +286,7 @@ describe("POST /api/v1/inbound/lead — v0.64", () => {
   });
 
   test("(e) telefone em opt-out → pulado com nota", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const s = await seed(t);
     await configure(t, s);
     await t.run((ctx) =>
@@ -302,7 +303,7 @@ describe("POST /api/v1/inbound/lead — v0.64", () => {
   });
 
   test("(f) segundo lead do mesmo contato não recebe segunda boas-vindas", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const s = await seed(t);
     await configure(t, s);
     const r1 = await post(t, { title: "Primeiro", contact: { firstName: "Ana", phone: "11987654321" }, tags: ["optin:whatsapp"] });
@@ -315,7 +316,7 @@ describe("POST /api/v1/inbound/lead — v0.64", () => {
   });
 
   test("(g) falha de entrega da boas-vindas → UM repasse humano", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const s = await seed(t);
     await configure(t, s);
     const r = await post(t, { title: "Falha", contact: { phone: "11987654321" }, tags: ["optin:whatsapp"] });
@@ -332,7 +333,7 @@ describe("POST /api/v1/inbound/lead — v0.64", () => {
   });
 
   test("(h) sourceId de outra org (ou lixo) → 400 sem criar nada", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const s = await seed(t);
     const cross = await post(t, { title: "X", contact: { phone: "11987654321" }, sourceId: s.otherSourceId });
     expect(cross.status).toBe(400);
@@ -349,7 +350,7 @@ describe("POST /api/v1/inbound/lead — v0.64", () => {
   });
 
   test("(i) org legada sem boas-vindas: mensagem vira outbound no webchat como antes; canal whatsapp → nota", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     await seed(t);
     const r = await post(t, { title: "Legado", contact: { email: "l@exemplo.com.br" }, message: "Olá do site" });
     expect(r.status).toBe(201);
@@ -370,7 +371,7 @@ describe("POST /api/v1/inbound/lead — v0.64", () => {
   });
 
   test("autoAssign escolhe o ATENDENTE ativo, não o copiloto", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const s = await seed(t);
     const attendantId = await t.run(async (ctx) => {
       const now = Date.now();
@@ -391,7 +392,7 @@ describe("POST /api/v1/inbound/lead — v0.64", () => {
   });
 
   test("op de configuração: dryRun não grava, ids de outra org são recusados, merge preserva settings", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const s = await seed(t);
     const dry = await t.mutation(internal.inboundLeadWelcome.internalSetInboundLeadSettings, {
       organizationId: s.organizationId,
@@ -454,7 +455,7 @@ function checkGateway(opts: { registered?: string; down?: boolean } = {}) {
 
 describe("boas-vindas: pré-checagem do número no gateway", () => {
   test("outra grafia confirmada → contato passa a ter o número do WhatsApp (12 dígitos) e a mensagem sai para ele", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const s = await seed(t);
     await configure(t, s);
     const gw = checkGateway({ registered: "553190001234" });
@@ -471,7 +472,7 @@ describe("boas-vindas: pré-checagem do número no gateway", () => {
   });
 
   test("sem WhatsApp → nada sai, marcador no contato e repasse humano em PT-BR (sem texto cru do gateway)", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const s = await seed(t);
     await configure(t, s);
     checkGateway({});
@@ -493,7 +494,7 @@ describe("boas-vindas: pré-checagem do número no gateway", () => {
   });
 
   test("checagem indisponível → envia como antes e NÃO sobrescreve o JID real do contato", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const s = await seed(t);
     await configure(t, s);
     const existing = await t.run((ctx) =>
@@ -512,7 +513,7 @@ describe("boas-vindas: pré-checagem do número no gateway", () => {
   });
 
   test("marcador `verified` recente para o número → pula a checagem (zero consultas)", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const s = await seed(t);
     await configure(t, s);
     await t.run((ctx) =>
@@ -528,7 +529,7 @@ describe("boas-vindas: pré-checagem do número no gateway", () => {
   });
 
   test("marcador `sem WhatsApp` válido: formulário repetido recusa SEM consultar o gateway", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const s = await seed(t);
     await configure(t, s);
     await t.run((ctx) =>
@@ -545,7 +546,7 @@ describe("boas-vindas: pré-checagem do número no gateway", () => {
   });
 
   test("telefone devolvido que não é grafia do número é ignorado: não reescreve o contato", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const s = await seed(t);
     await configure(t, s);
     // gateway confirma um telefone de OUTRA pessoa via /user/lid
@@ -557,7 +558,7 @@ describe("boas-vindas: pré-checagem do número no gateway", () => {
   });
 
   test("site-lead: o contato com a OUTRA grafia BR é reaproveitado (sem duplicar)", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const s = await seed(t);
     const existing = await t.run((ctx) =>
       ctx.db.insert("contacts", {
@@ -572,7 +573,7 @@ describe("boas-vindas: pré-checagem do número no gateway", () => {
   });
 
   test("guardas continuam valendo: opt-out em QUALQUER grafia BR pula sem consultar o gateway", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const s = await seed(t);
     await configure(t, s);
     await t.run((ctx) => ctx.db.insert("optOuts", { organizationId: s.organizationId, phone: "553190001234", source: "manual", createdAt: Date.now() }));

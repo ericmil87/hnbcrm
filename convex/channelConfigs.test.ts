@@ -13,7 +13,10 @@ const TEST_KEY = btoa("A".repeat(32));
 beforeEach(() => {
   vi.stubEnv("CHANNEL_ENCRYPTION_KEY", TEST_KEY);
 });
-afterEach(() => {
+afterEach(async () => {
+  // Criar canal Meta agenda o contador do painel /admin (`internalBump`): não deixa rodar após o teste.
+  if (lastT) await cancelPendingJobs(lastT);
+  lastT = null;
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
 });
@@ -30,8 +33,10 @@ async function cancelPendingJobs(t: TestConvex<typeof schema>) {
   await t.finishInProgressScheduledFunctions();
 }
 
+let lastT: TestConvex<typeof schema> | null = null;
 function setup() {
-  return convexTest(schema, modules);
+  lastT = convexTest(schema, modules);
+  return lastT;
 }
 
 async function seedOrgWithMembers(t: TestConvex<typeof schema>) {

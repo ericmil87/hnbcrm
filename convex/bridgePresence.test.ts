@@ -9,6 +9,7 @@
  */
 import { expect, test, describe, beforeEach, afterEach, vi } from "vitest";
 import { convexTest, TestConvex } from "convex-test";
+import { trackT } from "./lib/pendingJobs.test-helper";
 import { api, internal } from "./_generated/api";
 import { Id } from "./_generated/dataModel";
 import schema from "./schema";
@@ -160,7 +161,7 @@ describe("puros", () => {
 
 describe("cron de saúde reafirma a presença", () => {
   test("padrão (campo ausente) anuncia unavailable com o token decifrado", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const { organizationId } = await seed(t);
     await seedConnectedBridge(t, organizationId);
     const calls = stubGateway();
@@ -179,7 +180,7 @@ describe("cron de saúde reafirma a presença", () => {
   });
 
   test("bridgePhoneNotifications=false anuncia available", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const { organizationId } = await seed(t);
     await seedConnectedBridge(t, organizationId, { bridgePhoneNotifications: false });
     const calls = stubGateway();
@@ -192,7 +193,7 @@ describe("cron de saúde reafirma a presença", () => {
   });
 
   test("falha (500) no POST de presença não derruba o tick nem conta como erro de sonda", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const { organizationId } = await seed(t);
     const configId = await seedConnectedBridge(t, organizationId);
     const calls = stubGateway({ presenceStatus: 500 });
@@ -212,7 +213,7 @@ describe("cron de saúde reafirma a presença", () => {
   });
 
   test("canal fora do ar não recebe POST de presença", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const { organizationId } = await seed(t);
     await seedConnectedBridge(t, organizationId);
     const calls: string[] = [];
@@ -231,7 +232,7 @@ describe("cron de saúde reafirma a presença", () => {
 
 describe("internalBridgeApplyPresence", () => {
   test("aplica a presença desejada; sai calado em canal desativado e em Meta", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const { organizationId } = await seed(t);
     const configId = await seedConnectedBridge(t, organizationId, { bridgePhoneNotifications: false });
     const calls = stubGateway();
@@ -268,7 +269,7 @@ describe("internalBridgeApplyPresence", () => {
   });
 
   test("gateway com erro devolve applied:false sem lançar", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const { organizationId } = await seed(t);
     const configId = await seedConnectedBridge(t, organizationId);
     stubGateway({ presenceStatus: 500 });
@@ -294,7 +295,7 @@ describe("toggle e leitura mascarada", () => {
   };
 
   test("getChannelConfigs mostra bridgePhoneNotifications: true quando o campo está ausente", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const { organizationId, adminUserId } = await seed(t);
     const asAdmin = t.withIdentity({ subject: `${adminUserId}|s1` });
     const configId = await asAdmin.action(api.channelConfigs.createChannelConfig, {
@@ -309,7 +310,7 @@ describe("toggle e leitura mascarada", () => {
   });
 
   test("updateChannelConfig grava o campo, audita e aplica a presença no gateway", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const { organizationId, adminUserId } = await seed(t);
     const asAdmin = t.withIdentity({ subject: `${adminUserId}|s1` });
     const configId = await seedConnectedBridge(t, organizationId);
@@ -345,7 +346,7 @@ describe("toggle e leitura mascarada", () => {
   });
 
   test("canal Meta recusa bridgePhoneNotifications (campo de bridge)", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const { organizationId, adminUserId } = await seed(t);
     const asAdmin = t.withIdentity({ subject: `${adminUserId}|s1` });
     const configId = await asAdmin.action(api.channelConfigs.createChannelConfig, {
@@ -365,7 +366,7 @@ describe("toggle e leitura mascarada", () => {
   });
 
   test("getBridgeQrCode já conectado agenda a presença ~2 s e ~30 s depois", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const { organizationId, adminUserId } = await seed(t);
     const asAdmin = t.withIdentity({ subject: `${adminUserId}|s1` });
     const configId = await seedConnectedBridge(t, organizationId);
@@ -384,7 +385,7 @@ describe("toggle e leitura mascarada", () => {
   });
 
   test("getBridgeQrCode recém-pareado (QR diz loggedIn) também agenda", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const { organizationId, adminUserId } = await seed(t);
     const asAdmin = t.withIdentity({ subject: `${adminUserId}|s1` });
     const configId = await seedConnectedBridge(t, organizationId);
@@ -410,7 +411,7 @@ describe("toggle e leitura mascarada", () => {
   });
 
   test("Testar conexão conectado agenda a presença", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const { organizationId, adminUserId } = await seed(t);
     const asAdmin = t.withIdentity({ subject: `${adminUserId}|s1` });
     const configId = await seedConnectedBridge(t, organizationId);
@@ -424,7 +425,7 @@ describe("toggle e leitura mascarada", () => {
 
 describe("prazo do tick", () => {
   test("passou de 420 s: para e reagenda a MESMA página pulando os já sondados", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const { organizationId } = await seed(t);
     for (let i = 0; i < 3; i++) await seedConnectedBridge(t, organizationId);
     let statusCalls = 0;
@@ -535,7 +536,7 @@ describe("colchete de presença no digitando", () => {
   }
 
   test("padrão: available → composing → envio → unavailable", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const { conversationId, aiMemberId } = await seedConversation(t);
     const messageId = await t.mutation(internal.conversations.internalSendMessage, {
       conversationId, content: "Olá!", teamMemberId: aiMemberId,
@@ -549,7 +550,7 @@ describe("colchete de presença no digitando", () => {
   });
 
   test("envio que falha ainda fecha o colchete", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const { conversationId, aiMemberId } = await seedConversation(t);
     const messageId = await t.mutation(internal.conversations.internalSendMessage, {
       conversationId, content: "Olá!", teamMemberId: aiMemberId,
@@ -574,7 +575,7 @@ describe("colchete de presença no digitando", () => {
   });
 
   test("bridgePhoneNotifications=false: nenhum /user/presence", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const { conversationId, aiMemberId } = await seedConversation(t, { bridgePhoneNotifications: false });
     const messageId = await t.mutation(internal.conversations.internalSendMessage, {
       conversationId, content: "Olá!", teamMemberId: aiMemberId,
@@ -586,7 +587,7 @@ describe("colchete de presença no digitando", () => {
   });
 
   test("envio humano sem typingDelay: só unavailable DEPOIS do envio (sem available)", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const { conversationId, humanId } = await seedConversation(t);
     const messageId = await t.mutation(internal.conversations.internalSendMessage, {
       conversationId, content: "Olá!", teamMemberId: humanId,
@@ -598,7 +599,7 @@ describe("colchete de presença no digitando", () => {
   });
 
   test("envio humano no modo legado: nenhum /user/presence", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const { conversationId, humanId } = await seedConversation(t, { bridgePhoneNotifications: false });
     const messageId = await t.mutation(internal.conversations.internalSendMessage, {
       conversationId, content: "Olá!", teamMemberId: humanId,
@@ -610,7 +611,7 @@ describe("colchete de presença no digitando", () => {
   });
 
   test("digitando do operador: composing abre available; paused fecha unavailable", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const { configId } = await seedConversation(t);
     const seq = stubSendGateway();
     await t.action(internal.whatsapp.internalBridgeSendPresence, {
@@ -623,7 +624,7 @@ describe("colchete de presença no digitando", () => {
   });
 
   test("digitando do operador no modo legado não mexe na presença global", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const { configId } = await seedConversation(t, { bridgePhoneNotifications: false });
     const seq = stubSendGateway();
     await t.action(internal.whatsapp.internalBridgeSendPresence, {

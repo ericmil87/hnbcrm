@@ -7,6 +7,7 @@
  */
 import { expect, test, describe, beforeEach, afterEach, vi } from "vitest";
 import { convexTest, TestConvex } from "convex-test";
+import { trackT } from "./lib/pendingJobs.test-helper";
 import { api, internal } from "./_generated/api";
 import { Id } from "./_generated/dataModel";
 import schema from "./schema";
@@ -25,7 +26,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   vi.setSystemTime(NOW);
   vi.stubEnv("CHANNEL_ENCRYPTION_KEY", TEST_KEY);
-  t = convexTest(schema, modules);
+  t = trackT(convexTest(schema, modules));
 });
 
 afterEach(() => {

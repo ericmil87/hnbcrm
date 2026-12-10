@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   buildPeriodView,
+  firstMeasuredDay,
+  kpiQueryNow,
   dayKeysEnding,
   deltaPct,
   emptyDay,
@@ -113,5 +115,29 @@ describe("metricComparison", () => {
     expect(metricComparison({ key: "signups", good: "up" }, cur, prev)?.text).toBe("-50% vs. período anterior");
     expect(metricComparison({ key: "signups", good: "up" }, prev, prev)?.text).toBe("igual ao período anterior");
     expect(metricComparison({ key: "orgsCreated", good: "up" }, sumDays([row("c", { orgsCreated: 3 })]), prev)?.text).toBe("sem registros no período anterior");
+  });
+});
+
+describe("measured usage", () => {
+  it("emptyDay has no measurement (null, not 0)", () => {
+    expect(emptyDay("2026-12-10")).toMatchObject({ activeUsers: null, activeOrgs: null, firstPayments: 0 });
+  });
+  it("firstMeasuredDay finds the first day with a real value (0 counts as measured)", () => {
+    expect(firstMeasuredDay([row("2026-12-08"), row("2026-12-09", { activeUsers: 0 }), row("2026-12-10", { activeOrgs: 2 })])).toBe("2026-12-09");
+    expect(firstMeasuredDay([row("2026-12-08")])).toBeNull();
+  });
+  it("active columns are not summed", () => {
+    expect(sumDays([row("2026-12-09", { activeUsers: 5, firstPayments: 1 }), row("2026-12-10", { firstPayments: 2 })])).toMatchObject({ firstPayments: 3 });
+  });
+});
+
+describe("kpiQueryNow", () => {
+  it("is the start of the São Paulo day: stable all day, moves at midnight SP", () => {
+    const a = kpiQueryNow(Date.UTC(2026, 11, 10, 3, 30)); // 00:30 SP
+    const b = kpiQueryNow(Date.UTC(2026, 11, 11, 2, 59)); // 23:59 SP, same day
+    const c = kpiQueryNow(Date.UTC(2026, 11, 11, 3, 0)); // 00:00 SP next day
+    expect(a).toBe(b);
+    expect(c).toBe(a + 86_400_000);
+    expect(a).toBe(Date.UTC(2026, 11, 10, 3, 0));
   });
 });
