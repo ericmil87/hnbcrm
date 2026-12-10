@@ -9,7 +9,7 @@ paths:
 
 # Convex guidelines
 
-These guidelines target Convex `^1.44.0`.
+These guidelines target Convex `^1.44.0`, but this repo has **convex 1.31.2** and **convex-test 0.0.41** installed (`package.json`, `node_modules`, checked 10/12/2026). Verified against 1.31.2: staged indexes (`staged: true`), `v.object().pick/omit/partial/extend` and pagination read budgets (`maximumRowsRead`, `maximumBytesRead`, `splitCursor`) exist; `schema.doc`/`docValidator` and the nested `transactionLimits` argument (1.41+) do NOT exist. Check anything else here against the installed version before using it.
 
 ## Function guidelines
 
