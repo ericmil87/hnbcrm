@@ -7,7 +7,9 @@
  *  A. Cadeia: UM agendamento (começando marcado ou pedido), {remarcar para horário novo, voltar ao original, cancelar,
  *     aprovar} × {avisar, não avisar} + desfazer.
  *  B. Proposta: agendamento marcado às 10:00 + pedido de remarcação pendente para as 14:00, {aprovar, recusar/cancelar}
- *     × {avisar, não avisar} + desfazer (da recusa; desfazer aprovação não existe no produto).
+ *     × {avisar, não avisar} + desfazer (da recusa; desfazer aprovação não existe no produto) + a IA cancela a proposta a
+ *     pedido do cliente, com a resposta dela entregue (ato do cliente: ele passa a conhecer o estado atual; aprovar e,
+ *     antes do envio, a IA cancelar não repete o cancelamento).
  *  C. Original + proposta pendente (Z1): {a equipe cancela o ORIGINAL} × {avisar, não avisar} + a IA cancela a PROPOSTA a
  *     pedido do cliente (ato do cliente: não muda o que ele sabe do original nem entra na história da equipe) + desfazer.
  * Invariantes, em toda sequência válida:
@@ -98,6 +100,8 @@ function proposalNext(m: ProposalModel, lastWasUndo: boolean): Act[] {
   const both = (sym: Sym) => out.push({ sym, notify: true }, { sym, notify: false });
   if (m.p === "pending") both("A");
   if (m.p !== "cancelled") both("C");
+  // A IA cancela a proposta a pedido do cliente (pendente = desistência; aprovada = cancelamento), com a resposta entregue.
+  if (m.p !== "cancelled") out.push({ sym: "X", notify: true });
   if (m.undoTo && !lastWasUndo) out.push({ sym: "U", notify: true });
   return out;
 }
@@ -105,6 +109,7 @@ function proposalNext(m: ProposalModel, lastWasUndo: boolean): Act[] {
 function proposalApply(m: ProposalModel, a: Act): ProposalModel {
   if (a.sym === "A") return { p: "booked", undoTo: null };
   if (a.sym === "C") return { p: "cancelled", undoTo: m.p };
+  if (a.sym === "X") return { p: "cancelled", undoTo: null };
   return { p: m.undoTo!, undoTo: null };
 }
 
@@ -314,10 +319,23 @@ async function runSequenceBody(seq: Seq): Promise<Outcome> {
       const a = seq.acts[i];
       const notifyCustomer = a.notify;
       if (a.sym === "X") {
-        // Ato do CLIENTE sobre a proposta: não muda o que ele sabe do original nem entra na história da equipe.
+        // Ato do CLIENTE sobre a proposta (a IA cancela a pedido dele e a resposta da IA SAI na conversa): no alfabeto C
+        // não muda o que ele sabe do original nem entra na história da equipe; no B (só a proposta) ele passa a conhecer o
+        // estado atual (pendência da revisão do #227: aprovar e, antes do envio, a IA cancelar não pode repetir o cancelamento).
         await t.mutation(internal.schedulingMutations.internalCancelAppointment, {
           organizationId: s.orgId, appointmentId: s.proposal!, actor: { type: "ai", memberId: s.aiId, conversationId: s.conversationId }, byClass: "ai",
         } as never);
+        await t.run(async (ctx) => {
+          const now = Date.now();
+          await ctx.db.insert("messages", {
+            organizationId: s.orgId, conversationId: s.conversationId, direction: "outbound", senderType: "ai", senderId: s.aiId,
+            content: "Pronto, cancelei.", contentType: "text", isInternal: false, createdAt: now + 1,
+          } as never);
+        });
+        if (isProposal) {
+          known = await stateOf();
+          lastInformed = { step: i, byQuiet: false };
+        }
         if (i < seq.deliverAfter.length) {
           if (seq.deliverAfter[i]) await deliver(i);
           else vi.setSystemTime(Date.now() + 2_000);
@@ -444,7 +462,7 @@ describe("sequências de atos na janela de entrega (exaustivo, até 4 atos)", ()
   );
 });
 
-const PROPOSAL_GENERATED = 224;
-const PROPOSAL_VALID = 224;
+const PROPOSAL_GENERATED = 301;
+const PROPOSAL_VALID = 301;
 const ORIGINAL_GENERATED = 215;
 const ORIGINAL_VALID = 215;

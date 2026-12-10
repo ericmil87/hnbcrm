@@ -4,6 +4,13 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 
 ## [Unreleased]
 
+### Agenda: IA, aviso ao cliente e lembrete funcionando juntos
+
+- **A IA mudou o horário, mas a resposta dela não chegou ao cliente.** Se a IA remarca ou cancela um horário marcado a pedido do cliente e a resposta dela não sai (a conversa foi assumida ou pausada no meio, a IA atingiu o limite de respostas, deu erro), o cliente recebe o aviso automático da agenda com a mudança, como se a equipe tivesse feito. Vale só para quem ligou "Avisar o cliente quando a equipe mudar o horário"; o aviso espera alguns minutos para dar tempo de a IA responder e não sai se a resposta dela chegou. Sem o aviso ligado, a equipe continua sabendo pelo aviso "o que a IA fez sozinha na agenda".
+- **Sem aviso repetido quando o cliente desiste logo depois da aprovação.** Se a equipe aprova a troca de horário pedida e, antes de o aviso sair, o cliente cancela esse horário pela IA, não sai mais "Seu horário foi cancelado" repetindo o que ele acabou de fazer.
+- **Um lembrete por horário, também de manhã.** Com o lembrete da véspera já enviado, o "algumas horas antes" de um horário cedo não sai na manhã do atendimento (ele já foi descartado na noite anterior). A regra era essa; agora a verificação automática confere exatamente isso.
+- **Excluir o contato apaga o registro dos avisos e lembretes dele.** O histórico de avisos e lembretes enviados (sem texto nem telefone) sai junto do contato. Excluir só o lead mantém esse histórico, porque o horário continua do cliente e é ele que impede lembrar duas vezes.
+
 ### Agenda: a IA remarca e cancela a pedido do cliente (em teste, desligado por padrão)
 
 - **Remarcar pela conversa.** Quando o cliente pede para trocar de horário, a IA busca horários livres com o mesmo serviço e o mesmo profissional e oferece as opções. Se a org deixou "Remarcar" em "Propõe", ela registra um PEDIDO de troca para você aprovar e avisa o cliente que o horário antigo continua valendo até lá; em "Marca sozinha", a troca vale na hora e a equipe recebe um aviso.

@@ -72,6 +72,17 @@ type S = Awaited<ReturnType<typeof setup>>;
 
 const admin = (s: S) => t.withIdentity(identityOf(s.admin));
 const drain = () => t.finishAllScheduledFunctions(vi.runAllTimers);
+/**
+ * A resposta da IA da rodada que mudou o horário SAIU (a mensagem que `internalCommitAiReply` grava). Sem ela, o ato da
+ * IA entra na fila do aviso como ato da equipe (`schedCustomerNoticeAiAct.test.ts`).
+ */
+const aiReplied = (s: S, aiId: Id<"teamMembers">) =>
+  t.run(async (ctx) => {
+    await ctx.db.insert("messages", {
+      organizationId: s.orgId, conversationId: s.conversationId, direction: "outbound", senderType: "ai", senderId: aiId,
+      content: "Pronto!", contentType: "text", isInternal: false, createdAt: Date.now() + 1,
+    } as never);
+  });
 
 const book = async (s: S, startTime = at(10)) =>
   (
@@ -165,7 +176,7 @@ describe("staff avisa; IA, cliente, sistema e marcação nova não", () => {
     expect((await rowsOf(s)).map((r) => r.event).sort()).toEqual(["approved", "declined"]);
   });
 
-  test("IA, sistema (job, como o contato excluído do #220) e 'o cliente cancelou' NUNCA avisam", async () => {
+  test("IA (com a resposta dela entregue), sistema (job, como o contato excluído do #220) e 'o cliente cancelou' NUNCA avisam", async () => {
     const s = await setup();
     const aiMemberId = await t.run((ctx) =>
       ctx.db.insert("teamMembers", { organizationId: s.orgId, name: "IA", role: "ai", type: "ai", status: "active", createdAt: Date.now(), updatedAt: Date.now() })
@@ -176,13 +187,15 @@ describe("staff avisa; IA, cliente, sistema e marcação nova não", () => {
     await t.mutation(internal.schedulingMutations.internalCancelAppointment, {
       organizationId: s.orgId, appointmentId: a1, actor: { type: "ai", memberId: aiMemberId, conversationId: s.conversationId }, byClass: "ai",
     } as never);
+    await aiReplied(s, aiMemberId);
     await t.mutation(internal.schedulingMutations.internalCancelAppointment, {
       organizationId: s.orgId, appointmentId: a2, actor: { type: "system", via: "job" }, byClass: "system", reason: "contato excluído",
     } as never);
     await admin(s).mutation(api.schedulingMutations.cancelAppointment, { organizationId: s.orgId, appointmentId: a3, cancelledBy: "client" });
     await drain();
     expect([(await appt(a1))?.status, (await appt(a2))?.status, (await appt(a3))?.status]).toEqual(["cancelled", "cancelled", "cancelled"]);
-    expect(await rowsOf(s)).toHaveLength(0);
+    // Só o ato da IA grava linha (espera a resposta dela) e ela fecha sem mensagem: o cliente soube pela conversa.
+    expect((await rowsOf(s)).map((r) => [r.appointmentId, r.status, r.reason])).toEqual([[a1, "skipped", "customer_changed"]]);
     expect(await noticeMessages(s)).toHaveLength(0);
   });
 
@@ -1019,6 +1032,7 @@ describe("rodada 5: proposta reconciliada, 'não avisar' = avisou por outro meio
     await t.mutation(internal.schedulingMutations.internalCancelAppointment, {
       organizationId: s.orgId, appointmentId: r1.appointmentId, actor: { type: "ai", memberId: aiId, conversationId: s.conversationId }, byClass: "ai",
     } as never);
+    await aiReplied(s, aiId);
     await drain();
     expect(await noticeMessages(s)).toHaveLength(0);
     expect((await rowsOf(s))[0]).toMatchObject({ status: "skipped", reason: "customer_changed", toldStatus: "cancelled" });
