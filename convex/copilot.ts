@@ -70,6 +70,17 @@ import {
   runAttendantCopilotReadTool,
   runAttendantCopilotWriteTool,
 } from "./lib/copilotAttendantTools";
+import { ownsChannel, SCOPE_ALL, type MemberScope } from "./lib/memberScope";
+import {
+  canSeeContactId,
+  canSeeConversationId,
+  canSeeLeadDoc,
+  listScopedLeads,
+  loadMemberScope,
+} from "./lib/memberScopeDb";
+import { leadChannelForNewLead } from "./lib/leadChannel";
+import { hasPermission, resolvePermissions, type Permissions, type Role } from "./lib/permissions";
+import { SCOPE_ADMIN_ONLY_TOOL } from "./lib/copilotAttendantTools";
 import {
   isConfigCopilotReadTool,
   isConfigCopilotWriteTool,
@@ -446,20 +457,59 @@ export const internalRunCopilotReadTool = internalQuery({
       return { error: "Argumentos inválidos (JSON malformado)" };
     }
 
+    // Carteira por responsável: o Copiloto age COMO o membro — escopo dele, carregado uma vez.
+    const memberScope = await loadMemberScope(ctx, member);
     const raw = await runReadTool(ctx, args.name, parsed, args.organizationId, {
       memberId: member._id,
       now: args.now ?? member.updatedAt,
       member,
-      focusConversationId: args.focusConversationId,
+      memberScope,
+      focusConversationId: await scopedFocus(ctx, memberScope, args.focusConversationId),
       turnStartedAt: args.turnStartedAt,
       threadId: args.threadId,
     });
     if ("error" in raw) return raw;
-    return projectToolResult(spec, raw);
+    const projected = projectToolResult(spec, raw);
+    // Carteira por responsável: o modelo não vê o filtro, então um "2 leads" soaria como a org inteira.
+    // Só para o restrito (quem vê tudo recebe o resultado byte a byte igual).
+    return memberScope.all ? projected : { ...projected, escopo: COPILOT_SCOPE_NOTE };
   },
 });
 
+/** Aviso anexado (campo `escopo`) a todo resultado de leitura do Copiloto para o membro restrito. */
+export const COPILOT_SCOPE_NOTE =
+  "Todos os números e listas deste resultado cobrem apenas a carteira do usuário (os atendimentos, leads, contatos e tarefas dele), não a organização inteira. Ao resumir, diga \"na sua carteira\" e nunca \"na organização\".";
+
 type ReadCtx = QueryCtx;
+
+/** Foco injetado pelo runner (Telegram): fora da carteira do membro = sem foco. */
+async function scopedFocus(
+  ctx: { db: QueryCtx["db"] },
+  scope: MemberScope,
+  focusConversationId: Id<"conversations"> | undefined
+): Promise<Id<"conversations"> | undefined> {
+  if (!focusConversationId || scope.all) return focusConversationId;
+  return (await canSeeConversationId(ctx, scope, focusConversationId)) ? focusConversationId : undefined;
+}
+
+/**
+ * Agenda pelo Copiloto (`lib/schedCopilotOps.ts`) ainda lê pelo leitor SEM carteira: um restrito
+ * com `agenda` em "ver todos" (o padrão do papel agente é `edit`) veria a agenda da org. Até a
+ * agenda do Copiloto aplicar a carteira, o restrito nesse nível recebe a recusa; com `view_own`
+ * o leitor já é só o dele.
+ */
+function schedBlockedByScope(scope: MemberScope, member: Doc<"teamMembers">): boolean {
+  if (scope.all) return false;
+  const perms = resolvePermissions(member.role as Role, member.permissions as Permissions | undefined);
+  return hasPermission(perms, "agenda", "view_all");
+}
+
+/** Campanha do número do membro (restrito) — campanha de outro número = "não encontrada". */
+async function campaignVisible(ctx: { db: QueryCtx["db"] }, scope: MemberScope, campaignId: Id<"campaigns">): Promise<boolean> {
+  if (scope.all) return true;
+  const campaign = await ctx.db.get(campaignId);
+  return !!campaign && ownsChannel(scope, campaign.channelConfigId);
+}
 
 async function runReadTool(
   ctx: ReadCtx,
@@ -470,28 +520,30 @@ async function runReadTool(
     memberId: Id<"teamMembers">;
     now: number;
     member: Doc<"teamMembers">;
+    memberScope: MemberScope;
     focusConversationId?: Id<"conversations">;
     turnStartedAt?: number;
     threadId?: Id<"copilotThreads">;
   }
 ): Promise<Record<string, unknown>> {
+  const ms = scope.memberScope;
   switch (name) {
     case "listCampaigns":
-      return await listCampaignsTool(ctx, organizationId, toolArgs, scope.memberId, scope.now);
+      return await listCampaignsTool(ctx, organizationId, toolArgs, scope.memberId, scope.now, ms);
     case "getCampaignReport":
-      return await getCampaignReportTool(ctx, organizationId, toolArgs, scope.memberId);
+      return await getCampaignReportTool(ctx, organizationId, toolArgs, scope.memberId, ms);
     case "previewCampaignAudience":
       return await previewCampaignAudienceTool(ctx, organizationId, toolArgs, scope);
     case "getPipelineOverview":
-      return await getPipelineOverview(ctx, organizationId, toolArgs);
+      return await getPipelineOverview(ctx, organizationId, toolArgs, ms);
     case "listLeads":
-      return await listLeadsTool(ctx, organizationId, toolArgs, await orgClock(ctx, organizationId, scope.now));
+      return await listLeadsTool(ctx, organizationId, toolArgs, await orgClock(ctx, organizationId, scope.now), ms);
     case "getLeadDetail":
-      return await getLeadDetailTool(ctx, organizationId, toolArgs, await orgClock(ctx, organizationId, scope.now));
+      return await getLeadDetailTool(ctx, organizationId, toolArgs, await orgClock(ctx, organizationId, scope.now), ms);
     case "searchContacts":
-      return await searchContactsTool(ctx, organizationId, toolArgs, await orgClock(ctx, organizationId, scope.now));
+      return await searchContactsTool(ctx, organizationId, toolArgs, await orgClock(ctx, organizationId, scope.now), ms);
     case "getDashboardStats":
-      return await getDashboardStatsTool(ctx, organizationId);
+      return await getDashboardStatsTool(ctx, organizationId, ms);
     case "listTeamMembers":
       return await listTeamMembersTool(ctx, organizationId);
     case "listBoardsAndStages":
@@ -499,10 +551,12 @@ async function runReadTool(
     case "listQuickReplies":
       return await listQuickRepliesTool(ctx, organizationId);
     case "listTasks":
-      return await listTasksTool(ctx, organizationId, toolArgs, await orgClock(ctx, organizationId, scope.now));
+      return await listTasksTool(ctx, organizationId, toolArgs, await orgClock(ctx, organizationId, scope.now), ms);
     default:
-      // Grupos de WhatsApp (F4) — executores em `lib/groupCopilotTools.ts`.
+      // Grupos de WhatsApp (F4) — executores em `lib/groupCopilotTools.ts`. Eles ainda não aplicam a
+      // Carteira por responsável: o restrito recebe a recusa (nunca as salas de outros números).
       if (isGroupReadTool(name)) {
+        if (!ms.all) return { error: SCOPE_ADMIN_ONLY_TOOL };
         return await runGroupReadTool(ctx, name, toolArgs, organizationId);
       }
       // Atendimento (F3/D18) — executores em `lib/copilotAttendantTools.ts`.
@@ -510,6 +564,7 @@ async function runReadTool(
         return await runAttendantCopilotReadTool(ctx, name, toolArgs, {
           organizationId,
           member: scope.member,
+          memberScope: ms,
           focusConversationId: scope.focusConversationId,
           turnStartedAt: scope.turnStartedAt,
           now: scope.now,
@@ -519,6 +574,7 @@ async function runReadTool(
       if (isConfigCopilotReadTool(name)) return await runConfigCopilotReadTool(ctx, name, toolArgs, { organizationId });
       // Agenda v2 (E1) — `lib/schedCopilotOps.ts`: reconfere módulo e permissão `agenda` do membro a cada chamada.
       if (isSchedCopilotReadTool(name)) {
+        if (schedBlockedByScope(ms, scope.member)) return { error: SCOPE_ADMIN_ONLY_TOOL };
         return await runSchedCopilotReadTool(ctx, name, toolArgs, {
           organizationId,
           member: scope.member,
@@ -548,12 +604,26 @@ async function loadBoardsWithStages(ctx: ReadCtx, organizationId: Id<"organizati
   );
 }
 
+/** Leads da carteira do restrito lidos para os resumos (por índice, `listScopedLeads`). */
+const SCOPED_SUMMARY_LEADS = 500;
+
 async function getPipelineOverview(
   ctx: ReadCtx,
   organizationId: Id<"organizations">,
-  toolArgs: Record<string, unknown>
+  toolArgs: Record<string, unknown>,
+  memberScope: MemberScope
 ): Promise<Record<string, unknown>> {
   const boardsWithStages = await loadBoardsWithStages(ctx, organizationId);
+  // Carteira por responsável: o restrito vê o funil só com os leads da carteira dele (números +
+  // atribuídos, por índice), agrupados por etapa em memória. Nunca a contagem da org.
+  const scopedByStage = memberScope.all
+    ? null
+    : await (async () => {
+        const rows = await listScopedLeads(ctx, memberScope, { organizationId, archived: false, limit: SCOPED_SUMMARY_LEADS });
+        const m = new Map<string, Doc<"leads">[]>();
+        for (const l of rows) m.set(l.stageId, [...(m.get(l.stageId) ?? []), l]);
+        return m;
+      })();
   const filterName = typeof toolArgs.boardName === "string" ? toolArgs.boardName : undefined;
   const selected = filterName
     ? boardsWithStages.filter(
@@ -565,12 +635,14 @@ async function getPipelineOverview(
     selected.map(async ({ board, stages }) => {
       const stageSummaries = await Promise.all(
         stages.map(async (stage: Doc<"stages">) => {
-          const leads = await ctx.db
-            .query("leads")
-            .withIndex("by_organization_and_stage", (q) =>
-              q.eq("organizationId", organizationId).eq("stageId", stage._id)
-            )
-            .take(500);
+          const leads = scopedByStage
+            ? (scopedByStage.get(stage._id) ?? [])
+            : await ctx.db
+                .query("leads")
+                .withIndex("by_organization_and_stage", (q) =>
+                  q.eq("organizationId", organizationId).eq("stageId", stage._id)
+                )
+                .take(500);
           const active = leads.filter((l: Doc<"leads">) => l.archivedAt === undefined);
           return {
             name: stage.name,
@@ -600,7 +672,8 @@ async function listLeadsTool(
   ctx: ReadCtx,
   organizationId: Id<"organizations">,
   toolArgs: Record<string, unknown>,
-  clock: OrgClock
+  clock: OrgClock,
+  memberScope: MemberScope
 ): Promise<Record<string, unknown>> {
   const limit = Math.min(Math.max(1, typeof toolArgs.limit === "number" ? Math.floor(toolArgs.limit) : 25), 50);
   // Period (v0.78.1): "hoje" / "ontem" / "esta_semana" / "este_mes" / ISO, resolved in the org tz.
@@ -611,7 +684,16 @@ async function listLeadsTool(
     ...(toolArgs.createdBefore !== undefined && before === null ? ["createdBefore"] : []),
   ];
   const byPeriod = after !== null || before !== null;
-  const scanned = byPeriod
+  // Carteira por responsável: o restrito lê só a carteira (índices da porta); o período vira filtro
+  // em memória sobre esse conjunto. Contagem e soma cobrem só o que é dele.
+  const scopedRows = memberScope.all
+    ? null
+    : (await listScopedLeads(ctx, memberScope, { organizationId, archived: false, limit: LIST_LEADS_SCAN })).filter(
+        (l) => (after === null || l.createdAt >= after) && (before === null || l.createdAt < before)
+      );
+  const scanned = scopedRows
+    ? scopedRows
+    : byPeriod
     ? await ctx.db
         .query("leads")
         .withIndex("by_organization_and_created", (q) => {
@@ -662,7 +744,7 @@ async function listLeadsTool(
     count: matched.length,
     totalValue: matched.reduce((sum: number, l: Doc<"leads">) => sum + (l.value || 0), 0),
     currency: clock.currency,
-    capped: scanned.length === LIST_LEADS_SCAN,
+    capped: scanned.length >= LIST_LEADS_SCAN,
     ...(byPeriod
       ? { period: { from: after !== null ? clock.at(after) : null, to: before !== null ? clock.at(before) : null, timezone: clock.tz } }
       : {}),
@@ -720,13 +802,16 @@ async function getLeadDetailTool(
   ctx: ReadCtx,
   organizationId: Id<"organizations">,
   toolArgs: Record<string, unknown>,
-  clock: OrgClock
+  clock: OrgClock,
+  memberScope: MemberScope
 ): Promise<Record<string, unknown>> {
   const leadId = typeof toolArgs.leadId === "string" ? toolArgs.leadId : null;
   if (!leadId) return { error: "leadId é obrigatório" };
   const lead = await ctx.db.get(leadId as Id<"leads">).catch(() => null);
   // Guarda de org: id de outra org responde como inexistente.
   if (!lead || lead.organizationId !== organizationId) return { error: "Lead não encontrado" };
+  // Carteira por responsável: lead de outra carteira responde igual ao inexistente.
+  if (!(await canSeeLeadDoc(ctx, memberScope, lead))) return { error: "Lead não encontrado" };
 
   const [contact, stage, board, assignee, source] = await Promise.all([
     lead.contactId ? ctx.db.get(lead.contactId) : null,
@@ -768,13 +853,26 @@ async function searchContactsTool(
   ctx: ReadCtx,
   organizationId: Id<"organizations">,
   toolArgs: Record<string, unknown>,
-  clock: OrgClock
+  clock: OrgClock,
+  memberScope: MemberScope
 ): Promise<Record<string, unknown>> {
   const query = typeof toolArgs.query === "string" ? toolArgs.query.trim() : "";
   if (query.length < 2) return { error: "Busca precisa de ao menos 2 caracteres" };
   const limit = Math.min(typeof toolArgs.limit === "number" ? toolArgs.limit : 10, 25);
 
-  const contacts = await searchContactsByText(ctx, organizationId, query, limit);
+  // Carteira por responsável: mesma regra da busca do app (`contacts.searchContacts`) — o índice de
+  // busca não tem dono, então lê até 5× (teto 100) e fica só com os contatos da carteira.
+  const contacts = memberScope.all
+    ? await searchContactsByText(ctx, organizationId, query, limit)
+    : await (async () => {
+        const candidates = await searchContactsByText(ctx, organizationId, query, Math.max(limit, Math.min(limit * 5, 100)));
+        const out: Doc<"contacts">[] = [];
+        for (const c of candidates) {
+          if (out.length >= limit) break;
+          if (await canSeeContactId(ctx, memberScope, c._id)) out.push(c);
+        }
+        return out;
+      })();
 
   return {
     contacts: contacts.map((c: Doc<"contacts">) => ({
@@ -792,12 +890,16 @@ async function searchContactsTool(
 
 async function getDashboardStatsTool(
   ctx: ReadCtx,
-  organizationId: Id<"organizations">
+  organizationId: Id<"organizations">,
+  memberScope: MemberScope
 ): Promise<Record<string, unknown>> {
-  const leads = await ctx.db
-    .query("leads")
-    .withIndex("by_organization", (q) => q.eq("organizationId", organizationId))
-    .take(1000);
+  // Carteira por responsável: o restrito recebe os números da carteira dele (por índice), nunca os da org.
+  const leads = memberScope.all
+    ? await ctx.db
+        .query("leads")
+        .withIndex("by_organization", (q) => q.eq("organizationId", organizationId))
+        .take(1000)
+    : await listScopedLeads(ctx, memberScope, { organizationId, archived: false, limit: 1000 });
   const active = leads.filter((l: Doc<"leads">) => l.archivedAt === undefined);
   const open = active.filter((l: Doc<"leads">) => !l.closedAt);
   const won = active.filter((l: Doc<"leads">) => l.closedType === "won");
@@ -813,7 +915,7 @@ async function getDashboardStatsTool(
       lostLeads: lost.length,
       hotLeads: open.filter((l: Doc<"leads">) => l.temperature === "hot").length,
       unassignedLeads: open.filter((l: Doc<"leads">) => !l.assignedTo).length,
-      sampled: leads.length === 1000,
+      sampled: leads.length >= 1000,
     },
   };
 }
@@ -874,11 +976,15 @@ async function listQuickRepliesTool(
   };
 }
 
+/** Tarefas do restrito lidas pelo índice de responsável antes do filtro de prazo. */
+const TASKS_SCOPED_SCAN = 200;
+
 async function listTasksTool(
   ctx: ReadCtx,
   organizationId: Id<"organizations">,
   toolArgs: Record<string, unknown>,
-  clock: OrgClock
+  clock: OrgClock,
+  memberScope: MemberScope
 ): Promise<Record<string, unknown>> {
   const limit = Math.min(Math.max(1, typeof toolArgs.limit === "number" ? Math.floor(toolArgs.limit) : 25), 50);
   const status = typeof toolArgs.status === "string" ? (toolArgs.status as Doc<"tasks">["status"]) : undefined;
@@ -888,7 +994,29 @@ async function listTasksTool(
   const byDue = after !== null || before !== null;
 
   let tasks: Doc<"tasks">[];
-  if (byDue && status) {
+  if (!memberScope.all) {
+    // Carteira por responsável: como as listas globais de tarefas do app, o restrito vê as tarefas
+    // DELE (responsável principal, por índice). Prazo e status filtram esse conjunto em memória.
+    const memberId = memberScope.memberId;
+    const own = status
+      ? await ctx.db
+          .query("tasks")
+          .withIndex("by_organization_and_assigned_and_status", (q) =>
+            q.eq("organizationId", organizationId).eq("assignedTo", memberId).eq("status", status)
+          )
+          .order("desc")
+          .take(TASKS_SCOPED_SCAN)
+      : await ctx.db
+          .query("tasks")
+          .withIndex("by_organization_and_assigned", (q) => q.eq("organizationId", organizationId).eq("assignedTo", memberId))
+          .order("desc")
+          .take(TASKS_SCOPED_SCAN);
+    const inWindow = own.filter(
+      (t) => !byDue || (t.dueDate !== undefined && (after === null || t.dueDate >= after) && (before === null || t.dueDate < before))
+    );
+    if (byDue) inWindow.sort((a, b) => (a.dueDate ?? 0) - (b.dueDate ?? 0));
+    tasks = inWindow.slice(0, limit);
+  } else if (byDue && status) {
     tasks = await ctx.db
       .query("tasks")
       .withIndex("by_organization_and_status_and_due_date", (q) => {
@@ -926,6 +1054,13 @@ async function listTasksTool(
     batchGet(ctx.db, tasks.map((t: Doc<"tasks">) => t.assignedTo)),
     batchGet(ctx.db, tasks.map((t: Doc<"tasks">) => t.leadId)),
   ]);
+  // Carteira: tarefa delegada ao restrito sobre lead de outra carteira vem SEM o nome do lead (como a REST).
+  const hiddenLeadIds = new Set<string>();
+  if (!memberScope.all) {
+    for (const lead of leadMap.values()) {
+      if (lead && !(await canSeeLeadDoc(ctx, memberScope, lead))) hiddenLeadIds.add(lead._id);
+    }
+  }
   return {
     ...(byDue ? { period: { from: after !== null ? clock.at(after) : null, to: before !== null ? clock.at(before) : null, timezone: clock.tz } } : {}),
     tasks: tasks.map((t: Doc<"tasks">) => {
@@ -939,7 +1074,7 @@ async function listTasksTool(
         createdAt: clock.at(t.createdAt),
         completedAt: clock.at(t.completedAt),
         assignee: t.assignedTo ? assigneeMap.get(t.assignedTo)?.name ?? null : null,
-        leadTitle: lead && lead.organizationId === organizationId ? lead.title : null,
+        leadTitle: lead && lead.organizationId === organizationId && !hiddenLeadIds.has(lead._id) ? lead.title : null,
       };
     }),
   };
@@ -989,14 +1124,21 @@ async function listCampaignsTool(
   organizationId: Id<"organizations">,
   toolArgs: Record<string, unknown>,
   memberId: Id<"teamMembers">,
-  now: number
+  now: number,
+  memberScope: MemberScope
 ): Promise<Record<string, unknown>> {
   const status = typeof toolArgs.status === "string" ? (toolArgs.status as any) : undefined;
-  const rows = (await listCampaignsHandler(ctx, {
+  const all = (await listCampaignsHandler(ctx, {
     organizationId,
     ...(status ? { status } : {}),
     actorMemberId: memberId,
   })) as Record<string, any>[];
+  // Carteira por responsável: só as campanhas dos números dele (mesma regra do relatório), sobre a
+  // janela das 200 mais recentes que o handler já leu.
+  const rows: Record<string, any>[] = [];
+  for (const c of all) {
+    if (memberScope.all || (await campaignVisible(ctx, memberScope, c._id as Id<"campaigns">))) rows.push(c);
+  }
   const clock = await orgClock(ctx, organizationId, now);
   return { campaigns: rows.slice(0, 50).map((c) => campaignSummary(c, clock.at)) };
 }
@@ -1005,11 +1147,15 @@ async function getCampaignReportTool(
   ctx: ReadCtx,
   organizationId: Id<"organizations">,
   toolArgs: Record<string, unknown>,
-  memberId: Id<"teamMembers">
+  memberId: Id<"teamMembers">,
+  memberScope: MemberScope
 ): Promise<Record<string, unknown>> {
   if (typeof toolArgs.campaignId !== "string") return { error: "campaignId é obrigatório" };
   const campaign = await ctx.db.get(toolArgs.campaignId as Id<"campaigns">).catch(() => null);
   if (!campaign || campaign.organizationId !== organizationId) return { error: "Campanha não encontrada" };
+  // Carteira por responsável: campanha de outro número = a mesma resposta de inexistente (o handler
+  // lançaria; aqui vira dado, como as demais recusas da tool).
+  if (!ownsChannel(memberScope, campaign.channelConfigId)) return { error: "Campanha não encontrada" };
   const report = (await getCampaignReportHandler(ctx, {
     campaignId: campaign._id,
     actorMemberId: memberId,
@@ -1102,7 +1248,8 @@ function maskPhone(phone: string): string {
 async function resolveGroupNames(
   ctx: ReadCtx | MutationCtx,
   organizationId: Id<"organizations">,
-  names: unknown
+  names: unknown,
+  memberScope: MemberScope = SCOPE_ALL
 ): Promise<{ ids: Id<"groupChats">[] } | { error: string }> {
   const list = Array.isArray(names) ? names.filter((n): n is string => typeof n === "string") : [];
   if (list.length === 0) return { error: "Informe groupNames (nomes dos grupos monitorados)" };
@@ -1110,7 +1257,10 @@ async function resolveGroupNames(
     .query("groupChats")
     .withIndex("by_organization", (q) => q.eq("organizationId", organizationId))
     .take(500);
-  const monitored = groups.filter((g) => g.monitored && g.removedAt === undefined && g.leftAt === undefined);
+  // Carteira por responsável: o restrito casa (e vê na lista do erro) só as salas dos números dele.
+  const monitored = groups.filter(
+    (g) => g.monitored && g.removedAt === undefined && g.leftAt === undefined && ownsChannel(memberScope, g.channelConfigId)
+  );
   const ids: Id<"groupChats">[] = [];
   for (const raw of list) {
     const needle = raw.trim().toLowerCase();
@@ -1142,7 +1292,8 @@ async function resolveGroupNames(
 async function resolveMemberFilters(
   ctx: ReadCtx | MutationCtx,
   organizationId: Id<"organizations">,
-  input: unknown
+  input: unknown,
+  memberScope: MemberScope = SCOPE_ALL
 ): Promise<{ filters: Record<string, unknown> } | { error: string }> {
   const raw = (input ?? {}) as Record<string, unknown>;
   const filters: Record<string, unknown> = {};
@@ -1155,7 +1306,7 @@ async function resolveMemberFilters(
     filters.activeInGroupWithinDays = raw.activeInGroupWithinDays;
   }
   if (Array.isArray(raw.excludeGroupNames) && raw.excludeGroupNames.length > 0) {
-    const resolved = await resolveGroupNames(ctx, organizationId, raw.excludeGroupNames);
+    const resolved = await resolveGroupNames(ctx, organizationId, raw.excludeGroupNames, memberScope);
     if ("error" in resolved) return resolved;
     filters.excludeGroupChatIds = resolved.ids;
   }
@@ -1177,13 +1328,18 @@ async function previewCampaignAudienceTool(
   ctx: ReadCtx,
   organizationId: Id<"organizations">,
   toolArgs: Record<string, unknown>,
-  scope: { memberId: Id<"teamMembers">; now: number }
+  scope: { memberId: Id<"teamMembers">; now: number; memberScope: MemberScope }
 ): Promise<Record<string, unknown>> {
   const source = typeof toolArgs.source === "string" ? toolArgs.source : "segment";
+  // Carteira por responsável: mesma recusa do `previewAudienceHandler` (que devolveria contagem 0
+  // sem o motivo, e o modelo diria "público vazio").
+  if (!scope.memberScope.all && source !== "groups" && source !== "group_members") {
+    return { error: "Com a Carteira por responsável ligada, o público por segmento é montado por um administrador ou gerente." };
+  }
   if (source === "groups" || source === "group_members") {
-    const groups = await resolveGroupNames(ctx, organizationId, toolArgs.groupNames);
+    const groups = await resolveGroupNames(ctx, organizationId, toolArgs.groupNames, scope.memberScope);
     if ("error" in groups) return groups;
-    const memberFilters = await resolveMemberFilters(ctx, organizationId, toolArgs.memberFilters);
+    const memberFilters = await resolveMemberFilters(ctx, organizationId, toolArgs.memberFilters, scope.memberScope);
     if ("error" in memberFilters) return memberFilters;
     const preview = (await previewAudienceHandler(ctx, {
       organizationId,
@@ -1266,11 +1422,15 @@ export const internalRunCopilotWriteTool = internalMutation({
       return { error: "Argumentos inválidos (JSON malformado)" };
     }
 
+    // Carteira por responsável: escopo do membro, carregado uma vez (checado na proposta e de novo
+    // na confirmação, em `lib/copilotPendingActions.ts`).
+    const memberScope = await loadMemberScope(ctx, member);
     const raw = await runWriteTool(ctx, args.name, parsed, {
       organizationId: args.organizationId,
       member,
+      memberScope,
       threadId: args.threadId,
-      focusConversationId: args.focusConversationId,
+      focusConversationId: await scopedFocus(ctx, memberScope, args.focusConversationId),
       via: args.via,
       agentRunId: args.agentRunId,
       turnStartedAt: args.turnStartedAt,
@@ -1284,6 +1444,7 @@ export const internalRunCopilotWriteTool = internalMutation({
 type WriteToolCtx = {
   organizationId: Id<"organizations">;
   member: Doc<"teamMembers">;
+  memberScope: MemberScope;
   threadId?: Id<"copilotThreads">;
   focusConversationId?: Id<"conversations">;
   via?: "telegram_auto";
@@ -1299,7 +1460,7 @@ async function runWriteTool(
   scope: WriteToolCtx
 ): Promise<Record<string, unknown>> {
   const now = Date.now();
-  const { organizationId, member } = scope;
+  const { organizationId, member, memberScope } = scope;
 
   // Helper: audit com a marca "via copiloto" (ator humano, instrumento IA).
   const audit = async (entry: {
@@ -1330,6 +1491,8 @@ async function runWriteTool(
     if (typeof idRaw !== "string") return null;
     const campaign = await ctx.db.get(idRaw as Id<"campaigns">).catch(() => null);
     if (!campaign || campaign.organizationId !== organizationId) return null;
+    // Carteira por responsável: campanha de outro número responde como inexistente.
+    if (!ownsChannel(memberScope, campaign.channelConfigId)) return null;
     return campaign;
   };
 
@@ -1338,6 +1501,8 @@ async function runWriteTool(
     if (typeof leadIdRaw !== "string") return null;
     const lead = await ctx.db.get(leadIdRaw as Id<"leads">).catch(() => null);
     if (!lead || lead.organizationId !== organizationId) return null;
+    // Carteira por responsável: lead de outra carteira responde como inexistente.
+    if (!(await canSeeLeadDoc(ctx, memberScope, lead))) return null;
     return lead;
   };
 
@@ -1374,14 +1539,22 @@ async function runWriteTool(
         if (!contact || contact.organizationId !== organizationId) {
           return { error: "Contato não encontrado" };
         }
+        // Carteira por responsável: contato fora da carteira = o mesmo "não encontrado" (como `leads.createLead`).
+        if (!(await canSeeContactId(ctx, memberScope, contact._id))) return { error: "Contato não encontrado" };
         contactId = contact._id;
       }
 
+      // Carteira por responsável (mesma regra de `leads.createLead`): o lead do restrito nasce no
+      // primeiro número dele (sem dono, a IA segue atendendo); sem número, atribuído a ele.
+      const ownChannel = leadChannelForNewLead(memberScope);
+      const scopedOwner = !memberScope.all && !ownChannel.channelConfigId ? { assignedTo: member._id } : {};
       const org = await ctx.db.get(organizationId);
       const leadId = await ctx.db.insert("leads", {
         organizationId,
         title,
         contactId,
+        ...ownChannel,
+        ...scopedOwner,
         boardId: board._id,
         stageId: stage._id,
         value: typeof toolArgs.value === "number" ? toolArgs.value : 0,
@@ -1520,6 +1693,10 @@ async function runWriteTool(
         (m) => m.status === "active" && m.name.toLowerCase().includes(memberName.toLowerCase())
       );
       if (!target) return { error: `Membro "${memberName}" não encontrado` };
+      // Carteira por responsável (como `leads.assignLead`): o restrito só atribui a si mesmo.
+      if (!memberScope.all && target._id !== member._id) {
+        return { error: "Na carteira por responsável você só pode atribuir leads a você mesmo" };
+      }
       if (lead.assignedTo === target._id) {
         return { status: "ja_atribuido", leadId: lead._id, memberName: target.name };
       }
@@ -1589,6 +1766,8 @@ async function runWriteTool(
       const contactId = await ctx.db.insert("contacts", {
         organizationId,
         ...fields,
+        // Carteira por responsável (como `contacts.createContact`): o restrito é o criador, e o contato fica na carteira dele.
+        ...(memberScope.all ? {} : { createdByMemberId: member._id }),
         tags: [],
         searchText: buildSearchText(fields) || undefined,
         createdAt: now,
@@ -1798,12 +1977,17 @@ async function runWriteTool(
           : "manual";
 
       // Canal: pelo nome, ou o único WhatsApp ativo da org.
+      // Carteira por responsável: o restrito só monta rascunho num número dele e nunca por segmento
+      // (amostra de leads de toda a org; mesma recusa do `previewAudienceHandler`).
+      if (!memberScope.all && kind === "segment") {
+        return { error: "Com a Carteira por responsável ligada, campanha por segmento só pode ser criada por administradores e gerentes." };
+      }
       const channels = (
         await ctx.db
           .query("channelConfigs")
           .withIndex("by_organization", (q) => q.eq("organizationId", organizationId))
           .collect()
-      ).filter((c) => c.channel === "whatsapp" && c.status === "active");
+      ).filter((c) => c.channel === "whatsapp" && c.status === "active" && ownsChannel(memberScope, c._id));
       const channelName = typeof toolArgs.channelName === "string" ? toolArgs.channelName.trim() : "";
       const channel = channelName
         ? channels.find((c) => c.displayName.toLowerCase() === channelName.toLowerCase())
@@ -1827,11 +2011,17 @@ async function runWriteTool(
         if ("error" in resolved) return resolved;
         filters = resolved.filters;
       } else if (kind === "groups" || kind === "group_members") {
-        const resolved = await resolveGroupNames(ctx, organizationId, audienceIn.groupNames);
+        const resolved = await resolveGroupNames(ctx, organizationId, audienceIn.groupNames, memberScope);
         if ("error" in resolved) return resolved;
+        if (!memberScope.all) {
+          for (const id of resolved.ids) {
+            const g = await ctx.db.get(id);
+            if (!g || !ownsChannel(memberScope, g.channelConfigId)) return { error: "Grupo não encontrado" };
+          }
+        }
         groupChatIds = resolved.ids;
         if (kind === "group_members") {
-          const mf = await resolveMemberFilters(ctx, organizationId, audienceIn.memberFilters);
+          const mf = await resolveMemberFilters(ctx, organizationId, audienceIn.memberFilters, memberScope);
           if ("error" in mf) return mf;
           memberFilters = mf.filters;
         }
@@ -1983,6 +2173,8 @@ async function runWriteTool(
     default:
       // Grupos de WhatsApp (F4) — executores em `lib/groupCopilotTools.ts`.
       if (isGroupWriteTool(name)) {
+        // Ainda sem carteira nos executores de grupo: o restrito recebe a recusa.
+        if (!memberScope.all) return { error: SCOPE_ADMIN_ONLY_TOOL };
         return await runGroupWriteTool(ctx, name, toolArgs, {
           organizationId,
           member,
@@ -1995,6 +2187,7 @@ async function runWriteTool(
         return await runAttendantCopilotWriteTool(ctx, name, toolArgs, {
           organizationId,
           member,
+          memberScope,
           threadId: scope.threadId,
           focusConversationId: scope.focusConversationId,
           pendingActionTtlMs: PENDING_ACTION_TTL_MS,
@@ -2016,6 +2209,7 @@ async function runWriteTool(
       }
       // Agenda v2 (E1) — SEMPRE em duas fases (`lib/schedCopilotOps.ts`): só monta a prévia e grava `pendingActions`.
       if (isSchedCopilotWriteTool(name)) {
+        if (schedBlockedByScope(memberScope, member)) return { error: SCOPE_ADMIN_ONLY_TOOL };
         return await runSchedCopilotWriteTool(ctx, name, toolArgs, {
           organizationId,
           member,

@@ -22,6 +22,8 @@ import { attendancePeriodStart, resolveEntitlements, usageCrossings } from "./en
 import { attendancesUsedInPeriod } from "./attendanceUsage";
 import { applySubscriptionChange } from "./entitlementsOps";
 import { formatBrl, monthKeyUtc } from "./aiSpend";
+import { appUrl } from "./appUrl";
+import { PREFERENCE_FLAG } from "./notificationPolicy";
 
 export type BillingNoticeType =
   | "plan_usage_warning"
@@ -31,6 +33,7 @@ export type BillingNoticeType =
   | "plan_read_only"
   | "plan_payment_overdue"
   | "plan_payment_received"
+  | "plan_charge_upcoming"
   | "plan_changed"
   | "plan_change_scheduled"
   | "plan_cancel_scheduled"
@@ -48,7 +51,7 @@ export type BillingNoticeData = {
   daysLeft?: number;
   endsAt?: string;
   /** `plan_read_only`: por que a conta entrou em so leitura (`endsAt` = fim do teste, opcional). */
-  reason?: "trial_ended" | "manual";
+  reason?: "trial_ended" | "manual" | "card_refused" | "card_pending";
   /** `plan_payment_overdue`: vencimento da fatura em atraso (texto ja formatado). */
   dueDate?: string;
   /** Ciclo de vida: nome do plano, valor ("R$ 497,00") e datas (textos ja formatados). */
@@ -57,6 +60,13 @@ export type BillingNoticeData = {
   effectiveAt?: string;
   /** `plan_refunded`: estorno de cobrança duplicada (troca de plano), não reembolso da conta. */
   duplicate?: boolean;
+  /** Forma de cobrança (`plan_charge_upcoming`/`plan_payment_received`); ausente = fatura. */
+  paymentMethod?: "card" | "invoice";
+  /** `plan_payment_received`: próxima cobrança (valor e data já formatados). */
+  nextChargeBrl?: string;
+  nextChargeDate?: string;
+  /** `plan_payment_received`: 1º pagamento do cartão novo (troca de forma de pagamento/cartão, PR 3). */
+  cardSwitch?: boolean;
 };
 
 /** Humanos ativos que administram a org (`settings:manage`). Cap 25. */
@@ -96,13 +106,25 @@ function copyFor(type: BillingNoticeType, d: BillingNoticeData): NotificationCop
     case "plan_overage_cap_reached":
       return notificationCopy({ type, capBrl: formatBrl((d.capBrlCents ?? 0) / 100) });
     case "trial_ending":
-      return notificationCopy({ type, daysLeft: d.daysLeft ?? 1, endsAt: d.endsAt ?? "" });
+      return notificationCopy({ type, daysLeft: d.daysLeft ?? 1, endsAt: d.endsAt ?? "", ...(d.reason === "card_pending" ? { cardPending: true } : {}) });
     case "plan_read_only":
-      return notificationCopy({ type, reason: d.reason, endsAt: d.endsAt });
+      return notificationCopy({ type, reason: d.reason === "trial_ended" || d.reason === "manual" ? d.reason : undefined, endsAt: d.endsAt });
     case "plan_payment_overdue":
-      return notificationCopy({ type, dueDate: d.dueDate });
+      return notificationCopy({
+        type,
+        dueDate: d.dueDate,
+        ...(d.reason === "card_refused" ? { cardRefused: true, amountBrl: d.amountBrl, ...(d.endsAt ? { worksUntil: d.endsAt } : {}) } : {}),
+      });
     case "plan_payment_received":
-      return notificationCopy({ type, planLabel: d.planLabel, amountBrl: d.amountBrl });
+      return notificationCopy({ type, planLabel: d.planLabel, amountBrl: d.amountBrl, ...(d.cardSwitch ? { cardSwitch: true } : {}) });
+    case "plan_charge_upcoming":
+      return notificationCopy({
+        type,
+        planLabel: d.planLabel,
+        amountBrl: d.amountBrl,
+        dueDate: d.dueDate,
+        paymentMethod: d.paymentMethod,
+      });
     case "plan_changed":
       return notificationCopy({ type, planLabel: d.planLabel ?? "novo" });
     case "plan_change_scheduled":
@@ -145,13 +167,27 @@ export async function notifyBillingAdmins(
       coalesce: { key: args.dedupeKey },
     });
     notified += 1;
-    // E-mail pelas preferencias do membro (flag `planAlert`); mesmo padrao do aviso de gasto.
+    // E-mail pela classe do tipo (`planAlert` uso, `billingNotices` desativavel, `billingCritical`
+    // obrigatorio). Tipos de cobranca sao acionaveis: o sino sempre registra, entao `id` existe.
     if (id) {
       await ctx.scheduler.runAfter(0, internal.email.dispatchNotification, {
         organizationId: args.organizationId,
         recipientMemberId: admin._id,
-        eventType: "planAlert",
-        templateData: { orgName: org.name, title: copy.title, body: copy.body },
+        eventType: PREFERENCE_FLAG[args.type as NotificationType],
+        templateData: {
+          type: args.type,
+          orgName: org.name,
+          title: copy.title,
+          body: copy.body,
+          ctaUrl: `${appUrl()}/app/configuracoes?secao=billing`,
+          ...(args.data.amountBrl ? { amountBrl: args.data.amountBrl } : {}),
+          ...(args.data.dueDate ? { dueDate: args.data.dueDate } : {}),
+          ...(args.data.planLabel ? { planLabel: args.data.planLabel } : {}),
+          ...(args.data.paymentMethod ? { paymentMethod: args.data.paymentMethod } : {}),
+          ...(args.data.nextChargeBrl ? { nextChargeBrl: args.data.nextChargeBrl } : {}),
+          ...(args.data.nextChargeDate ? { nextChargeDate: args.data.nextChargeDate } : {}),
+          ...(args.data.reason ? { reason: args.data.reason } : {}),
+        },
       });
     }
   }

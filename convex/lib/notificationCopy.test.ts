@@ -182,6 +182,13 @@ const golden: Array<[CopyInput, { title: string; body?: string }]> = [
     },
   ],
   [
+    { type: "trial_ending", daysLeft: 1, endsAt: "20/12/2026", cardPending: true },
+    {
+      title: "Seu teste termina amanhã",
+      body: "A cobrança no cartão ainda não foi concluída. Seu teste termina em 20/12/2026; confira o cartão em Configurações › Uso e fatura.",
+    },
+  ],
+  [
     { type: "plan_read_only" },
     {
       title: "Conta em modo só leitura",
@@ -193,6 +200,20 @@ const golden: Array<[CopyInput, { title: string; body?: string }]> = [
     {
       title: "Pagamento em atraso",
       body: "A fatura com vencimento em 05/12/2026 não foi paga. A conta segue funcionando por alguns dias; regularize pelo link da fatura em Configurações › Uso e fatura.",
+    },
+  ],
+  [
+    { type: "plan_charge_upcoming", amountBrl: "R$ 497,00", dueDate: "05/12/2026", planLabel: "Profissional" },
+    {
+      title: "Cobrança a caminho",
+      body: "Sua assinatura renova em 05/12/2026: R$ 497,00 (plano Profissional). A fatura fica em Configurações › Uso e fatura.",
+    },
+  ],
+  [
+    { type: "plan_charge_upcoming", amountBrl: "R$ 497,00", dueDate: "05/12/2026", paymentMethod: "card" },
+    {
+      title: "Cobrança a caminho",
+      body: "Sua assinatura renova em 05/12/2026: R$ 497,00, no cartão cadastrado.",
     },
   ],
   [

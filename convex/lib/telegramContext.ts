@@ -7,6 +7,8 @@ import { QueryCtx } from "../_generated/server";
 import { isOffBusiness } from "./contactRelation";
 import { Doc, Id } from "../_generated/dataModel";
 import { getLeadRef } from "./leadRef";
+import type { MemberScope } from "./memberScope";
+import { canSeeLeadDoc } from "./memberScopeDb";
 import { safeTimezone } from "./promptDateTime";
 import { historyStamp } from "./historyStamp";
 import { normalizeCampaignPhone } from "./phone";
@@ -88,6 +90,11 @@ export async function loadCardContext(
     taskId?: Id<"tasks">;
     /** The chat the card goes to (multi-org header); inferred from `notification.memberId` when absent. */
     chatId?: number;
+    /**
+     * Carteira por responsável: escopo de quem recebe o cartão. Restrito + lead que só vem da TAREFA
+     * (conversa/repasse já foram autorizados por quem chama) fora da carteira = cartão sem o lead.
+     */
+    memberScope?: MemberScope;
   },
 ): Promise<CardContext | null> {
   const org = await db.get(args.organizationId);
@@ -185,7 +192,10 @@ export async function loadCardContext(
   }
 
   const lead = await getLeadRef(db, validConversation?.leadId ?? validHandoff?.leadId ?? validTask?.leadId);
-  if (lead && lead.organizationId === orgId) {
+  const leadFromTaskOnly = !validConversation?.leadId && !validHandoff?.leadId;
+  const leadHidden =
+    !!lead && leadFromTaskOnly && !!args.memberScope && !args.memberScope.all && !(await canSeeLeadDoc({ db }, args.memberScope, lead));
+  if (lead && lead.organizationId === orgId && !leadHidden) {
     const contact = lead.contactId ? await db.get(lead.contactId) : null;
     // E.164 through the phone port (org default country); no button when it does not normalize.
     const raw = contact?.whatsappNumber ?? contact?.phone ?? "";

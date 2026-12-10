@@ -10,6 +10,8 @@
  *  - `deleteContactAvatarArtifacts`: exclusão do contato (LGPD) pelas portas de
  *    `files` e `fileRefs`.
  *  - `manualAvatarFields`: `avatarUrl` quando a foto manual (`photoFileId`) muda.
+ *  - `assertPhotoFileInScope`: carteira por responsável: o membro restrito só usa como foto um
+ *    arquivo dele (ou anexo de conversa da carteira dele); os demais, sem leitura a mais.
  *
  * `contacts` só é escrito quando o valor exibido muda (`whatsappAvatarContactPatch`).
  */
@@ -21,6 +23,7 @@ import { phoneLookupCandidates } from "./phone";
 import { isSessionLostState } from "./channelHealthSignals";
 import { deleteBlobIfUnreferenced } from "./fileRefs";
 import { deleteFileRow } from "./storageUsage";
+import { assertAttachmentsInScope } from "./memberScopeDb";
 import {
   AVATAR_CONFIG_SKIP_BACKOFF_MS,
   AVATAR_NON_BRIDGE_BACKOFF_MS,
@@ -296,6 +299,21 @@ export async function removeWhatsappAvatarNow(
   if (!row || row.organizationId !== organizationId || contact.organizationId !== organizationId) return "none";
   await removeWhatsappAvatar(ctx, row, contact, { status: "none", checkedAt: now, nextCheckAt });
   return "removed";
+}
+
+/**
+ * Foto manual (contato ou membro): para o membro RESTRITO o arquivo tem de ser dele ou anexo de
+ * uma conversa da carteira dele (`assertAttachmentsInScope`); senão a URL assinada do arquivo de
+ * um colega viraria `avatarUrl`. Lança o erro de anexo inválido. Quem vê tudo/módulo desligado:
+ * só o `loadMemberScope` que a porta já faz (sem leitura a mais).
+ */
+export async function assertPhotoFileInScope(
+  ctx: Pick<MutationCtx, "db">,
+  member: Pick<Doc<"teamMembers">, "_id" | "organizationId" | "role" | "type">,
+  fileId: Id<"files"> | undefined | null
+): Promise<void> {
+  if (!fileId) return;
+  await assertAttachmentsInScope(ctx, member, [fileId]);
 }
 
 /**

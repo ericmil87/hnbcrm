@@ -967,6 +967,10 @@ describe("sugestão de 1 toque", () => {
     expect(booked.ok).toBe(true);
     const out = await as(s.editor).mutation(api.schedulingInterpret.answerSuggestion, { organizationId: s.organizationId, interpretationId: row._id, accept: true });
     expect(out.appointmentId).toBe(booked.appointmentId);
+    // A escolha fica na linha da cadeia; a entrega (10 s depois) decide.
+    const pendingRows = await t.run((ctx) => ctx.db.query("schedCustomerNotices").withIndex("by_appointment", (q) => q.eq("appointmentId", booked.appointmentId!)).collect());
+    expect(pendingRows[0]).toMatchObject({ status: "pending", choice: "already_told_in_chat" });
+    await t.mutation(internal.schedulingCustomerNotices.internalDeliver, { noticeId: pendingRows[0]._id, version: pendingRows[0].version });
     const notices = await t.run((ctx) => ctx.db.query("schedCustomerNotices").withIndex("by_appointment", (q) => q.eq("appointmentId", booked.appointmentId!)).collect());
     expect(notices).toHaveLength(1);
     expect(notices[0]).toMatchObject({ event: "approved", status: "skipped", reason: "already_told_in_chat" });
@@ -1064,6 +1068,10 @@ describe("sugestão de 1 toque", () => {
     await t.run((ctx) => ctx.db.patch(row._id, { appointmentId: undefined }));
     await as(s.admin).mutation(api.schedulingInterpret.answerSuggestion, { organizationId: s.organizationId, interpretationId: row._id, accept: true, edits: { appointmentId: appointmentIds[0] } });
     expect((await t.run((ctx) => ctx.db.get(row._id)))!.outcome).toBe("accepted");
+    // A escolha fica na linha da cadeia; a entrega (10 s depois) decide.
+    const pendingRows = await t.run((ctx) => ctx.db.query("schedCustomerNotices").withIndex("by_appointment", (q) => q.eq("appointmentId", appointmentIds[0])).collect());
+    expect(pendingRows[0]).toMatchObject({ status: "pending", choice: "already_told_in_chat" });
+    await t.mutation(internal.schedulingCustomerNotices.internalDeliver, { noticeId: pendingRows[0]._id, version: pendingRows[0].version });
     const notices = await t.run((ctx) => ctx.db.query("schedCustomerNotices").withIndex("by_appointment", (q) => q.eq("appointmentId", appointmentIds[0])).collect());
     expect(notices).toHaveLength(1);
     expect(notices[0]).toMatchObject({ event: "cancelled", status: "skipped", reason: "already_told_in_chat" });

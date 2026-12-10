@@ -5,7 +5,6 @@ import { permissionsValidator } from "./schema";
 import type { Permissions } from "./lib/permissions";
 import {
   EVENT_NOT_FOUND,
-  appActor,
   cancelEventCore,
   completeEventCore,
   createEventCore,
@@ -16,8 +15,10 @@ import {
   listTaskItemsCore,
   rescheduleEventCore,
   restActor,
+  scopedAppActor,
   updateEventCore,
 } from "./lib/calendarCore";
+import { canSeeContactId, canSeeLeadId } from "./lib/memberScopeDb";
 import {
   EVENTS_REST_DEFAULT_LIMIT,
   EVENTS_REST_MAX_LIMIT,
@@ -64,7 +65,8 @@ async function getEventsHandler(ctx: any, args: any) {
   // Quem não pode ver nada recebe vazio (o Painel monta esta query em toda abertura:
   // lançar derrubaria a tela inicial). Não-membro continua sendo erro de auth.
   const member = await requireAuth(ctx, args.organizationId);
-  const actor = appActor(member);
+  // Carteira por responsável: o ator do app leva o escopo (restrito = só o caminho "próprio" + carteira).
+  const actor = await scopedAppActor(ctx, member);
   if (!canViewAnyEvent(actor.permissions)) return { items: [], truncated: false };
   const { events, truncated, hasMore } = await listEventsCore(ctx, actor, {
     startDate: args.startDate,
@@ -120,7 +122,7 @@ export const getEvent = query({
     if (!event) return null;
     // Deep link de outra org vira "não encontrado", não erro.
     if (!(await isActiveMemberOf(ctx, event.organizationId))) return null;
-    const actor = appActor(await requireAuth(ctx, event.organizationId));
+    const actor = await scopedAppActor(ctx, await requireAuth(ctx, event.organizationId));
     if (!canViewAnyEvent(actor.permissions)) return null;
     return await getEventCore(ctx, actor, event);
   },
@@ -134,8 +136,10 @@ export const getEventsByLead = query({
     const lead = await ctx.db.get(args.leadId);
     if (!lead) return [];
     if (!(await isActiveMemberOf(ctx, lead.organizationId))) return [];
-    const actor = appActor(await requireAuth(ctx, lead.organizationId));
+    const actor = await scopedAppActor(ctx, await requireAuth(ctx, lead.organizationId));
     if (!canViewAnyEvent(actor.permissions)) return [];
+    // Carteira: lead fora da carteira = vazio.
+    if (actor.scope && !(await canSeeLeadId(ctx, actor.scope, args.leadId))) return [];
 
     const events = await ctx.db
       .query("calendarEvents")
@@ -154,8 +158,9 @@ export const getEventsByContact = query({
     const contact = await ctx.db.get(args.contactId);
     if (!contact) return [];
     if (!(await isActiveMemberOf(ctx, contact.organizationId))) return [];
-    const actor = appActor(await requireAuth(ctx, contact.organizationId));
+    const actor = await scopedAppActor(ctx, await requireAuth(ctx, contact.organizationId));
     if (!canViewAnyEvent(actor.permissions)) return [];
+    if (actor.scope && !(await canSeeContactId(ctx, actor.scope, args.contactId))) return [];
 
     const events = await ctx.db
       .query("calendarEvents")
@@ -221,7 +226,7 @@ export const createEvent = mutation({
   returns: v.id("calendarEvents"),
   handler: async (ctx, { organizationId, ...input }) => {
     const member = await requirePermission(ctx, organizationId, "agenda", "edit");
-    return await createEventCore(ctx, appActor(member), input);
+    return await createEventCore(ctx, await scopedAppActor(ctx, member), input);
   },
 });
 
@@ -231,7 +236,7 @@ export const updateEvent = mutation({
   returns: v.null(),
   handler: async (ctx, { eventId, ...input }) => {
     const member = await requirePermission(ctx, await eventOrg(ctx, eventId), "agenda", "edit");
-    await updateEventCore(ctx, appActor(member), eventId, input);
+    await updateEventCore(ctx, await scopedAppActor(ctx, member), eventId, input);
     return null;
   },
 });
@@ -246,7 +251,7 @@ export const rescheduleEvent = mutation({
   returns: v.null(),
   handler: async (ctx, args) => {
     const member = await requirePermission(ctx, await eventOrg(ctx, args.eventId), "agenda", "edit");
-    await rescheduleEventCore(ctx, appActor(member), args.eventId, args.newStartTime, args.newEndTime);
+    await rescheduleEventCore(ctx, await scopedAppActor(ctx, member), args.eventId, args.newStartTime, args.newEndTime);
     return null;
   },
 });
@@ -257,7 +262,7 @@ export const completeEvent = mutation({
   returns: v.null(),
   handler: async (ctx, args) => {
     const member = await requirePermission(ctx, await eventOrg(ctx, args.eventId), "agenda", "edit");
-    await completeEventCore(ctx, appActor(member), args.eventId);
+    await completeEventCore(ctx, await scopedAppActor(ctx, member), args.eventId);
     return null;
   },
 });
@@ -268,7 +273,7 @@ export const cancelEvent = mutation({
   returns: v.null(),
   handler: async (ctx, args) => {
     const member = await requirePermission(ctx, await eventOrg(ctx, args.eventId), "agenda", "edit");
-    await cancelEventCore(ctx, appActor(member), args.eventId);
+    await cancelEventCore(ctx, await scopedAppActor(ctx, member), args.eventId);
     return null;
   },
 });
@@ -279,7 +284,7 @@ export const deleteEvent = mutation({
   returns: v.null(),
   handler: async (ctx, args) => {
     const member = await requirePermission(ctx, await eventOrg(ctx, args.eventId), "agenda", "edit");
-    await deleteEventCore(ctx, appActor(member), args.eventId);
+    await deleteEventCore(ctx, await scopedAppActor(ctx, member), args.eventId);
     return null;
   },
 });

@@ -19,6 +19,7 @@
 //     said). Internal notes, messages deleted by the customer and bridge
 //     history imports are never auto-transcribed.
 
+import { canAccessMessage } from "./lib/memberScopeDb";
 import { v } from "convex/values";
 import { isOffBusiness } from "./lib/contactRelation";
 import { withMessageSearchPatch } from "./lib/messageSearch";
@@ -488,13 +489,15 @@ export const internalGetAudioMessageForMember = internalQuery({
   },
   returns: audioMessageResultValidator,
   handler: async (ctx, args) => {
-    await requirePermission(ctx, args.organizationId, "inbox", "view_own");
+    const member = await requirePermission(ctx, args.organizationId, "inbox", "view_own");
 
     const message = await ctx.db.get(args.messageId);
     if (!message) throw new Error("Mensagem não encontrada");
     if (message.organizationId !== args.organizationId) {
       throw new Error("Mensagem não pertence a esta organização");
     }
+    // Carteira: sem acesso à conversa = mesma resposta de mensagem inexistente.
+    if (!(await canAccessMessage(ctx, member, message))) throw new Error("Mensagem não encontrada");
     if (message.contentType !== "audio") {
       throw new Error("Mensagem não é uma nota de voz");
     }

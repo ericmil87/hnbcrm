@@ -5,7 +5,9 @@ import {
   CUSTOMER_NOTICE_REASON_LABEL,
   CUSTOMER_NOTICE_SKIP_REASONS,
   customerNoticeDedupeKey,
-  mergeWithPendingNotice,
+  knownBeforeAct,
+  noticeStatusOf,
+  reconcileCustomerNotice,
   resolveCustomerNotices,
 } from "./schedCustomerNotice";
 
@@ -121,21 +123,30 @@ describe("interruptor e idempotência", () => {
   });
 });
 
-describe("dois atos antes do envio (mergeWithPendingNotice)", () => {
-  const resched = { event: "rescheduled" as const, proposal: false, fromPending: false, previousStartTime: 1 };
+describe("dois atos antes do envio (reconcileCustomerNotice: o que o cliente conhece x o estado atual)", () => {
+  const booked = (startTime: number) => ({ status: "booked" as const, startTime });
+  const pending = (startTime: number) => ({ status: "pending" as const, startTime });
+  const cancelled = (startTime: number) => ({ status: "cancelled" as const, startTime });
   it("T0→T1→T2: herda T0; T0→T1→T0: nada; remarcar e cancelar: cita T0", () => {
-    const pending = { event: "rescheduled" as const, startTime: 1, previousStartTime: 0 };
-    expect(mergeWithPendingNotice({ classification: resched, startTime: 2 }, pending)).toMatchObject({ kind: "merged", classification: { previousStartTime: 0 } });
-    expect(mergeWithPendingNotice({ classification: resched, startTime: 0 }, pending)).toEqual({ kind: "reverted" });
-    expect(mergeWithPendingNotice({ classification: { event: "cancelled", proposal: false, fromPending: false }, startTime: 1 }, pending)).toMatchObject({
-      kind: "merged", classification: { event: "cancelled" }, knownStartTime: 0,
-    });
+    expect(reconcileCustomerNotice(booked(0), booked(2))).toEqual({ event: "rescheduled", startTime: 2, previousStartTime: 0, fromPending: false });
+    expect(reconcileCustomerNotice(booked(0), booked(0))).toBeNull();
+    expect(reconcileCustomerNotice(booked(0), cancelled(1))).toEqual({ event: "cancelled", startTime: 0, fromPending: false });
   });
-  it("aprovar e logo cancelar = recusa; aprovar e logo remarcar = confirmado em outro horário; proposta fica como está", () => {
-    const approved = { event: "approved" as const, startTime: 5 };
-    expect(mergeWithPendingNotice({ classification: { event: "cancelled", proposal: false, fromPending: false }, startTime: 5 }, approved)).toMatchObject({ classification: { event: "declined" }, knownStartTime: 5 });
-    expect(mergeWithPendingNotice({ classification: resched, startTime: 7 }, approved)).toMatchObject({ classification: { event: "rescheduled", fromPending: true, previousStartTime: 5 } });
-    expect(mergeWithPendingNotice({ classification: resched, startTime: 7 }, { ...approved, proposal: true })).toBeNull();
-    expect(mergeWithPendingNotice({ classification: resched, startTime: 7 }, { event: "cancelled", startTime: 5 })).toBeNull();
+  it("aprovar e logo cancelar = recusa; aprovar e logo remarcar = confirmado em outro horário; aprovar = aprovado", () => {
+    expect(reconcileCustomerNotice(pending(5), cancelled(5))).toMatchObject({ event: "declined", startTime: 5 });
+    expect(reconcileCustomerNotice(pending(5), booked(7))).toEqual({ event: "rescheduled", startTime: 7, previousStartTime: 5, fromPending: true });
+    expect(reconcileCustomerNotice(pending(5), booked(5))).toEqual({ event: "approved", startTime: 5, fromPending: false });
+    expect(reconcileCustomerNotice(pending(5), pending(5))).toBeNull();
+  });
+  it("cancelado conhecido: continua cancelado = nada; reativado no MESMO horário (só por desfazer depois do aviso) = nada; noutro horário = remarcação", () => {
+    expect(reconcileCustomerNotice(cancelled(5), cancelled(5))).toBeNull();
+    expect(reconcileCustomerNotice(cancelled(5), booked(5))).toBeNull();
+    expect(reconcileCustomerNotice(cancelled(5), booked(9))).toMatchObject({ event: "rescheduled", previousStartTime: 5, startTime: 9 });
+  });
+  it("estado anterior ao ato (sem aviso anterior para herdar) e status do agendamento", () => {
+    expect(knownBeforeAct({ event: "rescheduled", proposal: false, fromPending: true, previousStartTime: 3 }, 9)).toEqual(pending(3));
+    expect(knownBeforeAct({ event: "cancelled", proposal: false, fromPending: false }, 9)).toEqual(booked(9));
+    expect(knownBeforeAct({ event: "approved", proposal: false, fromPending: false }, 9)).toEqual(pending(9));
+    expect([noticeStatusOf("confirmed"), noticeStatusOf("pending_approval"), noticeStatusOf("rescheduled"), noticeStatusOf("completed")]).toEqual(["booked", "pending", null, null]);
   });
 });

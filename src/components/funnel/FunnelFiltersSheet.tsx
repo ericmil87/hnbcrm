@@ -1,5 +1,6 @@
 import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
+import { MEMBER_SCOPE_COPY } from "@/lib/memberScopeUi";
 import { Select, type SelectOption } from "@/components/ui/Select";
 import {
   PRIORITY_FILTER_OPTIONS,
@@ -13,6 +14,8 @@ export interface FunnelFiltersSheetProps {
   filters: FunnelFilters;
   onFiltersChange: (changes: Partial<FunnelFilters>) => void;
   ownerOptions: SelectOption[];
+  /** `null` = Carteira por responsável desligada ou viewer restrito: o campo não aparece. */
+  numberOptions?: SelectOption[] | null;
   /** `null` = módulo de unidades desligado ou sem unidades: o campo não aparece. */
   unitOptions: SelectOption[] | null;
   /** Filtros da folha ativos agora (habilita o "Limpar filtros"). */
@@ -30,6 +33,7 @@ export function FunnelFiltersSheet({
   filters,
   onFiltersChange,
   ownerOptions,
+  numberOptions = null,
   unitOptions,
   activeCount,
   onClear,
@@ -55,6 +59,14 @@ export function FunnelFiltersSheet({
           onValueChange={(owner) => onFiltersChange({ owner })}
           options={ownerOptions}
         />
+        {numberOptions && (
+          <Select
+            label={MEMBER_SCOPE_COPY.funnelNumberLabel}
+            value={filters.numero}
+            onValueChange={(numero) => onFiltersChange({ numero })}
+            options={numberOptions}
+          />
+        )}
         {unitOptions && (
           <Select
             label="Unidade"

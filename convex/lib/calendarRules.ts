@@ -205,6 +205,16 @@ export function canViewEvent(perms: Permissions, memberId: string, event: EventO
   return canViewAllEvents(perms) || isEventParticipant(memberId, event);
 }
 
+/**
+ * Carteira por responsável (membro RESTRITO): nunca o ramo "vê todos", qualquer que seja o nível de
+ * `agenda` (o papel `agent` tem `edit`, que hoje vê a org inteira). Só o caminho "próprio" (criador,
+ * responsável, participante); o evento de um lead/contato da carteira entra pela porta
+ * (`calendarCore`, que lê o lead/contato).
+ */
+export function canViewOwnEvent(perms: Permissions, memberId: string, event: EventOwnership): boolean {
+  return hasPermission(perms, "agenda", "view_own") && isEventParticipant(memberId, event);
+}
+
 /** Criar exige `edit` (o nível da recepção). */
 export function canCreateEvent(perms: Permissions): boolean {
   return hasPermission(perms, "agenda", "edit");

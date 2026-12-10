@@ -7,6 +7,148 @@ import { shouldDeliver } from "./notificationPolicy";
 import { loadMemberPrefs } from "./notificationPrefs";
 import { dispatchNotificationChannels, type EmailFallback } from "./notificationChannels";
 import { carriedRenotifyState, nextRenotifyState } from "./webPush";
+import { ownsChannel, type MemberScope } from "./memberScope";
+import { canSeeConversationId, canSeeLeadId, canSeeTaskDoc, loadMemberScope } from "./memberScopeDb";
+import { canSeeGroupDoc, groupPostVisible } from "./groupAuth";
+import { appointmentVisibility, personResourceIdsOf } from "./schedRead";
+
+type ReadDb = { db: QueryCtx["db"] };
+
+/**
+ * Carteira por responsável — repasse visível ao membro RESTRITO: dirigido a ele, ou lead visível,
+ * ou conversa visível. MESMA regra de `handoffs.canSeeHandoff` (tela de repasses), replicada aqui
+ * para o sino, o Telegram e o Copiloto (que não importam `handoffs.ts` para decidir escopo).
+ */
+export async function canSeeHandoffDoc(
+  ctx: ReadDb,
+  scope: MemberScope,
+  handoff: Pick<Doc<"handoffs">, "toMemberId" | "leadId" | "conversationId">
+): Promise<boolean> {
+  if (scope.all) return true;
+  if (handoff.toMemberId !== undefined && handoff.toMemberId === scope.memberId) return true;
+  if (handoff.leadId && (await canSeeLeadId(ctx, scope, handoff.leadId))) return true;
+  return !!handoff.conversationId && (await canSeeConversationId(ctx, scope, handoff.conversationId));
+}
+
+export type NotificationSubject = Pick<
+  Doc<"notifications">,
+  | "organizationId"
+  | "conversationId"
+  | "handoffId"
+  | "taskId"
+  | "groupChatId"
+  | "groupPostId"
+  | "channelConfigId"
+  | "metaConnectionId"
+  | "campaignId"
+  | "data"
+>;
+
+/**
+ * O assunto de um aviso está na carteira do destinatário? Quem vê tudo: `true` sem leitura.
+ * Restrito: TODOS os assuntos presentes precisam ser visíveis (fail-closed); repasse e sala de grupo
+ * têm regra própria, mais larga que a da conversa que carregam (repasse dirigido a ele, sala do número
+ * dele), e por isso substituem a checagem da conversa. Aviso sem nenhum assunto (cobrança, gasto de IA,
+ * resumo da agenda) passa. Assunto apagado = não vê.
+ *
+ * `memo`: cache por leitura (lista do sino) — a mesma conversa/lead não é relida a cada linha.
+ */
+export function notificationVisibility(
+  ctx: ReadDb,
+  scope: MemberScope,
+  member: Pick<Doc<"teamMembers">, "_id" | "organizationId" | "role" | "type">
+): (n: NotificationSubject) => Promise<boolean> {
+  if (scope.all) return async () => true;
+  const cache = new Map<string, Promise<boolean>>();
+  const memo = (key: string, load: () => Promise<boolean>) => {
+    let hit = cache.get(key);
+    if (!hit) {
+      hit = load();
+      cache.set(key, hit);
+    }
+    return hit;
+  };
+  let ownResources: Promise<Set<Id<"schedResources">>> | null = null;
+  const orgId = member.organizationId;
+  return async (n) => {
+    if (n.organizationId !== orgId) return false;
+    if (n.handoffId) {
+      const handoffId = n.handoffId;
+      const ok = await memo(`h:${handoffId}`, async () => {
+        const h = await ctx.db.get(handoffId);
+        return !!h && h.organizationId === orgId && (await canSeeHandoffDoc(ctx, scope, h));
+      });
+      if (!ok) return false;
+    } else if (n.groupChatId) {
+      const groupChatId = n.groupChatId;
+      const ok = await memo(`g:${groupChatId}`, async () => {
+        const g = await ctx.db.get(groupChatId);
+        return !!g && g.organizationId === orgId && (await canSeeGroupDoc(ctx as QueryCtx, scope, g));
+      });
+      if (!ok) return false;
+    } else if (n.conversationId) {
+      const conversationId = n.conversationId;
+      if (!(await memo(`c:${conversationId}`, () => canSeeConversationId(ctx, scope, conversationId)))) return false;
+    }
+    if (n.taskId) {
+      const taskId = n.taskId;
+      const ok = await memo(`t:${taskId}`, async () => {
+        const t = await ctx.db.get(taskId);
+        return !!t && t.organizationId === orgId && (await canSeeTaskDoc(ctx, scope, t));
+      });
+      if (!ok) return false;
+    }
+    if (n.groupPostId) {
+      const groupPostId = n.groupPostId;
+      const ok = await memo(`p:${groupPostId}`, async () => {
+        const p = await ctx.db.get(groupPostId);
+        return !!p && p.organizationId === orgId && groupPostVisible(scope, p);
+      });
+      if (!ok) return false;
+    }
+    if (n.channelConfigId && !ownsChannel(scope, n.channelConfigId)) return false;
+    if (n.metaConnectionId) {
+      const metaConnectionId = n.metaConnectionId;
+      const ok = await memo(`m:${metaConnectionId}`, async () => {
+        const configs = await ctx.db
+          .query("channelConfigs")
+          .withIndex("by_meta_connection", (q) => q.eq("metaConnectionId", metaConnectionId))
+          .take(10);
+        return configs.some((c) => c.organizationId === orgId && ownsChannel(scope, c._id));
+      });
+      if (!ok) return false;
+    }
+    if (n.campaignId) {
+      const campaignId = n.campaignId;
+      const ok = await memo(`k:${campaignId}`, async () => {
+        const campaign = await ctx.db.get(campaignId);
+        return !!campaign && campaign.organizationId === orgId && ownsChannel(scope, campaign.channelConfigId);
+      });
+      if (!ok) return false;
+    }
+    // Ponteiros em `data` (clique do sino): lead atribuído, agendamento.
+    const rawLead = n.data?.leadId;
+    if (typeof rawLead === "string") {
+      const leadId = ctx.db.normalizeId("leads", rawLead);
+      if (!leadId || !(await memo(`l:${leadId}`, () => canSeeLeadId(ctx, scope, leadId)))) return false;
+    }
+    const rawAppointment = n.data?.appointmentId;
+    if (typeof rawAppointment === "string") {
+      const appointmentId = ctx.db.normalizeId("schedAppointments", rawAppointment);
+      const ok =
+        !!appointmentId &&
+        (await memo(`a:${appointmentId}`, async () => {
+          const a = await ctx.db.get(appointmentId);
+          if (!a) return false;
+          ownResources ??= personResourceIdsOf(ctx, member._id);
+          const visible = appointmentVisibility(ctx, { seesAll: false, member: member as Doc<"teamMembers">, scope }, await ownResources);
+          return await visible(a);
+        }));
+      if (!ok) return false;
+    }
+    return true;
+  };
+}
 
 export type NotificationType =
   | "task_assigned"
@@ -38,6 +180,7 @@ export type NotificationType =
   | "plan_read_only"
   | "plan_payment_overdue"
   | "plan_payment_received"
+  | "plan_charge_upcoming"
   | "plan_changed"
   | "plan_change_scheduled"
   | "plan_cancel_scheduled"
@@ -205,6 +348,8 @@ export async function createNotification(
     bellOnly?: boolean;
     /** E1: e-mail de reserva (+10/+30 min, só se ainda não lido). Ignorado num patch. */
     email?: EmailFallback;
+    /** Doc da org quando o chamador já o leu (escopo da carteira sem releitura). */
+    org?: Pick<Doc<"organizations">, "settings"> | null;
   }
 ): Promise<Id<"notifications"> | null> {
   if (args.actorId && args.actorId === args.memberId) return null;
@@ -213,6 +358,15 @@ export async function createNotification(
   if (member.organizationId !== args.organizationId) return null;
   // B1: removido da org ou pendente de convite (sem conta) não recebe nem acumula.
   if (isMembershipRevoked(member) || !member.userId) return null;
+  // Carteira por responsável: o assunto (conversa, repasse, tarefa, sala, número, campanha, lead,
+  // agendamento) fora da carteira do destinatário = nada é gravado nem enviado (sino, Telegram,
+  // push, e-mail de reserva), como uma preferência desligada. Quem vê tudo não lê nada a mais.
+  // O agrupamento abaixo só reaproveita um aviso da MESMA chave (mesmo assunto): a checagem vale para ele.
+  const scope = await loadMemberScope(ctx, member, args.org);
+  if (!scope.all) {
+    const visible = notificationVisibility(ctx, scope, member);
+    if (!(await visible({ ...args, data: args.data }))) return null;
+  }
 
   const prefs = await loadMemberPrefs(ctx, args.organizationId, args.memberId);
   const now = Date.now();

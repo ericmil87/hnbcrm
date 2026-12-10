@@ -197,7 +197,7 @@ describe("staff avisa; IA, cliente, sistema e marcação nova não", () => {
     expect(await noticeMessages(s)).toHaveLength(0);
   });
 
-  test("desfazer a remarcação logo depois: o aviso pendente vira 'superseded' e nada sai", async () => {
+  test("desfazer a remarcação logo depois: o aviso pendente não sai (estado de volta ao conhecido)", async () => {
     const s = await setup();
     const id = await book(s);
     const r = await admin(s).mutation(api.schedulingMutations.rescheduleAppointment, { organizationId: s.orgId, appointmentId: id, startTime: at(14) });
@@ -206,7 +206,7 @@ describe("staff avisa; IA, cliente, sistema e marcação nova não", () => {
     expect(await noticeMessages(s)).toHaveLength(0);
     const rows = await rowsOf(s);
     expect(rows).toHaveLength(1); // o desfazer em si não enfileira aviso
-    expect(rows[0]).toMatchObject({ status: "skipped", reason: "superseded" });
+    expect(rows[0]).toMatchObject({ status: "skipped", reason: "reverted_to_known_time" });
   });
 });
 
@@ -358,8 +358,10 @@ describe("grupo, idempotência e falha", () => {
     const s = await setup();
     await admin(s).mutation(api.schedulingMutations.cancelAppointment, { organizationId: s.orgId, appointmentId: await book(s) });
     const [row] = await rowsOf(s);
-    expect(await t.mutation(internal.schedulingCustomerNotices.internalDeliver, { noticeId: row._id })).toBe("sent");
-    expect(await t.mutation(internal.schedulingCustomerNotices.internalDeliver, { noticeId: row._id })).toBe("noop");
+    // Entrega com carimbo velho (um ato posterior reagendou) = no-op; a do carimbo atual envia uma vez.
+    expect(await t.mutation(internal.schedulingCustomerNotices.internalDeliver, { noticeId: row._id, version: (row.version ?? 0) - 1 })).toBe("noop");
+    expect(await t.mutation(internal.schedulingCustomerNotices.internalDeliver, { noticeId: row._id, version: row.version })).toBe("sent");
+    expect(await t.mutation(internal.schedulingCustomerNotices.internalDeliver, { noticeId: row._id, version: row.version })).toBe("noop");
     await drain();
     expect(await noticeMessages(s)).toHaveLength(1);
   });
@@ -407,15 +409,20 @@ describe("grupo, idempotência e falha", () => {
     const s = await setup();
     const id = await bookPending(s);
     await t.run(async (ctx) => {
+      await ctx.db.patch(id, { status: "scheduled" });
       const a = (await ctx.db.get(id))!;
       const member = (await ctx.db.get(s.admin.memberId))!;
       await maybeQueueCustomerNotice(ctx, {
-        appointment: { ...a, status: "scheduled" }, action: "update", actor: { type: "human", member, via: "app" },
+        appointment: a, action: "update", actor: { type: "human", member, via: "app" },
         before: { status: "pending_approval" }, metadata: { statusChange: true }, now: 779,
       });
       expect(await suppressCustomerNoticesOfAct(ctx, { reason: "already_told_in_chat", now: 779 })).toBe(1);
     });
-    expect((await rowsOf(s)).find((r) => r.createdAt === 779)).toMatchObject({ status: "skipped", reason: "already_told_in_chat" });
+    // A escolha fica na linha; a entrega decide (e registra o que o cliente passou a conhecer).
+    expect((await rowsOf(s)).find((r) => r.createdAt === 779)).toMatchObject({ status: "pending", choice: "already_told_in_chat" });
+    await drain();
+    expect((await rowsOf(s)).find((r) => r.createdAt === 779)).toMatchObject({ status: "skipped", reason: "already_told_in_chat", toldStatus: "booked" });
+    expect(await noticeMessages(s)).toHaveLength(0);
   });
 
   test("'não avisar' só atinge o aviso que ESTA transação criou (nunca outro do mesmo relógio)", async () => {
@@ -599,7 +606,7 @@ describe("revisão: dois atos antes do envio, desfazer, canal e permissões", ()
     expect(msgs).toHaveLength(1);
     expect(msgs[0].content).toContain("de segunda-feira, 15/06, às 10:00 para segunda-feira, 15/06, às 15:00");
     const rows = await rowsOf(s);
-    expect(rows.map((r) => `${r.status}:${r.reason ?? ""}`).sort()).toEqual(["sent:", "skipped:superseded"]);
+    expect(rows.map((r) => `${r.status}:${r.reason ?? ""}`)).toEqual(["sent:"]); // uma linha por cadeia
   });
 
   test("remarcar T0 → T1 e logo cancelar: 'seu horário de T0 foi cancelado'", async () => {
@@ -622,7 +629,7 @@ describe("revisão: dois atos antes do envio, desfazer, canal e permissões", ()
     await reschedule(s, r1.appointmentId, at(10));
     await drain();
     expect(await noticeMessages(s)).toHaveLength(0);
-    expect((await rowsOf(s)).map((r) => r.reason)).toEqual(["reverted_to_known_time", "reverted_to_known_time"]);
+    expect((await rowsOf(s)).map((r) => r.reason)).toEqual(["reverted_to_known_time"]);
   });
 
   test("aprovar e logo cancelar: o cliente só conhecia o PEDIDO → recusa do pedido", async () => {
@@ -766,9 +773,10 @@ describe("re-revisão: desfazer o 2º ato devolve a palavra ao 1º aviso; grupo;
     const msgs = await noticeMessages(s);
     expect(msgs).toHaveLength(1);
     expect(msgs[0].content).toContain("de segunda-feira, 15/06, às 10:00 para segunda-feira, 15/06, às 14:00");
+    // Uma linha só para a cadeia, apontando para o agendamento vivo.
     const rows = await rowsOf(s);
-    expect(rows.find((r) => r.appointmentId === r1.appointmentId)).toMatchObject({ status: "sent", supersededBy: rows.find((r) => r.appointmentId === r2.appointmentId)?._id });
-    expect(rows.find((r) => r.appointmentId === r2.appointmentId)).toMatchObject({ status: "skipped", reason: "superseded" });
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ status: "sent", appointmentId: r1.appointmentId, event: "rescheduled", knownStartTime: at(10) });
   });
 
   test("T0 → T1, cancelar e desfazer o cancelamento: sai 'de T0 para T1'", async () => {
@@ -814,7 +822,7 @@ describe("re-revisão: desfazer o 2º ato devolve a palavra ao 1º aviso; grupo;
     const msgs = await noticeMessages(s);
     expect(msgs).toHaveLength(1);
     expect(msgs[0].content).toContain("de segunda-feira, 15/06, às 10:00 para segunda-feira, 15/06, às 14:00");
-    expect((await rowsOf(s)).map((r) => `${r.status}:${r.reason ?? ""}`).sort()).toEqual(["sent:", "skipped:superseded", "skipped:superseded"]);
+    expect((await rowsOf(s)).map((r) => `${r.status}:${r.reason ?? ""}`)).toEqual(["sent:"]);
   });
 
   test("cadeia de três sem desfazer: UMA mensagem 'de T0 para T3'", async () => {
@@ -851,7 +859,6 @@ describe("re-revisão: desfazer o 2º ato devolve a palavra ao 1º aviso; grupo;
     await drain();
     const rows = await rowsOf(s);
     const titularRow = rows.find((r) => r.appointmentId === r1.appointmentId);
-    expect(titularRow?.supersededBy).toBeUndefined();
     expect(titularRow?.status).toBe("sent");
     expect((await noticeMessages(s)).some((m) => m.content.includes("para segunda-feira, 15/06, às 14:00"))).toBe(true);
   });
@@ -869,6 +876,50 @@ describe("re-revisão: desfazer o 2º ato devolve a palavra ao 1º aviso; grupo;
     const state = await undoState(s, id);
     assertMatchesReturns(state, notices.getUndoNoticeState);
     expect(state?.customerAlreadyNotified).toMatchObject({ event: "cancelled", conversationId: s.conversationId });
+  });
+
+  test("X1: desfazer ENTRE as duas entregas (T0 → T1, T1 → T2, entrega do 1º, desfaz o 2º): sai 'de T0 para T1'", async () => {
+    const s = await setup();
+    const id = await book(s);
+    const r1 = await reschedule(s, id, at(14));
+    vi.setSystemTime(Date.now() + 8_000);
+    const r2 = await reschedule(s, r1.appointmentId, at(15));
+    // A entrega agendada pelo 1º ato vence aqui (carimbo velho = no-op).
+    vi.setSystemTime(Date.now() + 2_500);
+    await admin(s).mutation(api.schedulingMutations.undoBooking, { organizationId: s.orgId, appointmentIds: [r2.appointmentId] });
+    await drain();
+    const msgs = await noticeMessages(s);
+    expect(msgs).toHaveLength(1);
+    expect(msgs[0].content).toContain("de segunda-feira, 15/06, às 10:00 para segunda-feira, 15/06, às 14:00");
+  });
+
+  test("X2: cancelar, desfazer, cancelar de novo (na janela) = UMA mensagem; remarcar, cancelar, desfazer, cancelar = UMA citando T0", async () => {
+    const s = await setup();
+    const id = await book(s);
+    await admin(s).mutation(api.schedulingMutations.cancelAppointment, { organizationId: s.orgId, appointmentId: id });
+    later();
+    await admin(s).mutation(api.schedulingMutations.undoAppointmentStatus, { organizationId: s.orgId, appointmentId: id });
+    later();
+    await admin(s).mutation(api.schedulingMutations.cancelAppointment, { organizationId: s.orgId, appointmentId: id });
+    await drain();
+    expect((await noticeMessages(s)).map((m) => m.content)).toEqual([
+      "Olá! Seu horário de Corte de segunda-feira, 15/06, às 10:00 foi cancelado. Se quiser marcar outro horário, é só responder por aqui.",
+    ]);
+
+    // (Desfazer uma aprovação não existe no produto: "Não há o que desfazer".)
+    const s2 = await setup();
+    const id2 = await book(s2);
+    const r1 = await reschedule(s2, id2, at(14));
+    later();
+    await admin(s2).mutation(api.schedulingMutations.cancelAppointment, { organizationId: s2.orgId, appointmentId: r1.appointmentId });
+    later();
+    await admin(s2).mutation(api.schedulingMutations.undoAppointmentStatus, { organizationId: s2.orgId, appointmentId: r1.appointmentId });
+    later();
+    await admin(s2).mutation(api.schedulingMutations.cancelAppointment, { organizationId: s2.orgId, appointmentId: r1.appointmentId });
+    await drain();
+    expect((await noticeMessages(s2)).map((m) => m.content)).toEqual([
+      "Olá! Seu horário de Corte de segunda-feira, 15/06, às 10:00 foi cancelado. Se quiser marcar outro horário, é só responder por aqui.",
+    ]);
   });
 
   test("getUndoNoticeState: aviso enviado que continua verdade depois do desfazer não alerta", async () => {

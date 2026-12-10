@@ -153,7 +153,7 @@ export const SETTINGS_PANELS: ReadonlyArray<SettingsPanelDef> = [
     label: "Números conectados",
     description: "Números de WhatsApp: conectar, saúde e histórico",
     icon: Smartphone,
-    keywords: ["whatsapp", "número", "qr code", "código de conexão", "transcrição", "saúde", "histórico", "áudio", "conectar", "canal"],
+    keywords: ["whatsapp", "número", "qr code", "código de conexão", "transcrição", "saúde", "histórico", "áudio", "conectar", "canal", "carteira", "responsável", "responsáveis"],
     permission: view,
     Component: lazy(() => import("./channels/ChannelsPanel").then((m) => ({ default: m.ChannelsPanel }))),
   },

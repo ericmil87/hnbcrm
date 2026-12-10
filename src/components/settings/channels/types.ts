@@ -35,6 +35,8 @@ export type ChannelConfig = {
   bridgeHistoryLastSyncAt: number | null;
   bridgeHistoryLastResult: string | null;
   status: ChannelStatus;
+  /** Carteira por responsável: ids dos responsáveis (vazio = nenhum; servidor antigo não manda). */
+  ownerMemberIds?: string[];
   lastHealthCheckAt: number | null;
   healthDetail: string | null;
   createdAt: number;

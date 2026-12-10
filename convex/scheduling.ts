@@ -10,6 +10,7 @@
  *    carrega `contactName` e `resources` denormalizados).
  * Docs: docs/architecture/agenda.md.
  */
+import { canAccessConversation, canSeeContactId, canSeeLeadId } from "./lib/memberScopeDb";
 import { ConvexError, v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import { query, type QueryCtx } from "./_generated/server";
@@ -18,10 +19,11 @@ import { formatPhoneForDisplay } from "./lib/phone";
 import { computeDayAvailability, MAX_BLOCK_MIN, usableIntervals } from "./lib/schedAvailability";
 import {
   type AgendaReader,
-  canSeeAppointment,
+  appointmentVisibility,
   isSchedulingOn,
   personResourceIdsOf,
   resolveAgendaReader,
+  withMemberScope,
 } from "./lib/schedRead";
 import { searchSlots } from "./lib/schedSearch";
 import { ACTIVE_STATUSES } from "./lib/schedStatus";
@@ -74,12 +76,16 @@ function assertRange(from: LocalDate, to: LocalDate, max: number): void {
   if (span > max) throw new ConvexError(`O período aceita no máximo ${max} dias.`);
 }
 
-/** Leitor + módulo ligado, ou `null` (resposta vazia). */
+/**
+ * Leitor + módulo ligado, ou `null` (resposta vazia). Com a Carteira por responsável aplicada
+ * (`withMemberScope`): o membro restrito nunca pega o ramo `view_all` e vê, além dos próprios, os
+ * agendamentos de lead/conversa/contato da carteira; o resto vira a ocupação anônima de sempre.
+ */
 async function readerIfOn(ctx: QueryCtx, organizationId: Id<"organizations">): Promise<AgendaReader | null> {
   const reader = await resolveAgendaReader(ctx, organizationId, "view_own");
   if (!reader) return null;
   if (!(await isSchedulingOn(ctx, organizationId))) return null;
-  return reader;
+  return await withMemberScope(ctx, reader);
 }
 
 
@@ -276,9 +282,11 @@ export const listAgendaRange = query({
       rows.push(...part.slice(0, RANGE_STATUS_CAP));
     }
     const own = await ownResourceIds(ctx, reader);
+    const sees = appointmentVisibility(ctx, reader, own);
+    const seen = await Promise.all(rows.map(sees));
     const byDate = new Map<string, Doc<"schedAppointments">[]>();
-    for (const a of rows) {
-      if (!canSeeAppointment(reader, a, own)) continue;
+    for (const [i, a] of rows.entries()) {
+      if (!seen[i]) continue;
       const list = byDate.get(a.localDate);
       if (list) list.push(a);
       else byDate.set(a.localDate, [a]);
@@ -413,9 +421,10 @@ export async function listAppointmentsFor(
           .query("schedAppointments")
           .withIndex("by_organization_and_start", (q) => q.eq("organizationId", args.organizationId).gte("startTime", lo).lt("startTime", hi));
   const own = await ownResourceIds(ctx, reader);
+  const sees = appointmentVisibility(ctx, reader, own);
   const afterCursor = (a: Doc<"schedAppointments">) =>
     after === undefined || a.startTime > after.startTime || (a.startTime === after.startTime && a._creationTime > after.creationTime);
-  const res = await scanVisible(rows, (a) => afterCursor(a) && canSeeAppointment(reader, a, own), limit, 500);
+  const res = await scanVisible(rows, async (a) => afterCursor(a) && (await sees(a)), limit, 500);
   // Quem começou antes do período e cruza o primeiro instante (só na primeira página: nas seguintes `lo` já é depois e
   // o cursor não repete). O bloco tem teto `MAX_BLOCK_MIN`, então só pode ter começado nessa faixa do mesmo índice.
   let crossing: Doc<"schedAppointments">[] = [];
@@ -432,7 +441,9 @@ export async function listAppointmentsFor(
         .order("desc")
         .take(CROSSING_READ_CAP + 1);
       if (before.length > CROSSING_READ_CAP) crossingCapped = true;
-      crossing.push(...before.slice(0, CROSSING_READ_CAP).filter((a) => a.endTime > periodStart && canSeeAppointment(reader, a, own)));
+      const candidates = before.slice(0, CROSSING_READ_CAP).filter((a) => a.endTime > periodStart);
+      const ok = await Promise.all(candidates.map(sees));
+      crossing.push(...candidates.filter((_, i) => ok[i]));
     }
     crossing.sort((a, b) => a.startTime - b.startTime || a._creationTime - b._creationTime);
   }
@@ -567,7 +578,7 @@ export async function appointmentDetailFor(
 ) {
   if (!reader) return null;
   const own = await ownResourceIds(ctx, reader);
-  if (!canSeeAppointment(reader, appt, own)) return null;
+  if (!(await appointmentVisibility(ctx, reader, own)(appt))) return null;
   const conflicts = await ctx.db
     .query("schedConflicts")
     .withIndex("by_appointment", (q) => q.eq("appointmentId", appt._id))
@@ -618,7 +629,7 @@ export const getAppointmentContactPhone = query({
     const reader = await readerIfOn(ctx, appt.organizationId);
     if (!reader) return null;
     const own = await ownResourceIds(ctx, reader);
-    if (!canSeeAppointment(reader, appt, own)) return null;
+    if (!(await appointmentVisibility(ctx, reader, own)(appt))) return null;
     if (!hasPermission(reader.permissions, "contacts", "view")) return null;
     return (await contactPhoneOf(ctx, appt)) ?? null;
   },
@@ -685,6 +696,7 @@ async function relatedAppointments(
   input: { contactId?: Id<"contacts">; leadId?: Id<"leads">; now: number; limit: number }
 ) {
   const own = await ownResourceIds(ctx, reader);
+  const sees = appointmentVisibility(ctx, reader, own);
   const orgId = reader.member.organizationId;
   const sources: Array<(dir: "up" | "down", take: number) => Promise<Doc<"schedAppointments">[]>> = [];
   const { contactId, leadId, now } = input;
@@ -705,7 +717,9 @@ async function relatedAppointments(
   const collect = async (dir: "up" | "down", take: number) => {
     const seen = new Map<string, Doc<"schedAppointments">>();
     for (const s of sources) for (const a of await s(dir, take)) seen.set(a._id, a);
-    return [...seen.values()].filter((a) => a.organizationId === orgId && canSeeAppointment(reader, a, own));
+    const inOrg = [...seen.values()].filter((a) => a.organizationId === orgId);
+    const ok = await Promise.all(inOrg.map(sees));
+    return inOrg.filter((_, i) => ok[i]);
   };
   const upcoming = (await collect("up", 50))
     .filter((a) => ACTIVE.has(a.status))
@@ -726,6 +740,8 @@ export const listForContact = query({
     if (!contact) return EMPTY_RELATED;
     const reader = await readerIfOn(ctx, contact.organizationId);
     if (!reader || !hasPermission(reader.permissions, "contacts", "view")) return EMPTY_RELATED;
+    // Carteira: contato fora da carteira = vazio.
+    if (reader.scope && !(await canSeeContactId(ctx, reader.scope, contact._id))) return EMPTY_RELATED;
     return await relatedAppointments(ctx, reader, { contactId: contact._id, now: args.now, limit: clampLimit(args.limit) });
   },
 });
@@ -740,6 +756,8 @@ export const listForLead = query({
     if (!reader || !hasPermission(reader.permissions, "leads", "view_own")) return EMPTY_RELATED;
     // `leads:view_own` só vê o lead que é seu.
     if (!hasPermission(reader.permissions, "leads", "view_all") && lead.assignedTo !== reader.member._id) return EMPTY_RELATED;
+    // Carteira: vale ALÉM da regra acima (lead fora da carteira = vazio).
+    if (reader.scope && !(await canSeeLeadId(ctx, reader.scope, lead._id))) return EMPTY_RELATED;
     return await relatedAppointments(ctx, reader, {
       leadId: lead._id,
       contactId: lead.contactId,
@@ -759,6 +777,8 @@ export const listForConversation = query({
     const reader = await readerIfOn(ctx, conv.organizationId);
     if (!reader || !hasPermission(reader.permissions, "inbox", "view_own")) return EMPTY_RELATED;
     if (!hasPermission(reader.permissions, "inbox", "view_all") && conv.assignedTo !== reader.member._id) return EMPTY_RELATED;
+    // Carteira por responsável: vale ALÉM da regra acima (as duas precisam passar).
+    if (!(await canAccessConversation(ctx, reader.member, conv))) return EMPTY_RELATED;
     const lead = await getLeadRef(ctx.db, conv.leadId);
     if (!lead || lead.organizationId !== conv.organizationId) return EMPTY_RELATED;
     return await relatedAppointments(ctx, reader, {
@@ -888,7 +908,8 @@ export const findSlots = query({
   }),
   handler: async (ctx, args): Promise<FindSlotsResult> => {
     const reader = await resolveAgendaReader(ctx, args.organizationId, "view_own");
-    return await findSlotsFor(ctx, reader, args);
+    // Carteira: `rescheduleAppointmentId` de agendamento fora da carteira = `appointment_unavailable`.
+    return await findSlotsFor(ctx, reader ? await withMemberScope(ctx, reader) : null, args);
   },
 });
 
@@ -928,7 +949,7 @@ export async function findSlotsFor(ctx: QueryCtx, reader: AgendaReader | null, a
   let allowArchivedService = false;
   if (args.rescheduleAppointmentId !== undefined) {
     const appt = await ctx.db.get(args.rescheduleAppointmentId);
-    if (!appt || !canSeeAppointment(reader, appt, await ownResourceIds(ctx, reader)) || !ACTIVE.has(appt.status)) {
+    if (!appt || !(await appointmentVisibility(ctx, reader, await ownResourceIds(ctx, reader))(appt)) || !ACTIVE.has(appt.status)) {
       return emptyWith("appointment_unavailable");
     }
     ignoreAppointmentId = appt._id;

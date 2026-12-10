@@ -2,6 +2,8 @@ import { v, ConvexError } from "convex/values";
 import { deactivatePersonResourcesForMemberCore } from "./lib/schedConfigOps";
 import { markMemberNotificationsRead } from "./lib/notificationResolve";
 import { deleteFileRow } from "./lib/storageUsage";
+import { deleteBlobIfUnreferenced } from "./lib/fileRefs";
+import { assertPhotoFileInScope } from "./lib/contactAvatarOps";
 import { query, mutation, internalQuery, internalMutation } from "./_generated/server";
 import { getAuthUserId } from "@convex-dev/auth/server";
 import { QueryCtx, MutationCtx } from "./_generated/server";
@@ -534,11 +536,20 @@ export const updateMemberAvatar = mutation({
       }
     }
 
-    // Delete old avatar file if exists
-    if (teamMember.avatarFileId) {
+    // O arquivo novo tem de ser da MESMA org (qualquer papel) e, para o membro restrito da
+    // carteira, dele (ou anexo de conversa da carteira dele): senão a URL de um anexo alheio vira avatar.
+    if (args.avatarFileId) {
+      const next = await ctx.db.get(args.avatarFileId);
+      if (!next || next.organizationId !== teamMember.organizationId) throw new Error("Arquivo não encontrado");
+      if (args.avatarFileId !== teamMember.avatarFileId) await assertPhotoFileInScope(ctx, userMember, args.avatarFileId);
+    }
+
+    // Delete old avatar file if exists: só apaga o que é mesmo um avatar de membro desta org
+    // (nunca um anexo/documento que o ponteiro antigo possa ter apontado) e nunca o que fica.
+    if (teamMember.avatarFileId && teamMember.avatarFileId !== args.avatarFileId) {
       const oldFile = await ctx.db.get(teamMember.avatarFileId);
-      if (oldFile) {
-        await ctx.storage.delete(oldFile.storageId);
+      if (oldFile && oldFile.organizationId === teamMember.organizationId && oldFile.fileType === "member_avatar") {
+        await deleteBlobIfUnreferenced(ctx, oldFile);
         await deleteFileRow(ctx, oldFile);
       }
     }

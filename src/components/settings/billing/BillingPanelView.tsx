@@ -16,6 +16,8 @@ export interface BillingPanelViewProps {
   channelUsage: ChannelAndGroupUsage | undefined;
   history: UsageHistory | undefined;
   now: number;
+  /** Retorno do checkout do cartão (container). */
+  banner?: ReactNode;
   /** Gestão da assinatura no cartão do plano (container). */
   management?: ReactNode;
   /** Dados de cobrança (container; só para quem gerencia). */
@@ -65,18 +67,23 @@ export function BillingPanelView(p: BillingPanelViewProps) {
       />
     );
   }
+  // Conta encerrada ou em modo leitura: sem limites do plano nem "Uso do mês" como se estivesse ativo.
+  const limitsHidden = p.entitlements.mode === "canceled" || p.entitlements.readOnly === true;
   return (
     <div className="space-y-4">
-      <PlanSummaryCard entitlements={p.entitlements} now={p.now} action={p.planAction} openInvoiceUrl={p.openInvoiceUrl} management={p.management} />
+      {p.banner}
+      <PlanSummaryCard entitlements={p.entitlements} now={p.now} action={p.planAction} openInvoiceUrl={p.openInvoiceUrl} management={p.management} channelUsage={p.channelUsage} />
       {p.summary === undefined ? (
         <LoadingCards />
       ) : (
         <>
-          <div className="grid gap-4 lg:grid-cols-2">
-            <UsageMetersCard summary={p.summary} channelUsage={p.channelUsage} now={p.now} />
-            <InvoiceEstimateCard summary={p.summary} planLabel={p.entitlements.planLabel} mode={p.entitlements.mode} />
-          </div>
-          <OverageCardView {...p.overage} />
+          {!limitsHidden && (
+            <div className="grid gap-4 lg:grid-cols-2">
+              <UsageMetersCard summary={p.summary} channelUsage={p.channelUsage} now={p.now} />
+              <InvoiceEstimateCard summary={p.summary} planLabel={p.entitlements.planLabel} mode={p.entitlements.mode} />
+            </div>
+          )}
+          {!limitsHidden && <OverageCardView {...p.overage} />}
           {p.billingDetails}
           {p.invoices}
           <CreditsCard summary={p.summary} now={p.now} />

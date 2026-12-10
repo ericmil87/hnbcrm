@@ -218,51 +218,68 @@ export function classifyStaffAct(input: {
   return null;
 }
 
-/** O que um aviso AINDA PENDENTE (não saiu) diria: base para o próximo ato descobrir o que o cliente realmente conhece. */
-export type PendingNoticeFacts = {
+// ---------------------------------------------------------------------------
+// Reconciliação: o que o cliente CONHECE x o estado ATUAL (a decisão de enviar)
+// ---------------------------------------------------------------------------
+
+/** Situação do horário do ponto de vista do cliente: pedido aguardando, marcado ou cancelado. */
+export const NOTICE_STATUSES = ["pending", "booked", "cancelled"] as const;
+export type NoticeStatus = (typeof NOTICE_STATUSES)[number];
+export const noticeStatusValidator = v.union(v.literal("pending"), v.literal("booked"), v.literal("cancelled"));
+export type NoticeState = { status: NoticeStatus; startTime: number };
+
+/** Status do agendamento → situação para o cliente (`null` = fora do que o aviso descreve: chegou, atendido, faltou, remarcado). */
+export function noticeStatusOf(status: string): NoticeStatus | null {
+  if (status === "pending_approval") return "pending";
+  if (status === "scheduled" || status === "confirmed") return "booked";
+  if (status === "cancelled") return "cancelled";
+  return null;
+}
+
+/** O que o cliente conhecia ANTES deste ato (quando não há aviso anterior da cadeia para herdar). */
+export function knownBeforeAct(c: ActClassification, startTime: number): NoticeState {
+  switch (c.event) {
+    case "rescheduled":
+      return { status: c.fromPending ? "pending" : "booked", startTime: c.previousStartTime ?? startTime };
+    case "approved":
+    case "declined":
+      return { status: "pending", startTime };
+    case "cancelled":
+      return { status: "booked", startTime };
+  }
+}
+
+export type ReconciledNotice = {
   event: CustomerNoticeEvent;
+  /** Horário que o texto cita como "quando" (o atual; no cancelamento/recusa, o que o cliente conhece). */
   startTime: number;
   previousStartTime?: number;
-  knownStartTime?: number;
-  fromPending?: boolean;
-  proposal?: boolean;
+  fromPending: boolean;
 };
 
-export type NoticeMerge =
-  | { kind: "merged"; classification: ActClassification; knownStartTime?: number }
-  /** O horário voltou ao que o cliente conhece (A → B → A antes do envio): nenhuma mensagem. */
-  | { kind: "reverted" };
-
 /**
- * Dois atos da equipe antes do primeiro aviso sair (atraso de `CUSTOMER_NOTICE_DELAY_MS`): o cliente só conhece o que
- * estava ANTES do primeiro. O aviso pendente é substituído pelo novo, que fala a partir desse horário conhecido:
- * T0 → T1 → T2 = "de T0 para T2"; remarcar T0 → T1 e cancelar = "seu horário de T0 foi cancelado"; A → B → A = nada;
- * aprovar e logo remarcar = "seu pedido para T foi confirmado em outro horário"; aprovar e logo cancelar = recusa do pedido.
- * Proposta e combinações sem sentido (o pendente já era cancelamento) ficam como estão (`null`).
+ * A ÚNICA decisão de "o que dizer" de um aviso que não é proposta: compara o que o cliente conhece com o estado atual do
+ * agendamento vivo da cadeia, no momento da entrega. Qualquer sequência de atos (inclusive desfazeres) dentro da janela
+ * resulta em no máximo UMA mensagem, que descreve a diferença; sem diferença, `null` (nada sai).
+ * pedido → marcado = aprovado (em outro horário = "confirmado em outro horário"); pedido → cancelado = recusa;
+ * marcado → cancelado = cancelamento citando o horário conhecido; horário diferente = "de <conhecido> para <atual>".
+ * Cancelado → ativo no MESMO horário só acontece por desfazer depois do aviso: nada sai (a equipe é alertada pela prévia
+ * do desfazer, `getUndoNoticeState`).
  */
-export function mergeWithPendingNotice(next: { classification: ActClassification; startTime: number }, pending: PendingNoticeFacts): NoticeMerge | null {
-  if (pending.proposal || next.classification.proposal) return null;
-  let known: { time: number; pendingRequest: boolean };
-  if (pending.event === "rescheduled") {
-    const time = pending.previousStartTime ?? pending.knownStartTime;
-    if (time === undefined) return null;
-    known = { time, pendingRequest: pending.fromPending === true };
-  } else if (pending.event === "approved") {
-    known = { time: pending.startTime, pendingRequest: true };
-  } else {
-    return null;
+export function reconcileCustomerNotice(known: NoticeState, current: NoticeState): ReconciledNotice | null {
+  const moved = current.startTime !== known.startTime;
+  if (current.status === "cancelled") {
+    if (known.status === "cancelled") return null;
+    return { event: known.status === "pending" ? "declined" : "cancelled", startTime: known.startTime, fromPending: false };
   }
-  const c = next.classification;
-  if (c.event === "rescheduled") {
-    if (next.startTime === known.time) {
-      return known.pendingRequest ? { kind: "merged", classification: { event: "approved", proposal: false, fromPending: false } } : { kind: "reverted" };
-    }
-    return { kind: "merged", classification: { ...c, previousStartTime: known.time, fromPending: known.pendingRequest } };
+  if (known.status === "pending" && current.status === "booked") {
+    return moved
+      ? { event: "rescheduled", startTime: current.startTime, previousStartTime: known.startTime, fromPending: true }
+      : { event: "approved", startTime: current.startTime, fromPending: false };
   }
-  if (c.event === "cancelled" || c.event === "declined") {
-    return { kind: "merged", classification: { ...c, event: known.pendingRequest ? "declined" : "cancelled" }, knownStartTime: known.time };
-  }
-  return null;
+  if (known.status === "booked" && current.status === "pending") return null;
+  if (!moved) return null;
+  return { event: "rescheduled", startTime: current.startTime, previousStartTime: known.startTime, fromPending: false };
 }
 
 /** Chave de idempotência: o mesmo ato (mesmo relógio `now`) do mesmo agendamento ou grupo gera UM aviso. */

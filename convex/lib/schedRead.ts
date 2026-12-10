@@ -24,6 +24,8 @@ import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { getActiveMembership, isMembershipRevoked } from "./auth";
 import { getModules } from "./orgModules";
+import type { MemberScope } from "./memberScope";
+import { canSeeContactId, canSeeConversationId, canSeeLeadId, loadMemberScope } from "./memberScopeDb";
 import { type AgendaLevel, completeLegacyPermissions, hasPermission, type Permissions, resolvePermissions, type Role } from "./permissions";
 import { MAX_EVENT_DURATION_MS, SHORT_EVENT_MS } from "./calendarRules";
 import { MAX_BLOCK_MIN, MAX_SEARCH_DAYS } from "./schedConstants";
@@ -53,7 +55,70 @@ export type AgendaReader = {
   canEdit: boolean;
   canManage: boolean;
   permissions: Permissions;
+  /**
+   * Carteira por responsável: só as queries de tela põem (`withMemberScope`). Restrito = `seesAll` sempre
+   * `false` e, além do caminho "próprio", vê o agendamento cujo lead/conversa/contato está na carteira
+   * (`appointmentVisibility`). Ausente (REST, Copiloto, motor) = regra de sempre.
+   */
+  scope?: MemberScope;
 };
+
+/**
+ * Aplica a Carteira por responsável ao leitor da TELA: admin/gerente/IA e módulo desligado saem
+ * iguais (sem leitura para os dois primeiros); o restrito perde o ramo `view_all` de
+ * `canSeeAppointment`, qualquer que seja o nível de `agenda`, e o que não vê vira ocupação anônima.
+ */
+export async function withMemberScope(ctx: ReadCtx, reader: AgendaReader): Promise<AgendaReader> {
+  const scope = await loadMemberScope(ctx, reader.member);
+  if (scope.all) return reader;
+  return { ...reader, seesAll: false, scope };
+}
+
+type AppointmentForScope = Pick<
+  Doc<"schedAppointments">,
+  "resources" | "createdBy" | "organizationId" | "leadId" | "contactId" | "conversationId"
+>;
+
+/**
+ * Visibilidade de agendamentos para UMA leitura (memória por lead/conversa/contato). Sem escopo
+ * restrito = `canSeeAppointment` (sem leitura). Restrito: o caminho "próprio" de `canSeeAppointment`
+ * (o leitor já vem com `seesAll:false`) OU a entidade do agendamento na carteira, decidida por UMA
+ * delas, na ordem lead → conversa → contato (como a tarefa: o lead, quando há, decide; um contato
+ * com leads de dois corretores não abre o agendamento do lead do outro).
+ */
+export function appointmentVisibility(
+  ctx: ReadCtx,
+  reader: Pick<AgendaReader, "seesAll" | "member" | "scope">,
+  own: Set<Id<"schedResources">>
+): (a: AppointmentForScope) => Promise<boolean> {
+  const scope = reader.scope;
+  if (!scope || scope.all) return async (a) => canSeeAppointment(reader, a, own);
+  const cache = new Map<string, Promise<boolean>>();
+  const memo = (key: string, load: () => Promise<boolean>) => {
+    let hit = cache.get(key);
+    if (!hit) {
+      hit = load();
+      cache.set(key, hit);
+    }
+    return hit;
+  };
+  return async (a) => {
+    if (canSeeAppointment({ seesAll: false, member: reader.member }, a, own)) return true;
+    if (a.organizationId !== reader.member.organizationId) return false;
+    if (a.leadId) return await memo(`l:${a.leadId}`, () => canSeeLeadId(ctx, scope, a.leadId!));
+    if (a.conversationId) return await memo(`v:${a.conversationId}`, () => canSeeConversationId(ctx, scope, a.conversationId!));
+    if (a.contactId) return await memo(`c:${a.contactId}`, () => canSeeContactId(ctx, scope, a.contactId!));
+    return false;
+  };
+}
+
+/** Mutations da tela: o membro (restrito) vê este agendamento? Sem escopo restrito: sempre `true`. */
+export async function memberSeesAppointment(ctx: ReadCtx, member: Doc<"teamMembers">, appointment: AppointmentForScope): Promise<boolean> {
+  const scope = await loadMemberScope(ctx, member);
+  if (scope.all) return true;
+  const own = await personResourceIdsOf(ctx, member._id);
+  return await appointmentVisibility(ctx, { seesAll: false, member, scope }, own)(appointment);
+}
 
 /**
  * Leitor da agenda ou `null` (sem login, fora da org, sem `agenda` no nível pedido). NUNCA lança:
