@@ -79,7 +79,8 @@ export interface TodayModel {
  */
 export function todayModel(appointments: readonly TodayAppointment[], now: number, tz: string, limit: number = TODAY_CARD_LIMIT, capped = false): TodayModel {
   const active = appointments.filter((a) => isActiveStatus(a.status as SchedStatus));
-  const sorted = [...active].sort((a, b) => a.startTime - b.startTime || (a._id < b._id ? -1 : 1));
+  // Só pelo início: o desempate fica na ordem do servidor (sort estável), que põe a titular do grupo primeiro.
+  const sorted = [...active].sort((a, b) => a.startTime - b.startTime);
   const upcoming = sorted.filter((a) => a.endTime > now && a.status !== "completed");
   const rows = upcoming.slice(0, limit).map((a): TodayRow => {
     const name = a.contactName?.trim() || a.guestName?.trim() || null;

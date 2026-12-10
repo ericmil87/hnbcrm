@@ -96,6 +96,27 @@ export function undoNoticeText(w: UndoNoticeWarning): string {
     : "O aviso ao cliente ainda não saiu e será cancelado.";
 }
 
+/** Tom da linha da história: `error` (não entregue) ganha cor e ícone de alerta; `muted` é o resto. */
+export type HistoryTone = "muted" | "error";
+
+/**
+ * Entrega real da mensagem já enviada (`delivery`, só em linhas `sent`): `failed` = o canal recusou ("não entregue"),
+ * `pending` = ainda sem confirmação ("enviando…"), ausente ou `sent` = como sempre.
+ */
+export function deliveryState(status: string, delivery: "sent" | "failed" | "pending" | undefined): "ok" | "failed" | "pending" {
+  if (status !== "sent") return "ok";
+  return delivery === "failed" ? "failed" : delivery === "pending" ? "pending" : "ok";
+}
+
+/** Linha da história do agendamento com o tom. Campo ausente (leitor sem detalhe) não quebra: "não avisado" genérico. */
+export function noticeHistoryView(r: CustomerNoticeRowView, when: string): { text: string; tone: HistoryTone; failed: boolean } {
+  const ev = NOTICE_EVENT_PT[r.event];
+  const d = deliveryState(r.status, r.delivery);
+  if (d === "failed") return { text: `Aviso não entregue ao cliente (${ev}) em ${when}`, tone: "error", failed: true };
+  if (d === "pending") return { text: `Enviando aviso ao cliente (${ev})…`, tone: "muted", failed: false };
+  return { text: noticeHistoryText(r, when), tone: "muted", failed: false };
+}
+
 /** Linha da história do agendamento. Campo ausente (leitor sem detalhe) não quebra: "não avisado" genérico. */
 export function noticeHistoryText(r: CustomerNoticeRowView, when: string): string {
   const ev = NOTICE_EVENT_PT[r.event];

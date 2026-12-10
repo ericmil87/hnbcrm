@@ -444,7 +444,16 @@ describe("BookingFlowView", () => {
     const start = Date.now() - 86_400_000;
     render(<Harness services={[sessao]} reschedule={{ fromStartTime: start, inParty: true } as never} />);
     await userEvent.click(timeButtons()[0]);
-    expect(screen.getByRole("status")).toHaveTextContent(/Só o horário de Maria muda\. Os outros do grupo continuam às \d{2}:\d{2}\./);
+    expect(screen.getByRole("status")).toHaveTextContent(/^Só o horário de Maria muda\. Os outros do grupo continuam como estão\.$/);
+  });
+
+  it("remarcar membro de grupo com o grupo conhecido: diz quantos ficam e a hora (mesma hora)", async () => {
+    const start = Date.now() - 86_400_000;
+    const at = Date.UTC(2026, 11, 14, 21, 0); // 18:00 em São Paulo
+    const party = { size: 3, siblings: [{ _id: "x", startTime: at, status: "scheduled", isTitular: true }, { _id: "y", startTime: at, status: "scheduled", isTitular: false }] };
+    render(<Harness services={[sessao]} reschedule={{ fromStartTime: start, inParty: true, party } as never} />);
+    await userEvent.click(timeButtons()[0]);
+    expect(screen.getByRole("status")).toHaveTextContent("Só o horário de Maria muda. Os outros 2 do grupo continuam às 18:00.");
   });
 
   it("remarcar sem grupo: sem esse aviso", async () => {

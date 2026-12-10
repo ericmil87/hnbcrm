@@ -1,9 +1,10 @@
 import { useId } from "react";
-import { MessageSquareText } from "lucide-react";
+import { MessageSquareText, TriangleAlert } from "lucide-react";
+import { Button } from "@/components/ui/Button";
 import { Checkbox } from "@/components/ui/Checkbox";
 import { Spinner } from "@/components/ui/Spinner";
 import { formatDateTime } from "@/lib/format";
-import { noticeHistoryText, noticePlanState, type CustomerNoticePlanView, type CustomerNoticeRowView } from "@/lib/customerNoticeUi";
+import { noticeHistoryView, noticePlanState, type CustomerNoticePlanView, type CustomerNoticeRowView } from "@/lib/customerNoticeUi";
 
 export type { CustomerNoticePlanView, CustomerNoticeRowView };
 
@@ -68,18 +69,25 @@ export function CustomerNoticeLine({
   );
 }
 
-/** "Cliente avisado pelo WhatsApp (cancelamento) em 12/06 10:00" / "Cliente não avisado: …". Some sem linhas. */
-export function CustomerNoticeHistory({ rows, tz }: { rows: CustomerNoticeRowView[] | undefined; tz: string }) {
+/**
+ * "Cliente avisado pelo WhatsApp (cancelamento) em 12/06 10:00" / "Cliente não avisado: …" / "Aviso não entregue" (o canal
+ * recusou: tom de erro e "Abrir conversa" se a pessoa pode) / "Enviando…". Some sem linhas.
+ */
+export function CustomerNoticeHistory({ rows, tz, onOpenConversation }: { rows: CustomerNoticeRowView[] | undefined; tz: string; onOpenConversation?: () => void }) {
   if (!rows || rows.length === 0) return null;
   return (
     <ul className="space-y-1 border-t border-border pt-3" aria-label="Avisos ao cliente">
       {rows.map((r) => {
-        const when = formatDateTime(r.decidedAt ?? r.createdAt, { timeZone: tz });
-        const text = noticeHistoryText(r, when);
+        const v = noticeHistoryView(r, formatDateTime(r.decidedAt ?? r.createdAt, { timeZone: tz }));
         return (
-          <li key={`notice:${r.createdAt}:${r.event}`} className="flex items-start gap-2 text-xs text-text-muted">
-            <MessageSquareText size={14} className="mt-0.5 shrink-0" aria-hidden />
-            <span>{text}</span>
+          <li key={`notice:${r.createdAt}:${r.event}`} className={v.tone === "error" ? "flex flex-wrap items-start gap-2 text-xs text-semantic-error" : "flex items-start gap-2 text-xs text-text-muted"}>
+            {v.failed ? <TriangleAlert size={14} className="mt-0.5 shrink-0" aria-hidden /> : <MessageSquareText size={14} className="mt-0.5 shrink-0" aria-hidden />}
+            <span>{v.text}</span>
+            {v.failed && onOpenConversation && (
+              <Button type="button" size="sm" variant="ghost" onClick={onOpenConversation}>
+                Abrir conversa
+              </Button>
+            )}
           </li>
         );
       })}

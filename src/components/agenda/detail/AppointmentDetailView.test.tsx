@@ -252,6 +252,30 @@ describe("AppointmentDetailView: dia futuro, remarcação e alinhamento (celular
   });
 });
 
+describe("AppointmentDetailView: grupo", () => {
+  const AT = Date.UTC(2026, 11, 14, 21, 0);
+  const party = { size: 3, siblings: [{ _id: "s1", shortName: "Ana", startTime: AT, status: "scheduled", isTitular: true }, { _id: "s2", shortName: "Acompanhante 2", startTime: AT, status: "scheduled", isTitular: false }] };
+  it("'Grupo de N' com os irmãos visíveis tocáveis (44 px) que abrem o detalhe deles", async () => {
+    const onOpenSibling = vi.fn();
+    setup({ party, onOpenSibling } as never);
+    expect(screen.getByRole("heading", { name: "Grupo de 3" })).toBeInTheDocument();
+    const ana = screen.getByRole("button", { name: /Abrir o horário de Ana/ });
+    expect(ana).toHaveTextContent("Ana · titular · 18:00");
+    expect(ana.className).toContain("min-h-11");
+    await userEvent.click(ana);
+    expect(onOpenSibling).toHaveBeenCalledWith("s1");
+  });
+  it("sem grupo: nada", () => {
+    setup({});
+    expect(screen.queryByText(/^Grupo de/)).toBeNull();
+  });
+  it("grupo cujos irmãos o leitor não vê: mostra 'Grupo de N' sem lista", () => {
+    setup({ party: { size: 2, siblings: [] } } as never);
+    expect(screen.getByRole("heading", { name: "Grupo de 2" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Abrir o horário de/ })).toBeNull();
+  });
+});
+
 describe("CancelDialog", () => {
   it("motivo é opcional e vai no confirmar", async () => {
     const onConfirm = vi.fn();

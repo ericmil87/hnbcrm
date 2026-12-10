@@ -40,7 +40,7 @@ import { closedResourcesByDay, mergeClosedDays, syntheticRange } from "@/lib/age
 import { UNDO_TARGETS, type SchedStatus } from "../../../../convex/lib/schedStatus";
 import { buildMonthGrid, buildMonthLines, monthGridDates } from "@/lib/agendaMonthLines";
 import { pendingBadgeLabel, pendingTotal } from "@/lib/agendaPending";
-import { DENSITY_HOUR_PX, readPrefs, writePrefs, type AgendaPrefs, type Density } from "@/lib/agendaPrefs";
+import { DENSITY_HOUR_PX, effectiveDensity, readPrefs, writePrefs, type AgendaPrefs, type Density } from "@/lib/agendaPrefs";
 import type { ColorScheme, ToneContext } from "@/lib/agendaColors";
 import { buildWeekModel, LANES_DESKTOP, LANES_MOBILE, movedEventStart, type WeekResource } from "@/lib/agendaWeekGrid";
 import { VIEWS_COPY } from "@/lib/agendaViewsCopy";
@@ -160,7 +160,8 @@ export function AgendaPageView() {
     [organizationId]
   );
   const color: ColorScheme = prefs.color ?? "status";
-  const density: Density = prefs.density ?? "padrao";
+  const coarsePointer = useMediaQuery("(pointer: coarse)");
+  const density: Density = effectiveDensity(prefs.density, coarsePointer);
   const hourPx = DENSITY_HOUR_PX[density];
 
   // --- URL ---

@@ -231,6 +231,18 @@ describe("Agenda v2: alvos de toque e layout no celular", () => {
     expect(src).toContain("BOOKING_COPY.toast.noticeCancelled");
   });
 
+  it("a fila de Pendências e a lista do dia não reordenam o que o servidor já ordenou (sem `.sort(` nos aprovados)", () => {
+    for (const f of ["views/PendingQueueView", "views/PendingQueuePanel"]) expect(read(`src/components/agenda/${f}.tsx`), f).not.toMatch(/\.sort\(|toSorted\(/);
+    expect(read("src/lib/agendaDayList.ts")).not.toMatch(/localeCompare/);
+    expect(read("src/lib/agendaToday.ts")).not.toMatch(/_id < b\._id/);
+  });
+
+  it("a densidade padrão do celular vem de `effectiveDensity` (Confortável sem escolha), não de um literal na página", () => {
+    const src = read("src/components/agenda/views/AgendaPageView.tsx");
+    expect(src).toContain("effectiveDensity(prefs.density, coarsePointer)");
+    expect(src).not.toContain('prefs.density ?? "padrao"');
+  });
+
   it("toda BookingSheet de REMARCAR na agenda recebe `onOpenAppointment` (o Desfazer da remarcação leva ao horário que ficou valendo)", () => {
     const bad: string[] = [];
     for (const file of SCAN_FILES) {

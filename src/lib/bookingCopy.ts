@@ -61,7 +61,15 @@ export const BOOKING_COPY = {
   review: {
     heading: "Confira e marque",
     headingReschedule: "Confira e remarque",
-    partyNote: "Só o horário de {nome} muda. Os outros do grupo continuam às {hora}.",
+    // Remarcar UM membro do grupo (`partyRescheduleNote`): "Só o horário de X muda. Os outros 2 do grupo continuam às 18:00."
+    partyOnlyThis: "Só o horário de {nome} muda.",
+    partyOtherOne: "O outro do grupo",
+    partyOtherMany: "Os outros {n} do grupo",
+    partyKeepsAt: "continua às {hora}.",
+    partyKeepAt: "continuam às {hora}.",
+    partyKeepsAsIs: "continua como está.",
+    partyKeepAsIs: "continuam como estão.",
+    partyNoteUnknown: "Só o horário de {nome} muda. Os outros do grupo continuam como estão.",
     who: "Cliente",
     service: "Serviço",
     when: "Quando",
@@ -111,6 +119,7 @@ export const BOOKING_COPY = {
 
 export const DETAIL_COPY = {
   title: "Horário marcado",
+  party: { heading: "Grupo de {n}", siblings: "Outros do grupo", open: "Abrir o horário de {nome}", titular: "titular" },
   /** Título do painel conforme a situação (`detailPanelTitle`); o genérico acima vale enquanto carrega. */
   titles: {
     pending_approval: "Pedido aguardando aprovação",

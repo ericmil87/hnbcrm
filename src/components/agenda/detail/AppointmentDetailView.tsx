@@ -18,6 +18,9 @@ import {
   type HistoryInput, isFutureDay } from "@/lib/appointmentActions";
 import { joinNames, longRangePhrase } from "@/lib/bookingFlow";
 import { HUMAN_UNDO_COPY } from "@/lib/agendaHumanConfirm";
+import { partyHeading, type PartyView } from "@/lib/agendaParty";
+import { zonedTimeLabel } from "@/lib/agendaZone";
+import { fillVocab } from "@/lib/agendaCopy";
 
 const t = DETAIL_COPY;
 
@@ -60,6 +63,10 @@ export interface AppointmentDetailViewProps {
   contactPhone?: string;
   /** Remarcação: o outro lado ("Remarcado para ..." no antigo, "Remarcado de ..." no novo). Sem `onOpen` é só texto. */
   rescheduleLinks?: ReadonlyArray<{ text: string; onOpen?: () => void }>;
+  /** `getAppointment.party`: "Grupo de N" e os irmãos que o leitor vê. Ausente = não é grupo. */
+  party?: PartyView;
+  /** Abre o detalhe de um irmão (ausente = só texto). */
+  onOpenSibling?: (appointmentId: string) => void;
 }
 
 /** Conteúdo do painel do agendamento, só por props: dados, status, origem, avisos, ações e histórico. */
@@ -80,6 +87,8 @@ export function AppointmentDetailView({
   contactPhone,
   partyNeedsResolve,
   rescheduleLinks,
+  party,
+  onOpenSibling,
 }: AppointmentDetailViewProps) {
   const expired = isProposalExpired(appt.status, appt.startTime, now, appt.needsAttention?.code);
   const actions = availableActions({
@@ -167,6 +176,32 @@ export function AppointmentDetailView({
           </div>
         ))}
       </dl>
+
+      {partyHeading(party) && party && (
+        <section aria-label={partyHeading(party)!} className="space-y-1">
+          <h3 className="text-caption font-semibold uppercase tracking-wide text-text-muted">{partyHeading(party)}</h3>
+          {party.siblings.length > 0 && (
+            <ul className="space-y-1">
+              {party.siblings.map((sb) => {
+                const name = sb.shortName ?? t.party.siblings;
+                const text = `${name}${sb.isTitular ? ` · ${t.party.titular}` : ""} · ${zonedTimeLabel(sb.startTime, tz)}`;
+                return (
+                  <li key={sb._id}>
+                    {onOpenSibling ? (
+                      <Button type="button" variant="ghost" className="-ml-4 min-h-11 justify-start" aria-label={`${fillVocab(t.party.open, { nome: name })} (${zonedTimeLabel(sb.startTime, tz)})`} onClick={() => onOpenSibling(sb._id)}>
+                        {text}
+                        <ChevronRight size={16} aria-hidden="true" />
+                      </Button>
+                    ) : (
+                      <p className="text-sm text-text-primary">{text}</p>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </section>
+      )}
 
       {(bar.primary || bar.secondary || otherItems.length > 0) && (
         // Uma linha só (360 px): ação do momento + Remarcar + "⋯" com o resto (Cancelar primeiro). Rótulos curtos, sem quebra.
