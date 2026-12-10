@@ -87,7 +87,8 @@ export function buildPlatformAlertEmail(
       (input.fallback ? `<p>${e(input.fallback)}</p>` : "") +
       repeat +
       `<p style="color:#666">Deployment: ${e(extra.deployment)}. Tipo: ${e(input.kind)}. ` +
-      `Este aviso se repete no máximo a cada ${hours} h por tipo.</p>`,
+      // throttleMs 0 = um e-mail por ocorrência (o chamador já deduplica, ex. `asaas_card_refused`).
+      (extra.throttleMs <= 0 ? `Um aviso por ocorrência.</p>` : `Este aviso se repete no máximo a cada ${hours} h por tipo.</p>`),
   };
 }
 

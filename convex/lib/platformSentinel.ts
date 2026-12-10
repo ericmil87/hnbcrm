@@ -198,6 +198,33 @@ export function billingWatchExcluded(billing: { status?: string; quiet?: boolean
   return !billing || billing.status === "legacy" || billing.quiet === true;
 }
 
+/** Alerta pontual ao dono quando o webhook registra uma recusa de cartão nova (1x por cobrança). */
+export const CARD_REFUSED_ALERT_KIND = "asaas_card_refused";
+/**
+ * Sem janela de dedupe: cada recusa nova vira um e-mail. A repetição já é barrada antes (o alerta sai só
+ * quando `cardIssue.paymentId` muda), e com uma linha só por kind a 2ª org recusada na mesma janela
+ * sumiria do aviso (o e-mail suprimido não leva nome de org, só a contagem).
+ */
+export const CARD_REFUSED_ALERT_THROTTLE_MS = 0;
+
+/**
+ * Texto do alerta `asaas_card_refused`. Leva só nome da org, valor e id da cobrança: nunca e-mail,
+ * CPF/CNPJ, telefone, cartão, link de pagamento nem id de cliente do Asaas.
+ */
+export function cardRefusedAlertText(input: { orgName: string; paymentId: string; valueBrl?: string }): {
+  title: string;
+  detail: string;
+  howToFix: string;
+} {
+  const value = input.valueBrl ? ` de ${input.valueBrl}` : "";
+  return {
+    title: "Cartão recusado numa cobrança",
+    detail: `O cartão da org "${input.orgName}" foi recusado na cobrança${value} (cobrança ${input.paymentId}).`,
+    howToFix:
+      "O cliente já foi avisado para trocar o cartão. Acompanhe em Configurações › Uso e fatura da conta ou pelo relatório opsBilling:internalBillingReport. Se não pagar, o alerta de renovação parada chega em 48 h.",
+  };
+}
+
 export type RenewalVerdict = "missed" | "ok" | "no_date" | "skip";
 
 /**
