@@ -4,7 +4,7 @@
  * Os rótulos dos motivos vêm do servidor (`reasonLabel`): nada é inventado aqui.
  */
 
-export type NoticeEvent = "rescheduled" | "cancelled" | "approved" | "declined";
+export type NoticeEvent = "rescheduled" | "cancelled" | "approved" | "declined" | "expired";
 
 /** Retorno de `schedulingCustomerNotices.getCustomerNoticePlan`. */
 export interface CustomerNoticePlanView {
@@ -18,6 +18,8 @@ export interface CustomerNoticePlanView {
 export interface CustomerNoticeRowView {
   event: NoticeEvent;
   status: "pending" | "sent" | "skipped";
+  /** Entrega real da mensagem (só em `sent`): `failed` = o canal recusou ("não entregue"). */
+  delivery?: "sent" | "failed" | "pending";
   reason?: string;
   reasonLabel?: string;
   channel?: string;
@@ -32,6 +34,7 @@ export const NOTICE_EVENT_PT: Record<NoticeEvent, string> = {
   cancelled: "cancelamento",
   approved: "aprovação do pedido",
   declined: "recusa do pedido",
+  expired: "pedido vencido sem resposta",
 };
 
 /** Retorno de `schedulingCustomerNotices.getUndoNoticeState`: `null` = sem acesso (nada aparece); `{}` = cliente não avisado. */

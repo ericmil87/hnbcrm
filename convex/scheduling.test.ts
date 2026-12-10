@@ -720,7 +720,7 @@ describe("detalhe, vínculos e pendências", () => {
     const q = (p: Person) => as(p).query(api.scheduling.listPending, { organizationId: s.orgId, now: NOW });
     const all = await q(s.admin);
     assertMatchesReturns(all, sched.listPending);
-    expect(all.approvals.map((a) => a._id)).toEqual([pendBia, pendAna]); // mais recente primeiro
+    expect(all.approvals.map((a) => a._id)).toEqual([pendAna, pendBia]); // pelo início, o mais próximo primeiro (vencidos no fim)
     expect(all.conflicts.map((c) => c.kind).sort()).toEqual(["capacity", "resource_closed"]);
     expect(all.conflicts.every((c) => c.appointment !== null)).toBe(true);
     expect(all.noOutcome.map((a) => a._id)).toEqual([oldAna, oldBia]);

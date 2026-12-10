@@ -879,6 +879,8 @@ export const settingsPatchValidator = v.object({
       cancelled: v.optional(v.boolean()),
       approved: v.optional(v.boolean()),
       declined: v.optional(v.boolean()),
+      /** Pedido que venceu sem resposta (caso opcional; ausente no doc = desligado). */
+      expired: v.optional(v.boolean()),
     })
   ),
   // Pedido sem resposta (melhorias B2): horas (1..168) até vencer e soltar a vaga; `null` = só vence quando o horário passa.
@@ -921,7 +923,7 @@ export type SettingsPatch = {
     onNoShowStageId?: Id<"stages"> | null;
   };
   outcome?: { graceMin?: number | null; noticeHour?: number | null };
-  customerNotices?: { enabled?: boolean; rescheduled?: boolean; cancelled?: boolean; approved?: boolean; declined?: boolean };
+  customerNotices?: { enabled?: boolean; rescheduled?: boolean; cancelled?: boolean; approved?: boolean; declined?: boolean; expired?: boolean };
   approval?: { holdHours?: number | null };
   reminders?: { enabled?: boolean; dayBefore?: boolean; dayBeforeAtMin?: number; hoursBefore?: number | null };
 };

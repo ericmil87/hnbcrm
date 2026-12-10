@@ -39,6 +39,7 @@ import {
   AI_ACT_NOTICE_MAX_WAIT_MS,
   buildCustomerNoticeText,
   CUSTOMER_NOTICE_EVENT_LABEL,
+  customerMessagesDisabledByEnv,
   type CustomerNoticeChannelLabel,
   type CustomerNoticeEvent,
   type CustomerNoticeSkipReason,
@@ -47,7 +48,7 @@ import {
   reconcileCustomerNotice,
   resolveCustomerNotices,
 } from "./schedCustomerNotice";
-import { noticesCreatedInThisTransaction, recordCustomerNoticeAudit, skipNoticeRow } from "./schedCustomerNoticeQueue";
+import { chainRootOf, chainRows, noticesCreatedInThisTransaction, recordCustomerNoticeAudit, skipNoticeRow } from "./schedCustomerNoticeQueue";
 import { readAppointmentsStartingBetween } from "./schedRead";
 import { assertValidTimezone } from "./schedTime";
 import { scheduleWebhookEvent } from "./webhookDispatch";
@@ -194,7 +195,23 @@ async function partyOf(
 
 const ACTIVE = ["scheduled", "confirmed", "pending_approval"] as const;
 const statusesFor = (event: CustomerNoticeEvent): readonly string[] =>
-  event === "cancelled" || event === "declined" ? ["cancelled"] : event === "approved" ? ["scheduled", "confirmed"] : ACTIVE;
+  event === "cancelled" || event === "declined"
+    ? ["cancelled"]
+    : event === "approved"
+      ? ["scheduled", "confirmed"]
+      : event === "expired"
+        ? ["pending_approval"]
+        : ACTIVE;
+
+/**
+ * Pedido vencido sem resposta (`proposal_expired`): ainda `pending_approval`, ou RECUSADO pela equipe depois de vencer (a
+ * mensagem continua verdade). O próprio cliente desistir (IA/link) antes da entrega = ele já sabe: `superseded`.
+ */
+const EXPIRED_CODE = "proposal_expired";
+function isExpiredRequest(a: AppointmentDoc): boolean {
+  if (a.needsAttention?.code !== EXPIRED_CODE) return false;
+  return a.status === "pending_approval" || (a.status === "cancelled" && a.cancelledFromStatus === "pending_approval" && a.cancelledByClass === "staff");
+}
 
 export type CustomerNoticePlan = { willNotify: boolean; channel?: CustomerNoticeChannelLabel; reason?: CustomerNoticeSkipReason };
 
@@ -239,6 +256,9 @@ function stillValid(row: Doc<"schedCustomerNotices">, a: AppointmentDoc, previou
     case "cancelled":
     case "declined":
       return a.status === "cancelled";
+    case "expired":
+      // Recusado logo depois de vencer (antes da entrega) continua verdade: "não foi confirmado a tempo e a vaga foi liberada".
+      return isExpiredRequest(a);
   }
 }
 
@@ -325,13 +345,32 @@ async function planByAct(ctx: MutationCtx, row: Doc<"schedCustomerNotices">): Pr
   if (!stillValid(row, appointment, row.event === "rescheduled" ? previous : null)) return { ok: false, reason: "superseded" };
   const previousStartTime = row.previousStartTime ?? previous?.startTime;
   const previousState: "scheduled" | "pending" | "gone" | undefined =
-    row.event === "declined" && row.proposal
+    (row.event === "declined" || row.event === "expired") && row.proposal
       ? previous && (previous.status === "scheduled" || previous.status === "confirmed")
         ? "scheduled"
         : previous && previous.status === "pending_approval"
           ? "pending"
           : "gone"
       : undefined;
+  if (row.event === "expired") {
+    // O que a mensagem do vencimento diria o cliente JÁ SABE (a linha fechada mais recente da cadeia deste pedido, ou da
+    // proposta, deixou esse estado: ex. recusa avisada, desfeita, e o pedido venceu depois)? Então nada sai.
+    const says: NoticeState =
+      row.proposal && previousState === "scheduled" && previous ? { status: "booked", startTime: previous.startTime } : { status: "cancelled", startTime: appointment.startTime };
+    const rows = await chainRows(ctx, row.organizationId, (await chainRootOf(ctx, appointment)) as string);
+    const last = rows.find(
+      (r) => r._id !== row._id && r.status !== "pending" && r.knownResetAt === undefined && (row.proposal ? r.proposal === true && r.appointmentId === row.appointmentId : !r.proposal)
+    );
+    // O que essa linha deixou o cliente sabendo: o que ela disse (`told`) ou, se fechou sem dizer, o que ele já conhecia.
+    const knows: NoticeState | null = last?.toldStatus && last.toldStartTime !== undefined
+      ? { status: last.toldStatus, startTime: last.toldStartTime }
+      : last?.knownStatus && last.knownStartTime !== undefined
+        ? { status: last.knownStatus, startTime: last.knownStartTime }
+        : null;
+    if (knows && ((says.status === "cancelled" && knows.status === "cancelled") || (says.status === knows.status && says.startTime === knows.startTime))) {
+      return { ok: false, reason: "reverted_to_known_time" };
+    }
+  }
   return {
     ok: true,
     event: row.event,
@@ -350,9 +389,12 @@ async function planByAct(ctx: MutationCtx, row: Doc<"schedCustomerNotices">): Pr
  * para remarcar de T0 para T1 e aguardo". Proposta marcada = remarcação aprovada; cancelada = recusa (o texto diz como ficou
  * o horário original agora); de volta a pendente (desfazer a recusa) = nada.
  */
-async function planByProposal(ctx: MutationCtx, row: Doc<"schedCustomerNotices">): Promise<DeliveryPlan> {
+async function planByProposal(ctx: MutationCtx, row: Doc<"schedCustomerNotices">, expiredNotices: boolean): Promise<DeliveryPlan> {
   const proposal = await ctx.db.get(row.appointmentId);
   if (!proposal || proposal.organizationId !== row.organizationId) return { ok: false, reason: "superseded" };
+  // A proposta VENCEU pelo prazo e a org avisa o vencimento: quem fala com o cliente é o aviso do vencimento (linha avulsa);
+  // a recusa posterior de um vencido não avisa de novo. Sem o caso ligado, a linha segue como antes.
+  if (expiredNotices && proposal.needsAttention?.code === EXPIRED_CODE) return { ok: false, reason: "superseded" };
   const st = noticeStatusOf(proposal.status);
   if (st === "pending") return { ok: false, reason: "reverted_to_known_time" };
   if (st === null) return { ok: false, reason: "superseded" };
@@ -494,7 +536,7 @@ export async function deliverCustomerNoticeCore(
     }
     // "not_told": a resposta da IA não saiu (descartada no commit, erro, robô): segue como ato da equipe que avisa.
   }
-  const plan = reconcile ? await planByReconciliation(ctx, row) : byProposal ? await planByProposal(ctx, row) : await planByAct(ctx, row);
+  const plan = reconcile ? await planByReconciliation(ctx, row) : byProposal ? await planByProposal(ctx, row, cn.events.expired) : await planByAct(ctx, row);
   // A linha passa a apontar para o agendamento vivo e o evento decidido (painel, auditoria, prévia do desfazer).
   const target = plan.ok ? { appointmentId: plan.appointment._id, event: plan.event } : { ...(plan.appointmentId ? { appointmentId: plan.appointmentId } : {}), ...(plan.event ? { event: plan.event } : {}) };
   if ((reconcile || byProposal) && (target.appointmentId !== undefined || target.event !== undefined)) {
@@ -518,6 +560,10 @@ export async function deliverCustomerNoticeCore(
   const { titular, size } = await partyOf(ctx, appointment, statusesFor(plan.event), plan.partyActAt);
   const ch = await resolveCustomerChannel(ctx, { org, contactId: titular.contactId, conversationId: titular.conversationId, now });
   if (!ch.ok) return await skip(ch.reason);
+
+  // Interruptor único de emergência (env): na PORTA de envio, depois de toda a decisão. A linha fecha `globally_disabled`
+  // sem gravar `told` (o cliente não soube); o agendamento já mudou normalmente.
+  if (customerMessagesDisabledByEnv()) return await skip("globally_disabled", ch.conversation._id);
 
   const tz = assertValidTimezone(org.settings.timezone);
   const content = buildCustomerNoticeText({
@@ -632,6 +678,25 @@ export async function suppressCustomerNoticesOfAct(
   return n;
 }
 
+export type NoticeDelivery = "sent" | "failed" | "pending";
+
+/**
+ * Estado REAL de entrega da mensagem de uma linha `sent` (aviso ou lembrete): lido da mensagem pelo id já guardado, sem job
+ * nem escrita. `failed` = o canal recusou depois do insert (o `status: "sent"` da linha só diz que a mensagem foi gravada);
+ * `pending` = ainda sem confirmação do canal; `sent` = enviada/entregue/lida. `undefined` = linha não enviada, sem mensagem,
+ * mensagem apagada ou de outra org (não se afirma nada).
+ */
+export async function noticeDeliveryOf(
+  ctx: ReadCtx,
+  row: { organizationId: Id<"organizations">; status: string; messageId?: Id<"messages"> }
+): Promise<NoticeDelivery | undefined> {
+  if (row.status !== "sent" || !row.messageId) return undefined;
+  const m = await ctx.db.get(row.messageId);
+  if (!m || m.organizationId !== row.organizationId) return undefined;
+  if (m.deliveryStatus === "failed") return "failed";
+  return m.deliveryStatus === undefined ? "pending" : "sent";
+}
+
 export type CustomerAlreadyNotified = { event: CustomerNoticeEvent; sentAt: number; conversationId?: Id<"conversations"> };
 
 /**
@@ -648,6 +713,9 @@ function noticeMatchesUndoTarget(event: CustomerNoticeEvent, target: string): bo
     case "rescheduled":
       // O cliente conhece o horário NOVO: só um desfazer que mantém o agendamento ativo nesse horário bate.
       return (ACTIVE as readonly string[]).includes(target);
+    case "expired":
+      // O cliente ouviu "não foi confirmado a tempo e a vaga foi liberada": só continua verdade se o pedido segue fora.
+      return target === "cancelled";
   }
 }
 
@@ -683,9 +751,16 @@ export async function customerAlreadyNotifiedFor(ctx: ReadCtx, a: AppointmentDoc
           .take(10)
       ).filter((r) => r.startTime === a.startTime)
     : [];
-  const sent = [...own, ...party]
+  const candidates = [...own, ...party]
     .filter((r) => r.organizationId === a.organizationId && r.status === "sent")
-    .sort((x, y) => (y.decidedAt ?? y.createdAt) - (x.decidedAt ?? x.createdAt))[0];
+    .sort((x, y) => (y.decidedAt ?? y.createdAt) - (x.decidedAt ?? x.createdAt));
+  // Entrega FALHADA (o canal recusou a mensagem depois do insert) = o cliente NÃO ouviu esse aviso: vale o enviado antes dele.
+  let sent: Doc<"schedCustomerNotices"> | undefined;
+  for (const r of candidates) {
+    if ((await noticeDeliveryOf(ctx, r)) === "failed") continue;
+    sent = r;
+    break;
+  }
   if (!sent || noticeMatchesUndoTarget(sent.event, target)) return null;
   return { event: sent.event, sentAt: sent.decidedAt ?? sent.createdAt, ...(sent.conversationId ? { conversationId: sent.conversationId } : {}) };
 }

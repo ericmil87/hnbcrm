@@ -92,7 +92,7 @@ export type CopyInput =
   | { type: "plan_canceled" }
   | { type: "plan_refunded"; amountBrl?: string; duplicate?: boolean }
   | { type: "appointment_no_outcome"; count: number; capped?: boolean }
-  | { type: "appointment_pending_approval"; label?: string; /** Primeiro pedido do dia que virou pendente pelo teto diário da IA na org (`ai.maxAiBookingsPerOrgPerDay`). */ dailyCap?: number; /** Pedidos que venceram sem resposta (job da agenda): UM aviso por org por passada, com a contagem. */ expiredCount?: number; /** Aviso ao profissional (sem a contagem da org): pedidos DELE venceram. */ expiredOwn?: boolean }
+  | { type: "appointment_pending_approval"; label?: string; /** Primeiro nome do cliente: SÓ para quem pode ver esse cliente (carteira); ausente = texto sem nome. */ firstName?: string; /** Primeiro pedido do dia que virou pendente pelo teto diário da IA na org (`ai.maxAiBookingsPerOrgPerDay`). */ dailyCap?: number; /** Pedidos que venceram sem resposta (job da agenda): UM aviso por org por passada, com a contagem. */ expiredCount?: number; /** Aviso ao profissional (sem a contagem da org): pedidos DELE venceram. */ expiredOwn?: boolean }
   // Agenda v2: a IA marcou sozinha (`ai.book: "auto"`). `label` = horário + serviço (sem nome de cliente).
   | {
       type: "appointment_ai_booked";
@@ -596,7 +596,7 @@ export function notificationCopy(input: CopyInput, opts: CopyOptions = {}): Noti
         };
       }
       return {
-        title: "A IA reservou um horário e aguarda você",
+        title: input.firstName ? `A IA reservou um horário para ${input.firstName} e aguarda você` : "A IA reservou um horário e aguarda você",
         body: input.label
           ? `${input.label}. Aprove, escolha outro horário ou recuse na fila de pendências da Agenda.`
           : "Aprove, escolha outro horário ou recuse na fila de pendências da Agenda.",

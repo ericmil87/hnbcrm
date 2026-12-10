@@ -15,6 +15,7 @@
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { moveLeadToStageCore, type StageMoveActor } from "./leadStageMove";
+import { resolveEntityNotifications } from "./notificationResolve";
 import { maybeQueueCustomerNotice } from "./schedCustomerNoticeQueue";
 import { formatSlotLabel, localDateOf, minutesOfDay } from "./schedTime";
 import { scheduleWebhookEvent } from "./webhookDispatch";
@@ -106,6 +107,46 @@ export async function recordAppointmentAudit(
   // pela fila única. Lê os MESMOS fatos desta auditoria (todo ato da porta passa aqui, para todos os atores e caminhos:
   // tela, Copiloto, REST/MCP, conflito, cascata do grupo). Nunca lança; org sem o aceite = nenhuma escrita.
   await maybeQueueCustomerNotice(ctx, { appointment: args.appointment, action: args.action, actor: args.actor, before: args.before, metadata: args.metadata, now: args.now });
+  // Pedido de aprovação RESOLVIDO (saiu de `pending_approval`: aprovado, recusado, cancelado, remarcado; ou venceu sem
+  // resposta): os avisos "aguarda você" daquele pedido saem das não lidas. Mesmo ponto único de todo ato da porta.
+  const leftPending = args.before?.status === "pending_approval" && args.appointment.status !== "pending_approval" && args.metadata?.undo !== true;
+  if (leftPending || args.metadata?.proposalExpired === true) {
+    await resolvePendingApprovalNotifications(ctx, {
+      appointment: args.appointment,
+      reason: args.metadata?.proposalExpired === true ? "appointment_expired" : `appointment_${args.appointment.status}`,
+      ...(memberId ? { resolvedByMemberId: memberId } : {}),
+    });
+  }
+}
+
+/**
+ * Pedido de aprovação RESOLVIDO (aprovado, recusado, vencido, cancelado, remarcado pela equipe): os avisos
+ * `appointment_pending_approval` daquele pedido saem das não lidas de todos pela porta única do sino
+ * (`resolveEntityNotifications`, alvo conversa + `data.appointmentId`), senão o sino seguia "aguarda você" e abria uma fila
+ * que já não o contém. Sem conversa no agendamento não há índice (o aviso também nasce sem ela): fica para a retenção.
+ * Leitura limitada (`scanLimit`), um patch por aviso (≤ 25 destinatários). Nunca lança.
+ */
+export async function resolvePendingApprovalNotifications(
+  ctx: MutationCtx,
+  args: { appointment: Doc<"schedAppointments">; reason: string; resolvedByMemberId?: Id<"teamMembers"> }
+): Promise<number> {
+  const a = args.appointment;
+  const conversationId = a.conversationId;
+  if (!conversationId) return 0;
+  try {
+    return await resolveEntityNotifications(ctx, {
+      organizationId: a.organizationId,
+      target: { conversationId },
+      types: ["appointment_pending_approval"],
+      where: (n) => n.data?.appointmentId === a._id,
+      reason: args.reason,
+      ...(args.resolvedByMemberId ? { resolvedByMemberId: args.resolvedByMemberId } : {}),
+      scanLimit: 100,
+    });
+  } catch (e) {
+    console.warn("[schedApprovalNotify] avisos do pedido não resolvidos:", e instanceof Error ? e.name : typeof e);
+    return 0;
+  }
 }
 
 /** `activities` só existe com lead (o campo é obrigatório na tabela). */

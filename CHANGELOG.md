@@ -14,6 +14,17 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 - **Alvos de toque de 44 px** no link "Configurações › Dados da empresa" (fuso) e no interruptor "Ligar Telegram para a equipe" (a linha toda é o botão).
 - **Aviso "Em teste" da IA** aparece junto de Remarcar e de Cancelar, na opção que ele afeta.
 
+### Agenda: fluxo mais redondo
+
+- **"Não entregue" no histórico do horário.** Quando o WhatsApp recusa o aviso ou o lembrete depois de enviado, o histórico do agendamento passa a saber disso (antes dizia "Cliente avisado" mesmo assim), e o "Desfazer" não trata esse aviso como recebido pelo cliente.
+- **Aviso opcional quando o pedido vence sem resposta.** Nova opção no aviso ao cliente, "Pedido que venceu sem resposta", desligada por padrão: quando o prazo de resposta de um pedido acaba, o cliente recebe "Seu pedido de … não foi confirmado a tempo e a vaga foi liberada. Se ainda quiser, é só pedir um novo horário por aqui." Recusar depois um pedido que já venceu não manda mais "Não foi possível confirmar" atrasado.
+- **Lembrete na ordem certa.** Se há um aviso de mudança do mesmo horário prestes a sair, o lembrete espera a passada seguinte em vez de chegar antes do aviso.
+- **Lembretes não bagunçam a caixa de entrada.** O lembrete não sobe mais a conversa para o topo nem troca a prévia; aviso de mudança e "Presença confirmada" continuam como antes.
+- **Grupo no detalhe do horário.** O detalhe sabe quantas pessoas tem o grupo e quem continua em qual horário.
+- **Aviso de pedido para aprovar mais útil.** "A IA reservou um horário para Ana e aguarda você" (com o nome só para quem pode ver esse cliente), e o aviso sai das não lidas quando o pedido é aprovado, recusado, cancelado ou vence.
+- **Pendências em ordem.** A fila de pedidos vem pelo horário (os vencidos no fim) e o grupo aparece com a pessoa principal primeiro.
+- **Interruptor de emergência (uso interno).** Um único ajuste do servidor suspende todas as mensagens automáticas da agenda ao cliente, sem mexer nos horários.
+
 ### Suporte dentro do app
 
 - **Abrir chamado pelo Ajuda.** O Ajuda ganha "Abrir chamado" e "Meus chamados". Dá para escolher a categoria, marcar "Isso está me impedindo de trabalhar" e anexar até 5 arquivos (imagem, PDF ou texto, 10 MB cada). O chamado leva junto a tela de onde foi aberto, a versão do app e o navegador, e nunca o conteúdo das conversas.

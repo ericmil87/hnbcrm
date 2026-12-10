@@ -28,6 +28,7 @@ import { modulesOf } from "./orgModules";
 import { scheduleOutboundDispatch } from "./outboundDispatch";
 import { outboundBlockedFor } from "./readOnly";
 import { appointmentLabel } from "./schedBookingEffects";
+import { customerMessagesDisabledByEnv } from "./schedCustomerNotice";
 import { resolveCustomerChannel } from "./schedCustomerNoticeOps";
 import { presenceConfirmAnswer } from "./schedIntent";
 import {
@@ -170,6 +171,14 @@ export async function sendReminderCore(
   // "N horas antes" com o momento no silêncio só envia na passada `shift` (a última ativa antes dele); numa normal já passou.
   // Exceção: momento entre 07:00 e 08:00 (a passada deslocada não o cobre): a primeira passada da manhã manda.
   if (kind === "hours_before" && !hoursBeforeTimingOk({ mode: win.mode, moment, tz })) return await skip("quiet_hours");
+  // Ordem certa: aviso de mudança DESTE horário ainda PENDENTE (na janela de entrega) = o lembrete espera a próxima passada
+  // (nada gravado). Na última passada que ainda cobre o horário, segue a regra de sempre (não perde o lembrete).
+  if (
+    (await pendingChangeNotice(ctx, titular)) &&
+    !isLastChance({ kind, mode: win.mode, now, startTime: appt.startTime, tz, dayBeforeAtMin: rem.dayBeforeAtMin, hoursBefore: rem.hoursBefore })
+  ) {
+    return "noop";
+  }
   // Duas mensagens automáticas seguidas não: aviso de mudança DESTE horário enviado há pouco (o cliente acabou de ler a data).
   if (await recentChangeNoticeSent(ctx, titular, now)) return await skip("recent_change_notice");
   if (outboundBlockedFor(org, now)) return await skip("plan_readonly");
@@ -177,6 +186,10 @@ export async function sendReminderCore(
   if (!ch.ok) return await skip(asReminderReason(ch.reason));
   // Só o conector por QR code (bridge): fora da janela de 24 h a API oficial exigiria template (não nesta rodada).
   if (ch.transport !== "bridge") return await skip("official_api_not_supported");
+
+  // Interruptor único de emergência (env): na porta de envio, depois de toda a decisão; a linha fica `globally_disabled`
+  // (idempotência: suspender não acumula lembretes para sair juntos depois).
+  if (customerMessagesDisabledByEnv()) return await skip("globally_disabled");
 
   const contact = titular.contactId ? await ctx.db.get(titular.contactId) : null;
   // Bloco 3: pergunta canônica só para horário de UMA pessoa ainda não confirmado (grupo: uma pessoa não confirma pelas outras;
@@ -211,6 +224,24 @@ export async function sendReminderCore(
   const reminderId = await ctx.db.insert("schedReminders", { ...base, status: "sent", conversationId: conversation._id, messageId, channel: ch.channel });
   await audit(true, reminderId, { channel: ch.channel, conversationId: conversation._id });
   return "sent";
+}
+
+/**
+ * Aviso de mudança (`schedCustomerNotices`) do MESMO agendamento (ou do grupo no mesmo início) ainda `pending` (na janela de
+ * entrega): o lembrete espera. Leituras exatas por índice, no máximo 10 linhas cada.
+ */
+async function pendingChangeNotice(ctx: MutationCtx, a: AppointmentDoc): Promise<boolean> {
+  const pending = (r: Doc<"schedCustomerNotices">) => r.organizationId === a.organizationId && r.status === "pending";
+  const own = await ctx.db.query("schedCustomerNotices").withIndex("by_appointment", (q) => q.eq("appointmentId", a._id)).order("desc").take(10);
+  if (own.some(pending)) return true;
+  const partyKey = a.partyKey;
+  if (!partyKey) return false;
+  const party = await ctx.db
+    .query("schedCustomerNotices")
+    .withIndex("by_organization_and_group_key", (q) => q.eq("organizationId", a.organizationId).eq("groupKey", partyKey))
+    .order("desc")
+    .take(10);
+  return party.some((r) => r.startTime === a.startTime && pending(r));
 }
 
 /**
@@ -255,6 +286,10 @@ async function insertAgendaMessage(
   }
 ): Promise<Id<"messages">> {
   const { conversation, now } = args;
+  // LEMBRETE não reordena o inbox (decisão de produto, acertos): não sobe `lastMessageAt` nem troca a prévia/direção; dezenas
+  // de lembretes por passada subiam dezenas de conversas paradas. A resposta "Presença confirmada" responde a um ato do
+  // cliente e segue como antes. Conversa sem nenhuma data ainda ganha `lastMessageAt` (senão some do fim da lista).
+  const reorders = args.automated !== "agenda_reminder";
   const messageId = await ctx.db.insert(
     "messages",
     withMessageSearch({
@@ -271,11 +306,11 @@ async function insertAgendaMessage(
     })
   );
   await ctx.db.patch(conversation._id, {
-    lastMessageAt: now,
+    ...(reorders || conversation.lastMessageAt === undefined ? { lastMessageAt: now } : {}),
     messageCount: conversation.messageCount + 1,
     updatedAt: now,
     // Como o aviso: não é resposta da equipe; se a última mensagem era do cliente, a prévia/direção da lista não muda.
-    ...(conversation.lastMessageDirection === "inbound" && args.answersInbound !== true ? {} : await lastMessagePatchForId(ctx, conversation, messageId)),
+    ...(!reorders || (conversation.lastMessageDirection === "inbound" && args.answersInbound !== true) ? {} : await lastMessagePatchForId(ctx, conversation, messageId)),
   });
   const lead = await getLeadRef(ctx.db, conversation.leadId);
   if (lead && lead.organizationId === conversation.organizationId) {
@@ -491,9 +526,13 @@ export async function confirmPresenceFromReplyCore(
   if (after.some((m) => noticeOf(m)?.event === "presence_confirmed" && noticeOf(m)?.appointmentId === appointment._id)) return "already_replied";
   if (!plan.alreadyConfirmed) await setAppointmentStatusCore(ctx, { appointment, actor: { type: "system", via: "reminder_reply" }, to: "confirmed", now: args.now });
 
-  const ch = outboundBlockedFor(org, args.now)
-    ? ({ ok: false, reason: "plan_readonly" } as const)
-    : await resolveCustomerChannel(ctx, { org, contactId: appointment.contactId, conversationId: conversation._id, now: args.now });
+  // Interruptor único de emergência: a confirmação vale (é ato do cliente), a resposta automática não sai e a mensagem segue
+  // ao Atendente (`confirmed_no_reply`).
+  const ch = customerMessagesDisabledByEnv()
+    ? ({ ok: false, reason: "globally_disabled" } as const)
+    : outboundBlockedFor(org, args.now)
+      ? ({ ok: false, reason: "plan_readonly" } as const)
+      : await resolveCustomerChannel(ctx, { org, contactId: appointment.contactId, conversationId: conversation._id, now: args.now });
   const sameConversation = ch.ok && ch.conversation._id === conversation._id;
   if (ch.ok && sameConversation) {
     await insertAgendaMessage(ctx, {

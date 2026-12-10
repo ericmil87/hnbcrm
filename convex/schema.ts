@@ -4991,6 +4991,8 @@ const applicationTables = {
       cancelled: v.optional(v.boolean()),
       approved: v.optional(v.boolean()),
       declined: v.optional(v.boolean()),
+      // Acertos: pedido que VENCEU pelo prazo (`approval.holdHours`) sem resposta. Ausente = DESLIGADO (único evento opcional).
+      expired: v.optional(v.boolean()),
     })),
     approval: v.optional(v.object({               // pedido aguardando aprovação (melhorias B2)
       holdHours: v.optional(v.number()),          // horas até vencer e soltar a vaga (1..168); ausente = só vence quando o horário passa
