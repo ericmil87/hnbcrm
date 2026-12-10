@@ -250,6 +250,8 @@ export function pastDueSettledInAsaas(payments: AsaasPaymentStatusRow[], causeDu
 
 /** Falhas de rede/5xx SEGUIDAS que encerram a rodada (o resto conta como não verificado). */
 export const RENEWAL_CHECK_BREAKER = 3;
+/** Orçamento de relógio da verificação (a action tem 10 min): passou disso, para de ler. */
+export const RENEWAL_CHECK_TIME_BUDGET_MS = 8 * 60_000;
 
 /**
  * Escolhe até `max` candidatas: a fila de prioridade (`active`/`past_due`) antes do resto (teste e

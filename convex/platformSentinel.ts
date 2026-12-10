@@ -50,6 +50,7 @@ import {
   pastDueSettledInAsaas,
   pickRotating,
   RENEWAL_CHECK_BREAKER,
+  RENEWAL_CHECK_TIME_BUDGET_MS,
   RENEWAL_CHECK_HOUR_UTC,
   RENEWAL_CHECK_MAX_PAGES,
   RENEWAL_CHECK_MAX_SUBSCRIPTIONS,
@@ -414,12 +415,15 @@ const renewalCandidateValidator = v.object({
   pastDue: v.boolean(),
   /** Vencimento da cobrança que a deixou em atraso (`graceUntil` − carência). */
   causeDue: v.optional(v.number()),
+  /** Fila de prioridade (active/past_due, troca pendente): não lida = a rodada não pode fechar o alerta. */
+  priority: v.boolean(),
 });
 type RenewalCandidate = {
   organizationId: Id<"organizations">;
   subscriptionIds: string[];
   pastDue: boolean;
   causeDue?: number;
+  priority: boolean;
 };
 
 export const internalRenewalCandidates = internalQuery({
@@ -429,6 +433,8 @@ export const internalRenewalCandidates = internalQuery({
     noDate: v.number(),
     candidates: v.array(renewalCandidateValidator),
     notChecked: v.number(),
+    /** Prioritárias fora do teto + varredura truncada: impedem o "Resolvido". */
+    blockingNotChecked: v.number(),
   }),
   handler: async (ctx, { now }) => {
     const missed: Array<{ c: RenewalCandidate; name: string; end: number }> = [];
@@ -450,10 +456,12 @@ export const internalRenewalCandidates = internalQuery({
       const upgradeId = sub.pendingUpgrade?.subscriptionId;
       if (upgradeId && upgradeId !== subscriptionId) subscriptionIds.push(upgradeId);
       const isPastDue = status === "past_due" || sub.paymentStatus === "overdue";
+      const staleUpgrade = sub.pendingUpgrade !== undefined && sub.pendingUpgrade.at < now - PAID_NOT_PROCESSED_AFTER_MS;
       const c: RenewalCandidate = {
         organizationId: org._id,
         subscriptionIds,
         pastDue: isPastDue,
+        priority: status === "active" || status === "past_due" || isPastDue || staleUpgrade,
         ...(isPastDue && sub.graceUntil !== undefined ? { causeDue: sub.graceUntil - PAST_DUE_GRACE_MS } : {}),
       };
       const verdict = renewalVerdict({ status, linked: true, cancelAt: sub.cancelAt, currentPeriodEnd: sub.currentPeriodEnd, now });
@@ -477,9 +485,8 @@ export const internalRenewalCandidates = internalQuery({
         .order("desc")
         .take(12);
       const openDue = recent.find((i) => i.kind === "subscription" && (i.status === "pending" || i.status === "overdue"));
-      const staleUpgrade = sub.pendingUpgrade !== undefined && sub.pendingUpgrade.at < now - PAID_NOT_PROCESSED_AFTER_MS;
       if (openDue || staleUpgrade) {
-        open.push({ c, due: openDue?.dueDate ?? sub.pendingUpgrade!.at, priority: status === "active" });
+        open.push({ c, due: openDue?.dueDate ?? sub.pendingUpgrade!.at, priority: c.priority });
       }
     }
     // Prioridade: active/past_due (caso 1 do mais antigo, atraso, fatura aberta mais recente); depois teste e
@@ -490,12 +497,15 @@ export const internalRenewalCandidates = internalQuery({
     const priority = [...missed.map((m) => m.c), ...pastDue.map((p) => p.c), ...open.filter((o) => o.priority).map((o) => o.c)];
     const rest = open.filter((o) => !o.priority).map((o) => o.c);
     const { picked, notChecked } = pickRotating(priority, rest, RENEWAL_CHECK_MAX_SUBSCRIPTIONS, Math.floor(now / (24 * HOUR)));
+    // Varredura truncada: pode haver assinatura (prioritária ou não) que nem foi lida.
+    const truncated = subs.length >= RENEWAL_SCAN_SUBSCRIPTIONS ? 1 : 0;
     return {
       missedOrgs: missed.map((m) => m.name),
       noDate,
       candidates: picked,
-      // Varredura truncada: pode haver assinatura que nem foi lida.
-      notChecked: notChecked + (subs.length >= RENEWAL_SCAN_SUBSCRIPTIONS ? 1 : 0),
+      notChecked: notChecked + truncated,
+      // Menor prioridade (teste etc.) fora do teto só roda no rodízio: não prende o alerta aberto.
+      blockingNotChecked: Math.max(0, priority.length - RENEWAL_CHECK_MAX_SUBSCRIPTIONS) + truncated,
     };
   },
 });
@@ -518,18 +528,27 @@ export const internalRenewalCheck = internalAction({
     const zero = { missed: 0, noDate: 0, checked: 0, unknown: 0, notChecked: 0, paidNotProcessed: 0, pastDueSettled: 0 };
     if (cronsDisabled() || !platformAlertsEnabled() || !isAsaasEnabled()) return { skipped: true, ...zero };
     const now = Date.now();
-    const plan: { missedOrgs: string[]; noDate: number; candidates: RenewalCandidate[]; notChecked: number } =
-      await ctx.runQuery(internal.platformSentinel.internalRenewalCandidates, { now });
+    const plan: {
+      missedOrgs: string[];
+      noDate: number;
+      candidates: RenewalCandidate[];
+      notChecked: number;
+      blockingNotChecked: number;
+    } = await ctx.runQuery(internal.platformSentinel.internalRenewalCandidates, { now });
     const paid: Array<{ organizationId: Id<"organizations">; paymentIds: string[] }> = [];
     const settledPastDue: Id<"organizations">[] = [];
     let checked = 0;
     let unknown = 0;
     let notChecked = plan.notChecked;
+    let blockingUnread = plan.blockingNotChecked;
     let outageStreak = 0;
     for (let i = 0; i < plan.candidates.length; i++) {
-      // Disjuntor: o Asaas fora do ar não vira 40 chamadas falhando.
-      if (outageStreak >= RENEWAL_CHECK_BREAKER) {
-        notChecked += plan.candidates.length - i;
+      // Disjuntor (o Asaas fora do ar não vira 80 chamadas falhando) e orçamento de relógio (a action tem
+      // 10 min): o resto conta como não verificado; prioritária não lida impede o "Resolvido".
+      if (outageStreak >= RENEWAL_CHECK_BREAKER || Date.now() - now > RENEWAL_CHECK_TIME_BUDGET_MS) {
+        const left = plan.candidates.slice(i);
+        notChecked += left.length;
+        blockingUnread += left.filter((x) => x.priority).length;
         break;
       }
       const c = plan.candidates[i]!;
@@ -561,12 +580,13 @@ export const internalRenewalCheck = internalAction({
         if (settled) settledPastDue.push(c.organizationId);
       } catch (e) {
         unknown++;
+        if (c.priority) blockingUnread++;
         if (!(e instanceof AsaasError) || e.status === 0 || e.status >= 500) outageStreak++;
       }
     }
     const applied: { paidNotProcessed: number; pastDueSettled: number } = await ctx.runMutation(
       internal.platformSentinel.internalApplyRenewalCheck,
-      { missedOrgs: plan.missedOrgs, noDate: plan.noDate, checked, unknown, notChecked, paid, settledPastDue }
+      { missedOrgs: plan.missedOrgs, noDate: plan.noDate, checked, unknown, notChecked, blockingUnread, paid, settledPastDue }
     );
     return {
       skipped: false,
@@ -588,6 +608,8 @@ export const internalApplyRenewalCheck = internalMutation({
     checked: v.number(),
     unknown: v.number(),
     notChecked: v.number(),
+    /** Prioritárias não lidas (teto, falha, disjuntor, relógio) + varredura truncada; ausente = unknown + notChecked. */
+    blockingUnread: v.optional(v.number()),
     paid: v.array(v.object({ organizationId: v.id("organizations"), paymentIds: v.array(v.string()) })),
     settledPastDue: v.optional(v.array(v.id("organizations"))),
   },
@@ -623,9 +645,10 @@ export const internalApplyRenewalCheck = internalMutation({
     }
     const failing = a.missedOrgs.length > 0 || paidNotProcessed > 0 || settledOrgs.length > 0;
     const result = { failing, paidNotProcessed, pastDueSettled: settledOrgs.length };
-    // Sem problema visto, mas parte não foi lida (falha da API, teto, varredura truncada): não dá para
-    // dizer "resolvido". Também não abre.
-    if (!failing && (a.unknown > 0 || a.notChecked > 0)) return { observed: false, ...result };
+    // Sem problema visto, mas alguma prioritária não foi lida (falha da API, teto, disjuntor, relógio, varredura
+    // truncada): não dá para dizer "resolvido". Também não abre. Teste etc. fora do teto não prende o alerta.
+    const blocking = a.blockingUnread ?? a.unknown + a.notChecked;
+    if (!failing && blocking > 0) return { observed: false, ...result };
     await platformCondition(ctx, {
       kind: "asaas_renewal_missed",
       severity: "critical",
@@ -816,16 +839,17 @@ export const internalScanTick = internalMutation({
     // 3b) Atraso com a carência vencida (P1.1: só aviso + relatório; o corte é decisão manual).
     // `past_due` nasce com `paymentStatus:"overdue"`, mas estorno e assinatura apagada no Asaas gravam
     // `"pending"` sem tirar a org do atraso: lê os dois e quem decide é o status da org.
-    const overdueSubs = [
-      ...(await ctx.db
-        .query("orgSubscriptions")
-        .withIndex("by_payment_status", (q) => q.eq("paymentStatus", "overdue"))
-        .take(500)),
-      ...(await ctx.db
-        .query("orgSubscriptions")
-        .withIndex("by_payment_status", (q) => q.eq("paymentStatus", "pending"))
-        .take(500)),
-    ];
+    const GRACE_SCAN = 500;
+    const overdueRows = await ctx.db
+      .query("orgSubscriptions")
+      .withIndex("by_payment_status", (q) => q.eq("paymentStatus", "overdue"))
+      .take(GRACE_SCAN);
+    const pendingRows = await ctx.db
+      .query("orgSubscriptions")
+      .withIndex("by_payment_status", (q) => q.eq("paymentStatus", "pending"))
+      .take(GRACE_SCAN);
+    const overdueSubs = [...overdueRows, ...pendingRows];
+    const graceTruncated = overdueRows.length >= GRACE_SCAN || pendingRows.length >= GRACE_SCAN;
     const graceOrgs: string[] = [];
     for (const s of overdueSubs) {
       let org = orgs.get(s.organizationId);
@@ -842,7 +866,7 @@ export const internalScanTick = internalMutation({
       severity: "warning",
       failing: graceOrgs.length > 0,
       title: "Pagamento em atraso há mais de 7 dias",
-      detail: `${graceOrgs.length} org(s) em atraso com a carência de 7 dias vencida: ${summarizeNames(graceOrgs) || "-"}. Nada foi cortado: a conta segue funcionando.`,
+      detail: `${graceOrgs.length} org(s) em atraso com a carência de 7 dias vencida: ${summarizeNames(graceOrgs) || "-"}. Nada foi cortado: a conta segue funcionando.${graceTruncated ? ` Leitura truncada em ${GRACE_SCAN} assinaturas por estado: pode haver mais.` : ""}`,
       howToFix:
         "Antes de qualquer corte, confira no painel do Asaas se a cobrança não foi paga (um pagamento cujo webhook se perdeu deixa a org em atraso aqui). Depois veja graceExpired no npx convex run --prod opsBilling:internalBillingReport e fale com o cliente. Passar para modo leitura é decisão sua, caso a caso (opsBilling:internalSetOrgPlan com status read_only, dry run primeiro); nada é automático.",
       throttleMs: 24 * HOUR,

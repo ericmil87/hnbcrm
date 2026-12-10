@@ -460,6 +460,86 @@ describe("renovação no Asaas (verificação diária)", () => {
     expect(resolved("asaas_renewal_missed")).toHaveLength(1);
   });
 
+  async function openRenewalAlert(t: TestConvex<typeof schema>) {
+    await t.mutation(internal.platformSentinel.internalApplyRenewalCheck, {
+      missedOrgs: ["Org X"],
+      noDate: 0,
+      checked: 1,
+      unknown: 0,
+      notChecked: 0,
+      paid: [],
+    });
+    expect(alerts("asaas_renewal_missed")).toHaveLength(1);
+    vi.setSystemTime(T0 + DAY);
+  }
+  const openInvoice = (dueDate: number, id: string) => [{ providerPaymentId: id, dueDate, status: "pending" }];
+
+  test("sobra de teste fora do teto não prende o alerta: prioritárias lidas e limpas = resolvido", async () => {
+    enable();
+    const t = convexTest(schema, modules);
+    await openRenewalAlert(t);
+    await seed(t, { name: "Org Ativa", billing: active, sub: { providerSubscriptionId: "sub_act", currentPeriodEnd: T0 + 20 * DAY }, invoices: openInvoice(T0 - 2 * DAY, "pay_act") });
+    for (let i = 0; i < 22; i++) {
+      await seed(t, {
+        name: `Teste ${i}`,
+        billing: { plan: "profissional", status: "trial", trialEndsAt: T0 + 10 * DAY },
+        sub: { providerSubscriptionId: `sub_tr${i}`, currentPeriodEnd: T0 + 20 * DAY },
+        invoices: openInvoice(T0 - 3 * DAY, `pay_tr${i}`),
+      });
+    }
+    stubAsaas({});
+    const r = await t.action(internal.platformSentinel.internalRenewalCheck, {});
+    expect(r).toMatchObject({ checked: 20, notChecked: 3, unknown: 0 });
+    expect(resolved("asaas_renewal_missed")).toHaveLength(1);
+  });
+
+  test("prioritária fora do teto (ou não lida) mantém o alerta aberto", async () => {
+    enable();
+    const t = convexTest(schema, modules);
+    await openRenewalAlert(t);
+    for (let i = 0; i < 22; i++) {
+      await seed(t, {
+        name: `Ativa ${i}`,
+        billing: active,
+        sub: { providerSubscriptionId: `sub_a${i}`, currentPeriodEnd: T0 + 20 * DAY },
+        invoices: openInvoice(T0 - 2 * DAY, `pay_a${i}`),
+      });
+    }
+    stubAsaas({});
+    const r = await t.action(internal.platformSentinel.internalRenewalCheck, {});
+    expect(r).toMatchObject({ checked: 20, notChecked: 2 });
+    expect(resolved("asaas_renewal_missed")).toHaveLength(0);
+    expect((await alertRow(t, "asaas_renewal_missed"))?.activeSince).toBeDefined();
+  });
+
+  test("orçamento de relógio: passou de 8 min, para de ler; prioritárias não lidas não fecham", async () => {
+    enable();
+    const t = convexTest(schema, modules);
+    await openRenewalAlert(t);
+    for (let i = 0; i < 5; i++) {
+      await seed(t, {
+        name: `Ativa ${i}`,
+        billing: active,
+        sub: { providerSubscriptionId: `sub_s${i}`, currentPeriodEnd: T0 + 20 * DAY },
+        invoices: openInvoice(T0 - 2 * DAY, `pay_s${i}`),
+      });
+    }
+    // Cada leitura "leva" 5 min: a 3ª candidata já começaria depois de 10 min.
+    const calls: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        calls.push(String(url));
+        vi.setSystemTime(Date.now() + 5 * 60_000);
+        return json({ data: [], hasMore: false });
+      })
+    );
+    const r = await t.action(internal.platformSentinel.internalRenewalCheck, {});
+    expect(r).toMatchObject({ checked: 2, notChecked: 3, unknown: 0 });
+    expect(calls).toHaveLength(2);
+    expect(resolved("asaas_renewal_missed")).toHaveLength(0);
+  });
+
   test("org em atraso que já quitou no Asaas (RECEIVED perdido, fatura local já paga) é acusada; com outra OVERDUE, não", async () => {
     enable();
     const t = convexTest(schema, modules);
