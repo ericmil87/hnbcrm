@@ -41,8 +41,9 @@ async function seed(t: T, opts: { onboardingMeta?: Record<string, unknown> } = {
         createdAt: now, updatedAt: now,
       });
     const adminId = await member(adminUserId, "Admin", "admin");
-    await member(agentUserId, "Agente", "agent");
-    await member(managerUserId, "Gerente", "manager");
+    await ctx.db.patch(organizationId, { createdByMemberId: adminId });
+    const agentMemberId = await member(agentUserId, "Agente", "agent");
+    const managerMemberId = await member(managerUserId, "Gerente", "manager");
 
     const boardId = await ctx.db.insert("boards", {
       organizationId, name: "Pipeline de Vendas", color: "#3B82F6", isDefault: true,
@@ -65,7 +66,15 @@ async function seed(t: T, opts: { onboardingMeta?: Record<string, unknown> } = {
       },
       createdAt: now, updatedAt: now,
     });
-    return { organizationId, adminUserId, agentUserId, managerUserId, adminId, boardId, stageIds, aiId };
+    return { organizationId, adminUserId, agentUserId, managerUserId, adminId, agentMemberId, managerMemberId, boardId, stageIds, aiId };
+  });
+}
+
+/** Org recém-criada: só o criador (admin) como membro humano. */
+async function makeSolo(t: T, s: Awaited<ReturnType<typeof seed>>) {
+  await t.run(async (ctx) => {
+    await ctx.db.delete(s.agentMemberId);
+    await ctx.db.delete(s.managerMemberId);
   });
 }
 
@@ -282,6 +291,7 @@ test("applyFunnelTemplate em org legada cria funil novo", async () => {
 test("deferWizard esconde o wizard", async () => {
   const t = convexTest(schema, modules);
   const s = await seed(t);
+  await makeSolo(t, s);
   const prog = () => as(t, s.adminUserId).query(api.onboarding.getOnboardingProgress, { organizationId: s.organizationId });
   expect((await prog()).shouldShowWizard).toBe(true);
   await as(t, s.adminUserId).mutation(api.onboarding.deferWizard, { organizationId: s.organizationId });
@@ -490,7 +500,111 @@ test("initOnboardingProgress: org antiga com dados nasce concluída; org vazia s
   expect(p1.shouldShowWizard).toBe(false);
 
   const fresh = await seed(t);
+  await makeSolo(t, fresh);
   await as(t, fresh.adminUserId).mutation(api.onboarding.initOnboardingProgress, { organizationId: fresh.organizationId });
   const p2 = await as(t, fresh.adminUserId).query(api.onboarding.getOnboardingProgress, { organizationId: fresh.organizationId });
   expect(p2.shouldShowWizard).toBe(true);
+});
+
+test("org já em uso (canal, conversa ou mais de um membro) nunca abre o wizard sozinha", async () => {
+  const prog = (t: T, s: Awaited<ReturnType<typeof seed>>) =>
+    as(t, s.adminUserId).query(api.onboarding.getOnboardingProgress, { organizationId: s.organizationId });
+
+  // Convidados na org: membro adicional já basta.
+  const withTeam = convexTest(schema, modules);
+  const a = await seed(withTeam);
+  expect((await prog(withTeam, a)).shouldShowWizard).toBe(false);
+
+  // Criador sozinho em org vazia: continua vendo (fluxo de conta nova).
+  const t = convexTest(schema, modules);
+  const s = await seed(t);
+  await makeSolo(t, s);
+  expect((await prog(t, s)).shouldShowWizard).toBe(true);
+
+  // Canal conectado.
+  await t.run(async (ctx) => {
+    const now = Date.now();
+    await ctx.db.insert("channelConfigs", {
+      organizationId: s.organizationId, channel: "whatsapp", provider: "bridge", displayName: "Zap",
+      bridgeSessionState: "connected", status: "active", createdAt: now, updatedAt: now,
+    });
+  });
+  expect((await prog(t, s)).shouldShowWizard).toBe(false);
+});
+
+test("quem está no meio da configuração (registro de progresso) segue vendo o wizard após criar canal", async () => {
+  const t = convexTest(schema, modules);
+  const s = await seed(t);
+  await makeSolo(t, s);
+  await as(t, s.adminUserId).mutation(api.onboarding.initOnboardingProgress, { organizationId: s.organizationId });
+  await t.run(async (ctx) => {
+    const now = Date.now();
+    await ctx.db.insert("channelConfigs", {
+      organizationId: s.organizationId, channel: "whatsapp", provider: "bridge", displayName: "Zap",
+      bridgeSessionState: "qr", status: "active", createdAt: now, updatedAt: now,
+    });
+  });
+  const p = await as(t, s.adminUserId).query(api.onboarding.getOnboardingProgress, { organizationId: s.organizationId });
+  expect(p.shouldShowWizard).toBe(true);
+});
+
+const showsWizard = async (t: T, userId: Id<"users">, organizationId: Id<"organizations">) =>
+  (await as(t, userId).query(api.onboarding.getOnboardingProgress, { organizationId })).shouldShowWizard;
+
+async function addAdmin(t: T, organizationId: Id<"organizations">, email: string) {
+  return await t.run(async (ctx) => {
+    const now = Date.now();
+    const userId = await ctx.db.insert("users", { email });
+    const memberId = await ctx.db.insert("teamMembers", {
+      organizationId, userId, name: email, role: "admin", type: "human", status: "active",
+      createdAt: now, updatedAt: now,
+    });
+    return { userId, memberId };
+  });
+}
+
+test("org com criador gravado: OUTRO admin não vê o wizard", async () => {
+  const t = convexTest(schema, modules);
+  const s = await seed(t);
+  await makeSolo(t, s);
+  const other = await addAdmin(t, s.organizationId, "cliente@teste.com");
+  await t.run(async (ctx) => {
+    const m = await ctx.db.query("teamMembers").withIndex("by_organization_and_user", (q) => q.eq("organizationId", s.organizationId).eq("userId", other.userId)).first();
+    await ctx.db.patch(m!._id, { removedAt: Date.now(), status: "inactive" });
+  });
+  expect(await showsWizard(t, s.adminUserId, s.organizationId)).toBe(true);
+  // Cliente ativo também em org vazia (só 1 ativo + criador): reativa e confere que ele não vê.
+  await t.run(async (ctx) => {
+    const m = await ctx.db.query("teamMembers").withIndex("by_organization_and_user", (q) => q.eq("organizationId", s.organizationId).eq("userId", other.userId)).first();
+    await ctx.db.patch(m!._id, { removedAt: undefined, status: "active" });
+    await ctx.db.delete((await ctx.db.query("teamMembers").withIndex("by_organization_and_user", (q) => q.eq("organizationId", s.organizationId).eq("userId", s.adminUserId)).first())!._id);
+    await ctx.db.patch(s.organizationId, { createdByMemberId: s.adminId });
+  });
+  expect(await showsWizard(t, other.userId, s.organizationId)).toBe(false);
+});
+
+test("org sem createdByMemberId: o admin mais antigo, do mesmo ato do cadastro, ainda vê (fallback)", async () => {
+  const t = convexTest(schema, modules);
+  const s = await seed(t);
+  await makeSolo(t, s);
+  await t.run(async (ctx) => {
+    await ctx.db.patch(s.organizationId, { createdByMemberId: undefined });
+  });
+  expect(await showsWizard(t, s.adminUserId, s.organizationId)).toBe(true);
+});
+
+test("org sem createdByMemberId e admin mais antigo adicionado >5 min depois: ninguém vê", async () => {
+  const t = convexTest(schema, modules);
+  const orgId = await t.run(async (ctx) => {
+    const now = Date.now();
+    return await ctx.db.insert("organizations", {
+      name: "Montada", slug: "montada", settings: { timezone: "America/Sao_Paulo", currency: "BRL" },
+      createdAt: now, updatedAt: now,
+    });
+  });
+  vi.advanceTimersByTime(10 * 60 * 1000);
+  const comercial = await addAdmin(t, orgId, "comercial@teste.com");
+  const cliente = await addAdmin(t, orgId, "cliente@teste.com");
+  expect(await showsWizard(t, comercial.userId, orgId)).toBe(false);
+  expect(await showsWizard(t, cliente.userId, orgId)).toBe(false);
 });
