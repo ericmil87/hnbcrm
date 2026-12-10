@@ -6,8 +6,10 @@ import {
   auditSubscription,
   localOnlyFindings,
   repricedChargeCents,
+  RESYNC_MAX_CHARGE_CENTS,
   resyncLocalRefusal,
   resyncMirrorPlan,
+  resyncTargetValid,
   unpaidTrialSubscription,
   type AuditLocal, type AuditRemote, type AuditRemotePayment } from "./asaasAudit";
 
@@ -283,7 +285,7 @@ describe("unpaidTrialSubscription", () => {
 });
 
 describe("resyncLocalRefusal (correção do espelho: recusas locais)", () => {
-  const sub = { billingProvider: "asaas" as const, providerSubscriptionId: "sub_x" };
+  const sub = { billingProvider: "asaas" as const, providerSubscriptionId: "sub_x", paymentStatus: "ok" };
   const active = { status: "active" };
 
   test("org active com assinatura Asaas e nada pendente passa", () => {
@@ -336,6 +338,7 @@ describe("resyncMirrorPlan (correção do espelho: alvo)", () => {
       before: { chargeCents: 49700, currentPeriodEnd: FEB06 },
       after: { chargeCents: 73400, currentPeriodEnd: JAN07 },
       wouldChange: true,
+      open: { cents: 73400, day: "2027-01-07" },
     });
   });
 
@@ -389,13 +392,13 @@ describe("resyncMirrorPlan (correção do espelho: alvo)", () => {
   });
 
   test("alvo antes de hoje (dia de Brasília) recusa; hoje passa", () => {
-    expect(resyncMirrorPlan(local, found({ nextDueDate: "2026-12-09" }), T0)).toEqual({ ok: false, reason: "target_in_past" });
+    expect(resyncMirrorPlan(local, found({ nextDueDate: "2026-12-09" }), T0)).toMatchObject({ ok: false, reason: "target_in_past" });
     expect(resyncMirrorPlan(local, found({ nextDueDate: "2026-12-10" }), T0)).toMatchObject({ ok: true });
   });
 
   test("sem valor ou sem data recusa", () => {
-    expect(resyncMirrorPlan(local, found({ value: undefined }), T0)).toEqual({ ok: false, reason: "no_target" });
-    expect(resyncMirrorPlan(local, found({ nextDueDate: undefined }), T0)).toEqual({ ok: false, reason: "no_target" });
+    expect(resyncMirrorPlan(local, found({ value: undefined }), T0)).toMatchObject({ ok: false, reason: "no_target" });
+    expect(resyncMirrorPlan(local, found({ nextDueDate: undefined }), T0)).toMatchObject({ ok: false, reason: "no_target" });
   });
 
   test("cobrança paga ainda não refletida (vence no alvo/fim local ou depois) recusa", () => {
@@ -403,11 +406,58 @@ describe("resyncMirrorPlan (correção do espelho: alvo)", () => {
       { status: "CONFIRMED", dueDate: "2027-02-06", value: 497 },
       { status: "PENDING", dueDate: "2027-03-06", value: 734 },
     ]);
-    expect(resyncMirrorPlan(local, paidAtEnd, T0)).toEqual({ ok: false, reason: "paid_unprocessed" });
+    expect(resyncMirrorPlan(local, paidAtEnd, T0)).toMatchObject({ ok: false, reason: "paid_unprocessed" });
     const paidAfterOpen = found({ value: 734 }, [
       { status: "PENDING", dueDate: "2027-01-07", value: 734 },
       { status: "RECEIVED", dueDate: "2027-01-08", value: 734 },
     ]);
-    expect(resyncMirrorPlan(local, paidAfterOpen, T0)).toEqual({ ok: false, reason: "paid_unprocessed" });
+    expect(resyncMirrorPlan(local, paidAfterOpen, T0)).toMatchObject({ ok: false, reason: "paid_unprocessed" });
+  });
+
+  test("paga cujo vencimento + 1 ciclo passa do fim local recusa (o webhook ainda faria o ciclo andar)", () => {
+    // Fim local 06/02; vencimento movido para 20/01 e pago; sem aberta; nextDueDate 20/02.
+    const moved = found({ value: 497, nextDueDate: "2027-02-20" }, [{ status: "RECEIVED", dueDate: "2027-01-20", value: 497 }]);
+    expect(resyncMirrorPlan(local, moved, T0)).toMatchObject({ ok: false, reason: "paid_unprocessed" });
+    // Caso real: paga em 06/01 + 1 mês = 06/02, igual ao fim local (não maior): passa.
+    expect(resyncMirrorPlan(local, prodRemote, T0)).toMatchObject({ ok: true });
+  });
+
+  test("cobrança aberta mais cedo com valor diferente da assinatura recusa e mostra a cobrança", () => {
+    const stale = found({ value: 734 }, [
+      { status: "PENDING", dueDate: "2027-02-07", value: 734 },
+      { status: "PENDING", dueDate: "2027-01-07", value: 497 },
+    ]);
+    expect(resyncMirrorPlan(local, stale, T0)).toEqual({ ok: false, reason: "open_value_mismatch", open: { cents: 49700, day: "2027-01-07" } });
+    const noValue = found({ value: 734 }, [{ status: "PENDING", dueDate: "2027-01-07" }]);
+    expect(resyncMirrorPlan(local, noValue, T0)).toMatchObject({ ok: false, reason: "open_value_mismatch", open: { cents: null } });
+  });
+});
+
+describe("resyncLocalRefusal: cartão recusado e paymentStatus", () => {
+  const sub = { billingProvider: "asaas" as const, providerSubscriptionId: "sub_x", paymentStatus: "ok" };
+  test("cardIssue presente recusa; paymentStatus diferente de ok (ou ausente) recusa", () => {
+    expect(resyncLocalRefusal({ status: "active" }, sub)).toBeNull();
+    expect(resyncLocalRefusal({ status: "active" }, { ...sub, cardIssue: { paymentId: "p", at: 1 } })).toBe("card_issue");
+    expect(resyncLocalRefusal({ status: "active" }, { ...sub, paymentStatus: "pending" })).toBe("payment_status");
+    expect(resyncLocalRefusal({ status: "active" }, { ...sub, paymentStatus: "overdue" })).toBe("payment_status");
+    expect(resyncLocalRefusal({ status: "active" }, { ...sub, paymentStatus: undefined })).toBe("payment_status");
+  });
+});
+
+describe("resyncTargetValid (validação do alvo dentro da mutation)", () => {
+  const T0 = Date.UTC(2026, 11, 10, 15);
+  const JAN07 = Date.UTC(2027, 0, 7);
+  test("aceita centavos inteiros em faixa e meia-noite UTC de hoje em diante", () => {
+    expect(resyncTargetValid({ chargeCents: 73400, currentPeriodEnd: JAN07 }, T0)).toBe(true);
+    expect(resyncTargetValid({ chargeCents: 73400, currentPeriodEnd: Date.UTC(2026, 11, 10) }, T0)).toBe(true);
+  });
+  test("recusa valor não inteiro, zero, negativo, NaN ou acima do teto", () => {
+    for (const chargeCents of [734.5, 0, -1, Number.NaN, RESYNC_MAX_CHARGE_CENTS + 1]) {
+      expect(resyncTargetValid({ chargeCents, currentPeriodEnd: JAN07 }, T0)).toBe(false);
+    }
+  });
+  test("recusa data fora da meia-noite UTC ou antes de hoje", () => {
+    expect(resyncTargetValid({ chargeCents: 73400, currentPeriodEnd: JAN07 + 3_600_000 }, T0)).toBe(false);
+    expect(resyncTargetValid({ chargeCents: 73400, currentPeriodEnd: Date.UTC(2026, 11, 9) }, T0)).toBe(false);
   });
 });

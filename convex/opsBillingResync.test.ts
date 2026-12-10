@@ -159,6 +159,8 @@ describe("internalAsaasResyncSubscriptionMirror", () => {
       before: { chargeCents: 49700, currentPeriodEnd: "2027-02-06" },
       after: { chargeCents: 73400, currentPeriodEnd: "2027-01-07" },
       wouldChange: true,
+      openChargeCents: 73400,
+      openChargeDue: "2027-01-07",
     });
     expect(JSON.stringify(res)).not.toMatch(/sub_|pay_|cus_|tok-|@|11122233344|98765|https?:|4242/);
     assertMatchesReturns(res, opsBilling.internalAsaasResyncSubscriptionMirror);
@@ -220,13 +222,16 @@ describe("internalAsaasResyncSubscriptionMirror", () => {
       [{ billing: { ...active, status: "trial", trialEndsAt: T0 + 5 * DAY } }, "not_active"],
       [{ sub: { billingProvider: "manual" } }, "no_subscription"],
       [{ sub: { providerSubscriptionId: undefined } }, "no_subscription"],
+      [{ sub: { cardIssue: { paymentId: "pay_recusado", at: T0 - DAY } } }, "card_issue"],
+      [{ sub: { paymentStatus: "pending" } }, "payment_status"],
+      [{ sub: { paymentStatus: undefined } }, "payment_status"],
     ];
     const calls = stubAsaas({ sub_prod: prodRemote });
     for (const [input, reason] of cases) {
       const org = await seed(input);
       const before = await snapshot();
       const res = await resync(org, false);
-      expect(res, reason).toEqual({ dryRun: false, applied: false, reason, httpStatus: null, before: null, after: null, wouldChange: false });
+      expect(res, reason).toEqual({ dryRun: false, applied: false, reason, httpStatus: null, before: null, after: null, wouldChange: false, openChargeCents: null, openChargeDue: null });
       assertMatchesReturns(res, opsBilling.internalAsaasResyncSubscriptionMirror);
       expect(await snapshot()).toEqual(before);
     }
@@ -299,7 +304,7 @@ describe("internalAsaasResyncSubscriptionMirror", () => {
       const org = await seed({ sub: { providerSubscriptionId: id } });
       const before = await snapshot();
       const res = await resync(org, false);
-      expect(res, id).toEqual({ dryRun: false, applied: false, reason, httpStatus, before: null, after: null, wouldChange: false });
+      expect(res, id).toEqual({ dryRun: false, applied: false, reason, httpStatus, before: null, after: null, wouldChange: false, openChargeCents: null, openChargeDue: null });
       assertMatchesReturns(res, opsBilling.internalAsaasResyncSubscriptionMirror);
       expect(await snapshot()).toEqual(before);
     }
@@ -345,6 +350,84 @@ describe("internalAsaasResyncSubscriptionMirror", () => {
       expect(sub.currentPeriodEnd).not.toBe(JAN07);
       expect((await auditsOf(org)).length).toBe(auditsBefore);
     }
+  });
+
+  test("cobrança aberta com valor diferente da assinatura: recusa e mostra a cobrança ao operador", async () => {
+    const org = await seed();
+    stubAsaas({
+      sub_prod: {
+        payments: [
+          { id: "pay_1", status: "RECEIVED", dueDate: "2027-01-06", value: 497 },
+          { id: "pay_2", status: "PENDING", dueDate: "2027-01-07", value: 497 },
+        ],
+      },
+    });
+    const before = await snapshot();
+    const res = await resync(org, false);
+    expect(res).toEqual({
+      dryRun: false,
+      applied: false,
+      reason: "open_value_mismatch",
+      httpStatus: null,
+      before: null,
+      after: null,
+      wouldChange: false,
+      openChargeCents: 49700,
+      openChargeDue: "2027-01-07",
+    });
+    assertMatchesReturns(res, opsBilling.internalAsaasResyncSubscriptionMirror);
+    expect(await snapshot()).toEqual(before);
+  });
+
+  test("vencimento movido e pago (o webhook ainda faria o ciclo andar): paid_unprocessed, nada gravado", async () => {
+    const org = await seed();
+    stubAsaas({ sub_prod: { subscription: { value: 497, nextDueDate: "2027-02-20" }, payments: [{ id: "p", status: "RECEIVED", dueDate: "2027-01-20", value: 497 }] } });
+    const before = await snapshot();
+    expect(await resync(org, false)).toMatchObject({ applied: false, reason: "paid_unprocessed" });
+    expect(await snapshot()).toEqual(before);
+  });
+
+  test("troca de plano entre a leitura e a gravação = changed", async () => {
+    const org = await seed();
+    stubAsaas({ sub_prod: prodRemote }, async () => {
+      await t.run(async (ctx) => {
+        const o = await ctx.db.get(org);
+        await ctx.db.patch(org, { billing: { ...o!.billing!, plan: "escala" } });
+      });
+    });
+    expect(await resync(org, false)).toMatchObject({ applied: false, reason: "changed" });
+    expect((await subOf(org))?.chargeCents).toBe(49700);
+  });
+
+  test("mutation valida o alvo: valor fora de faixa, data fora da meia-noite UTC ou no passado = invalid_target", async () => {
+    const org = await seed();
+    const before = await snapshot();
+    const read = { chargeCents: 49700, currentPeriodEnd: FEB06, plan: "profissional" };
+    for (const after of [
+      { chargeCents: 0, currentPeriodEnd: JAN07 },
+      { chargeCents: 734.5, currentPeriodEnd: JAN07 },
+      { chargeCents: 1_000_000_000, currentPeriodEnd: JAN07 },
+      { chargeCents: 73400, currentPeriodEnd: JAN07 + 3_600_000 },
+      { chargeCents: 73400, currentPeriodEnd: Date.UTC(2026, 11, 1) },
+    ]) {
+      const res = await t.mutation(internal.opsBilling.internalApplyResyncMirror, {
+        organizationId: org,
+        providerSubscriptionId: "sub_prod",
+        before: read,
+        after,
+      });
+      expect(res, JSON.stringify(after)).toEqual({ applied: false, reason: "invalid_target" });
+      assertMatchesReturns(res, opsBilling.internalApplyResyncMirror);
+    }
+    expect(await snapshot()).toEqual(before);
+    // Com alvo válido e a mesma leitura, grava.
+    const ok = await t.mutation(internal.opsBilling.internalApplyResyncMirror, {
+      organizationId: org,
+      providerSubscriptionId: "sub_prod",
+      before: read,
+      after: { chargeCents: 73400, currentPeriodEnd: JAN07 },
+    });
+    expect(ok).toEqual({ applied: true, reason: null });
   });
 
   test("org que virou past_due entre a leitura e a gravação também não grava", async () => {

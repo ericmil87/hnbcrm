@@ -41,9 +41,11 @@ import {
   RESYNC_REFUSALS,
   resyncLocalRefusal,
   resyncMirrorPlan,
+  resyncTargetValid,
   unpaidTrialSubscription,
   type AuditLocal,
   type AuditRemote,
+  type ResyncOpenCharge,
   type ResyncRefusal,
 } from "./lib/asaasAudit";
 import { billingWatchExcluded } from "./lib/platformSentinel";
@@ -1701,7 +1703,12 @@ export const internalAsaasAuditSubscriptions = internalAction({
 // No Asaas só GET (assinatura + cobranças). Grava pela porta (`source:"ops"`) com UM audit high.
 
 const resyncRefusalValidator = v.union(...RESYNC_REFUSALS.map((r) => v.literal(r)));
-const resyncMirrorValidator = v.object({ chargeCents: v.union(v.number(), v.null()), currentPeriodEnd: v.union(v.number(), v.null()) });
+/** O que a action leu e a mutation reconfere (o plano entra para detectar troca de plano no meio). */
+const resyncReadValidator = v.object({
+  chargeCents: v.union(v.number(), v.null()),
+  currentPeriodEnd: v.union(v.number(), v.null()),
+  plan: v.union(v.string(), v.null()),
+});
 
 type ResyncContext =
   | { ok: false; reason: ResyncRefusal }
@@ -1712,6 +1719,7 @@ type ResyncContext =
       paymentMethod: "card" | "invoice" | null;
       chargeCents: number | null;
       currentPeriodEnd: number | null;
+      plan: string | null;
     };
 
 async function subscriptionOf(ctx: QueryCtx, organizationId: Id<"organizations">): Promise<Doc<"orgSubscriptions"> | null> {
@@ -1730,6 +1738,7 @@ export const internalResyncMirrorContext = internalQuery({
       paymentMethod: v.union(v.literal("card"), v.literal("invoice"), v.null()),
       chargeCents: v.union(v.number(), v.null()),
       currentPeriodEnd: v.union(v.number(), v.null()),
+      plan: v.union(v.string(), v.null()),
     })
   ),
   handler: async (ctx, args): Promise<ResyncContext> => {
@@ -1744,6 +1753,7 @@ export const internalResyncMirrorContext = internalQuery({
       paymentMethod: sub.paymentMethod ?? null,
       chargeCents: sub.chargeCents ?? null,
       currentPeriodEnd: sub.currentPeriodEnd ?? null,
+      plan: org?.billing?.plan ?? null,
     };
   },
 });
@@ -1758,22 +1768,30 @@ type ResyncOutput = {
   before: { chargeCents: number | null; currentPeriodEnd: string | null } | null;
   after: { chargeCents: number; currentPeriodEnd: string } | null;
   wouldChange: boolean;
+  /** Cobrança aberta mais cedo no Asaas (centavos e dia), para o operador conferir; `null` sem aberta ou sem leitura. */
+  openChargeCents: number | null;
+  openChargeDue: string | null;
 };
 
+type ResyncApplyResult = { applied: boolean; reason: "changed" | "invalid_target" | null };
+
 /**
- * Grava o alvo do resync. Reconfere que NADA mudou desde a leitura da action (mesma assinatura, mesmos
- * `chargeCents`/`currentPeriodEnd`, nenhum pendente/cancelamento novo, ainda `active` fora de VIP): mudou =
- * não grava (`changed`). Só `chargeCents`/`currentPeriodEnd` (os que mudam), pela porta, com UM audit high.
+ * Grava o alvo do resync. Valida o alvo aqui dentro (`resyncTargetValid`: valor inteiro em faixa, meia-noite
+ * UTC, não antes de hoje; fora disso `invalid_target`) e reconfere que NADA mudou desde a leitura da action
+ * (mesma assinatura, mesmos `chargeCents`/`currentPeriodEnd`, mesmo plano, nenhum pendente/cancelamento/recusa
+ * de cartão novo, `paymentStatus` ok, ainda `active` fora de VIP): mudou = não grava (`changed`). Só
+ * `chargeCents`/`currentPeriodEnd` (os que mudam), pela porta, com UM audit high.
  */
 export const internalApplyResyncMirror = internalMutation({
   args: {
     organizationId: v.id("organizations"),
     providerSubscriptionId: v.string(),
-    before: resyncMirrorValidator,
+    before: resyncReadValidator,
     after: v.object({ chargeCents: v.number(), currentPeriodEnd: v.number() }),
   },
-  returns: v.object({ applied: v.boolean(), reason: v.union(v.literal("changed"), v.null()) }),
-  handler: async (ctx, args) => {
+  returns: v.object({ applied: v.boolean(), reason: v.union(v.literal("changed"), v.literal("invalid_target"), v.null()) }),
+  handler: async (ctx, args): Promise<ResyncApplyResult> => {
+    if (!resyncTargetValid(args.after, Date.now())) return { applied: false, reason: "invalid_target" };
     const org = await ctx.db.get(args.organizationId);
     const sub = await subscriptionOf(ctx, args.organizationId);
     if (
@@ -1781,9 +1799,10 @@ export const internalApplyResyncMirror = internalMutation({
       !sub ||
       sub.providerSubscriptionId !== args.providerSubscriptionId ||
       (sub.chargeCents ?? null) !== args.before.chargeCents ||
-      (sub.currentPeriodEnd ?? null) !== args.before.currentPeriodEnd
+      (sub.currentPeriodEnd ?? null) !== args.before.currentPeriodEnd ||
+      (org?.billing?.plan ?? null) !== args.before.plan
     ) {
-      return { applied: false, reason: "changed" as const };
+      return { applied: false, reason: "changed" };
     }
     const patch: { chargeCents?: number; currentPeriodEnd?: number } = {};
     const notes: string[] = [];
@@ -1812,9 +1831,11 @@ export const internalApplyResyncMirror = internalMutation({
  * cobranças relidas no Asaas (só GET), quando o valor/data mudaram no Asaas sem pagamento que atualizasse o
  * espelho (ex.: valor ajustado no painel do Asaas). Alvo e recusas em `lib/asaasAudit.ts` (`resyncMirrorPlan`,
  * `resyncLocalRefusal`): legacy/quiet/sem billing, status diferente de `active` (inclusive `past_due`), sem
- * assinatura Asaas, cancelamento ou troca/ajuste/checkout pendente, assinatura apagada/inativa, cobrança
- * vencida, ciclo/forma divergentes, pagamento ainda não refletido, data no passado e falha de API recusam sem
- * escrever. `dryRun` padrão true: devolve antes/depois (dias AAAA-MM-DD, centavos) e `wouldChange`. Real:
+ * assinatura Asaas, cancelamento ou troca/ajuste/checkout pendente, cartão recusado em aberto, `paymentStatus`
+ * diferente de ok, assinatura apagada/inativa, cobrança vencida, ciclo/forma divergentes, cobrança aberta com
+ * valor diferente da assinatura, pagamento ainda não refletido, data no passado e falha de API recusam sem
+ * escrever. `dryRun` padrão true: devolve antes/depois (dias AAAA-MM-DD, centavos), `wouldChange` e a cobrança
+ * aberta mais cedo (`openChargeCents`/`openChargeDue`). Real:
  * `internalApplyResyncMirror` (porta, `source:"ops"`, audit high). Não toca `billing`, `basePriceCents`,
  * `addons`, `paymentStatus`, faturas nem `chargeNoticeFor`. Saída sem id do Asaas e sem PII.
  */
@@ -1829,11 +1850,14 @@ export const internalAsaasResyncSubscriptionMirror = internalAction({
     before: v.union(v.object({ chargeCents: v.union(v.number(), v.null()), currentPeriodEnd: v.union(v.string(), v.null()) }), v.null()),
     after: v.union(v.object({ chargeCents: v.number(), currentPeriodEnd: v.string() }), v.null()),
     wouldChange: v.boolean(),
+    /** Cobrança aberta mais cedo no Asaas (centavos; `null` sem aberta, sem leitura ou sem valor) e seu vencimento. */
+    openChargeCents: v.union(v.number(), v.null()),
+    openChargeDue: v.union(v.string(), v.null()),
   }),
   handler: async (ctx, args): Promise<ResyncOutput> => {
     const dryRun = args.dryRun !== false;
     if (!isAsaasEnabled()) throw new ConvexError("Chave da API do Asaas não configurada neste deployment");
-    const refuse = (reason: ResyncRefusal, httpStatus: number | null = null): ResyncOutput => ({
+    const refuse = (reason: ResyncRefusal, httpStatus: number | null = null, open: ResyncOpenCharge | null = null): ResyncOutput => ({
       dryRun,
       applied: false,
       reason,
@@ -1841,6 +1865,8 @@ export const internalAsaasResyncSubscriptionMirror = internalAction({
       before: null,
       after: null,
       wouldChange: false,
+      openChargeCents: open?.cents ?? null,
+      openChargeDue: open?.day ?? null,
     });
     const local: ResyncContext = await ctx.runQuery(internal.opsBilling.internalResyncMirrorContext, { organizationId: args.organizationId });
     if (!local.ok) return refuse(local.reason);
@@ -1873,19 +1899,21 @@ export const internalAsaasResyncSubscriptionMirror = internalAction({
       remote,
       Date.now()
     );
-    if (!plan.ok) return refuse(plan.reason);
+    if (!plan.ok) return refuse(plan.reason, null, plan.open ?? null);
     const out = {
       dryRun,
       httpStatus: null,
       before: { chargeCents: plan.before.chargeCents, currentPeriodEnd: dayOrNull(plan.before.currentPeriodEnd) },
       after: { chargeCents: plan.after.chargeCents, currentPeriodEnd: billingDayOf(plan.after.currentPeriodEnd) },
       wouldChange: plan.wouldChange,
+      openChargeCents: plan.open?.cents ?? null,
+      openChargeDue: plan.open?.day ?? null,
     };
     if (dryRun || !plan.wouldChange) return { ...out, applied: false, reason: null };
-    const res: { applied: boolean; reason: "changed" | null } = await ctx.runMutation(internal.opsBilling.internalApplyResyncMirror, {
+    const res: ResyncApplyResult = await ctx.runMutation(internal.opsBilling.internalApplyResyncMirror, {
       organizationId: args.organizationId,
       providerSubscriptionId: local.providerSubscriptionId,
-      before: plan.before,
+      before: { ...plan.before, plan: local.plan },
       after: plan.after,
     });
     return { ...out, applied: res.applied, reason: res.reason };
