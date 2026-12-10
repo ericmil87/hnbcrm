@@ -15,7 +15,7 @@
  * leitura do banco: desligada, o caminho da mensagem fica idêntico ao de antes.
  *
  * Custo com a env ligada: zero leitura quando o chamador passa o lead e ele
- * não tem `handoffState` aberto (o caso comum); senão UMA leitura indexada
+ * não tem `handoffState` nenhum (o caso comum); senão UMA leitura indexada
  * (`handoffs.by_conversation_and_status`, `.first()`). Só quando há repasse a
  * aceitar vêm as leituras de quem assume e as do próprio aceite.
  *
@@ -65,23 +65,37 @@ export function isHandoffAcceptOnReplyEnabled(organizationId: string): boolean {
 
 // ── "Mensagem humana de verdade" (regra pura, usada pela op) ─────────────────
 
+/** Origens de `metadata.via` que o gancho ao vivo não cobre (`internalSendMessageCore`). */
+const NON_HOOK_VIAS = new Set(["telegram", "telegram_auto", "copilot"]);
+
 /**
- * Mensagem GRAVADA é resposta humana de verdade? Base: `isTeamClassifyTrigger`
- * (saída, não interna, sem campanha/boas-vindas/auto-envio do Telegram/histórico
- * importado/eco de outro app). Mais estrito que ela: rascunho da IA aprovado
- * NÃO conta (o remetente é a IA), nem mensagem agendada (`scheduled`: sai sozinha,
- * talvez antes de alguém ver o repasse), nem comando de teste, nem a saudação
- * automática do aparelho (PR-2, `isDeviceAutoReply`).
+ * Mensagem GRAVADA é resposta humana de verdade? O MESMO critério dos ganchos
+ * ao vivo, até onde o que está gravado permite distinguir. Base:
+ * `isTeamClassifyTrigger` (saída, não interna, sem campanha/boas-vindas/
+ * histórico importado/eco de outro app). Mais estrito que ela:
+ *  - remetente humano (rascunho da IA aprovado NÃO conta: o remetente é a IA);
+ *  - SEM `senderId`, só a do aparelho (`metadata.via: "device"`): a mensagem da
+ *    agenda e as outras saídas "da empresa" não têm remetente;
+ *  - nunca: agenda (`schedNotice`), template enviado à mão (`template`),
+ *    agendada (`scheduled`), comando de teste, saudação automática do aparelho
+ *    (PR-2), Telegram/Copiloto (`via` telegram/telegram_auto/copilot).
+ * Limite: envio da REST/MCP (inclusive `systemIngest`) e a primeira mensagem de
+ * Nova conversa são gravados com `senderId` e sem marca de origem, iguais ao
+ * `sendMessage` do app: a op não os distingue e os conta (o gancho ao vivo não).
  */
 export function isRealHumanReply(message: {
   direction: string;
   senderType: string;
+  senderId?: unknown;
   isInternal?: boolean;
   metadata?: Record<string, unknown>;
 }): boolean {
   if (message.senderType !== "human") return false;
   if (!isTeamClassifyTrigger(message)) return false;
   const meta = message.metadata ?? {};
+  if (!message.senderId && meta.via !== "device") return false;
+  if (typeof meta.via === "string" && NON_HOOK_VIAS.has(meta.via)) return false;
+  if (meta.schedNotice !== undefined || meta.template !== undefined) return false;
   if (meta.scheduled === true || meta.testCommand === true) return false;
   if (isDeviceAutoReply(message)) return false;
   return true;
@@ -171,6 +185,8 @@ export async function acceptHandoffForReply(
     channelConfigId?: Id<"channelConfigs">;
     /** Op em massa: sem e-mail/sino de "repasse aceito" para quem pediu. */
     silent?: boolean;
+    /** Op em massa: nome da op, gravado em `metadata.op` do audit e da activity do aceite. */
+    op?: string;
   },
 ): Promise<HandoffReplyResult> {
   if (args.handoff.status !== "pending") return { accepted: false, reason: "no_pending" };
@@ -184,6 +200,7 @@ export async function acceptHandoffForReply(
     member: chosen.member,
     via: args.via,
     ...(args.silent ? { silent: true } : {}),
+    ...(args.op ? { op: args.op } : {}),
   });
   return { accepted: true, handoffId: args.handoff._id, memberId: chosen.member._id, acceptor: chosen.acceptor };
 }
@@ -208,7 +225,7 @@ export async function maybeAcceptHandoffOnReply(
     isInternal?: boolean;
     /** `metadata` da mensagem (aparelho): histórico importado, eco de outro app, automática. */
     metadata?: Record<string, unknown>;
-    /** Lead já lido pelo chamador: sem `handoffState` aberto = nenhuma leitura. */
+    /** Lead já lido pelo chamador: sem `handoffState` nenhum = nenhuma leitura. */
     lead?: Pick<Doc<"leads">, "handoffState"> | null;
   },
 ): Promise<HandoffReplyResult> {
@@ -224,7 +241,9 @@ export async function maybeAcceptHandoffOnReply(
   if (meta && (meta.importedFromHistory === true || isOtherAppEcho(meta) || isDeviceAutoReply({ metadata: meta }))) {
     return { accepted: false, reason: "no_pending" };
   }
-  if (args.lead !== undefined && (!args.lead?.handoffState || args.lead.handoffState.status === "completed")) {
+  // Atalho SÓ sem `handoffState` algum: `completed` pode ser de um repasse de OUTRA conversa do lead
+  // aceito depois que o desta foi aberto (o pendente desta continua no índice).
+  if (args.lead !== undefined && !args.lead?.handoffState) {
     return { accepted: false, reason: "no_pending" };
   }
   // 3. Uma leitura indexada.

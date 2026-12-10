@@ -9,19 +9,24 @@
  *
  * Percorre os repasses pendentes (`by_organization_and_status` com
  * `organizationId`; senão `by_status_and_created`), UMA `.paginate()` por
- * execução, `pageSize` ≤ 50. Para cada um lê até 50 mensagens da conversa
+ * execução, `pageSize` ≤ 25. Para cada um lê até 50 mensagens da conversa
  * depois de `createdAt` (`messages.by_conversation_and_created`) e aceita se
- * houver resposta humana de verdade (`isRealHumanReply`). NÃO fecha repasse sem
- * resposta (fila legítima), de grupo, sem `conversationId` (legado) nem de conta
- * com a env `HANDOFF_ACCEPT_ON_REPLY` desligada (a op segue a mesma chave do
- * gancho: ligue a env antes; com ela desligada a conta é só contada em
- * `skippedFlagOff`, inclusive no dry run).
+ * houver resposta humana de verdade (`isRealHumanReply`, o mesmo critério do
+ * gancho ao vivo; limite documentado lá). NÃO fecha repasse sem resposta (fila
+ * legítima), de grupo nem sem `conversationId` (legado).
+ *
+ * Env `HANDOFF_ACCEPT_ON_REPLY`: o DRY RUN ignora a env (mostra o que SERIA
+ * aceito em cada conta, para conferir antes de ligar); a execução REAL só aceita
+ * nas contas com a env ligada (as outras são contadas em `flagOff` e puladas),
+ * para a op nunca discordar do gancho ao vivo.
  *
  * Silenciosa: aceita com `silent: true` (sem e-mail nem sino "repasse aceito"
- * para quem pediu — dezenas de avisos de casos antigos de uma vez). Ficam o
- * webhook `handoff.accepted` (estado verdadeiro para integrações; só sai com
- * webhook ativo), a atualização dos cartões do Telegram e a baixa dos avisos de
- * "repasse pedido" (`resolveEntityNotifications`), iguais ao botão.
+ * para quem pediu — dezenas de avisos de casos antigos de uma vez) e grava
+ * `metadata.op` no audit e na activity de cada aceite. O silêncio NÃO cobre o
+ * resto do aceite, igual ao botão: a conversa é desarquivada, os follow-ups da
+ * IA viram tarefa de quem assumiu (`resolveFollowUpOutcome` pode avisar), sai o
+ * webhook `handoff.accepted` (só com webhook ativo), os cartões do Telegram são
+ * atualizados e os avisos de "repasse pedido" são baixados.
  *
  * Idempotente: repasse aceito sai do índice de pendentes. Saída só com
  * contagens por conta e ids (nunca telefone, e-mail ou texto). Execução real
@@ -29,7 +34,7 @@
  * tabela exige org) e um resumo em `console.log`. `countAll: true` encadeia
  * também o dry run (o total por conta sai no log da última página).
  *
- *   npx convex run opsHandoffs:internalAcceptAnsweredHandoffs '{"dryRun":true,"countAll":true}'
+ *   npx convex run opsHandoffs:internalAcceptAnsweredHandoffs '{"dryRun":true,"countAll":true}'   # pode vir antes de ligar a env
  *   npx convex run opsHandoffs:internalAcceptAnsweredHandoffs '{"dryRun":false}'
  */
 import { v } from "convex/values";
@@ -44,7 +49,8 @@ import {
 } from "./lib/handoffOnReply";
 
 const DEFAULT_PAGE_SIZE = 25;
-const MAX_PAGE_SIZE = 50;
+const MAX_PAGE_SIZE = 25;
+const OP_NAME = "opsHandoffs.internalAcceptAnsweredHandoffs";
 const MESSAGES_PER_HANDOFF = 50;
 const MAX_IDS_PER_PAGE = 50;
 
@@ -54,14 +60,15 @@ const orgTotalsValidator = v.object({
   answered: v.number(),
   accepted: v.number(),
   unanswered: v.number(),
-  skippedFlagOff: v.number(),
+  /** Pendentes em conta com a env desligada (real: pulados; dry run: avaliados mesmo assim). */
+  flagOff: v.number(),
   skippedOther: v.number(),
   noAcceptor: v.number(),
 });
 type OrgTotals = typeof orgTotalsValidator.type;
 
 function emptyOrg(organizationId: Id<"organizations">): OrgTotals {
-  return { organizationId, pending: 0, answered: 0, accepted: 0, unanswered: 0, skippedFlagOff: 0, skippedOther: 0, noAcceptor: 0 };
+  return { organizationId, pending: 0, answered: 0, accepted: 0, unanswered: 0, flagOff: 0, skippedOther: 0, noAcceptor: 0 };
 }
 
 function mergeOrgs(a: OrgTotals[], b: OrgTotals[]): OrgTotals[] {
@@ -74,7 +81,7 @@ function mergeOrgs(a: OrgTotals[], b: OrgTotals[]): OrgTotals[] {
       answered: cur.answered + row.answered,
       accepted: cur.accepted + row.accepted,
       unanswered: cur.unanswered + row.unanswered,
-      skippedFlagOff: cur.skippedFlagOff + row.skippedFlagOff,
+      flagOff: cur.flagOff + row.flagOff,
       skippedOther: cur.skippedOther + row.skippedOther,
       noAcceptor: cur.noAcceptor + row.noAcceptor,
     });
@@ -127,8 +134,8 @@ export const internalAcceptAnsweredHandoffs = internalMutation({
       row.pending++;
 
       if (!isHandoffAcceptOnReplyEnabled(handoff.organizationId)) {
-        row.skippedFlagOff++;
-        continue;
+        row.flagOff++;
+        if (!dryRun) continue;
       }
       const conversation = handoff.conversationId ? await ctx.db.get(handoff.conversationId) : null;
       if (
@@ -153,6 +160,7 @@ export const internalAcceptAnsweredHandoffs = internalMutation({
         isRealHumanReply({
           direction: m.direction,
           senderType: m.senderType,
+          senderId: m.senderId,
           isInternal: m.isInternal,
           metadata: (m.metadata ?? undefined) as Record<string, unknown> | undefined,
         })
@@ -178,7 +186,7 @@ export const internalAcceptAnsweredHandoffs = internalMutation({
         }
         continue;
       }
-      const result = await acceptHandoffForReply(ctx, { ...replyArgs, silent: true });
+      const result = await acceptHandoffForReply(ctx, { ...replyArgs, silent: true, op: OP_NAME });
       if (result.accepted) {
         row.accepted++;
         if (acceptedHandoffIds.length < MAX_IDS_PER_PAGE) acceptedHandoffIds.push(handoff._id);
@@ -215,7 +223,7 @@ export const internalAcceptAnsweredHandoffs = internalMutation({
             entityId: row.organizationId,
             action: "update",
             actorType: "system",
-            metadata: { op: "opsHandoffs.internalAcceptAnsweredHandoffs", ...row },
+            metadata: { op: OP_NAME, ...row },
             description: `Ops: ${row.accepted} repasse(s) já respondido(s) aceito(s) em nome de quem respondeu (${row.unanswered} sem resposta continuam pendentes)`,
             severity: "medium",
             createdAt: now,

@@ -168,9 +168,18 @@ describe("flag e regra pura", () => {
   });
 
   test("isRealHumanReply recusa automação, IA, nota, histórico, eco e saudação", () => {
-    const base = { direction: "outbound", senderType: "human", isInternal: false };
+    const base = { direction: "outbound", senderType: "human", senderId: "m1", isInternal: false };
+    const device = { direction: "outbound", senderType: "human", isInternal: false, metadata: { via: "device" } };
     expect(isRealHumanReply(base)).toBe(true);
-    expect(isRealHumanReply({ ...base, metadata: { via: "device" } })).toBe(true);
+    expect(isRealHumanReply({ ...base, metadata: { forwarded: true } })).toBe(true);
+    expect(isRealHumanReply(device)).toBe(true);
+    // Sem remetente só a do aparelho: a agenda e outras saídas "da empresa" não têm `senderId`.
+    expect(isRealHumanReply({ ...device, metadata: {} })).toBe(false);
+    expect(isRealHumanReply({ ...device, metadata: { schedNotice: { event: "reminder" } } })).toBe(false);
+    expect(isRealHumanReply({ ...base, metadata: { schedNotice: { event: "presence_confirmed" } } })).toBe(false);
+    expect(isRealHumanReply({ ...base, metadata: { template: { name: "x" } } })).toBe(false);
+    expect(isRealHumanReply({ ...base, metadata: { via: "telegram" } })).toBe(false);
+    expect(isRealHumanReply({ ...base, metadata: { via: "copilot" } })).toBe(false);
     expect(isRealHumanReply({ ...base, senderType: "ai" })).toBe(false);
     expect(isRealHumanReply({ ...base, senderType: "ai", metadata: { aiDraft: { approvedBy: "x" } } })).toBe(false);
     expect(isRealHumanReply({ ...base, isInternal: true })).toBe(false);
@@ -230,6 +239,18 @@ describe("resposta aceita o repasse", () => {
     expect(h.status).toBe("accepted");
     expect(h.acceptedBy).toBe(s.sellerId);
     expect((await handoffAudit(handoffId))[0].metadata?.via).toBe("reply_device");
+    expect((await handoffAudit(handoffId))[0].metadata?.op).toBeUndefined();
+  });
+
+  test("lead com handoffState completed (repasse de outra conversa aceito) não esconde o pendente desta", async () => {
+    const s = await seedOrg();
+    const handoffId = await requestHandoff(s, { toMemberId: s.sellerId });
+    await t.run(async (ctx) => {
+      const lead = (await ctx.db.get(s.leadId))!;
+      await ctx.db.patch(s.leadId, { handoffState: { ...lead.handoffState!, status: "completed", completedAt: Date.now() } });
+    });
+    await fromPhone(s, "pode deixar, já te mando");
+    expect((await getHandoff(handoffId)).acceptedBy).toBe(s.sellerId);
   });
 
   test("pelo celular: sem destinatário, o responsável pelo número (pulando o removido)", async () => {
@@ -453,14 +474,20 @@ describe("op internalAcceptAnsweredHandoffs", () => {
     const h = await getHandoff(answered);
     expect(h.status).toBe("accepted");
     expect(h.acceptedBy).toBe(a.adminId); // aparelho, sem destinatário nem responsável
-    expect((await handoffAudit(answered))[0].metadata?.via).toBe("reply_device");
+    expect((await handoffAudit(answered))[0].metadata).toMatchObject({
+      via: "reply_device", op: "opsHandoffs.internalAcceptAnsweredHandoffs",
+    });
+    const acceptActivity = await t.run(async (ctx) =>
+      (await ctx.db.query("activities").collect()).find((x) => x.type === "handoff" && x.metadata?.handoffId === answered && x.metadata?.via)
+    );
+    expect(acceptActivity!.metadata?.op).toBe("opsHandoffs.internalAcceptAnsweredHandoffs");
     expect((await getHandoff(unansweredId)).status).toBe("pending");
     expect((await getHandoff(otherOrg)).status).toBe("pending");
 
     const { resolvedNotifications, opAudits } = await t.run(async (ctx) => ({
       resolvedNotifications: (await ctx.db.query("notifications").collect()).filter((n) => n.type === "handoff_resolved"),
       opAudits: (await ctx.db.query("auditLogs").collect()).filter(
-        (x) => x.metadata?.op === "opsHandoffs.internalAcceptAnsweredHandoffs"
+        (x) => x.entityType === "organization" && x.metadata?.op === "opsHandoffs.internalAcceptAnsweredHandoffs"
       ),
     }));
     expect(resolvedNotifications).toHaveLength(0); // silenciosa (quem pediu era humano)
@@ -473,12 +500,38 @@ describe("op internalAcceptAnsweredHandoffs", () => {
     expect(again.totals[0]).toMatchObject({ pending: 1, accepted: 0, unanswered: 1 });
   });
 
-  test("conta com a env desligada só é contada", async () => {
+  test("env desligada: dry run mostra o que seria aceito; real só conta e pula", async () => {
     const a = await seedOrg("A");
     const handoffId = await legacyAnswered(a);
     vi.stubEnv("HANDOFF_ACCEPT_ON_REPLY", "orgs:outra");
+    const dry = await t.mutation(internal.opsHandoffs.internalAcceptAnsweredHandoffs, {});
+    expect(dry.totals[0]).toMatchObject({ pending: 1, flagOff: 1, answered: 1, accepted: 1 });
+    expect(dry.acceptedHandoffIds).toEqual([handoffId]);
     const real = await t.mutation(internal.opsHandoffs.internalAcceptAnsweredHandoffs, { dryRun: false });
-    expect(real.totals[0]).toMatchObject({ pending: 1, skippedFlagOff: 1, accepted: 0 });
+    expect(real.totals[0]).toMatchObject({ pending: 1, flagOff: 1, accepted: 0 });
+    expect((await getHandoff(handoffId)).status).toBe("pending");
+  });
+
+  test("mensagem da agenda e saída sem remetente fora do aparelho não contam como resposta", async () => {
+    const a = await seedOrg("A");
+    const handoffId = await requestHandoff(a);
+    await t.run(async (ctx) => {
+      const base = {
+        organizationId: a.organizationId, conversationId: a.conversationId, leadId: a.leadId,
+        direction: "outbound" as const, senderType: "human" as const, contentType: "text" as const, isInternal: false,
+      };
+      // Lembrete/presença confirmada da agenda (lib/schedReminderOps.ts): sem `senderId`, só `schedNotice`.
+      await ctx.db.insert("messages", {
+        ...base, content: "Presença confirmada!", createdAt: Date.now(),
+        metadata: { schedNotice: { event: "presence_confirmed" } },
+      });
+      // Saída "da empresa" sem remetente e sem `via: "device"`.
+      await ctx.db.insert("messages", { ...base, content: "Mensagem automática", createdAt: Date.now() + 1 });
+    });
+    const real = await t.mutation(internal.opsHandoffs.internalAcceptAnsweredHandoffs, {
+      organizationId: a.organizationId, dryRun: false,
+    });
+    expect(real.totals[0]).toMatchObject({ pending: 1, answered: 0, accepted: 0, unanswered: 1 });
     expect((await getHandoff(handoffId)).status).toBe("pending");
   });
 });

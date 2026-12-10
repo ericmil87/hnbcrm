@@ -377,8 +377,9 @@ export async function createHandoffCore(
  */
 export async function acceptHandoffCore(
   ctx: MutationCtx,
-  // `reply_app`/`reply_device` + `silent`: aceite por resposta (lib/handoffOnReply.ts); `silent` só na op em massa.
-  args: { handoff: Doc<"handoffs">; member: Doc<"teamMembers">; notes?: string; via?: "telegram" | "telegram_auto" | "copilot" | "reply_app" | "reply_device"; silent?: boolean }
+  // `reply_app`/`reply_device`: aceite por resposta (lib/handoffOnReply.ts). `silent` + `op`: só a op em massa
+  // (sem e-mail/sino para quem pediu; `op` vai para `metadata.op` do audit e da activity).
+  args: { handoff: Doc<"handoffs">; member: Doc<"teamMembers">; notes?: string; via?: "telegram" | "telegram_auto" | "copilot" | "reply_app" | "reply_device"; silent?: boolean; op?: string }
 ): Promise<Id<"conversations"> | null> {
   const { handoff, member } = args;
 
@@ -481,6 +482,7 @@ export async function acceptHandoffCore(
       fromMemberName: fromMember?.name,
       toMemberName: member.name,
       ...(args.via ? { via: args.via } : {}),
+      ...(args.op ? { op: args.op } : {}),
     },
     description: buildAuditDescription({
       action: "update",
@@ -505,7 +507,7 @@ export async function acceptHandoffCore(
       actorId: member._id,
       actorType: "human",
       content: `Repasse aceito por ${member.name} — conversa assumida (IA pausada)`,
-      metadata: { handoffId: handoff._id, conversationId, ...(args.via ? { via: args.via } : {}) },
+      metadata: { handoffId: handoff._id, conversationId, ...(args.via ? { via: args.via } : {}), ...(args.op ? { op: args.op } : {}) },
       createdAt: now,
     });
   }
