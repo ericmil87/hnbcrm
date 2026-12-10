@@ -4,6 +4,8 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 
 ## [Unreleased]
 
+## [0.85.0] - 2026-12-10
+
 ### Agenda: acabamento antes de publicar
 
 - **Ligar o prazo do pedido não vence os pedidos antigos de uma vez.** O prazo de resposta dos pedidos aguardando aprovação passa a contar a partir de quando você o liga (ou de quando o pedido chegou, o que for mais recente). Antes, ligar o prazo de 24 horas vencia na hora seguinte todo pedido que já esperava havia mais de um dia. Trocar só o número de horas com o prazo já ligado não reinicia a contagem.
