@@ -13,6 +13,10 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 - **Menos vitrine.** Saíram os blocos "Plataforma HNBCRM", "Em breve" e "Desempenho da equipe" (que contava pelo interruptor da IA, não por quem atendeu).
 - **Gráficos dos Relatórios na cor do seu tema.**
 
+### Relatórios: saudação automática do WhatsApp Business
+
+- **A saudação automática não conta mais como resposta da equipe.** A mensagem de saudação ou de ausência que o próprio celular envia pelo WhatsApp Business deixa de contar como primeira resposta humana. O tempo de primeira resposta dos Relatórios para de aparecer como "0 segundos" nessas conversas.
+
 ## [0.86.0] - 2026-12-10
 
 ### Suporte dentro do app
