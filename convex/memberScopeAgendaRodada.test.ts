@@ -325,6 +325,8 @@ describe("lembrete ao cliente (item 9): linha do tempo", () => {
     expect(await list(s.E, mine)).toHaveLength(1);
     expect(await list(s.admin, hidden)).toHaveLength(1);
     assertMatchesReturns(await list(s.E, mine), reminders.listForAppointment);
+  });
+});
 
 describe("aviso ao cliente (#227): prévia, histórico e prévia do desfazer seguem a carteira", () => {
   test("a E restrita não vê o agendamento de cliente de outra carteira; vê o da carteira dela; o admin vê os dois", async () => {
