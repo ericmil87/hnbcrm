@@ -199,7 +199,7 @@ const golden: Array<[CopyInput, { title: string; body?: string }]> = [
     { type: "plan_payment_overdue", dueDate: "05/12/2026" },
     {
       title: "Pagamento em atraso",
-      body: "A fatura com vencimento em 05/12/2026 não foi paga. A conta segue funcionando; regularize pelo link da fatura em Configurações › Uso e fatura para ela não passar para modo leitura.",
+      body: "A fatura com vencimento em 05/12/2026 não foi paga. A conta segue funcionando, mas pode passar para modo só leitura se o atraso continuar. Regularize pelo link da fatura em Configurações › Uso e fatura.",
     },
   ],
   [
@@ -325,7 +325,7 @@ const golden: Array<[CopyInput, { title: string; body?: string }]> = [
     { type: "plan_payment_overdue" },
     {
       title: "Pagamento em atraso",
-      body: "Há uma fatura vencida. A conta segue funcionando; regularize pelo link da fatura em Configurações › Uso e fatura para ela não passar para modo leitura.",
+      body: "Há uma fatura vencida. A conta segue funcionando, mas pode passar para modo só leitura se o atraso continuar. Regularize pelo link da fatura em Configurações › Uso e fatura.",
     },
   ],
   [
