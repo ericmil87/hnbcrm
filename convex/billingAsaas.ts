@@ -36,7 +36,7 @@ import { formatBrl } from "./lib/aiSpend";
 import { PLANS } from "./lib/plans";
 import { lockAfterPlanChange } from "./lib/planChange";
 import { firstPaidInvoice, paidSubscriptionCount } from "./lib/refund";
-import { formatDueDay, nextPaidPeriod, periodEndAfter, resolvePeriod } from "./lib/billingPeriod";
+import { formatDueDay, nextPaidPeriod, PAST_DUE_GRACE_DAYS, periodEndAfter, resolvePeriod } from "./lib/billingPeriod";
 import {
   CHECKOUT_ORPHAN,
   CONFIRM_THROTTLE_MS,
@@ -1122,7 +1122,7 @@ export const internalCardRemovalContext = internalQuery({
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** Carência após o vencimento (a conta segue funcionando: `past_due` = `active` nos gates). */
-const GRACE_DAYS = 7;
+const GRACE_DAYS = PAST_DUE_GRACE_DAYS;
 const MAX_ATTEMPTS = 5;
 
 const paymentEventValidator = v.object({

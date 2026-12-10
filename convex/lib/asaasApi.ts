@@ -492,7 +492,10 @@ export type AsaasPaymentStatusRow = {
 
 /**
  * Uma página das cobranças da assinatura (sentinela de renovação, só leitura). `offset` em múltiplos de
- * `limit`; `hasMore` diz se há próxima página.
+ * `limit`; `hasMore` diz se há próxima página. Ordem observada no sandbox em 10/12/2026: DECRESCENTE por
+ * vencimento (a mais nova primeiro), então as 2 páginas de 20 que a sentinela lê (teto por assinatura)
+ * cobrem as cobranças recentes. Não mandamos `order`: o parâmetro não está confirmado neste endpoint
+ * (em `/subscriptions` está) e um 400 calaria a vigia.
  */
 export async function listSubscriptionPaymentsPage(
   subscriptionId: string,

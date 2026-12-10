@@ -223,9 +223,45 @@ export function renewalVerdict(input: {
  * 45 dias e 48 h atrás. Quem chama confere se a fatura local está `paid`.
  */
 export function paidLongAgo(p: AsaasPaymentStatusRow, now: number): boolean {
-  if (p.deleted || !isPaidStatus(p.status)) return false;
+  const paidDay = paidDayOf(p);
+  return paidDay !== undefined && paidDay + PAID_NOT_PROCESSED_AFTER_MS < now && paidDay >= now - RENEWAL_LOOKBACK_MS;
+}
+
+/** Dia (meia-noite UTC) em que a cobrança foi paga: o mais cedo entre confirmação e pagamento; não paga = undefined. */
+function paidDayOf(p: AsaasPaymentStatusRow): number | undefined {
+  if (p.deleted || !isPaidStatus(p.status)) return undefined;
   const days = [dayToMs(p.confirmedDate), dayToMs(p.paymentDate)].filter((d): d is number => d !== undefined);
-  if (days.length === 0) return false;
-  const paidDay = Math.min(...days);
-  return paidDay + PAID_NOT_PROCESSED_AFTER_MS < now && paidDay >= now - RENEWAL_LOOKBACK_MS;
+  return days.length ? Math.min(...days) : undefined;
+}
+
+/**
+ * Org em atraso que já quitou no Asaas (PAYMENT_RECEIVED perdido; a fatura local pode até estar `paid` pelo
+ * PAYMENT_UPDATED): a cobrança que a deixou em atraso (vencimento `causeDue` = `graceUntil` − carência)
+ * está paga no Asaas há mais de 48 h e nenhuma OUTRA cobrança lida está OVERDUE. Sem `causeDue` não dá
+ * para saber qual cobrança foi: não acusa.
+ */
+export function pastDueSettledInAsaas(payments: AsaasPaymentStatusRow[], causeDue: number | undefined, now: number): boolean {
+  if (causeDue === undefined) return false;
+  if (payments.some((p) => !p.deleted && p.status === "OVERDUE")) return false;
+  const cause = payments.find((p) => !p.deleted && dayToMs(p.dueDate) === causeDue);
+  const paidDay = cause ? paidDayOf(cause) : undefined;
+  return paidDay !== undefined && paidDay + PAID_NOT_PROCESSED_AFTER_MS < now;
+}
+
+/** Falhas de rede/5xx SEGUIDAS que encerram a rodada (o resto conta como não verificado). */
+export const RENEWAL_CHECK_BREAKER = 3;
+
+/**
+ * Escolhe até `max` candidatas: a fila de prioridade (`active`/`past_due`) antes do resto (teste e
+ * demais). O que não cabe roda por dia (`dayIndex`), para nenhuma ficar sempre fora do teto.
+ */
+export function pickRotating<T>(priority: T[], rest: T[], max: number, dayIndex: number): { picked: T[]; notChecked: number } {
+  const rotate = (list: T[], room: number): T[] => {
+    if (list.length <= room) return list;
+    const offset = (dayIndex * room) % list.length;
+    return [...list.slice(offset), ...list.slice(0, offset)].slice(0, room);
+  };
+  const first = rotate(priority, max);
+  const picked = [...first, ...rotate(rest, max - first.length)];
+  return { picked, notChecked: priority.length + rest.length - picked.length };
 }

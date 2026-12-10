@@ -14,6 +14,8 @@ import {
   billingWatchExcluded,
   evaluateAsaasWebhook,
   paidLongAgo,
+  pastDueSettledInAsaas,
+  pickRotating,
   renewalVerdict,
   RENEWAL_CHECK_HOUR_UTC,
 } from "./lib/platformSentinel";
@@ -254,24 +256,77 @@ describe("webhook do Asaas (sonda horária)", () => {
     expect(await alertRow(t2, "asaas_webhook_interrupted")).toBeNull();
   });
 
-  test("a sonda da hora fixa agenda a verificação de renovação; nas outras horas, não", async () => {
-    enable();
-    const t = convexTest(schema, modules);
-    stubAsaas({ webhooks: [{ url: MY_URL, enabled: true }] });
-    const scheduled = () =>
-      t.run(async (ctx) =>
-        (await ctx.db.system.query("_scheduled_functions").collect()).filter((j) => j.name.includes("internalRenewalCheck"))
-      );
-    await t.action(internal.platformSentinel.internalProbeTick, {});
-    expect(await scheduled()).toHaveLength(0);
-    vi.setSystemTime(Date.UTC(2027, 0, 9, RENEWAL_CHECK_HOUR_UTC, 3));
-    await t.action(internal.platformSentinel.internalProbeTick, {});
-    expect(await scheduled()).toHaveLength(1);
-    await t.run(async (ctx) => {
+});
+
+describe("carimbos da sonda do Asaas (cron de 15 min com fase fixa)", () => {
+  const renewalJobs = (t: TestConvex<typeof schema>) =>
+    t.run(async (ctx) =>
+      (await ctx.db.system.query("_scheduled_functions").collect()).filter((j) => j.name.includes("internalRenewalCheck"))
+    );
+  const cancelAll = (t: TestConvex<typeof schema>) =>
+    t.run(async (ctx) => {
       for (const j of await ctx.db.system.query("_scheduled_functions").collect()) {
         if (j.state.kind === "pending") await ctx.scheduler.cancel(j._id);
       }
     });
+
+  test("antes das 12h UTC não agenda; tick às 12:14:59 com sondas lentas ainda agenda (relógio lido no início)", async () => {
+    enable();
+    vi.stubEnv("OPENROUTER_API_KEY", "sk-test-lento");
+    vi.stubEnv("WHISPER_SERVICE_URL", "https://whisper.exemplo.com");
+    const t = convexTest(schema, modules);
+    // Cada chamada externa "leva" 10 s: no fim da rodada o relógio já passou de 12:15.
+    const calls: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        calls.push(String(url));
+        vi.setSystemTime(Date.now() + 10_000);
+        if (String(url).includes("/webhooks")) return json({ data: [{ url: MY_URL, enabled: true }] });
+        return json({ companyName: "Conta", data: {} });
+      })
+    );
+    await t.action(internal.platformSentinel.internalProbeTick, {});
+    expect(await renewalJobs(t)).toHaveLength(0);
+
+    vi.setSystemTime(Date.UTC(2027, 0, 9, RENEWAL_CHECK_HOUR_UTC, 14, 59));
+    await t.action(internal.platformSentinel.internalProbeTick, {});
+    expect(calls.filter((u) => u.includes("openrouter.ai")).length).toBeGreaterThanOrEqual(2);
+    expect(await renewalJobs(t)).toHaveLength(1);
+    await cancelAll(t);
+  });
+
+  test("tick das 13h roda se o das 12h não rodou; nunca 2× no mesmo dia; volta no dia seguinte", async () => {
+    enable();
+    const t = convexTest(schema, modules);
+    stubAsaas({ webhooks: [{ url: MY_URL, enabled: true }] });
+    vi.setSystemTime(Date.UTC(2027, 0, 9, 13, 7));
+    await t.action(internal.platformSentinel.internalProbeTick, {});
+    expect(await renewalJobs(t)).toHaveLength(1);
+    for (const [h, m] of [[13, 22], [17, 7], [23, 52]] as const) {
+      vi.setSystemTime(Date.UTC(2027, 0, 9, h, m));
+      await t.action(internal.platformSentinel.internalProbeTick, {});
+    }
+    expect(await renewalJobs(t)).toHaveLength(1);
+    vi.setSystemTime(Date.UTC(2027, 0, 10, 12, 1));
+    await t.action(internal.platformSentinel.internalProbeTick, {});
+    expect(await renewalJobs(t)).toHaveLength(2);
+    await cancelAll(t);
+  });
+
+  test("sonda horária: 1º tick de cada hora (qualquer minuto) lê o webhook; o 2º da mesma hora, não", async () => {
+    enable();
+    const t = convexTest(schema, modules);
+    const calls = stubAsaas({ webhooks: [{ url: MY_URL, enabled: true }] });
+    const webhookReads = () => calls.filter((u) => u.includes("/webhooks")).length;
+    vi.setSystemTime(Date.UTC(2027, 0, 9, 10, 44));
+    await t.action(internal.platformSentinel.internalProbeTick, {});
+    vi.setSystemTime(Date.UTC(2027, 0, 9, 10, 59));
+    await t.action(internal.platformSentinel.internalProbeTick, {});
+    expect(webhookReads()).toBe(1);
+    vi.setSystemTime(Date.UTC(2027, 0, 9, 11, 14));
+    await t.action(internal.platformSentinel.internalProbeTick, {});
+    expect(webhookReads()).toBe(2);
   });
 });
 
@@ -320,7 +375,8 @@ describe("renovação no Asaas (verificação diária)", () => {
     const before = await billingSnapshot(t);
 
     const r = await t.action(internal.platformSentinel.internalRenewalCheck, {});
-    expect(r).toEqual({ skipped: false, missed: 1, noDate: 1, checked: 2, unknown: 0, notChecked: 0, paidNotProcessed: 1 });
+    // Org em atraso também é relida (sempre candidata), mas sem `graceUntil` não acusa.
+    expect(r).toEqual({ skipped: false, missed: 1, noDate: 1, checked: 3, unknown: 0, notChecked: 0, paidNotProcessed: 1, pastDueSettled: 0 });
     expect(await billingSnapshot(t)).toEqual(before);
 
     const mail = alerts("asaas_renewal_missed");
@@ -387,6 +443,125 @@ describe("renovação no Asaas (verificação diária)", () => {
     expect((await alertRow(t, "asaas_renewal_missed"))?.activeSince).toBeDefined();
   });
 
+  test("alerta aberto + rodada sem problema mas com assinaturas fora do teto: continua aberto", async () => {
+    enable();
+    const t = convexTest(schema, modules);
+    const base = { noDate: 0, checked: 20, unknown: 0, paid: [] };
+    await t.mutation(internal.platformSentinel.internalApplyRenewalCheck, { ...base, missedOrgs: ["Org X"], notChecked: 0 });
+    expect(alerts("asaas_renewal_missed")).toHaveLength(1);
+    vi.setSystemTime(T0 + DAY);
+    const partial = await t.mutation(internal.platformSentinel.internalApplyRenewalCheck, { ...base, missedOrgs: [], notChecked: 3 });
+    expect(partial.observed).toBe(false);
+    expect(resolved("asaas_renewal_missed")).toHaveLength(0);
+    expect((await alertRow(t, "asaas_renewal_missed"))?.activeSince).toBeDefined();
+    // Rodada completa e limpa: fecha.
+    vi.setSystemTime(T0 + 2 * DAY);
+    await t.mutation(internal.platformSentinel.internalApplyRenewalCheck, { ...base, missedOrgs: [], notChecked: 0 });
+    expect(resolved("asaas_renewal_missed")).toHaveLength(1);
+  });
+
+  test("org em atraso que já quitou no Asaas (RECEIVED perdido, fatura local já paga) é acusada; com outra OVERDUE, não", async () => {
+    enable();
+    const t = convexTest(schema, modules);
+    const causeDue = Date.UTC(2026, 11, 28);
+    const pastDueSub = (id: string) => ({
+      providerSubscriptionId: id,
+      currentPeriodEnd: causeDue,
+      paymentStatus: "overdue",
+      graceUntil: causeDue + 7 * DAY,
+    });
+    await seed(t, {
+      name: "Org Pagou",
+      billing: { ...active, status: "past_due" },
+      sub: pastDueSub("sub_pagou"),
+      // O PAYMENT_UPDATED já espelhou a fatura como paga: o caso 2 normal não vê nada.
+      invoices: [{ providerPaymentId: "pay_cause", dueDate: causeDue, status: "paid" }],
+    });
+    await seed(t, {
+      name: "Org Ainda Deve",
+      billing: { ...active, status: "past_due" },
+      sub: pastDueSub("sub_deve"),
+      invoices: [{ providerPaymentId: "pay_cause2", dueDate: causeDue, status: "paid" }],
+    });
+    stubAsaas({
+      payments: {
+        sub_pagou: [{ id: "pay_cause", status: "RECEIVED", dueDate: "2026-12-28", paymentDate: "2027-01-02" }],
+        sub_deve: [
+          { id: "pay_new", status: "OVERDUE", dueDate: "2027-01-05" },
+          { id: "pay_cause2", status: "RECEIVED", dueDate: "2026-12-28", paymentDate: "2027-01-02" },
+        ],
+      },
+    });
+    const before = await billingSnapshot(t);
+    const r = await t.action(internal.platformSentinel.internalRenewalCheck, {});
+    expect(r).toMatchObject({ missed: 0, paidNotProcessed: 0, pastDueSettled: 1, checked: 2 });
+    expect(await billingSnapshot(t)).toEqual(before);
+    const html = alerts("asaas_renewal_missed")[0]!.html;
+    expect(html).toContain("Org Pagou");
+    expect(html).not.toContain("Org Ainda Deve");
+    expect(pastDueSettledInAsaas([{ id: "p", status: "RECEIVED", dueDate: "2026-12-28", paymentDate: "2027-01-08" }], causeDue, T0)).toBe(false);
+    expect(pastDueSettledInAsaas([{ id: "p", status: "RECEIVED", dueDate: "2026-12-28", paymentDate: "2027-01-02" }], undefined, T0)).toBe(false);
+  });
+
+  test("relê também a assinatura de pendingUpgrade (CONFIRMED perdido da troca)", async () => {
+    enable();
+    const t = convexTest(schema, modules);
+    await seed(t, {
+      name: "Org Trocando",
+      billing: active,
+      sub: {
+        providerSubscriptionId: "sub_old",
+        currentPeriodEnd: T0 + 20 * DAY,
+        pendingUpgrade: {
+          subscriptionId: "sub_new",
+          plan: "escala",
+          cycle: "monthly",
+          groupsAddon: false,
+          monthlyCents: 99700,
+          chargeCents: 99700,
+          at: T0 - 5 * DAY,
+          kind: "switch",
+        },
+      },
+    });
+    const calls = stubAsaas({ payments: { sub_new: [{ id: "pay_new", status: "CONFIRMED", dueDate: "2027-01-04", confirmedDate: "2027-01-04" }] } });
+    const r = await t.action(internal.platformSentinel.internalRenewalCheck, {});
+    expect(r).toMatchObject({ paidNotProcessed: 1, checked: 1 });
+    expect(calls.some((u) => u.includes("/subscriptions/sub_old/payments"))).toBe(true);
+    expect(calls.some((u) => u.includes("/subscriptions/sub_new/payments"))).toBe(true);
+    expect(alerts("asaas_renewal_missed")[0]!.html).toContain("Org Trocando");
+  });
+
+  test("disjuntor: 3 falhas de rede/5xx seguidas param a rodada; o resto não é verificado", async () => {
+    enable();
+    const t = convexTest(schema, modules);
+    for (let i = 0; i < 6; i++) {
+      await seed(t, { name: `Org ${String.fromCharCode(65 + i)}`, billing: active, sub: { providerSubscriptionId: `sub_${i}`, currentPeriodEnd: Date.UTC(2027, 0, 1) } });
+    }
+    const calls = stubAsaas({ paymentsStatus: 503 });
+    const r = await t.action(internal.platformSentinel.internalRenewalCheck, {});
+    expect(r).toMatchObject({ missed: 6, checked: 0, unknown: 3, notChecked: 3 });
+    expect(calls.filter((u) => u.includes("/payments"))).toHaveLength(3);
+  });
+
+  test("rodízio: prioridade (active/past_due) antes do resto; o que sobra do teto entra em dias seguintes", () => {
+    const pr = ["a", "b"];
+    const rest = ["t1", "t2", "t3", "t4", "t5"];
+    const seen = new Set<string>();
+    for (let day = 0; day < 3; day++) {
+      const { picked, notChecked } = pickRotating(pr, rest, 4, day);
+      expect(picked.slice(0, 2)).toEqual(["a", "b"]);
+      expect(picked).toHaveLength(4);
+      expect(notChecked).toBe(3);
+      picked.forEach((x) => seen.add(x));
+    }
+    expect(seen.size).toBe(7);
+    // Prioridade maior que o teto: roda dentro dela.
+    const big = Array.from({ length: 5 }, (_, i) => `p${i}`);
+    const covered = new Set([0, 1, 2].flatMap((d) => pickRotating(big, rest, 2, d).picked));
+    expect(covered.size).toBe(5);
+  });
+
   test("teto de assinaturas por rodada: o resto vira contagem", async () => {
     enable();
     const t = convexTest(schema, modules);
@@ -407,6 +582,26 @@ describe("renovação no Asaas (verificação diária)", () => {
     vi.stubEnv("ASAAS_API_KEY", "");
     expect(await t.action(internal.platformSentinel.internalRenewalCheck, {})).toMatchObject({ skipped: true });
     expect(calls).toHaveLength(0);
+  });
+});
+
+describe("atraso com carência vencida: paymentStatus pending (estorno, assinatura apagada)", () => {
+  test("org past_due com paymentStatus pending e carência vencida também conta; active com pending, não", async () => {
+    enable();
+    const t = convexTest(schema, modules);
+    const now = Date.now();
+    await seed(t, {
+      name: "Org Estornada",
+      billing: { ...active, status: "past_due" },
+      sub: { paymentStatus: "pending", graceUntil: now - DAY },
+    });
+    await seed(t, { name: "Org Nova", billing: active, sub: { paymentStatus: "pending", graceUntil: now - DAY } });
+    const r = await t.mutation(internal.platformSentinel.internalScanTick, {});
+    expect(r.pastDueGraceExpired).toBe(1);
+    const html = alerts("asaas_past_due_grace_expired")[0]!.html;
+    expect(html).toContain("Org Estornada");
+    expect(html).not.toContain("Org Nova");
+    expect(html).toContain("painel do Asaas");
   });
 });
 
