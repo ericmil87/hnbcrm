@@ -41,7 +41,13 @@ export function unpaidTrialSubscription(
  */
 export function repricedChargeCents(
   billing: Pick<NonNullable<Doc<"organizations">["billing"]>, "plan" | "extraChannels" | "priceLock"> | undefined,
-  sub: Pick<Doc<"orgSubscriptions">, "priceLockedUntil" | "billingCycle" | "addons" | "chargeCents">
+  /** Campos do espelho da assinatura (tipo estrutural: esta lib pura não cita a tabela; guard `entitlementsPort`). */
+  sub: {
+    priceLockedUntil?: number;
+    billingCycle?: "monthly" | "yearly" | "quarterly";
+    addons?: { groupsAddon?: boolean };
+    chargeCents?: number;
+  }
 ): number | null {
   const lock = billing?.priceLock;
   if (!billing || !lock || lock.kind !== "founder" || lock.until === undefined) return null;
