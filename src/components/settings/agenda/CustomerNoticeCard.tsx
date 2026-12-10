@@ -69,7 +69,7 @@ export function CustomerNoticeCard({ organizationId, now, canManage, value }: Cu
   return (
     <SectionCard
       title="Avisar o cliente quando a equipe mudar o horário"
-      description="Mensagem automática pelo WhatsApp, Instagram ou Messenger, na conversa que o cliente já tem com você. Mudanças feitas pela IA ou pelo próprio cliente não geram este aviso."
+      description="Mensagem automática pelo WhatsApp, Instagram ou Messenger, na conversa que o cliente já tem com você. Mudanças feitas pelo próprio cliente ou pela IA normalmente não geram este aviso, porque o cliente já soube pela conversa. Se a IA remarcar ou cancelar e a resposta dela não chegar ao cliente, este aviso é enviado no lugar."
     >
       <div className="space-y-4">
         <Switch
@@ -77,7 +77,7 @@ export function CustomerNoticeCard({ organizationId, now, canManage, value }: Cu
           onCheckedChange={onSwitch}
           disabled={disabled}
           label="Avisar o cliente automaticamente"
-          description={value.enabled ? "Ligado: a cada mudança feita pela equipe, o cliente recebe a mensagem." : "Desligado: nada é enviado ao cliente."}
+          description={value.enabled ? "Ligado: a cada mudança feita pela equipe (ou pela IA, quando a resposta dela não chega), o cliente recebe a mensagem." : "Desligado: nada é enviado ao cliente."}
         />
 
         <fieldset className="space-y-1" disabled={disabled}>
@@ -111,6 +111,7 @@ export function CustomerNoticeCard({ organizationId, now, canManage, value }: Cu
               ))}
             </ul>
           )}
+          <p className="text-xs text-text-muted">Se a IA remarcar ou cancelar e a resposta dela não chegar ao cliente, vai a mesma mensagem de remarcação ou de cancelamento, alguns minutos depois.</p>
         </div>
 
         <p className="text-xs text-text-muted">Desfazer uma mudança logo depois de fazê-la não avisa o cliente: se a mensagem ainda não saiu, ela é cancelada.</p>
@@ -127,7 +128,7 @@ export function CustomerNoticeCard({ organizationId, now, canManage, value }: Cu
           void save({ enabled: true, ...events }, "Aviso ao cliente ligado");
         }}
         title="Ligar o aviso automático ao cliente?"
-        description="A partir de agora, quando alguém da equipe remarcar, cancelar, aprovar ou recusar um horário, o cliente recebe uma mensagem automática na conversa que já tem com você. Quem ligou e quando fica registrado. Dá para desligar quando quiser."
+        description="A partir de agora, quando alguém da equipe remarcar, cancelar, aprovar ou recusar um horário, o cliente recebe uma mensagem automática na conversa que já tem com você. Se a IA remarcar ou cancelar a pedido do cliente e a resposta dela não chegar a ele, a mesma mensagem é enviada no lugar. Quem ligou e quando fica registrado. Dá para desligar quando quiser."
         confirmLabel="Ligar o aviso"
         cancelLabel="Voltar"
       />
