@@ -78,7 +78,7 @@ export const FLAG_COPY: Record<
   agendaConflict: { label: "Conflito na agenda", desc: "Quando um agendamento fica sem sala ou profissional (fechamento ou remoção)" },
   agendaActivity: { label: "Agenda: atendimentos sem desfecho", desc: "Resumo diário, para quem gerencia a agenda, dos atendimentos do dia anterior que ainda não foram concluídos, cancelados ou marcados como falta" },
   agendaApproval: { label: "Agenda: horários para aprovar", desc: "Quando a IA registra um horário para você aprovar, ou quando o sistema percebe uma confirmação de horário na conversa e pede um toque para marcar" },
-  agendaAiBooked: { label: "Agenda: horários que a IA marcou sozinha", desc: "Quando a IA marca um horário sem passar pela equipe (com \"a IA marca sozinha\" ligado): vai ao profissional do horário e a quem pode editar a agenda" },
+  agendaAiBooked: { label: "Agenda: o que a IA fez sozinha na agenda", desc: "Quando a IA marca, remarca ou cancela um horário sem passar pela equipe (cancelar só depois que o cliente confirma na conversa): vai ao profissional do horário e a quem pode editar a agenda" },
   agendaChanged: { label: "Agenda: mudanças nos meus horários", desc: "Quando outra pessoa (colega, Copiloto, API ou a IA) marca, remarca ou cancela um horário em que você é o profissional" },
   planAlert: { label: "Avisos de uso do plano", desc: "Para administradores: franquia de atendimentos e envios, teto do excedente e fim do teste" },
   billingNotices: { label: "Cobrança e recibos", desc: "Para administradores: cobrança a caminho, pagamento confirmado e confirmações de troca de plano" },

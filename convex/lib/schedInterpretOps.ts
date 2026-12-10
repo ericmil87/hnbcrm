@@ -20,6 +20,7 @@
  * Este arquivo escreve em `schedInterpretations`/`schedConversationState`; por isso NÃO cita a tabela
  * `schedAppointments` (guard `schedulingPort.test.ts`: leituras vão por `schedRead`, escritas pelas portas).
  */
+import { suppressCustomerNoticesOfAct } from "./schedCustomerNoticeOps";
 import { ConvexError } from "convex/values";
 import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
@@ -226,6 +227,11 @@ type Case = {
   /** Serviços ATIVOS da org. */
   services: Doc<"schedServices">[];
 };
+
+/** Mensagem de SISTEMA da agenda ao cliente (item 8): não é fala da equipe nem proposta; a interpretação a ignora. */
+function isAgendaNoticeMessage(m: { metadata?: Record<string, unknown> }): boolean {
+  return m.metadata?.schedNotice !== undefined;
+}
 
 type GateOutcome = { ok: true; c: Case } | { ok: false; reason: string };
 
@@ -627,7 +633,7 @@ export async function startInterpretation(ctx: MutationCtx, messageId: Id<"messa
       .withIndex("by_conversation_and_created", (q) => q.eq("conversationId", c.conversation._id))
       .order("desc")
       .take(INTERPRET_CONTEXT_MESSAGES)
-  ).filter((m) => !m.isInternal);
+  ).filter((m) => !m.isInternal && !isAgendaNoticeMessage(m));
   const state = await ctx.db
     .query("schedConversationState")
     .withIndex("by_conversation", (q) => q.eq("conversationId", c.conversation._id))
@@ -893,7 +899,7 @@ export async function loadClassifierContext(ctx: QueryCtx, messageId: Id<"messag
       .withIndex("by_conversation_and_created", (q) => q.eq("conversationId", message.conversationId))
       .order("desc")
       .take(INTERPRET_CONTEXT_MESSAGES)
-  ).filter((m) => !m.isInternal);
+  ).filter((m) => !m.isInternal && !isAgendaNoticeMessage(m));
   const lite: MessageLite[] = messages.map((m) => ({
     _id: m._id, direction: m.direction, senderType: m.senderType, isInternal: m.isInternal, contentType: m.contentType,
     content: m.content, transcriptText: m.transcriptText, metadata: m.metadata, createdAt: m.createdAt,
@@ -946,7 +952,7 @@ async function laterMessageChangesIt(ctx: MutationCtx, c: Case, parsed: Parsed):
   const differs = (text: string, at: number) =>
     extractDateTimeMentions(text, { now: at, tz: c.tz }).some((x) => (x.localDate !== undefined && x.localDate !== parsed.localDate) || (x.timeMin !== undefined && x.timeMin !== parsed.timeMin));
   for (const m of later) {
-    if (m._id === c.message._id || m.isInternal || m.metadata?.revoked === true) continue;
+    if (m._id === c.message._id || m.isInternal || m.metadata?.revoked === true || isAgendaNoticeMessage(m)) continue;
     const text = textOfMessage(m);
     if (!text) continue;
     if (m.direction === "outbound" && m.senderType === "human") {
@@ -1169,7 +1175,9 @@ export async function acceptSuggestionCore(
     (e.localDate !== undefined && e.localDate !== parsed.localDate) ||
     (e.timeMin !== undefined && e.timeMin !== parsed.timeMin) ||
     (e.serviceId !== undefined && e.serviceId !== parsed.serviceId) ||
-    (e.appointmentId !== undefined && e.appointmentId !== row.appointmentId);
+    // Escolher o agendamento quando a interpretação não achou um (`row.appointmentId` ausente) não é "edição": a equipe
+    // só apontou qual horário do cliente; o que foi dito no chat continua valendo (item 8: não avisa em dobro).
+    (e.appointmentId !== undefined && row.appointmentId !== undefined && e.appointmentId !== row.appointmentId);
 
   let appointmentId: AppointmentDoc["_id"] | undefined;
   if (row.act === "cancelou" || row.act === "remarcou") {
@@ -1220,6 +1228,9 @@ export async function acceptSuggestionCore(
       appointmentId = res.appointmentId;
     }
   }
+  // Item 8: a sugestão nasceu da mensagem em que a pessoa da equipe JÁ disse o horário ao cliente: o aviso automático seria
+  // repetido. Editada (outro dia/hora/serviço/agendamento) = o cliente não sabe do novo, segue a configuração da org.
+  if (!edited) await suppressCustomerNoticesOfAct(ctx, { reason: "already_told_in_chat", now: args.now });
   await ctx.db.patch(row._id, compact({ status: "accepted" as const, outcome: edited ? ("edited" as const) : ("accepted" as const), appointmentId, answeredBy: args.member._id, answeredAt: args.now }));
   await auditInterpretation(ctx, row, args.member, { description: "Aceitou a sugestão de marcar horário", metadata: { accepted: true, edited, appointmentId }, now: args.now });
   await resolveRowNotifications(ctx, row, ["appointment_suggestion"], args.member, "interpretation_answered");

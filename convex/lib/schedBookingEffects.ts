@@ -6,6 +6,8 @@
  * `schedBookingOps.ts` escreve; guard `schedulingPort.test.ts`). Quem chama decide o que gravar no
  * agendamento a partir do que estas funções devolvem (ex.: etapa que falhou = `needsAttention`).
  *
+ * Aviso ao CLIENTE (item 8): `recordAppointmentAudit` chama `maybeQueueCustomerNotice` (fila em `schedCustomerNoticeQueue.ts`).
+ *
  * Notificações: NENHUM tipo de notificação existe ainda para a agenda (o guard
  * `notificationTypesParity` exige as 5 pontas juntas). Os pontos de chamada ficam marcados no
  * `schedBookingOps.ts` com `NOTIFY:` para os PRs A3c/A4/D1.
@@ -13,6 +15,7 @@
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { moveLeadToStageCore, type StageMoveActor } from "./leadStageMove";
+import { maybeQueueCustomerNotice } from "./schedCustomerNoticeQueue";
 import { formatSlotLabel, localDateOf, minutesOfDay } from "./schedTime";
 import { scheduleWebhookEvent } from "./webhookDispatch";
 import type { ActorClass } from "./schedStatus";
@@ -98,6 +101,10 @@ export async function recordAppointmentAudit(
     severity: args.severity,
     createdAt: args.now,
   });
+  // Item 8: o ato da EQUIPE que muda o horário do cliente (remarcar, cancelar, aprovar, recusar) agenda o aviso ao cliente
+  // pela fila única. Lê os MESMOS fatos desta auditoria (todo ato da porta passa aqui, para todos os atores e caminhos:
+  // tela, Copiloto, REST/MCP, conflito, cascata do grupo). Nunca lança; org sem o aceite = nenhuma escrita.
+  await maybeQueueCustomerNotice(ctx, { appointment: args.appointment, action: args.action, actor: args.actor, before: args.before, metadata: args.metadata, now: args.now });
 }
 
 /** `activities` só existe com lead (o campo é obrigatório na tabela). */

@@ -13,9 +13,11 @@ import {
   DEFAULT_OUTCOME_NOTICE_HOUR,
   OUTCOME_GRACE_MIN_LIMITS,
 } from "./schedConstants";
+import { type ResolvedCustomerNotices, resolveCustomerNotices } from "./schedCustomerNotice";
 
 export type SchedSmartMode = "off" | "rank" | "restrict";
 export type SchedAiBookMode = "off" | "propose" | "auto";
+/** `handoff` = a IA repassa; `auto` = a IA cancela SOZINHA depois da confirmação explícita do cliente (duas fases; exige o aceite `autoAck`). */
 export type SchedAiCancelMode = "handoff" | "auto";
 export type SchedHumanConfirmMode = "auto" | "suggest" | "off";
 
@@ -46,7 +48,14 @@ export const DEFAULT_MAX_AI_BOOKINGS_PER_CONTACT_PER_DAY = 2;
  */
 export const DEFAULT_MAX_AI_BOOKINGS_PER_ORG_PER_DAY = 20;
 export const MAX_AI_BOOKINGS_PER_ORG_PER_DAY_LIMIT = 200;
+/** Antecedência mínima (h) para a IA cancelar sozinha (`ai.cancelMinNoticeHours`); dentro dela, repasse. `0` = sem mínimo. */
+export const DEFAULT_AI_CANCEL_MIN_NOTICE_HOURS = 24;
+export const AI_CANCEL_MIN_NOTICE_HOURS_LIMIT = 720;
 export const DEFAULT_REMINDER_DAY_BEFORE_AT_MIN = 600; // 10:00 locais
+/** "N horas antes": 2..12 (mais que isso colide com a véspera; menos de 2 h deixaria horários sem cobertura na passada horária). */
+export const REMINDER_HOURS_BEFORE_LIMITS = { min: 2, max: 12 } as const;
+/** Hora da véspera: 08:00..20:00 (horário de silêncio fora de 08:00-21:00). */
+export const REMINDER_DAY_BEFORE_AT_LIMITS = { min: 480, max: 1200 } as const;
 
 export type ResolvedSchedSettings = {
   gridMinutes: number;
@@ -72,6 +81,13 @@ export type ResolvedSchedSettings = {
     autoAck: { by: Id<"teamMembers">; at: number } | undefined;
     /** Juiz de afirmação (D3, segunda camada do guard): ausente = ligado. */
     claimJudge: boolean;
+    /**
+     * B3: tools de remarcar/cancelar/desistir do Atendente. Ausente = DESLIGADO: a IA repassa como antes, mesmo com `reschedule`/`cancel`
+     * gravados (o padrão `reschedule: "propose"` já estava resolvido em toda org e não pode ligar nada sozinho no deploy).
+     */
+    changeToolsEnabled: boolean;
+    /** B3: antecedência mínima (h) para a IA cancelar sozinha; `0` = sem mínimo. */
+    cancelMinNoticeHours: number;
   };
   humanConfirm: { mode: SchedHumanConfirmMode; defaultServiceId: Id<"schedServices"> | undefined };
   funnel: {
@@ -80,7 +96,14 @@ export type ResolvedSchedSettings = {
     onNoShowStageId: Id<"stages"> | undefined;
   };
   reminders: {
+    /** Liga SÓ com o aceite (`ack`) gravado na tela; desligar depois mantém o aceite. */
     enabled: boolean;
+    ack: { by: Id<"teamMembers">; at: number } | undefined;
+    /** Quando cada tipo passou de desligado a ligado: o momento que já tinha passado antes disso nunca dispara (sem retroativo). Mudar só a hora/horas não carimba. */
+    dayBeforeFrom: number | undefined;
+    hoursBeforeFrom: number | undefined;
+    /** Lembrete da véspera (independente do "N horas antes"). */
+    dayBefore: boolean;
     dayBeforeAtMin: number;
     /** `undefined` = lembrete H-N desligado. */
     hoursBefore: number | undefined;
@@ -89,6 +112,8 @@ export type ResolvedSchedSettings = {
   };
   /** Pendência "sem desfecho" (A4). */
   outcome: { graceMin: number; noticeHour: number };
+  /** Aviso ao cliente quando a equipe muda o horário (item 8): só liga com o aceite gravado (`ack`). */
+  customerNotices: ResolvedCustomerNotices;
   /** Pedido sem resposta: `holdHours` `undefined` = sem prazo (só vence quando o horário passa). */
   approval: { holdHours: number | undefined };
   templateKey: string | undefined;
@@ -134,6 +159,8 @@ export function resolveSchedSettings(
       ),
       autoAck: ai?.autoAck,
       claimJudge: ai?.claimJudge ?? true,
+      changeToolsEnabled: ai?.changeToolsEnabled ?? false,
+      cancelMinNoticeHours: clampInt(ai?.cancelMinNoticeHours, 0, AI_CANCEL_MIN_NOTICE_HOURS_LIMIT, DEFAULT_AI_CANCEL_MIN_NOTICE_HOURS),
     },
     humanConfirm: { mode: hc?.mode ?? "suggest", defaultServiceId: hc?.defaultServiceId },
     funnel: {
@@ -142,9 +169,16 @@ export function resolveSchedSettings(
       onNoShowStageId: fn?.onNoShowStageId,
     },
     reminders: {
-      enabled: rem?.enabled ?? false,
-      dayBeforeAtMin: rem?.dayBeforeAtMin ?? DEFAULT_REMINDER_DAY_BEFORE_AT_MIN,
-      hoursBefore: rem?.hoursBefore,
+      enabled: rem?.ack !== undefined && rem.enabled === true,
+      ack: rem?.ack,
+      dayBeforeFrom: rem?.dayBeforeFrom ?? rem?.ack?.at,
+      hoursBeforeFrom: rem?.hoursBeforeFrom ?? rem?.ack?.at,
+      dayBefore: rem?.dayBefore ?? true,
+      dayBeforeAtMin: clampInt(rem?.dayBeforeAtMin, REMINDER_DAY_BEFORE_AT_LIMITS.min, REMINDER_DAY_BEFORE_AT_LIMITS.max, DEFAULT_REMINDER_DAY_BEFORE_AT_MIN),
+      hoursBefore:
+        rem?.hoursBefore === undefined || !Number.isFinite(rem.hoursBefore)
+          ? undefined
+          : clampInt(rem.hoursBefore, REMINDER_HOURS_BEFORE_LIMITS.min, REMINDER_HOURS_BEFORE_LIMITS.max, REMINDER_HOURS_BEFORE_LIMITS.min),
       mentionService: rem?.mentionService ?? false,
       template: rem?.template,
     },
@@ -152,6 +186,7 @@ export function resolveSchedSettings(
       graceMin: clampInt(doc?.outcome?.graceMin, OUTCOME_GRACE_MIN_LIMITS.min, OUTCOME_GRACE_MIN_LIMITS.max, DEFAULT_OUTCOME_GRACE_MIN),
       noticeHour: clampInt(doc?.outcome?.noticeHour, 0, 23, DEFAULT_OUTCOME_NOTICE_HOUR),
     },
+    customerNotices: resolveCustomerNotices(doc?.customerNotices),
     approval: { holdHours: resolveHoldHours(doc?.approval?.holdHours) },
     templateKey: doc?.templateKey,
   };

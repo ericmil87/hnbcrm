@@ -38,7 +38,7 @@ import { openCapacityExcessConflictsCore, openRemovedResourceConflictsCore, prev
 import { countFutureAppointmentsOfService, effectiveAllocationUnits, hasFutureActiveAppointment, listFutureAllocations } from "./schedRead";
 import { assertValidTimezone, localDateOf } from "./schedTime";
 import { type SchedTemplateDraft, isSchedTemplateKey } from "./schedTemplates";
-import { MAX_AI_BOOKINGS_PER_ORG_PER_DAY_LIMIT } from "./schedSettingsDefaults";
+import { AI_CANCEL_MIN_NOTICE_HOURS_LIMIT, MAX_AI_BOOKINGS_PER_ORG_PER_DAY_LIMIT, REMINDER_DAY_BEFORE_AT_LIMITS, REMINDER_HOURS_BEFORE_LIMITS } from "./schedSettingsDefaults";
 import { smartMode as smartModeValidator } from "../schema";
 
 export const resourceKindValidator = v.union(v.literal("person"), v.literal("room"), v.literal("equipment"));
@@ -847,6 +847,8 @@ export const settingsPatchValidator = v.object({
       maxAiBookingsPerContactPerDay: v.optional(v.number()),
       maxAiBookingsPerOrgPerDay: v.optional(v.number()),
       claimJudge: v.optional(v.boolean()),
+      // `changeToolsEnabled` NÃO entra aqui: só a operação liga (`opsSchedChangeTools.internalSetChangeToolsEnabled`).
+      cancelMinNoticeHours: v.optional(v.number()),
     })
   ),
   humanConfirm: v.optional(
@@ -869,8 +871,27 @@ export const settingsPatchValidator = v.object({
       noticeHour: nullable(v.number()),
     })
   ),
+  // Aviso ao cliente (item 8). `enabled: true` na primeira vez grava o aceite (só pela tela: `via: "settings"`).
+  customerNotices: v.optional(
+    v.object({
+      enabled: v.optional(v.boolean()),
+      rescheduled: v.optional(v.boolean()),
+      cancelled: v.optional(v.boolean()),
+      approved: v.optional(v.boolean()),
+      declined: v.optional(v.boolean()),
+    })
+  ),
   // Pedido sem resposta (melhorias B2): horas (1..168) até vencer e soltar a vaga; `null` = só vence quando o horário passa.
   approval: v.optional(v.object({ holdHours: nullable(v.number()) })),
+  // Lembrete ao cliente (melhorias B2, item 9). `enabled: true` na primeira vez grava o aceite PRÓPRIO do lembrete (só pela tela).
+  reminders: v.optional(
+    v.object({
+      enabled: v.optional(v.boolean()),
+      dayBefore: v.optional(v.boolean()),
+      dayBeforeAtMin: v.optional(v.number()),
+      hoursBefore: nullable(v.number()),
+    })
+  ),
 });
 export type SettingsPatch = {
   gridMinutes?: number;
@@ -891,6 +912,7 @@ export type SettingsPatch = {
     maxAiBookingsPerContactPerDay?: number;
     maxAiBookingsPerOrgPerDay?: number;
     claimJudge?: boolean;
+    cancelMinNoticeHours?: number;
   };
   humanConfirm?: { mode?: "auto" | "suggest" | "off"; defaultServiceId?: Id<"schedServices"> | null };
   funnel?: {
@@ -899,7 +921,9 @@ export type SettingsPatch = {
     onNoShowStageId?: Id<"stages"> | null;
   };
   outcome?: { graceMin?: number | null; noticeHour?: number | null };
+  customerNotices?: { enabled?: boolean; rescheduled?: boolean; cancelled?: boolean; approved?: boolean; declined?: boolean };
   approval?: { holdHours?: number | null };
+  reminders?: { enabled?: boolean; dayBefore?: boolean; dayBeforeAtMin?: number; hoursBefore?: number | null };
 };
 
 type Group = Record<string, unknown>;
@@ -922,7 +946,7 @@ export async function updateSchedSettingsCore(
     member: Doc<"teamMembers">;
     patch: SettingsPatch;
     /** `true` registra o aceite do "marca sozinha"; `false` revoga (e rebaixa o que estava em "auto"). */
-    acks?: { aiAuto?: boolean };
+    acks?: { aiAuto?: boolean; /** Aceite explícito do lembrete (a tela só manda depois do diálogo). */ reminders?: boolean };
     templateKey?: string;
     via?: "settings" | "onboarding" | "copilot";
     now: number;
@@ -951,9 +975,15 @@ export async function updateSchedSettingsCore(
   }
   optInt("O limite de marcações da IA por dia", patch.ai?.maxAiBookingsPerContactPerDay, 1, 50);
   optInt("O teto de marcações da IA por dia na organização", patch.ai?.maxAiBookingsPerOrgPerDay, 0, MAX_AI_BOOKINGS_PER_ORG_PER_DAY_LIMIT);
+  optInt("A antecedência mínima para a IA cancelar (horas)", patch.ai?.cancelMinNoticeHours, 0, AI_CANCEL_MIN_NOTICE_HOURS_LIMIT);
   if (patch.outcome?.graceMin != null) int("A folga para marcar o atendimento como sem desfecho (min)", patch.outcome.graceMin, OUTCOME_GRACE_MIN_LIMITS.min, OUTCOME_GRACE_MIN_LIMITS.max);
   if (patch.outcome?.noticeHour != null) int("A hora do aviso de atendimentos sem desfecho", patch.outcome.noticeHour, 0, 23);
   if (patch.approval?.holdHours != null) int("O prazo do pedido sem resposta (horas)", patch.approval.holdHours, APPROVAL_HOLD_HOURS_LIMITS.min, APPROVAL_HOLD_HOURS_LIMITS.max);
+
+  optInt("A hora do lembrete da véspera (minutos do dia, de 08:00 a 20:00)", patch.reminders?.dayBeforeAtMin, REMINDER_DAY_BEFORE_AT_LIMITS.min, REMINDER_DAY_BEFORE_AT_LIMITS.max);
+  if (patch.reminders?.hoursBefore != null) {
+    int("As horas do lembrete antes do horário", patch.reminders.hoursBefore, REMINDER_HOURS_BEFORE_LIMITS.min, REMINDER_HOURS_BEFORE_LIMITS.max);
+  }
 
   const dsId = patch.humanConfirm?.defaultServiceId;
   if (dsId) {
@@ -990,6 +1020,47 @@ export async function updateSchedSettingsCore(
     fail("Para a IA marcar, remarcar ou cancelar sozinha é preciso confirmar o aviso (aceite) de que ela passa a agir sem a sua aprovação.");
   }
 
+  // Aviso ao cliente (item 8): ligar pela PRIMEIRA vez grava o aceite (quem e quando, auditoria `high`). Só uma pessoa na
+  // tela de configurações liga (o assistente do módulo, o Copiloto e o onboarding nunca: org nova nasce desligada).
+  let customerNotices = mergeGroup(doc?.customerNotices as Group | undefined, patch.customerNotices as Group | undefined);
+  let noticeAck: "granted" | null = null;
+  // Qualquer mudança no aviso só pela tela (religar depois do aceite também): o Copiloto e o assistente não mexem.
+  if (patch.customerNotices !== undefined && (args.via ?? "settings") !== "settings") {
+    fail("O aviso ao cliente só pode ser ligado na tela de configurações da Agenda.");
+  }
+  if (patch.customerNotices?.enabled === true && !doc?.customerNotices?.ack) {
+    // Mesmo requisito do aceite do "marca sozinha": o aceite é de uma pessoa identificável (conta com e-mail).
+    await requireAccountWithEmail(ctx, member.userId);
+    customerNotices = { ...(customerNotices ?? {}), ack: { by: member._id, at: now } };
+    noticeAck = "granted";
+  }
+
+  // Lembrete ao cliente (item 9): aceite PRÓPRIO (mensagem proativa, em massa, antes do horário), mesmo requisito do aviso.
+  let reminders = mergeGroup(doc?.reminders as Group | undefined, patch.reminders as Group | undefined);
+  let reminderAck: "granted" | null = null;
+  if (patch.reminders !== undefined && (args.via ?? "settings") !== "settings") {
+    fail("O lembrete ao cliente só pode ser configurado na tela de configurações da Agenda.");
+  }
+  if (patch.reminders?.enabled === true && !doc?.reminders?.ack) {
+    // Aceite EXPLÍCITO (argumento `remindersAck: true`, que a tela só manda depois do diálogo): `enabled: true` sozinho não liga.
+    if (args.acks?.reminders !== true) fail("Para ligar o lembrete ao cliente é preciso confirmar o aviso (aceite) de que ele passa a receber mensagens automáticas antes do horário.");
+    await requireAccountWithEmail(ctx, member.userId);
+    reminders = { ...(reminders ?? {}), ack: { by: member._id, at: now } };
+    reminderAck = "granted";
+  }
+  // Nada retroativo: só a TRANSIÇÃO desligado->ligado de cada tipo carimba (inclusive quando o recurso todo liga). Mudar a
+  // hora da véspera ou o número de horas não carimba nada (a idempotência por chave já impede repetir).
+  if (patch.reminders !== undefined && reminders) {
+    const eff = (g: Group | undefined) => {
+      const on = g?.ack !== undefined && g?.enabled === true;
+      return { day: on && g?.dayBefore !== false, hours: on && typeof g?.hoursBefore === "number" };
+    };
+    const was = eff(doc?.reminders as Group | undefined);
+    const will = eff(reminders);
+    if (!was.day && will.day) reminders = { ...reminders, dayBeforeFrom: now };
+    if (!was.hours && will.hours) reminders = { ...reminders, hoursBeforeFrom: now };
+  }
+
   const before: Group = {
     gridMinutes: doc?.gridMinutes,
     minNoticeMin: doc?.minNoticeMin,
@@ -999,7 +1070,9 @@ export async function updateSchedSettingsCore(
     humanConfirm: doc?.humanConfirm,
     funnel: doc?.funnel,
     outcome: doc?.outcome,
+    customerNotices: doc?.customerNotices,
     approval: doc?.approval,
+    reminders: doc?.reminders,
     templateKey: doc?.templateKey,
   };
   let ai = mergeGroup(doc?.ai as Group | undefined, patch.ai as Group | undefined);
@@ -1023,7 +1096,9 @@ export async function updateSchedSettingsCore(
     humanConfirm: mergeGroup(doc?.humanConfirm as Group | undefined, patch.humanConfirm as Group | undefined),
     funnel: mergeGroup(doc?.funnel as Group | undefined, patch.funnel as Group | undefined),
     outcome: mergeGroup(doc?.outcome as Group | undefined, patch.outcome as Group | undefined),
+    customerNotices,
     approval: mergeGroup(doc?.approval as Group | undefined, patch.approval as Group | undefined),
+    reminders,
     templateKey: args.templateKey ?? doc?.templateKey,
   };
   const changed = Object.keys(next).filter((k) => JSON.stringify(next[k] ?? null) !== JSON.stringify(before[k] ?? null));
@@ -1038,14 +1113,16 @@ export async function updateSchedSettingsCore(
     humanConfirm: next.humanConfirm as Doc<"schedSettings">["humanConfirm"],
     funnel: next.funnel as Doc<"schedSettings">["funnel"],
     outcome: next.outcome as Doc<"schedSettings">["outcome"],
+    customerNotices: next.customerNotices as Doc<"schedSettings">["customerNotices"],
     approval: next.approval as Doc<"schedSettings">["approval"],
+    reminders: next.reminders as Doc<"schedSettings">["reminders"],
     templateKey: next.templateKey as string | undefined,
     updatedBy: member._id,
     updatedAt: now,
   };
   let id: Id<"schedSettings">;
   if (doc) {
-    await ctx.db.replace(doc._id, { organizationId, reminders: doc.reminders, ...fields });
+    await ctx.db.replace(doc._id, { organizationId, ...fields });
     id = doc._id;
   } else {
     id = await ctx.db.insert("schedSettings", { organizationId, ...fields });
@@ -1063,6 +1140,32 @@ export async function updateSchedSettingsCore(
     metadata: { via: args.via ?? "settings", fields: changed },
     now,
   });
+  if (noticeAck) {
+    await writeAudit(ctx, {
+      organizationId,
+      member,
+      entityType: "schedSettings",
+      entityId: id,
+      action: "update",
+      description: "Ligou o aviso automático ao cliente quando a equipe remarca, cancela, aprova ou recusa um horário",
+      severity: "high",
+      metadata: { customerNoticesAck: "granted" },
+      now,
+    });
+  }
+  if (reminderAck) {
+    await writeAudit(ctx, {
+      organizationId,
+      member,
+      entityType: "schedSettings",
+      entityId: id,
+      action: "update",
+      description: "Ligou o lembrete automático ao cliente antes do horário marcado",
+      severity: "high",
+      metadata: { remindersAck: "granted" },
+      now,
+    });
+  }
   if (ackChange) {
     await writeAudit(ctx, {
       organizationId,

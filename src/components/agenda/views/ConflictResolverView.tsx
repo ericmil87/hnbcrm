@@ -7,6 +7,8 @@ import { fillVocab } from "@/lib/agendaCopy";
 import { conflictKindText, type MissingGroup, type SuggestionRow } from "@/lib/agendaConflict";
 import { VIEWS_COPY } from "@/lib/agendaViewsCopy";
 import { VOCAB } from "@/lib/vocab";
+import { noticeBlocksConfirm, notifyArgs, type CustomerNoticePlanView } from "@/lib/customerNoticeUi";
+import { CustomerNoticeLine } from "@/components/agenda/detail/CustomerNoticeLine";
 
 const t = VIEWS_COPY.conflict;
 
@@ -24,7 +26,10 @@ export interface ConflictResolverViewProps {
   onApplyResources: (choices: Record<string, string>) => void;
   onPickSuggestion: (s: SuggestionRow) => void;
   onReschedule: () => void;
-  onCancel: (reason: string) => void;
+  /** `notifyCustomer` só vai `false` quando a pessoa marca "Não avisar desta vez". */
+  onCancel: (reason: string, notifyCustomer?: false) => void;
+  /** Item 8: "o cliente seria avisado se cancelar?". `undefined` = carregando (o cancelar espera); `null` = sem linha. */
+  notice: CustomerNoticePlanView | null | undefined;
   onManual: (note: string) => void;
   onClose: () => void;
 }
@@ -41,6 +46,7 @@ const optionClass =
 export function ConflictResolverView(p: ConflictResolverViewProps) {
   const [sub, setSub] = useState<Sub>(null);
   const [text, setText] = useState("");
+  const [skipNotice, setSkipNotice] = useState(false);
   const [choices, setChoices] = useState<Record<string, string>>({});
   const single = p.groups.length === 1;
   const allChosen = p.groups.length > 0 && p.groups.every((g) => choices[g.missing._id]);
@@ -57,11 +63,19 @@ export function ConflictResolverView(p: ConflictResolverViewProps) {
           onChange={(e) => setText(e.target.value)}
           rows={3}
         />
+        {cancel && <CustomerNoticeLine notice={p.notice} skip={skipNotice} onSkipChange={setSkipNotice} />}
         <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-          <Button variant="secondary" size="lg" disabled={p.busy} onClick={() => setSub(null)}>
+          <Button variant="secondary" size="lg" className="sm:flex-1" disabled={p.busy} onClick={() => setSub(null)}>
             {t.back}
           </Button>
-          <Button size="lg" variant={cancel ? "danger" : "primary"} loading={p.busy} onClick={() => (cancel ? p.onCancel(text) : p.onManual(text))}>
+          <Button
+            size="lg"
+            className="sm:flex-1"
+            variant={cancel ? "danger" : "primary"}
+            loading={p.busy}
+            disabled={cancel && noticeBlocksConfirm(p.notice)}
+            onClick={() => (cancel ? (notifyArgs(p.notice, skipNotice).notifyCustomer === false ? p.onCancel(text, false) : p.onCancel(text)) : p.onManual(text))}
+          >
             {cancel ? t.cancelConfirm : t.manualConfirm}
           </Button>
         </div>
@@ -161,6 +175,7 @@ export function ConflictResolverView(p: ConflictResolverViewProps) {
           disabled={p.busy}
           onClick={() => {
             setText("");
+            setSkipNotice(false);
             setSub("cancel");
           }}
           className={optionClass}

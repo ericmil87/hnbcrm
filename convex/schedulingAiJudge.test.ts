@@ -12,7 +12,7 @@ import schema from "./schema";
 import { SCHED_SAFE_TEXT } from "./lib/schedClaimGuard";
 import { JUDGE_SYSTEM } from "./lib/schedClaimJudge";
 import { assertMatchesReturns } from "./lib/assertMatchesValidator.test-helper";
-import { type AiSeed, AI_NOW, seedAiAgenda } from "./lib/schedAiTestSeed.test-helper";
+import { type AiSeed, AI_NOW, aiAt, seedAiAgenda } from "./lib/schedAiTestSeed.test-helper";
 import * as ai from "./schedulingAi";
 
 const modules = import.meta.glob("./**/!(*.*.*)*.*s");
@@ -365,5 +365,35 @@ describe("D3: juiz de afirmação (segunda camada), com o LLM simulado", () => {
     const out2 = await t2.query(internal.schedulingAi.internalContextBlock, { organizationId: s2.organizationId, agentMemberId: s2.agentId, conversationId: s2.ana.conversationId, now: Date.now() });
     assertMatchesReturns(out2, ai.internalContextBlock);
     expect(out2?.claimJudge).toBe(true);
+  });
+});
+
+
+describe("B3 (acabamento do PR #231): a pergunta canônica de cancelamento não vai ao juiz", () => {
+  test("juiz LIGADO dizendo 'cancelado' para tudo: a pergunta canônica sai, não é julgada e a intenção fica viva", async () => {
+    const s = await seedAiAgenda(t, { judge: true, ai: { changeToolsEnabled: true, cancel: "auto" } });
+    const appt = await t.run(async (ctx) => {
+      const { bookAppointmentCore } = await import("./lib/schedBookingOps");
+      const admin = (await ctx.db.get(s.adminId))!;
+      const doc = (await ctx.db.query("schedSettings").withIndex("by_organization", (q) => q.eq("organizationId", s.organizationId)).first())!;
+      await ctx.db.patch(doc._id, { ai: { ...doc.ai, autoAck: { by: s.adminId, at: AI_NOW } } });
+      const r = await bookAppointmentCore(ctx, {
+        organizationId: s.organizationId, actor: { type: "human", member: admin, via: "app" }, origin: "staff",
+        serviceId: s.services.consulta, startTime: aiAt(10, 0, 16), contactId: s.ana.contactId, resourceIds: [s.p1!], now: Date.now(),
+      });
+      if (!r.ok || "preview" in r) throw new Error("staffBook falhou");
+      return r.appointmentId;
+    });
+    const m = stubLlm([{ tools: [{ name: "requestCancel", args: {} }] }, reply("Certo, vou cancelar.")], () => judgeSaying({ afirma_cancelado: true }));
+    await turn(s, s.ana, "quero cancelar minha consulta");
+    const sent = (await outbound(s.ana)).at(-1)!;
+    expect(sent.content).toMatch(/^Você confirma o cancelamento do seu horário de .+\(Consulta\)\? Responda SIM para cancelar ou NÃO para manter\.$/);
+    expect(sent.metadata).toMatchObject({ schedCancelPrompt: "c1" });
+    expect(m.judged).not.toContain(sent.content);
+    const st = await t.run((ctx) => ctx.db.query("schedConversationState").withIndex("by_conversation", (q) => q.eq("conversationId", s.ana.conversationId)).first());
+    expect(st?.pendingCancel).toMatchObject({ code: "c1", prompt: sent.content });
+    expect(st?.pendingCancel?.shownAt).toBeTypeOf("number");
+    expect(await handoffs()).toHaveLength(0);
+    expect((await appointments()).find((a) => a._id === appt)!.status).toBe("scheduled");
   });
 });

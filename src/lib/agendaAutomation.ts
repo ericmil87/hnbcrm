@@ -7,6 +7,8 @@
  * a tela avisa, pede o aceite e não trava depois (filosofia do produto: avisar, não bloquear).
  */
 import {
+  AI_CANCEL_MIN_NOTICE_HOURS_LIMIT,
+  DEFAULT_AI_CANCEL_MIN_NOTICE_HOURS,
   DEFAULT_MAX_AI_BOOKINGS_PER_ORG_PER_DAY,
   DEFAULT_SMART_WEIGHTS,
   MAX_AI_BOOKINGS_PER_ORG_PER_DAY_LIMIT,
@@ -34,6 +36,13 @@ export interface AutomationForm {
   book: AiLevel;
   reschedule: AiLevel;
   cancel: AiCancelLevel;
+  /** Antecedência mínima (h) para a IA cancelar com a confirmação do cliente (`ai.cancelMinNoticeHours`; 0 = sem mínimo). */
+  cancelMinNoticeHours: string;
+  /**
+   * Só leitura: as ferramentas de remarcar/cancelar da IA estão ligadas no servidor (`ai.changeToolsEnabled`, em teste,
+   * ligado só pela operação). Desligado, remarcar e cancelar sempre passam pela equipe, qualquer que seja a escolha.
+   */
+  changeToolsEnabled: boolean;
   firstVisitNeedsApproval: boolean;
   maxAiBookingsPerContactPerDay: string;
   /** Teto de marcações da IA na organização por dia (`ai.maxAiBookingsPerOrgPerDay`; 0 = sem teto). Acima dele, os pedidos aguardam aprovação. */
@@ -72,6 +81,8 @@ export function automationFromSettings(s: SettingsView): AutomationForm | undefi
     book: s.ai.book,
     reschedule: s.ai.reschedule,
     cancel: s.ai.cancel,
+    cancelMinNoticeHours: String(s.ai.cancelMinNoticeHours ?? DEFAULT_AI_CANCEL_MIN_NOTICE_HOURS),
+    changeToolsEnabled: s.ai.changeToolsEnabled ?? false,
     firstVisitNeedsApproval: s.ai.firstVisitNeedsApproval,
     maxAiBookingsPerContactPerDay: String(s.ai.maxAiBookingsPerContactPerDay),
     maxAiBookingsPerOrgPerDay: String(s.ai.maxAiBookingsPerOrgPerDay),
@@ -98,7 +109,7 @@ export function weightsAreDefault(w: Record<WeightKey, string>): boolean {
   return WEIGHT_KEYS.every((k) => w[k].trim() === DEFAULT_WEIGHTS_FORM[k]);
 }
 
-export type AutomationErrorKey = "weights" | "minOffer" | "maxAiBookingsPerContactPerDay" | "maxAiBookingsPerOrgPerDay" | "ack";
+export type AutomationErrorKey = "weights" | "minOffer" | "maxAiBookingsPerContactPerDay" | "maxAiBookingsPerOrgPerDay" | "cancelMinNoticeHours" | "ack";
 
 export function automationErrors(f: AutomationForm): FormErrors<AutomationErrorKey> {
   const out: FormErrors<AutomationErrorKey> = {};
@@ -119,8 +130,17 @@ export function automationErrors(f: AutomationForm): FormErrors<AutomationErrorK
   if (orgCap === undefined || !Number.isInteger(orgCap) || orgCap < 0 || orgCap > MAX_AI_BOOKINGS_PER_ORG_PER_DAY_LIMIT) {
     out.maxAiBookingsPerOrgPerDay = `O teto do dia precisa ficar entre 0 (sem teto) e ${MAX_AI_BOOKINGS_PER_ORG_PER_DAY_LIMIT}.`;
   }
+  // O campo só aparece com "cancela com a confirmação do cliente"; escondido, não trava o salvar (e não vai no patch).
+  if (f.cancel === "auto" && !validCancelNotice(f.cancelMinNoticeHours)) {
+    out.cancelMinNoticeHours = `A antecedência para a IA cancelar precisa ficar entre 0 (sem mínimo) e ${AI_CANCEL_MIN_NOTICE_HOURS_LIMIT} horas.`;
+  }
   if (needsAutoAck(f)) out.ack = "Confirme o aviso para a IA agir sozinha.";
   return out;
+}
+
+function validCancelNotice(text: string): boolean {
+  const n = parseIntField(text);
+  return n !== undefined && Number.isInteger(n) && n >= 0 && n <= AI_CANCEL_MIN_NOTICE_HOURS_LIMIT;
 }
 
 export interface AutomationPatch {
@@ -134,6 +154,7 @@ export interface AutomationPatch {
     book?: AiLevel;
     reschedule?: AiLevel;
     cancel?: AiCancelLevel;
+    cancelMinNoticeHours?: number;
     firstVisitNeedsApproval?: boolean;
     maxAiBookingsPerContactPerDay?: number;
     maxAiBookingsPerOrgPerDay?: number;
@@ -171,6 +192,7 @@ export function automationToPatch(f: AutomationForm, saved: AutomationForm): { p
   if (f.book !== saved.book) ai.book = f.book;
   if (f.reschedule !== saved.reschedule) ai.reschedule = f.reschedule;
   if (f.cancel !== saved.cancel) ai.cancel = f.cancel;
+  if (f.cancelMinNoticeHours.trim() !== saved.cancelMinNoticeHours.trim() && validCancelNotice(f.cancelMinNoticeHours)) ai.cancelMinNoticeHours = Number(f.cancelMinNoticeHours);
   if (f.firstVisitNeedsApproval !== saved.firstVisitNeedsApproval) ai.firstVisitNeedsApproval = f.firstVisitNeedsApproval;
   if (f.maxAiBookingsPerContactPerDay.trim() !== saved.maxAiBookingsPerContactPerDay.trim()) {
     ai.maxAiBookingsPerContactPerDay = Number(f.maxAiBookingsPerContactPerDay);
@@ -228,7 +250,9 @@ export function autoAckText(f: Pick<AutomationForm, "book" | "reschedule" | "can
   const first = f.firstVisitNeedsApproval
     ? "A primeira visita de cada cliente continua pedindo a sua aprovação."
     : "Atenção: a aprovação da primeira visita está desligada, então novos clientes também serão atendidos sem passar por você.";
-  return `A IA vai ${list} sozinha, sem passar por você. Marcação dupla continua impossível, mas ela pode fazer algo que você não faria. ${first} Você pode voltar atrás quando quiser.`;
+  // Cancelar é sempre em duas fases (B3): a IA pergunta e só cancela depois que o cliente confirma.
+  const cancel = f.cancel === "auto" ? " Para cancelar, ela sempre pergunta ao cliente e só cancela depois que ele confirmar." : "";
+  return `A IA vai ${list} sozinha, sem passar por você.${cancel} Marcação dupla continua impossível, mas ela pode fazer algo que você não faria. ${first} Você pode voltar atrás quando quiser.`;
 }
 
 /** "Você aceitou este aviso em 12/11/2026." / "Ana aceitou este aviso em ..."; `dateText` já formatado. */
@@ -247,6 +271,8 @@ export function defaultAutomationForm(): AutomationForm {
     book: "propose",
     reschedule: "propose",
     cancel: "handoff",
+    cancelMinNoticeHours: String(DEFAULT_AI_CANCEL_MIN_NOTICE_HOURS),
+    changeToolsEnabled: false,
     firstVisitNeedsApproval: true,
     maxAiBookingsPerContactPerDay: "2",
     maxAiBookingsPerOrgPerDay: String(DEFAULT_MAX_AI_BOOKINGS_PER_ORG_PER_DAY),

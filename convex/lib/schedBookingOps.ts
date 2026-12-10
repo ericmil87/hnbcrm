@@ -1316,6 +1316,11 @@ function insertAppointmentDoc(att: Attempt, sel: Selection, status: "pending_app
       rescheduleOfId: args.rescheduleOfId,
       createdBy: actorMemberId(args.actor),
       aiAutoBooked: aiAuto ? true : undefined,
+      // B3: troca (novo da remarcação) ou pedido de troca feitos pela IA na conversa: lastro do guard e teto diário de mudanças.
+      aiChange:
+        args.actor.type === "ai" && (att.opts.rescheduledFromId !== undefined || args.rescheduleOfId !== undefined)
+          ? { kind: att.opts.rescheduledFromId !== undefined ? ("rescheduled" as const) : ("proposed" as const), conversationId: args.actor.conversationId, at: att.now }
+          : undefined,
       statusChangedAt: att.now,
       createdAt: att.now,
       updatedAt: att.now,
@@ -1631,7 +1636,11 @@ function resultOfPlaced(placed: Placed): BookResult {
 
 export async function bookAppointmentCore(ctx: MutationCtx, args: BookArgs): Promise<BookResult> {
   const now = args.now ?? Date.now();
-  const placed = await placeAppointment(ctx, args, {}, now);
+  // Pedido de troca (`rescheduleOfId`): avaliado como REMARCAÇÃO do alvo (o serviço que não deixa o cliente remarcar e a antecedência
+  // da remarcação valem para o pedido também). Alvo inválido: `prepareAttempt` recusa com a resposta de sempre.
+  const of = args.rescheduleOfId ? await ctx.db.get(args.rescheduleOfId) : null;
+  const opts: PlaceOpts = of && of.organizationId === args.organizationId ? { action: "reschedule", existingStartTime: of.startTime } : {};
+  const placed = await placeAppointment(ctx, args, opts, now);
   if (placed.kind === "placed") await finalizeBooking(ctx, placed, { actor: args.actor, now, auditMetadata: args.auditMetadata });
   return resultOfPlaced(placed);
 }
@@ -1836,7 +1845,8 @@ export async function rescheduleAppointmentCore(
       startTime: args.startTime,
       contactId: old.contactId,
       leadId: old.leadId,
-      conversationId: old.conversationId,
+      // Marcado pela equipe (sem conversa) e trocado pela IA na conversa: o novo fica ligado à conversa onde a troca aconteceu.
+      conversationId: old.conversationId ?? (args.actor.type === "ai" ? args.actor.conversationId : undefined),
       guestName: old.guestName,
       partyKey: old.partyKey,
       resourceIds: args.resourceIds ?? old.resources.map((r) => r.resourceId),
@@ -1946,14 +1956,13 @@ async function pendingPartySiblings(ctx: MutationCtx, a: Doc<"schedAppointments"
   return rows.filter((x) => x.partyKey === a.partyKey && x._id !== a._id);
 }
 
+/** Argumentos PÚBLICOS do cancelamento. A cascata do grupo (`viaParty`) não está aqui: só este módulo a liga (`CancelArgsInternal`). */
 type CancelArgs = {
     appointment: Doc<"schedAppointments">;
     actor: SchedActor;
     byClass: "staff" | "client" | "ai" | "system";
     reason?: string;
     now?: number;
-    /** Interno: chamada em cascata para os irmãos do grupo (não expande de novo). */
-    viaParty?: boolean;
     /**
      * Interno: cancelamento de LIMPEZA pelo sistema (só `cancelAppointmentsOfDeletedContactCore`). Não exige o módulo
      * ligado (a exclusão do contato não pode travar com a agenda desligada) e não lança por fuso gravado inválido;
@@ -1964,17 +1973,26 @@ type CancelArgs = {
     professionalNotice?: boolean;
 };
 
+/**
+ * Interno do módulo da porta: `viaParty` = chamada em cascata para os irmãos do grupo (não expande de novo e pula a conferência de conversa
+ * do ator IA, que já valeu para o principal) ou limpeza do contato excluído. Re-revisão do PR #231: nenhum chamador externo liga isto.
+ */
+type CancelArgsInternal = CancelArgs & { viaParty?: boolean };
+
 export async function cancelAppointmentCore(ctx: MutationCtx, args: CancelArgs): Promise<{ lateCancel: boolean }> {
-  const { lateCancel } = await cancelAppointmentCounted(ctx, args);
+  // O tipo público não tem `viaParty`; um chamador que o force (`as never`) também não o liga: o campo é descartado aqui.
+  const { viaParty: _ignored, ...publicArgs } = args as CancelArgsInternal;
+  const { lateCancel } = await cancelAppointmentCounted(ctx, publicArgs);
   return { lateCancel };
 }
 
 /** O cancelamento de fato; `cancelled` conta este + os irmãos do grupo cancelados em cascata (orçamento da cascata do contato). */
-async function cancelAppointmentCounted(ctx: MutationCtx, args: CancelArgs): Promise<{ lateCancel: boolean; cancelled: number }> {
+async function cancelAppointmentCounted(ctx: MutationCtx, args: CancelArgsInternal): Promise<{ lateCancel: boolean; cancelled: number }> {
   const now = args.now ?? Date.now();
   assertCancelClass(args.actor, args.byClass);
   if (args.systemReason !== undefined && args.byClass !== "system") fail("Só o sistema cancela por limpeza.");
-  const a = await loadAppointment(ctx, args.appointment, args.actor);
+  // Irmão do grupo em cascata: a conferência de conversa do ator IA já valeu para o principal (o acompanhante não tem contato próprio).
+  const a = await loadAppointment(ctx, args.appointment, args.viaParty ? undefined : args.actor);
   const partySiblings = args.viaParty ? [] : await pendingPartySiblings(ctx, a);
   // "system" (Desfazer da criação automática) cancela como a equipe; o aviso fica por conta de quem chama.
   const machineClass = args.byClass === "system" ? "staff" : args.byClass;
@@ -2007,6 +2025,8 @@ async function cancelAppointmentCounted(ctx: MutationCtx, args: CancelArgs): Pro
       cancelledFromStatus: a.status,
       cancelReason: cleanText(args.reason, REASON_MAX, strict),
       lateCancel: lateCancel ? true : undefined,
+      // B3: cancelamento/desistência pela IA na conversa (confirmado pelo cliente): o ÚNICO lastro do guard para "cancelei".
+      aiChange: args.actor.type === "ai" ? { kind: "cancelled" as const, conversationId: args.actor.conversationId, at: now } : undefined,
       statusChangedAt: now,
       updatedAt: now,
     }),

@@ -265,3 +265,37 @@ describe("texto seguro de SITUAÇÃO (D3): montado pelo servidor a partir do est
     expect(schedSafeReply({ ...base, customerText: "quero cancelar, confirmou?", facts: { ...none, scheduled: [L] } }).situation).toBe("cancelar");
   });
 });
+
+describe("B3: estado do guard e texto seguro depois de uma mudança REAL", () => {
+  const NOW = new Date("2026-11-21T12:00:00Z").getTime();
+  const TUE = new Date("2026-11-24T13:00:00Z").getTime(); // terça 10:00 em SP
+  const THU = new Date("2026-11-26T18:00:00Z").getTime(); // quinta 15:00
+  const base = { now: NOW, tz: "America/Sao_Paulo", offers: [], serviceNames: [], guardNames: [], knowledgeTimes: [], handoff: false };
+  const upcoming = [{ ref: "a1", label: "x", startTime: TUE, serviceName: "Consulta", status: "scheduled" as const }];
+  test("troca feita na rodada: o antigo sai dos existentes e vira `changes.rescheduled`; cancelamento vira decidido a pedido do cliente", () => {
+    const st = buildClaimState({ ...base, upcoming, turn: { booked: [{ startTime: THU, status: "scheduled" }], offered: [], named: [], changes: [{ kind: "rescheduled", from: TUE, to: THU }] } });
+    expect(st.existing).toEqual([]);
+    expect(st.changes).toEqual({ rescheduled: [{ from: { localDate: "2026-11-24", timeMin: 600 }, to: { localDate: "2026-11-26", timeMin: 900 } }], thisTurn: { rescheduled: true } });
+    const cx = buildClaimState({ ...base, upcoming, turn: { booked: [], offered: [], named: [], changes: [{ kind: "cancelled", from: TUE }] } });
+    expect(cx.existing).toEqual([]);
+    expect(cx.decided).toEqual([{ localDate: "2026-11-24", timeMin: 600, kind: "cancelled", byClient: true }]);
+    expect(cx.changes).toEqual({ thisTurn: { cancelled: true } });
+  });
+  test("pedido de troca NÃO mexe no estado (o original continua valendo; o novo pendente vem em `booked`); troca da IA de antes vem do `rescheduledFrom`", () => {
+    const st = buildClaimState({ ...base, upcoming, turn: { booked: [{ startTime: THU, status: "pending" }], offered: [], named: [], changes: [{ kind: "proposed", from: TUE, to: THU }] } });
+    expect(st.existing).toHaveLength(1);
+    expect(st.changes).toBeUndefined();
+    const prev = buildClaimState({ ...base, upcoming: [{ ref: "a1", label: "x", startTime: THU, serviceName: "Consulta", status: "scheduled", rescheduledFrom: TUE }], turn: { booked: [], offered: [], named: [] } });
+    expect(prev.changes?.rescheduled).toHaveLength(1);
+    expect(prev.changes?.thisTurn).toBeUndefined();
+  });
+  test("texto seguro com a mudança feita: a frase canônica, sem repasse (vence a intenção do cliente)", () => {
+    const r = schedSafeReply({ kind: "reschedule_claim", customerText: "quero remarcar", pendingRequest: true, hasUpcoming: true, change: { kind: "proposed", fromLabel: "terça", toLabel: "quinta" } });
+    expect(r).toMatchObject({ text: "Pedi a troca para quinta e a equipe confirma. Por enquanto, seu horário de terça continua valendo.", handoff: false, situation: "mudanca_feita" });
+    expect(schedSafeReply({ kind: "reschedule_claim", customerText: "cancela", pendingRequest: false, hasUpcoming: true, change: { kind: "cancelled", fromLabel: "terça" } }).text).toBe("O horário de terça foi cancelado, como você pediu.");
+    expect(schedSafeReply({ kind: "x", customerText: "desisto", pendingRequest: false, hasUpcoming: true, change: { kind: "withdrawn", fromLabel: "quinta", originalLabel: "terça" } }).text).toBe("Desisti do pedido de troca para quinta. Seu horário de terça continua valendo.");
+    expect(schedSafeReply({ kind: "x", customerText: "troca", pendingRequest: false, hasUpcoming: true, change: { kind: "rescheduled", fromLabel: "terça", toLabel: "quinta" } }).text).toBe("Remarcado: seu horário de terça passou para quinta.");
+    // sem mudança, o texto de sempre (a equipe cuida)
+    expect(schedSafeReply({ kind: "reschedule_claim", customerText: "quero cancelar meu horário", pendingRequest: false, hasUpcoming: true }).situation).toBe("cancelar");
+  });
+});

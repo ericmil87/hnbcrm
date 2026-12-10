@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { ConvexError } from "convex/values";
 import { CalendarX } from "lucide-react";
@@ -28,6 +28,10 @@ import { HUMAN_UNDO_COPY, humanConfirmUndoKind } from "@/lib/agendaHumanConfirm"
 import { STATUS_TARGET, STATUS_TOAST, detailPanelTitle, type DetailAction } from "@/lib/appointmentActions";
 import { clientLabel, isProposalFailure, parseSchedRulesError, type ViolationView } from "@/lib/bookingFlow";
 import { AppointmentDetailView } from "./AppointmentDetailView";
+import { ReminderHistory } from "./ReminderHistory";
+import { CustomerNoticeHistory,CustomerNoticeLine, type CustomerNoticePlanView } from "./CustomerNoticeLine";
+import { noticeBlocksConfirm, notifyArgs, undoNoticeEvents } from "@/lib/customerNoticeUi";
+import { useNoticeGate, useNoticePlan, useUndoNoticeGate, type NotifyArg } from "./useCustomerNotice";
 
 const t = DETAIL_COPY;
 
@@ -88,6 +92,9 @@ function DetailBody({
   const undo = useMutation(api.schedulingMutations.undoAppointmentStatus);
   const reassign = useMutation(api.schedulingMutations.reassignResources);
   const undoHuman = useMutation(api.schedulingInterpret.undoHumanConfirmBooking);
+  // Item 8: linha "o cliente será avisado" da folha de cancelar/recusar e o histórico de avisos do agendamento.
+  const noticeRows = useQuery(api.schedulingCustomerNotices.listForAppointment, { organizationId, appointmentId });
+  const reminderRows = useQuery(api.schedulingReminders.listForAppointment, { organizationId, appointmentId });
 
   const [busy, setBusy] = useState(false);
   const [proposalBroken, setProposalBroken] = useState(false);
@@ -96,6 +103,10 @@ function DetailBody({
   const [cancelOpen, setCancelOpen] = useState(false);
   const [swapOpen, setSwapOpen] = useState(false);
   const [rebooking, setRebooking] = useState(false);
+  const noticePlan = useNoticePlan(organizationId, cancelOpen ? appointmentId : null, "cancel");
+  // Aprovar/recusar são de 1 toque: só ganham confirmação quando o cliente SERIA avisado. "Desfazer" avisa se o aviso já saiu.
+  const noticeGate = useNoticeGate(organizationId);
+  const undoGate = useUndoNoticeGate(organizationId, onOpenConversation && canOpenInbox ? (id) => onOpenConversation(id as Id<"conversations">) : undefined);
 
   if (data === undefined) {
     return (
@@ -113,7 +124,7 @@ function DetailBody({
   const canEdit = access.canEdit && data.canEdit;
   const who = appt.contactName ?? appt.guestName ?? "";
 
-  const doUndo = async () => {
+  const runUndo = async () => {
     try {
       await undo({ organizationId, appointmentId });
       setUndoUnavailable(false);
@@ -124,6 +135,8 @@ function DetailBody({
       toast.error(mutationErrorMessage(e, BOOKING_COPY.toast.undoFailed));
     }
   };
+  const doUndo = () =>
+    undoGate.request({ appointmentId, events: undoNoticeEvents(appt.status), perform: runUndo });
   const undoAction = { label: VOCAB.scheduling.undo, onClick: () => void doUndo() };
   // C1: "Desfazer" do que o sistema marcou/aprovou por uma confirmação no WhatsApp (via própria, 24 h).
   const humanUndo = humanConfirmUndoKind({ ...appt, statusActors: data.statusActors }, now);
@@ -140,18 +153,18 @@ function DetailBody({
     }
   };
 
-  const run = async (action: DetailAction) => {
+  const run = async (action: DetailAction, extra: NotifyArg = {}) => {
     if (busy) return;
     setBusy(true);
     try {
       if (action === "decline") {
-        await cancel({ organizationId, appointmentId });
+        await cancel({ organizationId, appointmentId, ...extra });
         // O servidor deixa voltar para "aguardando aprovação".
         toast.success(t.toast.declined, { action: undoAction });
       } else {
         const to = STATUS_TARGET[action];
         if (!to) return;
-        await setStatus({ organizationId, appointmentId, to });
+        await setStatus({ organizationId, appointmentId, to, ...extra });
         toast.success(STATUS_TOAST[action] ?? t.toast.undone, (UNDO_TARGETS[to as SchedStatus] ?? []).length > 0 ? { action: undoAction } : undefined);
       }
       setProposalBroken(false);
@@ -164,10 +177,10 @@ function DetailBody({
     }
   };
 
-  const confirmCancel = async (reason: string) => {
+  const confirmCancel = async (reason: string, notifyCustomer?: false) => {
     setBusy(true);
     try {
-      await cancel({ organizationId, appointmentId, ...(reason.trim() ? { reason: reason.trim() } : {}) });
+      await cancel({ organizationId, appointmentId, ...(reason.trim() ? { reason: reason.trim() } : {}), ...(notifyCustomer === false ? { notifyCustomer } : {}) });
       toast.success(VOCAB.scheduling.toast.cancelled, { action: undoAction });
       setCancelOpen(false);
       setUndoUnavailable(false);
@@ -184,7 +197,16 @@ function DetailBody({
     else if (action === "cancel") setCancelOpen(true);
     else if (action === "swap") setSwapOpen(true);
     else if (action === "undo") void doUndo();
-    else void run(action);
+    else if (action === "approve" || action === "decline") {
+      void noticeGate.request({
+        appointmentId,
+        action,
+        title: action === "approve" ? t.approve.title : t.decline.title,
+        confirmLabel: action === "approve" ? t.approve.confirm : t.decline.confirm,
+        danger: action === "decline",
+        perform: (extra) => run(action, extra),
+      });
+    } else void run(action);
   };
 
   return (
@@ -195,7 +217,7 @@ function DetailBody({
         tz={tz}
         now={now}
         canEdit={canEdit}
-        busy={busy}
+        busy={busy || noticeGate.checking}
         proposalBroken={proposalBroken}
         undoUnavailable={undoUnavailable}
         contactPhone={data.contactPhone}
@@ -211,6 +233,7 @@ function DetailBody({
           organizationId={organizationId}
           open
           onClose={() => setRescheduling(false)}
+          onOpenConversation={onOpenConversation && canOpenInbox ? onOpenConversation : undefined}
           who={{ contactId: appt.contactId, leadId: appt.leadId, conversationId: appt.conversationId, name: clientLabel(who) }}
           reschedule={{ appointmentId, serviceId: appt.serviceId, variantKey: appt.variantKey, startTime: appt.startTime, resourceIds: appt.resources.map((r) => r.resourceId) }}
         />
@@ -225,7 +248,11 @@ function DetailBody({
           initialService={{ serviceId: appt.serviceId, variantKey: appt.variantKey }}
         />
       )}
-      <CancelDialog open={cancelOpen} busy={busy} onClose={() => setCancelOpen(false)} onConfirm={(reason) => void confirmCancel(reason)} />
+      <CustomerNoticeHistory rows={noticeRows} tz={tz} />
+      <ReminderHistory rows={reminderRows} tz={tz} />
+      <CancelDialog open={cancelOpen} busy={busy} notice={noticePlan} onClose={() => setCancelOpen(false)} onConfirm={(reason, notify) => void confirmCancel(reason, notify)} />
+      {noticeGate.dialog}
+      {undoGate.dialog}
       {swapOpen && (
         <SwapDialog
           tz={tz}
@@ -242,18 +269,45 @@ function DetailBody({
   );
 }
 
-export function CancelDialog({ open, busy, onClose, onConfirm }: { open: boolean; busy: boolean; onClose: () => void; onConfirm: (reason: string) => void }) {
+export function CancelDialog({
+  open,
+  busy,
+  onClose,
+  onConfirm,
+  notice,
+}: {
+  open: boolean;
+  busy: boolean;
+  onClose: () => void;
+  /** `notifyCustomer` só vai `false` quando a pessoa marca "Não avisar desta vez". */
+  onConfirm: (reason: string, notifyCustomer?: false) => void;
+  /** Item 8: "o cliente seria avisado?" (`getCustomerNoticePlan`). `undefined` = carregando (confirmar desabilitado); `null` = sem linha. */
+  notice: CustomerNoticePlanView | null | undefined;
+}) {
   const [reason, setReason] = useState("");
+  const [skipNotice, setSkipNotice] = useState(false);
+  // "Não avisar desta vez" vale só para esta abertura da folha.
+  useEffect(() => {
+    if (!open) setSkipNotice(false);
+  }, [open]);
   return (
     <Modal open={open} onClose={onClose} title={t.cancel.title}>
       <div className="space-y-4">
         <p className="text-sm text-text-secondary">{t.cancel.hint}</p>
         <Textarea label={t.cancel.reason} rows={2} maxLength={300} value={reason} onChange={(e) => setReason(e.target.value)} />
+        <CustomerNoticeLine notice={notice} skip={skipNotice} onSkipChange={setSkipNotice} />
         <div className="flex flex-col-reverse gap-2 sm:flex-row">
           <Button type="button" variant="secondary" className="sm:flex-1" onClick={onClose}>
             {t.cancel.keep}
           </Button>
-          <Button type="button" variant="danger" className="sm:flex-1" loading={busy} onClick={() => onConfirm(reason)}>
+          <Button
+            type="button"
+            variant="danger"
+            className="sm:flex-1"
+            loading={busy}
+            disabled={noticeBlocksConfirm(notice)}
+            onClick={() => (notifyArgs(notice, skipNotice).notifyCustomer === false ? onConfirm(reason, false) : onConfirm(reason))}
+          >
             {t.cancel.confirm}
           </Button>
         </div>

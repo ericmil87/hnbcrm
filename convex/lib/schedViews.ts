@@ -177,6 +177,8 @@ export const settingsViewValidator = v.object({
       maxAiBookingsPerOrgPerDay: v.number(),
       autoAck: v.optional(v.object({ by: v.id("teamMembers"), at: v.number() })),
       claimJudge: v.optional(v.boolean()),
+      changeToolsEnabled: v.optional(v.boolean()),
+      cancelMinNoticeHours: v.optional(v.number()),
     })
   ),
   humanConfirm: v.optional(
@@ -193,10 +195,25 @@ export const settingsViewValidator = v.object({
     })
   ),
   outcome: v.optional(v.object({ graceMin: v.number(), noticeHour: v.number() })),
+  // Aviso ao cliente (item 8): geral + os quatro eventos (pré-marcados) + o aceite.
+  customerNotices: v.optional(
+    v.object({
+      enabled: v.boolean(),
+      ack: v.optional(v.object({ by: v.id("teamMembers"), at: v.number() })),
+      rescheduled: v.boolean(),
+      cancelled: v.boolean(),
+      approved: v.boolean(),
+      declined: v.boolean(),
+    })
+  ),
   approval: v.optional(v.object({ holdHours: v.optional(v.number()) })),
   reminders: v.optional(
     v.object({
       enabled: v.boolean(),
+      ack: v.optional(v.object({ by: v.id("teamMembers"), at: v.number() })),
+      dayBeforeFrom: v.optional(v.number()),
+      hoursBeforeFrom: v.optional(v.number()),
+      dayBefore: v.boolean(),
       dayBeforeAtMin: v.number(),
       hoursBefore: v.optional(v.number()),
       mentionService: v.boolean(),
@@ -233,7 +250,12 @@ export function toSettingsView(s: ResolvedSchedSettings, includeAutomation: bool
     humanConfirm: compact({ ...s.humanConfirm }),
     funnel: compact({ ...s.funnel }),
     outcome: { graceMin: s.outcome.graceMin, noticeHour: s.outcome.noticeHour },
+    customerNotices: compact({
+      enabled: s.customerNotices.enabled,
+      ack: s.customerNotices.ack ? { by: s.customerNotices.ack.by as Id<"teamMembers">, at: s.customerNotices.ack.at } : undefined,
+      ...s.customerNotices.events,
+    }),
     approval: compact({ holdHours: s.approval.holdHours }),
-    reminders: compact({ ...s.reminders }),
+    reminders: compact({ ...s.reminders, ack: s.reminders.ack ? { by: s.reminders.ack.by as Id<"teamMembers">, at: s.reminders.ack.at } : undefined }),
   });
 }

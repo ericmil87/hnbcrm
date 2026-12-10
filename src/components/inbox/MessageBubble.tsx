@@ -2,7 +2,7 @@ import { Tooltip } from "@/components/ui/Tooltip";
 import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { toast } from "sonner";
-import { Check, CheckCheck, AlertCircle, RefreshCw, AlertTriangle, ChevronDown, Megaphone, Bot, Ban, Eye } from "lucide-react";
+import { Check, CheckCheck, AlertCircle, RefreshCw, AlertTriangle, ChevronDown, Megaphone, Bot, Ban, Eye, CalendarClock } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { MentionRenderer } from "@/components/ui/MentionRenderer";
 import { FormattedMessageText } from "./FormattedMessageText";
@@ -448,8 +448,16 @@ export function MessageBubble({
   ) : labelKind === "team" ? (
     <span className="truncate">{senderName || style.label}</span>
   ) : null;
-  const badges = (message.metadata?.campaign || message.metadata?.followUp) && (
+  const badges = (message.metadata?.campaign || message.metadata?.followUp || message.metadata?.schedNotice) && (
     <>
+      {message.metadata?.schedNotice && (
+        <span
+          className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-black/15 px-1.5 py-px text-micro font-medium opacity-80"
+          title="Mensagem automática da agenda (aviso de mudança de horário ou lembrete)"
+        >
+          <CalendarClock size={9} aria-hidden /> Aviso da agenda
+        </span>
+      )}
       {message.metadata?.campaign && (
         <span
           className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-black/15 px-1.5 py-px text-micro font-medium opacity-80"

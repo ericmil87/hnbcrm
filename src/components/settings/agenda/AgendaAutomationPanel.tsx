@@ -26,6 +26,8 @@ import { VOCAB } from "@/lib/vocab";
 import type { SettingsPanelProps } from "../registry";
 import { SaveBar, useUnsavedGuard } from "../attendant/AttendantPanelFrame";
 import { AiPolicyForm } from "./AiPolicyForm";
+import { CustomerNoticeCard } from "./CustomerNoticeCard";
+import { ReminderCard } from "./ReminderCard";
 import { SuggestionPreviewView } from "./SuggestionPreviewView";
 
 const SMART_MODES = (["off", "rank", "restrict"] as const).map((value) => ({ value, ...VOCAB.scheduling.config.smartModes[value] }));
@@ -153,6 +155,12 @@ export function AgendaAutomationPanel({ organizationId }: SettingsPanelProps) {
           ackNote={saved.hasAck && saved.ackAt !== undefined ? ackSentence({ by: saved.ackBy, dateText: formatDate(saved.ackAt, { timeZone: timezone }) }, me?._id, (id) => members?.find((m) => m._id === id)?.name) : undefined}
         />
       </SectionCard>
+
+      {config.settings.customerNotices && (
+        <CustomerNoticeCard organizationId={organizationId} now={now} canManage={config.canManage} value={config.settings.customerNotices} />
+      )}
+
+      {config.settings.reminders && <ReminderCard organizationId={organizationId} now={now} canManage={config.canManage} value={config.settings.reminders} />}
 
       {guard}
       <SaveBar dirty={dirty} saving={saving} onSave={() => void save()} onDiscard={() => { setDraft(null); setShowErrors(false); }} />

@@ -179,6 +179,8 @@ export const DETAIL_COPY = {
     confirm: "Cancelar horário",
     keep: "Manter horário",
   },
+  approve: { title: "Aprovar esta proposta?", confirm: "Aprovar proposta" },
+  decline: { title: "Recusar esta proposta?", confirm: "Recusar proposta" },
   swap: { title: "Trocar sala ou profissional", confirm: "Trocar", keep: "Voltar" },
   toast: {
     approved: "Proposta aprovada",
