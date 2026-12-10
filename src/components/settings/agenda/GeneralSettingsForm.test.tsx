@@ -57,3 +57,13 @@ describe("GeneralSettingsForm: prazo do pedido sem resposta", () => {
     expect(screen.getByText(/entre 1 e 168/)).toBeInTheDocument();
   });
 });
+
+describe("GeneralSettingsForm: link do fuso", () => {
+  it("'Configurações › Dados da empresa' tem alvo de toque de 44 px (linha própria, não solto na frase)", () => {
+    renderForm(generalFromSettings(settings()));
+    const link = screen.getByRole("link", { name: "Configurações › Dados da empresa" });
+    expect(link).toHaveAttribute("href", expect.stringContaining("secao=general"));
+    expect(link.className).toContain("min-h-11");
+    expect(link.className).toContain("flex");
+  });
+});

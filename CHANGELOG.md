@@ -4,6 +4,16 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 
 ## [Unreleased]
 
+### Agenda no celular: menos toques
+
+- **Remarcar à vista no horário.** A barra do horário agora cabe em uma linha: a ação do momento (Chegou, Confirmar, Atendido ou Aprovar), "Remarcar" e o menu "⋯". Cancelar e Recusar são os primeiros itens do menu; nenhuma ação sumiu.
+- **"Marcar horário" do Painel abre a folha de marcar** direto, sem passar pela agenda antes.
+- **Confirmar Cancelar e Recusar mostra qual horário é** (cliente, serviço, dia e hora), como já era no Aprovar.
+- **Desfazer uma remarcação sempre termina no horário que voltou a valer**, também quando a remarcação veio de "Sem lugar".
+- **Semana no celular:** o "+N" deixou de ser um botão pequeno; toque no dia (cabeçalho da coluna) para abri-lo.
+- **Alvos de toque de 44 px** no link "Configurações › Dados da empresa" (fuso) e no interruptor "Ligar Telegram para a equipe" (a linha toda é o botão).
+- **Aviso "Em teste" da IA** aparece junto de Remarcar e de Cancelar, na opção que ele afeta.
+
 ### Suporte dentro do app
 
 - **Abrir chamado pelo Ajuda.** O Ajuda ganha "Abrir chamado" e "Meus chamados". Dá para escolher a categoria, marcar "Isso está me impedindo de trabalhar" e anexar até 5 arquivos (imagem, PDF ou texto, 10 MB cada). O chamado leva junto a tela de onde foi aberto, a versão do app e o navegador, e nunca o conteúdo das conversas.

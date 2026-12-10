@@ -205,6 +205,40 @@ describe("Agenda v2: alvos de toque e layout no celular", () => {
     const src = read("src/components/agenda/views/AgendaWeekView.tsx");
     expect(src).not.toMatch(/coarse:before:-(?:inset|top)/);
     expect(src).toContain("coarse:before:hidden");
+    // No toque a ficha é só indicador (32 px < 44 px): o dia abre pelo cabeçalho, que tem 44 px ou mais.
+    expect(src).toContain("coarse:pointer-events-none");
+    expect(src).not.toContain("coarse:h-8");
+    expect(src).toMatch(/onClick=\{\(\) => onOpenDay\(d\.localDate\)\}[\s\S]{0,200}min-h-12/);
+  });
+
+  it("o interruptor 'Ligar Telegram para a equipe' mora numa linha-rótulo de 44 px (o botão sozinho tem 24 px de altura)", () => {
+    const src = read("src/components/notifications/TelegramCard.tsx");
+    const at = src.indexOf("Ligar Telegram para a equipe");
+    const row = src.lastIndexOf("<label", at);
+    expect(row).toBeGreaterThan(0);
+    expect(src.slice(row, src.indexOf(">", row))).toMatch(/min-h-11|min-h-\[44px\]/);
+  });
+
+  it("link de texto solto na frase (`underline` inline dentro de <span>) em Configurações da agenda tem linha própria de 44 px", () => {
+    const src = read("src/components/settings/agenda/GeneralSettingsForm.tsx");
+    const link = src.match(/<Link className="([^"]*)"[^>]*>Configurações › Dados da empresa/);
+    expect(link?.[1]).toMatch(/min-h-11/);
+  });
+
+  it("o texto dos toasts do aviso ao cliente mora no arquivo de cópia (sem literal solto em `useCustomerNotice`)", () => {
+    const src = read("src/components/agenda/detail/useCustomerNotice.tsx");
+    expect(src).not.toMatch(/toast\.(?:info|success|error)\(\s*["'`]/);
+    expect(src).toContain("BOOKING_COPY.toast.noticeCancelled");
+  });
+
+  it("toda BookingSheet de REMARCAR na agenda recebe `onOpenAppointment` (o Desfazer da remarcação leva ao horário que ficou valendo)", () => {
+    const bad: string[] = [];
+    for (const file of SCAN_FILES) {
+      for (const m of read(file).matchAll(/<BookingSheet\b[\s\S]*?\n\s*\/>/g)) {
+        if (/\breschedule=\{/.test(m[0]) && !/onOpenAppointment=/.test(m[0])) bad.push(file);
+      }
+    }
+    expect(bad).toEqual([]);
   });
 
   it("folhas da agenda (Modal): rodapé do botão principal e indicador de passos fixos, sem mexer no Modal global", () => {

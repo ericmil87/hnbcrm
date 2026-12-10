@@ -91,7 +91,10 @@ describe("AppointmentDetailPanel: aviso ao cliente (item 8)", () => {
   it("recusar que avisaria o cliente: cancelAppointment com notifyCustomer false quando marcado", async () => {
     queries.plan = { willNotify: true, channel: "WhatsApp" };
     open("pending_approval");
-    await userEvent.click(await screen.findByRole("button", { name: "Recusar proposta" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Mais ações do horário" }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Recusar proposta" }));
+    // O mesmo resumo do Aprovar: cliente, serviço, dia e hora.
+    expect(within(screen.getByRole("dialog", { name: "Recusar esta proposta?" })).getByText(/^Maria · Sessão · /)).toBeInTheDocument();
     await userEvent.click(await screen.findByLabelText("Não avisar desta vez"));
     await userEvent.click(within(screen.getByRole("dialog", { name: "Recusar esta proposta?" })).getByRole("button", { name: "Recusar proposta" }));
     await waitFor(() => expect(mut("cancelAppointment")).toHaveBeenCalledTimes(1));
@@ -106,6 +109,8 @@ describe("AppointmentDetailPanel: aviso ao cliente (item 8)", () => {
     await userEvent.click(await screen.findByRole("menuitem", { name: "Cancelar horário" }));
     const dialog = await screen.findByRole("dialog", { name: "Cancelar este horário?" });
     expect(within(dialog).getByText("O cliente será avisado pelo WhatsApp com uma mensagem automática.")).toBeInTheDocument();
+    // Resumo do horário que está sendo cancelado (cliente, serviço, dia e hora), como no Aprovar.
+    expect(within(dialog).getByText(/^Maria · Sessão · /)).toBeInTheDocument();
     await userEvent.click(within(dialog).getByLabelText("Não avisar desta vez"));
     await userEvent.click(within(dialog).getByRole("button", { name: "Cancelar horário" }));
     await waitFor(() => expect(mut("cancelAppointment")).toHaveBeenCalledTimes(1));

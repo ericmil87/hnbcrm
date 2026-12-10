@@ -11,6 +11,8 @@ import {
   actionLabel,
   appointmentHistory,
   availableActions,
+  BAR_LABEL,
+  detailBarLayout,
   isProposalExpired,
   type DetailAction,
   type HistoryInput, isFutureDay } from "@/lib/appointmentActions";
@@ -98,7 +100,8 @@ export function AppointmentDetailView({
   const where = joinNames(appt.resources.map((r) => r.name));
   const history = appointmentHistory(appt);
 
-  const otherItems: MenuItem[] = actions.other.map((action) => ({
+  const bar = detailBarLayout(actions, declineFirst);
+  const otherItems: MenuItem[] = bar.menu.map((action) => ({
     id: action,
     label: actionLabel(action),
     onSelect: () => onAction(action),
@@ -165,25 +168,30 @@ export function AppointmentDetailView({
         ))}
       </dl>
 
-      {(actions.status.length > 0 || otherItems.length > 0) && (
-        <div className="flex flex-wrap items-center gap-2" role="group" aria-label={VOCAB.scheduling.name}>
-          {actions.status.map((action) => (
-            <Button
-              key={action}
-              type="button"
-              variant={action === "rebook" ? "secondary" : action === "decline" ? (declineFirst ? "danger" : "secondary") : "primary"}
-              disabled={busy}
-              onClick={() => onAction(action)}
-            >
-              {actionLabel(action)}
-            </Button>
-          ))}
+      {(bar.primary || bar.secondary || otherItems.length > 0) && (
+        // Uma linha só (360 px): ação do momento + Remarcar + "⋯" com o resto (Cancelar primeiro). Rótulos curtos, sem quebra.
+        <div className="flex flex-nowrap items-center gap-2" role="group" aria-label={VOCAB.scheduling.name}>
+          {[bar.primary, bar.secondary].map((action) =>
+            action ? (
+              <Button
+                key={action}
+                type="button"
+                variant={action === bar.primary ? (action === "decline" ? "danger" : "primary") : "secondary"}
+                className="min-w-0 flex-1 whitespace-nowrap px-3"
+                aria-label={BAR_LABEL[action] ? actionLabel(action) : undefined}
+                disabled={busy}
+                onClick={() => onAction(action)}
+              >
+                {BAR_LABEL[action] ?? actionLabel(action)}
+              </Button>
+            ) : null
+          )}
           {otherItems.length > 0 && (
             <Menu
               ariaLabel="Mais ações do horário"
               items={otherItems}
               trigger={(triggerProps) => (
-                <Button type="button" variant="secondary" iconOnly aria-label="Mais ações do horário" {...triggerProps}>
+                <Button type="button" variant="secondary" iconOnly className="shrink-0" aria-label="Mais ações do horário" {...triggerProps}>
                   <MoreHorizontal size={18} aria-hidden="true" />
                 </Button>
               )}

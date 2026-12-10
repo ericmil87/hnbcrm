@@ -53,7 +53,7 @@ describe("AgendaTodayCardView", () => {
 
   it("atalho 'Marcar horário' só para quem pode marcar", () => {
     setup();
-    expect(screen.getByRole("link", { name: "Marcar horário" })).toHaveAttribute("href", "/app/calendario");
+    expect(screen.getByRole("link", { name: "Marcar horário" })).toHaveAttribute("href", "/app/calendario?nova=1");
   });
   it("sem agenda:edit não há 'Marcar horário'", () => {
     setup({ canBook: false });

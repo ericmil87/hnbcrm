@@ -125,5 +125,7 @@ export function todayPendingModel(counts: TodayPending, capped: Pick<PendingCapp
 /** Link da página da Agenda com a fila de pendências aberta. */
 export const PENDING_HREF = "/app/calendario?pendencias=1";
 export const AGENDA_HREF = "/app/calendario";
+/** Abre a agenda direto na folha de marcar horário (a página lê `?nova=1` e limpa o parâmetro). */
+export const NEW_BOOKING_HREF = "/app/calendario?nova=1";
 export const AGENDA_DAY_HREF = "/app/calendario?visao=dia";
 export const appointmentHref = (id: string): string => `/app/calendario?appt=${id}`;

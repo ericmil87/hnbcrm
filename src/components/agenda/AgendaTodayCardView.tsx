@@ -7,6 +7,7 @@ import { fillVocab } from "@/lib/agendaCopy";
 import {
   AGENDA_DAY_HREF,
   AGENDA_HREF,
+  NEW_BOOKING_HREF,
   PENDING_HREF,
   TODAY_COPY,
   appointmentHref,
@@ -96,7 +97,7 @@ export function AgendaTodayCardView({ day, pending, canBook }: AgendaTodayCardVi
             </Link>
           )}
           {canBook && (
-            <Link to={AGENDA_HREF} className={cn(linkClass, "bg-brand-600 text-white hover:bg-brand-700")}>
+            <Link to={NEW_BOOKING_HREF} className={cn(linkClass, "bg-brand-600 text-white hover:bg-brand-700")}>
               <CalendarPlus size={16} aria-hidden="true" />
               {t.book}
             </Link>

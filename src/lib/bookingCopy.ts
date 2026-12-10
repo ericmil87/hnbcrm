@@ -103,6 +103,8 @@ export const BOOKING_COPY = {
     undone: "Marcação desfeita",
     undoneReschedule: "Remarcação desfeita",
     undoFailed: "Não foi possível desfazer.",
+    /** "Desfazer" antes de o aviso ao cliente sair: o aviso some junto. */
+    noticeCancelled: "O aviso ao cliente foi cancelado.",
     undoRefused: "Já não dá para desfazer: {motivo}.",
   },
 } as const;

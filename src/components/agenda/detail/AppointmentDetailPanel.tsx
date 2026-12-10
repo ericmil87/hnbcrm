@@ -274,7 +274,7 @@ function DetailBody({
         <CustomerNoticeHistory rows={noticeRows} tz={tz} />
         <ReminderHistory rows={reminderRows} tz={tz} />
       </div>
-      <CancelDialog open={cancelOpen} busy={busy} notice={noticePlan} onClose={() => setCancelOpen(false)} onConfirm={(reason, notify) => void confirmCancel(reason, notify)} />
+      <CancelDialog open={cancelOpen} busy={busy} summary={appointmentSummary(appt, tz)} notice={noticePlan} onClose={() => setCancelOpen(false)} onConfirm={(reason, notify) => void confirmCancel(reason, notify)} />
       {noticeGate.dialog}
       {undoGate.dialog}
       {swapOpen && (
@@ -299,9 +299,12 @@ export function CancelDialog({
   onClose,
   onConfirm,
   notice,
+  summary,
 }: {
   open: boolean;
   busy: boolean;
+  /** "Cliente · serviço · dia hora" (`appointmentSummary`): a pessoa vê QUAL horário cancela. Ausente = sem a linha. */
+  summary?: string;
   onClose: () => void;
   /** `notifyCustomer` só vai `false` quando a pessoa marca "Não avisar desta vez". */
   onConfirm: (reason: string, notifyCustomer?: false) => void;
@@ -317,6 +320,7 @@ export function CancelDialog({
   return (
     <Modal open={open} onClose={onClose} title={t.cancel.title}>
       <div className="space-y-4">
+        {summary && <p className="text-sm font-medium text-text-primary">{summary}</p>}
         <p className="text-sm text-text-secondary">{t.cancel.hint}</p>
         <Textarea label={t.cancel.reason} rows={2} maxLength={300} value={reason} onChange={(e) => setReason(e.target.value)} />
         <CustomerNoticeLine notice={notice} skip={skipNotice} onSkipChange={setSkipNotice} />

@@ -142,7 +142,18 @@ describe("AiPolicyForm: remarcar e cancelar pela IA (B3)", () => {
     const { rerender } = render(<AiPolicyForm value={base()} onChange={() => {}} />);
     expect(screen.getByText(/pede a troca e você aprova; o horário antigo vale até lá/)).toBeInTheDocument();
     expect(screen.getByText(/Em teste: .*a IA repassa para a equipe/)).toBeInTheDocument();
+    // O aviso mora junto da opção que afeta (dentro do bloco "Remarcar"), não solto no fim.
+    const note = screen.getByText(/Em teste: .*pede para remarcar/);
+    expect(note.parentElement).toContainElement(screen.getByRole("radiogroup", { name: "Remarcar" }));
     rerender(<AiPolicyForm value={{ ...base(), changeToolsEnabled: true }} onChange={() => {}} />);
     expect(screen.queryByText(/Em teste:/)).toBeNull();
+  });
+  it("cancelar pela IA em teste: o aviso fica no bloco 'Cancelar', antes do campo de antecedência", () => {
+    render(<AiPolicyForm value={{ ...base(true), cancel: "auto", reschedule: "off" }} onChange={() => {}} />);
+    const note = screen.getByText(/Em teste: .*pede para cancelar/);
+    expect(note.parentElement).toContainElement(screen.getByRole("radiogroup", { name: "Cancelar" }));
+    expect(screen.queryByText(/pede para remarcar/)).toBeNull();
+    const field = screen.getByLabelText(/Antecedência mínima para a IA cancelar/);
+    expect(note.compareDocumentPosition(field) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 });

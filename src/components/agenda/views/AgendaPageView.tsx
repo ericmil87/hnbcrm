@@ -130,7 +130,7 @@ function ClearParam({ onClear }: { onClear: () => void }) {
 
 /**
  * Corpo da página da Agenda com o módulo `scheduling` LIGADO (o `AgendaPage` é só o casco lazy; ver lá). Contêiner: lê a URL
- * (`?visao= ?data= ?por= ?lista= ?appt= ?pendencias=`, mais `?event=` dos compromissos), assina só as
+ * (`?visao= ?data= ?por= ?lista= ?appt= ?pendencias= ?nova=`, mais `?event=` dos compromissos), assina só as
  * queries da visão aberta e entrega modelos prontos às telas por props (`ResourceDayGrid`, `AgendaDayList`,
  * `AgendaWeekView`, `AgendaMonthView`, `PendingQueueView`). Compromissos e tarefas entram junto, em estilo próprio, filtrados
  * UMA vez pelo dia da org. Semana e Mês leem o intervalo inteiro com uma leitura por página (nunca uma por bloco). A página
@@ -171,6 +171,8 @@ export function AgendaPageView() {
   const apptState = useSearchParamState("appt", idParam, { history: "push" });
   const pendingState = useSearchParamState("pendencias", booleanParam, { history: "push" });
   const eventState = useSearchParamState("event", idParam, { history: "push" });
+  // `?nova=1` (atalho "Marcar horário" do Painel) abre a escolha do cliente e some da URL.
+  const novaState = useSearchParamState("nova", booleanParam);
 
   // Parâmetros antigos (`?date=`, `?view=`) viram os novos uma vez (replace).
   useEffect(() => {
@@ -425,6 +427,18 @@ export function AgendaPageView() {
     const target = on ?? bookingDate;
     setBooking({ stage: "pick", date: target < today ? today : target, ...rest });
   };
+  const novaRequested = novaState.value;
+  const clearNova = novaState.set;
+  const novaInFlight = novaState.isInFlight();
+  const canEditNow = access.canEdit;
+  const permsLoading = access.isLoading;
+  useEffect(() => {
+    if (!novaRequested || novaInFlight || permsLoading) return;
+    // Sem `agenda:edit` o atalho não faz nada (o Painel nem o mostra); o parâmetro só é limpo.
+    if (canEditNow) startBooking();
+    clearNova(false, { history: "replace", preventScrollReset: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [novaRequested, permsLoading]);
   const onColumnAction = (resource: DayResource, action: ColumnAction) => {
     if (action === "book") startBooking({ resource });
     else {
@@ -754,6 +768,11 @@ export function AgendaPageView() {
             onClose={() => setRescheduling(null)}
             onDone={() => setRescheduling(null)}
             onOpenConversation={canOpenInbox ? (id) => openConversation(id) : undefined}
+            // "Desfazer" da remarcação leva ao horário ORIGINAL restaurado (o que ficou valendo).
+            onOpenAppointment={(id) => {
+              setRescheduling(null);
+              openAppointment(id);
+            }}
             who={{}}
             reschedule={{
               appointmentId: rescheduling.appointment._id,
