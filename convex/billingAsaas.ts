@@ -52,6 +52,8 @@ import { evaluateFixedWindow } from "./lib/onboardingBudget";
 import { billingAddressValidator } from "./schema";
 import { finalizeAdjustment } from "./lib/asaasAdjust";
 import { isAdjustmentReference, UPG_ORPHAN } from "./lib/prorata";
+import { currentPlanAddons, expectedSubscriptionDescription } from "./lib/subscriptionDescription";
+import { syncSubscriptionDescription } from "./lib/asaasDescription";
 
 const planKeyValidator = v.union(v.literal("essencial"), v.literal("profissional"), v.literal("escala"), v.literal("empresa"));
 const CHECKOUT_COOLDOWN_MS = 60_000;
@@ -548,6 +550,14 @@ export const internalLinkCheckoutSubscription = internalMutation({
       }
       await linkLifecycleCheckout(ctx, { organizationId: args.organizationId, sub, org, pending, candidate: args.subscription, now });
       await requeueCheckoutEvents(ctx, args.checkoutId, args.triggerEventDocId);
+      // Reativação: a assinatura do checkout já é a da org (sem descrição): best-effort. Troca/upgrade só
+      // viram a da org no 1º pagamento (o sync sai de lá).
+      if (pending.kind === "reactivate") {
+        await ctx.scheduler.runAfter(0, internal.billingAsaas.internalSyncSubscriptionDescription, {
+          organizationId: args.organizationId,
+          reason: "reactivate_link",
+        });
+      }
       await ctx.scheduler.runAfter(0, internal.billingAsaas.internalAfterCardLink, {
         organizationId: args.organizationId,
         subscriptionId: args.subscription.id,
@@ -762,6 +772,149 @@ export const internalAfterCardLink = internalAction({
       });
     }
     return null;
+  },
+});
+
+// ── Descrição da assinatura (v0.84.1) ──────────────────────────────────────
+
+/**
+ * A assinatura gravada da org e a descrição que ela deveria ter (`expectedSubscriptionDescription`).
+ * `null` = não mexer (sem assinatura vinculada, cancelamento agendado, org cancelada, sem plano).
+ */
+export const internalDescriptionContext = internalQuery({
+  args: { organizationId: v.id("organizations") },
+  returns: v.union(v.null(), v.object({ providerSubscriptionId: v.string(), expected: v.string() })),
+  handler: async (ctx, args) => {
+    const org = await ctx.db.get(args.organizationId);
+    if (!org) return null;
+    const sub = await ctx.db
+      .query("orgSubscriptions")
+      .withIndex("by_organization", (q) => q.eq("organizationId", args.organizationId))
+      .first();
+    const expected = expectedSubscriptionDescription(org.billing, sub);
+    if (!expected || !sub?.providerSubscriptionId) return null;
+    return { providerSubscriptionId: sub.providerSubscriptionId, expected };
+  },
+});
+
+/**
+ * Página de assinaturas vinculadas (op de backfill da descrição). Só linhas com `providerSubscriptionId`
+ * (legacy sem assinatura nunca entra) e a descrição esperada (`null` = pular).
+ */
+export const internalDescriptionPage = internalQuery({
+  args: {
+    organizationId: v.optional(v.id("organizations")),
+    cursor: v.optional(v.union(v.string(), v.null())),
+    pageSize: v.optional(v.number()),
+  },
+  returns: v.object({
+    items: v.array(
+      v.object({
+        organizationId: v.id("organizations"),
+        providerSubscriptionId: v.string(),
+        expected: v.union(v.string(), v.null()),
+      })
+    ),
+    isDone: v.boolean(),
+    continueCursor: v.string(),
+  }),
+  handler: async (ctx, args) => {
+    const numItems = Math.min(Math.max(Math.floor(args.pageSize ?? 25), 1), 100);
+    const orgId = args.organizationId;
+    let rows: Doc<"orgSubscriptions">[];
+    let isDone = true;
+    let continueCursor = "";
+    if (orgId) {
+      const one = await ctx.db
+        .query("orgSubscriptions")
+        .withIndex("by_organization", (q) => q.eq("organizationId", orgId))
+        .first();
+      rows = one ? [one] : [];
+    } else {
+      const page = await ctx.db
+        .query("orgSubscriptions")
+        .withIndex("by_provider_subscription", (q) => q.gt("providerSubscriptionId", ""))
+        .paginate({ numItems, cursor: args.cursor ?? null });
+      rows = page.page;
+      isDone = page.isDone;
+      continueCursor = page.continueCursor;
+    }
+    const items: Array<{ organizationId: Id<"organizations">; providerSubscriptionId: string; expected: string | null }> = [];
+    for (const sub of rows) {
+      if (!sub.providerSubscriptionId) continue;
+      const org = await ctx.db.get(sub.organizationId);
+      items.push({
+        organizationId: sub.organizationId,
+        providerSubscriptionId: sub.providerSubscriptionId,
+        expected: org ? expectedSubscriptionDescription(org.billing, sub) : null,
+      });
+    }
+    return { items, isDone, continueCursor };
+  },
+});
+
+/** Falha ao gravar a descrição: audit medium com o status HTTP (sem corpo, sem PII). Nada mais muda. */
+export const internalRecordDescriptionFailure = internalMutation({
+  args: { organizationId: v.id("organizations"), status: v.number(), reason: v.string() },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    await ctx.db.insert("auditLogs", {
+      organizationId: args.organizationId,
+      entityType: "organization",
+      entityId: args.organizationId,
+      action: "update",
+      actorType: "system",
+      metadata: { kind: "billing_subscription_description", status: args.status, reason: args.reason.slice(0, 80) },
+      description: `Cobrança (Asaas): descrição da assinatura não gravada (HTTP ${args.status})`,
+      severity: "medium",
+      createdAt: Date.now(),
+    });
+    return null;
+  },
+});
+
+/**
+ * Best-effort (v0.84.1): a assinatura passou a refletir um plano (ativação/vínculo, troca agendada aplicada
+ * pelo cron, reativação por checkout). Relê no Asaas e só faz o PUT da descrição se ela estiver vazia ou no
+ * formato antigo (`descriptionNeedsUpdate`); `updatePendingPayments:false`, então cobrança já gerada não muda. NUNCA lança nem desfaz nada: falha = log/audit com o status. Agendado só por `internal.*`.
+ */
+export const internalSyncSubscriptionDescription = internalAction({
+  args: { organizationId: v.id("organizations"), reason: v.string() },
+  returns: v.union(v.literal("updated"), v.literal("unchanged"), v.literal("skipped"), v.literal("failed")),
+  handler: async (ctx, args) => {
+    try {
+      if (!isAsaasEnabled()) return "skipped" as const;
+      const target: { providerSubscriptionId: string; expected: string } | null = await ctx.runQuery(
+        internal.billingAsaas.internalDescriptionContext,
+        { organizationId: args.organizationId }
+      );
+      if (!target) return "skipped" as const;
+      const out = await syncSubscriptionDescription(target.providerSubscriptionId, target.expected, { dryRun: false });
+      if (out.outcome === "updated") return "updated" as const;
+      if (out.outcome === "unchanged") return "unchanged" as const;
+      if (out.outcome === "failed") {
+        console.warn(`[billing] descrição da assinatura não gravada (${args.reason}): HTTP ${out.status}`);
+        await ctx.runMutation(internal.billingAsaas.internalRecordDescriptionFailure, {
+          organizationId: args.organizationId,
+          status: out.status,
+          reason: args.reason,
+        });
+        return "failed" as const;
+      }
+      return "skipped" as const;
+    } catch {
+      console.warn(`[billing] descrição da assinatura não gravada (${args.reason}): erro interno`);
+      try {
+        await ctx.runMutation(internal.billingAsaas.internalRecordDescriptionFailure, {
+          organizationId: args.organizationId,
+          status: 0,
+          reason: args.reason,
+        });
+      } catch {
+        // melhor esforço
+      }
+      return "failed" as const;
+    }
   },
 });
 
@@ -1502,6 +1655,8 @@ export const internalApplyEvent = internalMutation({
         throw e;
       }
       if (wasBlocked) await rearmScheduledMessagesForOrg(ctx, orgId);
+      // A assinatura nova (checkout do cartão nasce sem descrição) passa a ser a da org: best-effort.
+      await ctx.scheduler.runAfter(0, internal.billingAsaas.internalSyncSubscriptionDescription, { organizationId: orgId, reason: "upgrade_link" });
       // A assinatura antiga e as faturas abertas dela saem: o cliente não pode pagar duas vezes.
       if (oldSubscriptionId && oldSubscriptionId !== up.subscriptionId) {
         await cancelOpenInvoicesForSubscription(ctx, orgId, oldSubscriptionId, now);
@@ -1610,6 +1765,7 @@ export const internalApplyEvent = internalMutation({
             return await finish("processed", alreadyPaid ? "pagamento já registrado como pago" : "pagamento de ciclo anterior", orgId);
           }
         }
+        let activated = false;
         try {
           if (!targetPlan) {
             // Sem plano pendente nem gravado (ex.: venda manual sem checkout): só registra o pagamento.
@@ -1654,10 +1810,15 @@ export const internalApplyEvent = internalMutation({
             });
             // Saiu do modo leitura: as agendadas retidas voltam (campanhas pausadas: o cliente retoma).
             if (wasBlocked) await rearmScheduledMessagesForOrg(ctx, orgId);
+            activated = true;
           }
         } catch (e) {
           if (isInvalidTransition(e)) return await finish("ignored", `invalid_transition ${e.data.from}->${e.data.to}`, orgId);
           throw e;
+        }
+        // A assinatura passou a refletir o plano (o checkout do Asaas a cria sem descrição): best-effort.
+        if (activated) {
+          await ctx.scheduler.runAfter(0, internal.billingAsaas.internalSyncSubscriptionDescription, { organizationId: orgId, reason: "activation" });
         }
         // Recibo: aviso aos admins (o Asaas já manda o e-mail dele ao cliente, então só admins).
         const nextEnd = paidSub.currentPeriodEnd;
@@ -2052,8 +2213,7 @@ export const internalLifecycleContext = internalQuery({
       quiet: org.billing?.quiet === true,
       status: org.billing?.status ?? null,
       plan: org.billing?.plan ?? null,
-      groupsAddon: org.billing?.addons?.groups === true,
-      extraChannels: org.billing?.extraChannels ?? 0,
+      ...currentPlanAddons(org.billing),
       priceLock: org.billing?.priceLock ? { ...org.billing.priceLock } : null,
       providerSubscriptionId: sub?.providerSubscriptionId ?? null,
       providerCustomerId: sub?.providerCustomerId ?? null,

@@ -175,6 +175,22 @@ export class FakeAsaas {
         return json({ deleted: true, id: parts[1] });
       }
       if (!s || this.hidden.has(s.id)) return json({ errors: [] }, 404);
+      // Sandbox 09/12: o PUT grava value/cycle/description na assinatura; com `updatePendingPayments:true` o
+      // Asaas copia o valor ATUAL e a descrição da assinatura para as cobranças PENDING (mesmo sem `value` no
+      // corpo); com `false` não toca nelas.
+      if (method === "PUT" && body) {
+        if (typeof body.value === "number") s.value = body.value;
+        if (body.cycle === "MONTHLY" || body.cycle === "YEARLY") s.cycle = body.cycle;
+        if (typeof body.description === "string") s.description = body.description;
+        if (body.updatePendingPayments === true) {
+          for (const p of this.payments.values()) {
+            if (p.subscription === s.id && p.status === "PENDING" && !p.deleted) {
+              p.value = s.value;
+              p.description = s.description;
+            }
+          }
+        }
+      }
       return json(s);
     }
     if (parts[0] === "payments" && parts.length === 2 && method === "GET") {
@@ -276,7 +292,8 @@ export class FakeAsaas {
       value: opts.value,
       nextDueDate: opts.nextDueDate,
       cycle: opts.cycle ?? "MONTHLY",
-      description: "HNBCRM plano",
+      // O checkout do Asaas cria a assinatura SEM descrição (PROD 09/12); quem grava é o app (v0.84.1).
+      description: "",
       billingType: opts.billingType ?? "CREDIT_CARD",
       deleted: false,
       status: "ACTIVE",

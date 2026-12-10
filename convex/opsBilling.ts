@@ -29,6 +29,7 @@ import {
   listWebhooks,
   updateWebhook,
 } from "./lib/asaasApi";
+import { syncSubscriptionDescription } from "./lib/asaasDescription";
 import { isValidCpfCnpj, maskCpfCnpj } from "./lib/brDocument";
 import { dayToMs, invoiceStatusOf } from "./lib/billingInvoices";
 import { resolvePeriod } from "./lib/billingPeriod";
@@ -1217,5 +1218,88 @@ export const internalBackfillPeriodEnd = internalMutation({
       await ctx.scheduler.runAfter(0, internal.opsBilling.internalBackfillPeriodEnd, { cursor: continueCursor, pageSize, dryRun: false });
     }
     return { dryRun, scanned: rows.length, skipped, noPaidInvoice, changes, isDone, continueCursor };
+  },
+});
+
+/**
+ * Descrição da assinatura no Asaas (v0.84.1): as assinaturas criadas pelo Checkout do Asaas nasceram com
+ * `description` vazia (e as cobranças herdam vazio). Percorre `orgSubscriptions` com assinatura vinculada
+ * (legacy sem assinatura nunca entra), relê cada uma na API e, só onde a descrição está vazia ou no formato
+ * antigo (`descriptionNeedsUpdate`), grava a esperada (`expectedSubscriptionDescription`) pela porta
+ * (`setSubscriptionDescription`: só descrição + `updatePendingPayments:false`, nunca valor nem `nextDueDate`;
+ * cobranças já geradas, inclusive as com valor antigo de propósito, não mudam). Assinatura apagada/inativa, org
+ * cancelada ou com cancelamento agendado: pula. `dryRun` padrão true; pagina por `cursor`/`pageSize` (rode de
+ * novo com o `continueCursor` até `isDone`). Saída só com ids de org e contagens (sem PII, sem texto do Asaas).
+ */
+export const internalAsaasBackfillSubscriptionDescriptions = internalAction({
+  args: {
+    organizationId: v.optional(v.id("organizations")),
+    dryRun: v.optional(v.boolean()),
+    cursor: v.optional(v.union(v.string(), v.null())),
+    pageSize: v.optional(v.number()),
+  },
+  returns: v.object({
+    dryRun: v.boolean(),
+    scanned: v.number(),
+    skipped: v.number(),
+    inactive: v.number(),
+    unchanged: v.number(),
+    toUpdate: v.number(),
+    updated: v.number(),
+    errors: v.number(),
+    organizationIds: v.array(v.id("organizations")),
+    failedOrganizationIds: v.array(v.id("organizations")),
+    isDone: v.boolean(),
+    continueCursor: v.string(),
+  }),
+  handler: async (ctx, args) => {
+    const dryRun = args.dryRun !== false;
+    if (!isAsaasEnabled()) throw new ConvexError("Chave da API do Asaas não configurada neste deployment");
+    const page: {
+      items: Array<{ organizationId: Id<"organizations">; providerSubscriptionId: string; expected: string | null }>;
+      isDone: boolean;
+      continueCursor: string;
+    } = await ctx.runQuery(internal.billingAsaas.internalDescriptionPage, {
+      organizationId: args.organizationId,
+      cursor: args.cursor,
+      pageSize: args.pageSize,
+    });
+    let skipped = 0;
+    let inactive = 0;
+    let unchanged = 0;
+    let updated = 0;
+    let errors = 0;
+    const organizationIds: Id<"organizations">[] = [];
+    const failedOrganizationIds: Id<"organizations">[] = [];
+    for (const item of page.items) {
+      if (item.expected === null) {
+        skipped++;
+        continue;
+      }
+      const out = await syncSubscriptionDescription(item.providerSubscriptionId, item.expected, { dryRun });
+      if (out.outcome === "inactive") inactive++;
+      else if (out.outcome === "unchanged") unchanged++;
+      else if (out.outcome === "failed") {
+        errors++;
+        failedOrganizationIds.push(item.organizationId);
+      } else {
+        organizationIds.push(item.organizationId);
+        if (out.outcome === "updated") updated++;
+      }
+    }
+    return {
+      dryRun,
+      scanned: page.items.length,
+      skipped,
+      inactive,
+      unchanged,
+      toUpdate: organizationIds.length,
+      updated,
+      errors,
+      organizationIds,
+      failedOrganizationIds,
+      isDone: page.isDone,
+      continueCursor: page.continueCursor,
+    };
   },
 });

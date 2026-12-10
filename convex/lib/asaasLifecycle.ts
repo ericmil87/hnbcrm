@@ -30,7 +30,8 @@ import { billingDayNotBefore, billingDayOf } from "./billingPeriod";
 import { checkoutErrorFor, logAsaasFailure, PAYMENT_BEING_PROCESSED } from "./asaasCheckout";
 import { isOutcomeUnknown, keepCheckoutLock } from "./checkoutLock";
 import { CHANGE_NO_PERIOD_END } from "./planChange";
-import { PLANS, type PlanKey } from "./plans";
+import { type PlanKey } from "./plans";
+import { subscriptionDescription } from "./subscriptionDescription";
 import { checkRefund, REFUND_REFUSED_MESSAGE, REFUND_SPECIAL_CASE_MESSAGE } from "./refund";
 import { abandonOpenAdjustment } from "./asaasAdjust";
 
@@ -50,7 +51,16 @@ const ASAAS_CYCLE = { monthly: "MONTHLY", yearly: "YEARLY" } as const;
 const NOT_AVAILABLE = "Não foi possível concluir agora. Tente de novo em instantes ou fale com a gente.";
 
 const cents = (brl: number) => Math.round(brl * 100);
-const planLabel = (plan: PlanKey, cycle: CheckoutCycle) => `HNBCRM · plano ${PLANS[plan].label}${cycle === "yearly" ? " (anual)" : ""}`;
+/**
+ * Descrição do plano ATUAL da org (`subscriptionDescription`); sem plano ou ciclo trimestral = sem descrição no PUT.
+ * `info.groupsAddon`/`info.extraChannels` vêm de `currentPlanAddons` (a mesma fonte de `expectedSubscriptionDescription`).
+ */
+function currentDescription(info: LifecycleInfo): { description?: string } {
+  if (!info.plan || (info.cycle !== "monthly" && info.cycle !== "yearly")) return {};
+  return {
+    description: subscriptionDescription({ plan: info.plan, cycle: info.cycle, groupsAddon: info.groupsAddon, extraChannels: info.extraChannels }),
+  };
+}
 
 /** Uma assinatura que ainda não foi paga pode ser descartada; se já recebeu pagamento, recusa. */
 export async function assertNoPaymentThenCancel(subscriptionId: string): Promise<void> {
@@ -132,7 +142,7 @@ export async function runUpgrade(
       value: price.chargeBrl,
       cycle: ASAAS_CYCLE[args.cycle],
       nextDueDate: brazilDay(args.now),
-      description: planLabel(args.plan, args.cycle),
+      description: subscriptionDescription({ plan: args.plan, cycle: args.cycle, groupsAddon: args.groupsAddon, extraChannels: info.extraChannels }),
       externalReference: args.organizationId,
     });
     createdId = subscription.id;
@@ -215,6 +225,13 @@ export async function runDowngrade(
     await updateSubscription(info.providerSubscriptionId, {
       value: price.chargeBrl,
       cycle: ASAAS_CYCLE[args.cycle],
+      // As próximas cobranças já são do plano novo: a descrição vai no MESMO PUT (v0.84.1).
+      description: subscriptionDescription({
+        plan: args.plan,
+        cycle: args.cycle,
+        groupsAddon: args.groupsAddon,
+        extraChannels: args.extraChannels ?? info.extraChannels,
+      }),
       updatePendingPayments: true,
     });
   } catch (e) {
@@ -242,6 +259,7 @@ export async function runDowngrade(
       await updateSubscription(info.providerSubscriptionId, {
         value: info.chargeCents !== null ? info.chargeCents / 100 : args.currentChargeBrl,
         cycle: ASAAS_CYCLE[currentCycle],
+        ...currentDescription(info),
         updatePendingPayments: true,
       });
     } catch {
@@ -264,6 +282,7 @@ export async function runCancelScheduledChange(
     await updateSubscription(info.providerSubscriptionId, {
       value: info.chargeCents !== null ? info.chargeCents / 100 : args.currentChargeBrl,
       cycle: ASAAS_CYCLE[currentCycle],
+      ...currentDescription(info),
       updatePendingPayments: true,
     });
   } catch (e) {
@@ -346,7 +365,7 @@ export async function runReactivate(
       value: args.chargeBrl,
       cycle: ASAAS_CYCLE[args.cycle],
       nextDueDate: billingDayOf(args.cancelAt),
-      description: planLabel(args.plan, args.cycle),
+      description: subscriptionDescription({ plan: args.plan, cycle: args.cycle, groupsAddon: info.groupsAddon, extraChannels: info.extraChannels }),
       externalReference: args.organizationId,
     });
   } catch (e) {
@@ -381,7 +400,7 @@ export async function runCardReactivate(
       value: args.chargeBrl,
       cycle: ASAAS_CYCLE[args.cycle],
       nextDueDate: args.nextDueDate,
-      description: planLabel(args.plan, args.cycle),
+      description: subscriptionDescription({ plan: args.plan, cycle: args.cycle, groupsAddon: info.groupsAddon, extraChannels: info.extraChannels }),
       externalReference: args.organizationId,
     });
   } catch (e) {

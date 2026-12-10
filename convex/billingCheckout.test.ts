@@ -201,7 +201,7 @@ describe("o que é criado e gravado", () => {
     expect(subscriptionBody()).toMatchObject({
       customer: "cus_1",
       externalReference: s.organizationId,
-      description: "HNBCRM · plano Profissional",
+      description: "HNBCRM Profissional mensal",
       nextDueDate: "2026-11-10",
     });
     // Notificações: e-mail ligado, SMS/ligação/WhatsApp desligados.

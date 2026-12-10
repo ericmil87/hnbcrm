@@ -192,6 +192,8 @@ export type AsaasSubscription = {
   deleted?: boolean;
   billingType?: string;
   dateCreated?: string;
+  /** Texto que o Asaas mostra na assinatura e copia para as cobranças (v0.84.1: o checkout cria vazia). */
+  description?: string | null;
   /** Cartão recorrente: id do checkout hospedado que criou a assinatura (o elo do vínculo). */
   checkoutSession?: string | null;
   /** Só final e bandeira são lidos (o token do cartão nunca sai deste arquivo). */
@@ -277,9 +279,29 @@ export async function updateSubscriptionValue(id: string, value: number): Promis
  */
 export async function updateSubscription(
   id: string,
-  input: { value?: number; cycle?: "MONTHLY" | "YEARLY"; nextDueDate?: string; updatePendingPayments: boolean }
+  input: {
+    value?: number;
+    cycle?: "MONTHLY" | "YEARLY";
+    nextDueDate?: string;
+    /** Descrição do plano (`subscriptionDescription`) no MESMO PUT de valor/ciclo (v0.84.1). */
+    description?: string;
+    updatePendingPayments: boolean;
+  }
 ): Promise<void> {
   await call("PUT", `/subscriptions/${encodeURIComponent(id)}`, { body: input });
+}
+
+/**
+ * Só a descrição da assinatura (v0.84.1), SEMPRE com `updatePendingPayments: false`. Medido no sandbox
+ * (09/12): o PUT com `updatePendingPayments: true` REAPLICA o valor ATUAL da assinatura nas cobranças PENDING,
+ * mesmo sem `value` no corpo (assinatura subida 497 -> 547 com `false` deixou a PENDING em 497; o PUT só de
+ * descrição com `true` mudou a PENDING para 547), em cartão e em fatura (UNDEFINED). Isso desfaria o
+ * `internalRepriceExpiredLock` (cobrança emitida fica no valor antigo de propósito) e reprecificaria cobrança em
+ * aberto. Consequência aceita: a cobrança já gerada fica sem a descrição; as próximas saem com ela. Corpo só
+ * isso: nunca `value` nem `nextDueDate` (regra: nunca PUT `nextDueDate` em assinatura de cartão).
+ */
+export async function setSubscriptionDescription(id: string, description: string): Promise<void> {
+  await call("PUT", `/subscriptions/${encodeURIComponent(id)}`, { body: { description, updatePendingPayments: false } });
 }
 
 /** Estorno TOTAL da cobrança (reembolso automático dentro dos 7 dias). */
@@ -304,6 +326,7 @@ function pickSubscription(s: AsaasSubscription): AsaasSubscription {
     deleted: s.deleted,
     billingType: s.billingType,
     dateCreated: s.dateCreated,
+    description: s.description ?? null,
     checkoutSession: s.checkoutSession ?? null,
     creditCard: s.creditCard
       ? { creditCardNumber: s.creditCard.creditCardNumber ?? null, creditCardBrand: s.creditCard.creditCardBrand ?? null }
