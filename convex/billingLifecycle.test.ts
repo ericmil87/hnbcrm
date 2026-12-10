@@ -954,6 +954,31 @@ describe("cancelamento e reativação", () => {
     expect((await tick()).lifecycle).toBe(0);
     expect((await orgOf(s.organizationId))?.billing?.status).toBe("active");
   });
+
+  test("org quiet (VIP) pagante por fatura com cancelamento agendado: reativar recusa sem tocar no Asaas nem gravar", async () => {
+    const s = await seed({ plan: "profissional", quiet: true });
+    await t.run(async (ctx) => {
+      const row = await ctx.db.query("orgSubscriptions").withIndex("by_organization", (q) => q.eq("organizationId", s.organizationId)).first();
+      // Estado depois do cancelamento: assinatura apagada no Asaas, `cancelAt` no fim do ciclo, status `active`.
+      await ctx.db.patch(row!._id, { cancelAt: PERIOD_END, providerSubscriptionId: undefined, lastProviderSubscriptionId: "sub_old" });
+    });
+    subs.sub_old.deleted = true;
+    const subBefore = await subOf(s.organizationId);
+    const orgBefore = await orgOf(s.organizationId);
+    const auditsBefore = await t.run((ctx) => ctx.db.query("auditLogs").withIndex("by_organization", (q) => q.eq("organizationId", s.organizationId)).collect());
+    calls = [];
+    await expect(act.reactivate(s)).rejects.toThrow("Para reativar nesta conta, fale com a gente: contato@hnbcrm.com");
+    expect(calls).toEqual([]);
+    // Nada gravado: nem a trava de duplo clique (`checkoutStartedAt`), nem audit, nem `billing`.
+    expect(await subOf(s.organizationId)).toEqual(subBefore);
+    expect(await orgOf(s.organizationId)).toEqual(orgBefore);
+    const auditsAfter = await t.run((ctx) => ctx.db.query("auditLogs").withIndex("by_organization", (q) => q.eq("organizationId", s.organizationId)).collect());
+    expect(auditsAfter).toHaveLength(auditsBefore.length);
+    // Cancelar segue como hoje para a VIP (a recusa é só da reativação).
+    const other = await seed({ plan: "profissional", quiet: true });
+    await act.cancel(other);
+    expect((await subOf(other.organizationId))?.cancelAt).toBe(PERIOD_END);
+  });
 });
 
 describe("reembolso de 7 dias", () => {

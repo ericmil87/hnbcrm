@@ -46,6 +46,7 @@ import {
   runUpdateBillingDetails,
   runUpgrade,
   CARD_TO_INVOICE_REFUSAL,
+  REACTIVATE_QUIET_REFUSAL,
   runCardLifecycleCheckout,
   runCardReactivate,
   switchDueDate,
@@ -1608,6 +1609,9 @@ export const reactivateSubscription = action({
   returns: v.union(v.null(), v.object({ checkoutUrl: v.string(), firstChargeOn: v.string() })),
   handler: async (ctx, args): Promise<null | { checkoutUrl: string; firstChargeOn: string }> => {
     const info = await lifecycleContext(ctx, args.organizationId);
+    // VIP (`quiet`) nunca reabre cobrança sozinho, em nenhuma forma de pagamento: recusa antes da trava e de
+    // qualquer chamada ao Asaas (a fatura criaria assinatura nova; o cartão, assinatura ou checkout).
+    if (info.quiet) throw new ConvexError(REACTIVATE_QUIET_REFUSAL);
     const now = Date.now();
     if (!isPaying(info) || info.cancelAt === null || info.cancelAt <= now || !info.plan) {
       throw new ConvexError("Não há cancelamento agendado para desfazer.");
