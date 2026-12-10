@@ -27,6 +27,7 @@ import { assertAssignableMember, requireAccountWithEmail } from "./auth";
 import { openIntervalsForDay, peakUnits, validateWeekly } from "./schedAvailability";
 import {
   GRID_MINUTES_OPTIONS,
+  APPROVAL_HOLD_HOURS_LIMITS,
   OUTCOME_GRACE_MIN_LIMITS,
   MAX_BLOCK_MIN,
   MAX_RESOURCES_PER_ORG,
@@ -870,6 +871,8 @@ export const settingsPatchValidator = v.object({
       noticeHour: nullable(v.number()),
     })
   ),
+  // Pedido sem resposta (melhorias B2): horas (1..168) até vencer e soltar a vaga; `null` = só vence quando o horário passa.
+  approval: v.optional(v.object({ holdHours: nullable(v.number()) })),
 });
 export type SettingsPatch = {
   gridMinutes?: number;
@@ -900,6 +903,7 @@ export type SettingsPatch = {
     onNoShowStageId?: Id<"stages"> | null;
   };
   outcome?: { graceMin?: number | null; noticeHour?: number | null };
+  approval?: { holdHours?: number | null };
 };
 
 type Group = Record<string, unknown>;
@@ -954,6 +958,7 @@ export async function updateSchedSettingsCore(
   optInt("A antecedência mínima para a IA cancelar (horas)", patch.ai?.cancelMinNoticeHours, 0, AI_CANCEL_MIN_NOTICE_HOURS_LIMIT);
   if (patch.outcome?.graceMin != null) int("A folga para marcar o atendimento como sem desfecho (min)", patch.outcome.graceMin, OUTCOME_GRACE_MIN_LIMITS.min, OUTCOME_GRACE_MIN_LIMITS.max);
   if (patch.outcome?.noticeHour != null) int("A hora do aviso de atendimentos sem desfecho", patch.outcome.noticeHour, 0, 23);
+  if (patch.approval?.holdHours != null) int("O prazo do pedido sem resposta (horas)", patch.approval.holdHours, APPROVAL_HOLD_HOURS_LIMITS.min, APPROVAL_HOLD_HOURS_LIMITS.max);
 
   const dsId = patch.humanConfirm?.defaultServiceId;
   if (dsId) {
@@ -999,6 +1004,7 @@ export async function updateSchedSettingsCore(
     humanConfirm: doc?.humanConfirm,
     funnel: doc?.funnel,
     outcome: doc?.outcome,
+    approval: doc?.approval,
     templateKey: doc?.templateKey,
   };
   let ai = mergeGroup(doc?.ai as Group | undefined, patch.ai as Group | undefined);
@@ -1022,6 +1028,7 @@ export async function updateSchedSettingsCore(
     humanConfirm: mergeGroup(doc?.humanConfirm as Group | undefined, patch.humanConfirm as Group | undefined),
     funnel: mergeGroup(doc?.funnel as Group | undefined, patch.funnel as Group | undefined),
     outcome: mergeGroup(doc?.outcome as Group | undefined, patch.outcome as Group | undefined),
+    approval: mergeGroup(doc?.approval as Group | undefined, patch.approval as Group | undefined),
     templateKey: args.templateKey ?? doc?.templateKey,
   };
   const changed = Object.keys(next).filter((k) => JSON.stringify(next[k] ?? null) !== JSON.stringify(before[k] ?? null));
@@ -1036,6 +1043,7 @@ export async function updateSchedSettingsCore(
     humanConfirm: next.humanConfirm as Doc<"schedSettings">["humanConfirm"],
     funnel: next.funnel as Doc<"schedSettings">["funnel"],
     outcome: next.outcome as Doc<"schedSettings">["outcome"],
+    approval: next.approval as Doc<"schedSettings">["approval"],
     templateKey: next.templateKey as string | undefined,
     updatedBy: member._id,
     updatedAt: now,

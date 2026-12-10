@@ -2561,7 +2561,9 @@ const applicationTables = {
       v.literal("appointment_created"),
       v.literal("appointment_suggestion"),
       // Agenda v2 — a IA marcou SOZINHA (`ai.book: "auto"` + aceite, nasceu `scheduled`); `data.appointmentId`.
-      v.literal("appointment_ai_booked")
+      v.literal("appointment_ai_booked"),
+      // Agenda v2 — outra pessoa (equipe, Copiloto, API, IA) marcou, remarcou ou cancelou um horário DO profissional; `data.appointmentId`.
+      v.literal("appointment_changed_by_other")
     ),
     title: v.string(),
     body: v.optional(v.string()),
@@ -2807,6 +2809,8 @@ const applicationTables = {
     agendaApproval: v.optional(v.boolean()),
     // Agenda v2 — horário que a IA marcou SOZINHA (`appointment_ai_booked`). Sino + push + Telegram; ausente = ligado.
     agendaAiBooked: v.optional(v.boolean()),
+    // Agenda v2 — outra pessoa marcou/remarcou/cancelou um horário MEU (`appointment_changed_by_other`). Sino + push + Telegram; ausente = ligado.
+    agendaChanged: v.optional(v.boolean()),
     // C1 — todos opcionais; ausente = comportamento de antes (flags valem para todos os canais).
     channels: v.optional(notifChannelFlagsValidator),
     preset: v.optional(notifPresetValidator),
@@ -4836,6 +4840,9 @@ const applicationTables = {
     outcome: v.optional(v.object({                // pendência "sem desfecho" (A4)
       graceMin: v.optional(v.number()),           // folga após o fim antes de marcar; ausente = 120
       noticeHour: v.optional(v.number()),         // hora local (0..23) do aviso diário; ausente = 8
+    })),
+    approval: v.optional(v.object({               // pedido aguardando aprovação (melhorias B2)
+      holdHours: v.optional(v.number()),          // horas até vencer e soltar a vaga (1..168); ausente = só vence quando o horário passa
     })),
     updatedBy: v.optional(v.id("teamMembers")),
     updatedAt: v.number(),

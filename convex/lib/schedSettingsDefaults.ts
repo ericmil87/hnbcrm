@@ -8,6 +8,7 @@ import {
   DEFAULT_GRID_MIN,
   DEFAULT_MAX_ADVANCE_DAYS,
   DEFAULT_MIN_NOTICE_MIN,
+  APPROVAL_HOLD_HOURS_LIMITS,
   DEFAULT_OUTCOME_GRACE_MIN,
   DEFAULT_OUTCOME_NOTICE_HOUR,
   OUTCOME_GRACE_MIN_LIMITS,
@@ -99,6 +100,8 @@ export type ResolvedSchedSettings = {
   };
   /** Pendência "sem desfecho" (A4). */
   outcome: { graceMin: number; noticeHour: number };
+  /** Pedido sem resposta: `holdHours` `undefined` = sem prazo (só vence quando o horário passa). */
+  approval: { holdHours: number | undefined };
   templateKey: string | undefined;
 };
 
@@ -162,6 +165,13 @@ export function resolveSchedSettings(
       graceMin: clampInt(doc?.outcome?.graceMin, OUTCOME_GRACE_MIN_LIMITS.min, OUTCOME_GRACE_MIN_LIMITS.max, DEFAULT_OUTCOME_GRACE_MIN),
       noticeHour: clampInt(doc?.outcome?.noticeHour, 0, 23, DEFAULT_OUTCOME_NOTICE_HOUR),
     },
+    approval: { holdHours: resolveHoldHours(doc?.approval?.holdHours) },
     templateKey: doc?.templateKey,
   };
+}
+
+/** Ausente, 0, negativo ou não numérico = sem prazo; o resto é limitado a 1..168. */
+function resolveHoldHours(value: number | undefined): number | undefined {
+  if (value === undefined || !Number.isFinite(value) || value < APPROVAL_HOLD_HOURS_LIMITS.min) return undefined;
+  return clampInt(value, APPROVAL_HOLD_HOURS_LIMITS.min, APPROVAL_HOLD_HOURS_LIMITS.max, APPROVAL_HOLD_HOURS_LIMITS.min);
 }

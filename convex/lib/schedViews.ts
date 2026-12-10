@@ -195,6 +195,7 @@ export const settingsViewValidator = v.object({
     })
   ),
   outcome: v.optional(v.object({ graceMin: v.number(), noticeHour: v.number() })),
+  approval: v.optional(v.object({ holdHours: v.optional(v.number()) })),
   reminders: v.optional(
     v.object({
       enabled: v.boolean(),
@@ -234,6 +235,7 @@ export function toSettingsView(s: ResolvedSchedSettings, includeAutomation: bool
     humanConfirm: compact({ ...s.humanConfirm }),
     funnel: compact({ ...s.funnel }),
     outcome: { graceMin: s.outcome.graceMin, noticeHour: s.outcome.noticeHour },
+    approval: compact({ holdHours: s.approval.holdHours }),
     reminders: compact({ ...s.reminders }),
   });
 }

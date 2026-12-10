@@ -13,7 +13,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import schema from "./schema";
 import { DEFAULT_PERMISSIONS } from "./lib/permissions";
 import { detectUnbackedBookingClaim, knownTime } from "./lib/schedClaimGuard";
-import { bookAppointmentCore } from "./lib/schedBookingOps";
+import { bookAppointmentCore, expireProposalCore } from "./lib/schedBookingOps";
 import { AUTO_CREATE_DELAY_MS, dismissOpenInterpretationOfMessage, maybeScheduleConfirmationInterpretation } from "./lib/schedInterpretOps";
 import { assertMatchesReturns } from "./lib/assertMatchesValidator.test-helper";
 import { schedInvariantProblems } from "./lib/schedInvariants.test-helper";
@@ -391,6 +391,65 @@ describe("criar sozinho (§8.1)", () => {
     expect(appts[0].status).toBe("scheduled");
     expect(appts[0].approvedAt).toBeDefined();
     expect((await onlyRow(s)).decision).toBe("approved_existing");
+  });
+
+  /** Pendente do link já VENCIDO pelo prazo (horário ainda no futuro, vaga solta). */
+  async function seedHoldExpired(s: Seed) {
+    const pend = await t.run((ctx) =>
+      bookAppointmentCore(ctx as never, {
+        organizationId: s.organizationId, actor: { type: "system", via: "public_link" }, origin: "public", serviceId: s.consulta, startTime: at(10), contactId: s.contactId, leadId: s.leadId, now: NOW + 0,
+      } as never)
+    );
+    const id = (pend as { appointmentId: Id<"schedAppointments"> }).appointmentId;
+    const expired = await t.run((ctx) => expireProposalCore(ctx as never, { organizationId: s.organizationId, appointmentId: id, now: NOW + 1, holdMs: 0 }));
+    expect(expired).toBe(true);
+    return id;
+  }
+
+  test("pendente VENCIDO pelo prazo no mesmo horário: a confirmação do humano marca um agendamento NOVO (não tenta aprovar o morto)", async () => {
+    const s = await seedOrg({ ai: true, mode: "auto" });
+    stubLlm(GOOD);
+    const dead = await seedHoldExpired(s);
+    await clientSays(s, CLIENT_ASKS, NOW - 30 * MIN);
+    await humanOnPhone(s, CONFIRM);
+    await drain();
+    const appts = await appointments(s);
+    expect(appts).toHaveLength(2);
+    const fresh = appts.find((a) => a._id !== dead)!;
+    expect(fresh).toMatchObject({ status: "scheduled", origin: "human_message", startTime: at(10) });
+    expect(appts.find((a) => a._id === dead)).toMatchObject({ status: "pending_approval", needsAttention: { code: "proposal_expired" } });
+    expect((await onlyRow(s)).decision).toBe("created");
+  });
+
+  test("só um pedido VENCIDO pelo prazo no arquivo + \"remarcou\"/\"cancelou\" do humano: ignorado (sem_agendamento), nenhuma sugestão", async () => {
+    const s = await seedOrg({ ai: true, mode: "auto" });
+    const llm = stubLlm(GOOD);
+    const dead = await seedHoldExpired(s);
+    await humanOnPhone(s, "Remarcado para terça 14h");
+    await humanOnPhone(s, "Cancelei sua consulta de segunda");
+    await drain();
+    const rows = await interpretations(s);
+    expect(rows.map((r) => r.act).sort()).toEqual(["cancelou", "remarcou"]);
+    expect(rows.every((r) => r.decision === "ignored" && r.reason === "sem_agendamento")).toBe(true);
+    expect(await notificationsOf(s, "appointment_suggestion")).toHaveLength(0);
+    expect(llmCalls(llm)).toHaveLength(0);
+    // O pedido vencido segue como estava: nada foi aplicado nele.
+    expect((await appointments(s)).find((x) => x._id === dead)).toMatchObject({ status: "pending_approval", needsAttention: { code: "proposal_expired" } });
+  });
+
+  test("aceitar a sugestão com um pendente vencido no mesmo horário marca um novo", async () => {
+    const s = await seedOrg({ ai: false, mode: "auto" });
+    const dead = await seedHoldExpired(s);
+    await clientSays(s, CLIENT_ASKS, NOW - 30 * MIN);
+    await humanOnPhone(s, CONFIRM);
+    await drain();
+    const row = await onlyRow(s);
+    expect(row.status).toBe("open");
+    expect(row.reason).not.toBe("aprovar_pendente");
+    await as(s.editor).mutation(api.schedulingInterpret.answerSuggestion, { organizationId: s.organizationId, interpretationId: row._id, accept: true });
+    const appts = await appointments(s);
+    expect(appts.filter((a) => a.status === "scheduled")).toHaveLength(1);
+    expect(appts.find((a) => a._id === dead)!.status).toBe("pending_approval");
   });
 });
 
