@@ -7,9 +7,13 @@
  *
  * - `internalProbeTick` (cron 15 min, action): sondas HTTP — OpenRouter
  *   `/key` (+ `/credits` com chave de gestão), Whisper `/health`,
- *   LibreTranslate `/languages`, Asaas (1×/hora).
+ *   LibreTranslate `/languages`, Asaas (1×/hora: chave + webhook deste deployment
+ *   desligado/interrompido/ausente; 1×/dia agenda `internalRenewalCheck`).
+ * - `internalRenewalCheck` (diária, action): renovação parada (ciclo vencido há
+ *   > 48 h) e pagamento do Asaas não processado. Só detecção.
  * - `internalScanTick` (cron 30 min, mutation): saída presa, transcrição presa,
- *   rajada de erros de IA, webhook do Asaas falhando, canais bridge caídos.
+ *   rajada de erros de IA, webhook do Asaas falhando, atraso com carência
+ *   vencida, canais bridge caídos.
  * - `internalRecordBridgeProbeRound`: chamado pelo cron "channel health" com o
  *   placar da rodada (gateway do bridge fora do ar).
  * - `internalNoteLlmFailure`: falha REAL (401/402/403) da OpenRouter com a
@@ -20,14 +24,32 @@
  * `RESEND_TEST_MODE=true` (o e-mail não sairia).
  */
 import { v } from "convex/values";
-import { internalAction, internalMutation, type MutationCtx } from "./_generated/server";
+import { internalAction, internalMutation, internalQuery, type MutationCtx } from "./_generated/server";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { cronsDisabled } from "./lib/cronGuard";
 import { platformAlert, platformCondition } from "./lib/platformAlert";
-import { AsaasError, getAccountName, isAsaasEnabled } from "./lib/asaasApi";
-import { configTransport } from "./lib/channelTransport";
 import {
+  AsaasError,
+  asaasWebhookUrl,
+  getAccountName,
+  isAsaasEnabled,
+  listSubscriptionPaymentsPage,
+  listWebhooks,
+} from "./lib/asaasApi";
+import { configTransport } from "./lib/channelTransport";
+import { pastDueGraceExpired } from "./lib/billingPeriod";
+import { maskDigitRuns } from "./lib/telegramFormat";
+import {
+  billingWatchExcluded,
+  evaluateAsaasWebhook,
+  paidLongAgo,
+  RENEWAL_CHECK_HOUR_UTC,
+  RENEWAL_CHECK_MAX_PAGES,
+  RENEWAL_CHECK_MAX_SUBSCRIPTIONS,
+  RENEWAL_CHECK_PAGE_SIZE,
+  RENEWAL_LOOKBACK_MS,
+  renewalVerdict,
   DEFAULT_LLM_ERROR_BURST,
   DEFAULT_OPENROUTER_LOW_BALANCE_USD,
   DEFAULT_STUCK_OUTBOUND_MIN,
@@ -131,6 +153,7 @@ export const internalProbeTick = internalAction({
       whisperOk?: boolean;
       libreOk?: boolean;
       asaas?: "ok" | "invalid" | "unknown";
+      asaasWebhook?: "ok" | "missing" | "disabled" | "interrupted" | "unknown";
     } = {};
 
     const orKey = process.env.OPENROUTER_API_KEY?.trim();
@@ -160,12 +183,27 @@ export const internalProbeTick = internalAction({
       obs.libreOk = !(r.status === 0 || r.status >= 500);
     }
     // Asaas: 1×/hora (1ª rodada da hora) — a chave raramente muda.
-    if (isAsaasEnabled() && new Date().getUTCMinutes() < 15) {
+    const clock = new Date();
+    if (isAsaasEnabled() && clock.getUTCMinutes() < 15) {
       try {
         await getAccountName();
         obs.asaas = "ok";
       } catch (e) {
         obs.asaas = e instanceof AsaasError && (e.status === 401 || e.status === 403) ? "invalid" : "unknown";
+      }
+      // Webhook deste deployment: some, desligado ou com a fila interrompida = nada chega do Asaas.
+      // Falha de leitura (rede, 5xx, chave recusada) = desconhecido: não abre nem fecha.
+      const site = process.env.CONVEX_SITE_URL?.trim();
+      if (site) {
+        try {
+          obs.asaasWebhook = evaluateAsaasWebhook(await listWebhooks(), asaasWebhookUrl(site));
+        } catch {
+          obs.asaasWebhook = "unknown";
+        }
+      }
+      // Verificação diária de renovação (só detecção), em ação própria: falha dela não derruba as sondas.
+      if (clock.getUTCHours() === RENEWAL_CHECK_HOUR_UTC) {
+        await ctx.scheduler.runAfter(0, internal.platformSentinel.internalRenewalCheck, {});
       }
     }
     await ctx.runMutation(internal.platformSentinel.internalApplyProbes, obs);
@@ -183,6 +221,9 @@ export const internalApplyProbes = internalMutation({
     whisperOk: v.optional(v.boolean()),
     libreOk: v.optional(v.boolean()),
     asaas: v.optional(verdictValidator),
+    asaasWebhook: v.optional(
+      v.union(v.literal("ok"), v.literal("missing"), v.literal("disabled"), v.literal("interrupted"), v.literal("unknown"))
+    ),
   },
   returns: v.null(),
   handler: async (ctx, a) => {
@@ -284,7 +325,223 @@ export const internalApplyProbes = internalMutation({
         recoveredDetail: "A chave do Asaas voltou a ser aceita.",
       });
     }
+    if (a.asaasWebhook && a.asaasWebhook !== "unknown") {
+      const why =
+        a.asaasWebhook === "missing"
+          ? "não existe webhook com a URL deste deployment (/webhooks/asaas)"
+          : a.asaasWebhook === "disabled"
+            ? "o webhook deste deployment está desligado"
+            : "a fila do webhook deste deployment está interrompida (o Asaas parou de enviar depois de falhas seguidas)";
+      await platformCondition(ctx, {
+        kind: "asaas_webhook_interrupted",
+        severity: "critical",
+        failing: a.asaasWebhook !== "ok",
+        title: "Webhook do Asaas parado: pagamentos não chegam ao app",
+        detail: `A verificação horária da configuração no Asaas mostra que ${why}.`,
+        howToFix:
+          a.asaasWebhook === "missing"
+            ? "Recrie o webhook: npx convex run --prod opsBilling:internalAsaasConfigureWebhook (dry run primeiro; para criar de verdade, dryRun false + email). Depois rode opsBilling:internalReconcileInvoices para as faturas do período."
+            : "No painel do Asaas › Integrações › Webhooks, abra o webhook do HNBCRM, ligue-o e reative a fila (os eventos parados são reenviados). Depois rode opsBilling:internalReconcileInvoices (dry run primeiro) e confira o internalBillingReport.",
+        fallback: "Enquanto isso, pagamentos, renovações e atrasos não mudam nada no app; nenhuma org é cortada por isso.",
+        recoveredDetail: "O webhook do Asaas deste deployment voltou a estar ligado e com a fila ativa.",
+      });
+    }
     return null;
+  },
+});
+
+// ── Renovação no Asaas (diária, só detecção) ────────────────────────────────
+//
+// Agendada pela sonda da hora `RENEWAL_CHECK_HOUR_UTC`. Dois casos abrem `asaas_renewal_missed`:
+// (1) org `active` com assinatura, sem `cancelAt`, com o ciclo vencido há mais de 48 h (silêncio do
+// Asaas); (2) cobrança CONFIRMED/RECEIVED no Asaas há mais de 48 h sem a fatura `paid` aqui, relida para
+// um conjunto limitado de assinaturas (as do caso 1 e as com fatura de assinatura aberta já vencida).
+// Só lê e grava `platformAlerts`: NUNCA escreve org, assinatura ou fatura. legacy/quiet ficam fora.
+
+/** Assinaturas vinculadas lidas por rodada (trava de leitura; hoje são dezenas). */
+const RENEWAL_SCAN_SUBSCRIPTIONS = 500;
+
+export const internalRenewalCandidates = internalQuery({
+  args: { now: v.number() },
+  returns: v.object({
+    missedOrgs: v.array(v.string()),
+    noDate: v.number(),
+    candidates: v.array(v.object({ organizationId: v.id("organizations"), subscriptionId: v.string() })),
+    notChecked: v.number(),
+  }),
+  handler: async (ctx, { now }) => {
+    const missed: Array<{ organizationId: Id<"organizations">; subscriptionId: string; name: string; end: number }> = [];
+    const open: Array<{ organizationId: Id<"organizations">; subscriptionId: string; due: number }> = [];
+    let noDate = 0;
+    // Range "qualquer string" no índice: só as assinaturas vinculadas (id ausente fica antes de "").
+    const subs = await ctx.db
+      .query("orgSubscriptions")
+      .withIndex("by_provider_subscription", (q) => q.gte("providerSubscriptionId", ""))
+      .take(RENEWAL_SCAN_SUBSCRIPTIONS);
+    for (const sub of subs) {
+      const subscriptionId = sub.providerSubscriptionId;
+      if (!subscriptionId) continue;
+      const org = await ctx.db.get(sub.organizationId);
+      if (!org || billingWatchExcluded(org.billing)) continue;
+      const verdict = renewalVerdict({
+        status: org.billing?.status,
+        linked: true,
+        cancelAt: sub.cancelAt,
+        currentPeriodEnd: sub.currentPeriodEnd,
+        now,
+      });
+      if (verdict === "no_date") noDate++;
+      if (verdict === "missed") {
+        missed.push({ organizationId: org._id, subscriptionId, name: maskDigitRuns(org.name), end: sub.currentPeriodEnd! });
+        continue;
+      }
+      // Fatura de assinatura aberta e já vencida nos últimos 45 dias (inclui past_due e teste que pagou
+      // por fatura): candidata a "paga no Asaas e não processada aqui".
+      const recent = await ctx.db
+        .query("billingInvoices")
+        .withIndex("by_organization_and_due_date", (q) =>
+          q.eq("organizationId", org._id).gte("dueDate", now - RENEWAL_LOOKBACK_MS).lt("dueDate", now)
+        )
+        .order("desc")
+        .take(12);
+      const openDue = recent.find((i) => i.kind === "subscription" && (i.status === "pending" || i.status === "overdue"));
+      if (openDue) open.push({ organizationId: org._id, subscriptionId, due: openDue.dueDate });
+    }
+    // Caso 1 primeiro (o mais antigo antes), depois as faturas abertas mais recentes: o teto corta o
+    // menos provável (teste vencido que nunca pagou fica no fim).
+    missed.sort((a, b) => a.end - b.end);
+    open.sort((a, b) => b.due - a.due);
+    const all = [...missed, ...open];
+    const candidates = all
+      .slice(0, RENEWAL_CHECK_MAX_SUBSCRIPTIONS)
+      .map((c) => ({ organizationId: c.organizationId, subscriptionId: c.subscriptionId }));
+    return {
+      missedOrgs: missed.map((m) => m.name),
+      noDate,
+      candidates,
+      notChecked: Math.max(0, all.length - candidates.length),
+    };
+  },
+});
+
+const renewalCheckResult = v.object({
+  skipped: v.boolean(),
+  missed: v.number(),
+  noDate: v.number(),
+  checked: v.number(),
+  unknown: v.number(),
+  notChecked: v.number(),
+  paidNotProcessed: v.number(),
+});
+
+export const internalRenewalCheck = internalAction({
+  args: {},
+  returns: renewalCheckResult,
+  handler: async (ctx) => {
+    const zero = { missed: 0, noDate: 0, checked: 0, unknown: 0, notChecked: 0, paidNotProcessed: 0 };
+    if (cronsDisabled() || !platformAlertsEnabled() || !isAsaasEnabled()) return { skipped: true, ...zero };
+    const now = Date.now();
+    const plan: {
+      missedOrgs: string[];
+      noDate: number;
+      candidates: Array<{ organizationId: Id<"organizations">; subscriptionId: string }>;
+      notChecked: number;
+    } = await ctx.runQuery(internal.platformSentinel.internalRenewalCandidates, { now });
+    const paid: Array<{ organizationId: Id<"organizations">; paymentIds: string[] }> = [];
+    let checked = 0;
+    let unknown = 0;
+    for (const c of plan.candidates) {
+      try {
+        const ids: string[] = [];
+        for (let page = 0; page < RENEWAL_CHECK_MAX_PAGES; page++) {
+          const r = await listSubscriptionPaymentsPage(c.subscriptionId, {
+            offset: page * RENEWAL_CHECK_PAGE_SIZE,
+            limit: RENEWAL_CHECK_PAGE_SIZE,
+          });
+          for (const p of r.payments) if (paidLongAgo(p, now)) ids.push(p.id);
+          if (!r.hasMore) break;
+        }
+        checked++;
+        if (ids.length > 0) paid.push({ organizationId: c.organizationId, paymentIds: ids });
+      } catch (e) {
+        // Assinatura apagada no Asaas (404): nada pago a comparar. Rede/5xx/chave: desconhecido.
+        if (e instanceof AsaasError && e.status === 404) checked++;
+        else unknown++;
+      }
+    }
+    const applied: { paidNotProcessed: number } = await ctx.runMutation(internal.platformSentinel.internalApplyRenewalCheck, {
+      missedOrgs: plan.missedOrgs,
+      noDate: plan.noDate,
+      checked,
+      unknown,
+      notChecked: plan.notChecked,
+      paid,
+    });
+    return {
+      skipped: false,
+      missed: plan.missedOrgs.length,
+      noDate: plan.noDate,
+      checked,
+      unknown,
+      notChecked: plan.notChecked,
+      paidNotProcessed: applied.paidNotProcessed,
+    };
+  },
+});
+
+export const internalApplyRenewalCheck = internalMutation({
+  args: {
+    missedOrgs: v.array(v.string()),
+    noDate: v.number(),
+    checked: v.number(),
+    unknown: v.number(),
+    notChecked: v.number(),
+    paid: v.array(v.object({ organizationId: v.id("organizations"), paymentIds: v.array(v.string()) })),
+  },
+  returns: v.object({ observed: v.boolean(), failing: v.boolean(), paidNotProcessed: v.number() }),
+  handler: async (ctx, a) => {
+    const paidOrgs: string[] = [];
+    let paidNotProcessed = 0;
+    for (const p of a.paid) {
+      const org = await ctx.db.get(p.organizationId);
+      // Releitura: a org pode ter virado legacy/quiet entre a query e aqui.
+      if (!org || billingWatchExcluded(org.billing)) continue;
+      for (const paymentId of p.paymentIds) {
+        const invoice = await ctx.db
+          .query("billingInvoices")
+          .withIndex("by_provider_payment_id", (q) => q.eq("providerPaymentId", paymentId))
+          .first();
+        if (invoice && (invoice.status === "paid" || invoice.status === "refunded")) continue;
+        paidNotProcessed++;
+        paidOrgs.push(maskDigitRuns(org.name));
+      }
+    }
+    const failing = a.missedOrgs.length > 0 || paidNotProcessed > 0;
+    // Sem problema visto, mas parte das releituras falhou: não dá para dizer "resolvido".
+    if (!failing && a.unknown > 0) return { observed: false, failing, paidNotProcessed };
+    await platformCondition(ctx, {
+      kind: "asaas_renewal_missed",
+      severity: "critical",
+      failing,
+      // Observação diária: um dia bom já fecha (o padrão de 2 levaria 48 h).
+      minOkStreak: 1,
+      title: "Renovação do Asaas não processada",
+      detail:
+        `${a.missedOrgs.length} org(s) ativa(s) com o ciclo vencido há mais de 48 h sem pagamento processado` +
+        `${a.missedOrgs.length ? ` (${summarizeNames(a.missedOrgs)})` : ""}; ` +
+        `${paidNotProcessed} pagamento(s) confirmado(s) no Asaas há mais de 48 h sem a fatura paga aqui` +
+        `${paidOrgs.length ? ` (${summarizeNames(paidOrgs)})` : ""}. ` +
+        `Sem fim de ciclo gravado (não julgadas): ${a.noDate}. Assinaturas relidas: ${a.checked}; ` +
+        `leitura falhou: ${a.unknown}; fora do teto desta rodada: ${a.notChecked}.`,
+      howToFix:
+        "1) Confira o webhook no painel do Asaas › Integrações › Webhooks (ligado, fila sem interrupção) e os eventos com falha em billingWebhookEvents. " +
+        "2) Rode npx convex run --prod opsBilling:internalReconcileInvoices (dry run primeiro): corrige só as faturas e lista em paidNotProcessed o que foi pago e não processado. " +
+        "3) Fatura que nem existe aqui: reenvie os eventos pelo painel do Asaas. O estado da org (renovar, tirar do atraso) é decisão sua pelas ops de billing; " +
+        "ciclo vencido sem cobrança nenhuma no Asaas: confira a assinatura no painel.",
+      fallback: "Nada foi mudado em nenhuma org: o alerta só detecta.",
+      recoveredDetail: "A verificação diária não encontrou mais renovação parada nem pagamento do Asaas sem processar.",
+    });
+    return { observed: true, failing, paidNotProcessed };
   },
 });
 
@@ -340,10 +597,11 @@ export const internalScanTick = internalMutation({
     stuckTranscriptions: v.number(),
     llmErrors: v.number(),
     asaasProblems: v.number(),
+    pastDueGraceExpired: v.number(),
     bridgeChannelsLost: v.number(),
   }),
   handler: async (ctx) => {
-    const zero = { stuckOutbound: 0, stuckTranscriptions: 0, llmErrors: 0, asaasProblems: 0, bridgeChannelsLost: 0 };
+    const zero = { stuckOutbound: 0, stuckTranscriptions: 0, llmErrors: 0, asaasProblems: 0, pastDueGraceExpired: 0, bridgeChannelsLost: 0 };
     if (cronsDisabled() || !platformAlertsEnabled()) return { skipped: true, ...zero };
     const now = Date.now();
     const orgs = new Map<Id<"organizations">, Doc<"organizations"> | null>();
@@ -446,6 +704,35 @@ export const internalScanTick = internalMutation({
       recoveredDetail: "Não há mais eventos do Asaas falhados ou presos.",
     });
 
+    // 3b) Atraso com a carência vencida (P1.1: só aviso + relatório; o corte é decisão manual).
+    // `past_due` sempre nasce com `paymentStatus:"overdue"` (setBillingStatus no PAYMENT_OVERDUE).
+    const overdueSubs = await ctx.db
+      .query("orgSubscriptions")
+      .withIndex("by_payment_status", (q) => q.eq("paymentStatus", "overdue"))
+      .take(500);
+    const graceOrgs: string[] = [];
+    for (const s of overdueSubs) {
+      let org = orgs.get(s.organizationId);
+      if (org === undefined) {
+        org = await ctx.db.get(s.organizationId);
+        orgs.set(s.organizationId, org);
+      }
+      if (!org || billingWatchExcluded(org.billing)) continue;
+      if (!pastDueGraceExpired(org.billing?.status, s.graceUntil, now)) continue;
+      graceOrgs.push(maskDigitRuns(org.name));
+    }
+    await platformCondition(ctx, {
+      kind: "asaas_past_due_grace_expired",
+      severity: "warning",
+      failing: graceOrgs.length > 0,
+      title: "Pagamento em atraso há mais de 7 dias",
+      detail: `${graceOrgs.length} org(s) em atraso com a carência de 7 dias vencida: ${summarizeNames(graceOrgs) || "-"}. Nada foi cortado: a conta segue funcionando.`,
+      howToFix:
+        "Veja graceExpired no npx convex run --prod opsBilling:internalBillingReport e fale com o cliente. Passar para modo leitura é decisão sua, caso a caso (opsBilling:internalSetOrgPlan com status read_only, dry run primeiro); nada é automático.",
+      throttleMs: 24 * HOUR,
+      recoveredDetail: "Nenhuma org está mais em atraso com a carência vencida.",
+    });
+
     // 4) Canais bridge armados que caíram (admins da org já foram avisados).
     const configs = await ctx.db.query("channelConfigs").take(500);
     const lostOrgs: string[] = [];
@@ -480,6 +767,7 @@ export const internalScanTick = internalMutation({
       stuckTranscriptions,
       llmErrors: platformErrors,
       asaasProblems,
+      pastDueGraceExpired: graceOrgs.length,
       bridgeChannelsLost: lostOrgs.length,
     };
   },

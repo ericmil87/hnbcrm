@@ -5,6 +5,9 @@
  * de cliente; as mensagens saem só com contagens e nomes de org.
  */
 
+import { isWebhookInterrupted, type AsaasWebhookConfig, type AsaasPaymentStatusRow } from "./asaasApi";
+import { dayToMs, isPaidStatus } from "./billingInvoices";
+
 // ── Envs e limiares ─────────────────────────────────────────────────────────
 
 /** Número positivo de uma env, ou o default (ausente, vazio, NaN, ≤ 0). */
@@ -158,4 +161,71 @@ export function summarizeNames(names: string[], max = 5): string {
 export function bridgeProbeRoundFailing(checked: number, probeErrors: number): boolean {
   const total = checked + probeErrors;
   return probeErrors >= 2 && total > 0 && probeErrors / total >= 0.8;
+}
+
+// ── Asaas: webhook e renovação (só detecção; nada aqui muda dado de cliente) ─
+
+export type AsaasWebhookVerdict = "ok" | "missing" | "disabled" | "interrupted";
+
+/**
+ * Estado do webhook DESTE deployment na lista do Asaas: nenhum com a URL = `missing`; algum ligado e não
+ * interrompido = `ok`; senão `interrupted` (fila parada) ou `disabled` (desligado no painel).
+ */
+export function evaluateAsaasWebhook(hooks: AsaasWebhookConfig[], url: string): AsaasWebhookVerdict {
+  const mine = hooks.filter((w) => w.url === url);
+  if (mine.length === 0) return "missing";
+  if (mine.some((w) => w.enabled !== false && !isWebhookInterrupted(w))) return "ok";
+  return mine.some((w) => isWebhookInterrupted(w)) ? "interrupted" : "disabled";
+}
+
+const HOUR_MS = 3_600_000;
+/** Hora UTC da verificação diária de renovação (09:00 em Brasília, depois da virada do dia no Asaas). */
+export const RENEWAL_CHECK_HOUR_UTC = 12;
+/** Ciclo vencido há mais que isso sem pagamento processado = renovação perdida (fim do ciclo é meia-noite UTC). */
+export const RENEWAL_MISSED_AFTER_MS = 48 * HOUR_MS;
+/** Pagamento confirmado no Asaas (dia do pagamento, meia-noite UTC) há mais que isso sem a fatura `paid` aqui. */
+export const PAID_NOT_PROCESSED_AFTER_MS = 48 * HOUR_MS;
+/** Só olha pagamentos e faturas abertas dos últimos 45 dias (histórico antigo já foi visto ou é anterior à integração). */
+export const RENEWAL_LOOKBACK_MS = 45 * 24 * HOUR_MS;
+/** Teto de assinaturas relidas no Asaas por rodada (o resto entra só na contagem de não verificadas). */
+export const RENEWAL_CHECK_MAX_SUBSCRIPTIONS = 20;
+/** Páginas de cobranças por assinatura e tamanho da página (teto de chamadas por rodada = 20 × 2). */
+export const RENEWAL_CHECK_MAX_PAGES = 2;
+export const RENEWAL_CHECK_PAGE_SIZE = 20;
+
+/** Org fora de toda vigia de cobrança: sem `billing`, `legacy` ou `quiet` (clientes VIP). */
+export function billingWatchExcluded(billing: { status?: string; quiet?: boolean } | undefined): boolean {
+  return !billing || billing.status === "legacy" || billing.quiet === true;
+}
+
+export type RenewalVerdict = "missed" | "ok" | "no_date" | "skip";
+
+/**
+ * Caso 1 (silêncio): org `active` com assinatura vinculada, sem cancelamento agendado, cujo fim de ciclo
+ * passou há mais de 48 h. `past_due` fica de fora de propósito: o PAYMENT_OVERDUE chegou (o Asaas falou)
+ * e o atraso tem alerta próprio (`asaas_past_due_grace_expired`); um pagamento dele que se perdeu é pego
+ * pelo caso 2 (fatura aberta relida). Sem `currentPeriodEnd` não dá para julgar (`no_date`).
+ */
+export function renewalVerdict(input: {
+  status: string | undefined;
+  linked: boolean;
+  cancelAt: number | undefined;
+  currentPeriodEnd: number | undefined;
+  now: number;
+}): RenewalVerdict {
+  if (input.status !== "active" || !input.linked || input.cancelAt !== undefined) return "skip";
+  if (input.currentPeriodEnd === undefined) return "no_date";
+  return input.currentPeriodEnd + RENEWAL_MISSED_AFTER_MS < input.now ? "missed" : "ok";
+}
+
+/**
+ * Caso 2: cobrança CONFIRMED/RECEIVED no Asaas, paga (dia mais cedo entre confirmação e pagamento) entre
+ * 45 dias e 48 h atrás. Quem chama confere se a fatura local está `paid`.
+ */
+export function paidLongAgo(p: AsaasPaymentStatusRow, now: number): boolean {
+  if (p.deleted || !isPaidStatus(p.status)) return false;
+  const days = [dayToMs(p.confirmedDate), dayToMs(p.paymentDate)].filter((d): d is number => d !== undefined);
+  if (days.length === 0) return false;
+  const paidDay = Math.min(...days);
+  return paidDay + PAID_NOT_PROCESSED_AFTER_MS < now && paidDay >= now - RENEWAL_LOOKBACK_MS;
 }
