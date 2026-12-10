@@ -297,6 +297,11 @@ export type SchedRunContext = {
    * envelope para a IA chamar `confirmCancel` na rodada seguinte (o resultado de `requestCancel` não volta no histórico).
    */
   pendingCancel?: { code: string; label: string; kind: "cancel" | "withdraw" };
+  /**
+   * Bloco 3: a confirmação de presença por resposta ao lembrete está ligada (`reminders.confirmByReply` efetivo). Só liga a regra de presença
+   * do guard/juiz (lastro = o carimbo `confirmed` em `upcoming`); envelope e prompt não mudam. Ausente = desligado.
+   */
+  presenceConfirm?: boolean;
 };
 
 const UPCOMING_STATUSES = ["pending_approval", "scheduled", "confirmed"] as const;
@@ -644,6 +649,7 @@ export async function schedContextCore(
     ...(nothingOnFile ? { noBookingOnFile: true } : {}),
     ...(groupAskedAt !== undefined ? { groupAskedAt } : {}),
     ...(pendingCancel ? { pendingCancel } : {}),
+    ...(access.settings.reminders.confirmByReply ? { presenceConfirm: true } : {}),
   };
 }
 
@@ -1279,5 +1285,6 @@ export const schedContextValidator = v.union(
     noBookingOnFile: v.optional(v.boolean()),
     groupAskedAt: v.optional(v.number()),
     pendingCancel: v.optional(v.object({ code: v.string(), label: v.string(), kind: v.union(v.literal("cancel"), v.literal("withdraw")) })),
+    presenceConfirm: v.optional(v.boolean()),
   })
 );

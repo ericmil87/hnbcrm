@@ -298,7 +298,9 @@ function assertActorOrigin(actor: SchedActor, origin: SchedOrigin): void {
           ? ["public"]
           : actor.via === "human_message"
             ? ["human_message"]
-            : ["waitlist", "import"];
+            : actor.via === "reminder_reply"
+              ? [] // a resposta ao lembrete só CONFIRMA presença; nunca marca
+              : ["waitlist", "import"];
   if (!allowed.includes(origin)) fail("Origem do agendamento incompatível com quem está marcando.");
 }
 

@@ -109,6 +109,11 @@ export type ResolvedSchedSettings = {
     hoursBefore: number | undefined;
     mentionService: boolean;
     template: string | undefined;
+    /**
+     * Bloco 3: o cliente confirma presença respondendo SIM ao lembrete. Já EFETIVO: `true` só com o lembrete ligado (`enabled`) e o campo
+     * gravado `true` (ausente = desligado). Só a operação liga (`opsSchedPresenceConfirm`).
+     */
+    confirmByReply: boolean;
   };
   /** Pendência "sem desfecho" (A4). */
   outcome: { graceMin: number; noticeHour: number };
@@ -181,6 +186,7 @@ export function resolveSchedSettings(
           : clampInt(rem.hoursBefore, REMINDER_HOURS_BEFORE_LIMITS.min, REMINDER_HOURS_BEFORE_LIMITS.max, REMINDER_HOURS_BEFORE_LIMITS.min),
       mentionService: rem?.mentionService ?? false,
       template: rem?.template,
+      confirmByReply: rem?.ack !== undefined && rem.enabled === true && rem.confirmByReply === true,
     },
     outcome: {
       graceMin: clampInt(doc?.outcome?.graceMin, OUTCOME_GRACE_MIN_LIMITS.min, OUTCOME_GRACE_MIN_LIMITS.max, DEFAULT_OUTCOME_GRACE_MIN),

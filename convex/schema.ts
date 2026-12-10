@@ -4963,6 +4963,9 @@ const applicationTables = {
       hoursBefore: v.optional(v.number()),        // N horas antes (2..12; valor maior vira 12); ausente = desligado
       mentionService: v.optional(v.boolean()),    // ausente = false (privacidade)
       template: v.optional(v.string()),
+      // Bloco 3: o cliente confirma presença respondendo SIM ao lembrete. Ausente = DESLIGADO; só vale com o lembrete ligado.
+      // Fora do `updateSettings` público: só a operação liga (`opsSchedPresenceConfirm`).
+      confirmByReply: v.optional(v.boolean()),
     })),
     templateKey: v.optional(v.string()),          // modelo aplicado no onboarding do módulo
     outcome: v.optional(v.object({                // pendência "sem desfecho" (A4)

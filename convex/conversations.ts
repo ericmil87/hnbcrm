@@ -75,6 +75,7 @@ import { attributionFromReferral } from "./lib/leadAttribution";
 import { getModules } from "./lib/orgModules";
 import { applyBridgeEdit, applyBridgeRevoke } from "./lib/bridgeMessageMutations";
 import { maybeScheduleConfirmationInterpretation } from "./lib/schedInterpretOps";
+import { maybeSchedulePresenceConfirm } from "./lib/schedReminderOps";
 import {
   groupChatFromConversation,
   groupParticipantsCountOf,
@@ -2884,10 +2885,22 @@ export const internalReceiveMessage = internalMutation({
       await ctx.scheduler.runAfter(0, internal.vision.autoDescribe, { messageId });
     }
 
+    // Agenda (bloco 3): "SIM" ao lembrete com a pergunta canônica confirma presença sem a IA. Custo zero
+    // fora da lista branca; quando confirma, esta mensagem NÃO vai ao Atendente (a função agendada a
+    // devolve a ele se, relida, a confirmação não acontecer). Nunca lança.
+    const presenceDeferred = await maybeSchedulePresenceConfirm(ctx, {
+      organizationId: args.organizationId,
+      messageId,
+      content: args.content,
+      contentType: args.contentType,
+      enqueueAi: !args.skipAiEnqueue,
+      now,
+    });
+
     // Atendente IA: ENFILEIRA (aiReplyQueue) — nunca inferência direta daqui.
     // O enqueue re-checa elegibilidade (org opt-in, agente, pausa, opt-out…)
     // e é um no-op barato quando a IA está desligada.
-    if (!args.skipAiEnqueue) {
+    if (!args.skipAiEnqueue && !presenceDeferred) {
       await ctx.scheduler.runAfter(0, internal.attendant.internalEnqueueFromInbound, {
         messageId,
       });

@@ -23,7 +23,8 @@ import type { ActorClass } from "./schedStatus";
 export type SchedActor =
   | { type: "human"; member: Doc<"teamMembers">; via?: "app" | "copilot" | "telegram" | "rest" | "mcp" }
   | { type: "ai"; member: Doc<"teamMembers">; conversationId: Id<"conversations"> }
-  | { type: "system"; via: "human_message" | "public_link" | "job" };
+  // `reminder_reply` (bloco 3): o PRÓPRIO cliente confirmou presença respondendo SIM ao lembrete (só `setAppointmentStatusCore` → `confirmed`).
+  | { type: "system"; via: "human_message" | "public_link" | "job" | "reminder_reply" };
 
 /** Classe do ator para a máquina de estados (`schedStatus`). */
 export function actorClassOf(actor: SchedActor): ActorClass {
