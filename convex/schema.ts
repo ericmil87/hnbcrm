@@ -197,6 +197,9 @@ export const orgBillingValidator = v.object({
   // Avisos de fim de teste já enviados, em dias restantes (7, 3, 1): carimbo idempotente do
   // cron `internalBillingTick` (cada limiar sai no máximo 1 vez).
   trialNotices: v.optional(v.array(v.number())),
+  // Cartão recorrente: campo legado, sem escritor desde 08/12 (cobrança imediata). Documentos antigos
+  // podem tê-lo: o teste vale até `max(trialEndsAt, cardGraceUntil)`; não voltar a gravar.
+  cardGraceUntil: v.optional(v.number()),
   updatedAt: v.number(),
 });
 
@@ -3451,12 +3454,38 @@ const applicationTables = {
         at: v.number(),
       })
     ),
+    // Cartão recorrente (PR 2, checkout hospedado do Asaas). `paymentMethod` ausente = fatura; gravado
+    // no vínculo a partir da RELEITURA da assinatura. `pendingCheckout` existe só entre criar o checkout
+    // e vincular/expirar (a URL nunca é gravada); `pendingCheckoutId` espelha o id para o índice.
+    // `cardIssue`: cobrança recusada (só o webhook escreve). Bandeira e final só para exibir.
+    paymentMethod: v.optional(v.union(v.literal("card"), v.literal("invoice"))),
+    pendingCheckout: v.optional(
+      v.object({
+        checkoutId: v.string(),
+        kind: v.literal("new"),
+        plan: v.union(v.literal("essencial"), v.literal("profissional"), v.literal("escala"), v.literal("empresa")),
+        cycle: v.union(v.literal("monthly"), v.literal("yearly")),
+        groupsAddon: v.boolean(),
+        monthlyCents: v.number(),
+        valueCents: v.number(),
+        nextDueDate: v.string(),
+        nonce: v.string(),
+        createdAt: v.number(),
+        expiresAt: v.number(),
+        lastConfirmAt: v.optional(v.number()),
+      })
+    ),
+    pendingCheckoutId: v.optional(v.string()),
+    cardIssue: v.optional(v.object({ paymentId: v.string(), at: v.number() })),
+    cardBrand: v.optional(v.string()),
+    cardLast4: v.optional(v.string()),
     createdAt: v.number(),
     updatedAt: v.number(),
   })
     .index("by_organization", ["organizationId"])
     .index("by_provider_subscription", ["providerSubscriptionId"])
-    .index("by_payment_status", ["paymentStatus"]),
+    .index("by_payment_status", ["paymentStatus"])
+    .index("by_pending_checkout_id", ["pendingCheckoutId"]),
 
   // Cobrança (Asaas): uma linha por fatura, manual ou do gateway. Valores em centavos inteiros;
   // `dueDate` em ms (meia-noite UTC do dia de vencimento). Sem PII: o link da fatura é do Asaas.
@@ -3514,9 +3543,13 @@ const applicationTables = {
     status: v.union(v.literal("pending"), v.literal("processed"), v.literal("ignored"), v.literal("failed")),
     attempts: v.number(),
     error: v.optional(v.string()),
+    // Cartão recorrente (PR 2): `checkout.id` dos eventos CHECKOUT_* ou `checkoutSession` do pagamento/
+    // assinatura. Só chave de busca: o vínculo sempre relê a assinatura na API.
+    providerCheckoutId: v.optional(v.string()),
   })
     .index("by_event_id", ["eventId"])
-    .index("by_status_and_received_at", ["status", "receivedAt"]),
+    .index("by_status_and_received_at", ["status", "receivedAt"])
+    .index("by_provider_checkout", ["providerCheckoutId"]),
 
   // 7b: aceite dos Termos de Uso. APPEND-ONLY (só insert, nenhuma função atualiza ou apaga):
   // é a prova do consentimento. `organizationId` só quando o aceite aconteceu ao criar a org.

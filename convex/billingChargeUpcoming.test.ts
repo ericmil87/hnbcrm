@@ -111,6 +111,15 @@ describe("janela", () => {
     expect(n.coalesceKey).toBe(`plan_charge_upcoming:${s.organizationId}:${NOW + 3 * DAY}`);
   });
 
+  test("assinatura de cartão recorrente: aviso diz cartão (forma gravada na assinatura)", async () => {
+    const s = await seed({ sub: { paymentMethod: "card" } });
+    await tick();
+    const [n] = await noticesOf(s.organizationId);
+    expect(n.data).toMatchObject({ paymentMethod: "card" });
+    expect(n.body).toContain("no cartão cadastrado");
+    expect(n.body).not.toMatch(/fatura/i);
+  });
+
   test("vencimento em meia-noite UTC aparece no mesmo dia (sem recuar um dia pelo fuso de Brasilia)", async () => {
     const s = await seed({ sub: { currentPeriodEnd: Date.UTC(2026, 11, 14) } });
     vi.setSystemTime(Date.parse("2026-12-11T12:00:00Z")); // D-3 em dias corridos

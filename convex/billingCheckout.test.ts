@@ -205,10 +205,12 @@ describe("o que é criado e gravado", () => {
     expect(notif.body).toMatchObject({ emailEnabledForCustomer: true, smsEnabledForCustomer: false, phoneCallEnabledForCustomer: false });
   });
 
-  test("durante o teste válido o 1º vencimento é o fim do teste; teste vencido = hoje", async () => {
+  test("cobrança imediata (decisão de 08/12): no teste válido o 1º vencimento também é HOJE; teste vencido = hoje", async () => {
     const trial = await seed({ plan: "profissional", status: "trial", trialEndsAt: NOW + 12 * DAY, updatedAt: 1 });
     await checkout(trial);
-    expect(subscriptionBody().nextDueDate).toBe("2026-11-22");
+    expect(subscriptionBody().nextDueDate).toBe("2026-11-10");
+    // A fatura pendente não ativa nada: o teste segue valendo até o pagamento confirmar.
+    expect((await orgOf(trial.organizationId))?.billing).toMatchObject({ status: "trial", trialEndsAt: NOW + 12 * DAY });
     stubAsaas();
     const expired = await seed({ plan: "profissional", status: "trial", trialEndsAt: NOW - DAY, updatedAt: 1 });
     await checkout(expired);

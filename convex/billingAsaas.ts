@@ -17,6 +17,7 @@ import { cancelOpenInvoicesForSubscription, dayToMs, invoiceStatusOf, isPaidStat
 import {
   AsaasError,
   cancelSubscription,
+  configureCustomerNotifications,
   getPayment,
   listSubscriptionPayments,
   refundPayment,
@@ -27,7 +28,7 @@ import {
   type AsaasSubscription,
 } from "./lib/asaasApi";
 import { repriceAfterLockExpiry } from "./lib/lockExpiry";
-import { resolveEntitlements } from "./lib/entitlements";
+import { resolveEntitlements, trialEndOf } from "./lib/entitlements";
 import { pauseCampaignsForReadOnly, rearmScheduledMessagesForOrg } from "./billingCron";
 import { notifyBillingAdmins } from "./lib/billingNotify";
 import { formatBrl } from "./lib/aiSpend";
@@ -35,9 +36,34 @@ import { PLANS } from "./lib/plans";
 import { lockAfterPlanChange } from "./lib/planChange";
 import { firstPaidInvoice, paidSubscriptionCount } from "./lib/refund";
 import { formatDueDay, nextPaidPeriod, periodEndAfter } from "./lib/billingPeriod";
+import {
+  CHECKOUT_ORPHAN,
+  CONFIRM_THROTTLE_MS,
+  RECONCILE_DELAYS_MS,
+  checkoutAbandoned,
+  matchSubscription,
+  nextReconcileDelay,
+  parseCheckoutExternalReference,
+} from "./lib/checkoutLink";
+import { linkCheckoutSubscription, type LinkOutcome } from "./lib/cardCheckout";
 
 const planKeyValidator = v.union(v.literal("essencial"), v.literal("profissional"), v.literal("escala"), v.literal("empresa"));
 const CHECKOUT_COOLDOWN_MS = 60_000;
+
+const pendingCheckoutValidator = v.object({
+  checkoutId: v.string(),
+  kind: v.literal("new"),
+  plan: planKeyValidator,
+  cycle: v.union(v.literal("monthly"), v.literal("yearly")),
+  groupsAddon: v.boolean(),
+  monthlyCents: v.number(),
+  valueCents: v.number(),
+  nextDueDate: v.string(),
+  nonce: v.string(),
+  createdAt: v.number(),
+  expiresAt: v.number(),
+  lastConfirmAt: v.optional(v.number()),
+});
 
 export const paymentLiteValidator = v.object({
   id: v.string(),
@@ -74,6 +100,9 @@ export const internalCheckoutContext = internalQuery({
       })
     ),
     providerSubscriptionId: v.union(v.string(), v.null()),
+    /** Cartão recorrente: checkout ainda aberto (substituído/cancelado por um novo checkout). */
+    pendingCheckoutId: v.union(v.string(), v.null()),
+    pendingCheckout: v.union(v.null(), pendingCheckoutValidator),
   }),
   handler: async (ctx, args) => {
     await requirePermission(ctx, args.organizationId, "settings", "manage");
@@ -94,6 +123,8 @@ export const internalCheckoutContext = internalQuery({
       priceLock: org.billing?.priceLock ? { ...org.billing.priceLock } : null,
       // Cancelada por nós (cancelAt/reembolso): já não existe no Asaas, não é "assinatura anterior".
       providerSubscriptionId: sub?.cancelAt !== undefined ? null : (sub?.providerSubscriptionId ?? null),
+      pendingCheckoutId: sub?.pendingCheckoutId ?? null,
+      pendingCheckout: sub?.pendingCheckout ? { ...sub.pendingCheckout } : null,
     };
   },
 });
@@ -118,6 +149,8 @@ export const internalCheckoutContextOps = internalQuery({
       })
     ),
     providerSubscriptionId: v.union(v.string(), v.null()),
+    pendingCheckoutId: v.union(v.string(), v.null()),
+    pendingCheckout: v.union(v.null(), pendingCheckoutValidator),
   }),
   handler: async (ctx, args) => {
     const org = await ctx.db.get(args.organizationId);
@@ -136,6 +169,8 @@ export const internalCheckoutContextOps = internalQuery({
       priceLock: org.billing?.priceLock ? { ...org.billing.priceLock } : null,
       // Cancelada por nós (cancelAt/reembolso): já não existe no Asaas, não é "assinatura anterior".
       providerSubscriptionId: sub?.cancelAt !== undefined ? null : (sub?.providerSubscriptionId ?? null),
+      pendingCheckoutId: sub?.pendingCheckoutId ?? null,
+      pendingCheckout: sub?.pendingCheckout ? { ...sub.pendingCheckout } : null,
     };
   },
 });
@@ -191,6 +226,8 @@ export const internalSaveCheckout = internalMutation({
   handler: async (ctx, args) => {
     const now = Date.now();
     const member = args.viaOps ? null : await requirePermission(ctx, args.organizationId, "settings", "manage");
+    // Carência legada do cartão (campo sem escritor desde 08/12): assinar por fatura a encerra.
+    const graceClear = withoutCardGrace((await ctx.db.get(args.organizationId))?.billing);
     await applySubscriptionChange(ctx, {
       organizationId: args.organizationId,
       patch: {
@@ -214,7 +251,14 @@ export const internalSaveCheckout = internalMutation({
           chargeCents: undefined,
           currentPeriodStart: undefined,
           currentPeriodEnd: undefined,
+          // Fatura: checkout de cartão pendente e dados do cartão saem (ausente = fatura).
+          paymentMethod: undefined,
+          pendingCheckout: undefined,
+          pendingCheckoutId: undefined,
+          cardBrand: undefined,
+          cardLast4: undefined,
         },
+        ...(graceClear ? { billing: graceClear } : {}),
       },
       // `checkout` só escreve campos de cobrança; a ops de venda manual usa a mesma variante.
       source: "checkout",
@@ -229,6 +273,429 @@ export const internalSaveCheckout = internalMutation({
       await upsertInvoiceFromPayment(ctx, { organizationId: args.organizationId, payment: args.firstPayment, now });
     }
     return null;
+  },
+});
+
+/** `billing` sem `cardGraceUntil` (para a exceção `isCardGraceClear` da porta), ou null se não há carência. */
+function withoutCardGrace(billing: Doc<"organizations">["billing"] | undefined): OrgBillingInput | null {
+  if (!billing || billing.cardGraceUntil === undefined) return null;
+  const { updatedAt: _u, cardGraceUntil: _g, ...rest } = billing;
+  void _u;
+  void _g;
+  return rest;
+}
+
+// ── Cartão recorrente (PR 2): checkout hospedado, vínculo, conciliação ─────
+
+
+/**
+ * Grava o checkout de cartão ANTES de o link ir ao cliente (D14): `pendingCheckout` + o espelho
+ * indexado `pendingCheckoutId` e os dados de cobrança informados. Nada de assinatura, status ou plano.
+ * Agenda o 1º passo da conciliação (5 min).
+ */
+export const internalSaveCardCheckout = internalMutation({
+  args: {
+    organizationId: v.id("organizations"),
+    checkout: v.object({
+      checkoutId: v.string(),
+      plan: planKeyValidator,
+      cycle: v.union(v.literal("monthly"), v.literal("yearly")),
+      groupsAddon: v.boolean(),
+      monthlyCents: v.number(),
+      valueCents: v.number(),
+      nextDueDate: v.string(),
+      nonce: v.string(),
+      expiresAt: v.number(),
+    }),
+    billingName: v.string(),
+    billingDocument: v.string(),
+    billingEmail: v.string(),
+    extraChannels: v.number(),
+  },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const member = await requirePermission(ctx, args.organizationId, "settings", "manage");
+    const now = Date.now();
+    await applySubscriptionChange(ctx, {
+      organizationId: args.organizationId,
+      patch: {
+        subscription: {
+          billingProvider: "asaas",
+          billingName: args.billingName,
+          billingDocument: args.billingDocument,
+          billingEmail: args.billingEmail,
+          pendingCheckout: { ...args.checkout, kind: "new", createdAt: now },
+          pendingCheckoutId: args.checkout.checkoutId,
+          checkoutStartedAt: undefined,
+        },
+      },
+      source: "checkout",
+      reason: "Checkout de cartão criado (aguardando o pagamento na página do Asaas)",
+      actor: member._id,
+    });
+    await ctx.scheduler.runAfter(RECONCILE_DELAYS_MS[0], internal.billingAsaas.internalReconcileCheckout, {
+      organizationId: args.organizationId,
+      checkoutId: args.checkout.checkoutId,
+      step: 0,
+    });
+    return null;
+  },
+});
+
+/** Checkout PENDENTE com este id (índice `by_pending_checkout_id`), ou null. Sem PII. */
+export const internalCheckoutLinkContext = internalQuery({
+  args: { checkoutId: v.string() },
+  returns: v.union(v.null(), v.object({ organizationId: v.id("organizations"), pending: pendingCheckoutValidator })),
+  handler: async (ctx, args) => {
+    const sub = await ctx.db
+      .query("orgSubscriptions")
+      .withIndex("by_pending_checkout_id", (q) => q.eq("pendingCheckoutId", args.checkoutId))
+      .first();
+    if (!sub?.pendingCheckout || sub.pendingCheckout.checkoutId !== args.checkoutId) return null;
+    return { organizationId: sub.organizationId, pending: { ...sub.pendingCheckout } };
+  },
+});
+
+const linkCandidateValidator = v.object({
+  id: v.string(),
+  customer: v.optional(v.union(v.string(), v.null())),
+  value: v.optional(v.number()),
+  cycle: v.optional(v.string()),
+  billingType: v.optional(v.string()),
+  checkoutSession: v.optional(v.union(v.string(), v.null())),
+  externalReference: v.optional(v.union(v.string(), v.null())),
+  status: v.optional(v.string()),
+  deleted: v.optional(v.boolean()),
+  dateCreated: v.optional(v.string()),
+  cardBrand: v.optional(v.string()),
+  cardLast4: v.optional(v.string()),
+});
+
+/**
+ * Vínculo checkout -> assinatura (idempotente; ator sistema, `source:"webhook"`). Desde 08/12 a cobrança é
+ * imediata: o vínculo NÃO grava `billing.cardGraceUntil` (campo legado, sem escritor desde 08/12).
+ * Confere de novo, na transação, com `matchSubscription` (checkout, cartão, ciclo, valor em centavos,
+ * viva, sem dono em outra org). Divergente = audit high e nada muda.
+ * Vinculou: assinatura, cliente criado pelo Asaas, `paymentMethod:"card"` (da releitura), plano
+ * pendente; a fatura anterior nunca paga sai; eventos que esperavam o vínculo voltam à fila. O teste
+ * só termina no 1º pagamento confirmado (webhook).
+ */
+export const internalLinkCheckoutSubscription = internalMutation({
+  args: {
+    organizationId: v.id("organizations"),
+    checkoutId: v.string(),
+    subscription: linkCandidateValidator,
+    triggerEventDocId: v.optional(v.id("billingWebhookEvents")),
+  },
+  returns: v.object({ outcome: v.union(v.literal("linked"), v.literal("already"), v.literal("stale"), v.literal("mismatch")) }),
+  handler: async (ctx, args) => {
+    const now = Date.now();
+    const sub = await ctx.db
+      .query("orgSubscriptions")
+      .withIndex("by_organization", (q) => q.eq("organizationId", args.organizationId))
+      .first();
+    if (sub?.providerSubscriptionId === args.subscription.id && sub.paymentMethod === "card") return { outcome: "already" as const };
+    const pending = sub?.pendingCheckout;
+    if (!sub || !pending || pending.checkoutId !== args.checkoutId) return { outcome: "stale" as const };
+    const owner = await ctx.db
+      .query("orgSubscriptions")
+      .withIndex("by_provider_subscription", (q) => q.eq("providerSubscriptionId", args.subscription.id))
+      .first();
+    const verdict = matchSubscription(pending, args.subscription, {
+      organizationId: args.organizationId,
+      ownerOrgId: owner ? owner.organizationId : null,
+    });
+    if (!verdict.ok) {
+      await auditWebhook(ctx, args.organizationId, "CHECKOUT_LINK", `assinatura do checkout não vinculada (${verdict.reason})`, "high", now);
+      return { outcome: "mismatch" as const };
+    }
+    const org = await ctx.db.get(args.organizationId);
+    if (!org) return { outcome: "stale" as const };
+    const previous = sub.providerSubscriptionId && sub.providerSubscriptionId !== args.subscription.id ? sub.providerSubscriptionId : undefined;
+    await applySubscriptionChange(ctx, {
+      organizationId: args.organizationId,
+      patch: {
+        subscription: {
+          billingProvider: "asaas",
+          providerSubscriptionId: args.subscription.id,
+          ...(args.subscription.customer ? { providerCustomerId: args.subscription.customer } : {}),
+          paymentMethod: "card",
+          billingCycle: pending.cycle,
+          pendingPlanChange: { plan: pending.plan, at: now },
+          basePriceCents: pending.monthlyCents,
+          chargeCents: pending.valueCents,
+          addons: { groupsAddon: pending.groupsAddon, extraChannels: sub.addons?.extraChannels ?? org.billing?.extraChannels ?? 0 },
+          paymentStatus: "pending",
+          pendingCheckout: undefined,
+          pendingCheckoutId: undefined,
+          cardBrand: args.subscription.cardBrand,
+          cardLast4: args.subscription.cardLast4,
+          cardIssue: undefined,
+          cancelAt: undefined,
+          scheduledChange: undefined,
+          pendingUpgrade: undefined,
+          currentPeriodStart: undefined,
+          currentPeriodEnd: undefined,
+          ...(previous ? { lastProviderSubscriptionId: previous } : {}),
+        },
+      },
+      source: "webhook",
+      reason: "Cartão cadastrado pelo checkout do Asaas (1ª cobrança hoje)",
+      severity: "high",
+    });
+    // Assinatura anterior por fatura, nunca paga (o checkout recusou se estivesse paga): sai. Paga depois
+    // da criação do checkout = duplicada, estornada pelo mesmo action do upgrade.
+    if (previous) {
+      await cancelOpenInvoicesForSubscription(ctx, args.organizationId, previous, now);
+      await ctx.scheduler.runAfter(0, internal.billingAsaas.internalCancelReplacedSubscription, {
+        organizationId: args.organizationId,
+        subscriptionId: previous,
+        refundPaidSince: pending.createdAt,
+        attempt: 0,
+      });
+    }
+    // Eventos que esperavam o vínculo (em retry ou esgotados) voltam à fila; o MESMO apply decide.
+    const waiting = await ctx.db
+      .query("billingWebhookEvents")
+      .withIndex("by_provider_checkout", (q) => q.eq("providerCheckoutId", args.checkoutId))
+      .take(50);
+    for (const e of waiting) {
+      if (e._id === args.triggerEventDocId) continue;
+      if (e.status === "failed" || (e.status === "pending" && e.attempts > 0)) {
+        await ctx.db.patch(e._id, { status: "pending", attempts: 0, error: undefined, processedAt: undefined });
+        await ctx.scheduler.runAfter(0, internal.billingAsaas.internalProcessEvent, { eventDocId: e._id });
+      }
+    }
+    await ctx.scheduler.runAfter(0, internal.billingAsaas.internalAfterCardLink, {
+      organizationId: args.organizationId,
+      subscriptionId: args.subscription.id,
+      ...(args.subscription.customer ? { customerId: args.subscription.customer } : {}),
+      quiet: org.billing?.quiet === true,
+    });
+    return { outcome: "linked" as const };
+  },
+});
+
+/** Vários candidatos para o mesmo checkout: não vincula, audit high. */
+export const internalRecordCheckoutAmbiguous = internalMutation({
+  args: { organizationId: v.id("organizations"), checkoutId: v.string(), count: v.number() },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    await auditWebhook(ctx, args.organizationId, "CHECKOUT_LINK", `checkout com ${args.count} assinaturas candidatas: não vinculado`, "high", Date.now());
+    return null;
+  },
+});
+
+/**
+ * Depois do vínculo: (1) notificações do cliente que o Asaas criou (só e-mail; `quiet` desliga tudo) e
+ * (2) cada cobrança já gerada entra pelo MESMO caminho do webhook como evento sintético
+ * (`reconcile:<pagamento>:<tipo>`, dedupe por id): o real e o sintético nunca ativam duas vezes.
+ */
+export const internalAfterCardLink = internalAction({
+  args: { organizationId: v.id("organizations"), subscriptionId: v.string(), customerId: v.optional(v.string()), quiet: v.boolean() },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    if (!isAsaasEnabled()) return null;
+    if (args.customerId) {
+      try {
+        await configureCustomerNotifications(args.customerId, { quiet: args.quiet });
+      } catch {
+        // cortesia: não bloqueia
+      }
+    }
+    let payments: AsaasPayment[] = [];
+    try {
+      payments = await listSubscriptionPayments(args.subscriptionId);
+    } catch {
+      return null; // o webhook real e a varredura cobrem
+    }
+    for (const p of payments) {
+      const paid = isPaidStatus(p.status);
+      await ctx.runMutation(internal.billingAsaas.internalIngestEvent, {
+        eventId: `reconcile:${p.id}:${paid ? "CONFIRMED" : "CREATED"}`,
+        event: paid ? "PAYMENT_CONFIRMED" : "PAYMENT_CREATED",
+        paymentId: p.id,
+        subscriptionId: args.subscriptionId,
+      });
+    }
+    return null;
+  },
+});
+
+/** Limpa o checkout pendente (expirou, abandonado). Só se ainda é o mesmo checkout. */
+export const internalClosePendingCheckout = internalMutation({
+  args: {
+    organizationId: v.id("organizations"),
+    checkoutId: v.string(),
+    reason: v.union(v.literal("expired"), v.literal("abandoned"), v.literal("orphan")),
+    eventDocId: v.optional(v.id("billingWebhookEvents")),
+  },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const now = Date.now();
+    const sub = await ctx.db
+      .query("orgSubscriptions")
+      .withIndex("by_organization", (q) => q.eq("organizationId", args.organizationId))
+      .first();
+    if (sub?.pendingCheckout?.checkoutId === args.checkoutId) {
+      await applySubscriptionChange(ctx, {
+        organizationId: args.organizationId,
+        patch: { subscription: { pendingCheckout: undefined, pendingCheckoutId: undefined } },
+        source: args.eventDocId ? "webhook" : "cron",
+        reason:
+          args.reason === "expired"
+            ? "Checkout de cartão expirou sem pagamento"
+            : args.reason === "orphan"
+              ? "Checkout de cartão vencido com assinatura divergente"
+              : "Checkout de cartão abandonado (sem assinatura)",
+        audit: "none",
+      });
+      // Divergente/ambíguo: um audit high só, no momento em que o pendente sai (o evento órfão segue no relatório).
+      if (args.reason === "orphan") {
+        await auditWebhook(ctx, args.organizationId, "CHECKOUT_LINK", "checkout vencido com assinatura divergente: pendente limpo, revisar à mão", "high", now);
+      }
+    }
+    if (args.eventDocId) {
+      const ev = await ctx.db.get(args.eventDocId);
+      if (ev && ev.status === "pending") {
+        await ctx.db.patch(ev._id, { status: "processed", processedAt: now, organizationId: args.organizationId });
+      }
+    }
+    return null;
+  },
+});
+
+/** Encerra um evento ainda pendente (caminho do cartão, que decide na action). */
+export const internalFinishEvent = internalMutation({
+  args: {
+    eventDocId: v.id("billingWebhookEvents"),
+    status: v.union(v.literal("processed"), v.literal("ignored"), v.literal("failed")),
+    error: v.optional(v.string()),
+    organizationId: v.optional(v.id("organizations")),
+  },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const ev = await ctx.db.get(args.eventDocId);
+    if (!ev || ev.status !== "pending") return null;
+    await ctx.db.patch(ev._id, {
+      status: args.status,
+      processedAt: Date.now(),
+      ...(args.error ? { error: args.error.slice(0, 200) } : {}),
+      ...(args.organizationId ? { organizationId: args.organizationId } : {}),
+    });
+    return null;
+  },
+});
+
+/**
+ * Conciliação (D13): roda 5 min / 30 min / 2 h / 24 h depois de criar o checkout e na varredura diária.
+ * Token anti-zumbi = o id do checkout (outro checkout pendente ou nenhum = para). Achou: vincula.
+ * Não achou e o checkout venceu há mais de 1 h: limpa o pendente. Falha de API: só segue a cadeia.
+ */
+export const internalReconcileCheckout = internalAction({
+  args: { organizationId: v.id("organizations"), checkoutId: v.string(), step: v.number() },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    if (!isAsaasEnabled()) return null;
+    const link = await ctx.runQuery(internal.billingAsaas.internalCheckoutLinkContext, { checkoutId: args.checkoutId });
+    if (!link || link.organizationId !== args.organizationId) return null;
+    let outcome: LinkOutcome | "error";
+    try {
+      outcome = await linkCheckoutSubscription(ctx, { organizationId: args.organizationId, pending: link.pending, subscriptionId: null });
+    } catch {
+      outcome = "error";
+    }
+    if (outcome === "linked" || outcome === "already" || outcome === "stale") return null;
+    const now = Date.now();
+    if ((outcome === "not_found" || outcome === "mismatch" || outcome === "ambiguous") && checkoutAbandoned(link.pending, now)) {
+      await ctx.runMutation(internal.billingAsaas.internalClosePendingCheckout, {
+        organizationId: args.organizationId,
+        checkoutId: args.checkoutId,
+        reason: outcome === "not_found" ? "abandoned" : "orphan",
+      });
+      return null;
+    }
+    const delay = nextReconcileDelay(link.pending.createdAt, args.step + 1, now);
+    if (delay !== null) {
+      await ctx.scheduler.runAfter(delay, internal.billingAsaas.internalReconcileCheckout, {
+        organizationId: args.organizationId,
+        checkoutId: args.checkoutId,
+        step: args.step + 1,
+      });
+    }
+    return null;
+  },
+});
+
+/**
+ * Retorno `?checkout=ok` (`billing.confirmCheckout`): `settings:view`; carimba a tentativa (no máximo
+ * 1 a cada 15 s por org) e devolve o checkout pendente para a action conciliar uma vez.
+ */
+export const internalConfirmCheckoutBegin = internalMutation({
+  args: { organizationId: v.id("organizations") },
+  returns: v.object({
+    state: v.union(v.literal("linked"), v.literal("pending"), v.literal("none")),
+    pending: v.union(v.null(), pendingCheckoutValidator),
+  }),
+  handler: async (ctx, args) => {
+    await requirePermission(ctx, args.organizationId, "settings", "view");
+    const now = Date.now();
+    const sub = await ctx.db
+      .query("orgSubscriptions")
+      .withIndex("by_organization", (q) => q.eq("organizationId", args.organizationId))
+      .first();
+    const p = sub?.pendingCheckout;
+    if (!p) {
+      const linked = sub?.paymentMethod === "card" && sub.providerSubscriptionId !== undefined;
+      return { state: linked ? ("linked" as const) : ("none" as const), pending: null };
+    }
+    if (p.lastConfirmAt !== undefined && now - p.lastConfirmAt < CONFIRM_THROTTLE_MS) return { state: "pending" as const, pending: null };
+    await applySubscriptionChange(ctx, {
+      organizationId: args.organizationId,
+      patch: { subscription: { pendingCheckout: { ...p, lastConfirmAt: now } } },
+      source: "checkout",
+      reason: "Confirmação do retorno do checkout",
+      audit: "none",
+    });
+    return { state: "pending" as const, pending: { ...p } };
+  },
+});
+
+/** Estado do vínculo para o retorno do checkout (sem PII nem ids). */
+export const internalCheckoutState = internalQuery({
+  args: { organizationId: v.id("organizations") },
+  returns: v.union(v.literal("linked"), v.literal("pending"), v.literal("none")),
+  handler: async (ctx, args) => {
+    const sub = await ctx.db
+      .query("orgSubscriptions")
+      .withIndex("by_organization", (q) => q.eq("organizationId", args.organizationId))
+      .first();
+    if (sub?.pendingCheckout) return "pending" as const;
+    return sub?.paymentMethod === "card" && sub.providerSubscriptionId !== undefined ? ("linked" as const) : ("none" as const);
+  },
+});
+
+/** Autorização do `cancelCardRegistration` legado (`settings:manage` + conta com e-mail). Sem PII. */
+export const internalCardRemovalContext = internalQuery({
+  args: { organizationId: v.id("organizations") },
+  returns: v.object({
+    status: v.union(v.string(), v.null()),
+    paymentMethod: v.union(v.literal("card"), v.literal("invoice"), v.null()),
+    providerSubscriptionId: v.union(v.string(), v.null()),
+  }),
+  handler: async (ctx, args) => {
+    await requirePermission(ctx, args.organizationId, "settings", "manage");
+    await requireAccountWithEmail(ctx);
+    const org = await ctx.db.get(args.organizationId);
+    const sub = await ctx.db
+      .query("orgSubscriptions")
+      .withIndex("by_organization", (q) => q.eq("organizationId", args.organizationId))
+      .first();
+    return {
+      status: org?.billing?.status ?? null,
+      paymentMethod: sub?.paymentMethod ?? null,
+      providerSubscriptionId: sub?.cancelAt !== undefined ? null : (sub?.providerSubscriptionId ?? null),
+    };
   },
 });
 
@@ -287,6 +754,11 @@ function toSubscriptionEvent(s: AsaasSubscription): SubscriptionEvent {
   };
 }
 
+/** Instante -> "05/12/2026" no fuso de Brasília (texto do aviso). */
+function brDayOfMs(ms: number): string {
+  return new Date(ms).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" });
+}
+
 /** "2026-12-05" -> "05/12/2026" (texto do aviso). */
 function brDay(day: string | undefined): string | undefined {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day ?? "");
@@ -300,6 +772,8 @@ export const internalIngestEvent = internalMutation({
     event: v.string(),
     paymentId: v.optional(v.string()),
     subscriptionId: v.optional(v.string()),
+    /** Cartão recorrente: `checkout.id` ou `checkoutSession` do corpo (só chave de busca). */
+    checkoutId: v.optional(v.string()),
   },
   returns: v.object({ inserted: v.boolean() }),
   handler: async (ctx, args) => {
@@ -314,6 +788,7 @@ export const internalIngestEvent = internalMutation({
       event: args.event,
       ...(args.paymentId ? { providerPaymentId: args.paymentId } : {}),
       ...(args.subscriptionId ? { providerSubscriptionId: args.subscriptionId } : {}),
+      ...(args.checkoutId ? { providerCheckoutId: args.checkoutId } : {}),
       receivedAt: Date.now(),
       status: "pending",
       attempts: 0,
@@ -332,6 +807,7 @@ export const internalGetEvent = internalQuery({
       event: v.string(),
       providerPaymentId: v.union(v.string(), v.null()),
       providerSubscriptionId: v.union(v.string(), v.null()),
+      providerCheckoutId: v.union(v.string(), v.null()),
     })
   ),
   handler: async (ctx, args) => {
@@ -342,6 +818,7 @@ export const internalGetEvent = internalQuery({
       event: ev.event,
       providerPaymentId: ev.providerPaymentId ?? null,
       providerSubscriptionId: ev.providerSubscriptionId ?? null,
+      providerCheckoutId: ev.providerCheckoutId ?? null,
     };
   },
 });
@@ -377,10 +854,14 @@ export const internalProcessEvent = internalAction({
     if (!isAsaasEnabled()) return null; // chave removida: o evento fica pendente
     let payment: PaymentEvent | null = null;
     let subscription: SubscriptionEvent | null = null;
+    // Cartão recorrente: `checkoutSession` RELIDO (o do corpo só serviu de chave na ingestão).
+    let rereadCheckout: string | null = null;
     try {
       if (ev.providerPaymentId) {
         try {
-          payment = toPaymentEvent(await getPayment(ev.providerPaymentId));
+          const raw = await getPayment(ev.providerPaymentId);
+          payment = toPaymentEvent(raw);
+          rereadCheckout = raw.checkoutSession ?? null;
         } catch (e) {
           if (!(e instanceof AsaasError && e.status === 404)) throw e;
         }
@@ -395,7 +876,9 @@ export const internalProcessEvent = internalAction({
         }
       } else if (ev.providerSubscriptionId) {
         try {
-          subscription = toSubscriptionEvent(await getSubscription(ev.providerSubscriptionId));
+          const raw = await getSubscription(ev.providerSubscriptionId);
+          subscription = toSubscriptionEvent(raw);
+          rereadCheckout = raw.checkoutSession ?? null;
         } catch (e) {
           if (!(e instanceof AsaasError && e.status === 404)) throw e;
           subscription = { id: ev.providerSubscriptionId, deleted: true };
@@ -409,10 +892,74 @@ export const internalProcessEvent = internalAction({
       });
       return null;
     }
+
+    // ── Cartão recorrente: evento de um checkout PENDENTE vincula antes de aplicar ──
+    // A ordem dos eventos não é garantida (PAYMENT_CREATED pode vir antes de SUBSCRIPTION_CREATED):
+    // sem a assinatura achável ainda, o evento fica em retry com backoff (nunca `ignored`, que o dedupe
+    // por `eventId` perderia) e volta à fila quando o vínculo acontecer.
+    // O `checkoutSession` RELIDO vale sobre o do corpo (que só serviu de chave na ingestão).
+    const checkoutId = rereadCheckout ?? ev.providerCheckoutId;
+    if (checkoutId) {
+      const link = await ctx.runQuery(internal.billingAsaas.internalCheckoutLinkContext, { checkoutId });
+      if (link) {
+        if (ev.event === "CHECKOUT_EXPIRED") {
+          await ctx.runMutation(internal.billingAsaas.internalClosePendingCheckout, {
+            organizationId: link.organizationId,
+            checkoutId,
+            reason: "expired",
+            eventDocId: args.eventDocId,
+          });
+          return null;
+        }
+        let outcome: LinkOutcome;
+        try {
+          outcome = await linkCheckoutSubscription(ctx, {
+            organizationId: link.organizationId,
+            pending: link.pending,
+            subscriptionId: payment?.subscription ?? subscription?.id ?? ev.providerSubscriptionId ?? null,
+            triggerEventDocId: args.eventDocId,
+          });
+        } catch (e) {
+          const status = e instanceof AsaasError ? e.status : 0;
+          await ctx.runMutation(internal.billingAsaas.internalMarkEventFailed, {
+            eventDocId: args.eventDocId,
+            error: `falha ao reler a assinatura do checkout (HTTP ${status})`,
+          });
+          return null;
+        }
+        if (outcome === "not_found") {
+          await ctx.runMutation(internal.billingAsaas.internalMarkEventFailed, {
+            eventDocId: args.eventDocId,
+            error: "aguardando o vínculo do checkout",
+          });
+          return null;
+        }
+        if (outcome === "mismatch" || outcome === "ambiguous") {
+          await ctx.runMutation(internal.billingAsaas.internalFinishEvent, {
+            eventDocId: args.eventDocId,
+            status: "failed",
+            error: `${CHECKOUT_ORPHAN}: ${outcome}`,
+            organizationId: link.organizationId,
+          });
+          return null;
+        }
+        if (ev.event.startsWith("CHECKOUT_")) {
+          await ctx.runMutation(internal.billingAsaas.internalFinishEvent, {
+            eventDocId: args.eventDocId,
+            status: "processed",
+            error: "vínculo do checkout",
+            organizationId: link.organizationId,
+          });
+          return null;
+        }
+        // linked/already/stale: segue; a org agora resolve pela assinatura gravada.
+      }
+    }
     await ctx.runMutation(internal.billingAsaas.internalApplyEvent, { eventDocId: args.eventDocId, payment, subscription });
     return null;
   },
 });
+
 
 async function auditWebhook(
   ctx: MutationCtx,
@@ -506,7 +1053,9 @@ export const internalApplyEvent = internalMutation({
           .first()
       : null;
     const ref = payment?.externalReference ?? subscription?.externalReference ?? null;
-    const refOrgId = ref ? ctx.db.normalizeId("organizations", ref) : null;
+    // `externalReference` = id da org (fatura) ou "<org>:<nonce>" (checkout do cartão): só confere.
+    const refOrgRaw = parseCheckoutExternalReference(ref)?.organizationId ?? ref;
+    const refOrgId = refOrgRaw ? ctx.db.normalizeId("organizations", refOrgRaw) : null;
     let viaPending = false;
     let viaLast = false;
     if (!sub && refOrgId) {
@@ -543,9 +1092,14 @@ export const internalApplyEvent = internalMutation({
       }
     }
     if (!sub) {
-      return invoiceOrgId
-        ? await finish("processed", "fatura atualizada; sem assinatura vinculada", invoiceOrgId)
-        : await finish("ignored", "sem assinatura vinculada");
+      if (invoiceOrgId) return await finish("processed", "fatura atualizada; sem assinatura vinculada", invoiceOrgId);
+      // Assinatura de um checkout nosso que não está pendente (substituído, pago numa aba antiga):
+      // órfã. Nada muda; o relatório (`cardOrphans`) lista e o Eric decide (nunca automático com dinheiro).
+      if (ev.providerCheckoutId && !ev.event.startsWith("CHECKOUT_")) {
+        if (refOrgId) await auditWebhook(ctx, refOrgId, ev.event, "assinatura de checkout sem pendência (órfã)", "high", now);
+        return await finish("failed", `${CHECKOUT_ORPHAN}: checkout sem pendência`, refOrgId ?? undefined);
+      }
+      return await finish("ignored", "sem assinatura vinculada");
     }
     const orgId = sub.organizationId;
     if (refOrgId && refOrgId !== orgId) {
@@ -553,7 +1107,9 @@ export const internalApplyEvent = internalMutation({
       return await finish("failed", "organização divergente", orgId);
     }
     const customer = payment?.customer ?? subscription?.customer ?? null;
-    if (customer && sub.providerCustomerId && customer !== sub.providerCustomerId) {
+    // Assinatura antiga apagada pelo app (`viaLast`) pode ser de outro cliente: a fatura trocada por cartão
+    // tinha o nosso cliente; o cartão, o cliente que o Asaas criou no checkout.
+    if (customer && sub.providerCustomerId && customer !== sub.providerCustomerId && !viaLast) {
       await auditWebhook(ctx, orgId, ev.event, "cliente do pagamento diverge do cadastrado", "high", now);
       return await finish("failed", "cliente divergente", orgId);
     }
@@ -574,8 +1130,9 @@ export const internalApplyEvent = internalMutation({
       if (!confirmed || !isPaidStatus(payment.status)) return await finish("processed", "troca de plano aguardando pagamento", orgId);
       const up = sub.pendingUpgrade;
       const oldSubscriptionId = sub.providerSubscriptionId;
-      const { updatedAt: _u, ...billingNoStamp } = org.billing ?? { status: "legacy" as const, updatedAt: 0 };
+      const { updatedAt: _u, cardGraceUntil: _g, ...billingNoStamp } = org.billing ?? { status: "legacy" as const, updatedAt: 0 };
       void _u;
+      void _g;
       const current: OrgBillingInput = billingNoStamp;
       const wasBlocked = !resolveEntitlements(org, now).outboundAllowed;
       const addons =
@@ -689,6 +1246,8 @@ export const internalApplyEvent = internalMutation({
         const paidSub = {
           paymentStatus: "ok" as const,
           graceUntil: undefined,
+          // Cartão: cobrança confirmada encerra a recusa anterior.
+          cardIssue: undefined,
           ...nextPaidPeriod({ currentStart: sub.currentPeriodStart, currentEnd: sub.currentPeriodEnd, nextDue, now }),
           ...(subscription?.value !== undefined ? { chargeCents: Math.round(subscription.value * 100) } : {}),
         };
@@ -729,9 +1288,11 @@ export const internalApplyEvent = internalMutation({
               ...(billing.status === "active" ? { audit: "none" as const } : {}),
             });
           } else {
-            // Ativação (trial, read_only, canceled, legacy ou sem plano) ou troca de plano.
-            const { updatedAt: _u, ...billingNoStamp } = billing ?? { status: "legacy" as const, updatedAt: 0 };
+            // Ativação (trial, read_only, canceled, legacy ou sem plano) ou troca de plano. A carência do
+            // cartão no teste (`cardGraceUntil`) não serve mais a uma org paga.
+            const { updatedAt: _u, cardGraceUntil: _g, ...billingNoStamp } = billing ?? { status: "legacy" as const, updatedAt: 0 };
             void _u;
+            void _g;
             const current: OrgBillingInput = billingNoStamp;
             const wasBlocked = !resolveEntitlements(org, now).outboundAllowed;
             const groups = targetPlan === "essencial" && sub.addons?.groupsAddon === true;
@@ -760,9 +1321,9 @@ export const internalApplyEvent = internalMutation({
           data: {
             ...(targetPlan ? { planLabel: PLANS[targetPlan].label } : {}),
             ...(payment.value !== undefined ? { amountBrl: formatBrl(payment.value) } : {}),
-            // Forma de pagamento: hoje toda assinatura é por fatura (`billingType: "UNDEFINED"`: o cliente paga a
-            // fatura hospedada por Pix, boleto OU cartão; o rótulo cobre os três). Cartão recorrente chega no PR 2.
-            paymentMethod: "invoice" as const,
+            // Forma de pagamento: a da assinatura. Cartão recorrente (`paymentMethod:"card"`, checkout do
+            // Asaas) ou fatura (`billingType: "UNDEFINED"`: Pix, boleto OU cartão avulso; o rótulo cobre os três).
+            paymentMethod: sub.paymentMethod === "card" ? ("card" as const) : ("invoice" as const),
             // Próxima cobrança: o fim do ciclo gravado acima (`paidSub`, não o vencimento pago + 1 ciclo, que numa
             // fatura antiga paga com atraso seria uma data passada) e o valor dela. Fim já passado, ou cancelamento
             // agendado: sem a linha. Com troca agendada até essa data, vale o valor do plano novo.
@@ -811,6 +1372,45 @@ export const internalApplyEvent = internalMutation({
         return await finish("processed", undefined, orgId);
       }
 
+      case "PAYMENT_CREDIT_CARD_CAPTURE_REFUSED": {
+        // D5/D6: cartão recusado. Relido pago (fora de ordem) = nada. Senão espelha a fatura, marca
+        // `cardIssue` e avisa UMA vez por cobrança (mesma chave do PAYMENT_OVERDUE). Status não muda:
+        // quem leva `active` a `past_due` é o PAYMENT_OVERDUE relido; nunca `read_only` por evento.
+        if (!payment) return await finish("ignored", "pagamento não encontrado", orgId);
+        if (isPaidStatus(payment.status)) {
+          await upsertInvoiceFromPayment(ctx, { organizationId: orgId, payment, now });
+          return await finish("ignored", "pagamento já confirmado (fora de ordem)", orgId);
+        }
+        await upsertInvoiceFromPayment(ctx, { organizationId: orgId, payment, now });
+        if (sub.cardIssue?.paymentId !== payment.id) {
+          await applySubscriptionChange(ctx, {
+            organizationId: orgId,
+            patch: { subscription: { cardIssue: { paymentId: payment.id, at: now } } },
+            source: "webhook",
+            reason: "Cartão recusado na cobrança (Asaas)",
+          });
+        }
+        const due = brDay(payment.dueDate);
+        const trialEnd = org.billing?.status === "trial" ? trialEndOf(org.billing) : undefined;
+        await notifyBillingAdmins(ctx, {
+          organizationId: orgId,
+          type: "plan_payment_overdue",
+          data: {
+            reason: "card_refused",
+            paymentMethod: "card",
+            ...(trialEnd !== undefined ? { endsAt: brDayOfMs(trialEnd) } : {}),
+            ...(payment.value !== undefined ? { amountBrl: formatBrl(payment.value) } : {}),
+            ...(due ? { dueDate: due } : {}),
+          },
+          dedupeKey: `plan_payment_overdue:${payment.id}`,
+        });
+        return await finish("processed", undefined, orgId);
+      }
+
+      case "SUBSCRIPTION_CREATED":
+        // Assinatura já vinculada (o vínculo do cartão roda antes, na action): nada a mudar.
+        return await finish("processed", "assinatura criada", orgId);
+
       case "PAYMENT_REFUNDED": {
         if (payment) await upsertInvoiceFromPayment(ctx, { organizationId: orgId, payment, now });
         // Reembolso feito pelo app (`requestRefund`): já auditado lá; o estorno só confirma a fatura.
@@ -828,7 +1428,15 @@ export const internalApplyEvent = internalMutation({
       case "SUBSCRIPTION_INACTIVATED": {
         // Encerrada por nós (cancelamento agendado, reembolso): o app já sabe, não é "problema".
         if (sub.cancelAt !== undefined) return await finish("ignored", "cancelamento pelo app", orgId);
-        await applySubscriptionChange(ctx, { organizationId: orgId, patch: { subscription: { paymentStatus: "pending" } }, source: "webhook", reason: "Assinatura encerrada no Asaas", severity: "high" });
+        // Assinatura acabou: a carência legada do cartão (campo sem escritor desde 08/12) não vale mais.
+        const graceClear = org.billing?.status === "trial" ? withoutCardGrace(org.billing) : null;
+        await applySubscriptionChange(ctx, {
+          organizationId: orgId,
+          patch: { ...(graceClear ? { billing: graceClear } : {}), subscription: { paymentStatus: "pending" } },
+          source: "webhook",
+          reason: "Assinatura encerrada no Asaas",
+          severity: "high",
+        });
         return await finish("processed", undefined, orgId);
       }
 
@@ -1022,6 +1630,8 @@ export const lifecycleContextValidator = v.object({
     cancelAt: v.union(v.number(), v.null()),
     scheduledChange: v.union(v.null(), scheduledChangeValidator),
     pendingUpgradeSubscriptionId: v.union(v.string(), v.null()),
+    /** Cartão recorrente: troca/reativação de assinatura de cartão só no PR 3 (as ações recusam). */
+    paymentMethod: v.optional(v.union(v.literal("card"), v.literal("invoice"))),
     refundedAt: v.union(v.number(), v.null()),
     openInvoices: v.array(v.object({ status: v.string(), dueDate: v.number() })),
     /** Faturas de assinatura pagas (ou estornadas) da org: o reembolso exige EXATAMENTE 1. */
@@ -1081,6 +1691,7 @@ export const internalLifecycleContext = internalQuery({
       cancelAt: sub?.cancelAt ?? null,
       scheduledChange: sub?.scheduledChange ? { ...sub.scheduledChange } : null,
       pendingUpgradeSubscriptionId: pendingId,
+      ...(sub?.paymentMethod ? { paymentMethod: sub.paymentMethod } : {}),
       refundedAt: sub?.refundedAt ?? null,
       // Faturas abertas da assinatura ATUAL (a do upgrade pendente não conta).
       openInvoices: invoices
