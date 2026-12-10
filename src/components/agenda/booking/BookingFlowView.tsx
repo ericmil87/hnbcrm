@@ -97,6 +97,10 @@ export interface BookingFlowViewProps {
   onOpenExisting?: (appointmentId: string) => void;
   /** Recursos de folga em toda a janela de busca: aparecem desabilitados, com "(folga)", no seletor. */
   dayOff?: ReadonlySet<string>;
+  /** Item 8 (só remarcar): linha "o cliente será avisado" + "Não avisar desta vez", acima do botão de confirmar. */
+  notice?: React.ReactNode;
+  /** Item 8: o plano do aviso ainda carrega; o confirmar espera. */
+  submitDisabled?: boolean;
   /** Hora pedida pela Agenda (minutos do dia no fuso da org; vale com o dia já aberto): destaca a sugestão mais próxima e pré-preenche "Outro horário". */
   initialTimeMin?: number;
 }
@@ -529,6 +533,8 @@ function ReviewStep({
   busy,
   onSubmit,
   resourceNames,
+  notice,
+  submitDisabled,
 }: BookingFlowViewProps & { service: ServiceLike | undefined; resourceNames: ReadonlyMap<string, string> }) {
   const slot = state.slot;
   const warnRef = useRef<HTMLDivElement>(null);
@@ -613,11 +619,13 @@ function ReviewStep({
 
       {!whoOk && <p className="text-sm text-semantic-warning">{t.review.noWho}</p>}
 
+      {notice}
+
       <div className="flex flex-col-reverse gap-2 sm:flex-row">
         <Button type="button" variant="secondary" className="sm:flex-1" onClick={() => dispatch({ type: "back" })}>
           {t.review.back}
         </Button>
-        <Button type="button" size="lg" className="sm:flex-1" disabled={!canAdvance(state, whoOk)} loading={busy} onClick={onSubmit}>
+        <Button type="button" size="lg" className="sm:flex-1" disabled={!canAdvance(state, whoOk) || Boolean(submitDisabled)} loading={busy} onClick={onSubmit}>
           {reviewSubmitLabel(slot, Boolean(reschedule))}
         </Button>
       </div>

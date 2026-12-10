@@ -686,7 +686,7 @@ export function AgendaPageView() {
             organizationId={organizationId}
             appointmentId={apptState.value as Id<"schedAppointments">}
             onClose={closeAppointment}
-            onOpenConversation={(id) => openConversation(id)}
+            onOpenConversation={canOpenInbox ? (id) => openConversation(id) : undefined}
             onResolveConflict={(id) => {
               const conflictId = conflictOf(id);
               if (conflictId) setResolvingId(conflictId);
@@ -755,6 +755,7 @@ export function AgendaPageView() {
             open
             onClose={() => setRescheduling(null)}
             onDone={() => setRescheduling(null)}
+            onOpenConversation={canOpenInbox ? (id) => openConversation(id) : undefined}
             who={{}}
             reschedule={{
               appointmentId: rescheduling.appointment._id,
