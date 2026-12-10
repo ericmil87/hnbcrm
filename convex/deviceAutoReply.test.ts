@@ -15,6 +15,8 @@ import type { Id } from "./_generated/dataModel";
 import schema from "./schema";
 
 const modules = import.meta.glob("./**/!(*.*.*)*.*s");
+// O primeiro teste paga a importação do grafo de conversations.ts; com a máquina carregada passa de 5 s.
+vi.setConfig({ testTimeout: 20_000 });
 
 const T0 = new Date("2026-11-20T15:00:00Z").getTime();
 const GREETING = "Olá! Recebemos sua mensagem e logo retornaremos. Obrigado!!!!!"; // 62
@@ -199,5 +201,50 @@ describe("opsConversations.internalRestampFirstResponse", () => {
     expect(convB.firstResponseAt).toBe(T0 + 2_000);
     expect(convB.firstResponderType).toBe("human");
     expect((await getMessage(cb.greetingId)).metadata?.autoReply).toBeUndefined();
+  });
+
+  test("12 mensagens importadas antigas antes do inbound não gastam a leitura: recarimba pela IA, não limpa", async () => {
+    const s = await seedOrg("Org A");
+    const { conversationId, greetingId } = await seedContaminated(s);
+    await t.run(async (ctx) => {
+      for (let i = 0; i < 12; i++) {
+        await ctx.db.insert("messages", {
+          organizationId: s.organizationId, conversationId, leadId: s.leadId, contentType: "text", isInternal: false,
+          direction: "outbound", senderType: "human", content: `mensagem antiga ${i}`,
+          metadata: { via: "device", importedFromHistory: true }, createdAt: T0 - 3 * 86_400_000 + i * 60_000,
+        });
+      }
+    });
+    const r = await t.mutation(internal.opsConversations.internalRestampFirstResponse, { dryRun: false, organizationId: s.organizationId });
+    expect(r).toMatchObject({ restamped: 1, cleared: 0, inconclusive: 0, messagesMarked: 1 });
+    const conv = await t.run(async (ctx) => (await ctx.db.get(conversationId))!);
+    expect(conv.firstResponseAt).toBe(T0 + 14_000);
+    expect(conv.firstResponderType).toBe("ai");
+    expect((await getMessage(greetingId)).metadata?.autoReply).toBe(true);
+  });
+
+  test("leitura cortada sem resposta é inconclusiva: nada é escrito", async () => {
+    const s = await seedOrg("Org A");
+    const { conversationId, greetingId } = await t.run(async (ctx) => {
+      const conversationId = await ctx.db.insert("conversations", {
+        organizationId: s.organizationId, leadId: s.leadId, channel: "whatsapp", status: "active", messageCount: 14,
+        firstInboundAt: T0, firstResponseAt: T0 + 1_000, firstResponderType: "human", createdAt: T0, updatedAt: T0,
+      });
+      const common = { organizationId: s.organizationId, conversationId, leadId: s.leadId, contentType: "text" as const, isInternal: false };
+      await ctx.db.insert("messages", { ...common, direction: "inbound", senderType: "contact", content: "oi", createdAt: T0 });
+      const greetingId = await ctx.db.insert("messages", { ...common, direction: "outbound", senderType: "human", content: GREETING, metadata: { via: "device" }, createdAt: T0 + 1_000 });
+      for (let i = 0; i < 11; i++) {
+        await ctx.db.insert("messages", { ...common, direction: "inbound", senderType: "contact", content: `mais ${i}`, createdAt: T0 + 10_000 + i * 1_000 });
+      }
+      // A resposta real está depois das 12 lidas.
+      await ctx.db.insert("messages", { ...common, direction: "outbound", senderType: "human", content: "Oi! Já te respondo.", createdAt: T0 + 300_000 });
+      return { conversationId, greetingId };
+    });
+    const r = await t.mutation(internal.opsConversations.internalRestampFirstResponse, { dryRun: false, organizationId: s.organizationId });
+    expect(r).toMatchObject({ candidates: 1, inconclusive: 1, restamped: 0, cleared: 0, messagesMarked: 0, changedConversationIds: [] });
+    const conv = await t.run(async (ctx) => (await ctx.db.get(conversationId))!);
+    expect(conv.firstResponseAt).toBe(T0 + 1_000);
+    expect(conv.firstResponderType).toBe("human");
+    expect((await getMessage(greetingId)).metadata?.autoReply).toBeUndefined();
   });
 });

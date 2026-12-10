@@ -21,8 +21,10 @@
  * `firstResponseAt`. Os próximos PRs (repasse ao responder, métricas) perguntam
  * só `isDeviceAutoReply(message)`; nunca reimplementam a regra.
  *
- * Limite conhecido: ausência com menos de 30 caracteres escapa; resposta rápida
- * colada em menos de 5 s é pega por engano. A regra vive só aqui.
+ * Limites conhecidos: ausência com menos de 30 caracteres escapa; resposta
+ * rápida colada em menos de 5 s é pega por engano, inclusive a de quem digitou
+ * 30+ caracteres e enviou até 5 s depois da ÚLTIMA mensagem de uma rajada do
+ * cliente (a janela conta da última, não da primeira). A regra vive só aqui.
  */
 import type { Doc } from "../_generated/dataModel";
 
@@ -92,7 +94,7 @@ export function deviceAutoReplyMark(args: {
 
 /** Primeira resposta "humana" com menos disso desde o primeiro inbound é suspeita. */
 export const RESTAMP_SUSPECT_GAP_MS = 10_000;
-/** Quantas mensagens do início da conversa a op relê. */
+/** Quantas mensagens a op relê a partir do primeiro inbound. */
 export const RESTAMP_SCAN_MESSAGES = 12;
 
 export type RestampMessage = Pick<
@@ -103,6 +105,8 @@ export type RestampMessage = Pick<
 export interface RestampResult {
   firstResponseAt?: number;
   firstResponderType?: "ai" | "human";
+  /** Leitura cortada sem resposta: nada a escrever. */
+  inconclusive?: true;
   /** Mensagens do aparelho que a regra reconhece como automáticas e ainda não têm a marca. */
   newlyDetectedAutoReplyIds: Array<RestampMessage["_id"]>;
 }
@@ -118,23 +122,55 @@ export function isRestampCandidate(
 }
 
 /**
- * Recalcula o carimbo de primeira resposta pelas primeiras mensagens (ordem de
- * `createdAt`). Mesma semântica de `firstResponsePatch`: só conta saída não
- * interna com `createdAt >= firstInboundAt`; a automática do aparelho é pulada.
- * Sem resposta nas mensagens lidas = carimbo vazio.
+ * A saída GRAVADA conta como primeira resposta? Espelha exatamente quem chama
+ * `firstResponsePatch` ao vivo (lib/conversationTiming.ts), para a op não
+ * divergir do ingest. Hoje carimbam: `applyOutboundMessageSideEffects` (IA,
+ * envio da equipe, encaminhar, campanha inclusive template de campanha,
+ * boas-vindas do site, Nova conversa), `sendMessage`/envio pela REST (não
+ * interno), agendadas e o aparelho. NÃO carimbam:
+ *  - nota interna (`direction: "internal"` / `isInternal`);
+ *  - mensagem da agenda (`metadata.schedNotice`: lembrete, presença,
+ *    aviso de mudança — lib/schedReminderOps.ts e lib/schedCustomerNoticeOps.ts);
+ *  - template enviado à mão (`conversations.sendTemplate`: `metadata.template`
+ *    SEM `metadata.campaign`; o template de campanha passa pelos side effects e carimba);
+ *  - resposta automática do aparelho (`metadata.autoReply`).
+ * A regra de tempo (`createdAt >= firstInboundAt`) fica no chamador, como em `firstResponsePatch`.
  */
-export function recomputeFirstResponse(firstInboundAt: number, messages: RestampMessage[]): RestampResult {
+export function countsAsFirstResponse(
+  m: Pick<Doc<"messages">, "direction" | "isInternal" | "metadata">
+): boolean {
+  if (m.direction !== "outbound" || m.isInternal) return false;
+  const meta = (m.metadata ?? undefined) as Record<string, unknown> | undefined;
+  if (meta?.schedNotice !== undefined) return false;
+  if (meta?.template !== undefined && meta?.campaign === undefined) return false;
+  if (isDeviceAutoReply(m)) return false;
+  return true;
+}
+
+/**
+ * Recalcula o carimbo de primeira resposta pelas mensagens lidas a partir do
+ * primeiro inbound (ordem de `createdAt`; o chamador lê desde
+ * `firstInboundAt - AUTO_REPLY_CLOCK_SKEW_MS`). Mesma semântica de
+ * `firstResponsePatch` + `countsAsFirstResponse`; a automática do aparelho é
+ * pulada. Sem resposta: carimbo vazio se a leitura foi COMPLETA; leitura
+ * cortada (`truncated`) sem resposta = `inconclusive` (o chamador não escreve:
+ * a resposta real pode estar adiante).
+ */
+export function recomputeFirstResponse(
+  firstInboundAt: number,
+  messages: RestampMessage[],
+  opts: { truncated: boolean } = { truncated: false }
+): RestampResult {
   const inboundTimes = messages.filter((m) => m.direction === "inbound").map((m) => m.createdAt);
   const newlyDetectedAutoReplyIds: RestampResult["newlyDetectedAutoReplyIds"] = [];
   let found: { at: number; type: "ai" | "human" } | null = null;
   for (const m of messages) {
     if (m.direction !== "outbound" || m.isInternal) continue;
     const meta = (m.metadata ?? undefined) as Record<string, unknown> | undefined;
-    let auto = isDeviceAutoReply(m);
-    if (!auto && meta?.via === "device" && m.senderType === "human") {
+    if (!isDeviceAutoReply(m) && meta?.via === "device" && m.senderType === "human") {
       // `lastInboundAt` como o ingest teria visto: último inbound até a mensagem (com a tolerância de relógio).
       const before = inboundTimes.filter((t) => t <= m.createdAt + AUTO_REPLY_CLOCK_SKEW_MS);
-      auto = detectDeviceAutoReply({
+      const auto = detectDeviceAutoReply({
         channel: "whatsapp",
         isGroup: false,
         contentType: m.contentType,
@@ -143,13 +179,15 @@ export function recomputeFirstResponse(firstInboundAt: number, messages: Restamp
         lastInboundAt: before.length > 0 ? Math.max(...before) : undefined,
         importedFromHistory: meta?.importedFromHistory === true,
       });
-      if (auto) newlyDetectedAutoReplyIds.push(m._id);
+      if (auto) {
+        newlyDetectedAutoReplyIds.push(m._id);
+        continue;
+      }
     }
-    if (auto || found) continue;
+    if (found || !countsAsFirstResponse(m)) continue;
     if (m.createdAt < firstInboundAt) continue;
     found = { at: m.createdAt, type: m.senderType === "ai" ? "ai" : "human" };
   }
-  return found
-    ? { firstResponseAt: found.at, firstResponderType: found.type, newlyDetectedAutoReplyIds }
-    : { newlyDetectedAutoReplyIds };
+  if (found) return { firstResponseAt: found.at, firstResponderType: found.type, newlyDetectedAutoReplyIds };
+  return opts.truncated ? { inconclusive: true, newlyDetectedAutoReplyIds } : { newlyDetectedAutoReplyIds };
 }

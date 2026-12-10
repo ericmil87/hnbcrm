@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest";
 import type { Id } from "../_generated/dataModel";
 import {
   AUTO_REPLY_MIN_CHARS,
+  countsAsFirstResponse,
   detectDeviceAutoReply,
   deviceAutoReplyMark,
   isDeviceAutoReply,
@@ -118,6 +119,42 @@ describe("recomputeFirstResponse", () => {
     ]);
     expect(r.firstResponseAt).toBe(T0 + 2_000);
     expect(r.newlyDetectedAutoReplyIds).toEqual([]);
+  });
+  test("aviso da agenda e template manual não contam (como ao vivo); template de campanha conta", () => {
+    const inb = msg({ direction: "inbound", senderType: "contact", content: "oi", createdAt: T0 });
+    const r = recomputeFirstResponse(T0, [
+      inb,
+      msg({ content: "Lembrete: amanhã 10h", createdAt: T0 + 1_000, metadata: { schedNotice: { event: "reminder_24h" }, scheduled: true } }),
+      msg({ content: "[template] boas_vindas", createdAt: T0 + 2_000, metadata: { template: { name: "boas_vindas" } } }),
+      msg({ senderType: "ai", content: "Oi!", createdAt: T0 + 20_000 }),
+    ]);
+    expect(r).toEqual({ firstResponseAt: T0 + 20_000, firstResponderType: "ai", newlyDetectedAutoReplyIds: [] });
+    const camp = recomputeFirstResponse(T0, [
+      inb,
+      msg({ content: "Promo", createdAt: T0 + 3_000, metadata: { template: { name: "promo" }, campaign: { campaignId: "c1" } } }),
+    ]);
+    expect(camp.firstResponseAt).toBe(T0 + 3_000);
+  });
+  test("leitura cortada sem resposta é inconclusiva; completa sem resposta limpa", () => {
+    const only = [msg({ direction: "inbound", senderType: "contact", content: "oi", createdAt: T0 })];
+    expect(recomputeFirstResponse(T0, only, { truncated: true })).toEqual({ inconclusive: true, newlyDetectedAutoReplyIds: [] });
+    expect(recomputeFirstResponse(T0, only, { truncated: false })).toEqual({ newlyDetectedAutoReplyIds: [] });
+  });
+});
+
+describe("countsAsFirstResponse", () => {
+  const out = { direction: "outbound" as const, isInternal: false };
+  test("mesmo critério do caminho ao vivo", () => {
+    expect(countsAsFirstResponse({ ...out })).toBe(true);
+    expect(countsAsFirstResponse({ ...out, metadata: { via: "device" } })).toBe(true);
+    expect(countsAsFirstResponse({ ...out, metadata: { forwarded: true } })).toBe(true);
+    expect(countsAsFirstResponse({ ...out, metadata: { inboundWelcome: {}, scheduled: true } })).toBe(true);
+    expect(countsAsFirstResponse({ ...out, metadata: { template: {}, campaign: {} } })).toBe(true);
+    expect(countsAsFirstResponse({ ...out, metadata: { template: {} } })).toBe(false);
+    expect(countsAsFirstResponse({ ...out, metadata: { schedNotice: { event: "presence_confirmed" } } })).toBe(false);
+    expect(countsAsFirstResponse({ ...out, metadata: { via: "device", autoReply: true } })).toBe(false);
+    expect(countsAsFirstResponse({ direction: "internal", isInternal: true })).toBe(false);
+    expect(countsAsFirstResponse({ direction: "inbound", isInternal: false })).toBe(false);
   });
 });
 

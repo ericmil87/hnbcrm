@@ -7,12 +7,17 @@
  * inbound. Esta op recarimba o passado com a MESMA regra pura do ingest
  * (`lib/deviceAutoReply.ts`).
  *
- * Percorre as conversas (da org, índice `by_organization`, quando
- * `organizationId` vem; senão a tabela toda), UMA `.paginate()` por execução,
- * `pageSize` ≤ 100. Candidata: 1 a 1 de WhatsApp, `firstResponderType: "human"`
- * e `firstResponseAt - firstInboundAt` < 10 s. Para cada uma relê as 12 primeiras
- * mensagens (`by_conversation_and_created`) e recarimba pela primeira saída que
- * não seja automática; sem nenhuma, limpa o carimbo (a próxima saída carimba).
+ * Percorre as conversas (da org, índice `by_organization_and_channel` com
+ * `whatsapp`, quando `organizationId` vem; senão a tabela toda), UMA
+ * `.paginate()` por execução, `pageSize` ≤ 100. Candidata: 1 a 1 de WhatsApp,
+ * `firstResponderType: "human"` e `firstResponseAt - firstInboundAt` < 10 s.
+ * Para cada uma relê 12 mensagens A PARTIR do primeiro inbound
+ * (`by_conversation_and_created`, desde `firstInboundAt - 2 s`; histórico
+ * importado antigo e abordagem ativa ficam antes e não gastam a leitura) e
+ * recarimba pela primeira saída que conta como resposta
+ * (`countsAsFirstResponse`, o mesmo critério do caminho ao vivo). Sem nenhuma:
+ * leitura completa limpa o carimbo (a próxima saída carimba); leitura cortada
+ * (12 lidas) é INCONCLUSIVA e nada é escrito (contador `inconclusive`).
  * Também grava `metadata.autoReply: true` nas mensagens antigas que a regra
  * reconhece (para o painel e o repasse lerem a mesma marca do ingest novo).
  *
@@ -26,12 +31,17 @@
  *   npx convex run opsConversations:internalRestampFirstResponse '{"dryRun":true}'
  *   npx convex run opsConversations:internalRestampFirstResponse '{"dryRun":true,"countAll":true}'
  *   npx convex run opsConversations:internalRestampFirstResponse '{"dryRun":false}'
+ *
+ * Cursor: o de uma execução COM `organizationId` não vale numa SEM (índices
+ * diferentes) e vice-versa; nunca reaproveite. Sem org em PROD, prefira
+ * `pageSize` menor (ex.: 50): cada candidata lê até 12 mensagens.
  */
 import { v } from "convex/values";
 import { internalMutation } from "./_generated/server";
 import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import {
+  AUTO_REPLY_CLOCK_SKEW_MS,
   DEVICE_AUTO_REPLY_KEY,
   RESTAMP_SCAN_MESSAGES,
   isRestampCandidate,
@@ -48,6 +58,7 @@ const totalsValidator = v.object({
   restamped: v.number(),
   cleared: v.number(),
   unchanged: v.number(),
+  inconclusive: v.number(),
   messagesMarked: v.number(),
   pages: v.number(),
 });
@@ -69,6 +80,8 @@ export const internalRestampFirstResponse = internalMutation({
     restamped: v.number(),
     cleared: v.number(),
     unchanged: v.number(),
+    /** Leitura cortada sem resposta: nada escrito. */
+    inconclusive: v.number(),
     messagesMarked: v.number(),
     /** Até 20 ids de conversa recarimbadas/limpas nesta página (para conferir). */
     changedConversationIds: v.array(v.id("conversations")),
@@ -82,7 +95,9 @@ export const internalRestampFirstResponse = internalMutation({
     const pageSize = Math.max(1, Math.min(MAX_PAGE_SIZE, Math.floor(args.pageSize ?? DEFAULT_PAGE_SIZE)));
     const organizationId = args.organizationId;
     const base = organizationId
-      ? ctx.db.query("conversations").withIndex("by_organization", (q) => q.eq("organizationId", organizationId))
+      ? ctx.db
+          .query("conversations")
+          .withIndex("by_organization_and_channel", (q) => q.eq("organizationId", organizationId).eq("channel", "whatsapp"))
       : ctx.db.query("conversations");
     const page = await base.paginate({ cursor: args.cursor ?? null, numItems: pageSize });
 
@@ -90,6 +105,7 @@ export const internalRestampFirstResponse = internalMutation({
     let restamped = 0;
     let cleared = 0;
     let unchanged = 0;
+    let inconclusive = 0;
     let messagesMarked = 0;
     const changedConversationIds: Array<Id<"conversations">> = [];
 
@@ -98,10 +114,18 @@ export const internalRestampFirstResponse = internalMutation({
       candidates++;
       const messages = await ctx.db
         .query("messages")
-        .withIndex("by_conversation_and_created", (q) => q.eq("conversationId", c._id))
+        .withIndex("by_conversation_and_created", (q) =>
+          q.eq("conversationId", c._id).gte("createdAt", c.firstInboundAt! - AUTO_REPLY_CLOCK_SKEW_MS)
+        )
         .order("asc")
         .take(RESTAMP_SCAN_MESSAGES);
-      const result = recomputeFirstResponse(c.firstInboundAt!, messages);
+      const result = recomputeFirstResponse(c.firstInboundAt!, messages, {
+        truncated: messages.length >= RESTAMP_SCAN_MESSAGES,
+      });
+      if (result.inconclusive) {
+        inconclusive++;
+        continue;
+      }
 
       messagesMarked += result.newlyDetectedAutoReplyIds.length;
       if (!dryRun) {
@@ -129,7 +153,7 @@ export const internalRestampFirstResponse = internalMutation({
     }
 
     const prev = args.totals ?? {
-      scanned: 0, candidates: 0, restamped: 0, cleared: 0, unchanged: 0, messagesMarked: 0, pages: 0,
+      scanned: 0, candidates: 0, restamped: 0, cleared: 0, unchanged: 0, inconclusive: 0, messagesMarked: 0, pages: 0,
     };
     const totals = {
       scanned: prev.scanned + page.page.length,
@@ -137,6 +161,7 @@ export const internalRestampFirstResponse = internalMutation({
       restamped: prev.restamped + restamped,
       cleared: prev.cleared + cleared,
       unchanged: prev.unchanged + unchanged,
+      inconclusive: prev.inconclusive + inconclusive,
       messagesMarked: prev.messagesMarked + messagesMarked,
       pages: prev.pages + 1,
     };
@@ -176,6 +201,7 @@ export const internalRestampFirstResponse = internalMutation({
       restamped,
       cleared,
       unchanged,
+      inconclusive,
       messagesMarked,
       changedConversationIds,
       isDone: page.isDone,
