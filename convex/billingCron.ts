@@ -194,10 +194,17 @@ async function applyDueLifecycle(
   return unchanged;
 }
 
-/** Fim do ciclo (`currentPeriodEnd`) já cabe na janela do aviso? Pura, para teste. */
+/**
+ * Fim do ciclo (`currentPeriodEnd`) já cabe na janela do aviso? Pura, para teste. Não avisa (nem carimba)
+ * enquanto o valor ou a assinatura da próxima cobrança pode mudar: upgrade justo em andamento
+ * (`pendingAdjustment`) ou checkout ainda válido (`pendingCheckout.expiresAt > now`). Checkout já vencido
+ * não segura o aviso (um abandono não pode esconder uma cobrança que vai sair); a rodada seguinte avisa.
+ */
 export function chargeNoticeDue(sub: Doc<"orgSubscriptions">, now: number): boolean {
   if (!sub.providerSubscriptionId || sub.currentPeriodEnd === undefined) return false;
   if (sub.cancelAt !== undefined || sub.pendingUpgrade !== undefined) return false;
+  if (sub.pendingAdjustment !== undefined) return false;
+  if (sub.pendingCheckout !== undefined && sub.pendingCheckout.expiresAt > now) return false;
   if (sub.chargeNoticeFor === sub.currentPeriodEnd) return false;
   const days = sub.billingCycle === "yearly" ? CHARGE_NOTICE_DAYS.yearly : CHARGE_NOTICE_DAYS.monthly;
   const left = sub.currentPeriodEnd - now;

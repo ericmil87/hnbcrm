@@ -177,6 +177,56 @@ describe("exclusoes", () => {
     expect(await noticesOf(s.organizationId)).toHaveLength(0);
   });
 
+  test("upgrade justo em andamento (pendingAdjustment): nem aviso nem carimbo; limpo, a rodada seguinte avisa", async () => {
+    const s = await seed({
+      endInDays: 3,
+      sub: {
+        pendingAdjustment: {
+          ref: "upg:org:n1", method: "card", plan: "escala", cycle: "monthly", groupsAddon: false, extraChannels: 0,
+          monthlyCents: 99700, chargeCents: 99700, amountCents: 5000, daysLeft: 3, cycleDays: 30, createdAt: NOW,
+        },
+        pendingAdjustmentRef: "upg:org:n1",
+      },
+    });
+    const before = await subOf(s.subId);
+    expect((await tick()).noticesSent).toBe(0);
+    expect(await noticesOf(s.organizationId)).toHaveLength(0);
+    expect((await subOf(s.subId))?.chargeNoticeFor).toBe(before?.chargeNoticeFor);
+    expect((await subOf(s.subId))?.chargeNoticeFor).toBeUndefined();
+    // O ajuste concluiu/encerrou um dia depois: ainda D-2, dentro da janela.
+    vi.setSystemTime(NOW + DAY);
+    await t.run((ctx) => ctx.db.patch(s.subId, { pendingAdjustment: undefined, pendingAdjustmentRef: undefined }));
+    expect((await tick()).noticesSent).toBe(1);
+    expect(await noticesOf(s.organizationId)).toHaveLength(1);
+    expect((await subOf(s.subId))?.chargeNoticeFor).toBe(NOW + 3 * DAY);
+  });
+
+  test("checkout ainda válido (pendingCheckout): nem aviso nem carimbo; expirado, a rodada seguinte avisa", async () => {
+    const pendingCheckout = {
+      checkoutId: "chk_fake_1", kind: "switch" as const, plan: "profissional" as const, cycle: "monthly" as const, groupsAddon: false,
+      monthlyCents: 49700, valueCents: 49700, nextDueDate: "2026-12-12", nonce: "n1", createdAt: NOW - 60_000, expiresAt: NOW + DAY / 2,
+    };
+    const s = await seed({ endInDays: 3, sub: { pendingCheckout, pendingCheckoutId: "chk_fake_1" } });
+    expect((await tick()).noticesSent).toBe(0);
+    expect(await noticesOf(s.organizationId)).toHaveLength(0);
+    expect((await subOf(s.subId))?.chargeNoticeFor).toBeUndefined();
+    // O checkout venceu sem pagamento (ainda pendurado no documento): não segura o aviso. Ainda D-2.
+    vi.setSystemTime(NOW + DAY);
+    expect((await tick()).noticesSent).toBe(1);
+    expect(await noticesOf(s.organizationId)).toHaveLength(1);
+    expect((await subOf(s.subId))?.chargeNoticeFor).toBe(NOW + 3 * DAY);
+  });
+
+  test("chargeNoticeDue: pendingAdjustment bloqueia; pendingCheckout só enquanto não expirou", () => {
+    const base = { providerSubscriptionId: "s", currentPeriodEnd: NOW + DAY } as Doc<"orgSubscriptions">;
+    const adj = { createdAt: NOW } as NonNullable<Doc<"orgSubscriptions">["pendingAdjustment"]>;
+    expect(chargeNoticeDue({ ...base, pendingAdjustment: adj }, NOW)).toBe(false);
+    const chk = (expiresAt: number) => ({ expiresAt }) as NonNullable<Doc<"orgSubscriptions">["pendingCheckout"]>;
+    expect(chargeNoticeDue({ ...base, pendingCheckout: chk(NOW + 1) }, NOW)).toBe(false);
+    expect(chargeNoticeDue({ ...base, pendingCheckout: chk(NOW) }, NOW)).toBe(true);
+    expect(chargeNoticeDue({ ...base, pendingCheckout: chk(NOW - 1) }, NOW)).toBe(true);
+  });
+
   test("sem currentPeriodEnd: nem aviso nem carimbo chargeNoticeFor", async () => {
     const s = await seed();
     await t.run((ctx) => ctx.db.patch(s.subId, { currentPeriodEnd: undefined }));
