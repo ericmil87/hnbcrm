@@ -4,6 +4,8 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 
 ## [Unreleased]
 
+## [0.86.0] - 2026-12-10
+
 ### Suporte dentro do app
 
 - **Abrir chamado pelo Ajuda.** O Ajuda ganha "Abrir chamado" e "Meus chamados". Dá para escolher a categoria, marcar "Isso está me impedindo de trabalhar" e anexar até 5 arquivos (imagem, PDF ou texto, 10 MB cada). O chamado leva junto a tela de onde foi aberto, a versão do app e o navegador, e nunca o conteúdo das conversas.
