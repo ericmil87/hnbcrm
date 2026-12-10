@@ -154,9 +154,21 @@ export function localOnlyFindings(local: AuditLocal): AuditFinding[] {
 function acceptedSubscriptionValues(local: AuditLocal): number[] {
   if (local.scheduledChange) return [local.scheduledChange.chargeCents];
   const out: number[] = [];
-  if (local.chargeCents !== undefined) out.push(local.chargeCents);
-  if (local.pendingAdjustment) out.push(local.pendingAdjustment.chargeCents);
+  // Repreço em vigor: `internalRecordReprice` só grava depois de o PUT dar certo, então a ASSINATURA já está no
+  // valor de tabela; o `chargeCents` antigo nela é divergência real.
   if (local.repricedChargeCents !== undefined) out.push(local.repricedChargeCents);
+  else if (local.chargeCents !== undefined) out.push(local.chargeCents);
+  if (local.pendingAdjustment) out.push(local.pendingAdjustment.chargeCents);
+  return out;
+}
+
+/**
+ * Cobranças abertas sem troca agendada: as da assinatura + o `chargeCents` antigo quando o repreço está em vigor
+ * (as geradas antes dele ficam no valor antigo, PUT com `updatePendingPayments:false`).
+ */
+function acceptedOpenChargeValues(local: AuditLocal): number[] {
+  const out = acceptedSubscriptionValues(local);
+  if (local.repricedChargeCents !== undefined && local.chargeCents !== undefined) out.push(local.chargeCents);
   return out;
 }
 
@@ -170,7 +182,7 @@ function acceptedChargeValues(local: AuditLocal, dueDay: string | null): number[
     if (dueDay !== null && dueDay >= billingDayOf(sc.effectiveAt)) return [sc.chargeCents];
     return local.chargeCents !== undefined ? [local.chargeCents, sc.chargeCents] : [sc.chargeCents];
   }
-  return acceptedSubscriptionValues(local);
+  return acceptedOpenChargeValues(local);
 }
 
 /** Ciclos aceitos: o agendado (PUT feito) ou o atual (ausente = mensal, como `periodEndAfter`) + o do ajuste. */

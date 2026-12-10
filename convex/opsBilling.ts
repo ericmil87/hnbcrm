@@ -1477,6 +1477,8 @@ export const internalAuditSubscriptionsPage = internalQuery({
         const loose = await ctx.db
           .query("orgSubscriptions")
           .withIndex("by_provider_subscription", (q) => q.eq("providerSubscriptionId", undefined))
+          // As mais novas primeiro: se passar do teto, o corte fica nas mais antigas.
+          .order("desc")
           .take(AUDIT_UNLINKED_SCAN + 1);
         unlinkedTruncated = loose.length > AUDIT_UNLINKED_SCAN;
         for (const sub of loose.slice(0, AUDIT_UNLINKED_SCAN)) {

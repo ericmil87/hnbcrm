@@ -153,6 +153,15 @@ describe("auditSubscription", () => {
     expect(codes(okLocal, remote)).toEqual(["value_mismatch", "open_charge_value_mismatch"]);
     // Terceiro valor continua divergente.
     expect(codes(repriced, found({ value: 647, nextDueDate: "2027-02-06" }))).toEqual(["value_mismatch"]);
+    // A ASSINATURA ainda no valor antigo é divergência real (o carimbo só sai depois de o PUT dar certo),
+    // mesmo com a cobrança aberta no valor antigo aceita.
+    expect(
+      auditSubscription(repriced, found({ value: 497 }, [{ status: "PENDING", dueDate: "2027-02-06", value: 497 }]))
+    ).toEqual([{ code: "value_mismatch", local: 59700, remote: 49700, dueDay: null }]);
+    // Cobrança OVERDUE gerada antes do repreço, no valor antigo: aceita.
+    expect(
+      codes({ ...repriced, status: "past_due", paymentStatus: "overdue" }, found({ value: 597 }, [{ status: "OVERDUE", dueDate: "2027-02-06", value: 497 }]))
+    ).toEqual([]);
   });
 
   test("data: AWAITING_RISK_ANALYSIS conta como aberta; cobrança paga no dia do fim local não aponta", () => {
