@@ -16,6 +16,7 @@ import {
 
 export type SchedSmartMode = "off" | "rank" | "restrict";
 export type SchedAiBookMode = "off" | "propose" | "auto";
+/** `handoff` = a IA repassa; `auto` = a IA cancela SOZINHA depois da confirmação explícita do cliente (duas fases; exige o aceite `autoAck`). */
 export type SchedAiCancelMode = "handoff" | "auto";
 export type SchedHumanConfirmMode = "auto" | "suggest" | "off";
 
@@ -46,6 +47,9 @@ export const DEFAULT_MAX_AI_BOOKINGS_PER_CONTACT_PER_DAY = 2;
  */
 export const DEFAULT_MAX_AI_BOOKINGS_PER_ORG_PER_DAY = 20;
 export const MAX_AI_BOOKINGS_PER_ORG_PER_DAY_LIMIT = 200;
+/** Antecedência mínima (h) para a IA cancelar sozinha (`ai.cancelMinNoticeHours`); dentro dela, repasse. `0` = sem mínimo. */
+export const DEFAULT_AI_CANCEL_MIN_NOTICE_HOURS = 24;
+export const AI_CANCEL_MIN_NOTICE_HOURS_LIMIT = 720;
 export const DEFAULT_REMINDER_DAY_BEFORE_AT_MIN = 600; // 10:00 locais
 
 export type ResolvedSchedSettings = {
@@ -72,6 +76,13 @@ export type ResolvedSchedSettings = {
     autoAck: { by: Id<"teamMembers">; at: number } | undefined;
     /** Juiz de afirmação (D3, segunda camada do guard): ausente = ligado. */
     claimJudge: boolean;
+    /**
+     * B3: tools de remarcar/cancelar/desistir do Atendente. Ausente = DESLIGADO: a IA repassa como antes, mesmo com `reschedule`/`cancel`
+     * gravados (o padrão `reschedule: "propose"` já estava resolvido em toda org e não pode ligar nada sozinho no deploy).
+     */
+    changeToolsEnabled: boolean;
+    /** B3: antecedência mínima (h) para a IA cancelar sozinha; `0` = sem mínimo. */
+    cancelMinNoticeHours: number;
   };
   humanConfirm: { mode: SchedHumanConfirmMode; defaultServiceId: Id<"schedServices"> | undefined };
   funnel: {
@@ -134,6 +145,8 @@ export function resolveSchedSettings(
       ),
       autoAck: ai?.autoAck,
       claimJudge: ai?.claimJudge ?? true,
+      changeToolsEnabled: ai?.changeToolsEnabled ?? false,
+      cancelMinNoticeHours: clampInt(ai?.cancelMinNoticeHours, 0, AI_CANCEL_MIN_NOTICE_HOURS_LIMIT, DEFAULT_AI_CANCEL_MIN_NOTICE_HOURS),
     },
     humanConfirm: { mode: hc?.mode ?? "suggest", defaultServiceId: hc?.defaultServiceId },
     funnel: {

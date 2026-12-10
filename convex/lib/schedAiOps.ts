@@ -34,7 +34,11 @@ import { getLeadRef } from "./leadRef";
 import { modulesOf } from "./orgModules";
 import { hasPermission, type Permissions, resolvePermissions, type Role } from "./permissions";
 import {
+  AI_CHANGES_PER_CONTACT_PER_DAY,
   bookedResult,
+  type ChangeFacts,
+  type ChangePolicy,
+  changeAbilityOf,
   type FindArgs,
   findSlotsResult,
   formatDayLabel,
@@ -59,14 +63,14 @@ import {
   type ToolText,
   toolError,
 } from "./schedAttendantTools";
-import { loadConversationState, offersStateOf, saveConversationState } from "./schedAiState";
+import { loadConversationState, offersStateOf, pendingCancelOf, saveConversationState } from "./schedAiState";
 import { type Alternative, type BookFailure, type BookResult, bookAppointmentCore, bookPartyCore } from "./schedBookingOps";
 import { MAX_RESOURCES_PER_ORG, MAX_SERVICES_PER_ORG } from "./schedConstants";
 import { consumeOffer, currentOffers, invalidateOffers, issueOffers, type OfferPick, type OfferRecord, resolveOffer } from "./schedOffers";
 import { resolveDateRef } from "./schedRelativeDates";
 import { type SearchSlotsResult, searchSlots } from "./schedSearch";
 import { resolveSchedSettings, type ResolvedSchedSettings } from "./schedSettingsDefaults";
-import { assertValidTimezone, localDateOf } from "./schedTime";
+import { assertValidTimezone, dayBounds, localDateOf } from "./schedTime";
 import type { Slot } from "./schedViews";
 
 type ReadCtx = { db: QueryCtx["db"] };
@@ -88,6 +92,17 @@ export type SchedToolOutcome = {
     named?: Array<{ startTime: number; professional: string }>;
     /** Códigos de oferta EMITIDOS neste ato: o guard de saída só trata `hN` como vazamento se for um destes (ou do estado da conversa). */
     codes?: string[];
+    /**
+     * B3: mudança REAL feita neste ato (o guard e o texto seguro passam a ter lastro para "remarquei/cancelei"): `rescheduled` (troca feita,
+     * novo `scheduled`), `proposed` (pedido de troca, o original continua valendo), `cancelled` (horário marcado cancelado), `withdrawn`
+     * (pedido pendente desistido). `from` = início do horário antigo/cancelado; `to` = início do novo (troca).
+     */
+    change?: { kind: "rescheduled" | "proposed" | "cancelled" | "withdrawn"; from: number; to?: number };
+    /**
+     * B3 (re-revisão do PR #231): `requestCancel` aceito. `text` é a pergunta canônica do servidor (`cancelPromptText`), que SUBSTITUI o
+     * texto do modelo no commit da rodada; `code` vai como marca da mensagem e só com ela (e esse texto exato) a intenção ganha `shownAt`.
+     */
+    cancelPrompt?: { code: string; text: string };
   };
 };
 
@@ -96,7 +111,7 @@ const namedOf = (offers: ReadonlyArray<{ startTime: number; professional?: strin
   return named.length > 0 ? { named } : {};
 };
 
-const outcome = (result: ToolText, extra: Partial<SchedToolOutcome["control"]> = {}): SchedToolOutcome => ({
+export const outcome = (result: ToolText, extra: Partial<SchedToolOutcome["control"]> = {}): SchedToolOutcome => ({
   result,
   control: { offeredTimes: [], handoff: false, ...extra },
 });
@@ -136,6 +151,11 @@ export type SchedAiAccess =
       /** Política de reserva EFETIVA: `auto` só com o aceite do dono (`autoAck`); sem ele vale `propose`. */
       bookPolicy: "propose" | "auto";
       canBook: boolean;
+      /**
+       * B3: política EFETIVA das tools de remarcar/cancelar/desistir; `null` = elas não existem (interruptor `changeToolsEnabled` desligado,
+       * simulador sem conversa, agente sem `agenda:edit`). Mesma condição para o registry e para o executor.
+       */
+      changePolicy: ChangePolicy | null;
     };
 
 /**
@@ -200,7 +220,23 @@ export async function loadSchedAiAccess(
 
   const tz = assertValidTimezone(org.settings.timezone);
   const bookPolicy = settings.ai.book === "auto" && settings.ai.autoAck !== undefined ? "auto" : "propose";
-  return { ok: true, org, tz, settings, agent, conversation, lead, contact, services, resources: activeResources, bookPolicy, canBook };
+  return { ok: true, org, tz, settings, agent, conversation, lead, contact, services, resources: activeResources, bookPolicy, canBook, changePolicy: changePolicyOf(settings, permissions, conversation !== null) };
+}
+
+/**
+ * B3: política das tools de mudança. Desligada (`null`) sem o interruptor, sem conversa (simulador) ou sem `agenda:edit` do agente. Remarcar e
+ * desistir dependem de `ai.book !== "off"` (a porta recusa marcação da IA com ela desligada); `auto` (remarcar) e cancelar marcado só com o aceite.
+ */
+function changePolicyOf(settings: ResolvedSchedSettings, permissions: Permissions, hasConversation: boolean): ChangePolicy | null {
+  if (!settings.ai.changeToolsEnabled || !hasConversation || !hasPermission(permissions, "agenda", "edit")) return null;
+  const acked = settings.ai.autoAck !== undefined;
+  const canBook = settings.ai.book !== "off";
+  return {
+    reschedule: !canBook || settings.ai.reschedule === "off" ? "off" : settings.ai.reschedule === "auto" && acked ? "auto" : "propose",
+    cancel: settings.ai.cancel === "auto" && acked,
+    withdraw: canBook,
+    cancelMinNoticeHours: settings.ai.cancelMinNoticeHours,
+  };
 }
 
 const ACCESS_MESSAGE: Record<SchedAiReason, string> = {
@@ -218,7 +254,7 @@ const ACCESS_MESSAGE: Record<SchedAiReason, string> = {
   sem_recurso: "Não há sala ou profissional ativo na agenda.",
 };
 
-const accessError = (reason: SchedAiReason): SchedToolOutcome =>
+export const accessError = (reason: SchedAiReason): SchedToolOutcome =>
   outcome(toolError("agenda_desligada", `${ACCESS_MESSAGE[reason]} Diga ao cliente que a equipe confirma os horários e, se ele quiser marcar, chame requestHandoff.`));
 
 // ---------------------------------------------------------------------------
@@ -226,7 +262,8 @@ const accessError = (reason: SchedAiReason): SchedToolOutcome =>
 // ---------------------------------------------------------------------------
 
 export type SchedRunContext = {
-  tools: { find: boolean; book: boolean };
+  /** `change` (B3): presente só com as tools de remarcar/cancelar ligadas para esta conversa (política efetiva). */
+  tools: { find: boolean; book: boolean; change?: ChangePolicy };
   book: "propose" | "auto";
   services: SchedPromptService[];
   moreServices: boolean;
@@ -255,6 +292,11 @@ export type SchedRunContext = {
    * A busca seguinte vale como vier (`people` informado, inclusive 1); sem `people`, só conta o que o cliente disse DEPOIS.
    */
   groupAskedAt?: number;
+  /**
+   * B3: a pergunta "você confirma o cancelamento…?" já SAIU (`shownAt`) e vale (30 min, alvo ainda ativo no mesmo horário): o código vai no
+   * envelope para a IA chamar `confirmCancel` na rodada seguinte (o resultado de `requestCancel` não volta no histórico).
+   */
+  pendingCancel?: { code: string; label: string; kind: "cancel" | "withdraw" };
 };
 
 const UPCOMING_STATUSES = ["pending_approval", "scheduled", "confirmed"] as const;
@@ -293,8 +335,19 @@ function decidedKindOf(r: Doc<"schedAppointments">): SchedDecided["kind"] | null
  */
 export async function loadContactAgenda(
   ctx: ReadCtx,
-  args: { organizationId: Id<"organizations">; contactId: Id<"contacts">; now: number; tz: string; limit?: number }
-): Promise<{ upcoming: SchedUpcoming[]; decided: SchedDecided[]; noneOnFile: boolean }> {
+  args: {
+    organizationId: Id<"organizations">;
+    contactId: Id<"contacts">;
+    now: number;
+    tz: string;
+    limit?: number;
+    /**
+     * B3: só com as tools de mudança LIGADAS (`changePolicy`): a conversa cujas mudanças REAIS (`aiChange`, gravado pela porta) viram
+     * lastro do guard (`decided[].byClient`, `upcoming[].rescheduledFrom`). Ausente = nenhum lastro (desligado = guard de antes).
+     */
+    changeBacking?: { conversationId: Id<"conversations"> };
+  }
+): Promise<{ upcoming: SchedUpcoming[]; decided: SchedDecided[]; noneOnFile: boolean; activeRows: Doc<"schedAppointments">[] }> {
   const limit = args.limit ?? UPCOMING_SHOWN;
   // "Nada no sistema" (premissa falsa): só quando a leitura foi COMPLETA e nenhuma linha da janela está ativa, nem a que já começou
   // (em andamento, check-in): "meu horário de hoje às 10h" às 10h05 não pode virar "não encontrei horário no seu nome".
@@ -332,15 +385,34 @@ export async function loadContactAgenda(
     from = rows[rows.length - 1].startTime;
     inclusive = false;
   }
-  const upcoming = active.slice(0, limit).map((r, i) => ({
-    ref: `a${i + 1}`,
-    label: formatSlotText(r.startTime, args.now, args.tz),
-    startTime: r.startTime,
-    serviceName: r.serviceName,
-    status: r.status as SchedUpcoming["status"],
-    // Nomes do retrato do agendamento: só o `schedClaimGuard` os lê (ligar "com o Léo" ao horário que de fato é com ele).
-    resourceNames: r.resources.map((x) => x.name),
-  }));
+  const activeRows = active.slice(0, limit);
+  const labelOf = (startTime: number) => formatSlotText(startTime, args.now, args.tz);
+  const upcoming: SchedUpcoming[] = [];
+  for (const [i, r] of activeRows.entries()) {
+    const item: SchedUpcoming = {
+      ref: `a${i + 1}`,
+      label: labelOf(r.startTime),
+      startTime: r.startTime,
+      serviceName: r.serviceName,
+      status: r.status as SchedUpcoming["status"],
+      // Nomes do retrato do agendamento: só o `schedClaimGuard` os lê (ligar "com o Léo" ao horário que de fato é com ele).
+      resourceNames: r.resources.map((x) => x.name),
+    };
+    // B3: pedido de troca (proposta) ↔ o horário que ele substitui. O original quase sempre está na mesma lista; senão, 1 leitura.
+    if (r.rescheduleOfId && r.status === "pending_approval") {
+      const orig = activeRows.find((x) => x._id === r.rescheduleOfId) ?? (await ctx.db.get(r.rescheduleOfId));
+      if (orig && orig.organizationId === args.organizationId) item.rescheduleOf = labelOf(orig.startTime);
+    }
+    const proposal = activeRows.find((x) => x.rescheduleOfId === r._id && x.status === "pending_approval");
+    if (proposal) item.pendingChangeTo = labelOf(proposal.startTime);
+    // B3: remarcado PELA TOOL nesta conversa nas últimas 72 h (o guard aceita "remarquei de X para Y"): o início do antigo, 1 leitura só nesse caso.
+    const backing = args.changeBacking;
+    if (backing && r.rescheduledFromId && r.aiChange?.kind === "rescheduled" && r.aiChange.conversationId === backing.conversationId && r.aiChange.at >= windowStart) {
+      const old = await ctx.db.get(r.rescheduledFromId);
+      if (old && old.organizationId === args.organizationId) item.rescheduledFrom = old.startTime;
+    }
+    upcoming.push(item);
+  }
   const recent = decided
     .sort((a, b) => b.at - a.at)
     .slice(0, DECIDED_SHOWN)
@@ -350,8 +422,64 @@ export async function loadContactAgenda(
       startTime: d.row.startTime,
       serviceName: d.row.serviceName,
       kind: d.kind,
+      // B3: cancelado PELA TOOL nesta conversa (a IA confirmou com o cliente; carimbo da porta): "cancelei" passa a ser verdade. A equipe
+      // registrar "o cliente cancelou" (`cancelledByClass: client`) NÃO é lastro.
+      ...(d.kind === "cancelled" && args.changeBacking && d.row.aiChange?.kind === "cancelled" && d.row.aiChange.conversationId === args.changeBacking.conversationId
+        ? { byClient: true }
+        : {}),
     }));
-  return { upcoming, decided: recent, noneOnFile: complete && upcoming.length === 0 && !ongoing };
+  return { upcoming, decided: recent, noneOnFile: complete && upcoming.length === 0 && !ongoing, activeRows };
+}
+
+/**
+ * B3: os fatos de um agendamento ativo que decidem o que a IA pode fazer com ele (sempre do DOCUMENTO). `services` = os serviços que a IA
+ * oferece (ativos e `aiBookable`); serviço fora dela bloqueia remarcar (a porta recusa serviço arquivado para a IA). `serviceDoc` serve à
+ * política do serviço (cliente pode cancelar/remarcar, antecedência da remarcação), inclusive de serviço arquivado.
+ */
+export function changeFactsOf(
+  r: Doc<"schedAppointments">,
+  ctx: {
+    services: ReadonlyArray<Doc<"schedServices">>;
+    serviceDoc: Doc<"schedServices"> | null;
+    activeRows: ReadonlyArray<Doc<"schedAppointments">>;
+    /** Lead da conversa: agendamento de OUTRO lead do contato a porta recusa para o ator IA (`belongsToConversation`). */
+    leadId?: Id<"leads"> | null;
+    /** O contato já fez `AI_CHANGES_PER_CONTACT_PER_DAY` mudanças pela IA hoje. */
+    limitReached?: boolean;
+  }
+): ChangeFacts {
+  const svc = ctx.serviceDoc;
+  return {
+    ...(r.leadId !== undefined && (ctx.leadId === null || ctx.leadId === undefined || r.leadId !== ctx.leadId) ? { otherLead: true } : {}),
+    ...(ctx.limitReached ? { limitReached: true } : {}),
+    status: r.status as ChangeFacts["status"],
+    startTime: r.startTime,
+    proposal: r.rescheduleOfId !== undefined,
+    hasPendingChange: ctx.activeRows.some((x) => x.rescheduleOfId === r._id && x.status === "pending_approval"),
+    party: r.partyKey !== undefined,
+    conflict: r.resources.some((x) => !x.allocated),
+    serviceBlocked: !ctx.services.some((x) => x._id === r.serviceId),
+    clientCanCancel: svc?.clientCanCancel !== false,
+    clientCanReschedule: svc?.clientCanReschedule !== false,
+    rescheduleNoticeMin: svc?.minRescheduleNoticeMin ?? 0,
+  };
+}
+
+const AI_CHANGES_SCAN_MAX = 100;
+
+/**
+ * B3: quantas mudanças a IA já fez hoje (dia local) para o contato (`aiChange.at` desde o início do dia: troca, pedido de troca, cancelamento,
+ * desistência). Toda linha mudada hoje tem início >= início do dia (só se muda horário futuro), então basta a faixa do índice por contato a partir
+ * dali. Lote cheio = não dá para afirmar: conta como teto atingido (fail-closed).
+ */
+export async function aiChangesToday(ctx: ReadCtx, args: { organizationId: Id<"organizations">; contactId: Id<"contacts">; now: number; tz: string }): Promise<number> {
+  const dayStart = dayBounds(localDateOf(args.now, args.tz), args.tz).start;
+  const rows = await ctx.db
+    .query("schedAppointments")
+    .withIndex("by_contact_and_start", (q) => q.eq("contactId", args.contactId).gte("startTime", dayStart))
+    .take(AI_CHANGES_SCAN_MAX);
+  if (rows.length >= AI_CHANGES_SCAN_MAX) return Number.POSITIVE_INFINITY;
+  return rows.filter((r) => r.organizationId === args.organizationId && r.aiChange !== undefined && r.aiChange.at >= dayStart).length;
 }
 
 /**
@@ -440,37 +568,66 @@ export async function schedContextCore(
   } catch {
     // fuso inválido: o guard e o prompt seguem no padrão do produto
   }
-  const { upcoming, decided, noneOnFile } = contact
-    ? await loadContactAgenda(ctx, { organizationId: org._id, contactId: contact._id, now: args.now, tz })
-    : { upcoming: [] as SchedUpcoming[], decided: [] as SchedDecided[], noneOnFile: false };
+  const changeBacking = access.ok && access.changePolicy && args.conversationId ? { conversationId: args.conversationId } : undefined;
+  const { upcoming, decided, noneOnFile, activeRows } = contact
+    ? await loadContactAgenda(ctx, { organizationId: org._id, contactId: contact._id, now: args.now, tz, ...(changeBacking ? { changeBacking } : {}) })
+    : { upcoming: [] as SchedUpcoming[], decided: [] as SchedDecided[], noneOnFile: false, activeRows: [] as Doc<"schedAppointments">[] };
   const handoffPending = args.conversationId
     ? (await ctx.db.query("handoffs").withIndex("by_conversation_and_status", (q) => q.eq("conversationId", args.conversationId).eq("status", "pending")).first()) !== null
     : false;
   let offers: SchedCurrentOffer[] = [];
   let offerCodes: string[] = [];
   let groupAskedAt: number | undefined;
+  let pendingCancel: SchedRunContext["pendingCancel"];
   if (access.ok && args.conversationId) {
     const state = await loadConversationState(ctx, args.conversationId);
     if (state?.groupAskedAt !== undefined && args.now - state.groupAskedAt < GROUP_ASK_TTL_MS) groupAskedAt = state.groupAskedAt;
-    offerCodes = offersStateOf(state).offers.map((o) => o.code);
-    offers = currentOffers(offersStateOf(state), args.now).map((o) => ({
-      code: o.code,
-      label: formatSlotText(o.startTime, args.now, tz),
-      startTime: o.startTime,
-      ...(o.professional ? { professional: o.professional } : {}),
-    }));
+    // B3: o código da confirmação de cancelamento em aberto (`c…`) também não pode vazar ao cliente.
+    const intent = pendingCancelOf(state);
+    offerCodes = [...offersStateOf(state).offers.map((o) => o.code), ...(intent ? [intent.code] : [])];
+    if (access.changePolicy && intent && intent.shownAt !== undefined && args.now < intent.expiresAt) {
+      const target = activeRows.find((r) => r._id === intent.appointmentId && r.startTime === intent.startTime);
+      if (target) pendingCancel = { code: intent.code, label: formatSlotText(intent.startTime, args.now, tz), kind: intent.kind };
+    }
+    for (const o of currentOffers(offersStateOf(state), args.now)) {
+      // B3: oferta de remarcação diz qual horário ela troca (o servidor sabe; a IA nunca recebe o id).
+      let rescheduleOf: string | undefined;
+      if (o.rescheduleOfId) {
+        const target = activeRows.find((r) => r._id === o.rescheduleOfId);
+        // alvo que já não está ativo (cancelado, remarcado): a oferta de troca não vale mais e sai do envelope
+        if (!target) continue;
+        rescheduleOf = formatSlotText(target.startTime, args.now, tz);
+      }
+      offers.push({
+        code: o.code,
+        label: formatSlotText(o.startTime, args.now, tz),
+        startTime: o.startTime,
+        ...(o.professional ? { professional: o.professional } : {}),
+        ...(rescheduleOf ? { rescheduleOf } : {}),
+      });
+    }
   }
   if (!access.ok) {
     return { tools: { find: false, book: false }, book: "propose", services: [], moreServices: false, upcoming, decided, offers, timezone: tz, guardNames: [], handoffPending, offerCodes, claimJudge: false };
   }
   const listed = access.services.slice(0, MAX_SERVICES_IN_PROMPT);
   const currency = org.settings.currency;
+  // B3: o que cada horário permite (remarcar/cancelar/desistir), escrito pelo servidor para o envelope. Só com as tools ligadas (senão o envelope é o de antes).
+  const changePolicy = access.changePolicy;
+  if (changePolicy && upcoming.length > 0) {
+    const limitReached = contact !== null && (await aiChangesToday(ctx, { organizationId: org._id, contactId: contact._id, now: args.now, tz })) >= AI_CHANGES_PER_CONTACT_PER_DAY;
+    for (const [i, u] of upcoming.entries()) {
+      const row = activeRows[i];
+      const serviceDoc = access.services.find((x) => x._id === row.serviceId) ?? (await ctx.db.get(row.serviceId));
+      u.change = changeAbilityOf(changeFactsOf(row, { services: access.services, serviceDoc, activeRows, leadId: access.lead?._id ?? null, limitReached }), changePolicy, args.now);
+    }
+  }
   // "Nada no sistema": o contato sem nada E nenhum outro registro (lead, compromisso legado). Contato duplicado não é visível daqui:
   // por isso o envelope e o texto seguro dizem "por este número" e nunca que o horário não existe.
   const nothingOnFile =
     noneOnFile && contact !== null && !(await otherRecordOnFile(ctx, { organizationId: org._id, leadId: access.lead?._id ?? null, contactId: contact._id, now: args.now, tz }));
   return {
-    tools: { find: true, book: access.canBook },
+    tools: { find: true, book: access.canBook, ...(changePolicy ? { change: changePolicy } : {}) },
     book: access.bookPolicy,
     services: listed.map((sv) => ({ name: sv.name, durationMin: sv.durationMin, ...(priceLabel(sv.priceCents, currency) ? { priceLabel: priceLabel(sv.priceCents, currency) } : {}) })),
     moreServices: access.services.length > MAX_SERVICES_IN_PROMPT,
@@ -486,6 +643,7 @@ export async function schedContextCore(
     // horário em outro lugar e ninguém afirma "nada no sistema".
     ...(nothingOnFile ? { noBookingOnFile: true } : {}),
     ...(groupAskedAt !== undefined ? { groupAskedAt } : {}),
+    ...(pendingCancel ? { pendingCancel } : {}),
   };
 }
 
@@ -666,7 +824,7 @@ const picksOf = (service: Doc<"schedServices">, slots: readonly Slot[], people: 
     ...(professional ? { professional } : {}),
   }));
 
-async function openHandoff(
+export async function openHandoff(
   ctx: MutationCtx,
   access: Extract<SchedAiAccess, { ok: true }>,
   conversationId: Id<"conversations">,
@@ -687,15 +845,16 @@ async function openHandoff(
   return true;
 }
 
-export async function findAvailableTimesCore(
+/**
+ * Teto de consultas por conversa (modelo que entra em laço): conta a busca e, estourado, repassa para humano (`null` = pode buscar).
+ * A busca de remarcação (B3) divide o MESMO teto.
+ */
+export async function chargeFindCall(
   ctx: MutationCtx,
-  args: { organizationId: Id<"organizations">; agentMemberId: Id<"teamMembers">; conversationId: Id<"conversations">; argsJson: string }
-): Promise<SchedToolOutcome> {
-  const now = Date.now(); // a tool lê o relógio UMA vez
-  const access = await loadSchedAiAccess(ctx, { ...args, need: "consult" });
-  if (!access.ok) return accessError(access.reason);
-
-  // Teto de consultas por conversa (modelo que entra em laço): estourou, repasse para humano.
+  access: Extract<SchedAiAccess, { ok: true }>,
+  args: { organizationId: Id<"organizations">; conversationId: Id<"conversations"> },
+  now: number
+): Promise<SchedToolOutcome | null> {
   const state = await loadConversationState(ctx, args.conversationId);
   const prev = state?.findCalls;
   const windowStart = prev && now - prev.windowStart < FIND_WINDOW_MS ? prev.windowStart : now;
@@ -716,6 +875,19 @@ export async function findAvailableTimesCore(
     patch: { findCalls: { windowStart, count }, ...(state?.groupAskedAt !== undefined ? { clearGroupAsked: true } : {}) },
     now,
   });
+  return null;
+}
+
+export async function findAvailableTimesCore(
+  ctx: MutationCtx,
+  args: { organizationId: Id<"organizations">; agentMemberId: Id<"teamMembers">; conversationId: Id<"conversations">; argsJson: string }
+): Promise<SchedToolOutcome> {
+  const now = Date.now(); // a tool lê o relógio UMA vez
+  const access = await loadSchedAiAccess(ctx, { ...args, need: "consult" });
+  if (!access.ok) return accessError(access.reason);
+
+  const capped = await chargeFindCall(ctx, access, args, now);
+  if (capped) return capped;
 
   const parsed = parseFindArgs(args.argsJson);
   if (!parsed.ok) return outcome(toolError(parsed.error, parsed.proximo_passo));
@@ -751,7 +923,7 @@ export async function findAvailableTimesCore(
 // bookOfferedTime
 // ---------------------------------------------------------------------------
 
-const TAKEN_CODES = new Set([
+export const TAKEN_CODES = new Set([
   "CAPACITY_EXCEEDED",
   "RESOURCE_CLOSED",
   "OUTSIDE_HOURS",
@@ -763,7 +935,7 @@ const TAKEN_CODES = new Set([
   "OFF_GRID",
   "PAST_START",
 ]);
-const ALREADY_HAS_CODES = new Set(["MAX_ACTIVE_PER_CONTACT", "CLIENT_OVERLAP"]);
+export const ALREADY_HAS_CODES = new Set(["MAX_ACTIVE_PER_CONTACT", "CLIENT_OVERLAP"]);
 const ACTIVE_BOOKED = ["pending_approval", "scheduled", "confirmed", "checked_in", "completed"] as const;
 
 /** Chave de idempotência da reserva: conversa + código da oferta (o código nunca é reaproveitado na conversa). */
@@ -839,6 +1011,10 @@ export async function bookOfferedTimeCore(
     return outcome(OFFER_ERROR_TEXT[resolved.error]);
   }
   const offer = resolved.offer;
+  // B3: oferta de REMARCAÇÃO não marca horário novo (e a de marcação não troca horário: ver `rescheduleToOfferedTimeCore`).
+  if (offer.rescheduleOfId) {
+    return outcome(toolError("oferta_de_remarcacao", "Este código é de uma TROCA de horário: use rescheduleToOfferedTime com ele (ou, para marcar um horário novo, consulte com findAvailableTimes)."));
+  }
 
   const people = offer.people ?? 1;
   const auditMetadata = {
@@ -1030,12 +1206,43 @@ export const schedToolOutcomeValidator = v.object({
     slotText: v.optional(v.string()),
     named: v.optional(v.array(v.object({ startTime: v.number(), professional: v.string() }))),
     codes: v.optional(v.array(v.string())),
+    change: v.optional(
+      v.object({
+        kind: v.union(v.literal("rescheduled"), v.literal("proposed"), v.literal("cancelled"), v.literal("withdrawn")),
+        from: v.number(),
+        to: v.optional(v.number()),
+      })
+    ),
+    cancelPrompt: v.optional(v.object({ code: v.string(), text: v.string() })),
   }),
 });
+const changeBlockValidator = v.union(
+  v.literal("politica"),
+  v.literal("prazo"),
+  v.literal("grupo"),
+  v.literal("pedido_pendente"),
+  v.literal("troca_pendente"),
+  v.literal("conflito"),
+  v.literal("servico"),
+  v.literal("ja_comecou"),
+  v.literal("outro_cadastro"),
+  v.literal("limite_diario")
+);
+const changeVerdictValidator = v.union(
+  v.object({ ok: v.literal(true), kind: v.optional(v.union(v.literal("cancel"), v.literal("withdraw"))) }),
+  v.object({ ok: v.literal(false), why: changeBlockValidator, noticeHours: v.optional(v.number()) })
+);
+const changePolicyValidator = v.object({
+  reschedule: v.union(v.literal("off"), v.literal("propose"), v.literal("auto")),
+  cancel: v.boolean(),
+  withdraw: v.boolean(),
+  cancelMinNoticeHours: v.number(),
+});
+
 export const schedContextValidator = v.union(
   v.null(),
   v.object({
-    tools: v.object({ find: v.boolean(), book: v.boolean() }),
+    tools: v.object({ find: v.boolean(), book: v.boolean(), change: v.optional(changePolicyValidator) }),
     book: v.union(v.literal("propose"), v.literal("auto")),
     services: v.array(v.object({ name: v.string(), durationMin: v.number(), priceLabel: v.optional(v.string()) })),
     moreServices: v.boolean(),
@@ -1047,6 +1254,10 @@ export const schedContextValidator = v.union(
         serviceName: v.string(),
         status: v.union(v.literal("pending_approval"), v.literal("scheduled"), v.literal("confirmed")),
         resourceNames: v.optional(v.array(v.string())),
+        rescheduleOf: v.optional(v.string()),
+        pendingChangeTo: v.optional(v.string()),
+        rescheduledFrom: v.optional(v.number()),
+        change: v.optional(v.object({ reschedule: changeVerdictValidator, cancel: changeVerdictValidator })),
       })
     ),
     decided: v.array(
@@ -1056,9 +1267,10 @@ export const schedContextValidator = v.union(
         startTime: v.number(),
         serviceName: v.string(),
         kind: v.union(v.literal("declined"), v.literal("expired"), v.literal("cancelled")),
+        byClient: v.optional(v.boolean()),
       })
     ),
-    offers: v.array(v.object({ code: v.string(), label: v.string(), startTime: v.number(), professional: v.optional(v.string()) })),
+    offers: v.array(v.object({ code: v.string(), label: v.string(), startTime: v.number(), professional: v.optional(v.string()), rescheduleOf: v.optional(v.string()) })),
     timezone: v.string(),
     guardNames: v.array(v.string()),
     handoffPending: v.boolean(),
@@ -1066,5 +1278,6 @@ export const schedContextValidator = v.union(
     claimJudge: v.boolean(),
     noBookingOnFile: v.optional(v.boolean()),
     groupAskedAt: v.optional(v.number()),
+    pendingCancel: v.optional(v.object({ code: v.string(), label: v.string(), kind: v.union(v.literal("cancel"), v.literal("withdraw")) })),
   })
 );

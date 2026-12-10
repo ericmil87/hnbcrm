@@ -229,3 +229,39 @@ describe("tools de agenda do atendente (D1)", () => {
     expect(GROUP_AGENT_TOOLS.some((t) => ["findAvailableTimes", "bookOfferedTime"].includes(t.name))).toBe(false);
   });
 });
+
+// ── Agenda v2 (B3): remarcar e cancelar pelo atendente ──
+describe("tools de remarcar/cancelar do atendente (B3)", () => {
+  const names = ["findRescheduleTimes", "rescheduleToOfferedTime", "requestCancel", "confirmCancel"];
+  const change = ATTENDANT_TOOLS.filter((t) => names.includes(t.name));
+
+  test("as quatro existem no registro estático (o runtime só as oferece com `ai.changeToolsEnabled`)", () => {
+    expect(change.map((t) => t.name)).toEqual(names);
+  });
+
+  test("nenhum id é parâmetro: o horário vai pela ref curta (a1) e a escrita só aceita o código emitido (h…/c…)", () => {
+    expect((INJECTED_PARAM_NAMES as readonly string[]).includes("rescheduleOfId")).toBe(true);
+    for (const tool of change) {
+      const props = Object.keys((tool.parameters as { properties: Record<string, unknown> }).properties);
+      for (const injected of INJECTED_PARAM_NAMES) expect(props, `${tool.name} expõe ${injected}`).not.toContain(injected);
+    }
+    const props = (n: string) => Object.keys((change.find((t) => t.name === n)!.parameters as { properties: object }).properties);
+    expect(props("rescheduleToOfferedTime")).toEqual(["offer"]);
+    expect(props("confirmCancel")).toEqual(["code"]);
+    expect(props("requestCancel")).toEqual(["appointment"]);
+  });
+
+  test("leitura × escrita (nunca destrutiva), permissão `agenda: edit`, retorno só texto, fora do agente de grupo", () => {
+    expect(change.map((t) => [t.name, t.effect])).toEqual([
+      ["findRescheduleTimes", "read"],
+      ["rescheduleToOfferedTime", "write"],
+      ["requestCancel", "read"],
+      ["confirmCancel", "write"],
+    ]);
+    for (const tool of change) {
+      expect(tool.permission).toEqual({ category: "agenda", level: "edit" });
+      expect(tool.resultFields).toEqual(["status", "resultado", "error", "proximo_passo", "ha_mais"]);
+    }
+    expect(GROUP_AGENT_TOOLS.some((t) => names.includes(t.name))).toBe(false);
+  });
+});

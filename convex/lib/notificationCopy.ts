@@ -94,7 +94,13 @@ export type CopyInput =
   | { type: "appointment_no_outcome"; count: number; capped?: boolean }
   | { type: "appointment_pending_approval"; label?: string; /** Primeiro pedido do dia que virou pendente pelo teto diário da IA na org (`ai.maxAiBookingsPerOrgPerDay`). */ dailyCap?: number; /** Pedidos que venceram sem resposta (job da agenda): UM aviso por org por passada, com a contagem. */ expiredCount?: number; /** Aviso ao profissional (sem a contagem da org): pedidos DELE venceram. */ expiredOwn?: boolean }
   // Agenda v2: a IA marcou sozinha (`ai.book: "auto"`). `label` = horário + serviço (sem nome de cliente).
-  | { type: "appointment_ai_booked"; label?: string }
+  | {
+      type: "appointment_ai_booked";
+      label?: string;
+      /** B3: o que a IA fez sozinha (ausente = marcou). `rescheduled`: `label` = horário novo, `fromLabel` = o antigo; `cancelled`/`withdrawn`: `label` = o horário cancelado/desistido. */
+      kind?: "booked" | "rescheduled" | "cancelled" | "withdrawn";
+      fromLabel?: string;
+    }
   // Agenda v2 (C1): `whenLabel` já vem no formato "qui, 27/11 às 10:00" (fuso da org).
   | { type: "appointment_created"; contactName?: string; whenLabel: string; inConflict?: boolean; /** Aprovou um pedido que já existia (não criou). */ approved?: boolean }
   // Agenda v2: outra pessoa mexeu no horário DO profissional (aviso a ele). `whenLabel`/`fromLabel` já vêm no fuso da org; sem dado do cliente.
@@ -594,6 +600,24 @@ export function notificationCopy(input: CopyInput, opts: CopyOptions = {}): Noti
           : "Aprove, escolha outro horário ou recuse na fila de pendências da Agenda.",
       };
     case "appointment_ai_booked":
+      if (input.kind === "rescheduled") {
+        return {
+          title: "A IA remarcou um horário a pedido do cliente",
+          body: `${input.fromLabel ? `De ${input.fromLabel} ` : ""}${input.label ? `${input.fromLabel ? "para" : "Para"} ${input.label}. ` : ""}Já está na Agenda. Se não era para trocar, abra o horário na Agenda.`,
+        };
+      }
+      if (input.kind === "cancelled") {
+        return {
+          title: "A IA cancelou um horário a pedido do cliente",
+          body: `${input.label ? `${input.label}. ` : ""}O cliente confirmou o cancelamento na conversa e o horário foi liberado na Agenda.`,
+        };
+      }
+      if (input.kind === "withdrawn") {
+        return {
+          title: "O cliente desistiu de um pedido de horário",
+          body: `${input.label ? `${input.label}. ` : ""}O cliente confirmou na conversa e o pedido saiu da fila de pendências.`,
+        };
+      }
       return {
         title: "A IA marcou um horário sozinha",
         body: `${input.label ? `${input.label}. ` : ""}Já está na Agenda. Se não era para marcar, abra o horário para remarcar ou cancelar.`,

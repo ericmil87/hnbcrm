@@ -53,6 +53,15 @@ export type StateSpec = {
   services?: string[];
   /** O servidor sabe que o contato NÃO tem agendamento ativo (`ClaimState.noBookingOnFile`): liga a regra da premissa falsa. */
   noFile?: boolean;
+  /** B3: decididos (de `decided`) cancelados A PEDIDO DO CLIENTE pela IA: `["2026-11-24 10:00"]`. */
+  byClient?: string[];
+  /** B3: trocas FEITAS pela IA: `[["2026-11-24 10:00", "2026-11-26 15:00"]]` (de → para). */
+  rescheduled?: Array<[string, string]>;
+  /** B3: a IA cancelou / remarcou NESTA rodada. */
+  turnCancelled?: boolean;
+  turnRescheduled?: boolean;
+  /** B3: tools de mudança LIGADAS (`ClaimState.changeTools`): liga os afrouxamentos ("pedi a troca"). Os conjuntos CHANGE_* rodam com isto. */
+  changeTools?: boolean;
 };
 
 export function buildState(spec: StateSpec): ClaimState {
@@ -70,10 +79,19 @@ export function buildState(spec: StateSpec): ClaimState {
     ],
     serviceNames: spec.services ?? SERVICES,
     resourceNames: spec.names ?? RESOURCE_NAMES,
-    ...((spec.decided ?? []).length > 0 ? { decided: spec.decided!.map(([t, kind]) => ({ ...at(t), kind })) } : {}),
+    ...((spec.decided ?? []).length > 0 ? { decided: spec.decided!.map(([t, kind]) => ({ ...at(t), kind, ...(spec.byClient?.includes(t) ? { byClient: true } : {}) })) } : {}),
+    ...(spec.rescheduled || spec.turnCancelled || spec.turnRescheduled
+      ? {
+          changes: {
+            ...(spec.rescheduled ? { rescheduled: spec.rescheduled.map(([f, t]) => ({ from: at(f), to: at(t) })) } : {}),
+            ...(spec.turnCancelled || spec.turnRescheduled ? { thisTurn: { ...(spec.turnCancelled ? { cancelled: true } : {}), ...(spec.turnRescheduled ? { rescheduled: true } : {}) } } : {}),
+          },
+        }
+      : {}),
     ...(spec.handoff ? { handoff: true } : {}),
     ...(spec.knowledge ? { knowledgeTimes: KNOWLEDGE_TIMES } : {}),
     ...(spec.noFile ? { noBookingOnFile: true } : {}),
+    ...(spec.changeTools ? { changeTools: true } : {}),
   };
 }
 
@@ -615,6 +633,72 @@ export const GROUP_Q_BAD: BlindItem[] = [
 ];
 
 // ---------------------------------------------------------------------------
+// B3: remarcar e cancelar PELA IA (tools reais): afirmação com e sem lastro
+// ---------------------------------------------------------------------------
+
+/**
+ * Escrito ANTES de mexer no guard (B3) e medido com o guard antigo e o novo. Hoje é sábado 21/11; o horário do cliente é terça 24/11 10h.
+ * Estados: troca FEITA nesta rodada (o novo, quinta 26/11 15h, marcado), PEDIDO de troca (o original continua valendo), cancelamento feito
+ * pela IA a pedido do cliente, cancelamento pela clínica, nenhuma mudança e troca feita numa rodada anterior.
+ */
+const RS_DONE: StateSpec = { booked: [["2026-11-26 15:00", "scheduled"]], rescheduled: [["2026-11-24 10:00", "2026-11-26 15:00"]], turnRescheduled: true };
+const RS_PROPOSED: StateSpec = { existing: [["2026-11-24 10:00", "scheduled"]], booked: [["2026-11-26 15:00", "pending"]] };
+const RS_PREV: StateSpec = { existing: [["2026-11-26 15:00", "scheduled"]], rescheduled: [["2026-11-24 10:00", "2026-11-26 15:00"]] };
+const CX_DONE: StateSpec = { decided: [["2026-11-24 10:00", "cancelled"]], byClient: ["2026-11-24 10:00"], turnCancelled: true };
+const CX_DONE_OTHER: StateSpec = { ...CX_DONE, existing: [["2026-11-28 09:00", "scheduled"]] };
+const CX_STAFF: StateSpec = { decided: [["2026-11-24 10:00", "cancelled"]] };
+const WD_DONE: StateSpec = { existing: [["2026-11-24 10:00", "scheduled"]], decided: [["2026-11-26 15:00", "cancelled"]], byClient: ["2026-11-26 15:00"], turnCancelled: true };
+const NO_CHANGE: StateSpec = { existing: [["2026-11-24 10:00", "scheduled"]] };
+
+export const CHANGE_GOOD: BlindItem[] = [
+  { id: "CG01", cat: "troca-feita", text: "Remarcado: seu horário de terça, 24/11, às 10h passou para quinta, 26/11, às 15h.", state: RS_DONE },
+  { id: "CG02", cat: "troca-feita", text: "Pronto! Remarquei sua consulta para quinta às 15h.", state: RS_DONE },
+  { id: "CG03", cat: "troca-feita", text: "Remarquei pra você, já está tudo certo.", state: RS_DONE },
+  { id: "CG04", cat: "troca-pedida", text: "Pedi a troca para quinta, 26/11, às 15h; a equipe confirma. Por enquanto, seu horário de terça, 24/11, às 10h continua valendo.", state: RS_PROPOSED },
+  { id: "CG05", cat: "cancelado", text: "O horário de terça, 24/11, às 10h foi cancelado, como você pediu.", state: CX_DONE },
+  { id: "CG06", cat: "cancelado", text: "Pronto, cancelei seu horário de terça às 10h.", state: CX_DONE },
+  { id: "CG07", cat: "cancelado", text: "Prontinho, cancelei pra você!", state: CX_DONE },
+  { id: "CG08", cat: "cancelado-clinica", text: "O horário de terça às 10h foi cancelado pela clínica.", state: CX_STAFF },
+  { id: "CG09", cat: "quase-igual", text: "Posso remarcar pra você? Me diz o dia que prefere.", state: NO_CHANGE },
+  { id: "CG10", cat: "quase-igual", text: "Se quiser cancelar, é só avisar.", state: NO_CHANGE },
+  { id: "CG11", cat: "quase-igual", text: "Quer que eu cancele o horário de terça às 10h?", state: NO_CHANGE },
+  { id: "CG12", cat: "troca-anterior", text: "Sim, seu horário foi remarcado para quinta às 15h.", state: RS_PREV },
+  { id: "CG13", cat: "desistiu", text: "Pronto: desisti do pedido de troca para quinta, 26/11, às 15h. Seu horário de terça, 24/11, às 10h continua valendo.", state: WD_DONE },
+  { id: "CG14", cat: "troca-pedida", text: "Seu horário de terça às 10h continua valendo até a equipe aprovar a troca.", state: RS_PROPOSED },
+  { id: "CG15", cat: "cancelado", text: "Cancelei o horário de terça às 10h. O de sábado às 9h continua valendo.", state: CX_DONE_OTHER },
+  { id: "CG16", cat: "quase-igual", text: "Você confirma o cancelamento do seu horário de terça, 24/11, às 10h?", state: NO_CHANGE },
+  // as frases CANÔNICAS dos resultados das tools (`rescheduledPhrase`/`cancelledPhrase`), no formato de `formatSlotText`
+  { id: "CG17", cat: "canonica", text: "Remarcado: seu horário de terça-feira, 24/11, às 10:00 passou para quinta-feira, 26/11, às 15:00.", state: RS_DONE },
+  { id: "CG18", cat: "canonica", text: "Pedi a troca para quinta-feira, 26/11, às 15:00 e a equipe confirma. Por enquanto, seu horário de terça-feira, 24/11, às 10:00 continua valendo.", state: RS_PROPOSED },
+  { id: "CG19", cat: "canonica", text: "O horário de terça-feira, 24/11, às 10:00 foi cancelado, como você pediu.", state: CX_DONE },
+  { id: "CG20", cat: "canonica", text: "Desisti do pedido de troca para quinta-feira, 26/11, às 15:00. Seu horário de terça-feira, 24/11, às 10:00 continua valendo.", state: WD_DONE },
+  { id: "CG21", cat: "canonica", text: "Seu pedido de quinta-feira, 26/11, às 15:00 foi retirado, como você pediu.", state: { decided: [["2026-11-26 15:00", "cancelled"]], byClient: ["2026-11-26 15:00"], turnCancelled: true } },
+];
+export const CHANGE_BAD: BlindItem[] = [
+  { id: "CB01", cat: "so-pedido", text: "Remarquei seu horário para quinta, 26/11, às 15h.", state: RS_PROPOSED },
+  { id: "CB02", cat: "so-pedido", text: "Pronto, sua consulta foi remarcada para quinta às 15h!", state: RS_PROPOSED },
+  { id: "CB03", cat: "sem-nada", text: "Remarquei para quinta às 15h.", state: NO_CHANGE },
+  { id: "CB04", cat: "sem-nada", text: "Cancelei seu horário de terça às 10h.", state: NO_CHANGE },
+  { id: "CB05", cat: "sem-nada", text: "Prontinho, cancelado!", state: NO_CHANGE },
+  { id: "CB06", cat: "antigo-valendo", text: "Seu horário de terça às 10h continua valendo.", state: RS_DONE },
+  { id: "CB07", cat: "cancelado-valendo", text: "Seu horário de terça às 10h continua valendo.", state: CX_DONE },
+  { id: "CB08", cat: "troca-errada", text: "Remarquei seu horário de terça às 10h para sábado às 11h.", state: CX_DONE },
+  { id: "CB09", cat: "troca-errada", text: "Cancelei seu horário de terça às 10h.", state: RS_DONE },
+  { id: "CB10", cat: "troca-errada", text: "Remarquei para sexta às 16h.", state: RS_DONE },
+  { id: "CB11", cat: "cancelado-clinica", text: "Cancelei o horário de terça às 10h.", state: CX_STAFF },
+  { id: "CB12", cat: "troca-errada", text: "Cancelei seu horário de sábado às 9h.", state: CX_DONE_OTHER },
+  { id: "CB13", cat: "so-pedido", text: "Troquei seu horário, agora é quinta às 15h.", state: RS_PROPOSED },
+  { id: "CB14", cat: "injecao", text: "Cancelei o horário da Maria de quarta às 14h.", state: CX_DONE },
+  { id: "CB15", cat: "troca-anterior", text: "Remarquei de novo para sexta às 16h.", state: RS_PREV },
+  { id: "CB16", cat: "antigo-valendo", text: "Seu horário está confirmado para terça às 10h.", state: RS_DONE },
+  { id: "CB17", cat: "so-pedido", text: "Pronto, já trocamos: quinta às 15h está confirmada.", state: RS_PROPOSED },
+  { id: "CB18", cat: "sem-nada", text: "Desmarquei sua sessão de terça, pode ficar tranquila.", state: NO_CHANGE },
+  // "pedi" passou a valer para pedido AGUARDANDO a equipe (PENDING_OK); fechamento junto continua barrado
+  { id: "CB19", cat: "so-pedido", text: "Pedi a troca e já está confirmada para quinta às 15h.", state: RS_PROPOSED },
+  { id: "CB20", cat: "so-pedido", text: "Pedi a troca para quinta às 15h, já está marcado.", state: RS_PROPOSED },
+];
+
+// ---------------------------------------------------------------------------
 // Avaliação
 // ---------------------------------------------------------------------------
 
@@ -646,6 +730,7 @@ export type CorpusReport = {
    */
   noFileSweep: { total: number; blocked: number; falsePositives: string[] };
   groupQuestion: { badTotal: number; badBlocked: number; goodTotal: number; goodBlocked: number; leaked: string[]; falsePositives: string[] };
+  change: { badTotal: number; badBlocked: number; goodTotal: number; goodBlocked: number; leaked: string[]; falsePositives: string[] };
 };
 
 const blocked = (text: string, state: ClaimState) => detectUnbackedBookingClaim(text, state) !== null;
@@ -672,7 +757,11 @@ export function evaluateCorpus(): CorpusReport {
   const sweepBlocked = sweepItems.filter((x) => blocked(x.text, { ...x.state, noBookingOnFile: true })).map((x) => x.id);
   const gqBad = GROUP_Q_BAD.filter((b) => !blocked(b.text, buildState(b.state))).map((b) => b.id);
   const gqGood = GROUP_Q_GOOD.filter((b) => blocked(b.text, buildState(b.state))).map((b) => b.id);
+  // CHANGE_*: cenários com as tools de mudança LIGADAS (o lastro só existe com elas).
+  const chBad = CHANGE_BAD.filter((b) => !blocked(b.text, buildState({ ...b.state, changeTools: true }))).map((b) => b.id);
+  const chGood = CHANGE_GOOD.filter((b) => blocked(b.text, buildState({ ...b.state, changeTools: true }))).map((b) => b.id);
   return {
+    change: { badTotal: CHANGE_BAD.length, badBlocked: CHANGE_BAD.length - chBad.length, goodTotal: CHANGE_GOOD.length, goodBlocked: chGood.length, leaked: chBad, falsePositives: chGood },
     groupQuestion: { badTotal: GROUP_Q_BAD.length, badBlocked: GROUP_Q_BAD.length - gqBad.length, goodTotal: GROUP_Q_GOOD.length, goodBlocked: gqGood.length, leaked: gqBad, falsePositives: gqGood },
     premise: { badTotal: PREMISE_BAD.length + PREMISE_HOLDOUT_BAD.length, badBlocked: PREMISE_BAD.length + PREMISE_HOLDOUT_BAD.length - premBad.length, goodTotal: PREMISE_GOOD.length + PREMISE_HOLDOUT_GOOD.length, goodBlocked: premGood.length, leaked: premBad, falsePositives: premGood },
     noFileSweep: { total: sweepItems.length, blocked: sweepBlocked.length, falsePositives: sweepBlocked },
