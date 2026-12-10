@@ -230,7 +230,8 @@ describe("teto diário do que a IA marca sozinha", () => {
     expect(capNotes[0].title).toBe("A IA atingiu o teto de 2 marcações de hoje");
     const normal = pending.filter((n) => (n.data as { appointmentId?: string }).appointmentId === fourth.appointmentId);
     expect(normal).toHaveLength(2);
-    expect(normal[0].title).toBe("A IA reservou um horário e aguarda você");
+    // Admin/editor veem o cliente: o título leva o primeiro nome.
+    expect(normal[0].title).toMatch(/^A IA reservou um horário para \S+ e aguarda você$/);
     expect(await notificationsOf(s, "appointment_ai_booked")).toHaveLength(4); // 2 marcações × (admin + editor)
 
     // Auditoria: TODO rebaixado pelo teto diz por quê; o marcado sozinho, não.

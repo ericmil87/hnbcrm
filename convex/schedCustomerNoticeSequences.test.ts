@@ -10,6 +10,9 @@
  *     × {avisar, não avisar} + desfazer (da recusa; desfazer aprovação não existe no produto) + a IA cancela a proposta a
  *     pedido do cliente, com a resposta dela entregue (ato do cliente: ele passa a conhecer o estado atual; aprovar e,
  *     antes do envio, a IA cancelar não repete o cancelamento).
+ *     Acertos: + `E` = o pedido VENCE pelo prazo (job, caso opcional `customerNotices.expired` ligado no cenário): o cliente
+ *     ouve "não foi confirmado a tempo; o horário de T0 continua marcado"; recusar o vencido não avisa de novo (e o "não
+ *     avisar" da recusa segura o aviso do vencimento ainda na janela); aprovar o vencido a agenda recusa (podado).
  *  C. Original + proposta pendente (Z1): {a equipe cancela o ORIGINAL} × {avisar, não avisar} + a IA cancela a PROPOSTA a
  *     pedido do cliente (ato do cliente: não muda o que ele sabe do original nem entra na história da equipe) + desfazer.
  * Invariantes, em toda sequência válida:
@@ -46,8 +49,8 @@ const NEW_HOURS = [11, 12, 13, 14];
 const PROPOSED = 14;
 const WEEKDAYS = [1, 2, 3, 4, 5].map((weekday) => ({ weekday, startMin: 480, endMin: 1080 }));
 
-/** `X` = a IA cancela a PROPOSTA a pedido do cliente (ato do cliente; só no alfabeto C). */
-type Sym = "R+" | "R0" | "C" | "A" | "U" | "X";
+/** `X` = a IA cancela a PROPOSTA a pedido do cliente (ato do cliente; alfabetos B e C). `E` = o pedido vence pelo prazo (job; só no B). */
+type Sym = "R+" | "R0" | "C" | "A" | "U" | "X" | "E";
 type Act = { sym: Sym; notify: boolean };
 /** `original`: alfabeto C (atos da equipe no horário ORIGINAL, com a proposta pendente ao lado). */
 type Start = "booked" | "pending" | "proposal" | "original";
@@ -88,17 +91,22 @@ function chainApply(m: ChainModel, a: Act): ChainModel {
     case "U":
       return { ...m, ...m.undo!.prev, undo: null };
     case "X":
-      return m; // só no alfabeto C
+    case "E":
+      return m; // só nos alfabetos B/C
   }
 }
 
-/** Proposta: `p` = situação do pedido (pendente, aprovado, cancelado/recusado); só a recusa/cancelamento se desfaz. */
-type ProposalModel = { p: Status; undoTo: Status | null };
+/**
+ * Proposta: `p` = situação do pedido (pendente, aprovado, cancelado/recusado); só a recusa/cancelamento se desfaz.
+ * `expired` = o pedido pendente venceu pelo prazo (aprovar a agenda recusa: podado); desfazer a recusa o reativa.
+ */
+type ProposalModel = { p: Status; undoTo: Status | null; expired?: boolean };
 
 function proposalNext(m: ProposalModel, lastWasUndo: boolean): Act[] {
   const out: Act[] = [];
   const both = (sym: Sym) => out.push({ sym, notify: true }, { sym, notify: false });
-  if (m.p === "pending") both("A");
+  if (m.p === "pending" && !m.expired) both("A");
+  if (m.p === "pending" && !m.expired) out.push({ sym: "E", notify: true });
   if (m.p !== "cancelled") both("C");
   // A IA cancela a proposta a pedido do cliente (pendente = desistência; aprovada = cancelamento), com a resposta entregue.
   if (m.p !== "cancelled") out.push({ sym: "X", notify: true });
@@ -108,6 +116,7 @@ function proposalNext(m: ProposalModel, lastWasUndo: boolean): Act[] {
 
 function proposalApply(m: ProposalModel, a: Act): ProposalModel {
   if (a.sym === "A") return { p: "booked", undoTo: null };
+  if (a.sym === "E") return { p: "pending", undoTo: null, expired: true };
   if (a.sym === "C") return { p: "cancelled", undoTo: m.p };
   if (a.sym === "X") return { p: "cancelled", undoTo: null };
   return { p: m.undoTo!, undoTo: null };
@@ -168,6 +177,8 @@ function describedBy(content: string): State & { citedHour?: number } {
     const cited = hourOf(content);
     return { status: "cancelled", hour: cited, citedHour: cited };
   }
+  // Acertos: proposta de remarcação vencida pelo prazo (o original segue marcado).
+  if (/não foi confirmado a tempo\. O horário de .* continua marcado\./.test(content)) return { status: "booked", hour: hourOf(/O horário de (.*?) continua marcado/.exec(content)?.[1]) };
   if (/Não foi possível remarcar .* continua marcado\./.test(content)) return { status: "booked", hour: hourOf(/O horário de (.*?) continua marcado/.exec(content)?.[1]) };
   if (/A remarcação foi aprovada: .* passou de .* para /.test(content)) return { status: "booked", hour: hourOf(/ para ([^.]*)\.$/.exec(content)?.[1]) };
   if (/foi aprovado: está marcado para/.test(content)) return { status: "booked", hour: hourOf(/marcado para (.*)$/.exec(content)?.[1]) };
@@ -213,7 +224,8 @@ async function setup(start: Start) {
       organizationId: s.orgId, name: "Corte", durationMin: 60, bufferBeforeMin: 0, bufferAfterMin: 0, priceCents: 9900,
       requirements: [{ role: "Sala", kind: "room", resourceIds: [room] }], sortOrder: 0, active: true, createdAt: now, updatedAt: now,
     });
-    await ctx.db.insert("schedSettings", { organizationId: s.orgId, customerNotices: { ack: { by: s.admin.memberId, at: now } }, updatedAt: now });
+    // `expired`: o caso opcional do pedido vencido ligado (só o alfabeto B tem o ato `E`).
+    await ctx.db.insert("schedSettings", { organizationId: s.orgId, customerNotices: { ack: { by: s.admin.memberId, at: now }, expired: true }, updatedAt: now });
     const aiId = await ctx.db.insert("teamMembers", { organizationId: s.orgId, name: "IA", role: "ai", type: "ai", status: "active", createdAt: now, updatedAt: now });
     return { serviceId, aiId };
   });
@@ -270,7 +282,8 @@ async function runSequenceBody(seq: Seq): Promise<Outcome> {
 
   const stateOf = async (): Promise<State> => {
     const a = (await t.run((ctx) => ctx.db.get(live)))!;
-    if (isProposal && a.status === "cancelled") {
+    const expiredPending = a.status === "pending_approval" && a.needsAttention?.code === "proposal_expired";
+    if (isProposal && (a.status === "cancelled" || expiredPending)) {
       // Recusa da proposta: o cliente fica com o horário original, se ele segue ativo.
       const o = (await t.run((ctx) => ctx.db.get(s.id)))!;
       if (o.status === "scheduled" || o.status === "confirmed") return { status: "booked", hour: hourOfTime(o.startTime) };
@@ -342,7 +355,11 @@ async function runSequenceBody(seq: Seq): Promise<Outcome> {
         }
         continue;
       }
-      if (a.sym === "R+" || a.sym === "R0") {
+      if (a.sym === "E") {
+        // O job vence o pedido pelo prazo (ator `system`/`job`): a vaga sai, o original continua.
+        const r = await t.mutation(internal.schedulingJobs.internalExpireProposalItem, { organizationId: s.orgId, appointmentId: s.proposal!, now: Date.now(), holdMs: 1 });
+        if (!r.expired) throw new Error("não venceu");
+      } else if (a.sym === "R+" || a.sym === "R0") {
         const hour = a.sym === "R0" ? T0 : NEW_HOURS[seq.acts.slice(0, i).filter((x) => x.sym === "R+").length];
         const r = await s.admin.mutation(api.schedulingMutations.rescheduleAppointment, { organizationId: s.orgId, appointmentId: live, startTime: at(hour), notifyCustomer });
         undoStack.push({ kind: "R", newId: r.appointmentId, prevId: live });
@@ -462,7 +479,7 @@ describe("sequências de atos na janela de entrega (exaustivo, até 4 atos)", ()
   );
 });
 
-const PROPOSAL_GENERATED = 301;
-const PROPOSAL_VALID = 301;
+const PROPOSAL_GENERATED = 468;
+const PROPOSAL_VALID = 357;
 const ORIGINAL_GENERATED = 215;
 const ORIGINAL_VALID = 215;

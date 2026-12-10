@@ -134,6 +134,8 @@ export async function resolveEntityNotifications(
     types?: NotificationType[];
     /** B2: teto menor de leitura no alvo conversa (caminhos que varrem várias conversas). */
     scanLimit?: number;
+    /** Restringe por um dado da notificação (ex.: `data.appointmentId` do pedido de aprovação), em memória sobre a leitura limitada. */
+    where?: (n: Doc<"notifications">) => boolean;
   }
 ): Promise<number> {
   const db = ctx.db;
@@ -145,7 +147,7 @@ export async function resolveEntityNotifications(
     // (dono que só usa o Telegram) o aviso de rascunho é o MAIS RECENTE.
     rows = await scanConversationUnread(ctx, t.conversationId, {
       match: (n) =>
-        (!args.memberId || n.memberId === args.memberId) && (!args.types || args.types.includes(n.type)),
+        (!args.memberId || n.memberId === args.memberId) && (!args.types || args.types.includes(n.type)) && (!args.where || args.where(n)),
       limit: args.scanLimit,
       memberId: args.memberId,
     });
@@ -190,6 +192,7 @@ export async function resolveEntityNotifications(
     if (n.organizationId !== args.organizationId) continue;
     if (args.memberId && n.memberId !== args.memberId) continue;
     if (args.types && !args.types.includes(n.type)) continue;
+    if (args.where && !args.where(n)) continue;
     await db.patch(n._id, {
       readAt: now,
       data: {

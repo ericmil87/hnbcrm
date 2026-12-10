@@ -28,6 +28,34 @@ export const HOUR_MS = 3_600_000;
 const MINUTE_MS = 60_000;
 const ACTIVE = new Set<string>(ACTIVE_STATUSES);
 
+/**
+ * Ordem do GRUPO (acertos): no mesmo início e mesmo `partyKey`, a titular (quem tem contato) primeiro e depois a ordem de
+ * criação (Acompanhante 1, 2…). Sem grupo, a ordem de criação desempata.
+ */
+export function compareParty(a: Doc<"schedAppointments">, b: Doc<"schedAppointments">): number {
+  if (a.partyKey && a.partyKey === b.partyKey) {
+    const ta = a.contactId !== undefined ? 0 : 1;
+    const tb = b.contactId !== undefined ? 0 : 1;
+    if (ta !== tb) return ta - tb;
+  }
+  return a._creationTime - b._creationTime;
+}
+
+/**
+ * Fila de pedidos (acertos): por `startTime` crescente, os VENCIDOS (`proposal_expired` ou horário já passado) no fim (os
+ * mais recentes primeiro entre eles), o grupo junto com a titular primeiro. Ordem só em memória sobre o que o índice leu.
+ */
+export function compareApprovalQueue(now: number): (a: Doc<"schedAppointments">, b: Doc<"schedAppointments">) => number {
+  const expired = (x: Doc<"schedAppointments">) => (x.needsAttention?.code === "proposal_expired" || x.startTime < now ? 1 : 0);
+  return (a, b) => {
+    const ea = expired(a);
+    const eb = expired(b);
+    if (ea !== eb) return ea - eb;
+    if (a.startTime !== b.startTime) return ea === 1 ? b.startTime - a.startTime : a.startTime - b.startTime;
+    return compareParty(a, b);
+  };
+}
+
 /** Leitor da agenda de um membro JÁ autenticado (sem sessão): mesma regra de `resolveAgendaReader`, ou `null`. */
 export function agendaReaderOfMember(member: Doc<"teamMembers">, min: "view_own" | "view_all" | "edit" | "manage" = "view_own"): AgendaReader | null {
   if (member.status !== "active" || member.type !== "human") return null;
@@ -144,7 +172,10 @@ export async function readAgendaDay(ctx: QueryCtx, organizationId: Id<"organizat
     // Carteira: com escopo restrito a visibilidade inclui a carteira (lê lead/conversa/contato, com memória).
     const sees = appointmentVisibility(ctx, reader, own);
     const seen = await Promise.all(page.map(sees));
-    const appointments = page.filter((_, i) => seen[i]).map(toAppointmentRow);
+    const appointments = page
+      .filter((_, i) => seen[i])
+      .sort((a, b) => a.startTime - b.startTime || compareParty(a, b))
+      .map(toAppointmentRow);
     const busy = reader.seesAll
       ? []
       : page
@@ -294,7 +325,7 @@ export async function readAgendaPending(
 
     return {
       enabled: true,
-      approvals: approvals.items.map(toAppointmentRow),
+      approvals: [...approvals.items].sort(compareApprovalQueue(now)).map(toAppointmentRow),
       conflicts,
       noOutcome: open.slice(0, PENDING_CAP).map(toAppointmentRow),
       suggestions,
@@ -376,6 +407,6 @@ export async function readTodayAppointments(
       found.push(...before.items);
     }
   }
-  const appointments = found.sort((a, b) => a.startTime - b.startTime || a._creationTime - b._creationTime).map(toAppointmentRow);
+  const appointments = found.sort((a, b) => a.startTime - b.startTime || compareParty(a, b)).map(toAppointmentRow);
   return { enabled: true, localDate, appointments, capped };
 }

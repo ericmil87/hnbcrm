@@ -11,8 +11,8 @@
  *   `data.kind`) quando a IA remarca sozinha, cancela a pedido do cliente ou o cliente desiste de um pedido pela conversa.
  *
  * Destinatários: membros HUMANOS ativos da org com `agenda >= edit` (teto 25), a mesma regra do aviso de conflito.
- * O sino abre a fila de pendências / a conversa (`notificationTargets`). Sem telefone, e-mail nem nome de cliente no
- * texto. Preferências: `agendaApproval` (pedido para aprovar) e `agendaAiBooked` (marcou sozinha), pares dos tipos em
+ * O sino abre a fila de pendências / a conversa (`notificationTargets`). Sem telefone nem e-mail; o pedido de aprovação leva
+ * o PRIMEIRO nome do cliente só para quem o vê pela carteira (acertos) e sai das não lidas quando o pedido é resolvido. Preferências: `agendaApproval` (pedido para aprovar) e `agendaAiBooked` (marcou sozinha), pares dos tipos em
  * `PREFERENCE_FLAG`. Como os avisos irmãos (conflito),
  * não há exclusão por org de demonstração nem por `billing.quiet`: o aviso nasce de um ato real na agenda.
  */
@@ -20,6 +20,7 @@ import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { isMembershipRevoked } from "./auth";
 import { createNotification } from "./notify";
+import { memberSeesAppointment } from "./schedRead";
 import { canSeeConversationId, loadMemberScope } from "./memberScopeDb";
 import { notificationCopy } from "./notificationCopy";
 import { hasPermission, type Permissions, resolvePermissions, type Role } from "./permissions";
@@ -101,6 +102,14 @@ function partyLabel(a: Doc<"schedAppointments">, tz: string, partySize: number |
   return partySize && partySize > 1 ? `${label} (grupo de ${partySize} pessoas)` : label;
 }
 
+/** Primeiro nome do cliente para o título do aviso (uma linha, sem controle, até 30 caracteres); ausente sem nome. */
+function clientFirstName(a: Doc<"schedAppointments">): string | undefined {
+  // split em vez de replace: o guarda da porta única (schedulingPort.test) lê `.replace(` como escrita.
+  const first = (a.contactName ?? "").split(/[\s\u0000-\u001f\u007f*_~`]+/).find((p) => p.length > 0) ?? "";
+  if (!first) return undefined;
+  return first.length > 30 ? `${first.slice(0, 29)}…` : first;
+}
+
 export async function notifyPendingApproval(
   ctx: MutationCtx,
   args: {
@@ -114,14 +123,20 @@ export async function notifyPendingApproval(
 ): Promise<number> {
   const a = args.appointment;
   const recipients = await agendaEditors(ctx, a.organizationId);
-  const copy = notificationCopy({ type: "appointment_pending_approval", label: partyLabel(a, args.tz, args.partySize), dailyCap: args.dailyCap });
+  const label = partyLabel(a, args.tz, args.partySize);
+  const copy = notificationCopy({ type: "appointment_pending_approval", label, dailyCap: args.dailyCap });
+  const firstName = clientFirstName(a);
+  // Com o nome do cliente SÓ para quem pode ver esse cliente (carteira por responsável): o restrito sem acesso recebe o
+  // texto de sempre, sem nome.
+  const named = firstName ? notificationCopy({ type: "appointment_pending_approval", label, dailyCap: args.dailyCap, firstName }) : copy;
   let sent = 0;
   for (const m of recipients) {
+    const seesClient = firstName !== undefined && (await memberSeesAppointment(ctx, m, a));
     const id = await createNotification(ctx, {
       organizationId: a.organizationId,
       memberId: m._id,
       type: "appointment_pending_approval",
-      ...copy,
+      ...(seesClient ? named : copy),
       ...(a.conversationId ? { conversationId: a.conversationId as Id<"conversations"> } : {}),
       data: { appointmentId: a._id, ...(args.dailyCap !== undefined ? { reason: "ai_daily_cap", dailyCap: args.dailyCap } : {}) },
     });
