@@ -108,7 +108,14 @@ export const internalRemindersOrg = internalMutation({
       // Sem dado pessoal: ids, contagem e o TIPO do erro. O item volta na próxima passada que ainda o cobre.
       console.error(`[sched-reminder-job] org=${args.organizationId} failed=${failed.length}/${page.page.length} errors=${[...errorTypes].join(",")} appointments=${failed.slice(0, 10).join(",")}`);
     }
-    if (handled >= REMINDERS_PER_ORG_PER_PASS) return null; // o resto sai na passada seguinte (as já lembradas saem pelo índice)
+    if (handled >= REMINDERS_PER_ORG_PER_PASS) {
+      // O resto sai na passada seguinte (as já lembradas saem pelo índice). Só contagem e id da org: nada de dado pessoal.
+      console.warn(`[sched-reminder-job] teto de ${REMINDERS_PER_ORG_PER_PASS} lembretes por passada atingido org=${args.organizationId} tratados=${handled}`);
+      return null;
+    }
+    if (!page.isDone && run.pages + 1 >= REMINDER_MAX_PAGES_PER_SCAN) {
+      console.warn(`[sched-reminder-job] teto de ${REMINDER_MAX_PAGES_PER_SCAN} páginas por faixa atingido org=${args.organizationId} tratados=${handled}`);
+    }
     // Faixa esgotada ou no teto de páginas: passa para a próxima (zera as páginas); senão continua do cursor.
     const nextRun =
       page.isDone || run.pages + 1 >= REMINDER_MAX_PAGES_PER_SCAN

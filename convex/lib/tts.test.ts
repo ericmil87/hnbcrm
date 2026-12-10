@@ -92,6 +92,8 @@ describe("regras fixas (planVoiceReply)", () => {
     expect(planVoiceReply({ ...base, draft: true })).toEqual({ kind: "text", reason: "rascunho" });
     expect(planVoiceReply({ ...base, followUp: true })).toEqual({ kind: "text", reason: "follow_up" });
     expect(planVoiceReply({ ...base, hasImage: true })).toEqual({ kind: "text", reason: "imagem" });
+    expect(planVoiceReply({ ...base, serverText: true })).toEqual({ kind: "text", reason: "frase_do_sistema" });
+    expect(planVoiceReply({ ...base, serverText: false }).kind).toBe("voice");
     expect(planVoiceReply({ ...base, language: "en" })).toEqual({ kind: "text", reason: "idioma" });
     expect(planVoiceReply({ ...base, text: "   " })).toEqual({ kind: "text", reason: "vazio" });
     expect(planVoiceReply({ ...base, text: "<tool_call>{\"name\":\"x\"}</tool_call>" })).toEqual({ kind: "text", reason: "marcacao" });

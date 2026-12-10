@@ -177,6 +177,8 @@ export const settingsViewValidator = v.object({
       maxAiBookingsPerOrgPerDay: v.number(),
       autoAck: v.optional(v.object({ by: v.id("teamMembers"), at: v.number() })),
       claimJudge: v.optional(v.boolean()),
+      changeToolsEnabled: v.optional(v.boolean()),
+      cancelMinNoticeHours: v.optional(v.number()),
     })
   ),
   humanConfirm: v.optional(

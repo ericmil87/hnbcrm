@@ -35,6 +35,7 @@ import {
   customerNoticeDedupeKey,
   knownBeforeAct,
   type NoticeState,
+  noticeStatusOf,
   resolveCustomerNotices,
 } from "./schedCustomerNotice";
 
@@ -170,8 +171,10 @@ async function chainRows(ctx: MutationCtx, organizationId: Id<"organizations">, 
  */
 function knownForNewRow(rows: Doc<"schedCustomerNotices">[], fallback: NoticeState): NoticeState {
   const last = rows.find((r) => r.status !== "pending");
-  if (!last || last.proposal || last.knownResetAt !== undefined || last.chainKey === undefined) return fallback;
+  if (!last || last.knownResetAt !== undefined || last.chainKey === undefined) return fallback;
+  // O que a última linha (da cadeia OU da proposta) disse ou deixou o cliente saber por outro meio.
   if (last.toldStatus && last.toldStartTime !== undefined) return { status: last.toldStatus, startTime: last.toldStartTime };
+  if (last.proposal) return fallback;
   if (last.knownStatus && last.knownStartTime !== undefined) return { status: last.knownStatus, startTime: last.knownStartTime };
   return fallback;
 }
@@ -225,32 +228,51 @@ export async function enqueueAgendaCustomerMessage(
     actorVia: args.actorVia,
   };
 
-  if (c.proposal) {
-    const skip = !cn.events[c.event];
+  const rows = await chainRows(ctx, a.organizationId, chainKey);
+
+  // Proposta (pedido de remarcação): UMA linha pendente POR PROPOSTA, reconciliada na entrega (pedido pendente → aprovado /
+  // recusado / de volta a pendente) com a mesma versão e escolha do último ato.
+  // Ato sobre a proposta enquanto a linha dela não saiu (aprovar e logo cancelar): a MESMA linha, reconciliada na entrega.
+  const pendingProposal = rows.find((r) => r.status === "pending" && r.proposal === true && r.appointmentId === a._id);
+  if (c.proposal || pendingProposal) {
+    if (pendingProposal) {
+      const version = (pendingProposal.version ?? 0) + 1;
+      await ctx.db.patch(pendingProposal._id, { ...actFields, prevChoice: pendingProposal.choice ?? "notify", choice: "notify", version, lastActAt: now });
+      rememberCreated(ctx, pendingProposal._id);
+      await ctx.scheduler.runAfter(delay, internal.schedulingCustomerNotices.internalDeliver, { noticeId: pendingProposal._id, version });
+      return pendingProposal._id;
+    }
+    const lastOfProposal = rows.find((r) => r.status !== "pending" && r.proposal === true && r.appointmentId === a._id);
+    // O que a última linha desta proposta deixou o cliente saber (dito, ou herdado e não mudado).
+    const toldBefore =
+      !lastOfProposal || lastOfProposal.knownResetAt !== undefined
+        ? {}
+        : lastOfProposal.toldStatus && lastOfProposal.toldStartTime !== undefined
+          ? { knownStatus: lastOfProposal.toldStatus, knownStartTime: lastOfProposal.toldStartTime }
+          : lastOfProposal.knownStatus && lastOfProposal.knownStartTime !== undefined
+            ? { knownStatus: lastOfProposal.knownStatus, knownStartTime: lastOfProposal.knownStartTime }
+            : {};
     const noticeId = await ctx.db.insert("schedCustomerNotices", {
       organizationId: a.organizationId,
       ...actFields,
       chainKey,
       proposal: true,
+      ...toldBefore,
       ...(previousAppointmentId ? { previousAppointmentId } : {}),
       ...(c.previousStartTime !== undefined ? { previousStartTime: c.previousStartTime } : {}),
-      status: skip ? "skipped" : "pending",
-      ...(skip ? { reason: "event_disabled" as const, decidedAt: now } : {}),
+      prevChoice: lastOfProposal?.choice ?? "notify",
+      choice: "notify",
+      version: 1,
+      lastActAt: now,
+      status: "pending",
       createdAt: now,
     });
     rememberCreated(ctx, noticeId);
-    if (skip) {
-      await recordCustomerNoticeAudit(ctx, {
-        organizationId: a.organizationId, appointmentId: a._id, noticeId, event: c.event, sent: false, reason: "event_disabled", now,
-      });
-    } else {
-      await ctx.scheduler.runAfter(delay, internal.schedulingCustomerNotices.internalDeliver, { noticeId });
-    }
+    await ctx.scheduler.runAfter(delay, internal.schedulingCustomerNotices.internalDeliver, { noticeId, version: 1 });
     return noticeId;
   }
 
   const touched = [a._id, ...(previousAppointmentId ? [previousAppointmentId] : [])];
-  const rows = await chainRows(ctx, a.organizationId, chainKey);
   const pending = rows.find((r) => r.status === "pending" && !r.proposal);
   if (pending) {
     const chainIds = [...(pending.chainIds ?? [pending.appointmentId])];
@@ -297,10 +319,31 @@ async function noteCustomerDrivenChange(ctx: MutationCtx, a: AppointmentLike, no
     .first();
   if (!resolveCustomerNotices(settingsDoc?.customerNotices).enabled) return;
   const rows = await chainRows(ctx, a.organizationId, (await chainRootOf(ctx, a)) as string);
-  const last = rows.find((r) => r.status !== "pending");
-  if (last && last.knownResetAt === undefined && !rows.some((r) => r.status === "pending" && r._creationTime > last._creationTime)) {
-    await ctx.db.patch(last._id, { knownResetAt: now });
+  // Linha pendente na janela (a equipe mudou e, antes do envio, o cliente mudou de novo): o cliente conhece o estado
+  // atual, então a linha fecha sem mensagem (`customer_changed`) e grava esse estado como o conhecido. Só se o agendamento
+  // do ato do cliente estiver NA JANELA da linha (`chainIds`): a proposta de remarcação cai na mesma cadeia (aponta ao
+  // original por `rescheduleOfId`) mas não é o horário que a linha avisa; cancelar a proposta não diz nada ao cliente
+  // sobre o cancelamento de T0 pela equipe, que TEM que sair.
+  const inWindowOf = (r: Doc<"schedCustomerNotices">) => {
+    const ids = (r.chainIds ?? [r.appointmentId]).map(String);
+    return ids.includes(String(a._id)) || (a.rescheduledFromId !== undefined && ids.includes(String(a.rescheduledFromId)));
+  };
+  const pending = rows.find((r) => r.status === "pending" && !r.proposal);
+  if (pending && inWindowOf(pending)) {
+    const st = noticeStatusOf(a.status);
+    if (!st) return; // auditoria do agendamento antigo da remarcação: a do novo (na mesma transação) decide
+    await ctx.db.patch(pending._id, { toldStatus: st, toldStartTime: a.startTime, appointmentId: a._id });
+    await skipNoticeRow(ctx, (await ctx.db.get(pending._id))!, "customer_changed", now);
+    return;
   }
+  // Ato do cliente SÓ na proposta (pedido ainda fora de toda janela de linha da cadeia): ele sabe do pedido, não do
+  // horário original; então só a última linha DESSA proposta perde o conhecido. Marcar a linha de T0 apagaria o que o
+  // cliente sabe de T0 (ex.: cancelamento enviado, desfazer, cancelar de novo = repetiria o cancelamento).
+  const proposalOnly = a.rescheduleOfId !== undefined && !rows.some((r) => !r.proposal && inWindowOf(r));
+  const last = proposalOnly
+    ? rows.find((r) => r.status !== "pending" && r.proposal && String(r.appointmentId) === String(a._id))
+    : rows.find((r) => r.status !== "pending");
+  if (last && last.knownResetAt === undefined) await ctx.db.patch(last._id, { knownResetAt: now });
 }
 
 /** Linhas já ajustadas por um desfazer NESTA transação (o desfazer da remarcação audita dois agendamentos). */
@@ -328,20 +371,61 @@ async function applyUndoToChain(ctx: MutationCtx, a: AppointmentLike, metadata: 
   const rows = await chainRows(ctx, a.organizationId, chainKey);
   const restored = typeof metadata.restoredAppointmentId === "string" ? normalizeAppointmentId(ctx.db, metadata.restoredAppointmentId) : null;
   const touched = [a._id, ...(restored ? [restored] : [])];
-  const pending = rows.find((r) => r.status === "pending" && !r.proposal);
+  // Linhas que este desfazer pode afetar: as da cadeia e as da PROPOSTA que é este agendamento (desfazer a recusa).
+  const relevant = rows.filter((r) => !r.proposal || r.appointmentId === a._id);
+  const pending = relevant.find((r) => r.status === "pending");
   if (pending) {
     const chainIds = [...(pending.chainIds ?? [pending.appointmentId])];
-    for (const id of touched) if (!chainIds.includes(id)) chainIds.push(id);
+    if (!pending.proposal) for (const id of touched) if (!chainIds.includes(id)) chainIds.push(id);
     const version = (pending.version ?? 0) + 1;
-    await ctx.db.patch(pending._id, { chainIds, choice: pending.prevChoice ?? "notify", version });
+    await ctx.db.patch(pending._id, { ...(pending.proposal ? {} : { chainIds }), choice: pending.prevChoice ?? "notify", version });
     await ctx.scheduler.runAfter(CUSTOMER_NOTICE_DELAY_MS, internal.schedulingCustomerNotices.internalDeliver, { noticeId: pending._id, version });
     return;
   }
-  const last = rows.find((r) => r.status !== "pending");
-  if (!last || last.proposal || last.chainKey === undefined || last.status === "sent" || last.knownResetAt !== undefined) return;
-  if (!last.knownStatus || last.knownStartTime === undefined) return;
-  const known = last.toldStatus && last.toldStartTime !== undefined ? { status: last.toldStatus, startTime: last.toldStartTime } : { status: last.knownStatus, startTime: last.knownStartTime };
-  const chainIds = [...(last.chainIds ?? [last.appointmentId])];
+  const last = relevant.sort((x, y) => (y.lastActAt ?? y.createdAt) - (x.lastActAt ?? x.createdAt))[0];
+  // Reabre só quando a última linha fechou SEM enviar e o ato que volta a valer pedia aviso.
+  if (!last || last.chainKey === undefined || last.status === "sent" || last.knownResetAt !== undefined || (last.prevChoice ?? "notify") !== "notify") return;
+  // Proposta que fechou sem enviar: reabre como proposta, a partir do que o cliente ficou sabendo por outro meio (`told`)
+  // ou do pedido (nada dito).
+  if (last.proposal) {
+    const knownFromLast =
+      last.toldStatus && last.toldStartTime !== undefined
+        ? { knownStatus: last.toldStatus, knownStartTime: last.toldStartTime }
+        : last.knownStatus && last.knownStartTime !== undefined
+          ? { knownStatus: last.knownStatus, knownStartTime: last.knownStartTime }
+          : {};
+    const noticeId = await ctx.db.insert("schedCustomerNotices", {
+      organizationId: a.organizationId,
+      ...knownFromLast,
+      appointmentId: last.appointmentId,
+      event: last.event,
+      dedupeKey: `undo:${last.appointmentId}:${now}`,
+      ...(last.groupKey ? { groupKey: last.groupKey } : {}),
+      startTime: a.startTime,
+      ...(last.actorMemberId ? { actorMemberId: last.actorMemberId } : {}),
+      actorVia: last.actorVia,
+      chainKey,
+      proposal: true,
+      ...(last.previousAppointmentId ? { previousAppointmentId: last.previousAppointmentId } : {}),
+      ...(last.previousStartTime !== undefined ? { previousStartTime: last.previousStartTime } : {}),
+      prevChoice: "notify",
+      choice: "notify",
+      version: 1,
+      lastActAt: now,
+      status: "pending",
+      createdAt: now,
+    });
+    await ctx.scheduler.runAfter(CUSTOMER_NOTICE_DELAY_MS, internal.schedulingCustomerNotices.internalDeliver, { noticeId, version: 1 });
+    return;
+  }
+  const known: NoticeState | null =
+    last.toldStatus && last.toldStartTime !== undefined
+      ? { status: last.toldStatus, startTime: last.toldStartTime }
+      : last.knownStatus && last.knownStartTime !== undefined
+        ? { status: last.knownStatus, startTime: last.knownStartTime }
+        : null;
+  if (!known) return;
+  const chainIds = [...(last.chainIds ?? [last.appointmentId, ...(last.previousAppointmentId ? [last.previousAppointmentId] : [])])];
   for (const id of touched) if (!chainIds.includes(id)) chainIds.push(id);
   const noticeId = await ctx.db.insert("schedCustomerNotices", {
     organizationId: a.organizationId,

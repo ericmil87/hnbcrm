@@ -7,7 +7,8 @@
  *   (`ai.maxAiBookingsPerOrgPerDay`) sai com o texto de "teto atingido" (`dailyCap`, carimbo `claimAiCapNoticeDay` em `schedOutcomeNotice.ts`); os
  *   seguintes, com o texto normal.
  * - `appointment_ai_booked`: a IA marcou SOZINHA (nasceu `scheduled`). Vai também ao profissional do horário
- *   (recurso-pessoa ligado a membro com ao menos `agenda: view_own`), que entra primeiro na lista.
+ *   (recurso-pessoa ligado a membro com ao menos `agenda: view_own`), que entra primeiro na lista. B3: o mesmo aviso (com
+ *   `data.kind`) quando a IA remarca sozinha, cancela a pedido do cliente ou o cliente desiste de um pedido pela conversa.
  *
  * Destinatários: membros HUMANOS ativos da org com `agenda >= edit` (teto 25), a mesma regra do aviso de conflito.
  * O sino abre a fila de pendências / a conversa (`notificationTargets`). Sem telefone, e-mail nem nome de cliente no
@@ -132,13 +133,33 @@ export async function notifyPendingApproval(
 /** A IA marcou sozinha: profissional do horário + `agenda >= edit` (teto 25, profissional primeiro). */
 export async function notifyAiBooked(
   ctx: MutationCtx,
-  args: { appointment: Doc<"schedAppointments">; tz: string; partySize?: number }
+  args: {
+    appointment: Doc<"schedAppointments">;
+    tz: string;
+    partySize?: number;
+    /**
+     * B3: a IA REMARCOU (`appointment` = o novo; `from` = o antigo), CANCELOU ou o cliente DESISTIU do pedido pela conversa
+     * (`appointment` = o cancelado). Mesmo tipo e mesma preferência (`agendaAiBooked`); `data.kind` diz o que foi.
+     */
+    change?: { kind: "rescheduled" | "cancelled" | "withdrawn"; from?: Doc<"schedAppointments"> };
+  }
 ): Promise<number> {
   const a = args.appointment;
+  const kind = args.change?.kind;
   const pros = await professionalsOf(ctx, a);
   const editors = await agendaEditors(ctx, a.organizationId);
-  const recipients = [...pros, ...editors.filter((m) => !pros.some((p) => p._id === m._id))].slice(0, MAX_RECIPIENTS);
-  const copy = notificationCopy({ type: "appointment_ai_booked", label: partyLabel(a, args.tz, args.partySize) });
+  // Troca feita e cancelamento de horário MARCADO: o profissional do horário (antigo e novo) já recebe o aviso da porta
+  // (`appointment_changed_by_other`, `schedProfessionalNotify`); aqui vai só para quem edita a agenda, sem repetir para ele.
+  // Desistência de PEDIDO (pendente) a porta não avisa ao profissional: este aviso continua indo para ele.
+  const skipPros = kind === "rescheduled" || kind === "cancelled";
+  const skip = skipPros ? [...pros, ...(args.change?.from ? await professionalsOf(ctx, args.change.from) : [])] : [];
+  const recipients = (skipPros ? editors.filter((m) => !skip.some((p) => p._id === m._id)) : [...pros, ...editors.filter((m) => !pros.some((p) => p._id === m._id))]).slice(0, MAX_RECIPIENTS);
+  const copy = notificationCopy({
+    type: "appointment_ai_booked",
+    label: partyLabel(a, args.tz, args.partySize),
+    ...(kind ? { kind } : {}),
+    ...(args.change?.from ? { fromLabel: appointmentLabel(args.change.from, args.tz) } : {}),
+  });
   const org = await ctx.db.get(a.organizationId);
   let sent = 0;
   for (const m of recipients) {
@@ -155,7 +176,7 @@ export async function notifyAiBooked(
       type: "appointment_ai_booked",
       ...copy,
       ...(withConversation ? { conversationId: a.conversationId as Id<"conversations"> } : {}),
-      data: { appointmentId: a._id },
+      data: { appointmentId: a._id, ...(kind ? { kind } : {}) },
     });
     if (id) sent++;
   }

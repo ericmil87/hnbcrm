@@ -108,7 +108,12 @@ import {
 import { bookOfferedTimeCore, type SchedRunContext } from "./lib/schedAiOps";
 import {
   BOOK_TOOL,
+  CONFIRM_CANCEL_TOOL,
+  FIND_RESCHEDULE_TOOL,
+  isChangeTool,
   proposedResult,
+  REQUEST_CANCEL_TOOL,
+  RESCHEDULE_TOOL,
   buildSchedPromptBlock,
   FIND_TOOL,
   findSlotsResult,
@@ -119,6 +124,7 @@ import {
   noBookingForEnvelope,
   offersForEnvelope,
   parseBookArgs,
+  pendingCancelForEnvelope,
   PERIODS,
   type SchedPeriod,
   upcomingForEnvelope,
@@ -3546,6 +3552,8 @@ export const internalCommitAiReply = internalMutation({
     textAfterVoice: v.optional(v.string()),
     // Voz ligada mas a resposta saiu em texto: o motivo (regra ou falha).
     voiceFallbackReason: v.optional(v.string()),
+    // B3 (re-revisão do PR #231): o texto é a pergunta canônica de confirmação de cancelamento da intenção com este código (marca na mensagem).
+    cancelPromptCode: v.optional(v.string()),
   },
   returns: v.union(
     v.object({ committed: v.literal(true), messageId: v.id("messages") }),
@@ -3754,6 +3762,8 @@ export const internalCommitAiReply = internalMutation({
         ...(queueItem?.requestedVia && queueItem.instructedBy
           ? { aiReply: { requestedVia: queueItem.requestedVia, instructedBy: queueItem.instructedBy } }
           : {}),
+        // B3: marca da pergunta canônica de confirmação de cancelamento (o `shownAt` da intenção só vem com ela).
+        ...(args.cancelPromptCode && args.schedulingOn === true ? { schedCancelPrompt: args.cancelPromptCode } : {}),
       },
       createdAt: now,
     }));
@@ -3780,6 +3790,7 @@ export const internalCommitAiReply = internalMutation({
         conversationId: conversation._id,
         text: `${text}\n${args.textAfterVoice ?? ""}`,
         now,
+        ...(args.cancelPromptCode ? { cancelPromptCode: args.cancelPromptCode } : {}),
       });
     }
     if (queueItem?.followUpId) {
@@ -4370,7 +4381,7 @@ type VoiceReplyOutcome =
 async function prepareVoiceReply(
   ctx: ActionCtx,
   context: RunContext,
-  input: { text: string; draft: boolean; hasImage: boolean }
+  input: { text: string; draft: boolean; hasImage: boolean; serverText?: boolean }
 ): Promise<VoiceReplyOutcome> {
   const voiceCtx = context.voiceReply;
   if (!voiceCtx) return null;
@@ -4384,6 +4395,7 @@ async function prepareVoiceReply(
     draft: input.draft,
     followUp: context.followUp !== null,
     hasImage: input.hasImage,
+    ...(input.serverText ? { serverText: true } : {}),
     text: input.text,
     notice: voiceCtx.notice,
     language: context.language === "auto" ? context.conversationLang ?? null : context.language,
@@ -4486,14 +4498,40 @@ function attendantToolsFor(
   base = base.filter((t) => {
     if (!isSchedTool(t.name)) return true;
     if (context.schedToolsOff) return false;
-    if (t.name === FIND_TOOL) return context.sched?.tools.find === true;
-    if (t.name === BOOK_TOOL) return context.sched?.tools.book === true;
-    return false; // remarcar/cancelar/confirmar presença (D1b/F1) ainda não existem: nunca por omissão
+    return schedToolOffered(t.name, context.sched ?? null);
   });
   // Sem follow-up do turno e sem pendentes na conversa, `resolveFollowUp` não
   // tem alvo possível: oferecê-la só convida o modelo a inventar um índice.
   const hasFollowUpTarget = context.followUp !== null || context.pendingFollowUps.length > 0;
   return hasFollowUpTarget ? base : base.filter((t) => t.name !== "resolveFollowUp");
+}
+
+/**
+ * A tool de horário existe nesta run? MESMA regra para o registry e para o executor (`offeredInRun`). B3: as de remarcar/cancelar só com a
+ * política de mudança no contexto (`ai.changeToolsEnabled`, conversa, `agenda:edit`); as de remarcar, também com `ai.reschedule` ligado.
+ * Confirmar presença (F1) ainda não existe: nunca por omissão.
+ */
+function schedToolOffered(name: string, sched: SchedRunContext | null): boolean {
+  if (name === FIND_TOOL) return sched?.tools.find === true;
+  if (name === BOOK_TOOL) return sched?.tools.book === true;
+  const change = sched?.tools.change;
+  if (!change || !isChangeTool(name)) return false;
+  if (name === FIND_RESCHEDULE_TOOL || name === RESCHEDULE_TOOL) return change.reschedule !== "off";
+  return name === REQUEST_CANCEL_TOOL || name === CONFIRM_CANCEL_TOOL;
+}
+
+/**
+ * B3: tira as tools de remarcar/cancelar do contexto (e o "pode_remarcar/pode_cancelar" do envelope): rascunho (`suggest`, a mudança não pode
+ * esperar a aprovação de um rascunho que talvez nunca saia) e turno sem as tools de agenda.
+ */
+function withoutChangeTools(sched: SchedRunContext): SchedRunContext {
+  if (!sched.tools.change) return sched;
+  return {
+    ...sched,
+    tools: { find: sched.tools.find, book: sched.tools.book },
+    upcoming: sched.upcoming.map(({ change: _change, ...u }) => u),
+    pendingCancel: undefined,
+  };
 }
 
 function buildAttendantSystemPrompt(context: PromptContext): string {
@@ -5007,6 +5045,8 @@ export const internalProcessQueueItem = internalAction({
           console.warn(JSON.stringify({ event: "schedContextFailed", error: e instanceof Error ? e.message.slice(0, 120) : "erro" }));
         }
       }
+      // B3: remarcar/cancelar pela IA só em autopilot (no rascunho a mudança esperaria uma aprovação que talvez não venha; sem as tools, é repasse).
+      if (context.sched && effectiveMode === "suggest") context.sched = withoutChangeTools(context.sched);
 
       const envelope = wrapUntrustedJson("contexto do atendimento", {
         lead: context.lead,
@@ -5025,6 +5065,10 @@ export const internalProcessQueueItem = internalAction({
         // Ofertas VIGENTES: as que o cliente já VIU (mensagem enviada) e não venceram. Só estes códigos valem.
         ...(context.sched?.tools.book && !context.schedToolsOff && context.sched.offers.length > 0
           ? { ofertas_vigentes: offersForEnvelope(context.sched.offers) }
+          : {}),
+        // B3: a pergunta de confirmação do cancelamento já saiu e vale: o código fica aqui para `confirmCancel` (só se o cliente confirmou).
+        ...(context.sched?.tools.change && !context.schedToolsOff && context.sched.pendingCancel
+          ? { confirmacao_pendente: pendingCancelForEnvelope(context.sched.pendingCancel) }
           : {}),
         // Título e nota do follow-up são texto que o CLIENTE influenciou ("me
         // chama amanhã e manda o link X") e vão ser relidos num turno sem
@@ -5093,6 +5137,10 @@ export const internalProcessQueueItem = internalAction({
         offered: [] as number[],
         named: [] as Array<{ startTime: number; professional: string }>,
         codes: [] as string[],
+        /** B3: mudanças REAIS desta rodada (troca feita/pedida, cancelamento, desistência): lastro do guard e do texto seguro. */
+        changes: [] as Array<{ kind: "rescheduled" | "proposed" | "cancelled" | "withdrawn"; from: number; to?: number }>,
+        /** B3 (re-revisão do PR #231): `requestCancel` aceito nesta rodada: a pergunta CANÔNICA do servidor sai no lugar do texto do modelo. */
+        cancelPrompt: null as { code: string; text: string } | null,
       };
       let claimedOnce = false;
       // Uma regeneração quando a rodada pede mais ferramentas do que o orçamento da run (a rodada inteira é descartada sem executar).
@@ -5112,6 +5160,21 @@ export const internalProcessQueueItem = internalAction({
           cancelled: (context.sched?.decided ?? []).filter((d) => d.kind === "cancelled").map((d) => d.label),
         };
       };
+      // B3: a última mudança real da rodada, por extenso (o texto seguro diz o que FOI feito, com a frase canônica da tool).
+      const schedTurnChangeLabels = () => {
+        const c = schedTurn.changes[schedTurn.changes.length - 1];
+        if (!c) return null;
+        const label = (t: number) => formatSlotText(t, Date.now(), schedTz);
+        const original = c.kind === "withdrawn" ? (context.sched?.upcoming ?? []).find((u) => u.startTime === c.from)?.rescheduleOf : undefined;
+        return { kind: c.kind, fromLabel: label(c.from), ...(c.to !== undefined ? { toLabel: label(c.to) } : {}), ...(original ? { originalLabel: original } : {}) };
+      };
+      // B3: janela de UM tiro da confirmação de cancelamento. Turno que termina SEM mensagem ao cliente (silencioso, robô, commit recusado)
+      // e sem cancelamento feito fecha a janela (com mensagem, o commit já fecha em `markOffersShownFromText`).
+      const endCancelWindowIfSilent = async () => {
+        const open = context.sched?.pendingCancel;
+        if (!open || schedTurn.changes.some((c) => c.kind === "cancelled" || c.kind === "withdrawn")) return;
+        await ctx.runMutation(internal.schedulingAi.internalEndPendingCancelWindow, { organizationId: context.organizationId, conversationId: context.conversationId, code: open.code });
+      };
       const schedClaimState = (): ClaimState =>
         buildClaimState({
           now: Date.now(),
@@ -5125,6 +5188,7 @@ export const internalProcessQueueItem = internalAction({
           knowledgeTimes: schedKnowledgeTimes,
           handoff: handoffRequestedThisRun || context.sched?.handoffPending === true,
           noBookingOnFile: context.sched?.noBookingOnFile === true,
+          changeTools: context.sched?.tools.change !== undefined,
         });
       // O guard liga com o módulo (não com as tools): a IA não pode afirmar marcação em nenhum turno.
       const schedGuardOn = context.schedulingOn === true;
@@ -5140,6 +5204,7 @@ export const internalProcessQueueItem = internalAction({
             schedTurn.booked.some((b) => b.status === "pending") || (context.sched?.upcoming ?? []).some((u) => u.status === "pending_approval"),
           hasUpcoming: schedTurn.booked.length > 0 || (context.sched?.upcoming.length ?? 0) > 0,
           facts: schedSafeFacts(),
+          ...(schedTurnChangeLabels() ? { change: schedTurnChangeLabels()! } : {}),
         });
         replyText = safe.text;
         console.warn(JSON.stringify({ event: "attendantSchedSafeText", kind, situation: safe.situation }));
@@ -5374,7 +5439,10 @@ export const internalProcessQueueItem = internalAction({
         // Agenda v2 (D1) — `schedClaimGuard`: o texto não pode AFIRMAR horário marcado/confirmado sem reserva neste
         // turno. Mesma política do vazamento: descarta a rodada inteira, pede de novo UMA vez, depois o turno falha.
         // Só avalia o texto que de fato sairia (rodada com tool de horário + resposta já descarta a resposta).
-        if (schedGuardOn) {
+        // B3 (re-revisão do PR #231): com `requestCancel` aceito (ou chamado nesta rodada), o texto do modelo NÃO sai: a pergunta canônica
+        // o substitui e passa pela trava final abaixo. Barrar/regenerar o texto descartado só gastaria rodada e abriria repasse à toa.
+        const cancelPromptPending = schedTurn.cancelPrompt !== null || (resp.message.tool_calls ?? []).some((tc) => tc.function.name === REQUEST_CANCEL_TOOL);
+        if (schedGuardOn && !cancelPromptPending) {
           const roundToolCalls = resp.message.tool_calls ?? [];
           const claimOpts = {
             textFallback: !replyText && !context.followUp,
@@ -5399,7 +5467,7 @@ export const internalProcessQueueItem = internalAction({
               break;
             }
             claimedOnce = true;
-            messages.push({ role: "user", content: claimNudge(claim.kind) });
+            messages.push({ role: "user", content: claimNudge(claim.kind, { changeTools: context.sched?.tools.change !== undefined }) });
             continue;
           }
         }
@@ -5528,9 +5596,7 @@ export const internalProcessQueueItem = internalAction({
             agendaEventsSeen.push(...agenda.events);
             result = projectToolResult(toolSpecByName("consultarAgenda")!, agenda.result);
           } else if (isSchedTool(name)) {
-            const offeredInRun =
-              !context.schedToolsOff &&
-              (name === FIND_TOOL ? context.sched?.tools.find === true : name === BOOK_TOOL ? context.sched?.tools.book === true : false);
+            const offeredInRun = !context.schedToolsOff && schedToolOffered(name, context.sched ?? null);
             if (!offeredInRun) {
               // Chamada de uma tool que NÃO foi oferecida nesta run (alucinada, ou turno de follow-up): o executor recusa.
               result = {
@@ -5544,6 +5610,12 @@ export const internalProcessQueueItem = internalAction({
                 motivo:
                   "chame UMA ferramenta de horários por rodada, sozinha, e espere o resultado; a reserva só vale depois que o cliente responder à oferta",
               };
+            } else if (isChangeTool(name) && schedTurn.changes.length > 0) {
+              // B3: uma mudança por rodada. Depois de trocar/cancelar, as refs (a1…) do envelope já não batem com a agenda: responda o cliente.
+              result = {
+                status: "descartado",
+                motivo: "um horário já foi mudado nesta rodada; responda o cliente com a frase do resultado e trate outra mudança na próxima mensagem dele",
+              };
             } else if (
               name === FIND_TOOL &&
               (context.sched?.upcoming.length ?? 0) > 0 &&
@@ -5554,12 +5626,20 @@ export const internalProcessQueueItem = internalAction({
               // Quem já tem horário e pede para REMARCAR/CANCELAR não ganha horário novo da IA (um modelo mais fraco ofereceu): é da equipe.
               schedRoundExecuted = true;
               schedTurn.calls += 1;
-              result = {
-                status: "erro",
-                error: "remarcacao_e_com_a_equipe",
-                proximo_passo:
-                  "O cliente quer remarcar ou cancelar um horário que já tem: isso é com a equipe. NÃO ofereça horários novos nem consulte a agenda: chame requestHandoff (diga no motivo o que ele pediu) e responda que a equipe cuida disso e retorna por aqui.",
-              };
+              result = context.sched?.tools.change
+                ? {
+                    // B3: com as tools de mudança, o caminho é a busca de REMARCAÇÃO (mesmo serviço e profissional) ou o cancelamento em duas fases.
+                    status: "erro",
+                    error: "use_a_ferramenta_de_remarcar",
+                    proximo_passo:
+                      "O cliente quer mudar um horário que JÁ TEM: não consulte horário novo. Para remarcar, use findRescheduleTimes com a ref do horário (horarios_do_cliente); para cancelar, use requestCancel. Se pode_remarcar/pode_cancelar diz \"não\", siga o que está escrito ali.",
+                  }
+                : {
+                    status: "erro",
+                    error: "remarcacao_e_com_a_equipe",
+                    proximo_passo:
+                      "O cliente quer remarcar ou cancelar um horário que já tem: isso é com a equipe. NÃO ofereça horários novos nem consulte a agenda: chame requestHandoff (diga no motivo o que ele pediu) e responda que a equipe cuida disso e retorna por aqui.",
+                  };
             } else if (name === FIND_TOOL && (groupRefusal = isGroupRefusal(tc.function.arguments, context.history, context.sched?.groupAskedAt !== undefined))) {
               // O cliente falou em mais de uma pessoa e a busca veio sem `people`: a reserva seria de UMA só e a mensagem diria "para vocês dois"
               // (medido: modelo marcou 1 corte e confirmou "para você e seu filho"). Recusa e manda refazer com people ou repassar.
@@ -5604,8 +5684,24 @@ export const internalProcessQueueItem = internalAction({
               try {
                 // Modo sugestão (qualquer política): a reserva vira ação proposta do rascunho, validada em `preview`, e só
                 // grava quando o humano aprova o rascunho. Autopilot grava na hora.
+                const changeArgs = {
+                  organizationId: context.organizationId,
+                  agentMemberId: context.agentMemberId,
+                  conversationId: context.conversationId,
+                  argsJson: tc.function.arguments,
+                  agentRunId: context.agentRunId,
+                };
+                // B3: remarcar/cancelar (só em autopilot: o contexto do rascunho não tem a política de mudança).
                 const out =
-                  name === FIND_TOOL
+                  name === FIND_RESCHEDULE_TOOL
+                    ? await ctx.runMutation(internal.schedulingAi.internalFindRescheduleTimes, changeArgs)
+                    : name === RESCHEDULE_TOOL
+                      ? await ctx.runMutation(internal.schedulingAi.internalRescheduleToOfferedTime, changeArgs)
+                      : name === REQUEST_CANCEL_TOOL
+                        ? await ctx.runMutation(internal.schedulingAi.internalRequestCancel, changeArgs)
+                        : name === CONFIRM_CANCEL_TOOL
+                          ? await ctx.runMutation(internal.schedulingAi.internalConfirmCancel, changeArgs)
+                          : name === FIND_TOOL
                     ? await ctx.runMutation(internal.schedulingAi.internalFindAvailableTimes, {
                         organizationId: context.organizationId,
                         agentMemberId: context.agentMemberId,
@@ -5628,6 +5724,8 @@ export const internalProcessQueueItem = internalAction({
                 schedTurn.offered.push(...out.control.offeredTimes);
                 if (out.control.named) schedTurn.named.push(...out.control.named);
                 if (out.control.codes) schedTurn.codes.push(...out.control.codes);
+                if (out.control.change) schedTurn.changes.push(out.control.change);
+                if (out.control.cancelPrompt) schedTurn.cancelPrompt = out.control.cancelPrompt;
                 if (out.control.handoff) handoffRequestedThisRun = true;
                 if (out.result.status === "proposto_para_aprovacao_humana") {
                   proposedActions.push({
@@ -5792,6 +5890,7 @@ export const internalProcessQueueItem = internalAction({
       // nem rascunho. O item sai `skipped`/`suspeita_de_bot` (chip do inbox) e,
       // num turno de follow-up, `releaseFollowUpFromQueue` escala para humano.
       if (botFlaggedThisRun) {
+        await endCancelWindowIfSilent();
         await ctx.runMutation(internal.agentRuns.internalFinishRun, {
           runId: context.agentRunId,
           status: "done",
@@ -5811,12 +5910,22 @@ export const internalProcessQueueItem = internalAction({
         return null;
       }
 
+      // B3 (re-revisão do PR #231): a PERGUNTA de confirmação do cancelamento é do SERVIDOR. Com `requestCancel` aceito nesta rodada, o texto
+      // que sai é a frase canônica (serviço, dia, hora, pessoas, "Responda SIM para cancelar ou NÃO para manter."), no lugar do que o modelo
+      // escreveu; ela ainda passa pelas travas abaixo. Texto seguro já em uso ou repasse aberto nesta rodada: não substitui (a intenção morre
+      // no commit, que só marca `shownAt` com a marca do código E o texto exato).
+      if (schedTurn.cancelPrompt && !schedSafeFallback && !handoffRequestedThisRun) {
+        replyText = schedTurn.cancelPrompt.text;
+        replyImageUrl = null;
+      }
+
       if (!replyText) {
         // DESLIGAMENTO 3/3 (4.4): num turno de follow-up, "não mandar nada" é
         // SUCESSO — não pode virar 4 tentativas + repasse. Se a IA decidiu por
         // ferramenta (resolveFollowUp), encerramos em silêncio; se ela não
         // decidiu nada, a tarefa vai para um humano, sem retry.
         if (context.followUp) {
+          await endCancelWindowIfSilent();
           await ctx.runMutation(internal.agentRuns.internalFinishRun, {
             runId: context.agentRunId,
             status: "done",
@@ -5860,7 +5969,10 @@ export const internalProcessQueueItem = internalAction({
       // Agenda v2 (D1): trava final da regra de afirmação de horário (cobre também o texto da recuperação sem tools).
       if (schedGuardOn && !schedSafeFallback) {
         const finalState = schedClaimState();
-        const finalClaim = detectUnbackedBookingClaim(replyText, finalState) ?? (await claimJudgeFor(replyText, finalState));
+        // B3: a pergunta canônica do servidor, EXATA, não vai ao juiz (LLM): ele poderia ler "…cancelamento…" como afirmação e barrar a
+        // própria pergunta (laço). A trava determinística (acima) e a de vazamento continuam valendo para ela.
+        const isCancelPrompt = schedTurn.cancelPrompt !== null && !handoffRequestedThisRun && replyText === schedTurn.cancelPrompt.text;
+        const finalClaim = detectUnbackedBookingClaim(replyText, finalState) ?? (isCancelPrompt ? null : await claimJudgeFor(replyText, finalState));
         if (finalClaim) {
           console.warn(JSON.stringify({ event: "attendantSchedClaim", path: "final", kind: finalClaim.kind, sample: finalClaim.evidence }));
           await useSafeSchedText(finalClaim.kind);
@@ -5869,6 +5981,9 @@ export const internalProcessQueueItem = internalAction({
       // Formato por canal (F3): WhatsApp entende `*x*`; Instagram e Messenger
       // não entendem formatação nenhuma — texto puro. Sempre DEPOIS do guard.
       replyText = formatReplyForTransport(replyText, context.transport ?? null);
+      // B3: a marca vai ao commit só se o texto que vai sair AINDA contém a pergunta canônica, exata (nenhuma trava a trocou).
+      const cancelPromptCode =
+        schedTurn.cancelPrompt && !schedSafeFallback && !handoffRequestedThisRun && replyText.includes(schedTurn.cancelPrompt.text) ? schedTurn.cancelPrompt.code : undefined;
 
       // Flyer (v0.64): só URL que veio do campo `image` de um evento que a IA
       // consultou NESTE turno. Fora disso, ou se o download falhar, sai só o
@@ -5892,10 +6007,12 @@ export const internalProcessQueueItem = internalAction({
       // (`voiceReplyNode`); qualquer falha devolve motivo e a resposta sai em
       // TEXTO pelo mesmo commit. O áudio vira anexo da mensagem (o texto fica
       // no `content` para histórico e busca) e sai pela porta única de envio.
+      // B3: a pergunta de confirmação sai em TEXTO (frase canônica, exata): decidido pela regra pura (`serverText` → `frase_do_sistema`).
       const voice = await prepareVoiceReply(ctx, context, {
         text: replyText,
         draft: effectiveMode === "suggest",
         hasImage: imageFileId !== null,
+        ...(cancelPromptCode ? { serverText: true } : {}),
       });
       if (voice?.kind === "audio") voiceFileId = voice.fileId;
 
@@ -5946,6 +6063,7 @@ export const internalProcessQueueItem = internalAction({
               allowPendingHandoff: handoffRequestedThisRun,
               ...(context.schedulingOn === true ? { schedulingOn: true } : {}),
               ...(context.humanInitiated ? { humanInitiated: true } : {}),
+              ...(cancelPromptCode ? { cancelPromptCode } : {}),
             });
 
       await ctx.runMutation(internal.agentRuns.internalFinishRun, {
@@ -5971,6 +6089,7 @@ export const internalProcessQueueItem = internalAction({
             fileIds: unlinked,
           });
         }
+        await endCancelWindowIfSilent();
         // Elegibilidade caiu durante a geração — item encerrado sem envio.
         await ctx.runMutation(internal.attendant.internalMarkItemSkipped, {
           queueItemId: args.queueItemId,

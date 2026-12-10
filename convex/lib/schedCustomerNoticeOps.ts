@@ -273,7 +273,8 @@ type DeliveryPlan =
       partyActAt?: number;
       told?: NoticeState;
     }
-  | { ok: false; reason: CustomerNoticeSkipReason; event?: CustomerNoticeEvent; appointmentId?: AppointmentDoc["_id"] };
+  /** `told`: o que o cliente passa a conhecer se a linha fechar por escolha do ato (avisou por outro meio). */
+  | { ok: false; reason: CustomerNoticeSkipReason; event?: CustomerNoticeEvent; appointmentId?: AppointmentDoc["_id"]; told?: NoticeState };
 
 /** Proposta e linha antiga: conferência do ato (o estado ainda é o que o ato deixou?). */
 async function planByAct(ctx: MutationCtx, row: Doc<"schedCustomerNotices">): Promise<DeliveryPlan> {
@@ -305,6 +306,67 @@ async function planByAct(ctx: MutationCtx, row: Doc<"schedCustomerNotices">): Pr
   };
 }
 
+/**
+ * Proposta (pedido de remarcação) com carimbo: reconcilia o pedido com o estado ATUAL da proposta. O cliente conhece "pedi
+ * para remarcar de T0 para T1 e aguardo". Proposta marcada = remarcação aprovada; cancelada = recusa (o texto diz como ficou
+ * o horário original agora); de volta a pendente (desfazer a recusa) = nada.
+ */
+async function planByProposal(ctx: MutationCtx, row: Doc<"schedCustomerNotices">): Promise<DeliveryPlan> {
+  const proposal = await ctx.db.get(row.appointmentId);
+  if (!proposal || proposal.organizationId !== row.organizationId) return { ok: false, reason: "superseded" };
+  const st = noticeStatusOf(proposal.status);
+  if (st === "pending") return { ok: false, reason: "reverted_to_known_time" };
+  if (st === null) return { ok: false, reason: "superseded" };
+  const previousDoc = row.previousAppointmentId ? await ctx.db.get(row.previousAppointmentId) : null;
+  const previous = previousDoc && previousDoc.organizationId === row.organizationId ? previousDoc : null;
+  const previousStatus = previous ? noticeStatusOf(previous.status) : null;
+  // Aprovada e logo cancelada (antes do envio): o cliente só conhecia o horário original marcado → cancelamento dele.
+  const approvedThenCancelled = st === "cancelled" && previous?.status === "rescheduled" && previous.rescheduledToId === proposal._id;
+  // Como fica para o cliente: proposta marcada; recusada com o original ativo/pedido; ou nada marcado.
+  const told: NoticeState =
+    st === "booked"
+      ? { status: "booked", startTime: proposal.startTime }
+      : previous && (previousStatus === "booked" || previousStatus === "pending")
+        ? { status: previousStatus, startTime: previous.startTime }
+        : { status: "cancelled", startTime: approvedThenCancelled ? previous!.startTime : proposal.startTime };
+  // A proposta já tinha dito algo ao cliente (linha anterior fechada; desfazer depois): igual ao que ele sabe = nada.
+  if (row.knownStatus && row.knownStartTime !== undefined) {
+    const sameAsKnown = (told.status === "cancelled" && row.knownStatus === "cancelled") || (told.status === row.knownStatus && told.startTime === row.knownStartTime);
+    if (sameAsKnown) return { ok: false, reason: "reverted_to_known_time" };
+  }
+  const choice = row.choice ?? "notify";
+  if (approvedThenCancelled) {
+    if (choice !== "notify") return { ok: false, reason: choice, event: "cancelled", told };
+    return {
+      ok: true,
+      event: "cancelled",
+      appointment: proposal,
+      textStartTime: previous!.startTime,
+      proposal: false,
+      fromPending: false,
+      ...(proposal.cancelledAt !== undefined ? { partyActAt: proposal.cancelledAt } : {}),
+      told,
+    };
+  }
+  const event: CustomerNoticeEvent = st === "booked" ? "approved" : "declined";
+  if (choice !== "notify") return { ok: false, reason: choice, event, told };
+  const previousStartTime = row.previousStartTime ?? previous?.startTime;
+  const previousState: "scheduled" | "pending" | "gone" | undefined =
+    event === "declined" ? (previousStatus === "booked" ? "scheduled" : previousStatus === "pending" ? "pending" : "gone") : undefined;
+  return {
+    ok: true,
+    event,
+    appointment: proposal,
+    textStartTime: proposal.startTime,
+    ...(previousStartTime !== undefined ? { previousStartTime } : {}),
+    proposal: true,
+    fromPending: false,
+    ...(previousState ? { previousState } : {}),
+    ...(event === "declined" && proposal.cancelledAt !== undefined ? { partyActAt: proposal.cancelledAt } : {}),
+    told,
+  };
+}
+
 /** Linha da cadeia: reconcilia o que o cliente conhece com o estado atual do agendamento vivo. */
 async function planByReconciliation(ctx: MutationCtx, row: Doc<"schedCustomerNotices">): Promise<DeliveryPlan> {
   const live = await liveOfChain(ctx, row);
@@ -312,11 +374,17 @@ async function planByReconciliation(ctx: MutationCtx, row: Doc<"schedCustomerNot
   if (!live || !current || !row.knownStatus || row.knownStartTime === undefined) return { ok: false, reason: "superseded" };
   const known: NoticeState = { status: row.knownStatus, startTime: row.knownStartTime };
   const r = reconcileCustomerNotice(known, { status: current, startTime: live.startTime });
-  if (!r) return { ok: false, reason: "reverted_to_known_time", appointmentId: live._id };
   const told: NoticeState = { status: current, startTime: live.startTime };
   const choice = row.choice ?? "notify";
+  if (!r) {
+    // Nada a dizer. Se o último ato em vigor foi "não avisar"/chat/API, o cliente soube do estado atual por outro meio
+    // (inclusive cancelado → ativo no mesmo horário, que não tem texto): fica registrado como o conhecido.
+    return choice !== "notify"
+      ? { ok: false, reason: choice, appointmentId: live._id, told }
+      : { ok: false, reason: "reverted_to_known_time", appointmentId: live._id };
+  }
   if (choice !== "notify") {
-    return { ok: false, reason: choice, event: r.event, appointmentId: live._id };
+    return { ok: false, reason: choice, event: r.event, appointmentId: live._id, told };
   }
   return {
     ok: true,
@@ -358,19 +426,20 @@ export async function deliverCustomerNoticeCore(
   if (!cn.enabled) return await skip("org_disabled");
 
   const reconcile = row.chainKey !== undefined && !row.proposal;
-  const plan = reconcile ? await planByReconciliation(ctx, row) : await planByAct(ctx, row);
+  const byProposal = row.proposal === true && row.version !== undefined;
+  const plan = reconcile ? await planByReconciliation(ctx, row) : byProposal ? await planByProposal(ctx, row) : await planByAct(ctx, row);
   // A linha passa a apontar para o agendamento vivo e o evento decidido (painel, auditoria, prévia do desfazer).
   const target = plan.ok ? { appointmentId: plan.appointment._id, event: plan.event } : { ...(plan.appointmentId ? { appointmentId: plan.appointmentId } : {}), ...(plan.event ? { event: plan.event } : {}) };
-  if (reconcile && (target.appointmentId !== undefined || target.event !== undefined)) {
+  if ((reconcile || byProposal) && (target.appointmentId !== undefined || target.event !== undefined)) {
     await ctx.db.patch(row._id, target);
     row = (await ctx.db.get(row._id))!;
   }
   if (!plan.ok) {
-    // "Já dito no chat": o cliente passou a conhecer o estado atual (a próxima linha herda daqui).
-    if (plan.reason === "already_told_in_chat" && reconcile) {
-      const live = await liveOfChain(ctx, row);
-      const st = live ? noticeStatusOf(live.status) : null;
-      if (live && st) await ctx.db.patch(row._id, { toldStatus: st, toldStartTime: live.startTime });
+    // O último ato em vigor não pediu aviso ("já dito no chat", "não avisar desta vez" = você avisa por outro meio, API sem
+    // opt-in = a integração já falou com o cliente): o cliente passou a conhecer o estado atual (a próxima linha herda daqui).
+    if ((plan.reason === "already_told_in_chat" || plan.reason === "skipped_by_actor" || plan.reason === "api_not_requested") && plan.told) {
+      await ctx.db.patch(row._id, { toldStatus: plan.told.status, toldStartTime: plan.told.startTime });
+      row = (await ctx.db.get(row._id))!;
     }
     return await skip(plan.reason);
   }
@@ -478,7 +547,8 @@ export async function deliverCustomerNoticeCore(
  * Escolha do ato na linha que ESTA transação enfileirou ou atualizou (ids guardados por `enqueueAgendaCustomerMessage`,
  * nunca uma busca por relógio): "Não avisar desta vez", "já dito no chat" ou API sem opt-in. Linha da cadeia: grava a
  * escolha do ÚLTIMO ato (a entrega decide; um ato posterior avisado volta a `notify` e fala a partir do que o cliente
- * conhece). Proposta (linha própria): `skipped` na hora. Chamado DEPOIS do core, na mesma transação.
+ * conhece; a proposta, idem, na linha dela). Linha antiga sem carimbo: `skipped` na hora. Chamado DEPOIS do core, na
+ * mesma transação.
  */
 export async function suppressCustomerNoticesOfAct(
   ctx: MutationCtx,
@@ -488,7 +558,7 @@ export async function suppressCustomerNoticesOfAct(
   for (const id of noticesCreatedInThisTransaction(ctx)) {
     const row = await ctx.db.get(id);
     if (!row || row.status !== "pending") continue;
-    if (row.chainKey !== undefined && !row.proposal) await ctx.db.patch(row._id, { choice: args.reason });
+    if (row.version !== undefined) await ctx.db.patch(row._id, { choice: args.reason });
     else await markSkipped(ctx, row, args.reason, args.now);
     n++;
   }

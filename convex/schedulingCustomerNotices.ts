@@ -16,7 +16,7 @@ import {
 } from "./lib/schedCustomerNotice";
 import { customerAlreadyNotifiedFor, deliverCustomerNoticeCore, eventForAction, planCustomerNotice } from "./lib/schedCustomerNoticeOps";
 import { skipNoticeRow } from "./lib/schedCustomerNoticeQueue";
-import { canSeeAppointment, isSchedulingOn, personResourceIdsOf, resolveAgendaReader } from "./lib/schedRead";
+import { appointmentVisibility, isSchedulingOn, personResourceIdsOf, resolveAgendaReader, withMemberScope } from "./lib/schedRead";
 import { addLocalDays, assertValidTimezone, atLocalMinutes, localDateOf } from "./lib/schedTime";
 
 /**
@@ -78,11 +78,13 @@ export const getCustomerNoticePlan = query({
   },
   returns: v.union(v.null(), customerNoticePlanValidator),
   handler: async (ctx, args) => {
-    const reader = await resolveAgendaReader(ctx, args.organizationId, "edit");
+    // Leitor com a CARTEIRA aplicada (restrito = `seesAll: false` + escopo), como as outras leituras da agenda.
+    const base = await resolveAgendaReader(ctx, args.organizationId, "edit");
+    const reader = base ? await withMemberScope(ctx, base) : null;
     if (!reader || !(await isSchedulingOn(ctx, args.organizationId))) return null;
     const a = await ctx.db.get(args.appointmentId);
     if (!a || a.organizationId !== args.organizationId) return null;
-    if (!canSeeAppointment(reader, a, await personResourceIdsOf(ctx, reader.member._id))) return null;
+    if (!(await appointmentVisibility(ctx, reader, await personResourceIdsOf(ctx, reader.member._id))(a))) return null;
     const plan = await planCustomerNotice(ctx, { appointment: a, event: eventForAction(args.action, a.status), now: args.now });
     return { ...plan, ...(plan.reason ? { reasonLabel: CUSTOMER_NOTICE_REASON_LABEL[plan.reason] } : {}) };
   },
@@ -143,11 +145,13 @@ export const listForAppointment = query({
   args: { organizationId: v.id("organizations"), appointmentId: v.id("schedAppointments") },
   returns: v.array(noticeRowValidator),
   handler: async (ctx, args) => {
-    const reader = await resolveAgendaReader(ctx, args.organizationId, "view_own");
+    // Leitor com a CARTEIRA aplicada (restrito = `seesAll: false` + escopo), como as outras leituras da agenda.
+    const base = await resolveAgendaReader(ctx, args.organizationId, "view_own");
+    const reader = base ? await withMemberScope(ctx, base) : null;
     if (!reader || !(await isSchedulingOn(ctx, args.organizationId))) return [];
     const a = await ctx.db.get(args.appointmentId);
     if (!a || a.organizationId !== args.organizationId) return [];
-    if (!canSeeAppointment(reader, a, await personResourceIdsOf(ctx, reader.member._id))) return [];
+    if (!(await appointmentVisibility(ctx, reader, await personResourceIdsOf(ctx, reader.member._id))(a))) return [];
     const rows = await ctx.db
       .query("schedCustomerNotices")
       .withIndex("by_appointment", (q) => q.eq("appointmentId", args.appointmentId))
@@ -186,11 +190,12 @@ export const getUndoNoticeState = query({
   args: { organizationId: v.id("organizations"), appointmentId: v.id("schedAppointments") },
   returns: v.union(v.null(), v.object({ customerAlreadyNotified: v.optional(customerAlreadyNotifiedValidator) })),
   handler: async (ctx, args) => {
-    const reader = await resolveAgendaReader(ctx, args.organizationId, "edit");
+    const base = await resolveAgendaReader(ctx, args.organizationId, "edit");
+    const reader = base ? await withMemberScope(ctx, base) : null;
     if (!reader || !(await isSchedulingOn(ctx, args.organizationId))) return null;
     const a = await ctx.db.get(args.appointmentId);
     if (!a || a.organizationId !== args.organizationId) return null;
-    if (!canSeeAppointment(reader, a, await personResourceIdsOf(ctx, reader.member._id))) return null;
+    if (!(await appointmentVisibility(ctx, reader, await personResourceIdsOf(ctx, reader.member._id))(a))) return null;
     const notified = await customerAlreadyNotifiedFor(ctx, a);
     return notified ? { customerAlreadyNotified: notified } : {};
   },

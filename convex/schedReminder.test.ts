@@ -84,7 +84,11 @@ const insertAppt = (s: S, startTime: number, extra: Partial<Doc<"schedAppointmen
 const pass = async (s: S, now: number) => {
   vi.setSystemTime(now); // o tick não pode ser velho (> 30 min)
   await t.mutation(internal.schedulingReminders.internalRemindersOrg, { organizationId: s.orgId, now });
-  await drain();
+  // Drena a cadeia SEM correr os timers longos do bridge (runAllTimers avançaria o relógio além dos 30 min do tick).
+  for (let i = 0; i < 60; i++) {
+    vi.advanceTimersByTime(1);
+    await t.finishInProgressScheduledFunctions();
+  }
 };
 const rowsOf = (s: S) => t.run((ctx) => ctx.db.query("schedReminders").withIndex("by_organization_and_created", (q) => q.eq("organizationId", s.orgId)).collect());
 const reminderMessages = (s: S) =>
@@ -251,6 +255,15 @@ describe("N horas antes", () => {
     await pass(s, at(8, 5));
     expect(await rowsOf(s)).toMatchObject([{ status: "skipped", reason: "quiet_hours" }]);
     expect(await reminderMessages(s)).toHaveLength(0);
+  });
+
+  test("N=2, passada às :59, horário 09:00: lembrado na véspera às 20:59 (a janela deslocada cobre o piso de 15 min)", async () => {
+    const s = await setup({ reminders: { dayBefore: false, hoursBefore: 2 } });
+    await insertAppt(s, at(9));
+    await pass(s, at(20, 59, 12));
+    const msgs = await reminderMessages(s);
+    expect(msgs).toHaveLength(1);
+    expect(msgs[0].createdAt).toBe(at(20, 59, 12));
   });
 
   test("B2: janela de silêncio: nenhuma janela às 21:30 nem às 07:30", () => {
@@ -567,8 +580,8 @@ describe("volume", () => {
     await pass(s, at(10, 5, 12));
     const first = await rowsOf(s);
     expect(first.some((r) => r.appointmentId === today && r.kind === "hours_before" && r.status === "sent")).toBe(true); // a faixa curta vem primeiro
-    expect(first.filter((r) => r.kind === "day_before")).toHaveLength(199); // teto de 200 envios por passada (1 + 199)
-    for (const [h, m] of [[11, 5], [12, 5], [13, 5], [14, 5]]) await pass(s, at(h, m, 12));
+    expect(first.filter((r) => r.kind === "day_before")).toHaveLength(600); // abaixo do teto de 1.000 por passada: tudo na primeira
+    for (const [h, m] of [[11, 5]]) await pass(s, at(h, m, 12));
     const all = await rowsOf(s);
     expect(all.filter((r) => r.kind === "day_before" && r.status === "sent")).toHaveLength(600);
     expect(all.filter((r) => r.kind === "hours_before" && r.status === "sent")).toHaveLength(1);
@@ -584,14 +597,21 @@ describe("volume", () => {
     expect(await rowsOf(s)).toHaveLength(150);
   }, 60_000);
 
-  test("teto por passada (200): 230 agendamentos mandam 200 e o resto sai na passada seguinte", async () => {
+  test("teto por passada (1.000): 1.500 agendamentos mandam 1.000 na primeira passada (com aviso só com contagem e id) e o resto na seguinte", async () => {
     const s = await setup();
-    for (let i = 0; i < 230; i++) await insertAppt(s, at(9) + i * 60_000);
+    for (let i = 0; i < 1500; i++) await insertAppt(s, at(9) + i * 1000, { status: i % 2 === 0 ? "scheduled" : "confirmed" });
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     await pass(s, NOW);
-    expect(await rowsOf(s)).toHaveLength(200);
+    expect(await rowsOf(s)).toHaveLength(1000);
+    const cut = warn.mock.calls.map((c) => String(c[0])).filter((m) => m.includes("teto de 1000"));
+    expect(cut.length).toBeGreaterThan(0);
+    expect(cut[0]).toContain(s.orgId);
+    expect(cut[0]).not.toMatch(/Ana|5511/);
+    warn.mockRestore();
     await pass(s, at(11, 30, 12));
-    expect(await rowsOf(s)).toHaveLength(230);
-  }, 120_000);
+    expect(await rowsOf(s)).toHaveLength(1500);
+    expect(await reminderMessages(s)).toHaveLength(1500);
+  }, 900_000);
 });
 
 describe("porta única (B3)", () => {

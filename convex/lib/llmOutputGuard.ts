@@ -80,11 +80,14 @@ const SPECIAL_TOKEN = new RegExp(`<${BAR}[A-Za-z_][\\w\\u2581.\\-]{0,40}${BAR}>`
 /** Resto de raciocínio (o bloco `<think>…</think>` completo os chamadores já tiram). */
 const REASONING_PATTERNS: RegExp[] = [/<\/?think>/i, /<\/?thinking>/i, /<\/?reasoning>/i];
 
-/** `hN` como token (minúsculo, sem letra/dígito/`/`/`.`/`-` colado: "8h30", "H2O", "14h" e "…/produtos/h2" não casam). */
-const OFFER_CODE_TOKEN = /(?<![A-Za-z0-9_/.:=#-])h([1-9]\d{0,3})(?![A-Za-z0-9_/.-])/g;
+/**
+ * `hN` como token (minúsculo, sem letra/dígito/`/`/`.`/`-` colado: "8h30", "H2O", "14h" e "…/produtos/h2" não casam). B3: também `cN`, o código
+ * da confirmação de cancelamento (só vale como vazamento se foi EMITIDO, como o `hN`).
+ */
+const OFFER_CODE_TOKEN = /(?<![A-Za-z0-9_/.:=#-])([hc])([1-9]\d{0,3})(?![A-Za-z0-9_/.-])/g;
 const URL_RE = /https?:\/\/\S+|www\.\S+/gi;
 /** Contexto de CÓDIGO ao redor do `hN`: a palavra código/opção/oferta, o código entre parênteses/colchetes ou verbo de escolha antes dele. */
-const CODE_WORD = /\b(?:codigo|cod|opcao|oferta|ofertas|bookoffered\w*)\b/;
+const CODE_WORD = /\b(?:codigo|cod|opcao|oferta|ofertas|bookoffered\w*|confirmcancel\w*|rescheduletooffered\w*)\b/;
 const CHOICE_BEFORE = /\b(?:pode ser|fica com|fico com|vai de|vou de|escolho|escolha|escolheu|prefiro|opto por|marque|reserve|reservar|confirmo|confirmar)\s+(?:(?:o|a|esse|essa|este|esta)\s+)?$/;
 function hasCodeContext(clean: string, at: number, len: number, narrated: boolean): boolean {
   if (narrated) return true;
@@ -104,11 +107,11 @@ function emittedCodeIn(text: string, codes: readonly string[], narrated: boolean
   const set = new Set(codes.map((c) => c.toLowerCase()));
   const clean = text.replace(URL_RE, (m) => " ".repeat(m.length));
   for (const m of clean.matchAll(OFFER_CODE_TOKEN)) {
-    if (set.has(`h${m[1]}`) && hasCodeContext(clean, m.index ?? 0, m[0].length, narrated)) return m.index ?? 0;
+    if (set.has(`${m[1]}${m[2]}`) && hasCodeContext(clean, m.index ?? 0, m[0].length, narrated)) return m.index ?? 0;
   }
   return null;
 }
-const TOOL_NAME_IN_TEXT = /\b(?:bookOfferedTime|findAvailableTimes|replyToCustomer|requestHandoff)\b/;
+const TOOL_NAME_IN_TEXT = /\b(?:bookOfferedTime|findAvailableTimes|findRescheduleTimes|rescheduleToOfferedTime|requestCancel|confirmCancel|replyToCustomer|requestHandoff)\b/;
 /**
  * "O cliente escolheu…", "A cliente aceitou…" no começo de uma frase: o modelo raciocinando em voz alta SOBRE A ESCOLHA do cliente. Só verbos de
  * escolha/resposta ("precisa", "deseja", "prefere", "pode" aparecem em texto legítimo: "O cliente precisa trazer documento"); e, para

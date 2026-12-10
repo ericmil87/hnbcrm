@@ -199,7 +199,7 @@ const golden: Array<[CopyInput, { title: string; body?: string }]> = [
     { type: "plan_payment_overdue", dueDate: "05/12/2026" },
     {
       title: "Pagamento em atraso",
-      body: "A fatura com vencimento em 05/12/2026 não foi paga. A conta segue funcionando por alguns dias; regularize pelo link da fatura em Configurações › Uso e fatura.",
+      body: "A fatura com vencimento em 05/12/2026 não foi paga. A conta segue funcionando, mas pode passar para modo só leitura se o atraso continuar. Regularize pelo link da fatura em Configurações › Uso e fatura.",
     },
   ],
   [
@@ -382,7 +382,7 @@ const golden: Array<[CopyInput, { title: string; body?: string }]> = [
     { type: "plan_payment_overdue" },
     {
       title: "Pagamento em atraso",
-      body: "Há uma fatura vencida. A conta segue funcionando por alguns dias; regularize pelo link da fatura em Configurações › Uso e fatura.",
+      body: "Há uma fatura vencida. A conta segue funcionando, mas pode passar para modo só leitura se o atraso continuar. Regularize pelo link da fatura em Configurações › Uso e fatura.",
     },
   ],
   [
@@ -432,6 +432,16 @@ describe("notificationCopy — golden por tipo (PT-BR)", () => {
   test("todo tipo do formatador tem golden", () => {
     const covered = new Set(golden.map(([i]) => i.type));
     expect(COPY_TYPES.filter((t) => !covered.has(t))).toEqual([]);
+  });
+});
+
+describe("atraso não promete prazo (decisão do Eric, 10/12/2026)", () => {
+  test("plan_payment_overdue por fatura não fala em dias de carência", () => {
+    for (const input of [{ type: "plan_payment_overdue" }, { type: "plan_payment_overdue", dueDate: "05/12/2026" }] as CopyInput[]) {
+      const body = notificationCopy(input, SP).body ?? "";
+      expect(body).not.toMatch(/\bdias?\b/);
+      expect(body).toContain("segue funcionando");
+    }
   });
 });
 
@@ -552,5 +562,18 @@ describe("prévia multilíngue", () => {
   test("mídia vira rótulo curto", () => {
     expect(messagePreview({ content: "[imagem]", contentType: "image" })).toBe("Foto");
     expect(messagePreview({ content: "", contentType: "audio", transcriptText: "oi" })).toBe("Áudio: oi");
+  });
+});
+
+describe("B3: `appointment_ai_booked` com `kind` (remarcou, cancelou, desistiu): mesmo tipo, texto do que a IA fez", () => {
+  test("cada variação tem título próprio e nunca nome de cliente", () => {
+    const r = notificationCopy({ type: "appointment_ai_booked", kind: "rescheduled", label: "quinta-feira, 18/06, às 14:00 (Consulta)", fromLabel: "terça-feira, 16/06, às 10:00 (Consulta)" });
+    expect(r.title).toBe("A IA remarcou um horário a pedido do cliente");
+    expect(r.body).toBe("De terça-feira, 16/06, às 10:00 (Consulta) para quinta-feira, 18/06, às 14:00 (Consulta). Já está na Agenda. Se não era para trocar, abra o horário na Agenda.");
+    expect(notificationCopy({ type: "appointment_ai_booked", kind: "cancelled", label: "terça" }).title).toBe("A IA cancelou um horário a pedido do cliente");
+    expect(notificationCopy({ type: "appointment_ai_booked", kind: "withdrawn", label: "terça" }).title).toBe("O cliente desistiu de um pedido de horário");
+    // sem `kind` (e `booked`): o texto de sempre
+    expect(notificationCopy({ type: "appointment_ai_booked", label: "terça" }).title).toBe("A IA marcou um horário sozinha");
+    expect(notificationCopy({ type: "appointment_ai_booked", kind: "booked", label: "terça" }).title).toBe("A IA marcou um horário sozinha");
   });
 });
