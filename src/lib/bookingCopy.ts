@@ -17,6 +17,11 @@ export const BOOKING_COPY = {
     minutes: "{min} min",
     change: "Trocar serviço",
     none: { title: "Nenhum serviço cadastrado", hint: "Cadastre o primeiro serviço nos ajustes da agenda para marcar horários." },
+    noneNoManage: { title: "Nenhum serviço cadastrado", hint: "Peça a quem administra a conta para cadastrar os serviços da agenda." },
+    configure: "Configurar serviços",
+    disabled: { title: "A agenda está desligada", hint: "Peça a quem administra a conta para ligar a agenda." },
+    enable: "Ligar a agenda",
+    noPermission: { title: "Você não tem permissão para marcar horário", hint: "Peça a quem administra a conta para liberar a edição da agenda para você." },
   },
   slot: {
     heading: "Quando?",
@@ -56,6 +61,7 @@ export const BOOKING_COPY = {
   review: {
     heading: "Confira e marque",
     headingReschedule: "Confira e remarque",
+    partyNote: "Só o horário de {nome} muda. Os outros do grupo continuam às {hora}.",
     who: "Cliente",
     service: "Serviço",
     when: "Quando",
@@ -95,6 +101,7 @@ export const BOOKING_COPY = {
   },
   toast: {
     undone: "Marcação desfeita",
+    undoneReschedule: "Remarcação desfeita",
     undoFailed: "Não foi possível desfazer.",
     undoRefused: "Já não dá para desfazer: {motivo}.",
   },
@@ -129,9 +136,11 @@ export const DETAIL_COPY = {
   },
   proposalHint: "A IA reservou este horário e aguarda você.",
   proposalBroken: "Esta proposta não vale mais. Recuse a proposta e marque de novo.",
-  proposalExpired: "Proposta vencida: o horário já passou, então ela não pode mais ser aprovada. Recuse a proposta ou marque de novo para o mesmo cliente e serviço.",
+  proposalExpired: "Proposta vencida: ficou sem resposta ou o horário já passou, então ela não pode mais ser aprovada. Recuse a proposta ou marque de novo para o mesmo cliente e serviço.",
   undoUnavailable: "Não há mais o que desfazer neste horário.",
   conflict: "Este horário está sem sala ou profissional e aguarda uma decisão.",
+  partyNeedsResolve: "Alguém deste pedido em grupo está sem sala ou profissional. Resolva esse conflito na fila de pendências antes de aprovar.",
+  partyNeedsResolveLink: "Abrir pendências",
   resolve: "Resolver",
   history: {
     title: "Histórico",
@@ -172,6 +181,8 @@ export const DETAIL_COPY = {
     confirm: "Cancelar horário",
     keep: "Manter horário",
   },
+  approve: { title: "Aprovar esta proposta?", confirm: "Aprovar proposta" },
+  decline: { title: "Recusar esta proposta?", confirm: "Recusar proposta" },
   swap: { title: "Trocar sala ou profissional", confirm: "Trocar", keep: "Voltar" },
   toast: {
     approved: "Proposta aprovada",

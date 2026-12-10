@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/Input";
 import { Switch } from "@/components/ui/Switch";
 import { applyWizardAiChoice, autoAckText, type AiLevel, type AutomationForm, type HumanConfirmMode } from "@/lib/agendaAutomation";
 import { VOCAB } from "@/lib/vocab";
+import { AI_CANCEL_MIN_NOTICE_HOURS_LIMIT, MAX_AI_BOOKINGS_PER_ORG_PER_DAY_LIMIT } from "../../../../convex/lib/schedSettingsDefaults";
 
 type AutoField = "book" | "reschedule" | "cancel";
 
@@ -14,7 +15,7 @@ interface AiPolicyFormProps {
   value: AutomationForm;
   onChange: (next: AutomationForm) => void;
   disabled?: boolean;
-  errors?: { maxAiBookingsPerContactPerDay?: string };
+  errors?: { maxAiBookingsPerContactPerDay?: string; maxAiBookingsPerOrgPerDay?: string; cancelMinNoticeHours?: string };
   /** `wizard`: uma escolha só (não mexe / propõe / marca sozinha) e o interruptor das confirmações. */
   variant?: "panel" | "wizard";
   /**
@@ -33,6 +34,20 @@ const LEVELS = (verb: string): Array<{ value: AiLevel; title: string; hint: stri
   { value: "propose", title: VOCAB.scheduling.onboarding.aiOptions.propose, hint: "Ela escolhe o horário e você aprova antes de valer." },
   { value: "auto", title: VOCAB.scheduling.onboarding.aiOptions.auto, hint: "Vale na hora, sem passar por você." },
 ];
+
+/** Remarcar: "propõe" é um PEDIDO de troca; o horário antigo continua valendo até a aprovação. */
+const RESCHEDULE_LEVELS = LEVELS("remarca").map((o) =>
+  o.value === "propose" ? { ...o, hint: "Ela pede a troca e você aprova; o horário antigo vale até lá." } : o,
+);
+
+/** Cancelar é sempre em duas fases: a IA pergunta ao cliente e só cancela depois que ele confirma. */
+const CANCEL_LEVELS = [
+  { value: "handoff" as const, title: "Chama a equipe", hint: "O cancelamento passa por uma pessoa." },
+  { value: "auto" as const, title: "Cancela com a confirmação do cliente", hint: "A IA pergunta se ele confirma e só então cancela, sem passar por você." },
+];
+
+/** Enquanto as ferramentas de remarcar/cancelar estão em teste (`ai.changeToolsEnabled` desligado no servidor). */
+const CHANGE_TOOLS_TEST_NOTE = "Em teste: por enquanto, quando o cliente pede para remarcar ou cancelar, a IA repassa para a equipe. Sua escolha fica salva e passa a valer quando a função for liberada.";
 
 const CONFIRM: Array<{ value: HumanConfirmMode; title: string; hint: string }> = [
   { value: "suggest", title: "Só sugerir (recomendado)", hint: "O sistema mostra a sugestão e você toca para marcar." },
@@ -139,22 +154,24 @@ export function AiPolicyForm({ value, onChange, disabled, errors = {}, variant =
           </div>
           <div className="space-y-2">
             <p className="text-sm font-medium text-text-primary">Remarcar</p>
-            <ChoiceCards label="Remarcar" options={LEVELS("remarca")} value={value.reschedule} disabled={disabled} onChange={(v) => pick("reschedule", v)} />
+            <ChoiceCards label="Remarcar" options={RESCHEDULE_LEVELS} value={value.reschedule} disabled={disabled} onChange={(v) => pick("reschedule", v)} />
           </div>
           <div className="space-y-2">
             <p className="text-sm font-medium text-text-primary">Cancelar</p>
-            <ChoiceCards
-              label="Cancelar"
-              columns={2}
-              options={[
-                { value: "handoff" as const, title: "Chama a equipe", hint: "O cancelamento passa por uma pessoa." },
-                { value: "auto" as const, title: "Cancela sozinha", hint: "Vale na hora, sem passar por você." },
-              ]}
-              value={value.cancel}
-              disabled={disabled}
-              onChange={(v) => pick("cancel", v)}
-            />
+            <ChoiceCards label="Cancelar" columns={2} options={CANCEL_LEVELS} value={value.cancel} disabled={disabled} onChange={(v) => pick("cancel", v)} />
           </div>
+          {value.cancel === "auto" && (
+            <FormField
+              label="Antecedência mínima para a IA cancelar (horas)"
+              hint="Mais perto do horário que isso, o cancelamento passa pela equipe. 0 = sem mínimo."
+              error={errors.cancelMinNoticeHours}
+            >
+              {(aria) => <Input {...aria} type="number" inputMode="numeric" min={0} max={AI_CANCEL_MIN_NOTICE_HOURS_LIMIT} value={value.cancelMinNoticeHours} disabled={disabled} onChange={(e) => set({ cancelMinNoticeHours: e.target.value })} />}
+            </FormField>
+          )}
+          {!value.changeToolsEnabled && (value.reschedule !== "off" || value.cancel === "auto") && (
+            <p className="text-sm text-text-muted">{CHANGE_TOOLS_TEST_NOTE}</p>
+          )}
           {ackNote && <p className="text-sm text-text-muted">{ackNote}</p>}
 
           <div className="flex items-center justify-between gap-4">
@@ -175,6 +192,14 @@ export function AiPolicyForm({ value, onChange, disabled, errors = {}, variant =
 
           <FormField label="Limite de marcações da IA por cliente, por dia" error={errors.maxAiBookingsPerContactPerDay}>
             {(aria) => <Input {...aria} type="number" inputMode="numeric" min={1} max={50} value={value.maxAiBookingsPerContactPerDay} disabled={disabled} onChange={(e) => set({ maxAiBookingsPerContactPerDay: e.target.value })} />}
+          </FormField>
+
+          <FormField
+            label="Teto de horários que a IA marca sozinha por dia (toda a empresa)"
+            hint="Passou disso, os próximos pedidos do dia aguardam a sua aprovação e você recebe um aviso. Pedidos que já aguardam aprovação não contam. 0 = sem teto."
+            error={errors.maxAiBookingsPerOrgPerDay}
+          >
+            {(aria) => <Input {...aria} type="number" inputMode="numeric" min={0} max={MAX_AI_BOOKINGS_PER_ORG_PER_DAY_LIMIT} value={value.maxAiBookingsPerOrgPerDay} disabled={disabled} onChange={(e) => set({ maxAiBookingsPerOrgPerDay: e.target.value })} />}
           </FormField>
         </>
       )}

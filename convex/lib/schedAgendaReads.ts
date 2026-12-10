@@ -74,6 +74,32 @@ export async function scanVisible<T>(
   return { items, more: false, cursorRow: null };
 }
 
+/**
+ * Redação por PERMISSÃO (`agenda: view_all`+), nunca por `seesAll`: o restrito pela carteira tem `seesAll:false` na tela e
+ * na REST (`withMemberScope`), mas preço e motivo de fechamento são da permissão, não do escopo de clientes; assim app e REST coincidem.
+ */
+const seesAllByPermission = (reader: Pick<AgendaReader, "permissions">) => hasPermission(reader.permissions, "agenda", "view_all");
+
+/**
+ * Regra ÚNICA de redação de fechamento/serviço para quem só tem `agenda: view_own` (usada por `listAgendaDay` e
+ * `schedulingConfig.getConfig`). `view_all`+ (permissão, não `reader.seesAll`) vê tudo; `view_own` perde o motivo livre e o autor
+ * do fechamento (`reason`, `createdBy`; o `reasonCode` estruturado fica) e o preço do serviço (`priceCents`).
+ * Os campos são `v.optional` nos validators de retorno, então a ausência é válida.
+ */
+export function redactException<T extends { reason?: string; createdBy?: unknown }>(reader: Pick<AgendaReader, "permissions">, row: T) {
+  if (seesAllByPermission(reader)) return row;
+  const { reason: _reason, createdBy: _createdBy, ...rest } = row;
+  void [_reason, _createdBy];
+  return rest;
+}
+
+export function redactService<T extends { priceCents?: number }>(reader: Pick<AgendaReader, "permissions">, row: T) {
+  if (seesAllByPermission(reader)) return row;
+  const { priceCents: _price, ...rest } = row;
+  void _price;
+  return rest;
+}
+
 export function emptyAgendaDay(localDate: string) {
   return { enabled: false, timezone: "", localDate, resources: [], appointments: [], busy: [], exceptions: [], capped: false };
 }
@@ -125,9 +151,7 @@ export async function readAgendaDay(ctx: QueryCtx, organizationId: Id<"organizat
           .filter((a, i) => !seen[i] && ACTIVE.has(a.status))
           .map((a) => ({ resourceIds: a.resources.filter((r) => r.allocated).map((r) => r.resourceId), start: a.blockStart, end: a.blockEnd }))
           .filter((b) => b.resourceIds.length > 0);
-    const exceptions = reader.seesAll
-      ? exceptionRows
-      : exceptionRows.map(({ reason: _reason, createdBy: _createdBy, ...rest }) => (void [_reason, _createdBy], rest));
+    const exceptions = exceptionRows.map((e) => redactException(reader, e));
 
     const day = computeDayAvailability({
       date: localDate,
@@ -276,4 +300,82 @@ export async function readAgendaPending(
       suggestions,
       capped: { approvals: approvals.more, conflicts: conflictScan.more, noOutcome: noOutcomeCapped, suggestions: suggestionsCapped },
     };
+}
+
+/** Agendamentos ATIVOS aceitos (visíveis ao leitor) por status no cartão "Agenda de hoje"; acima disso `capped`. */
+export const TODAY_PER_STATUS_CAP = 50;
+/** Quem começou antes do dia e cruza a meia-noite: aceitos por status na faixa anterior (a faixa tem no máximo `MAX_BLOCK_MIN`). */
+const TODAY_CROSSING_PER_STATUS_CAP = 50;
+
+export function emptyTodayAppointments(localDate: string) {
+  return { enabled: false, localDate, appointments: [], capped: false };
+}
+
+/**
+ * Leitura LEVE do dia para o Painel: só agendamentos ATIVOS (por índice de status e início, sem recursos, exceções
+ * nem disponibilidade), só os que o leitor pode ver (`appointmentVisibility`; `view_own` não recebe ocupação anônima).
+ * O leitor já foi resolvido e o módulo conferido pelo chamador.
+ *
+ * - `fromTime` (UTC ms, já arredondado pelo cliente; a query não lê o relógio): a leitura do dia começa em
+ *   `max(início do dia, fromTime - MAX_BLOCK_MIN)`, para o teto não ser gasto com o que já passou.
+ * - O teto vale para os VISÍVEIS (`scanVisible`): o filtro de visibilidade corre durante a leitura, então o
+ *   horário de um `view_own` depois do 50º da org não se perde. `view_own` lê até `VISIBLE_READ_CAP` documentos por
+ *   status (índice por status e início; não há índice por criador ou profissional sem `undefined`).
+ * - `capped` é calculado sobre o que o leitor vê (ou sobre o teto de leitura, que não diz quantos agendamentos a org tem).
+ * - Fuso inválido da org: vazio, nunca erro (o Painel não pode cair por isso).
+ */
+export async function readTodayAppointments(
+  ctx: QueryCtx,
+  organizationId: Id<"organizations">,
+  localDate: LocalDate,
+  reader: AgendaReader,
+  fromTime?: number
+) {
+  if (!isValidLocalDate(localDate)) throw new ConvexError("Data inválida: use o formato AAAA-MM-DD.");
+  const org = await ctx.db.get(organizationId);
+  if (!org) return emptyTodayAppointments(localDate);
+  let bounds: { start: number; end: number };
+  try {
+    bounds = dayBounds(localDate, assertValidTimezone(org.settings.timezone));
+  } catch {
+    return emptyTodayAppointments(localDate);
+  }
+  const lo = fromTime !== undefined && Number.isFinite(fromTime) ? Math.max(bounds.start, fromTime - MAX_BLOCK_MIN * MINUTE_MS) : bounds.start;
+  const own = await ownResourceIds(ctx, reader);
+  const visible = appointmentVisibility(ctx, reader, own);
+  const readCap = reader.seesAll ? TODAY_PER_STATUS_CAP + 1 : VISIBLE_READ_CAP;
+  const found: Doc<"schedAppointments">[] = [];
+  let capped = false;
+  for (const status of ACTIVE_STATUSES) {
+    const day = await scanVisible(
+      ctx.db
+        .query("schedAppointments")
+        .withIndex("by_organization_and_status_and_start", (q) =>
+          q.eq("organizationId", organizationId).eq("status", status).gte("startTime", lo).lt("startTime", bounds.end)
+        ),
+      visible,
+      TODAY_PER_STATUS_CAP,
+      readCap
+    );
+    capped = capped || day.more;
+    found.push(...day.items);
+    // Quem cruza a meia-noite só interessa se a leitura começa no início do dia (senão já terminou antes de `fromTime`).
+    if (lo === bounds.start) {
+      const before = await scanVisible(
+        ctx.db
+          .query("schedAppointments")
+          .withIndex("by_organization_and_status_and_start", (q) =>
+            q.eq("organizationId", organizationId).eq("status", status).gte("startTime", bounds.start - MAX_BLOCK_MIN * MINUTE_MS).lt("startTime", bounds.start)
+          )
+          .order("desc"),
+        async (a) => a.endTime > bounds.start && (await visible(a)),
+        TODAY_CROSSING_PER_STATUS_CAP,
+        reader.seesAll ? TODAY_CROSSING_PER_STATUS_CAP + 1 : VISIBLE_READ_CAP
+      );
+      capped = capped || before.more;
+      found.push(...before.items);
+    }
+  }
+  const appointments = found.sort((a, b) => a.startTime - b.startTime || a._creationTime - b._creationTime).map(toAppointmentRow);
+  return { enabled: true, localDate, appointments, capped };
 }

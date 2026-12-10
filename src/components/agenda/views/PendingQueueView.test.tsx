@@ -54,6 +54,8 @@ describe("PendingQueueView", () => {
     setup(data({ approvals: [a] }));
     expect(screen.queryByRole("button", { name: "Aprovar" })).toBeNull();
     expect(screen.getByRole("button", { name: "Recusar proposta" })).toBeInTheDocument();
+    // Aprovar é o primário; recusar (mesmo vencida) fica discreto, nunca o verde do primário.
+    expect(screen.getByRole("button", { name: "Recusar proposta" }).className).not.toMatch(/bg-brand-600/);
   });
   it("proposta vencida: chip Vencida (texto) e Marcar de novo leva o agendamento", () => {
     const a = appt(["sala1"], NOW - 3_600_000, NOW, { status: "pending_approval", contactName: "Maria" });
@@ -173,7 +175,7 @@ describe("PendingQueueView: casos sem saída", () => {
   it("proposta vencida explica por que só há Recusar", () => {
     const a = appt(["sala1"], NOW - 3_600_000, NOW, { status: "pending_approval" });
     setup(data({ approvals: [a] }));
-    expect(screen.getByText(/Proposta vencida: o horário já passou, então só dá para recusar a proposta ou marcar de novo/)).toBeInTheDocument();
+    expect(screen.getByText(/Proposta vencida: ficou sem resposta ou o horário já passou, então só dá para recusar a proposta ou marcar de novo/)).toBeInTheDocument();
   });
   it("vencida pelo relógio por minuto: 10 minutos depois do início já não oferece Aprovar", () => {
     const start = NOW;

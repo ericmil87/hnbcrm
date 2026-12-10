@@ -39,6 +39,8 @@ export default {
           warning: c("semantic-warning"),
           info:    c("semantic-info"),
         },
+        "on-danger": c("on-danger"),
+        danger: { hover: c("danger-hover"), active: c("danger-active") },
         chat: { bg: c("chat-bg"), header: c("chat-header"), send: c("chat-send") },
         composer: { DEFAULT: c("composer"), field: c("composer-field") },
         bubble: {

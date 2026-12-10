@@ -51,6 +51,7 @@ export function AppointmentsBlockInner({ organizationId, leadId, contactId, name
         organizationId={organizationId}
         appointmentId={openId}
         onClose={() => setOpenId(null)}
+        onOpenAppointment={(id) => setOpenId(id)}
         onOpenConversation={(conversationId) => navigate(`${TAB_ROUTES.inbox}?conversation=${conversationId}`)}
       />
       <LazyBookingSheet

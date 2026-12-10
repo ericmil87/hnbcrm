@@ -8,7 +8,7 @@ const base = (ack = false): AutomationForm =>
   automationFromSettings({
     gridMinutes: 30, minNoticeMin: 120, maxAdvanceDays: 60,
     smart: { mode: "rank", weights: { adjacency: 40, deadGap: 50, openNewResource: 20, earlyFirst: 10, balance: 0, preference: 30 }, minOffer: 3 },
-    ai: { consult: true, book: "propose", reschedule: "propose", cancel: "handoff", firstVisitNeedsApproval: true, maxAiBookingsPerContactPerDay: 2, ...(ack ? { autoAck: { by: "m", at: 1 } } : {}) },
+    ai: { consult: true, book: "propose", reschedule: "propose", cancel: "handoff", firstVisitNeedsApproval: true, maxAiBookingsPerContactPerDay: 2, maxAiBookingsPerOrgPerDay: 20, ...(ack ? { autoAck: { by: "m", at: 1 } } : {}) },
     humanConfirm: { mode: "auto" },
   } as unknown as SettingsView)!;
 
@@ -33,7 +33,7 @@ describe("AiPolicyForm: aceite do 'marca sozinha'", () => {
   it("com aceite já gravado não pergunta de novo", () => {
     const onChange = vi.fn();
     render(<AiPolicyForm value={base(true)} onChange={onChange} />);
-    fireEvent.click(screen.getByRole("radio", { name: /Cancela sozinha/ }));
+    fireEvent.click(screen.getByRole("radio", { name: /Cancela com a confirmação do cliente/ }));
     expect(onChange).toHaveBeenCalledWith({ ...base(true), cancel: "auto" });
   });
   it("explica as confirmações pelo WhatsApp: padrão só sugerir; marcar sozinho é experimental, com aviso de risco e Desfazer", () => {
@@ -122,5 +122,27 @@ describe("AiPolicyForm: conferir as respostas da IA contra a agenda", () => {
   it("o assistente não mostra a chave (só o painel)", () => {
     render(<AiPolicyForm variant="wizard" value={base()} onChange={() => {}} />);
     expect(screen.queryByRole("switch", { name: "Conferir as respostas da IA contra a agenda" })).toBeNull();
+  });
+});
+
+describe("AiPolicyForm: remarcar e cancelar pela IA (B3)", () => {
+  it("cancelar com confirmação mostra a antecedência mínima (0 = sem mínimo) e o erro vindo do formulário", () => {
+    const onChange = vi.fn();
+    const { rerender } = render(<AiPolicyForm value={base(true)} onChange={onChange} />);
+    expect(screen.queryByLabelText(/Antecedência mínima para a IA cancelar/)).toBeNull();
+    rerender(<AiPolicyForm value={{ ...base(true), cancel: "auto" }} onChange={onChange} errors={{ cancelMinNoticeHours: "erro x" }} />);
+    const input = screen.getByLabelText(/Antecedência mínima para a IA cancelar/);
+    expect(input).toHaveValue(24);
+    expect(screen.getByText(/0 = sem mínimo/)).toBeInTheDocument();
+    expect(screen.getByText("erro x")).toBeInTheDocument();
+    fireEvent.change(input, { target: { value: "0" } });
+    expect(onChange).toHaveBeenLastCalledWith({ ...base(true), cancel: "auto", cancelMinNoticeHours: "0" });
+  });
+  it("remarcar 'propõe' explica que o antigo vale até a aprovação; aviso de 'em teste' só com as ferramentas desligadas no servidor", () => {
+    const { rerender } = render(<AiPolicyForm value={base()} onChange={() => {}} />);
+    expect(screen.getByText(/pede a troca e você aprova; o horário antigo vale até lá/)).toBeInTheDocument();
+    expect(screen.getByText(/Em teste: .*a IA repassa para a equipe/)).toBeInTheDocument();
+    rerender(<AiPolicyForm value={{ ...base(), changeToolsEnabled: true }} onChange={() => {}} />);
+    expect(screen.queryByText(/Em teste:/)).toBeNull();
   });
 });

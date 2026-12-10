@@ -536,6 +536,40 @@ describe("commit transacional (TOCTOU)", () => {
     expect(aiOutbound).toHaveLength(0); // a IA NÃO pisou no humano
   });
 
+  test("autopilot: aviso automático da agenda (schedNotice) no meio da geração NÃO aborta: a resposta da IA sai", async () => {
+    const t = setup();
+    const seed = await seedAttendantOrg(t, { mode: "autopilot" });
+    const { item, context } = await claimForRun(t, seed, "run-agenda-notice");
+    vi.setSystemTime(Date.now() + 2_000);
+    await t.run(async (ctx) => {
+      await ctx.db.insert("messages", {
+        organizationId: seed.organizationId,
+        conversationId: seed.conversationId,
+        leadId: seed.leadId,
+        direction: "outbound",
+        senderType: "human",
+        content: "Olá! Seu horário de Corte foi remarcado.",
+        contentType: "text",
+        isInternal: false,
+        metadata: { schedNotice: { event: "rescheduled" } },
+        createdAt: Date.now(),
+      });
+    });
+    const commit = await t.mutation(internal.attendant.internalCommitAiReply, {
+      queueItemId: item._id,
+      conversationId: seed.conversationId,
+      agentMemberId: seed.agentId,
+      runId: "run-agenda-notice",
+      agentRunId: context.agentRunId,
+      runStartedAt: context.runStartedAt,
+      text: "Resposta da IA que deve sair",
+      needsDisclosure: false,
+      disclosure: "",
+      allowPendingHandoff: false,
+    });
+    expect(commit).toMatchObject({ committed: true });
+  });
+
   test("autopilot: humano assumiu (pausa) durante a geração → commit aborta", async () => {
     const t = setup();
     const seed = await seedAttendantOrg(t, { mode: "autopilot" });

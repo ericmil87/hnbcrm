@@ -15,7 +15,7 @@ import {
   type SavedStepStatus,
 } from "./lib/onboardingStatus";
 import { hasPermission, resolvePermissions, type Permissions, type Role } from "./lib/permissions";
-import { assertTimezoneChangeAllowed } from "./lib/schedConfigOps";
+import { assertTimezoneChangeAllowed, resolveTimezoneWrite } from "./lib/schedConfigOps";
 import { hasAppliedOnboardingConversation, withWizardDeferred } from "./lib/wizardDeferral";
 
 const wizardDataValidator = v.optional(v.any());
@@ -912,8 +912,11 @@ export const completeWizard = mutation({
 
     // Patch organization with onboarding metadata and settings from wizard data
     const wizardData = progress.wizardData;
+    // `null` (dado antigo/limpo) = sem fuso no assistente, como `undefined`: cai no da org.
+    const tzWrite = wizardData?.timezone != null ? resolveTimezoneWrite(existingOrg?.settings.timezone, wizardData.timezone) : undefined;
+    const wizardTz = tzWrite?.tz;
     // Agenda v2: o assistente também grava o fuso; mesma recusa de `updateOrganization` com agendamento futuro.
-    if (wizardData?.timezone !== undefined && wizardData.timezone !== existingOrg?.settings.timezone) {
+    if (tzWrite?.needsCheck) {
       await assertTimezoneChangeAllowed(ctx, args.organizationId, now);
     }
     await ctx.db.patch(args.organizationId, {
@@ -934,7 +937,7 @@ export const completeWizard = mutation({
         // v2 não coleta fuso/moeda no wizard: só o que o wizard trouxe vence;
         // senão fica o que a org já tem (ex.: ajustado em Configurações com o
         // wizard adiado). O padrão só vale para org sem valor algum.
-        timezone: wizardData?.timezone ?? existingOrg?.settings.timezone ?? "America/Sao_Paulo",
+        timezone: wizardTz ?? existingOrg?.settings.timezone ?? "America/Sao_Paulo",
         currency: wizardData?.currency ?? existingOrg?.settings.currency ?? "BRL",
         // DDI padrão dos telefones (v0.67): só dígitos, 1–3; fora disso é
         // ignorado e fica o que a org já tinha (ausente = 55, ver lib/orgPhone).

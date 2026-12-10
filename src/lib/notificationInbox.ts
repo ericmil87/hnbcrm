@@ -139,6 +139,7 @@ export function notificationHref(n: InboxNotification): string | null {
       return notificationTargetPath(n.type, {});
     // Agenda v2 (C1): "Marquei … a partir da sua confirmação" (sem push) abre a conversa de origem.
     case "appointment_created":
+    case "appointment_ai_booked":
       return notificationTargetPath(n.type, { conversationId: n.conversationId });
     case "lead_assigned": {
       const leadId = n.leadId ?? (n.data as { leadId?: unknown } | undefined)?.leadId;

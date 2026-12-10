@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { CLIENT_SELF_SERVICE_READY } from "@/lib/agendaClientSelfService";
 import { useMutation } from "convex/react";
 import { toast } from "sonner";
 import { Archive, Pencil, Plus, RotateCcw, Scissors } from "lucide-react";
@@ -132,7 +133,7 @@ export function AgendaServicesPanel({ organizationId }: SettingsPanelProps) {
                       {s.name}
                       {!s.active && <Badge variant="warning">Arquivado</Badge>}
                       {s.aiBookable === false && <Badge>Sem IA</Badge>}
-                      {s.publicBookable === true && <Badge variant="brand">Link público</Badge>}
+                      {CLIENT_SELF_SERVICE_READY && s.publicBookable === true && <Badge variant="brand">Link público</Badge>}
                     </p>
                     <p className="mt-0.5 text-sm text-text-muted tabular-nums">
                       {durationLabel(s.durationMin)}

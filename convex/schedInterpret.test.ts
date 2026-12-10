@@ -13,7 +13,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import schema from "./schema";
 import { DEFAULT_PERMISSIONS } from "./lib/permissions";
 import { detectUnbackedBookingClaim, knownTime } from "./lib/schedClaimGuard";
-import { bookAppointmentCore } from "./lib/schedBookingOps";
+import { bookAppointmentCore, expireProposalCore } from "./lib/schedBookingOps";
 import { AUTO_CREATE_DELAY_MS, dismissOpenInterpretationOfMessage, maybeScheduleConfirmationInterpretation } from "./lib/schedInterpretOps";
 import { assertMatchesReturns } from "./lib/assertMatchesValidator.test-helper";
 import { schedInvariantProblems } from "./lib/schedInvariants.test-helper";
@@ -391,6 +391,65 @@ describe("criar sozinho (§8.1)", () => {
     expect(appts[0].status).toBe("scheduled");
     expect(appts[0].approvedAt).toBeDefined();
     expect((await onlyRow(s)).decision).toBe("approved_existing");
+  });
+
+  /** Pendente do link já VENCIDO pelo prazo (horário ainda no futuro, vaga solta). */
+  async function seedHoldExpired(s: Seed) {
+    const pend = await t.run((ctx) =>
+      bookAppointmentCore(ctx as never, {
+        organizationId: s.organizationId, actor: { type: "system", via: "public_link" }, origin: "public", serviceId: s.consulta, startTime: at(10), contactId: s.contactId, leadId: s.leadId, now: NOW + 0,
+      } as never)
+    );
+    const id = (pend as { appointmentId: Id<"schedAppointments"> }).appointmentId;
+    const expired = await t.run((ctx) => expireProposalCore(ctx as never, { organizationId: s.organizationId, appointmentId: id, now: NOW + 1, holdMs: 0 }));
+    expect(expired).toBe(true);
+    return id;
+  }
+
+  test("pendente VENCIDO pelo prazo no mesmo horário: a confirmação do humano marca um agendamento NOVO (não tenta aprovar o morto)", async () => {
+    const s = await seedOrg({ ai: true, mode: "auto" });
+    stubLlm(GOOD);
+    const dead = await seedHoldExpired(s);
+    await clientSays(s, CLIENT_ASKS, NOW - 30 * MIN);
+    await humanOnPhone(s, CONFIRM);
+    await drain();
+    const appts = await appointments(s);
+    expect(appts).toHaveLength(2);
+    const fresh = appts.find((a) => a._id !== dead)!;
+    expect(fresh).toMatchObject({ status: "scheduled", origin: "human_message", startTime: at(10) });
+    expect(appts.find((a) => a._id === dead)).toMatchObject({ status: "pending_approval", needsAttention: { code: "proposal_expired" } });
+    expect((await onlyRow(s)).decision).toBe("created");
+  });
+
+  test("só um pedido VENCIDO pelo prazo no arquivo + \"remarcou\"/\"cancelou\" do humano: ignorado (sem_agendamento), nenhuma sugestão", async () => {
+    const s = await seedOrg({ ai: true, mode: "auto" });
+    const llm = stubLlm(GOOD);
+    const dead = await seedHoldExpired(s);
+    await humanOnPhone(s, "Remarcado para terça 14h");
+    await humanOnPhone(s, "Cancelei sua consulta de segunda");
+    await drain();
+    const rows = await interpretations(s);
+    expect(rows.map((r) => r.act).sort()).toEqual(["cancelou", "remarcou"]);
+    expect(rows.every((r) => r.decision === "ignored" && r.reason === "sem_agendamento")).toBe(true);
+    expect(await notificationsOf(s, "appointment_suggestion")).toHaveLength(0);
+    expect(llmCalls(llm)).toHaveLength(0);
+    // O pedido vencido segue como estava: nada foi aplicado nele.
+    expect((await appointments(s)).find((x) => x._id === dead)).toMatchObject({ status: "pending_approval", needsAttention: { code: "proposal_expired" } });
+  });
+
+  test("aceitar a sugestão com um pendente vencido no mesmo horário marca um novo", async () => {
+    const s = await seedOrg({ ai: false, mode: "auto" });
+    const dead = await seedHoldExpired(s);
+    await clientSays(s, CLIENT_ASKS, NOW - 30 * MIN);
+    await humanOnPhone(s, CONFIRM);
+    await drain();
+    const row = await onlyRow(s);
+    expect(row.status).toBe("open");
+    expect(row.reason).not.toBe("aprovar_pendente");
+    await as(s.editor).mutation(api.schedulingInterpret.answerSuggestion, { organizationId: s.organizationId, interpretationId: row._id, accept: true });
+    const appts = await appointments(s);
+    expect(appts.filter((a) => a.status === "scheduled")).toHaveLength(1);
+    expect(appts.find((a) => a._id === dead)!.status).toBe("pending_approval");
   });
 });
 
@@ -895,6 +954,28 @@ describe("sugestão de 1 toque", () => {
     expect(await appointments(s)).toHaveLength(1);
   });
 
+  test("item 8: aceitar sem editar aprova o pendente SEM aviso automático (a equipe já disse no chat); editado segue a org", async () => {
+    const { s, row } = await suggestion();
+    await t.run(async (ctx) => {
+      const doc = (await ctx.db.query("schedSettings").withIndex("by_organization", (q) => q.eq("organizationId", s.organizationId)).first())!;
+      await ctx.db.patch(doc._id, { customerNotices: { ack: { by: s.admin.memberId, at: Date.now() } } });
+    });
+    const booked = (await t.mutation(internal.schedulingMutations.internalBookAppointment, {
+      organizationId: s.organizationId, serviceId: s.consulta, startTime: at(10), contactId: s.contactId, conversationId: s.conversationId,
+      actor: { type: "human", memberId: s.admin.memberId }, origin: "staff", initialStatus: "pending_approval",
+    } as never)) as { ok: boolean; appointmentId?: Id<"schedAppointments"> };
+    expect(booked.ok).toBe(true);
+    const out = await as(s.editor).mutation(api.schedulingInterpret.answerSuggestion, { organizationId: s.organizationId, interpretationId: row._id, accept: true });
+    expect(out.appointmentId).toBe(booked.appointmentId);
+    // A escolha fica na linha da cadeia; a entrega (10 s depois) decide.
+    const pendingRows = await t.run((ctx) => ctx.db.query("schedCustomerNotices").withIndex("by_appointment", (q) => q.eq("appointmentId", booked.appointmentId!)).collect());
+    expect(pendingRows[0]).toMatchObject({ status: "pending", choice: "already_told_in_chat" });
+    await t.mutation(internal.schedulingCustomerNotices.internalDeliver, { noticeId: pendingRows[0]._id, version: pendingRows[0].version });
+    const notices = await t.run((ctx) => ctx.db.query("schedCustomerNotices").withIndex("by_appointment", (q) => q.eq("appointmentId", booked.appointmentId!)).collect());
+    expect(notices).toHaveLength(1);
+    expect(notices[0]).toMatchObject({ event: "approved", status: "skipped", reason: "already_told_in_chat" });
+  });
+
   test("aceitar com edições (outro horário e serviço) marca o editado e registra `edited`", async () => {
     const { s, row } = await suggestion({ ai: false, services: 2 });
     await as(s.admin).mutation(api.schedulingInterpret.answerSuggestion, {
@@ -971,6 +1052,29 @@ describe("sugestão de 1 toque", () => {
     await expect(
       as(s.admin).mutation(api.schedulingInterpret.answerSuggestion, { organizationId: s.organizationId, interpretationId: row._id, accept: true, edits: { appointmentId: appointmentIds[0] } })
     ).rejects.toThrow(/não é deste cliente/);
+  });
+
+  test("item 8: cancelou sem agendamento achado; a equipe só ESCOLHE qual: não é edição, nada de aviso em dobro", async () => {
+    const s = await seedOrg({ ai: false, mode: "auto" });
+    const { appointmentIds } = await as(s.admin).mutation(api.schedulingMutations.bookAppointment, { organizationId: s.organizationId, serviceId: s.consulta, startTime: at(14), contactId: s.contactId, idempotencyKey: "pre-i5" });
+    await t.run(async (ctx) => {
+      const doc = (await ctx.db.query("schedSettings").withIndex("by_organization", (q) => q.eq("organizationId", s.organizationId)).first())!;
+      await ctx.db.patch(doc._id, { customerNotices: { ack: { by: s.admin.memberId, at: Date.now() } } });
+    });
+    await humanOnPhone(s, "Cancelei sua consulta de segunda");
+    await drain();
+    const row = await onlyRow(s);
+    // A interpretação não conseguiu apontar o agendamento (ex.: dois candidatos): a equipe escolhe.
+    await t.run((ctx) => ctx.db.patch(row._id, { appointmentId: undefined }));
+    await as(s.admin).mutation(api.schedulingInterpret.answerSuggestion, { organizationId: s.organizationId, interpretationId: row._id, accept: true, edits: { appointmentId: appointmentIds[0] } });
+    expect((await t.run((ctx) => ctx.db.get(row._id)))!.outcome).toBe("accepted");
+    // A escolha fica na linha da cadeia; a entrega (10 s depois) decide.
+    const pendingRows = await t.run((ctx) => ctx.db.query("schedCustomerNotices").withIndex("by_appointment", (q) => q.eq("appointmentId", appointmentIds[0])).collect());
+    expect(pendingRows[0]).toMatchObject({ status: "pending", choice: "already_told_in_chat" });
+    await t.mutation(internal.schedulingCustomerNotices.internalDeliver, { noticeId: pendingRows[0]._id, version: pendingRows[0].version });
+    const notices = await t.run((ctx) => ctx.db.query("schedCustomerNotices").withIndex("by_appointment", (q) => q.eq("appointmentId", appointmentIds[0])).collect());
+    expect(notices).toHaveLength(1);
+    expect(notices[0]).toMatchObject({ event: "cancelled", status: "skipped", reason: "already_told_in_chat" });
   });
 
   test("há um pendente de aprovação do contato nesse horário: aceitar aprova o pendente (não cria outro)", async () => {

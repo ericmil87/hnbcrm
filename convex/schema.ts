@@ -5,6 +5,7 @@ import { uiThemeValidator } from "./lib/uiTheme";
 import { onboardingDraftValidator } from "./lib/onboardingDraft";
 import { onboardingBlockValidator } from "./lib/onboardingBlocks";
 import { contactRelationMetaValidator, contactRelationValidator } from "./lib/contactRelation";
+import { customerNoticeEventValidator, customerNoticeSkipReasonValidator } from "./lib/schedCustomerNotice";
 import { platformTables } from "./schemaPlatform";
 import { supportTables } from "./schemaSupport";
 
@@ -2607,6 +2608,10 @@ const applicationTables = {
       // Agenda v2 (C1) — criação automática pela mensagem do humano / proposta de 1 toque.
       v.literal("appointment_created"),
       v.literal("appointment_suggestion"),
+      // Agenda v2 — a IA marcou SOZINHA (`ai.book: "auto"` + aceite, nasceu `scheduled`); `data.appointmentId`.
+      v.literal("appointment_ai_booked"),
+      // Agenda v2 — outra pessoa (equipe, Copiloto, API, IA) marcou, remarcou ou cancelou um horário DO profissional; `data.appointmentId`.
+      v.literal("appointment_changed_by_other"),
       // Suporte — o suporte respondeu (ou resolveu) o chamado que o membro abriu. `data.ticketId`.
       v.literal("support_reply")
     ),
@@ -2852,6 +2857,10 @@ const applicationTables = {
     // Agenda v2 — `agendaApproval` cobre DOIS usos: proposta da IA aguardando aprovação (`appointment_pending_approval`, D1)
     // e sugestão de 1 toque da confirmação do humano pelo WhatsApp (`appointment_suggestion`, C1). Sino + push + Telegram.
     agendaApproval: v.optional(v.boolean()),
+    // Agenda v2 — horário que a IA marcou SOZINHA (`appointment_ai_booked`). Sino + push + Telegram; ausente = ligado.
+    agendaAiBooked: v.optional(v.boolean()),
+    // Agenda v2 — outra pessoa marcou/remarcou/cancelou um horário MEU (`appointment_changed_by_other`). Sino + push + Telegram; ausente = ligado.
+    agendaChanged: v.optional(v.boolean()),
     // Cobranca desativavel (recibo, cobranca a caminho, trocas); ausente = ligado. O critico nao tem coluna.
     billingNotices: v.optional(v.boolean()),
     // C1 — todos opcionais; ausente = comportamento de antes (flags valem para todos os canais).
@@ -4939,8 +4948,11 @@ const applicationTables = {
       cancel: v.optional(v.union(v.literal("handoff"), v.literal("auto"))),                       // ausente = "handoff"
       firstVisitNeedsApproval: v.optional(v.boolean()), // ausente = true (vale mesmo em "auto")
       maxAiBookingsPerContactPerDay: v.optional(v.number()), // ausente = 2
+      maxAiBookingsPerOrgPerDay: v.optional(v.number()), // teto do que a IA marca SOZINHA no dia local; ausente = 20, 0 = sem teto, faixa 0..200; acima vira pending_approval
       autoAck: v.optional(v.object({ by: v.id("teamMembers"), at: v.number() })), // aceite do "marca sozinha"
       claimJudge: v.optional(v.boolean()),        // juiz de afirmação (D3); ausente = true (com a IA na agenda ligada)
+      changeToolsEnabled: v.optional(v.boolean()), // B3: tools de remarcar/cancelar/desistir do Atendente; ausente = false (desligado = repasse, comportamento anterior)
+      cancelMinNoticeHours: v.optional(v.number()), // B3: antecedência mínima para a IA cancelar (h); ausente = 24, 0 = sem mínimo, faixa 0..720
     })),
     humanConfirm: v.optional(v.object({
       mode: v.optional(v.union(v.literal("auto"), v.literal("suggest"), v.literal("off"))), // ausente = "auto"
@@ -4952,16 +4964,37 @@ const applicationTables = {
       onNoShowStageId: v.optional(v.id("stages")),
     })),
     reminders: v.optional(v.object({              // fase F
-      enabled: v.optional(v.boolean()),           // ausente = false
+      enabled: v.optional(v.boolean()),           // ausente = false; só vale com o aceite (`ack`)
+      ack: v.optional(v.object({ by: v.id("teamMembers"), at: v.number() })), // aceite do lembrete (melhorias B2, item 9)
+      dayBeforeFrom: v.optional(v.number()),      // carimbo da transição desligado->ligado da véspera: nada retroativo
+      hoursBeforeFrom: v.optional(v.number()),    // idem para o "N horas antes"
+      dayBefore: v.optional(v.boolean()),         // lembrete da véspera; ausente = ligado (com `enabled`)
       dayBeforeAtMin: v.optional(v.number()),     // hora local do envio D-1; ausente = 600 (10:00)
-      hoursBefore: v.optional(v.number()),        // H-2 opcional; ausente = desligado
+      hoursBefore: v.optional(v.number()),        // N horas antes (2..12; valor maior vira 12); ausente = desligado
       mentionService: v.optional(v.boolean()),    // ausente = false (privacidade)
       template: v.optional(v.string()),
+      // Bloco 3: o cliente confirma presença respondendo SIM ao lembrete. Ausente = DESLIGADO; só vale com o lembrete ligado.
+      // Fora do `updateSettings` público: só a operação liga (`opsSchedPresenceConfirm`).
+      confirmByReply: v.optional(v.boolean()),
     })),
     templateKey: v.optional(v.string()),          // modelo aplicado no onboarding do módulo
     outcome: v.optional(v.object({                // pendência "sem desfecho" (A4)
       graceMin: v.optional(v.number()),           // folga após o fim antes de marcar; ausente = 120
       noticeHour: v.optional(v.number()),         // hora local (0..23) do aviso diário; ausente = 8
+    })),
+    // Aviso ao CLIENTE quando a equipe remarca/cancela/aprova/recusa (item 8). Ausente = NADA sai: só liga com o
+    // aceite (`ack`) gravado por alguém com `agenda: manage` na tela (auditado). Eventos ausentes = pré-marcados.
+    customerNotices: v.optional(v.object({
+      enabled: v.optional(v.boolean()),           // false = desligado depois do aceite (o aceite fica)
+      ack: v.optional(v.object({ by: v.id("teamMembers"), at: v.number() })),
+      rescheduled: v.optional(v.boolean()),
+      cancelled: v.optional(v.boolean()),
+      approved: v.optional(v.boolean()),
+      declined: v.optional(v.boolean()),
+    })),
+    approval: v.optional(v.object({               // pedido aguardando aprovação (melhorias B2)
+      holdHours: v.optional(v.number()),          // horas até vencer e soltar a vaga (1..168); ausente = só vence quando o horário passa
+      holdFrom: v.optional(v.number()),           // carimbo da transição desligado->ligado do prazo: o prazo conta de max(pedido, holdFrom), nada retroativo
     })),
     updatedBy: v.optional(v.id("teamMembers")),
     updatedAt: v.number(),
@@ -5079,6 +5112,18 @@ const applicationTables = {
       schedulerFnId: v.optional(v.string()), sentAt: v.optional(v.array(v.number())),
     })),
     icalUid: v.optional(v.string()), icalSequence: v.optional(v.number()),
+    // Marcado SOZINHO pela IA (`ai.book: "auto"`: nasceu `scheduled` pela política, sem aprovação humana). Carimbo de
+    // nascimento, nunca muda; é o que o teto diário da IA conta (`ai.maxAiBookingsPerOrgPerDay`). Ausente = não.
+    aiAutoBooked: v.optional(v.boolean()),
+    // B3: mudança feita pelas tools da IA NA CONVERSA (ator `ai`), gravada pela porta: `rescheduled` (no novo da troca),
+    // `proposed` (pedido de troca), `cancelled` (cancelamento/desistência confirmados pelo cliente). É o ÚNICO lastro do guard
+    // para "remarquei/cancelei" (a equipe registrar "o cliente cancelou" também grava `cancelledByClass: client`) e o que o teto
+    // diário de mudanças por contato conta. Ausente = não foi a IA.
+    aiChange: v.optional(v.object({
+      kind: v.union(v.literal("rescheduled"), v.literal("proposed"), v.literal("cancelled")),
+      conversationId: v.id("conversations"),
+      at: v.number(),
+    })),
     statusChangedAt: v.number(),
     createdAt: v.number(), updatedAt: v.number(),
   })
@@ -5088,7 +5133,12 @@ const applicationTables = {
     .index("by_organization_and_status_and_start", ["organizationId", "status", "startTime"])
     .index("by_contact_and_start", ["contactId", "startTime"])
     .index("by_lead_and_start", ["leadId", "startTime"])
-    .index("by_organization_and_idempotency", ["organizationId", "idempotencyKey"]),
+    .index("by_organization_and_idempotency", ["organizationId", "idempotencyKey"])
+    // Teto diário do que a IA marca sozinha (`ai.maxAiBookingsPerOrgPerDay`): faixa `[início do dia local, ∞)` lida na porta.
+    .index("by_organization_and_origin_and_createdAt", ["organizationId", "origin", "createdAt"])
+    // Irmãos do grupo (`partyKey` opcional: NUNCA consultar com `undefined`). Remarcar um membro sozinho muda o início dele,
+    // então o grupo não se acha pelo horário (cascata do contato excluído).
+    .index("by_organization_and_partyKey", ["organizationId", "partyKey"]),
 
   // Tabela quente. Só agendamento ATIVO tem linha (cancelar/remarcar/faltar apaga).
   schedAllocations: defineTable({
@@ -5112,8 +5162,95 @@ const applicationTables = {
   schedJobState: defineTable({
     organizationId: v.id("organizations"),
     lastOutcomeNoticeDate: v.optional(v.string()), // data local ("AAAA-MM-DD") do último aviso "sem desfecho", mesmo com N = 0
+    lastAiCapNoticeDate: v.optional(v.string()),   // data local do último aviso "a IA atingiu o teto do dia" (um por dia por org)
     updatedAt: v.number(),
   }).index("by_organization", ["organizationId"]),
+
+  // Mensagem da agenda ao CLIENTE (item 8): uma linha por aviso decidido (enviado ou não, com o motivo). Idempotência por
+  // `dedupeKey` (mesmo ato = um aviso; grupo = um aviso), registro sem texto de mensagem nem telefone. Entrada única:
+  // `lib/schedCustomerNoticeOps.ts`. Fora do backup (registro técnico; o rastro fica em `auditLogs` e na mensagem).
+  schedCustomerNotices: defineTable({
+    organizationId: v.id("organizations"),
+    appointmentId: v.id("schedAppointments"),     // alvo do ato (o NOVO na remarcação; o proposto na proposta)
+    event: customerNoticeEventValidator,
+    dedupeKey: v.string(),
+    groupKey: v.optional(v.string()),             // `partyKey` do grupo: uma mensagem para o titular
+    proposal: v.optional(v.boolean()),
+    fromPending: v.optional(v.boolean()),
+    previousAppointmentId: v.optional(v.id("schedAppointments")),
+    startTime: v.number(),                        // início do alvo no momento do ato (envio confere que não mudou)
+    previousStartTime: v.optional(v.number()),
+    // RECONCILIAÇÃO (linha que não é proposta): UMA linha `pending` por cadeia de remarcação. Todo ato da equipe na janela
+    // só atualiza esta linha e reagenda UMA entrega (`version`); a entrega compara o que o cliente CONHECE
+    // (`knownStatus` + `knownStartTime`) com o estado atual do agendamento vivo da cadeia (`chainIds`) e manda no máximo
+    // uma mensagem com a diferença. Linha antiga sem `chainKey` (ou proposta) segue a conferência por ato.
+    knownStartTime: v.optional(v.number()),
+    knownStatus: v.optional(v.union(v.literal("pending"), v.literal("booked"), v.literal("cancelled"))),
+    chainKey: v.optional(v.string()),             // id do primeiro agendamento da cadeia de remarcação
+    chainIds: v.optional(v.array(v.id("schedAppointments"))),
+    // Escolha do ÚLTIMO ato (desfazer não muda): avisar, "não avisar desta vez", já dito no chat, API sem opt-in.
+    choice: v.optional(
+      v.union(v.literal("notify"), v.literal("skipped_by_actor"), v.literal("already_told_in_chat"), v.literal("api_not_requested"))
+    ),
+    // Escolha do ato ANTERIOR ao último: o desfazer do último volta a ela.
+    prevChoice: v.optional(
+      v.union(v.literal("notify"), v.literal("skipped_by_actor"), v.literal("already_told_in_chat"), v.literal("api_not_requested"))
+    ),
+    version: v.optional(v.number()),              // carimbo da entrega agendada (entrega antiga = no-op)
+    lastActAt: v.optional(v.number()),
+    // O que o cliente passou a conhecer quando esta linha fechou (enviada ou já dita no chat): base da próxima linha.
+    toldStatus: v.optional(v.union(v.literal("pending"), v.literal("booked"), v.literal("cancelled"))),
+    toldStartTime: v.optional(v.number()),
+    // O cliente mudou o horário por conta própria (IA, link, "o cliente cancelou") depois que esta linha fechou: a
+    // próxima não herda `known`/`told` dela.
+    knownResetAt: v.optional(v.number()),
+    // Ato da IA (a pedido do cliente) nesta linha, ainda sem saber se a resposta da IA saiu: conversa, relógio do ato e o
+    // estado em que ele deixou o horário. Na entrega: resposta da IA gravada depois do ato = o cliente sabe esse estado
+    // (`customer_changed` se nada mudou depois); sem resposta = avisa como ato da equipe.
+    aiAct: v.optional(
+      v.object({
+        conversationId: v.id("conversations"),
+        at: v.number(),
+        status: v.union(v.literal("pending"), v.literal("booked"), v.literal("cancelled")),
+        startTime: v.number(),
+      })
+    ),
+    actorMemberId: v.optional(v.id("teamMembers")),
+    actorVia: v.string(),                         // app | copilot | telegram | rest | mcp | attendant
+    status: v.union(v.literal("pending"), v.literal("sent"), v.literal("skipped")),
+    reason: v.optional(customerNoticeSkipReasonValidator),
+    conversationId: v.optional(v.id("conversations")),
+    messageId: v.optional(v.id("messages")),
+    channel: v.optional(v.string()),              // WhatsApp | Instagram | Messenger (rótulo)
+    createdAt: v.number(),                        // = relógio do ato
+    decidedAt: v.optional(v.number()),
+  })
+    .index("by_organization_and_dedupe_key", ["organizationId", "dedupeKey"])
+    .index("by_organization_and_created", ["organizationId", "createdAt"])
+    .index("by_appointment", ["appointmentId"])
+    .index("by_organization_and_group_key", ["organizationId", "groupKey"])
+    .index("by_organization_and_chain_key", ["organizationId", "chainKey"]),
+
+  // Lembrete ao cliente antes do horário (melhorias B2, item 9). UMA linha por (agendamento ou grupo, tipo): a `dedupeKey` é
+  // a idempotência (a linha nasce na MESMA transação que grava a mensagem). Sem texto nem telefone.
+  schedReminders: defineTable({
+    organizationId: v.id("organizations"),
+    appointmentId: v.id("schedAppointments"),     // o titular (quem tem contato) do grupo
+    kind: v.union(v.literal("day_before"), v.literal("hours_before")),
+    dedupeKey: v.string(),
+    groupKey: v.optional(v.string()),
+    startTime: v.number(),
+    status: v.union(v.literal("sent"), v.literal("skipped")),
+    reason: v.optional(v.string()),               // lista fechada em `lib/schedReminder.ts`
+    conversationId: v.optional(v.id("conversations")),
+    messageId: v.optional(v.id("messages")),
+    channel: v.optional(v.string()),
+    createdAt: v.number(),
+  })
+    .index("by_organization_and_dedupe_key", ["organizationId", "dedupeKey"])
+    .index("by_organization_and_created", ["organizationId", "createdAt"])
+    .index("by_appointment", ["appointmentId"])
+    .index("by_organization_and_group_key", ["organizationId", "groupKey"]),
 
   schedConflicts: defineTable({
     organizationId: v.id("organizations"),
@@ -5178,12 +5315,23 @@ const applicationTables = {
     })),
     slotTakenCount: v.optional(v.number()),       // repasse automático no 2º
     findCalls: v.optional(v.object({ windowStart: v.number(), count: v.number() })), // D1: teto de consultas por hora
-    pendingCancel: v.optional(v.object({ appointmentId: v.id("schedAppointments"), at: v.number() })),
+    // B3: intenção de cancelar/desistir aguardando a confirmação do cliente (uma por conversa; `code` c{n}, vale 30 min e só com `shownAt` < última mensagem dele)
+    pendingCancel: v.optional(v.object({
+      appointmentId: v.id("schedAppointments"), at: v.number(),
+      code: v.optional(v.string()),
+      kind: v.optional(v.union(v.literal("cancel"), v.literal("withdraw"))),
+      startTime: v.optional(v.number()),
+      expiresAt: v.optional(v.number()),
+      prompt: v.optional(v.string()),             // B3 (re-revisão do PR #231): a pergunta canônica do servidor; só a mensagem com este texto (e a marca do código) ganha `shownAt`
+      shownAt: v.optional(v.number()),
+    })),
+    cancelSeq: v.optional(v.number()),            // B3: último número de intenção emitido (c{n}); nunca recua
     proposal: v.optional(v.object({               // horário proposto pelo humano, aguardando o cliente
       localDate: v.optional(v.string()), timeMin: v.optional(v.number()),
       serviceId: v.optional(v.id("schedServices")),
       fromMessageId: v.id("messages"), at: v.number(), expiresAt: v.number(), // 48 h
     })),
+    groupAskedAt: v.optional(v.number()),         // a recusa `pedido_de_grupo` foi emitida (a IA perguntou quantas pessoas): a busca seguinte vale como vier (6 h)
     updatedAt: v.number(),
   }).index("by_conversation", ["conversationId"]),
 

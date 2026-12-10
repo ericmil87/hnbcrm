@@ -53,20 +53,20 @@ export function WeeklyHoursEditor({ value, onChange, errors = {}, disabled }: We
               </div>
               {shifts.length === 0 && <p className="text-sm text-text-muted">Fechado</p>}
               {shifts.map((s, i) => (
-                <div key={`shift:${day}:${i}`} className="flex items-center gap-2">
+                <div key={`shift:${day}:${i}`} className="flex flex-wrap items-center gap-2">
                   <input
                     type="time"
                     aria-label={`${WEEKDAY_NAMES[day]}, início do turno ${i + 1}`}
                     value={s.start}
                     disabled={disabled}
                     onChange={(e) => onChange(setShift(value, day, i, { start: e.target.value }))}
-                    className="min-h-11 w-32 rounded-field border border-border-strong bg-surface-raised px-2 text-base text-text-primary md:text-sm"
+                    className="min-h-11 min-w-[8rem] flex-1 rounded-field border border-border-strong bg-surface-raised px-2 text-base text-text-primary md:text-sm"
                   />
-                  <span className="text-text-muted" aria-hidden="true">às</span>
+                  <span className="shrink-0 text-text-muted" aria-hidden="true">às</span>
                   {s.end === END_OF_DAY ? (
                     <Button
                       variant="secondary"
-                      className="w-32 tabular-nums"
+                      className="min-w-[8rem] flex-1 tabular-nums"
                       disabled={disabled}
                       aria-label={`${WEEKDAY_NAMES[day]}, fim do turno ${i + 1}: 24:00 (meia-noite). Tocar para escolher outra hora`}
                       onClick={() => onChange(setShift(value, day, i, { end: "23:59" }))}
@@ -80,10 +80,10 @@ export function WeeklyHoursEditor({ value, onChange, errors = {}, disabled }: We
                       value={s.end}
                       disabled={disabled}
                       onChange={(e) => onChange(setShift(value, day, i, { end: e.target.value }))}
-                      className="min-h-11 w-32 rounded-field border border-border-strong bg-surface-raised px-2 text-base text-text-primary md:text-sm"
+                      className="min-h-11 min-w-[8rem] flex-1 rounded-field border border-border-strong bg-surface-raised px-2 text-base text-text-primary md:text-sm"
                     />
                   )}
-                  <Button iconOnly size="sm" variant="ghost" aria-label={`Remover turno ${i + 1} de ${WEEKDAY_NAMES[day]}`} disabled={disabled} onClick={() => onChange(removeShift(value, day, i))}>
+                  <Button iconOnly size="sm" variant="ghost" className="ml-auto shrink-0" aria-label={`Remover turno ${i + 1} de ${WEEKDAY_NAMES[day]}`} disabled={disabled} onClick={() => onChange(removeShift(value, day, i))}>
                     <Trash2 size={16} aria-hidden="true" />
                   </Button>
                 </div>

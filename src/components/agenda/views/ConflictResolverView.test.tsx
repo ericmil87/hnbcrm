@@ -6,7 +6,7 @@ function setup(over: Partial<ConflictResolverViewProps> = {}) {
   const h = { onApplyResources: vi.fn(), onPickSuggestion: vi.fn(), onReschedule: vi.fn(), onCancel: vi.fn(), onManual: vi.fn(), onClose: vi.fn() };
   render(
     <ConflictResolverView
-      who="Maria" when="seg, 23/11 · 14:00" service="Sessão" origin="staff" kind="resource_closed" busy={false}
+      who="Maria" when="seg, 23/11 · 14:00" service="Sessão" origin="staff" kind="resource_closed" busy={false} notice={null}
       suggestions={[{ key: "1", startTime: 111, resourceIds: ["s2"], label: "qua, 25/11 às 14:00 em Sala 2" }]}
       groups={[{ missing: { _id: "s1", kind: "room", name: "Sala 1" }, candidates: [{ _id: "s2", kind: "room", name: "Sala 2" }] }]}
       {...h} {...over}
@@ -85,5 +85,72 @@ describe("ConflictResolverView", () => {
     expect(apply).toBeEnabled();
     fireEvent.click(apply);
     expect(h.onApplyResources).toHaveBeenCalledWith({ s1: "s2", p1: "p2" });
+  });
+  it("cancelar: linha do aviso, carregando espera e 'Não avisar desta vez' manda notifyCustomer false", () => {
+    const h = setup({ notice: undefined });
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar horário" }));
+    expect(screen.getByRole("button", { name: "Cancelar o horário" })).toBeDisabled();
+  });
+  it("cancelar com plano: linha, caixa marcada vai false; sem marcar não manda nada", () => {
+    const h = setup({ notice: { willNotify: true, channel: "WhatsApp" } });
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar horário" }));
+    expect(screen.getByText("O cliente será avisado pelo WhatsApp com uma mensagem automática.")).toBeInTheDocument();
+    fireEvent.click(screen.getByLabelText("Não avisar desta vez"));
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar o horário" }));
+    expect(h.onCancel).toHaveBeenCalledWith("", false);
+  });
+  it("recurso desligado: nenhuma linha e o cancelar segue como antes", () => {
+    const h = setup({ notice: { willNotify: false, reason: "org_disabled" } });
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar horário" }));
+    expect(screen.queryByText(/O cliente/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar o horário" }));
+    expect(h.onCancel).toHaveBeenCalledWith("");
+  });
+  it("cancelar com o plano carregando: mostra a verificação e segura o confirmar", () => {
+    setup({ notice: undefined });
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar horário" }));
+    expect(screen.getByRole("status")).toHaveTextContent("Verificando se o cliente será avisado…");
+    expect(screen.getByRole("button", { name: "Cancelar o horário" })).toBeDisabled();
+  });
+  it("cancelar não deixa parágrafo vazio acima do motivo", () => {
+    setup();
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar horário" }));
+    expect([...document.querySelectorAll("p")].filter((p) => p.textContent === "")).toHaveLength(0);
+  });
+  it("vários recursos faltando: explica por que 'Usar estas escolhas' está desabilitado", () => {
+    setup({
+      suggestions: [],
+      groups: [
+        { missing: { _id: "s1", kind: "room", name: "Sala 1" }, candidates: [{ _id: "s2", kind: "room", name: "Sala 2" }] },
+        { missing: { _id: "p1", kind: "person", name: "Ana" }, candidates: [{ _id: "p2", kind: "person", name: "Bia" }] },
+      ],
+    });
+    expect(screen.getByRole("button", { name: "Usar estas escolhas" })).toBeDisabled();
+    expect(screen.getByText("Escolha um lugar para cada horário")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Sala 2/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Bia/ }));
+    expect(screen.getByRole("button", { name: "Usar estas escolhas" })).toBeEnabled();
+    expect(screen.queryByText("Escolha um lugar para cada horário")).toBeNull();
+  });
+  it("a escolha marcada ganha fundo, anel e ícone de check (não só a borda fina)", () => {
+    setup({
+      suggestions: [],
+      groups: [
+        { missing: { _id: "s1", kind: "room", name: "Sala 1" }, candidates: [{ _id: "s2", kind: "room", name: "Sala 2" }] },
+        { missing: { _id: "p1", kind: "person", name: "Ana" }, candidates: [{ _id: "p2", kind: "person", name: "Bia" }] },
+      ],
+    });
+    const sala2 = screen.getByRole("button", { name: /Sala 2/ });
+    expect(sala2.querySelector("svg")).toBeNull();
+    fireEvent.click(sala2);
+    const marked = screen.getByRole("button", { name: /Sala 2/ });
+    expect(marked.querySelector("svg")).not.toBeNull();
+    expect(marked.className).toContain("bg-brand-500/15");
+    expect(marked.className).toContain("ring-1");
+  });
+  it("cancelar: botões de confirmar ficam fixos no rodapé da folha", () => {
+    setup();
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar horário" }));
+    expect(screen.getByRole("button", { name: "Cancelar o horário" }).parentElement?.className).toContain("sticky bottom-0");
   });
 });

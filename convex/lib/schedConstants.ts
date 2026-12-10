@@ -37,8 +37,23 @@ export const OUTCOME_LOOKBACK_DAYS = 14;
 export const OUTCOME_SCAN_PAGE = 100;
 export const OUTCOME_NOTICE_CAP = 200;
 export const OUTCOME_ORG_PAGE = 100;
+/**
+ * Prazo do pedido sem resposta (`schedSettings.approval.holdHours`): horas que um `pending_approval` segura a vaga antes de
+ * vencer. Faixa 1..168 (uma semana). AUSENTE = sem prazo (só vence quando o horário passa: o comportamento de antes);
+ * a tela sugere 24 h ao ligar.
+ */
+export const APPROVAL_HOLD_HOURS_LIMITS = { min: 1, max: 168 } as const;
+export const SUGGESTED_APPROVAL_HOLD_HOURS = 24;
 /** Destinatários do aviso diário (mesmo teto das demais notificações da agenda). */
 export const OUTCOME_NOTICE_RECIPIENTS_CAP = 25;
+
+/**
+ * Teto duro de linhas lidas pela porta para contar o que a IA marcou sozinha hoje (`schedAppointments` por
+ * `by_organization_and_origin_and_createdAt`, contagem em memória por `aiAutoBooked`). Pendentes da IA ficam no meio da
+ * faixa; estourou sem chegar ao teto da org = FAIL-CLOSED (trata como teto atingido: nasce `pending_approval`).
+ * 2 × `MAX_AI_BOOKINGS_PER_ORG_PER_DAY_LIMIT`.
+ */
+export const AI_DAILY_CAP_SCAN_MAX = 400;
 
 /** Passos de grade aceitos em `schedSettings.gridMinutes`. */
 export const GRID_MINUTES_OPTIONS = [5, 10, 15, 20, 30, 60] as const;
@@ -50,3 +65,10 @@ export const GRID_MINUTES_OPTIONS = [5, 10, 15, 20, 30, 60] as const;
 export const SCHED_CLAIM_JUDGE_ENABLED = true;
 /** Tempo máximo do juiz: passou disso, vale o veredito do léxico (a mensagem já tinha passado por ele). */
 export const CLAIM_JUDGE_TIMEOUT_MS = 6_000;
+
+/** Exceções por data (fechar, horário especial, dia extra, bloqueio): dias por pedido e intervalos por linha. A tela importa daqui. */
+export const MAX_CLOSURE_DAYS = 60;
+export const MAX_EXCEPTION_INTERVALS = 6;
+
+/** Motivo gravado em `cancelReason` ao desfazer a marcação recém-feita (`undoBookingCore`). A tela compara com ele (importa daqui). */
+export const UNDO_BOOKING_REASON = "Desfeito ao marcar";

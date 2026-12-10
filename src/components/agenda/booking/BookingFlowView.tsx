@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from "react";
+import { SHEET_FOOTER, SHEET_HEADER } from "@/lib/agendaSheetClasses";
+import { cn } from "@/lib/utils";
 import { CalendarX, Plus, UserPlus, X } from "lucide-react";
 import { Stepper } from "@/components/ui/Stepper";
 import { FilterChips } from "@/components/ui/FilterChips";
@@ -11,7 +13,7 @@ import { Spinner } from "@/components/ui/Spinner";
 import { BOOKING_COPY } from "@/lib/bookingCopy";
 import { fillVocab } from "@/lib/agendaCopy";
 import { VOCAB } from "@/lib/vocab";
-import { isValidLocalDate, parseMinutes, zonedAtMinutes, zonedDateTimeLabel, type LocalDate } from "@/lib/agendaZone";
+import { isValidLocalDate, parseMinutes, zonedAtMinutes, zonedDateTimeLabel, zonedTimeLabel, type LocalDate } from "@/lib/agendaZone";
 import {
   BOOKING_STEPS,
   MAX_COMPANIONS,
@@ -83,7 +85,7 @@ export interface BookingFlowViewProps {
   clientName: string;
   whoOk: boolean;
   /** Modo remarcar; `fromStartTime` mostra "De X para Y" na revisão. */
-  reschedule?: { fromStartTime?: number } | null;
+  reschedule?: { fromStartTime?: number; inParty?: boolean } | null;
   busy: boolean;
   failure: FailureView | null;
   onRetry: () => void;
@@ -97,6 +99,10 @@ export interface BookingFlowViewProps {
   onOpenExisting?: (appointmentId: string) => void;
   /** Recursos de folga em toda a janela de busca: aparecem desabilitados, com "(folga)", no seletor. */
   dayOff?: ReadonlySet<string>;
+  /** Item 8 (só remarcar): linha "o cliente será avisado" + "Não avisar desta vez", acima do botão de confirmar. */
+  notice?: React.ReactNode;
+  /** Item 8: o plano do aviso ainda carrega; o confirmar espera. */
+  submitDisabled?: boolean;
   /** Hora pedida pela Agenda (minutos do dia no fuso da org; vale com o dia já aberto): destaca a sugestão mais próxima e pré-preenche "Outro horário". */
   initialTimeMin?: number;
 }
@@ -113,6 +119,7 @@ export function BookingFlowView(props: BookingFlowViewProps) {
   return (
     <div className="space-y-4">
       <Stepper
+        className={SHEET_HEADER}
         ariaLabel={t.stepsLabel}
         steps={BOOKING_STEPS.map((id) => ({ id, label: t.steps[id] }))}
         current={state.step}
@@ -223,7 +230,7 @@ function SlotStep({
   resources,
   tz,
   today,
-  slots,
+  slots: allSlots,
   reschedule,
   clientName,
   onPickOffered,
@@ -233,6 +240,8 @@ function SlotStep({
   initialTimeMin,
   dayOff,
 }: BookingFlowViewProps & { service: ServiceLike | undefined }) {
+  // Remarcar: o horário ATUAL não é opção (o servidor recusa "O novo horário é igual ao atual").
+  const slots = reschedule?.fromStartTime === undefined ? allSlots : ({ ...allSlots, slots: allSlots.slots.filter((s) => s.startTime !== reschedule.fromStartTime) } as typeof allSlots);
   const [showPeople, setShowPeople] = useState(Object.keys(state.pinned).length > 0);
   const prefill = timeInputValue(initialTimeMin);
   // "Outro horário" abre só pelo toque (a hora pedida já vem no campo): aberto de antemão ficava fora da vista e o
@@ -278,7 +287,7 @@ function SlotStep({
           onChange={(e) => isValidLocalDate(e.target.value) && dispatch({ type: "setDay", preset: "other", date: e.target.value })}
         />
       )}
-      {supportsGroup(service, resources) && (
+      {!reschedule && supportsGroup(service, resources) && (
         <FilterChips
           className="flex-wrap"
           ariaLabel={t.slot.partyLabel}
@@ -475,7 +484,7 @@ function ManualSlotForm({
   return (
     <div ref={containerRef} className="space-y-3 rounded-card border border-border bg-surface-sunken p-3">
       <h3 className="text-sm font-semibold text-text-primary">{t.slot.manualTitle}</h3>
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-2 gap-3 [&>*]:min-w-0">
         <Input type="date" label={t.slot.manualDate} min={today} value={date} onChange={(e) => setDate(e.target.value)} />
         <Input type="time" label={t.slot.manualTime} step={300} value={time} onChange={(e) => setTime(e.target.value)} />
       </div>
@@ -529,6 +538,8 @@ function ReviewStep({
   busy,
   onSubmit,
   resourceNames,
+  notice,
+  submitDisabled,
 }: BookingFlowViewProps & { service: ServiceLike | undefined; resourceNames: ReadonlyMap<string, string> }) {
   const slot = state.slot;
   const warnRef = useRef<HTMLDivElement>(null);
@@ -613,11 +624,19 @@ function ReviewStep({
 
       {!whoOk && <p className="text-sm text-semantic-warning">{t.review.noWho}</p>}
 
-      <div className="flex flex-col-reverse gap-2 sm:flex-row">
+      {reschedule?.inParty && reschedule.fromStartTime !== undefined && (
+        <p role="status" className="rounded-card border border-semantic-warning/40 bg-semantic-warning/5 p-3 text-sm text-text-primary">
+          {fillVocab(t.review.partyNote, { nome: clientName, hora: zonedTimeLabel(reschedule.fromStartTime, tz) })}
+        </p>
+      )}
+
+      {notice}
+
+      <div className={cn(SHEET_FOOTER, "flex flex-col-reverse gap-2 sm:flex-row")}>
         <Button type="button" variant="secondary" className="sm:flex-1" onClick={() => dispatch({ type: "back" })}>
           {t.review.back}
         </Button>
-        <Button type="button" size="lg" className="sm:flex-1" disabled={!canAdvance(state, whoOk)} loading={busy} onClick={onSubmit}>
+        <Button type="button" size="lg" className="sm:flex-1" disabled={!canAdvance(state, whoOk) || Boolean(submitDisabled)} loading={busy} onClick={onSubmit}>
           {reviewSubmitLabel(slot, Boolean(reschedule))}
         </Button>
       </div>

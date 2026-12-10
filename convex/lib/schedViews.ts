@@ -68,7 +68,7 @@ export function toAppointmentDetail(doc: Doc<"schedAppointments">): AppointmentR
 }
 
 // --- quem fez (rótulo do ator, só para a equipe) ---
-export const ACTOR_LABELS = { ai: "IA", publicLink: "Link público", system: "Sistema", api: "API", team: "Equipe" } as const;
+export const ACTOR_LABELS = { ai: "IA", publicLink: "Link público", system: "Sistema", api: "API", team: "Equipe", reminderReply: "Cliente (resposta ao lembrete)" } as const;
 
 /**
  * Rótulo curto de quem fez um ato: o nome do membro humano; "IA" para a IA (qualquer nome que o membro tenha);
@@ -81,7 +81,7 @@ export function actorLabel(input: {
   member?: { name?: string; type?: string } | null;
 }): string {
   if (input.actorType === "ai" || input.member?.type === "ai") return ACTOR_LABELS.ai;
-  if (input.actorType === "system") return input.via === "public_link" ? ACTOR_LABELS.publicLink : ACTOR_LABELS.system;
+  if (input.actorType === "system") return input.via === "public_link" ? ACTOR_LABELS.publicLink : input.via === "reminder_reply" ? ACTOR_LABELS.reminderReply : ACTOR_LABELS.system;
   const name = input.member?.name?.trim();
   if (name) return name;
   return input.actorType === "api" ? ACTOR_LABELS.api : ACTOR_LABELS.team;
@@ -174,8 +174,11 @@ export const settingsViewValidator = v.object({
       cancel: v.union(v.literal("handoff"), v.literal("auto")),
       firstVisitNeedsApproval: v.boolean(),
       maxAiBookingsPerContactPerDay: v.number(),
+      maxAiBookingsPerOrgPerDay: v.number(),
       autoAck: v.optional(v.object({ by: v.id("teamMembers"), at: v.number() })),
       claimJudge: v.optional(v.boolean()),
+      changeToolsEnabled: v.optional(v.boolean()),
+      cancelMinNoticeHours: v.optional(v.number()),
     })
   ),
   humanConfirm: v.optional(
@@ -192,13 +195,31 @@ export const settingsViewValidator = v.object({
     })
   ),
   outcome: v.optional(v.object({ graceMin: v.number(), noticeHour: v.number() })),
+  // Aviso ao cliente (item 8): geral + os quatro eventos (pré-marcados) + o aceite.
+  customerNotices: v.optional(
+    v.object({
+      enabled: v.boolean(),
+      ack: v.optional(v.object({ by: v.id("teamMembers"), at: v.number() })),
+      rescheduled: v.boolean(),
+      cancelled: v.boolean(),
+      approved: v.boolean(),
+      declined: v.boolean(),
+    })
+  ),
+  approval: v.optional(v.object({ holdHours: v.optional(v.number()) })),
   reminders: v.optional(
     v.object({
       enabled: v.boolean(),
+      ack: v.optional(v.object({ by: v.id("teamMembers"), at: v.number() })),
+      dayBeforeFrom: v.optional(v.number()),
+      hoursBeforeFrom: v.optional(v.number()),
+      dayBefore: v.boolean(),
       dayBeforeAtMin: v.number(),
       hoursBefore: v.optional(v.number()),
       mentionService: v.boolean(),
       template: v.optional(v.string()),
+      /** Bloco 3: confirmação de presença por resposta ao lembrete (efetiva; só a operação liga). */
+      confirmByReply: v.optional(v.boolean()),
     })
   ),
   templateKey: v.optional(v.string()),
@@ -231,6 +252,12 @@ export function toSettingsView(s: ResolvedSchedSettings, includeAutomation: bool
     humanConfirm: compact({ ...s.humanConfirm }),
     funnel: compact({ ...s.funnel }),
     outcome: { graceMin: s.outcome.graceMin, noticeHour: s.outcome.noticeHour },
-    reminders: compact({ ...s.reminders }),
+    customerNotices: compact({
+      enabled: s.customerNotices.enabled,
+      ack: s.customerNotices.ack ? { by: s.customerNotices.ack.by as Id<"teamMembers">, at: s.customerNotices.ack.at } : undefined,
+      ...s.customerNotices.events,
+    }),
+    approval: compact({ holdHours: s.approval.holdHours }),
+    reminders: compact({ ...s.reminders, ack: s.reminders.ack ? { by: s.reminders.ack.by as Id<"teamMembers">, at: s.reminders.ack.at } : undefined }),
   });
 }

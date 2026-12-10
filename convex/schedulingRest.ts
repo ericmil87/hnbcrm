@@ -10,11 +10,13 @@
  *   `internal*` de `schedulingMutations.ts` (ator explícito `human`/`rest`, origem `api`).
  * - Nada de `Date.now()` nas queries: `now` entra por argumento.
  */
+import { applyCustomerNoticeChoice } from "./lib/schedCustomerNoticeOps";
 import { ConvexError, v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { assertModule } from "./lib/orgModules";
 import { type Permissions } from "./lib/permissions";
+import { redactService } from "./lib/schedAgendaReads";
 import { type AgendaReader, restAgendaReader, withMemberScope } from "./lib/schedRead";
 import { type SchedActor, throwSchedRules } from "./lib/schedBookingOps";
 import { clearResourceDayExceptionCore, resolveConflictCore, setResourceDayExceptionCore } from "./lib/schedExceptionOps";
@@ -87,7 +89,7 @@ export const internalCatalog = internalQuery({
     resources: v.array(resourceDocValidator),
   }),
   handler: async (ctx, args) => {
-    await enterRead(ctx, args);
+    const reader = await enterRead(ctx, args);
     const org = await ctx.db.get(args.organizationId);
     const services = await ctx.db
       .query("schedServices")
@@ -99,7 +101,8 @@ export const internalCatalog = internalQuery({
       .take(MAX_RESOURCES_PER_ORG);
     return {
       timezone: org?.settings.timezone ?? "",
-      services: services.filter((s) => s.active).sort((a, b) => a.sortOrder - b.sortOrder),
+      // Preço só de view_all+ (mesma regra de `getConfig`).
+      services: services.filter((s) => s.active).sort((a, b) => a.sortOrder - b.sortOrder).map((s) => redactService(reader, s)),
       resources: resources.filter((r) => r.active).sort((a, b) => a.sortOrder - b.sortOrder),
     };
   },
@@ -421,7 +424,7 @@ const resolveActionV = v.union(
 
 /** Resolve um conflito por uma de quatro vias (a mesma da tela). Erro de regra = `sched_rules` (409 na rota). */
 export const internalResolveConflict = internalMutation({
-  args: { ...keyArgs, conflictId: v.id("schedConflicts"), action: resolveActionV },
+  args: { ...keyArgs, conflictId: v.id("schedConflicts"), action: resolveActionV, notifyCustomer: v.optional(v.boolean()) },
   returns: v.null(),
   handler: async (ctx, args) => {
     const { actor, now } = await enterWrite(ctx, args, "edit");
@@ -432,6 +435,7 @@ export const internalResolveConflict = internalMutation({
     }
     const result = await resolveConflictCore(ctx, { conflict, actor, action: args.action, now });
     if (!result.ok) throwSchedRules(result.violations, result.alternatives);
+    await applyCustomerNoticeChoice(ctx, { notifyCustomer: args.notifyCustomer, via: actor.type === "human" ? actor.via : "rest", now });
     return null;
   },
 });

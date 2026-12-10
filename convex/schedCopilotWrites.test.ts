@@ -329,6 +329,22 @@ describe("remarcar, cancelar, aprovar, situação e desfazer", () => {
     expect((await apptList())[0].status).toBe("confirmed");
   });
 
+  test("aprovar proposta vencida pelo prazo: a prévia diz que venceu e a vaga foi liberada (não 'conflito')", async () => {
+    const { room, svc, contact } = await booked();
+    const made = await t.mutation(internal.schedulingMutations.internalBookAppointment, {
+      organizationId: s.orgId, serviceId: svc, startTime: at(MON, 14), contactId: contact, resourceIds: [room], origin: "staff",
+      initialStatus: "pending_approval", actor: { type: "human", memberId: s.admin.memberId },
+    });
+    const pend = await read(s.admin, "listAgendaPending", {});
+    const ref = pend.itens.find((i: any) => i.tipo === "aprovacao").ref;
+    await t.run(async (ctx) => {
+      const { expireProposalCore } = await import("./lib/schedBookingOps");
+      await expireProposalCore(ctx as never, { organizationId: s.orgId, appointmentId: made.appointmentId!, now: Date.now(), holdMs: 0 });
+    });
+    const r = await write(s.admin, "approveAppointment", { ref });
+    expect(r.error).toMatch(/venceu sem resposta e o horário foi liberado/);
+  });
+
   test("aprovar e recusar proposta", async () => {
     const { room, room2, svc, contact } = await booked();
     for (const [i, hh] of [14, 15].entries()) {

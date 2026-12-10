@@ -9,7 +9,7 @@ import { initialOrgBilling, initialTrialBilling } from "./lib/entitlementsOps";
 import { TRIAL } from "./lib/plans";
 import { pickFreeOrgSlug } from "./lib/orgSlug";
 import { assertSignupTermsVersion, recordTermsAcceptance } from "./terms";
-import { assertTimezoneChangeAllowed } from "./lib/schedConfigOps";
+import { assertTimezoneChangeAllowed, resolveTimezoneWrite } from "./lib/schedConfigOps";
 import { bumpPlatformStat } from "./lib/platformStats";
 
 // Get user's organizations
@@ -269,13 +269,15 @@ export const updateOrganization = mutation({
 
     const userMember = await requireAuth(ctx, args.organizationId);
     if (userMember.role !== "admin") throw new Error("Not authorized");
+    // Fuso inválido gravado derruba toda leitura da agenda (conversões de `schedTime` lançam): recusa na escrita.
+    const tzWrite = args.settings !== undefined ? resolveTimezoneWrite(org.settings?.timezone, args.settings.timezone) : undefined;
 
     const now = Date.now();
     const changes: Record<string, any> = {};
     const before: Record<string, any> = {};
 
     // Agenda v2: trocar o fuso com agendamento futuro mudaria o dia/hora marcado (docs/architecture/agenda.md).
-    if (args.settings !== undefined && args.settings.timezone !== org.settings?.timezone) {
+    if (tzWrite?.needsCheck) {
       await assertTimezoneChangeAllowed(ctx, args.organizationId, now);
     }
 
@@ -287,7 +289,7 @@ export const updateOrganization = mutation({
       // MERGE, nunca substituir: o validador acima só conhece timezone/
       // currency/aiConfig, e o patch do objeto inteiro apagava
       // optOutKeywords, campaignDefaults e o que mais vive em settings.
-      changes.settings = { ...(org.settings ?? {}), ...args.settings };
+      changes.settings = { ...(org.settings ?? {}), ...args.settings, timezone: tzWrite!.tz };
       if (args.settings.aiConfig === undefined && org.settings?.aiConfig !== undefined) {
         changes.settings.aiConfig = org.settings.aiConfig;
       }

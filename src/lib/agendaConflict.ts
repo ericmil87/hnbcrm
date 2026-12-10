@@ -93,15 +93,7 @@ const clean = (s: string) => {
 export const cancelAction = (reason: string): ConflictAction => ({ type: "cancel", reason: clean(reason) });
 export const manualAction = (note: string): ConflictAction => ({ type: "manual", note: clean(note) });
 
-/** Agendamento que o operador deixou "resolvido por fora": ativo, sem alocação, marcado `no_resource`. */
-export function isManualNoPlace(a: { needsAttention?: { code: string } | undefined }): boolean {
-  return a.needsAttention?.code === "no_resource";
-}
-
-/** Aprovar com recurso não alocado é recusado pelo servidor, exceto com a marca `no_resource`. */
-export function mustResolveBeforeApprove(a: { resources: ReadonlyArray<{ allocated: boolean }>; needsAttention?: { code: string } | undefined }): boolean {
-  return a.resources.some((r) => !r.allocated) && !isManualNoPlace(a);
-}
+export { isManualNoPlace, mustResolveBeforeApprove } from "./agendaPlacement";
 
 /**
  * Mensagens das violações de um erro `sched_rules` (`ConvexError({ code, violations: [{ message }] })`), ou

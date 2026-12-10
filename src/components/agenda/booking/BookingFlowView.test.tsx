@@ -13,6 +13,7 @@ import {
   type ServiceLike,
   type SubmitOutcome,
 } from "@/lib/bookingFlow";
+import { CustomerNoticeLine } from "@/components/agenda/detail/CustomerNoticeLine";
 import { BookingFlowView, type FailureView, type ManualPreviewResult, type SlotsState } from "./BookingFlowView";
 
 const scrollSpy = vi.fn();
@@ -46,10 +47,12 @@ interface HarnessProps {
   pinned?: Record<string, string>;
   dayOff?: ReadonlySet<string>;
   onOutcome?: (o: SubmitOutcome) => void;
+  notice?: React.ReactNode;
+  submitDisabled?: boolean;
 }
 
 /** Faz o papel do contêiner (estado do fluxo e envio), com o servidor falso; a tela é a real. */
-function Harness({ services = [sessao, avaliacao], slots = ready([slot(2, { reasons: ["logo após outro atendimento"] }), slot(4)]), book, clientName = "Maria", reschedule = null, preview, initialTimeMin, date, resources, pinned, dayOff, onOutcome }: HarnessProps) {
+function Harness({ services = [sessao, avaliacao], slots = ready([slot(2, { reasons: ["logo após outro atendimento"] }), slot(4)]), book, clientName = "Maria", reschedule = null, preview, initialTimeMin, date, resources, pinned, dayOff, onOutcome, notice, submitDisabled }: HarnessProps) {
   const [state, dispatch] = useReducer(bookingReducer, undefined, () =>
     initialBookingState({ services, idempotencyKey: "k1", serviceId: reschedule ? "svc1" : undefined, date, pinned })
   );
@@ -92,6 +95,8 @@ function Harness({ services = [sessao, avaliacao], slots = ready([slot(2, { reas
       onDismissFailure={() => setFailure(null)}
       initialTimeMin={initialTimeMin}
       dayOff={dayOff}
+      notice={notice}
+      submitDisabled={submitDisabled}
       onPreviewManual={preview ?? (async () => ({ kind: "ok", warnings: [], resourceIds: [], resourceNames: [] }))}
     />
   );
@@ -387,5 +392,71 @@ describe("BookingFlowView", () => {
     await userEvent.click(timeButtons()[0]);
     await userEvent.click(screen.getByRole("button", { name: "Marcar horário" }));
     await waitFor(() => expect(onOutcome).toHaveBeenCalledWith({ kind: "duplicate", appointmentId: "velho" }));
+  });
+
+  it("remarcar: a linha do aviso aparece na revisão e o confirmar espera o plano", async () => {
+    const book = vi.fn().mockResolvedValue({ appointmentIds: ["a1"], duplicate: false });
+    const line = <CustomerNoticeLine notice={{ willNotify: true, channel: "WhatsApp" }} skip={false} onSkipChange={() => undefined} />;
+    const { rerender } = render(<Harness book={book} reschedule={{ fromStartTime: Date.now() }} notice={line} submitDisabled />);
+    await userEvent.click(timeButtons()[0]);
+    expect(screen.getByText("O cliente será avisado pelo WhatsApp com uma mensagem automática.")).toBeInTheDocument();
+    const submit = screen.getByRole("button", { name: /Remarcar|Marcar horário/ });
+    expect(submit).toBeDisabled();
+    rerender(<Harness book={book} reschedule={{ fromStartTime: Date.now() }} notice={line} />);
+    expect(screen.getByRole("button", { name: /Remarcar|Marcar horário/ })).toBeEnabled();
+  });
+
+  it("remarcar com o plano carregando: a revisão mostra a verificação (role=status)", async () => {
+    const line = <CustomerNoticeLine notice={undefined} skip={false} onSkipChange={() => undefined} />;
+    render(<Harness reschedule={{ fromStartTime: Date.now() }} notice={line} submitDisabled />);
+    await userEvent.click(timeButtons()[0]);
+    expect(screen.getByRole("status")).toHaveTextContent("Verificando se o cliente será avisado…");
+  });
+
+  it("'Quantas pessoas?' aparece ao marcar numa sala de grupo, mas não ao remarcar", () => {
+    const resources = [{ _id: "dual", name: "Sala dupla", kind: "room", capacity: 2 }];
+    const { unmount } = render(<Harness services={[sessao]} resources={resources} />);
+    expect(screen.getByRole("toolbar", { name: "Quantas pessoas?" })).toBeInTheDocument();
+    unmount();
+    render(<Harness services={[sessao]} resources={resources} reschedule={{ fromStartTime: Date.now() }} />);
+    expect(screen.queryByRole("toolbar", { name: "Quantas pessoas?" })).toBeNull();
+  });
+
+  it("folha com teclado aberto: indicador de passos e botão principal da revisão ficam fixos (sticky)", async () => {
+    render(<Harness services={[sessao]} />);
+    expect(screen.getByRole("list", { name: "Etapas de marcar horário" }).parentElement?.className).toContain("sticky top-14");
+    await userEvent.click(timeButtons()[0]);
+    const submit = screen.getByRole("button", { name: /Remarcar|Marcar horário/ });
+    expect(submit.parentElement?.className).toContain("sticky bottom-0");
+    expect(submit.parentElement?.className).toContain("bg-surface-overlay");
+  });
+
+  it("remarcar: o horário atual não aparece entre as sugestões", async () => {
+    const current = slot(2);
+    const other = slot(4);
+    render(<Harness services={[sessao]} slots={ready([current, other])} reschedule={{ fromStartTime: current.startTime }} />);
+    const buttons = timeButtons();
+    expect(buttons).toHaveLength(1);
+    expect(buttons[0]).toHaveTextContent(/\d{2}:\d{2}/);
+  });
+
+  it("remarcar um membro de grupo: a revisão diz que só este horário muda e que os outros ficam", async () => {
+    const start = Date.now() - 86_400_000;
+    render(<Harness services={[sessao]} reschedule={{ fromStartTime: start, inParty: true } as never} />);
+    await userEvent.click(timeButtons()[0]);
+    expect(screen.getByRole("status")).toHaveTextContent(/Só o horário de Maria muda\. Os outros do grupo continuam às \d{2}:\d{2}\./);
+  });
+
+  it("remarcar sem grupo: sem esse aviso", async () => {
+    render(<Harness services={[sessao]} reschedule={{ fromStartTime: Date.now() - 86_400_000 }} />);
+    await userEvent.click(timeButtons()[0]);
+    expect(screen.queryByText(/Os outros do grupo/)).toBeNull();
+  });
+
+  it("marcar horário novo: sem linha de aviso", async () => {
+    render(<Harness />);
+    await userEvent.click(screen.getByRole("button", { name: /Sessão/ }));
+    await userEvent.click(timeButtons()[0]);
+    expect(screen.queryByText(/O cliente será avisado/)).toBeNull();
   });
 });

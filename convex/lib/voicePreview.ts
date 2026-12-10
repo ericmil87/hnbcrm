@@ -82,6 +82,7 @@ export const VOICE_TEXT_REASON_LABELS: Record<VoiceTextReason, string> = {
   rascunho: "Em Sugerir respostas a sugestão fica em texto para a equipe revisar.",
   follow_up: "Mensagens de acompanhamento vão em texto.",
   imagem: "A resposta leva imagem: a legenda vai em texto.",
+  frase_do_sistema: "A resposta é uma pergunta fixa do sistema (confirmação de cancelamento): vai em texto, exata.",
   dado_sensivel:
     "A resposta é quase só valores, links, Pix, endereços, telefones ou códigos: tudo vai por escrito.",
   longo: "A resposta é longa demais para um áudio: vai em texto.",

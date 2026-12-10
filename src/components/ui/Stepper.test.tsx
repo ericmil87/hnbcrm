@@ -43,4 +43,10 @@ describe("Stepper", () => {
     render(<Stepper steps={STEPS} current="a" orientation="vertical" />);
     expect(screen.queryByTestId("stepper-summary")).toBeNull();
   });
+
+  it("o botão de um passo concluído tem nome acessível (no celular só o número aparece)", () => {
+    render(<Stepper steps={STEPS} current="c" completed={["a", "b"]} onStepClick={() => undefined} />);
+    expect(screen.getByRole("button", { name: "Ir para o passo 1: Arquivo" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Ir para o passo 2: Colunas" })).toBeInTheDocument();
+  });
 });

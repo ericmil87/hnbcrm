@@ -30,6 +30,12 @@ const WHEN_PROPS = {
   startsAtLocal: str("Início local AAAA-MM-DDTHH:mm no fuso da organização (ex.: 2026-11-27T14:30). Hora que não existe (salto do horário de verão) = 400"),
   startTime: { type: "number", description: "Início em epoch ms (o que o Slot devolve). Informe UM dos três; mais de um precisa indicar o mesmo instante" },
 };
+/** Item 8: aviso automático ao cliente quando a equipe remarca, cancela, aprova ou recusa. */
+const NOTIFY_PROP = {
+  type: "boolean",
+  description:
+    "Aviso ao cliente. Pela API o padrão é NÃO avisar: só true envia (integração que sincroniza agenda não dispara mensagens em lote). true = a mensagem do sistema sai ~10 s depois, na conversa 1:1 do contato, SE a org ligou o aviso e o evento em Configurações › Agendamento e o canal permitir; os bloqueios valem (contato não cliente, grupo, janela de 24 h, canal desconectado, modo leitura). Ausente ou false = não avisa. O texto é do sistema: serviço, data e hora; nunca o motivo (reason), sala ou profissional.",
+};
 const BOOK_PROPS = {
   serviceId: str("ID do serviço (de GET /scheduling/services)"),
   variantKey: str("Chave da variação do serviço, quando há"),
@@ -217,14 +223,14 @@ export const SCHEDULING_PATHS: Record<string, Json> = {
       "schedulingReschedule",
       {
         parameters: [IDEMPOTENCY_HEADER],
-        requestBody: body(["appointmentId"], { appointmentId: str("Agendamento a remarcar"), ...WHEN_PROPS, resourceIds: BOOK_PROPS.resourceIds, allowResourceFallback: BOOK_PROPS.allowResourceFallback, force: BOOK_PROPS.force, requestId: str("Chave de idempotência") }),
+        requestBody: body(["appointmentId"], { appointmentId: str("Agendamento a remarcar"), ...WHEN_PROPS, resourceIds: BOOK_PROPS.resourceIds, allowResourceFallback: BOOK_PROPS.allowResourceFallback, force: BOOK_PROPS.force, requestId: str("Chave de idempotência"), notifyCustomer: NOTIFY_PROP }),
         responses: { "200": ok("Remarcado (appointmentId = o novo)", ref("SchedBooked")), ...READ_ERRORS, "404": NOT_FOUND, "409": RULES_409 },
       }
     ),
   },
   "/api/v1/scheduling/appointments/cancel": {
     post: op("Cancelar", `Cancela o agendamento (webhook appointment.cancelled; lateCancel indica cancelamento tardio). ${key("edit")}`, "schedulingCancel", {
-      requestBody: body(["appointmentId"], { appointmentId: str("Agendamento"), reason: str("Motivo (até 200 caracteres)"), cancelledBy: { type: "string", enum: ["staff", "client"], description: "Quem cancelou (padrão staff)" } }),
+      requestBody: body(["appointmentId"], { appointmentId: str("Agendamento"), reason: str("Motivo (até 200 caracteres)"), cancelledBy: { type: "string", enum: ["staff", "client"], description: "Quem cancelou (padrão staff; client = só registra, nunca avisa o cliente)" }, notifyCustomer: NOTIFY_PROP }),
       responses: { "200": ok("Cancelado", { type: "object", properties: { success: { type: "boolean" }, lateCancel: { type: "boolean" } } }), ...READ_ERRORS, "404": NOT_FOUND },
     }),
   },
@@ -234,7 +240,7 @@ export const SCHEDULING_PATHS: Record<string, Json> = {
       `to: scheduled (aprova uma proposta pendente), confirmed, checked_in, completed ou no_show. action: approve (= scheduled) ou reject (recusa uma proposta PENDENTE = cancela). reject só vale para status pending_approval: outro status = 400 «Este agendamento não é uma proposta pendente; use cancelar» e nada muda (para cancelar um agendamento ativo use /appointments/cancel). Transição inválida = 400. ${key("edit")}`,
       "schedulingSetStatus",
       {
-        requestBody: body(["appointmentId"], { appointmentId: str("Agendamento"), to: { type: "string", enum: ["scheduled", "confirmed", "checked_in", "completed", "no_show"] }, action: { type: "string", enum: ["approve", "reject"] }, reason: str("Motivo, em reject") }),
+        requestBody: body(["appointmentId"], { appointmentId: str("Agendamento"), to: { type: "string", enum: ["scheduled", "confirmed", "checked_in", "completed", "no_show"] }, action: { type: "string", enum: ["approve", "reject"] }, reason: str("Motivo, em reject"), notifyCustomer: NOTIFY_PROP }),
         responses: { "200": ok("Feito", { type: "object", properties: { success: { type: "boolean" }, lateCancel: { type: "boolean", description: "Só em reject" } } }), ...READ_ERRORS, "404": NOT_FOUND },
       }
     ),
@@ -300,6 +306,7 @@ export const SCHEDULING_PATHS: Record<string, Json> = {
       requestBody: body(["conflictId", "action"], {
         conflictId: str("Conflito (de GET /scheduling/pending)"),
         action: { type: "object", required: ["type"], properties: { type: { type: "string", enum: ["resource", "reschedule", "cancel", "manual"] }, resourceIds: BOOK_PROPS.resourceIds, allowResourceFallback: BOOK_PROPS.allowResourceFallback, ...WHEN_PROPS, force: BOOK_PROPS.force, reason: str("Em cancel"), note: str("Em manual") } },
+        notifyCustomer: NOTIFY_PROP,
       }),
       responses: { "200": ok("Resolvido", { type: "object", properties: { success: { type: "boolean" } } }), ...READ_ERRORS, "404": NOT_FOUND, "409": RULES_409 },
     }),

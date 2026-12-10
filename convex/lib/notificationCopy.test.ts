@@ -272,6 +272,63 @@ const golden: Array<[CopyInput, { title: string; body?: string }]> = [
     { title: "A IA reservou um horário e aguarda você", body: "Aprove, escolha outro horário ou recuse na fila de pendências da Agenda." },
   ],
   [
+    { type: "appointment_pending_approval", label: "quinta-feira, 26/11, às 10:00 (Sessão)", dailyCap: 20 },
+    {
+      title: "A IA atingiu o teto de 20 marcações de hoje",
+      body: "quinta-feira, 26/11, às 10:00 (Sessão). Até amanhã, os horários que ela marcar aguardam a sua aprovação na fila de pendências da Agenda.",
+    },
+  ],
+  [
+    { type: "appointment_pending_approval", dailyCap: 1 },
+    { title: "A IA atingiu o teto de 1 marcação de hoje", body: "Até amanhã, os horários que ela marcar aguardam a sua aprovação na fila de pendências da Agenda." },
+  ],
+  [
+    { type: "appointment_ai_booked", label: "quinta-feira, 26/11, às 10:00 (Sessão)" },
+    {
+      title: "A IA marcou um horário sozinha",
+      body: "quinta-feira, 26/11, às 10:00 (Sessão). Já está na Agenda. Se não era para marcar, abra o horário para remarcar ou cancelar.",
+    },
+  ],
+  [
+    { type: "appointment_ai_booked", label: "quinta-feira, 26/11, às 10:00 (Sessão) (grupo de 2 pessoas)" },
+    {
+      title: "A IA marcou um horário sozinha",
+      body: "quinta-feira, 26/11, às 10:00 (Sessão) (grupo de 2 pessoas). Já está na Agenda. Se não era para marcar, abra o horário para remarcar ou cancelar.",
+    },
+  ],
+  [
+    { type: "appointment_pending_approval", expiredOwn: true },
+    { title: "Seus pedidos de horário venceram sem resposta", body: "A vaga foi liberada na Agenda. Veja a fila de pendências: recuse o pedido ou marque o horário de novo para o cliente." },
+  ],
+  [
+    { type: "appointment_changed_by_other", kind: "booked", actorName: "Marina", serviceName: "Corte", whenLabel: "qua, 11/12/2026 às 09:00" },
+    { title: "Marina marcou: Corte, qua, 11/12/2026 às 09:00", body: "Já está na sua agenda." },
+  ],
+  [
+    { type: "appointment_changed_by_other", kind: "booked", actorName: "Marina", serviceName: "Corte", whenLabel: "qua, 11/12/2026 às 09:00", people: 3 },
+    { title: "Marina marcou: Corte, qua, 11/12/2026 às 09:00", body: "Grupo de 3 pessoas. Já está na sua agenda." },
+  ],
+  [
+    { type: "appointment_changed_by_other", kind: "rescheduled", actorName: "Marina", serviceName: "Corte", fromLabel: "ter, 10/12/2026 às 14:00", whenLabel: "qua, 11/12/2026 às 09:00" },
+    { title: "Marina remarcou: Corte, de ter, 10/12/2026 às 14:00 para qua, 11/12/2026 às 09:00", body: "Confira o novo horário na Agenda." },
+  ],
+  [
+    { type: "appointment_changed_by_other", kind: "reinstated", actorName: "Marina", serviceName: "Corte", whenLabel: "qua, 11/12/2026 às 09:00" },
+    { title: "Marina desfez o cancelamento: Corte, qua, 11/12/2026 às 09:00", body: "O horário voltou para a sua agenda." },
+  ],
+  [
+    { type: "appointment_changed_by_other", kind: "unapproved", actorName: "Marina", serviceName: "Corte", whenLabel: "qua, 11/12/2026 às 09:00" },
+    { title: "Marina desfez a aprovação: Corte, qua, 11/12/2026 às 09:00", body: "O horário saiu da sua agenda e voltou a aguardar a equipe." },
+  ],
+  [
+    { type: "appointment_changed_by_other", kind: "cancelled", byAi: true, serviceName: "Corte", whenLabel: "qua, 11/12/2026 às 09:00" },
+    { title: "A IA cancelou: Corte, qua, 11/12/2026 às 09:00", body: "O horário saiu da sua agenda." },
+  ],
+  [
+    { type: "appointment_changed_by_other", kind: "cancelled", actorName: "+55 11 91234-5678", serviceName: "Corte", whenLabel: "qua, 11/12/2026 às 09:00" },
+    { title: "Alguém cancelou: Corte, qua, 11/12/2026 às 09:00", body: "O horário saiu da sua agenda." },
+  ],
+  [
     { type: "appointment_created", contactName: "Ana Souza", whenLabel: "qui, 27/11 às 10:00" },
     { title: "Marquei Ana Souza para qui, 27/11 às 10:00 a partir de uma confirmação no WhatsApp", body: "Se não era isso, abra o horário na Agenda e toque em Desfazer." },
   ],
@@ -514,5 +571,18 @@ describe("prévia multilíngue", () => {
   test("mídia vira rótulo curto", () => {
     expect(messagePreview({ content: "[imagem]", contentType: "image" })).toBe("Foto");
     expect(messagePreview({ content: "", contentType: "audio", transcriptText: "oi" })).toBe("Áudio: oi");
+  });
+});
+
+describe("B3: `appointment_ai_booked` com `kind` (remarcou, cancelou, desistiu): mesmo tipo, texto do que a IA fez", () => {
+  test("cada variação tem título próprio e nunca nome de cliente", () => {
+    const r = notificationCopy({ type: "appointment_ai_booked", kind: "rescheduled", label: "quinta-feira, 18/06, às 14:00 (Consulta)", fromLabel: "terça-feira, 16/06, às 10:00 (Consulta)" });
+    expect(r.title).toBe("A IA remarcou um horário a pedido do cliente");
+    expect(r.body).toBe("De terça-feira, 16/06, às 10:00 (Consulta) para quinta-feira, 18/06, às 14:00 (Consulta). Já está na Agenda. Se não era para trocar, abra o horário na Agenda.");
+    expect(notificationCopy({ type: "appointment_ai_booked", kind: "cancelled", label: "terça" }).title).toBe("A IA cancelou um horário a pedido do cliente");
+    expect(notificationCopy({ type: "appointment_ai_booked", kind: "withdrawn", label: "terça" }).title).toBe("O cliente desistiu de um pedido de horário");
+    // sem `kind` (e `booked`): o texto de sempre
+    expect(notificationCopy({ type: "appointment_ai_booked", label: "terça" }).title).toBe("A IA marcou um horário sozinha");
+    expect(notificationCopy({ type: "appointment_ai_booked", kind: "booked", label: "terça" }).title).toBe("A IA marcou um horário sozinha");
   });
 });

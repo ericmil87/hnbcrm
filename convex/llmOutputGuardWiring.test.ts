@@ -111,7 +111,10 @@ describe("guardrail de saída da IA — fiação (teste de build)", () => {
     const judgeRound = runtime.indexOf("claim = await claimJudgeFor(");
     expect(lexRound).toBeGreaterThan(-1);
     expect(judgeRound).toBeGreaterThan(lexRound);
-    expect(runtime).toMatch(/detectUnbackedBookingClaim\(replyText, finalState\) \?\? \(await claimJudgeFor\(replyText, finalState\)\)/);
+    // Trava final: o léxico SEMPRE roda sobre o texto que sai (inclusive a pergunta canônica de cancelamento do B3); o juiz só depois
+    // (`??`) e, para a pergunta canônica EXATA do servidor, não roda (ele barraria a própria pergunta: laço). Nada além disso pula o juiz.
+    expect(runtime).toMatch(/detectUnbackedBookingClaim\(replyText, finalState\) \?\? \((?:isCancelPrompt \? null : )?await claimJudgeFor\(replyText, finalState\)\)/);
+    expect(runtime).toMatch(/const isCancelPrompt = schedTurn\.cancelPrompt !== null && !handoffRequestedThisRun && replyText === schedTurn\.cancelPrompt\.text;/);
     // as condições do juiz: guard ligado, tools de horário (1:1), fora do rascunho (`suggest`: humano revisa), interruptor por org + global, gatilho
     expect(runtime).toMatch(/!schedGuardOn \|\|\s*context\.sched\?\.tools\.find !== true \|\|\s*effectiveMode === "suggest" \|\|\s*!claimJudgeOn\(context\.sched\.claimJudge, SCHED_CLAIM_JUDGE_ENABLED\) \|\|\s*!shouldJudge\(text\)/);
     // o simulador não chama o juiz

@@ -88,6 +88,10 @@ export const PREFERENCE_FLAG: Record<NotificationType, string> = {
   // Agenda v2 (C1)
   appointment_created: "agendaActivity",
   appointment_suggestion: "agendaApproval",
+  // Agenda v2: a IA marcou sozinha. Preferência PRÓPRIA (separa dos pedidos para aprovar).
+  appointment_ai_booked: "agendaAiBooked",
+  // Agenda v2: outra pessoa mexeu no horário do profissional. Preferência PRÓPRIA e pessoal (fora de NON_PERSONAL_FLAGS).
+  appointment_changed_by_other: "agendaChanged",
   // Suporte: resposta (ou resolução) do suporte num chamado aberto pelo membro.
   support_reply: "supportReply",
 };
@@ -130,6 +134,13 @@ export const ACTIONABLE_TYPES: readonly NotificationType[] = [
   "appointment_pending_approval",
   // Agenda v2 (C1): alguém precisa tocar para marcar
   "appointment_suggestion",
+  // Agenda v2: a IA marcou sozinha; o profissional e a equipe conferem o horário (e remarcam/cancelam se não era para marcar).
+  // Na lista porque push só sai para tipo acionável (guard de `webPush.test.ts`, regra D1); a flag é própria
+  // (`agendaAiBooked`), então quem não quer o push/Telegram desliga só este aviso.
+  "appointment_ai_booked",
+  // Agenda v2: outra pessoa mexeu no horário DO profissional; é pessoal e sensível a tempo (push). Flag própria (`agendaChanged`):
+  // não altera o comportamento de nenhum outro tipo.
+  "appointment_changed_by_other",
   // Cobranca e criticos de plano: o sino sempre registra (nao depende mais do flag de uso).
   "plan_payment_received",
   "plan_changed",

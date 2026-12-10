@@ -1,4 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { undoToastOptions } from "@/lib/agendaUndoToast";
 import { useNavigate, useOutletContext, useSearchParams } from "react-router";
 import { useMutation, useQuery } from "convex/react";
 import { Plus, Settings2, TriangleAlert } from "lucide-react";
@@ -28,6 +29,7 @@ import {
   filterInternalForDay,
   nextHalfHour,
   toInternalItems,
+  readInternalMeta,
   type DayInput,
   type DayResource,
   type InternalItem,
@@ -66,6 +68,7 @@ import { AgendaToolbar, type WeekFilterOption } from "./AgendaToolbar";
 import { AgendaColorLegend } from "./AgendaColorLegend";
 import { AgendaDayList } from "./AgendaDayList";
 import { EmptyDayHint } from "./EmptyDayHint";
+import { InternalCutNotice } from "./InternalCutNotice";
 import type { QuickActions } from "./AgendaBlocks";
 import type { ColumnAction } from "./ResourceDayGrid";
 import type { PendingAppointment, PendingConflict, PendingData } from "./PendingQueueView";
@@ -241,9 +244,12 @@ export function AgendaPageView() {
     // (o recorte pelo dia da org é feito depois, uma vez só, em `filterInternalForDay`).
     return { organizationId, startDate: zonedDayBounds(span.from, tz).start - DAY_MS, endDate: zonedDayBounds(span.to, tz).end, includeTasks: true };
   }, [organizationId, tz, span]);
-  const rawEvents = useQuery(api.calendar.getEvents, canQuery ? eventArgs : "skip");
+  const rawEvents = useQuery(api.calendar.getEventsWithMeta, canQuery ? eventArgs : "skip");
   const events = useKeepPrevious(rawEvents, organizationId);
-  const allInternal = useMemo(() => toInternalItems(events), [events]);
+  const internalMeta = useMemo(() => readInternalMeta(events), [events]);
+  // Dado velho (período anterior mantido enquanto o novo carrega) não acende o aviso.
+  const internalCut = internalMeta?.truncated === true && events === rawEvents;
+  const allInternal = useMemo(() => toInternalItems(internalMeta?.items), [internalMeta]);
 
   // --- modelos ---
   const dayInput: DayInput | null = useMemo(() => {
@@ -387,17 +393,12 @@ export function AgendaPageView() {
         // Como no painel: o toast oferece "Desfazer" (só onde o servidor aceita).
         const undo =
           (UNDO_TARGETS[to as SchedStatus] ?? []).length > 0
-            ? {
-                action: {
-                  label: VOCAB.scheduling.undo,
-                  onClick: () => {
-                    undoStatus({ organizationId, appointmentId: id }).then(
-                      () => toast.success(VIEWS_COPY.pendingQueue.toast.undone),
-                      (e) => toast.error(mutationErrorMessage(e, t.dense.quick.failed))
-                    );
-                  },
-                },
-              }
+            ? undoToastOptions(VOCAB.scheduling.undo, () => {
+                undoStatus({ organizationId, appointmentId: id }).then(
+                  () => toast.success(VIEWS_COPY.pendingQueue.toast.undone),
+                  (e) => toast.error(mutationErrorMessage(e, t.dense.quick.failed))
+                );
+              })
             : undefined;
         setStatus({ organizationId, appointmentId: id, to }).then(
           () => toast.success(to === "confirmed" ? t.dense.quick.confirmed : t.dense.quick.arrivedDone, undo),
@@ -675,21 +676,6 @@ export function AgendaPageView() {
         </Suspense>
       )}
 
-      {apptState.value && (
-        <Suspense fallback={null}>
-          <AppointmentDetailPanel
-            organizationId={organizationId}
-            appointmentId={apptState.value as Id<"schedAppointments">}
-            onClose={closeAppointment}
-            onOpenConversation={(id) => openConversation(id)}
-            onResolveConflict={(id) => {
-              const conflictId = conflictOf(id);
-              if (conflictId) setResolvingId(conflictId);
-            }}
-          />
-        </Suspense>
-      )}
-
       {pendingState.value && (
         <Suspense fallback={null}>
           <PendingQueuePanel
@@ -710,6 +696,23 @@ export function AgendaPageView() {
               if (appointmentId) setResolvingId(conflictId);
             }}
             onOpenConversation={openConversation}
+          />
+        </Suspense>
+      )}
+
+      {/* Empilhado POR CIMA da fila de Pendências (os dois são `z-50`: a ordem no DOM decide); fechar devolve à fila. */}
+      {apptState.value && (
+        <Suspense fallback={null}>
+          <AppointmentDetailPanel
+            organizationId={organizationId}
+            appointmentId={apptState.value as Id<"schedAppointments">}
+            onClose={closeAppointment}
+            onOpenAppointment={(id) => openAppointment(id)}
+            onOpenConversation={canOpenInbox ? (id) => openConversation(id) : undefined}
+            onResolveConflict={(id) => {
+              const conflictId = conflictOf(id);
+              if (conflictId) setResolvingId(conflictId);
+            }}
           />
         </Suspense>
       )}
@@ -750,6 +753,7 @@ export function AgendaPageView() {
             open
             onClose={() => setRescheduling(null)}
             onDone={() => setRescheduling(null)}
+            onOpenConversation={canOpenInbox ? (id) => openConversation(id) : undefined}
             who={{}}
             reschedule={{
               appointmentId: rescheduling.appointment._id,
@@ -757,6 +761,7 @@ export function AgendaPageView() {
               variantKey: rescheduling.appointment.variantKey,
               startTime: rescheduling.appointment.startTime,
               resourceIds: rescheduling.appointment.resources.filter((r) => r.allocated).map((r) => r.resourceId),
+              inParty: Boolean((rescheduling.appointment as { partyKey?: string }).partyKey),
             }}
           />
         </Suspense>
@@ -843,6 +848,7 @@ export function AgendaPageView() {
       )}
 
       <div aria-busy={stale} className={`flex min-h-0 flex-1 flex-col gap-2 ${stale ? "opacity-60 transition-opacity" : ""}`}>
+        {internalCut && <InternalCutNotice rangeView={rangeView} />}
         {month ? (
           <Suspense fallback={<ContentSkeleton />}>
             <AgendaMonthView
