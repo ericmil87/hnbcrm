@@ -25,6 +25,19 @@ export function UsageMeter({ meter, children, approximate }: UsageMeterProps) {
     limit === null
       ? `${formatCount(used)}${approximate ? "+" : ""} (sem limite)`
       : `${formatCount(used)}${approximate ? "+" : ""} de ${formatCount(limit)}`;
+  // Limite 0: o recurso não faz parte do plano (sem barra nem porcentagem).
+  if (limit === 0) {
+    return (
+      <div className="space-y-1.5">
+        <div className="flex items-baseline justify-between gap-3">
+          <p className="text-sm font-medium text-text-primary">{label}</p>
+          <p className="text-sm text-text-secondary">Não incluído no plano</p>
+        </div>
+        {meter.id === "aiGroups" && <p className="text-caption text-text-muted">Contrate o add-on Grupos com IA para usar.</p>}
+        {children}
+      </div>
+    );
+  }
   return (
     <div className="space-y-1.5">
       <div className="flex items-baseline justify-between gap-3">

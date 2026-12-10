@@ -24,6 +24,7 @@ import { ChannelEditForm } from "./ChannelEditForm";
 import { Modal } from "@/components/ui/Modal";
 import { VOCAB } from "@/lib/vocab";
 import { ChannelCard } from "./ChannelCard";
+import { ChannelLimitCta } from "./ChannelLimitCta";
 import { BridgeQrModal } from "./BridgeQrModal";
 import { MemberScopeCard } from "@/components/settings/MemberScopeCard";
 import { canEditChannelOwners } from "@/lib/memberScopeUi";
@@ -241,6 +242,7 @@ export function ChannelsPanel({ organizationId }: { organizationId: Id<"organiza
 
   return (
     <div className="space-y-6">
+      <ChannelLimitCta organizationId={organizationId} canView={can("settings", "view")} />
       {finalizing && (
         <div
           role="status"
