@@ -81,7 +81,7 @@ const start = (s: Seed, extra: Record<string, unknown> = {}) =>
 describe("a prévia == o que o startCheckout cobra", () => {
   test("org com 2 canais extras", async () => {
     for (const cycle of ["monthly", "yearly"] as const) {
-      const s = await seed({ plan: "profissional", status: "legacy", extraChannels: 2, updatedAt: 1 });
+      const s = await seed({ plan: "profissional", status: "read_only", extraChannels: 2, updatedAt: 1 });
       const p = await preview(s, { cycle });
       const started = await start(s, { cycle });
       expect(p.chargeBrl).toBe(subscriptionValue);
@@ -94,7 +94,7 @@ describe("a prévia == o que o startCheckout cobra", () => {
   });
 
   test("trava frozen no PRÓPRIO plano: preço travado + canais extras por cima", async () => {
-    const s = await seed({ plan: "profissional", status: "legacy", extraChannels: 1, priceLock: { kind: "frozen", monthlyBrl: 600 }, updatedAt: 1 });
+    const s = await seed({ plan: "profissional", status: "read_only", extraChannels: 1, priceLock: { kind: "frozen", monthlyBrl: 600 }, updatedAt: 1 });
     const p = await preview(s);
     const started = await start(s);
     expect(p.chargeBrl).toBe(subscriptionValue);
@@ -105,7 +105,7 @@ describe("a prévia == o que o startCheckout cobra", () => {
   });
 
   test("trava frozen em OUTRO plano: tabela (e a prévia diz isso)", async () => {
-    const s = await seed({ plan: "profissional", status: "legacy", priceLock: { kind: "frozen", monthlyBrl: 600 }, updatedAt: 1 });
+    const s = await seed({ plan: "profissional", status: "read_only", priceLock: { kind: "frozen", monthlyBrl: 600 }, updatedAt: 1 });
     const p = await preview(s, { plan: "escala" });
     await start(s, { plan: "escala" });
     expect(p).toMatchObject({ chargeBrl: 997, priceSource: "table" });
@@ -113,7 +113,7 @@ describe("a prévia == o que o startCheckout cobra", () => {
   });
 
   test("desconto de fundador e add-on Grupos no Essencial anual", async () => {
-    const s = await seed({ plan: "essencial", status: "legacy", priceLock: { kind: "founder", discountPct: 30 }, updatedAt: 1 });
+    const s = await seed({ plan: "essencial", status: "read_only", priceLock: { kind: "founder", discountPct: 30 }, updatedAt: 1 });
     const p = await preview(s, { plan: "essencial", cycle: "yearly", groupsAddon: true });
     await start(s, { plan: "essencial", cycle: "yearly", groupsAddon: true });
     expect(p.chargeBrl).toBe(subscriptionValue);
@@ -123,7 +123,7 @@ describe("a prévia == o que o startCheckout cobra", () => {
   });
 
   test("`now` do cliente decide se a trava já venceu (sem relógio na query)", async () => {
-    const s = await seed({ plan: "profissional", status: "legacy", priceLock: { kind: "frozen", monthlyBrl: 600, until: NOW + 1000 }, updatedAt: 1 });
+    const s = await seed({ plan: "profissional", status: "read_only", priceLock: { kind: "frozen", monthlyBrl: 600, until: NOW + 1000 }, updatedAt: 1 });
     expect((await preview(s)).chargeBrl).toBe(600); // sem `now`: a trava vale
     expect((await preview(s, { now: NOW })).chargeBrl).toBe(600);
     expect((await preview(s, { now: NOW + 5000 })).chargeBrl).toBe(497); // vencida: tabela
@@ -132,7 +132,7 @@ describe("a prévia == o que o startCheckout cobra", () => {
 
 describe("recusas e permissão", () => {
   test("Empresa, plano ativo e add-on fora do Essencial voltam como refusal (não lançam)", async () => {
-    const s = await seed({ status: "legacy", updatedAt: 1 });
+    const s = await seed({ status: "read_only", updatedAt: 1 });
     expect(await preview(s, { plan: "empresa" })).toMatchObject({ chargeBrl: null, priceSource: null, lines: [], refusal: expect.stringMatching(/Empresa é por contrato/) });
     expect(await preview(s, { plan: "escala", groupsAddon: true })).toMatchObject({ chargeBrl: null, refusal: expect.stringMatching(/Essencial/) });
     for (const status of ["active", "past_due"] as const) {
@@ -141,6 +141,17 @@ describe("recusas e permissão", () => {
     }
     // A mesma recusa do startCheckout (mesma decisão).
     await expect(start(s, { plan: "empresa" })).rejects.toThrow(/Empresa é por contrato/);
+  });
+
+  test("legacy e quiet (10/12/2026): a prévia recusa como o startCheckout, que não chama o Asaas", async () => {
+    for (const billing of [{ status: "legacy", updatedAt: 1 }, { status: "legacy", quiet: true, updatedAt: 1 }, { plan: "profissional", status: "trial", trialEndsAt: NOW + 86_400_000, quiet: true, updatedAt: 1 }]) {
+      const s = await seed(billing as never);
+      const p = await preview(s);
+      expect(p).toMatchObject({ chargeBrl: null, lines: [], refusal: "Para assinar nesta conta, fale com a gente: contato@hnbcrm.com" });
+      await expect(start(s)).rejects.toThrow(p.refusal!);
+    }
+    expect(subscriptionValue).toBe(0);
+    expect(vi.mocked(fetch)).not.toHaveBeenCalled();
   });
 
   test("teste e read_only/canceled podem ver a prévia; agente e outra org não", async () => {

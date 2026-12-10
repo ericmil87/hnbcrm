@@ -377,7 +377,8 @@ describe("pergunta de funcionamento não é pedido de horário (nos dois modos)"
     stubLlm();
     for (const client of ["Vocês abrem quinta? Quero marcar quinta às 10h", "quero marcar quinta às 10h, posso pagar no pix?", "Oi, aqui é o João, quero marcar quinta às 10h"]) {
       vi.clearAllTimers();
-      vi.setSystemTime(FRI_NOW); // o clearAllTimers solta o relógio falso: sem isto "quinta" dependia do dia real da execução
+      // Depois do clearAllTimers: ele devolve o relógio falso à hora real em que foi instalado (o teste rodava na data de hoje e falhava às quintas).
+      vi.setSystemTime(FRI_NOW);
       t = convexTest(schema, modules);
       llmKind = "truth";
       truthSubject = "agendamento_proprio";

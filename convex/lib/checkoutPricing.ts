@@ -82,8 +82,26 @@ export const FALE_COM_A_GENTE_EMPRESA =
 export const ALREADY_PAYING = "Sua conta já tem um plano ativo. Para mudar de plano ou de ciclo, fale com a gente.";
 export const GROUPS_ADDON_ONLY_ESSENCIAL = "O add-on Grupos existe só no plano Essencial.";
 
+/**
+ * Conta `legacy` ou em silêncio (`billing.quiet`, VIP) não assina sozinha, nem no cartão nem na fatura
+ * (decisão do Eric, 10/12/2026): a saída é a venda manual (`opsBilling:internalAsaasCreateSubscriptionForOrg`).
+ */
+export const SELF_CHECKOUT_CONTACT_US = "Para assinar nesta conta, fale com a gente: contato@hnbcrm.com";
+
+/**
+ * Regra ÚNICA da trava acima, usada pelo `startCheckout` (antes de qualquer chamada externa ou trava) e,
+ * via `evaluateCheckout`, pela prévia. Org sem `billing` (documento anterior ao campo; `status` nulo) conta
+ * como `legacy`, como no resto do sistema (entitlements, `mode` da visão, webhook, painel). `null` = pode assinar.
+ */
+export function selfCheckoutRefusalFor(org: { status: string | null; quiet: boolean }): string | null {
+  if (org.status === null || org.status === "legacy" || org.quiet) return SELF_CHECKOUT_CONTACT_US;
+  return null;
+}
+
 export type CheckoutOrgInfo = {
   status: string | null;
+  /** `billing.quiet` (VIP): recusa o self-checkout (`selfCheckoutRefusalFor`). */
+  quiet: boolean;
   plan: PlanKey | null;
   extraChannels: number;
   priceLock: NonNullable<Doc<"organizations">["billing"]>["priceLock"] | null;
@@ -91,7 +109,7 @@ export type CheckoutOrgInfo = {
 
 /**
  * A MESMA decisão do `startCheckout` e do `previewCheckout` (a prévia nunca pode divergir do que
- * será cobrado): recusa (Empresa, plano já ativo, add-on inválido) ou o preço calculado.
+ * será cobrado): recusa (Empresa, `legacy`/`quiet`, plano já ativo, add-on inválido) ou o preço calculado.
  */
 export function evaluateCheckout(args: {
   plan: PlanKey;
@@ -103,6 +121,8 @@ export function evaluateCheckout(args: {
   extraChannels?: number;
 }): { ok: true; price: CheckoutPrice; extraChannels: number } | { ok: false; refusal: string } {
   if (args.plan === "empresa") return { ok: false, refusal: FALE_COM_A_GENTE_EMPRESA };
+  const selfRefusal = selfCheckoutRefusalFor(args.org);
+  if (selfRefusal) return { ok: false, refusal: selfRefusal };
   if (args.org.status === "active" || args.org.status === "past_due") return { ok: false, refusal: ALREADY_PAYING };
   const extras = resolveExtraChannels(args.plan, args.extraChannels, args.org.extraChannels);
   if (!extras.ok) return { ok: false, refusal: EXTRA_CHANNELS_INVALID };
