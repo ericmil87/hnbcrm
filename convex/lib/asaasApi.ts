@@ -480,10 +480,14 @@ export async function listSubscriptionPayments(subscriptionId: string): Promise<
   return res.data ?? [];
 }
 
-/** Cobrança de assinatura no mínimo que a sentinela lê (sem valor, link nem dado do pagador). */
+/**
+ * Cobrança de assinatura no mínimo que a sentinela e a auditoria leem (sem link, token nem dado do pagador).
+ * `value` (R$ da cobrança, valor de plano: não é PII) só a auditoria local × Asaas usa.
+ */
 export type AsaasPaymentStatusRow = {
   id: string;
   status?: string;
+  value?: number;
   dueDate?: string;
   paymentDate?: string | null;
   confirmedDate?: string | null;
@@ -491,7 +495,7 @@ export type AsaasPaymentStatusRow = {
 };
 
 /**
- * Uma página das cobranças da assinatura (sentinela de renovação, só leitura). `offset` em múltiplos de
+ * Uma página das cobranças da assinatura (sentinela de renovação e auditoria, só leitura). `offset` em múltiplos de
  * `limit`; `hasMore` diz se há próxima página. Ordem observada no sandbox em 10/12/2026: DECRESCENTE por
  * vencimento (a mais nova primeiro), então as 2 páginas de 20 que a sentinela lê (teto por assinatura)
  * cobrem as cobranças recentes. Não mandamos `order`: o parâmetro não está confirmado neste endpoint
@@ -508,6 +512,7 @@ export async function listSubscriptionPaymentsPage(
     payments: (res.data ?? []).map((p) => ({
       id: p.id,
       status: p.status,
+      value: p.value,
       dueDate: p.dueDate,
       paymentDate: p.paymentDate ?? null,
       confirmedDate: p.confirmedDate ?? null,
