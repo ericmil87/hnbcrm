@@ -21,6 +21,7 @@ import { notificationTargetPath } from "./lib/notificationTargets";
 import { OTHER_PORTFOLIO_CLIENT } from "./lib/schedExceptionOps";
 import * as sched from "./scheduling";
 import * as X from "./schedulingExceptions";
+import * as reminders from "./schedulingReminders";
 import { assertMatchesReturns } from "./lib/assertMatchesValidator.test-helper";
 
 const modules = import.meta.glob("./**/!(*.*.*)*.*s");
@@ -303,5 +304,26 @@ describe("resolveConflict", () => {
     // Quem vê tudo resolve o outro.
     await as(s.admin).mutation(api.schedulingExceptions.resolveConflict, { organizationId: s.organizationId, conflictId: cHidden, action: manual });
     expect((await t.run((ctx) => ctx.db.get(cHidden)))?.status).not.toBe("open");
+  });
+});
+
+describe("lembrete ao cliente (item 9): linha do tempo", () => {
+  test("o restrito só vê o lembrete de agendamento que vê (carteira); quem vê tudo vê os dois", async () => {
+    const s = await seed();
+    const hidden = await insertAppt(s, { hour: 9, resource: s.rOther, client: s.cX });
+    const mine = await insertAppt(s, { hour: 10, resource: s.rOther, client: s.cE });
+    for (const appointmentId of [hidden, mine]) {
+      await t.run((ctx) =>
+        ctx.db.insert("schedReminders", {
+          organizationId: s.organizationId, appointmentId, kind: "day_before", dedupeKey: `a:${appointmentId}:day_before`,
+          startTime: at(9), status: "sent", channel: "WhatsApp", createdAt: Date.now(),
+        })
+      );
+    }
+    const list = (m: M, appointmentId: Id<"schedAppointments">) => as(m).query(api.schedulingReminders.listForAppointment, { organizationId: s.organizationId, appointmentId });
+    expect(await list(s.E, hidden)).toEqual([]);
+    expect(await list(s.E, mine)).toHaveLength(1);
+    expect(await list(s.admin, hidden)).toHaveLength(1);
+    assertMatchesReturns(await list(s.E, mine), reminders.listForAppointment);
   });
 });

@@ -88,8 +88,9 @@ export type ResolvedSchedSettings = {
     /** Liga SÓ com o aceite (`ack`) gravado na tela; desligar depois mantém o aceite. */
     enabled: boolean;
     ack: { by: Id<"teamMembers">; at: number } | undefined;
-    /** Última vez que o lembrete foi ligado/alterado: o que já tinha passado antes disso nunca dispara (sem retroativo). */
-    activeFrom: number | undefined;
+    /** Quando cada tipo passou de desligado a ligado: o momento que já tinha passado antes disso nunca dispara (sem retroativo). Mudar só a hora/horas não carimba. */
+    dayBeforeFrom: number | undefined;
+    hoursBeforeFrom: number | undefined;
     /** Lembrete da véspera (independente do "N horas antes"). */
     dayBefore: boolean;
     dayBeforeAtMin: number;
@@ -157,7 +158,8 @@ export function resolveSchedSettings(
     reminders: {
       enabled: rem?.ack !== undefined && rem.enabled === true,
       ack: rem?.ack,
-      activeFrom: rem?.activeFrom ?? rem?.ack?.at,
+      dayBeforeFrom: rem?.dayBeforeFrom ?? rem?.ack?.at,
+      hoursBeforeFrom: rem?.hoursBeforeFrom ?? rem?.ack?.at,
       dayBefore: rem?.dayBefore ?? true,
       dayBeforeAtMin: clampInt(rem?.dayBeforeAtMin, REMINDER_DAY_BEFORE_AT_LIMITS.min, REMINDER_DAY_BEFORE_AT_LIMITS.max, DEFAULT_REMINDER_DAY_BEFORE_AT_MIN),
       hoursBefore:

@@ -16,8 +16,9 @@
  *  - HORÁRIO DE SILÊNCIO: só se manda entre 08:00 e 21:00 locais (`isActiveHour`). A hora da véspera só aceita 08:00..20:00. Se o
  *    momento do "N horas antes" cai no silêncio (ex.: 07:00 com 4 h antes = 03:00), a ÚLTIMA passada ativa antes dele (a que
  *    termina antes das 21:00, `mode: "shift"`) manda; sem ela (job parado), o item grava `quiet_hours`.
- *  - UM lembrete por horário em 12 h: se o outro tipo já foi enviado nas últimas 12 h, `already_reminded`.
- *  - Ligar/alterar a configuração (`activeFrom`) nunca dispara retroativo: momento anterior à ligação = `before_activation`.
+ *  - Ligar um tipo (`dayBeforeFrom`/`hoursBeforeFrom`, só na transição desligado->ligado) nunca dispara retroativo: momento anterior
+ *    à ligação = `before_activation`. Mudar a hora ou o número de horas não carimba nada.
+ *  - UM lembrete por horário: se o OUTRO tipo já foi enviado, o "horas antes" só sai no DIA do atendimento (texto "hoje").
  */
 import { v } from "convex/values";
 import { formatSlotText } from "./schedAttendantTools";
@@ -43,7 +44,7 @@ export const REMINDER_SKIP_REASONS = [
   /** API oficial do WhatsApp, Instagram e Messenger: o lembrete só sai pelo WhatsApp conectado por QR code nesta rodada. */
   "official_api_not_supported",
   "booked_after_reminder_time",
-  /** Já foi enviado o lembrete do OUTRO tipo (véspera/horas antes) nas últimas 12 h para o mesmo horário. */
+  /** Já foi enviado o lembrete do OUTRO tipo para o mesmo horário (e este não cai no dia do atendimento). */
   "already_reminded",
   /** O momento do lembrete cai fora de 08:00-21:00 e não há passada ativa antes do limite de antecedência. */
   "quiet_hours",
@@ -84,7 +85,7 @@ export const REMINDER_REASON_LABEL: Record<ReminderSkipReason, string> = {
   no_channel_identity: "o contato não tem identificação neste canal",
   official_api_not_supported: "o lembrete só sai pelo WhatsApp conectado por QR code, não pela API oficial, Instagram ou Messenger",
   booked_after_reminder_time: "o horário foi marcado depois do momento do lembrete",
-  already_reminded: "o cliente já recebeu o outro lembrete deste horário nas últimas 12 horas",
+  already_reminded: "o cliente já recebeu o outro lembrete deste horário",
   quiet_hours: "o momento do lembrete cai fora do horário de envio (08:00 às 21:00)",
   before_activation: "o momento do lembrete já tinha passado quando o lembrete foi ligado",
 };
@@ -107,8 +108,8 @@ export const DAY_BEFORE_MIN_LEAD_MS = 3 * HOUR_MS;
 export const HOURS_BEFORE_MIN_LEAD_MS = 15 * MIN_MS;
 /** Teto de lembretes ENVIADOS por org por passada (a cadeia de continuação soma). O resto fica para a passada seguinte. */
 export const REMINDERS_PER_ORG_PER_PASS = 200;
-/** Teto de agendamentos LIDOS por org por passada (inclui os já lembrados): a cadeia termina e o custo é limitado. */
-export const REMINDER_READS_PER_ORG_PER_PASS = 400;
+/** Páginas lidas por faixa por passada (as linhas já lembradas são puladas por índice e NÃO contam nos 200 envios): a cadeia termina. */
+export const REMINDER_MAX_PAGES_PER_SCAN = 20;
 /** Itens lidos por página (mesmo tamanho da passada "sem desfecho"). */
 export const REMINDER_SCAN_PAGE = 100;
 
@@ -122,8 +123,6 @@ export function remindersDisabledByEnv(): boolean {
 export const ACTIVE_HOURS_MIN = { from: 480, to: 1260 } as const;
 /** Hora da véspera configurável só entre 08:00 e 20:00 (a tolerância de 6 h pode passar das 21:00: aí a passada não age). */
 export const DAY_BEFORE_AT_LIMITS = { min: 480, max: 1200 } as const;
-/** Um lembrete do outro tipo enviado há menos que isto (mesmo horário) barra este. */
-export const ALREADY_REMINDED_MS = 12 * HOUR_MS;
 
 export function isActiveHour(ms: number, tz: string): boolean {
   const m = minutesOfDay(ms, tz);
@@ -135,7 +134,7 @@ export type ReminderWindow = { kind: ReminderKind; mode: "normal" | "shift"; fro
 /**
  * Faixa de INÍCIO dos agendamentos que a passada de `now` deve lembrar, por tipo. Fora do horário de silêncio nada (lista
  * vazia). `from <= start <= to`. `shift` (só "horas antes"): a última passada ativa antes do silêncio cobre os horários cujo
- * momento cai entre ela e as 08:00 seguintes.
+ * momento cai entre ela e as 07:00 seguintes (de 07:00 em diante a primeira passada normal da manhã cobre). Faixas do "horas antes" vêm ANTES das da véspera (janela curta, não espera a véspera acabar).
  */
 export function reminderWindows(args: {
   now: number;
@@ -147,20 +146,20 @@ export function reminderWindows(args: {
   const { now, tz } = args;
   const out: ReminderWindow[] = [];
   if (!isActiveHour(now, tz)) return out;
+  const n = args.hoursBefore;
+  if (n !== undefined) {
+    out.push({ kind: "hours_before", mode: "normal", from: Math.max(now + HOURS_BEFORE_MIN_LEAD_MS, now + (n - 2) * HOUR_MS), to: now + n * HOUR_MS });
+    if (!isActiveHour(now + HOUR_MS, tz)) {
+      const nextActive = atLocalMinutes(addLocalDays(localDateOf(now, tz), 1), ACTIVE_HOURS_MIN.from, tz);
+      out.push({ kind: "hours_before", mode: "shift", from: now + n * HOUR_MS + 1, to: nextActive + (n - 1) * HOUR_MS - 1 });
+    }
+  }
   if (args.dayBefore) {
     const mod = minutesOfDay(now, tz);
     if (mod >= args.dayBeforeAtMin && mod < args.dayBeforeAtMin + DAY_BEFORE_CATCHUP_MIN) {
       const tomorrow = dayBounds(addLocalDays(localDateOf(now, tz), 1), tz);
       const from = Math.max(tomorrow.start, now + DAY_BEFORE_MIN_LEAD_MS);
       if (from < tomorrow.end) out.push({ kind: "day_before", mode: "normal", from, to: tomorrow.end });
-    }
-  }
-  const n = args.hoursBefore;
-  if (n !== undefined) {
-    out.push({ kind: "hours_before", mode: "normal", from: Math.max(now + HOURS_BEFORE_MIN_LEAD_MS, now + (n - 2) * HOUR_MS), to: now + n * HOUR_MS });
-    if (!isActiveHour(now + HOUR_MS, tz)) {
-      const nextActive = atLocalMinutes(addLocalDays(localDateOf(now, tz), 1), ACTIVE_HOURS_MIN.from, tz);
-      out.push({ kind: "hours_before", mode: "shift", from: now + n * HOUR_MS + 1, to: nextActive + n * HOUR_MS - 1 });
     }
   }
   return out;

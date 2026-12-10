@@ -20,7 +20,7 @@ import {
   REMINDER_CONTACT_DETAIL_REASONS,
   REMINDER_REASON_LABEL,
   REMINDER_SCAN_PAGE,
-  REMINDER_READS_PER_ORG_PER_PASS,
+  REMINDER_MAX_PAGES_PER_SCAN,
   REMINDERS_PER_ORG_PER_PASS,
   reminderDedupeKey,
   type ReminderKind,
@@ -30,7 +30,7 @@ import {
   remindersDisabledByEnv,
 } from "./lib/schedReminder";
 import { REMINDER_STATUSES, sendReminderCore } from "./lib/schedReminderOps";
-import { canSeeAppointment, isSchedulingOn, personResourceIdsOf, resolveAgendaReader } from "./lib/schedRead";
+import { appointmentVisibility, isSchedulingOn, personResourceIdsOf, resolveAgendaReader, withMemberScope } from "./lib/schedRead";
 import { resolveSchedSettings } from "./lib/schedSettingsDefaults";
 import { addLocalDays, assertValidTimezone, atLocalMinutes, localDateOf } from "./lib/schedTime";
 
@@ -40,8 +40,8 @@ const runValidator = v.object({
   cursor: v.union(v.string(), v.null()),
   /** Lembretes tratados (enviados ou registrados como não enviados) até aqui na cadeia. */
   handled: v.number(),
-  /** Agendamentos LIDOS até aqui (inclui os já lembrados): o teto de leitura faz a cadeia terminar. */
-  read: v.number(),
+  /** Páginas já lidas NESTA faixa (zera ao trocar de faixa): o teto de páginas faz a cadeia terminar. */
+  pages: v.number(),
 });
 
 /** Tick mais velho que isto (a cadeia atrasou, o scheduler travou) não envia mais: a próxima passada horária refaz. */
@@ -71,8 +71,8 @@ export const internalRemindersOrg = internalMutation({
     }
     const windows = reminderWindows({ now: args.now, tz, dayBefore: rem.dayBefore, dayBeforeAtMin: rem.dayBeforeAtMin, hoursBefore: rem.hoursBefore });
     const scans = windows.flatMap((w) => REMINDER_STATUSES.map((status) => ({ w, status })));
-    const run = args.run ?? { scanIndex: 0, cursor: null, handled: 0, read: 0 };
-    if (run.scanIndex >= scans.length || run.handled >= REMINDERS_PER_ORG_PER_PASS || run.read >= REMINDER_READS_PER_ORG_PER_PASS) return null;
+    const run = args.run ?? { scanIndex: 0, cursor: null, handled: 0, pages: 0 };
+    if (run.scanIndex >= scans.length || run.handled >= REMINDERS_PER_ORG_PER_PASS) return null;
     const { w, status } = scans[run.scanIndex];
 
     const page = await ctx.db
@@ -82,17 +82,15 @@ export const internalRemindersOrg = internalMutation({
       )
       .paginate({ numItems: REMINDER_SCAN_PAGE, cursor: run.cursor });
     let handled = run.handled;
-    let read = run.read;
     const failed: string[] = [];
     const errorTypes = new Set<string>();
     for (const row of page.page) {
       if (handled >= REMINDERS_PER_ORG_PER_PASS) break;
-      read += 1;
       if (row.needsAttention) continue;
       // Barato: quem já tem a linha deste tipo não precisa de subtransação.
       const key = reminderDedupeKey({ appointmentId: row._id, partyKey: row.partyKey, startTime: row.startTime, kind: w.kind });
       const done = await ctx.db.query("schedReminders").withIndex("by_organization_and_dedupe_key", (q) => q.eq("organizationId", args.organizationId).eq("dedupeKey", key)).first();
-      if (done) continue;
+      if (done) continue; // já lembrado: NÃO conta no teto de envios (a passada seguinte alcança os pendentes)
       try {
         const outcome: "sent" | "skipped" | "noop" = await ctx.runMutation(internal.schedulingReminders.internalReminderItem, {
           organizationId: args.organizationId,
@@ -110,10 +108,14 @@ export const internalRemindersOrg = internalMutation({
       // Sem dado pessoal: ids, contagem e o TIPO do erro. O item volta na próxima passada que ainda o cobre.
       console.error(`[sched-reminder-job] org=${args.organizationId} failed=${failed.length}/${page.page.length} errors=${[...errorTypes].join(",")} appointments=${failed.slice(0, 10).join(",")}`);
     }
-    if (handled >= REMINDERS_PER_ORG_PER_PASS || read >= REMINDER_READS_PER_ORG_PER_PASS) return null; // o resto sai na passada seguinte
-    const nextRun = page.isDone ? { scanIndex: run.scanIndex + 1, cursor: null } : { scanIndex: run.scanIndex, cursor: page.continueCursor };
+    if (handled >= REMINDERS_PER_ORG_PER_PASS) return null; // o resto sai na passada seguinte (as já lembradas saem pelo índice)
+    // Faixa esgotada ou no teto de páginas: passa para a próxima (zera as páginas); senão continua do cursor.
+    const nextRun =
+      page.isDone || run.pages + 1 >= REMINDER_MAX_PAGES_PER_SCAN
+        ? { scanIndex: run.scanIndex + 1, cursor: null, pages: 0 }
+        : { scanIndex: run.scanIndex, cursor: page.continueCursor, pages: run.pages + 1 };
     if (nextRun.scanIndex < scans.length) {
-      await ctx.scheduler.runAfter(0, internal.schedulingReminders.internalRemindersOrg, { organizationId: args.organizationId, now: args.now, run: { ...nextRun, handled, read } });
+      await ctx.scheduler.runAfter(0, internal.schedulingReminders.internalRemindersOrg, { organizationId: args.organizationId, now: args.now, run: { ...nextRun, handled } });
     }
     return null;
   },
@@ -175,7 +177,9 @@ export const listForAppointment = query({
     if (!reader || !(await isSchedulingOn(ctx, args.organizationId))) return [];
     const a = await ctx.db.get(args.appointmentId);
     if (!a || a.organizationId !== args.organizationId) return [];
-    if (!canSeeAppointment(reader, a, await personResourceIdsOf(ctx, reader.member._id))) return [];
+    // Mesma regra das telas (inclui a carteira por responsável): o restrito não vê lembrete de agendamento que não vê.
+    const scoped = await withMemberScope(ctx, reader);
+    if (!(await appointmentVisibility(ctx, scoped, await personResourceIdsOf(ctx, reader.member._id))(a))) return [];
     const own = await ctx.db.query("schedReminders").withIndex("by_appointment", (q) => q.eq("appointmentId", args.appointmentId)).order("desc").take(5);
     // Acompanhante enxerga o lembrete do grupo (a linha fica no titular): busca pela chave do grupo, no mesmo horário.
     const groupKey = a.partyKey;
@@ -197,7 +201,7 @@ export const listForAppointment = query({
           kind: r.kind as ReminderKind,
           status: r.status,
           ...(reason
-            ? !reader.seesAll && REMINDER_CONTACT_DETAIL_REASONS.has(reason)
+            ? !scoped.seesAll && REMINDER_CONTACT_DETAIL_REASONS.has(reason)
               ? { reasonLabel: "não foi possível lembrar o cliente" }
               : { reason, reasonLabel: REMINDER_REASON_LABEL[reason] }
             : {}),

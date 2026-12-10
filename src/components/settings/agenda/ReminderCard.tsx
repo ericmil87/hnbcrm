@@ -93,7 +93,7 @@ export function ReminderCard({ organizationId, now, canManage, value }: Reminder
             onValueChange={(val) => void save({ hoursBefore: val === "" ? null : Number(val) }, "Alterações salvas")}
             options={HOUR_OPTIONS}
             disabled={disabled}
-            hint="De 2 a 12 horas. Se a véspera já foi enviada há menos de 12 horas, este não repete. Fora de 08:00-21:00 sai na última passada antes das 21:00 da véspera."
+            hint="De 2 a 12 horas. Se a véspera já foi enviada, este só sai no dia do atendimento. Fora de 08:00-21:00 sai na última passada antes das 21:00 da véspera."
           />
         </div>
 

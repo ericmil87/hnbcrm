@@ -1044,10 +1044,17 @@ export async function updateSchedSettingsCore(
     reminders = { ...(reminders ?? {}), ack: { by: member._id, at: now } };
     reminderAck = "granted";
   }
-  // Nada retroativo: qualquer mudança na configuração do lembrete carimba `activeFrom` (o que já passou não dispara).
+  // Nada retroativo: só a TRANSIÇÃO desligado->ligado de cada tipo carimba (inclusive quando o recurso todo liga). Mudar a
+  // hora da véspera ou o número de horas não carimba nada (a idempotência por chave já impede repetir).
   if (patch.reminders !== undefined && reminders) {
-    const sans = (g: Group | undefined) => JSON.stringify(Object.entries(g ?? {}).filter(([k]) => k !== "activeFrom").sort(([a], [b]) => a.localeCompare(b)));
-    if (sans(reminders) !== sans(doc?.reminders as Group | undefined)) reminders = { ...reminders, activeFrom: now };
+    const eff = (g: Group | undefined) => {
+      const on = g?.ack !== undefined && g?.enabled === true;
+      return { day: on && g?.dayBefore !== false, hours: on && typeof g?.hoursBefore === "number" };
+    };
+    const was = eff(doc?.reminders as Group | undefined);
+    const will = eff(reminders);
+    if (!was.day && will.day) reminders = { ...reminders, dayBeforeFrom: now };
+    if (!was.hours && will.hours) reminders = { ...reminders, hoursBeforeFrom: now };
   }
 
   const before: Group = {
