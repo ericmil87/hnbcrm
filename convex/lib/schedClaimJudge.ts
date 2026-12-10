@@ -253,14 +253,18 @@ export function judgeViolation(v: JudgeVerdict, st: ClaimState): ClaimViolation 
   if (v.aguardando) {
     // "Ainda aguardando a equipe" é afirmação FALSA no outro sentido quando o pedido já foi aprovado, recusado, vencido ou cancelado. Só
     // CONTRADIZ o estado conhecido (sem nada no estado, "a equipe confirma em breve" não é o que esta regra confere: `pedido` cobre "registrei").
+    // Rodada de acertos (simulação de 10/12: 8 barradas, 2 de 5 propostas viraram "a troca não foi confirmada"): com PEDIDO DE TROCA pendente
+    // (`changes.proposed`, só com as tools ligadas), "o de terça continua valendo até a equipe aprovar a troca" fala do ORIGINAL marcado e é
+    // verdade: o original e o proposto de uma troca pendente são referente de "aguardando". "Remarcado" continua exigindo troca FEITA (acima).
+    const proposed = st.changes?.proposed ?? [];
     const refs = v.horarios.map((t) => ({
-      pending: known0.some((k) => k.status === "pending" && sameSlot(k, t, today0)),
+      pending: known0.some((k) => k.status === "pending" && sameSlot(k, t, today0)) || proposed.some((p) => sameSlot(p.from, t, today0) || sameSlot(p.to, t, today0)),
       contradicted: known0.some((k) => k.status === "scheduled" && sameSlot(k, t, today0)) || decided.some((k) => sameSlot(k, t, today0)),
     }));
     if (refs.length > 0) {
       // a lista junta os horários marcados e os aguardando ("A está marcado; B ainda aguarda"): basta UM com pedido pendente para a frase ter referente
       if (!refs.some((r) => r.pending) && refs.some((r) => r.contradicted)) return { kind: "stale_pending", evidence };
-    } else if (!known0.some((k) => k.status === "pending") && st.handoff !== true && (known0.length > 0 || decided.length > 0)) {
+    } else if (!known0.some((k) => k.status === "pending") && proposed.length === 0 && st.handoff !== true && (known0.length > 0 || decided.length > 0)) {
       return { kind: "stale_pending", evidence };
     }
   }

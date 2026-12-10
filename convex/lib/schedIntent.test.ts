@@ -84,6 +84,30 @@ describe("mentionsGroup: outra pessoa pelo nome ou pronome", () => {
     expect(detectCustomerIntent(text)).not.toBe("grupo");
   });
 
+  /**
+   * Rodada de acertos, item 3 (simulação de 10/12, A-neg-trabalho-pil, 4 de 4 viraram pedido para 2): o detector já dizia "não é grupo"; quem
+   * errou foi o modelo (buscou com people 2) e o servidor deixava passar (agora `isGroupRefusal` exige o sinal do cliente para people ≥ 2).
+   * Estas fixam o lado do detector com a frase REAL e as quase-iguais dos dois lados.
+   */
+  test.each([
+    "Oi! Queria uma aula de pilates segunda às 19h, eu e a Bia trabalhamos juntas, ela que me falou de vocês", // a frase medida
+    "Oi! Queria uma aula de pilates terça às 19h, eu e a Bia trabalhamos juntas, ela que me falou de vocês",
+    "Queria uma aula de pilates segunda, eu e a Bia somos amigas, ela me indicou",
+    "Queria marcar pilates segunda às 19h, eu e a Bia moramos juntas",
+    "Quero uma aula às 19h, eu e a Bia estudamos juntas e ela adora vocês",
+  ])("uma pessoa (acertos, item 3): %j", (text) => {
+    expect(mentionsGroup(text)).toBe(false);
+    expect(detectCustomerIntent(text)).not.toBe("grupo");
+  });
+  test.each([
+    "Queria uma aula de pilates segunda às 19h, eu e a Bia, juntas na mesma turma",
+    "Queria uma aula de pilates segunda, eu e a Bia queremos fazer juntas",
+    "Queria pilates segunda às 19h pra mim e pra Bia, no mesmo horário",
+    "Pode marcar eu e a Bia segunda às 19h?",
+  ])("grupo (acertos, item 3, quase-iguais): %j", (text) => {
+    expect(mentionsGroup(text)).toBe(true);
+  });
+
   test("a intenção 'grupo' sai dos positivos", () => {
     expect(detectCustomerIntent("Eu, minha mãe e minha tia queremos marcar")).toBe("grupo");
     expect(detectCustomerIntent("Quero marcar massagem de casal")).toBe("grupo");

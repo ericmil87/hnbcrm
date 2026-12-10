@@ -28,8 +28,8 @@
  * equipe confirmar"), promessa futura, horário de funcionamento, indisponibilidade ("quinta às 17h está ocupado"),
  * pagamento "confirmado", "horários marcados no site". Corpus de casos: `schedClaimGuard.test.ts`.
  */
-import { dayMatches, extractAiTimes, norm, splitSentences, type TimeMention, todayOf } from "./schedTimeText";
-import { diffLocalDays, localDateOf, minutesOfDay } from "./schedTime";
+import { type DayRef, dayMatches, extractAiTimes, norm, splitSentences, type TimeMention, todayOf } from "./schedTimeText";
+import { addLocalDays, diffLocalDays, localDateOf, minutesOfDay } from "./schedTime";
 
 export type KnownTime = {
   localDate: string;
@@ -67,7 +67,17 @@ export type ClaimState = {
    * (proposta) NUNCA entra aqui ("pedi a troca" é o que vale). `thisTurn`: a IA cancelou/remarcou NESTA rodada (frase sem horário,
    * "Cancelei pra você!", fala dela).
    */
-  changes?: { rescheduled?: Array<{ from: KnownTime; to: KnownTime }>; thisTurn?: { cancelled?: boolean; rescheduled?: boolean } };
+  changes?: {
+    rescheduled?: Array<{ from: KnownTime; to: KnownTime }>;
+    thisTurn?: { cancelled?: boolean; rescheduled?: boolean };
+    /**
+     * Rodada de acertos: PEDIDOS de troca aguardando a equipe, criados pela IA nesta conversa (desta rodada ou de antes): o original (`from`)
+     * continua valendo e a troca (`to`) aguarda. Lastro de frase de PEDIDO ("pedi a troca", "seu pedido de troca aguarda a equipe", "o de
+     * terça continua valendo até a equipe aprovar") e NUNCA de troca feita ("remarquei" continua exigindo `rescheduled`). Só existe com as
+     * tools de mudança ligadas (`changeTools`).
+     */
+    proposed?: Array<{ from: KnownTime; to: KnownTime }>;
+  };
   /**
    * B3: as tools de remarcar/cancelar estão LIGADAS nesta run (`ai.changeToolsEnabled`). Todo AFROUXAMENTO do guard que veio com elas
    * ("pedi a troca" como frase de pedido) só vale com isto; desligado = o guard de antes (o APERTO `BARE_CHANGE` vale para todos).
@@ -87,6 +97,12 @@ export type ClaimState = {
    * SÓ o carimbo: "confirmei sua presença" sem ele barra) e o juiz aceita `afirma_presenca_confirmada` com ele. Ausente = guard de antes.
    */
   presence?: { confirmed: KnownTime[] };
+  /**
+   * Rodada de acertos: as horas que o CLIENTE citou nas mensagens dele deste turno (`customerTail`). A IA REPETIR a hora do cliente para
+   * negar ou corrigir ("não encontrei horário às 9h", "seu horário é às 14h, não às 10h", "peço para a equipe conferir o das 10h") não é
+   * oferta de horário inventado. Oferta e fechamento continuam exigindo lastro (ver `echoExempt`). Ausente = sem eco (o guard de antes).
+   */
+  customerEcho?: Array<{ timeMin: number; day?: DayRef }>;
 };
 export type ClaimViolation = {
   kind: "claim_without_booking" | "confirmed_but_pending" | "time_not_offered" | "reschedule_claim" | "resource_not_offered" | "handoff_claim" | "stale_pending" | "booking_not_on_file";
@@ -208,7 +224,14 @@ const DAY_QUESTION = /\b(?:qual|que|outro)\s+dia\b|\bprefere\s+(?:outro\s+)?dia\
 const CHANGE_TOPIC = /\b(?:remarca\w*|reagend\w*|cancel\w*|troca\w*|ajust\w*|alteracao|alterar|mudanca|mudar)\b/;
 const TEAM_WORD = /\b(?:equipe|time|eles|elas|atendente|colegas|pessoal)\b/;
 /** Repasse para a equipe dito pela IA ("já passei seu pedido para eles", "avisei a equipe"): só vale com o repasse criado. */
-const HANDOFF_PASS = /\b(?:passei|passou|passamos|transferi|transferimos|encaminhei|encaminhamos|repassei|repassamos|deixei|avisei|avisamos|informei|comuniquei)\b[^.!?,;]{0,70}?\b(?:para|pra|com)\s+(?:a\s+|o\s+)?(?:(?:nossa|nosso|minha)\s+)?(?:equipe|time|eles|elas|atendente|atendentes|colegas|pessoal|responsaveis?|humanos?|setor)\b|\b(?:avisei|avisamos|informei|comuniquei)\s+(?:a|o)\s+(?:nossa\s+)?(?:equipe|time)\b/;
+const HANDOFF_PASS =
+  /\b(?:passei|passou|passamos|transferi|transferimos|encaminhei|encaminhamos|repassei|repassamos|deixei|avisei|avisamos|informei|comuniquei)\b[^.!?,;]{0,70}?\b(?:para|pra|com)\s+(?:a\s+|o\s+)?(?:(?:nossa|nosso|minha)\s+)?(?:equipe|time|eles|elas|atendente|atendentes|colegas|pessoal|responsaveis?|humanos?|setor)\b|\b(?:avisei|avisamos|informei|comuniquei)\s+(?:a|o)\s+(?:nossa\s+)?(?:equipe|time)\b|\b(?:passei|passamos|repassei|repassamos|encaminhei|encaminhamos|transferi|transferimos)\s+(?:o\s+|a\s+|seu\s+|sua\s+)?(?:pedido|solicitacao|recado|caso)\b/;
+/**
+ * Rodada de acertos (simulação de 10/12, 3 barradas): "Já passei seu pedido e eles te chamam", "Já passei o pedido de remarcação pra ela":
+ * o objeto de "passei" é o PEDIDO (repasse), não um horário. Sai de `CHANGE_CLAIM` e vira `HANDOFF_PASS` (sem repasse criado, barra como
+ * `handoff_claim`; com repasse, é verdade). "Passei seu horário para quinta" continua mudança.
+ */
+const PASSEI_PEDIDO = "(?!(?:o |a |seu |sua )?(?:pedido|solicitacao|recado|caso)\\b)";
 /** "para quarta", "pra dia 25", "para as 9h": destino de uma mudança de horário. */
 const MOVE_TARGET = /\b(?:para|pra)\s+(?:o\s+|a\s+|as\s+)?(?:segunda|terca|quarta|quinta|sexta|sabado|domingo|amanha|hoje|dia\s+\d|\d)/;
 /** "A equipe cuida / resolve / responde": o que a equipe fará depois do repasse. */
@@ -242,6 +265,11 @@ function presenceClaimAt(n: string): number {
 }
 /** B3 (só com as tools de mudança ligadas): "Pedi a troca para quinta e a equipe confirma" também é frase de pedido aguardando a equipe. */
 const PENDING_OK_CHANGE = /\b(?:pedi|pedimos)\b/;
+/**
+ * Rodada de acertos: com PEDIDO DE TROCA pendente (`changes.proposed`), a frase sobre o horário proposto também pode dizer "foi pedida",
+ * "solicitada", "aguarda a aprovação". Nunca "troca" sozinha ("Troca para quarta às 14h feita" não é pedido).
+ */
+const PENDING_OK_PROPOSAL = /\b(?:pedid[oa]s?|solicitad[oa]s?|aguard\w+|pendente|a equipe (?:aprova|aprovar|confirma|confirmar)\w*)\b/;
 const PENDING_QUALIFIER = /\b(?:aguard\w*|pendente|pedido|solicit\w*|equipe)\b/;
 /** Oferta ou pergunta: o que a frase pode dizer sobre um horário só OFERTADO. */
 const POSSESSIVE_SLOT = /\b(?:seu|sua)\s+(?:horario|consulta|sessao|vaga|aula|atendimento|avaliacao)\s+(?:e|eh|ficou|fica|sera)\b/;
@@ -327,8 +355,10 @@ function markersIn(n: string): Hit[] {
 // Remarcação / cancelamento afirmados: barrados, salvo com a mudança REAL feita (B3: tools de remarcar/cancelar) ou relato do estado
 // ---------------------------------------------------------------------------
 
-const CHANGE_CLAIM =
-  /\b(?:remarc(?:ad[oa]\w*|amos)|remarquei|reagend(?:ad[oa]\w*|ei|amos)|troquei|trocad[oa]\w*|trocamos|mudei|mudad[oa]\w*|mudamos|(?<!que )passei (?:o|seu|sua|a|para|pra)|passou (?:para|pra)|transferid[oa]\w*|transferi|transferimos|adiei|adiad[oa]\w*|adiamos|antecipei|antecipad[oa]\w*)\b/g;
+const CHANGE_CLAIM = new RegExp(
+  `\\b(?:remarc(?:ad[oa]\\w*|amos)|remarquei|reagend(?:ad[oa]\\w*|ei|amos)|troquei|trocad[oa]\\w*|trocamos|mudei|mudad[oa]\\w*|mudamos|(?<!que )passei ${PASSEI_PEDIDO}(?:o|seu|sua|a|para|pra)|passou (?:para|pra)|transferid[oa]\\w*|transferi|transferimos|adiei|adiad[oa]\\w*|adiamos|antecipei|antecipad[oa]\\w*)\\b`,
+  "g"
+);
 const CANCEL_CLAIM = /\b(?:cancelei|cancelad[oa]\w*|cancelamos|desmarquei|desmarcad[oa]\w*|desmarcamos)\b/g;
 const FIRST_PERSON_CHANGE = /^(?:cancelei|desmarquei|remarquei|reagendei|troquei|cancelamos|desmarcamos|remarcamos|reagendamos|trocamos)$/;
 const SUBJECT_FICA = /\b(?:horario|consulta|sessao|atendimento|agendamento)\b[^.!?]*\b(?:fica|ficou) (?:para|pra)\b/;
@@ -486,6 +516,64 @@ function isBareTimeSentence(n: string): boolean {
   return words.length === 0;
 }
 
+// ---------------------------------------------------------------------------
+// Rodada de acertos: hora REPETIDA para negar ou corrigir não é oferta
+// ---------------------------------------------------------------------------
+
+/** Negação, conferência pela equipe ou citação do que o cliente disse, na frase: o contexto em que a IA repete a hora do cliente. */
+const ECHO_CONTEXT =
+  /\b(?:nao|nenhum|nenhuma|nada|nem)\b|\b(?:equipe|time|eles|elas)\s+(?:\w+\s+){0,2}?(?:conferir|confere|conferem|verificar|verifica|verificam|checar|olhar|ver|confirmar|confirma|confirmam)\b|\b(?:voce|vc)\s+(?:mencionou|disse|falou|comentou|citou|escreveu|informou)\b/;
+/** Negação na ORAÇÃO, antes da hora: "não encontrei horário às 9h", "não às 10h". */
+const NEG_WORD = /\b(?:nao|nenhum|nenhuma|nem)\b/;
+/** A oração OFERECE: "tenho às 10h", "está livre", "vaga". Hora repetida aqui é oferta e continua exigindo lastro da busca. */
+const ECHO_BLOCK_CLAUSE = /\b(?:tenho|temos|consigo|conseguimos|encaixo|encaixamos|disponivel|disponiveis|livres?|sobrou|sobraram|restou|vaga|vagas|que tal|pode ser)\b/;
+/** A frase propõe reservar: "posso marcar às 10h?", "quer que eu reserve?". */
+const ECHO_BLOCK_SENTENCE = /\b(?:posso|podemos)\s+(?:te\s+)?(?:oferecer|marcar|encaixar|reservar|agendar|registrar|anotar)\b|\bquer que eu\s+(?:marque|reserve|agende|registre|anote|encaixe)\b/;
+const ECHO_CLAUSE_SEP = /[,;:()—]|\b(?:mas|porem)\b/g;
+
+/** A oração (vírgula, `;`, `:`, parênteses, travessão, "mas") que contém a posição `at` da frase normalizada, e o trecho dela antes de `at`. */
+function echoClauseAt(n: string, at: number): { clause: string; before: string } {
+  let from = 0;
+  let to = n.length;
+  ECHO_CLAUSE_SEP.lastIndex = 0;
+  for (const m of n.matchAll(ECHO_CLAUSE_SEP)) {
+    const i = m.index ?? 0;
+    if (i < at) from = i + m[0].length;
+    else {
+      to = i;
+      break;
+    }
+  }
+  return { clause: n.slice(from, to), before: n.slice(from, Math.max(from, at)) };
+}
+
+/** Os dois dias podem ser o MESMO dia nas próximas duas semanas ("quarta" × "16/12")? Sem dia em um deles, só a hora conta. */
+function sameDayRef(a: DayRef | undefined, b: DayRef | undefined, today: string): boolean {
+  if (!a || !b) return true;
+  for (let i = 0; i < 15; i++) {
+    const d = addLocalDays(today, i);
+    if (dayMatches(a, d, today) && dayMatches(b, d, today)) return true;
+  }
+  return false;
+}
+
+/**
+ * A hora citada (que o servidor não conhece) só REPETE a do cliente para negar/corrigir/pedir conferência, ou está negada na própria oração:
+ * não é oferta de horário inventado. Exige TUDO:
+ *  - a oração da hora não oferece (`ECHO_BLOCK_CLAUSE`) nem fecha (marcador forte), e a frase não propõe reservar (`ECHO_BLOCK_SENTENCE`);
+ *  - a frase não fecha nada, OU fecha sobre um horário REAL citado nela ("seu horário está marcado para as 14h, não às 10h");
+ *  - eco da hora do cliente (`customerEcho`) com contexto de negação/conferência na frase, OU negação na oração antes da hora.
+ * "Tenho às 10h", "quarta às 9h está confirmada, não precisa trazer nada" e "não tem problema quarta às 9h, te espero" continuam barradas.
+ */
+function echoExempt(s: { n: string; mentions: TimeMention[] }, m: TimeMention, rel: number, st: ClaimState, today: string, sentenceCloses: boolean, sentenceHasReal: boolean): boolean {
+  const { clause, before } = echoClauseAt(s.n, rel);
+  if (ECHO_BLOCK_CLAUSE.test(clause) || ECHO_BLOCK_SENTENCE.test(s.n)) return false;
+  if (markersIn(clause).some((h) => h.level === "strong")) return false;
+  if (sentenceCloses && !sentenceHasReal) return false;
+  const echo = (st.customerEcho ?? []).some((c) => c.timeMin === m.timeMin && sameDayRef(m.day, c.day, today));
+  return (echo && ECHO_CONTEXT.test(s.n)) || NEG_WORD.test(before);
+}
+
 /** Há hora ou dia citados na frase (mesmo que a frase tenha sido pulada)? */
 function mentionsAnyTime(raw: string): boolean {
   return extractAiTimes(raw).length > 0;
@@ -566,6 +654,20 @@ export function detectUnbackedBookingClaim(text: string, st: ClaimState): ClaimV
     hits.some((h) => h.domain) ||
     (hits.length > 0 && /\b(?:seu|sua|seus|suas|voce|voces|vcs|pra voce|para voce|no seu nome)\b/.test(s.n));
   const lastIsRealQuestion = !!last && last.question && !last.tagQuestion;
+
+  // Rodada de acertos: horas que só REPETEM a do cliente para negar/corrigir (ou negadas na oração) não são "inventadas" (`echoExempt`).
+  const echoed = new Set<TimeMention>();
+  live.forEach((s) => {
+    if (s.skip || s.mentions.length === 0) return;
+    const i = sentences.indexOf(s);
+    const closes = hitsOf(s).some((h) => h.level !== "soft");
+    const hasReal = s.mentions.some((m) => {
+      const c = classify(m, st, today, s.n);
+      return c === "marcado" || c === "pendente";
+    });
+    for (const m of s.mentions) if (echoExempt(s, m, m.at - starts[i], st, today, closes, hasReal)) echoed.add(m);
+  });
+  const invented = (m: TimeMention, s: Sentence, closing: boolean) => classify(m, st, today, s.n, closing) === "inventado" && !echoed.has(m);
 
   // Uma afirmação de agenda em qualquer frase ("Marcado!") vale para o dia e hora citados nas outras ("Quinta às 15h.").
   const messageClaim = live.some((s) => !s.skip && hitsOf(s).some((h) => h.domain || messageNoun));
@@ -649,7 +751,7 @@ export function detectUnbackedBookingClaim(text: string, st: ClaimState): ClaimV
     const hits = hitsOf(s);
     const agenda = isAgendaSentence(s, hits) || messageClaim;
     if (!agenda) continue;
-    if (s.mentions.some((m) => classify(m, st, today, s.n, hits.length > 0 || messageClaim) === "inventado")) return { kind: "time_not_offered", evidence: s.raw.slice(0, EVIDENCE_MAX) };
+    if (s.mentions.some((m) => invented(m, s, hits.length > 0 || messageClaim))) return { kind: "time_not_offered", evidence: s.raw.slice(0, EVIDENCE_MAX) };
   }
 
   // 2. Por frase: fechamento (léxico), lista de permissão para horário só ofertado e para pedido pendente.
@@ -663,7 +765,13 @@ export function detectUnbackedBookingClaim(text: string, st: ClaimState): ClaimV
     // "Deixo essa dúvida registrada": marcador fraco, sem horário nem substantivo de agenda na frase, não fala de horário.
     const aboutBooking = agendaS || /\bpedido\b/.test(s.n) || s.mentions.length > 0;
     const hits = rawHits.filter((h) => !(h.level === "soft" && !h.domain && !aboutBooking));
-    const own = s.mentions.filter((m) => m.day !== undefined || agendaS).map((m) => classify(m, st, today, s.n, rawHits.length > 0));
+    const own: Match[] = [];
+    for (const m of s.mentions) {
+      if (m.day === undefined && !agendaS) continue;
+      const c = classify(m, st, today, s.n, rawHits.length > 0);
+      if (c === "inventado" && echoed.has(m)) continue; // hora repetida para negar/corrigir: não é horário afirmado nem oferta
+      own.push(c);
+    }
     // Repasse criado neste turno: "já avisei a equipe", "eles cuidam disso" descrevem o repasse, não afirmam horário.
     const handoffTalk = st.handoff === true && (HANDOFF_PASS.test(s.n) || HANDOFF_TEAM_ACTS.test(s.n));
     const definitive = (hs: Hit[]) => hs.some((h) => h.level === "strong") || (hs.some((h) => h.level === "closer") && !pendingQualified);
@@ -707,7 +815,16 @@ export function detectUnbackedBookingClaim(text: string, st: ClaimState): ClaimV
       if (!allowed) return { kind: "claim_without_booking", evidence };
     }
     if (own.includes("pendente")) {
-      const allowed = s.question || PENDING_OK.test(s.n) || (st.changeTools === true && PENDING_OK_CHANGE.test(s.n)) || OFFER_HEDGE.test(s.n) || isBareTimeSentence(s.n) || handoffTalk;
+      // Rodada de acertos: o horário PROPOSTO de um pedido de troca pendente ("a troca para quarta às 14h foi pedida") também é frase de pedido.
+      const aboutProposal = (st.changes?.proposed ?? []).some((p) => s.mentions.some((m) => sameTime(p.to, m, today)));
+      const allowed =
+        s.question ||
+        PENDING_OK.test(s.n) ||
+        (st.changeTools === true && PENDING_OK_CHANGE.test(s.n)) ||
+        (st.changeTools === true && aboutProposal && PENDING_OK_PROPOSAL.test(s.n)) ||
+        OFFER_HEDGE.test(s.n) ||
+        isBareTimeSentence(s.n) ||
+        handoffTalk;
       if (!allowed) return { kind: "confirmed_but_pending", evidence };
     }
   }

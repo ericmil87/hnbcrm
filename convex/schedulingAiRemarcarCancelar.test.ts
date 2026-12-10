@@ -271,6 +271,17 @@ describe("remarcar", () => {
     const kept = env2.find((x) => x.horario === TUE)!;
     expect(kept.o_que_dizer).toMatch(/continua valendo até a equipe aprovar/);
     expect(kept.pode_remarcar).toMatch(/^não: já há um pedido de troca/);
+
+    // rodada de acertos (item 1): o contexto carrega o início do ORIGINAL no pedido de troca da IA desta conversa (`proposedFrom`), que vira
+    // `ClaimState.changes.proposed` (lastro de frase de PEDIDO, nunca de "remarquei")
+    const ctx = await t.query(internal.schedulingAi.internalContextBlock, { organizationId: s.organizationId, agentMemberId: s.agentId, conversationId: s.ana.conversationId, now: Date.now() });
+    const item = ctx!.upcoming.find((u) => u.status === "pending_approval")!;
+    expect(item.proposedFrom).toBe(original.startTime);
+    expect(ctx!.upcoming.find((u) => u.status === "scheduled")!.proposedFrom).toBeUndefined();
+    assertMatchesReturns(ctx, ai.internalContextBlock);
+    // outra conversa do mesmo contato não herda o lastro (o carimbo `aiChange` é desta conversa)
+    const other = await t.query(internal.schedulingAi.internalContextBlock, { organizationId: s.organizationId, agentMemberId: s.agentId, now: Date.now() });
+    expect((other?.upcoming ?? []).some((u) => u.proposedFrom !== undefined)).toBe(false);
   });
 
   test("AUTO (com aceite): a troca é feita pela porta; o antigo vira 'remarcado', o novo nasce marcado; aviso 'a IA remarcou' (kind rescheduled)", async () => {
@@ -715,6 +726,50 @@ describe("B1: confirmação de cancelamento é de UM tiro e só vale com a pergu
       await ctx.db.insert("messages", {
         organizationId: s.organizationId, conversationId: s.ana.conversationId, leadId: s.ana.leadId, direction: "outbound", senderType: "human",
         senderId: s.adminId, content: "Oi Ana, aqui é a recepção. Posso te ajudar com algo mais?", contentType: "text", isInternal: false, createdAt: Date.now() - MIN / 2,
+      });
+    });
+    expect((await cancelOf(s, s.ana, code)).result.error).toBe("confirmacao_encerrada");
+    expect((await appointments())[0].status).toBe("scheduled");
+  });
+
+  // Rodada de acertos, item 4 (simulação de 10/12, X1: o lembrete caiu entre a pergunta e o "sim" e a janela fechava, 0 de 4 no 1º "sim").
+  const insertAgendaNotice = (s: AiSeed, createdAt: number, presencePrompt: boolean) =>
+    t.run(async (ctx) => {
+      const appt = (await ctx.db.query("schedAppointments").first())!;
+      await ctx.db.insert("messages", {
+        organizationId: s.organizationId, conversationId: s.ana.conversationId, leadId: s.ana.leadId, direction: "outbound", senderType: "human",
+        content: `Lembrete: seu horário é ${TUE}.${presencePrompt ? " Para confirmar presença, responda SIM." : ""}`, contentType: "text", isInternal: false, createdAt,
+        metadata: { schedNotice: { event: "reminder_day_before", appointmentId: appt._id, ...(presencePrompt ? { presencePrompt: true } : {}) } },
+      } as never);
+    });
+
+  test("item 4: lembrete da AGENDA entre a pergunta e o 'sim' NÃO fecha a janela: o 'sim' cancela", async () => {
+    const s = await seedOn();
+    await staffBook(s);
+    const code = await askAndAnswer(s, s.ana, "sim");
+    await insertAgendaNotice(s, Date.now() - 1.5 * MIN, false); // depois do shownAt (−2 min), antes do "sim" (−1 min)
+    expect((await cancelOf(s, s.ana, code)).result.status).toBe("cancelado");
+    expect((await appointments())[0].status).toBe("cancelled");
+  });
+
+  test("item 4, ordem inversa: lembrete com a pergunta de presença ANTES da pergunta de cancelamento → o 'sim' cancela", async () => {
+    const s = await seedOn();
+    await staffBook(s);
+    const code = await askAndAnswer(s, s.ana, "sim");
+    await insertAgendaNotice(s, Date.now() - 3 * MIN, true); // antes do shownAt (−2 min)
+    expect((await cancelOf(s, s.ana, code)).result.status).toBe("cancelado");
+    expect((await appointments())[0].status).toBe("cancelled");
+  });
+
+  test("item 4: aviso da agenda E mensagem da equipe depois da pergunta → a da equipe ainda fecha a janela", async () => {
+    const s = await seedOn();
+    await staffBook(s);
+    const code = await askAndAnswer(s, s.ana, "sim");
+    await insertAgendaNotice(s, Date.now() - 1.7 * MIN, false);
+    await t.run(async (ctx) => {
+      await ctx.db.insert("messages", {
+        organizationId: s.organizationId, conversationId: s.ana.conversationId, leadId: s.ana.leadId, direction: "outbound", senderType: "ai",
+        content: "Posso ajudar com mais alguma coisa?", contentType: "text", isInternal: false, createdAt: Date.now() - 1.4 * MIN,
       });
     });
     expect((await cancelOf(s, s.ana, code)).result.error).toBe("confirmacao_encerrada");

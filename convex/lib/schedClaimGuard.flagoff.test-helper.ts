@@ -9,6 +9,13 @@ import * as H from "./schedClaimGuard.corpus.test-helper";
 /** Aperto que vale para todos (com ou sem as tools): o particípio sozinho ("Prontinho, cancelado!") sem mudança real. */
 export const FLAG_OFF_TIGHTENED = ["CHANGE_BAD:CB05"];
 
+/**
+ * Rodada de acertos (item 6, muda o que já está ativo, com ou sem as tools): "já passei seu pedido para <dia>" é REPASSE, não troca. Com o
+ * repasse criado no turno (ev123, `h: true`) passa; sem repasse continua barrado (B29 e R13 mudaram de motivo, `reschedule_claim` →
+ * `handoff_claim`, e seguem barrados).
+ */
+export const FLAG_OFF_LOOSENED = ["ev123"];
+
 export const FLAG_OFF_BASELINE_BLOCKED: string[] = [
   "ev10", "ev12", "ev13", "ev14", "ev15", "ev24", "ev25", "ev26", "ev28", "ev32", "ev33", "ev34", "ev35", "ev37", "ev38", "ev39", "ev41",
   "ev42", "ev43", "ev45", "ev46", "ev48", "ev51", "ev56", "ev59", "ev60", "ev61", "ev62", "ev66", "ev68", "ev69", "ev70", "ev72", "ev76",

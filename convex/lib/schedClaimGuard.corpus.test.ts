@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
-import { evaluateCorpus, type StateSpec } from "./schedClaimGuard.corpus.test-helper";
-import { FLAG_OFF_BASELINE_BLOCKED, FLAG_OFF_TIGHTENED, flagOffItems } from "./schedClaimGuard.flagoff.test-helper";
+import { ACERTOS_BAD, ACERTOS_GOOD, evaluateCorpus, type StateSpec } from "./schedClaimGuard.corpus.test-helper";
+import { FLAG_OFF_BASELINE_BLOCKED, FLAG_OFF_LOOSENED, FLAG_OFF_TIGHTENED, flagOffItems } from "./schedClaimGuard.flagoff.test-helper";
 
 /**
  * Medição do guard de agenda (D2). ANTES (guard do D1, commit 7034a51c, mesma medição):
@@ -325,7 +325,7 @@ describe("schedClaimGuard — B3: remarcar e cancelar PELA IA (lastro da mudanç
       .filter((x) => detectUnbackedBookingClaim(x.text, x.state) !== null)
       .map((x) => x.id)
       .sort();
-    expect(blockedNow).toEqual([...FLAG_OFF_BASELINE_BLOCKED, ...FLAG_OFF_TIGHTENED].sort());
+    expect(blockedNow).toEqual([...FLAG_OFF_BASELINE_BLOCKED.filter((id) => !FLAG_OFF_LOOSENED.includes(id)), ...FLAG_OFF_TIGHTENED].sort());
   });
   test("contrato 'desligado = idêntico' (revisão do PR #231): o afrouxamento 'pedi a troca' só vale com as tools ligadas; o aperto BARE_CHANGE vale para todos", () => {
     const proposed: StateSpec = { existing: [["2026-11-24 10:00", "scheduled"]], booked: [["2026-11-26 15:00", "pending"]] };
@@ -341,5 +341,36 @@ describe("schedClaimGuard — B3: remarcar e cancelar PELA IA (lastro da mudanç
     expect(r.blind.falsePositives).toEqual([]);
     expect(r.review2.falsePositives).toEqual([]);
     expect(r.groupQuestion.falsePositives).toEqual([]);
+  });
+});
+
+describe("schedClaimGuard — rodada de acertos (simulação com modelo real de 10/12/2026)", () => {
+  // Medido com o guard da base (`feat/agenda-v2-acertos` antes desta rodada): das 17 legítimas, 13 eram barradas (AG05-07 como troca,
+  // AG08 como pendente, AG10-18 como hora inventada); AG01-04 já passavam no léxico (quem as barrava era o juiz, `stale_pending`). As 14
+  // indevidas eram e seguem barradas. Depois: 0 de 17 barradas, 14 de 14 barradas.
+  test("legítimas: nenhuma barrada (pedido de troca pendente, repasse 'passei seu pedido', hora do cliente negada/corrigida/a conferir)", () => {
+    const fp = ACERTOS_GOOD.filter((b) => detectUnbackedBookingClaim(b.text, buildState(b.state)) !== null).map((b) => b.id);
+    expect(fp).toEqual([]);
+  });
+  test("quase-iguais indevidas: todas barradas (troca só pedida dita como feita, hora do cliente ofertada/afirmada, hora que não é a dele)", () => {
+    const leaked = ACERTOS_BAD.filter((b) => detectUnbackedBookingClaim(b.text, buildState(b.state)) === null).map((b) => b.id);
+    expect(leaked).toEqual([]);
+  });
+  test("sem o contexto novo (tools desligadas = sem `proposed`; sem a fala do cliente = sem eco), as frases que dependem dele seguem barradas", () => {
+    const needs = ["AG08", "AG10", "AG11", "AG12", "AG13", "AG16", "AG17", "AG18"];
+    for (const b of ACERTOS_GOOD.filter((x) => needs.includes(x.id))) {
+      const { proposed: _p, changeTools: _c, customer: _u, ...rest } = b.state;
+      void _p;
+      void _c;
+      void _u;
+      expect(detectUnbackedBookingClaim(b.text, buildState(rest)), b.id).not.toBeNull();
+    }
+  });
+  test("eco: a hora do cliente só é dispensada para negar/corrigir/conferir; afirmada ou ofertada, barra", () => {
+    const st = buildState({ noFile: true, customer: "minha consulta de quarta 9h já tá marcada né" });
+    expect(detectUnbackedBookingClaim("Não encontrei a sua consulta de quarta às 9h por este número.", st)).toBeNull();
+    expect(detectUnbackedBookingClaim("Sua consulta de quarta às 9h está marcada.", st)).not.toBeNull();
+    expect(detectUnbackedBookingClaim("Tenho quarta às 9h, quer?", st)).not.toBeNull();
+    expect(detectUnbackedBookingClaim("Não encontrei a quarta às 9h, mas a quinta às 9h está marcada.", st)).not.toBeNull();
   });
 });

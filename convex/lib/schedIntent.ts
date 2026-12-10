@@ -400,6 +400,28 @@ const PRESENCE_YES = new Set([
   "pode confirmar",
   "pode confirmar sim",
   "sim pode confirmar",
+  // Rodada de acertos, item 5: afirmações INEQUÍVOCAS de que vem, ditas de outro jeito. "👍" segue FORA: no WhatsApp é o "ok/recebi"
+  // genérico (lido como ciência do lembrete, não compromisso de vir) e foi excluído de propósito no #251; "claro" e "vou" sozinhos também.
+  "estarei ai",
+  "estarei presente",
+  "sim estarei",
+  "estarei sim",
+  "sim estarei presente",
+  "vou estar la",
+  "vou estar ai",
+  "vou estar la sim",
+  "sim vou estar la",
+  "pode contar comigo",
+  "sim pode contar comigo",
+  "confirmadissimo",
+  "confirmadissima",
+  "sim confirmado",
+  "sim confirmada",
+  "confirmado sim",
+  "confirmada sim",
+  "claro que sim",
+  "sim claro",
+  "claro que vou",
 ]);
 /** Cortesia que pode vir DEPOIS da afirmação (nunca sozinha). Mais longas primeiro. */
 const PRESENCE_COURTESY = ["ate amanha", "ate mais", "ate la", "ta bom", "por favor", "obrigado", "obrigada", "brigado", "brigada", "valeu", "ok", "ta"];

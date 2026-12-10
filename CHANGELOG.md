@@ -4,6 +4,15 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 
 ## [Unreleased]
 
+### Agenda: IA mais assertiva, sem afirmar o que não aconteceu
+
+- **Pedido de troca dito como é.** Com a IA remarcando ligada, "seu horário de terça continua valendo até a equipe aprovar a troca" não é mais barrado. Quando a resposta da IA cai, o texto padrão diz a verdade: "Seu pedido de troca para … está registrado; seu horário atual de … continua valendo até a equipe confirmar." "Remarquei" continua exigindo a troca feita.
+- **A IA pode repetir a hora que o cliente disse para negar ou corrigir.** "Sobre a quarta às 9h: não encontrei nenhum horário por este número" e "Aqui está marcado às 14h, não às 10h" passam. Afirmar ou oferecer essa hora continua barrado. Se a resposta cair mesmo assim, o cliente recebe "não encontrei horário por este número" ou o horário real que está no sistema, em vez do texto genérico.
+- **Citar uma colega não vira pedido para duas.** "Eu e a Bia trabalhamos juntas, ela que me falou de vocês" não registra mais um pedido para 2 pessoas. A busca para mais de uma pessoa agora exige que o cliente tenha pedido isso.
+- **"Já passei seu pedido" é repasse, não remarcação.** Com o repasse criado, a frase passa; sem ele, continua barrada.
+- **O lembrete não atrapalha o cancelamento.** Se o lembrete chega entre a pergunta de cancelamento e o "sim" do cliente, o "sim" cancela. Mensagem da IA ou da equipe nesse meio continua encerrando a pergunta.
+- **Mais jeitos de confirmar presença.** "Estarei aí", "pode contar comigo", "claro que sim", "confirmadíssimo" e parecidos confirmam. "👍", "acho que sim", "vou tentar" e "sim, mas…" continuam fora. Para resposta vaga, a IA pergunta de volta em vez de passar para a equipe.
+
 ### Suporte dentro do app
 
 - **Abrir chamado pelo Ajuda.** O Ajuda ganha "Abrir chamado" e "Meus chamados". Dá para escolher a categoria, marcar "Isso está me impedindo de trabalhar" e anexar até 5 arquivos (imagem, PDF ou texto, 10 MB cada). O chamado leva junto a tela de onde foi aberto, a versão do app e o navegador, e nunca o conteúdo das conversas.

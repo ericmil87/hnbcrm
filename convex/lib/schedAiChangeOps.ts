@@ -75,6 +75,7 @@ import { loadConversationState, offersStateOf, pendingCancelOf, saveConversation
 import { notifyAiBooked } from "./schedApprovalNotify";
 import { type AppointmentDoc, bookAppointmentCore, cancelAppointmentCore, isExpiredProposalRow, rescheduleAppointmentCore } from "./schedBookingOps";
 import { cancelConfirmAnswer } from "./schedIntent";
+import { isAgendaNoticeMessage } from "./schedInterpretOps";
 import { OFFER_TTL_MS } from "./schedConstants";
 import { consumeOffer, invalidateOffers, issueOffers, type OfferPick, resolveOffer } from "./schedOffers";
 import { resolveDateRef } from "./schedRelativeDates";
@@ -498,16 +499,24 @@ const ANSWER_ERROR = {
   ),
 } as const;
 
+/*
+ * Mensagem da AGENDA ao cliente (lembrete, aviso de mudança, "Presença confirmada"; `isAgendaNoticeMessage`, porta única em
+ * `schedInterpretOps`): NÃO fecha a pergunta de cancelamento. Ela não pergunta nada, e o lembrete que cai com cancelamento pendente vivo
+ * sai SEM a pergunta de presença (`conversationBusyForPrompt` → `pendingCancelAlive`, a MESMA condição que a confirmação de presença
+ * reconfere ao receber o "sim"), então o "sim" seguinte só pode responder à pergunta de cancelamento.
+ */
+
 /**
  * Janela de UM tiro (revisão do PR #231): as mensagens DEPOIS da pergunta (`shownAt`, o instante do commit dela). Mensagem enviada ao
  * cliente depois dela (IA ou equipe) = a janela fechou; senão, o texto do cliente, junto, para o léxico de sim/não. Até 40 mensagens.
+ * Rodada de acertos (simulação de 10/12, X1: 0 de 4 no primeiro "sim"): a mensagem da AGENDA (`isAgendaNoticeMessage`) não conta como saída.
  */
 async function answerSincePrompt(ctx: MutationCtx, conversationId: Id<"conversations">, shownAt: number): Promise<{ closed: boolean; text: string }> {
   const rows = await ctx.db
     .query("messages")
     .withIndex("by_conversation_and_created", (q) => q.eq("conversationId", conversationId).gt("createdAt", shownAt))
     .take(40);
-  if (rows.some((m) => m.direction === "outbound" && !m.isInternal)) return { closed: true, text: "" };
+  if (rows.some((m) => m.direction === "outbound" && !m.isInternal && !isAgendaNoticeMessage(m))) return { closed: true, text: "" };
   const text = rows
     .filter((m) => m.direction === "inbound")
     .map((m) => m.transcriptText ?? m.content)

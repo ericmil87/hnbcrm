@@ -366,3 +366,15 @@ O membro restrito pela carteira (`memberScope`) vê um agendamento se o recurso-
 - **Logs:** os ganchos da agenda registram só o tipo do erro (`schedLogGuard.test.ts` varre `lib/sched*.ts`, `scheduling*.ts` e o evento `schedGroupMarkFailed`).
 - **Constante compartilhada:** `UNDO_BOOKING_REASON` mora em `lib/schedConstants.ts` (puro) e é usada pela porta, pela tela (`src/lib/appointmentActions.ts`) e pelos testes.
 - **Pendências conhecidas (fora deste acabamento):** avisar o cliente quando o pedido vence pelo prazo; interruptor global único das mensagens da agenda; `lastMessageAt` subindo com o lembrete; "não entregue" na linha do tempo; retenção das tabelas novas (`schedReminders`, `schedCustomerNotices`).
+
+## IA mais assertiva sem abrir brecha (rodada de acertos, simulação de 10/12)
+
+Medido com modelo real (199 conversas). Cada conserto tem frase real no corpus e quase-iguais do outro lado.
+
+- **Pedido de troca pendente é lastro de frase de PEDIDO (só com `changeToolsEnabled`).** `ClaimState.changes.proposed` (`lib/schedClaimState.ts`) vem da troca pedida nesta rodada e do contexto: `loadContactAgenda` preenche `SchedUpcoming.proposedFrom` na proposta da IA desta conversa (`aiChange.kind === "proposed"` + `conversationId`). O juiz trata original e proposto como referentes de "aguardando" (antes: `stale_pending` em 8 frases verdadeiras); o léxico aceita "pedida/solicitada/a equipe aprova" sobre o proposto. "Remarcado/troquei" continua exigindo `changes.rescheduled`. Texto seguro de situação com `SafeFacts.pendingChanges`.
+- **Eco da hora do cliente (`ClaimState.customerEcho`, `customerTail` do turno).** Uma hora citada que é a do cliente, numa oração de negação/correção/conferência ("não encontrei", "não às 10h", "pedir para a equipe conferir"), não é horário inventado. O eco nunca dispensa uma oração que oferece, propõe marcar, tem marcador forte, ou fecha sem nenhum horário real. Barrado mesmo assim: sem nada no sistema e o cliente falando do próprio horário, o texto é o da premissa falsa; com horário real, a correção ("Seu horário está marcado para …", sem repasse).
+- **`passei/encaminhei seu pedido` é repasse (`HANDOFF_PASS`), não troca (`CHANGE_CLAIM`).** Muda o que está ativo: ev123 (com repasse criado) deixou de ser barrado (`FLAG_OFF_LOOSENED`); B29/R13 seguem barrados como `handoff_claim`.
+- **Grupo exige o sinal do cliente.** `isGroupRefusal` recusa a busca com `people ≥ 2` (`unconfirmed`) quando nenhuma das últimas 8 falas do cliente passa em `mentionsGroup` e, depois da pergunta, a resposta não diz grupo. Mais uma linha no prompt: citar outra pessoa por outro motivo não é pedido para ela.
+- **Janela de cancelamento ignora a mensagem da agenda.** `answerSincePrompt` usa `isAgendaNoticeMessage` (porta única em `schedInterpretOps`). A confirmação de presença tem a mesma condição pelo lado dela: `pendingCancelAlive` tira a pergunta do lembrete e o recebimento a reconfere.
+- **Presença.** A lista branca ganhou afirmações inequívocas. "👍" fica fora, porque é o "ok/recebi" do WhatsApp. Com `presenceConfirm`, uma linha no prompt manda perguntar de volta, sem repasse, para resposta vaga.
+

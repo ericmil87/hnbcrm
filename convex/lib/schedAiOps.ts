@@ -299,7 +299,8 @@ export type SchedRunContext = {
   pendingCancel?: { code: string; label: string; kind: "cancel" | "withdraw" };
   /**
    * Bloco 3: a confirmação de presença por resposta ao lembrete está ligada (`reminders.confirmByReply` efetivo). Só liga a regra de presença
-   * do guard/juiz (lastro = o carimbo `confirmed` em `upcoming`); envelope e prompt não mudam. Ausente = desligado.
+   * do guard/juiz (lastro = o carimbo `confirmed` em `upcoming`) e uma linha do prompt (rodada de acertos: resposta vaga ao lembrete = perguntar
+   * de volta, sem repasse só por isso); o envelope não muda. Ausente = desligado.
    */
   presenceConfirm?: boolean;
 };
@@ -406,7 +407,12 @@ export async function loadContactAgenda(
     // B3: pedido de troca (proposta) ↔ o horário que ele substitui. O original quase sempre está na mesma lista; senão, 1 leitura.
     if (r.rescheduleOfId && r.status === "pending_approval") {
       const orig = activeRows.find((x) => x._id === r.rescheduleOfId) ?? (await ctx.db.get(r.rescheduleOfId));
-      if (orig && orig.organizationId === args.organizationId) item.rescheduleOf = labelOf(orig.startTime);
+      if (orig && orig.organizationId === args.organizationId) {
+        item.rescheduleOf = labelOf(orig.startTime);
+        // Rodada de acertos: pedido de troca da IA NESTA conversa (carimbo da porta) = lastro de "pedi a troca" no guard/juiz. Só com as tools ligadas.
+        const backing = args.changeBacking;
+        if (backing && r.aiChange?.kind === "proposed" && r.aiChange.conversationId === backing.conversationId) item.proposedFrom = orig.startTime;
+      }
     }
     const proposal = activeRows.find((x) => x.rescheduleOfId === r._id && x.status === "pending_approval");
     if (proposal) item.pendingChangeTo = labelOf(proposal.startTime);
@@ -1263,6 +1269,7 @@ export const schedContextValidator = v.union(
         rescheduleOf: v.optional(v.string()),
         pendingChangeTo: v.optional(v.string()),
         rescheduledFrom: v.optional(v.number()),
+        proposedFrom: v.optional(v.number()),
         change: v.optional(v.object({ reschedule: changeVerdictValidator, cancel: changeVerdictValidator })),
       })
     ),
