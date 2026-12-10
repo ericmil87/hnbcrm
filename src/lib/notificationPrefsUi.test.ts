@@ -184,3 +184,13 @@ describe("linhas de cobranca", () => {
     expect(rows.filter((r) => r.locked).map((r) => r.flag)).toEqual(["billingCritical"]);
   });
 });
+
+describe("aviso de resposta do suporte", () => {
+  it("tem linha na matriz, com e-mail de reserva", () => {
+    const row = buildMatrixGroups()
+      .flatMap((g) => g.rows)
+      .find((r) => r.flag === "supportReply");
+    expect(row?.label).toBe("Resposta do suporte");
+    expect(row?.channels).toContain("email");
+  });
+});

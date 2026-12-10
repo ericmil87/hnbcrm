@@ -20,6 +20,7 @@ import type { MutationCtx } from "../_generated/server";
 import type { BillingStatus } from "./plans";
 import { monthKeyUtc } from "./aiSpend";
 import { bucketsTotal } from "./attendanceUsage";
+import { notePlanStatusTransition } from "./platformStats";
 
 /**
  * `checkout` (self-service de assinatura): só escreve campos de PROVEDOR/COBRANÇA em
@@ -299,6 +300,9 @@ export async function applySubscriptionChange(
       });
     }
   }
+
+  // Painel /admin: conta só a transição de status (webhook reprocessado não conta de novo).
+  await notePlanStatusTransition(ctx, before?.status, after?.status, now);
 
   if (args.audit === "none") return { before, after };
 

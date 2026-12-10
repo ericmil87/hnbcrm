@@ -5,6 +5,8 @@ import { uiThemeValidator } from "./lib/uiTheme";
 import { onboardingDraftValidator } from "./lib/onboardingDraft";
 import { onboardingBlockValidator } from "./lib/onboardingBlocks";
 import { contactRelationMetaValidator, contactRelationValidator } from "./lib/contactRelation";
+import { platformTables } from "./schemaPlatform";
+import { supportTables } from "./schemaSupport";
 
 // Shared saved-view filters validator — single source of truth, reused by
 // convex/savedViews.ts arg validators (never duplicate this shape inline).
@@ -947,6 +949,7 @@ const applicationTables = {
     updatedAt: v.number(),
   })
     .index("by_slug", ["slug"])
+    .index("by_billing_status", ["billing.status"]) // painel /admin: lista de orgs por status do plano
     // Agenda v2 (A4): o job horário lê só as orgs com o módulo ligado (campo aninhado; zero orgs = zero leituras).
     .index("by_scheduling_module", ["settings.modules.scheduling"]),
 
@@ -2603,7 +2606,9 @@ const applicationTables = {
       v.literal("appointment_pending_approval"),
       // Agenda v2 (C1) — criação automática pela mensagem do humano / proposta de 1 toque.
       v.literal("appointment_created"),
-      v.literal("appointment_suggestion")
+      v.literal("appointment_suggestion"),
+      // Suporte — o suporte respondeu (ou resolveu) o chamado que o membro abriu. `data.ticketId`.
+      v.literal("support_reply")
     ),
     title: v.string(),
     body: v.optional(v.string()),
@@ -3208,7 +3213,9 @@ const applicationTables = {
       v.literal("member_avatar"),
       v.literal("lead_document"),
       v.literal("import_file"),
-      v.literal("other")
+      v.literal("other"),
+      // Anexo de chamado de suporte (`support.saveAttachment` / `supportAdmin.saveAttachment`).
+      v.literal("support_attachment")
     ),
 
     // Relations (all optional, at most one set)
@@ -3577,6 +3584,8 @@ const applicationTables = {
       v.literal("refunded")
     ),
     paidAt: v.optional(v.number()),
+    // 1º instante em que a fatura foi vista `refunded` (painel /admin: o estorno conta uma vez só).
+    refundedAt: v.optional(v.number()),
     paymentMethod: v.optional(v.union(v.literal("pix"), v.literal("boleto"), v.literal("card"), v.literal("transfer"))),
     providerPaymentId: v.optional(v.string()),
     // Assinatura do provedor que gerou a fatura: cancelar a assinatura cancela as faturas abertas dela.
@@ -3589,7 +3598,8 @@ const applicationTables = {
     updatedAt: v.number(),
   })
     .index("by_organization_and_due_date", ["organizationId", "dueDate"])
-    .index("by_provider_payment_id", ["providerPaymentId"]),
+    .index("by_provider_payment_id", ["providerPaymentId"])
+    .index("by_status", ["status"]), // painel /admin: pagamentos de todas as orgs por status, mais novos primeiro
 
   // Cobrança (Asaas): eventos de webhook recebidos, dedupe por `eventId`. Nasce SEM org (é
   // ingestão da plataforma, como `metaDeletionRequests`): `organizationId` é preenchido ao
@@ -5212,4 +5222,6 @@ const applicationTables = {
 export default defineSchema({
   ...authTables,
   ...applicationTables,
+  ...platformTables,
+  ...supportTables,
 });

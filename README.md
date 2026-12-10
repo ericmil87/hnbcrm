@@ -229,6 +229,7 @@ The backend runs on [Convex Cloud](https://convex.dev) — no infrastructure to 
    |----------|-------|
    | `VITE_CONVEX_URL` | Your Convex deployment URL (e.g. `https://your-app.convex.cloud`) |
    | `VITE_COMMUNITY_URL` | Optional: `https://` invite link of your community group, shown on the landing (unset = hidden) |
+   | `VITE_POSTHOG_KEY` | Optional: PostHog project token (analytics; unset = fully off, no banner). `VITE_POSTHOG_DEV=true` enables it in `vite` dev |
 
 3. Deploy — Vercel auto-detects Vite, uses `npm run build`, outputs from `dist/`
 

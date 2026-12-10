@@ -1,0 +1,181 @@
+// Rollups da plataforma (painel /admin): fotografia diária (medidores) e recontagem de
+// cadastros. Tudo interno; o painel só lê `platformDailyStats` (`platformAdmin.overview`).
+// Decisões e definição do MRR: docs/architecture/platform-admin.md e `lib/platformStats.ts`.
+import { v } from "convex/values";
+import { internalMutation, type MutationCtx } from "./_generated/server";
+import { internal } from "./_generated/api";
+import { cronsDisabled } from "./lib/cronGuard";
+import {
+  applyPlatformStat,
+  DAY_MS,
+  getOrCreateDayDoc,
+  monthlyRecurringCents,
+  previousSpDay,
+  spDayKey,
+  spDayStart,
+  statusBucket,
+} from "./lib/platformStats";
+import { orgsByStatusValidator } from "./schemaPlatform";
+
+/** Teto de cadastros lidos por dia na recontagem (acima disso o dia fica no teto e loga). */
+export const SIGNUP_SCAN_MAX = 5000;
+const ORG_PAGE = 150;
+const USER_PAGE = 2000;
+
+/** Validador das métricas da porta (mesma lista de `PLATFORM_METRICS`, teste de paridade). */
+export const platformMetricValidator = v.union(
+  v.literal("signups"),
+  v.literal("orgsCreated"),
+  v.literal("trialsStarted"),
+  v.literal("subscriptionsActivated"),
+  v.literal("subscriptionsCanceled"),
+  v.literal("paymentsCount"),
+  v.literal("paymentsCents"),
+  v.literal("refundsCents"),
+  v.literal("ticketsOpened"),
+);
+
+/**
+ * Escrita agendada pela porta `bumpPlatformStat` (transação própria: um conflito no doc quente do
+ * dia é repetido aqui, nunca na mutation de cobrança/cadastro que originou o evento).
+ */
+export const internalBump = internalMutation({
+  args: { metric: platformMetricValidator, amount: v.number(), at: v.number() },
+  returns: v.boolean(),
+  handler: async (ctx, args) => await applyPlatformStat(ctx, args.metric, args.amount, args.at),
+});
+
+/** Cadastros (linhas de `users`) criados no dia de SP `day`, pelo índice de criação. */
+export async function countSignupsOfDay(ctx: MutationCtx, day: string): Promise<number> {
+  const start = spDayStart(day);
+  if (start === null) return 0;
+  const rows = await ctx.db
+    .query("users")
+    .withIndex("by_creation_time", (q) => q.gte("_creationTime", start).lt("_creationTime", start + DAY_MS))
+    .take(SIGNUP_SCAN_MAX);
+  if (rows.length === SIGNUP_SCAN_MAX) console.warn(`[platformStats] cadastros do dia ${day} no teto de ${SIGNUP_SCAN_MAX}`);
+  return rows.length;
+}
+
+/** Recalcula e GRAVA `signups` do dia (idempotente: conta e substitui). */
+export async function refreshSignupsOfDay(ctx: MutationCtx, day: string, now: number): Promise<number> {
+  const count = await countSignupsOfDay(ctx, day);
+  const doc = await getOrCreateDayDoc(ctx, day, now);
+  if (doc.signups !== count) await ctx.db.patch(doc._id, { signups: count, updatedAt: now });
+  return count;
+}
+
+/**
+ * Cron (30 min): `signups` de hoje e de ontem (SP) recontados de `users._creationTime`. Não há
+ * gancho seguro na criação do usuário: o cadastro por senha nasce dentro do Convex Auth (o único
+ * gancho, `afterUserCreatedOrUpdated`, foi removido de propósito em `convex/auth.ts`) e o convite
+ * cria a conta em `authHelpers`. Recontar cobre os dois caminhos e nunca conta em dobro.
+ */
+export const internalRefreshTodayCounters = internalMutation({
+  args: {},
+  returns: v.object({ today: v.number(), yesterday: v.number() }),
+  handler: async (ctx) => {
+    if (cronsDisabled()) return { today: 0, yesterday: 0 };
+    const now = Date.now();
+    const day = spDayKey(now);
+    const today = await refreshSignupsOfDay(ctx, day, now);
+    const yesterday = await refreshSignupsOfDay(ctx, previousSpDay(day), now);
+    return { today, yesterday };
+  },
+});
+
+const accValidator = v.object({
+  totalOrgs: v.number(),
+  payingOrgs: v.number(),
+  mrrCents: v.number(),
+  orgsByStatus: orgsByStatusValidator,
+  totalUsers: v.number(),
+});
+type SnapshotAcc = typeof accValidator.type;
+
+const emptyAcc = (): SnapshotAcc => ({
+  totalOrgs: 0,
+  payingOrgs: 0,
+  mrrCents: 0,
+  orgsByStatus: { trial: 0, active: 0, past_due: 0, read_only: 0, canceled: 0, legacy: 0 },
+  totalUsers: 0,
+});
+
+/**
+ * Fotografia do dia (medidores): pagina `organizations` (+ a assinatura de cada uma, por índice)
+ * e depois `users`, em lotes, se reagendando com o cursor; ao fim grava `snapshot` no doc do dia
+ * (o dia é fixado na 1ª página). Cron diário + manual (`npx convex run
+ * platformStats:internalRefreshPlatformSnapshot '{}'`). Sem PII na saída.
+ */
+export const internalRefreshPlatformSnapshot = internalMutation({
+  args: {
+    day: v.optional(v.string()),
+    phase: v.optional(v.union(v.literal("orgs"), v.literal("users"))),
+    cursor: v.optional(v.union(v.string(), v.null())),
+    acc: v.optional(accValidator),
+    fromCron: v.optional(v.boolean()),
+  },
+  returns: v.object({
+    day: v.string(),
+    phase: v.union(v.literal("orgs"), v.literal("users"), v.literal("done")),
+    acc: accValidator,
+  }),
+  handler: async (ctx, args) => {
+    const now = Date.now();
+    const day = args.day && spDayStart(args.day) !== null ? args.day : spDayKey(now);
+    if (args.fromCron && cronsDisabled()) return { day, phase: "done" as const, acc: emptyAcc() };
+    const phase = args.phase ?? "orgs";
+    const acc: SnapshotAcc = args.acc ?? emptyAcc();
+    const cursor = args.cursor ?? null;
+
+    if (phase === "orgs") {
+      const page = await ctx.db.query("organizations").paginate({ cursor, numItems: ORG_PAGE });
+      for (const org of page.page) {
+        acc.totalOrgs++;
+        acc.orgsByStatus[statusBucket(org)]++;
+        if (!org.billing || (org.billing.status !== "active" && org.billing.status !== "past_due")) continue;
+        const sub = await ctx.db
+          .query("orgSubscriptions")
+          .withIndex("by_organization", (q) => q.eq("organizationId", org._id))
+          .first();
+        const mrr = monthlyRecurringCents(org, sub, now);
+        if (mrr > 0) {
+          acc.payingOrgs++;
+          acc.mrrCents += mrr;
+        }
+      }
+      const next = page.isDone
+        ? { day, phase: "users" as const, cursor: null, acc }
+        : { day, phase: "orgs" as const, cursor: page.continueCursor, acc };
+      await ctx.scheduler.runAfter(0, internal.platformStats.internalRefreshPlatformSnapshot, next);
+      return { day, phase: next.phase, acc };
+    }
+
+    const page = await ctx.db.query("users").paginate({ cursor, numItems: USER_PAGE });
+    acc.totalUsers += page.page.length;
+    if (!page.isDone) {
+      await ctx.scheduler.runAfter(0, internal.platformStats.internalRefreshPlatformSnapshot, {
+        day,
+        phase: "users",
+        cursor: page.continueCursor,
+        acc,
+      });
+      return { day, phase: "users" as const, acc };
+    }
+
+    const doc = await getOrCreateDayDoc(ctx, day, now);
+    await ctx.db.patch(doc._id, {
+      snapshot: {
+        at: now,
+        totalUsers: acc.totalUsers,
+        totalOrgs: acc.totalOrgs,
+        orgsByStatus: acc.orgsByStatus,
+        payingOrgs: acc.payingOrgs,
+        mrrCents: acc.mrrCents,
+      },
+      updatedAt: now,
+    });
+    await refreshSignupsOfDay(ctx, day, now);
+    return { day, phase: "done" as const, acc };
+  },
+});

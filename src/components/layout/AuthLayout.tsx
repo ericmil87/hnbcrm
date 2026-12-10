@@ -35,6 +35,9 @@ import { ErrorBoundary } from "../ErrorBoundary";
 import { SELECTED_ORG_KEY } from "@/lib/selectedOrg";
 import { PwaUpdateManager } from "../pwa/PwaUpdateManager";
 import { ChangePasswordScreen } from "../team/ChangePasswordScreen";
+import { AnalyticsIdentity } from "../analytics/AnalyticsIdentity";
+import { PresenceHeartbeat } from "./PresenceHeartbeat";
+import { resetAnalytics } from "@/lib/analytics";
 import {
   CreateOrganizationForm,
   OrgSwitcherModal,
@@ -341,6 +344,8 @@ function AuthLayoutContent() {
     clearStoredTheme();
     clearStoredCopilotThreads();
     clearStoredDrafts();
+    // Analytics: esquece a pessoa identificada neste aparelho.
+    resetAnalytics();
     // Toasts da sessão (ex.: "você foi adicionado…", com botão de trocar de
     // org) não podem sobrar para o próximo usuário deste navegador.
     toast.dismiss();
@@ -466,6 +471,10 @@ function AuthLayoutContent() {
   return (
     <>
       <ScrollRestoration />
+      {/* Analytics: identifica só com consentimento (ver components/analytics/AnalyticsIdentity). */}
+      {userId && <AnalyticsIdentity userId={userId} organizationId={activeOrgId} role={currentMember.role} />}
+      {/* Presença (painel /admin): aba atual + organização, a cada 60 s com a aba visível. */}
+      <PresenceHeartbeat organizationId={activeOrgId} />
       {/* key: trocar de org remonta a área autenticada inteira — nenhum estado
           local (formulário, seleção, painel aberto) atravessa de uma org para outra */}
       <AppShell
@@ -615,9 +624,11 @@ function WelcomeScreen({
 /** Everything under /app (login redirect, org gate, password change, wizard, shell): one update manager covers all states. */
 export function AuthLayout() {
   return (
-    <>
+    // Analytics: `ph-no-capture` blocks /app in any session recording (defense in depth; the façade
+    // already never records /app). `contents` keeps the wrapper out of the layout.
+    <div className="ph-no-capture contents">
       <PwaUpdateManager />
       <AuthLayoutContent />
-    </>
+    </div>
   );
 }

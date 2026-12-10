@@ -361,6 +361,15 @@ const golden: Array<[CopyInput, { title: string; body?: string }]> = [
       body: "Um recurso saiu da agenda. Nada foi cancelado nem avisado ao cliente: escolha outro recurso ou horário na fila de pendências da Agenda.",
     },
   ],
+  [
+    { type: "support_reply", ticketNumber: 12, subject: "Não consigo conectar", kind: "reply" },
+    { title: "O suporte respondeu o chamado #12", body: "Não consigo conectar" },
+  ],
+  [
+    { type: "support_reply", ticketNumber: 12, subject: "Não consigo conectar", kind: "reply", count: 3 },
+    { title: "O suporte respondeu o chamado #12 (3 mensagens)", body: "Não consigo conectar" },
+  ],
+  [{ type: "support_reply", ticketNumber: 7, kind: "resolved" }, { title: "Chamado #7 marcado como resolvido" }],
 ];
 
 describe("notificationCopy — golden por tipo (PT-BR)", () => {

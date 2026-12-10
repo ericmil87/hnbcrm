@@ -58,6 +58,8 @@ const SAMPLES: Record<string, TemplateResult> = {
   welcomeNoName: buildWelcomeTemplate({ memberName: "", orgName: "Clínica Aurora", appUrl: URL_BASE }),
   addedToOrg: buildAddedToOrgTemplate({ memberName: "Ana", orgName: "Clínica Aurora", invitedByName: "Carlos", appUrl: URL_BASE }),
   addedToOrgTemp: buildAddedToOrgTemplate({ memberName: "Ana", orgName: "Clínica Aurora", pendingPasswordChange: true, appUrl: URL_BASE }),
+  supportReply: buildTemplate("supportReply", { ticketNumber: 12, ticketId: "abc123", subject: "Não consigo conectar o número", orgName: "Clínica Aurora", kind: "reply", appUrl: URL_BASE }),
+  supportResolved: buildTemplate("supportReply", { ticketNumber: 12, ticketId: "abc123", subject: "Não consigo conectar o número", kind: "resolved", appUrl: URL_BASE }),
 };
 
 /** Texto que a pessoa lê: sem `<style>`, sem `href`/`src` (URLs), sem tags, entidades básicas decodificadas. */

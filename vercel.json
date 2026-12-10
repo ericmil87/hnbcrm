@@ -7,7 +7,10 @@
     { "source": "/developers", "destination": "/developers/index.html" },
     { "source": "/termos", "destination": "/termos/index.html" },
     { "source": "/privacidade", "destination": "/privacidade/index.html" },
-    { "source": "/((?!assets/|sw\\.js$|manifest\\.webmanifest$|registerSW\\.js$|workbox-.*\\.js$).*)", "destination": "/spa-fallback.html" }
+    { "source": "/ingest/static/:path(.*)", "destination": "https://eu-assets.i.posthog.com/static/:path" },
+    { "source": "/ingest/array/:path(.*)", "destination": "https://eu-assets.i.posthog.com/array/:path" },
+    { "source": "/ingest/:path(.*)", "destination": "https://eu.i.posthog.com/:path" },
+    { "source": "/((?!assets/|ingest/|sw\\.js$|manifest\\.webmanifest$|registerSW\\.js$|workbox-.*\\.js$).*)", "destination": "/spa-fallback.html" }
   ],
   "headers": [
     {
@@ -48,6 +51,10 @@
     },
     {
       "source": "/app/(.*)",
+      "headers": [{ "key": "X-Robots-Tag", "value": "noindex, nofollow" }]
+    },
+    {
+      "source": "/admin(/.*)?",
       "headers": [{ "key": "X-Robots-Tag", "value": "noindex, nofollow" }]
     },
     {

@@ -28,6 +28,7 @@ import type { PlanKey } from "../../../../convex/lib/plans";
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { goToCheckout } from "./goToCheckout";
+import { track } from "@/lib/analytics";
 import { billingPhoneError } from "@/lib/billingPhone";
 import {
   EMPTY_ADDRESS,
@@ -289,6 +290,7 @@ export function PlanCheckout({ organizationId, mode, hasSubscription, planLabel,
     setSubmitting(true);
     try {
       const out = await startCheckout({ organizationId, ...toCheckoutArgs({ ...form, extraChannels }, { cardUi }) });
+      track("checkout_started", { plan: form.plan, cycle: form.cycle, method: out.method === "card" ? "card" : "invoice" });
       const asaasUrl = safeAsaasUrl(out.checkoutUrl);
       if (out.method === "card" && asaasUrl) {
         // Cartão: página segura do Asaas na mesma aba; o link fica no modal se a navegação falhar.

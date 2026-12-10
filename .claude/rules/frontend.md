@@ -92,6 +92,11 @@ paths:
 
 Full reference: `STYLE_GUIDE.md`, `src/CLAUDE.md`, `docs/architecture/frontend.md`
 
+## Analytics (PostHog)
+- Never import `posthog-js` outside `src/lib/analytics/posthogClient.ts` (guard `analyticsGuard.test.ts`); call `track`/`identifyUser`/`resetAnalytics` from `@/lib/analytics`. `main.tsx` only imports `lib/analytics/boot.ts`.
+- Never record `/app` (nor `/comecar`, `/f/*`): replay starts only on `REPLAY_ROUTE_ALLOWLIST` and is stopped on every navigation; do not add URL start triggers or autocapture outside the marketing allowlist (`lib/analytics/routes.ts`).
+- Events are a closed union (`lib/analytics/events.ts`) with code-defined props: never free text, names, e-mails, phones or conversation content. Region/hosts only in `lib/analytics/hosts.ts` (+ the two rewrites in `vercel.json`).
+
 ## PWA, push e avisos
 - O service worker (`src/sw.ts`) não cacheia Convex nem storage e não faz rede; todo `push` termina em `event.waitUntil(showNotification(...))` (iOS revoga a permissão se não mostrar) e todo handler usa `waitUntil` (`lib/push/pushSw.test.ts`).
 - Atualização do app só em momento seguro (`isSafeMomentToReload`): texto digitado ou rascunho registrado em `lib/pwa/composerDirty.ts` bloqueia; composer persiste o rascunho (`useComposerDraft`, nota interna nunca). `MIN_CLIENT_BUILD` só aponta para versão já publicada.

@@ -18,7 +18,7 @@
  */
 import type { MutationCtx } from "../_generated/server";
 import { sendTransactionalEmail } from "../email";
-import { escapeHtml } from "../emailTemplates";
+import { escapeHtml, safeUrl } from "../emailTemplates";
 
 export const DEFAULT_PLATFORM_ALERT_THROTTLE_MS = 6 * 3_600_000;
 
@@ -40,6 +40,10 @@ export type PlatformAlertInput = {
   throttleMs?: number;
   /** Condição observada (platformCondition): desde quando o problema está ativo. */
   activeSince?: number;
+  /** Link de ação (ex. o chamado no painel `/admin/suporte/<id>`), montado com `appUrl()`. */
+  link?: { href: string; label: string };
+  /** Rótulo das ocorrências suprimidas ("nova(s) mensagem(ns)"); padrão "vez(es)" do mesmo problema. */
+  repeatLabel?: string;
 };
 
 /** "há 2 h" / "há 35 min" (para o lembrete de uma condição ativa). */
@@ -67,7 +71,8 @@ export function buildPlatformAlertEmail(
 ): { subject: string; html: string } {
   const e = escapeHtml;
   const tag = input.severity === "critical" ? "[HNBCRM][CRÍTICO]" : "[HNBCRM]";
-  const hours = Math.max(1, Math.round(extra.throttleMs / 3_600_000));
+  // Janela curta (suporte, minutos) não vira "1 h" no rodapé.
+  const windowLabel = extra.throttleMs >= 3_600_000 ? `${Math.max(1, Math.round(extra.throttleMs / 3_600_000))} h` : formatElapsed(extra.throttleMs);
   const now = extra.now ?? Date.now();
   // Condição: o lembrete diz há quanto tempo o problema dura (o contador de
   // suprimidos ali contaria observações do cron, não ocorrências).
@@ -77,7 +82,9 @@ export function buildPlatformAlertEmail(
         ? `<p>Problema ativo há ${e(formatElapsed(now - input.activeSince))}. Você recebe um aviso de "resolvido" quando ele sumir.</p>`
         : `<p>Você recebe um aviso de "resolvido" quando o problema sumir.</p>`
       : extra.suppressed > 0
-        ? `<p>O mesmo problema aconteceu mais ${extra.suppressed} vez(es) desde o último aviso.</p>`
+        ? input.repeatLabel
+          ? `<p>Mais ${extra.suppressed} ${e(input.repeatLabel)} desde o último aviso.</p>`
+          : `<p>O mesmo problema aconteceu mais ${extra.suppressed} vez(es) desde o último aviso.</p>`
         : "";
   return {
     subject: `${tag} ${input.title}`.slice(0, 160),
@@ -85,9 +92,10 @@ export function buildPlatformAlertEmail(
       `<p><strong>${e(input.detail)}</strong></p>` +
       (input.howToFix ? `<p><strong>Como resolver:</strong> ${e(input.howToFix)}</p>` : "") +
       (input.fallback ? `<p>${e(input.fallback)}</p>` : "") +
+      (input.link ? `<p><a href="${safeUrl(input.link.href)}">${e(input.link.label)}</a></p>` : "") +
       repeat +
       `<p style="color:#666">Deployment: ${e(extra.deployment)}. Tipo: ${e(input.kind)}. ` +
-      `Este aviso se repete no máximo a cada ${hours} h por tipo.</p>`,
+      `Este aviso se repete no máximo a cada ${windowLabel} por tipo.</p>`,
   };
 }
 

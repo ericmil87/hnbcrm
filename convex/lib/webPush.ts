@@ -52,6 +52,8 @@ export const PUSH_TEMPLATES: Partial<Record<NotificationType, PushTemplate>> = {
   appointment_pending_approval: TASKS, // Agenda v2 (D1): a equipe precisa aprovar a proposta da IA
   // Agenda v2 (C1): proposta de 1 toque (Marcar); acionável.
   appointment_suggestion: TASKS,
+  // Suporte: resposta ao chamado (normal, vale 24 h).
+  support_reply: TASKS,
 };
 
 /** Informativos (sino/e-mail/Telegram conforme preferência) e o lead atribuído (tabela do PLANO, seção 4). */

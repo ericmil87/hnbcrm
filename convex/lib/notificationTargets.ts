@@ -37,6 +37,13 @@ export function notificationTargetPath(type: NotificationType | string, d: Notif
     case "appointment_created":
     case "appointment_suggestion":
       return conversation ?? "/app/calendario?pendencias=1";
+    // Suporte: abre o chamado (a tela do chamado lê `ticket`).
+    case "support_reply": {
+      const ticketId = d.data?.ticketId;
+      return typeof ticketId === "string" && /^[a-z0-9]+$/i.test(ticketId)
+        ? `/app/suporte?ticket=${ticketId}`
+        : "/app/suporte";
+    }
     case "ai_followup_needs_human":
       return d.taskId ? `/app/tarefas?task=${d.taskId}` : (conversation ?? "/app/tarefas");
     default:

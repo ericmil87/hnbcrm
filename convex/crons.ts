@@ -70,6 +70,15 @@ crons.daily(
   { dryRun: false }
 );
 
+// Chamados de suporte: apaga anexo salvo e nunca usado em mensagem (> 24 h), lote de 100 por
+// execução (reagenda se houver mais). Blob só pela porta `lib/fileRefs.ts`.
+crons.interval(
+  "support orphan attachments",
+  { hours: 1 },
+  internal.support.internalSweepOrphanAttachments,
+  { dryRun: false }
+);
+
 // Retenção (perf Convex I/O, fase 4a): apaga notificações lidas, fila/runs de
 // IA terminais, parciais abandonados e auditoria `low` além da janela.
 // 07:30 UTC = 04:30 BRT, depois do "expire deferred group media" (06:00 UTC).
@@ -106,6 +115,12 @@ crons.daily(
 // canais caídos) a cada 30 min. Sem a env ou com CRONS_DISABLED, saem sem I/O.
 crons.interval("platform sentinel probes", { minutes: 15 }, internal.platformSentinel.internalProbeTick, {});
 crons.interval("platform sentinel scan", { minutes: 30 }, internal.platformSentinel.internalScanTick, {});
+
+// Painel /admin: cadastros de hoje/ontem recontados de `users._creationTime` (30 min) e a
+// fotografia diária (orgs por status, pagantes, MRR, totais), paginada, às 06:20 UTC (03:20 SP).
+// `cronsDisabled()` dentro dos handlers.
+crons.interval("platform stats signups", { minutes: 30 }, internal.platformStats.internalRefreshTodayCounters, {});
+crons.daily("platform stats snapshot", { hourUTC: 6, minuteUTC: 20 }, internal.platformStats.internalRefreshPlatformSnapshot, { fromCron: true });
 
 // Agenda v2 (A4): pendência "sem desfecho". De hora em hora: marca `outcomePendingSince` nos agendamentos
 // ativos que já acabaram (só pela porta; NUNCA muda status) e, na hora local configurada (8h), avisa a

@@ -1,8 +1,10 @@
-import { useState } from "react";
-import { ExternalLink, GraduationCap, Users } from "lucide-react";
+import { useEffect, useState } from "react";
+import { ExternalLink, GraduationCap, LifeBuoy, MessageSquarePlus, Users } from "lucide-react";
 import { Modal } from "@/components/ui/Modal";
 import { OnboardingTutorialModal } from "@/components/onboarding-chat/tutorial/OnboardingTutorial";
 import { communityUrl } from "@/lib/communityLink";
+import { track } from "@/lib/analytics";
+import { supportEmail, unreadAriaLabel, unreadBadgeText } from "@/lib/supportUi";
 
 const ITEM_CLASS =
   "flex w-full min-h-[44px] items-center gap-3 rounded-lg px-3 py-3 text-left text-sm text-text-secondary transition-colors hover:bg-surface-raised hover:text-text-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500";
@@ -10,20 +12,69 @@ const ITEM_CLASS =
 export interface HelpModalProps {
   open: boolean;
   onClose: () => void;
+  /** Abre o formulário de chamado. Sem ele (e sem `onMyTickets`) o menu não mostra o suporte. */
+  onNewTicket?: () => void;
+  /** Vai para `/app/suporte`. */
+  onMyTickets?: () => void;
+  /** Chamados com resposta do suporte não lida (selo em "Meus chamados"). */
+  unreadTickets?: number;
 }
 
 /**
- * Menu "Ajuda" do app: "Tutorial do atendente" (abre `OnboardingTutorialModal`) e,
+ * Menu "Ajuda" do app: "Abrir chamado" e "Meus chamados" (com selo de não lidos), "Tutorial do atendente" (abre `OnboardingTutorialModal`) e,
  * só com `VITE_COMMUNITY_URL` válida, "Comunidade HNBCRM" (nova aba). O tutorial
  * fica montado aqui para continuar aberto depois que o menu fecha.
  */
-export function HelpModal({ open, onClose }: HelpModalProps) {
+export function HelpModal({ open, onClose, onNewTicket, onMyTickets, unreadTickets = 0 }: HelpModalProps) {
   const [tutorialOpen, setTutorialOpen] = useState(false);
   const community = communityUrl();
+  const fallbackEmail = supportEmail(import.meta.env.VITE_SUPPORT_EMAIL);
+  useEffect(() => {
+    if (open) track("help_opened");
+  }, [open]);
   return (
     <>
       <Modal open={open} onClose={onClose} title="Ajuda">
         <ul className="space-y-1">
+          {onNewTicket && (
+            <li>
+              <button
+                type="button"
+                className={ITEM_CLASS}
+                onClick={() => {
+                  onClose();
+                  onNewTicket();
+                }}
+              >
+                <MessageSquarePlus size={18} className="shrink-0 text-brand-500" aria-hidden="true" />
+                <span className="flex-1">Abrir chamado</span>
+              </button>
+            </li>
+          )}
+          {onMyTickets && (
+            <li>
+              <button
+                type="button"
+                className={ITEM_CLASS}
+                onClick={() => {
+                  onClose();
+                  onMyTickets();
+                }}
+              >
+                <LifeBuoy size={18} className="shrink-0 text-brand-500" aria-hidden="true" />
+                <span className="flex-1">Meus chamados</span>
+                {unreadTickets > 0 && (
+                  <span
+                    role="img"
+                    aria-label={unreadAriaLabel(unreadTickets)}
+                    className="flex h-5 min-w-5 items-center justify-center rounded-full bg-badge-unread px-1 text-micro font-semibold leading-none text-badge-unread-fg tabular-nums"
+                  >
+                    {unreadBadgeText(unreadTickets)}
+                  </span>
+                )}
+              </button>
+            </li>
+          )}
           <li>
             <button
               type="button"
@@ -48,6 +99,14 @@ export function HelpModal({ open, onClose }: HelpModalProps) {
             </li>
           )}
         </ul>
+        {fallbackEmail && (
+          <p className="mt-3 px-3 text-caption text-text-muted">
+            Se o app estiver fora do ar, escreva para{" "}
+            <a href={`mailto:${fallbackEmail}`} className="font-medium text-brand-500 underline underline-offset-2">
+              {fallbackEmail}
+            </a>
+          </p>
+        )}
       </Modal>
       <OnboardingTutorialModal open={tutorialOpen} onClose={() => setTutorialOpen(false)} />
     </>

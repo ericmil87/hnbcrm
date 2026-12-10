@@ -21,6 +21,8 @@ import {
   type SignInCheckNext,
 } from "@/lib/emailEntry";
 import { cn } from "@/lib/utils";
+import { track } from "@/lib/analytics";
+import { storedUtm } from "@/lib/analytics/utm";
 
 type PasswordStep = Exclude<EmailEntryStep, "email">;
 
@@ -366,12 +368,20 @@ export function EmailEntryCard({ onSuccess, compact, intent, initialEmail, autoF
   return (
     <EmailEntryCardView
       key={returnEmail ?? "inicio"}
-      checkEmail={async (email) => (await check({ email })).next}
+      checkEmail={async (email) => {
+        const next = (await check({ email })).next;
+        if (stepForNext(next) === "signup") track("signup_started");
+        return next;
+      }}
       submitPassword={async ({ email, password, flow }) => {
         await signIn("password", { email, password, flow });
       }}
       onForgotPassword={setForgotEmail}
-      onSuccess={onSuccess}
+      onSuccess={(result) => {
+        if (result.flow === "signUp") track("signup_completed", storedUtm());
+        else track("login_completed");
+        onSuccess?.(result);
+      }}
       compact={compact}
       intent={intent}
       initialEmail={returnEmail ?? initialEmail}

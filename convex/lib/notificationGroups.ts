@@ -55,6 +55,7 @@ export const NOTIFICATION_TYPE_GROUP: Record<string, NotificationGroup> = {
   appointment_pending_approval: "atendimento",
   appointment_created: "atendimento", // Agenda v2 (C1)
   appointment_suggestion: "atendimento",
+  support_reply: "sistema", // Suporte (chamados da Ajuda)
 };
 
 /** Grupo do tipo; tipo desconhecido (versão futura) cai em "sistema". */

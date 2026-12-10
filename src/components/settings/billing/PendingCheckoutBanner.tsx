@@ -6,6 +6,7 @@ import { checkoutBannerView, pendingCheckoutState, type SubscriptionInfo } from 
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { PendingCheckoutBannerView } from "./PendingCheckoutBannerView";
+import { track } from "@/lib/analytics";
 
 interface PendingCheckoutBannerProps {
   organizationId: Id<"organizations">;
@@ -35,6 +36,7 @@ export function PendingCheckoutBanner({ organizationId, sub, now, mode, onRetry 
     handled.current = true;
     const kind = parseCheckoutReturn(raw);
     setReturned(kind);
+    if (kind) track("checkout_returned", { outcome: kind });
     setDismissed(false);
     setChecking(kind === "ok");
     const next = new URLSearchParams(params);

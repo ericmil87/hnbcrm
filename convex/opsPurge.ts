@@ -44,6 +44,10 @@ const ORG_TABLES: { table: string; index: string }[] = [
   { table: "taskColumns", index: "by_organization" },
   { table: "taskProjects", index: "by_organization" },
   { table: "taskLabels", index: "by_organization" },
+  // Suporte: mensagens antes do chamado (anexos saem com `files`).
+  { table: "supportPendingAttachments", index: "by_organization_and_created" },
+  { table: "supportTicketMessages", index: "by_organization_and_created" },
+  { table: "supportTickets", index: "by_organization_and_last_message" },
   { table: "notifications", index: "by_organization" },
   { table: "notificationSeen", index: "by_organization" },
   // E1: vínculo aparelho↔membership e contadores do push. A assinatura (por

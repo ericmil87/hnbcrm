@@ -88,6 +88,8 @@ export const PREFERENCE_FLAG: Record<NotificationType, string> = {
   // Agenda v2 (C1)
   appointment_created: "agendaActivity",
   appointment_suggestion: "agendaApproval",
+  // Suporte: resposta (ou resolução) do suporte num chamado aberto pelo membro.
+  support_reply: "supportReply",
 };
 
 /**
@@ -138,6 +140,8 @@ export const ACTIONABLE_TYPES: readonly NotificationType[] = [
   "plan_cancel_scheduled",
   "plan_canceled",
   "plan_refunded",
+  // Suporte: quem abriu o chamado precisa ler a resposta (o sino sempre registra).
+  "support_reply",
 ];
 export const ACTIONABLE_FLAGS: readonly string[] = Array.from(
   new Set(ACTIONABLE_TYPES.map((t) => PREFERENCE_FLAG[t]))

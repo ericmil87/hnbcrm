@@ -95,7 +95,9 @@ export type CopyInput =
   | { type: "appointment_pending_approval"; label?: string }
   // Agenda v2 (C1): `whenLabel` já vem no formato "qui, 27/11 às 10:00" (fuso da org).
   | { type: "appointment_created"; contactName?: string; whenLabel: string; inConflict?: boolean; /** Aprovou um pedido que já existia (não criou). */ approved?: boolean }
-  | { type: "appointment_suggestion"; kind: "confirmou" | "remarcou" | "cancelou" | "aprovar" | "substituir" | "correcao"; contactName?: string; whenLabel?: string; /** Substituir: o horário do pedido antigo. */ fromLabel?: string };
+  | { type: "appointment_suggestion"; kind: "confirmou" | "remarcou" | "cancelou" | "aprovar" | "substituir" | "correcao"; contactName?: string; whenLabel?: string; /** Substituir: o horário do pedido antigo. */ fromLabel?: string }
+  // Suporte: `count` = respostas agrupadas ainda não lidas; `subject` é o assunto que o próprio membro escreveu.
+  | { type: "support_reply"; ticketNumber: number; subject?: string; kind: "reply" | "resolved"; count?: number };
 
 export type CopyOptions = { timeZone?: string | null; now?: number };
 
@@ -605,6 +607,17 @@ export function notificationCopy(input: CopyInput, opts: CopyOptions = {}): Noti
           };
       }
     }
+    case "support_reply": {
+      const ref = `#${Math.max(0, Math.floor(input.ticketNumber))}`;
+      const n = Math.max(1, Math.floor(input.count ?? 1));
+      const title =
+        input.kind === "resolved"
+          ? `Chamado ${ref} marcado como resolvido`
+          : n === 1
+            ? `O suporte respondeu o chamado ${ref}`
+            : `O suporte respondeu o chamado ${ref} (${n} mensagens)`;
+      return { title, body: bodyOf(input.subject) };
+    }
     case "lead_assigned": {
       const lead = contactLabel(input.leadTitle);
       return {
@@ -675,4 +688,5 @@ export const COPY_TYPES = [
   "appointment_pending_approval",
   "appointment_created",
   "appointment_suggestion",
+  "support_reply",
 ] as const satisfies readonly CopyInput["type"][];

@@ -193,7 +193,9 @@ export type NotificationType =
   | "appointment_pending_approval"
   // Agenda v2 (C1)
   | "appointment_created"
-  | "appointment_suggestion";
+  | "appointment_suggestion"
+  // Suporte: o suporte respondeu/resolveu o chamado do membro (`data.ticketId`).
+  | "support_reply";
 
 // Tipo → flag de preferência: `PREFERENCE_FLAG` mora em `lib/notificationPolicy.ts` (pura).
 

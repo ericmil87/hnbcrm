@@ -4,6 +4,7 @@ import { buttonClassName } from "@/components/ui/Button";
 import { PublicThemeButton } from "@/components/landing/PublicThemeButton";
 import { startHref } from "@/lib/onboardingEntry";
 import { cn } from "@/lib/utils";
+import { track } from "@/lib/analytics";
 import { LANDING_ANCHORS, PRIMARY_CTA_LABEL } from "./sections/landingCopy";
 import { HomeLogoLink } from "@/components/landing/HomeLogoLink";
 import { useSessionHint } from "@/hooks/useSessionHint";
@@ -58,15 +59,15 @@ export function LandingHeader() {
         <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-2">
           <PublicThemeButton />
           {signedIn ? (
-            <Link to="/app" className={buttonClassName("primary", "sm")}>
+            <Link to="/app" className={buttonClassName("primary", "sm")} onClick={() => track("cta_clicked", { location: "header", target: "app" })}>
               Abrir o meu CRM
             </Link>
           ) : (
             <>
-              <Link to="/entrar" className={buttonClassName("ghost", "sm")}>
+              <Link to="/entrar" className={buttonClassName("ghost", "sm")} onClick={() => track("cta_clicked", { location: "header", target: "login" })}>
                 Entrar
               </Link>
-              <Link to={startHref()} className={buttonClassName("primary", "sm")}>
+              <Link to={startHref()} className={buttonClassName("primary", "sm")} onClick={() => track("cta_clicked", { location: "header", target: "signup" })}>
                 {PRIMARY_CTA_LABEL}
               </Link>
             </>

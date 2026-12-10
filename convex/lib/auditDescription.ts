@@ -24,6 +24,7 @@ const ENTITY_LABELS: Record<string, { article: string; label: string }> = {
   formSubmission: { article: "a", label: "submissão de formulário" },
   channelConfig: { article: "a", label: "conexão de canal" },
   onboardingSession: { article: "a", label: "sessão de onboarding" },
+  supportTicket: { article: "o", label: "chamado de suporte" },
 };
 
 const ACTION_VERBS: Record<string, string> = {

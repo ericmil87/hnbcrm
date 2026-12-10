@@ -8,8 +8,9 @@ import { LEGAL_ENTITY } from "@/lib/legalEntity";
 import { BrandLogo } from "@/components/ui/BrandLogo";
 import { PublicThemeButton } from "@/components/landing/PublicThemeButton";
 import { HomeLogoLink } from "@/components/landing/HomeLogoLink";
+import { CookiePreferencesLink } from "@/components/analytics/CookiePreferencesLink";
 
-const EFFECTIVE_DATE = "10 de novembro de 2026";
+const EFFECTIVE_DATE = "10 de dezembro de 2026";
 
 function LegalSection({ id, title, children }: { id: string; title: string; children: React.ReactNode }) {
   return (
@@ -304,6 +305,68 @@ export function PrivacyPage() {
               </p>
             </LegalSection>
 
+            {/* RASCUNHO PARA REVISÃO JURÍDICA (12/2026): medição de uso com PostHog. */}
+            <LegalSection id="medicao-de-uso" title="6-B. Medição de uso do site e do aplicativo">
+              <p>
+                Usamos o PostHog, ferramenta de análise de produto, para entender como o site e o aplicativo
+                são usados e melhorar o HNBCRM. O PostHog atua como nosso operador (suboperador, em relação aos
+                dados que tratamos em nome das organizações), com servidores na União Europeia. O tráfego
+                passa primeiro pelo nosso próprio domínio e só então segue para o PostHog.
+              </p>
+              <p>
+                <span className="text-text-primary font-medium">No site</span> (páginas públicas, como a
+                inicial, Preços, Funcionalidades, Manifesto, Desenvolvedores, Termos, esta Política e a página
+                de entrada), medimos as páginas visitadas, os cliques em botões e links e a origem da visita
+                (por exemplo, o nome de uma campanha). Com a sua permissão, também gravamos a navegação nessas
+                páginas (movimentos, rolagem e cliques) para entender dificuldades de uso. Nessas gravações,
+                tudo o que é digitado em campos aparece mascarado, e na página de entrada todo o texto da tela
+                é mascarado.
+              </p>
+              <p>
+                <span className="text-text-primary font-medium">No aplicativo</span> (área logada), não há
+                gravação de navegação nem captura automática de cliques. Registramos apenas eventos definidos
+                por nós, como a abertura de uma seção do menu, a conclusão do cadastro, a criação da
+                organização e o início de uma contratação, com o identificador interno da sua conta, o da
+                organização, o plano, a situação da assinatura, o seu papel e a versão do aplicativo. Nunca
+                enviamos nome, e-mail, telefone ou nome da organização, e as conversas de configuração em
+                "Começar" também não são gravadas.
+              </p>
+              <p>
+                <span className="text-text-primary font-medium">O que nunca entra na medição:</span> o
+                conteúdo de conversas e mensagens, os dados de contatos e leads dos clientes das organizações
+                (nomes, telefones, e-mails) e o que é digitado em formulários. Os endereços das páginas são
+                reduzidos antes do envio: removemos identificadores, parâmetros e qualquer e-mail ou telefone,
+                e nos formulários públicos das organizações (endereços que começam com /f/) e na página de
+                descadastro de e-mails não medimos nada.
+              </p>
+              <p>
+                <span className="text-text-primary font-medium">Cookies e armazenamento local.</span> Antes
+                da sua escolha, e se você recusar, contamos as visitas sem cookies e sem gravar nada no seu
+                navegador: o PostHog calcula, nos servidores dele, um código anônimo a partir de dados técnicos
+                da visita, que muda todos os dias. Guardamos apenas a sua escolha (aceitar ou recusar) no
+                armazenamento local do navegador, sem prazo de expiração, até você mudar de ideia ou limpar
+                os dados do navegador. Se você aceitar, o PostHog passa a usar um cookie e o armazenamento
+                local do navegador para reconhecer o mesmo navegador entre visitas, por até 1 (um) ano a
+                partir da última visita. Se o seu navegador enviar o sinal "Do Not Track" ou "Global Privacy
+                Control", não medimos nada.
+              </p>
+              <p>
+                <span className="text-text-primary font-medium">Base legal e retenção.</span> A medição sem
+                cookies se apoia no legítimo interesse de manter e melhorar o serviço; os cookies, a
+                identificação da conta e a gravação de navegação dependem do seu consentimento. Os eventos
+                ficam guardados pelo prazo de retenção do plano contratado no PostHog, e as gravações de
+                navegação por até 30 (trinta) dias. Como os servidores ficam na União Europeia, há
+                transferência internacional de dados, feita nos termos dos arts. 33 a 36 da LGPD, com
+                garantias contratuais do PostHog.
+              </p>
+              <p>
+                <span className="text-text-primary font-medium">Como recusar ou revogar.</span> Use o link
+                "Preferências de cookies" no rodapé do site ou o botão abaixo, a qualquer momento. Ao recusar,
+                a gravação para na hora e voltamos a contar as visitas sem cookies.
+              </p>
+              <CookiePreferencesLink className="inline-flex min-h-11 items-center rounded-full border border-border px-4 text-sm font-medium text-text-primary hover:bg-surface-raised" />
+            </LegalSection>
+
             <LegalSection id="compartilhamento" title="7. Compartilhamento com terceiros">
               <p>
                 Compartilhamos dados apenas com prestadores de serviço estritamente necessários à operação
@@ -314,7 +377,8 @@ export function PrivacyPage() {
               <p>
                 Os suboperadores são: Convex (infraestrutura de backend), Vercel (hospedagem do front),
                 Resend (e-mails), provedores de modelo de linguagem configurados pela organização, Meta
-                (canais oficiais de mensagem) e Asaas (meio de pagamento). Alguns estão fora do Brasil, e a
+                (canais oficiais de mensagem), Asaas (meio de pagamento) e PostHog (medição de uso, com
+                servidores na União Europeia; ver cláusula 6-B). Alguns estão fora do Brasil, e a
                 transferência internacional de dados segue o art. 33 da LGPD.
               </p>
               <p>

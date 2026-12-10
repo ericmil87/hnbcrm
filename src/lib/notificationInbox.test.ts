@@ -88,6 +88,10 @@ describe("notificationHref", () => {
     expect(notificationHref(n({ type: "lead_assigned", leadId: null, data: { leadId: "L2" } }))).toBe("/app/pipeline?lead=L2");
     expect(notificationHref(n({ type: "lead_assigned", leadId: null }))).toBeNull();
   });
+  it("support_reply abre o chamado pelo id do aviso; sem id, a lista", () => {
+    expect(notificationHref(n({ type: "support_reply", data: { ticketId: "k17abc" } }))).toBe("/app/suporte?ticket=k17abc");
+    expect(notificationHref(n({ type: "support_reply" }))).toBe("/app/suporte");
+  });
   it("rotas existentes continuam", () => {
     expect(notificationHref(n({ type: "handoff_requested", handoffId: "h1" }))).toBe("/app/repasses?handoff=h1");
     expect(notificationHref(n({ type: "new_message", conversationId: "c1" }))).toBe("/app/entrada?conversation=c1");
