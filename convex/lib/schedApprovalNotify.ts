@@ -19,6 +19,7 @@ import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { isMembershipRevoked } from "./auth";
 import { createNotification } from "./notify";
+import { canSeeConversationId, loadMemberScope } from "./memberScopeDb";
 import { notificationCopy } from "./notificationCopy";
 import { hasPermission, type Permissions, resolvePermissions, type Role } from "./permissions";
 import { appointmentLabel } from "./schedBookingEffects";
@@ -80,13 +81,14 @@ export async function notifyProposalsExpired(
   const ownCopy = notificationCopy({ type: "appointment_pending_approval", expiredOwn: true });
   let sent = 0;
   for (const m of recipients) {
-    const isEditor = editors.some((e) => e._id === m._id);
+    // Editor restrito pela carteira também não vê a contagem da org: texto sem número, como o do profissional.
+    const orgWide = editors.some((e) => e._id === m._id) && (await loadMemberScope(ctx, m)).all;
     const id = await createNotification(ctx, {
       organizationId: args.organizationId,
       memberId: m._id,
       type: "appointment_pending_approval",
-      ...(isEditor ? orgCopy : ownCopy),
-      data: { reason: "proposals_expired", ...(isEditor ? { expiredCount: args.count } : {}) },
+      ...(orgWide ? orgCopy : ownCopy),
+      data: { reason: "proposals_expired", ...(orgWide ? { expiredCount: args.count } : {}) },
     });
     if (id) sent++;
   }
@@ -137,14 +139,22 @@ export async function notifyAiBooked(
   const editors = await agendaEditors(ctx, a.organizationId);
   const recipients = [...pros, ...editors.filter((m) => !pros.some((p) => p._id === m._id))].slice(0, MAX_RECIPIENTS);
   const copy = notificationCopy({ type: "appointment_ai_booked", label: partyLabel(a, args.tz, args.partySize) });
+  const org = await ctx.db.get(a.organizationId);
   let sent = 0;
   for (const m of recipients) {
+    // Todo destinatário restrito pela carteira (profissional ou editor) que não vê a conversa: sem o id dela, o corte do sino
+    // (`notificationVisibility`) testaria a conversa e descartaria o aviso de um horário que é dele. Fica o `appointmentId`.
+    let withConversation = !!a.conversationId;
+    if (withConversation) {
+      const scope = await loadMemberScope(ctx, m, org);
+      withConversation = await canSeeConversationId(ctx, scope, a.conversationId as Id<"conversations">);
+    }
     const id = await createNotification(ctx, {
       organizationId: a.organizationId,
       memberId: m._id,
       type: "appointment_ai_booked",
       ...copy,
-      ...(a.conversationId ? { conversationId: a.conversationId as Id<"conversations"> } : {}),
+      ...(withConversation ? { conversationId: a.conversationId as Id<"conversations"> } : {}),
       data: { appointmentId: a._id },
     });
     if (id) sent++;
