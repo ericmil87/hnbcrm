@@ -4,6 +4,12 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 
 ## [Unreleased]
 
+## [0.84.1] - 2026-12-09
+
+### Cobrança
+
+- **A assinatura e as cobranças no Asaas passam a mostrar o plano contratado.** Quem assinou no cartão via página de pagamento do Asaas tinha a assinatura e as cobranças mensais sem descrição. Agora elas mostram o plano, o ciclo e os adicionais (por exemplo, "HNBCRM Essencial mensal + 2 canais extras + Grupos com IA") e se atualizam sozinhas quando o plano, os canais ou o ciclo mudam. Valor e data de cobrança não mudam.
+
 ## [0.84.0] - 2026-12-09
 
 ### Pagamento por cartão com cobrança automática

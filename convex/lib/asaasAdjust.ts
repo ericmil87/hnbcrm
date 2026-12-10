@@ -32,10 +32,15 @@ import {
   type Prorata,
 } from "./prorata";
 import { PLANS, type PlanKey } from "./plans";
+import { subscriptionDescription } from "./subscriptionDescription";
 
 export { RECONCILE_ADJUSTMENT_DELAYS_MS } from "./prorata";
 
 const ASAAS_CYCLE = { monthly: "MONTHLY", yearly: "YEARLY" } as const;
+
+/** Descrição do plano do ajuste: vai no MESMO PUT de valor/ciclo (v0.84.1). */
+const describe = (p: { plan: PlanKey; cycle: "monthly" | "yearly"; groupsAddon: boolean; extraChannels: number }) =>
+  subscriptionDescription({ plan: p.plan, cycle: p.cycle, groupsAddon: p.groupsAddon, extraChannels: p.extraChannels });
 
 export type AdjustmentOutcome =
   /** Plano novo já vale (pagamento confirmado, ou pró-rata abaixo do mínimo sem cobrança). */
@@ -113,6 +118,7 @@ export async function runProrataAdjustment(
       await updateSubscription(args.providerSubscriptionId, {
         value: args.chargeBrl,
         cycle: ASAAS_CYCLE[args.cycle],
+        description: describe(pending),
         updatePendingPayments: true,
       });
     } catch (e) {
@@ -219,6 +225,7 @@ export async function finalizeAdjustment(
     await updateSubscription(state.providerSubscriptionId, {
       value: pending.chargeCents / 100,
       cycle: ASAAS_CYCLE[pending.cycle],
+      description: describe(pending),
       updatePendingPayments: true,
     });
     const done = await ctx.runMutation(internal.billingAdjust.internalCompleteAdjustment, { organizationId: args.organizationId, ref: args.ref });
@@ -256,6 +263,7 @@ export async function finalizeAdjustment(
     await updateSubscription(state.providerSubscriptionId, {
       value: pending.chargeCents / 100,
       cycle: ASAAS_CYCLE[pending.cycle],
+      description: describe(pending),
       updatePendingPayments: true,
     });
     const done = await ctx.runMutation(internal.billingAdjust.internalCompleteAdjustment, {

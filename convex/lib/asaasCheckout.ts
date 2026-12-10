@@ -20,7 +20,8 @@ import { onlyDigits } from "./brDocument";
 import { isOutcomeUnknown, keepCheckoutLock, PAYMENT_BEING_PROCESSED } from "./checkoutLock";
 import { earliestByDueDate, isPaidStatus } from "./billingInvoices";
 import type { CheckoutCycle } from "./checkoutPricing";
-import { PLANS, type PlanKey } from "./plans";
+import { type PlanKey } from "./plans";
+import { subscriptionDescription } from "./subscriptionDescription";
 
 export type CheckoutFlowInput = {
   organizationId: Id<"organizations">;
@@ -143,7 +144,12 @@ export async function runAsaasCheckout(
       value: input.chargeBrl,
       cycle: input.cycle === "yearly" ? "YEARLY" : "MONTHLY",
       nextDueDate: input.nextDueDate,
-      description: `HNBCRM · plano ${PLANS[input.plan].label}${input.cycle === "yearly" ? " (anual)" : ""}`,
+      description: subscriptionDescription({
+        plan: input.plan,
+        cycle: input.cycle === "yearly" ? "yearly" : "monthly",
+        groupsAddon: input.groupsAddon,
+        extraChannels: input.extraChannels,
+      }),
       externalReference: input.organizationId,
     });
     createdSubscriptionId = subscription.id;

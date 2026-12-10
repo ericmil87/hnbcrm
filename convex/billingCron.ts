@@ -177,6 +177,12 @@ async function applyDueLifecycle(
       source: "cron",
       reason: "Troca de plano agendada aplicada no fim do ciclo",
     });
+    // Descrição da assinatura no Asaas (v0.84.1): o PUT de valor do pedido já a levou; confere e grava se
+    // faltar (best-effort, nunca desfaz a troca).
+    await ctx.scheduler.runAfter(0, internal.billingAsaas.internalSyncSubscriptionDescription, {
+      organizationId: org._id,
+      reason: "scheduled_change",
+    });
     await notifyBillingAdmins(ctx, {
       organizationId: org._id,
       type: "plan_changed",

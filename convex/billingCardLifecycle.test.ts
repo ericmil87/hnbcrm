@@ -156,7 +156,7 @@ describe("upgrade justo com cartão (U1): cobrança avulsa no cartão salvo, sem
     expect(charge).toHaveLength(1);
     expect(charge[0].body).toMatchObject({ customer: "cus_fake_org", billingType: "CREDIT_CARD", value: preview.quote?.prorataBrl, creditCardToken: "<mascarado>" });
     const put = asaas.posted("PUT", `/subscriptions/${s.old.id}`);
-    expect(put.map((c) => c.body)).toEqual([{ value: 497, cycle: "MONTHLY", updatePendingPayments: true }]);
+    expect(put.map((c) => c.body)).toEqual([{ value: 497, cycle: "MONTHLY", description: "HNBCRM Profissional mensal", updatePendingPayments: true }]);
     expect(asaas.calls.indexOf(put[0])).toBeGreaterThan(asaas.calls.indexOf(charge[0]));
     expect(noDatePut()).toEqual([]);
     expect((await orgOf(s.organizationId))?.billing).toMatchObject({ status: "active", plan: "profissional" });
@@ -176,7 +176,11 @@ describe("upgrade justo com cartão (U1): cobrança avulsa no cartão salvo, sem
     expect(out.status).toBe("paid");
     const charge = asaas.posted("POST", "/payments").filter((c) => c.path === "/payments");
     expect(charge[0].body).toMatchObject({ customer: "cus_fake_novo", billingType: "CREDIT_CARD" });
-    expect(asaas.posted("PUT", `/subscriptions/${sub.id}`).map((c) => c.body)).toEqual([{ value: 497, cycle: "MONTHLY", updatePendingPayments: true }]);
+    // v0.84.1: a assinatura nova da troca de cartão ganha a descrição (só descrição) e o PUT do upgrade leva a do plano novo.
+    expect(asaas.posted("PUT", `/subscriptions/${sub.id}`).map((c) => c.body)).toEqual([
+      { description: "HNBCRM Essencial mensal", updatePendingPayments: true },
+      { value: 497, cycle: "MONTHLY", description: "HNBCRM Profissional mensal", updatePendingPayments: true },
+    ]);
   });
 
   test("por fatura: cobrança avulsa UNDEFINED (sem checkout, sem assinatura nova) e o link da fatura", async () => {

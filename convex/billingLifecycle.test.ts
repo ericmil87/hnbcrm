@@ -376,7 +376,7 @@ describe("upgrade justo por fatura (U2): fatura avulsa do pró-rata; o plano tro
     expect((await orgOf(s.organizationId))?.billing).toMatchObject({ plan: "escala", status: "active" });
     const put = callsTo("PUT", "/subscriptions/sub_old");
     expect(put).toHaveLength(1);
-    expect(put[0].body).toEqual({ value: 997, cycle: "MONTHLY", updatePendingPayments: true });
+    expect(put[0].body).toEqual({ value: 997, cycle: "MONTHLY", description: "HNBCRM Escala mensal", updatePendingPayments: true });
     const sub = await subOf(s.organizationId);
     // A data da próxima cobrança não muda; a assinatura é a mesma.
     expect(sub).toMatchObject({ providerSubscriptionId: "sub_old", chargeCents: 99700, currentPeriodEnd: PERIOD_END });
@@ -427,7 +427,7 @@ describe("upgrade justo por fatura (U2): fatura avulsa do pró-rata; o plano tro
     // Webhook e conciliação podem concluir juntos: o PUT é idempotente (mesmo valor); a conclusão, uma só.
     const puts = callsTo("PUT", "/subscriptions/sub_old");
     expect(puts.length).toBeGreaterThanOrEqual(1);
-    for (const put of puts) expect(put.body).toEqual({ value: 997, cycle: "MONTHLY", updatePendingPayments: true });
+    for (const put of puts) expect(put.body).toEqual({ value: 997, cycle: "MONTHLY", description: "HNBCRM Escala mensal", updatePendingPayments: true });
     expect(await notices(s.organizationId, "plan_changed")).toHaveLength(1);
     const adj = await adjustmentInvoices(s.organizationId);
     expect(adj).toHaveLength(1);
@@ -475,7 +475,7 @@ describe("upgrade justo no cartão (U1): cobra o pró-rata no cartão salvo da M
     const postIdx = calls.indexOf(post[0]);
     const putIdx = calls.findIndex((c) => c.method === "PUT" && c.path === "/subscriptions/sub_old");
     expect(putIdx).toBeGreaterThan(postIdx);
-    expect(calls[putIdx].body).toEqual({ value: 997, cycle: "MONTHLY", updatePendingPayments: true });
+    expect(calls[putIdx].body).toEqual({ value: 997, cycle: "MONTHLY", description: "HNBCRM Escala mensal", updatePendingPayments: true });
     expect((await orgOf(s.organizationId))?.billing).toMatchObject({ plan: "escala", status: "active" });
     expect(await subOf(s.organizationId)).toMatchObject({ chargeCents: 99700, currentPeriodEnd: PERIOD_END, paymentMethod: "card" });
     const adj = await adjustmentInvoices(s.organizationId);
@@ -555,7 +555,7 @@ describe("upgrade justo no cartão (U1): cobra o pró-rata no cartão salvo da M
     const res = await act.changePlan(s, "profissional", "monthly", s.admin, { extraChannels: 1 });
     expect(res).toMatchObject({ kind: "upgrade", status: "applied", chargedCents: 0, prorata: { amountCents: 0, daysLeft: 1, chargeNow: false } });
     expect(callsTo("POST", "/payments")).toHaveLength(0);
-    expect(callsTo("PUT", "/subscriptions/sub_old")[0].body).toEqual({ value: 576, cycle: "MONTHLY", updatePendingPayments: true });
+    expect(callsTo("PUT", "/subscriptions/sub_old")[0].body).toEqual({ value: 576, cycle: "MONTHLY", description: "HNBCRM Profissional mensal + 1 canal extra", updatePendingPayments: true });
     expect((await orgOf(s.organizationId))?.billing).toMatchObject({ plan: "profissional", extraChannels: 1 });
     expect(await subOf(s.organizationId)).toMatchObject({ chargeCents: 57600 });
   });
@@ -598,7 +598,7 @@ describe("upgrade justo no cartão (U1): cobra o pró-rata no cartão salvo da M
     const s = await seed({ plan: "profissional" });
     const res = await act.changePlan(s, "profissional", "yearly");
     expect(res).toMatchObject({ kind: "upgrade", status: "scheduled", effectiveAt: PERIOD_END });
-    expect(callsTo("PUT", "/subscriptions/sub_old")[0].body).toEqual({ value: 4970, cycle: "YEARLY", updatePendingPayments: true });
+    expect(callsTo("PUT", "/subscriptions/sub_old")[0].body).toEqual({ value: 4970, cycle: "YEARLY", description: "HNBCRM Profissional anual", updatePendingPayments: true });
     expect(callsTo("POST", "/payments")).toHaveLength(0);
   });
 });
@@ -768,7 +768,7 @@ describe("downgrade: agendado para o fim do ciclo e aplicado pelo cron", () => {
     expect(res).toEqual({ kind: "downgrade", invoiceUrl: null, effectiveAt: PERIOD_END });
     const put = callsTo("PUT", "/subscriptions/sub_old");
     expect(put).toHaveLength(1);
-    expect(put[0].body).toEqual({ value: 197, cycle: "MONTHLY", updatePendingPayments: true });
+    expect(put[0].body).toEqual({ value: 197, cycle: "MONTHLY", description: "HNBCRM Essencial mensal", updatePendingPayments: true });
     expect(callsTo("POST", "/subscriptions")).toHaveLength(0);
     const sub = await subOf(s.organizationId);
     expect(sub?.scheduledChange).toMatchObject({ plan: "essencial", cycle: "monthly", effectiveAt: PERIOD_END, chargeCents: 19700 });
@@ -802,7 +802,7 @@ describe("downgrade: agendado para o fim do ciclo e aplicado pelo cron", () => {
     const s = await seed({ plan: "profissional", cycle: "yearly" });
     const res = await act.changePlan(s, "profissional", "monthly");
     expect(res.kind).toBe("downgrade");
-    expect(callsTo("PUT", "/subscriptions/sub_old")[0].body).toEqual({ value: 497, cycle: "MONTHLY", updatePendingPayments: true });
+    expect(callsTo("PUT", "/subscriptions/sub_old")[0].body).toEqual({ value: 497, cycle: "MONTHLY", description: "HNBCRM Profissional mensal", updatePendingPayments: true });
   });
 
   test("cancelScheduledChange restaura o valor no Asaas e limpa a agenda", async () => {
@@ -811,7 +811,7 @@ describe("downgrade: agendado para o fim do ciclo e aplicado pelo cron", () => {
     wait();
     await act.undo(s);
     const puts = callsTo("PUT", "/subscriptions/sub_old");
-    expect(puts[1].body).toEqual({ value: 497, cycle: "MONTHLY", updatePendingPayments: true });
+    expect(puts[1].body).toEqual({ value: 497, cycle: "MONTHLY", description: "HNBCRM Profissional mensal", updatePendingPayments: true });
     expect((await subOf(s.organizationId))?.scheduledChange).toBeUndefined();
     await expect(act.undo(s)).rejects.toThrow(/Não há troca/);
   });
