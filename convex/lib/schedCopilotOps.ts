@@ -44,6 +44,8 @@ import {
 import type { Violation } from "./schedRules";
 import { addLocalDays, formatLocalDateLabel, formatSlotLabel, type LocalDate, localDateOf, minutesOfDay } from "./schedTime";
 import { creatorLabelFromOrigin } from "./schedViews";
+import { CUSTOMER_NOTICE_EVENT_LABEL, CUSTOMER_NOTICE_REASON_LABEL } from "./schedCustomerNotice";
+import { customerAlreadyNotifiedFor, eventForAction, planCustomerNotice, suppressCustomerNoticesOfAct } from "./schedCustomerNoticeOps";
 import {
   DEFAULT_GAP_MIN,
   durationText,
@@ -1037,6 +1039,29 @@ async function planReschedule(
   );
 }
 
+// --- Aviso ao cliente (item 8) ------------------------------------------------
+
+/**
+ * Linha da prévia sobre o aviso ao cliente (as MESMAS regras do envio, `planCustomerNotice`) e o que a ação pendente guarda:
+ * `avisarCliente: false` do modelo (o membro pediu para não avisar) vira `notifyCustomer: false`, que a confirmação respeita.
+ * Org sem o aviso ligado mantém a frase de sempre (`offText`).
+ */
+async function customerNoticeLine(
+  ctx: MutationCtx,
+  a: Doc<"schedAppointments">,
+  action: "reschedule" | "cancel" | "approve" | "decline",
+  args: Record<string, unknown>,
+  now: number,
+  offText: string
+): Promise<{ text: string; pendingArgs: { notifyCustomer?: false } }> {
+  const plan = await planCustomerNotice(ctx, { appointment: a, event: eventForAction(action, a.status), now });
+  if (plan.reason === "org_disabled") return { text: offText, pendingArgs: {} };
+  if (args.avisarCliente === false) return { text: " O cliente NÃO será avisado (você pediu para não avisar).", pendingArgs: { notifyCustomer: false } };
+  if (plan.willNotify) return { text: ` O cliente será avisado pelo ${plan.channel} com uma mensagem automática (para não avisar desta vez, peça "sem avisar o cliente").`, pendingArgs: {} };
+  if (!plan.reason) return { text: offText, pendingArgs: {} };
+  return { text: ` O cliente não será avisado: ${CUSTOMER_NOTICE_REASON_LABEL[plan.reason]}.`, pendingArgs: {} };
+}
+
 async function previewReschedule(ctx: MutationCtx, args: Record<string, unknown>, env: WriteEnv): Promise<SchedToolResult> {
   const found = await resolveAppointmentRef(ctx, env, args.ref);
   if (!found.ok) return found.result;
@@ -1054,15 +1079,16 @@ async function previewReschedule(ctx: MutationCtx, args: Record<string, unknown>
   const to = formatSlotLabel(start.startTime, env.now, env.tz);
   const withWho = planNames(p.plan);
   const attention = attentionText(p.warnings, p.plan);
+  const notice = await customerNoticeLine(ctx, a, "reschedule", args, env.now, " Nada é enviado ao cliente.");
   const preview =
     `Remarcar ${clientOf(a)} — ${safeText(a.serviceName)}: de ${formatSlotLabel(a.startTime, env.now, env.tz)} para ${to}${withWho ? ` (${withWho})` : ""}.` +
     (p.swapNote ? ` Troca de lugar: ${p.swapNote}` : "") +
     (a.status === "pending_approval" ? " Remarcar o pedido também o aprova: passa a ficar marcado." : "") +
     (p.warnings.length ? ` Avisos: ${warnText(p.warnings)}.` : "") +
-    " Nada é enviado ao cliente.";
+    notice.text;
   return await savePending(
     ctx, env.sc, env.now, "rescheduleAppointment",
-    { kind: "reschedule", ...snapshotArgs(a), startTime: start.startTime, resourceIds: p.plan.map((x) => x.resourceId), force: p.force },
+    { kind: "reschedule", ...snapshotArgs(a), startTime: start.startTime, resourceIds: p.plan.map((x) => x.resourceId), force: p.force, ...notice.pendingArgs },
     attention ? `${attention} ${preview}` : preview,
     p.warnings,
     attention
@@ -1086,10 +1112,11 @@ async function previewCancel(ctx: MutationCtx, args: Record<string, unknown>, en
   const problem = transitionProblem(a, "cancelled", env.now);
   if (problem) return toolErr(problem);
   const reason = typeof args.reason === "string" ? safeText(args.reason, REASON_MAX) || undefined : undefined;
+  const notice = await customerNoticeLine(ctx, a, mode === "reject" ? "decline" : "cancel", args, env.now, " O cliente NÃO é avisado por aqui.");
   const preview =
     `${mode === "reject" ? "Recusar a proposta de" : "Cancelar"} ${describeAppointment(a, env.tz, env.now)}${reason ? ` — motivo: ${reason}` : ""}. ` +
-    "A vaga é liberada. O cliente NÃO é avisado por aqui.";
-  return await savePending(ctx, env.sc, env.now, mode === "reject" ? "rejectAppointment" : "cancelAppointment", { kind: "cancel", ...snapshotArgs(a), ...(reason ? { reason } : {}), mode }, preview);
+    "A vaga é liberada." + notice.text + (reason && notice.pendingArgs.notifyCustomer !== false && notice.text !== " O cliente NÃO é avisado por aqui." ? " O motivo não vai ao cliente." : "");
+  return await savePending(ctx, env.sc, env.now, mode === "reject" ? "rejectAppointment" : "cancelAppointment", { kind: "cancel", ...snapshotArgs(a), ...(reason ? { reason } : {}), mode, ...notice.pendingArgs }, preview);
 }
 
 async function previewApprove(ctx: MutationCtx, args: Record<string, unknown>, env: WriteEnv): Promise<SchedToolResult> {
@@ -1103,8 +1130,9 @@ async function previewApprove(ctx: MutationCtx, args: Record<string, unknown>, e
   if (a.resources.some((r) => !r.allocated) && a.needsAttention?.code !== "no_resource") {
     return toolErr("Esse agendamento está sem sala/profissional (conflito).", "Resolva o conflito antes de aprovar (resolveAgendaConflict).");
   }
-  const preview = `Aprovar ${describeAppointment(a, env.tz, env.now)}: passa a ficar marcado${a.rescheduleOfId ? " e substitui o agendamento anterior do cliente" : ""}. O cliente NÃO é avisado por aqui.`;
-  return await savePending(ctx, env.sc, env.now, "approveAppointment", { kind: "status", ...snapshotArgs(a), to: "scheduled" }, preview);
+  const notice = await customerNoticeLine(ctx, a, "approve", args, env.now, " O cliente NÃO é avisado por aqui.");
+  const preview = `Aprovar ${describeAppointment(a, env.tz, env.now)}: passa a ficar marcado${a.rescheduleOfId ? " e substitui o agendamento anterior do cliente" : ""}.${notice.text}`;
+  return await savePending(ctx, env.sc, env.now, "approveAppointment", { kind: "status", ...snapshotArgs(a), to: "scheduled", ...notice.pendingArgs }, preview);
 }
 
 const STATUS_TARGETS = ["confirmed", "checked_in", "completed", "no_show"] as const;
@@ -1127,7 +1155,11 @@ async function previewUndo(ctx: MutationCtx, args: Record<string, unknown>, env:
   const a = found.appointment;
   const target = await peekUndoTargetCore(ctx, a, humanActor(env.sc.member, "copilot"));
   if (!target) return toolErr("Não há o que desfazer neste agendamento.");
-  const preview = `Desfazer a última mudança de ${describeAppointment(a, env.tz, env.now)}: de ${statusPt(a.status)} volta para ${statusPt(target)}.`;
+  // Item 8: o desfazer nunca avisa o cliente; se ele JÁ recebeu o aviso do ato, a prévia diz isso.
+  const notified = await customerAlreadyNotifiedFor(ctx, a);
+  const preview =
+    `Desfazer a última mudança de ${describeAppointment(a, env.tz, env.now)}: de ${statusPt(a.status)} volta para ${statusPt(target)}.` +
+    (notified ? ` O cliente já recebeu o aviso de ${CUSTOMER_NOTICE_EVENT_LABEL[notified.event]}. Combine com ele pela conversa (o desfazer não manda mensagem).` : "");
   return await savePending(ctx, env.sc, env.now, "undoAppointmentChange", { kind: "undo", ...snapshotArgs(a), target }, preview);
 }
 
@@ -1211,7 +1243,8 @@ async function previewConflict(ctx: MutationCtx, args: Record<string, unknown>, 
   const base = { kind: "conflict", conflictId: conflict._id, ...snapshotArgs(a) };
   if (action === "cancel") {
     const reason = typeof args.reason === "string" ? safeText(args.reason, REASON_MAX) || undefined : undefined;
-    return await savePending(ctx, env.sc, env.now, "resolveAgendaConflict", { ...base, action: { type: "cancel", ...(reason ? { reason } : {}) } }, `Resolver o conflito cancelando ${who}${reason ? ` — motivo: ${reason}` : ""}. O cliente NÃO é avisado por aqui.`);
+    const noticeC = await customerNoticeLine(ctx, a, "cancel", args, env.now, " O cliente NÃO é avisado por aqui.");
+    return await savePending(ctx, env.sc, env.now, "resolveAgendaConflict", { ...base, action: { type: "cancel", ...(reason ? { reason } : {}) }, ...noticeC.pendingArgs }, `Resolver o conflito cancelando ${who}${reason ? ` — motivo: ${reason}` : ""}.${noticeC.text}`);
   }
   let target: { startTime: number; resourceIds?: Id<"schedResources">[]; cited?: Id<"schedResources">[] } | null = null;
   if (action === "useSuggestion") {
@@ -1257,15 +1290,16 @@ async function previewConflict(ctx: MutationCtx, args: Record<string, unknown>, 
   const p = await planReschedule(ctx, env, a, t.startTime, t.cited ? undefined : t.resourceIds, t.cited ?? [], "Não dá para remarcar assim:");
   if (!p.ok) return p.result;
   const attention = attentionText(p.warnings, p.plan);
+  const noticeR = await customerNoticeLine(ctx, a, "reschedule", args, env.now, " Nada é enviado ao cliente.");
   const preview =
     `Resolver o conflito de ${who} remarcando para ${formatSlotLabel(t.startTime, env.now, env.tz)}${planNames(p.plan) ? ` (${planNames(p.plan)})` : ""}.` +
     (p.swapNote ? ` Troca de lugar: ${p.swapNote}` : "") +
     (a.status === "pending_approval" ? " Remarcar o pedido também o aprova: passa a ficar marcado." : "") +
     (p.warnings.length ? ` Avisos: ${warnText(p.warnings)}.` : "") +
-    " Nada é enviado ao cliente.";
+    noticeR.text;
   return await savePending(
     ctx, env.sc, env.now, "resolveAgendaConflict",
-    { ...base, action: { type: "reschedule", startTime: t.startTime, resourceIds: p.plan.map((x) => x.resourceId), force: p.force } },
+    { ...base, action: { type: "reschedule", startTime: t.startTime, resourceIds: p.plan.map((x) => x.resourceId), force: p.force }, ...noticeR.pendingArgs },
     attention ? `${attention} ${preview}` : preview, p.warnings, attention
   );
 }
@@ -1394,6 +1428,27 @@ export async function executeSchedPendingAction(
     return doc && doc.organizationId === orgId ? nid : null;
   };
 
+  const result = await executeSchedPendingActionInner(ctx, pending, args, { orgId, wholeOrg, tz, actor, key, sameOrg, now });
+  // Item 8: "sem avisar o cliente" mostrado na prévia: o aviso que ESTE ato enfileirou não sai.
+  if (args.notifyCustomer === false) await suppressCustomerNoticesOfAct(ctx, { reason: "skipped_by_actor", now });
+  return result;
+}
+
+async function executeSchedPendingActionInner(
+  ctx: MutationCtx,
+  pending: Doc<"pendingActions">,
+  args: Record<string, unknown>,
+  env: {
+    orgId: Id<"organizations">;
+    wholeOrg: boolean;
+    tz: string;
+    actor: ReturnType<typeof humanActor>;
+    key: string;
+    sameOrg: (id: unknown, table: "schedServices" | "contacts" | "leads" | "schedResources") => Promise<Id<"schedServices"> | Id<"contacts"> | Id<"leads"> | Id<"schedResources"> | null>;
+    now: number;
+  }
+): Promise<{ ok: true; message: string }> {
+  const { orgId, wholeOrg, tz, actor, key, sameOrg, now } = env;
   switch (pending.tool) {
     case "bookAppointment": {
       const serviceId = (await sameOrg(args.serviceId, "schedServices")) as Id<"schedServices"> | null;

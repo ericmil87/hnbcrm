@@ -10,6 +10,7 @@
  *   `internal*` de `schedulingMutations.ts` (ator explícito `human`/`rest`, origem `api`).
  * - Nada de `Date.now()` nas queries: `now` entra por argumento.
  */
+import { applyCustomerNoticeChoice } from "./lib/schedCustomerNoticeOps";
 import { ConvexError, v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
@@ -423,7 +424,7 @@ const resolveActionV = v.union(
 
 /** Resolve um conflito por uma de quatro vias (a mesma da tela). Erro de regra = `sched_rules` (409 na rota). */
 export const internalResolveConflict = internalMutation({
-  args: { ...keyArgs, conflictId: v.id("schedConflicts"), action: resolveActionV },
+  args: { ...keyArgs, conflictId: v.id("schedConflicts"), action: resolveActionV, notifyCustomer: v.optional(v.boolean()) },
   returns: v.null(),
   handler: async (ctx, args) => {
     const { actor, now } = await enterWrite(ctx, args, "edit");
@@ -434,6 +435,7 @@ export const internalResolveConflict = internalMutation({
     }
     const result = await resolveConflictCore(ctx, { conflict, actor, action: args.action, now });
     if (!result.ok) throwSchedRules(result.violations, result.alternatives);
+    await applyCustomerNoticeChoice(ctx, { notifyCustomer: args.notifyCustomer, via: actor.type === "human" ? actor.via : "rest", now });
     return null;
   },
 });

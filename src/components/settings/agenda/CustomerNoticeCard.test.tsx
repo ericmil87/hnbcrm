@@ -1,0 +1,54 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+
+const { update, toast } = vi.hoisted(() => ({
+  update: vi.fn(),
+  toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() }),
+}));
+vi.mock("sonner", () => ({ toast }));
+vi.mock("convex/react", () => ({
+  useQuery: () => ({ serviceName: "Corte", rescheduled: "TXT remarcado", cancelled: "TXT cancelado", approved: "TXT aprovado", declined: "TXT recusado" }),
+  useMutation: () => update,
+}));
+
+import { CustomerNoticeCard } from "./CustomerNoticeCard";
+
+const OFF = { enabled: false, rescheduled: true, cancelled: true, approved: true, declined: true };
+
+describe("CustomerNoticeCard (item 8)", () => {
+  beforeEach(() => {
+    update.mockReset();
+    update.mockResolvedValue(null);
+  });
+
+  it("nasce desligado com os quatro casos marcados e a prévia do servidor", () => {
+    render(<CustomerNoticeCard organizationId={"org1" as never} now={0} canManage value={OFF} />);
+    expect(screen.getByRole("switch", { name: "Avisar o cliente automaticamente" })).toHaveAttribute("aria-checked", "false");
+    for (const name of ["Quando a equipe remarca", "Quando a equipe cancela", "Quando a equipe aprova um pedido", "Quando a equipe recusa um pedido"]) {
+      expect(screen.getByLabelText(new RegExp(`^${name}`))).toBeChecked();
+    }
+    expect(screen.getByText("TXT cancelado")).toBeInTheDocument();
+  });
+
+  it("primeiro 'ligar' pede o aceite; só confirma grava (com os casos escolhidos)", async () => {
+    render(<CustomerNoticeCard organizationId={"org1" as never} now={0} canManage value={OFF} />);
+    await userEvent.click(screen.getByLabelText(/^Quando a equipe recusa um pedido/));
+    expect(update).not.toHaveBeenCalled(); // desligado: só guarda a escolha
+    await userEvent.click(screen.getByRole("switch", { name: "Avisar o cliente automaticamente" }));
+    expect(update).not.toHaveBeenCalled();
+    await userEvent.click(await screen.findByRole("button", { name: "Ligar o aviso" }));
+    await waitFor(() =>
+      expect(update).toHaveBeenCalledWith({
+        organizationId: "org1",
+        patch: { customerNotices: { enabled: true, rescheduled: true, cancelled: true, approved: true, declined: false } },
+      })
+    );
+  });
+
+  it("sem agenda:manage fica só leitura", () => {
+    render(<CustomerNoticeCard organizationId={"org1" as never} now={0} canManage={false} value={OFF} />);
+    expect(screen.getByRole("switch", { name: "Avisar o cliente automaticamente" })).toBeDisabled();
+    expect(screen.getByLabelText(/^Quando a equipe cancela/)).toBeDisabled();
+  });
+});

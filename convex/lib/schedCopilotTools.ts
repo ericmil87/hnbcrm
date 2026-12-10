@@ -164,8 +164,10 @@ export const SCHED_COPILOT_READ_TOOLS: AgentToolSpec[] = [
 const RESOURCE_NAME_HELP =
   "SÓ se o usuário pediu essa sala/profissional/equipamento com as palavras dele; nunca por conta própria. Omitido, o sistema mantém o profissional, usa a sala atual e, se ela estiver fechada, bloqueada ou cheia, a prévia propõe outra sala equivalente livre (e diz a troca) ou recusa. Citado e fechado: a prévia mostra ATENÇÃO e a confirmação vale como exceção consciente.";
 
+/** Item 8: o servidor avisa o cliente conforme a configuração da org (a prévia diz se avisa e por qual canal). */
+const NOTIFY_HELP = "Opcional: false = NÃO avisar o cliente desta vez (só quando o usuário pedir para não avisar). Ausente = segue a configuração da organização, dita na prévia.";
 const WRITE_NOTE =
-  " Escrita em DUAS FASES: esta ferramenta só monta a prévia e devolve confirmacao_necessaria; nada muda até o usuário confirmar no cartão. Avisos de regra aparecem na prévia e a decisão é dele. Nenhuma mensagem é enviada ao cliente.";
+  " Escrita em DUAS FASES: esta ferramenta só monta a prévia e devolve confirmacao_necessaria; nada muda até o usuário confirmar no cartão. Avisos de regra aparecem na prévia e a decisão é dele. A prévia diz se o cliente será avisado.";
 
 export const SCHED_COPILOT_WRITE_TOOLS: AgentToolSpec[] = [
   {
@@ -192,7 +194,7 @@ export const SCHED_COPILOT_WRITE_TOOLS: AgentToolSpec[] = [
   {
     name: "rescheduleAppointment",
     description: `Remarca um agendamento (de → para). ${REF_HELP} ${START_HELP}` + WRITE_NOTE,
-    parameters: objectSchema({ ref: { type: "string", description: REF_HELP }, ...START_PROPS, resourceName: { type: "string", description: RESOURCE_NAME_HELP } }, ["ref"]),
+    parameters: objectSchema({ ref: { type: "string", description: REF_HELP }, ...START_PROPS, resourceName: { type: "string", description: RESOURCE_NAME_HELP }, avisarCliente: { type: "boolean", description: NOTIFY_HELP } }, ["ref"]),
     permission: { category: "agenda", level: "edit" },
     audience: "copilot",
     effect: "write",
@@ -200,8 +202,8 @@ export const SCHED_COPILOT_WRITE_TOOLS: AgentToolSpec[] = [
   },
   {
     name: "cancelAppointment",
-    description: `Cancela um agendamento (a equipe cancela; o cliente NÃO é avisado por esta ferramenta). ${REF_HELP}` + WRITE_NOTE,
-    parameters: objectSchema({ ref: { type: "string", description: REF_HELP }, reason: { type: "string", description: "Opcional: motivo curto" } }, ["ref"]),
+    description: `Cancela um agendamento (a equipe cancela; a prévia diz se o cliente será avisado; o motivo nunca vai ao cliente). ${REF_HELP}` + WRITE_NOTE,
+    parameters: objectSchema({ ref: { type: "string", description: REF_HELP }, reason: { type: "string", description: "Opcional: motivo curto" }, avisarCliente: { type: "boolean", description: NOTIFY_HELP } }, ["ref"]),
     permission: { category: "agenda", level: "edit" },
     audience: "copilot",
     effect: "destructive",
@@ -209,8 +211,8 @@ export const SCHED_COPILOT_WRITE_TOOLS: AgentToolSpec[] = [
   },
   {
     name: "approveAppointment",
-    description: `Aprova uma proposta que aguarda aprovação (vira marcado). ${REF_HELP}` + WRITE_NOTE,
-    parameters: objectSchema({ ref: { type: "string", description: REF_HELP } }, ["ref"]),
+    description: `Aprova uma proposta que aguarda aprovação (vira marcado; a prévia diz se o cliente será avisado). ${REF_HELP}` + WRITE_NOTE,
+    parameters: objectSchema({ ref: { type: "string", description: REF_HELP }, avisarCliente: { type: "boolean", description: NOTIFY_HELP } }, ["ref"]),
     permission: { category: "agenda", level: "edit" },
     audience: "copilot",
     effect: "write",
@@ -218,8 +220,8 @@ export const SCHED_COPILOT_WRITE_TOOLS: AgentToolSpec[] = [
   },
   {
     name: "rejectAppointment",
-    description: `Recusa uma proposta que aguarda aprovação (cancela a vaga; o cliente NÃO é avisado por aqui). ${REF_HELP}` + WRITE_NOTE,
-    parameters: objectSchema({ ref: { type: "string", description: REF_HELP }, reason: { type: "string", description: "Opcional: motivo curto" } }, ["ref"]),
+    description: `Recusa uma proposta que aguarda aprovação (cancela a vaga; a prévia diz se o cliente será avisado; o motivo nunca vai ao cliente). ${REF_HELP}` + WRITE_NOTE,
+    parameters: objectSchema({ ref: { type: "string", description: REF_HELP }, reason: { type: "string", description: "Opcional: motivo curto" }, avisarCliente: { type: "boolean", description: NOTIFY_HELP } }, ["ref"]),
     permission: { category: "agenda", level: "edit" },
     audience: "copilot",
     effect: "destructive",
@@ -299,6 +301,7 @@ export const SCHED_COPILOT_WRITE_TOOLS: AgentToolSpec[] = [
         resourceName: { type: "string", description: "Para reassign: sala/profissional que substitui o que saiu" },
         ...START_PROPS,
         reason: { type: "string", description: "Para cancel: motivo curto" },
+        avisarCliente: { type: "boolean", description: NOTIFY_HELP },
       },
       ["ref", "action"]
     ),
@@ -329,7 +332,7 @@ export function schedPromptBlock(info: SchedSessionInfo | undefined): string {
   const base =
     "AGENDA: você consulta a agenda de agendamentos de clientes (getAgendaDay, listAgendaPending, findFreeTimes, findAgendaGaps). Não calcule datas: passe 'hoje', 'amanha', dia da semana ou AAAA-MM-DD e o servidor resolve no fuso da organização. Responda com dia da semana e horário (ex.: qui, 27/11 às 14:30).";
   if (!info.canEdit) return `${base} O usuário só pode consultar a agenda.`;
-  return `${base} Para marcar, remarcar, cancelar, aprovar, mudar situação, fechar sala/profissional ou resolver conflito, use as ferramentas de escrita: elas só montam a PRÉVIA e o usuário confirma no cartão (nada é enviado ao cliente). Marque só com o id vindo de searchContacts/listLeads; se houver mais de um candidato, pergunte. Use a referência (ref) devolvida pelas leituras desta conversa para remarcar/cancelar/aprovar, e o horário de findFreeTimes (offer). Avisos de regra: mostre ao usuário, a decisão é dele; se a prévia trouxer ATENÇÃO (recurso fechado que ELE pediu) ou \"Troca de lugar\", repita isso com clareza antes de pedir a confirmação. Só cite sala/profissional (resourceName) quando o usuário pedir.`;
+  return `${base} Para marcar, remarcar, cancelar, aprovar, mudar situação, fechar sala/profissional ou resolver conflito, use as ferramentas de escrita: elas só montam a PRÉVIA e o usuário confirma no cartão (a prévia diz se o cliente será avisado; repita isso ao usuário). Marque só com o id vindo de searchContacts/listLeads; se houver mais de um candidato, pergunte. Use a referência (ref) devolvida pelas leituras desta conversa para remarcar/cancelar/aprovar, e o horário de findFreeTimes (offer). Avisos de regra: mostre ao usuário, a decisão é dele; se a prévia trouxer ATENÇÃO (recurso fechado que ELE pediu) ou \"Troca de lugar\", repita isso com clareza antes de pedir a confirmação. Só cite sala/profissional (resourceName) quando o usuário pedir.`;
 }
 
 // ---------------------------------------------------------------------------

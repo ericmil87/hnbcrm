@@ -208,6 +208,26 @@ describe("CancelDialog", () => {
     await userEvent.click(screen.getByRole("button", { name: "Cancelar horário" }));
     expect(onConfirm).toHaveBeenCalledWith("viajou");
   });
+
+  it("aviso ao cliente: diz o canal; 'Não avisar desta vez' manda notifyCustomer false", async () => {
+    const onConfirm = vi.fn();
+    render(<CancelDialog open busy={false} onClose={() => undefined} onConfirm={onConfirm} notice={{ willNotify: true, channel: "WhatsApp" }} />);
+    expect(screen.getByText("O cliente será avisado pelo WhatsApp com uma mensagem automática.")).toBeInTheDocument();
+    await userEvent.click(screen.getByLabelText("Não avisar desta vez"));
+    expect(screen.getByText("O cliente não será avisado desta vez.")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Cancelar horário" }));
+    expect(onConfirm).toHaveBeenCalledWith("", false);
+  });
+
+  it("aviso ao cliente: motivo de não avisar; org sem o aviso ligado não mostra nada", () => {
+    const { rerender } = render(
+      <CancelDialog open busy={false} onClose={() => undefined} onConfirm={() => undefined} notice={{ willNotify: false, reason: "no_conversation", reasonLabel: "o contato não tem conversa" }} />
+    );
+    expect(screen.getByText("O cliente não será avisado: o contato não tem conversa.")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Não avisar desta vez")).toBeNull();
+    rerender(<CancelDialog open busy={false} onClose={() => undefined} onConfirm={() => undefined} notice={{ willNotify: false, reason: "org_disabled" }} />);
+    expect(screen.queryByText(/O cliente/)).toBeNull();
+  });
 });
 
 describe("chip e bloco (aparência)", () => {

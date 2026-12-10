@@ -13,6 +13,7 @@ import {
   DEFAULT_OUTCOME_NOTICE_HOUR,
   OUTCOME_GRACE_MIN_LIMITS,
 } from "./schedConstants";
+import { type ResolvedCustomerNotices, resolveCustomerNotices } from "./schedCustomerNotice";
 
 export type SchedSmartMode = "off" | "rank" | "restrict";
 export type SchedAiBookMode = "off" | "propose" | "auto";
@@ -100,6 +101,8 @@ export type ResolvedSchedSettings = {
   };
   /** Pendência "sem desfecho" (A4). */
   outcome: { graceMin: number; noticeHour: number };
+  /** Aviso ao cliente quando a equipe muda o horário (item 8): só liga com o aceite gravado (`ack`). */
+  customerNotices: ResolvedCustomerNotices;
   /** Pedido sem resposta: `holdHours` `undefined` = sem prazo (só vence quando o horário passa). */
   approval: { holdHours: number | undefined };
   templateKey: string | undefined;
@@ -165,6 +168,7 @@ export function resolveSchedSettings(
       graceMin: clampInt(doc?.outcome?.graceMin, OUTCOME_GRACE_MIN_LIMITS.min, OUTCOME_GRACE_MIN_LIMITS.max, DEFAULT_OUTCOME_GRACE_MIN),
       noticeHour: clampInt(doc?.outcome?.noticeHour, 0, 23, DEFAULT_OUTCOME_NOTICE_HOUR),
     },
+    customerNotices: resolveCustomerNotices(doc?.customerNotices),
     approval: { holdHours: resolveHoldHours(doc?.approval?.holdHours) },
     templateKey: doc?.templateKey,
   };

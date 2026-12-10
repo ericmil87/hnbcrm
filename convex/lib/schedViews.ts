@@ -195,6 +195,17 @@ export const settingsViewValidator = v.object({
     })
   ),
   outcome: v.optional(v.object({ graceMin: v.number(), noticeHour: v.number() })),
+  // Aviso ao cliente (item 8): geral + os quatro eventos (pré-marcados) + o aceite.
+  customerNotices: v.optional(
+    v.object({
+      enabled: v.boolean(),
+      ack: v.optional(v.object({ by: v.id("teamMembers"), at: v.number() })),
+      rescheduled: v.boolean(),
+      cancelled: v.boolean(),
+      approved: v.boolean(),
+      declined: v.boolean(),
+    })
+  ),
   approval: v.optional(v.object({ holdHours: v.optional(v.number()) })),
   reminders: v.optional(
     v.object({
@@ -235,6 +246,11 @@ export function toSettingsView(s: ResolvedSchedSettings, includeAutomation: bool
     humanConfirm: compact({ ...s.humanConfirm }),
     funnel: compact({ ...s.funnel }),
     outcome: { graceMin: s.outcome.graceMin, noticeHour: s.outcome.noticeHour },
+    customerNotices: compact({
+      enabled: s.customerNotices.enabled,
+      ack: s.customerNotices.ack ? { by: s.customerNotices.ack.by as Id<"teamMembers">, at: s.customerNotices.ack.at } : undefined,
+      ...s.customerNotices.events,
+    }),
     approval: compact({ holdHours: s.approval.holdHours }),
     reminders: compact({ ...s.reminders }),
   });
