@@ -143,7 +143,9 @@ export async function computeDayFromSource(
     const conversation = await ctx.db.get(conversationId);
     sourceDocs++;
     if (!conversation || conversation.organizationId !== organizationId) continue;
-    messages.sort((a, b) => a.createdAt - b.createdAt || a._creationTime - b._creationTime);
+    // Ordem de CHEGADA (como o incremento ao vivo processou), não a hora de envio: a resposta do
+    // aparelho pode trazer hora do WhatsApp anterior à da mensagem do cliente que ela responde.
+    messages.sort((a, b) => a._creationTime - b._creationTime);
     const channel = conversation.channel;
 
     if (conversation.kind === "group") {
@@ -166,7 +168,7 @@ export async function computeDayFromSource(
         .order("desc")
         .take(LOOKBACK_MESSAGES);
       sourceDocs += before.length;
-      awaiting = awaitingFromHistory(before);
+      awaiting = awaitingFromHistory([...before].sort((a, b) => b._creationTime - a._creationTime));
     }
 
     let stamp: DayStamp | undefined;
@@ -185,8 +187,8 @@ export async function computeDayFromSource(
       const dim = outboundDim(message.senderType, message.metadata);
       acc.add("messages_out", dim, at);
       if (!isReplyDim(dim) || offBusiness) continue;
-      if (awaiting !== undefined && at >= awaiting) {
-        acc.add("reply_time", replyTimeDim(dim, at - awaiting), at);
+      if (awaiting !== undefined) {
+        if (at >= awaiting) acc.add("reply_time", replyTimeDim(dim, at - awaiting), at);
         awaiting = undefined;
       }
       const next = advanceDayStamp(stamp, args.day, dim);
@@ -198,7 +200,7 @@ export async function computeDayFromSource(
 }
 
 /**
- * Espera herdada: das mensagens ANTERIORES ao dia (da mais nova para a mais antiga), o início da
+ * Espera herdada: das mensagens ANTERIORES ao dia (da última a chegar para a primeira), o início da
  * sequência final de mensagens do cliente ainda sem resposta. Resposta de IA/pessoa encerra a busca.
  */
 export function awaitingFromHistory(

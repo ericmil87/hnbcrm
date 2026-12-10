@@ -7,7 +7,7 @@
  *
  * HEURÍSTICA (lê os fontes, sem AST; comentários ignorados; crases contam como aspas):
  *  1. `insert("metricsDaily"` em qualquer arquivo fora da porta;
- *  2. a string `"metricsDaily"` junto de `.patch(` / `.replace(` / `.delete(` no mesmo arquivo,
+ *  2. a string `"metricsDaily"` junto de `.insert(` / `.patch(` / `.replace(` / `.delete(` no mesmo arquivo,
  *     fora da lista com motivo (`ctx.db.patch(id, …)` não leva o nome da tabela, por isso o
  *     critério é o arquivo citar a tabela e escrever em algo);
  *  3. `patch(`/`replace(` cujo argumento traz as chaves `hours:` e `total:` juntas (o formato da
@@ -32,7 +32,7 @@ const WRITE_ALLOWED: Record<string, string> = {
 
 const INSERT_RE = /\.insert\(\s*["'`]metricsDaily["'`]/;
 const NAME_RE = /["'`]metricsDaily["'`]/;
-const WRITE_CALL_RE = /\.(?:patch|replace|delete)\s*\(/;
+const WRITE_CALL_RE = /\.(?:insert|patch|replace|delete)\s*\(/;
 const PATCH_OR_REPLACE_RE = /\.(?:patch|replace)\s*\(/g;
 // Chave de objeto, por extenso (`hours: x`) ou abreviada (`{ hours, … }`).
 const HOURS_KEY_RE = /[{,]\s*hours\s*[:,}]/;

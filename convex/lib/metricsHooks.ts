@@ -91,7 +91,8 @@ export async function metricsInboundPatch(
  * aparelho, eco de outro app, boas-vindas e campanha contam à parte e não respondem a ninguém.
  *
  * `messageId`: para as portas que não têm o `metadata` em mãos (a mensagem acabou de ser
- * inserida na mesma mutation). Custa uma leitura por id, só com a env ligada.
+ * inserida na mesma mutation). Custa uma leitura por id, só com a env ligada. Com `metadata`
+ * informado, ele vale e nada é lido.
  */
 export async function metricsOutboundPatch(
   ctx: MutationCtx,
@@ -114,7 +115,7 @@ export async function metricsOutboundPatch(
     if (args.isInternal === true) return {};
     let metadata = args.metadata;
     let isInternal = false;
-    if (args.messageId) {
+    if (args.messageId && metadata === undefined) {
       const message = await ctx.db.get(args.messageId);
       if (!message) return {};
       metadata = message.metadata as Meta;
@@ -132,8 +133,12 @@ export async function metricsOutboundPatch(
 
     const patch: ConversationMetricsPatch = {};
     const since = conversation.awaitingReplySince;
-    if (since !== undefined && at >= since) {
-      await bumpMetric(ctx, { organizationId, metric: "reply_time", dim: replyTimeDim(dim, at - since), at });
+    if (since !== undefined) {
+      // Toda resposta fecha a espera. O tempo só é contado quando o relógio fecha: a resposta do
+      // aparelho usa a hora do WhatsApp, que pode ser anterior à hora do servidor que abriu a espera.
+      if (at >= since) {
+        await bumpMetric(ctx, { organizationId, metric: "reply_time", dim: replyTimeDim(dim, at - since), at });
+      }
       patch.awaitingReplySince = undefined;
     }
     const { stamp, bumps } = advanceDayStamp(conversation.dayStamp, utcDay(at), dim);

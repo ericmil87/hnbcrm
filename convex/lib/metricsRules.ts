@@ -64,9 +64,12 @@ export function countsForMetrics(message: { isInternal?: boolean; direction?: st
 }
 
 /**
- * Quem "falou" numa saída. `auto` = resposta automática do aparelho (`metadata.autoReply`, gravada
- * pelo ingest do aparelho), eco de outro app (`viaApp`) e boas-vindas automática; `campaign` =
- * disparo de campanha. Só `ai` e `human` são RESPOSTA (encerram a espera do cliente).
+ * Quem "falou" numa saída. `auto` = resposta automática do aparelho (`metadata.autoReply`), eco de
+ * outro app (`viaApp`) e boas-vindas automática; `campaign` = disparo de campanha. Só `ai` e
+ * `human` são RESPOSTA (encerram a espera do cliente).
+ * DEPENDÊNCIA: `metadata.autoReply` é gravada por outro PR (ingest do aparelho) e, no passado, pela
+ * op `opsConversations:internalRestampFirstResponse`. Sem esse PR publicado a marca não existe e a
+ * saudação automática conta como `human`: ligue `METRICS_ROLLUP` só depois dele.
  */
 export function outboundDim(senderType: string, metadata: Meta): OutboundDim {
   if (metadata?.autoReply === true) return "auto";
@@ -88,8 +91,10 @@ const ROLE_METRIC = { customer: "conv_active", ai: "conv_ai", human: "conv_human
 
 /**
  * Um papel (cliente, IA, pessoa) falou na conversa no dia UTC `day`. Devolve o carimbo novo
- * (`null` = não muda) e as métricas a incrementar: cada papel conta UMA vez por conversa e dia;
- * `conv_both` conta quando IA e pessoa passam a estar as duas no mesmo dia.
+ * (`null` = não muda) e as métricas a incrementar. Cada papel é marcado UMA vez por conversa e dia.
+ * `conv_ai`/`conv_human`/`conv_both` só contam em conversa ATIVA no dia (o cliente falou): a
+ * resposta marcada antes do cliente fica pendente e é contada quando ele fala, de modo que a ordem
+ * das mensagens no dia não muda o resultado. Follow-up da IA sem retorno do cliente não conta.
  * Mensagem de um dia ANTERIOR ao carimbo (aparelho sincronizando atrasado) não mexe em nada.
  */
 export function advanceDayStamp(
@@ -102,7 +107,16 @@ export function advanceDayStamp(
   const flag = ROLE_FLAG[role];
   if (flags.includes(flag)) return { stamp: null, bumps: [] };
   const next = flags + flag;
-  const bumps: ConvMetric[] = [ROLE_METRIC[role]];
-  if (role !== "customer" && next.includes("a") && next.includes("h")) bumps.push("conv_both");
+  const both = next.includes("a") && next.includes("h");
+  const bumps: ConvMetric[] = [];
+  if (role === "customer") {
+    bumps.push("conv_active");
+    if (next.includes("a")) bumps.push("conv_ai");
+    if (next.includes("h")) bumps.push("conv_human");
+    if (both) bumps.push("conv_both");
+  } else if (next.includes("c")) {
+    bumps.push(ROLE_METRIC[role]);
+    if (both) bumps.push("conv_both");
+  }
   return { stamp: { day, flags: next }, bumps };
 }

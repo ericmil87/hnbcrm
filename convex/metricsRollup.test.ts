@@ -405,8 +405,7 @@ describe("mensagens enviadas", () => {
       "messages_out|human|2026-12-08": 1,
       "conv_human||2026-12-08": 1,
       "conv_both||2026-12-08": 1,
-      "messages_out|ai|2026-12-09": 1,
-      "conv_ai||2026-12-09": 1,
+      "messages_out|ai|2026-12-09": 1, // follow-up sem retorno do cliente: não entra em conv_ai
     });
     expect((await conversationOf(s)).dayStamp).toEqual({ day: "2026-12-09", flags: "a" });
   });
@@ -428,7 +427,18 @@ describe("mensagens enviadas", () => {
     enable();
     await receive(s, "antiga", { metadata: { importedFromHistory: true } }); // só para a conversa existir
     await send(s, "Oi, tudo bem? Vi seu cadastro.");
-    expect(await totals(s)).toEqual({ "messages_out|human|2026-12-08": 1, "conv_human||2026-12-08": 1 });
+    // Sem fala do cliente no dia a conversa não é ativa: a saída conta, "quem respondeu" não.
+    expect(await totals(s)).toEqual({ "messages_out|human|2026-12-08": 1 });
+    expect((await conversationOf(s)).dayStamp).toEqual({ day: "2026-12-08", flags: "h" });
+    // O cliente responde depois: a conversa vira ativa e a resposta humana do dia passa a contar.
+    vi.setSystemTime(at("2026-12-08T15:00:00Z"));
+    await receive(s, "oi, pode falar");
+    expect(await totals(s)).toEqual({
+      "messages_out|human|2026-12-08": 1,
+      "messages_in|whatsapp|2026-12-08": 1,
+      "conv_active||2026-12-08": 1,
+      "conv_human||2026-12-08": 1,
+    });
   });
 
   test("campanha: dimensão própria, não é resposta e não fecha a espera", async () => {
@@ -467,6 +477,38 @@ describe("mensagens enviadas", () => {
       "conv_human||2026-12-08": 1,
     });
     expect(await conversationOf(s)).not.toHaveProperty("awaitingReplySince");
+  });
+});
+
+describe("resposta do aparelho com relógio anterior ao do servidor", () => {
+  test("a resposta fecha a espera mesmo com hora de envio anterior à da espera; o tempo não é contado", async () => {
+    const s = await seed();
+    enable();
+    // O bridge ficou fora do ar: o servidor grava a mensagem do cliente às 13h (hora do servidor),
+    // e a resposta digitada no celular chega depois com a hora do WhatsApp, 12h50.
+    await receive(s);
+    expect(await conversationOf(s)).toMatchObject({ awaitingReplySince: at("2026-12-08T13:00:00Z") });
+    vi.setSystemTime(at("2026-12-08T13:05:00Z"));
+    await device(s, "Já te respondo.", { sentAt: at("2026-12-08T12:50:00Z") });
+
+    const conversation = await conversationOf(s);
+    expect(conversation).not.toHaveProperty("awaitingReplySince");
+    expect(conversation.dayStamp).toEqual({ day: "2026-12-08", flags: "ch" });
+    expect(await totals(s)).toEqual({
+      "messages_in|whatsapp|2026-12-08": 1,
+      "conv_active||2026-12-08": 1,
+      "messages_out|human|2026-12-08": 1,
+      "conv_human||2026-12-08": 1,
+    });
+    // A recontagem segue a mesma regra (ordena pela hora da mensagem: a resposta vem antes).
+    vi.setSystemTime(at("2026-12-09T09:00:00Z"));
+    const report = await t.query(internal.opsMetrics.internalVerifyMetrics, { organizationId: s.organizationId, day: "2026-12-08", metric: "messages" });
+    expect(report.divergences).toEqual([]);
+    // E a próxima mensagem do cliente abre uma espera nova, com tempo de resposta normal.
+    await receive(s, "e aí?");
+    vi.setSystemTime(at("2026-12-09T09:02:00Z"));
+    await device(s, "Pronto!");
+    expect(await totals(s)).toMatchObject({ "reply_time|human:lt5m|2026-12-09": 1 });
   });
 });
 
@@ -598,7 +640,7 @@ describe("backfill", () => {
   const FAMILIES = ["leads_created", "leads_closed", "handoffs", "messages"] as const;
   const backfill = (s: Seed, metric: (typeof FAMILIES)[number], extra: Record<string, unknown> = {}) =>
     t.mutation(internal.opsMetrics.internalBackfillMetrics, {
-      organizationId: s.organizationId, metric, fromDay: "2026-12-07", toDay: "2026-12-09", ...extra,
+      organizationId: s.organizationId, metric, fromDay: "2026-12-07", toDay: "2026-12-09", beforeDay: "2026-12-10", ...extra,
     });
   /** Só as métricas com origem recontável (as de etapa ficam com o incremento ao vivo). */
   const recountable = (rows: Doc<"metricsDaily">[]) => rows.filter((r) => r.metric !== "stage_moves" && r.metric !== "stage_days");
@@ -674,7 +716,12 @@ describe("backfill", () => {
     expect(await rollupRows(s)).toEqual([]);
 
     enable();
-    await expect(backfill(s, "messages", { toDay: "2026-12-10" })).rejects.toThrow(/anterior a hoje/);
+    // Dia de corte: nada do corte em diante, e o corte não pode estar no futuro.
+    await expect(backfill(s, "messages", { toDay: "2026-12-10" })).rejects.toThrow(/anterior a beforeDay/);
+    await expect(backfill(s, "messages", { beforeDay: "2026-12-09" })).rejects.toThrow(/anterior a beforeDay/);
+    await expect(backfill(s, "messages", { beforeDay: "2026-12-11" })).rejects.toThrow(/depois de hoje/);
+    await expect(backfill(s, "messages", { beforeDay: "dia 10" })).rejects.toThrow(/beforeDay inválido/);
+    expect((await backfill(s, "messages", { toDay: "2026-12-08", beforeDay: "2026-12-09" })).days.map((d) => d.day)).toEqual(["2026-12-07", "2026-12-08"]);
     await expect(backfill(s, "messages", { fromDay: "2026-12-09", toDay: "2026-12-07" })).rejects.toThrow(/depois do fim/);
     await expect(backfill(s, "messages", { fromDay: "2026-02-30" })).rejects.toThrow(/inválido/);
     await expect(backfill(s, "messages", { fromDay: "2025-01-01" })).rejects.toThrow(/máximo/);

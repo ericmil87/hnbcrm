@@ -132,7 +132,7 @@ export const METRICS = {
   },
   conv_ai: {
     label: "Conversas com resposta da IA",
-    definition: "Conversa 1 a 1 em que a IA respondeu no dia.",
+    definition: "Conversa ativa no dia (o cliente falou) em que a IA respondeu no mesmo dia.",
     excludes: "As mesmas exclusões de conversas ativas.",
     unit: "count",
     dims: "sem dimensão",
@@ -140,7 +140,7 @@ export const METRICS = {
   },
   conv_human: {
     label: "Conversas com resposta humana",
-    definition: "Conversa 1 a 1 em que uma pessoa respondeu no dia (pelo app ou pelo celular).",
+    definition: "Conversa ativa no dia (o cliente falou) em que uma pessoa respondeu no mesmo dia, pelo app ou pelo celular.",
     excludes: "Resposta automática do aparelho, campanha e avisos da agenda.",
     unit: "count",
     dims: "sem dimensão",
@@ -148,7 +148,7 @@ export const METRICS = {
   },
   conv_both: {
     label: "Conversas com IA e pessoa",
-    definition: "Conversa 1 a 1 em que a IA e uma pessoa responderam no mesmo dia. \"Só a IA respondeu\" = conversas com resposta da IA menos este número.",
+    definition: "Conversa ativa no dia em que a IA e uma pessoa responderam no mesmo dia. \"Só a IA respondeu\" = conversas com resposta da IA menos este número.",
     excludes: "",
     unit: "count",
     dims: "sem dimensão",

@@ -2,13 +2,16 @@
  * Painel v2: ops de `metricsDaily` (`dryRun` padrão TRUE; saída só com contagens).
  *
  * `internalBackfillMetrics`: recalcula uma FAMÍLIA de métricas, um (conta, dia UTC) por vez, a
- * partir da tabela de origem e SUBSTITUI as linhas daquele dia (idempotente). Só aceita dias
- * anteriores a hoje (UTC): de hoje em diante vale o incremento ao vivo. `metric` é a família:
+ * partir da tabela de origem e SUBSTITUI as linhas daquele dia (idempotente). `beforeDay`
+ * (obrigatório) é o DIA DE CORTE: o dia UTC em que a env `METRICS_ROLLUP` foi ligada para a conta.
+ * Só são aceitos dias anteriores a ele (`toDay < beforeDay`, e `beforeDay` no máximo hoje): do
+ * corte em diante vale o incremento ao vivo, que é a contagem exata dos eventos, e o backfill a
+ * trocaria por uma aproximação da origem. `metric` é a família:
  *   - `leads_created`  → leads_created (pela origem do lead; importação antiga não é distinguível)
  *   - `leads_closed`   → leads_won, leads_lost, won_value
  *   - `handoffs`       → handoffs (por origem)
  *   - `messages`       → messages_in/out, media_in, group_messages_in/out, conv_*, reply_time
- * `pageSize` é o teto de documentos lidos na origem por execução (padrão 4000, máximo 8000); no
+ * `pageSize` é o teto de documentos lidos na origem por execução (padrão 4000, máximo 6000); no
  * máximo 31 dias por execução. Um dia que sozinho passa do teto é PULADO (status `skipped_too_big`),
  * nunca gravado pela metade. A execução real exige a env `METRICS_ROLLUP` ligada para a conta
  * (a porta recusa escrever sem ela) e se reagenda pelo cursor; o dry run devolve `nextCursor`
@@ -18,8 +21,8 @@
  * divergências (métrica, dimensão, valor no rollup, valor na origem). Não escreve nada.
  * `stage_moves`/`stage_days` não têm origem recontável e ficam fora das duas ops.
  *
- *   npx convex run opsMetrics:internalBackfillMetrics '{"organizationId":"…","metric":"leads_created","fromDay":"2026-11-10","toDay":"2026-12-09"}'
- *   npx convex run opsMetrics:internalBackfillMetrics '{"organizationId":"…","metric":"messages","fromDay":"2026-11-10","toDay":"2026-12-09","dryRun":false}'
+ *   npx convex run opsMetrics:internalBackfillMetrics '{"organizationId":"…","metric":"leads_created","fromDay":"2026-11-10","toDay":"2026-12-09","beforeDay":"2026-12-10"}'
+ *   npx convex run opsMetrics:internalBackfillMetrics '{"organizationId":"…","metric":"messages","fromDay":"2026-11-10","toDay":"2026-12-09","beforeDay":"2026-12-10","dryRun":false}'
  *   npx convex run opsMetrics:internalVerifyMetrics '{"organizationId":"…","day":"2026-12-09"}'
  */
 import { v, ConvexError } from "convex/values";
@@ -31,7 +34,7 @@ import { computeDayFromSource } from "./lib/metricsSource";
 import { addUtcDays, utcDay, utcDaySpan, utcDayStart } from "./lib/metricsRules";
 
 const DEFAULT_PAGE_SIZE = 4000;
-const MAX_PAGE_SIZE = 8000;
+const MAX_PAGE_SIZE = 6000;
 const MAX_DAYS_PER_RUN = 31;
 const MAX_RANGE_DAYS = 400;
 const MAX_DIVERGENCES = 100;
@@ -58,6 +61,8 @@ export const internalBackfillMetrics = internalMutation({
     metric: familyValidator,
     fromDay: v.string(),
     toDay: v.string(),
+    /** Dia de corte (AAAA-MM-DD, UTC): o dia em que a env foi ligada para a conta. `toDay` tem de ser anterior. */
+    beforeDay: v.string(),
     dryRun: v.optional(v.boolean()),
     /** Dia (AAAA-MM-DD) de onde continuar; ausente = `fromDay`. */
     cursor: v.optional(v.union(v.string(), v.null())),
@@ -90,8 +95,10 @@ export const internalBackfillMetrics = internalMutation({
     }
     if (args.fromDay > args.toDay) throw new ConvexError("Início do período depois do fim");
     if (utcDaySpan(args.fromDay, args.toDay) > MAX_RANGE_DAYS) throw new ConvexError(`Período máximo de ${MAX_RANGE_DAYS} dias`);
-    if (args.toDay >= utcDay(Date.now())) {
-      throw new ConvexError("toDay precisa ser anterior a hoje (UTC): de hoje em diante vale o incremento ao vivo");
+    if (utcDayStart(args.beforeDay) === null) throw new ConvexError("beforeDay inválido (use AAAA-MM-DD)");
+    if (args.beforeDay > utcDay(Date.now())) throw new ConvexError("beforeDay não pode ser depois de hoje (UTC)");
+    if (args.toDay >= args.beforeDay) {
+      throw new ConvexError("toDay precisa ser anterior a beforeDay (o dia em que a env foi ligada): do corte em diante vale o incremento ao vivo");
     }
     const org = await ctx.db.get(args.organizationId);
     if (!org) throw new ConvexError("Conta não encontrada");
@@ -139,6 +146,7 @@ export const internalBackfillMetrics = internalMutation({
         metric: args.metric,
         fromDay: args.fromDay,
         toDay: args.toDay,
+        beforeDay: args.beforeDay,
         dryRun: false,
         cursor: nextCursor,
         pageSize,

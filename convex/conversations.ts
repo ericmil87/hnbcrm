@@ -2984,6 +2984,8 @@ export const internalReceiveDeviceMessage = internalMutation({
     // Saudação/ausência automática do WhatsApp Business (Painel v2, PR-2): marca e não carimba primeira resposta.
     const autoReply = deviceAutoReplyMark({ channel, conversation, contentType: args.contentType, content: args.content, sentAt, metadata: args.metadata });
 
+    // Painel v2: o MESMO objeto vai ao insert e ao gancho de métricas (toda marca do metadata, como `autoReply`, entra aqui).
+    const deviceMetadata: Record<string, unknown> = { ...(args.metadata ?? {}), via: "device", ...autoReply };
     const messageId = await ctx.db.insert("messages", withMessageSearch({
       organizationId: args.organizationId,
       conversationId,
@@ -2994,7 +2996,7 @@ export const internalReceiveDeviceMessage = internalMutation({
       contentType: args.contentType || "text",
       attachments: args.attachments,
       externalId: args.externalId,
-      metadata: { ...(args.metadata ?? {}), via: "device", ...autoReply },
+      metadata: deviceMetadata,
       deliveryStatus: "sent",
       isInternal: false,
       createdAt: sentAt,
@@ -3018,7 +3020,7 @@ export const internalReceiveDeviceMessage = internalMutation({
       ...(autoReply.autoReply ? {} : firstResponsePatch(conversation, "human", sentAt)),
       ...(await channelConfigPatchFor(ctx, conversation, args.channelConfigId)),
       ...(await lastMessagePatchForId(ctx, conversation, messageId)),
-      ...(await metricsOutboundPatch(ctx, { conversation, senderType: "human", at: sentAt, messageId })),
+      ...(await metricsOutboundPatch(ctx, { conversation, senderType: "human", at: sentAt, metadata: deviceMetadata })),
     });
 
     await ctx.db.patch(args.leadId, {

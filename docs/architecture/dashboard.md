@@ -46,8 +46,10 @@ Ficaram de fora (F6, decidir depois): `ai_cost`, `campaign_sent`, `group_posts`,
 ### O que conta (regras em `lib/metricsRules.ts`)
 
 - Não contam: nota interna, histórico importado do aparelho (`metadata.importedFromHistory`), aviso da agenda (`metadata.schedNotice`).
-- Quem falou numa saída (`outboundDim`): `auto` = resposta automática do aparelho (`metadata.autoReply === true`, gravada pelo ingest do aparelho), eco de outro app (`metadata.viaApp`) e boas-vindas automática (`metadata.inboundWelcome`); `campaign` = disparo de campanha; senão `ai` ou `human` pelo `senderType`. Mensagem enviada pelo celular conta como `human`.
+- Quem falou numa saída (`outboundDim`): `auto` = resposta automática do aparelho (`metadata.autoReply === true`; ver "Dependência" abaixo), eco de outro app (`metadata.viaApp`) e boas-vindas automática (`metadata.inboundWelcome`); `campaign` = disparo de campanha; senão `ai` ou `human` pelo `senderType`. Mensagem enviada pelo celular conta como `human`.
 - Só `ai` e `human` são RESPOSTA: fecham a espera do cliente, entram no tempo de resposta e em "quem respondeu". `auto` e `campaign` contam em `messages_out` na própria dimensão e mais nada.
+- Mensagem agendada por uma pessoa (`scheduledMessages.ts`) é resposta humana: fecha a espera e conta em `conv_human`. Decisão: quem agendou escolheu responder; o que não é resposta é só o que nenhuma pessoa ou IA escreveu para aquele cliente (automática, campanha, aviso da agenda).
+- **Dependência**: a marca `metadata.autoReply` é gravada por outro PR (auto-resposta do aparelho) no ingest, e nas mensagens antigas pela op `opsConversations:internalRestampFirstResponse` dele. Este PR só LÊ a marca. Sem aquele PR em PROD ela não existe e a saudação automática do WhatsApp Business conta como resposta humana em 0 s. Por isso `METRICS_ROLLUP` só é ligada depois dele, e o backfill de mensagens só depois da op.
 - Conversa de contato marcado como "não é cliente": as mensagens contam, mas a conversa não entra em `conv_*` nem abre espera.
 - Grupo conta em `group_messages_in`/`group_messages_out`; nunca em `messages_*`, `conv_*` ou `reply_time`.
 
@@ -55,8 +57,8 @@ Ficaram de fora (F6, decidir depois): `ai_cost`, `campaign_sent`, `group_posts`,
 
 Gravados no patch de conversa que cada porta já faz, só com a env ligada.
 
-- `awaitingReplySince`: instante da primeira mensagem do cliente ainda sem resposta. Mensagens seguidas do cliente não mexem nele. Uma resposta (`ai`/`human`) o apaga e conta `reply_time` na faixa de `agora − awaitingReplySince`. Conversa iniciada pela equipe não tem o campo, então não gera tempo de resposta. Índice `by_organization_and_awaiting_reply_since` (serve a fila "Esperando resposta" do PR-5, da mais antiga para a mais nova).
-- `dayStamp: { day, flags }`: dia UTC da última atividade e quais papéis já falaram nele (`c` cliente, `a` IA, `h` pessoa). Cada papel conta uma vez por conversa e dia (`conv_active`, `conv_ai`, `conv_human`); `conv_both` conta quando IA e pessoa passam a estar as duas no mesmo dia. "Só a IA respondeu" = `conv_ai − conv_both`.
+- `awaitingReplySince`: instante da primeira mensagem do cliente ainda sem resposta. Mensagens seguidas do cliente não mexem nele. Toda resposta (`ai`/`human`) o apaga; `reply_time` conta na faixa de `hora da resposta − awaitingReplySince` só quando essa diferença não é negativa. A espera abre com a hora do servidor e a resposta do aparelho traz a hora do WhatsApp: com o conector fora do ar a resposta pode "valer" antes da espera. Nesse caso a espera fecha (a conversa não fica presa em "Esperando resposta") e o tempo não é contado. Conversa iniciada pela equipe não tem o campo, então não gera tempo de resposta. Índice `by_organization_and_awaiting_reply_since` (serve a fila "Esperando resposta" do PR-5, da mais antiga para a mais nova).
+- `dayStamp: { day, flags }`: dia UTC da última atividade e quais papéis já falaram nele (`c` cliente, `a` IA, `h` pessoa). Cada papel é marcado uma vez por conversa e dia. `conv_ai`, `conv_human` e `conv_both` só contam em conversa ATIVA no dia (o cliente falou): a resposta que saiu antes do cliente fica pendente na flag e é contada quando ele fala, então a ordem das mensagens no dia não muda o resultado. Follow-up da IA sem retorno do cliente não entra em `conv_ai` (senão "só a IA respondeu" passaria do total de conversas ativas). "Só a IA respondeu" = `conv_ai − conv_both`, sempre ≤ `conv_active`.
 
 ### Consultas (`convex/metrics.ts`)
 
@@ -67,7 +69,7 @@ Gravados no patch de conversa que cada porta já faz, só com a env ligada.
 
 ### Ops (`convex/opsMetrics.ts`)
 
-- `internalBackfillMetrics({organizationId, metric, fromDay, toDay, dryRun, cursor, pageSize})`: `metric` é a FAMÍLIA (`leads_created`, `leads_closed`, `handoffs`, `messages`). Recalcula um (conta, dia) por vez pela origem e substitui as linhas das métricas da família naquele dia. `dryRun` padrão `true`. Só dias anteriores a hoje (UTC). `pageSize` = teto de documentos lidos por execução (padrão 4000, máximo 8000; até 31 dias por execução). Dia que sozinho passa do teto é pulado (`skipped_too_big`), nunca gravado pela metade. A execução real exige a env ligada para a conta e se reagenda pelo cursor.
+- `internalBackfillMetrics({organizationId, metric, fromDay, toDay, dryRun, cursor, pageSize})`: `metric` é a FAMÍLIA (`leads_created`, `leads_closed`, `handoffs`, `messages`). Recalcula um (conta, dia) por vez pela origem e substitui as linhas das métricas da família naquele dia. `dryRun` padrão `true`. `beforeDay` é obrigatório: o dia UTC em que a env foi ligada para a conta; só dias anteriores a ele são aceitos (`toDay < beforeDay ≤ hoje`), porque do corte em diante o incremento ao vivo é a contagem exata dos eventos e o backfill a trocaria por uma aproximação da origem. `pageSize` = teto de documentos lidos por execução (padrão 4000, máximo 6000; até 31 dias por execução). Dia que sozinho passa do teto é pulado (`skipped_too_big`), nunca gravado pela metade. A execução real exige a env ligada para a conta e se reagenda pelo cursor.
 - `internalVerifyMetrics({organizationId, day, metric?})`: compara o rollup do dia com a contagem direta na origem e devolve as divergências. Não escreve.
 
 ## Decisões, pegadinhas medidas e histórico
@@ -84,7 +86,11 @@ Limitação conhecida: uma conversa ativa de manhã e de novo entre 21h e 24h (h
 
 ### Uma linha por métrica e dimensão
 
-O tráfego de mensagens não invalida os cartões de leads. Cada incremento é uma leitura por índice e uma escrita de ~300 B, na mesma mutation do evento. `shard` existe no schema desde o início para fragmentar a linha sob contenção sem migração (como `pushDeliveryStats`); hoje ninguém o grava.
+O tráfego de mensagens não invalida os cartões de leads. Cada incremento é uma leitura por índice e uma escrita de ~300 B, na mesma mutation do evento.
+
+### Concorrência
+
+Todas as mensagens 1 a 1 recebidas por uma conta num dia gravam a MESMA linha (`messages_in` do canal); as enviadas, a linha da dimensão; as de grupo, outra linha. Duas mutations simultâneas na mesma linha entram em conflito de concorrência (OCC). Isso não é exceção: o runtime do Convex refaz a mutation inteira, e "o gancho nunca lança" não cobre esse caso (nem precisa). O custo é a reexecução. Com ~350 mensagens por dia na maior conta é irrelevante; numa rajada (muitas mensagens no mesmo segundo) aparece como retentativa. Por isso: ligar por conta com `orgs:<id>` e observar antes de `on`. O campo `shard` está reservado no schema para fragmentar a linha sem migração (como `pushDeliveryStats`); hoje ninguém o grava.
 
 ### Custo por mensagem (env ligada)
 
@@ -92,10 +98,11 @@ O tráfego de mensagens não invalida os cartões de leads. Cada incremento é u
 |---|---|---|
 | Mensagem recebida 1 a 1 | 1 (`messages_in`); +1 se áudio/imagem; +1 na primeira do cliente no dia | as mesmas, em `metricsDaily`; nenhuma na conversa |
 | Mensagem enviada pelo app, REST, template ou agendada | 1 (`messages_out`); +1 quando fecha uma espera (`reply_time`); +1 na primeira fala do papel no dia; +1 raro (`conv_both`) | as mesmas |
-| Mensagem enviada por `applyOutboundMessageSideEffects` ou pelo aparelho | o de cima, mais 1 leitura por id da mensagem recém-inserida | o de cima |
+| Mensagem enviada por `applyOutboundMessageSideEffects` | o de cima, mais 1 leitura por id da mensagem recém-inserida | o de cima |
+| Mensagem enviada pelo aparelho | igual à do app (o `metadata` do insert vai direto ao gancho) | o de cima |
 | Qualquer um, env desligada | 0 | 0 |
 
-A leitura por id existe porque essas duas portas não têm o `metadata` da mensagem em mãos, e é nele que está a marca de campanha, de boas-vindas e de resposta automática do aparelho. Sem ela, campanha contaria como resposta humana.
+A leitura por id existe porque `applyOutboundMessageSideEffects` não recebe o `metadata` da mensagem, e é nele que está a marca de campanha e de boas-vindas. Sem ela, campanha contaria como resposta humana. No ingest do aparelho o objeto de `metadata` é montado uma vez (`deviceMetadata`) e vai ao insert e ao gancho: qualquer marca nova (como `autoReply`) tem de entrar nesse objeto.
 
 ### O rollup conta EVENTOS; a origem guarda o ESTADO
 
@@ -105,12 +112,14 @@ Lead apagado, importação desfeita ou lead reaberto depois de ganho continuam c
 - mensagem do aparelho gravada mais de 6 h depois de enviada (a recontagem procura até 6 h depois do fim do dia);
 - mensagem do aparelho com data anterior ao carimbo do dia da conversa (o incremento ao vivo não conta papel em dia passado);
 - contato que mudou de tipo ("não é cliente") depois das mensagens: a recontagem usa o tipo de hoje;
-- lead criado já em etapa de ganho/perda (importação, API): a origem tem `closedAt`, o incremento ao vivo só conta mudança de etapa;
+- lead criado já em etapa de ganho/perda (importação, API, formulário): a origem tem `closedAt`, mas o incremento ao vivo só conta MUDANÇA de etapa, então `leads_won`/`leads_lost`/`won_value` não sobem ao vivo para esse lead;
+- dados de exemplo do onboarding (`onboardingSeed.ts`), `seed.ts` e as mensagens/leads que o `demoSim` insere direto: não passam por gancho e não contam ao vivo, mas a origem os conta;
+- resposta do aparelho com hora de envio anterior à da espera: a recontagem processa as mensagens na ordem de chegada, como o incremento ao vivo, mas a espera herdada do dia anterior só olha 20 mensagens;
 - importação antiga: o lead não guarda que veio de importação, então o backfill o conta na origem do lead (ou `none`), não em `import`. Por isso a conferência de `leads_created` compara a soma de todas as dimensões (dim `*`).
 
 ### O que o backfill não reconstrói
 
-`stage_moves` e `stage_days` não têm origem barata (seria varrer `activities`): começam no dia em que a env é ligada. O tempo de resposta e "quem respondeu" do passado são uma aproximação: a espera herdada do dia anterior é procurada nas últimas 20 mensagens da conversa, e a marca de resposta automática do aparelho só existe nas mensagens gravadas depois que ela passou a ser registrada.
+`stage_moves` e `stage_days` não têm origem barata (seria varrer `activities`): começam no dia em que a env é ligada. O tempo de resposta e "quem respondeu" do passado são uma aproximação: a espera herdada do dia anterior é procurada nas últimas 20 mensagens da conversa, e a marca de resposta automática do aparelho só existe nas mensagens em que o PR de auto-resposta a gravou (no ingest ou pela op de recarimbo). Por isso o backfill de mensagens roda depois daquela op.
 
 ### Tabela derivada
 

@@ -81,7 +81,7 @@ describe("o que conta", () => {
 });
 
 describe("carimbo do dia da conversa", () => {
-  it("cada papel conta uma vez por dia; conv_both quando IA e pessoa se encontram", () => {
+  it("cliente antes da IA: cada papel conta uma vez por dia; conv_both quando IA e pessoa se encontram", () => {
     const a = advanceDayStamp(undefined, "2026-12-10", "customer");
     expect(a).toEqual({ stamp: { day: "2026-12-10", flags: "c" }, bumps: ["conv_active"] });
     expect(advanceDayStamp(a.stamp!, "2026-12-10", "customer")).toEqual({ stamp: null, bumps: [] });
@@ -91,9 +91,42 @@ describe("carimbo do dia da conversa", () => {
     expect(c).toEqual({ stamp: { day: "2026-12-10", flags: "cah" }, bumps: ["conv_human", "conv_both"] });
     expect(advanceDayStamp(c.stamp!, "2026-12-10", "ai")).toEqual({ stamp: null, bumps: [] });
   });
+  it("só IA sem cliente no dia: a flag é gravada, nada conta (follow-up sem retorno)", () => {
+    const a = advanceDayStamp(undefined, "2026-12-10", "ai");
+    expect(a).toEqual({ stamp: { day: "2026-12-10", flags: "a" }, bumps: [] });
+    expect(advanceDayStamp(a.stamp!, "2026-12-10", "ai")).toEqual({ stamp: null, bumps: [] });
+    const h = advanceDayStamp(a.stamp!, "2026-12-10", "human");
+    expect(h).toEqual({ stamp: { day: "2026-12-10", flags: "ah" }, bumps: [] });
+  });
+  it("IA antes do cliente: o que ficou pendente conta quando o cliente fala", () => {
+    const a = advanceDayStamp(undefined, "2026-12-10", "ai");
+    expect(advanceDayStamp(a.stamp!, "2026-12-10", "customer")).toEqual({
+      stamp: { day: "2026-12-10", flags: "ac" },
+      bumps: ["conv_active", "conv_ai"],
+    });
+    const ah = advanceDayStamp(a.stamp!, "2026-12-10", "human");
+    expect(advanceDayStamp(ah.stamp!, "2026-12-10", "customer")).toEqual({
+      stamp: { day: "2026-12-10", flags: "ahc" },
+      bumps: ["conv_active", "conv_ai", "conv_human", "conv_both"],
+    });
+  });
+  it("a ordem das mensagens no dia não muda o total", () => {
+    const roles = ["customer", "ai", "human"] as const;
+    const orders = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]];
+    for (const order of orders) {
+      let stamp: { day: string; flags: string } | undefined;
+      const counted: string[] = [];
+      for (const i of order) {
+        const next = advanceDayStamp(stamp, "2026-12-10", roles[i]);
+        if (next.stamp) stamp = next.stamp;
+        counted.push(...next.bumps);
+      }
+      expect(counted.sort(), order.join("")).toEqual(["conv_active", "conv_ai", "conv_both", "conv_human"]);
+    }
+  });
   it("dia novo zera os papéis; mensagem de dia anterior ao carimbo não mexe em nada", () => {
     const stamp = { day: "2026-12-10", flags: "cah" };
-    expect(advanceDayStamp(stamp, "2026-12-11", "human")).toEqual({ stamp: { day: "2026-12-11", flags: "h" }, bumps: ["conv_human"] });
+    expect(advanceDayStamp(stamp, "2026-12-11", "human")).toEqual({ stamp: { day: "2026-12-11", flags: "h" }, bumps: [] });
     expect(advanceDayStamp(stamp, "2026-12-09", "customer")).toEqual({ stamp: null, bumps: [] });
   });
 });
