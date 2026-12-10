@@ -1,23 +1,32 @@
 /// <reference types="vite/client" />
 /**
- * Agenda v2, item 8 (rodada 4 do #227): teste EXAUSTIVO da classe "sequências de atos dentro da janela de entrega".
+ * Agenda v2, item 8 (#227): teste EXAUSTIVO da classe "sequências de atos dentro da janela de entrega".
  *
- * Gera toda sequência curta (até 4 atos) sobre UM agendamento (começando marcado ou pedido), alfabeto
- * {remarcar para horário novo, remarcar de volta ao original, cancelar, aprovar} × {avisar, não avisar} + desfazer, com a
- * entrega intercalada em toda posição (depois de cada ato: entrega agora ou próximo ato ainda na janela). Para cada
- * sequência válida confere as invariantes:
- *  (1) toda mensagem descreve o estado no momento do envio, e duas mensagens seguidas nunca descrevem o mesmo estado;
+ * Dois alfabetos, toda sequência de até 4 atos, com a entrega intercalada em toda posição (depois de cada ato: entrega
+ * agora ou próximo ato ainda na janela):
+ *  A. Cadeia: UM agendamento (começando marcado ou pedido), {remarcar para horário novo, voltar ao original, cancelar,
+ *     aprovar} × {avisar, não avisar} + desfazer.
+ *  B. Proposta: agendamento marcado às 10:00 + pedido de remarcação pendente para as 14:00, {aprovar, recusar/cancelar}
+ *     × {avisar, não avisar} + desfazer (da recusa; desfazer aprovação não existe no produto).
+ * Invariantes, em toda sequência válida:
+ *  (1) toda mensagem descreve o estado no momento do envio (cancelamento: o status, e a hora citada é a que o cliente
+ *      conhecia), e nunca repete o que o cliente já sabe (o que a mensagem anterior disse ou o que ele soube por outro
+ *      meio): duas mensagens iguais seguidas falham aqui;
  *  (2) no fim, com tudo entregue: se o último ato que continua valendo (o desfazer tira da história o ato que desfez)
- *      pediu aviso, o que o cliente conhece (o que a última
- *      mensagem disse) é o estado final, EXCETO quando um desfazer posterior a um envio criou a diferença e, antes dele,
- *      `getUndoNoticeState` devolvia `customerAlreadyNotified`;
+ *      pediu aviso, o cliente conhece o estado final, EXCETO quando um desfazer posterior ao último momento em que o
+ *      cliente ficou sabendo criou a diferença: depois de mensagem, com `getUndoNoticeState` devolvendo
+ *      `customerAlreadyNotified` antes dele; depois de "não avisar" (outro meio), a equipe combina de novo por esse meio;
+ *      e janela que fecha com o último ato em vigor "não avisar" não manda mensagem;
  *  (3) estado final igual ao conhecido antes da última entrega = a última entrega não manda mensagem;
  *  (4) nenhuma linha fica `pending`.
- * O oráculo lê só o TEXTO das mensagens e o estado dos agendamentos (nunca os campos internos da fila).
+ * "O que o cliente conhece" (oráculo): o que a última mensagem disse; e, quando a janela que fecha teve ato e o último ato
+ * em vigor foi "não avisar", o estado atual (decisão da rodada 5: "não avisar desta vez" = a equipe avisou por outro meio).
+ * O oráculo lê só o TEXTO das mensagens e o estado dos agendamentos (nunca os campos internos da fila). Erro ao executar
+ * um ato = sequência que a agenda recusa; o número de válidas por bloco é FIXO (regressão que lance numa válida falha).
  */
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { convexTest, type TestConvex } from "convex-test";
-import { api } from "./_generated/api";
+import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import schema from "./schema";
 import { identityOf, seedAgenda } from "./lib/schedTestSeed.test-helper";
@@ -27,24 +36,26 @@ const modules = import.meta.glob("./**/!(*.*.*)*.*s");
 const NOW = new Date("2026-06-12T12:00:00Z").getTime(); // sexta, 09:00 em São Paulo
 /** `h:00` em São Paulo (UTC-3) de segunda, 15/06/2026. */
 const at = (h: number) => Date.UTC(2026, 5, 15, h + 3, 0);
+const hourOfTime = (ms: number) => new Date(ms).getUTCHours() - 3;
 const T0 = 10;
 const NEW_HOURS = [11, 12, 13, 14];
+const PROPOSED = 14;
 const WEEKDAYS = [1, 2, 3, 4, 5].map((weekday) => ({ weekday, startMin: 480, endMin: 1080 }));
 
 type Sym = "R+" | "R0" | "C" | "A" | "U";
 type Act = { sym: Sym; notify: boolean };
-type Start = "booked" | "pending";
+type Start = "booked" | "pending" | "proposal";
 type Seq = { start: Start; acts: Act[]; deliverAfter: boolean[] };
 type Status = "pending" | "booked" | "cancelled";
 type State = { status: Status; hour: number };
 
 // ---------------------------------------------------------------------------
-// Gerador (modelo abstrato só para podar o que a agenda recusa; o que ainda falhar na execução conta como inválido)
+// Geradores (modelo abstrato só para podar o que a agenda recusa)
 // ---------------------------------------------------------------------------
 
-type Model = { status: Status; hour: number; undo: { kind: "R" | "S"; prev: { status: Status; hour: number } } | null; used: number };
+type ChainModel = { status: Status; hour: number; undo: { prev: { status: Status; hour: number } } | null; used: number };
 
-function nextActs(m: Model, lastWasUndo: boolean): Act[] {
+function chainNext(m: ChainModel, lastWasUndo: boolean): Act[] {
   const out: Act[] = [];
   const both = (sym: Sym) => out.push({ sym, notify: true }, { sym, notify: false });
   if (m.status !== "cancelled") {
@@ -57,37 +68,56 @@ function nextActs(m: Model, lastWasUndo: boolean): Act[] {
   return out;
 }
 
-function apply(m: Model, a: Act): Model {
+function chainApply(m: ChainModel, a: Act): ChainModel {
+  const prev = { prev: { status: m.status, hour: m.hour } };
   switch (a.sym) {
     case "R+":
-      return { status: "booked", hour: NEW_HOURS[m.used], undo: { kind: "R", prev: { status: m.status, hour: m.hour } }, used: m.used + 1 };
+      return { status: "booked", hour: NEW_HOURS[m.used], undo: prev, used: m.used + 1 };
     case "R0":
-      return { status: "booked", hour: T0, undo: { kind: "R", prev: { status: m.status, hour: m.hour } }, used: m.used };
+      return { status: "booked", hour: T0, undo: prev, used: m.used };
     case "C":
-      return { ...m, status: "cancelled", undo: { kind: "S", prev: { status: m.status, hour: m.hour } } };
+      return { ...m, status: "cancelled", undo: prev };
     case "A":
-      return { ...m, status: "booked", undo: { kind: "S", prev: { status: m.status, hour: m.hour } } };
+      return { ...m, status: "booked", undo: prev };
     case "U":
       return { ...m, ...m.undo!.prev, undo: null };
   }
 }
 
-function generate(maxActs: number): Seq[] {
+/** Proposta: `p` = situação do pedido (pendente, aprovado, cancelado/recusado); só a recusa/cancelamento se desfaz. */
+type ProposalModel = { p: Status; undoTo: Status | null };
+
+function proposalNext(m: ProposalModel, lastWasUndo: boolean): Act[] {
+  const out: Act[] = [];
+  const both = (sym: Sym) => out.push({ sym, notify: true }, { sym, notify: false });
+  if (m.p === "pending") both("A");
+  if (m.p !== "cancelled") both("C");
+  if (m.undoTo && !lastWasUndo) out.push({ sym: "U", notify: true });
+  return out;
+}
+
+function proposalApply(m: ProposalModel, a: Act): ProposalModel {
+  if (a.sym === "A") return { p: "booked", undoTo: null };
+  if (a.sym === "C") return { p: "cancelled", undoTo: m.p };
+  return { p: m.undoTo!, undoTo: null };
+}
+
+function withGaps(start: Start, acts: Act[], out: Seq[]) {
+  const gaps = acts.length - 1;
+  for (let mask = 0; mask < 1 << gaps; mask++) {
+    out.push({ start, acts: [...acts], deliverAfter: Array.from({ length: gaps }, (_, i) => ((mask >> i) & 1) === 1) });
+  }
+}
+
+function generate<M>(start: Start, init: M, next: (m: M, lastWasUndo: boolean) => Act[], apply: (m: M, a: Act) => M, maxActs: number): Seq[] {
   const seqs: Seq[] = [];
-  const walk = (start: Start, m: Model, acts: Act[]) => {
-    if (acts.length > 0) {
-      // Entrega intercalada: depois de cada ato menos o último (o fim entrega tudo), agora ou ainda na janela.
-      const gaps = acts.length - 1;
-      for (let mask = 0; mask < 1 << gaps; mask++) {
-        seqs.push({ start, acts: [...acts], deliverAfter: Array.from({ length: gaps }, (_, i) => ((mask >> i) & 1) === 1) });
-      }
-    }
+  const walk = (m: M, acts: Act[]) => {
+    if (acts.length > 0) withGaps(start, acts, seqs);
     if (acts.length === maxActs) return;
     const lastWasUndo = acts.length > 0 && acts[acts.length - 1].sym === "U";
-    for (const a of nextActs(m, lastWasUndo)) walk(start, apply(m, a), [...acts, a]);
+    for (const a of next(m, lastWasUndo)) walk(apply(m, a), [...acts, a]);
   };
-  walk("booked", { status: "booked", hour: T0, undo: null, used: 0 }, []);
-  walk("pending", { status: "pending", hour: T0, undo: null, used: 0 }, []);
+  walk(init, []);
   return seqs;
 }
 
@@ -95,15 +125,23 @@ function generate(maxActs: number): Seq[] {
 // Oráculo pelo TEXTO
 // ---------------------------------------------------------------------------
 
-/** Estado que a mensagem descreve (status e, quando ativo, a hora de destino). */
-function describedBy(content: string): State {
+/** Estado que a mensagem descreve; `citedHour` = hora citada no cancelamento/recusa (a que o cliente conhecia). */
+function describedBy(content: string): State & { citedHour?: number } {
   const hourOf = (part: string | undefined) => {
     const m = /às (\d\d):00/.exec(part ?? "");
     if (!m) throw new Error(`hora não encontrada: ${content}`);
     return Number(m[1]);
   };
-  if (/foi cancelado/.test(content)) return { status: "cancelled", hour: hourOf(/de (.*?) foi cancelado/.exec(content)?.[1]) };
-  if (/^Olá! Não foi possível confirmar/.test(content)) return { status: "cancelled", hour: hourOf(content) };
+  if (/foi cancelado/.test(content)) {
+    const cited = hourOf(/de (.*?) foi cancelado/.exec(content)?.[1]);
+    return { status: "cancelled", hour: cited, citedHour: cited };
+  }
+  if (/^Olá! Não foi possível confirmar/.test(content)) {
+    const cited = hourOf(content);
+    return { status: "cancelled", hour: cited, citedHour: cited };
+  }
+  if (/Não foi possível remarcar .* continua marcado\./.test(content)) return { status: "booked", hour: hourOf(/O horário de (.*?) continua marcado/.exec(content)?.[1]) };
+  if (/A remarcação foi aprovada: .* passou de .* para /.test(content)) return { status: "booked", hour: hourOf(/ para ([^.]*)\.$/.exec(content)?.[1]) };
   if (/foi aprovado: está marcado para/.test(content)) return { status: "booked", hour: hourOf(/marcado para (.*)$/.exec(content)?.[1]) };
   if (/confirmado em outro horário: /.test(content)) return { status: "booked", hour: hourOf(/outro horário: (.*?)\. Se/.exec(content)?.[1]) };
   if (/foi remarcado: de .* para /.test(content)) return { status: "booked", hour: hourOf(/ para ([^.]*?)\. Se/.exec(content)?.[1]) };
@@ -148,7 +186,8 @@ async function setup(start: Start) {
       requirements: [{ role: "Sala", kind: "room", resourceIds: [room] }], sortOrder: 0, active: true, createdAt: now, updatedAt: now,
     });
     await ctx.db.insert("schedSettings", { organizationId: s.orgId, customerNotices: { ack: { by: s.admin.memberId, at: now } }, updatedAt: now });
-    return { serviceId };
+    const aiId = await ctx.db.insert("teamMembers", { organizationId: s.orgId, name: "IA", role: "ai", type: "ai", status: "active", createdAt: now, updatedAt: now });
+    return { serviceId, aiId };
   });
   const admin = t.withIdentity(identityOf(s.admin));
   const booked = await admin.mutation(api.schedulingMutations.bookAppointment, {
@@ -156,7 +195,16 @@ async function setup(start: Start) {
   });
   const id = booked.appointmentIds[0];
   if (start === "pending") await t.run((ctx) => ctx.db.patch(id, { status: "pending_approval" }));
-  return { ...s, admin, id };
+  let proposal: Id<"schedAppointments"> | undefined;
+  if (start === "proposal") {
+    const r = (await t.mutation(internal.schedulingMutations.internalBookAppointment, {
+      organizationId: s.orgId, serviceId: extra.serviceId, startTime: at(PROPOSED), contactId: s.contactId, conversationId: s.conversationId,
+      actor: { type: "ai", memberId: extra.aiId, conversationId: s.conversationId }, origin: "ai", rescheduleOfId: id,
+    } as never)) as { ok: boolean; status?: string; appointmentId?: Id<"schedAppointments"> };
+    if (!r.ok || r.status !== "pending_approval") throw new Error("proposta não criada");
+    proposal = r.appointmentId!;
+  }
+  return { ...s, admin, id, proposal };
 }
 
 type Outcome = { valid: boolean; violations: string[] };
@@ -164,19 +212,27 @@ type Outcome = { valid: boolean; violations: string[] };
 async function runSequence(seq: Seq): Promise<Outcome> {
   const s = await setup(seq.start);
   const violations: string[] = [];
-  let live: Id<"schedAppointments"> = s.id;
+  const isProposal = seq.start === "proposal";
+  let live: Id<"schedAppointments"> = isProposal ? s.proposal! : s.id;
   const undoStack: { kind: "R" | "S"; newId?: Id<"schedAppointments">; prevId?: Id<"schedAppointments"> }[] = [];
-  let known: State = { status: seq.start, hour: T0 };
+  let known: State = isProposal ? { status: "pending", hour: PROPOSED } : { status: seq.start as Status, hour: T0 };
   let seen = 0;
-  let lastMessage: State | null = null;
   let lastSentAtStep = -1;
-  /** Desfazeres depois de um envio: o passo e se a prévia do desfazer alertava. */
+  /** Último momento em que o cliente ficou sabendo (mensagem, ou "não avisar" = outro meio). */
+  let lastInformed: { step: number; byQuiet: boolean } = { step: -1, byQuiet: false };
   const undosAfterSend: { step: number; alerted: boolean }[] = [];
+  const effective: Act[] = [];
+  let windowHasAct = false;
 
   const stateOf = async (): Promise<State> => {
     const a = (await t.run((ctx) => ctx.db.get(live)))!;
+    if (isProposal && a.status === "cancelled") {
+      // Recusa da proposta: o cliente fica com o horário original, se ele segue ativo.
+      const o = (await t.run((ctx) => ctx.db.get(s.id)))!;
+      if (o.status === "scheduled" || o.status === "confirmed") return { status: "booked", hour: hourOfTime(o.startTime) };
+    }
     const status: Status = a.status === "pending_approval" ? "pending" : a.status === "cancelled" ? "cancelled" : "booked";
-    return { status, hour: new Date(a.startTime).getUTCHours() - 3 };
+    return { status, hour: hourOfTime(a.startTime) };
   };
   const deliver = async (step: number): Promise<number> => {
     vi.setSystemTime(Date.now() + 11_000);
@@ -189,15 +245,28 @@ async function runSequence(seq: Seq): Promise<Outcome> {
     seen = msgs.length;
     for (const m of fresh) {
       const d = describedBy(m.content);
-      // (1) descreve o estado no envio (cancelamento: só o status; o horário citado é o que o cliente conhecia).
-      if (d.status === "cancelled" ? current.status !== "cancelled" : !sameState(d, current)) {
+      if (d.status === "cancelled") {
+        if (current.status !== "cancelled") violations.push(`(1) mensagem "${m.content}" contradiz o estado ${JSON.stringify(current)}`);
+        // Com o pedido de remarcação ainda em aberto, o horário MARCADO que o cliente conhece é o original.
+        const expectedCited = isProposal && known.status === "pending" ? T0 : known.hour;
+        if (d.citedHour !== expectedCited) violations.push(`(1) cancelamento cita ${d.citedHour}:00, o cliente conhecia ${JSON.stringify(known)}`);
+      } else if (!sameState(d, current)) {
         violations.push(`(1) mensagem "${m.content}" contradiz o estado ${JSON.stringify(current)}`);
       }
-      if (lastMessage && sameState(lastMessage, d)) violations.push(`(1) duas mensagens seguidas com o mesmo estado: "${m.content}"`);
-      lastMessage = d;
+      // Nunca repete o que o cliente já sabe (mensagem anterior ou "não avisar" = outro meio): pega duas mensagens iguais.
+      if (sameState(known, d)) violations.push(`(1) mensagem repete o que o cliente já sabe ${JSON.stringify(known)}: "${m.content}"`);
       known = d;
       lastSentAtStep = step;
+      lastInformed = { step, byQuiet: false };
     }
+    // Janela com ato e último ato em vigor "não avisar": nada sai e o cliente passa a conhecer o estado atual (outro meio).
+    const top = effective[effective.length - 1];
+    if (windowHasAct && top && !top.notify) {
+      if (fresh.length > 0) violations.push(`(2) último ato em vigor era "não avisar" e saiu mensagem`);
+      known = current;
+      lastInformed = { step, byQuiet: true };
+    }
+    windowHasAct = false;
     return fresh.length;
   };
 
@@ -218,7 +287,7 @@ async function runSequence(seq: Seq): Promise<Outcome> {
         undoStack.push({ kind: "S" });
       } else {
         const state = await s.admin.query(api.schedulingCustomerNotices.getUndoNoticeState, { organizationId: s.orgId, appointmentId: live });
-        if (lastSentAtStep >= 0) undosAfterSend.push({ step: i, alerted: state?.customerAlreadyNotified !== undefined });
+        undosAfterSend.push({ step: i, alerted: state?.customerAlreadyNotified !== undefined });
         const u = undoStack.pop()!;
         if (u.kind === "R") {
           await s.admin.mutation(api.schedulingMutations.undoBooking, { organizationId: s.orgId, appointmentIds: [u.newId!] });
@@ -226,6 +295,11 @@ async function runSequence(seq: Seq): Promise<Outcome> {
         } else {
           await s.admin.mutation(api.schedulingMutations.undoAppointmentStatus, { organizationId: s.orgId, appointmentId: live });
         }
+      }
+      if (a.sym === "U") effective.pop();
+      else {
+        effective.push(a);
+        windowHasAct = true;
       }
       if (i < seq.deliverAfter.length) {
         if (seq.deliverAfter[i]) await deliver(i);
@@ -241,17 +315,12 @@ async function runSequence(seq: Seq): Promise<Outcome> {
   const sentAtEnd = await deliver(seq.acts.length);
   // (3) estado final igual ao conhecido: a última entrega não manda nada.
   if (sameState(finalState, knownBeforeFinal) && sentAtEnd > 0) violations.push(`(3) estado final igual ao conhecido e saiu mensagem`);
-  // (2) último ato não-desfazer pediu aviso: o cliente conhece o estado final (salvo desfazer depois de envio, com alerta).
-  // "Último ato não-desfazer" = o último que continua valendo (o desfazer tira da história o ato que desfez).
-  const effective: Act[] = [];
-  for (const a of seq.acts) {
-    if (a.sym === "U") effective.pop();
-    else effective.push(a);
-  }
+  // (2) o último ato em vigor pediu aviso: o cliente conhece o estado final (salvo desfazer depois da última mensagem, com alerta).
   const lastReal = effective[effective.length - 1];
   if (lastReal?.notify && !sameState(known, finalState)) {
-    // A diferença veio de um desfazer DEPOIS da última mensagem (nada saiu depois dele), e a prévia dele alertava.
-    const excused = undosAfterSend.some((u) => u.step > lastSentAtStep && u.alerted);
+    // A diferença veio de um desfazer DEPOIS do último momento em que o cliente ficou sabendo: por mensagem (a prévia do
+    // desfazer alertava a equipe) ou por outro meio ("não avisar": a equipe que avisou desfaz e combina de novo).
+    const excused = undosAfterSend.some((u) => u.step > lastInformed.step && lastInformed.step >= 0 && (u.alerted || lastInformed.byQuiet));
     if (!excused) violations.push(`(2) cliente conhece ${JSON.stringify(known)}, estado final ${JSON.stringify(finalState)}`);
   }
   // (4) nenhuma linha pendente.
@@ -262,32 +331,56 @@ async function runSequence(seq: Seq): Promise<Outcome> {
   return { valid: true, violations };
 }
 
-const ALL = generate(4);
+const CHAIN = [
+  ...generate<ChainModel>("booked", { status: "booked", hour: T0, undo: null, used: 0 }, chainNext, chainApply, 4),
+  ...generate<ChainModel>("pending", { status: "pending", hour: T0, undo: null, used: 0 }, chainNext, chainApply, 4),
+];
+const PROPOSAL = generate<ProposalModel>("proposal", { p: "pending", undoTo: null }, proposalNext, proposalApply, 4);
 const CHUNKS = 8;
+/** Sequências válidas por bloco (a agenda recusa as demais). Mudou o alfabeto ou a poda: atualize aqui e no PR. */
+const VALID_PER_CHUNK = [876, 875, 875, 876, 875, 875, 875, 875];
+
+async function runAll(seqs: Seq[], pick: (i: number) => boolean) {
+  const failures: string[] = [];
+  let valid = 0;
+  for (let i = 0; i < seqs.length; i++) {
+    if (!pick(i)) continue;
+    const r = await runSequence(seqs[i]);
+    if (!r.valid) continue;
+    valid++;
+    for (const v of r.violations) failures.push(`${label(seqs[i])} → ${v}`);
+  }
+  return { failures, valid };
+}
 
 describe("sequências de atos na janela de entrega (exaustivo, até 4 atos)", () => {
   test("gerador: quantidade de sequências percorridas", () => {
-    // Registrado no PR. Mudou o alfabeto ou a poda: atualize o número lá.
-    expect(ALL.length).toBeGreaterThan(1000);
-    console.info(`[sequências] ${ALL.length} geradas (início marcado: ${ALL.filter((s) => s.start === "booked").length}; pedido: ${ALL.filter((s) => s.start === "pending").length})`);
+    expect(CHAIN.length).toBe(7534);
+    expect(PROPOSAL.length).toBe(PROPOSAL_GENERATED);
   });
 
   for (let c = 0; c < CHUNKS; c++) {
     test(
-      `bloco ${c + 1}/${CHUNKS}: invariantes (1) a (4) em toda sequência válida`,
+      `cadeia, bloco ${c + 1}/${CHUNKS}: invariantes (1) a (4) em toda sequência válida`,
       async () => {
-        const failures: string[] = [];
-        let valid = 0;
-        for (let i = c; i < ALL.length; i += CHUNKS) {
-          const r = await runSequence(ALL[i]);
-          if (!r.valid) continue;
-          valid++;
-          for (const v of r.violations) failures.push(`${label(ALL[i])} → ${v}`);
-        }
-        console.info(`[sequências] bloco ${c + 1}: ${valid} válidas`);
+        const { failures, valid } = await runAll(CHAIN, (i) => i % CHUNKS === c);
         expect(failures.slice(0, 15)).toEqual([]);
+        expect(valid).toBe(VALID_PER_CHUNK[c]);
       },
       1_200_000
     );
   }
+
+  test(
+    "proposta de remarcação pendente: invariantes (1) a (4) em toda sequência válida",
+    async () => {
+      const { failures, valid } = await runAll(PROPOSAL, () => true);
+      expect(failures.slice(0, 15)).toEqual([]);
+      expect(valid).toBe(PROPOSAL_VALID);
+    },
+    1_200_000
+  );
 });
+
+const PROPOSAL_GENERATED = 224;
+const PROPOSAL_VALID = 224;

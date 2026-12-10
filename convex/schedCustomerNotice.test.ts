@@ -934,3 +934,125 @@ describe("re-revisão: desfazer o 2º ato devolve a palavra ao 1º aviso; grupo;
     expect(await undoState(s, r1.appointmentId)).toEqual({});
   });
 });
+
+describe("rodada 5: proposta reconciliada, 'não avisar' = avisou por outro meio, ato do cliente na janela", () => {
+  const reschedule = (s: S, id: Id<"schedAppointments">, startTime: number, extra: Record<string, unknown> = {}) =>
+    admin(s).mutation(api.schedulingMutations.rescheduleAppointment, { organizationId: s.orgId, appointmentId: id, startTime, ...extra });
+  const later = () => vi.setSystemTime(Date.now() + 2_000);
+  const aiMember = (s: S) =>
+    t.run((ctx) => ctx.db.insert("teamMembers", { organizationId: s.orgId, name: "IA", role: "ai", type: "ai", status: "active", createdAt: Date.now(), updatedAt: Date.now() }));
+  /** Agendamento marcado às 10:00 + proposta de remarcação (pedido do cliente pela IA) para as 14:00. */
+  const withProposal = async (s: S) => {
+    const old = await book(s);
+    const aiId = await aiMember(s);
+    const r = (await t.mutation(internal.schedulingMutations.internalBookAppointment, {
+      organizationId: s.orgId, serviceId: s.serviceId, startTime: at(14), contactId: s.contactId, conversationId: s.conversationId,
+      actor: { type: "ai", memberId: aiId, conversationId: s.conversationId }, origin: "ai", rescheduleOfId: old,
+    } as never)) as { ok: boolean; status?: string; appointmentId?: Id<"schedAppointments"> };
+    expect(r).toMatchObject({ ok: true, status: "pending_approval" });
+    return { old, proposal: r.appointmentId!, aiId };
+  };
+
+  test("Y1: recusar a proposta, desfazer, recusar de novo (na janela) = UMA mensagem de recusa", async () => {
+    const s = await setup();
+    const { proposal } = await withProposal(s);
+    await admin(s).mutation(api.schedulingMutations.cancelAppointment, { organizationId: s.orgId, appointmentId: proposal });
+    later();
+    await admin(s).mutation(api.schedulingMutations.undoAppointmentStatus, { organizationId: s.orgId, appointmentId: proposal });
+    later();
+    await admin(s).mutation(api.schedulingMutations.cancelAppointment, { organizationId: s.orgId, appointmentId: proposal });
+    await drain();
+    const msgs = await noticeMessages(s);
+    expect(msgs.map((m) => m.content)).toEqual([
+      "Olá! Não foi possível remarcar seu horário de Corte para segunda-feira, 15/06, às 14:00. O horário de segunda-feira, 15/06, às 10:00 continua marcado.",
+    ]);
+  });
+
+  test("Y1: recusar e desfazer a recusa na janela = nada (o pedido voltou a aguardar); aprovar = 'a remarcação foi aprovada'", async () => {
+    const s = await setup();
+    const { proposal } = await withProposal(s);
+    await admin(s).mutation(api.schedulingMutations.cancelAppointment, { organizationId: s.orgId, appointmentId: proposal });
+    later();
+    await admin(s).mutation(api.schedulingMutations.undoAppointmentStatus, { organizationId: s.orgId, appointmentId: proposal });
+    await drain();
+    expect(await noticeMessages(s)).toHaveLength(0);
+    expect((await rowsOf(s)).map((r) => r.reason)).toEqual(["reverted_to_known_time"]);
+    await admin(s).mutation(api.schedulingMutations.setAppointmentStatus, { organizationId: s.orgId, appointmentId: proposal, to: "scheduled" });
+    await drain();
+    expect((await noticeMessages(s)).map((m) => m.content)).toEqual([
+      "Olá! A remarcação foi aprovada: seu horário de Corte passou de segunda-feira, 15/06, às 10:00 para segunda-feira, 15/06, às 14:00.",
+    ]);
+  });
+
+  test("Y2: remarcar 10 → 14 'não avisar' e, depois, 14 → 15 avisando = 'de 14:00 para 15:00' (você avisou por outro meio)", async () => {
+    const s = await setup();
+    const id = await book(s);
+    const r1 = await reschedule(s, id, at(14), { notifyCustomer: false });
+    await drain();
+    expect(await noticeMessages(s)).toHaveLength(0);
+    expect((await rowsOf(s))[0]).toMatchObject({ status: "skipped", reason: "skipped_by_actor", toldStatus: "booked", toldStartTime: at(14) });
+    vi.setSystemTime(Date.now() + 24 * 3_600_000 - 1);
+    await reschedule(s, r1.appointmentId, at(15, 0, 15));
+    await drain();
+    const msgs = await noticeMessages(s);
+    expect(msgs).toHaveLength(1);
+    expect(msgs[0].content).toContain("de segunda-feira, 15/06, às 14:00 para segunda-feira, 15/06, às 15:00");
+  });
+
+  test("Y2 na janela: remarcar avisando e logo 'não avisar' = nada sai e o conhecido passa a ser o atual", async () => {
+    const s = await setup();
+    const id = await book(s);
+    const r1 = await reschedule(s, id, at(14));
+    later();
+    await reschedule(s, r1.appointmentId, at(15), { notifyCustomer: false });
+    await drain();
+    expect(await noticeMessages(s)).toHaveLength(0);
+    expect((await rowsOf(s))[0]).toMatchObject({ reason: "skipped_by_actor", toldStartTime: at(15) });
+  });
+
+  test("ato do cliente na janela: a equipe remarca T0 → T1 e a IA cancela a pedido do cliente = nada sai (customer_changed)", async () => {
+    const s = await setup();
+    const id = await book(s);
+    const aiId = await aiMember(s);
+    const r1 = await reschedule(s, id, at(14));
+    later();
+    await t.mutation(internal.schedulingMutations.internalCancelAppointment, {
+      organizationId: s.orgId, appointmentId: r1.appointmentId, actor: { type: "ai", memberId: aiId, conversationId: s.conversationId }, byClass: "ai",
+    } as never);
+    await drain();
+    expect(await noticeMessages(s)).toHaveLength(0);
+    expect((await rowsOf(s))[0]).toMatchObject({ status: "skipped", reason: "customer_changed", toldStatus: "cancelled" });
+  });
+
+  test("cancelar (enviado), desfazer, remarcar = 'remarcado de 10:00 para 14:00' (o cliente achava cancelado)", async () => {
+    const s = await setup();
+    const id = await book(s);
+    await admin(s).mutation(api.schedulingMutations.cancelAppointment, { organizationId: s.orgId, appointmentId: id });
+    await drain();
+    later();
+    await admin(s).mutation(api.schedulingMutations.undoAppointmentStatus, { organizationId: s.orgId, appointmentId: id });
+    await drain();
+    later();
+    await reschedule(s, id, at(14));
+    await drain();
+    const msgs = await noticeMessages(s);
+    expect(msgs).toHaveLength(2);
+    expect(msgs[0].content).toContain("foi cancelado");
+    expect(msgs[1].content).toContain("remarcado: de segunda-feira, 15/06, às 10:00 para segunda-feira, 15/06, às 14:00");
+  });
+
+  test("dois agendamentos diferentes do mesmo cliente na mesma janela = duas mensagens, cada uma correta", async () => {
+    const s = await setup();
+    const a1 = await book(s, at(9));
+    const a2 = await book(s, at(11));
+    await reschedule(s, a1, at(13));
+    later();
+    await admin(s).mutation(api.schedulingMutations.cancelAppointment, { organizationId: s.orgId, appointmentId: a2 });
+    await drain();
+    const texts = (await noticeMessages(s)).map((m) => m.content).sort();
+    expect(texts).toEqual([
+      "Olá! Seu horário de Corte de segunda-feira, 15/06, às 11:00 foi cancelado. Se quiser marcar outro horário, é só responder por aqui.",
+      "Olá! Seu horário de Corte foi remarcado: de segunda-feira, 15/06, às 09:00 para segunda-feira, 15/06, às 13:00. Se esse horário não for bom, é só responder por aqui.",
+    ]);
+  });
+});
