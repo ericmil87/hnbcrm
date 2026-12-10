@@ -425,7 +425,7 @@ function crmUrlFor(ctx: CardContext, n?: NotificationInput): string {
   if (n?.taskId) return crmLink(ctx, `/app/tarefas?task=${n.taskId}`);
   if (n?.conversationId) return crmLink(ctx, `/app/entrada?conversation=${n.conversationId}`);
   if (n?.campaignId) return crmLink(ctx, `/app/campanhas?campanha=${n.campaignId}`);
-  if (n?.type === "appointment_changed_by_other") return crmLink(ctx, notificationTargetPath(n.type, { data: n.data }));
+  if (n?.type === "appointment_changed_by_other" || (n?.type === "appointment_ai_booked" && typeof n.data?.appointmentId === "string")) return crmLink(ctx, notificationTargetPath(n.type, { data: n.data }));
   if (n?.type === "channel_session_lost") {
     return crmLink(ctx, `/app/configuracoes?secao=${ctx.channelSession?.kind === "meta" ? "instagram" : "channels"}`);
   }

@@ -49,6 +49,7 @@ export type ProfessionalAct =
   | { kind: "unapproved"; before: Appt[]; after?: undefined };
 
 const GROUP_SCAN_MAX = 10;
+const GONE_KINDS: ReadonlySet<string> = new Set(["moved_out", "cancelled", "undone"]);
 const LIVE = (a: Appt) => a.status === "scheduled" || a.status === "confirmed";
 
 /** O grupo (`partyKey`) ainda ativo/pendente no mesmo instante, incluindo o próprio. Sem grupo: só ele. */
@@ -130,7 +131,13 @@ export async function notifyProfessionalsOfAct(ctx: MutationCtx, args: { act: Pr
       ...copy,
       actorId: actorMemberId(actor),
       // `localDate` leva o destino para a Agenda no dia quando o horário saiu da agenda dele (ver `notificationTargetPath`).
-      data: { appointmentId: ref._id, localDate: ref.localDate, change: kind },
+      // Nos tipos "saiu da agenda" NÃO vai `appointmentId`: o ato já tirou o horário dele (e o lead pode estar fora da
+      // carteira), então o corte do sino (`notificationVisibility`) releria o documento alterado e descartaria o aviso.
+      data: {
+        ...(GONE_KINDS.has(kind) ? {} : { appointmentId: ref._id }),
+        localDate: ref.localDate,
+        change: kind,
+      },
     });
     if (id) sent++;
   }
