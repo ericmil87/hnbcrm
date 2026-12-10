@@ -106,10 +106,10 @@ const MIN_MS = 60 * 1000;
 export const DAY_BEFORE_CATCHUP_MIN = 360;
 export const DAY_BEFORE_MIN_LEAD_MS = 3 * HOUR_MS;
 export const HOURS_BEFORE_MIN_LEAD_MS = 15 * MIN_MS;
-/** Teto de lembretes ENVIADOS por org por passada (a cadeia de continuação soma). O resto fica para a passada seguinte. */
-export const REMINDERS_PER_ORG_PER_PASS = 200;
-/** Páginas lidas por faixa por passada (as linhas já lembradas são puladas por índice e NÃO contam nos 200 envios): a cadeia termina. */
-export const REMINDER_MAX_PAGES_PER_SCAN = 20;
+/** Teto de lembretes ENVIADOS por org por passada (a cadeia de continuação soma, em páginas de 100 em série). O resto fica para a passada seguinte; cortar gera `console.warn` com contagem e id da org. */
+export const REMINDERS_PER_ORG_PER_PASS = 1000;
+/** Páginas lidas por faixa por passada (5.000 linhas por estado; as linhas já lembradas são puladas por índice e NÃO contam nos 200 envios): a cadeia termina. */
+export const REMINDER_MAX_PAGES_PER_SCAN = 50;
 /** Itens lidos por página (mesmo tamanho da passada "sem desfecho"). */
 export const REMINDER_SCAN_PAGE = 100;
 
@@ -151,7 +151,7 @@ export function reminderWindows(args: {
     out.push({ kind: "hours_before", mode: "normal", from: Math.max(now + HOURS_BEFORE_MIN_LEAD_MS, now + (n - 2) * HOUR_MS), to: now + n * HOUR_MS });
     if (!isActiveHour(now + HOUR_MS, tz)) {
       const nextActive = atLocalMinutes(addLocalDays(localDateOf(now, tz), 1), ACTIVE_HOURS_MIN.from, tz);
-      out.push({ kind: "hours_before", mode: "shift", from: now + n * HOUR_MS + 1, to: nextActive + (n - 1) * HOUR_MS - 1 });
+      out.push({ kind: "hours_before", mode: "shift", from: now + n * HOUR_MS + 1, to: nextActive + (n - 1) * HOUR_MS + Math.max(0, HOURS_BEFORE_MIN_LEAD_MS - (n - 2) * HOUR_MS) - 1 });
     }
   }
   if (args.dayBefore) {
@@ -179,6 +179,24 @@ export function isLastChance(args: {
   if (!isActiveHour(next, args.tz) || args.mode === "shift") return true;
   if (args.kind === "hours_before") return args.startTime < next + ((args.hoursBefore ?? 2) - 2) * HOUR_MS;
   return args.startTime - next < DAY_BEFORE_MIN_LEAD_MS || minutesOfDay(next, args.tz) >= args.dayBeforeAtMin + DAY_BEFORE_CATCHUP_MIN || localDateOf(next, args.tz) !== localDateOf(args.now, args.tz);
+}
+
+/**
+ * PURA: o "N horas antes" desta passada pode sair? `normal` com o momento no silêncio só vale na manhã (07:00-08:00: a
+ * passada deslocada da véspera cobre até 07:00); `shift` sempre vale. `moment` = início - N h.
+ */
+export function hoursBeforeTimingOk(args: { mode: "normal" | "shift"; moment: number; tz: string }): boolean {
+  if (args.mode === "shift" || isActiveHour(args.moment, args.tz)) return true;
+  const mm = minutesOfDay(args.moment, args.tz);
+  return mm >= ACTIVE_HOURS_MIN.from - 60 && mm < ACTIVE_HOURS_MIN.from;
+}
+
+/**
+ * PURA: o lembrete do OUTRO tipo já saiu para este horário e barra este? Só o "horas antes" no DIA do atendimento passa.
+ */
+export function otherReminderBlocks(args: { kind: ReminderKind; otherSent: boolean; now: number; startTime: number; tz: string }): boolean {
+  if (!args.otherSent) return false;
+  return !(args.kind === "hours_before" && localDateOf(args.now, args.tz) === localDateOf(args.startTime, args.tz));
 }
 
 /** O momento do lembrete de `startTime`: o agendamento marcado depois dele não recebe aquele lembrete. */

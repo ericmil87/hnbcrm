@@ -29,8 +29,8 @@ import { appointmentLabel } from "./schedBookingEffects";
 import { resolveCustomerChannel } from "./schedCustomerNoticeOps";
 import {
   buildReminderText,
-  ACTIVE_HOURS_MIN,
-  isActiveHour,
+  hoursBeforeTimingOk,
+  otherReminderBlocks,
   isLastChance,
   REMINDER_KIND_LABEL,
   REMINDER_RETRYABLE_REASONS,
@@ -45,7 +45,7 @@ import {
 } from "./schedReminder";
 import { readPartyAppointments } from "./schedRead";
 import { resolveSchedSettings } from "./schedSettingsDefaults";
-import { assertValidTimezone, localDateOf, minutesOfDay } from "./schedTime";
+import { assertValidTimezone } from "./schedTime";
 import { scheduleWebhookEvent } from "./webhookDispatch";
 
 /** Tamanho máximo de um grupo lido pelo índice `by_organization_and_partyKey`. */
@@ -155,17 +155,14 @@ export async function sendReminderCore(
     )
     .first();
   // Um lembrete por horário: o outro tipo já saiu. Exceção: o "horas antes" no DIA do atendimento (texto "hoje").
-  if (other && other.status === "sent" && !(kind === "hours_before" && localDateOf(now, tz) === localDateOf(appt.startTime, tz))) return await skip("already_reminded");
+  if (otherReminderBlocks({ kind, otherSent: other?.status === "sent", now, startTime: appt.startTime, tz })) return await skip("already_reminded");
   if (titular.createdAt > moment) return await skip("booked_after_reminder_time");
   // Nada retroativo: o momento já tinha passado quando o lembrete foi ligado/alterado.
   const from = kind === "day_before" ? rem.dayBeforeFrom : rem.hoursBeforeFrom;
   if (from !== undefined && moment < from) return await skip("before_activation");
   // "N horas antes" com o momento no silêncio só envia na passada `shift` (a última ativa antes dele); numa normal já passou.
   // Exceção: momento entre 07:00 e 08:00 (a passada deslocada não o cobre): a primeira passada da manhã manda.
-  if (kind === "hours_before" && win.mode === "normal" && !isActiveHour(moment, tz)) {
-    const mm = minutesOfDay(moment, tz);
-    if (!(mm >= ACTIVE_HOURS_MIN.from - 60 && mm < ACTIVE_HOURS_MIN.from)) return await skip("quiet_hours");
-  }
+  if (kind === "hours_before" && !hoursBeforeTimingOk({ mode: win.mode, moment, tz })) return await skip("quiet_hours");
   if (outboundBlockedFor(org, now)) return await skip("plan_readonly");
   const ch = await resolveCustomerChannel(ctx, { org, contactId: titular.contactId, conversationId: titular.conversationId, now });
   if (!ch.ok) return await skip(asReminderReason(ch.reason));
