@@ -11,6 +11,8 @@
  *   hardcode no repo.
  * - Dedupe por `kind`: no máximo 1 e-mail por `kind` a cada `throttleMs`
  *   (default 6 h); as ocorrências suprimidas são contadas e citadas no próximo.
+ *   `throttleMs <= 0` = sem dedupe aqui: não toca `platformAlerts`, só envia
+ *   (para quem já deduplica no chamador).
  * - Envio só por `sendTransactionalEmail` (respeita o `RESEND_TEST_MODE` do DEV
  *   e a lista de supressão).
  * - Conteúdo: o chamador manda texto já seguro (sem chave, sem dado de
@@ -87,7 +89,8 @@ export function buildPlatformAlertEmail(
       (input.fallback ? `<p>${e(input.fallback)}</p>` : "") +
       repeat +
       `<p style="color:#666">Deployment: ${e(extra.deployment)}. Tipo: ${e(input.kind)}. ` +
-      `Este aviso se repete no máximo a cada ${hours} h por tipo.</p>`,
+      // throttleMs 0 = um e-mail por ocorrência (o chamador já deduplica, ex. `asaas_card_refused`).
+      (extra.throttleMs <= 0 ? `Um aviso por ocorrência.</p>` : `Este aviso se repete no máximo a cada ${hours} h por tipo.</p>`),
   };
 }
 
@@ -100,6 +103,17 @@ export async function platformAlert(ctx: MutationCtx, input: PlatformAlertInput)
   const throttleMs = input.throttleMs ?? DEFAULT_PLATFORM_ALERT_THROTTLE_MS;
   const recipient = process.env.PLATFORM_ALERT_EMAIL?.trim();
   const kind = input.kind.slice(0, 80);
+
+  // Sem janela (`throttleMs <= 0`): o chamador já deduplica (ex. `asaas_card_refused`, 1x por cobrança).
+  // Não lê nem grava a linha do kind: ela viraria ponto de disputa (OCC) entre ocorrências independentes
+  // e o carimbo não serve para nada. Só envia. (`internalRaise` força mínimo de 60 s: nunca cai aqui.)
+  if (throttleMs <= 0) {
+    if (!recipient) return { sent: false, reason: "no_recipient" };
+    const { subject, html } = buildPlatformAlertEmail(input, { deployment: deploymentLabel(), suppressed: 0, throttleMs });
+    const ok = await sendTransactionalEmail(ctx, { to: recipient, subject, html, kind: `platform_alert:${kind}` });
+    return ok ? { sent: true } : { sent: false, reason: "send_failed" };
+  }
+
   const row = await ctx.db
     .query("platformAlerts")
     .withIndex("by_kind", (q) => q.eq("kind", kind))
