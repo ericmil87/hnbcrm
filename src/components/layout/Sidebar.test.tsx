@@ -62,6 +62,17 @@ describe("SidebarView", () => {
     expect(onOpenHelp).toHaveBeenCalledOnce();
   });
 
+  it("Ajuda mostra o selo de chamados com resposta, com nome acessível", () => {
+    setup({ onOpenHelp: vi.fn(), helpBadge: 2 });
+    const help = screen.getByRole("button", { name: "Ajuda, 2 chamados com resposta" });
+    expect(help).toHaveTextContent("2");
+  });
+
+  it("Ajuda sem chamados com resposta não tem selo", () => {
+    setup({ onOpenHelp: vi.fn(), helpBadge: 0 });
+    expect(screen.getByRole("button", { name: "Ajuda" })).not.toHaveTextContent(/\d/);
+  });
+
   it("botão Aparência fica acima de Sair, com 44 px, e abre o seletor", async () => {
     const { onOpenAppearance } = setup();
     const btn = screen.getByRole("button", { name: "Aparência" });

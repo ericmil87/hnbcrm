@@ -19,7 +19,9 @@ export type ResolveTarget =
   | { handoffId: Id<"handoffs"> }
   | { taskId: Id<"tasks"> }
   | { channelId: Id<"channelConfigs"> }
-  | { metaConnectionId: Id<"metaConnections"> };
+  | { metaConnectionId: Id<"metaConnections"> }
+  /** Avisos agrupados por chave (ex. `support_reply:<ticketId>`); EXIGE `memberId` (índice por membro). */
+  | { coalesceKey: string };
 
 export const RESOLVE_BATCH = 200;
 
@@ -162,6 +164,16 @@ export async function resolveEntityNotifications(
       .query("notifications")
       .withIndex("by_channel_config_and_read", (q) => q.eq("channelConfigId", t.channelId).eq("readAt", undefined))
       .take(entityCap);
+  } else if ("coalesceKey" in t) {
+    const memberId = args.memberId;
+    rows = memberId
+      ? await db
+          .query("notifications")
+          .withIndex("by_member_and_coalesce_and_read", (q) =>
+            q.eq("memberId", memberId).eq("coalesceKey", t.coalesceKey).eq("readAt", undefined)
+          )
+          .take(entityCap)
+      : [];
   } else {
     rows = await db
       .query("notifications")

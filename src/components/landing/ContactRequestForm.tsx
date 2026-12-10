@@ -6,6 +6,7 @@ import { Modal } from "@/components/ui/Modal";
 import { Textarea } from "@/components/ui/Textarea";
 import { contactHref, type ContactTopic } from "@/lib/contactHref";
 import { submitContactRequest, type ContactRequestResult } from "@/lib/contactRequest";
+import { track } from "@/lib/analytics";
 
 type Submit = typeof submitContactRequest;
 
@@ -46,6 +47,7 @@ export function ContactRequestForm({ topic, onClose, submit = submitContactReque
       _honeypot: values.trap,
     });
     if (result.ok) {
+      track("contact_form_submitted", { topic });
       setState("done");
       return;
     }

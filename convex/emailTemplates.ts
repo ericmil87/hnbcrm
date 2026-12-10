@@ -637,6 +637,8 @@ export function buildTemplate(
       return buildBillingNoticeTemplate(data as any, "notices");
     case "billingCritical":
       return buildBillingNoticeTemplate(data as any, "critical");
+    case "supportReply":
+      return buildSupportReplyTemplate(data as any);
     default:
       // Fail-closed: um typo de eventType virava um e-mail vazio ("Evento: x")
       // entregue ao cliente. `dispatchNotification` captura e loga.
@@ -920,6 +922,47 @@ export function buildChannelSessionLostTemplate(data: {
         `)}
         ${data.detail ? paragraph(escapeHtml(data.detail)) : ""}
         ${ctaButton("Ver canais", url)}
+      `,
+    }),
+  };
+}
+
+// ── Suporte (chamados da Ajuda) ──
+//
+// E-mail de reserva (`SAFETY_NET_EMAIL_CLASS.supportReply`): sai só se o aviso do sino ainda
+// não foi lido. Sem o texto da resposta (fica no app); o assunto é o que o próprio membro escreveu.
+
+export function buildSupportReplyTemplate(data: {
+  ticketNumber: number;
+  ticketId?: string;
+  subject?: string;
+  orgName?: string;
+  kind?: "reply" | "resolved";
+  appUrl?: string;
+}): TemplateResult {
+  const appUrl = data.appUrl || resolveAppUrl();
+  const ticketId = typeof data.ticketId === "string" && /^[a-z0-9]+$/i.test(data.ticketId) ? data.ticketId : "";
+  const url = `${appUrl}/app/suporte${ticketId ? `?ticket=${ticketId}` : ""}`;
+  const ref = `#${Math.max(0, Math.floor(Number(data.ticketNumber) || 0))}`;
+  const resolved = data.kind === "resolved";
+  const subject = data.subject ? escapeHtml(data.subject) : "";
+  return {
+    subject: resolved ? `Chamado ${ref} resolvido` : `Resposta do suporte no chamado ${ref}`,
+    html: baseTemplate({
+      preheader: resolved ? `O suporte marcou o chamado ${ref} como resolvido.` : `O suporte respondeu o chamado ${ref}.`,
+      appUrl,
+      content: `
+        ${heading(resolved ? "Chamado resolvido" : "O suporte respondeu")}
+        ${paragraph(
+          resolved
+            ? `O suporte do HNBCRM marcou o seu chamado <strong style="color: ${TEXT_PRIMARY};">${ref}</strong> como resolvido. Se ainda precisar de ajuda, responda pelo app.`
+            : `Há uma resposta nova do suporte do HNBCRM no seu chamado <strong style="color: ${TEXT_PRIMARY};">${ref}</strong>.`
+        )}
+        ${infoTable(`
+          ${data.orgName ? infoRow("Empresa", escapeHtml(data.orgName)) : ""}
+          ${subject ? infoRow("Assunto", subject) : ""}
+        `)}
+        ${ctaButton("Ver chamado", url)}
       `,
     }),
   };

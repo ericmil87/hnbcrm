@@ -64,6 +64,12 @@ describe("BottomTabBarView", () => {
     expect(screen.getByRole("dialog", { name: "Ajuda" })).toBeInTheDocument();
   });
 
+  it("folha aberta: Ajuda mostra o selo de chamados com resposta", () => {
+    setup({ showMore: true, onOpenHelp: vi.fn(), helpBadge: 3 });
+    const sheet = within(screen.getByRole("dialog", { name: "Mais opções" }));
+    expect(sheet.getByRole("img", { name: "3 chamados com resposta" })).toBeInTheDocument();
+  });
+
   it("sem onOpenHelp a folha não mostra Ajuda", () => {
     setup({ showMore: true });
     expect(screen.queryByRole("button", { name: "Ajuda" })).toBeNull();

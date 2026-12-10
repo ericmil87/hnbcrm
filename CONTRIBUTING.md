@@ -83,6 +83,8 @@ When opening an issue, include:
 | `VITE_CONVEX_URL` | `.env.local` | Convex deployment URL (auto-set by `npx convex dev`) |
 | `CONVEX_DEPLOYMENT` | `.env.local` | Convex deployment name (auto-set) |
 | `VITE_COMMUNITY_URL` | `.env.local` / Vercel (optional) | `https://` invite link of the community WhatsApp group shown on the landing (nav link + Comunidade section). Unset, empty or not `https://` = hidden. Read via `src/lib/communityLink.ts`. Example: `VITE_COMMUNITY_URL=https://chat.whatsapp.com/<invite-code>` |
+| `VITE_POSTHOG_KEY` | Vercel (optional) | Public project token of PostHog (product analytics, replay on public pages only). Unset = analytics fully off: no script, no network, no cookie banner. Build-time. Region/hosts: `src/lib/analytics/hosts.ts` + the `/ingest` rewrites in `vercel.json`. |
+| `VITE_POSTHOG_DEV` | `.env.local` (optional) | `true` also enables analytics in `vite` dev (with `VITE_POSTHOG_KEY`); otherwise dev and tests are always inert. |
 
 For production deployment on Vercel, only `VITE_CONVEX_URL` is required in the project settings; `VITE_COMMUNITY_URL` is optional (build-time, so a redeploy is needed after changing it).
 

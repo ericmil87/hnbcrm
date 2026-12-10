@@ -115,6 +115,7 @@ export const ENTITY_LABELS_PTBR: Record<string, { article: string; label: string
   fieldDefinition: { article: "o", label: "campo personalizado" },
   apiKey: { article: "a", label: "chave de API" },
   savedView: { article: "a", label: "visualização salva" },
+  supportTicket: { article: "o", label: "chamado de suporte" },
 };
 
 export function buildClientDescription(log: any): string {

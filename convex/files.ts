@@ -44,6 +44,9 @@ import type { MemberScope } from "./lib/memberScope";
  * Quem vê tudo: `true` sem leitura.
  */
 async function scopeAllowsFile(ctx: QueryCtx, scope: MemberScope, file: Doc<"files">): Promise<boolean> {
+  // Anexo de chamado de suporte: servido só por `support.getTicket` (quem vê o chamado) e pelo
+  // painel do suporte; nunca pelas rotas genéricas de arquivo (nem para quem vê a org toda).
+  if (file.fileType === "support_attachment") return false;
   if (scope.all) return true;
   if (file.messageId) {
     const message = await ctx.db.get(file.messageId);
@@ -380,7 +383,8 @@ export const getFile = query({
         v.literal("member_avatar"),
         v.literal("lead_document"),
         v.literal("import_file"),
-        v.literal("other")
+        v.literal("other"),
+        v.literal("support_attachment")
       ),
       uploadedBy: v.optional(v.id("teamMembers")),
       createdAt: v.number(),

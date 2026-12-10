@@ -54,7 +54,9 @@ export function OnboardingChatPage() {
   }, [plan]);
 
   return (
-    <>
+    // Analytics: `ph-no-capture` blocks the onboarding chat in any session recording (people describe
+    // their business here; the façade never records /comecar). `contents` keeps it out of the layout.
+    <div className="ph-no-capture contents">
       <SEO title="Começar" description="Configure o seu CRM conversando com o Copiloto do HNBCRM." noindex />
       {isLoading ? (
         <IdleView intro={intent?.message ? <IntentBubble message={intent.message} /> : null} />
@@ -66,7 +68,7 @@ export function OnboardingChatPage() {
       ) : (
         <SignedInConversation intent={intent} />
       )}
-    </>
+    </div>
   );
 }
 

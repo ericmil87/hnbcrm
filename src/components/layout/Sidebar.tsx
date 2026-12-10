@@ -1,12 +1,13 @@
 import { useMemo, useState } from "react";
-import { useLocation, useNavigate } from "react-router";
-import { CircleHelp, LogOut, Palette, Sparkles } from "lucide-react";
+import { Link, useLocation, useNavigate } from "react-router";
+import { CircleHelp, LogOut, Palette, ShieldCheck, Sparkles } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { usePermissions } from "@/hooks/usePermissions";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { useNavBadges } from "@/hooks/useNavBadges";
 import { useOrgNews } from "@/hooks/useOrgNews";
 import { useOrgModules } from "@/hooks/useOrgModules";
+import { useShowAdminEntry } from "@/hooks/useIsPlatformAdmin";
 import { Id } from "../../../convex/_generated/dataModel";
 import { TAB_ROUTES, activeTabForPath, type Tab } from "@/lib/routes";
 import {
@@ -19,7 +20,9 @@ import {
 } from "@/lib/nav";
 import { OrgSwitcherTrigger } from "@/components/org/OrgSwitcher";
 import { Tooltip } from "@/components/ui/Tooltip";
-import { HelpModal } from "./HelpModal";
+import { HelpMenu } from "./HelpMenu";
+import { useSupportUnread } from "@/hooks/useSupportUnread";
+import { unreadAriaLabel, unreadBadgeText } from "@/lib/supportUi";
 import { ThemePickerModal } from "@/components/settings/ThemePickerModal";
 import type { UiTheme } from "@/lib/theme";
 import { VOCAB } from "@/lib/vocab";
@@ -44,8 +47,12 @@ interface SidebarViewProps {
   onOpenAppearance: () => void;
   /** Abre o menu "Ajuda" (tutorial e comunidade). Sem ele o item não aparece. */
   onOpenHelp?: () => void;
+  /** Chamados com resposta do suporte não lida: selo no item Ajuda. */
+  helpBadge?: number;
   /** Só com o Copiloto ativo na organização; sem ele o item não aparece. */
   onOpenCopilot?: () => void;
+  /** Só para administradores da plataforma (`platformAdmin.me`): link "Administração" para /admin. */
+  showAdmin?: boolean;
   /** `aria-keyshortcuts` do atalho do Copiloto na plataforma (padrão: Ctrl+K). */
   copilotKeys?: string;
 }
@@ -63,7 +70,9 @@ export function SidebarView({
   orgNewsTotal,
   onOpenAppearance,
   onOpenHelp,
+  helpBadge = 0,
   onOpenCopilot,
+  showAdmin = false,
   copilotKeys = copilotAriaShortcut(false),
 }: SidebarViewProps) {
   const withTip = (label: string, node: React.ReactElement<{ "aria-describedby"?: string }>) =>
@@ -189,12 +198,34 @@ export function SidebarView({
               type="button"
               onClick={onOpenHelp}
               className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-text-secondary hover:text-text-primary hover:bg-surface-overlay transition-colors min-h-[44px] focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
-              aria-label="Ajuda"
+              aria-label={helpBadge > 0 ? `Ajuda, ${unreadAriaLabel(helpBadge)}` : "Ajuda"}
               aria-haspopup="dialog"
             >
-              <CircleHelp size={20} className="shrink-0" aria-hidden="true" />
+              <span className="relative shrink-0">
+                <CircleHelp size={20} aria-hidden="true" />
+                {helpBadge > 0 && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute -right-1.5 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-badge-unread px-1 text-micro font-semibold leading-none text-badge-unread-fg tabular-nums"
+                  >
+                    {unreadBadgeText(helpBadge)}
+                  </span>
+                )}
+              </span>
               <span className="hidden lg:block">Ajuda</span>
             </button>
+          )}
+        {showAdmin &&
+          withTip(
+            "Administração",
+            <Link
+              to="/admin"
+              className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-text-secondary hover:text-text-primary hover:bg-surface-overlay transition-colors min-h-[44px] focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
+              aria-label="Administração"
+            >
+              <ShieldCheck size={20} className="shrink-0" aria-hidden="true" />
+              <span className="hidden lg:block">Administração</span>
+            </Link>
           )}
         {withTip(
           "Sair",
@@ -237,6 +268,8 @@ export function Sidebar({ onSignOut, organizationId, orgName, onOpenOrgSwitcher,
   const groups = useMemo(() => groupNavItems(items), [items]);
   const badges = useNavBadges(organizationId, items);
   const orgNews = useOrgNews(organizationId);
+  const supportUnread = useSupportUnread(organizationId);
+  const showAdminEntry = useShowAdminEntry();
 
   return (
     <>
@@ -253,10 +286,12 @@ export function Sidebar({ onSignOut, organizationId, orgName, onOpenOrgSwitcher,
       orgNewsTotal={orgNews.total}
       onOpenAppearance={() => setAppearanceOpen(true)}
       onOpenHelp={() => setHelpOpen(true)}
+      helpBadge={supportUnread}
       onOpenCopilot={onOpenCopilot}
+      showAdmin={showAdminEntry}
       copilotKeys={copilotAriaShortcut(detectIsMac())}
     />
-    <HelpModal open={helpOpen} onClose={() => setHelpOpen(false)} />
+    <HelpMenu open={helpOpen} onClose={() => setHelpOpen(false)} organizationId={organizationId} />
     <ThemePickerModal open={appearanceOpen} organizationId={organizationId} onClose={() => setAppearanceOpen(false)} theme={theme} setTheme={setTheme} />
     </>
   );

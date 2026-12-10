@@ -23,7 +23,12 @@ function served(path: string): string | null {
   if (OUTPUT.has(direct)) return direct;
   if (OUTPUT.has(`${direct.replace(/\/$/, "")}/index.html`)) return `${direct.replace(/\/$/, "")}/index.html`;
   for (const rw of vercel.rewrites) {
-    if (new RegExp(`^${rw.source}$`).test(path)) return rw.destination.slice(1);
+    // path-to-regexp named groups (`:path(.*)`) -> plain groups.
+    const m = new RegExp(`^${rw.source.replace(/:[a-z]+\(/gi, "(")}$`).exec(path);
+    if (m) {
+      const dest = rw.destination.replace(":path", m[1] ?? "");
+      return dest.startsWith("/") ? dest.slice(1) : dest;
+    }
   }
   return null;
 }
@@ -122,13 +127,28 @@ describe("vercel.json: prerendered files win, everything else gets the neutral s
     expect(served("/robots.txt")).toBe("robots.txt");
   });
 
+  // The PostHog reverse proxy (`/ingest/*`, src/lib/analytics/hosts.ts) is the only other kind of rewrite.
+  const isProxy = (rw: { source: string }) => rw.source.startsWith("/ingest/");
+
   it("explicit page rewrites come before the catch-all and point at existing outputs", () => {
     const last = vercel.rewrites[vercel.rewrites.length - 1];
     expect(last.destination).toBe(SPA_FALLBACK_URL);
-    for (const rw of vercel.rewrites.slice(0, -1)) {
+    const pages = vercel.rewrites.slice(0, -1).filter((rw) => !isProxy(rw));
+    for (const rw of pages) {
       expect(isPrerenderPath(rw.source), rw.source).toBe(true);
       expect(rw.destination).toBe(`/${prerenderOutFile(rw.source as (typeof PRERENDER_PATHS)[number])}`);
     }
-    expect(vercel.rewrites).toHaveLength(PRERENDER_PATHS.length + 1);
+    expect(pages).toHaveLength(PRERENDER_PATHS.length);
+  });
+
+  it("analytics proxy: /ingest/* reaches PostHog (never the SPA shell); specific rules before the generic one", () => {
+    expect(served("/ingest/static/array.js")).toMatch(/^https:\/\/[^/]+\/static\/array\.js$/);
+    expect(served("/ingest/array/phc_x/config.js")).toMatch(/^https:\/\/[^/]+\/array\/phc_x\/config\.js$/);
+    expect(served("/ingest/e/")).toMatch(/^https:\/\/[^/]+\/e\/$/);
+    expect(served("/ingest/s/")).not.toBe(SPA_FALLBACK_FILE);
+    const proxies = vercel.rewrites.filter(isProxy);
+    expect(proxies).toHaveLength(3);
+    expect(proxies[proxies.length - 1].source).toBe("/ingest/:path(.*)");
+    expect(new RegExp(`^${vercel.rewrites[vercel.rewrites.length - 1].source}$`).test("/ingest/e/")).toBe(false);
   });
 });

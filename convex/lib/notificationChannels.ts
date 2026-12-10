@@ -52,6 +52,8 @@ export const SAFETY_NET_EMAIL_CLASS: Readonly<Record<string, SafetyNetClass>> = 
   taskDueSoon: "tasks",
   taskOverdue: "tasks",
   taskOverdueSummary: "tasks",
+  // Suporte: resposta ao chamado ainda não lida em 10 min vira e-mail.
+  supportReply: "attendance",
 };
 
 export function isSafetyNetEmail(eventType: string): boolean {

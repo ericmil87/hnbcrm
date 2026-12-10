@@ -1,4 +1,5 @@
 import { Link } from "react-router";
+import { CookiePreferencesLink } from "@/components/analytics/CookiePreferencesLink";
 import { BrandLogo } from "@/components/ui/BrandLogo";
 import { LEGAL_ENTITY, legalIdentification } from "@/lib/legalEntity";
 import { APP_BUILD } from "@/lib/pwa/appBuild";
@@ -120,6 +121,7 @@ export function LandingFooter({ version }: LandingFooterProps) {
             <Link to="/privacidade" className={linkClass}>
               Privacidade
             </Link>
+            <CookiePreferencesLink className={linkClass} />
           </div>
           {appVersion && (
             <a

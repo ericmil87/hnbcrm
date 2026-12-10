@@ -9,12 +9,14 @@ import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Checkbox } from "@/components/ui/Checkbox";
 import { TERMS_VERSION } from "../../../convex/lib/terms";
+import { track } from "@/lib/analytics";
 import { canSubmitOrganization } from "@/lib/termsAcceptance";
 import { Badge } from "@/components/ui/Badge";
 import { cn } from "@/lib/utils";
 import { mutationErrorMessage } from "@/lib/errors";
 import { orgNewsLabel } from "@/lib/notificationInbox";
 import { clearPlanIntent } from "@/lib/authEntry";
+import { roleLabel } from "@/lib/roleLabel";
 
 /** Forma mínima de uma org da lista `getUserOrganizations` usada pela UI. */
 export interface OrgSummary {
@@ -29,16 +31,8 @@ export interface OrgSummary {
   invited?: boolean;
 }
 
-const ROLE_LABELS: Record<string, string> = {
-  admin: "Administrador",
-  manager: "Gerente",
-  agent: "Atendente",
-  ai: "IA",
-};
-
-export function roleLabel(role: string): string {
-  return ROLE_LABELS[role] ?? role;
-}
+// `roleLabel` lives in lib/roleLabel.ts (the /admin chunk must not pull this module); re-exported for existing importers.
+export { roleLabel };
 
 /** `getUserOrganizations` devolve `v.any()` — normaliza para `OrgSummary[]`. */
 export function toOrgSummaries(list: unknown): OrgSummary[] {
@@ -80,6 +74,7 @@ export function CreateOrganizationForm({
       const orgId = await createOrganization({ name: name.trim(), acceptedTermsVersion: TERMS_VERSION });
       // O plano de interesse (?plano=) só vale até a criação da org.
       clearPlanIntent();
+      track("org_created");
       toast.success(`Organização "${name.trim()}" criada!`);
       onCreated(orgId);
     } catch (error) {

@@ -138,6 +138,8 @@ describe("acionáveis", () => {
         // cobranca e criticos de plano: o sino sempre registra
         "plan_payment_received", "plan_changed", "plan_change_scheduled", "plan_charge_upcoming",
         "plan_payment_overdue", "plan_read_only", "plan_cancel_scheduled", "plan_canceled", "plan_refunded",
+        // suporte: resposta ao chamado de quem abriu
+        "support_reply",
       ].sort()
     );
   });

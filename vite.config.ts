@@ -8,6 +8,7 @@ import { readFileSync } from "node:fs";
 import { WEB_MANIFEST } from "./src/lib/pwa/manifestConfig";
 import { makeBuildId } from "./src/lib/pwa/buildVersion";
 import { prerenderPublicPages } from "./scripts/prerenderPlugin";
+import { POSTHOG_ASSETS_HOST, POSTHOG_INGEST_HOST } from "./src/lib/analytics/hosts";
 
 const pkg = JSON.parse(readFileSync(path.resolve(__dirname, "package.json"), "utf8")) as { version: string };
 const APP_BUILD = makeBuildId({ version: pkg.version, sha: process.env.VERCEL_GIT_COMMIT_SHA, now: new Date() });
@@ -98,6 +99,15 @@ window.addEventListener('message', async (message) => {
     // Last on purpose: writes the prerendered public pages after the client build (scripts/prerenderPlugin.ts).
     prerenderPublicPages(),
   ].filter(Boolean),
+  // Dev only: same-origin PostHog proxy (vercel.json has the production rewrites). Used only with
+  // VITE_POSTHOG_KEY + VITE_POSTHOG_DEV=true; hosts come from src/lib/analytics/hosts.ts.
+  server: {
+    proxy: {
+      "/ingest/static": { target: POSTHOG_ASSETS_HOST, changeOrigin: true, rewrite: (p: string) => p.replace(/^\/ingest/, "") },
+      "/ingest/array": { target: POSTHOG_ASSETS_HOST, changeOrigin: true, rewrite: (p: string) => p.replace(/^\/ingest/, "") },
+      "/ingest": { target: POSTHOG_INGEST_HOST, changeOrigin: true, rewrite: (p: string) => p.replace(/^\/ingest/, "") },
+    },
+  },
   resolve: {
     alias: {
       "@": path.resolve(__dirname, "./src"),

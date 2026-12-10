@@ -1,0 +1,326 @@
+import { useParams } from "react-router";
+import { usePaginatedQuery, useQuery } from "convex/react";
+import { Activity, Building2, CreditCard, Gauge, Receipt, Rocket, Users } from "lucide-react";
+import { api } from "../../../convex/_generated/api";
+import type { Id } from "../../../convex/_generated/dataModel";
+import type { BillingStatus } from "../../../convex/lib/plans";
+import { PageHeader } from "@/components/ui/PageHeader";
+import { SectionCard } from "@/components/ui/SectionCard";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { Badge } from "@/components/ui/Badge";
+import { roleLabel } from "@/lib/roleLabel";
+import { plausibleConvexId } from "@/lib/adminIds";
+import { usePageTitle } from "@/hooks/usePageTitle";
+import { useNow } from "@/hooks/useNow";
+import { EMPTY, formatCount, formatDate, formatDayUtc, formatMoney, formatMonthValue, formatRelative, formatUsd } from "@/lib/format";
+import type { InvoiceStatus } from "@/lib/checkoutForm";
+import {
+  adminActivityTitle,
+  adminActorType,
+  adminCycleLabel,
+  adminInvoiceKind,
+  adminInvoiceStatus,
+  adminOrgStatus,
+  adminPaymentMethod,
+  adminPlanLabel,
+  adminPriceLock,
+  adminSeverity,
+  adminSubscriptionPayment,
+} from "@/lib/adminLabels";
+import { AdminBadgeView, AdminLoading, ADMIN_TIME_ZONE, Facts, LoadMoreFooter, type PagedStatus } from "./adminUi";
+
+const tz = { timeZone: ADMIN_TIME_ZONE };
+const brl = (cents: number | null) => (cents === null ? EMPTY : formatMoney(cents / 100));
+const yesNo = (b: boolean) => (b ? "Sim" : "Não");
+
+export interface AdminInvoiceRow {
+  _id: string;
+  kind: string;
+  description: string;
+  amountCents: number;
+  status: InvoiceStatus;
+  dueDate: number;
+  paidAt: number | null;
+  paymentMethod: string | null;
+  source: "manual" | "asaas";
+}
+
+export interface AdminOrgDetail {
+  _id: Id<"organizations">;
+  name: string;
+  slug: string;
+  createdAt: number;
+  timezone: string;
+  demoMode: boolean;
+  billing: {
+    status: BillingStatus;
+    plan: string | null;
+    trialEndsAt: number | null;
+    periodStart: number | null;
+    extraChannels: number;
+    units: number;
+    groupsAddon: boolean;
+    quiet: boolean;
+    priceLockKind: "founder" | "frozen" | null;
+  };
+  subscription: null | {
+    billingCycle: string | null;
+    chargeCents: number | null;
+    basePriceCents: number | null;
+    discountPct: number | null;
+    paymentStatus: string | null;
+    paymentMethod: "card" | "invoice" | null;
+    provider: "manual" | "asaas" | null;
+    hasProviderSubscription: boolean;
+    currentPeriodEnd: number | null;
+    cancelAt: number | null;
+    refundedAt: number | null;
+    scheduledChange: null | { plan: string; cycle: string; effectiveAt: number };
+  };
+  members: Array<{ _id: string; name: string; email: string | null; role: string; type: "human" | "ai"; removed: boolean; lastSeenAt: number | null }>;
+  membersCapped: boolean;
+  invoices: AdminInvoiceRow[];
+  usage: Array<{ month: string; aiAttendances: number; campaignSends: number; overageBrlCents: number; aiCostUsdMicros: number; aiRuns: number }>;
+  channelCount: number;
+  onboarding: { wizardCompletedAt: number | null; wizardVersion: number | null; industry: string | null };
+}
+
+export interface AdminActivityRow {
+  _id: string;
+  createdAt: number;
+  action: string;
+  entityType: string;
+  actorType: string;
+  actorName: string | null;
+  severity: string;
+}
+
+/** Audit feed of one org. Shows action, entity type, actor, time and severity; never the free-text description. */
+export function OrgActivityList({ rows, now }: { rows: ReadonlyArray<AdminActivityRow>; now: number }) {
+  return (
+    <ul className="divide-y divide-border-subtle">
+      {rows.map((r) => {
+        const sev = adminSeverity(r.severity);
+        return (
+          <li key={r._id} className="flex flex-col gap-1 py-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="min-w-0">
+              <p className="text-sm text-text-primary">{adminActivityTitle(r.action, r.entityType)}</p>
+              <p className="text-caption text-text-muted">{r.actorName ?? adminActorType(r.actorType)}</p>
+            </div>
+            <div className="flex items-center gap-3 text-caption text-text-muted">
+              <AdminBadgeView badge={sev} />
+              <span className="tabular-nums">{formatRelative(r.createdAt, now, tz)}</span>
+            </div>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+interface AdminOrganizationDetailViewProps {
+  /** `undefined` loading, `null` not found. */
+  org: AdminOrgDetail | null | undefined;
+  now: number;
+  activity: { rows: ReadonlyArray<AdminActivityRow> | undefined; status: PagedStatus; onLoadMore: () => void };
+}
+
+export function AdminOrganizationDetailView({ org, now, activity }: AdminOrganizationDetailViewProps) {
+  if (org === undefined) return <AdminLoading />;
+  if (org === null) {
+    return (
+      <EmptyState
+        icon={Building2}
+        title="Empresa não encontrada"
+        description="O endereço não corresponde a nenhuma empresa."
+        action={{ label: "Voltar para empresas", href: "/admin/empresas" }}
+      />
+    );
+  }
+  const b = org.billing;
+  const sub = org.subscription;
+  const payment = sub ? adminSubscriptionPayment(sub.paymentStatus) : null;
+  const usage = [...org.usage].sort((x, y) => (x.month < y.month ? 1 : -1)).slice(0, 3);
+
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        title={org.name}
+        subtitle={`${org.slug} · criada em ${formatDate(org.createdAt, tz)} · fuso ${org.timezone}`}
+        back={{ to: "/admin/empresas" }}
+        badge={
+          <span className="flex flex-wrap items-center gap-2">
+            <AdminBadgeView badge={adminOrgStatus(b.status)} />
+            {b.quiet && <Badge variant="brand">VIP</Badge>}
+            {org.demoMode && <Badge variant="default">Demonstração</Badge>}
+          </span>
+        }
+      />
+
+      <SectionCard title="Plano e cobrança" icon={<CreditCard size={18} aria-hidden="true" />}>
+        <Facts
+          items={[
+            { label: "Plano", value: adminPlanLabel(b.plan) },
+            { label: "Fim do teste", value: b.trialEndsAt ? formatDate(b.trialEndsAt, tz) : EMPTY },
+            { label: "Início do período", value: b.periodStart ? formatDate(b.periodStart, tz) : EMPTY },
+            { label: "Canais extras", value: formatCount(b.extraChannels) },
+            { label: "Unidades", value: formatCount(b.units) },
+            { label: "Complemento de grupos", value: yesNo(b.groupsAddon) },
+            { label: "Trava de preço", value: adminPriceLock(b.priceLockKind) },
+            { label: "Conta VIP (nunca cobrada)", value: yesNo(b.quiet) },
+          ]}
+        />
+        <h3 className="mb-3 mt-5 text-sm font-semibold text-text-primary">Assinatura</h3>
+        {sub === null ? (
+          <p className="text-sm text-text-secondary">Sem assinatura vinculada.</p>
+        ) : (
+          <Facts
+            items={[
+              { label: "Ciclo", value: adminCycleLabel(sub.billingCycle) },
+              { label: "Valor cobrado", value: brl(sub.chargeCents) },
+              { label: "Preço de tabela", value: brl(sub.basePriceCents) },
+              { label: "Desconto", value: sub.discountPct ? `${sub.discountPct}%` : EMPTY },
+              { label: "Pagamento", value: payment ? <AdminBadgeView badge={payment} /> : EMPTY },
+              { label: "Forma de pagamento", value: adminPaymentMethod(sub.paymentMethod) },
+              { label: "Origem", value: sub.provider === "asaas" ? "Asaas" : sub.provider === "manual" ? "Manual" : EMPTY },
+              { label: "Assinatura no provedor", value: yesNo(sub.hasProviderSubscription) },
+              { label: "Fim do período", value: sub.currentPeriodEnd ? formatDayUtc(sub.currentPeriodEnd) : EMPTY },
+              { label: "Cancela em", value: sub.cancelAt ? formatDayUtc(sub.cancelAt) : EMPTY },
+              { label: "Reembolsada em", value: sub.refundedAt ? formatDate(sub.refundedAt, tz) : EMPTY },
+              {
+                label: "Mudança agendada",
+                value: sub.scheduledChange
+                  ? `${adminPlanLabel(sub.scheduledChange.plan)}, ${adminCycleLabel(sub.scheduledChange.cycle).toLowerCase()}, em ${formatDayUtc(sub.scheduledChange.effectiveAt)}`
+                  : EMPTY,
+              },
+            ]}
+          />
+        )}
+      </SectionCard>
+
+      <SectionCard title="Equipe" description={`${org.members.length}${org.membersCapped ? "+" : ""} no total`} icon={<Users size={18} aria-hidden="true" />}>
+        {org.members.length === 0 ? (
+          <p className="text-sm text-text-secondary">Nenhum membro.</p>
+        ) : (
+          <ul className="divide-y divide-border-subtle">
+            {org.members.map((m) => (
+              <li key={m._id} className="flex flex-col gap-1 py-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-medium text-text-primary">{m.name}</p>
+                  {m.email && <p className="truncate text-caption text-text-muted">{m.email}</p>}
+                </div>
+                <div className="flex flex-wrap items-center gap-2 text-caption text-text-secondary">
+                  <Badge variant={m.type === "ai" ? "info" : "default"}>{roleLabel(m.role)}</Badge>
+                  {m.removed && <Badge variant="error">Removido</Badge>}
+                  <span className="tabular-nums text-text-muted">{m.lastSeenAt ? `visto ${formatRelative(m.lastSeenAt, now, tz)}` : "nunca visto"}</span>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+        {org.membersCapped && <p className="pt-2 text-caption text-text-muted">Lista limitada aos primeiros 200 membros.</p>}
+      </SectionCard>
+
+      <SectionCard title="Últimas faturas" icon={<Receipt size={18} aria-hidden="true" />}>
+        {org.invoices.length === 0 ? (
+          <p className="text-sm text-text-secondary">Nenhuma fatura.</p>
+        ) : (
+          <ul className="divide-y divide-border-subtle">
+            {org.invoices.map((inv) => (
+              <li key={inv._id} className="flex flex-col gap-1 py-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="min-w-0">
+                  <p className="text-sm text-text-primary">{adminInvoiceKind(inv.kind)}</p>
+                  <p className="text-caption text-text-muted tabular-nums">
+                    Vence em {formatDayUtc(inv.dueDate)}
+                    {inv.paidAt ? ` · paga em ${formatDate(inv.paidAt, tz)}` : ""} · {adminPaymentMethod(inv.paymentMethod)}
+                  </p>
+                </div>
+                <div className="flex items-center gap-3">
+                  <AdminBadgeView badge={adminInvoiceStatus(inv.status)} />
+                  <span className="text-sm font-semibold tabular-nums text-text-primary">{brl(inv.amountCents)}</span>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </SectionCard>
+
+      <SectionCard title="Uso nos últimos 3 meses" icon={<Gauge size={18} aria-hidden="true" />}>
+        {usage.length === 0 ? (
+          <p className="text-sm text-text-secondary">Sem uso registrado.</p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-sm">
+              <caption className="sr-only">Uso por mês</caption>
+              <thead className="text-caption text-text-muted">
+                <tr>
+                  {["Mês", "Atendimentos IA", "Envios de campanha", "Excedente", "Custo de IA", "Execuções"].map((h) => (
+                    <th key={h} scope="col" className="px-2 py-2 font-medium">{h}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {usage.map((u) => (
+                  <tr key={u.month} className="border-t border-border-subtle tabular-nums">
+                    <th scope="row" className="px-2 py-2 font-normal text-text-secondary">{formatMonthValue(u.month) ?? u.month}</th>
+                    <td className="px-2 py-2 text-text-primary">{formatCount(u.aiAttendances)}</td>
+                    <td className="px-2 py-2 text-text-primary">{formatCount(u.campaignSends)}</td>
+                    <td className="px-2 py-2 text-text-primary">{brl(u.overageBrlCents)}</td>
+                    <td className="px-2 py-2 text-text-primary">{formatUsd(u.aiCostUsdMicros / 1_000_000)}</td>
+                    <td className="px-2 py-2 text-text-primary">{formatCount(u.aiRuns)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </SectionCard>
+
+      <SectionCard title="Configuração" icon={<Rocket size={18} aria-hidden="true" />}>
+        <Facts
+          items={[
+            { label: "Números conectados", value: formatCount(org.channelCount) },
+            {
+              label: "Configuração inicial",
+              value: org.onboarding.wizardCompletedAt ? `Concluída em ${formatDate(org.onboarding.wizardCompletedAt, tz)}` : "Não concluída",
+            },
+            { label: "Versão do assistente", value: org.onboarding.wizardVersion === null ? EMPTY : `v${org.onboarding.wizardVersion}` },
+            { label: "Ramo de atividade", value: org.onboarding.industry ?? EMPTY },
+          ]}
+        />
+      </SectionCard>
+
+      <SectionCard title="Atividade recente" description="Ação, tipo, quem fez e quando; o texto das alterações não é exibido." icon={<Activity size={18} aria-hidden="true" />}>
+        {activity.rows === undefined ? (
+          <AdminLoading />
+        ) : activity.rows.length === 0 ? (
+          <p className="text-sm text-text-secondary">Nenhuma atividade registrada.</p>
+        ) : (
+          <OrgActivityList rows={activity.rows} now={now} />
+        )}
+        <LoadMoreFooter status={activity.status} onLoadMore={activity.onLoadMore} />
+      </SectionCard>
+    </div>
+  );
+}
+
+export function AdminOrganizationDetailPage() {
+  const { organizationId } = useParams<{ organizationId: string }>();
+  // A malformed id never reaches the queries (`v.id` would throw): it renders "Empresa não encontrada".
+  const id = plausibleConvexId(organizationId) ? (organizationId as Id<"organizations">) : undefined;
+  const org = useQuery(api.platformAdmin.getOrganization, id ? { organizationId: id } : "skip");
+  const feed = usePaginatedQuery(api.platformAdmin.listOrgActivity, id ? { organizationId: id } : "skip", { initialNumItems: 20 });
+  const now = useNow();
+  usePageTitle(org ? `Administração · ${org.name}` : "Administração · Empresa");
+  return (
+    <AdminOrganizationDetailView
+      org={id ? (org as AdminOrgDetail | null | undefined) : null}
+      now={now}
+      activity={{
+        rows: id && feed.status === "LoadingFirstPage" ? undefined : (feed.results as AdminActivityRow[]),
+        status: feed.status,
+        onLoadMore: () => feed.loadMore(20),
+      }}
+    />
+  );
+}

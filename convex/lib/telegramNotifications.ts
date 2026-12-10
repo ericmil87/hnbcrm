@@ -157,7 +157,12 @@ export const TELEGRAM_TEMPLATES: Partial<Record<NotificationType, TemplateKind>>
 };
 
 /** Types deliberately NOT sent to Telegram (none in F1; add with a reason). */
-export const IGNORED_FOR_TELEGRAM: ReadonlySet<NotificationType> = new Set<NotificationType>([]);
+export const IGNORED_FOR_TELEGRAM: ReadonlySet<NotificationType> = new Set<NotificationType>([
+  // Suporte: o chamado é uma conversa do membro com a PLATAFORMA (não com um cliente do CRM) e só
+  // abre no app (`/app/suporte?ticket=`); o cartão genérico levaria ao Painel. Sino + push + e-mail
+  // de reserva bastam.
+  "support_reply",
+]);
 
 export function hasTelegramTemplate(type: NotificationType): boolean {
   return TELEGRAM_TEMPLATES[type] !== undefined && !IGNORED_FOR_TELEGRAM.has(type);

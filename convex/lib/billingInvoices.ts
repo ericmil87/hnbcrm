@@ -4,6 +4,7 @@
  */
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
+import { noteInvoiceStatusTransition } from "./platformStats";
 
 export type PaymentLite = {
   id: string;
@@ -113,8 +114,11 @@ export async function upsertInvoiceFromPayment(
     ...(paidAt !== undefined ? { paidAt } : {}),
     updatedAt: now,
   };
+  // Painel /admin: pagamento/estorno contam na TRANSIÇÃO do status (evento repetido não conta).
+  const statsAmount = payment.value !== undefined ? Math.round(payment.value * 100) : (existing?.amountCents ?? 0);
+  const statsFields = await noteInvoiceStatusTransition(ctx, existing ?? null, status, statsAmount, status === "paid" && paidAt !== undefined ? paidAt : now);
   if (existing) {
-    await ctx.db.patch(existing._id, fields);
+    await ctx.db.patch(existing._id, { ...fields, ...statsFields });
     return existing._id;
   }
   return await ctx.db.insert("billingInvoices", {
@@ -128,6 +132,7 @@ export async function upsertInvoiceFromPayment(
     createdBy: "system",
     createdAt: now,
     ...fields,
+    ...statsFields,
   });
 }
 

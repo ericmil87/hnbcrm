@@ -14,6 +14,7 @@ import type { MutationCtx } from "./_generated/server";
 import { requireAccountWithEmail, requirePermission } from "./lib/auth";
 import { applySubscriptionChange, setBillingStatus, type OrgBillingInput } from "./lib/entitlementsOps";
 import { cancelOpenInvoicesForSubscription, dayToMs, invoiceStatusOf, isPaidStatus, upsertInvoiceFromPayment } from "./lib/billingInvoices";
+import { noteInvoiceStatusTransition } from "./lib/platformStats";
 import {
   AsaasError,
   cancelSubscription,
@@ -2124,7 +2125,9 @@ export const internalSetInvoiceStatus = internalMutation({
   handler: async (ctx, args) => {
     const inv = await ctx.db.get(args.invoiceId);
     if (!inv) return null;
+    const statsFields = await noteInvoiceStatusTransition(ctx, inv, args.status, inv.amountCents, args.status === "paid" ? (args.paidAt ?? Date.now()) : Date.now());
     await ctx.db.patch(inv._id, {
+      ...statsFields,
       status: args.status,
       ...(args.status === "paid" ? { paidAt: inv.paidAt ?? args.paidAt ?? Date.now() } : {}),
       updatedAt: Date.now(),
@@ -2540,7 +2543,8 @@ async function finishRefundCore(
     .withIndex("by_provider_payment_id", (q) => q.eq("providerPaymentId", args.providerPaymentId))
     .first();
   if (inv && inv.organizationId === args.organizationId) {
-    await ctx.db.patch(inv._id, { status: "refunded", updatedAt: now });
+    const statsFields = await noteInvoiceStatusTransition(ctx, inv, "refunded", inv.amountCents, now);
+    await ctx.db.patch(inv._id, { ...statsFields, status: "refunded", updatedAt: now });
   }
   if (deletedId) await cancelOpenInvoicesForSubscription(ctx, args.organizationId, deletedId, now);
   if (sub.pendingUpgrade) await cancelOpenInvoicesForSubscription(ctx, args.organizationId, sub.pendingUpgrade.subscriptionId, now);
@@ -2609,7 +2613,8 @@ export const internalFinishRefund = internalMutation({
         .withIndex("by_provider_payment_id", (q) => q.eq("providerPaymentId", id))
         .first();
       if (inv && inv.organizationId === args.organizationId && inv.kind === "addon_proration") {
-        await ctx.db.patch(inv._id, { status: "refunded", updatedAt: Date.now() });
+        const statsFields = await noteInvoiceStatusTransition(ctx, inv, "refunded", inv.amountCents, Date.now());
+        await ctx.db.patch(inv._id, { ...statsFields, status: "refunded", updatedAt: Date.now() });
       }
     }
     return null;
@@ -2720,7 +2725,10 @@ export const internalRecordDuplicateRefund = internalMutation({
       .query("billingInvoices")
       .withIndex("by_provider_payment_id", (q) => q.eq("providerPaymentId", args.providerPaymentId))
       .first();
-    if (inv && inv.organizationId === args.organizationId) await ctx.db.patch(inv._id, { status: "refunded", updatedAt: now });
+    if (inv && inv.organizationId === args.organizationId) {
+      const statsFields = await noteInvoiceStatusTransition(ctx, inv, "refunded", inv.amountCents, now);
+      await ctx.db.patch(inv._id, { ...statsFields, status: "refunded", updatedAt: now });
+    }
     await auditWebhook(ctx, args.organizationId, "PAYMENT_DUPLICATE_REFUND", "cobrança duplicada da assinatura anterior estornada após o upgrade", "high", now);
     await notifyBillingAdmins(ctx, {
       organizationId: args.organizationId,

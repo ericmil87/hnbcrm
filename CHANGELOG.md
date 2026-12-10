@@ -4,6 +4,23 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 
 ## [Unreleased]
 
+### Suporte dentro do app
+
+- **Abrir chamado pelo Ajuda.** O Ajuda ganha "Abrir chamado" e "Meus chamados". Dá para escolher a categoria, marcar "Isso está me impedindo de trabalhar" e anexar até 5 arquivos (imagem, PDF ou texto, 10 MB cada). O chamado leva junto a tela de onde foi aberto, a versão do app e o navegador, e nunca o conteúdo das conversas.
+- **Conversa com o suporte em `Ajuda › Meus chamados`.** Cada chamado vira uma conversa, com anexos e o botão "Marcar como resolvido". Cada pessoa vê os próprios chamados; quem administra a conta também vê os da empresa.
+- **Aviso quando o suporte responde.** A resposta chega no sino e, se não for lida, por e-mail. Dá para desligar o e-mail em Configurações › Notificações, em "Resposta do suporte".
+- **Disponível para todas as contas**, inclusive em teste, legadas e em modo leitura. Os anexos de chamado não contam no armazenamento da conta.
+
+### Privacidade e medição de uso
+
+- **Medição de uso do site e do app, com escolha.** O site passa a mostrar um aviso de cookies com "Aceitar" e "Recusar", e o rodapé ganha "Preferências de cookies" para mudar a escolha quando quiser. Sem resposta ou com recusa, a visita é só contada, sem cookies e sem nada gravado no navegador.
+- **Gravação de sessão só nas páginas públicas.** Com o aceite, a navegação no site e na tela de entrada pode ser gravada, com os campos mascarados. Dentro do app nada é gravado: lá só registramos ações gerais, como qual aba foi aberta, e nunca conversas, nomes, telefones ou e-mails de contatos.
+- **Política de Privacidade atualizada** com a seção "Medição de uso do site e do aplicativo" e o novo suboperador.
+
+### Administração da plataforma (uso interno)
+
+- **Painel `/admin` para a equipe do HNBCRM**, restrito a contas autorizadas com e-mail confirmado: visão geral ao vivo (cadastros, empresas, testes, assinaturas, pagamentos, receita mensal recorrente), empresas, usuários, pagamentos, quem está online e a caixa de entrada dos chamados, com notas internas e respostas prontas.
+
 ## [0.85.0] - 2026-12-10
 
 ### Agenda: acabamento antes de publicar

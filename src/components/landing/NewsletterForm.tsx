@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { submitNewsletterSignup, type NewsletterSignupResult } from "@/lib/newsletter";
 import { COMMUNITY_COPY } from "./manifestoCopy";
+import { track } from "@/lib/analytics";
 
 type Submit = typeof submitNewsletterSignup;
 
@@ -37,6 +38,7 @@ export function NewsletterForm({ source, submit = submitNewsletterSignup }: News
       _honeypot: values.trap,
     });
     if (result.ok) {
+      track("newsletter_subscribed", { source: source === "landing" || source === "manifesto" ? source : "other" });
       setState("done");
       return;
     }
