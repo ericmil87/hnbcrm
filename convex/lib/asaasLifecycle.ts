@@ -44,6 +44,8 @@ import type { CheckoutKind } from "./checkoutLink";
 export const CARD_CHANGE_REFUSAL = "Para trocar o plano da assinatura no cartão, fale com a gente: contato@hnbcrm.com";
 /** D10: cartão -> fatura não é self-service. */
 export const CARD_TO_INVOICE_REFUSAL = "Para voltar a pagar por fatura (Pix ou boleto), fale com a gente: contato@hnbcrm.com";
+/** VIP (`billing.quiet`) nunca abre cobrança sozinho: reativar (fatura ou cartão) é caso manual. */
+export const REACTIVATE_QUIET_REFUSAL = "Para reativar nesta conta, fale com a gente: contato@hnbcrm.com";
 
 export type LifecycleInfo = Infer<typeof lifecycleContextValidator>;
 

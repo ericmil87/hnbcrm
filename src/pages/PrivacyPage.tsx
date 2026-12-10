@@ -305,7 +305,7 @@ export function PrivacyPage() {
               </p>
             </LegalSection>
 
-            {/* RASCUNHO PARA REVISÃO JURÍDICA (12/2026): medição de uso com PostHog. */}
+            {/* Medição de uso com PostHog. Texto aprovado pelo Eric em 10/12/2026. */}
             <LegalSection id="medicao-de-uso" title="6-B. Medição de uso do site e do aplicativo">
               <p>
                 Usamos o PostHog, ferramenta de análise de produto, para entender como o site e o aplicativo

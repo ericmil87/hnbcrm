@@ -21,6 +21,26 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 
 - **Painel `/admin` para a equipe do HNBCRM**, restrito a contas autorizadas com e-mail confirmado: visão geral ao vivo (cadastros, empresas, testes, assinaturas, pagamentos, receita mensal recorrente), empresas, usuários, pagamentos, quem está online e a caixa de entrada dos chamados, com notas internas e respostas prontas.
 
+## [0.84.3] - 2026-12-10
+
+### Cobrança
+
+- **O dono fica sabendo na hora quando um cartão é recusado.** Assim que o Asaas avisa que o cartão de uma conta foi recusado numa cobrança, o dono recebe um e-mail com o nome da conta, o valor e o número da cobrança (um aviso por recusa nova; se o Asaas repetir o mesmo aviso, o e-mail não se repete). O nome da conta vai com os números mascarados. Antes ele só sabia 48 h depois, pelo alerta de renovação parada. O aviso ao cliente não muda, e contas legadas e em silêncio continuam fora.
+
+## [0.84.2] - 2026-12-10
+
+### Cobrança
+
+- **O dono é avisado quando a cobrança automática para.** Três alertas novos por e-mail: o webhook do Asaas desligado ou interrompido (pagamentos deixam de chegar ao app), renovação parada (ciclo vencido sem pagamento processado, ou pagamento confirmado no Asaas que o app não registrou) e atraso com os 7 dias de carência vencidos. Os alertas só avisam: nenhuma conta é cortada nem alterada por eles.
+- **Relatório de cobrança mostra o atraso.** Cada conta ganha a situação do pagamento, o fim do ciclo, a carência e se ela já venceu. O relatório também lista contas em teste com assinatura nunca paga, para o dono decidir o que fazer.
+- **Aviso de atraso mais claro.** A mensagem diz que a conta segue funcionando, mas pode passar para modo só leitura se o atraso continuar, sem prometer prazo.
+- **Contas legadas e parceiras não assinam sozinhas.** Conta legada, conta em silêncio e conta antiga sem dados de cobrança não conseguem mais abrir o checkout (cartão ou fatura): veem "Para assinar nesta conta, fale com a gente". Conta parceira também não reativa a assinatura sozinha. A assinatura dessas contas continua sendo feita pelo dono.
+- **"Cobrança a caminho" espera o ajuste.** Se há um upgrade ou um checkout em andamento, o aviso é adiado para não anunciar um valor que está mudando. Na última rodada antes da cobrança ele sai com o valor atual.
+- **Conferência da assinatura contra o Asaas.** Nova operação do dono, só de leitura, compara cada assinatura com o que o Asaas cobra (valor, ciclo, forma de pagamento, data) e lista as diferenças. Deve rodar antes da primeira renovação real, em 09/01/2027.
+- **Correção do espelho da assinatura.** Nova operação do dono que realinha o valor e a data da próxima cobrança guardados no HNBCRM com o que o Asaas cobra, uma conta por vez e com simulação antes. Recusa os casos duvidosos (atraso, troca em andamento, cancelamento).
+
+Esta entrada exige deploy do backend.
+
 ## [0.84.1] - 2026-12-09
 
 ### Cobrança
