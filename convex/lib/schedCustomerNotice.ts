@@ -52,6 +52,7 @@ export const CUSTOMER_NOTICE_SKIP_REASONS = [
   "no_channel_identity",
   "api_not_requested",
   "error",
+  "customer_changed",
 ] as const;
 export type CustomerNoticeSkipReason = (typeof CUSTOMER_NOTICE_SKIP_REASONS)[number];
 export const customerNoticeSkipReasonValidator = v.union(
@@ -75,6 +76,7 @@ export const customerNoticeSkipReasonValidator = v.union(
   v.literal("no_channel_identity"),
   v.literal("api_not_requested"),
   v.literal("error"),
+  v.literal("customer_changed"),
 );
 
 /** Rótulo PT-BR para a tela ("O cliente não será avisado: <rótulo>") e para a auditoria. */
@@ -99,6 +101,7 @@ export const CUSTOMER_NOTICE_REASON_LABEL: Record<CustomerNoticeSkipReason, stri
   no_channel_identity: "o contato não tem identificação neste canal do Instagram/Messenger",
   api_not_requested: "a integração (API/MCP) não pediu para avisar o cliente",
   error: "ocorreu um erro ao preparar o aviso",
+  customer_changed: "o próprio cliente mudou o horário antes do envio (ele já sabe como ficou)",
 };
 
 /**

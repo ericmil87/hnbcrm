@@ -305,3 +305,23 @@ describe("resolveConflict", () => {
     expect((await t.run((ctx) => ctx.db.get(cHidden)))?.status).not.toBe("open");
   });
 });
+
+describe("aviso ao cliente (#227): prévia, histórico e prévia do desfazer seguem a carteira", () => {
+  test("a E restrita não vê o agendamento de cliente de outra carteira; vê o da carteira dela; o admin vê os dois", async () => {
+    const s = await seed();
+    const aOther = await insertAppt(s, { hour: 9, resource: s.rOther, client: s.cX });
+    const aE = await insertAppt(s, { hour: 10, resource: s.rOther, client: s.cE });
+    const reads = async (m: M, appointmentId: Id<"schedAppointments">) => ({
+      plan: await as(m).query(api.schedulingCustomerNotices.getCustomerNoticePlan, { organizationId: s.organizationId, appointmentId, action: "cancel", now: NOW }),
+      undo: await as(m).query(api.schedulingCustomerNotices.getUndoNoticeState, { organizationId: s.organizationId, appointmentId }),
+      list: await as(m).query(api.schedulingCustomerNotices.listForAppointment, { organizationId: s.organizationId, appointmentId }),
+    });
+    expect(await reads(s.E, aOther)).toEqual({ plan: null, undo: null, list: [] });
+    const own = await reads(s.E, aE);
+    expect(own.plan).not.toBeNull();
+    expect(own.undo).toEqual({});
+    const adminOther = await reads(s.admin, aOther);
+    expect(adminOther.plan).not.toBeNull();
+    expect(adminOther.undo).toEqual({});
+  });
+});
