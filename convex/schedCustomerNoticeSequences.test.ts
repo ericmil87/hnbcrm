@@ -232,7 +232,21 @@ async function setup(start: Start) {
 
 type Outcome = { valid: boolean; violations: string[] };
 
+/**
+ * Cada sequência tem o seu `convexTest`, mas os timers falsos são GLOBAIS: entrega agendada (`runAfter`) que sobra quando
+ * a sequência acaba (sobretudo a recusada no meio, que sai pelo `catch`) dispararia no `runAllTimers` da PRÓXIMA, contra o
+ * banco antigo ("Write outside of transaction"). Por isso toda sequência termina drenando o agendador e sem timer vivo.
+ */
 async function runSequence(seq: Seq): Promise<Outcome> {
+  try {
+    return await runSequenceBody(seq);
+  } finally {
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    if (vi.getTimerCount() !== 0) throw new Error(`${label(seq)}: ${vi.getTimerCount()} timer(s) vivo(s) no fim da sequência`);
+  }
+}
+
+async function runSequenceBody(seq: Seq): Promise<Outcome> {
   const s = await setup(seq.start);
   const violations: string[] = [];
   const isProposal = seq.start === "proposal";
