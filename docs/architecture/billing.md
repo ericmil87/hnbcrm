@@ -157,3 +157,5 @@ Pedido do Eric no E2E: subir de plano no meio do ciclo cobra só a diferença do
 
 O onboarding conversacional tem orçamento mensal próprio por org (`ONBOARDING_TRIAL_ORG_BUDGET_USD_MICROS`, padrão US$ 2,00; detalhes em `onboarding.md`). Vale para org `trial`, sem `billing`, e `legacy` criada em/depois de 11/11/2026 (`ONBOARDING_V2_LAUNCH_MS`). Não vale para `legacy` anterior (cliente existente: "avisar, não travar") nem para org paga `active`/`past_due`; essas só respondem ao `spendCap` e ao modo leitura, como antes. O simulador do atendente passou a exigir IA ativa e a ser medido (`agentRuns` `simulator`).
 
+
+- **Hotfix 09/12/2026 (v0.84.0):** `PAYMENT_RECEIVED_IN_CASH` saiu de `ASAAS_WEBHOOK_EVENTS`: o Asaas recusa esse nome no `PUT /webhooks` (400 "evento inválido", confirmado no sandbox) e a op `internalAsaasUpdateWebhookEvents` falhava em PROD. A baixa manual chega como `PAYMENT_RECEIVED`; o handler continua aceitando o nome.

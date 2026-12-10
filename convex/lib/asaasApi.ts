@@ -625,8 +625,8 @@ export const ASAAS_WEBHOOK_EVENTS = [
   "CHECKOUT_EXPIRED",
   "SUBSCRIPTION_CREATED",
   "PAYMENT_CREDIT_CARD_CAPTURE_REFUSED",
-  // Baixa manual no Asaas ("recebido em dinheiro"): tratado como recebido (teste de fatura local 09/12).
-  "PAYMENT_RECEIVED_IN_CASH",
+  // NÃO incluir "PAYMENT_RECEIVED_IN_CASH": o Asaas recusa como evento de webhook (400 "evento inválido",
+  // 09/12/2026); a baixa manual chega como PAYMENT_RECEIVED. O handler aceita o nome por segurança.
 ] as const;
 
 /** Eventos que dizem "pago" (relidos na API antes de qualquer mudança): mesmo caminho do PAYMENT_RECEIVED. */
