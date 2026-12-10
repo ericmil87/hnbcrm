@@ -965,6 +965,7 @@ export const startCheckout = action({
         monthlyBrl: priced.price.monthlyBrl,
         chargeBrl: priced.price.chargeBrl,
         nextDueDate,
+        // Defensivo: `quiet` já foi recusado acima (`selfCheckoutRefusalFor`), então aqui é sempre false.
         quiet: info.quiet,
         previousSubscriptionId: info.providerSubscriptionId,
       });
@@ -1128,7 +1129,11 @@ export const previewCheckout = query({
       args.mode === "change"
         ? CARD_CHECKOUT_OFF
         : cardRefusalFor({ organizationId: args.organizationId, quiet: org.billing?.quiet === true, asaasEnabled: isAsaasEnabled() });
-    const methods = { card: cardRefusal === null, invoice: true };
+    // `legacy`/`quiet`/sem `billing` não assinam sozinhas (mesma regra do `evaluateCheckout`): nenhuma forma é
+    // oferecida. O modo `change` (quem já paga) não passa por essa regra.
+    const selfRefusal =
+      args.mode === "change" ? null : selfCheckoutRefusalFor({ status: org.billing?.status ?? null, quiet: org.billing?.quiet === true });
+    const methods = selfRefusal !== null ? { card: false, invoice: false } : { card: cardRefusal === null, invoice: true };
     // Cobrança imediata (08/12): a 1ª cobrança é hoje, com ou sem teste.
     const firstChargeOn = args.now !== undefined ? brazilDay(args.now) : null;
     const groupsAddon = args.groupsAddon === true;

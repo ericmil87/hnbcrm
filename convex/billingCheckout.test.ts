@@ -74,7 +74,13 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-async function seed(billing?: Billing, opts: { adminEmail?: string | null } = {}) {
+/**
+ * Padrão: org sem plano que PODE assinar sozinha (`read_only`). Org sem `billing` (`null`) conta como `legacy` e
+ * é recusada (10/12/2026); antes este arquivo usava a org sem `billing` como "org sem plano".
+ */
+const SELF_SERVE: Billing = { status: "read_only", updatedAt: 1 };
+async function seed(input: Billing | null = SELF_SERVE, opts: { adminEmail?: string | null } = {}) {
+  const billing = input ?? undefined;
   return await t.run(async (ctx) => {
     const now = Date.now();
     const organizationId = await ctx.db.insert("organizations", {
@@ -222,7 +228,7 @@ describe("o que é criado e gravado", () => {
   });
 
   test("grava ids/ciclo/tomador/plano pendente e a 1ª fatura; status e plano da org NÃO mudam", async () => {
-    for (const billing of [{ plan: "profissional", status: "trial", trialEndsAt: NOW + DAY, updatedAt: 1 }, { plan: "escala", status: "read_only", updatedAt: 1 }, { plan: "essencial", status: "canceled", updatedAt: 1 }, undefined] as Billing[]) {
+    for (const billing of [{ plan: "profissional", status: "trial", trialEndsAt: NOW + DAY, updatedAt: 1 }, { plan: "escala", status: "read_only", updatedAt: 1 }, { plan: "essencial", status: "canceled", updatedAt: 1 }, SELF_SERVE] as Billing[]) {
       const s = await seed(billing);
       const before = (await orgOf(s.organizationId))?.billing;
       await checkout(s, { plan: "escala", cycle: "yearly" });
@@ -269,7 +275,9 @@ describe("legacy e quiet não assinam sozinhas (decisão do Eric, 10/12/2026)", 
     ["legacy com plano e trava", { plan: "profissional", status: "legacy", priceLock: { kind: "frozen", monthlyBrl: 300 }, updatedAt: 1 }],
     ["quiet em teste", { plan: "profissional", status: "trial", trialEndsAt: NOW + 5 * DAY, quiet: true, updatedAt: 1 }],
     ["quiet em modo leitura", { plan: "profissional", status: "read_only", quiet: true, updatedAt: 1 }],
-  ] as Array<[string, Billing]>;
+    // Documento anterior ao campo: conta como `legacy` (entitlements, `mode` da visão, webhook e painel já tratam assim).
+    ["sem billing", null],
+  ] as Array<[string, Billing | null]>;
 
   test.each(cases)("%s: fatura (sem method = PWA antigo, e method:\"invoice\") e cartão recusam sem Asaas, sem trava e sem gravar", async (_n, billing) => {
     vi.stubEnv("BILLING_CARD_CHECKOUT", "on");
@@ -291,15 +299,23 @@ describe("legacy e quiet não assinam sozinhas (decisão do Eric, 10/12/2026)", 
     for (const method of [undefined, "invoice", "card"] as const) {
       const p = await as(s.admin.userId).query(api.billing.previewCheckout, { organizationId: s.organizationId, plan: "profissional", cycle: "monthly", now: NOW, ...(method ? { method } : {}) });
       expect(p).toMatchObject({ refusal: "Para assinar nesta conta, fale com a gente: contato@hnbcrm.com", chargeBrl: null });
+      // Nenhuma forma de pagamento é oferecida a quem não assina sozinha.
+      expect(p.methods).toEqual({ card: false, invoice: false });
     }
+    // O modo `change` (quem já paga) não passa por essa regra: recusa pela própria decisão (sem assinatura).
+    const change = await as(s.admin.userId).query(api.billing.previewCheckout, { organizationId: s.organizationId, plan: "profissional", cycle: "monthly", now: NOW, mode: "change" });
+    expect(change.refusal).toBeDefined();
+    expect(change.refusal).not.toMatch(/Para assinar nesta conta/);
+    expect(change.methods).toEqual({ card: false, invoice: true });
+    expect(calls).toHaveLength(0);
   });
 
-  test("org sem billing (documento anterior ao campo) segue como antes: assina pela fatura", async () => {
-    const s = await seed(undefined);
-    await checkout(s);
-    expect(subscriptionBody()).toMatchObject({ value: 497 });
+  test("org sem plano que pode assinar (read_only): a prévia oferece as formas e não recusa", async () => {
+    vi.stubEnv("BILLING_CARD_CHECKOUT", "on");
+    const s = await seed();
     const p = await as(s.admin.userId).query(api.billing.previewCheckout, { organizationId: s.organizationId, plan: "profissional", cycle: "monthly", now: NOW });
     expect(p.refusal).toBeUndefined();
+    expect(p.methods).toEqual({ card: true, invoice: true });
   });
 
   test("validações de formato continuam antes da autorização (nada muda para quem erra o formulário)", async () => {

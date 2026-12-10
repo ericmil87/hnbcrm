@@ -173,6 +173,13 @@ describe("internalAsaasCreateSubscriptionForOrg", () => {
     expect((await t.run((ctx) => ctx.db.get(orgId)))?.billing).toMatchObject({ status: "legacy", quiet: true });
   });
 
+  test("org sem billing (conta como legacy no self-checkout): a venda manual também atende", async () => {
+    const orgId = await seedOrg();
+    const res = await t.action(internal.opsBilling.internalAsaasCreateSubscriptionForOrg, sale(orgId, { dryRun: false }));
+    expect(res).toMatchObject({ created: true, chargeBrl: 497 });
+    expect(await subOf(orgId)).toMatchObject({ providerSubscriptionId: "sub_1", pendingPlanChange: { plan: "profissional" } });
+  });
+
   test("validações: documento, e-mail, valor e assinatura já ativa", async () => {
     const orgId = await seedOrg({ status: "legacy", updatedAt: 1 });
     await expect(t.action(internal.opsBilling.internalAsaasCreateSubscriptionForOrg, sale(orgId, { document: "123" }))).rejects.toThrow(/CPF\/CNPJ/);

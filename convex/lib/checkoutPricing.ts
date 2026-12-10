@@ -90,11 +90,11 @@ export const SELF_CHECKOUT_CONTACT_US = "Para assinar nesta conta, fale com a ge
 
 /**
  * Regra ÚNICA da trava acima, usada pelo `startCheckout` (antes de qualquer chamada externa ou trava) e,
- * via `evaluateCheckout`, pela prévia. Org sem `billing` (documento anterior ao campo; `status` nulo)
- * segue como antes: não recusa aqui. `null` = pode assinar.
+ * via `evaluateCheckout`, pela prévia. Org sem `billing` (documento anterior ao campo; `status` nulo) conta
+ * como `legacy`, como no resto do sistema (entitlements, `mode` da visão, webhook, painel). `null` = pode assinar.
  */
 export function selfCheckoutRefusalFor(org: { status: string | null; quiet: boolean }): string | null {
-  if (org.status === "legacy" || org.quiet) return SELF_CHECKOUT_CONTACT_US;
+  if (org.status === null || org.status === "legacy" || org.quiet) return SELF_CHECKOUT_CONTACT_US;
   return null;
 }
 
