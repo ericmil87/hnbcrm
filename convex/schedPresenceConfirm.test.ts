@@ -225,7 +225,7 @@ describe("ligado: o SIM confirma pela porta e o servidor responde", () => {
     expect(await confirmReplies(s)).toHaveLength(1);
     // A tentativa repetida (scheduler reexecutado) também não manda de novo.
     const firstMsg = (await t.run(async (ctx) => (await ctx.db.query("messages").withIndex("by_conversation", (q) => q.eq("conversationId", s.conversationId)).collect()).find((m) => m.direction === "inbound")))!;
-    expect(await t.mutation(internal.schedulingReminders.internalConfirmPresenceAttempt, { organizationId: s.orgId, messageId: firstMsg._id })).toBe("already_confirmed");
+    expect(await t.mutation(internal.schedulingReminders.internalConfirmPresenceAttempt, { organizationId: s.orgId, messageId: firstMsg._id })).toBe("already_replied");
     expect(await confirmReplies(s)).toHaveLength(1);
   });
 
@@ -434,6 +434,192 @@ describe("concorrência e segundo lembrete", () => {
     await receive(s, "Vou sim");
     await settle();
     expect((await appt(id))?.status).toBe("confirmed");
+  });
+});
+
+/** Mensagem visível direta (IA, equipe ou cliente) com o instante dado. */
+const insertMsg = (s: S, createdAt: number, extra: Partial<Doc<"messages">> = {}) =>
+  t.run((ctx) =>
+    ctx.db.insert("messages", {
+      organizationId: s.orgId, conversationId: s.conversationId, leadId: s.leadId, direction: "outbound", senderType: "ai",
+      content: "Tenho terça às 15h. Quer que eu marque?", contentType: "text", isInternal: false, createdAt, ...extra,
+    } as never)
+  );
+/** Intenção de cancelamento da IA (#231) viva na conversa. */
+const insertPendingCancel = (s: S, apptId: Id<"schedAppointments">, now: number) =>
+  t.run((ctx) =>
+    ctx.db.insert("schedConversationState", {
+      organizationId: s.orgId, conversationId: s.conversationId, offerSeq: 0, offers: [],
+      pendingCancel: { appointmentId: apptId, at: now, code: "c1", kind: "cancel", startTime: at(9), expiresAt: now + 30 * 60_000, shownAt: now },
+      updatedAt: now,
+    } as never)
+  );
+const reminderOf = async (s: S) => (await agendaMessages(s)).find((m) => (m.metadata as { schedNotice: { event: string } }).schedNotice.event.startsWith("reminder_"))!;
+
+describe("revisão do #251: o SIM que responde a OUTRA pergunta nunca vira presença", () => {
+  test("X1 (envio): cancelamento pendente vivo → lembrete SEM a pergunta; o SIM vai ao Atendente e o cancelamento pendente fica intacto", async () => {
+    const s = await setup();
+    const id = await insertAppt(s, at(9));
+    await insertPendingCancel(s, id, NOW - 60_000);
+    await pass(s, NOW);
+    const reminder = await reminderOf(s);
+    expect(reminder.content.endsWith(PRESENCE_PROMPT)).toBe(false);
+    expect((reminder.metadata as { schedNotice: Record<string, unknown> }).schedNotice.presencePrompt).toBeUndefined();
+    vi.setSystemTime(NOW + 60_000);
+    const msg = await receive(s, "sim");
+    expect(await jobsFor(msg)).toEqual([ENQUEUE]);
+    await settle();
+    expect((await appt(id))?.status).toBe("scheduled");
+    expect((await t.run((ctx) => ctx.db.query("schedConversationState").first()))?.pendingCancel?.code).toBe("c1");
+  });
+
+  test("X1 (recebimento, corrida): a pergunta de cancelamento nasce depois do lembrete com a pergunta → o SIM vai ao Atendente", async () => {
+    const s = await setup();
+    const id = await insertAppt(s, at(9));
+    await pass(s, NOW);
+    expect((await reminderOf(s)).content.endsWith(PRESENCE_PROMPT)).toBe(true);
+    await insertPendingCancel(s, id, NOW + 30_000);
+    vi.setSystemTime(NOW + 60_000);
+    const msg = await receive(s, "sim");
+    expect(await jobsFor(msg)).toEqual([ENQUEUE]);
+    await settle();
+    expect((await appt(id))?.status).toBe("scheduled");
+  });
+
+  test("X2 (envio): a IA ofereceu um horário 30 min antes → lembrete SEM a pergunta; o SIM chega à IA", async () => {
+    const s = await setup();
+    const id = await insertAppt(s, at(9));
+    await insertMsg(s, NOW - 30 * 60_000);
+    await pass(s, NOW);
+    expect((await reminderOf(s)).content.endsWith(PRESENCE_PROMPT)).toBe(false);
+    vi.setSystemTime(NOW + 60_000);
+    const msg = await receive(s, "sim");
+    expect(await jobsFor(msg)).toEqual([ENQUEUE]);
+    await settle();
+    expect((await appt(id))?.status).toBe("scheduled");
+  });
+
+  test("X2 (recebimento, corrida): fala da IA gravada com instante anterior ao lembrete (< 3 h) → não confirma", async () => {
+    const s = await setup();
+    const id = await insertAppt(s, at(9));
+    await pass(s, NOW);
+    const reminder = await reminderOf(s);
+    expect(reminder.content.endsWith(PRESENCE_PROMPT)).toBe(true);
+    await insertMsg(s, reminder.createdAt - 60_000);
+    vi.setSystemTime(NOW + 60_000);
+    const msg = await receive(s, "sim");
+    expect(await jobsFor(msg)).toEqual([ENQUEUE]);
+    await settle();
+    expect((await appt(id))?.status).toBe("scheduled");
+  });
+
+  test("Atendente na fila da conversa → lembrete SEM a pergunta", async () => {
+    const s = await setup();
+    await insertAppt(s, at(9));
+    const trigger = await insertMsg(s, NOW - 5 * 3_600_000, { direction: "inbound", senderType: "contact", content: "oi" });
+    await t.run((ctx) =>
+      ctx.db.insert("aiReplyQueue", {
+        organizationId: s.orgId, conversationId: s.conversationId, triggerMessageId: trigger, agentMemberId: s.admin.memberId,
+        status: "pending", attempts: 0, nextAttemptAt: NOW, createdAt: NOW, updatedAt: NOW,
+      })
+    );
+    await pass(s, NOW);
+    expect((await reminderOf(s)).content.endsWith(PRESENCE_PROMPT)).toBe(false);
+  });
+
+  test("conversa PARADA há mais de 3 h: a pergunta sai e o SIM confirma", async () => {
+    const s = await setup();
+    const id = await insertAppt(s, at(9));
+    await insertMsg(s, NOW - 4 * 3_600_000);
+    await insertMsg(s, NOW - 3.5 * 3_600_000, { direction: "inbound", senderType: "contact", content: "obrigada" });
+    await pass(s, NOW);
+    expect((await reminderOf(s)).content.endsWith(PRESENCE_PROMPT)).toBe(true);
+    vi.setSystemTime(NOW + 60_000);
+    await receive(s, "sim");
+    await settle();
+    expect((await appt(id))?.status).toBe("confirmed");
+  });
+});
+
+describe("revisão do #251: pendências", () => {
+  test("P1: a equipe confirmou no meio → o SIM ainda recebe 'Presença confirmada' e não vai à IA", async () => {
+    const s = await setup();
+    const id = await insertAppt(s, at(9));
+    await pass(s, NOW);
+    vi.setSystemTime(NOW + 60_000);
+    const msg = await receive(s, "sim");
+    expect(await jobsFor(msg)).toEqual([CONFIRM]);
+    await t.run((ctx) => ctx.db.patch(id, { status: "confirmed", clientConfirmedAt: NOW + 60_500 }));
+    await settle();
+    expect(await confirmReplies(s)).toHaveLength(1);
+    expect(await jobsFor(msg)).toEqual([CONFIRM]);
+    // a equipe já tinha registrado: nenhuma auditoria de status nova do cliente
+    const logs = await t.run((ctx) => ctx.db.query("auditLogs").withIndex("by_entity", (q) => q.eq("entityType", "schedAppointment").eq("entityId", id)).collect());
+    expect(logs.filter((l) => l.metadata?.via === "reminder_reply")).toHaveLength(0);
+    expect(logs.find((l) => l.metadata?.presenceReply)?.metadata?.presenceReply).toMatchObject({ sent: true, alreadyConfirmed: true });
+  });
+
+  test("P2: a resposta vira a prévia da conversa (respondida); não lidas seguem a regra do inbox (só abrir zera)", async () => {
+    const s = await setup();
+    await insertAppt(s, at(9));
+    await pass(s, NOW);
+    vi.setSystemTime(NOW + 60_000);
+    await receive(s, "sim");
+    const unreadBefore = (await t.run((ctx) => ctx.db.get(s.conversationId)))?.unreadCount;
+    await settle();
+    const conv = await t.run((ctx) => ctx.db.get(s.conversationId));
+    expect(conv?.lastMessageDirection).toBe("outbound");
+    expect(conv?.lastMessagePreview).toContain("Presença confirmada");
+    expect(conv?.unreadCount).toBe(unreadBefore);
+  });
+
+  test("P2: lembrete comum continua sem mexer na prévia quando a última era do cliente", async () => {
+    const s = await setup();
+    await insertAppt(s, at(9));
+    await t.run((ctx) => ctx.db.patch(s.conversationId, { lastMessageDirection: "inbound", lastMessagePreview: "oi do cliente" }));
+    await pass(s, NOW);
+    const conv = await t.run((ctx) => ctx.db.get(s.conversationId));
+    expect(conv?.lastMessageDirection).toBe("inbound");
+    expect(conv?.lastMessagePreview).toBe("oi do cliente");
+  });
+
+  test("P3: confirmar presença não toca o aviso de mudança pendente da equipe (não é mudança de horário)", async () => {
+    const s = await setup();
+    const id = await insertAppt(s, at(9));
+    await pass(s, NOW);
+    const noticeId = await t.run((ctx) =>
+      ctx.db.insert("schedCustomerNotices", {
+        organizationId: s.orgId, appointmentId: id, event: "rescheduled", dedupeKey: "k1", startTime: at(9), chainKey: id, chainIds: [id],
+        knownStatus: "booked", knownStartTime: at(8), choice: "notify", version: 1, lastActAt: NOW, actorVia: "app", status: "pending", createdAt: NOW,
+      } as never)
+    );
+    const before = await t.run((ctx) => ctx.db.get(noticeId));
+    vi.setSystemTime(NOW + 60_000);
+    await receive(s, "sim");
+    for (let i = 0; i < 3; i++) {
+      vi.advanceTimersByTime(1);
+      await t.finishInProgressScheduledFunctions();
+    }
+    expect((await appt(id))?.status).toBe("confirmed");
+    const row = await t.run((ctx) => ctx.db.get(noticeId));
+    expect(row?.status).toBe(before?.status);
+    expect(row?.reason).toBe(before?.reason);
+    expect(row?.knownResetAt).toBeUndefined();
+  });
+
+  test("P6: canal da conversa fora do ar → confirma, registra a resposta não enviada e a mensagem segue ao Atendente", async () => {
+    const s = await setup();
+    const id = await insertAppt(s, at(9));
+    await pass(s, NOW);
+    await t.run((ctx) => ctx.db.patch(s.configId, { status: "error" }));
+    vi.setSystemTime(NOW + 60_000);
+    const msg = await receive(s, "sim");
+    await settle();
+    expect((await appt(id))?.status).toBe("confirmed");
+    expect(await confirmReplies(s)).toHaveLength(0);
+    expect(await jobsFor(msg)).toEqual([CONFIRM, ENQUEUE]);
+    const logs = await t.run((ctx) => ctx.db.query("auditLogs").withIndex("by_entity", (q) => q.eq("entityType", "schedAppointment").eq("entityId", id)).collect());
+    expect(logs.find((l) => l.metadata?.presenceReply)?.metadata?.presenceReply).toMatchObject({ sent: false, reason: "channel_disconnected" });
   });
 });
 

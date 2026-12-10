@@ -157,8 +157,9 @@ export const internalConfirmPresenceFromReply = internalMutation({
       console.error(`[sched-presence] org=${args.organizationId} message=${args.messageId} error=${e instanceof ConvexError ? "ConvexError" : e instanceof Error ? e.name : typeof e}`);
       outcome = "error";
     }
-    // Confirmado agora ou já confirmado (o cliente já ouviu a resposta): a IA não responde a este "sim".
-    if (outcome !== "confirmed" && outcome !== "already_confirmed" && args.enqueueAi) {
+    // O cliente ouviu a resposta do servidor (confirmado agora, já confirmado pela equipe, ou resposta já dada): a IA não responde a este
+    // "sim". Qualquer outro resultado (não confirmou, confirmou sem conseguir responder na mesma conversa, erro) segue ao Atendente.
+    if (outcome !== "confirmed" && outcome !== "already_confirmed" && outcome !== "already_replied" && args.enqueueAi) {
       await ctx.scheduler.runAfter(0, internal.attendant.internalEnqueueFromInbound, { messageId: args.messageId });
     }
     return null;
@@ -170,11 +171,13 @@ export const internalConfirmPresenceAttempt = internalMutation({
   args: { organizationId: v.id("organizations"), messageId: v.id("messages") },
   returns: v.union(
     v.literal("confirmed"),
+    v.literal("already_confirmed"),
+    v.literal("already_replied"),
+    v.literal("confirmed_no_reply"),
     v.literal("not_an_answer"),
     v.literal("off"),
     v.literal("not_a_reply_to_prompt"),
     v.literal("not_eligible"),
-    v.literal("already_confirmed"),
   ),
   handler: async (ctx, args) => {
     return await confirmPresenceFromReplyCore(ctx, { ...args, now: Date.now() });

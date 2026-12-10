@@ -48,6 +48,7 @@ import {
   reminderWindows,
   remindersDisabledByEnv,
 } from "./schedReminder";
+import { loadConversationState, pendingCancelOf } from "./schedAiState";
 import { normalizeAppointmentId, readPartyAppointments } from "./schedRead";
 import { resolveSchedSettings } from "./schedSettingsDefaults";
 import { assertValidTimezone } from "./schedTime";
@@ -177,7 +178,11 @@ export async function sendReminderCore(
   const contact = titular.contactId ? await ctx.db.get(titular.contactId) : null;
   // Bloco 3: pergunta canônica só para horário de UMA pessoa ainda não confirmado (grupo: uma pessoa não confirma pelas outras;
   // já confirmado: o segundo lembrete sai sem a pergunta). Desligado = texto e metadata de sempre.
-  const presencePrompt = rem.confirmByReply && !appt.partyKey && size === 1 && titular.status === "scheduled";
+  const conversation: Doc<"conversations"> = ch.conversation;
+  // Conversa EM ANDAMENTO (cancelamento pendente, Atendente na fila, fala visível nas últimas 3 h): o lembrete sai SEM a pergunta. Um
+  // "sim" logo depois pode responder a outra coisa (a pergunta de cancelamento, uma oferta) e não pode virar confirmação de presença.
+  const presencePrompt =
+    rem.confirmByReply && !appt.partyKey && size === 1 && titular.status === "scheduled" && !(await conversationBusyForPrompt(ctx, conversation._id, now));
   const content = buildReminderText({
     kind,
     ...(contact?.firstName ? { firstName: contact.firstName } : {}),
@@ -188,7 +193,6 @@ export async function sendReminderCore(
     tz,
     ...(presencePrompt ? { presencePrompt: true } : {}),
   });
-  const conversation: Doc<"conversations"> = ch.conversation;
   const messageId = await insertAgendaMessage(ctx, {
     org,
     conversation,
@@ -220,6 +224,11 @@ async function insertAgendaMessage(
     metadata: Record<string, unknown>;
     activity: { content: string; appointmentId: AppointmentId };
     automated: "agenda_reminder" | "agenda_presence";
+    /**
+     * Bloco 3: a mensagem RESPONDE à última do cliente (a confirmação de presença): a prévia/direção da lista passa a ser ela, como na
+     * resposta da IA ou da equipe. A contagem de não lidas não muda (nenhuma resposta a zera; só abrir a conversa). Ausente = aviso/lembrete.
+     */
+    answersInbound?: boolean;
     now: number;
   }
 ): Promise<Id<"messages">> {
@@ -244,7 +253,7 @@ async function insertAgendaMessage(
     messageCount: conversation.messageCount + 1,
     updatedAt: now,
     // Como o aviso: não é resposta da equipe; se a última mensagem era do cliente, a prévia/direção da lista não muda.
-    ...(conversation.lastMessageDirection === "inbound" ? {} : await lastMessagePatchForId(ctx, conversation, messageId)),
+    ...(conversation.lastMessageDirection === "inbound" && args.answersInbound !== true ? {} : await lastMessagePatchForId(ctx, conversation, messageId)),
   });
   const lead = await getLeadRef(ctx.db, conversation.leadId);
   if (lead && lead.organizationId === conversation.organizationId) {
@@ -282,31 +291,75 @@ async function insertAgendaMessage(
 /** Mensagens lidas para trás a partir da resposta (pulando notas internas) até achar a anterior visível ao cliente. */
 const PRESENCE_SCAN = 10;
 const REMINDER_EVENTS = new Set(["reminder_day_before", "reminder_hours_before"]);
-
-/** Por que a resposta NÃO confirmou (só log/teste; nada é gravado com isto). */
-export type PresenceSkipReason =
-  | "not_an_answer"
-  | "off"
-  | "not_a_reply_to_prompt"
-  | "not_eligible"
-  | "already_confirmed";
-
-export type PresencePlan =
-  | { ok: true; org: Doc<"organizations">; appointment: AppointmentDoc; conversation: Doc<"conversations">; tz: string }
-  | { ok: false; reason: PresenceSkipReason };
+/**
+ * Conversa "em andamento": houve fala visível (cliente, IA ou equipe; avisos/lembretes da agenda não contam) até 3 h antes. O lembrete
+ * que cai nela sai SEM a pergunta (um "sim" logo depois pode responder a outra pergunta), e a resposta não confirma.
+ */
+export const PRESENCE_QUIET_MS = 3 * 60 * 60 * 1000;
+/** Mensagens lidas na janela de silêncio; lote cheio só de notas/avisos = trata como em andamento (fail-closed). */
+const QUIET_SCAN = 20;
+/** Mensagens lidas depois da resposta para não responder duas vezes à mesma confirmação. */
+const REPLY_SCAN = 20;
 
 type ReadCtx = QueryCtx | MutationCtx;
+type NoticeMark = { event?: unknown; appointmentId?: unknown; presencePrompt?: unknown; startTime?: unknown };
+const noticeOf = (m: Doc<"messages"> | undefined): NoticeMark | undefined => (m?.metadata as { schedNotice?: NoticeMark } | undefined)?.schedNotice;
+
+/** Houve fala VISÍVEL (não interna, não aviso da agenda) com `createdAt` em `[from, to)`? Lote cheio sem achar = sim (fail-closed). */
+async function visibleTalkBetween(ctx: ReadCtx, conversationId: Id<"conversations">, from: number, to: number): Promise<boolean> {
+  const rows = await ctx.db
+    .query("messages")
+    .withIndex("by_conversation_and_created", (q) => q.eq("conversationId", conversationId).gte("createdAt", from).lt("createdAt", to))
+    .order("desc")
+    .take(QUIET_SCAN);
+  if (rows.some((m) => m.isInternal !== true && noticeOf(m) === undefined)) return true;
+  return rows.length === QUIET_SCAN;
+}
+
+/** Intenção de cancelamento da IA (#231) ainda viva nesta conversa: um "sim" agora é dela. */
+async function pendingCancelAlive(ctx: ReadCtx, conversationId: Id<"conversations">, now: number): Promise<boolean> {
+  const intent = pendingCancelOf(await loadConversationState(ctx, conversationId));
+  return intent !== null && now < intent.expiresAt;
+}
+
+/**
+ * ENVIO: a conversa está em andamento e o lembrete deve sair SEM a pergunta? Cancelamento pendente vivo, Atendente na fila
+ * (`pending`/`processing`) ou fala visível nas últimas `PRESENCE_QUIET_MS`.
+ */
+async function conversationBusyForPrompt(ctx: MutationCtx, conversationId: Id<"conversations">, now: number): Promise<boolean> {
+  if (await pendingCancelAlive(ctx, conversationId, now)) return true;
+  for (const status of ["pending", "processing"] as const) {
+    const queued = await ctx.db.query("aiReplyQueue").withIndex("by_conversation_and_status", (q) => q.eq("conversationId", conversationId).eq("status", status)).first();
+    if (queued) return true;
+  }
+  return await visibleTalkBetween(ctx, conversationId, now - PRESENCE_QUIET_MS, now + 1);
+}
+
+/** Por que a resposta NÃO confirmou (só log/teste; nada é gravado com isto). */
+export type PresenceSkipReason = "not_an_answer" | "off" | "not_a_reply_to_prompt" | "not_eligible";
+/**
+ * Resultado da tentativa. `confirmed` / `already_confirmed` (a equipe tinha confirmado; a resposta saiu igual) / `already_replied`: o
+ * cliente ouviu a resposta, a IA não responde a este "sim". `confirmed_no_reply`: confirmado, mas a resposta não pôde sair na mesma
+ * conversa: a mensagem segue ao Atendente (o envelope traz `confirmed` e o guard aceita a IA dizer isso).
+ */
+export type PresenceOutcome = "confirmed" | "already_confirmed" | "already_replied" | "confirmed_no_reply" | PresenceSkipReason;
+
+export type PresencePlan =
+  | { ok: true; org: Doc<"organizations">; appointment: AppointmentDoc; conversation: Doc<"conversations">; tz: string; reply: Doc<"messages">; alreadyConfirmed: boolean }
+  | { ok: false; reason: PresenceSkipReason };
 
 /**
  * SÓ LEITURA. A mensagem `messageId` do cliente confirma presença? Tudo tem de valer ao mesmo tempo (desenho determinístico, como a
  * confirmação de cancelamento do #231; nenhum modelo decide):
- *  1. texto (não áudio/imagem) INTEIRO da lista branca fechada `presenceConfirmAnswer` (custo zero até aqui: nenhuma leitura);
- *  2. módulo ligado, interruptor `AGENDA_REMINDERS_DISABLED` desligado, `reminders.confirmByReply` efetivo (lembrete ligado + campo);
- *  3. conversa 1:1 da org; a mensagem VISÍVEL imediatamente anterior à resposta (notas internas puladas) é o lembrete desta porta com a
- *     marca `schedNotice.presencePrompt` e o texto terminando com `PRESENCE_PROMPT` (qualquer outra fala no meio, da IA, da equipe, outro
- *     aviso ou outra mensagem do cliente, invalida: a resposta tem de ser a PRIMEIRA do cliente depois do lembrete);
- *  4. o agendamento da MARCA (dois horários no mesmo dia: vale o do lembrete), da org, do MESMO contato da conversa, `scheduled`, sem
- *     grupo, sem `needsAttention`, mesmo início gravado na marca e ainda no futuro (janela = até o horário).
+ *  1. texto (não áudio/imagem) INTEIRO da lista branca fechada `presenceConfirmAnswer`;
+ *  2. a mensagem VISÍVEL imediatamente anterior à resposta (notas internas puladas) é o lembrete desta porta com a marca
+ *     `schedNotice.presencePrompt` e o texto terminando com `PRESENCE_PROMPT` (qualquer outra fala no meio invalida: é a PRIMEIRA resposta).
+ *     Lido ANTES de org/configuração: com a função desligada nenhum lembrete tem a marca e o "sim" custa 2 leituras (a mensagem e a faixa);
+ *  3. a conversa estava PARADA quando o lembrete saiu (nenhuma fala visível nas `PRESENCE_QUIET_MS` antes dele: reconfere a regra do envio
+ *     contra corrida) e não há cancelamento pendente vivo da IA (o "sim" seria a resposta à pergunta de cancelamento);
+ *  4. módulo ligado, interruptor `AGENDA_REMINDERS_DISABLED` desligado, `reminders.confirmByReply` efetivo; conversa 1:1 da org;
+ *  5. o agendamento da MARCA (dois horários no mesmo dia: vale o do lembrete), da org, do MESMO contato da conversa, `scheduled` (ou já
+ *     `confirmed` pela equipe: `alreadyConfirmed`), sem grupo, sem `needsAttention`, mesmo início da marca e ainda no futuro.
  */
 export async function planPresenceConfirm(
   ctx: ReadCtx,
@@ -315,6 +368,27 @@ export async function planPresenceConfirm(
   const reply = await ctx.db.get(args.messageId);
   if (!reply || reply.organizationId !== args.organizationId || reply.direction !== "inbound" || reply.isInternal) return { ok: false, reason: "not_an_answer" };
   if ((reply.contentType ?? "text") !== "text" || !presenceConfirmAnswer(reply.content)) return { ok: false, reason: "not_an_answer" };
+
+  const before = await ctx.db
+    .query("messages")
+    .withIndex("by_conversation_and_created", (q) => q.eq("conversationId", reply.conversationId).lte("createdAt", reply.createdAt))
+    .order("desc")
+    .take(PRESENCE_SCAN + 1);
+  const prev = before.find((m) => m._id !== reply._id && m.isInternal !== true);
+  const notice = noticeOf(prev);
+  if (
+    !prev ||
+    prev.direction !== "outbound" ||
+    !notice ||
+    notice.presencePrompt !== true ||
+    typeof notice.event !== "string" ||
+    !REMINDER_EVENTS.has(notice.event) ||
+    typeof notice.appointmentId !== "string" ||
+    !prev.content.endsWith(PRESENCE_PROMPT)
+  ) {
+    return { ok: false, reason: "not_a_reply_to_prompt" };
+  }
+
   if (remindersDisabledByEnv()) return { ok: false, reason: "off" };
   const org = await ctx.db.get(args.organizationId);
   if (!org || !modulesOf(org).scheduling) return { ok: false, reason: "off" };
@@ -328,43 +402,26 @@ export async function planPresenceConfirm(
   }
   const conversation = await ctx.db.get(reply.conversationId);
   if (!conversation || conversation.organizationId !== args.organizationId || conversation.kind === "group") return { ok: false, reason: "not_a_reply_to_prompt" };
+  // Conversa em andamento: o "sim" pode responder a outra pergunta (cancelamento pendente, oferta da IA, pergunta da equipe).
+  if (await pendingCancelAlive(ctx, conversation._id, args.now)) return { ok: false, reason: "not_eligible" };
+  if (await visibleTalkBetween(ctx, conversation._id, prev.createdAt - PRESENCE_QUIET_MS, prev.createdAt)) return { ok: false, reason: "not_eligible" };
 
-  const before = await ctx.db
-    .query("messages")
-    .withIndex("by_conversation_and_created", (q) => q.eq("conversationId", conversation._id).lte("createdAt", reply.createdAt))
-    .order("desc")
-    .take(PRESENCE_SCAN + 1);
-  const prev = before.find((m) => m._id !== reply._id && m.isInternal !== true);
-  const notice = (prev?.metadata as { schedNotice?: { event?: unknown; appointmentId?: unknown; presencePrompt?: unknown; startTime?: unknown } } | undefined)?.schedNotice;
-  if (
-    !prev ||
-    prev.direction !== "outbound" ||
-    !notice ||
-    notice.presencePrompt !== true ||
-    typeof notice.event !== "string" ||
-    !REMINDER_EVENTS.has(notice.event) ||
-    typeof notice.appointmentId !== "string" ||
-    !prev.content.endsWith(PRESENCE_PROMPT)
-  ) {
-    return { ok: false, reason: "not_a_reply_to_prompt" };
-  }
   const apptId = normalizeAppointmentId(ctx.db, notice.appointmentId);
   const appt = apptId ? await ctx.db.get(apptId) : null;
   if (!appt || appt.organizationId !== args.organizationId) return { ok: false, reason: "not_eligible" };
   const lead = await getLeadRef(ctx.db, conversation.leadId);
   if (!lead || lead.organizationId !== args.organizationId || !lead.contactId || appt.contactId !== lead.contactId) return { ok: false, reason: "not_eligible" };
-  if (appt.status === "confirmed" && appt.startTime === notice.startTime) return { ok: false, reason: "already_confirmed" };
-  if (appt.status !== "scheduled" || appt.partyKey || appt.needsAttention || appt.startTime !== notice.startTime || appt.startTime <= args.now) {
+  if ((appt.status !== "scheduled" && appt.status !== "confirmed") || appt.partyKey || appt.needsAttention || appt.startTime !== notice.startTime || appt.startTime <= args.now) {
     return { ok: false, reason: "not_eligible" };
   }
-  return { ok: true, org, appointment: appt, conversation, tz };
+  return { ok: true, org, appointment: appt, conversation, tz, reply, alreadyConfirmed: appt.status === "confirmed" };
 }
 
 /**
  * Gancho do recebimento (`conversations.internalReceiveMessage`), ANTES de enfileirar o Atendente. Custo zero (nenhuma leitura) para
  * qualquer mensagem fora da lista branca. Se a leitura diz que a resposta confirma, agenda `internalConfirmPresenceFromReply` e devolve
  * `true`: quem chama NÃO enfileira o Atendente para esta mensagem (a função agendada o enfileira se, relida, a confirmação não
- * acontecer). Nunca lança: erro = `false` (fluxo normal).
+ * acontecer ou a resposta não puder sair). Nunca lança: erro = `false` (fluxo normal).
  */
 export async function maybeSchedulePresenceConfirm(
   ctx: MutationCtx,
@@ -389,18 +446,25 @@ export async function maybeSchedulePresenceConfirm(
 /**
  * Confirma a presença pela PORTA (`setAppointmentStatusCore` → `confirmed`, ator `system`/`reminder_reply`: carimbo `clientConfirmedAt`,
  * auditoria com `statusChange`, atividade, webhook `appointment.confirmed`) e responde ao cliente com o texto do servidor
- * (`buildPresenceConfirmedText`, `schedNotice.event = "presence_confirmed"`) na MESMA conversa. Não abre repasse, não pausa a IA e não
- * avisa o profissional (só aparece no painel). Idempotente: já confirmado = nada (nem segunda mensagem). Sem canal para responder
- * (desconectado, opt-out, modo leitura): a confirmação vale e a auditoria registra que a resposta não saiu.
+ * (`buildPresenceConfirmedText`, `schedNotice.event = "presence_confirmed"`) na MESMA conversa, como resposta àquela mensagem (a prévia da
+ * lista passa a ser a resposta). Já confirmado pela equipe: só responde (é verdade). Não abre repasse, não pausa a IA e não avisa o
+ * profissional. Idempotente: resposta já dada a esta mensagem = `already_replied`, nada sai. Sem canal na mesma conversa (outra conversa,
+ * opt-out, desconectado, modo leitura): a confirmação vale, a auditoria registra e o resultado `confirmed_no_reply` devolve a mensagem
+ * ao Atendente.
  */
 export async function confirmPresenceFromReplyCore(
   ctx: MutationCtx,
   args: { organizationId: Id<"organizations">; messageId: Id<"messages">; now: number }
-): Promise<"confirmed" | PresenceSkipReason> {
+): Promise<PresenceOutcome> {
   const plan = await planPresenceConfirm(ctx, args);
   if (!plan.ok) return plan.reason;
-  const { org, appointment, conversation, tz } = plan;
-  await setAppointmentStatusCore(ctx, { appointment, actor: { type: "system", via: "reminder_reply" }, to: "confirmed", now: args.now });
+  const { org, appointment, conversation, tz, reply } = plan;
+  const after = await ctx.db
+    .query("messages")
+    .withIndex("by_conversation_and_created", (q) => q.eq("conversationId", conversation._id).gte("createdAt", reply.createdAt))
+    .take(REPLY_SCAN);
+  if (after.some((m) => noticeOf(m)?.event === "presence_confirmed" && noticeOf(m)?.appointmentId === appointment._id)) return "already_replied";
+  if (!plan.alreadyConfirmed) await setAppointmentStatusCore(ctx, { appointment, actor: { type: "system", via: "reminder_reply" }, to: "confirmed", now: args.now });
 
   const ch = outboundBlockedFor(org, args.now)
     ? ({ ok: false, reason: "plan_readonly" } as const)
@@ -414,6 +478,7 @@ export async function confirmPresenceFromReplyCore(
       metadata: { schedNotice: { event: "presence_confirmed", appointmentId: appointment._id } },
       activity: { content: `Cliente confirmou presença pelo ${ch.channel}: horário ${appointmentLabel(appointment, tz)}`, appointmentId: appointment._id },
       automated: "agenda_presence",
+      answersInbound: true,
       now: args.now,
     });
   }
@@ -427,11 +492,15 @@ export async function confirmPresenceFromReplyCore(
     metadata: {
       via: "reminder",
       statusChange: false,
-      presenceReply: { sent: replyReason === undefined, conversationId: conversation._id, ...(replyReason ? { reason: replyReason } : {}) },
+      presenceReply: { sent: replyReason === undefined, conversationId: conversation._id, ...(plan.alreadyConfirmed ? { alreadyConfirmed: true } : {}), ...(replyReason ? { reason: replyReason } : {}) },
     },
-    description: replyReason === undefined ? "Cliente confirmou presença respondendo ao lembrete; resposta enviada" : `Cliente confirmou presença respondendo ao lembrete; resposta não enviada (${replyReason})`,
+    description:
+      replyReason === undefined
+        ? "Cliente confirmou presença respondendo ao lembrete; resposta enviada"
+        : `Cliente confirmou presença respondendo ao lembrete; resposta não enviada (${replyReason}), mensagem segue para o Atendente`,
     severity: "low",
     createdAt: args.now,
   });
-  return "confirmed";
+  if (replyReason !== undefined) return "confirmed_no_reply";
+  return plan.alreadyConfirmed ? "already_confirmed" : "confirmed";
 }

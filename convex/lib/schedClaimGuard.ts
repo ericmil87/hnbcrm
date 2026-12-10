@@ -224,7 +224,7 @@ const PENDING_OK = /\b(?:registrad[oa]s?|registrei|registramos|aguard\w+|pendent
  * "sua presença está confirmada", "presença confirmada", "anotei que você vem"). Texto já normalizado (sem acento, minúsculas).
  */
 const PRESENCE_CLAIM =
-  /\b(?:confirmei|confirmamos|registrei|registramos|anotei|anotamos|marquei)\s+(?:a\s+)?(?:sua|tua|a)\s+presenca\b|\bpresenca\s+(?:ja\s+)?(?:confirmad|registrad|anotad|garantid)\w*|\bpresenca\b(?:(?!\b(?:nao|nem|sem)\b)[^.!?]){0,40}?\b(?:esta|ta|foi|fica|ficou|segue|continua)\s+(?:(?:ja|sim|bem|tudo)\s+)*(?:confirmad|registrad|anotad|garantid)\w*|\b(?:anotei|anotamos|registrei)\s+(?:aqui\s+)?que\s+(?:voce|vc)\s+(?:vai|vem|vira|comparece|estara)\b/;
+  /\b(?:confirmei|confirmamos|registrei|registramos|anotei|anotamos|marquei)\s+(?:a\s+)?(?:sua|tua)\s+presenca\b|(?:^|[,;:]\s*|\b(?:sua|tua)\s+)presenca\s+(?:ja\s+)?confirmad\w*|\b(?:sua|tua)\s+presenca\b(?:(?!\b(?:nao|nem|sem)\b)[^.!?]){0,40}?\b(?:esta|ta|foi|fica|ficou|segue|continua)\s+(?:(?:ja|sim|bem|tudo)\s+)*(?:confirmad|registrad|anotad|garantid)\w*|\b(?:anotei|anotamos|registrei)\s+(?:aqui\s+)?que\s+(?:voce|vc)\s+(?:vai|vem|vira|comparece|estara)\b/;
 /** B3 (só com as tools de mudança ligadas): "Pedi a troca para quinta e a equipe confirma" também é frase de pedido aguardando a equipe. */
 const PENDING_OK_CHANGE = /\b(?:pedi|pedimos)\b/;
 const PENDING_QUALIFIER = /\b(?:aguard\w*|pendente|pedido|solicit\w*|equipe)\b/;

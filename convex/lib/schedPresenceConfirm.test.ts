@@ -147,6 +147,11 @@ describe("guard léxico: presença afirmada só com o carimbo (e só com a funç
     "Se puder, confirme sua presença por aqui.",
     "Sua presença ainda não está confirmada.",
     "Assim que você responder, sua presença fica confirmada.",
+    // revisão do #251 (P5): presença de OUTRA pessoa / regra da casa não é afirmação sobre o cliente
+    "A presença de acompanhante fica garantida sem custo.",
+    "A presença de um acompanhante é garantida por lei.",
+    "A presença do responsável está confirmada pela escola.",
+    "Presença de acompanhante liberada e garantida.",
   ])("ligado SEM carimbo, não afirma: passa %j", (t) => expect(detectUnbackedBookingClaim(t, onNoStamp)).toBeNull());
 
   test("DESLIGADO (sem `presence`): o guard de antes (a regra nova não roda)", () => {
