@@ -1,4 +1,6 @@
 import { Lock } from "lucide-react";
+import { SHEET_FOOTER } from "@/lib/agendaSheetClasses";
+import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/Button";
 import { FilterChips } from "@/components/ui/FilterChips";
 import { Input } from "@/components/ui/Input";
@@ -125,7 +127,7 @@ export function ResourceDaySheetView(p: ResourceDaySheetViewProps) {
         </p>
       )}
 
-      <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+      <div className={cn(SHEET_FOOTER, "flex flex-col-reverse gap-2 sm:flex-row sm:justify-end")}>
         <Button variant="secondary" size="lg" onClick={p.onClose} disabled={p.submitting} className="sm:w-auto">
           {t.confirm.back}
         </Button>

@@ -413,6 +413,24 @@ describe("BookingFlowView", () => {
     expect(screen.getByRole("status")).toHaveTextContent("Verificando se o cliente será avisado…");
   });
 
+  it("'Quantas pessoas?' aparece ao marcar numa sala de grupo, mas não ao remarcar", () => {
+    const resources = [{ _id: "dual", name: "Sala dupla", kind: "room", capacity: 2 }];
+    const { unmount } = render(<Harness services={[sessao]} resources={resources} />);
+    expect(screen.getByRole("toolbar", { name: "Quantas pessoas?" })).toBeInTheDocument();
+    unmount();
+    render(<Harness services={[sessao]} resources={resources} reschedule={{ fromStartTime: Date.now() }} />);
+    expect(screen.queryByRole("toolbar", { name: "Quantas pessoas?" })).toBeNull();
+  });
+
+  it("folha com teclado aberto: indicador de passos e botão principal da revisão ficam fixos (sticky)", async () => {
+    render(<Harness services={[sessao]} />);
+    expect(screen.getByRole("list", { name: "Etapas de marcar horário" }).parentElement?.className).toContain("sticky top-0");
+    await userEvent.click(timeButtons()[0]);
+    const submit = screen.getByRole("button", { name: /Remarcar|Marcar horário/ });
+    expect(submit.parentElement?.className).toContain("sticky bottom-0");
+    expect(submit.parentElement?.className).toContain("bg-surface-overlay");
+  });
+
   it("marcar horário novo: sem linha de aviso", async () => {
     render(<Harness />);
     await userEvent.click(screen.getByRole("button", { name: /Sessão/ }));

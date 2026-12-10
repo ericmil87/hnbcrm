@@ -1,5 +1,5 @@
 import { Bell } from "lucide-react";
-import { formatDate } from "@/lib/format";
+import { formatDateTime } from "@/lib/format";
 
 /** Linha de `schedulingReminders.listForAppointment`. Campo ausente (leitor com menos acesso) não quebra. */
 export interface ReminderRowView {
@@ -28,7 +28,7 @@ export function ReminderHistory({ rows, tz }: { rows: ReminderRowView[] | undefi
       {rows.map((r) => (
         <li key={`reminder:${r.createdAt}:${r.kind}`} className="flex items-start gap-2 text-xs text-text-muted">
           <Bell size={14} className="mt-0.5 shrink-0" aria-hidden />
-          <span>{reminderHistoryText(r, formatDate(r.createdAt, { timeZone: tz }))}</span>
+          <span>{reminderHistoryText(r, formatDateTime(r.createdAt, { timeZone: tz }))}</span>
         </li>
       ))}
     </ul>

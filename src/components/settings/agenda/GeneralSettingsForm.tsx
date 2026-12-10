@@ -1,5 +1,5 @@
 import { Link } from "react-router";
-import { AI_AND_LINK_TEXT } from "@/lib/agendaClientSelfService";
+import { AI_AND_LINK_CAN, AI_AND_LINK_TEXT } from "@/lib/agendaClientSelfService";
 import { Globe } from "lucide-react";
 import { CollapsibleSection } from "@/components/ui/CollapsibleSection";
 import { FormField } from "@/components/ui/FormField";
@@ -40,7 +40,7 @@ export function GeneralSettingsForm({ value, onChange, errors = {}, disabled, se
             <Select {...aria} value={value.gridMinutes} disabled={disabled} onValueChange={(gridMinutes) => set({ gridMinutes })} options={GRID_MINUTES_OPTIONS.map((m) => ({ value: String(m), label: `${m} minutos` }))} />
           )}
         </FormField>
-        <NoticeField label="Antecedência mínima" hint={`Quanto tempo antes ${AI_AND_LINK_TEXT} podem marcar. A equipe pode marcar a qualquer hora.`} value={value.minNotice} error={errors.minNotice} disabled={disabled} onChange={(minNotice) => set({ minNotice })} />
+        <NoticeField label="Antecedência mínima" hint={`Quanto tempo antes ${AI_AND_LINK_TEXT} ${AI_AND_LINK_CAN} marcar. A equipe pode marcar a qualquer hora.`} value={value.minNotice} error={errors.minNotice} disabled={disabled} onChange={(minNotice) => set({ minNotice })} />
         <FormField label="Até quantos dias à frente" hint="Quão longe no futuro dá para marcar." error={errors.maxAdvanceDays}>
           {(aria) => <Input {...aria} type="number" inputMode="numeric" min={1} max={730} value={value.maxAdvanceDays} disabled={disabled} onChange={(e) => set({ maxAdvanceDays: e.target.value })} />}
         </FormField>

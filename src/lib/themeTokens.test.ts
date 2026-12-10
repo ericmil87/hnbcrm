@@ -28,6 +28,7 @@ const DARK_HEX: Record<string, string> = {
   "brand-600": "EA580C",
   "brand-700": "C2410C",
   "brand-800": "9A3412",
+  "on-danger": "0F0F11",
   "brand-900": "7C2D12",
   "semantic-success": "22C55E",
   "semantic-error": "EF4444",
@@ -359,5 +360,25 @@ describe("themeTokens: contraste do Escuro", () => {
     const pair = PAIRS.find((p) => pairKey(p) === key);
     expect(pair).toBeDefined();
     expect(measureIn("dark", pair!)).toBeCloseTo(ratio, 1);
+  });
+});
+
+describe("themeTokens: botão de perigo (texto `on-danger` sobre `semantic-error`) nos 4 temas", () => {
+  const tokenIn = (theme: string, token: string): Rgb => {
+    const block = theme === "dark" ? root : blocks[`[data-theme="${theme}"]`];
+    const rgb = parseChannels(block?.[`--rgb-${token}`] ?? "");
+    if (!rgb) throw new Error(`--rgb-${token} ausente em ${theme}`);
+    return rgb;
+  };
+  it.each(["dark", "whatsapp-dark", "light", "whatsapp"])("%s: >= 4,5:1", (theme) => {
+    expect(contrastWithAlpha(tokenIn(theme, "on-danger"), tokenIn(theme, "semantic-error"))).toBeGreaterThanOrEqual(4.5);
+  });
+  it("os temas claros seguem com texto branco (não mudaram)", () => {
+    for (const theme of ["light", "whatsapp"]) expect(tokenIn(theme, "on-danger")).toEqual([255, 255, 255]);
+  });
+  it("o `Button` de perigo usa o token, não `text-white`", () => {
+    const button = readFileSync(resolve(__dirname, "../components/ui/Button.tsx"), "utf8");
+    expect(button).toMatch(/danger: "[^"]*text-on-danger/);
+    expect(button).not.toMatch(/danger: "[^"]*text-white/);
   });
 });

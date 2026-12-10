@@ -1,5 +1,5 @@
 import type { RuleCode } from "../../convex/lib/schedRules";
-import { AI_AND_LINK_SHORT_CAP } from "./agendaClientSelfService";
+import { AI_AND_LINK_SHORT_CAP, AI_AND_LINK_SHOW } from "./agendaClientSelfService";
 
 /**
  * Glossário da interface (PT-BR). Fonte única para rótulos de menu, títulos de
@@ -265,7 +265,7 @@ export const VOCAB = {
         },
         restrict: {
           title: "Oferecer só os melhores",
-          hint: `${AI_AND_LINK_SHORT_CAP} só mostram os horários que fecham os buracos. Se houver poucos, completa com os melhores até o mínimo de opções.`,
+          hint: `${AI_AND_LINK_SHORT_CAP} só ${AI_AND_LINK_SHOW} os horários que fecham os buracos. Se houver poucos, completa com os melhores até o mínimo de opções.`,
         },
       },
     },

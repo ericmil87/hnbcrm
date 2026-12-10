@@ -1,4 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { UNDO_TOAST_MS } from "@/lib/agendaUndoToast";
 import { useNavigate, useOutletContext, useSearchParams } from "react-router";
 import { useMutation, useQuery } from "convex/react";
 import { Plus, Settings2, TriangleAlert } from "lucide-react";
@@ -393,6 +394,7 @@ export function AgendaPageView() {
         const undo =
           (UNDO_TARGETS[to as SchedStatus] ?? []).length > 0
             ? {
+                duration: UNDO_TOAST_MS,
                 action: {
                   label: VOCAB.scheduling.undo,
                   onClick: () => {
@@ -680,21 +682,6 @@ export function AgendaPageView() {
         </Suspense>
       )}
 
-      {apptState.value && (
-        <Suspense fallback={null}>
-          <AppointmentDetailPanel
-            organizationId={organizationId}
-            appointmentId={apptState.value as Id<"schedAppointments">}
-            onClose={closeAppointment}
-            onOpenConversation={canOpenInbox ? (id) => openConversation(id) : undefined}
-            onResolveConflict={(id) => {
-              const conflictId = conflictOf(id);
-              if (conflictId) setResolvingId(conflictId);
-            }}
-          />
-        </Suspense>
-      )}
-
       {pendingState.value && (
         <Suspense fallback={null}>
           <PendingQueuePanel
@@ -715,6 +702,23 @@ export function AgendaPageView() {
               if (appointmentId) setResolvingId(conflictId);
             }}
             onOpenConversation={openConversation}
+          />
+        </Suspense>
+      )}
+
+      {/* Empilhado POR CIMA da fila de Pendências (os dois são `z-50`: a ordem no DOM decide); fechar devolve à fila. */}
+      {apptState.value && (
+        <Suspense fallback={null}>
+          <AppointmentDetailPanel
+            organizationId={organizationId}
+            appointmentId={apptState.value as Id<"schedAppointments">}
+            onClose={closeAppointment}
+            onOpenAppointment={(id) => openAppointment(id)}
+            onOpenConversation={canOpenInbox ? (id) => openConversation(id) : undefined}
+            onResolveConflict={(id) => {
+              const conflictId = conflictOf(id);
+              if (conflictId) setResolvingId(conflictId);
+            }}
           />
         </Suspense>
       )}

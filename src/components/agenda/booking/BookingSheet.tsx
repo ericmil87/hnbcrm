@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
+import { UNDO_TOAST_MS } from "@/lib/agendaUndoToast";
 import { useConvex, useMutation, useQuery } from "convex/react";
 import { toast } from "sonner";
 import { api } from "../../../../convex/_generated/api";
@@ -58,6 +59,8 @@ export interface BookingSheetWho extends BookingWho {
 export interface BookingDoneInfo {
   appointmentIds: string[];
   rescheduled: boolean;
+  /** Remarcar: o agendamento NOVO (o antigo fica "Remarcado"), quando o servidor devolveu. */
+  newAppointmentId?: string;
 }
 
 export interface BookingSheetProps {
@@ -235,6 +238,7 @@ function BookingFlow({ organizationId, onClose, onOpenConversation, who, resched
         variantKey: reschedule?.variantKey ?? initialService?.variantKey,
         idempotencyKey: newIdempotencyKey(),
         date: initialDate ?? re?.date,
+        today: zonedToday(Date.now(), tz),
         pinned: initialPinned ?? re?.pinned,
       });
     }
@@ -284,14 +288,15 @@ function BookingFlow({ organizationId, onClose, onOpenConversation, who, resched
         case "invalid":
           return;
         case "rescheduled":
-          toast.success(VOCAB.scheduling.toast.rescheduled, out.newAppointmentId ? { action: { label: VOCAB.scheduling.undo, onClick: () => void runUndo([out.newAppointmentId!]) } } : undefined);
-          onDone?.({ appointmentIds: [out.appointmentId], rescheduled: true });
+          toast.success(VOCAB.scheduling.toast.rescheduled, out.newAppointmentId ? { duration: UNDO_TOAST_MS, action: { label: VOCAB.scheduling.undo, onClick: () => void runUndo([out.newAppointmentId!]) } } : undefined);
+          onDone?.({ appointmentIds: [out.appointmentId], rescheduled: true, ...(out.newAppointmentId ? { newAppointmentId: out.newAppointmentId } : {}) });
           setFailure(null);
           onClose();
           return;
         case "booked": {
           const ids = out.appointmentIds;
           toast.success(VOCAB.scheduling.toast.booked, {
+            duration: UNDO_TOAST_MS,
             action: {
               label: VOCAB.scheduling.undo,
               onClick: () => {

@@ -67,7 +67,10 @@ describe("Agenda v2: alvos de toque e layout no celular", () => {
   it("campos de hora do horário de funcionamento cabem '09:00 AM' (navegador em formato de 12 h)", () => {
     const src = read("src/components/agenda/WeeklyHoursEditor.tsx");
     expect(src).not.toMatch(/type="time"[\s\S]{0,400}?w-28/);
-    expect(src.match(/min-h-11 w-32 rounded-field/g)).toHaveLength(2);
+    // `min-w-[8rem] flex-1` + `flex-wrap` na linha: com 2+ turnos em 360 px a lixeira quebra para baixo, nunca sai do cartão.
+    expect(src.match(/min-h-11 min-w-\[8rem\] flex-1 rounded-field/g)).toHaveLength(2);
+    expect(src).toMatch(/className="flex flex-wrap items-center gap-2"/);
+    expect(src).toMatch(/className="ml-auto shrink-0" aria-label=\{`Remover turno/);
   });
 
   it("a visão Semana é a grade própria de 7 colunas (não embute mais a agenda antiga) e a barra tem alvos de 44 px no celular", () => {
@@ -172,5 +175,46 @@ describe("Agenda v2: alvos de toque e layout no celular", () => {
     expect(coarse).toMatch(/:has\(\[data-cancel\]\) \[data-content\]\s*\{\s*flex:\s*1 1 calc\(100% - /);
     // As ações do aviso de desfazer têm rótulo curto: o par "Desfazer mesmo assim" + "Abrir conversa" não cabe em 326 px.
     expect(read("src/components/agenda/detail/useCustomerNotice.tsx")).not.toContain('label: "Desfazer mesmo assim"');
+  });
+
+  it("o detalhe do agendamento é renderizado DEPOIS da fila de Pendências (os dois são z-50: a ordem no DOM empilha)", () => {
+    const src = read("src/components/agenda/views/AgendaPageView.tsx");
+    expect(src.indexOf("<AppointmentDetailPanel")).toBeGreaterThan(src.indexOf("<PendingQueuePanel"));
+    expect(src.indexOf("<PendingQueuePanel")).toBeGreaterThan(0);
+  });
+
+  it("todo toast com 'Desfazer' da agenda dura UNDO_TOAST_MS (10 s; os 4 s do padrão somem antes de o toque chegar)", () => {
+    const bad: string[] = [];
+    for (const file of SCAN_FILES) {
+      const src = read(file);
+      const hasUndoToast = /label: (?:VOCAB\.scheduling\.undo|t\.undo)\b/.test(src) || /const undoAction = \{ label: VOCAB\.scheduling\.undo/.test(src);
+      if (hasUndoToast && !src.includes("UNDO_TOAST_MS")) bad.push(file);
+    }
+    expect(bad).toEqual([]);
+    expect(read("src/lib/agendaUndoToast.ts")).toContain("UNDO_TOAST_MS = 10_000");
+  });
+
+  it("o '+N' da semana não estende a área de toque para baixo (invadia o bloco seguinte)", () => {
+    expect(read("src/components/agenda/views/AgendaWeekView.tsx")).not.toContain("coarse:before:-inset-4");
+  });
+
+  it("folhas da agenda (Modal): rodapé do botão principal e indicador de passos fixos, sem mexer no Modal global", () => {
+    for (const f of ["booking/BookingFlowView", "views/ResourceDaySheetView", "views/ConflictResolverView"]) {
+      expect(read(`src/components/agenda/${f}.tsx`), f).toContain("SHEET_FOOTER");
+    }
+    expect(read("src/components/agenda/booking/BookingFlowView.tsx")).toContain("SHEET_HEADER");
+    const classes = read("src/lib/agendaSheetClasses.ts");
+    expect(classes).toMatch(/SHEET_FOOTER = "sticky bottom-0 [^"]*bg-surface-overlay/);
+    expect(classes).toMatch(/SHEET_HEADER = "sticky top-0 [^"]*bg-surface-overlay/);
+  });
+
+  it("a descrição de Notificações em Configurações cita todos os canais", () => {
+    const registry = read("src/components/settings/registry.ts");
+    expect(registry).toContain("Avisos no sino, no aparelho (push), por e-mail e no Telegram");
+    expect(registry).not.toContain('"Avisos no sino e no Telegram"');
+  });
+
+  it("o toast de 'Exceção gravada' não cobre o 'Fechar' da folha (a confirmação mora na folha)", () => {
+    expect(read("src/components/settings/agenda/exceptions/ExceptionFlow.tsx")).not.toMatch(/toast\.success\(t\.done\)/);
   });
 });

@@ -132,4 +132,25 @@ describe("ConflictResolverView", () => {
     expect(screen.getByRole("button", { name: "Usar estas escolhas" })).toBeEnabled();
     expect(screen.queryByText("Escolha um lugar para cada horário")).toBeNull();
   });
+  it("a escolha marcada ganha fundo, anel e ícone de check (não só a borda fina)", () => {
+    setup({
+      suggestions: [],
+      groups: [
+        { missing: { _id: "s1", kind: "room", name: "Sala 1" }, candidates: [{ _id: "s2", kind: "room", name: "Sala 2" }] },
+        { missing: { _id: "p1", kind: "person", name: "Ana" }, candidates: [{ _id: "p2", kind: "person", name: "Bia" }] },
+      ],
+    });
+    const sala2 = screen.getByRole("button", { name: /Sala 2/ });
+    expect(sala2.querySelector("svg")).toBeNull();
+    fireEvent.click(sala2);
+    const marked = screen.getByRole("button", { name: /Sala 2/ });
+    expect(marked.querySelector("svg")).not.toBeNull();
+    expect(marked.className).toContain("bg-brand-500/15");
+    expect(marked.className).toContain("ring-1");
+  });
+  it("cancelar: botões de confirmar ficam fixos no rodapé da folha", () => {
+    setup();
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar horário" }));
+    expect(screen.getByRole("button", { name: "Cancelar o horário" }).parentElement?.className).toContain("sticky bottom-0");
+  });
 });

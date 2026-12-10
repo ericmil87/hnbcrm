@@ -6,6 +6,8 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 
 ### Agenda: ajustes de toque no celular
 
+- **Segunda rodada, testada no celular.** Tocar num cartão das Pendências agora abre o detalhe por cima da fila (e fechar volta à fila). Depois de remarcar, o detalhe abre o horário novo e os dois mostram "Remarcado para/de" tocável. O aviso "Desfazer" fica 10 s na tela. As folhas da Agenda mantêm o botão principal e os passos visíveis com o teclado aberto. O botão de perigo ficou legível nos temas escuros. "Chegou" e "Atendido" só aparecem a partir do dia do horário. Horários de aviso e lembrete mostram a hora, "Recusar proposta" deixou de ser verde, e vários ajustes menores de texto, concordância e área de toque.
+
 - **Telas da Agenda mais fáceis de tocar no celular.** Históricos de aviso e lembrete sem encostar na borda, "Verificando se o cliente será avisado…" enquanto o botão espera, botões e campos de hora e data que cabem na tela, interruptores de preferências de aviso com 44 px, avisos de "Desfazer" com os botões embaixo do texto e textos de apoio onde um botão ficava desabilitado sem explicação.
 
 

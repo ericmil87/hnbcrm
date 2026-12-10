@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from "react";
+import { SHEET_FOOTER, SHEET_HEADER } from "@/lib/agendaSheetClasses";
+import { cn } from "@/lib/utils";
 import { CalendarX, Plus, UserPlus, X } from "lucide-react";
 import { Stepper } from "@/components/ui/Stepper";
 import { FilterChips } from "@/components/ui/FilterChips";
@@ -117,6 +119,7 @@ export function BookingFlowView(props: BookingFlowViewProps) {
   return (
     <div className="space-y-4">
       <Stepper
+        className={SHEET_HEADER}
         ariaLabel={t.stepsLabel}
         steps={BOOKING_STEPS.map((id) => ({ id, label: t.steps[id] }))}
         current={state.step}
@@ -282,7 +285,7 @@ function SlotStep({
           onChange={(e) => isValidLocalDate(e.target.value) && dispatch({ type: "setDay", preset: "other", date: e.target.value })}
         />
       )}
-      {supportsGroup(service, resources) && (
+      {!reschedule && supportsGroup(service, resources) && (
         <FilterChips
           className="flex-wrap"
           ariaLabel={t.slot.partyLabel}
@@ -621,7 +624,7 @@ function ReviewStep({
 
       {notice}
 
-      <div className="flex flex-col-reverse gap-2 sm:flex-row">
+      <div className={cn(SHEET_FOOTER, "flex flex-col-reverse gap-2 sm:flex-row")}>
         <Button type="button" variant="secondary" className="sm:flex-1" onClick={() => dispatch({ type: "back" })}>
           {t.review.back}
         </Button>

@@ -158,6 +158,16 @@ describe("ExceptionFlow: prévia, confirmação e expectedAffected", () => {
     expect(api.close).toHaveBeenCalledWith(expect.anything(), { expectedAffected: 0, acceptAffected: false });
   });
 
+  it("depois de gravar, a confirmação fica na própria folha (um toast cobria o 'Fechar' no celular)", async () => {
+    setup();
+    pick("Fechar");
+    chooseResource("r1");
+    review();
+    await screen.findByText("Nenhum horário marcado é afetado.");
+    fireEvent.click(screen.getByRole("button", { name: "Gravar exceção" }));
+    expect((await screen.findByText("Exceção gravada")).getAttribute("role")).toBe("status");
+  });
+
   it("horário especial manda os minutos na prévia e no commit", async () => {
     const { api } = setup();
     pick("Horário especial");

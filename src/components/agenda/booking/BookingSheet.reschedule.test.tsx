@@ -24,7 +24,7 @@ const PLAN = "schedulingCustomerNotices:getCustomerNoticePlan";
 const reschedule = () => (mutations["schedulingMutations:rescheduleAppointment"] ??= vi.fn().mockResolvedValue({ appointmentId: "new1" }));
 const submitButton = () => screen.getByRole("button", { name: /Remarcar|Marcar horário/ });
 
-function setup() {
+function setup(onDone?: (info: unknown) => void) {
   const start = Math.ceil((Date.now() + 5 * 3_600_000) / 300_000) * 300_000;
   queries["schedulingConfig:getConfig"] = {
     enabled: true,
@@ -44,6 +44,7 @@ function setup() {
       organizationId={"org1" as never}
       open
       onClose={() => undefined}
+      onDone={onDone}
       who={{ contactId: "c1" as never, name: "Maria" }}
       reschedule={{ appointmentId: "a1" as never, serviceId: "svc1" as never, startTime: start - 86_400_000, resourceIds: ["room1"] }}
     />
@@ -95,5 +96,16 @@ describe("BookingSheet em modo remarcação: aviso ao cliente (item 8)", () => {
     await userEvent.click(submitButton());
     await waitFor(() => expect(reschedule()).toHaveBeenCalledTimes(1));
     expect(reschedule().mock.calls[0][0]).not.toHaveProperty("notifyCustomer");
+  });
+
+  it("depois de remarcar, entrega o id do agendamento NOVO (o painel abre o novo) e o toast de desfazer dura 10 s", async () => {
+    queries[PLAN] = { willNotify: false, reason: "org_disabled" };
+    const onDone = vi.fn();
+    setup(onDone);
+    await toReview();
+    await userEvent.click(submitButton());
+    await waitFor(() => expect(onDone).toHaveBeenCalled());
+    expect(onDone).toHaveBeenCalledWith({ appointmentIds: ["a1"], rescheduled: true, newAppointmentId: "new1" });
+    expect(toast.success).toHaveBeenCalledWith("Horário remarcado", expect.objectContaining({ duration: 10_000 }));
   });
 });

@@ -1,5 +1,7 @@
 import { useState } from "react";
-import { CalendarClock, CheckCheck, Undo2, XCircle } from "lucide-react";
+import { SHEET_FOOTER } from "@/lib/agendaSheetClasses";
+import { cn } from "@/lib/utils";
+import { CalendarClock, Check, CheckCheck, Undo2, XCircle } from "lucide-react";
 import { OriginMark as AppointmentOriginBadge } from "./OriginMark";
 import { Button } from "@/components/ui/Button";
 import { Textarea } from "@/components/ui/Textarea";
@@ -64,7 +66,7 @@ export function ConflictResolverView(p: ConflictResolverViewProps) {
           rows={3}
         />
         {cancel && <CustomerNoticeLine notice={p.notice} skip={skipNotice} onSkipChange={setSkipNotice} />}
-        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+        <div className={cn(SHEET_FOOTER, "flex flex-col-reverse gap-2 sm:flex-row sm:justify-end")}>
           <Button variant="secondary" size="lg" className="sm:flex-1" disabled={p.busy} onClick={() => setSub(null)}>
             {t.back}
           </Button>
@@ -134,8 +136,9 @@ export function ConflictResolverView(p: ConflictResolverViewProps) {
                         disabled={p.busy}
                         aria-pressed={single ? undefined : choices[g.missing._id] === r._id}
                         onClick={() => (single ? p.onApplyResources({ [g.missing._id]: r._id }) : setChoices((c) => ({ ...c, [g.missing._id]: r._id })))}
-                        className={`${optionClass} ${!single && choices[g.missing._id] === r._id ? "border-brand-500 bg-brand-500/10" : ""}`}
+                        className={`${optionClass} ${!single && choices[g.missing._id] === r._id ? "border-brand-500 bg-brand-500/15 ring-1 ring-brand-500" : ""}`}
                       >
+                        {!single && choices[g.missing._id] === r._id && <Check size={16} className="shrink-0 text-brand-500" aria-hidden="true" />}
                         <span className="flex-1">{r.name}</span>
                         <span className="text-caption text-text-muted">{VOCAB.scheduling.resource[r.kind].title}</span>
                       </button>

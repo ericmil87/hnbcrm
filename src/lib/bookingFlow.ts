@@ -129,6 +129,8 @@ export interface InitialStateInput {
   idempotencyKey: string;
   /** Abre já num dia (ex.: "+ livre" da Agenda). */
   date?: LocalDate | null;
+  /** Hoje (fuso da org): com ele, abrir em hoje/amanhã marca o chip "Hoje"/"Amanhã" em vez de "Outro dia". */
+  today?: LocalDate;
   /** Recursos já fixados (ex.: coluna da Agenda). */
   pinned?: Record<string, string>;
 }
@@ -149,6 +151,14 @@ export function pinsForService(pinned: Readonly<Record<string, string>>, service
   return out;
 }
 
+/** Chip do dia: hoje e amanhã têm o seu; qualquer outro dia (ou sem `today`) é "Outro dia". A busca é a mesma nos três. */
+export function presetForDate(date: LocalDate, today?: LocalDate): DayPreset {
+  if (!today) return "other";
+  if (date === today) return "today";
+  if (date === addLocalDays(today, 1)) return "tomorrow";
+  return "other";
+}
+
 /** Estado de abertura. Com serviço decidido ou pré-selecionável, abre no passo 2 (o caminho feliz fica em 2 toques). */
 export function initialBookingState(input: InitialStateInput): BookingState {
   const serviceId = input.serviceId ?? defaultServiceId(input.services, input.preferredServiceId);
@@ -161,7 +171,7 @@ export function initialBookingState(input: InitialStateInput): BookingState {
     step: serviceId && (!hasVariants || decided) ? "slot" : "service",
     serviceId: serviceId ?? null,
     variantKey,
-    dayPreset: input.date ? "other" : "today",
+    dayPreset: input.date ? presetForDate(input.date, input.today) : "today",
     otherDate: input.date ?? null,
     period: "qualquer",
     // Sem serviço decidido os fixados ficam inteiros até a escolha (`pickService` filtra pelo serviço escolhido).

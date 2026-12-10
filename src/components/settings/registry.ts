@@ -129,7 +129,7 @@ export const SETTINGS_PANELS: ReadonlyArray<SettingsPanelDef> = [
     id: "notifications",
     group: "conta",
     label: "Notificações",
-    description: "Avisos no sino e no Telegram",
+    description: "Avisos no sino, no aparelho (push), por e-mail e no Telegram",
     icon: Bell,
     keywords: ["avisos", "sino", "telegram", "copiloto", "alertas"],
     permission: view,

@@ -1,6 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { ALL_STATUSES, canTransition } from "../../convex/lib/schedStatus";
-import { actionLabel, isProposalExpired, appointmentHistory, availableActions, STATUS_TARGET, type DetailAction } from "./appointmentActions";
+import { actionLabel, isFutureDay, rescheduleLinkOf, isProposalExpired, appointmentHistory, availableActions, STATUS_TARGET, type DetailAction } from "./appointmentActions";
 
 const NOW = 1_000_000;
 const ctx = (status: string, over = {}) => ({ status, canEdit: true, startTime: NOW + 3_600_000, now: NOW, ...over });
@@ -169,5 +169,46 @@ describe("título do painel do agendamento segue a situação", () => {
     expect(detailPanelTitle(a("pending_approval", { needsAttention: { code: "proposal_expired" } }), T0)).toBe("Proposta vencida");
     expect(detailPanelTitle(undefined, T0)).toBe("Horário marcado");
     expect(detailPanelTitle(a("novo_status"), T0)).toBe("Horário marcado");
+  });
+});
+
+describe("horário de um dia futuro", () => {
+  it("scheduled/confirmed: só Confirmar (e Faltou nunca); Chegou e Atendido ficam para o dia", () => {
+    expect(availableActions(ctx("scheduled", { futureDay: true })).status).toEqual(["confirm"]);
+    expect(availableActions(ctx("confirmed", { futureDay: true })).status).toEqual([]);
+    expect(availableActions(ctx("confirmed", { futureDay: true })).other).toContain("reschedule");
+  });
+  it("hoje e passado continuam com Chegou e Atendido", () => {
+    expect(availableActions(ctx("scheduled", { futureDay: false })).status).toEqual(["confirm", "checkIn", "complete"]);
+    expect(availableActions(ctx("confirmed")).status).toEqual(["checkIn", "complete"]);
+  });
+  it("isFutureDay compara datas locais", () => {
+    expect(isFutureDay("2030-05-02", "2030-05-01")).toBe(true);
+    expect(isFutureDay("2030-05-01", "2030-05-01")).toBe(false);
+    expect(isFutureDay("2030-04-30", "2030-05-01")).toBe(false);
+  });
+});
+
+describe("rescheduleLinkOf", () => {
+  const start = Date.UTC(2030, 4, 2, 17, 0); // 14:00 em São Paulo
+  it("antigo: 'Remarcado para ...' abre o novo", () => {
+    const open = vi.fn();
+    const link = rescheduleLinkOf({ rescheduledToId: "n1" }, { startTime: start }, "America/Sao_Paulo", open);
+    expect(link?.text).toMatch(/^Remarcado para .*14:00$/);
+    link?.onOpen?.();
+    expect(open).toHaveBeenCalledWith("n1");
+  });
+  it("novo: 'Remarcado de ...' abre o antigo", () => {
+    const open = vi.fn();
+    const link = rescheduleLinkOf({ rescheduledFromId: "o1" }, { startTime: start }, "America/Sao_Paulo", open);
+    expect(link?.text).toMatch(/^Remarcado de /);
+    link?.onOpen?.();
+    expect(open).toHaveBeenCalledWith("o1");
+  });
+  it("sem o outro lado carregado, sem acesso ou sem par: nada; sem abrir: só texto", () => {
+    expect(rescheduleLinkOf({ rescheduledToId: "n1" }, undefined, "UTC")).toBeUndefined();
+    expect(rescheduleLinkOf({ rescheduledToId: "n1" }, null, "UTC")).toBeUndefined();
+    expect(rescheduleLinkOf({}, { startTime: start }, "UTC")).toBeUndefined();
+    expect(rescheduleLinkOf({ rescheduledToId: "n1" }, { startTime: start }, "UTC")?.onOpen).toBeUndefined();
   });
 });

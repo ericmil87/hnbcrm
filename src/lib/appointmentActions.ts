@@ -5,6 +5,7 @@
  */
 import { UNDO_TARGETS, type SchedStatus } from "../../convex/lib/schedStatus";
 import { mustResolveBeforeApprove } from "./agendaPlacement";
+import { zonedDateTimeLabel } from "./agendaZone";
 import { fillVocab } from "./agendaCopy";
 import { isExpiredProposal, originLabel } from "./agendaStatus";
 import { DETAIL_COPY } from "./bookingCopy";
@@ -43,6 +44,13 @@ export interface ActionContext {
   unallocated?: boolean;
   /** `getAppointment.partyNeedsResolve`: um irmão do pedido de grupo está sem lugar (o servidor recusa aprovar o grupo). */
   partyNeedsResolve?: boolean;
+  /** O horário é de um DIA depois de hoje (no fuso da org): "Chegou" e "Atendido" ainda não fazem sentido. */
+  futureDay?: boolean;
+}
+
+/** Dia do horário depois de hoje no fuso da org (chaves `YYYY-MM-DD` comparam como texto). */
+export function isFutureDay(startTimeLocalDate: string, todayLocalDate: string): boolean {
+  return startTimeLocalDate > todayLocalDate;
 }
 
 /**
@@ -106,12 +114,13 @@ export function availableActions(ctx: ActionContext): DetailActions {
       if (!ctx.isRescheduleProposal) out.other.push("reschedule");
       break;
     case "scheduled":
-      out.status.push("confirm", "checkIn", "complete");
+      out.status.push("confirm");
+      if (!ctx.futureDay) out.status.push("checkIn", "complete");
       if (started) out.status.push("noShow");
       out.other.push("reschedule", "swap", "cancel");
       break;
     case "confirmed":
-      out.status.push("checkIn", "complete");
+      if (!ctx.futureDay) out.status.push("checkIn", "complete");
       if (started) out.status.push("noShow");
       out.other.push("reschedule", "swap", "cancel");
       break;
@@ -124,6 +133,24 @@ export function availableActions(ctx: ActionContext): DetailActions {
   }
   if ((UNDO_TARGETS[status] ?? []).length > 0 && !ctx.undoUnavailable) out.other.push("undo");
   return out;
+}
+
+/**
+ * "Remarcado para <dia hora> ›" no agendamento antigo e "Remarcado de <dia hora> ›" no novo, a partir do par
+ * `rescheduledToId`/`rescheduledFromId` que `getAppointment` já devolve (o horário do outro lado vem de uma segunda
+ * leitura do mesmo `getAppointment`). Sem o outro lado carregado (ou sem acesso a ele) não há link.
+ */
+export function rescheduleLinkOf(
+  appt: { rescheduledToId?: string; rescheduledFromId?: string },
+  linked: { startTime: number } | null | undefined,
+  tz: string,
+  onOpen?: (id: string) => void
+): { text: string; onOpen?: () => void } | undefined {
+  const toId = appt.rescheduledToId;
+  const linkedId = toId ?? appt.rescheduledFromId;
+  if (!linkedId || !linked) return undefined;
+  const text = `${toId ? "Remarcado para" : "Remarcado de"} ${zonedDateTimeLabel(linked.startTime, tz)}`;
+  return { text, ...(onOpen ? { onOpen: () => onOpen(linkedId) } : {}) };
 }
 
 /** Rótulo do botão. */

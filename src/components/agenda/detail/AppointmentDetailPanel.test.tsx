@@ -25,11 +25,13 @@ const HOUR = 3_600_000;
 const NOW = Date.now();
 const mut = (name: string) => (mutations[`schedulingMutations:${name}`] ??= vi.fn().mockResolvedValue(null));
 
-function open(status: string, rows: unknown[] = [], onOpenConversation = vi.fn(), undoState: unknown = {}) {
+function open(status: string, rows: unknown[] = [], onOpenConversation = vi.fn(), undoState: unknown = {}, extra: { rescheduledToId?: string; rescheduledFromId?: string; onOpenAppointment?: (id: string) => void } = {}) {
   queries["scheduling:getAppointment"] = {
     appointment: {
       _id: "a1",
       status,
+      ...(extra.rescheduledToId ? { rescheduledToId: extra.rescheduledToId } : {}),
+      ...(extra.rescheduledFromId ? { rescheduledFromId: extra.rescheduledFromId } : {}),
       origin: "ai",
       serviceName: "Sessão",
       startTime: NOW + 24 * HOUR,
@@ -49,7 +51,7 @@ function open(status: string, rows: unknown[] = [], onOpenConversation = vi.fn()
     const n = getFunctionName(ref);
     return n.endsWith("listForAppointment") ? rows : n.endsWith("getUndoNoticeState") ? undoState : queries.plan;
   });
-  render(<AppointmentDetailPanel organizationId={"org1" as never} appointmentId={"a1" as never} onClose={() => undefined} onOpenConversation={onOpenConversation} />);
+  render(<AppointmentDetailPanel organizationId={"org1" as never} appointmentId={"a1" as never} onClose={() => undefined} onOpenConversation={onOpenConversation} onOpenAppointment={extra.onOpenAppointment as never} />);
   return onOpenConversation;
 }
 
@@ -166,6 +168,33 @@ describe("AppointmentDetailPanel: aviso ao cliente (item 8)", () => {
     for (const name of ["Avisos ao cliente", "Lembretes ao cliente"]) {
       const list = await screen.findByRole("list", { name });
       expect(list.parentElement).toHaveClass("px-4");
+    }
+    delete queries["schedulingReminders:listForAppointment"];
+  });
+
+  it("agendamento remarcado: 'Remarcado para ...' abre o NOVO", async () => {
+    queries.plan = null;
+    const onOpenAppointment = vi.fn();
+    open("rescheduled", [], vi.fn(), {}, { rescheduledToId: "novo1", onOpenAppointment });
+    await userEvent.click(await screen.findByRole("button", { name: /^Remarcado para / }));
+    expect(onOpenAppointment).toHaveBeenCalledWith("novo1");
+  });
+
+  it("o novo agendamento diz 'Remarcado de ...' e volta ao antigo", async () => {
+    queries.plan = null;
+    const onOpenAppointment = vi.fn();
+    open("scheduled", [], vi.fn(), {}, { rescheduledFromId: "velho1", onOpenAppointment });
+    await userEvent.click(await screen.findByRole("button", { name: /^Remarcado de / }));
+    expect(onOpenAppointment).toHaveBeenCalledWith("velho1");
+  });
+
+  it("linha do tempo de avisos e lembretes traz data E hora", async () => {
+    queries.plan = null;
+    queries["schedulingReminders:listForAppointment"] = [{ kind: "day_before", status: "sent", channel: "WhatsApp", createdAt: NOW - 1000 }];
+    open("scheduled", [{ event: "rescheduled", status: "sent", channel: "WhatsApp", createdAt: NOW - 1000 }]);
+    for (const name of ["Avisos ao cliente", "Lembretes ao cliente"]) {
+      const list = await screen.findByRole("list", { name });
+      expect(list.textContent).toMatch(/\d{2}\/\d{2}\/\d{4} \d{2}:\d{2}/);
     }
     delete queries["schedulingReminders:listForAppointment"];
   });

@@ -162,6 +162,10 @@ export function useUndoNoticeGate(
       if (!warning) return void (await req.perform());
       const conversationId = warning.kind === "sent" ? warning.conversationId : undefined;
       if (mode === "toast") {
+        // Na prática só o aviso "será cancelado" (`pending`, uma ação) chega aqui: o toast do ato dura 10 s
+        // (`UNDO_TOAST_MS`) e o aviso ao cliente só sai depois dos mesmos 10 s (`CUSTOMER_NOTICE_DELAY_MS`), então
+        // o ramo `sent` + "Abrir conversa" (duas ações) quase nunca é alcançado por este caminho. Depois que o aviso
+        // saiu, o caminho é "⋯" › Desfazer no painel, que abre o diálogo "o cliente já recebeu".
         toast.warning(undoNoticeText(warning), {
           duration: 15_000,
           action: { label: "Desfazer", onClick: () => void req.perform() },

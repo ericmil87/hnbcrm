@@ -60,6 +60,7 @@
 
   --rgb-semantic-success: 34 197 94;
   --rgb-semantic-error: 239 68 68;
+  --rgb-on-danger: 15 15 17; /* texto do botao de perigo: escuro sobre o vermelho claro dos temas escuros (>= 4,5:1) */
   --rgb-semantic-warning: 234 179 8;
   --rgb-semantic-info: 59 130 246;
 
@@ -178,6 +179,7 @@
   --rgb-brand-900: 108 39 16;
   --rgb-semantic-success: 21 128 61;
   --rgb-semantic-error: 185 28 28;
+  --rgb-on-danger: 255 255 255;
   --rgb-semantic-warning: 138 90 0;
   --rgb-semantic-info: 29 78 216;
   --rgb-ai-300: 107 33 168;
@@ -269,6 +271,7 @@
   --rgb-brand-900: 10 61 51;
   --rgb-semantic-success: 22 101 52;
   --rgb-semantic-error: 185 28 28;
+  --rgb-on-danger: 255 255 255;
   --rgb-semantic-warning: 138 90 0;
   --rgb-semantic-info: 29 78 216;
   --rgb-ai-300: 107 33 168;
@@ -362,6 +365,7 @@
   --rgb-brand-900: 2 77 64;
   --rgb-semantic-success: 63 207 122;
   --rgb-semantic-error: 248 113 113;
+  --rgb-on-danger: 17 27 33; /* texto do botao de perigo: escuro sobre o vermelho claro dos temas escuros (>= 4,5:1) */
   --rgb-semantic-warning: 234 179 8;
   --rgb-semantic-info: 96 165 250;
   --rgb-ai-300: 216 180 254;
