@@ -20,7 +20,7 @@ import { registerResources } from "./resources.js";
 function createServer(apiUrl: string, apiKey: string) {
   const server = new McpServer({
     name: "hnbcrm",
-    version: "0.6.0",
+    version: "0.7.0",
   });
 
   const client = new HnbCrmClient(apiUrl, apiKey);
