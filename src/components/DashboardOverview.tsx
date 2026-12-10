@@ -94,7 +94,8 @@ export function DashboardOverview() {
 
       {canConfigure && <OnboardingChecklist organizationId={organizationId} />}
 
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3 md:gap-4">
+      {/* Sem "Requer atenção" (sem inbox:view_own) são 3 cartões: a grade não deixa casa vazia. */}
+      <div className={cn("grid gap-3 md:gap-4", canSeeAttention ? "grid-cols-2 md:grid-cols-4" : "grid-cols-1 sm:grid-cols-3")}>
         <StatCard
           icon={DollarSign}
           label="Valor do funil"
@@ -191,7 +192,6 @@ const TASK_PRIORITY_BADGE: Record<string, { variant: "default" | "info" | "warni
 };
 
 function TasksCard({ organizationId, memberId }: { organizationId: Id<"organizations">; memberId: Id<"teamMembers"> }) {
-  const navigate = useNavigate();
   const now = useNow(); // só para exibição ("Hoje", "Ontem")
   // Args arredondados (15 min): a assinatura não muda a cada minuto.
   const queryNow = useRoundedNow();
@@ -209,17 +209,15 @@ function TasksCard({ organizationId, memberId }: { organizationId: Id<"organizat
   };
 
   const tasksRoute = TAB_ROUTES.tasks;
-  const chips = overview
+  // Atalhos que NAVEGAM (links, não filtros com aria-pressed): 44 px, contador com "+" só quando
+  // aquele número é "pelo menos" e maior que zero.
+  const shortcuts = overview
     ? [
-        { id: "overdue", label: "Atrasadas", pressed: false, count: overview.overdue, countMore: overview.countsCapped },
-        { id: "today", label: "Hoje", pressed: false, count: overview.dueToday, countMore: overview.countsCapped },
-        { id: "mine", label: "Minhas", pressed: false, count: overview.myCount, countMore: overview.myCountCapped },
+        { key: "overdue", label: "Atrasadas", to: `${tasksRoute}?smart=overdue`, count: overview.overdue, capped: overview.overdueCapped, alert: overview.overdue > 0 },
+        { key: "today", label: "Hoje", to: `${tasksRoute}?smart=today`, count: overview.dueToday, capped: overview.dueTodayCapped, alert: false },
+        { key: "mine", label: "Minhas", to: `${tasksRoute}?assignee=${memberId}`, count: overview.myCount, capped: overview.myCountCapped, alert: false },
       ]
     : [];
-  const openChip = (id: string) => {
-    if (id === "mine") navigate(`${tasksRoute}?assignee=${memberId}`);
-    else navigate(`${tasksRoute}?smart=${id}`);
-  };
 
   return (
     <Card>
@@ -229,7 +227,7 @@ function TasksCard({ organizationId, memberId }: { organizationId: Id<"organizat
           {overview && overview.overdue > 0 && (
             // Um único texto: o Badge é inline-flex e engolia o espaço entre os nós.
             <Badge variant="error" className="tabular-nums">
-              {`${formatCappedCount(overview.overdue, overview.countsCapped)} atrasada${overview.overdue > 1 ? "s" : ""}`}
+              {`${formatCappedCount(overview.overdue, overview.overdueCapped)} atrasada${overview.overdue > 1 ? "s" : ""}`}
             </Badge>
           )}
         </div>
@@ -250,7 +248,20 @@ function TasksCard({ organizationId, memberId }: { organizationId: Id<"organizat
         </div>
       ) : (
         <>
-          <FilterChips chips={chips} onToggle={openChip} ariaLabel="Abrir tarefas" className="mb-3" />
+          <nav aria-label="Abrir tarefas" className="mb-3 flex gap-2 overflow-x-auto pb-1">
+            {shortcuts.map((sc) => (
+              <Link
+                key={sc.key}
+                to={sc.to}
+                className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full bg-surface-overlay px-3.5 text-sm font-medium text-text-secondary hover:text-text-primary transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2 focus-visible:ring-offset-surface-base"
+              >
+                {sc.label}
+                <span className={cn("tabular-nums font-semibold", sc.alert ? "text-semantic-error" : "text-text-primary")}>
+                  {formatCappedCount(sc.count, sc.capped)}
+                </span>
+              </Link>
+            ))}
+          </nav>
           {overview.myTasks.length === 0 ? (
             <EmptyState
               size="sm"
@@ -398,7 +409,7 @@ function PipelineByBoardWidget({ boards, fetchedAt, loading, failed, onRefresh }
 
       {selected.capped && (
         <p className="text-caption text-text-muted mb-3">
-          {`Este funil tem mais de ${formatCount(DASHBOARD_LEAD_CAP)} ${VOCAB.lead.many}; os números contam os primeiros ${formatCount(DASHBOARD_LEAD_CAP)}.`}
+          {`Este funil tem mais de ${formatCount(DASHBOARD_LEAD_CAP)} ${VOCAB.lead.many}; os números contam os ${formatCount(DASHBOARD_LEAD_CAP)} mais recentes.`}
         </p>
       )}
 

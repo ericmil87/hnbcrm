@@ -9,6 +9,7 @@ import { LEAD_COUNT_CAP } from "./boards";
 import {
   DASHBOARD_MY_TASKS_CAP,
   DASHBOARD_MY_TASKS_SHOWN,
+  DASHBOARD_RESTRICTED_TASKS_CAP,
   DASHBOARD_TASK_WINDOW_CAP,
   countTaskWindow,
   sanitizeDayBounds,
@@ -820,6 +821,8 @@ export const getPipelineOverview = query({
                 .withIndex("by_organization_and_board_and_archived", (q) =>
                   q.eq("organizationId", args.organizationId).eq("boardId", board._id).eq("archivedAt", undefined)
                 )
+                // Acima do teto, conta os mais RECENTES (os abertos novos não podem ficar de fora).
+                .order("desc")
                 .take(LEAD_COUNT_CAP + 1)
             : // Carteira: só os leads que o restrito lista, mesmo teto (somar a org vazaria o volume).
               listScopedLeads(ctx, scope, {
@@ -865,8 +868,9 @@ export const getTasksOverview = query({
   },
   returns: v.object({
     overdue: v.number(),
+    overdueCapped: v.boolean(),
     dueToday: v.number(),
-    countsCapped: v.boolean(),
+    dueTodayCapped: v.boolean(),
     myCount: v.number(),
     myCountCapped: v.boolean(),
     myTasks: v.array(
@@ -886,6 +890,10 @@ export const getTasksOverview = query({
     const now = Number.isFinite(args.now) ? args.now : 0;
     const { dayStart, dayEnd } = sanitizeDayBounds(now, args.dayStart, args.dayEnd);
 
+    // Minhas (responsável principal). Quem vê tudo: as mais novas por status, completadas abaixo com
+    // as atrasadas/de hoje da faixa da org. Restrito: lote maior em ordem CRESCENTE (as mais antigas,
+    // onde ficam as vencidas), porque os contadores dele saem só daqui.
+    const myCap = scope.all ? DASHBOARD_MY_TASKS_CAP : DASHBOARD_RESTRICTED_TASKS_CAP;
     const myPages = await Promise.all(
       ACTIVE_TASK_STATUSES.map((status) =>
         ctx.db
@@ -893,16 +901,17 @@ export const getTasksOverview = query({
           .withIndex("by_organization_and_assigned_and_status", (q) =>
             q.eq("organizationId", args.organizationId).eq("assignedTo", me._id).eq("status", status)
           )
-          .order("desc")
-          .take(DASHBOARD_MY_TASKS_CAP + 1)
+          .order(scope.all ? "desc" : "asc")
+          .take(myCap + 1)
       )
     );
-    const myCountCapped = myPages.some((p) => p.length > DASHBOARD_MY_TASKS_CAP);
-    const mine = myPages.flatMap((p) => p.slice(0, DASHBOARD_MY_TASKS_CAP));
+    const myCountCapped = myPages.some((p) => p.length > myCap);
+    const mine = myPages.flatMap((p) => p.slice(0, myCap));
 
     let overdue: number;
     let dueToday: number;
-    let countsCapped: boolean;
+    let overdueCapped: boolean;
+    let dueTodayCapped: boolean;
     if (scope.all) {
       // Faixa "prazo até o fim de hoje", da mais nova para a mais antiga: as de hoje vêm primeiro.
       const windows = await Promise.all(
@@ -920,16 +929,25 @@ export const getTasksOverview = query({
             .take(DASHBOARD_TASK_WINDOW_CAP + 1)
         )
       );
-      countsCapped = windows.some((w) => w.length > DASHBOARD_TASK_WINDOW_CAP);
-      ({ overdue, dueToday } = countTaskWindow(
-        windows.flatMap((w) => w.slice(0, DASHBOARD_TASK_WINDOW_CAP)),
-        now,
-        dayStart,
-        dayEnd
-      ));
+      const read = windows.map((w) => w.slice(0, DASHBOARD_TASK_WINDOW_CAP));
+      const capped = windows.map((w) => w.length > DASHBOARD_TASK_WINDOW_CAP);
+      // Capada, a faixa cortou as mais antigas: atrasadas é "pelo menos"; de hoje só se o corte
+      // ainda caiu dentro do dia (o último lido é de hoje).
+      overdueCapped = capped.some(Boolean);
+      dueTodayCapped = read.some((w, i) => capped[i] && (w[w.length - 1]?.dueDate ?? 0) >= dayStart);
+      ({ overdue, dueToday } = countTaskWindow(read.flat(), now, dayStart, dayEnd));
+      // Minhas atrasadas/de hoje já lidas na faixa entram na lista mesmo se forem antigas.
+      const seen = new Set(mine.map((t) => t._id));
+      for (const t of read.flat()) {
+        if (t.assignedTo === me._id && !seen.has(t._id)) {
+          seen.add(t._id);
+          mine.push(t);
+        }
+      }
     } else {
       // Carteira: contadores só das tarefas dele (nada da org é lido para depois filtrar).
-      countsCapped = myCountCapped;
+      overdueCapped = myCountCapped;
+      dueTodayCapped = myCountCapped;
       ({ overdue, dueToday } = countTaskWindow(mine, now, dayStart, dayEnd));
     }
 
@@ -937,8 +955,9 @@ export const getTasksOverview = query({
     const labelMap = await batchGet(ctx.db, shown.flatMap((t) => t.labelIds ?? []));
     return {
       overdue,
+      overdueCapped,
       dueToday,
-      countsCapped,
+      dueTodayCapped,
       myCount: mine.length,
       myCountCapped,
       myTasks: shown.map((t) => ({

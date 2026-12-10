@@ -27,6 +27,7 @@ describe("pipelineTotals / formatCappedCount", () => {
     expect(t).toEqual({ openLeads: 490, openValue: 150, capped: true });
     expect(formatCappedCount(t.openLeads, t.capped)).toBe("490+");
     expect(formatCappedCount(1234, false)).toBe("1.234");
+    expect(formatCappedCount(0, true)).toBe("0");
     expect(pipelineTotals([])).toEqual({ openLeads: 0, openValue: 0, capped: false });
   });
 });

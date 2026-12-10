@@ -174,12 +174,26 @@ describe("Painel: números contra org semeada", () => {
         });
       }
     });
+    // O lead aberto mais novo, em outra etapa: acima do teto ele entra (conta os mais recentes).
+    await t.run(async (ctx) => {
+      const now = Date.now();
+      const stages = await ctx.db.query("stages").withIndex("by_board", (q) => q.eq("boardId", s.boardId)).collect();
+      const proposta = stages.find((st) => st.name === "Proposta")!;
+      await ctx.db.insert("leads", {
+        organizationId: s.organizationId, title: "Mais novo", boardId: s.boardId, stageId: proposta._id,
+        value: 42, currency: "BRL", priority: "medium", temperature: "warm", tags: [], customFields: {},
+        conversationStatus: "new", lastActivityAt: now, createdAt: now, updatedAt: now,
+      });
+    });
     const [b] = await asUser(s.admin.userId).query(api.dashboard.getPipelineOverview, {
       organizationId: s.organizationId,
     });
     expect(b.capped).toBe(true);
-    // Contou no máximo o teto, nunca o funil inteiro.
+    // Contou no máximo o teto, nunca o funil inteiro, e os mais recentes.
     expect(b.stages.reduce((n, st) => n + st.leadCount, 0)).toBe(LEAD_COUNT_CAP);
+    const byName = Object.fromEntries(b.stages.map((st) => [st.stageName, st.leadCount]));
+    expect(byName.Proposta).toBe(1);
+    expect(byName.Novo).toBe(LEAD_COUNT_CAP - 1);
   });
 
   test("tarefas: atrasadas, de hoje e as minhas na ordem do painel", async () => {
@@ -196,7 +210,8 @@ describe("Painel: números contra org semeada", () => {
     // Atrasadas: a de 48 h e a de 1 h atrás (concluída não conta). De hoje: -1 h e +1 h (do colega).
     expect(r.overdue).toBe(2);
     expect(r.dueToday).toBe(2);
-    expect(r.countsCapped).toBe(false);
+    expect(r.overdueCapped).toBe(false);
+    expect(r.dueTodayCapped).toBe(false);
     expect(r.myCount).toBe(4);
     expect(r.myTasks.map((x) => x.title)).toEqual([
       "Hoje mais cedo minha", // atrasada, prioridade alta
@@ -204,6 +219,34 @@ describe("Painel: números contra org semeada", () => {
       "Futura minha urgente",
       "Sem prazo minha",
     ]);
+  });
+
+  test("minhas: atrasada antiga aparece mesmo com mais de 10 tarefas próprias mais novas", async () => {
+    const s = await seed(t);
+    const now = Date.now();
+    await t.run(async (ctx) => {
+      // A atrasada é a MAIS ANTIGA (criada antes das outras), as 12 novas são futuras.
+      await ctx.db.insert("tasks", {
+        organizationId: s.organizationId, type: "task", status: "pending", priority: "low",
+        title: "Atrasada antiga", dueDate: now - 10 * 24 * HOUR, assignedTo: s.agent.memberId,
+        createdBy: s.admin.memberId, createdAt: now, updatedAt: now,
+      });
+      for (let i = 0; i < 12; i++) {
+        await ctx.db.insert("tasks", {
+          organizationId: s.organizationId, type: "task", status: "pending", priority: "urgent",
+          title: `Futura ${i}`, dueDate: now + (100 + i) * HOUR, assignedTo: s.agent.memberId,
+          createdBy: s.admin.memberId, createdAt: now, updatedAt: now,
+        });
+      }
+    });
+    const r = await asUser(s.agent.userId).query(api.dashboard.getTasksOverview, {
+      organizationId: s.organizationId,
+      now,
+      dayStart: now - 10 * HOUR,
+      dayEnd: now + 5 * HOUR,
+    });
+    expect(r.myTasks[0].title).toBe("Atrasada antiga");
+    expect(r.myTasks).toHaveLength(5);
   });
 
   test("cabeçalho conta só membros ativos", async () => {
@@ -281,5 +324,74 @@ describe("Painel: números contra org semeada", () => {
         dayEnd: 1,
       })
     ).rejects.toThrow();
+  });
+});
+
+describe("Painel: carteira por responsável (membro restrito)", () => {
+  test("restrito só conta os próprios leads e tarefas; atrasada antiga entra no contador", async () => {
+    const ids = await t.run(async (ctx) => {
+      const now = Date.now();
+      const organizationId = await ctx.db.insert("organizations", {
+        name: "Org Carteira",
+        slug: "org-carteira",
+        settings: { timezone: "America/Sao_Paulo", currency: "BRL", modules: { memberScope: true } },
+        createdAt: now,
+        updatedAt: now,
+      });
+      const mk = async (name: string, role: "admin" | "agent") => {
+        const userId = await ctx.db.insert("users", {});
+        const memberId = await ctx.db.insert("teamMembers", {
+          organizationId, userId, name, role, type: "human", status: "active", createdAt: now, updatedAt: now,
+        });
+        return { userId, memberId };
+      };
+      const admin = await mk("Admin", "admin");
+      const A = await mk("Corretor A", "agent");
+      const B = await mk("Corretor B", "agent");
+      const boardId = await ctx.db.insert("boards", {
+        organizationId, name: "Funil", color: "#3b82f6", isDefault: true, order: 0, createdAt: now, updatedAt: now,
+      });
+      const stageId = await ctx.db.insert("stages", {
+        organizationId, boardId, name: "Novo", color: "#6366f1", order: 0,
+        isClosedWon: false, isClosedLost: false, createdAt: now, updatedAt: now,
+      });
+      const lead = async (assignedTo: Id<"teamMembers">, value: number) =>
+        await ctx.db.insert("leads", {
+          organizationId, title: "Lead", boardId, stageId, value, currency: "BRL", priority: "medium",
+          temperature: "warm", tags: [], customFields: {}, conversationStatus: "new", assignedTo,
+          lastActivityAt: now, createdAt: now, updatedAt: now,
+        });
+      await lead(A.memberId, 10);
+      await lead(B.memberId, 999);
+      await lead(B.memberId, 999);
+      const task = async (title: string, assignedTo: Id<"teamMembers">, dueDate: number) =>
+        await ctx.db.insert("tasks", {
+          organizationId, type: "task", status: "pending", priority: "medium", title, dueDate, assignedTo,
+          createdBy: admin.memberId, createdAt: now, updatedAt: now,
+        });
+      // A: a atrasada é a mais antiga, depois 12 futuras. B: duas atrasadas (não podem aparecer para A).
+      await task("A atrasada antiga", A.memberId, now - 10 * 24 * HOUR);
+      for (let i = 0; i < 12; i++) await task(`A futura ${i}`, A.memberId, now + (100 + i) * HOUR);
+      await task("B atrasada 1", B.memberId, now - 2 * HOUR);
+      await task("B atrasada 2", B.memberId, now - 3 * HOUR);
+      return { organizationId, A };
+    });
+
+    const asA = asUser(ids.A.userId);
+    const [b] = await asA.query(api.dashboard.getPipelineOverview, { organizationId: ids.organizationId });
+    expect(b.openLeads).toBe(1);
+    expect(b.openValue).toBe(10);
+
+    const now = Date.now();
+    const r = await asA.query(api.dashboard.getTasksOverview, {
+      organizationId: ids.organizationId,
+      now,
+      dayStart: now - 10 * HOUR,
+      dayEnd: now + 5 * HOUR,
+    });
+    expect(r.overdue).toBe(1);
+    expect(r.overdueCapped).toBe(false);
+    expect(r.myTasks[0].title).toBe("A atrasada antiga");
+    expect(r.myTasks.every((x) => x.title.startsWith("A "))).toBe(true);
   });
 });

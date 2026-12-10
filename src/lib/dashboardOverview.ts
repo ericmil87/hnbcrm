@@ -27,9 +27,9 @@ export function pipelineTotals(boards: ReadonlyArray<BoardTotals>): BoardTotals 
   );
 }
 
-/** Contagem com teto: "500+" quando a leitura bateu no limite (o número é "pelo menos"). */
+/** Contagem com teto: "500+" quando a leitura bateu no limite (o número é "pelo menos"); nunca "0+". */
 export function formatCappedCount(n: number, capped: boolean): string {
-  return capped ? `${formatCount(n)}+` : formatCount(n);
+  return capped && n > 0 ? `${formatCount(n)}+` : formatCount(n);
 }
 
 /** Começo e fim do dia local de `now` (o cartão de tarefas conta "de hoje" no fuso do aparelho). */
@@ -41,6 +41,7 @@ export function localDayBounds(now: number): { dayStart: number; dayEnd: number 
   return { dayStart: start.getTime(), dayEnd: end.getTime() };
 }
 
+// Sem uso na tela hoje (o painel atual não mostra origem): fica pronto para o cartão de origens do PR-5.
 /**
  * Nome da origem para a TELA. A resposta de `getDashboardStats` (também servida pela REST e pelo
  * MCP) mantém "No Source"/"Unknown", que é contrato com integrações; só a tela traduz.

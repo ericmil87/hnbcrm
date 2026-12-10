@@ -10,6 +10,11 @@ export const DASHBOARD_LEAD_CAP = 500;
 export const DASHBOARD_TASK_WINDOW_CAP = 20;
 /** Teto por status das tarefas do próprio membro (responsável principal) lidas para a lista. */
 export const DASHBOARD_MY_TASKS_CAP = 10;
+/**
+ * Membro restrito pela carteira: teto por status das tarefas dele, lidas das mais antigas para as
+ * mais novas (os contadores dele saem só daqui, e as vencidas costumam ser as antigas).
+ */
+export const DASHBOARD_RESTRICTED_TASKS_CAP = 30;
 /** Quantas tarefas a lista do painel mostra. */
 export const DASHBOARD_MY_TASKS_SHOWN = 5;
 
