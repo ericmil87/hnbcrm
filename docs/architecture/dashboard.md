@@ -1,0 +1,117 @@
+# Painel v2: base de dados (rollup `metricsDaily`)
+
+> Nasce no PR-4 (F1, dezembro/2026) e cresce a cada PR do Painel v2. Este arquivo cobre só o backend de dados; as telas entram nos PRs seguintes.
+
+## Estado atual
+
+O painel novo não lê `leads`, `conversations` nem `messages` para desenhar gráfico. Ele lê contadores prontos de uma tabela pequena, `metricsDaily`, incrementada nas mesmas mutations que já gravam o evento (mensagem, lead, etapa, repasse).
+
+Tudo fica atrás da env `METRICS_ROLLUP`. Com ela desligada (o padrão), nenhuma linha é escrita, nenhuma leitura extra acontece e as conversas não ganham os campos novos: comportamento e escritas idênticos aos de antes do PR.
+
+| Peça | Arquivo | Papel |
+|---|---|---|
+| Tabela | `convex/schema.ts` (bloco `// ── Painel v2 ──`) | `metricsDaily`: `organizationId`, `day` (UTC), `metric`, `dim`, `hours[24]`, `total`, `updatedAt`, `shard?`; índice `by_organization_and_metric_and_day_and_dim` |
+| Porta de escrita | `convex/lib/metricsRollup.ts` | `bumpMetric`, `replaceMetricsDay`, `readMetricRows`, `metricsRollupEnabled` |
+| Ganchos | `convex/lib/metricsHooks.ts` | uma função por porta; cada porta chama em UMA linha |
+| Regras puras | `convex/lib/metricsRules.ts` | o que conta, quem falou, carimbo do dia, env |
+| Catálogo | `convex/lib/metricsCatalog.ts` | chaves, rótulos e definições em PT-BR; o front importa direto |
+| Leitura pura | `convex/lib/metricsRead.ts` | reagrupa horas UTC no fuso da conta; o front importa direto |
+| Recontagem | `convex/lib/metricsSource.ts` | recalcula um (conta, dia) pela tabela de origem (só leitura) |
+| Consultas | `convex/metrics.ts` | `getToday`, `getSeries` |
+| Ops | `convex/opsMetrics.ts` | `internalBackfillMetrics`, `internalVerifyMetrics` |
+| Guarda | `convex/metricsRollupPort.test.ts` | falha se alguém escrever em `metricsDaily` fora da porta |
+
+### Env `METRICS_ROLLUP`
+
+Mesmo formato de `BILLING_CARD_CHECKOUT`: ausente, `off` ou valor desconhecido = desligado; `on` = todas as contas; `orgs:<id>,<id>` = só essas. A checagem mora dentro da porta (`bumpMetric` e `replaceMetricsDay`), não nos chamadores.
+
+Desligar depois de ligada: a tabela para de crescer e a primeira mensagem de cada conversa limpa `awaitingReplySince` e `dayStamp` no patch que já existe (sem escrita a mais). Assim não sobra espera antiga para quando a env voltar.
+
+### Métricas e onde cada uma é incrementada
+
+| Métrica (`dim`) | Porta | Gancho |
+|---|---|---|
+| `leads_created` (`src:<id>`, `none`, `import`) | `leads.ts` (2 pontos), `lib/inboundRouting.ts`, `startConversation.ts`, `copilot.ts`, `lib/hnbcrmLeads.ts`, `lib/importJobOps.ts` (`insertImportedLead`, dim `import`) | `bumpLeadCreated` |
+| `stage_moves` (`<de>><para>`), `stage_days` (`s:<de>`), `leads_won`, `leads_lost`, `won_value` (moeda) | `moveLeadToStageCore` | `bumpStageMove` |
+| `messages_in` (canal), `media_in` (`audio`/`image`), `conv_active` | `internalReceiveMessage` | `metricsInboundPatch` |
+| `group_messages_in` (canal) | `internalReceiveGroupMessage` | `metricsInboundPatch` |
+| `messages_out` (`ai`/`human`/`auto`/`campaign`), `reply_time` (`<ai\|human>:<faixa>`), `conv_ai`, `conv_human`, `conv_both` | `applyOutboundMessageSideEffects`, `sendMessage`, `internalSendMessageCore`, `internalSendTemplate`, `scheduledMessages.ts` (envio da agendada), `internalReceiveDeviceMessage` | `metricsOutboundPatch` |
+| `group_messages_out` | as mesmas portas de saída, quando a conversa é de grupo, mais `internalReceiveGroupDeviceMessage` | `metricsOutboundPatch` |
+| `handoffs` (origem) | `createHandoffCore` | `bumpHandoffCreated` |
+
+O plano citava só `applyOutboundMessageSideEffects` e `internalReceiveDeviceMessage` para a saída. Na prática o envio pelo app (`sendMessage`), pela REST/Telegram/Copiloto (`internalSendMessageCore`), o template e a mensagem agendada fazem o próprio patch de conversa e não passam por `applyOutboundMessageSideEffects`; sem gancho neles a resposta humana pelo app não seria contada.
+
+Ficaram de fora (F6, decidir depois): `ai_cost`, `campaign_sent`, `group_posts`, `followups`. Avisos e lembretes da agenda (`metadata.schedNotice`) não passam por gancho e não entram em nenhuma métrica.
+
+### O que conta (regras em `lib/metricsRules.ts`)
+
+- Não contam: nota interna, histórico importado do aparelho (`metadata.importedFromHistory`), aviso da agenda (`metadata.schedNotice`).
+- Quem falou numa saída (`outboundDim`): `auto` = resposta automática do aparelho (`metadata.autoReply === true`, gravada pelo ingest do aparelho), eco de outro app (`metadata.viaApp`) e boas-vindas automática (`metadata.inboundWelcome`); `campaign` = disparo de campanha; senão `ai` ou `human` pelo `senderType`. Mensagem enviada pelo celular conta como `human`.
+- Só `ai` e `human` são RESPOSTA: fecham a espera do cliente, entram no tempo de resposta e em "quem respondeu". `auto` e `campaign` contam em `messages_out` na própria dimensão e mais nada.
+- Conversa de contato marcado como "não é cliente": as mensagens contam, mas a conversa não entra em `conv_*` nem abre espera.
+- Grupo conta em `group_messages_in`/`group_messages_out`; nunca em `messages_*`, `conv_*` ou `reply_time`.
+
+### Dois campos novos em `conversations`
+
+Gravados no patch de conversa que cada porta já faz, só com a env ligada.
+
+- `awaitingReplySince`: instante da primeira mensagem do cliente ainda sem resposta. Mensagens seguidas do cliente não mexem nele. Uma resposta (`ai`/`human`) o apaga e conta `reply_time` na faixa de `agora − awaitingReplySince`. Conversa iniciada pela equipe não tem o campo, então não gera tempo de resposta. Índice `by_organization_and_awaiting_reply_since` (serve a fila "Esperando resposta" do PR-5, da mais antiga para a mais nova).
+- `dayStamp: { day, flags }`: dia UTC da última atividade e quais papéis já falaram nele (`c` cliente, `a` IA, `h` pessoa). Cada papel conta uma vez por conversa e dia (`conv_active`, `conv_ai`, `conv_human`); `conv_both` conta quando IA e pessoa passam a estar as duas no mesmo dia. "Só a IA respondeu" = `conv_ai − conv_both`.
+
+### Consultas (`convex/metrics.ts`)
+
+- `getToday({organizationId, days, metrics?})`: linhas dos dias UTC pedidos (até 3). É a trilha "pulso": reexecuta a cada evento da conta, por isso só lê linhas pequenas.
+- `getSeries({organizationId, metrics, fromDay, toDay})`: faixa de dias (até 400), até 12 métricas, até 6000 linhas (`truncated`).
+- Permissão `reports:view`. Membro restrito pela carteira recebe `null` (a contagem da conta inteira revelaria o volume dos colegas; mesma regra da Central). Sem `Date.now()`: os dias vêm do cliente.
+- As linhas saem em horas UTC. O front reagrupa com `regroupHoursToLocal(rows, fuso)` e descobre quais dias UTC pedir com `utcDaysForLocalRange`.
+
+### Ops (`convex/opsMetrics.ts`)
+
+- `internalBackfillMetrics({organizationId, metric, fromDay, toDay, dryRun, cursor, pageSize})`: `metric` é a FAMÍLIA (`leads_created`, `leads_closed`, `handoffs`, `messages`). Recalcula um (conta, dia) por vez pela origem e substitui as linhas das métricas da família naquele dia. `dryRun` padrão `true`. Só dias anteriores a hoje (UTC). `pageSize` = teto de documentos lidos por execução (padrão 4000, máximo 8000; até 31 dias por execução). Dia que sozinho passa do teto é pulado (`skipped_too_big`), nunca gravado pela metade. A execução real exige a env ligada para a conta e se reagenda pelo cursor.
+- `internalVerifyMetrics({organizationId, day, metric?})`: compara o rollup do dia com a contagem direta na origem e devolve as divergências. Não escreve.
+
+## Decisões, pegadinhas medidas e histórico
+
+### Por que horas em UTC
+
+O fuso é aplicado na leitura. O caminho da mensagem não precisa do doc da conta, a linha sobrevive a uma troca de fuso e o mapa de calor sai de graça. É exato para fusos de hora cheia (todos os do Brasil); em fuso de meia hora a casa UTC cai na hora local em que ela começa.
+
+### `dayStamp` usa o dia UTC, não o dia local
+
+Conferido porta a porta: nenhuma porta de mensagem (`internalReceiveMessage`, `internalReceiveDeviceMessage`, `applyOutboundMessageSideEffects`, `sendMessage`, `internalSendMessageCore`, ingest de grupo) tem o doc da organização em mãos no ponto do patch (algumas o leem por dentro de helpers, e só em certos ramos). Ler o doc só para o fuso custaria uma leitura por mensagem, então o carimbo usa o dia UTC e a conversão fica para a leitura.
+
+Limitação conhecida: uma conversa ativa de manhã e de novo entre 21h e 24h (horário de Brasília) cai em dois dias UTC e conta duas vezes em `conv_*` no mesmo dia local; a que só fala à noite e volta na manhã seguinte conta uma vez, no dia local da noite. Mensagens (`messages_*`, `media_in`, `reply_time`) não têm essa distorção: são por hora.
+
+### Uma linha por métrica e dimensão
+
+O tráfego de mensagens não invalida os cartões de leads. Cada incremento é uma leitura por índice e uma escrita de ~300 B, na mesma mutation do evento. `shard` existe no schema desde o início para fragmentar a linha sob contenção sem migração (como `pushDeliveryStats`); hoje ninguém o grava.
+
+### Custo por mensagem (env ligada)
+
+| Caminho | Leituras a mais | Escritas a mais |
+|---|---|---|
+| Mensagem recebida 1 a 1 | 1 (`messages_in`); +1 se áudio/imagem; +1 na primeira do cliente no dia | as mesmas, em `metricsDaily`; nenhuma na conversa |
+| Mensagem enviada pelo app, REST, template ou agendada | 1 (`messages_out`); +1 quando fecha uma espera (`reply_time`); +1 na primeira fala do papel no dia; +1 raro (`conv_both`) | as mesmas |
+| Mensagem enviada por `applyOutboundMessageSideEffects` ou pelo aparelho | o de cima, mais 1 leitura por id da mensagem recém-inserida | o de cima |
+| Qualquer um, env desligada | 0 | 0 |
+
+A leitura por id existe porque essas duas portas não têm o `metadata` da mensagem em mãos, e é nele que está a marca de campanha, de boas-vindas e de resposta automática do aparelho. Sem ela, campanha contaria como resposta humana.
+
+### O rollup conta EVENTOS; a origem guarda o ESTADO
+
+Lead apagado, importação desfeita ou lead reaberto depois de ganho continuam contados no rollup (o evento aconteceu), mas somem da recontagem. `internalVerifyMetrics` acusa isso como divergência; é esperado e não é bug. Outras fontes esperadas de divergência:
+
+- o dia em que a env foi ligada (parte do dia não foi contada ao vivo) e a primeira resposta de cada conversa depois disso (a espera anterior não existia);
+- mensagem do aparelho gravada mais de 6 h depois de enviada (a recontagem procura até 6 h depois do fim do dia);
+- mensagem do aparelho com data anterior ao carimbo do dia da conversa (o incremento ao vivo não conta papel em dia passado);
+- contato que mudou de tipo ("não é cliente") depois das mensagens: a recontagem usa o tipo de hoje;
+- lead criado já em etapa de ganho/perda (importação, API): a origem tem `closedAt`, o incremento ao vivo só conta mudança de etapa;
+- importação antiga: o lead não guarda que veio de importação, então o backfill o conta na origem do lead (ou `none`), não em `import`. Por isso a conferência de `leads_created` compara a soma de todas as dimensões (dim `*`).
+
+### O que o backfill não reconstrói
+
+`stage_moves` e `stage_days` não têm origem barata (seria varrer `activities`): começam no dia em que a env é ligada. O tempo de resposta e "quem respondeu" do passado são uma aproximação: a espera herdada do dia anterior é procurada nas últimas 20 mensagens da conversa, e a marca de resposta automática do aparelho só existe nas mensagens gravadas depois que ela passou a ser registrada.
+
+### Tabela derivada
+
+`metricsDaily` está em `EXCLUDED_BACKUP_TABLES` (`convex/lib/exportSanitize.ts`): não entra no backup nem na restauração, porque é reconstruível. Está em `ORG_TABLES` de `convex/opsPurge.ts` (apagada com a conta). Não tem cascata por lead ou contato: as linhas não guardam nome, telefone, e-mail nem texto, só contagens por dia e ids de origem/etapa na dimensão.
