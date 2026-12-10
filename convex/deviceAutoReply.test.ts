@@ -150,7 +150,7 @@ describe("opsConversations.internalRestampFirstResponse", () => {
     const { conversationId, greetingId } = await seedContaminated(s);
 
     const dry = await t.mutation(internal.opsConversations.internalRestampFirstResponse, {});
-    expect(dry).toMatchObject({ dryRun: true, candidates: 1, restamped: 1, cleared: 0, messagesMarked: 1, changedConversationIds: [conversationId] });
+    expect(dry).toMatchObject({ dryRun: true, candidates: 1, restamped: 1, cleared: 0, messagesMarked: 1, marksNegativeDelta: 0, changedConversationIds: [conversationId] });
     let conv = await t.run(async (ctx) => (await ctx.db.get(conversationId))!);
     expect(conv.firstResponseAt).toBe(T0 + 2_000);
     expect(conv.firstResponderType).toBe("human");
@@ -221,6 +221,22 @@ describe("opsConversations.internalRestampFirstResponse", () => {
     expect(conv.firstResponseAt).toBe(T0 + 14_000);
     expect(conv.firstResponderType).toBe("ai");
     expect((await getMessage(greetingId)).metadata?.autoReply).toBe(true);
+  });
+
+  test("saudação gravada 'antes' do inbound (relógios) conta em marksNegativeDelta", async () => {
+    const s = await seedOrg("Org A");
+    await t.run(async (ctx) => {
+      const conversationId = await ctx.db.insert("conversations", {
+        organizationId: s.organizationId, leadId: s.leadId, channel: "whatsapp", status: "active", messageCount: 3,
+        firstInboundAt: T0, firstResponseAt: T0 + 3_000, firstResponderType: "human", createdAt: T0, updatedAt: T0,
+      });
+      const common = { organizationId: s.organizationId, conversationId, leadId: s.leadId, contentType: "text" as const, isInternal: false };
+      await ctx.db.insert("messages", { ...common, direction: "outbound", senderType: "human", content: GREETING, metadata: { via: "device" }, createdAt: T0 - 800 });
+      await ctx.db.insert("messages", { ...common, direction: "inbound", senderType: "contact", content: "oi", createdAt: T0 });
+      await ctx.db.insert("messages", { ...common, direction: "outbound", senderType: "human", content: "ok, pode", metadata: { via: "device" }, createdAt: T0 + 3_000 });
+    });
+    const dry = await t.mutation(internal.opsConversations.internalRestampFirstResponse, {});
+    expect(dry).toMatchObject({ candidates: 1, unchanged: 1, messagesMarked: 1, marksNegativeDelta: 1 });
   });
 
   test("leitura cortada sem resposta é inconclusiva: nada é escrito", async () => {

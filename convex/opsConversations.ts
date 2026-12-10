@@ -60,6 +60,7 @@ const totalsValidator = v.object({
   unchanged: v.number(),
   inconclusive: v.number(),
   messagesMarked: v.number(),
+  marksNegativeDelta: v.number(),
   pages: v.number(),
 });
 
@@ -83,6 +84,8 @@ export const internalRestampFirstResponse = internalMutation({
     /** Leitura cortada sem resposta: nada escrito. */
     inconclusive: v.number(),
     messagesMarked: v.number(),
+    /** Das marcadas, quantas ficaram "antes" do inbound (tolerância de relógio de −2 s): conferir no dry run. */
+    marksNegativeDelta: v.number(),
     /** Até 20 ids de conversa recarimbadas/limpas nesta página (para conferir). */
     changedConversationIds: v.array(v.id("conversations")),
     isDone: v.boolean(),
@@ -107,6 +110,7 @@ export const internalRestampFirstResponse = internalMutation({
     let unchanged = 0;
     let inconclusive = 0;
     let messagesMarked = 0;
+    let marksNegativeDelta = 0;
     const changedConversationIds: Array<Id<"conversations">> = [];
 
     for (const c of page.page) {
@@ -128,6 +132,11 @@ export const internalRestampFirstResponse = internalMutation({
       }
 
       messagesMarked += result.newlyDetectedAutoReplyIds.length;
+      const inboundTimes = messages.filter((m) => m.direction === "inbound").map((m) => m.createdAt);
+      for (const id of result.newlyDetectedAutoReplyIds) {
+        const at = messages.find((x) => x._id === id)!.createdAt;
+        if (inboundTimes.some((t) => t > at && t <= at + AUTO_REPLY_CLOCK_SKEW_MS)) marksNegativeDelta++;
+      }
       if (!dryRun) {
         for (const id of result.newlyDetectedAutoReplyIds) {
           const m = messages.find((x) => x._id === id)!;
@@ -153,7 +162,7 @@ export const internalRestampFirstResponse = internalMutation({
     }
 
     const prev = args.totals ?? {
-      scanned: 0, candidates: 0, restamped: 0, cleared: 0, unchanged: 0, inconclusive: 0, messagesMarked: 0, pages: 0,
+      scanned: 0, candidates: 0, restamped: 0, cleared: 0, unchanged: 0, inconclusive: 0, messagesMarked: 0, marksNegativeDelta: 0, pages: 0,
     };
     const totals = {
       scanned: prev.scanned + page.page.length,
@@ -163,6 +172,7 @@ export const internalRestampFirstResponse = internalMutation({
       unchanged: prev.unchanged + unchanged,
       inconclusive: prev.inconclusive + inconclusive,
       messagesMarked: prev.messagesMarked + messagesMarked,
+      marksNegativeDelta: prev.marksNegativeDelta + marksNegativeDelta,
       pages: prev.pages + 1,
     };
 
@@ -203,6 +213,7 @@ export const internalRestampFirstResponse = internalMutation({
       unchanged,
       inconclusive,
       messagesMarked,
+      marksNegativeDelta,
       changedConversationIds,
       isDone: page.isDone,
       continueCursor: page.isDone ? null : page.continueCursor,
