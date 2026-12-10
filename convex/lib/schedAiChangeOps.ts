@@ -10,11 +10,12 @@
  *    oferta de marcação não troca horário (aqui recusa);
  *  - mesmo serviço, mesma variação e o MESMO profissional (pessoas do plano fixadas, `allowResourceFallback: false`): nunca troca de
  *    profissional em silêncio;
- *  - cancelar tem DUAS fases: `requestCancel` grava a intenção (`pendingCancel`, código `c{n}`, 30 min) e devolve a pergunta;
- *    `confirmCancel` só vale se a mensagem que SAIU foi a pergunta de confirmação (`shownAt`, marcada no commit só quando o texto é a
- *    pergunta com o horário, `isCancelConfirmQuestion`) e o cliente respondeu DEPOIS, sem outra mensagem da equipe/IA no meio (janela
- *    de UM tiro: qualquer outra saída apaga a intenção). O modelo decide se a resposta foi "sim"; o servidor prova a ordem e, por léxico
- *    (`cancelConfirmAnswer`), recusa negativa ou dúvida nas mensagens do cliente depois da pergunta;
+ *  - cancelar tem DUAS fases: `requestCancel` grava a intenção (`pendingCancel`, código `c{n}`, 30 min) com a pergunta CANÔNICA do
+ *    servidor (`cancelPromptText`: serviço, dia, hora, pessoas e "Responda SIM para cancelar ou NÃO para manter."), que SUBSTITUI o texto do
+ *    modelo no commit da rodada. `confirmCancel` só vale se a mensagem que SAIU foi essa pergunta (`shownAt`, marcado no commit só com a
+ *    marca `schedCancelPrompt` = código e o texto exato gravado; qualquer outra saída mata a intenção) e o cliente respondeu DEPOIS, sem
+ *    outra mensagem da equipe/IA no meio (janela de UM tiro). O modelo decide chamar; o servidor prova a ordem e só aceita quando as
+ *    mensagens do cliente depois da pergunta, concatenadas, são INTEIRAS uma afirmação da lista branca (`cancelConfirmAnswer`);
  *  - conversa que a IA não pode atender agora (pausada, repasse aberto, lead de humano, opt-out, atendente desligado, suspeita de robô) não
  *    muda nada (`changeHold`, subconjunto de `evaluateEligibility`, conferido no ato: ação destrutiva, fail-closed);
  *  - teto de `AI_CHANGES_PER_CONTACT_PER_DAY` mudanças da IA por contato por dia local (`aiChangesToday`, carimbo `aiChange` da porta);
@@ -35,6 +36,7 @@ import {
   type ChangeBlock,
   type ChangeVerdict,
   cancelledResult,
+  cancelPromptText,
   cancelQuestionResult,
   changeAbilityOf,
   changeBlockedResult,
@@ -120,6 +122,7 @@ const aiActor = (access: Access, conversationId: Id<"conversations">) => ({ type
 type Target = {
   row: AppointmentDoc;
   label: string;
+  serviceName: string;
   /** Pedido de troca: o horário que ele substitui (por extenso). */
   originalLabel?: string;
   ability: { reschedule: ChangeVerdict; cancel: ChangeVerdict };
@@ -162,7 +165,7 @@ async function resolveTarget(ctx: MutationCtx, access: Access, rawRef: unknown, 
   const u = upcoming[index];
   return {
     ok: true,
-    target: { row, label: u.label, ...(u.rescheduleOf ? { originalLabel: u.rescheduleOf } : {}), ability: await abilityOf(ctx, access, row, activeRows, now) },
+    target: { row, label: u.label, serviceName: u.serviceName, ...(u.rescheduleOf ? { originalLabel: u.rescheduleOf } : {}), ability: await abilityOf(ctx, access, row, activeRows, now) },
   };
 }
 
@@ -453,7 +456,7 @@ export async function requestCancelCore(ctx: MutationCtx, args: ToolArgs): Promi
 
   const resolved = await resolveTarget(ctx, access, parseRequestCancelArgs(args.argsJson), now);
   if (!resolved.ok) return outcome(resolved.result);
-  const { row, label, originalLabel, ability } = resolved.target;
+  const { row, label, serviceName, originalLabel, ability } = resolved.target;
   if (!ability.cancel.ok) return await blocked(ctx, access, args.conversationId, "cancelar", ability.cancel.why, { label, ...(ability.cancel.noticeHours !== undefined ? { noticeHours: ability.cancel.noticeHours } : {}) });
   const kind = ability.cancel.kind ?? "cancel";
   // Grupo PENDENTE: desistir retira o pedido de todos (a porta cancela os irmãos junto). A pergunta diz quantas pessoas.
@@ -462,15 +465,17 @@ export async function requestCancelCore(ctx: MutationCtx, args: ToolArgs): Promi
   const state = await loadConversationState(ctx, args.conversationId);
   const seq = (state?.cancelSeq ?? 0) + 1;
   const code = `c${seq}`;
+  // A pergunta é do SERVIDOR: sai no lugar do texto do modelo (commit da rodada) e fica gravada para a conferência exata do `shownAt`.
+  const prompt = cancelPromptText({ kind, label, serviceName, ...(originalLabel ? { originalLabel } : {}), ...(people > 1 ? { people } : {}) });
   await saveConversationState(ctx, {
     organizationId: args.organizationId,
     conversationId: args.conversationId,
     existing: state,
     // Uma intenção por conversa (a nova substitui a anterior). Só vale depois que a pergunta SAIR (`shownAt`, no commit) e o cliente responder.
-    patch: { pendingCancel: { appointmentId: row._id, at: now, code, kind, startTime: row.startTime, expiresAt: now + OFFER_TTL_MS }, cancelSeq: seq },
+    patch: { pendingCancel: { appointmentId: row._id, at: now, code, kind, startTime: row.startTime, expiresAt: now + OFFER_TTL_MS, prompt }, cancelSeq: seq },
     now,
   });
-  return outcome(cancelQuestionResult({ code, kind, label, ...(originalLabel ? { originalLabel } : {}), ...(people > 1 ? { people } : {}) }), { codes: [code] });
+  return outcome(cancelQuestionResult({ code, prompt }), { codes: [code], cancelPrompt: { code, text: prompt } });
 }
 
 /** Pessoas do grupo pendente (a linha + os irmãos pendentes do mesmo instante; mesma leitura de `pendingPartySiblings` na porta). */

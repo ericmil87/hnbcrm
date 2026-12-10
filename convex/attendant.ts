@@ -3551,6 +3551,8 @@ export const internalCommitAiReply = internalMutation({
     textAfterVoice: v.optional(v.string()),
     // Voz ligada mas a resposta saiu em texto: o motivo (regra ou falha).
     voiceFallbackReason: v.optional(v.string()),
+    // B3 (re-revisão do PR #231): o texto é a pergunta canônica de confirmação de cancelamento da intenção com este código (marca na mensagem).
+    cancelPromptCode: v.optional(v.string()),
   },
   returns: v.union(
     v.object({ committed: v.literal(true), messageId: v.id("messages") }),
@@ -3757,6 +3759,8 @@ export const internalCommitAiReply = internalMutation({
         ...(queueItem?.requestedVia && queueItem.instructedBy
           ? { aiReply: { requestedVia: queueItem.requestedVia, instructedBy: queueItem.instructedBy } }
           : {}),
+        // B3: marca da pergunta canônica de confirmação de cancelamento (o `shownAt` da intenção só vem com ela).
+        ...(args.cancelPromptCode && args.schedulingOn === true ? { schedCancelPrompt: args.cancelPromptCode } : {}),
       },
       createdAt: now,
     }));
@@ -3783,6 +3787,7 @@ export const internalCommitAiReply = internalMutation({
         conversationId: conversation._id,
         text: `${text}\n${args.textAfterVoice ?? ""}`,
         now,
+        ...(args.cancelPromptCode ? { cancelPromptCode: args.cancelPromptCode } : {}),
       });
     }
     if (queueItem?.followUpId) {
@@ -5130,6 +5135,8 @@ export const internalProcessQueueItem = internalAction({
         codes: [] as string[],
         /** B3: mudanças REAIS desta rodada (troca feita/pedida, cancelamento, desistência): lastro do guard e do texto seguro. */
         changes: [] as Array<{ kind: "rescheduled" | "proposed" | "cancelled" | "withdrawn"; from: number; to?: number }>,
+        /** B3 (re-revisão do PR #231): `requestCancel` aceito nesta rodada: a pergunta CANÔNICA do servidor sai no lugar do texto do modelo. */
+        cancelPrompt: null as { code: string; text: string } | null,
       };
       let claimedOnce = false;
       // Uma regeneração quando a rodada pede mais ferramentas do que o orçamento da run (a rodada inteira é descartada sem executar).
@@ -5428,7 +5435,10 @@ export const internalProcessQueueItem = internalAction({
         // Agenda v2 (D1) — `schedClaimGuard`: o texto não pode AFIRMAR horário marcado/confirmado sem reserva neste
         // turno. Mesma política do vazamento: descarta a rodada inteira, pede de novo UMA vez, depois o turno falha.
         // Só avalia o texto que de fato sairia (rodada com tool de horário + resposta já descarta a resposta).
-        if (schedGuardOn) {
+        // B3 (re-revisão do PR #231): com `requestCancel` aceito (ou chamado nesta rodada), o texto do modelo NÃO sai: a pergunta canônica
+        // o substitui e passa pela trava final abaixo. Barrar/regenerar o texto descartado só gastaria rodada e abriria repasse à toa.
+        const cancelPromptPending = schedTurn.cancelPrompt !== null || (resp.message.tool_calls ?? []).some((tc) => tc.function.name === REQUEST_CANCEL_TOOL);
+        if (schedGuardOn && !cancelPromptPending) {
           const roundToolCalls = resp.message.tool_calls ?? [];
           const claimOpts = {
             textFallback: !replyText && !context.followUp,
@@ -5711,6 +5721,7 @@ export const internalProcessQueueItem = internalAction({
                 if (out.control.named) schedTurn.named.push(...out.control.named);
                 if (out.control.codes) schedTurn.codes.push(...out.control.codes);
                 if (out.control.change) schedTurn.changes.push(out.control.change);
+                if (out.control.cancelPrompt) schedTurn.cancelPrompt = out.control.cancelPrompt;
                 if (out.control.handoff) handoffRequestedThisRun = true;
                 if (out.result.status === "proposto_para_aprovacao_humana") {
                   proposedActions.push({
@@ -5895,6 +5906,15 @@ export const internalProcessQueueItem = internalAction({
         return null;
       }
 
+      // B3 (re-revisão do PR #231): a PERGUNTA de confirmação do cancelamento é do SERVIDOR. Com `requestCancel` aceito nesta rodada, o texto
+      // que sai é a frase canônica (serviço, dia, hora, pessoas, "Responda SIM para cancelar ou NÃO para manter."), no lugar do que o modelo
+      // escreveu; ela ainda passa pelas travas abaixo. Texto seguro já em uso ou repasse aberto nesta rodada: não substitui (a intenção morre
+      // no commit, que só marca `shownAt` com a marca do código E o texto exato).
+      if (schedTurn.cancelPrompt && !schedSafeFallback && !handoffRequestedThisRun) {
+        replyText = schedTurn.cancelPrompt.text;
+        replyImageUrl = null;
+      }
+
       if (!replyText) {
         // DESLIGAMENTO 3/3 (4.4): num turno de follow-up, "não mandar nada" é
         // SUCESSO — não pode virar 4 tentativas + repasse. Se a IA decidiu por
@@ -5954,6 +5974,9 @@ export const internalProcessQueueItem = internalAction({
       // Formato por canal (F3): WhatsApp entende `*x*`; Instagram e Messenger
       // não entendem formatação nenhuma — texto puro. Sempre DEPOIS do guard.
       replyText = formatReplyForTransport(replyText, context.transport ?? null);
+      // B3: a marca vai ao commit só se o texto que vai sair AINDA contém a pergunta canônica, exata (nenhuma trava a trocou).
+      const cancelPromptCode =
+        schedTurn.cancelPrompt && !schedSafeFallback && !handoffRequestedThisRun && replyText.includes(schedTurn.cancelPrompt.text) ? schedTurn.cancelPrompt.code : undefined;
 
       // Flyer (v0.64): só URL que veio do campo `image` de um evento que a IA
       // consultou NESTE turno. Fora disso, ou se o download falhar, sai só o
@@ -5977,11 +6000,14 @@ export const internalProcessQueueItem = internalAction({
       // (`voiceReplyNode`); qualquer falha devolve motivo e a resposta sai em
       // TEXTO pelo mesmo commit. O áudio vira anexo da mensagem (o texto fica
       // no `content` para histórico e busca) e sai pela porta única de envio.
-      const voice = await prepareVoiceReply(ctx, context, {
-        text: replyText,
-        draft: effectiveMode === "suggest",
-        hasImage: imageFileId !== null,
-      });
+      // B3: a pergunta de confirmação sai em TEXTO (o texto enviado tem de ser a frase canônica, exata).
+      const voice = cancelPromptCode
+        ? null
+        : await prepareVoiceReply(ctx, context, {
+            text: replyText,
+            draft: effectiveMode === "suggest",
+            hasImage: imageFileId !== null,
+          });
       if (voice?.kind === "audio") voiceFileId = voice.fileId;
 
       // Commit transacional (a checagem que conta).
@@ -6031,6 +6057,7 @@ export const internalProcessQueueItem = internalAction({
               allowPendingHandoff: handoffRequestedThisRun,
               ...(context.schedulingOn === true ? { schedulingOn: true } : {}),
               ...(context.humanInitiated ? { humanInitiated: true } : {}),
+              ...(cancelPromptCode ? { cancelPromptCode } : {}),
             });
 
       await ctx.runMutation(internal.agentRuns.internalFinishRun, {

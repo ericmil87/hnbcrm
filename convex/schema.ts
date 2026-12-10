@@ -5207,6 +5207,7 @@ const applicationTables = {
       kind: v.optional(v.union(v.literal("cancel"), v.literal("withdraw"))),
       startTime: v.optional(v.number()),
       expiresAt: v.optional(v.number()),
+      prompt: v.optional(v.string()),             // B3 (re-revisão do PR #231): a pergunta canônica do servidor; só a mensagem com este texto (e a marca do código) ganha `shownAt`
       shownAt: v.optional(v.number()),
     })),
     cancelSeq: v.optional(v.number()),            // B3: último número de intenção emitido (c{n}); nunca recua

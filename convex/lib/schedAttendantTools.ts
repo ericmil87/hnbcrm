@@ -912,20 +912,36 @@ export function rescheduledResult(kind: "done" | "proposed", fromLabel: string, 
   };
 }
 
-/** Primeira fase: a pergunta de confirmação que a IA faz (o código fica com ela). */
-export function cancelQuestionResult(input: { code: string; kind: "cancel" | "withdraw"; label: string; originalLabel?: string; people?: number }): ToolText {
+/** A instrução de resposta que fecha TODA pergunta de confirmação (a resposta aceita é a lista branca de `cancelConfirmAnswer`). */
+export const CANCEL_PROMPT_REPLY_HINT = "Responda SIM para cancelar ou NÃO para manter.";
+
+export type CancelPromptInput = { kind: "cancel" | "withdraw"; label: string; serviceName?: string; originalLabel?: string; people?: number };
+
+/**
+ * B3 (re-revisão do PR #231): a PERGUNTA de confirmação é do SERVIDOR. É exatamente este texto que sai ao cliente no turno em que
+ * `requestCancel` foi aceito (substitui o texto do modelo no commit) e só ele abre a janela (`shownAt`). Serviço, dia, hora, pessoas
+ * (grupo) e a instrução de resposta.
+ */
+export function cancelPromptText(input: CancelPromptInput): string {
+  const what = input.serviceName ? ` (${input.serviceName})` : "";
+  const people = (input.people ?? 1) > 1 ? ` para as ${input.people} pessoas` : "";
   const question =
     input.kind === "cancel"
-      ? `Você confirma o cancelamento do seu horário de ${input.label}?`
+      ? `Você confirma o cancelamento do seu horário de ${input.label}${what}${people}?`
       : input.originalLabel
-        ? `Você confirma que quer desistir do pedido de troca para ${input.label}? Seu horário de ${input.originalLabel} continua valendo.`
-        : (input.people ?? 1) > 1
-          ? `Você confirma que quer desistir do pedido de ${input.label} para as ${input.people} pessoas? O pedido sai para todas.`
-          : `Você confirma que quer desistir do pedido de ${input.label}?`;
+        ? `Você confirma que quer desistir do pedido de troca para ${input.label}${what}? Seu horário de ${input.originalLabel} continua valendo.`
+        : people
+          ? `Você confirma que quer desistir do pedido de ${input.label}${what}${people}? O pedido sai para todas.`
+          : `Você confirma que quer desistir do pedido de ${input.label}${what}?`;
+  return `${question} ${CANCEL_PROMPT_REPLY_HINT}`;
+}
+
+/** Primeira fase: a intenção foi registrada; a pergunta (`prompt`, do servidor) sai NO LUGAR da resposta do modelo nesta rodada. */
+export function cancelQuestionResult(input: { code: string; prompt: string }): ToolText {
   return {
     status: "confirmar_com_cliente",
     resultado: `Nada foi cancelado ainda. Código desta confirmação (só para você, nunca o mostre): ${input.code}.`,
-    proximo_passo: `Pergunte ao cliente, com o dia e a hora: "${question}" e espere a resposta. Só se ele confirmar com clareza, numa próxima rodada, use confirmCancel com ${input.code}. NÃO diga que cancelou.`,
+    proximo_passo: `O sistema envia ao cliente, no lugar da sua resposta desta rodada, a pergunta: "${input.prompt}" Encerre a rodada com uma resposta curta (ela será substituída por essa pergunta). Na próxima mensagem dele, só se ele responder um sim claro, use confirmCancel com ${input.code}. NÃO diga que cancelou.`,
   };
 }
 
@@ -952,8 +968,8 @@ export function pendingCancelForEnvelope(p: { code: string; label: string; kind:
     horario: p.label,
     o_que_e:
       p.kind === "cancel"
-        ? `sua ÚLTIMA mensagem perguntou se o cliente confirma o CANCELAMENTO do horário de ${p.label}: só se a resposta dele, agora, for um sim claro a ESSA pergunta, chame confirmCancel com este código; se ele disse não, ficou em dúvida ou falou de outra coisa, não cancele (o código vale só para esta resposta)`
-        : `sua ÚLTIMA mensagem perguntou se o cliente quer DESISTIR do pedido de ${p.label}: só se a resposta dele, agora, for um sim claro a ESSA pergunta, chame confirmCancel com este código; se ele disse não, ficou em dúvida ou falou de outra coisa, não desista (o código vale só para esta resposta)`,
+        ? `sua ÚLTIMA mensagem perguntou se o cliente confirma o CANCELAMENTO do horário de ${p.label} ("Responda SIM para cancelar ou NÃO para manter"): só se a resposta dele, agora, for um sim claro a ESSA pergunta, chame confirmCancel com este código; se ele disse não, ficou em dúvida ou falou de outra coisa, não cancele (o código vale só para esta resposta)`
+        : `sua ÚLTIMA mensagem perguntou se o cliente quer DESISTIR do pedido de ${p.label} ("Responda SIM para cancelar ou NÃO para manter"): só se a resposta dele, agora, for um sim claro a ESSA pergunta, chame confirmCancel com este código; se ele disse não, ficou em dúvida ou falou de outra coisa, não desista (o código vale só para esta resposta)`,
   };
 }
 

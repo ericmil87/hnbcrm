@@ -10,7 +10,6 @@ import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import type { AppointmentId } from "./schedBookingOps";
 import { markShown, type OffersState } from "./schedOffers";
-import { isCancelConfirmQuestion } from "./schedIntent";
 import { offersShownInText } from "./schedOfferShown";
 import { assertValidTimezone } from "./schedTime";
 
@@ -50,6 +49,8 @@ export type PendingCancel = {
   kind: "cancel" | "withdraw";
   startTime: number;
   expiresAt: number;
+  /** A pergunta canônica do servidor (`cancelPromptText`): só a mensagem com ESTE texto e a marca do código abre a janela. */
+  prompt?: string;
   shownAt?: number;
 };
 
@@ -57,7 +58,7 @@ export type PendingCancel = {
 export function pendingCancelOf(doc: StateDoc | null): PendingCancel | null {
   const p = doc?.pendingCancel;
   if (!p || p.code === undefined || p.kind === undefined || p.startTime === undefined || p.expiresAt === undefined) return null;
-  return { appointmentId: p.appointmentId, at: p.at, code: p.code, kind: p.kind, startTime: p.startTime, expiresAt: p.expiresAt, ...(p.shownAt !== undefined ? { shownAt: p.shownAt } : {}) };
+  return { appointmentId: p.appointmentId, at: p.at, code: p.code, kind: p.kind, startTime: p.startTime, expiresAt: p.expiresAt, ...(p.prompt !== undefined ? { prompt: p.prompt } : {}), ...(p.shownAt !== undefined ? { shownAt: p.shownAt } : {}) };
 }
 
 /** Cria a linha (organização e conversa já conferidas por quem chama) ou altera só os campos do D1. */
@@ -113,14 +114,22 @@ export async function markGroupAsked(ctx: MutationCtx, args: { organizationId: I
  */
 export async function markOffersShownFromText(
   ctx: MutationCtx,
-  args: { organizationId: Id<"organizations">; conversationId: Id<"conversations">; text: string; now: number }
+  args: {
+    organizationId: Id<"organizations">;
+    conversationId: Id<"conversations">;
+    text: string;
+    now: number;
+    /** B3: a marca `schedCancelPrompt` da mensagem enviada (o código da intenção cuja pergunta canônica o commit pôs no lugar do texto). */
+    cancelPromptCode?: string;
+  }
 ): Promise<number> {
   const state = await loadConversationState(ctx, args.conversationId);
   if (!state || state.organizationId !== args.organizationId) return 0;
   const pending = state.offers.filter((o) => o.shownAt === undefined && args.now < o.expiresAt);
   // B3: a intenção de cancelar é de UM TIRO. Já perguntada (`shownAt`): qualquer outra mensagem da IA depois dela encerra a janela (o "sim"
-  // seguinte já não responde à pergunta). Ainda não perguntada: só vale se ESTA mensagem for a pergunta de confirmação com o horário;
-  // senão (a IA chamou `requestCancel` e respondeu outra coisa) a intenção morre.
+  // seguinte já não responde à pergunta). Ainda não perguntada: só vale se ESTA mensagem levar a marca do código da intenção E contiver,
+  // exato, o texto canônico gravado com ela (re-revisão do PR #231: nada de regex sobre texto livre). Qualquer outra saída (texto do modelo,
+  // texto seguro do guard, rascunho aprovado) mata a intenção.
   const intent = pendingCancelOf(state);
   const intentPending = intent !== null && intent.shownAt === undefined && args.now < intent.expiresAt;
   const intentEnded = intent !== null && intent.shownAt !== undefined && args.now > intent.shownAt;
@@ -135,10 +144,7 @@ export async function markOffersShownFromText(
   }
   const shown = pending.length > 0 ? offersShownInText(offersStateOf(state), args.text, { now: args.now, tz }) : new Set<string>();
   // A intenção vira "oferta" de um horário só (o horário do agendamento a cancelar): o mesmo leitor diz se a mensagem o cita.
-  const intentShown =
-    intentPending &&
-    isCancelConfirmQuestion(args.text) &&
-    offersShownInText({ offerSeq: 0, offers: [{ code: intent.code, batch: 0, serviceId: "" as never, startTime: intent.startTime, resourceIds: [], issuedAt: intent.at, expiresAt: intent.expiresAt }] }, args.text, { now: args.now, tz }).size > 0;
+  const intentShown = intentPending && intent.prompt !== undefined && args.cancelPromptCode === intent.code && args.text.includes(intent.prompt);
   const intentDies = intentEnded || (intentPending && !intentShown);
   if (shown.size === 0 && !intentShown && !intentDies) return 0;
   await saveConversationState(ctx, {

@@ -1,53 +1,103 @@
 /**
- * B3 (revisão do PR #231): léxico determinístico da confirmação do cancelamento. Só "sim" claro deixa `confirmCancel` cancelar; a pergunta só
- * vale como pergunta quando a mensagem da IA é de fato o pedido de confirmação (citar o horário não basta).
+ * B3 (re-revisão do PR #231): a resposta à pergunta de confirmação do cancelamento é por LISTA BRANCA fechada. Só cancela quando o texto
+ * INTEIRO (normalizado, mensagens agrupadas concatenadas) é uma afirmação curta da lista, seguida no máximo de cortesia. Tudo o mais não é sim.
  */
 import { describe, expect, test } from "vitest";
-import { cancelConfirmAnswer, isCancelConfirmQuestion } from "./schedIntent";
+import { cancelConfirmAnswer } from "./schedIntent";
 
-describe("cancelConfirmAnswer: resposta do cliente à pergunta de confirmação", () => {
-  test.each([
-    ["sim", "sim"],
-    ["Sim, pode cancelar", "sim"],
-    ["confirmo", "sim"],
-    ["pode", "sim"],
-    ["isso mesmo", "sim"],
-    ["ok", "sim"],
-    ["sim, manda", "sim"],
-    ["Pode cancelar sim, não vou conseguir ir", "sim"],
-    ["sim, não vou poder ir", "sim"],
-    ["quero desistir sim", "sim"],
-  ])("sim claro: %s", (text, want) => expect(cancelConfirmAnswer(text)).toBe(want));
-  test.each([
-    ["não, quero manter", "nao"],
-    ["nao", "nao"],
-    ["melhor não", "nao"],
-    ["sim... espera, não", "nao"],
-    ["deixa como está", "nao"],
-  ])("negativa: %s", (text, want) => expect(cancelConfirmAnswer(text)).toBe(want));
-  test.each([
-    ["acho que sim", "vago"],
-    ["pode ser", "vago"],
-    ["tanto faz", "vago"],
-    ["hmm", "vago"],
-    ["qual horário?", "vago"],
-    ["beleza, obrigada", "vago"],
-    ["não vou poder ir", "vago"],
-    ["", "vago"],
-    ["👍", "vago"],
-  ])("vaga (na dúvida não cancela): %s", (text, want) => expect(cancelConfirmAnswer(text)).toBe(want));
-});
+/** A lista branca do revisor, literal: cada uma CANCELA (também com maiúscula, acento e pontuação). */
+const WHITELIST = [
+  "sim",
+  "s",
+  "ss",
+  "sim pode",
+  "sim pode cancelar",
+  "pode cancelar",
+  "pode sim",
+  "cancela",
+  "cancelar",
+  "pode cancelar sim",
+  "quero cancelar",
+  "sim quero cancelar",
+  "confirmo",
+  "confirmo o cancelamento",
+  "isso",
+  "isso mesmo",
+  "isso sim",
+  "sim por favor",
+  "pode",
+];
 
-describe("isCancelConfirmQuestion: a mensagem que saiu é a pergunta?", () => {
-  test("a frase canônica de `cancelQuestionResult` e variações de confirmação", () => {
-    expect(isCancelConfirmQuestion("Você confirma o cancelamento do seu horário de terça-feira, 16/06, às 10:00?")).toBe(true);
-    expect(isCancelConfirmQuestion("Você confirma que quer desistir do pedido de quinta-feira, 18/06, às 14:00?")).toBe(true);
-    expect(isCancelConfirmQuestion("Quer mesmo cancelar o horário de terça às 10h?")).toBe(true);
+/** As frases do revisor que o léxico antigo aceitava (e as do enunciado): NENHUMA cancela. */
+const REVIEWER_NOT_YES = [
+  "manter, sim",
+  "pode manter",
+  "pode deixar",
+  "continua, por favor",
+  "quero continuar com o horário",
+  "vou sim",
+  "ok, vou sim",
+  "vou comparecer sim",
+  "quero remarcar",
+  "não posso mais, mas quero remarcar pra quinta",
+  "sim\nquero remarcar pra quinta",
+  "sim\nqual o endereço?",
+  "perfeito, obrigada",
+  "ok obrigado",
+  "ok",
+  "perfeito",
+  "beleza",
+  "👍",
+  "",
+  "não",
+  "nao",
+  "nunca",
+  "depois",
+  "talvez",
+  "acho que sim",
+  "sim, mas",
+  "sim?",
+  "pode cancelar?",
+  "sim, terça",
+  "pode cancelar o das 10",
+  "sim 2",
+  "não, quero manter",
+  "sim... espera, não",
+  "deixa como está",
+  "pode ser",
+  "tanto faz",
+  "obrigada",
+  "sim, não vou poder ir",
+  "pode cancelar sim, não vou conseguir ir",
+  "sim pode cancelar por favor muito obrigado mesmo",
+  "trocar",
+  "mudar pra quinta",
+  "ir",
+];
+
+describe("cancelConfirmAnswer: lista branca fechada", () => {
+  test.each(WHITELIST)("cancela: %s", (text) => expect(cancelConfirmAnswer(text)).toBe("sim"));
+  test.each(WHITELIST.map((w) => w.toUpperCase() + "!"))("cancela com maiúscula e pontuação: %s", (text) => expect(cancelConfirmAnswer(text)).toBe("sim"));
+  test.each([
+    "Sim, pode cancelar, obrigada",
+    "pode cancelar, obrigada",
+    "sim obrigado",
+    "Sim, por favor.",
+    "isso, valeu",
+    "pode sim, ok",
+    "sim tá",
+    "Sim, tá bom",
+    "confirmo, obrigado!",
+    "sim 🙏",
+    "Sim\nobrigada",
+  ])("afirmação + só cortesia: %s", (text) => expect(cancelConfirmAnswer(text)).toBe("sim"));
+  test.each(REVIEWER_NOT_YES)("NÃO cancela: %s", (text) => expect(cancelConfirmAnswer(text)).not.toBe("sim"));
+  test("negativa e vontade de manter/trocar são 'nao' (só muda a mensagem ao modelo)", () => {
+    for (const t of ["manter, sim", "pode manter", "pode deixar", "vou sim", "quero remarcar", "não", "sim\nquero remarcar pra quinta"]) expect(cancelConfirmAnswer(t)).toBe("nao");
+    for (const t of ["ok obrigado", "perfeito", "👍", "", "sim\nqual o endereço?", "acho que sim"]) expect(cancelConfirmAnswer(t)).toBe("vago");
   });
-  test("citar o horário, prometer ver ou negar o cancelamento não é a pergunta", () => {
-    expect(isCancelConfirmQuestion("Seu horário de terça às 10:00 está confirmado, viu?")).toBe(false);
-    expect(isCancelConfirmQuestion("Deixa eu ver.")).toBe(false);
-    expect(isCancelConfirmQuestion("Não vou cancelar seu horário de terça, confirma que quer manter?")).toBe(false);
-    expect(isCancelConfirmQuestion("Posso te mandar o endereço da clínica?")).toBe(false);
+  test("teto de 6 palavras: afirmação com cortesia demais não vale", () => {
+    expect(cancelConfirmAnswer("sim pode cancelar por favor obrigada")).toBe("sim");
+    expect(cancelConfirmAnswer("sim pode cancelar por favor obrigada valeu")).not.toBe("sim");
   });
 });

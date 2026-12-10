@@ -98,6 +98,11 @@ export type SchedToolOutcome = {
      * (pedido pendente desistido). `from` = início do horário antigo/cancelado; `to` = início do novo (troca).
      */
     change?: { kind: "rescheduled" | "proposed" | "cancelled" | "withdrawn"; from: number; to?: number };
+    /**
+     * B3 (re-revisão do PR #231): `requestCancel` aceito. `text` é a pergunta canônica do servidor (`cancelPromptText`), que SUBSTITUI o
+     * texto do modelo no commit da rodada; `code` vai como marca da mensagem e só com ela (e esse texto exato) a intenção ganha `shownAt`.
+     */
+    cancelPrompt?: { code: string; text: string };
   };
 };
 
@@ -1208,6 +1213,7 @@ export const schedToolOutcomeValidator = v.object({
         to: v.optional(v.number()),
       })
     ),
+    cancelPrompt: v.optional(v.object({ code: v.string(), text: v.string() })),
   }),
 });
 const changeBlockValidator = v.union(

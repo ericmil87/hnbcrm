@@ -1956,14 +1956,13 @@ async function pendingPartySiblings(ctx: MutationCtx, a: Doc<"schedAppointments"
   return rows.filter((x) => x.partyKey === a.partyKey && x._id !== a._id);
 }
 
+/** Argumentos PÚBLICOS do cancelamento. A cascata do grupo (`viaParty`) não está aqui: só este módulo a liga (`CancelArgsInternal`). */
 type CancelArgs = {
     appointment: Doc<"schedAppointments">;
     actor: SchedActor;
     byClass: "staff" | "client" | "ai" | "system";
     reason?: string;
     now?: number;
-    /** Interno: chamada em cascata para os irmãos do grupo (não expande de novo). */
-    viaParty?: boolean;
     /**
      * Interno: cancelamento de LIMPEZA pelo sistema (só `cancelAppointmentsOfDeletedContactCore`). Não exige o módulo
      * ligado (a exclusão do contato não pode travar com a agenda desligada) e não lança por fuso gravado inválido;
@@ -1974,13 +1973,21 @@ type CancelArgs = {
     professionalNotice?: boolean;
 };
 
+/**
+ * Interno do módulo da porta: `viaParty` = chamada em cascata para os irmãos do grupo (não expande de novo e pula a conferência de conversa
+ * do ator IA, que já valeu para o principal) ou limpeza do contato excluído. Re-revisão do PR #231: nenhum chamador externo liga isto.
+ */
+type CancelArgsInternal = CancelArgs & { viaParty?: boolean };
+
 export async function cancelAppointmentCore(ctx: MutationCtx, args: CancelArgs): Promise<{ lateCancel: boolean }> {
-  const { lateCancel } = await cancelAppointmentCounted(ctx, args);
+  // O tipo público não tem `viaParty`; um chamador que o force (`as never`) também não o liga: o campo é descartado aqui.
+  const { viaParty: _ignored, ...publicArgs } = args as CancelArgsInternal;
+  const { lateCancel } = await cancelAppointmentCounted(ctx, publicArgs);
   return { lateCancel };
 }
 
 /** O cancelamento de fato; `cancelled` conta este + os irmãos do grupo cancelados em cascata (orçamento da cascata do contato). */
-async function cancelAppointmentCounted(ctx: MutationCtx, args: CancelArgs): Promise<{ lateCancel: boolean; cancelled: number }> {
+async function cancelAppointmentCounted(ctx: MutationCtx, args: CancelArgsInternal): Promise<{ lateCancel: boolean; cancelled: number }> {
   const now = args.now ?? Date.now();
   assertCancelClass(args.actor, args.byClass);
   if (args.systemReason !== undefined && args.byClass !== "system") fail("Só o sistema cancela por limpeza.");

@@ -5,6 +5,8 @@ import {
   bookedResult,
   buildSchedPromptBlock,
   cancelledResult,
+  CANCEL_PROMPT_REPLY_HINT,
+  cancelPromptText,
   cancelQuestionResult,
   changeAbilityOf,
   changeBlockedResult,
@@ -445,12 +447,18 @@ describe("B3: frases dos resultados", () => {
     expect(p.resultado).toBe("Pedi a troca para quinta e a equipe confirma. Por enquanto, seu horário de terça continua valendo.");
     expect(p.proximo_passo).toMatch(/NUNCA diga "remarcado"/);
   });
-  test("pergunta de confirmação: nada cancelado, código só para a IA", () => {
-    const q = cancelQuestionResult({ code: "c1", kind: "cancel", label: "terça" });
+  test("pergunta de confirmação: frase CANÔNICA do servidor (serviço, dia, hora, instrução de resposta); nada cancelado, código só para a IA", () => {
+    const prompt = cancelPromptText({ kind: "cancel", label: "terça às 10:00", serviceName: "Corte" });
+    expect(prompt).toBe(`Você confirma o cancelamento do seu horário de terça às 10:00 (Corte)? ${CANCEL_PROMPT_REPLY_HINT}`);
+    expect(CANCEL_PROMPT_REPLY_HINT).toBe("Responda SIM para cancelar ou NÃO para manter.");
+    const q = cancelQuestionResult({ code: "c1", prompt });
     expect(q.status).toBe("confirmar_com_cliente");
     expect(q.resultado).toMatch(/Nada foi cancelado ainda/);
-    expect(q.proximo_passo).toMatch(/Você confirma o cancelamento do seu horário de terça\?/);
-    expect(cancelQuestionResult({ code: "c2", kind: "withdraw", label: "quinta", originalLabel: "terça" }).proximo_passo).toMatch(/desistir do pedido de troca para quinta\? Seu horário de terça continua valendo/);
+    expect(q.proximo_passo).toContain(`O sistema envia ao cliente, no lugar da sua resposta desta rodada, a pergunta: "${prompt}"`);
+    expect(cancelPromptText({ kind: "withdraw", label: "quinta", serviceName: "Corte", originalLabel: "terça" })).toBe(
+      `Você confirma que quer desistir do pedido de troca para quinta (Corte)? Seu horário de terça continua valendo. ${CANCEL_PROMPT_REPLY_HINT}`
+    );
+    expect(cancelPromptText({ kind: "withdraw", label: "quinta" })).toBe(`Você confirma que quer desistir do pedido de quinta? ${CANCEL_PROMPT_REPLY_HINT}`);
   });
   test("cancelado / desistido e bloqueado (nunca cita multa nem diz que mudou)", () => {
     expect(cancelledResult({ kind: "cancel", label: "terça", duplicate: false }).resultado).toBe("O horário de terça foi cancelado, como você pediu.");
@@ -490,7 +498,9 @@ describe("B3 (revisão do PR #231): outro cadastro, teto do dia e grupo pendente
     expect(changeHandoffReason("remarcar", "limite_diario")).toBe(`Cliente quer remarcar um horário (limite de ${AI_CHANGES_PER_CONTACT_PER_DAY} mudanças por dia pela IA para este cliente)`);
   });
   test("desistir de grupo pendente diz quantas pessoas, na pergunta e na frase", () => {
-    expect(cancelQuestionResult({ code: "c1", kind: "withdraw", label: "terça", people: 3 }).proximo_passo).toMatch(/desistir do pedido de terça para as 3 pessoas\? O pedido sai para todas/);
+    expect(cancelPromptText({ kind: "withdraw", label: "terça", serviceName: "Aula", people: 3 })).toBe(
+      `Você confirma que quer desistir do pedido de terça (Aula) para as 3 pessoas? O pedido sai para todas. ${CANCEL_PROMPT_REPLY_HINT}`
+    );
     expect(cancelledResult({ kind: "withdraw", label: "terça", duplicate: false, people: 3 }).resultado).toBe("Seu pedido de terça para as 3 pessoas foi retirado, como você pediu.");
   });
 });

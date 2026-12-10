@@ -180,6 +180,8 @@ async function showOffersAndAnswer(who: Who, answer = "sim, pode") {
 }
 
 const TUE = "terça-feira, 16/06, às 10:00";
+/** A pergunta CANÔNICA do servidor para cancelar o horário de terça (o texto que sai, seja o que for que o modelo escreva). */
+const Q_TUE = `Você confirma o cancelamento do seu horário de ${TUE} (Consulta)? Responda SIM para cancelar ou NÃO para manter.`;
 
 // ---------------------------------------------------------------------------
 // Interruptor desligado = exatamente o comportamento de antes
@@ -417,7 +419,7 @@ describe("cancelar (duas fases) e desistir do pedido", () => {
     const m = stubLlm([call("requestCancel"), askConfirm, confirmPending, sayResult]);
     await turn(s, s.ana, "preciso cancelar minha consulta");
     expect(lastResult(m.requests[1])).toMatchObject({ status: "confirmar_com_cliente" });
-    expect(await lastReply(s.ana)).toBe(`Você confirma o cancelamento do seu horário de ${TUE}?`);
+    expect(await lastReply(s.ana)).toBe(Q_TUE);
     expect((await appointments())[0].status).toBe("scheduled");
     await turn(s, s.ana, "sim, pode cancelar");
     expect(envelopeField<{ codigo: string; o_que_e: string }>(m.requests[2], "confirmacao_pendente")).toMatchObject({ codigo: "c1", horario: TUE });
@@ -520,7 +522,7 @@ describe("cancelar (duas fases) e desistir do pedido", () => {
     await turn(s, s.ana, "troca minha consulta para quinta");
     await turn(s, s.ana, "o primeiro");
     await turn(s, s.ana, "pensando bem, deixa como estava");
-    expect(await lastReply(s.ana)).toMatch(new RegExp(`^Você confirma que quer desistir do pedido de troca para quinta-feira, 18/06, às \\d{2}:\\d{2}\\? Seu horário de ${TUE} continua valendo\\.$`));
+    expect(await lastReply(s.ana)).toMatch(new RegExp(`^Você confirma que quer desistir do pedido de troca para quinta-feira, 18/06, às \\d{2}:\\d{2} \\(Consulta\\)\\? Seu horário de ${TUE} continua valendo\\. Responda SIM para cancelar ou NÃO para manter\\.$`));
     await turn(s, s.ana, "sim");
     const appts = await appointments();
     expect(appts.find((a) => a._id === orig)!.status).toBe("scheduled");
@@ -534,7 +536,7 @@ describe("cancelar (duas fases) e desistir do pedido", () => {
     const m = stubLlm([call("findRescheduleTimes", { appointment: "a1", dateRef: "2026-06-18" }), offering, call("requestCancel"), askConfirm, confirmPending, sayResult, reply("Certo.")]);
     await turn(s, s.ana, "quero trocar para quinta");
     await turn(s, s.ana, "na verdade quero cancelar");
-    await turn(s, s.ana, "sim, cancela");
+    await turn(s, s.ana, "sim, pode cancelar");
     expect((await appointments()).map((a) => a.status)).toEqual(["cancelled"]);
     await turn(s, s.ana, "obrigada");
     expect(offersOf(m.requests.at(-1)!)).toEqual([]);
@@ -678,14 +680,14 @@ describe("B1: confirmação de cancelamento é de UM tiro e só vale com a pergu
       (req) => reply(`Aqui está o endereço: Rua das Flores, 100. (${lastResult(req).error})`),
     ]);
     await turn(s, s.ana, "acho que vou cancelar");
-    expect(await lastReply(s.ana)).toBe(`Você confirma o cancelamento do seu horário de ${TUE}?`);
+    expect(await lastReply(s.ana)).toBe(Q_TUE);
     await turn(s, s.ana, "não, quero manter");
     await turn(s, s.ana, "sim, manda");
     expect(await lastReply(s.ana)).toMatch(/codigo_desconhecido/);
     expect((await appointments())[0].status).toBe("scheduled");
   });
 
-  test("R2: requestCancel + resposta que NÃO é a pergunta ('deixa eu ver') mata a intenção; citar o horário depois não a ressuscita", async () => {
+  test("R2: requestCancel + o modelo escreve outra coisa ('deixa eu ver'): sai a pergunta CANÔNICA; a resposta seguinte da IA fecha a janela", async () => {
     const s = await seedOn();
     await staffBook(s);
     stubLlm([
@@ -696,9 +698,10 @@ describe("B1: confirmação de cancelamento é de UM tiro e só vale com a pergu
       (req) => reply(`Por nada! (${lastResult(req).error})`),
     ]);
     await turn(s, s.ana, "quero cancelar");
+    expect(await lastReply(s.ana)).toBe(Q_TUE);
+    await turn(s, s.ana, "e aí?");
     const st = await t.run((ctx) => ctx.db.query("schedConversationState").withIndex("by_conversation", (q) => q.eq("conversationId", s.ana.conversationId)).first());
     expect(st?.pendingCancel).toBeUndefined();
-    await turn(s, s.ana, "e aí?");
     await turn(s, s.ana, "beleza, obrigada");
     expect(await lastReply(s.ana)).toMatch(/codigo_desconhecido/);
     expect((await appointments())[0].status).toBe("scheduled");
@@ -814,6 +817,7 @@ describe("I2: teto de mudanças da IA por contato por dia", () => {
     await staffBook(s, { startTime: aiAt(10, 0, 17) });
     await staffBook(s, { startTime: aiAt(10, 0, 18) });
     expect((await cancelOf(s, s.ana, await askAndAnswer(s, s.ana, "sim", "a1"))).result.status).toBe("cancelado");
+    vi.setSystemTime(Date.now() + 5 * MIN); // a resposta da segunda pergunta não junta o "sim" da primeira
     expect((await cancelOf(s, s.ana, await askAndAnswer(s, s.ana, "sim", "a1"))).result.status).toBe("cancelado");
     const third = await t.mutation(internal.schedulingAi.internalRequestCancel, directArgs(s, s.ana, { appointment: "a1" }));
     expect(third.result.error).toBe("cancelamento_e_com_a_equipe");
@@ -921,5 +925,178 @@ describe("menores da revisão", () => {
     expect((await appointments())[0].status).toBe("pending_approval");
     const ctx = await t.query(internal.schedulingAi.internalContextBlock, { organizationId: s.organizationId, agentMemberId: s.agentId, conversationId: s.ana.conversationId, now: Date.now() });
     expect(ctx!.upcoming).toHaveLength(0);
+  });
+});
+
+
+// ---------------------------------------------------------------------------
+// Re-revisão do PR #231 (B1 determinístico): a pergunta é do servidor e a resposta é por lista branca
+// ---------------------------------------------------------------------------
+
+const stateOf = (who: Who) => t.run((ctx) => ctx.db.query("schedConversationState").withIndex("by_conversation", (q) => q.eq("conversationId", who.conversationId)).first());
+/** Mensagem do cliente (agrupada pelo debounce com a anterior: as duas chegam antes do turno). */
+async function inbound(s: AiSeed, who: Who, content: string) {
+  await t.run(async (ctx) => {
+    await ctx.db.insert("messages", {
+      organizationId: s.organizationId, conversationId: who.conversationId, leadId: who.leadId,
+      direction: "inbound", senderType: "contact", content, contentType: "text", isInternal: false, createdAt: Date.now() - MIN / 2,
+    });
+  });
+}
+/** Turno do "modelo" que confirma `c1` e devolve a frase do resultado (ou o motivo da recusa). */
+const confirmC1AndSay: Entry[] = [call("confirmCancel", { code: "c1" }), (req) => reply(lastResult(req).resultado ? String(lastResult(req).resultado) : `(${lastResult(req).error})`)];
+
+describe("B1 determinístico: a PERGUNTA é do servidor", () => {
+  test("o texto enviado no turno do requestCancel é a frase canônica mesmo quando o modelo escreve outra coisa (até 'cancelei'); marca no metadata e `shownAt`", async () => {
+    const s = await seedOn();
+    await staffBook(s);
+    stubLlm([call("requestCancel"), reply("Pronto, cancelei seu horário! Mais alguma coisa?")]);
+    await turn(s, s.ana, "quero cancelar minha consulta");
+    const sent = (await outbound(s.ana)).at(-1)!;
+    expect(sent.content).toBe(Q_TUE);
+    expect(sent.metadata).toMatchObject({ schedCancelPrompt: "c1" });
+    expect((await stateOf(s.ana))?.pendingCancel).toMatchObject({ code: "c1", prompt: Q_TUE, shownAt: sent.createdAt });
+    expect((await appointments())[0].status).toBe("scheduled");
+  });
+
+  test("requestCancel devolve a pergunta no `control.cancelPrompt` e o resultado bate com `returns`", async () => {
+    const s = await seedOn();
+    await staffBook(s);
+    const out = await t.mutation(internal.schedulingAi.internalRequestCancel, directArgs(s, s.ana, {}));
+    expect(out.control.cancelPrompt).toEqual({ code: "c1", text: Q_TUE });
+    assertMatchesReturns(out, ai.internalRequestCancel);
+  });
+
+  test("se o texto enviado não é a canônica (sem a marca, marca de outra intenção, ou outro texto), a intenção MORRE", async () => {
+    const s = await seedOn();
+    await staffBook(s);
+    const { markOffersShownFromText } = await import("./lib/schedAiState");
+    const mark = (text: string, cancelPromptCode?: string) =>
+      t.run((ctx) => markOffersShownFromText(ctx, { organizationId: s.organizationId, conversationId: s.ana.conversationId, text, now: Date.now(), ...(cancelPromptCode ? { cancelPromptCode } : {}) }));
+    const ask = () => t.mutation(internal.schedulingAi.internalRequestCancel, directArgs(s, s.ana, {}));
+    // sem a marca (rascunho aprovado, texto seguro, outra resposta), mesmo com o texto canônico
+    await ask();
+    await mark(Q_TUE);
+    expect((await stateOf(s.ana))?.pendingCancel).toBeUndefined();
+    // com a marca, mas o texto não contém a frase exata
+    await ask();
+    await mark(`Você confirma o cancelamento do seu horário de ${TUE}?`, "c2");
+    expect((await stateOf(s.ana))?.pendingCancel).toBeUndefined();
+    // marca de OUTRA intenção
+    await ask();
+    await mark(Q_TUE, "c2");
+    expect((await stateOf(s.ana))?.pendingCancel).toBeUndefined();
+    // a marca certa e o texto exato: abre a janela
+    await ask();
+    await mark(Q_TUE, "c4");
+    const open = (await stateOf(s.ana))?.pendingCancel;
+    expect(open).toMatchObject({ code: "c4" });
+    expect(open?.shownAt).toBeTypeOf("number");
+  });
+});
+
+describe("B1 determinístico: R6, R7, R8 de ponta a ponta", () => {
+  test("R6: o modelo pergunta com ALTERNATIVA ('cancelar ou manter?') → sai a canônica; 'manter, sim' NÃO cancela", async () => {
+    const s = await seedOn();
+    await staffBook(s);
+    stubLlm([call("requestCancel"), reply("Quer cancelar ou manter seu horário de terça às 10:00?"), ...confirmC1AndSay]);
+    await turn(s, s.ana, "acho que vou cancelar");
+    expect(await lastReply(s.ana)).toBe(Q_TUE);
+    await turn(s, s.ana, "manter, sim");
+    expect(await lastReply(s.ana)).toBe("(cliente_nao_confirmou)");
+    expect((await appointments())[0].status).toBe("scheduled");
+  });
+
+  test("R7: o modelo escreve 'continua valendo, quer cancelar algum outro?' → sai a canônica; 'ok obrigado' NÃO cancela", async () => {
+    const s = await seedOn();
+    await staffBook(s);
+    stubLlm([call("requestCancel"), reply(`Seu horário de ${TUE} continua valendo. Quer cancelar algum outro?`), ...confirmC1AndSay]);
+    await turn(s, s.ana, "tenho que cancelar?");
+    expect(await lastReply(s.ana)).toBe(Q_TUE);
+    await turn(s, s.ana, "ok obrigado");
+    expect(await lastReply(s.ana)).toBe("(confirmacao_nao_clara)");
+    expect((await appointments())[0].status).toBe("scheduled");
+  });
+
+  test("R8: pergunta canônica → 'pode manter' NÃO cancela", async () => {
+    const s = await seedOn();
+    await staffBook(s);
+    stubLlm([call("requestCancel"), askConfirm, ...confirmC1AndSay]);
+    await turn(s, s.ana, "quero cancelar");
+    expect(await lastReply(s.ana)).toBe(Q_TUE);
+    await turn(s, s.ana, "pode manter");
+    expect(await lastReply(s.ana)).toBe("(cliente_nao_confirmou)");
+    expect((await appointments())[0].status).toBe("scheduled");
+  });
+});
+
+describe("B1 determinístico: a RESPOSTA é por lista branca", () => {
+  test.each([
+    "manter, sim",
+    "pode manter",
+    "pode deixar",
+    "continua, por favor",
+    "quero continuar com o horário",
+    "vou sim",
+    "ok, vou sim",
+    "vou comparecer sim",
+    "quero remarcar",
+    "não posso mais, mas quero remarcar pra quinta",
+    "perfeito, obrigada",
+    "ok obrigado",
+    "beleza",
+    "👍",
+  ])("frase do revisor ('%s'): o modelo chama confirmCancel e NADA é cancelado", async (answer) => {
+    const s = await seedOn();
+    await staffBook(s);
+    const out = await cancelOf(s, s.ana, await askAndAnswer(s, s.ana, answer));
+    expect(out.result.status).toBe("erro");
+    expect(["cliente_nao_confirmou", "confirmacao_nao_clara"]).toContain(out.result.error);
+    expect((await appointments())[0].status).toBe("scheduled");
+  });
+
+  test.each([
+    ["sim", "quero remarcar pra quinta"],
+    ["sim", "qual o endereço?"],
+  ])("mensagens agrupadas pelo debounce ('%s' + '%s'): não cancela", async (first, second) => {
+    const s = await seedOn();
+    await staffBook(s);
+    const code = await askAndAnswer(s, s.ana, first);
+    await inbound(s, s.ana, second);
+    expect((await cancelOf(s, s.ana, code)).result.status).toBe("erro");
+    expect((await appointments())[0].status).toBe("scheduled");
+  });
+
+  test("áudio sem texto (sem transcrição) não é sim", async () => {
+    const s = await seedOn();
+    await staffBook(s);
+    const asked = await t.mutation(internal.schedulingAi.internalRequestCancel, directArgs(s, s.ana, {}));
+    await showOffersAndAnswer(s.ana, "");
+    await t.run(async (ctx) => {
+      const last = (await ctx.db.query("messages").withIndex("by_conversation_and_created", (q) => q.eq("conversationId", s.ana.conversationId)).collect()).at(-1)!;
+      await ctx.db.patch(last._id, { contentType: "audio" });
+    });
+    expect((await cancelOf(s, s.ana, asked.control.codes![0])).result.error).toBe("confirmacao_nao_clara");
+    expect((await appointments())[0].status).toBe("scheduled");
+  });
+
+  test("'não' e depois 'sim' (agrupadas, sem a IA no meio): não cancela", async () => {
+    const s = await seedOn();
+    await staffBook(s);
+    const code = await askAndAnswer(s, s.ana, "não");
+    await inbound(s, s.ana, "sim");
+    expect((await cancelOf(s, s.ana, code)).result.error).toBe("cliente_nao_confirmou");
+    expect((await appointments())[0].status).toBe("scheduled");
+  });
+
+  test.each(["sim", "pode cancelar, obrigada"])("caminho feliz de ponta a ponta ('%s'): cancelado", async (answer) => {
+    const s = await seedOn();
+    const appt = await staffBook(s);
+    stubLlm([call("requestCancel"), reply("Vou confirmar com você."), ...confirmC1AndSay]);
+    await turn(s, s.ana, "preciso cancelar a consulta");
+    expect(await lastReply(s.ana)).toBe(Q_TUE);
+    await turn(s, s.ana, answer);
+    expect(await lastReply(s.ana)).toBe(`O horário de ${TUE} foi cancelado, como você pediu.`);
+    expect((await appointments()).find((a) => a._id === appt)).toMatchObject({ status: "cancelled", cancelledByClass: "client" });
   });
 });

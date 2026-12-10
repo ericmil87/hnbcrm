@@ -282,50 +282,72 @@ export function customerTail(history: ReadonlyArray<{ de: string; texto: string 
 // B3: confirmação do cancelamento (defesa determinística por trás da decisão do modelo)
 // ---------------------------------------------------------------------------
 
-/** Frases de "não vou poder ir" que APOIAM o cancelamento: tiradas antes de procurar o "não" (sozinhas não são um sim). */
-const CANCEL_SUPPORT = /\bnao\s+(?:vou|consigo|posso|poderei|vai\s+dar)\s+(?:mais\s+)?(?:poder\s+|conseguir\s+)?(?:ir|comparecer|aparecer|vir|mais)\b|\bnao\s+preciso\s+mais\b/g;
-/** Negativa clara ("não", "nem", "melhor não", "quero manter", "deixa como está"). */
-const ANSWER_NO = /\b(?:nao|n|nops|nem|negativo|jamais|nunca|deixa\s+(?:como\s+esta|assim|quieto)|quero\s+manter|vou\s+manter|mantem|mantenha|desisti\s+de\s+cancelar)\b/;
-/** Dúvida ou resposta vaga: na dúvida, não confirma (a IA pergunta de novo). */
-const ANSWER_VAGUE =
-  /\b(?:acho|talvez|pode\s+ser|tanto\s+faz|sei\s+la|sera|quem\s+sabe|depois|vou\s+ver|vou\s+pensar|deixa\s+eu\s+(?:ver|pensar)|espera|pera|perai|calma|hum+|hm+|mais\s+ou\s+menos|qualquer)\b|\?/;
-/** Sim claro à pergunta "você confirma o cancelamento/desistência?". */
-const ANSWER_YES =
-  /\b(?:sim|s|ss|isso|exato|exatamente|confirm\w*|pode|cancela|cancelar|cancele|desmarca|quero|claro|com\s+certeza|certeza|ok|okay|positivo|por\s+favor|pfv|pf|uhum|aham|fechado|perfeito|desisto|desistir)\b/;
+/**
+ * LISTA BRANCA FECHADA (re-revisão do PR #231): o texto INTEIRO da resposta, normalizado, tem de ser uma destas afirmações curtas. Lógica
+ * invertida: tudo o que não está aqui NÃO é sim ("manter, sim", "pode manter", "vou sim", "quero remarcar", "ok obrigado"…).
+ */
+const CANCEL_YES = new Set([
+  "sim",
+  "s",
+  "ss",
+  "sim pode",
+  "sim pode cancelar",
+  "pode cancelar",
+  "pode sim",
+  "cancela",
+  "cancelar",
+  "pode cancelar sim",
+  "quero cancelar",
+  "sim quero cancelar",
+  "confirmo",
+  "confirmo o cancelamento",
+  "isso",
+  "isso mesmo",
+  "isso sim",
+  "sim por favor",
+  "pode",
+]);
+/** Cortesia que pode vir DEPOIS da afirmação (nunca sozinha). Mais longas primeiro. */
+const COURTESY = ["ta bom", "por favor", "obrigado", "obrigada", "valeu", "ok", "ta"];
+/** Teto de palavras da resposta inteira (afirmação + cortesia). */
+const CANCEL_ANSWER_MAX_WORDS = 6;
+/** Só para escolher a mensagem ao modelo (o veredito "não é sim" vale igual): negativa ou vontade de manter/trocar. */
+const ANSWER_NO = /\b(?:nao|n|nem|nunca|negativo|manter|mantem|mantenha|continua|continuar|deixa|deixar|remarc\w*|troc\w*|mud\w*|vou|ir|comparecer)\b/;
 
 export type CancelConfirmAnswer = "sim" | "nao" | "vago";
 
-/**
- * O que o cliente respondeu à pergunta de confirmação do cancelamento (as mensagens dele DEPOIS da pergunta, juntas). Só "sim" claro
- * deixa o cancelamento seguir; negativa ("não, quero manter") ou dúvida ("acho que sim", "pode ser", "tanto faz", pergunta de volta)
- * NÃO cancela, mesmo que o modelo chame `confirmCancel`.
- */
-export function cancelConfirmAnswer(text: string): CancelConfirmAnswer {
-  const n = norm(text)
+/** Minúsculas, sem acento, sem pontuação nem emoji (o `?` fica: pergunta de volta nunca é sim), espaços únicos. */
+function normalizeAnswer(text: string): string {
+  return norm(text)
     .replace(/[^a-z0-9?\s]/g, " ")
     .replace(/\s+/g, " ")
     .trim();
-  if (n.length === 0) return "vago";
-  const rest = n.replace(CANCEL_SUPPORT, " ");
-  if (ANSWER_NO.test(rest)) return "nao";
-  if (ANSWER_VAGUE.test(n)) return "vago";
-  return ANSWER_YES.test(rest) ? "sim" : "vago";
 }
 
-/** Verbo de cancelar/desistir/retirar na mensagem da IA. */
-const CANCEL_VERB = /\b(?:cancel\w*|desmarc\w*|desist\w*|retir\w*)\b/;
-/** A IA diz que NÃO vai cancelar ("não vou cancelar", "não cancelei"): não é a pergunta. */
-const NEGATED_CANCEL = /\bnao\s+(?:vou\s+|vamos\s+|foi\s+|sera\s+)?(?:cancel\w*|desmarc\w*|desist\w*|retir\w*)/;
-/** Pedido de confirmação: "confirma", "quer mesmo", "tem certeza", "posso cancelar". */
-const ASKS_CONFIRM =
-  /\b(?:confirm\w*|quer\s+mesmo|deseja\s+mesmo|tem\s+certeza|posso\s+(?:cancelar|desmarcar|retirar)|quer\s+(?:cancelar|desistir|retirar|que\s+eu\s+cancele)|deseja\s+(?:cancelar|desistir))\b/;
-
 /**
- * A mensagem da IA É a pergunta de confirmação do cancelamento/desistência (o horário já é conferido por quem chama): verbo de cancelar
- * ou desistir, pedido de confirmação e ponto de interrogação, sem negar o cancelamento. Citar o horário ("seu horário de terça está
- * confirmado, viu?") não basta.
+ * O que o cliente respondeu à pergunta de confirmação do cancelamento (as mensagens dele DEPOIS da pergunta, concatenadas). Só "sim" quando o
+ * texto inteiro é uma afirmação da lista branca, seguida no máximo de cortesia, em até 6 palavras, sem `?` nem número. Qualquer outra coisa
+ * NÃO cancela ("nao" quando há negativa/vontade de manter ou trocar; "vago" no resto, inclusive cortesia sozinha e áudio sem texto).
  */
-export function isCancelConfirmQuestion(text: string): boolean {
-  const n = norm(text);
-  return n.includes("?") && CANCEL_VERB.test(n) && ASKS_CONFIRM.test(n) && !NEGATED_CANCEL.test(n);
+export function cancelConfirmAnswer(text: string): CancelConfirmAnswer {
+  const n = normalizeAnswer(text);
+  if (n.length === 0) return "vago";
+  if (n.includes("?") || /\d/.test(n)) return ANSWER_NO.test(n) ? "nao" : "vago";
+  const words = n.split(" ");
+  if (words.length <= CANCEL_ANSWER_MAX_WORDS) {
+    let rest = ` ${n} `;
+    // tira a cortesia do FIM, quantas vierem ("pode cancelar, obrigada", "sim por favor, valeu")
+    for (let changed = true; changed; ) {
+      changed = false;
+      for (const c of COURTESY) {
+        if (rest.endsWith(` ${c} `) && rest.trim() !== c) {
+          rest = rest.slice(0, rest.length - c.length - 1);
+          changed = true;
+        }
+      }
+    }
+    const core = rest.trim();
+    if (CANCEL_YES.has(core) || CANCEL_YES.has(n)) return "sim";
+  }
+  return ANSWER_NO.test(n) ? "nao" : "vago";
 }
