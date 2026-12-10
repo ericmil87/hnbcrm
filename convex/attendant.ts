@@ -140,6 +140,7 @@ import { SCHED_CLAIM_JUDGE_ENABLED } from "./lib/schedConstants";
 import { localDateOf } from "./lib/schedTime";
 import { buildAttendantFinalInstruction, buildTimeAnchor } from "./lib/promptTimeAnchor";
 import { customerTail, customerTextForGroup, detectCustomerIntent, groupCountAnswer, iaAskedHowMany, isChangeIntent, mentionsGroup, mentionsOtherService } from "./lib/schedIntent";
+import { norm as normSchedText } from "./lib/schedTimeText";
 import { type SafeFacts, schedSafeReply } from "./lib/schedSafeText";
 import { markOffersShownFromText } from "./lib/schedAiState";
 // ── Follow-up da IA (v0.60) ──
@@ -2308,8 +2309,20 @@ const GROUP_EVIDENCE_MESSAGES = 30;
  * grupo ("duas", "eu e ela", "sim, as duas"). `groupCountAnswer` só vale como resposta: na primeira fala, "eu e a Bia trabalhamos juntas"
  * contaria 2.
  */
+/** A IA confirmou uma reserva nesta fala (com hora): fronteira da varredura de sinal de grupo. */
+const BOOKING_DONE_TEXT = /\b(?:pedido registrado|registrei o pedido|agendad[oa]s?|marcad[oa]s?|reservad[oa]s?|confirmad[oa]s?)\b/;
+
 function clientAskedForGroup(history: ReadonlyArray<{ de: string; texto: string }>, groupAsked: boolean, iaAsked: boolean): boolean {
-  const recent = history.filter((m) => m.de === "cliente").slice(-GROUP_EVIDENCE_MESSAGES);
+  // 2ª revisão do #259: o pedido de grupo JÁ ATENDIDO não vale para a próxima busca. A varredura para na última fala da IA que confirmou uma
+  // reserva ("Pedido registrado para …, para 2 pessoas", "Agendado … às 19:00"); antes dela, só o teto.
+  let from = 0;
+  for (let i = history.length - 1; i >= 0; i--) {
+    if (history[i].de !== "cliente" && BOOKING_DONE_TEXT.test(normSchedText(history[i].texto)) && /\d{1,2}(?::\d{2}|\s*h\b)/.test(history[i].texto)) {
+      from = i + 1;
+      break;
+    }
+  }
+  const recent = history.slice(from).filter((m) => m.de === "cliente").slice(-GROUP_EVIDENCE_MESSAGES);
   if (recent.some((m) => mentionsGroup(m.texto))) return true;
   if (mentionsGroup(customerTextForGroup(history))) return true;
   if (!groupAsked && !iaAsked) return false;

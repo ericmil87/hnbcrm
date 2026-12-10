@@ -258,6 +258,15 @@ describe("grupo citado por nome ('eu e a Ana, juntas') não vira reserva de uma 
     const h = [{ de: "cliente", texto: "Oi, queria marcar uma massagem, somos 3" }, ...filler];
     expect(isGroupRefusal(JSON.stringify({ service: "Massagem casal", dateRef: "2026-06-15", people: 3 }), h, false)).toBeNull();
     expect(isGroupRefusal(JSON.stringify({ service: "Massagem casal", dateRef: "2026-06-15", people: 3 }), [{ de: "cliente", texto: "pode ser pra 3?" }], false)).toBeNull();
+    // 2ª revisão: grupo JÁ ATENDIDO ontem ("Pedido registrado … para 2 pessoas") não vale para o caso Bia de hoje: pergunta
+    const served = [
+      { de: "cliente", texto: "Queria marcar pilates pra mim e pra minha filha, juntas" },
+      { de: "ia", texto: "Pedido registrado para segunda-feira, 15/06, às 19:00, para 2 pessoas, aguardando confirmação da equipe." },
+      { de: "cliente", texto: "Oi! Queria uma aula de pilates terça às 19h, eu e a Bia trabalhamos juntas, ela que me falou de vocês" },
+    ];
+    expect(isGroupRefusal(JSON.stringify({ service: "Pilates", dateRef: "2026-06-16", people: 2 }), served, false)).toEqual({ answered: null, unconfirmed: true });
+    // e sem a confirmação da reserva no meio, o pedido de grupo continua valendo
+    expect(isGroupRefusal(JSON.stringify({ service: "Pilates", dateRef: "2026-06-16", people: 2 }), [served[0], { de: "ia", texto: "Que dia fica melhor?" }, served[2]], false)).toBeNull();
     // sem sinal nenhum, recusa perguntando
     expect(isGroupRefusal(JSON.stringify({ service: "Massagem casal", dateRef: "2026-06-15", people: 2 }), [{ de: "cliente", texto: "Oi, queria uma massagem sábado, minha filha me indicou" }], false)).toEqual({ answered: null, unconfirmed: true });
   });

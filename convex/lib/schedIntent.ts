@@ -123,6 +123,8 @@ const PRA_KIN_MIM = new RegExp(`\\b(?:para|pra|pro)\\s+(?:(?:a|o)\\s+)?(?:(?:min
 const PRA_N_PEOPLE =
   /(?<!\b(?:as|a|dia|ate|das|de)\s)\b(?:para|pra)\s+(?:duas|dois|tres|quatro|[2-4])\b(?!\s*(?:h\b|hs\b|:|horas?\b|da\s+(?:tarde|manha|noite)|em\s+ponto|e\s+(?:meia|quinze|trinta|\d)|\d|semanas?\b|meses\b|dias\b|sess\w*|aulas?\b|vezes\b|minutos\b|reais\b|anos\b|parcelas?\b|horarios?\b))/;
 const BRING_KIN = new RegExp(`\\b(?:vou\\s+levar|levo|levarei|vou\\s+trazer|trago)\\s+(?:(?:a|o)\\s+)?(?:minha|meu)\\s+${KIN}\\b[^.!?]{0,60}?\\b(?:junto|juntos|juntas|tambem)\\b`);
+/** A companhia só vai ver/assistir/acompanhar ("vou levar minha filha também pra ela ver"). */
+const VIEW_ONLY = /\b(?:pra|para)\s+(?:ela|ele)\s+(?:ver|assistir|olhar|conhecer|acompanhar|esperar|me\s+acompanhar)\b|\b(?:so|apenas)\s+(?:pra|para)\s+(?:ver|acompanhar|assistir|olhar)\b|\b(?:vai|vem)\s+(?:so\s+)?(?:assistir|olhar|esperar|acompanhar)\b/;
 const OTHER_TOO = /\b(?:ela|ele)\s+(?:tambem\s+)?(?:corta|faz|vai\s+(?:fazer|cortar)|quer\s+(?:fazer|cortar))\s+(?:junto|tambem)\b/;
 
 /** O texto fala de MAIS DE UMA pessoa que querem marcar? (número de pessoas, ou parentesco/companhia + intenção de marcar; "só eu" vence.) */
@@ -131,8 +133,10 @@ export function mentionsGroup(text: string): boolean {
   const n = norm(raw);
   if (ONLY_ME.test(n) || COMPANION_ONLY.test(n) || PAST.test(n)) return false;
   if (GRUPO_COUNT.test(n) || PRA_N_PEOPLE.test(n)) return true;
+  // 2ª revisão do #259: "vou levar minha filha também, ela corta junto" dita SOZINHA não tem verbo de marcar e é grupo; a que só vai ver/assistir não
+  if ((BRING_KIN.test(n) || OTHER_TOO.test(n)) && !VIEW_ONLY.test(n)) return true;
   if (!BOOKING_INTENT.test(n)) return false;
-  if (PRA_KIN_MIM.test(n) || BRING_KIN.test(n) || OTHER_TOO.test(n)) return true;
+  if (PRA_KIN_MIM.test(n)) return true;
   if (GRUPO_KIN.test(n) || CASAL.test(n)) return true;
   if (NOS_N.test(n) && NOS_N_BOOK.test(n) && !NOS_N_PAST.test(n)) return true;
   if (PRA_MIM_N.test(n) || PRA_MIM_CAP.test(raw)) return true;

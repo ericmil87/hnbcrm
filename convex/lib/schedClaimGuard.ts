@@ -236,6 +236,8 @@ const HANDOFF_PASS =
 const PASSEI_PEDIDO = /^passei\s+(?:o\s+|a\s+|seu\s+|sua\s+)?(?:pedido|solicitacao|recado|caso)\b/;
 const PASSEI_TO_TEAM =
   /^passei\b[^.!?,;]{0,70}?\b(?:para|pra|com)\s+(?:a\s+|o\s+)?(?:(?:nossa|nosso|minha)\s+)?(?:equipe|time|eles|elas|atendente|atendentes|colegas|pessoal|responsaveis?|humanos?|setor)\b/;
+/** 2ª revisão do #259: dia citado sem hora ("quinta tá garantido", "amanhã já tá certo", "dia 26") também tira a frase da isenção do "passei". */
+const DAY_REF = /\b(?:segunda|terca|quarta|quinta|sexta|sabado|domingo|amanha|hoje|depois de amanha|dia\s+\d{1,2})\b/;
 const NOW_IS = /\b(?:agora\s+(?:e|eh|fica|ficou|vai ser|sera)|ficou|fica|ficara|vai ficar)\b/;
 /** "para quarta", "pra dia 25", "para as 9h": destino de uma mudança de horário. */
 const MOVE_TARGET = /\b(?:para|pra)\s+(?:o\s+|a\s+|as\s+)?(?:segunda|terca|quarta|quinta|sexta|sabado|domingo|amanha|hoje|dia\s+\d|\d)/;
@@ -402,7 +404,7 @@ function claimsChange(n: string, hasMention: boolean, hasOfferVerb: boolean, han
       // "passei seu pedido" SEM a equipe como destino: repasse só com a frase LIMPA (sem hora, destino nem "agora é/ficou"); o lastro do repasse
       // é a regra 0a. Com "para a equipe/eles" explícito, vale a regra de antes (abaixo), igual à base.
       if (re === CHANGE_CLAIM && PASSEI_PEDIDO.test(n.slice(m.index ?? 0)) && !PASSEI_TO_TEAM.test(n.slice(m.index ?? 0))) {
-        if (!hasMention && !MOVE_TARGET.test(n) && !NOW_IS.test(n)) continue;
+        if (!hasMention && !DAY_REF.test(n) && !MOVE_TARGET.test(n) && !NOW_IS.test(n)) continue;
         return true;
       }
       // com a equipe como destino, "… e agora é/ficou quinta às 15h" continua mudança (aperto: a base deixava passar)
@@ -549,6 +551,32 @@ function isBareTimeSentence(n: string): boolean {
  */
 const EXIST_NEG =
   /\bnao\s+(?:\w+\s+){0,2}?(?:encontrei|encontramos|achei|achamos|localizei|localizamos|vejo|vi|aparece|aparecem|consta|constam|existe|existem|tenho|temos|ha|tem(?!\s+problema)|registr\w*)\b|\bnenhum[a]?\s+(?:horario|agendamento|registro|consulta|sessao|reserva|pedido)\b/;
+/**
+ * 2ª revisão do #259 (B1): o que vem entre o verbo de existência e a hora tem de ser o PRÓPRIO objeto-horário (estrutura, não lista de frases):
+ * determinante/`nenhum` + possessivo/demonstrativo + substantivo de horário, e depois só preposição, dia, data ou particípio de registro.
+ * Qualquer outra palavra (problema, cancelamento, falta, erro, mudança, "nada errado"…) recusa a isenção: na dúvida, NÃO isenta.
+ */
+const OBJ_DET = new Set(["nenhum", "nenhuma", "o", "a", "os", "as", "um", "uma"]);
+const OBJ_POSS = new Set(["seu", "sua", "seus", "suas", "esse", "essa", "este", "esta"]);
+const OBJ_NOUN = /^(?:horarios?|agendamentos?|consultas?|sess(?:ao|oes)|reservas?|registros?|vagas?|aulas?|atendimentos?)$/;
+const OBJ_GAP_OK =
+  /^(?:de|da|do|das|dos|para|pra|pro|as|a|o|em|no|na|dia|feira|neste|nesse|nesta|nessa|este|esse|esta|essa|proxima|proximo|semana|marcad[oa]s?|ativ[oa]s?|registrad[oa]s?|agendad[oa]s?|segunda|terca|quarta|quinta|sexta|sabado|domingo|amanha|hoje|depois|\d{1,2}(?:\/\d{1,2}(?:\/\d{2,4})?)?)$/;
+/** `gap` (texto normalizado entre o verbo e a hora) é só o objeto-horário? `needNoun`: exige o substantivo (sem ele, só dia/preposição). */
+function objectGapOk(gap: string, needNoun: boolean): boolean {
+  const toks = gap.replace(/[^a-z0-9/ ]/g, " ").split(/\s+/).filter(Boolean);
+  let i = 0;
+  if (i < toks.length && OBJ_DET.has(toks[i])) i++;
+  const poss = i < toks.length && OBJ_POSS.has(toks[i]);
+  if (poss) i++;
+  const hasNoun = i < toks.length && OBJ_NOUN.test(toks[i]);
+  if (hasNoun) i++;
+  else if (needNoun && toks.length > 0) return false;
+  else if (poss) return false; // "a sua …" sem substantivo de horário ("o seu de amanhã" fica de fora: na dúvida, não isenta)
+  for (; i < toks.length; i++) if (!OBJ_GAP_OK.test(toks[i])) return false;
+  return true;
+}
+/** Logo depois do verbo de existência (forma do tópico): o objeto começa por substantivo de horário. */
+const OBJ_HEAD = /^\s*(?:(?:nenhum|nenhuma|o|a|um|uma)\s+)?(?:(?:seu|sua|esse|essa)\s+)?(?:horarios?|agendamentos?|consultas?|sess(?:ao|oes)|reservas?|registros?|vagas?)\b(?!\s+de\s+(?:cancel|falta|mudanca|alteracao|problema|erro|atraso|pendencia|conflito))/;
 const TOPIC_OPEN = /^\W*(?:sobre|quanto\s+(?:a|ao|as)|a respeito d\w*)\b/;
 const TEAM_CHECK =
   /\b(?:pedir|peco|peca|pedi|pedirei|pedimos|solicit\w+|encaminh\w+)\s+(?:\w+\s+){0,4}?(?:equipe|recepcao)\s+(?:\w+\s+){0,2}?(?:conferir|verificar|checar|olhar|confirmar|consultar|ver)\b/;
@@ -603,12 +631,23 @@ function echoExempt(s: { n: string; mentions: TimeMention[] }, m: TimeMention, r
   const team = TEAM_CHECK.exec(s.n);
   if (echo && team && team.index < rel) return true;
   const possessiveAt = before.search(POSSESSIVE);
-  // existência negada na oração, antes da hora; possessivo só como objeto dela ("não encontrei a sua consulta de quarta às 9h")
+  // existência negada na oração, antes da hora, e entre o verbo e a hora SÓ o objeto-horário ("não encontrei a sua consulta de quarta às 9h";
+  // "não encontrei problema no seu horário de amanhã às 10h" não)
   const exist = EXIST_NEG.exec(before);
-  if (exist && (possessiveAt < 0 || exist.index < possessiveAt)) return true;
-  // tópico: "Sobre a quarta às 9h: não encontrei nenhum horário…" (só com o eco: a hora é a que o cliente disse)
+  if (exist) {
+    const isNoun = /^nenhum/.test(exist[0]);
+    const gap = isNoun ? before.slice(exist.index) : before.slice(exist.index + exist[0].length);
+    if (objectGapOk(gap, false)) return true;
+  }
+  // tópico: "Sobre a quarta às 9h: não encontrei nenhum horário…" (só com o eco: a hora é a que o cliente disse); o tópico é só o objeto-horário
+  // e o que o verbo nega é um horário
   const colon = s.n.indexOf(":");
-  if (echo && TOPIC_OPEN.test(s.n) && colon > rel && EXIST_NEG.test(s.n.slice(colon)) && !POSSESSIVE.test(s.n.slice(0, rel))) return true;
+  const topic = TOPIC_OPEN.exec(s.n);
+  if (echo && topic && colon > rel && objectGapOk(s.n.slice(topic.index + topic[0].length, rel), false)) {
+    const after = s.n.slice(colon);
+    const v = EXIST_NEG.exec(after);
+    if (v && (/^nenhum/.test(v[0]) ? OBJ_HEAD.test(after.slice(v.index)) : OBJ_HEAD.test(after.slice(v.index + v[0].length)))) return true;
+  }
   // correção: horário REAL na mesma frase e a hora negada logo antes ("…às 14h, não às 10h")
   return sentenceHasReal && possessiveAt < 0 && DIRECT_NEG.test(before);
 }

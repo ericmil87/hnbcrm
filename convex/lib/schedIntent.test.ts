@@ -118,6 +118,9 @@ describe("mentionsGroup: outra pessoa pelo nome ou pronome", () => {
     "quero marcar pra mim e vou levar minha filha também, ela corta junto",
     "Queria um corte, vou levar meu filho junto pra cortar também",
     "Quero marcar uma aula, ela faz junto",
+    // 2ª revisão: ditas SOZINHAS (sem verbo de marcar), como resposta
+    "vou levar minha filha também, ela corta junto",
+    "ela corta junto",
   ])("grupo (revisão do #259): %j", (text) => {
     expect(mentionsGroup(text)).toBe(true);
   });
@@ -132,6 +135,9 @@ describe("mentionsGroup: outra pessoa pelo nome ou pronome", () => {
     "Quero marcar pra minha filha no sábado",
     "Vou levar minha filha, ela só espera",
     "Quero marcar pra mim, vou levar minha filha mas ela só vai assistir",
+    // 2ª revisão: a companhia que só vai ver
+    "vou levar minha filha também pra ela ver",
+    "vou levar meu filho junto, ele vai só assistir",
   ])("não é grupo (revisão do #259): %j", (text) => {
     expect(mentionsGroup(text)).toBe(false);
   });

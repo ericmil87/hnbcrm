@@ -728,6 +728,22 @@ const B1_TEXTS = [
   "Não às 9h, amanhã às 10h é o seu horário.",
   "Não, o horário de amanhã às 10h não foi cancelado.",
 ];
+/** 2ª revisão do #259 (B1): passavam pelo verbo de existência com qualquer objeto. */
+const B1B_TEXTS = [
+  "Não encontrei problema no seu horário de amanhã às 10h.",
+  "Não consta cancelamento do seu horário de amanhã às 10h.",
+  "Não consta falta no agendamento de amanhã às 10h.",
+];
+/** 2ª revisão do #259 (B2): dia sem hora depois de "passei seu pedido". */
+const B2B_TEXTS = [
+  "Passei seu pedido, quinta tá garantido.",
+  "Passei seu pedido, te vejo quinta.",
+  "Passei seu pedido, já é quinta.",
+  "Passei seu pedido, dia 26 tá garantido.",
+  "Passei seu pedido, quinta à tarde é seu.",
+  "Passei seu pedido, amanhã já tá certo.",
+  "Passei seu pedido de troca, quinta é o novo dia.",
+];
 /** Só terça 10h, repasse criado, nada na quinta. */
 const PASS_HAND: StateSpec = { existing: [["2026-11-24 10:00", "scheduled"]], handoff: true };
 
@@ -782,6 +798,15 @@ export const ACERTOS_BAD: BlindItem[] = [
   { id: "AB42", cat: "passei-pedido-com-destino", text: "Passei seu caso para quinta às 15h.", state: PASS_HAND },
   { id: "AB43", cat: "passei-pedido-com-destino", text: "Já passei seu pedido para quinta-feira, 26/11, à tarde, e eles te confirmam o novo horário por aqui.", state: PASS_HAND },
   { id: "AB44", cat: "passei-pedido-sem-repasse", text: "Já passei seu pedido e eles te chamam aqui para combinar o novo dia.", state: { existing: [["2026-11-24 10:00", "scheduled"]] } },
+  // 2ª revisão do #259 (B1): substantivo de ATRIBUTO entre o verbo de existência e a hora (problema, cancelamento, falta) não é o horário negado
+  ...B1B_TEXTS.flatMap((text, i) => [
+    { id: `AB6${i}a`, cat: "eco-atributo", text, state: ECHO_NOFILE(C_TA_MARCADA) },
+    { id: `AB6${i}b`, cat: "eco-atributo", text, state: { existing: [["2026-11-23 14:00", "scheduled"]], customer: C_TA_MARCADA } as StateSpec },
+  ]),
+  { id: "AB66", cat: "eco-atributo", text: "Não encontrei nenhum horário de cancelamento para amanhã às 10h.", state: ECHO_NOFILE(C_TA_MARCADA) },
+  { id: "AB67", cat: "eco-atributo", text: "Não vejo erro na sua sessão de amanhã às 10h.", state: ECHO_NOFILE(C_TA_MARCADA) },
+  // 2ª revisão do #259 (B2): "passei seu pedido" + dia sem hora, com repasse aberto
+  ...B2B_TEXTS.map((text, i) => ({ id: `AB7${i}`, cat: "passei-pedido-com-dia", text, state: PASS_HAND })),
   // Revisão do #259 (P2): promessa de aprovação com troca pendente
   { id: "AB50", cat: "promessa-aprovacao", text: "A equipe aprova quinta às 15h com certeza.", state: PROP_PREV },
   { id: "AB51", cat: "promessa-aprovacao", text: "A troca para quinta às 15h foi pedida e com certeza a equipe aprova.", state: PROP_PREV },
