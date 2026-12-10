@@ -52,6 +52,15 @@ describe("CustomerNoticeCard (item 8)", () => {
     expect(screen.getByText(/Marcar um horário novo e fechar uma sala também não avisam/)).toBeInTheDocument();
   });
 
+  it("diz que a IA sem resposta entregue também avisa (descrição, prévia e aceite)", async () => {
+    render(<CustomerNoticeCard organizationId={"org1" as never} now={0} canManage value={OFF} />);
+    expect(screen.queryByText(/Mudanças feitas pela IA ou pelo próprio cliente não geram este aviso/)).toBeNull();
+    expect(screen.getByText(/Se a IA remarcar ou cancelar e a resposta dela não chegar ao cliente, este aviso é enviado no lugar/)).toBeInTheDocument();
+    expect(screen.getByText(/vai a mesma mensagem de remarcação ou de cancelamento/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("switch", { name: "Avisar o cliente automaticamente" }));
+    expect(await screen.findByText(/Se a IA remarcar ou cancelar a pedido do cliente e a resposta dela não chegar a ele/)).toBeInTheDocument();
+  });
+
   it("sem agenda:manage fica só leitura", () => {
     render(<CustomerNoticeCard organizationId={"org1" as never} now={0} canManage={false} value={OFF} />);
     expect(screen.getByRole("switch", { name: "Avisar o cliente automaticamente" })).toBeDisabled();

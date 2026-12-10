@@ -5190,8 +5190,19 @@ const applicationTables = {
     // O cliente mudou o horário por conta própria (IA, link, "o cliente cancelou") depois que esta linha fechou: a
     // próxima não herda `known`/`told` dela.
     knownResetAt: v.optional(v.number()),
+    // Ato da IA (a pedido do cliente) nesta linha, ainda sem saber se a resposta da IA saiu: conversa, relógio do ato e o
+    // estado em que ele deixou o horário. Na entrega: resposta da IA gravada depois do ato = o cliente sabe esse estado
+    // (`customer_changed` se nada mudou depois); sem resposta = avisa como ato da equipe.
+    aiAct: v.optional(
+      v.object({
+        conversationId: v.id("conversations"),
+        at: v.number(),
+        status: v.union(v.literal("pending"), v.literal("booked"), v.literal("cancelled")),
+        startTime: v.number(),
+      })
+    ),
     actorMemberId: v.optional(v.id("teamMembers")),
-    actorVia: v.string(),                         // app | copilot | telegram | rest | mcp
+    actorVia: v.string(),                         // app | copilot | telegram | rest | mcp | attendant
     status: v.union(v.literal("pending"), v.literal("sent"), v.literal("skipped")),
     reason: v.optional(customerNoticeSkipReasonValidator),
     conversationId: v.optional(v.id("conversations")),
