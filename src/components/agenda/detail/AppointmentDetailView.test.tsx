@@ -203,7 +203,7 @@ describe("AppointmentDetailView", () => {
 describe("CancelDialog", () => {
   it("motivo é opcional e vai no confirmar", async () => {
     const onConfirm = vi.fn();
-    render(<CancelDialog open busy={false} onClose={() => undefined} onConfirm={onConfirm} />);
+    render(<CancelDialog open busy={false} onClose={() => undefined} onConfirm={onConfirm} notice={null} />);
     await userEvent.type(screen.getByLabelText("Motivo (opcional)"), "viajou");
     await userEvent.click(screen.getByRole("button", { name: "Cancelar horário" }));
     expect(onConfirm).toHaveBeenCalledWith("viajou");
@@ -217,6 +217,37 @@ describe("CancelDialog", () => {
     expect(screen.getByText("O cliente não será avisado desta vez.")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Cancelar horário" }));
     expect(onConfirm).toHaveBeenCalledWith("", false);
+  });
+
+  it("plano carregando: o confirmar espera (o aviso não sai antes de a linha aparecer)", async () => {
+    const onConfirm = vi.fn();
+    const { rerender } = render(<CancelDialog open busy={false} onClose={() => undefined} onConfirm={onConfirm} notice={undefined} />);
+    const confirm = screen.getByRole("button", { name: "Cancelar horário" });
+    expect(confirm).toBeDisabled();
+    await userEvent.click(confirm);
+    expect(onConfirm).not.toHaveBeenCalled();
+    rerender(<CancelDialog open busy={false} onClose={() => undefined} onConfirm={onConfirm} notice={{ willNotify: true, channel: "WhatsApp" }} />);
+    expect(screen.getByRole("button", { name: "Cancelar horário" })).toBeEnabled();
+  });
+
+  it("'Não avisar desta vez' zera ao reabrir a folha", async () => {
+    const onConfirm = vi.fn();
+    const notice = { willNotify: true, channel: "WhatsApp" };
+    const { rerender } = render(<CancelDialog open busy={false} onClose={() => undefined} onConfirm={onConfirm} notice={notice} />);
+    await userEvent.click(screen.getByLabelText("Não avisar desta vez"));
+    rerender(<CancelDialog open={false} busy={false} onClose={() => undefined} onConfirm={onConfirm} notice={notice} />);
+    rerender(<CancelDialog open busy={false} onClose={() => undefined} onConfirm={onConfirm} notice={notice} />);
+    expect(screen.getByLabelText("Não avisar desta vez")).not.toBeChecked();
+    await userEvent.click(screen.getByRole("button", { name: "Cancelar horário" }));
+    expect(onConfirm).toHaveBeenCalledWith("");
+  });
+
+  it("motivos novos do servidor (sem identidade, voltou ao horário conhecido, integração, erro) mostram o rótulo PT-BR dele", () => {
+    for (const label of ["o contato não tem identificação neste canal do Instagram/Messenger", "o horário voltou ao que o cliente já conhecia antes do envio", "a integração (API/MCP) não pediu para avisar o cliente", "ocorreu um erro ao preparar o aviso"]) {
+      const { unmount } = render(<CancelDialog open busy={false} onClose={() => undefined} onConfirm={() => undefined} notice={{ willNotify: false, reason: "x", reasonLabel: label }} />);
+      expect(screen.getByText(`O cliente não será avisado: ${label}.`)).toBeInTheDocument();
+      unmount();
+    }
   });
 
   it("aviso ao cliente: motivo de não avisar; org sem o aviso ligado não mostra nada", () => {

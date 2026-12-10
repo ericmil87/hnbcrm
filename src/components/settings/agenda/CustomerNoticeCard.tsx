@@ -114,6 +114,9 @@ export function CustomerNoticeCard({ organizationId, now, canManage, value }: Cu
         </div>
 
         <p className="text-xs text-text-muted">Desfazer uma mudança logo depois de fazê-la não avisa o cliente: se a mensagem ainda não saiu, ela é cancelada.</p>
+        <p className="text-xs text-text-muted">
+          Por integração (API ou MCP) o cliente só é avisado quando a chamada manda notifyCustomer: true; sem isso, nada é enviado. Marcar um horário novo e fechar uma sala também não avisam o cliente.
+        </p>
       </div>
 
       <ConfirmDialog

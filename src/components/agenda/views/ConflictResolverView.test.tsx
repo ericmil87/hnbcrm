@@ -6,7 +6,7 @@ function setup(over: Partial<ConflictResolverViewProps> = {}) {
   const h = { onApplyResources: vi.fn(), onPickSuggestion: vi.fn(), onReschedule: vi.fn(), onCancel: vi.fn(), onManual: vi.fn(), onClose: vi.fn() };
   render(
     <ConflictResolverView
-      who="Maria" when="seg, 23/11 · 14:00" service="Sessão" origin="staff" kind="resource_closed" busy={false}
+      who="Maria" when="seg, 23/11 · 14:00" service="Sessão" origin="staff" kind="resource_closed" busy={false} notice={null}
       suggestions={[{ key: "1", startTime: 111, resourceIds: ["s2"], label: "qua, 25/11 às 14:00 em Sala 2" }]}
       groups={[{ missing: { _id: "s1", kind: "room", name: "Sala 1" }, candidates: [{ _id: "s2", kind: "room", name: "Sala 2" }] }]}
       {...h} {...over}
@@ -85,5 +85,25 @@ describe("ConflictResolverView", () => {
     expect(apply).toBeEnabled();
     fireEvent.click(apply);
     expect(h.onApplyResources).toHaveBeenCalledWith({ s1: "s2", p1: "p2" });
+  });
+  it("cancelar: linha do aviso, carregando espera e 'Não avisar desta vez' manda notifyCustomer false", () => {
+    const h = setup({ notice: undefined });
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar horário" }));
+    expect(screen.getByRole("button", { name: "Cancelar o horário" })).toBeDisabled();
+  });
+  it("cancelar com plano: linha, caixa marcada vai false; sem marcar não manda nada", () => {
+    const h = setup({ notice: { willNotify: true, channel: "WhatsApp" } });
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar horário" }));
+    expect(screen.getByText("O cliente será avisado pelo WhatsApp com uma mensagem automática.")).toBeInTheDocument();
+    fireEvent.click(screen.getByLabelText("Não avisar desta vez"));
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar o horário" }));
+    expect(h.onCancel).toHaveBeenCalledWith("", false);
+  });
+  it("recurso desligado: nenhuma linha e o cancelar segue como antes", () => {
+    const h = setup({ notice: { willNotify: false, reason: "org_disabled" } });
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar horário" }));
+    expect(screen.queryByText(/O cliente/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar o horário" }));
+    expect(h.onCancel).toHaveBeenCalledWith("");
   });
 });
