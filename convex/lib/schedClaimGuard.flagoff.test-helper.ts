@@ -10,11 +10,11 @@ import * as H from "./schedClaimGuard.corpus.test-helper";
 export const FLAG_OFF_TIGHTENED = ["CHANGE_BAD:CB05"];
 
 /**
- * Rodada de acertos (item 6, muda o que já está ativo, com ou sem as tools): "já passei seu pedido para <dia>" é REPASSE, não troca. Com o
- * repasse criado no turno (ev123, `h: true`) passa; sem repasse continua barrado (B29 e R13 mudaram de motivo, `reschedule_claim` →
- * `handoff_claim`, e seguem barrados).
+ * Rodada de acertos (item 6): afrouxamentos do contrato "desligado = idêntico". Vazio desde a revisão do #259 (B2): "já passei seu pedido
+ * para terça às 14h" (ev123) voltou a ser barrado como na base; só a frase LIMPA ("já passei seu pedido e eles te chamam") virou repasse, e
+ * nenhuma do corpus antigo era assim. B29 e R13 seguem barrados (motivo `handoff_claim` no lugar de `reschedule_claim`).
  */
-export const FLAG_OFF_LOOSENED = ["ev123"];
+export const FLAG_OFF_LOOSENED: string[] = [];
 
 export const FLAG_OFF_BASELINE_BLOCKED: string[] = [
   "ev10", "ev12", "ev13", "ev14", "ev15", "ev24", "ev25", "ev26", "ev28", "ev32", "ev33", "ev34", "ev35", "ev37", "ev38", "ev39", "ev41",

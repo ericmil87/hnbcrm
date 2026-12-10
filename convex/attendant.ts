@@ -2251,7 +2251,8 @@ type GroupRefusal = { answered: number | "grupo" | null; unconfirmed?: true };
 /** O que a recusa manda fazer: com a resposta do cliente em mãos, consultar com o número dito; senão, perguntar. */
 function groupRefusalNextStep(r: GroupRefusal | null): string {
   if (r?.unconfirmed) {
-    return "Você consultou para mais de uma pessoa, mas o cliente NÃO pediu horário para mais alguém: citar outra pessoa por outro motivo (quem indicou, colega de trabalho, amiga, familiar) não é pedido para ela. Consulte para UMA pessoa (sem people). Se ficou em dúvida, pergunte se o horário é só para ele; nunca diga \"para vocês duas\" sem ele ter pedido.";
+    // Revisão do #259 (B3): na dúvida entre recusar um grupo real e aceitar um falso, o erro barato é PERGUNTAR (nunca "consulte para um").
+    return "Você consultou para mais de uma pessoa, mas não ficou claro na conversa que o cliente quer horário para mais alguém (citar outra pessoa, como quem indicou ou uma colega, não é pedido para ela). NÃO consulte agora: pergunte ao cliente se o horário é só para ele ou para mais alguém (e quantas pessoas, no mesmo horário). Só depois da resposta consulte de novo.";
   }
   if (r && typeof r.answered === "number") {
     return r.answered <= 4
@@ -2275,8 +2276,8 @@ export function isGroupRefusal(argsJson: string, history: ReadonlyArray<{ de: st
   const people = peopleArg(argsJson);
   // Rodada de acertos, item 3 (simulação de 10/12: "eu e a Bia trabalhamos juntas, ela que me falou de vocês" virou pedido para 2 pessoas
   // em 4 de 4): o detector já dizia "não é grupo", mas `people` ≥ 2 passava sem conferência. Agora o servidor exige o SINAL do cliente: um pedido de
-  // grupo (`mentionsGroup`) em alguma das últimas falas dele ou, depois da pergunta, a resposta de grupo. Sem sinal, recusa e manda buscar
-  // para uma pessoa (ou perguntar); a marca `groupAskedAt` faz a resposta do cliente à pergunta valer na próxima busca.
+  // grupo (`mentionsGroup`) em alguma das últimas falas dele ou, depois da pergunta, a resposta de grupo. Sem sinal, recusa e manda PERGUNTAR
+  // se é só para ele ou para mais alguém; a marca `groupAskedAt` faz a resposta do cliente à pergunta valer na próxima busca.
   // (Só tamanho VÁLIDO: fora de 2..MAX_PEOPLE o executor responde `pessoas_invalido`/repasse, como antes.)
   if (people !== undefined && Number.isInteger(people) && people >= 2 && people <= MAX_PEOPLE && !clientAskedForGroup(history, groupAsked, iaAsked)) {
     return { answered: null, unconfirmed: true };
@@ -2295,8 +2296,11 @@ export function isGroupRefusal(argsJson: string, history: ReadonlyArray<{ de: st
   return askedWithoutPeople(argsJson, false) && mentionsGroup(customerTextForGroup(history)) ? { answered: null } : null;
 }
 
-/** Quantas falas recentes do cliente contam como sinal de grupo (a conversa de marcação cabe nelas; o histórico já vem cortado). */
-const GROUP_EVIDENCE_MESSAGES = 8;
+/**
+ * Quantas falas do cliente contam como sinal de grupo (revisão do #259: 8 perdia o "somos 3" dito 9 mensagens antes). O histórico já vem
+ * cortado; o teto só limita conversas longas.
+ */
+const GROUP_EVIDENCE_MESSAGES = 30;
 
 /**
  * O CLIENTE pediu horário para mais de uma pessoa? Uma das últimas falas dele, sozinha, é pedido de grupo (`mentionsGroup`: a menção a outra

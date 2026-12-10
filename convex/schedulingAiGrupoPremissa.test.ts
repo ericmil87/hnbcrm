@@ -13,6 +13,7 @@ import schema from "./schema";
 import * as schedulingAiModule from "./schedulingAi";
 import { assertMatchesReturns } from "./lib/assertMatchesValidator.test-helper";
 import { NO_BOOKING_SAFE_TEXT } from "./lib/schedSafeText";
+import { isGroupRefusal } from "./attendant";
 import { AI_NOW, aiAt, type AiSeed, seedAiAgenda } from "./lib/schedAiTestSeed.test-helper";
 
 const modules = import.meta.glob("./**/!(*.*.*)*.*s");
@@ -210,13 +211,15 @@ describe("grupo citado por nome ('eu e a Ana, juntas') não vira reserva de uma 
   // Rodada de acertos, item 3 (simulação de 10/12, A-neg-trabalho-pil: 4 de 4 viraram pedido para 2 pessoas): o modelo buscou com people 2
   // para quem só citou a colega que indicou. O servidor agora exige o sinal de grupo do CLIENTE para people ≥ 2.
   const BIA = "Oi! Queria uma consulta segunda às 10h, eu e a Bia trabalhamos juntas, ela que me falou de vocês";
-  test("item 3: 'eu e a Bia trabalhamos juntas, ela que me falou de vocês' + busca com people 2 = recusada (sem sinal de grupo); a busca para uma pessoa segue", async () => {
+  test("item 3: 'eu e a Bia trabalhamos juntas, ela que me falou de vocês' + busca com people 2 = recusada (sem sinal de grupo, manda perguntar); a busca para uma pessoa segue", async () => {
     const s = await seedAiAgenda(t);
     const m = stubModel([find("Consulta", "2026-06-15", { people: 2 }), find("Consulta", "2026-06-15"), offering]);
     await turn(s, s.ana, BIA);
     const refused = toolResults(m.calls()[1]).at(-1);
     expect(refused).toMatchObject({ status: "erro", error: "pedido_de_grupo" });
-    expect(String(refused?.proximo_passo)).toMatch(/NÃO pediu horário para mais alguém/);
+    // revisão do #259 (B3): a recusa manda PERGUNTAR, nunca "consulte para uma pessoa"
+    expect(String(refused?.proximo_passo)).toMatch(/pergunte ao cliente se o horário é só para ele ou para mais alguém/);
+    expect(String(refused?.proximo_passo)).not.toMatch(/consulte para UMA pessoa/i);
     expect(toolResults(m.calls()[2]).at(-1)).toMatchObject({ status: "ok" });
     const offers = await stateOffers(s.ana);
     expect(offers.length).toBeGreaterThan(0);
@@ -234,6 +237,29 @@ describe("grupo citado por nome ('eu e a Ana, juntas') não vira reserva de uma 
     await turn(s, s.ana, "sim, nós duas, no mesmo horário");
     expect(toolResults(yes.calls()[1]).at(-1)).toMatchObject({ status: "ok" });
     expect((await stateOffers(s.ana)).every((o) => o.people === 2)).toBe(true);
+  });
+  test("revisão do #259 (B3): pedidos de grupo REAIS com people 2 seguem direto (não voltam `unconfirmed`)", async () => {
+    for (const text of [
+      "quero marcar corte pra minha filha e pra mim no sábado",
+      "tem horário pra duas no sábado?",
+      "quero marcar pra mim e vou levar minha filha também, ela corta junto",
+    ]) {
+      const s = await seedAiAgenda(t);
+      const m = stubModel([find("Massagem casal", "2026-06-15", { people: 2 }), offering]);
+      await turn(s, s.ana, text);
+      expect(toolResults(m.calls()[1]).at(-1), text).toMatchObject({ status: "ok" });
+    }
+  });
+  test("revisão do #259 (B3): 'somos 3' dito 9 mensagens antes ainda é sinal de grupo; 'pode ser pra 3?' também (isGroupRefusal, puro)", () => {
+    const filler = Array.from({ length: 9 }, (_, i) => [
+      { de: "ia", texto: `Certo, anotado (${i}).` },
+      { de: "cliente", texto: `ok ${i}` },
+    ]).flat();
+    const h = [{ de: "cliente", texto: "Oi, queria marcar uma massagem, somos 3" }, ...filler];
+    expect(isGroupRefusal(JSON.stringify({ service: "Massagem casal", dateRef: "2026-06-15", people: 3 }), h, false)).toBeNull();
+    expect(isGroupRefusal(JSON.stringify({ service: "Massagem casal", dateRef: "2026-06-15", people: 3 }), [{ de: "cliente", texto: "pode ser pra 3?" }], false)).toBeNull();
+    // sem sinal nenhum, recusa perguntando
+    expect(isGroupRefusal(JSON.stringify({ service: "Massagem casal", dateRef: "2026-06-15", people: 2 }), [{ de: "cliente", texto: "Oi, queria uma massagem sábado, minha filha me indicou" }], false)).toEqual({ answered: null, unconfirmed: true });
   });
   test("item 3, controles: pedido de grupo real com people 2 segue direto (nome grudado no pedido, 'pra mim e pra minha filha', número de pessoas)", async () => {
     for (const text of ["Oi! Queria uma massagem segunda eu e a Carla, juntas", "Tem vaga segunda pra mim e pra minha filha?", "Queria uma massagem segunda pra 2 pessoas"]) {

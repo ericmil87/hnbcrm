@@ -108,6 +108,34 @@ describe("mentionsGroup: outra pessoa pelo nome ou pronome", () => {
     expect(mentionsGroup(text)).toBe(true);
   });
 
+  /** Revisão do #259 (B3): pedidos de grupo REAIS que o detector não via (com a recusa `unconfirmed`, viravam "consulte para uma pessoa"). */
+  test.each([
+    "quero marcar corte pra minha filha e pra mim no sábado",
+    "Quero marcar pra ela e pra mim, sábado de manhã",
+    "tem horário pra duas no sábado?",
+    "pode ser pra 3?",
+    "Tem vaga pra dois amanhã cedo?",
+    "quero marcar pra mim e vou levar minha filha também, ela corta junto",
+    "Queria um corte, vou levar meu filho junto pra cortar também",
+    "Quero marcar uma aula, ela faz junto",
+  ])("grupo (revisão do #259): %j", (text) => {
+    expect(mentionsGroup(text)).toBe(true);
+  });
+  test.each([
+    "Oi, queria uma massagem sábado, minha filha me indicou",
+    "Queria marcar pra mim, trabalho com duas colegas que já são clientes",
+    "tem horário pra duas da tarde?",
+    "pode ser pra 3h?",
+    "tem horário pra duas e meia?",
+    "Queria um pacote pra duas semanas",
+    "quero marcar pra 3 sessões",
+    "Quero marcar pra minha filha no sábado",
+    "Vou levar minha filha, ela só espera",
+    "Quero marcar pra mim, vou levar minha filha mas ela só vai assistir",
+  ])("não é grupo (revisão do #259): %j", (text) => {
+    expect(mentionsGroup(text)).toBe(false);
+  });
+
   test("a intenção 'grupo' sai dos positivos", () => {
     expect(detectCustomerIntent("Eu, minha mãe e minha tia queremos marcar")).toBe("grupo");
     expect(detectCustomerIntent("Quero marcar massagem de casal")).toBe("grupo");

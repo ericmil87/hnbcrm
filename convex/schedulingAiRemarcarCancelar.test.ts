@@ -761,6 +761,22 @@ describe("B1: confirmação de cancelamento é de UM tiro e só vale com a pergu
     expect((await appointments())[0].status).toBe("cancelled");
   });
 
+  test("revisão do #259 (P3): AVISO DE MUDANÇA da equipe sobre OUTRO horário (B) depois da pergunta de cancelar A fecha a janela: o 'sim' NÃO cancela A", async () => {
+    const s = await seedOn();
+    const a = await staffBook(s);
+    const b = await staffBook(s, { startTime: aiAt(10, 0, 18) });
+    const code = await askAndAnswer(s, s.ana, "sim", "a1");
+    await t.run(async (ctx) => {
+      await ctx.db.insert("messages", {
+        organizationId: s.organizationId, conversationId: s.ana.conversationId, leadId: s.ana.leadId, direction: "outbound", senderType: "human",
+        content: "Seu horário de quinta-feira, 18/06, foi alterado pela equipe para 11:00.", contentType: "text", isInternal: false, createdAt: Date.now() - 1.5 * MIN,
+        metadata: { schedNotice: { event: "rescheduled", appointmentId: b } },
+      } as never);
+    });
+    expect((await cancelOf(s, s.ana, code)).result.error).toBe("confirmacao_encerrada");
+    expect((await appointments()).find((x) => x._id === a)!.status).toBe("scheduled");
+  });
+
   test("item 4: aviso da agenda E mensagem da equipe depois da pergunta → a da equipe ainda fecha a janela", async () => {
     const s = await seedOn();
     await staffBook(s);

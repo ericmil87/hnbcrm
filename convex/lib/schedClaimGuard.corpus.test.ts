@@ -345,9 +345,10 @@ describe("schedClaimGuard — B3: remarcar e cancelar PELA IA (lastro da mudanç
 });
 
 describe("schedClaimGuard — rodada de acertos (simulação com modelo real de 10/12/2026)", () => {
-  // Medido com o guard da base (`feat/agenda-v2-acertos` antes desta rodada): das 17 legítimas, 13 eram barradas (AG05-07 como troca,
-  // AG08 como pendente, AG10-18 como hora inventada); AG01-04 já passavam no léxico (quem as barrava era o juiz, `stale_pending`). As 14
-  // indevidas eram e seguem barradas. Depois: 0 de 17 barradas, 14 de 14 barradas.
+  // Medido com o guard da base (`feat/agenda-v2-acertos` antes desta rodada): das 19 legítimas, 13 eram barradas (AG05/06 como troca,
+  // AG08 como pendente, AG10-20 como hora inventada); AG01-04 e AG09 já passavam no léxico (AG01-04: quem as barrava era o juiz). As 34
+  // indevidas eram e seguem barradas, inclusive as da revisão do #259 (AB20-24 eco com negação disfarçada, AB40-44 "passei seu pedido" com
+  // destino/sem repasse, AB50-51 promessa de aprovação), que a 1ª versão do PR deixava passar. Depois: 0 de 19 e 34 de 34.
   test("legítimas: nenhuma barrada (pedido de troca pendente, repasse 'passei seu pedido', hora do cliente negada/corrigida/a conferir)", () => {
     const fp = ACERTOS_GOOD.filter((b) => detectUnbackedBookingClaim(b.text, buildState(b.state)) !== null).map((b) => b.id);
     expect(fp).toEqual([]);

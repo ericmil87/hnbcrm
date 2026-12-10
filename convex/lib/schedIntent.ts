@@ -112,13 +112,27 @@ const ONLY_ME = /\b(?:so|apenas|somente)\s+(?:pra|para|eu|comigo|mim|minh[ao]|me
 const COMPANION_ONLY = /\b(?:so|apenas|somente)\s+(?:espera\w*|acompanha\w*|assiste|vai junto|vem junto)\b|\bnao\s+(?:vai|vem|quer)\s+(?:fazer|marcar|cortar)\b/;
 const MARCAR = /\b(?:marcar|agendar|horario|vaga|consulta|sessao|atendimento|agenda)\b/;
 
+/**
+ * Revisão do #259 (B3): pedidos de grupo REAIS que o detector não via e que, com a recusa `unconfirmed`, viravam "consulte para uma pessoa".
+ *  - "pra minha filha e pra mim", "pra ela e pra mim" (a ordem inversa de `PRA_MIM_N`);
+ *  - "tem horário pra duas no sábado?", "pode ser pra 3?": número de pessoas sem "pessoas" (nunca hora: "pra duas da tarde", "pra 3h",
+ *    "pra duas e meia"; nunca quantidade de outra coisa: "pra duas semanas", "pra 3 sessões");
+ *  - "vou levar minha filha também, ela corta junto": a companhia que TAMBÉM é atendida (a que só espera/assiste sai em `COMPANION_ONLY`).
+ */
+const PRA_KIN_MIM = new RegExp(`\\b(?:para|pra|pro)\\s+(?:(?:a|o)\\s+)?(?:(?:minha|meu)\\s+${KIN}|ela|ele)\\s+e\\s+(?:para|pra)\\s+mim\\b`);
+const PRA_N_PEOPLE =
+  /(?<!\b(?:as|a|dia|ate|das|de)\s)\b(?:para|pra)\s+(?:duas|dois|tres|quatro|[2-4])\b(?!\s*(?:h\b|hs\b|:|horas?\b|da\s+(?:tarde|manha|noite)|em\s+ponto|e\s+(?:meia|quinze|trinta|\d)|\d|semanas?\b|meses\b|dias\b|sess\w*|aulas?\b|vezes\b|minutos\b|reais\b|anos\b|parcelas?\b|horarios?\b))/;
+const BRING_KIN = new RegExp(`\\b(?:vou\\s+levar|levo|levarei|vou\\s+trazer|trago)\\s+(?:(?:a|o)\\s+)?(?:minha|meu)\\s+${KIN}\\b[^.!?]{0,60}?\\b(?:junto|juntos|juntas|tambem)\\b`);
+const OTHER_TOO = /\b(?:ela|ele)\s+(?:tambem\s+)?(?:corta|faz|vai\s+(?:fazer|cortar)|quer\s+(?:fazer|cortar))\s+(?:junto|tambem)\b/;
+
 /** O texto fala de MAIS DE UMA pessoa que querem marcar? (número de pessoas, ou parentesco/companhia + intenção de marcar; "só eu" vence.) */
 export function mentionsGroup(text: string): boolean {
   const raw = withEh(text);
   const n = norm(raw);
   if (ONLY_ME.test(n) || COMPANION_ONLY.test(n) || PAST.test(n)) return false;
-  if (GRUPO_COUNT.test(n)) return true;
+  if (GRUPO_COUNT.test(n) || PRA_N_PEOPLE.test(n)) return true;
   if (!BOOKING_INTENT.test(n)) return false;
+  if (PRA_KIN_MIM.test(n) || BRING_KIN.test(n) || OTHER_TOO.test(n)) return true;
   if (GRUPO_KIN.test(n) || CASAL.test(n)) return true;
   if (NOS_N.test(n) && NOS_N_BOOK.test(n) && !NOS_N_PAST.test(n)) return true;
   if (PRA_MIM_N.test(n) || PRA_MIM_CAP.test(raw)) return true;
