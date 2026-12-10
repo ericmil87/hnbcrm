@@ -34,7 +34,7 @@ export const PRIORITY_VALUES = ["urgent", "high", "medium", "low"] as const;
 export const TEMPERATURE_VALUES = ["hot", "warm", "cold"] as const;
 export type FunnelView = "board" | "list";
 
-/** Filtros e modo do Funil, tal como moram na URL (`?view=&q=&owner=&temp=&priority=&unit=`). */
+/** Filtros e modo do Funil, tal como moram na URL (`?view=&q=&owner=&temp=&priority=&unit=&numero=`). */
 export interface FunnelFilters {
   view: FunnelView;
   q: string;
@@ -46,6 +46,8 @@ export interface FunnelFilters {
   priority: string;
   /** `"all"` | `"none"` | id da unidade. */
   unit: string;
+  /** `"all"` | id do número (`channelConfigs`). Só vale para quem vê a org inteira com a Carteira ligada. */
+  numero: string;
 }
 
 export const DEFAULT_FUNNEL_FILTERS: FunnelFilters = {
@@ -55,9 +57,10 @@ export const DEFAULT_FUNNEL_FILTERS: FunnelFilters = {
   temp: "all",
   priority: "all",
   unit: "all",
+  numero: "all",
 };
 
-const FILTER_KEYS = ["view", "q", "owner", "temp", "priority", "unit"] as const;
+const FILTER_KEYS = ["view", "q", "owner", "temp", "priority", "unit", "numero"] as const;
 
 /** Lê os filtros da URL; valor ausente ou inválido cai no padrão. */
 export function parseFunnelFilters(search: string | URLSearchParams): FunnelFilters {
@@ -73,6 +76,7 @@ export function parseFunnelFilters(search: string | URLSearchParams): FunnelFilt
     temp: pick("temp", TEMPERATURE_VALUES),
     priority: pick("priority", PRIORITY_VALUES),
     unit: params.get("unit")?.trim() || "all",
+    numero: params.get("numero")?.trim() || "all",
   };
 }
 
@@ -98,7 +102,7 @@ export function writeFunnelFilters(
  */
 export function normalizeFunnelFilters(
   filters: FunnelFilters,
-  known: { memberIds?: readonly string[]; unitIds?: readonly string[] }
+  known: { memberIds?: readonly string[]; unitIds?: readonly string[]; numberIds?: readonly string[] }
 ): FunnelFilters {
   const owner =
     known.memberIds &&
@@ -114,7 +118,13 @@ export function normalizeFunnelFilters(
     !known.unitIds.includes(filters.unit)
       ? "all"
       : filters.unit;
-  return owner === filters.owner && unit === filters.unit ? filters : { ...filters, owner, unit };
+  const numero =
+    known.numberIds && filters.numero !== "all" && !known.numberIds.includes(filters.numero)
+      ? "all"
+      : filters.numero;
+  return owner === filters.owner && unit === filters.unit && numero === filters.numero
+    ? filters
+    : { ...filters, owner, unit, numero };
 }
 
 /** Quantos filtros (sem contar o modo) estão ativos. */
@@ -124,12 +134,13 @@ export function activeFilterCount(filters: FunnelFilters): number {
     (filters.owner !== "all" ? 1 : 0) +
     (filters.temp !== "all" ? 1 : 0) +
     (filters.priority !== "all" ? 1 : 0) +
-    (filters.unit !== "all" ? 1 : 0)
+    (filters.unit !== "all" ? 1 : 0) +
+    (filters.numero !== "all" ? 1 : 0)
   );
 }
 
 /** Filtros que moram na folha "Filtros" do celular; a busca fica sempre à vista, fora dela. */
-export const SHEET_FILTER_KEYS = ["priority", "temp", "owner", "unit"] as const;
+export const SHEET_FILTER_KEYS = ["priority", "temp", "owner", "unit", "numero"] as const;
 
 /** Valores que o "Limpar filtros" da folha grava (a busca e o modo ficam como estão). */
 export const CLEARED_SHEET_FILTERS: Pick<FunnelFilters, (typeof SHEET_FILTER_KEYS)[number]> = {
@@ -137,15 +148,20 @@ export const CLEARED_SHEET_FILTERS: Pick<FunnelFilters, (typeof SHEET_FILTER_KEY
   temp: DEFAULT_FUNNEL_FILTERS.temp,
   owner: DEFAULT_FUNNEL_FILTERS.owner,
   unit: DEFAULT_FUNNEL_FILTERS.unit,
+  numero: DEFAULT_FUNNEL_FILTERS.numero,
 };
 
 /**
  * Quantos filtros da folha estão ativos (o número no botão "Filtros").
- * `unit` só conta com o módulo de unidades ligado, igual ao `filterLeads`.
+ * `unit` só conta com o módulo de unidades ligado, igual ao `filterLeads`;
+ * `numero` só conta quando o filtro por número está disponível.
  */
-export function sheetFilterCount(filters: FunnelFilters, unitsEnabled: boolean): number {
+export function sheetFilterCount(filters: FunnelFilters, unitsEnabled: boolean, numberEnabled = false): number {
   return SHEET_FILTER_KEYS.filter(
-    (key) => (key !== "unit" || unitsEnabled) && filters[key] !== DEFAULT_FUNNEL_FILTERS[key]
+    (key) =>
+      (key !== "unit" || unitsEnabled) &&
+      (key !== "numero" || numberEnabled) &&
+      filters[key] !== DEFAULT_FUNNEL_FILTERS[key]
   ).length;
 }
 

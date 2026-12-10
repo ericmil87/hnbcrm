@@ -54,6 +54,8 @@ export const PUSH_TEMPLATES: Partial<Record<NotificationType, PushTemplate>> = {
   appointment_suggestion: TASKS,
   // Agenda v2: a IA marcou sozinha; o profissional do horário e quem cuida da agenda ficam sabendo na hora.
   appointment_ai_booked: TASKS,
+  // Agenda v2: outra pessoa mexeu no horário do profissional (pessoal, sensível a tempo).
+  appointment_changed_by_other: TASKS,
 };
 
 /** Informativos (sino/e-mail/Telegram conforme preferência) e o lead atribuído (tabela do PLANO, seção 4). */
@@ -76,6 +78,7 @@ export const IGNORED_FOR_PUSH: ReadonlySet<NotificationType> = new Set<Notificat
   "plan_read_only",
   "plan_payment_overdue",
   "plan_payment_received",
+  "plan_charge_upcoming",
   "plan_changed",
   "plan_change_scheduled",
   "plan_cancel_scheduled",

@@ -1,4 +1,4 @@
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import { resolveEntityNotifications, resolveTaskNotifications } from "./lib/notificationResolve";
 import { query, mutation, internalQuery, internalMutation, type QueryCtx, type MutationCtx } from "./_generated/server";
 import { internal } from "./_generated/api";
@@ -34,6 +34,18 @@ import {
   syncFollowUpForTask,
 } from "./lib/followUpOps";
 import { scheduleWebhookEvent } from "./lib/webhookDispatch";
+import { isOwnTask, type MemberScope } from "./lib/memberScope";
+import {
+  CONTACT_NOT_FOUND,
+  LEAD_NOT_FOUND,
+  assertTaskAccess,
+  canSeeContactId,
+  canSeeConversationId,
+  canSeeLeadId,
+  canSeeTaskDoc,
+  loadMemberScope,
+} from "./lib/memberScopeDb";
+import { restActorScope } from "./lib/memberScopeRest";
 
 // Caminho indexado por responsável primário: cobre TODAS as tasks onde o membro
 // é o assignedTo. A membership secundária (`assigneeIds`) não tem índice — vem
@@ -92,13 +104,18 @@ async function validateParentTask(
   ctx: QueryCtx | MutationCtx,
   organizationId: Id<"organizations">,
   taskId: Id<"tasks"> | null,
-  parentTaskId: Id<"tasks">
+  parentTaskId: Id<"tasks">,
+  scope?: MemberScope
 ): Promise<void> {
   if (taskId && parentTaskId === taskId) {
     throw new Error("Uma tarefa não pode ser subtarefa dela mesma");
   }
   const parent = await ctx.db.get(parentTaskId);
   if (!parent || parent.organizationId !== organizationId) {
+    throw new Error("Tarefa-pai não encontrada");
+  }
+  // Carteira: tarefa-pai oculta = o mesmo erro de uma inexistente.
+  if (scope && !scope.all && !(await canSeeTaskDoc(ctx, scope, parent))) {
     throw new Error("Tarefa-pai não encontrada");
   }
   // Sobe a cadeia de ancestrais: a própria task não pode aparecer nela.
@@ -119,12 +136,18 @@ async function normalizeBlockedBy(
   ctx: QueryCtx | MutationCtx,
   organizationId: Id<"organizations">,
   taskId: Id<"tasks"> | null,
-  blockedBy: Id<"tasks">[]
+  blockedBy: Id<"tasks">[],
+  scope?: MemberScope,
+  alreadyLinked: Id<"tasks">[] = []
 ): Promise<Id<"tasks">[]> {
   const unique = dedupeIds(blockedBy).filter((id) => id !== taskId);
   for (const id of unique) {
     const blocker = await ctx.db.get(id);
     if (!blocker || blocker.organizationId !== organizationId) {
+      throw new Error("Tarefa bloqueadora não encontrada");
+    }
+    // Carteira: bloqueadora oculta = o mesmo erro de uma inexistente (a que já estava ligada segue).
+    if (scope && !scope.all && !alreadyLinked.includes(id) && !(await canSeeTaskDoc(ctx, scope, blocker))) {
       throw new Error("Tarefa bloqueadora não encontrada");
     }
   }
@@ -362,6 +385,127 @@ async function enrichTasks(ctx: QueryCtx, tasks: Doc<"tasks">[]) {
   }));
 }
 
+// ===== Carteira por responsável (módulo memberScope) =====
+// Regra e porta em `lib/memberScope.ts` / `lib/memberScopeDb.ts`. Com o módulo desligado, ou para
+// admin/gerente/IA, `scope.all` e nada aqui roda (nem lê).
+
+type RestrictedScope = Extract<MemberScope, { all: false }>;
+
+function memo<K, V>(cache: Map<K, Promise<V>>, key: K, load: () => Promise<V>): Promise<V> {
+  let hit = cache.get(key);
+  if (!hit) {
+    hit = load();
+    cache.set(key, hit);
+  }
+  return hit;
+}
+
+/**
+ * `canSeeTaskDoc` com memória por lead/contato: fora as tarefas próprias (decididas sem leitura),
+ * o veredito só depende do lead (ou, sem lead, do contato), então tarefas do mesmo lead leem uma vez.
+ */
+function taskVisibility(ctx: QueryCtx, scope: MemberScope) {
+  const cache = new Map<string, Promise<boolean>>();
+  return (task: Doc<"tasks">): Promise<boolean> => {
+    if (scope.all || isOwnTask(scope, task)) return Promise.resolve(true);
+    const key = task.leadId ? `l:${task.leadId}` : task.contactId ? `c:${task.contactId}` : "none";
+    return memo(cache, key, () => canSeeTaskDoc(ctx, scope, task));
+  };
+}
+
+async function filterVisibleTasks(ctx: QueryCtx, scope: MemberScope, tasks: Doc<"tasks">[]): Promise<Doc<"tasks">[]> {
+  if (scope.all) return tasks;
+  const sees = taskVisibility(ctx, scope);
+  const verdicts = await Promise.all(tasks.map(sees));
+  return tasks.filter((_, i) => verdicts[i]);
+}
+
+/**
+ * Tarefa visível ao membro restrito SÓ por ser dele (responsável/criador, ex.: delegada pelo admin)
+ * mas com lead/contato fora da carteira: o documento do lead/contato sai como `null` (o id cru fica
+ * na tarefa; abrir o lead dá "não encontrado"). Decisão: `null` e não `{_id, title}`, porque o título
+ * do lead costuma ser o nome do cliente — delegar uma tarefa não pode virar canal de vazamento.
+ * Só mexe nas chaves `lead`/`contact` que a linha já tem.
+ */
+async function stripForeignRelations<T extends { leadId?: Id<"leads">; contactId?: Id<"contacts"> }>(
+  ctx: QueryCtx,
+  scope: MemberScope,
+  rows: T[],
+): Promise<T[]> {
+  if (scope.all) return rows;
+  const leads = new Map<string, Promise<boolean>>();
+  const contacts = new Map<string, Promise<boolean>>();
+  return await Promise.all(
+    rows.map(async (row) => {
+      const out: Record<string, unknown> = { ...row };
+      if (row.leadId && "lead" in out && !(await memo(leads, row.leadId, () => canSeeLeadId(ctx, scope, row.leadId!)))) {
+        out.lead = null;
+      }
+      if (
+        row.contactId &&
+        "contact" in out &&
+        !(await memo(contacts, row.contactId, () => canSeeContactId(ctx, scope, row.contactId!)))
+      ) {
+        out.contact = null;
+      }
+      return out as T;
+    }),
+  );
+}
+
+/**
+ * Tarefas PRÓPRIAS do membro restrito (responsável principal/secundário ou criador) para as listas
+ * GLOBAIS. Principal: por índice (`by_organization_and_assigned[_and_status]`, teto
+ * `ASSIGNEE_INDEX_LIMIT`, como `getMyTasks`). Secundário (`assigneeIds`) e "criei e deleguei" não
+ * têm índice: saem da MESMA varredura limitada da org que `getMyTasks`/`collectTasksForAssignee`
+ * usam (as mais recentes, teto `ORG_SCAN_LIMIT`), filtrada por `isOwnTask` — lê um conjunto limitado
+ * da org e devolve só as linhas dele. Simplificação documentada: tarefa de um lead dele que é de
+ * OUTRO responsável (ex.: follow-up da IA) não entra aqui (`tasks` não tem índice por número); ela
+ * aparece por lead/contato (`getTasksByLead`, painel) e por id.
+ */
+async function collectOwnTasks(
+  ctx: QueryCtx,
+  organizationId: Id<"organizations">,
+  scope: RestrictedScope,
+  status?: Doc<"tasks">["status"],
+): Promise<Doc<"tasks">[]> {
+  const memberId = scope.memberId;
+  const [indexed, scanned] = await Promise.all([
+    status
+      ? ctx.db
+          .query("tasks")
+          .withIndex("by_organization_and_assigned_and_status", (q) =>
+            q.eq("organizationId", organizationId).eq("assignedTo", memberId).eq("status", status),
+          )
+          .order("desc")
+          .take(ASSIGNEE_INDEX_LIMIT)
+      : ctx.db
+          .query("tasks")
+          .withIndex("by_organization_and_assigned", (q) =>
+            q.eq("organizationId", organizationId).eq("assignedTo", memberId),
+          )
+          .order("desc")
+          .take(ASSIGNEE_INDEX_LIMIT),
+    status
+      ? ctx.db
+          .query("tasks")
+          .withIndex("by_organization_and_status", (q) =>
+            q.eq("organizationId", organizationId).eq("status", status),
+          )
+          .order("desc")
+          .take(ORG_SCAN_LIMIT)
+      : ctx.db
+          .query("tasks")
+          .withIndex("by_organization", (q) => q.eq("organizationId", organizationId))
+          .order("desc")
+          .take(ORG_SCAN_LIMIT),
+  ]);
+  const byId = new Map<Id<"tasks">, Doc<"tasks">>();
+  for (const task of indexed) byId.set(task._id, task);
+  for (const task of scanned) if (isOwnTask(scope, task)) byId.set(task._id, task);
+  return [...byId.values()].sort((a, b) => b._creationTime - a._creationTime);
+}
+
 // A API REST/MCP passa ids de task crus (o membro vem da API key): a task TEM
 // que ser da org de quem age, senão um tenant alcança as tasks do outro por id.
 async function requireTaskOfMember(
@@ -448,9 +592,16 @@ export const getTasks = query({
   },
   returns: v.any(),
   handler: async (ctx, args) => {
-    await requireAuth(ctx, args.organizationId);
+    const userMember = await requireAuth(ctx, args.organizationId);
+    const scope = await loadMemberScope(ctx, userMember);
 
     const limit = args.limit ?? 200;
+
+    // Carteira: lead/contato pedido fora da carteira = lista vazia (nunca lê as tarefas dele).
+    if (!scope.all) {
+      if (args.leadId && !(await canSeeLeadId(ctx, scope, args.leadId))) return [];
+      if (args.contactId && !(await canSeeContactId(ctx, scope, args.contactId))) return [];
+    }
 
     // Filtros P1 aplicados em JS (valem para os dois caminhos)
     const matchesP1Filters = (t: Doc<"tasks">) => {
@@ -471,7 +622,11 @@ export const getTasks = query({
         .withSearchIndex("search_tasks", (q) =>
           q.search("searchText", args.search!).eq("organizationId", args.organizationId)
         )
-        .take(limit);
+        // Carteira: o membro restrito lê 3× (teto 600) e fica só com as visíveis (`canSeeTaskDoc`).
+        // Limite de recall conhecido: numa org em que a busca casa muitas tarefas alheias, as dele
+        // além dessa janela não aparecem (a busca não tem filtro por responsável).
+        .take(scope.all ? limit : Math.min(limit * 3, 600));
+      if (!scope.all) results = (await filterVisibleTasks(ctx, scope, results)).slice(0, limit);
 
       // Apply JS filters on search results
       if (args.status) results = results.filter(t => t.status === args.status);
@@ -483,50 +638,63 @@ export const getTasks = query({
       if (args.contactId) results = results.filter(t => t.contactId === args.contactId);
       results = results.filter(matchesP1Filters);
 
-      return await enrichTasks(ctx, results);
+      return await stripForeignRelations(ctx, scope, await enrichTasks(ctx, results));
     }
 
     // Index-based query path — pick best index
-    let q;
-    if (args.columnId) {
-      q = ctx.db.query("tasks").withIndex("by_column", (idx) =>
-        idx.eq("columnId", args.columnId!)
-      );
-    } else if (args.projectId) {
-      q = ctx.db.query("tasks").withIndex("by_organization_and_project", (idx) =>
-        idx.eq("organizationId", args.organizationId).eq("projectId", args.projectId!)
-      );
-    } else if (args.assignedTo && args.status) {
-      q = ctx.db.query("tasks").withIndex("by_organization_and_assigned_and_status", (idx) =>
-        idx.eq("organizationId", args.organizationId).eq("assignedTo", args.assignedTo!).eq("status", args.status!)
-      );
-    } else if (args.assignedTo) {
-      q = ctx.db.query("tasks").withIndex("by_organization_and_assigned", (idx) =>
-        idx.eq("organizationId", args.organizationId).eq("assignedTo", args.assignedTo!)
-      );
-    } else if (args.status) {
-      q = ctx.db.query("tasks").withIndex("by_organization_and_status", (idx) =>
-        idx.eq("organizationId", args.organizationId).eq("status", args.status!)
-      );
-    } else if (args.type) {
-      q = ctx.db.query("tasks").withIndex("by_organization_and_type", (idx) =>
-        idx.eq("organizationId", args.organizationId).eq("type", args.type!)
-      );
-    } else if (args.leadId) {
-      q = ctx.db.query("tasks").withIndex("by_lead", (idx) =>
-        idx.eq("leadId", args.leadId!)
-      );
-    } else if (args.contactId) {
-      q = ctx.db.query("tasks").withIndex("by_contact", (idx) =>
-        idx.eq("contactId", args.contactId!)
-      );
+    let tasks: Doc<"tasks">[];
+    if (!scope.all && args.leadId) {
+      // Lead da carteira (conferido acima): todas as tarefas dele são visíveis.
+      tasks = await ctx.db.query("tasks").withIndex("by_lead", (idx) => idx.eq("leadId", args.leadId!)).order("desc").take(limit * 3);
+    } else if (!scope.all && args.contactId) {
+      tasks = await ctx.db.query("tasks").withIndex("by_contact", (idx) => idx.eq("contactId", args.contactId!)).order("desc").take(limit * 3);
+      // Contato compartilhado: a tarefa do lead de um colega (leadId fora da carteira) sai, como no `getTask`.
+      tasks = await filterVisibleTasks(ctx, scope, tasks);
+    } else if (!scope.all) {
+      // Lista global do membro restrito: só as PRÓPRIAS, por índice (nunca os ramos da org inteira).
+      tasks = await collectOwnTasks(ctx, args.organizationId, scope, args.status);
     } else {
-      q = ctx.db.query("tasks").withIndex("by_organization", (idx) =>
-        idx.eq("organizationId", args.organizationId)
-      );
-    }
+      let q;
+      if (args.columnId) {
+        q = ctx.db.query("tasks").withIndex("by_column", (idx) =>
+          idx.eq("columnId", args.columnId!)
+        );
+      } else if (args.projectId) {
+        q = ctx.db.query("tasks").withIndex("by_organization_and_project", (idx) =>
+          idx.eq("organizationId", args.organizationId).eq("projectId", args.projectId!)
+        );
+      } else if (args.assignedTo && args.status) {
+        q = ctx.db.query("tasks").withIndex("by_organization_and_assigned_and_status", (idx) =>
+          idx.eq("organizationId", args.organizationId).eq("assignedTo", args.assignedTo!).eq("status", args.status!)
+        );
+      } else if (args.assignedTo) {
+        q = ctx.db.query("tasks").withIndex("by_organization_and_assigned", (idx) =>
+          idx.eq("organizationId", args.organizationId).eq("assignedTo", args.assignedTo!)
+        );
+      } else if (args.status) {
+        q = ctx.db.query("tasks").withIndex("by_organization_and_status", (idx) =>
+          idx.eq("organizationId", args.organizationId).eq("status", args.status!)
+        );
+      } else if (args.type) {
+        q = ctx.db.query("tasks").withIndex("by_organization_and_type", (idx) =>
+          idx.eq("organizationId", args.organizationId).eq("type", args.type!)
+        );
+      } else if (args.leadId) {
+        q = ctx.db.query("tasks").withIndex("by_lead", (idx) =>
+          idx.eq("leadId", args.leadId!)
+        );
+      } else if (args.contactId) {
+        q = ctx.db.query("tasks").withIndex("by_contact", (idx) =>
+          idx.eq("contactId", args.contactId!)
+        );
+      } else {
+        q = ctx.db.query("tasks").withIndex("by_organization", (idx) =>
+          idx.eq("organizationId", args.organizationId)
+        );
+      }
 
-    let tasks = await q.order("desc").take(limit * 3);
+      tasks = await q.order("desc").take(limit * 3);
+    }
 
     // `by_column` / `by_lead` / `by_contact` não são escopados por org — reforce aqui.
     tasks = tasks.filter(t => t.organizationId === args.organizationId);
@@ -567,7 +735,7 @@ export const getTasks = query({
 
     tasks = tasks.slice(0, limit);
 
-    return await enrichTasks(ctx, tasks);
+    return await stripForeignRelations(ctx, scope, await enrichTasks(ctx, tasks));
   },
 });
 
@@ -602,11 +770,32 @@ export const getUpcomingTasks = query({
   },
   returns: v.any(),
   handler: async (ctx, args) => {
-    await requireAuth(ctx, args.organizationId);
+    const userMember = await requireAuth(ctx, args.organizationId);
+    const scope = await loadMemberScope(ctx, userMember);
     const limit = clampLimit(args.limit, UPCOMING_TASKS_DEFAULT_LIMIT, UPCOMING_TASKS_MAX_LIMIT);
     const now = Number.isFinite(args.now) ? args.now : 0;
 
     const statuses = ["pending", "in_progress"] as const;
+    if (!scope.all) {
+      // Carteira: só as PRÓPRIAS (mesma fonte indexada da lista global), nas mesmas três faixas por status.
+      const own = (await Promise.all(statuses.map((status) => collectOwnTasks(ctx, args.organizationId, scope, status)))).flat();
+      const picked: Doc<"tasks">[] = [];
+      for (const status of statuses) {
+        const mine = own.filter((t) => t.status === status);
+        picked.push(
+          ...mine.filter((t) => t.dueDate !== undefined && t.dueDate >= now).sort((a, b) => a.dueDate! - b.dueDate!).slice(0, limit),
+          ...mine.filter((t) => t.dueDate !== undefined && t.dueDate < now).sort((a, b) => b.dueDate! - a.dueDate!).slice(0, limit),
+          ...mine.filter((t) => t.dueDate === undefined).slice(0, limit),
+        );
+      }
+      picked.sort((a, b) => {
+        if (a.dueDate === undefined && b.dueDate === undefined) return b._creationTime - a._creationTime;
+        if (a.dueDate === undefined) return 1;
+        if (b.dueDate === undefined) return -1;
+        return a.dueDate - b.dueDate || a._creationTime - b._creationTime;
+      });
+      return await stripForeignRelations(ctx, scope, await enrichTasks(ctx, picked));
+    }
     const batches = await Promise.all(
       statuses.flatMap((status) => [
         // Futuras e as de agora em diante, da mais próxima para a mais distante.
@@ -660,7 +849,9 @@ export const getTask = query({
     if (!task) return null;
     if (!(await isActiveMemberOf(ctx, task.organizationId))) return null;
 
-    await requireAuth(ctx, task.organizationId);
+    const userMember = await requireAuth(ctx, task.organizationId);
+    const scope = await loadMemberScope(ctx, userMember);
+    if (!(await canSeeTaskDoc(ctx, scope, task))) return null;
 
     const assigneeIds = readAssignees(task);
 
@@ -686,11 +877,19 @@ export const getTask = query({
         Promise.all((task.blockedBy ?? []).map((id) => ctx.db.get(id))),
       ]);
 
+    // Carteira: bloqueadoras fora da carteira não mostram título; lead/contato fora dela saem `null`.
+    const visibleBlockers = await filterVisibleTasks(
+      ctx,
+      scope,
+      blockerDocs.filter((b): b is Doc<"tasks"> => b != null),
+    );
+    const [relations] = await stripForeignRelations(ctx, scope, [{ leadId: task.leadId, contactId: task.contactId, lead, contact }]);
+
     return {
       ...task,
       assignee,
-      lead,
-      contact,
+      lead: relations.lead,
+      contact: relations.contact,
       creator,
       commentsCount,
       assignees: assignees.filter(Boolean),
@@ -705,9 +904,7 @@ export const getTask = query({
         total: subtasks.length,
         completed: subtasks.filter((s) => s.status === "completed").length,
       },
-      blockers: blockerDocs
-        .filter((b): b is Doc<"tasks"> => b != null)
-        .map((b) => ({ _id: b._id, title: b.title, status: b.status })),
+      blockers: visibleBlockers.map((b) => ({ _id: b._id, title: b.title, status: b.status })),
     };
   },
 });
@@ -720,14 +917,22 @@ export const getSubtasks = query({
     const task = await ctx.db.get(args.taskId);
     if (!task) return { subtasks: [], total: 0, completed: 0 };
 
-    await requireAuth(ctx, task.organizationId);
+    const userMember = await requireAuth(ctx, task.organizationId);
+    const scope = await loadMemberScope(ctx, userMember);
+    // Carteira: tarefa-pai invisível = mesma resposta de tarefa inexistente.
+    if (!(await canSeeTaskDoc(ctx, scope, task))) return { subtasks: [], total: 0, completed: 0 };
 
-    const subtasks = await ctx.db
-      .query("tasks")
-      .withIndex("by_parent_task", (q) => q.eq("parentTaskId", args.taskId))
-      .collect();
+    // Conjunto COMPLETO (todas as filhas): o filtro da carteira depois não corta linha válida.
+    const subtasks = await filterVisibleTasks(
+      ctx,
+      scope,
+      await ctx.db
+        .query("tasks")
+        .withIndex("by_parent_task", (q) => q.eq("parentTaskId", args.taskId))
+        .collect()
+    );
 
-    const enriched = await enrichTasks(ctx, subtasks);
+    const enriched = await stripForeignRelations(ctx, scope, await enrichTasks(ctx, subtasks));
 
     return {
       subtasks: enriched,
@@ -769,7 +974,8 @@ export const getMyTasks = query({
       return (PRIORITY_ORDER[a.priority] ?? 99) - (PRIORITY_ORDER[b.priority] ?? 99);
     });
 
-    return await enrichTasks(ctx, allTasks);
+    // Carteira: a lista já é só das dele; lead/contato fora da carteira (tarefa delegada) sai `null`.
+    return await stripForeignRelations(ctx, await loadMemberScope(ctx, userMember), await enrichTasks(ctx, allTasks));
   },
 });
 
@@ -781,7 +987,9 @@ export const getTasksByLead = query({
     const lead = await ctx.db.get(args.leadId);
     if (!lead) return [];
 
-    await requireAuth(ctx, lead.organizationId);
+    const userMember = await requireAuth(ctx, lead.organizationId);
+    // Carteira: lead fora da carteira = vazio; na carteira, todas as tarefas do lead são visíveis.
+    if (!(await canSeeLeadId(ctx, await loadMemberScope(ctx, userMember), args.leadId))) return [];
 
     const tasks = await ctx.db
       .query("tasks")
@@ -806,13 +1014,17 @@ export const getTasksByContact = query({
     const contact = await ctx.db.get(args.contactId);
     if (!contact) return [];
 
-    await requireAuth(ctx, contact.organizationId);
+    const userMember = await requireAuth(ctx, contact.organizationId);
+    const scope = await loadMemberScope(ctx, userMember);
+    if (!(await canSeeContactId(ctx, scope, args.contactId))) return [];
 
-    const tasks = await ctx.db
+    let tasks = await ctx.db
       .query("tasks")
       .withIndex("by_contact", (q) => q.eq("contactId", args.contactId))
       .order("desc")
       .take(200);
+    // Contato compartilhado: a tarefa do lead de um colega sai (a lista concorda com `getTask`).
+    if (!scope.all) tasks = await filterVisibleTasks(ctx, scope, tasks);
 
     const assigneeMap = await batchGet(ctx.db, tasks.map(t => t.assignedTo));
 
@@ -850,14 +1062,25 @@ export const getTaskCounts = query({
     let dueToday = 0;
     let unassigned = 0;
 
-    for (const task of allActive) {
+    // Carteira: contadores da org viram os das tarefas PRÓPRIAS (as que a lista global mostra a ele:
+    // responsável principal/secundário ou criador); `unassigned` = 0 (tarefa sem responsável é da org).
+    const scope = await loadMemberScope(ctx, userMember);
+    let counted = allActive;
+    if (!scope.all) {
+      const own = new Map<Id<"tasks">, Doc<"tasks">>();
+      for (const task of myTasks) own.set(task._id, task);
+      for (const task of allActive) if (isOwnTask(scope, task)) own.set(task._id, task);
+      counted = [...own.values()];
+    }
+
+    for (const task of counted) {
       if (task.dueDate != null && task.dueDate < args.now && task.status !== "completed") {
         overdue++;
       }
       if (task.dueDate != null && task.dueDate >= startOfDay && task.dueDate <= endOfDay) {
         dueToday++;
       }
-      if (readAssignees(task).length === 0) {
+      if (scope.all && readAssignees(task).length === 0) {
         unassigned++;
       }
     }
@@ -877,16 +1100,21 @@ export const searchTasks = query({
   },
   returns: v.any(),
   handler: async (ctx, args) => {
-    await requireAuth(ctx, args.organizationId);
+    const userMember = await requireAuth(ctx, args.organizationId);
+    const scope = await loadMemberScope(ctx, userMember);
+    const limit = args.limit ?? 50;
 
-    const results = await ctx.db
+    let results = await ctx.db
       .query("tasks")
       .withSearchIndex("search_tasks", (q) =>
         q.search("searchText", args.searchText).eq("organizationId", args.organizationId)
       )
-      .take(args.limit ?? 50);
+      // Carteira: o restrito lê 3× (teto 300) e fica só com as PRÓPRIAS. Limite de recall: as dele
+      // além dessa janela de relevância não aparecem (a busca não filtra por responsável).
+      .take(scope.all ? limit : Math.min(limit * 3, 300));
+    if (!scope.all) results = results.filter((t) => isOwnTask(scope, t)).slice(0, limit);
 
-    return await enrichTasks(ctx, results);
+    return await stripForeignRelations(ctx, scope, await enrichTasks(ctx, results));
   },
 });
 
@@ -922,6 +1150,14 @@ export const createTask = mutation({
   handler: async (ctx, args) => {
     const userMember = await requireAuth(ctx, args.organizationId);
 
+    // Carteira: vincular a um lead/contato exige vê-lo (mesmo "não encontrado" de um id inexistente).
+    // Atribuir a um colega continua livre (delegar é normal); a leitura dele zera lead/contato alheios.
+    const scope = await loadMemberScope(ctx, userMember);
+    if (!scope.all) {
+      if (args.leadId && !(await canSeeLeadId(ctx, scope, args.leadId))) throw new ConvexError(LEAD_NOT_FOUND);
+      if (args.contactId && !(await canSeeContactId(ctx, scope, args.contactId))) throw new ConvexError(CONTACT_NOT_FOUND);
+    }
+
     const now = Date.now();
 
     // Responsáveis: assigneeIds é a fonte, assignedTo o espelho (backfill nos dois sentidos)
@@ -949,10 +1185,10 @@ export const createTask = mutation({
     }
 
     if (args.parentTaskId) {
-      await validateParentTask(ctx, args.organizationId, null, args.parentTaskId);
+      await validateParentTask(ctx, args.organizationId, null, args.parentTaskId, scope);
     }
     const blockedBy = args.blockedBy
-      ? await normalizeBlockedBy(ctx, args.organizationId, null, args.blockedBy)
+      ? await normalizeBlockedBy(ctx, args.organizationId, null, args.blockedBy, scope)
       : undefined;
     const labelIds = args.labelIds
       ? await normalizeLabelIds(ctx, args.organizationId, args.labelIds)
@@ -1083,6 +1319,7 @@ export const updateTask = mutation({
     if (!task) throw new Error("Task not found");
 
     const userMember = await requireAuth(ctx, task.organizationId);
+    await assertTaskAccess(ctx, userMember, task);
 
     const now = Date.now();
     const changes: Record<string, any> = {};
@@ -1109,6 +1346,13 @@ export const updateTask = mutation({
         if (!linked || (linked as any).organizationId !== task.organizationId) {
           throw new Error(field === "leadId" ? "Lead não encontrado" : "Contato não encontrado");
         }
+        // Carteira: religar a tarefa a um lead/contato fora da carteira = mesmo "não encontrado".
+        const scope = await loadMemberScope(ctx, userMember);
+        const visible =
+          field === "leadId"
+            ? await canSeeLeadId(ctx, scope, value as Id<"leads">)
+            : await canSeeContactId(ctx, scope, value as Id<"contacts">);
+        if (!visible) throw new ConvexError(field === "leadId" ? LEAD_NOT_FOUND : CONTACT_NOT_FOUND);
         before[field] = (task as any)[field];
         changes[field] = value;
       }
@@ -1149,7 +1393,7 @@ export const updateTask = mutation({
 
     // ---- P1: dependências ----
     if (args.blockedBy !== undefined) {
-      const blockedBy = await normalizeBlockedBy(ctx, task.organizationId, args.taskId, args.blockedBy);
+      const blockedBy = await normalizeBlockedBy(ctx, task.organizationId, args.taskId, args.blockedBy, await loadMemberScope(ctx, userMember), task.blockedBy ?? []);
       if (JSON.stringify(blockedBy) !== JSON.stringify(task.blockedBy ?? [])) {
         changes.blockedBy = blockedBy;
         before.blockedBy = task.blockedBy;
@@ -1164,7 +1408,7 @@ export const updateTask = mutation({
           before.parentTaskId = task.parentTaskId;
         }
       } else if (args.parentTaskId !== task.parentTaskId) {
-        await validateParentTask(ctx, task.organizationId, args.taskId, args.parentTaskId);
+        await validateParentTask(ctx, task.organizationId, args.taskId, args.parentTaskId, await loadMemberScope(ctx, userMember));
         changes.parentTaskId = args.parentTaskId;
         before.parentTaskId = task.parentTaskId;
       }
@@ -1340,6 +1584,7 @@ export const completeTask = mutation({
     if (!task) throw new Error("Task not found");
 
     const userMember = await requireAuth(ctx, task.organizationId);
+    await assertTaskAccess(ctx, userMember, task);
 
     // Fluxo único: patch + done column do projeto + recorrência + side effects
     await applyCompletion(ctx, task, userMember, Date.now());
@@ -1361,6 +1606,7 @@ export const moveTaskToColumn = mutation({
     if (!task) throw new Error("Task not found");
 
     const userMember = await requireAuth(ctx, task.organizationId);
+    await assertTaskAccess(ctx, userMember, task);
 
     const column = await validateColumn(ctx, task.organizationId, args.columnId);
     const now = Date.now();
@@ -1451,7 +1697,8 @@ export const reorderTask = mutation({
     const task = await ctx.db.get(args.taskId);
     if (!task) throw new Error("Task not found");
 
-    await requireAuth(ctx, task.organizationId);
+    const userMember = await requireAuth(ctx, task.organizationId);
+    await assertTaskAccess(ctx, userMember, task);
 
     await ctx.db.patch(args.taskId, { order: args.order, updatedAt: Date.now() });
 
@@ -1471,6 +1718,7 @@ export const setAssignees = mutation({
     if (!task) throw new Error("Task not found");
 
     const userMember = await requireAuth(ctx, task.organizationId);
+    await assertTaskAccess(ctx, userMember, task);
 
     const now = Date.now();
     const previousAssignees = readAssignees(task);
@@ -1533,6 +1781,7 @@ export const cancelTask = mutation({
     if (!task) throw new Error("Task not found");
 
     const userMember = await requireAuth(ctx, task.organizationId);
+    await assertTaskAccess(ctx, userMember, task);
 
     const now = Date.now();
 
@@ -1582,6 +1831,7 @@ export const assignTask = mutation({
     if (!task) throw new Error("Task not found");
 
     const userMember = await requireAuth(ctx, task.organizationId);
+    await assertTaskAccess(ctx, userMember, task);
 
     const oldAssignedTo = task.assignedTo;
     const now = Date.now();
@@ -1650,6 +1900,7 @@ export const snoozeTask = mutation({
     if (!task) throw new Error("Task not found");
 
     const userMember = await requireAuth(ctx, task.organizationId);
+    await assertTaskAccess(ctx, userMember, task);
 
     await snoozeTaskCore(ctx, task, userMember, args.snoozedUntil, Date.now());
     await syncFollowUpForTask(ctx, args.taskId);
@@ -1667,6 +1918,7 @@ export const deleteTask = mutation({
     if (!task) throw new Error("Task not found");
 
     const userMember = await requireAuth(ctx, task.organizationId);
+    await assertTaskAccess(ctx, userMember, task);
 
     const now = Date.now();
 
@@ -1725,7 +1977,8 @@ export const updateChecklist = mutation({
     const task = await ctx.db.get(args.taskId);
     if (!task) throw new Error("Task not found");
 
-    await requireAuth(ctx, task.organizationId);
+    const userMember = await requireAuth(ctx, task.organizationId);
+    await assertTaskAccess(ctx, userMember, task);
 
     await ctx.db.patch(args.taskId, {
       checklist: args.checklist,
@@ -1747,7 +2000,8 @@ export const toggleChecklistItem = mutation({
     const task = await ctx.db.get(args.taskId);
     if (!task) throw new Error("Task not found");
 
-    await requireAuth(ctx, task.organizationId);
+    const userMember = await requireAuth(ctx, task.organizationId);
+    await assertTaskAccess(ctx, userMember, task);
 
     const checklist = (task.checklist || []).map(item =>
       item.id === args.itemId ? { ...item, completed: !item.completed } : item
@@ -1787,11 +2041,14 @@ export const bulkUpdateTasks = mutation({
 
     const toDelete: Doc<"tasks">[] = [];
     const processedIds: Id<"tasks">[] = [];
+    // Carteira: escopo uma vez; tarefa invisível ao membro restrito sai como a de outra org.
+    const sees = taskVisibility(ctx, await loadMemberScope(ctx, userMember));
 
     for (const taskId of args.taskIds) {
       const task = await ctx.db.get(taskId);
       // A autorização vale para a org da primeira task: ids de outra org saem
       if (!task || task.organizationId !== organizationId) continue;
+      if (!(await sees(task))) continue;
       processedIds.push(taskId);
 
       if (args.action === "complete") {
@@ -1874,11 +2131,51 @@ export const internalGetTasks = internalQuery({
     dueAfter: v.optional(v.number()),
     limit: v.optional(v.number()),
     cursor: v.optional(v.string()),
+    // Carteira por responsável: membro da API key. Ausente (sistema) = sem escopo.
+    actorMemberId: v.optional(v.id("teamMembers")),
   },
   returns: v.any(),
   handler: async (ctx, args) => {
     const limit = Math.min(args.limit ?? 200, 500);
     const cursor = parseCursor(args.cursor);
+
+    // Carteira (espelho de `getTasks`): o restrito lê só as tarefas PRÓPRIAS (por índice) ou as de um
+    // lead/contato da carteira; lead/contato pedido fora dela = página vazia. Lead/contato juntado de
+    // tarefa própria que está fora da carteira sai `null`.
+    const scope = await restActorScope(ctx, args.organizationId, args.actorMemberId);
+    if (!scope.all) {
+      const empty = { tasks: [], nextCursor: null, hasMore: false };
+      if (args.leadId && !(await canSeeLeadId(ctx, scope, args.leadId))) return empty;
+      if (args.contactId && !(await canSeeContactId(ctx, scope, args.contactId))) return empty;
+      const window = limit + 1 + (cursor ? limit * 3 : 0);
+      let rows: Doc<"tasks">[];
+      if (args.leadId) {
+        rows = await ctx.db.query("tasks").withIndex("by_lead", (idx) => idx.eq("leadId", args.leadId!)).order("desc").take(window);
+      } else if (args.contactId) {
+        rows = await ctx.db.query("tasks").withIndex("by_contact", (idx) => idx.eq("contactId", args.contactId!)).order("desc").take(window);
+      } else {
+        rows = await collectOwnTasks(ctx, args.organizationId, scope, args.status);
+      }
+      rows = rows.filter((t) => t.organizationId === args.organizationId);
+      // Por contato (ou lista própria): cada tarefa passa por `canSeeTaskDoc`, igual ao `getTask`.
+      if (args.contactId && !args.leadId) rows = await filterVisibleTasks(ctx, scope, rows);
+      rows.sort((a, b) => b._creationTime - a._creationTime || (a._id < b._id ? 1 : -1));
+      if (cursor) {
+        rows = rows.filter((t) => t._creationTime < cursor.ts || (t._creationTime === cursor.ts && t._id < cursor.id));
+      }
+      if (args.status) rows = rows.filter((t) => t.status === args.status);
+      if (args.assignedTo) rows = rows.filter((t) => readAssignees(t).includes(args.assignedTo!));
+      if (args.type) rows = rows.filter((t) => t.type === args.type);
+      if (args.leadId) rows = rows.filter((t) => t.leadId === args.leadId);
+      if (args.contactId) rows = rows.filter((t) => t.contactId === args.contactId);
+      if (args.priority) rows = rows.filter((t) => t.priority === args.priority);
+      if (args.activityType) rows = rows.filter((t) => t.activityType === args.activityType);
+      if (args.dueBefore) rows = rows.filter((t) => t.dueDate != null && t.dueDate <= args.dueBefore!);
+      if (args.dueAfter) rows = rows.filter((t) => t.dueDate != null && t.dueDate >= args.dueAfter!);
+      const page = paginateResults(rows, limit, buildCursorFromCreationTime);
+      const related = await withTaskRelations(ctx, page.items, page.nextCursor, page.hasMore);
+      return { ...related, tasks: await stripForeignRelations(ctx, scope, related.tasks) };
+    }
 
     // Filtro por responsável: mesmo critério do app (primário OU secundário),
     // então não dá para delegar a paginação ao índice.
@@ -1964,11 +2261,15 @@ export const internalGetTask = internalQuery({
     taskId: v.id("tasks"),
     // Org da API key autenticada — sem isso uma key da Org A leria task da Org B
     organizationId: v.id("organizations"),
+    // Carteira por responsável: membro da API key. Fora da carteira = `null`, como tarefa inexistente.
+    actorMemberId: v.optional(v.id("teamMembers")),
   },
   returns: v.any(),
   handler: async (ctx, args) => {
     const task = await ctx.db.get(args.taskId);
     if (!task || task.organizationId !== args.organizationId) return null;
+    const scope = await restActorScope(ctx, args.organizationId, args.actorMemberId);
+    if (!(await canSeeTaskDoc(ctx, scope, task))) return null;
 
     const [assignee, lead, contact, creator] = await Promise.all([
       task.assignedTo ? ctx.db.get(task.assignedTo) : null,
@@ -1981,7 +2282,12 @@ export const internalGetTask = internalQuery({
     // que esta tarefa é executada pela IA, e quando — senão um agente externo
     // "ajuda" remarcando uma tarefa que na verdade dispara mensagem a cliente.
     const followUp = await followUpForTask(ctx, task._id);
-    const aiFollowUp = followUp
+    // Carteira: tarefa própria cujo lead está fora da carteira não mostra o follow-up da IA
+    // (conversa e nota são do cliente de outro responsável).
+    const followUpVisible =
+      !followUp || scope.all || (await canSeeConversationId(ctx, scope, followUp.conversationId));
+    const [relations] = await stripForeignRelations(ctx, scope, [{ leadId: task.leadId, contactId: task.contactId, lead, contact }]);
+    const aiFollowUp = followUp && followUpVisible
       ? {
           status: followUp.status,
           dueAt: followUp.dueAt,
@@ -1993,7 +2299,7 @@ export const internalGetTask = internalQuery({
         }
       : null;
 
-    return { ...task, assignee, lead, contact, creator, aiFollowUp };
+    return { ...task, assignee, lead: relations.lead, contact: relations.contact, creator, aiFollowUp };
   },
 });
 
@@ -2005,6 +2311,8 @@ export const internalGetMyTasks = internalQuery({
   },
   returns: v.any(),
   handler: async (ctx, args) => {
+    // Carteira: a lista é do próprio membro; lead/contato fora da carteira (tarefa delegada) sai `null`.
+    const scope = await restActorScope(ctx, args.organizationId, args.teamMemberId);
     // Mesmo critério do app: responsável primário (índice) + secundário
     // (assigneeIds, via varredura org-scoped).
     const orgActive = await scanActiveOrgTasks(ctx, args.organizationId);
@@ -2028,11 +2336,15 @@ export const internalGetMyTasks = internalQuery({
       batchGet(ctx.db, allTasks.map(t => t.contactId)),
     ]);
 
-    return allTasks.map(task => ({
-      ...task,
-      lead: task.leadId ? leadMap.get(task.leadId) ?? null : null,
-      contact: task.contactId ? contactMap.get(task.contactId) ?? null : null,
-    }));
+    return await stripForeignRelations(
+      ctx,
+      scope,
+      allTasks.map(task => ({
+        ...task,
+        lead: task.leadId ? leadMap.get(task.leadId) ?? null : null,
+        contact: task.contactId ? contactMap.get(task.contactId) ?? null : null,
+      })),
+    );
   },
 });
 
@@ -2042,12 +2354,37 @@ export const internalGetOverdueTasks = internalQuery({
     organizationId: v.id("organizations"),
     limit: v.optional(v.number()),
     cursor: v.optional(v.string()),
+    // Carteira por responsável: membro da API key. Ausente (sistema) = sem escopo.
+    actorMemberId: v.optional(v.id("teamMembers")),
   },
   returns: v.any(),
   handler: async (ctx, args) => {
     const limit = Math.min(args.limit ?? 200, 500);
     const cursor = parseCursor(args.cursor);
     const now = Date.now();
+
+    // Carteira: o restrito vê só as atrasadas PRÓPRIAS (por índice), com lead fora da carteira `null`.
+    const scope = await restActorScope(ctx, args.organizationId, args.actorMemberId);
+    if (!scope.all) {
+      const own = (
+        await Promise.all(ACTIVE_STATUSES.map((status) => collectOwnTasks(ctx, args.organizationId, scope, status)))
+      )
+        .flat()
+        .filter((t) => t.dueDate != null && t.dueDate < now)
+        .sort((a, b) => b._creationTime - a._creationTime || (a._id < b._id ? 1 : -1))
+        .filter((t) => !cursor || t._creationTime < cursor.ts || (t._creationTime === cursor.ts && t._id < cursor.id));
+      const page = paginateResults(own, limit, buildCursorFromCreationTime);
+      const [assigneeMap, leadMap] = await Promise.all([
+        batchGet(ctx.db, page.items.map((t) => t.assignedTo)),
+        batchGet(ctx.db, page.items.map((t) => t.leadId)),
+      ]);
+      const rows = page.items.map((task) => ({
+        ...task,
+        assignee: task.assignedTo ? assigneeMap.get(task.assignedTo) ?? null : null,
+        lead: task.leadId ? leadMap.get(task.leadId) ?? null : null,
+      }));
+      return { tasks: await stripForeignRelations(ctx, scope, rows), nextCursor: page.nextCursor, hasMore: page.hasMore };
+    }
 
     const rawTasks = await ctx.db
       .query("tasks")
@@ -2093,15 +2430,21 @@ export const internalSearchTasks = internalQuery({
     organizationId: v.id("organizations"),
     searchText: v.string(),
     limit: v.optional(v.number()),
+    // Carteira por responsável: membro da API key. Ausente (sistema) = sem escopo.
+    actorMemberId: v.optional(v.id("teamMembers")),
   },
   returns: v.any(),
   handler: async (ctx, args) => {
-    const results = await ctx.db
+    const scope = await restActorScope(ctx, args.organizationId, args.actorMemberId);
+    const limit = args.limit ?? 50;
+    let results = await ctx.db
       .query("tasks")
       .withSearchIndex("search_tasks", (q) =>
         q.search("searchText", args.searchText).eq("organizationId", args.organizationId)
       )
-      .take(args.limit ?? 50);
+      // Restrito (mesmo recall de `searchTasks`): lê 3× (teto 300) e fica só com as PRÓPRIAS.
+      .take(scope.all ? limit : Math.min(limit * 3, 300));
+    if (!scope.all) results = results.filter((t) => isOwnTask(scope, t)).slice(0, limit);
 
     const [assigneeMap, leadMap, contactMap] = await Promise.all([
       batchGet(ctx.db, results.map(t => t.assignedTo)),
@@ -2109,12 +2452,16 @@ export const internalSearchTasks = internalQuery({
       batchGet(ctx.db, results.map(t => t.contactId)),
     ]);
 
-    return results.map(task => ({
-      ...task,
-      assignee: task.assignedTo ? assigneeMap.get(task.assignedTo) ?? null : null,
-      lead: task.leadId ? leadMap.get(task.leadId) ?? null : null,
-      contact: task.contactId ? contactMap.get(task.contactId) ?? null : null,
-    }));
+    return await stripForeignRelations(
+      ctx,
+      scope,
+      results.map(task => ({
+        ...task,
+        assignee: task.assignedTo ? assigneeMap.get(task.assignedTo) ?? null : null,
+        lead: task.leadId ? leadMap.get(task.leadId) ?? null : null,
+        contact: task.contactId ? contactMap.get(task.contactId) ?? null : null,
+      })),
+    );
   },
 });
 
@@ -2142,6 +2489,13 @@ export const internalCreateTask = internalMutation({
     if (!teamMember) throw new Error("Team member not found");
     if (teamMember.organizationId !== args.organizationId) {
       throw new Error("Team member not found");
+    }
+
+    // Carteira (espelho de `createTask`): vincular a lead/contato exige vê-lo.
+    const scope = await loadMemberScope(ctx, teamMember);
+    if (!scope.all) {
+      if (args.leadId && !(await canSeeLeadId(ctx, scope, args.leadId))) throw new ConvexError(LEAD_NOT_FOUND);
+      if (args.contactId && !(await canSeeContactId(ctx, scope, args.contactId))) throw new ConvexError(CONTACT_NOT_FOUND);
     }
 
     const now = Date.now();
@@ -2246,6 +2600,8 @@ export const internalUpdateTask = internalMutation({
     if (!teamMember) throw new Error("Team member not found");
 
     const task = await requireTaskOfMember(ctx, args.taskId, teamMember);
+    // Carteira por responsável: tarefa fora dela = o mesmo "Task not found" da inexistente.
+    await assertTaskAccess(ctx, teamMember, task);
 
     const now = Date.now();
     const changes: Record<string, any> = {};
@@ -2325,6 +2681,8 @@ export const internalCompleteTask = internalMutation({
     if (!teamMember) throw new Error("Team member not found");
 
     const task = await requireTaskOfMember(ctx, args.taskId, teamMember);
+    // Carteira por responsável: tarefa fora dela = o mesmo "Task not found" da inexistente.
+    await assertTaskAccess(ctx, teamMember, task);
 
     await applyCompletion(ctx, task, teamMember, Date.now());
 
@@ -2344,6 +2702,8 @@ export const internalDeleteTask = internalMutation({
     if (!teamMember) throw new Error("Team member not found");
 
     const task = await requireTaskOfMember(ctx, args.taskId, teamMember);
+    // Carteira por responsável: tarefa fora dela = o mesmo "Task not found" da inexistente.
+    await assertTaskAccess(ctx, teamMember, task);
 
     const now = Date.now();
 
@@ -2396,6 +2756,8 @@ export const internalAssignTask = internalMutation({
     if (!teamMember) throw new Error("Team member not found");
 
     const task = await requireTaskOfMember(ctx, args.taskId, teamMember);
+    // Carteira por responsável: tarefa fora dela = o mesmo "Task not found" da inexistente.
+    await assertTaskAccess(ctx, teamMember, task);
 
     const oldAssignedTo = task.assignedTo;
     const previousAssignees = readAssignees(task);
@@ -2461,6 +2823,8 @@ export const internalSnoozeTask = internalMutation({
     if (!teamMember) throw new Error("Team member not found");
 
     const task = await requireTaskOfMember(ctx, args.taskId, teamMember);
+    // Carteira por responsável: tarefa fora dela = o mesmo "Task not found" da inexistente.
+    await assertTaskAccess(ctx, teamMember, task);
 
     await snoozeTaskCore(ctx, task, teamMember, args.snoozedUntil, Date.now());
     await syncFollowUpForTask(ctx, args.taskId);
@@ -2489,10 +2853,13 @@ export const internalBulkUpdate = internalMutation({
     const organizationId = teamMember.organizationId;
     const toDelete: Doc<"tasks">[] = [];
     const processedIds: Id<"tasks">[] = [];
+    // Carteira: escopo uma vez; tarefa invisível ao restrito sai como a de outra org (espelho de `bulkUpdateTasks`).
+    const sees = taskVisibility(ctx, await loadMemberScope(ctx, teamMember));
 
     for (const taskId of args.taskIds) {
       const task = await ctx.db.get(taskId);
       if (!task || task.organizationId !== organizationId) continue;
+      if (!(await sees(task))) continue;
       processedIds.push(taskId);
 
       if (args.action === "complete") {

@@ -182,6 +182,13 @@ const golden: Array<[CopyInput, { title: string; body?: string }]> = [
     },
   ],
   [
+    { type: "trial_ending", daysLeft: 1, endsAt: "20/12/2026", cardPending: true },
+    {
+      title: "Seu teste termina amanhã",
+      body: "A cobrança no cartão ainda não foi concluída. Seu teste termina em 20/12/2026; confira o cartão em Configurações › Uso e fatura.",
+    },
+  ],
+  [
     { type: "plan_read_only" },
     {
       title: "Conta em modo só leitura",
@@ -193,6 +200,20 @@ const golden: Array<[CopyInput, { title: string; body?: string }]> = [
     {
       title: "Pagamento em atraso",
       body: "A fatura com vencimento em 05/12/2026 não foi paga. A conta segue funcionando por alguns dias; regularize pelo link da fatura em Configurações › Uso e fatura.",
+    },
+  ],
+  [
+    { type: "plan_charge_upcoming", amountBrl: "R$ 497,00", dueDate: "05/12/2026", planLabel: "Profissional" },
+    {
+      title: "Cobrança a caminho",
+      body: "Sua assinatura renova em 05/12/2026: R$ 497,00 (plano Profissional). A fatura fica em Configurações › Uso e fatura.",
+    },
+  ],
+  [
+    { type: "plan_charge_upcoming", amountBrl: "R$ 497,00", dueDate: "05/12/2026", paymentMethod: "card" },
+    {
+      title: "Cobrança a caminho",
+      body: "Sua assinatura renova em 05/12/2026: R$ 497,00, no cartão cadastrado.",
     },
   ],
   [
@@ -274,6 +295,38 @@ const golden: Array<[CopyInput, { title: string; body?: string }]> = [
       title: "A IA marcou um horário sozinha",
       body: "quinta-feira, 26/11, às 10:00 (Sessão) (grupo de 2 pessoas). Já está na Agenda. Se não era para marcar, abra o horário para remarcar ou cancelar.",
     },
+  ],
+  [
+    { type: "appointment_pending_approval", expiredOwn: true },
+    { title: "Seus pedidos de horário venceram sem resposta", body: "A vaga foi liberada na Agenda. Veja a fila de pendências: recuse o pedido ou marque o horário de novo para o cliente." },
+  ],
+  [
+    { type: "appointment_changed_by_other", kind: "booked", actorName: "Marina", serviceName: "Corte", whenLabel: "qua, 11/12/2026 às 09:00" },
+    { title: "Marina marcou: Corte, qua, 11/12/2026 às 09:00", body: "Já está na sua agenda." },
+  ],
+  [
+    { type: "appointment_changed_by_other", kind: "booked", actorName: "Marina", serviceName: "Corte", whenLabel: "qua, 11/12/2026 às 09:00", people: 3 },
+    { title: "Marina marcou: Corte, qua, 11/12/2026 às 09:00", body: "Grupo de 3 pessoas. Já está na sua agenda." },
+  ],
+  [
+    { type: "appointment_changed_by_other", kind: "rescheduled", actorName: "Marina", serviceName: "Corte", fromLabel: "ter, 10/12/2026 às 14:00", whenLabel: "qua, 11/12/2026 às 09:00" },
+    { title: "Marina remarcou: Corte, de ter, 10/12/2026 às 14:00 para qua, 11/12/2026 às 09:00", body: "Confira o novo horário na Agenda." },
+  ],
+  [
+    { type: "appointment_changed_by_other", kind: "reinstated", actorName: "Marina", serviceName: "Corte", whenLabel: "qua, 11/12/2026 às 09:00" },
+    { title: "Marina desfez o cancelamento: Corte, qua, 11/12/2026 às 09:00", body: "O horário voltou para a sua agenda." },
+  ],
+  [
+    { type: "appointment_changed_by_other", kind: "unapproved", actorName: "Marina", serviceName: "Corte", whenLabel: "qua, 11/12/2026 às 09:00" },
+    { title: "Marina desfez a aprovação: Corte, qua, 11/12/2026 às 09:00", body: "O horário saiu da sua agenda e voltou a aguardar a equipe." },
+  ],
+  [
+    { type: "appointment_changed_by_other", kind: "cancelled", byAi: true, serviceName: "Corte", whenLabel: "qua, 11/12/2026 às 09:00" },
+    { title: "A IA cancelou: Corte, qua, 11/12/2026 às 09:00", body: "O horário saiu da sua agenda." },
+  ],
+  [
+    { type: "appointment_changed_by_other", kind: "cancelled", actorName: "+55 11 91234-5678", serviceName: "Corte", whenLabel: "qua, 11/12/2026 às 09:00" },
+    { title: "Alguém cancelou: Corte, qua, 11/12/2026 às 09:00", body: "O horário saiu da sua agenda." },
   ],
   [
     { type: "appointment_created", contactName: "Ana Souza", whenLabel: "qui, 27/11 às 10:00" },

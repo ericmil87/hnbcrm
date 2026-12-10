@@ -18,6 +18,7 @@
  *
  * Nada aqui registra texto de cliente em log: só ids, status e motivo.
  */
+import { assertConversationAccess, canAccessConversation } from "./lib/memberScopeDb";
 import { ConvexError, v } from "convex/values";
 import { withMessageSearchPatch } from "./lib/messageSearch";
 import {
@@ -120,7 +121,11 @@ export const internalGetTranslationContextForMember = internalQuery({
   handler: async (ctx, args) => {
     const loaded = await loadContext(ctx, args.messageId);
     if (!loaded) throw new ConvexError("Mensagem não encontrada");
-    await requirePermission(ctx, loaded.message.organizationId, "inbox", "view_own");
+    const member = await requirePermission(ctx, loaded.message.organizationId, "inbox", "view_own");
+    // Carteira: mesma resposta de mensagem inexistente.
+    if (!(await canAccessConversation(ctx, member, loaded.conversation))) {
+      throw new ConvexError("Mensagem não encontrada");
+    }
     return loaded;
   },
 });
@@ -691,6 +696,7 @@ async function loadOutboundForMember(
   if (!conversation || conversation.organizationId !== message.organizationId) {
     throw new ConvexError("Conversa não encontrada");
   }
+  await assertConversationAccess(ctx, member, conversation);
   if (message.direction !== "outbound") throw new ConvexError("Só mensagens enviadas podem ser reenviadas");
   if (message.externalId) throw new ConvexError("Esta mensagem já foi enviada");
   return { message, conversation, member };
@@ -801,6 +807,7 @@ export const setConversationLanguage = mutation({
     const conversation = await ctx.db.get(args.conversationId);
     if (!conversation) throw new ConvexError("Conversa não encontrada");
     const member = await requirePermission(ctx, conversation.organizationId, "inbox", "reply");
+    await assertConversationAccess(ctx, member, conversation);
     if (conversation.kind === "group") throw new ConvexError("Conversas de grupo não são traduzidas");
     const lang = args.lang !== undefined ? normalizeLanguageCode(args.lang) : undefined;
     if (args.lang !== undefined && !lang) throw new ConvexError(`Idioma "${args.lang}" não suportado`);
@@ -878,7 +885,8 @@ export const internalGetPreviewContext = internalQuery({
   handler: async (ctx, args) => {
     const conversation = await ctx.db.get(args.conversationId);
     if (!conversation) throw new ConvexError("Conversa não encontrada");
-    await requirePermission(ctx, conversation.organizationId, "inbox", "view_own");
+    const member = await requirePermission(ctx, conversation.organizationId, "inbox", "view_own");
+    await assertConversationAccess(ctx, member, conversation);
     const org = await ctx.db.get(conversation.organizationId);
     if (!org) throw new ConvexError("Organização não encontrada");
     const fake = {

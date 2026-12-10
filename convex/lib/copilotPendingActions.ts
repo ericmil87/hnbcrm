@@ -22,6 +22,10 @@ import { confirmGroupPendingAction, isGroupPendingTool } from "./groupCopilotToo
 import { executeConfigPendingAction, isConfigPendingTool } from "./copilotConfigTools";
 import { executeAttendantPendingAction, isAttendantPendingTool } from "./copilotAttendantTools";
 import { executeSchedPendingAction, isSchedPendingTool } from "./schedCopilotOps";
+import { ownsChannel } from "./memberScope";
+import { canSeeLeadDoc, loadMemberScope } from "./memberScopeDb";
+import { hasPermission, resolvePermissions, type Permissions, type Role } from "./permissions";
+import { SCOPE_ADMIN_ONLY_TOOL } from "./copilotAttendantTools";
 
 export type PendingActionOutcome = { ok: true; message: string };
 
@@ -45,12 +49,15 @@ export async function confirmPendingActionCore(
     throw new ConvexError("Confirmação expirou — peça ao copiloto novamente");
   }
 
+  // Carteira por responsável: o escopo é re-checado AGORA (o número pode ter trocado de responsável
+  // entre a proposta e o clique). Quem vê tudo: sem leitura.
+  const scope = await loadMemberScope(ctx, member);
   let message = "Ação executada";
   switch (pending.tool) {
     case "deleteLead": {
       const leadId = pending.args.leadId as Id<"leads">;
       const lead = await ctx.db.get(leadId);
-      if (!lead || lead.organizationId !== pending.organizationId) {
+      if (!lead || lead.organizationId !== pending.organizationId || !(await canSeeLeadDoc(ctx, scope, lead))) {
         throw new ConvexError("Lead não existe mais");
       }
       // Re-checa a permissão NO MOMENTO da confirmação (pode ter mudado).
@@ -74,7 +81,7 @@ export async function confirmPendingActionCore(
     case "cancelCampaign": {
       const campaignId = pending.args.campaignId as Id<"campaigns">;
       const campaign = await ctx.db.get(campaignId);
-      if (!campaign || campaign.organizationId !== pending.organizationId) {
+      if (!campaign || campaign.organizationId !== pending.organizationId || !ownsChannel(scope, campaign.channelConfigId)) {
         throw new ConvexError("Campanha não existe mais");
       }
       // Re-checa a permissão NO MOMENTO da confirmação (campaigns:full).
@@ -88,6 +95,8 @@ export async function confirmPendingActionCore(
       // publicação exige `campaigns:full` — re-checados AGORA, não na
       // proposta (o papel do usuário pode ter mudado no meio).
       if (isGroupPendingTool(pending.tool)) {
+        // Executores de grupo ainda sem carteira: o restrito não confirma (a proposta também é recusada).
+        if (!scope.all) throw new ConvexError(SCOPE_ADMIN_ONLY_TOOL);
         if (pending.tool === "sendGroupMessage") {
           await assertAgentCan(ctx, member._id, "inbox", "reply");
         } else {
@@ -115,6 +124,9 @@ export async function confirmPendingActionCore(
       // Agenda v2 (E1): remarcar, cancelar, aprovar, situação, desfazer, fechar/reabrir e conflito. Reconfere módulo,
       // org e permissão `agenda` AGORA e executa SÓ o plano mostrado na prévia, pelas portas (ator = o membro).
       if (isSchedPendingTool(pending.tool)) {
+        // Agenda do Copiloto ainda lê sem carteira: restrito em "ver todos" não confirma (nem propõe).
+        const perms = resolvePermissions(member.role as Role, member.permissions as Permissions | undefined);
+        if (!scope.all && hasPermission(perms, "agenda", "view_all")) throw new ConvexError(SCOPE_ADMIN_ONLY_TOOL);
         const outcome = await executeSchedPendingAction(ctx, pending, member, via, now);
         message = outcome.message;
         break;

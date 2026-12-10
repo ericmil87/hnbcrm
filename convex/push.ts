@@ -37,6 +37,8 @@ import {
   PUSH_TOUCH_MS,
 } from "./lib/webPush";
 import { bumpPushStat, deletePushSubscription, unlinkPushSubscriptionMember } from "./lib/pushStore";
+import { loadMemberScope } from "./lib/memberScopeDb";
+import { notificationVisibility } from "./lib/notify";
 
 const platformValidator = v.union(v.literal("android"), v.literal("ios"), v.literal("desktop"), v.literal("other"));
 const outcomeValidator = v.union(
@@ -345,6 +347,10 @@ export const internalGetPushSendPlan = internalQuery({
     const member = await ctx.db.get(n.memberId);
     const org = await ctx.db.get(n.organizationId);
     if (!options || !memberAlive(member, n.organizationId) || !org) return { skip: "gone" as const };
+    // Carteira por responsável: o assunto pode ter saído da carteira entre o aviso e o envio
+    // (número trocou de responsável) — prévia nenhuma vai para o aparelho.
+    const scope = await loadMemberScope(ctx, member, org);
+    if (!scope.all && !(await notificationVisibility(ctx, scope, member)(n))) return { skip: "gone" as const };
     const targets: { subscriptionId: Id<"pushSubscriptions">; endpoint: string; p256dh: string; auth: string }[] = [];
     for (const id of args.subscriptionIds.slice(0, PUSH_MAX_DEVICES)) {
       const sub = await ctx.db.get(id);

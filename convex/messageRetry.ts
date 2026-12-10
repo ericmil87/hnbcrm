@@ -14,6 +14,7 @@
  * que o WhatsApp já recusou — a checagem manda; sem confirmação, recusa.
  * Teto de 3 reenvios manuais por mensagem; recusa com reenvio em curso.
  */
+import { canAccessConversation } from "./lib/memberScopeDb";
 import { v, type Infer } from "convex/values";
 import { action, internalMutation } from "./_generated/server";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
@@ -115,6 +116,8 @@ async function evaluateRetry(
   const member = await requirePermission(ctx, message.organizationId, "inbox", "reply");
   const conversation = await ctx.db.get(message.conversationId);
   if (!conversation || conversation.organizationId !== message.organizationId) return refuse("not_found");
+  // Carteira por responsável: sem acesso à conversa = mesma recusa de mensagem inexistente.
+  if (!(await canAccessConversation(ctx, member, conversation))) return refuse("not_found");
   // O aceite de "pode já ter sido entregue" é de uma PESSOA, nunca de membro de IA.
   if (maybeDeliveredAck === true && member.type === "ai") return refuse("maybe_delivered", HUMAN_ACK_REQUIRED_ERROR);
 

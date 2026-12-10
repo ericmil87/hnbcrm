@@ -19,6 +19,8 @@ import { MutationCtx, QueryCtx } from "../_generated/server";
 import { requirePermission } from "./auth";
 import { assertAgentCan } from "./agentSecurity";
 import type { PermissionCategory } from "./permissions";
+import { ownsChannel, type MemberScope } from "./memberScope";
+import { canSeeConversationDoc, loadMemberScope } from "./memberScopeDb";
 
 export type InternalActorArgs = { actorMemberId?: Id<"teamMembers">; via?: string };
 
@@ -44,6 +46,65 @@ export async function authorizeGroups(
   return member;
 }
 
+/** Membro autorizado + o escopo dele na Carteira por responsável (carregado uma vez). */
+export type GroupAuth = { member: Doc<"teamMembers">; scope: MemberScope };
+
+/**
+ * `authorizeGroups` + o escopo do ator (sessão ou `actorMemberId` da REST/MCP): a porta única das
+ * superfícies de grupo que leem ou agem sobre UMA sala ou listam salas. Quem vê tudo (módulo
+ * desligado, admin, gerente, IA) não paga leitura extra.
+ */
+export async function authorizeGroupsScoped(
+  ctx: QueryCtx | MutationCtx,
+  organizationId: Id<"organizations">,
+  category: PermissionCategory,
+  level: string,
+  actorMemberId?: Id<"teamMembers">
+): Promise<GroupAuth> {
+  const member = await authorizeGroups(ctx, organizationId, category, level, actorMemberId);
+  return { member, scope: await loadMemberScope(ctx, member) };
+}
+
+export const GROUP_NOT_FOUND = "Grupo não encontrado";
+
+type ScopeGroup = Pick<Doc<"groupChats">, "channelConfigId" | "conversationId">;
+
+/**
+ * Regra de LISTA (sem leitura): o restrito vê as salas dos números de que é responsável.
+ * Uma sala de outro número cuja conversa está atribuída a ele só aparece no detalhe
+ * (`canSeeGroupDoc`) e pela lista de conversas.
+ */
+export function groupVisibleByChannel(scope: MemberScope, group: Pick<ScopeGroup, "channelConfigId">): boolean {
+  return ownsChannel(scope, group.channelConfigId);
+}
+
+/**
+ * Regra de DETALHE: responsável pelo número da sala OU a conversa da sala é visível pela regra
+ * geral (porta `canSeeConversationDoc`). `conversation` = a conversa da sala já lida, se houver.
+ */
+export async function canSeeGroupDoc(
+  ctx: QueryCtx | MutationCtx,
+  scope: MemberScope,
+  group: ScopeGroup,
+  conversation?: Doc<"conversations"> | null
+): Promise<boolean> {
+  if (scope.all) return true;
+  if (ownsChannel(scope, group.channelConfigId)) return true;
+  const conv =
+    conversation !== undefined ? conversation : group.conversationId ? await ctx.db.get(group.conversationId) : null;
+  if (!conv) return false;
+  return await canSeeConversationDoc(ctx, scope, conv);
+}
+
+/** Mutation/action: lança o mesmo "Grupo não encontrado" de uma sala de outra org. */
+export async function assertGroupVisible(
+  ctx: QueryCtx | MutationCtx,
+  scope: MemberScope,
+  group: ScopeGroup
+): Promise<void> {
+  if (!(await canSeeGroupDoc(ctx, scope, group))) throw new Error(GROUP_NOT_FOUND);
+}
+
 /**
  * Versão NÃO-lançante de `authorizeGroups`, para decidir se um campo sensível
  * entra no retorno de uma query que já autorizou num nível mais baixo. Usada
@@ -67,3 +128,26 @@ export async function groupsActorHas(
 
 /** Marca a auditoria com a origem da chamada ("api" | "mcp"). */
 export const viaMeta = (via?: string): Record<string, unknown> => (via ? { via } : {});
+
+export const GROUP_POST_NOT_FOUND = "Publicação não encontrada";
+
+/** Publicação programada: o restrito só vê/age nas do número de que é responsável. */
+export function groupPostVisible(scope: MemberScope, post: Pick<Doc<"groupPosts">, "channelConfigId">): boolean {
+  return ownsChannel(scope, post.channelConfigId);
+}
+
+/**
+ * Autoriza uma ação sobre UMA publicação (RBAC + carteira). Publicação de outro número lança o
+ * mesmo erro da inexistente.
+ */
+export async function authorizeGroupPost(
+  ctx: QueryCtx | MutationCtx,
+  post: Pick<Doc<"groupPosts">, "organizationId" | "channelConfigId">,
+  category: PermissionCategory,
+  level: string,
+  actorMemberId?: Id<"teamMembers">
+): Promise<GroupAuth["member"]> {
+  const { member, scope } = await authorizeGroupsScoped(ctx, post.organizationId, category, level, actorMemberId);
+  if (!groupPostVisible(scope, post)) throw new Error(GROUP_POST_NOT_FOUND);
+  return member;
+}

@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeAll, afterAll, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { CheckoutModalView, type CheckoutModalViewProps } from "./CheckoutModalView";
 import { InvoicesCardView } from "./InvoicesCard";
@@ -182,5 +182,244 @@ describe("InvoicesCardView", () => {
     expect(screen.getByRole("link", { name: "Ver fatura" }).getAttribute("href")).toBe("https://a/1");
     expect(screen.getByRole("link", { name: /Nota fiscal 123/ }).getAttribute("href")).toBe("https://a/n");
     expect(screen.getAllByText(/R\$\s*497,00/).length).toBe(2);
+  });
+});
+
+describe("InvoicesCardView: dia de calendário em UTC", () => {
+  const prevTz = process.env.TZ;
+  beforeAll(() => {
+    process.env.TZ = "America/Sao_Paulo";
+  });
+  afterAll(() => {
+    if (prevTz === undefined) delete process.env.TZ;
+    else process.env.TZ = prevTz;
+  });
+  it("vencimento 2026-12-09T00:00Z aparece como 09/12/2026 (não 08/12) em São Paulo", () => {
+    render(
+      <InvoicesCardView
+        invoices={[{ id: "1", description: "Plano Essencial", amountCents: 19700, dueDate: Date.UTC(2026, 11, 9), status: "pending", invoiceUrl: null, nfseNumber: null, nfseUrl: null }]}
+      />,
+    );
+    expect(screen.getByText("Vencimento 09/12/2026")).toBeTruthy();
+  });
+});
+
+describe("CheckoutModalView troca de plano no cartão", () => {
+  it("rodapé fala do cartão cadastrado, não de Pix ou boleto", () => {
+    const change = { currentPlan: "essencial" as const, currentCycle: "monthly" as const, effectiveAt: null, selectedKind: "upgrade" as const, paymentMethod: "card" as const };
+    const { rerender } = render(<CheckoutModalView {...props({ change })} />);
+    expect(screen.getByText("A cobrança é feita no cartão cadastrado.")).toBeTruthy();
+    expect(screen.queryByText(/Pix, boleto ou cartão/)).toBeNull();
+    rerender(<CheckoutModalView {...props({ change: { ...change, paymentMethod: "invoice" } })} />);
+    expect(screen.getByText(/Pix, boleto ou cartão/)).toBeTruthy();
+  });
+});
+
+describe("CheckoutModalView com cartão", () => {
+  const cardProps = (over: Partial<CheckoutModalViewProps> = {}) =>
+    props({ methods: { card: true, invoice: true }, firstChargeOn: "2026-12-14", inTrial: true, ...over });
+
+  it("flag desligada ou sem methods: modal antigo, sem 'Como pagar'", () => {
+    const { rerender } = render(<CheckoutModalView {...props()} />);
+    expect(screen.queryByText("Como pagar")).toBeNull();
+    expect(screen.getByRole("button", { name: "Ir para o pagamento" })).toBeTruthy();
+    rerender(<CheckoutModalView {...props({ methods: { card: false, invoice: true } })} />);
+    expect(screen.queryByText("Como pagar")).toBeNull();
+    expect(screen.getByText(/Pix, boleto ou cartão na página segura do Asaas/)).toBeTruthy();
+  });
+
+  it("cartão pré-selecionado e dominante, com data da 1ª cobrança", () => {
+    render(<CheckoutModalView {...cardProps()} />);
+    const radio = screen.getByRole("radio", { name: /Cartão de crédito/ }) as HTMLInputElement;
+    expect(radio.checked).toBe(true);
+    expect(screen.getByText("Recomendado")).toBeTruthy();
+    expect(screen.getByText(/Você paga hoje R\$\s*497 e o plano começa agora\. O teste grátis termina quando o pagamento for confirmado\./)).toBeTruthy();
+    expect(screen.queryByText(/fim do teste/)).toBeNull();
+    expect(screen.queryByText(/Remova o cartão antes/)).toBeNull();
+    expect(screen.getByRole("button", { name: "Pagar no cartão" })).toBeTruthy();
+    expect(screen.queryByRole("radio", { name: /Pix ou boleto/ })).toBeNull();
+  });
+
+  it("mensal: Pix ou boleto só como link discreto que abre o aceite", () => {
+    const onChange = vi.fn();
+    const { rerender } = render(<CheckoutModalView {...cardProps({ onChange })} />);
+    fireEvent.click(screen.getByRole("button", { name: /Pagar por Pix ou boleto/ }));
+    expect(onChange).toHaveBeenCalledWith({ method: "invoice", manualPaymentAck: false });
+    const invoiceForm = { ...form, method: "invoice" as const, manualPaymentAck: false };
+    rerender(<CheckoutModalView {...cardProps({ form: invoiceForm, onChange })} />);
+    expect(screen.getByText("Pix ou boleto no mensal")).toBeTruthy();
+    expect(screen.getByText("Pix ou boleto no mensal").closest('[role="status"]')).toBeNull();
+    const submit = screen.getByRole("button", { name: "Gerar fatura" }) as HTMLButtonElement;
+    expect(submit.disabled).toBe(true);
+    rerender(<CheckoutModalView {...cardProps({ form: { ...invoiceForm, manualPaymentAck: true }, onChange })} />);
+    expect((screen.getByRole("button", { name: "Gerar fatura" }) as HTMLButtonElement).disabled).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "Voltar ao cartão" }));
+    expect(onChange).toHaveBeenCalledWith({ method: "card", manualPaymentAck: false });
+  });
+
+  it("anual: Pix ou boleto é uma 2ª opção normal, sem aceite", () => {
+    const onChange = vi.fn();
+    render(<CheckoutModalView {...cardProps({ form: { ...form, cycle: "yearly" }, onChange })} />);
+    fireEvent.click(screen.getByRole("radio", { name: /Pix ou boleto · um pagamento por ano/ }));
+    expect(onChange).toHaveBeenCalledWith({ method: "invoice" });
+    expect(screen.queryByRole("button", { name: /Pagar por Pix ou boleto/ })).toBeNull();
+  });
+
+  it("depois de criada no cartão: link do Asaas; outro host não aparece", () => {
+    const { rerender } = render(<CheckoutModalView {...cardProps({ created: true, checkoutUrl: "https://www.asaas.com/checkoutSession/show?id=1" })} />);
+    expect(screen.getByRole("link", { name: /Abrir página de pagamento/ }).getAttribute("href")).toContain("asaas.com");
+    rerender(<CheckoutModalView {...cardProps({ created: true, checkoutUrl: "https://evil.io/x" })} />);
+    expect(screen.queryByRole("link", { name: /Abrir página de pagamento/ })).toBeNull();
+  });
+});
+
+describe("CheckoutModalView: upgrade justo, canais e celular (atrás de props)", () => {
+  const change = {
+    currentPlan: "essencial" as const,
+    currentCycle: "monthly" as const,
+    effectiveAt: null,
+    selectedKind: "upgrade" as const,
+    paymentMethod: "card" as const,
+  };
+  const quote = {
+    kind: "upgrade" as const,
+    method: "card" as const,
+    timing: "now" as const,
+    prorataBrl: 150,
+    daysRemaining: 12,
+    cycleDays: 30,
+    belowMinimum: false,
+    nextChargeAt: "2026-12-20",
+    newChargeBrl: 497,
+    effectiveAt: null,
+  };
+
+  it("sem props novas: sem stepper nem celular (modal de hoje)", () => {
+    render(<CheckoutModalView {...props()} />);
+    expect(screen.queryByRole("group", { name: /Canais/ })).toBeNull();
+    expect(screen.queryByLabelText("Celular (WhatsApp)")).toBeNull();
+  });
+
+  it("stepper de canais ligado: mais e menos um canal, com rótulos", () => {
+    const onChange = vi.fn();
+    render(<CheckoutModalView {...props({ features: { channelsStepper: true }, form: { ...form, plan: "essencial", extraChannels: 1 }, onChange })} />);
+    expect(screen.getByRole("group", { name: /Canais \(números de WhatsApp, Instagram ou Messenger\)/ })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Mais um canal" }));
+    expect(onChange).toHaveBeenCalledWith({ extraChannels: 2, extraTouched: true });
+    fireEvent.click(screen.getByRole("button", { name: "Menos um canal" }));
+    expect(onChange).toHaveBeenCalledWith({ extraChannels: 0, extraTouched: true });
+    expect(screen.getByText(/Grupos com IA \(\+ R\$\s*99\/mês\)/)).toBeTruthy();
+  });
+
+  it("stepper trava no teto do plano e no zero", () => {
+    const { rerender } = render(<CheckoutModalView {...props({ features: { channelsStepper: true }, form: { ...form, plan: "essencial", extraChannels: 2 } })} />);
+    expect((screen.getByRole("button", { name: "Mais um canal" }) as HTMLButtonElement).disabled).toBe(true);
+    rerender(<CheckoutModalView {...props({ features: { channelsStepper: true }, form: { ...form, plan: "essencial", extraChannels: 0 } })} />);
+    expect((screen.getByRole("button", { name: "Menos um canal" }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("celular (WhatsApp) com máscara e erro obrigatório no cartão", () => {
+    const onChange = vi.fn();
+    render(<CheckoutModalView {...props({ methods: { card: true, invoice: true }, showErrors: true, onChange })} />);
+    expect(screen.getByText(/Informe o celular com WhatsApp/)).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Celular (WhatsApp)"), { target: { value: "11912345678" } });
+    expect(onChange).toHaveBeenCalledWith({ phone: "(11) 91234-5678" });
+  });
+
+  it("troca no cartão com cotação: paga hoje, botão com o valor", () => {
+    render(<CheckoutModalView {...props({ change: { ...change, quote }, form: { ...form, plan: "profissional" } })} />);
+    expect(screen.getByText(/Você paga hoje R\$\s*150,00, diferença proporcional aos 12 dias que faltam no ciclo/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Confirmar e pagar R\$\s*150,00/ })).toBeTruthy();
+  });
+
+  it("recusa do cartão: mensagem com Trocar cartão", () => {
+    const onChangeCard = vi.fn();
+    render(<CheckoutModalView {...props({ change: { ...change, declined: { amountBrl: 150 }, onChangeCard }, form: { ...form, plan: "profissional" } })} />);
+    expect(screen.getByRole("alert").textContent).toMatch(/O cartão recusou a cobrança de R\$\s*150,00/);
+    fireEvent.click(screen.getByRole("button", { name: "Trocar cartão" }));
+    expect(onChangeCard).toHaveBeenCalled();
+  });
+
+  it("link dos Termos de uso em nova aba, com a frase da cobrança", () => {
+    const { rerender } = render(<CheckoutModalView {...props()} />);
+    const a = screen.getByRole("link", { name: "Termos de uso" });
+    expect(a.getAttribute("target")).toBe("_blank");
+    expect(a.getAttribute("href")).toBe("/termos");
+    rerender(<CheckoutModalView {...props({ change: { ...change, selectedKind: "upgrade" as const }, form: { ...form, plan: "profissional" } })} />);
+    expect(screen.getByRole("link", { name: "Termos de uso" }).getAttribute("href")).toBe("/termos#troca-de-plano");
+    // Sem cobrança hoje (sem cotação): sem a frase da diferença proporcional.
+    expect(screen.queryByText(/proporcional aos dias que faltam no ciclo/)).toBeNull();
+    const quote = { kind: "upgrade" as const, method: "card" as const, timing: "now" as const, prorataBrl: 150, daysRemaining: 12, cycleDays: 30, belowMinimum: false, nextChargeAt: "2026-12-20", newChargeBrl: 497, effectiveAt: null };
+    rerender(<CheckoutModalView {...props({ change: { ...change, quote }, form: { ...form, plan: "profissional" } })} />);
+    expect(screen.getAllByText(/proporcional aos dias que faltam no ciclo/).length).toBeGreaterThan(0);
+    rerender(<CheckoutModalView {...props({ change: { ...change, quote: { ...quote, belowMinimum: true, prorataBrl: 0 } }, form: { ...form, plan: "profissional" } })} />);
+    expect(screen.queryByText(/A diferença é proporcional/)).toBeNull();
+  });
+
+  it("dica de plano mais barato só depois de mexer nos canais e nunca aponta para o plano atual", () => {
+    const base = { features: { channelsStepper: true }, form: { ...form, plan: "escala" as const, extraChannels: 0 } };
+    const { rerender } = render(<CheckoutModalView {...props(base)} />);
+    expect(screen.queryByText(/comporta 6 canais/)).toBeNull();
+    rerender(<CheckoutModalView {...props({ ...base, form: { ...base.form, extraTouched: true } })} />);
+    expect(screen.getByText(/O plano Profissional comporta 6 canais/)).toBeTruthy();
+    rerender(<CheckoutModalView {...props({ ...base, form: { ...base.form, extraTouched: true }, change: { ...change, currentPlan: "profissional" as const } })} />);
+    expect(screen.queryByText(/O plano Profissional comporta/)).toBeNull();
+  });
+
+  it("trocar o plano preserva o total de canais", () => {
+    const onChange = vi.fn();
+    render(<CheckoutModalView {...props({ features: { channelsStepper: true }, form: { ...form, plan: "essencial", extraChannels: 2, extraTouched: true }, onChange })} />);
+    fireEvent.click(screen.getByRole("radio", { name: /Escala/ }));
+    expect(onChange).toHaveBeenCalledWith({ plan: "escala", extraChannels: 0 });
+  });
+
+  it("assinar: sem mexer no stepper, trocar de plano volta ao incluído; mexendo, preserva o total", () => {
+    const onChange = vi.fn();
+    const { rerender } = render(<CheckoutModalView {...props({ features: { channelsStepper: true }, form: { ...form, plan: "profissional", extraChannels: 2 }, onChange })} />);
+    fireEvent.click(screen.getByRole("radio", { name: /Essencial/ }));
+    expect(onChange).toHaveBeenLastCalledWith({ plan: "essencial", extraChannels: 0 });
+    rerender(<CheckoutModalView {...props({ features: { channelsStepper: true }, form: { ...form, plan: "profissional", extraChannels: 3, extraTouched: true }, onChange })} />);
+    fireEvent.click(screen.getByRole("radio", { name: /Essencial/ }));
+    expect(onChange).toHaveBeenLastCalledWith({ plan: "essencial", extraChannels: 2 });
+  });
+
+  it("CEP incompleto mostra erro ao sair do campo; sem CEP não reserva espaço", () => {
+    const addr = { postalCode: "0131", addressNumber: "", noNumber: false, complement: "", street: "", province: "" };
+    render(<CheckoutModalView {...cardProps({ form: { ...form, address: addr } })} />);
+    expect(screen.queryByText(/CEP inválido/)).toBeNull();
+    fireEvent.blur(screen.getByLabelText("CEP"));
+    expect(screen.getByText(/CEP inválido/)).toBeTruthy();
+  });
+
+  const cardProps = (over: Partial<CheckoutModalViewProps> = {}) =>
+    props({ methods: { card: true, invoice: true }, firstChargeOn: "2026-12-14", inTrial: true, ...over });
+
+  it("endereço de cobrança: só no cartão, com CEP, número, complemento e a linha de uso", () => {
+    const onChange = vi.fn();
+    const lookup = { cep: "01310100", phase: "done" as const, result: { status: "found" as const, postalCode: "01310100", street: "Avenida Paulista", province: "Bela Vista", city: "São Paulo", state: "SP", cityCode: null } };
+    const addr = { postalCode: "01310-100", addressNumber: "", noNumber: false, complement: "", street: "", province: "" };
+    const { rerender } = render(<CheckoutModalView {...cardProps({ form: { ...form, address: addr }, addressLookup: lookup, onChange })} />);
+    expect(screen.getByText("Endereço de cobrança")).toBeTruthy();
+    expect(screen.getByText(/você só digita o cartão/)).toBeTruthy();
+    expect(screen.getByText("Avenida Paulista, Bela Vista — São Paulo/SP")).toBeTruthy();
+    expect(screen.queryByLabelText("Rua")).toBeNull();
+    fireEvent.change(screen.getByLabelText("CEP"), { target: { value: "20040020" } });
+    expect(onChange).toHaveBeenCalledWith({ address: { ...addr, postalCode: "20040-020" } });
+    fireEvent.click(screen.getByLabelText("Sem número"));
+    expect(onChange).toHaveBeenCalledWith({ address: { ...addr, noNumber: true, addressNumber: "" } });
+    rerender(<CheckoutModalView {...cardProps({ form: { ...form, method: "invoice" as const, manualPaymentAck: true, address: addr }, addressLookup: lookup })} />);
+    expect(screen.queryByText("Endereço de cobrança")).toBeNull();
+  });
+
+  it("endereço: rua e bairro abrem quando faltam; CEP inexistente dá erro no campo", () => {
+    const addr = { postalCode: "01310-100", addressNumber: "10", noNumber: false, complement: "", street: "", province: "" };
+    const partial = { cep: "01310100", phase: "done" as const, result: { status: "found" as const, postalCode: "01310100", street: null, province: null, city: "São Paulo", state: "SP", cityCode: null } };
+    const { rerender } = render(<CheckoutModalView {...cardProps({ form: { ...form, address: addr }, addressLookup: partial })} />);
+    expect(screen.getByLabelText("Rua")).toBeTruthy();
+    expect(screen.getByLabelText("Bairro")).toBeTruthy();
+    const missing = { cep: "01310100", phase: "done" as const, result: { status: "not_found" as const } };
+    rerender(<CheckoutModalView {...cardProps({ form: { ...form, address: addr }, addressLookup: missing })} />);
+    expect(screen.getByText(/Não encontramos esse CEP/)).toBeTruthy();
+    expect(screen.queryByLabelText("Rua")).toBeNull();
   });
 });

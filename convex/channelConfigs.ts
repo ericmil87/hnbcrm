@@ -1,5 +1,5 @@
 import { v, ConvexError } from "convex/values";
-import { assertModule, getModules } from "./lib/orgModules";
+import { assertModule, modulesOf } from "./lib/orgModules";
 import { configTransport, isWhatsappTransport } from "./lib/channelTransport";
 import { fetchDebugToken, graphGetJson, isGraphAuthError } from "./lib/metaHealth";
 import {
@@ -15,7 +15,8 @@ import {
 } from "./_generated/server";
 import { internal } from "./_generated/api";
 import { Doc, Id } from "./_generated/dataModel";
-import { requireAuth, requirePermission, requireAccountWithEmail } from "./lib/auth";
+import { requireAuth, requirePermission, requireAccountWithEmail, assertAssignableMember } from "./lib/auth";
+import { MAX_CHANNEL_OWNERS, buildMemberScope, normalizeOwnerIds, ownsChannel, seesWholeOrg } from "./lib/memberScope";
 import { assertPlanWritable } from "./lib/readOnly";
 import { patchChannelTranscriptionCore } from "./lib/attendantConfigOps";
 import { applyOnboardingDefaultsToNewChannel } from "./lib/onboardingChannelDefaults";
@@ -179,6 +180,9 @@ function maskConfig(config: Doc<"channelConfigs">, meta: MetaMaskExtras = NO_MET
     bridgeHistoryDays: normalizeHistoryDays(config.bridgeHistoryDays),
     bridgeHistoryLastSyncAt: config.bridgeHistoryLastSyncAt ?? null,
     bridgeHistoryLastResult: config.bridgeHistoryLastResult ?? null,
+    // Carteira por responsável: ids dos responsáveis pelo número (pode conter membro removido;
+    // a UI cruza com a equipe ativa). Ausente = [].
+    ownerMemberIds: config.ownerMemberIds ?? [],
     status: config.status,
     lastHealthCheckAt: config.lastHealthCheckAt ?? null,
     healthDetail: config.healthDetail ?? null,
@@ -252,15 +256,22 @@ export const getInboxChannelAccounts = query({
     })
   ),
   handler: async (ctx, args) => {
-    await requireAuth(ctx, args.organizationId);
+    const member = await requireAuth(ctx, args.organizationId);
     // Módulo desligado = UI do Instagram/Messenger some (D12); WhatsApp segue.
-    const metaOn = (await getModules(ctx, args.organizationId)).metaMessaging;
+    const modules = modulesOf(await ctx.db.get(args.organizationId));
+    const metaOn = modules.metaMessaging;
     const configs = await ctx.db
       .query("channelConfigs")
       .withIndex("by_organization", (q) => q.eq("organizationId", args.organizationId))
       .take(100);
+    // Carteira por responsável: o membro restrito só vê os números de que é responsável. O escopo
+    // sai das linhas já lidas (sem leitura extra; quem vê tudo nem monta o conjunto).
+    const scope = modules.memberScope && !seesWholeOrg(member)
+      ? buildMemberScope(member, true, configs)
+      : null;
     const out = [];
     for (const config of configs) {
+      if (scope && !ownsChannel(scope, config._id)) continue;
       const isMeta = config.channel === "instagram" || config.channel === "messenger";
       if (isMeta && (!metaOn || config.disabledByModuleAt !== undefined)) continue;
       const transport = configTransport(config);
@@ -624,6 +635,78 @@ export const setChannelConfigStatus = mutation({
       severity: "medium",
       createdAt: now,
     });
+    return null;
+  },
+});
+
+/**
+ * Carteira por responsável: define os membros responsáveis por um número (até
+ * `MAX_CHANNEL_OWNERS`, humanos ativos da mesma org). Lista vazia limpa o campo. Não exige o
+ * módulo ligado (o admin pode preparar os responsáveis antes de ligar). Mesmo conjunto = nada
+ * muda (sem escrita nem auditoria). Edição de configuração não é bloqueada pelo modo leitura,
+ * como os demais ajustes de um número existente (só criar canal é).
+ */
+export const setChannelOwners = mutation({
+  args: {
+    channelConfigId: v.id("channelConfigs"),
+    ownerMemberIds: v.array(v.id("teamMembers")),
+  },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const config = await ctx.db.get(args.channelConfigId);
+    if (!config) throw new ConvexError("Número não encontrado");
+    const userMember = await requirePermission(ctx, config.organizationId, "settings", "manage");
+    // Quem define a carteira não pode ser alguém que a carteira restringe: um `agent` com
+    // `settings:manage` explícito se faria responsável por qualquer número.
+    if (!seesWholeOrg(userMember)) {
+      throw new ConvexError("Só administradores e gerentes definem os responsáveis pelos números.");
+    }
+    await requireAccountWithEmail(ctx);
+
+    const next = normalizeOwnerIds(args.ownerMemberIds);
+    if (next.length > MAX_CHANNEL_OWNERS) {
+      throw new ConvexError(`Cada número aceita no máximo ${MAX_CHANNEL_OWNERS} responsáveis.`);
+    }
+    for (const memberId of next) {
+      const owner = await assertAssignableMember(ctx, config.organizationId, memberId);
+      if (owner.type !== "human") {
+        throw new ConvexError(`${owner.name} é um membro de IA e não pode ser responsável por um número.`);
+      }
+    }
+
+    const before = config.ownerMemberIds ?? [];
+    const beforeSet = new Set<string>(before);
+    if (before.length === next.length && next.every((id) => beforeSet.has(id))) return null;
+
+    const now = Date.now();
+    await ctx.db.patch(args.channelConfigId, {
+      ownerMemberIds: next.length > 0 ? next : undefined,
+      updatedAt: now,
+    });
+    await ctx.db.insert("auditLogs", {
+      organizationId: config.organizationId,
+      entityType: "channelConfig",
+      entityId: args.channelConfigId,
+      action: "update",
+      actorId: userMember._id,
+      actorType: userMember.type === "ai" ? "ai" : "human",
+      changes: { before: { ownerMemberIds: before }, after: { ownerMemberIds: next } },
+      metadata: { name: config.displayName, channel: config.channel, channelOwners: true },
+      description: next.length > 0
+        ? `Definiu os responsáveis pelo número ${config.displayName}`
+        : `Removeu os responsáveis pelo número ${config.displayName}`,
+      severity: "high",
+      createdAt: now,
+    });
+    // Número entrou na carteira de alguém: carimba os leads legados das conversas DESTE número
+    // (o ops só escreve com o módulo ligado; desligado ele sai sem ler conversas).
+    if (next.length > 0) {
+      await ctx.scheduler.runAfter(0, internal.opsMemberScope.internalBackfillLeadChannel, {
+        organizationId: config.organizationId,
+        channelConfigId: args.channelConfigId,
+        dryRun: false,
+      });
+    }
     return null;
   },
 });

@@ -255,7 +255,7 @@ describe("cascata de lead/contato com agendamento", () => {
     expect(after.interp).toHaveLength(0);
   });
 
-  test("excluir o contato junto zera contactId do agendamento", async () => {
+  test("excluir o contato junto cancela o futuro ativo (vaga solta) e zera contactId e dado pessoal", async () => {
     const s = await seed();
     const { contactId, leadId } = await leadAndContact(s);
     const { appointmentId } = await insertAppointment(s, { leadId, contactId, contactName: "Cliente", guestName: "Acompanhante", notes: "nota interna", cancelReason: "motivo" });
@@ -263,7 +263,10 @@ describe("cascata de lead/contato com agendamento", () => {
     await t.finishAllScheduledFunctions(vi.runAllTimers);
     const after = await t.run(async (ctx) => ({ contact: await ctx.db.get(contactId), appt: await ctx.db.get(appointmentId) }));
     expect(after.contact).toBeNull();
-    expect(after.appt).toMatchObject({ status: "scheduled", serviceName: "Sessão" });
+    // O contato não existe mais: o horário futuro sai da agenda pela porta (12b); o passado ficaria como histórico.
+    expect(after.appt).toMatchObject({ status: "cancelled", cancelledByClass: "system", serviceName: "Sessão" });
+    const allocations = await t.run((ctx) => ctx.db.query("schedAllocations").withIndex("by_appointment", (q) => q.eq("appointmentId", appointmentId)).collect());
+    expect(allocations).toHaveLength(0);
     expect(after.appt!.contactName).toBeUndefined();
     expect(after.appt!.guestName).toBeUndefined();
     expect(after.appt!.notes).toBeUndefined();

@@ -11,6 +11,7 @@
  */
 import type { NotificationType } from "./notify";
 import { escapeHtml, expandableQuote, maskDigitRuns } from "./telegramFormat";
+import { notificationTargetPath } from "./notificationTargets";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -85,6 +86,8 @@ export type NotificationInput = {
   conversationId?: string;
   taskId?: string;
   campaignId?: string;
+  /** `data` livre do aviso (só o destino de `appointment_changed_by_other` lê daqui). */
+  data?: Record<string, unknown>;
 };
 
 type TemplateKind =
@@ -133,6 +136,7 @@ export const TELEGRAM_TEMPLATES: Partial<Record<NotificationType, TemplateKind>>
   plan_read_only: "generic",
   plan_payment_overdue: "generic",
   plan_payment_received: "generic",
+  plan_charge_upcoming: "generic",
   plan_changed: "generic",
   plan_change_scheduled: "generic",
   plan_cancel_scheduled: "generic",
@@ -148,6 +152,8 @@ export const TELEGRAM_TEMPLATES: Partial<Record<NotificationType, TemplateKind>>
   appointment_suggestion: "generic",
   // Agenda v2: a IA marcou sozinha (cartão genérico, sem botão).
   appointment_ai_booked: "generic",
+  // Agenda v2: outra pessoa mexeu no horário do profissional (cartão genérico, sem botão).
+  appointment_changed_by_other: "generic",
 };
 
 /** Types deliberately NOT sent to Telegram (none in F1; add with a reason). */
@@ -419,6 +425,7 @@ function crmUrlFor(ctx: CardContext, n?: NotificationInput): string {
   if (n?.taskId) return crmLink(ctx, `/app/tarefas?task=${n.taskId}`);
   if (n?.conversationId) return crmLink(ctx, `/app/entrada?conversation=${n.conversationId}`);
   if (n?.campaignId) return crmLink(ctx, `/app/campanhas?campanha=${n.campaignId}`);
+  if (n?.type === "appointment_changed_by_other" || (n?.type === "appointment_ai_booked" && typeof n.data?.appointmentId === "string")) return crmLink(ctx, notificationTargetPath(n.type, { data: n.data }));
   if (n?.type === "channel_session_lost") {
     return crmLink(ctx, `/app/configuracoes?secao=${ctx.channelSession?.kind === "meta" ? "instagram" : "channels"}`);
   }
@@ -850,6 +857,7 @@ const PLAN_TYPES: ReadonlySet<string> = new Set([
   "plan_read_only",
   "plan_payment_overdue",
   "plan_payment_received",
+  "plan_charge_upcoming",
   "plan_changed",
   "plan_change_scheduled",
   "plan_cancel_scheduled",
@@ -868,6 +876,7 @@ const GENERIC_EMOJI: Partial<Record<NotificationType, string>> = {
   plan_read_only: "🔒",
   plan_payment_overdue: "💳",
   plan_payment_received: "✅",
+  plan_charge_upcoming: "🗓",
   plan_changed: "🔄",
   plan_change_scheduled: "🗓",
   plan_cancel_scheduled: "⏳",
@@ -881,6 +890,7 @@ const GENERIC_EMOJI: Partial<Record<NotificationType, string>> = {
   appointment_created: "📅",
   appointment_suggestion: "📅",
   appointment_ai_booked: "📅",
+  appointment_changed_by_other: "📅",
 };
 
 function genericCard(n: NotificationInput, ctx: CardContext): CardOutput {

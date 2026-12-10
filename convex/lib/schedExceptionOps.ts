@@ -60,7 +60,8 @@ import { actorMemberId, actorVia, recordActorTypeOf, type SchedActor } from "./s
 import { notifyClosureConflicts } from "./schedConflictNotify";
 import { computeDayAvailability, type AllocationLite, type ExceptionLite, overlaps, peakUnits, validateIntervals } from "./schedAvailability";
 import { MAX_BLOCK_MIN, MAX_CLOSURE_DAYS, MAX_EXCEPTION_INTERVALS } from "./schedConstants";
-import { readAppointmentsStartingBetween, readExceptionsRange, readResourceAllocations } from "./schedRead";
+import { appointmentVisibility, memberSeesAppointment, personResourceIdsOf, readAppointmentsStartingBetween, readExceptionsRange, readResourceAllocations } from "./schedRead";
+import { loadMemberScope } from "./memberScopeDb";
 import { searchSlots } from "./schedSearch";
 import { type Slot, toSlot } from "./schedViews";
 import { addLocalDays, assertValidTimezone, dayBounds, diffLocalDays, isValidLocalDate, type LocalDate, localDateOf } from "./schedTime";
@@ -548,7 +549,7 @@ async function processUnits(
     try {
       const res = await searchSlots(ctx, {
         organizationId: p.organizationId, serviceId: a.serviceId, variantKey: a.variantKey, fromLocalDate: afterDate,
-        toLocalDate: addLocalDays(afterDate, 6), resourceIds: [resourceId], ignoreAppointmentId: a._id, audience: "staff", now: p.now, limit: 1,
+        toLocalDate: addLocalDays(afterDate, 6), resourceIds: [resourceId], ignoreAppointmentId: a._id, allowArchivedService: true, audience: "staff", now: p.now, limit: 1,
       });
       const slot = res.slots[0];
       if (slot) found = { startTime: slot.startTime, endTime: slot.endTime, resourceIds: slot.resourceIds };
@@ -858,9 +859,36 @@ export type SetResourceDayExceptionArgs = Omit<ChangeArgs, "change"> & {
   reason?: string;
 };
 
+/** Rótulo no lugar do nome do cliente de OUTRA carteira (prévia/resultado de fechamento para o membro restrito). */
+export const OTHER_PORTFOLIO_CLIENT = "Cliente de outra carteira";
+
+/**
+ * Carteira por responsável: o membro restrito (ator humano) pode fechar/reabrir o recurso (a ação é sobre a sala/dia),
+ * mas não vê QUEM são os afetados de outras carteiras: nesses itens o nome do cliente vira um rótulo genérico. Contagens ficam.
+ * Quem vê tudo (admin, gerente, módulo desligado) e atores IA/sistema: sem leitura nenhuma.
+ */
+async function redactClosureForMember(ctx: MutationCtx, actor: SchedActor, result: ClosureResult): Promise<ClosureResult> {
+  if (actor.type !== "human" || result.items.length === 0) return result;
+  const scope = await loadMemberScope(ctx, actor.member);
+  if (scope.all) return result;
+  const own = await personResourceIdsOf(ctx, actor.member._id);
+  const visible = appointmentVisibility(ctx, { seesAll: false, member: actor.member, scope }, own);
+  const items: ClosureLine[] = [];
+  for (const line of result.items) {
+    const a = await ctx.db.get(line.appointmentId);
+    if (a && (await visible(a))) {
+      items.push(line);
+      continue;
+    }
+    const { contactName: _omit, ...rest } = line;
+    items.push({ ...rest, ...(line.contactName ? { contactName: OTHER_PORTFOLIO_CLIENT } : {}) });
+  }
+  return { ...result, items };
+}
+
 export async function setResourceDayExceptionCore(ctx: MutationCtx, args: SetResourceDayExceptionArgs): Promise<ClosureResult> {
   const { kind, intervals, reasonCode, reason, ...rest } = args;
-  return runChange(ctx, { ...rest, change: { type: "add", kind, intervals, reasonCode, reason } });
+  return redactClosureForMember(ctx, args.actor, await runChange(ctx, { ...rest, change: { type: "add", kind, intervals, reasonCode, reason } }));
 }
 
 export async function clearResourceDayExceptionCore(
@@ -868,7 +896,7 @@ export async function clearResourceDayExceptionCore(
   args: Omit<ChangeArgs, "change"> & { kind?: ExceptionKind }
 ): Promise<ClosureResult> {
   const { kind, ...rest } = args;
-  return runChange(ctx, { ...rest, change: { type: "remove", kind: kind ?? "closed" } });
+  return redactClosureForMember(ctx, args.actor, await runChange(ctx, { ...rest, change: { type: "remove", kind: kind ?? "closed" } }));
 }
 
 async function runChange(ctx: MutationCtx, args: ChangeArgs): Promise<ClosureResult> {
@@ -1240,6 +1268,8 @@ export async function resolveConflictCore(
   if (!conflict || conflict.organizationId !== args.conflict.organizationId) fail("Conflito não encontrado");
   if (conflict.status !== "open") fail("Esse conflito já foi resolvido.");
   const appointment = await loadAppointmentOfOrg(ctx, conflict.organizationId, conflict.appointmentId);
+  // Carteira por responsável: conflito de agendamento que o membro restrito não vê = como se não existisse.
+  if (appointment && args.actor.type === "human" && !(await memberSeesAppointment(ctx, args.actor.member, appointment))) fail("Conflito não encontrado");
   // Sugestão no MESMO horário com outro lugar é troca de recurso: remarcar recusa horário igual ao atual.
   const raw = args.action;
   const act: ResolveConflictAction =
@@ -1277,13 +1307,13 @@ export async function resolveConflictCore(
       if (at < 0) fail("Esse agendamento não está sem recurso.");
       finalIds = ids.map((id, i) => (i === at ? act.resourceIds[0] : id));
     } else fail("Informe o recurso que substitui o que saiu (ou a lista completa de recursos).");
-    const result = await changeResourceCore(ctx, { appointment, actor: args.actor, resourceIds: finalIds, force: act.force, now: args.now });
+    const result = await changeResourceCore(ctx, { appointment, actor: args.actor, resourceIds: finalIds, force: act.force, now: args.now, professionalNotice: false });
     if (!result.ok) return result;
   } else if (act.type === "reschedule") {
-    const result = await rescheduleAppointmentCore(ctx, { appointment, actor: args.actor, startTime: act.startTime, resourceIds: act.resourceIds, force: act.force, allowResourceFallback: act.allowResourceFallback, now: args.now });
+    const result = await rescheduleAppointmentCore(ctx, { appointment, actor: args.actor, startTime: act.startTime, resourceIds: act.resourceIds, force: act.force, allowResourceFallback: act.allowResourceFallback, now: args.now, professionalNotice: false });
     if (!result.ok) return result;
   } else if (act.type === "cancel") {
-    await cancelAppointmentCore(ctx, { appointment, actor: args.actor, byClass: "staff", reason: act.reason, now: args.now });
+    await cancelAppointmentCore(ctx, { appointment, actor: args.actor, byClass: "staff", reason: act.reason, now: args.now, professionalNotice: false });
   } else {
     // Decisão do operador: segue ativo SEM alocação (não ocupa capacidade); a grade marca "sem sala/profissional definido".
     await settleManualConflictCore(ctx, { appointmentId: appointment._id, organizationId: appointment.organizationId, now: args.now });

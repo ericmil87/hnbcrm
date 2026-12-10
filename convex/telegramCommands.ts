@@ -22,6 +22,8 @@ import { COPY } from "./lib/telegramCore";
 import { escapeHtml } from "./lib/telegramFormat";
 import { activeLinksOfChat, resolveTelegramViewer, revokeTelegramLink, type TelegramViewer } from "./lib/telegramLinks";
 import { FOCUS_TTL_MS } from "./lib/telegramRelay";
+import { canSeeConversationDoc, canSeeConversationId, listScopedLeads } from "./lib/memberScopeDb";
+import { canSeeHandoffDoc } from "./lib/notify";
 import {
   buildNotificationCard,
   formatTime,
@@ -121,7 +123,7 @@ async function cardFor(
   env: CommandEnv,
   refs: { conversationId?: Id<"conversations">; handoffId?: Id<"handoffs">; taskId?: Id<"tasks"> },
 ): Promise<CardContext> {
-  const c = await loadCardContext(ctx.db, { organizationId: viewer.org._id, now: env.now, appBaseUrl: env.appBaseUrl, chatId: env.chatId, ...refs });
+  const c = await loadCardContext(ctx.db, { organizationId: viewer.org._id, now: env.now, appBaseUrl: env.appBaseUrl, chatId: env.chatId, memberScope: viewer.memberScope, ...refs });
   return c ?? fallbackCard(viewer, env);
 }
 
@@ -234,12 +236,16 @@ async function pendingHandoffs(ctx: MutationCtx, viewer: TelegramViewer, limit: 
     .query("handoffs")
     .withIndex("by_organization_and_status", (x) => x.eq("organizationId", viewer.org._id).eq("status", "pending"))
     .order("asc");
-  if (viewer.scope.inbox === "org") return await q.take(limit);
+  const restricted = !viewer.memberScope.all;
+  if (viewer.scope.inbox === "org" && !restricted) return await q.take(limit);
   // Own scope: directed to them or broadcast. No index by recipient: bounded scan.
+  // Carteira por responsável (restrito): só os repasses que a tela de repasses mostraria a ele
+  // (dirigido a ele, lead ou conversa na carteira), na mesma varredura limitada.
   const out: Doc<"handoffs">[] = [];
   let scanned = 0;
   for await (const h of q) {
-    if (!h.toMemberId || h.toMemberId === viewer.member._id) out.push(h);
+    const byRecipient = viewer.scope.inbox === "org" || !h.toMemberId || h.toMemberId === viewer.member._id;
+    if (byRecipient && (!restricted || (await canSeeHandoffDoc(ctx, viewer.memberScope, h)))) out.push(h);
     if (out.length >= limit || ++scanned >= HANDOFF_SCAN_CAP) break;
   }
   return out;
@@ -355,6 +361,12 @@ async function listTasks(ctx: MutationCtx, offset: number, viewer: TelegramViewe
 // ---------------------------------------------------------------------------
 
 async function recentLeads(ctx: MutationCtx, viewer: TelegramViewer, limit: number): Promise<Doc<"leads">[]> {
+  // Carteira por responsável: o restrito com nível "org" vê a carteira dele (números + atribuídos),
+  // pelos índices da porta, nunca a org. O nível "own" (atribuídos a ele) já é subconjunto da carteira.
+  if (viewer.scope.leads === "org" && !viewer.memberScope.all) {
+    const rows = await listScopedLeads(ctx, viewer.memberScope, { organizationId: viewer.org._id, archived: false, limit });
+    return rows.sort((a, b) => b._creationTime - a._creationTime).slice(0, limit);
+  }
   if (viewer.scope.leads === "org") {
     return await ctx.db
       .query("leads")
@@ -453,7 +465,13 @@ async function listFocus(ctx: MutationCtx, offset: number, viewer: TelegramViewe
   if (no) return no;
   const result: CommandResult = { replies: [], edits: [] };
   const chat = await getChat(ctx, env.chatId);
-  if (offset === 0 && chat?.focus && env.now - chat.focus.setAt < FOCUS_TTL_MS) {
+  if (
+    offset === 0 &&
+    chat?.focus &&
+    env.now - chat.focus.setAt < FOCUS_TTL_MS &&
+    // Carteira por responsável: foco de conversa que saiu da carteira não é mostrado.
+    (await canSeeConversationId(ctx, viewer.memberScope, chat.focus.conversationId))
+  ) {
     const card = await cardFor(ctx, viewer, env, { conversationId: chat.focus.conversationId });
     if (card.conversation) {
       const current = focusCurrentText(card);
@@ -487,6 +505,10 @@ async function onFocus(ctx: MutationCtx, rawId: string, viewer: TelegramViewer, 
   }
   const lead = await ctx.db.get(conversation.leadId);
   if (!lead || lead.organizationId !== viewer.org._id || (viewer.scope.inbox === "own" && lead.assignedTo !== viewer.member._id)) {
+    return say(viewer, env, CMD_COPY.focusGone);
+  }
+  // Carteira por responsável: conversa fora da carteira responde como a que sumiu.
+  if (!(await canSeeConversationDoc(ctx, viewer.memberScope, conversation, lead))) {
     return say(viewer, env, CMD_COPY.focusGone);
   }
   await setFocus(ctx, env.chatId, { conversationId: conversation._id, leadId: lead._id }, env.now);

@@ -32,6 +32,8 @@ export const PREF_DEFAULTS = {
   agendaActivity: true,
   agendaApproval: true,
   agendaAiBooked: true,
+  agendaChanged: true,
+  billingNotices: true,
 };
 
 export async function loadMemberPrefs(

@@ -6,7 +6,8 @@
  * Toda conversa 1:1 pendura num lead, então o lead sempre existe ao final;
  * o que é opcional para quem usa é escolher ONDE ele nasce. Contato com lead
  * nesta org → reaproveita o lead (o mesmo critério de `ensureLeadForContact`:
- * o mais recente); lead com conversa de WhatsApp → reaproveita a conversa.
+ * o mais recente; com a carteira por responsável ligada, o lead DO NÚMERO escolhido,
+ * `lib/leadChannel.ts`); lead com conversa de WhatsApp → reaproveita a conversa.
  * Por isso a mutation é idempotente: chamar de novo para o mesmo número só
  * devolve a conversa que já existe (é o que o botão "Abrir conversa" faz).
  *
@@ -39,6 +40,15 @@ import { internal } from "./_generated/api";
 import { getModules } from "./lib/orgModules";
 import { Doc, Id } from "./_generated/dataModel";
 import { isMembershipRevoked, requireAuth, requirePermission } from "./lib/auth";
+import { ownsChannel, type MemberScope } from "./lib/memberScope";
+import { canSeeContactDoc, canSeeConversationDoc, canSeeLeadDoc, loadMemberScope } from "./lib/memberScopeDb";
+import {
+  peekLeadForChannel,
+  leadChannelInsertFields,
+  resolveLeadForChannel,
+  type PortfolioChannel,
+} from "./lib/leadChannel";
+import { modulesOf } from "./lib/orgModules";
 import { assertOutboundAllowed } from "./lib/readOnly";
 import { permissionsValidator } from "./schema";
 import { completeLegacyPermissions, hasPermission, resolvePermissions, type Permissions, type Role } from "./lib/permissions";
@@ -126,6 +136,27 @@ const actorArgs = {
   keyPermissions: v.optional(permissionsValidator),
 };
 
+/** Mesmo texto do número de outra org: não confirma que o número existe. */
+const CHANNEL_NOT_FOUND_ERROR = "Número de WhatsApp não encontrado nesta organização";
+
+/**
+ * Carteira por responsável: o membro restrito só inicia conversa (e só checa número no gateway)
+ * por um número de que é responsável. Quem vê tudo passa sem leitura extra.
+ */
+async function assertCanStartFrom(
+  ctx: Ctx,
+  member: Doc<"teamMembers">,
+  channelConfigId: Id<"channelConfigs">
+): Promise<MemberScope> {
+  const scope = await loadMemberScope(ctx, member);
+  if (!ownsChannel(scope, channelConfigId)) throw new ConvexError(CHANNEL_NOT_FOUND_ERROR);
+  return scope;
+}
+
+/** Recusa reabrir uma conversa existente que o membro restrito não vê (trocaria o número dela para o dele). */
+export const START_HIDDEN_CONVERSATION_ERROR =
+  "Este contato já é atendido por outra pessoa da equipe. Peça a um gestor para transferir a conversa para você.";
+
 async function findContactByPhone(
   ctx: Ctx,
   organizationId: Id<"organizations">,
@@ -152,18 +183,18 @@ async function isOptedOut(ctx: Ctx, organizationId: Id<"organizations">, phone: 
   return false;
 }
 
-/** O mesmo critério de `ensureLeadForContact`: o lead mais recente do contato nesta org. */
-async function findLeadForContact(
+/** Leads do contato nesta org, do mais recente ao mais antigo (a mesma leitura de `ensureLeadForContact`). */
+async function contactLeadsInOrg(
   ctx: Ctx,
   organizationId: Id<"organizations">,
   contactId: Id<"contacts">
-): Promise<Doc<"leads"> | null> {
+): Promise<Doc<"leads">[]> {
   const leads = await ctx.db
     .query("leads")
     .withIndex("by_contact", (q) => q.eq("contactId", contactId))
     .order("desc")
     .take(50);
-  return leads.find((l) => l.organizationId === organizationId) ?? null;
+  return leads.filter((l) => l.organizationId === organizationId);
 }
 
 async function findWhatsappConversation(ctx: Ctx, leadId: Id<"leads">): Promise<Doc<"conversations"> | null> {
@@ -223,8 +254,8 @@ export const listSendableWhatsappChannels = query({
     })
   ),
   handler: async (ctx, args) => {
-    await requireAuth(ctx, args.organizationId);
-    return await listSendableChannelsCore(ctx, args.organizationId);
+    const member = await requireAuth(ctx, args.organizationId);
+    return await listSendableChannelsCore(ctx, args.organizationId, member);
   },
 });
 
@@ -250,7 +281,7 @@ export const internalListSendableChannelsForMember = internalQuery({
     if (!member || member.organizationId !== args.organizationId || isMembershipRevoked(member)) {
       throw new Error("Membro não encontrado nesta organização");
     }
-    return await listSendableChannelsCore(ctx, args.organizationId);
+    return await listSendableChannelsCore(ctx, args.organizationId, member);
   },
 });
 
@@ -287,7 +318,8 @@ export const internalListChannelsForRest = internalQuery({
       throw new Error("Membro não encontrado nesta organização");
     }
     const out: Infer<typeof restChannelValidator>[] = [];
-    for (const c of await listSendableChannelsCore(ctx, args.organizationId)) {
+    const scope = await loadMemberScope(ctx, member);
+    for (const c of await listSendableChannelsCore(ctx, args.organizationId, member, scope)) {
       const digits = (c.phoneDisplay ?? "").replace(/\D/g, "");
       out.push({
         _id: c._id,
@@ -311,6 +343,7 @@ export const internalListChannelsForRest = internalQuery({
     for (const c of configs) {
       if ((c.channel !== "instagram" && c.channel !== "messenger") || c.status !== "active") continue;
       if (c.disabledByModuleAt !== undefined) continue;
+      if (!ownsChannel(scope, c._id)) continue;
       const conn = c.metaConnectionId ? await ctx.db.get(c.metaConnectionId) : null;
       const label =
         c.channel === "instagram"
@@ -333,15 +366,22 @@ export const internalListChannelsForRest = internalQuery({
   },
 });
 
-async function listSendableChannelsCore(ctx: QueryCtx, organizationId: Id<"organizations">) {
+/** `scope`: o do membro, quando quem chama já o carregou. Restrito = só os números dele. */
+async function listSendableChannelsCore(
+  ctx: QueryCtx,
+  organizationId: Id<"organizations">,
+  member: Doc<"teamMembers">,
+  preloadedScope?: MemberScope
+) {
   {
     const args = { organizationId }; // mantém o corpo original (que lia args.organizationId)
+    const scope = preloadedScope ?? (await loadMemberScope(ctx, member));
     const configs = await ctx.db
       .query("channelConfigs")
       .withIndex("by_organization", (q) => q.eq("organizationId", args.organizationId))
       .take(50);
     return configs
-      .filter((c) => c.channel === "whatsapp" && c.status === "active")
+      .filter((c) => c.channel === "whatsapp" && c.status === "active" && ownsChannel(scope, c._id))
       .map((c) => {
         const provider = configProvider(c);
         const phone = c.bridgePhone
@@ -419,8 +459,8 @@ export const internalStartContext = internalQuery({
   args: startContextArgs,
   returns: startContextReturns,
   handler: async (ctx, args): Promise<StartContext> => {
-    await resolveStartActor(ctx, args.organizationId);
-    return await startContextCore(ctx, args);
+    const actor = await resolveStartActor(ctx, args.organizationId);
+    return await startContextCore(ctx, args, actor.member);
   },
 });
 
@@ -430,19 +470,26 @@ export const internalStartContextForMember = internalQuery({
   returns: startContextReturns,
   handler: async (ctx, args): Promise<StartContext> => {
     const { actorMemberId, keyPermissions, ...rest } = args;
-    await resolveStartActor(ctx, args.organizationId, { actorMemberId, keyPermissions });
-    return await startContextCore(ctx, rest);
+    const actor = await resolveStartActor(ctx, args.organizationId, { actorMemberId, keyPermissions });
+    return await startContextCore(ctx, rest, actor.member);
   },
 });
 
-async function startContextCore(ctx: QueryCtx, args: StartContextArgs): Promise<StartContext> {
+async function startContextCore(
+  ctx: QueryCtx,
+  args: StartContextArgs,
+  member: Doc<"teamMembers">
+): Promise<StartContext> {
   {
     const channel = await ctx.db.get(args.channelConfigId);
+    if (channel && channel.organizationId === args.organizationId) {
+      await assertCanStartFrom(ctx, member, channel._id);
+    }
     if (channel && channel.organizationId === args.organizationId && channel.channel !== "whatsapp") {
       throw new ConvexError(META_NO_START_ERROR);
     }
     if (!channel || channel.organizationId !== args.organizationId || channel.channel !== "whatsapp") {
-      throw new ConvexError("Número de WhatsApp não encontrado nesta organização");
+      throw new ConvexError(CHANNEL_NOT_FOUND_ERROR);
     }
     if (channel.status !== "active") {
       throw new ConvexError(`O número «${channel.displayName}» não está ativo — escolha outro ou reconecte em Configurações → Canais`);
@@ -717,19 +764,30 @@ export const previewStartConversation = query({
     contactId: v.optional(v.id("contacts")),
     /** `phone` já veio do gateway (checkWhatsappNumber): não re-normalizar (re-poria o 9). */
     phoneIsCanonical: v.optional(v.boolean()),
+    /**
+     * Carteira por responsável: número escolhido no modal. Com o módulo ligado o lead é POR
+     * número, então a prévia só acerta o lead com ele. Opcional (cliente antigo).
+     */
+    channelConfigId: v.optional(v.id("channelConfigs")),
   },
   returns: previewReturns,
   handler: async (ctx, args) => {
     const member = await requirePermission(ctx, args.organizationId, "inbox", "reply");
     const perms = memberPermissions(member);
-    const defaultCountry = await orgDefaultCountry(ctx, args.organizationId);
+    const org = await ctx.db.get(args.organizationId);
+    const defaultCountry = resolveDefaultCountry(org?.settings);
+    const scope = await loadMemberScope(ctx, member, org);
 
     let contact: Doc<"contacts"> | null = null;
     let phone: string | null = null;
     let phoneError: string | null = null;
+    // Carteira: o telefone é de um contato fora da carteira (a prévia o trata como telefone de ninguém).
+    let hiddenPhoneContact = false;
 
     if (args.contactId) {
-      const c = await ctx.db.get(args.contactId);
+      let c = await ctx.db.get(args.contactId);
+      // Carteira: contato fora da carteira = o mesmo "contato não encontrado" de um id inexistente.
+      if (c && !scope.all && !(await canSeeContactDoc(ctx, scope, c))) c = null;
       // Prévia NÃO lança para contato inexistente/de outra org: ela roda num
       // useQuery alimentado por deep-link (`?nova=<id>`), e um throw ali
       // derrubaria a tela inteira. A mutation, essa sim, recusa.
@@ -747,18 +805,61 @@ export const previewStartConversation = query({
     } else if (args.phoneIsCanonical && isCanonicalPhone(args.phone)) {
       phone = args.phone;
       contact = await findContactByPhone(ctx, args.organizationId, phone);
+      // Carteira: contato do telefone fora da carteira = a resposta de um telefone que ninguém tem
+      // (a prévia não vira oráculo "telefone -> nome"; a mutation cria o lead do restrito no número dele).
+      if (contact && !scope.all && !(await canSeeContactDoc(ctx, scope, contact))) {
+        contact = null;
+        hiddenPhoneContact = true;
+      }
     } else {
       const r = resolveStartPhone(args.phone, defaultCountry);
       if (r.ok) {
         phone = r.phone;
         contact = await findContactByPhone(ctx, args.organizationId, phone);
+        if (contact && !scope.all && !(await canSeeContactDoc(ctx, scope, contact))) {
+          contact = null;
+          hiddenPhoneContact = true;
+        }
       } else {
         phoneError = r.error;
       }
     }
 
-    const lead = contact ? await findLeadForContact(ctx, args.organizationId, contact._id) : null;
-    const conversation = lead ? await findWhatsappConversation(ctx, lead._id) : null;
+    // Carteira por responsável: o lead que a mutation vai usar NESTE número, e nada de um lead que
+    // o restrito não vê (título, funil, etapa e conversa de outro corretor nunca saem daqui).
+    // Módulo desligado: a mesma leitura de sempre (o mais recente), sem leitura extra.
+    const moduleOn = modulesOf(org).memberScope;
+    let lead: Doc<"leads"> | null = null;
+    if (contact) {
+      const contactLeads = await contactLeadsInOrg(ctx, args.organizationId, contact._id);
+      let previewChannel: PortfolioChannel | null = null;
+      if (moduleOn && args.channelConfigId) {
+        const ch = await ctx.db.get(args.channelConfigId);
+        if (ch && ch.organizationId === args.organizationId) {
+          previewChannel = { _id: ch._id, ownerMemberIds: ch.ownerMemberIds };
+        }
+      }
+      if (previewChannel || scope.all) {
+        lead = await peekLeadForChannel(ctx, contactLeads, previewChannel, moduleOn);
+      } else {
+        // Restrito sem o número na prévia (cliente antigo): o primeiro lead que ele vê.
+        for (const l of contactLeads) {
+          if (await canSeeLeadDoc(ctx, scope, l)) {
+            lead = l;
+            break;
+          }
+        }
+      }
+      // Lead sem número que a mutation vai ADOTAR para o número do próprio membro conta como dele.
+      const adoptable = !!lead && !!previewChannel && lead.channelConfigId === undefined && ownsChannel(scope, previewChannel._id);
+      if (lead && !scope.all && !adoptable && !(await canSeeLeadDoc(ctx, scope, lead))) lead = null;
+    }
+    const foundConversation = lead ? await findWhatsappConversation(ctx, lead._id) : null;
+    // Conversa que o restrito não vê some da prévia (rede de segurança: o core recusa com
+    // START_HIDDEN_CONVERSATION_ERROR). Quem vê tudo: sem leitura extra.
+    const conversation = foundConversation && (await canSeeConversationDoc(ctx, scope, foundConversation, lead))
+      ? foundConversation
+      : null;
 
     let leadInfo: {
       id: Id<"leads">;
@@ -813,7 +914,7 @@ export const previewStartConversation = query({
             channelConfigId: conversation.channelConfigId ?? null,
           }
         : null,
-      optedOut: phone ? await isOptedOut(ctx, args.organizationId, phone) : false,
+      optedOut: phone && !hiddenPhoneContact ? await isOptedOut(ctx, args.organizationId, phone) : false,
       defaultBoard,
       canCreateContact: hasPermission(perms, "contacts", "edit"),
       canCreateLead: hasPermission(perms, "leads", "edit_own"),
@@ -983,13 +1084,16 @@ async function startConversationCore(
     // Modo leitura (B7): não abre conversa nova nem reabre uma para enviar.
     await assertOutboundAllowed(ctx, args.organizationId, now);
 
-    // 1. Canal
+    // 1. Canal (Carteira por responsável: o restrito só inicia pelo número de que é responsável)
     const channel = await ctx.db.get(args.channelConfigId);
+    const scope = channel && channel.organizationId === args.organizationId
+      ? await assertCanStartFrom(ctx, member, channel._id)
+      : null;
     if (channel && channel.organizationId === args.organizationId && channel.channel !== "whatsapp") {
       throw new ConvexError(META_NO_START_ERROR);
     }
-    if (!channel || channel.organizationId !== args.organizationId || channel.channel !== "whatsapp") {
-      throw new ConvexError("Número de WhatsApp não encontrado nesta organização");
+    if (!channel || channel.organizationId !== args.organizationId || channel.channel !== "whatsapp" || !scope) {
+      throw new ConvexError(CHANNEL_NOT_FOUND_ERROR);
     }
     if (channel.status !== "active") {
       throw new ConvexError(`O número «${channel.displayName}» não está ativo — escolha outro ou reconecte em Configurações → Canais`);
@@ -1108,7 +1212,21 @@ async function startConversationCore(
     if (canonical) await setWhatsappCheck(ctx, contact._id, "verified", now);
 
     // 6. Lead: reaproveita o mais recente; senão cria no funil escolhido.
-    let lead = await findLeadForContact(ctx, args.organizationId, contact._id);
+    //    Carteira por responsável (módulo ligado + sinal de carteira): o lead é o DESTE número
+    //    (lib/leadChannel.ts) — o membro que fala com um cliente de outro corretor ganha o próprio
+    //    lead e a própria conversa, sem ler nem mexer no lead do outro.
+    const portfolioChannel: PortfolioChannel = { _id: channel._id, ownerMemberIds: channel.ownerMemberIds };
+    const contactLeads = await contactLeadsInOrg(ctx, args.organizationId, contact._id);
+    const resolvedLead = await resolveLeadForChannel(ctx, {
+      organizationId: args.organizationId,
+      contactLeads,
+      channel: portfolioChannel,
+    });
+    let lead: Doc<"leads"> | null = resolvedLead.leadId
+      ? resolvedLead.isolate
+        ? await ctx.db.get(resolvedLead.leadId) // pode ter acabado de ser carimbado (adoção)
+        : contactLeads.find((l) => l._id === resolvedLead.leadId) ?? null
+      : null;
     let createdLead = false;
     if (!lead) {
       if (!actor.can("leads", "edit_own")) {
@@ -1129,6 +1247,7 @@ async function startConversationCore(
         boardId: board._id,
         stageId: stage._id,
         assignedTo: member._id,
+        ...leadChannelInsertFields(resolvedLead, portfolioChannel),
         value: 0,
         currency: org?.settings.currency || "USD",
         priority: "medium",
@@ -1175,6 +1294,12 @@ async function startConversationCore(
 
     // 7. Conversa
     const existing = await findWhatsappConversation(ctx, lead._id);
+    // Carteira por responsável: com o lead por número a conversa resolvida já é a do número dele.
+    // Rede de segurança: se ainda assim for uma conversa que o restrito NÃO vê (reabrir trocaria o
+    // número dela para o dele), recusa; a transação desfaz o que veio antes.
+    if (existing && !(await canSeeConversationDoc(ctx, scope, existing, lead))) {
+      throw new ConvexError(START_HIDDEN_CONVERSATION_ERROR);
+    }
     const conversationId = await getOrCreateConversation(ctx, {
       organizationId: args.organizationId,
       leadId: lead._id,

@@ -19,6 +19,7 @@ import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { isMembershipRevoked } from "./auth";
 import { createNotification } from "./notify";
+import { canSeeConversationId, loadMemberScope } from "./memberScopeDb";
 import { notificationCopy } from "./notificationCopy";
 import { hasPermission, type Permissions, resolvePermissions, type Role } from "./permissions";
 import { appointmentLabel } from "./schedBookingEffects";
@@ -50,6 +51,48 @@ async function professionalsOf(ctx: MutationCtx, a: Doc<"schedAppointments">): P
     if (m && activeHuman(m, a.organizationId) && agendaAtLeast(m, "view_own") && !out.some((x) => x._id === m._id)) out.push(m);
   }
   return out;
+}
+
+/** Ids dos membros-profissionais (recurso-pessoa) do agendamento: o job guarda para avisar o dono do horário. */
+export async function professionalMemberIds(ctx: MutationCtx, a: Doc<"schedAppointments">): Promise<Id<"teamMembers">[]> {
+  return (await professionalsOf(ctx, a)).map((m) => m._id);
+}
+
+/**
+ * Pedidos que VENCERAM sem resposta (pelo prazo ou porque o horário passou): UM aviso por org por passada do job, com a
+ * contagem, sem horário nem nome de cliente. Tipo `appointment_pending_approval` (flag `agendaApproval`, abre a fila de
+ * pendências). Destinatários: os profissionais dos horários vencidos (membros humanos ativos com ao menos `agenda: view_own`)
+ * + membros com `agenda >= edit`, teto 25 (profissionais primeiro).
+ */
+export async function notifyProposalsExpired(
+  ctx: MutationCtx,
+  args: { organizationId: Id<"organizations">; count: number; professionalIds: Id<"teamMembers">[] }
+): Promise<number> {
+  if (args.count <= 0) return 0;
+  const pros: Doc<"teamMembers">[] = [];
+  for (const id of args.professionalIds.slice(0, MAX_RECIPIENTS)) {
+    const m = await ctx.db.get(id);
+    if (m && activeHuman(m, args.organizationId) && agendaAtLeast(m, "view_own") && !pros.some((x) => x._id === m._id)) pros.push(m);
+  }
+  const editors = await agendaEditors(ctx, args.organizationId);
+  const recipients = [...pros, ...editors.filter((m) => !pros.some((p) => p._id === m._id))].slice(0, MAX_RECIPIENTS);
+  const orgCopy = notificationCopy({ type: "appointment_pending_approval", expiredCount: args.count });
+  // O profissional que não edita a agenda recebe texto SEM número: a contagem é da org inteira, não dos pedidos dele.
+  const ownCopy = notificationCopy({ type: "appointment_pending_approval", expiredOwn: true });
+  let sent = 0;
+  for (const m of recipients) {
+    // Editor restrito pela carteira também não vê a contagem da org: texto sem número, como o do profissional.
+    const orgWide = editors.some((e) => e._id === m._id) && (await loadMemberScope(ctx, m)).all;
+    const id = await createNotification(ctx, {
+      organizationId: args.organizationId,
+      memberId: m._id,
+      type: "appointment_pending_approval",
+      ...(orgWide ? orgCopy : ownCopy),
+      data: { reason: "proposals_expired", ...(orgWide ? { expiredCount: args.count } : {}) },
+    });
+    if (id) sent++;
+  }
+  return sent;
 }
 
 function partyLabel(a: Doc<"schedAppointments">, tz: string, partySize: number | undefined): string {
@@ -96,14 +139,22 @@ export async function notifyAiBooked(
   const editors = await agendaEditors(ctx, a.organizationId);
   const recipients = [...pros, ...editors.filter((m) => !pros.some((p) => p._id === m._id))].slice(0, MAX_RECIPIENTS);
   const copy = notificationCopy({ type: "appointment_ai_booked", label: partyLabel(a, args.tz, args.partySize) });
+  const org = await ctx.db.get(a.organizationId);
   let sent = 0;
   for (const m of recipients) {
+    // Todo destinatário restrito pela carteira (profissional ou editor) que não vê a conversa: sem o id dela, o corte do sino
+    // (`notificationVisibility`) testaria a conversa e descartaria o aviso de um horário que é dele. Fica o `appointmentId`.
+    let withConversation = !!a.conversationId;
+    if (withConversation) {
+      const scope = await loadMemberScope(ctx, m, org);
+      withConversation = await canSeeConversationId(ctx, scope, a.conversationId as Id<"conversations">);
+    }
     const id = await createNotification(ctx, {
       organizationId: a.organizationId,
       memberId: m._id,
       type: "appointment_ai_booked",
       ...copy,
-      ...(a.conversationId ? { conversationId: a.conversationId as Id<"conversations"> } : {}),
+      ...(withConversation ? { conversationId: a.conversationId as Id<"conversations"> } : {}),
       data: { appointmentId: a._id },
     });
     if (id) sent++;

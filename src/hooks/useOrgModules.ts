@@ -16,6 +16,8 @@ export interface OrgModules {
   translation: boolean;
   /** Agenda v2: agendamentos por recurso (salas, profissionais). Desligado = a Agenda de hoje. NÃO acende a Central. */
   scheduling: boolean;
+  /** Carteira por responsável: membro `agent` só vê as conversas da carteira dele. NÃO acende a Central. */
+  memberScope: boolean;
 }
 
 /** Módulos ligáveis por org (tudo menos `demoMode`). */
@@ -31,9 +33,10 @@ const ALL_OFF: OrgModules = {
   telegram: false,
   translation: false,
   scheduling: false,
+  memberScope: false,
 };
 
-/** Gate da Central: `metaMessaging`, `telegram`, `translation`, `scheduling` e `demoMode` ficam de fora de propósito. */
+/** Gate da Central: `metaMessaging`, `telegram`, `translation`, `scheduling`, `memberScope` e `demoMode` ficam de fora de propósito. */
 export function computeAnyEnabled(m: OrgModules): boolean {
   return m.units || m.departments || m.attribution || m.central;
 }

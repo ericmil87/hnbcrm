@@ -46,6 +46,7 @@ import {
   type AppointmentDoc,
   bookAppointmentCore,
   cancelAppointmentCore,
+  isExpiredProposalRow,
   loadAppointmentOfOrg,
   rescheduleAppointmentCore,
   setAppointmentStatusCore,
@@ -716,7 +717,7 @@ async function planInterpretation(
   const contactId = c.contact?._id;
 
   if (p.act === "remarcou" || p.act === "cancelou") {
-    const actives = await readContactAppointmentsFrom(ctx, c.org._id, contactId, c.now, BOOKED, 20);
+    const actives = (await readContactAppointmentsFrom(ctx, c.org._id, contactId, c.now, BOOKED, 20)).filter((a) => !isExpiredProposalRow(a));
     if (actives.length === 0) return ignored("sem_agendamento");
     const target = actives.length === 1 ? actives[0] : undefined;
     return {
@@ -751,7 +752,7 @@ async function planInterpretation(
 
   // Pedidos pendentes de aprovação do contato (da IA ou do link). Aprovar pela mensagem SÓ com dia E hora da própria mensagem
   // iguais aos do pendente (modo auto, IA concordando). Sem dia/hora, ou em outro horário: sugestão, nunca ato.
-  const pendings = (await readContactAppointmentsFrom(ctx, c.org._id, contactId, c.now, ["pending_approval"], 20)).filter((a) => a.rescheduleOfId === undefined);
+  const pendings = (await readContactAppointmentsFrom(ctx, c.org._id, contactId, c.now, ["pending_approval"], 20)).filter((a) => a.rescheduleOfId === undefined && !isExpiredProposalRow(a));
   if (pendings.length > 0) {
     const pendParsed = (a: (typeof pendings)[number]): Parsed => ({ localDate: localDateOf(a.startTime, c.tz), timeMin: localMinutesOf(a.startTime, c.tz), serviceId: a.serviceId });
     const explicitBoth = p.fromMessage.localDate !== undefined && p.fromMessage.timeMin !== undefined;
@@ -1194,7 +1195,7 @@ export async function acceptSuggestionCore(
     if (!service || service.organizationId !== args.organizationId || !service.active) throw new ConvexError("Serviço não encontrado");
     const startTime = atLocalMinutes(localDate, timeMin, tz);
     // Já existe um pendente de aprovação desse contato nesse horário: a confirmação do humano o aprova.
-    const pend = (await readContactAppointmentsFrom(ctx, args.organizationId, contact?._id, startTime, ["pending_approval"], 10)).find((a) => a.startTime === startTime && a.rescheduleOfId === undefined);
+    const pend = (await readContactAppointmentsFrom(ctx, args.organizationId, contact?._id, startTime, ["pending_approval"], 10)).find((a) => a.startTime === startTime && a.rescheduleOfId === undefined && !isExpiredProposalRow(a));
     if (pend) {
       await setAppointmentStatusCore(ctx, { appointment: pend, actor, to: "scheduled", now: args.now });
       appointmentId = pend._id;

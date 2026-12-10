@@ -57,6 +57,7 @@ import {
 import { isPhoneSuppressed } from "./lib/campaignAudience";
 import { buildSearchText } from "./lib/searchText";
 import { channelConfigPatchFor } from "./lib/conversationListFields";
+import { memberScopeOn, stampLeadChannelIfUnset, type PortfolioChannel } from "./lib/leadChannel";
 import { withMessageSearch } from "./lib/messageSearch";
 import { bumpCampaignSends } from "./lib/usageMeter";
 import { resolveEntitlements } from "./lib/entitlements";
@@ -659,15 +660,70 @@ async function sendCore(
         if (!lead || lead.organizationId !== campaign.organizationId) leadId = null;
       }
       const leadWasNew = !leadId;
-      if (!leadId) {
-        leadId = await ensureLeadForContact(ctx, {
+      // Carteira por responsável: o lead é POR NÚMERO com o módulo ligado (lib/leadChannel.ts).
+      // A config da campanha já foi lida acima (responsáveis no doc, sem leitura a mais).
+      const portfolioChannel: PortfolioChannel = { _id: campaign.channelConfigId, ownerMemberIds: config.ownerMemberIds };
+      const ensurePortfolioLead = () =>
+        ensureLeadForContact(ctx, {
           organizationId: campaign.organizationId,
           contactId,
           preferredBoardId: campaign.audience.targetBoardId,
           preferredStageId: campaign.audience.targetStageId,
+          portfolioChannel,
         });
+      // O doc da org só é lido com sinal de carteira (número com responsável, lead carimbado,
+      // conversa em outro número); org sem o módulo e sem esses sinais não paga leitura nenhuma.
+      let moduleOnMemo: boolean | undefined;
+      const portfolioOn = async () => (moduleOnMemo ??= await memberScopeOn(ctx, campaign.organizationId));
+      if (!leadId) leadId = await ensurePortfolioLead();
+      let lead = (await ctx.db.get(leadId))!;
+      // Lead explícito do destinatário carimbado com OUTRO número: com o módulo ligado a mensagem
+      // vai para o lead deste número (nunca move a conversa do lead do outro número).
+      if (lead.channelConfigId !== undefined && lead.channelConfigId !== campaign.channelConfigId && (await portfolioOn())) {
+        leadId = await ensurePortfolioLead();
+        lead = (await ctx.db.get(leadId))!;
       }
-      const lead = (await ctx.db.get(leadId))!;
+
+      let conversationId = await getOrCreateConversation(ctx, {
+        organizationId: campaign.organizationId,
+        leadId,
+        channel: "whatsapp",
+        channelConfigId: campaign.channelConfigId,
+      });
+      let conversation = (await ctx.db.get(conversationId))!;
+      // Conversa do lead em OUTRO número (lead legado sem carimbo): com o módulo ligado, troca para
+      // o lead deste número em vez de mover a conversa (o histórico fica com quem atendia).
+      if (
+        conversation.channelConfigId !== undefined &&
+        conversation.channelConfigId !== campaign.channelConfigId &&
+        (await portfolioOn())
+      ) {
+        const isolatedLeadId = await ensurePortfolioLead();
+        if (isolatedLeadId !== leadId) {
+          leadId = isolatedLeadId;
+          lead = (await ctx.db.get(leadId))!;
+          conversationId = await getOrCreateConversation(ctx, {
+            organizationId: campaign.organizationId,
+            leadId,
+            channel: "whatsapp",
+            channelConfigId: campaign.channelConfigId,
+          });
+          conversation = (await ctx.db.get(conversationId))!;
+        }
+      }
+      if (conversation.channelConfigId !== campaign.channelConfigId) {
+        await ctx.db.patch(conversationId, {
+          ...(await channelConfigPatchFor(ctx, conversation, campaign.channelConfigId)),
+          updatedAt: now,
+        });
+        conversation = (await ctx.db.get(conversationId))!;
+      }
+      // Lead sem número que ganhou conversa neste número: carimba (só com o módulo ligado). A org
+      // só é lida quando o número tem responsável (sinal de carteira); sem ele não há carteira a decidir.
+      if (lead.channelConfigId === undefined && conversation.channelConfigId && (config.ownerMemberIds?.length ?? 0) > 0) {
+        await stampLeadChannelIfUnset(ctx, lead, conversation.channelConfigId);
+      }
+
       const leadPatch: Partial<Doc<"leads">> = {};
       if (leadWasNew || !lead.sourceId) {
         leadPatch.sourceId = await findOrCreateCampaignSource(ctx, campaign.organizationId, now);
@@ -682,21 +738,6 @@ async function sendCore(
       const merged = Array.from(new Set([...lead.tags, ...tagsToAdd]));
       if (merged.length !== lead.tags.length) leadPatch.tags = merged;
       if (Object.keys(leadPatch).length > 0) await ctx.db.patch(leadId, { ...leadPatch, updatedAt: now });
-
-      const conversationId = await getOrCreateConversation(ctx, {
-        organizationId: campaign.organizationId,
-        leadId,
-        channel: "whatsapp",
-        channelConfigId: campaign.channelConfigId,
-      });
-      let conversation = (await ctx.db.get(conversationId))!;
-      if (conversation.channelConfigId !== campaign.channelConfigId) {
-        await ctx.db.patch(conversationId, {
-          ...(await channelConfigPatchFor(ctx, conversation, campaign.channelConfigId)),
-          updatedAt: now,
-        });
-        conversation = (await ctx.db.get(conversationId))!;
-      }
 
       // Renderização
       const ordinal = campaign.stats.total - campaign.stats.pending - campaign.stats.queued;

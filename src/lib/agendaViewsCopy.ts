@@ -101,7 +101,7 @@ export const VIEWS_COPY = {
     ariaLabel: "Dia por {por}",
     noPlace: "Sem lugar",
     noPlaceHint: "Sem sala ou profissional para este horário. Resolva na fila de pendências.",
-    noPlaceExpired: "Proposta vencida: o horário já passou, então só dá para recusar.",
+    noPlaceExpired: "Proposta vencida: ficou sem resposta ou o horário já passou, então só dá para recusar.",
     resolve: "Resolver",
     closed: "Fechada hoje",
     closedGeneric: "Fechado hoje",
@@ -200,7 +200,7 @@ export const VIEWS_COPY = {
     suggestionRow: "Confirmação a revisar na conversa",
     openConversation: "Abrir conversa",
     noConflictAppt: "Agendamento removido",
-    expired: "Proposta vencida: o horário já passou, então só dá para recusar a proposta ou marcar de novo.",
+    expired: "Proposta vencida: ficou sem resposta ou o horário já passou, então só dá para recusar a proposta ou marcar de novo.",
     toast: {
       approved: "Horário aprovado",
       declined: "Proposta recusada",

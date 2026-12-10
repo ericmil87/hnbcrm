@@ -13,10 +13,12 @@ import {
   FileText,
   UserCheck,
   UserX,
+  UserRoundX,
 } from "lucide-react";
 import type { Id } from "../../../convex/_generated/dataModel";
 import { Avatar } from "@/components/ui/Avatar";
 import { Button } from "@/components/ui/Button";
+import { MEMBER_SCOPE_COPY } from "@/lib/memberScopeUi";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { FilterChips, type FilterChip } from "@/components/ui/FilterChips";
 import { Menu, type MenuItem } from "@/components/ui/Menu";
@@ -110,6 +112,8 @@ export interface ConversationListFilters {
   ai?: { value: InboxAiFilter | null; onChange: (value: InboxAiFilter | null) => void; show: boolean };
   /** Tipo de contato (`?tipo=`, filtro de servidor `relation`). */
   relation?: RelationFilter | null;
+  /** Carteira por responsável: atendente restrito sem número algum (lista vazia sem filtro ganha aviso próprio). */
+  noOwnedNumber?: boolean;
 }
 
 export interface ConversationListSelection {
@@ -443,6 +447,9 @@ export function ConversationList({
     ai: filters.ai?.value,
     relation: filters.relation,
   });
+  // Carteira por responsável: só troca o vazio genérico (sem filtro nenhum), nunca o de um filtro.
+  const noOwnedNumberEmpty =
+    !!filters.noOwnedNumber && !empty.chooseGroups && !empty.hint && !!empty.isDefault;
   // "IA desligada" só aparece em org que usa IA (ver `listShowsAi`).
   const showAi = listShowsAi(conversations, !!filters.ai?.value);
   const searchMonthRow = search.active && (
@@ -621,13 +628,20 @@ export function ConversationList({
                 </span>
               </button>
             )}
-            {conversations.length === 0 ? (
+            {conversations.length === 0 && noOwnedNumberEmpty ? (
+              <EmptyState
+                icon={UserRoundX}
+                size="sm"
+                title={MEMBER_SCOPE_COPY.emptyInboxTitle}
+                description={MEMBER_SCOPE_COPY.emptyInboxHint}
+              />
+            ) : conversations.length === 0 ? (
               <EmptyState
                 icon={MessageSquare}
                 size="sm"
                 title={empty.text}
                 description={
-                  empty.hint ?? (empty.text === VOCAB.conversations.empty.title ? VOCAB.conversations.empty.hint : undefined)
+                  empty.hint ?? (empty.isDefault ? VOCAB.conversations.empty.hint : undefined)
                 }
                 action={empty.chooseGroups ? { label: "Escolher grupos", onClick: onChooseGroups } : undefined}
               />

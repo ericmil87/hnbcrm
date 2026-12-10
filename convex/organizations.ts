@@ -8,7 +8,7 @@ import { aiConfigValidator, notifPresetValidator } from "./schema";
 import { initialOrgBilling, initialTrialBilling } from "./lib/entitlementsOps";
 import { TRIAL } from "./lib/plans";
 import { pickFreeOrgSlug } from "./lib/orgSlug";
-import { assertCurrentTermsVersion, recordTermsAcceptance } from "./terms";
+import { assertSignupTermsVersion, recordTermsAcceptance } from "./terms";
 import { assertTimezoneChangeAllowed, resolveTimezoneWrite } from "./lib/schedConfigOps";
 
 // Get user's organizations
@@ -66,7 +66,7 @@ export const createOrganization = mutation({
     const user = await requireAccountWithEmail(ctx, userId);
 
     // Versão errada recusa ANTES de criar qualquer coisa (front desatualizado).
-    if (args.acceptedTermsVersion !== undefined) assertCurrentTermsVersion(args.acceptedTermsVersion);
+    if (args.acceptedTermsVersion !== undefined) assertSignupTermsVersion(args.acceptedTermsVersion);
 
     const slugTaken = async (candidate: string) =>
       (await ctx.db.query("organizations").withIndex("by_slug", (q) => q.eq("slug", candidate)).first()) !== null;
@@ -136,6 +136,8 @@ export const createOrganization = mutation({
       createdAt: now,
       updatedAt: now,
     });
+
+    await ctx.db.patch(orgId, { createdByMemberId: teamMemberId });
 
     // E-mail de boas-vindas para o admin que acabou de se cadastrar.
     await ctx.scheduler.runAfter(0, internal.authEmails.sendWelcomeEmail, {

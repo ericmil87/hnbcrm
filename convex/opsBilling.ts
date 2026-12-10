@@ -27,14 +27,20 @@ import {
   getPayment,
   isAsaasEnabled,
   listWebhooks,
+  updateWebhook,
 } from "./lib/asaasApi";
+import { syncSubscriptionDescription } from "./lib/asaasDescription";
 import { isValidCpfCnpj, maskCpfCnpj } from "./lib/brDocument";
 import { dayToMs, invoiceStatusOf } from "./lib/billingInvoices";
 import { resolvePeriod } from "./lib/billingPeriod";
-import { isDeliverableEmail } from "./lib/emailAddress";
+import { isDeliverableEmail, maskEmailForLog } from "./lib/emailAddress";
+import { repriceAfterLockExpiry } from "./lib/lockExpiry";
+import { CHECKOUT_ORPHAN } from "./lib/checkoutLink";
+import { UPG_ORPHAN } from "./lib/prorata";
 import { firstDueDate, priceCheckout } from "./lib/checkoutPricing";
 import { runAsaasCheckout } from "./lib/asaasCheckout";
 import { maskDigitRuns } from "./lib/telegramFormat";
+import { unsubSecretsFromEnv } from "./lib/billingUnsub";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const LEGACY_NOTICE_DAYS = 60;
@@ -155,6 +161,11 @@ export const internalSetOrgPlan = internalMutation({
       ...(args.trialEndsAt !== undefined ? { trialEndsAt: args.trialEndsAt } : {}),
     } as OrgBillingInput;
     if (args.plan !== "empresa") delete next.units;
+    // Carência legada do cartão (campo sem escritor desde 08/12): sai fora do teste ou se o operador encurta o teste.
+    if (next.cardGraceUntil !== undefined) {
+      const shortened = args.trialEndsAt !== undefined && org.billing?.trialEndsAt !== undefined && args.trialEndsAt < org.billing.trialEndsAt;
+      if (args.status !== "trial" || shortened) delete next.cardGraceUntil;
+    }
     if (args.plan !== "essencial" && next.addons) next.addons = { ...next.addons, groups: undefined };
 
     // A MESMA validação da porta, antes do dry run: ele não aprova o que a porta recusa.
@@ -352,8 +363,38 @@ export const internalBillingReport = internalQuery({
         /** Trava CONGELADA vencida: não reprecifica sozinha; avisar o cliente e o Eric decide. */
         frozenLockExpired: v.boolean(),
         legacyUntil: v.union(v.number(), v.null()),
+        /** Cartão recorrente (PR 2): forma da assinatura (`null` sem assinatura) e cobrança recusada aberta. */
+        paymentMethod: v.union(v.literal("card"), v.literal("invoice"), v.null()),
+        cardIssue: v.boolean(),
+        /** Fim da trava de fundador vencido há mais de 1 dia e ainda sem repreço (ex.: PUT recusado sem tokenização). */
+        repriceBlocked: v.boolean(),
+        /** Reembolso abortado: estorno de cobrança do ajuste falhou (ids em `adjustmentRefundIssue`). */
+        adjustmentRefundIssue: v.boolean(),
       })
     ),
+    /**
+     * Só na 1ª página: eventos de assinatura de checkout sem dono (órfã: checkout substituído, pago numa
+     * aba antiga, divergente). O Eric estorna ou cancela por op; nunca automático para dinheiro recebido.
+     */
+    cardOrphans: v.array(
+      v.object({
+        receivedAt: v.number(),
+        event: v.string(),
+        organizationId: v.union(v.id("organizations"), v.null()),
+        reason: v.string(),
+      })
+    ),
+    /** Só na 1ª página: cobranças `upg:` pagas sem pedido nem fatura. O Eric decide; nada automático. */
+    upgOrphans: v.array(
+      v.object({
+        receivedAt: v.number(),
+        event: v.string(),
+        organizationId: v.union(v.id("organizations"), v.null()),
+        reason: v.string(),
+      })
+    ),
+    /** `NOTIFICATION_UNSUB_SECRET` ausente/curto: e-mails de `billingNotices` ficam RETIDOS. */
+    unsubSecretMissing: v.boolean(),
     isDone: v.boolean(),
     continueCursor: v.string(),
   }),
@@ -381,6 +422,12 @@ export const internalBillingReport = internalQuery({
       }
       const trialEndsAt = org.billing?.status === "trial" ? org.billing.trialEndsAt : undefined;
       const days = trialEndsAt === undefined ? null : Math.ceil((trialEndsAt - now) / DAY_MS);
+      const sub = await ctx.db
+        .query("orgSubscriptions")
+        .withIndex("by_organization", (q) => q.eq("organizationId", org._id))
+        .first();
+      const linked = sub?.providerSubscriptionId !== undefined;
+      const lockUntil = org.billing?.priceLock?.until;
       rows.push({
         organizationId: org._id,
         name: maskDigitRuns(org.name),
@@ -398,9 +445,38 @@ export const internalBillingReport = internalQuery({
           org.billing.priceLock.until !== undefined &&
           org.billing.priceLock.until <= now,
         legacyUntil: org.billing?.legacyUntil ?? null,
+        paymentMethod: linked ? (sub?.paymentMethod === "card" ? ("card" as const) : ("invoice" as const)) : null,
+        cardIssue: linked && sub?.paymentMethod === "card" && sub.cardIssue !== undefined,
+        repriceBlocked: lockUntil !== undefined && lockUntil <= now - DAY_MS && repriceAfterLockExpiry(org, sub, now) !== null,
+        adjustmentRefundIssue: sub?.adjustmentRefundIssue !== undefined,
       });
     }
-    return { month, rows, isDone: page.isDone, continueCursor: page.continueCursor };
+    const cardOrphans: Array<{ receivedAt: number; event: string; organizationId: Id<"organizations"> | null; reason: string }> = [];
+    const upgOrphans: typeof cardOrphans = [];
+    if (!args.cursor) {
+      const failed = await ctx.db
+        .query("billingWebhookEvents")
+        .withIndex("by_status_and_received_at", (q) => q.eq("status", "failed"))
+        .order("desc")
+        .take(200);
+      for (const e of failed) {
+        if (e.error?.startsWith(UPG_ORPHAN)) {
+          upgOrphans.push({ receivedAt: e.receivedAt, event: e.event, organizationId: e.organizationId ?? null, reason: e.error });
+          continue;
+        }
+        if (!e.error?.startsWith(CHECKOUT_ORPHAN)) continue;
+        cardOrphans.push({ receivedAt: e.receivedAt, event: e.event, organizationId: e.organizationId ?? null, reason: e.error });
+      }
+    }
+    return {
+      month,
+      rows,
+      cardOrphans,
+      upgOrphans,
+      unsubSecretMissing: unsubSecretsFromEnv().current === undefined,
+      isDone: page.isDone,
+      continueCursor: page.continueCursor,
+    };
   },
 });
 
@@ -827,6 +903,48 @@ export const internalAsaasConfigureWebhook = internalAction({
 });
 
 /**
+ * Atualiza a LISTA DE EVENTOS do webhook já criado (`internalAsaasConfigureWebhook` devolve `exists` e
+ * não mexe nele): o cartão recorrente precisa de `CHECKOUT_PAID`, `CHECKOUT_EXPIRED`,
+ * `SUBSCRIPTION_CREATED` e `PAYMENT_CREDIT_CARD_CAPTURE_REFUSED` (D15). Grava a UNIÃO dos eventos já
+ * ligados com `ASAAS_WEBHOOK_EVENTS` (nunca desliga nada). Dry run (padrão) só mostra o que falta.
+ * `email` opcional (a caixa de avisos da fila; sai mascarado). Sem webhook da URL: `missing`.
+ */
+export const internalAsaasUpdateWebhookEvents = internalAction({
+  args: { dryRun: v.optional(v.boolean()), email: v.optional(v.string()) },
+  returns: v.object({
+    dryRun: v.boolean(),
+    action: v.union(v.literal("missing"), v.literal("up_to_date"), v.literal("would_update"), v.literal("updated")),
+    url: v.string(),
+    missingEvents: v.array(v.string()),
+    events: v.array(v.string()),
+    email: v.union(v.string(), v.null()),
+  }),
+  handler: async (_ctx, args) => {
+    const dryRun = args.dryRun !== false;
+    if (!isAsaasEnabled()) throw new ConvexError("Chave da API do Asaas não configurada neste deployment");
+    const site = process.env.CONVEX_SITE_URL?.trim();
+    if (!site) throw new ConvexError("CONVEX_SITE_URL ausente neste deployment");
+    const url = `${site.replace(/\/+$/, "")}/webhooks/asaas`;
+    const email = args.email?.trim().toLowerCase();
+    if (email !== undefined && email !== "" && !isDeliverableEmail(email)) throw new ConvexError("`email` inválido");
+    const maskedEmail = email ? maskEmailForLog(email) : null;
+    const existing = (await listWebhooks()).find((w) => w.url === url);
+    if (!existing?.id) {
+      const all = [...ASAAS_WEBHOOK_EVENTS];
+      return { dryRun, action: "missing" as const, url, missingEvents: all, events: all, email: maskedEmail };
+    }
+    // UNIÃO: o que já está ligado no Asaas (inclusive eventos que o app não lista) continua ligado.
+    const current = new Set(existing.events ?? []);
+    const missingEvents = ASAAS_WEBHOOK_EVENTS.filter((e) => !current.has(e));
+    const events = [...current, ...missingEvents];
+    if (missingEvents.length === 0) return { dryRun, action: "up_to_date" as const, url, missingEvents, events, email: maskedEmail };
+    if (dryRun) return { dryRun, action: "would_update" as const, url, missingEvents, events, email: maskedEmail };
+    await updateWebhook(existing.id, { events, ...(email ? { email } : {}) });
+    return { dryRun, action: "updated" as const, url, missingEvents, events, email: maskedEmail };
+  },
+});
+
+/**
  * Venda manual: cria cliente + assinatura no Asaas para uma org, com preço NEGOCIADO opcional
  * (`valueBrl` = valor de CADA cobrança, mensal ou anual; fundador, preço travado, Empresa). Sem
  * `valueBrl` usa o catálogo (+ `priceLock` da org). O status/plano da org NÃO muda: só o pagamento
@@ -1100,5 +1218,88 @@ export const internalBackfillPeriodEnd = internalMutation({
       await ctx.scheduler.runAfter(0, internal.opsBilling.internalBackfillPeriodEnd, { cursor: continueCursor, pageSize, dryRun: false });
     }
     return { dryRun, scanned: rows.length, skipped, noPaidInvoice, changes, isDone, continueCursor };
+  },
+});
+
+/**
+ * Descrição da assinatura no Asaas (v0.84.1): as assinaturas criadas pelo Checkout do Asaas nasceram com
+ * `description` vazia (e as cobranças herdam vazio). Percorre `orgSubscriptions` com assinatura vinculada
+ * (legacy sem assinatura nunca entra), relê cada uma na API e, só onde a descrição está vazia ou no formato
+ * antigo (`descriptionNeedsUpdate`), grava a esperada (`expectedSubscriptionDescription`) pela porta
+ * (`setSubscriptionDescription`: só descrição + `updatePendingPayments:false`, nunca valor nem `nextDueDate`;
+ * cobranças já geradas, inclusive as com valor antigo de propósito, não mudam). Assinatura apagada/inativa, org
+ * cancelada ou com cancelamento agendado: pula. `dryRun` padrão true; pagina por `cursor`/`pageSize` (rode de
+ * novo com o `continueCursor` até `isDone`). Saída só com ids de org e contagens (sem PII, sem texto do Asaas).
+ */
+export const internalAsaasBackfillSubscriptionDescriptions = internalAction({
+  args: {
+    organizationId: v.optional(v.id("organizations")),
+    dryRun: v.optional(v.boolean()),
+    cursor: v.optional(v.union(v.string(), v.null())),
+    pageSize: v.optional(v.number()),
+  },
+  returns: v.object({
+    dryRun: v.boolean(),
+    scanned: v.number(),
+    skipped: v.number(),
+    inactive: v.number(),
+    unchanged: v.number(),
+    toUpdate: v.number(),
+    updated: v.number(),
+    errors: v.number(),
+    organizationIds: v.array(v.id("organizations")),
+    failedOrganizationIds: v.array(v.id("organizations")),
+    isDone: v.boolean(),
+    continueCursor: v.string(),
+  }),
+  handler: async (ctx, args) => {
+    const dryRun = args.dryRun !== false;
+    if (!isAsaasEnabled()) throw new ConvexError("Chave da API do Asaas não configurada neste deployment");
+    const page: {
+      items: Array<{ organizationId: Id<"organizations">; providerSubscriptionId: string; expected: string | null }>;
+      isDone: boolean;
+      continueCursor: string;
+    } = await ctx.runQuery(internal.billingAsaas.internalDescriptionPage, {
+      organizationId: args.organizationId,
+      cursor: args.cursor,
+      pageSize: args.pageSize,
+    });
+    let skipped = 0;
+    let inactive = 0;
+    let unchanged = 0;
+    let updated = 0;
+    let errors = 0;
+    const organizationIds: Id<"organizations">[] = [];
+    const failedOrganizationIds: Id<"organizations">[] = [];
+    for (const item of page.items) {
+      if (item.expected === null) {
+        skipped++;
+        continue;
+      }
+      const out = await syncSubscriptionDescription(item.providerSubscriptionId, item.expected, { dryRun });
+      if (out.outcome === "inactive") inactive++;
+      else if (out.outcome === "unchanged") unchanged++;
+      else if (out.outcome === "failed") {
+        errors++;
+        failedOrganizationIds.push(item.organizationId);
+      } else {
+        organizationIds.push(item.organizationId);
+        if (out.outcome === "updated") updated++;
+      }
+    }
+    return {
+      dryRun,
+      scanned: page.items.length,
+      skipped,
+      inactive,
+      unchanged,
+      toUpdate: organizationIds.length,
+      updated,
+      errors,
+      organizationIds,
+      failedOrganizationIds,
+      isDone: page.isDone,
+      continueCursor: page.continueCursor,
+    };
   },
 });

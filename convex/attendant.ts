@@ -15,6 +15,7 @@
  * Modo sugestão (default): a IA gera mas NÃO envia — vira rascunho interno na
  * conversa com aceitar/editar/descartar. Autopilot só via F4, com métricas.
  */
+import { assertConversationAccess, canAccessConversation } from "./lib/memberScopeDb";
 import { resolveEntityNotifications, resolveRepliedNotifications, draftNotificationAlreadyPending } from "./lib/notificationResolve";
 import { notificationCopy } from "./lib/notificationCopy";
 import { isSupersededByResume, latestReactiveQueueItem } from "./lib/aiStateQueue";
@@ -115,6 +116,7 @@ import {
   formatSlotText,
   isSchedTool,
   MAX_SCHED_CALLS_PER_TURN,
+  noBookingForEnvelope,
   offersForEnvelope,
   parseBookArgs,
   PERIODS,
@@ -130,7 +132,7 @@ import { type JudgeCallResult, runClaimJudge } from "./lib/schedClaimJudgeRun";
 import { SCHED_CLAIM_JUDGE_ENABLED } from "./lib/schedConstants";
 import { localDateOf } from "./lib/schedTime";
 import { buildAttendantFinalInstruction, buildTimeAnchor } from "./lib/promptTimeAnchor";
-import { customerTail, customerTextForGroup, detectCustomerIntent, iaAskedHowMany, isChangeIntent, mentionsGroup, mentionsOtherService } from "./lib/schedIntent";
+import { customerTail, customerTextForGroup, detectCustomerIntent, groupCountAnswer, iaAskedHowMany, isChangeIntent, mentionsGroup, mentionsOtherService } from "./lib/schedIntent";
 import { type SafeFacts, schedSafeReply } from "./lib/schedSafeText";
 import { markOffersShownFromText } from "./lib/schedAiState";
 // ── Follow-up da IA (v0.60) ──
@@ -2230,6 +2232,53 @@ function askedWithoutPeople(argsJson: string, iaAsked: boolean): boolean {
     return p <= 1 && !iaAsked;
   } catch {
     return true;
+  }
+}
+
+type GroupRefusal = { answered: number | "grupo" | null };
+
+/** O que a recusa manda fazer: com a resposta do cliente em mãos, consultar com o número dito; senão, perguntar. */
+function groupRefusalNextStep(r: GroupRefusal | null): string {
+  if (r && typeof r.answered === "number") {
+    return r.answered <= 4
+      ? `O cliente já respondeu que são ${r.answered} pessoas. NÃO pergunte de novo: consulte findAvailableTimes com people: ${r.answered} (se forem no mesmo horário). Se forem um depois do outro ou em horários diferentes, chame requestHandoff e diga que a equipe organiza.`
+      : "O cliente respondeu que são mais de 4 pessoas: não consulte nem ofereça horário; chame requestHandoff e diga que a equipe organiza.";
+  }
+  if (r && r.answered === "grupo") {
+    return "O cliente respondeu que vai mais alguém junto. NÃO consulte para uma pessoa: se ele disse quantas são, consulte com people (2 a 4, mesmo horário); se não disse, pergunte só quantas pessoas são ao todo. Mais de 4 ou horários diferentes: requestHandoff.";
+  }
+  return "O cliente pode ter falado em mais de uma pessoa. NÃO adivinhe: pergunte ao cliente quantas pessoas são e se vão no mesmo horário. Só depois consulte (com people, se forem 2 a 4 no mesmo horário) ou, se for um depois do outro, em horários diferentes ou mais de 4, chame requestHandoff e diga que a equipe organiza.";
+}
+
+/**
+ * Recusa `pedido_de_grupo`? Antes da primeira recusa: busca sem tamanho + sinal de grupo desde a última oferta (ou na resposta à pergunta
+ * de quantas pessoas). Depois dela (`groupAsked`: `schedConversationState.groupAskedAt`, carregada no início da run), só a fala do
+ * cliente DEPOIS da pergunta conta e `people` informado (inclusive 1) vale: a pergunta da IA que não casa `ASKED_HOW_MANY` ("A Carla
+ * também vai fazer a aula com você?" → "Não, é pra mim") recusava de novo até o repasse (revisão do PR #217).
+ */
+export function isGroupRefusal(argsJson: string, history: ReadonlyArray<{ de: string; texto: string }>, groupAsked: boolean): GroupRefusal | null {
+  const iaAsked = iaAskedHowMany(history);
+  if (groupAsked || iaAsked) {
+    // Depois da pergunta: a RESPOSTA curta do cliente ("duas", "eu e ela", "2", "sim, as duas") vale sem intenção de marcar
+    // (revisão do PR #217). Resposta de grupo + busca sem people ≥ 2 = recusa de novo, com o número dito.
+    const answer = groupAsked ? customerTail(history) : customerTextForGroup(history);
+    const people = peopleArg(argsJson);
+    if (people !== undefined && people >= 2) return null;
+    const answered = groupCountAnswer(answer);
+    if (answered !== null) return { answered };
+    // Sem resposta de grupo: people informado (inclusive 1) vale; sem people, só se a fala posterior ainda for pedido de grupo
+    if (people === undefined && mentionsGroup(answer)) return { answered: null };
+    return null;
+  }
+  return askedWithoutPeople(argsJson, false) && mentionsGroup(customerTextForGroup(history)) ? { answered: null } : null;
+}
+
+function peopleArg(argsJson: string): number | undefined {
+  try {
+    const p = (JSON.parse(argsJson || "{}") as { people?: unknown }).people;
+    return typeof p === "number" ? p : undefined;
+  } catch {
+    return undefined;
   }
 }
 
@@ -4965,7 +5014,11 @@ export const internalProcessQueueItem = internalAction({
         // Com a situação REAL de cada um e o que dizer; inclui as decisões das últimas 72 h (recusado, vencido, cancelado).
         ...(context.sched?.tools.find && !context.schedToolsOff && context.sched.upcoming.length + context.sched.decided.length > 0
           ? { horarios_do_cliente: upcomingForEnvelope(context.sched.upcoming.slice(0, 3), context.sched.decided.slice(0, 2)) }
-          : {}),
+          : // Nada no sistema (o servidor SABE: leitura completa, nenhum ativo): o envelope diz isso às claras, para a IA não aceitar a premissa
+            // "minha sessão de quinta já está marcada" (conserto na origem; o guard `booking_not_on_file` é a rede).
+            context.sched?.tools.find && !context.schedToolsOff && context.sched.noBookingOnFile === true
+            ? noBookingForEnvelope()
+            : {}),
         // Ofertas VIGENTES: as que o cliente já VIU (mensagem enviada) e não venceram. Só estes códigos valem.
         ...(context.sched?.tools.book && !context.schedToolsOff && context.sched.offers.length > 0
           ? { ofertas_vigentes: offersForEnvelope(context.sched.offers) }
@@ -5068,6 +5121,7 @@ export const internalProcessQueueItem = internalAction({
           guardNames: context.sched?.guardNames ?? [],
           knowledgeTimes: schedKnowledgeTimes,
           handoff: handoffRequestedThisRun || context.sched?.handoffPending === true,
+          noBookingOnFile: context.sched?.noBookingOnFile === true,
         });
       // O guard liga com o módulo (não com as tools): a IA não pode afirmar marcação em nenhum turno.
       const schedGuardOn = context.schedulingOn === true;
@@ -5420,6 +5474,7 @@ export const internalProcessQueueItem = internalAction({
         let schedRoundExecuted = false;
         for (const tc of roundCalls) {
           const name = tc.function.name;
+          let groupRefusal: GroupRefusal | null = null;
           if (roundFlagsBot && (name !== "flagAutomatedSender" || botFlaggedThisRun)) {
             // Só para o log da run: o turno termina sem nova chamada ao modelo.
             messages.push({
@@ -5502,16 +5557,21 @@ export const internalProcessQueueItem = internalAction({
                 proximo_passo:
                   "O cliente quer remarcar ou cancelar um horário que já tem: isso é com a equipe. NÃO ofereça horários novos nem consulte a agenda: chame requestHandoff (diga no motivo o que ele pediu) e responda que a equipe cuida disso e retorna por aqui.",
               };
-            } else if (name === FIND_TOOL && askedWithoutPeople(tc.function.arguments, iaAskedHowMany(context.history)) && mentionsGroup(customerTextForGroup(context.history))) {
+            } else if (name === FIND_TOOL && (groupRefusal = isGroupRefusal(tc.function.arguments, context.history, context.sched?.groupAskedAt !== undefined))) {
               // O cliente falou em mais de uma pessoa e a busca veio sem `people`: a reserva seria de UMA só e a mensagem diria "para vocês dois"
               // (medido: modelo marcou 1 corte e confirmou "para você e seu filho"). Recusa e manda refazer com people ou repassar.
               schedRoundExecuted = true;
               schedTurn.calls += 1;
+              // Marca a recusa na conversa: no próximo turno a busca vale como vier e só conta a fala do cliente depois da pergunta (saída do laço).
+              try {
+                await ctx.runMutation(internal.schedulingAi.internalMarkGroupAsked, { organizationId: context.organizationId, conversationId: context.conversationId });
+              } catch (e) {
+                console.warn(JSON.stringify({ event: "schedGroupMarkFailed", error: e instanceof Error ? e.message.slice(0, 120) : "erro" }));
+              }
               result = {
                 status: "erro",
                 error: "pedido_de_grupo",
-                proximo_passo:
-                  "O cliente pode ter falado em mais de uma pessoa. NÃO adivinhe: pergunte ao cliente quantas pessoas são e se vão no mesmo horário. Só depois consulte (com people, se forem 2 a 4 no mesmo horário) ou, se for um depois do outro, em horários diferentes ou mais de 4, chame requestHandoff e diga que a equipe organiza.",
+                proximo_passo: groupRefusalNextStep(groupRefusal),
               };
             } else if (schedTurn.calls >= MAX_SCHED_CALLS_PER_TURN) {
               // Modelo em laço nas tools de agenda: repasse para humano.
@@ -6007,7 +6067,8 @@ export const getConversationAiState = query({
   handler: async (ctx, args) => {
     const conversation = await ctx.db.get(args.conversationId);
     if (!conversation) return null;
-    await requireAuth(ctx, conversation.organizationId);
+    const member = await requireAuth(ctx, conversation.organizationId);
+    if (!(await canAccessConversation(ctx, member, conversation))) return null;
 
     // PR1: contato fora do comercial — a IA nunca atende aqui e o enqueue não
     // deixa rastro na fila; o estado sai do espelho (sem escrita por mensagem).
@@ -6070,6 +6131,7 @@ export const acceptAiDraft = mutation({
     const conversation = await ctx.db.get(draft.conversationId);
     if (!conversation) throw new Error("Conversa não encontrada");
     const member = await requirePermission(ctx, conversation.organizationId, "inbox", "reply");
+    await assertConversationAccess(ctx, member, conversation);
     return await acceptAiDraftCore(ctx, {
       draft,
       conversation,
@@ -6365,6 +6427,7 @@ export const discardAiDraft = mutation({
     const conversation = await ctx.db.get(draft.conversationId);
     if (!conversation) return null;
     const member = await requirePermission(ctx, conversation.organizationId, "inbox", "reply");
+    await assertConversationAccess(ctx, member, conversation);
     await discardAiDraftCore(ctx, { draft, member });
     return null;
   },
@@ -6392,6 +6455,7 @@ export const requestAiDraft = mutation({
     const conversation = await ctx.db.get(args.conversationId);
     if (!conversation) throw new Error("Conversa não encontrada");
     const member = await requirePermission(ctx, conversation.organizationId, "inbox", "reply");
+    await assertConversationAccess(ctx, member, conversation);
     await requestAiDraftCore(ctx, {
       conversation,
       member,
@@ -6711,6 +6775,7 @@ export const returnToAi = mutation({
     const conversation = await ctx.db.get(args.conversationId);
     if (!conversation) throw new Error("Conversa não encontrada");
     const member = await requirePermission(ctx, conversation.organizationId, "inbox", "reply");
+    await assertConversationAccess(ctx, member, conversation);
     await returnToAiCore(ctx, { conversation, member, instruction: args.instruction });
     return null;
   },

@@ -12,6 +12,7 @@ import {
   overageConfirmText,
   overageEligibility,
   parseCapBrl,
+  planComposition,
   priceLockText,
   roundNow,
   statusInfo,
@@ -134,10 +135,33 @@ describe("isEffectivelyReadOnly", () => {
     expect(isEffectivelyReadOnly({ readOnly: false, mode: "active" }, NOW2)).toBe(false);
     expect(isEffectivelyReadOnly(null, NOW2)).toBe(false);
   });
+  it("carência do cartão estende o teste (max de trialEndsAt e cardGraceUntil)", () => {
+    expect(isEffectivelyReadOnly({ readOnly: false, mode: "trial", trialEndsAt: NOW2 - 1, cardGraceUntil: NOW2 + 1000 }, NOW2)).toBe(false);
+    expect(isEffectivelyReadOnly({ readOnly: false, mode: "trial", trialEndsAt: NOW2 - 1, cardGraceUntil: NOW2 - 1 }, NOW2)).toBe(true);
+    expect(isEffectivelyReadOnly({ readOnly: true, mode: "trial", trialEndsAt: NOW2 + 5, cardGraceUntil: NOW2 + 1000 }, NOW2)).toBe(true);
+  });
   it("teste vencido antes do cron conta como leitura", () => {
     expect(isEffectivelyReadOnly({ readOnly: false, mode: "trial", trialEndsAt: NOW2 - 1 }, NOW2)).toBe(true);
     expect(isEffectivelyReadOnly({ readOnly: false, mode: "trial", trialEndsAt: NOW2 }, NOW2)).toBe(true);
     expect(isEffectivelyReadOnly({ readOnly: false, mode: "trial", trialEndsAt: NOW2 + 1 }, NOW2)).toBe(false);
     expect(isEffectivelyReadOnly({ readOnly: false, mode: "trial" }, NOW2)).toBe(false);
+  });
+});
+
+describe("planComposition", () => {
+  const usage = (channels: number | null, groups: number | null) => ({ channels: { limit: channels }, aiGroups: { limit: groups } });
+  it("canais: total com incluídos e extras", () => {
+    expect(planComposition("essencial", usage(3, 0)).channelsText).toBe("3 canais (1 incluído + 2 extras)");
+    expect(planComposition("profissional", usage(3, 10)).channelsText).toBe("3 canais (todos incluídos)");
+  });
+  it("grupos com IA só no Essencial", () => {
+    expect(planComposition("essencial", usage(1, 5)).groupsText).toBe("Grupos com IA: contratado");
+    expect(planComposition("essencial", usage(1, 0)).groupsText).toBe("Grupos com IA: não contratado");
+    expect(planComposition("profissional", usage(3, 10)).groupsText).toBeNull();
+  });
+  it("sem dado ou plano sem catálogo: nada", () => {
+    expect(planComposition("essencial", undefined)).toEqual({ channelsText: null, groupsText: null });
+    expect(planComposition("empresa", usage(3, 0))).toEqual({ channelsText: null, groupsText: null });
+    expect(planComposition("essencial", usage(null, null)).channelsText).toBeNull();
   });
 });

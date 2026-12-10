@@ -29,6 +29,7 @@
  */
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { configTransport, type ChannelTransport } from "./channelTransport";
+import { modulesOf } from "./orgModules";
 import type { Doc, Id } from "../_generated/dataModel";
 
 export const LIST_PREVIEW_MAX = 80;
@@ -380,6 +381,15 @@ export async function channelConfigPatchFor(
     return {};
   }
   const config = await ctx.db.get(channelConfigId);
+  // Carteira por responsável: a conversa NÃO troca de número quando o módulo está ligado (o
+  // histórico de um número iria para o responsável do outro). O ingest já separa por número
+  // (`lib/leadChannel.ts`); isto é a última barreira para os caminhos que chegam com o lead pronto.
+  // Custo só na troca de número: o número antigo e, havendo responsável em um dos dois, o doc da org.
+  if (config && conversation.channelConfigId && conversation.channelConfigId !== channelConfigId) {
+    const previous = await ctx.db.get(conversation.channelConfigId);
+    const owned = (config.ownerMemberIds?.length ?? 0) > 0 || (previous?.ownerMemberIds?.length ?? 0) > 0;
+    if (previous && owned && modulesOf(await ctx.db.get(config.organizationId)).memberScope) return {};
+  }
   return { channelConfigId, ...channelProviderPatch(config) };
 }
 

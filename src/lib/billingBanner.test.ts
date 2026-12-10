@@ -106,6 +106,10 @@ describe("alerta de uso de outro mês e teste vencido", () => {
     expect(b?.kind).toBe("read_only");
     expect(run({ mode: "trial", trialEndsAt: NOW + DAY })?.kind).toBe("trial_ending");
   });
+
+  it("sem carência de cartão: teste vencido é modo leitura", () => {
+    expect(run({ mode: "trial", trialEndsAt: NOW - 1000 })?.kind).toBe("read_only");
+  });
 });
 
 describe("dispensa em localStorage", () => {
