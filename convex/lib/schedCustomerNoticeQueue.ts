@@ -320,16 +320,29 @@ async function noteCustomerDrivenChange(ctx: MutationCtx, a: AppointmentLike, no
   if (!resolveCustomerNotices(settingsDoc?.customerNotices).enabled) return;
   const rows = await chainRows(ctx, a.organizationId, (await chainRootOf(ctx, a)) as string);
   // Linha pendente na janela (a equipe mudou e, antes do envio, o cliente mudou de novo): o cliente conhece o estado
-  // atual, então a linha fecha sem mensagem (`customer_changed`) e grava esse estado como o conhecido.
+  // atual, então a linha fecha sem mensagem (`customer_changed`) e grava esse estado como o conhecido. Só se o agendamento
+  // do ato do cliente estiver NA JANELA da linha (`chainIds`): a proposta de remarcação cai na mesma cadeia (aponta ao
+  // original por `rescheduleOfId`) mas não é o horário que a linha avisa; cancelar a proposta não diz nada ao cliente
+  // sobre o cancelamento de T0 pela equipe, que TEM que sair.
+  const inWindowOf = (r: Doc<"schedCustomerNotices">) => {
+    const ids = (r.chainIds ?? [r.appointmentId]).map(String);
+    return ids.includes(String(a._id)) || (a.rescheduledFromId !== undefined && ids.includes(String(a.rescheduledFromId)));
+  };
   const pending = rows.find((r) => r.status === "pending" && !r.proposal);
-  if (pending) {
+  if (pending && inWindowOf(pending)) {
     const st = noticeStatusOf(a.status);
     if (!st) return; // auditoria do agendamento antigo da remarcação: a do novo (na mesma transação) decide
     await ctx.db.patch(pending._id, { toldStatus: st, toldStartTime: a.startTime, appointmentId: a._id });
     await skipNoticeRow(ctx, (await ctx.db.get(pending._id))!, "customer_changed", now);
     return;
   }
-  const last = rows.find((r) => r.status !== "pending");
+  // Ato do cliente SÓ na proposta (pedido ainda fora de toda janela de linha da cadeia): ele sabe do pedido, não do
+  // horário original; então só a última linha DESSA proposta perde o conhecido. Marcar a linha de T0 apagaria o que o
+  // cliente sabe de T0 (ex.: cancelamento enviado, desfazer, cancelar de novo = repetiria o cancelamento).
+  const proposalOnly = a.rescheduleOfId !== undefined && !rows.some((r) => !r.proposal && inWindowOf(r));
+  const last = proposalOnly
+    ? rows.find((r) => r.status !== "pending" && r.proposal && String(r.appointmentId) === String(a._id))
+    : rows.find((r) => r.status !== "pending");
   if (last && last.knownResetAt === undefined) await ctx.db.patch(last._id, { knownResetAt: now });
 }
 

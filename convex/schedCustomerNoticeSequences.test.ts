@@ -8,6 +8,8 @@
  *     aprovar} × {avisar, não avisar} + desfazer.
  *  B. Proposta: agendamento marcado às 10:00 + pedido de remarcação pendente para as 14:00, {aprovar, recusar/cancelar}
  *     × {avisar, não avisar} + desfazer (da recusa; desfazer aprovação não existe no produto).
+ *  C. Original + proposta pendente (Z1): {a equipe cancela o ORIGINAL} × {avisar, não avisar} + a IA cancela a PROPOSTA a
+ *     pedido do cliente (ato do cliente: não muda o que ele sabe do original nem entra na história da equipe) + desfazer.
  * Invariantes, em toda sequência válida:
  *  (1) toda mensagem descreve o estado no momento do envio (cancelamento: o status, e a hora citada é a que o cliente
  *      conhecia), e nunca repete o que o cliente já sabe (o que a mensagem anterior disse ou o que ele soube por outro
@@ -42,9 +44,11 @@ const NEW_HOURS = [11, 12, 13, 14];
 const PROPOSED = 14;
 const WEEKDAYS = [1, 2, 3, 4, 5].map((weekday) => ({ weekday, startMin: 480, endMin: 1080 }));
 
-type Sym = "R+" | "R0" | "C" | "A" | "U";
+/** `X` = a IA cancela a PROPOSTA a pedido do cliente (ato do cliente; só no alfabeto C). */
+type Sym = "R+" | "R0" | "C" | "A" | "U" | "X";
 type Act = { sym: Sym; notify: boolean };
-type Start = "booked" | "pending" | "proposal";
+/** `original`: alfabeto C (atos da equipe no horário ORIGINAL, com a proposta pendente ao lado). */
+type Start = "booked" | "pending" | "proposal" | "original";
 type Seq = { start: Start; acts: Act[]; deliverAfter: boolean[] };
 type Status = "pending" | "booked" | "cancelled";
 type State = { status: Status; hour: number };
@@ -81,6 +85,8 @@ function chainApply(m: ChainModel, a: Act): ChainModel {
       return { ...m, status: "booked", undo: prev };
     case "U":
       return { ...m, ...m.undo!.prev, undo: null };
+    case "X":
+      return m; // só no alfabeto C
   }
 }
 
@@ -100,6 +106,23 @@ function proposalApply(m: ProposalModel, a: Act): ProposalModel {
   if (a.sym === "A") return { p: "booked", undoTo: null };
   if (a.sym === "C") return { p: "cancelled", undoTo: m.p };
   return { p: m.undoTo!, undoTo: null };
+}
+
+/** Original + proposta pendente: `o` = situação do original; `x` = a IA já cancelou a proposta; `undo` = cancelar desfazível. */
+type OriginalModel = { o: Status; x: boolean; undo: boolean };
+
+function originalNext(m: OriginalModel, lastWasUndo: boolean): Act[] {
+  const out: Act[] = [];
+  if (m.o !== "cancelled") out.push({ sym: "C", notify: true }, { sym: "C", notify: false });
+  if (!m.x) out.push({ sym: "X", notify: true });
+  if (m.undo && !lastWasUndo) out.push({ sym: "U", notify: true });
+  return out;
+}
+
+function originalApply(m: OriginalModel, a: Act): OriginalModel {
+  if (a.sym === "C") return { ...m, o: "cancelled", undo: true };
+  if (a.sym === "X") return { ...m, x: true };
+  return { ...m, o: "booked", undo: false };
 }
 
 function withGaps(start: Start, acts: Act[], out: Seq[]) {
@@ -196,7 +219,7 @@ async function setup(start: Start) {
   const id = booked.appointmentIds[0];
   if (start === "pending") await t.run((ctx) => ctx.db.patch(id, { status: "pending_approval" }));
   let proposal: Id<"schedAppointments"> | undefined;
-  if (start === "proposal") {
+  if (start === "proposal" || start === "original") {
     const r = (await t.mutation(internal.schedulingMutations.internalBookAppointment, {
       organizationId: s.orgId, serviceId: extra.serviceId, startTime: at(PROPOSED), contactId: s.contactId, conversationId: s.conversationId,
       actor: { type: "ai", memberId: extra.aiId, conversationId: s.conversationId }, origin: "ai", rescheduleOfId: id,
@@ -204,7 +227,7 @@ async function setup(start: Start) {
     if (!r.ok || r.status !== "pending_approval") throw new Error("proposta não criada");
     proposal = r.appointmentId!;
   }
-  return { ...s, admin, id, proposal };
+  return { ...s, admin, id, proposal, aiId: extra.aiId };
 }
 
 type Outcome = { valid: boolean; violations: string[] };
@@ -215,7 +238,9 @@ async function runSequence(seq: Seq): Promise<Outcome> {
   const isProposal = seq.start === "proposal";
   let live: Id<"schedAppointments"> = isProposal ? s.proposal! : s.id;
   const undoStack: { kind: "R" | "S"; newId?: Id<"schedAppointments">; prevId?: Id<"schedAppointments"> }[] = [];
-  let known: State = isProposal ? { status: "pending", hour: PROPOSED } : { status: seq.start as Status, hour: T0 };
+  let known: State = isProposal
+    ? { status: "pending", hour: PROPOSED }
+    : { status: seq.start === "original" ? "booked" : (seq.start as Status), hour: T0 };
   let seen = 0;
   let lastSentAtStep = -1;
   /** Último momento em que o cliente ficou sabendo (mensagem, ou "não avisar" = outro meio). */
@@ -274,6 +299,17 @@ async function runSequence(seq: Seq): Promise<Outcome> {
     for (let i = 0; i < seq.acts.length; i++) {
       const a = seq.acts[i];
       const notifyCustomer = a.notify;
+      if (a.sym === "X") {
+        // Ato do CLIENTE sobre a proposta: não muda o que ele sabe do original nem entra na história da equipe.
+        await t.mutation(internal.schedulingMutations.internalCancelAppointment, {
+          organizationId: s.orgId, appointmentId: s.proposal!, actor: { type: "ai", memberId: s.aiId, conversationId: s.conversationId }, byClass: "ai",
+        } as never);
+        if (i < seq.deliverAfter.length) {
+          if (seq.deliverAfter[i]) await deliver(i);
+          else vi.setSystemTime(Date.now() + 2_000);
+        }
+        continue;
+      }
       if (a.sym === "R+" || a.sym === "R0") {
         const hour = a.sym === "R0" ? T0 : NEW_HOURS[seq.acts.slice(0, i).filter((x) => x.sym === "R+").length];
         const r = await s.admin.mutation(api.schedulingMutations.rescheduleAppointment, { organizationId: s.orgId, appointmentId: live, startTime: at(hour), notifyCustomer });
@@ -336,6 +372,7 @@ const CHAIN = [
   ...generate<ChainModel>("pending", { status: "pending", hour: T0, undo: null, used: 0 }, chainNext, chainApply, 4),
 ];
 const PROPOSAL = generate<ProposalModel>("proposal", { p: "pending", undoTo: null }, proposalNext, proposalApply, 4);
+const ORIGINAL = generate<OriginalModel>("original", { o: "booked", x: false, undo: false }, originalNext, originalApply, 4);
 const CHUNKS = 8;
 /** Sequências válidas por bloco (a agenda recusa as demais). Mudou o alfabeto ou a poda: atualize aqui e no PR. */
 const VALID_PER_CHUNK = [876, 875, 875, 876, 875, 875, 875, 875];
@@ -357,6 +394,7 @@ describe("sequências de atos na janela de entrega (exaustivo, até 4 atos)", ()
   test("gerador: quantidade de sequências percorridas", () => {
     expect(CHAIN.length).toBe(7534);
     expect(PROPOSAL.length).toBe(PROPOSAL_GENERATED);
+    expect(ORIGINAL.length).toBe(ORIGINAL_GENERATED);
   });
 
   for (let c = 0; c < CHUNKS; c++) {
@@ -380,7 +418,19 @@ describe("sequências de atos na janela de entrega (exaustivo, até 4 atos)", ()
     },
     1_200_000
   );
+
+  test(
+    "original + proposta pendente (equipe cancela o original, IA cancela a proposta a pedido do cliente): invariantes (1) a (4)",
+    async () => {
+      const { failures, valid } = await runAll(ORIGINAL, () => true);
+      expect(failures.slice(0, 15)).toEqual([]);
+      expect(valid).toBe(ORIGINAL_VALID);
+    },
+    1_200_000
+  );
 });
 
 const PROPOSAL_GENERATED = 224;
 const PROPOSAL_VALID = 224;
+const ORIGINAL_GENERATED = 215;
+const ORIGINAL_VALID = 215;

@@ -1024,6 +1024,39 @@ describe("rodada 5: proposta reconciliada, 'não avisar' = avisou por outro meio
     expect((await rowsOf(s))[0]).toMatchObject({ status: "skipped", reason: "customer_changed", toldStatus: "cancelled" });
   });
 
+  test("Z1: equipe cancela T0 (proposta segue aguardando) e a IA cancela a PROPOSTA na janela = o cancelamento de T0 sai", async () => {
+    const s = await setup();
+    const { old, proposal, aiId } = await withProposal(s);
+    await admin(s).mutation(api.schedulingMutations.cancelAppointment, { organizationId: s.orgId, appointmentId: old });
+    expect((await appt(proposal))?.status).toBe("pending_approval");
+    later();
+    await t.mutation(internal.schedulingMutations.internalCancelAppointment, {
+      organizationId: s.orgId, appointmentId: proposal, actor: { type: "ai", memberId: aiId, conversationId: s.conversationId }, byClass: "ai",
+    } as never);
+    await drain();
+    expect((await noticeMessages(s)).map((m) => m.content)).toEqual([
+      "Olá! Seu horário de Corte de segunda-feira, 15/06, às 10:00 foi cancelado. Se quiser marcar outro horário, é só responder por aqui.",
+    ]);
+    expect((await rowsOf(s)).map((r) => r.reason ?? r.status)).not.toContain("customer_changed");
+  });
+
+  test("Z1: ato do cliente SÓ na proposta não apaga o que ele sabe de T0 (cancelamento enviado, IA cancela a proposta, desfazer, cancelar = nada repete)", async () => {
+    const s = await setup();
+    const { old, proposal, aiId } = await withProposal(s);
+    await admin(s).mutation(api.schedulingMutations.cancelAppointment, { organizationId: s.orgId, appointmentId: old });
+    await drain();
+    expect(await noticeMessages(s)).toHaveLength(1);
+    await t.mutation(internal.schedulingMutations.internalCancelAppointment, {
+      organizationId: s.orgId, appointmentId: proposal, actor: { type: "ai", memberId: aiId, conversationId: s.conversationId }, byClass: "ai",
+    } as never);
+    later();
+    await admin(s).mutation(api.schedulingMutations.undoAppointmentStatus, { organizationId: s.orgId, appointmentId: old });
+    later();
+    await admin(s).mutation(api.schedulingMutations.cancelAppointment, { organizationId: s.orgId, appointmentId: old });
+    await drain();
+    expect(await noticeMessages(s)).toHaveLength(1);
+  });
+
   test("cancelar (enviado), desfazer, remarcar = 'remarcado de 10:00 para 14:00' (o cliente achava cancelado)", async () => {
     const s = await setup();
     const id = await book(s);
