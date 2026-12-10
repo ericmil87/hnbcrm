@@ -399,7 +399,7 @@ describe("VIP (legacy + quiet) e quiet: cartão self-service recusado (D11)", ()
   test("org quiet (como Kenji/AFT) com a flag ligada: cartão indisponível, nenhuma chamada", async () => {
     vi.stubEnv("BILLING_CARD_CHECKOUT", "on");
     const vip = await seed({ status: "legacy", quiet: true, updatedAt: NOW });
-    expect((await preview(vip)).methods).toEqual({ card: false, invoice: true });
+    expect((await preview(vip)).methods).toEqual({ card: false, invoice: false });
     await expect(start(vip, { method: "card" })).rejects.toThrow(/fale com a gente/);
     const quietTrial = await seed({ ...trial(), quiet: true } as Billing);
     await expect(start(quietTrial, { method: "card" })).rejects.toThrow(/fale com a gente/);
