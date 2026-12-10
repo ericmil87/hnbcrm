@@ -21,6 +21,10 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 
 - **Responder ao cliente assume o repasse.** Quando alguém da equipe responde, pelo app ou pelo celular, numa conversa com repasse pendente, o repasse passa a ser aceito sozinho e quem respondeu aparece como responsável. A fila de repasses deixa de acumular conversas que já foram atendidas. A IA continua fora da conversa até alguém tocar em "Devolver à IA". Saudação automática do aparelho, nota interna e mensagens automáticas não assumem repasse. A novidade entra desligada e será ligada conta a conta.
 
+### Painel: base de dados do painel novo
+
+- **Contadores prontos por dia e por hora.** O sistema passa a poder guardar contagens de mensagens recebidas e enviadas, quem respondeu (IA ou equipe), tempo de resposta, contatos novos, ganhos, perdas e repasses, para o painel novo abrir rápido sem reler as conversas. Nada muda na tela ainda: a contagem entra desligada e será ligada conta a conta.
+
 ## [0.86.0] - 2026-12-10
 
 ### Suporte dentro do app
