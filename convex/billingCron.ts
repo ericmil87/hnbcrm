@@ -195,20 +195,22 @@ async function applyDueLifecycle(
 }
 
 /**
- * Fim do ciclo (`currentPeriodEnd`) já cabe na janela do aviso? Pura, para teste. Não avisa (nem carimba)
- * enquanto o valor ou a assinatura da próxima cobrança pode mudar: upgrade justo em andamento
- * (`pendingAdjustment`) ou checkout ainda válido (`pendingCheckout.expiresAt > now`). Checkout já vencido
- * não segura o aviso (um abandono não pode esconder uma cobrança que vai sair); a rodada seguinte avisa.
+ * Fim do ciclo (`currentPeriodEnd`) já cabe na janela do aviso? Pura, para teste. Adia (sem avisar nem
+ * carimbar) enquanto o valor ou a assinatura da próxima cobrança pode mudar: upgrade justo em andamento
+ * (`pendingAdjustment`) ou checkout ainda válido (`pendingCheckout.expiresAt > now`). Só adia se ainda houver
+ * outra rodada do cron diário antes do fim do ciclo (`left > 1 dia`): na última rodada o aviso sai com o valor
+ * atual (um ajuste de cartão preso em análise ou a fatura do ajuste, que vive 3 dias, nunca calam o aviso).
+ * Checkout já vencido não adia (um abandono não pode esconder uma cobrança que vai sair).
  */
 export function chargeNoticeDue(sub: Doc<"orgSubscriptions">, now: number): boolean {
   if (!sub.providerSubscriptionId || sub.currentPeriodEnd === undefined) return false;
   if (sub.cancelAt !== undefined || sub.pendingUpgrade !== undefined) return false;
-  if (sub.pendingAdjustment !== undefined) return false;
-  if (sub.pendingCheckout !== undefined && sub.pendingCheckout.expiresAt > now) return false;
   if (sub.chargeNoticeFor === sub.currentPeriodEnd) return false;
   const days = sub.billingCycle === "yearly" ? CHARGE_NOTICE_DAYS.yearly : CHARGE_NOTICE_DAYS.monthly;
   const left = sub.currentPeriodEnd - now;
-  return left > 0 && left <= days * DAY_MS;
+  if (!(left > 0 && left <= days * DAY_MS)) return false;
+  const changing = sub.pendingAdjustment !== undefined || (sub.pendingCheckout !== undefined && sub.pendingCheckout.expiresAt > now);
+  return !(changing && left > DAY_MS);
 }
 
 /**

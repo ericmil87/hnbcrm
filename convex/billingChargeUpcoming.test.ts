@@ -217,14 +217,50 @@ describe("exclusoes", () => {
     expect((await subOf(s.subId))?.chargeNoticeFor).toBe(NOW + 3 * DAY);
   });
 
-  test("chargeNoticeDue: pendingAdjustment bloqueia; pendingCheckout só enquanto não expirou", () => {
-    const base = { providerSubscriptionId: "s", currentPeriodEnd: NOW + DAY } as Doc<"orgSubscriptions">;
+  test("chargeNoticeDue: pendingAdjustment adia; pendingCheckout só enquanto não expirou; nunca além do último dia", () => {
+    const base = { providerSubscriptionId: "s", currentPeriodEnd: NOW + 2 * DAY } as Doc<"orgSubscriptions">;
     const adj = { createdAt: NOW } as NonNullable<Doc<"orgSubscriptions">["pendingAdjustment"]>;
     expect(chargeNoticeDue({ ...base, pendingAdjustment: adj }, NOW)).toBe(false);
     const chk = (expiresAt: number) => ({ expiresAt }) as NonNullable<Doc<"orgSubscriptions">["pendingCheckout"]>;
     expect(chargeNoticeDue({ ...base, pendingCheckout: chk(NOW + 1) }, NOW)).toBe(false);
     expect(chargeNoticeDue({ ...base, pendingCheckout: chk(NOW) }, NOW)).toBe(true);
     expect(chargeNoticeDue({ ...base, pendingCheckout: chk(NOW - 1) }, NOW)).toBe(true);
+    // Teto: faltando 1 dia ou menos não há outra rodada; o aviso sai mesmo com o ajuste/checkout em aberto.
+    const last = { ...base, currentPeriodEnd: NOW + DAY };
+    expect(chargeNoticeDue({ ...last, pendingAdjustment: adj }, NOW)).toBe(true);
+    expect(chargeNoticeDue({ ...last, pendingCheckout: chk(NOW + 1) }, NOW)).toBe(true);
+    expect(chargeNoticeDue({ ...base, pendingAdjustment: adj }, NOW + DAY + 1)).toBe(true);
+    // Fora da janela continua não avisando.
+    expect(chargeNoticeDue({ ...base, currentPeriodEnd: NOW + 4 * DAY, pendingAdjustment: adj }, NOW)).toBe(false);
+  });
+
+  test.each([
+    // Cron diário às 12:00 UTC; fim do ciclo à meia-noite UTC. NOW = 10/12 12:00.
+    ["mensal (D-3): rodadas faltando 2,5 / 1,5 / 0,5 dia", "monthly", Date.UTC(2026, 11, 13), 3],
+    ["anual (D-7): rodadas faltando 6,5 … 0,5 dia", "yearly", Date.UTC(2026, 11, 17), 7],
+  ] as const)("ajuste preso em todas as rodadas, %s: nada antes da última; na última o aviso sai com o valor atual e carimba", async (_n, cycle, end, rounds) => {
+    const s = await seed({
+      cycle,
+      sub: {
+        currentPeriodEnd: end,
+        pendingAdjustment: {
+          ref: "upg:org:preso", method: "card", plan: "escala", cycle, groupsAddon: false, extraChannels: 0,
+          monthlyCents: 99700, chargeCents: 99700, amountCents: 5000, daysLeft: 2, cycleDays: 30, createdAt: NOW, paymentId: "pay_preso",
+        },
+        pendingAdjustmentRef: "upg:org:preso",
+      },
+    });
+    for (let i = 0; i < rounds; i++) {
+      vi.setSystemTime(NOW + i * DAY);
+      const last = i === rounds - 1;
+      expect(end - (NOW + i * DAY)).toBe((rounds - i - 0.5) * DAY);
+      expect((await tick()).noticesSent).toBe(last ? 1 : 0);
+      expect(await noticesOf(s.organizationId)).toHaveLength(last ? 1 : 0);
+      expect((await subOf(s.subId))?.chargeNoticeFor).toBe(last ? end : undefined);
+    }
+    const [n] = await noticesOf(s.organizationId);
+    expect(n.data).toMatchObject({ amountBrl: expect.stringContaining("497,00"), planLabel: "Profissional" });
+    expect((await subOf(s.subId))?.pendingAdjustment).toBeDefined();
   });
 
   test("sem currentPeriodEnd: nem aviso nem carimbo chargeNoticeFor", async () => {
