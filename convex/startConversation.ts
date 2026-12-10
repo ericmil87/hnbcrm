@@ -62,6 +62,7 @@ import { buildSearchText } from "./lib/searchText";
 import { formatPhoneForDisplay } from "./lib/phone";
 import { resolveDefaultCountry } from "./lib/orgPhone";
 import { leadCreationStagePatch } from "./lib/leadStageMove";
+import { bumpLeadCreated } from "./lib/metricsHooks";
 import { decryptSecret } from "./lib/secretCrypto";
 import {
   META_FREE_TEXT_ERROR,
@@ -1261,6 +1262,7 @@ async function startConversationCore(
         createdAt: now,
         updatedAt: now,
       });
+      await bumpLeadCreated(ctx, { organizationId: args.organizationId, sourceId, at: now });
       lead = (await ctx.db.get(leadId))!;
       createdLead = true;
       await ctx.db.insert("auditLogs", {

@@ -20,6 +20,7 @@ import { appUrl as resolveAppUrl } from "./lib/appUrl";
 import { scheduleWebhookEvent } from "./lib/webhookDispatch";
 import { maybeScheduleHandoffCardsUpdate } from "./lib/telegramRelay";
 import { assertAiAllowedForLead } from "./lib/contactRelationGuard";
+import { bumpHandoffCreated } from "./lib/metricsHooks";
 import {
   canAccessConversation,
   canSeeConversationId,
@@ -222,6 +223,7 @@ export async function createHandoffCore(
     status: "pending",
     createdAt: now,
   });
+  await bumpHandoffCreated(ctx, { organizationId, origin: args.origin, at: now });
 
   if (lead) {
     await ctx.db.patch(lead._id, {
