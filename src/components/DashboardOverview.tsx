@@ -170,7 +170,7 @@ export function DashboardOverview() {
                     </div>
                   </div>
                   <span className="text-sm font-semibold text-text-primary tabular-nums">
-                    {member.leadCount} leads
+                    {member.leadCount} {member.leadCount === 1 ? "lead" : "leads"}
                   </span>
                 </div>
               ))}
@@ -429,7 +429,7 @@ function PipelineByBoardWidget({ pipelineStats }: PipelineByBoardWidgetProps) {
           <span className="text-sm font-medium text-text-primary">{selectedBoard.boardName}</span>
         </div>
         <span className="text-sm text-text-secondary tabular-nums">
-          {selectedBoard.totalLeads} leads · R$ {selectedBoard.totalValue.toLocaleString("pt-BR")}
+          {selectedBoard.totalLeads} {selectedBoard.totalLeads === 1 ? "lead" : "leads"} · R$ {selectedBoard.totalValue.toLocaleString("pt-BR")}
         </span>
       </div>
 
@@ -455,7 +455,7 @@ function PipelineByBoardWidget({ pipelineStats }: PipelineByBoardWidgetProps) {
                   )}
                 </div>
                 <span className="text-sm text-text-secondary tabular-nums">
-                  {stage.leadCount} leads · R$ {stage.totalValue.toLocaleString("pt-BR")}
+                  {stage.leadCount} {stage.leadCount === 1 ? "lead" : "leads"} · R$ {stage.totalValue.toLocaleString("pt-BR")}
                 </span>
               </div>
               <div className="w-full bg-surface-sunken rounded-full h-2">
@@ -649,7 +649,7 @@ function existingFeatures(
       icon: Kanban,
       title: "Funil de vendas",
       description: "Gerencie leads com drag-and-drop entre etapas configuráveis",
-      dataBadge: `${totalLeads} leads`,
+      dataBadge: `${totalLeads} ${totalLeads === 1 ? "lead" : "leads"}`,
       tab: "board" as Tab,
       onClick: () => onTabChange("board"),
     },

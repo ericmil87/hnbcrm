@@ -33,6 +33,7 @@ export const PREF_DEFAULTS = {
   agendaApproval: true,
   agendaAiBooked: true,
   agendaChanged: true,
+  billingNotices: true,
 };
 
 export async function loadMemberPrefs(

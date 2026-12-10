@@ -34,6 +34,9 @@ import { confirmPendingActionCore, cancelPendingActionCore } from "./copilotPend
 import { moveLeadToStageCore } from "./leadStageMove";
 import { setContactRelationCore } from "./contactRelationOps";
 import { getLeadRef } from "./leadRef";
+import { ownsChannel, type MemberScope } from "./memberScope";
+import { canSeeConversationDoc, canSeeConversationId, canSeeLeadId, canSeeTaskDoc, contactWhollyInScope, CONTACT_SHARED_ERROR, loadMemberScope } from "./memberScopeDb";
+import { canSeeHandoffDoc } from "./notify";
 import {
   MODE_COPY,
   STEP_LABELS,
@@ -139,6 +142,8 @@ export type TelegramActor = {
   link: Doc<"telegramLinks">;
   member: Doc<"teamMembers">;
   org: Doc<"organizations">;
+  /** Carteira por responsável do membro (carregada uma vez aqui; `all` = vê tudo, sem leitura extra). */
+  scope: MemberScope;
 };
 
 async function chatOf(ctx: MutationCtx, chatId: number) {
@@ -189,7 +194,7 @@ export async function authorizeTelegramActor(
       };
     }
   }
-  return { ok: true, actor: { link, member, org } };
+  return { ok: true, actor: { link, member, org, scope: await loadMemberScope(ctx, member, org) } };
 }
 
 // ---------------------------------------------------------------------------
@@ -274,9 +279,14 @@ async function getTyped<T extends "conversations" | "handoffs" | "messages" | "t
   return normalized ? await ctx.db.get(normalized) : null;
 }
 
+/**
+ * Conversa de um toque: da org do cartão E na carteira do membro. Cartão antigo (enviado antes de o
+ * número trocar de responsável) cai aqui: responde como item apagado (`notFound`).
+ */
 async function conversationOf(ctx: MutationCtx, actor: TelegramActor, id: string) {
   const conversation = await getTyped(ctx, "conversations", id);
-  return conversation && conversation.organizationId === actor.org._id ? conversation : null;
+  if (!conversation || conversation.organizationId !== actor.org._id) return null;
+  return (await canSeeConversationDoc(ctx, actor.scope, conversation)) ? conversation : null;
 }
 
 async function pendingHandoffOf(ctx: MutationCtx, conversationId: Id<"conversations">) {
@@ -416,6 +426,9 @@ async function onSetContactRelation(ctx: MutationCtx, tap: Tap): Promise<ActionR
   const lead = await getLeadRef(ctx.db, conversation.leadId);
   const contact = lead?.contactId ? await ctx.db.get(lead.contactId) : null;
   if (!contact || contact.organizationId !== actor.org._id) return notFound(tap.chatId);
+  // Carteira por responsável: mesma regra do app (`setContactRelationByConversation`): o tipo do
+  // contato mexe em TODOS os leads dele, então só quando todos são da carteira do membro.
+  if (!(await contactWhollyInScope(ctx, actor.scope, contact))) return say(tap.chatId, `⚠️ ${escapeHtml(CONTACT_SHARED_ERROR)}`);
   try {
     await setContactRelationCore(ctx, { contact, relation, actor: actor.member, source: "telegram" });
   } catch (e) {
@@ -438,6 +451,8 @@ async function onAcceptHandoff(ctx: MutationCtx, tap: Tap): Promise<ActionResult
   const { actor } = auth;
   const handoff = await getTyped(ctx, "handoffs", tap.id);
   if (!handoff || handoff.organizationId !== actor.org._id) return notFound(tap.chatId);
+  // Carteira por responsável: mesma regra da tela de repasses (dirigido a ele, lead ou conversa visível).
+  if (!(await canSeeHandoffDoc(ctx, actor.scope, handoff))) return notFound(tap.chatId);
   if (handoff.conversationId) {
     await setFocus(ctx, tap.chatId, { conversationId: handoff.conversationId, leadId: handoff.leadId, handoffId: handoff._id }, tap.now);
   }
@@ -665,6 +680,7 @@ async function draftOf(ctx: MutationCtx, actor: TelegramActor, id: string) {
   if (!draft || draft.organizationId !== actor.org._id) return null;
   const conversation = await ctx.db.get(draft.conversationId);
   if (!conversation || conversation.organizationId !== actor.org._id) return null;
+  if (!(await canSeeConversationDoc(ctx, actor.scope, conversation))) return null;
   return { draft, conversation };
 }
 
@@ -707,7 +723,8 @@ async function onDiscardDraft(ctx: MutationCtx, tap: Tap): Promise<ActionResult>
 
 async function taskOf(ctx: MutationCtx, actor: TelegramActor, id: string) {
   const task = await getTyped(ctx, "tasks", id);
-  return task && task.organizationId === actor.org._id ? task : null;
+  if (!task || task.organizationId !== actor.org._id) return null;
+  return (await canSeeTaskDoc(ctx, actor.scope, task)) ? task : null;
 }
 
 async function onCompleteTask(ctx: MutationCtx, tap: Tap): Promise<ActionResult> {
@@ -1305,9 +1322,43 @@ async function stepDrifted(ctx: MutationCtx, actor: TelegramActor, step: UndoSte
   }
 }
 
+/**
+ * Carteira por responsável: o registro do Desfazer pode ser de antes de o número trocar de
+ * responsável. O passo só é desfeito se o que ele toca ainda está na carteira do membro
+ * (conversa/repasse/tarefa/lead); senão responde como item sumido.
+ */
+async function stepInScope(ctx: MutationCtx, actor: TelegramActor, step: UndoStep): Promise<boolean> {
+  if (actor.scope.all) return true;
+  const scope = actor.scope;
+  switch (step.kind) {
+    case "instruct":
+    case "regenerate": {
+      const id = ctx.db.normalizeId("conversations", step.refId);
+      return !!id && (await canSeeConversationId(ctx, scope, id));
+    }
+    case "accept_handoff": {
+      const handoff = await getTyped(ctx, "handoffs", step.refId);
+      return !!handoff && handoff.organizationId === actor.org._id && (await canSeeHandoffDoc(ctx, scope, handoff));
+    }
+    case "complete_task":
+    case "snooze_task":
+    case "create_task": {
+      const task = await getTyped(ctx, "tasks", step.refId);
+      return !!task && task.organizationId === actor.org._id && (await canSeeTaskDoc(ctx, scope, task));
+    }
+    case "move_stage": {
+      const id = ctx.db.normalizeId("leads", step.refId);
+      return !!id && (await canSeeLeadId(ctx, scope, id));
+    }
+    default:
+      return false;
+  }
+}
+
 async function revertStep(ctx: MutationCtx, actor: TelegramActor, step: UndoStep, now: number): Promise<string> {
   const before = (step.before ?? {}) as Record<string, unknown>;
   const label = STEP_LABELS[step.kind] ?? step.kind;
+  if (!(await stepInScope(ctx, actor, step))) return `${label}: não encontrado`;
   if (await stepDrifted(ctx, actor, step, now)) return `${label}: mudou depois, não desfiz`;
   const restoreConversation = async (conversationId: Id<"conversations"> | null) => {
     const conversation = conversationId ? await ctx.db.get(conversationId) : null;
@@ -1475,7 +1526,11 @@ async function onVetoSend(ctx: MutationCtx, tap: Tap): Promise<ActionResult> {
   if (d.draft.messageId) {
     // AI draft: discarded so it never comes back (D23).
     const draftMsg = await ctx.db.get(d.draft.messageId);
-    if (draftMsg && draftMsg.organizationId === actor.org._id) {
+    if (
+      draftMsg &&
+      draftMsg.organizationId === actor.org._id &&
+      (await canSeeConversationId(ctx, actor.scope, draftMsg.conversationId))
+    ) {
       await discardAiDraftCore(ctx, { draft: draftMsg, member: actor.member, via: "telegram" });
     }
   } else {
@@ -1525,6 +1580,8 @@ export async function executeAutoSend(
       const conversation = draftMsg ? await ctx.db.get(draftMsg.conversationId) : null;
       const status = (draftMsg?.metadata?.aiDraft as { status?: string } | undefined)?.status;
       if (!draftMsg || !conversation || conversation.organizationId !== actor.org._id || status !== "pending") return empty();
+      // Carteira por responsável: conversa que saiu da carteira durante a contagem não envia.
+      if (!(await canSeeConversationDoc(ctx, actor.scope, conversation))) return empty();
       // D23: only drafts this member asked for from the bot are ever auto-sent.
       if (!draftAutoSendable(draftMsg.metadata?.aiDraft, actor.member._id)) return empty();
       await acceptAiDraftCore(ctx, { draft: draftMsg, conversation, member: actor.member, via: "telegram_auto" });
@@ -1636,6 +1693,8 @@ async function onReconnect(ctx: MutationCtx, tap: Tap, mode: "code" | "qr"): Pro
   const configId = ctx.db.normalizeId("channelConfigs", tap.id);
   const config = configId ? await ctx.db.get(configId) : null;
   if (!config || config.organizationId !== actor.org._id) return notFound(tap.chatId);
+  // Carteira por responsável: o restrito só reconecta número de que é responsável.
+  if (!ownsChannel(actor.scope, config._id)) return notFound(tap.chatId);
   if (config.channel !== "whatsapp" || config.provider !== "bridge") {
     const card = reconnectNotAllowedCard("meta", tap.appBaseUrl);
     return { replies: [], edits: [edit(tap, card)] };
@@ -1719,6 +1778,7 @@ async function onReconnectCancel(ctx: MutationCtx, tap: Tap): Promise<ActionResu
   const configId = ctx.db.normalizeId("channelConfigs", tap.id);
   const config = configId ? await ctx.db.get(configId) : null;
   if (!config || config.organizationId !== actor.org._id) return notFound(tap.chatId);
+  if (!ownsChannel(actor.scope, config._id)) return notFound(tap.chatId);
   const row = await reconnectRowOf(ctx, config._id);
   if (row?.token) {
     await ctx.db.patch(row._id, { token: undefined, qrMessageId: undefined, qrHash: undefined, updatedAt: tap.now });
@@ -1813,6 +1873,8 @@ export async function authorizeReconnectRun(
   if (!auth.ok) return await interrupt(auth.result);
   if (auth.actor.link._id !== row.linkId) return await interrupt();
   const { actor } = auth;
+  // Carteira por responsável: perdeu o número no meio da tentativa = tentativa interrompida.
+  if (!ownsChannel(actor.scope, config._id)) return await interrupt();
   return {
     ok: true,
     config: reconnectConfigOf(config),

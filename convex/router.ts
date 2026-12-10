@@ -39,6 +39,7 @@ import { copilotStream } from "./copilotHttp";
 import { handleOnboardingStream, onboardingStreamPreflight } from "./onboardingHttp";
 import { telegramWebhook } from "./telegramHttp";
 import { asaasWebhook } from "./billingHttp";
+import { oneClickUnsubscribeHttp, unsubscribeRedirectHttp } from "./billingUnsub";
 import { clientIpKey } from "./lib/onboardingBudget";
 import { LANGUAGE_CODES, normalizeLanguageCode } from "./lib/languages";
 import { IDEMPOTENCY_REUSED_MESSAGE } from "./lib/schedBookingOps";
@@ -456,6 +457,9 @@ http.route({
         tags,
         customFields: body.customFields || {},
         teamMemberId: apiKeyRecord.teamMemberId,
+        // Carteira por responsável: captura é entrada de SISTEMA; o lead nunca se perde por causa da
+        // carteira do dono da chave (o membro segue como autor no audit/atividade).
+        systemIngest: true,
       });
 
       // T07: origem do site (utm_*, gclid, fbclid…) → leads.attribution,
@@ -508,6 +512,7 @@ http.route({
             content: `${FORM_NOTE_PREFIX}${formMessage}`,
             isInternal: true,
             teamMemberId: apiKeyRecord.teamMemberId,
+            systemIngest: true,
           });
         } else {
           // Legado (sem boas-vindas e sem canal WhatsApp): comportamento antigo.
@@ -521,6 +526,7 @@ http.route({
             content: formMessage,
             isInternal: false,
             teamMemberId: apiKeyRecord.teamMemberId,
+            systemIngest: true,
           });
         }
       }
@@ -586,6 +592,7 @@ http.route({
       const cursor = url.searchParams.get("cursor") || undefined;
 
       const result = await ctx.runQuery(internal.leads.internalGetLeads, {
+        actorMemberId: apiKeyRecord.teamMemberId,
         organizationId: apiKeyRecord.organizationId,
         boardId: boardId ? (boardId as Id<"boards">) : undefined,
         stageId: stageId ? (stageId as Id<"stages">) : undefined,
@@ -615,6 +622,7 @@ http.route({
       if (!leadId) return errorResponse("Lead ID required", 400);
 
       const lead = await ctx.runQuery(internal.leads.internalGetLead, {
+        actorMemberId: apiKeyRecord.teamMemberId,
         leadId: leadId as Id<"leads">,
         organizationId: apiKeyRecord.organizationId,
       });
@@ -794,6 +802,7 @@ http.route({
       }
 
       const result = await ctx.runQuery(internal.contacts.internalGetContacts, {
+        actorMemberId: apiKeyRecord.teamMemberId,
         organizationId: apiKeyRecord.organizationId,
         limit,
         cursor,
@@ -883,6 +892,7 @@ http.route({
       if (!contactId) return errorResponse("Contact ID required", 400);
 
       const contact = await ctx.runQuery(internal.contacts.internalGetContact, {
+        actorMemberId: apiKeyRecord.teamMemberId,
         contactId: contactId as Id<"contacts">,
         organizationId: apiKeyRecord.organizationId,
       });
@@ -1010,6 +1020,7 @@ http.route({
       if (!contactId) return errorResponse("Contact ID required", 400);
 
       const result = await ctx.runQuery(internal.contacts.internalGetContactEnrichmentGaps, {
+        actorMemberId: apiKeyRecord.teamMemberId,
         contactId: contactId as Id<"contacts">,
         organizationId: apiKeyRecord.organizationId,
       });
@@ -1051,6 +1062,7 @@ http.route({
       const channelConfigParam = url.searchParams.get("channelConfigId");
 
       const result = await ctx.runQuery(internal.conversations.internalGetConversations, {
+        actorMemberId: apiKeyRecord.teamMemberId,
         organizationId: apiKeyRecord.organizationId,
         leadId: leadId ? (leadId as Id<"leads">) : undefined,
         ...(channelParam ? { channel: channelParam as "whatsapp" } : {}),
@@ -1081,6 +1093,7 @@ http.route({
       if (!conversationId) return errorResponse("conversationId required", 400);
 
       const messages = await ctx.runQuery(internal.conversations.internalGetMessages, {
+        actorMemberId: apiKeyRecord.teamMemberId,
         conversationId: conversationId as Id<"conversations">,
         organizationId: apiKeyRecord.organizationId,
       });
@@ -1438,6 +1451,7 @@ http.route({
       if (body.contactId) {
         contactId = body.contactId as Id<"contacts">;
         const contact = await ctx.runQuery(internal.contacts.internalGetContact, {
+          actorMemberId: apiKeyRecord.teamMemberId,
           contactId,
           organizationId: apiKeyRecord.organizationId,
         });
@@ -1445,7 +1459,9 @@ http.route({
           return errorResponse("Contact not found", 404);
         }
       } else {
+        // Carteira: o restrito só reaproveita contato que ele vê; senão nasce um contato dele (nunca erro).
         contactId = await ctx.runMutation(internal.contacts.internalFindOrCreateContact, {
+          actorMemberId: apiKeyRecord.teamMemberId,
           organizationId: apiKeyRecord.organizationId,
           phone: body.contactPhone,
           firstName: body.contactFirstName,
@@ -1459,6 +1475,9 @@ http.route({
         organizationId: apiKeyRecord.organizationId,
         contactId,
         title: body.leadTitle,
+        ...(metaConfigId ? { channelConfigId: metaConfigId } : {}),
+        // Carteira: o restrito recebe o lead DELE (reaproveita o visível ou cria o seu), sem órfão.
+        actorMemberId: apiKeyRecord.teamMemberId,
       });
 
       // Meta: a janela de 7 dias (`referral` de anúncio) e o `standby` só podem vir da própria Meta
@@ -1478,6 +1497,7 @@ http.route({
       }
 
       const messageId = await ctx.runMutation(internal.conversations.internalReceiveMessage, {
+        actorMemberId: apiKeyRecord.teamMemberId,
         organizationId: apiKeyRecord.organizationId,
         leadId,
         channel,
@@ -1513,6 +1533,7 @@ http.route({
       const cursor = url.searchParams.get("cursor") || undefined;
 
       const result = await ctx.runQuery(internal.handoffs.internalGetHandoffs, {
+        actorMemberId: apiKeyRecord.teamMemberId,
         organizationId: apiKeyRecord.organizationId,
         status: status || undefined,
         limit,
@@ -1537,6 +1558,7 @@ http.route({
       if (denied) return denied;
 
       const handoffs = await ctx.runQuery(internal.handoffs.internalGetHandoffs, {
+        actorMemberId: apiKeyRecord.teamMemberId,
         organizationId: apiKeyRecord.organizationId,
         status: "pending",
       });
@@ -1676,6 +1698,7 @@ http.route({
       if (!fileId) return errorResponse("File ID required", 400);
 
       const fileUrl = await ctx.runQuery(internal.files.internalGetFileUrl, {
+        actorMemberId: apiKeyRecord.teamMemberId,
         fileId: fileId as Id<"files">,
         organizationId: apiKeyRecord.organizationId,
       });
@@ -1839,6 +1862,7 @@ http.route({
       if (denied) return denied;
 
       const jobs = await ctx.runQuery(internal.exports.internalListExportJobs, {
+        actorMemberId: auth.teamMemberId,
         organizationId: auth.organizationId,
       });
 
@@ -1864,6 +1888,7 @@ http.route({
       if (!jobId) return errorResponse("Parâmetro \"id\" é obrigatório", 400);
 
       const job = await ctx.runQuery(internal.exports.internalGetExportJob, {
+        actorMemberId: auth.teamMemberId,
         organizationId: auth.organizationId,
         jobId,
       });
@@ -1891,6 +1916,7 @@ http.route({
       if (!jobId) return errorResponse("Parâmetro \"id\" é obrigatório", 400);
 
       const job = await ctx.runQuery(internal.exports.internalGetExportJob, {
+        actorMemberId: auth.teamMemberId,
         organizationId: auth.organizationId,
         jobId,
       });
@@ -1935,6 +1961,11 @@ http.route({
       const auth = await authenticateApiKey(ctx, request);
       const denied = requireRoutePermission(auth, "POST", "/api/v1/imports");
       if (denied) return denied;
+      // Carteira por responsável: o restrito não importa (a importação grava na org inteira).
+      await ctx.runQuery(internal.imports.internalAssertImportAllowed, {
+        organizationId: auth.organizationId,
+        actorMemberId: auth.teamMemberId,
+      });
 
       const body = await request.json();
 
@@ -2001,6 +2032,11 @@ http.route({
       const auth = await authenticateApiKey(ctx, request);
       const denied = requireRoutePermission(auth, "GET", "/api/v1/imports");
       if (denied) return denied;
+      // Carteira por responsável: o restrito não importa (a importação grava na org inteira).
+      await ctx.runQuery(internal.imports.internalAssertImportAllowed, {
+        organizationId: auth.organizationId,
+        actorMemberId: auth.teamMemberId,
+      });
 
       const jobs = await ctx.runQuery(internal.imports.internalListImportJobs, {
         organizationId: auth.organizationId,
@@ -2023,6 +2059,11 @@ http.route({
       const auth = await authenticateApiKey(ctx, request);
       const denied = requireRoutePermission(auth, "GET", "/api/v1/imports/get");
       if (denied) return denied;
+      // Carteira por responsável: o restrito não importa (a importação grava na org inteira).
+      await ctx.runQuery(internal.imports.internalAssertImportAllowed, {
+        organizationId: auth.organizationId,
+        actorMemberId: auth.teamMemberId,
+      });
 
       const jobId = new URL(request.url).searchParams.get("id");
       if (!jobId) return errorResponse("Parâmetro \"id\" é obrigatório", 400);
@@ -2050,6 +2091,11 @@ http.route({
       const auth = await authenticateApiKey(ctx, request);
       const denied = requireRoutePermission(auth, "POST", "/api/v1/imports/mapping");
       if (denied) return denied;
+      // Carteira por responsável: o restrito não importa (a importação grava na org inteira).
+      await ctx.runQuery(internal.imports.internalAssertImportAllowed, {
+        organizationId: auth.organizationId,
+        actorMemberId: auth.teamMemberId,
+      });
 
       const body = await request.json();
       if (typeof body.jobId !== "string") return errorResponse("jobId é obrigatório", 400);
@@ -2095,6 +2141,11 @@ http.route({
       const auth = await authenticateApiKey(ctx, request);
       const denied = requireRoutePermission(auth, "POST", "/api/v1/imports/preview");
       if (denied) return denied;
+      // Carteira por responsável: o restrito não importa (a importação grava na org inteira).
+      await ctx.runQuery(internal.imports.internalAssertImportAllowed, {
+        organizationId: auth.organizationId,
+        actorMemberId: auth.teamMemberId,
+      });
 
       const body = await request.json();
       if (typeof body.jobId !== "string") return errorResponse("jobId é obrigatório", 400);
@@ -2127,6 +2178,11 @@ http.route({
       const auth = await authenticateApiKey(ctx, request);
       const denied = requireRoutePermission(auth, "POST", "/api/v1/imports/confirm");
       if (denied) return denied;
+      // Carteira por responsável: o restrito não importa (a importação grava na org inteira).
+      await ctx.runQuery(internal.imports.internalAssertImportAllowed, {
+        organizationId: auth.organizationId,
+        actorMemberId: auth.teamMemberId,
+      });
 
       const body = await request.json();
       if (typeof body.jobId !== "string") return errorResponse("jobId é obrigatório", 400);
@@ -2159,6 +2215,11 @@ http.route({
       const auth = await authenticateApiKey(ctx, request);
       const denied = requireRoutePermission(auth, "POST", "/api/v1/imports/rollback");
       if (denied) return denied;
+      // Carteira por responsável: o restrito não importa (a importação grava na org inteira).
+      await ctx.runQuery(internal.imports.internalAssertImportAllowed, {
+        organizationId: auth.organizationId,
+        actorMemberId: auth.teamMemberId,
+      });
 
       const body = await request.json();
       if (typeof body.jobId !== "string") return errorResponse("jobId é obrigatório", 400);
@@ -2191,6 +2252,11 @@ http.route({
       const auth = await authenticateApiKey(ctx, request);
       const denied = requireRoutePermission(auth, "GET", "/api/v1/imports/failed-rows");
       if (denied) return denied;
+      // Carteira por responsável: o restrito não importa (a importação grava na org inteira).
+      await ctx.runQuery(internal.imports.internalAssertImportAllowed, {
+        organizationId: auth.organizationId,
+        actorMemberId: auth.teamMemberId,
+      });
 
       const jobId = new URL(request.url).searchParams.get("id");
       if (!jobId) return errorResponse("Parâmetro \"id\" é obrigatório", 400);
@@ -2306,6 +2372,8 @@ http.route({
       const cursor = url.searchParams.get("cursor") || undefined;
 
       const result = await ctx.runQuery(internal.activities.internalGetActivities, {
+        actorMemberId: auth.teamMemberId,
+        organizationId: auth.organizationId,
         leadId: leadId as Id<"leads">,
         limit,
         cursor,
@@ -2359,6 +2427,7 @@ http.route({
       if (denied) return denied;
 
       const stats = await ctx.runQuery(internal.dashboard.internalGetDashboardStats, {
+        actorMemberId: apiKeyRecord.teamMemberId,
         organizationId: apiKeyRecord.organizationId,
       });
 
@@ -2386,6 +2455,7 @@ http.route({
       const limit = Math.min(parseInt(url.searchParams.get("limit") || "20"), 100);
 
       const contacts = await ctx.runQuery(internal.contacts.internalSearchContacts, {
+        actorMemberId: apiKeyRecord.teamMemberId,
         organizationId: apiKeyRecord.organizationId,
         searchText: q,
         limit,
@@ -2431,6 +2501,13 @@ http.route({
       const apiKeyRecord = await authenticateApiKey(ctx, request);
       const denied = requireRoutePermission(apiKeyRecord, "GET", "/api/v1/audit-logs");
       if (denied) return denied;
+      // Carteira por responsável: a auditoria é da org inteira; chave de membro restrito recebe a página vazia.
+      if (!(await ctx.runQuery(internal.leads.internalActorSeesWholeOrg, {
+        organizationId: apiKeyRecord.organizationId,
+        actorMemberId: apiKeyRecord.teamMemberId,
+      }))) {
+        return jsonResponse({ logs: [], nextCursor: null, hasMore: false });
+      }
       const url = new URL(request.url);
 
       const entityType = url.searchParams.get("entityType") || undefined;
@@ -2918,6 +2995,7 @@ http.route({
       const cursor = url.searchParams.get("cursor") || undefined;
 
       const result = await ctx.runQuery(internal.tasks.internalGetTasks, {
+        actorMemberId: apiKeyRecord.teamMemberId,
         organizationId: apiKeyRecord.organizationId,
         status,
         priority,
@@ -2954,6 +3032,7 @@ http.route({
       if (!taskId) return errorResponse("Task ID required", 400);
 
       const task = await ctx.runQuery(internal.tasks.internalGetTask, {
+        actorMemberId: auth.teamMemberId,
         taskId: taskId as Id<"tasks">,
         organizationId,
       });
@@ -3002,6 +3081,7 @@ http.route({
       const cursor = url.searchParams.get("cursor") || undefined;
 
       const result = await ctx.runQuery(internal.tasks.internalGetOverdueTasks, {
+        actorMemberId: apiKeyRecord.teamMemberId,
         organizationId: apiKeyRecord.organizationId,
         limit,
         cursor,
@@ -3029,6 +3109,7 @@ http.route({
       const limit = Math.min(parseInt(url.searchParams.get("limit") || "50"), 100);
 
       const tasks = await ctx.runQuery(internal.tasks.internalSearchTasks, {
+        actorMemberId: apiKeyRecord.teamMemberId,
         organizationId: apiKeyRecord.organizationId,
         searchText: q,
         limit,
@@ -3248,6 +3329,7 @@ http.route({
       const cursor = url.searchParams.get("cursor") || undefined;
 
       const result = await ctx.runQuery(internal.taskComments.internalGetComments, {
+        actorMemberId: auth.teamMemberId,
         taskId: taskId as Id<"tasks">,
         organizationId,
         limit,
@@ -5442,6 +5524,10 @@ http.route({ path: "/meta/deletion-status", method: "GET", handler: metaDeletion
 http.route({ path: "/webhooks/telegram/platform", method: "POST", handler: telegramWebhook });
 // Cobrança (Asaas): autenticado pelo token do emissor (header `asaas-access-token`), fora do /api/v1.
 http.route({ path: "/webhooks/asaas", method: "POST", handler: asaasWebhook });
+// Descadastro dos e-mails de cobrança (token HMAC na query, sem auth por desenho; fora de /api/v1).
+// POST = one-click RFC 8058 (desativa; teto por IP). GET = só 302 para a página do app.
+http.route({ path: "/notifications/unsubscribe", method: "POST", handler: oneClickUnsubscribeHttp });
+http.route({ path: "/notifications/unsubscribe", method: "GET", handler: unsubscribeRedirectHttp });
 
 // ---- CORS Preflight Routes ----
 const optionsHandler = httpAction(async () => handleOptions());

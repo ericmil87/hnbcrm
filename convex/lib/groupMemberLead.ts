@@ -70,6 +70,8 @@ export async function createLeadFromGroupMemberCore(
     contactId,
     preferredBoardId: pipeline?.boardId,
     preferredStageId: pipeline?.initialStageId,
+    // Carteira por responsável: o lead do membro é o do número do grupo (lib/leadChannel.ts).
+    portfolioChannel: { _id: group.channelConfigId, ownerMemberIds: config?.ownerMemberIds },
   });
 
   // Conversa 1:1 do lead neste canal (a do grupo é outra, `kind:"group"`) — é

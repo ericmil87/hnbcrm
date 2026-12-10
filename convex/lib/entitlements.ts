@@ -45,6 +45,15 @@ type OrgForEntitlements = Pick<Doc<"organizations">, "settings"> & { billing?: D
 const allModules = (value: boolean): Record<GatedModule, boolean> =>
   Object.fromEntries(GATED_MODULES.map((m) => [m, value])) as Record<GatedModule, boolean>;
 
+/**
+ * Fim efetivo do teste: `max(trialEndsAt, cardGraceUntil)`. `cardGraceUntil` é campo legado, sem
+ * escritor desde 08/12 (cobrança imediata): só documentos antigos o têm. O cron usa a MESMA regra.
+ */
+export function trialEndOf(billing: { trialEndsAt?: number; cardGraceUntil?: number } | null | undefined): number | undefined {
+  if (!billing || billing.trialEndsAt === undefined) return undefined;
+  return Math.max(billing.trialEndsAt, billing.cardGraceUntil ?? 0);
+}
+
 export function resolveEntitlements(org: OrgForEntitlements | null | undefined, now: number): Entitlements {
   const billing = org?.billing;
   // Fail-open deliberado: status diferente de legacy SEM plano nunca deveria existir (a porta
@@ -67,7 +76,8 @@ export function resolveEntitlements(org: OrgForEntitlements | null | undefined, 
 
   const status = billing.status;
   const trial = status === "trial";
-  const trialValid = trial && billing.trialEndsAt !== undefined && billing.trialEndsAt > now;
+  const trialEnd = trialEndOf(billing);
+  const trialValid = trial && trialEnd !== undefined && trialEnd > now;
   const blocked = status === "read_only" || status === "canceled" || (trial && !trialValid);
   // Teste mede pelo Profissional; `past_due` é igual a `active` (avisar, não travar).
   const planKey: PlanKey = trial ? TRIAL.plan : billing.plan;

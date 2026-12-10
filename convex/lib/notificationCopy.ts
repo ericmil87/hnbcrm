@@ -73,10 +73,19 @@ export type CopyInput =
   | { type: "plan_usage_warning"; meter: "ai" | "campaign"; pct: number; month: string }
   | { type: "plan_usage_reached"; meter: "ai" | "campaign"; overageEnabled: boolean }
   | { type: "plan_overage_cap_reached"; capBrl: string }
-  | { type: "trial_ending"; daysLeft: number; endsAt: string }
+  | { type: "trial_ending"; daysLeft: number; endsAt: string; /** Cartão vinculado ainda em teste: a cobrança de hoje não concluiu (recusada ou processando). */ cardPending?: boolean }
   | { type: "plan_read_only"; reason?: "trial_ended" | "manual"; endsAt?: string }
-  | { type: "plan_payment_overdue"; dueDate?: string }
-  | { type: "plan_payment_received"; planLabel?: string; amountBrl?: string }
+  | {
+      type: "plan_payment_overdue";
+      dueDate?: string;
+      /** Cartão recorrente recusado pelo banco (D5). */
+      cardRefused?: boolean;
+      amountBrl?: string;
+      /** Org em teste: até quando a conta funciona (fim efetivo do teste, "DD/MM/AAAA"). */
+      worksUntil?: string;
+    }
+  | { type: "plan_payment_received"; planLabel?: string; amountBrl?: string; /** Troca para cartão concluída (PR 3). */ cardSwitch?: boolean }
+  | { type: "plan_charge_upcoming"; planLabel?: string; amountBrl?: string; dueDate?: string; paymentMethod?: "card" | "invoice" }
   | { type: "plan_changed"; planLabel: string }
   | { type: "plan_change_scheduled"; planLabel: string; effectiveAt: string }
   | { type: "plan_cancel_scheduled"; endsAt: string }
@@ -465,6 +474,12 @@ export function notificationCopy(input: CopyInput, opts: CopyOptions = {}): Noti
         body: `O teto de ${input.capBrl} em excedente do mês acabou: contatos novos recebem rascunho para a equipe enviar.`,
       };
     case "trial_ending":
+      if (input.cardPending) {
+        return {
+          title: input.daysLeft <= 1 ? "Seu teste termina amanhã" : `Seu teste termina em ${input.daysLeft} dias`,
+          body: `A cobrança no cartão ainda não foi concluída. Seu teste termina em ${input.endsAt}; confira o cartão em Configurações › Uso e fatura.`,
+        };
+      }
       return {
         title: input.daysLeft <= 1 ? "Seu teste termina amanhã" : `Seu teste termina em ${input.daysLeft} dias`,
         body: `O teste grátis acaba em ${input.endsAt}. Depois disso a conta fica em modo só leitura até você contratar um plano.`,
@@ -481,15 +496,45 @@ export function notificationCopy(input: CopyInput, opts: CopyOptions = {}): Noti
         body: "A IA e os envios estão pausados. Você continua vendo seus dados e pode exportá-los. Contrate um plano para voltar.",
       };
     case "plan_payment_overdue":
+      if (input.cardRefused) {
+        const charge = `A cobrança${input.amountBrl ? ` de ${input.amountBrl}` : ""} foi recusada pelo banco.`;
+        if (input.worksUntil) {
+          return {
+            title: "Não conseguimos cobrar o seu cartão",
+            body: `${charge} Sua conta funciona até ${input.worksUntil} e depois fica em modo só leitura. Para cadastrar outro cartão, assine de novo em Configurações › Uso e fatura.`,
+          };
+        }
+        return {
+          title: "Não conseguimos cobrar o seu cartão",
+          body: `${charge} Sua conta continua funcionando. Para trocar o cartão, vá em Configurações › Uso e fatura.`,
+        };
+      }
       return {
         title: "Pagamento em atraso",
         body: `${input.dueDate ? `A fatura com vencimento em ${input.dueDate} não foi paga. ` : "Há uma fatura vencida. "}A conta segue funcionando por alguns dias; regularize pelo link da fatura em Configurações › Uso e fatura.`,
       };
     case "plan_payment_received":
+      if (input.cardSwitch) {
+        return {
+          title: "Cartão cadastrado: cobrança automática ativa",
+          body: `Recebemos ${input.amountBrl ?? "o pagamento"} no cartão novo${input.planLabel ? ` do plano ${input.planLabel}` : ""}. A forma de pagamento anterior foi encerrada; as próximas cobranças saem sozinhas no cartão.`,
+        };
+      }
       return {
         title: "Pagamento confirmado",
         body: `Recebemos ${input.amountBrl ?? "o pagamento"}${input.planLabel ? ` do plano ${input.planLabel}` : ""}. O recibo e a nota fiscal ficam na fatura, em Configurações › Uso e fatura.`,
       };
+    case "plan_charge_upcoming": {
+      const when = input.dueDate ? `em ${input.dueDate}` : "em breve";
+      const what = input.amountBrl ?? "a próxima cobrança";
+      return {
+        title: "Cobrança a caminho",
+        body:
+          input.paymentMethod === "card"
+            ? `Sua assinatura renova ${when}: ${what}, no cartão cadastrado.`
+            : `Sua assinatura renova ${when}: ${what}${input.planLabel ? ` (plano ${input.planLabel})` : ""}. A fatura fica em Configurações › Uso e fatura.`,
+      };
+    }
     case "plan_changed":
       return { title: "Plano alterado", body: `Sua conta agora está no plano ${input.planLabel}.` };
     case "plan_change_scheduled":
@@ -699,6 +744,7 @@ export const COPY_TYPES = [
   "plan_read_only",
   "plan_payment_overdue",
   "plan_payment_received",
+  "plan_charge_upcoming",
   "plan_changed",
   "plan_change_scheduled",
   "plan_cancel_scheduled",

@@ -96,9 +96,12 @@ export function AuditLogs() {
   }, [datePreset, startDate, endDate]);
 
   // Queries
-  const filters = useQuery(api.auditLogs.getAuditLogFilters, {
-    organizationId,
-  });
+  // Sem a permissão a tela mostra o aviso mais abaixo: não assina nada.
+  const canViewAudit = can("auditLogs", "view");
+  const filters = useQuery(
+    api.auditLogs.getAuditLogFilters,
+    canViewAudit ? { organizationId } : "skip"
+  );
   const resolvedActor = resolveAuditActor(
     urlState.actor,
     filters?.actors.map((a) => a.id)
@@ -132,7 +135,7 @@ export function AuditLogs() {
   };
   const auditLogs = useQuery(
     api.auditLogs.getAuditLogs,
-    resolvedActor.pending ? "skip" : auditArgs
+    !canViewAudit || resolvedActor.pending ? "skip" : auditArgs
   );
 
 

@@ -40,6 +40,9 @@ export const asaasWebhook = httpAction(async (ctx, request) => {
   if (!eventId || !event) return new Response(null, { status: 200 });
   const payment = obj(root?.payment);
   const subscription = obj(root?.subscription);
+  // Cartão recorrente: `checkout.id` (CHECKOUT_*) ou `checkoutSession` (pagamento/assinatura). Só chave
+  // de busca do checkout pendente: o vínculo relê a assinatura na API.
+  const checkoutId = str(obj(root?.checkout)?.id) ?? str(payment?.checkoutSession) ?? str(subscription?.checkoutSession);
   try {
     await ctx.runMutation(internal.billingAsaas.internalIngestEvent, {
       eventId,
@@ -49,6 +52,7 @@ export const asaasWebhook = httpAction(async (ctx, request) => {
       ...(str(payment?.subscription) || str(subscription?.id)
         ? { subscriptionId: str(payment?.subscription) ?? str(subscription?.id) }
         : {}),
+      ...(checkoutId ? { checkoutId } : {}),
     });
   } catch {
     return new Response("Error", { status: 500 });

@@ -26,6 +26,8 @@ import { appUrl } from "./lib/appUrl";
 import { monthKeyUtc } from "./lib/aiSpend";
 import { modulesOf } from "./lib/orgModules";
 import { isLinkMemberAlive } from "./lib/telegramLinks";
+import { canSeeConversationDoc, canSeeConversationId, loadMemberScope } from "./lib/memberScopeDb";
+import { notificationVisibility } from "./lib/notify";
 import { FOCUS_TTL_MS } from "./lib/telegramRelay";
 import { buildConversationContextBlock, loadFocusContextInput } from "./lib/telegramContext";
 import { handleTelegramPromptAnswer, type ActionResult } from "./lib/telegramActions";
@@ -166,7 +168,15 @@ export const internalGetCopilotRun = internalQuery({
     let focusConversationId: Id<"conversations"> | undefined;
     if (focus && focus.setAt > args.now - FOCUS_TTL_MS) {
       const conversation = await ctx.db.get(focus.conversationId);
-      if (conversation && conversation.organizationId === org._id) focusConversationId = conversation._id;
+      // Carteira por responsável: foco de uma conversa que saiu da carteira (número trocou de
+      // responsável depois do foco) é ignorado — nem contexto nem ferramentas sobre ela.
+      if (
+        conversation &&
+        conversation.organizationId === org._id &&
+        (await canSeeConversationDoc(ctx, await loadMemberScope(ctx, member, org), conversation))
+      ) {
+        focusConversationId = conversation._id;
+      }
     }
     const prompt = chat?.pendingPrompt;
     return {
@@ -264,10 +274,21 @@ export const internalBuildFocusContext = internalQuery({
     organizationId: v.id("organizations"),
     conversationId: v.id("conversations"),
     now: v.optional(v.number()),
+    /** Quem conversa com o Copiloto: com a Carteira por responsável, conversa fora da carteira = sem bloco. */
+    memberId: v.optional(v.id("teamMembers")),
   },
   returns: v.union(v.null(), v.string()),
   handler: async (ctx, args) => {
-    const input = await loadFocusContextInput(ctx.db, args);
+    if (args.memberId) {
+      const member = await ctx.db.get(args.memberId);
+      if (!member || member.organizationId !== args.organizationId) return null;
+      if (!(await canSeeConversationId(ctx, await loadMemberScope(ctx, member), args.conversationId))) return null;
+    }
+    const input = await loadFocusContextInput(ctx.db, {
+      organizationId: args.organizationId,
+      conversationId: args.conversationId,
+      ...(args.now !== undefined ? { now: args.now } : {}),
+    });
     return input ? buildConversationContextBlock(input) : null;
   },
 });
@@ -548,6 +569,7 @@ export async function runTelegramTurn(
         organizationId: target.organizationId,
         conversationId: target.focusConversationId,
         now,
+        memberId: target.memberId,
       })) ?? undefined)
     : undefined;
   const systemPrompt =
@@ -810,6 +832,10 @@ export const internalAssistantDecision = internalQuery({
     // PR1: conversa de contato fora do comercial nunca chega ao LLM do assistente.
     const conversation = await ctx.db.get(n.conversationId);
     if (!conversation || isOffBusiness(conversation.contactRelation)) return card;
+    // Carteira por responsável: aviso cujo assunto saiu da carteira não vira turno (o cartão também é recusado).
+    const scope = await loadMemberScope(ctx, member, org);
+    if (!scope.all && !(await notificationVisibility(ctx, scope, member)(n))) return card;
+    if (!(await canSeeConversationDoc(ctx, scope, conversation))) return card;
     const mode = effectiveAssistantMode(link, org);
     // D22 amended (incident 03/11 in PROD): the automatic turn ONLY for a customer message in the
     // conversation in focus (D17). Handoffs and stuck follow-ups behave as in suggest mode, in
@@ -855,6 +881,10 @@ export const internalAssistantEvent = internalQuery({
     const conversation = await ctx.db.get(n.conversationId);
     const org = await ctx.db.get(n.organizationId);
     if (!conversation || !org || conversation.organizationId !== org._id) return null;
+    // Carteira por responsável: a conversa do evento vira foco do turno — só se estiver na carteira.
+    const linkMember = await ctx.db.get(link.teamMemberId);
+    if (!linkMember || linkMember.organizationId !== org._id) return null;
+    if (!(await canSeeConversationDoc(ctx, await loadMemberScope(ctx, linkMember, org), conversation))) return null;
     const lead = conversation.leadId ? await ctx.db.get(conversation.leadId) : null;
     const title = lead?.title ?? "Contato";
     const discreet = org.settings.telegram?.discreet === true;

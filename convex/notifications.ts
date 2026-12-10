@@ -7,6 +7,8 @@ import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { requireAuth, isMembershipRevoked } from "./lib/auth";
 import { groupOfType, typesOfGroup } from "./lib/notificationGroups";
+import { loadMemberScope } from "./lib/memberScopeDb";
+import { notificationVisibility } from "./lib/notify";
 import type { NotificationGroup } from "./lib/notificationGroups";
 
 const groupValidator = v.union(
@@ -50,7 +52,16 @@ export const list = query({
       .order("desc")
       .paginate(args.paginationOpts);
     const groupTypes = args.group ? new Set(typesOfGroup(args.group)) : null;
-    const rows = groupTypes ? result.page.filter((n) => groupTypes.has(n.type)) : result.page;
+    let rows = groupTypes ? result.page.filter((n) => groupTypes.has(n.type)) : result.page;
+    // Carteira por responsável: aviso gravado antes do módulo ligar (ou antes de o número trocar de
+    // responsável) cujo assunto saiu da carteira some da página do restrito. Filtro sobre a PÁGINA
+    // (sem segunda paginação): a página pode vir mais curta, como já acontece com `group`.
+    const scope = await loadMemberScope(ctx, member);
+    if (!scope.all) {
+      const visible = notificationVisibility(ctx, scope, member);
+      const verdicts = await Promise.all(rows.map((n) => visible(n)));
+      rows = rows.filter((_, i) => verdicts[i]);
+    }
     return { ...result, page: await enrichForInbox(ctx, member, rows) };
   },
 });
@@ -90,12 +101,35 @@ export const unreadCount = query({
         q.eq("memberId", member._id).eq("readAt", undefined)
       )
       .take(UNREAD_COUNT_CAP);
-    return unread.length;
+    return (await visibleUnread(ctx, member, unread)).length;
   },
 });
 
-async function summaryFor(ctx: QueryCtx, memberId: Id<"teamMembers">, cap: number = UNREAD_COUNT_CAP) {
-  const [unread, seen] = await Promise.all([
+/**
+ * Carteira por responsável: dos não lidos JÁ lidos (teto do badge), só os que o restrito consegue
+ * abrir. Quem vê tudo: a mesma lista, sem leitura. Limitado pelo teto de quem chama.
+ */
+async function visibleUnread(
+  ctx: QueryCtx,
+  member: Doc<"teamMembers">,
+  rows: Doc<"notifications">[],
+  org?: Doc<"organizations"> | null
+): Promise<Doc<"notifications">[]> {
+  const scope = await loadMemberScope(ctx, member, org);
+  if (scope.all) return rows;
+  const visible = notificationVisibility(ctx, scope, member);
+  const verdicts = await Promise.all(rows.map((n) => visible(n)));
+  return rows.filter((_, i) => verdicts[i]);
+}
+
+async function summaryFor(
+  ctx: QueryCtx,
+  member: Doc<"teamMembers">,
+  cap: number = UNREAD_COUNT_CAP,
+  org?: Doc<"organizations"> | null
+) {
+  const memberId = member._id;
+  const [rawUnread, seen] = await Promise.all([
     ctx.db
       .query("notifications")
       .withIndex("by_member_and_read_and_created", (q) => q.eq("memberId", memberId).eq("readAt", undefined))
@@ -103,6 +137,7 @@ async function summaryFor(ctx: QueryCtx, memberId: Id<"teamMembers">, cap: numbe
       .take(cap),
     ctx.db.query("notificationSeen").withIndex("by_member", (q) => q.eq("memberId", memberId)).first(),
   ]);
+  const unread = await visibleUnread(ctx, member, rawUnread, org);
   const seenAt = seen?.seenAt ?? null;
   const unseen = seenAt === null ? unread.length : unread.filter((n) => n.createdAt > seenAt).length;
   return { unread: unread.length, unseen, seenAt };
@@ -118,7 +153,7 @@ export const unreadSummary = query({
   returns: v.object({ unread: v.number(), unseen: v.number(), seenAt: v.union(v.number(), v.null()) }),
   handler: async (ctx, args) => {
     const member = await requireAuth(ctx, args.organizationId);
-    return await summaryFor(ctx, member._id);
+    return await summaryFor(ctx, member);
   },
 });
 
@@ -152,7 +187,7 @@ export const unreadCountsByUser = query({
       seen.add(m.organizationId);
       const org = await ctx.db.get(m.organizationId);
       if (!org) continue;
-      const sum = await summaryFor(ctx, m._id, ORG_COUNT_CAP);
+      const sum = await summaryFor(ctx, m, ORG_COUNT_CAP, org);
       out.push({ organizationId: org._id, organizationName: org.name, unread: sum.unread, unseen: sum.unseen });
     }
     return out;

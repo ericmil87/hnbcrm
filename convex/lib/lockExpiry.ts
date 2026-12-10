@@ -37,7 +37,8 @@ export function repriceAfterLockExpiry(
   if (!sub || sub.billingProvider !== "asaas" || !sub.providerSubscriptionId) return null;
   // Troca de plano agendada, upgrade pendente ou cancelamento agendado: o valor do Asaas já foi
   // decidido pelo ciclo de vida (repreçar sobrescreveria o do plano novo ou ressuscitaria cobrança).
-  if (sub.scheduledChange || sub.pendingUpgrade || sub.cancelAt !== undefined) return null;
+  // Ajuste do upgrade justo em andamento: o PUT do valor novo vem com o pagamento (idem).
+  if (sub.scheduledChange || sub.pendingUpgrade || sub.pendingAdjustment || sub.cancelAt !== undefined) return null;
   if (sub.billingCycle !== "monthly" && sub.billingCycle !== "yearly") return null;
   if (sub.priceLockedUntil === lock.until) return null; // já tratada
   const priced = priceCheckout({
