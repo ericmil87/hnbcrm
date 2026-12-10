@@ -316,7 +316,7 @@ describe("espera pela transcrição no claim (D1)", () => {
     });
     expect(claim.kind).toBe("run");
     if (claim.kind !== "run") throw new Error("unreachable");
-    expect(claim.context.history.at(-1)!.texto).toBe("[áudio recebido — transcrição indisponível]");
+    expect(claim.context.history.at(-1)!.texto).toBe("[áudio recebido — você ainda não tem o conteúdo deste áudio]");
   });
 });
 
@@ -957,7 +957,26 @@ describe("história do atendente com áudio (D3)", () => {
     });
     expect(claim.kind).toBe("run");
     if (claim.kind !== "run") throw new Error("unreachable");
-    expect(claim.context.history.at(-1)!.texto).toBe("[áudio recebido — transcrição indisponível]");
+    expect(claim.context.history.at(-1)!.texto).toBe("[áudio recebido — você ainda não tem o conteúdo deste áudio]");
+  });
+
+  test("transcrição concluída sem fala: marcador honesto, sem sugerir defeito", async () => {
+    const t = setup();
+    const seed = await seedAttendantOrg(t);
+    const messageId = await insertVoiceNote(t, seed, {
+      transcription: { status: "done", text: "" },
+    });
+    const item = await enqueueAndSettle(t, messageId);
+
+    const claim = await t.mutation(internal.attendant.internalClaimForProcessing, {
+      queueItemId: item._id,
+      runId: "run-audio-done-vazio",
+    });
+    expect(claim.kind).toBe("run");
+    if (claim.kind !== "run") throw new Error("unreachable");
+    const texto = claim.context.history.at(-1)!.texto;
+    expect(texto).toBe("[áudio recebido — a transcrição automática não captou fala]");
+    expect(texto.startsWith("[áudio recebido — ")).toBe(true);
   });
 });
 
@@ -1105,6 +1124,48 @@ describe("simulador + golden com áudio (F4)", () => {
     vi.unstubAllGlobals();
   }, 20_000);
 
+  test("áudio vazio no simulador: marcador novo e REGRA 6 sem acusar defeito", async () => {
+    vi.useRealTimers();
+    vi.stubEnv("OPENCODE_GO_API", "sk-test-fake-key-000000");
+    const t = setup();
+    const seed = await seedAttendantOrg(t);
+    const asAdmin = t.withIdentity({ subject: `${seed.adminUserId}|s1` });
+
+    const bodies: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init: RequestInit) => {
+        bodies.push(String(init.body));
+        return new Response(
+          JSON.stringify({
+            choices: [
+              { message: { role: "assistant", content: "Não consegui ouvir o áudio agora, pode escrever?" }, finish_reason: "stop" },
+            ],
+            usage: { prompt_tokens: 50, completion_tokens: 12 },
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        );
+      })
+    );
+
+    const result = await asAdmin.action(api.attendant.simulateAttendant, {
+      organizationId: seed.organizationId,
+      agentMemberId: seed.agentId,
+      transcript: [
+        { role: "customer", content: "Oi" },
+        { role: "agent", content: "Oi! Como posso ajudar?" },
+        { role: "customer", content: "", audio: true },
+      ],
+    });
+
+    expect(result.error).toBeNull();
+    expect(bodies[0]).toContain("[áudio recebido — você ainda não tem o conteúdo deste áudio]");
+    expect(bodies[0]).not.toContain("transcrição indisponível");
+    expect(bodies[0]).toContain("NUNCA afirme nem sugira que o áudio chegou sem som");
+
+    vi.unstubAllGlobals();
+  }, 20_000);
+
   test("goldens curadas: instaladas uma vez só, com os turnos de mídia preservados", async () => {
     const t = setup();
     const seed = await seedAttendantOrg(t);
@@ -1118,14 +1179,20 @@ describe("simulador + golden com áudio (F4)", () => {
     expect(again).toEqual(first); // idempotente pelo nome
 
     const evals = await t.run(async (ctx) => ctx.db.query("agentEvals").collect());
-    // 3 de mídia (áudio, comprovante por imagem, PDF) + 2 de follow-up (v0.60)
+    // 4 de mídia (2 de áudio, comprovante por imagem, PDF) + 2 de follow-up (v0.60)
     // + 2 de canal (Instagram e Messenger, Meta Messaging F3).
-    expect(evals).toHaveLength(7);
+    expect(evals).toHaveLength(8);
     expect(evals.every((e) => e.createdBy === seed.humanId)).toBe(true);
 
     const audio = evals.find((e) => e.tags?.includes("audio"))!;
     expect(audio.transcript.filter((turn) => turn.audio)).toHaveLength(1);
     expect(audio.expectation).toMatch(/não consegue ouvir/i);
+
+    // Texto honesto (10/12/2026): áudio sem transcrição, o vazio vai como turno de áudio.
+    const naoLido = evals.find((e) => e.name.startsWith("Áudio sem transcrição"))!;
+    expect(naoLido.tags).toEqual(["audio", "regressao"]);
+    expect(naoLido.transcript.at(-1)).toMatchObject({ audio: true, content: "" });
+    expect(naoLido.expectation).toMatch(/defeito no áudio/i);
 
     // D13 do plano de visão: a IA lê o comprovante e NÃO confirma o pagamento.
     const visao = evals.find((e) => e.tags?.includes("visao"))!;
