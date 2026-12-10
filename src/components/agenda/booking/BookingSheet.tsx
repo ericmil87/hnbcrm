@@ -40,6 +40,9 @@ import {
   type ServiceLike,
 } from "@/lib/bookingFlow";
 import { useRoundedNow } from "./useRoundedNow";
+import { CustomerNoticeLine } from "@/components/agenda/detail/CustomerNoticeLine";
+import { useNoticePlan, useUndoNoticeGate } from "@/components/agenda/detail/useCustomerNotice";
+import { noticeBlocksConfirm, notifyArgs } from "@/lib/customerNoticeUi";
 import { BookingGateNotice } from "./BookingGateNotice";
 import { BookingFlowView,type FailureView, type ManualPreviewResult, type SlotsState } from "./BookingFlowView";
 
@@ -76,6 +79,8 @@ export interface BookingSheetProps {
   /** Abrir um agendamento (o "Ver horário" do aviso de duplicado). Ausente = sem o atalho. */
   onOpenAppointment?: (appointmentId: Id<"schedAppointments">) => void;
   onDone?: (info: BookingDoneInfo) => void;
+  /** "Abrir conversa" do aviso de "Desfazer" depois de remarcar (o cliente já foi avisado). Ausente = sem o atalho. */
+  onOpenConversation?: (conversationId: Id<"conversations">) => void;
 }
 
 /**
@@ -206,13 +211,16 @@ function useSlotSearch(input: {
   return { slots, reload };
 }
 
-function BookingFlow({ organizationId, onClose, who, reschedule, initialService, initialDate, initialTimeMin, initialPinned, onOpenAppointment, onDone, tz, services, resources, preferredServiceId, closures, busy, setBusy }: FlowProps) {
+function BookingFlow({ organizationId, onClose, onOpenConversation, who, reschedule, initialService, initialDate, initialTimeMin, initialPinned, onOpenAppointment, onDone, tz, services, resources, preferredServiceId, closures, busy, setBusy }: FlowProps) {
   const bookAppointment = useMutation(api.schedulingMutations.bookAppointment);
   const rescheduleAppointment = useMutation(api.schedulingMutations.rescheduleAppointment);
   const undoBooking = useMutation(api.schedulingMutations.undoBooking);
   const previewBooking = useMutation(api.schedulingMutations.previewBooking);
   const now = useRoundedNow("minute");
   const today = zonedToday(now, tz);
+  // Item 8: remarcar avisa o cliente (marcar horário novo, não). A linha e a caixa ficam na revisão; o confirmar espera o plano.
+  const [skipNotice, setSkipNotice] = useState(false);
+  const undoGate = useUndoNoticeGate(organizationId, onOpenConversation ? (id) => onOpenConversation(id as Id<"conversations">) : undefined, "toast");
 
   const [state, dispatch] = useReducer(
     bookingReducer,
@@ -231,6 +239,7 @@ function BookingFlow({ organizationId, onClose, who, reschedule, initialService,
       });
     }
   );
+  const noticePlan = useNoticePlan(organizationId, reschedule?.appointmentId ?? null, "reschedule", state.step === "review");
   const service = services.find((s) => s._id === state.serviceId);
   const durationMin = chosenDurationMin(service, state.variantKey);
   const clientName = clientLabel(who.name, who.phone ? formatPhone(who.phone) : undefined);
@@ -245,6 +254,14 @@ function BookingFlow({ organizationId, onClose, who, reschedule, initialService,
 
   /** Toast "Desfazer": tudo ou nada; recusa mostra o motivo e abre o painel do horário. */
   const runUndo = async (ids: readonly string[]) => {
+    // Remarcar avisou o cliente: se o aviso já saiu (ou ainda sai), diz antes de desfazer. Marcar novo nunca avisou.
+    if (reschedule) {
+      const first = ids[0] as Id<"schedAppointments">;
+      return undoGate.request({ appointmentId: first, events: ["rescheduled"], perform: () => runUndoNow(ids) });
+    }
+    return runUndoNow(ids);
+  };
+  const runUndoNow = async (ids: readonly string[]) => {
     const out = await undoFreshBooking(undoBooking, { organizationId, appointmentIds: ids });
     if (out.kind === "ok") toast.success(t.toast.undone);
     else if (out.kind === "refused") {
@@ -260,7 +277,7 @@ function BookingFlow({ organizationId, onClose, who, reschedule, initialService,
     setBusy(true);
     try {
       const out = await submitBooking(
-        { book: bookAppointment, reschedule: rescheduleAppointment },
+        { book: bookAppointment, reschedule: (args) => rescheduleAppointment({ ...args, ...notifyArgs(noticePlan, skipNotice) }) },
         { organizationId, state, who, rescheduleAppointmentId: reschedule?.appointmentId, force, tz, now: Date.now(), durationMin }
       );
       switch (out.kind) {
@@ -347,6 +364,8 @@ function BookingFlow({ organizationId, onClose, who, reschedule, initialService,
       initialTimeMin={initialDate ? initialTimeMin : undefined}
       reschedule={reschedule ? { fromStartTime: reschedule.startTime } : null}
       busy={busy}
+      notice={reschedule ? <CustomerNoticeLine notice={noticePlan} skip={skipNotice} onSkipChange={setSkipNotice} /> : undefined}
+      submitDisabled={Boolean(reschedule) && noticeBlocksConfirm(noticePlan)}
       failure={failure}
       onRetry={reload}
       onSubmit={() => void submit()}

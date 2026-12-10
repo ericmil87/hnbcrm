@@ -10,6 +10,8 @@ import { VIEWS_COPY } from "@/lib/agendaViewsCopy";
 import { RuleWarningsDialog } from "@/components/agenda/booking/RuleWarningsDialog";
 import { parseSchedRulesError, type ViolationView } from "@/lib/bookingFlow";
 import { SUGGESTION_COPY } from "@/lib/agendaHumanConfirm";
+import { useNoticeGate, useUndoNoticeGate } from "@/components/agenda/detail/useCustomerNotice";
+import { undoNoticeEvents, type NoticeEvent } from "@/lib/customerNoticeUi";
 import { PendingQueueView, type PendingAppointment, type PendingData } from "./PendingQueueView";
 
 const t = VIEWS_COPY.pendingQueue;
@@ -39,6 +41,9 @@ export function PendingQueuePanel({ organizationId, open, onClose, data, tz, now
   const undo = useMutation(api.schedulingMutations.undoAppointmentStatus);
   const answer = useMutation(api.schedulingInterpret.answerSuggestion);
   const [busyId, setBusyId] = useState<string | null>(null);
+  // Item 8: aprovar/recusar seguem de 1 toque; só pedem confirmação quando o cliente SERIA avisado.
+  const noticeGate = useNoticeGate(organizationId);
+  const undoGate = useUndoNoticeGate(organizationId, onOpenConversation);
   /** Sugestão que bateu numa regra: o diálogo de avisos existente deixa "marcar mesmo assim" (`force`). */
   const [ruleFailure, setRuleFailure] = useState<{ id: string; violations: ViolationView[] } | null>(null);
 
@@ -58,7 +63,7 @@ export function PendingQueuePanel({ organizationId, open, onClose, data, tz, now
     }
   };
 
-  const doUndo = async (appointmentId: string) => {
+  const runUndo = async (appointmentId: string) => {
     try {
       await undo({ organizationId, appointmentId: appointmentId as Id<"schedAppointments"> });
       toast.success(t.toast.undone);
@@ -66,13 +71,20 @@ export function PendingQueuePanel({ organizationId, open, onClose, data, tz, now
       toast.error(mutationErrorMessage(e, t.toast.failed));
     }
   };
+  /** "Desfazer" do toast: se o aviso ao cliente daquele ato já saiu (ou ainda vai sair), diz antes de desfazer. */
+  const doUndo = (appointmentId: string, events: readonly NoticeEvent[] = []) =>
+    undoGate.request({
+      appointmentId: appointmentId as Id<"schedAppointments">,
+      events,
+      perform: () => runUndo(appointmentId),
+    });
 
-  const run = async (appointmentId: string, action: () => Promise<unknown>, message: string, withUndo: boolean) => {
+  const run = async (appointmentId: string, action: () => Promise<unknown>, message: string, withUndo: boolean, undoEvents: readonly NoticeEvent[] = []) => {
     if (busyId) return;
     setBusyId(appointmentId);
     try {
       await action();
-      toast.success(message, withUndo ? { action: { label: t.undo, onClick: () => void doUndo(appointmentId) } } : undefined);
+      toast.success(message, withUndo ? { action: { label: t.undo, onClick: () => void doUndo(appointmentId, undoEvents) } } : undefined);
     } catch (e) {
       toast.error(mutationErrorMessage(e, t.toast.failed));
     } finally {
@@ -88,15 +100,32 @@ export function PendingQueuePanel({ organizationId, open, onClose, data, tz, now
         tz={tz}
         now={now}
         canEdit={canEdit}
-        busyId={busyId}
+        busyId={busyId ?? noticeGate.checkingId}
         onOpen={onOpenAppointment}
         onRebook={onRebook}
         onResolve={onResolveConflict}
         onOpenConversation={onOpenConversation}
         onAcceptSuggestion={(sid) => void answerSuggestion(sid, true)}
         onDismissSuggestion={(sid) => void answerSuggestion(sid, false)}
-        onApprove={(a) => void run(a, () => setStatus({ organizationId, appointmentId: id(a), to: "scheduled" }), t.toast.approved, false)}
-        onDecline={(a) => void run(a, () => cancel({ organizationId, appointmentId: id(a) }), t.toast.declined, true)}
+        onApprove={(a) =>
+          void noticeGate.request({
+            appointmentId: id(a),
+            action: "approve",
+            title: t.approveTitle,
+            confirmLabel: t.approve,
+            perform: (extra) => run(a, () => setStatus({ organizationId, appointmentId: id(a), to: "scheduled", ...extra }), t.toast.approved, false),
+          })
+        }
+        onDecline={(a) =>
+          void noticeGate.request({
+            appointmentId: id(a),
+            action: "decline",
+            title: t.declineTitle,
+            confirmLabel: t.declineProposal,
+            danger: true,
+            perform: (extra) => run(a, () => cancel({ organizationId, appointmentId: id(a), ...extra }), t.toast.declined, true, undoNoticeEvents("cancelled")),
+          })
+        }
         onOutcome={(a, outcome) =>
           void run(
             a,
@@ -106,6 +135,8 @@ export function PendingQueuePanel({ organizationId, open, onClose, data, tz, now
           )
         }
       />
+      {noticeGate.dialog}
+      {undoGate.dialog}
       <RuleWarningsDialog
         open={ruleFailure !== null}
         violations={ruleFailure?.violations ?? []}
