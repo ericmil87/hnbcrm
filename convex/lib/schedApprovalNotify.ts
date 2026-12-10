@@ -139,13 +139,14 @@ export async function notifyAiBooked(
   const editors = await agendaEditors(ctx, a.organizationId);
   const recipients = [...pros, ...editors.filter((m) => !pros.some((p) => p._id === m._id))].slice(0, MAX_RECIPIENTS);
   const copy = notificationCopy({ type: "appointment_ai_booked", label: partyLabel(a, args.tz, args.partySize) });
+  const org = await ctx.db.get(a.organizationId);
   let sent = 0;
   for (const m of recipients) {
-    // Quem entra SÓ como profissional (restrito pela carteira) e não vê a conversa: sem o id dela, o corte do sino
+    // Todo destinatário restrito pela carteira (profissional ou editor) que não vê a conversa: sem o id dela, o corte do sino
     // (`notificationVisibility`) testaria a conversa e descartaria o aviso de um horário que é dele. Fica o `appointmentId`.
     let withConversation = !!a.conversationId;
-    if (withConversation && !editors.some((e) => e._id === m._id)) {
-      const scope = await loadMemberScope(ctx, m);
+    if (withConversation) {
+      const scope = await loadMemberScope(ctx, m, org);
       withConversation = await canSeeConversationId(ctx, scope, a.conversationId as Id<"conversations">);
     }
     const id = await createNotification(ctx, {

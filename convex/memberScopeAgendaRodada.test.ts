@@ -15,6 +15,7 @@ import { api, internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import schema from "./schema";
 import { DEFAULT_PERMISSIONS } from "./lib/permissions";
+import { undoBookingCore } from "./lib/schedBookingOps";
 import { notifyProposalsExpired } from "./lib/schedApprovalNotify";
 import { notificationTargetPath } from "./lib/notificationTargets";
 import { OTHER_PORTFOLIO_CLIENT } from "./lib/schedExceptionOps";
@@ -63,6 +64,7 @@ async function seed() {
     const E = await member("Editora", "agent", "edit");
     const P = await member("Dra. Ana", "agent", "view_own");
     const X = await member("Dono do outro número", "agent", "edit");
+    const PE = await member("Dr. Edu", "agent", "edit"); // profissional que TAMBÉM edita a agenda, restrito pela carteira
     const aiMemberId = await ctx.db.insert("teamMembers", { organizationId, name: "IA", role: "ai", type: "ai", status: "active", createdAt: now, updatedAt: now });
     const channel = (displayName: string, owner: Id<"teamMembers">) =>
       ctx.db.insert("channelConfigs", { organizationId, channel: "whatsapp", provider: "bridge", displayName, status: "active", ownerMemberIds: [owner], createdAt: now, updatedAt: now });
@@ -85,12 +87,13 @@ async function seed() {
       ctx.db.insert("schedResources", { organizationId, kind: "person", name, capacity: 1, weekly: WEEKDAYS, tags: [], sortOrder, active: true, ...(teamMemberId ? { teamMemberId } : {}), createdAt: now, updatedAt: now });
     const rP = await res("Dra. Ana", P.memberId, 0);
     const rOther = await res("Dr. Beto", undefined, 1);
+    const rPE = await res("Dr. Edu", PE.memberId, 2);
     const serviceId = await ctx.db.insert("schedServices", {
       organizationId, name: "Corte", durationMin: 60, bufferBeforeMin: 0, bufferAfterMin: 0,
-      requirements: [{ role: "Profissional", kind: "person", resourceIds: [rP, rOther] }], sortOrder: 0, active: true, createdAt: now, updatedAt: now,
+      requirements: [{ role: "Profissional", kind: "person", resourceIds: [rP, rOther, rPE] }], sortOrder: 0, active: true, createdAt: now, updatedAt: now,
     });
     await ctx.db.insert("schedSettings", { organizationId, ai: { book: "auto", autoAck: { by: admin.memberId, at: now }, firstVisitNeedsApproval: false }, updatedAt: now });
-    return { organizationId, admin, E, P, X, aiMemberId, cE, cX, rP, rOther, serviceId };
+    return { organizationId, admin, E, P, PE, X, aiMemberId, cE, cX, rP, rOther, rPE, serviceId };
   });
 }
 type Seed = Awaited<ReturnType<typeof seed>>;
@@ -145,10 +148,27 @@ describe("appointment_ai_booked", () => {
     expect(forP[0].data).toMatchObject({ appointmentId: r.appointmentId });
     expect(notificationTargetPath("appointment_ai_booked", { data: forP[0].data as Record<string, unknown> })).toBe(`/app/calendario?appt=${r.appointmentId}`);
     expect((await bellOf(s.P, s.organizationId)).filter((n) => n.type === "appointment_ai_booked")).toHaveLength(1);
+    // Profissional que também edita a agenda e é restrito: recebe igual (sem o id da conversa que não vê).
+    const x2 = await t.run(async (ctx) => {
+      const lead = (await ctx.db.get(s.cX.leadId))!;
+      const now = Date.now();
+      const contactId = await ctx.db.insert("contacts", { organizationId: s.organizationId, firstName: "OutroDoX", tags: [], createdAt: now, updatedAt: now });
+      const leadId = await ctx.db.insert("leads", { ...(({ _id, _creationTime, ...rest }) => rest)(lead), contactId });
+      const conversationId = await ctx.db.insert("conversations", { organizationId: s.organizationId, leadId, channel: "whatsapp", channelConfigId: lead.channelConfigId, status: "active", messageCount: 0, createdAt: now, updatedAt: now });
+      return { contactId, leadId, conversationId };
+    });
+    const r2 = (await t.mutation(internal.schedulingMutations.internalBookAppointment, {
+      organizationId: s.organizationId, serviceId: s.serviceId, startTime: at(14), contactId: x2.contactId, leadId: x2.leadId, conversationId: x2.conversationId,
+      resourceIds: [s.rPE], origin: "ai", initialStatus: "scheduled", actor: { type: "ai", memberId: s.aiMemberId, conversationId: x2.conversationId },
+    } as never)) as { appointmentId?: Id<"schedAppointments"> };
+    const forPE = (await notesOf(s.PE, "appointment_ai_booked")).filter((n) => (n.data as { appointmentId?: string }).appointmentId === r2.appointmentId);
+    expect(forPE).toHaveLength(1);
+    expect(forPE[0].conversationId).toBeUndefined();
+    expect((await bellOf(s.PE, s.organizationId)).filter((n) => n.type === "appointment_ai_booked")).toHaveLength(1);
     // Editora restrita sem acesso à conversa do X: o aviso (com conversa) é descartado, como antes.
     expect(await notesOf(s.E, "appointment_ai_booked")).toHaveLength(0);
     // Admin: com o id da conversa.
-    const forAdmin = await notesOf(s.admin, "appointment_ai_booked");
+    const forAdmin = (await notesOf(s.admin, "appointment_ai_booked")).filter((n) => (n.data as { appointmentId?: string }).appointmentId === r.appointmentId);
     expect(forAdmin).toHaveLength(1);
     expect(forAdmin[0].conversationId).toBe(s.cX.conversationId);
   });
@@ -177,6 +197,52 @@ describe("appointment_changed_by_other", () => {
     expect(bell.filter((n) => (n.data as { change?: string }).change === "moved_out")).toHaveLength(1);
     expect(bell.filter((n) => (n.data as { change?: string }).change === "cancelled")).toHaveLength(1);
     expect(notificationTargetPath("appointment_changed_by_other", { data: gone[0].data as Record<string, unknown> })).toBe(`/app/calendario?data=${MON}`);
+  });
+});
+
+describe("appointment_changed_by_other: desfazer e cancelar", () => {
+  test("desfazer a marcação chega à P (undone, sem appointmentId); cancelar depois de a P sair do recurso não avisa nem quebra", async () => {
+    const s = await seed();
+    const actor = { type: "human" as const, memberId: s.admin.memberId };
+    const book = async (hour: number) =>
+      (await t.mutation(internal.schedulingMutations.internalBookAppointment, {
+        organizationId: s.organizationId, serviceId: s.serviceId, startTime: at(hour), contactId: s.cX.contactId, leadId: s.cX.leadId, resourceIds: [s.rP], origin: "staff", actor,
+      } as never)) as { appointmentId: Id<"schedAppointments"> };
+    const a = await book(10);
+    await t.run(async (ctx) => {
+      const admin = (await ctx.db.get(s.admin.memberId))!;
+      await undoBookingCore(ctx, { organizationId: s.organizationId, appointmentIds: [a.appointmentId], actor: { type: "human", member: admin, via: "app" } });
+    });
+    const undone = (await notesOf(s.P, "appointment_changed_by_other")).filter((n) => (n.data as { change?: string }).change === "undone");
+    expect(undone).toHaveLength(1);
+    expect((undone[0].data as Record<string, unknown>).appointmentId).toBeUndefined();
+    expect((await bellOf(s.P, s.organizationId)).filter((n) => (n.data as { change?: string }).change === "undone")).toHaveLength(1);
+    // A P já saiu do recurso (troca anterior): o cancelamento não tem a quem avisar por este tipo.
+    const b = await book(14);
+    await t.mutation(internal.schedulingMutations.internalReassignResources, { organizationId: s.organizationId, appointmentId: b.appointmentId, actor, resourceIds: [s.rOther] } as never);
+    const before = (await notesOf(s.P, "appointment_changed_by_other")).length;
+    await t.mutation(internal.schedulingMutations.internalCancelAppointment, { organizationId: s.organizationId, appointmentId: b.appointmentId, actor, byClass: "staff" } as never);
+    expect((await notesOf(s.P, "appointment_changed_by_other")).length).toBe(before);
+  });
+});
+
+describe("redação por permissão (app = REST)", () => {
+  test("restrito com agenda edit vê preço e motivo/autor do fechamento; view_own restrito não", async () => {
+    const s = await seed();
+    await t.run(async (ctx) => {
+      await ctx.db.insert("schedExceptions", { organizationId: s.organizationId, localDate: MON, mode: "closed", reason: "Reforma", source: "manual", createdBy: s.admin.memberId, createdAt: Date.now() });
+      await ctx.db.patch(s.serviceId, { priceCents: 5000 });
+    });
+    const catalog = (m: M) => t.query(internal.schedulingRest.internalCatalog, { organizationId: s.organizationId, teamMemberId: m.memberId });
+    expect((await catalog(s.E)).services[0]).toMatchObject({ priceCents: 5000 });
+    expect("priceCents" in (await catalog(s.P)).services[0]).toBe(false);
+    const day = (m: M) => as(m).query(api.scheduling.listAgendaDay, { organizationId: s.organizationId, localDate: MON });
+    const eDay = await day(s.E);
+    expect(eDay.exceptions[0]).toMatchObject({ reason: "Reforma", createdBy: s.admin.memberId });
+    const pDay = await day(s.P);
+    expect(pDay.exceptions).toHaveLength(1);
+    expect("reason" in pDay.exceptions[0]).toBe(false);
+    expect("createdBy" in pDay.exceptions[0]).toBe(false);
   });
 });
 

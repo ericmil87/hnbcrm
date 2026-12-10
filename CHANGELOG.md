@@ -9,7 +9,7 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 - **Profissional restrito pela Carteira recebe os avisos do horário dele.** "A IA marcou sozinha" e "tirou da sua agenda"/cancelado/desfeito chegam mesmo quando o cliente é de outra carteira (antes o aviso era descartado).
 - **Quem só vê a própria carteira não vê o nome de clientes de outras na prévia de fechamento de sala/dia**: aparece "Cliente de outra carteira" (as contagens ficam e o fechamento continua permitido). Também não resolve conflito de horário de cliente de outra carteira.
 - **Aviso de pedidos vencidos** sem a contagem da organização para quem vê só a própria carteira.
-- **Preço do serviço na API** passa a seguir a permissão de ver toda a agenda, igual ao aplicativo.
+- **Preço do serviço e motivo/autor do fechamento** passam a seguir a permissão de ver toda a agenda, igual no aplicativo e na API: quem tem "ver toda a agenda" ou mais, mesmo restrito pela Carteira, vê o preço do serviço na API e o motivo e o autor do fechamento na Agenda (app e API); quem só vê a própria agenda segue sem eles.
 
 ### Agenda: o profissional é avisado quando outra pessoa mexe no horário dele
 

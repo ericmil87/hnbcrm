@@ -100,6 +100,20 @@ describe("aviso ao profissional (appointment_changed_by_other)", () => {
   });
 });
 
+describe("aviso da IA (appointment_ai_booked)", () => {
+  test("sem conversa, o botão \"Abrir no CRM\" leva ao agendamento; com conversa, à conversa", () => {
+    const urlOf = (extra: Record<string, unknown>) =>
+      JSON.stringify(
+        buildNotificationCard({
+          notification: { _id: "n1", type: "appointment_ai_booked", title: "t", createdAt: NOW, data: { appointmentId: "A1" }, ...extra } as never,
+          context: ctx({ lead: undefined, conversation: undefined }),
+        }).keyboard,
+      );
+    expect(urlOf({})).toContain("https://app.example.test/app/calendario?appt=A1");
+    expect(urlOf({ conversationId: "C1" })).toContain("https://app.example.test/app/entrada?conversation=C1");
+  });
+});
+
 describe("goldens (§4)", () => {
   test("4.2 repasse em modo completo", () => {
     const card = buildNotificationCard({ notification: handoffN, context: ctx() });
