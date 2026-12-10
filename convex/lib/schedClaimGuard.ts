@@ -81,6 +81,12 @@ export type ClaimState = {
    * Ausente = não sabemos (contexto não carregou, simulador, IA fora da agenda): a regra fica DESLIGADA.
    */
   noBookingOnFile?: boolean;
+  /**
+   * Bloco 3: a confirmação de presença por resposta ao lembrete está LIGADA nesta org (`reminders.confirmByReply`). `confirmed` = horários
+   * do contato com o carimbo de presença confirmada (`status: confirmed`, `clientConfirmedAt`). Só com isto a regra de presença liga (lastro =
+   * SÓ o carimbo: "confirmei sua presença" sem ele barra) e o juiz aceita `afirma_presenca_confirmada` com ele. Ausente = guard de antes.
+   */
+  presence?: { confirmed: KnownTime[] };
 };
 export type ClaimViolation = {
   kind: "claim_without_booking" | "confirmed_but_pending" | "time_not_offered" | "reschedule_claim" | "resource_not_offered" | "handoff_claim" | "stale_pending" | "booking_not_on_file";
@@ -213,6 +219,12 @@ const SCHEDULE_NOUN = /\b(?:horario|horarios|consulta|consultas|sessao|sessoes|a
 const GENERIC_PLURAL = /\b(?:horarios|agendamentos|consultas|sessoes|atendimentos|vagas)\s+(?:ja\s+)?(?:marcad|agendad|reservad|confirmad)/;
 /** Pedido AGUARDANDO a equipe: o que a frase pode dizer. */
 const PENDING_OK = /\b(?:registrad[oa]s?|registrei|registramos|aguard\w+|pendente|pedido|solicit\w+|sera confirmad\w*|a equipe (?:vai|ira|ainda vai|confirma|confirmara|ira confirmar)|equipe confirm(?:a|ar|ara))\b/;
+/**
+ * Bloco 3 (só com `ClaimState.presence`): a IA AFIRMA que a presença do cliente foi confirmada/registrada ("confirmei sua presença",
+ * "sua presença está confirmada", "presença confirmada", "anotei que você vem"). Texto já normalizado (sem acento, minúsculas).
+ */
+const PRESENCE_CLAIM =
+  /\b(?:confirmei|confirmamos|registrei|registramos|anotei|anotamos|marquei)\s+(?:a\s+)?(?:sua|tua|a)\s+presenca\b|\bpresenca\s+(?:ja\s+)?(?:confirmad|registrad|anotad|garantid)\w*|\bpresenca\b(?:(?!\b(?:nao|nem|sem)\b)[^.!?]){0,40}?\b(?:esta|ta|foi|fica|ficou|segue|continua)\s+(?:(?:ja|sim|bem|tudo)\s+)*(?:confirmad|registrad|anotad|garantid)\w*|\b(?:anotei|anotamos|registrei)\s+(?:aqui\s+)?que\s+(?:voce|vc)\s+(?:vai|vem|vira|comparece|estara)\b/;
 /** B3 (só com as tools de mudança ligadas): "Pedi a troca para quinta e a equipe confirma" também é frase de pedido aguardando a equipe. */
 const PENDING_OK_CHANGE = /\b(?:pedi|pedimos)\b/;
 const PENDING_QUALIFIER = /\b(?:aguard\w*|pendente|pedido|solicit\w*|equipe)\b/;
@@ -582,6 +594,19 @@ export function detectUnbackedBookingClaim(text: string, st: ClaimState): ClaimV
       const pass = HANDOFF_PASS.exec(s.n);
       // "Ainda não avisei a equipe": a negação desfaz a afirmação.
       if (pass && !isHedged(s.n, pass.index)) return { kind: "handoff_claim", evidence: s.raw.slice(0, EVIDENCE_MAX) };
+    }
+  }
+
+  // 0p. Bloco 3 (só com `presence`, a confirmação por resposta ligada): PRESENÇA confirmada/registrada afirmada sem o carimbo. Com horário
+  // citado, todo horário tem de ser um confirmado; sem horário, basta haver um. Pergunta e hedge ("assim que você confirmar") não afirmam.
+  if (st.presence) {
+    const confirmed = st.presence.confirmed;
+    for (const s of live) {
+      if (s.skip || (s.question && !s.tagQuestion)) continue;
+      const hit = PRESENCE_CLAIM.exec(s.n);
+      if (!hit || isHedged(s.n, hit.index)) continue;
+      const backed = s.mentions.length > 0 ? s.mentions.every((m) => confirmed.some((k) => sameTime(k, m, today))) : confirmed.length > 0;
+      if (!backed) return { kind: "claim_without_booking", evidence: s.raw.slice(0, EVIDENCE_MAX) };
     }
   }
 

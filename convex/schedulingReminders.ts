@@ -29,7 +29,7 @@ import {
   reminderWindows,
   remindersDisabledByEnv,
 } from "./lib/schedReminder";
-import { REMINDER_STATUSES, sendReminderCore } from "./lib/schedReminderOps";
+import { confirmPresenceFromReplyCore, REMINDER_STATUSES, sendReminderCore } from "./lib/schedReminderOps";
 import { appointmentVisibility, isSchedulingOn, personResourceIdsOf, resolveAgendaReader, withMemberScope } from "./lib/schedRead";
 import { resolveSchedSettings } from "./lib/schedSettingsDefaults";
 import { addLocalDays, assertValidTimezone, atLocalMinutes, localDateOf } from "./lib/schedTime";
@@ -139,6 +139,48 @@ export const internalReminderItem = internalMutation({
   },
 });
 
+/**
+ * Bloco 3: a resposta do cliente ao lembrete com a pergunta canônica. Agendada por `conversations.internalReceiveMessage` SÓ quando a
+ * leitura (`planPresenceConfirm`) já disse que confirma; nesse caso o recebimento NÃO enfileira o Atendente para esta mensagem. Aqui
+ * tudo é relido numa SUBTRANSAÇÃO (`internalConfirmPresenceAttempt`): a equipe pode ter cancelado/remarcado no intervalo. Se não
+ * confirmou (ou lançou), a mensagem volta ao fluxo normal: o Atendente é enfileirado como seria (`enqueueAi`).
+ */
+export const internalConfirmPresenceFromReply = internalMutation({
+  args: { organizationId: v.id("organizations"), messageId: v.id("messages"), enqueueAi: v.boolean() },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    let outcome: string;
+    try {
+      outcome = await ctx.runMutation(internal.schedulingReminders.internalConfirmPresenceAttempt, { organizationId: args.organizationId, messageId: args.messageId });
+    } catch (e) {
+      // Só ids e o tipo do erro (nunca o texto do cliente).
+      console.error(`[sched-presence] org=${args.organizationId} message=${args.messageId} error=${e instanceof ConvexError ? "ConvexError" : e instanceof Error ? e.name : typeof e}`);
+      outcome = "error";
+    }
+    // Confirmado agora ou já confirmado (o cliente já ouviu a resposta): a IA não responde a este "sim".
+    if (outcome !== "confirmed" && outcome !== "already_confirmed" && args.enqueueAi) {
+      await ctx.scheduler.runAfter(0, internal.attendant.internalEnqueueFromInbound, { messageId: args.messageId });
+    }
+    return null;
+  },
+});
+
+/** Subtransação da confirmação: se lançar, as escritas parciais desfazem e o chamador devolve a mensagem ao Atendente. */
+export const internalConfirmPresenceAttempt = internalMutation({
+  args: { organizationId: v.id("organizations"), messageId: v.id("messages") },
+  returns: v.union(
+    v.literal("confirmed"),
+    v.literal("not_an_answer"),
+    v.literal("off"),
+    v.literal("not_a_reply_to_prompt"),
+    v.literal("not_eligible"),
+    v.literal("already_confirmed"),
+  ),
+  handler: async (ctx, args) => {
+    return await confirmPresenceFromReplyCore(ctx, { ...args, now: Date.now() });
+  },
+});
+
 export const reminderPreviewValidator = v.object({ serviceName: v.string(), dayBefore: v.string(), hoursBefore: v.string() });
 
 /**
@@ -157,7 +199,10 @@ export const previewReminderTexts = query({
     const services = await ctx.db.query("schedServices").withIndex("by_organization", (q) => q.eq("organizationId", args.organizationId)).take(50);
     const serviceName = services.filter((s) => s.active).sort((x, y) => x.sortOrder - y.sortOrder)[0]?.name ?? "Atendimento";
     const today = localDateOf(args.now, tz);
-    const base = { serviceName, firstName: "Ana", now: args.now, tz };
+    // Bloco 3: com a confirmação por resposta ligada, a prévia mostra a pergunta canônica no fim (horário de uma pessoa).
+    const settingsDoc = await ctx.db.query("schedSettings").withIndex("by_organization", (q) => q.eq("organizationId", args.organizationId)).first();
+    const presencePrompt = resolveSchedSettings(settingsDoc).reminders.confirmByReply;
+    const base = { serviceName, firstName: "Ana", now: args.now, tz, ...(presencePrompt ? { presencePrompt: true } : {}) };
     return {
       serviceName,
       dayBefore: buildReminderText({ ...base, kind: "day_before", startTime: atLocalMinutes(addLocalDays(today, 1), 600, tz) }),

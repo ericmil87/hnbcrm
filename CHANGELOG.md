@@ -4,6 +4,14 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 
 ## [Unreleased]
 
+### Agenda: o cliente confirma presença respondendo ao lembrete (em teste, desligado por padrão)
+
+- **"Responda SIM" no lembrete.** Com a função ligada, o lembrete de um horário de uma pessoa termina com "Para confirmar presença, responda SIM.". Se a primeira resposta do cliente for um sim curto e claro ("sim", "confirmo", "vou sim", "estarei lá", no máximo seguido de "obrigada", "valeu", "até amanhã"), o horário passa para **Confirmado** e o cliente recebe "Presença confirmada: Corte amanhã, sábado, 13/06, às 09:00. Obrigado!". A confirmação vale até o horário começar.
+- **Nada além disso muda sozinho.** "Não vou", "cancela", "sim, mas vou atrasar", uma pergunta, um áudio ou um emoji não confirmam e não cancelam nada: a mensagem segue para a IA ou para a equipe, como hoje. Também não confirma quando alguém da equipe ou a IA escreveu depois do lembrete, quando o horário mudou, foi cancelado ou ainda aguarda aprovação, ou em horários de grupo (o lembrete de grupo sai sem a pergunta).
+- **Equipe.** O painel do horário mostra "Confirmado por Cliente (resposta ao lembrete)" no histórico e o selo "Confirmado" na agenda. Ninguém recebe notificação; a conversa não é pausada e nenhum repasse é aberto. Se o cliente responder ao segundo lembrete do dia depois de já ter confirmado, esse segundo lembrete sai sem a pergunta.
+- **IA.** Com a função ligada, a IA só pode dizer que a presença está confirmada quando o horário de fato está confirmado na agenda; "confirmei sua presença" sem a confirmação é barrado.
+- **Ainda em teste.** Vem desligado para todas as contas e só a nossa operação liga, conta por conta, depois do teste com a IA real. Desligado, o lembrete e a IA funcionam exatamente como antes.
+
 ### Agenda: a IA remarca e cancela a pedido do cliente (em teste, desligado por padrão)
 
 - **Remarcar pela conversa.** Quando o cliente pede para trocar de horário, a IA busca horários livres com o mesmo serviço e o mesmo profissional e oferece as opções. Se a org deixou "Remarcar" em "Propõe", ela registra um PEDIDO de troca para você aprovar e avisa o cliente que o horário antigo continua valendo até lá; em "Marca sozinha", a troca vale na hora e a equipe recebe um aviso.

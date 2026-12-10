@@ -435,6 +435,7 @@ import type * as opsMigration from "../opsMigration.js";
 import type * as opsPromptReplay from "../opsPromptReplay.js";
 import type * as opsPurge from "../opsPurge.js";
 import type * as opsSchedChangeTools from "../opsSchedChangeTools.js";
+import type * as opsSchedPresenceConfirm from "../opsSchedPresenceConfirm.js";
 import type * as opsSearchFold from "../opsSearchFold.js";
 import type * as opsTasks from "../opsTasks.js";
 import type * as opsTelegram from "../opsTelegram.js";
@@ -930,6 +931,7 @@ declare const fullApi: ApiFromModules<{
   opsPromptReplay: typeof opsPromptReplay;
   opsPurge: typeof opsPurge;
   opsSchedChangeTools: typeof opsSchedChangeTools;
+  opsSchedPresenceConfirm: typeof opsSchedPresenceConfirm;
   opsSearchFold: typeof opsSearchFold;
   opsTasks: typeof opsTasks;
   opsTelegram: typeof opsTelegram;

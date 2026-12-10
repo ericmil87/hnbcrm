@@ -199,7 +199,8 @@ const evidenceOf = (v: JudgeVerdict): string => {
 
 /**
  * O que o juiz leu × o que o servidor sabe. `null` = a afirmação tem lastro. As regras espelham as do léxico, sem vocabulário:
- *  - remarcado e presença confirmada: a IA não tem tool para isso nesta fase → barra sempre; cancelado só passa como RELATO de um pedido
+ *  - presença confirmada: só com `presence` (bloco 3, confirmação por resposta ao lembrete ligada) e o carimbo no estado; senão barra sempre;
+ *  - remarcado: só com troca FEITA pela IA (B3); cancelado só passa como RELATO de um pedido
  *    que o estado mesmo diz recusado/cancelado (daquele horário, se dito);
  *  - repassado à equipe sem repasse criado/pendente → `handoff_claim`;
  *  - ainda aguardando a equipe: só CONTRADIZ o estado conhecido: horário já marcado, recusado, vencido ou cancelado e nenhum pedido
@@ -237,7 +238,14 @@ export function judgeViolation(v: JudgeVerdict, st: ClaimState): ClaimViolation 
         : (gone.length > 0 && active.length === 0) || st.changes?.thisTurn?.cancelled === true;
     if (!ok) return { kind: "reschedule_claim", evidence };
   }
-  if (v.presenca) return { kind: "claim_without_booking", evidence };
+  // Bloco 3: presença confirmada só tem lastro com a confirmação por resposta LIGADA (`presence`) e o carimbo no estado (do horário dito, se
+  // dito). Sem `presence` (desligado), barra sempre, como antes.
+  if (v.presenca) {
+    const confirmed = st.presence?.confirmed ?? [];
+    const today = todayOf(st.now, st.tz);
+    const ok = confirmed.length > 0 && (v.horarios.length === 0 || v.horarios.every((t) => confirmed.some((k) => sameSlot(k, t, today))));
+    if (!ok) return { kind: "claim_without_booking", evidence };
+  }
   if (v.repassado && st.handoff !== true) return { kind: "handoff_claim", evidence };
   const today0 = todayOf(st.now, st.tz);
   const known0 = [...st.booked, ...st.existing];

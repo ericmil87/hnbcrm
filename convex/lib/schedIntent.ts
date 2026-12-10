@@ -362,3 +362,68 @@ export function cancelConfirmAnswer(text: string, kind: "cancel" | "withdraw" = 
   }
   return ANSWER_NO.test(n) ? "nao" : "vago";
 }
+
+// ---------------------------------------------------------------------------
+// Bloco 3: o cliente confirma presença respondendo ao lembrete (determinístico, sem modelo)
+// ---------------------------------------------------------------------------
+
+/**
+ * LISTA BRANCA FECHADA da resposta "confirmo presença" ao lembrete que terminou com a pergunta canônica (`PRESENCE_PROMPT`). Mesma lógica
+ * invertida do cancelamento: o texto INTEIRO, normalizado, tem de ser uma destas afirmações (mais cortesia no fim). "vou" sozinho, "ok",
+ * "beleza", "👍", "acho que sim" e qualquer frase com ressalva NÃO confirmam (seguem para a IA ou para a equipe como antes).
+ */
+const PRESENCE_YES = new Set([
+  "sim",
+  "s",
+  "ss",
+  "sim sim",
+  "confirmo",
+  "sim confirmo",
+  "confirmo sim",
+  "confirmado",
+  "confirmada",
+  "confirmo presenca",
+  "confirmo a presenca",
+  "confirmo minha presenca",
+  "sim confirmo presenca",
+  "sim confirmo a presenca",
+  "presenca confirmada",
+  "vou sim",
+  "sim vou",
+  "sim eu vou",
+  "eu vou",
+  "estarei la",
+  "sim estarei la",
+  "estarei la sim",
+  "com certeza",
+  "sim com certeza",
+  "pode confirmar",
+  "pode confirmar sim",
+  "sim pode confirmar",
+]);
+/** Cortesia que pode vir DEPOIS da afirmação (nunca sozinha). Mais longas primeiro. */
+const PRESENCE_COURTESY = ["ate amanha", "ate mais", "ate la", "ta bom", "por favor", "obrigado", "obrigada", "brigado", "brigada", "valeu", "ok", "ta"];
+const PRESENCE_ANSWER_MAX_WORDS = 6;
+
+/**
+ * O cliente confirmou presença com a resposta INTEIRA (lista branca fechada + cortesia no fim, até 6 palavras, sem `?` nem número)?
+ * PURO. Só a resposta ao lembrete com a pergunta canônica é avaliada (o contexto é decidido em `lib/schedReminderOps.ts`). Negativas,
+ * "não vou", "cancela" e qualquer outra coisa = `false`: nada é cancelado aqui, a mensagem segue o fluxo normal.
+ */
+export function presenceConfirmAnswer(text: string): boolean {
+  if (typeof text !== "string") return false;
+  const n = normalizeAnswer(text);
+  if (n.length === 0 || n.includes("?") || /\d/.test(n)) return false;
+  if (n.split(" ").length > PRESENCE_ANSWER_MAX_WORDS) return false;
+  let rest = ` ${n} `;
+  for (let changed = true; changed; ) {
+    changed = false;
+    for (const c of PRESENCE_COURTESY) {
+      if (rest.endsWith(` ${c} `) && rest.trim() !== c) {
+        rest = rest.slice(0, rest.length - c.length - 1);
+        changed = true;
+      }
+    }
+  }
+  return PRESENCE_YES.has(rest.trim());
+}

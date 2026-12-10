@@ -44,6 +44,8 @@ export function buildClaimState(input: {
   noBookingOnFile?: boolean;
   /** B3: tools de remarcar/cancelar ligadas nesta run (`SchedRunContext.tools.change`): liga os afrouxamentos do guard que vieram com elas. */
   changeTools?: boolean;
+  /** Bloco 3: confirmação de presença por resposta ao lembrete ligada (`SchedRunContext.presenceConfirm`): liga a regra de presença com o carimbo. */
+  presenceConfirm?: boolean;
 }): ClaimState {
   const { tz } = input;
   // Nome ligado a um horário: o das ofertas vigentes e o das desta rodada (a reserva herda o nome da oferta).
@@ -96,5 +98,9 @@ export function buildClaimState(input: {
     ...(input.knowledgeTimes.length > 0 ? { knowledgeTimes: [...input.knowledgeTimes] } : {}),
     ...(input.noBookingOnFile === true ? { noBookingOnFile: true } : {}),
     ...(input.changeTools === true ? { changeTools: true } : {}),
+    // Lastro de "presença confirmada" = SÓ o carimbo (`status: confirmed`); horário cancelado/remarcado nesta rodada sai.
+    ...(input.presenceConfirm === true
+      ? { presence: { confirmed: input.upcoming.filter((u) => u.status === "confirmed" && !goneNow.has(u.startTime)).map((u) => knownTime(u.startTime, tz)) } }
+      : {}),
   };
 }

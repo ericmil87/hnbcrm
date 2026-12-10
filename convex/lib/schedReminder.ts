@@ -217,8 +217,23 @@ function cleanName(name: string, max: number): string {
 }
 
 /**
+ * Bloco 3: pergunta CANÔNICA do servidor no fim do lembrete quando a confirmação de presença por resposta está ligada. A resposta só
+ * confirma se o lembrete enviado TERMINA com esta frase exata (e leva a marca `schedNotice.presencePrompt`).
+ */
+export const PRESENCE_PROMPT = "Para confirmar presença, responda SIM.";
+
+/** Mensagem do servidor depois da confirmação (mesma regra de conteúdo do lembrete: serviço, dia, data e hora). */
+export function buildPresenceConfirmedText(input: { serviceName: string; startTime: number; now: number; tz: string }): string {
+  const svc = cleanName(input.serviceName, 60) || "atendimento";
+  const dayDiff = localDateOf(input.startTime, input.tz) === localDateOf(input.now, input.tz) ? "hoje" : localDateOf(input.startTime, input.tz) === addLocalDays(localDateOf(input.now, input.tz), 1) ? "amanhã" : "";
+  const when = formatSlotText(input.startTime, input.now, input.tz);
+  return `Presença confirmada: ${svc} ${dayDiff ? `${dayDiff}, ${when}` : when}. Obrigado!`;
+}
+
+/**
  * Texto fixo do sistema. Convida à resposta sem prometer automação. Só serviço, dia, data e hora (como os avisos da agenda):
- * nunca profissional, sala, preço nem observação. `party` > 1 cita "N pessoas".
+ * nunca profissional, sala, preço nem observação. `party` > 1 cita "N pessoas". `presencePrompt` (bloco 3) termina com
+ * `PRESENCE_PROMPT`; ausente = o texto de sempre, byte a byte.
  */
 export function buildReminderText(input: {
   kind: ReminderKind;
@@ -228,6 +243,7 @@ export function buildReminderText(input: {
   partySize?: number;
   now: number;
   tz: string;
+  presencePrompt?: boolean;
 }): string {
   const svc = cleanName(input.serviceName, 60) || "atendimento";
   const name = cleanName(input.firstName ?? "", 30);
@@ -236,5 +252,6 @@ export function buildReminderText(input: {
   const dayDiff = localDateOf(input.startTime, input.tz) === localDateOf(input.now, input.tz) ? "hoje" : localDateOf(input.startTime, input.tz) === addLocalDays(localDateOf(input.now, input.tz), 1) ? "amanhã" : "";
   const when = formatSlotText(input.startTime, input.now, input.tz);
   const lead = dayDiff ? `${dayDiff}, ${when}` : when;
-  return `${name ? `Olá, ${name}!` : "Olá!"} Lembrete: ${what} ${lead}. Se precisar mudar ou cancelar, responda por aqui.`;
+  const base = `${name ? `Olá, ${name}!` : "Olá!"} Lembrete: ${what} ${lead}. Se precisar mudar ou cancelar, responda por aqui.`;
+  return input.presencePrompt === true ? `${base} ${PRESENCE_PROMPT}` : base;
 }

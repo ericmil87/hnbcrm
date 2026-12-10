@@ -5189,6 +5189,7 @@ export const internalProcessQueueItem = internalAction({
           handoff: handoffRequestedThisRun || context.sched?.handoffPending === true,
           noBookingOnFile: context.sched?.noBookingOnFile === true,
           changeTools: context.sched?.tools.change !== undefined,
+          presenceConfirm: context.sched?.presenceConfirm === true,
         });
       // O guard liga com o módulo (não com as tools): a IA não pode afirmar marcação em nenhum turno.
       const schedGuardOn = context.schedulingOn === true;
