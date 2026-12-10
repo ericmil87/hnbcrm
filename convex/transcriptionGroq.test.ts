@@ -6,10 +6,10 @@
  */
 import { expect, test, describe, beforeEach, afterEach, vi } from "vitest";
 import { convexTest, TestConvex } from "convex-test";
-import { internal } from "./_generated/api";
+import { api, internal } from "./_generated/api";
 import { Id } from "./_generated/dataModel";
 import schema from "./schema";
-import { GROQ_MODELS } from "./lib/groqTranscription";
+import { GROQ_MODELS, groqTimeoutMsFor } from "./lib/groqTranscription";
 import { GROQ_MODEL_LITERALS } from "./transcriptionRouting";
 
 const modules = import.meta.glob("./**/!(*.*.*)*.*s");
@@ -28,7 +28,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-async function seed(t: TestConvex<typeof schema>, opts?: { aiActive?: boolean }) {
+async function seed(t: TestConvex<typeof schema>, opts?: { aiActive?: boolean; attendantEnabled?: boolean }) {
   return await t.run(async (ctx) => {
     const now = Date.now();
     const organizationId = await ctx.db.insert("organizations", {
@@ -54,7 +54,13 @@ async function seed(t: TestConvex<typeof schema>, opts?: { aiActive?: boolean })
         settings: {
           timezone: "America/Sao_Paulo",
           currency: "BRL",
-          aiConfig: { enabled: true, autoAssign: false, handoffThreshold: 0.8, lgpdAck: { acceptedAt: now, acceptedBy: adminId } },
+          aiConfig: {
+            enabled: true,
+            autoAssign: false,
+            handoffThreshold: 0.8,
+            lgpdAck: { acceptedAt: now, acceptedBy: adminId },
+            ...(opts?.attendantEnabled !== undefined ? { attendantEnabled: opts.attendantEnabled } : {}),
+          },
         },
       });
     }
@@ -82,7 +88,9 @@ async function seed(t: TestConvex<typeof schema>, opts?: { aiActive?: boolean })
   });
 }
 
-async function audio(t: TestConvex<typeof schema>, s: Awaited<ReturnType<typeof seed>>, size: number) {
+// `team`: áudio do time mandado pelo celular (outbound humano, `via:"device"`).
+// Padrão: áudio inbound do cliente.
+async function audio(t: TestConvex<typeof schema>, s: Awaited<ReturnType<typeof seed>>, size: number, opts?: { team?: boolean }) {
   return await t.run(async (ctx) => {
     const storageId = await ctx.storage.store(new Blob(["fake-opus"], { type: "audio/ogg; codecs=opus" }));
     const fileId = await ctx.db.insert("files", {
@@ -97,12 +105,13 @@ async function audio(t: TestConvex<typeof schema>, s: Awaited<ReturnType<typeof 
     return await ctx.db.insert("messages", {
       organizationId: s.organizationId,
       conversationId: s.conversationId,
-      direction: "inbound",
-      senderType: "contact",
+      direction: opts?.team ? "outbound" : "inbound",
+      senderType: opts?.team ? "human" : "contact",
       content: "[mensagem de voz]",
       contentType: "audio",
       attachments: [fileId],
       isInternal: false,
+      ...(opts?.team ? { metadata: { via: "device" } } : {}),
       createdAt: Date.now(),
     });
   });
@@ -194,7 +203,8 @@ describe("roteamento Groq × local", () => {
   test("áudio curto vai ao local; falha local cai na Groq", async () => {
     const t = convexTest(schema, modules);
     const s = await seed(t);
-    const id = await audio(t, s, SHORT);
+    // Áudio do time: o do cliente com atendente ativo vai à Groq primeiro (abaixo).
+    const id = await audio(t, s, SHORT, { team: true });
     const calls = mockFetch([GROQ_OK], [{ status: 500, body: { detail: "erro" } }]);
     const r = await t.action(internal.transcription.autoTranscribe, { messageId: id });
     expect(r.status).toBe("done");
@@ -207,7 +217,7 @@ describe("roteamento Groq × local", () => {
     const s = await seed(t);
     const busy = await audio(t, s, LONG);
     await t.mutation(internal.transcriptionRouting.internalLocalStart, { messageId: busy, estMs: 400_000 });
-    const id = await audio(t, s, SHORT);
+    const id = await audio(t, s, SHORT, { team: true });
     const calls = mockFetch([GROQ_OK], [WHISPER_OK]);
     await t.action(internal.transcription.autoTranscribe, { messageId: id });
     expect(calls.map((c) => c.target)).toEqual(["groq"]);
@@ -320,5 +330,149 @@ describe("roteamento Groq × local", () => {
     expect(r.status).toBe("failed");
     const m = await stored(t, id);
     expect(typeof m?.metadata?.transcription?.retryAt).toBe("number");
+  });
+});
+
+describe("Groq primeiro para áudio de cliente (10/12/2026)", () => {
+  const CUSTOMER_30S = 75_000; // ~30 s de ogg/opus
+
+  test("cliente inbound curto com atendente ativo → Groq primeiro, local não chamado; só os campos necessários; tempos gravados", async () => {
+    const logSpies = (["log", "info", "warn", "error"] as const).map((k) => vi.spyOn(console, k));
+    try {
+      const t = convexTest(schema, modules);
+      const s = await seed(t);
+      const id = await audio(t, s, CUSTOMER_30S);
+      const eligible = await t.query(internal.transcription.internalGetAudioMessageIfEligible, { messageId: id });
+      expect(eligible).toMatchObject({ customerWaiting: true, externalAllowed: true });
+      const calls = mockFetch([GROQ_OK], [WHISPER_OK]);
+
+      const r = await t.action(internal.transcription.autoTranscribe, { messageId: id });
+      expect(r.status).toBe("done");
+      expect(calls).toEqual([
+        { target: "groq", model: "whisper-large-v3-turbo", fields: ["file", "language", "model", "response_format", "temperature"] },
+      ]);
+      const tr = (await stored(t, id))?.metadata?.transcription;
+      expect(tr).toMatchObject({ status: "done", engine: "groq:whisper-large-v3-turbo" });
+      expect(tr.startedAt).toBe(Date.now()); // relógio parado (fake timers)
+      expect(tr.elapsedMs).toBeGreaterThanOrEqual(0);
+      // Nada de chave nos logs.
+      for (const spy of logSpies) {
+        expect(JSON.stringify(spy.mock.calls)).not.toContain("gsk-test-fake-key");
+      }
+    } finally {
+      for (const spy of logSpies) spy.mockRestore();
+    }
+  });
+
+  test("GROQ_CUSTOMER_AUDIO=off → local primeiro (tempos do local gravados)", async () => {
+    vi.stubEnv("GROQ_CUSTOMER_AUDIO", " OFF ");
+    const t = convexTest(schema, modules);
+    const s = await seed(t);
+    const id = await audio(t, s, CUSTOMER_30S);
+    const calls = mockFetch([GROQ_OK], [WHISPER_OK]);
+    await t.action(internal.transcription.autoTranscribe, { messageId: id });
+    expect(calls.map((c) => c.target)).toEqual(["whisper"]);
+    const tr = (await stored(t, id))?.metadata?.transcription;
+    expect(tr).toMatchObject({ status: "done", engine: "faster-whisper", startedAt: Date.now() });
+    expect(tr.elapsedMs).toBeGreaterThanOrEqual(0);
+  });
+
+  test("áudio do time (outbound humano, via device) curto → local primeiro", async () => {
+    const t = convexTest(schema, modules);
+    const s = await seed(t);
+    const id = await audio(t, s, CUSTOMER_30S, { team: true });
+    expect(
+      (await t.query(internal.transcription.internalGetAudioMessageIfEligible, { messageId: id }))?.customerWaiting
+    ).toBe(false);
+    const calls = mockFetch([GROQ_OK], [WHISPER_OK]);
+    await t.action(internal.transcription.autoTranscribe, { messageId: id });
+    expect(calls.map((c) => c.target)).toEqual(["whisper"]);
+  });
+
+  test("atendente desligado (IA ativa) → áudio do cliente segue local primeiro", async () => {
+    const t = convexTest(schema, modules);
+    const s = await seed(t, { attendantEnabled: false });
+    const id = await audio(t, s, CUSTOMER_30S);
+    const calls = mockFetch([GROQ_OK], [WHISPER_OK]);
+    await t.action(internal.transcription.autoTranscribe, { messageId: id });
+    expect(calls.map((c) => c.target)).toEqual(["whisper"]);
+  });
+
+  test("org só com o toggle do canal (sem IA/LGPD): áudio curto do cliente nunca vai à Groq, nem com o local falhando", async () => {
+    const t = convexTest(schema, modules);
+    const s = await seed(t, { aiActive: false });
+    const id = await audio(t, s, CUSTOMER_30S);
+    expect(await t.query(internal.transcription.internalGetAudioMessageIfEligible, { messageId: id })).toMatchObject({
+      externalAllowed: false,
+      customerWaiting: false,
+    });
+    const calls = mockFetch([GROQ_OK], [{ status: 500, body: { detail: "erro" } }]);
+    await t.action(internal.transcription.autoTranscribe, { messageId: id });
+    expect(calls.map((c) => c.target)).toEqual(["whisper"]);
+  });
+
+  test("contato fora do comercial (team/personal): nunca transcrito, nada sai", async () => {
+    for (const relation of ["team", "personal"] as const) {
+      const t = convexTest(schema, modules);
+      const s = await seed(t);
+      await t.run(async (ctx) => ctx.db.patch(s.conversationId, { contactRelation: relation }));
+      const id = await audio(t, s, CUSTOMER_30S);
+      const calls = mockFetch([GROQ_OK], [WHISPER_OK]);
+      const r = await t.action(internal.transcription.autoTranscribe, { messageId: id });
+      expect(r.status).toBe("skipped");
+      expect(calls).toEqual([]);
+    }
+  });
+
+  test("Groq não responde no teto curto (groqTimeoutMsFor) → cai no local dentro do orçamento", async () => {
+    const timeouts: number[] = [];
+    const timeoutSpy = vi.spyOn(AbortSignal, "timeout").mockImplementation((ms: number) => {
+      timeouts.push(ms);
+      return new AbortController().signal;
+    });
+    try {
+      const t = convexTest(schema, modules);
+      const s = await seed(t);
+      const id = await audio(t, s, CUSTOMER_30S);
+      const calls: string[] = [];
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async (url: string) => {
+          if (String(url).includes("api.groq.com")) {
+            calls.push("groq");
+            throw Object.assign(new Error("The operation timed out"), { name: "TimeoutError" });
+          }
+          calls.push("whisper");
+          return { ok: true, status: 200, headers: new Headers(), json: async () => WHISPER_OK.body };
+        })
+      );
+      const r = await t.action(internal.transcription.autoTranscribe, { messageId: id });
+      expect(r.status).toBe("done");
+      // Timeout não melhora trocando de modelo: turbo → local.
+      expect(calls).toEqual(["groq", "whisper"]);
+      expect(groqTimeoutMsFor(30)).toBe(21_000);
+      expect(timeouts[0]).toBe(groqTimeoutMsFor(30));
+      expect(timeouts[1]).toBeGreaterThanOrEqual(120_000); // teto do local intacto
+      expect((await stored(t, id))?.metadata?.transcription).toMatchObject({ status: "done", engine: "faster-whisper" });
+      expect((await providerState(t, "groq"))?.consecutiveFailures).toBe(1);
+    } finally {
+      timeoutSpy.mockRestore();
+    }
+  });
+
+  test("clique em Transcrever (manual) não muda: sem customerWaiting, curto vai ao local", async () => {
+    const t = convexTest(schema, modules);
+    const s = await seed(t);
+    const id = await audio(t, s, CUSTOMER_30S);
+    const admin = await t.run(async (ctx) =>
+      ctx.db.query("teamMembers").withIndex("by_organization", (q) => q.eq("organizationId", s.organizationId)).first()
+    );
+    const calls = mockFetch([GROQ_OK], [WHISPER_OK]);
+    const r = await t.withIdentity({ subject: `${admin!.userId}|s1` }).action(api.transcription.transcribe, {
+      organizationId: s.organizationId,
+      messageId: id,
+    });
+    expect(r.status).toBe("done");
+    expect(calls.map((c) => c.target)).toEqual(["whisper"]);
   });
 });

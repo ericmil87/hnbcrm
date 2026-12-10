@@ -21,6 +21,21 @@ export const GROQ_MODELS = ["whisper-large-v3-turbo", "whisper-large-v3"] as con
 export type GroqModel = (typeof GROQ_MODELS)[number];
 /** Teto do POST: o turbo faz 10 min em ~3 s; 60 s cobre upload de 25 MB + fila. */
 export const GROQ_TIMEOUT_MS = 60_000;
+/** Piso do teto proporcional do POST (upload + fila da Groq num áudio curto). */
+export const GROQ_MIN_TIMEOUT_MS = 15_000;
+
+/**
+ * Teto do POST para ESTE áudio: 15 s + 200 ms por segundo estimado, entre
+ * `GROQ_MIN_TIMEOUT_MS` e `GROQ_TIMEOUT_MS`. Com a Groq primeiro para áudio de
+ * cliente, uma Groq fora do ar não pode segurar um áudio de 20 s por 60 s
+ * antes do local (cai em ≤ 19 s). `GROQ_TIMEOUT_MS` segue sendo o máximo e o
+ * valor do orçamento da action.
+ */
+export function groqTimeoutMsFor(estimatedSeconds: number): number {
+  const est = Number.isFinite(estimatedSeconds) && estimatedSeconds > 0 ? estimatedSeconds : 0;
+  return Math.round(Math.min(GROQ_TIMEOUT_MS, Math.max(GROQ_MIN_TIMEOUT_MS, GROQ_MIN_TIMEOUT_MS + 200 * est)));
+}
+
 /** A Groq cobra no mínimo 10 s por request. */
 export const GROQ_MIN_BILLED_SECONDS = 10;
 

@@ -129,6 +129,10 @@ export type TranscriptionEngine = "groq" | "local";
 /**
  * Ordem dos motores para ESTE áudio (porta única da decisão):
  * - Groq indisponível (sem chave, org sem IA/LGPD, orçamento/cooldown) → só local;
+ * - cliente esperando este texto (`customerWaiting`: áudio inbound do contato
+ *   com o atendente ativo) e `groqFirstForCustomer` (env `GROQ_CUSTOMER_AUDIO`)
+ *   → Groq primeiro, local de reserva (10/12/2026: o local medido leva
+ *   ≈ 13,9 s + 0,74 × duração, com cauda; a Groq ~2 s);
  * - áudio estimado ≥ `longAudioSeconds` → Groq primeiro, local de reserva;
  * - fila local estimada > `busyMaxWaitMs` → Groq primeiro;
  * - senão → local primeiro, Groq de reserva (falha/timeout local).
@@ -139,11 +143,31 @@ export function planTranscriptionRoute(input: {
   localQueueWaitMs: number;
   longAudioSeconds: number;
   busyMaxWaitMs: number;
+  /** Áudio inbound do cliente com o atendente ativo (alguém espera o texto). Ausente = false. */
+  customerWaiting?: boolean;
+  /** `groqFirstForCustomerAudio(env GROQ_CUSTOMER_AUDIO)`. Ausente = false. */
+  groqFirstForCustomer?: boolean;
 }): TranscriptionEngine[] {
   if (!input.groqAvailable) return ["local"];
+  if (input.customerWaiting === true && input.groqFirstForCustomer === true) return ["groq", "local"];
   if (input.estimatedSeconds >= input.longAudioSeconds) return ["groq", "local"];
   if (input.localQueueWaitMs > input.busyMaxWaitMs) return ["groq", "local"];
   return ["local", "groq"];
+}
+
+/**
+ * Padrão de "Groq primeiro para áudio de cliente" quando a env não decide.
+ * LIGADO (decisão §6.1 do plano de 23/11/2026): mesmo gate de privacidade da
+ * Groq (IA ativa + LGPD + ZDR na conta). Trocar aqui vira o padrão inteiro.
+ */
+const GROQ_CUSTOMER_AUDIO_DEFAULT = true;
+
+/** Env `GROQ_CUSTOMER_AUDIO`: `"off"` desliga, `"on"` liga; ausente/outro valor = padrão. */
+export function groqFirstForCustomerAudio(raw: string | undefined): boolean {
+  const value = raw?.trim().toLowerCase();
+  if (value === "off") return false;
+  if (value === "on") return true;
+  return GROQ_CUSTOMER_AUDIO_DEFAULT;
 }
 
 /** Próximo atraso de re-tentativa, ou `null` quando acabaram as tentativas. */

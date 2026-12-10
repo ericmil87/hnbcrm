@@ -34,11 +34,12 @@ import { internal } from "./_generated/api";
 import { Id } from "./_generated/dataModel";
 import { requirePermission } from "./lib/auth";
 import { orgAiActive } from "./lib/agentSecurity";
-import { IMPORTED_FROM_HISTORY_KEY, shouldTranscribeAudio } from "./lib/mediaEnrichment";
+import { IMPORTED_FROM_HISTORY_KEY, attendantActive, shouldTranscribeAudio } from "./lib/mediaEnrichment";
 import { scheduleMessageTranslation } from "./lib/translationOps";
 import {
   WHISPER_BASE_TIMEOUT_MS,
   estimateVoiceNoteSeconds,
+  groqFirstForCustomerAudio,
   isTransientTranscriptionError,
   localProcessingEstimateMs,
   nextTranscriptionRetryDelayMs,
@@ -57,6 +58,7 @@ import {
   classifyGroqFailure,
   groqHeaderCooldownMs,
   groqLongAudioSeconds,
+  groqTimeoutMsFor,
   parseGroqTranscription,
 } from "./lib/groqTranscription";
 
@@ -82,6 +84,10 @@ type TranscriptionMeta = {
   retryAt?: number;
   /** Nº da tentativa automática que gravou este estado (0 = a primeira). */
   attempt?: number;
+  /** Início do `runTranscription` (startedAt − createdAt = agendamento + fila do Convex). */
+  startedAt?: number;
+  /** Duração do POST do motor que respondeu (VPS ou Groq). */
+  elapsedMs?: number;
 };
 
 type AudioMessageForTranscription = {
@@ -93,6 +99,8 @@ type AudioMessageForTranscription = {
   size: number;
   /** Org com IA ativa + aceite LGPD: o áudio pode ir à Groq (ZDR). Ausente = só local. */
   externalAllowed?: boolean;
+  /** Áudio inbound do cliente com o atendente ativo: Groq primeiro (`planTranscriptionRoute`). */
+  customerWaiting?: boolean;
 };
 
 const transcribeResultValidator = v.object({
@@ -162,6 +170,7 @@ async function runTranscription(
   // ausente = clique do usuário (sem re-tentativa: ele vê o erro e decide).
   auto?: { attempt: number }
 ): Promise<TranscribeResult> {
+  const startedAt = Date.now();
   const existing = message.metadata?.transcription as TranscriptionMeta | undefined;
   if (existing?.status === "done") {
     return {
@@ -217,7 +226,6 @@ async function runTranscription(
     return { status: "failed", error };
   }
 
-  const startedAt = Date.now();
   const estimatedSeconds = estimateVoiceNoteSeconds(message.size);
   const snapshot: { localQueueWaitMs: number } = serviceUrl
     ? await ctx.runQuery(internal.transcriptionRouting.internalRoutingSnapshot, { now: startedAt })
@@ -229,6 +237,8 @@ async function runTranscription(
         localQueueWaitMs: snapshot.localQueueWaitMs,
         longAudioSeconds: groqLongAudioSeconds(process.env.GROQ_LONG_AUDIO_SECONDS),
         busyMaxWaitMs: LOCAL_BUSY_MAX_WAIT_MS,
+        customerWaiting: message.customerWaiting === true,
+        groqFirstForCustomer: groqFirstForCustomerAudio(process.env.GROQ_CUSTOMER_AUDIO),
       })
     : (["groq"] as const);
 
@@ -246,6 +256,8 @@ async function runTranscription(
           language: groq.language,
           durationSec: groq.durationSec,
           engine: `groq:${groq.model}`,
+          startedAt,
+          elapsedMs: groq.elapsedMs,
         });
         return { status: "done", text: groq.text, language: groq.language, durationSec: groq.durationSec };
       }
@@ -263,6 +275,7 @@ async function runTranscription(
       estMs: localProcessingEstimateMs(message.size, whisperLocalRtf(process.env.WHISPER_LOCAL_RTF)),
     });
     let result: Awaited<ReturnType<typeof callWhisper>>;
+    const localStartedAt = Date.now();
     try {
       result = await callWhisper(serviceUrl!, serviceToken, audioUrl, { timeoutMs });
     } finally {
@@ -275,6 +288,8 @@ async function runTranscription(
         text: result.text,
         language: result.language,
         durationSec: result.durationSec,
+        startedAt,
+        elapsedMs: Date.now() - localStartedAt,
       });
       return result;
     }
@@ -288,6 +303,7 @@ async function runTranscription(
     messageId: message.messageId,
     status: "failed",
     error: failure.error,
+    startedAt,
     ...(retryAt !== undefined ? { retryAt } : {}),
     ...(auto ? { attempt: auto.attempt } : {}),
   });
@@ -316,10 +332,12 @@ async function transcribeWithGroq(
   estimatedSeconds: number,
   apiKey: string
 ): Promise<
-  | { status: "done"; text: string; language?: string; durationSec?: number; model: string }
+  | { status: "done"; text: string; language?: string; durationSec?: number; model: string; elapsedMs: number }
   | { status: "failed"; error: string; transient: boolean }
   | { status: "skipped" }
 > {
+  // Teto proporcional (áudio curto de cliente não espera 60 s por uma Groq fora do ar).
+  const timeoutMs = groqTimeoutMsFor(estimatedSeconds);
   let blob: Blob | null = null;
   let lastError: { error: string; transient: boolean } | null = null;
   for (const model of GROQ_MODELS) {
@@ -339,15 +357,17 @@ async function transcribeWithGroq(
       return { status: "failed", error: "Áudio não encontrado no storage", transient: false };
     }
     let failure: GroqFailure;
+    const postStartedAt = Date.now();
     try {
       const response = await fetch(GROQ_TRANSCRIPTIONS_URL, {
         method: "POST",
         headers: { Authorization: `Bearer ${apiKey}` },
         body: buildGroqForm(blob, message.mimeType, model),
-        signal: AbortSignal.timeout(GROQ_TIMEOUT_MS),
+        signal: AbortSignal.timeout(timeoutMs),
       });
       if (response.ok) {
         const parsed = parseGroqTranscription(await response.json());
+        const elapsedMs = Date.now() - postStartedAt;
         const headerCooldownMs = groqHeaderCooldownMs(response.headers);
         await ctx.runMutation(internal.transcriptionRouting.internalRecordGroqResult, {
           model,
@@ -356,13 +376,13 @@ async function transcribeWithGroq(
           ...(parsed.durationSec !== undefined ? { actualSec: parsed.durationSec } : {}),
           ...(headerCooldownMs !== null ? { cooldownMs: headerCooldownMs } : {}),
         });
-        return { status: "done", text: parsed.text, language: parsed.language, durationSec: parsed.durationSec, model };
+        return { status: "done", text: parsed.text, language: parsed.language, durationSec: parsed.durationSec, model, elapsedMs };
       }
       const bodyText = await response.text().catch(() => "");
       failure = classifyGroqFailure(response.status, bodyText, response.headers);
     } catch (e) {
       failure = isAbortError(e)
-        ? { kind: "timeout", message: `Groq não respondeu em ${GROQ_TIMEOUT_MS / 1000}s` }
+        ? { kind: "timeout", message: `Groq não respondeu em ${Math.round(timeoutMs / 1000)}s` }
         : { kind: "network", cooldownMs: 15_000, message: "Falha de rede ao chamar a Groq" };
     }
     await ctx.runMutation(internal.transcriptionRouting.internalRecordGroqResult, {
@@ -479,6 +499,7 @@ const audioMessageResultValidator = v.object({
   mimeType: v.string(),
   size: v.number(),
   externalAllowed: v.optional(v.boolean()),
+  customerWaiting: v.optional(v.boolean()),
 });
 
 // Permission-checked lookup for the user-triggered `transcribe` action.
@@ -564,6 +585,12 @@ export const internalGetAudioMessageIfEligible = internalQuery({
       // Groq (externa) só com IA ativa + aceite LGPD da org — o toggle de
       // transcrição do canal sozinho continua 100% local.
       externalAllowed: orgAiActive(org),
+      // Alguém espera este texto: o atendente vai responder a este áudio do
+      // cliente. Só muda a ORDEM dos motores; a Groq continua presa a
+      // `externalAllowed` (attendantActive já exige orgAiActive). Áudio do time
+      // segue local primeiro.
+      customerWaiting:
+        message.direction === "inbound" && message.senderType === "contact" && attendantActive(org),
     };
   },
 });
@@ -596,6 +623,10 @@ export const internalSetTranscriptionResult = internalMutation({
     attempt: v.optional(v.number()),
     /** Motor que transcreveu ("groq:<modelo>"); ausente = Whisper local. */
     engine: v.optional(v.string()),
+    /** Início do `runTranscription` (telemetria R6). */
+    startedAt: v.optional(v.number()),
+    /** Duração do POST do motor que respondeu (telemetria R6). */
+    elapsedMs: v.optional(v.number()),
   },
   returns: v.null(),
   handler: async (ctx, args) => {
@@ -612,6 +643,8 @@ export const internalSetTranscriptionResult = internalMutation({
       ...(args.error !== undefined ? { error: args.error } : {}),
       ...(args.retryAt !== undefined ? { retryAt: args.retryAt } : {}),
       ...(args.attempt !== undefined ? { attempt: args.attempt } : {}),
+      ...(args.startedAt !== undefined ? { startedAt: args.startedAt } : {}),
+      ...(args.elapsedMs !== undefined ? { elapsedMs: args.elapsedMs } : {}),
     };
     await ctx.db.patch(
       args.messageId,

@@ -8,11 +8,12 @@ import {
   groqFilenameFor,
   groqHeaderCooldownMs,
   groqLongAudioSeconds,
+  groqTimeoutMsFor,
   parseGroqDurationMs,
   parseGroqTranscription,
   reserveGroqBudget,
 } from "./groqTranscription";
-import { localProcessingEstimateMs, planTranscriptionRoute, whisperLocalRtf } from "./transcriptionPolicy";
+import { groqFirstForCustomerAudio, localProcessingEstimateMs, planTranscriptionRoute, whisperLocalRtf } from "./transcriptionPolicy";
 
 const H = (h: Record<string, string>) => ({ get: (n: string) => h[n.toLowerCase()] ?? null });
 const T0 = Date.UTC(2026, 10, 18, 12, 30, 0);
@@ -157,6 +158,32 @@ describe("planTranscriptionRoute", () => {
     expect(planTranscriptionRoute({ ...base, estimatedSeconds: 30 })).toEqual(["local", "groq"]);
     expect(planTranscriptionRoute({ ...base, estimatedSeconds: 30, localQueueWaitMs: 90_000 })).toEqual(["groq", "local"]);
     expect(planTranscriptionRoute({ ...base, estimatedSeconds: 600, groqAvailable: false })).toEqual(["local"]);
+  });
+  test("cliente esperando + Groq primeiro para cliente → Groq primeiro; sem Groq continua só local", () => {
+    const waiting = { ...base, estimatedSeconds: 30, customerWaiting: true, groqFirstForCustomer: true };
+    expect(planTranscriptionRoute(waiting)).toEqual(["groq", "local"]);
+    expect(planTranscriptionRoute({ ...waiting, groqAvailable: false })).toEqual(["local"]);
+    expect(planTranscriptionRoute({ ...waiting, groqFirstForCustomer: false })).toEqual(["local", "groq"]);
+    expect(planTranscriptionRoute({ ...waiting, customerWaiting: false })).toEqual(["local", "groq"]);
+    // Campos ausentes = false: expectativas antigas mantidas.
+    expect(planTranscriptionRoute({ ...base, estimatedSeconds: 30, groqFirstForCustomer: true })).toEqual(["local", "groq"]);
+  });
+  test("env GROQ_CUSTOMER_AUDIO: off desliga; ausente/outro = ligado", () => {
+    expect(groqFirstForCustomerAudio(undefined)).toBe(true);
+    expect(groqFirstForCustomerAudio("")).toBe(true);
+    expect(groqFirstForCustomerAudio("on")).toBe(true);
+    expect(groqFirstForCustomerAudio("qualquer")).toBe(true);
+    expect(groqFirstForCustomerAudio("off")).toBe(false);
+    expect(groqFirstForCustomerAudio(" OFF ")).toBe(false);
+  });
+  test("teto proporcional do POST da Groq: 15 s + 200 ms/s, entre 15 s e 60 s", () => {
+    expect(groqTimeoutMsFor(0)).toBe(15_000);
+    expect(groqTimeoutMsFor(Number.NaN)).toBe(15_000);
+    expect(groqTimeoutMsFor(-5)).toBe(15_000);
+    expect(groqTimeoutMsFor(20)).toBe(19_000);
+    expect(groqTimeoutMsFor(30)).toBe(21_000);
+    expect(groqTimeoutMsFor(225)).toBe(60_000);
+    expect(groqTimeoutMsFor(600)).toBe(60_000);
   });
   test("estimativa da fila local", () => {
     expect(whisperLocalRtf(undefined)).toBe(0.8);
