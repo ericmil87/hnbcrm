@@ -21,6 +21,7 @@ import {
   ASAAS_WEBHOOK_EVENTS,
   asaasConfig,
   asaasWebhookToken,
+  asaasWebhookUrl,
   AsaasError,
   createWebhook,
   getAccountName,
@@ -32,7 +33,7 @@ import {
 import { syncSubscriptionDescription } from "./lib/asaasDescription";
 import { isValidCpfCnpj, maskCpfCnpj } from "./lib/brDocument";
 import { dayToMs, invoiceStatusOf } from "./lib/billingInvoices";
-import { resolvePeriod } from "./lib/billingPeriod";
+import { pastDueGraceExpired, resolvePeriod } from "./lib/billingPeriod";
 import { isDeliverableEmail, maskEmailForLog } from "./lib/emailAddress";
 import { repriceAfterLockExpiry } from "./lib/lockExpiry";
 import { CHECKOUT_ORPHAN } from "./lib/checkoutLink";
@@ -370,6 +371,12 @@ export const internalBillingReport = internalQuery({
         repriceBlocked: v.boolean(),
         /** Reembolso abortado: estorno de cobrança do ajuste falhou (ids em `adjustmentRefundIssue`). */
         adjustmentRefundIssue: v.boolean(),
+        /** Atraso visível (P1.1): espelho da assinatura e carência do `past_due` (só leitura, nada corta). */
+        paymentStatus: v.union(v.literal("ok"), v.literal("pending"), v.literal("overdue"), v.null()),
+        currentPeriodEnd: v.union(v.number(), v.null()),
+        graceUntil: v.union(v.number(), v.null()),
+        /** `past_due` com `graceUntil` <= `now` da op. */
+        graceExpired: v.boolean(),
       })
     ),
     /**
@@ -449,6 +456,10 @@ export const internalBillingReport = internalQuery({
         cardIssue: linked && sub?.paymentMethod === "card" && sub.cardIssue !== undefined,
         repriceBlocked: lockUntil !== undefined && lockUntil <= now - DAY_MS && repriceAfterLockExpiry(org, sub, now) !== null,
         adjustmentRefundIssue: sub?.adjustmentRefundIssue !== undefined,
+        paymentStatus: sub?.paymentStatus ?? null,
+        currentPeriodEnd: sub?.currentPeriodEnd ?? null,
+        graceUntil: sub?.graceUntil ?? null,
+        graceExpired: pastDueGraceExpired(org.billing?.status, sub?.graceUntil, now),
       });
     }
     const cardOrphans: Array<{ receivedAt: number; event: string; organizationId: Id<"organizations"> | null; reason: string }> = [];
@@ -891,7 +902,7 @@ export const internalAsaasConfigureWebhook = internalAction({
     if (!token || token.length < 32) throw new ConvexError("Token do webhook do Asaas ausente ou com menos de 32 caracteres");
     const site = process.env.CONVEX_SITE_URL?.trim();
     if (!site) throw new ConvexError("CONVEX_SITE_URL ausente neste deployment");
-    const url = `${site.replace(/\/+$/, "")}/webhooks/asaas`;
+    const url = asaasWebhookUrl(site);
     const existing = (await listWebhooks()).find((w) => w.url === url);
     if (existing) return { dryRun, action: "exists" as const, url, events: [...ASAAS_WEBHOOK_EVENTS] };
     if (dryRun) return { dryRun, action: "would_create" as const, url, events: [...ASAAS_WEBHOOK_EVENTS] };
@@ -924,7 +935,7 @@ export const internalAsaasUpdateWebhookEvents = internalAction({
     if (!isAsaasEnabled()) throw new ConvexError("Chave da API do Asaas não configurada neste deployment");
     const site = process.env.CONVEX_SITE_URL?.trim();
     if (!site) throw new ConvexError("CONVEX_SITE_URL ausente neste deployment");
-    const url = `${site.replace(/\/+$/, "")}/webhooks/asaas`;
+    const url = asaasWebhookUrl(site);
     const email = args.email?.trim().toLowerCase();
     if (email !== undefined && email !== "" && !isDeliverableEmail(email)) throw new ConvexError("`email` inválido");
     const maskedEmail = email ? maskEmailForLog(email) : null;

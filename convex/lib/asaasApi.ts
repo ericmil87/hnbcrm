@@ -200,7 +200,28 @@ export type AsaasSubscription = {
   creditCard?: { creditCardNumber?: string | null; creditCardBrand?: string | null } | null;
 };
 
-export type AsaasWebhookConfig = { id?: string; name?: string; url?: string; enabled?: boolean; events?: string[] };
+export type AsaasWebhookConfig = {
+  id?: string;
+  name?: string;
+  url?: string;
+  enabled?: boolean;
+  /** Fila parada pelo Asaas depois de falhas seguidas (o Asaas para de mandar eventos até reativar). */
+  interrupted?: boolean;
+  events?: string[];
+};
+
+/**
+ * Leitura ÚNICA do "webhook interrompido" (sentinela, `lib/platformSentinel.evaluateAsaasWebhook`). Se o
+ * nome do campo na API for outro, a troca é só aqui.
+ */
+export function isWebhookInterrupted(w: AsaasWebhookConfig): boolean {
+  return w.interrupted === true;
+}
+
+/** URL do webhook deste deployment (ops de configuração e sentinela usam a mesma). */
+export function asaasWebhookUrl(siteUrl: string): string {
+  return `${siteUrl.replace(/\/+$/, "")}/webhooks/asaas`;
+}
 
 // ── Clientes ─────────────────────────────────────────────────────────────────
 
@@ -457,6 +478,43 @@ export async function listSubscriptionPayments(subscriptionId: string): Promise<
     query: { limit: 10 },
   });
   return res.data ?? [];
+}
+
+/** Cobrança de assinatura no mínimo que a sentinela lê (sem valor, link nem dado do pagador). */
+export type AsaasPaymentStatusRow = {
+  id: string;
+  status?: string;
+  dueDate?: string;
+  paymentDate?: string | null;
+  confirmedDate?: string | null;
+  deleted?: boolean;
+};
+
+/**
+ * Uma página das cobranças da assinatura (sentinela de renovação, só leitura). `offset` em múltiplos de
+ * `limit`; `hasMore` diz se há próxima página. Ordem observada no sandbox em 10/12/2026: DECRESCENTE por
+ * vencimento (a mais nova primeiro), então as 2 páginas de 20 que a sentinela lê (teto por assinatura)
+ * cobrem as cobranças recentes. Não mandamos `order`: o parâmetro não está confirmado neste endpoint
+ * (em `/subscriptions` está) e um 400 calaria a vigia.
+ */
+export async function listSubscriptionPaymentsPage(
+  subscriptionId: string,
+  opts: { offset: number; limit: number }
+): Promise<{ payments: AsaasPaymentStatusRow[]; hasMore: boolean }> {
+  const res = await call<List<AsaasPayment>>("GET", `/subscriptions/${encodeURIComponent(subscriptionId)}/payments`, {
+    query: { offset: opts.offset, limit: opts.limit },
+  });
+  return {
+    payments: (res.data ?? []).map((p) => ({
+      id: p.id,
+      status: p.status,
+      dueDate: p.dueDate,
+      paymentDate: p.paymentDate ?? null,
+      confirmedDate: p.confirmedDate ?? null,
+      deleted: p.deleted,
+    })),
+    hasMore: res.hasMore === true,
+  };
 }
 
 // ── Upgrade justo (cobrança avulsa do pró-rata) ─────────────────────────────
