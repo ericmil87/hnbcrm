@@ -95,7 +95,7 @@ describe("ExceptionFlow: permissão edit × manage", () => {
     pick("Fechar");
     const group = screen.getByRole("radiogroup", { name: "Para quem vale" });
     expect(group).toHaveTextContent("Um recurso");
-    expect(group).toHaveTextContent("Todos de um tipo");
+    expect(group).toHaveTextContent("Um tipo");
     expect(group).toHaveTextContent("Toda a agenda");
   });
 
@@ -104,7 +104,7 @@ describe("ExceptionFlow: permissão edit × manage", () => {
     pick("Fechar");
     expect(screen.queryByRole("radiogroup", { name: "Para quem vale" })).toBeNull();
     expect(screen.queryByText("Toda a agenda")).toBeNull();
-    expect(screen.queryByText("Todos de um tipo")).toBeNull();
+    expect(screen.queryByText("Um tipo")).toBeNull();
     expect(screen.getByText(/permissão de gerenciar a agenda/)).toBeInTheDocument();
     expect(screen.getByLabelText("Sala, profissional ou equipamento")).toBeInTheDocument();
   });

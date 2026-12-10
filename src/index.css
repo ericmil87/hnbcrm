@@ -564,6 +564,14 @@ body {
     font-size: 14px;
     justify-content: center;
   }
+  /* Toast com duas ações (ex.: "Desfazer" + "Abrir conversa"): o texto fica numa linha própria (descontando o
+     ícone) e os botões quebram para baixo, em vez de espremer a frase. */
+  [data-sonner-toaster] [data-sonner-toast][data-styled='true']:has([data-cancel]) {
+    flex-wrap: wrap;
+  }
+  [data-sonner-toaster] [data-sonner-toast][data-styled='true']:has([data-cancel]) [data-content] {
+    flex: 1 1 calc(100% - 26px);
+  }
 }
 
 /* === Kit de cena (landing/onboarding): pausar a cena congela também as animações CSS internas

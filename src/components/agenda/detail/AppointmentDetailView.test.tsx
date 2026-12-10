@@ -219,6 +219,11 @@ describe("CancelDialog", () => {
     expect(onConfirm).toHaveBeenCalledWith("", false);
   });
 
+  it("plano carregando: explica a espera com role=status (o confirmar desabilitado não fica mudo)", () => {
+    render(<CancelDialog open busy={false} onClose={() => undefined} onConfirm={() => undefined} notice={undefined} />);
+    expect(screen.getByRole("status")).toHaveTextContent("Verificando se o cliente será avisado…");
+  });
+
   it("plano carregando: o confirmar espera (o aviso não sai antes de a linha aparecer)", async () => {
     const onConfirm = vi.fn();
     const { rerender } = render(<CancelDialog open busy={false} onClose={() => undefined} onConfirm={onConfirm} notice={undefined} />);

@@ -164,7 +164,7 @@ export function useUndoNoticeGate(
       if (mode === "toast") {
         toast.warning(undoNoticeText(warning), {
           duration: 15_000,
-          action: { label: "Desfazer mesmo assim", onClick: () => void req.perform() },
+          action: { label: "Desfazer", onClick: () => void req.perform() },
           ...(conversationId && onOpenConversation ? { cancel: { label: "Abrir conversa", onClick: () => onOpenConversation(conversationId) } } : {}),
         });
         return;

@@ -158,4 +158,15 @@ describe("AppointmentDetailPanel: aviso ao cliente (item 8)", () => {
     expect(within(list).getByText("Cliente não lembrado (lembrete antes do horário): o lembrete só sai pelo WhatsApp conectado por QR code")).toBeInTheDocument();
     delete queries["schedulingReminders:listForAppointment"];
   });
+
+  it("históricos de aviso e lembrete ficam dentro de um contêiner com margem (o texto não encosta na borda)", async () => {
+    queries.plan = null;
+    queries["schedulingReminders:listForAppointment"] = [{ kind: "day_before", status: "sent", channel: "WhatsApp", createdAt: NOW - 1000 }];
+    open("scheduled", [{ event: "rescheduled", status: "sent", channel: "WhatsApp", createdAt: NOW - 1000 }]);
+    for (const name of ["Avisos ao cliente", "Lembretes ao cliente"]) {
+      const list = await screen.findByRole("list", { name });
+      expect(list.parentElement).toHaveClass("px-4");
+    }
+    delete queries["schedulingReminders:listForAppointment"];
+  });
 });

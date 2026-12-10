@@ -106,4 +106,30 @@ describe("ConflictResolverView", () => {
     fireEvent.click(screen.getByRole("button", { name: "Cancelar o horário" }));
     expect(h.onCancel).toHaveBeenCalledWith("");
   });
+  it("cancelar com o plano carregando: mostra a verificação e segura o confirmar", () => {
+    setup({ notice: undefined });
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar horário" }));
+    expect(screen.getByRole("status")).toHaveTextContent("Verificando se o cliente será avisado…");
+    expect(screen.getByRole("button", { name: "Cancelar o horário" })).toBeDisabled();
+  });
+  it("cancelar não deixa parágrafo vazio acima do motivo", () => {
+    setup();
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar horário" }));
+    expect([...document.querySelectorAll("p")].filter((p) => p.textContent === "")).toHaveLength(0);
+  });
+  it("vários recursos faltando: explica por que 'Usar estas escolhas' está desabilitado", () => {
+    setup({
+      suggestions: [],
+      groups: [
+        { missing: { _id: "s1", kind: "room", name: "Sala 1" }, candidates: [{ _id: "s2", kind: "room", name: "Sala 2" }] },
+        { missing: { _id: "p1", kind: "person", name: "Ana" }, candidates: [{ _id: "p2", kind: "person", name: "Bia" }] },
+      ],
+    });
+    expect(screen.getByRole("button", { name: "Usar estas escolhas" })).toBeDisabled();
+    expect(screen.getByText("Escolha um lugar para cada horário")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Sala 2/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Bia/ }));
+    expect(screen.getByRole("button", { name: "Usar estas escolhas" })).toBeEnabled();
+    expect(screen.queryByText("Escolha um lugar para cada horário")).toBeNull();
+  });
 });

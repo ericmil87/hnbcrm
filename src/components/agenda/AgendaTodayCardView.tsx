@@ -111,7 +111,7 @@ function PendingLine({ pending }: { pending: TodayPendingModel | null }) {
   if (pending === null) return <Skeleton className="h-5 w-40" />;
   if (pending.total === 0) return <p className="text-sm text-text-muted">{t.pendingNone}</p>;
   return (
-    <Link to={PENDING_HREF} aria-label={`${t.pendingLabel}: ${pending.parts.join(", ")}`} className={cn(linkClass, "min-w-0 justify-start px-0 text-semantic-warning hover:underline")}>
+    <Link to={PENDING_HREF} aria-label={`${t.pendingLabel}: ${pending.parts.join(" · ")} ${t.pendingLink}`} className={cn(linkClass, "min-w-0 justify-start px-0 text-semantic-warning hover:underline")}>
       <span className="truncate">{pending.parts.join(" · ")}</span>
       <span className="shrink-0 font-semibold">{t.pendingLink}</span>
     </Link>

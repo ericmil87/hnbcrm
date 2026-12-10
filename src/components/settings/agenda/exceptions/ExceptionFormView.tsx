@@ -91,12 +91,15 @@ export function ExceptionFormView({ draft, onChange, onKindChange, access, resou
           <div className="space-y-2">
             <p className="text-sm font-medium text-text-primary">{t.targetLabel}</p>
             {targets.length > 1 ? (
-              <SegmentedControl
-                ariaLabel={t.targetLabel}
-                value={draft.target}
-                onValueChange={(v) => set({ target: v as ExceptionTarget })}
-                options={targets.map((tg) => ({ value: tg, label: t.targetTypes[tg] }))}
-              />
+              <>
+                <SegmentedControl
+                  ariaLabel={t.targetLabel}
+                  value={draft.target}
+                  onValueChange={(v) => set({ target: v as ExceptionTarget })}
+                  options={targets.map((tg) => ({ value: tg, label: t.targetTypes[tg] }))}
+                />
+                <p className="text-caption text-text-muted">{t.targetHint}</p>
+              </>
             ) : (
               <p className="text-caption text-text-muted">{t.editHint}</p>
             )}
@@ -127,7 +130,7 @@ export function ExceptionFormView({ draft, onChange, onKindChange, access, resou
           </div>
 
           <div className="space-y-2">
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-2 gap-3 [&>*]:min-w-0">
               <Input type="date" label={t.from} value={draft.from} onChange={(e) => set({ from: e.target.value, to: draft.to < e.target.value ? e.target.value : draft.to })} />
               <Input type="date" label={t.to} value={draft.to} min={draft.from} onChange={(e) => set({ to: e.target.value })} />
             </div>
@@ -151,13 +154,13 @@ export function ExceptionFormView({ draft, onChange, onKindChange, access, resou
               <p className="text-sm font-medium text-text-primary">{t.rangesLabel}</p>
               <p className="text-caption text-text-muted">{rangesHint(draft.kind)}</p>
               {draft.ranges.map((r, i) => (
-                <div key={`range:${i}`} className="flex items-center gap-2">
+                <div key={`range:${i}`} className="flex flex-wrap items-center gap-2">
                   <input
                     type="time"
                     aria-label={fillVocab(t.rangeStart, { n: i + 1 })}
                     value={r.start}
                     onChange={(e) => setRange(i, { start: e.target.value })}
-                    className="min-h-11 min-w-0 flex-1 rounded-field border border-border-strong bg-surface-raised px-2 text-base text-text-primary md:text-sm"
+                    className="min-h-11 min-w-[8rem] flex-1 rounded-field border border-border-strong bg-surface-raised px-2 text-base text-text-primary md:text-sm"
                   />
                   <span className="text-text-muted" aria-hidden="true">
                     às
@@ -167,7 +170,7 @@ export function ExceptionFormView({ draft, onChange, onKindChange, access, resou
                     aria-label={fillVocab(t.rangeEnd, { n: i + 1 })}
                     value={r.end}
                     onChange={(e) => setRange(i, { end: e.target.value })}
-                    className="min-h-11 min-w-0 flex-1 rounded-field border border-border-strong bg-surface-raised px-2 text-base text-text-primary md:text-sm"
+                    className="min-h-11 min-w-[8rem] flex-1 rounded-field border border-border-strong bg-surface-raised px-2 text-base text-text-primary md:text-sm"
                   />
                   {draft.ranges.length > 1 && (
                     <Button iconOnly size="sm" variant="ghost" type="button" aria-label={fillVocab(t.rangeRemove, { n: i + 1 })} onClick={() => set({ ranges: draft.ranges.filter((_, idx) => idx !== i) })}>

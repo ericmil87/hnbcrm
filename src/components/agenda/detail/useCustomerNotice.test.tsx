@@ -173,7 +173,7 @@ describe("useUndoNoticeGate: desfazer depois do aviso", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
-  it("modo toast (folha que fecha antes): o aviso vira toast com 'Desfazer mesmo assim'", async () => {
+  it("modo toast (folha que fecha antes): o aviso vira toast com 'Desfazer'", async () => {
     plans(null, [], { customerAlreadyNotified: { event: "cancelled", sentAt: 5, conversationId: "conv1" } });
     const perform = vi.fn();
     render(<UndoHarness perform={perform} mode="toast" open={() => undefined} />);

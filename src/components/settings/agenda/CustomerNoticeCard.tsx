@@ -79,9 +79,11 @@ export function CustomerNoticeCard({ organizationId, now, canManage, value }: Cu
           label="Avisar o cliente automaticamente"
           description={value.enabled ? "Ligado: a cada mudança feita pela equipe, o cliente recebe a mensagem." : "Desligado: nada é enviado ao cliente."}
         />
+        {!canManage && <p className="text-caption text-text-muted">Só quem administra a agenda altera isto.</p>}
 
         <fieldset className="space-y-1" disabled={disabled}>
           <legend className="mb-1 text-sm font-medium text-text-primary">Em quais casos</legend>
+          {!value.enabled && <p className="mb-1 text-caption text-text-muted">Valem depois de ligar o aviso.</p>}
           {EVENTS.map((ev) => (
             <Checkbox
               key={ev.key}

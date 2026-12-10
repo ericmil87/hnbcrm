@@ -6,6 +6,7 @@
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { EXCEPTIONS_COPY } from "./agendaExceptionsCopy";
 
 const root = join(__dirname, "..", "..");
 const read = (p: string) => readFileSync(join(root, p), "utf8");
@@ -20,12 +21,20 @@ function tsxFiles(dir: string): string[] {
   return out;
 }
 
+/** Telas da rodada da Agenda no celular: agenda, configurações da agenda, preferências de notificação e o perfil da organização. */
+const SCAN_FILES = [
+  ...tsxFiles("src/components/agenda"),
+  ...tsxFiles("src/components/settings/agenda"),
+  ...tsxFiles("src/components/notifications"),
+  "src/components/settings/OrgProfilePanel.tsx",
+];
+
 describe("Agenda v2: alvos de toque e layout no celular", () => {
   it("fileira de botões que empilha no celular (flex-col-reverse) não usa `flex-1` puro", () => {
     // Em coluna, `flex-1` zera a base e vence a altura do botão: o "Marcar horário" da revisão ficou com 24 px.
     // Use `sm:flex-1` (só vale lado a lado).
     const bad: string[] = [];
-    for (const file of [...tsxFiles("src/components/agenda"), ...tsxFiles("src/components/settings/agenda")]) {
+    for (const file of SCAN_FILES) {
       const src = read(file);
       let from = 0;
       for (;;) {
@@ -99,5 +108,62 @@ describe("Agenda v2: alvos de toque e layout no celular", () => {
       if (/\.toLocale(?:Date|Time)?String\(\s*(?:\)|undefined|\[\])/.test(src) || /Intl\.(?:DateTimeFormat|NumberFormat)\(\s*(?:\)|undefined)/.test(src) || /navigator\.language/.test(src)) bad.push(file);
     }
     expect(bad).toEqual([]);
+  });
+
+  it("<input type=\"time\"> com `flex-1` não fica estreito: exige `min-w-[8rem]` ou `w-32` (cabe '09:00 AM')", () => {
+    const bad: string[] = [];
+    for (const file of SCAN_FILES) {
+      const src = read(file);
+      for (const m of src.matchAll(/<input\b[^>]*?type="time"[^>]*?>/gs)) {
+        const cls = /className="([^"]*)"/.exec(m[0])?.[1] ?? "";
+        if (/(?:^| )flex-1(?: |$)/.test(cls) && !/min-w-\[8rem\]|(?:^| )w-32(?: |$)/.test(cls)) bad.push(`${file}: ${m[0].replace(/\s+/g, " ").slice(0, 80)}`);
+      }
+    }
+    expect(bad).toEqual([]);
+  });
+
+  it("`grid-cols-2` com campo de data exige `min-w-0` nos filhos (o `type=\"date\"` do iOS não cabe em metade da tela)", () => {
+    const bad: string[] = [];
+    for (const file of SCAN_FILES) {
+      const src = read(file);
+      for (const m of src.matchAll(/<div className="([^"]*(?:^| )grid-cols-2(?: [^"]*)?)">/g)) {
+        const end = src.indexOf("</div>", m.index);
+        const body = src.slice(m.index, end < 0 ? undefined : end);
+        if (/type="date"/.test(body) && !/min-w-0/.test(m[1])) bad.push(`${file}: ${m[1]}`);
+      }
+    }
+    expect(bad).toEqual([]);
+  });
+
+  it("`Switch hideLabel` dentro de `.map(` mora num contêiner com `min-h-11` (a área de toque do interruptor não invade a vizinha)", () => {
+    const bad: string[] = [];
+    for (const file of SCAN_FILES) {
+      const src = read(file);
+      for (const m of src.matchAll(/<Switch\b[^>]*?hideLabel[^>]*?\/>/gs)) {
+        const before = src.slice(Math.max(0, m.index - 1800), m.index);
+        if (!before.includes(".map(")) continue;
+        const open = before.slice(before.lastIndexOf("<div"));
+        const tag = open.slice(0, open.indexOf(">") + 1);
+        if (!/min-h-11/.test(tag)) bad.push(`${file}: ${tag.replace(/\s+/g, " ").slice(0, 90)}`);
+      }
+    }
+    expect(bad).toEqual([]);
+  });
+
+  it("o `SegmentedControl` de alvo da exceção cabe em 326 px: rótulos somam no máximo 30 caracteres", () => {
+    const labels = Object.values(EXCEPTIONS_COPY.sheet.targetTypes);
+    expect(labels.join("").length).toBeLessThanOrEqual(30);
+    // O rótulo curto "Um tipo" precisa ser explicado no texto de apoio, que a tela mostra.
+    expect(EXCEPTIONS_COPY.sheet.targetHint).toMatch(/todos os recursos de um tipo/);
+    expect(read("src/components/settings/agenda/exceptions/ExceptionFormView.tsx")).toContain("t.targetHint");
+  });
+
+  it("toast do sonner com duas ações quebra linha no toque (o texto não é espremido)", () => {
+    const css = read("src/index.css");
+    const coarse = css.slice(css.indexOf("Ações do aviso (toast, sonner)"));
+    expect(coarse).toMatch(/\[data-sonner-toast\]\[data-styled='true'\]:has\(\[data-cancel\]\)\s*\{\s*flex-wrap:\s*wrap/);
+    expect(coarse).toMatch(/:has\(\[data-cancel\]\) \[data-content\]\s*\{\s*flex:\s*1 1 calc\(100% - /);
+    // As ações do aviso de desfazer têm rótulo curto: o par "Desfazer mesmo assim" + "Abrir conversa" não cabe em 326 px.
+    expect(read("src/components/agenda/detail/useCustomerNotice.tsx")).not.toContain('label: "Desfazer mesmo assim"');
   });
 });

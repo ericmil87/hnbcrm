@@ -58,4 +58,9 @@ describe("ReminderCard (item 9)", () => {
     render(<ReminderCard organizationId={"org1" as never} now={0} canManage={false} value={OFF} />);
     expect(screen.getByRole("switch", { name: "Lembrar o cliente automaticamente" })).toBeDisabled();
   });
+
+  it("sem permissão: diz por que as chaves estão desabilitadas", () => {
+    render(<ReminderCard organizationId={"org1" as never} now={0} canManage={false} value={OFF} />);
+    expect(screen.getByText("Só quem administra a agenda altera isto.")).toBeInTheDocument();
+  });
 });

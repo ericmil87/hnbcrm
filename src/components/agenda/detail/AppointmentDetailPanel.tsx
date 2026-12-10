@@ -248,8 +248,10 @@ function DetailBody({
           initialService={{ serviceId: appt.serviceId, variantKey: appt.variantKey }}
         />
       )}
-      <CustomerNoticeHistory rows={noticeRows} tz={tz} />
-      <ReminderHistory rows={reminderRows} tz={tz} />
+      <div className="space-y-3 px-4 pb-4">
+        <CustomerNoticeHistory rows={noticeRows} tz={tz} />
+        <ReminderHistory rows={reminderRows} tz={tz} />
+      </div>
       <CancelDialog open={cancelOpen} busy={busy} notice={noticePlan} onClose={() => setCancelOpen(false)} onConfirm={(reason, notify) => void confirmCancel(reason, notify)} />
       {noticeGate.dialog}
       {undoGate.dialog}

@@ -1,6 +1,7 @@
 import { useId } from "react";
 import { MessageSquareText } from "lucide-react";
 import { Checkbox } from "@/components/ui/Checkbox";
+import { Spinner } from "@/components/ui/Spinner";
 import { formatDate } from "@/lib/format";
 import { noticeHistoryText, noticePlanState, type CustomerNoticePlanView, type CustomerNoticeRowView } from "@/lib/customerNoticeUi";
 
@@ -36,7 +37,16 @@ export function CustomerNoticeLine({
   }
   // `undefined` = plano ainda carregando (quem usa desabilita o confirmar); `null`/desligado = nada aparece.
   const state = noticePlanState(notice);
-  if (!notice || state === "loading" || state === "hidden") return null;
+  if (state === "loading") {
+    // O confirmar fica desabilitado enquanto isto carrega: diga por quê. O Spinner já é `role="status"`; aqui fica só o texto lido.
+    return (
+      <p role="status" className="flex items-center gap-2 text-sm text-text-muted">
+        <span aria-hidden="true"><Spinner size="sm" /></span>
+        Verificando se o cliente será avisado…
+      </p>
+    );
+  }
+  if (!notice || state === "hidden") return null;
   if (state === "unavailable") {
     return (
       <p className="flex items-start gap-2 text-sm text-text-muted">

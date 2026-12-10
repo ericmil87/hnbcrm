@@ -479,7 +479,7 @@ function ManualSlotForm({
   return (
     <div ref={containerRef} className="space-y-3 rounded-card border border-border bg-surface-sunken p-3">
       <h3 className="text-sm font-semibold text-text-primary">{t.slot.manualTitle}</h3>
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-2 gap-3 [&>*]:min-w-0">
         <Input type="date" label={t.slot.manualDate} min={today} value={date} onChange={(e) => setDate(e.target.value)} />
         <Input type="time" label={t.slot.manualTime} step={300} value={time} onChange={(e) => setTime(e.target.value)} />
       </div>

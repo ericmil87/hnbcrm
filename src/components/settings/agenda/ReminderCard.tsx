@@ -66,6 +66,7 @@ export function ReminderCard({ organizationId, now, canManage, value }: Reminder
           label="Lembrar o cliente automaticamente"
           description={value.enabled ? "Ligado: o cliente recebe o lembrete dos horários marcados ou confirmados." : "Desligado: nada é enviado ao cliente."}
         />
+        {!canManage && <p className="text-caption text-text-muted">Só quem administra a agenda altera isto.</p>}
 
         <div className="space-y-3">
           <Switch

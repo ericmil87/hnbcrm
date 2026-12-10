@@ -406,6 +406,13 @@ describe("BookingFlowView", () => {
     expect(screen.getByRole("button", { name: /Remarcar|Marcar horário/ })).toBeEnabled();
   });
 
+  it("remarcar com o plano carregando: a revisão mostra a verificação (role=status)", async () => {
+    const line = <CustomerNoticeLine notice={undefined} skip={false} onSkipChange={() => undefined} />;
+    render(<Harness reschedule={{ fromStartTime: Date.now() }} notice={line} submitDisabled />);
+    await userEvent.click(timeButtons()[0]);
+    expect(screen.getByRole("status")).toHaveTextContent("Verificando se o cliente será avisado…");
+  });
+
   it("marcar horário novo: sem linha de aviso", async () => {
     render(<Harness />);
     await userEvent.click(screen.getByRole("button", { name: /Sessão/ }));

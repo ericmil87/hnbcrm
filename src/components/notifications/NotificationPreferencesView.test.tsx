@@ -137,6 +137,16 @@ describe("matriz", () => {
     expect(screen.getByRole("switch", { name: "Tarefa atrasada: No aparelho" })).toBeInTheDocument();
   });
 
+  it("células da matriz têm 44 px e o rótulo do canal (celular) é um label do interruptor", async () => {
+    setup();
+    await userEvent.click(screen.getByRole("button", { name: "Personalizar" }));
+    const sw = screen.getByRole("switch", { name: "Tarefa atrasada: E-mail" });
+    expect(sw.parentElement).toHaveClass("min-h-11");
+    const label = sw.parentElement!.querySelector("label");
+    expect(label).toHaveAttribute("for", sw.id);
+    expect(sw.id).not.toBe("");
+  });
+
   it("tipo sem template de e-mail mostra traço no lugar do interruptor", async () => {
     setup();
     await userEvent.click(screen.getByRole("button", { name: "Personalizar" }));

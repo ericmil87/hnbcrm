@@ -69,7 +69,7 @@ export function ConflictResolverSheet({ organizationId, conflict, resources, tz,
         kind={conflict.kind}
         suggestions={suggestionRows(conflict.suggestions, resources, tz)}
         groups={missingGroups(resources, appt.resources, conflict)}
-        busy={busy}
+        busy={busy || noticeGate.checking}
         onApplyResources={(choices) => {
           const ids = Object.values(choices);
           void run({ type: "resource", resourceIds: ids.length === 1 ? ids : applyReplacements(appt.resources, choices) });

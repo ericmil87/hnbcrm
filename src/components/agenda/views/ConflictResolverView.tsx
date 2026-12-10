@@ -55,7 +55,7 @@ export function ConflictResolverView(p: ConflictResolverViewProps) {
     const cancel = sub === "cancel";
     return (
       <div className="space-y-4">
-        <p className="text-sm text-text-secondary">{cancel ? "" : t.manualHint}</p>
+        {!cancel && <p className="text-sm text-text-secondary">{t.manualHint}</p>}
         <Textarea
           label={cancel ? t.cancelReason : t.manualNote}
           value={text}
@@ -147,9 +147,12 @@ export function ConflictResolverView(p: ConflictResolverViewProps) {
           ))
         )}
         {!single && p.groups.length > 1 && (
-          <Button size="sm" disabled={!allChosen || p.busy} onClick={() => p.onApplyResources(choices)}>
-            {t.applyChoices}
-          </Button>
+          <div className="space-y-1">
+            <Button size="sm" disabled={!allChosen || p.busy} onClick={() => p.onApplyResources(choices)}>
+              {t.applyChoices}
+            </Button>
+            {!allChosen && <p className="text-caption text-text-muted">{t.chooseEachHint}</p>}
+          </div>
         )}
       </section>
 
