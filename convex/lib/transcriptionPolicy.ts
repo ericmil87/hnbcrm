@@ -235,10 +235,12 @@ const KNOWN_WHISPER_HALLUCINATIONS: readonly string[] = [
   "obrigado por assistir",
   "inscreva-se no canal",
 ];
-/** Palavras do próprio `initial_prompt` que não contam como conteúdo. */
-const PROMPT_FILLER = /\b(transcricao|portugues|do|brasil|de|da|uma|um|nota|voz|em)\b/g;
-/** Acima disto (letras fora do prompt) é frase real que cita o idioma. */
-const ECHO_MAX_OTHER_LETTERS = 40;
+/**
+ * Palavras do nosso `initial_prompt` ("Transcrição de uma nota de voz em
+ * português do Brasil."), sem acento. Eco = texto feito SÓ delas; qualquer
+ * outra palavra ("faz", "por favor") = fala real.
+ */
+const PROMPT_WORDS: ReadonlySet<string> = new Set(["transcricao", "de", "uma", "nota", "voz", "em", "portugues", "do", "brasil"]);
 /** Texto vazio só é suspeito a partir desta duração. */
 const EMPTY_SUSPECT_MIN_SECONDS = 3;
 
@@ -260,8 +262,8 @@ export function isSuspectTranscript(text: string | undefined, durationSec: numbe
   const bare = folded.replace(/^[\s"'“”«»\-–—.…!?]+/, "").replace(/[\s"'“”«»\-–—.…!?,;:]+$/, "");
   if (KNOWN_WHISPER_HALLUCINATIONS.includes(bare)) return true;
   if (folded.includes("transcricao") && folded.includes("portugues do brasil")) {
-    const otherLetters = folded.replace(PROMPT_FILLER, "").replace(/[^a-z]/g, "");
-    return otherLetters.length <= ECHO_MAX_OTHER_LETTERS;
+    const words = folded.split(/[^a-z0-9]+/).filter((w) => w.length > 0);
+    return words.every((w) => PROMPT_WORDS.has(w));
   }
   return false;
 }

@@ -664,6 +664,45 @@ describe("estimador da fila local: custo fixo medido (11/12/2026)", () => {
     expect(snap.localOverheadMs).toBe(10_600);
   });
 
+  test("solo é decidido na entrada: só o 1º de uma rajada de 3 entra sem fila na frente", async () => {
+    const t = convexTest(schema, modules);
+    const s = await seed(t);
+    const ids = [await audio(t, s, SHORT), await audio(t, s, SHORT), await audio(t, s, SHORT)];
+    const starts = [];
+    for (const messageId of ids) {
+      starts.push(await t.mutation(internal.transcriptionRouting.internalLocalStart, { messageId, estMs: 20_000 }));
+    }
+    expect(starts.map((r) => r.solo)).toEqual([true, false, false]);
+    // Finish sem `solo` (os dois de trás) não mexe na média, mesmo com tempos longos.
+    for (const messageId of ids.slice(1)) {
+      await t.mutation(internal.transcriptionRouting.internalLocalFinish, { messageId, elapsedMs: 90_000, estimatedSeconds: 20 });
+    }
+    expect((await providerState(t, "local"))?.localOverheadEwmaMs).toBeUndefined();
+  });
+
+  test("rajada: job que entra com outros 2 em voo não amostra; job sozinho amostra", async () => {
+    vi.stubEnv("GROQ_API_KEY", "");
+    const t = convexTest(schema, modules);
+    const s = await seed(t);
+    const busyA = await audio(t, s, SHORT);
+    const busyB = await audio(t, s, SHORT);
+    await t.mutation(internal.transcriptionRouting.internalLocalStart, { messageId: busyA, estMs: 20_000 });
+    await t.mutation(internal.transcriptionRouting.internalLocalStart, { messageId: busyB, estMs: 20_000 });
+    const third = await audio(t, s, SHORT);
+    mockFetch([GROQ_OK], [WHISPER_OK]);
+    await t.action(internal.transcription.autoTranscribe, { messageId: third });
+    expect((await stored(t, third))?.metadata?.transcription?.status).toBe("done");
+    expect((await providerState(t, "local"))?.localOverheadEwmaMs).toBeUndefined();
+
+    // Os dois saem (sem amostra); um job sozinho agora amostra.
+    await t.mutation(internal.transcriptionRouting.internalLocalFinish, { messageId: busyA });
+    await t.mutation(internal.transcriptionRouting.internalLocalFinish, { messageId: busyB });
+    const lone = await audio(t, s, SHORT);
+    mockFetch([GROQ_OK], [WHISPER_OK]);
+    await t.action(internal.transcription.autoTranscribe, { messageId: lone });
+    expect((await providerState(t, "local"))?.localOverheadEwmaMs).toBe(10_600);
+  });
+
   test("a estimativa registrada na fila usa a média gravada", async () => {
     vi.stubEnv("GROQ_API_KEY", "");
     const t = convexTest(schema, modules);

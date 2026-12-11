@@ -283,7 +283,7 @@ async function runTranscription(
     const remainingMs = ACTION_BUDGET_MS - (Date.now() - startedAt);
     const timeoutMs = Math.min(whisperTimeoutMsForSize(message.size), remainingMs);
     if (timeoutMs < 30_000) break;
-    await ctx.runMutation(internal.transcriptionRouting.internalLocalStart, {
+    const localStart: { solo: boolean } = await ctx.runMutation(internal.transcriptionRouting.internalLocalStart, {
       messageId: message.messageId,
       estMs: localProcessingEstimateMs(
         message.size,
@@ -298,10 +298,15 @@ async function runTranscription(
       result = await callWhisper(serviceUrl!, serviceToken, audioUrl, { timeoutMs });
     } finally {
       localElapsedMs = Date.now() - localStartedAt;
-      // Só POST bem-sucedido alimenta a média do custo fixo (timeout/erro distorceriam).
+      // Só POST bem-sucedido E sem fila na frente (`solo`) alimenta a média do
+      // custo fixo: timeout/erro distorceriam, e a espera atrás de outro job já
+      // é contada pela fila (`localQueueWaitMs`) — amostrá-la de novo inflaria
+      // a média até todo áudio parecer "local ocupado".
       await ctx.runMutation(internal.transcriptionRouting.internalLocalFinish, {
         messageId: message.messageId,
-        ...(result?.status === "done" ? { elapsedMs: localElapsedMs, estimatedSeconds } : {}),
+        ...(result?.status === "done" && localStart.solo
+          ? { elapsedMs: localElapsedMs, estimatedSeconds, solo: true }
+          : {}),
       });
     }
     if (result.status === "done") {

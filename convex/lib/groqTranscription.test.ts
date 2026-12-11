@@ -230,6 +230,9 @@ describe("isSuspectTranscript (eco do prompt / alucinação conhecida)", () => {
       )
     ).toBe(false);
     expect(isSuspectTranscript("Quero falar português do Brasil", 2)).toBe(false);
+    // Revisão: frase curta com UMA palavra fora do prompt é fala real.
+    expect(isSuspectTranscript("Faz a transcrição em português do Brasil, por favor", 3)).toBe(false);
+    expect(isSuspectTranscript("Transcrição em português do Brasil, obrigado", 2)).toBe(false);
   });
   test("alucinações conhecidas: só a frase exata", () => {
     expect(isSuspectTranscript("Legendas pela comunidade Amara.org", 4)).toBe(true);

@@ -93,16 +93,24 @@ export const internalRoutingSnapshot = internalQuery({
   },
 });
 
+/**
+ * Registra o job na fila estimada. `solo` = nenhum outro job em voo NA HORA
+ * DE ENTRAR: o Whisper da VPS é serial, então só quem já estava na frente
+ * atrasa este POST (quem chega depois espera atrás dele). Decidido aqui, e não
+ * no fim, porque no fim os que estavam na frente já saíram da lista e os que
+ * chegaram depois (inofensivos) estão nela.
+ */
 export const internalLocalStart = internalMutation({
   args: { messageId: v.id("messages"), estMs: v.number() },
-  returns: v.null(),
+  returns: v.object({ solo: v.boolean() }),
   handler: async (ctx, args) => {
     const now = Date.now();
     const local = await stateFor(ctx, LOCAL_KEY);
     const live = liveEntries(local?.localInFlight, now).filter((e) => e.messageId !== args.messageId);
+    const solo = live.length === 0;
     live.push({ messageId: args.messageId, startedAt: now, estMs: Math.max(0, Math.min(args.estMs, LOCAL_STALE_MS)) });
     await upsert(ctx, LOCAL_KEY, local, { localInFlight: live.slice(-LOCAL_IN_FLIGHT_CAP) }, now);
-    return null;
+    return { solo };
   },
 });
 
@@ -112,6 +120,8 @@ export const internalLocalFinish = internalMutation({
     /** Só num POST local bem-sucedido: duração dele e a duração estimada do áudio (R7). */
     elapsedMs: v.optional(v.number()),
     estimatedSeconds: v.optional(v.number()),
+    /** O job entrou sem ninguém na frente (`internalLocalStart`). Sem isto, não amostra. */
+    solo: v.optional(v.boolean()),
   },
   returns: v.null(),
   handler: async (ctx, args) => {
@@ -120,7 +130,7 @@ export const internalLocalFinish = internalMutation({
     if (!local) return null;
     const live = liveEntries(local.localInFlight, now).filter((e) => e.messageId !== args.messageId);
     const overhead =
-      args.elapsedMs !== undefined && args.estimatedSeconds !== undefined
+      args.solo === true && args.elapsedMs !== undefined && args.estimatedSeconds !== undefined
         ? {
             localOverheadEwmaMs: nextLocalOverheadEwmaMs(
               local.localOverheadEwmaMs,
