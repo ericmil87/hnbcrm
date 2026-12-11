@@ -11,6 +11,8 @@
  *   hardcode no repo.
  * - Dedupe por `kind`: no máximo 1 e-mail por `kind` a cada `throttleMs`
  *   (default 6 h); as ocorrências suprimidas são contadas e citadas no próximo.
+ *   `throttleMs <= 0` = sem dedupe aqui: não toca `platformAlerts`, só envia
+ *   (para quem já deduplica no chamador).
  * - Envio só por `sendTransactionalEmail` (respeita o `RESEND_TEST_MODE` do DEV
  *   e a lista de supressão).
  * - Conteúdo: o chamador manda texto já seguro (sem chave, sem dado de
@@ -18,7 +20,7 @@
  */
 import type { MutationCtx } from "../_generated/server";
 import { sendTransactionalEmail } from "../email";
-import { escapeHtml } from "../emailTemplates";
+import { escapeHtml, safeUrl } from "../emailTemplates";
 
 export const DEFAULT_PLATFORM_ALERT_THROTTLE_MS = 6 * 3_600_000;
 
@@ -40,6 +42,10 @@ export type PlatformAlertInput = {
   throttleMs?: number;
   /** Condição observada (platformCondition): desde quando o problema está ativo. */
   activeSince?: number;
+  /** Link de ação (ex. o chamado no painel `/admin/suporte/<id>`), montado com `appUrl()`. */
+  link?: { href: string; label: string };
+  /** Rótulo das ocorrências suprimidas ("nova(s) mensagem(ns)"); padrão "vez(es)" do mesmo problema. */
+  repeatLabel?: string;
 };
 
 /** "há 2 h" / "há 35 min" (para o lembrete de uma condição ativa). */
@@ -67,7 +73,8 @@ export function buildPlatformAlertEmail(
 ): { subject: string; html: string } {
   const e = escapeHtml;
   const tag = input.severity === "critical" ? "[HNBCRM][CRÍTICO]" : "[HNBCRM]";
-  const hours = Math.max(1, Math.round(extra.throttleMs / 3_600_000));
+  // Janela curta (suporte, minutos) não vira "1 h" no rodapé.
+  const windowLabel = extra.throttleMs >= 3_600_000 ? `${Math.max(1, Math.round(extra.throttleMs / 3_600_000))} h` : formatElapsed(extra.throttleMs);
   const now = extra.now ?? Date.now();
   // Condição: o lembrete diz há quanto tempo o problema dura (o contador de
   // suprimidos ali contaria observações do cron, não ocorrências).
@@ -77,7 +84,9 @@ export function buildPlatformAlertEmail(
         ? `<p>Problema ativo há ${e(formatElapsed(now - input.activeSince))}. Você recebe um aviso de "resolvido" quando ele sumir.</p>`
         : `<p>Você recebe um aviso de "resolvido" quando o problema sumir.</p>`
       : extra.suppressed > 0
-        ? `<p>O mesmo problema aconteceu mais ${extra.suppressed} vez(es) desde o último aviso.</p>`
+        ? input.repeatLabel
+          ? `<p>Mais ${extra.suppressed} ${e(input.repeatLabel)} desde o último aviso.</p>`
+          : `<p>O mesmo problema aconteceu mais ${extra.suppressed} vez(es) desde o último aviso.</p>`
         : "";
   return {
     subject: `${tag} ${input.title}`.slice(0, 160),
@@ -85,9 +94,11 @@ export function buildPlatformAlertEmail(
       `<p><strong>${e(input.detail)}</strong></p>` +
       (input.howToFix ? `<p><strong>Como resolver:</strong> ${e(input.howToFix)}</p>` : "") +
       (input.fallback ? `<p>${e(input.fallback)}</p>` : "") +
+      (input.link ? `<p><a href="${safeUrl(input.link.href)}">${e(input.link.label)}</a></p>` : "") +
       repeat +
       `<p style="color:#666">Deployment: ${e(extra.deployment)}. Tipo: ${e(input.kind)}. ` +
-      `Este aviso se repete no máximo a cada ${hours} h por tipo.</p>`,
+      // throttleMs 0 = um e-mail por ocorrência (o chamador já deduplica, ex. `asaas_card_refused`).
+      (extra.throttleMs <= 0 ? `Um aviso por ocorrência.</p>` : `Este aviso se repete no máximo a cada ${windowLabel} por tipo.</p>`),
   };
 }
 
@@ -100,6 +111,17 @@ export async function platformAlert(ctx: MutationCtx, input: PlatformAlertInput)
   const throttleMs = input.throttleMs ?? DEFAULT_PLATFORM_ALERT_THROTTLE_MS;
   const recipient = process.env.PLATFORM_ALERT_EMAIL?.trim();
   const kind = input.kind.slice(0, 80);
+
+  // Sem janela (`throttleMs <= 0`): o chamador já deduplica (ex. `asaas_card_refused`, 1x por cobrança).
+  // Não lê nem grava a linha do kind: ela viraria ponto de disputa (OCC) entre ocorrências independentes
+  // e o carimbo não serve para nada. Só envia. (`internalRaise` força mínimo de 60 s: nunca cai aqui.)
+  if (throttleMs <= 0) {
+    if (!recipient) return { sent: false, reason: "no_recipient" };
+    const { subject, html } = buildPlatformAlertEmail(input, { deployment: deploymentLabel(), suppressed: 0, throttleMs });
+    const ok = await sendTransactionalEmail(ctx, { to: recipient, subject, html, kind: `platform_alert:${kind}` });
+    return ok ? { sent: true } : { sent: false, reason: "send_failed" };
+  }
+
   const row = await ctx.db
     .query("platformAlerts")
     .withIndex("by_kind", (q) => q.eq("kind", kind))

@@ -14,7 +14,7 @@ interface ReminderCardProps {
   now: number;
   canManage: boolean;
   /** `settings.reminders` do `getConfig` (ausente = sem acesso à automação). */
-  value: { enabled: boolean; ack?: { by: string; at: number }; dayBefore: boolean; dayBeforeAtMin: number; hoursBefore?: number };
+  value: { enabled: boolean; ack?: { by: string; at: number }; dayBefore: boolean; dayBeforeAtMin: number; hoursBefore?: number; confirmByReply?: boolean };
 }
 
 const HOUR_OPTIONS = [
@@ -66,6 +66,7 @@ export function ReminderCard({ organizationId, now, canManage, value }: Reminder
           label="Lembrar o cliente automaticamente"
           description={value.enabled ? "Ligado: o cliente recebe o lembrete dos horários marcados ou confirmados." : "Desligado: nada é enviado ao cliente."}
         />
+        {!canManage && <p className="text-caption text-text-muted">Só quem administra a agenda altera isto.</p>}
 
         <div className="space-y-3">
           <Switch
@@ -83,7 +84,7 @@ export function ReminderCard({ organizationId, now, canManage, value }: Reminder
               onValueChange={(val) => void save({ dayBeforeAtMin: Number(val) }, "Alterações salvas")}
               options={AT_OPTIONS}
               disabled={disabled}
-              hint="Entre 08:00 e 20:00. Horário marcado depois dessa hora não recebe o lembrete da véspera."
+              hint="Entre 08:00 e 20:00. Sai a partir da hora que você escolher (até cerca de uma hora depois). Horário marcado depois dessa hora não recebe o lembrete da véspera."
             />
           )}
           <Select
@@ -99,7 +100,13 @@ export function ReminderCard({ organizationId, now, canManage, value }: Reminder
 
         <div className="space-y-2 rounded-card border border-border bg-surface-sunken p-3">
           <p className="text-sm font-medium text-text-primary">Como a mensagem chega ao cliente</p>
-          <p className="text-xs text-text-muted">Exemplo com um serviço seu. Nunca vai o nome do profissional, a sala nem o preço. O cliente pode responder e a equipe ou a IA cuidam da resposta.</p>
+          <p className="text-xs text-text-muted">
+            Exemplo com um serviço seu. Nunca vai o nome do profissional, a sala nem o preço.{" "}
+            {value.confirmByReply
+              ? "Se o cliente responder SIM ao lembrete que pede confirmação, a presença fica confirmada sozinha; outras respostas ficam com a equipe ou a IA."
+              : "O cliente pode responder e a equipe ou a IA cuidam da resposta."}
+          </p>
+          {value.confirmByReply && <p className="text-xs font-medium text-text-secondary">Confirmação de presença por resposta: em teste</p>}
           {preview === undefined ? (
             <p className="text-sm text-text-muted">Carregando…</p>
           ) : preview === null ? null : (

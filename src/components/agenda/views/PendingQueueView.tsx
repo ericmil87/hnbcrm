@@ -38,7 +38,8 @@ export interface PendingConflict {
 
 export interface PendingSuggestion {
   _id: string;
-  conversationId: string;
+  /** Ausente = o leitor não vê a conversa: sem botão "Abrir conversa". */
+  conversationId?: string;
   act: string;
   parsed: { localDate?: string; timeMin?: number; serviceId?: string };
   /** Por que o sistema não marcou sozinho (código curto do servidor). */
@@ -158,7 +159,7 @@ export function PendingQueueView(p: PendingQueueViewProps) {
                   )}
                   {expired && <p className="basis-full text-caption text-text-secondary">{t.expired}</p>}
                   {!expired && groupMustResolve(a) && <p className="self-center text-caption text-semantic-warning">{VIEWS_COPY.conflict.needsFirst}</p>}
-                  <Button size="sm" variant={expired ? "primary" : "secondary"} disabled={busy} onClick={() => p.onDecline(a._id)}>
+                  <Button size="sm" variant="secondary" disabled={busy} onClick={() => p.onDecline(a._id)}>
                     {expired ? t.declineProposal : t.decline}
                   </Button>
                   {expired && (
@@ -235,9 +236,11 @@ export function PendingQueueView(p: PendingQueueViewProps) {
                     {SUGGESTION_COPY.dismiss}
                   </Button>
                 )}
-                <Button size="sm" variant="secondary" onClick={() => p.onOpenConversation(s.conversationId)}>
-                  {t.openConversation}
-                </Button>
+                {s.conversationId && (
+                  <Button size="sm" variant="secondary" onClick={() => p.onOpenConversation(s.conversationId!)}>
+                    {t.openConversation}
+                  </Button>
+                )}
               </div>
             </li>
           );

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   buildCustomerNoticeText,
+  classifyAiAct,
   classifyStaffAct,
   CUSTOMER_NOTICE_REASON_LABEL,
   CUSTOMER_NOTICE_SKIP_REASONS,
@@ -108,7 +109,10 @@ describe("classificação do ato (só a equipe avisa)", () => {
 
 describe("interruptor e idempotência", () => {
   it("sem aceite NADA liga, mesmo com eventos marcados; eventos ausentes = pré-marcados", () => {
-    expect(resolveCustomerNotices(undefined)).toEqual({ enabled: false, ack: undefined, events: { rescheduled: true, cancelled: true, approved: true, declined: true } });
+    expect(resolveCustomerNotices(undefined)).toEqual({ enabled: false, ack: undefined, events: { rescheduled: true, cancelled: true, approved: true, declined: true, expired: false } });
+    // `expired` é o caso OPCIONAL: ausente = desligado, mesmo com o aviso ligado.
+    expect(resolveCustomerNotices({ ack: { by: "m", at: 1 } }).events.expired).toBe(false);
+    expect(resolveCustomerNotices({ ack: { by: "m", at: 1 }, expired: true }).events.expired).toBe(true);
     expect(resolveCustomerNotices({ enabled: true }).enabled).toBe(false);
     expect(resolveCustomerNotices({ ack: { by: "m", at: 1 } }).enabled).toBe(true);
     expect(resolveCustomerNotices({ ack: { by: "m", at: 1 }, enabled: false }).enabled).toBe(false);
@@ -148,5 +152,18 @@ describe("dois atos antes do envio (reconcileCustomerNotice: o que o cliente con
     expect(knownBeforeAct({ event: "cancelled", proposal: false, fromPending: false }, 9)).toEqual(booked(9));
     expect(knownBeforeAct({ event: "approved", proposal: false, fromPending: false }, 9)).toEqual(pending(9));
     expect([noticeStatusOf("confirmed"), noticeStatusOf("pending_approval"), noticeStatusOf("rescheduled"), noticeStatusOf("completed")]).toEqual(["booked", "pending", null, null]);
+  });
+});
+
+describe("classifyAiAct (ato da IA que entra na fila se a resposta dela não sair)", () => {
+  it("remarcação direta e cancelamento do marcado entram; desistência, pedido de troca e desfazer não", () => {
+    expect(classifyAiAct({ action: "update", appointment: { status: "scheduled" }, beforeStatus: "scheduled", beforeStart: 5, metadata: { rescheduledFromId: "x" } })).toMatchObject({ event: "rescheduled", previousStartTime: 5 });
+    expect(classifyAiAct({ action: "update", appointment: { status: "cancelled", cancelledFromStatus: "confirmed" }, metadata: { statusChange: true, byClass: "client" } })).toMatchObject({ event: "cancelled", proposal: false });
+    // Proposta aprovada e cancelada pela IA: é o horário marcado do cliente.
+    expect(classifyAiAct({ action: "update", appointment: { status: "cancelled", cancelledFromStatus: "scheduled", rescheduleOfId: "o" }, metadata: { statusChange: true, byClass: "client" } })).toMatchObject({ event: "cancelled" });
+    expect(classifyAiAct({ action: "update", appointment: { status: "cancelled", cancelledFromStatus: "pending_approval" }, metadata: { statusChange: true, byClass: "client" } })).toBeNull();
+    expect(classifyAiAct({ action: "create", appointment: { status: "pending_approval", rescheduleOfId: "o" }, metadata: { statusChange: false } })).toBeNull();
+    expect(classifyAiAct({ action: "update", appointment: { status: "cancelled", cancelledFromStatus: "scheduled" }, metadata: { statusChange: true, undo: true } })).toBeNull();
+    expect(classifyAiAct({ action: "update", appointment: { status: "rescheduled" }, beforeStatus: "scheduled", metadata: { statusChange: true, rescheduledToId: "n" } })).toBeNull();
   });
 });

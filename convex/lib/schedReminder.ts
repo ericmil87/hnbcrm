@@ -50,6 +50,10 @@ export const REMINDER_SKIP_REASONS = [
   "quiet_hours",
   /** O momento do lembrete já tinha passado quando o recurso (ou a configuração) foi ligado: nada retroativo. */
   "before_activation",
+  /** Um aviso de mudança DESTE agendamento (remarcação, aprovação…) foi ENVIADO há menos de `RECENT_CHANGE_NOTICE_MS`: duas mensagens automáticas seguidas não. */
+  "recent_change_notice",
+  /** Interruptor único de emergência `AGENDA_CUSTOMER_MESSAGES_DISABLED`: toda mensagem automática da agenda ao cliente suspensa. */
+  "globally_disabled",
 ] as const;
 export type ReminderSkipReason = (typeof REMINDER_SKIP_REASONS)[number];
 export const reminderSkipReasonValidator = v.union(
@@ -69,6 +73,8 @@ export const reminderSkipReasonValidator = v.union(
   v.literal("already_reminded"),
   v.literal("quiet_hours"),
   v.literal("before_activation"),
+  v.literal("recent_change_notice"),
+  v.literal("globally_disabled"),
 );
 
 export const REMINDER_REASON_LABEL: Record<ReminderSkipReason, string> = {
@@ -88,7 +94,12 @@ export const REMINDER_REASON_LABEL: Record<ReminderSkipReason, string> = {
   already_reminded: "o cliente já recebeu o outro lembrete deste horário",
   quiet_hours: "o momento do lembrete cai fora do horário de envio (08:00 às 21:00)",
   before_activation: "o momento do lembrete já tinha passado quando o lembrete foi ligado",
+  recent_change_notice: "o cliente acabou de receber o aviso de mudança deste horário",
+  globally_disabled: "as mensagens automáticas da agenda estão suspensas temporariamente",
 };
+
+/** Aviso de mudança ENVIADO há menos disto barra o lembrete do mesmo agendamento (`recent_change_notice`). */
+export const RECENT_CHANGE_NOTICE_MS = 3 * 3_600_000;
 
 /** Motivos que expõem algo do CONTATO: quem só vê a própria agenda recebe um "não enviado" genérico. */
 export const REMINDER_CONTACT_DETAIL_REASONS: ReadonlySet<ReminderSkipReason> = new Set(["not_a_client", "opted_out", "not_on_whatsapp", "no_channel_identity"]);
@@ -217,8 +228,23 @@ function cleanName(name: string, max: number): string {
 }
 
 /**
+ * Bloco 3: pergunta CANÔNICA do servidor no fim do lembrete quando a confirmação de presença por resposta está ligada. A resposta só
+ * confirma se o lembrete enviado TERMINA com esta frase exata (e leva a marca `schedNotice.presencePrompt`).
+ */
+export const PRESENCE_PROMPT = "Para confirmar presença, responda SIM.";
+
+/** Mensagem do servidor depois da confirmação (mesma regra de conteúdo do lembrete: serviço, dia, data e hora). */
+export function buildPresenceConfirmedText(input: { serviceName: string; startTime: number; now: number; tz: string }): string {
+  const svc = cleanName(input.serviceName, 60) || "atendimento";
+  const dayDiff = localDateOf(input.startTime, input.tz) === localDateOf(input.now, input.tz) ? "hoje" : localDateOf(input.startTime, input.tz) === addLocalDays(localDateOf(input.now, input.tz), 1) ? "amanhã" : "";
+  const when = formatSlotText(input.startTime, input.now, input.tz);
+  return `Presença confirmada: ${svc} ${dayDiff ? `${dayDiff}, ${when}` : when}. Obrigado!`;
+}
+
+/**
  * Texto fixo do sistema. Convida à resposta sem prometer automação. Só serviço, dia, data e hora (como os avisos da agenda):
- * nunca profissional, sala, preço nem observação. `party` > 1 cita "N pessoas".
+ * nunca profissional, sala, preço nem observação. `party` > 1 cita "N pessoas". `presencePrompt` (bloco 3) termina com
+ * `PRESENCE_PROMPT`; ausente = o texto de sempre, byte a byte.
  */
 export function buildReminderText(input: {
   kind: ReminderKind;
@@ -228,6 +254,7 @@ export function buildReminderText(input: {
   partySize?: number;
   now: number;
   tz: string;
+  presencePrompt?: boolean;
 }): string {
   const svc = cleanName(input.serviceName, 60) || "atendimento";
   const name = cleanName(input.firstName ?? "", 30);
@@ -236,5 +263,6 @@ export function buildReminderText(input: {
   const dayDiff = localDateOf(input.startTime, input.tz) === localDateOf(input.now, input.tz) ? "hoje" : localDateOf(input.startTime, input.tz) === addLocalDays(localDateOf(input.now, input.tz), 1) ? "amanhã" : "";
   const when = formatSlotText(input.startTime, input.now, input.tz);
   const lead = dayDiff ? `${dayDiff}, ${when}` : when;
-  return `${name ? `Olá, ${name}!` : "Olá!"} Lembrete: ${what} ${lead}. Se precisar mudar ou cancelar, responda por aqui.`;
+  const base = `${name ? `Olá, ${name}!` : "Olá!"} Lembrete: ${what} ${lead}. Se precisar mudar ou cancelar, responda por aqui.`;
+  return input.presencePrompt === true ? `${base} ${PRESENCE_PROMPT}` : base;
 }

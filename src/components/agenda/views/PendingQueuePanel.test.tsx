@@ -70,6 +70,8 @@ describe("PendingQueuePanel: aviso ao cliente nas ações de 1 toque (item 8)", 
     await userEvent.click(screen.getByRole("button", { name: "Aprovar" }));
     expect(await screen.findByText("O cliente será avisado pelo WhatsApp com uma mensagem automática.")).toBeInTheDocument();
     expect(setStatus()).not.toHaveBeenCalled();
+    // A confirmação diz QUAL horário: cliente, serviço, dia e hora.
+    expect(screen.getByRole("dialog", { name: "Aprovar este horário?" })).toHaveTextContent(/Maria · .*às \d{2}:\d{2}/);
     await userEvent.click(screen.getByLabelText("Não avisar desta vez"));
     await userEvent.click(within(screen.getByRole("dialog", { name: "Aprovar este horário?" })).getByRole("button", { name: "Aprovar" }));
     await waitFor(() => expect(setStatus()).toHaveBeenCalledTimes(1));

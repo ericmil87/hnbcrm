@@ -5,6 +5,10 @@
  * de cliente; as mensagens saem só com contagens e nomes de org.
  */
 
+import { isWebhookInterrupted, type AsaasWebhookConfig, type AsaasPaymentStatusRow } from "./asaasApi";
+import { dayToMs, isPaidStatus } from "./billingInvoices";
+import { maskDigitRuns } from "./telegramFormat";
+
 // ── Envs e limiares ─────────────────────────────────────────────────────────
 
 /** Número positivo de uma env, ou o default (ausente, vazio, NaN, ≤ 0). */
@@ -158,4 +162,138 @@ export function summarizeNames(names: string[], max = 5): string {
 export function bridgeProbeRoundFailing(checked: number, probeErrors: number): boolean {
   const total = checked + probeErrors;
   return probeErrors >= 2 && total > 0 && probeErrors / total >= 0.8;
+}
+
+// ── Asaas: webhook e renovação (só detecção; nada aqui muda dado de cliente) ─
+
+export type AsaasWebhookVerdict = "ok" | "missing" | "disabled" | "interrupted";
+
+/**
+ * Estado do webhook DESTE deployment na lista do Asaas: nenhum com a URL = `missing`; algum ligado e não
+ * interrompido = `ok`; senão `interrupted` (fila parada) ou `disabled` (desligado no painel).
+ */
+export function evaluateAsaasWebhook(hooks: AsaasWebhookConfig[], url: string): AsaasWebhookVerdict {
+  const mine = hooks.filter((w) => w.url === url);
+  if (mine.length === 0) return "missing";
+  if (mine.some((w) => w.enabled !== false && !isWebhookInterrupted(w))) return "ok";
+  return mine.some((w) => isWebhookInterrupted(w)) ? "interrupted" : "disabled";
+}
+
+const HOUR_MS = 3_600_000;
+/** Hora UTC da verificação diária de renovação (09:00 em Brasília, depois da virada do dia no Asaas). */
+export const RENEWAL_CHECK_HOUR_UTC = 12;
+/** Ciclo vencido há mais que isso sem pagamento processado = renovação perdida (fim do ciclo é meia-noite UTC). */
+export const RENEWAL_MISSED_AFTER_MS = 48 * HOUR_MS;
+/** Pagamento confirmado no Asaas (dia do pagamento, meia-noite UTC) há mais que isso sem a fatura `paid` aqui. */
+export const PAID_NOT_PROCESSED_AFTER_MS = 48 * HOUR_MS;
+/** Só olha pagamentos e faturas abertas dos últimos 45 dias (histórico antigo já foi visto ou é anterior à integração). */
+export const RENEWAL_LOOKBACK_MS = 45 * 24 * HOUR_MS;
+/** Teto de assinaturas relidas no Asaas por rodada (o resto entra só na contagem de não verificadas). */
+export const RENEWAL_CHECK_MAX_SUBSCRIPTIONS = 20;
+/** Páginas de cobranças por assinatura e tamanho da página (teto de chamadas por rodada = 20 × 2). */
+export const RENEWAL_CHECK_MAX_PAGES = 2;
+export const RENEWAL_CHECK_PAGE_SIZE = 20;
+
+/** Org fora de toda vigia de cobrança: sem `billing`, `legacy` ou `quiet` (clientes VIP). */
+export function billingWatchExcluded(billing: { status?: string; quiet?: boolean } | undefined): boolean {
+  return !billing || billing.status === "legacy" || billing.quiet === true;
+}
+
+/** Alerta pontual ao dono quando o webhook registra uma recusa de cartão nova (1x por cobrança). */
+export const CARD_REFUSED_ALERT_KIND = "asaas_card_refused";
+/**
+ * Sem janela de dedupe: cada recusa nova vira um e-mail. A repetição já é barrada antes (o alerta sai só
+ * quando `cardIssue.paymentId` muda), e com uma linha só por kind a 2ª org recusada na mesma janela
+ * sumiria do aviso (o e-mail suprimido não leva nome de org, só a contagem). Com 0 a porta nem toca
+ * `platformAlerts` (sem disputa OCC entre recusas de orgs diferentes).
+ */
+export const CARD_REFUSED_ALERT_THROTTLE_MS = 0;
+
+/**
+ * Texto do alerta `asaas_card_refused`. Leva só nome da org, valor e id da cobrança: nunca e-mail,
+ * CPF/CNPJ, telefone, cartão, link de pagamento nem id de cliente do Asaas.
+ */
+export function cardRefusedAlertText(input: { orgName: string; paymentId: string; valueBrl?: string }): {
+  title: string;
+  detail: string;
+  howToFix: string;
+} {
+  const value = input.valueBrl ? ` de ${input.valueBrl}` : "";
+  // Nome de MEI costuma levar CPF/CNPJ: mascarado aqui para nenhum chamador esquecer.
+  return {
+    title: "Cartão recusado numa cobrança",
+    detail: `O cartão da org "${maskDigitRuns(input.orgName)}" foi recusado na cobrança${value} (cobrança ${input.paymentId}).`,
+    howToFix:
+      "O cliente já foi avisado para trocar o cartão. Acompanhe em Configurações › Uso e fatura da conta ou pelo relatório opsBilling:internalBillingReport. Se não pagar, o alerta de renovação parada chega em 48 h.",
+  };
+}
+
+export type RenewalVerdict = "missed" | "ok" | "no_date" | "skip";
+
+/**
+ * Caso 1 (silêncio): org `active` com assinatura vinculada, sem cancelamento agendado, cujo fim de ciclo
+ * passou há mais de 48 h. `past_due` fica de fora de propósito: o PAYMENT_OVERDUE chegou (o Asaas falou)
+ * e o atraso tem alerta próprio (`asaas_past_due_grace_expired`); um pagamento dele que se perdeu é pego
+ * pelo caso 2 (fatura aberta relida). Sem `currentPeriodEnd` não dá para julgar (`no_date`).
+ */
+export function renewalVerdict(input: {
+  status: string | undefined;
+  linked: boolean;
+  cancelAt: number | undefined;
+  currentPeriodEnd: number | undefined;
+  now: number;
+}): RenewalVerdict {
+  if (input.status !== "active" || !input.linked || input.cancelAt !== undefined) return "skip";
+  if (input.currentPeriodEnd === undefined) return "no_date";
+  return input.currentPeriodEnd + RENEWAL_MISSED_AFTER_MS < input.now ? "missed" : "ok";
+}
+
+/**
+ * Caso 2: cobrança CONFIRMED/RECEIVED no Asaas, paga (dia mais cedo entre confirmação e pagamento) entre
+ * 45 dias e 48 h atrás. Quem chama confere se a fatura local está `paid`.
+ */
+export function paidLongAgo(p: AsaasPaymentStatusRow, now: number): boolean {
+  const paidDay = paidDayOf(p);
+  return paidDay !== undefined && paidDay + PAID_NOT_PROCESSED_AFTER_MS < now && paidDay >= now - RENEWAL_LOOKBACK_MS;
+}
+
+/** Dia (meia-noite UTC) em que a cobrança foi paga: o mais cedo entre confirmação e pagamento; não paga = undefined. */
+function paidDayOf(p: AsaasPaymentStatusRow): number | undefined {
+  if (p.deleted || !isPaidStatus(p.status)) return undefined;
+  const days = [dayToMs(p.confirmedDate), dayToMs(p.paymentDate)].filter((d): d is number => d !== undefined);
+  return days.length ? Math.min(...days) : undefined;
+}
+
+/**
+ * Org em atraso que já quitou no Asaas (PAYMENT_RECEIVED perdido; a fatura local pode até estar `paid` pelo
+ * PAYMENT_UPDATED): a cobrança que a deixou em atraso (vencimento `causeDue` = `graceUntil` − carência)
+ * está paga no Asaas há mais de 48 h e nenhuma OUTRA cobrança lida está OVERDUE. Sem `causeDue` não dá
+ * para saber qual cobrança foi: não acusa.
+ */
+export function pastDueSettledInAsaas(payments: AsaasPaymentStatusRow[], causeDue: number | undefined, now: number): boolean {
+  if (causeDue === undefined) return false;
+  if (payments.some((p) => !p.deleted && p.status === "OVERDUE")) return false;
+  const cause = payments.find((p) => !p.deleted && dayToMs(p.dueDate) === causeDue);
+  const paidDay = cause ? paidDayOf(cause) : undefined;
+  return paidDay !== undefined && paidDay + PAID_NOT_PROCESSED_AFTER_MS < now;
+}
+
+/** Falhas de rede/5xx SEGUIDAS que encerram a rodada (o resto conta como não verificado). */
+export const RENEWAL_CHECK_BREAKER = 3;
+/** Orçamento de relógio da verificação (a action tem 10 min): passou disso, para de ler. */
+export const RENEWAL_CHECK_TIME_BUDGET_MS = 8 * 60_000;
+
+/**
+ * Escolhe até `max` candidatas: a fila de prioridade (`active`/`past_due`) antes do resto (teste e
+ * demais). O que não cabe roda por dia (`dayIndex`), para nenhuma ficar sempre fora do teto.
+ */
+export function pickRotating<T>(priority: T[], rest: T[], max: number, dayIndex: number): { picked: T[]; notChecked: number } {
+  const rotate = (list: T[], room: number): T[] => {
+    if (list.length <= room) return list;
+    const offset = (dayIndex * room) % list.length;
+    return [...list.slice(offset), ...list.slice(0, offset)].slice(0, room);
+  };
+  const first = rotate(priority, max);
+  const picked = [...first, ...rotate(rest, max - first.length)];
+  return { picked, notChecked: priority.length + rest.length - picked.length };
 }

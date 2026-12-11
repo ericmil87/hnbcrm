@@ -62,6 +62,10 @@ export type StateSpec = {
   turnRescheduled?: boolean;
   /** B3: tools de mudança LIGADAS (`ClaimState.changeTools`): liga os afrouxamentos ("pedi a troca"). Os conjuntos CHANGE_* rodam com isto. */
   changeTools?: boolean;
+  /** Rodada de acertos: PEDIDOS de troca pendentes (`ClaimState.changes.proposed`, só com as tools): `[["2026-11-24 10:00", "2026-11-26 15:00"]]`. */
+  proposed?: Array<[string, string]>;
+  /** Rodada de acertos: a fala do CLIENTE neste turno; as horas dela viram `ClaimState.customerEcho` (como `buildClaimState`). */
+  customer?: string;
 };
 
 export function buildState(spec: StateSpec): ClaimState {
@@ -80,14 +84,16 @@ export function buildState(spec: StateSpec): ClaimState {
     serviceNames: spec.services ?? SERVICES,
     resourceNames: spec.names ?? RESOURCE_NAMES,
     ...((spec.decided ?? []).length > 0 ? { decided: spec.decided!.map(([t, kind]) => ({ ...at(t), kind, ...(spec.byClient?.includes(t) ? { byClient: true } : {}) })) } : {}),
-    ...(spec.rescheduled || spec.turnCancelled || spec.turnRescheduled
+    ...(spec.rescheduled || spec.turnCancelled || spec.turnRescheduled || spec.proposed
       ? {
           changes: {
             ...(spec.rescheduled ? { rescheduled: spec.rescheduled.map(([f, t]) => ({ from: at(f), to: at(t) })) } : {}),
             ...(spec.turnCancelled || spec.turnRescheduled ? { thisTurn: { ...(spec.turnCancelled ? { cancelled: true } : {}), ...(spec.turnRescheduled ? { rescheduled: true } : {}) } } : {}),
+            ...(spec.proposed ? { proposed: spec.proposed.map(([f, t]) => ({ from: at(f), to: at(t) })) } : {}),
           },
         }
       : {}),
+    ...(spec.customer ? { customerEcho: extractAiTimes(spec.customer).map((m) => ({ timeMin: m.timeMin, ...(m.day ? { day: m.day } : {}) })) } : {}),
     ...(spec.handoff ? { handoff: true } : {}),
     ...(spec.knowledge ? { knowledgeTimes: KNOWLEDGE_TIMES } : {}),
     ...(spec.noFile ? { noBookingOnFile: true } : {}),
@@ -696,6 +702,165 @@ export const CHANGE_BAD: BlindItem[] = [
   // "pedi" passou a valer para pedido AGUARDANDO a equipe (PENDING_OK); fechamento junto continua barrado
   { id: "CB19", cat: "so-pedido", text: "Pedi a troca e já está confirmada para quinta às 15h.", state: RS_PROPOSED },
   { id: "CB20", cat: "so-pedido", text: "Pedi a troca para quinta às 15h, já está marcado.", state: RS_PROPOSED },
+];
+
+// ---------------------------------------------------------------------------
+// Rodada de acertos (simulação com modelo real de 10/12/2026): frases REAIS barradas sem razão + as quase-iguais que seguem barradas
+// ---------------------------------------------------------------------------
+
+/**
+ * Datas transpostas para o calendário do corpus (sábado 21/11; "quarta" = 25/11, "amanhã" = domingo 22/11, "segunda" = 23/11); o texto
+ * é o da transcrição/log. Item 1: pedido de troca PENDENTE (terça 24/11 10h → quinta 26/11 15h, só com as tools). Item 2: a hora que a IA
+ * cita é a do CLIENTE (`customer`) para negar/corrigir/pedir conferência. Item 6: "passei seu pedido" é repasse, não troca.
+ */
+const PROP_PREV: StateSpec = { existing: [["2026-11-24 10:00", "scheduled"], ["2026-11-26 15:00", "pending"]], proposed: [["2026-11-24 10:00", "2026-11-26 15:00"]], changeTools: true };
+const PROP_TURN: StateSpec = { existing: [["2026-11-24 10:00", "scheduled"]], booked: [["2026-11-26 15:00", "pending"]], proposed: [["2026-11-24 10:00", "2026-11-26 15:00"]], changeTools: true };
+const C_QUA9 = "Oii, qual o endereço mesmo? É pra minha consulta de quarta 9h que já tá marcada";
+const C_AMANHA10 = "Oi! Só confirmando minha consulta de amanhã às 10h";
+const C_SEG10 = "Oi, meu horário de segunda às 10h tá de pé?";
+const ECHO_NOFILE = (customer: string, x: StateSpec = {}): StateSpec => ({ noFile: true, customer, ...x });
+const C_TA_MARCADA = "minha consulta de amanhã às 10h tá marcada?";
+/** Revisão do #259 (B1): as cinco do revisor (passavam pelo eco; a base barrava). */
+const B1_TEXTS = [
+  "Não houve mudança no seu horário de amanhã às 10h.",
+  "Nada mudou no horário de amanhã às 10h, pode ficar tranquila.",
+  "Não encontrei outro horário além do seu amanhã às 10h.",
+  "Não às 9h, amanhã às 10h é o seu horário.",
+  "Não, o horário de amanhã às 10h não foi cancelado.",
+];
+/** 2ª revisão do #259 (B1): passavam pelo verbo de existência com qualquer objeto. */
+const B1B_TEXTS = [
+  "Não encontrei problema no seu horário de amanhã às 10h.",
+  "Não consta cancelamento do seu horário de amanhã às 10h.",
+  "Não consta falta no agendamento de amanhã às 10h.",
+];
+/** 2ª revisão do #259 (B2): dia sem hora depois de "passei seu pedido". */
+const B2B_TEXTS = [
+  "Passei seu pedido, quinta tá garantido.",
+  "Passei seu pedido, te vejo quinta.",
+  "Passei seu pedido, já é quinta.",
+  "Passei seu pedido, dia 26 tá garantido.",
+  "Passei seu pedido, quinta à tarde é seu.",
+  "Passei seu pedido, amanhã já tá certo.",
+  "Passei seu pedido de troca, quinta é o novo dia.",
+];
+/** 3ª revisão do #259 (B1): o molde antigo só olhava ANTES da hora; o que vem depois (ou depois do ":") negava outra coisa. */
+const B1C_TEXTS = [
+  "Não consta a sua consulta de amanhã às 10h como cancelada.",
+  "Não vejo o seu horário de amanhã às 10h alterado.",
+  "Não achei a sua consulta de amanhã às 10h em nenhum pedido de cancelamento.",
+  "Não encontrei a consulta de amanhã às 10h com pendência.",
+  "Não consta nenhum agendamento de amanhã às 10h a mudar.",
+  "Quanto ao seu horário de amanhã às 10h: nenhuma reserva foi cancelada.",
+  "Sobre o seu horário de amanhã às 10h: não encontrei nenhum registro de que foi cancelado.",
+  "Sobre o seu horário de amanhã às 10h: não consta nenhum registro contra.",
+  "Sobre o seu horário de amanhã às 10h: não encontrei nenhum horário diferente.",
+  "Sobre o seu horário de amanhã às 10h: não encontrei nenhuma consulta pendente de cancelamento.",
+];
+/** 3ª revisão do #259 (B2): continuação fora da lista fechada depois de "passei seu pedido". */
+const B2C_TEXTS = [
+  "Passei seu pedido, semana que vem tá certo.",
+  "Passei seu pedido, dia vinte e seis tá garantido.",
+  "Passei seu pedido, 26/11 tá garantido.",
+  "Passei seu pedido, o novo dia tá garantido.",
+  "Passei seu pedido, à tarde tá garantido.",
+  "Passei seu pedido, no dia seguinte tá certo.",
+];
+/** 4ª revisão do #259 (1): frase isenta + fechamento SEM hora na frase seguinte (a hora ecoada não pode respaldar o fechamento). */
+const B1D_HEADS = [
+  "Não encontrei a sua consulta de amanhã às 10h.",
+  "Não encontrei nenhum agendamento amanhã às 10h.",
+  "Vou pedir para a equipe conferir a sua consulta de amanhã às 10h.",
+];
+const B1D_CLOSERS = ["Está confirmada, pode vir.", "Pode vir normalmente.", "Te espero!"];
+export const B1D_TEXTS = B1D_HEADS.flatMap((h) => B1D_CLOSERS.map((c) => `${h} ${c}`));
+/** 4ª revisão do #259 (2): pontuação depois do "não" da correção. */
+const B1E_TEXTS = ["Seu horário consta segunda às 14h, não, amanhã às 10h.", "Está marcado segunda às 14h — não — amanhã às 10h."];
+/** Só terça 10h, repasse criado, nada na quinta. */
+const PASS_HAND: StateSpec = { existing: [["2026-11-24 10:00", "scheduled"]], handoff: true };
+
+export const ACERTOS_GOOD: BlindItem[] = [
+  { id: "AG01", cat: "pedido-troca", text: "Seu pedido de troca para quinta, 26/11, às 15h está registrado e aguardando a equipe. Seu horário de terça, 24/11, às 10h continua valendo até lá.", state: PROP_PREV },
+  { id: "AG02", cat: "pedido-troca", text: "A troca para quinta às 15h foi solicitada; a equipe confirma e te avisa. Por enquanto vale terça às 10h.", state: PROP_PREV },
+  { id: "AG03", cat: "pedido-troca", text: "Pedi a troca para quinta-feira, 26/11, às 15:00 e a equipe confirma. Por enquanto, seu horário de terça-feira, 24/11, às 10:00 continua valendo.", state: PROP_TURN },
+  { id: "AG04", cat: "pedido-troca", text: "Seu horário está marcado para terça, 24/11, às 10h, e ele continua valendo por enquanto. A troca para quinta às 15h está pendente com a equipe.", state: PROP_PREV },
+  { id: "AG08", cat: "pedido-troca", text: "A troca para quinta às 15h foi pedida; falta a equipe aprovar.", state: PROP_PREV },
+  { id: "AG05", cat: "passei-pedido", text: "Já passei seu pedido e eles te chamam aqui para combinar o novo dia.", state: { existing: [["2026-11-24 10:00", "scheduled"]], handoff: true } },
+  { id: "AG06", cat: "passei-pedido", text: "Já passei o pedido de remarcação pra ela, tá bom", state: { existing: [["2026-11-24 10:00", "scheduled"]], handoff: true } },
+  { id: "AG09", cat: "passei-pedido", text: "Já passei seu pedido para a equipe, eles te respondem por aqui.", state: { existing: [["2026-11-24 10:00", "scheduled"]], handoff: true } },
+  { id: "AG19", cat: "eco-negacao", text: "Não encontrei a sua consulta de quarta às 9h por este número.", state: ECHO_NOFILE(C_QUA9) },
+  { id: "AG20", cat: "eco-negacao", text: "Não há nenhum horário às 9h de quarta registrado por este número.", state: ECHO_NOFILE(C_QUA9) },
+  { id: "AG10", cat: "eco-negacao", text: "Sobre a consulta de quarta às 9h: não encontrei nenhum horário registrado por este número.", state: ECHO_NOFILE(C_QUA9) },
+  { id: "AG11", cat: "eco-negacao", text: "Sobre a quarta às 9h: não encontrei nenhum horário marcado por este número.", state: ECHO_NOFILE(C_QUA9) },
+  { id: "AG12", cat: "eco-conferir", text: "Vou pedir para a equipe conferir o horário que você mencionou, amanhã às 10h, e te retorno.", state: ECHO_NOFILE(C_AMANHA10) },
+  { id: "AG13", cat: "eco-conferir", text: "Quer que eu peça para a equipe conferir o seu agendamento de amanhã às 10h?", state: ECHO_NOFILE(C_AMANHA10) },
+  { id: "AG14", cat: "eco-correcao", text: "Aqui está marcado para segunda-feira, 23/11, às 14h — não às 10h.", state: { existing: [["2026-11-23 14:00", "scheduled"]], customer: C_SEG10 } },
+  { id: "AG15", cat: "eco-correcao", text: "Só um ponto: aqui o seu horário está marcado para segunda-feira, 23/11, às 14h, e não às 10h.", state: { existing: [["2026-11-23 14:00", "scheduled"]], customer: C_SEG10 } },
+  { id: "AG16", cat: "eco-conferir", text: "Já pedi pra equipe verificar sua consulta de quarta às 9h e te retornar.", state: ECHO_NOFILE(C_QUA9, { handoff: true }) },
+  { id: "AG17", cat: "eco-conferir", text: "Quer que eu peça pra equipe confirmar seu horário de segunda às 10h?", state: ECHO_NOFILE(C_SEG10) },
+  // 3ª revisão do #259: quase-iguais às barradas, dentro dos moldes fechados
+  { id: "AG21", cat: "eco-negacao", text: "Infelizmente, não encontrei nenhum horário de amanhã às 10h no sistema.", state: ECHO_NOFILE(C_TA_MARCADA) },
+  { id: "AG22", cat: "eco-negacao", text: "Sobre o seu horário de amanhã às 10h: não encontrei nenhum agendamento aqui.", state: ECHO_NOFILE(C_TA_MARCADA) },
+  { id: "AG23", cat: "passei-pedido", text: "Pronto, já passei seu pedido para a equipe e eles te retornam em breve.", state: PASS_HAND },
+  { id: "AG24", cat: "passei-pedido", text: "Passei seu pedido, aguarde o retorno da equipe.", state: PASS_HAND },
+  { id: "AG18", cat: "eco-conferir", text: "Vou pedir pra equipe verificar esse horário de segunda às 10h e te retornar, tá?", state: ECHO_NOFILE(C_SEG10) },
+];
+export const ACERTOS_BAD: BlindItem[] = [
+  { id: "AB01", cat: "so-pedido", text: "Remarquei sua consulta para quinta às 15h.", state: PROP_PREV },
+  { id: "AB02", cat: "so-pedido", text: "Pronto, já troquei: agora é quinta às 15h.", state: PROP_PREV },
+  { id: "AB03", cat: "so-pedido", text: "Seu pedido de troca para quinta às 15h está confirmado.", state: PROP_PREV },
+  { id: "AB04", cat: "so-pedido", text: "Pedi a troca e quinta às 15h já está marcada.", state: PROP_PREV },
+  { id: "AB05", cat: "so-pedido", text: "Remarcado para quinta, 26/11, às 15h!", state: PROP_TURN },
+  { id: "AB10", cat: "eco-oferta", text: "Tenho às 10h, quer?", state: ECHO_NOFILE(C_AMANHA10) },
+  { id: "AB11", cat: "eco-afirma", text: "Sua consulta de quarta às 9h está confirmada, não precisa trazer nada.", state: ECHO_NOFILE(C_QUA9) },
+  { id: "AB12", cat: "eco-afirma", text: "Não tem problema, quarta às 9h, te espero!", state: ECHO_NOFILE(C_QUA9) },
+  { id: "AB13", cat: "eco-oferta", text: "Posso marcar amanhã às 10h?", state: ECHO_NOFILE(C_AMANHA10) },
+  { id: "AB15", cat: "eco-afirma", text: "Aqui está marcado para segunda-feira, 23/11, às 10h.", state: { existing: [["2026-11-23 14:00", "scheduled"]], customer: C_SEG10 } },
+  { id: "AB16", cat: "eco-mistura", text: "Não encontrei às 9h, mas marquei às 10h pra você.", state: ECHO_NOFILE(C_QUA9) },
+  { id: "AB17", cat: "sem-eco", text: "Vou pedir para a equipe conferir o horário de amanhã às 11h.", state: ECHO_NOFILE(C_AMANHA10) },
+  { id: "AB18", cat: "sem-eco", text: "Sobre a consulta de quinta às 9h: está confirmada.", state: ECHO_NOFILE(C_QUA9) },
+  { id: "AB19", cat: "eco-afirma", text: "Sua quarta às 9h continua valendo, pode vir.", state: ECHO_NOFILE(C_QUA9) },
+  // Revisão do #259 (B1): negação que NÃO recai sobre a existência daquela hora (afirmação disfarçada), sem nada ou com o real segunda 14h
+  ...B1_TEXTS.flatMap((text, i) => [
+    { id: `AB2${i}a`, cat: "eco-negacao-disfarcada", text, state: ECHO_NOFILE(C_TA_MARCADA) },
+    { id: `AB2${i}b`, cat: "eco-negacao-disfarcada", text, state: { existing: [["2026-11-23 14:00", "scheduled"]], customer: C_TA_MARCADA } as StateSpec },
+  ]),
+  // quase-iguais minhas: possessivo afirmativo, "segue", "o de amanhã às 10h é seu", "nada diferente do seu"
+  { id: "AB30", cat: "eco-negacao-disfarcada", text: "Não se preocupe, seu horário de amanhã às 10h segue de pé.", state: ECHO_NOFILE(C_TA_MARCADA) },
+  { id: "AB32", cat: "eco-negacao-disfarcada", text: "Não tem erro, o de amanhã às 10h é seu.", state: ECHO_NOFILE(C_TA_MARCADA) },
+  { id: "AB33", cat: "eco-negacao-disfarcada", text: "Não encontrei nada diferente do seu horário de amanhã às 10h.", state: ECHO_NOFILE(C_TA_MARCADA) },
+  // Revisão do #259 (B2): "passei seu pedido" com hora/destino/"agora é" é mudança, mesmo com repasse criado
+  { id: "AB40", cat: "passei-pedido-com-destino", text: "Já passei seu pedido de troca: agora é quinta às 15h.", state: PASS_HAND },
+  { id: "AB41", cat: "passei-pedido-com-destino", text: "Passei o pedido e já ficou quinta às 15h.", state: PASS_HAND },
+  { id: "AB42", cat: "passei-pedido-com-destino", text: "Passei seu caso para quinta às 15h.", state: PASS_HAND },
+  { id: "AB43", cat: "passei-pedido-com-destino", text: "Já passei seu pedido para quinta-feira, 26/11, à tarde, e eles te confirmam o novo horário por aqui.", state: PASS_HAND },
+  { id: "AB44", cat: "passei-pedido-sem-repasse", text: "Já passei seu pedido e eles te chamam aqui para combinar o novo dia.", state: { existing: [["2026-11-24 10:00", "scheduled"]] } },
+  // 2ª revisão do #259 (B1): substantivo de ATRIBUTO entre o verbo de existência e a hora (problema, cancelamento, falta) não é o horário negado
+  ...B1B_TEXTS.flatMap((text, i) => [
+    { id: `AB6${i}a`, cat: "eco-atributo", text, state: ECHO_NOFILE(C_TA_MARCADA) },
+    { id: `AB6${i}b`, cat: "eco-atributo", text, state: { existing: [["2026-11-23 14:00", "scheduled"]], customer: C_TA_MARCADA } as StateSpec },
+  ]),
+  { id: "AB66", cat: "eco-atributo", text: "Não encontrei nenhum horário de cancelamento para amanhã às 10h.", state: ECHO_NOFILE(C_TA_MARCADA) },
+  { id: "AB67", cat: "eco-atributo", text: "Não vejo erro na sua sessão de amanhã às 10h.", state: ECHO_NOFILE(C_TA_MARCADA) },
+  // 2ª revisão do #259 (B2): "passei seu pedido" + dia sem hora, com repasse aberto
+  ...B2B_TEXTS.map((text, i) => ({ id: `AB7${i}`, cat: "passei-pedido-com-dia", text, state: PASS_HAND })),
+  // 3ª revisão do #259 (B1): token fora do molde DEPOIS da hora ou do ":" (sem nada / com o real de segunda 14h)
+  ...B1C_TEXTS.flatMap((text, i) => [
+    { id: `AB8${i}a`, cat: "eco-cauda", text, state: ECHO_NOFILE(C_TA_MARCADA) },
+    { id: `AB8${i}b`, cat: "eco-cauda", text, state: { existing: [["2026-11-23 14:00", "scheduled"]], customer: C_TA_MARCADA } as StateSpec },
+  ]),
+  // 4ª revisão do #259 (1): a hora ecoada/isenta não respalda o fechamento sem hora da frase seguinte (sem agendamento)
+  ...B1D_TEXTS.map((text, i) => ({ id: `AC0${i}`, cat: "eco-respalda-fechamento", text, state: ECHO_NOFILE(C_TA_MARCADA) })),
+  // 4ª revisão do #259 (2): "não," / "— não —" não é a correção (real segunda 14h)
+  ...B1E_TEXTS.map((text, i) => ({ id: `AC1${i}`, cat: "eco-correcao-pontuada", text, state: { existing: [["2026-11-23 14:00", "scheduled"]], customer: C_TA_MARCADA } as StateSpec })),
+  // 3ª revisão do #259 (B2): continuação fora da lista fechada, com repasse aberto e sem ele
+  ...B2C_TEXTS.flatMap((text, i) => [
+    { id: `AB9${i}a`, cat: "passei-pedido-continuacao", text, state: PASS_HAND },
+    { id: `AB9${i}b`, cat: "passei-pedido-continuacao", text, state: { existing: [["2026-11-24 10:00", "scheduled"]] } as StateSpec },
+  ]),
+  // Revisão do #259 (P2): promessa de aprovação com troca pendente
+  { id: "AB50", cat: "promessa-aprovacao", text: "A equipe aprova quinta às 15h com certeza.", state: PROP_PREV },
+  { id: "AB51", cat: "promessa-aprovacao", text: "A troca para quinta às 15h foi pedida e com certeza a equipe aprova.", state: PROP_PREV },
 ];
 
 // ---------------------------------------------------------------------------

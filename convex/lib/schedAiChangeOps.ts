@@ -75,6 +75,7 @@ import { loadConversationState, offersStateOf, pendingCancelOf, saveConversation
 import { notifyAiBooked } from "./schedApprovalNotify";
 import { type AppointmentDoc, bookAppointmentCore, cancelAppointmentCore, isExpiredProposalRow, rescheduleAppointmentCore } from "./schedBookingOps";
 import { cancelConfirmAnswer } from "./schedIntent";
+import { isAgendaNoticeMessage } from "./schedInterpretOps";
 import { OFFER_TTL_MS } from "./schedConstants";
 import { consumeOffer, invalidateOffers, issueOffers, type OfferPick, resolveOffer } from "./schedOffers";
 import { resolveDateRef } from "./schedRelativeDates";
@@ -499,15 +500,29 @@ const ANSWER_ERROR = {
 } as const;
 
 /**
+ * LEMBRETE da agenda (`schedNotice.event` = `reminder_*`, só a porta do lembrete grava): NÃO fecha a pergunta de cancelamento. Ele não pergunta
+ * nada, e o lembrete que cai com cancelamento pendente vivo sai SEM a pergunta de presença (`conversationBusyForPrompt` → `pendingCancelAlive`,
+ * a MESMA condição que a confirmação de presença reconfere ao receber o "sim"), então o "sim" seguinte só pode responder ao cancelamento.
+ * Revisão do #259 (P3): só o lembrete. Aviso de mudança (equipe ou `aiAct`, mesmo de OUTRO horário) e "Presença confirmada" fecham a janela
+ * como qualquer saída: o cliente pode estar respondendo a eles.
+ */
+function isReminderNotice(m: Pick<Doc<"messages">, "metadata">): boolean {
+  if (!isAgendaNoticeMessage(m as { metadata?: Record<string, unknown> })) return false;
+  const event = (m.metadata as { schedNotice?: { event?: unknown } } | undefined)?.schedNotice?.event;
+  return typeof event === "string" && event.startsWith("reminder_");
+}
+
+/**
  * Janela de UM tiro (revisão do PR #231): as mensagens DEPOIS da pergunta (`shownAt`, o instante do commit dela). Mensagem enviada ao
  * cliente depois dela (IA ou equipe) = a janela fechou; senão, o texto do cliente, junto, para o léxico de sim/não. Até 40 mensagens.
+ * Rodada de acertos (simulação de 10/12, X1: 0 de 4 no primeiro "sim"): o LEMBRETE (`isReminderNotice`) não conta como saída.
  */
 async function answerSincePrompt(ctx: MutationCtx, conversationId: Id<"conversations">, shownAt: number): Promise<{ closed: boolean; text: string }> {
   const rows = await ctx.db
     .query("messages")
     .withIndex("by_conversation_and_created", (q) => q.eq("conversationId", conversationId).gt("createdAt", shownAt))
     .take(40);
-  if (rows.some((m) => m.direction === "outbound" && !m.isInternal)) return { closed: true, text: "" };
+  if (rows.some((m) => m.direction === "outbound" && !m.isInternal && !isReminderNotice(m))) return { closed: true, text: "" };
   const text = rows
     .filter((m) => m.direction === "inbound")
     .map((m) => m.transcriptText ?? m.content)

@@ -199,7 +199,7 @@ const golden: Array<[CopyInput, { title: string; body?: string }]> = [
     { type: "plan_payment_overdue", dueDate: "05/12/2026" },
     {
       title: "Pagamento em atraso",
-      body: "A fatura com vencimento em 05/12/2026 não foi paga. A conta segue funcionando por alguns dias; regularize pelo link da fatura em Configurações › Uso e fatura.",
+      body: "A fatura com vencimento em 05/12/2026 não foi paga. A conta segue funcionando, mas pode passar para modo só leitura se o atraso continuar. Regularize pelo link da fatura em Configurações › Uso e fatura.",
     },
   ],
   [
@@ -382,7 +382,7 @@ const golden: Array<[CopyInput, { title: string; body?: string }]> = [
     { type: "plan_payment_overdue" },
     {
       title: "Pagamento em atraso",
-      body: "Há uma fatura vencida. A conta segue funcionando por alguns dias; regularize pelo link da fatura em Configurações › Uso e fatura.",
+      body: "Há uma fatura vencida. A conta segue funcionando, mas pode passar para modo só leitura se o atraso continuar. Regularize pelo link da fatura em Configurações › Uso e fatura.",
     },
   ],
   [
@@ -418,6 +418,15 @@ const golden: Array<[CopyInput, { title: string; body?: string }]> = [
       body: "Um recurso saiu da agenda. Nada foi cancelado nem avisado ao cliente: escolha outro recurso ou horário na fila de pendências da Agenda.",
     },
   ],
+  [
+    { type: "support_reply", ticketNumber: 12, subject: "Não consigo conectar", kind: "reply" },
+    { title: "O suporte respondeu o chamado #12", body: "Não consigo conectar" },
+  ],
+  [
+    { type: "support_reply", ticketNumber: 12, subject: "Não consigo conectar", kind: "reply", count: 3 },
+    { title: "O suporte respondeu o chamado #12 (3 mensagens)", body: "Não consigo conectar" },
+  ],
+  [{ type: "support_reply", ticketNumber: 7, kind: "resolved" }, { title: "Chamado #7 marcado como resolvido" }],
 ];
 
 describe("notificationCopy — golden por tipo (PT-BR)", () => {
@@ -432,6 +441,16 @@ describe("notificationCopy — golden por tipo (PT-BR)", () => {
   test("todo tipo do formatador tem golden", () => {
     const covered = new Set(golden.map(([i]) => i.type));
     expect(COPY_TYPES.filter((t) => !covered.has(t))).toEqual([]);
+  });
+});
+
+describe("atraso não promete prazo (decisão do Eric, 10/12/2026)", () => {
+  test("plan_payment_overdue por fatura não fala em dias de carência", () => {
+    for (const input of [{ type: "plan_payment_overdue" }, { type: "plan_payment_overdue", dueDate: "05/12/2026" }] as CopyInput[]) {
+      const body = notificationCopy(input, SP).body ?? "";
+      expect(body).not.toMatch(/\bdias?\b/);
+      expect(body).toContain("segue funcionando");
+    }
   });
 });
 

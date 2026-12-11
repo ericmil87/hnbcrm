@@ -382,6 +382,35 @@ export async function cascadeLeadChildren(
   return budget.left > 0;
 }
 
+/** Teto por agendamento (lembrete: até 2 linhas; aviso: poucas por cadeia): uma leitura limitada por tabela. */
+const AGENDA_MESSAGE_ROWS_PER_APPOINTMENT = 50;
+
+/**
+ * Linhas de `schedCustomerNotices` e `schedReminders` de UM agendamento (`by_appointment`). Só na cascata do CONTATO:
+ * excluir só o lead mantém o agendamento do contato vivo, e a linha do lembrete é a idempotência dele (apagar deixaria
+ * o mesmo horário ser lembrado de novo por outra conversa). Devolve quantas escritas fez.
+ */
+async function deleteAgendaCustomerMessageRows(ctx: MutationCtx, appointmentId: Id<"schedAppointments">): Promise<number> {
+  let writes = 0;
+  const notices = await ctx.db
+    .query("schedCustomerNotices")
+    .withIndex("by_appointment", (q) => q.eq("appointmentId", appointmentId))
+    .take(AGENDA_MESSAGE_ROWS_PER_APPOINTMENT);
+  for (const row of notices) {
+    await ctx.db.delete(row._id);
+    writes++;
+  }
+  const reminders = await ctx.db
+    .query("schedReminders")
+    .withIndex("by_appointment", (q) => q.eq("appointmentId", appointmentId))
+    .take(AGENDA_MESSAGE_ROWS_PER_APPOINTMENT);
+  for (const row of reminders) {
+    await ctx.db.delete(row._id);
+    writes++;
+  }
+  return writes;
+}
+
 /**
  * Referências de um contato já excluído junto do lead. Mesma semântica de
  * retorno da cascata do lead.
@@ -450,6 +479,10 @@ export async function cascadeContactRefs(
         // Ficaria ativo e anônimo segurando a vaga: vai para a fila da equipe.
         if (await markContactDeletedCancelFailedCore(ctx, { appointmentId: appointment._id, now })) budget.left -= 1;
       }
+      // Registro das mensagens da agenda a este cliente (aviso de mudança e lembrete): sai junto do contato, ANTES de o
+      // agendamento perder `contactId` (depois disso ele não volta a esta faixa). Aviso pendente apagado = a entrega
+      // agendada vira no-op (linha ausente).
+      budget.left -= await deleteAgendaCustomerMessageRows(ctx, appointment._id);
       // LGPD: contato apagado = some a cópia do nome e o texto livre (nota, motivo, acompanhante).
       await ctx.db.patch(appointment._id, {
         contactId: undefined,

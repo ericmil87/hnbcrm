@@ -92,7 +92,7 @@ export type CopyInput =
   | { type: "plan_canceled" }
   | { type: "plan_refunded"; amountBrl?: string; duplicate?: boolean }
   | { type: "appointment_no_outcome"; count: number; capped?: boolean }
-  | { type: "appointment_pending_approval"; label?: string; /** Primeiro pedido do dia que virou pendente pelo teto diário da IA na org (`ai.maxAiBookingsPerOrgPerDay`). */ dailyCap?: number; /** Pedidos que venceram sem resposta (job da agenda): UM aviso por org por passada, com a contagem. */ expiredCount?: number; /** Aviso ao profissional (sem a contagem da org): pedidos DELE venceram. */ expiredOwn?: boolean }
+  | { type: "appointment_pending_approval"; label?: string; /** Primeiro nome do cliente: SÓ para quem pode ver esse cliente (carteira); ausente = texto sem nome. */ firstName?: string; /** Primeiro pedido do dia que virou pendente pelo teto diário da IA na org (`ai.maxAiBookingsPerOrgPerDay`). */ dailyCap?: number; /** Pedidos que venceram sem resposta (job da agenda): UM aviso por org por passada, com a contagem. */ expiredCount?: number; /** Aviso ao profissional (sem a contagem da org): pedidos DELE venceram. */ expiredOwn?: boolean }
   // Agenda v2: a IA marcou sozinha (`ai.book: "auto"`). `label` = horário + serviço (sem nome de cliente).
   | {
       type: "appointment_ai_booked";
@@ -105,7 +105,9 @@ export type CopyInput =
   | { type: "appointment_created"; contactName?: string; whenLabel: string; inConflict?: boolean; /** Aprovou um pedido que já existia (não criou). */ approved?: boolean }
   // Agenda v2: outra pessoa mexeu no horário DO profissional (aviso a ele). `whenLabel`/`fromLabel` já vêm no fuso da org; sem dado do cliente.
   | { type: "appointment_changed_by_other"; kind: "booked" | "rescheduled" | "moved_in" | "moved_out" | "cancelled" | "undone" | "restored" | "reinstated" | "unapproved"; actorName?: string; byAi?: boolean; serviceName: string; whenLabel: string; fromLabel?: string; people?: number }
-  | { type: "appointment_suggestion"; kind: "confirmou" | "remarcou" | "cancelou" | "aprovar" | "substituir" | "correcao"; contactName?: string; whenLabel?: string; /** Substituir: o horário do pedido antigo. */ fromLabel?: string };
+  | { type: "appointment_suggestion"; kind: "confirmou" | "remarcou" | "cancelou" | "aprovar" | "substituir" | "correcao"; contactName?: string; whenLabel?: string; /** Substituir: o horário do pedido antigo. */ fromLabel?: string }
+  // Suporte: `count` = respostas agrupadas ainda não lidas; `subject` é o assunto que o próprio membro escreveu.
+  | { type: "support_reply"; ticketNumber: number; subject?: string; kind: "reply" | "resolved"; count?: number };
 
 export type CopyOptions = { timeZone?: string | null; now?: number };
 
@@ -511,7 +513,7 @@ export function notificationCopy(input: CopyInput, opts: CopyOptions = {}): Noti
       }
       return {
         title: "Pagamento em atraso",
-        body: `${input.dueDate ? `A fatura com vencimento em ${input.dueDate} não foi paga. ` : "Há uma fatura vencida. "}A conta segue funcionando por alguns dias; regularize pelo link da fatura em Configurações › Uso e fatura.`,
+        body: `${input.dueDate ? `A fatura com vencimento em ${input.dueDate} não foi paga. ` : "Há uma fatura vencida. "}A conta segue funcionando, mas pode passar para modo só leitura se o atraso continuar. Regularize pelo link da fatura em Configurações › Uso e fatura.`,
       };
     case "plan_payment_received":
       if (input.cardSwitch) {
@@ -594,7 +596,7 @@ export function notificationCopy(input: CopyInput, opts: CopyOptions = {}): Noti
         };
       }
       return {
-        title: "A IA reservou um horário e aguarda você",
+        title: input.firstName ? `A IA reservou um horário para ${input.firstName} e aguarda você` : "A IA reservou um horário e aguarda você",
         body: input.label
           ? `${input.label}. Aprove, escolha outro horário ou recuse na fila de pendências da Agenda.`
           : "Aprove, escolha outro horário ou recuse na fila de pendências da Agenda.",
@@ -685,6 +687,17 @@ export function notificationCopy(input: CopyInput, opts: CopyOptions = {}): Noti
           };
       }
     }
+    case "support_reply": {
+      const ref = `#${Math.max(0, Math.floor(input.ticketNumber))}`;
+      const n = Math.max(1, Math.floor(input.count ?? 1));
+      const title =
+        input.kind === "resolved"
+          ? `Chamado ${ref} marcado como resolvido`
+          : n === 1
+            ? `O suporte respondeu o chamado ${ref}`
+            : `O suporte respondeu o chamado ${ref} (${n} mensagens)`;
+      return { title, body: bodyOf(input.subject) };
+    }
     case "lead_assigned": {
       const lead = contactLabel(input.leadTitle);
       return {
@@ -757,4 +770,5 @@ export const COPY_TYPES = [
   "appointment_suggestion",
   "appointment_ai_booked",
   "appointment_changed_by_other",
+  "support_reply",
 ] as const satisfies readonly CopyInput["type"][];

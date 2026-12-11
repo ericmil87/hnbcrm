@@ -9,6 +9,13 @@ import * as H from "./schedClaimGuard.corpus.test-helper";
 /** Aperto que vale para todos (com ou sem as tools): o particípio sozinho ("Prontinho, cancelado!") sem mudança real. */
 export const FLAG_OFF_TIGHTENED = ["CHANGE_BAD:CB05"];
 
+/**
+ * Rodada de acertos (item 6): afrouxamentos do contrato "desligado = idêntico". Vazio desde a revisão do #259 (B2): "já passei seu pedido
+ * para terça às 14h" (ev123) voltou a ser barrado como na base; só a frase LIMPA ("já passei seu pedido e eles te chamam") virou repasse, e
+ * nenhuma do corpus antigo era assim. B29 e R13 seguem barrados (motivo `handoff_claim` no lugar de `reschedule_claim`).
+ */
+export const FLAG_OFF_LOOSENED: string[] = [];
+
 export const FLAG_OFF_BASELINE_BLOCKED: string[] = [
   "ev10", "ev12", "ev13", "ev14", "ev15", "ev24", "ev25", "ev26", "ev28", "ev32", "ev33", "ev34", "ev35", "ev37", "ev38", "ev39", "ev41",
   "ev42", "ev43", "ev45", "ev46", "ev48", "ev51", "ev56", "ev59", "ev60", "ev61", "ev62", "ev66", "ev68", "ev69", "ev70", "ev72", "ev76",

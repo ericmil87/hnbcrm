@@ -7,6 +7,7 @@ import { ThemedToaster } from "./components/ui/ThemedToaster";
 import { installPreloadErrorHandler } from "./lib/pwa/preloadError";
 import { isPrerenderPath } from "./lib/prerender/routes";
 import { installPublicScroll } from "./lib/publicScroll";
+import { bootAnalytics } from "./lib/analytics/boot";
 
 // Entry = router + public shells only (routes in appRoutes.tsx). Convex and the app shell load on demand.
 installPreloadErrorHandler();
@@ -14,6 +15,9 @@ installPreloadErrorHandler();
 const router = createBrowserRouter(ROUTES);
 // Páginas públicas abrem no topo (ou na âncora); /app tem o ScrollRestoration do AuthLayout.
 installPublicScroll(router);
+// Analytics (PostHog): no-op without VITE_POSTHOG_KEY; the façade, posthog-js and the consent banner
+// load as lazy chunks (src/lib/analytics/boot.ts).
+bootAnalytics(router);
 
 const container = document.getElementById("root")!;
 const app = (

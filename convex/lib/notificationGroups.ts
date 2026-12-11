@@ -57,6 +57,7 @@ export const NOTIFICATION_TYPE_GROUP: Record<string, NotificationGroup> = {
   appointment_suggestion: "atendimento",
   appointment_ai_booked: "atendimento",
   appointment_changed_by_other: "atendimento",
+  support_reply: "sistema", // Suporte (chamados da Ajuda)
 };
 
 /** Grupo do tipo; tipo desconhecido (versão futura) cai em "sistema". */

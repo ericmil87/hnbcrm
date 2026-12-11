@@ -48,6 +48,7 @@ export const EMAIL_FLAGS: ReadonlySet<string> = new Set([
   "billingNotices",
   "billingCritical",
   "channelSessionLost",
+  "supportReply",
 ]);
 
 export const FLAG_COPY: Record<
@@ -83,6 +84,7 @@ export const FLAG_COPY: Record<
   planAlert: { label: "Avisos de uso do plano", desc: "Para administradores: franquia de atendimentos e envios, teto do excedente e fim do teste" },
   billingNotices: { label: "Cobrança e recibos", desc: "Para administradores: cobrança a caminho, pagamento confirmado e confirmações de troca de plano" },
   billingCritical: { label: "Falha de pagamento e cancelamento", desc: "Para administradores: cartão recusado, fatura vencida, modo leitura, cancelamento e reembolso" },
+  supportReply: { label: "Resposta do suporte", desc: "Quando o suporte responde ou resolve um chamado que você abriu" },
   dailyDigest: { label: "Resumo diário", desc: "Resumo das atividades do dia anterior, às 08:00", channels: ["email"], bell: false },
 };
 

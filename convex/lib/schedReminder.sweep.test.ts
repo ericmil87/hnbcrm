@@ -7,6 +7,9 @@
  *  (a) todo horário elegível recebe >= 1 lembrete;  (b) nunca 2 no mesmo dia civil local;
  *  (c) nunca fora de 08:00-21:00 locais;           (d) nunca com menos de 15 min de antecedência.
  * Elegível = tem algum tipo ligado (agendamento marcado com folga, antes de qualquer momento de lembrete).
+ * EXCEÇÃO EXPLÍCITA a (a), fora desta varredura (depende de banco, não de janela): aviso de mudança DESTE agendamento ENVIADO há
+ * menos de `RECENT_CHANGE_NOTICE_MS` (3 h) pula o lembrete com `recent_change_notice` (duas mensagens automáticas seguidas não);
+ * coberto em `schedReminder.test.ts`. Aqui não há aviso de mudança: todo elegível segue recebendo.
  */
 import { describe, expect, test } from "vitest";
 import {
@@ -54,16 +57,27 @@ function windowsAt(now: number, tz: string, n: number | undefined, vesperaMin: n
 function simulate(args: { start: number; tz: string; mm: number; n: number | undefined; vesperaMin: number | undefined }) {
   const { start, tz, mm, n, vesperaMin } = args;
   const sent: Array<{ at: number; kind: ReminderKind }> = [];
+  /** Tipo com LINHA gravada (enviado ou barrado): como no envio real, a chave de idempotência encerra aquele tipo. */
   const done = new Set<ReminderKind>();
+  /** Só os ENVIADOS: é o que `otherReminderBlocks` lê no envio real (`other.status === "sent"`). */
+  const sentKinds = new Set<ReminderKind>();
   for (const now of passes(start, tz, mm)) {
     const windows = windowsAt(now, tz, n, vesperaMin);
     for (const w of windows) {
       if (start < w.from || start > w.to || done.has(w.kind)) continue;
       const other: ReminderKind = w.kind === "day_before" ? "hours_before" : "day_before";
-      if (otherReminderBlocks({ kind: w.kind, otherSent: done.has(other), now, startTime: start, tz })) continue;
+      // Barrado (`already_reminded`/`quiet_hours`): o envio real grava a linha `skipped` e o tipo termina ali.
+      if (otherReminderBlocks({ kind: w.kind, otherSent: sentKinds.has(other), now, startTime: start, tz })) {
+        done.add(w.kind);
+        continue;
+      }
       const moment = reminderMoment({ kind: w.kind, startTime: start, tz, dayBeforeAtMin: vesperaMin ?? 600, hoursBefore: n });
-      if (w.kind === "hours_before" && !hoursBeforeTimingOk({ mode: w.mode, moment, tz })) continue;
+      if (w.kind === "hours_before" && !hoursBeforeTimingOk({ mode: w.mode, moment, tz })) {
+        done.add(w.kind);
+        continue;
+      }
       done.add(w.kind);
+      sentKinds.add(w.kind);
       sent.push({ at: now, kind: w.kind });
     }
   }
@@ -107,5 +121,15 @@ describe("varredura das janelas do lembrete (invariantes)", () => {
     const sent = simulate({ start, tz, mm: 59, n: 2, vesperaMin: undefined });
     expect(sent).toHaveLength(1);
     expect(minutesOfDay(sent[0].at, tz)).toBe(20 * 60 + 59);
+  });
+
+  test("barrado encerra o tipo (como a linha `skipped` do envio real): véspera enviada, 'horas antes' da noite barrado não sai de manhã", () => {
+    // 09:00 com N=2 e véspera às 10:00: a véspera sai às 10:05 do dia anterior; a passada deslocada das 20:05 barra o
+    // "horas antes" (`already_reminded`, grava a linha) e o tipo termina ali: a passada das 08:05 do dia NÃO manda outro.
+    const tz = "America/Sao_Paulo";
+    const start = atLocalMinutes("2026-06-13", 540, tz);
+    const sent = simulate({ start, tz, mm: 5, n: 2, vesperaMin: 600 });
+    expect(sent.map((x) => x.kind)).toEqual(["day_before"]);
+    expect(minutesOfDay(sent[0].at, tz)).toBe(10 * 60 + 5);
   });
 });

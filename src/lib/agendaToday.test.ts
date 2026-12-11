@@ -18,6 +18,13 @@ describe("showAgendaTodayCard", () => {
   });
 });
 
+describe("todayModel: grupo", () => {
+  it("mesmo horário: mantém a ordem do servidor (titular primeiro), sem reordenar por id", () => {
+    const m = todayModel([appt("z-titular", 9), appt("a-acomp", 9, { contactName: undefined, guestName: "Acompanhante 2" })], at(8), TZ);
+    expect(m.rows.map((r) => r.id)).toEqual(["z-titular", "a-acomp"]);
+  });
+});
+
 describe("todayModel", () => {
   it("ordena por início e mostra só o que ainda não terminou", () => {
     const m = todayModel([appt("c", 15), appt("a", 9), appt("b", 11)], at(10), TZ);

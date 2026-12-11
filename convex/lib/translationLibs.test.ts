@@ -129,6 +129,9 @@ describe("translationGate", () => {
     expect(ok(outMsg({ metadata: { forwarded: true } })).ok).toBe(false);
     expect(ok(outMsg({ metadata: { campaign: { campaignId: "c" } } })).ok).toBe(false);
     expect(ok(outMsg({ metadata: { inboundWelcome: { leadId: "l" } } })).ok).toBe(false);
+    // Agenda: texto do servidor (lembrete/aviso e a pergunta canônica de cancelamento, mesmo em rascunho editado) sai sem tradução.
+    expect(ok(outMsg({ metadata: { schedNotice: { event: "reminder_day_before", appointmentId: "a" } } }))).toEqual({ ok: false, reason: "schedNotice" });
+    expect(ok(outMsg({ senderType: "ai", metadata: { schedCancelPrompt: "c1", aiDraft: { editedInTeamLanguage: true } } }))).toEqual({ ok: false, reason: "schedCancelPrompt" });
     expect(ok(outMsg({ metadata: { translation: { status: "done" } } })).ok).toBe(false);
     expect(ok(outMsg({ contentType: "audio", content: "" })).ok).toBe(false);
     expect(ok(outMsg(), "pt-PT").ok).toBe(false); // mesma língua da equipe

@@ -120,6 +120,7 @@ import {
   formatOfferLine,
   formatSlotText,
   isSchedTool,
+  MAX_PEOPLE,
   MAX_SCHED_CALLS_PER_TURN,
   noBookingForEnvelope,
   offersForEnvelope,
@@ -139,6 +140,7 @@ import { SCHED_CLAIM_JUDGE_ENABLED } from "./lib/schedConstants";
 import { localDateOf } from "./lib/schedTime";
 import { buildAttendantFinalInstruction, buildTimeAnchor } from "./lib/promptTimeAnchor";
 import { customerTail, customerTextForGroup, detectCustomerIntent, groupCountAnswer, iaAskedHowMany, isChangeIntent, mentionsGroup, mentionsOtherService } from "./lib/schedIntent";
+import { norm as normSchedText } from "./lib/schedTimeText";
 import { type SafeFacts, schedSafeReply } from "./lib/schedSafeText";
 import { markOffersShownFromText } from "./lib/schedAiState";
 // ── Follow-up da IA (v0.60) ──
@@ -997,6 +999,8 @@ export const internalEnqueueFromInbound = internalMutation({
           // modelo, no claim, já espera a transcrição antes de inferir).
           contentType: m.contentType,
           transcriptText: m.transcriptText,
+          // Lembrete/aviso da agenda é `senderType: "human"`, mas não reinicia o episódio de suspeita.
+          agendaNotice: m.metadata?.schedNotice !== undefined,
         })),
         sinceAt: conversation.botSuspicion?.clearedAt ?? 0,
       });
@@ -2242,10 +2246,15 @@ function askedWithoutPeople(argsJson: string, iaAsked: boolean): boolean {
   }
 }
 
-type GroupRefusal = { answered: number | "grupo" | null };
+/** `unconfirmed`: a busca veio com `people` ≥ 2 e o cliente nunca pediu horário para mais alguém (rodada de acertos, item 3). */
+type GroupRefusal = { answered: number | "grupo" | null; unconfirmed?: true };
 
 /** O que a recusa manda fazer: com a resposta do cliente em mãos, consultar com o número dito; senão, perguntar. */
 function groupRefusalNextStep(r: GroupRefusal | null): string {
+  if (r?.unconfirmed) {
+    // Revisão do #259 (B3): na dúvida entre recusar um grupo real e aceitar um falso, o erro barato é PERGUNTAR (nunca "consulte para um").
+    return "Você consultou para mais de uma pessoa, mas não ficou claro na conversa que o cliente quer horário para mais alguém (citar outra pessoa, como quem indicou ou uma colega, não é pedido para ela). NÃO consulte agora: pergunte ao cliente se o horário é só para ele ou para mais alguém (e quantas pessoas, no mesmo horário). Só depois da resposta consulte de novo.";
+  }
   if (r && typeof r.answered === "number") {
     return r.answered <= 4
       ? `O cliente já respondeu que são ${r.answered} pessoas. NÃO pergunte de novo: consulte findAvailableTimes com people: ${r.answered} (se forem no mesmo horário). Se forem um depois do outro ou em horários diferentes, chame requestHandoff e diga que a equipe organiza.`
@@ -2265,11 +2274,19 @@ function groupRefusalNextStep(r: GroupRefusal | null): string {
  */
 export function isGroupRefusal(argsJson: string, history: ReadonlyArray<{ de: string; texto: string }>, groupAsked: boolean): GroupRefusal | null {
   const iaAsked = iaAskedHowMany(history);
+  const people = peopleArg(argsJson);
+  // Rodada de acertos, item 3 (simulação de 10/12: "eu e a Bia trabalhamos juntas, ela que me falou de vocês" virou pedido para 2 pessoas
+  // em 4 de 4): o detector já dizia "não é grupo", mas `people` ≥ 2 passava sem conferência. Agora o servidor exige o SINAL do cliente: um pedido de
+  // grupo (`mentionsGroup`) em alguma das últimas falas dele ou, depois da pergunta, a resposta de grupo. Sem sinal, recusa e manda PERGUNTAR
+  // se é só para ele ou para mais alguém; a marca `groupAskedAt` faz a resposta do cliente à pergunta valer na próxima busca.
+  // (Só tamanho VÁLIDO: fora de 2..MAX_PEOPLE o executor responde `pessoas_invalido`/repasse, como antes.)
+  if (people !== undefined && Number.isInteger(people) && people >= 2 && people <= MAX_PEOPLE && !clientAskedForGroup(history, groupAsked, iaAsked)) {
+    return { answered: null, unconfirmed: true };
+  }
   if (groupAsked || iaAsked) {
     // Depois da pergunta: a RESPOSTA curta do cliente ("duas", "eu e ela", "2", "sim, as duas") vale sem intenção de marcar
     // (revisão do PR #217). Resposta de grupo + busca sem people ≥ 2 = recusa de novo, com o número dito.
     const answer = groupAsked ? customerTail(history) : customerTextForGroup(history);
-    const people = peopleArg(argsJson);
     if (people !== undefined && people >= 2) return null;
     const answered = groupCountAnswer(answer);
     if (answered !== null) return { answered };
@@ -2278,6 +2295,58 @@ export function isGroupRefusal(argsJson: string, history: ReadonlyArray<{ de: st
     return null;
   }
   return askedWithoutPeople(argsJson, false) && mentionsGroup(customerTextForGroup(history)) ? { answered: null } : null;
+}
+
+/**
+ * Quantas falas do cliente contam como sinal de grupo (revisão do #259: 8 perdia o "somos 3" dito 9 mensagens antes). O histórico já vem
+ * cortado; o teto só limita conversas longas.
+ */
+const GROUP_EVIDENCE_MESSAGES = 30;
+
+/**
+ * O CLIENTE pediu horário para mais de uma pessoa? Uma das últimas falas dele, sozinha, é pedido de grupo (`mentionsGroup`: a menção a outra
+ * pessoa só vale grudada no pedido), ou o texto desde a última oferta é; depois da pergunta (`groupAsked`/`iaAsked`), a resposta dele diz
+ * grupo ("duas", "eu e ela", "sim, as duas"). `groupCountAnswer` só vale como resposta: na primeira fala, "eu e a Bia trabalhamos juntas"
+ * contaria 2.
+ */
+/** A IA confirmou uma reserva nesta fala (com hora): fronteira da varredura de sinal de grupo. */
+const BOOKING_DONE_TEXT = /\b(?:pedido registrado|registrei o pedido|agendad[oa]s?|marcad[oa]s?|reservad[oa]s?|confirmad[oa]s?)\b/;
+const BOOKING_DONE_NEG = /\b(?:nao|nem|sem|ainda nao|antes de|quando|assim que|se|caso)\b/;
+
+/**
+ * 3ª revisão do #259: só a fala da IA (`de === "ia"`) AFIRMANDO a reserva conta: uma frase dela com o marcador e a hora, sem "?" e sem
+ * negação/condição na oração do marcador ("Quer que fique marcado sábado às 10h?" e "Ainda não está confirmado…" não param a varredura).
+ */
+function iaConfirmedBooking(m: { de: string; texto: string }): boolean {
+  if (m.de !== "ia") return false;
+  for (const part of m.texto.split(/(?<=[.!?\n])/)) {
+    if (part.includes("?")) continue;
+    if (!/\d{1,2}(?::\d{2}|\s*h\b)/.test(part)) continue;
+    // 4ª revisão: a negação/condição só conta na ORAÇÃO do marcador ("Agendado sábado às 10h, não esqueça!" e "…, se precisar remarcar me
+    // avise" confirmam; "Ainda não está confirmado sábado às 10h" não)
+    for (const clause of normSchedText(part).split(/[,;:()—–]/)) {
+      if (BOOKING_DONE_TEXT.test(clause) && !BOOKING_DONE_NEG.test(clause)) return true;
+    }
+  }
+  return false;
+}
+
+function clientAskedForGroup(history: ReadonlyArray<{ de: string; texto: string }>, groupAsked: boolean, iaAsked: boolean): boolean {
+  // 2ª revisão do #259: o pedido de grupo JÁ ATENDIDO não vale para a próxima busca. A varredura para na última fala da IA que confirmou uma
+  // reserva ("Pedido registrado para …, para 2 pessoas", "Agendado … às 19:00"); antes dela, só o teto.
+  let from = 0;
+  for (let i = history.length - 1; i >= 0; i--) {
+    if (iaConfirmedBooking(history[i])) {
+      from = i + 1;
+      break;
+    }
+  }
+  const recent = history.slice(from).filter((m) => m.de === "cliente").slice(-GROUP_EVIDENCE_MESSAGES);
+  if (recent.some((m) => mentionsGroup(m.texto))) return true;
+  if (mentionsGroup(customerTextForGroup(history))) return true;
+  if (!groupAsked && !iaAsked) return false;
+  const answered = groupCountAnswer(groupAsked ? customerTail(history) : customerTextForGroup(history));
+  return answered === "grupo" || (typeof answered === "number" && answered >= 2);
 }
 
 function peopleArg(argsJson: string): number | undefined {
@@ -4673,6 +4742,7 @@ function buildAttendantSystemPrompt(context: PromptContext): string {
           moreServices: context.sched.moreServices,
           tools: context.sched.tools,
           book: context.sched.book,
+          ...(context.sched.presenceConfirm === true ? { presenceConfirm: true } : {}),
         })
       : "",
     // ÚLTIMO de propósito: é a única parte do prompt que muda a cada minuto, e
@@ -5158,6 +5228,11 @@ export const internalProcessQueueItem = internalAction({
           declined: (context.sched?.decided ?? []).filter((d) => d.kind === "declined").map((d) => d.label),
           expired: (context.sched?.decided ?? []).filter((d) => d.kind === "expired").map((d) => d.label),
           cancelled: (context.sched?.decided ?? []).filter((d) => d.kind === "cancelled").map((d) => d.label),
+          // Rodada de acertos: pedido de troca aguardando a equipe (o original continua valendo): o texto de situação diz isso, não só "pedido".
+          // Só com as tools de mudança ligadas (desligadas, o texto de situação é o de antes).
+          ...(context.sched?.tools.change !== undefined
+            ? { pendingChanges: upcoming.filter((u) => u.status === "pending_approval" && u.rescheduleOf).map((u) => ({ to: u.label, from: u.rescheduleOf! })) }
+            : {}),
         };
       };
       // B3: a última mudança real da rodada, por extenso (o texto seguro diz o que FOI feito, com a frase canônica da tool).
@@ -5189,6 +5264,8 @@ export const internalProcessQueueItem = internalAction({
           handoff: handoffRequestedThisRun || context.sched?.handoffPending === true,
           noBookingOnFile: context.sched?.noBookingOnFile === true,
           changeTools: context.sched?.tools.change !== undefined,
+          presenceConfirm: context.sched?.presenceConfirm === true,
+          customerText: customerTail(context.history),
         });
       // O guard liga com o módulo (não com as tools): a IA não pode afirmar marcação em nenhum turno.
       const schedGuardOn = context.schedulingOn === true;
@@ -5205,6 +5282,7 @@ export const internalProcessQueueItem = internalAction({
           hasUpcoming: schedTurn.booked.length > 0 || (context.sched?.upcoming.length ?? 0) > 0,
           facts: schedSafeFacts(),
           ...(schedTurnChangeLabels() ? { change: schedTurnChangeLabels()! } : {}),
+          ...(context.sched?.noBookingOnFile === true && schedTurn.booked.length === 0 ? { noBookingOnFile: true } : {}),
         });
         replyText = safe.text;
         console.warn(JSON.stringify({ event: "attendantSchedSafeText", kind, situation: safe.situation }));
@@ -5649,7 +5727,7 @@ export const internalProcessQueueItem = internalAction({
               try {
                 await ctx.runMutation(internal.schedulingAi.internalMarkGroupAsked, { organizationId: context.organizationId, conversationId: context.conversationId });
               } catch (e) {
-                console.warn(JSON.stringify({ event: "schedGroupMarkFailed", error: e instanceof Error ? e.message.slice(0, 120) : "erro" }));
+                console.warn(JSON.stringify({ event: "schedGroupMarkFailed", error: e instanceof Error ? e.name : typeof e })); // só o tipo do erro
               }
               result = {
                 status: "erro",
@@ -7571,6 +7649,7 @@ export const simulateAttendant = action({
     let simSafeText = false;
     const simTz = context.sched?.timezone ?? context.timezone;
     const simKnowledgeTimes = context.schedulingOn === true ? knowledgeTimesOf(context.knowledge) : [];
+    const simCustomerText = customerTail(args.transcript.map((m) => ({ de: m.role === "customer" ? "cliente" : "agente", texto: m.content })));
     // O simulador roda em modo sugestão: a reserva nunca grava e nunca vira "marcado"; só "proposta" (O, não R).
     const simClaimState = (): ClaimState =>
       buildClaimState({
@@ -7583,8 +7662,9 @@ export const simulateAttendant = action({
         guardNames: context.sched?.guardNames ?? [],
         knowledgeTimes: simKnowledgeTimes,
         handoff: false,
+        // Mesma montagem da produção: a hora que o cliente citou e a IA só repete para negar/corrigir não é inventada.
+        customerText: simCustomerText,
       });
-    const simCustomerText = customerTail(args.transcript.map((m) => ({ de: m.role === "customer" ? "cliente" : "agente", texto: m.content })));
     const simSafeReply = (kind: string) => schedSafeReply({ kind, customerText: simCustomerText, pendingRequest: false, hasUpcoming: false });
 
     try {

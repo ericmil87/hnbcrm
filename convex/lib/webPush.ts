@@ -56,6 +56,8 @@ export const PUSH_TEMPLATES: Partial<Record<NotificationType, PushTemplate>> = {
   appointment_ai_booked: TASKS,
   // Agenda v2: outra pessoa mexeu no horário do profissional (pessoal, sensível a tempo).
   appointment_changed_by_other: TASKS,
+  // Suporte: resposta ao chamado (normal, vale 24 h).
+  support_reply: TASKS,
 };
 
 /** Informativos (sino/e-mail/Telegram conforme preferência) e o lead atribuído (tabela do PLANO, seção 4). */

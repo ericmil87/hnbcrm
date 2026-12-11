@@ -6,7 +6,7 @@ const variants = {
   secondary: "bg-surface-overlay text-text-primary font-medium hover:bg-surface-raised active:bg-surface-sunken border border-border focus-visible:ring-brand-500",
   ghost: "bg-transparent text-brand-500 font-medium hover:bg-brand-500/10 active:bg-brand-500/20 focus-visible:ring-brand-500",
   dark: "bg-surface-raised text-brand-400 font-medium hover:bg-surface-overlay active:bg-surface-base border border-border focus-visible:ring-brand-500",
-  danger: "bg-semantic-error text-white font-semibold hover:bg-red-600 active:bg-red-700 focus-visible:ring-semantic-error",
+  danger: "bg-semantic-error text-on-danger font-semibold hover:bg-danger-hover active:bg-danger-active focus-visible:ring-semantic-error",
 } as const;
 
 const sizes = {

@@ -14,6 +14,7 @@ import type { MutationCtx } from "./_generated/server";
 import { requireAccountWithEmail, requirePermission } from "./lib/auth";
 import { applySubscriptionChange, setBillingStatus, type OrgBillingInput } from "./lib/entitlementsOps";
 import { cancelOpenInvoicesForSubscription, dayToMs, invoiceStatusOf, isPaidStatus, upsertInvoiceFromPayment } from "./lib/billingInvoices";
+import { noteInvoiceStatusTransition } from "./lib/platformStats";
 import {
   AsaasError,
   cancelSubscription,
@@ -36,7 +37,7 @@ import { formatBrl } from "./lib/aiSpend";
 import { PLANS } from "./lib/plans";
 import { lockAfterPlanChange } from "./lib/planChange";
 import { firstPaidInvoice, paidSubscriptionCount } from "./lib/refund";
-import { formatDueDay, nextPaidPeriod, periodEndAfter, resolvePeriod } from "./lib/billingPeriod";
+import { formatDueDay, nextPaidPeriod, PAST_DUE_GRACE_DAYS, periodEndAfter, resolvePeriod } from "./lib/billingPeriod";
 import {
   CHECKOUT_ORPHAN,
   CONFIRM_THROTTLE_MS,
@@ -54,6 +55,14 @@ import { finalizeAdjustment } from "./lib/asaasAdjust";
 import { isAdjustmentReference, UPG_ORPHAN } from "./lib/prorata";
 import { currentPlanAddons, expectedSubscriptionDescription } from "./lib/subscriptionDescription";
 import { syncSubscriptionDescription } from "./lib/asaasDescription";
+import { selfCheckoutRefusalFor } from "./lib/checkoutPricing";
+import { platformAlert } from "./lib/platformAlert";
+import {
+  billingWatchExcluded,
+  CARD_REFUSED_ALERT_KIND,
+  CARD_REFUSED_ALERT_THROTTLE_MS,
+  cardRefusedAlertText,
+} from "./lib/platformSentinel";
 
 const planKeyValidator = v.union(v.literal("essencial"), v.literal("profissional"), v.literal("escala"), v.literal("empresa"));
 const CHECKOUT_COOLDOWN_MS = 60_000;
@@ -258,8 +267,10 @@ export const internalBeginCepLookup = internalMutation({
     const member = await requirePermission(ctx, args.organizationId, "settings", "manage");
     await requireAccountWithEmail(ctx);
     if (args.authOnly === true) return { allowed: false };
-    // VIP/`quiet` não paga no cartão sozinho (D11): a busca nem sai daqui.
-    if ((await ctx.db.get(args.organizationId))?.billing?.quiet === true) return { allowed: false, reason: "quiet" as const };
+    // VIP/`quiet` não paga no cartão sozinho (D11) e `legacy` não assina sozinha (10/12/2026): a busca nem sai
+    // daqui. Mesma regra do `startCheckout` (`selfCheckoutRefusalFor`); o motivo segue `quiet` (o cliente vê `unavailable`).
+    const billing = (await ctx.db.get(args.organizationId))?.billing;
+    if (selfCheckoutRefusalFor({ status: billing?.status ?? null, quiet: billing?.quiet === true })) return { allowed: false, reason: "quiet" as const };
     const now = Date.now();
     const plan: Array<{ key: string; row: Doc<"authEmailThrottle"> | null; next: { windowStart: number; count: number } }> = [];
     for (const spec of CEP_RATE_LIMITS) {
@@ -1122,7 +1133,7 @@ export const internalCardRemovalContext = internalQuery({
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** Carência após o vencimento (a conta segue funcionando: `past_due` = `active` nos gates). */
-const GRACE_DAYS = 7;
+const GRACE_DAYS = PAST_DUE_GRACE_DAYS;
 const MAX_ATTEMPTS = 5;
 
 const paymentEventValidator = v.object({
@@ -1903,6 +1914,24 @@ export const internalApplyEvent = internalMutation({
             source: "webhook",
             reason: "Cartão recusado na cobrança (Asaas)",
           });
+          // Alerta de plataforma ao dono NA HORA (1x por cobrança, pelo mesmo `if`). VIP (legacy/quiet)
+          // fica fora. Best-effort: nunca derruba o processamento do webhook.
+          if (!billingWatchExcluded(org.billing)) {
+            try {
+              await platformAlert(ctx, {
+                kind: CARD_REFUSED_ALERT_KIND,
+                severity: "warning",
+                throttleMs: CARD_REFUSED_ALERT_THROTTLE_MS,
+                ...cardRefusedAlertText({
+                  orgName: org.name,
+                  paymentId: payment.id,
+                  ...(payment.value !== undefined ? { valueBrl: formatBrl(payment.value) } : {}),
+                }),
+              });
+            } catch (e) {
+              console.error(`[billingAsaas] alerta ${CARD_REFUSED_ALERT_KIND} falhou: ${e instanceof Error ? e.name : "erro"}`);
+            }
+          }
         }
         const due = brDay(payment.dueDate);
         const trialEnd = org.billing?.status === "trial" ? trialEndOf(org.billing) : undefined;
@@ -2096,7 +2125,9 @@ export const internalSetInvoiceStatus = internalMutation({
   handler: async (ctx, args) => {
     const inv = await ctx.db.get(args.invoiceId);
     if (!inv) return null;
+    const statsFields = await noteInvoiceStatusTransition(ctx, inv, args.status, inv.amountCents, args.status === "paid" ? (args.paidAt ?? Date.now()) : Date.now());
     await ctx.db.patch(inv._id, {
+      ...statsFields,
       status: args.status,
       ...(args.status === "paid" ? { paidAt: inv.paidAt ?? args.paidAt ?? Date.now() } : {}),
       updatedAt: Date.now(),
@@ -2512,7 +2543,8 @@ async function finishRefundCore(
     .withIndex("by_provider_payment_id", (q) => q.eq("providerPaymentId", args.providerPaymentId))
     .first();
   if (inv && inv.organizationId === args.organizationId) {
-    await ctx.db.patch(inv._id, { status: "refunded", updatedAt: now });
+    const statsFields = await noteInvoiceStatusTransition(ctx, inv, "refunded", inv.amountCents, now);
+    await ctx.db.patch(inv._id, { ...statsFields, status: "refunded", updatedAt: now });
   }
   if (deletedId) await cancelOpenInvoicesForSubscription(ctx, args.organizationId, deletedId, now);
   if (sub.pendingUpgrade) await cancelOpenInvoicesForSubscription(ctx, args.organizationId, sub.pendingUpgrade.subscriptionId, now);
@@ -2581,7 +2613,8 @@ export const internalFinishRefund = internalMutation({
         .withIndex("by_provider_payment_id", (q) => q.eq("providerPaymentId", id))
         .first();
       if (inv && inv.organizationId === args.organizationId && inv.kind === "addon_proration") {
-        await ctx.db.patch(inv._id, { status: "refunded", updatedAt: Date.now() });
+        const statsFields = await noteInvoiceStatusTransition(ctx, inv, "refunded", inv.amountCents, Date.now());
+        await ctx.db.patch(inv._id, { ...statsFields, status: "refunded", updatedAt: Date.now() });
       }
     }
     return null;
@@ -2692,7 +2725,10 @@ export const internalRecordDuplicateRefund = internalMutation({
       .query("billingInvoices")
       .withIndex("by_provider_payment_id", (q) => q.eq("providerPaymentId", args.providerPaymentId))
       .first();
-    if (inv && inv.organizationId === args.organizationId) await ctx.db.patch(inv._id, { status: "refunded", updatedAt: now });
+    if (inv && inv.organizationId === args.organizationId) {
+      const statsFields = await noteInvoiceStatusTransition(ctx, inv, "refunded", inv.amountCents, now);
+      await ctx.db.patch(inv._id, { ...statsFields, status: "refunded", updatedAt: now });
+    }
     await auditWebhook(ctx, args.organizationId, "PAYMENT_DUPLICATE_REFUND", "cobrança duplicada da assinatura anterior estornada após o upgrade", "high", now);
     await notifyBillingAdmins(ctx, {
       organizationId: args.organizationId,

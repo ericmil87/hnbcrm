@@ -38,6 +38,13 @@ const SUBSCRIPTION_FILES = new Set([
   "opsBilling.ts",
   // Upgrade justo: LÊ o ajuste pendente (índice do ref) e grava só pela porta.
   "billingAdjust.ts",
+  // Sentinela de plataforma: só LÊ (renovação parada, carência vencida); nunca escreve org/assinatura.
+  "platformSentinel.ts",
+  // Painel /admin da plataforma: só LEEM a assinatura (MRR da fotografia diária e o resumo do
+  // detalhe da org, sem documento/e-mail/telefone); o lib usa só o TIPO. Nunca escrevem.
+  "platformStats.ts",
+  "platformAdmin.ts",
+  "lib/platformStats.ts",
 ]);
 
 function sliceBalanced(src: string, openIdx: number): string {

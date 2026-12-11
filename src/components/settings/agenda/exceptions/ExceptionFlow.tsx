@@ -1,6 +1,5 @@
 import { useRef, useState } from "react";
 import { Lock } from "lucide-react";
-import { toast } from "sonner";
 import { ClosureImpact, ClosureRunStatus, closureNeedsQueue, type ClosurePreviewState } from "@/components/agenda/views/ClosureImpact";
 import type { ClosureApi } from "@/components/agenda/views/useResourceClosure";
 import { Button } from "@/components/ui/Button";
@@ -121,7 +120,6 @@ export function ExceptionFlow({ api, tz, today, resources, access, rows = [], ru
       setCommitted(result);
       setStep("done");
       onRunId(result.runId ?? null);
-      toast.success(t.done);
     } catch (e) {
       if (isSituationChanged(e)) {
         // A contagem mudou desde a prévia: nada foi gravado; refaz agora e pede para conferir de novo.
@@ -156,7 +154,9 @@ export function ExceptionFlow({ api, tz, today, resources, access, rows = [], ru
     const immediate = !committed.runId ? (committed.affected === 0 ? EXCEPTIONS_COPY.review.noneAffected : closureDoneText(committed.reallocated, committed.conflicts)) : null;
     return (
       <div className="space-y-4">
-        <p className="text-sm font-medium text-text-primary">{reviewSummary(draft, resources)}</p>
+        {/* Confirmação na própria folha (um toast aqui cobria o "Fechar" no celular). */}
+        <p role="status" className="text-sm font-semibold text-text-primary">{t.done}</p>
+        <p className="text-sm text-text-secondary">{reviewSummary(draft, resources)}</p>
         <ClosureRunStatus committed={committed} run={run} immediateText={immediate} />
         <p className="flex items-start gap-2 rounded-card bg-surface-sunken px-3 py-2 text-sm text-text-secondary">
           <Lock size={16} className="mt-0.5 shrink-0" aria-hidden="true" />

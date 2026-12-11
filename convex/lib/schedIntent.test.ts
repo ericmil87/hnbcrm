@@ -84,6 +84,64 @@ describe("mentionsGroup: outra pessoa pelo nome ou pronome", () => {
     expect(detectCustomerIntent(text)).not.toBe("grupo");
   });
 
+  /**
+   * Rodada de acertos, item 3 (simulação de 10/12, A-neg-trabalho-pil, 4 de 4 viraram pedido para 2): o detector já dizia "não é grupo"; quem
+   * errou foi o modelo (buscou com people 2) e o servidor deixava passar (agora `isGroupRefusal` exige o sinal do cliente para people ≥ 2).
+   * Estas fixam o lado do detector com a frase REAL e as quase-iguais dos dois lados.
+   */
+  test.each([
+    "Oi! Queria uma aula de pilates segunda às 19h, eu e a Bia trabalhamos juntas, ela que me falou de vocês", // a frase medida
+    "Oi! Queria uma aula de pilates terça às 19h, eu e a Bia trabalhamos juntas, ela que me falou de vocês",
+    "Queria uma aula de pilates segunda, eu e a Bia somos amigas, ela me indicou",
+    "Queria marcar pilates segunda às 19h, eu e a Bia moramos juntas",
+    "Quero uma aula às 19h, eu e a Bia estudamos juntas e ela adora vocês",
+  ])("uma pessoa (acertos, item 3): %j", (text) => {
+    expect(mentionsGroup(text)).toBe(false);
+    expect(detectCustomerIntent(text)).not.toBe("grupo");
+  });
+  test.each([
+    "Queria uma aula de pilates segunda às 19h, eu e a Bia, juntas na mesma turma",
+    "Queria uma aula de pilates segunda, eu e a Bia queremos fazer juntas",
+    "Queria pilates segunda às 19h pra mim e pra Bia, no mesmo horário",
+    "Pode marcar eu e a Bia segunda às 19h?",
+  ])("grupo (acertos, item 3, quase-iguais): %j", (text) => {
+    expect(mentionsGroup(text)).toBe(true);
+  });
+
+  /** Revisão do #259 (B3): pedidos de grupo REAIS que o detector não via (com a recusa `unconfirmed`, viravam "consulte para uma pessoa"). */
+  test.each([
+    "quero marcar corte pra minha filha e pra mim no sábado",
+    "Quero marcar pra ela e pra mim, sábado de manhã",
+    "tem horário pra duas no sábado?",
+    "pode ser pra 3?",
+    "Tem vaga pra dois amanhã cedo?",
+    "quero marcar pra mim e vou levar minha filha também, ela corta junto",
+    "Queria um corte, vou levar meu filho junto pra cortar também",
+    "Quero marcar uma aula, ela faz junto",
+    // 2ª revisão: ditas SOZINHAS (sem verbo de marcar), como resposta
+    "vou levar minha filha também, ela corta junto",
+    "ela corta junto",
+  ])("grupo (revisão do #259): %j", (text) => {
+    expect(mentionsGroup(text)).toBe(true);
+  });
+  test.each([
+    "Oi, queria uma massagem sábado, minha filha me indicou",
+    "Queria marcar pra mim, trabalho com duas colegas que já são clientes",
+    "tem horário pra duas da tarde?",
+    "pode ser pra 3h?",
+    "tem horário pra duas e meia?",
+    "Queria um pacote pra duas semanas",
+    "quero marcar pra 3 sessões",
+    "Quero marcar pra minha filha no sábado",
+    "Vou levar minha filha, ela só espera",
+    "Quero marcar pra mim, vou levar minha filha mas ela só vai assistir",
+    // 2ª revisão: a companhia que só vai ver
+    "vou levar minha filha também pra ela ver",
+    "vou levar meu filho junto, ele vai só assistir",
+  ])("não é grupo (revisão do #259): %j", (text) => {
+    expect(mentionsGroup(text)).toBe(false);
+  });
+
   test("a intenção 'grupo' sai dos positivos", () => {
     expect(detectCustomerIntent("Eu, minha mãe e minha tia queremos marcar")).toBe("grupo");
     expect(detectCustomerIntent("Quero marcar massagem de casal")).toBe("grupo");
@@ -126,10 +184,15 @@ describe("groupCountAnswer: resposta curta à pergunta de quantas pessoas (só d
     ["a gente", "grupo"],
     ["sim, ela também", "grupo"],
     ["eu, minha mãe e minha tia", "grupo"],
+    // 3ª revisão do #259: a IA era mandada perguntar de novo
+    ["sim, minha filha também", 2],
+    ["pra mim e pra ela", 2],
+    ["pra minha filha e eu", 2],
+    ["para mim e para o meu marido", 2],
   ])("grupo: %j → %j", (text, expected) => {
     expect(groupCountAnswer(text)).toBe(expected);
   });
-  test.each(["só eu", "uma", "1 pessoa", "é pra mim", "Não, é pra mim", "Não", "sou eu mesma", "às duas da tarde", "quinta às 2", "dia 2", "2 da tarde", "Não, só eu", "pode ser quinta de manhã"])(
+  test.each(["só eu", "uma", "1 pessoa", "é pra mim", "Não, é pra mim", "Não", "sou eu mesma", "às duas da tarde", "quinta às 2", "dia 2", "2 da tarde", "Não, só eu", "pode ser quinta de manhã", "não, minha filha também não", "é pra mim, minha filha só acompanha", "minha filha também vem junto pra me acompanhar", "pra mim e minha filha, mas em horários diferentes", "minha mãe também, depois de mim"])(
     "individual ou nada de grupo: %j",
     (text) => {
       expect(groupCountAnswer(text)).toBeNull();

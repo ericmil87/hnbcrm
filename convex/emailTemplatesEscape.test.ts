@@ -27,6 +27,7 @@ const CASES: Record<string, Record<string, unknown>> = {
   billingNotices: { type: EVIL, orgName: EVIL, title: EVIL, body: EVIL, amountBrl: EVIL, dueDate: EVIL, planLabel: EVIL, paymentMethod: "card", nextChargeBrl: EVIL, nextChargeDate: EVIL, ctaUrl: EVIL, unsubUrl: EVIL, appUrl: "https://app.test" },
   billingCritical: { type: EVIL, orgName: EVIL, title: EVIL, body: EVIL, amountBrl: EVIL, dueDate: EVIL, planLabel: EVIL, reason: EVIL, ctaUrl: EVIL, appUrl: "https://app.test" },
   channelSessionLost: { orgName: EVIL, channelName: EVIL, phoneDisplay: EVIL, state: EVIL, detail: EVIL },
+  supportReply: { ticketNumber: 7, ticketId: EVIL, subject: EVIL, orgName: EVIL, kind: "reply", appUrl: "https://app.test" },
   channelSessionLostMeta: { orgName: EVIL, channelName: EVIL, state: EVIL, detail: EVIL, provider: "meta_messaging" },
 };
 

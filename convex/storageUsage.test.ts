@@ -17,6 +17,7 @@ import { internal } from "./_generated/api";
 import { Id } from "./_generated/dataModel";
 import schema from "./schema";
 import { FILE_QUOTAS } from "./lib/fileQuotas";
+import { computeStorageUsageFromFiles, countsTowardOrgQuota, deleteFileRow, insertFileRow } from "./lib/storageUsage";
 
 const modules = import.meta.glob("./**/!(*.*.*)*.*s");
 
@@ -165,6 +166,35 @@ describe("orgStorageUsage", () => {
       organizationId, dryRun: true,
     });
     expect(again.changedCount).toBe(0);
+  });
+});
+
+describe("anexo de chamado de suporte fica fora da cota da org", () => {
+  test("insert, delete e recálculo ignoram `support_attachment` com o mesmo critério", async () => {
+    const t = convexTest(schema, modules);
+    const { organizationId } = await seed(t);
+    await rawFile(t, organizationId, 400);
+    await t.run(async (ctx) =>
+      ctx.db.insert("orgStorageUsage", { organizationId, bytes: 400, count: 1, updatedAt: Date.now() })
+    );
+    const doc = {
+      organizationId,
+      storageId: `suporte-${Math.random()}`,
+      name: "tela.png",
+      mimeType: "image/png",
+      size: 9000,
+      fileType: "support_attachment" as const,
+      createdAt: Date.now(),
+    };
+    const fileId = await t.run((ctx) => insertFileRow(ctx, doc));
+    expect(await usage(t, organizationId)).toEqual({ bytes: 400, count: 1 });
+    expect(await t.run((ctx) => computeStorageUsageFromFiles(ctx, organizationId))).toEqual({ bytes: 400, count: 1 });
+    const rebuilt = await t.mutation(internal.files.internalRebuildStorageUsage, { organizationId, dryRun: true });
+    expect(rebuilt.changedCount).toBe(0);
+    await t.run(async (ctx) => deleteFileRow(ctx, (await ctx.db.get(fileId))!));
+    expect(await usage(t, organizationId)).toEqual({ bytes: 400, count: 1 });
+    expect(countsTowardOrgQuota({ fileType: "support_attachment" })).toBe(false);
+    expect(countsTowardOrgQuota({ fileType: "other" })).toBe(true);
   });
 });
 

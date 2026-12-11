@@ -43,7 +43,8 @@ export function AuthPage() {
         description="Acesse sua conta HNBCRM"
         noindex={true}
       />
-      <div className="relative flex items-center justify-center min-h-screen supports-[height:100dvh]:min-h-[100dvh] px-4 py-8 bg-gradient-to-b from-surface-overlay to-surface-base">
+      {/* Analytics: data-ph-mask-text = session replay masks every text on /entrar (inputs are always masked). */}
+      <div data-ph-mask-text="" className="relative flex items-center justify-center min-h-screen supports-[height:100dvh]:min-h-[100dvh] px-4 py-8 bg-gradient-to-b from-surface-overlay to-surface-base">
         <div className="absolute right-2 top-2 sm:right-4 sm:top-4">
           <PublicThemeButton />
         </div>

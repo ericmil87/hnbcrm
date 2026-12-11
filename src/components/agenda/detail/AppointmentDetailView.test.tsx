@@ -122,18 +122,32 @@ describe("AppointmentDetailView", () => {
     expect(onAction).toHaveBeenCalledWith("confirm");
   });
 
-  it("cancelar e desfazer estão no menu 'Mais ações'", async () => {
+  it("Remarcar fica visível na barra (1 toque) e Cancelar é o primeiro item do menu", async () => {
     const { onAction } = setup({}, { status: "confirmed" });
+    await userEvent.click(screen.getByRole("button", { name: "Remarcar" }));
+    expect(onAction).toHaveBeenCalledWith("reschedule");
     await userEvent.click(screen.getByRole("button", { name: "Mais ações do horário" }));
-    expect(screen.getByRole("menuitem", { name: "Remarcar" })).toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: "Remarcar" })).toBeNull();
+    expect(screen.getAllByRole("menuitem")[0]).toHaveAccessibleName("Cancelar horário");
     await userEvent.click(screen.getByRole("menuitem", { name: "Cancelar horário" }));
     expect(onAction).toHaveBeenCalledWith("cancel");
   });
 
-  it("proposta aguardando aprovação: aprovar e recusar", () => {
+  it("a barra cabe em uma linha: sem quebra, no máximo dois botões de texto + o menu, rótulo curto com nome completo", () => {
     setup({}, { status: "pending_approval", origin: "ai" });
+    const bar = screen.getByRole("group", { name: "Agendamento" });
+    expect(bar.className).toMatch(/flex-nowrap/);
+    expect(bar.className).not.toMatch(/flex-wrap/);
+    expect(bar.querySelectorAll("button")).toHaveLength(3);
+    expect(screen.getByRole("button", { name: "Aprovar proposta" })).toHaveTextContent(/^Aprovar$/);
+  });
+
+  it("proposta aguardando aprovação: aprovar visível e recusar no menu (primeiro item, perigo)", async () => {
+    const { onAction } = setup({}, { status: "pending_approval", origin: "ai" });
     expect(screen.getByRole("button", { name: "Aprovar proposta" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Recusar proposta" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Mais ações do horário" }));
+    await userEvent.click(screen.getAllByRole("menuitem")[0]);
+    expect(onAction).toHaveBeenCalledWith("decline");
     expect(screen.getByText("A IA reservou este horário e aguarda você.")).toBeInTheDocument();
   });
 
@@ -142,7 +156,7 @@ describe("AppointmentDetailView", () => {
     expect(screen.queryByRole("button", { name: "Aprovar proposta" })).toBeNull();
     expect(screen.getByRole("alert")).toHaveTextContent("Proposta vencida: ficou sem resposta ou o horário já passou");
     const decline = screen.getByRole("button", { name: "Recusar proposta" });
-    expect(decline.className).toMatch(/bg-brand-600/);
+    expect(decline.className).toMatch(/bg-semantic-error/);
   });
 
   it("proposta vencida: chip Vencida (texto, não só cor) e ações só Recusar proposta e Marcar de novo", async () => {
@@ -170,7 +184,15 @@ describe("AppointmentDetailView", () => {
   it("aprovação que falhou (não vale mais): aviso e Recusar em destaque", () => {
     setup({ proposalBroken: true }, { status: "pending_approval", origin: "ai" });
     expect(screen.getByRole("alert")).toHaveTextContent("não vale mais");
-    expect(screen.getByRole("button", { name: "Recusar proposta" }).className).toMatch(/bg-brand-600/);
+    expect(screen.getByRole("button", { name: "Recusar proposta" }).className).toMatch(/bg-semantic-error/);
+  });
+
+  it("nenhuma ação some: tudo que `availableActions` oferece aparece como botão ou item do menu", async () => {
+    setup({}, { status: "scheduled", startTime: NOW - 1000, endTime: NOW + HOUR });
+    const visible = screen.getAllByRole("button").map((b) => b.getAttribute("aria-label") ?? b.textContent);
+    await userEvent.click(screen.getByRole("button", { name: "Mais ações do horário" }));
+    const names = [...visible, ...screen.getAllByRole("menuitem").map((m) => m.textContent)];
+    for (const label of ["Confirmar", "Chegou", "Atendido", "Faltou", "Remarcar", "Trocar sala ou profissional", "Cancelar horário"]) expect(names).toContain(label);
   });
 
   it("quem só vê não tem ação nenhuma", () => {
@@ -200,6 +222,60 @@ describe("AppointmentDetailView", () => {
   });
 });
 
+describe("AppointmentDetailView: dia futuro, remarcação e alinhamento (celular)", () => {
+  it("horário de outro dia: Confirmar sim, Chegou e Atendido não; no dia, sim", () => {
+    setup({}, { startTime: NOW + 48 * HOUR, endTime: NOW + 49 * HOUR });
+    expect(screen.getByRole("button", { name: "Confirmar" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Chegou" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Atendido" })).toBeNull();
+  });
+  it("horário de hoje: Chegou em destaque, Atendido e Confirmar no menu", async () => {
+    setup({}, { startTime: NOW, endTime: NOW + HOUR });
+    expect(screen.getByRole("button", { name: "Chegou" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Mais ações do horário" }));
+    expect(screen.getByRole("menuitem", { name: "Atendido" })).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: "Confirmar" })).toBeInTheDocument();
+  });
+  it("'Remarcado para ...' é um botão que abre o outro agendamento; sem onOpen é só texto", async () => {
+    const onOpen = vi.fn();
+    setup({ rescheduleLinks: [{ text: "Remarcado para qui, 26/11 · 14:00", onOpen }] }, { status: "rescheduled" });
+    await userEvent.click(screen.getByRole("button", { name: /Remarcado para qui, 26\/11 · 14:00/ }));
+    expect(onOpen).toHaveBeenCalled();
+  });
+  it("link de remarcação sem como abrir vira texto", () => {
+    setup({ rescheduleLinks: [{ text: "Remarcado de qua, 25/11 · 10:00" }] }, { status: "scheduled" });
+    expect(screen.getByText("Remarcado de qua, 25/11 · 10:00").tagName).toBe("P");
+  });
+  it("'Abrir conversa' alinha à esquerda com o resto (sem o recuo do botão fantasma)", () => {
+    setup({ onOpenConversation: () => undefined });
+    expect(screen.getByRole("button", { name: "Abrir conversa" }).className).toContain("-ml-4");
+  });
+});
+
+describe("AppointmentDetailView: grupo", () => {
+  const AT = Date.UTC(2026, 11, 14, 21, 0);
+  const party = { size: 3, siblings: [{ _id: "s1", shortName: "Ana", startTime: AT, status: "scheduled", isTitular: true }, { _id: "s2", shortName: "Acompanhante 2", startTime: AT, status: "scheduled", isTitular: false }] };
+  it("'Grupo de N' com os irmãos visíveis tocáveis (44 px) que abrem o detalhe deles", async () => {
+    const onOpenSibling = vi.fn();
+    setup({ party, onOpenSibling } as never);
+    expect(screen.getByRole("heading", { name: "Grupo de 3" })).toBeInTheDocument();
+    const ana = screen.getByRole("button", { name: /Abrir o horário de Ana/ });
+    expect(ana).toHaveTextContent("Ana · titular · 18:00");
+    expect(ana.className).toContain("min-h-11");
+    await userEvent.click(ana);
+    expect(onOpenSibling).toHaveBeenCalledWith("s1");
+  });
+  it("sem grupo: nada", () => {
+    setup({});
+    expect(screen.queryByText(/^Grupo de/)).toBeNull();
+  });
+  it("grupo cujos irmãos o leitor não vê: mostra 'Grupo de N' sem lista", () => {
+    setup({ party: { size: 2, siblings: [] } } as never);
+    expect(screen.getByRole("heading", { name: "Grupo de 2" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Abrir o horário de/ })).toBeNull();
+  });
+});
+
 describe("CancelDialog", () => {
   it("motivo é opcional e vai no confirmar", async () => {
     const onConfirm = vi.fn();
@@ -217,6 +293,13 @@ describe("CancelDialog", () => {
     expect(screen.getByText("O cliente não será avisado desta vez.")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Cancelar horário" }));
     expect(onConfirm).toHaveBeenCalledWith("", false);
+  });
+
+  it("plano carregando: explica a espera com role=status (o confirmar desabilitado não fica mudo)", () => {
+    render(<CancelDialog open busy={false} onClose={() => undefined} onConfirm={() => undefined} notice={undefined} />);
+    expect(screen.getByRole("status")).toHaveTextContent("Verificando se o cliente será avisado…");
+    // O Spinner renderiza um <div>: o contêiner não pode ser <p> (HTML inválido).
+    expect(screen.getByRole("status").tagName).toBe("DIV");
   });
 
   it("plano carregando: o confirmar espera (o aviso não sai antes de a linha aparecer)", async () => {

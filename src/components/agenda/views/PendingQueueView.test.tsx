@@ -54,6 +54,8 @@ describe("PendingQueueView", () => {
     setup(data({ approvals: [a] }));
     expect(screen.queryByRole("button", { name: "Aprovar" })).toBeNull();
     expect(screen.getByRole("button", { name: "Recusar proposta" })).toBeInTheDocument();
+    // Aprovar é o primário; recusar (mesmo vencida) fica discreto, nunca o verde do primário.
+    expect(screen.getByRole("button", { name: "Recusar proposta" }).className).not.toMatch(/bg-brand-600/);
   });
   it("proposta vencida: chip Vencida (texto) e Marcar de novo leva o agendamento", () => {
     const a = appt(["sala1"], NOW - 3_600_000, NOW, { status: "pending_approval", contactName: "Maria" });
@@ -96,6 +98,12 @@ describe("PendingQueueView", () => {
     setup(data({ approvals: [appt(["sala1"], NOW + 3_600_000, NOW + 7_200_000, { status: "pending_approval" })] }));
     expect(screen.queryByText("Sugestões")).toBeNull();
   });
+  it("sugestão sem conversationId (leitor não vê a conversa): sem 'Abrir conversa'", () => {
+    setup(data({ suggestions: [{ _id: "s0", act: "confirmou", parsed: {}, createdAt: NOW }] as never }));
+    expect(screen.getByText("Sugestões")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Abrir conversa" })).toBeNull();
+  });
+
   it("sugestão abre a conversa", () => {
     const h = setup(data({ suggestions: [{ _id: "s1", conversationId: "cv1", act: "confirmou", parsed: {}, createdAt: NOW }] }));
     fireEvent.click(screen.getByRole("button", { name: "Abrir conversa" }));

@@ -4,7 +4,9 @@
  * sendo a barreira, isto só decide o que mostrar. Puro: `now` entra por argumento.
  */
 import { UNDO_TARGETS, type SchedStatus } from "../../convex/lib/schedStatus";
+import { UNDO_BOOKING_REASON } from "../../convex/lib/schedConstants";
 import { mustResolveBeforeApprove } from "./agendaPlacement";
+import { zonedDateTimeLabel, zonedWhenPhrase } from "./agendaZone";
 import { fillVocab } from "./agendaCopy";
 import { isExpiredProposal, originLabel } from "./agendaStatus";
 import { DETAIL_COPY } from "./bookingCopy";
@@ -43,6 +45,13 @@ export interface ActionContext {
   unallocated?: boolean;
   /** `getAppointment.partyNeedsResolve`: um irmão do pedido de grupo está sem lugar (o servidor recusa aprovar o grupo). */
   partyNeedsResolve?: boolean;
+  /** O horário é de um DIA depois de hoje (no fuso da org): "Chegou" e "Atendido" ainda não fazem sentido. */
+  futureDay?: boolean;
+}
+
+/** Dia do horário depois de hoje no fuso da org (chaves `YYYY-MM-DD` comparam como texto). */
+export function isFutureDay(startTimeLocalDate: string, todayLocalDate: string): boolean {
+  return startTimeLocalDate > todayLocalDate;
 }
 
 /**
@@ -106,12 +115,13 @@ export function availableActions(ctx: ActionContext): DetailActions {
       if (!ctx.isRescheduleProposal) out.other.push("reschedule");
       break;
     case "scheduled":
-      out.status.push("confirm", "checkIn", "complete");
+      out.status.push("confirm");
+      if (!ctx.futureDay) out.status.push("checkIn", "complete");
       if (started) out.status.push("noShow");
       out.other.push("reschedule", "swap", "cancel");
       break;
     case "confirmed":
-      out.status.push("checkIn", "complete");
+      if (!ctx.futureDay) out.status.push("checkIn", "complete");
       if (started) out.status.push("noShow");
       out.other.push("reschedule", "swap", "cancel");
       break;
@@ -124,6 +134,65 @@ export function availableActions(ctx: ActionContext): DetailActions {
   }
   if ((UNDO_TARGETS[status] ?? []).length > 0 && !ctx.undoUnavailable) out.other.push("undo");
   return out;
+}
+
+/** Barra de ações do detalhe: até dois botões na mesma linha e o resto no menu "⋯". */
+export interface DetailBar {
+  /** Botão em destaque (a ação do momento). `null` = nenhuma ação de status. */
+  primary: DetailAction | null;
+  /** Segundo botão visível: "Remarcar" (ou "Marcar de novo" quando a proposta venceu). */
+  secondary: DetailAction | null;
+  /** O resto, no menu: ações de perigo (Cancelar, Recusar) primeiro, depois as demais na ordem de `availableActions`. */
+  menu: DetailAction[];
+}
+
+/**
+ * Arranjo da barra para o celular (uma linha em 360 px): ação do momento + Remarcar + "⋯". Cancelar NÃO fica visível
+ * (três botões de texto não cabem em 328 px) e é o primeiro item do menu. Nada some: toda ação de `availableActions`
+ * aparece exatamente uma vez (botão ou menu). `declineFirst` = proposta que não vale mais: o destaque é "Recusar".
+ */
+export function detailBarLayout(actions: DetailActions, declineFirst = false): DetailBar {
+  const { status, other } = actions;
+  const primary: DetailAction | null =
+    declineFirst && status.includes("decline")
+      ? "decline"
+      : status.includes("checkIn")
+        ? "checkIn" // no dia do horário, a recepção quer "Chegou"; "Confirmar" vai para o menu
+        : (status.find((a) => a !== "decline" && a !== "noShow") ?? status[0] ?? null);
+  const secondary: DetailAction | null = other.includes("reschedule")
+    ? "reschedule"
+    : status.includes("rebook") && primary !== "rebook"
+      ? "rebook"
+      : null;
+  const rest = [...status, ...other].filter((a) => a !== primary && a !== secondary);
+  const danger: DetailAction[] = rest.filter((a) => a === "cancel" || a === "decline");
+  return { primary, secondary, menu: [...danger, ...rest.filter((a) => !danger.includes(a))] };
+}
+
+/** Rótulo curto do botão da barra (cabe em uma linha de 360 px); o nome acessível segue o rótulo completo. */
+export const BAR_LABEL: Partial<Record<DetailAction, string>> = { approve: "Aprovar", decline: "Recusar" };
+
+/**
+ * "Remarcado para <dia hora> ›" no agendamento antigo e "Remarcado de <dia hora> ›" no novo, a partir do par
+ * `rescheduledToId`/`rescheduledFromId` que `getAppointment` já devolve (o horário do outro lado vem de uma segunda
+ * leitura do mesmo `getAppointment`). Sem o outro lado carregado (ou sem acesso a ele) não há link.
+ */
+export function rescheduleLinkOf(
+  kind: "to" | "from",
+  linkedId: string | undefined,
+  linked: { startTime: number } | null | undefined,
+  tz: string,
+  onOpen?: (id: string) => void
+): { text: string; onOpen?: () => void } | undefined {
+  if (!linkedId || !linked) return undefined;
+  const text = `${kind === "to" ? "Remarcado para" : "Remarcado de"} ${zonedDateTimeLabel(linked.startTime, tz)}`;
+  return { text, ...(onOpen ? { onOpen: () => onOpen(linkedId) } : {}) };
+}
+
+/** "Maria · Sessão · qui, 26/11 às 14:00": quem, o quê e quando, para a confirmação de aprovar/recusar não ser às cegas. */
+export function appointmentSummary(a: { contactName?: string; guestName?: string; serviceName?: string; startTime: number }, tz: string): string {
+  const who = a.contactName ?? a.guestName;
+  return [who, a.serviceName, zonedWhenPhrase(a.startTime, tz)].filter(Boolean).join(" · ");
 }
 
 /** Rótulo do botão. */
@@ -158,6 +227,8 @@ export interface HistoryInput {
   noShowAt?: number;
   cancelledAt?: number;
   cancelReason?: string;
+  /** Presente no horário NOVO de uma remarcação (desfazer a remarcação o cancela com o motivo "Desfeito ao marcar"). */
+  rescheduledFromId?: string;
   lateCancel?: boolean;
   /** Quem marcou (`getAppointment.createdByName`: membro, "IA", "Link público" ou "Sistema"). */
   createdByName?: string;
@@ -193,7 +264,9 @@ export function appointmentHistory(a: HistoryInput): HistoryEvent[] {
   if (a.completedAt) events.push({ at: a.completedAt, label: by("completed", h.completed, h.completedBy) });
   if (a.noShowAt) events.push({ at: a.noShowAt, label: by("no_show", h.noShow, h.noShowBy) });
   if (a.cancelledAt) {
-    const reason = a.cancelReason?.trim();
+    // O servidor grava `UNDO_BOOKING_REASON` ao desfazer; num horário vindo de remarcação o que se desfez foi a REMARCAÇÃO.
+    const raw = a.cancelReason?.trim();
+    const reason = raw === UNDO_BOOKING_REASON && a.rescheduledFromId ? "remarcação desfeita" : raw;
     const head = by("cancelled", h.cancelled, h.cancelledBy);
     events.push({ at: a.cancelledAt, label: reason ? `${head}. ${fillVocab(h.reason, { motivo: reason })}` : head });
   }

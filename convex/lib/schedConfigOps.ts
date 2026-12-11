@@ -38,7 +38,7 @@ import { openCapacityExcessConflictsCore, openRemovedResourceConflictsCore, prev
 import { countFutureAppointmentsOfService, effectiveAllocationUnits, hasFutureActiveAppointment, listFutureAllocations } from "./schedRead";
 import { assertValidTimezone, localDateOf } from "./schedTime";
 import { type SchedTemplateDraft, isSchedTemplateKey } from "./schedTemplates";
-import { AI_CANCEL_MIN_NOTICE_HOURS_LIMIT, MAX_AI_BOOKINGS_PER_ORG_PER_DAY_LIMIT, REMINDER_DAY_BEFORE_AT_LIMITS, REMINDER_HOURS_BEFORE_LIMITS } from "./schedSettingsDefaults";
+import { AI_CANCEL_MIN_NOTICE_HOURS_LIMIT, MAX_AI_BOOKINGS_PER_ORG_PER_DAY_LIMIT, REMINDER_DAY_BEFORE_AT_LIMITS, REMINDER_HOURS_BEFORE_LIMITS, resolveHoldHours } from "./schedSettingsDefaults";
 import { smartMode as smartModeValidator } from "../schema";
 
 export const resourceKindValidator = v.union(v.literal("person"), v.literal("room"), v.literal("equipment"));
@@ -879,6 +879,8 @@ export const settingsPatchValidator = v.object({
       cancelled: v.optional(v.boolean()),
       approved: v.optional(v.boolean()),
       declined: v.optional(v.boolean()),
+      /** Pedido que venceu sem resposta (caso opcional; ausente no doc = desligado). */
+      expired: v.optional(v.boolean()),
     })
   ),
   // Pedido sem resposta (melhorias B2): horas (1..168) até vencer e soltar a vaga; `null` = só vence quando o horário passa.
@@ -921,7 +923,7 @@ export type SettingsPatch = {
     onNoShowStageId?: Id<"stages"> | null;
   };
   outcome?: { graceMin?: number | null; noticeHour?: number | null };
-  customerNotices?: { enabled?: boolean; rescheduled?: boolean; cancelled?: boolean; approved?: boolean; declined?: boolean };
+  customerNotices?: { enabled?: boolean; rescheduled?: boolean; cancelled?: boolean; approved?: boolean; declined?: boolean; expired?: boolean };
   approval?: { holdHours?: number | null };
   reminders?: { enabled?: boolean; dayBefore?: boolean; dayBeforeAtMin?: number; hoursBefore?: number | null };
 };
@@ -1061,6 +1063,15 @@ export async function updateSchedSettingsCore(
     if (!was.hours && will.hours) reminders = { ...reminders, hoursBeforeFrom: now };
   }
 
+  // Prazo do pedido: só a TRANSIÇÃO desligado->ligado carimba `holdFrom` (o prazo conta de `max(pedido, holdFrom)`; ligar
+  // não vence em massa os pedidos antigos). Mudar só o número de horas com o prazo já ligado NÃO recarimba.
+  let approval = mergeGroup(doc?.approval as Group | undefined, patch.approval as Group | undefined);
+  if (patch.approval !== undefined && approval) {
+    const wasOn = resolveHoldHours(doc?.approval?.holdHours) !== undefined;
+    const willOn = resolveHoldHours(approval.holdHours as number | undefined) !== undefined;
+    if (!wasOn && willOn) approval = { ...approval, holdFrom: now };
+  }
+
   const before: Group = {
     gridMinutes: doc?.gridMinutes,
     minNoticeMin: doc?.minNoticeMin,
@@ -1097,7 +1108,7 @@ export async function updateSchedSettingsCore(
     funnel: mergeGroup(doc?.funnel as Group | undefined, patch.funnel as Group | undefined),
     outcome: mergeGroup(doc?.outcome as Group | undefined, patch.outcome as Group | undefined),
     customerNotices,
-    approval: mergeGroup(doc?.approval as Group | undefined, patch.approval as Group | undefined),
+    approval,
     reminders,
     templateKey: args.templateKey ?? doc?.templateKey,
   };

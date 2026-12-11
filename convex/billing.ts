@@ -28,7 +28,7 @@ import { estimateInvoice } from "./lib/billingMath";
 import { cancelCheckout, isAsaasEnabled } from "./lib/asaasApi";
 import { isValidCpfCnpj } from "./lib/brDocument";
 import { isDeliverableEmail } from "./lib/emailAddress";
-import { FALE_COM_A_GENTE_EMPRESA, brazilDay, evaluateCheckout, type CheckoutPrice } from "./lib/checkoutPricing";
+import { FALE_COM_A_GENTE_EMPRESA, brazilDay, evaluateCheckout, selfCheckoutRefusalFor, type CheckoutPrice } from "./lib/checkoutPricing";
 import {
   CHANGE_NEEDS_SUBSCRIPTION,
   CHANGE_OPEN_INVOICE,
@@ -46,6 +46,7 @@ import {
   runUpdateBillingDetails,
   runUpgrade,
   CARD_TO_INVOICE_REFUSAL,
+  REACTIVATE_QUIET_REFUSAL,
   runCardLifecycleCheckout,
   runCardReactivate,
   switchDueDate,
@@ -890,6 +891,10 @@ export const startCheckout = action({
 
     // Autoriza (settings:manage + conta com e-mail) e lê o necessário.
     const info = await ctx.runQuery(internal.billingAsaas.internalCheckoutContext, { organizationId: args.organizationId });
+    // `legacy` e `quiet` (VIP) não assinam sozinhas, em nenhuma forma (inclusive sem `method` = fatura do PWA
+    // antigo): recusa ANTES da busca de CEP, da trava e do Asaas. Mesma regra da prévia (`evaluateCheckout`).
+    const selfRefusal = selfCheckoutRefusalFor({ status: info.status, quiet: info.quiet });
+    if (selfRefusal) throw new ConvexError(selfRefusal);
     if (args.method === "card") {
       const refusal = cardRefusalFor({ organizationId: args.organizationId, quiet: info.quiet, asaasEnabled: true });
       if (refusal) throw new ConvexError(refusal);
@@ -912,7 +917,7 @@ export const startCheckout = action({
       plan: args.plan,
       cycle: args.cycle,
       groupsAddon: args.groupsAddon === true,
-      org: { status: info.status, plan: info.plan, extraChannels: info.extraChannels, priceLock: info.priceLock },
+      org: { status: info.status, quiet: info.quiet, plan: info.plan, extraChannels: info.extraChannels, priceLock: info.priceLock },
       ...(isCardCheckoutEnabled(args.organizationId) ? { extraChannels: args.extraChannels } : {}),
       now,
     });
@@ -961,6 +966,7 @@ export const startCheckout = action({
         monthlyBrl: priced.price.monthlyBrl,
         chargeBrl: priced.price.chargeBrl,
         nextDueDate,
+        // Defensivo: `quiet` já foi recusado acima (`selfCheckoutRefusalFor`), então aqui é sempre false.
         quiet: info.quiet,
         previousSubscriptionId: info.providerSubscriptionId,
       });
@@ -1035,7 +1041,7 @@ export const listInvoices = query({
  * Prévia do que o `startCheckout` vai cobrar: roda EXATAMENTE a mesma `evaluateCheckout` com o
  * billing real da org (plano, canais extras, trava). `settings:view`. Sem relógio: `now` (do
  * cliente, arredondado) só decide se a trava já venceu, como em `getUsageSummary`; ausente = a
- * trava vale. Devolve `refusal` (Empresa, plano ativo, add-on inválido) em vez de lançar.
+ * trava vale. Devolve `refusal` (Empresa, `legacy`/`quiet`, plano ativo, add-on inválido) em vez de lançar.
  */
 /**
  * Cotação do upgrade justo para o modal (o front lê em `src/lib/upgradeQuote.ts`). Mesmos números de
@@ -1124,7 +1130,11 @@ export const previewCheckout = query({
       args.mode === "change"
         ? CARD_CHECKOUT_OFF
         : cardRefusalFor({ organizationId: args.organizationId, quiet: org.billing?.quiet === true, asaasEnabled: isAsaasEnabled() });
-    const methods = { card: cardRefusal === null, invoice: true };
+    // `legacy`/`quiet`/sem `billing` não assinam sozinhas (mesma regra do `evaluateCheckout`): nenhuma forma é
+    // oferecida. O modo `change` (quem já paga) não passa por essa regra.
+    const selfRefusal =
+      args.mode === "change" ? null : selfCheckoutRefusalFor({ status: org.billing?.status ?? null, quiet: org.billing?.quiet === true });
+    const methods = selfRefusal !== null ? { card: false, invoice: false } : { card: cardRefusal === null, invoice: true };
     // Cobrança imediata (08/12): a 1ª cobrança é hoje, com ou sem teste.
     const firstChargeOn = args.now !== undefined ? brazilDay(args.now) : null;
     const groupsAddon = args.groupsAddon === true;
@@ -1174,6 +1184,7 @@ export const previewCheckout = query({
         groupsAddon,
         org: {
           status: org.billing?.status ?? null,
+          quiet: org.billing?.quiet === true,
           plan: org.billing?.plan ?? null,
           extraChannels: org.billing?.extraChannels ?? 0,
           priceLock: org.billing?.priceLock ?? null,
@@ -1598,6 +1609,9 @@ export const reactivateSubscription = action({
   returns: v.union(v.null(), v.object({ checkoutUrl: v.string(), firstChargeOn: v.string() })),
   handler: async (ctx, args): Promise<null | { checkoutUrl: string; firstChargeOn: string }> => {
     const info = await lifecycleContext(ctx, args.organizationId);
+    // VIP (`quiet`) nunca reabre cobrança sozinho, em nenhuma forma de pagamento: recusa antes da trava e de
+    // qualquer chamada ao Asaas (a fatura criaria assinatura nova; o cartão, assinatura ou checkout).
+    if (info.quiet) throw new ConvexError(REACTIVATE_QUIET_REFUSAL);
     const now = Date.now();
     if (!isPaying(info) || info.cancelAt === null || info.cancelAt <= now || !info.plan) {
       throw new ConvexError("Não há cancelamento agendado para desfazer.");

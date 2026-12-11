@@ -4,6 +4,90 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 
 ## [Unreleased]
 
+### Agenda no celular: menos toques
+
+- **Remarcar à vista no horário.** A barra do horário agora cabe em uma linha: a ação do momento (Chegou, Confirmar, Atendido ou Aprovar), "Remarcar" e o menu "⋯". Cancelar e Recusar são os primeiros itens do menu; nenhuma ação sumiu.
+- **"Marcar horário" do Painel abre a folha de marcar** direto, sem passar pela agenda antes.
+- **Confirmar Cancelar e Recusar mostra qual horário é** (cliente, serviço, dia e hora), como já era no Aprovar.
+- **Desfazer uma remarcação sempre termina no horário que voltou a valer**, também quando a remarcação veio de "Sem lugar".
+- **Semana no celular:** o "+N" deixou de ser um botão pequeno; toque no dia (cabeçalho da coluna) para abri-lo.
+- **Alvos de toque de 44 px** no link "Configurações › Dados da empresa" (fuso) e no interruptor "Ligar Telegram para a equipe" (a linha toda é o botão).
+- **Aviso "Em teste" da IA** aparece junto de Remarcar e de Cancelar, na opção que ele afeta.
+- **"Não entregue" na linha do tempo.** Quando o WhatsApp recusa um aviso ou lembrete, o horário mostra "não entregue" em vermelho, com o botão "Abrir conversa" para quem tem acesso; "Enviando…" aparece enquanto o canal ainda não confirmou.
+- **Caixa "Pedido que venceu sem resposta"** em Aviso ao cliente (desligada; só vale com o prazo do pedido ligado).
+- **Grupo no horário.** O detalhe mostra "Grupo de N" com os outros do grupo (toque para abrir), e a remarcação de um membro diz quantos ficam e a hora deles ("Só o horário de Ana muda. Os outros 2 do grupo continuam às 18:00."); com horas diferentes, não cita hora.
+- **Agenda no celular abre em "Confortável"** para quem ainda não escolheu a densidade (blocos de 30 min maiores). Quem já escolheu mantém; o computador não muda.
+
+### Agenda: fluxo mais redondo
+
+- **"Não entregue" no histórico do horário.** Quando o WhatsApp recusa o aviso ou o lembrete depois de enviado, o histórico do agendamento passa a saber disso (antes dizia "Cliente avisado" mesmo assim), e o "Desfazer" não trata esse aviso como recebido pelo cliente.
+- **Aviso opcional quando o pedido vence sem resposta.** Nova opção no aviso ao cliente, "Pedido que venceu sem resposta", desligada por padrão: quando o prazo de resposta de um pedido acaba, o cliente recebe "Seu pedido de … não foi confirmado a tempo e a vaga foi liberada. Se ainda quiser, é só pedir um novo horário por aqui." Recusar depois um pedido que já venceu não manda mais "Não foi possível confirmar" atrasado, e vencer, recusar, desfazer e vencer de novo não repete a mensagem.
+- **Lembrete na ordem certa.** Se há um aviso de mudança do mesmo horário prestes a sair, o lembrete espera a passada seguinte em vez de chegar antes do aviso.
+- **Lembretes não bagunçam a caixa de entrada.** O lembrete não sobe mais a conversa para o topo nem troca a prévia; aviso de mudança e "Presença confirmada" continuam como antes.
+- **Grupo no detalhe do horário.** O detalhe sabe quantas pessoas tem o grupo e quem continua em qual horário.
+- **Aviso de pedido para aprovar mais útil.** "A IA reservou um horário para Ana e aguarda você" (com o nome só para quem pode ver esse cliente), e o aviso sai das não lidas quando o pedido é aprovado, recusado, cancelado ou vence; desfazer a recusa traz o mesmo aviso de volta (sem duplicar).
+- **Pendências em ordem.** A fila de pedidos vem pelo horário (os vencidos no fim) e o grupo aparece com a pessoa principal primeiro; com muitos pedidos, os mais próximos nunca ficam de fora da lista.
+- **"Abrir conversa" só para quem pode abrir.** Quem vê o horário mas não a conversa do cliente (outra carteira, ou sem acesso à Caixa de Entrada) não recebe mais o link para a conversa no detalhe, na grade, em "Agenda de hoje" e nas pendências.
+- **Interruptor de emergência (uso interno).** Um único ajuste do servidor suspende todas as mensagens automáticas da agenda ao cliente, sem mexer nos horários.
+
+### Agenda: IA mais assertiva, sem afirmar o que não aconteceu
+
+- **Pedido de troca dito como é.** Com a IA remarcando ligada, "seu horário de terça continua valendo até a equipe aprovar a troca" não é mais barrado. Quando a resposta da IA cai, o texto padrão diz a verdade: "Seu pedido de troca para … está registrado; seu horário atual de … continua valendo até a equipe confirmar." "Remarquei" continua exigindo a troca feita.
+- **A IA pode repetir a hora que o cliente disse para dizer que não encontrou, pedir que a equipe confira ou corrigir.** "Sobre a quarta às 9h: não encontrei nenhum horário por este número", "Vou pedir para a equipe conferir o seu horário de amanhã às 10h" e "Aqui está marcado às 14h, não às 10h" passam, desde que a frase seja só isso. Qualquer coisa a mais na frase ("…às 10h como cancelada", "…: nenhuma reserva foi cancelada") faz a resposta ser trocada pelo texto padrão. Afirmar, oferecer ou dar a entender que essa hora vale ("não houve mudança no seu horário das 10h", "não foi cancelado") continua barrado. Se a resposta cair mesmo assim, o cliente recebe "não encontrei horário por este número" ou o horário real que está no sistema, em vez do texto genérico.
+- **Citar uma colega não vira pedido para duas.** "Eu e a Bia trabalhamos juntas, ela que me falou de vocês" não registra mais um pedido para 2 pessoas. Sem pedido claro de grupo, a IA pergunta se o horário é só para o cliente ou para mais alguém. "Pra minha filha e pra mim", "tem horário pra duas?" e "vou levar minha filha também, ela corta junto" seguem como grupo. Quando a IA pergunta, "sim, minha filha também" e "pra mim e pra ela" já valem como resposta, sem perguntar de novo.
+- **"Já passei seu pedido" é repasse, não remarcação**, quando a frase só fala do repasse ("…para a equipe", "…e eles te respondem por aqui", "aguarde o retorno"). Com o repasse criado, a frase passa; sem ele, ou com qualquer outra coisa junto ("agora é quinta às 15h", "semana que vem tá certo"), continua barrada.
+- **O lembrete não atrapalha o cancelamento.** Se o lembrete chega entre a pergunta de cancelamento e o "sim" do cliente, o "sim" cancela. Mensagem da IA ou da equipe, ou aviso de mudança de horário, nesse meio continua encerrando a pergunta.
+- **Mais jeitos de confirmar presença.** "Estarei aí", "pode contar comigo", "claro que sim", "confirmadíssimo" e parecidos confirmam. "👍", "acho que sim", "vou tentar" e "sim, mas…" continuam fora. Para resposta vaga, a IA pergunta de volta em vez de passar para a equipe.
+
+### Suporte dentro do app
+
+- **Abrir chamado pelo Ajuda.** O Ajuda ganha "Abrir chamado" e "Meus chamados". Dá para escolher a categoria, marcar "Isso está me impedindo de trabalhar" e anexar até 5 arquivos (imagem, PDF ou texto, 10 MB cada). O chamado leva junto a tela de onde foi aberto, a versão do app e o navegador, e nunca o conteúdo das conversas.
+- **Conversa com o suporte em `Ajuda › Meus chamados`.** Cada chamado vira uma conversa, com anexos e o botão "Marcar como resolvido". Cada pessoa vê os próprios chamados; quem administra a conta também vê os da empresa.
+- **Aviso quando o suporte responde.** A resposta chega no sino e, se não for lida, por e-mail. Dá para desligar o e-mail em Configurações › Notificações, em "Resposta do suporte".
+- **Disponível para todas as contas**, inclusive em teste, legadas e em modo leitura. Os anexos de chamado não contam no armazenamento da conta.
+
+### Privacidade e medição de uso
+
+- **Medição de uso do site e do app, com escolha.** O site passa a mostrar um aviso de cookies com "Aceitar" e "Recusar", e o rodapé ganha "Preferências de cookies" para mudar a escolha quando quiser. Sem resposta ou com recusa, a visita é só contada, sem cookies e sem nada gravado no navegador.
+- **Gravação de sessão só nas páginas públicas.** Com o aceite, a navegação no site e na tela de entrada pode ser gravada, com os campos mascarados. Dentro do app nada é gravado: lá só registramos ações gerais, como qual aba foi aberta, e nunca conversas, nomes, telefones ou e-mails de contatos.
+- **Política de Privacidade atualizada** com a seção "Medição de uso do site e do aplicativo" e o novo suboperador.
+
+### Administração da plataforma (uso interno)
+
+- **Painel `/admin` para a equipe do HNBCRM**, restrito a contas autorizadas com e-mail confirmado: visão geral ao vivo (cadastros, empresas, testes, assinaturas, pagamentos, receita mensal recorrente), empresas, usuários, pagamentos, quem está online e a caixa de entrada dos chamados, com notas internas e respostas prontas.
+
+## [0.85.0] - 2026-12-10
+
+### Agenda: acabamento antes de publicar
+
+- **Ligar o prazo do pedido não vence os pedidos antigos de uma vez.** O prazo de resposta dos pedidos aguardando aprovação passa a contar a partir de quando você o liga (ou de quando o pedido chegou, o que for mais recente). Antes, ligar o prazo de 24 horas vencia na hora seguinte todo pedido que já esperava havia mais de um dia. Trocar só o número de horas com o prazo já ligado não reinicia a contagem.
+- **Integração não enche o celular do profissional.** Quando uma integração (chave de API, REST ou MCP) marca, remarca ou cancela horários, o profissional continua vendo o aviso no sino, mas sem notificação no celular nem mensagem no Telegram.
+- **Lembrete e aviso da agenda saem como foram escritos.** Em conversa com tradução automática, o lembrete, o aviso de mudança e a pergunta de confirmação de cancelamento não são mais traduzidos (a resposta "SIM" do cliente continua sendo reconhecida). O lembrete também não reinicia mais a suspeita de mensagem automática do cliente.
+- **Sem duas mensagens automáticas seguidas.** Se o cliente acabou de receber o aviso de mudança de um horário (nas últimas 3 horas), o lembrete daquele horário não sai; o histórico de lembretes mostra o motivo "o cliente acabou de receber o aviso de mudança deste horário".
+- **Textos.** O cartão do lembrete diz que a véspera sai a partir da hora escolhida (até cerca de uma hora depois) e explica o que acontece quando o cliente responde, com e sem a confirmação de presença por resposta (que aparece como "em teste" quando ligada).
+
+### Agenda: ajustes de toque no celular
+
+- **Terceira rodada no celular.** Detalhe aberto sobre as Pendências recebe o foco e esconde a fila de baixo para o teclado e o leitor de tela; desfazer uma remarcação é um toque só, diz "Remarcação desfeita" e abre o horário original; a remarcação não oferece o horário atual e avisa quando só um membro do grupo muda; a confirmação de aprovar diz cliente, serviço, dia e hora; título e "Fechar" das folhas ficam fixos com o teclado aberto.
+
+- **Segunda rodada, testada no celular.** Tocar num cartão das Pendências agora abre o detalhe por cima da fila (e fechar volta à fila). Depois de remarcar, o detalhe abre o horário novo e os dois mostram "Remarcado para/de" tocável. O aviso "Desfazer" fica 10 s na tela. As folhas da Agenda mantêm o botão principal e os passos visíveis com o teclado aberto. O botão de perigo ficou legível nos temas escuros. "Chegou" e "Atendido" só aparecem a partir do dia do horário. Horários de aviso e lembrete mostram a hora, "Recusar proposta" deixou de ser verde, e vários ajustes menores de texto, concordância e área de toque.
+
+- **Telas da Agenda mais fáceis de tocar no celular.** Históricos de aviso e lembrete sem encostar na borda, "Verificando se o cliente será avisado…" enquanto o botão espera, botões e campos de hora e data que cabem na tela, interruptores de preferências de aviso com 44 px, avisos de "Desfazer" com os botões embaixo do texto e textos de apoio onde um botão ficava desabilitado sem explicação.
+
+### Agenda: IA, aviso ao cliente e lembrete funcionando juntos
+
+- **A IA mudou o horário, mas a resposta dela não chegou ao cliente.** Se a IA remarca ou cancela um horário marcado a pedido do cliente e a resposta dela não sai (a conversa foi assumida ou pausada no meio, a IA atingiu o limite de respostas, deu erro), o cliente recebe o aviso automático da agenda com a mudança, como se a equipe tivesse feito. Vale só para quem ligou "Avisar o cliente quando a equipe mudar o horário"; o aviso espera alguns minutos para dar tempo de a IA responder e não sai se a resposta dela chegou. Sem o aviso ligado, a equipe continua sabendo pelo aviso "o que a IA fez sozinha na agenda".
+- **Sem aviso repetido quando o cliente desiste logo depois da aprovação.** Se a equipe aprova a troca de horário pedida e, antes de o aviso sair, o cliente cancela esse horário pela IA, não sai mais "Seu horário foi cancelado" repetindo o que ele acabou de fazer.
+- **Um lembrete por horário, também de manhã.** Com o lembrete da véspera já enviado, o "algumas horas antes" de um horário cedo não sai na manhã do atendimento (ele já foi descartado na noite anterior). A regra era essa; agora a verificação automática confere exatamente isso.
+- **Excluir o contato apaga o registro dos avisos e lembretes dele.** O histórico de avisos e lembretes enviados (sem texto nem telefone) sai junto do contato. Excluir só o lead mantém esse histórico, porque o horário continua do cliente e é ele que impede lembrar duas vezes.
+### Agenda: o cliente confirma presença respondendo ao lembrete (em teste, desligado por padrão)
+
+- **"Responda SIM" no lembrete.** Com a função ligada, o lembrete de um horário de uma pessoa termina com "Para confirmar presença, responda SIM.". Se a primeira resposta do cliente for um sim curto e claro ("sim", "confirmo", "vou sim", "estarei lá", no máximo seguido de "obrigada", "valeu", "até amanhã"), o horário passa para **Confirmado** e o cliente recebe "Presença confirmada: Corte amanhã, sábado, 13/06, às 09:00. Obrigado!". A confirmação vale até o horário começar.
+- **Nada além disso muda sozinho.** "Não vou", "cancela", "sim, mas vou atrasar", uma pergunta, um áudio ou um emoji não confirmam e não cancelam nada: a mensagem segue para a IA ou para a equipe, como hoje. Também não confirma quando alguém da equipe ou a IA escreveu depois do lembrete, quando o horário mudou, foi cancelado ou ainda aguarda aprovação, ou em horários de grupo (o lembrete de grupo sai sem a pergunta). Se a conversa estiver em andamento quando o lembrete sair (alguém escreveu nas últimas 3 horas, a IA está respondendo ou perguntou se pode cancelar), o lembrete sai sem a pergunta: um "sim" ali responde à conversa, não ao lembrete. Se a equipe já tinha confirmado, o cliente recebe a mesma resposta; se a resposta não puder sair pela mesma conversa, o horário é confirmado e a IA (ou a equipe) responde.
+- **Equipe.** O painel do horário mostra "Confirmado por Cliente (resposta ao lembrete)" no histórico e o selo "Confirmado" na agenda. Ninguém recebe notificação; a conversa não é pausada e nenhum repasse é aberto. Se o cliente responder ao segundo lembrete do dia depois de já ter confirmado, esse segundo lembrete sai sem a pergunta.
+- **IA.** Com a função ligada, a IA só pode dizer que a presença está confirmada quando o horário de fato está confirmado na agenda; "confirmei sua presença" sem a confirmação é barrado.
+- **Ainda em teste.** Vem desligado para todas as contas e só a nossa operação liga, conta por conta, depois do teste com a IA real. Desligado, o lembrete e a IA funcionam exatamente como antes.
+
 ### Agenda: a IA remarca e cancela a pedido do cliente (em teste, desligado por padrão)
 
 - **Remarcar pela conversa.** Quando o cliente pede para trocar de horário, a IA busca horários livres com o mesmo serviço e o mesmo profissional e oferece as opções. Se a org deixou "Remarcar" em "Propõe", ela registra um PEDIDO de troca para você aprovar e avisa o cliente que o horário antigo continua valendo até lá; em "Marca sozinha", a troca vale na hora e a equipe recebe um aviso.
@@ -24,7 +108,7 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 ### Agenda: avisar o cliente quando a equipe muda o horário
 
 - **Mensagem automática ao cliente (desligada até você ligar).** Novo cartão em Configurações › Agendamento › Sugestões e IA: "Avisar o cliente quando a equipe mudar o horário". Ligado, quando alguém da equipe remarca, cancela, aprova ou recusa um horário (pela tela, pelo Copiloto, pela API ou pelo MCP), o cliente recebe uma mensagem curta na conversa que já tem com você pelo WhatsApp, Instagram ou Messenger, com o serviço, o dia e a hora. A mensagem nunca leva o nome do profissional, a sala, o preço nem o motivo do cancelamento. Em grupo, vai uma mensagem só, para quem marcou. Você escolhe em quais dos quatro casos avisar e vê a mensagem exata antes de ligar. Quem ligou e quando fica registrado. Nenhuma conta foi ligada automaticamente.
-- **Quando não avisa.** Mudanças feitas pela IA ou pelo próprio cliente, horários novos marcados pela equipe, fechamento de sala e "Desfazer" não geram mensagem; desfazer logo depois cancela o aviso que ainda não saiu. Também não sai mensagem quando o contato é marcado como não cliente, não tem conversa, a conversa é de grupo, o canal está desconectado, a janela de 24 horas da API oficial do WhatsApp fechou (nunca é usado modelo de mensagem), o cliente pediu para não receber mensagens ou a conta está em modo leitura. O painel do agendamento mostra "Cliente avisado pelo WhatsApp" ou o motivo de não ter avisado.
+- **Quando não avisa.** Mudanças feitas pelo próprio cliente ou pela IA (o cliente já soube pela conversa; se a IA remarcar ou cancelar e a resposta dela não chegar ao cliente, o aviso é enviado no lugar), horários novos marcados pela equipe, fechamento de sala e "Desfazer" não geram mensagem; desfazer logo depois cancela o aviso que ainda não saiu. Também não sai mensagem quando o contato é marcado como não cliente, não tem conversa, a conversa é de grupo, o canal está desconectado, a janela de 24 horas da API oficial do WhatsApp fechou (nunca é usado modelo de mensagem), o cliente pediu para não receber mensagens ou a conta está em modo leitura. O painel do agendamento mostra "Cliente avisado pelo WhatsApp" ou o motivo de não ter avisado.
 - **"Não avisar desta vez".** Ao cancelar pelo painel, a folha mostra se o cliente será avisado e por qual canal, com a opção "Não avisar desta vez". O Copiloto diz na prévia se vai avisar (peça "sem avisar o cliente"), Pela API e pelo MCP o cliente só é avisado quando a chamada pede (`notifyCustomer: true`): uma integração que sincroniza a agenda não dispara mensagens sozinha. No inbox, a mensagem aparece com o selo "Aviso da agenda"; ela não pausa a IA, não interrompe a resposta que a IA estava preparando, não conta como resposta da equipe e não esconde uma pergunta do cliente ainda sem resposta.
 - **Duas mudanças seguidas, uma mensagem certa.** Se a equipe mudar o mesmo horário de novo antes de o aviso sair (cerca de 10 segundos), o cliente recebe uma mensagem só, a partir do horário que ele conhecia; se o horário voltar ao original, nada é enviado. "Não avisar desta vez" quer dizer que você avisa o cliente por outro meio: a próxima mensagem automática parte do horário que ficou depois disso (por exemplo, remarcar das 10:00 para as 14:00 sem avisar e, depois, para as 15:00 avisando manda "de 14:00 para 15:00"). O mesmo vale para mudanças pela API/MCP sem pedir aviso. Se o próprio cliente mudar esse mesmo horário (pela IA ou pelo link) antes de o aviso da equipe sair, nada é enviado; se ele só cancelar um pedido de remarcação, o aviso da equipe sobre o horário original sai normalmente. Pedidos de remarcação aprovados ou recusados seguem a mesma regra: recusar, desfazer e recusar de novo manda um aviso só. Qualquer sequência de mudanças e desfazeres nesse intervalo resulta em no máximo uma mensagem, que descreve a diferença entre o que o cliente sabia e como o horário ficou (por exemplo, remarcar, cancelar e desfazer o cancelamento avisa a remarcação; cancelar, desfazer e cancelar de novo manda um aviso só). Desfazer depois que o aviso saiu não manda correção: o Copiloto avisa que o cliente já foi informado, para combinar pela conversa, inclusive quando o aviso é de uma mudança anterior que o desfazer tornaria errada.
 
@@ -96,6 +180,27 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 
 - **Aviso quando a IA marca sozinha.** Com "a IA marca sozinha" ligado, cada horário que ela marca sem passar pela equipe gera o aviso "A IA marcou um horário sozinha", com o dia, a hora e o serviço (sem o nome do cliente). Ele vai ao profissional daquele horário e a quem pode editar a Agenda, pelo sino e, conforme a sua preferência, no aparelho e no Telegram. Tocar no aviso abre a conversa em que o cliente escolheu o horário. Não há aviso para marcações da equipe, para pedidos que aguardam aprovação nem para o horário que alguém da equipe aprovou no rascunho da IA. O aviso tem preferência própria, "Agenda: horários que a IA marcou sozinha", ligada por padrão.
 - **Teto de horários que a IA marca sozinha por dia.** Novo campo em Configurações › Agendamento › Sugestões e IA: "Teto de horários que a IA marca sozinha por dia (toda a empresa)", com padrão de 20 (de 0 a 200; 0 desliga o teto). Conta só o que a IA marcou sozinha no dia, inclusive se foi cancelado depois. Pedidos que nasceram aguardando aprovação e horários aprovados por alguém da equipe não contam. Passou do teto, a IA continua atendendo e registrando os pedidos, mas os próximos do dia aguardam a sua aprovação, como na primeira visita, e o histórico de alterações registra o motivo. A equipe recebe uma vez por dia o aviso "A IA atingiu o teto de N marcações de hoje". O dia segue o fuso da sua conta e a contagem zera à meia-noite. O cliente recebe a mesma resposta de qualquer pedido pendente e não fica sabendo do teto.
+
+## [0.84.3] - 2026-12-10
+
+### Cobrança
+
+- **O dono fica sabendo na hora quando um cartão é recusado.** Assim que o Asaas avisa que o cartão de uma conta foi recusado numa cobrança, o dono recebe um e-mail com o nome da conta, o valor e o número da cobrança (um aviso por recusa nova; se o Asaas repetir o mesmo aviso, o e-mail não se repete). O nome da conta vai com os números mascarados. Antes ele só sabia 48 h depois, pelo alerta de renovação parada. O aviso ao cliente não muda, e contas legadas e em silêncio continuam fora.
+
+## [0.84.2] - 2026-12-10
+
+### Cobrança
+
+- **O dono é avisado quando a cobrança automática para.** Três alertas novos por e-mail: o webhook do Asaas desligado ou interrompido (pagamentos deixam de chegar ao app), renovação parada (ciclo vencido sem pagamento processado, ou pagamento confirmado no Asaas que o app não registrou) e atraso com os 7 dias de carência vencidos. Os alertas só avisam: nenhuma conta é cortada nem alterada por eles.
+- **Relatório de cobrança mostra o atraso.** Cada conta ganha a situação do pagamento, o fim do ciclo, a carência e se ela já venceu. O relatório também lista contas em teste com assinatura nunca paga, para o dono decidir o que fazer.
+- **Aviso de atraso mais claro.** A mensagem diz que a conta segue funcionando, mas pode passar para modo só leitura se o atraso continuar, sem prometer prazo.
+- **Contas legadas e parceiras não assinam sozinhas.** Conta legada, conta em silêncio e conta antiga sem dados de cobrança não conseguem mais abrir o checkout (cartão ou fatura): veem "Para assinar nesta conta, fale com a gente". Conta parceira também não reativa a assinatura sozinha. A assinatura dessas contas continua sendo feita pelo dono.
+- **"Cobrança a caminho" espera o ajuste.** Se há um upgrade ou um checkout em andamento, o aviso é adiado para não anunciar um valor que está mudando. Na última rodada antes da cobrança ele sai com o valor atual.
+- **Conferência da assinatura contra o Asaas.** Nova operação do dono, só de leitura, compara cada assinatura com o que o Asaas cobra (valor, ciclo, forma de pagamento, data) e lista as diferenças. Deve rodar antes da primeira renovação real, em 09/01/2027.
+- **Correção do espelho da assinatura.** Nova operação do dono que realinha o valor e a data da próxima cobrança guardados no HNBCRM com o que o Asaas cobra, uma conta por vez e com simulação antes. Recusa os casos duvidosos (atraso, troca em andamento, cancelamento).
+
+Esta entrada exige deploy do backend.
+
 ## [0.84.1] - 2026-12-09
 
 ### Cobrança

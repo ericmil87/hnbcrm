@@ -17,7 +17,8 @@
  *    horário passado para um futuro chega ao profissional como "marcou" (o antigo não conta);
  *  - troca de profissional: o antigo recebe "tirou da sua agenda", o novo "passou para a sua agenda"; quem fica não é avisado
  *    quando só o profissional mudou (`skipStaying`);
- *  - cascatas em massa ficam de fora no chamador (`professionalNotice: false`, `systemReason`).
+ *  - cascatas em massa ficam de fora no chamador (`professionalNotice: false`, `systemReason`);
+ *  - ato por integração (`via` REST/MCP, chave de API) entra no sino, mas SEM push nem Telegram (`bellOnly`).
  * O aviso NUNCA impede o ato: as LEITURAS (profissionais, grupo) ficam num `try/catch` que registra só o tipo do erro; as
  * escritas (`createNotification`) não são envolvidas, porque um erro de escrita no meio da transação não é recuperável.
  * Sem telefone, e-mail nem nome de cliente no texto.
@@ -112,6 +113,7 @@ export async function notifyProfessionalsOfAct(ctx: MutationCtx, args: { act: Pr
     planned = [];
   }
 
+  const viaIntegration = actor.type === "human" && (actor.via === "rest" || actor.via === "mcp");
   let sent = 0;
   for (const { memberId, kind, ref, was } of planned) {
     const fromLabel = was && (kind === "rescheduled" || kind === "moved_out") ? label(was) : undefined;
@@ -130,6 +132,9 @@ export async function notifyProfessionalsOfAct(ctx: MutationCtx, args: { act: Pr
       type: "appointment_changed_by_other",
       ...copy,
       actorId: actorMemberId(actor),
+      // Ato por integração (chave de API: REST/MCP) fica SÓ no sino: quem sincroniza a agenda por API geraria um push e uma
+      // mensagem de Telegram por horário. Canais suprimidos pelo `bellOnly` da porta `createNotification`.
+      ...(viaIntegration ? { bellOnly: true } : {}),
       // `localDate` leva o destino para a Agenda no dia quando o horário saiu da agenda dele (ver `notificationTargetPath`).
       // Nos tipos "saiu da agenda" NÃO vai `appointmentId`: o ato já tirou o horário dele (e o lead pode estar fora da
       // carteira), então o corte do sino (`notificationVisibility`) releria o documento alterado e descartaria o aviso.

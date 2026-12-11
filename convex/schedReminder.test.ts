@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { convexTest, type TestConvex } from "convex-test";
 import { api, internal } from "./_generated/api";
-import type { Doc } from "./_generated/dataModel";
+import type { Doc, Id } from "./_generated/dataModel";
 import schema from "./schema";
 import { identityOf, seedAgenda } from "./lib/schedTestSeed.test-helper";
 import { assertMatchesReturns } from "./lib/assertMatchesValidator.test-helper";
@@ -478,6 +478,106 @@ describe("elegibilidade e motivos de não envio", () => {
       expect(await reminderMessages(s)).toHaveLength(0);
     });
   }
+
+  test("recent_change_notice: aviso de mudança DESTE horário ENVIADO há < 3 h pula o lembrete; pendente ou mais velho não", async () => {
+    const notice = (s: S, appointmentId: Id<"schedAppointments">, status: "sent" | "pending", decidedAt: number) =>
+      t.run((ctx) =>
+        ctx.db.insert("schedCustomerNotices", {
+          organizationId: s.orgId, appointmentId, event: "rescheduled", dedupeKey: `k:${appointmentId}:${decidedAt}`, startTime: at(9),
+          actorVia: "app", status, createdAt: decidedAt - 60_000, ...(status === "sent" ? { decidedAt } : {}),
+        })
+      );
+    // Enviado 30 min antes da passada: o lembrete é pulado com o motivo próprio (nenhuma segunda mensagem).
+    const s1 = await setup();
+    const a1 = await insertAppt(s1, at(9));
+    await notice(s1, a1, "sent", NOW - 30 * 60_000);
+    await pass(s1, NOW);
+    expect(await rowsOf(s1)).toMatchObject([{ status: "skipped", reason: "recent_change_notice", appointmentId: a1 }]);
+    expect(await reminderMessages(s1)).toHaveLength(0);
+    // Enviado há mais de 3 h: o lembrete sai.
+    const s2 = await setup();
+    const a2 = await insertAppt(s2, at(9));
+    await notice(s2, a2, "sent", NOW - 3 * 3_600_000 - 60_000);
+    await pass(s2, NOW);
+    expect(await rowsOf(s2)).toMatchObject([{ status: "sent", appointmentId: a2 }]);
+  });
+
+  test("ordem certa (acertos): aviso de mudança PENDENTE do mesmo horário faz o lembrete esperar (nada gravado); na última passada sai", async () => {
+    const s = await setup();
+    const a = await insertAppt(s, at(9));
+    const noticeId = await t.run((ctx) =>
+      ctx.db.insert("schedCustomerNotices", {
+        organizationId: s.orgId, appointmentId: a, event: "rescheduled", dedupeKey: `k:${a}`, startTime: at(9), actorVia: "app", status: "pending", createdAt: NOW - 5_000,
+      })
+    );
+    await pass(s, NOW);
+    expect(await rowsOf(s)).toHaveLength(0); // espera: nenhuma linha `skipped`
+    expect(await reminderMessages(s)).toHaveLength(0);
+    // Na ÚLTIMA passada que ainda cobre a véspera (15:00; a seguinte já passa da tolerância), segue a regra de sempre.
+    await pass(s, at(15, 0, 12));
+    expect(await rowsOf(s)).toMatchObject([{ status: "sent", appointmentId: a }]);
+    expect((await t.run((ctx) => ctx.db.get(noticeId)))?.status).toBe("pending");
+  });
+
+  test("ordem certa: o aviso pendente saiu entre as passadas = o lembrete seguinte cai em recent_change_notice (uma mensagem só)", async () => {
+    const s = await setup();
+    const a = await insertAppt(s, at(9));
+    const noticeId = await t.run((ctx) =>
+      ctx.db.insert("schedCustomerNotices", {
+        organizationId: s.orgId, appointmentId: a, event: "rescheduled", dedupeKey: `k:${a}`, startTime: at(9), actorVia: "app", status: "pending", createdAt: NOW - 5_000,
+      })
+    );
+    await pass(s, NOW);
+    expect(await rowsOf(s)).toHaveLength(0);
+    await t.run((ctx) => ctx.db.patch(noticeId, { status: "sent", decidedAt: NOW + 60_000 }));
+    await pass(s, NOW + 3_600_000);
+    expect(await rowsOf(s)).toMatchObject([{ status: "skipped", reason: "recent_change_notice" }]);
+  });
+
+  test("interruptor único AGENDA_CUSTOMER_MESSAGES_DISABLED: nada sai, linha `globally_disabled` (rótulo próprio)", async () => {
+    const s = await setup();
+    const a = await insertAppt(s, at(9));
+    process.env.AGENDA_CUSTOMER_MESSAGES_DISABLED = "true";
+    try {
+      await pass(s, NOW);
+    } finally {
+      delete process.env.AGENDA_CUSTOMER_MESSAGES_DISABLED;
+    }
+    expect(await rowsOf(s)).toMatchObject([{ status: "skipped", reason: "globally_disabled", appointmentId: a }]);
+    expect(await reminderMessages(s)).toHaveLength(0);
+    const list = await admin(s).query(api.schedulingReminders.listForAppointment, { organizationId: s.orgId, appointmentId: a });
+    assertMatchesReturns(list, reminders.listForAppointment);
+    expect(list[0]).toMatchObject({ reason: "globally_disabled", reasonLabel: REMINDER_REASON_LABEL.globally_disabled });
+    expect(REMINDER_SKIP_REASONS).toContain("globally_disabled");
+  });
+
+  test("lembrete NÃO reordena o inbox (acertos): `lastMessageAt`, prévia e não lidas ficam; a linha do tempo mostra a entrega real", async () => {
+    const s = await setup();
+    const a = await insertAppt(s, at(9));
+    const before = await t.run(async (ctx) => {
+      const mid = await ctx.db.insert("messages", {
+        organizationId: s.orgId, conversationId: s.conversationId, direction: "outbound", senderType: "human", content: "Combinado!", contentType: "text", isInternal: false, createdAt: NOW - 5 * 3_600_000,
+      } as never);
+      await ctx.db.patch(s.conversationId, {
+        lastMessageAt: NOW - 5 * 3_600_000, lastMessageId: mid, lastMessageDirection: "outbound", lastMessagePreview: "Combinado!", lastMessagePreviewAt: NOW - 5 * 3_600_000, unreadCount: 2, messageCount: 1,
+      });
+      return (await ctx.db.get(s.conversationId))!;
+    });
+    await pass(s, NOW);
+    const [msg] = await reminderMessages(s);
+    expect(msg).toBeDefined();
+    const after = (await t.run((ctx) => ctx.db.get(s.conversationId)))!;
+    expect(after.lastMessageAt).toBe(before.lastMessageAt);
+    expect(after.lastMessageId).toBe(before.lastMessageId);
+    expect(after.lastMessagePreview).toBe("Combinado!");
+    expect(after.unreadCount).toBe(2);
+    expect(after.messageCount).toBe(2);
+    // Entrega real na linha do tempo: o canal recusou depois = "não entregue".
+    await t.run((ctx) => ctx.db.patch(msg._id, { deliveryStatus: "failed" }));
+    const list = await admin(s).query(api.schedulingReminders.listForAppointment, { organizationId: s.orgId, appointmentId: a });
+    assertMatchesReturns(list, reminders.listForAppointment);
+    expect(list[0]).toMatchObject({ status: "sent", delivery: "failed" });
+  });
 
   test("sem contato no agendamento: no_contact", async () => {
     const s = await setup();

@@ -9,6 +9,7 @@ import type { HistoryMessage } from "@/lib/onboardingChat";
 import type { OnboardingIntent } from "@/lib/onboardingIntent";
 import { uploadAttachmentFile } from "@/lib/onboardingAttachments";
 import { writeSelectedOrgId } from "@/lib/selectedOrg";
+import { track } from "@/lib/analytics";
 import { OnboardingTestScreen } from "./OnboardingTestScreen";
 import {
   HISTORY_PAGE,
@@ -45,7 +46,10 @@ export function OnboardingConversation({ organizationId, intent, onIntentConsume
     if (permsLoading || !canManage || openedForRef.current === organizationId) return;
     openedForRef.current = organizationId;
     getOrCreateSession({ organizationId })
-      .then((s) => setSessionId(s._id))
+      .then((s) => {
+        setSessionId(s._id);
+        track("onboarding_started");
+      })
       .catch((err) => setSessionError(mutationErrorMessage(err, "Não foi possível abrir a conversa. Recarregue a página.")));
   }, [organizationId, permsLoading, canManage, getOrCreateSession]);
 
@@ -67,6 +71,15 @@ export function OnboardingConversation({ organizationId, intent, onIntentConsume
         : ready
           ? { kind: "ready" }
           : { kind: "loading" };
+
+  // Analytics: "concluída" só na transição vista ao vivo (aplicada nesta visita), nunca ao reabrir.
+  const appliedRef = useRef<boolean | null>(null);
+  const applied = chatState?.applied;
+  useEffect(() => {
+    if (applied === undefined) return;
+    if (appliedRef.current === false && applied) track("onboarding_completed");
+    appliedRef.current = applied;
+  }, [applied]);
 
   const confirmEmailCode = useMutation(api.emailVerification.confirmEmailVerificationCode);
   const generateUploadUrl = useMutation(api.files.generateUploadUrl);

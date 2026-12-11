@@ -712,4 +712,32 @@ describe("visão e VIP", () => {
     expect(asaas.checkouts).toHaveLength(0);
     expect((await orgOf(vip.organizationId))?.billing).toEqual({ status: "legacy", quiet: true, updatedAt: NOW });
   });
+
+  test.each([
+    ["legacy sem assinatura", { status: "legacy", updatedAt: NOW }],
+    ["legacy + quiet sem assinatura (VIP)", { status: "legacy", quiet: true, updatedAt: NOW }],
+    ["quiet em teste sem assinatura", { plan: "profissional", status: "trial", trialEndsAt: NOW + 5 * DAY, quiet: true, updatedAt: NOW }],
+  ] as const)("%s (10/12/2026): nenhum caminho self-service abre cobrança, nenhuma chamada ao Asaas nem ao ViaCEP", async (_n, b) => {
+    vi.stubEnv("BILLING_CARD_CHECKOUT", "on");
+    const org = await t.run(async (ctx) => {
+      const now = Date.now();
+      const organizationId = await ctx.db.insert("organizations", { name: "Legacy", slug: `legacy-${Math.random().toString(36).slice(2, 8)}`, settings: { timezone: "UTC", currency: "BRL" }, billing: { ...b } as Doc<"organizations">["billing"], createdAt: now, updatedAt: now });
+      const userId = await ctx.db.insert("users", { email: "legacy@acme.com.br" });
+      await ctx.db.insert("teamMembers", { organizationId, userId, name: "Admin", role: "admin", type: "human", status: "active", createdAt: now, updatedAt: now });
+      return { organizationId, userId };
+    });
+    const asOrg = t.withIdentity({ subject: `${org.userId}|s1` });
+    const id = { organizationId: org.organizationId };
+    const callsBefore = asaas.calls.length;
+    await expect(asOrg.action(api.billing.startPaymentMethodSwitch, { ...id, to: "card" })).rejects.toThrow();
+    await expect(asOrg.action(api.billing.changePlan, { ...id, plan: "escala", cycle: "monthly" })).rejects.toThrow();
+    await expect(asOrg.action(api.billing.changePlan, { ...id, plan: "essencial", cycle: "monthly" })).rejects.toThrow();
+    await expect(asOrg.action(api.billing.reactivateSubscription, id)).rejects.toThrow();
+    expect(await asOrg.action(api.billing.lookupPostalCode, { ...id, postalCode: "01001-000" })).toEqual({ status: "unavailable" });
+    expect(asaas.calls.slice(callsBefore)).toEqual([]);
+    expect(asaas.cepCalls).toEqual([]);
+    expect(asaas.checkouts).toHaveLength(0);
+    expect(await subOf(org.organizationId)).toBeNull();
+    expect((await orgOf(org.organizationId))?.billing).toEqual(b);
+  });
 });

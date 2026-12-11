@@ -118,10 +118,34 @@ export const ROUTES: RouteObject[] = [
           { path: "grupos", ...appPage(() => import("./components/groups/GroupsPage").then(m => ({ default: m.GroupsPage }))) },
           { path: "central", ...appPage(() => import("./components/central/CentralPage").then(m => ({ default: m.CentralPage }))) },
           { path: "configuracao-inicial", ...appPage(() => import("./components/onboarding/v2/OnboardingWizardV2").then(m => ({ default: m.OnboardingWizardV2 }))) },
+          // Chamados de suporte: entrada pela Ajuda (sem item no menu); o sino e o e-mail abrem /app/suporte?ticket=<id>.
+          { path: "suporte", ...appPage(() => import("./components/support/SupportPage").then(m => ({ default: m.SupportPage }))) },
           { path: "configuracoes", ...appPage(() => import("./components/Settings").then(m => ({ default: m.Settings }))) },
           // Literal on purpose (= TAB_ROUTES.dashboard, checked in lib/prerender/routes.test.ts): lib/routes
           // pulls nav.ts (VOCAB + every nav icon) into the entry chunk.
           { path: "*", element: <Navigate to="/app/painel" replace /> },
+        ],
+      },
+      // Platform admin panel: sibling of /app (no organization needed, so not inside AuthLayout). AdminLayout
+      // redirects anonymous visitors to /entrar and shows the normal 404 to non-admins (never mounts a page).
+      // Not prerendered; paths are literal (lib/adminNav.ts keeps the same ones for the menu).
+      {
+        path: "/admin",
+        lazy: async () => ({ Component: (await import("./components/admin/AdminLayout")).AdminLayout }),
+        errorElement: <RouteErrorPage />,
+        hydrateFallbackElement: <FullScreenSpinner />,
+        children: [
+          { index: true, element: <Navigate to="visao-geral" replace /> },
+          { path: "visao-geral", ...appPage(() => import("./components/admin/AdminOverviewPage").then(m => ({ default: m.AdminOverviewPage }))) },
+          { path: "online", ...appPage(() => import("./components/admin/AdminOnlinePage").then(m => ({ default: m.AdminOnlinePage }))) },
+          { path: "empresas", ...appPage(() => import("./components/admin/AdminOrganizationsPage").then(m => ({ default: m.AdminOrganizationsPage }))) },
+          { path: "empresas/:organizationId", ...appPage(() => import("./components/admin/AdminOrganizationDetailPage").then(m => ({ default: m.AdminOrganizationDetailPage }))) },
+          { path: "usuarios", ...appPage(() => import("./components/admin/AdminUsersPage").then(m => ({ default: m.AdminUsersPage }))) },
+          { path: "pagamentos", ...appPage(() => import("./components/admin/AdminPaymentsPage").then(m => ({ default: m.AdminPaymentsPage }))) },
+          // Support inbox (list) and one chamado (thread + composer).
+          { path: "suporte", ...appPage(() => import("./components/admin/support/AdminSupportPage").then(m => ({ default: m.AdminSupportPage }))) },
+          { path: "suporte/:ticketId", ...appPage(() => import("./components/admin/support/AdminSupportTicketPage").then(m => ({ default: m.AdminSupportTicketPage }))) },
+          { path: "*", element: <Navigate to="/admin/visao-geral" replace /> },
         ],
       },
     ],

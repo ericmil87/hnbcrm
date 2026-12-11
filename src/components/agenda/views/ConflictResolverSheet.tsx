@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { toast } from "sonner";
 import type { Id } from "../../../../convex/_generated/dataModel";
-import { Modal } from "@/components/ui/Modal";
+import { AgendaSheet } from "@/components/agenda/AgendaSheet";
 import {
   cancelAction,
   manualAction,
@@ -60,7 +60,7 @@ export function ConflictResolverSheet({ organizationId, conflict, resources, tz,
 
   return (
     <>
-    <Modal open onClose={() => !busy && onClose()} title={t.title}>
+    <AgendaSheet open onClose={() => !busy && onClose()} title={t.title}>
       <ConflictResolverView
         who={info.who}
         when={info.when}
@@ -69,7 +69,7 @@ export function ConflictResolverSheet({ organizationId, conflict, resources, tz,
         kind={conflict.kind}
         suggestions={suggestionRows(conflict.suggestions, resources, tz)}
         groups={missingGroups(resources, appt.resources, conflict)}
-        busy={busy}
+        busy={busy || noticeGate.checking}
         onApplyResources={(choices) => {
           const ids = Object.values(choices);
           void run({ type: "resource", resourceIds: ids.length === 1 ? ids : applyReplacements(appt.resources, choices) });
@@ -91,7 +91,7 @@ export function ConflictResolverSheet({ organizationId, conflict, resources, tz,
         onManual={(note) => void run(manualAction(note))}
         onClose={onClose}
       />
-    </Modal>
+    </AgendaSheet>
     {noticeGate.dialog}
     </>
   );

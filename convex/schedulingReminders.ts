@@ -29,7 +29,9 @@ import {
   reminderWindows,
   remindersDisabledByEnv,
 } from "./lib/schedReminder";
-import { REMINDER_STATUSES, sendReminderCore } from "./lib/schedReminderOps";
+import { confirmPresenceFromReplyCore, REMINDER_STATUSES, sendReminderCore } from "./lib/schedReminderOps";
+import { noticeDeliveryOf } from "./lib/schedCustomerNoticeOps";
+import { deliveryValidator } from "./lib/schedCustomerNotice";
 import { appointmentVisibility, isSchedulingOn, personResourceIdsOf, resolveAgendaReader, withMemberScope } from "./lib/schedRead";
 import { resolveSchedSettings } from "./lib/schedSettingsDefaults";
 import { addLocalDays, assertValidTimezone, atLocalMinutes, localDateOf } from "./lib/schedTime";
@@ -139,6 +141,51 @@ export const internalReminderItem = internalMutation({
   },
 });
 
+/**
+ * Bloco 3: a resposta do cliente ao lembrete com a pergunta canônica. Agendada por `conversations.internalReceiveMessage` SÓ quando a
+ * leitura (`planPresenceConfirm`) já disse que confirma; nesse caso o recebimento NÃO enfileira o Atendente para esta mensagem. Aqui
+ * tudo é relido numa SUBTRANSAÇÃO (`internalConfirmPresenceAttempt`): a equipe pode ter cancelado/remarcado no intervalo. Se não
+ * confirmou (ou lançou), a mensagem volta ao fluxo normal: o Atendente é enfileirado como seria (`enqueueAi`).
+ */
+export const internalConfirmPresenceFromReply = internalMutation({
+  args: { organizationId: v.id("organizations"), messageId: v.id("messages"), enqueueAi: v.boolean() },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    let outcome: string;
+    try {
+      outcome = await ctx.runMutation(internal.schedulingReminders.internalConfirmPresenceAttempt, { organizationId: args.organizationId, messageId: args.messageId });
+    } catch (e) {
+      // Só ids e o tipo do erro (nunca o texto do cliente).
+      console.error(`[sched-presence] org=${args.organizationId} message=${args.messageId} error=${e instanceof ConvexError ? "ConvexError" : e instanceof Error ? e.name : typeof e}`);
+      outcome = "error";
+    }
+    // O cliente ouviu a resposta do servidor (confirmado agora, já confirmado pela equipe, ou resposta já dada): a IA não responde a este
+    // "sim". Qualquer outro resultado (não confirmou, confirmou sem conseguir responder na mesma conversa, erro) segue ao Atendente.
+    if (outcome !== "confirmed" && outcome !== "already_confirmed" && outcome !== "already_replied" && args.enqueueAi) {
+      await ctx.scheduler.runAfter(0, internal.attendant.internalEnqueueFromInbound, { messageId: args.messageId });
+    }
+    return null;
+  },
+});
+
+/** Subtransação da confirmação: se lançar, as escritas parciais desfazem e o chamador devolve a mensagem ao Atendente. */
+export const internalConfirmPresenceAttempt = internalMutation({
+  args: { organizationId: v.id("organizations"), messageId: v.id("messages") },
+  returns: v.union(
+    v.literal("confirmed"),
+    v.literal("already_confirmed"),
+    v.literal("already_replied"),
+    v.literal("confirmed_no_reply"),
+    v.literal("not_an_answer"),
+    v.literal("off"),
+    v.literal("not_a_reply_to_prompt"),
+    v.literal("not_eligible"),
+  ),
+  handler: async (ctx, args) => {
+    return await confirmPresenceFromReplyCore(ctx, { ...args, now: Date.now() });
+  },
+});
+
 export const reminderPreviewValidator = v.object({ serviceName: v.string(), dayBefore: v.string(), hoursBefore: v.string() });
 
 /**
@@ -157,7 +204,10 @@ export const previewReminderTexts = query({
     const services = await ctx.db.query("schedServices").withIndex("by_organization", (q) => q.eq("organizationId", args.organizationId)).take(50);
     const serviceName = services.filter((s) => s.active).sort((x, y) => x.sortOrder - y.sortOrder)[0]?.name ?? "Atendimento";
     const today = localDateOf(args.now, tz);
-    const base = { serviceName, firstName: "Ana", now: args.now, tz };
+    // Bloco 3: com a confirmação por resposta ligada, a prévia mostra a pergunta canônica no fim (horário de uma pessoa).
+    const settingsDoc = await ctx.db.query("schedSettings").withIndex("by_organization", (q) => q.eq("organizationId", args.organizationId)).first();
+    const presencePrompt = resolveSchedSettings(settingsDoc).reminders.confirmByReply;
+    const base = { serviceName, firstName: "Ana", now: args.now, tz, ...(presencePrompt ? { presencePrompt: true } : {}) };
     return {
       serviceName,
       dayBefore: buildReminderText({ ...base, kind: "day_before", startTime: atLocalMinutes(addLocalDays(today, 1), 600, tz) }),
@@ -169,6 +219,8 @@ export const previewReminderTexts = query({
 export const reminderRowValidator = v.object({
   kind: reminderKindValidator,
   status: v.union(v.literal("sent"), v.literal("skipped")),
+  /** Só em `status: "sent"` com a mensagem legível: `failed` = o canal recusou ("não entregue"). */
+  delivery: v.optional(deliveryValidator),
   reason: v.optional(reminderSkipReasonValidator),
   reasonLabel: v.optional(v.string()),
   channel: v.optional(v.string()),
@@ -200,13 +252,15 @@ export const listForAppointment = query({
       .filter((r) => (seen.has(r._id) ? false : (seen.add(r._id), true)))
       .sort((x, y) => y.createdAt - x.createdAt)
       .slice(0, 5);
-    return rows
-      .filter((r) => r.organizationId === args.organizationId)
-      .map((r) => {
+    const mine = rows.filter((r) => r.organizationId === args.organizationId);
+    const deliveries = await Promise.all(mine.map((r) => noticeDeliveryOf(ctx, r)));
+    return mine
+      .map((r, i) => {
         const reason = r.reason && (REMINDER_REASON_LABEL as Record<string, string>)[r.reason] ? (r.reason as keyof typeof REMINDER_REASON_LABEL) : undefined;
         return {
           kind: r.kind as ReminderKind,
           status: r.status,
+          ...(deliveries[i] !== undefined ? { delivery: deliveries[i] } : {}),
           ...(reason
             ? !scoped.seesAll && REMINDER_CONTACT_DETAIL_REASONS.has(reason)
               ? { reasonLabel: "não foi possível lembrar o cliente" }

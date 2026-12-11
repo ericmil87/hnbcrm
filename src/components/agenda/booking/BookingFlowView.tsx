@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from "react";
+import { SHEET_FOOTER, SHEET_HEADER } from "@/lib/agendaSheetClasses";
+import { cn } from "@/lib/utils";
 import { CalendarX, Plus, UserPlus, X } from "lucide-react";
 import { Stepper } from "@/components/ui/Stepper";
 import { FilterChips } from "@/components/ui/FilterChips";
@@ -11,7 +13,8 @@ import { Spinner } from "@/components/ui/Spinner";
 import { BOOKING_COPY } from "@/lib/bookingCopy";
 import { fillVocab } from "@/lib/agendaCopy";
 import { VOCAB } from "@/lib/vocab";
-import { isValidLocalDate, parseMinutes, zonedAtMinutes, zonedDateTimeLabel, type LocalDate } from "@/lib/agendaZone";
+import { partyRescheduleNote, type PartyView } from "@/lib/agendaParty";
+import { isValidLocalDate, parseMinutes, zonedAtMinutes, zonedDateTimeLabel, zonedTimeLabel, type LocalDate } from "@/lib/agendaZone";
 import {
   BOOKING_STEPS,
   MAX_COMPANIONS,
@@ -83,7 +86,7 @@ export interface BookingFlowViewProps {
   clientName: string;
   whoOk: boolean;
   /** Modo remarcar; `fromStartTime` mostra "De X para Y" na revisão. */
-  reschedule?: { fromStartTime?: number } | null;
+  reschedule?: { fromStartTime?: number; inParty?: boolean; party?: PartyView } | null;
   busy: boolean;
   failure: FailureView | null;
   onRetry: () => void;
@@ -117,6 +120,7 @@ export function BookingFlowView(props: BookingFlowViewProps) {
   return (
     <div className="space-y-4">
       <Stepper
+        className={SHEET_HEADER}
         ariaLabel={t.stepsLabel}
         steps={BOOKING_STEPS.map((id) => ({ id, label: t.steps[id] }))}
         current={state.step}
@@ -227,7 +231,7 @@ function SlotStep({
   resources,
   tz,
   today,
-  slots,
+  slots: allSlots,
   reschedule,
   clientName,
   onPickOffered,
@@ -237,6 +241,8 @@ function SlotStep({
   initialTimeMin,
   dayOff,
 }: BookingFlowViewProps & { service: ServiceLike | undefined }) {
+  // Remarcar: o horário ATUAL não é opção (o servidor recusa "O novo horário é igual ao atual").
+  const slots = reschedule?.fromStartTime === undefined ? allSlots : ({ ...allSlots, slots: allSlots.slots.filter((s) => s.startTime !== reschedule.fromStartTime) } as typeof allSlots);
   const [showPeople, setShowPeople] = useState(Object.keys(state.pinned).length > 0);
   const prefill = timeInputValue(initialTimeMin);
   // "Outro horário" abre só pelo toque (a hora pedida já vem no campo): aberto de antemão ficava fora da vista e o
@@ -282,7 +288,7 @@ function SlotStep({
           onChange={(e) => isValidLocalDate(e.target.value) && dispatch({ type: "setDay", preset: "other", date: e.target.value })}
         />
       )}
-      {supportsGroup(service, resources) && (
+      {!reschedule && supportsGroup(service, resources) && (
         <FilterChips
           className="flex-wrap"
           ariaLabel={t.slot.partyLabel}
@@ -479,7 +485,7 @@ function ManualSlotForm({
   return (
     <div ref={containerRef} className="space-y-3 rounded-card border border-border bg-surface-sunken p-3">
       <h3 className="text-sm font-semibold text-text-primary">{t.slot.manualTitle}</h3>
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-2 gap-3 [&>*]:min-w-0">
         <Input type="date" label={t.slot.manualDate} min={today} value={date} onChange={(e) => setDate(e.target.value)} />
         <Input type="time" label={t.slot.manualTime} step={300} value={time} onChange={(e) => setTime(e.target.value)} />
       </div>
@@ -564,6 +570,7 @@ function ReviewStep({
     ...whenRows,
     [t.review.where, where],
   ];
+  const partyNote = reschedule?.inParty ? partyRescheduleNote(reschedule.party, clientName, tz) : "";
   return (
     <div className="space-y-4">
       <h3 className="text-base font-semibold text-text-primary">{reschedule ? t.review.headingReschedule : t.review.heading}</h3>
@@ -619,9 +626,15 @@ function ReviewStep({
 
       {!whoOk && <p className="text-sm text-semantic-warning">{t.review.noWho}</p>}
 
+      {partyNote && (
+        <p role="status" className="rounded-card border border-semantic-warning/40 bg-semantic-warning/5 p-3 text-sm text-text-primary">
+          {partyNote}
+        </p>
+      )}
+
       {notice}
 
-      <div className="flex flex-col-reverse gap-2 sm:flex-row">
+      <div className={cn(SHEET_FOOTER, "flex flex-col-reverse gap-2 sm:flex-row")}>
         <Button type="button" variant="secondary" className="sm:flex-1" onClick={() => dispatch({ type: "back" })}>
           {t.review.back}
         </Button>

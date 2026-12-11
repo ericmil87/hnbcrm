@@ -347,3 +347,63 @@ describe("aviso ao cliente (#227): prévia, histórico e prévia do desfazer seg
     expect(adminOther.undo).toEqual({});
   });
 });
+
+describe("\"Abrir conversa\" (revisão do #258): `conversationId` só para quem abre a conversa", () => {
+  test("a P vê o horário do próprio recurso de cliente de outra carteira: detalhe, grade, hoje e pendências sem `conversationId`; quem vê a conversa recebe", async () => {
+    const s = await seed();
+    const aP = await insertAppt(s, { hour: 11, resource: s.rP, client: s.cX }); // recurso da P, conversa da carteira do X
+    const aE = await insertAppt(s, { hour: 10, resource: s.rOther, client: s.cE }); // carteira da E
+    const pendP = await insertAppt(s, { hour: 14, resource: s.rP, client: s.cX });
+    await t.run((ctx) => ctx.db.patch(pendP, { status: "pending_approval" }));
+
+    const detail = (m: M, appointmentId: Id<"schedAppointments">) => as(m).query(api.scheduling.getAppointment, { appointmentId });
+    const dP = await detail(s.P, aP);
+    assertMatchesReturns(dP, sched.getAppointment);
+    expect(dP?.appointment._id).toBe(aP);
+    expect(dP?.appointment.conversationId).toBeUndefined();
+    expect((await detail(s.admin, aP))?.appointment.conversationId).toBe(s.cX.conversationId);
+    expect((await detail(s.E, aE))?.appointment.conversationId).toBe(s.cE.conversationId);
+
+    const day = await as(s.P).query(api.scheduling.listAgendaDay, { organizationId: s.organizationId, localDate: MON });
+    assertMatchesReturns(day, sched.listAgendaDay);
+    expect(day.appointments.find((a) => a._id === aP)?.conversationId).toBeUndefined();
+    const today = await as(s.P).query(api.scheduling.listTodayAppointments, { organizationId: s.organizationId, localDate: MON });
+    expect(today.appointments.find((a) => a._id === aP)?.conversationId).toBeUndefined();
+    const pending = await as(s.P).query(api.scheduling.listPending, { organizationId: s.organizationId, now: NOW });
+    assertMatchesReturns(pending, sched.listPending);
+    expect(pending.approvals.map((a) => [a._id, a.conversationId])).toEqual([[pendP, undefined]]);
+    const adminPending = await as(s.admin).query(api.scheduling.listPending, { organizationId: s.organizationId, now: NOW });
+    expect(adminPending.approvals.map((a) => a.conversationId)).toEqual([s.cX.conversationId]);
+  });
+
+  test("sem `inbox` (nível none), mesmo quem vê a org inteira não recebe `conversationId`", async () => {
+    const s = await seed();
+    const aE = await insertAppt(s, { hour: 10, resource: s.rOther, client: s.cE });
+    const noInbox = await t.run(async (ctx) => {
+      const userId = await ctx.db.insert("users", {});
+      const memberId = await ctx.db.insert("teamMembers", {
+        organizationId: s.organizationId, userId, name: "Recepção", role: "admin", type: "human", status: "active",
+        permissions: { ...DEFAULT_PERMISSIONS.admin, inbox: "none" }, createdAt: NOW, updatedAt: NOW,
+      });
+      return { userId, memberId };
+    });
+    const d = await as(noInbox).query(api.scheduling.getAppointment, { appointmentId: aE });
+    expect(d?.appointment._id).toBe(aE);
+    expect(d?.appointment.conversationId).toBeUndefined();
+    // Relacionados do contato (`relatedAppointments`): o mesmo corte; o admin com `inbox` recebe.
+    const rel = await as(noInbox).query(api.scheduling.listForContact, { contactId: s.cE.contactId, now: NOW });
+    expect(rel.upcoming.map((a) => [a._id, a.conversationId])).toEqual([[aE, undefined]]);
+    const relAdmin = await as(s.admin).query(api.scheduling.listForContact, { contactId: s.cE.contactId, now: NOW });
+    expect(relAdmin.upcoming.map((a) => a.conversationId)).toEqual([s.cE.conversationId]);
+  });
+
+  test("lista do período (`listAppointmentsFor`): a P recebe o horário do próprio recurso sem `conversationId`", async () => {
+    const s = await seed();
+    const aP = await insertAppt(s, { hour: 11, resource: s.rP, client: s.cX });
+    const list = (m: M) => as(m).query(api.scheduling.listAgendaAppointments, { organizationId: s.organizationId, fromLocalDate: MON, toLocalDate: MON });
+    const p = await list(s.P);
+    assertMatchesReturns(p, sched.listAgendaAppointments);
+    expect(p.appointments.map((a) => [a._id, a.conversationId])).toEqual([[aP, undefined]]);
+    expect((await list(s.admin)).appointments.map((a) => a.conversationId)).toEqual([s.cX.conversationId]);
+  });
+});

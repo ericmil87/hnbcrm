@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { ConvexError } from "convex/values";
 import { computeDayAvailability } from "../../convex/lib/schedAvailability";
 import { scoreCandidate, DEFAULT_WEIGHTS } from "../../convex/lib/schedScore";
@@ -31,6 +31,7 @@ import {
   classifyViolations,
   defaultServiceId,
   initialBookingState,
+  presetForDate,
   isAdjacentSlot,
   isProposalFailure,
   isSlotTaken,
@@ -269,6 +270,21 @@ describe("argumentos de marcar e remarcar", () => {
       allowResourceFallback: false,
       idempotencyKey: "k1",
     });
+  });
+  it("origem (`fromAppointmentId`): vai SEMPRE que há origem, com e sem `conversationId`; sem origem não vai nada", () => {
+    const from = "ap9";
+    const withConv = buildBookArgs({ organizationId: "org", state: state(), who, fromAppointmentId: from });
+    expect(withConv).toMatchObject({ conversationId: "v1", fromAppointmentId: from });
+    const noConv = buildBookArgs({ organizationId: "org", state: state(), who: { contactId: "c1" }, fromAppointmentId: from });
+    expect(noConv).toMatchObject({ contactId: "c1", fromAppointmentId: from });
+    expect(noConv).not.toHaveProperty("conversationId");
+    expect(buildBookArgs({ organizationId: "org", state: state(), who })).not.toHaveProperty("fromAppointmentId");
+  });
+  it("prévia de remarcar parte do agendamento remarcado; a marcação nova comum não manda origem", () => {
+    const preview = buildBookArgs({ organizationId: "org", state: state(), who: {}, mode: "preview", rescheduleAppointmentId: "ap3" });
+    expect(preview).toMatchObject({ rescheduleAppointmentId: "ap3", fromAppointmentId: "ap3" });
+    const commit = buildBookArgs({ organizationId: "org", state: state(), who, rescheduleAppointmentId: "ap3" });
+    expect(commit).not.toHaveProperty("fromAppointmentId");
   });
   it("horário digitado: a prévia vai com o que a pessoa fixou; depois dela, o envio leva o plano que a revisão mostrou", () => {
     // Antes da prévia o horário digitado não tem plano: só o que a pessoa escolheu, sem deixar trocar.
@@ -647,8 +663,12 @@ describe("desfazer a marcação recém-feita", () => {
   it("chama undoBooking uma vez com todos os ids (grupo inteiro) e devolve ok", async () => {
     const calls: unknown[] = [];
     const out = await undoFreshBooking((async (a: unknown) => { calls.push(a); return { undoneIds: [], restoredIds: [] }; }) as never, { organizationId: "org", appointmentIds: ["a", "b", "c"] });
-    expect(out).toEqual({ kind: "ok" });
+    expect(out).toEqual({ kind: "ok", restoredIds: [] });
     expect(calls).toEqual([{ organizationId: "org", appointmentIds: ["a", "b", "c"] }]);
+  });
+  it("remarcação desfeita: devolve o horário antigo restaurado", async () => {
+    const out = await undoFreshBooking((async () => ({ undoneIds: ["novo"], restoredIds: ["velho"] })) as never, { organizationId: "org", appointmentIds: ["novo"] });
+    expect(out).toEqual({ kind: "ok", restoredIds: ["velho"] });
   });
   it("recusa do servidor vira 'refused' com a mensagem; outro erro é devolvido", async () => {
     const refused = await undoFreshBooking((async () => { throw new ConvexError("O horário já mudou de situação."); }) as never, { organizationId: "o", appointmentIds: ["a"] });
@@ -858,5 +878,31 @@ describe("force por par código:recurso", () => {
     const res = (ok: boolean, warnings: unknown[]) => ({ ok, warnings: ok ? warnings : [], violations: ok ? [] : warnings, alternatives: [], plan: ok ? [{ resourceId: "r1", resourceName: "Sala" }] : [] });
     await previewManualSlot(async (force) => (calls.push(force), force ? res(true, []) : res(false, [w("RESOURCE_CLOSED", "r1")])), { tz: TZ, now: NOW });
     expect(calls).toEqual([undefined, ["RESOURCE_CLOSED:r1"]]);
+  });
+});
+
+describe("presetForDate: o chip do dia de abertura", () => {
+  it("hoje e amanhã marcam o próprio chip; outro dia (ou sem hoje) é 'Outro dia'", () => {
+    expect(presetForDate("2030-05-01", "2030-05-01")).toBe("today");
+    expect(presetForDate("2030-05-02", "2030-05-01")).toBe("tomorrow");
+    expect(presetForDate("2030-05-09", "2030-05-01")).toBe("other");
+    expect(presetForDate("2030-05-01")).toBe("other");
+  });
+  it("abrir num dia de hoje/amanhã guarda a data e marca o chip certo", () => {
+    const base = { services: [] as never[], idempotencyKey: "k" };
+    const s = initialBookingState({ ...base, date: "2030-05-02", today: "2030-05-01" });
+    expect(s.dayPreset).toBe("tomorrow");
+    expect(s.otherDate).toBe("2030-05-02");
+    expect(initialBookingState({ ...base, date: "2030-05-20", today: "2030-05-01" }).dayPreset).toBe("other");
+  });
+});
+
+describe("submitBooking: origem", () => {
+  it("'Marcar de novo' manda `fromAppointmentId` ao `book`, mesmo sem conversationId", async () => {
+    const book = vi.fn().mockResolvedValue({ appointmentIds: ["n1"], duplicate: false });
+    const state = { ...base({ serviceId: "svc1" }), slot: picked() };
+    await submitBooking({ book, reschedule: vi.fn() }, { organizationId: "org", state, who: { contactId: "c1" }, fromAppointmentId: "ap9", tz: "America/Sao_Paulo", now: 0 });
+    expect(book.mock.calls[0][0]).toMatchObject({ contactId: "c1", fromAppointmentId: "ap9" });
+    expect(book.mock.calls[0][0]).not.toHaveProperty("conversationId");
   });
 });

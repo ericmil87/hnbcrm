@@ -44,6 +44,13 @@ export function buildClaimState(input: {
   noBookingOnFile?: boolean;
   /** B3: tools de remarcar/cancelar ligadas nesta run (`SchedRunContext.tools.change`): liga os afrouxamentos do guard que vieram com elas. */
   changeTools?: boolean;
+  /** Bloco 3: confirmação de presença por resposta ao lembrete ligada (`SchedRunContext.presenceConfirm`): liga a regra de presença com o carimbo. */
+  presenceConfirm?: boolean;
+  /**
+   * Rodada de acertos: o que o CLIENTE escreveu neste turno (`customerTail`). Só as HORAS dele entram no estado (`customerEcho`): a IA repetir
+   * a hora do cliente para negar/corrigir não é horário inventado. Ausente/vazio = sem eco.
+   */
+  customerText?: string;
 }): ClaimState {
   const { tz } = input;
   // Nome ligado a um horário: o das ofertas vigentes e o das desta rodada (a reserva herda o nome da oferta).
@@ -76,6 +83,18 @@ export function buildClaimState(input: {
     ...(cancelledNow.length > 0 ? { cancelled: true } : {}),
     ...(turnChanges.some((c) => c.kind === "rescheduled") ? { rescheduled: true } : {}),
   };
+  // Rodada de acertos: PEDIDOS de troca pendentes da IA nesta conversa (desta rodada e os que o contexto leu, `proposedFrom`). Só com as tools
+  // ligadas (desligadas, o servidor nem cria proposta e o contexto não preenche `proposedFrom`): lastro de frase de pedido, nunca de troca feita.
+  const proposed =
+    input.changeTools === true
+      ? [
+          ...turnChanges.filter((c) => c.kind === "proposed" && c.to !== undefined).map((c) => ({ from: knownTime(c.from, tz), to: knownTime(c.to!, tz) })),
+          ...input.upcoming
+            .filter((u) => u.status === "pending_approval" && u.proposedFrom !== undefined && !goneNow.has(u.startTime) && !goneNow.has(u.proposedFrom))
+            .map((u) => ({ from: knownTime(u.proposedFrom!, tz), to: knownTime(u.startTime, tz) })),
+        ]
+      : [];
+  const customerEcho = input.customerText ? extractAiTimes(input.customerText.slice(0, 800)).map((m) => ({ timeMin: m.timeMin, ...(m.day ? { day: m.day } : {}) })) : [];
   return {
     now: input.now,
     tz,
@@ -89,12 +108,23 @@ export function buildClaimState(input: {
     serviceNames: [...input.serviceNames],
     resourceNames: [...input.guardNames],
     ...(decided.length > 0 ? { decided } : {}),
-    ...(rescheduled.length > 0 || Object.keys(thisTurn).length > 0
-      ? { changes: { ...(rescheduled.length > 0 ? { rescheduled } : {}), ...(Object.keys(thisTurn).length > 0 ? { thisTurn } : {}) } }
+    ...(rescheduled.length > 0 || Object.keys(thisTurn).length > 0 || proposed.length > 0
+      ? {
+          changes: {
+            ...(rescheduled.length > 0 ? { rescheduled } : {}),
+            ...(Object.keys(thisTurn).length > 0 ? { thisTurn } : {}),
+            ...(proposed.length > 0 ? { proposed } : {}),
+          },
+        }
       : {}),
+    ...(customerEcho.length > 0 ? { customerEcho } : {}),
     ...(input.handoff ? { handoff: true } : {}),
     ...(input.knowledgeTimes.length > 0 ? { knowledgeTimes: [...input.knowledgeTimes] } : {}),
     ...(input.noBookingOnFile === true ? { noBookingOnFile: true } : {}),
     ...(input.changeTools === true ? { changeTools: true } : {}),
+    // Lastro de "presença confirmada" = SÓ o carimbo (`status: confirmed`); horário cancelado/remarcado nesta rodada sai.
+    ...(input.presenceConfirm === true
+      ? { presence: { confirmed: input.upcoming.filter((u) => u.status === "confirmed" && !goneNow.has(u.startTime)).map((u) => knownTime(u.startTime, tz)) } }
+      : {}),
   };
 }

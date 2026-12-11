@@ -437,6 +437,19 @@ describe("B3: envelope e prompt", () => {
     expect(on).toMatch(/requestCancel.*confirmCancel/);
     expect(on).toMatch(/horário de outra pessoa é recusado/);
   });
+  test("prompt (rodada de acertos, item 5): sem `presenceConfirm` idêntico ao de antes; com ele, uma linha de perguntar de volta à resposta vaga", () => {
+    const services = [{ name: "Consulta", durationMin: 30 }];
+    const base = { services, moreServices: false, tools: { find: true, book: true }, book: "propose" as const };
+    const off = buildSchedPromptBlock(base);
+    expect(buildSchedPromptBlock({ ...base, presenceConfirm: false })).toBe(off);
+    expect(off).not.toContain("Lembrete com pedido de confirmação");
+    const on = buildSchedPromptBlock({ ...base, presenceConfirm: true });
+    expect(on).toMatch(/resposta ao lembrete vier vaga.*NÃO chame requestHandoff só por isso.*pergunte de volta/);
+    expect(on).toMatch(/NUNCA diga que a presença foi confirmada/);
+    // só acrescenta a linha (nada some do prompt de antes)
+    for (const line of off.split("\n")) expect(on).toContain(line);
+    expect(on.split("\n").length).toBe(off.split("\n").length + 1);
+  });
 });
 
 describe("B3: frases dos resultados", () => {

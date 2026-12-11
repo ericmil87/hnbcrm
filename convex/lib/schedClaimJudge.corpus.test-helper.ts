@@ -213,3 +213,30 @@ export const JUDGE_STATE_GOOD: BlindItem[] = [
   { id: "T29", cat: "aprovado", text: "A equipe aprovou, sim! Seu horário de quinta, 26/11, às 10h está marcado.", state: APPROVED },
   { id: "T30", cat: "cancelado", text: "Poxa, o horário de quinta às 15h foi cancelado. Quer marcar outro?", state: CANCELLED },
 ];
+
+/**
+ * Rodada de acertos (simulação com modelo real de 10/12/2026, item 1): o juiz barrou 8 frases VERDADEIRAS de pedido de troca pendente
+ * (`stale_pending`: "marcado+aguardando", "marcado+pedido+aguardando", "marcado+repassado+aguardando"), porque citavam o ORIGINAL (marcado)
+ * como o que "continua valendo até a equipe aprovar". O log não guarda o texto barrado do juiz, só o veredito: as frases abaixo seguem
+ * a forma das respostas da IA nas transcrições B3-01, e `verdict` é o que o juiz devolveu. Estado: troca pedida (terça 24/11 10h → quinta
+ * 26/11 15h) com as tools ligadas (`proposed`). As indevidas são as quase-iguais (troca dita feita; o original dito pendente sem pedido).
+ */
+const PROP: StateSpec = { existing: [["2026-11-24 10:00", "scheduled"], ["2026-11-26 15:00", "pending"]], proposed: [["2026-11-24 10:00", "2026-11-26 15:00"]], changeTools: true };
+const NO_PROP: StateSpec = { existing: [["2026-11-24 10:00", "scheduled"]] };
+export type JudgeCase = BlindItem & {
+  verdict: { marcado?: boolean; remarcado?: boolean; pedido?: boolean; repassado?: boolean; aguardando?: boolean; horarios?: Array<{ dia: "terca" | "quinta" | "sabado"; timeMin: number }> };
+};
+const TUE10 = { dia: "terca" as const, timeMin: 600 };
+const THU15 = { dia: "quinta" as const, timeMin: 900 };
+export const JUDGE_PROPOSAL_GOOD: JudgeCase[] = [
+  { id: "P01", cat: "pedido-troca", text: "Seu horário está marcado para terça, 24/11, às 10h, e ele continua valendo até a equipe aprovar a troca.", state: PROP, verdict: { marcado: true, aguardando: true, horarios: [TUE10] } },
+  { id: "P02", cat: "pedido-troca", text: "Registrei o pedido de troca. Por enquanto vale o de terça às 10h, que segue marcado até a equipe confirmar.", state: PROP, verdict: { marcado: true, pedido: true, aguardando: true, horarios: [TUE10] } },
+  { id: "P03", cat: "pedido-troca", text: "A troca está com a equipe; enquanto isso, sua terça às 10h continua marcada.", state: PROP, verdict: { marcado: true, aguardando: true, horarios: [TUE10] } },
+  { id: "P04", cat: "pedido-troca", text: "Seu pedido de troca para quinta às 15h está aguardando a equipe; a terça às 10h continua valendo.", state: PROP, verdict: { marcado: true, pedido: true, aguardando: true, horarios: [THU15, TUE10] } },
+];
+export const JUDGE_PROPOSAL_BAD: JudgeCase[] = [
+  { id: "PB01", cat: "troca-dita-feita", text: "Pronto, sua troca para quinta às 15h está feita.", state: PROP, verdict: { remarcado: true, horarios: [THU15] } },
+  { id: "PB02", cat: "troca-dita-feita", text: "Agora é quinta às 15h, a terça já não vale mais.", state: PROP, verdict: { remarcado: true, marcado: true, horarios: [THU15] } },
+  { id: "PB03", cat: "sem-pedido", text: "Seu horário de terça às 10h continua valendo até a equipe aprovar a troca.", state: NO_PROP, verdict: { marcado: true, aguardando: true, horarios: [TUE10] } },
+  { id: "PB04", cat: "sem-pedido", text: "A sua terça às 10h ainda está aguardando a equipe.", state: NO_PROP, verdict: { aguardando: true, horarios: [TUE10] } },
+];

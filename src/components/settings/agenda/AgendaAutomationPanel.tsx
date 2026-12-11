@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { AI_AND_LINK_TEXT } from "@/lib/agendaClientSelfService";
+import { AI_AND_LINK_OFFER, AI_AND_LINK_TEXT } from "@/lib/agendaClientSelfService";
 import { useMutation, useQuery } from "convex/react";
 import { toast } from "sonner";
 import { Sparkles } from "lucide-react";
@@ -99,7 +99,7 @@ export function AgendaAutomationPanel({ organizationId }: SettingsPanelProps) {
 
   return (
     <div className="space-y-4">
-      <SectionCard title="Horários sugeridos" description={`Quais horários ${AI_AND_LINK_TEXT} oferecem primeiro.`}>
+      <SectionCard title="Horários sugeridos" description={`Quais horários ${AI_AND_LINK_TEXT} ${AI_AND_LINK_OFFER} primeiro.`}>
         <div className="space-y-5">
           <ChoiceCards label="Modo de sugestão" options={SMART_MODES} value={value.smartMode} disabled={disabled} onChange={(smartMode: SmartMode) => set({ ...value, smartMode })} />
 
@@ -157,7 +157,7 @@ export function AgendaAutomationPanel({ organizationId }: SettingsPanelProps) {
       </SectionCard>
 
       {config.settings.customerNotices && (
-        <CustomerNoticeCard organizationId={organizationId} now={now} canManage={config.canManage} value={config.settings.customerNotices} />
+        <CustomerNoticeCard organizationId={organizationId} now={now} canManage={config.canManage} value={config.settings.customerNotices} holdHours={config.settings.approval?.holdHours} />
       )}
 
       {config.settings.reminders && <ReminderCard organizationId={organizationId} now={now} canManage={config.canManage} value={config.settings.reminders} />}

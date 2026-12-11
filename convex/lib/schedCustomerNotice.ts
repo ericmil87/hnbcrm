@@ -21,13 +21,18 @@ import { formatSlotText } from "./schedAttendantTools";
  * Eventos que a equipe causa e que avisam o cliente. Lembrete (F1) e outros entram aqui de forma ADITIVA (schema, texto,
  * conferência de estado em `stillValidFor` e interruptor), pela mesma entrada `enqueueAgendaCustomerMessage`.
  */
-export const CUSTOMER_NOTICE_EVENTS = ["rescheduled", "cancelled", "approved", "declined"] as const;
+export const CUSTOMER_NOTICE_EVENTS = ["rescheduled", "cancelled", "approved", "declined", "expired"] as const;
 export type CustomerNoticeEvent = (typeof CUSTOMER_NOTICE_EVENTS)[number];
+/**
+ * `expired` (acertos): o pedido `pending_approval` venceu PELO PRAZO (`approval.holdHours`, ator `system`/`job`) e a vaga foi
+ * liberada. Único evento que não é ato da equipe; desligado por padrão mesmo com o aviso ligado (`customerNotices.expired`).
+ */
 export const customerNoticeEventValidator = v.union(
   v.literal("rescheduled"),
   v.literal("cancelled"),
   v.literal("approved"),
   v.literal("declined"),
+  v.literal("expired"),
 );
 
 /** Por que a mensagem NÃO saiu (código curto; nunca texto). Lista fechada: novo motivo = schema + rótulo + teste. */
@@ -53,6 +58,7 @@ export const CUSTOMER_NOTICE_SKIP_REASONS = [
   "api_not_requested",
   "error",
   "customer_changed",
+  "globally_disabled",
 ] as const;
 export type CustomerNoticeSkipReason = (typeof CUSTOMER_NOTICE_SKIP_REASONS)[number];
 export const customerNoticeSkipReasonValidator = v.union(
@@ -77,7 +83,11 @@ export const customerNoticeSkipReasonValidator = v.union(
   v.literal("api_not_requested"),
   v.literal("error"),
   v.literal("customer_changed"),
+  v.literal("globally_disabled"),
 );
+
+/** Estado REAL de entrega da mensagem de uma linha `sent` (lido da mensagem): `failed` = o canal recusou ("não entregue"). */
+export const deliveryValidator = v.union(v.literal("sent"), v.literal("failed"), v.literal("pending"));
 
 /** Rótulo PT-BR para a tela ("O cliente não será avisado: <rótulo>") e para a auditoria. */
 export const CUSTOMER_NOTICE_REASON_LABEL: Record<CustomerNoticeSkipReason, string> = {
@@ -102,7 +112,19 @@ export const CUSTOMER_NOTICE_REASON_LABEL: Record<CustomerNoticeSkipReason, stri
   api_not_requested: "a integração (API/MCP) não pediu para avisar o cliente",
   error: "ocorreu um erro ao preparar o aviso",
   customer_changed: "o próprio cliente mudou o horário antes do envio (ele já sabe como ficou)",
+  globally_disabled: "as mensagens automáticas da agenda estão suspensas temporariamente",
 };
+
+/**
+ * Interruptor ÚNICO de emergência (env do deployment, nunca por org): `AGENDA_CUSTOMER_MESSAGES_DISABLED=true` (ou `1`) corta
+ * TODA mensagem automática da agenda ao cliente (aviso de mudança, pedido vencido, lembrete, "Presença confirmada") na porta
+ * de envio, com o motivo `globally_disabled` na linha; o agendamento muda normalmente. `AGENDA_REMINDERS_DISABLED` continua
+ * valendo só para o lembrete (e a confirmação de presença).
+ */
+export function customerMessagesDisabledByEnv(): boolean {
+  const v = process.env.AGENDA_CUSTOMER_MESSAGES_DISABLED;
+  return v === "true" || v === "1";
+}
 
 /**
  * Motivos que expõem algo do CONTATO (tipo, opt-out, número): quem só vê a própria agenda recebe um "não avisado"
@@ -120,6 +142,7 @@ export const CUSTOMER_NOTICE_EVENT_LABEL: Record<CustomerNoticeEvent, string> = 
   cancelled: "cancelamento",
   approved: "aprovação do pedido",
   declined: "recusa do pedido",
+  expired: "pedido vencido sem resposta",
 };
 
 /** Espera entre o ato e o envio: o "Desfazer" do aviso da tela dentro dela cancela o aviso (`superseded`). */
@@ -134,7 +157,7 @@ export type ResolvedCustomerNotices = {
   /** Liga SÓ com o aceite (`ack`) gravado por alguém com `agenda: manage` na tela; desligar depois mantém o aceite. */
   enabled: boolean;
   ack: { by: string; at: number } | undefined;
-  /** Pré-marcados (ausente = ligado) para quando a org ligar o geral. */
+  /** Pré-marcados (ausente = ligado) para quando a org ligar o geral; `expired` é o único DESLIGADO quando ausente. */
   events: CustomerNoticeEvents;
 };
 
@@ -147,6 +170,7 @@ export function resolveCustomerNotices(
         cancelled?: boolean;
         approved?: boolean;
         declined?: boolean;
+        expired?: boolean;
       }
     | undefined,
 ): ResolvedCustomerNotices {
@@ -158,6 +182,8 @@ export function resolveCustomerNotices(
       cancelled: doc?.cancelled ?? true,
       approved: doc?.approved ?? true,
       declined: doc?.declined ?? true,
+      // Pedido que venceu sem resposta: caso OPCIONAL, desligado por padrão mesmo em org com o aviso ligado.
+      expired: doc?.expired === true,
     },
   };
 }
@@ -177,6 +203,26 @@ export type ActClassification = {
   previousStartTime?: number;
 };
 
+/** `needsAttention.code` do pedido vencido sem resposta (o mesmo `PROPOSAL_EXPIRED_CODE` da porta; aqui puro, sem importá-la). */
+export const PROPOSAL_EXPIRED_NOTICE_CODE = "proposal_expired";
+
+/**
+ * Pedido vencido PELO PRAZO (auditoria de `expireProposalCore`: ator `system`/`job`, `metadata.proposalExpired`,
+ * `expiredReason: "hold_expired"`). O que vence porque o horário passou não avisa (o horário já foi). Proposta de remarcação
+ * leva o original para o texto ("o horário de T0 continua marcado").
+ */
+export function classifyExpiredAct(input: {
+  actor: { type: string; via?: string };
+  appointment: { status: string; rescheduleOfId?: string };
+  metadata?: Record<string, unknown>;
+}): ActClassification | null {
+  const md = input.metadata ?? {};
+  if (input.actor.type !== "system" || input.actor.via !== "job") return null;
+  if (md.proposalExpired !== true || md.expiredReason !== "hold_expired" || input.appointment.status !== "pending_approval") return null;
+  const r = input.appointment.rescheduleOfId;
+  return { event: "expired", proposal: !!r, fromPending: false, ...(r ? { previousAppointmentId: r } : {}) };
+}
+
 /**
  * Lê os MESMOS fatos que a auditoria do ato grava (`recordAppointmentAudit`) e decide o aviso. Só a classe `staff` avisa
  * (tela, Copiloto, REST/MCP); IA, link, mensagem do humano e job nunca. Desfazer (`metadata.undo`) nunca avisa. Marcar
@@ -186,7 +232,7 @@ export type ActClassification = {
 export function classifyStaffAct(input: {
   actorClass: "staff" | "ai" | "system";
   action: "create" | "update";
-  appointment: { status: string; rescheduleOfId?: string; cancelledFromStatus?: string };
+  appointment: { status: string; rescheduleOfId?: string; cancelledFromStatus?: string; needsAttentionCode?: string };
   beforeStatus?: string;
   beforeStart?: number;
   metadata?: Record<string, unknown>;
@@ -211,6 +257,9 @@ export function classifyStaffAct(input: {
   }
   if (a.status === "cancelled" && md.byClass === "staff") {
     const wasPending = (a.cancelledFromStatus ?? input.beforeStatus) === "pending_approval";
+    // Pedido que já VENCEU (`proposal_expired`, a vaga foi liberada): recusar depois não avisa de novo. Sem isto saía
+    // "Não foi possível confirmar" dias depois; o vencimento tem aviso próprio (opcional, `expired`).
+    if (wasPending && a.needsAttentionCode === PROPOSAL_EXPIRED_NOTICE_CODE) return null;
     return {
       event: wasPending ? "declined" : "cancelled",
       proposal: wasPending && !!a.rescheduleOfId,
@@ -219,6 +268,37 @@ export function classifyStaffAct(input: {
     };
   }
   return null;
+}
+
+/**
+ * Espera do aviso de um ato da IA (remarcou/cancelou a pedido do cliente). O cliente só "já sabe" se a resposta da IA
+ * daquela rodada SAIU; ela é gravada DEPOIS da tool (mais uma rodada do modelo, juiz, voz) e pode ser descartada (repasse,
+ * pausa, teto de respostas, lock perdido, erro com novas tentativas em 5 s/30 s/2 min). A entrega espera isso.
+ */
+export const AI_ACT_NOTICE_DELAY_MS = 3 * 60_000;
+/** Teto da espera: com o turno da IA ainda em andamento (fila `processing`/`pending` da conversa) a entrega adia até aqui. */
+export const AI_ACT_NOTICE_MAX_WAIT_MS = 15 * 60_000;
+
+/**
+ * Ato da IA (a pedido do cliente) que entra na fila do aviso caso a resposta dela não saia: só a MUDANÇA do horário
+ * marcado (remarcar direto; cancelar o que estava marcado/confirmado). Fora, de propósito: desistência de pedido pendente
+ * (o texto seria o da recusa, "Não foi possível confirmar", que culparia a equipe pelo que o cliente pediu) e pedido de
+ * troca (não muda o horário; a aprovação/recusa da equipe avisa depois). Os fora seguem "o cliente já sabe".
+ */
+export function classifyAiAct(input: {
+  action: "create" | "update";
+  appointment: { status: string; rescheduleOfId?: string; cancelledFromStatus?: string; needsAttentionCode?: string };
+  beforeStatus?: string;
+  beforeStart?: number;
+  metadata?: Record<string, unknown>;
+}): ActClassification | null {
+  const md = input.metadata ?? {};
+  if (md.undo === true) return null;
+  // Mesmos fatos da auditoria, lidos como se fosse a equipe (o cancelamento da IA chega com `byClass: "client"`).
+  const c = classifyStaffAct({ ...input, actorClass: "staff", metadata: { ...md, byClass: "staff" } });
+  if (!c || c.proposal) return null;
+  if (c.event === "rescheduled") return c.fromPending ? null : c;
+  return c.event === "cancelled" ? c : null;
 }
 
 // ---------------------------------------------------------------------------
@@ -246,6 +326,7 @@ export function knownBeforeAct(c: ActClassification, startTime: number): NoticeS
       return { status: c.fromPending ? "pending" : "booked", startTime: c.previousStartTime ?? startTime };
     case "approved":
     case "declined":
+    case "expired":
       return { status: "pending", startTime };
     case "cancelled":
       return { status: "booked", startTime };
@@ -328,6 +409,10 @@ export type CustomerNoticeTemplates = {
   declinedProposalKeepsScheduled: (p: Parts) => string;
   declinedProposalKeepsPending: (p: Parts) => string;
   declinedProposal: (p: Parts) => string;
+  /** Pedido vencido pelo prazo (sem culpar ninguém). */
+  expired: (p: Parts) => string;
+  /** Pedido de REMARCAÇÃO vencido com o horário original ainda marcado. */
+  expiredProposalKeepsScheduled: (p: Parts) => string;
 };
 
 const slotOf = (p: Parts) => (p.party > 1 ? `o horário de ${p.svc} para ${p.party} pessoas` : `seu horário de ${p.svc}`);
@@ -344,6 +429,8 @@ export const DEFAULT_CUSTOMER_NOTICE_TEMPLATES: CustomerNoticeTemplates = {
   declinedProposalKeepsScheduled: (p) => `Olá! Não foi possível remarcar ${slotOf(p)} para ${p.when}. O horário de ${p.prev} continua marcado.`,
   declinedProposalKeepsPending: (p) => `Olá! Não foi possível remarcar ${requestOf(p)} para ${p.when}. O pedido de ${p.prev} continua aguardando a confirmação da equipe.`,
   declinedProposal: (p) => `Olá! Não foi possível remarcar ${slotOf(p)} para ${p.when}. Se quiser, responda por aqui que vemos outro horário.`,
+  expired: (p) => `Olá! ${cap(requestOf(p))} para ${p.when} não foi confirmado a tempo e a vaga foi liberada. Se ainda quiser, é só pedir um novo horário por aqui.`,
+  expiredProposalKeepsScheduled: (p) => `Olá! O pedido para remarcar ${slotOf(p)} para ${p.when} não foi confirmado a tempo. O horário de ${p.prev} continua marcado.`,
 };
 
 /** Nome do serviço numa linha, sem controle nem marcação (é texto da org, mas vai ao cliente). */
@@ -373,6 +460,8 @@ export function buildCustomerNoticeText(input: CustomerNoticeTextInput, template
       if (input.previousState === "scheduled") return templates.declinedProposalKeepsScheduled(p);
       if (input.previousState === "pending") return templates.declinedProposalKeepsPending(p);
       return templates.declinedProposal(p);
+    case "expired":
+      return input.proposal && hasPrev && input.previousState === "scheduled" ? templates.expiredProposalKeepsScheduled(p) : templates.expired(p);
   }
 }
 

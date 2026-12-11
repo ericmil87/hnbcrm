@@ -68,7 +68,7 @@ export function toAppointmentDetail(doc: Doc<"schedAppointments">): AppointmentR
 }
 
 // --- quem fez (rótulo do ator, só para a equipe) ---
-export const ACTOR_LABELS = { ai: "IA", publicLink: "Link público", system: "Sistema", api: "API", team: "Equipe" } as const;
+export const ACTOR_LABELS = { ai: "IA", publicLink: "Link público", system: "Sistema", api: "API", team: "Equipe", reminderReply: "Cliente (resposta ao lembrete)" } as const;
 
 /**
  * Rótulo curto de quem fez um ato: o nome do membro humano; "IA" para a IA (qualquer nome que o membro tenha);
@@ -81,7 +81,7 @@ export function actorLabel(input: {
   member?: { name?: string; type?: string } | null;
 }): string {
   if (input.actorType === "ai" || input.member?.type === "ai") return ACTOR_LABELS.ai;
-  if (input.actorType === "system") return input.via === "public_link" ? ACTOR_LABELS.publicLink : ACTOR_LABELS.system;
+  if (input.actorType === "system") return input.via === "public_link" ? ACTOR_LABELS.publicLink : input.via === "reminder_reply" ? ACTOR_LABELS.reminderReply : ACTOR_LABELS.system;
   const name = input.member?.name?.trim();
   if (name) return name;
   return input.actorType === "api" ? ACTOR_LABELS.api : ACTOR_LABELS.team;
@@ -204,6 +204,8 @@ export const settingsViewValidator = v.object({
       cancelled: v.boolean(),
       approved: v.boolean(),
       declined: v.boolean(),
+      /** Pedido que venceu sem resposta: caso opcional, `false` por padrão. */
+      expired: v.boolean(),
     })
   ),
   approval: v.optional(v.object({ holdHours: v.optional(v.number()) })),
@@ -218,6 +220,8 @@ export const settingsViewValidator = v.object({
       hoursBefore: v.optional(v.number()),
       mentionService: v.boolean(),
       template: v.optional(v.string()),
+      /** Bloco 3: confirmação de presença por resposta ao lembrete (efetiva; só a operação liga). */
+      confirmByReply: v.optional(v.boolean()),
     })
   ),
   templateKey: v.optional(v.string()),

@@ -29,7 +29,6 @@ const ALLOWLIST: Record<string, number> = {
   // Marcas de redes sociais.
   "components/SocialIcons.tsx": 3,
   // Perigo: texto branco sobre vermelho funciona em todos os temas.
-  "components/ui/Button.tsx": 2,
 };
 
 const SRC = resolve(__dirname, "..");

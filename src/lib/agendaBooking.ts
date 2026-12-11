@@ -37,6 +37,8 @@ export function rescheduleDefaults(input: {
 }
 
 export interface RebookSource {
+  /** O agendamento de origem (vai como `fromAppointmentId`). */
+  _id?: string;
   serviceId?: string;
   variantKey?: string;
   contactId?: string;
@@ -53,6 +55,7 @@ export interface RebookSource {
 export function rebookTarget(a: RebookSource): {
   who: { contactId?: string; leadId?: string; conversationId?: string; name?: string };
   service: { serviceId: string; variantKey?: string };
+  fromAppointmentId?: string;
 } | null {
   if (!a.serviceId || !(a.contactId || a.leadId || a.conversationId)) return null;
   const name = (a.contactName ?? a.guestName)?.trim();
@@ -64,5 +67,6 @@ export function rebookTarget(a: RebookSource): {
       ...(name ? { name } : {}),
     },
     service: { serviceId: a.serviceId, ...(a.variantKey ? { variantKey: a.variantKey } : {}) },
+    ...(a._id ? { fromAppointmentId: a._id } : {}),
   };
 }

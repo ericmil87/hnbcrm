@@ -1,4 +1,6 @@
 import { Lock } from "lucide-react";
+import { SHEET_FOOTER } from "@/lib/agendaSheetClasses";
+import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/Button";
 import { FilterChips } from "@/components/ui/FilterChips";
 import { Input } from "@/components/ui/Input";
@@ -82,7 +84,7 @@ export function ResourceDaySheetView(p: ResourceDaySheetViewProps) {
       <p className="text-sm font-medium text-text-primary">{fillVocab(t.periodLine, { periodo: when })}</p>
 
       {p.period && (
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-2 gap-3 [&>*]:min-w-0">
           <Input type="date" label={t.from} value={p.from} onChange={(e) => p.onDatesChange(e.target.value, p.to < e.target.value ? e.target.value : p.to)} />
           <Input type="date" label={t.to} value={p.to} min={p.from} onChange={(e) => p.onDatesChange(p.from, e.target.value)} />
         </div>
@@ -125,11 +127,11 @@ export function ResourceDaySheetView(p: ResourceDaySheetViewProps) {
         </p>
       )}
 
-      <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+      <div className={cn(SHEET_FOOTER, "flex flex-col-reverse gap-2 sm:flex-row sm:justify-end")}>
         <Button variant="secondary" size="lg" onClick={p.onClose} disabled={p.submitting} className="sm:w-auto">
           {t.confirm.back}
         </Button>
-        <Button size="lg" onClick={p.onConfirm} disabled={!canConfirm} loading={p.submitting} className="sm:w-auto">
+        <Button size="lg" onClick={p.onConfirm} disabled={!canConfirm} loading={p.submitting} className="h-auto min-h-12 py-2 sm:w-auto">
           {p.submitting ? t.confirm.sending : label}
         </Button>
       </div>

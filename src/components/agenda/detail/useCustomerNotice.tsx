@@ -1,3 +1,4 @@
+import { undoToastOptions } from "@/lib/agendaUndoToast";
 import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
 import { useConvex, useQuery } from "convex/react";
 import { toast } from "sonner";
@@ -5,6 +6,7 @@ import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
+import { BOOKING_COPY } from "@/lib/bookingCopy";
 import {
   noticeNeedsConfirm,
   notifyArgs,
@@ -43,6 +45,8 @@ export interface NoticeRequest {
   action: Extract<NoticeAction, "approve" | "decline" | "cancel" | "reschedule">;
   title: string;
   confirmLabel: string;
+  /** Quem, o quê e quando (`appointmentSummary`): sem isto a confirmação não diz qual horário está em jogo. */
+  description?: string;
   danger?: boolean;
   /** Faz a ação (a mutation com o toast). Recebe `{ notifyCustomer: false }` só quando a pessoa marcou "Não avisar desta vez". */
   perform: (extra: NotifyArg) => Promise<unknown>;
@@ -106,6 +110,7 @@ function NoticeConfirmDialog({ pending, onClose }: { pending: { req: NoticeReque
   return (
     <Modal open onClose={() => !busy && onClose()} title={req.title}>
       <div className="space-y-4">
+        {req.description && <p className="text-sm font-medium text-text-primary">{req.description}</p>}
         <CustomerNoticeLine notice={plan} unverified={plan === null} skip={skip} onSkipChange={setSkip} />
         <div className="flex flex-col-reverse gap-2 sm:flex-row">
           <Button type="button" variant="secondary" className="sm:flex-1" disabled={busy} onClick={onClose}>
@@ -160,11 +165,19 @@ export function useUndoNoticeGate(
       }
       const warning = undoNoticeWarning(state, rows, req.events);
       if (!warning) return void (await req.perform());
+      if (warning.kind === "pending") {
+        // O aviso ainda não saiu: desfazer o cancela. Um toque só (desfaz e informa), sem segunda confirmação.
+        await req.perform();
+        toast.info(BOOKING_COPY.toast.noticeCancelled);
+        return;
+      }
       const conversationId = warning.kind === "sent" ? warning.conversationId : undefined;
       if (mode === "toast") {
+        // Só o `sent` chega aqui (o cliente JÁ recebeu o aviso: "Desfazer mesmo assim" + "Abrir conversa", duas ações);
+        // o `pending` desfaz direto, acima. O `sent` é alcançável (o aviso pode sair antes dos 10 s e o toast do ato
+        // ainda estar de pé, ou por "⋯" › Desfazer); o CSS de `index.css` quebra a linha do toast para o rótulo caber.
         toast.warning(undoNoticeText(warning), {
-          duration: 15_000,
-          action: { label: "Desfazer mesmo assim", onClick: () => void req.perform() },
+          ...undoToastOptions("Desfazer mesmo assim", () => void req.perform(), { duration: 15_000 }),
           ...(conversationId && onOpenConversation ? { cancel: { label: "Abrir conversa", onClick: () => onOpenConversation(conversationId) } } : {}),
         });
         return;

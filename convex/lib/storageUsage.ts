@@ -16,11 +16,20 @@
  *    grava (lazy init — não há backfill obrigatório).
  *  - Nunca negativo. Divergência (escritor esquecido, purga parcial) se corrige
  *    com `files:internalRebuildStorageUsage`.
+ *  - Anexo de chamado de suporte (`fileType:"support_attachment"`) NÃO conta na
+ *    cota da org: o suporte fica disponível mesmo com a cota cheia ("avisar, não
+ *    travar") e um membro não consegue encher a cota dos colegas por ele. Insert,
+ *    delete e o recálculo usam o MESMO critério (`countsTowardOrgQuota`).
  */
 import { MutationCtx, QueryCtx } from "../_generated/server";
 import { Doc, Id } from "../_generated/dataModel";
 
 export type StorageUsage = { bytes: number; count: number };
+
+/** A linha de `files` entra no contador/cota da org? (critério único de insert, delete e recálculo) */
+export function countsTowardOrgQuota(file: Pick<Doc<"files">, "fileType">): boolean {
+  return file.fileType !== "support_attachment";
+}
 
 /** Soma o real a partir de `files` (varredura completa da org). */
 export async function computeStorageUsageFromFiles(
@@ -31,7 +40,8 @@ export async function computeStorageUsageFromFiles(
     .query("files")
     .withIndex("by_organization", (q) => q.eq("organizationId", organizationId))
     .collect();
-  return { bytes: rows.reduce((sum, f) => sum + (f.size || 0), 0), count: rows.length };
+  const metered = rows.filter(countsTowardOrgQuota);
+  return { bytes: metered.reduce((sum, f) => sum + (f.size || 0), 0), count: metered.length };
 }
 
 async function getRow(ctx: QueryCtx, organizationId: Id<"organizations">) {
@@ -97,15 +107,15 @@ export async function insertFileRow(
   doc: Omit<Doc<"files">, "_id" | "_creationTime">
 ): Promise<Id<"files">> {
   const fileId = await ctx.db.insert("files", doc);
-  await bumpStorageUsage(ctx, doc.organizationId, { bytes: doc.size || 0, count: 1 });
+  if (countsTowardOrgQuota(doc)) await bumpStorageUsage(ctx, doc.organizationId, { bytes: doc.size || 0, count: 1 });
   return fileId;
 }
 
 /** Apaga uma linha de `files` (NÃO mexe no blob — ver `lib/fileRefs.ts`) e desconta. */
 export async function deleteFileRow(
   ctx: MutationCtx,
-  file: Pick<Doc<"files">, "_id" | "organizationId" | "size">
+  file: Pick<Doc<"files">, "_id" | "organizationId" | "size" | "fileType">
 ): Promise<void> {
   await ctx.db.delete(file._id);
-  await bumpStorageUsage(ctx, file.organizationId, { bytes: -(file.size || 0), count: -1 });
+  if (countsTowardOrgQuota(file)) await bumpStorageUsage(ctx, file.organizationId, { bytes: -(file.size || 0), count: -1 });
 }

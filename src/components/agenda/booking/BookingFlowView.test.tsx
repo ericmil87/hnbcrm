@@ -406,6 +406,62 @@ describe("BookingFlowView", () => {
     expect(screen.getByRole("button", { name: /Remarcar|Marcar horário/ })).toBeEnabled();
   });
 
+  it("remarcar com o plano carregando: a revisão mostra a verificação (role=status)", async () => {
+    const line = <CustomerNoticeLine notice={undefined} skip={false} onSkipChange={() => undefined} />;
+    render(<Harness reschedule={{ fromStartTime: Date.now() }} notice={line} submitDisabled />);
+    await userEvent.click(timeButtons()[0]);
+    expect(screen.getByRole("status")).toHaveTextContent("Verificando se o cliente será avisado…");
+  });
+
+  it("'Quantas pessoas?' aparece ao marcar numa sala de grupo, mas não ao remarcar", () => {
+    const resources = [{ _id: "dual", name: "Sala dupla", kind: "room", capacity: 2 }];
+    const { unmount } = render(<Harness services={[sessao]} resources={resources} />);
+    expect(screen.getByRole("toolbar", { name: "Quantas pessoas?" })).toBeInTheDocument();
+    unmount();
+    render(<Harness services={[sessao]} resources={resources} reschedule={{ fromStartTime: Date.now() }} />);
+    expect(screen.queryByRole("toolbar", { name: "Quantas pessoas?" })).toBeNull();
+  });
+
+  it("folha com teclado aberto: indicador de passos e botão principal da revisão ficam fixos (sticky)", async () => {
+    render(<Harness services={[sessao]} />);
+    expect(screen.getByRole("list", { name: "Etapas de marcar horário" }).parentElement?.className).toContain("sticky top-14");
+    await userEvent.click(timeButtons()[0]);
+    const submit = screen.getByRole("button", { name: /Remarcar|Marcar horário/ });
+    expect(submit.parentElement?.className).toContain("sticky bottom-0");
+    expect(submit.parentElement?.className).toContain("bg-surface-overlay");
+  });
+
+  it("remarcar: o horário atual não aparece entre as sugestões", async () => {
+    const current = slot(2);
+    const other = slot(4);
+    render(<Harness services={[sessao]} slots={ready([current, other])} reschedule={{ fromStartTime: current.startTime }} />);
+    const buttons = timeButtons();
+    expect(buttons).toHaveLength(1);
+    expect(buttons[0]).toHaveTextContent(/\d{2}:\d{2}/);
+  });
+
+  it("remarcar um membro de grupo: a revisão diz que só este horário muda e que os outros ficam", async () => {
+    const start = Date.now() - 86_400_000;
+    render(<Harness services={[sessao]} reschedule={{ fromStartTime: start, inParty: true } as never} />);
+    await userEvent.click(timeButtons()[0]);
+    expect(screen.getByRole("status")).toHaveTextContent(/^Só o horário de Maria muda\. Os outros do grupo continuam como estão\.$/);
+  });
+
+  it("remarcar membro de grupo com o grupo conhecido: diz quantos ficam e a hora (mesma hora)", async () => {
+    const start = Date.now() - 86_400_000;
+    const at = Date.UTC(2026, 11, 14, 21, 0); // 18:00 em São Paulo
+    const party = { size: 3, siblings: [{ _id: "x", startTime: at, status: "scheduled", isTitular: true }, { _id: "y", startTime: at, status: "scheduled", isTitular: false }] };
+    render(<Harness services={[sessao]} reschedule={{ fromStartTime: start, inParty: true, party } as never} />);
+    await userEvent.click(timeButtons()[0]);
+    expect(screen.getByRole("status")).toHaveTextContent("Só o horário de Maria muda. Os outros 2 do grupo continuam às 18:00.");
+  });
+
+  it("remarcar sem grupo: sem esse aviso", async () => {
+    render(<Harness services={[sessao]} reschedule={{ fromStartTime: Date.now() - 86_400_000 }} />);
+    await userEvent.click(timeButtons()[0]);
+    expect(screen.queryByText(/Os outros do grupo/)).toBeNull();
+  });
+
   it("marcar horário novo: sem linha de aviso", async () => {
     render(<Harness />);
     await userEvent.click(screen.getByRole("button", { name: /Sessão/ }));

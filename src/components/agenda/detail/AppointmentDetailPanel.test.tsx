@@ -25,17 +25,19 @@ const HOUR = 3_600_000;
 const NOW = Date.now();
 const mut = (name: string) => (mutations[`schedulingMutations:${name}`] ??= vi.fn().mockResolvedValue(null));
 
-function open(status: string, rows: unknown[] = [], onOpenConversation = vi.fn(), undoState: unknown = {}) {
+function open(status: string, rows: unknown[] = [], onOpenConversation = vi.fn(), undoState: unknown = {}, extra: { noConversation?: boolean; rescheduledToId?: string; rescheduledFromId?: string; onOpenAppointment?: (id: string) => void } = {}) {
   queries["scheduling:getAppointment"] = {
     appointment: {
       _id: "a1",
       status,
+      ...(extra.rescheduledToId ? { rescheduledToId: extra.rescheduledToId } : {}),
+      ...(extra.rescheduledFromId ? { rescheduledFromId: extra.rescheduledFromId } : {}),
       origin: "ai",
       serviceName: "Sessão",
       startTime: NOW + 24 * HOUR,
       endTime: NOW + 25 * HOUR,
       contactName: "Maria",
-      conversationId: "conv1",
+      ...(extra.noConversation ? {} : { conversationId: "conv1" }),
       resources: [{ resourceId: "r1", name: "Sala 1", role: "room" }],
       createdAt: NOW - HOUR,
     },
@@ -46,10 +48,10 @@ function open(status: string, rows: unknown[] = [], onOpenConversation = vi.fn()
   queries["schedulingConfig:getConfig"] = { resources: [], services: [], closures: [], settings: {} };
   queries["schedulingCustomerNotices:listForAppointment"] = rows;
   query.mockImplementation(async (ref: never) => {
-    const n = getFunctionName(ref);
+    const n = ref ? getFunctionName(ref) : "";
     return n.endsWith("listForAppointment") ? rows : n.endsWith("getUndoNoticeState") ? undoState : queries.plan;
   });
-  render(<AppointmentDetailPanel organizationId={"org1" as never} appointmentId={"a1" as never} onClose={() => undefined} onOpenConversation={onOpenConversation} />);
+  render(<AppointmentDetailPanel organizationId={"org1" as never} appointmentId={"a1" as never} onClose={() => undefined} onOpenConversation={onOpenConversation} onOpenAppointment={extra.onOpenAppointment as never} />);
   return onOpenConversation;
 }
 
@@ -89,7 +91,10 @@ describe("AppointmentDetailPanel: aviso ao cliente (item 8)", () => {
   it("recusar que avisaria o cliente: cancelAppointment com notifyCustomer false quando marcado", async () => {
     queries.plan = { willNotify: true, channel: "WhatsApp" };
     open("pending_approval");
-    await userEvent.click(await screen.findByRole("button", { name: "Recusar proposta" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Mais ações do horário" }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Recusar proposta" }));
+    // O mesmo resumo do Aprovar: cliente, serviço, dia e hora.
+    expect(within(screen.getByRole("dialog", { name: "Recusar esta proposta?" })).getByText(/^Maria · Sessão · /)).toBeInTheDocument();
     await userEvent.click(await screen.findByLabelText("Não avisar desta vez"));
     await userEvent.click(within(screen.getByRole("dialog", { name: "Recusar esta proposta?" })).getByRole("button", { name: "Recusar proposta" }));
     await waitFor(() => expect(mut("cancelAppointment")).toHaveBeenCalledTimes(1));
@@ -104,6 +109,8 @@ describe("AppointmentDetailPanel: aviso ao cliente (item 8)", () => {
     await userEvent.click(await screen.findByRole("menuitem", { name: "Cancelar horário" }));
     const dialog = await screen.findByRole("dialog", { name: "Cancelar este horário?" });
     expect(within(dialog).getByText("O cliente será avisado pelo WhatsApp com uma mensagem automática.")).toBeInTheDocument();
+    // Resumo do horário que está sendo cancelado (cliente, serviço, dia e hora), como no Aprovar.
+    expect(within(dialog).getByText(/^Maria · Sessão · /)).toBeInTheDocument();
     await userEvent.click(within(dialog).getByLabelText("Não avisar desta vez"));
     await userEvent.click(within(dialog).getByRole("button", { name: "Cancelar horário" }));
     await waitFor(() => expect(mut("cancelAppointment")).toHaveBeenCalledTimes(1));
@@ -119,12 +126,12 @@ describe("AppointmentDetailPanel: aviso ao cliente (item 8)", () => {
     expect(onOpenConversation).toHaveBeenCalledWith("conv1");
   });
 
-  it("desfazer com o aviso ainda pendente: será cancelado; confirmar desfaz", async () => {
+  it("desfazer com o aviso ainda pendente: um toque desfaz e informa que o aviso foi cancelado", async () => {
     open("cancelled", [{ event: "declined", status: "pending", createdAt: NOW - 3_000 }]);
     await chooseUndo();
-    expect(await screen.findByText("O aviso ao cliente ainda não saiu e será cancelado.")).toBeInTheDocument();
-    await userEvent.click(within(screen.getByRole("dialog", { name: "Desfazer" })).getByRole("button", { name: "Desfazer" }));
     await waitFor(() => expect(mut("undoAppointmentStatus")).toHaveBeenCalledTimes(1));
+    expect(toast.info).toHaveBeenCalledWith("O aviso ao cliente foi cancelado.");
+    expect(screen.queryByRole("dialog", { name: "Desfazer" })).toBeNull();
   });
 
   it("desfazer sem aviso envolvido: direto", async () => {
@@ -157,5 +164,68 @@ describe("AppointmentDetailPanel: aviso ao cliente (item 8)", () => {
     expect(within(list).getByText(/Cliente lembrado pelo WhatsApp \(lembrete da véspera\)/)).toBeInTheDocument();
     expect(within(list).getByText("Cliente não lembrado (lembrete antes do horário): o lembrete só sai pelo WhatsApp conectado por QR code")).toBeInTheDocument();
     delete queries["schedulingReminders:listForAppointment"];
+  });
+
+  it("históricos de aviso e lembrete ficam dentro de um contêiner com margem (o texto não encosta na borda)", async () => {
+    queries.plan = null;
+    queries["schedulingReminders:listForAppointment"] = [{ kind: "day_before", status: "sent", channel: "WhatsApp", createdAt: NOW - 1000 }];
+    open("scheduled", [{ event: "rescheduled", status: "sent", channel: "WhatsApp", createdAt: NOW - 1000 }]);
+    for (const name of ["Avisos ao cliente", "Lembretes ao cliente"]) {
+      const list = await screen.findByRole("list", { name });
+      expect(list.parentElement).toHaveClass("px-4");
+    }
+    delete queries["schedulingReminders:listForAppointment"];
+  });
+
+  it("agendamento remarcado: 'Remarcado para ...' abre o NOVO", async () => {
+    queries.plan = null;
+    const onOpenAppointment = vi.fn();
+    open("rescheduled", [], vi.fn(), {}, { rescheduledToId: "novo1", onOpenAppointment });
+    await userEvent.click(await screen.findByRole("button", { name: /^Remarcado para / }));
+    expect(onOpenAppointment).toHaveBeenCalledWith("novo1");
+  });
+
+  it("remarcado duas vezes mostra os dois links ('de' e 'para')", async () => {
+    queries.plan = null;
+    const onOpenAppointment = vi.fn();
+    open("rescheduled", [], vi.fn(), {}, { rescheduledFromId: "velho1", rescheduledToId: "novo1", onOpenAppointment });
+    expect(await screen.findByRole("button", { name: /^Remarcado de / })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Remarcado para / })).toBeInTheDocument();
+  });
+
+  it("o novo agendamento diz 'Remarcado de ...' e volta ao antigo", async () => {
+    queries.plan = null;
+    const onOpenAppointment = vi.fn();
+    open("scheduled", [], vi.fn(), {}, { rescheduledFromId: "velho1", onOpenAppointment });
+    await userEvent.click(await screen.findByRole("button", { name: /^Remarcado de / }));
+    expect(onOpenAppointment).toHaveBeenCalledWith("velho1");
+  });
+
+  it("linha do tempo de avisos e lembretes traz data E hora", async () => {
+    queries.plan = null;
+    queries["schedulingReminders:listForAppointment"] = [{ kind: "day_before", status: "sent", channel: "WhatsApp", createdAt: NOW - 1000 }];
+    open("scheduled", [{ event: "rescheduled", status: "sent", channel: "WhatsApp", createdAt: NOW - 1000 }]);
+    for (const name of ["Avisos ao cliente", "Lembretes ao cliente"]) {
+      const list = await screen.findByRole("list", { name });
+      expect(list.textContent).toMatch(/\d{2}\/\d{2}\/\d{4} \d{2}:\d{2}/);
+    }
+    delete queries["schedulingReminders:listForAppointment"];
+  });
+});
+
+describe("AppointmentDetailPanel: 'Abrir conversa' só com conversationId (o servidor omite quando o leitor não vê)", () => {
+  beforeEach(() => query.mockReset());
+  const failedNotice = [{ event: "cancelled", status: "sent", delivery: "failed", createdAt: NOW - 1000 }];
+
+  it("com conversationId: botão no detalhe e na linha 'não entregue'", async () => {
+    open("scheduled", failedNotice);
+    expect(await screen.findByText(/Aviso não entregue ao cliente/)).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "Abrir conversa" })).toHaveLength(2);
+  });
+
+  it("sem conversationId: nenhum botão nem link morto, e nada quebra", async () => {
+    open("scheduled", failedNotice, vi.fn(), {}, { noConversation: true });
+    expect(await screen.findByText(/Aviso não entregue ao cliente/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Abrir conversa" })).toBeNull();
   });
 });

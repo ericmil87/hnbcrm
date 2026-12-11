@@ -40,7 +40,7 @@ describe("AgendaTodayCardView", () => {
 
   it("pendências: contagem por seção com link para a fila", () => {
     setup();
-    const link = screen.getByRole("link", { name: /Pendências da agenda: 2 para aprovar, 1 sem lugar/ });
+    const link = screen.getByRole("link", { name: /Pendências da agenda: 2 para aprovar · 1 sem lugar Ver pendências/ });
     expect(link).toHaveAttribute("href", "/app/calendario?pendencias=1");
     expect(link).toHaveTextContent("2 para aprovar · 1 sem lugar");
   });
@@ -53,7 +53,7 @@ describe("AgendaTodayCardView", () => {
 
   it("atalho 'Marcar horário' só para quem pode marcar", () => {
     setup();
-    expect(screen.getByRole("link", { name: "Marcar horário" })).toHaveAttribute("href", "/app/calendario");
+    expect(screen.getByRole("link", { name: "Marcar horário" })).toHaveAttribute("href", "/app/calendario?nova=1");
   });
   it("sem agenda:edit não há 'Marcar horário'", () => {
     setup({ canBook: false });

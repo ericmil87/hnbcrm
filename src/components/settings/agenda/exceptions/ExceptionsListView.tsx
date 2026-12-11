@@ -36,7 +36,7 @@ export function ExceptionsListView({ groups, access, onRemove, capped, cappedCou
                 return (
                   <li key={`exception:${r.id}`} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
                     <div className="min-w-0">
-                      <p className="text-sm font-medium text-text-primary">{r.scope}</p>
+                      <p className="break-words text-sm font-medium text-text-primary">{r.scope}</p>
                       <p className="text-sm text-text-muted">
                         {r.intervals ? <span className="tabular-nums">{r.intervals}</span> : null}
                         {r.intervals && r.reason ? " · " : null}

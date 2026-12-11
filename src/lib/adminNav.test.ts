@@ -1,0 +1,19 @@
+import { describe, expect, it } from "vitest";
+import { ADMIN_NAV_ITEMS, activeAdminItem } from "./adminNav";
+
+describe("adminNav", () => {
+  it("has a Suporte slot pointing to /admin/suporte", () => {
+    expect(ADMIN_NAV_ITEMS.find((i) => i.label === "Suporte")?.to).toBe("/admin/suporte");
+  });
+  it("has unique ids and paths", () => {
+    expect(new Set(ADMIN_NAV_ITEMS.map((i) => i.id)).size).toBe(ADMIN_NAV_ITEMS.length);
+    expect(new Set(ADMIN_NAV_ITEMS.map((i) => i.to)).size).toBe(ADMIN_NAV_ITEMS.length);
+  });
+  it("activates by prefix, including detail routes", () => {
+    expect(activeAdminItem("/admin/empresas")?.id).toBe("empresas");
+    expect(activeAdminItem("/admin/empresas/abc123")?.id).toBe("empresas");
+    expect(activeAdminItem("/admin/suporte/t1")?.id).toBe("suporte");
+    expect(activeAdminItem("/admin")).toBeUndefined();
+    expect(activeAdminItem("/admin/empresasx")).toBeUndefined();
+  });
+});

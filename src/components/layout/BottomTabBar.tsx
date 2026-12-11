@@ -1,10 +1,11 @@
 import { useMemo, useState } from "react";
-import { useLocation, useNavigate } from "react-router";
-import { Building2, CircleHelp, LogOut, MoreHorizontal, Palette } from "lucide-react";
+import { Link, useLocation, useNavigate } from "react-router";
+import { Building2, CircleHelp, LogOut, MoreHorizontal, Palette, ShieldCheck } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { usePermissions } from "@/hooks/usePermissions";
 import { useNavBadges } from "@/hooks/useNavBadges";
 import { useOrgModules } from "@/hooks/useOrgModules";
+import { useShowAdminEntry } from "@/hooks/useIsPlatformAdmin";
 import { Id } from "../../../convex/_generated/dataModel";
 import { TAB_ROUTES, activeTabForPath, type Tab } from "@/lib/routes";
 import {
@@ -17,7 +18,9 @@ import {
   type NavItemDef,
 } from "@/lib/nav";
 import { Modal } from "@/components/ui/Modal";
-import { HelpModal } from "./HelpModal";
+import { HelpMenu } from "./HelpMenu";
+import { useSupportUnread } from "@/hooks/useSupportUnread";
+import { unreadAriaLabel, unreadBadgeText } from "@/lib/supportUi";
 import { ThemePickerModal } from "@/components/settings/ThemePickerModal";
 import { themeLabel, type UiTheme } from "@/lib/theme";
 
@@ -35,6 +38,10 @@ interface BottomTabBarViewProps {
   onOpenAppearance: () => void;
   /** Abre o menu "Ajuda" (tutorial e comunidade). Sem ele o item não aparece. */
   onOpenHelp?: () => void;
+  /** Chamados com resposta do suporte não lida: selo no item Ajuda da folha. */
+  helpBadge?: number;
+  /** Só para administradores da plataforma (`platformAdmin.me`): link "Administração" para /admin. */
+  showAdmin?: boolean;
   /** Modo conversa: a barra some (a folha "Mais" continua montada). */
   hidden?: boolean;
 }
@@ -56,6 +63,8 @@ export function BottomTabBarView({
   theme,
   onOpenAppearance,
   onOpenHelp,
+  helpBadge = 0,
+  showAdmin = false,
   hidden = false,
 }: BottomTabBarViewProps) {
   const { primary, more } = useMemo(() => splitMobile(items), [items]);
@@ -156,7 +165,22 @@ export function BottomTabBarView({
               >
                 <CircleHelp size={18} className="shrink-0 text-brand-500" aria-hidden="true" />
                 <span className="flex-1 text-left">Ajuda</span>
+                {helpBadge > 0 && (
+                  <span role="img" aria-label={unreadAriaLabel(helpBadge)} className={BADGE_PILL}>
+                    {unreadBadgeText(helpBadge)}
+                  </span>
+                )}
               </button>
+            )}
+            {showAdmin && (
+              <Link
+                to="/admin"
+                onClick={onToggleMore}
+                className="w-full flex items-center gap-3 px-3 py-3 rounded-lg text-sm text-text-secondary hover:text-text-primary hover:bg-surface-raised transition-colors min-h-[44px] focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
+              >
+                <ShieldCheck size={18} className="shrink-0 text-brand-500" aria-hidden="true" />
+                <span className="flex-1 text-left">Administração</span>
+              </Link>
             )}
             <button
               type="button"
@@ -269,6 +293,8 @@ export function BottomTabBar({
   const { modules } = useOrgModules(organizationId);
   const items = useMemo(() => visibleNavItems(can, modules), [can, modules]);
   const badges = useNavBadges(organizationId, items);
+  const supportUnread = useSupportUnread(organizationId);
+  const showAdminEntry = useShowAdminEntry();
 
   return (
     <>
@@ -285,9 +311,11 @@ export function BottomTabBar({
       theme={theme}
       onOpenAppearance={() => setAppearanceOpen(true)}
       onOpenHelp={() => setHelpOpen(true)}
+      helpBadge={supportUnread}
+      showAdmin={showAdminEntry}
       hidden={hidden}
     />
-    <HelpModal open={helpOpen} onClose={() => setHelpOpen(false)} />
+    <HelpMenu open={helpOpen} onClose={() => setHelpOpen(false)} organizationId={organizationId} />
     <ThemePickerModal open={appearanceOpen} organizationId={organizationId} onClose={() => setAppearanceOpen(false)} theme={theme} setTheme={setTheme} />
     </>
   );

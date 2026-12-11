@@ -1,4 +1,5 @@
 import { Link } from "react-router";
+import { CookiePreferencesLink } from "@/components/analytics/CookiePreferencesLink";
 import { ExternalLink } from "lucide-react";
 import { LegalIdentification } from "./LegalIdentification";
 import { BrandLogo } from "@/components/ui/BrandLogo";
@@ -112,6 +113,7 @@ export function Footer() {
           <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2">
             <InternalLink to="/termos">Termos</InternalLink>
             <InternalLink to="/privacidade">Privacidade</InternalLink>
+            <CookiePreferencesLink className="text-sm text-text-secondary hover:text-text-primary transition-colors coarse:min-h-11" />
             <InternalLink to="/precos">Preços</InternalLink>
             <ExtLink href={`${GITHUB_URL}/blob/main/LICENSE`}>MIT License</ExtLink>
           </div>

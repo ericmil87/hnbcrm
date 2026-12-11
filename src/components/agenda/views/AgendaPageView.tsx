@@ -1,4 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { undoToastOptions } from "@/lib/agendaUndoToast";
 import { useNavigate, useOutletContext, useSearchParams } from "react-router";
 import { useMutation, useQuery } from "convex/react";
 import { Plus, Settings2, TriangleAlert } from "lucide-react";
@@ -39,7 +40,7 @@ import { closedResourcesByDay, mergeClosedDays, syntheticRange } from "@/lib/age
 import { UNDO_TARGETS, type SchedStatus } from "../../../../convex/lib/schedStatus";
 import { buildMonthGrid, buildMonthLines, monthGridDates } from "@/lib/agendaMonthLines";
 import { pendingBadgeLabel, pendingTotal } from "@/lib/agendaPending";
-import { DENSITY_HOUR_PX, readPrefs, writePrefs, type AgendaPrefs, type Density } from "@/lib/agendaPrefs";
+import { DENSITY_HOUR_PX, effectiveDensity, readPrefs, writePrefs, type AgendaPrefs, type Density } from "@/lib/agendaPrefs";
 import type { ColorScheme, ToneContext } from "@/lib/agendaColors";
 import { buildWeekModel, LANES_DESKTOP, LANES_MOBILE, movedEventStart, type WeekResource } from "@/lib/agendaWeekGrid";
 import { VIEWS_COPY } from "@/lib/agendaViewsCopy";
@@ -129,7 +130,7 @@ function ClearParam({ onClear }: { onClear: () => void }) {
 
 /**
  * Corpo da página da Agenda com o módulo `scheduling` LIGADO (o `AgendaPage` é só o casco lazy; ver lá). Contêiner: lê a URL
- * (`?visao= ?data= ?por= ?lista= ?appt= ?pendencias=`, mais `?event=` dos compromissos), assina só as
+ * (`?visao= ?data= ?por= ?lista= ?appt= ?pendencias= ?nova=`, mais `?event=` dos compromissos), assina só as
  * queries da visão aberta e entrega modelos prontos às telas por props (`ResourceDayGrid`, `AgendaDayList`,
  * `AgendaWeekView`, `AgendaMonthView`, `PendingQueueView`). Compromissos e tarefas entram junto, em estilo próprio, filtrados
  * UMA vez pelo dia da org. Semana e Mês leem o intervalo inteiro com uma leitura por página (nunca uma por bloco). A página
@@ -159,7 +160,8 @@ export function AgendaPageView() {
     [organizationId]
   );
   const color: ColorScheme = prefs.color ?? "status";
-  const density: Density = prefs.density ?? "padrao";
+  const coarsePointer = useMediaQuery("(pointer: coarse)");
+  const density: Density = effectiveDensity(prefs.density, coarsePointer);
   const hourPx = DENSITY_HOUR_PX[density];
 
   // --- URL ---
@@ -170,6 +172,8 @@ export function AgendaPageView() {
   const apptState = useSearchParamState("appt", idParam, { history: "push" });
   const pendingState = useSearchParamState("pendencias", booleanParam, { history: "push" });
   const eventState = useSearchParamState("event", idParam, { history: "push" });
+  // `?nova=1` (atalho "Marcar horário" do Painel) abre a escolha do cliente e some da URL.
+  const novaState = useSearchParamState("nova", booleanParam);
 
   // Parâmetros antigos (`?date=`, `?view=`) viram os novos uma vez (replace).
   useEffect(() => {
@@ -208,6 +212,11 @@ export function AgendaPageView() {
   const [closure, setClosure] = useState<ClosureTarget | null>(null);
   const [resolvingId, setResolvingId] = useState<string | null>(null);
   const [rescheduling, setRescheduling] = useState<PendingConflict | null>(null);
+  // Remarcar a partir da grade/fila: o aviso de grupo precisa do `party` (a fila não o traz). Mesma leitura do detalhe
+  // (`getAppointment` com só o id, o Convex reaproveita a assinatura) e só para quem está em grupo.
+  const reschedulingAppt = rescheduling?.appointment;
+  const reschedulingPartyKey = (reschedulingAppt as { partyKey?: string } | null | undefined)?.partyKey;
+  const reschedulingDetail = useQuery(api.scheduling.getAppointment, reschedulingAppt && reschedulingPartyKey ? { appointmentId: reschedulingAppt._id as Id<"schedAppointments"> } : "skip");
   const [rebooking, setRebooking] = useState<NonNullable<ReturnType<typeof rebookTarget>> | null>(null);
 
   // --- período visível ---
@@ -392,17 +401,12 @@ export function AgendaPageView() {
         // Como no painel: o toast oferece "Desfazer" (só onde o servidor aceita).
         const undo =
           (UNDO_TARGETS[to as SchedStatus] ?? []).length > 0
-            ? {
-                action: {
-                  label: VOCAB.scheduling.undo,
-                  onClick: () => {
-                    undoStatus({ organizationId, appointmentId: id }).then(
-                      () => toast.success(VIEWS_COPY.pendingQueue.toast.undone),
-                      (e) => toast.error(mutationErrorMessage(e, t.dense.quick.failed))
-                    );
-                  },
-                },
-              }
+            ? undoToastOptions(VOCAB.scheduling.undo, () => {
+                undoStatus({ organizationId, appointmentId: id }).then(
+                  () => toast.success(VIEWS_COPY.pendingQueue.toast.undone),
+                  (e) => toast.error(mutationErrorMessage(e, t.dense.quick.failed))
+                );
+              })
             : undefined;
         setStatus({ organizationId, appointmentId: id, to }).then(
           () => toast.success(to === "confirmed" ? t.dense.quick.confirmed : t.dense.quick.arrivedDone, undo),
@@ -429,6 +433,18 @@ export function AgendaPageView() {
     const target = on ?? bookingDate;
     setBooking({ stage: "pick", date: target < today ? today : target, ...rest });
   };
+  const novaRequested = novaState.value;
+  const clearNova = novaState.set;
+  const novaInFlight = novaState.isInFlight();
+  const canEditNow = access.canEdit;
+  const permsLoading = access.isLoading;
+  useEffect(() => {
+    if (!novaRequested || novaInFlight || permsLoading) return;
+    // Sem `agenda:edit` o atalho não faz nada (o Painel nem o mostra); o parâmetro só é limpo.
+    if (canEditNow) startBooking();
+    clearNova(false, { history: "replace", preventScrollReset: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [novaRequested, permsLoading]);
   const onColumnAction = (resource: DayResource, action: ColumnAction) => {
     if (action === "book") startBooking({ resource });
     else {
@@ -680,21 +696,6 @@ export function AgendaPageView() {
         </Suspense>
       )}
 
-      {apptState.value && (
-        <Suspense fallback={null}>
-          <AppointmentDetailPanel
-            organizationId={organizationId}
-            appointmentId={apptState.value as Id<"schedAppointments">}
-            onClose={closeAppointment}
-            onOpenConversation={canOpenInbox ? (id) => openConversation(id) : undefined}
-            onResolveConflict={(id) => {
-              const conflictId = conflictOf(id);
-              if (conflictId) setResolvingId(conflictId);
-            }}
-          />
-        </Suspense>
-      )}
-
       {pendingState.value && (
         <Suspense fallback={null}>
           <PendingQueuePanel
@@ -715,6 +716,23 @@ export function AgendaPageView() {
               if (appointmentId) setResolvingId(conflictId);
             }}
             onOpenConversation={openConversation}
+          />
+        </Suspense>
+      )}
+
+      {/* Empilhado POR CIMA da fila de Pendências (os dois são `z-50`: a ordem no DOM decide); fechar devolve à fila. */}
+      {apptState.value && (
+        <Suspense fallback={null}>
+          <AppointmentDetailPanel
+            organizationId={organizationId}
+            appointmentId={apptState.value as Id<"schedAppointments">}
+            onClose={closeAppointment}
+            onOpenAppointment={(id) => openAppointment(id)}
+            onOpenConversation={canOpenInbox ? (id) => openConversation(id) : undefined}
+            onResolveConflict={(id) => {
+              const conflictId = conflictOf(id);
+              if (conflictId) setResolvingId(conflictId);
+            }}
           />
         </Suspense>
       )}
@@ -756,6 +774,11 @@ export function AgendaPageView() {
             onClose={() => setRescheduling(null)}
             onDone={() => setRescheduling(null)}
             onOpenConversation={canOpenInbox ? (id) => openConversation(id) : undefined}
+            // "Desfazer" da remarcação leva ao horário ORIGINAL restaurado (o que ficou valendo).
+            onOpenAppointment={(id) => {
+              setRescheduling(null);
+              openAppointment(id);
+            }}
             who={{}}
             reschedule={{
               appointmentId: rescheduling.appointment._id,
@@ -763,6 +786,8 @@ export function AgendaPageView() {
               variantKey: rescheduling.appointment.variantKey,
               startTime: rescheduling.appointment.startTime,
               resourceIds: rescheduling.appointment.resources.filter((r) => r.allocated).map((r) => r.resourceId),
+              inParty: Boolean((rescheduling.appointment as { partyKey?: string }).partyKey),
+              party: reschedulingDetail?.party,
             }}
           />
         </Suspense>
@@ -781,6 +806,7 @@ export function AgendaPageView() {
               conversationId: rebooking.who.conversationId as Id<"conversations"> | undefined,
               name: rebooking.who.name,
             }}
+            fromAppointmentId={rebooking.fromAppointmentId as Id<"schedAppointments"> | undefined}
             initialService={{ serviceId: rebooking.service.serviceId as Id<"schedServices">, variantKey: rebooking.service.variantKey }}
             onOpenAppointment={(id) => {
               setRebooking(null);

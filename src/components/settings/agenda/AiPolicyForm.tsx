@@ -46,8 +46,11 @@ const CANCEL_LEVELS = [
   { value: "auto" as const, title: "Cancela com a confirmação do cliente", hint: "A IA pergunta se ele confirma e só então cancela, sem passar por você." },
 ];
 
-/** Enquanto as ferramentas de remarcar/cancelar estão em teste (`ai.changeToolsEnabled` desligado no servidor). */
-const CHANGE_TOOLS_TEST_NOTE = "Em teste: por enquanto, quando o cliente pede para remarcar ou cancelar, a IA repassa para a equipe. Sua escolha fica salva e passa a valer quando a função for liberada.";
+/** Enquanto as ferramentas de remarcar/cancelar estão em teste (`ai.changeToolsEnabled` desligado no servidor): o aviso mora junto da opção que afeta. */
+const CHANGE_TOOLS_TEST_NOTE = {
+  reschedule: "Em teste: por enquanto, quando o cliente pede para remarcar, a IA repassa para a equipe. Sua escolha fica salva e passa a valer quando a função for liberada.",
+  cancel: "Em teste: por enquanto, quando o cliente pede para cancelar, a IA repassa para a equipe. Sua escolha fica salva e passa a valer quando a função for liberada.",
+} as const;
 
 const CONFIRM: Array<{ value: HumanConfirmMode; title: string; hint: string }> = [
   { value: "suggest", title: "Só sugerir (recomendado)", hint: "O sistema mostra a sugestão e você toca para marcar." },
@@ -155,10 +158,12 @@ export function AiPolicyForm({ value, onChange, disabled, errors = {}, variant =
           <div className="space-y-2">
             <p className="text-sm font-medium text-text-primary">Remarcar</p>
             <ChoiceCards label="Remarcar" options={RESCHEDULE_LEVELS} value={value.reschedule} disabled={disabled} onChange={(v) => pick("reschedule", v)} />
+            {!value.changeToolsEnabled && value.reschedule !== "off" && <p className="text-sm text-text-muted">{CHANGE_TOOLS_TEST_NOTE.reschedule}</p>}
           </div>
           <div className="space-y-2">
             <p className="text-sm font-medium text-text-primary">Cancelar</p>
             <ChoiceCards label="Cancelar" columns={2} options={CANCEL_LEVELS} value={value.cancel} disabled={disabled} onChange={(v) => pick("cancel", v)} />
+            {!value.changeToolsEnabled && value.cancel === "auto" && <p className="text-sm text-text-muted">{CHANGE_TOOLS_TEST_NOTE.cancel}</p>}
           </div>
           {value.cancel === "auto" && (
             <FormField
@@ -168,9 +173,6 @@ export function AiPolicyForm({ value, onChange, disabled, errors = {}, variant =
             >
               {(aria) => <Input {...aria} type="number" inputMode="numeric" min={0} max={AI_CANCEL_MIN_NOTICE_HOURS_LIMIT} value={value.cancelMinNoticeHours} disabled={disabled} onChange={(e) => set({ cancelMinNoticeHours: e.target.value })} />}
             </FormField>
-          )}
-          {!value.changeToolsEnabled && (value.reschedule !== "off" || value.cancel === "auto") && (
-            <p className="text-sm text-text-muted">{CHANGE_TOOLS_TEST_NOTE}</p>
           )}
           {ackNote && <p className="text-sm text-text-muted">{ackNote}</p>}
 

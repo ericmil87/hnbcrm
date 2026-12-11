@@ -69,3 +69,6 @@ export const CLAIM_JUDGE_TIMEOUT_MS = 6_000;
 /** Exceções por data (fechar, horário especial, dia extra, bloqueio): dias por pedido e intervalos por linha. A tela importa daqui. */
 export const MAX_CLOSURE_DAYS = 60;
 export const MAX_EXCEPTION_INTERVALS = 6;
+
+/** Motivo gravado em `cancelReason` ao desfazer a marcação recém-feita (`undoBookingCore`). A tela compara com ele (importa daqui). */
+export const UNDO_BOOKING_REASON = "Desfeito ao marcar";

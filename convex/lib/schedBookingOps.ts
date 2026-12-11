@@ -85,7 +85,7 @@ import {
 import { notifyAiBooked, notifyPendingApproval } from "./schedApprovalNotify";
 import { notifyProfessionalsOfAct, notifyProfessionalsOfBooking } from "./schedProfessionalNotify";
 import { claimAiCapNoticeDay } from "./schedOutcomeNotice";
-import { AI_DAILY_CAP_SCAN_MAX, MAX_RESOURCES_PER_ORG, UNDO_BOOKING_WINDOW_MIN, UNDO_HUMAN_CONFIRM_WINDOW_MIN } from "./schedConstants";
+import { AI_DAILY_CAP_SCAN_MAX, MAX_RESOURCES_PER_ORG, UNDO_BOOKING_REASON, UNDO_BOOKING_WINDOW_MIN, UNDO_HUMAN_CONFIRM_WINDOW_MIN } from "./schedConstants";
 import { MAX_PARTY_COMPANIONS, MAX_PARTY_SIZE, sharedResourceIds } from "./schedParty";
 import { hasPermission, resolvePermissions, type Permissions, type Role } from "./permissions";
 import {
@@ -298,7 +298,9 @@ function assertActorOrigin(actor: SchedActor, origin: SchedOrigin): void {
           ? ["public"]
           : actor.via === "human_message"
             ? ["human_message"]
-            : ["waitlist", "import"];
+            : actor.via === "reminder_reply"
+              ? [] // a resposta ao lembrete só CONFIRMA presença; nunca marca
+              : ["waitlist", "import"];
   if (!allowed.includes(origin)) fail("Origem do agendamento incompatível com quem está marcando.");
 }
 
@@ -2161,8 +2163,6 @@ export async function markContactDeletedCancelFailedCore(ctx: MutationCtx, args:
 // Desfazer a marcação recém-feita (toast "Desfazer" depois de marcar/remarcar)
 // ---------------------------------------------------------------------------
 
-const UNDO_BOOKING_REASON = "Desfeito ao marcar";
-
 /** Status em que o agendamento nasce e do qual `undoBooking` ainda pode desfazer. */
 function isFreshUndoable(a: Doc<"schedAppointments">, now: number): string | null {
   if (now - a.createdAt > UNDO_BOOKING_WINDOW_MIN * MINUTE_MS) {
@@ -2661,11 +2661,13 @@ export const PROPOSAL_EXPIRED_CODE = "proposal_expired";
 export type ProposalExpiredReason = "start_passed" | "hold_expired";
 
 /**
- * Quando a proposta passou a aguardar aprovação: a criação ou a última mudança de status (o Desfazer da aprovação a devolve
- * a `pending_approval` e reinicia o prazo). `statusChangedAt` nasce igual a `createdAt`.
+ * Desde quando o prazo do pedido conta: a criação ou a última mudança de status (o Desfazer da aprovação a devolve a
+ * `pending_approval` e reinicia o prazo; `statusChangedAt` nasce igual a `createdAt`), nunca antes de o prazo ser LIGADO
+ * (`approval.holdFrom`): ligar o prazo não vence em massa os pedidos que já aguardavam. Conta ÚNICA, usada pelo job (pré-filtro)
+ * e pelo núcleo `expireProposalCore`; as leituras (`isExpiredProposalRow`) só olham a marca que o núcleo grava.
  */
-export function proposalHoldSince(a: Pick<Doc<"schedAppointments">, "createdAt" | "statusChangedAt">): number {
-  return Math.max(a.createdAt, a.statusChangedAt);
+export function proposalHoldSince(a: Pick<Doc<"schedAppointments">, "createdAt" | "statusChangedAt">, holdFrom?: number): number {
+  return Math.max(a.createdAt, a.statusChangedAt, holdFrom ?? 0);
 }
 
 /**
@@ -2678,14 +2680,14 @@ export function proposalHoldSince(a: Pick<Doc<"schedAppointments">, "createdAt" 
  */
 export async function expireProposalCore(
   ctx: MutationCtx,
-  args: { organizationId: Id<"organizations">; appointmentId: Id<"schedAppointments">; now: number; holdMs?: number }
+  args: { organizationId: Id<"organizations">; appointmentId: Id<"schedAppointments">; now: number; holdMs?: number; holdFrom?: number }
 ): Promise<boolean> {
   const a = await ctx.db.get(args.appointmentId);
   if (!a || a.organizationId !== args.organizationId) return false;
   if (a.status !== "pending_approval" || a.needsAttention?.code === PROPOSAL_EXPIRED_CODE) return false;
   const startPassed = a.startTime < args.now;
   // Tudo é relido aqui (o job pode ter lido a linha numa página anterior): sem prazo, ou prazo ainda não esgotado, nada vence antes do horário.
-  if (!startPassed && !(args.holdMs !== undefined && proposalHoldSince(a) + args.holdMs <= args.now)) return false;
+  if (!startPassed && !(args.holdMs !== undefined && proposalHoldSince(a, args.holdFrom) + args.holdMs <= args.now)) return false;
   const reason: ProposalExpiredReason = startPassed ? "start_passed" : "hold_expired";
   await releaseAllocations(ctx, a._id);
   await ctx.db.patch(a._id, {

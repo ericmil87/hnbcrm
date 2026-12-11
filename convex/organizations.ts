@@ -10,6 +10,7 @@ import { TRIAL } from "./lib/plans";
 import { pickFreeOrgSlug } from "./lib/orgSlug";
 import { assertSignupTermsVersion, recordTermsAcceptance } from "./terms";
 import { assertTimezoneChangeAllowed, resolveTimezoneWrite } from "./lib/schedConfigOps";
+import { bumpPlatformStat } from "./lib/platformStats";
 
 // Get user's organizations
 export const getUserOrganizations = query({
@@ -117,8 +118,11 @@ export const createOrganization = mutation({
       updatedAt: now,
     });
 
+    // Painel /admin (rollup diário; a porta nunca lança).
+    await bumpPlatformStat(ctx, "orgsCreated", 1, now);
     if (trialEndsAt !== null) {
       await ctx.db.insert("trialGrants", { userId, organizationId: orgId, startedAt: now, endsAt: trialEndsAt });
+      await bumpPlatformStat(ctx, "trialsStarted", 1, now);
     }
     if (args.acceptedTermsVersion !== undefined) {
       await recordTermsAcceptance(ctx, { userId, version: args.acceptedTermsVersion, organizationId: orgId, now });
