@@ -369,9 +369,18 @@ describe("simulação de 11/12: 'anotei' sem reserva com ofertas do servidor = r
   const offers = ["segunda-feira, 15/06, às 09:00", "segunda-feira, 15/06, às 10:00"];
   test("grupo, claim_without_booking, com ofertas: opções + pedido de escolha, handoff false", () => {
     for (const customerText of ["Quero marcar um corte pra mim segunda e vou levar minha filha, ela corta junto", "Anotei para você e sua filha? Somos duas, segunda de manhã"]) {
-      const r = schedSafeReply({ kind: "claim_without_booking", customerText, pendingRequest: false, hasUpcoming: false, offerLabels: offers });
+      const r = schedSafeReply({ kind: "claim_without_booking", customerText, pendingRequest: false, hasUpcoming: false, offerLabels: offers, offerPeople: 2 });
       expect(r).toMatchObject({ situation: "opcoes", handoff: false });
-      expect(r.text).toBe("Ainda não registrei nenhum horário. Os horários livres que encontrei são: segunda-feira, 15/06, às 09:00 ou segunda-feira, 15/06, às 10:00. Qual deles fica melhor?");
+      expect(r.text).toBe("Ainda não registrei nenhum horário. Os horários que encontrei para 2 pessoas são: segunda-feira, 15/06, às 09:00 ou segunda-feira, 15/06, às 10:00. Qual deles fica melhor?");
+    }
+  });
+  test("revisão do #267: sem o tamanho conferido (ofertas de uma pessoa) as opções NÃO saem: texto de grupo com repasse", () => {
+    const grupo = "Quero marcar um corte pra mim segunda e vou levar minha filha, ela corta junto";
+    for (const offerPeople of [undefined, 1]) {
+      const r = schedSafeReply({ kind: "claim_without_booking", customerText: grupo, pendingRequest: false, hasUpcoming: false, offerLabels: offers, ...(offerPeople ? { offerPeople } : {}) });
+      expect(r.situation).toBe("grupo");
+      expect(r.handoff).not.toBe(false);
+      expect(r.text).not.toContain("livres");
     }
   });
   test("sem ofertas, outro motivo ou intenção de remarcar/cancelar: o texto de antes", () => {

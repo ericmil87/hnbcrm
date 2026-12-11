@@ -140,7 +140,7 @@ import { type JudgeCallResult, runClaimJudge } from "./lib/schedClaimJudgeRun";
 import { SCHED_CLAIM_JUDGE_ENABLED } from "./lib/schedConstants";
 import { localDateOf } from "./lib/schedTime";
 import { buildAttendantFinalInstruction, buildTimeAnchor } from "./lib/promptTimeAnchor";
-import { customerTail, customerTextForGroup, detectCustomerIntent, groupAnsweredIn, groupCountAnswer, iaAskedHowMany, isChangeIntent, mentionsGroup, mentionsOtherService } from "./lib/schedIntent";
+import { customerTail, customerTextForGroup, detectCustomerIntent, groupAnsweredIn, groupCountAnswer, iaAskedHowMany, isChangeIntent, mentionsGroup, mentionsOtherService, saysAloneNow } from "./lib/schedIntent";
 import { norm as normSchedText } from "./lib/schedTimeText";
 import { type SafeFacts, schedSafeReply } from "./lib/schedSafeText";
 import { markOffersShownFromText } from "./lib/schedAiState";
@@ -2342,15 +2342,25 @@ function clientAskedForGroup(history: ReadonlyArray<{ de: string; texto: string 
       break;
     }
   }
+  // Revisão do #267: o cliente disse DEPOIS que é só ele ("na verdade só eu, ela desistiu"): o grupo de antes não vale mais; só conta o que
+  // veio depois dessa fala.
+  let scope = history;
+  for (let i = history.length - 1; i >= from; i--) {
+    if (history[i].de === "cliente" && saysAloneNow(history[i].texto)) {
+      from = i + 1;
+      scope = history.slice(from);
+      break;
+    }
+  }
   const recent = history.slice(from).filter((m) => m.de === "cliente").slice(-GROUP_EVIDENCE_MESSAGES);
   if (recent.some((m) => mentionsGroup(m.texto))) return true;
-  if (mentionsGroup(customerTextForGroup(history))) return true;
+  if (mentionsGroup(customerTextForGroup(scope))) return true;
   // Simulação de 11/12 (laço "é pra vocês duas juntas?" 3–4 vezes depois de horário tomado): o cliente JÁ respondeu à pergunta de quantas
   // pessoas nesta janela ("quantas pessoas vão cortar?" → "sim, eu e minha filha"). A resposta vale até uma reserva ser confirmada; a recusa
   // `unconfirmed` não volta só porque a última fala da IA já não é a pergunta.
   if (groupAnsweredIn(history.slice(from))) return true;
   if (!groupAsked && !iaAsked) return false;
-  const answered = groupCountAnswer(groupAsked ? customerTail(history) : customerTextForGroup(history));
+  const answered = groupCountAnswer(groupAsked ? customerTail(scope) : customerTextForGroup(scope));
   return answered === "grupo" || (typeof answered === "number" && answered >= 2);
 }
 
@@ -5226,6 +5236,11 @@ export const internalProcessQueueItem = internalAction({
         cancelPrompt: null as { code: string; text: string } | null,
         /** Simulação de 11/12: `askPresenceConfirmation` aceito nesta rodada: a pergunta de presença do SERVIDOR sai no lugar do texto do modelo. */
         presenceAsk: null as { appointmentId: string; startTime: number; text: string } | null,
+        /**
+         * Revisão do #267: o lote de ofertas da ÚLTIMA tool que emitiu ofertas nesta rodada, se era de GRUPO (`null` = era de uma pessoa;
+         * `undefined` = nenhuma oferta emitida). Só ele, ou as ofertas de grupo do estado, viram opções no texto seguro de grupo.
+         */
+        lastIssuedGroup: undefined as { people: number; times: number[] } | null | undefined,
       };
       let claimedOnce = false;
       // Uma regeneração quando a rodada pede mais ferramentas do que o orçamento da run (a rodada inteira é descartada sem executar).
@@ -5288,15 +5303,25 @@ export const internalProcessQueueItem = internalAction({
       // Simulação de 11/12: as ofertas que ainda valem, para o texto seguro reapresentar ("Anotei…" barrado não perde as opções). Só do
       // SERVIDOR: as emitidas nesta rodada (`schedTurn.offered`, resultado das tools) ou, sem elas, as vigentes do estado no início do turno
       // (sem as de remarcação); futuras, sem repetição, no máximo 3.
-      const schedOfferLabels = (): string[] => {
+      // Revisão do #267: SÓ ofertas de GRUPO (a reserva usa `offer.people ?? 1`: oferta de uma pessoa reapresentada a um grupo reservaria uma
+      // pessoa só). Com oferta emitida nesta rodada, vale só o último lote, e só se era de grupo; sem ela, as de grupo do estado, todas do
+      // mesmo tamanho. Fora disso, nenhuma (o texto de grupo com repasse, como antes).
+      const schedOfferLabels = (): { people: number; labels: string[] } | null => {
         const now = Date.now();
-        const times =
-          schedTurn.offered.length > 0 ? schedTurn.offered : (context.sched?.offers ?? []).filter((o) => o.rescheduleOf === undefined).map((o) => o.startTime);
-        return [...new Set(times)]
+        let group: { people: number; times: number[] } | null = null;
+        if (schedTurn.lastIssuedGroup !== undefined) group = schedTurn.lastIssuedGroup;
+        else {
+          const fromState = (context.sched?.offers ?? []).filter((o) => o.rescheduleOf === undefined && o.people !== undefined && o.people >= 2);
+          const sizes = new Set(fromState.map((o) => o.people));
+          if (fromState.length > 0 && sizes.size === 1) group = { people: fromState[0].people!, times: fromState.map((o) => o.startTime) };
+        }
+        if (!group) return null;
+        const labels = [...new Set(group.times)]
           .filter((t) => t > now)
           .sort((a, b) => a - b)
           .slice(0, 3)
           .map((t) => formatSlotText(t, now, schedTz));
+        return labels.length > 0 ? { people: group.people, labels } : null;
       };
       const useSafeSchedText = async (kind: string) => {
         schedSafeFallback = true;
@@ -5311,7 +5336,9 @@ export const internalProcessQueueItem = internalAction({
           facts: schedSafeFacts(),
           ...(schedTurnChangeLabels() ? { change: schedTurnChangeLabels()! } : {}),
           ...(context.sched?.noBookingOnFile === true && schedTurn.booked.length === 0 ? { noBookingOnFile: true } : {}),
-          ...(schedTurn.booked.length === 0 && schedTurn.changes.length === 0 ? { offerLabels: schedOfferLabels() } : {}),
+          ...(schedTurn.booked.length === 0 && schedTurn.changes.length === 0 && schedOfferLabels() !== null
+            ? { offerLabels: schedOfferLabels()!.labels, offerPeople: schedOfferLabels()!.people }
+            : {}),
         });
         replyText = safe.text;
         console.warn(JSON.stringify({ event: "attendantSchedSafeText", kind, situation: safe.situation }));
@@ -5802,8 +5829,20 @@ export const internalProcessQueueItem = internalAction({
                   agentRunId: context.agentRunId,
                 };
                 // B3: remarcar/cancelar (só em autopilot: o contexto do rascunho não tem a política de mudança).
-                const out =
-                  name === FIND_RESCHEDULE_TOOL
+                // Revisão do #267: a pergunta de presença SUBSTITUI o texto do modelo; depois de uma escrita nesta rodada (reserva, troca,
+                // cancelamento, pergunta de cancelamento) ela engoliria a notícia. Recusada aqui; e a escrita depois dela a desfaz (abaixo).
+                const presenceAfterWrite =
+                  name === ASK_PRESENCE_TOOL && (schedTurn.booked.length > 0 || schedTurn.changes.length > 0 || schedTurn.cancelPrompt !== null);
+                const out = presenceAfterWrite
+                  ? {
+                      result: {
+                        status: "erro" as const,
+                        error: "presenca_depois_de_registro",
+                        proximo_passo: "Nesta rodada já houve um registro de horário. Conte ao cliente o que foi feito; não pergunte presença agora.",
+                      },
+                      control: { offeredTimes: [] as number[], handoff: false },
+                    }
+                  : name === FIND_RESCHEDULE_TOOL
                     ? await ctx.runMutation(internal.schedulingAi.internalFindRescheduleTimes, changeArgs)
                     : name === RESCHEDULE_TOOL
                       ? await ctx.runMutation(internal.schedulingAi.internalRescheduleToOfferedTime, changeArgs)
@@ -5839,6 +5878,9 @@ export const internalProcessQueueItem = internalAction({
                 if (out.control.change) schedTurn.changes.push(out.control.change);
                 if (out.control.cancelPrompt) schedTurn.cancelPrompt = out.control.cancelPrompt;
                 if (out.control.presenceAsk) schedTurn.presenceAsk = out.control.presenceAsk;
+                // escrita depois da pergunta de presença na mesma rodada: a pergunta não sai (a resposta tem de contar o registro)
+                if (out.control.booked || out.control.change || out.control.cancelPrompt) schedTurn.presenceAsk = null;
+                if (out.control.codes && out.control.codes.length > 0) schedTurn.lastIssuedGroup = out.control.groupOffer ?? null;
                 if (out.control.handoff) handoffRequestedThisRun = true;
                 if (out.result.status === "proposto_para_aprovacao_humana") {
                   proposedActions.push({

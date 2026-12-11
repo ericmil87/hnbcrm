@@ -102,8 +102,11 @@ const outbound = (who: Who) =>
 const START = aiAt(10, 0, 15); // segunda 15/06 às 10h
 
 /** Org com o lembrete e a confirmação por resposta ligados (ou não), e Ana com Consulta na segunda 10h marcada pela equipe. */
-async function setup(opts: { confirm?: boolean } = {}) {
-  const s = await seedAiAgenda(t);
+async function setup(opts: { confirm?: boolean; mode?: "suggest"; change?: boolean } = {}) {
+  const s = await seedAiAgenda(t, {
+    ...(opts.mode ? { mode: opts.mode } : {}),
+    ...(opts.change ? { ai: { changeToolsEnabled: true, reschedule: "propose" as const, cancel: "auto" as const } } : {}),
+  });
   const apptId = await t.run(async (ctx) => {
     const now = Date.now();
     const doc = (await ctx.db.query("schedSettings").withIndex("by_organization", (q) => q.eq("organizationId", s.organizationId)).first())!;
@@ -268,5 +271,70 @@ describe("recebimento: o 'sim' à pergunta da IA só vale nas mesmas barreiras d
     const messageId = await insertInbound(s, s.ana, "acho que sim");
     const plan = await t.run((ctx) => planPresenceConfirm(ctx, { organizationId: s.organizationId, messageId, now: Date.now() }));
     expect(plan).toEqual({ ok: false, reason: "not_an_answer" });
+  });
+});
+
+describe("revisão do #267: a pergunta de presença nunca engole uma escrita da mesma rodada, e não existe em rascunho", () => {
+  const OTHER = aiAt(9, 0, 16); // terça 16/06 às 9h, livre
+  /** Oferta de TROCA do horário do lembrete, já MOSTRADA antes da fala do cliente (a política `propose` vira pedido de troca: o original
+   * continua `scheduled` e a pergunta de presença ainda seria aceita; ela engoliria a notícia do pedido). */
+  async function shownOffer(s: S) {
+    await t.run(async (ctx) => {
+      const now = Date.now();
+      await saveConversationState(ctx, {
+        organizationId: s.organizationId, conversationId: s.ana.conversationId, existing: await loadConversationState(ctx, s.ana.conversationId),
+        patch: {
+          offers: {
+            offerSeq: 1,
+            offers: [{ code: "h1", batch: 1, serviceId: s.services.consulta, startTime: OTHER, resourceIds: [s.p1!], rescheduleOfId: s.apptId, issuedAt: now - 2 * MIN, expiresAt: now + 25 * MIN, shownAt: now - MIN }],
+          },
+        },
+        now,
+      });
+    });
+  }
+  const BOOKED_REPLY = "Pedi a troca para terça às 9h; a equipe confirma e te avisa. Até lá, seu horário de segunda continua valendo.";
+  const proposals = () => t.run(async (ctx) => (await ctx.db.query("schedAppointments").collect()).filter((a) => a.rescheduleOfId === s0!.apptId));
+  let s0: S | undefined;
+
+  test("pedido de troca ANTES da pergunta na mesma rodada: a tool de presença recusa e sai a resposta do modelo (com o pedido), sem marca", async () => {
+    const s = (s0 = await setup({ change: true }));
+    await reminder(s);
+    await shownOffer(s);
+    const llm = stubLlm([call("rescheduleToOfferedTime", { offer: "h1" }), call("askPresenceConfirmation"), reply(BOOKED_REPLY)]);
+    await turn(s, s.ana, "acho que vou, mas se der troca para aquela de terça às 9h");
+    expect(toolResults(llm.requests[1]).at(-1)!.error).toBeUndefined();
+    expect(toolResults(llm.requests[2]).at(-1)).toMatchObject({ error: "presenca_depois_de_registro" });
+    const last = (await outbound(s.ana)).at(-1)!;
+    // a notícia do pedido sai (do modelo ou o texto do servidor da troca), nunca a pergunta de presença
+    expect(last.content).toContain("Pedi a troca para terça");
+    expect(last.content).not.toContain(PRESENCE_PROMPT);
+    expect((last.metadata as { schedPresenceAsk?: unknown } | undefined)?.schedPresenceAsk).toBeUndefined();
+    expect((await proposals()).map((a) => a.startTime)).toEqual([OTHER]);
+  });
+
+  test("pedido de troca DEPOIS da pergunta na mesma rodada: a pergunta não sai (a resposta conta o pedido), sem marca", async () => {
+    const s = (s0 = await setup({ change: true }));
+    await reminder(s);
+    await shownOffer(s);
+    const llm = stubLlm([call("askPresenceConfirmation"), call("rescheduleToOfferedTime", { offer: "h1" }), reply(BOOKED_REPLY)]);
+    await turn(s, s.ana, "acho que vou, mas se der troca para aquela de terça às 9h");
+    expect(toolResults(llm.requests[1]).at(-1)).toMatchObject({ status: "perguntar_ao_cliente" });
+    expect((await proposals()).map((a) => a.startTime)).toEqual([OTHER]);
+    const last = (await outbound(s.ana)).at(-1)!;
+    // a notícia do pedido sai (do modelo ou o texto do servidor da troca), nunca a pergunta de presença
+    expect(last.content).toContain("Pedi a troca para terça");
+    expect(last.content).not.toContain(PRESENCE_PROMPT);
+    expect((last.metadata as { schedPresenceAsk?: unknown } | undefined)?.schedPresenceAsk).toBeUndefined();
+  });
+
+  test("modo rascunho (suggest): a tool não é oferecida nem citada no prompt, mesmo com confirmByReply e lembrete", async () => {
+    const s = await setup({ mode: "suggest" });
+    await reminder(s);
+    const llm = stubLlm([reply("Combinado!")]);
+    await turn(s, s.ana, "acho que vou, anota aí que eu vou");
+    expect((llm.requests[0].tools ?? []).map((x) => x.function.name)).toContain("findAvailableTimes");
+    expect((llm.requests[0].tools ?? []).map((x) => x.function.name)).not.toContain("askPresenceConfirmation");
+    expect(String(llm.requests[0].messages[0].content)).not.toContain("askPresenceConfirmation");
   });
 });

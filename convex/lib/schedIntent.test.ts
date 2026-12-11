@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { customerTextForGroup, detectCustomerIntent, groupAnsweredIn, groupCountAnswer, mentionsGroup, talksAboutOwnBooking } from "./schedIntent";
+import { customerTextForGroup, detectCustomerIntent, groupAnsweredIn, groupCountAnswer, mentionsGroup, saysAloneNow, talksAboutOwnBooking } from "./schedIntent";
 
 /**
  * Rodada de melhorias da Agenda v2: grupo citado pelo NOME ou pronome. Medido com modelo real (lote final, F-C-amiga-pilates, 1 de 2): "Queria
@@ -209,6 +209,15 @@ describe("talksAboutOwnBooking: o cliente fala do próprio horário", () => {
   );
   test.each(["Oi, tudo bem?", "Quanto custa o corte?", "Tem horário quinta?", "Queria marcar uma aula", "não tenho horário ainda", "eu tenho uma dúvida sobre o preço", "nunca marquei aí"])("não: %j", (text) => {
     expect(talksAboutOwnBooking(text)).toBe(false);
+  });
+});
+
+describe("saysAloneNow (revisão do #267): a fala, por si só, diz que agora é só o cliente", () => {
+  test("positivas", () => {
+    for (const x of ["na verdade só eu, ela desistiu", "pensando bem, vai ser só pra mim", "ela só acompanha", "é só uma pessoa", "sou eu mesma"]) expect(saysAloneNow(x), x).toBe(true);
+  });
+  test("quase-iguais negativas: grupo junto, 'não' solto, resposta de grupo", () => {
+    for (const x of ["é só eu e minha filha mesmo", "só eu e a Ana", "não", "não, obrigada", "sim, eu e minha filha", "somos duas", "quero marcar segunda"]) expect(saysAloneNow(x), x).toBe(false);
   });
 });
 

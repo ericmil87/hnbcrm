@@ -273,7 +273,13 @@ export function iaAskedHowMany(history: ReadonlyArray<{ de: string; texto: strin
 export function groupAnsweredIn(history: ReadonlyArray<{ de: string; texto: string }>): boolean {
   let answered = false;
   for (let i = 0; i < history.length; i++) {
-    if (history[i].de === "cliente" || !ASKED_HOW_MANY.test(norm(history[i].texto))) continue;
+    const m = history[i];
+    // Revisão do #267: fala do cliente que diz que é SÓ ele ("na verdade só eu, ela desistiu"), mesmo fora da resposta à pergunta, zera.
+    if (m.de === "cliente") {
+      if (saysAloneNow(m.texto)) answered = false;
+      continue;
+    }
+    if (!ASKED_HOW_MANY.test(norm(m.texto))) continue;
     const parts: string[] = [];
     for (let j = i + 1; j < history.length && history[j].de === "cliente"; j++) parts.push(history[j].texto);
     if (parts.length === 0) continue;
@@ -281,8 +287,28 @@ export function groupAnsweredIn(history: ReadonlyArray<{ de: string; texto: stri
     const ans = groupCountAnswer(text);
     if (ans === "grupo" || (typeof ans === "number" && ans >= 2)) answered = true;
     else if (answersAlone(text)) answered = false;
+    // as falas lidas como resposta não são relidas (uma delas pode ser "só eu" dentro da resposta de grupo já decidida acima)
+    i += parts.length;
   }
   return answered;
+}
+
+/**
+ * Revisão do #267: a fala do cliente, POR SI SÓ, diz que agora é só ele ("na verdade só eu", "ela só acompanha", "1 pessoa") sem trazer
+ * grupo junto ("só eu e minha filha" não conta). O "não" solto fica de fora: fora da resposta à pergunta de quantas pessoas ele responde
+ * outra coisa ("esse horário serve?" → "não") e zerar o grupo por ele traria de volta o laço da pergunta.
+ */
+export function saysAloneNow(text: string): boolean {
+  const n = norm(withEh(text));
+  if (!ONLY_ME.test(n) && !COMPANION_ONLY.test(n)) return false;
+  if (mentionsGroup(text)) return false;
+  // o "só" pode estar grudado no grupo ("é só eu e minha filha"): sem ele, a frase ainda conta 2+ = não é "só eu"
+  const withoutOnly = text.replace(/\b(?:s[óo]|apenas|somente)\s+/gi, "");
+  for (const t of [text, withoutOnly]) {
+    const ans = groupCountAnswer(t);
+    if (ans === "grupo" || (typeof ans === "number" && ans >= 2)) return false;
+  }
+  return true;
 }
 
 /** A resposta diz que é SÓ o cliente ("só eu", "não", "é pra mim", "ela só acompanha"). */

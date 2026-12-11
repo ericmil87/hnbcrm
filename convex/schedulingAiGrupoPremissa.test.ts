@@ -548,6 +548,22 @@ describe("simulação de 11/12, laço de grupo: a resposta à pergunta de quanta
     expect(isGroupRefusal(ARGS, alone, false)).toEqual({ answered: null, unconfirmed: true });
   });
 
+  test("revisão do #267: o cliente diz DEPOIS que é só ele (mesmo fora da resposta) → o grupo de antes não vale; 'não' solto e 'só eu e minha filha' não zeram", () => {
+    const FILHA = [
+      { de: "cliente", texto: "quero marcar corte quarta à tarde pra mim e pra minha filha" },
+      { de: "ia", texto: "Para quarta à tarde tenho 14h30 ou 15h para vocês duas. Qual prefere?" },
+      { de: "cliente", texto: "na verdade só eu, ela desistiu" },
+    ];
+    expect(isGroupRefusal(ARGS, FILHA, false)).toEqual({ answered: null, unconfirmed: true });
+    const afterAnswer = [...LUCAS, { de: "ia", texto: "Tenho 14h30 ou 15h. Qual prefere?" }, { de: "cliente", texto: "pensando bem, vai ser só pra mim" }];
+    expect(isGroupRefusal(ARGS, afterAnswer, false)).toEqual({ answered: null, unconfirmed: true });
+    // "não" a outra pergunta não zera (traria o laço de volta); "só eu e minha filha" é grupo
+    const noOther = [...LUCAS, { de: "ia", texto: "O das 14h30 acabou de ser ocupado. Pode ser outro dia?" }, { de: "cliente", texto: "não" }];
+    expect(isGroupRefusal(ARGS, noOther, false)).toBeNull();
+    const both = [...FILHA.slice(0, 2), { de: "cliente", texto: "é só eu e minha filha mesmo" }];
+    expect(isGroupRefusal(ARGS, both, false)).toBeNull();
+  });
+
   test("horário tomado num grupo: o próximo passo manda buscar de novo com o MESMO people e não perguntar de novo", async () => {
     const s = await seedAiAgenda(t);
     stubModel([find("Massagem casal", "2026-06-15", { people: 2 }), offering]);
@@ -585,7 +601,7 @@ describe("simulação de 11/12, 'anotei' barrado: o texto seguro reapresenta as 
     stubModel([find("Massagem casal", "2026-06-15", { people: 2 }), reply(ANOTEI), reply(ANOTEI)]);
     await turn(s, s.ana, "Quero marcar uma massagem casal pra mim segunda e vou levar minha filha, ela faz junto");
     const text = (await outbound(s.ana)).at(-1)!.content;
-    expect(text).toMatch(/^Ainda não registrei nenhum horário\. Os horários livres que encontrei são: segunda-feira, 15\/06, às /);
+    expect(text).toMatch(/^Ainda não registrei nenhum horário\. Os horários que encontrei para 2 pessoas são: segunda-feira, 15\/06, às /);
     expect(text).toContain("Qual deles fica melhor?");
     expect(await handoffs()).toHaveLength(0);
     expect(await appointments()).toHaveLength(0);
@@ -593,6 +609,57 @@ describe("simulação de 11/12, 'anotei' barrado: o texto seguro reapresenta as 
     const offers = await stateOffers(s.ana);
     expect(offers.length).toBeGreaterThan(0);
     expect(offers.every((o) => o.shownAt !== undefined)).toBe(true);
+  });
+
+  test("revisão do #267: ofertas de grupo do ESTADO (turno anterior, já mostradas) também voltam, com o tamanho", async () => {
+    const s = await seedAiAgenda(t);
+    stubModel([find("Massagem casal", "2026-06-15", { people: 2 }), offering]);
+    await turn(s, s.ana, "Quero marcar uma massagem casal pra mim segunda e vou levar minha filha, ela faz junto");
+    // a IA "anota" o primeiro horário MOSTRADO (do estado) sem reservar
+    const shown = (await stateOffers(s.ana)).filter((o) => o.shownAt !== undefined);
+    expect(shown.length).toBeGreaterThan(0);
+    expect(shown.every((o) => o.people === 2)).toBe(true);
+    const h = new Date(shown[0].startTime - 3 * 3_600_000).getUTCHours();
+    const ANOTEI_STATE = `Anotei massagem pra você e pra sua filha juntas na segunda às ${h}h, tá certinho!`;
+    stubModel([reply(ANOTEI_STATE), reply(ANOTEI_STATE)]);
+    await turn(s, s.ana, "isso, quero marcar pra mim e minha filha juntas");
+    const text = (await outbound(s.ana)).at(-1)!.content;
+    expect(text).toMatch(/^Ainda não registrei nenhum horário\. Os horários que encontrei para 2 pessoas são: /);
+    expect(await handoffs()).toHaveLength(0);
+  });
+
+  test("revisão do #267 (bloqueio): ofertas de UMA pessoa nunca são reapresentadas a um grupo; nada de 1 pessoa é reservado", async () => {
+    const s = await seedAiAgenda(t);
+    stubModel([find("Consulta", "2026-06-15"), offering]);
+    await turn(s, s.ana, "Quero marcar uma consulta segunda");
+    expect((await stateOffers(s.ana)).every((o) => o.people === undefined)).toBe(true);
+    expect((await stateOffers(s.ana)).some((o) => o.shownAt !== undefined)).toBe(true);
+    const ANOTEI_1 = "Anotei consulta pra você e sua filha na segunda às 8h, tá certinho!";
+    stubModel([reply(ANOTEI_1), reply(ANOTEI_1)]);
+    // (o "na verdade é pra mim e pra minha filha" do relatório não tem intenção detectada e cai no texto genérico; aqui, a frase que chega no ramo de grupo)
+    await turn(s, s.ana, "na verdade quero marcar pra mim e pra minha filha");
+    const text = (await outbound(s.ana)).at(-1)!.content;
+    expect(text).not.toContain("livres");
+    expect(text).not.toContain("encontrei");
+    expect(text).toBe("Para mais de uma pessoa a equipe confirma o horário com você: já avisei eles e te respondem por aqui.");
+    expect(await handoffs()).toHaveLength(1);
+    // o terceiro turno ("pode ser o primeiro"): sem a lista de opções, nenhum agendamento de uma pessoa sai desta conversa
+    await t.run(async (ctx) => { for (const i of await ctx.db.query("aiReplyQueue").collect()) await ctx.db.delete(i._id); });
+    stubModel([bookFirst, afterBooking]);
+    vi.setSystemTime(Date.now() + 60_000);
+    const messageId = await t.run(async (ctx) =>
+      ctx.db.insert("messages", {
+        organizationId: s.organizationId, conversationId: s.ana.conversationId, leadId: s.ana.leadId,
+        direction: "inbound", senderType: "contact", content: "pode ser o primeiro", contentType: "text", isInternal: false, createdAt: Date.now(),
+      })
+    );
+    await t.mutation(internal.attendant.internalEnqueueFromInbound, { messageId });
+    const item = await t.run(async (ctx) => (await ctx.db.query("aiReplyQueue").collect()).find((i) => i.status === "pending"));
+    if (item) {
+      await t.run((ctx) => ctx.db.patch(item._id, { nextAttemptAt: Date.now() - 1_000 }));
+      await t.action(internal.attendant.internalProcessQueueItem, { queueItemId: item._id });
+    }
+    expect((await appointments()).filter((a) => a.partyKey === undefined)).toHaveLength(0);
   });
 
   test("sem oferta no estado: mantém o texto do grupo com repasse (como antes)", async () => {

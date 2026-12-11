@@ -453,6 +453,7 @@ export async function planPresenceConfirm(
   if (!reminder && prev && isPresenceAsk(prev)) {
     const ask = askOf(prev)!;
     const r = await reminderBeforeAsk(ctx, reply.conversationId, prev.createdAt, prev._id);
+    // `startTime` é redundante hoje (só falas do cliente entre os dois e `reminderAppointment` reconfere o início); fica como cinto barato.
     if (r && noticeOf(r)?.appointmentId === ask.appointmentId && noticeOf(r)?.startTime === ask.startTime) reminder = r;
   }
   if (!reminder) return { ok: false, reason: "not_a_reply_to_prompt" };

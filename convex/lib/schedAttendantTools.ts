@@ -720,6 +720,8 @@ export type SchedCurrentOffer = {
   professional?: string;
   /** B3: oferta de REMARCAÇÃO (só serve para `rescheduleToOfferedTime`): o horário atual que ela troca, por extenso. */
   rescheduleOf?: string;
+  /** Revisão do #267: oferta de GRUPO (2–4): o tamanho que ela reserva. Ausente = uma pessoa. Não vai ao envelope. */
+  people?: number;
 };
 
 /** Ofertas vigentes (já MOSTRADAS ao cliente) para o envelope: o modelo só pode usar estes códigos. */

@@ -94,6 +94,11 @@ export function schedSafeReply(input: {
    * pedido de escolha, sem repasse.
    */
   offerLabels?: string[];
+  /**
+   * Revisão do #267: o tamanho de grupo para o qual essas ofertas foram CONFERIDAS (≥ 2). Sem ele as opções não saem: oferta de uma pessoa
+   * reapresentada a um grupo reservaria uma pessoa só. O texto diz o tamanho.
+   */
+  offerPeople?: number;
 }): SafeReply {
   if (input.change) return changeDoneReply(input.change);
   // Premissa falsa barrada (o guard SÓ devolve `booking_not_on_file` quando o servidor sabe que não há nada): vem antes da intenção, porque
@@ -136,9 +141,10 @@ export function schedSafeReply(input: {
   // ainda válidas do estado e pede a escolha. Sem oferta válida, segue o texto da intenção (com repasse). SÓ no grupo: para uma pessoa o
   // texto genérico fica (P2 de `schedulingAiScenarios.test.ts`: ofertas de turno barrado continuam não mostradas).
   const offers = (input.offerLabels ?? []).slice(0, 3);
-  if (input.kind === "claim_without_booking" && offers.length > 0 && intent === "grupo") {
+  const people = input.offerPeople;
+  if (input.kind === "claim_without_booking" && offers.length > 0 && people !== undefined && people >= 2 && intent === "grupo") {
     return {
-      text: `Ainda não registrei nenhum horário. ${offers.length === 1 ? "O horário livre que encontrei é" : "Os horários livres que encontrei são"}: ${offers.length <= 1 ? offers[0] : `${offers.slice(0, -1).join("; ")} ou ${offers[offers.length - 1]}`}. ${offers.length === 1 ? "Posso registrar esse?" : "Qual deles fica melhor?"}`,
+      text: `Ainda não registrei nenhum horário. ${offers.length === 1 ? `O horário que encontrei para ${people} pessoas é` : `Os horários que encontrei para ${people} pessoas são`}: ${offers.length <= 1 ? offers[0] : `${offers.slice(0, -1).join("; ")} ou ${offers[offers.length - 1]}`}. ${offers.length === 1 ? "Posso registrar esse?" : "Qual deles fica melhor?"}`,
       reason: "Cliente escolhendo horário (resposta da IA barrada pelo guard; opções reapresentadas)",
       summary: "A IA afirmou um registro que não existia; enviei as opções que o sistema já tinha ofertado e pedi a escolha. Nenhuma ação é necessária.",
       situation: "opcoes",

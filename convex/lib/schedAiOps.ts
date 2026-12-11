@@ -108,7 +108,19 @@ export type SchedToolOutcome = {
      * texto do modelo no commit; a mensagem leva a marca `schedPresenceAsk` (agendamento + início) e só com ela o "sim" seguinte confirma.
      */
     presenceAsk?: { appointmentId: string; startTime: number; text: string };
+    /**
+     * Revisão do #267: ofertas de GRUPO emitidas neste ato (busca ou alternativas com `people` ≥ 2): o tamanho conferido e os horários. Só
+     * estas o texto seguro de grupo pode reapresentar (oferta de uma pessoa reservaria uma pessoa só).
+     */
+    groupOffer?: { people: number; times: number[] };
   };
+};
+
+/** Revisão do #267: as ofertas emitidas que são de GRUPO (todas do mesmo tamanho, ≥ 2), para `control.groupOffer`. */
+const groupOfferOf = (offers: ReadonlyArray<{ startTime: number; people?: number }>): { groupOffer?: { people: number; times: number[] } } => {
+  const people = offers[0]?.people;
+  if (people === undefined || people < 2 || offers.some((o) => o.people !== people)) return {};
+  return { groupOffer: { people, times: offers.map((o) => o.startTime) } };
 };
 
 const namedOf = (offers: ReadonlyArray<{ startTime: number; professional?: string }>): { named?: Array<{ startTime: number; professional: string }> } => {
@@ -625,6 +637,7 @@ export async function schedContextCore(
         startTime: o.startTime,
         ...(o.professional ? { professional: o.professional } : {}),
         ...(rescheduleOf ? { rescheduleOf } : {}),
+        ...(o.people !== undefined && o.people > 1 ? { people: o.people } : {}),
       });
     }
   }
@@ -938,7 +951,7 @@ export async function findAvailableTimesCore(
       ...(searched.wanted ? { wanted: searched.wanted } : {}),
       ...(searched.professional ? { professional: searched.professional } : {}),
     }),
-    { offeredTimes: issued.issued.map((o) => o.startTime), codes: issued.issued.map((o) => o.code), ...namedOf(issued.issued) }
+    { offeredTimes: issued.issued.map((o) => o.startTime), codes: issued.issued.map((o) => o.code), ...namedOf(issued.issued), ...groupOfferOf(issued.issued) }
   );
 }
 
@@ -1196,7 +1209,7 @@ async function slotTaken(
             ? `Diga que esse horário acabou de ser ocupado e consulte de novo com findAvailableTimes (o mesmo dia ou outro) com o MESMO people: ${offer.people}. O cliente já disse quantas pessoas são: NÃO pergunte de novo; mostre as opções novas.`
             : "Diga que esse horário acabou de ser ocupado e consulte outra data com findAvailableTimes.",
     },
-    { offeredTimes: next.issued.map((o) => o.startTime), codes: next.issued.map((o) => o.code) }
+    { offeredTimes: next.issued.map((o) => o.startTime), codes: next.issued.map((o) => o.code), ...groupOfferOf(next.issued) }
   );
 }
 
@@ -1238,6 +1251,7 @@ export const schedToolOutcomeValidator = v.object({
     ),
     cancelPrompt: v.optional(v.object({ code: v.string(), text: v.string() })),
     presenceAsk: v.optional(v.object({ appointmentId: v.string(), startTime: v.number(), text: v.string() })),
+    groupOffer: v.optional(v.object({ people: v.number(), times: v.array(v.number()) })),
   }),
 });
 const changeBlockValidator = v.union(
@@ -1295,7 +1309,9 @@ export const schedContextValidator = v.union(
         byClient: v.optional(v.boolean()),
       })
     ),
-    offers: v.array(v.object({ code: v.string(), label: v.string(), startTime: v.number(), professional: v.optional(v.string()), rescheduleOf: v.optional(v.string()) })),
+    offers: v.array(
+      v.object({ code: v.string(), label: v.string(), startTime: v.number(), professional: v.optional(v.string()), rescheduleOf: v.optional(v.string()), people: v.optional(v.number()) })
+    ),
     timezone: v.string(),
     guardNames: v.array(v.string()),
     handoffPending: v.boolean(),
