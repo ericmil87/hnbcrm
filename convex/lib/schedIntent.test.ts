@@ -216,7 +216,7 @@ describe("saysAloneNow (revisão do #267): a fala, por si só, diz que agora é 
   test("positivas", () => {
     for (const x of ["na verdade só eu, ela desistiu", "pensando bem, vai ser só pra mim", "ela só acompanha", "é só uma pessoa", "sou eu mesma"]) expect(saysAloneNow(x), x).toBe(true);
     // 2ª revisão do #267
-    for (const x of ["vou sozinha", "vou sozinho mesmo", "vou sozinha, ela desistiu", "minha filha desistiu", "ela não vai mais", "meu filho não vem mais", "cancela a da minha filha, fica só a minha"]) {
+    for (const x of ["vou sozinha", "vou sozinho mesmo", "vou sozinha, ela desistiu", "minha filha desistiu", "ela não vai mais", "meu filho não vem mais", "cancela a da minha filha, fica só a minha", "tira a minha filha, ela não pode", "agora é só a minha"]) {
       expect(saysAloneNow(x), x).toBe(true);
     }
   });

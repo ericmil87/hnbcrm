@@ -298,7 +298,7 @@ export function groupAnsweredIn(history: ReadonlyArray<{ de: string; texto: stri
  * ressalva de `saysAloneNow` (grupo na própria frase não zera); na dúvida, zera (a IA pergunta de novo: o erro barato).
  */
 const ALONE_NOW =
-  /\bsozinh[ao]s?\b|\bdesist\w*|\b(?:ela|ele|(?:o|a)\s+\w+|(?:meu|minha)\s+\w+)\s+(?:nao\s+vai\s+mais|nao\s+vem\s+mais|nao\s+vai\s+poder)\b|\bfica\s+(?:so|apenas|somente)\s+(?:a\s+minha|o\s+meu)\b/;
+  /\bsozinh[ao]s?\b|\bdesist\w*|\b(?:ela|ele|(?:o|a)\s+\w+|(?:meu|minha)\s+\w+)\s+(?:nao\s+vai\s+mais|nao\s+vem\s+mais|nao\s+vai\s+poder)\b|\b(?:fica|eh?|agora\s+eh?)\s+(?:so|apenas|somente)\s+(?:a\s+minha|o\s+meu)\b|\b(?:tira|tirar|retira|remove)\s+(?:a|o)\s+(?:minha|meu)\s+\w+/;
 /** "não vou sozinha" é o contrário (alguém vai junto). */
 const NOT_ALONE = /\bnao\s+(?:vou|vai|vem|irei)\s+sozinh/;
 
