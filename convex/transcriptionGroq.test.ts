@@ -476,3 +476,104 @@ describe("Groq primeiro para áudio de cliente (10/12/2026)", () => {
     expect(calls.map((c) => c.target)).toEqual(["whisper"]);
   });
 });
+
+describe("revisão do PR-3: grupo, cooldown no timeout e clique manual fora do comercial", () => {
+  const CUSTOMER_30S = 75_000;
+
+  test("áudio inbound de grupo monitorado (atendente ativo) → local primeiro, sem customerWaiting", async () => {
+    const t = convexTest(schema, modules);
+    const s = await seed(t);
+    await t.run(async (ctx) => ctx.db.patch(s.conversationId, { kind: "group" }));
+    const id = await audio(t, s, CUSTOMER_30S);
+    expect(
+      (await t.query(internal.transcription.internalGetAudioMessageIfEligible, { messageId: id }))?.customerWaiting
+    ).toBe(false);
+    const calls = mockFetch([GROQ_OK], [WHISPER_OK]);
+    await t.action(internal.transcription.autoTranscribe, { messageId: id });
+    expect(calls.map((c) => c.target)).toEqual(["whisper"]);
+  });
+
+  test("timeout da Groq pausa todos os modelos ~60 s: o próximo áudio de cliente vai direto ao local; depois volta à Groq", async () => {
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const t = convexTest(schema, modules);
+      const s = await seed(t);
+      const calls: string[] = [];
+      let groqTimesOut = true;
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async (url: string) => {
+          if (String(url).includes("api.groq.com")) {
+            calls.push("groq");
+            if (groqTimesOut) throw Object.assign(new Error("The operation timed out"), { name: "TimeoutError" });
+            return { ok: true, status: 200, headers: new Headers(), json: async () => GROQ_OK.body };
+          }
+          calls.push("whisper");
+          return { ok: true, status: 200, headers: new Headers(), json: async () => WHISPER_OK.body };
+        })
+      );
+
+      const first = await audio(t, s, CUSTOMER_30S);
+      await t.action(internal.transcription.autoTranscribe, { messageId: first });
+      expect(calls).toEqual(["groq", "whisper"]);
+      for (const model of GROQ_MODELS) {
+        expect((await providerState(t, `groq:${model}`))?.cooldownUntil).toBe(Date.now() + 60_000);
+      }
+
+      // Dentro da pausa: nem turbo nem v3 são chamados.
+      calls.length = 0;
+      vi.setSystemTime(Date.now() + 30_000);
+      const second = await audio(t, s, CUSTOMER_30S);
+      await t.action(internal.transcription.autoTranscribe, { messageId: second });
+      expect(calls).toEqual(["whisper"]);
+
+      // Passada a pausa: Groq de novo.
+      calls.length = 0;
+      groqTimesOut = false;
+      vi.setSystemTime(Date.now() + 31_000);
+      const third = await audio(t, s, CUSTOMER_30S);
+      await t.action(internal.transcription.autoTranscribe, { messageId: third });
+      expect(calls).toEqual(["groq"]);
+      expect((await stored(t, third))?.metadata?.transcription?.engine).toBe("groq:whisper-large-v3-turbo");
+    } finally {
+      warnSpy.mockRestore();
+    }
+  });
+
+  test("clique manual em áudio de contato fora do comercial (org com IA): fica no local, mesmo áudio longo", async () => {
+    for (const relation of ["team", "personal"] as const) {
+      const t = convexTest(schema, modules);
+      const s = await seed(t);
+      await t.run(async (ctx) => ctx.db.patch(s.conversationId, { contactRelation: relation }));
+      const id = await audio(t, s, LONG); // longo iria à Groq primeiro
+      const admin = await t.run(async (ctx) =>
+        ctx.db.query("teamMembers").withIndex("by_organization", (q) => q.eq("organizationId", s.organizationId)).first()
+      );
+      const asAdmin = t.withIdentity({ subject: `${admin!.userId}|s1` });
+      expect(
+        (await asAdmin.query(internal.transcription.internalGetAudioMessageForMember, {
+          organizationId: s.organizationId,
+          messageId: id,
+        })).externalAllowed
+      ).toBe(false);
+      const calls = mockFetch([GROQ_OK], [{ status: 500, body: { detail: "erro" } }]);
+      await asAdmin.action(api.transcription.transcribe, { organizationId: s.organizationId, messageId: id });
+      expect(calls.map((c) => c.target)).toEqual(["whisper"]);
+    }
+  });
+
+  test("clique manual de cliente comum (org com IA) segue podendo usar a Groq", async () => {
+    const t = convexTest(schema, modules);
+    const s = await seed(t);
+    const id = await audio(t, s, LONG);
+    const admin = await t.run(async (ctx) =>
+      ctx.db.query("teamMembers").withIndex("by_organization", (q) => q.eq("organizationId", s.organizationId)).first()
+    );
+    const calls = mockFetch([GROQ_OK], [WHISPER_OK]);
+    await t.withIdentity({ subject: `${admin!.userId}|s1` }).action(api.transcription.transcribe, {
+      organizationId: s.organizationId,
+      messageId: id,
+    });
+    expect(calls.map((c) => c.target)).toEqual(["groq"]);
+  });
+});

@@ -21,6 +21,12 @@ export const GROQ_MODELS = ["whisper-large-v3-turbo", "whisper-large-v3"] as con
 export type GroqModel = (typeof GROQ_MODELS)[number];
 /** Teto do POST: o turbo faz 10 min em ~3 s; 60 s cobre upload de 25 MB + fila. */
 export const GROQ_TIMEOUT_MS = 60_000;
+/**
+ * Pausa da Groq (TODOS os modelos) depois de um timeout: lentidão da Groq não
+ * melhora trocando de modelo, e sem pausa cada áudio de cliente pagaria o teto
+ * inteiro antes de cair no local.
+ */
+export const GROQ_TIMEOUT_COOLDOWN_MS = 60_000;
 /** Piso do teto proporcional do POST (upload + fila da Groq num áudio curto). */
 export const GROQ_MIN_TIMEOUT_MS = 15_000;
 

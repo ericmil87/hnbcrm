@@ -50,6 +50,7 @@ import {
 } from "./lib/transcriptionPolicy";
 import {
   GROQ_MODELS,
+  GROQ_TIMEOUT_COOLDOWN_MS,
   GROQ_TIMEOUT_MS,
   GROQ_TRANSCRIPTIONS_URL,
   GroqFailure,
@@ -382,7 +383,9 @@ async function transcribeWithGroq(
       failure = classifyGroqFailure(response.status, bodyText, response.headers);
     } catch (e) {
       failure = isAbortError(e)
-        ? { kind: "timeout", message: `Groq não respondeu em ${Math.round(timeoutMs / 1000)}s` }
+        ? // Cooldown curto (todos os modelos, `internalRecordGroqResult`): numa
+          // lentidão da Groq, só o 1º áudio paga o teto antes do local.
+          { kind: "timeout", cooldownMs: GROQ_TIMEOUT_COOLDOWN_MS, message: `Groq não respondeu em ${Math.round(timeoutMs / 1000)}s` }
         : { kind: "network", cooldownMs: 15_000, message: "Falha de rede ao chamar a Groq" };
     }
     await ctx.runMutation(internal.transcriptionRouting.internalRecordGroqResult, {
@@ -534,7 +537,11 @@ export const internalGetAudioMessageForMember = internalQuery({
       storageId: file.storageId,
       mimeType: file.mimeType,
       size: file.size,
-      externalAllowed: orgAiActive(await ctx.db.get(message.organizationId)),
+      // Contato fora do comercial (team/personal/…): o clique manual
+      // transcreve, mas só no Whisper local — nunca vai à Groq.
+      externalAllowed:
+        orgAiActive(await ctx.db.get(message.organizationId)) &&
+        !isOffBusiness((await ctx.db.get(message.conversationId))?.contactRelation),
     };
   },
 });
@@ -589,8 +596,14 @@ export const internalGetAudioMessageIfEligible = internalQuery({
       // cliente. Só muda a ORDEM dos motores; a Groq continua presa a
       // `externalAllowed` (attendantActive já exige orgAiActive). Áudio do time
       // segue local primeiro.
+      // Só conversa 1:1: em grupo monitorado ninguém espera o texto (o ingest
+      // de grupo também grava `senderType:"contact"`) e cada nota de voz
+      // gastaria a cota diária compartilhada da Groq.
       customerWaiting:
-        message.direction === "inbound" && message.senderType === "contact" && attendantActive(org),
+        message.direction === "inbound" &&
+        message.senderType === "contact" &&
+        conversation?.kind !== "group" &&
+        attendantActive(org),
     };
   },
 });

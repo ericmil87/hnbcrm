@@ -10,6 +10,7 @@ import { internalMutation, internalQuery, MutationCtx, QueryCtx } from "./_gener
 import { Doc } from "./_generated/dataModel";
 import {
   GROQ_LIMITS,
+  GROQ_MODELS,
   GroqAlertType,
   GroqFailure,
   billedSeconds,
@@ -199,6 +200,22 @@ export const internalRecordGroqResult = internalMutation({
       },
       now
     );
+    // Timeout vale para a Groq toda: pausa também os outros modelos (sem isso o
+    // próximo áudio tentaria o v3 e pagaria o mesmo teto).
+    if (failure?.kind === "timeout" && cooldownMs) {
+      for (const other of GROQ_MODELS) {
+        if (other === args.model) continue;
+        const otherKey = `groq:${other}`;
+        const otherState = await stateFor(ctx, otherKey);
+        await upsert(
+          ctx,
+          otherKey,
+          otherState,
+          { cooldownUntil: Math.max(otherState?.cooldownUntil ?? 0, now + cooldownMs) },
+          now
+        );
+      }
+    }
     // Falha sem chamada à Groq (ex.: blob ausente) não conta como falha da Groq.
     if (!failure) return {};
 
