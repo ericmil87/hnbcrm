@@ -637,7 +637,6 @@ export async function schedContextCore(
         startTime: o.startTime,
         ...(o.professional ? { professional: o.professional } : {}),
         ...(rescheduleOf ? { rescheduleOf } : {}),
-        ...(o.people !== undefined && o.people > 1 ? { people: o.people } : {}),
       });
     }
   }
@@ -1309,9 +1308,7 @@ export const schedContextValidator = v.union(
         byClient: v.optional(v.boolean()),
       })
     ),
-    offers: v.array(
-      v.object({ code: v.string(), label: v.string(), startTime: v.number(), professional: v.optional(v.string()), rescheduleOf: v.optional(v.string()), people: v.optional(v.number()) })
-    ),
+    offers: v.array(v.object({ code: v.string(), label: v.string(), startTime: v.number(), professional: v.optional(v.string()), rescheduleOf: v.optional(v.string()) })),
     timezone: v.string(),
     guardNames: v.array(v.string()),
     handoffPending: v.boolean(),

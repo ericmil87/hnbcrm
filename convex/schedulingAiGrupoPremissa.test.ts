@@ -564,6 +564,30 @@ describe("simulação de 11/12, laço de grupo: a resposta à pergunta de quanta
     expect(isGroupRefusal(ARGS, both, false)).toBeNull();
   });
 
+  test.each(["vou sozinha", "vou sozinha, ela desistiu", "minha filha desistiu", "ela não vai mais", "cancela a da minha filha, fica só a minha"])(
+    "2ª revisão do #267: '%s' depois do pedido de grupo → a busca com people 2 é recusada (pergunta de novo)",
+    (alone) => {
+      const FILHA = [
+        { de: "cliente", texto: "quero marcar corte quarta à tarde pra mim e pra minha filha" },
+        { de: "ia", texto: "Para quarta à tarde tenho 14h30 ou 15h para vocês duas. Qual prefere?" },
+        { de: "cliente", texto: alone },
+      ];
+      expect(isGroupRefusal(ARGS, FILHA, false)).toEqual({ answered: null, unconfirmed: true });
+    }
+  );
+
+  test.each(["não vou sozinha, minha filha vai junto", "ela desistiu de ir de carro, vamos as duas", "não"])(
+    "2ª revisão do #267 (quase-iguais): '%s' não zera o grupo",
+    (notAlone) => {
+      const FILHA = [
+        { de: "cliente", texto: "quero marcar corte quarta à tarde pra mim e pra minha filha" },
+        { de: "ia", texto: "Para quarta à tarde tenho 14h30 ou 15h para vocês duas. Qual prefere?" },
+        { de: "cliente", texto: notAlone },
+      ];
+      expect(isGroupRefusal(ARGS, FILHA, false)).toBeNull();
+    }
+  );
+
   test("horário tomado num grupo: o próximo passo manda buscar de novo com o MESMO people e não perguntar de novo", async () => {
     const s = await seedAiAgenda(t);
     stubModel([find("Massagem casal", "2026-06-15", { people: 2 }), offering]);
@@ -611,21 +635,29 @@ describe("simulação de 11/12, 'anotei' barrado: o texto seguro reapresenta as 
     expect(offers.every((o) => o.shownAt !== undefined)).toBe(true);
   });
 
-  test("revisão do #267: ofertas de grupo do ESTADO (turno anterior, já mostradas) também voltam, com o tamanho", async () => {
+  // 2ª revisão do #267: o texto `opcoes` só usa o lote de grupo emitido NESTA rodada. Ofertas do estado (turno anterior) podem ser de outro
+  // tamanho (o cliente passou de 2 para 3) e a escolha reservaria o tamanho errado: sem lote na rodada, texto de grupo com repasse.
+  test.each([
+    ["o mesmo grupo de 2", "isso, quero marcar pra mim e minha filha juntas"],
+    ["agora são 3", "quero marcar pra mim, minha filha e minha mãe, somos 3, juntas"],
+    ["mais uma pessoa", "vou levar minha mãe também, ela faz junto"],
+  ])("2ª revisão do #267: ofertas de grupo do ESTADO nunca voltam no texto (%s): grupo com repasse, nada reservado", async (_label, customer) => {
     const s = await seedAiAgenda(t);
     stubModel([find("Massagem casal", "2026-06-15", { people: 2 }), offering]);
     await turn(s, s.ana, "Quero marcar uma massagem casal pra mim segunda e vou levar minha filha, ela faz junto");
-    // a IA "anota" o primeiro horário MOSTRADO (do estado) sem reservar
+    // a IA "anota" o primeiro horário MOSTRADO (oferta para 2, do estado) sem reservar
     const shown = (await stateOffers(s.ana)).filter((o) => o.shownAt !== undefined);
     expect(shown.length).toBeGreaterThan(0);
     expect(shown.every((o) => o.people === 2)).toBe(true);
     const h = new Date(shown[0].startTime - 3 * 3_600_000).getUTCHours();
-    const ANOTEI_STATE = `Anotei massagem pra você e pra sua filha juntas na segunda às ${h}h, tá certinho!`;
+    const ANOTEI_STATE = `Anotei pra vocês segunda às ${h}h, tá certinho!`;
     stubModel([reply(ANOTEI_STATE), reply(ANOTEI_STATE)]);
-    await turn(s, s.ana, "isso, quero marcar pra mim e minha filha juntas");
+    await turn(s, s.ana, customer);
     const text = (await outbound(s.ana)).at(-1)!.content;
-    expect(text).toMatch(/^Ainda não registrei nenhum horário\. Os horários que encontrei para 2 pessoas são: /);
-    expect(await handoffs()).toHaveLength(0);
+    expect(text).not.toContain("encontrei");
+    expect(text).toBe("Para mais de uma pessoa a equipe confirma o horário com você: já avisei eles e te respondem por aqui.");
+    expect(await handoffs()).toHaveLength(1);
+    expect(await appointments()).toHaveLength(0);
   });
 
   test("revisão do #267 (bloqueio): ofertas de UMA pessoa nunca são reapresentadas a um grupo; nada de 1 pessoa é reservado", async () => {

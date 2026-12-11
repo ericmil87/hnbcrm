@@ -5303,18 +5303,12 @@ export const internalProcessQueueItem = internalAction({
       // Simulação de 11/12: as ofertas que ainda valem, para o texto seguro reapresentar ("Anotei…" barrado não perde as opções). Só do
       // SERVIDOR: as emitidas nesta rodada (`schedTurn.offered`, resultado das tools) ou, sem elas, as vigentes do estado no início do turno
       // (sem as de remarcação); futuras, sem repetição, no máximo 3.
-      // Revisão do #267: SÓ ofertas de GRUPO (a reserva usa `offer.people ?? 1`: oferta de uma pessoa reapresentada a um grupo reservaria uma
-      // pessoa só). Com oferta emitida nesta rodada, vale só o último lote, e só se era de grupo; sem ela, as de grupo do estado, todas do
-      // mesmo tamanho. Fora disso, nenhuma (o texto de grupo com repasse, como antes).
+      // Revisão do #267: SÓ o último lote de ofertas emitido NESTA rodada, e só se era de GRUPO (a reserva usa `offer.people ?? 1`). Nada do
+      // estado: oferta de um turno anterior pode ser de outro tamanho (o cliente passou de 2 para 3) e a escolha reservaria o tamanho errado.
+      // Fora disso, nenhuma (o texto de grupo com repasse, como antes).
       const schedOfferLabels = (): { people: number; labels: string[] } | null => {
         const now = Date.now();
-        let group: { people: number; times: number[] } | null = null;
-        if (schedTurn.lastIssuedGroup !== undefined) group = schedTurn.lastIssuedGroup;
-        else {
-          const fromState = (context.sched?.offers ?? []).filter((o) => o.rescheduleOf === undefined && o.people !== undefined && o.people >= 2);
-          const sizes = new Set(fromState.map((o) => o.people));
-          if (fromState.length > 0 && sizes.size === 1) group = { people: fromState[0].people!, times: fromState.map((o) => o.startTime) };
-        }
+        const group = schedTurn.lastIssuedGroup ?? null;
         if (!group) return null;
         const labels = [...new Set(group.times)]
           .filter((t) => t > now)

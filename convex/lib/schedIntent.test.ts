@@ -215,9 +215,15 @@ describe("talksAboutOwnBooking: o cliente fala do próprio horário", () => {
 describe("saysAloneNow (revisão do #267): a fala, por si só, diz que agora é só o cliente", () => {
   test("positivas", () => {
     for (const x of ["na verdade só eu, ela desistiu", "pensando bem, vai ser só pra mim", "ela só acompanha", "é só uma pessoa", "sou eu mesma"]) expect(saysAloneNow(x), x).toBe(true);
+    // 2ª revisão do #267
+    for (const x of ["vou sozinha", "vou sozinho mesmo", "vou sozinha, ela desistiu", "minha filha desistiu", "ela não vai mais", "meu filho não vem mais", "cancela a da minha filha, fica só a minha"]) {
+      expect(saysAloneNow(x), x).toBe(true);
+    }
   });
   test("quase-iguais negativas: grupo junto, 'não' solto, resposta de grupo", () => {
     for (const x of ["é só eu e minha filha mesmo", "só eu e a Ana", "não", "não, obrigada", "sim, eu e minha filha", "somos duas", "quero marcar segunda"]) expect(saysAloneNow(x), x).toBe(false);
+    // 2ª revisão do #267: grupo na própria frase ou "não vou sozinha"
+    for (const x of ["não vou sozinha, minha filha vai junto", "ela desistiu de ir de carro, vamos as duas", "eu não desisti, somos duas"]) expect(saysAloneNow(x), x).toBe(false);
   });
 });
 

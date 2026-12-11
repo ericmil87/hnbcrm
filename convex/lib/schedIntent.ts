@@ -294,13 +294,22 @@ export function groupAnsweredIn(history: ReadonlyArray<{ de: string; texto: stri
 }
 
 /**
+ * 2ª revisão do #267: "vou sozinha", "minha filha desistiu", "ela não vai mais", "cancela a da minha filha, fica só a minha". Sempre com a
+ * ressalva de `saysAloneNow` (grupo na própria frase não zera); na dúvida, zera (a IA pergunta de novo: o erro barato).
+ */
+const ALONE_NOW =
+  /\bsozinh[ao]s?\b|\bdesist\w*|\b(?:ela|ele|(?:o|a)\s+\w+|(?:meu|minha)\s+\w+)\s+(?:nao\s+vai\s+mais|nao\s+vem\s+mais|nao\s+vai\s+poder)\b|\bfica\s+(?:so|apenas|somente)\s+(?:a\s+minha|o\s+meu)\b/;
+/** "não vou sozinha" é o contrário (alguém vai junto). */
+const NOT_ALONE = /\bnao\s+(?:vou|vai|vem|irei)\s+sozinh/;
+
+/**
  * Revisão do #267: a fala do cliente, POR SI SÓ, diz que agora é só ele ("na verdade só eu", "ela só acompanha", "1 pessoa") sem trazer
  * grupo junto ("só eu e minha filha" não conta). O "não" solto fica de fora: fora da resposta à pergunta de quantas pessoas ele responde
  * outra coisa ("esse horário serve?" → "não") e zerar o grupo por ele traria de volta o laço da pergunta.
  */
 export function saysAloneNow(text: string): boolean {
   const n = norm(withEh(text));
-  if (!ONLY_ME.test(n) && !COMPANION_ONLY.test(n)) return false;
+  if (!ONLY_ME.test(n) && !COMPANION_ONLY.test(n) && !(ALONE_NOW.test(n) && !NOT_ALONE.test(n))) return false;
   if (mentionsGroup(text)) return false;
   // o "só" pode estar grudado no grupo ("é só eu e minha filha"): sem ele, a frase ainda conta 2+ = não é "só eu"
   const withoutOnly = text.replace(/\b(?:s[óo]|apenas|somente)\s+/gi, "");
