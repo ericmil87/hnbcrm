@@ -15,7 +15,7 @@
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { moveLeadToStageCore, type StageMoveActor } from "./leadStageMove";
-import { resolveEntityNotifications } from "./notificationResolve";
+import { reopenEntityNotifications, resolveEntityNotifications } from "./notificationResolve";
 import { maybeQueueCustomerNotice } from "./schedCustomerNoticeQueue";
 import { formatSlotLabel, localDateOf, minutesOfDay } from "./schedTime";
 import { scheduleWebhookEvent } from "./webhookDispatch";
@@ -116,6 +116,29 @@ export async function recordAppointmentAudit(
       reason: args.metadata?.proposalExpired === true ? "appointment_expired" : `appointment_${args.appointment.status}`,
       ...(memberId ? { resolvedByMemberId: memberId } : {}),
     });
+  }
+  // Desfazer que DEVOLVE o pedido à fila (desfazer a recusa; o da aprovação): os mesmos avisos "aguarda você" voltam às
+  // não lidas (reabertos, nunca recriados: sem duplicar). Inclui os resolvidos pelo vencimento (o desfazer tira a marca).
+  const backToPending = args.metadata?.undo === true && args.appointment.status === "pending_approval" && typeof args.before?.status === "string" && args.before.status !== "pending_approval";
+  if (backToPending) await reopenPendingApprovalNotifications(ctx, { appointment: args.appointment, reasons: [`appointment_${String(args.before!.status)}`, "appointment_expired"] });
+}
+
+/** Par de `resolvePendingApprovalNotifications` para o desfazer (porta única do sino, alvo conversa). Nunca lança. */
+export async function reopenPendingApprovalNotifications(ctx: MutationCtx, args: { appointment: Doc<"schedAppointments">; reasons: string[] }): Promise<number> {
+  const a = args.appointment;
+  const conversationId = a.conversationId;
+  if (!conversationId) return 0;
+  try {
+    return await reopenEntityNotifications(ctx, {
+      organizationId: a.organizationId,
+      target: { conversationId },
+      types: ["appointment_pending_approval"],
+      where: (n) => n.data?.appointmentId === a._id,
+      reasons: args.reasons,
+    });
+  } catch (e) {
+    console.warn("[schedApprovalNotify] avisos do pedido não reabertos:", e instanceof Error ? e.name : typeof e);
+    return 0;
   }
 }
 

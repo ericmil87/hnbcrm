@@ -20,7 +20,6 @@ import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { isMembershipRevoked } from "./auth";
 import { createNotification } from "./notify";
-import { memberSeesAppointment } from "./schedRead";
 import { canSeeConversationId, loadMemberScope } from "./memberScopeDb";
 import { notificationCopy } from "./notificationCopy";
 import { hasPermission, type Permissions, resolvePermissions, type Role } from "./permissions";
@@ -126,17 +125,17 @@ export async function notifyPendingApproval(
   const label = partyLabel(a, args.tz, args.partySize);
   const copy = notificationCopy({ type: "appointment_pending_approval", label, dailyCap: args.dailyCap });
   const firstName = clientFirstName(a);
-  // Com o nome do cliente SÓ para quem pode ver esse cliente (carteira por responsável): o restrito sem acesso recebe o
-  // texto de sempre, sem nome.
+  // Com o nome do cliente: SÓ chega a quem pode ver esse cliente porque `createNotification` (porta única do sino) descarta
+  // o aviso do restrito pela carteira que não vê o agendamento de `data.appointmentId` (`notificationVisibility`, a mesma
+  // `appointmentVisibility` da agenda). Um filtro aqui seria a mesma regra repetida (revisão do #258: código morto).
   const named = firstName ? notificationCopy({ type: "appointment_pending_approval", label, dailyCap: args.dailyCap, firstName }) : copy;
   let sent = 0;
   for (const m of recipients) {
-    const seesClient = firstName !== undefined && (await memberSeesAppointment(ctx, m, a));
     const id = await createNotification(ctx, {
       organizationId: a.organizationId,
       memberId: m._id,
       type: "appointment_pending_approval",
-      ...(seesClient ? named : copy),
+      ...named,
       ...(a.conversationId ? { conversationId: a.conversationId as Id<"conversations"> } : {}),
       data: { appointmentId: a._id, ...(args.dailyCap !== undefined ? { reason: "ai_daily_cap", dailyCap: args.dailyCap } : {}) },
     });

@@ -20,6 +20,7 @@ import { computeDayAvailability, MAX_BLOCK_MIN, usableIntervals } from "./lib/sc
 import {
   type AgendaReader,
   appointmentVisibility,
+  hideUnseenConversations,
   isSchedulingOn,
   personResourceIdsOf,
   resolveAgendaReader,
@@ -451,7 +452,7 @@ export async function listAppointmentsFor(
   return {
     enabled: true,
     timezone: tz,
-    appointments: [...crossing, ...res.items].map(toAppointmentRow),
+    appointments: await hideUnseenConversations(ctx, reader, [...crossing, ...res.items].map(toAppointmentRow)),
     ...(crossingCapped ? { crossingCapped: true } : {}),
     next: res.more && res.cursorRow ? { startTime: res.cursorRow.startTime, creationTime: res.cursorRow._creationTime } : null,
   };
@@ -648,8 +649,10 @@ export async function appointmentDetailFor(
         }),
     };
   }
+  // "Abrir conversa": sem a conversa visível ao leitor, o detalhe sai SEM `conversationId` (revisão do #258).
+  const [appointment] = await hideUnseenConversations(ctx, reader, [toAppointmentDetail(appt)]);
   return {
-    appointment: toAppointmentDetail(appt),
+    appointment,
     ...(contactPhone !== undefined ? { contactPhone } : {}),
     ...(partyNeedsResolve !== undefined ? { partyNeedsResolve } : {}),
     ...(party !== undefined ? { party } : {}),
@@ -778,7 +781,7 @@ async function relatedAppointments(
     .sort((a, b) => a.startTime - b.startTime)
     .slice(0, input.limit);
   const recent = (await collect("down", input.limit * 3)).sort((a, b) => b.startTime - a.startTime).slice(0, input.limit);
-  return { upcoming: upcoming.map(toAppointmentRow), recent: recent.map(toAppointmentRow) };
+  return { upcoming: await hideUnseenConversations(ctx, reader, upcoming.map(toAppointmentRow)), recent: await hideUnseenConversations(ctx, reader, recent.map(toAppointmentRow)) };
 }
 
 const limitArg = v.optional(v.number());

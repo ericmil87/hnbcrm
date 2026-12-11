@@ -7,12 +7,13 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 ### Agenda: fluxo mais redondo
 
 - **"Não entregue" no histórico do horário.** Quando o WhatsApp recusa o aviso ou o lembrete depois de enviado, o histórico do agendamento passa a saber disso (antes dizia "Cliente avisado" mesmo assim), e o "Desfazer" não trata esse aviso como recebido pelo cliente.
-- **Aviso opcional quando o pedido vence sem resposta.** Nova opção no aviso ao cliente, "Pedido que venceu sem resposta", desligada por padrão: quando o prazo de resposta de um pedido acaba, o cliente recebe "Seu pedido de … não foi confirmado a tempo e a vaga foi liberada. Se ainda quiser, é só pedir um novo horário por aqui." Recusar depois um pedido que já venceu não manda mais "Não foi possível confirmar" atrasado.
+- **Aviso opcional quando o pedido vence sem resposta.** Nova opção no aviso ao cliente, "Pedido que venceu sem resposta", desligada por padrão: quando o prazo de resposta de um pedido acaba, o cliente recebe "Seu pedido de … não foi confirmado a tempo e a vaga foi liberada. Se ainda quiser, é só pedir um novo horário por aqui." Recusar depois um pedido que já venceu não manda mais "Não foi possível confirmar" atrasado, e vencer, recusar, desfazer e vencer de novo não repete a mensagem.
 - **Lembrete na ordem certa.** Se há um aviso de mudança do mesmo horário prestes a sair, o lembrete espera a passada seguinte em vez de chegar antes do aviso.
 - **Lembretes não bagunçam a caixa de entrada.** O lembrete não sobe mais a conversa para o topo nem troca a prévia; aviso de mudança e "Presença confirmada" continuam como antes.
 - **Grupo no detalhe do horário.** O detalhe sabe quantas pessoas tem o grupo e quem continua em qual horário.
-- **Aviso de pedido para aprovar mais útil.** "A IA reservou um horário para Ana e aguarda você" (com o nome só para quem pode ver esse cliente), e o aviso sai das não lidas quando o pedido é aprovado, recusado, cancelado ou vence.
-- **Pendências em ordem.** A fila de pedidos vem pelo horário (os vencidos no fim) e o grupo aparece com a pessoa principal primeiro.
+- **Aviso de pedido para aprovar mais útil.** "A IA reservou um horário para Ana e aguarda você" (com o nome só para quem pode ver esse cliente), e o aviso sai das não lidas quando o pedido é aprovado, recusado, cancelado ou vence; desfazer a recusa traz o mesmo aviso de volta (sem duplicar).
+- **Pendências em ordem.** A fila de pedidos vem pelo horário (os vencidos no fim) e o grupo aparece com a pessoa principal primeiro; com muitos pedidos, os mais próximos nunca ficam de fora da lista.
+- **"Abrir conversa" só para quem pode abrir.** Quem vê o horário mas não a conversa do cliente (outra carteira, ou sem acesso à Caixa de Entrada) não recebe mais o link para a conversa no detalhe, na grade, em "Agenda de hoje" e nas pendências.
 - **Interruptor de emergência (uso interno).** Um único ajuste do servidor suspende todas as mensagens automáticas da agenda ao cliente, sem mexer nos horários.
 
 ### Suporte dentro do app

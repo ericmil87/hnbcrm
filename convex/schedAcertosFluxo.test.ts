@@ -19,6 +19,9 @@ import { bookPartyCore } from "./lib/schedBookingOps";
 import { buildCustomerNoticeText, classifyStaffAct, resolveCustomerNotices } from "./lib/schedCustomerNotice";
 import * as notices from "./schedulingCustomerNotices";
 import * as scheduling from "./scheduling";
+import { listPendingFor } from "./scheduling";
+import { agendaReaderOfMember } from "./lib/schedAgendaReads";
+import { memberSeesAppointment } from "./lib/schedRead";
 
 const modules = import.meta.glob("./**/!(*.*.*)*.*s");
 
@@ -202,6 +205,40 @@ describe("2. pedido que vence pelo prazo", () => {
     expect(await noticeMessages(s)).toHaveLength(0);
   });
 
+  test("vence avisado → recusa → desfaz → vence de novo / recusa de novo: o cliente recebe UMA mensagem (revisão do #258)", async () => {
+    const s = await setup({ notices: { expired: true } });
+    const id = await aiPending(s);
+    vi.setSystemTime(NOW + 2 * HOUR);
+    await expire(s, id, NOW + 2 * HOUR, HOUR);
+    await drain();
+    expect(await noticeMessages(s)).toHaveLength(1);
+    vi.setSystemTime(NOW + 3 * HOUR);
+    await admin(s).mutation(api.schedulingMutations.cancelAppointment, { organizationId: s.orgId, appointmentId: id });
+    await admin(s).mutation(api.schedulingMutations.undoAppointmentStatus, { organizationId: s.orgId, appointmentId: id });
+    await drain();
+    // Vence de novo (o desfazer reinicia o prazo): "não foi confirmado a tempo" já foi dito.
+    vi.setSystemTime(NOW + 5 * HOUR);
+    expect(await expire(s, id, NOW + 5 * HOUR, HOUR)).toMatchObject({ expired: true });
+    await drain();
+    expect(await noticeMessages(s)).toHaveLength(1);
+    expect((await rowsOf(s)).filter((r) => r.event === "expired").map((r) => [r.status, r.reason])).toEqual([["sent", undefined], ["skipped", "reverted_to_known_time"]]);
+  });
+
+  test("vence → recusa → desfaz → recusa (sem vencer de novo): sem 'Não foi possível confirmar' repetido", async () => {
+    const s = await setup({ notices: { expired: true } });
+    const id = await aiPending(s);
+    vi.setSystemTime(NOW + 2 * HOUR);
+    await expire(s, id, NOW + 2 * HOUR, HOUR);
+    await drain();
+    vi.setSystemTime(NOW + 3 * HOUR);
+    await admin(s).mutation(api.schedulingMutations.cancelAppointment, { organizationId: s.orgId, appointmentId: id });
+    await admin(s).mutation(api.schedulingMutations.undoAppointmentStatus, { organizationId: s.orgId, appointmentId: id });
+    await drain();
+    await admin(s).mutation(api.schedulingMutations.cancelAppointment, { organizationId: s.orgId, appointmentId: id });
+    await drain();
+    expect((await noticeMessages(s)).map((m) => m.content)).toEqual([expect.stringMatching(/não foi confirmado a tempo e a vaga foi liberada/)]);
+  });
+
   test("vencido porque o HORÁRIO passou não avisa (só o prazo)", async () => {
     const s = await setup({ notices: { expired: true } });
     const id = await staffPending(s, at(10, 0, 12)); // sexta 10:00 (o pedido nasce às 09:00)
@@ -341,6 +378,45 @@ describe("7. aviso do pedido de aprovação", () => {
     expect(rows.length).toBeGreaterThan(0);
     expect(rows.every((n) => n.readAt !== undefined && n.data?.resolvedReason === "appointment_cancelled")).toBe(true);
   });
+
+  test("desfazer a recusa devolve o pedido à fila e REABRE os mesmos avisos (sem duplicar); recusar de novo resolve outra vez", async () => {
+    const s = await setup({ notices: false });
+    const id = await aiPending(s);
+    const before = (await pendingNotifications(s)).filter((n) => n.data?.appointmentId === id);
+    expect(before.length).toBeGreaterThan(0);
+    await admin(s).mutation(api.schedulingMutations.cancelAppointment, { organizationId: s.orgId, appointmentId: id });
+    vi.setSystemTime(NOW + 60_000);
+    await admin(s).mutation(api.schedulingMutations.undoAppointmentStatus, { organizationId: s.orgId, appointmentId: id });
+    expect((await t.run((ctx) => ctx.db.get(id)))?.status).toBe("pending_approval");
+    const reopened = (await pendingNotifications(s)).filter((n) => n.data?.appointmentId === id);
+    expect(reopened.map((n) => n._id).sort()).toEqual(before.map((n) => n._id).sort());
+    for (const n of reopened) {
+      expect(n.readAt).toBeUndefined();
+      expect(n.data?.resolvedReason).toBeUndefined();
+    }
+    await admin(s).mutation(api.schedulingMutations.cancelAppointment, { organizationId: s.orgId, appointmentId: id });
+    const again = (await pendingNotifications(s)).filter((n) => n.data?.appointmentId === id);
+    expect(again).toHaveLength(before.length);
+    expect(again.every((n) => n.readAt !== undefined)).toBe(true);
+  });
+
+  test("o nome do cliente nunca chega a quem não vê o cliente (corte da porta do sino, por destinatário)", async () => {
+    const s = await setup({ notices: false, memberScope: true });
+    const caio = await newClient(s, "Caio");
+    await t.run((ctx) => ctx.db.patch(caio.leadId, { assignedTo: s.agent.memberId }));
+    await aiPending(s); // Ana: fora da carteira do agente
+    await aiPendingFor(s, caio, at(16)); // Caio: na carteira do agente
+    const rows = await pendingNotifications(s);
+    const agentRows = rows.filter((n) => n.memberId === s.agent.memberId);
+    expect(agentRows.map((n) => n.title)).toEqual(["A IA reservou um horário para Caio e aguarda você"]);
+    // Todo aviso com nome que existe é de um agendamento que o destinatário vê.
+    const agent = (await t.run((ctx) => ctx.db.get(s.agent.memberId)))!;
+    for (const n of agentRows) {
+      const appt = (await t.run((ctx) => ctx.db.get(n.data!.appointmentId as Id<"schedAppointments">)))!;
+      expect(await t.run((ctx) => memberSeesAppointment(ctx, agent, appt))).toBe(true);
+    }
+    expect(JSON.stringify(agentRows)).not.toContain("Ana");
+  });
 });
 
 describe("8. ordem da fila e do grupo", () => {
@@ -365,5 +441,24 @@ describe("8. ordem da fila e do grupo", () => {
     assertMatchesReturns(q, scheduling.listPending);
     // Monday 15: 11:00 (grupo: titular, A1, A2), 16:00; terça 16: 09:00; vencido no fim.
     expect(q.approvals.map((a) => a._id)).toEqual([...groupIds, late, early, expired]);
+  });
+
+  test("teto da seção corta pelo FIM: 09:00, 12:00, 16:00 com `perSection: 2` devolve [09:00, 12:00] (o mais urgente não some)", async () => {
+    const s = await setup({ notices: false });
+    const p16 = await staffPending(s, at(16));
+    const p9 = await staffPending(s, at(9));
+    const p12 = await staffPending(s, at(12));
+    void p16;
+    const member = (await t.run((ctx) => ctx.db.get(s.admin.memberId)))!;
+    const r = await t.run(async (ctx) => listPendingFor(ctx as never, agendaReaderOfMember(member), { organizationId: s.orgId, now: NOW, limits: { perSection: 2, readCap: 3 } }));
+    expect(r.approvals.map((a) => a._id)).toEqual([p9, p12]);
+    expect(r.capped.approvals).toBe(true);
+    // Futuros cabem e há vencido (início já passado): ele entra no fim com a sobra.
+    const past = await staffPending(s, at(8));
+    vi.setSystemTime(at(10, 30));
+    const r2 = await t.run(async (ctx) => listPendingFor(ctx as never, agendaReaderOfMember(member), { organizationId: s.orgId, now: at(10, 30), limits: { perSection: 3, readCap: 4 } }));
+    expect(r2.approvals.map((a) => a._id)).toEqual([p12, p16, p9]);
+    expect(r2.capped.approvals).toBe(true); // o das 08:00 ficou de fora
+    void past;
   });
 });

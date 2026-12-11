@@ -168,13 +168,48 @@ export async function chainRows(ctx: MutationCtx, organizationId: Id<"organizati
     .take(CHAIN_ROWS_SCAN);
 }
 
+const EXPIRED_ROWS_SCAN = 20;
+
+/** Quando a linha fechou (enviada/pulada); a pendente nunca entra aqui. */
+export const closedAt = (r: Doc<"schedCustomerNotices">): number => r.decidedAt ?? r.lastActAt ?? r.createdAt;
+
+export type ExpiredTold = { at: number; told: NoticeState };
+
+/**
+ * O que o aviso de pedido VENCIDO mais recente deste agendamento deixou o cliente sabendo (linha avulsa, sem `chainKey`:
+ * a cadeia não a lê). Enviada = o que disse; fechada por "não avisar" na recusa = o que ele soube por outro meio (`told`
+ * gravado nos dois casos). Sem isso, vencer → recusar → desfazer → vencer de novo (ou recusar de novo) repetia a mensagem.
+ */
+export async function lastToldExpired(
+  ctx: MutationCtx,
+  organizationId: Id<"organizations">,
+  appointmentId: AppointmentId,
+  excludeId?: Id<"schedCustomerNotices">
+): Promise<ExpiredTold | null> {
+  const rows = await ctx.db
+    .query("schedCustomerNotices")
+    .withIndex("by_appointment", (q) => q.eq("appointmentId", appointmentId))
+    .order("desc")
+    .take(EXPIRED_ROWS_SCAN);
+  let best: ExpiredTold | null = null;
+  for (const r of rows) {
+    if (r._id === excludeId || r.organizationId !== organizationId || r.event !== "expired" || r.chainKey !== undefined || r.status === "pending") continue;
+    if (!r.toldStatus || r.toldStartTime === undefined) continue;
+    const at = closedAt(r);
+    if (!best || at > best.at) best = { at, told: { status: r.toldStatus, startTime: r.toldStartTime } };
+  }
+  return best;
+}
+
 /**
  * O que o cliente conhece quando uma linha NOVA nasce: o que a última linha fechada da cadeia deixou (o que foi dito, ou
  * o que ela já herdava, se nada saiu), salvo se o cliente mudou o horário por conta própria depois (`knownResetAt`) ou a
  * última foi uma proposta; senão, o estado anterior a este ato.
  */
-function knownForNewRow(rows: Doc<"schedCustomerNotices">[], fallback: NoticeState): NoticeState {
+function knownForNewRow(rows: Doc<"schedCustomerNotices">[], fallback: NoticeState, expired: ExpiredTold | null = null): NoticeState {
   const last = rows.find((r) => r.status !== "pending");
+  // O aviso do pedido vencido (linha avulsa, fora da cadeia) é mais novo que a última linha da cadeia: vale o que ele disse.
+  if (expired && (!last || expired.at > closedAt(last))) return expired.told;
   if (!last || last.knownResetAt !== undefined || last.chainKey === undefined) return fallback;
   // O que a última linha (da cadeia OU da proposta) disse ou deixou o cliente saber por outro meio.
   if (last.toldStatus && last.toldStartTime !== undefined) return { status: last.toldStatus, startTime: last.toldStartTime };
@@ -274,9 +309,13 @@ export async function enqueueAgendaCustomerMessage(
       return pendingProposal._id;
     }
     const lastOfProposal = rows.find((r) => r.status !== "pending" && r.proposal === true && r.appointmentId === a._id);
-    // O que a última linha desta proposta deixou o cliente saber (dito, ou herdado e não mudado).
+    const expiredTold = await lastToldExpired(ctx, a.organizationId, a._id);
+    // O que a última linha desta proposta deixou o cliente saber (dito, ou herdado e não mudado); o aviso do vencimento,
+    // se mais novo (vencer avisado → recusar → desfazer → recusar não repete "o horário de T0 continua marcado").
     const toldBefore =
-      !lastOfProposal || lastOfProposal.knownResetAt !== undefined
+      expiredTold && (!lastOfProposal || expiredTold.at > closedAt(lastOfProposal))
+        ? { knownStatus: expiredTold.told.status, knownStartTime: expiredTold.told.startTime }
+        : !lastOfProposal || lastOfProposal.knownResetAt !== undefined
         ? {}
         : lastOfProposal.toldStatus && lastOfProposal.toldStartTime !== undefined
           ? { knownStatus: lastOfProposal.toldStatus, knownStartTime: lastOfProposal.toldStartTime }
@@ -315,7 +354,7 @@ export async function enqueueAgendaCustomerMessage(
     return pending._id;
   }
 
-  const known = knownForNewRow(rows, knownBeforeAct(c, a.startTime));
+  const known = knownForNewRow(rows, knownBeforeAct(c, a.startTime), await lastToldExpired(ctx, a.organizationId, a._id));
   const lastClosed = rows.find((r) => r.status !== "pending" && !r.proposal && r.chainKey !== undefined);
   const noticeId = await ctx.db.insert("schedCustomerNotices", {
     organizationId: a.organizationId,
@@ -392,6 +431,22 @@ async function noteCustomerDrivenChange(ctx: MutationCtx, a: AppointmentLike, no
   if (last && last.knownResetAt === undefined) await ctx.db.patch(last._id, { knownResetAt: now });
 }
 
+/**
+ * Desfazer a recusa de um pedido vencido: o "não avisar" que a recusa pôs no aviso do vencimento ainda na janela sai da
+ * história (volta a `notify`). A entrega confere de novo (o desfazer limpa a marca: sem vencer outra vez = `superseded`).
+ */
+async function restoreExpiredNoticeChoice(ctx: MutationCtx, a: AppointmentLike): Promise<void> {
+  const rows = await ctx.db
+    .query("schedCustomerNotices")
+    .withIndex("by_appointment", (q) => q.eq("appointmentId", a._id))
+    .order("desc")
+    .take(EXPIRED_ROWS_SCAN);
+  for (const r of rows) {
+    if (r.organizationId !== a.organizationId || r.status !== "pending" || r.event !== "expired" || r.chainKey !== undefined) continue;
+    if (r.choice !== undefined && r.choice !== "notify") await ctx.db.patch(r._id, { choice: "notify" });
+  }
+}
+
 /** Linhas já ajustadas por um desfazer NESTA transação (o desfazer da remarcação audita dois agendamentos). */
 const undoneInTransaction = new WeakMap<object, Set<string>>();
 
@@ -409,6 +464,7 @@ async function applyUndoToChain(ctx: MutationCtx, a: AppointmentLike, metadata: 
     .withIndex("by_organization", (q) => q.eq("organizationId", a.organizationId))
     .first();
   if (!resolveCustomerNotices(settingsDoc?.customerNotices).enabled) return;
+  await restoreExpiredNoticeChoice(ctx, a);
   const chainKey = (await chainRootOf(ctx, a)) as string;
   const done = undoneInTransaction.get(ctx.db) ?? new Set<string>();
   undoneInTransaction.set(ctx.db, done);

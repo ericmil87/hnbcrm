@@ -9,7 +9,7 @@ import type { Doc, Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
 import { computeDayAvailability, MAX_BLOCK_MIN, usableIntervals } from "./schedAvailability";
 import { hasPermission, resolvePermissions, type Permissions, type Role } from "./permissions";
-import { type AgendaReader, appointmentVisibility, memberResourcesOf, personResourceIdsOf, readInternalEventsOfMembers } from "./schedRead";
+import { type AgendaReader, appointmentVisibility, hideUnseenConversations, memberResourcesOf, personResourceIdsOf, readInternalEventsOfMembers } from "./schedRead";
 import { canSeeConversationId } from "./memberScopeDb";
 import { SUGGESTION_TTL_MS } from "./schedInterpretPure";
 import { ACTIVE_STATUSES } from "./schedStatus";
@@ -172,10 +172,14 @@ export async function readAgendaDay(ctx: QueryCtx, organizationId: Id<"organizat
     // Carteira: com escopo restrito a visibilidade inclui a carteira (lê lead/conversa/contato, com memória).
     const sees = appointmentVisibility(ctx, reader, own);
     const seen = await Promise.all(page.map(sees));
-    const appointments = page
-      .filter((_, i) => seen[i])
-      .sort((a, b) => a.startTime - b.startTime || compareParty(a, b))
-      .map(toAppointmentRow);
+    const appointments = await hideUnseenConversations(
+      ctx,
+      reader,
+      page
+        .filter((_, i) => seen[i])
+        .sort((a, b) => a.startTime - b.startTime || compareParty(a, b))
+        .map(toAppointmentRow)
+    );
     const busy = reader.seesAll
       ? []
       : page
@@ -236,15 +240,40 @@ export async function readAgendaPending(
     // `view_all`+ aceita tudo: lê só `limit + 1`; `view_own` lê até VISIBLE_READ_CAP.
     const readCap = reader.seesAll ? PENDING_CAP + 1 : VISIBLE_READ_CAP;
 
-    const approvals = await scanVisible(
+    // Pedidos (acertos, revisão do #258): a fila mostra o MAIS URGENTE primeiro, então o teto tem de cortar pelo fim. Duas
+    // leituras no mesmo índice: os de início futuro em ordem crescente a partir de `now`; com sobra, os de início já passado
+    // (vencidos), do mais recente para trás. Ler `desc` e só depois ordenar devolvia os mais DISTANTES e escondia o próximo.
+    const upcoming = await scanVisible(
       ctx.db
         .query("schedAppointments")
-        .withIndex("by_organization_and_status_and_start", (q) => q.eq("organizationId", organizationId).eq("status", "pending_approval"))
-        .order("desc"),
+        .withIndex("by_organization_and_status_and_start", (q) => q.eq("organizationId", organizationId).eq("status", "pending_approval").gte("startTime", now))
+        .order("asc"),
       visible,
       PENDING_CAP,
       readCap
     );
+    const pastRoom = PENDING_CAP - upcoming.items.length;
+    const past =
+      pastRoom > 0
+        ? await scanVisible(
+            ctx.db
+              .query("schedAppointments")
+              .withIndex("by_organization_and_status_and_start", (q) => q.eq("organizationId", organizationId).eq("status", "pending_approval").lt("startTime", now))
+              .order("desc"),
+            visible,
+            pastRoom,
+            reader.seesAll ? pastRoom + 1 : VISIBLE_READ_CAP
+          )
+        : null;
+    // Fila cheia de futuros: os de início passado (no fim da ordem) ficaram de fora; um `first()` diz se existe algum (para o
+    // restrito pela carteira é aproximado: o primeiro pode não ser visível, e "há mais" apenas mostra o aviso de teto).
+    const pastLeftOut =
+      past === null &&
+      (await ctx.db
+        .query("schedAppointments")
+        .withIndex("by_organization_and_status_and_start", (q) => q.eq("organizationId", organizationId).eq("status", "pending_approval").lt("startTime", now))
+        .first()) !== null;
+    const approvals = { items: [...upcoming.items, ...(past?.items ?? [])], more: upcoming.more || (past?.more ?? false) || pastLeftOut };
 
     const conflictScan = await scanVisible(
       ctx.db
@@ -264,7 +293,7 @@ export async function readAgendaPending(
       const appt = await ctx.db.get(c.appointmentId);
       const { organizationId: _o, status: _s, resolvedAt: _ra, resolvedBy: _rb, ...rest } = c;
       void [_o, _s, _ra, _rb];
-      conflicts.push({ ...rest, appointment: appt ? toAppointmentRow(appt) : null });
+      conflicts.push({ ...rest, appointment: appt ? (await hideUnseenConversations(ctx, reader, [toAppointmentRow(appt)]))[0] : null });
     }
 
     const open: Doc<"schedAppointments">[] = [];
@@ -325,9 +354,9 @@ export async function readAgendaPending(
 
     return {
       enabled: true,
-      approvals: [...approvals.items].sort(compareApprovalQueue(now)).map(toAppointmentRow),
+      approvals: await hideUnseenConversations(ctx, reader, [...approvals.items].sort(compareApprovalQueue(now)).map(toAppointmentRow)),
       conflicts,
-      noOutcome: open.slice(0, PENDING_CAP).map(toAppointmentRow),
+      noOutcome: await hideUnseenConversations(ctx, reader, open.slice(0, PENDING_CAP).map(toAppointmentRow)),
       suggestions,
       capped: { approvals: approvals.more, conflicts: conflictScan.more, noOutcome: noOutcomeCapped, suggestions: suggestionsCapped },
     };
@@ -407,6 +436,6 @@ export async function readTodayAppointments(
       found.push(...before.items);
     }
   }
-  const appointments = found.sort((a, b) => a.startTime - b.startTime || compareParty(a, b)).map(toAppointmentRow);
+  const appointments = await hideUnseenConversations(ctx, reader, found.sort((a, b) => a.startTime - b.startTime || compareParty(a, b)).map(toAppointmentRow));
   return { enabled: true, localDate, appointments, capped };
 }

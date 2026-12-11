@@ -48,7 +48,7 @@ import {
   reconcileCustomerNotice,
   resolveCustomerNotices,
 } from "./schedCustomerNotice";
-import { chainRootOf, chainRows, noticesCreatedInThisTransaction, recordCustomerNoticeAudit, skipNoticeRow } from "./schedCustomerNoticeQueue";
+import { chainRootOf, chainRows, closedAt, lastToldExpired, noticesCreatedInThisTransaction, recordCustomerNoticeAudit, skipNoticeRow } from "./schedCustomerNoticeQueue";
 import { readAppointmentsStartingBetween } from "./schedRead";
 import { assertValidTimezone } from "./schedTime";
 import { scheduleWebhookEvent } from "./webhookDispatch";
@@ -352,24 +352,34 @@ async function planByAct(ctx: MutationCtx, row: Doc<"schedCustomerNotices">): Pr
           ? "pending"
           : "gone"
       : undefined;
+  let told: NoticeState | undefined;
   if (row.event === "expired") {
-    // O que a mensagem do vencimento diria o cliente JÁ SABE (a linha fechada mais recente da cadeia deste pedido, ou da
-    // proposta, deixou esse estado: ex. recusa avisada, desfeita, e o pedido venceu depois)? Então nada sai.
-    const says: NoticeState =
-      row.proposal && previousState === "scheduled" && previous ? { status: "booked", startTime: previous.startTime } : { status: "cancelled", startTime: appointment.startTime };
+    // O que a mensagem do vencimento diria o cliente JÁ SABE? Vale o mais novo entre a última linha fechada da cadeia deste
+    // pedido (ou da proposta) e o último aviso de vencimento deste agendamento (linha avulsa: vencer, recusar, desfazer e
+    // vencer de novo). Então nada sai.
+    const says = expiredNoticeSays(row, appointment, previous);
+    told = says;
     const rows = await chainRows(ctx, row.organizationId, (await chainRootOf(ctx, appointment)) as string);
     const last = rows.find(
       (r) => r._id !== row._id && r.status !== "pending" && r.knownResetAt === undefined && (row.proposal ? r.proposal === true && r.appointmentId === row.appointmentId : !r.proposal)
     );
     // O que essa linha deixou o cliente sabendo: o que ela disse (`told`) ou, se fechou sem dizer, o que ele já conhecia.
-    const knows: NoticeState | null = last?.toldStatus && last.toldStartTime !== undefined
+    const fromChain: NoticeState | null = last?.toldStatus && last.toldStartTime !== undefined
       ? { status: last.toldStatus, startTime: last.toldStartTime }
       : last?.knownStatus && last.knownStartTime !== undefined
         ? { status: last.knownStatus, startTime: last.knownStartTime }
         : null;
+    const fromExpired = await lastToldExpired(ctx, row.organizationId, row.appointmentId, row._id);
+    const knows = fromExpired && (!last || !fromChain || fromExpired.at > closedAt(last)) ? fromExpired.told : fromChain;
     if (knows && ((says.status === "cancelled" && knows.status === "cancelled") || (says.status === knows.status && says.startTime === knows.startTime))) {
       return { ok: false, reason: "reverted_to_known_time" };
     }
+    // Pedido comum que o cliente NÃO conhece como pedido (a última notícia dele é outro estado: remarcação avisada e
+    // desfeita, com a prévia do desfazer alertando a equipe): "seu pedido para <hora> não foi confirmado" citaria um
+    // pedido que ele não sabe que existe. Nada sai.
+    if (!row.proposal && knows && knows.status !== "pending") return { ok: false, reason: "superseded" };
+    // A recusa do vencido pediu "não avisar" e segue valendo: o cliente soube por outro meio (o `told` fica gravado).
+    if (row.choice && row.choice !== "notify") return { ok: false, reason: row.choice, event: "expired", told: says };
   }
   return {
     ok: true,
@@ -381,7 +391,18 @@ async function planByAct(ctx: MutationCtx, row: Doc<"schedCustomerNotices">): Pr
     fromPending: row.fromPending === true,
     ...(previousState ? { previousState } : {}),
     partyActAt: row.createdAt,
+    // Só o aviso do vencimento grava o que disse (a cadeia e `lastToldExpired` leem daqui); as linhas antigas, como antes.
+    ...(told ? { told } : {}),
   };
+}
+
+/**
+ * O que o aviso do pedido vencido diz ao cliente: proposta de remarcação com o original ainda marcado = "o horário de T0
+ * continua marcado"; senão = o pedido não vale (cancelado, citando o horário pedido).
+ */
+function expiredNoticeSays(row: Doc<"schedCustomerNotices">, appointment: AppointmentDoc, previous: AppointmentDoc | null): NoticeState {
+  const originalActive = previous && (previous.status === "scheduled" || previous.status === "confirmed");
+  return row.proposal && originalActive ? { status: "booked", startTime: previous.startTime } : { status: "cancelled", startTime: appointment.startTime };
 }
 
 /**
@@ -453,6 +474,10 @@ async function planByReconciliation(ctx: MutationCtx, row: Doc<"schedCustomerNot
   const live = await liveOfChain(ctx, row);
   const current = live ? noticeStatusOf(live.status) : null;
   if (!live || !current || !row.knownStatus || row.knownStartTime === undefined) return { ok: false, reason: "superseded" };
+  // Pedido VENCIDO e depois recusado pela equipe: a recusa não avisa (quem fala é o aviso do vencimento, se ligado). Sem
+  // isso, uma linha da cadeia que sobrou na janela (remarcar e desfazer antes de vencer) reconciliava e mandava "Não foi
+  // possível confirmar" junto com o aviso do vencimento.
+  if (live.status === "cancelled" && live.needsAttention?.code === EXPIRED_CODE) return { ok: false, reason: "superseded", appointmentId: live._id };
   const known: NoticeState = { status: row.knownStatus, startTime: row.knownStartTime };
   const r = reconcileCustomerNotice(known, { status: current, startTime: live.startTime });
   const told: NoticeState = { status: current, startTime: live.startTime };
@@ -671,7 +696,10 @@ export async function suppressCustomerNoticesOfAct(
   for (const id of noticesCreatedInThisTransaction(ctx)) {
     const row = await ctx.db.get(id);
     if (!row || row.status !== "pending") continue;
-    if (row.version !== undefined) await ctx.db.patch(row._id, { choice: args.reason });
+    // Aviso do vencimento "adotado" pela recusa "não avisar": como a cadeia, a escolha é decidida NA ENTREGA (o desfazer da
+    // recusa na mesma janela a devolve a `notify`, `restoreExpiredNoticeChoice`); fechar já gravaria um "soube por outro
+    // meio" que o desfazer tira da história.
+    if (row.version !== undefined || row.event === "expired") await ctx.db.patch(row._id, { choice: args.reason });
     else await markSkipped(ctx, row, args.reason, args.now);
     n++;
   }
