@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { ConvexError } from "convex/values";
 import { VipModal, type VipTarget } from "./VipModal";
+import { ProviderCancelModal } from "./ProviderCancelModal";
 import { AdminOnlineView } from "./AdminOnlinePage";
 import { AdminOrganizationsView, orgRowVipTarget, type AdminOrgRow } from "./AdminOrganizationsPage";
 import { AdminOrganizationDetailView, orgVipTarget, type AdminOrgDetail } from "./AdminOrganizationDetailPage";
@@ -24,20 +25,24 @@ const live: LiveSubscriptionInfo = {
   paymentMethod: "card",
   currentPeriodEnd: Date.UTC(2027, 0, 10),
   cancelAt: null,
-  hasPendingPayment: false,
+  hasPendingPayment: true,
+  items: [
+    { kind: "subscription", providerId: "sub_111aaa", plan: "escala", billingCycle: "monthly", valueCents: 19900, since: Date.UTC(2026, 5, 1) },
+    { kind: "open_checkout", providerId: "chk_222bbb", plan: "empresa", billingCycle: "yearly", valueCents: 99000, since: null },
+  ],
 };
 
 const setTarget = (over: Partial<VipTarget> = {}): VipTarget => ({
   organizationId: "o1" as VipTarget["organizationId"],
   name: "Acme",
   action: "set",
-  quiet: false,
+  vip: false,
   liveSubscription: false,
   live: null,
   ...over,
 });
 
-const raceError = () => new ConvexError({ code: "live_subscription", message: "server", live: { ...live }, manualStep: "x" });
+const raceError = () => new ConvexError({ code: "live_subscription", message: "server", live: JSON.parse(JSON.stringify(live)), manualSteps: ["a", "b"] });
 
 describe("VipModal: Tornar VIP", () => {
   it("requires a reason, then calls setVip without the acknowledgement", async () => {
@@ -60,8 +65,16 @@ describe("VipModal: Tornar VIP", () => {
     render(<VipModal target={setTarget({ liveSubscription: true, live })} onClose={noop} onSet={onSet} onUnset={vi.fn()} />);
     const user = userEvent.setup();
     const dialog = screen.getByRole("dialog");
-    expect(within(dialog).getByRole("alert")).toHaveTextContent(/continua cobrando o cliente até você cancelá-la no Asaas, à mão/);
-    expect(within(dialog).getByText(/199,00/)).toBeInTheDocument();
+    expect(within(dialog).getByRole("alert")).toHaveTextContent(/continua cobrando o cliente até você cancelar cada item, à mão/);
+    // every item is listed: kind, plan/cycle/value and the provider id in a monospace line
+    const items = within(dialog).getAllByRole("listitem");
+    expect(items).toHaveLength(2);
+    expect(within(items[0]).getByText("Assinatura recorrente")).toBeInTheDocument();
+    expect(within(items[0]).getByText(/Escala · Mensal · R\$\s?199,00/)).toBeInTheDocument();
+    expect(within(items[0]).getByText("sub_111aaa").tagName).toBe("CODE");
+    expect(within(items[0]).getByRole("button", { name: /Copiar id/ })).toBeInTheDocument();
+    expect(within(items[1]).getByText("Checkout de cartão em aberto")).toBeInTheDocument();
+    expect(within(items[1]).getByText("chk_222bbb")).toBeInTheDocument();
     await user.type(within(dialog).getByLabelText(/Motivo/), "Cortesia");
     const confirm = within(dialog).getByRole("button", { name: "Tornar VIP" });
     expect(confirm).toBeDisabled();
@@ -79,7 +92,8 @@ describe("VipModal: Tornar VIP", () => {
     const dialog = screen.getByRole("dialog");
     await user.type(within(dialog).getByLabelText(/Motivo/), "Cortesia");
     await user.click(within(dialog).getByRole("button", { name: "Tornar VIP" }));
-    expect(await within(dialog).findByRole("alert")).toHaveTextContent(/cancelá-la no Asaas/);
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent(/cancelar cada item, à mão/);
+    expect(within(dialog).getByText("chk_222bbb")).toBeInTheDocument(); // items come from the error `live`
     expect(onClose).not.toHaveBeenCalled();
     expect(onSet).toHaveBeenLastCalledWith(expect.anything(), { reason: "Cortesia", acknowledgeLiveSubscription: false });
     const confirm = within(dialog).getByRole("button", { name: "Tornar VIP" });
@@ -123,7 +137,7 @@ describe("VipModal: Tornar VIP", () => {
 describe("VipModal: Retirar VIP", () => {
   it("asks plan, trial days (3/7/14/30) and a reason", async () => {
     const onUnset = vi.fn().mockResolvedValue(undefined);
-    render(<VipModal target={setTarget({ action: "unset", quiet: true })} onClose={noop} onSet={vi.fn()} onUnset={onUnset} />);
+    render(<VipModal target={setTarget({ action: "unset", vip: true })} onClose={noop} onSet={vi.fn()} onUnset={onUnset} />);
     const user = userEvent.setup();
     const dialog = screen.getByRole("dialog", { name: "Retirar VIP" });
     const days = within(dialog).getByLabelText("Duração do teste");
@@ -135,19 +149,20 @@ describe("VipModal: Retirar VIP", () => {
     await waitFor(() => expect(onUnset).toHaveBeenCalledWith(expect.anything(), { reason: "Virou cliente", plan: "escala", trialDays: 30 }));
   });
 
-  it("maps bad_days / not_vip to PT-BR", async () => {
-    const onUnset = vi.fn().mockRejectedValue(new ConvexError({ code: "not_vip", message: "english" }));
-    render(<VipModal target={setTarget({ action: "unset", quiet: true })} onClose={noop} onSet={vi.fn()} onUnset={onUnset} />);
+  it("maps not_legacy to PT-BR", async () => {
+    const onUnset = vi.fn().mockRejectedValue(new ConvexError({ code: "not_legacy", message: "english" }));
+    render(<VipModal target={setTarget({ action: "unset", vip: true })} onClose={noop} onSet={vi.fn()} onUnset={onUnset} />);
     const user = userEvent.setup();
     const dialog = screen.getByRole("dialog");
     await user.type(within(dialog).getByLabelText(/Motivo/), "Virou cliente");
     await user.click(within(dialog).getByRole("button", { name: "Retirar VIP" }));
-    expect(await within(dialog).findByText(/não está mais no VIP/)).toBeInTheDocument();
+    expect(await within(dialog).findByText(/não está mais sem plano/)).toBeInTheDocument();
   });
 
   it("a plain legacy account is 'started' as a trial, not 'retired' from a VIP it never was", () => {
-    render(<VipModal target={setTarget({ action: "unset", quiet: false })} onClose={noop} onSet={vi.fn()} onUnset={vi.fn()} />);
+    render(<VipModal target={setTarget({ action: "unset", vip: false })} onClose={noop} onSet={vi.fn()} onUnset={vi.fn()} />);
     expect(screen.getByRole("dialog", { name: "Iniciar teste" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Iniciar teste" })).toBeInTheDocument();
   });
 });
 
@@ -162,6 +177,8 @@ const orgRow = (over: Partial<AdminOrgRow> = {}): AdminOrgRow => ({
   activatedAt: null,
   quiet: false,
   vip: false,
+  legacyPlain: false,
+  pendingProviderCancel: false,
   canSetVip: true,
   canUnsetVip: false,
   liveSubscription: false,
@@ -174,7 +191,7 @@ const orgRow = (over: Partial<AdminOrgRow> = {}): AdminOrgRow => ({
 const orgBase = { pageStatus: "Exhausted" as const, onLoadMore: noop, controls: { show: "todos", sort: "newest", search: "" } as const, onControlsChange: noop, now: NOW };
 
 describe("Empresas: VIP row action and badges", () => {
-  it("each row offers the action the server allows and opens the dialog with a snapshot", async () => {
+  it("each row offers the actions the server allows: plain legacy gets both, marked VIP only 'Retirar VIP'", async () => {
     const onVip = vi.fn();
     inRouter(
       <AdminOrganizationsView
@@ -184,7 +201,7 @@ describe("Empresas: VIP row action and badges", () => {
         rows={[
           orgRow(),
           orgRow({ _id: "o2" as AdminOrgRow["_id"], name: "Vip Ltda", status: "legacy", plan: null, quiet: true, vip: true, canSetVip: false, canUnsetVip: true }),
-          orgRow({ _id: "o3" as AdminOrgRow["_id"], name: "Velha SA", status: "legacy", plan: null, quiet: false, vip: true, canSetVip: false, canUnsetVip: true }),
+          orgRow({ _id: "o3" as AdminOrgRow["_id"], name: "Velha SA", status: "legacy", plan: null, vip: false, legacyPlain: true, canSetVip: true, canUnsetVip: true }),
         ]}
       />,
     );
@@ -195,8 +212,24 @@ describe("Empresas: VIP row action and badges", () => {
     await user.click(screen.getByRole("button", { name: /Tornar VIP: Acme/ }));
     expect(onVip).toHaveBeenLastCalledWith(expect.objectContaining({ organizationId: "o1", action: "set" }));
     await user.click(screen.getByRole("button", { name: /Retirar VIP: Vip Ltda/ }));
-    expect(onVip).toHaveBeenLastCalledWith(expect.objectContaining({ organizationId: "o2", action: "unset", quiet: true }));
-    expect(screen.getByRole("button", { name: /Iniciar teste \(sair do legado\): Velha SA/ })).toBeInTheDocument();
+    expect(onVip).toHaveBeenLastCalledWith(expect.objectContaining({ organizationId: "o2", action: "unset", vip: true }));
+    expect(screen.queryByRole("button", { name: /Tornar VIP: Vip Ltda/ })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /Tornar VIP: Velha SA/ }));
+    expect(onVip).toHaveBeenLastCalledWith(expect.objectContaining({ organizationId: "o3", action: "set", vip: false }));
+    await user.click(screen.getByRole("button", { name: /Iniciar teste \(sair do legado\): Velha SA/ }));
+    expect(onVip).toHaveBeenLastCalledWith(expect.objectContaining({ organizationId: "o3", action: "unset", vip: false }));
+  });
+
+  it("flags rows with a manual Asaas cancel still pending", () => {
+    inRouter(<AdminOrganizationsView {...orgBase} desktop={false} rows={[orgRow({ status: "legacy", vip: true, quiet: true, canSetVip: false, canUnsetVip: true, pendingProviderCancel: true })]} />);
+    expect(screen.getByText("Falta cancelar no Asaas")).toBeInTheDocument();
+  });
+
+  it("filter options: 'VIP' (vip) and 'Legado' (status legacy)", () => {
+    inRouter(<AdminOrganizationsView {...orgBase} desktop={false} rows={[orgRow()]} />);
+    const opts = within(screen.getByLabelText("Mostrar")).getAllByRole("option").map((o) => o.textContent);
+    expect(opts).toContain("VIP");
+    expect(opts).toContain("Legado");
   });
 
   it("reminds that an account still billing (live subscription, not VIP) has the manual Asaas step", () => {
@@ -205,7 +238,8 @@ describe("Empresas: VIP row action and badges", () => {
   });
 
   it("no action without a server verdict; none without onVip", () => {
-    expect(orgRowVipTarget(orgRow({ canSetVip: false, canUnsetVip: false }))).toBeNull();
+    expect(orgRowVipTarget(orgRow({ canSetVip: false, canUnsetVip: false }), "set")).toBeNull();
+    expect(orgRowVipTarget(orgRow({ canSetVip: false, canUnsetVip: false }), "unset")).toBeNull();
     inRouter(<AdminOrganizationsView {...orgBase} desktop={false} rows={[orgRow()]} />);
     expect(screen.queryByRole("button", { name: /VIP/ })).not.toBeInTheDocument();
   });
@@ -239,7 +273,8 @@ const detail = (over: Partial<AdminOrgDetail["billing"]> = {}): AdminOrgDetail =
   demoMode: false,
   billing: {
     status: "active", plan: "escala", trialEndsAt: null, periodStart: null, extraChannels: 0, units: 1, groupsAddon: false, quiet: false,
-    vip: false, canSetVip: true, canUnsetVip: false, liveSubscription: false, liveSubscriptionInfo: null,
+    vip: false, legacyPlain: false, pendingProviderCancel: false, detachedByVipAt: null, itemsToCancel: [],
+    canSetVip: true, canUnsetVip: false, liveSubscription: false, liveSubscriptionInfo: null,
     priceLockKind: null, trialEnd: null, trialExtensions: null, canExtend: false, extensionCount: 0, extensionRemainingDays: 60, ...over,
   },
   activatedAt: null,
@@ -259,23 +294,50 @@ describe("Detalhe da empresa: VIP", () => {
     const onVip = vi.fn();
     const org = detail({ liveSubscription: true, liveSubscriptionInfo: live });
     inRouter(<AdminOrganizationDetailView org={org} now={NOW} activity={activity} onVip={onVip} />);
-    expect(screen.getByText(/continua cobrando o cliente até você cancelá-la/)).toBeInTheDocument();
+    expect(screen.getByText(/continua cobrando o cliente até você cancelar cada item lá, à mão/)).toBeInTheDocument();
     await userEvent.setup().click(screen.getByRole("button", { name: "Tornar VIP" }));
     expect(onVip).toHaveBeenCalledWith(expect.objectContaining({ action: "set", liveSubscription: true, live }));
   });
 
-  it("marked VIP: 'VIP' badge, 'Retirar VIP' action; plain legacy: 'Legado' badge and the start-trial action", () => {
+  it("marked VIP: 'VIP' badge and only 'Retirar VIP'", () => {
     const marked = detail({ status: "legacy", plan: null, quiet: true, vip: true, canSetVip: false, canUnsetVip: true });
-    const { unmount } = inRouter(<AdminOrganizationDetailView org={marked} now={NOW} activity={activity} onVip={noop} />);
+    inRouter(<AdminOrganizationDetailView org={marked} now={NOW} activity={activity} onVip={noop} />);
     expect(screen.getByRole("heading", { level: 1 }).parentElement).toHaveTextContent("VIP");
     expect(screen.getByRole("button", { name: "Retirar VIP" })).toBeInTheDocument();
-    expect(orgVipTarget(marked)).toMatchObject({ action: "unset", quiet: true });
-    unmount();
-    const plain = detail({ status: "legacy", plan: null, quiet: false, vip: true, canSetVip: false, canUnsetVip: true });
-    inRouter(<AdminOrganizationDetailView org={plain} now={NOW} activity={activity} onVip={noop} />);
+    expect(screen.queryByRole("button", { name: "Tornar VIP" })).not.toBeInTheDocument();
+    expect(orgVipTarget(marked, "unset")).toMatchObject({ action: "unset", vip: true });
+    expect(orgVipTarget(marked, "set")).toBeNull();
+  });
+
+  it("plain legacy: 'Legado' badge and BOTH 'Tornar VIP' and 'Iniciar teste (sair do legado)'", async () => {
+    const onVip = vi.fn();
+    const plain = detail({ status: "legacy", plan: null, quiet: false, vip: false, legacyPlain: true, canSetVip: true, canUnsetVip: true });
+    inRouter(<AdminOrganizationDetailView org={plain} now={NOW} activity={activity} onVip={onVip} />);
     expect(screen.getAllByText("Legado").length).toBeGreaterThan(0);
     expect(screen.queryByRole("button", { name: "Retirar VIP" })).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /Iniciar teste/ })).toBeInTheDocument();
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Tornar VIP" }));
+    expect(onVip).toHaveBeenLastCalledWith(expect.objectContaining({ action: "set", vip: false }));
+    await user.click(screen.getByRole("button", { name: "Iniciar teste (sair do legado)" }));
+    expect(onVip).toHaveBeenLastCalledWith(expect.objectContaining({ action: "unset", vip: false }));
+  });
+
+  it("pending cancel: a persistent 'Falta cancelar no Asaas' card lists every item with copyable ids and 'Já cancelei'", async () => {
+    const onProviderCancel = vi.fn();
+    const org = detail({ status: "legacy", plan: null, quiet: true, vip: true, canSetVip: false, canUnsetVip: true, pendingProviderCancel: true, detachedByVipAt: Date.UTC(2026, 11, 8, 15), itemsToCancel: live.items });
+    inRouter(<AdminOrganizationDetailView org={org} now={NOW} activity={activity} onVip={noop} onProviderCancel={onProviderCancel} />);
+    const card = screen.getByRole("region", { name: "Falta cancelar no Asaas" });
+    expect(within(card).getByText(/virou VIP em 08\/12\/2026/)).toBeInTheDocument();
+    expect(within(card).getAllByRole("listitem")).toHaveLength(2);
+    expect(within(card).getByText("sub_111aaa").tagName).toBe("CODE");
+    expect(within(card).getByText("chk_222bbb")).toBeInTheDocument();
+    await userEvent.setup().click(within(card).getByRole("button", { name: "Já cancelei" }));
+    expect(onProviderCancel).toHaveBeenCalledWith({ organizationId: "o1", name: "Acme" });
+  });
+
+  it("no pending cancel: no card", () => {
+    inRouter(<AdminOrganizationDetailView org={detail()} now={NOW} activity={activity} onVip={noop} />);
+    expect(screen.queryByRole("region", { name: "Falta cancelar no Asaas" })).not.toBeInTheDocument();
   });
 
   it("renders the admin action history and loads more", async () => {
@@ -286,7 +348,7 @@ describe("Detalhe da empresa: VIP", () => {
         now={NOW}
         activity={activity}
         adminActions={{
-          rows: [{ _id: "a1", action: "vip.set", summary: "Marcada como VIP: parceiro", details: null, createdAt: NOW - 3_600_000, actorName: "Eric" }],
+          rows: [{ _id: "a1", action: "vip.set", summary: "Marcada como VIP: parceiro", details: JSON.stringify({ liveItems: live.items, providerIds: { subscription: "sub_111aaa" } }), createdAt: NOW - 3_600_000, actorName: "Eric" }],
           status: "CanLoadMore",
           onLoadMore,
         }}
@@ -296,6 +358,9 @@ describe("Detalhe da empresa: VIP", () => {
     expect(within(section).getByText("Conta marcada como VIP")).toBeInTheDocument();
     expect(within(section).getByText("Marcada como VIP: parceiro")).toBeInTheDocument();
     expect(within(section).getByText("Eric")).toBeInTheDocument();
+    expect(within(section).getByText("Ver itens e ids")).toBeInTheDocument();
+    expect(within(section).getAllByText("sub_111aaa").length).toBeGreaterThan(0);
+    expect(within(section).getByText("Checkout de cartão em aberto")).toBeInTheDocument();
     await userEvent.setup().click(within(section).getByRole("button", { name: "Carregar mais" }));
     expect(onLoadMore).toHaveBeenCalled();
   });
@@ -376,5 +441,54 @@ describe("Usuários, Pagamentos, Testes: controls", () => {
     inRouter(<AdminTrialsView rows={[]} pageStatus="Exhausted" onLoadMore={noop} bucket="active" onBucketChange={noop} sort="default" onSortChange={onSortChange} now={NOW} desktop={false} onExtend={noop} />);
     await userEvent.setup().selectOptions(screen.getByLabelText("Ordenar por"), "end_asc");
     expect(onSortChange).toHaveBeenCalledWith("end_asc");
+  });
+});
+
+describe("ProviderCancelModal: Já cancelei", () => {
+  const target = { organizationId: "o1" as VipTarget["organizationId"], name: "Acme" };
+
+  it("explains it is the admin's declaration, sends the optional note and closes", async () => {
+    const onConfirm = vi.fn().mockResolvedValue(undefined);
+    const onClose = vi.fn();
+    render(<ProviderCancelModal target={target} onClose={onClose} onConfirm={onConfirm} />);
+    const user = userEvent.setup();
+    const dialog = screen.getByRole("dialog");
+    expect(within(dialog).getByText(/o sistema não consulta o Asaas/)).toBeInTheDocument();
+    await user.type(within(dialog).getByLabelText(/Nota/), "Cancelei hoje");
+    await user.click(within(dialog).getByRole("button", { name: "Já cancelei" }));
+    await waitFor(() => expect(onConfirm).toHaveBeenCalledWith(target, "Cancelei hoje"));
+    expect(onClose).toHaveBeenCalled();
+  });
+
+  it("works without a note", async () => {
+    const onConfirm = vi.fn().mockResolvedValue(undefined);
+    render(<ProviderCancelModal target={target} onClose={noop} onConfirm={onConfirm} />);
+    await userEvent.setup().click(within(screen.getByRole("dialog")).getByRole("button", { name: "Já cancelei" }));
+    await waitFor(() => expect(onConfirm).toHaveBeenCalledWith(target, ""));
+  });
+
+  it.each([
+    ["no_pending_cancel", /Não há cancelamento pendente/],
+    ["not_found", /Não encontramos esta empresa/],
+  ])("maps %s to PT-BR and stops offering the confirm button", async (code, re) => {
+    const onConfirm = vi.fn().mockRejectedValue(new ConvexError({ code, message: "english" }));
+    render(<ProviderCancelModal target={target} onClose={noop} onConfirm={onConfirm} />);
+    const dialog = screen.getByRole("dialog");
+    await userEvent.setup().click(within(dialog).getByRole("button", { name: "Já cancelei" }));
+    expect(await within(dialog).findByText(re)).toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: "Já cancelei" })).toBeDisabled();
+  });
+
+  it("does not close while pending", async () => {
+    let finish: () => void = noop;
+    const onConfirm = vi.fn().mockImplementation(() => new Promise<void>((r) => (finish = r)));
+    const onClose = vi.fn();
+    render(<ProviderCancelModal target={target} onClose={onClose} onConfirm={onConfirm} />);
+    const user = userEvent.setup();
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Já cancelei" }));
+    await user.keyboard("{Escape}");
+    expect(onClose).not.toHaveBeenCalled();
+    finish();
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
   });
 });

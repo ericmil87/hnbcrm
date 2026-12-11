@@ -6,12 +6,34 @@ import { useRoundedNow } from "@/hooks/useRoundedNow";
 import { formatDate } from "@/lib/format";
 import type { LiveSubscriptionInfo } from "@/lib/adminVip";
 import { VipModal, type VipTarget } from "./VipModal";
+import { ProviderCancelModal, type ProviderCancelTarget } from "./ProviderCancelModal";
 import { ADMIN_TIME_ZONE } from "./adminUi";
 
 /** Snapshot of the dialog data, taken when it opens. */
 export function useVipSession() {
   const [snapshot, setSnapshot] = useState<VipTarget | null>(null);
   return { snapshot, open: (t: VipTarget) => setSnapshot(t), close: () => setSnapshot(null) };
+}
+
+/** Snapshot of the "Já cancelei" dialog target. */
+export function useProviderCancelSession() {
+  const [snapshot, setSnapshot] = useState<ProviderCancelTarget | null>(null);
+  return { snapshot, open: (t: ProviderCancelTarget) => setSnapshot(t), close: () => setSnapshot(null) };
+}
+
+/** Container of the "Já cancelei" dialog: wires `platformAdmin.confirmProviderCancelled`. */
+export function ProviderCancelDialog({ target, onClose }: { target: ProviderCancelTarget | null; onClose: () => void }) {
+  const confirm = useMutation(api.platformAdmin.confirmProviderCancelled);
+  return (
+    <ProviderCancelModal
+      target={target}
+      onClose={onClose}
+      onConfirm={async (t, note) => {
+        await confirm({ organizationId: t.organizationId, ...(note ? { note } : {}) });
+        toast.success("Cancelamento no Asaas registrado");
+      }}
+    />
+  );
 }
 
 /** Container of the VIP dialog: wires `platformAdmin.setVip` / `unsetVip` and the success toasts. */

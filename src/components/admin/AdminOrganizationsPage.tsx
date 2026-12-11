@@ -1,6 +1,6 @@
 import { Link } from "react-router";
 import { usePaginatedQuery } from "convex/react";
-import { Building2, ReceiptText } from "lucide-react";
+import { Building2, ReceiptText, TriangleAlert } from "lucide-react";
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
 import type { BillingStatus } from "../../../convex/lib/plans";
@@ -28,7 +28,7 @@ import {
   type OrgShow,
   type OrgSort,
 } from "@/lib/adminLists";
-import { vipActionFor, vipActionLabel, vipBadge } from "@/lib/adminVip";
+import { vipActionLabel, vipActionsFor, vipBadge, type VipAction } from "@/lib/adminVip";
 import { AdminListControls } from "./AdminListControls";
 import { useVipSession, VipDialog } from "./VipDialog";
 import type { VipTarget } from "./VipModal";
@@ -45,8 +45,12 @@ export interface AdminOrgRow {
   trialEndsAt: number | null;
   activatedAt: number | null;
   quiet: boolean;
-  /** `legacy` or no billing (marked VIP or plain legacy); `quiet` tells them apart. */
+  /** Legacy + quiet: marked as VIP here. */
   vip: boolean;
+  /** Legacy without quiet (or no billing): works like VIP, nobody marked it. */
+  legacyPlain: boolean;
+  /** The VIP detached live billing and nobody declared the manual cancel at the provider yet. */
+  pendingProviderCancel: boolean;
   canSetVip: boolean;
   canUnsetVip: boolean;
   /** A subscription still charges the customer at the provider. */
@@ -63,17 +67,16 @@ const SORT_PARAM = enumParam<OrgSort>(ORG_SORT_VALUES, "newest");
 const SHOW_OPTIONS = [
   { value: "todos", label: "Todas" },
   ...ADMIN_ORG_STATUSES.map((s) => ({ value: s, label: adminOrgStatus(s).label })),
-  { value: "vip", label: "VIP e legado" },
+  { value: "vip", label: "VIP" },
   { value: "ativadas", label: "Ativadas" },
   { value: "nao_ativadas", label: "Não ativadas" },
 ];
 const SORT_OPTIONS = ORG_SORT_VALUES.map((s) => ({ value: s, label: ORG_SORT_LABELS[s] }));
 
-/** Dialog data of a row (rebuilt from the row: the dialog keeps its own snapshot). */
-export function orgRowVipTarget(row: AdminOrgRow): VipTarget | null {
-  const action = vipActionFor(row);
-  if (!action) return null;
-  return { organizationId: row._id, name: row.name, action, quiet: row.quiet, liveSubscription: row.liveSubscription, live: null };
+/** Dialog data of one VIP action of a row (the dialog keeps its own snapshot). */
+export function orgRowVipTarget(row: AdminOrgRow, action: VipAction): VipTarget | null {
+  if (!vipActionsFor(row).includes(action)) return null;
+  return { organizationId: row._id, name: row.name, action, vip: row.vip, liveSubscription: row.liveSubscription, live: null };
 }
 
 const members = (r: AdminOrgRow) => `${r.memberCount}${r.memberCountCapped ? "+" : ""}`;
@@ -97,11 +100,16 @@ function StatusBadges({ row }: { row: AdminOrgRow }) {
   return <AdminBadgeView badge={adminOrgStatus(row.status)} />;
 }
 
-/** VIP tag next to the name for a marked account that still has a plan status, and the "cobrança ativa" reminder. */
+/** Reminders next to the name: manual cancel still pending at the provider, and live billing on an account that is not VIP. */
 function OrgFlags({ row }: { row: AdminOrgRow }) {
   return (
     <>
-      {row.quiet && row.status !== "legacy" && <Badge variant="brand">VIP</Badge>}
+      {row.pendingProviderCancel && (
+        <Badge variant="warning" className="gap-1">
+          <TriangleAlert size={12} aria-hidden="true" />
+          Falta cancelar no Asaas
+        </Badge>
+      )}
       {row.liveSubscription && !row.vip && (
         <Badge variant="info" className="gap-1">
           <ReceiptText size={12} aria-hidden="true" />
@@ -112,14 +120,28 @@ function OrgFlags({ row }: { row: AdminOrgRow }) {
   );
 }
 
-function VipButton({ row, onVip, block }: { row: AdminOrgRow; onVip: (t: VipTarget) => void; block?: boolean }) {
-  const action = vipActionFor(row);
-  const target = orgRowVipTarget(row);
-  if (!action || !target) return null;
+function VipButtons({ row, onVip, block }: { row: AdminOrgRow; onVip: (t: VipTarget) => void; block?: boolean }) {
+  const actions = vipActionsFor(row);
+  if (actions.length === 0) return null;
   return (
-    <Button variant="secondary" size="md" className={block ? "w-full" : undefined} onClick={() => onVip(target)} aria-label={`${vipActionLabel(action, row.quiet)}: ${row.name}`}>
-      {vipActionLabel(action, row.quiet)}
-    </Button>
+    <div className={block ? "flex flex-col gap-2" : "flex flex-col items-end gap-1.5"}>
+      {actions.map((action) => {
+        const target = orgRowVipTarget(row, action);
+        if (!target) return null;
+        return (
+          <Button
+            key={action}
+            variant="secondary"
+            size="md"
+            className={block ? "w-full" : undefined}
+            onClick={() => onVip(target)}
+            aria-label={`${vipActionLabel(action, row.vip)}: ${row.name}`}
+          >
+            {vipActionLabel(action, row.vip)}
+          </Button>
+        );
+      })}
+    </div>
   );
 }
 
@@ -183,7 +205,7 @@ export function AdminOrganizationsView({ rows, pageStatus, onLoadMore, controls,
                   </td>
                   <td className="px-3 py-2.5 tabular-nums text-text-secondary">{formatDate(r.createdAt, tz)}</td>
                   <td className="px-3 py-2.5 tabular-nums text-text-secondary">{r.lastActivityAt ? formatRelative(r.lastActivityAt, now, tz) : EMPTY}</td>
-                  <td className="px-3 py-2.5 text-right">{onVip && <VipButton row={r} onVip={onVip} />}</td>
+                  <td className="px-3 py-2.5 text-right">{onVip && <VipButtons row={r} onVip={onVip} />}</td>
                 </tr>
               ))}
             </tbody>
@@ -216,7 +238,7 @@ export function AdminOrganizationsView({ rows, pageStatus, onLoadMore, controls,
                   {members(r)} {r.memberCount === 1 && !r.memberCountCapped ? "membro" : "membros"} · criada em {formatDate(r.createdAt, tz)} ·{" "}
                   {r.lastActivityAt ? `atividade ${formatRelative(r.lastActivityAt, now, tz)}` : "sem atividade"}
                 </p>
-                {onVip && <VipButton row={r} onVip={onVip} block />}
+                {onVip && <VipButtons row={r} onVip={onVip} block />}
               </Card>
             </li>
           ))}

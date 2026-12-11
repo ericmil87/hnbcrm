@@ -5,7 +5,7 @@ import { ConvexError } from "convex/values";
 import { TRIAL_EXTENSION_DAYS, type TrialExtensionDays } from "../../convex/lib/trialExtension";
 import { PLAN_KEYS, type BillingStatus, type PlanKey } from "../../convex/lib/plans";
 import { formatDayUtc, formatMoney } from "./format";
-import { adminCycleLabel } from "./adminLabels";
+import { adminCycleLabel, adminPlanLabel } from "./adminLabels";
 
 export const VIP_REASON_MIN = 3;
 export const VIP_REASON_MAX = 200;
@@ -14,6 +14,38 @@ export type VipTrialDays = TrialExtensionDays;
 export const VIP_PLANS: readonly PlanKey[] = PLAN_KEYS;
 export const DEFAULT_UNSET_PLAN: PlanKey = "profissional";
 export const DEFAULT_UNSET_DAYS: VipTrialDays = 14;
+
+export type LiveItemKind = "subscription" | "pending_upgrade" | "open_checkout" | "open_adjustment";
+
+/** One thing at the provider that can still charge the customer. `providerId` is for the platform admin only. */
+export interface LiveItem {
+  kind: LiveItemKind;
+  providerId: string | null;
+  plan: string | null;
+  billingCycle: string | null;
+  valueCents: number | null;
+  since: number | null;
+}
+
+const LIVE_ITEM_LABELS: Record<LiveItemKind, string> = {
+  subscription: "Assinatura recorrente",
+  pending_upgrade: "Assinatura nova de upgrade (ainda não paga)",
+  open_checkout: "Checkout de cartão em aberto",
+  open_adjustment: "Cobrança avulsa de ajuste em aberto",
+};
+
+export function liveItemLabel(kind: string): string {
+  return LIVE_ITEM_LABELS[kind as LiveItemKind] ?? kind;
+}
+
+/** "Profissional · Mensal · R$ 199,00" (only what is known). */
+export function liveItemSummary(item: LiveItem): string {
+  const parts: string[] = [];
+  if (item.plan) parts.push(adminPlanLabel(item.plan));
+  if (item.billingCycle) parts.push(adminCycleLabel(item.billingCycle));
+  if (item.valueCents !== null) parts.push(formatMoney(item.valueCents / 100));
+  return parts.join(" · ");
+}
 
 /** Shape of `billing.liveSubscriptionInfo` and of the `live` field of the `live_subscription` error. */
 export interface LiveSubscriptionInfo {
@@ -25,12 +57,16 @@ export interface LiveSubscriptionInfo {
   currentPeriodEnd: number | null;
   cancelAt: number | null;
   hasPendingPayment: boolean;
+  /** Every item the admin has to cancel by hand at the provider. */
+  items: LiveItem[];
 }
 
 export interface VipState {
   status: BillingStatus;
-  quiet: boolean;
+  /** Legacy + `quiet`: marked as VIP here. */
   vip: boolean;
+  /** Legacy without `quiet` (or no billing): works like VIP but nobody marked it. */
+  legacyPlain: boolean;
   canSetVip: boolean;
   canUnsetVip: boolean;
   liveSubscription: boolean;
@@ -38,17 +74,18 @@ export interface VipState {
 
 export type VipAction = "set" | "unset";
 
-/** The action to offer, strictly from the server verdict (never inferred from the status). */
-export function vipActionFor(s: Pick<VipState, "canSetVip" | "canUnsetVip">): VipAction | null {
-  if (s.canSetVip) return "set";
-  if (s.canUnsetVip) return "unset";
-  return null;
+/** The actions to offer, strictly from the server verdict: plain legacy gets both, a marked VIP only "unset". */
+export function vipActionsFor(s: Pick<VipState, "canSetVip" | "canUnsetVip">): VipAction[] {
+  const out: VipAction[] = [];
+  if (s.canSetVip) out.push("set");
+  if (s.canUnsetVip) out.push("unset");
+  return out;
 }
 
-/** "Retirar VIP" for an account marked here; plain legacy accounts (no plan) are "started" as a trial. */
-export function vipActionLabel(action: VipAction, quiet: boolean): string {
+/** `vip` = marked VIP: "Retirar VIP". Plain legacy is "started" as a trial. */
+export function vipActionLabel(action: VipAction, vip: boolean): string {
   if (action === "set") return "Tornar VIP";
-  return quiet ? "Retirar VIP" : "Iniciar teste (sair do legado)";
+  return vip ? "Retirar VIP" : "Iniciar teste (sair do legado)";
 }
 
 export interface OrgBadgeSpec {
@@ -56,10 +93,10 @@ export interface OrgBadgeSpec {
   variant: "brand" | "default";
 }
 
-/** `quiet` + legacy = marked VIP ("VIP"); plain legacy = the quieter "Legado" (never also "VIP"). */
-export function vipBadge(s: Pick<VipState, "vip" | "quiet">): OrgBadgeSpec | null {
-  if (s.quiet) return { label: "VIP", variant: "brand" };
-  if (s.vip) return { label: "Legado", variant: "default" };
+/** Marked VIP = "VIP"; plain legacy = the quieter "Legado" (never also "VIP"). */
+export function vipBadge(s: Pick<VipState, "vip" | "legacyPlain">): OrgBadgeSpec | null {
+  if (s.vip) return { label: "VIP", variant: "brand" };
+  if (s.legacyPlain) return { label: "Legado", variant: "default" };
   return null;
 }
 
@@ -84,8 +121,8 @@ export function liveSubscriptionLines(live: LiveSubscriptionInfo): Array<{ label
 }
 
 export const LIVE_SUBSCRIPTION_WARNING =
-  "Esta empresa tem uma assinatura ativa no Asaas. Ao virar VIP ela deixa de ser cobrada pelo app, mas a assinatura continua cobrando o cliente até você cancelá-la no Asaas, à mão.";
-export const LIVE_SUBSCRIPTION_ACCEPT = "Entendi: vou cancelar a assinatura no Asaas à mão (e estornar cobranças, se for o caso).";
+  "Esta empresa tem cobrança viva no Asaas. Ao virar VIP ela deixa de ser cobrada pelo app, mas o que está no Asaas continua cobrando o cliente até você cancelar cada item, à mão.";
+export const LIVE_SUBSCRIPTION_ACCEPT = "Entendi: vou cancelar cada item no Asaas à mão (e estornar cobranças, se for o caso).";
 
 export interface ParsedAdminError {
   code: string | null;
@@ -128,7 +165,8 @@ const VIP_ERROR_COPY: Record<string, string> = {
   reason_required: `Informe o motivo (de ${VIP_REASON_MIN} a ${VIP_REASON_MAX} caracteres).`,
   not_found: "Não encontramos esta empresa. Ela pode ter sido removida; volte para a lista.",
   already_vip: "Esta empresa já é VIP (conta sem cobrança). A tela foi atualizada.",
-  not_vip: "Esta empresa já tem plano ou teste, então não está mais no VIP. A tela foi atualizada.",
+  not_legacy: "Esta empresa já tem plano, teste ou assinatura, então não está mais sem plano. A tela foi atualizada.",
+  no_pending_cancel: "Não há cancelamento pendente nesta empresa (talvez já tenha sido confirmado). A tela foi atualizada.",
   bad_days: `Escolha um prazo de teste válido: ${VIP_TRIAL_DAYS.join(", ")} dias.`,
   live_subscription: LIVE_SUBSCRIPTION_WARNING,
   unsupported_combo: "Essa combinação de filtros não é suportada.",
@@ -146,7 +184,7 @@ export function vipErrorMessage(err: unknown, fallback: string): string {
 /** Codes after which the screen data is stale: the dialog should say so and close on the next click. */
 export function isStaleVipError(err: unknown): boolean {
   const c = parseAdminError(err).code;
-  return c === "already_vip" || c === "not_vip" || c === "not_found";
+  return c === "already_vip" || c === "not_legacy" || c === "no_pending_cancel" || c === "not_found";
 }
 
 // ── Admin action history (listAdminActions) ───────────────────────────────────
@@ -155,8 +193,58 @@ const ADMIN_ACTION_LABELS: Record<string, string> = {
   "vip.set": "Conta marcada como VIP",
   "vip.unset": "Conta tirada do VIP",
   "trial.extend": "Teste estendido",
+  "vip.provider_cancel_confirmed": "Cancelamento no Asaas declarado",
 };
 
 export function adminActionLabel(action: string): string {
   return ADMIN_ACTION_LABELS[action] ?? action;
+}
+
+const PROVIDER_ID_LABELS: Record<string, string> = {
+  subscription: "Assinatura",
+  previousLastSubscription: "Assinatura anterior",
+  pendingUpgradeSubscription: "Assinatura de upgrade pendente",
+  checkout: "Checkout",
+  adjustmentRef: "Referência do ajuste",
+  adjustmentPayment: "Cobrança de ajuste",
+};
+
+export interface ActionDetailLine {
+  label: string;
+  value: string;
+  /** Provider id: shown in monospace and copyable. */
+  mono?: boolean;
+}
+
+function asItems(v: unknown): LiveItem[] {
+  return Array.isArray(v) ? (v.filter((x) => x && typeof x === "object" && typeof (x as LiveItem).kind === "string") as LiveItem[]) : [];
+}
+
+/**
+ * Readable lines of an admin action `details` (JSON string) for the history: the items that were left charging
+ * (`vip.set`, `vip.provider_cancel_confirmed`) and the provider ids. Never throws; unknown shapes give no lines.
+ */
+export function adminActionDetailLines(action: string, details: string | null): ActionDetailLine[] {
+  if (!details) return [];
+  let parsed: Record<string, unknown>;
+  try {
+    const p = JSON.parse(details);
+    if (!p || typeof p !== "object") return [];
+    parsed = p as Record<string, unknown>;
+  } catch {
+    return [];
+  }
+  const lines: ActionDetailLine[] = [];
+  const items = asItems(action === "vip.set" ? parsed.liveItems : parsed.items);
+  for (const it of items) {
+    const summary = liveItemSummary(it);
+    lines.push({ label: liveItemLabel(it.kind), value: summary || "—" });
+    if (it.providerId) lines.push({ label: "Id no Asaas", value: it.providerId, mono: true });
+  }
+  if (action === "vip.set" && parsed.providerIds && typeof parsed.providerIds === "object") {
+    for (const [k, val] of Object.entries(parsed.providerIds as Record<string, unknown>)) {
+      if (typeof val === "string" && val) lines.push({ label: PROVIDER_ID_LABELS[k] ?? k, value: val, mono: true });
+    }
+  }
+  return lines;
 }

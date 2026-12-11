@@ -165,6 +165,8 @@ const orgRow = (over: Partial<AdminOrgRow> = {}): AdminOrgRow => ({
   activatedAt: Date.UTC(2026, 11, 2, 12),
   quiet: false,
   vip: false,
+  legacyPlain: false,
+  pendingProviderCancel: false,
   canSetVip: true,
   canUnsetVip: false,
   liveSubscription: false,
@@ -242,7 +244,7 @@ const detail: AdminOrgDetail = {
   createdAt: Date.UTC(2026, 10, 1, 12),
   timezone: "America/Sao_Paulo",
   demoMode: false,
-  billing: { vip: false, canSetVip: true, canUnsetVip: false, liveSubscription: false, liveSubscriptionInfo: null, status: "active", plan: "escala", trialEndsAt: null, periodStart: Date.UTC(2026, 11, 1, 12), extraChannels: 1, units: 2, groupsAddon: true, quiet: false, priceLockKind: "founder", trialEnd: null, trialExtensions: null, canExtend: false, extensionCount: 0, extensionRemainingDays: 60 },
+  billing: { vip: false, legacyPlain: false, pendingProviderCancel: false, detachedByVipAt: null, itemsToCancel: [], canSetVip: true, canUnsetVip: false, liveSubscription: false, liveSubscriptionInfo: null, status: "active", plan: "escala", trialEndsAt: null, periodStart: Date.UTC(2026, 11, 1, 12), extraChannels: 1, units: 2, groupsAddon: true, quiet: false, priceLockKind: "founder", trialEnd: null, trialExtensions: null, canExtend: false, extensionCount: 0, extensionRemainingDays: 60 },
   activatedAt: Date.UTC(2026, 10, 3, 12),
   lastActiveDay: "2026-12-09",
   subscription: {

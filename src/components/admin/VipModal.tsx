@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/Button";
 import { Textarea } from "@/components/ui/Textarea";
 import { Select } from "@/components/ui/Select";
 import { Checkbox } from "@/components/ui/Checkbox";
+import { ProviderItemsList } from "./ProviderItems";
 import { adminPlanLabel } from "@/lib/adminLabels";
 import {
   DEFAULT_UNSET_DAYS,
@@ -33,8 +34,8 @@ export interface VipTarget {
   organizationId: Id<"organizations">;
   name: string;
   action: VipAction;
-  /** Marked as VIP here (`quiet`); plain legacy is "started" as a trial. */
-  quiet: boolean;
+  /** Marked as VIP here (legacy + quiet); plain legacy is "started" as a trial. */
+  vip: boolean;
   /** The org has a live subscription at the provider (shows the warning up front on "set"). */
   liveSubscription: boolean;
   /** Warning figures when the opener already has them (the org detail does). */
@@ -69,7 +70,8 @@ function LiveWarning({ live, accepted, onAccept, disabled }: { live: LiveSubscri
         <AlertTriangle size={18} aria-hidden="true" className="mt-0.5 shrink-0 text-semantic-warning" />
         <span>{LIVE_SUBSCRIPTION_WARNING}</span>
       </p>
-      {lines.length > 0 && (
+      {live && live.items.length > 0 && <ProviderItemsList items={live.items} />}
+      {live && live.items.length === 0 && lines.length > 0 && (
         <dl className="grid grid-cols-1 gap-2 sm:grid-cols-2">
           {lines.map((l) => (
             <div key={l.label}>
@@ -133,7 +135,7 @@ function Form({ target, onClose, onSet, onUnset, onPending, liveFallback }: Omit
     }
   };
 
-  const confirmLabel = unset ? (target.quiet ? "Retirar VIP" : "Iniciar teste") : "Tornar VIP";
+  const confirmLabel = unset ? (target.vip ? "Retirar VIP" : "Iniciar teste") : "Tornar VIP";
   return (
     <form onSubmit={submit} className="space-y-4" noValidate>
       <p className="text-sm text-text-secondary">
@@ -211,7 +213,7 @@ export function VipModal(props: VipModalProps) {
     if (!pending) onClose();
   };
   return (
-    <Modal open={target !== null} onClose={close} title={target ? (target.action === "set" ? "Tornar VIP" : target.quiet ? "Retirar VIP" : "Iniciar teste") : "VIP"}>
+    <Modal open={target !== null} onClose={close} title={target ? (target.action === "set" ? "Tornar VIP" : target.vip ? "Retirar VIP" : "Iniciar teste") : "VIP"}>
       {target && <Form key={`${target.organizationId}:${target.action}`} {...props} target={target} onPending={setPending} />}
     </Modal>
   );

@@ -84,7 +84,7 @@ export function orgHints(raw: OrgControls): string[] {
     hints.push("A busca procura pelo nome (palavras inteiras, sem acento) e ordena por relevância; ela desliga o filtro e a ordem.");
   } else {
     const c = normalizeOrgControls(raw);
-    if (c.sort === "activity") hints.push("Esta ordem lista só empresas com atividade registrada e não combina com filtros.");
+    if (c.sort === "activity") hints.push("Esta ordem lista só empresas com atividade registrada (pelo primeiro acesso do último dia ativo) e não combina com filtros.");
     if (c.show === "ativadas" || c.show === "nao_ativadas") hints.push("Ativadas: da mais recente ativação para a mais antiga (ou o inverso, em Mais antigas).");
   }
   return hints;
