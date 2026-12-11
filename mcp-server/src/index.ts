@@ -2,7 +2,8 @@
 
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
-import { HnbCrmClient } from "./client.js";
+import { createRequire } from "node:module";
+import { HnbCrmClient, clientOptionsFromEnv } from "./client.js";
 import { registerLeadTools } from "./tools/leads.js";
 import { registerContactTools } from "./tools/contacts.js";
 import { registerConversationTools } from "./tools/conversations.js";
@@ -17,13 +18,16 @@ import { registerCampaignTools } from "./tools/campaigns.js";
 import { registerGroupTools } from "./tools/groups.js";
 import { registerResources } from "./resources.js";
 
+// Single source of truth for the version: package.json (shipped in the npm package, one level above dist/).
+const { version: PACKAGE_VERSION } = createRequire(import.meta.url)("../package.json") as { version: string };
+
 function createServer(apiUrl: string, apiKey: string) {
   const server = new McpServer({
     name: "hnbcrm",
-    version: "0.7.0",
+    version: PACKAGE_VERSION,
   });
 
-  const client = new HnbCrmClient(apiUrl, apiKey);
+  const client = new HnbCrmClient(apiUrl, apiKey, clientOptionsFromEnv(process.env));
 
   registerLeadTools(server, client);
   registerContactTools(server, client);

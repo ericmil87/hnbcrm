@@ -29,6 +29,17 @@ npm install -g hnbcrm-mcp
 |----------|----------|-------------|
 | `HNBCRM_API_URL` | Yes | Your Convex deployment URL (production example: `https://careful-anaconda-127.convex.site`) |
 | `HNBCRM_API_KEY` | Yes | API key generated from HNBCRM Settings |
+| `HNBCRM_TIMEOUT_MS` | No | Per-request timeout in milliseconds (default `30000`) |
+| `HNBCRM_MAX_WRITES_PER_MINUTE` | No | Local cap on writes (POST/PUT) in any 60 s window (default `60`; `0` = no local cap) |
+| `HNBCRM_READ_ONLY` | No | `true` makes every write fail locally, before reaching the API (default `false`) |
+
+### Guardrails
+
+- **Timeout:** a request that does not answer within `HNBCRM_TIMEOUT_MS` is aborted. For a write the error says it may or may not have been applied: read the current state before retrying.
+- **Rate limits (429) and unavailability (503):** reads, and writes that carry an idempotency key (`requestId` / `Idempotency-Key`, e.g. `crm_book_appointment`), are retried up to 3 attempts with exponential backoff and jitter, honouring `Retry-After` when it is short. Other writes are never repeated automatically. The final error tells the agent it hit the limit and how many seconds to wait. The API allows 300 requests per minute per key and answers `Retry-After: 60` when the key is over.
+- **Local write limit:** more than `HNBCRM_MAX_WRITES_PER_MINUTE` writes in a minute fail locally with an explanatory error, which stops an agent stuck in a loop before it reaches the API.
+- **Read-only mode:** with `HNBCRM_READ_ONLY=true` all tools stay listed, but any call that would write (including POST previews such as `crm_preview_appointment`) fails locally with a clear message.
+- Error messages never include the API key.
 
 > **URL base:** use the production backend URL (e.g. `https://careful-anaconda-127.convex.site`). Integrations created before 02/10/2026 against another URL must be updated.
 
