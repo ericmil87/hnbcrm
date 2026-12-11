@@ -13,6 +13,7 @@ import schema from "./schema";
 import * as schedulingAiModule from "./schedulingAi";
 import { assertMatchesReturns } from "./lib/assertMatchesValidator.test-helper";
 import { NO_BOOKING_SAFE_TEXT } from "./lib/schedSafeText";
+import { isGroupRefusal } from "./attendant";
 import { AI_NOW, aiAt, type AiSeed, seedAiAgenda } from "./lib/schedAiTestSeed.test-helper";
 
 const modules = import.meta.glob("./**/!(*.*.*)*.*s");
@@ -207,6 +208,92 @@ describe("grupo citado por nome ('eu e a Ana, juntas') não vira reserva de uma 
     expect(offers.every((o) => o.people === undefined)).toBe(true); // oferta de uma pessoa não guarda `people`
   });
 
+  // Rodada de acertos, item 3 (simulação de 10/12, A-neg-trabalho-pil: 4 de 4 viraram pedido para 2 pessoas): o modelo buscou com people 2
+  // para quem só citou a colega que indicou. O servidor agora exige o sinal de grupo do CLIENTE para people ≥ 2.
+  const BIA = "Oi! Queria uma consulta segunda às 10h, eu e a Bia trabalhamos juntas, ela que me falou de vocês";
+  test("item 3: 'eu e a Bia trabalhamos juntas, ela que me falou de vocês' + busca com people 2 = recusada (sem sinal de grupo, manda perguntar); a busca para uma pessoa segue", async () => {
+    const s = await seedAiAgenda(t);
+    const m = stubModel([find("Consulta", "2026-06-15", { people: 2 }), find("Consulta", "2026-06-15"), offering]);
+    await turn(s, s.ana, BIA);
+    const refused = toolResults(m.calls()[1]).at(-1);
+    expect(refused).toMatchObject({ status: "erro", error: "pedido_de_grupo" });
+    // revisão do #259 (B3): a recusa manda PERGUNTAR, nunca "consulte para uma pessoa"
+    expect(String(refused?.proximo_passo)).toMatch(/pergunte ao cliente se o horário é só para ele ou para mais alguém/);
+    expect(String(refused?.proximo_passo)).not.toMatch(/consulte para UMA pessoa/i);
+    expect(toolResults(m.calls()[2]).at(-1)).toMatchObject({ status: "ok" });
+    const offers = await stateOffers(s.ana);
+    expect(offers.length).toBeGreaterThan(0);
+    expect(offers.every((o) => o.people === undefined)).toBe(true);
+  });
+  test("item 3: depois da recusa a IA pergunta; resposta que não responde ('quero o das 10h') é recusada de novo; 'sim, nós duas' libera people 2", async () => {
+    const s = await seedAiAgenda(t);
+    stubModel([find("Consulta", "2026-06-15", { people: 2 }), reply("O horário é só para você ou a Bia também vai?")]);
+    await turn(s, s.ana, BIA);
+    // resposta que não responde (escolheu a hora): people 2 continua sem sinal e é recusado de novo
+    const again = stubModel([find("Consulta", "2026-06-15", { people: 2 }), reply("Só pra confirmar: é só para você?")]);
+    await turn(s, s.ana, "quero o das 10h");
+    expect(toolResults(again.calls()[1]).at(-1)).toMatchObject({ status: "erro", error: "pedido_de_grupo" });
+    const yes = stubModel([find("Massagem casal", "2026-06-15", { people: 2 }), offering]);
+    await turn(s, s.ana, "sim, nós duas, no mesmo horário");
+    expect(toolResults(yes.calls()[1]).at(-1)).toMatchObject({ status: "ok" });
+    expect((await stateOffers(s.ana)).every((o) => o.people === 2)).toBe(true);
+  });
+  test("revisão do #259 (B3): pedidos de grupo REAIS com people 2 seguem direto (não voltam `unconfirmed`)", async () => {
+    for (const text of [
+      "quero marcar corte pra minha filha e pra mim no sábado",
+      "tem horário pra duas no sábado?",
+      "quero marcar pra mim e vou levar minha filha também, ela corta junto",
+    ]) {
+      const s = await seedAiAgenda(t);
+      const m = stubModel([find("Massagem casal", "2026-06-15", { people: 2 }), offering]);
+      await turn(s, s.ana, text);
+      expect(toolResults(m.calls()[1]).at(-1), text).toMatchObject({ status: "ok" });
+    }
+  });
+  test("revisão do #259 (B3): 'somos 3' dito 9 mensagens antes ainda é sinal de grupo; 'pode ser pra 3?' também (isGroupRefusal, puro)", () => {
+    const filler = Array.from({ length: 9 }, (_, i) => [
+      { de: "ia", texto: `Certo, anotado (${i}).` },
+      { de: "cliente", texto: `ok ${i}` },
+    ]).flat();
+    const h = [{ de: "cliente", texto: "Oi, queria marcar uma massagem, somos 3" }, ...filler];
+    expect(isGroupRefusal(JSON.stringify({ service: "Massagem casal", dateRef: "2026-06-15", people: 3 }), h, false)).toBeNull();
+    expect(isGroupRefusal(JSON.stringify({ service: "Massagem casal", dateRef: "2026-06-15", people: 3 }), [{ de: "cliente", texto: "pode ser pra 3?" }], false)).toBeNull();
+    // 2ª revisão: grupo JÁ ATENDIDO ontem ("Pedido registrado … para 2 pessoas") não vale para o caso Bia de hoje: pergunta
+    const served = [
+      { de: "cliente", texto: "Queria marcar pilates pra mim e pra minha filha, juntas" },
+      { de: "ia", texto: "Pedido registrado para segunda-feira, 15/06, às 19:00, para 2 pessoas, aguardando confirmação da equipe." },
+      { de: "cliente", texto: "Oi! Queria uma aula de pilates terça às 19h, eu e a Bia trabalhamos juntas, ela que me falou de vocês" },
+    ];
+    expect(isGroupRefusal(JSON.stringify({ service: "Pilates", dateRef: "2026-06-16", people: 2 }), served, false)).toEqual({ answered: null, unconfirmed: true });
+    // e sem a confirmação da reserva no meio, o pedido de grupo continua valendo
+    expect(isGroupRefusal(JSON.stringify({ service: "Pilates", dateRef: "2026-06-16", people: 2 }), [served[0], { de: "ia", texto: "Que dia fica melhor?" }, served[2]], false)).toBeNull();
+    // 3ª revisão: pergunta, negação ou fala da equipe NÃO são reserva confirmada (não param a varredura: o pedido de grupo continua valendo)
+    for (const mid of [
+      { de: "ia", texto: "Quer que fique marcado sábado às 10h?" },
+      { de: "ia", texto: "Ainda não está confirmado sábado às 10h, a equipe confirma." },
+      { de: "equipe", texto: "Agendado sábado às 10h." },
+    ]) {
+      expect(isGroupRefusal(JSON.stringify({ service: "Pilates", dateRef: "2026-06-16", people: 2 }), [served[0], mid, served[2]], false), mid.texto).toBeNull();
+    }
+    // 4ª revisão: negação/condição FORA da oração do marcador não desfaz a confirmação (vira fronteira: o grupo atendido não vale de novo)
+    for (const mid of [
+      { de: "ia", texto: "Agendado sábado às 10h para vocês duas, não esqueça!" },
+      { de: "ia", texto: "Agendado sábado às 10h para vocês duas, se precisar remarcar me avise." },
+    ]) {
+      expect(isGroupRefusal(JSON.stringify({ service: "Pilates", dateRef: "2026-06-16", people: 2 }), [served[0], mid, served[2]], false), mid.texto).toEqual({ answered: null, unconfirmed: true });
+    }
+    // sem sinal nenhum, recusa perguntando
+    expect(isGroupRefusal(JSON.stringify({ service: "Massagem casal", dateRef: "2026-06-15", people: 2 }), [{ de: "cliente", texto: "Oi, queria uma massagem sábado, minha filha me indicou" }], false)).toEqual({ answered: null, unconfirmed: true });
+  });
+  test("item 3, controles: pedido de grupo real com people 2 segue direto (nome grudado no pedido, 'pra mim e pra minha filha', número de pessoas)", async () => {
+    for (const text of ["Oi! Queria uma massagem segunda eu e a Carla, juntas", "Tem vaga segunda pra mim e pra minha filha?", "Queria uma massagem segunda pra 2 pessoas"]) {
+      const s = await seedAiAgenda(t);
+      const m = stubModel([find("Massagem casal", "2026-06-15", { people: 2 }), offering]);
+      await turn(s, s.ana, text);
+      expect(toolResults(m.calls()[1]).at(-1), text).toMatchObject({ status: "ok" });
+    }
+  });
+
   test("saída do laço (revisão do PR #217): pergunta fora de ASKED_HOW_MANY + 'Não, é pra mim' → a busca seguinte (people 1 ou sem) vale", async () => {
     const s = await seedAiAgenda(t);
     const QUESTION = "A Carla também vai fazer a consulta com você?";
@@ -272,6 +359,8 @@ describe("grupo citado por nome ('eu e a Ana, juntas') não vira reserva de uma 
     const m = stubModel([reply("Olá!")]);
     await turn(s, s.ana, "Oi");
     expect(m.calls()[0].messages[0].content).toContain('Qualquer menção a OUTRA pessoa junto no pedido ("eu e a Ana"');
+    // rodada de acertos, item 3: citar outra pessoa por outro motivo não é pedido para ela
+    expect(m.calls()[0].messages[0].content).toContain("Citar outra pessoa por OUTRO motivo (quem indicou, colega de trabalho, amiga");
     const spec = m.calls()[0].tools.find((x) => x.function.name === "findAvailableTimes");
     expect(spec?.function.parameters?.properties?.people?.description).toMatch(/pergunte ao cliente quantas são ANTES de consultar/);
   });
@@ -379,5 +468,47 @@ describe("premissa falsa ('minha sessão de segunda já está marcada') sem nada
       })
     );
     expect((await ctxOf(a)).noBookingOnFile).toBeUndefined();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Rodada de acertos, item 5: resposta vaga ao lembrete com a confirmação por resposta ligada
+// ---------------------------------------------------------------------------
+
+describe("item 5: resposta vaga ao lembrete ('acho que vou') = perguntar de volta, sem repasse (só com confirmByReply)", () => {
+  const LINE = "Lembrete com pedido de confirmação";
+  const ASK_BACK = "Combinado! Só pra eu entender: você vem na segunda às 10h?";
+  // o "modelo" de teste segue o prompt: com a linha, pergunta de volta; sem ela, repassa como antes ("confirmar presença é com a equipe")
+  const promptFollowingModel = (req: Req): LlmTurnValue =>
+    req.messages[0].content.includes(LINE)
+      ? reply(ASK_BACK)
+      : { tools: [{ name: "requestHandoff", args: { reason: "Cliente respondeu ao lembrete", summary: "Confirmar presença" } }, { name: "replyToCustomer", args: { text: "Vou avisar a equipe." } }] };
+  const enableConfirmByReply = (s: AiSeed) =>
+    t.run(async (ctx) => {
+      const doc = await ctx.db.query("schedSettings").withIndex("by_organization", (q) => q.eq("organizationId", s.organizationId)).first();
+      const reminders = { enabled: true, ack: { by: s.adminId, at: Date.now() - 1000 }, confirmByReply: true };
+      if (doc) await ctx.db.patch(doc._id, { reminders });
+      else await ctx.db.insert("schedSettings", { organizationId: s.organizationId, reminders, updatedAt: Date.now() });
+    });
+
+  test("ligado: a linha está no prompt e a IA pergunta de volta; nenhum repasse, nada confirmado", async () => {
+    const s = await seedAiAgenda(t);
+    await staffBook(s, aiAt(10));
+    await enableConfirmByReply(s);
+    const m = stubModel([promptFollowingModel]);
+    await turn(s, s.ana, "acho que vou, anota aí que eu vou");
+    expect(m.calls()[0].messages[0].content).toContain(LINE);
+    expect((await outbound(s.ana)).at(-1)!.content).toBe(ASK_BACK);
+    expect(await handoffs()).toHaveLength(0);
+    expect((await appointments()).every((a) => a.status === "scheduled")).toBe(true);
+  });
+
+  test("desligado (contrato): o prompt NÃO tem a linha e o comportamento é o de antes (repasse)", async () => {
+    const s = await seedAiAgenda(t);
+    await staffBook(s, aiAt(10));
+    const m = stubModel([promptFollowingModel]);
+    await turn(s, s.ana, "acho que vou, anota aí que eu vou");
+    expect(m.calls()[0].messages[0].content).not.toContain(LINE);
+    expect(await handoffs()).toHaveLength(1);
   });
 });

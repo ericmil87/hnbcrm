@@ -112,13 +112,31 @@ const ONLY_ME = /\b(?:so|apenas|somente)\s+(?:pra|para|eu|comigo|mim|minh[ao]|me
 const COMPANION_ONLY = /\b(?:so|apenas|somente)\s+(?:espera\w*|acompanha\w*|assiste|vai junto|vem junto)\b|\bnao\s+(?:vai|vem|quer)\s+(?:fazer|marcar|cortar)\b/;
 const MARCAR = /\b(?:marcar|agendar|horario|vaga|consulta|sessao|atendimento|agenda)\b/;
 
+/**
+ * Revisão do #259 (B3): pedidos de grupo REAIS que o detector não via e que, com a recusa `unconfirmed`, viravam "consulte para uma pessoa".
+ *  - "pra minha filha e pra mim", "pra ela e pra mim" (a ordem inversa de `PRA_MIM_N`);
+ *  - "tem horário pra duas no sábado?", "pode ser pra 3?": número de pessoas sem "pessoas" (nunca hora: "pra duas da tarde", "pra 3h",
+ *    "pra duas e meia"; nunca quantidade de outra coisa: "pra duas semanas", "pra 3 sessões");
+ *  - "vou levar minha filha também, ela corta junto": a companhia que TAMBÉM é atendida (a que só espera/assiste sai em `COMPANION_ONLY`).
+ */
+const PRA_KIN_MIM = new RegExp(`\\b(?:para|pra|pro)\\s+(?:(?:a|o)\\s+)?(?:(?:minha|meu)\\s+${KIN}|ela|ele)\\s+e\\s+(?:para|pra)\\s+mim\\b`);
+const PRA_N_PEOPLE =
+  /(?<!\b(?:as|a|dia|ate|das|de)\s)\b(?:para|pra)\s+(?:duas|dois|tres|quatro|[2-4])\b(?!\s*(?:h\b|hs\b|:|horas?\b|da\s+(?:tarde|manha|noite)|em\s+ponto|e\s+(?:meia|quinze|trinta|\d)|\d|semanas?\b|meses\b|dias\b|sess\w*|aulas?\b|vezes\b|minutos\b|reais\b|anos\b|parcelas?\b|horarios?\b))/;
+const BRING_KIN = new RegExp(`\\b(?:vou\\s+levar|levo|levarei|vou\\s+trazer|trago)\\s+(?:(?:a|o)\\s+)?(?:minha|meu)\\s+${KIN}\\b[^.!?]{0,60}?\\b(?:junto|juntos|juntas|tambem)\\b`);
+/** A companhia só vai ver/assistir/acompanhar ("vou levar minha filha também pra ela ver"). */
+const VIEW_ONLY = /\b(?:pra|para)\s+(?:ela|ele)\s+(?:ver|assistir|olhar|conhecer|acompanhar|esperar|me\s+acompanhar)\b|\b(?:so|apenas)\s+(?:pra|para)\s+(?:ver|acompanhar|assistir|olhar)\b|\b(?:vai|vem)\s+(?:so\s+)?(?:assistir|olhar|esperar|acompanhar)\b/;
+const OTHER_TOO = /\b(?:ela|ele)\s+(?:tambem\s+)?(?:corta|faz|vai\s+(?:fazer|cortar)|quer\s+(?:fazer|cortar))\s+(?:junto|tambem)\b/;
+
 /** O texto fala de MAIS DE UMA pessoa que querem marcar? (número de pessoas, ou parentesco/companhia + intenção de marcar; "só eu" vence.) */
 export function mentionsGroup(text: string): boolean {
   const raw = withEh(text);
   const n = norm(raw);
   if (ONLY_ME.test(n) || COMPANION_ONLY.test(n) || PAST.test(n)) return false;
-  if (GRUPO_COUNT.test(n)) return true;
+  if (GRUPO_COUNT.test(n) || PRA_N_PEOPLE.test(n)) return true;
+  // 2ª revisão do #259: "vou levar minha filha também, ela corta junto" dita SOZINHA não tem verbo de marcar e é grupo; a que só vai ver/assistir não
+  if ((BRING_KIN.test(n) || OTHER_TOO.test(n)) && !VIEW_ONLY.test(n)) return true;
   if (!BOOKING_INTENT.test(n)) return false;
+  if (PRA_KIN_MIM.test(n)) return true;
   if (GRUPO_KIN.test(n) || CASAL.test(n)) return true;
   if (NOS_N.test(n) && NOS_N_BOOK.test(n) && !NOS_N_PAST.test(n)) return true;
   if (PRA_MIM_N.test(n) || PRA_MIM_CAP.test(raw)) return true;
@@ -170,6 +188,15 @@ export function groupCountAnswer(text: string): number | "grupo" | null {
   if (/\b(?:ambas|ambos)\b/.test(n)) return 2;
   if (/\beu\s*,\s*(?:(?:a|o)\s+)?(?:minha|meu|[a-z]{2,})\b[^.!?]{0,40}\be\s+/.test(n)) return "grupo";
   if (new RegExp(`\\beu\\s+e\\s+(?:(?:(?:a|o)\\s+)?(?:minha|meu)\\s+${KIN}|ela|ele|(?:a|o)\\s+(?!${NOT_PERSON}\\b)[a-z]{2,})\\b`).test(n)) return 2;
+  // 3ª revisão do #259: "pra mim e pra ela", "pra minha filha e eu", "sim, minha filha também" também respondem 2 (a IA perguntava de novo)
+  // 4ª revisão: com ressalva (acompanhar, "mas", "depois de mim", horários diferentes) não conta: `null` e a IA pergunta
+  const OTHER = `(?:(?:(?:a|o)\\s+)?(?:minha|meu)\\s+${KIN}|ela|ele)`;
+  const DOUBT = /\b(?:nao|acompanh\w*|so\s+(?:vem|vai|espera|assiste)|mas|porem|depois|antes|diferentes?|separad\w*|outro\s+(?:horario|dia))\b/;
+  if (!DOUBT.test(n)) {
+    if (new RegExp(`\\b(?:pra|para)\\s+mim\\s+e\\s+(?:(?:pra|para)\\s+)?${OTHER}\\b`).test(n)) return 2;
+    if (new RegExp(`\\b(?:(?:pra|para)\\s+)?${OTHER}\\s+e\\s+(?:(?:pra|para)\\s+)?(?:eu|mim)\\b`).test(n)) return 2;
+    if (new RegExp(`\\b(?:(?:a|o)\\s+)?(?:minha|meu)\\s+${KIN}\\s+tambem\\b`).test(n)) return 2;
+  }
   if (/\ba gente\b|\b(?:ela|ele)\s+tambem\b|\bmais\s+(?:uma|um)\s+pessoa\b/.test(n)) return "grupo";
   return null;
 }
@@ -400,6 +427,28 @@ const PRESENCE_YES = new Set([
   "pode confirmar",
   "pode confirmar sim",
   "sim pode confirmar",
+  // Rodada de acertos, item 5: afirmações INEQUÍVOCAS de que vem, ditas de outro jeito. "👍" segue FORA: no WhatsApp é o "ok/recebi"
+  // genérico (lido como ciência do lembrete, não compromisso de vir) e foi excluído de propósito no #251; "claro" e "vou" sozinhos também.
+  "estarei ai",
+  "estarei presente",
+  "sim estarei",
+  "estarei sim",
+  "sim estarei presente",
+  "vou estar la",
+  "vou estar ai",
+  "vou estar la sim",
+  "sim vou estar la",
+  "pode contar comigo",
+  "sim pode contar comigo",
+  "confirmadissimo",
+  "confirmadissima",
+  "sim confirmado",
+  "sim confirmada",
+  "confirmado sim",
+  "confirmada sim",
+  "claro que sim",
+  "sim claro",
+  "claro que vou",
 ]);
 /** Cortesia que pode vir DEPOIS da afirmação (nunca sozinha). Mais longas primeiro. */
 const PRESENCE_COURTESY = ["ate amanha", "ate mais", "ate la", "ta bom", "por favor", "obrigado", "obrigada", "brigado", "brigada", "valeu", "ok", "ta"];
