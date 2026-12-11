@@ -9,7 +9,11 @@ import { Card } from "@/components/ui/Card";
 import { roleLabel } from "@/lib/roleLabel";
 import { usePageTitle } from "@/hooks/usePageTitle";
 import { useNow } from "@/hooks/useNow";
+import { useSearchParamState } from "@/hooks/useSearchParamState";
+import { enumParam, stringParam } from "@/lib/searchParamState";
+import { USER_SORT_LABELS, USER_SORT_VALUES, effectiveSearch, userHints, userQueryArgs, userSortAvailability, type UserControls, type UserSort } from "@/lib/adminLists";
 import { EMPTY, formatDate, formatRelative } from "@/lib/format";
+import { AdminListControls } from "./AdminListControls";
 import { AdminLoading, ADMIN_TIME_ZONE, LoadMoreFooter, useIsDesktop, type PagedStatus } from "./adminUi";
 
 export interface AdminUserRow {
@@ -24,6 +28,8 @@ export interface AdminUserRow {
 }
 
 const tz = { timeZone: ADMIN_TIME_ZONE };
+const SORT_PARAM = enumParam<UserSort>(USER_SORT_VALUES, "newest");
+const SORT_OPTIONS = USER_SORT_VALUES.map((v) => ({ value: v, label: USER_SORT_LABELS[v] }));
 
 function VerifiedBadge({ verified }: { verified: boolean }) {
   return verified ? (
@@ -60,18 +66,29 @@ interface AdminUsersViewProps {
   rows: ReadonlyArray<AdminUserRow> | undefined;
   pageStatus: PagedStatus;
   onLoadMore: () => void;
+  controls: UserControls;
+  onControlsChange: (next: UserControls) => void;
   now: number;
   desktop: boolean;
 }
 
-export function AdminUsersView({ rows, pageStatus, onLoadMore, now, desktop }: AdminUsersViewProps) {
+export function AdminUsersView({ rows, pageStatus, onLoadMore, controls, onControlsChange, now, desktop }: AdminUsersViewProps) {
   return (
     <div className="space-y-6">
-      <PageHeader title="Usuários" subtitle="Do mais novo para o mais antigo" />
+      <PageHeader title="Usuários" subtitle="Busque por nome ou e-mail e escolha a ordem" />
+      <AdminListControls
+        search={{ value: controls.search, onChange: (search) => onControlsChange({ ...controls, search }), label: "Buscar usuário por nome ou e-mail", placeholder: "Buscar por nome ou e-mail" }}
+        selects={[{ id: "sort", label: "Ordenar por", value: controls.sort, options: SORT_OPTIONS, availability: userSortAvailability(controls), onChange: (v) => onControlsChange({ ...controls, sort: v as UserSort }) }]}
+        hints={userHints(controls)}
+      />
       {rows === undefined ? (
         <AdminLoading />
       ) : rows.length === 0 ? (
-        <EmptyState icon={Users} title="Nenhum usuário ainda" description="Quando alguém criar uma conta, ela aparece aqui." />
+        effectiveSearch(controls.search) !== null ? (
+        <EmptyState icon={Users} title="Nenhum usuário encontrado" description="Tente outro trecho do nome ou do e-mail." />
+      ) : (
+        <EmptyState icon={Users} title="Nenhum usuário ainda" description={controls.sort === "last_seen" ? "Ninguém tem presença registrada ainda." : "Quando alguém criar uma conta, ela aparece aqui."} />
+      )
       ) : desktop ? (
         <div className="overflow-x-auto rounded-card border border-border bg-surface-raised">
           <table className="w-full text-left text-sm">
@@ -125,7 +142,10 @@ export function AdminUsersView({ rows, pageStatus, onLoadMore, now, desktop }: A
 
 export function AdminUsersPage() {
   usePageTitle("Administração · Usuários");
-  const { results, status, loadMore } = usePaginatedQuery(api.platformAdmin.listUsers, {}, { initialNumItems: 25 });
+  const sort = useSearchParamState("ordem", SORT_PARAM);
+  const search = useSearchParamState("q", stringParam);
+  const controls: UserControls = { sort: sort.value, search: search.value ?? "" };
+  const { results, status, loadMore } = usePaginatedQuery(api.platformAdmin.listUsers, userQueryArgs(controls), { initialNumItems: 25 });
   const now = useNow();
   const desktop = useIsDesktop();
   return (
@@ -133,6 +153,8 @@ export function AdminUsersPage() {
       rows={status === "LoadingFirstPage" ? undefined : (results as AdminUserRow[])}
       pageStatus={status}
       onLoadMore={() => loadMore(25)}
+      controls={controls}
+      onControlsChange={(next) => sort.set(next.sort, { history: "replace", also: { q: stringParam.serialize(next.search) } })}
       now={now}
       desktop={desktop}
     />

@@ -28,7 +28,31 @@ import {
 } from "./lib/trialExtension";
 import { trialEndOf } from "./lib/entitlements";
 import { isMembershipRevoked } from "./lib/auth";
-import { ONLINE_MAX_ROWS, ONLINE_MAX_WINDOW_MS } from "./lib/platformPresence";
+import { ONLINE_MAX_ROWS, ONLINE_MAX_WINDOW_MS, RECENT_MAX_WINDOW_MS } from "./lib/platformPresence";
+import { resolveEntitlements } from "./lib/entitlements";
+import { rearmScheduledMessagesForOrg } from "./billingCron";
+import {
+  billingAuditSnapshot,
+  detachProviderPatch,
+  isValidTrialDays,
+  liveSubscriptionOf,
+  trialAfterVip,
+  UNSET_VIP_TRIAL_DAYS,
+  VIP_REASON_MAX,
+  VIP_REASON_MIN,
+  VIP_SET_ORG_REASON,
+  VIP_UNSET_ORG_REASON,
+  vipBilling,
+  vipSummary,
+  isVipBilling,
+  isLegacyBilling,
+  detachedProviderIds,
+  liveItemsFromAuditDetails,
+  acceptanceMatches,
+  mergeLiveItems,
+  type LiveItem,
+  PROVIDER_CANCEL_ORG_REASON,
+} from "./lib/vipAccount";
 import { maskDigitRuns } from "./lib/telegramFormat";
 import { platformSnapshotValidator } from "./schemaPlatform";
 
@@ -175,6 +199,16 @@ export const overview = query({
 
 // ── Organizações ────────────────────────────────────────────────────────────────
 
+/** Cada coisa viva no gateway; `providerId` é do super-admin (achar no Asaas), nunca vai para a org. */
+const liveItemValidator = v.object({
+  kind: v.union(v.literal("subscription"), v.literal("pending_upgrade"), v.literal("open_checkout"), v.literal("open_adjustment")),
+  providerId: v.union(v.null(), v.string()),
+  plan: v.union(v.null(), planValidator),
+  billingCycle: v.union(v.null(), v.literal("monthly"), v.literal("quarterly"), v.literal("yearly")),
+  valueCents: v.union(v.null(), v.number()),
+  since: v.union(v.null(), v.number()),
+});
+
 const orgRowValidator = v.object({
   _id: v.id("organizations"),
   name: v.string(),
@@ -187,6 +221,17 @@ const orgRowValidator = v.object({
   /** Instante da ativação (1º canal conectado); `null` = ainda não. */
   activatedAt: v.union(v.null(), v.number()),
   quiet: v.boolean(),
+  /** VIP = `legacy` E `quiet` (o que `setVip` grava). */
+  vip: v.boolean(),
+  /** Legacy sem `quiet` (ou sem `billing`): funciona como VIP (sem cobrança/gate), mas ninguém a marcou. */
+  legacyPlain: v.boolean(),
+  /** As ações existem para esta org (mesma regra das mutations): ligar = não é VIP; "tirar" = é legacy (VIP ou pura). */
+  canSetVip: v.boolean(),
+  canUnsetVip: v.boolean(),
+  /** Ainda há assinatura recorrente (ou pagamento pendente) ligada ao gateway: ligar o VIP exige confirmação. */
+  liveSubscription: v.boolean(),
+  /** "Falta cancelar no Asaas": o VIP desvinculou cobrança viva e o cancelamento ainda não foi declarado. */
+  pendingProviderCancel: v.boolean(),
   memberCount: v.number(),
   memberCountCapped: v.boolean(),
   owner: v.union(v.null(), v.object({ name: v.string(), email: v.union(v.null(), v.string()) })),
@@ -208,47 +253,141 @@ async function ownerOf(ctx: QueryCtx, org: Doc<"organizations">): Promise<{ name
   return { name: member.name, email };
 }
 
-/** Orgs mais novas primeiro, opcionalmente por status do plano (`legacy` = só as com billing legacy gravado). */
+async function subscriptionOf(ctx: QueryCtx, organizationId: Id<"organizations">) {
+  return await ctx.db
+    .query("orgSubscriptions")
+    .withIndex("by_organization", (q) => q.eq("organizationId", organizationId))
+    .first();
+}
+
+/**
+ * Itens ainda a cancelar no Asaas: junta os `liveItems` de TODOS os `vip.set` desde a última
+ * `vip.provider_cancel_confirmed` (leitura limitada pelo índice; sem repetir `kind:providerId`). Sem o
+ * audit legível, cai na assinatura principal guardada.
+ */
+async function itemsToCancelOf(ctx: QueryCtx, organizationId: Id<"organizations">, sub: Doc<"orgSubscriptions"> | null): Promise<LiveItem[]> {
+  if (!sub || sub.detachedByVipAt === undefined) return [];
+  const rows = await ctx.db
+    .query("platformAdminAudit")
+    .withIndex("by_target_and_created", (q) => q.eq("targetId", organizationId))
+    .order("desc")
+    .take(100);
+  const lists: LiveItem[][] = [];
+  for (const r of rows) {
+    if (r.action === "vip.provider_cancel_confirmed") break;
+    if (r.action === "vip.set") {
+      const items = liveItemsFromAuditDetails(r.details);
+      if (items) lists.push(items);
+    }
+  }
+  const merged = mergeLiveItems(lists.reverse()); // mais antigos primeiro
+  if (merged.length > 0) return merged;
+  return sub.lastProviderSubscriptionId
+    ? [{ kind: "subscription" as const, providerId: sub.lastProviderSubscriptionId, plan: null, billingCycle: null, valueCents: null, since: null }]
+    : [];
+}
+
+async function orgRowOf(ctx: QueryCtx, org: Doc<"organizations">) {
+  const members = await ctx.db
+    .query("teamMembers")
+    .withIndex("by_organization_and_type", (q) => q.eq("organizationId", org._id).eq("type", "human"))
+    .take(MEMBER_COUNT_CAP + 1);
+  const active = members.filter((m) => !isMembershipRevoked(m));
+  const last = await ctx.db
+    .query("auditLogs")
+    .withIndex("by_organization_and_created", (q) => q.eq("organizationId", org._id))
+    .order("desc")
+    .first();
+  const vip = vipSummary(org.billing, await subscriptionOf(ctx, org._id));
+  return {
+    _id: org._id,
+    name: org.name,
+    slug: org.slug,
+    createdAt: org.createdAt,
+    status: org.billing?.status ?? ("legacy" as const),
+    plan: org.billing?.plan ?? null,
+    trialEndsAt: org.billing?.status === "trial" ? (trialEndOf(org.billing) ?? null) : null,
+    activatedAt: org.activatedAt ?? null,
+    quiet: org.billing?.quiet === true,
+    ...vip,
+    memberCount: Math.min(active.length, MEMBER_COUNT_CAP),
+    memberCountCapped: members.length > MEMBER_COUNT_CAP,
+    owner: await ownerOf(ctx, org),
+    lastActivityAt: last?.createdAt ?? null,
+  };
+}
+
+/** Busca por texto: tamanho mínimo/máximo (evita varrer com 1 letra e texto gigante). */
+export const ADMIN_SEARCH_MIN = 2;
+export const ADMIN_SEARCH_MAX = 80;
+function cleanSearch(raw: string | undefined): string | null {
+  const text = (raw ?? "").replace(/\s+/g, " ").trim();
+  if (text.length === 0) return null;
+  if (text.length < ADMIN_SEARCH_MIN || text.length > ADMIN_SEARCH_MAX) {
+    throw new ConvexError({ code: "bad_search", message: `A busca precisa ter de ${ADMIN_SEARCH_MIN} a ${ADMIN_SEARCH_MAX} caracteres.` });
+  }
+  return text;
+}
+
+function unsupportedCombo(message: string): never {
+  throw new ConvexError({ code: "unsupported_combo", message });
+}
+
+/**
+ * Empresas, sempre por índice. Ordem: `newest` (padrão), `oldest` ou `activity` (mais recente
+ * atividade de algum usuário, `platformOrgActivity.by_last_active_at`; só orgs que já tiveram atividade
+ * registrada). Um recorte por vez (índices distintos, nada de filtro em memória): `status`, `vip`
+ * (legacy + `quiet`; para toda legacy use `status:"legacy"`), `activated` (true = ativadas, por data de ativação; false = nunca ativadas) ou `search`
+ * (nome, texto completo; ordem por relevância, ignora `sort`). `sort:"activity"` não combina com recortes.
+ * Combinar recortes lança `ConvexError({code:"unsupported_combo"})`.
+ */
 export const listOrganizations = query({
-  args: { paginationOpts: paginationOptsValidator, status: v.optional(billingStatusValidator) },
+  args: {
+    paginationOpts: paginationOptsValidator,
+    status: v.optional(billingStatusValidator),
+    sort: v.optional(v.union(v.literal("newest"), v.literal("oldest"), v.literal("activity"))),
+    vip: v.optional(v.literal(true)),
+    activated: v.optional(v.boolean()),
+    search: v.optional(v.string()),
+  },
   returns: paginationResultValidator(orgRowValidator),
   handler: async (ctx, args) => {
     await requirePlatformAdmin(ctx);
     assertPageSize(args.paginationOpts);
-    const status = args.status;
-    const base = status
-      ? ctx.db.query("organizations").withIndex("by_billing_status", (q) => q.eq("billing.status", status))
-      : ctx.db.query("organizations");
-    const result = await base.order("desc").paginate(args.paginationOpts);
-    const page = await Promise.all(
-      result.page.map(async (org) => {
-        const members = await ctx.db
-          .query("teamMembers")
-          .withIndex("by_organization_and_type", (q) => q.eq("organizationId", org._id).eq("type", "human"))
-          .take(MEMBER_COUNT_CAP + 1);
-        const active = members.filter((m) => !isMembershipRevoked(m));
-        const last = await ctx.db
-          .query("auditLogs")
-          .withIndex("by_organization_and_created", (q) => q.eq("organizationId", org._id))
-          .order("desc")
-          .first();
-        return {
-          _id: org._id,
-          name: org.name,
-          slug: org.slug,
-          createdAt: org.createdAt,
-          status: org.billing?.status ?? ("legacy" as const),
-          plan: org.billing?.plan ?? null,
-          trialEndsAt: org.billing?.status === "trial" ? (trialEndOf(org.billing) ?? null) : null,
-          activatedAt: org.activatedAt ?? null,
-          quiet: org.billing?.quiet === true,
-          memberCount: Math.min(active.length, MEMBER_COUNT_CAP),
-          memberCountCapped: members.length > MEMBER_COUNT_CAP,
-          owner: await ownerOf(ctx, org),
-          lastActivityAt: last?.createdAt ?? null,
-        };
-      }),
-    );
+    const search = cleanSearch(args.search);
+    const sort = args.sort ?? "newest";
+    const cuts = [args.status !== undefined, args.vip === true, args.activated !== undefined, search !== null].filter(Boolean).length;
+    if (cuts > 1) unsupportedCombo("Use só um recorte por vez: status, VIP, ativação ou busca por nome.");
+    if (sort === "activity" && cuts > 0) unsupportedCombo("A ordem por atividade não combina com filtros nem com a busca.");
+
+    const dir = sort === "oldest" ? "asc" : "desc";
+    if (sort === "activity") {
+      const result = await ctx.db.query("platformOrgActivity").withIndex("by_last_active_at").order("desc").paginate(args.paginationOpts);
+      const page = [];
+      for (const row of result.page) {
+        const org = await ctx.db.get(row.organizationId);
+        if (org) page.push(await orgRowOf(ctx, org));
+      }
+      return { ...result, page };
+    }
+    let result;
+    if (search !== null) {
+      result = await ctx.db.query("organizations").withSearchIndex("search_name", (q) => q.search("name", search)).paginate(args.paginationOpts);
+    } else if (args.activated === true) {
+      result = await ctx.db.query("organizations").withIndex("by_activated_at", (q) => q.gt("activatedAt", 0)).order(dir).paginate(args.paginationOpts);
+    } else if (args.activated === false) {
+      result = await ctx.db.query("organizations").withIndex("by_activated_at", (q) => q.eq("activatedAt", undefined)).order(dir).paginate(args.paginationOpts);
+    } else {
+      const status = args.status;
+      const base =
+        args.vip === true
+          ? ctx.db.query("organizations").withIndex("by_billing_status_and_quiet", (q) => q.eq("billing.status", "legacy").eq("billing.quiet", true))
+          : status
+            ? ctx.db.query("organizations").withIndex("by_billing_status", (q) => q.eq("billing.status", status))
+            : ctx.db.query("organizations");
+      result = await base.order(dir).paginate(args.paginationOpts);
+    }
+    const page = await Promise.all(result.page.map((org) => orgRowOf(ctx, org)));
     return { ...result, page };
   },
 });
@@ -286,7 +425,7 @@ const usageMonthValidator = v.object({
 
 /**
  * Detalhe de uma org: membros (com último acesso), resumo da assinatura (sem documento, e-mail,
- * telefone, endereço, cartão nem ids do provedor), últimas 12 faturas, uso dos últimos 3 meses,
+ * telefone, endereço, cartão; ids do provedor só em `liveSubscriptionInfo`/`itemsToCancel`, para cancelar à mão no Asaas), últimas 12 faturas, uso dos últimos 3 meses,
  * nº de canais e onboarding. `null` se a org não existe.
  */
 export const getOrganization = query({
@@ -318,6 +457,34 @@ export const getOrganization = query({
         canExtend: v.boolean(),
         extensionCount: v.number(),
         extensionRemainingDays: v.number(),
+        /** VIP (`legacy`) e as ações de VIP disponíveis; `liveSubscription` = há assinatura/pagamento no gateway. */
+        vip: v.boolean(),
+        legacyPlain: v.boolean(),
+        canSetVip: v.boolean(),
+        canUnsetVip: v.boolean(),
+        liveSubscription: v.boolean(),
+        pendingProviderCancel: v.boolean(),
+        /** Quando o `setVip` desvinculou (marcador `detachedByVipAt`); `null` = nada pendente. */
+        detachedByVipAt: v.union(v.null(), v.number()),
+        /** O que ainda falta cancelar no Asaas (com `providerId`, só super-admin); vazio sem marcador. */
+        itemsToCancel: v.array(liveItemValidator),
+        /** O que mostrar no aviso antes de ligar o VIP; `null` sem assinatura viva. Os `providerId` são só do super-admin (achar no Asaas). */
+        liveSubscriptionInfo: v.union(
+          v.null(),
+          v.object({
+            billingStatus: v.union(billingStatusValidator, v.literal("none")),
+            plan: v.union(v.null(), planValidator),
+            billingCycle: v.union(v.null(), v.literal("monthly"), v.literal("quarterly"), v.literal("yearly")),
+            chargeCents: v.union(v.null(), v.number()),
+            paymentMethod: v.union(v.literal("card"), v.literal("invoice")),
+            currentPeriodEnd: v.union(v.null(), v.number()),
+            cancelAt: v.union(v.null(), v.number()),
+            hasPendingPayment: v.boolean(),
+            /** Plano da venda manual pendente: o que o 1º pagamento confirmado ativa. */
+            pendingPlan: v.union(v.null(), planValidator),
+            items: v.array(liveItemValidator),
+          }),
+        ),
       }),
       activatedAt: v.union(v.null(), v.number()),
       lastActiveDay: v.union(v.null(), v.string()),
@@ -441,6 +608,10 @@ export const getOrganization = query({
         canExtend: ext.canExtend,
         extensionCount: ext.extensionCount,
         extensionRemainingDays: ext.extensionRemainingDays,
+        ...vipSummary(b, sub),
+        detachedByVipAt: sub?.detachedByVipAt ?? null,
+        itemsToCancel: await itemsToCancelOf(ctx, org._id, sub),
+        liveSubscriptionInfo: liveSubscriptionOf(b, sub),
       },
       activatedAt: org.activatedAt ?? null,
       lastActiveDay: (await orgActivity(ctx, org._id))?.lastActiveDay ?? null,
@@ -557,37 +728,79 @@ const userRowValidator = v.object({
   lastSeenAt: v.union(v.null(), v.number()),
 });
 
-/** Usuários mais novos primeiro, com até 5 orgs e o último acesso. */
+async function userRowOf(ctx: QueryCtx, u: Doc<"users">, lastSeenAt?: number | null) {
+  const memberships = await ctx.db
+    .query("teamMembers")
+    .withIndex("by_user", (q) => q.eq("userId", u._id))
+    .take(6);
+  const organizations = [];
+  for (const m of memberships.slice(0, 5)) {
+    const org = await ctx.db.get(m.organizationId);
+    if (org) organizations.push({ _id: org._id, name: org.name, role: m.role, removed: isMembershipRevoked(m) });
+  }
+  return {
+    _id: u._id,
+    name: u.name ?? null,
+    email: u.email ?? null,
+    createdAt: u._creationTime,
+    verified: typeof u.emailVerificationTime === "number",
+    organizations,
+    organizationsCapped: memberships.length > 5,
+    lastSeenAt: lastSeenAt !== undefined ? lastSeenAt : await lastSeenOf(ctx, u._id),
+  };
+}
+
+/**
+ * Usuários, com até 5 orgs e o último acesso. Ordem: `newest` (padrão), `oldest` ou `last_seen`
+ * (quem acessou há menos tempo primeiro, por `userPresence.by_last_seen`: só quem já tem sinal de
+ * presença). `search` (nome ou e-mail: texto completo + prefixo do e-mail; no mínimo 2 letras) devolve até `numItems`
+ * resultados por relevância, sem próxima página (`isDone:true`), e não combina com `sort:"last_seen"`.
+ */
 export const listUsers = query({
-  args: { paginationOpts: paginationOptsValidator },
+  args: {
+    paginationOpts: paginationOptsValidator,
+    sort: v.optional(v.union(v.literal("newest"), v.literal("oldest"), v.literal("last_seen"))),
+    search: v.optional(v.string()),
+  },
   returns: paginationResultValidator(userRowValidator),
   handler: async (ctx, args) => {
     await requirePlatformAdmin(ctx);
     assertPageSize(args.paginationOpts);
-    const result = await ctx.db.query("users").order("desc").paginate(args.paginationOpts);
-    const page = await Promise.all(
-      result.page.map(async (u) => {
-        const memberships = await ctx.db
-          .query("teamMembers")
-          .withIndex("by_user", (q) => q.eq("userId", u._id))
-          .take(6);
-        const organizations = [];
-        for (const m of memberships.slice(0, 5)) {
-          const org = await ctx.db.get(m.organizationId);
-          if (org) organizations.push({ _id: org._id, name: org.name, role: m.role, removed: isMembershipRevoked(m) });
-        }
-        return {
-          _id: u._id,
-          name: u.name ?? null,
-          email: u.email ?? null,
-          createdAt: u._creationTime,
-          verified: typeof u.emailVerificationTime === "number",
-          organizations,
-          organizationsCapped: memberships.length > 5,
-          lastSeenAt: await lastSeenOf(ctx, u._id),
-        };
-      }),
-    );
+    const search = cleanSearch(args.search);
+    const sort = args.sort ?? "newest";
+    if (search !== null) {
+      if (sort === "last_seen") unsupportedCombo("A ordem por último acesso não combina com a busca.");
+      const n = args.paginationOpts.numItems;
+      // Prefixo do e-mail pelo índice do Auth (determinístico: o texto completo tokeniza o e-mail por palavra).
+      const lower = search.toLowerCase();
+      const byPrefix = await ctx.db
+        .query("users")
+        .withIndex("email", (q) => q.gte("email", lower).lt("email", lower + "\uffff"))
+        .take(n);
+      const [byName, byEmail] = await Promise.all([
+        ctx.db.query("users").withSearchIndex("search_name", (q) => q.search("name", search)).take(n),
+        ctx.db.query("users").withSearchIndex("search_email", (q) => q.search("email", search)).take(n),
+      ]);
+      const seen = new Set<string>();
+      const found: Doc<"users">[] = [];
+      for (const u of [...byPrefix, ...byName, ...byEmail]) {
+        if (seen.has(u._id) || found.length >= n) continue;
+        seen.add(u._id);
+        found.push(u);
+      }
+      return { page: await Promise.all(found.map((u) => userRowOf(ctx, u))), isDone: true, continueCursor: "" };
+    }
+    if (sort === "last_seen") {
+      const result = await ctx.db.query("userPresence").withIndex("by_last_seen").order("desc").paginate(args.paginationOpts);
+      const page = [];
+      for (const row of result.page) {
+        const u = await ctx.db.get(row.userId);
+        if (u) page.push(await userRowOf(ctx, u, row.lastSeenAt));
+      }
+      return { ...result, page };
+    }
+    const result = await ctx.db.query("users").order(sort === "oldest" ? "asc" : "desc").paginate(args.paginationOpts);
+    const page = await Promise.all(result.page.map((u) => userRowOf(ctx, u)));
     return { ...result, page };
   },
 });
@@ -611,21 +824,49 @@ const paymentRowValidator = v.object({
   addons: v.object({ groupsAddon: v.boolean(), extraChannels: v.number(), units: v.number() }),
 });
 
-/** Faturas de todas as orgs, mais novas (por criação) primeiro; `status` usa o índice `by_status`. */
+const invoiceStatusValidator = v.union(v.literal("pending"), v.literal("paid"), v.literal("overdue"), v.literal("canceled"), v.literal("refunded"));
+const invoiceMethodValidator = v.union(v.literal("pix"), v.literal("boleto"), v.literal("card"), v.literal("transfer"));
+
+/**
+ * Faturas de todas as orgs, mais novas primeiro (por criação). Recortes por índice: `status`;
+ * `method` (forma da FATURA: pix/boleto/card/transfer), sozinho ou com `status`; `organizationId` (por
+ * vencimento, mais novo primeiro; não combina com os outros). `sort:"paid"` (exige `status`, sem
+ * `method`) ordena por data de pagamento, mais recente primeiro. Ciclo da assinatura NÃO é filtro:
+ * vive em `orgSubscriptions`, não na fatura (a linha devolve `billingCycle` só para exibir).
+ * Combinação sem índice lança `ConvexError({code:"unsupported_combo"})`.
+ */
 export const listPayments = query({
   args: {
     paginationOpts: paginationOptsValidator,
-    status: v.optional(v.union(v.literal("pending"), v.literal("paid"), v.literal("overdue"), v.literal("canceled"), v.literal("refunded"))),
+    status: v.optional(invoiceStatusValidator),
+    method: v.optional(invoiceMethodValidator),
+    organizationId: v.optional(v.id("organizations")),
+    sort: v.optional(v.union(v.literal("created"), v.literal("paid"))),
   },
   returns: paginationResultValidator(paymentRowValidator),
   handler: async (ctx, args) => {
     await requirePlatformAdmin(ctx);
     assertPageSize(args.paginationOpts);
-    const status = args.status;
-    const base = status
-      ? ctx.db.query("billingInvoices").withIndex("by_status", (q) => q.eq("status", status))
-      : ctx.db.query("billingInvoices");
-    const result = await base.order("desc").paginate(args.paginationOpts);
+    const { status, method, organizationId } = args;
+    if (organizationId !== undefined && (status !== undefined || method !== undefined || args.sort === "paid")) {
+      unsupportedCombo("Filtrar por empresa não combina com status, forma de pagamento nem ordem por pagamento.");
+    }
+    let q;
+    if (args.sort === "paid") {
+      if (status === undefined || method !== undefined) unsupportedCombo("A ordem por data de pagamento exige um status e não combina com a forma de pagamento.");
+      q = ctx.db.query("billingInvoices").withIndex("by_status_and_paid_at", (r) => r.eq("status", status));
+    } else if (organizationId !== undefined) {
+      q = ctx.db.query("billingInvoices").withIndex("by_organization_and_due_date", (r) => r.eq("organizationId", organizationId));
+    } else if (status !== undefined && method !== undefined) {
+      q = ctx.db.query("billingInvoices").withIndex("by_status_and_payment_method", (r) => r.eq("status", status).eq("paymentMethod", method));
+    } else if (method !== undefined) {
+      q = ctx.db.query("billingInvoices").withIndex("by_payment_method", (r) => r.eq("paymentMethod", method));
+    } else if (status !== undefined) {
+      q = ctx.db.query("billingInvoices").withIndex("by_status", (r) => r.eq("status", status));
+    } else {
+      q = ctx.db.query("billingInvoices");
+    }
+    const result = await q.order("desc").paginate(args.paginationOpts);
     const orgs = new Map<string, Doc<"organizations"> | null>();
     const subs = new Map<string, Doc<"orgSubscriptions"> | null>();
     const page = [];
@@ -702,6 +943,39 @@ export const listWebhookFailures = query({
 
 // ── Online agora ────────────────────────────────────────────────────────────────
 
+const presenceRowValidator = v.object({
+  userId: v.id("users"),
+  name: v.union(v.null(), v.string()),
+  email: v.union(v.null(), v.string()),
+  organizationId: v.union(v.null(), v.id("organizations")),
+  organizationName: v.union(v.null(), v.string()),
+  area: v.string(),
+  lastSeenAt: v.number(),
+});
+
+async function presenceRows(ctx: QueryCtx, rows: Doc<"userPresence">[]) {
+  const orgNames = new Map<string, string | null>();
+  const out = [];
+  for (const r of rows) {
+    const user = await ctx.db.get(r.userId);
+    let organizationName: string | null = null;
+    if (r.organizationId) {
+      if (!orgNames.has(r.organizationId)) orgNames.set(r.organizationId, (await ctx.db.get(r.organizationId))?.name ?? null);
+      organizationName = orgNames.get(r.organizationId) ?? null;
+    }
+    out.push({
+      userId: r.userId,
+      name: user?.name ?? null,
+      email: user?.email ?? null,
+      organizationId: r.organizationId ?? null,
+      organizationName,
+      area: r.area,
+      lastSeenAt: r.lastSeenAt,
+    });
+  }
+  return out;
+}
+
 /**
  * Quem deu sinal desde `since` (o cliente manda arredondado ao minuto; a query não lê o relógio).
  * `since` não pode recuar mais de 24 h em relação ao sinal mais recente gravado. Até 100 linhas,
@@ -709,17 +983,7 @@ export const listWebhookFailures = query({
  */
 export const onlineNow = query({
   args: { since: v.number() },
-  returns: v.array(
-    v.object({
-      userId: v.id("users"),
-      name: v.union(v.null(), v.string()),
-      email: v.union(v.null(), v.string()),
-      organizationId: v.union(v.null(), v.id("organizations")),
-      organizationName: v.union(v.null(), v.string()),
-      area: v.string(),
-      lastSeenAt: v.number(),
-    }),
-  ),
+  returns: v.array(presenceRowValidator),
   handler: async (ctx, args) => {
     await requirePlatformAdmin(ctx);
     if (!Number.isFinite(args.since) || args.since <= 0) throw new ConvexError("Intervalo inválido.");
@@ -731,29 +995,33 @@ export const onlineNow = query({
       .withIndex("by_last_seen", (q) => q.gte("lastSeenAt", args.since))
       .order("desc")
       .take(ONLINE_MAX_ROWS);
-    const orgNames = new Map<string, string | null>();
-    const out = [];
-    for (const r of rows) {
-      const user = await ctx.db.get(r.userId);
-      let organizationName: string | null = null;
-      if (r.organizationId) {
-        if (!orgNames.has(r.organizationId)) orgNames.set(r.organizationId, (await ctx.db.get(r.organizationId))?.name ?? null);
-        organizationName = orgNames.get(r.organizationId) ?? null;
-      }
-      out.push({
-        userId: r.userId,
-        name: user?.name ?? null,
-        email: user?.email ?? null,
-        organizationId: r.organizationId ?? null,
-        organizationName,
-        area: r.area,
-        lastSeenAt: r.lastSeenAt,
-      });
-    }
-    return out;
+    return await presenceRows(ctx, rows);
   },
 });
 
+/**
+ * "Visto recentemente": quem deu sinal em `[since, before)`, mais recente primeiro, paginado. O front passa
+ * `before` = o corte do "online agora" (arredondado ao minuto) e `since` = agora menos 24 h/7 d/30 d.
+ * Mesma forma de linha de `onlineNow`. `before - since` fica entre 1 min e 30 dias
+ * (`RECENT_MAX_WINDOW_MS`); a presença não é purgada por nenhum cron, então qualquer janela até o teto tem dados.
+ */
+export const recentlyOnline = query({
+  args: { before: v.number(), since: v.number(), paginationOpts: paginationOptsValidator },
+  returns: paginationResultValidator(presenceRowValidator),
+  handler: async (ctx, args) => {
+    await requirePlatformAdmin(ctx);
+    assertPageSize(args.paginationOpts);
+    const { before, since } = args;
+    if (!Number.isFinite(before) || !Number.isFinite(since) || since <= 0 || before <= since) throw new ConvexError("Intervalo inválido.");
+    if (before - since > RECENT_MAX_WINDOW_MS) throw new ConvexError("Intervalo maior que 30 dias.");
+    const result = await ctx.db
+      .query("userPresence")
+      .withIndex("by_last_seen", (q) => q.gte("lastSeenAt", since).lt("lastSeenAt", before))
+      .order("desc")
+      .paginate(args.paginationOpts);
+    return { ...result, page: await presenceRows(ctx, result.page) };
+  },
+});
 
 // ── Testes, funil e KPIs ────────────────────────────────────────────────────────
 
@@ -984,7 +1252,13 @@ const trialRowValidator = v.object({
  * `now` do cliente (arredondado ao minuto).
  */
 export const listTrials = query({
-  args: { now: v.number(), bucket: trialBucketValidator, paginationOpts: paginationOptsValidator },
+  args: {
+    now: v.number(),
+    bucket: trialBucketValidator,
+    paginationOpts: paginationOptsValidator,
+    /** `end_asc` (fim mais próximo primeiro) / `end_desc`, por `by_billing_status_and_trial_end`; ausente = ordem padrão do balde. */
+    sort: v.optional(v.union(v.literal("end_asc"), v.literal("end_desc"))),
+  },
   returns: paginationResultValidator(trialRowValidator),
   handler: async (ctx, args) => {
     await requirePlatformAdmin(ctx);
@@ -992,7 +1266,22 @@ export const listTrials = query({
     if (!Number.isFinite(args.now) || args.now <= 0) throw new ConvexError("Data inválida.");
     const now = args.now;
     let q;
-    switch (args.bucket) {
+    if (args.sort) {
+      const dir = args.sort === "end_asc" ? "asc" : "desc";
+      const status = { active: "trial", expiring: "trial", expired: "read_only", past_due: "past_due", canceled: "canceled" }[args.bucket] as
+        | "trial"
+        | "read_only"
+        | "past_due"
+        | "canceled";
+      q = ctx.db
+        .query("organizations")
+        .withIndex("by_billing_status_and_trial_end", (r) =>
+          args.bucket === "expiring"
+            ? r.eq("billing.status", status).lte("billing.trialEndsAt", now + TRIAL_EXPIRING_DAYS * DAY_MS)
+            : r.eq("billing.status", status),
+        )
+        .order(dir);
+    } else switch (args.bucket) {
       case "active":
         q = ctx.db.query("organizations").withIndex("by_billing_status_and_trial_end", (r) => r.eq("billing.status", "trial")).order("asc");
         break;
@@ -1139,5 +1428,262 @@ export const extendTrial = mutation({
       extensionDays: verdict.totalDays,
       extensionRemainingDays: Math.max(0, TRIAL_EXTENSION_MAX_TOTAL_DAYS - verdict.totalDays),
     };
+  },
+});
+
+// ── Conta VIP (legacy) ──────────────────────────────────────────────────────────
+
+const MANUAL_STEP = {
+  subscription: "Cancele a assinatura recorrente no Asaas (e estorne cobranças, se for o caso).",
+  pending_upgrade: "Cancele a assinatura nova do upgrade/troca de plano que ainda não foi paga.",
+  open_checkout: "Cancele o checkout de cartão aberto (o link ainda pode ser pago pelo cliente).",
+  open_adjustment: "Cancele a cobrança avulsa do ajuste de plano.",
+} as const;
+
+function vipError(code: string, message: string, extra: Record<string, unknown> = {}): never {
+  throw new ConvexError({ code, message, ...extra });
+}
+
+function cleanVipReason(raw: string): string {
+  const reason = cleanReason(raw).slice(0, VIP_REASON_MAX);
+  if (reason.length < VIP_REASON_MIN) vipError("reason_required", `Informe o motivo (mínimo ${VIP_REASON_MIN} caracteres).`);
+  return reason;
+}
+
+/**
+ * Liga o VIP: a org vira `legacy` + `quiet` (sem plano, sem cobrança, sem aviso, nunca bloqueada) por
+ * `applySubscriptionChange` (`source:"ops"`, severity high, motivo FIXO e ator `system` no Histórico da org).
+ * Serve também para legacy "pura" (só acrescenta `quiet`). Preserva `priceLock`/`overrides`/`trialExtensions`.
+ *
+ * Aviso, não trava: com cobrança viva no gateway (assinatura, upgrade pendente, checkout aberto, ajuste
+ * aberto) a mutation recusa com `ConvexError({code:"live_subscription", live, manualSteps})` até receber
+ * `acknowledgeLiveSubscription:true`; com ele segue e grava o aceite e os ids do provedor no
+ * `platformAdminAudit.details` (só plataforma). O app NÃO chama o Asaas: o id da assinatura principal vai
+ * para `lastProviderSubscriptionId` (+ `detachedByVipAt`; o webhook, inclusive de cartão, cai em `viaLast`
+ * e só espelha a fatura) e as pendências são limpas (suas cobranças deixam de resolver para a org).
+ * Cancelar tudo no Asaas é MANUAL. Limpa também atraso/carência/recusa de cartão/cancelamento agendado.
+ * Recusa quando já é VIP (`already_vip`, anti duplo clique).
+ */
+export const setVip = mutation({
+  args: {
+    organizationId: v.id("organizations"),
+    reason: v.string(),
+    acknowledgeLiveSubscription: v.optional(v.boolean()),
+    /**
+     * O que a tela mostrou ao admin: `"<kind>:<providerId>"` de cada item de `liveSubscriptionInfo.items`.
+     * Com o aceite, se o conjunto atual do servidor for diferente (falta ou sobra), lança `live_subscription`
+     * de novo (`changed:true`). Ausente = comportamento antigo (basta o aceite).
+     */
+    acknowledgedItems: v.optional(v.array(v.string())),
+  },
+  returns: v.object({
+    organizationId: v.id("organizations"),
+    previousStatus: v.union(billingStatusValidator, v.literal("none")),
+    liveSubscription: v.boolean(),
+    providerLinkDetached: v.boolean(),
+  }),
+  handler: async (ctx, args) => {
+    const admin = await requirePlatformAdmin(ctx);
+    const reason = cleanVipReason(args.reason);
+    const org = await ctx.db.get(args.organizationId);
+    if (!org) vipError("not_found", "Organização não encontrada.");
+    const before = org.billing;
+    if (isVipBilling(before)) vipError("already_vip", "Esta empresa já é VIP. Atualize a tela.");
+    const sub = await subscriptionOf(ctx, org._id);
+    const live = liveSubscriptionOf(before, sub);
+    const liveError = (changed: boolean) =>
+      vipError(
+        "live_subscription",
+        changed
+          ? "A cobrança ativa no Asaas mudou desde que você abriu o aviso. Confira os itens de novo antes de confirmar."
+          : "Esta empresa tem cobrança ativa no Asaas (veja cada item). Ao virar VIP ela deixa de ser cobrada pelo app, mas o que está no Asaas continua cobrando o cliente até você cancelar cada item, à mão. Confirme para continuar.",
+        { live, manualSteps: live!.items.map((i) => MANUAL_STEP[i.kind]), changed },
+      );
+    if (live && args.acknowledgeLiveSubscription !== true) liveError(false);
+    if (live && args.acknowledgedItems !== undefined && !acceptanceMatches(live.items, args.acknowledgedItems)) liveError(true);
+    const now = Date.now();
+    const wasBlocked = !resolveEntitlements(org, now).outboundAllowed;
+    const detach = detachProviderPatch(sub, now);
+    await applySubscriptionChange(ctx, {
+      organizationId: org._id,
+      patch: { billing: vipBilling(before), ...(detach ? { subscription: detach } : {}) },
+      source: "ops",
+      reason: VIP_SET_ORG_REASON,
+      severity: "high",
+    });
+    if (wasBlocked) await rearmScheduledMessagesForOrg(ctx, org._id);
+    await logPlatformAdminAction(ctx, {
+      actorUserId: admin._id,
+      action: "vip.set",
+      targetType: "organization",
+      targetId: org._id,
+      summary: `VIP ligado (antes: ${before?.status ?? "sem billing"}${before?.plan ? `/${before.plan}` : ""}).${live ? ` Cobrança viva no gateway (${live.items.length} item(ns)): aviso aceito; vínculo local desfeito, cancelar no Asaas é manual.` : ""} Motivo: ${reason}`,
+      details: {
+        // Só aqui (nunca no Histórico da org): o que o admin precisa cancelar à mão e achar no Asaas.
+        liveItems: live?.items ?? [],
+        providerIds: detachedProviderIds(sub),
+        liveSubscription: live !== null,
+        acknowledgedLiveSubscription: live !== null,
+        providerLinkDetached: detach !== null,
+        before: billingAuditSnapshot(before, sub),
+      },
+      at: now,
+    });
+    return {
+      organizationId: org._id,
+      previousStatus: before?.status ?? ("none" as const),
+      liveSubscription: live !== null,
+      providerLinkDetached: detach !== null,
+    };
+  },
+});
+
+/**
+ * Tira o VIP: a org (legacy) vira `trial` do `plan` escolhido por `trialDays` (3, 7, 14 ou 30), com o
+ * mesmo desenho do cadastro em teste (`initialTrialBilling`) e franquia de IA aberta pela porta. Vale para VIP e para legacy "pura" (é como se começa a cobrar uma conta antiga). Recusa
+ * se não é legacy (`not_legacy`, anti duplo clique). Não conta em `trialsStarted` (esse é o funil de cadastro) e
+ * não cria `trialGrants`. Avisos de fim de teste valem normalmente (o `quiet` sai).
+ */
+export const unsetVip = mutation({
+  args: {
+    organizationId: v.id("organizations"),
+    plan: planValidator,
+    trialDays: v.number(),
+    reason: v.string(),
+    /** Só quando a legacy tem venda/cobrança pendente no gateway (`live_subscription`): aceite do que a tela mostrou. */
+    acknowledgeLiveSubscription: v.optional(v.boolean()),
+    /** `"<kind>:<providerId>"` de cada item mostrado; conjunto diferente = `live_subscription` com `changed:true`. */
+    acknowledgedItems: v.optional(v.array(v.string())),
+  },
+  returns: v.object({ organizationId: v.id("organizations"), plan: planValidator, trialEndsAt: v.number(), trialDays: v.number() }),
+  handler: async (ctx, args) => {
+    const admin = await requirePlatformAdmin(ctx);
+    const reason = cleanVipReason(args.reason);
+    if (!isValidTrialDays(args.trialDays)) {
+      vipError("bad_days", `Escolha ${UNSET_VIP_TRIAL_DAYS.join(", ")} dias.`, { allowed: [...UNSET_VIP_TRIAL_DAYS] });
+    }
+    const org = await ctx.db.get(args.organizationId);
+    if (!org) vipError("not_found", "Organização não encontrada.");
+    const before = org.billing;
+    if (!isLegacyBilling(before)) vipError("not_legacy", "Esta empresa já tem plano, teste ou assinatura (não é legada nem VIP). Atualize a tela.");
+    const sub = await subscriptionOf(ctx, org._id);
+    // Legacy com venda manual pendente (id da assinatura/checkout gravado): o vínculo é MANTIDO (a venda é
+    // legítima) e o 1º pagamento confirmado ativa o plano `activatesPlan` (o da venda, ou o do teste escolhido
+    // se a venda não gravou plano). Por isso pede aceite, igual ao setVip.
+    const live = liveSubscriptionOf(before, sub);
+    if (live) {
+      const activatesPlan = sub?.pendingPlanChange?.plan ?? args.plan;
+      const liveError = (changed: boolean) =>
+        vipError(
+          "live_subscription",
+          changed
+            ? "A cobrança pendente no Asaas mudou desde que você abriu o aviso. Confira os itens de novo antes de confirmar."
+            : `Esta empresa tem uma venda/cobrança pendente no Asaas. O vínculo continua: o primeiro pagamento confirmado ativa o plano ${activatesPlan} (assinante, sem teste). Confirme para iniciar o teste mesmo assim.`,
+          { live, activatesPlan, changed },
+        );
+      if (args.acknowledgeLiveSubscription !== true) liveError(false);
+      if (args.acknowledgedItems !== undefined && !acceptanceMatches(live.items, args.acknowledgedItems)) liveError(true);
+    }
+    const now = Date.now();
+    const next = trialAfterVip(before, { plan: args.plan, trialDays: args.trialDays, now });
+    await applySubscriptionChange(ctx, {
+      organizationId: org._id,
+      patch: { billing: next },
+      source: "ops",
+      reason: VIP_UNSET_ORG_REASON,
+      severity: "high",
+    });
+    await logPlatformAdminAction(ctx, {
+      actorUserId: admin._id,
+      action: "vip.unset",
+      targetType: "organization",
+      targetId: org._id,
+      summary: `VIP removido: teste ${args.plan} de ${args.trialDays} dias, fim ${spDayKey(next.trialEndsAt!)}. Motivo: ${reason}`,
+      details: {
+        after: { status: "trial", plan: args.plan, trialDays: args.trialDays, trialEndsAt: next.trialEndsAt },
+        acknowledgedLiveSubscription: live !== null,
+        // Itens ainda ligados ao gateway (vínculo mantido): NÃO são "a cancelar" do lembrete do VIP.
+        pendingSaleItems: live?.items ?? [],
+        before: billingAuditSnapshot(before, sub),
+      },
+      at: now,
+    });
+    return { organizationId: org._id, plan: args.plan, trialEndsAt: next.trialEndsAt!, trialDays: args.trialDays };
+  },
+});
+
+/** Ações de escrita do super-admin sobre uma org (VIP, prorrogação...), mais novas primeiro. `details` = retrato JSON sem PII ou `null`. */
+export const listAdminActions = query({
+  args: { organizationId: v.id("organizations"), paginationOpts: paginationOptsValidator },
+  returns: paginationResultValidator(
+    v.object({
+      _id: v.id("platformAdminAudit"),
+      action: v.string(),
+      summary: v.string(),
+      details: v.union(v.null(), v.string()),
+      createdAt: v.number(),
+      actorName: v.union(v.null(), v.string()),
+    }),
+  ),
+  handler: async (ctx, args) => {
+    await requirePlatformAdmin(ctx);
+    assertPageSize(args.paginationOpts);
+    const result = await ctx.db
+      .query("platformAdminAudit")
+      .withIndex("by_target_and_created", (q) => q.eq("targetId", args.organizationId))
+      .order("desc")
+      .paginate(args.paginationOpts);
+    const page = [];
+    for (const row of result.page) {
+      const actor = await ctx.db.get(row.actorUserId);
+      page.push({
+        _id: row._id,
+        action: row.action,
+        summary: row.summary,
+        details: row.details ?? null,
+        createdAt: row.createdAt,
+        actorName: actor?.name ?? null,
+      });
+    }
+    return { ...result, page };
+  },
+});
+
+/**
+ * Declaração do admin: "cancelei tudo à mão no Asaas". NÃO consulta nem chama o Asaas (é declaração, não
+ * verificação). Limpa `orgSubscriptions.detachedByVipAt` pela porta (`source:"ops"`; o Histórico da org
+ * recebe a linha padrão da porta, com motivo fixo e ator `system`) e libera a purga. Recusa sem marcador
+ * (`no_pending_cancel`, também anti duplo clique). O `lastProviderSubscriptionId` fica (webhook tardio).
+ */
+export const confirmProviderCancelled = mutation({
+  args: { organizationId: v.id("organizations"), note: v.optional(v.string()) },
+  returns: v.object({ organizationId: v.id("organizations"), detachedByVipAt: v.number(), confirmedAt: v.number() }),
+  handler: async (ctx, args) => {
+    const admin = await requirePlatformAdmin(ctx);
+    const org = await ctx.db.get(args.organizationId);
+    if (!org) vipError("not_found", "Organização não encontrada.");
+    const sub = await subscriptionOf(ctx, org._id);
+    if (!sub || sub.detachedByVipAt === undefined) {
+      vipError("no_pending_cancel", "Não há cancelamento pendente no Asaas para esta empresa. Atualize a tela.");
+    }
+    const note = args.note ? cleanReason(args.note).slice(0, VIP_REASON_MAX) : "";
+    const items = await itemsToCancelOf(ctx, org._id, sub);
+    const now = Date.now();
+    await applySubscriptionChange(ctx, {
+      organizationId: org._id,
+      patch: { subscription: { detachedByVipAt: undefined } },
+      source: "ops",
+      reason: PROVIDER_CANCEL_ORG_REASON,
+    });
+    await logPlatformAdminAction(ctx, {
+      actorUserId: admin._id,
+      action: "vip.provider_cancel_confirmed",
+      targetType: "organization",
+      targetId: org._id,
+      summary: `Admin declarou ter cancelado no Asaas, à mão, a cobrança desvinculada pelo VIP em ${spDayKey(sub.detachedByVipAt)} (${items.length} item(ns)); sem verificação no provedor.${note ? ` Nota: ${note}` : ""}`,
+      details: { detachedByVipAt: sub.detachedByVipAt, items },
+      at: now,
+    });
+    return { organizationId: org._id, detachedByVipAt: sub.detachedByVipAt, confirmedAt: now };
   },
 });

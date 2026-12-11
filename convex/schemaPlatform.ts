@@ -83,8 +83,12 @@ export const platformTables = {
     targetType: v.string(),
     targetId: v.string(),
     summary: v.string(),
+    /** Retrato estruturado (JSON, sempre válido, ≤ 3000): campos de cobrança sem PII, p.ex. o `billing` antes do VIP, e — só aqui — os ids do provedor que o VIP desvinculou (`liveItems`/`providerIds`). */
+    details: v.optional(v.string()),
     createdAt: v.number(),
-  }).index("by_created", ["createdAt"]),
+  })
+    .index("by_created", ["createdAt"])
+    .index("by_target_and_created", ["targetId", "createdAt"]),
 
   // Atividade por org: UMA linha por org, tocada só na 1ª vista do dia de algum usuário dela (o
   // heartbeat já limita a escrita). Alimenta "orgs ativas 7/30 dias" por faixa de índice e a coluna
@@ -96,7 +100,9 @@ export const platformTables = {
     lastActiveDay: v.string(),
   })
     .index("by_organization", ["organizationId"])
-    .index("by_last_active_day", ["lastActiveDay"]),
+    .index("by_last_active_day", ["lastActiveDay"])
+    // lista de empresas ordenada por atividade mais recente (instante, não só o dia)
+    .index("by_last_active_at", ["lastActiveAt"]),
 
   // Presença/último acesso: UMA linha por usuário (heartbeat com trava de ~45 s). `area` é uma
   // chave curta da allowlist (`PRESENCE_AREAS`), nunca URL, id ou query string.
