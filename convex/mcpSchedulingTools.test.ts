@@ -127,8 +127,5 @@ describe("MCP da agenda", () => {
     }
   });
 
-  test("versão do pacote e do servidor andam juntas", () => {
-    const pkg = JSON.parse(read(path.join(ROOT, "mcp-server/package.json")));
-    expect(read(path.join(ROOT, "mcp-server/src/index.ts"))).toContain(`version: "${pkg.version}"`);
-  });
+  // "versão do pacote e do servidor andam juntas": o índice agora lê a versão do package.json (guarda em mcpTools.test.ts).
 });

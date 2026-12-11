@@ -23,6 +23,9 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            mcp-server/package-lock.json
       - run: npm ci
       # Sem `convex dev --once` de propósito: não há deployment nem chave no CI.
       - name: Typecheck (convex)
@@ -35,3 +38,11 @@ jobs:
         run: npm run test
       - name: Build do frontend
         run: npx vite build
+      # O MCP tem package.json próprio (pacote npm `hnbcrm-mcp`): instala, compila e sobe o servidor de verdade
+      # (initialize + tools/list por stdin, envs falsas, sem rede) conferindo a contagem de tools e a versão.
+      - name: MCP (install + build + fumaça tools/list)
+        working-directory: mcp-server
+        run: |
+          npm ci
+          npm run build
+          npm run smoke

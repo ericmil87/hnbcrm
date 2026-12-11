@@ -90,9 +90,11 @@ function errorResponse(message: string, status: number = 500) {
   // Rate-limit failures bubble up as thrown errors from authenticateApiKey —
   // map them to 429 here so every /api/v1 route answers correctly
   const finalStatus = message.includes("Rate limit exceeded") ? 429 : status;
+  // The per-key window is a fixed minute (apiKeys.updateLastUsed): 60 s is the safe upper bound to wait.
+  const retryAfter: Record<string, string> = finalStatus === 429 ? { "Retry-After": "60" } : {};
   return new Response(JSON.stringify({ error: message, code: finalStatus }), {
     status: finalStatus,
-    headers: { "Content-Type": "application/json", ...corsHeaders },
+    headers: { "Content-Type": "application/json", ...corsHeaders, ...retryAfter },
   });
 }
 
