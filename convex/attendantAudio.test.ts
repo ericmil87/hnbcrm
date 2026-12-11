@@ -16,6 +16,7 @@ import { api, internal } from "./_generated/api";
 import { Id } from "./_generated/dataModel";
 import schema from "./schema";
 import { getAiTurnLock } from "./lib/conversationRuntime";
+import { hasMediaAwaitingEnrichment } from "./attendant";
 
 const modules = import.meta.glob("./**/!(*.*.*)*.*s");
 
@@ -612,8 +613,8 @@ describe("espera por mídia por mensagem (incidentes 20/11 e 23/11)", () => {
     const a2 = await audioAt(t, seed, T + 48_000, 28_000, "pending"); // ≈ 11 s → prazo T + 138 s
 
     expect(await claimAt(t, item._id, T + 64_000, "run-m2-1")).toEqual(REQUEUED);
-    // Mídia mais antiga em espera há > 60 s: recheck lento (20 s).
-    expect((await t.run(async (ctx) => ctx.db.get(item._id)))!.nextAttemptAt).toBe(T + 84_000);
+    // A mídia MAIS RECENTE em espera (A2) chegou há 16 s: recheck rápido (8 s).
+    expect((await t.run(async (ctx) => ctx.db.get(item._id)))!.nextAttemptAt).toBe(T + 72_000);
 
     await markTranscribed(t, a1, T + 94_000, "Primeira parte do áudio");
     // A2 ainda em voo e dentro do prazo dele: segura.
@@ -775,6 +776,122 @@ describe("espera por mídia por mensagem (incidentes 20/11 e 23/11)", () => {
     const audioId = await audioAt(t, seed, T, 18_000, "pending");
     const item = await enqueue(t, audioId);
     expect((await claimAt(t, item._id, T + 10_000, "run-sem-motor")).kind).toBe("run");
+  });
+
+  // Turno pedido pela EQUIPE (coach / devolver à IA): o outbound volta a fechar
+  // a rajada, como antes — quem respondeu pelo celular e clicou em "Devolver
+  // para IA" recebe o rascunho na hora.
+  async function makeHumanInitiated(
+    t: TestConvex<typeof schema>,
+    seed: Seed,
+    itemId: Id<"aiReplyQueue">,
+    origin: "coach" | "return_to_ai"
+  ) {
+    await t.run(async (ctx) =>
+      ctx.db.patch(itemId, { origin, instruction: "Responda com o preço", instructedBy: seed.humanId })
+    );
+  }
+
+  test.each(["coach", "return_to_ai"] as const)(
+    "turno pedido pela equipe (%s): áudio pendente + outbound humano → roda na hora",
+    async (origin) => {
+      const t = setup();
+      const seed = await seedAttendantOrg(t);
+      const T = Date.now();
+      const audioId = await audioAt(t, seed, T, 18_000, "pending");
+      const item = await enqueue(t, audioId);
+      await insertAt(t, seed, T + 5_000, {
+        direction: "outbound",
+        senderType: "human",
+        contentType: "text",
+        content: "Já te respondo.",
+        metadata: { via: "device" },
+      });
+      await makeHumanInitiated(t, seed, item._id, origin);
+      const claim = await claimAt(t, item._id, T + 10_000, `run-humano-${origin}`);
+      expect(claim.kind).toBe("run");
+    }
+  );
+
+  test("turno pedido pela equipe sem outbound: mesma espera do item normal, limitada", async () => {
+    const t = setup();
+    const seed = await seedAttendantOrg(t);
+    const T = Date.now();
+    const audioId = await audioAt(t, seed, T, 18_000, "pending");
+    const item = await enqueue(t, audioId);
+    await makeHumanInitiated(t, seed, item._id, "return_to_ai");
+    expect(await claimAt(t, item._id, T + 10_000, "run-humano-sem-out-1")).toEqual(REQUEUED);
+    expect((await claimAt(t, item._id, T + 91_000, "run-humano-sem-out-2")).kind).toBe("run");
+  });
+
+  test("recheck pela mídia MAIS RECENTE: imagem nova não espera 20 s por causa de um áudio antigo", async () => {
+    const t = setup();
+    const seed = await seedAttendantOrg(t);
+    await enableVision(t, seed);
+    const T = Date.now();
+    const audioId = await audioAt(t, seed, T, 157_000, "pending"); // prazo T + 186 s
+    const item = await enqueue(t, audioId);
+    await insertAt(t, seed, T + 70_000, {
+      direction: "inbound",
+      senderType: "contact",
+      contentType: "image",
+      content: "[imagem]",
+      metadata: { vision: { status: "pending", at: T + 70_000 } },
+    });
+    expect(await claimAt(t, item._id, T + 75_000, "run-recheck-1")).toEqual(REQUEUED);
+    expect((await t.run(async (ctx) => ctx.db.get(item._id)))!.nextAttemptAt).toBe(T + 83_000);
+
+    // Só o áudio antigo (há 140 s em espera) segura: recheck lento.
+    await t.run(async (ctx) => {
+      const img = (await ctx.db.query("messages").collect()).find((m) => m.contentType === "image")!;
+      await ctx.db.patch(img._id, { imageDescription: "Print", metadata: { vision: { status: "done", at: T + 80_000 } } });
+    });
+    expect(await claimAt(t, item._id, T + 140_000, "run-recheck-2")).toEqual(REQUEUED);
+    expect((await t.run(async (ctx) => ctx.db.get(item._id)))!.nextAttemptAt).toBe(T + 160_000);
+  });
+
+  test("áudio apagado para todos (metadata.revoked) não segura", async () => {
+    const t = setup();
+    const seed = await seedAttendantOrg(t);
+    const T = Date.now();
+    const audioId = await insertAt(t, seed, T, {
+      direction: "inbound",
+      senderType: "contact",
+      contentType: "audio",
+      content: "[mensagem de voz]",
+      metadata: { transcription: { status: "pending", engine: "faster-whisper", at: T }, revoked: true, revokedAt: T + 1_000 },
+    });
+    const item = await enqueue(t, audioId);
+    expect((await claimAt(t, item._id, T + 10_000, "run-revogado")).kind).toBe("run");
+  });
+
+  // Agente de grupo: o wrapper responde "há mídia aguardando?" SEM prazo por
+  // mensagem (o teto é o do item do grupo, `item.createdAt + 60 s`).
+  test("wrapper do grupo: print de T−30 com visão pendente ainda segura em T+40", async () => {
+    const t = setup();
+    const seed = await seedAttendantOrg(t);
+    const T = Date.now();
+    await insertAt(t, seed, T - 30_000, {
+      direction: "inbound",
+      senderType: "contact",
+      contentType: "image",
+      content: "[imagem]",
+      metadata: { vision: { status: "pending", at: T - 30_000 } },
+    });
+    vi.setSystemTime(T + 40_000);
+    // O prazo por mensagem (T−30 + 60 s = T+30) já passou; o wrapper ainda diz "aguardando".
+    expect(
+      await t.run((ctx) =>
+        hasMediaAwaitingEnrichment(ctx as never, seed.conversationId, T - 60_000, { visionEnabled: true })
+      )
+    ).toBe(true);
+    // E nenhum outbound encerra a varredura do grupo.
+    await insertAt(t, seed, T + 41_000, { direction: "outbound", senderType: "ai", contentType: "text", content: "Oi" });
+    expect(
+      await t.run((ctx) =>
+        hasMediaAwaitingEnrichment(ctx as never, seed.conversationId, T - 60_000, { visionEnabled: true })
+      )
+    ).toBe(true);
   });
 
   // Caso 9 — telemetria `agentRuns.mediaMissing`.

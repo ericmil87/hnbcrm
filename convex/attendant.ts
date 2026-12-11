@@ -1406,7 +1406,16 @@ function historyTextBase(
 // `unstartedCapAt` (o claim passa o teto antigo do item, `item.createdAt +
 // 60 s`): nenhum áudio que nunca será transcrito faz a IA esperar mais do que
 // antes. Áudio importado do histórico do aparelho ou apagado pelo cliente
-// nunca é transcrito automaticamente e não segura nada.
+// nunca é transcrito automaticamente e não segura nada; mídia apagada para
+// todos (`metadata.revoked`, bridge) também não: o histórico só diz
+// "[mensagem apagada pelo remetente]".
+//
+// Exceções que mantêm a regra antiga (revisão de 11/12/2026):
+//   - turno pedido pela EQUIPE (coach / devolver à IA): `outboundClosesBurst`
+//     devolve o `break` no primeiro outbound não interno — quem respondeu pelo
+//     celular e clicou em "Devolver para IA" não fica olhando para a tela;
+//   - agente de grupo: usa o wrapper `hasMediaAwaitingEnrichment`, que responde
+//     "há mídia aguardando?" sem prazo por mensagem (o teto é o do item dele).
 //
 // ⚠️ NÃO espere por `metadata.mediaPending`. O nome engana: apesar de "pending",
 // ele NUNCA significa "os bytes estão a caminho". O download da mídia é
@@ -1418,20 +1427,38 @@ function historyTextBase(
 // (`hasMediaProblem`). A v0.51 esperava por ele, e isso atrasava em 60 s toda
 // resposta a uma mídia que falhou — esperando bytes que nunca viriam. Sem
 // anexo, o `continue` abaixo já resolve.
+type MediaScanOpts = {
+  now: number;
+  /** Só mensagens com `createdAt >= scanFrom` entram na varredura. */
+  scanFrom: number;
+  visionEnabled: boolean;
+  /** `false` = áudio não segura (nenhum motor de transcrição configurado). */
+  audio: boolean;
+  /** Teto do prazo de mídia cujo enriquecimento ainda não começou. */
+  unstartedCapAt?: number;
+  /** `true` = regra antiga: o primeiro outbound não interno encerra a varredura. */
+  outboundClosesBurst?: boolean;
+};
+
 export async function mediaWaitDeadline(
   ctx: MutationCtx,
   conversationId: Id<"conversations">,
-  o: {
-    now: number;
-    /** Só mensagens com `createdAt >= scanFrom` entram na varredura. */
-    scanFrom: number;
-    visionEnabled: boolean;
-    /** `false` = áudio não segura (nenhum motor de transcrição configurado). */
-    audio: boolean;
-    /** Teto do prazo de mídia cujo enriquecimento ainda não começou. */
-    unstartedCapAt?: number;
-  }
-): Promise<{ deadline: number; oldestPendingAt: number } | null> {
+  o: MediaScanOpts
+): Promise<{ deadline: number; newestPendingAt: number } | null> {
+  const scan = await scanMediaAwaitingEnrichment(ctx, conversationId, o);
+  return scan.deadline === null ? null : { deadline: scan.deadline, newestPendingAt: scan.newestPendingAt };
+}
+
+/**
+ * Varredura única: `awaiting` = há mídia aguardando enriquecimento (sem olhar
+ * prazo); `deadline` = o maior prazo ainda no futuro (ou `null`), e
+ * `newestPendingAt` = chegada da mídia mais RECENTE que ainda segura.
+ */
+async function scanMediaAwaitingEnrichment(
+  ctx: MutationCtx,
+  conversationId: Id<"conversations">,
+  o: MediaScanOpts
+): Promise<{ awaiting: boolean; deadline: number | null; newestPendingAt: number }> {
   const recent = await ctx.db
     .query("messages")
     .withIndex("by_conversation_and_created", (q) =>
@@ -1443,10 +1470,12 @@ export async function mediaWaitDeadline(
   const unstartedUntil = (m: Doc<"messages">) =>
     Math.min(m.createdAt + MEDIA_MAX_WAIT_MS, o.unstartedCapAt ?? Number.POSITIVE_INFINITY);
 
+  let awaiting = false;
   let deadline: number | null = null;
-  let oldestPendingAt = Number.POSITIVE_INFINITY;
+  let newestPendingAt = Number.NEGATIVE_INFINITY;
   for (const m of recent) {
-    // SEM `break` em outbound (ver o comentário acima).
+    // SEM `break` em outbound (ver o comentário acima), salvo no turno pedido pela equipe.
+    if (o.outboundClosesBurst && m.direction === "outbound" && !m.isInternal) break;
     if (m.direction !== "inbound" || m.senderType !== "contact" || m.isInternal) continue;
 
     // Sem anexo não há o que enriquecer — esperar seria espera eterna. É também
@@ -1454,6 +1483,7 @@ export async function mediaWaitDeadline(
     // e o da mídia de grupo que a política NÃO baixou (`mediaDeferred`, v0.62):
     // ela só vira anexo se alguém pedir, e ninguém pode ficar esperando isso.
     if (m.metadata?.mediaDeferred) continue;
+    if (m.metadata?.revoked === true) continue; // apagada para todos: a IA nem vê a mídia
     const firstAttachment = m.attachments?.[0];
     if (!firstAttachment) continue;
 
@@ -1501,18 +1531,21 @@ export async function mediaWaitDeadline(
       d = status === "pending" ? m.createdAt + MEDIA_MAX_WAIT_MS : unstartedUntil(m);
     }
 
-    if (d !== null && d > o.now) {
+    if (d === null) continue;
+    awaiting = true;
+    if (d > o.now) {
       deadline = Math.max(deadline ?? 0, d);
-      oldestPendingAt = Math.min(oldestPendingAt, m.createdAt);
+      newestPendingAt = Math.max(newestPendingAt, m.createdAt);
     }
   }
-  return deadline === null ? null : { deadline, oldestPendingAt };
+  return { awaiting, deadline, newestPendingAt };
 }
 
 /**
- * Há mídia do cliente segurando o turno agora? Wrapper booleano de
- * `mediaWaitDeadline` (mesma assinatura de antes; o agente de grupo usa e
- * aplica o próprio teto de 60 s do item por cima).
+ * Há mídia do cliente aguardando enriquecimento na janela? Significado ANTIGO
+ * (sem prazo por mensagem), só sem o `break` em outbound: o agente de grupo usa
+ * e o único limite dele é o próprio teto de 60 s do item. Mesma assinatura de
+ * antes.
  */
 export async function hasMediaAwaitingEnrichment(
   ctx: MutationCtx,
@@ -1521,13 +1554,13 @@ export async function hasMediaAwaitingEnrichment(
   // `audio:false` = só imagem/PDF seguram (sem motor de transcrição, áudio não espera).
   opts: { visionEnabled: boolean; audio?: boolean }
 ): Promise<boolean> {
-  const wait = await mediaWaitDeadline(ctx, conversationId, {
+  const scan = await scanMediaAwaitingEnrichment(ctx, conversationId, {
     now: Date.now(),
     scanFrom: windowStart,
     visionEnabled: opts.visionEnabled,
     audio: opts.audio !== false,
   });
-  return wait !== null;
+  return scan.awaiting;
 }
 
 /** Janela da telemetria `agentRuns.mediaMissing`: inbounds dos últimos 15 min do snapshot. */
@@ -1775,7 +1808,9 @@ export const internalClaimForProcessing = internalMutation({
     // Teto absoluto do ITEM: `item.createdAt + 11 min` (item de follow-up,
     // classificação ou re-enfileirado antigo nunca fica preso além disso).
     // `mediaWaitUntil`/`transcriptWaitUntil` ficaram no schema, mas não são mais
-    // lidos nem escritos aqui.
+    // lidos nem escritos aqui. Turno pedido pela EQUIPE (`humanInitiated`):
+    // o primeiro outbound não interno volta a fechar a rajada, como antes — o
+    // follow-up (agendado pelo sistema, ninguém olhando a tela) fica na regra nova.
     //
     // Gates: áudio só segura com motor de transcrição configurado (Whisper OU
     // chave da Groq — a Groq exige IA ativa, que este claim já exige); imagem só
@@ -1793,13 +1828,16 @@ export const internalClaimForProcessing = internalMutation({
               audio: transcriptionOn,
               // Mídia cujo enriquecimento nem começou: nunca além do teto antigo do item.
               unstartedCapAt: item.createdAt + MEDIA_MAX_WAIT_MS,
+              outboundClosesBurst: humanInitiated,
             })
           : null;
       if (wait) {
-        // Re-checa a cada 8 s no primeiro minuto da mídia mais antiga em espera,
-        // depois a cada 20 s; nunca depois do prazo nem do teto do item.
+        // Re-checa a cada 8 s enquanto a mídia MAIS RECENTE em espera tem menos
+        // de 60 s (uma imagem nova não espera 20 s só porque um áudio antigo
+        // ainda está em voo), depois a cada 20 s; nunca depois do prazo nem do
+        // teto do item.
         const recheckMs =
-          now - wait.oldestPendingAt < MEDIA_MAX_WAIT_MS ? MEDIA_RECHECK_MS : MEDIA_LONG_RECHECK_MS;
+          now - wait.newestPendingAt < MEDIA_MAX_WAIT_MS ? MEDIA_RECHECK_MS : MEDIA_LONG_RECHECK_MS;
         const at = Math.min(now + recheckMs, wait.deadline, hardCap);
         await ctx.db.patch(item._id, { nextAttemptAt: at, updatedAt: now });
         await ctx.scheduler.runAfter(at - now, internal.attendant.internalProcessQueueItem, {
