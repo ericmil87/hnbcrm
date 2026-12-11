@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { usePaginatedQuery } from "convex/react";
 import { api } from "../../convex/_generated/api";
 import { useRoundedNow } from "@/hooks/useRoundedNow";
@@ -19,6 +19,10 @@ export function useRecentlyOnline(window: RecentWindow) {
   const rounded = useRoundedNow(ONLINE_STEP_MS);
   const liveBefore = onlineSince(rounded);
   const [freeze, setFreeze] = useState<RecentFreeze<RecentWindow> | null>(null);
+  // A freeze belongs to one period: leaving it drops the freeze, so coming back starts live again.
+  useEffect(() => {
+    setFreeze((f) => (f && f.window !== window ? null : f));
+  }, [window]);
   const active = activeFreeze(freeze, window);
   const before = recentBefore(freeze, window, liveBefore);
   const { results, status, loadMore } = usePaginatedQuery(api.platformAdmin.recentlyOnline, recentlyOnlineArgs(window, before), { initialNumItems: 25 });

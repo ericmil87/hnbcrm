@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import { AlertTriangle } from "lucide-react";
 import type { Id } from "../../../convex/_generated/dataModel";
@@ -123,6 +123,11 @@ function Form({ target, onClose, onSet, onUnset, onPending, liveFallback, liveSt
   const needsAck = (raceLive !== undefined || (target.liveSubscription && !(liveStatus === "ready" && live === null)));
   // The acceptance is bound to the list on screen: nothing to accept (or to confirm) until the items are shown.
   const waitingItems = needsAck && live === null;
+  // The tick is for the list that was on screen: if the items change (live query), ask again.
+  const itemsKey = live ? acknowledgedItemKeys(live.items).join("|") : "";
+  useEffect(() => {
+    setAccepted(false);
+  }, [itemsKey]);
 
   const setPending = (p: boolean) => {
     setPendingState(p);

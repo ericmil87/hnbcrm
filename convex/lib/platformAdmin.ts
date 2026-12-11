@@ -94,7 +94,7 @@ export function serializeAdminDetails(details: Record<string, unknown>, max = PL
   const rest = keys.filter((k) => !priority.includes(k));
   const build = (o: Record<string, unknown>) => {
     const ordered: Record<string, unknown> = {};
-    for (const k of [...priority, ...rest]) if (k in o) ordered[k] = o[k];
+    for (const k of [...priority, ...rest, "truncated"]) if (k in o && !(k in ordered)) ordered[k] = o[k];
     return JSON.stringify(ordered);
   };
   const work: Record<string, unknown> = { ...details };
