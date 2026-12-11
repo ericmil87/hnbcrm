@@ -14,6 +14,7 @@ import {
   EVENT_TYPE_LABELS,
   WEEKDAYS_LONG,
 } from "@/components/calendar/constants";
+import { formatDayLabel, formatTime } from "@/lib/format";
 import {
   CalendarDays,
   ChevronRight,
@@ -67,14 +68,6 @@ function computeDateRange(preset: TimeRange): { start: number; end: number } {
   }
 }
 
-/** Format a timestamp to HH:MM in pt-BR locale. */
-function formatTime(ts: number): string {
-  return new Date(ts).toLocaleTimeString("pt-BR", {
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-}
-
 /** Format duration between two timestamps (e.g. "1h30min"). */
 function formatDuration(startTs: number, endTs: number): string {
   const diffMin = Math.round((endTs - startTs) / 60_000);
@@ -100,7 +93,7 @@ function getDayGroupLabel(date: Date): string {
   if (diffDays === 1) return "AMANHÃ";
   if (diffDays >= 2 && diffDays <= 6) return WEEKDAYS_LONG[target.getDay()].toUpperCase();
 
-  return target.toLocaleDateString("pt-BR", { day: "2-digit", month: "short" }).toUpperCase();
+  return formatDayLabel(target.getTime(), today.getTime()).toUpperCase();
 }
 
 /** Get a sortable date key (YYYY-MM-DD) from a timestamp. */

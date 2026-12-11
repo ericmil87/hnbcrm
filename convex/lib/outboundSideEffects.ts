@@ -16,6 +16,8 @@ import { getLeadRef } from "./leadRef";
 import { firstResponsePatch } from "./conversationTiming";
 import { lastMessagePatchForId } from "./conversationListFields";
 import { scheduleWebhookEvent } from "./webhookDispatch";
+import { maybeAcceptHandoffOnReply } from "./handoffOnReply";
+import { metricsOutboundPatch } from "./metricsHooks";
 
 export async function applyOutboundMessageSideEffects(
   ctx: MutationCtx,
@@ -25,6 +27,8 @@ export async function applyOutboundMessageSideEffects(
     messageId: Id<"messages">;
     now: number;
     activityContent?: string;
+    /** Mensagem digitada/escolhida por um humano agora (só `forwardMessage`); automação nunca passa. */
+    humanReply?: boolean;
   }
 ): Promise<void> {
   const { conversation, member, messageId, now } = args;
@@ -37,6 +41,7 @@ export async function applyOutboundMessageSideEffects(
     ...firstResponsePatch(conversation, actorType, now),
     // Prévia da lista (fase 4c) — a mensagem já foi inserida pelo chamador.
     ...(await lastMessagePatchForId(ctx, conversation, messageId)),
+    ...(await metricsOutboundPatch(ctx, { conversation, senderType: actorType, at: now, messageId })),
   });
 
   // Conversa de GRUPO não tem lead (v0.57): o bump de atividade e a activity
@@ -91,4 +96,6 @@ export async function applyOutboundMessageSideEffects(
   });
 
   await scheduleOutboundDispatch(ctx, conversation, messageId);
+
+  if (args.humanReply && member.type === "human") await maybeAcceptHandoffOnReply(ctx, { conversation, via: "reply_app", at: now, senderMemberId: member._id, lead });
 }

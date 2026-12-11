@@ -12,6 +12,7 @@ import { assertGroupConversationSendable, resolveGroupMentions } from "./lib/gro
 import { firstResponsePatch } from "./lib/conversationTiming";
 import { lastMessagePatchForId } from "./lib/conversationListFields";
 import { scheduleWebhookEvent } from "./lib/webhookDispatch";
+import { metricsOutboundPatch } from "./lib/metricsHooks";
 import { outboundTranslationInsertFields } from "./lib/translationOps";
 import { withMessageSearch } from "./lib/messageSearch";
 import { assertOutboundAllowed, outboundBlockedFor } from "./lib/readOnly";
@@ -306,6 +307,7 @@ export const deliver = internalMutation({
       updatedAt: now,
       ...firstResponsePatch(conversation, actorType, now),
       ...(await lastMessagePatchForId(ctx, conversation, messageId)),
+      ...(await metricsOutboundPatch(ctx, { conversation, senderType: actorType, at: now })),
     });
 
     const lead = await getLeadRef(ctx.db, conversation.leadId);

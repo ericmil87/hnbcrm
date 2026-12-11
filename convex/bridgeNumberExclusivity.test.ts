@@ -13,6 +13,7 @@
  */
 import { expect, test, describe, beforeEach, afterEach, vi } from "vitest";
 import { convexTest, TestConvex } from "convex-test";
+import { trackT } from "./lib/pendingJobs.test-helper";
 import { internal } from "./_generated/api";
 import { Id } from "./_generated/dataModel";
 import schema from "./schema";
@@ -98,7 +99,7 @@ async function scheduledLogouts(t: TestConvex<typeof schema>) {
 
 describe("um número, uma conta", () => {
   test("conectar numa conta nova desativa o canal da conta antiga", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const antiga = await seedOrgWithConfig(t, { slug: "antiga", name: "Conta Antiga", bridgePhone: PHONE });
     const nova = await seedOrgWithConfig(t, { slug: "nova", name: "Conta Nova" });
 
@@ -117,7 +118,7 @@ describe("um número, uma conta", () => {
   });
 
   test("o aparelho antigo é desvinculado no gateway, não só desativado no CRM", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const antiga = await seedOrgWithConfig(t, { slug: "antiga", name: "Conta Antiga", bridgePhone: PHONE });
     const nova = await seedOrgWithConfig(t, { slug: "nova", name: "Conta Nova" });
 
@@ -131,7 +132,7 @@ describe("um número, uma conta", () => {
   });
 
   test("deixa rastro na auditoria DA ORG DESLOCADA", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const antiga = await seedOrgWithConfig(t, { slug: "antiga", name: "Conta Antiga", bridgePhone: PHONE });
     const nova = await seedOrgWithConfig(t, { slug: "nova", name: "Conta Nova" });
 
@@ -150,7 +151,7 @@ describe("um número, uma conta", () => {
   });
 
   test("reconectar o MESMO canal não desativa a si mesmo", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const so = await seedOrgWithConfig(t, { slug: "unica", name: "Conta Única", bridgePhone: PHONE });
 
     const displaced = await connect(t, so.configId, PHONE);
@@ -161,7 +162,7 @@ describe("um número, uma conta", () => {
   });
 
   test("número diferente não encosta em canal de outro número", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const outro = await seedOrgWithConfig(t, {
       slug: "outro",
       name: "Outro Número",
@@ -176,7 +177,7 @@ describe("um número, uma conta", () => {
   });
 
   test("canal já desativado não é mexido nem vira aviso", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const desativada = await seedOrgWithConfig(t, {
       slug: "desativada",
       name: "Conta Desativada",
@@ -193,7 +194,7 @@ describe("um número, uma conta", () => {
   });
 
   test("sessão que NÃO está conectada não reivindica o número", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const antiga = await seedOrgWithConfig(t, { slug: "antiga", name: "Conta Antiga", bridgePhone: PHONE });
     const nova = await seedOrgWithConfig(t, { slug: "nova", name: "Conta Nova" });
 
@@ -213,7 +214,7 @@ describe("um número, uma conta", () => {
   });
 
   test("canal Meta com o mesmo telefone não é afetado", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const meta = await seedOrgWithConfig(t, {
       slug: "meta",
       name: "Conta Meta",
@@ -230,7 +231,7 @@ describe("um número, uma conta", () => {
   });
 
   test("campanha em andamento do canal deslocado é pausada", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const antiga = await seedOrgWithConfig(t, { slug: "antiga", name: "Conta Antiga", bridgePhone: PHONE });
     const nova = await seedOrgWithConfig(t, { slug: "nova", name: "Conta Nova" });
 
@@ -276,7 +277,7 @@ describe("um número, uma conta", () => {
 
 describe("excluir canal encerra a sessão no gateway", () => {
   test("a exclusão agenda o logout da instância", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const { organizationId, configId } = await seedOrgWithConfig(t, {
       slug: "saindo",
       name: "Conta Saindo",
@@ -333,7 +334,7 @@ describe("health check só grava mudança observável", () => {
     });
 
   test("tick repetido com nada mudado não altera o doc", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const so = await seedOrgWithConfig(t, { slug: "unica", name: "Conta Única" });
     await connect(t, so.configId, PHONE);
     const before = await configOf(t, so.configId);
@@ -343,7 +344,7 @@ describe("health check só grava mudança observável", () => {
   });
 
   test("healthDetail diferente grava (com carimbo e updatedAt)", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const so = await seedOrgWithConfig(t, { slug: "unica", name: "Conta Única" });
     await connect(t, so.configId, PHONE);
     vi.advanceTimersByTime(15 * 60 * 1000);
@@ -355,7 +356,7 @@ describe("health check só grava mudança observável", () => {
   });
 
   test("passadas 6 h sem mudança, só lastHealthCheckAt é re-carimbado", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const so = await seedOrgWithConfig(t, { slug: "unica", name: "Conta Única" });
     await connect(t, so.configId, PHONE);
     const before = await configOf(t, so.configId);
@@ -365,7 +366,7 @@ describe("health check só grava mudança observável", () => {
   });
 
   test("'Testar conexão' (forceStamp) carimba mesmo sem mudança", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const so = await seedOrgWithConfig(t, { slug: "unica", name: "Conta Única" });
     await connect(t, so.configId, PHONE);
     const before = await configOf(t, so.configId);
@@ -375,7 +376,7 @@ describe("health check só grava mudança observável", () => {
   });
 
   test("mesmo número já conectado não re-reivindica: rival que surge depois não é desativado pelo tick", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const nossa = await seedOrgWithConfig(t, { slug: "nossa", name: "Conta Nossa" });
     // 1º tick: conecta e reivindica (sem rival ainda).
     await connect(t, nossa.configId, PHONE);
@@ -390,7 +391,7 @@ describe("health check só grava mudança observável", () => {
   });
 
   test("Testar conexão (forceStamp) com o mesmo número já conectado desativa o rival", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const nossa = await seedOrgWithConfig(t, { slug: "nossa", name: "Conta Nossa" });
     await connect(t, nossa.configId, PHONE);
     // Rival legado (backfill sem claim) com o mesmo número, ativo.
@@ -403,7 +404,7 @@ describe("health check só grava mudança observável", () => {
   });
 
   test("ao reconectar (estava fora), reivindica de novo", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const nossa = await seedOrgWithConfig(t, { slug: "nossa", name: "Conta Nossa" });
     await connect(t, nossa.configId, PHONE);
     await t.mutation(internal.channelConfigs.internalRecordHealthCheck, {

@@ -16,6 +16,7 @@ import type { MutationCtx } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
 import { autoLeadArchivePatch, type ContactRelation } from "./contactRelation";
 import { leadCreationStagePatch } from "./leadStageMove";
+import { bumpLeadCreated } from "./metricsHooks";
 
 /** Sem batimento há mais que isso = a execução morreu (lote leva segundos). */
 export const STALE_IMPORT_MS = 15 * 60 * 1000;
@@ -109,6 +110,8 @@ export async function insertImportedLead(
   },
 ): Promise<Id<"leads">> {
   const { now } = args;
+  // Painel v2: importação conta numa dimensão própria (não é "contato novo").
+  await bumpLeadCreated(ctx, { organizationId: args.organizationId, at: now, imported: true });
   return await ctx.db.insert("leads", {
     ...autoLeadArchivePatch(args.contactRelation, now),
     organizationId: args.organizationId,

@@ -42,6 +42,8 @@ import {
   applyCampaignGroupReplyHook,
 } from "./lib/campaignHooks";
 import { applyOutboundMessageSideEffects } from "./lib/outboundSideEffects";
+import { maybeAcceptHandoffOnReply } from "./lib/handoffOnReply";
+import { metricsInboundPatch, metricsOutboundPatch } from "./lib/metricsHooks";
 import { maybeScheduleClassifyOnTeamMessage } from "./lib/teamMessageClassify";
 import { isOtherAppEcho } from "./lib/attendantClassify";
 import { scheduleAudioTranscription, schedulePdfRead } from "./lib/mediaEnrichment";
@@ -71,6 +73,7 @@ import { getRuntime, upsertRuntime } from "./lib/conversationRuntime";
 import { discardDuplicateAttachments } from "./lib/fileRefs";
 import { continueOrphanConversationDelete, hardDeleteOrphanConversation } from "./lib/leadCascade";
 import { firstInboundPatch, firstResponsePatch } from "./lib/conversationTiming";
+import { resolveDeviceAutoReply } from "./lib/deviceAutoReply";
 import { attributionFromReferral } from "./lib/leadAttribution";
 import { getModules } from "./lib/orgModules";
 import { applyBridgeEdit, applyBridgeRevoke } from "./lib/bridgeMessageMutations";
@@ -1848,6 +1851,7 @@ export const sendMessage = mutation({
         ? {}
         : firstResponsePatch(conversation, userMember.type === "ai" ? "ai" : "human", now)),
       ...(await lastMessagePatchForId(ctx, conversation, messageId)),
+      ...(await metricsOutboundPatch(ctx, { conversation, senderType: userMember.type === "ai" ? "ai" : "human", at: now, isInternal: args.isInternal })),
     });
 
     // Update lead activity
@@ -1924,6 +1928,8 @@ export const sendMessage = mutation({
     if (userMember.type !== "ai") {
       await maybeScheduleClassifyOnTeamMessage(ctx, { conversation, messageId, isInternal: args.isInternal });
     }
+    // Painel v2 (PR-3): responder é assumir o repasse pendente (env HANDOFF_ACCEPT_ON_REPLY; regra em lib/handoffOnReply).
+    if (userMember.type === "human") await maybeAcceptHandoffOnReply(ctx, { conversation, via: "reply_app", at: now, senderMemberId: userMember._id, isInternal: args.isInternal, lead });
 
     // Agenda v2 (C1): confirmação de horário escrita por um HUMANO (gancho; custo zero sem pré-filtro positivo).
     await maybeScheduleConfirmationInterpretation(ctx, { organizationId: conversation.organizationId, conversationId: args.conversationId, messageId, content: args.content, contentType: args.contentType, sentAt: now, now, isInternal: args.isInternal, senderIsAi: userMember.type === "ai", isGroup: conversation.kind === "group", contactRelation: conversation.contactRelation, previous: { direction: conversation.lastMessageDirection, preview: conversation.lastMessagePreview, at: conversation.lastMessagePreviewAt ?? conversation.lastMessageAt } });
@@ -2070,7 +2076,7 @@ export const forwardMessage = mutation({
     }
 
     if (notOnWhatsappAcked) await recordNotOnWhatsappAck(ctx, { messageId, member, now });
-    await applyOutboundMessageSideEffects(ctx, { conversation: target, member, messageId, now });
+    await applyOutboundMessageSideEffects(ctx, { conversation: target, member, messageId, now, humanReply: true });
     // "Só classificar": encaminhar a um cliente é fala da equipe (1:1; grupo sai na porta).
     if (member.type !== "ai") await maybeScheduleClassifyOnTeamMessage(ctx, { conversation: target, messageId });
 
@@ -2486,6 +2492,7 @@ export async function internalSendMessageCore(
       ? {}
       : firstResponsePatch(conversation, teamMember.type === "ai" ? "ai" : "human", now)),
     ...(await lastMessagePatchForId(ctx, conversation, messageId)),
+    ...(await metricsOutboundPatch(ctx, { conversation, senderType: teamMember.type === "ai" ? "ai" : "human", at: now, isInternal: args.isInternal })),
   });
 
   // Update lead activity
@@ -2792,6 +2799,7 @@ export const internalReceiveMessage = internalMutation({
       ...firstInboundPatch(conversation, now),
       ...(await channelConfigPatchFor(ctx, conversation, args.channelConfigId)),
       ...(await lastMessagePatchForId(ctx, conversation, messageId)),
+      ...(await metricsInboundPatch(ctx, { conversation, contentType: args.contentType, metadata: args.metadata, at: now })),
     });
 
     // Foto de perfil do WhatsApp (bridge, 1 a 1): porta única de agendamento.
@@ -2973,7 +2981,11 @@ export const internalReceiveDeviceMessage = internalMutation({
     // `sentAt` é o carimbo do WhatsApp. Serve para a ordenação da conversa, mas
     // nunca para o futuro (relógio do aparelho adiantado furaria a ordem).
     const sentAt = args.sentAt && args.sentAt <= now ? args.sentAt : now;
+    // Saudação/ausência automática do WhatsApp Business (Painel v2, PR-2): marca e não carimba primeira resposta.
+    const autoReply = await resolveDeviceAutoReply(ctx, { channel, conversation, contentType: args.contentType, content: args.content, sentAt, metadata: args.metadata });
 
+    // Painel v2: o MESMO objeto vai ao insert e ao gancho de métricas (toda marca do metadata, como `autoReply`, entra aqui).
+    const deviceMetadata: Record<string, unknown> = { ...(args.metadata ?? {}), via: "device", ...autoReply };
     const messageId = await ctx.db.insert("messages", withMessageSearch({
       organizationId: args.organizationId,
       conversationId,
@@ -2984,7 +2996,7 @@ export const internalReceiveDeviceMessage = internalMutation({
       contentType: args.contentType || "text",
       attachments: args.attachments,
       externalId: args.externalId,
-      metadata: { ...(args.metadata ?? {}), via: "device" },
+      metadata: deviceMetadata,
       deliveryStatus: "sent",
       isInternal: false,
       createdAt: sentAt,
@@ -3005,9 +3017,10 @@ export const internalReceiveDeviceMessage = internalMutation({
       messageCount: conversation.messageCount + 1,
       updatedAt: now,
       // Humano respondendo pelo app do celular também é primeira resposta.
-      ...firstResponsePatch(conversation, "human", sentAt),
+      ...(autoReply.autoReply ? {} : firstResponsePatch(conversation, "human", sentAt)),
       ...(await channelConfigPatchFor(ctx, conversation, args.channelConfigId)),
       ...(await lastMessagePatchForId(ctx, conversation, messageId)),
+      ...(await metricsOutboundPatch(ctx, { conversation, senderType: "human", at: sentAt, metadata: deviceMetadata })),
     });
 
     await ctx.db.patch(args.leadId, {
@@ -3049,6 +3062,8 @@ export const internalReceiveDeviceMessage = internalMutation({
     if (args.metadata?.importedFromHistory !== true && !isOtherAppEcho(args.metadata)) {
       await maybeScheduleClassifyOnTeamMessage(ctx, { conversation, messageId });
     }
+    // Painel v2 (PR-3): resposta pelo celular assume o repasse (histórico, eco de outro app e automática ficam de fora na lib).
+    await maybeAcceptHandoffOnReply(ctx, { conversation, via: "reply_device", at: sentAt, channelConfigId: args.channelConfigId, metadata: { ...(args.metadata ?? {}), ...autoReply }, lead });
 
     // Áudio gravado no celular: transcrito (histórico importado não — ver lib).
     await scheduleAudioTranscription(ctx, {
@@ -3278,6 +3293,7 @@ export const internalReceiveGroupMessage = internalMutation({
       ...unreadFields((conversation.unreadCount ?? 0) + 1),
       updatedAt: now,
       ...(await lastMessagePatchForId(ctx, conversation, messageId)),
+      ...(await metricsInboundPatch(ctx, { conversation, contentType: args.contentType, metadata: args.metadata, at: sentAt })),
     });
 
     // Foto da sala: o doc do grupo e a conversa JÁ estão lidos; o carimbo
@@ -3486,6 +3502,7 @@ export const internalReceiveGroupDeviceMessage = internalMutation({
       messageCount: conversation.messageCount + 1,
       updatedAt: now,
       ...(await lastMessagePatchForId(ctx, conversation, messageId)),
+      ...(await metricsOutboundPatch(ctx, { conversation, senderType: "human", at: sentAt, metadata: args.metadata })),
     });
     // Mesma granularidade de 1 min do ingest inbound (perf Convex I/O, fase 3):
     // "ativo há X" não precisa de mais, e cada patch reexecuta quem leu a sala.
@@ -3708,6 +3725,7 @@ export const internalSendTemplate = internalMutation({
       messageCount: conversation.messageCount + 1,
       updatedAt: now,
       ...(await lastMessagePatchForId(ctx, conversation, messageId)),
+      ...(await metricsOutboundPatch(ctx, { conversation, senderType: teamMember.type === "ai" ? "ai" : "human", at: now })),
     });
 
     const lead = await getLeadRef(ctx.db, conversation.leadId);

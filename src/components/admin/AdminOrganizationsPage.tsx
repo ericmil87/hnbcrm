@@ -15,7 +15,7 @@ import { useSearchParamState } from "@/hooks/useSearchParamState";
 import { enumParam } from "@/lib/searchParamState";
 import { EMPTY, formatDate, formatRelative } from "@/lib/format";
 import { ADMIN_ORG_STATUSES, adminOrgStatus, adminPlanLabel } from "@/lib/adminLabels";
-import { AdminBadgeView, AdminLoading, ADMIN_TIME_ZONE, LoadMoreFooter, useIsDesktop, type PagedStatus } from "./adminUi";
+import { ActivatedBadge, AdminBadgeView, AdminLoading, ADMIN_TIME_ZONE, LoadMoreFooter, TrialDaysBadge, useIsDesktop, type PagedStatus } from "./adminUi";
 
 export interface AdminOrgRow {
   _id: Id<"organizations">;
@@ -24,7 +24,9 @@ export interface AdminOrgRow {
   createdAt: number;
   status: BillingStatus;
   plan: string | null;
+  /** Effective trial end; null outside trial. */
   trialEndsAt: number | null;
+  activatedAt: number | null;
   quiet: boolean;
   memberCount: number;
   memberCountCapped: boolean;
@@ -83,7 +85,7 @@ export function AdminOrganizationsView({ rows, pageStatus, onLoadMore, filter, o
             <caption className="sr-only">Empresas</caption>
             <thead className="text-caption text-text-muted">
               <tr>
-                {["Empresa", "Plano", "Status", "Fim do teste", "Membros", "Responsável", "Criada em", "Última atividade"].map((h) => (
+                {["Empresa", "Plano", "Status", "Ativada", "Fim do teste", "Membros", "Responsável", "Criada em", "Última atividade"].map((h) => (
                   <th key={h} scope="col" className="px-3 py-2.5 font-medium">{h}</th>
                 ))}
               </tr>
@@ -94,7 +96,10 @@ export function AdminOrganizationsView({ rows, pageStatus, onLoadMore, filter, o
                   <th scope="row" className="max-w-[16rem] px-3 py-2.5 text-left font-normal"><NameCell row={r} /></th>
                   <td className="px-3 py-2.5 text-text-secondary">{adminPlanLabel(r.plan)}</td>
                   <td className="px-3 py-2.5"><AdminBadgeView badge={adminOrgStatus(r.status)} /></td>
-                  <td className="px-3 py-2.5 tabular-nums text-text-secondary">{r.trialEndsAt ? formatDate(r.trialEndsAt, tz) : EMPTY}</td>
+                  <td className="px-3 py-2.5"><ActivatedBadge activated={r.activatedAt !== null} /></td>
+                  <td className="px-3 py-2.5 tabular-nums text-text-secondary">
+                    {r.trialEndsAt ? <TrialDaysBadge trialEnd={r.trialEndsAt} everPaid={false} now={now} /> : EMPTY}
+                  </td>
                   <td className="px-3 py-2.5 tabular-nums text-text-secondary">{members(r)}</td>
                   <td className="max-w-[14rem] px-3 py-2.5 text-text-secondary">
                     <span className="block truncate">{r.owner?.name ?? EMPTY}</span>
@@ -114,12 +119,19 @@ export function AdminOrganizationsView({ rows, pageStatus, onLoadMore, filter, o
               <Card className="space-y-2 p-4 md:p-4">
                 <div className="flex items-start justify-between gap-2">
                   <NameCell row={r} />
-                  <AdminBadgeView badge={adminOrgStatus(r.status)} />
+                  <span className="flex shrink-0 flex-wrap justify-end gap-1.5">
+                    <AdminBadgeView badge={adminOrgStatus(r.status)} />
+                    <ActivatedBadge activated={r.activatedAt !== null} />
+                  </span>
                 </div>
-                <p className="text-sm text-text-secondary">
-                  {adminPlanLabel(r.plan)}
-                  {r.trialEndsAt ? ` · teste até ${formatDate(r.trialEndsAt, tz)}` : ""}
-                </p>
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <p className="text-sm text-text-secondary">{adminPlanLabel(r.plan)}</p>
+                  {r.trialEndsAt && (
+                    <span className="flex items-start gap-1 text-caption text-text-muted">
+                      teste até <TrialDaysBadge trialEnd={r.trialEndsAt} everPaid={false} now={now} />
+                    </span>
+                  )}
+                </div>
                 <p className="text-caption text-text-muted">
                   {r.owner ? `${r.owner.name}${r.owner.email ? ` · ${r.owner.email}` : ""}` : "Sem responsável"}
                 </p>

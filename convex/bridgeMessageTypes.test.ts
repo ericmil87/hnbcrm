@@ -9,6 +9,7 @@
  */
 import { expect, test, describe, beforeEach, afterEach, vi } from "vitest";
 import { convexTest, TestConvex } from "convex-test";
+import { trackT } from "./lib/pendingJobs.test-helper";
 import { api, internal } from "./_generated/api";
 import { Id } from "./_generated/dataModel";
 import schema from "./schema";
@@ -500,7 +501,7 @@ async function byExternalId(t: TestConvex<typeof schema>, externalId: string) {
 
 describe("ingest — ruído não vira mensagem nem acorda a IA", () => {
   test("senderKeyDistributionMessage no 1 a 1: nada agendado, nada gravado, fila da IA vazia", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const { organizationId } = await seed(t);
     await post(t, env(fx.senderKeyOnly));
     const scheduled = await t.run(async (ctx) => ctx.db.system.query("_scheduled_functions").collect());
@@ -511,14 +512,14 @@ describe("ingest — ruído não vira mensagem nem acorda a IA", () => {
   });
 
   test("controle: uma mensagem de texto do mesmo contato É ingerida", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const { organizationId, configId } = await seed(t);
     await ingest(t, configId, env({ conversation: "oi" }));
     expect(await messages(t, organizationId)).toHaveLength(1);
   });
 
   test("tipo novo entra como texto com placeholder e bridgeExtra", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const { organizationId, configId } = await seed(t);
     await ingest(t, configId, env(fx.poll));
     const [m] = await messages(t, organizationId);
@@ -530,7 +531,7 @@ describe("ingest — ruído não vira mensagem nem acorda a IA", () => {
 
 describe("ingest — apagar para todos e edição no 1 a 1", () => {
   test("o contato apaga: marca revoked, conteúdo preservado, sem mexer em unread", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const { configId } = await seed(t);
     await ingest(t, configId, env({ conversation: "mensagem errada" }, { ID: "3EB0TARGET01" }));
     const before = await byExternalId(t, "3EB0TARGET01");
@@ -549,7 +550,7 @@ describe("ingest — apagar para todos e edição no 1 a 1", () => {
   });
 
   test("lista do inbox expõe lastMessageRevoked e lastMessageBridgeExtra", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const { organizationId, configId, asAdmin } = await seed(t);
     await ingest(t, configId, env(fx.poll, { ID: "3EB0POLL" }));
     let [row] = (await asAdmin.query(api.conversations.getConversations, { organizationId })) as any[];
@@ -572,7 +573,7 @@ describe("ingest — apagar para todos e edição no 1 a 1", () => {
   });
 
   test("OUTRO contato não consegue apagar a mensagem alheia", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const { configId } = await seed(t);
     await ingest(t, configId, env({ conversation: "minha" }, { ID: "3EB0TARGET01" }));
     const otherJid = `${OTHER_PHONE}@s.whatsapp.net`;
@@ -581,7 +582,7 @@ describe("ingest — apagar para todos e edição no 1 a 1", () => {
   });
 
   test("o contato não apaga a NOSSA mensagem (só fromMe apaga outbound)", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const { configId } = await seed(t);
     await ingest(t, configId, env({ conversation: "resposta nossa" }, { ID: "3EB0OURS", IsFromMe: true, Sender: `${OUR_PHONE}@s.whatsapp.net` }));
     await post(t, env({ protocolMessage: { key: { ID: "3EB0OURS" }, type: 0 } }, { ID: "R3" }));
@@ -595,14 +596,14 @@ describe("ingest — apagar para todos e edição no 1 a 1", () => {
   });
 
   test("alvo desconhecido é ignorado em silêncio", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const { organizationId } = await seed(t);
     await post(t, env(fx.revoke, { ID: "3EB0REVOKE03" }));
     expect(await messages(t, organizationId)).toHaveLength(0);
   });
 
   test("edição troca o conteúdo e guarda o PRIMEIRO original", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const { configId } = await seed(t);
     await ingest(t, configId, env({ conversation: "texto com eroo" }, { ID: "3EB0TARGET01" }));
     await post(t, env(fx.edit, { ID: "E1" }));
@@ -652,14 +653,14 @@ describe("ingest — apagar e editar em grupo", () => {
   const asAdminMember = { Sender: ADMIN_LID, SenderAlt: `${ADMIN_PHONE}@s.whatsapp.net`, PushName: "Admin" };
 
   test("senderKey em grupo acompanhado não grava nada", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const { organizationId } = await seedMonitoredGroup(t);
     await post(t, groupEnv(fx.senderKeyOnly));
     expect(await messages(t, organizationId)).toHaveLength(0);
   });
 
   test("autor apaga e edita a própria mensagem", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const { configId } = await seedMonitoredGroup(t);
     await ingest(t, configId, groupEnv({ conversation: "oi sala" }, { ID: "3EB0TARGET01" }));
     expect(await byExternalId(t, "3EB0TARGET01")).not.toBeNull();
@@ -672,7 +673,7 @@ describe("ingest — apagar e editar em grupo", () => {
   });
 
   test("outro membro comum não apaga nem edita; admin apaga mas não edita", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const { configId } = await seedMonitoredGroup(t);
     await ingest(t, configId, groupEnv({ conversation: "do membro" }, { ID: "3EB0TARGET01" }));
 
@@ -689,7 +690,7 @@ describe("ingest — apagar e editar em grupo", () => {
   });
 
   test("revoke com o mesmo id vindo do 1 a 1 não atinge mensagem de grupo", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const { configId } = await seedMonitoredGroup(t);
     await ingest(t, configId, groupEnv({ conversation: "na sala" }, { ID: "3EB0TARGET01" }));
     const memberJid = `${MEMBER_PHONE}@s.whatsapp.net`;
@@ -754,7 +755,7 @@ describe("opsBridgeReparse", () => {
   }
 
   test("dryRun conta e não escreve", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const { organizationId, ids } = await seedLegacy(t);
     const res = await t.mutation(internal.opsBridgeReparse.internalReparseUnknownBridgeMessages, { organizationId });
     expect(res.dryRun).toBe(true);
@@ -771,7 +772,7 @@ describe("opsBridgeReparse", () => {
   });
 
   test("real: apaga ruído, desconta unread, reprocessa álbum, aplica a edição, reagenda pelo cursor", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const { organizationId, ids, conversationId } = await seedLegacy(t);
     const res = await t.mutation(internal.opsBridgeReparse.internalReparseUnknownBridgeMessages, {
       organizationId,
@@ -801,7 +802,7 @@ describe("opsBridgeReparse", () => {
   });
 
   test("unread nunca fica negativo e deleteContentless:false mantém as bolhas", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const { organizationId, conversationId } = await seedLegacy(t);
     await t.run(async (ctx) => ctx.db.patch(conversationId, { unreadCount: 1 }));
     const keep = await t.mutation(internal.opsBridgeReparse.internalReparseUnknownBridgeMessages, {

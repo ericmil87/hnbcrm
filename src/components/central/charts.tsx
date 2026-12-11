@@ -5,12 +5,13 @@ import { formatDayMonth, formatFullDate } from "./centralFormat";
 /**
  * Gráficos leves de Relatórios — SVG/HTML próprio, sem dependência.
  * Regras: eixo de quantidade sempre a partir de zero, poucas cores (a série
- * que importa em laranja, a de contexto em cinza), rótulo direto no fim da
- * linha em vez de legenda solta, e tooltip no hover/toque.
+ * que importa na cor da marca do tema, a de contexto em cinza), rótulo direto
+ * no fim da linha em vez de legenda solta, e tooltip no hover/toque.
  */
 
 export const CHART_COLORS = {
-  primary: "#FF6B00", // brand-500 — a métrica de resultado
+  // brand-500 do tema ativo (laranja no Escuro/Claro, verde nos temas WhatsApp): a métrica de resultado.
+  primary: "var(--color-brand-500)",
   context: "var(--text-muted)", // série de contexto
   spend: "var(--text-muted)",
   grid: "var(--border-default)",

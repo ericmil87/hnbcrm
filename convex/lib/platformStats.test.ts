@@ -36,6 +36,11 @@ describe("métricas", () => {
       "paymentsCents",
       "refundsCents",
       "ticketsOpened",
+      "channelsConnected",
+      "orgsActivated",
+      "firstPayments",
+      "activeUsers",
+      "activeOrgs",
     ]);
   });
 });

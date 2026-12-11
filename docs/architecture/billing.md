@@ -56,6 +56,8 @@ Implementado (nov/2026): plano gravado na org, porta de entitlements e ops (B1, 
 
 **Cron `internalBillingTick`** (`convex/billingCron.ts`, diário 12:00 UTC, paginado): só age em `trial`. Vencido → `read_only` pela porta (source `cron`, audit `high`), pausa campanhas e avisa (`notifyBillingAdmins` do B4: `plan_read_only`, e `trial_ending` com `daysLeft`/`endsAt`). A vencer: D-7/D-3/D-1 carimbados em `billing.trialNotices` (audit none; cruzar vários limiares avisa só o mais próximo). Nunca toca `active`/`past_due`/`legacy`/`canceled`.
 
+**Prorrogar teste pelo painel `/admin`** (`platformAdmin.extendTrial`, `source:"ops"`): estender um teste em andamento só move `trialEndsAt` (a franquia de IA do teste segue a mesma). Reabrir um `read_only` de teste vencido (`read_only -> trial`) abre um PERÍODO NOVO pela porta (`opensNewPeriod`): `periodStart` e a baseline de uso recomeçam, ou seja, a franquia de 300 atendimentos do teste volta a zero. É deliberado e fica dito no `platformAdminAudit` da reabertura; leitura posta à mão com o teste ainda no prazo não é reaberta.
+
 **Antes de fazer deploy do B7 em PROD:** `canceled` deixa de ser etiqueta e vira corte real. Rode `opsBilling:internalOrgActivityReport` (só leitura, `now` obrigatório) e devolva a `legacy` as `canceled` com `looksActive`.
 
 ## Cobrança pelo Asaas (F3 mínima)

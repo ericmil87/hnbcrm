@@ -5,6 +5,7 @@
 import { syntheticVoiceNote } from "./lib/oggOpus.testkit";
 import { expect, test, describe, beforeEach, afterEach, vi } from "vitest";
 import { convexTest, TestConvex } from "convex-test";
+import { trackT } from "./lib/pendingJobs.test-helper";
 import { api, internal } from "./_generated/api";
 import { Id } from "./_generated/dataModel";
 import schema from "./schema";
@@ -172,7 +173,7 @@ function jsonBody(call: [string, RequestInit] | undefined): Record<string, unkno
 describe("nota de voz no bridge", () => {
   test("m4a do iPhone convertido → /chat/send/audio com ogg; /convert recebe voice-note.m4a", async () => {
     withWhisper();
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const seeded = await seedChannel(t, "bridge");
     const messageId = await sendVoiceNote(t, seeded, "audio/mp4", "nota-de-voz-1.m4a");
 
@@ -199,7 +200,7 @@ describe("nota de voz no bridge", () => {
 
   test("gravação humana convertida leva duração e waveform lidas do ogg (sem elas o WhatsApp não toca)", async () => {
     withWhisper();
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const seeded = await seedChannel(t, "bridge");
     const messageId = await sendVoiceNote(t, seeded, "audio/webm", "nota-de-voz-9.webm");
 
@@ -217,7 +218,7 @@ describe("nota de voz no bridge", () => {
 
   test("webm do Chrome mantém o nome voice-note no /convert", async () => {
     withWhisper();
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const seeded = await seedChannel(t, "bridge");
     const messageId = await sendVoiceNote(t, seeded, "audio/webm", "nota-de-voz-1.webm");
 
@@ -232,7 +233,7 @@ describe("nota de voz no bridge", () => {
 
   test("sem conversão: m4a sai como documento .m4a, nunca data:audio/mp4 no endpoint de áudio", async () => {
     // Sem WHISPER_SERVICE_URL: a conversão não roda.
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const seeded = await seedChannel(t, "bridge");
     // Gravação antiga do iPhone: tipo audio/mp4 com nome .webm.
     const messageId = await sendVoiceNote(t, seeded, "audio/mp4", "nota-de-voz-1.webm");
@@ -254,7 +255,7 @@ describe("nota de voz no bridge", () => {
 
   test("conversão falhou: webm sai como documento .webm", async () => {
     withWhisper();
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const seeded = await seedChannel(t, "bridge");
     const messageId = await sendVoiceNote(t, seeded, "audio/webm", "nota-de-voz-1.webm");
 
@@ -270,7 +271,7 @@ describe("nota de voz no bridge", () => {
 
   test("ogg vai direto para /chat/send/audio sem passar pelo /convert", async () => {
     withWhisper();
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const seeded = await seedChannel(t, "bridge");
     const messageId = await sendVoiceNote(t, seeded, "audio/ogg", "nota-de-voz-1.ogg");
 
@@ -291,7 +292,7 @@ describe("nota de voz no bridge", () => {
 
   test("resposta em áudio da IA (P4.1): PTT + Seconds + Waveform (base64 de 64 bytes) + MimeType", async () => {
     withWhisper();
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const seeded = await seedChannel(t, "bridge");
     const waveform = Array.from({ length: 64 }, (_, i) => (i * 3) % 101);
     const messageId = await insertAiVoiceReply(t, seeded, { seconds: 7, waveform });
@@ -356,7 +357,7 @@ async function insertAiVoiceReply(
 
 describe("nota de voz na API oficial (Meta)", () => {
   test("m4a do iPhone vai direto como link de áudio", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const seeded = await seedChannel(t, "meta");
     const messageId = await sendVoiceNote(t, seeded, "audio/mp4", "nota-de-voz-1.m4a");
 
@@ -372,7 +373,7 @@ describe("nota de voz na API oficial (Meta)", () => {
   });
 
   test("resposta em áudio da IA sai como áudio (link do ogg), sem campos do bridge", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const seeded = await seedChannel(t, "meta");
     const messageId = await insertAiVoiceReply(t, seeded, { seconds: 4, waveform: new Array(64).fill(10) });
 
@@ -388,7 +389,7 @@ describe("nota de voz na API oficial (Meta)", () => {
   });
 
   test("webm do Chrome falha antes do envio, sem chamar a Graph", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const seeded = await seedChannel(t, "meta");
     const messageId = await sendVoiceNote(t, seeded, "audio/webm", "nota-de-voz-1.webm");
 

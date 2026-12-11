@@ -214,6 +214,9 @@ export const orgBillingValidator = v.object({
   // Avisos de fim de teste já enviados, em dias restantes (7, 3, 1): carimbo idempotente do
   // cron `internalBillingTick` (cada limiar sai no máximo 1 vez).
   trialNotices: v.optional(v.array(v.number())),
+  // Prorrogações do teste concedidas pelo painel /admin (`platformAdmin.extendTrial`, via `source:"ops"`
+  // da porta). Só contabilidade do teto (60 dias no total); o fim vale em `trialEndsAt`.
+  trialExtensions: v.optional(v.object({ count: v.number(), totalDays: v.number(), lastAt: v.number() })),
   // Cartão recorrente: campo legado, sem escritor desde 08/12 (cobrança imediata). Documentos antigos
   // podem tê-lo: o teste vale até `max(trialEndsAt, cardGraceUntil)`; não voltar a gravar.
   cardGraceUntil: v.optional(v.number()),
@@ -917,6 +920,9 @@ const applicationTables = {
     }),
     // Billing (B1): plano gravado na org. Ausente = legacy, sem gate. Ver orgBillingValidator.
     billing: v.optional(orgBillingValidator),
+    // Painel /admin: instante em que a org ficou "ativada" (1º canal conectado). Carimbo único, fora de
+    // `billing` (a porta de plano não o toca). Escrito só por `lib/platformActivation.ts` e pelo backfill.
+    activatedAt: v.optional(v.number()),
     // C1: carimbo "AAAA-MM-DD" (data local da org) do último resumo diário enviado.
     lastDailyDigestDate: v.optional(v.string()),
     onboardingMeta: v.optional(v.object({
@@ -951,6 +957,7 @@ const applicationTables = {
   })
     .index("by_slug", ["slug"])
     .index("by_billing_status", ["billing.status"]) // painel /admin: lista de orgs por status do plano
+    .index("by_billing_status_and_trial_end", ["billing.status", "billing.trialEndsAt"]) // painel /admin: testes por fim
     // Agenda v2 (A4): o job horário lê só as orgs com o módulo ligado (campo aninhado; zero orgs = zero leituras).
     .index("by_scheduling_module", ["settings.modules.scheduling"]),
 
@@ -1392,6 +1399,9 @@ const applicationTables = {
     // Quando a sessão bridge ficou "connected" pela primeira vez — idade do
     // número para o warm-up de campanhas (ausente = usa createdAt).
     bridgeConnectedAt: v.optional(v.number()),
+    // Painel /admin: 1ª vez que ESTE canal ficou conectado (qualquer tipo). Carimbo único: reconectar não
+    // conta de novo. Escrito só por `lib/platformActivation.ts` e pelo backfill.
+    firstConnectedAt: v.optional(v.number()),
     // Telefone pareado, SÓ DÍGITOS (E.164 sem '+'), preenchido quando a sessão
     // fica "connected". É a chave de EXCLUSIVIDADE: um número do WhatsApp só
     // pode estar ativo em UM canal do deployment inteiro. Sem isso o mesmo
@@ -1683,6 +1693,8 @@ const applicationTables = {
     firstInboundAt: v.optional(v.number()),
     firstResponseAt: v.optional(v.number()),
     firstResponderType: v.optional(v.union(v.literal("ai"), v.literal("human"))),
+    // Painel v2 (só `lib/metricsHooks.ts`, com `METRICS_ROLLUP` ligada): cliente esperando desde / quem já falou no dia UTC.
+    awaitingReplySince: v.optional(v.number()), dayStamp: v.optional(v.object({ day: v.string(), flags: v.string() })),
     // Desnormalização para a LISTA do inbox (perf Convex I/O, fase 4c): a
     // lista deixa de ler a última mensagem, o doc do grupo (com `participants`)
     // e o channelConfig por conversa. Gravados por `lib/conversationListFields.ts`
@@ -1752,6 +1764,7 @@ const applicationTables = {
     .index("by_organization_and_assigned_and_archived_and_unread", ["organizationId", "assignedTo", "archivedAt", "unreadCount"])
     // Carteira por responsável: lista do membro restrito pelas conversas atribuídas a ele, por última mensagem.
     .index("by_organization_and_assigned_and_archived_and_last_message", ["organizationId", "assignedTo", "archivedAt", "lastMessageAt"])
+    .index("by_organization_and_awaiting_reply_since", ["organizationId", "awaitingReplySince"])
     // PR2 "Ver e filtrar": chips por tipo de contato (espelho `contactRelation`)
     // no inbox. Um range por (valor, kind ∈ {ausente, "direct"}) — grupo não tem
     // tipo e fica fora do range sem precisar de pós-filtro —, mesclados por
@@ -5367,6 +5380,23 @@ const applicationTables = {
     .index("by_organization_and_created", ["organizationId", "createdAt"])
     // C1: a lista geral de sugestões abertas não pode se perder entre as linhas `ignored`/`done` (a org com muita conversa).
     .index("by_organization_and_status_and_created", ["organizationId", "status", "createdAt"]),
+
+  // ── Painel v2 ──
+  // Contadores do painel por (conta, dia UTC, métrica, dimensão), com 24 casas de hora UTC (o fuso
+  // entra na leitura, `lib/metricsRead.ts`). Escrita SÓ por `lib/metricsRollup.ts` (guard
+  // `metricsRollupPort.test.ts`), e só com a env `METRICS_ROLLUP` ligada. Derivada: reconstruível por
+  // `opsMetrics:internalBackfillMetrics`. Ver docs/architecture/dashboard.md.
+  metricsDaily: defineTable({
+    organizationId: v.id("organizations"),
+    day: v.string(), // AAAA-MM-DD (UTC)
+    metric: v.string(), // chave de `lib/metricsCatalog.ts`
+    dim: v.string(), // "" = sem dimensão
+    hours: v.array(v.number()), // 24 casas: contagem ou soma por hora UTC
+    total: v.number(), // soma de `hours`
+    updatedAt: v.number(),
+    // Reservado para fragmentar a linha sob contenção sem migração (ausente = linha única).
+    shard: v.optional(v.number()),
+  }).index("by_organization_and_metric_and_day_and_dim", ["organizationId", "metric", "day", "dim"]),
 };
 
 export default defineSchema({

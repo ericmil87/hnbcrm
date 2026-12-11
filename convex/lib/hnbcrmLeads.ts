@@ -15,6 +15,7 @@ import type { MutationCtx } from "../_generated/server";
 import { internal } from "../_generated/api";
 import { buildAuditDescription } from "./auditDescription";
 import { leadCreationStagePatch } from "./leadStageMove";
+import { bumpLeadCreated } from "./metricsHooks";
 import { hasEmailShape } from "./emailAddress";
 import { normalizeCampaignPhone } from "./phone";
 import { resolveDefaultCountry } from "./orgPhone";
@@ -179,6 +180,7 @@ export async function insertInternalLead(
     createdAt: now,
     updatedAt: now,
   });
+  await bumpLeadCreated(ctx, { organizationId: org._id, sourceId, at: now });
   await ctx.db.insert("auditLogs", {
     organizationId: org._id,
     entityType: "lead",

@@ -68,6 +68,8 @@ export const EXCLUDED_BACKUP_TABLES: readonly string[] = [
   "orgUsageMonthly",
   // Contador agregado de armazenamento (onda 2 de I/O) — derivado de `files`.
   "orgStorageUsage",
+  // Painel v2: contadores do painel, derivados (reconstruíveis por `opsMetrics:internalBackfillMetrics`).
+  "metricsDaily",
   "agentEvals",
   "copilotThreads",
   "copilotMessages",

@@ -13,6 +13,7 @@
  */
 import { expect, test, describe, beforeEach, afterEach, vi } from "vitest";
 import { convexTest, TestConvex } from "convex-test";
+import { trackT } from "./lib/pendingJobs.test-helper";
 import { api, internal } from "./_generated/api";
 import { Id } from "./_generated/dataModel";
 import schema from "./schema";
@@ -130,7 +131,7 @@ async function messagesOf(t: TestConvex<typeof schema>, organizationId: Id<"orga
 
 describe("mensagem enviada pelo aparelho (fromMe)", () => {
   test("entra como outbound, sem autor do CRM e marcada como 'device'", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const { organizationId, configId } = await seed(t);
 
     await ingest(t, configId, {});
@@ -147,7 +148,7 @@ describe("mensagem enviada pelo aparelho (fromMe)", () => {
   });
 
   test("cria contato e lead pelo telefone do CONTATO", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const { organizationId, configId } = await seed(t);
 
     await ingest(t, configId, {});
@@ -166,7 +167,7 @@ describe("mensagem enviada pelo aparelho (fromMe)", () => {
   });
 
   test("NÃO conta como não lida nem reabre a janela de 24h", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const { organizationId, configId } = await seed(t);
 
     await ingest(t, configId, {});
@@ -186,7 +187,7 @@ describe("mensagem enviada pelo aparelho (fromMe)", () => {
   });
 
   test("NÃO enfileira o atendente IA (o gatilho é mensagem do contato)", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const { configId } = await seed(t);
 
     await ingest(t, configId, {});
@@ -196,7 +197,7 @@ describe("mensagem enviada pelo aparelho (fromMe)", () => {
   });
 
   test("eco do que o CRM enviou não duplica (idempotência por externalId)", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const { organizationId, configId } = await seed(t);
 
     // Chega o eco duas vezes (redelivery do gateway é normal).
@@ -207,7 +208,7 @@ describe("mensagem enviada pelo aparelho (fromMe)", () => {
   });
 
   test("usa o carimbo do WhatsApp, mas nunca um do futuro", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const { organizationId, configId } = await seed(t);
 
     const past = Date.now() - 60 * 60 * 1000;
@@ -222,7 +223,7 @@ describe("mensagem enviada pelo aparelho (fromMe)", () => {
   });
 
   test("mensagem antiga não puxa a conversa para trás no inbox", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const { organizationId, configId } = await seed(t);
 
     // Chega a recente primeiro, depois a recuperação traz uma de 5 dias atrás.
@@ -244,7 +245,7 @@ describe("mensagem enviada pelo aparelho (fromMe)", () => {
   });
 
   test("mensagem do contato continua inbound, com o caminho de sempre", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const { organizationId, configId } = await seed(t);
 
     await t.action(internal.bridge.internalIngestBridgeMessage, {

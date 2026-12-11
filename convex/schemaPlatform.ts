@@ -26,6 +26,25 @@ export const platformSnapshotValidator = v.object({
   payingOrgs: v.number(),
   /** MRR em centavos (definição em `monthlyRecurringCents`, `lib/platformStats.ts`). */
   mrrCents: v.number(),
+  // Aditivos (fotografias antigas não os têm; leia com `?? 0`/`null`).
+  /** Orgs com `billing.status === "trial"` (inclui as que o cron ainda não moveu para leitura). */
+  trialsActive: v.optional(v.number()),
+  /** Testes cujo fim efetivo (`trialEndOf`) cai em até 7 dias (ou já passou e o cron não rodou). */
+  trialsExpiring7d: v.optional(v.number()),
+  /** Canais conectados agora (bridge `connected`; Meta/Instagram/Messenger `status:"active"`), orgs não demo. */
+  connectedChannels: v.optional(v.number()),
+  /** Orgs com `activatedAt` (1º canal conectado). */
+  activatedOrgs: v.optional(v.number()),
+  /** Orgs com algum usuário visto nos últimos 7 / 30 dias (`platformOrgActivity`). */
+  activeOrgs7d: v.optional(v.number()),
+  activeOrgs30d: v.optional(v.number()),
+  /** Atendimentos de IA do mês corrente (UTC) somados em todas as orgs (`orgUsageMonthly` + `aiUsageMonthly`). */
+  aiAttendancesMonth: v.optional(v.number()),
+  /** Orgs com ao menos uma prorrogação de teste concedida. */
+  trialExtendedOrgs: v.optional(v.number()),
+  /** Orgs pagantes (active/past_due) por ciclo/forma (só orgs contadas em `payingOrgs`). */
+  payingAnnual: v.optional(v.number()),
+  payingCard: v.optional(v.number()),
 });
 
 export const platformTables = {
@@ -42,6 +61,17 @@ export const platformTables = {
     paymentsCents: v.number(),
     refundsCents: v.number(),
     ticketsOpened: v.optional(v.number()),
+    // Aditivos (dias antigos não têm; leia com `?? 0`). Definições em docs/architecture/platform-admin.md.
+    /** Canais que ficaram conectados pela 1ª vez no dia (carimbo `channelConfigs.firstConnectedAt`). */
+    channelsConnected: v.optional(v.number()),
+    /** Orgs que viraram "ativadas" no dia (1º canal conectado; carimbo `organizations.activatedAt`). */
+    orgsActivated: v.optional(v.number()),
+    /** Orgs com o 1º pagamento confirmado de sempre no dia (cliente novo pagante). */
+    firstPayments: v.optional(v.number()),
+    /** Usuários distintos vistos no dia (1ª vista do dia no heartbeat). Sem histórico. */
+    activeUsers: v.optional(v.number()),
+    /** Orgs distintas com algum usuário visto no dia. Sem histórico. */
+    activeOrgs: v.optional(v.number()),
     snapshot: v.optional(platformSnapshotValidator),
     updatedAt: v.number(),
   }).index("by_day", ["day"]),
@@ -55,6 +85,18 @@ export const platformTables = {
     summary: v.string(),
     createdAt: v.number(),
   }).index("by_created", ["createdAt"]),
+
+  // Atividade por org: UMA linha por org, tocada só na 1ª vista do dia de algum usuário dela (o
+  // heartbeat já limita a escrita). Alimenta "orgs ativas 7/30 dias" por faixa de índice e a coluna
+  // "última atividade" das listas do /admin. Sem PII. Fica fora de backup/purge (dado de plataforma).
+  platformOrgActivity: defineTable({
+    organizationId: v.id("organizations"),
+    lastActiveAt: v.number(),
+    /** Dia de SP ("AAAA-MM-DD") da última vista; ordena por dia. */
+    lastActiveDay: v.string(),
+  })
+    .index("by_organization", ["organizationId"])
+    .index("by_last_active_day", ["lastActiveDay"]),
 
   // Presença/último acesso: UMA linha por usuário (heartbeat com trava de ~45 s). `area` é uma
   // chave curta da allowlist (`PRESENCE_AREAS`), nunca URL, id ou query string.

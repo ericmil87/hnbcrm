@@ -674,13 +674,15 @@ space-16: 64px   (section gap desktop)
 
 ### 8.1 Estrutura de Pastas
 
+Resumo (a lista completa e atual fica em `src/CLAUDE.md`; rotas em `src/appRoutes.tsx`):
+
 ```
 src/
 ├── components/
 │   ├── ui/              # Button, Input, Badge, Card, Modal, SlideOver, Spinner, Skeleton, Avatar
-│   ├── layout/          # AppShell, Sidebar, BottomTabBar
-│   ├── Dashboard.tsx     # Renderiza conteúdo de abas
-│   ├── DashboardOverview.tsx
+│   ├── layout/          # AppShell, Sidebar, BottomTabBar, AuthLayout
+│   ├── <área>/          # inbox/, funnel/, tasks/, settings/, agenda/, ... (uma pasta por área)
+│   ├── DashboardOverview.tsx  # Painel (/app/painel)
 │   ├── KanbanBoard.tsx
 │   ├── LeadDetailPanel.tsx
 │   ├── CreateLeadModal.tsx
@@ -689,12 +691,9 @@ src/
 │   ├── TeamPage.tsx
 │   ├── AuditLogs.tsx
 │   ├── Settings.tsx
-│   ├── OrganizationSelector.tsx
 │   └── ErrorBoundary.tsx
-├── lib/
-│   └── utils.ts         # cn() utility (clsx + tailwind-merge)
-├── App.tsx
-├── SignInForm.tsx
+├── lib/                 # lógica pura com teste ao lado (utils.ts = cn(), format.ts, vocab.ts, ...)
+├── appRoutes.tsx        # tabela de rotas
 ├── SignOutButton.tsx
 ├── main.tsx
 └── index.css

@@ -29,6 +29,7 @@ import {
   leadCreationStagePatch,
   backfillPatchForLead,
 } from "./lib/leadStageMove";
+import { bumpLeadCreated } from "./lib/metricsHooks";
 import { scheduleWebhookEvent } from "./lib/webhookDispatch";
 import { appointmentIdValidator, cancelAppointmentsOfDeletedContactCore } from "./lib/schedBookingOps";
 import { notifyLeadAssigned } from "./lib/notify";
@@ -283,6 +284,7 @@ export const createLead = mutation({
       createdAt: now,
       updatedAt: now,
     });
+    await bumpLeadCreated(ctx, { organizationId: args.organizationId, sourceId: args.sourceId, at: now });
 
     // Log audit entry
     await ctx.db.insert("auditLogs", {
@@ -1363,6 +1365,7 @@ export const internalCreateLead = internalMutation({
       createdAt: now,
       updatedAt: now,
     });
+    await bumpLeadCreated(ctx, { organizationId: args.organizationId, sourceId: args.sourceId, at: now });
 
     // Log audit entry
     await ctx.db.insert("auditLogs", {

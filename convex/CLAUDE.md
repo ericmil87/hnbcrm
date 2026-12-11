@@ -85,6 +85,7 @@ Deployments, commands and ops rules: root `CLAUDE.md` + `docs/architecture/ops-d
 | `onboardingBudget.ts` | Onboarding v2 (P2.4) cost/abuse limits: `internalReserveOnboardingSpend` (before each LLM call: org read-only/`spendCap`, global daily cut, session and trial-org budgets, rate limit user/org/IP) and `internalRecordOnboardingSpend` (after: `agentRuns` `kind:"onboarding"` + `aiUsageMonthly` via `recordRunUsage`, session `spentUsdMicros`, `onboardingSpendDaily`); pure rules/envs in `lib/onboardingBudget.ts`, model envs in `lib/onboardingModels.ts` (`getOnboardingModel`); the simulator (`attendant.simulateAttendant`) also needs `orgAiActive` + spend gate and is metered (`kind:"simulator"`) |
 | `platformSentinel.ts` | Platform sentinel (owner alerts by e-mail, env `PLATFORM_ALERT_EMAIL`): `internalProbeTick` (cron 15 min: OpenRouter `/key` + `/credits` with `OPENROUTER_MANAGEMENT_KEY`, Whisper `/health`, LibreTranslate `/languages`, Asaas hourly: key + webhook interrupted, and daily `internalRenewalCheck`) → `internalApplyProbes`; `internalScanTick` (cron 30 min: stuck outbound/transcription, AI error burst, Asaas webhook failures, past-due grace expired, bridge channels lost); `internalRecordBridgeProbeRound` (from channel health); `internalNoteLlmFailure` (real 401/402/403 from the platform OpenRouter key, marker `tagPlatformLlmFailure` in `lib/llm/index.ts` read by `lib/platformLlmFailure.ts`); pure verdicts in `lib/platformSentinel.ts`, stateful conditions `platformCondition` in `lib/platformAlert.ts` |
 | `opsMigration.ts` | Dev/prod split and post-restore ops (bridge webhooks, HMAC, disarm channels, re-arm scheduled), all `dryRun` default true |
+| `metrics.ts` / `opsMetrics.ts` / `lib/metricsRollup.ts` / `lib/metricsHooks.ts` / `lib/metricsCatalog.ts` | Painel v2 rollup `metricsDaily` (env `METRICS_ROLLUP`): queries `getToday`/`getSeries` (`reports:view`, `null` for a scope-restricted member) / ops `internalBackfillMetrics` + `internalVerifyMetrics` / single write port (`bumpMetric`, `replaceMetricsDay`; guard `metricsRollupPort.test.ts`) / one-line hooks called by the message, lead, stage and handoff ports / metric catalog imported by the frontend (`docs/architecture/dashboard.md`, `.claude/rules/dashboard.md`) |
 
 ## Auth Pattern (copy this for every public function)
 
@@ -119,11 +120,12 @@ Every mutation that creates/updates/deletes an entity:
 
 ## Key Indexes
 
-All tables use `by_organization` first. Compound indexes:
-- `leads`: `by_organization_and_stage`, `by_organization_and_assigned`, `by_organization_and_board`
-- `conversations`: `by_lead_and_channel`, `by_organization_and_status`; `messages`: `by_conversation_and_created`; `stages`: `by_board_and_order`
+Org-owned tables start their indexes with `organizationId` (`by_organization…`); child tables index by the parent (`stages.by_board`, `messages.by_conversation…`). `convex/schema.ts` is the source of truth; the ones most used:
+- `leads`: `by_organization_and_board_and_archived` (funnel lists/counts, archived out by index), `by_organization_and_channel_config_and_board_and_archived`, `by_organization_and_stage`, `by_organization_and_assigned`, `by_organization_and_created`, `by_organization_and_closed`, `by_organization_and_archived`
+- `conversations`: `by_organization_and_archived_and_last_message` (+ `_and_has_unread_`, per department/unit/channel/assignee variants), `by_lead_and_channel`, `by_channel_config_and_external_chat`; `messages`: `by_conversation_and_created`, `by_organization_and_external_id`; `stages`: `by_board`, `by_board_and_order`
+- `tasks`: `by_organization_and_status_and_due_date`, `by_organization_and_assigned_and_status`, `by_organization_and_completed_at`; `handoffs`: `by_organization_and_status`, `by_conversation_and_status`, `by_organization_and_created`
 - `auditLogs`: `by_organization_and_created`, `by_entity`, and `by_organization_and_{entity_type,action,severity,actor}_and_created`
-- `activities`: `by_lead_and_created`; `apiKeys`: `by_key_hash_and_active`
+- `activities`: `by_lead_and_created`, `by_organization_and_created`; `apiKeys`: `by_key_hash_and_active`
 
 ## HTTP API Pattern (router.ts)
 

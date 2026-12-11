@@ -11,6 +11,7 @@
  */
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { convexTest, TestConvex } from "convex-test";
+import { trackT } from "./lib/pendingJobs.test-helper";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import schema from "./schema";
@@ -127,7 +128,7 @@ const audits = (t: T, orgId: Id<"organizations">) =>
 
 describe("aceite da IA no WhatsApp por QR code", () => {
   test("só com o clique (riskAck), por conta com e-mail, com auditoria high", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const s = await seed(t, { aiActive: true });
     await expect(
       as(t, s.userId).mutation(api.aiSettings.setBridgeAiAck, { organizationId: s.orgId, accept: true }),
@@ -149,7 +150,7 @@ describe("aceite da IA no WhatsApp por QR code", () => {
   });
 
   test("conectar um número por QR code não grava o aceite da IA sozinho", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const s = await seed(t, { aiActive: true });
     await insertBridge(t, s);
     const org = await t.run(async (ctx) => (await ctx.db.get(s.orgId))!);
@@ -157,7 +158,7 @@ describe("aceite da IA no WhatsApp por QR code", () => {
   });
 
   test("getAiStatus.hasConnectedBridgeChannel só com a sessão do número conectada", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const s = await seed(t, { aiActive: true });
     const id = await insertBridge(t, s);
     const status = () => as(t, s.userId).query(api.aiSettings.getAiStatus, { organizationId: s.orgId });
@@ -169,7 +170,7 @@ describe("aceite da IA no WhatsApp por QR code", () => {
 
 describe("primeiro número depois da conversa aplicada com o pacote recomendado", () => {
   test("nasce com a transcrição ligada, pela porta auditada (via onboarding)", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const s = await seed(t, { aiActive: true, session: "transcription" });
     const id = await insertBridge(t, s);
     expect((await channel(t, id)).autoTranscribeAudio).toBe(true);
@@ -189,7 +190,7 @@ describe("primeiro número depois da conversa aplicada com o pacote recomendado"
       { name: "sem infraestrutura", opts: { aiActive: true, session: "transcription" }, noInfra: true },
     ];
     for (const c of cases) {
-      const t = convexTest(schema, modules);
+      const t = trackT(convexTest(schema, modules));
       if (c.noInfra) delete process.env[ENV];
       else process.env[ENV] = "https://whisper.exemplo.test";
       const s = await seed(t, c.opts);

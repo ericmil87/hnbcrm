@@ -3,6 +3,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { convexTest, TestConvex } from "convex-test";
 import { api } from "./_generated/api";
+import { trackT } from "./lib/pendingJobs.test-helper";
 import schema from "./schema";
 
 const modules = import.meta.glob("./**/!(*.*.*)*.*s");
@@ -12,7 +13,7 @@ let t: TestConvex<typeof schema>;
 beforeEach(() => {
   vi.useFakeTimers();
   vi.setSystemTime(NOW);
-  t = convexTest(schema, modules);
+  t = trackT(convexTest(schema, modules));
 });
 afterEach(() => vi.useRealTimers());
 

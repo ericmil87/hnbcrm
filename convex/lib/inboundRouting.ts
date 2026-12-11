@@ -11,6 +11,7 @@ import { Doc, Id } from "../_generated/dataModel";
 import { autoLeadArchivePatch } from "./contactRelation";
 import { buildSearchText } from "./searchText";
 import { leadCreationStagePatch } from "./leadStageMove";
+import { bumpLeadCreated } from "./metricsHooks";
 import { orgAiActive } from "./agentSecurity";
 import { configTransport } from "./channelTransport";
 
@@ -340,6 +341,7 @@ export async function ensureLeadForContact(
     createdAt: now,
     updatedAt: now,
   });
+  await bumpLeadCreated(ctx, { organizationId: args.organizationId, at: now });
 
   await ctx.db.insert("activities", {
     organizationId: args.organizationId,

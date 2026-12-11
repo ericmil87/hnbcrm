@@ -82,6 +82,11 @@
   --rgb-cal-8: 34 211 238;
   --rgb-cal-9: 251 146 60;
   --rgb-cal-10: 129 140 248;
+  /* Gráficos do /admin: 4 séries categóricas (azul, laranja, água, amarelo), validadas com validate_palette (adjacentes); nos temas claros os passos 2-4 são mais escuros para dar >= 3:1 sobre o branco */
+  --rgb-chart-1: 51 140 237;
+  --rgb-chart-2: 231 102 36;
+  --rgb-chart-3: 0 168 136;
+  --rgb-chart-4: 210 142 5;
 
   --rgb-chat-bg: 15 15 17;
   --rgb-chat-header: 24 24 27;
@@ -202,6 +207,11 @@
   --rgb-cal-8: 8 145 178;
   --rgb-cal-9: 234 88 12;
   --rgb-cal-10: 79 70 229;
+  /* Gráficos do /admin: 4 séries categóricas (azul, laranja, água, amarelo), validadas com validate_palette (adjacentes); nos temas claros os passos 2-4 são mais escuros para dar >= 3:1 sobre o branco */
+  --rgb-chart-1: 37 125 224;
+  --rgb-chart-2: 220 84 22;
+  --rgb-chart-3: 0 143 119;
+  --rgb-chart-4: 178 120 0;
   --rgb-chat-bg: 244 244 245;
   --rgb-chat-header: 255 255 255;
   --rgb-composer: 255 255 255;
@@ -296,6 +306,11 @@
   --rgb-cal-8: 8 145 178;
   --rgb-cal-9: 234 88 12;
   --rgb-cal-10: 79 70 229;
+  /* Gráficos do /admin: 4 séries categóricas (azul, laranja, água, amarelo), validadas com validate_palette (adjacentes); nos temas claros os passos 2-4 são mais escuros para dar >= 3:1 sobre o branco */
+  --rgb-chart-1: 37 125 224;
+  --rgb-chart-2: 220 84 22;
+  --rgb-chart-3: 0 143 119;
+  --rgb-chart-4: 178 120 0;
   --rgb-chat-bg: 239 234 226;
   --rgb-chat-header: 240 242 245;
   --rgb-composer: 240 242 245;
@@ -392,6 +407,11 @@
   --rgb-cal-8: 34 211 238;
   --rgb-cal-9: 251 146 60;
   --rgb-cal-10: 129 140 248;
+  /* Gráficos do /admin: 4 séries categóricas (azul, laranja, água, amarelo), validadas com validate_palette (adjacentes); nos temas claros os passos 2-4 são mais escuros para dar >= 3:1 sobre o branco */
+  --rgb-chart-1: 51 140 237;
+  --rgb-chart-2: 231 102 36;
+  --rgb-chart-3: 0 168 136;
+  --rgb-chart-4: 210 142 5;
   --rgb-chat-bg: 11 20 26;
   --rgb-chat-header: 32 44 51;
   --rgb-composer: 32 44 51;

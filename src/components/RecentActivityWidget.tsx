@@ -10,6 +10,9 @@ import { Badge } from "@/components/ui/Badge";
 import { Avatar } from "@/components/ui/Avatar";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { Button } from "@/components/ui/Button";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { FilterChips } from "@/components/ui/FilterChips";
+import { formatDateTime } from "@/lib/format";
 import {
   ENTITY_ICONS,
   ACTION_LABELS,
@@ -98,53 +101,38 @@ export function RecentActivityWidget({
   return (
     <Card>
       {/* Header */}
-      <div className="flex items-center justify-between mb-4">
-        <h3 className="text-lg font-semibold text-text-primary">Atividade Recente</h3>
+      <div className="flex items-center justify-between gap-2 mb-4">
+        <h2 className="text-lg font-semibold text-text-primary">Atividade recente</h2>
         <button
+          type="button"
           onClick={() => navigate("/app/auditoria")}
-          className="flex items-center gap-1 text-sm text-brand-500 hover:text-brand-400 transition-colors font-medium"
+          className="inline-flex min-h-11 items-center gap-1 rounded-full px-2 text-sm text-brand-500 hover:text-brand-400 transition-colors font-medium focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2 focus-visible:ring-offset-surface-base"
         >
           Ver tudo
-          <ChevronRight size={16} />
+          <ChevronRight size={16} aria-hidden="true" />
         </button>
       </div>
 
-      {/* Compact filter bar */}
+      {/* Filtros (FilterChips: 44 px no toque) */}
       <div className="space-y-2 mb-4">
-        {/* Date presets */}
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
-          {DATE_PRESETS.map((preset) => (
-            <button
-              key={preset.value}
-              onClick={() => setDatePreset(preset.value)}
-              className={cn(
-                "px-2.5 py-1 rounded-full text-xs font-medium whitespace-nowrap transition-colors",
-                datePreset === preset.value
-                  ? "bg-brand-500/20 text-brand-400"
-                  : "bg-surface-overlay text-text-secondary hover:text-text-primary"
-              )}
-            >
-              {preset.label}
-            </button>
-          ))}
-        </div>
-        {/* Action filter pills */}
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
-          {ACTION_FILTERS.map((action) => (
-            <button
-              key={action.value}
-              onClick={() => setSelectedAction(action.value)}
-              className={cn(
-                "px-2.5 py-1 rounded-full text-xs font-medium whitespace-nowrap transition-colors",
-                selectedAction === action.value
-                  ? "bg-brand-500/20 text-brand-400"
-                  : "bg-surface-overlay text-text-secondary hover:text-text-primary"
-              )}
-            >
-              {action.label}
-            </button>
-          ))}
-        </div>
+        <FilterChips
+          ariaLabel="Período"
+          onToggle={(id) => setDatePreset(id as DatePreset)}
+          chips={DATE_PRESETS.map((preset) => ({
+            id: preset.value,
+            label: preset.label,
+            pressed: datePreset === preset.value,
+          }))}
+        />
+        <FilterChips
+          ariaLabel="Tipo de alteração"
+          onToggle={(id) => setSelectedAction(id as ActionFilter)}
+          chips={ACTION_FILTERS.map((action) => ({
+            id: action.value,
+            label: action.label,
+            pressed: selectedAction === action.value,
+          }))}
+        />
       </div>
 
       {/* Loading skeleton */}
@@ -166,24 +154,13 @@ export function RecentActivityWidget({
 
       {/* Empty state */}
       {auditLogs && auditLogs.logs.length === 0 && (
-        <div className="flex flex-col items-center justify-center py-10 px-4">
-          <div className="w-12 h-12 rounded-xl bg-surface-overlay flex items-center justify-center mb-3">
-            <Shield size={24} className="text-text-muted" />
-          </div>
-          <p className="text-sm font-medium text-text-primary mb-1">
-            Nenhuma atividade encontrada
-          </p>
-          <p className="text-xs text-text-muted text-center">
-            {hasActiveFilters
-              ? "Tente ajustar os filtros."
-              : "As atividades aparecerão aqui automaticamente."}
-          </p>
-          {hasActiveFilters && (
-            <Button variant="ghost" size="sm" className="mt-3" onClick={clearFilters}>
-              Limpar filtros
-            </Button>
-          )}
-        </div>
+        <EmptyState
+          size="sm"
+          icon={Shield}
+          title="Nenhuma atividade encontrada"
+          description={hasActiveFilters ? "Tente ajustar os filtros." : "As atividades aparecerão aqui automaticamente."}
+          action={hasActiveFilters ? { label: "Limpar filtros", onClick: clearFilters } : undefined}
+        />
       )}
 
       {/* Date-grouped log entries */}
@@ -274,7 +251,7 @@ export function RecentActivityWidget({
                         <div className="flex flex-col items-end gap-1 shrink-0">
                           <span
                             className="text-caption text-text-muted"
-                            title={new Date(log.createdAt).toLocaleString("pt-BR")}
+                            title={formatDateTime(log.createdAt)}
                           >
                             {formatRelativeTime(log.createdAt)}
                           </span>

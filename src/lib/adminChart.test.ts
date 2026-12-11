@@ -1,40 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { barRects, chartSummary, indexFromOffset, linePoints } from "./adminChart";
-
-describe("barRects", () => {
-  it("scales to the max and keeps zeros flat", () => {
-    const r = barRects([0, 5, 10], 300, 80);
-    expect(r[0].height).toBe(0);
-    expect(r[2].height).toBeCloseTo(78);
-    expect(r[1].height).toBeCloseTo(39);
-    expect(r[2].y + r[2].height).toBeCloseTo(80);
-  });
-  it("never draws a non-zero value thinner than the minimum", () => {
-    expect(barRects([1, 1000])[0].height).toBe(2);
-  });
-  it("handles an empty or all-zero series", () => {
-    expect(barRects([])).toEqual([]);
-    expect(barRects([0, 0]).every((b) => b.height === 0)).toBe(true);
-  });
-});
-
-describe("linePoints", () => {
-  it("puts the max near the top and zeros on the baseline", () => {
-    const p = linePoints([0, 10], 100, 50);
-    expect(p[1].y).toBe(5);
-    expect(p[0].y).toBe(49);
-    expect(p[0].x).toBe(25);
-  });
-});
-
-describe("indexFromOffset", () => {
-  it("maps a tap to its slot and clamps", () => {
-    expect(indexFromOffset(0, 300, 30)).toBe(0);
-    expect(indexFromOffset(155, 300, 30)).toBe(15);
-    expect(indexFromOffset(999, 300, 30)).toBe(29);
-    expect(indexFromOffset(-5, 300, 30)).toBe(0);
-  });
-});
+import { chartSummary, dayLabel, multiSeriesSummary, weekdayIndex } from "./adminChart";
 
 describe("chartSummary", () => {
   const fmt = (n: number) => String(n);
@@ -46,5 +11,28 @@ describe("chartSummary", () => {
   it("says so when there is nothing", () => {
     expect(chartSummary("X", [], fmt)).toBe("X: sem dados.");
     expect(chartSummary("X", [{ day: "2026-03-01", value: 0 }], fmt)).toContain("Nenhum valor");
+  });
+});
+
+describe("dayLabel / weekdayIndex", () => {
+  it("adds the weekday to dd/mm", () => {
+    expect(dayLabel("2026-12-10")).toBe("qui, 10/12");
+    expect(dayLabel("2026-12-13")).toBe("dom, 13/12");
+    expect(dayLabel("2026-12-12")).toBe("sáb, 12/12");
+  });
+  it("survives a malformed key", () => {
+    expect(weekdayIndex("xx")).toBeNull();
+    expect(dayLabel("xx")).toBe("xx");
+  });
+});
+
+describe("multiSeriesSummary", () => {
+  const days = ["2026-12-09", "2026-12-10"];
+  it("lists total and peak day per series", () => {
+    const s = multiSeriesSummary("Crescimento", days, [{ label: "Usuários", values: [1, 4] }, { label: "Canais", values: [0, 0] }], String);
+    expect(s).toBe("Crescimento: 2 dias. Usuários: total 5, maior valor 4 em 10/12. Canais: total 0, nenhum valor.");
+  });
+  it("says so when there is no data", () => {
+    expect(multiSeriesSummary("X", [], [], String)).toBe("X: sem dados.");
   });
 });

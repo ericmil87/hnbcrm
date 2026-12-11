@@ -6,6 +6,7 @@
  */
 import { expect, test, beforeEach, afterEach, vi } from "vitest";
 import { convexTest, TestConvex } from "convex-test";
+import { trackT } from "./lib/pendingJobs.test-helper";
 import { api } from "./_generated/api";
 import { Id } from "./_generated/dataModel";
 import schema from "./schema";
@@ -72,7 +73,7 @@ const as = (t: TestConvex<typeof schema>, userId: Id<"users">) =>
   t.withIdentity({ subject: `${userId}|s1` });
 
 test("updateAgentProfile recusa conta sem e-mail", async () => {
-  const t = convexTest(schema, modules);
+  const t = trackT(convexTest(schema, modules));
   const s = await seed(t);
   await expect(
     as(t, s.anonUserId).mutation(api.aiSettings.updateAgentProfile, {
@@ -87,7 +88,7 @@ test("updateAgentProfile recusa conta sem e-mail", async () => {
 });
 
 test("setFeatureToggles recusa conta sem e-mail", async () => {
-  const t = convexTest(schema, modules);
+  const t = trackT(convexTest(schema, modules));
   const s = await seed(t);
   await expect(
     as(t, s.anonUserId).mutation(api.aiSettings.setFeatureToggles, {
@@ -104,7 +105,7 @@ test("setFeatureToggles recusa conta sem e-mail", async () => {
 });
 
 test("agente sem settings:manage é recusado", async () => {
-  const t = convexTest(schema, modules);
+  const t = trackT(convexTest(schema, modules));
   const s = await seed(t);
   const agent = as(t, s.agentUserId);
   await expect(
@@ -119,7 +120,7 @@ test("agente sem settings:manage é recusado", async () => {
 });
 
 test("createAttendantOneClick recusa conta sem e-mail", async () => {
-  const t = convexTest(schema, modules);
+  const t = trackT(convexTest(schema, modules));
   const s = await seed(t);
   await expect(
     as(t, s.anonUserId).mutation(api.aiSettings.createAttendantOneClick, {
@@ -129,7 +130,7 @@ test("createAttendantOneClick recusa conta sem e-mail", async () => {
 });
 
 test("createChannelConfig recusa conta sem e-mail", async () => {
-  const t = convexTest(schema, modules);
+  const t = trackT(convexTest(schema, modules));
   const s = await seed(t);
   await expect(
     as(t, s.anonUserId).action(api.channelConfigs.createChannelConfig, {
@@ -141,7 +142,7 @@ test("createChannelConfig recusa conta sem e-mail", async () => {
 });
 
 test("core recusa agente/config de outra org", async () => {
-  const t = convexTest(schema, modules);
+  const t = trackT(convexTest(schema, modules));
   const s = await seed(t);
   const other = await t.run(async (ctx) => {
     const now = Date.now();
@@ -175,7 +176,7 @@ test("core recusa agente/config de outra org", async () => {
 });
 
 test("core rename recusa nome longo ou com quebra de linha", async () => {
-  const t = convexTest(schema, modules);
+  const t = trackT(convexTest(schema, modules));
   const s = await seed(t);
   await t.run(async (ctx) => {
     const agent = (await ctx.db.get(s.aiId))!;
@@ -186,7 +187,7 @@ test("core rename recusa nome longo ou com quebra de linha", async () => {
 });
 
 test("core grava via no audit", async () => {
-  const t = convexTest(schema, modules);
+  const t = trackT(convexTest(schema, modules));
   const s = await seed(t);
   await t.run(async (ctx) => {
     const agent = (await ctx.db.get(s.aiId))!;
@@ -207,7 +208,7 @@ test("core grava via no audit", async () => {
 });
 
 test("core preserva validação de follow-up", async () => {
-  const t = convexTest(schema, modules);
+  const t = trackT(convexTest(schema, modules));
   const s = await seed(t);
   await expect(
     t.run(async (ctx) => {
@@ -223,7 +224,7 @@ test("core preserva validação de follow-up", async () => {
 });
 
 test("core rename muda teamMembers.name e audita", async () => {
-  const t = convexTest(schema, modules);
+  const t = trackT(convexTest(schema, modules));
   const s = await seed(t);
   await t.run(async (ctx) => {
     const agent = (await ctx.db.get(s.aiId))!;
@@ -241,7 +242,7 @@ test("core rename muda teamMembers.name e audita", async () => {
 });
 
 test("getPlatformCapabilities reflete envs sem vazar valores", async () => {
-  const t = convexTest(schema, modules);
+  const t = trackT(convexTest(schema, modules));
   const s = await seed(t);
   const admin = as(t, s.adminUserId);
   for (const k of [

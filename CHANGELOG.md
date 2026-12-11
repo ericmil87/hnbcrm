@@ -44,6 +44,35 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 - **O lembrete não atrapalha o cancelamento.** Se o lembrete chega entre a pergunta de cancelamento e o "sim" do cliente, o "sim" cancela. Mensagem da IA ou da equipe, ou aviso de mudança de horário, nesse meio continua encerrando a pergunta.
 - **Mais jeitos de confirmar presença.** "Estarei aí", "pode contar comigo", "claro que sim", "confirmadíssimo" e parecidos confirmam. "👍", "acho que sim", "vou tentar" e "sim, mas…" continuam fora. Para resposta vaga, a IA pergunta de volta em vez de passar para a equipe.
 
+### Correção: resposta rápida pelo celular confundida com saudação automática
+
+- **Resposta digitada não é mais tratada como automática.** Respostas digitadas no celular logo depois de uma sequência de mensagens do cliente não são mais confundidas com a saudação automática do WhatsApp Business: voltam a contar como primeira resposta da equipe. A saudação e a mensagem de ausência enviadas juntas continuam reconhecidas como automáticas.
+
+## [0.87.0] - 2026-12-11
+
+### Painel: números certos e mais leve
+
+- **"Leads ativos" e "Valor do funil" contam só o que está em aberto.** Etapas de ganho e de perda e leads arquivados ficam de fora. Em funil com mais de 500 leads, o painel conta os 500 mais recentes e mostra "500+", em vez de cortar sem avisar.
+- **"Requer atenção" bate com o contador do menu.** Os dois usam a mesma regra.
+- **Tarefas num cartão só.** Atrasadas, de hoje e as suas, com atalho para a lista de Tarefas e as suas 5 mais urgentes.
+- **Resumo do funil com horário.** O resumo mostra "Atualizado há…" e se renova sozinho a cada 5 minutos ou no botão "Atualizar"; o painel aberto o dia todo ficou bem mais leve.
+- **Menos vitrine.** Saíram os blocos "Plataforma HNBCRM", "Em breve" e "Desempenho da equipe" (que contava pelo interruptor da IA, não por quem atendeu).
+- **Gráficos dos Relatórios na cor do seu tema.**
+
+### Relatórios: saudação automática do WhatsApp Business
+
+- **A saudação automática não conta mais como resposta da equipe.** A mensagem de saudação ou de ausência que o próprio celular envia pelo WhatsApp Business deixa de contar como primeira resposta humana. O tempo de primeira resposta dos Relatórios para de aparecer como "0 segundos" nessas conversas.
+
+### Repasses: responder é assumir
+
+- **Responder ao cliente assume o repasse.** Quando alguém da equipe responde, pelo app ou pelo celular, numa conversa com repasse pendente, o repasse passa a ser aceito sozinho e quem respondeu aparece como responsável. A fila de repasses deixa de acumular conversas que já foram atendidas. A IA continua fora da conversa até alguém tocar em "Devolver à IA". Saudação automática do aparelho, nota interna e mensagens automáticas não assumem repasse. A novidade entra desligada e será ligada conta a conta.
+
+### Painel: base de dados do painel novo
+
+- **Contadores prontos por dia e por hora.** O sistema passa a poder guardar contagens de mensagens recebidas e enviadas, quem respondeu (IA ou equipe), tempo de resposta, contatos novos, ganhos, perdas e repasses, para o painel novo abrir rápido sem reler as conversas. Nada muda na tela ainda: a contagem entra desligada e será ligada conta a conta.
+
+## [0.86.0] - 2026-12-10
+
 ### Suporte dentro do app
 
 - **Abrir chamado pelo Ajuda.** O Ajuda ganha "Abrir chamado" e "Meus chamados". Dá para escolher a categoria, marcar "Isso está me impedindo de trabalhar" e anexar até 5 arquivos (imagem, PDF ou texto, 10 MB cada). O chamado leva junto a tela de onde foi aberto, a versão do app e o navegador, e nunca o conteúdo das conversas.
@@ -60,6 +89,10 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 ### Administração da plataforma (uso interno)
 
 - **Painel `/admin` para a equipe do HNBCRM**, restrito a contas autorizadas com e-mail confirmado: visão geral ao vivo (cadastros, empresas, testes, assinaturas, pagamentos, receita mensal recorrente), empresas, usuários, pagamentos, quem está online e a caixa de entrada dos chamados, com notas internas e respostas prontas.
+- **Gráficos e indicadores de crescimento e engajamento.** Novos usuários, empresas realmente configuradas (primeiro canal conectado), canais novos conectados, novos pagantes e usuários e empresas ativos por dia, com funil de cadastro até o primeiro pagamento e taxas de ativação, conversão do teste e cancelamento.
+- **Tela de testes e renovações.** Quem está em teste, quem está com o teste acabando, quem teve o teste vencido sem assinar e quem não renovou (pagamento atrasado ou cancelado), com plano, dias restantes, canais conectados e última atividade.
+- **Estender o teste.** A equipe pode prorrogar o teste de uma empresa em 3, 7, 14 ou 30 dias (até 60 no total), com o motivo registrado; teste já vencido volta a funcionar.
+- **Pagamentos com plano e extras.** A lista de pagamentos mostra plano, ciclo, forma de pagamento (cartão ou fatura), valor da assinatura, desconto e extras contratados.
 
 ## [0.85.0] - 2026-12-10
 

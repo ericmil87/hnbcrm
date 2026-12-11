@@ -1,6 +1,7 @@
 /// <reference types="vite/client" />
 import { expect, test, describe, beforeEach, afterEach, vi } from "vitest";
 import { convexTest, TestConvex } from "convex-test";
+import { trackT } from "./lib/pendingJobs.test-helper";
 import { api, internal } from "./_generated/api";
 import { Id } from "./_generated/dataModel";
 import schema from "./schema";
@@ -31,7 +32,7 @@ afterEach(() => {
 });
 
 function setup() {
-  return convexTest(schema, modules);
+  return trackT(convexTest(schema, modules));
 }
 
 // ── Pure adapter (no Convex context) ──
