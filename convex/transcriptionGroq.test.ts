@@ -577,3 +577,150 @@ describe("revisão do PR-3: grupo, cooldown no timeout e clique manual fora do c
     expect(calls.map((c) => c.target)).toEqual(["groq"]);
   });
 });
+
+describe("eco do prompt / alucinação do Whisper local (11/12/2026)", () => {
+  const ECHO: Reply = { status: 200, body: { text: "Transcrição em português do Brasil.", language: "pt", duration_sec: 1 } };
+
+  test("local devolve eco → Groq tentada e vence (texto dela espelhado)", async () => {
+    const t = convexTest(schema, modules);
+    const s = await seed(t);
+    const id = await audio(t, s, SHORT, { team: true }); // local primeiro
+    const calls = mockFetch([GROQ_OK], [ECHO]);
+    const r = await t.action(internal.transcription.autoTranscribe, { messageId: id });
+    expect(r).toMatchObject({ status: "done", text: "oi, transcrito pela groq" });
+    expect(calls.map((c) => c.target)).toEqual(["whisper", "groq"]);
+    const m = await stored(t, id);
+    expect(m?.transcriptText).toBe("oi, transcrito pela groq");
+    expect(m?.metadata?.transcription).toMatchObject({ status: "done", engine: "groq:whisper-large-v3-turbo" });
+    expect(m?.metadata?.transcription?.suspect).toBeUndefined();
+  });
+
+  test("sem Groq: done + suspect, texto só em metadata (sem transcriptText)", async () => {
+    vi.stubEnv("GROQ_API_KEY", "");
+    const t = convexTest(schema, modules);
+    const s = await seed(t);
+    const id = await audio(t, s, SHORT);
+    const calls = mockFetch([GROQ_OK], [ECHO]);
+    const r = await t.action(internal.transcription.autoTranscribe, { messageId: id });
+    expect(r.status).toBe("done");
+    expect(calls.map((c) => c.target)).toEqual(["whisper"]);
+    const m = await stored(t, id);
+    expect(m?.transcriptText).toBeUndefined();
+    expect(m?.metadata?.transcription).toMatchObject({
+      status: "done",
+      engine: "faster-whisper",
+      suspect: true,
+      text: "Transcrição em português do Brasil.",
+    });
+  });
+
+  test("Groq já tentada antes (falhou) e local devolve eco: não tenta de novo, grava suspect", async () => {
+    const t = convexTest(schema, modules);
+    const s = await seed(t);
+    const id = await audio(t, s, SHORT); // cliente: Groq primeiro
+    const calls = mockFetch([{ status: 400, body: "invalid file" }], [ECHO]);
+    await t.action(internal.transcription.autoTranscribe, { messageId: id });
+    expect(calls.map((c) => c.target)).toEqual(["groq", "whisper"]);
+    const m = await stored(t, id);
+    expect(m?.transcriptText).toBeUndefined();
+    expect(m?.metadata?.transcription).toMatchObject({ status: "done", suspect: true });
+  });
+
+  test("resultado suspeito apaga um espelho antigo e não vira transcriptText", async () => {
+    const t = convexTest(schema, modules);
+    const s = await seed(t);
+    const id = await audio(t, s, SHORT);
+    await t.mutation(internal.transcription.internalSetTranscriptionResult, { messageId: id, status: "done", text: "antigo" });
+    expect((await stored(t, id))?.transcriptText).toBe("antigo");
+    await t.mutation(internal.transcription.internalSetTranscriptionResult, {
+      messageId: id,
+      status: "done",
+      text: "Obrigado por assistir!",
+      suspect: true,
+    });
+    const m = await stored(t, id);
+    expect(m?.transcriptText).toBeUndefined();
+    expect(m?.metadata?.transcription).toMatchObject({ text: "Obrigado por assistir!", suspect: true });
+  });
+});
+
+describe("estimador da fila local: custo fixo medido (11/12/2026)", () => {
+  test("POST local bem-sucedido atualiza a média; falha não mexe; o snapshot a devolve", async () => {
+    vi.stubEnv("GROQ_API_KEY", "");
+    const t = convexTest(schema, modules);
+    const s = await seed(t);
+    const ok = await audio(t, s, SHORT);
+    mockFetch([GROQ_OK], [WHISPER_OK]);
+    await t.action(internal.transcription.autoTranscribe, { messageId: ok });
+    // Relógio parado: elapsed 0 → amostra no piso de 5 s → 12 + 0,2 × (5 − 12) = 10,6 s.
+    expect((await providerState(t, "local"))?.localOverheadEwmaMs).toBe(10_600);
+
+    const bad = await audio(t, s, SHORT);
+    mockFetch([GROQ_OK], [{ status: 500, body: { detail: "erro" } }]);
+    await t.action(internal.transcription.autoTranscribe, { messageId: bad });
+    expect((await providerState(t, "local"))?.localOverheadEwmaMs).toBe(10_600);
+
+    const snap = await t.query(internal.transcriptionRouting.internalRoutingSnapshot, { now: Date.now() });
+    expect(snap.localOverheadMs).toBe(10_600);
+  });
+
+  test("solo é decidido na entrada: só o 1º de uma rajada de 3 entra sem fila na frente", async () => {
+    const t = convexTest(schema, modules);
+    const s = await seed(t);
+    const ids = [await audio(t, s, SHORT), await audio(t, s, SHORT), await audio(t, s, SHORT)];
+    const starts = [];
+    for (const messageId of ids) {
+      starts.push(await t.mutation(internal.transcriptionRouting.internalLocalStart, { messageId, estMs: 20_000 }));
+    }
+    expect(starts.map((r) => r.solo)).toEqual([true, false, false]);
+    // Finish sem `solo` (os dois de trás) não mexe na média, mesmo com tempos longos.
+    for (const messageId of ids.slice(1)) {
+      await t.mutation(internal.transcriptionRouting.internalLocalFinish, { messageId, elapsedMs: 90_000, estimatedSeconds: 20 });
+    }
+    expect((await providerState(t, "local"))?.localOverheadEwmaMs).toBeUndefined();
+  });
+
+  test("rajada: job que entra com outros 2 em voo não amostra; job sozinho amostra", async () => {
+    vi.stubEnv("GROQ_API_KEY", "");
+    const t = convexTest(schema, modules);
+    const s = await seed(t);
+    const busyA = await audio(t, s, SHORT);
+    const busyB = await audio(t, s, SHORT);
+    await t.mutation(internal.transcriptionRouting.internalLocalStart, { messageId: busyA, estMs: 20_000 });
+    await t.mutation(internal.transcriptionRouting.internalLocalStart, { messageId: busyB, estMs: 20_000 });
+    const third = await audio(t, s, SHORT);
+    mockFetch([GROQ_OK], [WHISPER_OK]);
+    await t.action(internal.transcription.autoTranscribe, { messageId: third });
+    expect((await stored(t, third))?.metadata?.transcription?.status).toBe("done");
+    expect((await providerState(t, "local"))?.localOverheadEwmaMs).toBeUndefined();
+
+    // Os dois saem (sem amostra); um job sozinho agora amostra.
+    await t.mutation(internal.transcriptionRouting.internalLocalFinish, { messageId: busyA });
+    await t.mutation(internal.transcriptionRouting.internalLocalFinish, { messageId: busyB });
+    const lone = await audio(t, s, SHORT);
+    mockFetch([GROQ_OK], [WHISPER_OK]);
+    await t.action(internal.transcription.autoTranscribe, { messageId: lone });
+    expect((await providerState(t, "local"))?.localOverheadEwmaMs).toBe(10_600);
+  });
+
+  test("a estimativa registrada na fila usa a média gravada", async () => {
+    vi.stubEnv("GROQ_API_KEY", "");
+    const t = convexTest(schema, modules);
+    const s = await seed(t);
+    await t.run(async (ctx) => {
+      await ctx.db.insert("transcriptionProviderState", { key: "local", localOverheadEwmaMs: 30_000, updatedAt: Date.now() });
+    });
+    const id = await audio(t, s, SHORT); // 20 s estimados
+    let seenEstMs: number | undefined;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        // Durante o POST a entrada está na fila: lê a estimativa registrada.
+        seenEstMs = (await providerState(t, "local"))?.localInFlight?.[0]?.estMs;
+        return { ok: true, status: 200, headers: new Headers(), json: async () => WHISPER_OK.body };
+      })
+    );
+    await t.action(internal.transcription.autoTranscribe, { messageId: id });
+    expect(seenEstMs).toBe(20 * 0.8 * 1000 + 30_000);
+  });
+});

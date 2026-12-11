@@ -1415,12 +1415,14 @@ function historyTextBase(
 // todos (`metadata.revoked`, bridge) também não: o histórico só diz
 // "[mensagem apagada pelo remetente]".
 //
-// Exceções que mantêm a regra antiga (revisão de 11/12/2026):
-//   - turno pedido pela EQUIPE (coach / devolver à IA): `outboundClosesBurst`
-//     devolve o `break` no primeiro outbound não interno — quem respondeu pelo
-//     celular e clicou em "Devolver para IA" não fica olhando para a tela;
+// Exceções (revisão de 11/12/2026):
+//   - turno pedido pela EQUIPE (coach / devolver à IA) mantém a regra antiga:
+//     `outboundClosesBurst` devolve o `break` no primeiro outbound não interno —
+//     quem respondeu pelo celular e clicou em "Devolver para IA" não fica
+//     olhando para a tela;
 //   - agente de grupo: usa o wrapper `hasMediaAwaitingEnrichment`, que responde
-//     "há mídia aguardando?" sem prazo por mensagem (o teto é o do item dele).
+//     "há mídia aguardando?" sem prazo por mensagem e TAMBÉM sem o `break` em
+//     outbound; o único limite continua sendo o teto de 60 s do item dele.
 //
 // ⚠️ NÃO espere por `metadata.mediaPending`. O nome engana: apesar de "pending",
 // ele NUNCA significa "os bytes estão a caminho". O download da mídia é

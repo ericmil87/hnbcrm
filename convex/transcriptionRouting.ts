@@ -19,7 +19,7 @@ import {
   reserveGroqBudget,
   rollGroqWindows,
 } from "./lib/groqTranscription";
-import { WHISPER_MAX_TIMEOUT_MS } from "./lib/transcriptionPolicy";
+import { WHISPER_MAX_TIMEOUT_MS, nextLocalOverheadEwmaMs, whisperLocalRtf } from "./lib/transcriptionPolicy";
 import { platformAlert } from "./lib/platformAlert";
 
 // Espelha `GROQ_MODELS` (lib/groqTranscription; o teste confere a paridade).
@@ -83,35 +83,64 @@ export function localQueueWaitMs(entries: readonly InFlight[] | undefined, now: 
 
 export const internalRoutingSnapshot = internalQuery({
   args: { now: v.number() },
-  returns: v.object({ localQueueWaitMs: v.number() }),
+  returns: v.object({ localQueueWaitMs: v.number(), localOverheadMs: v.optional(v.number()) }),
   handler: async (ctx, args) => {
     const local = await stateFor(ctx, LOCAL_KEY);
-    return { localQueueWaitMs: localQueueWaitMs(local?.localInFlight, args.now) };
+    return {
+      localQueueWaitMs: localQueueWaitMs(local?.localInFlight, args.now),
+      ...(local?.localOverheadEwmaMs !== undefined ? { localOverheadMs: local.localOverheadEwmaMs } : {}),
+    };
   },
 });
 
+/**
+ * Registra o job na fila estimada. `solo` = nenhum outro job em voo NA HORA
+ * DE ENTRAR: o Whisper da VPS é serial, então só quem já estava na frente
+ * atrasa este POST (quem chega depois espera atrás dele). Decidido aqui, e não
+ * no fim, porque no fim os que estavam na frente já saíram da lista e os que
+ * chegaram depois (inofensivos) estão nela.
+ */
 export const internalLocalStart = internalMutation({
   args: { messageId: v.id("messages"), estMs: v.number() },
-  returns: v.null(),
+  returns: v.object({ solo: v.boolean() }),
   handler: async (ctx, args) => {
     const now = Date.now();
     const local = await stateFor(ctx, LOCAL_KEY);
     const live = liveEntries(local?.localInFlight, now).filter((e) => e.messageId !== args.messageId);
+    const solo = live.length === 0;
     live.push({ messageId: args.messageId, startedAt: now, estMs: Math.max(0, Math.min(args.estMs, LOCAL_STALE_MS)) });
     await upsert(ctx, LOCAL_KEY, local, { localInFlight: live.slice(-LOCAL_IN_FLIGHT_CAP) }, now);
-    return null;
+    return { solo };
   },
 });
 
 export const internalLocalFinish = internalMutation({
-  args: { messageId: v.id("messages") },
+  args: {
+    messageId: v.id("messages"),
+    /** Só num POST local bem-sucedido: duração dele e a duração estimada do áudio (R7). */
+    elapsedMs: v.optional(v.number()),
+    estimatedSeconds: v.optional(v.number()),
+    /** O job entrou sem ninguém na frente (`internalLocalStart`). Sem isto, não amostra. */
+    solo: v.optional(v.boolean()),
+  },
   returns: v.null(),
   handler: async (ctx, args) => {
     const now = Date.now();
     const local = await stateFor(ctx, LOCAL_KEY);
     if (!local) return null;
     const live = liveEntries(local.localInFlight, now).filter((e) => e.messageId !== args.messageId);
-    await upsert(ctx, LOCAL_KEY, local, { localInFlight: live }, now);
+    const overhead =
+      args.solo === true && args.elapsedMs !== undefined && args.estimatedSeconds !== undefined
+        ? {
+            localOverheadEwmaMs: nextLocalOverheadEwmaMs(
+              local.localOverheadEwmaMs,
+              args.elapsedMs,
+              args.estimatedSeconds,
+              whisperLocalRtf(process.env.WHISPER_LOCAL_RTF)
+            ),
+          }
+        : {};
+    await upsert(ctx, LOCAL_KEY, local, { localInFlight: live, ...overhead }, now);
     return null;
   },
 });
