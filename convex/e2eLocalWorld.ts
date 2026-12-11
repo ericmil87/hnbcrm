@@ -214,3 +214,156 @@ export const inspectComms = internalQuery({
     };
   },
 });
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Rodada de ACERTOS (cenarios T..)
+// ---------------------------------------------------------------------------------------------------------------------
+
+/** Membro humano extra com agenda e inbox explicitos (ex.: gerente da agenda SEM acesso ao inbox). */
+export const seedMember = internalMutation({
+  args: {
+    organizationId: v.id("organizations"),
+    name: v.string(),
+    role: v.union(v.literal("admin"), v.literal("manager"), v.literal("agent")),
+    agenda: v.union(v.literal("view_own"), v.literal("view_all"), v.literal("edit"), v.literal("manage")),
+    inbox: v.union(v.literal("none"), v.literal("view_own"), v.literal("view_all"), v.literal("reply"), v.literal("full")),
+  },
+  returns: personV,
+  handler: async (ctx, args) => {
+    const now = Date.now();
+    const userId = await ctx.db.insert("users", { email: `${args.name.toLowerCase().replace(/\W+/g, ".")}.${Math.random().toString(36).slice(2, 6)}@e2e.invalid`, name: args.name });
+    const memberId = await ctx.db.insert("teamMembers", {
+      organizationId: args.organizationId, userId, name: args.name, role: args.role, type: "human", status: "active",
+      permissions: { ...DEFAULT_PERMISSIONS[args.role === "admin" ? "agent" : args.role], agenda: args.agenda, inbox: args.inbox },
+      createdAt: now, updatedAt: now,
+    });
+    return { userId, memberId };
+  },
+});
+
+/** Sessao + refresh token do Convex Auth para um membro (o front real faz um refresh forcado ao abrir; so o JWT nao basta). */
+export const seedAuthSession = internalMutation({
+  args: { userId: v.id("users") },
+  returns: v.object({ sessionId: v.string(), refreshToken: v.string() }),
+  handler: async (ctx, args) => {
+    const exp = Date.now() + 7 * 86_400_000;
+    const sessionId = await ctx.db.insert("authSessions", { userId: args.userId, expirationTime: exp });
+    const refreshTokenId = await ctx.db.insert("authRefreshTokens", { sessionId, expirationTime: exp });
+    return { sessionId, refreshToken: `${refreshTokenId}|${sessionId}` };
+  },
+});
+
+/** Simula o canal recusando DEPOIS do insert: `deliveryStatus: "failed"` nas mensagens de agenda (aviso/lembrete) da conversa. */
+export const failAgendaMessages = internalMutation({
+  args: { organizationId: v.id("organizations"), conversationId: v.id("conversations") },
+  returns: v.number(),
+  handler: async (ctx, args) => {
+    const rows = await ctx.db.query("messages").withIndex("by_conversation_and_created", (q) => q.eq("conversationId", args.conversationId)).take(300);
+    let n = 0;
+    for (const m of rows) {
+      if (m.organizationId !== args.organizationId || m.direction !== "outbound") continue;
+      if (!(m.metadata as { schedNotice?: unknown } | undefined)?.schedNotice) continue;
+      await ctx.db.patch(m._id, { deliveryStatus: "failed" });
+      n++;
+    }
+    return n;
+  },
+});
+
+/** O lembrete COM pedido de confirmacao ja enviado (mensagem de saida marcada, 1 h atras): a base da confirmacao de presenca por resposta. */
+export const seedPresencePrompt = internalMutation({
+  args: { organizationId: v.id("organizations"), conversationId: v.id("conversations"), appointmentId: v.id("schedAppointments") },
+  returns: v.id("messages"),
+  handler: async (ctx, args) => {
+    const conv = await ctx.db.get(args.conversationId);
+    const appt = await ctx.db.get(args.appointmentId);
+    if (!conv || !appt || conv.organizationId !== args.organizationId || appt.organizationId !== args.organizationId) throw new Error("fora da org");
+    return await ctx.db.insert("messages", {
+      organizationId: args.organizationId, conversationId: args.conversationId, leadId: conv.leadId,
+      direction: "outbound", senderType: "human", content: "Olá! Lembrete do seu horário de Corte. Para confirmar presença, responda SIM.",
+      contentType: "text", isInternal: false, deliveryStatus: "sent",
+      metadata: { schedNotice: { event: "reminder_hours_before", appointmentId: args.appointmentId, presencePrompt: true, startTime: appt.startTime } },
+      createdAt: Date.now() - 3_600_000,
+    });
+  },
+});
+
+/** Liga um recurso-pessoa a um membro (o profissional ve os horarios dele mesmo fora da carteira de clientes). */
+export const linkProfessional = internalMutation({
+  args: { resourceId: v.id("schedResources"), memberId: v.id("teamMembers") },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    await ctx.db.patch(args.resourceId, { teamMemberId: args.memberId });
+    return null;
+  },
+});
+
+/** Outra sala (grupo de 3 precisa de 3 salas para o servico "Corte"). */
+export const seedRoom = internalMutation({
+  args: { organizationId: v.id("organizations"), name: v.string() },
+  returns: v.id("schedResources"),
+  handler: async (ctx, args) => {
+    const now = Date.now();
+    const weekly = [0, 1, 2, 3, 4, 5, 6].map((weekday) => ({ weekday, startMin: 360, endMin: 1320 }));
+    return await ctx.db.insert("schedResources", { organizationId: args.organizationId, kind: "room", name: args.name, capacity: 1, weekly, sortOrder: 9, active: true, createdAt: now, updatedAt: now });
+  },
+});
+
+/** A conversa como o inbox a ordena e mostra (so os campos da ordenacao e da previa). */
+export const convSnapshot = internalQuery({
+  args: { conversationId: v.id("conversations") },
+  returns: v.object({
+    lastMessageAt: v.union(v.number(), v.null()),
+    lastMessagePreview: v.union(v.string(), v.null()),
+    lastMessageDirection: v.union(v.string(), v.null()),
+    messageCount: v.number(),
+    outboundAgenda: v.number(),
+    lastInboundMessageId: v.union(v.id("messages"), v.null()),
+  }),
+  handler: async (ctx, args) => {
+    const c = await ctx.db.get(args.conversationId);
+    if (!c) throw new Error("conversa nao existe");
+    const rows = await ctx.db.query("messages").withIndex("by_conversation_and_created", (q) => q.eq("conversationId", args.conversationId)).order("desc").take(100);
+    return {
+      lastMessageAt: c.lastMessageAt ?? null,
+      lastMessagePreview: c.lastMessagePreview ?? null,
+      lastMessageDirection: c.lastMessageDirection ?? null,
+      messageCount: c.messageCount,
+      outboundAgenda: rows.filter((m) => m.direction === "outbound" && (m.metadata as { schedNotice?: unknown } | undefined)?.schedNotice).length,
+      lastInboundMessageId: rows.find((m) => m.direction === "inbound")?._id ?? null,
+    };
+  },
+});
+
+/** `count` pedidos `pending_approval` (direto, sem alocacao) em dias distintos, inseridos do MAIS LONGE para o mais perto. */
+export const seedManyPending = internalMutation({
+  args: {
+    organizationId: v.id("organizations"),
+    serviceId: v.id("schedServices"),
+    resourceId: v.id("schedResources"),
+    contactId: v.id("contacts"),
+    leadId: v.id("leads"),
+    conversationId: v.id("conversations"),
+    count: v.number(),
+    firstDayStartTime: v.number(),
+  },
+  returns: v.array(v.object({ id: v.id("schedAppointments"), startTime: v.number() })),
+  handler: async (ctx, args) => {
+    const now = Date.now();
+    const out: Array<{ id: Id<"schedAppointments">; startTime: number }> = [];
+    for (let i = args.count - 1; i >= 0; i--) {
+      const startTime = args.firstDayStartTime + i * 86_400_000;
+      const end = startTime + 3_600_000;
+      const id = await ctx.db.insert("schedAppointments", {
+        organizationId: args.organizationId, serviceId: args.serviceId, serviceName: "Corte", kind: "normal",
+        startTime, endTime: end, blockStart: startTime, blockEnd: end,
+        localDate: new Date(startTime - 3 * 3_600_000).toISOString().slice(0, 10),
+        status: "pending_approval", origin: "ai", contactId: args.contactId, leadId: args.leadId, conversationId: args.conversationId,
+        contactName: "Cliente E2E", resources: [{ resourceId: args.resourceId, role: "Sala", name: "Sala Secreta A", allocated: false }],
+        statusChangedAt: now, createdAt: now, updatedAt: now,
+      });
+      out.push({ id, startTime });
+    }
+    return out;
+  },
+});

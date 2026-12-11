@@ -81,6 +81,23 @@ integracao desligada). `CONVEX_SITE_URL` vem do proprio backend. Se um cenario f
   juiz de afirmacao: exigem modelo e as URLs de LLM sao fixas). Se, apos `push.sh`, `Could not find function`
   aparecer para `e2eLocalWorld`/`e2eLocalChat`, rode `push.sh` de novo (o primeiro push as vezes nao as publica).
 
+### Rodada de acertos (T1 a T9): front REAL em viewport de celular
+
+* `scripts/e2e-local/ui.mjs`: sobe o `vite` direto (`npx vite --port 5179`, apontado para `http://127.0.0.1:3210`; nunca
+  `npm run dev`, que tambem roda `convex dev`) e abre o Chrome headless (playwright-core, de uma instalacao ja existente na
+  maquina) em 360x740 com toque. **Sem login real:** `seedAuthSession` cria sessao + refresh token do Convex Auth no banco
+  local e `mintToken` assina o JWT com o par RSA do local (`$E2E_HOME/keys/priv`, o mesmo cujo JWKS ja esta no backend; o
+  front faz um refresh forcado ao abrir e por isso precisa do refresh token). `openAs(pessoa, {width, height, touch, storage})`,
+  `shot(page, nome)` (prints em `$E2E_SHOTS`), `detailUrl(id, startTime)`, `seeText`.
+* Seeds novos em `e2eLocalWorld.ts`: `seedMember` (agenda e inbox explicitos), `failAgendaMessages` (o canal recusou depois do
+  insert), `convSnapshot`, `seedManyPending`, `seedPresencePrompt`, `seedRoom`, `linkProfessional`, `seedAuthSession`.
+* `t.setEnv("AGENDA_CUSTOMER_MESSAGES_DISABLED", "true" | null)` liga/desliga o interruptor global no backend local.
+* Cenarios: T1 aviso nao entregue, T2 pedido vencido, T3 interruptor global, T4 lembrete fora do inbox, T5/T5B grupo,
+  T6 barra do detalhe 360/320 + Cancelar no menu, T7 fila de pendencias e notificacao reaberta, T8 abrir conversa x carteira x
+  sem inbox + marcar de novo, T9 densidade.
+* `e2eLocalSeed:schedulerStats` aceita `since` (ms): contar por diferenca sem `since` da errado, porque a janela das 2000
+  funcoes agendadas mais novas desliza (o cenario E falhava assim).
+
 ## Chamar como um membro
 
 `convex run --identity '{"subject":"<userId>|s1","issuer":"https://e2e.local"}' modulo:funcao '{...}'` funciona no

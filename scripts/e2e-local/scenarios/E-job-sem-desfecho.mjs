@@ -1,7 +1,7 @@
 import { localAt, localDateOf } from "../lib.mjs";
 
-const jobStats = (t) => {
-  const rows = t.call("e2eLocalSeed:schedulerStats", {});
+const jobStats = (t, since) => {
+  const rows = t.call("e2eLocalSeed:schedulerStats", since ? { since } : {});
   const by = (pred) => rows.filter(pred).reduce((n, r) => n + r.count, 0);
   const job = (r) => r.name.startsWith("schedulingJobs");
   return {
@@ -37,17 +37,18 @@ export default {
     seedRows("scheduled", 1, simNow - 30 * 60_000, localDateOf(simNow)); // terminou ha 0 min (< folga de 120)
     seedRows("pending_approval", 1, simNow + 3600_000, localDateOf(simNow)); // proposta futura
 
-    const before = jobStats(t);
+    const t0 = Date.now();
+    const before = jobStats(t, t0);
     const tick = () => t.call("schedulingJobs:internalOutcomePendingTick", { now: simNow });
     tick();
     t.waitFor(() => {
-      const st = jobStats(t);
+      const st = jobStats(t, t0);
       return st.jobPending === 0 && st.orgRuns > before.orgRuns;
     }, { what: "o scheduler terminar o job" });
     t.sleep(2500); // continuacoes agendadas depois da primeira rodada
-    t.waitFor(() => jobStats(t).jobPending === 0, { what: "continuacoes terminarem" });
+    t.waitFor(() => jobStats(t, t0).jobPending === 0, { what: "continuacoes terminarem" });
 
-    const st1 = jobStats(t);
+    const st1 = jobStats(t, t0);
     const ins1 = t.call("e2eLocalSeed:inspectOrg", { organizationId: org });
     const row = (st) => ins1.byStatus.find((r) => r.status === st);
     t.eq([row("scheduled").total, row("scheduled").marked], [106, 105], "scheduled: 105 de 106 marcados (o recem-terminado fica)");
@@ -67,9 +68,9 @@ export default {
     // 2a rodada no mesmo dia: idempotente (nada novo marcado, aviso nao repete, nada falha).
     tick();
     t.sleep(2500);
-    t.waitFor(() => jobStats(t).jobPending === 0, { what: "2a rodada terminar" });
+    t.waitFor(() => jobStats(t, t0).jobPending === 0, { what: "2a rodada terminar" });
     const ins2 = t.call("e2eLocalSeed:inspectOrg", { organizationId: org });
-    const st2 = jobStats(t);
+    const st2 = jobStats(t, t0);
     t.eq(ins2.byStatus, ins1.byStatus, "2a rodada nao altera marcas");
     t.eq((ins2.notifications.find((n) => n.type === "appointment_no_outcome") ?? { count: 0 }).count, notice, "aviso diario NAO repete");
     t.eq(st2.anyFailed.length, 0, "2a rodada sem funcao em failed");

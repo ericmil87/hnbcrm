@@ -201,10 +201,11 @@ export const clearAppointments = internalMutation({
 
 /** Estado das funcoes agendadas (fila do scheduler): `failed` > 0 = alguma funcao lancou. Ate 2000 mais recentes. */
 export const schedulerStats = internalQuery({
-  args: {},
+  // `since` (ms): so as linhas criadas desde la. Sem ele a janela das 2000 mais novas desliza e contagens por diferenca ficam negativas.
+  args: { since: v.optional(v.number()) },
   returns: v.array(v.object({ name: v.string(), state: v.string(), count: v.number() })),
-  handler: async (ctx) => {
-    const rows = await ctx.db.system.query("_scheduled_functions").order("desc").take(2000);
+  handler: async (ctx, args) => {
+    const rows = (await ctx.db.system.query("_scheduled_functions").order("desc").take(2000)).filter((r) => args.since === undefined || r._creationTime >= args.since);
     const counts = new Map<string, number>();
     for (const r of rows) {
       // continuacoes do job (args[0].run presente) contadas a parte
@@ -328,7 +329,7 @@ export const rawNotifications = internalQuery({
   returns: v.array(v.any()),
   handler: async (ctx, args) => {
     const rows = await ctx.db.query("notifications").withIndex("by_organization", (q) => q.eq("organizationId", args.organizationId)).order("desc").take(500);
-    return rows.map((n) => ({ _id: n._id, type: n.type, memberId: n.memberId, title: n.title, body: n.body, data: n.data, conversationId: n.conversationId, createdAt: n.createdAt }));
+    return rows.map((n) => ({ _id: n._id, type: n.type, memberId: n.memberId, title: n.title, body: n.body, data: n.data, conversationId: n.conversationId, readAt: n.readAt, createdAt: n.createdAt }));
   },
 });
 
