@@ -25,10 +25,11 @@ const postContent = z
         items: z.array(
           z.object({
             text: z.string(),
-            attachmentFileIds: z.array(z.string()).optional(),
+            attachmentFileIds: z.array(z.string()).optional().describe("At most 1 attachment"),
+            contentType: z.enum(["text", "image", "file", "audio"]).optional(),
           })
         ),
-        order: z.enum(["sequential", "random"]).optional(),
+        order: z.enum(["sequential", "random"]).describe("Required"),
         noRepeatWindow: z.number().optional().describe("Do not repeat the last N items (random)"),
       })
       .optional()
@@ -38,12 +39,21 @@ const postContent = z
         prompt: z.string().describe("What the AI should write each time"),
         persona: z.enum(["attendant", "custom"]).optional(),
         customPersona: z.string().optional(),
+        useKnowledge: z.boolean().describe("Required. Inject the attendant's knowledge into the prompt"),
+        maxChars: z.number().optional(),
         requiresApproval: z
           .boolean()
-          .optional()
-          .describe("Default true. Setting false lets the AI publish unreviewed — requires campaigns:full"),
-        generateMinutesBefore: z.number().optional(),
-        onMissedApproval: z.enum(["skip", "send"]).optional(),
+          .describe(
+            "Required. true = a human approves each generated text before it is published. false lets the AI publish unreviewed and requires campaigns:full"
+          ),
+        generateMinutesBefore: z
+          .number()
+          .describe("Required. Minutes before the slot to generate the text (5..1440, product default 60)"),
+        onMissedApproval: z
+          .enum(["skip"])
+          .describe(
+            "Required. 'skip' = if nobody approves in time, nothing is published. ('send' is a human decision taken in the app)"
+          ),
       })
       .optional()
       .describe("AI-generated 'message of the day' (kind 'ai')"),
@@ -219,15 +229,22 @@ export function registerGroupTools(server: McpServer, client: HnbCrmClient) {
 
   server.tool(
     "crm_set_group_monitored",
-    "Turn FOLLOWING on or off for a WhatsApp group. While a group is followed the CRM ingests and stores its messages (and media, per the group's media policy); unfollowing stops ingestion and the AI stops seeing the room. This changes what data the CRM keeps about people in the group, so only do it when asked. Requires settings:manage.",
+    "Turn FOLLOWING on or off for a WhatsApp group. While followed, the CRM ingests and stores the group's messages (and media, per its media policy). monitored=false is DESTRUCTIVE: it DELETES the stored participant list (names and phones of third parties; re-following repopulates it), archives the group's conversation and the AI stops seeing the room; it requires confirm=true. Only do it when a human asked. Requires settings:manage.",
     {
       groupChatId: z.string().describe("Group ID (from crm_list_groups)"),
-      monitored: z.boolean().describe("true = follow (ingest messages), false = stop following"),
+      monitored: z.boolean().describe("true = follow (ingest messages), false = stop following (deletes participant list)"),
+      confirm: z.literal(true).optional().describe("Required (true) when monitored is false"),
     },
-    { destructiveHint: false },
+    { destructiveHint: true },
     async (args) => {
       try {
-        return successResult(await client.post("/api/v1/groups/monitor", args));
+        if (!args.monitored && args.confirm !== true) {
+          return errorResult(
+            "confirm=true is required to stop following a group (it deletes the participant list and archives the conversation)"
+          );
+        }
+        const body = { groupChatId: args.groupChatId, monitored: args.monitored };
+        return successResult(await client.post("/api/v1/groups/monitor", body));
       } catch (e: any) {
         return errorResult(e.message);
       }
@@ -250,7 +267,7 @@ export function registerGroupTools(server: McpServer, client: HnbCrmClient) {
 
   server.tool(
     "crm_update_group_post",
-    "Edit a scheduled group post (name, target groups, schedule and/or content). It never changes the status: a draft or paused post stays that way until a human activates it in the app (campaigns:full), and an already active post keeps running with the new settings. Changing content discards any text waiting for approval. Ended posts cannot be edited. AI content with requiresApproval=false needs campaigns:full. Requires campaigns:manage.",
+    "Edit a scheduled group post (name, target groups, schedule and/or content). It never changes the status: a draft or paused post stays that way until a human activates it in the app (campaigns:full). Editing targets, content or schedule of an ACTIVE post requires campaigns:full — pause it first (crm_pause_group_post) or ask a human. Changing content discards any text waiting for approval. Ended posts cannot be edited. AI content with requiresApproval=false also needs campaigns:full, and onMissedApproval 'send' is not accepted here. Requires campaigns:manage.",
     {
       groupPostId: z.string(),
       name: z.string().optional(),

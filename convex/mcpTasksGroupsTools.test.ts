@@ -41,6 +41,13 @@ const NEW: Record<string, string> = {
   crm_list_lead_sources: "GET /api/v1/lead-sources",
 };
 
+
+const ALL_SRC = readdirSync(TOOLS_DIR)
+  .filter((f) => f.endsWith(".ts"))
+  .map((f) => readFileSync(path.join(TOOLS_DIR, f), "utf8"));
+const GROUPS_SRC = readFileSync(path.join(TOOLS_DIR, "groups.ts"), "utf8");
+const SCHEMA_SRC = readFileSync(path.join(__dirname, "schema.ts"), "utf8");
+
 describe("MCP: tarefas, grupos e fontes de lead", () => {
   test("nomes únicos", () => {
     const names = TOOLS.map((t) => t.name);
@@ -54,21 +61,81 @@ describe("MCP: tarefas, grupos e fontes de lead", () => {
     expect(ROUTE_PERMISSIONS[route]).toBeDefined();
   });
 
-  test("nenhuma tool chama a ativação de publicação em grupo", () => {
-    for (const t of TOOLS) expect(t.block, t.name).not.toContain("/api/v1/group-posts/activate");
-  });
-
-  test("crm_reject_group_post exige confirm e é destrutiva; GETs são readOnly", () => {
-    const rej = byName("crm_reject_group_post").block;
-    expect(rej).toContain("confirm: z.literal(true)");
-    expect(rej).toContain("destructiveHint: true");
+  test("a permissão 'Requires X:Y' da descrição é a de ROUTE_PERMISSIONS", () => {
     for (const [name, route] of Object.entries(NEW)) {
-      if (route.startsWith("GET ")) expect(byName(name).block, name).toContain("readOnlyHint: true");
+      const all = [...byName(name).block.matchAll(/Requires ([a-z_]+):([a-z_]+)\./g)];
+      expect(all.length, name).toBeGreaterThan(0);
+      const [, category, level] = all[all.length - 1];
+      expect(ROUTE_PERMISSIONS[route], name).toMatchObject({ category, level });
     }
   });
 
-  test("crm_update_group_post diz que não ativa; crm_get_group_messages tem teto", () => {
-    expect(byName("crm_update_group_post").block).toMatch(/never changes the status/);
-    expect(byName("crm_get_group_messages").block).toContain(".max(200)");
+  test("nenhuma chamada client.* de nenhuma tool alcança 'activate' (nem por template ou variável)", () => {
+    for (const src of ALL_SRC) {
+      for (const m of src.matchAll(/client\.(?:get|post|put|delete|patch)\(([\s\S]{0,200}?)\)/g)) {
+        expect(m[1].toLowerCase(), m[0]).not.toContain("activate");
+      }
+      expect(src).not.toMatch(/group-posts\/activate/);
+    }
+  });
+
+  test("crm_reject_group_post exige confirm, é destrutiva e confirm não entra no corpo", () => {
+    const rej = byName("crm_reject_group_post").block;
+    expect(rej).toContain("confirm: z.literal(true)");
+    expect(rej).toContain("destructiveHint: true");
+    expect(rej).toMatch(/const \{ confirm: _confirm, \.\.\.body \} = args/);
+    expect(rej).toMatch(/client\.post\("\/api\/v1\/group-posts\/reject", body\)/);
+  });
+
+  test("crm_set_group_monitored é destrutiva, exige confirm ao parar e confirm não entra no corpo", () => {
+    const t = byName("crm_set_group_monitored").block;
+    expect(t).toContain("destructiveHint: true");
+    expect(t).toMatch(/!args\.monitored && args\.confirm !== true/);
+    expect(t).toMatch(/const body = \{ groupChatId: args\.groupChatId, monitored: args\.monitored \}/);
+    expect(t).toMatch(/client\.post\("\/api\/v1\/groups\/monitor", body\)/);
+    expect(t).toMatch(/DELETES the stored participant list/);
+  });
+
+  test("GETs novos são readOnly; mensagens de grupo e atrasadas têm teto de limit", () => {
+    for (const [name, route] of Object.entries(NEW)) {
+      if (route.startsWith("GET ")) expect(byName(name).block, name).toContain("readOnlyHint: true");
+    }
+    expect(byName("crm_get_group_messages").block).toContain("z.number().int().min(1).max(200)");
+    expect(byName("crm_list_overdue_tasks").block).toContain("z.number().int().min(1).max(500)");
+  });
+
+  test("crm_update_group_post não ativa e avisa que post ativo exige campaigns:full", () => {
+    const b = byName("crm_update_group_post").block;
+    expect(b).toMatch(/never changes the status/);
+    expect(b).toMatch(/ACTIVE post requires campaigns:full/);
+  });
+
+  test("o zod de content.ai espelha o validador do schema.ts (mesmos campos, mesma obrigatoriedade)", () => {
+    // Convex: campos do bloco `ai` de groupPostContentValidator.
+    const cFrom = SCHEMA_SRC.indexOf("const groupPostContentValidator");
+    const cBlock = SCHEMA_SRC.slice(cFrom, SCHEMA_SRC.indexOf("const groupPostPendingValidator"));
+    const aiBlock = cBlock.slice(cBlock.indexOf("ai: v.optional("));
+    const convex: Record<string, boolean> = {};
+    for (const m of aiBlock.matchAll(/\n {6}(\w+): (v\.optional\()?/g)) convex[m[1]] = !m[2];
+
+    const zFrom = GROUPS_SRC.indexOf("    ai: z");
+    const zBlock = GROUPS_SRC.slice(zFrom, GROUPS_SRC.indexOf("What gets published"));
+    const zod: Record<string, boolean> = {};
+    for (const part of zBlock.split(/\n {8}(?=\w+: z)/).slice(1)) {
+      const key = /^(\w+): z/.exec(part)![1];
+      zod[key] = !/\.optional\(\)/.test(part.split(/\n {6}\}\)/)[0].split(/\n {8}\w+: z/)[0]);
+    }
+    expect(zod).toEqual(convex);
+    expect(Object.values(convex).filter(Boolean).length).toBeGreaterThanOrEqual(5);
+  });
+
+  test("a tool não deixa publicar sem aprovação: onMissedApproval só 'skip'", () => {
+    expect(GROUPS_SRC).toContain('onMissedApproval: z\n          .enum(["skip"])');
+    expect(GROUPS_SRC).not.toMatch(/enum\(\[[^\]]*"send"/);
+  });
+
+  test("library.order é obrigatório no zod como no schema.ts", () => {
+    expect(GROUPS_SRC).toMatch(/order: z\.enum\(\["sequential", "random"\]\)\.describe\("Required"\)/);
+    expect(SCHEMA_SRC).toMatch(/order: v\.union\(v\.literal\("sequential"\), v\.literal\("random"\)\)/);
   });
 });

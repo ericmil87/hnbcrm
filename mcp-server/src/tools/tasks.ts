@@ -357,7 +357,7 @@ export function registerTaskTools(server: McpServer, client: HnbCrmClient) {
 
   server.tool(
     "crm_assign_task",
-    "Assign a task to a team member, or unassign it by omitting assignedTo. Fails with 'Task not found' for tasks outside the caller's scope. Requires tasks:view_own.",
+    "Assign a task to a team member, or unassign it by omitting assignedTo. Fails with 'Task not found' for tasks outside the caller's scope. NOTE: the API does not distinguish your own tasks from other people's: any key with task access can reassign any task its member can see, so only reassign someone else's task when a human asked you to. Requires tasks:view_own.",
     {
       taskId: z.string().describe("ID of the task"),
       assignedTo: z
@@ -377,9 +377,9 @@ export function registerTaskTools(server: McpServer, client: HnbCrmClient) {
 
   server.tool(
     "crm_list_overdue_tasks",
-    "List open tasks whose due date has already passed, newest first. Members restricted to their own portfolio only see their own overdue tasks. Supports cursor pagination (limit default 200, max 500). Requires tasks:view_own.",
+    "List open tasks whose due date has already passed. Members restricted to their own portfolio only see their own overdue tasks. Paginated: pass the returned cursor to get the next page. Requires tasks:view_own.",
     {
-      limit: z.number().optional().describe("Maximum results (default 200, max 500)"),
+      limit: z.number().int().min(1).max(500).optional().describe("Maximum results (default 200, max 500)"),
       cursor: z.string().optional().describe("Pagination cursor from previous response"),
     },
     { readOnlyHint: true, destructiveHint: false },
