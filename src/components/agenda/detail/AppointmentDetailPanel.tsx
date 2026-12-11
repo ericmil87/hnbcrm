@@ -268,6 +268,7 @@ function DetailBody({
           open
           onClose={() => setRebooking(false)}
           onDone={() => setRebooking(false)}
+          fromAppointmentId={appointmentId}
           who={{ contactId: appt.contactId, leadId: appt.leadId, conversationId: appt.conversationId, name: clientLabel(who) }}
           initialService={{ serviceId: appt.serviceId, variantKey: appt.variantKey }}
         />

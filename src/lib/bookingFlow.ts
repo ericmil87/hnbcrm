@@ -412,6 +412,8 @@ export interface BookArgs {
   companions?: Array<{ guestName: string }>;
   /** Só na prévia: simula a REMARCAÇÃO desse agendamento (o servidor usa o contato e o serviço dele). */
   rescheduleAppointmentId?: Id<"schedAppointments">;
+  /** Agendamento de ORIGEM ("Marcar de novo", prévia de remarcar): sem `conversationId`, o servidor herda a conversa dele (mesmo contato). */
+  fromAppointmentId?: Id<"schedAppointments">;
 }
 
 /** Argumentos de `bookAppointment` e `previewBooking` (a prévia ignora `companions`/`idempotencyKey`). */
@@ -424,6 +426,8 @@ export function buildBookArgs(input: {
   mode?: "commit" | "preview";
   /** Só vale com `mode: "preview"`: prévia de remarcação (as alocações do próprio agendamento não contam). */
   rescheduleAppointmentId?: string;
+  /** Agendamento de ORIGEM ("Marcar de novo"): vai SEMPRE que há origem, com ou sem `conversationId` (quem não vê a conversa não a recebe). */
+  fromAppointmentId?: string;
 }): BookArgs | null {
   const { state, who } = input;
   if (!state.serviceId || !state.slot) return null;
@@ -431,6 +435,8 @@ export function buildBookArgs(input: {
   const companions = state.companions.map((n) => n.trim()).filter((n) => n.length > 0);
   const commit = input.mode !== "preview";
   const force = mergeForce(input.force, state.slot.warnings);
+  // A prévia de remarcar também parte de um agendamento: a origem é o próprio remarcado.
+  const from = input.fromAppointmentId ?? (!commit ? input.rescheduleAppointmentId : undefined);
   return {
     organizationId: input.organizationId as Id<"organizations">,
     serviceId: state.serviceId as Id<"schedServices">,
@@ -445,6 +451,7 @@ export function buildBookArgs(input: {
     ...(commit ? { idempotencyKey: state.idempotencyKey } : {}),
     ...(commit && companions.length > 0 ? { companions: companions.map((guestName) => ({ guestName })) } : {}),
     ...(!commit && input.rescheduleAppointmentId ? { rescheduleAppointmentId: input.rescheduleAppointmentId as Id<"schedAppointments"> } : {}),
+    ...(from ? { fromAppointmentId: from as Id<"schedAppointments"> } : {}),
   };
 }
 
@@ -862,6 +869,8 @@ export async function submitBooking(
     state: BookingState;
     who: BookingWho;
     rescheduleAppointmentId?: string;
+    /** Agendamento de origem ao marcar outro a partir dele ("Marcar de novo"). */
+    fromAppointmentId?: string;
     force?: readonly string[];
     tz: string;
     now: number;
@@ -885,7 +894,7 @@ export async function submitBooking(
         ...(typeof created === "string" ? { newAppointmentId: created } : {}),
       };
     }
-    const args = buildBookArgs({ organizationId: input.organizationId, state: input.state, who: input.who, force: input.force });
+    const args = buildBookArgs({ organizationId: input.organizationId, state: input.state, who: input.who, force: input.force, fromAppointmentId: input.fromAppointmentId });
     if (!args) return { kind: "invalid" };
     const res = await deps.book(args);
     if (res.duplicate) return { kind: "duplicate", appointmentId: res.appointmentIds[0] };

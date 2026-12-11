@@ -249,6 +249,16 @@ describe("Agenda v2: alvos de toque e layout no celular", () => {
     expect(src).toContain("party: reschedulingDetail?.party");
   });
 
+  it("toda BookingSheet que parte de um agendamento para criar outro ('Marcar de novo': `initialService=`) manda `fromAppointmentId`", () => {
+    const bad: string[] = [];
+    for (const file of SCAN_FILES) {
+      for (const m of read(file).matchAll(/<BookingSheet\b[\s\S]*?\n\s*\/>/g)) {
+        if (/\binitialService=/.test(m[0]) && !/fromAppointmentId=/.test(m[0])) bad.push(file);
+      }
+    }
+    expect(bad).toEqual([]);
+  });
+
   it("toda BookingSheet de REMARCAR na agenda recebe `onOpenAppointment` (o Desfazer da remarcação leva ao horário que ficou valendo)", () => {
     const bad: string[] = [];
     for (const file of SCAN_FILES) {
