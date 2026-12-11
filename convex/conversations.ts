@@ -71,6 +71,7 @@ import { getRuntime, upsertRuntime } from "./lib/conversationRuntime";
 import { discardDuplicateAttachments } from "./lib/fileRefs";
 import { continueOrphanConversationDelete, hardDeleteOrphanConversation } from "./lib/leadCascade";
 import { firstInboundPatch, firstResponsePatch } from "./lib/conversationTiming";
+import { deviceAutoReplyMark } from "./lib/deviceAutoReply";
 import { attributionFromReferral } from "./lib/leadAttribution";
 import { getModules } from "./lib/orgModules";
 import { applyBridgeEdit, applyBridgeRevoke } from "./lib/bridgeMessageMutations";
@@ -2973,6 +2974,8 @@ export const internalReceiveDeviceMessage = internalMutation({
     // `sentAt` é o carimbo do WhatsApp. Serve para a ordenação da conversa, mas
     // nunca para o futuro (relógio do aparelho adiantado furaria a ordem).
     const sentAt = args.sentAt && args.sentAt <= now ? args.sentAt : now;
+    // Saudação/ausência automática do WhatsApp Business (Painel v2, PR-2): marca e não carimba primeira resposta.
+    const autoReply = deviceAutoReplyMark({ channel, conversation, contentType: args.contentType, content: args.content, sentAt, metadata: args.metadata });
 
     const messageId = await ctx.db.insert("messages", withMessageSearch({
       organizationId: args.organizationId,
@@ -2984,7 +2987,7 @@ export const internalReceiveDeviceMessage = internalMutation({
       contentType: args.contentType || "text",
       attachments: args.attachments,
       externalId: args.externalId,
-      metadata: { ...(args.metadata ?? {}), via: "device" },
+      metadata: { ...(args.metadata ?? {}), via: "device", ...autoReply },
       deliveryStatus: "sent",
       isInternal: false,
       createdAt: sentAt,
@@ -3005,7 +3008,7 @@ export const internalReceiveDeviceMessage = internalMutation({
       messageCount: conversation.messageCount + 1,
       updatedAt: now,
       // Humano respondendo pelo app do celular também é primeira resposta.
-      ...firstResponsePatch(conversation, "human", sentAt),
+      ...(autoReply.autoReply ? {} : firstResponsePatch(conversation, "human", sentAt)),
       ...(await channelConfigPatchFor(ctx, conversation, args.channelConfigId)),
       ...(await lastMessagePatchForId(ctx, conversation, messageId)),
     });

@@ -9,6 +9,7 @@ paths:
   - "convex/groupMedia*.ts"
   - "convex/lib/bridge*.ts"
   - "convex/lib/whatsappCheck.ts"
+  - "convex/lib/deviceAutoReply.ts"
   - "convex/lib/messageRetry.ts"
   - "convex/messageRetry.ts"
   - "convex/opsBridgeNumbers.ts"
@@ -45,6 +46,7 @@ Measured gotchas of the gateways. Full history and reasoning: `docs/architecture
 
 ## Parsing inbound (`convex/lib/bridgeParse.ts`, pure)
 - `Info.IsFromMe` is BOTH our echo and a human typing on the phone app: route to `conversations.internalReceiveDeviceMessage` (`metadata.via:"device"`, no unread, never wakes the AI; audio IS transcribed via `scheduleAudioTranscription` except history import, `metadata.importedFromHistory`); the echo dies on `externalId` idempotency. Phone from `Chat`, `PushName` discarded (it is ours).
+- WhatsApp Business greeting/away messages come from the phone too (no native flag exists): `lib/deviceAutoReply.ts` is the ONLY rule (text, 1:1, ≤ 5 s after `lastInboundAt`, ≥ 30 chars, never history/group) → `metadata.autoReply: true`, no `firstResponseAt`. Ask `isDeviceAutoReply(message)`; never re-derive it.
 - Drop `…@newsletter` and `…@broadcast` (incl. `status@broadcast`) in message, receipt and presence — channels must never become leads.
 - `unwrapBridgeMessage` unwraps ephemeral/viewOnce/documentWithCaption/deviceSent/edited (≤ 4 levels). `NOISE_KEYS` (sender key distribution, protocol messages other than REVOKE/MESSAGE_EDIT, poll updates, enc reactions, pins…) → `kind:"ignored"` BEFORE persisting. New types carry `metadata.bridgeType` + `metadata.bridgeExtra` (contract `BridgeMessageType`/`BridgeExtraByType`); `inviteCode` and vCards are never stored.
 - Revoke/edit: target id comes from the SENDER's payload — only the author (group admin may revoke) may apply; revoke keeps content (`metadata.revoked`), edit keeps the first original (`metadata.previousContent`); neither touches unread/`lastMessageAt`/AI.
