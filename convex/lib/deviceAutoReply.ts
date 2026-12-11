@@ -32,6 +32,9 @@
  * mensagens (`resolveDeviceAutoReply`). Se o lote acabar sem achar a mensagem
  * anterior ao turno e a conversa tiver mais mensagens que o lote (turno longo ou
  * conversa ativa), NÃO é automática; se a conversa inteira coube, vale o silêncio.
+ * Par saudação + ausência (o Business manda as duas juntas): a outra mensagem
+ * longa do aparelho a até 5 s é transparente na leitura do turno
+ * (`findDeviceTurn`), e as duas recebem o mesmo veredito.
  *
  * Histórico importado NUNCA é avaliado (mensagem antiga, tempo sem sentido) e
  * grupo também não. Tolerância de relógio: `sentAt` é o carimbo do WhatsApp (em
@@ -46,7 +49,9 @@
  * de 30+ caracteres em até 5 s da primeira mensagem de um turno que começa depois
  * de 2 min de silêncio é pego por engano; mensagem de ausência disparada no meio
  * de uma conversa ativa (menos de 2 min desde a mensagem anterior) deixa de ser
- * reconhecida. A regra vive só aqui.
+ * reconhecida; 8+ inbounds do turno gravados antes da saudação (ex.: álbum de
+ * fotos que chegou inteiro antes dela) → não marca. Nas ops, leitura que não
+ * alcança o fim do turno é INCONCLUSIVA e nunca tira marca. A regra vive só aqui.
  */
 import type { Doc, Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
@@ -119,7 +124,16 @@ export function deviceAutoReplyMark(args: {
 
 // ── Turno do cliente (partes 2 e 3) ──────────────────────────────────────────
 
-export type TurnMessage = Pick<Doc<"messages">, "_id" | "direction" | "isInternal" | "createdAt">;
+/** O que a leitura do turno precisa de cada mensagem (os docs de `messages` servem direto). */
+export interface TurnMessage {
+  _id: Id<"messages">;
+  direction: Doc<"messages">["direction"];
+  isInternal?: boolean;
+  createdAt: number;
+  metadata?: Doc<"messages">["metadata"];
+  content?: string;
+  contentType?: string;
+}
 
 export interface DeviceTurn {
   /** Inbound mais antigo da sequência contígua. */
@@ -130,8 +144,27 @@ export interface DeviceTurn {
   previousAt?: number;
 }
 
+/**
+ * - `found`: turno achado (a decisão é de `isAutoReplyTurn`);
+ * - `none`: a mensagem mais recente antes desta não é inbound (não há turno: rejeição definitiva);
+ * - `inconclusive`: o lote acabou dentro do turno e há mensagens mais antigas
+ *   (ingest: não marca; ops: não mexem na marca).
+ */
+export type DeviceTurnResult =
+  | { status: "found"; turn: DeviceTurn }
+  | { status: "none" }
+  | { status: "inconclusive" };
+
 const isInternalMessage = (m: Pick<TurnMessage, "direction" | "isInternal">) =>
   m.direction === "internal" || m.isInternal === true;
+
+/** Texto do aparelho que, pelo tamanho, PODE ser automático (parte estática do pré-filtro). */
+function isLongDeviceText(m: TurnMessage): boolean {
+  const meta = (m.metadata ?? undefined) as Record<string, unknown> | undefined;
+  if (m.direction !== "outbound" || meta?.via !== "device" || meta?.importedFromHistory === true) return false;
+  if (isDeviceAutoReply(m)) return true;
+  return (m.contentType ?? "text") === "text" && (m.content ?? "").trim().length >= AUTO_REPLY_MIN_CHARS;
+}
 
 /**
  * Turno do cliente imediatamente anterior à mensagem do aparelho em `sentAt`.
@@ -149,13 +182,21 @@ const isInternalMessage = (m: Pick<TurnMessage, "direction" | "isInternal">) =>
  * gravada fora de ordem). Ficam as `AUTO_REPLY_TURN_SCAN` mais recentes; se a
  * lista chegar a esse tamanho, a parte mais antiga é desconhecida.
  *
- * `null` = sem turno (a mensagem mais recente não é inbound) ou inconclusivo (o
- * lote acabou dentro do turno e há mensagens mais antigas).
+ * IRMÃ AUTOMÁTICA (par saudação + ausência): o WhatsApp Business manda as duas
+ * juntas, no mesmo segundo ou com 1 s de diferença. Outra mensagem do aparelho é
+ * TRANSPARENTE (como nota interna: não quebra o turno nem vale como mensagem
+ * anterior) quando é texto de 30+ caracteres (ou já marcada), está a até 5 s de
+ * `sentAt` e não é anterior ao turno montado até ali (`createdAt >=` inbound mais
+ * antigo já visto − 2 s; antes de achar inbound, qualquer uma serve). A condição é
+ * simétrica (G vê A como irmã e A vê G) e não depende do veredito da irmã, logo
+ * não há recursão. Resposta humana comum fica fora: curta não é irmã, e a longa
+ * só seria irmã a até 5 s de outra mensagem longa coladinha no turno, caso em que
+ * as duas já seriam automáticas pela própria regra.
  */
 export function findDeviceTurn(
   neighbors: TurnMessage[],
   opts: { sentAt: number; complete: boolean; selfId?: Id<"messages"> }
-): DeviceTurn | null {
+): DeviceTurnResult {
   let pool = neighbors
     .filter((m) => m._id !== opts.selfId && m.createdAt <= opts.sentAt + AUTO_REPLY_CLOCK_SKEW_MS)
     .sort((a, b) => b.createdAt - a.createdAt);
@@ -164,46 +205,67 @@ export function findDeviceTurn(
     pool = pool.slice(0, AUTO_REPLY_TURN_SCAN);
     complete = false;
   }
-  const relevant = pool.filter(
-    (m) => !isInternalMessage(m) && (m.direction === "inbound" || m.createdAt <= opts.sentAt)
-  );
-  if (relevant[0]?.direction !== "inbound") return null;
-  let i = 0;
-  while (i < relevant.length && relevant[i].direction === "inbound") i++;
-  const turn = { turnStartAt: relevant[i - 1].createdAt, lastInboundAt: relevant[0].createdAt };
-  if (i < relevant.length) return { ...turn, previousAt: relevant[i].createdAt };
-  return complete ? turn : null;
+  let lastInboundAt: number | undefined;
+  let turnStartAt: number | undefined;
+  for (const m of pool) {
+    if (isInternalMessage(m)) continue;
+    if (m.direction === "inbound") {
+      lastInboundAt ??= m.createdAt;
+      turnStartAt = m.createdAt;
+      continue;
+    }
+    if (m.createdAt > opts.sentAt) continue; // saída posterior à mensagem
+    const sibling =
+      isLongDeviceText(m) &&
+      Math.abs(m.createdAt - opts.sentAt) <= AUTO_REPLY_WINDOW_MS &&
+      (turnStartAt === undefined || m.createdAt >= turnStartAt - AUTO_REPLY_CLOCK_SKEW_MS);
+    if (sibling) continue;
+    if (turnStartAt === undefined || lastInboundAt === undefined) return { status: "none" };
+    return { status: "found", turn: { turnStartAt, lastInboundAt, previousAt: m.createdAt } };
+  }
+  if (turnStartAt === undefined || lastInboundAt === undefined) return complete ? { status: "none" } : { status: "inconclusive" };
+  return complete ? { status: "found", turn: { turnStartAt, lastInboundAt } } : { status: "inconclusive" };
 }
 
-/** Partes 2 e 3 sobre o turno achado. */
-export function isAutoReplyTurn(sentAt: number, turn: DeviceTurn | null): boolean {
-  if (!turn) return false;
+/** Partes 2 e 3 sobre o turno achado (`none`/`inconclusive` = não automática). */
+export function isAutoReplyTurn(sentAt: number, result: DeviceTurnResult): boolean {
+  if (result.status !== "found") return false;
+  const { turn } = result;
   const delta = sentAt - turn.turnStartAt;
   if (delta < -AUTO_REPLY_CLOCK_SKEW_MS || delta > AUTO_REPLY_WINDOW_MS) return false;
   return turn.previousAt === undefined || turn.turnStartAt - turn.previousAt >= AUTO_REPLY_QUIET_BEFORE_TURN_MS;
 }
 
+/** Veredito para mensagem já gravada: as ops só tiram a marca com `rejected` (definitivo). */
+export type DeviceAutoReplyVerdict = "auto" | "rejected" | "inconclusive";
+
 /**
  * Regra completa para uma mensagem do aparelho JÁ GRAVADA (ops): pré-filtro com
  * o `lastInboundAt` do turno + partes 2 e 3. `neighbors` como em `findDeviceTurn`.
+ * `inconclusive` quando a leitura não alcança o fim do turno (ex.: álbum de 9
+ * fotos antes da saudação: no ingest havia poucas gravadas e a marca foi certa).
  */
 export function evaluateStoredDeviceMessage(
   m: Pick<Doc<"messages">, "_id" | "content" | "contentType" | "createdAt" | "metadata">,
   neighbors: TurnMessage[],
   complete: boolean
-): boolean {
-  const turn = findDeviceTurn(neighbors, { sentAt: m.createdAt, complete, selfId: m._id });
+): DeviceAutoReplyVerdict {
   const meta = (m.metadata ?? undefined) as Record<string, unknown> | undefined;
-  const pre = detectDeviceAutoReply({
+  const base = {
     channel: "whatsapp",
     isGroup: false,
     contentType: m.contentType,
     content: m.content,
     sentAt: m.createdAt,
-    lastInboundAt: turn?.lastInboundAt,
     importedFromHistory: meta?.importedFromHistory === true,
-  });
-  return pre && isAutoReplyTurn(m.createdAt, turn);
+  };
+  // Parte estática (texto, tamanho, histórico): reprova sem precisar do turno.
+  if (!detectDeviceAutoReply({ ...base, lastInboundAt: m.createdAt })) return "rejected";
+  const result = findDeviceTurn(neighbors, { sentAt: m.createdAt, complete, selfId: m._id });
+  if (result.status === "inconclusive") return "inconclusive";
+  if (result.status === "none") return "rejected";
+  const pre = detectDeviceAutoReply({ ...base, lastInboundAt: result.turn.lastInboundAt });
+  return pre && isAutoReplyTurn(m.createdAt, result) ? "auto" : "rejected";
 }
 
 /**
@@ -213,6 +275,8 @@ export function evaluateStoredDeviceMessage(
  * `AUTO_REPLY_TURN_SCAN` mensagens (`by_conversation_and_created`, desc, até
  * `sentAt + 2 s`). A mensagem ainda não foi gravada, então não entra no lote; o
  * eco do que o CRM enviou nem chega aqui (morre na idempotência de `externalId`).
+ * Inconclusivo = não marca. Limite: 8+ inbounds do turno gravados antes da
+ * saudação (ex.: álbum de fotos que chegou inteiro antes dela) → não marca.
  */
 export async function resolveDeviceAutoReply(
   ctx: QueryCtx,
@@ -255,6 +319,12 @@ export interface RestampResult {
    * erradas da regra antiga). Ausente quando não há nenhuma.
    */
   falseAutoReplyIds?: Array<RestampMessage["_id"]>;
+  /**
+   * Mensagens do aparelho com a marca cuja leitura foi inconclusiva (lote cheio
+   * dentro do turno, ou inbound possível logo depois do fim da leitura): a marca
+   * fica. Ausente quando não há nenhuma.
+   */
+  inconclusiveMarkIds?: Array<RestampMessage["_id"]>;
 }
 
 /** Conversa entra no reparo? (1 a 1 de WhatsApp, respondedor humano, menos de 10 s). */
@@ -306,8 +376,12 @@ export function countsAsFirstResponse(
  * (`evaluateStoredDeviceMessage` → `findDeviceTurn`), sobre as mensagens lidas
  * mais `before` (as mais recentes ANTERIORES à leitura, para achar a mensagem
  * antes do primeiro turno; `beforeComplete` = não há outras mais antigas).
- * Marcada e não reconhecida vai para `falseAutoReplyIds`; com `unmarkFalse`
- * ela deixa de ser automática também no carimbo.
+ * Marcada e REPROVADA em definitivo vai para `falseAutoReplyIds`; com
+ * `unmarkFalse` ela deixa de ser automática também no carimbo. Marcada com
+ * veredito inconclusivo vai para `inconclusiveMarkIds` e segue automática; sem
+ * marca e inconclusiva segue como resposta (como no ingest). Leitura cortada
+ * (`truncated`) e mensagem a até 2 s do fim dela: um inbound logo depois pode
+ * ter ficado de fora, então o veredito é inconclusivo.
  */
 export function recomputeFirstResponse(
   firstInboundAt: number,
@@ -318,6 +392,8 @@ export function recomputeFirstResponse(
   const complete = opts.beforeComplete ?? true;
   const newlyDetectedAutoReplyIds: RestampResult["newlyDetectedAutoReplyIds"] = [];
   const falseAutoReplyIds: RestampMessage["_id"][] = [];
+  const inconclusiveMarkIds: RestampMessage["_id"][] = [];
+  const lastListedAt = messages.length > 0 ? Math.max(...messages.map((x) => x.createdAt)) : undefined;
   let found: { at: number; type: "ai" | "human" } | null = null;
   for (const m of messages) {
     if (m.direction !== "outbound" || m.isInternal) continue;
@@ -325,12 +401,18 @@ export function recomputeFirstResponse(
     let counted: Pick<Doc<"messages">, "direction" | "isInternal" | "metadata"> = m;
     if (meta?.via === "device" && m.senderType === "human" && meta?.importedFromHistory !== true) {
       const marked = isDeviceAutoReply(m);
-      const auto = evaluateStoredDeviceMessage(m, neighbors, complete);
-      if (auto) {
+      const cutRightAfter =
+        opts.truncated && lastListedAt !== undefined && lastListedAt <= m.createdAt + AUTO_REPLY_CLOCK_SKEW_MS;
+      const verdict = cutRightAfter ? "inconclusive" : evaluateStoredDeviceMessage(m, neighbors, complete);
+      if (verdict === "auto") {
         if (!marked) newlyDetectedAutoReplyIds.push(m._id);
         continue;
       }
-      if (marked) {
+      if (verdict === "inconclusive" && marked) {
+        inconclusiveMarkIds.push(m._id);
+        continue;
+      }
+      if (verdict === "rejected" && marked) {
         falseAutoReplyIds.push(m._id);
         if (!opts.unmarkFalse) continue;
         const rest = { ...meta };
@@ -342,7 +424,10 @@ export function recomputeFirstResponse(
     if (m.createdAt < firstInboundAt) continue;
     found = { at: m.createdAt, type: m.senderType === "ai" ? "ai" : "human" };
   }
-  const extra = falseAutoReplyIds.length > 0 ? { falseAutoReplyIds } : {};
+  const extra = {
+    ...(falseAutoReplyIds.length > 0 ? { falseAutoReplyIds } : {}),
+    ...(inconclusiveMarkIds.length > 0 ? { inconclusiveMarkIds } : {}),
+  };
   if (found) return { firstResponseAt: found.at, firstResponderType: found.type, newlyDetectedAutoReplyIds, ...extra };
   return opts.truncated ? { inconclusive: true, newlyDetectedAutoReplyIds, ...extra } : { newlyDetectedAutoReplyIds, ...extra };
 }

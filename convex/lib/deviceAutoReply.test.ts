@@ -8,6 +8,7 @@ import {
   detectDeviceAutoReply,
   deviceAutoReplyMark,
   findDeviceTurn,
+  evaluateStoredDeviceMessage,
   isAutoReplyTurn,
   isDeviceAutoReply,
   isRestampCandidate,
@@ -174,6 +175,18 @@ describe("recomputeFirstResponse", () => {
       firstResponseAt: T0 + 27_000, firstResponderType: "human", newlyDetectedAutoReplyIds: [], falseAutoReplyIds: [wrong._id],
     });
   });
+  test("marca inconclusiva fica (inconclusiveMarkIds); mensagem colada no fim da leitura cortada também", () => {
+    const g = msg({ content: GREETING, createdAt: T0 + 1_000, metadata: { via: "device", autoReply: true } });
+    const photos = Array.from({ length: 9 }, (_, i) => msg({ direction: "inbound", senderType: "contact", contentType: "image", createdAt: T0 - 3_000 + i * 375 }));
+    const album = recomputeFirstResponse(T0 - 3_000, [...photos, g], { truncated: false, unmarkFalse: true });
+    expect(album).toEqual({ newlyDetectedAutoReplyIds: [], inconclusiveMarkIds: [g._id] });
+
+    // (d) a última das lidas, com leitura cortada: um inbound logo depois pode ter ficado de fora.
+    const wrongLooking = msg({ content: GREETING, createdAt: T0 + 30_000, metadata: { via: "device", autoReply: true } });
+    const list = [msg({ direction: "inbound", senderType: "contact", content: "oi", createdAt: T0 }), msg({ senderType: "ai", content: "Oi!", createdAt: T0 + 10_000 }), wrongLooking];
+    expect(recomputeFirstResponse(T0, list, { truncated: true, unmarkFalse: true }).inconclusiveMarkIds).toEqual([wrongLooking._id]);
+    expect(recomputeFirstResponse(T0, list, { truncated: false, unmarkFalse: true }).falseAutoReplyIds).toEqual([wrongLooking._id]);
+  });
   test("leitura cortada sem resposta é inconclusiva; completa sem resposta limpa", () => {
     const only = [msg({ direction: "inbound", senderType: "contact", content: "oi", createdAt: T0 })];
     expect(recomputeFirstResponse(T0, only, { truncated: true })).toEqual({ inconclusive: true, newlyDetectedAutoReplyIds: [] });
@@ -194,12 +207,12 @@ describe("findDeviceTurn / isAutoReplyTurn (início do turno + silêncio antes)"
 
   test("saudação 2 s depois do primeiro inbound, conversa nova: automática", () => {
     const turn = findDeviceTurn([tm("inbound", T0)], { sentAt: T0 + 2_000, complete: true });
-    expect(turn).toEqual({ turnStartAt: T0, lastInboundAt: T0 });
+    expect(turn).toEqual({ status: "found", turn: { turnStartAt: T0, lastInboundAt: T0 } });
     expect(isAutoReplyTurn(T0 + 2_000, turn)).toBe(true);
   });
   test("rajada: 3 s depois do ÚLTIMO de três inbounds espaçados (turno começou 40 s antes) não é", () => {
     const n = [tm("inbound", T0), tm("inbound", T0 + 20_000), tm("inbound", T0 + 40_000)];
-    expect(findDeviceTurn(n, { sentAt: T0 + 43_000, complete: true })?.turnStartAt).toBe(T0);
+    expect(findDeviceTurn(n, { sentAt: T0 + 43_000, complete: true })).toMatchObject({ turn: { turnStartAt: T0 } });
     expect(decide(n, T0 + 43_000)).toBe(false);
   });
   test("inbound duplo rápido (0 s e 1,5 s) + saudação a 2,5 s do primeiro: automática", () => {
@@ -207,12 +220,12 @@ describe("findDeviceTurn / isAutoReplyTurn (início do turno + silêncio antes)"
   });
   test("nota interna no meio não quebra o turno", () => {
     const n = [tm("inbound", T0 - 30_000), tm("internal", T0 - 10_000), tm("inbound", T0)];
-    expect(findDeviceTurn(n, { sentAt: T0 + 2_000, complete: true })?.turnStartAt).toBe(T0 - 30_000);
+    expect(findDeviceTurn(n, { sentAt: T0 + 2_000, complete: true })).toMatchObject({ turn: { turnStartAt: T0 - 30_000 } });
     expect(decide(n, T0 + 2_000)).toBe(false);
   });
   test("saída real no meio quebra o turno (e conta como mensagem anterior)", () => {
     const n = [tm("inbound", T0 - 130_000), tm("outbound", T0 - 125_000), tm("inbound", T0)];
-    expect(findDeviceTurn(n, { sentAt: T0 + 2_000, complete: true })).toEqual({ turnStartAt: T0, lastInboundAt: T0, previousAt: T0 - 125_000 });
+    expect(findDeviceTurn(n, { sentAt: T0 + 2_000, complete: true })).toEqual({ status: "found", turn: { turnStartAt: T0, lastInboundAt: T0, previousAt: T0 - 125_000 } });
     expect(decide(n, T0 + 2_000)).toBe(true);
     expect(decide(n.filter((m) => m.direction !== "outbound"), T0 + 2_000)).toBe(false);
   });
@@ -224,21 +237,79 @@ describe("findDeviceTurn / isAutoReplyTurn (início do turno + silêncio antes)"
   });
   test("relógios: inbound gravado até 2 s 'depois' da saudação entra; saída posterior à mensagem é ignorada", () => {
     expect(decide([tm("inbound", T0)], T0 - 1_500)).toBe(true);
-    expect(findDeviceTurn([tm("inbound", T0)], { sentAt: T0 - 3_000, complete: true })).toBeNull();
+    expect(findDeviceTurn([tm("inbound", T0)], { sentAt: T0 - 3_000, complete: true })).toEqual({ status: "none" });
     // Outra mensagem do aparelho com carimbo posterior (gravada fora de ordem) não quebra o turno.
     expect(decide([tm("inbound", T0), tm("outbound", T0 + 1_000)], T0 + 500)).toBe(true);
   });
   test("sem inbound na cauda: não automática", () => {
-    expect(findDeviceTurn([], { sentAt: T0, complete: true })).toBeNull();
+    expect(findDeviceTurn([], { sentAt: T0, complete: true })).toEqual({ status: "none" });
+    expect(findDeviceTurn([tm("inbound", T0 - 4_000), tm("outbound", T0 - 1_000)], { sentAt: T0 + 1_000, complete: false })).toEqual({ status: "none" });
     expect(decide([tm("inbound", T0 - 4_000), tm("outbound", T0 - 1_000)], T0 + 1_000)).toBe(false);
   });
   test("turno do tamanho do lote é inconclusivo (não automática); conversa inteira no lote vale o silêncio", () => {
     const burst = Array.from({ length: AUTO_REPLY_TURN_SCAN }, (_, i) => tm("inbound", T0 + i * 300));
     const sentAt = T0 + (AUTO_REPLY_TURN_SCAN - 1) * 300 + 1_000;
-    expect(findDeviceTurn(burst, { sentAt, complete: true })).toBeNull();
+    expect(findDeviceTurn(burst, { sentAt, complete: true })).toEqual({ status: "inconclusive" });
     const smaller = burst.slice(0, AUTO_REPLY_TURN_SCAN - 1);
     expect(decide(smaller, sentAt, true)).toBe(true);
     expect(decide(smaller, sentAt, false)).toBe(false);
+    expect(findDeviceTurn(smaller, { sentAt, complete: false })).toEqual({ status: "inconclusive" });
+  });
+
+  // Par saudação + ausência do WhatsApp Business (mesmo segundo ou 1 s depois).
+  const dev = (createdAt: number, content = GREETING, extra: Record<string, unknown> = {}) => ({
+    ...tm("outbound", createdAt),
+    content,
+    contentType: "text",
+    metadata: { via: "device", ...extra },
+  });
+  test("par no mesmo segundo: a irmã é transparente e as duas recebem o mesmo veredito", () => {
+    const inbound = tm("inbound", T0 + 300);
+    const g = dev(T0);
+    const a = dev(T0, "Estamos fora do horário. Retornamos amanhã às 8h, obrigado!");
+    expect(isAutoReplyTurn(T0, findDeviceTurn([inbound, g, a], { sentAt: T0, complete: true, selfId: a._id }))).toBe(true);
+    expect(isAutoReplyTurn(T0, findDeviceTurn([inbound, g, a], { sentAt: T0, complete: true, selfId: g._id }))).toBe(true);
+    // Já marcada também é transparente.
+    expect(decide([inbound, dev(T0, GREETING, { autoReply: true })], T0)).toBe(true);
+  });
+  test("par com a ausência 1 s depois: transparente; sem silêncio antes, as duas são rejeitadas igual", () => {
+    const inbound = tm("inbound", T0 + 300);
+    const g = dev(T0);
+    expect(decide([inbound, g], T0 + 1_000)).toBe(true);
+    const busy = [tm("outbound", T0 - 30_000), inbound, g];
+    expect(decide(busy, T0 + 1_000)).toBe(false);
+    expect(decide(busy.filter((m) => m !== g), T0)).toBe(false);
+  });
+  test("irmã não vale para resposta curta, para texto anterior ao turno nem para mensagem a mais de 5 s", () => {
+    // Curta do aparelho é resposta real: quebra o turno.
+    expect(decide([tm("inbound", T0 + 300), dev(T0 - 500, "ok")], T0 + 1_000)).toBe(false);
+    // Texto longo 3 s ANTES do inbound do turno (fora da folga de 2 s): é mensagem anterior, não irmã.
+    expect(findDeviceTurn([tm("inbound", T0), dev(T0 - 3_000)], { sentAt: T0 + 1_500, complete: true })).toEqual({
+      status: "found", turn: { turnStartAt: T0, lastInboundAt: T0, previousAt: T0 - 3_000 },
+    });
+    // A mais de 5 s da mensagem avaliada: não é irmã.
+    expect(findDeviceTurn([tm("inbound", T0 - 8_000), dev(T0 - 6_000)], { sentAt: T0 + 500, complete: true })).toEqual({ status: "none" });
+  });
+});
+
+describe("evaluateStoredDeviceMessage (três estados)", () => {
+  let seq = 0;
+  const mk = (direction: "inbound" | "outbound", createdAt: number, extra: Partial<RestampMessage> = {}): RestampMessage => ({
+    _id: `e${++seq}` as Id<"messages">, direction, senderType: direction === "inbound" ? "contact" : "human",
+    content: direction === "inbound" ? "oi" : GREETING, contentType: "text", createdAt, isInternal: false,
+    ...(direction === "outbound" ? { metadata: { via: "device", autoReply: true } } : {}), ...extra,
+  });
+  test("álbum de 9 fotos em 3 s + saudação a +1 s: inconclusiva (a marca fica)", () => {
+    const photos = Array.from({ length: 9 }, (_, i) => mk("inbound", T0 + i * 375, { contentType: "image", content: "" }));
+    const g = mk("outbound", T0 + 3_000 + 1_000);
+    expect(evaluateStoredDeviceMessage(g, [...photos, g], true)).toBe("inconclusive");
+  });
+  test("rejeição definitiva: curta, sem turno, fora da janela, sem silêncio", () => {
+    const inb = mk("inbound", T0);
+    expect(evaluateStoredDeviceMessage(mk("outbound", T0 + 1_000, { content: "ok" }), [inb], false)).toBe("rejected");
+    expect(evaluateStoredDeviceMessage(mk("outbound", T0 + 9_000), [inb], true)).toBe("rejected");
+    expect(evaluateStoredDeviceMessage(mk("outbound", T0 + 2_000), [mk("outbound", T0 - 30_000, { content: "x", metadata: {} }), inb], true)).toBe("rejected");
+    expect(evaluateStoredDeviceMessage(mk("outbound", T0 + 2_000), [inb], true)).toBe("auto");
   });
 });
 

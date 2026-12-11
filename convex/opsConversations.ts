@@ -29,7 +29,9 @@
  * remove `metadata.autoReply` das mensagens marcadas que a regra atual não
  * reconhece (marcas erradas da regra antiga, contador `messagesUnmarked`) e
  * recarimba contando-as como resposta; sem ele, elas só são contadas em
- * `falseMarksFound` e seguem puladas.
+ * `falseMarksFound` e seguem puladas. Só sai a marca REPROVADA em definitivo;
+ * veredito inconclusivo (lote cheio dentro do turno, ou mensagem colada no fim
+ * das 12 lidas) mantém a marca (`inconclusiveMarks`).
  *
  * Idempotente: depois de recarimbada, a conversa sai do filtro ou dá o mesmo
  * resultado (sem escrita). Saída só com contagens e ids de conversa (nunca
@@ -53,10 +55,13 @@
  * `.paginate()` por execução, e para em `sinceMs`. Cada mensagem marcada (via
  * aparelho) é reavaliada com a regra atual, lendo até 9 mensagens da conversa
  * (`by_conversation_and_created`, desc, até `createdAt + 2 s`, a própria
- * inclusa); as falsas perdem a marca. NÃO reconstitui `firstResponseAt` nem
+ * inclusa); só as REPROVADAS em definitivo perdem a marca (inconclusiva, ex.
+ * lote cheio dentro do turno, fica marcada e conta em `inconclusiveMarks`).
+ * Devolve até 20 ids de mensagem e de conversa, sem texto. NÃO reconstitui `firstResponseAt` nem
  * `metricsDaily` (o dia já fechado fica como está; para o carimbo das
  * candidatas, rode `internalRestampFirstResponse` com `unmarkFalse`).
- * Execução real encadeia as páginas até `sinceMs`; dry run devolve o cursor.
+ * Execução real encadeia as páginas até `sinceMs`; dry run devolve o cursor
+ * (`countAll: true` encadeia também o dry run; o total sai no log).
  *
  *   npx convex run opsConversations:internalUnmarkFalseAutoReplies '{"sinceMs":<ms>,"dryRun":true}'
  *   npx convex run opsConversations:internalUnmarkFalseAutoReplies '{"sinceMs":<ms>,"dryRun":false}'
@@ -92,6 +97,7 @@ const totalsValidator = v.object({
   marksNegativeDelta: v.number(),
   falseMarksFound: v.optional(v.number()),
   messagesUnmarked: v.optional(v.number()),
+  inconclusiveMarks: v.optional(v.number()),
   pages: v.number(),
 });
 
@@ -126,8 +132,10 @@ export const internalRestampFirstResponse = internalMutation({
     messagesMarked: v.number(),
     /** Das marcadas, quantas ficaram "antes" do inbound (tolerância de relógio de −2 s): conferir no dry run. */
     marksNegativeDelta: v.number(),
-    /** Marcadas que a regra atual não reconhece (com ou sem `unmarkFalse`). */
+    /** Marcadas que a regra atual reprova em definitivo (com ou sem `unmarkFalse`; conta também nas conversas inconclusivas). */
     falseMarksFound: v.number(),
+    /** Marcadas com veredito inconclusivo (leitura cortada dentro do turno): a marca fica. */
+    inconclusiveMarks: v.number(),
     /** Real com `unmarkFalse`: marcas removidas. Dry run com `unmarkFalse`: as que seriam. */
     messagesUnmarked: v.number(),
     /** Até 20 ids de conversa recarimbadas/limpas nesta página (para conferir). */
@@ -158,6 +166,7 @@ export const internalRestampFirstResponse = internalMutation({
     let marksNegativeDelta = 0;
     let falseMarksFound = 0;
     let messagesUnmarked = 0;
+    let inconclusiveMarks = 0;
     const changedConversationIds: Array<Id<"conversations">> = [];
 
     for (const c of page.page) {
@@ -187,14 +196,15 @@ export const internalRestampFirstResponse = internalMutation({
         beforeComplete: before.length < AUTO_REPLY_TURN_SCAN,
         unmarkFalse,
       });
+      const falseIds = result.falseAutoReplyIds ?? [];
+      falseMarksFound += falseIds.length;
+      inconclusiveMarks += result.inconclusiveMarkIds?.length ?? 0;
       if (result.inconclusive) {
         inconclusive++;
         continue;
       }
 
       messagesMarked += result.newlyDetectedAutoReplyIds.length;
-      const falseIds = result.falseAutoReplyIds ?? [];
-      falseMarksFound += falseIds.length;
       if (unmarkFalse) {
         messagesUnmarked += falseIds.length;
         if (!dryRun) {
@@ -247,6 +257,7 @@ export const internalRestampFirstResponse = internalMutation({
       marksNegativeDelta: prev.marksNegativeDelta + marksNegativeDelta,
       falseMarksFound: (prev.falseMarksFound ?? 0) + falseMarksFound,
       messagesUnmarked: (prev.messagesUnmarked ?? 0) + messagesUnmarked,
+      inconclusiveMarks: (prev.inconclusiveMarks ?? 0) + inconclusiveMarks,
       pages: prev.pages + 1,
     };
 
@@ -290,6 +301,7 @@ export const internalRestampFirstResponse = internalMutation({
       messagesMarked,
       marksNegativeDelta,
       falseMarksFound,
+      inconclusiveMarks,
       messagesUnmarked,
       changedConversationIds,
       isDone: page.isDone,
@@ -309,6 +321,7 @@ const unmarkTotalsValidator = v.object({
   scanned: v.number(),
   marked: v.number(),
   messagesUnmarked: v.number(),
+  inconclusiveMarks: v.number(),
   pages: v.number(),
 });
 
@@ -318,6 +331,8 @@ export const internalUnmarkFalseAutoReplies = internalMutation({
     /** Só mensagens gravadas (`_creationTime`) a partir deste instante. */
     sinceMs: v.number(),
     dryRun: v.optional(v.boolean()),
+    /** Dry run encadeado: só conta; o total sai no log da última página. */
+    countAll: v.optional(v.boolean()),
     cursor: v.optional(v.union(v.string(), v.null())),
     pageSize: v.optional(v.number()),
     totals: v.optional(unmarkTotalsValidator),
@@ -329,8 +344,12 @@ export const internalUnmarkFalseAutoReplies = internalMutation({
     marked: v.number(),
     /** Real: marcas removidas nesta página. Dry run: as que seriam. */
     messagesUnmarked: v.number(),
+    /** Marcadas com veredito inconclusivo (lote cheio dentro do turno): a marca fica. */
+    inconclusiveMarks: v.number(),
     /** Até 20 ids de mensagem desmarcadas (ou a desmarcar) nesta página. */
     unmarkedMessageIds: v.array(v.id("messages")),
+    /** Até 20 conversas distintas dessas mensagens. */
+    unmarkedConversationIds: v.array(v.id("conversations")),
     isDone: v.boolean(),
     continueCursor: v.union(v.string(), v.null()),
     scheduledNext: v.boolean(),
@@ -348,8 +367,10 @@ export const internalUnmarkFalseAutoReplies = internalMutation({
     let scanned = 0;
     let marked = 0;
     let messagesUnmarked = 0;
+    let inconclusiveMarks = 0;
     let reachedSince = false;
     const unmarkedMessageIds: Array<Id<"messages">> = [];
+    const unmarkedConversationIds: Array<Id<"conversations">> = [];
 
     for (const m of page.page) {
       if (m._creationTime < args.sinceMs) {
@@ -368,34 +389,44 @@ export const internalUnmarkFalseAutoReplies = internalMutation({
         )
         .order("desc")
         .take(AUTO_REPLY_TURN_SCAN + 1);
-      if (evaluateStoredDeviceMessage(m, neighbors, neighbors.length < AUTO_REPLY_TURN_SCAN + 1)) continue;
+      const verdict = evaluateStoredDeviceMessage(m, neighbors, neighbors.length < AUTO_REPLY_TURN_SCAN + 1);
+      if (verdict === "auto") continue;
+      if (verdict === "inconclusive") {
+        inconclusiveMarks++;
+        continue;
+      }
       messagesUnmarked++;
       if (unmarkedMessageIds.length < MAX_IDS_PER_PAGE) unmarkedMessageIds.push(m._id);
+      if (unmarkedConversationIds.length < MAX_IDS_PER_PAGE && !unmarkedConversationIds.includes(m.conversationId)) {
+        unmarkedConversationIds.push(m.conversationId);
+      }
       if (!dryRun) await ctx.db.patch(m._id, { metadata: withoutAutoReply(meta) });
     }
 
-    const prev = args.totals ?? { scanned: 0, marked: 0, messagesUnmarked: 0, pages: 0 };
+    const prev = args.totals ?? { scanned: 0, marked: 0, messagesUnmarked: 0, inconclusiveMarks: 0, pages: 0 };
     const totals = {
       scanned: prev.scanned + scanned,
       marked: prev.marked + marked,
       messagesUnmarked: prev.messagesUnmarked + messagesUnmarked,
+      inconclusiveMarks: prev.inconclusiveMarks + inconclusiveMarks,
       pages: prev.pages + 1,
     };
     const isDone = page.isDone || reachedSince;
-    const chain = !isDone && !dryRun;
+    const chain = !isDone && (!dryRun || args.countAll === true);
     if (chain) {
       await ctx.scheduler.runAfter(0, internal.opsConversations.internalUnmarkFalseAutoReplies, {
         ...(organizationId ? { organizationId } : {}),
         sinceMs: args.sinceMs,
         dryRun,
+        ...(args.countAll ? { countAll: true } : {}),
         cursor: page.continueCursor,
         pageSize,
         totals,
       });
     }
-    if (isDone && !dryRun) {
-      console.log(JSON.stringify({ op: "unmarkFalseAutoReplies", byOrg: !!organizationId, sinceMs: args.sinceMs, ...totals }));
-      if (organizationId && totals.messagesUnmarked > 0) {
+    if (isDone && (!dryRun || args.countAll === true)) {
+      console.log(JSON.stringify({ op: "unmarkFalseAutoReplies", dryRun, byOrg: !!organizationId, sinceMs: args.sinceMs, ...totals }));
+      if (!dryRun && organizationId && totals.messagesUnmarked > 0) {
         await ctx.db.insert("auditLogs", {
           organizationId,
           entityType: "organization",
@@ -415,7 +446,9 @@ export const internalUnmarkFalseAutoReplies = internalMutation({
       scanned,
       marked,
       messagesUnmarked,
+      inconclusiveMarks,
       unmarkedMessageIds,
+      unmarkedConversationIds,
       isDone,
       continueCursor: isDone ? null : page.continueCursor,
       scheduledNext: chain,

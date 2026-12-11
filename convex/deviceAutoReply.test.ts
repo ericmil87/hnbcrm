@@ -232,7 +232,7 @@ describe("ingest do aparelho: início do turno e silêncio antes (PR-2b)", () =>
 async function seedRaw(
   s: Seed,
   conv: { firstResponseAt?: number; firstResponderType?: "human" | "ai" },
-  msgs: Array<{ direction: "inbound" | "outbound"; at: number; content?: string; metadata?: Record<string, unknown>; senderType?: "human" | "ai" | "contact" }>
+  msgs: Array<{ direction: "inbound" | "outbound"; at: number; content?: string; metadata?: Record<string, unknown>; senderType?: "human" | "ai" | "contact"; contentType?: "text" | "image" }>
 ) {
   return await t.run(async (ctx) => {
     const conversationId = await ctx.db.insert("conversations", {
@@ -242,7 +242,7 @@ async function seedRaw(
     const ids: Array<Id<"messages">> = [];
     for (const m of msgs) {
       ids.push(await ctx.db.insert("messages", {
-        organizationId: s.organizationId, conversationId, leadId: s.leadId, contentType: "text", isInternal: false,
+        organizationId: s.organizationId, conversationId, leadId: s.leadId, contentType: m.contentType ?? "text", isInternal: false,
         direction: m.direction, senderType: m.senderType ?? (m.direction === "inbound" ? "contact" : "human"),
         content: m.content ?? (m.direction === "inbound" ? "oi" : GREETING), metadata: m.metadata, createdAt: m.at,
       }));
@@ -473,7 +473,10 @@ describe("opsConversations.internalUnmarkFalseAutoReplies", () => {
     const sinceMs = T0;
 
     const dry = await t.mutation(internal.opsConversations.internalUnmarkFalseAutoReplies, { organizationId: a.organizationId, sinceMs });
-    expect(dry).toMatchObject({ dryRun: true, marked: 2, messagesUnmarked: 1, unmarkedMessageIds: [newA.ids[5]], isDone: true });
+    expect(dry).toMatchObject({
+      dryRun: true, marked: 2, messagesUnmarked: 1, inconclusiveMarks: 0,
+      unmarkedMessageIds: [newA.ids[5]], unmarkedConversationIds: [newA.conversationId], isDone: true,
+    });
     expect((await getMessage(newA.ids[5])).metadata?.autoReply).toBe(true);
 
     const real = await t.mutation(internal.opsConversations.internalUnmarkFalseAutoReplies, { organizationId: a.organizationId, sinceMs, dryRun: false });
@@ -502,5 +505,106 @@ describe("opsConversations.internalUnmarkFalseAutoReplies", () => {
     await t.finishAllScheduledFunctions(vi.runAllTimers);
     expect((await getMessage(m.ids[5])).metadata).toEqual({ via: "device" });
     expect((await getMessage(m.ids[1])).metadata?.autoReply).toBe(true);
+  });
+});
+
+const AWAY = "Estamos fora do horário. Retornamos amanhã às 8h, obrigado!";
+
+describe("par saudação + ausência (PR-2b, revisão)", () => {
+  for (const awayOffset of [0, 1_000]) {
+    test(`ingest: par com a ausência a +${awayOffset} ms — as duas marcadas, nenhuma carimba; a resposta humana seguinte carimba`, async () => {
+      const s = await seedOrg("Org A");
+      vi.setSystemTime(T0 + 300); // inbound gravado pelo servidor 0,3 s depois do segundo truncado da saudação
+      await inbound(s);
+      vi.setSystemTime(T0 + 1_500);
+      const g = (await fromPhone(s, GREETING, T0))!;
+      const a = (await fromPhone(s, AWAY, T0 + awayOffset))!;
+      expect((await getMessage(g)).metadata?.autoReply).toBe(true);
+      expect((await getMessage(a)).metadata?.autoReply).toBe(true);
+      let conv = await getConversation(s);
+      expect(conv.firstResponseAt).toBeUndefined();
+
+      vi.setSystemTime(T0 + 90_000);
+      const real = (await fromPhone(s, "Oi! Já vi sua mensagem, te respondo em seguida.", T0 + 90_000))!;
+      expect((await getMessage(real)).metadata?.autoReply).toBeUndefined();
+      conv = await getConversation(s);
+      expect(conv.firstResponseAt).toBe(T0 + 90_000);
+      expect(conv.firstResponderType).toBe("human");
+    });
+
+    test(`ops: par com a ausência a +${awayOffset} ms — nenhuma desmarcada; restamp recarimba pela resposta real`, async () => {
+      const s = await seedOrg("Org A");
+      // Passado misto: a saudação já marcada ao vivo, a ausência não; carimbo contaminado pela ausência.
+      const { conversationId, ids } = await seedRaw(s, { firstResponseAt: T0 + 1_000 + awayOffset, firstResponderType: "human" }, [
+        { direction: "inbound", at: T0 + 300 },
+        { direction: "outbound", at: T0 + 1_000, metadata: { via: "device", autoReply: true } },
+        { direction: "outbound", at: T0 + 1_000 + awayOffset, content: AWAY, metadata: { via: "device" } },
+        { direction: "outbound", at: T0 + 60_000, content: "ok, já te respondo", metadata: { via: "device" } },
+      ]);
+      const r = await t.mutation(internal.opsConversations.internalRestampFirstResponse, { dryRun: false, unmarkFalse: true, organizationId: s.organizationId });
+      expect(r).toMatchObject({ restamped: 1, messagesMarked: 1, falseMarksFound: 0, messagesUnmarked: 0 });
+      expect((await getMessage(ids[1])).metadata?.autoReply).toBe(true);
+      expect((await getMessage(ids[2])).metadata?.autoReply).toBe(true);
+      const conv = await t.run(async (ctx) => (await ctx.db.get(conversationId))!);
+      expect(conv.firstResponseAt).toBe(T0 + 60_000);
+      expect(conv.firstResponderType).toBe("human");
+
+      // As duas marcadas: a op de desmarcar mantém as duas.
+      const u = await t.mutation(internal.opsConversations.internalUnmarkFalseAutoReplies, { organizationId: s.organizationId, sinceMs: 0, dryRun: false });
+      expect(u).toMatchObject({ marked: 2, messagesUnmarked: 0, inconclusiveMarks: 0 });
+    });
+  }
+});
+
+describe("leitura cortada nas ops não tira marca verdadeira (PR-2b, revisão)", () => {
+  test("álbum de 9 fotos em 3 s + saudação a +1 s: marca mantida, inconclusiveMarks", async () => {
+    const s = await seedOrg("Org A");
+    const photos = Array.from({ length: 9 }, (_, i) => ({ direction: "inbound" as const, at: T0 + i * 375, content: "", contentType: "image" as const }));
+    const { ids } = await seedRaw(s, { firstResponseAt: T0 + 4_000 + 50_000, firstResponderType: "human" }, [
+      ...photos,
+      { direction: "outbound", at: T0 + 4_000, metadata: { via: "device", autoReply: true } },
+    ]);
+    const greetingId = ids[9];
+    const u = await t.mutation(internal.opsConversations.internalUnmarkFalseAutoReplies, { organizationId: s.organizationId, sinceMs: 0, dryRun: false });
+    expect(u).toMatchObject({ marked: 1, messagesUnmarked: 0, inconclusiveMarks: 1 });
+    expect((await getMessage(greetingId)).metadata?.autoReply).toBe(true);
+  });
+
+  test("restamp: falseMarksFound conta mesmo em conversa inconclusiva (nada escrito)", async () => {
+    const s = await seedOrg("Org A");
+    const msgs: Parameters<typeof seedRaw>[2] = [
+      { direction: "inbound", at: T0 },
+      // Aviso da agenda: não é resposta, mas é a mensagem anterior ao turno seguinte (sem silêncio).
+      { direction: "outbound", at: T0 + 1_000, content: "Lembrete", metadata: { schedNotice: { event: "reminder_24h" } } },
+      { direction: "inbound", at: T0 + 2_000 },
+      { direction: "outbound", at: T0 + 3_000, content: HUMAN_60_OP, metadata: { via: "device", autoReply: true } },
+    ];
+    for (let i = 0; i < 8; i++) msgs.push({ direction: "inbound", at: T0 + 100_000 + i * 1_000 });
+    const { ids } = await seedRaw(s, { firstResponseAt: T0 + 9_000, firstResponderType: "human" }, msgs);
+    // Sem unmarkFalse a marca falsa segue pulada, não há resposta nas 12 lidas: inconclusiva, mas a marca falsa é contada.
+    const r = await t.mutation(internal.opsConversations.internalRestampFirstResponse, { dryRun: false });
+    expect(r).toMatchObject({ candidates: 1, inconclusive: 1, falseMarksFound: 1, messagesUnmarked: 0 });
+    expect((await getMessage(ids[3])).metadata?.autoReply).toBe(true);
+  });
+});
+
+describe("internalUnmarkFalseAutoReplies: countAll no dry run", () => {
+  test("encadeia o dry run sem escrever", async () => {
+    const s = await seedOrg("Org A");
+    const { ids } = await seedRaw(s, {}, [
+      { direction: "inbound", at: T0 },
+      { direction: "outbound", at: T0 + 2_000, metadata: { via: "device", autoReply: true } },
+      { direction: "inbound", at: T0 + 200_000 },
+      { direction: "inbound", at: T0 + 240_000 },
+      { direction: "outbound", at: T0 + 243_000, content: HUMAN_60_OP, metadata: { via: "device", autoReply: true } },
+    ]);
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    const first = await t.mutation(internal.opsConversations.internalUnmarkFalseAutoReplies, { organizationId: s.organizationId, sinceMs: 0, countAll: true, pageSize: 2 });
+    expect(first).toMatchObject({ dryRun: true, scheduledNext: true });
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    const summary = log.mock.calls.map((c) => String(c[0])).find((l) => l.includes("unmarkFalseAutoReplies"));
+    log.mockRestore();
+    expect(JSON.parse(summary!)).toMatchObject({ dryRun: true, marked: 2, messagesUnmarked: 1 });
+    expect((await getMessage(ids[4])).metadata?.autoReply).toBe(true);
   });
 });
