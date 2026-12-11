@@ -26,6 +26,7 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 
 - **Áudio de cliente transcrito em segundos nas contas com IA ativa.** Em conversa individual com o atendente ligado, o áudio do cliente vai primeiro ao transcritor rápido (Groq) e o transcritor próprio fica de reserva. Áudios da equipe e de grupos seguem como antes. Só vale para contas com a IA ligada e o aceite de dados, como já era para áudios longos.
 - **Áudio de contato marcado como equipe ou pessoal fica no transcritor próprio** também quando alguém clica em "Transcrever".
+- **Texto fantasma na transcrição não engana mais a IA.** Em áudio curto ou silencioso o transcritor às vezes devolve uma frase que ninguém disse. Quando isso acontece, o áudio é transcrito de novo no transcritor rápido; se não der, a IA trata o áudio como sem fala captada em vez de responder ao texto inventado.
 
 ## [0.89.0] - 2026-12-11
 
