@@ -806,6 +806,7 @@ export function AgendaPageView() {
               conversationId: rebooking.who.conversationId as Id<"conversations"> | undefined,
               name: rebooking.who.name,
             }}
+            fromAppointmentId={rebooking.fromAppointmentId as Id<"schedAppointments"> | undefined}
             initialService={{ serviceId: rebooking.service.serviceId as Id<"schedServices">, variantKey: rebooking.service.variantKey }}
             onOpenAppointment={(id) => {
               setRebooking(null);

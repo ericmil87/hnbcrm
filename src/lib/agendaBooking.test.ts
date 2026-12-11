@@ -47,3 +47,11 @@ describe("rescheduleDefaults", () => {
     expect(out).toEqual({ date: "2026-12-10", pinned: { person: "p1" } });
   });
 });
+
+describe("rebookTarget: origem", () => {
+  it("leva o id do agendamento como `fromAppointmentId` (com e sem conversa); sem id, nada", () => {
+    expect(rebookTarget({ _id: "a1", serviceId: "s1", contactId: "c1" })).toMatchObject({ fromAppointmentId: "a1", who: { contactId: "c1" } });
+    expect(rebookTarget({ _id: "a1", serviceId: "s1", conversationId: "v1" })?.fromAppointmentId).toBe("a1");
+    expect(rebookTarget({ serviceId: "s1", contactId: "c1" })).not.toHaveProperty("fromAppointmentId");
+  });
+});
