@@ -4,6 +4,8 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 
 ## [Unreleased]
 
+## [0.89.0] - 2026-12-11
+
 ### Agenda: ajustes do teste de ponta a ponta
 
 - **Remarcar pela fila de Pendências mostra o nome certo.** Antes a folha dizia "Cliente desta conversa" para todo mundo; agora mostra o nome do cliente (ou do convidado). Quem não vê o nome do cliente continua vendo o texto genérico.
