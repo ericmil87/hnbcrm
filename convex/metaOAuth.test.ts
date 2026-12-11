@@ -244,10 +244,14 @@ describe("startMetaConnect e state", () => {
     expect((await callback(t, state)).location).toBe(OK);
     expect((await callback(t, state)).location).toBe(metaUrl("expirado"));
     expect((await callback(t, "nao-existe")).location).toBe(metaUrl("expirado"));
+    // O callback ok agenda funções (internalRelinkMetaOrphans e platformStats.internalBump); drena antes de avançar o relógio,
+    // senão o timer falso as dispara no meio do avanço e elas escrevem depois do fim do teste.
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
 
     const state2 = await startState(t, s);
     vi.advanceTimersByTime(11 * 60 * 1000);
     expect((await callback(t, state2)).location).toBe(metaUrl("expirado"));
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
   });
 
   test("error na query = cancelado; membro sem papel ou módulo off no callback", async () => {
