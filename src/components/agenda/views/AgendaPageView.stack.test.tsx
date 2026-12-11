@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, Outlet, RouterProvider, useLocation } from "react-router";
 import { getFunctionName } from "convex/server";
@@ -56,7 +56,8 @@ describe("AgendaPageView: horário aberto POR CIMA da fila de Pendências (?appt
     const detail = await dialog("Horário marcado");
     const all = screen.getAllByRole("dialog", { hidden: true });
     expect(all.indexOf(queue)).toBeLessThan(all.indexOf(detail));
-    expect(queue.parentElement).toHaveAttribute("inert");
+    // O `inert` entra no efeito que registra a camada de cima: sob carga pode vir um tique depois de o diálogo aparecer.
+    await waitFor(() => expect(queue.parentElement).toHaveAttribute("inert"));
     expect(detail.parentElement).not.toHaveAttribute("inert");
   });
 
