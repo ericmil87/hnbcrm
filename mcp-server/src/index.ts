@@ -17,6 +17,7 @@ import { registerNotificationTools } from "./tools/notifications.js";
 import { registerCampaignTools } from "./tools/campaigns.js";
 import { registerGroupTools } from "./tools/groups.js";
 import { registerResources } from "./resources.js";
+import { routeToolErrorsThroughErrorResult } from "./utils.js";
 
 // Single source of truth for the version: package.json (shipped in the npm package, one level above dist/).
 const { version: PACKAGE_VERSION } = createRequire(import.meta.url)("../package.json") as { version: string };
@@ -28,6 +29,8 @@ function createServer(apiUrl: string, apiKey: string) {
   });
 
   const client = new HnbCrmClient(apiUrl, apiKey, clientOptionsFromEnv(process.env));
+  // Every tool failure (caught or not) goes through utils.errorResult: HTTP status + useful body fields.
+  routeToolErrorsThroughErrorResult(server);
 
   registerLeadTools(server, client);
   registerContactTools(server, client);

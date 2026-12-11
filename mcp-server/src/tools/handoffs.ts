@@ -1,6 +1,7 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { HnbCrmClient } from "../client.js";
+import { pageLimit } from "../utils.js";
 
 export function registerHandoffTools(
   server: McpServer,
@@ -25,6 +26,7 @@ export function registerHandoffTools(
         .optional()
         .describe("Suggested next steps for the human"),
     },
+    { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     async (args) => {
       const result = await client.post("/api/v1/leads/handoff", args);
       return {
@@ -35,15 +37,19 @@ export function registerHandoffTools(
 
   server.tool(
     "crm_list_handoffs",
-    "List handoff requests, optionally filtered by status (pending, accepted, rejected or canceled). Useful for monitoring the AI-to-human handoff queue. Each item carries `origin`: human, ai_keyword, ai_tool, ai_failure or bot_suspect (v0.65 anti-bot guardrail — the built-in attendant stopped replying because the other side looks like a bot and wants a human to verify).",
+    "List handoff requests, optionally filtered by status (pending, accepted, rejected or canceled). Useful for monitoring the AI-to-human handoff queue. Each item carries `origin`: human, ai_keyword, ai_tool, ai_failure or bot_suspect (v0.65 anti-bot guardrail — the built-in attendant stopped replying because the other side looks like a bot and wants a human to verify). Returns { handoffs, hasMore, nextCursor }: 50 per page by default (max 200); when hasMore is true, call again with cursor=nextCursor.",
     {
       status: z
         .enum(["pending", "accepted", "rejected", "canceled"])
         .optional()
         .describe("Filter by handoff status"),
+      limit: z.number().int().positive().optional().describe("Page size (default 50, max 200)"),
+      cursor: z.string().optional().describe("nextCursor from the previous page"),
     },
+    { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     async (args) => {
-      const params: Record<string, string> = {};
+      const params: Record<string, string> = { limit: pageLimit(args.limit, 200) };
+      if (args.cursor) params.cursor = args.cursor;
       if (args.status) params.status = args.status;
       const result = await client.get("/api/v1/handoffs", params);
       return {
@@ -59,6 +65,7 @@ export function registerHandoffTools(
       handoffId: z.string().describe("ID of the handoff to accept"),
       notes: z.string().optional().describe("Notes about accepting the handoff"),
     },
+    { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     async (args) => {
       const result = await client.post("/api/v1/handoffs/accept", args);
       return {
@@ -74,6 +81,7 @@ export function registerHandoffTools(
       handoffId: z.string().describe("ID of the handoff to reject"),
       notes: z.string().optional().describe("Reason for rejecting the handoff"),
     },
+    { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     async (args) => {
       const result = await client.post("/api/v1/handoffs/reject", args);
       return {

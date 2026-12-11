@@ -1414,6 +1414,14 @@ export const internalUpdateLead = internalMutation({
     tags: v.optional(v.array(v.string())),
     customFields: v.optional(v.record(v.string(), v.any())),
     sourceId: v.optional(v.id("leadSources")),
+    // BANT pela REST/MCP (antes descartado pela rota com `success: true`). `score` é recalculado aqui.
+    qualification: v.optional(v.object({
+      budget: v.optional(v.boolean()),
+      authority: v.optional(v.boolean()),
+      need: v.optional(v.boolean()),
+      timeline: v.optional(v.boolean()),
+      score: v.optional(v.number()),
+    })),
     teamMemberId: v.id("teamMembers"),
   },
   returns: v.null(),
@@ -1463,6 +1471,12 @@ export const internalUpdateLead = internalMutation({
       changes.sourceId = args.sourceId;
       before.sourceId = lead.sourceId;
     }
+    if (args.qualification !== undefined) {
+      const q = args.qualification;
+      const score = [q.budget, q.authority, q.need, q.timeline].filter(Boolean).length;
+      changes.qualification = { ...q, score };
+      before.qualification = lead.qualification;
+    }
 
     if (Object.keys(changes).length === 0) return null;
 
@@ -1495,6 +1509,25 @@ export const internalUpdateLead = internalMutation({
       event: "lead.updated",
       payload: { leadId: args.leadId, changes },
     });
+
+    // BANT: mesma linha do tempo e mesmo evento de `updateLeadQualification` (app).
+    if (changes.qualification) {
+      await ctx.db.insert("activities", {
+        organizationId: lead.organizationId,
+        leadId: args.leadId,
+        type: "qualification_update",
+        actorId: teamMember._id,
+        actorType: teamMember.type === "ai" ? "ai" : "human",
+        content: `BANT qualification updated (${changes.qualification.score}/4)`,
+        metadata: { qualification: changes.qualification },
+        createdAt: now,
+      });
+      await scheduleWebhookEvent(ctx, {
+        organizationId: lead.organizationId,
+        event: "lead.qualification_updated",
+        payload: { leadId: args.leadId, qualification: changes.qualification },
+      });
+    }
 
     return null;
   },

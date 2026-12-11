@@ -2589,6 +2589,9 @@ export const internalUpdateTask = internalMutation({
     activityType: v.optional(activityTypeValidator),
     dueDate: v.optional(v.number()),
     tags: v.optional(v.array(v.string())),
+    checklist: v.optional(v.array(checklistItemValidator)),
+    // Presente = trocar o responsável (`to` ausente = sem responsável); ausente = não mexe. REST `assignedTo`.
+    assignee: v.optional(v.object({ to: v.optional(v.id("teamMembers")) })),
     teamMemberId: v.id("teamMembers"),
   },
   returns: v.null(),
@@ -2600,11 +2603,16 @@ export const internalUpdateTask = internalMutation({
     // Carteira por responsável: tarefa fora dela = o mesmo "Task not found" da inexistente.
     await assertTaskAccess(ctx, teamMember, task);
 
+    // Responsável primeiro: valida (`assertAssignableMember`) antes de qualquer escrita; erro = nada gravado.
+    if (args.assignee) {
+      await applyApiTaskAssignment(ctx, teamMember, task, args.assignee.to);
+    }
+
     const now = Date.now();
     const changes: Record<string, any> = {};
     const before: Record<string, any> = {};
 
-    const fields = ["title", "description", "priority", "activityType", "dueDate", "tags"] as const;
+    const fields = ["title", "description", "priority", "activityType", "dueDate", "tags", "checklist"] as const;
     for (const field of fields) {
       if (args[field] !== undefined && JSON.stringify(args[field]) !== JSON.stringify((task as any)[field])) {
         changes[field] = args[field];
@@ -2612,7 +2620,10 @@ export const internalUpdateTask = internalMutation({
       }
     }
 
-    if (Object.keys(changes).length === 0) return null;
+    if (Object.keys(changes).length === 0) {
+      if (args.assignee) await syncFollowUpForTask(ctx, args.taskId);
+      return null;
+    }
 
     if (changes.title || changes.description || changes.tags) {
       const searchExtras = await resolveSearchExtras(ctx, {
@@ -2756,56 +2767,68 @@ export const internalAssignTask = internalMutation({
     // Carteira por responsável: tarefa fora dela = o mesmo "Task not found" da inexistente.
     await assertTaskAccess(ctx, teamMember, task);
 
-    const oldAssignedTo = task.assignedTo;
-    const previousAssignees = readAssignees(task);
-    const now = Date.now();
-    // O responsável vem do cliente da API: tem que ser da org da task
-    const assignees = args.assignedTo
-      ? await normalizeAssignees(ctx, task.organizationId, [args.assignedTo])
-      : [];
-    const newAssignee = assignees[0] ? await ctx.db.get(assignees[0]) : null;
-
-    await ctx.db.patch(args.taskId, {
-      assignedTo: assignees[0],
-      assigneeIds: assignees,
-      updatedAt: now,
-    });
-
-    await ctx.db.insert("auditLogs", {
-      organizationId: task.organizationId,
-      entityType: "task",
-      entityId: args.taskId,
-      action: "assign",
-      actorId: teamMember._id,
-      actorType: teamMember.type === "ai" ? "ai" : "human",
-      changes: { before: { assignedTo: oldAssignedTo }, after: { assignedTo: args.assignedTo } },
-      metadata: { title: task.title, assigneeName: newAssignee?.name },
-      description: buildAuditDescription({ action: "assign", entityType: "task", metadata: { title: task.title, assigneeName: newAssignee?.name }, changes: { before: { assignedTo: oldAssignedTo }, after: { assignedTo: args.assignedTo } } }),
-      severity: "medium",
-      createdAt: now,
-    });
-
-    await scheduleWebhookEvent(ctx, {
-      organizationId: task.organizationId,
-      event: "task.assigned",
-      payload: { taskId: args.taskId, oldAssignedTo, newAssignedTo: args.assignedTo },
-    });
-
-    // Notificação in-app + e-mail (só responsável novo, nunca o ator)
-    if (assignees.length > 0) {
-      await notifyNewAssignees(ctx, {
-        task: { _id: args.taskId, title: task.title, dueDate: task.dueDate, organizationId: task.organizationId },
-        assignees,
-        previousAssignees,
-        actor: teamMember,
-      });
-    }
-
+    await applyApiTaskAssignment(ctx, teamMember, task, args.assignedTo);
     await syncFollowUpForTask(ctx, args.taskId);
 
     return null;
   },
 });
+
+/**
+ * Atribuição de tarefa pela API (POST /tasks/assign e `assignedTo` de POST /tasks/update): responsável único (ou
+ * nenhum), validado por `assertAssignableMember`, com audit, webhook `task.assigned` e aviso ao responsável novo.
+ */
+async function applyApiTaskAssignment(
+  ctx: MutationCtx,
+  teamMember: Doc<"teamMembers">,
+  task: Doc<"tasks">,
+  assignedTo: Id<"teamMembers"> | undefined
+): Promise<void> {
+  const oldAssignedTo = task.assignedTo;
+  const previousAssignees = readAssignees(task);
+  const now = Date.now();
+  // O responsável vem do cliente da API: tem que ser da org da task
+  const assignees = assignedTo
+    ? await normalizeAssignees(ctx, task.organizationId, [assignedTo])
+    : [];
+  const newAssignee = assignees[0] ? await ctx.db.get(assignees[0]) : null;
+
+  await ctx.db.patch(task._id, {
+    assignedTo: assignees[0],
+    assigneeIds: assignees,
+    updatedAt: now,
+  });
+
+  await ctx.db.insert("auditLogs", {
+    organizationId: task.organizationId,
+    entityType: "task",
+    entityId: task._id,
+    action: "assign",
+    actorId: teamMember._id,
+    actorType: teamMember.type === "ai" ? "ai" : "human",
+    changes: { before: { assignedTo: oldAssignedTo }, after: { assignedTo } },
+    metadata: { title: task.title, assigneeName: newAssignee?.name },
+    description: buildAuditDescription({ action: "assign", entityType: "task", metadata: { title: task.title, assigneeName: newAssignee?.name }, changes: { before: { assignedTo: oldAssignedTo }, after: { assignedTo } } }),
+    severity: "medium",
+    createdAt: now,
+  });
+
+  await scheduleWebhookEvent(ctx, {
+    organizationId: task.organizationId,
+    event: "task.assigned",
+    payload: { taskId: task._id, oldAssignedTo, newAssignedTo: assignedTo },
+  });
+
+  // Notificação in-app + e-mail (só responsável novo, nunca o ator)
+  if (assignees.length > 0) {
+    await notifyNewAssignees(ctx, {
+      task: { _id: task._id, title: task.title, dueDate: task.dueDate, organizationId: task.organizationId },
+      assignees,
+      previousAssignees,
+      actor: teamMember,
+    });
+  }
+}
 
 // Internal: Snooze task
 export const internalSnoozeTask = internalMutation({

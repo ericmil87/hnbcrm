@@ -1,7 +1,7 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { HnbCrmClient } from "../client.js";
-import { errorResult, successResult } from "../utils.js";
+import { errorResult, successResult, toEpochMs } from "../utils.js";
 
 export function registerTaskTools(server: McpServer, client: HnbCrmClient) {
   server.tool(
@@ -25,7 +25,7 @@ export function registerTaskTools(server: McpServer, client: HnbCrmClient) {
       dueDate: z
         .union([z.string(), z.number()])
         .optional()
-        .describe("Due date as ISO string or unix milliseconds"),
+        .describe("Due date: ISO 8601 (e.g. 2026-12-14T15:00:00Z) or unix milliseconds. Invalid dates are rejected"),
       leadId: z.string().optional().describe("Link task to a lead"),
       contactId: z.string().optional().describe("Link task to a contact"),
       assignedTo: z
@@ -35,7 +35,7 @@ export function registerTaskTools(server: McpServer, client: HnbCrmClient) {
       recurrence: z
         .object({
           pattern: z.string().describe("Recurrence pattern (e.g. 'daily', 'weekly', 'monthly')"),
-          endDate: z.string().optional().describe("End date for recurrence (ISO string)"),
+          endDate: z.union([z.string(), z.number()]).optional().describe("End date for recurrence: ISO 8601 or unix milliseconds"),
         })
         .optional()
         .describe("Recurrence settings for repeating tasks"),
@@ -48,7 +48,10 @@ export function registerTaskTools(server: McpServer, client: HnbCrmClient) {
     { destructiveHint: false },
     async (args) => {
       try {
-        const body: Record<string, any> = { ...args };
+        const body: Record<string, any> = { ...args, dueDate: toEpochMs(args.dueDate, "dueDate") };
+        if (args.recurrence?.endDate !== undefined) {
+          body.recurrence = { ...args.recurrence, endDate: toEpochMs(args.recurrence.endDate, "recurrence.endDate") };
+        }
         if (args.checklist) {
           body.checklist = args.checklist.map((title: string, i: number) => ({
             id: `item-${i}`,
@@ -66,12 +69,12 @@ export function registerTaskTools(server: McpServer, client: HnbCrmClient) {
 
   server.tool(
     "crm_list_tasks",
-    "List tasks in the CRM with optional filters by status, priority, assignee, linked lead/contact, type, activity type, and due date range. Supports cursor-based pagination.",
+    "List tasks in the CRM with optional filters by status, priority, assignee, linked lead/contact, type, activity type, and due date range. Paginated: the answer has hasMore and nextCursor; pass nextCursor as cursor to get the next page. For overdue tasks, combine status=pending with dueBefore=now (\"overdue\" is not a status).",
     {
       status: z
-        .string()
+        .enum(["pending", "in_progress", "completed", "cancelled"])
         .optional()
-        .describe("Filter by status (e.g. 'pending', 'completed', 'overdue')"),
+        .describe("Filter by status"),
       priority: z
         .enum(["low", "medium", "high", "urgent"])
         .optional()
@@ -91,13 +94,13 @@ export function registerTaskTools(server: McpServer, client: HnbCrmClient) {
         .optional()
         .describe("Filter by activity type"),
       dueBefore: z
-        .string()
+        .union([z.string(), z.number()])
         .optional()
-        .describe("Filter tasks due before this date (ISO string)"),
+        .describe("Only tasks due before this date: ISO 8601 or unix milliseconds"),
       dueAfter: z
-        .string()
+        .union([z.string(), z.number()])
         .optional()
-        .describe("Filter tasks due after this date (ISO string)"),
+        .describe("Only tasks due after this date: ISO 8601 or unix milliseconds"),
       limit: z
         .number()
         .optional()
@@ -118,8 +121,10 @@ export function registerTaskTools(server: McpServer, client: HnbCrmClient) {
         if (args.contactId) params.contactId = args.contactId;
         if (args.type) params.type = args.type;
         if (args.activityType) params.activityType = args.activityType;
-        if (args.dueBefore) params.dueBefore = args.dueBefore;
-        if (args.dueAfter) params.dueAfter = args.dueAfter;
+        const dueBefore = toEpochMs(args.dueBefore, "dueBefore");
+        const dueAfter = toEpochMs(args.dueAfter, "dueAfter");
+        if (dueBefore !== undefined) params.dueBefore = String(dueBefore);
+        if (dueAfter !== undefined) params.dueAfter = String(dueAfter);
         if (args.limit) params.limit = String(args.limit);
         if (args.cursor) params.cursor = args.cursor;
         const result = await client.get("/api/v1/tasks", params);
@@ -149,7 +154,7 @@ export function registerTaskTools(server: McpServer, client: HnbCrmClient) {
 
   server.tool(
     "crm_update_task",
-    "Update properties of an existing task such as title, description, priority, activity type, due date, assignment, tags, or checklist.",
+    "Update properties of an existing task such as title, description, priority, activity type, due date, assignee, tags, or checklist. Only the fields you send change. assignedTo replaces the task's assignees with that single team member (must be an active member of the organization).",
     {
       taskId: z.string().describe("ID of the task to update"),
       title: z.string().optional().describe("New task title"),
@@ -165,11 +170,11 @@ export function registerTaskTools(server: McpServer, client: HnbCrmClient) {
       dueDate: z
         .union([z.string(), z.number()])
         .optional()
-        .describe("New due date (ISO string or unix ms)"),
+        .describe("New due date: ISO 8601 (e.g. 2026-12-14T15:00:00Z) or unix milliseconds"),
       assignedTo: z
         .string()
         .optional()
-        .describe("New assignee team member ID"),
+        .describe("New assignee team member ID (replaces all current assignees; use crm_list_team for IDs)"),
       tags: z.array(z.string()).optional().describe("Replace tags"),
       checklist: z
         .array(
@@ -180,12 +185,14 @@ export function registerTaskTools(server: McpServer, client: HnbCrmClient) {
           })
         )
         .optional()
-        .describe("Replace checklist items"),
+        .describe("Replace the whole checklist (send every item, including the unchanged ones)"),
     },
     { destructiveHint: false },
     async (args) => {
       try {
-        const result = await client.post("/api/v1/tasks/update", args);
+        const body: Record<string, any> = { ...args };
+        if (args.dueDate !== undefined) body.dueDate = toEpochMs(args.dueDate, "dueDate");
+        const result = await client.post("/api/v1/tasks/update", body);
         return successResult(result);
       } catch (error) {
         return errorResult(error);
@@ -319,7 +326,8 @@ export function registerTaskTools(server: McpServer, client: HnbCrmClient) {
     { readOnlyHint: true, destructiveHint: false },
     async (args) => {
       try {
-        const params: Record<string, string> = { query: args.query };
+        // The API reads `q` (not `query`).
+        const params: Record<string, string> = { q: args.query };
         if (args.limit) params.limit = String(args.limit);
         const result = await client.get("/api/v1/tasks/search", params);
         return successResult(result);

@@ -1,6 +1,7 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { HnbCrmClient } from "../client.js";
+import { pageLimit } from "../utils.js";
 
 export function registerLeadTools(server: McpServer, client: HnbCrmClient) {
   server.tool(
@@ -19,6 +20,7 @@ export function registerLeadTools(server: McpServer, client: HnbCrmClient) {
         .optional()
         .describe("Contact info — existing contacts are matched by email/phone"),
       value: z.number().optional().describe("Monetary value of the deal"),
+      currency: z.string().optional().describe("Currency code of the value (e.g. BRL, USD). Default: the organization's currency"),
       priority: z
         .enum(["low", "medium", "high", "urgent"])
         .optional()
@@ -42,6 +44,7 @@ export function registerLeadTools(server: McpServer, client: HnbCrmClient) {
         .optional()
         .describe("Channel for the initial message (webchat, email, whatsapp, telegram). Not instagram/messenger: those channels cannot be started by the team, the person must write first (their messages arrive through the Meta webhook)"),
     },
+    { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     async (args) => {
       const result = await client.post("/api/v1/inbound/lead", args);
       return {
@@ -52,7 +55,7 @@ export function registerLeadTools(server: McpServer, client: HnbCrmClient) {
 
   server.tool(
     "crm_list_leads",
-    "List leads in the CRM, optionally filtered by board, stage, or assignee. Returns an array of lead objects with their current status, value, and assigned team member.",
+    "List leads in the CRM, optionally filtered by board, stage, or assignee. Returns { leads, hasMore, nextCursor }: each lead with its current status, value, assigned team member and embedded contact (~2 KB each). Paginated: 50 per page by default (max 200); when hasMore is true, call again with cursor=nextCursor for the next page.",
     {
       boardId: z.string().optional().describe("Filter by board ID"),
       stageId: z.string().optional().describe("Filter by pipeline stage ID"),
@@ -60,9 +63,13 @@ export function registerLeadTools(server: McpServer, client: HnbCrmClient) {
         .string()
         .optional()
         .describe("Filter by assigned team member ID"),
+      limit: z.number().int().positive().optional().describe("Page size (default 50, max 200)"),
+      cursor: z.string().optional().describe("nextCursor from the previous page"),
     },
+    { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     async (args) => {
-      const params: Record<string, string> = {};
+      const params: Record<string, string> = { limit: pageLimit(args.limit, 200) };
+      if (args.cursor) params.cursor = args.cursor;
       if (args.boardId) params.boardId = args.boardId;
       if (args.stageId) params.stageId = args.stageId;
       if (args.assignedTo) params.assignedTo = args.assignedTo;
@@ -79,6 +86,7 @@ export function registerLeadTools(server: McpServer, client: HnbCrmClient) {
     {
       leadId: z.string().describe("The lead ID to retrieve"),
     },
+    { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     async (args) => {
       const result = await client.get("/api/v1/leads/get", { id: args.leadId });
       return {
@@ -89,7 +97,7 @@ export function registerLeadTools(server: McpServer, client: HnbCrmClient) {
 
   server.tool(
     "crm_update_lead",
-    "Update properties of an existing lead such as title, value, priority, temperature, tags, or custom fields.",
+    "Update properties of an existing lead such as title, value, priority, temperature, tags, custom fields or BANT qualification. Only the fields you send change; a qualification is logged on the lead timeline and its score is recomputed from the four booleans.",
     {
       leadId: z.string().describe("ID of the lead to update"),
       title: z.string().optional().describe("New lead title"),
@@ -114,11 +122,12 @@ export function registerLeadTools(server: McpServer, client: HnbCrmClient) {
           authority: z.boolean().optional().describe("Is the decision-maker"),
           need: z.boolean().optional().describe("Has a clear pain point"),
           timeline: z.boolean().optional().describe("Has urgency to buy"),
-          score: z.number().optional().describe("Count of true values (0-4)"),
+          score: z.number().optional().describe("Ignored: recomputed as the count of true values (0-4)"),
         })
         .optional()
-        .describe("BANT qualification scoring"),
+        .describe("BANT qualification scoring (replaces the previous one)"),
     },
+    { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     async (args) => {
       const result = await client.post("/api/v1/leads/update", args);
       return {
@@ -133,6 +142,7 @@ export function registerLeadTools(server: McpServer, client: HnbCrmClient) {
     {
       leadId: z.string().describe("ID of the lead to delete"),
     },
+    { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
     async (args) => {
       const result = await client.post("/api/v1/leads/delete", args);
       return {
@@ -156,6 +166,7 @@ export function registerLeadTools(server: McpServer, client: HnbCrmClient) {
         .optional()
         .describe("Final deal value when closing as won/lost (overwrites the lead value)"),
     },
+    { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     async (args) => {
       const result = await client.post("/api/v1/leads/move-stage", args);
       return {
@@ -174,6 +185,7 @@ export function registerLeadTools(server: McpServer, client: HnbCrmClient) {
         .optional()
         .describe("Team member ID to assign to (omit to unassign)"),
     },
+    { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     async (args) => {
       const result = await client.post("/api/v1/leads/assign", args);
       return {

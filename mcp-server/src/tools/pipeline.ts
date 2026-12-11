@@ -9,6 +9,7 @@ export function registerPipelineTools(
     "crm_list_boards",
     "List all pipeline boards and their stages. Each board represents a sales pipeline (e.g. 'Sales Pipeline', 'Support Queue'). Stages within each board define the workflow steps. Use stage IDs from this response when moving leads with crm_move_lead.",
     {},
+    { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     async () => {
       const result = await client.get("/api/v1/boards");
       return {
@@ -21,6 +22,7 @@ export function registerPipelineTools(
     "crm_list_team",
     "List all team members in the organization, including both human members and AI agents. Use team member IDs from this response when assigning leads with crm_assign_lead or targeting handoffs with crm_request_handoff.",
     {},
+    { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     async () => {
       const result = await client.get("/api/v1/team-members");
       return {

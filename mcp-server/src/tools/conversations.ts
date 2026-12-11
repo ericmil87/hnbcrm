@@ -1,6 +1,7 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { HnbCrmApiError, HnbCrmClient } from "../client.js";
+import { pageLimit } from "../utils.js";
 
 export function registerConversationTools(
   server: McpServer,
@@ -8,7 +9,7 @@ export function registerConversationTools(
 ) {
   server.tool(
     "crm_list_conversations",
-    "List conversations, optionally filtered by lead ID or by channel account (channelConfigId). Each conversation includes its channel (whatsapp, instagram, messenger, ...), status, and associated lead. By default only 1:1 conversations are returned — WhatsApp group rooms have no lead or contact and only appear with kind=group or kind=all. To send into a group, use crm_send_group_message, not crm_send_message. A conversation with `botSuspicion` and no `clearedAt` (v0.65) is one where the built-in AI attendant stopped replying because the other side looks like a bot — check the pending bot_suspect handoff before messaging it. `contactRelation` mirrors the contact type (personal/team/supplier/partner/automated = not a customer: the AI attendant never replies there).",
+    "List conversations, optionally filtered by lead ID or by channel account (channelConfigId). Each conversation includes its channel (whatsapp, instagram, messenger, ...), status, and associated lead. By default only 1:1 conversations are returned — WhatsApp group rooms have no lead or contact and only appear with kind=group or kind=all. To send into a group, use crm_send_group_message, not crm_send_message. A conversation with `botSuspicion` and no `clearedAt` (v0.65) is one where the built-in AI attendant stopped replying because the other side looks like a bot — check the pending bot_suspect handoff before messaging it. `contactRelation` mirrors the contact type (personal/team/supplier/partner/automated = not a customer: the AI attendant never replies there). Returns { conversations, hasMore, nextCursor }: 50 per page by default (max 200); when hasMore is true, call again with cursor=nextCursor.",
     {
       leadId: z.string().optional().describe("Filter by lead ID"),
       channelConfigId: z
@@ -19,9 +20,13 @@ export function registerConversationTools(
         .enum(["direct", "group", "all"])
         .optional()
         .describe("direct (default) = 1:1 only; group = WhatsApp group rooms; all = both"),
+      limit: z.number().int().positive().optional().describe("Page size (default 50, max 200)"),
+      cursor: z.string().optional().describe("nextCursor from the previous page"),
     },
+    { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     async (args) => {
-      const params: Record<string, string> = {};
+      const params: Record<string, string> = { limit: pageLimit(args.limit, 200) };
+      if (args.cursor) params.cursor = args.cursor;
       if (args.leadId) params.leadId = args.leadId;
       if (args.kind) params.kind = args.kind;
       if (args.channelConfigId) params.channelConfigId = args.channelConfigId;
@@ -34,14 +39,17 @@ export function registerConversationTools(
 
   server.tool(
     "crm_get_messages",
-    "Retrieve all messages in a conversation thread, ordered chronologically. Includes both customer messages and internal notes. Also works for a WhatsApp group room's conversation (its id is group.conversationId from crm_get_group). On a group, metadata.mediaDeferred marks an attachment the media policy chose not to download (v0.62) and metadata.mediaPurged marks one later removed by storage cleanup — crm_list_groups/crm_get_group do not expose these. When the organization has the optional translation module on (v0.80), each message may carry translatedText (the version in the team's language) and metadata.translation ({ status, role, sourceLang, targetLang, engine, ... }); `content` is ALWAYS the text that travelled the channel, in the customer's language, so read translatedText for the team-language view.",
+    "Retrieve the messages of a conversation thread, MOST RECENT first: a page holds the latest messages not read yet, in chronological order inside the page (default 50, max 200). Returns { messages, hasMore, nextCursor }; to read older messages call again with cursor=nextCursor. An unknown conversation (or one you cannot see) is an error with status 404. Includes both customer messages and internal notes. Also works for a WhatsApp group room's conversation (its id is group.conversationId from crm_get_group). On a group, metadata.mediaDeferred marks an attachment the media policy chose not to download (v0.62) and metadata.mediaPurged marks one later removed by storage cleanup — crm_list_groups/crm_get_group do not expose these. When the organization has the optional translation module on (v0.80), each message may carry translatedText (the version in the team's language) and metadata.translation ({ status, role, sourceLang, targetLang, engine, ... }); `content` is ALWAYS the text that travelled the channel, in the customer's language, so read translatedText for the team-language view.",
     {
       conversationId: z.string().describe("The conversation ID"),
+      limit: z.number().int().positive().optional().describe("Messages per page (default 50, max 200)"),
+      cursor: z.string().optional().describe("nextCursor from the previous page (older messages)"),
     },
+    { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     async (args) => {
-      const result = await client.get("/api/v1/conversations/messages", {
-        conversationId: args.conversationId,
-      });
+      const params: Record<string, string> = { conversationId: args.conversationId, limit: pageLimit(args.limit, 200) };
+      if (args.cursor) params.cursor = args.cursor;
+      const result = await client.get("/api/v1/conversations/messages", params);
       return {
         content: [{ type: "text", text: JSON.stringify(result, null, 2) }],
       };
@@ -72,6 +80,7 @@ export function registerConversationTools(
         .optional()
         .describe("Set to true ONLY after a human confirmed messaging a contact the WhatsApp gateway said is NOT on WhatsApp (audited as high severity). A human must confirm: the server REFUSES this flag when the API key belongs to an AI member"),
     },
+    { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     async (args) => {
       try {
         const result = await client.post("/api/v1/conversations/send", args);
@@ -107,6 +116,7 @@ export function registerConversationTools(
     "crm_list_whatsapp_channels",
     "List the organization's active channel accounts. Only WhatsApp entries (canStart=true) can start a conversation (use their id as channelConfigId in crm_start_conversation); Instagram and Messenger accounts are also listed with canStart=false because the person must write first, and their id is only useful to filter crm_list_conversations. Each item has id, channel, transport, accountLabel, handle, canStart, and for WhatsApp provider (\"bridge\" = unofficial gateway, accepts a free-text first message; \"meta\" = official Cloud API, no free-text first message), displayName, phoneDisplay, connected and, for bridge, sessionState. Prefer a channel with connected=true. Never returns tokens, gateway URLs or instance ids.",
     {},
+    { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     async () => {
       const result = await client.get("/api/v1/conversations/channels");
       return {
@@ -139,6 +149,7 @@ export function registerConversationTools(
         .optional()
         .describe("Set to true ONLY after a human confirmed messaging a number that opted out (audited as high severity)"),
     },
+    { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     async (args) => {
       try {
         const result = await client.post("/api/v1/conversations/start", args);

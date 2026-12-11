@@ -208,7 +208,17 @@ const OPENAPI_BASE = `{
                   "temperature": { "type": "string", "enum": ["cold", "warm", "hot"], "description": "Nova temperatura" },
                   "tags": { "type": "array", "items": { "type": "string" }, "description": "Novas tags" },
                   "customFields": { "type": "object", "additionalProperties": true, "description": "Campos personalizados" },
-                  "sourceId": { "type": "string", "description": "ID da fonte de captação" }
+                  "sourceId": { "type": "string", "description": "ID da fonte de captação" },
+                  "qualification": {
+                    "type": "object",
+                    "description": "Qualificação BANT (score recalculado pela contagem de verdadeiros; registrada na linha do tempo)",
+                    "properties": {
+                      "budget": { "type": "boolean" },
+                      "authority": { "type": "boolean" },
+                      "need": { "type": "boolean" },
+                      "timeline": { "type": "boolean" }
+                    }
+                  }
                 }
               }
             }
@@ -809,20 +819,24 @@ const OPENAPI_BASE = `{
       "get": {
         "tags": ["Conversas"],
         "summary": "Listar mensagens",
-        "description": "Retorna todas as mensagens de uma conversa. Com o módulo de tradução ligado, cada mensagem pode trazer translatedText (versão no idioma da equipe) e metadata.translation (status, role, sourceLang, targetLang, engine); content é sempre o texto que trafegou pelo canal. Requer permissão inbox: view_own na chave de API.",
+        "description": "Retorna as mensagens de uma conversa, paginadas a partir das MAIS RECENTES (ordem cronológica dentro da página); nextCursor traz as anteriores. Conversa inexistente, de outra organização ou fora da carteira = 404. Com o módulo de tradução ligado, cada mensagem pode trazer translatedText (versão no idioma da equipe) e metadata.translation (status, role, sourceLang, targetLang, engine); content é sempre o texto que trafegou pelo canal. Requer permissão inbox: view_own na chave de API.",
         "operationId": "getMessages",
         "parameters": [
-          { "name": "conversationId", "in": "query", "required": true, "schema": { "type": "string" }, "description": "ID da conversa" }
+          { "name": "conversationId", "in": "query", "required": true, "schema": { "type": "string" }, "description": "ID da conversa" },
+          { "name": "limit", "in": "query", "schema": { "type": "integer", "default": 100, "maximum": 500 }, "description": "Mensagens por página" },
+          { "name": "cursor", "in": "query", "schema": { "type": "string" }, "description": "nextCursor da página anterior (mensagens mais antigas)" }
         ],
         "responses": {
           "200": {
-            "description": "Lista de mensagens",
+            "description": "Página de mensagens",
             "content": {
               "application/json": {
                 "schema": {
                   "type": "object",
                   "properties": {
-                    "messages": { "type": "array", "items": { "$ref": "#/components/schemas/Message" } }
+                    "messages": { "type": "array", "items": { "$ref": "#/components/schemas/Message" } },
+                    "nextCursor": { "type": "string", "nullable": true },
+                    "hasMore": { "type": "boolean" }
                   }
                 }
               }
@@ -831,6 +845,7 @@ const OPENAPI_BASE = `{
           "400": { "$ref": "#/components/responses/BadRequest" },
           "401": { "$ref": "#/components/responses/Unauthorized" },
           "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/NotFound" },
           "500": { "$ref": "#/components/responses/InternalError" }
         }
       }
@@ -1520,7 +1535,7 @@ const OPENAPI_BASE = `{
                   "priority": { "type": "string", "enum": ["low", "medium", "high", "urgent"], "default": "medium", "description": "Prioridade" },
                   "activityType": { "type": "string", "enum": ["todo", "call", "email", "follow_up", "meeting", "research"], "description": "Tipo de atividade CRM" },
                   "description": { "type": "string", "description": "Descrição detalhada" },
-                  "dueDate": { "type": "number", "description": "Data de vencimento (timestamp ms)" },
+                  "dueDate": { "oneOf": [{ "type": "number" }, { "type": "string", "format": "date-time" }], "description": "Data de vencimento: timestamp ms ou data ISO 8601 (inválida = 400)" },
                   "leadId": { "type": "string", "description": "ID do lead associado" },
                   "contactId": { "type": "string", "description": "ID do contato associado" },
                   "assignedTo": { "type": "string", "description": "ID do membro responsável" },
@@ -1579,8 +1594,10 @@ const OPENAPI_BASE = `{
                   "description": { "type": "string", "description": "Nova descrição" },
                   "priority": { "type": "string", "enum": ["low", "medium", "high", "urgent"], "description": "Nova prioridade" },
                   "activityType": { "type": "string", "enum": ["todo", "call", "email", "follow_up", "meeting", "research"], "description": "Novo tipo de atividade" },
-                  "dueDate": { "type": "number", "description": "Nova data de vencimento (timestamp ms)" },
-                  "tags": { "type": "array", "items": { "type": "string" }, "description": "Novas tags" }
+                  "dueDate": { "oneOf": [{ "type": "number" }, { "type": "string", "format": "date-time" }], "description": "Nova data de vencimento: timestamp ms ou data ISO 8601 (inválida = 400)" },
+                  "tags": { "type": "array", "items": { "type": "string" }, "description": "Novas tags" },
+                  "checklist": { "type": "array", "items": { "type": "object", "properties": { "id": { "type": "string" }, "title": { "type": "string" }, "completed": { "type": "boolean" } } }, "description": "Substitui a lista inteira" },
+                  "assignedTo": { "type": "string", "nullable": true, "description": "Responsável único (mesma regra de /tasks/assign); null = sem responsável; ausente = não muda" }
                 }
               }
             }
