@@ -299,3 +299,97 @@ describe("B3: estado do guard e texto seguro depois de uma mudança REAL", () =>
     expect(schedSafeReply({ kind: "reschedule_claim", customerText: "quero cancelar meu horário", pendingRequest: false, hasUpcoming: true }).situation).toBe("cancelar");
   });
 });
+
+describe("rodada de acertos: estado do guard (pedido de troca, eco do cliente) e textos seguros específicos", () => {
+  const NOW = new Date("2026-11-21T12:00:00Z").getTime();
+  const TUE = new Date("2026-11-24T13:00:00Z").getTime(); // terça 10:00 em SP
+  const THU = new Date("2026-11-26T18:00:00Z").getTime(); // quinta 15:00
+  const base = { now: NOW, tz: "America/Sao_Paulo", offers: [], serviceNames: [], guardNames: [], knowledgeTimes: [], handoff: false };
+  const T = { localDate: "2026-11-24", timeMin: 600 };
+  const Q = { localDate: "2026-11-26", timeMin: 900 };
+  const proposalRow = { ref: "a2", label: "y", startTime: THU, serviceName: "Consulta", status: "pending_approval" as const, proposedFrom: TUE };
+  const original = { ref: "a1", label: "x", startTime: TUE, serviceName: "Consulta", status: "scheduled" as const };
+  const noTurn = { booked: [], offered: [], named: [] };
+  test("item 1: pedido de troca vira `changes.proposed` SÓ com as tools ligadas (desta rodada e o lido do contexto)", () => {
+    const turn = { booked: [{ startTime: THU, status: "pending" as const }], offered: [], named: [], changes: [{ kind: "proposed" as const, from: TUE, to: THU }] };
+    expect(buildClaimState({ ...base, upcoming: [original], turn }).changes).toBeUndefined();
+    expect(buildClaimState({ ...base, upcoming: [original], turn, changeTools: true }).changes).toEqual({ proposed: [{ from: T, to: Q }] });
+    expect(buildClaimState({ ...base, upcoming: [original, proposalRow], turn: noTurn }).changes).toBeUndefined();
+    const on = buildClaimState({ ...base, upcoming: [original, proposalRow], turn: noTurn, changeTools: true });
+    expect(on.changes).toEqual({ proposed: [{ from: T, to: Q }] });
+    // o pedido não mexe nos existentes: o original continua marcado e o proposto, pendente
+    expect(on.existing.map((e) => e.status).sort()).toEqual(["pending", "scheduled"]);
+    // o original cancelado NESTA rodada: o pedido de troca morreu junto, não é lastro
+    expect(buildClaimState({ ...base, upcoming: [original, proposalRow], turn: { ...noTurn, changes: [{ kind: "cancelled" as const, from: TUE }] }, changeTools: true }).changes?.proposed).toBeUndefined();
+  });
+  test("item 2: as horas da fala do cliente viram `customerEcho`; sem fala ou sem hora, nada", () => {
+    const st = buildClaimState({ ...base, upcoming: [], turn: noTurn, customerText: "É pra minha consulta de quarta 9h que já tá marcada" });
+    expect(st.customerEcho).toEqual([{ timeMin: 540, day: expect.anything() }]);
+    expect(buildClaimState({ ...base, upcoming: [], turn: noTurn }).customerEcho).toBeUndefined();
+    expect(buildClaimState({ ...base, upcoming: [], turn: noTurn, customerText: "oi, tudo bem?" }).customerEcho).toBeUndefined();
+  });
+  const none = { scheduled: [], pending: [], declined: [], expired: [], cancelled: [] };
+  const TL = "terça-feira, 24/11, às 10:00";
+  const QL = "quinta-feira, 26/11, às 15:00";
+  test("item 1: texto de situação com pedido de troca diz a verdade (a troca aguarda; o atual continua valendo), montado pelo servidor", () => {
+    const f = { ...none, scheduled: [TL], pending: [QL], pendingChanges: [{ to: QL, from: TL }] };
+    expect(statusReplyText(f)).toBe(`Seu pedido de troca para ${QL} está registrado; seu horário atual de ${TL} continua valendo até a equipe confirmar.`);
+    // sem `pendingChanges` (tools desligadas): o texto de antes, idêntico
+    expect(statusReplyText({ ...none, scheduled: [TL], pending: [QL] })).toBe(`Seu horário está marcado para ${TL}. Seu pedido para ${QL} está registrado e aguarda a confirmação da equipe.`);
+    // outro horário marcado além do original continua sendo dito
+    expect(statusReplyText({ ...f, scheduled: [TL, "sábado, 28/11, às 09:00"] })).toBe(
+      `Seu horário está marcado para sábado, 28/11, às 09:00. Seu pedido de troca para ${QL} está registrado; seu horário atual de ${TL} continua valendo até a equipe confirmar.`,
+    );
+    const r = schedSafeReply({ kind: "stale_pending", customerText: "e aí, deu certo a troca?", pendingRequest: true, hasUpcoming: true, facts: f });
+    expect(r.situation).toBe("situacao");
+    expect(r.text).toContain("continua valendo até a equipe confirmar");
+    expect(r.text).not.toMatch(/remarcad|troquei|remarquei/i);
+  });
+  test("item 2: hora repetida barrada sem nada no sistema e o cliente falando do PRÓPRIO horário = texto da premissa falsa, não o genérico", () => {
+    const own = "Oii, qual o endereço mesmo? É pra minha consulta de quarta 9h que já tá marcada";
+    const r = schedSafeReply({ kind: "time_not_offered", customerText: own, pendingRequest: false, hasUpcoming: false, noBookingOnFile: true });
+    expect(r.situation).toBe("sem_horario");
+    expect(r.text).toBe(NO_BOOKING_SAFE_TEXT);
+    // sem `noBookingOnFile` (o servidor não sabe) ou o cliente sem falar do próprio horário: como antes
+    expect(schedSafeReply({ kind: "time_not_offered", customerText: own, pendingRequest: false, hasUpcoming: false }).situation).not.toBe("sem_horario");
+    expect(schedSafeReply({ kind: "time_not_offered", customerText: "tem horário quarta às 9h?", pendingRequest: false, hasUpcoming: false, noBookingOnFile: true }).situation).not.toBe("sem_horario");
+  });
+  test("item 2: CORREÇÃO (cliente cita o próprio horário com a hora errada) = o horário REAL do sistema, sem repasse", () => {
+    const SL = "segunda-feira, 23/11, às 14:00";
+    const ask = "meu horário de segunda às 10h tá de pé?";
+    const r = schedSafeReply({ kind: "time_not_offered", customerText: ask, pendingRequest: false, hasUpcoming: true, facts: { ...none, scheduled: [SL] } });
+    expect(r).toMatchObject({ situation: "situacao", handoff: false, text: `Seu horário está marcado para ${SL}.` });
+    // sem fatos, ou o cliente sem falar de horário dele: o texto de antes
+    expect(schedSafeReply({ kind: "time_not_offered", customerText: ask, pendingRequest: false, hasUpcoming: true }).situation).not.toBe("situacao");
+    expect(schedSafeReply({ kind: "time_not_offered", customerText: "tem vaga segunda às 10h?", pendingRequest: false, hasUpcoming: true, facts: { ...none, scheduled: [SL] } }).situation).not.toBe("situacao");
+  });
+});
+
+describe("simulação de 11/12: 'anotei' sem reserva com ofertas do servidor = reapresenta as opções, sem repasse", () => {
+  const offers = ["segunda-feira, 15/06, às 09:00", "segunda-feira, 15/06, às 10:00"];
+  test("grupo, claim_without_booking, com ofertas: opções + pedido de escolha, handoff false", () => {
+    for (const customerText of ["Quero marcar um corte pra mim segunda e vou levar minha filha, ela corta junto", "Anotei para você e sua filha? Somos duas, segunda de manhã"]) {
+      const r = schedSafeReply({ kind: "claim_without_booking", customerText, pendingRequest: false, hasUpcoming: false, offerLabels: offers, offerPeople: 2 });
+      expect(r).toMatchObject({ situation: "opcoes", handoff: false });
+      expect(r.text).toBe("Ainda não registrei nenhum horário. Os horários que encontrei para 2 pessoas são: segunda-feira, 15/06, às 09:00 ou segunda-feira, 15/06, às 10:00. Qual deles fica melhor?");
+    }
+  });
+  test("revisão do #267: sem o tamanho conferido (ofertas de uma pessoa) as opções NÃO saem: texto de grupo com repasse", () => {
+    const grupo = "Quero marcar um corte pra mim segunda e vou levar minha filha, ela corta junto";
+    for (const offerPeople of [undefined, 1]) {
+      const r = schedSafeReply({ kind: "claim_without_booking", customerText: grupo, pendingRequest: false, hasUpcoming: false, offerLabels: offers, ...(offerPeople ? { offerPeople } : {}) });
+      expect(r.situation).toBe("grupo");
+      expect(r.handoff).not.toBe(false);
+      expect(r.text).not.toContain("livres");
+    }
+  });
+  test("sem ofertas, outro motivo ou intenção de remarcar/cancelar: o texto de antes", () => {
+    const grupo = "Quero marcar um corte pra mim segunda e vou levar minha filha, ela corta junto";
+    expect(schedSafeReply({ kind: "claim_without_booking", customerText: grupo, pendingRequest: false, hasUpcoming: false }).situation).toBe("grupo");
+    expect(schedSafeReply({ kind: "claim_without_booking", customerText: grupo, pendingRequest: false, hasUpcoming: false, offerLabels: [] }).situation).toBe("grupo");
+    expect(schedSafeReply({ kind: "time_not_offered", customerText: grupo, pendingRequest: false, hasUpcoming: false, offerLabels: offers }).situation).toBe("grupo");
+    expect(schedSafeReply({ kind: "claim_without_booking", customerText: "quero remarcar meu horário", pendingRequest: false, hasUpcoming: true, offerLabels: offers }).situation).toBe("remarcar");
+    // uma pessoa: o texto genérico de antes (as ofertas do turno barrado continuam não mostradas)
+    expect(schedSafeReply({ kind: "claim_without_booking", customerText: "Quero marcar segunda de manhã", pendingRequest: false, hasUpcoming: false, offerLabels: offers }).situation).not.toBe("opcoes");
+  });
+});

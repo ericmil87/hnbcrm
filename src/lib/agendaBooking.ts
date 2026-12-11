@@ -36,7 +36,19 @@ export function rescheduleDefaults(input: {
   return { date: day >= today ? day : today, pinned };
 }
 
+/**
+ * Quem aparece na folha de REMARCAR aberta a partir da fila/grade (o detalhe monta o mesmo com `clientLabel`): o nome do
+ * contato ou, no convidado, o `guestName`. SÓ o que o servidor mandou: quem não vê o cliente (`view_own`/carteira)
+ * recebe o nome redigido e a folha cai em "Cliente desta conversa", nunca num nome inventado.
+ */
+export function rescheduleWho(a: { contactName?: string | null; guestName?: string | null }): { name?: string } {
+  const name = (a.contactName ?? a.guestName)?.trim();
+  return name ? { name } : {};
+}
+
 export interface RebookSource {
+  /** O agendamento de origem (vai como `fromAppointmentId`). */
+  _id?: string;
   serviceId?: string;
   variantKey?: string;
   contactId?: string;
@@ -53,6 +65,7 @@ export interface RebookSource {
 export function rebookTarget(a: RebookSource): {
   who: { contactId?: string; leadId?: string; conversationId?: string; name?: string };
   service: { serviceId: string; variantKey?: string };
+  fromAppointmentId?: string;
 } | null {
   if (!a.serviceId || !(a.contactId || a.leadId || a.conversationId)) return null;
   const name = (a.contactName ?? a.guestName)?.trim();
@@ -64,5 +77,6 @@ export function rebookTarget(a: RebookSource): {
       ...(name ? { name } : {}),
     },
     service: { serviceId: a.serviceId, ...(a.variantKey ? { variantKey: a.variantKey } : {}) },
+    ...(a._id ? { fromAppointmentId: a._id } : {}),
   };
 }

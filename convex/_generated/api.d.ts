@@ -326,6 +326,7 @@ import type * as lib_safeFetchNode from "../lib/safeFetchNode.js";
 import type * as lib_schedAgendaReads from "../lib/schedAgendaReads.js";
 import type * as lib_schedAiChangeOps from "../lib/schedAiChangeOps.js";
 import type * as lib_schedAiOps from "../lib/schedAiOps.js";
+import type * as lib_schedAiPresenceOps from "../lib/schedAiPresenceOps.js";
 import type * as lib_schedAiState from "../lib/schedAiState.js";
 import type * as lib_schedApprovalNotify from "../lib/schedApprovalNotify.js";
 import type * as lib_schedAttendantTools from "../lib/schedAttendantTools.js";
@@ -855,6 +856,7 @@ declare const fullApi: ApiFromModules<{
   "lib/schedAgendaReads": typeof lib_schedAgendaReads;
   "lib/schedAiChangeOps": typeof lib_schedAiChangeOps;
   "lib/schedAiOps": typeof lib_schedAiOps;
+  "lib/schedAiPresenceOps": typeof lib_schedAiPresenceOps;
   "lib/schedAiState": typeof lib_schedAiState;
   "lib/schedApprovalNotify": typeof lib_schedApprovalNotify;
   "lib/schedAttendantTools": typeof lib_schedAttendantTools;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bookingContextParts, bookingSheetExtraProps, rebookTarget, rescheduleDefaults } from "./agendaBooking";
+import { rescheduleWho, bookingContextParts, bookingSheetExtraProps, rebookTarget, rescheduleDefaults } from "./agendaBooking";
 
 describe("agendaBooking", () => {
   it("a hora ainda não vai para a folha (ponto único, hoje vazio)", () => {
@@ -45,5 +45,25 @@ describe("rescheduleDefaults", () => {
   it("mesmo dia de hoje conta como futuro; um por tipo; recurso desconhecido é ignorado", () => {
     const out = rescheduleDefaults({ startTime: at(10, 15), now: at(10, 9), tz: TZ, resourceIds: ["p1", "p2", "x"], resources });
     expect(out).toEqual({ date: "2026-12-10", pinned: { person: "p1" } });
+  });
+});
+
+describe("rebookTarget: origem", () => {
+  it("leva o id do agendamento como `fromAppointmentId` (com e sem conversa); sem id, nada", () => {
+    expect(rebookTarget({ _id: "a1", serviceId: "s1", contactId: "c1" })).toMatchObject({ fromAppointmentId: "a1", who: { contactId: "c1" } });
+    expect(rebookTarget({ _id: "a1", serviceId: "s1", conversationId: "v1" })?.fromAppointmentId).toBe("a1");
+    expect(rebookTarget({ serviceId: "s1", contactId: "c1" })).not.toHaveProperty("fromAppointmentId");
+  });
+});
+
+describe("rescheduleWho (folha de remarcar aberta pela fila)", () => {
+  it("nome do contato; convidado usa o guestName; contato tem prioridade", () => {
+    expect(rescheduleWho({ contactName: " Ana " })).toEqual({ name: "Ana" });
+    expect(rescheduleWho({ guestName: "Carla Convidada" })).toEqual({ name: "Carla Convidada" });
+    expect(rescheduleWho({ contactName: "Ana", guestName: "Carla" })).toEqual({ name: "Ana" });
+  });
+  it("redigido (o servidor não mandou nome): nenhum nome, a folha cai no texto genérico", () => {
+    expect(rescheduleWho({})).toEqual({});
+    expect(rescheduleWho({ contactName: "  ", guestName: null })).toEqual({});
   });
 });

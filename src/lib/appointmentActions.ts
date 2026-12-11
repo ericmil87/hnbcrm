@@ -136,6 +136,42 @@ export function availableActions(ctx: ActionContext): DetailActions {
   return out;
 }
 
+/** Barra de ações do detalhe: até dois botões na mesma linha e o resto no menu "⋯". */
+export interface DetailBar {
+  /** Botão em destaque (a ação do momento). `null` = nenhuma ação de status. */
+  primary: DetailAction | null;
+  /** Segundo botão visível: "Remarcar" (ou "Marcar de novo" quando a proposta venceu). */
+  secondary: DetailAction | null;
+  /** O resto, no menu: ações de perigo (Cancelar, Recusar) primeiro, depois as demais na ordem de `availableActions`. */
+  menu: DetailAction[];
+}
+
+/**
+ * Arranjo da barra para o celular (uma linha em 360 px): ação do momento + Remarcar + "⋯". Cancelar NÃO fica visível
+ * (três botões de texto não cabem em 328 px) e é o primeiro item do menu. Nada some: toda ação de `availableActions`
+ * aparece exatamente uma vez (botão ou menu). `declineFirst` = proposta que não vale mais: o destaque é "Recusar".
+ */
+export function detailBarLayout(actions: DetailActions, declineFirst = false): DetailBar {
+  const { status, other } = actions;
+  const primary: DetailAction | null =
+    declineFirst && status.includes("decline")
+      ? "decline"
+      : status.includes("checkIn")
+        ? "checkIn" // no dia do horário, a recepção quer "Chegou"; "Confirmar" vai para o menu
+        : (status.find((a) => a !== "decline" && a !== "noShow") ?? status[0] ?? null);
+  const secondary: DetailAction | null = other.includes("reschedule")
+    ? "reschedule"
+    : status.includes("rebook") && primary !== "rebook"
+      ? "rebook"
+      : null;
+  const rest = [...status, ...other].filter((a) => a !== primary && a !== secondary);
+  const danger: DetailAction[] = rest.filter((a) => a === "cancel" || a === "decline");
+  return { primary, secondary, menu: [...danger, ...rest.filter((a) => !danger.includes(a))] };
+}
+
+/** Rótulo curto do botão da barra (cabe em uma linha de 360 px); o nome acessível segue o rótulo completo. */
+export const BAR_LABEL: Partial<Record<DetailAction, string>> = { approve: "Aprovar", decline: "Recusar" };
+
 /**
  * "Remarcado para <dia hora> ›" no agendamento antigo e "Remarcado de <dia hora> ›" no novo, a partir do par
  * `rescheduledToId`/`rescheduledFromId` que `getAppointment` já devolve (o horário do outro lado vem de uma segunda

@@ -28,6 +28,7 @@ paths:
 - The Resend component is NOT registered in tests, so `sendTransactionalEmail` always returns `false`. `toBe(false)` proves nothing for an opt-out. Prove it with `vi.spyOn(console, "error")` and a valid address: the "falha ao enfileirar" log appears only when the send was attempted (`convex/alertEmails.test.ts`). Always `mockRestore()` in `finally`.
 
 ## Gotchas
+- The backend project has `testTimeout: 30_000` (`vitest.config.mts`): the first `convexTest` of a file loads every module and exceeds 5 s under load, and a timed-out test keeps running and breaks the next one ("previous transaction was still open"). Never use `retry`/`skip` for that; a truly heavy test sets its own larger timeout.
 - `convex-test` does not validate `returns`; the real runtime rejects extra fields in a `v.object`. For any return validator that enumerates keys (modules, permissions), add a pure test comparing validator keys to the source of truth (example `convex/modulesValidatorsParity.test.ts`).
 
 ## Do not change

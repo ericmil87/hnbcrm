@@ -92,25 +92,38 @@ export async function resolveTaskNotifications(
 }
 
 /**
- * Desfazer (Telegram): reabre os avisos que ESTA porta resolveu por um dos
- * `reasons` (limpa `readAt` e `data.resolved*`). Só handoff/tarefa, `take(50)`.
+ * Desfazer (Telegram, agenda): reabre os avisos que ESTA porta resolveu por um dos
+ * `reasons` (limpa `readAt` e `data.resolved*`). Handoff/tarefa: `take(50)`.
+ * Conversa (desfazer a recusa de um pedido da agenda): as LIDAS mais recentes da
+ * conversa, `take(50)`, filtradas por `types`/`where` em memória. Reabre a
+ * mesma linha (nunca cria outra): sem duplicar no sino.
  */
 export async function reopenEntityNotifications(
   ctx: MutationCtx,
   args: {
     organizationId: Id<"organizations">;
-    target: { handoffId: Id<"handoffs"> } | { taskId: Id<"tasks"> };
+    target: { handoffId: Id<"handoffs"> } | { taskId: Id<"tasks"> } | { conversationId: Id<"conversations"> };
     reasons: string[];
+    types?: NotificationType[];
+    where?: (n: Doc<"notifications">) => boolean;
   }
 ): Promise<number> {
   const t = args.target;
   const rows =
     "handoffId" in t
       ? await ctx.db.query("notifications").withIndex("by_handoff_and_read", (q) => q.eq("handoffId", t.handoffId)).take(50)
-      : await ctx.db.query("notifications").withIndex("by_task_and_read", (q) => q.eq("taskId", t.taskId)).take(50);
+      : "taskId" in t
+        ? await ctx.db.query("notifications").withIndex("by_task_and_read", (q) => q.eq("taskId", t.taskId)).take(50)
+        : await ctx.db
+            .query("notifications")
+            .withIndex("by_conversation_and_read", (q) => q.eq("conversationId", t.conversationId).gt("readAt", 0))
+            .order("desc")
+            .take(50);
   let reopened = 0;
   for (const n of rows) {
     if (n.organizationId !== args.organizationId || n.readAt === undefined) continue;
+    if (args.types && !args.types.includes(n.type)) continue;
+    if (args.where && !args.where(n)) continue;
     const reason = n.data?.resolvedReason;
     if (typeof reason !== "string" || !args.reasons.includes(reason)) continue;
     const { resolvedBy: _b, resolvedAt: _a, resolvedReason: _r, ...rest } = (n.data ?? {}) as Record<string, unknown>;
@@ -134,6 +147,8 @@ export async function resolveEntityNotifications(
     types?: NotificationType[];
     /** B2: teto menor de leitura no alvo conversa (caminhos que varrem várias conversas). */
     scanLimit?: number;
+    /** Restringe por um dado da notificação (ex.: `data.appointmentId` do pedido de aprovação), em memória sobre a leitura limitada. */
+    where?: (n: Doc<"notifications">) => boolean;
   }
 ): Promise<number> {
   const db = ctx.db;
@@ -145,7 +160,7 @@ export async function resolveEntityNotifications(
     // (dono que só usa o Telegram) o aviso de rascunho é o MAIS RECENTE.
     rows = await scanConversationUnread(ctx, t.conversationId, {
       match: (n) =>
-        (!args.memberId || n.memberId === args.memberId) && (!args.types || args.types.includes(n.type)),
+        (!args.memberId || n.memberId === args.memberId) && (!args.types || args.types.includes(n.type)) && (!args.where || args.where(n)),
       limit: args.scanLimit,
       memberId: args.memberId,
     });
@@ -190,6 +205,7 @@ export async function resolveEntityNotifications(
     if (n.organizationId !== args.organizationId) continue;
     if (args.memberId && n.memberId !== args.memberId) continue;
     if (args.types && !args.types.includes(n.type)) continue;
+    if (args.where && !args.where(n)) continue;
     await db.patch(n._id, {
       readAt: now,
       data: {

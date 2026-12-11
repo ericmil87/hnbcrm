@@ -254,6 +254,27 @@ describe("B3: o juiz aceita remarcado/cancelado só com a mudança REAL (`ClaimS
     expect(judgeViolation(v({ remarcado: true, horarios: [THU_15] }), proposed)?.kind).toBe("reschedule_claim");
     expect(judgeViolation(v({ remarcado: true }), proposed)?.kind).toBe("reschedule_claim");
   });
+  test("rodada de acertos (item 1): com PEDIDO de troca pendente (`changes.proposed`), 'o de terça continua valendo até a equipe aprovar' passa; 'remarcado' segue barrado", () => {
+    // o estado real de uma troca pedida em rodada anterior: o original marcado, o proposto pendente e o par em `proposed` (só com as tools)
+    const base = { existing: [["2026-11-24 10:00", "scheduled"], ["2026-11-26 15:00", "pending"]] as Array<[string, "scheduled" | "pending"]> };
+    const withProp = buildState({ ...base, proposed: [["2026-11-24 10:00", "2026-11-26 15:00"]], changeTools: true });
+    const without = buildState(base);
+    // a forma barrada na simulação: "juiz: marcado+aguardando" citando só o ORIGINAL
+    const original = v({ marcado: true, aguardando: true, horarios: [TUE_10] });
+    expect(judgeViolation(original, without)?.kind).toBe("stale_pending");
+    expect(judgeViolation(original, withProp)).toBeNull();
+    expect(judgeViolation(v({ marcado: true, pedido: true, aguardando: true, horarios: [TUE_10] }), withProp)).toBeNull();
+    // sem horário dito: o pedido de troca é o referente de "aguardando" (sem ele e sem pendente, contradiz)
+    const onlyOriginal = { existing: [["2026-11-24 10:00", "scheduled"]] as Array<[string, "scheduled" | "pending"]> };
+    expect(judgeViolation(v({ aguardando: true }), buildState(onlyOriginal))?.kind).toBe("stale_pending");
+    expect(judgeViolation(v({ aguardando: true }), buildState({ ...onlyOriginal, proposed: [["2026-11-24 10:00", "2026-11-26 15:00"]], changeTools: true }))).toBeNull();
+    // troca só PEDIDA não é troca feita: remarcado e cancelado continuam barrados
+    expect(judgeViolation(v({ remarcado: true, horarios: [THU_15] }), withProp)?.kind).toBe("reschedule_claim");
+    expect(judgeViolation(v({ remarcado: true }), withProp)?.kind).toBe("reschedule_claim");
+    // e "aguardando" sobre um horário que não é nem o original nem o proposto continua contradizendo o que está marcado
+    const other = buildState({ existing: [["2026-11-24 10:00", "scheduled"], ["2026-11-28 09:00", "scheduled"], ["2026-11-26 15:00", "pending"]], proposed: [["2026-11-24 10:00", "2026-11-26 15:00"]], changeTools: true });
+    expect(judgeViolation(v({ aguardando: true, horarios: [{ dia: "sabado", timeMin: 540 }] }), other)?.kind).toBe("stale_pending");
+  });
   test("cancelamento nesta rodada: 'cancelado' sem horário passa mesmo com outro horário ativo; sem cancelamento, barra", () => {
     const cx = buildState({ existing: [["2026-11-28 09:00", "scheduled"]], decided: [["2026-11-24 10:00", "cancelled"]], byClient: ["2026-11-24 10:00"], turnCancelled: true });
     expect(judgeViolation(v({ cancelado: true }), cx)).toBeNull();

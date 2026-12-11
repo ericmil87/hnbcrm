@@ -9,7 +9,7 @@ import { SectionCard } from "@/components/ui/SectionCard";
 import { Switch } from "@/components/ui/Switch";
 import { mutationErrorMessage } from "@/lib/errors";
 
-type EventKey = "rescheduled" | "cancelled" | "approved" | "declined";
+type EventKey = "rescheduled" | "cancelled" | "approved" | "declined" | "expired";
 type Events = Record<EventKey, boolean>;
 
 const EVENTS: Array<{ key: EventKey; label: string; hint: string }> = [
@@ -17,27 +17,32 @@ const EVENTS: Array<{ key: EventKey; label: string; hint: string }> = [
   { key: "cancelled", label: "Quando a equipe cancela", hint: "O motivo que você escreve nunca vai ao cliente." },
   { key: "approved", label: "Quando a equipe aprova um pedido", hint: "Pedido que aguardava aprovação." },
   { key: "declined", label: "Quando a equipe recusa um pedido", hint: "Recusar um pedido que aguardava aprovação." },
+  { key: "expired", label: "Pedido que venceu sem resposta", hint: "Só quando o pedido vence pelo prazo de resposta." },
 ];
+/** Só vale com o prazo do pedido ligado (`approval.holdHours`): sem prazo, nenhum pedido vence por tempo. */
+const EXPIRED_NEEDS_DEADLINE = "Vale quando o prazo do pedido está ligado.";
 
 interface CustomerNoticeCardProps {
   organizationId: Id<"organizations">;
   now: number;
   canManage: boolean;
   /** `settings.customerNotices` do `getConfig` (ausente = sem acesso à automação). */
-  value: { enabled: boolean; ack?: { by: string; at: number } } & Events;
+  value: { enabled: boolean; ack?: { by: string; at: number } } & Omit<Events, "expired"> & { expired?: boolean };
+  /** `settings.approval.holdHours` (ausente ou 0 = sem prazo para o pedido). */
+  holdHours?: number;
 }
 
 /**
  * Item 8: "Avisar o cliente quando a equipe mudar o horário". Desligado em toda org até uma pessoa com `agenda: manage`
  * ligar AQUI (o primeiro "ligar" grava o aceite, auditado). Salva sozinho (fora da barra de salvar do painel).
  */
-export function CustomerNoticeCard({ organizationId, now, canManage, value }: CustomerNoticeCardProps) {
+export function CustomerNoticeCard({ organizationId, now, canManage, value, holdHours }: CustomerNoticeCardProps) {
   const updateSettings = useMutation(api.schedulingConfig.updateSettings);
   const preview = useQuery(api.schedulingCustomerNotices.previewNoticeTexts, canManage ? { organizationId, now } : "skip");
   const [localEvents, setLocalEvents] = useState<Events | null>(null);
   const [asking, setAsking] = useState(false);
   const [saving, setSaving] = useState(false);
-  const events: Events = localEvents ?? { rescheduled: value.rescheduled, cancelled: value.cancelled, approved: value.approved, declined: value.declined };
+  const events: Events = localEvents ?? { rescheduled: value.rescheduled, cancelled: value.cancelled, approved: value.approved, declined: value.declined, expired: value.expired ?? false };
   const disabled = saving || !canManage;
 
   const save = async (patch: Partial<Events> & { enabled?: boolean }, ok: string) => {
@@ -84,18 +89,21 @@ export function CustomerNoticeCard({ organizationId, now, canManage, value }: Cu
         <fieldset className="space-y-1" disabled={disabled}>
           <legend className="mb-1 text-sm font-medium text-text-primary">Em quais casos</legend>
           {!value.enabled && <p className="mb-1 text-caption text-text-muted">Valem depois de ligar o aviso.</p>}
-          {EVENTS.map((ev) => (
+          {EVENTS.map((ev) => {
+            const needsDeadline = ev.key === "expired" && !(holdHours && holdHours > 0);
+            return (
             <Checkbox
               key={ev.key}
               id={`customer-notice-${ev.key}`}
               label={ev.label}
-              description={ev.hint}
+              description={needsDeadline ? EXPIRED_NEEDS_DEADLINE : ev.hint}
               checked={events[ev.key]}
-              disabled={disabled}
+              disabled={disabled || needsDeadline}
               onChange={(e) => toggleEvent(ev.key, e.target.checked)}
               containerClassName="flex min-h-11 w-full items-center py-1"
             />
-          ))}
+            );
+          })}
         </fieldset>
 
         <div className="space-y-2 rounded-card border border-border bg-surface-sunken p-3">

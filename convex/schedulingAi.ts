@@ -12,6 +12,7 @@ import {
   toolTextValidator,
 } from "./lib/schedAiOps";
 import { confirmCancelCore, findRescheduleTimesCore, requestCancelCore, rescheduleToOfferedTimeCore } from "./lib/schedAiChangeOps";
+import { askPresenceConfirmationCore } from "./lib/schedAiPresenceOps";
 import { endPendingCancelWindow, markGroupAsked } from "./lib/schedAiState";
 import { parseFindArgs } from "./lib/schedAttendantTools";
 
@@ -98,6 +99,13 @@ export const internalConfirmCancel = internalMutation({
   args: changeToolArgs,
   returns: schedToolOutcomeValidator,
   handler: async (ctx, args) => confirmCancelCore(ctx, args),
+});
+
+/** Simulação de 11/12: pergunta de presença do servidor para resposta vaga ao lembrete (`lib/schedAiPresenceOps.ts`). Não grava nada. */
+export const internalAskPresenceConfirmation = internalMutation({
+  args: changeToolArgs,
+  returns: schedToolOutcomeValidator,
+  handler: async (ctx, args) => askPresenceConfirmationCore(ctx, args),
 });
 
 /**

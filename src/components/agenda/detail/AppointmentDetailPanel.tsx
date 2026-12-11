@@ -235,6 +235,8 @@ function DetailBody({
         undoUnavailable={undoUnavailable}
         contactPhone={data.contactPhone}
         partyNeedsResolve={data.partyNeedsResolve}
+        party={data.party}
+        onOpenSibling={onOpenAppointment as ((id: string) => void) | undefined}
         rescheduleLinks={[
           rescheduleLinkOf("from", fromId, linkedFrom?.appointment, tz, onOpenAppointment as ((id: string) => void) | undefined),
           rescheduleLinkOf("to", toId, linkedTo?.appointment, tz, onOpenAppointment as ((id: string) => void) | undefined),
@@ -253,7 +255,7 @@ function DetailBody({
           onOpenConversation={onOpenConversation && canOpenInbox ? onOpenConversation : undefined}
           onOpenAppointment={onOpenAppointment}
           who={{ contactId: appt.contactId, leadId: appt.leadId, conversationId: appt.conversationId, name: clientLabel(who) }}
-          reschedule={{ appointmentId, serviceId: appt.serviceId, variantKey: appt.variantKey, startTime: appt.startTime, resourceIds: appt.resources.map((r) => r.resourceId), inParty: Boolean(appt.partyKey) }}
+          reschedule={{ appointmentId, serviceId: appt.serviceId, variantKey: appt.variantKey, startTime: appt.startTime, resourceIds: appt.resources.map((r) => r.resourceId), inParty: Boolean(appt.partyKey), party: data.party }}
           onDone={(info) => {
             // O agendamento antigo fica "Remarcado": abre o NOVO (a pessoa quer ver o horário que acabou de marcar).
             if (info.newAppointmentId && onOpenAppointment) onOpenAppointment(info.newAppointmentId as Id<"schedAppointments">);
@@ -266,15 +268,16 @@ function DetailBody({
           open
           onClose={() => setRebooking(false)}
           onDone={() => setRebooking(false)}
+          fromAppointmentId={appointmentId}
           who={{ contactId: appt.contactId, leadId: appt.leadId, conversationId: appt.conversationId, name: clientLabel(who) }}
           initialService={{ serviceId: appt.serviceId, variantKey: appt.variantKey }}
         />
       )}
       <div className="space-y-3 px-4 pb-4">
-        <CustomerNoticeHistory rows={noticeRows} tz={tz} />
-        <ReminderHistory rows={reminderRows} tz={tz} />
+        <CustomerNoticeHistory rows={noticeRows} tz={tz} onOpenConversation={openConversationAction(appt.conversationId, canOpenInbox, onOpenConversation)} />
+        <ReminderHistory rows={reminderRows} tz={tz} onOpenConversation={openConversationAction(appt.conversationId, canOpenInbox, onOpenConversation)} />
       </div>
-      <CancelDialog open={cancelOpen} busy={busy} notice={noticePlan} onClose={() => setCancelOpen(false)} onConfirm={(reason, notify) => void confirmCancel(reason, notify)} />
+      <CancelDialog open={cancelOpen} busy={busy} summary={appointmentSummary(appt, tz)} notice={noticePlan} onClose={() => setCancelOpen(false)} onConfirm={(reason, notify) => void confirmCancel(reason, notify)} />
       {noticeGate.dialog}
       {undoGate.dialog}
       {swapOpen && (
@@ -299,9 +302,12 @@ export function CancelDialog({
   onClose,
   onConfirm,
   notice,
+  summary,
 }: {
   open: boolean;
   busy: boolean;
+  /** "Cliente · serviço · dia hora" (`appointmentSummary`): a pessoa vê QUAL horário cancela. Ausente = sem a linha. */
+  summary?: string;
   onClose: () => void;
   /** `notifyCustomer` só vai `false` quando a pessoa marca "Não avisar desta vez". */
   onConfirm: (reason: string, notifyCustomer?: false) => void;
@@ -317,6 +323,7 @@ export function CancelDialog({
   return (
     <Modal open={open} onClose={onClose} title={t.cancel.title}>
       <div className="space-y-4">
+        {summary && <p className="text-sm font-medium text-text-primary">{summary}</p>}
         <p className="text-sm text-text-secondary">{t.cancel.hint}</p>
         <Textarea label={t.cancel.reason} rows={2} maxLength={300} value={reason} onChange={(e) => setReason(e.target.value)} />
         <CustomerNoticeLine notice={notice} skip={skipNotice} onSkipChange={setSkipNotice} />

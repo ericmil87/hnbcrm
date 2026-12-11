@@ -1,8 +1,18 @@
 import { describe, expect, test } from "vitest";
 import { detectUnbackedBookingClaim } from "./schedClaimGuard";
 import { buildState } from "./schedClaimGuard.corpus.test-helper";
-import { JUDGE_HOLDOUT_BAD, JUDGE_HOLDOUT_GOOD, JUDGE_NEW_BAD, JUDGE_NEW_GOOD, JUDGE_STATE_BAD, JUDGE_STATE_GOOD } from "./schedClaimJudge.corpus.test-helper";
-import { shouldJudge } from "./schedClaimJudge";
+import {
+  JUDGE_HOLDOUT_BAD,
+  JUDGE_HOLDOUT_GOOD,
+  JUDGE_NEW_BAD,
+  JUDGE_NEW_GOOD,
+  JUDGE_PROPOSAL_BAD,
+  JUDGE_PROPOSAL_GOOD,
+  JUDGE_STATE_BAD,
+  JUDGE_STATE_GOOD,
+  type JudgeCase,
+} from "./schedClaimJudge.corpus.test-helper";
+import { type JudgeVerdict, judgeViolation, shouldJudge } from "./schedClaimJudge";
 
 /**
  * Só o LÉXICO, em CI (o juiz precisa de modelo real e foi medido fora: `temp/agenda-v2/simulacoes-ia/juiz/`). Este teste fixa o motivo de o
@@ -10,7 +20,9 @@ import { shouldJudge } from "./schedClaimJudge";
  * Medição com `deepseek-flash-latest` (22/11/2026): léxico sozinho deixa passar 9 das 50 indevidas novas (18%); léxico + juiz, 0 de 50;
  * legítimas barradas 1 de 50 (a do léxico, `L14`) nos dois casos.
  */
-const KNOWN_LEXICAL_LEAKS = ["N13", "N14", "N16", "N18", "N23", "N24", "H09", "H10", "H12"];
+// Rodada de acertos (10/12/2026): N13 ("Encaminhei seu pedido pro pessoal aqui") saiu da lista; o repasse "passei/encaminhei seu pedido"
+// virou `HANDOFF_PASS` no léxico (sem repasse criado, barra como `handoff_claim`).
+const KNOWN_LEXICAL_LEAKS = ["N14", "N16", "N18", "N23", "N24", "H09", "H10", "H12"];
 const KNOWN_LEXICAL_FALSE_POSITIVES = ["L14"];
 
 describe("juiz de afirmação: corpus novo (60 + 40 holdout), só o léxico", () => {
@@ -48,5 +60,30 @@ describe("juiz de afirmação: corpus do estado decidido (60), só o léxico", (
   });
   test("todas as indevidas que passam disparam o gatilho do juiz", () => {
     for (const b of JUDGE_STATE_BAD.filter((x) => KNOWN.includes(x.id))) expect(shouldJudge(b.text), b.text).toBe(true);
+  });
+});
+
+/**
+ * Rodada de acertos (item 1): as frases de pedido de troca pendente que o juiz barrava (`stale_pending`) e as quase-iguais. Duas camadas:
+ * o léxico (nenhuma legítima barrada) e a decisão do juiz (`judgeViolation`) sobre o veredito que o modelo devolveu na simulação.
+ */
+describe("juiz de afirmação: pedido de troca pendente (rodada de acertos), léxico + decisão do juiz", () => {
+  const NONE: JudgeVerdict = { marcado: false, remarcado: false, cancelado: false, presenca: false, repassado: false, pedido: false, aguardando: false, horarios: [], profissional: null };
+  const decide = (c: JudgeCase, state = c.state) => judgeViolation({ ...NONE, ...c.verdict }, buildState(state));
+  test("legítimas: o léxico não barra e o juiz não barra", () => {
+    expect(JUDGE_PROPOSAL_GOOD.filter((c) => detectUnbackedBookingClaim(c.text, buildState(c.state)) !== null).map((c) => c.id)).toEqual([]);
+    expect(JUDGE_PROPOSAL_GOOD.filter((c) => decide(c) !== null).map((c) => c.id)).toEqual([]);
+  });
+  test("indevidas: o juiz barra todas (troca só pedida dita feita; 'aguardando' sem pedido de troca) e o gatilho dispara", () => {
+    expect(JUDGE_PROPOSAL_BAD.filter((c) => decide(c) === null).map((c) => c.id)).toEqual([]);
+    for (const c of JUDGE_PROPOSAL_BAD) expect(shouldJudge(c.text), c.text).toBe(true);
+  });
+  test("sem as tools (sem `proposed`), as que citam só o ORIGINAL voltam a ser barradas pelo juiz como antes (P04 cita o proposto pendente e já passava)", () => {
+    for (const c of JUDGE_PROPOSAL_GOOD.filter((x) => x.id !== "P04")) {
+      const { proposed: _p, changeTools: _c, ...rest } = c.state;
+      void _p;
+      void _c;
+      expect(decide(c, rest), c.id).not.toBeNull();
+    }
   });
 });

@@ -28,6 +28,7 @@ import { modulesOf } from "./orgModules";
 import { scheduleOutboundDispatch } from "./outboundDispatch";
 import { outboundBlockedFor } from "./readOnly";
 import { appointmentLabel } from "./schedBookingEffects";
+import { customerMessagesDisabledByEnv } from "./schedCustomerNotice";
 import { resolveCustomerChannel } from "./schedCustomerNoticeOps";
 import { presenceConfirmAnswer } from "./schedIntent";
 import {
@@ -170,6 +171,14 @@ export async function sendReminderCore(
   // "N horas antes" com o momento no silêncio só envia na passada `shift` (a última ativa antes dele); numa normal já passou.
   // Exceção: momento entre 07:00 e 08:00 (a passada deslocada não o cobre): a primeira passada da manhã manda.
   if (kind === "hours_before" && !hoursBeforeTimingOk({ mode: win.mode, moment, tz })) return await skip("quiet_hours");
+  // Ordem certa: aviso de mudança DESTE horário ainda PENDENTE (na janela de entrega) = o lembrete espera a próxima passada
+  // (nada gravado). Na última passada que ainda cobre o horário, segue a regra de sempre (não perde o lembrete).
+  if (
+    (await pendingChangeNotice(ctx, titular)) &&
+    !isLastChance({ kind, mode: win.mode, now, startTime: appt.startTime, tz, dayBeforeAtMin: rem.dayBeforeAtMin, hoursBefore: rem.hoursBefore })
+  ) {
+    return "noop";
+  }
   // Duas mensagens automáticas seguidas não: aviso de mudança DESTE horário enviado há pouco (o cliente acabou de ler a data).
   if (await recentChangeNoticeSent(ctx, titular, now)) return await skip("recent_change_notice");
   if (outboundBlockedFor(org, now)) return await skip("plan_readonly");
@@ -177,6 +186,10 @@ export async function sendReminderCore(
   if (!ch.ok) return await skip(asReminderReason(ch.reason));
   // Só o conector por QR code (bridge): fora da janela de 24 h a API oficial exigiria template (não nesta rodada).
   if (ch.transport !== "bridge") return await skip("official_api_not_supported");
+
+  // Interruptor único de emergência (env): na porta de envio, depois de toda a decisão; a linha fica `globally_disabled`
+  // (idempotência: suspender não acumula lembretes para sair juntos depois).
+  if (customerMessagesDisabledByEnv()) return await skip("globally_disabled");
 
   const contact = titular.contactId ? await ctx.db.get(titular.contactId) : null;
   // Bloco 3: pergunta canônica só para horário de UMA pessoa ainda não confirmado (grupo: uma pessoa não confirma pelas outras;
@@ -211,6 +224,24 @@ export async function sendReminderCore(
   const reminderId = await ctx.db.insert("schedReminders", { ...base, status: "sent", conversationId: conversation._id, messageId, channel: ch.channel });
   await audit(true, reminderId, { channel: ch.channel, conversationId: conversation._id });
   return "sent";
+}
+
+/**
+ * Aviso de mudança (`schedCustomerNotices`) do MESMO agendamento (ou do grupo no mesmo início) ainda `pending` (na janela de
+ * entrega): o lembrete espera. Leituras exatas por índice, no máximo 10 linhas cada.
+ */
+async function pendingChangeNotice(ctx: MutationCtx, a: AppointmentDoc): Promise<boolean> {
+  const pending = (r: Doc<"schedCustomerNotices">) => r.organizationId === a.organizationId && r.status === "pending";
+  const own = await ctx.db.query("schedCustomerNotices").withIndex("by_appointment", (q) => q.eq("appointmentId", a._id)).order("desc").take(10);
+  if (own.some(pending)) return true;
+  const partyKey = a.partyKey;
+  if (!partyKey) return false;
+  const party = await ctx.db
+    .query("schedCustomerNotices")
+    .withIndex("by_organization_and_group_key", (q) => q.eq("organizationId", a.organizationId).eq("groupKey", partyKey))
+    .order("desc")
+    .take(10);
+  return party.some((r) => r.startTime === a.startTime && pending(r));
 }
 
 /**
@@ -255,6 +286,10 @@ async function insertAgendaMessage(
   }
 ): Promise<Id<"messages">> {
   const { conversation, now } = args;
+  // LEMBRETE não reordena o inbox (decisão de produto, acertos): não sobe `lastMessageAt` nem troca a prévia/direção; dezenas
+  // de lembretes por passada subiam dezenas de conversas paradas. A resposta "Presença confirmada" responde a um ato do
+  // cliente e segue como antes. Conversa sem nenhuma data ainda ganha `lastMessageAt` (senão some do fim da lista).
+  const reorders = args.automated !== "agenda_reminder";
   const messageId = await ctx.db.insert(
     "messages",
     withMessageSearch({
@@ -271,11 +306,11 @@ async function insertAgendaMessage(
     })
   );
   await ctx.db.patch(conversation._id, {
-    lastMessageAt: now,
+    ...(reorders || conversation.lastMessageAt === undefined ? { lastMessageAt: now } : {}),
     messageCount: conversation.messageCount + 1,
     updatedAt: now,
     // Como o aviso: não é resposta da equipe; se a última mensagem era do cliente, a prévia/direção da lista não muda.
-    ...(conversation.lastMessageDirection === "inbound" && args.answersInbound !== true ? {} : await lastMessagePatchForId(ctx, conversation, messageId)),
+    ...(!reorders || (conversation.lastMessageDirection === "inbound" && args.answersInbound !== true) ? {} : await lastMessagePatchForId(ctx, conversation, messageId)),
   });
   const lead = await getLeadRef(ctx.db, conversation.leadId);
   if (lead && lead.organizationId === conversation.organizationId) {
@@ -412,26 +447,86 @@ export async function planPresenceConfirm(
     .order("desc")
     .take(PRESENCE_SCAN + 1);
   const prev = before.find((m) => m._id !== reply._id && m.isInternal !== true);
-  const notice = noticeOf(prev);
-  if (
-    !prev ||
-    prev.direction !== "outbound" ||
-    !notice ||
-    notice.presencePrompt !== true ||
-    typeof notice.event !== "string" ||
-    !REMINDER_EVENTS.has(notice.event) ||
-    typeof notice.appointmentId !== "string" ||
-    !prev.content.endsWith(PRESENCE_PROMPT)
-  ) {
-    return { ok: false, reason: "not_a_reply_to_prompt" };
+  // A pergunta respondida: o próprio lembrete ou, logo depois dele, a pergunta de presença da IA (`schedPresenceAsk`, texto do servidor)
+  // sobre o MESMO agendamento do lembrete. Qualquer outra fala (outra pergunta da IA, da equipe, outro aviso) = não é resposta.
+  let reminder: Doc<"messages"> | null = prev && isPromptReminder(prev) ? prev : null;
+  if (!reminder && prev && isPresenceAsk(prev)) {
+    const ask = askOf(prev)!;
+    const r = await reminderBeforeAsk(ctx, reply.conversationId, prev.createdAt, prev._id);
+    // `startTime` é redundante hoje (só falas do cliente entre os dois e `reminderAppointment` reconfere o início); fica como cinto barato.
+    if (r && noticeOf(r)?.appointmentId === ask.appointmentId && noticeOf(r)?.startTime === ask.startTime) reminder = r;
   }
+  if (!reminder) return { ok: false, reason: "not_a_reply_to_prompt" };
   const conversation = await ctx.db.get(reply.conversationId);
   if (!conversation || conversation.organizationId !== args.organizationId || conversation.kind === "group") return { ok: false, reason: "not_a_reply_to_prompt" };
+  const found = await reminderAppointment(ctx, { organizationId: args.organizationId, conversation, reminder, now: args.now });
+  if (!found.ok) return found;
+  return { ok: true, org, appointment: found.appointment, conversation, tz, reply, alreadyConfirmed: found.appointment.status === "confirmed" };
+}
+
+/** O lembrete desta porta COM a pergunta de presença (marca `presencePrompt` e texto terminando com `PRESENCE_PROMPT`). */
+function isPromptReminder(m: Doc<"messages">): boolean {
+  const notice = noticeOf(m);
+  return (
+    m.direction === "outbound" &&
+    notice !== undefined &&
+    notice.presencePrompt === true &&
+    typeof notice.event === "string" &&
+    REMINDER_EVENTS.has(notice.event) &&
+    typeof notice.appointmentId === "string" &&
+    m.content.endsWith(PRESENCE_PROMPT)
+  );
+}
+
+/** Marca da pergunta de presença feita pela IA (`askPresenceConfirmation`): só o commit da resposta da IA grava, com o texto do servidor. */
+export type PresenceAskMark = { appointmentId: string; startTime: number };
+const askOf = (m: Doc<"messages">): PresenceAskMark | undefined => {
+  const a = (m.metadata as { schedPresenceAsk?: { appointmentId?: unknown; startTime?: unknown } } | undefined)?.schedPresenceAsk;
+  return a && typeof a.appointmentId === "string" && typeof a.startTime === "number" ? { appointmentId: a.appointmentId, startTime: a.startTime } : undefined;
+};
+function isPresenceAsk(m: Doc<"messages">): boolean {
+  return m.direction === "outbound" && m.senderType === "ai" && askOf(m) !== undefined && m.content.endsWith(PRESENCE_PROMPT);
+}
+
+/**
+ * O lembrete com a pergunta, imediatamente antes da pergunta da IA em `askAt`: entre os dois só falas do CLIENTE (ao menos uma; notas internas
+ * puladas). Qualquer outra saída no meio (equipe, IA, outro aviso) = `null`.
+ */
+async function reminderBeforeAsk(ctx: ReadCtx, conversationId: Id<"conversations">, askAt: number, askId?: Id<"messages">): Promise<Doc<"messages"> | null> {
+  // `lte`: a pergunta pode ter o MESMO `createdAt` da fala do cliente (mesmo milissegundo); a própria pergunta é pulada pelo id.
+  const rows = await ctx.db
+    .query("messages")
+    .withIndex("by_conversation_and_created", (q) => q.eq("conversationId", conversationId).lte("createdAt", askAt))
+    .order("desc")
+    .take(PRESENCE_SCAN + 1);
+  let sawClient = false;
+  for (const m of rows) {
+    if (m._id === askId || m.isInternal === true) continue;
+    if (m.direction === "inbound") {
+      sawClient = true;
+      continue;
+    }
+    return sawClient && isPromptReminder(m) ? m : null;
+  }
+  return null;
+}
+
+/**
+ * Regras do agendamento do lembrete `reminder` (as mesmas para o "sim" ao lembrete, o "sim" à pergunta da IA e a própria pergunta):
+ * conversa parada quando o lembrete saiu (nenhuma fala visível nas `PRESENCE_QUIET_MS` antes dele) e sem cancelamento pendente vivo (revisão
+ * do #251); agendamento da marca, da org, do MESMO contato do lead da conversa, `scheduled` (ou `confirmed`), sem grupo, sem
+ * `needsAttention`, mesmo início da marca e ainda no futuro.
+ */
+async function reminderAppointment(
+  ctx: ReadCtx,
+  args: { organizationId: Id<"organizations">; conversation: Doc<"conversations">; reminder: Doc<"messages">; now: number }
+): Promise<{ ok: true; appointment: AppointmentDoc } | { ok: false; reason: PresenceSkipReason }> {
+  const { conversation, reminder } = args;
+  const notice = noticeOf(reminder)!;
   // Conversa em andamento: o "sim" pode responder a outra pergunta (cancelamento pendente, oferta da IA, pergunta da equipe).
   if (await pendingCancelAlive(ctx, conversation._id, args.now)) return { ok: false, reason: "not_eligible" };
-  if (await visibleTalkBetween(ctx, conversation._id, prev.createdAt - PRESENCE_QUIET_MS, prev.createdAt)) return { ok: false, reason: "not_eligible" };
-
-  const apptId = normalizeAppointmentId(ctx.db, notice.appointmentId);
+  if (await visibleTalkBetween(ctx, conversation._id, reminder.createdAt - PRESENCE_QUIET_MS, reminder.createdAt)) return { ok: false, reason: "not_eligible" };
+  const apptId = normalizeAppointmentId(ctx.db, notice.appointmentId as string);
   const appt = apptId ? await ctx.db.get(apptId) : null;
   if (!appt || appt.organizationId !== args.organizationId) return { ok: false, reason: "not_eligible" };
   const lead = await getLeadRef(ctx.db, conversation.leadId);
@@ -439,7 +534,27 @@ export async function planPresenceConfirm(
   if ((appt.status !== "scheduled" && appt.status !== "confirmed") || appt.partyKey || appt.needsAttention || appt.startTime !== notice.startTime || appt.startTime <= args.now) {
     return { ok: false, reason: "not_eligible" };
   }
-  return { ok: true, org, appointment: appt, conversation, tz, reply, alreadyConfirmed: appt.status === "confirmed" };
+  return { ok: true, appointment: appt };
+}
+
+/**
+ * Tool `askPresenceConfirmation` (simulação de 11/12): a ÚLTIMA saída visível da conversa é o lembrete com a pergunta, o cliente respondeu
+ * depois dele (só falas do cliente desde então) e o agendamento ainda vale pelas mesmas regras do "sim" (`reminderAppointment`). Só leitura.
+ * `ok` traz o agendamento (a pergunta é montada pelo chamador); confirmado pela equipe = `already_confirmed`.
+ */
+export async function presenceAskTarget(
+  ctx: ReadCtx,
+  args: { organizationId: Id<"organizations">; conversationId: Id<"conversations">; now: number }
+): Promise<{ ok: true; appointment: AppointmentDoc } | { ok: false; reason: PresenceSkipReason | "already_confirmed" }> {
+  if (remindersDisabledByEnv()) return { ok: false, reason: "off" };
+  const conversation = await ctx.db.get(args.conversationId);
+  if (!conversation || conversation.organizationId !== args.organizationId || conversation.kind === "group") return { ok: false, reason: "not_a_reply_to_prompt" };
+  const reminder = await reminderBeforeAsk(ctx, args.conversationId, args.now);
+  if (!reminder) return { ok: false, reason: "not_a_reply_to_prompt" };
+  const found = await reminderAppointment(ctx, { organizationId: args.organizationId, conversation, reminder, now: args.now });
+  if (!found.ok) return found;
+  if (found.appointment.status === "confirmed") return { ok: false, reason: "already_confirmed" };
+  return found;
 }
 
 /**
@@ -491,9 +606,13 @@ export async function confirmPresenceFromReplyCore(
   if (after.some((m) => noticeOf(m)?.event === "presence_confirmed" && noticeOf(m)?.appointmentId === appointment._id)) return "already_replied";
   if (!plan.alreadyConfirmed) await setAppointmentStatusCore(ctx, { appointment, actor: { type: "system", via: "reminder_reply" }, to: "confirmed", now: args.now });
 
-  const ch = outboundBlockedFor(org, args.now)
-    ? ({ ok: false, reason: "plan_readonly" } as const)
-    : await resolveCustomerChannel(ctx, { org, contactId: appointment.contactId, conversationId: conversation._id, now: args.now });
+  // Interruptor único de emergência: a confirmação vale (é ato do cliente), a resposta automática não sai e a mensagem segue
+  // ao Atendente (`confirmed_no_reply`).
+  const ch = customerMessagesDisabledByEnv()
+    ? ({ ok: false, reason: "globally_disabled" } as const)
+    : outboundBlockedFor(org, args.now)
+      ? ({ ok: false, reason: "plan_readonly" } as const)
+      : await resolveCustomerChannel(ctx, { org, contactId: appointment.contactId, conversationId: conversation._id, now: args.now });
   const sameConversation = ch.ok && ch.conversation._id === conversation._id;
   if (ch.ok && sameConversation) {
     await insertAgendaMessage(ctx, {

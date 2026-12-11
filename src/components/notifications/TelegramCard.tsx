@@ -292,7 +292,8 @@ export function TelegramCard({ organizationId }: TelegramCardProps) {
           passam a existir no Telegram, por isso um administrador precisa ligar o módulo.
         </p>
         {isAdmin ? (
-          <div className="flex min-h-[44px] items-center justify-between gap-3 rounded-lg border border-border px-3.5">
+          // A linha inteira é o alvo de toque (o interruptor sozinho tem 44 × 24 px): o `<label>` repassa o toque ao botão.
+          <label className="flex min-h-11 cursor-pointer items-center justify-between gap-3 rounded-lg border border-border px-3.5">
             <span className="text-sm font-medium text-text-primary">Ligar Telegram para a equipe</span>
             <Switch hideLabel
               checked={false}
@@ -306,7 +307,7 @@ export function TelegramCard({ organizationId }: TelegramCardProps) {
               label="Ligar Telegram para a equipe"
               disabled={busy}
             />
-          </div>
+          </label>
         ) : (
           <p className="text-sm text-text-muted">Peça a um administrador para ligar o módulo.</p>
         )}

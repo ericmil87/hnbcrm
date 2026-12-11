@@ -30,6 +30,8 @@ import {
   remindersDisabledByEnv,
 } from "./lib/schedReminder";
 import { confirmPresenceFromReplyCore, REMINDER_STATUSES, sendReminderCore } from "./lib/schedReminderOps";
+import { noticeDeliveryOf } from "./lib/schedCustomerNoticeOps";
+import { deliveryValidator } from "./lib/schedCustomerNotice";
 import { appointmentVisibility, isSchedulingOn, personResourceIdsOf, resolveAgendaReader, withMemberScope } from "./lib/schedRead";
 import { resolveSchedSettings } from "./lib/schedSettingsDefaults";
 import { addLocalDays, assertValidTimezone, atLocalMinutes, localDateOf } from "./lib/schedTime";
@@ -217,6 +219,8 @@ export const previewReminderTexts = query({
 export const reminderRowValidator = v.object({
   kind: reminderKindValidator,
   status: v.union(v.literal("sent"), v.literal("skipped")),
+  /** Só em `status: "sent"` com a mensagem legível: `failed` = o canal recusou ("não entregue"). */
+  delivery: v.optional(deliveryValidator),
   reason: v.optional(reminderSkipReasonValidator),
   reasonLabel: v.optional(v.string()),
   channel: v.optional(v.string()),
@@ -248,13 +252,15 @@ export const listForAppointment = query({
       .filter((r) => (seen.has(r._id) ? false : (seen.add(r._id), true)))
       .sort((x, y) => y.createdAt - x.createdAt)
       .slice(0, 5);
-    return rows
-      .filter((r) => r.organizationId === args.organizationId)
-      .map((r) => {
+    const mine = rows.filter((r) => r.organizationId === args.organizationId);
+    const deliveries = await Promise.all(mine.map((r) => noticeDeliveryOf(ctx, r)));
+    return mine
+      .map((r, i) => {
         const reason = r.reason && (REMINDER_REASON_LABEL as Record<string, string>)[r.reason] ? (r.reason as keyof typeof REMINDER_REASON_LABEL) : undefined;
         return {
           kind: r.kind as ReminderKind,
           status: r.status,
+          ...(deliveries[i] !== undefined ? { delivery: deliveries[i] } : {}),
           ...(reason
             ? !scoped.seesAll && REMINDER_CONTACT_DETAIL_REASONS.has(reason)
               ? { reasonLabel: "não foi possível lembrar o cliente" }

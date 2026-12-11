@@ -19,24 +19,37 @@ export type SafeReply = {
   reason: string;
   summary: string;
   /** Rótulo da situação, para log. */
-  situation: "remarcar" | "cancelar" | "presenca" | "grupo" | "profissional" | "pedido_pendente" | "verificar" | "situacao" | "sem_horario" | "mudanca_feita";
+  situation: "remarcar" | "cancelar" | "presenca" | "grupo" | "profissional" | "pedido_pendente" | "verificar" | "situacao" | "sem_horario" | "mudanca_feita" | "opcoes";
   /** `false` = o texto já responde com o estado real e a equipe não precisa ser chamada (padrão: abre repasse). */
   handoff?: boolean;
 };
 
 /** O que o SERVIDOR sabe do cliente (rótulos "segunda-feira, 23/11, às 15:00"): o texto seguro de situação só diz isto. */
-export type SafeFacts = { scheduled: string[]; pending: string[]; declined: string[]; expired: string[]; cancelled: string[] };
+export type SafeFacts = {
+  scheduled: string[];
+  pending: string[];
+  declined: string[];
+  expired: string[];
+  cancelled: string[];
+  /** Rodada de acertos: pedidos de TROCA aguardando a equipe (`to` = proposto, `from` = original, que continua valendo), por extenso. */
+  pendingChanges?: Array<{ to: string; from: string }>;
+};
 
 const asLabels = (xs: readonly string[]) => (xs.length <= 1 ? (xs[0] ?? "") : `${xs.slice(0, -1).join(", ")} e ${xs[xs.length - 1]}`);
 
 /**
  * Resposta de SITUAÇÃO montada só com o estado (nunca esconde o que o cliente perguntou): marcado diz o horário, pendente diz que aguarda,
- * recusado/vencido/cancelado dizem que não foi possível e que dá para consultar outros horários. `null` = nada a dizer.
+ * pedido de troca diz que a troca aguarda e o original continua valendo, recusado/vencido/cancelado dizem que não foi possível e que dá para
+ * consultar outros horários. `null` = nada a dizer.
  */
 export function statusReplyText(f: SafeFacts): string | null {
   const parts: string[] = [];
-  if (f.scheduled.length > 0) parts.push(`Seu horário está marcado para ${asLabels(f.scheduled.slice(0, 2))}.`);
-  if (f.pending.length > 0) parts.push(`Seu pedido para ${asLabels(f.pending.slice(0, 2))} está registrado e aguarda a confirmação da equipe.`);
+  const changes = (f.pendingChanges ?? []).slice(0, 1);
+  const scheduled = f.scheduled.filter((l) => !changes.some((c) => c.from === l));
+  const pending = f.pending.filter((l) => !(f.pendingChanges ?? []).some((c) => c.to === l));
+  if (scheduled.length > 0) parts.push(`Seu horário está marcado para ${asLabels(scheduled.slice(0, 2))}.`);
+  for (const c of changes) parts.push(`Seu pedido de troca para ${c.to} está registrado; seu horário atual de ${c.from} continua valendo até a equipe confirmar.`);
+  if (pending.length > 0) parts.push(`Seu pedido para ${asLabels(pending.slice(0, 2))} está registrado e aguarda a confirmação da equipe.`);
   if (parts.length === 0) {
     if (f.declined.length > 0) parts.push(`Não foi possível confirmar o horário de ${asLabels(f.declined.slice(0, 2))}: a equipe não conseguiu aprovar esse pedido. Posso consultar outros horários para você.`);
     else if (f.expired.length > 0) parts.push(`O pedido para ${asLabels(f.expired.slice(0, 2))} venceu sem resposta da equipe e não foi marcado. Posso consultar outros horários para você.`);
@@ -70,12 +83,33 @@ export function schedSafeReply(input: {
    * com a frase canônica da tool, e não abre repasse (a equipe já foi avisada pelo aviso da agenda ou pela fila de aprovação).
    */
   change?: { kind: "rescheduled" | "proposed" | "cancelled" | "withdrawn"; fromLabel: string; toLabel?: string; originalLabel?: string };
+  /**
+   * Rodada de acertos: o servidor SABE que o contato não tem agendamento ativo (`SchedRunContext.noBookingOnFile`). Com o cliente falando do
+   * próprio horário, o texto seguro de `time_not_offered` é o da premissa falsa ("não encontrei por este número"), não o genérico.
+   */
+  noBookingOnFile?: boolean;
+  /**
+   * Simulação de 11/12 ("Anotei corte pra você e sua filha…" sem reserva, 3 de 11): os horários que o SERVIDOR ofertou e que ainda valem
+   * (rótulos por extenso, já formatados; nunca do texto do modelo). Com eles, a afirmação sem reserva vira a reapresentação das opções e o
+   * pedido de escolha, sem repasse.
+   */
+  offerLabels?: string[];
+  /**
+   * Revisão do #267: o tamanho de grupo para o qual essas ofertas foram CONFERIDAS (≥ 2). Sem ele as opções não saem: oferta de uma pessoa
+   * reapresentada a um grupo reservaria uma pessoa só. O texto diz o tamanho.
+   */
+  offerPeople?: number;
 }): SafeReply {
   if (input.change) return changeDoneReply(input.change);
   // Premissa falsa barrada (o guard SÓ devolve `booking_not_on_file` quando o servidor sabe que não há nada): vem antes da intenção, porque
   // "quero remarcar minha sessão de quinta" sem sessão nenhuma não é remarcação nem grupo. Só quando o CLIENTE fala do próprio horário
   // (revisão do PR #217): se a IA afirmou sozinha ("Você está confirmada na lista…"), o texto padrão da intenção.
   if (input.kind === "booking_not_on_file" && talksAboutOwnBooking(input.customerText)) return noBookingReply();
+  // Rodada de acertos (simulação de 10/12: 5 de 24 premissas falsas saíram no texto genérico): a IA repetiu a hora do cliente ("Sobre a quarta
+  // às 9h: não encontrei…") e o guard barrou por `time_not_offered`. Sem nada no sistema e o cliente falando do PRÓPRIO horário, o texto certo é
+  // o da premissa falsa (com repasse, como o da regra 3), não "Vou confirmar os horários com a equipe".
+  const ownBooking = talksAboutOwnBooking(input.customerText);
+  if (input.kind === "time_not_offered" && input.noBookingOnFile === true && ownBooking) return noBookingReply();
   const detected: CustomerIntent | null = detectCustomerIntent(input.customerText);
   // Sem agendamento não há o que remarcar/cancelar/confirmar: o cliente quer marcar (texto padrão), não "cancelamento fica com a equipe".
   const intent: CustomerIntent | null = !input.hasUpcoming && (detected === "remarcar" || detected === "cancelar" || detected === "presenca") ? "marcar" : detected;
@@ -103,6 +137,20 @@ export function schedSafeReply(input: {
       situation: "presenca",
     };
   }
+  // Simulação de 11/12: a IA disse "anotei" com as ofertas na mão. Em vez do repasse (o cliente perdia as opções), o texto repete as opções
+  // ainda válidas do estado e pede a escolha. Sem oferta válida, segue o texto da intenção (com repasse). SÓ no grupo: para uma pessoa o
+  // texto genérico fica (P2 de `schedulingAiScenarios.test.ts`: ofertas de turno barrado continuam não mostradas).
+  const offers = (input.offerLabels ?? []).slice(0, 3);
+  const people = input.offerPeople;
+  if (input.kind === "claim_without_booking" && offers.length > 0 && people !== undefined && people >= 2 && intent === "grupo") {
+    return {
+      text: `Ainda não registrei nenhum horário. ${offers.length === 1 ? `O horário que encontrei para ${people} pessoas é` : `Os horários que encontrei para ${people} pessoas são`}: ${offers.length <= 1 ? offers[0] : `${offers.slice(0, -1).join("; ")} ou ${offers[offers.length - 1]}`}. ${offers.length === 1 ? "Posso registrar esse?" : "Qual deles fica melhor?"}`,
+      reason: "Cliente escolhendo horário (resposta da IA barrada pelo guard; opções reapresentadas)",
+      summary: "A IA afirmou um registro que não existia; enviei as opções que o sistema já tinha ofertado e pedi a escolha. Nenhuma ação é necessária.",
+      situation: "opcoes",
+      handoff: false,
+    };
+  }
   if (intent === "grupo") {
     return {
       text: "Para mais de uma pessoa a equipe confirma o horário com você: já avisei eles e te respondem por aqui.",
@@ -110,6 +158,21 @@ export function schedSafeReply(input: {
       summary: "O cliente quer um horário para mais de uma pessoa. A IA tentou afirmar um registro que não existe, e enviei um aviso padrão. A equipe precisa marcar o grupo.",
       situation: "grupo",
     };
+  }
+  // Rodada de acertos (3 de 6 em "tenho às 10h" com o horário às 14h): CORREÇÃO. O cliente cita o próprio horário com outra hora e a resposta
+  // barrada era a correção; o texto seguro diz o horário REAL do sistema ("Seu horário está marcado para …") e não abre repasse (já responde).
+  if (input.kind === "time_not_offered" && ownBooking && input.facts) {
+    const f = input.facts;
+    const text = f.scheduled.length + f.pending.length > 0 ? statusReplyText(f) : null;
+    if (text) {
+      return {
+        text,
+        reason: "Cliente citou o próprio horário com outro dia ou hora (resposta da IA barrada pelo guard)",
+        summary: "O cliente falou de um horário dele com um dia ou hora diferente do que está no sistema. A resposta da IA foi barrada pelo guard e enviei o horário real. Nenhuma ação é necessária.",
+        situation: "situacao",
+        handoff: false,
+      };
+    }
   }
   if (input.kind === "resource_not_offered") {
     return {

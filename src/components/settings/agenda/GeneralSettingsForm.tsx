@@ -47,9 +47,10 @@ export function GeneralSettingsForm({ value, onChange, errors = {}, disabled, se
         <p className="flex items-start gap-2 rounded-card border border-border bg-surface-sunken p-3 text-sm text-text-secondary">
           <Globe size={16} className="mt-0.5 shrink-0 text-brand-500" aria-hidden="true" />
           <span>
-            Os horários seguem o fuso da empresa: <strong>{timezoneLabel}</strong>. Para mudar, vá em{" "}
-            <Link className="font-medium text-brand-500 underline" to={`${TAB_ROUTES.settings}?secao=general`}>Configurações › Dados da empresa</Link>
-            . Não dá para trocar o fuso enquanto houver horários marcados no futuro.
+            Os horários seguem o fuso da empresa: <strong>{timezoneLabel}</strong>. Para mudar, vá em:
+            {/* Link em linha própria: dentro da frase tinha 17 px de altura; aqui tem 44 px de toque. */}
+            <Link className="flex min-h-11 w-fit items-center font-medium text-brand-500 underline" to={`${TAB_ROUTES.settings}?secao=general`}>Configurações › Dados da empresa</Link>
+            Não dá para trocar o fuso enquanto houver horários marcados no futuro.
           </span>
         </p>
       </section>

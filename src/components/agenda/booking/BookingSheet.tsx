@@ -4,6 +4,7 @@ import { useConvex, useMutation, useQuery } from "convex/react";
 import { toast } from "sonner";
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
+import type { PartyView } from "@/lib/agendaParty";
 import { AgendaSheet } from "@/components/agenda/AgendaSheet";
 import { usePermissions } from "@/hooks/usePermissions";
 import { agendaAccess } from "@/lib/agendaAccess";
@@ -70,9 +71,11 @@ export interface BookingSheetProps {
   /** Quem será marcado (contato, lead e/ou conversa). Obrigatório para marcar; remarcar dispensa. */
   who: BookingSheetWho;
   /** Modo remarcar: o horário atual deixa de contar como ocupado na busca; `startTime` alimenta "De X para Y". */
-  reschedule?: { appointmentId: Id<"schedAppointments">; serviceId: Id<"schedServices">; variantKey?: string; startTime?: number; resourceIds?: readonly string[]; /** O horário é de um grupo (`partyKey`): a remarcação move só este membro. */ inParty?: boolean };
+  reschedule?: { appointmentId: Id<"schedAppointments">; serviceId: Id<"schedServices">; variantKey?: string; startTime?: number; resourceIds?: readonly string[]; /** O horário é de um grupo (`partyKey`): a remarcação move só este membro. */ inParty?: boolean; /** `getAppointment.party`: dá o N e a hora dos outros no aviso. */ party?: PartyView };
   /** Serviço (e variação) já decididos ao marcar de novo uma proposta vencida; o passo de serviço não é repetido. */
   initialService?: { serviceId: Id<"schedServices">; variantKey?: string };
+  /** "Marcar de novo": o agendamento de origem. Vai ao servidor junto, com ou sem `conversationId` (ele herda a conversa do mesmo contato). */
+  fromAppointmentId?: Id<"schedAppointments">;
   /** Abre num dia (`YYYY-MM-DD`), ex.: "+ livre" da Agenda. */
   initialDate?: LocalDate;
   /** Hora pedida (minutos do dia no fuso da org); só vale junto de `initialDate`: destaca a sugestão mais próxima e pré-preenche "Outro horário". */
@@ -214,7 +217,7 @@ function useSlotSearch(input: {
   return { slots, reload };
 }
 
-function BookingFlow({ organizationId, onClose, onOpenConversation, who, reschedule, initialService, initialDate, initialTimeMin, initialPinned, onOpenAppointment, onDone, tz, services, resources, preferredServiceId, closures, busy, setBusy }: FlowProps) {
+function BookingFlow({ organizationId, onClose, onOpenConversation, who, reschedule, fromAppointmentId, initialService, initialDate, initialTimeMin, initialPinned, onOpenAppointment, onDone, tz, services, resources, preferredServiceId, closures, busy, setBusy }: FlowProps) {
   const bookAppointment = useMutation(api.schedulingMutations.bookAppointment);
   const rescheduleAppointment = useMutation(api.schedulingMutations.rescheduleAppointment);
   const undoBooking = useMutation(api.schedulingMutations.undoBooking);
@@ -287,7 +290,7 @@ function BookingFlow({ organizationId, onClose, onOpenConversation, who, resched
     try {
       const out = await submitBooking(
         { book: bookAppointment, reschedule: (args) => rescheduleAppointment({ ...args, ...notifyArgs(noticePlan, skipNotice) }) },
-        { organizationId, state, who, rescheduleAppointmentId: reschedule?.appointmentId, force, tz, now: Date.now(), durationMin }
+        { organizationId, state, who, rescheduleAppointmentId: reschedule?.appointmentId, fromAppointmentId, force, tz, now: Date.now(), durationMin }
       );
       switch (out.kind) {
         case "invalid":
@@ -346,6 +349,7 @@ function BookingFlow({ organizationId, onClose, onOpenConversation, who, resched
       who,
       mode: "preview",
       rescheduleAppointmentId: reschedule?.appointmentId,
+      fromAppointmentId,
     });
     if (!args) return { kind: "error", message: t.slot.manualInvalid };
     try {
@@ -369,7 +373,7 @@ function BookingFlow({ organizationId, onClose, onOpenConversation, who, resched
       clientName={clientName}
       whoOk={whoOk}
       initialTimeMin={initialDate ? initialTimeMin : undefined}
-      reschedule={reschedule ? { fromStartTime: reschedule.startTime, inParty: reschedule.inParty } : null}
+      reschedule={reschedule ? { fromStartTime: reschedule.startTime, inParty: reschedule.inParty, party: reschedule.party } : null}
       busy={busy}
       notice={reschedule ? <CustomerNoticeLine notice={noticePlan} skip={skipNotice} onSkipChange={setSkipNotice} /> : undefined}
       submitDisabled={Boolean(reschedule) && noticeBlocksConfirm(noticePlan)}

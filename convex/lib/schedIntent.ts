@@ -112,13 +112,31 @@ const ONLY_ME = /\b(?:so|apenas|somente)\s+(?:pra|para|eu|comigo|mim|minh[ao]|me
 const COMPANION_ONLY = /\b(?:so|apenas|somente)\s+(?:espera\w*|acompanha\w*|assiste|vai junto|vem junto)\b|\bnao\s+(?:vai|vem|quer)\s+(?:fazer|marcar|cortar)\b/;
 const MARCAR = /\b(?:marcar|agendar|horario|vaga|consulta|sessao|atendimento|agenda)\b/;
 
+/**
+ * Revisão do #259 (B3): pedidos de grupo REAIS que o detector não via e que, com a recusa `unconfirmed`, viravam "consulte para uma pessoa".
+ *  - "pra minha filha e pra mim", "pra ela e pra mim" (a ordem inversa de `PRA_MIM_N`);
+ *  - "tem horário pra duas no sábado?", "pode ser pra 3?": número de pessoas sem "pessoas" (nunca hora: "pra duas da tarde", "pra 3h",
+ *    "pra duas e meia"; nunca quantidade de outra coisa: "pra duas semanas", "pra 3 sessões");
+ *  - "vou levar minha filha também, ela corta junto": a companhia que TAMBÉM é atendida (a que só espera/assiste sai em `COMPANION_ONLY`).
+ */
+const PRA_KIN_MIM = new RegExp(`\\b(?:para|pra|pro)\\s+(?:(?:a|o)\\s+)?(?:(?:minha|meu)\\s+${KIN}|ela|ele)\\s+e\\s+(?:para|pra)\\s+mim\\b`);
+const PRA_N_PEOPLE =
+  /(?<!\b(?:as|a|dia|ate|das|de)\s)\b(?:para|pra)\s+(?:duas|dois|tres|quatro|[2-4])\b(?!\s*(?:h\b|hs\b|:|horas?\b|da\s+(?:tarde|manha|noite)|em\s+ponto|e\s+(?:meia|quinze|trinta|\d)|\d|semanas?\b|meses\b|dias\b|sess\w*|aulas?\b|vezes\b|minutos\b|reais\b|anos\b|parcelas?\b|horarios?\b))/;
+const BRING_KIN = new RegExp(`\\b(?:vou\\s+levar|levo|levarei|vou\\s+trazer|trago)\\s+(?:(?:a|o)\\s+)?(?:minha|meu)\\s+${KIN}\\b[^.!?]{0,60}?\\b(?:junto|juntos|juntas|tambem)\\b`);
+/** A companhia só vai ver/assistir/acompanhar ("vou levar minha filha também pra ela ver"). */
+const VIEW_ONLY = /\b(?:pra|para)\s+(?:ela|ele)\s+(?:ver|assistir|olhar|conhecer|acompanhar|esperar|me\s+acompanhar)\b|\b(?:so|apenas)\s+(?:pra|para)\s+(?:ver|acompanhar|assistir|olhar)\b|\b(?:vai|vem)\s+(?:so\s+)?(?:assistir|olhar|esperar|acompanhar)\b/;
+const OTHER_TOO = /\b(?:ela|ele)\s+(?:tambem\s+)?(?:corta|faz|vai\s+(?:fazer|cortar)|quer\s+(?:fazer|cortar))\s+(?:junto|tambem)\b/;
+
 /** O texto fala de MAIS DE UMA pessoa que querem marcar? (número de pessoas, ou parentesco/companhia + intenção de marcar; "só eu" vence.) */
 export function mentionsGroup(text: string): boolean {
   const raw = withEh(text);
   const n = norm(raw);
   if (ONLY_ME.test(n) || COMPANION_ONLY.test(n) || PAST.test(n)) return false;
-  if (GRUPO_COUNT.test(n)) return true;
+  if (GRUPO_COUNT.test(n) || PRA_N_PEOPLE.test(n)) return true;
+  // 2ª revisão do #259: "vou levar minha filha também, ela corta junto" dita SOZINHA não tem verbo de marcar e é grupo; a que só vai ver/assistir não
+  if ((BRING_KIN.test(n) || OTHER_TOO.test(n)) && !VIEW_ONLY.test(n)) return true;
   if (!BOOKING_INTENT.test(n)) return false;
+  if (PRA_KIN_MIM.test(n)) return true;
   if (GRUPO_KIN.test(n) || CASAL.test(n)) return true;
   if (NOS_N.test(n) && NOS_N_BOOK.test(n) && !NOS_N_PAST.test(n)) return true;
   if (PRA_MIM_N.test(n) || PRA_MIM_CAP.test(raw)) return true;
@@ -170,6 +188,15 @@ export function groupCountAnswer(text: string): number | "grupo" | null {
   if (/\b(?:ambas|ambos)\b/.test(n)) return 2;
   if (/\beu\s*,\s*(?:(?:a|o)\s+)?(?:minha|meu|[a-z]{2,})\b[^.!?]{0,40}\be\s+/.test(n)) return "grupo";
   if (new RegExp(`\\beu\\s+e\\s+(?:(?:(?:a|o)\\s+)?(?:minha|meu)\\s+${KIN}|ela|ele|(?:a|o)\\s+(?!${NOT_PERSON}\\b)[a-z]{2,})\\b`).test(n)) return 2;
+  // 3ª revisão do #259: "pra mim e pra ela", "pra minha filha e eu", "sim, minha filha também" também respondem 2 (a IA perguntava de novo)
+  // 4ª revisão: com ressalva (acompanhar, "mas", "depois de mim", horários diferentes) não conta: `null` e a IA pergunta
+  const OTHER = `(?:(?:(?:a|o)\\s+)?(?:minha|meu)\\s+${KIN}|ela|ele)`;
+  const DOUBT = /\b(?:nao|acompanh\w*|so\s+(?:vem|vai|espera|assiste)|mas|porem|depois|antes|diferentes?|separad\w*|outro\s+(?:horario|dia))\b/;
+  if (!DOUBT.test(n)) {
+    if (new RegExp(`\\b(?:pra|para)\\s+mim\\s+e\\s+(?:(?:pra|para)\\s+)?${OTHER}\\b`).test(n)) return 2;
+    if (new RegExp(`\\b(?:(?:pra|para)\\s+)?${OTHER}\\s+e\\s+(?:(?:pra|para)\\s+)?(?:eu|mim)\\b`).test(n)) return 2;
+    if (new RegExp(`\\b(?:(?:a|o)\\s+)?(?:minha|meu)\\s+${KIN}\\s+tambem\\b`).test(n)) return 2;
+  }
   if (/\ba gente\b|\b(?:ela|ele)\s+tambem\b|\bmais\s+(?:uma|um)\s+pessoa\b/.test(n)) return "grupo";
   return null;
 }
@@ -235,6 +262,68 @@ export function iaAskedHowMany(history: ReadonlyArray<{ de: string; texto: strin
     return ASKED_HOW_MANY.test(norm(history[i].texto));
   }
   return false;
+}
+
+/**
+ * Simulação de 11/12 (laço "é pra vocês duas juntas?" depois de horário tomado): o cliente JÁ respondeu à pergunta de quantas pessoas no
+ * trecho dado (o chamador corta na última reserva confirmada pela IA)? Cada pergunta da IA que casa `ASKED_HOW_MANY` é lida com as falas
+ * do cliente logo depois dela (até a próxima fala da IA/equipe); vale a ÚLTIMA resposta que decide: grupo ("eu e minha filha", "duas") =
+ * `true`, individual ("só eu", "não", "só acompanha") = `false`; resposta que não diz nada não muda o que valia.
+ */
+export function groupAnsweredIn(history: ReadonlyArray<{ de: string; texto: string }>): boolean {
+  let answered = false;
+  for (let i = 0; i < history.length; i++) {
+    const m = history[i];
+    // Revisão do #267: fala do cliente que diz que é SÓ ele ("na verdade só eu, ela desistiu"), mesmo fora da resposta à pergunta, zera.
+    if (m.de === "cliente") {
+      if (saysAloneNow(m.texto)) answered = false;
+      continue;
+    }
+    if (!ASKED_HOW_MANY.test(norm(m.texto))) continue;
+    const parts: string[] = [];
+    for (let j = i + 1; j < history.length && history[j].de === "cliente"; j++) parts.push(history[j].texto);
+    if (parts.length === 0) continue;
+    const text = parts.join(" ").slice(0, 800);
+    const ans = groupCountAnswer(text);
+    if (ans === "grupo" || (typeof ans === "number" && ans >= 2)) answered = true;
+    else if (answersAlone(text)) answered = false;
+    // as falas lidas como resposta não são relidas (uma delas pode ser "só eu" dentro da resposta de grupo já decidida acima)
+    i += parts.length;
+  }
+  return answered;
+}
+
+/**
+ * 2ª revisão do #267: "vou sozinha", "minha filha desistiu", "ela não vai mais", "cancela a da minha filha, fica só a minha". Sempre com a
+ * ressalva de `saysAloneNow` (grupo na própria frase não zera); na dúvida, zera (a IA pergunta de novo: o erro barato).
+ */
+const ALONE_NOW =
+  /\bsozinh[ao]s?\b|\bdesist\w*|\b(?:ela|ele|(?:o|a)\s+\w+|(?:meu|minha)\s+\w+)\s+(?:nao\s+vai\s+mais|nao\s+vem\s+mais|nao\s+vai\s+poder)\b|\b(?:fica|eh?|agora\s+eh?)\s+(?:so|apenas|somente)\s+(?:a\s+minha|o\s+meu)\b|\b(?:tira|tirar|retira|remove)\s+(?:a|o)\s+(?:minha|meu)\s+\w+/;
+/** "não vou sozinha" é o contrário (alguém vai junto). */
+const NOT_ALONE = /\bnao\s+(?:vou|vai|vem|irei)\s+sozinh/;
+
+/**
+ * Revisão do #267: a fala do cliente, POR SI SÓ, diz que agora é só ele ("na verdade só eu", "ela só acompanha", "1 pessoa") sem trazer
+ * grupo junto ("só eu e minha filha" não conta). O "não" solto fica de fora: fora da resposta à pergunta de quantas pessoas ele responde
+ * outra coisa ("esse horário serve?" → "não") e zerar o grupo por ele traria de volta o laço da pergunta.
+ */
+export function saysAloneNow(text: string): boolean {
+  const n = norm(withEh(text));
+  if (!ONLY_ME.test(n) && !COMPANION_ONLY.test(n) && !(ALONE_NOW.test(n) && !NOT_ALONE.test(n))) return false;
+  if (mentionsGroup(text)) return false;
+  // o "só" pode estar grudado no grupo ("é só eu e minha filha"): sem ele, a frase ainda conta 2+ = não é "só eu"
+  const withoutOnly = text.replace(/\b(?:s[óo]|apenas|somente)\s+/gi, "");
+  for (const t of [text, withoutOnly]) {
+    const ans = groupCountAnswer(t);
+    if (ans === "grupo" || (typeof ans === "number" && ans >= 2)) return false;
+  }
+  return true;
+}
+
+/** A resposta diz que é SÓ o cliente ("só eu", "não", "é pra mim", "ela só acompanha"). */
+function answersAlone(text: string): boolean {
+  const n = norm(withEh(text));
+  return ONLY_ME.test(n) || ANSWER_ALONE.test(n) || COMPANION_ONLY.test(n);
 }
 
 /**
@@ -400,6 +489,28 @@ const PRESENCE_YES = new Set([
   "pode confirmar",
   "pode confirmar sim",
   "sim pode confirmar",
+  // Rodada de acertos, item 5: afirmações INEQUÍVOCAS de que vem, ditas de outro jeito. "👍" segue FORA: no WhatsApp é o "ok/recebi"
+  // genérico (lido como ciência do lembrete, não compromisso de vir) e foi excluído de propósito no #251; "claro" e "vou" sozinhos também.
+  "estarei ai",
+  "estarei presente",
+  "sim estarei",
+  "estarei sim",
+  "sim estarei presente",
+  "vou estar la",
+  "vou estar ai",
+  "vou estar la sim",
+  "sim vou estar la",
+  "pode contar comigo",
+  "sim pode contar comigo",
+  "confirmadissimo",
+  "confirmadissima",
+  "sim confirmado",
+  "sim confirmada",
+  "confirmado sim",
+  "confirmada sim",
+  "claro que sim",
+  "sim claro",
+  "claro que vou",
 ]);
 /** Cortesia que pode vir DEPOIS da afirmação (nunca sozinha). Mais longas primeiro. */
 const PRESENCE_COURTESY = ["ate amanha", "ate mais", "ate la", "ta bom", "por favor", "obrigado", "obrigada", "brigado", "brigada", "valeu", "ok", "ta"];

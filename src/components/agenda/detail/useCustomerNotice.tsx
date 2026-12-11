@@ -6,6 +6,7 @@ import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
+import { BOOKING_COPY } from "@/lib/bookingCopy";
 import {
   noticeNeedsConfirm,
   notifyArgs,
@@ -167,7 +168,7 @@ export function useUndoNoticeGate(
       if (warning.kind === "pending") {
         // O aviso ainda não saiu: desfazer o cancela. Um toque só (desfaz e informa), sem segunda confirmação.
         await req.perform();
-        toast.info("O aviso ao cliente foi cancelado.");
+        toast.info(BOOKING_COPY.toast.noticeCancelled);
         return;
       }
       const conversationId = warning.kind === "sent" ? warning.conversationId : undefined;

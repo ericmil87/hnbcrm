@@ -4,7 +4,7 @@
  * Os rótulos dos motivos vêm do servidor (`reasonLabel`): nada é inventado aqui.
  */
 
-export type NoticeEvent = "rescheduled" | "cancelled" | "approved" | "declined";
+export type NoticeEvent = "rescheduled" | "cancelled" | "approved" | "declined" | "expired";
 
 /** Retorno de `schedulingCustomerNotices.getCustomerNoticePlan`. */
 export interface CustomerNoticePlanView {
@@ -18,6 +18,8 @@ export interface CustomerNoticePlanView {
 export interface CustomerNoticeRowView {
   event: NoticeEvent;
   status: "pending" | "sent" | "skipped";
+  /** Entrega real da mensagem (só em `sent`): `failed` = o canal recusou ("não entregue"). */
+  delivery?: "sent" | "failed" | "pending";
   reason?: string;
   reasonLabel?: string;
   channel?: string;
@@ -32,6 +34,7 @@ export const NOTICE_EVENT_PT: Record<NoticeEvent, string> = {
   cancelled: "cancelamento",
   approved: "aprovação do pedido",
   declined: "recusa do pedido",
+  expired: "pedido vencido sem resposta",
 };
 
 /** Retorno de `schedulingCustomerNotices.getUndoNoticeState`: `null` = sem acesso (nada aparece); `{}` = cliente não avisado. */
@@ -91,6 +94,27 @@ export function undoNoticeText(w: UndoNoticeWarning): string {
   return w.kind === "sent"
     ? `O cliente já recebeu o aviso de ${NOTICE_EVENT_PT[w.event]}. Combine com ele pela conversa (o desfazer não manda mensagem).`
     : "O aviso ao cliente ainda não saiu e será cancelado.";
+}
+
+/** Tom da linha da história: `error` (não entregue) ganha cor e ícone de alerta; `muted` é o resto. */
+export type HistoryTone = "muted" | "error";
+
+/**
+ * Entrega real da mensagem já enviada (`delivery`, só em linhas `sent`): `failed` = o canal recusou ("não entregue"),
+ * `pending` = ainda sem confirmação ("enviando…"), ausente ou `sent` = como sempre.
+ */
+export function deliveryState(status: string, delivery: "sent" | "failed" | "pending" | undefined): "ok" | "failed" | "pending" {
+  if (status !== "sent") return "ok";
+  return delivery === "failed" ? "failed" : delivery === "pending" ? "pending" : "ok";
+}
+
+/** Linha da história do agendamento com o tom. Campo ausente (leitor sem detalhe) não quebra: "não avisado" genérico. */
+export function noticeHistoryView(r: CustomerNoticeRowView, when: string): { text: string; tone: HistoryTone; failed: boolean } {
+  const ev = NOTICE_EVENT_PT[r.event];
+  const d = deliveryState(r.status, r.delivery);
+  if (d === "failed") return { text: `Aviso não entregue ao cliente (${ev}) em ${when}`, tone: "error", failed: true };
+  if (d === "pending") return { text: `Enviando aviso ao cliente (${ev})…`, tone: "muted", failed: false };
+  return { text: noticeHistoryText(r, when), tone: "muted", failed: false };
 }
 
 /** Linha da história do agendamento. Campo ausente (leitor sem detalhe) não quebra: "não avisado" genérico. */

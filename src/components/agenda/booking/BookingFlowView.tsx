@@ -13,6 +13,7 @@ import { Spinner } from "@/components/ui/Spinner";
 import { BOOKING_COPY } from "@/lib/bookingCopy";
 import { fillVocab } from "@/lib/agendaCopy";
 import { VOCAB } from "@/lib/vocab";
+import { partyRescheduleNote, type PartyView } from "@/lib/agendaParty";
 import { isValidLocalDate, parseMinutes, zonedAtMinutes, zonedDateTimeLabel, zonedTimeLabel, type LocalDate } from "@/lib/agendaZone";
 import {
   BOOKING_STEPS,
@@ -85,7 +86,7 @@ export interface BookingFlowViewProps {
   clientName: string;
   whoOk: boolean;
   /** Modo remarcar; `fromStartTime` mostra "De X para Y" na revisão. */
-  reschedule?: { fromStartTime?: number; inParty?: boolean } | null;
+  reschedule?: { fromStartTime?: number; inParty?: boolean; party?: PartyView } | null;
   busy: boolean;
   failure: FailureView | null;
   onRetry: () => void;
@@ -569,6 +570,7 @@ function ReviewStep({
     ...whenRows,
     [t.review.where, where],
   ];
+  const partyNote = reschedule?.inParty ? partyRescheduleNote(reschedule.party, clientName, tz) : "";
   return (
     <div className="space-y-4">
       <h3 className="text-base font-semibold text-text-primary">{reschedule ? t.review.headingReschedule : t.review.heading}</h3>
@@ -624,9 +626,9 @@ function ReviewStep({
 
       {!whoOk && <p className="text-sm text-semantic-warning">{t.review.noWho}</p>}
 
-      {reschedule?.inParty && reschedule.fromStartTime !== undefined && (
+      {partyNote && (
         <p role="status" className="rounded-card border border-semantic-warning/40 bg-semantic-warning/5 p-3 text-sm text-text-primary">
-          {fillVocab(t.review.partyNote, { nome: clientName, hora: zonedTimeLabel(reschedule.fromStartTime, tz) })}
+          {partyNote}
         </p>
       )}
 

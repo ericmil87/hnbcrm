@@ -41,7 +41,7 @@ describe("CustomerNoticeCard (item 8)", () => {
     await waitFor(() =>
       expect(update).toHaveBeenCalledWith({
         organizationId: "org1",
-        patch: { customerNotices: { enabled: true, rescheduled: true, cancelled: true, approved: true, declined: false } },
+        patch: { customerNotices: { enabled: true, rescheduled: true, cancelled: true, approved: true, declined: false, expired: false } },
       })
     );
   });
@@ -78,5 +78,20 @@ describe("CustomerNoticeCard (item 8)", () => {
     expect(screen.getByText("Valem depois de ligar o aviso.")).toBeInTheDocument();
     rerender(<CustomerNoticeCard organizationId={"org1" as never} now={0} canManage value={{ ...OFF, enabled: true }} />);
     expect(screen.queryByText("Valem depois de ligar o aviso.")).toBeNull();
+  });
+
+  it("'Pedido que venceu sem resposta': desligado por padrão e desabilitado sem prazo do pedido", () => {
+    render(<CustomerNoticeCard organizationId={"org1" as never} now={0} canManage value={OFF} />);
+    const box = screen.getByLabelText(/^Pedido que venceu sem resposta/);
+    expect(box).not.toBeChecked();
+    expect(box).toBeDisabled();
+    expect(screen.getByText("Vale quando o prazo do pedido está ligado.")).toBeInTheDocument();
+  });
+
+  it("com prazo ligado a caixa vale, explica e grava `expired` sozinha quando o aviso está ligado", async () => {
+    render(<CustomerNoticeCard organizationId={"org1" as never} now={0} canManage holdHours={24} value={{ ...OFF, enabled: true, ack: { by: "m", at: 1 }, expired: false }} />);
+    expect(screen.getByText("Só quando o pedido vence pelo prazo de resposta.")).toBeInTheDocument();
+    await userEvent.click(screen.getByLabelText(/^Pedido que venceu sem resposta/));
+    await waitFor(() => expect(update).toHaveBeenCalledWith({ organizationId: "org1", patch: { customerNotices: { expired: true } } }));
   });
 });

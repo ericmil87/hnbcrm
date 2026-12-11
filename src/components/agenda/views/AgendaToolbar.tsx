@@ -153,6 +153,7 @@ export function AgendaToolbar(p: AgendaToolbarProps) {
       ...filterItems.map((i, k) => ({ ...i, separatorBefore: k === 0 })),
       ...actionItems.map((i, k) => ({ ...i, separatorBefore: k === 0 })),
       ...colorItems,
+      ...densityItems,
     ];
     const CurrentIcon = VIEW_ICON[p.view];
     return (

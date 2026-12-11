@@ -109,7 +109,10 @@ describe("classificação do ato (só a equipe avisa)", () => {
 
 describe("interruptor e idempotência", () => {
   it("sem aceite NADA liga, mesmo com eventos marcados; eventos ausentes = pré-marcados", () => {
-    expect(resolveCustomerNotices(undefined)).toEqual({ enabled: false, ack: undefined, events: { rescheduled: true, cancelled: true, approved: true, declined: true } });
+    expect(resolveCustomerNotices(undefined)).toEqual({ enabled: false, ack: undefined, events: { rescheduled: true, cancelled: true, approved: true, declined: true, expired: false } });
+    // `expired` é o caso OPCIONAL: ausente = desligado, mesmo com o aviso ligado.
+    expect(resolveCustomerNotices({ ack: { by: "m", at: 1 } }).events.expired).toBe(false);
+    expect(resolveCustomerNotices({ ack: { by: "m", at: 1 }, expired: true }).events.expired).toBe(true);
     expect(resolveCustomerNotices({ enabled: true }).enabled).toBe(false);
     expect(resolveCustomerNotices({ ack: { by: "m", at: 1 } }).enabled).toBe(true);
     expect(resolveCustomerNotices({ ack: { by: "m", at: 1 }, enabled: false }).enabled).toBe(false);

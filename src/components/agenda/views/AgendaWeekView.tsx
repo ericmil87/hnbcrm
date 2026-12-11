@@ -344,7 +344,8 @@ export function AgendaWeekView({
                     );
                   })}
                   {d.overflow.map((o) => {
-                    // Ficha pequena no fim do grupo (não ocupa faixa); abre o dia.
+                    // Ficha pequena no fim do grupo (não ocupa faixa); abre o dia. No toque é só indicador (`coarse:pointer-events-none`:
+                    // 32 px não é alvo de 44 px e o toque passa para o bloco de baixo); quem toca abre o dia pelo CABEÇALHO (min-h-12).
                     const bottom = (o.endMin / 60) * hourPx;
                     return (
                       <button
@@ -357,7 +358,7 @@ export function AgendaWeekView({
                           onOpenDay(d.localDate);
                         }}
                         style={{ top: Math.max(0, bottom - 20) }}
-                        className="absolute right-0.5 z-20 flex h-[18px] min-w-[26px] before:absolute before:-inset-1.5 before:content-[''] coarse:h-8 coarse:min-w-8 coarse:before:hidden items-center justify-center rounded-full border border-border bg-surface-raised px-1.5 text-micro font-semibold text-text-primary shadow-card hover:bg-surface-overlay focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
+                        className="absolute right-0.5 z-20 flex h-[18px] min-w-[26px] before:absolute before:-inset-1.5 before:content-[''] coarse:before:hidden coarse:pointer-events-none items-center justify-center rounded-full border border-border bg-surface-raised px-1.5 text-micro font-semibold text-text-primary shadow-card hover:bg-surface-overlay focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
                       >
                         {fillVocab(blk.moreLabel, { n: o.hidden })}
                       </button>

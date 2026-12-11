@@ -278,7 +278,7 @@ cp -r .claude/skills/hnbcrm/ ~/.openclaw/workspace/skills/hnbcrm/
 | `crm_list_scheduling_services` | List the active bookable services |
 | `crm_list_scheduling_resources` | List the active people, rooms and equipment |
 | `crm_find_slots` | Free times for a service (window up to 7 days); the only valid source of times |
-| `crm_list_agenda` | Appointments of a day or range, with a stable cursor |
+| `crm_list_agenda` | Appointments of a day or range, with a stable cursor (`conversationId` is omitted when the key's member cannot open that conversation) |
 | `crm_get_appointment` | One appointment with conflicts and status history |
 | `crm_list_scheduling_pending` | Proposals to approve, open conflicts, no-outcome appointments, suggestions |
 | `crm_preview_appointment` | Dry run of a booking (or reschedule); writes nothing |

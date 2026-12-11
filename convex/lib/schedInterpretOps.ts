@@ -228,8 +228,11 @@ type Case = {
   services: Doc<"schedServices">[];
 };
 
-/** Mensagem de SISTEMA da agenda ao cliente (item 8): não é fala da equipe nem proposta; a interpretação a ignora. */
-function isAgendaNoticeMessage(m: { metadata?: Record<string, unknown> }): boolean {
+/**
+ * Mensagem de SISTEMA da agenda ao cliente (item 8): não é fala da equipe nem proposta; a interpretação a ignora. Porta única do teste
+ * "é aviso da agenda?": a janela de cancelamento da IA (`schedAiChangeOps.answerSincePrompt`) usa esta mesma função.
+ */
+export function isAgendaNoticeMessage(m: { metadata?: Record<string, unknown> }): boolean {
   return m.metadata?.schedNotice !== undefined;
 }
 

@@ -47,6 +47,21 @@ describe("presenceConfirmAnswer: lista branca FECHADA, resposta inteira", () => 
     "sim ok",
     "Sim 👍",
     "Sim, pode confirmar",
+    // rodada de acertos, item 5: afirmações inequívocas ditas de outro jeito
+    "Estarei aí",
+    "estarei presente",
+    "Sim, estarei",
+    "estarei sim!",
+    "Vou estar lá",
+    "vou estar aí, obrigada",
+    "Sim, vou estar lá",
+    "Pode contar comigo",
+    "Confirmadíssimo!",
+    "sim, confirmada",
+    "Confirmado, sim",
+    "Claro que sim",
+    "sim, claro",
+    "Claro que vou!",
   ])("confirma: %j", (t) => expect(presenceConfirmAnswer(t)).toBe(true));
 
   test.each([
@@ -89,6 +104,23 @@ describe("presenceConfirmAnswer: lista branca FECHADA, resposta inteira", () => 
     "confirma pra mim?",
     "pode ser",
     "isso",
+    // rodada de acertos, item 5: as quase-iguais das novas que seguem FORA (ressalva, dúvida, tentativa, ciência genérica)
+    "👍👍",
+    "ok 👍",
+    "claro",
+    "claro, mas vou atrasar",
+    "acho que sim, estarei lá",
+    "acho que vou, anota aí que eu vou",
+    "vou tentar estar lá",
+    "talvez eu esteja aí",
+    "estarei lá se der",
+    "vou estar lá mas posso chegar atrasada",
+    "pode contar comigo?",
+    "claro que não",
+    "não estarei",
+    "não vou estar lá",
+    "sim, mas vou atrasar",
+    "vou sim, mas pode confirmar pra mim?",
   ])("NÃO confirma: %j", (t) => expect(presenceConfirmAnswer(t)).toBe(false));
 
   test("tipo errado nunca confirma", () => {

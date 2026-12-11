@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { appointmentTooltip, compactText, firstName, widthClass, COMPACT_MAX_PX, placeText, planBlock, statusFlags, timeRangeLabel } from "./agendaBlockText";
 import { appointmentTone, NEUTRAL_TONE, PALETTE_SIZE, toneAt, toneIndexOf } from "./agendaColors";
 import { initialScrollMinute, scrollTopFor, visibleHours } from "./agendaScroll";
-import { DENSITY_HOUR_PX, PREFS_KEY, readPrefs, writePrefs } from "./agendaPrefs";
+import { DENSITY_HOUR_PX, effectiveDensity, PREFS_KEY, readPrefs, writePrefs } from "./agendaPrefs";
 import { buildMonthLines, cutMonthLines, monthMaxLines, unseenCount } from "./agendaMonthLines";
 import { buildWeekModel, LANES_DESKTOP, LANES_MOBILE, type WeekResource } from "./agendaWeekGrid";
 import type { GridAppointment, InternalItem } from "./agendaGrid";
@@ -392,5 +392,21 @@ describe("tom neutro e fechamentos por dia", () => {
     expect(days.find((d) => d.localDate === "2026-12-02")!.incomplete).toBe(true);
     expect(days.find((d) => d.localDate === "2026-11-10")!.incomplete).toBe(false);
     expect(buildMonthGrid({ date: "2026-11-26", cells, lines, truncated: false }).flat().some((d) => d.incomplete)).toBe(false);
+  });
+});
+
+describe("effectiveDensity (padrão por aparelho)", () => {
+  it("sem escolha: Confortável no toque, Padrão no computador", () => {
+    expect(effectiveDensity(undefined, true)).toBe("confortavel");
+    expect(effectiveDensity(undefined, false)).toBe("padrao");
+  });
+  it("quem já escolheu mantém a escolha, em qualquer aparelho", () => {
+    expect(effectiveDensity("compacta", true)).toBe("compacta");
+    expect(effectiveDensity("padrao", true)).toBe("padrao");
+    expect(effectiveDensity("confortavel", false)).toBe("confortavel");
+  });
+  it("30 min no Confortável tem 36 px (contra 28 px no Padrão)", () => {
+    expect(DENSITY_HOUR_PX.confortavel / 2).toBe(36);
+    expect(DENSITY_HOUR_PX.padrao / 2).toBe(28);
   });
 });

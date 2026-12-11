@@ -11,11 +11,16 @@ import {
   actionLabel,
   appointmentHistory,
   availableActions,
+  BAR_LABEL,
+  detailBarLayout,
   isProposalExpired,
   type DetailAction,
   type HistoryInput, isFutureDay } from "@/lib/appointmentActions";
 import { joinNames, longRangePhrase } from "@/lib/bookingFlow";
 import { HUMAN_UNDO_COPY } from "@/lib/agendaHumanConfirm";
+import { partyHeading, type PartyView } from "@/lib/agendaParty";
+import { zonedTimeLabel } from "@/lib/agendaZone";
+import { fillVocab } from "@/lib/agendaCopy";
 
 const t = DETAIL_COPY;
 
@@ -58,6 +63,10 @@ export interface AppointmentDetailViewProps {
   contactPhone?: string;
   /** Remarcação: o outro lado ("Remarcado para ..." no antigo, "Remarcado de ..." no novo). Sem `onOpen` é só texto. */
   rescheduleLinks?: ReadonlyArray<{ text: string; onOpen?: () => void }>;
+  /** `getAppointment.party`: "Grupo de N" e os irmãos que o leitor vê. Ausente = não é grupo. */
+  party?: PartyView;
+  /** Abre o detalhe de um irmão (ausente = só texto). */
+  onOpenSibling?: (appointmentId: string) => void;
 }
 
 /** Conteúdo do painel do agendamento, só por props: dados, status, origem, avisos, ações e histórico. */
@@ -78,6 +87,8 @@ export function AppointmentDetailView({
   contactPhone,
   partyNeedsResolve,
   rescheduleLinks,
+  party,
+  onOpenSibling,
 }: AppointmentDetailViewProps) {
   const expired = isProposalExpired(appt.status, appt.startTime, now, appt.needsAttention?.code);
   const actions = availableActions({
@@ -98,7 +109,8 @@ export function AppointmentDetailView({
   const where = joinNames(appt.resources.map((r) => r.name));
   const history = appointmentHistory(appt);
 
-  const otherItems: MenuItem[] = actions.other.map((action) => ({
+  const bar = detailBarLayout(actions, declineFirst);
+  const otherItems: MenuItem[] = bar.menu.map((action) => ({
     id: action,
     label: actionLabel(action),
     onSelect: () => onAction(action),
@@ -165,25 +177,56 @@ export function AppointmentDetailView({
         ))}
       </dl>
 
-      {(actions.status.length > 0 || otherItems.length > 0) && (
-        <div className="flex flex-wrap items-center gap-2" role="group" aria-label={VOCAB.scheduling.name}>
-          {actions.status.map((action) => (
-            <Button
-              key={action}
-              type="button"
-              variant={action === "rebook" ? "secondary" : action === "decline" ? (declineFirst ? "danger" : "secondary") : "primary"}
-              disabled={busy}
-              onClick={() => onAction(action)}
-            >
-              {actionLabel(action)}
-            </Button>
-          ))}
+      {partyHeading(party) && party && (
+        <section aria-label={partyHeading(party)!} className="space-y-1">
+          <h3 className="text-caption font-semibold uppercase tracking-wide text-text-muted">{partyHeading(party)}</h3>
+          {party.siblings.length > 0 && (
+            <ul className="space-y-1">
+              {party.siblings.map((sb) => {
+                const name = sb.shortName ?? t.party.siblings;
+                const text = `${name}${sb.isTitular ? ` · ${t.party.titular}` : ""} · ${zonedTimeLabel(sb.startTime, tz)}`;
+                return (
+                  <li key={sb._id}>
+                    {onOpenSibling ? (
+                      <Button type="button" variant="ghost" className="-ml-4 min-h-11 justify-start" aria-label={`${fillVocab(t.party.open, { nome: name })} (${zonedTimeLabel(sb.startTime, tz)})`} onClick={() => onOpenSibling(sb._id)}>
+                        {text}
+                        <ChevronRight size={16} aria-hidden="true" />
+                      </Button>
+                    ) : (
+                      <p className="text-sm text-text-primary">{text}</p>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </section>
+      )}
+
+      {(bar.primary || bar.secondary || otherItems.length > 0) && (
+        // Uma linha só (360 px): ação do momento + Remarcar + "⋯" com o resto (Cancelar primeiro). Rótulos curtos, sem quebra.
+        <div className="flex flex-nowrap items-center gap-2" role="group" aria-label={VOCAB.scheduling.name}>
+          {[bar.primary, bar.secondary].map((action) =>
+            action ? (
+              <Button
+                key={action}
+                type="button"
+                variant={action === bar.primary ? (action === "decline" ? "danger" : "primary") : "secondary"}
+                className="min-w-0 flex-1 whitespace-nowrap px-3"
+                aria-label={BAR_LABEL[action] ? actionLabel(action) : undefined}
+                disabled={busy}
+                onClick={() => onAction(action)}
+              >
+                {BAR_LABEL[action] ?? actionLabel(action)}
+              </Button>
+            ) : null
+          )}
           {otherItems.length > 0 && (
             <Menu
               ariaLabel="Mais ações do horário"
               items={otherItems}
               trigger={(triggerProps) => (
-                <Button type="button" variant="secondary" iconOnly aria-label="Mais ações do horário" {...triggerProps}>
+                <Button type="button" variant="secondary" iconOnly className="shrink-0" aria-label="Mais ações do horário" {...triggerProps}>
                   <MoreHorizontal size={18} aria-hidden="true" />
                 </Button>
               )}

@@ -4,6 +4,52 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 
 ## [Unreleased]
 
+### Agenda: ajustes do teste de ponta a ponta
+
+- **Remarcar pela fila de Pendências mostra o nome certo.** Antes a folha dizia "Cliente desta conversa" para todo mundo; agora mostra o nome do cliente (ou do convidado). Quem não vê o nome do cliente continua vendo o texto genérico.
+- **Densidade no celular.** O menu da barra da Agenda tem "Densidade compacta/padrão/confortável", para quem usa só o celular trocar o "Confortável" que virou padrão.
+
+### Agenda no celular: menos toques
+
+- **Remarcar à vista no horário.** A barra do horário agora cabe em uma linha: a ação do momento (Chegou, Confirmar, Atendido ou Aprovar), "Remarcar" e o menu "⋯". Cancelar e Recusar são os primeiros itens do menu; nenhuma ação sumiu.
+- **"Marcar horário" do Painel abre a folha de marcar** direto, sem passar pela agenda antes.
+- **Confirmar Cancelar e Recusar mostra qual horário é** (cliente, serviço, dia e hora), como já era no Aprovar.
+- **Desfazer uma remarcação sempre termina no horário que voltou a valer**, também quando a remarcação veio de "Sem lugar".
+- **Semana no celular:** o "+N" deixou de ser um botão pequeno; toque no dia (cabeçalho da coluna) para abri-lo.
+- **Alvos de toque de 44 px** no link "Configurações › Dados da empresa" (fuso) e no interruptor "Ligar Telegram para a equipe" (a linha toda é o botão).
+- **Aviso "Em teste" da IA** aparece junto de Remarcar e de Cancelar, na opção que ele afeta.
+- **"Não entregue" na linha do tempo.** Quando o WhatsApp recusa um aviso ou lembrete, o horário mostra "não entregue" em vermelho, com o botão "Abrir conversa" para quem tem acesso; "Enviando…" aparece enquanto o canal ainda não confirmou.
+- **Caixa "Pedido que venceu sem resposta"** em Aviso ao cliente (desligada; só vale com o prazo do pedido ligado).
+- **Grupo no horário.** O detalhe mostra "Grupo de N" com os outros do grupo (toque para abrir), e a remarcação de um membro diz quantos ficam e a hora deles ("Só o horário de Ana muda. Os outros 2 do grupo continuam às 18:00."); com horas diferentes, não cita hora.
+- **Agenda no celular abre em "Confortável"** para quem ainda não escolheu a densidade (blocos de 30 min maiores). Quem já escolheu mantém; o computador não muda.
+
+### Agenda: fluxo mais redondo
+
+- **"Não entregue" no histórico do horário.** Quando o WhatsApp recusa o aviso ou o lembrete depois de enviado, o histórico do agendamento passa a saber disso (antes dizia "Cliente avisado" mesmo assim), e o "Desfazer" não trata esse aviso como recebido pelo cliente.
+- **Aviso opcional quando o pedido vence sem resposta.** Nova opção no aviso ao cliente, "Pedido que venceu sem resposta", desligada por padrão: quando o prazo de resposta de um pedido acaba, o cliente recebe "Seu pedido de … não foi confirmado a tempo e a vaga foi liberada. Se ainda quiser, é só pedir um novo horário por aqui." Recusar depois um pedido que já venceu não manda mais "Não foi possível confirmar" atrasado, e vencer, recusar, desfazer e vencer de novo não repete a mensagem.
+- **Lembrete na ordem certa.** Se há um aviso de mudança do mesmo horário prestes a sair, o lembrete espera a passada seguinte em vez de chegar antes do aviso.
+- **Lembretes não bagunçam a caixa de entrada.** O lembrete não sobe mais a conversa para o topo nem troca a prévia; aviso de mudança e "Presença confirmada" continuam como antes.
+- **Grupo no detalhe do horário.** O detalhe sabe quantas pessoas tem o grupo e quem continua em qual horário.
+- **Aviso de pedido para aprovar mais útil.** "A IA reservou um horário para Ana e aguarda você" (com o nome só para quem pode ver esse cliente), e o aviso sai das não lidas quando o pedido é aprovado, recusado, cancelado ou vence; desfazer a recusa traz o mesmo aviso de volta (sem duplicar).
+- **Pendências em ordem.** A fila de pedidos vem pelo horário (os vencidos no fim) e o grupo aparece com a pessoa principal primeiro; com muitos pedidos, os mais próximos nunca ficam de fora da lista.
+- **"Abrir conversa" só para quem pode abrir.** Quem vê o horário mas não a conversa do cliente (outra carteira, ou sem acesso à Caixa de Entrada) não recebe mais o link para a conversa no detalhe, na grade, em "Agenda de hoje" e nas pendências.
+- **Interruptor de emergência (uso interno).** Um único ajuste do servidor suspende todas as mensagens automáticas da agenda ao cliente, sem mexer nos horários.
+
+### Agenda: conversa com a IA mais fluida
+
+- **"Sim" à pergunta de presença da IA confirma.** Quando o cliente responde o lembrete de um jeito vago ("acho que vou, anota aí"), a IA manda uma pergunta padrão ("Só para confirmar: você vem no seu horário de …?"). O "sim" a essa pergunta confirma a presença, pelas mesmas regras do "sim" ao lembrete. Se a IA perguntou outra coisa, ou houve outra conversa no meio, o "sim" não confirma. Se na mesma resposta a IA registrou algo (um pedido de troca, por exemplo), a pergunta não sai e o cliente recebe a notícia do registro. Só vale nas organizações com a confirmação por resposta ligada.
+- **A IA não pergunta de novo quantas pessoas são.** Depois que o cliente respondeu "somos 2", a resposta vale até uma reserva ser confirmada, ou até ele dizer que agora é só ele ("na verdade só eu", "vou sozinha", "minha filha desistiu", "ela não vai mais", "fica só a minha"). Se o horário escolhido foi tomado, a IA busca de novo para o mesmo número de pessoas.
+- **"Anotei para você e sua filha" sem reserva vira as opções de novo.** Em pedido de grupo, quando a IA dizia que anotou sem ter registrado, o cliente recebia um repasse para a equipe. Agora, quando a IA buscou horários para o grupo na mesma resposta, ele recebe esses horários de volta ("Os horários que encontrei para 2 pessoas são…") e é convidado a escolher um. Horários de uma busca anterior, ou buscados para uma pessoa só, nunca são reapresentados (o grupo pode ter mudado de tamanho); nesses casos o repasse continua.
+
+### Agenda: IA mais assertiva, sem afirmar o que não aconteceu
+
+- **Pedido de troca dito como é.** Com a IA remarcando ligada, "seu horário de terça continua valendo até a equipe aprovar a troca" não é mais barrado. Quando a resposta da IA cai, o texto padrão diz a verdade: "Seu pedido de troca para … está registrado; seu horário atual de … continua valendo até a equipe confirmar." "Remarquei" continua exigindo a troca feita.
+- **A IA pode repetir a hora que o cliente disse para dizer que não encontrou, pedir que a equipe confira ou corrigir.** "Sobre a quarta às 9h: não encontrei nenhum horário por este número", "Vou pedir para a equipe conferir o seu horário de amanhã às 10h" e "Aqui está marcado às 14h, não às 10h" passam, desde que a frase seja só isso. Qualquer coisa a mais na frase ("…às 10h como cancelada", "…: nenhuma reserva foi cancelada") faz a resposta ser trocada pelo texto padrão. Afirmar, oferecer ou dar a entender que essa hora vale ("não houve mudança no seu horário das 10h", "não foi cancelado") continua barrado. Se a resposta cair mesmo assim, o cliente recebe "não encontrei horário por este número" ou o horário real que está no sistema, em vez do texto genérico.
+- **Citar uma colega não vira pedido para duas.** "Eu e a Bia trabalhamos juntas, ela que me falou de vocês" não registra mais um pedido para 2 pessoas. Sem pedido claro de grupo, a IA pergunta se o horário é só para o cliente ou para mais alguém. "Pra minha filha e pra mim", "tem horário pra duas?" e "vou levar minha filha também, ela corta junto" seguem como grupo. Quando a IA pergunta, "sim, minha filha também" e "pra mim e pra ela" já valem como resposta, sem perguntar de novo.
+- **"Já passei seu pedido" é repasse, não remarcação**, quando a frase só fala do repasse ("…para a equipe", "…e eles te respondem por aqui", "aguarde o retorno"). Com o repasse criado, a frase passa; sem ele, ou com qualquer outra coisa junto ("agora é quinta às 15h", "semana que vem tá certo"), continua barrada.
+- **O lembrete não atrapalha o cancelamento.** Se o lembrete chega entre a pergunta de cancelamento e o "sim" do cliente, o "sim" cancela. Mensagem da IA ou da equipe, ou aviso de mudança de horário, nesse meio continua encerrando a pergunta.
+- **Mais jeitos de confirmar presença.** "Estarei aí", "pode contar comigo", "claro que sim", "confirmadíssimo" e parecidos confirmam. "👍", "acho que sim", "vou tentar" e "sim, mas…" continuam fora. Para resposta vaga, a IA pergunta de volta em vez de passar para a equipe.
+
 ## [0.88.0] - 2026-12-11
 
 ### Admin da plataforma: VIP, quem esteve online e listas melhores

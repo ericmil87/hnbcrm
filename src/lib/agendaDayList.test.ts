@@ -59,6 +59,15 @@ describe("lista por horário", () => {
   });
 });
 
+describe("lista por horário: grupo", () => {
+  it("mesmo horário: mantém a ordem do servidor (titular primeiro), sem desempate por id", () => {
+    const titular = { ...appt(["sala1"], at(10), at(11)), _id: "z-titular" as never };
+    const acomp = { ...appt(["sala2"], at(10), at(11)), _id: "a-acomp" as never };
+    const [g] = buildDayList({ day: day([titular, acomp]), internal: [], groupBy: "room", mode: "hora", now: NOW, withFree: false });
+    expect(g.entries.map((e) => e.id)).toEqual(["appt:z-titular", "appt:a-acomp"]);
+  });
+});
+
 describe("lista por recurso", () => {
   const input = (d: DayInput, over = {}) => ({ day: d, internal: [], groupBy: "room" as const, mode: "recurso" as const, now: NOW, withFree: true, ...over });
 
