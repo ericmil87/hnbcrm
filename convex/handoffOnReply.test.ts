@@ -283,7 +283,15 @@ describe("não aceita", () => {
     const s = await seedOrg();
     const handoffId = await requestHandoff(s);
     const now = Date.now();
-    await t.run(async (ctx) => ctx.db.patch(s.conversationId, { lastInboundAt: now - 1_000 }));
+    // PR-2b: a regra lê o turno do cliente nas mensagens, então o inbound tem de existir (não basta `lastInboundAt`).
+    await t.run(async (ctx) => {
+      await ctx.db.patch(s.conversationId, { lastInboundAt: now - 1_000 });
+      await ctx.db.insert("messages", {
+        organizationId: s.organizationId, conversationId: s.conversationId, leadId: s.leadId,
+        direction: "inbound", senderType: "contact", content: "oi", contentType: "text",
+        isInternal: false, createdAt: now - 1_000,
+      });
+    });
     const messageId = await fromPhone(s, GREETING, { sentAt: now });
     const m = await t.run(async (ctx) => ctx.db.get(messageId!));
     expect(m!.metadata?.autoReply).toBe(true);
