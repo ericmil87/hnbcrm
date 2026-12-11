@@ -10,6 +10,10 @@
  *     × {avisar, não avisar} + desfazer (da recusa; desfazer aprovação não existe no produto) + a IA cancela a proposta a
  *     pedido do cliente, com a resposta dela entregue (ato do cliente: ele passa a conhecer o estado atual; aprovar e,
  *     antes do envio, a IA cancelar não repete o cancelamento).
+ *     Acertos: + `E` = o pedido VENCE pelo prazo (job, caso opcional `customerNotices.expired` ligado no cenário): o cliente
+ *     ouve "não foi confirmado a tempo; o horário de T0 continua marcado"; recusar o vencido não avisa de novo (e o "não
+ *     avisar" da recusa segura o aviso do vencimento ainda na janela); vencer, recusar, desfazer e vencer/recusar de novo
+ *     não repete o que o aviso do vencimento já disse; aprovar o vencido a agenda recusa (podado).
  *  C. Original + proposta pendente (Z1): {a equipe cancela o ORIGINAL} × {avisar, não avisar} + a IA cancela a PROPOSTA a
  *     pedido do cliente (ato do cliente: não muda o que ele sabe do original nem entra na história da equipe) + desfazer.
  * Invariantes, em toda sequência válida:
@@ -26,10 +30,14 @@
  * "O que o cliente conhece" (oráculo): o que a última mensagem disse; e, quando a janela que fecha teve ato e o último ato
  * em vigor foi "não avisar", o estado atual (decisão da rodada 5: "não avisar desta vez" = a equipe avisou por outro meio).
  * O oráculo lê só o TEXTO das mensagens e o estado dos agendamentos (nunca os campos internos da fila). Erro ao executar
- * um ato = sequência que a agenda recusa; o número de válidas por bloco é FIXO (regressão que lance numa válida falha).
+ * um ato = sequência que a agenda recusa, SÓ com motivo listado em `EXPECTED_REFUSALS` (outro erro falha o teste); o número
+ * de válidas por bloco é FIXO (regressão que lance numa válida falha).
+ * Acertos (revisão do #258): `E` também no pedido COMUM (cadeia, início `pending`: vencer, recusar, desfazer, vencer de
+ * novo); o relógio anda 1 s antes de `E` (no mesmo milissegundo o job não vence e antes isso virava "inválida" calada).
  */
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { convexTest, type TestConvex } from "convex-test";
+import { ConvexError } from "convex/values";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import schema from "./schema";
@@ -46,8 +54,8 @@ const NEW_HOURS = [11, 12, 13, 14];
 const PROPOSED = 14;
 const WEEKDAYS = [1, 2, 3, 4, 5].map((weekday) => ({ weekday, startMin: 480, endMin: 1080 }));
 
-/** `X` = a IA cancela a PROPOSTA a pedido do cliente (ato do cliente; só no alfabeto C). */
-type Sym = "R+" | "R0" | "C" | "A" | "U" | "X";
+/** `X` = a IA cancela a PROPOSTA a pedido do cliente (ato do cliente; alfabetos B e C). `E` = o pedido vence pelo prazo (job; só no B). */
+type Sym = "R+" | "R0" | "C" | "A" | "U" | "X" | "E";
 type Act = { sym: Sym; notify: boolean };
 /** `original`: alfabeto C (atos da equipe no horário ORIGINAL, com a proposta pendente ao lado). */
 type Start = "booked" | "pending" | "proposal" | "original";
@@ -59,11 +67,19 @@ type State = { status: Status; hour: number };
 // Geradores (modelo abstrato só para podar o que a agenda recusa)
 // ---------------------------------------------------------------------------
 
-type ChainModel = { status: Status; hour: number; undo: { prev: { status: Status; hour: number } } | null; used: number };
+/** `expired` = o pedido pendente venceu pelo prazo (só `C` segue; desfazer a recusa o reativa e ele pode vencer de novo). */
+type ChainModel = { status: Status; hour: number; undo: { prev: { status: Status; hour: number } } | null; used: number; expired?: boolean };
 
 function chainNext(m: ChainModel, lastWasUndo: boolean): Act[] {
   const out: Act[] = [];
   const both = (sym: Sym) => out.push({ sym, notify: true }, { sym, notify: false });
+  if (m.expired) {
+    // Vencido: a fila pede recusar (aprovar a porta recusa; remarcar um vencido fica fora do alfabeto).
+    if (m.status !== "cancelled") both("C");
+    if (m.undo && !lastWasUndo) out.push({ sym: "U", notify: true });
+    return out;
+  }
+  if (m.status === "pending") out.push({ sym: "E", notify: true });
   if (m.status !== "cancelled") {
     if (m.used < NEW_HOURS.length) both("R+");
     if (m.hour !== T0) both("R0");
@@ -86,19 +102,26 @@ function chainApply(m: ChainModel, a: Act): ChainModel {
     case "A":
       return { ...m, status: "booked", undo: prev };
     case "U":
-      return { ...m, ...m.undo!.prev, undo: null };
+      // Desfazer a recusa de um vencido devolve o pedido à fila sem a marca (o prazo recomeça).
+      return { ...m, ...m.undo!.prev, undo: null, expired: false };
+    case "E":
+      return { ...m, undo: null, expired: true };
     case "X":
-      return m; // só no alfabeto C
+      return m; // só nos alfabetos B/C
   }
 }
 
-/** Proposta: `p` = situação do pedido (pendente, aprovado, cancelado/recusado); só a recusa/cancelamento se desfaz. */
-type ProposalModel = { p: Status; undoTo: Status | null };
+/**
+ * Proposta: `p` = situação do pedido (pendente, aprovado, cancelado/recusado); só a recusa/cancelamento se desfaz.
+ * `expired` = o pedido pendente venceu pelo prazo (aprovar a agenda recusa: podado); desfazer a recusa o reativa.
+ */
+type ProposalModel = { p: Status; undoTo: Status | null; expired?: boolean };
 
 function proposalNext(m: ProposalModel, lastWasUndo: boolean): Act[] {
   const out: Act[] = [];
   const both = (sym: Sym) => out.push({ sym, notify: true }, { sym, notify: false });
-  if (m.p === "pending") both("A");
+  if (m.p === "pending" && !m.expired) both("A");
+  if (m.p === "pending" && !m.expired) out.push({ sym: "E", notify: true });
   if (m.p !== "cancelled") both("C");
   // A IA cancela a proposta a pedido do cliente (pendente = desistência; aprovada = cancelamento), com a resposta entregue.
   if (m.p !== "cancelled") out.push({ sym: "X", notify: true });
@@ -108,6 +131,7 @@ function proposalNext(m: ProposalModel, lastWasUndo: boolean): Act[] {
 
 function proposalApply(m: ProposalModel, a: Act): ProposalModel {
   if (a.sym === "A") return { p: "booked", undoTo: null };
+  if (a.sym === "E") return { p: "pending", undoTo: null, expired: true };
   if (a.sym === "C") return { p: "cancelled", undoTo: m.p };
   if (a.sym === "X") return { p: "cancelled", undoTo: null };
   return { p: m.undoTo!, undoTo: null };
@@ -168,6 +192,13 @@ function describedBy(content: string): State & { citedHour?: number } {
     const cited = hourOf(content);
     return { status: "cancelled", hour: cited, citedHour: cited };
   }
+  // Acertos: pedido comum vencido pelo prazo (a vaga saiu: cancelado, citando o horário pedido).
+  if (/não foi confirmado a tempo e a vaga foi liberada/.test(content)) {
+    const cited = hourOf(content);
+    return { status: "cancelled", hour: cited, citedHour: cited };
+  }
+  // Acertos: proposta de remarcação vencida pelo prazo (o original segue marcado).
+  if (/não foi confirmado a tempo\. O horário de .* continua marcado\./.test(content)) return { status: "booked", hour: hourOf(/O horário de (.*?) continua marcado/.exec(content)?.[1]) };
   if (/Não foi possível remarcar .* continua marcado\./.test(content)) return { status: "booked", hour: hourOf(/O horário de (.*?) continua marcado/.exec(content)?.[1]) };
   if (/A remarcação foi aprovada: .* passou de .* para /.test(content)) return { status: "booked", hour: hourOf(/ para ([^.]*)\.$/.exec(content)?.[1]) };
   if (/foi aprovado: está marcado para/.test(content)) return { status: "booked", hour: hourOf(/marcado para (.*)$/.exec(content)?.[1]) };
@@ -213,7 +244,8 @@ async function setup(start: Start) {
       organizationId: s.orgId, name: "Corte", durationMin: 60, bufferBeforeMin: 0, bufferAfterMin: 0, priceCents: 9900,
       requirements: [{ role: "Sala", kind: "room", resourceIds: [room] }], sortOrder: 0, active: true, createdAt: now, updatedAt: now,
     });
-    await ctx.db.insert("schedSettings", { organizationId: s.orgId, customerNotices: { ack: { by: s.admin.memberId, at: now } }, updatedAt: now });
+    // `expired`: o caso opcional do pedido vencido ligado (só o alfabeto B tem o ato `E`).
+    await ctx.db.insert("schedSettings", { organizationId: s.orgId, customerNotices: { ack: { by: s.admin.memberId, at: now }, expired: true }, updatedAt: now });
     const aiId = await ctx.db.insert("teamMembers", { organizationId: s.orgId, name: "IA", role: "ai", type: "ai", status: "active", createdAt: now, updatedAt: now });
     return { serviceId, aiId };
   });
@@ -235,7 +267,11 @@ async function setup(start: Start) {
   return { ...s, admin, id, proposal, aiId: extra.aiId };
 }
 
-type Outcome = { valid: boolean; violations: string[] };
+/** `refusal`: a mensagem da recusa da agenda (sequência inválida); só as de `EXPECTED_REFUSALS` são aceitas. */
+type Outcome = { valid: boolean; violations: string[]; refusal?: string };
+
+const refusalOf = (e: unknown): string =>
+  e instanceof ConvexError ? (typeof e.data === "string" ? e.data : JSON.stringify(e.data)) : e instanceof Error ? e.message : String(e);
 
 /**
  * Cada sequência tem o seu `convexTest`, mas os timers falsos são GLOBAIS: entrega agendada (`runAfter`) que sobra quando
@@ -270,11 +306,14 @@ async function runSequenceBody(seq: Seq): Promise<Outcome> {
 
   const stateOf = async (): Promise<State> => {
     const a = (await t.run((ctx) => ctx.db.get(live)))!;
-    if (isProposal && a.status === "cancelled") {
+    const expiredPending = a.status === "pending_approval" && a.needsAttention?.code === "proposal_expired";
+    if (isProposal && (a.status === "cancelled" || expiredPending)) {
       // Recusa da proposta: o cliente fica com o horário original, se ele segue ativo.
       const o = (await t.run((ctx) => ctx.db.get(s.id)))!;
       if (o.status === "scheduled" || o.status === "confirmed") return { status: "booked", hour: hourOfTime(o.startTime) };
     }
+    // Pedido comum vencido: a vaga saiu, para o cliente o pedido não vale mais.
+    if (!isProposal && expiredPending) return { status: "cancelled", hour: hourOfTime(a.startTime) };
     const status: Status = a.status === "pending_approval" ? "pending" : a.status === "cancelled" ? "cancelled" : "booked";
     return { status, hour: hourOfTime(a.startTime) };
   };
@@ -342,7 +381,14 @@ async function runSequenceBody(seq: Seq): Promise<Outcome> {
         }
         continue;
       }
-      if (a.sym === "R+" || a.sym === "R0") {
+      if (a.sym === "E") {
+        // O job vence o pedido pelo prazo (ator `system`/`job`): a vaga sai (proposta: o original continua). O relógio anda
+        // 1 s antes (`proposalHoldSince + holdMs <= now`): no MESMO milissegundo do pedido/desfazer o job não vence, e isso
+        // NÃO é recusa da agenda ("não venceu" fica fora de `EXPECTED_REFUSALS`: falha o teste).
+        vi.setSystemTime(Date.now() + 1_000);
+        const r = await t.mutation(internal.schedulingJobs.internalExpireProposalItem, { organizationId: s.orgId, appointmentId: isProposal ? s.proposal! : live, now: Date.now(), holdMs: 1 });
+        if (!r.expired) throw new Error("não venceu");
+      } else if (a.sym === "R+" || a.sym === "R0") {
         const hour = a.sym === "R0" ? T0 : NEW_HOURS[seq.acts.slice(0, i).filter((x) => x.sym === "R+").length];
         const r = await s.admin.mutation(api.schedulingMutations.rescheduleAppointment, { organizationId: s.orgId, appointmentId: live, startTime: at(hour), notifyCustomer });
         undoStack.push({ kind: "R", newId: r.appointmentId, prevId: live });
@@ -374,8 +420,8 @@ async function runSequenceBody(seq: Seq): Promise<Outcome> {
         else vi.setSystemTime(Date.now() + 2_000);
       }
     }
-  } catch {
-    return { valid: false, violations: [] };
+  } catch (e) {
+    return { valid: false, violations: [], refusal: refusalOf(e) };
   }
 
   const knownBeforeFinal = known;
@@ -407,24 +453,42 @@ const PROPOSAL = generate<ProposalModel>("proposal", { p: "pending", undoTo: nul
 const ORIGINAL = generate<OriginalModel>("original", { o: "booked", x: false, undo: false }, originalNext, originalApply, 4);
 const CHUNKS = 8;
 /** Sequências válidas por bloco (a agenda recusa as demais). Mudou o alfabeto ou a poda: atualize aqui e no PR. */
-const VALID_PER_CHUNK = [876, 875, 875, 876, 875, 875, 875, 875];
+const VALID_PER_CHUNK = [901, 901, 901, 901, 902, 901, 900, 900];
+
+/**
+ * Recusas da agenda que tornam uma sequência inválida (o gerador poda pelo modelo abstrato; o que ele não poda e a porta
+ * recusa tem de estar AQUI, com o motivo). Qualquer outra exceção (erro de código, "não venceu", validação) FALHA o teste:
+ * nunca mais "qualquer exceção = sequência inválida".
+ */
+const EXPECTED_REFUSALS: RegExp[] = [
+  // Cadeia, `pending`: desfazer a APROVAÇÃO pela porta de status (`canUndo` recusa ativo → pendente; o produto não desfaz
+  // aprovação por aqui). O modelo abstrato oferece `U` depois de `A`: a porta recusa, desde antes dos acertos.
+  /^"Não há o que desfazer neste agendamento\."$/,
+];
 
 async function runAll(seqs: Seq[], pick: (i: number) => boolean) {
   const failures: string[] = [];
+  const refusals = new Map<string, number>();
   let valid = 0;
   for (let i = 0; i < seqs.length; i++) {
     if (!pick(i)) continue;
     const r = await runSequence(seqs[i]);
-    if (!r.valid) continue;
+    if (!r.valid) {
+      const why = r.refusal ?? "(sem motivo)";
+      refusals.set(why, (refusals.get(why) ?? 0) + 1);
+      if (!EXPECTED_REFUSALS.some((re) => re.test(why))) failures.push(`${label(seqs[i])} → recusa inesperada: ${why}`);
+      continue;
+    }
     valid++;
     for (const v of r.violations) failures.push(`${label(seqs[i])} → ${v}`);
   }
+  if (process.env.SEQ_DUMP) console.log(JSON.stringify([...refusals.entries()]), failures.length, JSON.stringify(failures.filter((f) => !f.includes("recusa inesperada")).slice(0, 40)));
   return { failures, valid };
 }
 
 describe("sequências de atos na janela de entrega (exaustivo, até 4 atos)", () => {
   test("gerador: quantidade de sequências percorridas", () => {
-    expect(CHAIN.length).toBe(7534);
+    expect(CHAIN.length).toBe(7779);
     expect(PROPOSAL.length).toBe(PROPOSAL_GENERATED);
     expect(ORIGINAL.length).toBe(ORIGINAL_GENERATED);
   });
@@ -462,7 +526,7 @@ describe("sequências de atos na janela de entrega (exaustivo, até 4 atos)", ()
   );
 });
 
-const PROPOSAL_GENERATED = 301;
-const PROPOSAL_VALID = 301;
+const PROPOSAL_GENERATED = 468;
+const PROPOSAL_VALID = 468;
 const ORIGINAL_GENERATED = 215;
 const ORIGINAL_VALID = 215;

@@ -52,6 +52,8 @@ export const REMINDER_SKIP_REASONS = [
   "before_activation",
   /** Um aviso de mudança DESTE agendamento (remarcação, aprovação…) foi ENVIADO há menos de `RECENT_CHANGE_NOTICE_MS`: duas mensagens automáticas seguidas não. */
   "recent_change_notice",
+  /** Interruptor único de emergência `AGENDA_CUSTOMER_MESSAGES_DISABLED`: toda mensagem automática da agenda ao cliente suspensa. */
+  "globally_disabled",
 ] as const;
 export type ReminderSkipReason = (typeof REMINDER_SKIP_REASONS)[number];
 export const reminderSkipReasonValidator = v.union(
@@ -72,6 +74,7 @@ export const reminderSkipReasonValidator = v.union(
   v.literal("quiet_hours"),
   v.literal("before_activation"),
   v.literal("recent_change_notice"),
+  v.literal("globally_disabled"),
 );
 
 export const REMINDER_REASON_LABEL: Record<ReminderSkipReason, string> = {
@@ -92,6 +95,7 @@ export const REMINDER_REASON_LABEL: Record<ReminderSkipReason, string> = {
   quiet_hours: "o momento do lembrete cai fora do horário de envio (08:00 às 21:00)",
   before_activation: "o momento do lembrete já tinha passado quando o lembrete foi ligado",
   recent_change_notice: "o cliente acabou de receber o aviso de mudança deste horário",
+  globally_disabled: "as mensagens automáticas da agenda estão suspensas temporariamente",
 };
 
 /** Aviso de mudança ENVIADO há menos disto barra o lembrete do mesmo agendamento (`recent_change_notice`). */

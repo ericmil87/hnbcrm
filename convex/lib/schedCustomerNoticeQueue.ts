@@ -28,6 +28,7 @@ import {
   type ActClassification,
   AI_ACT_NOTICE_DELAY_MS,
   classifyAiAct,
+  classifyExpiredAct,
   CUSTOMER_NOTICE_DELAY_MS,
   CUSTOMER_NOTICE_EVENT_LABEL,
   CUSTOMER_NOTICE_REASON_LABEL,
@@ -38,6 +39,7 @@ import {
   knownBeforeAct,
   type NoticeState,
   noticeStatusOf,
+  PROPOSAL_EXPIRED_NOTICE_CODE,
   resolveCustomerNotices,
 } from "./schedCustomerNotice";
 
@@ -45,7 +47,7 @@ type AppointmentLike = Pick<
   AppointmentDoc,
   "_id" | "organizationId" | "status" | "startTime" | "partyKey" | "rescheduleOfId" | "cancelledFromStatus"
 > &
-  Partial<Pick<AppointmentDoc, "rescheduledFromId" | "contactId">>;
+  Partial<Pick<AppointmentDoc, "rescheduledFromId" | "contactId" | "needsAttention">>;
 
 /** Teto da caminhada até o primeiro agendamento da cadeia de remarcação. */
 const CHAIN_WALK_MAX = 20;
@@ -145,7 +147,7 @@ export async function skipNoticeRow(
 }
 
 /** Primeiro agendamento da cadeia de remarcação (remarcação direta ou proposta): a chave da linha única. */
-async function chainRootOf(ctx: MutationCtx, a: AppointmentLike): Promise<AppointmentId> {
+export async function chainRootOf(ctx: MutationCtx, a: AppointmentLike): Promise<AppointmentId> {
   let id: AppointmentId = a._id;
   let prev: string | undefined = a.rescheduledFromId ?? a.rescheduleOfId;
   for (let i = 0; prev && i < CHAIN_WALK_MAX; i++) {
@@ -158,7 +160,7 @@ async function chainRootOf(ctx: MutationCtx, a: AppointmentLike): Promise<Appoin
   return id;
 }
 
-async function chainRows(ctx: MutationCtx, organizationId: Id<"organizations">, chainKey: string): Promise<Doc<"schedCustomerNotices">[]> {
+export async function chainRows(ctx: MutationCtx, organizationId: Id<"organizations">, chainKey: string): Promise<Doc<"schedCustomerNotices">[]> {
   return await ctx.db
     .query("schedCustomerNotices")
     .withIndex("by_organization_and_chain_key", (q) => q.eq("organizationId", organizationId).eq("chainKey", chainKey))
@@ -166,13 +168,48 @@ async function chainRows(ctx: MutationCtx, organizationId: Id<"organizations">, 
     .take(CHAIN_ROWS_SCAN);
 }
 
+const EXPIRED_ROWS_SCAN = 20;
+
+/** Quando a linha fechou (enviada/pulada); a pendente nunca entra aqui. */
+export const closedAt = (r: Doc<"schedCustomerNotices">): number => r.decidedAt ?? r.lastActAt ?? r.createdAt;
+
+export type ExpiredTold = { at: number; told: NoticeState };
+
+/**
+ * O que o aviso de pedido VENCIDO mais recente deste agendamento deixou o cliente sabendo (linha avulsa, sem `chainKey`:
+ * a cadeia não a lê). Enviada = o que disse; fechada por "não avisar" na recusa = o que ele soube por outro meio (`told`
+ * gravado nos dois casos). Sem isso, vencer → recusar → desfazer → vencer de novo (ou recusar de novo) repetia a mensagem.
+ */
+export async function lastToldExpired(
+  ctx: MutationCtx,
+  organizationId: Id<"organizations">,
+  appointmentId: AppointmentId,
+  excludeId?: Id<"schedCustomerNotices">
+): Promise<ExpiredTold | null> {
+  const rows = await ctx.db
+    .query("schedCustomerNotices")
+    .withIndex("by_appointment", (q) => q.eq("appointmentId", appointmentId))
+    .order("desc")
+    .take(EXPIRED_ROWS_SCAN);
+  let best: ExpiredTold | null = null;
+  for (const r of rows) {
+    if (r._id === excludeId || r.organizationId !== organizationId || r.event !== "expired" || r.chainKey !== undefined || r.status === "pending") continue;
+    if (!r.toldStatus || r.toldStartTime === undefined) continue;
+    const at = closedAt(r);
+    if (!best || at > best.at) best = { at, told: { status: r.toldStatus, startTime: r.toldStartTime } };
+  }
+  return best;
+}
+
 /**
  * O que o cliente conhece quando uma linha NOVA nasce: o que a última linha fechada da cadeia deixou (o que foi dito, ou
  * o que ela já herdava, se nada saiu), salvo se o cliente mudou o horário por conta própria depois (`knownResetAt`) ou a
  * última foi uma proposta; senão, o estado anterior a este ato.
  */
-function knownForNewRow(rows: Doc<"schedCustomerNotices">[], fallback: NoticeState): NoticeState {
+function knownForNewRow(rows: Doc<"schedCustomerNotices">[], fallback: NoticeState, expired: ExpiredTold | null = null): NoticeState {
   const last = rows.find((r) => r.status !== "pending");
+  // O aviso do pedido vencido (linha avulsa, fora da cadeia) é mais novo que a última linha da cadeia: vale o que ele disse.
+  if (expired && (!last || expired.at > closedAt(last))) return expired.told;
   if (!last || last.knownResetAt !== undefined || last.chainKey === undefined) return fallback;
   // O que a última linha (da cadeia OU da proposta) disse ou deixou o cliente saber por outro meio.
   if (last.toldStatus && last.toldStartTime !== undefined) return { status: last.toldStatus, startTime: last.toldStartTime };
@@ -209,6 +246,8 @@ export async function enqueueAgendaCustomerMessage(
     .first();
   const cn = resolveCustomerNotices(settingsDoc?.customerNotices);
   if (!cn.enabled) return null;
+  // Pedido vencido: caso opcional (desligado por padrão). Desligado = nada gravado (o vencimento é job em massa).
+  if (c.event === "expired" && !cn.events.expired) return null;
   const dedupeKey = customerNoticeDedupeKey({ appointmentId: a._id, partyKey: a.partyKey, event: c.event, actAt: now });
   const existing = await ctx.db
     .query("schedCustomerNotices")
@@ -238,6 +277,23 @@ export async function enqueueAgendaCustomerMessage(
     row?.aiAct && !args.aiAct ? Math.max(baseDelay, row.aiAct.at + AI_ACT_NOTICE_DELAY_MS - now) : baseDelay;
   const delay = baseDelay;
 
+  // Pedido vencido pelo prazo: linha AVULSA (fora da cadeia: sem `chainKey`/`version`), conferida por ato na entrega
+  // (`stillValid`: ainda vencido, ou recusado depois de vencer). Não é ato da equipe e nada o desfaz: não entra na
+  // reconciliação nem na história da cadeia (a recusa posterior de um vencido não avisa, `classifyStaffAct`).
+  if (c.event === "expired") {
+    const noticeId = await ctx.db.insert("schedCustomerNotices", {
+      organizationId: a.organizationId,
+      ...actFields,
+      ...(c.proposal ? { proposal: true } : {}),
+      ...(previousAppointmentId ? { previousAppointmentId } : {}),
+      status: "pending",
+      createdAt: now,
+    });
+    rememberCreated(ctx, noticeId);
+    await ctx.scheduler.runAfter(delay, internal.schedulingCustomerNotices.internalDeliver, { noticeId });
+    return noticeId;
+  }
+
   const rows = await chainRows(ctx, a.organizationId, chainKey);
 
   // Proposta (pedido de remarcação): UMA linha pendente POR PROPOSTA, reconciliada na entrega (pedido pendente → aprovado /
@@ -253,9 +309,13 @@ export async function enqueueAgendaCustomerMessage(
       return pendingProposal._id;
     }
     const lastOfProposal = rows.find((r) => r.status !== "pending" && r.proposal === true && r.appointmentId === a._id);
-    // O que a última linha desta proposta deixou o cliente saber (dito, ou herdado e não mudado).
+    const expiredTold = await lastToldExpired(ctx, a.organizationId, a._id);
+    // O que a última linha desta proposta deixou o cliente saber (dito, ou herdado e não mudado); o aviso do vencimento,
+    // se mais novo (vencer avisado → recusar → desfazer → recusar não repete "o horário de T0 continua marcado").
     const toldBefore =
-      !lastOfProposal || lastOfProposal.knownResetAt !== undefined
+      expiredTold && (!lastOfProposal || expiredTold.at > closedAt(lastOfProposal))
+        ? { knownStatus: expiredTold.told.status, knownStartTime: expiredTold.told.startTime }
+        : !lastOfProposal || lastOfProposal.knownResetAt !== undefined
         ? {}
         : lastOfProposal.toldStatus && lastOfProposal.toldStartTime !== undefined
           ? { knownStatus: lastOfProposal.toldStatus, knownStartTime: lastOfProposal.toldStartTime }
@@ -294,7 +354,7 @@ export async function enqueueAgendaCustomerMessage(
     return pending._id;
   }
 
-  const known = knownForNewRow(rows, knownBeforeAct(c, a.startTime));
+  const known = knownForNewRow(rows, knownBeforeAct(c, a.startTime), await lastToldExpired(ctx, a.organizationId, a._id));
   const lastClosed = rows.find((r) => r.status !== "pending" && !r.proposal && r.chainKey !== undefined);
   const noticeId = await ctx.db.insert("schedCustomerNotices", {
     organizationId: a.organizationId,
@@ -371,6 +431,22 @@ async function noteCustomerDrivenChange(ctx: MutationCtx, a: AppointmentLike, no
   if (last && last.knownResetAt === undefined) await ctx.db.patch(last._id, { knownResetAt: now });
 }
 
+/**
+ * Desfazer a recusa de um pedido vencido: o "não avisar" que a recusa pôs no aviso do vencimento ainda na janela sai da
+ * história (volta a `notify`). A entrega confere de novo (o desfazer limpa a marca: sem vencer outra vez = `superseded`).
+ */
+async function restoreExpiredNoticeChoice(ctx: MutationCtx, a: AppointmentLike): Promise<void> {
+  const rows = await ctx.db
+    .query("schedCustomerNotices")
+    .withIndex("by_appointment", (q) => q.eq("appointmentId", a._id))
+    .order("desc")
+    .take(EXPIRED_ROWS_SCAN);
+  for (const r of rows) {
+    if (r.organizationId !== a.organizationId || r.status !== "pending" || r.event !== "expired" || r.chainKey !== undefined) continue;
+    if (r.choice !== undefined && r.choice !== "notify") await ctx.db.patch(r._id, { choice: "notify" });
+  }
+}
+
 /** Linhas já ajustadas por um desfazer NESTA transação (o desfazer da remarcação audita dois agendamentos). */
 const undoneInTransaction = new WeakMap<object, Set<string>>();
 
@@ -388,6 +464,7 @@ async function applyUndoToChain(ctx: MutationCtx, a: AppointmentLike, metadata: 
     .withIndex("by_organization", (q) => q.eq("organizationId", a.organizationId))
     .first();
   if (!resolveCustomerNotices(settingsDoc?.customerNotices).enabled) return;
+  await restoreExpiredNoticeChoice(ctx, a);
   const chainKey = (await chainRootOf(ctx, a)) as string;
   const done = undoneInTransaction.get(ctx.db) ?? new Set<string>();
   undoneInTransaction.set(ctx.db, done);
@@ -501,7 +578,7 @@ export async function maybeQueueCustomerNotice(
       if (args.actor.type === "ai" && !(a.partyKey && !a.contactId)) {
         const aiClass = classifyAiAct({
           action: args.action,
-          appointment: { status: a.status, rescheduleOfId: a.rescheduleOfId, cancelledFromStatus: a.cancelledFromStatus },
+          appointment: { status: a.status, rescheduleOfId: a.rescheduleOfId, cancelledFromStatus: a.cancelledFromStatus, needsAttentionCode: a.needsAttention?.code },
           beforeStatus: typeof args.before?.status === "string" ? args.before.status : undefined,
           beforeStart: typeof args.before?.startTime === "number" ? args.before.startTime : undefined,
           metadata: args.metadata,
@@ -522,18 +599,32 @@ export async function maybeQueueCustomerNotice(
       await noteCustomerDrivenChange(ctx, a, args.now);
       return;
     }
-    if (args.actor.type !== "human") return; // só a equipe avisa; IA, link, mensagem do humano e job: nada
     // Grupo: o aviso é do membro COM contato (titular); o acompanhante (sem contato) não grava linha própria. A cascata do
     // ato de grupo passa pelo titular e o "N pessoas" é contado na entrega.
+    if (args.actor.type === "system") {
+      // Única exceção do sistema: o pedido que venceu PELO PRAZO (job). Caso opcional da org (`customerNotices.expired`).
+      const expired = classifyExpiredAct({ actor: args.actor, appointment: a, metadata: args.metadata });
+      if (expired && !(a.partyKey && !a.contactId)) {
+        await enqueueAgendaCustomerMessage(ctx, { appointment: a, classification: expired, actorVia: actorViaOf(args.actor), now: args.now });
+      }
+      return;
+    }
+    if (args.actor.type !== "human") return; // só a equipe avisa; IA, link, mensagem do humano e job: nada
     if (a.partyKey && !a.contactId) return;
     if (md.undo === true && md.statusChange === true) {
       await applyUndoToChain(ctx, a, md, args.now);
       return;
     }
+    // Recusa de um pedido JÁ VENCIDO: não avisa de novo; mas o aviso do vencimento ainda na janela passa a ser "deste ato",
+    // para o "Não avisar desta vez" da recusa (`suppressCustomerNoticesOfAct`) também segurá-lo (a equipe vai falar com o cliente).
+    if (a.status === "cancelled" && a.needsAttention?.code === PROPOSAL_EXPIRED_NOTICE_CODE && md.statusChange === true) {
+      const own = await ctx.db.query("schedCustomerNotices").withIndex("by_appointment", (q) => q.eq("appointmentId", a._id)).order("desc").take(5);
+      for (const r of own) if (r.organizationId === a.organizationId && r.status === "pending" && r.event === "expired") rememberCreated(ctx, r._id);
+    }
     const classification = classifyStaffAct({
       actorClass: "staff",
       action: args.action,
-      appointment: { status: a.status, rescheduleOfId: a.rescheduleOfId, cancelledFromStatus: a.cancelledFromStatus },
+      appointment: { status: a.status, rescheduleOfId: a.rescheduleOfId, cancelledFromStatus: a.cancelledFromStatus, needsAttentionCode: a.needsAttention?.code },
       beforeStatus: typeof args.before?.status === "string" ? args.before.status : undefined,
       beforeStart: typeof args.before?.startTime === "number" ? args.before.startTime : undefined,
       metadata: args.metadata,

@@ -112,6 +112,48 @@ export function appointmentVisibility(
   };
 }
 
+/**
+ * "Abrir conversa" (revisão do #258): o leitor que VÊ o agendamento nem sempre vê a conversa dele (o agendamento do próprio
+ * recurso de um cliente fora da carteira; o lead na carteira e a conversa com outro; ou sem `inbox`). As leituras da
+ * agenda OMITEM `conversationId` nesses casos (o botão levaria a uma caixa sem a conversa). Regra: sem `inbox` (nível
+ * `none`) = não; carteira restrita = a porta da conversa (`canSeeConversationId`, a mesma de `getConversationById`);
+ * senão = sim, sem leitura. Memória por conversa dentro da leitura.
+ */
+export function conversationLinkVisibility(
+  ctx: ReadCtx,
+  reader: Pick<AgendaReader, "permissions" | "scope">
+): (conversationId: Id<"conversations">) => Promise<boolean> {
+  if (!hasPermission(reader.permissions, "inbox", "view_own")) return async () => false;
+  const scope = reader.scope;
+  if (!scope || scope.all) return async () => true;
+  const cache = new Map<string, Promise<boolean>>();
+  return (conversationId) => {
+    let hit = cache.get(conversationId);
+    if (!hit) {
+      hit = canSeeConversationId(ctx, scope, conversationId);
+      cache.set(conversationId, hit);
+    }
+    return hit;
+  };
+}
+
+/** Tira `conversationId` das linhas cujo leitor não abre a conversa (`conversationLinkVisibility`). */
+export async function hideUnseenConversations<T extends { conversationId?: Id<"conversations"> }>(
+  ctx: ReadCtx,
+  reader: Pick<AgendaReader, "permissions" | "scope">,
+  rows: T[]
+): Promise<T[]> {
+  const sees = conversationLinkVisibility(ctx, reader);
+  return await Promise.all(
+    rows.map(async (r) => {
+      if (r.conversationId === undefined || (await sees(r.conversationId))) return r;
+      const { conversationId: _c, ...rest } = r;
+      void _c;
+      return rest as T;
+    })
+  );
+}
+
 /** Mutations da tela: o membro (restrito) vê este agendamento? Sem escopo restrito: sempre `true`. */
 export async function memberSeesAppointment(ctx: ReadCtx, member: Doc<"teamMembers">, appointment: AppointmentForScope): Promise<boolean> {
   const scope = await loadMemberScope(ctx, member);

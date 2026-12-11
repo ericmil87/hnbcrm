@@ -20,6 +20,7 @@ import { computeDayAvailability, MAX_BLOCK_MIN, usableIntervals } from "./lib/sc
 import {
   type AgendaReader,
   appointmentVisibility,
+  hideUnseenConversations,
   isSchedulingOn,
   personResourceIdsOf,
   resolveAgendaReader,
@@ -44,6 +45,7 @@ import {
 import { getLeadRef } from "./lib/leadRef";
 import schema from "./schema";
 import {
+  compareParty,
   emptyAgendaDay,
   emptyTodayAppointments,
   ownResourceIds,
@@ -450,7 +452,7 @@ export async function listAppointmentsFor(
   return {
     enabled: true,
     timezone: tz,
-    appointments: [...crossing, ...res.items].map(toAppointmentRow),
+    appointments: await hideUnseenConversations(ctx, reader, [...crossing, ...res.items].map(toAppointmentRow)),
     ...(crossingCapped ? { crossingCapped: true } : {}),
     next: res.more && res.cursorRow ? { startTime: res.cursorRow.startTime, creationTime: res.cursorRow._creationTime } : null,
   };
@@ -556,6 +558,27 @@ const appointmentDetailAppValidator = v.union(
      * A porta recusa aprovar o grupo inteiro nesse caso ("Resolva o conflito..."); ausente = não é pedido de grupo pendente.
      */
     partyNeedsResolve: v.optional(v.boolean()),
+    /**
+     * Acertos: o GRUPO deste agendamento (mesmo `partyKey`). `size` = membros ATIVOS do grupo (este incluso), contados no
+     * servidor mesmo os que o leitor não vê; `siblings` = os OUTROS ativos que o leitor vê (carteira e `view_own`), titular
+     * primeiro e depois a ordem de criação, com o primeiro nome e o horário de cada um (remarcar um membro sozinho muda só o
+     * dele: "os outros 2 do grupo continuam às 18:00"). Ausente = não é grupo.
+     */
+    party: v.optional(
+      v.object({
+        size: v.number(),
+        siblings: v.array(
+          v.object({
+            _id: v.id("schedAppointments"),
+            /** Primeiro nome da titular, ou o nome do acompanhante ("Acompanhante 2"). */
+            shortName: v.optional(v.string()),
+            startTime: v.number(),
+            status: v.string(),
+            isTitular: v.boolean(),
+          })
+        ),
+      })
+    ),
   })
 );
 
@@ -568,6 +591,13 @@ export const getAppointment = query({
     return await appointmentDetailFor(ctx, await readerIfOn(ctx, appt.organizationId), appt, { includeContactPhone: true, includePartyState: true });
   },
 });
+
+const PARTY_DETAIL_SCAN = 50;
+const PARTY_ACTIVE = new Set<string>(["scheduled", "confirmed", "checked_in", "pending_approval"]);
+const firstNameOf = (name: string | undefined) => {
+  const first = (name ?? "").trim().split(/\s+/)[0];
+  return first ? first.slice(0, 40) : undefined;
+};
 
 /** Detalhe (sessão ou chave REST): `null` sem leitor ou quando o leitor não pode ver este agendamento. */
 export async function appointmentDetailFor(
@@ -597,10 +627,35 @@ export async function appointmentDetailFor(
       .take(300);
     partyNeedsResolve = rows.some((x) => x.partyKey === appt.partyKey && x._id !== appt._id && x.resources.some((r) => !r.allocated) && x.needsAttention?.code !== "no_resource");
   }
+  // Grupo (só o app): tamanho e irmãos visíveis. Índice `by_organization_and_partyKey` (nunca com `undefined`), teto 50.
+  let party: { size: number; siblings: Array<{ _id: Id<"schedAppointments">; shortName?: string; startTime: number; status: string; isTitular: boolean }> } | undefined;
+  if (opts?.includePartyState === true && appt.partyKey) {
+    const partyKey = appt.partyKey;
+    const rows = await ctx.db
+      .query("schedAppointments")
+      .withIndex("by_organization_and_partyKey", (q) => q.eq("organizationId", appt.organizationId).eq("partyKey", partyKey))
+      .take(PARTY_DETAIL_SCAN);
+    const active = rows.filter((r) => PARTY_ACTIVE.has(r.status) && r.needsAttention?.code !== "proposal_expired").sort(compareParty);
+    const sees = appointmentVisibility(ctx, reader, own);
+    const others = active.filter((r) => r._id !== appt._id);
+    const visible = await Promise.all(others.map(sees));
+    party = {
+      size: active.some((r) => r._id === appt._id) ? active.length : active.length + 1,
+      siblings: others
+        .filter((_, i) => visible[i])
+        .map((r) => {
+          const shortName = r.contactId !== undefined ? firstNameOf(r.contactName) : r.guestName?.trim().slice(0, 40) || undefined;
+          return { _id: r._id, ...(shortName ? { shortName } : {}), startTime: r.startTime, status: r.status, isTitular: r.contactId !== undefined };
+        }),
+    };
+  }
+  // "Abrir conversa": sem a conversa visível ao leitor, o detalhe sai SEM `conversationId` (revisão do #258).
+  const [appointment] = await hideUnseenConversations(ctx, reader, [toAppointmentDetail(appt)]);
   return {
-    appointment: toAppointmentDetail(appt),
+    appointment,
     ...(contactPhone !== undefined ? { contactPhone } : {}),
     ...(partyNeedsResolve !== undefined ? { partyNeedsResolve } : {}),
+    ...(party !== undefined ? { party } : {}),
     openConflicts: conflicts
       .filter((c) => c.status === "open")
       .map((c) => ({
@@ -726,7 +781,7 @@ async function relatedAppointments(
     .sort((a, b) => a.startTime - b.startTime)
     .slice(0, input.limit);
   const recent = (await collect("down", input.limit * 3)).sort((a, b) => b.startTime - a.startTime).slice(0, input.limit);
-  return { upcoming: upcoming.map(toAppointmentRow), recent: recent.map(toAppointmentRow) };
+  return { upcoming: await hideUnseenConversations(ctx, reader, upcoming.map(toAppointmentRow)), recent: await hideUnseenConversations(ctx, reader, recent.map(toAppointmentRow)) };
 }
 
 const limitArg = v.optional(v.number());

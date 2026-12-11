@@ -204,6 +204,8 @@ export const settingsViewValidator = v.object({
       cancelled: v.boolean(),
       approved: v.boolean(),
       declined: v.boolean(),
+      /** Pedido que venceu sem resposta: caso opcional, `false` por padrão. */
+      expired: v.boolean(),
     })
   ),
   approval: v.optional(v.object({ holdHours: v.optional(v.number()) })),

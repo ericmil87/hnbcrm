@@ -13,8 +13,9 @@ import {
   CUSTOMER_NOTICE_REASON_LABEL,
   customerNoticeEventValidator,
   customerNoticeSkipReasonValidator,
+  deliveryValidator,
 } from "./lib/schedCustomerNotice";
-import { customerAlreadyNotifiedFor, deliverCustomerNoticeCore, eventForAction, planCustomerNotice } from "./lib/schedCustomerNoticeOps";
+import { customerAlreadyNotifiedFor, deliverCustomerNoticeCore, eventForAction, noticeDeliveryOf, planCustomerNotice } from "./lib/schedCustomerNoticeOps";
 import { skipNoticeRow } from "./lib/schedCustomerNoticeQueue";
 import { appointmentVisibility, isSchedulingOn, personResourceIdsOf, resolveAgendaReader, withMemberScope } from "./lib/schedRead";
 import { addLocalDays, assertValidTimezone, atLocalMinutes, localDateOf } from "./lib/schedTime";
@@ -96,6 +97,8 @@ export const noticePreviewValidator = v.object({
   cancelled: v.string(),
   approved: v.string(),
   declined: v.string(),
+  /** Pedido que venceu sem resposta (caso opcional, desligado por padrão). */
+  expired: v.string(),
 });
 
 /**
@@ -126,6 +129,7 @@ export const previewNoticeTexts = query({
       cancelled: buildCustomerNoticeText({ ...base, event: "cancelled", startTime: from }),
       approved: buildCustomerNoticeText({ ...base, event: "approved", startTime: from }),
       declined: buildCustomerNoticeText({ ...base, event: "declined", startTime: from }),
+      expired: buildCustomerNoticeText({ ...base, event: "expired", startTime: from }),
     };
   },
 });
@@ -133,6 +137,8 @@ export const previewNoticeTexts = query({
 export const noticeRowValidator = v.object({
   event: customerNoticeEventValidator,
   status: v.union(v.literal("pending"), v.literal("sent"), v.literal("skipped")),
+  /** Só em `status: "sent"` com a mensagem legível: entregue ao canal, recusada pelo canal ou ainda sem confirmação. */
+  delivery: v.optional(deliveryValidator),
   reason: v.optional(customerNoticeSkipReasonValidator),
   reasonLabel: v.optional(v.string()),
   channel: v.optional(v.string()),
@@ -140,7 +146,10 @@ export const noticeRowValidator = v.object({
   decidedAt: v.optional(v.number()),
 });
 
-/** Avisos do agendamento (painel: "Cliente avisado pelo WhatsApp" / "Cliente não avisado: …"). Até 5, mais recentes primeiro. */
+/**
+ * Avisos do agendamento (painel: "Cliente avisado pelo WhatsApp" / "Cliente não avisado: …"). Até 5, mais recentes primeiro.
+ * `delivery` (acertos): a linha grava `sent` no insert da mensagem; o canal pode recusar depois. `failed` = "não entregue".
+ */
 export const listForAppointment = query({
   args: { organizationId: v.id("organizations"), appointmentId: v.id("schedAppointments") },
   returns: v.array(noticeRowValidator),
@@ -157,11 +166,13 @@ export const listForAppointment = query({
       .withIndex("by_appointment", (q) => q.eq("appointmentId", args.appointmentId))
       .order("desc")
       .take(5);
-    return rows
-      .filter((r) => r.organizationId === args.organizationId)
-      .map((r) => ({
+    const mine = rows.filter((r) => r.organizationId === args.organizationId);
+    const deliveries = await Promise.all(mine.map((r) => noticeDeliveryOf(ctx, r)));
+    return mine
+      .map((r, i) => ({
         event: r.event,
         status: r.status,
+        ...(deliveries[i] !== undefined ? { delivery: deliveries[i] } : {}),
         // Abaixo de `view_all`, motivo que expõe algo do CONTATO (tipo, opt-out, número) vira "não avisado" genérico.
         ...(r.reason
           ? !reader.seesAll && CUSTOMER_NOTICE_CONTACT_DETAIL_REASONS.has(r.reason)
