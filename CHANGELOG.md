@@ -19,6 +19,7 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 ### Atendente IA: áudio do cliente
 
 - **A IA espera o áudio ser transcrito mesmo quando chega outra mensagem no meio.** Antes, uma resposta enviada pelo celular (inclusive a saudação automática do WhatsApp Business) ou a própria resposta da IA fazia o atendente responder sem ter ouvido o áudio. Agora cada áudio segura a resposta até a transcrição chegar, com prazo proporcional à duração: de 1,5 a 4 minutos, e até 11 minutos em áudios longos. Na prática a espera termina assim que o texto fica pronto.
+- **A IA não diz mais que o áudio do cliente chegou sem som, cortado ou embaralhado.** Quando a transcrição não fica pronta a tempo, ela responde ao que as outras mensagens já dizem e, se precisar do conteúdo, diz que não conseguiu ouvir agora e pede um resumo por escrito.
 - **Rascunho pedido pela equipe continua saindo na hora.** Quem já respondeu ao cliente e pede um rascunho ou devolve a conversa à IA não espera por um áudio que já foi respondido.
 
 ## [0.89.0] - 2026-12-11

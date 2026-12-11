@@ -1184,7 +1184,8 @@ describe("simulador + golden com áudio (F4)", () => {
     expect(evals).toHaveLength(8);
     expect(evals.every((e) => e.createdBy === seed.humanId)).toBe(true);
 
-    const audio = evals.find((e) => e.tags?.includes("audio"))!;
+    // Pelo nome: há duas goldens com a tag "audio" e a ordem de inserção não é contrato.
+    const audio = evals.find((e) => e.name.startsWith("Áudio: pergunta de preço"))!;
     expect(audio.transcript.filter((turn) => turn.audio)).toHaveLength(1);
     expect(audio.expectation).toMatch(/não consegue ouvir/i);
 
