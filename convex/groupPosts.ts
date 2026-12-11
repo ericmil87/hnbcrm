@@ -24,7 +24,7 @@
  *   2. biblioteca com pelo menos um item;
  *   3. conteúdo `ai` exige `orgAiActive` E `aiConfig.groupAgentEnabled`.
  */
-import { v, type ObjectType } from "convex/values";
+import { ConvexError, v, type ObjectType } from "convex/values";
 import { action, internalQuery, mutation, query, MutationCtx, QueryCtx } from "./_generated/server";
 import { internal } from "./_generated/api";
 import { Doc, Id } from "./_generated/dataModel";
@@ -42,7 +42,14 @@ import {
   groupPostContentValidator,
   groupPostScheduleValidator,
 } from "./schema";
-import { MAX_POST_TARGETS, validateGroupPostContent } from "./lib/groupPostCore";
+import {
+  GROUP_POST_FULL_REQUIRED_ACTIVE,
+  GROUP_POST_FULL_REQUIRED_MISSED_SEND,
+  MAX_POST_TARGETS,
+  groupPostEditChanges,
+  publishesWithoutApprovalOnMiss,
+  validateGroupPostContent,
+} from "./lib/groupPostCore";
 import { describeSchedule, slotKey, validateGroupPostSchedule } from "./lib/groupPostSchedule";
 import {
   addPostTimeline,
@@ -124,6 +131,25 @@ async function assertAiContentAllowed(
   }
   if (org?.settings.aiConfig?.groupAgentEnabled !== true) {
     throw new Error("Ative a IA em grupos (Configurações → IA) para gerar publicações");
+  }
+}
+
+/**
+ * Exige `campaigns:full` com uma recusa legível (ConvexError chega inteiro ao app
+ * em produção; o `Error` comum vira "Server Error"). Só a falta de permissão é
+ * traduzida: o resto (ator de outra org, agente inativo) sobe como veio.
+ */
+async function requireCampaignsFull(
+  ctx: MutationCtx,
+  organizationId: Id<"organizations">,
+  actorMemberId: Id<"teamMembers"> | undefined,
+  message: string
+): Promise<void> {
+  try {
+    await authorizeGroups(ctx, organizationId, "campaigns", "full", actorMemberId);
+  } catch (e) {
+    if (e instanceof Error && e.message.startsWith("Permissão insuficiente")) throw new ConvexError(message);
+    throw e;
   }
 }
 
@@ -305,6 +331,10 @@ export async function createHandler(ctx: MutationCtx, args: CreateArgs) {
     if (args.content.kind === "ai" && args.content.ai?.requiresApproval === false) {
       await authorizeGroups(ctx, args.organizationId, "campaigns", "full", args.actorMemberId);
     }
+    // "Se ninguém aprovar, publicar assim mesmo" equivale a "sem aprovação" quando o prazo vence.
+    if (publishesWithoutApprovalOnMiss(args.content)) {
+      await requireCampaignsFull(ctx, args.organizationId, args.actorMemberId, GROUP_POST_FULL_REQUIRED_MISSED_SEND);
+    }
 
     const { channelConfigId } = await resolveTargets(ctx, args.organizationId, args.groupChatIds);
     // Carteira por responsável: o restrito só publica em salas dos números dele.
@@ -374,6 +404,17 @@ export async function updateHandler(ctx: MutationCtx, args: UpdateArgs) {
     if (!post) throw new Error("Publicação não encontrada");
     const member = await authorizeGroupPost(ctx, post, "campaigns", "manage", args.actorMemberId);
     if (post.status === "ended") throw new Error("Publicação encerrada não pode ser editada");
+
+    // Frente F (F2): `manage` edita rascunho/pausada à vontade e o nome de uma ativa. Mudar de
+    // verdade destinos, agenda ou conteúdo de uma publicação ATIVA é decisão de quem ativa
+    // (`full`); o app reenvia tudo a cada salvar, por isso compara com o que está gravado.
+    const changes = groupPostEditChanges(post, args);
+    if (post.status === "active" && (changes.targets || changes.schedule || changes.content)) {
+      await requireCampaignsFull(ctx, post.organizationId, args.actorMemberId, GROUP_POST_FULL_REQUIRED_ACTIVE);
+    }
+    if (args.content !== undefined && changes.content && publishesWithoutApprovalOnMiss(args.content)) {
+      await requireCampaignsFull(ctx, post.organizationId, args.actorMemberId, GROUP_POST_FULL_REQUIRED_MISSED_SEND);
+    }
 
     const now = Date.now();
     const patch: Partial<Doc<"groupPosts">> = { updatedAt: now };

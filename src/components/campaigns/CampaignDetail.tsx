@@ -147,16 +147,20 @@ export function CampaignDetail({ organizationId, campaignId, onClose, onEdit, on
               <XCircle size={14} /> Cancelar
             </Button>
           )}
-          {(campaign.status === "completed" || campaign.status === "paused" || campaign.status === "canceled") && canManage && s.failed + s.skipped > 0 && (
+          {/* Cancelada não reenvia (desfaria o cancelamento); pausada reenfileira e continua pausada. */}
+          {(campaign.status === "completed" || campaign.status === "paused") && canManage && s.failed + s.skipped > 0 && (
             <Button
               size="sm"
               variant="secondary"
               disabled={busy}
               onClick={() =>
-                void run("Falhas reenfileiradas", async () => {
-                  const r = await retryFailed({ campaignId });
-                  if (r.requeued === 0) throw new Error("Nenhuma falha elegível para reenvio agora");
-                })
+                void run(
+                  isPaused ? "Falhas reenfileiradas — retome a campanha para enviar" : "Falhas reenfileiradas",
+                  async () => {
+                    const r = await retryFailed({ campaignId });
+                    if (r.requeued === 0) throw new Error("Nenhuma falha elegível para reenvio agora");
+                  }
+                )
               }
             >
               <RotateCcw size={14} /> Reenviar falhas elegíveis

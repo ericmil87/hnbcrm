@@ -785,6 +785,18 @@ Start a 1:1 WhatsApp conversation from the team side, without waiting for the co
 
 **Response (201):** \`{ success: true, conversationId, leadId, contactId, createdContact, createdLead, createdConversation, unarchived, channelSwitched, messageId?, verified, canonicalPhone, phoneChanged, verifyReason? }\`. **Errors:** 400 validation (PT-BR message), 403 permission, 409 opt-out.
 
+#### POST /api/v1/conversations/send-template
+Send an approved WhatsApp Cloud API (Meta) template to an existing conversation (re-engagement outside the 24h window). Requires \`inbox: reply\`.
+
+**Body:** conversationId, templateName, languageCode (all required, non-empty strings), components (optional array), optOutAck (optional boolean), idempotencyKey (optional; the \`Idempotency-Key\` header wins over the body field; 1 to 128 chars of letters, digits, \`. _ : -\`).
+
+**Behavior:**
+- Opt-out follows the same rule as \`POST /conversations/start\`: the contact's number (any Brazilian spelling, with or without the country code) in the opt-out list → **409** \`{ error, code: 409, optOut: true }\` and nothing is sent; resend with \`optOutAck: true\` to send anyway (explicit acknowledgement, audited with high severity).
+- Idempotency (24 h per organization): the same key with the same data (conversation, template, language, components) returns the FIRST message without sending again → **200** with \`created: false\`; the same key with different data → **409** \`{ error, code: "idempotency_key_reused" }\`. Without a key every call sends.
+- Only WhatsApp conversations on the official (Meta) number: bridge → 400, Instagram/Messenger → 400, other channels → 400. A conversation of another organization (or outside the key member's portfolio) → 400 "Conversa não encontrada". Validation errors are always 4xx, so do not retry them.
+
+**Response:** 201 \`{ success: true, messageId, created: true }\` (sent) or 200 \`{ success: true, messageId, created: false }\` (idempotent replay). **Errors:** 400 validation (PT-BR message), 401/403 key, 409 opt-out or reused key, 429 rate limit.
+
 #### POST /api/v1/conversations/receive
 Inject an inbound message from a contact — for external bridges on any channel. Creates the contact and lead if they don't exist; idempotent per externalId.
 
@@ -858,7 +870,7 @@ Add recipients to a DRAFT. **Body:** campaignId, optional \`sourceGroupChatId\` 
 **Body:** campaignId, consentAck (required true), bridgeRiskAck (required true on bridge), newNumberRiskAck (required true when safe-defaults returns newNumberRisk — bridge number connected < 3 days ago), groupMembersDmAck (required true when \`audience.source = "group_members"\` — direct-messaging people who never contacted the business), overrideAck + overrideWord "ENTENDO" (only when limits exceed the safe defaults), tierAtLaunch, templateQualityAtLaunch. **Response:** \`{ success, status: "running"|"scheduled", warnings, estimatedCostUsd }\`
 
 #### POST /api/v1/campaigns/pause · POST /api/v1/campaigns/resume · POST /api/v1/campaigns/cancel · POST /api/v1/campaigns/retry-failed
-**Body:** campaignId (+ reason on pause). retry-failed re-queues eligible failures (131049 elapsed, network errors, canceled) → \`{ requeued }\`.
+**Body:** campaignId (+ reason on pause). retry-failed re-queues eligible failures (131049 elapsed, network errors, recipients skipped by an earlier cancel) → \`{ requeued, resumeRequired }\`. Allowed on \`completed\` (the campaign goes back to running) and \`paused\` (failures go back to the queue but the campaign STAYS paused: \`resumeRequired: true\`, call \`/campaigns/resume\` to send). A \`canceled\` campaign → 400 (duplicate it to send again); running/scheduled → 400.
 
 ### Opt-out (suppression) Endpoints
 
@@ -915,10 +927,10 @@ A scheduled group post is "every day at noon the assistant posts in group X". It
 **Query params:** groupPostId. **Response:** \`{ post: { ...post, scheduleText, targets: [{ groupChatId, subject, jid, monitored, left }], channel } }\`
 
 #### POST /api/v1/group-posts/create
-Create a DRAFT. **Body:** name, groupChatIds (all followed, same channel), schedule (\`{ timezone, times: ["12:00"], days?: [1..7], startAt?, endAt?, jitterMinutes? }\`), content (\`{ kind: "library", library: { items: [{ text, attachmentFileIds? }], order: "sequential"|"random", noRepeatWindow? } }\` or \`{ kind: "ai", ai: { prompt, persona?, customPersona?, requiresApproval?, generateMinutesBefore?, onMissedApproval? } }\`). AI content requires the organization's AI and the group AI switch to be on; \`requiresApproval: false\` additionally requires \`campaigns: full\`. **Response:** \`{ success, groupPostId }\` (201)
+Create a DRAFT. **Body:** name, groupChatIds (all followed, same channel), schedule (\`{ timezone, times: ["12:00"], days?: [1..7], startAt?, endAt?, jitterMinutes? }\`), content (\`{ kind: "library", library: { items: [{ text, attachmentFileIds? }], order: "sequential"|"random", noRepeatWindow? } }\` or \`{ kind: "ai", ai: { prompt, persona?, customPersona?, requiresApproval?, generateMinutesBefore?, onMissedApproval? } }\`). AI content requires the organization's AI and the group AI switch to be on; \`requiresApproval: false\` additionally requires \`campaigns: full\`, and so does \`onMissedApproval: "send"\` (the pending text is published unapproved when the deadline passes); without it → 403. **Response:** \`{ success, groupPostId }\` (201)
 
 #### POST /api/v1/group-posts/update
-**Body:** groupPostId + any of name, groupChatIds, schedule, content. An active post is rescheduled on the spot; changing the content invalidates any text waiting for approval.
+**Body:** groupPostId + any of name, groupChatIds, schedule, content. An active post is rescheduled on the spot; changing the content invalidates any text waiting for approval. With \`campaigns: manage\` only: on an ACTIVE post you may rename (sending the same groupChatIds/schedule/content back is fine), but really changing groups, schedule or content → 403 (pause it first or ask someone with \`campaigns: full\`); setting AI content with \`onMissedApproval: "send"\` (on any status) also needs \`full\`. Drafts and paused posts stay fully editable with \`manage\`.
 
 #### POST /api/v1/group-posts/activate
 **Body:** groupPostId. Re-validates every target (someone may have stopped following the room) and the schedule. Audited as \`high\`. Requires \`campaigns: full\`.
@@ -997,9 +1009,9 @@ Get the authenticated agent's pending and in-progress tasks.
 **Response:** \`{ tasks: [...] }\`
 
 #### GET /api/v1/tasks/overdue
-List overdue tasks (due date in the past, status pending/in_progress).
+List overdue tasks (due date in the past, status pending/in_progress), most recently overdue first (due date desc). Tasks without a due date never appear.
 
-**Query params:** limit, cursor (optional)
+**Query params:** limit (1 to 500, default 200), cursor (optional, the \`nextCursor\` of the previous page; a malformed cursor, including one from before this order, → 400: restart without cursor)
 
 **Response:** \`{ tasks: [...], nextCursor, hasMore }\`
 

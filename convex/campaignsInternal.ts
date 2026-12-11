@@ -144,7 +144,7 @@ export const internalCancelCampaign = internalMutation({
 });
 export const internalRetryFailed = internalMutation({
   args: { ...retryFailedArgs, ...actor },
-  returns: v.object({ requeued: v.number() }),
+  returns: v.object({ requeued: v.number(), resumeRequired: v.boolean() }),
   handler: retryFailedHandler,
 });
 

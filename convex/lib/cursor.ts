@@ -43,3 +43,26 @@ export function paginateResults<T>(
   const nextCursor = hasMore && items.length > 0 ? buildCursor(items[items.length - 1]) : null;
   return { items, nextCursor, hasMore };
 }
+
+/**
+ * Cursor de listas ordenadas por prazo (`dueDate` desc, `_creationTime` desc):
+ * "dueDate|_creationTime|documentId". Usado por `GET /api/v1/tasks/overdue`.
+ * Devolve null para cursor ausente e `"invalid"` para um texto fora do formato
+ * (inclusive o cursor antigo "timestamp|id"), para a rota responder 400 em vez
+ * de recomeçar da 1ª página (um agente repetiria a mesma página para sempre).
+ */
+export function parseDueCursor(
+  cursor: string | undefined
+): { due: number; ts: number; id: string } | null | "invalid" {
+  if (!cursor) return null;
+  const parts = cursor.split("|");
+  if (parts.length !== 3) return "invalid";
+  const due = Number(parts[0]);
+  const ts = Number(parts[1]);
+  if (!Number.isFinite(due) || !Number.isFinite(ts) || !parts[2]) return "invalid";
+  return { due, ts, id: parts[2] };
+}
+
+export function buildDueCursor(doc: { dueDate?: number; _creationTime: number; _id: string }): string {
+  return `${doc.dueDate ?? 0}|${doc._creationTime}|${doc._id}`;
+}

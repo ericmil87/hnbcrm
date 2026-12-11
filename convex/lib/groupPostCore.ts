@@ -312,3 +312,120 @@ export function bumpDailyPostCounter(
   const day = utcDayKey(now);
   return counter && counter.day === day ? { day, sent: counter.sent + 1 } : { day, sent: 1 };
 }
+
+// ── O que exige `campaigns:full` numa edição (frente F, F2) ──
+
+/**
+ * Recusas de `campaigns:manage`. Com a publicação ATIVA, mudar destinos, agenda
+ * ou conteúdo é o mesmo ato de ativar (o CRM passa a escrever outra coisa, noutro
+ * lugar ou noutra hora, sozinho). Começam com "Permissão insuficiente" (a REST
+ * mapeia para 403).
+ */
+export const GROUP_POST_FULL_REQUIRED_ACTIVE =
+  "Permissão insuficiente: com a publicação ativa, mudar grupos, agenda ou conteúdo exige permissão total em campanhas. Pause a publicação ou peça a alguém com permissão total.";
+export const GROUP_POST_FULL_REQUIRED_MISSED_SEND =
+  "Permissão insuficiente: publicar o texto da IA quando ninguém aprova a tempo exige permissão total em campanhas. Escolha «pular» ou peça a alguém com permissão total.";
+
+type ScheduleLike = {
+  timezone: string;
+  times: string[];
+  days: number[];
+  startAt?: number;
+  endAt?: number;
+  jitterMinutes?: number;
+};
+type ContentLike = {
+  kind: "library" | "ai";
+  library?: {
+    items: { text: string; attachmentFileIds?: string[]; contentType?: string }[];
+    order: string;
+    noRepeatWindow?: number;
+  };
+  ai?: {
+    prompt: string;
+    persona?: string;
+    customPersona?: string;
+    useKnowledge: boolean;
+    maxChars?: number;
+    generateMinutesBefore: number;
+    requiresApproval: boolean;
+    onMissedApproval: string;
+  };
+};
+
+/** Forma canônica da agenda (ordem de horários/dias e jitter 0 não contam como mudança). */
+function canonicalSchedule(s: ScheduleLike): string {
+  return JSON.stringify([
+    s.timezone,
+    [...s.times].sort(),
+    [...s.days].sort((a, b) => a - b),
+    s.startAt ?? null,
+    s.endAt ?? null,
+    s.jitterMinutes ? s.jitterMinutes : null,
+  ]);
+}
+
+/**
+ * Forma canônica do conteúdo, SEM o estado do worker (`cursor`, `recentIndexes`):
+ * o app reenvia o conteúdo inteiro a cada salvar, com o cursor que leu, e isso
+ * não pode contar como "mudou o conteúdo".
+ */
+function canonicalContent(c: ContentLike): string {
+  if (c.kind === "ai") {
+    const ai = c.ai;
+    const persona = ai?.persona ?? "attendant";
+    return JSON.stringify([
+      "ai",
+      ai
+        ? [
+            ai.prompt.trim(),
+            persona,
+            persona === "custom" ? (ai.customPersona ?? "").trim() : null,
+            ai.useKnowledge,
+            ai.maxChars ?? null,
+            ai.generateMinutesBefore,
+            ai.requiresApproval,
+            ai.onMissedApproval,
+          ]
+        : null,
+    ]);
+  }
+  const lib = c.library;
+  return JSON.stringify([
+    "library",
+    lib
+      ? [
+          lib.items.map((i) => [
+            i.text,
+            i.attachmentFileIds && i.attachmentFileIds.length > 0 ? i.attachmentFileIds : null,
+            i.contentType ?? null,
+          ]),
+          lib.order,
+          lib.noRepeatWindow ? lib.noRepeatWindow : null,
+        ]
+      : null,
+  ]);
+}
+
+/** A edição muda destinos, agenda ou conteúdo de verdade (e não só reenvia o que já está gravado)? */
+export function groupPostEditChanges(
+  post: { targets: { groupChatId: string }[]; schedule: ScheduleLike; content: ContentLike },
+  edit: { groupChatIds?: string[]; schedule?: ScheduleLike; content?: ContentLike }
+): { targets: boolean; schedule: boolean; content: boolean } {
+  const current = new Set(post.targets.map((t) => t.groupChatId));
+  const next = edit.groupChatIds ? new Set(edit.groupChatIds) : null;
+  return {
+    targets: next !== null && (next.size !== current.size || [...next].some((id) => !current.has(id))),
+    schedule: edit.schedule !== undefined && canonicalSchedule(edit.schedule) !== canonicalSchedule(post.schedule),
+    content: edit.content !== undefined && canonicalContent(edit.content) !== canonicalContent(post.content),
+  };
+}
+
+/**
+ * "Se ninguém aprovar, publicar assim mesmo": o worker publica o texto pendente
+ * sem aprovação quando o prazo vence (`groupPostWorker`), o que na prática é
+ * `requiresApproval: false` — e por isso pede a mesma permissão.
+ */
+export function publishesWithoutApprovalOnMiss(content: ContentLike): boolean {
+  return content.kind === "ai" && content.ai?.requiresApproval === true && content.ai.onMissedApproval === "send";
+}

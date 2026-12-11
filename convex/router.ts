@@ -18,6 +18,7 @@ import {
 } from "./lib/permissions";
 import { encodeHeaderKey } from "./lib/importKeys";
 import { OPT_OUT_ERROR_PREFIX } from "./lib/startConversation";
+import { IDEMPOTENCY_KEY_REUSED_PREFIX, parseRestIdempotencyKey } from "./lib/restIdempotency";
 import { NOT_ON_WHATSAPP_SEND_PREFIX } from "./lib/whatsappCheck";
 import { FORM_NOTE_PREFIX } from "./lib/inboundLeadWelcome";
 import { buildAttributionFromInput, sanitizeAttributionInput } from "./lib/leadAttribution";
@@ -1368,7 +1369,11 @@ http.route({
   }),
 });
 
-// Send a WhatsApp template message (re-engagement outside the 24h window)
+// Send a WhatsApp template message (re-engagement outside the 24h window).
+// Opt-out: 409 `{optOut:true}` until `optOutAck:true` (same rule as /start). Optional
+// idempotency (`Idempotency-Key` header or `idempotencyKey` body field): replay = 200
+// `created:false` with the first messageId; same key with other data = 409
+// `code:"idempotency_key_reused"`. Validation errors answer 4xx, never 500.
 http.route({
   path: "/api/v1/conversations/send-template",
   method: "POST",
@@ -1377,21 +1382,47 @@ http.route({
       const apiKeyRecord = await authenticateApiKey(ctx, request);
       const denied = requireRoutePermission(apiKeyRecord, "POST", "/api/v1/conversations/send-template");
       if (denied) return denied;
-      const body = await request.json();
-      if (!body.conversationId || !body.templateName || !body.languageCode) {
+      let body: Record<string, unknown>;
+      try {
+        body = (await request.json()) as Record<string, unknown>;
+      } catch {
+        return errorResponse("Corpo JSON inválido", 400);
+      }
+      if (!body || typeof body !== "object" || Array.isArray(body)) return errorResponse("Corpo JSON inválido", 400);
+      const isText = (k: string) => typeof body[k] === "string" && (body[k] as string).trim() !== "";
+      if (!isText("conversationId") || !isText("templateName") || !isText("languageCode")) {
         return errorResponse("conversationId, templateName and languageCode required", 400);
       }
+      if (body.components !== undefined && body.components !== null && !Array.isArray(body.components)) {
+        return errorResponse("components deve ser uma lista", 400);
+      }
+      if (body.optOutAck !== undefined && typeof body.optOutAck !== "boolean") {
+        return errorResponse("optOutAck deve ser booleano", 400);
+      }
+      const idem = parseRestIdempotencyKey(request.headers.get("Idempotency-Key") ?? body.idempotencyKey);
+      if (!idem.ok) return errorResponse(idem.error, 400);
 
-      const messageId = await ctx.runMutation(internal.conversations.internalSendTemplate, {
+      const result = await ctx.runMutation(internal.conversations.internalSendTemplate, {
         conversationId: body.conversationId as Id<"conversations">,
         teamMemberId: apiKeyRecord.teamMemberId,
-        templateName: body.templateName,
-        languageCode: body.languageCode,
-        components: body.components,
+        templateName: body.templateName as string,
+        languageCode: body.languageCode as string,
+        ...(Array.isArray(body.components) ? { components: body.components } : {}),
+        ...(body.optOutAck === true ? { optOutAck: true } : {}),
+        ...(idem.key !== undefined ? { idempotencyKey: idem.key } : {}),
       });
 
-      return jsonResponse({ success: true, messageId }, 201);
+      return jsonResponse({ success: true, messageId: result.messageId, created: result.created }, result.created ? 201 : 200);
     } catch (error) {
+      const raw = plainErrorMessage(error);
+      const reusedAt = raw.indexOf(IDEMPOTENCY_KEY_REUSED_PREFIX);
+      if (reusedAt !== -1) {
+        const message = raw.slice(reusedAt + IDEMPOTENCY_KEY_REUSED_PREFIX.length).trim();
+        return new Response(JSON.stringify({ error: message, code: "idempotency_key_reused" }), {
+          status: 409,
+          headers: { "Content-Type": "application/json", ...corsHeaders },
+        });
+      }
       return startConversationError(error);
     }
   }),
@@ -3077,19 +3108,22 @@ http.route({
       const denied = requireRoutePermission(apiKeyRecord, "GET", "/api/v1/tasks/overdue");
       if (denied) return denied;
       const url = new URL(request.url);
-      const limit = Math.min(parseInt(url.searchParams.get("limit") || "200"), 500);
+      const limit = parseLimit(url.searchParams.get("limit"), 200, 500);
       const cursor = url.searchParams.get("cursor") || undefined;
 
       const result = await ctx.runQuery(internal.tasks.internalGetOverdueTasks, {
         actorMemberId: apiKeyRecord.teamMemberId,
         organizationId: apiKeyRecord.organizationId,
+        // "Agora" sai daqui (httpAction), não de dentro da query (cache/reatividade).
+        now: Date.now(),
         limit,
         cursor,
       });
 
       return jsonResponse(result as any);
     } catch (error) {
-      return errorResponse(error instanceof Error ? error.message : "Internal server error");
+      const message = plainErrorMessage(error);
+      return errorResponse(message, error instanceof ConvexError || message.includes("cursor inválido") ? 400 : 500);
     }
   }),
 });

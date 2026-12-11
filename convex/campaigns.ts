@@ -2609,16 +2609,29 @@ export const internalSkipPendingRecipients = internalMutation({
   },
 });
 
-/** Reenfileira falhas elegíveis: 131049 vencido, falhas de rede, pulados por cancelamento. */
+/**
+ * Reenfileira falhas elegíveis: 131049 vencido, falhas de rede, pulados por cancelamento.
+ *
+ * Frente F (F3), por estado:
+ *  - `completed`: reenfileira e volta a `running` (relança só as falhas, como sempre);
+ *  - `paused`: reenfileira SEM mudar o status — quem volta a enviar é o `resume`, com as
+ *    checagens dele (canal ativo, modo leitura, `pauseCode`, webhook `campaign.resumed`);
+ *  - `canceled`: recusado. Cancelar exige `campaigns:full` e a exclusão marca `canceled`
+ *    antes de apagar em lotes; reenfileirar daqui desfaria o cancelamento com `manage`.
+ */
 export const retryFailedArgs = { campaignId: v.id("campaigns") };
 export type RetryFailedArgs = ObjectType<typeof retryFailedArgs> & InternalActorArgs;
 export async function retryFailedHandler(ctx: MutationCtx, args: RetryFailedArgs) {
     const campaign = await getCampaignInOrg(ctx, args.campaignId);
     const member = await authorize(ctx, campaign.organizationId, "manage", args.actorMemberId);
     await assertCampaignInScope(ctx, member, campaign);
-    if (!["paused", "completed", "canceled"].includes(campaign.status)) {
+    if (campaign.status === "canceled") {
+      throw new ConvexError("Campanha cancelada não reenvia falhas — duplique a campanha para enviar de novo");
+    }
+    if (!["paused", "completed"].includes(campaign.status)) {
       throw new ConvexError("Pause ou conclua a campanha antes de reenviar falhas");
     }
+    const paused = campaign.status === "paused";
     const now = Date.now();
     const failed = await ctx.db
       .query("campaignRecipients")
@@ -2645,25 +2658,34 @@ export async function retryFailedHandler(ctx: MutationCtx, args: RetryFailedArgs
       if (ok) requeued++;
     }
     if (requeued > 0) {
-      const fresh = (await ctx.db.get(campaign._id))!;
-      await ctx.db.patch(campaign._id, {
-        status: "running",
-        pausedReason: undefined,
-        completedAt: undefined,
-        stats: { ...fresh.stats, consecutiveFailures: 0 },
-        updatedAt: now,
-      });
+      if (!paused) {
+        const fresh = (await ctx.db.get(campaign._id))!;
+        await ctx.db.patch(campaign._id, {
+          status: "running",
+          pausedReason: undefined,
+          completedAt: undefined,
+          stats: { ...fresh.stats, consecutiveFailures: 0 },
+          updatedAt: now,
+        });
+      } else {
+        await ctx.db.patch(campaign._id, { updatedAt: now });
+      }
       let again = (await ctx.db.get(campaign._id))!;
-      await addTimeline(ctx, again, { kind: "retry", detail: `${requeued} reenfileirados`, actorId: member._id }, now);
+      await addTimeline(
+        ctx,
+        again,
+        { kind: "retry", detail: paused ? `${requeued} reenfileirados (retome a campanha para enviar)` : `${requeued} reenfileirados`, actorId: member._id },
+        now
+      );
       again = (await ctx.db.get(campaign._id))!;
-      await audit(ctx, again, { actorId: member._id, action: "update", description: `Reenviou ${requeued} falhas da campanha «${campaign.name}»`, severity: "medium", metadata: viaMeta(args.via) }, now);
-      await scheduleCampaignTick(ctx, again, now, now);
+      await audit(ctx, again, { actorId: member._id, action: "update", description: `Reenviou ${requeued} falhas da campanha «${campaign.name}»`, severity: "medium", metadata: { ...viaMeta(args.via), ...(paused ? { keptPaused: true } : {}) } }, now);
+      if (!paused) await scheduleCampaignTick(ctx, again, now, now);
     }
-    return { requeued };
+    return { requeued, resumeRequired: paused && requeued > 0 };
   }
 export const retryFailed = mutation({
   args: retryFailedArgs,
-  returns: v.object({ requeued: v.number() }),
+  returns: v.object({ requeued: v.number(), resumeRequired: v.boolean() }),
   handler: retryFailedHandler,
 });
 

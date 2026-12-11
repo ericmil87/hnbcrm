@@ -456,3 +456,67 @@ describe("lançamento — aceites e validações", () => {
     expect(forLead[0]).toMatchObject({ campaignName: "Promo setembro", status: "replied" });
   });
 });
+
+/**
+ * Frente F (F3): "Reenviar falhas" não desfaz cancelamento nem retoma pausada.
+ * Cancelada = recusa (cancelar é `full`; a exclusão marca `canceled` antes de apagar).
+ * Pausada = reenfileira e continua pausada (quem retoma é o `resume`, com as checagens dele).
+ * Concluída = reenfileira e volta a enviar (o caso de sempre).
+ */
+describe("F3: reenviar falhas por estado", () => {
+  async function campaignWithFailures(status: "paused" | "completed" | "canceled") {
+    const t = setup();
+    const seed = await seedCampaignOrg(t);
+    const id = await createDraft(t, seed);
+    await asUser(t, seed.adminUserId).mutation(api.campaigns.addManualRecipients, {
+      campaignId: id, entries: [{ phone: "11 99999-0001" }, { phone: "11 99999-0002" }],
+    });
+    await t.run(async (ctx) => {
+      const rows = await ctx.db.query("campaignRecipients").withIndex("by_campaign", (q) => q.eq("campaignId", id)).collect();
+      for (const r of rows) await ctx.db.patch(r._id, { status: "failed", lastError: "timeout" });
+      const c = (await ctx.db.get(id))!;
+      await ctx.db.patch(id, {
+        status,
+        ...(status === "paused" ? { pausedReason: "Limite do plano", pauseCode: "plan_quota" } : {}),
+        stats: { ...c.stats, pending: 0, failed: rows.length },
+      } as never);
+    });
+    return { t, seed, id };
+  }
+  const pendingCount = async (t: TestConvex<typeof schema>, id: Id<"campaigns">) =>
+    await t.run(async (ctx) =>
+      (await ctx.db.query("campaignRecipients").withIndex("by_campaign_and_status", (q) => q.eq("campaignId", id).eq("status", "pending")).collect()).length
+    );
+
+  test("cancelada: recusa e nada muda", async () => {
+    const { t, seed, id } = await campaignWithFailures("canceled");
+    await expect(
+      asUser(t, seed.managerUserId).mutation(api.campaigns.retryFailed, { campaignId: id })
+    ).rejects.toThrow(/Campanha cancelada não reenvia falhas/);
+    expect((await t.run((ctx) => ctx.db.get(id)))?.status).toBe("canceled");
+    expect(await pendingCount(t, id)).toBe(0);
+  });
+
+  test("pausada: reenfileira sem mudar o status nem agendar envio", async () => {
+    const { t, seed, id } = await campaignWithFailures("paused");
+    const r = await asUser(t, seed.managerUserId).mutation(api.campaigns.retryFailed, { campaignId: id });
+    expect(r).toEqual({ requeued: 2, resumeRequired: true });
+    const c = (await t.run((ctx) => ctx.db.get(id)))!;
+    expect(c.status).toBe("paused");
+    expect(c.pauseCode).toBe("plan_quota");
+    expect(c.pausedReason).toBe("Limite do plano");
+    expect(c.schedulerFnId).toBeUndefined();
+    expect(await pendingCount(t, id)).toBe(2);
+    const ticks = await t.run(async (ctx) =>
+      (await ctx.db.system.query("_scheduled_functions").collect()).filter((j) => j.name.includes("campaignWorker") && j.state.kind === "pending")
+    );
+    expect(ticks).toHaveLength(0);
+  });
+
+  test("concluída: reenfileira e volta a enviar (como antes)", async () => {
+    const { t, seed, id } = await campaignWithFailures("completed");
+    const r = await asUser(t, seed.managerUserId).mutation(api.campaigns.retryFailed, { campaignId: id });
+    expect(r).toEqual({ requeued: 2, resumeRequired: false });
+    expect((await t.run((ctx) => ctx.db.get(id)))?.status).toBe("running");
+  });
+});

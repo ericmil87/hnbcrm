@@ -297,7 +297,7 @@ describe("templates + service window", () => {
     const t = setup();
     const { aiMemberId, conversationId } = await seedFullPipeline(t);
 
-    const messageId = await t.mutation(internal.conversations.internalSendTemplate, {
+    const { messageId } = await t.mutation(internal.conversations.internalSendTemplate, {
       conversationId,
       teamMemberId: aiMemberId,
       templateName: "followup_offer",
@@ -339,7 +339,7 @@ describe("templates + service window", () => {
         templateName: "x",
         languageCode: "pt_BR",
       })
-    ).rejects.toThrow(/whatsapp/);
+    ).rejects.toThrow(/WhatsApp/);
   });
 
   test("ingress opens the 24h window: lastInboundAt + serviceWindowExpiresAt exposed", async () => {

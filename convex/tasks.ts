@@ -10,7 +10,7 @@ import { createNotification, filterMembersOfOrg, orgTimeZone } from "./lib/notif
 import { scheduleSafetyNetEmail } from "./lib/notificationChannels";
 import { notificationCopy } from "./lib/notificationCopy";
 import { buildTaskSearchText } from "./lib/taskSearchText";
-import { parseCursor, buildCursorFromCreationTime, paginateResults } from "./lib/cursor";
+import { parseCursor, buildCursorFromCreationTime, paginateResults, parseDueCursor, buildDueCursor } from "./lib/cursor";
 import { appUrl as resolveAppUrl } from "./lib/appUrl";
 import { cronsDisabled } from "./lib/cronGuard";
 // Núcleo compartilhado (lib/ para não criar ciclo com o follow-up da IA).
@@ -2345,10 +2345,17 @@ export const internalGetMyTasks = internalQuery({
   },
 });
 
-// Internal: Get overdue tasks
+// Internal: Get overdue tasks (REST `GET /api/v1/tasks/overdue`).
+// Order: due date desc (most recently overdue first), then `_creationTime` desc.
+// Cursor "dueDate|_creationTime|id" (`lib/cursor.parseDueCursor`). Frente F (F4): the old
+// "sees everything" path read a fixed window of `by_organization_and_due_date` and filtered the
+// status in JS, so overdue COMPLETED tasks filled the window and open ones vanished with
+// `hasMore: false`; now each active status is read through `by_organization_and_status_and_due_date`.
+// `now` comes from the HTTP handler (no `Date.now()` in a query).
 export const internalGetOverdueTasks = internalQuery({
   args: {
     organizationId: v.id("organizations"),
+    now: v.number(),
     limit: v.optional(v.number()),
     cursor: v.optional(v.string()),
     // Carteira por responsável: membro da API key. Ausente (sistema) = sem escopo.
@@ -2356,9 +2363,20 @@ export const internalGetOverdueTasks = internalQuery({
   },
   returns: v.any(),
   handler: async (ctx, args) => {
-    const limit = Math.min(args.limit ?? 200, 500);
-    const cursor = parseCursor(args.cursor);
-    const now = Date.now();
+    const limit = Math.max(1, Math.min(Math.floor(args.limit ?? 200), 500));
+    const cursor = parseDueCursor(args.cursor);
+    if (cursor === "invalid") throw new ConvexError("cursor inválido: recomece sem cursor");
+    const now = args.now;
+    // (prazo, criação) estritamente depois do cursor na ordem desc.
+    const afterCursor = (t: Doc<"tasks">) =>
+      !cursor ||
+      (t.dueDate as number) < cursor.due ||
+      ((t.dueDate as number) === cursor.due &&
+        (t._creationTime < cursor.ts || (t._creationTime === cursor.ts && t._id < cursor.id)));
+    const byDueDesc = (a: Doc<"tasks">, b: Doc<"tasks">) =>
+      (b.dueDate as number) - (a.dueDate as number) ||
+      b._creationTime - a._creationTime ||
+      (a._id < b._id ? 1 : -1);
 
     // Carteira: o restrito vê só as atrasadas PRÓPRIAS (por índice), com lead fora da carteira `null`.
     const scope = await restActorScope(ctx, args.organizationId, args.actorMemberId);
@@ -2368,9 +2386,9 @@ export const internalGetOverdueTasks = internalQuery({
       )
         .flat()
         .filter((t) => t.dueDate != null && t.dueDate < now)
-        .sort((a, b) => b._creationTime - a._creationTime || (a._id < b._id ? 1 : -1))
-        .filter((t) => !cursor || t._creationTime < cursor.ts || (t._creationTime === cursor.ts && t._id < cursor.id));
-      const page = paginateResults(own, limit, buildCursorFromCreationTime);
+        .filter(afterCursor)
+        .sort(byDueDesc);
+      const page = paginateResults(own, limit, buildDueCursor);
       const [assigneeMap, leadMap] = await Promise.all([
         batchGet(ctx.db, page.items.map((t) => t.assignedTo)),
         batchGet(ctx.db, page.items.map((t) => t.leadId)),
@@ -2383,28 +2401,50 @@ export const internalGetOverdueTasks = internalQuery({
       return { tasks: await stripForeignRelations(ctx, scope, rows), nextCursor: page.nextCursor, hasMore: page.hasMore };
     }
 
-    const rawTasks = await ctx.db
-      .query("tasks")
-      .withIndex("by_organization_and_due_date", (q) =>
-        q.eq("organizationId", args.organizationId).lt("dueDate", now)
-      )
-      .order("desc")
-      .take(limit + 1 + (cursor ? limit * 3 : 0));
-
-    // Only pending/in_progress
-    let filtered = rawTasks.filter(t => t.status === "pending" || t.status === "in_progress");
-
-    if (cursor) {
-      filtered = filtered.filter(
-        (t) =>
-          t._creationTime < cursor.ts ||
-          (t._creationTime === cursor.ts && t._id < cursor.id)
-      );
-    }
-
-    const { items: tasks, nextCursor, hasMore } = paginateResults(
-      filtered, limit, buildCursorFromCreationTime
+    // Quem vê tudo: por status ativo, o índice já entrega só atrasadas abertas, em ordem de prazo.
+    // Cada leitura traz no máximo `limit + 1`; a fusão das duas fica exata.
+    const perStatus = await Promise.all(
+      ACTIVE_STATUSES.map(async (status) => {
+        const rows: Doc<"tasks">[] = [];
+        if (cursor) {
+          // Mesmo prazo do cursor, criadas antes dele…
+          rows.push(
+            ...(await ctx.db
+              .query("tasks")
+              .withIndex("by_organization_and_status_and_due_date", (q) =>
+                q
+                  .eq("organizationId", args.organizationId)
+                  .eq("status", status)
+                  .eq("dueDate", cursor.due)
+                  .lte("_creationTime", cursor.ts)
+              )
+              .order("desc")
+              .take(limit + 2))
+          );
+        }
+        // …e prazos anteriores (com prazo: `gte 0` deixa de fora tarefa sem prazo).
+        rows.push(
+          ...(await ctx.db
+            .query("tasks")
+            .withIndex("by_organization_and_status_and_due_date", (q) =>
+              q
+                .eq("organizationId", args.organizationId)
+                .eq("status", status)
+                .gte("dueDate", 0)
+                .lt("dueDate", cursor ? Math.min(cursor.due, now) : now)
+            )
+            .order("desc")
+            .take(limit + 1))
+        );
+        return rows;
+      })
     );
+    const merged = perStatus
+      .flat()
+      .filter((t) => t.dueDate != null && t.dueDate < now)
+      .filter(afterCursor)
+      .sort(byDueDesc);
+    const { items: tasks, nextCursor, hasMore } = paginateResults(merged, limit, buildDueCursor);
 
     const [assigneeMap, leadMap] = await Promise.all([
       batchGet(ctx.db, tasks.map(t => t.assignedTo)),
