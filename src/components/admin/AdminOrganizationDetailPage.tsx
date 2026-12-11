@@ -1,6 +1,6 @@
 import { useParams } from "react-router";
 import { usePaginatedQuery, useQuery } from "convex/react";
-import { Activity, Building2, CreditCard, Gauge, Receipt, Rocket, Users } from "lucide-react";
+import { Activity, Building2, CreditCard, Crown, Gauge, Receipt, Rocket, ShieldCheck, Users } from "lucide-react";
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
 import type { BillingStatus } from "../../../convex/lib/plans";
@@ -14,7 +14,7 @@ import { usePageTitle } from "@/hooks/usePageTitle";
 import { useNow } from "@/hooks/useNow";
 import { useRoundedNow } from "@/hooks/useRoundedNow";
 import { useStableValue } from "@/hooks/useStableQuery";
-import { EMPTY, formatCount, formatDate, formatDayUtc, formatMoney, formatMonthValue, formatRelative, formatUsd } from "@/lib/format";
+import { EMPTY, formatCount, formatDate, formatDateTime, formatDayUtc, formatMoney, formatMonthValue, formatRelative, formatUsd } from "@/lib/format";
 import type { InvoiceStatus } from "@/lib/checkoutForm";
 import {
   adminActivityTitle,
@@ -32,8 +32,11 @@ import {
 import { todayKey } from "@/lib/adminDays";
 import { extensionsText, lastActiveLabel } from "@/lib/adminTrials";
 import { Button } from "@/components/ui/Button";
+import { adminActionLabel, vipActionFor, vipActionLabel, vipBadge, type LiveSubscriptionInfo } from "@/lib/adminVip";
 import { AdminBadgeView, AdminLoading, ADMIN_TIME_ZONE, Facts, LoadMoreFooter, TrialDaysBadge, type PagedStatus } from "./adminUi";
 import { ExtendTrialDialog, useExtendSession } from "./ExtendTrialDialog";
+import { useVipSession, VipDialog } from "./VipDialog";
+import type { VipTarget } from "./VipModal";
 import type { ExtendTarget } from "./ExtendTrialModal";
 
 const tz = { timeZone: ADMIN_TIME_ZONE };
@@ -68,6 +71,12 @@ export interface AdminOrgDetail {
     units: number;
     groupsAddon: boolean;
     quiet: boolean;
+    /** `legacy` or no billing; `quiet` = marked as VIP here. The server decides what can be done. */
+    vip: boolean;
+    canSetVip: boolean;
+    canUnsetVip: boolean;
+    liveSubscription: boolean;
+    liveSubscriptionInfo: LiveSubscriptionInfo | null;
     priceLockKind: "founder" | "frozen" | null;
     /** Effective end of the trial (`trialEnd`), `null` outside trial/read-only. */
     trialEnd: number | null;
@@ -134,6 +143,42 @@ export function OrgActivityList({ rows, now }: { rows: ReadonlyArray<AdminActivi
   );
 }
 
+export interface AdminActionRow {
+  _id: string;
+  action: string;
+  summary: string;
+  details: string | null;
+  createdAt: number;
+  actorName: string | null;
+}
+
+/** Platform-admin history of one org (who did what and why), most recent first. */
+export function AdminActionsList({ rows, now }: { rows: ReadonlyArray<AdminActionRow>; now: number }) {
+  return (
+    <ul className="divide-y divide-border-subtle">
+      {rows.map((r) => (
+        <li key={r._id} className="flex flex-col gap-1 py-3 sm:flex-row sm:items-start sm:justify-between">
+          <div className="min-w-0">
+            <p className="text-sm font-medium text-text-primary">{adminActionLabel(r.action)}</p>
+            <p className="break-words text-caption text-text-secondary">{r.summary}</p>
+            <p className="text-caption text-text-muted">{r.actorName ?? "Equipe da plataforma"}</p>
+          </div>
+          <span className="shrink-0 text-caption tabular-nums text-text-muted">
+            {formatRelative(r.createdAt, now, tz)} · {formatDateTime(r.createdAt, tz)}
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** Dialog data of the VIP action offered for this org (the server verdict decides which one). */
+export function orgVipTarget(org: AdminOrgDetail): VipTarget | null {
+  const action = vipActionFor(org.billing);
+  if (!action) return null;
+  return { organizationId: org._id, name: org.name, action, quiet: org.billing.quiet, liveSubscription: org.billing.liveSubscription, live: org.billing.liveSubscriptionInfo };
+}
+
 /** Dialog data of the org detail (rebuilt from live data so a refreshed count/cap reaches the open dialog). */
 export function orgExtendTarget(org: AdminOrgDetail): ExtendTarget {
   return {
@@ -153,9 +198,13 @@ interface AdminOrganizationDetailViewProps {
   activity: { rows: ReadonlyArray<AdminActivityRow> | undefined; status: PagedStatus; onLoadMore: () => void };
   /** Opens the "Estender teste" dialog (the container owns it); without it the button is not offered. */
   onExtend?: (target: ExtendTarget) => void;
+  /** Opens the VIP dialog; without it the VIP action is not offered. */
+  onVip?: (target: VipTarget) => void;
+  /** Platform-admin action history (`listAdminActions`); absent = section hidden. */
+  adminActions?: { rows: ReadonlyArray<AdminActionRow> | undefined; status: PagedStatus; onLoadMore: () => void };
 }
 
-export function AdminOrganizationDetailView({ org, now, activity, onExtend }: AdminOrganizationDetailViewProps) {
+export function AdminOrganizationDetailView({ org, now, activity, onExtend, onVip, adminActions }: AdminOrganizationDetailViewProps) {
   if (org === undefined) return <AdminLoading />;
   if (org === null) {
     return (
@@ -171,6 +220,8 @@ export function AdminOrganizationDetailView({ org, now, activity, onExtend }: Ad
   const sub = org.subscription;
   const payment = sub ? adminSubscriptionPayment(sub.paymentStatus) : null;
   const trialEnd = b.trialEnd ?? b.trialEndsAt;
+  const vipTarget = onVip ? orgVipTarget(org) : null;
+  const badge = vipBadge(b);
   const showExtend = onExtend !== undefined && b.canExtend;
   const usage = [...org.usage].sort((x, y) => (x.month < y.month ? 1 : -1)).slice(0, 3);
 
@@ -182,8 +233,9 @@ export function AdminOrganizationDetailView({ org, now, activity, onExtend }: Ad
         back={{ to: "/admin/empresas" }}
         badge={
           <span className="flex flex-wrap items-center gap-2">
-            <AdminBadgeView badge={adminOrgStatus(b.status)} />
-            {b.quiet && <Badge variant="brand">VIP</Badge>}
+            {/* Marked VIP replaces the plain "Legado" status badge; plain legacy keeps its quiet "Legado". */}
+            {!(b.status === "legacy" && badge) && <AdminBadgeView badge={adminOrgStatus(b.status)} />}
+            {badge && <Badge variant={badge.variant}>{badge.label}</Badge>}
             {org.demoMode && <Badge variant="default">Demonstração</Badge>}
           </span>
         }
@@ -212,7 +264,7 @@ export function AdminOrganizationDetailView({ org, now, activity, onExtend }: Ad
             { label: "Unidades", value: formatCount(b.units) },
             { label: "Complemento de grupos", value: yesNo(b.groupsAddon) },
             { label: "Trava de preço", value: adminPriceLock(b.priceLockKind) },
-            { label: "Conta VIP (nunca cobrada)", value: yesNo(b.quiet) },
+            { label: "Conta VIP (nunca cobrada)", value: b.quiet ? "Sim" : b.vip ? "Não (conta legada, sem plano)" : "Não" },
           ]}
         />
         {showExtend && (
@@ -224,6 +276,27 @@ export function AdminOrganizationDetailView({ org, now, activity, onExtend }: Ad
               }
             >
               Estender teste
+            </Button>
+          </div>
+        )}
+        {vipTarget && (
+          <div className="mt-4 space-y-2 rounded-field border border-border bg-surface-sunken p-3">
+            <p className="flex items-center gap-2 text-sm font-medium text-text-primary">
+              <Crown size={16} aria-hidden="true" className="shrink-0 text-brand-500" />
+              {vipTarget.action === "set" ? "Conta VIP" : b.quiet ? "Esta conta é VIP" : "Esta conta é legada (sem plano)"}
+            </p>
+            <p className="text-caption text-text-secondary">
+              {vipTarget.action === "set"
+                ? "VIP é a conta sem cobrança, sem avisos de cobrança e sem limites de plano."
+                : b.quiet
+                  ? "Retirar o VIP inicia um teste do plano que você escolher, com prazo de 3 a 30 dias."
+                  : "Sem plano nem cobrança. Você pode iniciar um teste do plano que escolher."}
+            </p>
+            {vipTarget.action === "set" && b.liveSubscription && (
+              <p className="text-caption text-semantic-warning">Há uma assinatura ativa no Asaas: ela continua cobrando o cliente até você cancelá-la lá, à mão.</p>
+            )}
+            <Button variant={vipTarget.action === "set" ? "primary" : "secondary"} onClick={() => onVip?.(vipTarget)}>
+              {vipActionLabel(vipTarget.action, b.quiet)}
             </Button>
           </div>
         )}
@@ -347,6 +420,19 @@ export function AdminOrganizationDetailView({ org, now, activity, onExtend }: Ad
         />
       </SectionCard>
 
+      {adminActions && (
+        <SectionCard title="Ações da plataforma" description="O que a equipe da plataforma fez nesta empresa e por quê." icon={<ShieldCheck size={18} aria-hidden="true" />}>
+          {adminActions.rows === undefined ? (
+            <AdminLoading />
+          ) : adminActions.rows.length === 0 ? (
+            <p className="text-sm text-text-secondary">Nenhuma ação registrada.</p>
+          ) : (
+            <AdminActionsList rows={adminActions.rows} now={now} />
+          )}
+          <LoadMoreFooter status={adminActions.status} onLoadMore={adminActions.onLoadMore} />
+        </SectionCard>
+      )}
+
       <SectionCard title="Atividade recente" description="Ação, tipo, quem fez e quando; o texto das alterações não é exibido." icon={<Activity size={18} aria-hidden="true" />}>
         {activity.rows === undefined ? (
           <AdminLoading />
@@ -370,13 +456,21 @@ export function AdminOrganizationDetailPage() {
   const fresh = useQuery(api.platformAdmin.getOrganization, id ? { organizationId: id, now: rounded } : "skip");
   const org = useStableValue(fresh, id ?? "");
   const feed = usePaginatedQuery(api.platformAdmin.listOrgActivity, id ? { organizationId: id } : "skip", { initialNumItems: 20 });
+  const actions = usePaginatedQuery(api.platformAdmin.listAdminActions, id ? { organizationId: id } : "skip", { initialNumItems: 10 });
   const now = useNow();
   usePageTitle(org ? `Administração · ${org.name}` : "Administração · Empresa");
+  const vip = useVipSession();
   const session = useExtendSession((orgId) => (org && org._id === orgId ? orgExtendTarget(org as AdminOrgDetail) : null));
   return (
     <>
     <AdminOrganizationDetailView
       onExtend={session.open}
+      onVip={vip.open}
+      adminActions={{
+        rows: id && actions.status === "LoadingFirstPage" ? undefined : (actions.results as AdminActionRow[]),
+        status: actions.status,
+        onLoadMore: () => actions.loadMore(10),
+      }}
       org={id ? (org as AdminOrgDetail | null | undefined) : null}
       now={now}
       activity={{
@@ -385,6 +479,7 @@ export function AdminOrganizationDetailPage() {
         onLoadMore: () => feed.loadMore(20),
       }}
     />
+    <VipDialog target={vip.snapshot} onClose={vip.close} />
     <ExtendTrialDialog target={session.snapshot} live={session.live} onRefresh={session.refresh} now={now} onClose={session.close} />
     </>
   );
