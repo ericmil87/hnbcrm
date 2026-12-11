@@ -5,6 +5,7 @@
 import type { Id } from "../_generated/dataModel";
 import { atLocalMinutes, isValidLocalDate, localDateOf, minutesOfDay } from "./schedTime";
 import { isoWithOffset } from "./schedBookingEffects";
+import { isExpiredProposalRow } from "./schedBookingOps";
 
 /** Alias de tipo: a REST não escreve agendamento (o guard de build só quer ver o nome da tabela longe de `.replace(`). */
 export type SchedAppointmentId = Id<"schedAppointments">;
@@ -117,7 +118,17 @@ const APPOINTMENT_API_KEYS = [
 export function apiAppointment(row: Row, tz: string) {
   const out: Record<string, unknown> = {};
   for (const k of APPOINTMENT_API_KEYS) if (row[k] !== undefined) out[k] = row[k];
+  // Pedido VENCIDO (rodada do MCP): o status continua `pending_approval` e a vaga já foi liberada; só a marca
+  // `needsAttention.code: proposal_expired` dizia isso. `expired: true` deixa explícito (mesma regra de `isExpiredProposalRow`).
+  if (isExpiredProposalRow(row as unknown as Parameters<typeof isExpiredProposalRow>[0])) out.expired = true;
   return withTimes(out as Row, tz);
+}
+
+type PartyLike = { size: number; siblings: Array<{ startTime: number } & Record<string, unknown>> };
+
+/** Grupo do detalhe: os irmãos com ISO e hora local (o tamanho conta também os que a chave não vê). */
+export function apiParty(party: PartyLike, tz: string) {
+  return { size: party.size, siblings: party.siblings.map((x) => withTimes(x, tz)) };
 }
 
 /** Serviço/recurso: sem `organizationId` nem `_creationTime`. */

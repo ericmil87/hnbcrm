@@ -43,6 +43,7 @@ const BOOK_PROPS = {
   contactId: str("Contato do cliente"),
   leadId: str("Lead do cliente (gera atividade na linha do tempo)"),
   conversationId: str("Conversa de origem, quando há"),
+  fromAppointmentId: str("Marcar de novo a partir deste agendamento: sem conversationId, a marcação herda a conversa dele (só se o contato for o mesmo). Agendamento inexistente, de outra organização ou fora da visão da chave = 404. Ignorado com rescheduleAppointmentId"),
   resourceIds: { type: "array", maxItems: 10, items: { type: "string" }, description: "Plano de recursos (de um Slot). Fixa o que foi pedido: recurso cheio = 409 com alternativas, recurso fechado/bloqueado = 409 de aviso (só passa com force). Troca por outro recurso só com allowResourceFallback: true" },
   allowResourceFallback: { type: "boolean", description: "Padrão: false quando resourceIds é enviado (e SEMPRE na remarcação, que parte dos recursos atuais): o recurso pedido nunca é trocado em silêncio, igual à tela. true = aceita o plano alternativo do mesmo início quando o pedido está cheio (a porta pode escolher outra sala/equipamento equivalente). Sem resourceIds ao marcar, a porta escolhe o plano" },
   force: { type: "array", maxItems: 10, items: { type: "string" }, description: "Códigos de AVISO (severity warn) que a equipe aceita, ex.: OUTSIDE_HOURS. Aceita também o PAR CÓDIGO:resourceId (ex.: RESOURCE_CLOSED:<id>), que vale só para aquele recurso (até 80 caracteres por item); o código puro continua valendo para qualquer recurso. Códigos de bloqueio (capacidade, duração, serviço inativo) nunca passam" },
@@ -145,7 +146,7 @@ export const SCHEDULING_PATHS: Record<string, Json> = {
     ),
   },
   "/api/v1/scheduling/appointments/get": {
-    get: op("Obter um agendamento", `Detalhe com conflitos abertos, quem marcou e as mudanças de status. 404 idêntico para inexistente, de outra organização ou fora da visão da chave. ${key("view_own")}`, "schedulingGetAppointment", {
+    get: op("Obter um agendamento", `Detalhe com conflitos abertos, quem marcou, as mudanças de status, o grupo (party) e os avisos/lembretes ao cliente com o estado real de entrega (delivery: sent = aceito pelo canal; failed = recusado, o cliente NÃO recebeu; pending = sem confirmação ainda). 404 idêntico para inexistente, de outra organização ou fora da visão da chave. ${key("view_own")}`, "schedulingGetAppointment", {
       parameters: [q("id", "ID do agendamento", true)],
       responses: {
         "200": ok("Agendamento", {
@@ -156,6 +157,25 @@ export const SCHEDULING_PATHS: Record<string, Json> = {
             canEdit: { type: "boolean" },
             createdByName: { type: "string" },
             statusActors: { type: "array", items: { type: "object", properties: { status: { type: "string" }, at: { type: "number" }, actorName: { type: "string" }, undo: { type: "boolean" } } } },
+            party: {
+              type: "object",
+              description: "Só em grupo (mesmo partyKey). size = membros ATIVOS (inclui os que a chave não vê); siblings = os OUTROS que a chave vê, titular primeiro. Remarcar ou cancelar um membro muda só ele",
+              properties: {
+                size: { type: "number" },
+                siblings: { type: "array", items: { type: "object", properties: { _id: { type: "string" }, shortName: { type: "string" }, startTime: { type: "number" }, startsAt: { type: "string" }, startsAtLocal: { type: "string" }, timezone: { type: "string" }, status: { type: "string" }, isTitular: { type: "boolean" } } } },
+              },
+            },
+            partyNeedsResolve: { type: "boolean", description: "Pedido de grupo pendente: algum irmão está sem sala/profissional; aprovar é recusado até resolver" },
+            customerNotices: {
+              type: "array",
+              description: "Avisos de mudança ao cliente (até 5, mais recentes primeiro)",
+              items: { type: "object", properties: { event: { type: "string", enum: ["rescheduled", "cancelled", "approved", "declined", "expired"] }, status: { type: "string", enum: ["pending", "sent", "skipped"] }, delivery: { type: "string", enum: ["sent", "failed", "pending"] }, reason: { type: "string" }, reasonLabel: { type: "string" }, channel: { type: "string" }, createdAt: { type: "number" }, decidedAt: { type: "number" } } },
+            },
+            reminders: {
+              type: "array",
+              description: "Lembretes ao cliente (até 5, com o do grupo no mesmo horário)",
+              items: { type: "object", properties: { kind: { type: "string", enum: ["day_before", "hours_before"] }, status: { type: "string", enum: ["sent", "skipped"] }, delivery: { type: "string", enum: ["sent", "failed", "pending"] }, reason: { type: "string" }, reasonLabel: { type: "string" }, channel: { type: "string" }, createdAt: { type: "number" } } },
+            },
           },
         }),
         ...READ_ERRORS,
@@ -426,6 +446,7 @@ export const SCHEDULING_SCHEMAS: Record<string, Json> = {
       notes: { type: "string", description: "Só no detalhe" },
       forcedRules: { type: "array", items: { type: "string" } },
       needsAttention: { type: "object", properties: { code: { type: "string" }, at: { type: "number" } } },
+      expired: { type: "boolean", const: true, description: "Presente só no pedido VENCIDO (status pending_approval com needsAttention.code proposal_expired): a vaga já foi liberada; recuse ou marque de novo (fromAppointmentId)" },
       rescheduledFromId: { type: "string" },
       rescheduledToId: { type: "string" },
       rescheduleOfId: { type: "string" },

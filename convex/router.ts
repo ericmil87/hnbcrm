@@ -44,7 +44,7 @@ import { clientIpKey } from "./lib/onboardingBudget";
 import { LANGUAGE_CODES, normalizeLanguageCode } from "./lib/languages";
 import { IDEMPOTENCY_REUSED_MESSAGE } from "./lib/schedBookingOps";
 import { isoWithOffset } from "./lib/schedBookingEffects";
-import { apiAppointment, apiConfigDoc, apiConflict, cleanBodyText, isReadLimitError, parseWhen, restIdempotencyKey, type SchedAppointmentId, withTimes } from "./lib/schedRestView";
+import { apiAppointment, apiConfigDoc, apiConflict, apiParty, cleanBodyText, isReadLimitError, parseWhen, restIdempotencyKey, type SchedAppointmentId, withTimes } from "./lib/schedRestView";
 
 /** Valores aceitos em `GET /api/v1/contacts?relation=`. */
 const CONTACT_RELATION_FILTERS: readonly string[] = [...CONTACT_RELATIONS, "none", "non_customer"];
@@ -3807,9 +3807,11 @@ async function schedBookParts(ctx: any, organizationId: Id<"organizations">, bod
   const contactId = optional("contactId");
   const leadId = optional("leadId");
   const conversationId = optional("conversationId");
+  const fromAppointmentId = optional("fromAppointmentId");
   if (contactId === null) return errorResponse("contactId inválido", 400);
   if (leadId === null) return errorResponse("leadId inválido", 400);
   if (conversationId === null) return errorResponse("conversationId inválido", 400);
+  if (fromAppointmentId === null) return errorResponse("fromAppointmentId inválido", 400);
   const resourceIds = schedIdList<Id<"schedResources">>(body.resourceIds);
   if (resourceIds === null) return errorResponse("resourceIds inválido (lista de até 10 ids)", 400);
   const force = schedStringList(body.force);
@@ -3826,6 +3828,8 @@ async function schedBookParts(ctx: any, organizationId: Id<"organizations">, bod
     ...(contactId ? { contactId: contactId as Id<"contacts"> } : {}),
     ...(leadId ? { leadId: leadId as Id<"leads"> } : {}),
     ...(conversationId ? { conversationId: conversationId as Id<"conversations"> } : {}),
+    // "Marcar de novo": sem `conversationId`, herda a conversa do agendamento de origem (mesma regra do app).
+    ...(fromAppointmentId ? { fromAppointmentId: fromAppointmentId as SchedAppointmentId } : {}),
     ...(resourceIds ? { resourceIds } : {}),
     ...(force ? { force } : {}),
     ...(notes ? { notes } : {}),
@@ -4016,6 +4020,12 @@ http.route({
         canEdit: detail.canEdit,
         createdByName: detail.createdByName,
         statusActors: detail.statusActors,
+        // Grupo (mesmo núcleo do app): `size` conta todos os ativos; `siblings` só os que a chave vê.
+        ...(detail.party ? { party: apiParty(detail.party, timezone) } : {}),
+        ...(detail.partyNeedsResolve !== undefined ? { partyNeedsResolve: detail.partyNeedsResolve } : {}),
+        // Avisos e lembretes ao cliente com o estado REAL de entrega (`delivery`: sent | failed | pending).
+        customerNotices: detail.customerNotices,
+        reminders: detail.reminders,
       });
     } catch (error) {
       return await schedError(ctx, orgId, error);
