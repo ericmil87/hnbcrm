@@ -117,7 +117,7 @@ export function AdminShell({ children, supportBadge }: AdminShellProps) {
       </header>
 
       <main className="px-4 py-4 pb-safe md:py-6 md:pl-[calc(4rem+1.5rem)] md:pr-6 lg:pl-[calc(14rem+2rem)] lg:pr-8">
-        <div className="mx-auto max-w-6xl">{children}</div>
+        <div className="mx-auto max-w-[87.5rem]">{children}</div>
       </main>
     </div>
   );

@@ -12,6 +12,7 @@ import { Spinner } from "@/components/ui/Spinner";
 import { mutationErrorMessage } from "@/lib/errors";
 import { MetaMessagingCard } from "@/components/settings/MetaMessagingCard";
 import { MetaChannelCards, type MetaChannelConfig } from "@/components/settings/MetaChannelCards";
+import { track } from "@/lib/analytics";
 
 export function InstagramPanel({ organizationId }: { organizationId: Id<"organizations"> }) {
   const { can } = usePermissions(organizationId);
@@ -34,6 +35,7 @@ export function InstagramPanel({ organizationId }: { organizationId: Id<"organiz
     setConnecting(true);
     try {
       const { url } = await startMetaConnect({ organizationId });
+      track("channel_connect_started", { channel: "meta" });
       window.location.assign(url);
     } catch (error) {
       toast.error(mutationErrorMessage(error, "Não foi possível iniciar a conexão com a Meta"));

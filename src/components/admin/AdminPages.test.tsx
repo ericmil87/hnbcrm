@@ -211,18 +211,46 @@ describe("AdminOrganizationsView", () => {
     );
     expect(screen.getByText("Ativada")).toBeInTheDocument();
     expect(screen.getByText("Não ativada")).toBeInTheDocument();
-    expect(screen.getByText("Faltam 2 dias")).toBeInTheDocument();
-    expect(screen.getByText("Faltam 20 dias")).toBeInTheDocument();
+    expect(screen.getByText(/até 12\/12 · 2 dias/)).toBeInTheDocument();
+    expect(screen.getByText(/até 30\/12 · 20 dias/)).toBeInTheDocument();
   });
 
   it("desktop table has the requested columns", () => {
     inRouter(<AdminOrganizationsView {...base} desktop rows={[orgRow({ memberCountCapped: true })]} />);
     const table = screen.getByRole("table", { name: "Empresas" });
-    for (const h of ["Empresa", "Plano", "Status", "Ativada", "Fim do teste", "Membros", "Responsável", "Criada em", "Última atividade"]) {
+    for (const h of ["Empresa", "Plano", "Situação", "Ativação", "Membros", "Criada em", "Atividade", "Ações"]) {
       expect(within(table).getByRole("columnheader", { name: h })).toBeInTheDocument();
     }
+    expect(within(table).getAllByRole("columnheader")).toHaveLength(8);
     expect(within(table).getByText("3+")).toBeInTheDocument();
     expect(within(table).getByText("Profissional")).toBeInTheDocument();
+    expect(within(table).getByText("Ativada")).toBeInTheDocument();
+    expect(within(table).getByText("01/11/26")).toBeInTheDocument(); // compact date
+    expect(within(table).getByText("há 1h")).toBeInTheDocument();
+    expect(within(table).getByRole("link", { name: "Acme" })).toHaveAttribute("href", "/admin/empresas/o1");
+  });
+
+  it("owner shown once: a name equal to the e-mail is not repeated; no owner is a dash, not a sentence", () => {
+    inRouter(
+      <AdminOrganizationsView
+        {...base}
+        desktop
+        rows={[
+          orgRow({ owner: { name: "x@y.com", email: "x@y.com" } }),
+          orgRow({ _id: "o2" as AdminOrgRow["_id"], name: "Beta", owner: null, activatedAt: null, lastActivityAt: null, plan: null }),
+        ]}
+      />,
+    );
+    const table = screen.getByRole("table", { name: "Empresas" });
+    expect(within(table).getAllByText("x@y.com")).toHaveLength(1);
+    expect(within(table).queryByText(/Sem responsável|Sem registro|Sem nome/i, { selector: ":not(.sr-only)" })).not.toBeInTheDocument();
+    expect(within(table).getByText("Não ativada")).toBeInTheDocument();
+    expect(within(table).getByText("Sem plano")).toBeInTheDocument();
+  });
+
+  it("shows a quiet count of the rows on screen (never a total)", () => {
+    inRouter(<AdminOrganizationsView {...base} desktop rows={[orgRow(), orgRow({ _id: "o2" as AdminOrgRow["_id"] })]} />);
+    expect(screen.getByText("2 empresas exibidas")).toBeInTheDocument();
   });
 
   it("filters by status and loads more", async () => {
@@ -378,7 +406,7 @@ describe("AdminUsersView", () => {
     rerender(<MemoryRouter><AdminUsersView {...base} rows={[]} desktop={false} /></MemoryRouter>);
     expect(screen.getByText("Nenhum usuário ainda")).toBeInTheDocument();
     rerender(<MemoryRouter><AdminUsersView {...base} rows={[user(), user({ _id: "u2", name: null, verified: false, organizations: [], lastSeenAt: null })]} desktop={false} /></MemoryRouter>);
-    expect(screen.getByText("E-mail confirmado")).toBeInTheDocument();
+    expect(screen.getByText("Confirmado")).toBeInTheDocument();
     expect(screen.getByText("Não confirmado")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Acme" })).toHaveAttribute("href", "/admin/empresas/o1");
     expect(screen.getByText(/Beta/).parentElement).toHaveTextContent("(removido)");
@@ -386,6 +414,22 @@ describe("AdminUsersView", () => {
     rerender(<MemoryRouter><AdminUsersView {...base} rows={[user()]} desktop /></MemoryRouter>);
     expect(screen.getByRole("table", { name: "Usuários" })).toBeInTheDocument();
     expect(screen.getByRole("columnheader", { name: "Visto por último" })).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: "Usuário" })).toBeInTheDocument();
+  });
+
+  it("no name: the e-mail is the only identity line (never twice, never 'Sem nome')", () => {
+    inRouter(<AdminUsersView {...base} rows={[user({ name: "ana@x.com", email: "ana@x.com", lastSeenAt: null })]} desktop />);
+    const table = screen.getByRole("table", { name: "Usuários" });
+    expect(within(table).getAllByText("ana@x.com")).toHaveLength(1);
+    expect(screen.queryByText("Sem nome")).not.toBeInTheDocument();
+    expect(within(table).getByText("Nunca")).toBeInTheDocument();
+  });
+
+  it("with a name, the e-mail is the second line, next to the verification", () => {
+    inRouter(<AdminUsersView {...base} rows={[user({ verified: false })]} desktop />);
+    expect(screen.getByText("Ana")).toBeInTheDocument();
+    expect(screen.getByText("ana@x.com")).toBeInTheDocument();
+    expect(screen.getByText("Não confirmado")).toBeInTheDocument();
   });
 });
 
@@ -444,13 +488,23 @@ describe("AdminPaymentsView", () => {
     for (const chip of ["+2 canais", "3 unidades", "Grupos"]) expect(screen.getByText(chip)).toBeInTheDocument();
   });
 
-  it("desktop table has plan, cycle, charge and extras columns", () => {
+  it("desktop table: plan and cycle in one cell, charge and chips on its second line, amount with the kind", () => {
     inRouter(<AdminPaymentsView {...base} rows={[pay({ billingCycle: "monthly", addons: { groupsAddon: false, extraChannels: 1, units: 1 } })]} desktop />);
     const table = screen.getByRole("table", { name: "Pagamentos" });
-    for (const h of ["Plano", "Ciclo", "Cobrança", "Extras"]) expect(within(table).getByRole("columnheader", { name: h })).toBeInTheDocument();
-    expect(within(table).getByText("Mensal")).toBeInTheDocument();
+    for (const h of ["Empresa", "Plano", "Valor", "Status", "Vencimento", "Pagamento"]) expect(within(table).getByRole("columnheader", { name: h })).toBeInTheDocument();
+    for (const gone of ["Ciclo", "Cobrança", "Extras"]) expect(within(table).queryByRole("columnheader", { name: gone })).not.toBeInTheDocument();
+    expect(within(table).getByText("Profissional · Mensal")).toBeInTheDocument();
     expect(within(table).getByText("Fatura")).toBeInTheDocument();
     expect(within(table).getByText("+1 canal")).toBeInTheDocument();
+    expect(within(table).getByText("Assinatura")).toBeInTheDocument();
+  });
+
+  it("desktop: paid row shows date, time and method in one cell; unpaid is a dash", () => {
+    inRouter(<AdminPaymentsView {...base} rows={[pay({ status: "paid", paidAt: NOW, paymentMethod: "pix" }), pay({ _id: "p2" })]} desktop />);
+    const table = screen.getByRole("table", { name: "Pagamentos" });
+    expect(within(table).getByText("10/12/2026 12:00")).toBeInTheDocument();
+    expect(within(table).getByText("Pix")).toBeInTheDocument();
+    expect(within(table).getByText("Sem pagamento")).toBeInTheDocument();
   });
 
   it("summary strip only from kpis, never from the loaded page", () => {

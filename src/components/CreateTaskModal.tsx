@@ -19,6 +19,7 @@ import {
   Search,
   ClipboardList,
 } from "lucide-react";
+import { track } from "@/lib/analytics";
 
 const ACTIVITY_TYPES = [
   { value: "todo", label: "Tarefa" },
@@ -132,6 +133,7 @@ export function CreateTaskModal({
         tags: tags.length > 0 ? tags : undefined,
       });
 
+      track("task_created");
       toast.success("Tarefa criada");
       resetForm();
       onClose();

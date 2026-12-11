@@ -42,6 +42,7 @@ export function HelpModal({ open, onClose, onNewTicket, onMyTickets, unreadTicke
                 type="button"
                 className={ITEM_CLASS}
                 onClick={() => {
+                  track("help_topic_opened", { topic: "new_ticket" });
                   onClose();
                   onNewTicket();
                 }}
@@ -57,6 +58,7 @@ export function HelpModal({ open, onClose, onNewTicket, onMyTickets, unreadTicke
                 type="button"
                 className={ITEM_CLASS}
                 onClick={() => {
+                  track("help_topic_opened", { topic: "my_tickets" });
                   onClose();
                   onMyTickets();
                 }}
@@ -80,6 +82,7 @@ export function HelpModal({ open, onClose, onNewTicket, onMyTickets, unreadTicke
               type="button"
               className={ITEM_CLASS}
               onClick={() => {
+                track("help_topic_opened", { topic: "tutorial" });
                 onClose();
                 setTutorialOpen(true);
               }}
@@ -90,7 +93,12 @@ export function HelpModal({ open, onClose, onNewTicket, onMyTickets, unreadTicke
           </li>
           {community && (
             <li>
-              <a href={community} target="_blank" rel="noopener noreferrer" className={ITEM_CLASS} onClick={onClose}>
+              <a href={community} target="_blank" rel="noopener noreferrer" className={ITEM_CLASS}
+                onClick={() => {
+                  track("help_topic_opened", { topic: "community" });
+                  onClose();
+                }}
+              >
                 <Users size={18} className="shrink-0 text-brand-500" aria-hidden="true" />
                 <span className="flex-1">Comunidade HNBCRM</span>
                 <ExternalLink size={14} className="shrink-0" aria-hidden="true" />

@@ -1,5 +1,6 @@
 // Pure rules of the /admin "Testes e renovações" page and of the "Estender teste" dialog.
 // Contract: temp/super-admin/KPI-CONTRACT.md (`listTrials`, `extendTrial`).
+import { adminDayMonth } from "./adminLabels";
 import { DAY_MS, spDayKey } from "../../convex/lib/platformStats";
 import {
   TRIAL_EXTENSION_DAYS,
@@ -104,4 +105,23 @@ export function lastActiveLabel(lastActiveDay: string | null, today: string): st
 export function extensionsText(ext: { count: number; totalDays: number } | null | undefined): string {
   if (!ext || ext.count === 0) return "Nenhuma";
   return `${ext.count} (${ext.totalDays} ${ext.totalDays === 1 ? "dia" : "dias"})`;
+}
+
+export interface TrialEndSummary {
+  /** Short caption: "até 10/01 · 30 dias" (future) / "venceu 09/12 · há 2 dias" (past). */
+  text: string;
+  /** Full sentence for the tooltip / screen reader: "Faltam 30 dias" / "Venceu há 2 dias". */
+  full: string;
+  tone: DaysLeftLabel["tone"];
+  icon: DaysLeftLabel["icon"];
+}
+
+/** One short caption line for the trial end of a company row (icon + text + tone, never color alone). `null` = no date. */
+export function trialEndSummary(trialEnd: number | null, now: number, timeZone?: string): TrialEndSummary | null {
+  const label = trialDaysLabel(trialEnd, now);
+  if (!label || trialEnd === null) return null;
+  const dm = adminDayMonth(trialEnd, timeZone);
+  const rest = label.expired ? label.text.replace(/^Venceu /, "") : label.text.replace(/^Faltam /, "").replace(/^Vence /, "");
+  const text = label.expired ? `venceu ${dm} · ${rest}` : `até ${dm} · ${rest}`;
+  return { text, full: label.text, tone: label.tone, icon: label.icon };
 }

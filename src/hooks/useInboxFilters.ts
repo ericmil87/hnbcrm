@@ -43,6 +43,7 @@ import {
   queueFilterArgs,
   type InboxQueueFilter,
 } from "@/components/inbox/central/InboxQueueBar";
+import { track } from "@/lib/analytics";
 
 /**
  * Filtros da lista de Conversas.
@@ -62,7 +63,10 @@ export function useInboxFilters(organizationId: Id<"organizations">) {
   const mineParam = useSearchParamState("mine", booleanParam);
   const mine = mineParam.value;
   const mineArgs = mine ? { mine: true as const } : {};
-  const setMine = (next: boolean) => mineParam.set(next);
+  const setMine = (next: boolean) => {
+    mineParam.set(next);
+    if (next) track("conversation_filter_used", { filter: "mine" });
+  };
   // Etapa do funil e IA: filtros de servidor (`stageId`, `ai`), celular e desktop.
   const stageParam = useSearchParamState("stage", stringParam);
   const aiParam = useSearchParamState("ai", enumParam<"" | InboxAiFilter>(["", "on", "off"], ""));
@@ -71,13 +75,22 @@ export function useInboxFilters(organizationId: Id<"organizations">) {
   const stageArgs = stageId ? { stageId: stageId as Id<"stages"> } : {};
   const aiFilter: InboxAiFilter | null = aiParam.value || null;
   const aiArgs = aiFilter ? { ai: aiFilter } : {};
-  const setStageId = (next: string | null) => stageParam.set(next);
-  const setAiFilter = (next: InboxAiFilter | null) => aiParam.set(next ?? "");
+  const setStageId = (next: string | null) => {
+    stageParam.set(next);
+    if (next) track("conversation_filter_used", { filter: "stage" });
+  };
+  const setAiFilter = (next: InboxAiFilter | null) => {
+    aiParam.set(next ?? "");
+    if (next) track("conversation_filter_used", { filter: "ai" });
+  };
   // Tipo de contato (`relation` no servidor): Leads, Pessoais e os de "Mais filtros".
   const relationParam = useSearchParamState("tipo", enumParam<string>(RELATION_PARAM_VALUES, ""));
   const relationFilter: RelationFilter | null = relationFilterFromParam(relationParam.value);
   const relationArgs = toRelationArgs(relationFilter);
-  const setRelationFilter = (next: RelationFilter | null) => relationParam.set(relationParamFromFilter(next) ?? "");
+  const setRelationFilter = (next: RelationFilter | null) => {
+    relationParam.set(relationParamFromFilter(next) ?? "");
+    if (next) track("conversation_filter_used", { filter: "relation" });
+  };
   const showArchived = archivedParam.value;
   // "Não lidas" é chip nos dois layouts (celular e desktop).
   const unreadOnly = unreadParam.value;
@@ -93,7 +106,10 @@ export function useInboxFilters(organizationId: Id<"organizations">) {
     labelParam.value && (conversationLabels === undefined || conversationLabels.some((l) => l._id === labelParam.value))
       ? labelParam.value
       : null;
-  const setFilterLabelId = labelParam.set;
+  const setFilterLabelId = (next: string | null) => {
+    labelParam.set(next);
+    if (next) track("conversation_filter_used", { filter: "label" });
+  };
 
   // Diretas x grupos (v0.57). Persistido porque quem acompanha 30 grupos quase
   // sempre quer a mesma aba de novo; leitura e escrita protegidas porque o
@@ -132,6 +148,7 @@ export function useInboxFilters(organizationId: Id<"organizations">) {
   };
   const updateChannelFilter = (next: InboxFilterState) => {
     setStoredChannelFilter(next);
+    if (next.channel || next.configId) track("conversation_filter_used", { filter: "channel" });
     try {
       window.localStorage.setItem(INBOX_FILTER_STORAGE_KEY, JSON.stringify(next));
     } catch {
@@ -179,6 +196,7 @@ export function useInboxFilters(organizationId: Id<"organizations">) {
 
   /** Chips do celular: etiqueta e "Não lidas" numa escrita só da URL; tipo no localStorage. */
   const applyChipState = (next: InboxChipState) => {
+    if (next.unreadOnly && !unreadOnly) track("conversation_filter_used", { filter: "unread" });
     if (next.kind !== kindFilter) setKindFilter(next.kind);
     if (next.channel !== channelFilter.channel || next.configId !== channelFilter.configId) {
       updateChannelFilter({ channel: next.channel, configId: next.configId });
@@ -191,6 +209,7 @@ export function useInboxFilters(organizationId: Id<"organizations">) {
       next.ai !== aiFilter ||
       (next.relation ?? null) !== relationFilter
     ) {
+      if (next.labelId && next.labelId !== filterLabelId) track("conversation_filter_used", { filter: "label" });
       unreadParam.set(next.unreadOnly, {
         also: {
           label: next.labelId,

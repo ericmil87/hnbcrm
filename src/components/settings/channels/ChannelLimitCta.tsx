@@ -7,6 +7,7 @@ import { channelLimitReached } from "@/lib/channelLimit";
 import { cn } from "@/lib/utils";
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
+import { useTrackOnce } from "@/lib/analytics/after";
 
 export interface ChannelLimitCtaViewProps {
   active: number;
@@ -15,7 +16,9 @@ export interface ChannelLimitCtaViewProps {
 
 /** Limite de canais do plano atingido: leva para "Adicionar canal" em Uso e fatura. */
 export function ChannelLimitCtaView({ active, limit }: ChannelLimitCtaViewProps) {
-  if (!channelLimitReached(active, limit)) return null;
+  const reached = channelLimitReached(active, limit);
+  useTrackOnce(reached, "channels", "upgrade_wall_shown", { feature: "channels" });
+  if (!reached) return null;
   return (
     <div role="status" className="flex flex-wrap items-center gap-3 rounded-card border border-semantic-warning/40 bg-semantic-warning/5 p-3 text-sm">
       <p className="min-w-0 flex-1 text-text-primary">

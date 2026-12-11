@@ -121,6 +121,8 @@ crons.interval("platform sentinel scan", { minutes: 30 }, internal.platformSenti
 // `cronsDisabled()` dentro dos handlers.
 crons.interval("platform stats signups", { minutes: 30 }, internal.platformStats.internalRefreshTodayCounters, {});
 crons.daily("platform stats snapshot", { hourUTC: 6, minuteUTC: 20 }, internal.platformStats.internalRefreshPlatformSnapshot, { fromCron: true });
+// "Uso por funcionalidade" (/admin): lotes de 15 orgs, se reagenda por cursor; agregado da frota ao fim.
+crons.daily("platform feature usage", { hourUTC: 7, minuteUTC: 10 }, internal.platformFeatureUsage.internalRefreshFeatureUsage, { fromCron: true });
 
 // Agenda v2 (A4): pendência "sem desfecho". De hora em hora: marca `outcomePendingSince` nos agendamentos
 // ativos que já acabaram (só pela porta; NUNCA muda status) e, na hora local configurada (8h), avisa a

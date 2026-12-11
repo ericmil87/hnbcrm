@@ -3,12 +3,24 @@ import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HelpModal } from "./HelpModal";
 
+const track = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/analytics", () => ({ track }));
+
 afterEach(() => {
+  track.mockClear();
   cleanup();
   vi.unstubAllEnvs();
 });
 
 describe("HelpModal", () => {
+  it("registra o tópico aberto (enum fixo, sem texto)", async () => {
+    vi.stubEnv("VITE_COMMUNITY_URL", "");
+    render(<HelpModal open onClose={vi.fn()} />);
+    expect(track).toHaveBeenCalledWith("help_opened");
+    await userEvent.setup().click(screen.getByRole("button", { name: "Tutorial do atendente" }));
+    expect(track).toHaveBeenCalledWith("help_topic_opened", { topic: "tutorial" });
+  });
+
   it("sem VITE_COMMUNITY_URL só mostra o tutorial", () => {
     vi.stubEnv("VITE_COMMUNITY_URL", "");
     render(<HelpModal open onClose={vi.fn()} />);

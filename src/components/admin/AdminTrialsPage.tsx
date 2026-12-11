@@ -1,7 +1,7 @@
 import { useRef } from "react";
 import { Link } from "react-router";
 import { usePaginatedQuery } from "convex/react";
-import { AlertTriangle, Clock, Hourglass } from "lucide-react";
+import { Hourglass } from "lucide-react";
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
 import type { BillingStatus } from "../../../convex/lib/plans";
@@ -10,6 +10,7 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
+import { Select } from "@/components/ui/Select";
 import { Card } from "@/components/ui/Card";
 import { useStableValue } from "@/hooks/useStableQuery";
 import { usePageTitle } from "@/hooks/usePageTitle";
@@ -17,8 +18,8 @@ import { useRoundedNow } from "@/hooks/useRoundedNow";
 import { useSearchParamState } from "@/hooks/useSearchParamState";
 import { enumParam } from "@/lib/searchParamState";
 import { TRIAL_SORT_LABELS, TRIAL_SORT_VALUES, trialQueryArgs, type TrialSort } from "@/lib/adminLists";
-import { EMPTY, formatCount, formatDate } from "@/lib/format";
-import { adminOrgStatus, adminPlanLabel } from "@/lib/adminLabels";
+import { formatCount } from "@/lib/format";
+import { adminOrgStatus, adminPlanLabel, ownerLine } from "@/lib/adminLabels";
 import { todayKey } from "@/lib/adminDays";
 import {
   DEFAULT_TRIAL_BUCKET,
@@ -29,9 +30,9 @@ import {
   lastActiveLabel,
   type TrialBucket,
 } from "@/lib/adminTrials";
-import { cn } from "@/lib/utils";
 import { AdminListControls } from "./AdminListControls";
-import { ActivatedBadge, AdminBadgeView, AdminLoading, ADMIN_TIME_ZONE, LoadMoreFooter, TrialDaysBadge, useIsDesktop, type PagedStatus } from "./adminUi";
+import { ActivationMark, AdminBadgeView, AdminLoading, LoadMoreFooter, TrialEndLine, useIsDesktop, type PagedStatus } from "./adminUi";
+import { AdminTable, CellText, EmptyValue, InitialsAvatar, RowLink, type AdminColumn } from "./AdminTable";
 import { ExtendTrialDialog, useExtendSession } from "./ExtendTrialDialog";
 import type { ExtendTarget } from "./ExtendTrialModal";
 
@@ -61,18 +62,30 @@ export interface AdminTrialRow {
 const BUCKET_PARAM = enumParam<TrialBucket>(TRIAL_BUCKETS, DEFAULT_TRIAL_BUCKET);
 const SORT_PARAM = enumParam<TrialSort>(TRIAL_SORT_VALUES, "default");
 const SORT_OPTIONS = TRIAL_SORT_VALUES.map((v) => ({ value: v, label: TRIAL_SORT_LABELS[v] }));
-const tz = { timeZone: ADMIN_TIME_ZONE };
 const memberText = (r: AdminTrialRow) => `${r.memberCount}${r.memberCountCapped ? "+" : ""}`;
 const extensionText = (r: AdminTrialRow) => extensionsText({ count: r.extensionCount, totalDays: r.extensionDays });
-const activityText = (r: AdminTrialRow, today: string) => lastActiveLabel(r.lastActiveDay, today) ?? "Sem registro";
+const activityText = (r: AdminTrialRow, today: string) => lastActiveLabel(r.lastActiveDay, today);
 
-function NameLink({ row }: { row: AdminTrialRow }) {
+function VipMark({ row }: { row: AdminTrialRow }) {
+  return row.quiet ? <Badge variant="brand" className="shrink-0">VIP</Badge> : null;
+}
+
+function OrgCell({ row }: { row: AdminTrialRow }) {
+  const owner = ownerLine(row.owner);
   return (
-    <span className="flex min-w-0 flex-wrap items-center gap-2">
-      <Link to={`/admin/empresas/${row._id}`} className="min-w-0 truncate font-medium text-text-primary hover:text-brand-500 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500">
-        {row.name}
-      </Link>
-      {row.quiet && <Badge variant="brand">VIP</Badge>}
+    <span className="flex min-w-0 items-center gap-3">
+      <InitialsAvatar text={row.name} hideNarrow />
+      <span className="min-w-0 flex-1">
+        <span className="flex min-w-0 items-center gap-2">
+          <RowLink to={`/admin/empresas/${row._id}`}>
+            <span title={row.name}>{row.name}</span>
+          </RowLink>
+          <VipMark row={row} />
+        </span>
+        <span className="block truncate text-caption text-text-muted" title={owner ?? undefined}>
+          {owner ?? <EmptyValue sr="Sem responsável" />}
+        </span>
+      </span>
     </span>
   );
 }
@@ -89,13 +102,46 @@ export function trialRowTarget(row: AdminTrialRow): ExtendTarget {
   };
 }
 
-function ExtendButton({ row, onExtend }: { row: AdminTrialRow; onExtend: (t: ExtendTarget) => void }) {
+function ExtendButton({ row, onExtend, block }: { row: AdminTrialRow; onExtend: (t: ExtendTarget) => void; block?: boolean }) {
   if (!row.canExtend) return null;
   return (
-    <Button variant="secondary" size="md" onClick={() => onExtend(trialRowTarget(row))}>
-      Estender teste
+    <Button variant="secondary" size={block ? "md" : "sm"} className={block ? "w-full" : undefined} aria-label={`Estender teste: ${row.name}`} onClick={() => onExtend(trialRowTarget(row))}>
+      {block ? "Estender teste" : "Estender"}
     </Button>
   );
+}
+
+function trialColumns(showTrialEnd: boolean, now: number, today: string, onExtend: (t: ExtendTarget) => void): AdminColumn<AdminTrialRow>[] {
+  return [
+    { id: "name", header: "Empresa", rowHeader: true, cell: (r) => <OrgCell row={r} /> },
+    { id: "plan", header: "Plano", width: "w-[7.5rem]", showFrom: 56, cell: (r) => (r.plan ? <CellText>{adminPlanLabel(r.plan)}</CellText> : <CellText muted>{adminPlanLabel(r.plan)}</CellText>) },
+    {
+      id: "end",
+      header: showTrialEnd ? "Fim do teste" : "Situação",
+      width: "w-[15rem]",
+      cell: (r) => (showTrialEnd ? <TrialEndLine trialEnd={r.trialEnd} everPaid={r.everPaid} now={now} /> : <AdminBadgeView badge={adminOrgStatus(r.status)} />),
+    },
+    { id: "activation", header: "Ativação", width: "w-[4.75rem] [@container_(min-width:60rem)]:w-[7.25rem]", cell: (r) => <ActivationMark activated={r.activated} iconFrom60 /> },
+    { id: "channels", header: "Canais", width: "w-[4.5rem]", align: "right", showFrom: 64, cell: (r) => <span className="text-text-secondary">{formatCount(r.connectedChannels)}</span> },
+    { id: "members", header: "Membros", width: "w-20", align: "right", showFrom: 68, cell: (r) => <span className="text-text-secondary">{memberText(r)}</span> },
+    {
+      id: "activity",
+      header: "Atividade",
+      width: "w-24",
+      cell: (r) => {
+        const t = activityText(r, today);
+        return t ? <CellText>{t}</CellText> : <EmptyValue sr="Sem registro" />;
+      },
+    },
+    {
+      id: "extensions",
+      header: "Extensões",
+      width: "w-[6.5rem]",
+      showFrom: 76,
+      cell: (r) => (r.extensionCount === 0 ? <EmptyValue sr="Nenhuma" /> : <CellText>{extensionText(r)}</CellText>),
+    },
+    { id: "actions", header: "Ações", width: "w-[6.5rem]", actions: true, cell: (r) => <ExtendButton row={r} onExtend={onExtend} /> },
+  ];
 }
 
 interface AdminTrialsViewProps {
@@ -120,80 +166,58 @@ export function AdminTrialsView({ rows, pageStatus, onLoadMore, bucket, onBucket
   return (
     <div className="space-y-6">
       <PageHeader title="Testes e renovações" subtitle="Quem está em teste, quem precisa de contato e quem não renovou" />
-      <div ref={tabsRef}>
-      <SegmentedControl
-        ariaLabel="Situação"
-        value={bucket}
-        onValueChange={(v) => onBucketChange(v as TrialBucket)}
-        options={TRIAL_BUCKETS.map((b) => ({ value: b, label: TRIAL_BUCKET_LABELS[b] }))}
-      />
+      <div className="flex flex-col gap-3 xl:flex-row xl:items-end xl:justify-between">
+        <div ref={tabsRef} className="min-w-0">
+          <SegmentedControl
+            ariaLabel="Situação"
+            value={bucket}
+            onValueChange={(v) => onBucketChange(v as TrialBucket)}
+            options={TRIAL_BUCKETS.map((b) => ({ value: b, label: TRIAL_BUCKET_LABELS[b] }))}
+          />
+        </div>
+        {onSortChange && (
+          <div className="min-w-0 md:w-48 md:self-end xl:shrink-0">
+            <Select label="Ordenar por" value={sort} onValueChange={(v) => onSortChange(v as TrialSort)} options={SORT_OPTIONS} />
+          </div>
+        )}
       </div>
-      {onSortChange && (
-        <AdminListControls selects={[{ id: "sort", label: "Ordenar por", value: sort, options: SORT_OPTIONS, onChange: (v) => onSortChange(v as TrialSort) }]} />
-      )}
+      <AdminListControls selects={[]} shown={rows ? { count: rows.length, singular: "empresa exibida", plural: "empresas exibidas" } : undefined} />
 
       {rows === undefined ? (
         <AdminLoading />
       ) : rows.length === 0 ? (
         <EmptyState icon={Hourglass} title={empty.title} description={empty.description} />
       ) : desktop ? (
-        <div className="overflow-x-auto rounded-card border border-border bg-surface-raised">
-          <table className="w-full text-left text-sm">
-            <caption className="sr-only">{TRIAL_BUCKET_LABELS[bucket]}</caption>
-            <thead className="text-caption text-text-muted">
-              <tr>
-                {["Empresa", "Plano", showTrialEnd ? "Fim do teste" : "Situação", "Ativada", "Canais", "Membros", "Última atividade", "Extensões", ""].map((h, i) => (
-                  <th key={`${h}:${i}`} scope="col" className="px-3 py-2.5 font-medium">
-                    {h === "" ? <span className="sr-only">Ações</span> : h}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((r) => (
-                <tr key={r._id} className="border-t border-border-subtle align-top">
-                  <th scope="row" className="max-w-[16rem] px-3 py-2.5 text-left font-normal">
-                    <NameLink row={r} />
-                    {r.owner && <span className="block truncate text-caption text-text-muted">{r.owner.name}{r.owner.email ? ` · ${r.owner.email}` : ""}</span>}
-                  </th>
-                  <td className="px-3 py-2.5 text-text-secondary">{adminPlanLabel(r.plan)}</td>
-                  <td className="px-3 py-2.5">
-                    {showTrialEnd ? <TrialDaysBadge trialEnd={r.trialEnd} everPaid={r.everPaid} now={now} /> : <AdminBadgeView badge={adminOrgStatus(r.status)} />}
-                  </td>
-                  <td className="px-3 py-2.5"><ActivatedBadge activated={r.activated} /></td>
-                  <td className="px-3 py-2.5 tabular-nums text-text-secondary">{formatCount(r.connectedChannels)}</td>
-                  <td className="px-3 py-2.5 tabular-nums text-text-secondary">{memberText(r)}</td>
-                  <td className="px-3 py-2.5 text-text-secondary">{activityText(r, today)}</td>
-                  <td className="px-3 py-2.5 tabular-nums text-text-secondary">{extensionText(r)}</td>
-                  <td className="px-3 py-2.5 text-right"><ExtendButton row={r} onExtend={onExtend} /></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <AdminTable caption={TRIAL_BUCKET_LABELS[bucket]} columns={trialColumns(showTrialEnd, now, today, onExtend)} rows={rows} rowKey={(r) => r._id} />
       ) : (
         <ul className="space-y-3">
           {rows.map((r) => (
             <li key={r._id}>
               <Card className="space-y-3 p-4 md:p-4">
                 <div className="flex items-start justify-between gap-2">
-                  <NameLink row={r} />
-                  <ActivatedBadge activated={r.activated} />
+                  <span className="min-w-0">
+                    <span className="flex min-w-0 items-center gap-2">
+                      <Link to={`/admin/empresas/${r._id}`} className="min-w-0 truncate font-medium text-text-primary hover:text-brand-500 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500">
+                        {r.name}
+                      </Link>
+                      <VipMark row={r} />
+                    </span>
+                    {ownerLine(r.owner) && <span className="block break-words text-caption text-text-muted">{ownerLine(r.owner)}</span>}
+                  </span>
+                  <ActivationMark activated={r.activated} />
                 </div>
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <p className="text-sm text-text-secondary">{adminPlanLabel(r.plan)}</p>
-                  {showTrialEnd ? <TrialDaysBadge trialEnd={r.trialEnd} everPaid={r.everPaid} now={now} /> : <AdminBadgeView badge={adminOrgStatus(r.status)} />}
+                  {showTrialEnd ? <TrialEndLine trialEnd={r.trialEnd} everPaid={r.everPaid} now={now} /> : <AdminBadgeView badge={adminOrgStatus(r.status)} />}
                 </div>
-                {r.owner && <p className="break-words text-caption text-text-muted">{r.owner.name}{r.owner.email ? ` · ${r.owner.email}` : ""}</p>}
                 <p className="text-caption text-text-muted tabular-nums">
-                  {formatCount(r.connectedChannels)} {r.connectedChannels === 1 ? "canal" : "canais"} · {memberText(r)} {r.memberCount === 1 && !r.memberCountCapped ? "membro" : "membros"} · atividade {activityText(r, today)}
+                  {formatCount(r.connectedChannels)} {r.connectedChannels === 1 ? "canal" : "canais"} · {memberText(r)} {r.memberCount === 1 && !r.memberCountCapped ? "membro" : "membros"} · atividade{" "}
+                  {activityText(r, today) ?? <EmptyValue sr="sem registro" />}
                 </p>
-                <p className="text-caption text-text-muted">Extensões: {extensionText(r)}</p>
-                {r.canExtend && (
-                  <div className="[&>button]:w-full">
-                    <ExtendButton row={r} onExtend={onExtend} />
-                  </div>
-                )}
+                <p className="text-caption text-text-muted">
+                  Extensões: {r.extensionCount === 0 ? <EmptyValue sr="nenhuma" /> : extensionText(r)}
+                </p>
+                {r.canExtend && <ExtendButton row={r} onExtend={onExtend} block />}
               </Card>
             </li>
           ))}

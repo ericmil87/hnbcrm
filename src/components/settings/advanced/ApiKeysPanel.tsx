@@ -13,6 +13,7 @@ import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { ApiKeyRevealModal } from "@/components/ui/ApiKeyRevealModal";
 import { Spinner } from "@/components/ui/Spinner";
 import { Select } from "@/components/ui/Select";
+import { track } from "@/lib/analytics";
 
 
 const EMPTY_FORM = { name: "", agentId: "", expiresAt: "" };
@@ -64,6 +65,7 @@ export function ApiKeysPanel({ organizationId }: { organizationId: Id<"organizat
       });
 
       setRevealedApiKey(result.apiKey);
+      track("api_key_created");
       saved();
     } catch (error) {
       toast.error("Não foi possível criar a chave de integração.");

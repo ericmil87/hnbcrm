@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { useParams } from "react-router";
 import { usePaginatedQuery, useQuery } from "convex/react";
 import { Activity, Building2, CreditCard, Crown, TriangleAlert, Gauge, Receipt, Rocket, ShieldCheck, Users } from "lucide-react";
@@ -34,7 +35,9 @@ import { todayKey } from "@/lib/adminDays";
 import { extensionsText, lastActiveLabel } from "@/lib/adminTrials";
 import { Button } from "@/components/ui/Button";
 import { adminActionDetailLines, adminActionLabel, vipActionLabel, vipActionsFor, vipBadge, type LiveItem, type LiveSubscriptionInfo } from "@/lib/adminVip";
+import { AdminTable } from "./AdminTable";
 import { AdminBadgeView, AdminLoading, ADMIN_TIME_ZONE, Facts, LoadMoreFooter, TrialDaysBadge, type PagedStatus } from "./adminUi";
+import { OrgFeatureUsageCard } from "./OrgFeatureUsageCard";
 import { ExtendTrialDialog, useExtendSession } from "./ExtendTrialDialog";
 import { ProviderCancelDialog, useProviderCancelSession, useVipSession, VipDialog } from "./VipDialog";
 import { CopyableId, ProviderItemsList } from "./ProviderItems";
@@ -251,9 +254,11 @@ interface AdminOrganizationDetailViewProps {
   onProviderCancel?: (target: ProviderCancelTarget) => void;
   /** Platform-admin action history (`listAdminActions`); absent = section hidden. */
   adminActions?: { rows: ReadonlyArray<AdminActionRow> | undefined; status: PagedStatus; onLoadMore: () => void };
+  /** "Uso por funcionalidade" card (own query and boundary); absent = not shown. */
+  featureUsage?: ReactNode;
 }
 
-export function AdminOrganizationDetailView({ org, now, activity, onExtend, onVip, onProviderCancel, adminActions }: AdminOrganizationDetailViewProps) {
+export function AdminOrganizationDetailView({ org, now, activity, onExtend, onVip, onProviderCancel, adminActions, featureUsage }: AdminOrganizationDetailViewProps) {
   if (org === undefined) return <AdminLoading />;
   if (org === null) {
     return (
@@ -275,7 +280,7 @@ export function AdminOrganizationDetailView({ org, now, activity, onExtend, onVi
   const usage = [...org.usage].sort((x, y) => (x.month < y.month ? 1 : -1)).slice(0, 3);
 
   return (
-    <div className="space-y-6">
+    <div className="max-w-5xl space-y-6">
       <PageHeader
         title={org.name}
         subtitle={`${org.slug} · criada em ${formatDate(org.createdAt, tz)} · fuso ${org.timezone}`}
@@ -436,32 +441,23 @@ export function AdminOrganizationDetailView({ org, now, activity, onExtend, onVi
         {usage.length === 0 ? (
           <p className="text-sm text-text-secondary">Sem uso registrado.</p>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <caption className="sr-only">Uso por mês</caption>
-              <thead className="text-caption text-text-muted">
-                <tr>
-                  {["Mês", "Atendimentos IA", "Envios de campanha", "Excedente", "Custo de IA", "Execuções"].map((h) => (
-                    <th key={h} scope="col" className="px-2 py-2 font-medium">{h}</th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {usage.map((u) => (
-                  <tr key={u.month} className="border-t border-border-subtle tabular-nums">
-                    <th scope="row" className="px-2 py-2 font-normal text-text-secondary">{formatMonthValue(u.month) ?? u.month}</th>
-                    <td className="px-2 py-2 text-text-primary">{formatCount(u.aiAttendances)}</td>
-                    <td className="px-2 py-2 text-text-primary">{formatCount(u.campaignSends)}</td>
-                    <td className="px-2 py-2 text-text-primary">{brl(u.overageBrlCents)}</td>
-                    <td className="px-2 py-2 text-text-primary">{formatUsd(u.aiCostUsdMicros / 1_000_000)}</td>
-                    <td className="px-2 py-2 text-text-primary">{formatCount(u.aiRuns)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <AdminTable
+            caption="Uso por mês"
+            rows={usage}
+            rowKey={(u) => u.month}
+            columns={[
+              { id: "month", header: "Mês", rowHeader: true, cell: (u) => <span className="text-text-secondary">{formatMonthValue(u.month) ?? u.month}</span> },
+              { id: "ai", header: "Atendimentos IA", align: "right", cell: (u) => formatCount(u.aiAttendances) },
+              { id: "campaigns", header: "Envios de campanha", align: "right", cell: (u) => formatCount(u.campaignSends) },
+              { id: "overage", header: "Excedente", align: "right", cell: (u) => brl(u.overageBrlCents) },
+              { id: "cost", header: "Custo de IA", align: "right", cell: (u) => formatUsd(u.aiCostUsdMicros / 1_000_000) },
+              { id: "runs", header: "Execuções", align: "right", cell: (u) => formatCount(u.aiRuns) },
+            ]}
+          />
         )}
       </SectionCard>
+
+      {featureUsage}
 
       <SectionCard title="Configuração" icon={<Rocket size={18} aria-hidden="true" />}>
         <Facts
@@ -531,6 +527,7 @@ export function AdminOrganizationDetailPage() {
         onLoadMore: () => actions.loadMore(10),
       }}
       org={id ? (org as AdminOrgDetail | null | undefined) : null}
+      featureUsage={id ? <OrgFeatureUsageCard organizationId={id} /> : undefined}
       now={now}
       activity={{
         rows: id && feed.status === "LoadingFirstPage" ? undefined : (feed.results as AdminActivityRow[]),

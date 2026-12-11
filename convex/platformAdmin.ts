@@ -55,6 +55,7 @@ import {
 } from "./lib/vipAccount";
 import { maskDigitRuns } from "./lib/telegramFormat";
 import { platformSnapshotValidator } from "./schemaPlatform";
+import { FEATURES } from "./lib/platformFeatureCatalog";
 
 /** Teto de itens por página das listas (cada linha faz leituras extras por índice). */
 export const ADMIN_PAGE_MAX = 50;
@@ -1685,5 +1686,87 @@ export const confirmProviderCancelled = mutation({
       at: now,
     });
     return { organizationId: org._id, detachedByVipAt: sub.detachedByVipAt, confirmedAt: now };
+  },
+});
+
+// ── Uso por funcionalidade (adoção) ───────────────────────────────────────────────
+// Lê só os docs que o cron diário grava (`platformFeatureUsage.ts`); nenhuma tabela de tenant.
+// `computedAt: null` = nunca medido. Catálogo/ordem: `lib/platformFeatureCatalog.ts`.
+
+/** Frota: por funcionalidade, orgs NÃO demo em uso (de `totalOrgs`) e volume exato quando existe. */
+export const featureUsage = query({
+  args: {},
+  returns: v.object({
+    computedAt: v.union(v.number(), v.null()),
+    totalOrgs: v.number(),
+    /** Orgs puladas na última rodada por erro (0 = completa). */
+    failedOrgs: v.number(),
+    features: v.array(
+      v.object({
+        key: v.string(),
+        orgs: v.number(),
+        volume: v.union(v.number(), v.null()),
+        volumeUnit: v.union(v.string(), v.null()),
+      }),
+    ),
+  }),
+  handler: async (ctx) => {
+    await requirePlatformAdmin(ctx);
+    const doc = await ctx.db.query("platformFeatureUsageFleet").withIndex("by_key", (q) => q.eq("key", "fleet")).first();
+    const byKey = new Map((doc?.features ?? []).map((f) => [f.key, f]));
+    return {
+      computedAt: doc?.computedAt ?? null,
+      totalOrgs: doc?.totalOrgs ?? 0,
+      failedOrgs: doc?.failedOrgs ?? 0,
+      features: FEATURES.map((spec) => {
+        const f = byKey.get(spec.key);
+        const withVolume = spec.fleetVolume && f?.volume !== undefined;
+        return {
+          key: spec.key,
+          orgs: f?.orgs ?? 0,
+          volume: withVolume ? (f?.volume ?? 0) : null,
+          volumeUnit: withVolume ? spec.volumeUnit : null,
+        };
+      }),
+    };
+  },
+});
+
+/** Uma org (inclui demo): as mesmas funcionalidades, na ordem do catálogo. `capped` = contagem "n+". */
+export const orgFeatureUsage = query({
+  args: { organizationId: v.id("organizations") },
+  returns: v.object({
+    computedAt: v.union(v.number(), v.null()),
+    features: v.array(
+      v.object({
+        key: v.string(),
+        inUse: v.boolean(),
+        volume: v.union(v.number(), v.null()),
+        capped: v.boolean(),
+        lastUsedAt: v.union(v.number(), v.null()),
+      }),
+    ),
+  }),
+  handler: async (ctx, args) => {
+    await requirePlatformAdmin(ctx);
+    const doc = await ctx.db
+      .query("platformOrgFeatureUsage")
+      .withIndex("by_organization", (q) => q.eq("organizationId", args.organizationId))
+      .first();
+    if (!doc) return { computedAt: null, features: [] };
+    const byKey = new Map(doc.features.map((f) => [f.key, f]));
+    return {
+      computedAt: doc.computedAt,
+      features: FEATURES.map((spec) => {
+        const f = byKey.get(spec.key);
+        return {
+          key: spec.key,
+          inUse: f?.inUse ?? false,
+          volume: f?.volume ?? null,
+          capped: f?.capped ?? false,
+          lastUsedAt: f?.lastUsedAt ?? null,
+        };
+      }),
+    };
   },
 });

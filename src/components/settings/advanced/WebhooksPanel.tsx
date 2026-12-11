@@ -9,6 +9,7 @@ import { Badge } from "@/components/ui/Badge";
 import { Modal } from "@/components/ui/Modal";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Spinner } from "@/components/ui/Spinner";
+import { track } from "@/lib/analytics";
 
 
 const EMPTY_FORM = { name: "", url: "", events: "", secret: "" };
@@ -43,6 +44,7 @@ export function WebhooksPanel({ organizationId }: { organizationId: Id<"organiza
           events,
           secret: form.secret || `whsec_${Math.random().toString(36).substring(2, 15)}`,
         });
+        track("webhook_created");
       }
       saved();
     } catch (error) {

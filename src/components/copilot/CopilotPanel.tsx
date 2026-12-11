@@ -12,6 +12,7 @@ import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { ConfigPreview } from "./ConfigPreview";
 import { Sparkles, Plus, Send, AlertTriangle } from "lucide-react";
+import { track } from "@/lib/analytics";
 
 const SUGGESTIONS = [
   "Como está meu funil?",
@@ -96,6 +97,7 @@ export function CopilotPanel(props: CopilotPanelProps) {
     const value = (text ?? input).trim();
     if (!value || isStreaming) return;
     setInput("");
+    track("copilot_message_sent");
     void sendMessage(value);
   };
 

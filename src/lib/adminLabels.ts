@@ -4,6 +4,7 @@ import { PLANS, type BillingStatus, type PlanKey } from "../../convex/lib/plans"
 import { PRESENCE_AREAS, type PresenceArea } from "../../convex/lib/platformPresence";
 import { statusInfo, type StatusTone } from "./billingPanel";
 import { ACTION_VERBS_PTBR, ENTITY_LABELS_PTBR } from "./auditUtils";
+import { formatDate, formatRelative } from "./format";
 import { invoiceStatusLabel, invoiceStatusTone, type InvoiceStatus } from "./checkoutForm";
 
 export interface AdminBadge {
@@ -146,4 +147,70 @@ export function adminAddonChips(addons: AdminAddons | null | undefined): string[
 /** How the subscription is charged: card or invoice (absent = invoice, as the backend says). */
 export function adminChargeMethod(method: "card" | "invoice" | null | undefined): string {
   return method === "card" ? "Cartão" : "Fatura";
+}
+
+export interface PersonLines {
+  /** Main line: the name, or the e-mail when there is no (distinct) name. `null` = nothing to show. */
+  primary: string | null;
+  /** Second line: the e-mail under a name. Never the same text as `primary`. */
+  secondary: string | null;
+}
+
+const norm = (s: string | null | undefined): string => (s ?? "").trim();
+
+/**
+ * Name + e-mail of a person without ever repeating the same string. The backend falls back to the e-mail when a
+ * user has no name, so a name equal to the e-mail (case-insensitive, trimmed) counts as no name.
+ */
+export function personLines(person: { name?: string | null; email?: string | null } | null | undefined): PersonLines {
+  const name = norm(person?.name);
+  const email = norm(person?.email);
+  const hasName = name !== "" && name.toLowerCase() !== email.toLowerCase();
+  if (hasName) return { primary: name, secondary: email === "" ? null : email };
+  if (email !== "") return { primary: email, secondary: null };
+  if (name !== "") return { primary: name, secondary: null };
+  return { primary: null, secondary: null };
+}
+
+/** One line for the owner of a company: "Bia · bia@x.com", or only the e-mail / name; `null` = unknown. */
+export function ownerLine(owner: { name?: string | null; email?: string | null } | null | undefined): string | null {
+  const { primary, secondary } = personLines(owner);
+  return primary === null ? null : secondary === null ? primary : `${primary} · ${secondary}`;
+}
+
+/** Up to two initials for the decorative avatar: letters/digits only, first two words that start with one ("Clínica (Teste)" -> "CT"; "Clínica Maria (Tester)" -> "CM"). */
+export function adminInitials(text: string | null | undefined): string {
+  const words = norm(text)
+    .split(/\s+/)
+    .filter((w) => /^[\p{L}\p{N}]/u.test(w));
+  if (words.length === 0) return "?";
+  return words
+    .slice(0, 2)
+    .map((w) => w.charAt(0))
+    .join("")
+    .toUpperCase();
+}
+
+/** "10/12/26": compact date for narrow columns (the full date goes in the `title`). */
+export function adminShortDate(ts: number, timeZone?: string): string {
+  const full = formatDate(ts, { timeZone });
+  return /^\d{2}\/\d{2}\/\d{4}$/.test(full) ? `${full.slice(0, 6)}${full.slice(8)}` : full;
+}
+
+/** "10/12": day and month only. */
+export function adminDayMonth(ts: number, timeZone?: string): string {
+  const full = formatDate(ts, { timeZone });
+  return /^\d{2}\/\d{2}\/\d{4}$/.test(full) ? full.slice(0, 5) : full;
+}
+
+const WEEK_MS = 7 * 86_400_000;
+
+/** Relative time that stays short: "há 5 min" up to a week, then the compact date (never "09 de mar. de 2025"). */
+export function adminRelative(ts: number, now: number, timeZone?: string): string {
+  return now - ts < WEEK_MS ? formatRelative(ts, now, { timeZone }) : adminShortDate(ts, timeZone);
+}
+
+/** "Essencial · Mensal"; no plan reads "Sem plano"; the cycle is left out when unknown. */
+export function adminPlanCycle(plan: string | null | undefined, cycle: string | null | undefined): string {
+  return cycle ? `${adminPlanLabel(plan)} · ${adminCycleLabel(cycle)}` : adminPlanLabel(plan);
 }

@@ -11,6 +11,7 @@ import { usePermissions } from "@/hooks/usePermissions";
 import { OffBusinessLeadWarning } from "@/components/contacts/ContactRelationSheet";
 import { useContactRelationChange } from "@/components/contacts/useContactRelationChange";
 import { asContactRelation } from "@/lib/contactRelationUi";
+import { track } from "@/lib/analytics";
 
 interface CreateLeadModalProps {
   organizationId: Id<"organizations">;
@@ -115,6 +116,7 @@ export function CreateLeadModal({ organizationId, boardId, onClose }: CreateLead
         temperature,
         assignedTo: assignedTo ? (assignedTo as Id<"teamMembers">) : undefined,
       });
+      track("lead_created", { source: "manual" });
 
       onClose();
     } catch (err) {

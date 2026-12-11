@@ -31,6 +31,8 @@ import { StepAudience } from "./steps/StepAudience";
 import { StepMessage } from "./steps/StepMessage";
 import { StepLimits } from "./steps/StepLimits";
 import { StepReview } from "./steps/StepReview";
+import { track } from "@/lib/analytics";
+import { sizeBucket } from "@/lib/analytics/buckets";
 
 /**
  * Pré-preenchimento vindo de fora do wizard (portas de entrada da F5): a página
@@ -195,6 +197,7 @@ export function CampaignWizard({ organizationId, campaignId: initialId, onClose,
           ...common,
         });
         setCampaignId(id);
+        track("campaign_created");
         // Seleção de membros: os números entram agora, com o grupo de origem
         // gravado no rascunho (audience.groupChatIds) para o relatório.
         if (pendingPhones.length > 0) {
@@ -275,6 +278,8 @@ export function CampaignWizard({ organizationId, campaignId: initialId, onClose,
         ...(draft.tierAtLaunch ? { tierAtLaunch: draft.tierAtLaunch } : {}),
         ...(draft.templateQuality ? { templateQualityAtLaunch: draft.templateQuality } : {}),
       });
+      const size_bucket = sizeBucket(recipientsTotal);
+      track("campaign_launched", size_bucket ? { size_bucket } : {});
       toast.success(result.status === "scheduled" ? "Campanha agendada — calculando o público" : "Campanha lançada");
       for (const w of result.warnings) toast.message(w);
       onLaunched?.(id);

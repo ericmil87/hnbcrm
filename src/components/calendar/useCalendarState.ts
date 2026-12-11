@@ -9,6 +9,7 @@ import {
   type CalendarView,
 } from "@/lib/calendarParams";
 import { addDays, addMonthsClamped, visibleRange } from "@/lib/agendaDates";
+import { track } from "@/lib/analytics";
 
 /**
  * Estado da Agenda guardado na URL: `?view=day|week|month&date=YYYY-MM-DD&event=<id>`.
@@ -46,7 +47,10 @@ export function useCalendarState(options: { forcedView?: CalendarView } = {}) {
     [setSearchParams]
   );
 
-  const setView = (next: CalendarView) => update({ view: next }, false);
+  const setView = (next: CalendarView) => {
+    if (next !== view) track("agenda_view_changed", { view: next });
+    update({ view: next }, false);
+  };
   const setCurrentDate = (next: Date) => update({ date: formatDateParam(next) }, false);
   const setSelectedEvent = (id: string | null) =>
     id === null ? update({ event: null }, false, true) : update({ event: id }, true);

@@ -15,6 +15,7 @@ import { cn } from "@/lib/utils";
 import { memberLabel } from "@/lib/teamMembers";
 import { formatDate } from "@/lib/format";
 import { CreateTaskModal } from "@/components/CreateTaskModal";
+import { track } from "@/lib/analytics";
 
 /* ------------------------------------------------------------------ */
 /*  Tasks Tab                                                          */
@@ -58,6 +59,7 @@ export function LeadTasksTab({
   const handleComplete = async (taskId: Id<"tasks">) => {
     try {
       await completeTask({ taskId });
+      track("task_completed");
       toast.success("Tarefa concluída");
     } catch {
       toast.error("Não foi possível concluir a tarefa.");

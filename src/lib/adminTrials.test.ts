@@ -10,6 +10,7 @@ import {
   previewNewEnd,
   reasonError,
   trialDaysLabel,
+  trialEndSummary,
   TRIAL_BUCKETS,
   TRIAL_BUCKET_EMPTY,
   TRIAL_BUCKET_LABELS,
@@ -101,5 +102,22 @@ describe("buckets", () => {
       expect(TRIAL_BUCKET_EMPTY[b].title).toBeTruthy();
     }
     expect(TRIAL_BUCKET_EMPTY.expiring.title).toBe("Nenhum teste acabando nos próximos 7 dias");
+  });
+});
+
+describe("trialEndSummary", () => {
+  const now = sp(12, 10, 10);
+  const tz = "America/Sao_Paulo";
+  it("future end: short 'até DD/MM · N dias' with the urgency tone", () => {
+    expect(trialEndSummary(sp(12, 21), now, tz)).toEqual({ text: "até 21/12 · 11 dias", full: "Faltam 11 dias", tone: "neutral", icon: "clock" });
+    expect(trialEndSummary(sp(12, 12), now, tz)).toMatchObject({ text: "até 12/12 · 2 dias", tone: "warning", icon: "alert" });
+    expect(trialEndSummary(sp(12, 11), now, tz)).toMatchObject({ text: "até 11/12 · amanhã" });
+    expect(trialEndSummary(sp(12, 10, 18), now, tz)).toMatchObject({ text: "até 10/12 · hoje" });
+  });
+  it("past end reads 'venceu DD/MM · há N dias'", () => {
+    expect(trialEndSummary(sp(12, 7), now, tz)).toEqual({ text: "venceu 07/12 · há 3 dias", full: "Venceu há 3 dias", tone: "error", icon: "alert" });
+  });
+  it("no date is null", () => {
+    expect(trialEndSummary(null, now)).toBeNull();
   });
 });

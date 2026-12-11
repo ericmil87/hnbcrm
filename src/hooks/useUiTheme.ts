@@ -16,6 +16,7 @@ import {
 } from "@/lib/theme";
 import { createDebounced } from "@/lib/debounce";
 import { applyTheme, clearStoredTheme, clearTheme, getAppliedTheme, subscribe } from "@/lib/themeDom";
+import { track } from "@/lib/analytics";
 
 /** Arrow-key bursts in the picker become a single save. */
 const SAVE_DEBOUNCE_MS = 400;
@@ -47,6 +48,7 @@ export function useUiTheme(
 ) {
   const setMyUiTheme = useMutation(api.teamMembers.setMyUiTheme);
   const theme = useSyncExternalStore(subscribe, getAppliedTheme);
+  const trackedThemeRef = useRef<UiTheme>(theme); // last theme counted (or the one already active)
   const pushedRef = useRef(false);
   const busyRef = useRef(false); // our own change is scheduled or being saved
   const inFlightRef = useRef(0);
@@ -137,6 +139,10 @@ export function useUiTheme(
 
   const setTheme = useCallback(
     (next: UiTheme) => {
+      if (trackedThemeRef.current !== next) {
+        trackedThemeRef.current = next;
+        track("theme_changed", { theme: next });
+      }
       applyTheme(next);
       writeLocal(next, userIdRef.current);
       if (!organizationId) return;

@@ -43,6 +43,7 @@ import {
 import { formatCount, formatDueRelative, formatMoney, formatRelative } from "@/lib/format";
 import { formatCappedCount, localDayBounds, pipelineTotals } from "@/lib/dashboardOverview";
 import { DASHBOARD_LEAD_CAP } from "../../convex/lib/dashboardOverview";
+import { track } from "@/lib/analytics";
 
 /**
  * Painel atual. Não assina `getDashboardStats` (pesada, rodava a cada mensagem): o topo e as
@@ -202,6 +203,7 @@ function TasksCard({ organizationId, memberId }: { organizationId: Id<"organizat
   const handleComplete = async (taskId: Id<"tasks">) => {
     try {
       await completeTask({ taskId });
+      track("task_completed");
       toast.success("Tarefa concluída");
     } catch {
       toast.error("Não foi possível concluir a tarefa.");

@@ -1,6 +1,6 @@
 import { Link } from "react-router";
 import { usePaginatedQuery } from "convex/react";
-import { Building2, ReceiptText, TriangleAlert } from "lucide-react";
+import { Building2, MoreVertical, ReceiptText, TriangleAlert } from "lucide-react";
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
 import type { BillingStatus } from "../../../convex/lib/plans";
@@ -9,12 +9,13 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
+import { Menu, type MenuItem } from "@/components/ui/Menu";
 import { usePageTitle } from "@/hooks/usePageTitle";
 import { useNow } from "@/hooks/useNow";
 import { useSearchParamState } from "@/hooks/useSearchParamState";
 import { enumParam, stringParam } from "@/lib/searchParamState";
-import { EMPTY, formatDate, formatRelative } from "@/lib/format";
-import { ADMIN_ORG_STATUSES, adminOrgStatus, adminPlanLabel } from "@/lib/adminLabels";
+import { formatDate, formatDateTime, formatRelative } from "@/lib/format";
+import { ADMIN_ORG_STATUSES, adminOrgStatus, adminPlanLabel, adminRelative, adminShortDate, ownerLine } from "@/lib/adminLabels";
 import {
   ORG_SHOW_VALUES,
   ORG_SORT_LABELS,
@@ -32,7 +33,8 @@ import { vipActionLabel, vipActionsFor, vipBadge, type VipAction } from "@/lib/a
 import { AdminListControls } from "./AdminListControls";
 import { useVipSession, VipDialog } from "./VipDialog";
 import type { VipTarget } from "./VipModal";
-import { ActivatedBadge, AdminBadgeView, AdminLoading, ADMIN_TIME_ZONE, LoadMoreFooter, TrialDaysBadge, useIsDesktop, type PagedStatus } from "./adminUi";
+import { ActivationMark, AdminBadgeView, AdminLoading, ADMIN_TIME_ZONE, LoadMoreFooter, TrialSummaryLine, useIsDesktop, type PagedStatus } from "./adminUi";
+import { AdminTable, CellText, EmptyValue, InitialsAvatar, RowLink, type AdminColumn } from "./AdminTable";
 
 export interface AdminOrgRow {
   _id: Id<"organizations">;
@@ -82,42 +84,117 @@ export function orgRowVipTarget(row: AdminOrgRow, action: VipAction): VipTarget 
 const members = (r: AdminOrgRow) => `${r.memberCount}${r.memberCountCapped ? "+" : ""}`;
 const tz = { timeZone: ADMIN_TIME_ZONE };
 
-function NameCell({ row }: { row: AdminOrgRow }) {
-  return (
-    <span className="flex min-w-0 flex-wrap items-center gap-2">
-      <Link to={`/admin/empresas/${row._id}`} className="min-w-0 truncate font-medium text-text-primary hover:text-brand-500 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500">
-        {row.name}
-      </Link>
-      <OrgFlags row={row} />
-    </span>
-  );
-}
-
 /** Status of the row. A legacy row shows "VIP" (marked here) or the quieter "Legado" (plain legacy) instead of the generic status. */
 function StatusBadges({ row }: { row: AdminOrgRow }) {
   const badge = vipBadge(row);
-  if (row.status === "legacy" && badge) return <Badge variant={badge.variant}>{badge.label}</Badge>;
+  if (row.status === "legacy" && badge) return <Badge variant={badge.variant} className="whitespace-nowrap">{badge.label}</Badge>;
   return <AdminBadgeView badge={adminOrgStatus(row.status)} />;
 }
 
-/** Reminders next to the name: manual cancel still pending at the provider, and live billing on an account that is not VIP. */
+/** Operational reminders as compact chips: manual cancel still pending at the provider, live billing on an account that is not VIP. */
 function OrgFlags({ row }: { row: AdminOrgRow }) {
+  if (!row.pendingProviderCancel && !(row.liveSubscription && !row.vip)) return null;
   return (
     <>
       {row.pendingProviderCancel && (
-        <Badge variant="warning" className="gap-1">
+        <Badge variant="warning" className="gap-1 whitespace-nowrap">
           <TriangleAlert size={12} aria-hidden="true" />
           Falta cancelar no Asaas
         </Badge>
       )}
       {row.liveSubscription && !row.vip && (
-        <Badge variant="info" className="gap-1">
+        <Badge variant="info" className="gap-1 whitespace-nowrap">
           <ReceiptText size={12} aria-hidden="true" />
           Cobrança ativa
         </Badge>
       )}
     </>
   );
+}
+
+function OrgCell({ row }: { row: AdminOrgRow }) {
+  const owner = ownerLine(row.owner);
+  return (
+    <span className="flex min-w-0 items-center gap-3">
+      <InitialsAvatar text={row.name} hideNarrow />
+      <span className="min-w-0 flex-1">
+        <RowLink to={`/admin/empresas/${row._id}`}>
+          <span title={row.name}>{row.name}</span>
+        </RowLink>
+        <span className="block truncate text-caption text-text-muted" title={owner ?? undefined}>
+          {owner ?? <EmptyValue sr="Sem responsável" />}
+        </span>
+      </span>
+    </span>
+  );
+}
+
+function StatusCell({ row, now }: { row: AdminOrgRow; now: number }) {
+  return (
+    <span className="flex min-w-0 flex-col items-start gap-1">
+      <span className="flex flex-wrap items-center gap-1">
+        <StatusBadges row={row} />
+        <OrgFlags row={row} />
+      </span>
+      {row.trialEndsAt !== null && <TrialSummaryLine trialEnd={row.trialEndsAt} now={now} />}
+    </span>
+  );
+}
+
+/** Desktop row action: one kebab with the VIP actions the server allows. */
+function RowMenu({ row, onVip }: { row: AdminOrgRow; onVip: (t: VipTarget) => void }) {
+  const items: MenuItem[] = [];
+  for (const action of vipActionsFor(row)) {
+    const target = orgRowVipTarget(row, action);
+    if (target) items.push({ id: action, label: vipActionLabel(action, row.vip), onSelect: () => onVip(target) });
+  }
+  if (items.length === 0) return null;
+  return (
+    <Menu
+      ariaLabel={`Ações de ${row.name}`}
+      items={items}
+      trigger={(props) => (
+        <Button {...props} variant="ghost" size="sm" iconOnly aria-label={`Mais ações: ${row.name}`}>
+          <MoreVertical size={18} aria-hidden="true" />
+        </Button>
+      )}
+    />
+  );
+}
+
+function orgColumns(now: number, onVip: AdminOrganizationsViewProps["onVip"]): AdminColumn<AdminOrgRow>[] {
+  return [
+    { id: "name", header: "Empresa", rowHeader: true, cell: (r) => <OrgCell row={r} /> },
+    { id: "plan", header: "Plano", width: "w-[7.5rem]", showFrom: 52, cell: (r) => (r.plan ? <CellText>{adminPlanLabel(r.plan)}</CellText> : <CellText muted>{adminPlanLabel(r.plan)}</CellText>) },
+    { id: "status", header: "Situação", width: "w-[15rem]", cell: (r) => <StatusCell row={r} now={now} /> },
+    { id: "activation", header: "Ativação", width: "w-20 [@container_(min-width:60rem)]:w-[7.5rem]", cell: (r) => <ActivationMark activated={r.activatedAt !== null} iconFrom60 /> },
+    { id: "members", header: "Membros", width: "w-20", align: "right", showFrom: 64, cell: (r) => <span className="text-text-secondary">{members(r)}</span> },
+    {
+      id: "created",
+      header: "Criada em",
+      width: "w-[6.5rem]",
+      showFrom: 64,
+      cell: (r) => (
+        <span className="whitespace-nowrap tabular-nums text-text-secondary" title={formatDate(r.createdAt, tz)}>
+          {adminShortDate(r.createdAt, ADMIN_TIME_ZONE)}
+        </span>
+      ),
+    },
+    {
+      id: "activity",
+      header: "Atividade",
+      width: "w-24",
+      cell: (r) =>
+        r.lastActivityAt ? (
+          <span className="whitespace-nowrap tabular-nums text-text-secondary" title={formatDateTime(r.lastActivityAt, tz)}>
+            {adminRelative(r.lastActivityAt, now, ADMIN_TIME_ZONE)}
+          </span>
+        ) : (
+          <EmptyValue sr="Sem registro" />
+        ),
+    },
+    { id: "actions", header: "Ações", width: "w-14", actions: true, cell: (r) => (onVip ? <RowMenu row={r} onVip={onVip} /> : null) },
+  ];
 }
 
 function VipButtons({ row, onVip, block }: { row: AdminOrgRow; onVip: (t: VipTarget) => void; block?: boolean }) {
@@ -163,6 +240,7 @@ export function AdminOrganizationsView({ rows, pageStatus, onLoadMore, controls,
     <div className="space-y-6">
       <PageHeader title="Empresas" subtitle="Filtre, busque pelo nome e ordene; VIP e legado têm ação direta na linha" />
       <AdminListControls
+        shown={rows ? { count: rows.length, singular: "empresa exibida", plural: "empresas exibidas" } : undefined}
         search={{ value: controls.search, onChange: (search) => onControlsChange({ ...controls, search }), label: "Buscar empresa pelo nome", placeholder: "Buscar empresa pelo nome" }}
         selects={[
           { id: "show", label: "Mostrar", value: controls.show, options: SHOW_OPTIONS, availability: orgShowAvailability(controls), onChange: (v) => onControlsChange(normalizeOrgControls({ ...controls, show: v as OrgShow })) },
@@ -176,67 +254,32 @@ export function AdminOrganizationsView({ rows, pageStatus, onLoadMore, controls,
       ) : rows.length === 0 ? (
         <EmptyState icon={Building2} title="Nenhuma empresa encontrada" description={searching ? "Nenhuma empresa com esse nome. Tente outra palavra inteira, sem acento." : controls.show === "todos" ? "Quando alguém criar uma empresa, ela aparece aqui." : "Nenhuma empresa nesse recorte."} />
       ) : desktop ? (
-        <div className="overflow-x-auto rounded-card border border-border bg-surface-raised">
-          <table className="w-full text-left text-sm">
-            <caption className="sr-only">Empresas</caption>
-            <thead className="text-caption text-text-muted">
-              <tr>
-                {["Empresa", "Plano", "Status", "Ativada", "Fim do teste", "Membros", "Responsável", "Criada em", "Última atividade", ""].map((h, i) => (
-                  <th key={`${h}:${i}`} scope="col" className="px-3 py-2.5 font-medium">
-                    {h === "" ? <span className="sr-only">Ações</span> : h}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((r) => (
-                <tr key={r._id} className="border-t border-border-subtle align-top">
-                  <th scope="row" className="max-w-[16rem] px-3 py-2.5 text-left font-normal"><NameCell row={r} /></th>
-                  <td className="px-3 py-2.5 text-text-secondary">{adminPlanLabel(r.plan)}</td>
-                  <td className="px-3 py-2.5"><StatusBadges row={r} /></td>
-                  <td className="px-3 py-2.5"><ActivatedBadge activated={r.activatedAt !== null} /></td>
-                  <td className="px-3 py-2.5 tabular-nums text-text-secondary">
-                    {r.trialEndsAt ? <TrialDaysBadge trialEnd={r.trialEndsAt} everPaid={false} now={now} /> : EMPTY}
-                  </td>
-                  <td className="px-3 py-2.5 tabular-nums text-text-secondary">{members(r)}</td>
-                  <td className="max-w-[14rem] px-3 py-2.5 text-text-secondary">
-                    <span className="block truncate">{r.owner?.name ?? EMPTY}</span>
-                    {r.owner?.email && <span className="block truncate text-caption text-text-muted">{r.owner.email}</span>}
-                  </td>
-                  <td className="px-3 py-2.5 tabular-nums text-text-secondary">{formatDate(r.createdAt, tz)}</td>
-                  <td className="px-3 py-2.5 tabular-nums text-text-secondary">{r.lastActivityAt ? formatRelative(r.lastActivityAt, now, tz) : EMPTY}</td>
-                  <td className="px-3 py-2.5 text-right">{onVip && <VipButtons row={r} onVip={onVip} />}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <AdminTable caption="Empresas" columns={orgColumns(now, onVip)} rows={rows} rowKey={(r) => r._id} />
       ) : (
         <ul className="space-y-3">
           {rows.map((r) => (
             <li key={r._id}>
               <Card className="space-y-2 p-4 md:p-4">
                 <div className="flex items-start justify-between gap-2">
-                  <NameCell row={r} />
-                  <span className="flex shrink-0 flex-wrap justify-end gap-1.5">
-                    <StatusBadges row={r} />
-                    <ActivatedBadge activated={r.activatedAt !== null} />
+                  <span className="min-w-0">
+                    <Link to={`/admin/empresas/${r._id}`} className="block truncate font-medium text-text-primary hover:text-brand-500 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500">
+                      {r.name}
+                    </Link>
+                    {ownerLine(r.owner) && <span className="block break-words text-caption text-text-muted">{ownerLine(r.owner)}</span>}
                   </span>
+                  <StatusBadges row={r} />
                 </div>
-                <div className="flex flex-wrap items-start justify-between gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
                   <p className="text-sm text-text-secondary">{adminPlanLabel(r.plan)}</p>
-                  {r.trialEndsAt && (
-                    <span className="flex items-start gap-1 text-caption text-text-muted">
-                      teste até <TrialDaysBadge trialEnd={r.trialEndsAt} everPaid={false} now={now} />
-                    </span>
-                  )}
+                  <ActivationMark activated={r.activatedAt !== null} />
                 </div>
-                <p className="text-caption text-text-muted">
-                  {r.owner ? `${r.owner.name}${r.owner.email ? ` · ${r.owner.email}` : ""}` : "Sem responsável"}
-                </p>
+                {r.trialEndsAt !== null && <TrialSummaryLine trialEnd={r.trialEndsAt} now={now} />}
+                <span className="flex flex-wrap gap-1 empty:hidden">
+                  <OrgFlags row={r} />
+                </span>
                 <p className="text-caption text-text-muted tabular-nums">
-                  {members(r)} {r.memberCount === 1 && !r.memberCountCapped ? "membro" : "membros"} · criada em {formatDate(r.createdAt, tz)} ·{" "}
-                  {r.lastActivityAt ? `atividade ${formatRelative(r.lastActivityAt, now, tz)}` : "sem atividade"}
+                  {members(r)} {r.memberCount === 1 && !r.memberCountCapped ? "membro" : "membros"} · criada em {formatDate(r.createdAt, tz)} · atividade{" "}
+                  {r.lastActivityAt ? formatRelative(r.lastActivityAt, now, tz) : <EmptyValue sr="sem registro" />}
                 </p>
                 {onVip && <VipButtons row={r} onVip={onVip} block />}
               </Card>

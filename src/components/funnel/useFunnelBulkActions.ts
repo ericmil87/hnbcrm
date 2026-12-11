@@ -3,6 +3,9 @@ import { useMutation } from "convex/react";
 import { toast } from "sonner";
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
+import { track } from "@/lib/analytics";
+import { sizeBucket } from "@/lib/analytics/buckets";
+import type { BulkAction } from "@/lib/analytics/events";
 
 export interface PendingBulk {
   run: () => Promise<void>;
@@ -38,6 +41,7 @@ export function useFunnelBulkActions(organizationId: Id<"organizations">, showAr
   };
 
   const runBulk = async (
+    action: BulkAction,
     fn: (ids: Id<"leads">[]) => Promise<unknown>,
     successMsg: (n: number) => string
   ) => {
@@ -45,6 +49,8 @@ export function useFunnelBulkActions(organizationId: Id<"organizations">, showAr
     if (ids.length === 0) return;
     try {
       await fn(ids);
+      const size_bucket = sizeBucket(ids.length);
+      if (size_bucket) track("leads_bulk_action", { action, size_bucket });
       toast.success(successMsg(ids.length));
       clearSelection();
     } catch {
@@ -60,6 +66,7 @@ export function useFunnelBulkActions(organizationId: Id<"organizations">, showAr
     guardBulk(
       () =>
         runBulk(
+          "move",
           (ids) => bulkMoveLeads({ organizationId, leadIds: ids, stageId: stageId as Id<"stages"> }),
           (n) => `${n} lead${n === 1 ? "" : "s"} movido${n === 1 ? "" : "s"}`
         ),
@@ -70,6 +77,7 @@ export function useFunnelBulkActions(organizationId: Id<"organizations">, showAr
     guardBulk(
       () =>
         runBulk(
+          "assign",
           (ids) =>
             bulkAssignLeads({
               organizationId,
@@ -85,6 +93,7 @@ export function useFunnelBulkActions(organizationId: Id<"organizations">, showAr
     guardBulk(
       () =>
         runBulk(
+          "tag",
           (ids) => bulkAddTags({ organizationId, leadIds: ids, tags: [tag] }),
           (n) => `Etiqueta aplicada a ${n} lead${n === 1 ? "" : "s"}`
         ),
@@ -95,6 +104,7 @@ export function useFunnelBulkActions(organizationId: Id<"organizations">, showAr
     guardBulk(
       () =>
         runBulk(
+          showArchived ? "restore" : "archive",
           (ids) => bulkArchiveLeads({ organizationId, leadIds: ids, archived: !showArchived }),
           (n) =>
             `${n} lead${n === 1 ? "" : "s"} ${showArchived ? "restaurado" : "arquivado"}${n === 1 ? "" : "s"}`

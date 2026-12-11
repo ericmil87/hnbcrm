@@ -5,6 +5,7 @@ import { X } from "lucide-react";
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
 import { Button } from "@/components/ui/Button";
+import { trackAfter } from "@/lib/analytics/after";
 
 // Quick Add Form Component
 export function QuickAddLead({
@@ -27,22 +28,21 @@ export function QuickAddLead({
     if (!title.trim()) return;
 
     try {
-      await toast.promise(
-        createLead({
-          organizationId,
-          boardId,
-          stageId,
-          title: title.trim(),
-          value,
-          priority: "medium",
-          temperature: "cold",
-        }),
-        {
-          loading: "Criando lead…",
-          success: "Lead criado",
-          error: "Não foi possível criar o lead.",
-        }
-      );
+      const created = createLead({
+        organizationId,
+        boardId,
+        stageId,
+        title: title.trim(),
+        value,
+        priority: "medium",
+        temperature: "cold",
+      });
+      trackAfter(created, "lead_created", { source: "quick_add" });
+      await toast.promise(created, {
+        loading: "Criando lead…",
+        success: "Lead criado",
+        error: "Não foi possível criar o lead.",
+      }).unwrap();
       onClose();
     } catch (error) {
       console.error("Failed to create lead:", error);

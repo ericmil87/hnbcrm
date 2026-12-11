@@ -50,6 +50,7 @@ import { SocialIcons } from "@/components/SocialIcons";
 import { cn } from "@/lib/utils";
 import { SpotlightTooltip } from "@/components/onboarding/SpotlightTooltip";
 import { PhoneImportLink } from "./contacts/phoneImport/PhoneImportLink";
+import { useTrackSearchNoResults } from "@/lib/analytics/after";
 
 type ColumnKey = "contact" | "company" | "email" | "phone" | "tags" | "city" | "state" | "country" | "industry" | "social" | "companySize" | "acquisitionChannel" | string;
 
@@ -198,6 +199,7 @@ export function ContactsPage() {
       : allContacts;
 
   const totalContacts = contacts?.length ?? 0;
+  useTrackSearchNoResults("contacts", debouncedSearch, debouncedSearch.length >= 2 && contacts !== undefined && contacts.length === 0);
   // Página pedida além do fim (a lista encolheu): mostra a última.
   const contactPage = Math.min(requestedPage, Math.max(0, Math.ceil(totalContacts / CONTACTS_PAGE_SIZE) - 1));
   const paginatedContacts = contacts?.slice(

@@ -8,6 +8,7 @@ import { PWA_KILL_SWITCH } from "@/lib/pwa/appBuild";
 import { mutationErrorMessage } from "@/lib/errors";
 import { disablePush, enablePush, resyncPush, type PushBackend } from "@/lib/push/actions";
 import { effectiveVapidKey, getExistingSubscription, shouldToastEnableError, pushStatusOf, pushStatusWithServer, readPushSupport, type PushStatus } from "@/lib/push/subscription";
+import { track } from "@/lib/analytics";
 
 /** Avisa as outras instâncias do hook (cartão, convite, lista) que o estado do aparelho mudou. */
 export const PUSH_CHANGED_EVENT = "hnb:push-changed";
@@ -89,6 +90,7 @@ export function usePushSubscription(organizationId: Id<"organizations">): PushSu
       await refresh();
       if (result !== "enabled") return false;
       window.dispatchEvent(new Event(PUSH_CHANGED_EVENT));
+      track("push_enabled");
       toast.success("Avisos ligados neste aparelho");
       return true;
     } catch (e) {

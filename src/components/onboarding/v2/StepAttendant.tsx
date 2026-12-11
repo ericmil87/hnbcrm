@@ -40,6 +40,7 @@ import {
 } from "@/lib/onboardingWizard";
 import { VOCAB } from "@/lib/vocab";
 import { WizardNav } from "./OnboardingWizardV2View";
+import { track } from "@/lib/analytics";
 
 interface AttendantRow {
   _id: Id<"teamMembers">;
@@ -156,6 +157,7 @@ export function StepAttendant({
     setBusy("enable");
     try {
       await setAiEnabled({ organizationId, enabled: true, lgpdAck: true });
+      track("ai_enabled");
       toast.success("IA ligada");
     } catch (e) {
       toast.error(mutationErrorMessage(e, "Não foi possível ligar a IA."));

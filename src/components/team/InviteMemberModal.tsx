@@ -28,6 +28,7 @@ import {
   Key,
   Sparkles,
 } from "lucide-react";
+import { track } from "@/lib/analytics";
 
 interface InviteMemberModalProps {
   open: boolean;
@@ -130,6 +131,7 @@ export function InviteMemberModal({
         setTempPassword(result.tempPassword ?? null);
         setResultEmail(email.trim());
         setResultEmailSent(result.emailSent);
+        track("member_invited");
         const outcome = result.isNewUser ? "new" : result.reactivated ? "reactivated" : "existing";
         setResultOutcome(outcome);
         setResultPendingPassword(!result.isNewUser && result.pendingPasswordChange);
@@ -160,6 +162,7 @@ export function InviteMemberModal({
             name: keyName,
           });
           setResultApiKey(keyResult.apiKey);
+          track("api_key_created");
         }
 
         setResultMemberName(name.trim());

@@ -57,6 +57,8 @@ import { LeadDeepLinkResolver } from "./LeadDeepLinkResolver";
 import { FunnelToolbar } from "./FunnelToolbar";
 import { FunnelDialogs, type FunnelDialog, type PendingClose } from "./FunnelDialogs";
 import { useFunnelBulkActions } from "./useFunnelBulkActions";
+import { track } from "@/lib/analytics";
+import { useTrackSearchNoResults } from "@/lib/analytics/after";
 
 // Custom collision detection: prefer the column under the pointer, then any
 // column the dragged card overlaps, falling back to closest corners. This makes
@@ -238,6 +240,7 @@ export function FunnelPage() {
     () => filterLeads(leads, filters, orgModules.units),
     [leads, filters, orgModules.units]
   );
+  useTrackSearchNoResults("leads", filters.q, filters.q.length >= 2 && leads !== undefined && filteredLeads.length === 0);
   // Sort for the list view (Kanban keeps stage-grouped order)
   const sortedLeads = useMemo(
     () => sortLeads(filteredLeads, sortKey, sortOrder),
@@ -278,7 +281,7 @@ export function FunnelPage() {
   // motivo; as demais movem na hora (o optimistic update assenta o card) com
   // "Desfazer" quando a etapa de origem é aberta. `reveal` (setas e menu) rola
   // até o card e o destaca; no arrasto o usuário já está olhando para ele.
-  const requestMove = (leadId: Id<"leads">, stageId: Id<"stages">, opts?: { reveal?: boolean }) => {
+  const requestMove = (leadId: Id<"leads">, stageId: Id<"stages">, opts?: { reveal?: boolean; via?: "drag" | "button" }) => {
     const lead = leads?.find((l) => l._id === leadId);
     const plan = planMove(lead, stages, stageId);
     const targetStage = stages?.find((s) => s._id === stageId);
@@ -299,6 +302,7 @@ export function FunnelPage() {
     if (opts?.reveal) revealLead(leadId);
     promise
       .then(() => {
+        track("lead_stage_moved", { via: opts?.via ?? "drag" });
         toast.success(`Movido para ${targetStage.name}`, {
           action: plan.undo
             ? {
@@ -441,7 +445,7 @@ export function FunnelPage() {
                       justDraggedRef={justDraggedRef}
                       cardPrefs={cardPrefs}
                       stages={stages}
-                      onMoveLead={(leadId, stageId) => requestMove(leadId, stageId, { reveal: true })}
+                      onMoveLead={(leadId, stageId) => requestMove(leadId, stageId, { reveal: true, via: "button" })}
                       highlightedLeadId={highlightedLeadId}
                       onLeadClick={(leadId) => openLeadPanel(leadId)}
                       onQuickAdd={() => setQuickAddStageId(stage._id)}

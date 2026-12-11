@@ -4,6 +4,18 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 
 ## [Unreleased]
 
+### Administração: listas mais fáceis de ler e uso por funcionalidade
+
+- **Tabelas redesenhadas** em Empresas, Testes e renovações, Usuários e Pagamentos: a página usa a largura da tela, não há mais rolagem lateral, cada linha tem a mesma altura e os selos ficam em uma linha só. O responsável aparece junto do nome da empresa, sem repetir o e-mail; campos vazios viram um traço em vez de "Sem registro" ou "Nenhuma".
+- **Situação em um lugar só:** o selo da conta, o fim do teste ("até 10/01 · 30 dias") e os avisos "Cobrança ativa" e "Falta cancelar no Asaas" ficam juntos. A ativação virou ícone com texto, mais discreta.
+- **Ações compactas:** as ações de VIP ficam no menu "⋯" da linha e "Estender" virou um botão pequeno.
+- **Busca, filtros e ordem na mesma linha**, com a contagem do que está na tela.
+- **Nova seção "Uso":** mostra quantas empresas usam cada recurso (canais, IA, campanhas, agenda, tarefas, integrações), com as mais e as menos usadas no topo. A medição roda uma vez por dia e a página avisa quando está desatualizada. O detalhe de cada empresa ganhou o cartão "Uso por funcionalidade".
+
+### Medição de uso do produto
+
+- **Eventos de uso no app** (para quem aceitou a medição): ações como conectar canal, ligar a IA, criar lead, lançar campanha e marcar horário passam a ser contadas, sempre só com códigos, nunca com nomes, telefones, mensagens ou o que foi digitado. Também são contados os sinais de interesse: limite do plano atingido e busca sem resultado (sem o termo buscado).
+
 ## [0.89.0] - 2026-12-11
 
 ### Agenda: ajustes do teste de ponta a ponta

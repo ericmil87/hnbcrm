@@ -5,6 +5,7 @@ import { useMutation } from "convex/react";
 import { api } from "../../convex/_generated/api";
 import { Id } from "../../convex/_generated/dataModel";
 import { toast } from "sonner";
+import { trackAfter } from "@/lib/analytics/after";
 
 interface CloseReasonModalProps {
   open: boolean;
@@ -41,19 +42,18 @@ export function CloseReasonModal({
     setIsSubmitting(true);
 
     try {
-      await toast.promise(
-        moveLeadToStage({
-          leadId,
-          stageId,
-          closedReason: reason.trim() || undefined,
-          finalValue,
-        }),
-        {
-          loading: isWon ? "Fechando como ganho…" : "Fechando como perdido…",
-          success: isWon ? "Lead fechado como ganho" : "Lead fechado como perdido",
-          error: "Não foi possível fechar o lead.",
-        }
-      );
+      const moved = moveLeadToStage({
+        leadId,
+        stageId,
+        closedReason: reason.trim() || undefined,
+        finalValue,
+      });
+      trackAfter(moved, "lead_stage_moved", { via: "close_dialog" });
+      await toast.promise(moved, {
+        loading: isWon ? "Fechando como ganho…" : "Fechando como perdido…",
+        success: isWon ? "Lead fechado como ganho" : "Lead fechado como perdido",
+        error: "Não foi possível fechar o lead.",
+      }).unwrap();
 
       onClose();
     } catch (error) {

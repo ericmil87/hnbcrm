@@ -6,6 +6,7 @@ import { Id } from "../../../convex/_generated/dataModel";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { mutationErrorMessage } from "@/lib/errors";
 import { VOCAB } from "@/lib/vocab";
+import { track } from "@/lib/analytics";
 
 export interface GroupMenuActions {
   /** Mexer na sala (acompanhar, entrar, sair) é `settings:manage` (D11). */
@@ -47,6 +48,7 @@ export function GroupMenuItems({
   const handleReturnGroupToAi = async () => {
     try {
       await returnToAi({ conversationId });
+      track("conversation_returned_to_ai", { with_instruction: false });
       toast.success("A IA volta a responder quando for mencionada na sala");
     } catch (error) {
       toast.error(mutationErrorMessage(error, "Não foi possível devolver à IA. Tente de novo."));

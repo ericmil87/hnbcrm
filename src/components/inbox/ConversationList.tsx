@@ -48,6 +48,7 @@ import type { RelationFilter } from "@/lib/contactRelationList";
 import type { ListPreview } from "@/lib/listPreview";
 import { VOCAB } from "@/lib/vocab";
 import { cn } from "@/lib/utils";
+import { useTrackSearchNoResults } from "@/lib/analytics/after";
 
 export interface InboxSearchResult {
   _id: string;
@@ -204,6 +205,7 @@ export interface ConversationListQuick {
 function SearchResults({ search, now }: { search: ConversationListSearch; now: number }) {
   const { results, term, month, onOpenResult, contactResults, onOpenContactResult } = search;
   const { status } = inboxSearchState({ contacts: contactResults, messages: results });
+  useTrackSearchNoResults("conversations", term, status === "empty");
   if (status === "loading") {
     return (
       <div className="p-6 flex justify-center">

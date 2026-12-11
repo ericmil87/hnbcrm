@@ -15,6 +15,7 @@ import { QrCodeConnectForm, type QrConnectDefaults } from "./QrCodeConnectForm";
 import type { ChannelConnectActions } from "./types";
 import { useChannelConnectActions, useQrConnectDefaults } from "./useConnectActions";
 import { useOrgDefaultCountry } from "./useOrgDefaultCountry";
+import { track } from "@/lib/analytics";
 
 export interface ChannelConnectCardProps {
   organizationId: Id<"organizations">;
@@ -72,6 +73,7 @@ export function ChannelConnectCardView({
           startPairing={actions.startPairing}
           pollPairing={actions.pollPairing}
           onConnected={(info: ConnectedInfo) => {
+            if (info.fresh) track("channel_connected", { channel: "whatsapp" });
             actions.markConnected?.(pairId);
             const phone = info.displayPhoneNumber ? ` (${info.displayPhoneNumber})` : "";
             toast.success(info.fresh ? `Número conectado${phone}` : `Número já conectado${phone}`);
@@ -94,7 +96,10 @@ export function ChannelConnectCardView({
           createChannelConfig={actions.createChannelConfig}
           updateChannelConfig={actions.updateChannelConfig}
           onBack={() => setStep("choose")}
-          onCreated={(id) => onConnected(id)}
+          onCreated={(id) => {
+            track("channel_connected", { channel: "whatsapp" });
+            onConnected(id);
+          }}
         />
       );
     }
@@ -117,7 +122,16 @@ export function ChannelConnectCardView({
         />
       );
     }
-    return <ProviderChooser onPickOfficial={() => setStep("meta")} onPickQr={() => setStep("qr-setup")} />;
+    return <ProviderChooser
+        onPickOfficial={() => {
+          track("channel_connect_started", { channel: "whatsapp" });
+          setStep("meta");
+        }}
+        onPickQr={() => {
+          track("channel_connect_started", { channel: "whatsapp" });
+          setStep("qr-setup");
+        }}
+      />;
   })();
 
   if (variant === "wizard") {

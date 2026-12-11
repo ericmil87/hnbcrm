@@ -36,6 +36,7 @@ import { VOCAB } from "@/lib/vocab";
 import { FunnelCardPicker, FunnelCardPrefsFields } from "./FunnelCardPicker";
 import { FunnelFiltersSheet } from "./FunnelFiltersSheet";
 import type { FunnelCardPrefs } from "@/lib/funnelCardPrefs";
+import { track } from "@/lib/analytics";
 import { FunnelSelector, useFunnelBoardMenus, type FunnelSelectorProps } from "./FunnelSelector";
 
 interface FunnelToolbarProps {
@@ -214,7 +215,10 @@ export function FunnelToolbar({
             iconOnly
             ariaLabel="Modo de exibição"
             value={filters.view}
-            onValueChange={(view) => onFiltersChange({ view: view as FunnelView })}
+            onValueChange={(view) => {
+              onFiltersChange({ view: view as FunnelView });
+              if (view !== filters.view) track("leads_view_changed", { view: view === "list" ? "list" : "kanban" });
+            }}
             options={VIEW_OPTIONS}
             className="shrink-0 rounded-full [&>button]:rounded-full"
           />
@@ -351,7 +355,10 @@ export function FunnelToolbar({
           <SegmentedControl
             ariaLabel="Modo de exibição"
             value={filters.view}
-            onValueChange={(view) => onFiltersChange({ view: view as FunnelView })}
+            onValueChange={(view) => {
+              onFiltersChange({ view: view as FunnelView });
+              if (view !== filters.view) track("leads_view_changed", { view: view === "list" ? "list" : "kanban" });
+            }}
             options={VIEW_OPTIONS}
           />
           {filters.view === "board" && <FunnelCardPicker prefs={cardPrefs} onChange={onCardPrefsChange} />}

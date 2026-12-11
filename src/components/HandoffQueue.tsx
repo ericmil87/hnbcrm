@@ -33,6 +33,7 @@ import {
 } from "@/lib/attentionPrefs";
 import { AiInstructionPopover } from "@/components/inbox/AiDraftCard";
 import { useNeedsRelationGuard } from "@/components/contacts/useNeedsRelationGuard";
+import { track } from "@/lib/analytics";
 
 export function HandoffQueue() {
   usePageTitle(VOCAB.attention.title);
@@ -109,6 +110,7 @@ export function HandoffQueue() {
       const result = (await acceptHandoff({
         handoffId: handoffId as Id<"handoffs">,
       })) as { conversationId?: string | null } | null;
+      track("handoff_accepted", { from: "queue" });
 
       if (result?.conversationId) {
         toast.success("Conversa assumida — abrindo");
@@ -140,6 +142,7 @@ export function HandoffQueue() {
         ...(instruction ? { instruction } : {}),
       });
       if (guardContext && relationGuard.intercept(result, guardContext, retry)) return false;
+      track("handoff_rejected", { from: "queue", with_instruction: !!instruction });
       // Num GRUPO a IA não responde na hora: o gatilho dela é a menção. A
       // instrução vira nota da equipe e entra no próximo turno da sala. Dizer
       // "ela vai responder o cliente" ali seria mentira (review de correção

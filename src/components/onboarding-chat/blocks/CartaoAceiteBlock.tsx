@@ -10,6 +10,7 @@ import { AI_LGPD_ACK_LABEL } from "@/lib/aiLgpdText";
 import { AiLgpdParagraphs } from "@/components/settings/ai/AiLgpdParagraphs";
 import { BlockCard } from "./BlockCard";
 import type { BlockProps } from "./types";
+import { track } from "@/lib/analytics";
 
 export interface CartaoAceiteViewProps {
   /** IA já ativa (bloco do servidor ou status ao vivo). */
@@ -91,6 +92,7 @@ export function CartaoAceiteBlock({ block, ctx }: BlockProps<"cartaoAceite">) {
       onAccept={async () => {
         if (!organizationId) return;
         await setAiEnabled({ organizationId, enabled: true, lgpdAck: true });
+        track("ai_enabled");
       }}
     />
   );

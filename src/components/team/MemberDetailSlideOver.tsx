@@ -28,6 +28,7 @@ import {
   Key, Plus, Copy, Check, Eye, EyeOff, ShieldAlert, Ban, RefreshCw,
   Send,
 } from "lucide-react";
+import { track } from "@/lib/analytics";
 
 interface TeamMember {
   _id: Id<"teamMembers">;
@@ -238,6 +239,7 @@ export function MemberDetailSlideOver({
         name: newKeyName.trim(),
       });
       setNewKeyValue(result.apiKey);
+      track("api_key_created");
       setNewKeyName("");
       toast.success("Chave API criada!");
     } catch (error) {

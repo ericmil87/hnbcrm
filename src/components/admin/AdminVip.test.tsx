@@ -220,6 +220,30 @@ describe("Empresas: VIP row action and badges", () => {
     expect(onVip).toHaveBeenLastCalledWith(expect.objectContaining({ organizationId: "o3", action: "unset", vip: false }));
   });
 
+  it("desktop: one kebab per row lists the allowed VIP actions; the chips of operational warnings stay visible", async () => {
+    const onVip = vi.fn();
+    inRouter(
+      <AdminOrganizationsView
+        {...orgBase}
+        desktop
+        onVip={onVip}
+        rows={[
+          orgRow({ liveSubscription: true }),
+          orgRow({ _id: "o3" as AdminOrgRow["_id"], name: "Velha SA", status: "legacy", plan: null, legacyPlain: true, canSetVip: true, canUnsetVip: true, pendingProviderCancel: true }),
+          orgRow({ _id: "o4" as AdminOrgRow["_id"], name: "Sem acao", canSetVip: false, canUnsetVip: false }),
+        ]}
+      />,
+    );
+    expect(screen.getByText("Cobrança ativa")).toBeInTheDocument();
+    expect(screen.getByText("Falta cancelar no Asaas")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Mais ações: Sem acao" })).not.toBeInTheDocument();
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Mais ações: Velha SA" }));
+    expect(screen.getAllByRole("menuitem").map((i) => i.textContent)).toEqual(["Tornar VIP", "Iniciar teste (sair do legado)"]);
+    await user.click(screen.getByRole("menuitem", { name: "Tornar VIP" }));
+    expect(onVip).toHaveBeenCalledWith(expect.objectContaining({ organizationId: "o3", action: "set" }));
+  });
+
   it("flags rows with a manual Asaas cancel still pending", () => {
     inRouter(<AdminOrganizationsView {...orgBase} desktop={false} rows={[orgRow({ status: "legacy", vip: true, quiet: true, canSetVip: false, canUnsetVip: true, pendingProviderCancel: true })]} />);
     expect(screen.getByText("Falta cancelar no Asaas")).toBeInTheDocument();
