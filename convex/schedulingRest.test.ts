@@ -314,7 +314,8 @@ describe("leituras", () => {
     const rl = await t.query(internal.schedulingRest.internalListAppointments, { ...keyArgs, fromLocalDate: MON, toLocalDate: MON });
     expect(Object.keys(rl).sort()).toEqual(["appointments", "hasMore", "nextCursor", "timezone"]);
     const rg = await t.query(internal.schedulingRest.internalGetAppointment, { ...keyArgs, appointmentId: b.json.appointmentId });
-    expect(Object.keys(rg?.detail ?? {}).sort()).toEqual(["appointment", "canEdit", "createdByName", "openConflicts", "statusActors"]);
+    expect(Object.keys(rg?.detail ?? {}).sort()).toEqual(["appointment", "canEdit", "createdByName", "customerNotices", "openConflicts", "reminders", "statusActors"]);
+    expect(JSON.stringify(d.json)).not.toMatch(/contactPhone/);
     assertMatchesReturns(await t.query(internal.schedulingRest.internalListPending, { ...keyArgs, now: NOW }), R.internalListPending);
   });
 
@@ -932,5 +933,205 @@ describe("redação do catálogo por nível", () => {
     const own = await t.query(internal.schedulingRest.internalCatalog, base);
     expect("priceCents" in own.services[0]).toBe(false);
     assertMatchesReturns(own, R.internalCatalog);
+  });
+});
+
+describe("rodada do MCP: entrega do aviso, grupo, pedido vencido e marcar de novo", () => {
+  /** Pedido sem lugar (passa nos invariantes sem alocação), com recurso e grupo opcionais. */
+  const pending = (extra: Record<string, unknown> = {}) =>
+    t.run((ctx) =>
+      ctx.db.insert("schedAppointments", {
+        organizationId: s.orgId, serviceId: svc, serviceName: "Consulta", kind: "normal",
+        startTime: Date.UTC(2026, 5, 15, 13), endTime: Date.UTC(2026, 5, 15, 14), blockStart: Date.UTC(2026, 5, 15, 13), blockEnd: Date.UTC(2026, 5, 15, 14),
+        localDate: MON, status: "pending_approval", origin: "ai",
+        resources: [{ resourceId: res.p2, role: "Profissional", name: "Profissional Dois", allocated: false }],
+        needsAttention: { code: "no_resource", at: NOW }, statusChangedAt: NOW, createdAt: NOW, updatedAt: NOW,
+        ...extra,
+      } as never)
+    );
+
+  test("detalhe: avisos e lembretes com `delivery` real (sent | failed | pending), mesmo núcleo da tela", async () => {
+    const b = await book("manage", "dl-1", { contactId: s.contactId, conversationId: s.conversationId });
+    const id = b.json.appointmentId as Id<"schedAppointments">;
+    await t.run(async (ctx) => {
+      const msg = (deliveryStatus?: "delivered" | "failed") =>
+        ctx.db.insert("messages", {
+          organizationId: s.orgId, conversationId: s.conversationId, leadId: s.leadId, direction: "outbound", senderType: "human",
+          content: "aviso", contentType: "text", isInternal: false, createdAt: NOW, ...(deliveryStatus ? { deliveryStatus } : {}),
+        } as never);
+      const failed = await msg("failed");
+      const waiting = await msg();
+      const ok = await msg("delivered");
+      const base = { organizationId: s.orgId, appointmentId: id, startTime: Date.UTC(2026, 5, 15, 13), actorVia: "app", channel: "WhatsApp" };
+      await ctx.db.insert("schedCustomerNotices", { ...base, event: "approved", dedupeKey: "a", status: "sent", messageId: ok, createdAt: NOW - 3 });
+      await ctx.db.insert("schedCustomerNotices", { ...base, event: "rescheduled", dedupeKey: "b", status: "sent", messageId: failed, createdAt: NOW - 2 });
+      await ctx.db.insert("schedCustomerNotices", { ...base, event: "cancelled", dedupeKey: "c", status: "skipped", reason: "no_conversation", createdAt: NOW - 1 } as never);
+      await ctx.db.insert("schedReminders", { organizationId: s.orgId, appointmentId: id, kind: "day_before", dedupeKey: "r", startTime: Date.UTC(2026, 5, 15, 13), status: "sent", messageId: waiting, channel: "WhatsApp", createdAt: NOW });
+    });
+    const d = await get("manage", `/appointments/get?id=${id}`);
+    expect(d.status).toBe(200);
+    expect(d.json.customerNotices.map((n: Json) => [n.event, n.status, n.delivery])).toEqual([
+      ["cancelled", "skipped", undefined],
+      ["rescheduled", "sent", "failed"],
+      ["approved", "sent", "sent"],
+    ]);
+    expect(d.json.customerNotices[0].reasonLabel).toEqual(expect.any(String));
+    expect(d.json.reminders).toEqual([expect.objectContaining({ kind: "day_before", status: "sent", delivery: "pending" })]);
+    expect(d.json.party).toBeUndefined();
+    assertMatchesReturns(
+      await t.query(internal.schedulingRest.internalGetAppointment, { organizationId: s.orgId, teamMemberId: s.admin.memberId, appointmentId: id }),
+      R.internalGetAppointment
+    );
+  });
+
+  test("detalhe: grupo com `size` do servidor e irmãos SÓ os que a chave vê (com hora local)", async () => {
+    const partyKey = "party-mcp-1";
+    const mine = await pending({ partyKey, contactId: s.contactId, contactName: "Ana Souza" });
+    const other = await pending({ partyKey, guestName: "Acompanhante 1", resources: [{ resourceId: res.p1, role: "Profissional", name: "Profissional Um", allocated: false }] });
+    const all = await get("all", `/appointments/get?id=${mine}`);
+    expect(all.status).toBe(200);
+    expect(all.json.party.size).toBe(2);
+    expect(all.json.party.siblings).toEqual([
+      expect.objectContaining({ _id: other, shortName: "Acompanhante 1", isTitular: false, status: "pending_approval", startsAtLocal: `${MON}T10:00`, timezone: "America/Sao_Paulo" }),
+    ]);
+    expect(typeof all.json.partyNeedsResolve).toBe("boolean");
+    // view_own (profissional p2): vê o próprio, NÃO o irmão do p1; o tamanho continua contando os dois.
+    const own = await get("own", `/appointments/get?id=${mine}`);
+    expect(own.status).toBe(200);
+    expect(own.json.party).toEqual({ size: 2, siblings: [] });
+    expect(JSON.stringify(own.json)).not.toContain(other);
+    assertMatchesReturns(
+      await t.query(internal.schedulingRest.internalGetAppointment, { organizationId: s.orgId, teamMemberId: s.viewOwn.memberId, appointmentId: mine }),
+      R.internalGetAppointment
+    );
+  });
+
+  test("pedido vencido: `expired: true` na lista, no detalhe e nas pendências (no fim da fila); pedido vivo sem o campo", async () => {
+    const live = await pending();
+    const later = { startTime: Date.UTC(2026, 5, 15, 15), endTime: Date.UTC(2026, 5, 15, 16), blockStart: Date.UTC(2026, 5, 15, 15), blockEnd: Date.UTC(2026, 5, 15, 16) };
+    const dead = await pending({ ...later, needsAttention: { code: "proposal_expired", at: NOW } });
+    const list = (await get("manage", `/appointments?from=${MON}`)).json.appointments as Json[];
+    expect(list.find((a) => a._id === dead)).toMatchObject({ status: "pending_approval", expired: true, needsAttention: { code: "proposal_expired" } });
+    expect("expired" in list.find((a) => a._id === live)!).toBe(false);
+    expect((await get("manage", `/appointments/get?id=${dead}`)).json.appointment.expired).toBe(true);
+    const p = await get("manage", "/pending");
+    expect(p.json.approvals.map((a: Json) => [a._id, a.expired ?? false])).toEqual([[live, false], [dead, true]]);
+  });
+
+  test("pedido de início PASSADO ainda sem a marca do job: `expired: true` (regra do app), na lista, no detalhe e nas pendências", async () => {
+    const past = { startTime: Date.UTC(2026, 5, 12, 13), endTime: Date.UTC(2026, 5, 12, 14), blockStart: Date.UTC(2026, 5, 12, 13), blockEnd: Date.UTC(2026, 5, 12, 14), localDate: "2026-06-12" };
+    const stale = await pending(past);
+    const live = await pending();
+    expect((await t.run((ctx) => ctx.db.get(stale)))?.needsAttention?.code).toBe("no_resource");
+    const list = (await get("manage", "/appointments?from=2026-06-12")).json.appointments as Json[];
+    expect(list.find((a) => a._id === stale)?.expired).toBe(true);
+    expect((await get("manage", `/appointments/get?id=${stale}`)).json.appointment.expired).toBe(true);
+    expect((await get("manage", `/appointments/get?id=${live}`)).json.appointment.expired).toBeUndefined();
+    const p = await get("manage", "/pending");
+    expect(p.json.approvals.map((a: Json) => [a._id, a.expired ?? false])).toEqual([[live, false], [stale, true]]);
+  });
+
+  test("motivo do aviso/lembrete que expõe o contato: rótulo genérico para view_own, motivo cru para view_all", async () => {
+    const id = await pending();
+    await t.run(async (ctx) => {
+      await ctx.db.insert("schedCustomerNotices", { organizationId: s.orgId, appointmentId: id, event: "approved", dedupeKey: "o", startTime: Date.UTC(2026, 5, 15, 13), actorVia: "app", status: "skipped", reason: "opted_out", createdAt: NOW } as never);
+      await ctx.db.insert("schedReminders", { organizationId: s.orgId, appointmentId: id, kind: "day_before", dedupeKey: "o", startTime: Date.UTC(2026, 5, 15, 13), status: "skipped", reason: "opted_out", createdAt: NOW });
+    });
+    const own = (await get("own", `/appointments/get?id=${id}`)).json;
+    expect(own.customerNotices).toEqual([expect.objectContaining({ status: "skipped", reasonLabel: "não foi possível avisar o cliente" })]);
+    expect(own.customerNotices[0].reason).toBeUndefined();
+    expect(own.reminders[0].reason).toBeUndefined();
+    expect(own.reminders[0].reasonLabel).toBe("não foi possível lembrar o cliente");
+    expect(JSON.stringify(own)).not.toContain("opted_out");
+    const all = (await get("all", `/appointments/get?id=${id}`)).json;
+    expect(all.customerNotices[0].reason).toBe("opted_out");
+    expect(all.reminders[0].reason).toBe("opted_out");
+  });
+
+  test("lembrete do grupo (linha no titular, `groupKey`) aparece no detalhe REST do acompanhante", async () => {
+    const partyKey = "party-rem-1";
+    const titular = await pending({ partyKey, contactId: s.contactId, contactName: "Ana" });
+    const companion = await pending({ partyKey, guestName: "Acompanhante 1" });
+    await t.run(async (ctx) => {
+      const msg = await ctx.db.insert("messages", {
+        organizationId: s.orgId, conversationId: s.conversationId, leadId: s.leadId, direction: "outbound", senderType: "human",
+        content: "lembrete", contentType: "text", isInternal: false, createdAt: NOW, deliveryStatus: "failed",
+      } as never);
+      await ctx.db.insert("schedReminders", { organizationId: s.orgId, appointmentId: titular, kind: "day_before", dedupeKey: "g", groupKey: partyKey, startTime: Date.UTC(2026, 5, 15, 13), status: "sent", messageId: msg, channel: "WhatsApp", createdAt: NOW });
+    });
+    const d = await get("manage", `/appointments/get?id=${companion}`);
+    expect(d.status).toBe(200);
+    expect(d.json.reminders).toEqual([expect.objectContaining({ kind: "day_before", status: "sent", delivery: "failed" })]);
+  });
+
+  test("marcar de novo: `fromAppointmentId` é ignorado SEM conferir o id quando vem conversationId ou rescheduleAppointmentId", async () => {
+    const ghost = await ghostId();
+    const r = await book("edit", "prec-1", { contactId: s.contactId, conversationId: s.conversationId, fromAppointmentId: ghost, startsAtLocal: `${MON}T11:00` });
+    expect(r.status).toBe(201);
+    expect((await t.run((ctx) => ctx.db.get(r.json.appointmentId as Id<"schedAppointments">)))?.conversationId).toBe(s.conversationId);
+    const moved = await post("edit", "/appointments/preview", bookBody({ rescheduleAppointmentId: r.json.appointmentId, fromAppointmentId: ghost, startsAtLocal: `${MON}T15:00` }));
+    expect(moved.status).toBe(200);
+    // sem conversationId e sem remarcação, o mesmo id inexistente é 404
+    expect((await book("edit", "prec-2", { fromAppointmentId: ghost, startsAtLocal: `${MON}T16:00` })).status).toBe(404);
+  });
+
+  test("marcar de novo: `fromAppointmentId` herda a conversa da origem (book e preview); inválido = 400; inexistente/outra org = 404", async () => {
+    const first = await book("manage", "again-0", { contactId: s.contactId, conversationId: s.conversationId });
+    expect(first.status).toBe(201);
+    expect((await post("manage", "/appointments/cancel", { appointmentId: first.json.appointmentId })).status).toBe(200);
+    const from = first.json.appointmentId as string;
+    const preview = await post("edit", "/appointments/preview", bookBody({ contactId: s.contactId, fromAppointmentId: from, startsAtLocal: `${MON}T14:00` }));
+    expect(preview.status).toBe(200);
+    expect(preview.json.preview).toBe(true);
+    const again = await book("edit", "again-1", { contactId: s.contactId, fromAppointmentId: from, startsAtLocal: `${MON}T14:00` });
+    expect(again.status).toBe(201);
+    const row = await t.run((ctx) => ctx.db.get(again.json.appointmentId as Id<"schedAppointments">));
+    expect(row?.conversationId).toBe(s.conversationId);
+    expect(JSON.stringify(again.json)).not.toContain(s.conversationId);
+    // outro contato: não herda (mesma regra do app)
+    const otherContact = await t.run((ctx) => ctx.db.insert("contacts", { organizationId: s.orgId, firstName: "Outro", tags: [], createdAt: NOW, updatedAt: NOW }));
+    const noInherit = await book("edit", "again-2", { contactId: otherContact, fromAppointmentId: from, startsAtLocal: `${MON}T15:00` });
+    expect(noInherit.status).toBe(201);
+    expect((await t.run((ctx) => ctx.db.get(noInherit.json.appointmentId as Id<"schedAppointments">)))?.conversationId).toBeUndefined();
+    // id malformado = 400; inexistente = 404 (nada gravado)
+    expect((await book("edit", "again-3", { fromAppointmentId: "no no" })).status).toBe(400);
+    const before = (await appts()).length;
+    const ghost = await book("edit", "again-4", { fromAppointmentId: await ghostId(), startsAtLocal: `${MON}T16:00` });
+    expect(ghost.status).toBe(404);
+    expect(ghost.json.error).toBe("Agendamento não encontrado");
+    // agendamento da org A pela chave da org B (módulo ligado, serviço da B): 404 igual ao inexistente, nada gravado
+    const otherSvc = await t.run(async (ctx) => {
+      const org = await ctx.db.get(s.otherOrgId);
+      await ctx.db.patch(s.otherOrgId, { settings: { ...org!.settings, modules: { scheduling: true } } as never });
+      return await ctx.db.insert("schedServices", {
+        organizationId: s.otherOrgId, name: "Fora", durationMin: 60, bufferBeforeMin: 0, bufferAfterMin: 0,
+        requirements: [{ role: "Sala", kind: "room" }], sortOrder: 0, active: true, createdAt: 1, updatedAt: 1,
+      });
+    });
+    const foreign = await post("outsider", "/appointments/book", { serviceId: otherSvc, startsAtLocal: `${MON}T10:00`, fromAppointmentId: from, requestId: "again-5" });
+    expect(foreign.status).toBe(404);
+    expect(foreign.json.error).toBe("Agendamento não encontrado");
+    expect((await appts()).length).toBe(before);
+  });
+
+  test("grupo pela REST também aceita `fromAppointmentId`; ator não humano é recusado na internal", async () => {
+    const first = await book("manage", "pg-0", { contactId: s.contactId, conversationId: s.conversationId });
+    const dupla = await t.run((ctx) => ctx.db.insert("schedResources", { organizationId: s.orgId, kind: "room", name: "Sala Dupla", capacity: 2, weekly, tags: [], sortOrder: 7, active: true, createdAt: 1, updatedAt: 1 }));
+    const casal = await t.run((ctx) => ctx.db.insert("schedServices", {
+      organizationId: s.orgId, name: "Casal", durationMin: 60, bufferBeforeMin: 0, bufferAfterMin: 0,
+      requirements: [{ role: "Sala", kind: "room", resourceIds: [dupla] }], sortOrder: 8, active: true, createdAt: 1, updatedAt: 1,
+    }));
+    const r = await post("edit", "/appointments/book", { serviceId: casal, startsAtLocal: `${MON}T14:00`, contactId: s.contactId, companions: [{ guestName: "Par" }], fromAppointmentId: first.json.appointmentId, requestId: "pg-1" });
+    expect(r.status).toBe(201);
+    const rows = await t.run(async (ctx) => Promise.all((r.json.appointmentIds as Id<"schedAppointments">[]).map((id) => ctx.db.get(id))));
+    // a titular herda a conversa; acompanhante nunca tem conversa (regra da porta de grupo)
+    expect(rows.find((x) => x?.contactId !== undefined)?.conversationId).toBe(s.conversationId);
+    expect(rows.find((x) => x?.contactId === undefined)?.conversationId).toBeUndefined();
+    await expect(
+      t.mutation(internal.schedulingMutations.internalBookAppointment, {
+        organizationId: s.orgId, serviceId: svc, startTime: Date.UTC(2026, 5, 15, 19), actor: { type: "system", via: "job" }, origin: "api", mode: "preview",
+        fromAppointmentId: first.json.appointmentId,
+      })
+    ).rejects.toThrow(/ator humano/);
   });
 });

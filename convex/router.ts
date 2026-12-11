@@ -44,7 +44,7 @@ import { clientIpKey } from "./lib/onboardingBudget";
 import { LANGUAGE_CODES, normalizeLanguageCode } from "./lib/languages";
 import { IDEMPOTENCY_REUSED_MESSAGE } from "./lib/schedBookingOps";
 import { isoWithOffset } from "./lib/schedBookingEffects";
-import { apiAppointment, apiConfigDoc, apiConflict, cleanBodyText, isReadLimitError, parseWhen, restIdempotencyKey, type SchedAppointmentId, withTimes } from "./lib/schedRestView";
+import { apiAppointment, apiConfigDoc, apiConflict, apiParty, cleanBodyText, isReadLimitError, parseWhen, restIdempotencyKey, type SchedAppointmentId, withTimes } from "./lib/schedRestView";
 
 /** Valores aceitos em `GET /api/v1/contacts?relation=`. */
 const CONTACT_RELATION_FILTERS: readonly string[] = [...CONTACT_RELATIONS, "none", "non_customer"];
@@ -90,9 +90,11 @@ function errorResponse(message: string, status: number = 500) {
   // Rate-limit failures bubble up as thrown errors from authenticateApiKey —
   // map them to 429 here so every /api/v1 route answers correctly
   const finalStatus = message.includes("Rate limit exceeded") ? 429 : status;
+  // The per-key window is a fixed minute (apiKeys.updateLastUsed): 60 s is the safe upper bound to wait.
+  const retryAfter: Record<string, string> = finalStatus === 429 ? { "Retry-After": "60" } : {};
   return new Response(JSON.stringify({ error: message, code: finalStatus }), {
     status: finalStatus,
-    headers: { "Content-Type": "application/json", ...corsHeaders },
+    headers: { "Content-Type": "application/json", ...corsHeaders, ...retryAfter },
   });
 }
 
@@ -3807,9 +3809,11 @@ async function schedBookParts(ctx: any, organizationId: Id<"organizations">, bod
   const contactId = optional("contactId");
   const leadId = optional("leadId");
   const conversationId = optional("conversationId");
+  const fromAppointmentId = optional("fromAppointmentId");
   if (contactId === null) return errorResponse("contactId inválido", 400);
   if (leadId === null) return errorResponse("leadId inválido", 400);
   if (conversationId === null) return errorResponse("conversationId inválido", 400);
+  if (fromAppointmentId === null) return errorResponse("fromAppointmentId inválido", 400);
   const resourceIds = schedIdList<Id<"schedResources">>(body.resourceIds);
   if (resourceIds === null) return errorResponse("resourceIds inválido (lista de até 10 ids)", 400);
   const force = schedStringList(body.force);
@@ -3826,6 +3830,8 @@ async function schedBookParts(ctx: any, organizationId: Id<"organizations">, bod
     ...(contactId ? { contactId: contactId as Id<"contacts"> } : {}),
     ...(leadId ? { leadId: leadId as Id<"leads"> } : {}),
     ...(conversationId ? { conversationId: conversationId as Id<"conversations"> } : {}),
+    // "Marcar de novo": sem `conversationId`, herda a conversa do agendamento de origem (mesma regra do app).
+    ...(fromAppointmentId ? { fromAppointmentId: fromAppointmentId as SchedAppointmentId } : {}),
     ...(resourceIds ? { resourceIds } : {}),
     ...(force ? { force } : {}),
     ...(notes ? { notes } : {}),
@@ -3982,9 +3988,10 @@ http.route({
         ...(limit !== undefined ? { limit } : {}),
         ...(url.searchParams.get("cursor") ? { cursor: url.searchParams.get("cursor") as string } : {}),
       });
+      const now = Date.now();
       return jsonResponse({
         timezone: page.timezone,
-        appointments: page.appointments.map((a: any) => apiAppointment(a, page.timezone)),
+        appointments: page.appointments.map((a: any) => apiAppointment(a, page.timezone, now)),
         hasMore: page.hasMore,
         nextCursor: page.nextCursor,
       });
@@ -4011,11 +4018,17 @@ http.route({
       if (!found) return errorResponse("Agendamento não encontrado", 404);
       const { detail, timezone } = found;
       return jsonResponse({
-        appointment: apiAppointment(detail.appointment as any, timezone),
+        appointment: apiAppointment(detail.appointment as any, timezone, Date.now()),
         openConflicts: detail.openConflicts,
         canEdit: detail.canEdit,
         createdByName: detail.createdByName,
         statusActors: detail.statusActors,
+        // Grupo (mesmo núcleo do app): `size` conta todos os ativos; `siblings` só os que a chave vê.
+        ...(detail.party ? { party: apiParty(detail.party, timezone) } : {}),
+        ...(detail.partyNeedsResolve !== undefined ? { partyNeedsResolve: detail.partyNeedsResolve } : {}),
+        // Avisos e lembretes ao cliente com o estado REAL de entrega (`delivery`: sent | failed | pending).
+        customerNotices: detail.customerNotices,
+        reminders: detail.reminders,
       });
     } catch (error) {
       return await schedError(ctx, orgId, error);
@@ -4036,16 +4049,18 @@ http.route({
       if (denied) return denied;
       const limit = numParam(new URL(request.url).searchParams.get("limit"));
       if (Number.isNaN(limit)) return errorResponse("limit must be a number", 400);
+      // Mesmo `now` (arredondado à hora) da fila: `expired` e a ordem "vencidos no fim" concordam.
+      const now = Math.floor(Date.now() / 3_600_000) * 3_600_000;
       const { pending, timezone } = await ctx.runQuery(internal.schedulingRest.internalListPending, {
         ...schedKey(auth),
         ...(limit !== undefined ? { limit } : {}),
-        now: Math.floor(Date.now() / 3_600_000) * 3_600_000,
+        now,
       });
-      const rows = (list: any[]) => list.map((a) => apiAppointment(a, timezone));
+      const rows = (list: any[]) => list.map((a) => apiAppointment(a, timezone, now));
       return jsonResponse({
         timezone,
         approvals: rows(pending.approvals),
-        conflicts: pending.conflicts.map((c: any) => apiConflict(c, timezone)),
+        conflicts: pending.conflicts.map((c: any) => apiConflict(c, timezone, now)),
         noOutcome: rows(pending.noOutcome),
         suggestions: pending.suggestions,
         capped: pending.capped,

@@ -62,6 +62,10 @@ export function schedulingError(error: unknown) {
   return errorResult(error);
 }
 
+/** Shared wording: an appointment marked `expired` (proposal that ran out of time). */
+const EXPIRED_HELP =
+  "`expired: true` on a row = a proposal (status pending_approval) that ran out of time with no decision (its start already passed or its answer deadline ran out): its slot was released and it is not an active booking; the team should reject it or book again (crm_book_appointment with fromAppointmentId), never approve it as if the time were still held.";
+
 function compact(values: Record<string, unknown>): Record<string, unknown> {
   return Object.fromEntries(Object.entries(values).filter(([, v]) => v !== undefined && v !== ""));
 }
@@ -135,7 +139,9 @@ export function registerSchedulingTools(server: McpServer, client: HnbCrmClient)
 
   server.tool(
     "crm_list_agenda",
-    "List appointments of a day or a date range, in chronological order, with a stable cursor. A key with agenda: view_own only sees the appointments where its member is the professional or the creator.",
+    "List appointments of a day or a date range, in chronological order, with a stable cursor. A key with agenda: view_own only sees the appointments where its member is the professional or the creator. " +
+      EXPIRED_HELP +
+      " Rows that share a `partyKey` are one group (e.g. a couple); each member is its own appointment. Rows do NOT carry the customer-notice delivery state: call crm_get_appointment for `customerNotices`/`reminders`.",
     {
       from: day("First day"),
       to: day("Last day (defaults to `from`)").optional(),
@@ -163,7 +169,10 @@ export function registerSchedulingTools(server: McpServer, client: HnbCrmClient)
 
   server.tool(
     "crm_get_appointment",
-    "Get one appointment with its open conflicts, who booked it and its status history. 404 means it does not exist or the key cannot see it.",
+    "Get one appointment with its open conflicts, who booked it and its status history. 404 means it does not exist or the key cannot see it. " +
+      "`customerNotices` (change notices) and `reminders` (up to 5 each, newest first) carry `delivery`: sent = the channel accepted the message; failed = the channel REFUSED it, the customer did NOT get it; pending = no confirmation from the channel yet. A row with status skipped was never sent (`reasonLabel` says why). Only say the customer was notified when delivery is sent; with failed or pending (or skipped) do not claim it: tell the user and suggest contacting the customer in the conversation. " +
+      "`party` (only for groups): `size` = active members of the group (including ones this key cannot see), `siblings` = the OTHER members this key can see (first name or companion name, time, status, isTitular). Rescheduling or cancelling one member changes ONLY that appointment: the siblings keep their time and status, so say so and act on each one the user asked about. `partyNeedsResolve: true` = approving this pending group is refused until a sibling without room/professional is resolved. " +
+      EXPIRED_HELP,
     { appointmentId: z.string().describe("Appointment ID") },
     { readOnlyHint: true, destructiveHint: false },
     async (args) => {
@@ -177,7 +186,8 @@ export function registerSchedulingTools(server: McpServer, client: HnbCrmClient)
 
   server.tool(
     "crm_list_scheduling_pending",
-    "List what needs a human decision: proposals waiting for approval, open conflicts (e.g. after closing a resource), appointments without an outcome and one-tap suggestions. Up to 50 each; `capped` says there are more.",
+    "List what needs a human decision: proposals waiting for approval, open conflicts (e.g. after closing a resource), appointments without an outcome and one-tap suggestions. Up to 50 each; `capped` says there are more. `approvals` come by start time with the most urgent first; expired proposals (`expired: true`) come last. " +
+      EXPIRED_HELP,
     {},
     { readOnlyHint: true, destructiveHint: false },
     async () => {
@@ -195,6 +205,12 @@ export function registerSchedulingTools(server: McpServer, client: HnbCrmClient)
     contactId: z.string().optional().describe("Customer contact ID"),
     leadId: z.string().optional().describe("Customer lead ID (adds the booking to the lead timeline)"),
     conversationId: z.string().optional().describe("Conversation the booking came from"),
+    fromAppointmentId: z
+      .string()
+      .optional()
+      .describe(
+        "Book AGAIN from an existing appointment of the same customer (after a cancellation, a no-show, an expired proposal or a completed visit): the new booking is linked to that appointment's conversation, so notices go to the right chat. Without contactId it inherits the conversation and that conversation's customer; with a contactId different from the original's it does NOT inherit. Ignored (the id is not even checked) when conversationId is sent or with rescheduleAppointmentId. It is NOT a reschedule (use crm_reschedule_appointment to move an active appointment). An appointment that does not exist or the key cannot see is a 404."
+      ),
     resourceIds: resourceIds.optional(),
     allowResourceFallback: allowResourceFallback.optional(),
     variantKey: z.string().optional().describe("Service variant key"),
@@ -204,7 +220,7 @@ export function registerSchedulingTools(server: McpServer, client: HnbCrmClient)
 
   server.tool(
     "crm_preview_appointment",
-    "Dry run of a booking: returns the resource plan and warnings WITHOUT writing anything. ALWAYS call this before crm_book_appointment, and again after any change of time or resources. A 409 here carries `violations` and up to 3 `alternatives` (Slot format): offer one of them. With rescheduleAppointmentId it simulates moving that appointment.",
+    "Dry run of a booking: returns the resource plan and warnings WITHOUT writing anything. ALWAYS call this before crm_book_appointment, and again after any change of time or resources. A 409 here carries `violations` and up to 3 `alternatives` (Slot format): offer one of them. With rescheduleAppointmentId it simulates moving that appointment (fromAppointmentId is then ignored). Use fromAppointmentId to preview a booking again from an old appointment.",
     { ...bookFields, rescheduleAppointmentId: z.string().optional().describe("Simulate rescheduling this appointment instead of a new booking") },
     { readOnlyHint: true, destructiveHint: false },
     async (args) => {
@@ -218,7 +234,7 @@ export function registerSchedulingTools(server: McpServer, client: HnbCrmClient)
 
   server.tool(
     "crm_book_appointment",
-    "Book an appointment (same rules as the app). Only after crm_preview_appointment succeeded and the customer agreed to that exact time. `idempotencyKey` is REQUIRED: generate a unique key per booking intent and reuse the SAME key only when retrying the identical request (the same key + same data returns the same appointment; the key also covers variantKey and, when sent, the resourceIds set; for a group (companions) the result lists every appointmentId; the same key with other data is a 409 idempotency_key_reused). Caveat: with allowResourceFallback: true the first call may land on an alternative plan; retrying with the same key and the SAME resourceIds then returns 409 idempotency_key_reused, so retry without resourceIds (or read the appointment first). On a 409 sched_rules the result has `violations` and `alternatives`: offer one of them, never retry the same time and never force a block code.",
+    "Book an appointment (same rules as the app). Only after crm_preview_appointment succeeded and the customer agreed to that exact time. `idempotencyKey` is REQUIRED: generate a unique key per booking intent and reuse the SAME key only when retrying the identical request (the same key + same data returns the same appointment; the key also covers variantKey and, when sent, the resourceIds set; for a group (companions) the result lists every appointmentId; the same key with other data is a 409 idempotency_key_reused). Caveat: with allowResourceFallback: true the first call may land on an alternative plan; retrying with the same key and the SAME resourceIds then returns 409 idempotency_key_reused, so retry without resourceIds (or read the appointment first). On a 409 sched_rules the result has `violations` and `alternatives`: offer one of them, never retry the same time and never force a block code. To book again for a customer from a past/cancelled/expired appointment send fromAppointmentId (keeps the booking in that appointment's conversation).",
     {
       ...bookFields,
       companions: z
