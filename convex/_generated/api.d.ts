@@ -411,6 +411,7 @@ import type * as lib_uiTheme from "../lib/uiTheme.js";
 import type * as lib_unreadFields from "../lib/unreadFields.js";
 import type * as lib_untrustedText from "../lib/untrustedText.js";
 import type * as lib_usageMeter from "../lib/usageMeter.js";
+import type * as lib_vipAccount from "../lib/vipAccount.js";
 import type * as lib_voiceNoteConvert from "../lib/voiceNoteConvert.js";
 import type * as lib_voicePreview from "../lib/voicePreview.js";
 import type * as lib_voicePreviewOps from "../lib/voicePreviewOps.js";
@@ -939,6 +940,7 @@ declare const fullApi: ApiFromModules<{
   "lib/unreadFields": typeof lib_unreadFields;
   "lib/untrustedText": typeof lib_untrustedText;
   "lib/usageMeter": typeof lib_usageMeter;
+  "lib/vipAccount": typeof lib_vipAccount;
   "lib/voiceNoteConvert": typeof lib_voiceNoteConvert;
   "lib/voicePreview": typeof lib_voicePreview;
   "lib/voicePreviewOps": typeof lib_voicePreviewOps;
