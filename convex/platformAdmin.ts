@@ -47,6 +47,8 @@ import {
   isVipBilling,
   isLegacyBilling,
   detachedProviderIds,
+  liveItemsFromAuditDetails,
+  PROVIDER_CANCEL_ORG_REASON,
 } from "./lib/vipAccount";
 import { maskDigitRuns } from "./lib/telegramFormat";
 import { platformSnapshotValidator } from "./schemaPlatform";
@@ -225,6 +227,8 @@ const orgRowValidator = v.object({
   canUnsetVip: v.boolean(),
   /** Ainda há assinatura recorrente (ou pagamento pendente) ligada ao gateway: ligar o VIP exige confirmação. */
   liveSubscription: v.boolean(),
+  /** "Falta cancelar no Asaas": o VIP desvinculou cobrança viva e o cancelamento ainda não foi declarado. */
+  pendingProviderCancel: v.boolean(),
   memberCount: v.number(),
   memberCountCapped: v.boolean(),
   owner: v.union(v.null(), v.object({ name: v.string(), email: v.union(v.null(), v.string()) })),
@@ -251,6 +255,22 @@ async function subscriptionOf(ctx: QueryCtx, organizationId: Id<"organizations">
     .query("orgSubscriptions")
     .withIndex("by_organization", (q) => q.eq("organizationId", organizationId))
     .first();
+}
+
+/** Itens ainda a cancelar no Asaas: do `vip.set` mais recente (audit da plataforma); sem ele, só a assinatura principal. */
+async function itemsToCancelOf(ctx: QueryCtx, organizationId: Id<"organizations">, sub: Doc<"orgSubscriptions"> | null) {
+  if (!sub || sub.detachedByVipAt === undefined) return [];
+  const rows = await ctx.db
+    .query("platformAdminAudit")
+    .withIndex("by_target_and_created", (q) => q.eq("targetId", organizationId))
+    .order("desc")
+    .take(30);
+  const setRow = rows.find((r) => r.action === "vip.set");
+  const items = liveItemsFromAuditDetails(setRow?.details);
+  if (items && items.length > 0) return items;
+  return sub.lastProviderSubscriptionId
+    ? [{ kind: "subscription" as const, providerId: sub.lastProviderSubscriptionId, plan: null, billingCycle: null, valueCents: null, since: null }]
+    : [];
 }
 
 async function orgRowOf(ctx: QueryCtx, org: Doc<"organizations">) {
@@ -429,6 +449,11 @@ export const getOrganization = query({
         canSetVip: v.boolean(),
         canUnsetVip: v.boolean(),
         liveSubscription: v.boolean(),
+        pendingProviderCancel: v.boolean(),
+        /** Quando o `setVip` desvinculou (marcador `detachedByVipAt`); `null` = nada pendente. */
+        detachedByVipAt: v.union(v.null(), v.number()),
+        /** O que ainda falta cancelar no Asaas (com `providerId`, só super-admin); vazio sem marcador. */
+        itemsToCancel: v.array(liveItemValidator),
         /** O que mostrar no aviso antes de ligar o VIP; `null` sem assinatura viva. Nunca ids do provedor. */
         liveSubscriptionInfo: v.union(
           v.null(),
@@ -568,6 +593,8 @@ export const getOrganization = query({
         extensionCount: ext.extensionCount,
         extensionRemainingDays: ext.extensionRemainingDays,
         ...vipSummary(b, sub),
+        detachedByVipAt: sub?.detachedByVipAt ?? null,
+        itemsToCancel: await itemsToCancelOf(ctx, org._id, sub),
         liveSubscriptionInfo: liveSubscriptionOf(b, sub),
       },
       activatedAt: org.activatedAt ?? null,
@@ -1567,5 +1594,44 @@ export const listAdminActions = query({
       });
     }
     return { ...result, page };
+  },
+});
+
+/**
+ * Declaração do admin: "cancelei tudo à mão no Asaas". NÃO consulta nem chama o Asaas (é declaração, não
+ * verificação). Limpa `orgSubscriptions.detachedByVipAt` pela porta (`source:"ops"`; o Histórico da org
+ * recebe a linha padrão da porta, com motivo fixo e ator `system`) e libera a purga. Recusa sem marcador
+ * (`no_pending_cancel`, também anti duplo clique). O `lastProviderSubscriptionId` fica (webhook tardio).
+ */
+export const confirmProviderCancelled = mutation({
+  args: { organizationId: v.id("organizations"), note: v.optional(v.string()) },
+  returns: v.object({ organizationId: v.id("organizations"), detachedByVipAt: v.number(), confirmedAt: v.number() }),
+  handler: async (ctx, args) => {
+    const admin = await requirePlatformAdmin(ctx);
+    const org = await ctx.db.get(args.organizationId);
+    if (!org) vipError("not_found", "Organização não encontrada.");
+    const sub = await subscriptionOf(ctx, org._id);
+    if (!sub || sub.detachedByVipAt === undefined) {
+      vipError("no_pending_cancel", "Não há cancelamento pendente no Asaas para esta empresa. Atualize a tela.");
+    }
+    const note = args.note ? cleanReason(args.note).slice(0, VIP_REASON_MAX) : "";
+    const items = await itemsToCancelOf(ctx, org._id, sub);
+    const now = Date.now();
+    await applySubscriptionChange(ctx, {
+      organizationId: org._id,
+      patch: { subscription: { detachedByVipAt: undefined } },
+      source: "ops",
+      reason: PROVIDER_CANCEL_ORG_REASON,
+    });
+    await logPlatformAdminAction(ctx, {
+      actorUserId: admin._id,
+      action: "vip.provider_cancel_confirmed",
+      targetType: "organization",
+      targetId: org._id,
+      summary: `Admin declarou ter cancelado no Asaas, à mão, a cobrança desvinculada pelo VIP em ${spDayKey(sub.detachedByVipAt)} (${items.length} item(ns)); sem verificação no provedor.${note ? ` Nota: ${note}` : ""}`,
+      details: { detachedByVipAt: sub.detachedByVipAt, items },
+      at: now,
+    });
+    return { organizationId: org._id, detachedByVipAt: sub.detachedByVipAt, confirmedAt: now };
   },
 });

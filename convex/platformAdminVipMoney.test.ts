@@ -189,3 +189,80 @@ describe("purga", () => {
     ).rejects.toThrow(/desvinculada pelo VIP/);
   });
 });
+
+describe("confirmProviderCancelled", () => {
+  const confirmCancel = (admin: Id<"users">, organizationId: Id<"organizations">, note?: string) =>
+    as(admin).mutation(api.platformAdmin.confirmProviderCancelled, { organizationId, ...(note !== undefined ? { note } : {}) });
+  const slugOf = async (org: Id<"organizations">) => (await orgOf(org))!.slug;
+  const purgeCanceled = async (org: Id<"organizations">) => {
+    await t.run(async (ctx) => ctx.db.patch(org, { billing: { status: "canceled", plan: "essencial", updatedAt: NOW } }));
+    return t.mutation(internal.opsPurge.internalPurgeOneOrganization, { organizationId: org, confirmSlug: await slugOf(org), confirmDeployment: DEPLOY });
+  };
+
+  test("lembrete persistente com os ids, declaração limpa o marcador e libera a purga; auditoria dos dois lados", async () => {
+    const admin = await insertAdmin();
+    const org = await seedOrg(paid(), {
+      providerSubscriptionId: "sub_main",
+      pendingUpgrade: { subscriptionId: "sub_new", plan: "escala", cycle: "monthly", groupsAddon: false, monthlyCents: 100, chargeCents: 100, at: NOW },
+      pendingUpgradeSubscriptionId: "sub_new",
+    });
+    await vip(admin, org);
+    const row = (await as(admin).query(api.platformAdmin.listOrganizations, { paginationOpts: { numItems: 5, cursor: null } })).page[0];
+    expect(row.pendingProviderCancel).toBe(true);
+    const d = (await as(admin).query(api.platformAdmin.getOrganization, { organizationId: org }))!;
+    expect(d.billing).toMatchObject({ pendingProviderCancel: true, detachedByVipAt: NOW });
+    expect(d.billing.itemsToCancel.map((i) => [i.kind, i.providerId])).toEqual([
+      ["subscription", "sub_main"],
+      ["pending_upgrade", "sub_new"],
+    ]);
+    await expect(purgeCanceled(org)).rejects.toThrow(/desvinculada pelo VIP/);
+
+    vi.setSystemTime(NOW + DAY);
+    const r = await confirmCancel(admin, org, "cancelado no painel do Asaas 11987654321");
+    expect(r).toEqual({ organizationId: org, detachedByVipAt: NOW, confirmedAt: NOW + DAY });
+    const sub = await subOf(org);
+    expect(sub?.detachedByVipAt).toBeUndefined();
+    expect(sub?.lastProviderSubscriptionId).toBe("sub_main"); // webhook tardio continua casando
+    const after = (await as(admin).query(api.platformAdmin.getOrganization, { organizationId: org }))!;
+    expect(after.billing).toMatchObject({ pendingProviderCancel: false, detachedByVipAt: null, itemsToCancel: [] });
+    const audit = await t.run((ctx) => ctx.db.query("platformAdminAudit").collect());
+    const row2 = audit.find((a) => a.action === "vip.provider_cancel_confirmed")!;
+    expect(row2).toMatchObject({ targetId: org, actorUserId: admin, createdAt: NOW + DAY });
+    expect(row2.summary).not.toMatch(/11987654321/);
+    expect(row2.details).toContain("sub_new");
+    // Histórico da org: só a linha fixa da porta, ator system, sem ids nem nota
+    const logs = await t.run((ctx) => ctx.db.query("auditLogs").withIndex("by_organization_and_created", (q) => q.eq("organizationId", org)).collect());
+    const last = logs[logs.length - 1];
+    expect(last).toMatchObject({ actorType: "system", metadata: { source: "ops" } });
+    expect(JSON.stringify(last)).not.toMatch(/sub_main|sub_new|cancelado no painel/);
+    // purga deixa de recusar por causa do VIP (outras travas seguem valendo)
+    await expect(purgeCanceled(org)).resolves.toMatchObject({ dryRun: true });
+  });
+
+  test("sem marcador: recusa estruturada (e segunda declaração também)", async () => {
+    const admin = await insertAdmin();
+    const plain = await seedOrg(paid(), {}); // nunca teve cobrança viva
+    await expect(confirmCancel(admin, plain)).rejects.toMatchObject({ data: expect.anything() });
+    const org = await seedOrg(paid(), { providerSubscriptionId: "sub_z" });
+    await vip(admin, org);
+    await confirmCancel(admin, org);
+    let code: string | undefined;
+    try {
+      await confirmCancel(admin, org);
+    } catch (e) {
+      const raw = (e as { data?: unknown }).data;
+      code = (typeof raw === "string" ? JSON.parse(raw) : (raw as { code?: string })).code;
+    }
+    expect(code).toBe("no_pending_cancel");
+  });
+
+  test("não-admin e anônimo são recusados e nada muda", async () => {
+    const admin = await insertAdmin();
+    const org = await seedOrg(paid(), { providerSubscriptionId: "sub_z" });
+    await vip(admin, org);
+    const plain = await t.run((ctx) => ctx.db.insert("users", { email: "ana@cliente.test", name: "Ana", emailVerificationTime: NOW }));
+    await expect(as(plain).mutation(api.platformAdmin.confirmProviderCancelled, { organizationId: org })).rejects.toThrow();
+    await expect(t.mutation(api.platformAdmin.confirmProviderCancelled, { organizationId: org })).rejects.toThrow();
+    expect((await subOf(org))?.detachedByVipAt).toBe(NOW);
+  });
+});

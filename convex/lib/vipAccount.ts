@@ -163,6 +163,8 @@ export function vipSummary(billing: BillingDoc | null | undefined, sub: SubDoc |
     /** Legacy (VIP ou pura) pode começar um teste de plano. */
     canUnsetVip: isLegacyBilling(billing),
     liveSubscription: liveSubscriptionOf(billing, sub) !== null,
+    /** `setVip` desvinculou cobrança viva e o admin ainda não declarou o cancelamento no Asaas (`confirmProviderCancelled`). */
+    pendingProviderCancel: sub?.detachedByVipAt !== undefined,
   };
 }
 
@@ -236,6 +238,39 @@ export function detachProviderPatch(sub: SubDoc | null | undefined, now: number)
   if (!anyLink) return null;
   if (patch.detachedByVipAt === undefined && liveSubscriptionOf(undefined, sub) !== null) patch.detachedByVipAt = now;
   return patch as Partial<SubDoc>;
+}
+
+export const PROVIDER_CANCEL_ORG_REASON = "Cancelamento no provedor declarado como concluído pela equipe da plataforma";
+
+/**
+ * Itens a cancelar à mão lidos do `details` do `vip.set` mais recente (JSON do audit da plataforma).
+ * Defensivo: JSON inválido/cortado devolve `null` (o chamador cai no id da assinatura principal).
+ */
+export function liveItemsFromAuditDetails(details: string | undefined | null): LiveItem[] | null {
+  if (!details) return null;
+  try {
+    const parsed = JSON.parse(details) as { liveItems?: unknown };
+    if (!Array.isArray(parsed.liveItems)) return null;
+    const kinds = new Set(["subscription", "pending_upgrade", "open_checkout", "open_adjustment"]);
+    const cycles = new Set(["monthly", "quarterly", "yearly"]);
+    const plans = new Set(["essencial", "profissional", "escala", "empresa"]);
+    const num = (x: unknown) => (typeof x === "number" && Number.isFinite(x) ? x : null);
+    const out: LiveItem[] = [];
+    for (const raw of parsed.liveItems as Array<Record<string, unknown>>) {
+      if (!raw || typeof raw.kind !== "string" || !kinds.has(raw.kind)) continue;
+      out.push({
+        kind: raw.kind as LiveItem["kind"],
+        providerId: typeof raw.providerId === "string" ? raw.providerId : null,
+        plan: typeof raw.plan === "string" && plans.has(raw.plan) ? (raw.plan as LiveItem["plan"]) : null,
+        billingCycle: typeof raw.billingCycle === "string" && cycles.has(raw.billingCycle) ? (raw.billingCycle as LiveItem["billingCycle"]) : null,
+        valueCents: num(raw.valueCents),
+        since: num(raw.since),
+      });
+    }
+    return out;
+  } catch {
+    return null;
+  }
 }
 
 export type VipPlan = NonNullable<BillingDoc["plan"]>;
