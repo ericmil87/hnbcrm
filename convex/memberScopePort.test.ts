@@ -277,6 +277,7 @@ type Pending = { phase: typeof PR2 | typeof PR3; reason: string };
 
 /** Toca o padrão mas não expõe conversa, ou exige um gate que o restrito não tem por padrão. */
 const EXEMPT: Record<string, string> = {
+  "platformAdmin.ts:setVip": "super-admin da plataforma (requirePlatformAdmin, fora do RBAC por org); só reabre mensagens agendadas retidas (rearmScheduledMessagesForOrg) e devolve contagem/estado de cobrança, nenhum dado de conversa",
   "billing.ts:getChannelAndGroupUsage": "settings:view (agent padrão: none); só a contagem de números e salas acompanhadas para o painel Uso e fatura",
   "channelConfigs.ts:getChannelStats": "settings:view (agent padrão: none); devolve só agregados do número (contagens/tempos), sem id nem texto",
   "channelConfigs.ts:deleteChannelConfig": "settings:manage; lê as conversas do número só para recusar/forçar a exclusão",

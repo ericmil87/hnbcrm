@@ -34,6 +34,8 @@ const SUBSCRIPTION_FILES = new Set([
   "billingCron.ts",
   // Puro: só o TIPO `Doc<"orgSubscriptions">` (decide se há repreço; não toca no banco).
   "lib/lockExpiry.ts",
+  // Puro: só o TIPO `Doc<"orgSubscriptions">` (VIP do /admin: monta o patch; quem grava é a porta).
+  "lib/vipAccount.ts",
   // Ops: `internalBackfillPeriodEnd` LÊ as assinaturas e grava só pela porta (source "ops").
   "opsBilling.ts",
   // Upgrade justo: LÊ o ajuste pendente (índice do ref) e grava só pela porta.

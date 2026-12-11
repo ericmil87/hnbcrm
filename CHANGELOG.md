@@ -4,6 +4,15 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 
 ## [Unreleased]
 
+### Admin da plataforma: VIP, quem esteve online e listas melhores
+
+- **Conta VIP com um clique (e para desfazer).** Na empresa, o dono marca a conta como VIP (sem plano, sem cobrança, sem aviso) ou a tira do VIP para um teste do plano que escolher (3, 7, 14 ou 30 dias). Se a empresa ainda tem assinatura ativa no Asaas, o painel avisa antes e só segue com a confirmação do dono; a assinatura continua sendo cancelada à mão no Asaas. Tudo fica registrado, com o estado anterior da cobrança.
+- **"Online agora" também mostra quem acabou de sair.** Uma lista de quem esteve online nas últimas 24 horas, 7 ou 30 dias.
+- **Empresas:** ordenar por mais novas, mais antigas ou atividade mais recente; filtrar VIP, ativadas e não ativadas; buscar pelo nome.
+- **Usuários:** buscar por nome ou e-mail; ordenar por mais novos, mais antigos ou último acesso.
+- **Pagamentos:** filtrar por status e forma de pagamento (Pix, boleto, cartão, transferência), por empresa, e ordenar pelos pagos mais recentes.
+- **Testes:** ordenar pelo fim do teste, do mais próximo ao mais distante ou o contrário.
+
 ## [0.87.0] - 2026-12-11
 
 ### Painel: números certos e mais leve

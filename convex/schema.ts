@@ -959,7 +959,11 @@ const applicationTables = {
     .index("by_billing_status", ["billing.status"]) // painel /admin: lista de orgs por status do plano
     .index("by_billing_status_and_trial_end", ["billing.status", "billing.trialEndsAt"]) // painel /admin: testes por fim
     // Agenda v2 (A4): o job horário lê só as orgs com o módulo ligado (campo aninhado; zero orgs = zero leituras).
-    .index("by_scheduling_module", ["settings.modules.scheduling"]),
+    .index("by_scheduling_module", ["settings.modules.scheduling"])
+    // painel /admin: empresas ativadas (por data de ativação) / ainda não ativadas (`activatedAt` ausente)
+    .index("by_activated_at", ["activatedAt"])
+    // painel /admin: busca de empresa por nome
+    .searchIndex("search_name", { searchField: "name" }),
 
   // Team Members (humans and AI agents)
   teamMembers: defineTable({
@@ -3621,7 +3625,11 @@ const applicationTables = {
   })
     .index("by_organization_and_due_date", ["organizationId", "dueDate"])
     .index("by_provider_payment_id", ["providerPaymentId"])
-    .index("by_status", ["status"]), // painel /admin: pagamentos de todas as orgs por status, mais novos primeiro
+    .index("by_status", ["status"]) // painel /admin: pagamentos de todas as orgs por status, mais novos primeiro
+    // painel /admin: filtro por forma de pagamento (com ou sem status) e "pagos mais recentemente"
+    .index("by_payment_method", ["paymentMethod"])
+    .index("by_status_and_payment_method", ["status", "paymentMethod"])
+    .index("by_status_and_paid_at", ["status", "paidAt"]),
 
   // Cobrança (Asaas): eventos de webhook recebidos, dedupe por `eventId`. Nasce SEM org (é
   // ingestão da plataforma, como `metaDeletionRequests`): `organizationId` é preenchido ao
@@ -5399,6 +5407,10 @@ const applicationTables = {
 
 export default defineSchema({
   ...authTables,
+  // `users` é do Convex Auth; só acrescentamos busca de texto para o painel /admin (additivo).
+  users: authTables.users
+    .searchIndex("search_name", { searchField: "name" })
+    .searchIndex("search_email", { searchField: "email" }),
   ...applicationTables,
   ...platformTables,
   ...supportTables,

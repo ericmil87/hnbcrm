@@ -79,6 +79,8 @@ export async function requirePlatformAdmin(ctx: QueryCtx | MutationCtx): Promise
 /** Teto do resumo gravado em `platformAdminAudit.summary`. */
 export const PLATFORM_ADMIN_SUMMARY_MAX = 300;
 
+export const PLATFORM_ADMIN_DETAILS_MAX = 3000;
+
 /**
  * Registra uma ação de ESCRITA do super-admin em `platformAdminAudit` (porta única; também para o
  * suporte). `summary` sem PII (nada de e-mail, telefone, documento ou texto de cliente): o helper
@@ -93,6 +95,8 @@ export async function logPlatformAdminAction(
     targetType: string;
     targetId: string;
     summary: string;
+    /** Retrato estruturado (JSON) sem PII; cortado em `PLATFORM_ADMIN_DETAILS_MAX`. */
+    details?: Record<string, unknown>;
     at?: number;
   },
 ): Promise<Id<"platformAdminAudit">> {
@@ -102,6 +106,7 @@ export async function logPlatformAdminAction(
     targetType: args.targetType.slice(0, 80),
     targetId: args.targetId.slice(0, 120),
     summary: scrubAdminSummary(args.summary),
+    ...(args.details ? { details: JSON.stringify(args.details).slice(0, PLATFORM_ADMIN_DETAILS_MAX) } : {}),
     createdAt: args.at ?? Date.now(),
   });
 }
