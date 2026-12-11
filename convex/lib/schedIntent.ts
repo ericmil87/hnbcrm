@@ -189,10 +189,14 @@ export function groupCountAnswer(text: string): number | "grupo" | null {
   if (/\beu\s*,\s*(?:(?:a|o)\s+)?(?:minha|meu|[a-z]{2,})\b[^.!?]{0,40}\be\s+/.test(n)) return "grupo";
   if (new RegExp(`\\beu\\s+e\\s+(?:(?:(?:a|o)\\s+)?(?:minha|meu)\\s+${KIN}|ela|ele|(?:a|o)\\s+(?!${NOT_PERSON}\\b)[a-z]{2,})\\b`).test(n)) return 2;
   // 3ª revisão do #259: "pra mim e pra ela", "pra minha filha e eu", "sim, minha filha também" também respondem 2 (a IA perguntava de novo)
+  // 4ª revisão: com ressalva (acompanhar, "mas", "depois de mim", horários diferentes) não conta: `null` e a IA pergunta
   const OTHER = `(?:(?:(?:a|o)\\s+)?(?:minha|meu)\\s+${KIN}|ela|ele)`;
-  if (new RegExp(`\\b(?:pra|para)\\s+mim\\s+e\\s+(?:(?:pra|para)\\s+)?${OTHER}\\b`).test(n)) return 2;
-  if (new RegExp(`\\b(?:(?:pra|para)\\s+)?${OTHER}\\s+e\\s+(?:(?:pra|para)\\s+)?(?:eu|mim)\\b`).test(n)) return 2;
-  if (new RegExp(`\\b(?:(?:a|o)\\s+)?(?:minha|meu)\\s+${KIN}\\s+tambem\\b`).test(n) && !/\bnao\b/.test(n)) return 2;
+  const DOUBT = /\b(?:nao|acompanh\w*|so\s+(?:vem|vai|espera|assiste)|mas|porem|depois|antes|diferentes?|separad\w*|outro\s+(?:horario|dia))\b/;
+  if (!DOUBT.test(n)) {
+    if (new RegExp(`\\b(?:pra|para)\\s+mim\\s+e\\s+(?:(?:pra|para)\\s+)?${OTHER}\\b`).test(n)) return 2;
+    if (new RegExp(`\\b(?:(?:pra|para)\\s+)?${OTHER}\\s+e\\s+(?:(?:pra|para)\\s+)?(?:eu|mim)\\b`).test(n)) return 2;
+    if (new RegExp(`\\b(?:(?:a|o)\\s+)?(?:minha|meu)\\s+${KIN}\\s+tambem\\b`).test(n)) return 2;
+  }
   if (/\ba gente\b|\b(?:ela|ele)\s+tambem\b|\bmais\s+(?:uma|um)\s+pessoa\b/.test(n)) return "grupo";
   return null;
 }

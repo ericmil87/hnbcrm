@@ -275,6 +275,13 @@ describe("grupo citado por nome ('eu e a Ana, juntas') não vira reserva de uma 
     ]) {
       expect(isGroupRefusal(JSON.stringify({ service: "Pilates", dateRef: "2026-06-16", people: 2 }), [served[0], mid, served[2]], false), mid.texto).toBeNull();
     }
+    // 4ª revisão: negação/condição FORA da oração do marcador não desfaz a confirmação (vira fronteira: o grupo atendido não vale de novo)
+    for (const mid of [
+      { de: "ia", texto: "Agendado sábado às 10h para vocês duas, não esqueça!" },
+      { de: "ia", texto: "Agendado sábado às 10h para vocês duas, se precisar remarcar me avise." },
+    ]) {
+      expect(isGroupRefusal(JSON.stringify({ service: "Pilates", dateRef: "2026-06-16", people: 2 }), [served[0], mid, served[2]], false), mid.texto).toEqual({ answered: null, unconfirmed: true });
+    }
     // sem sinal nenhum, recusa perguntando
     expect(isGroupRefusal(JSON.stringify({ service: "Massagem casal", dateRef: "2026-06-15", people: 2 }), [{ de: "cliente", texto: "Oi, queria uma massagem sábado, minha filha me indicou" }], false)).toEqual({ answered: null, unconfirmed: true });
   });

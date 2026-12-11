@@ -2315,14 +2315,18 @@ const BOOKING_DONE_NEG = /\b(?:nao|nem|sem|ainda nao|antes de|quando|assim que|s
 
 /**
  * 3ª revisão do #259: só a fala da IA (`de === "ia"`) AFIRMANDO a reserva conta: uma frase dela com o marcador e a hora, sem "?" e sem
- * negação/condição ("Quer que fique marcado sábado às 10h?" e "Ainda não está confirmado…" não param a varredura).
+ * negação/condição na oração do marcador ("Quer que fique marcado sábado às 10h?" e "Ainda não está confirmado…" não param a varredura).
  */
 function iaConfirmedBooking(m: { de: string; texto: string }): boolean {
   if (m.de !== "ia") return false;
   for (const part of m.texto.split(/(?<=[.!?\n])/)) {
     if (part.includes("?")) continue;
-    const n = normSchedText(part);
-    if (BOOKING_DONE_TEXT.test(n) && !BOOKING_DONE_NEG.test(n) && /\d{1,2}(?::\d{2}|\s*h\b)/.test(part)) return true;
+    if (!/\d{1,2}(?::\d{2}|\s*h\b)/.test(part)) continue;
+    // 4ª revisão: a negação/condição só conta na ORAÇÃO do marcador ("Agendado sábado às 10h, não esqueça!" e "…, se precisar remarcar me
+    // avise" confirmam; "Ainda não está confirmado sábado às 10h" não)
+    for (const clause of normSchedText(part).split(/[,;:()—–]/)) {
+      if (BOOKING_DONE_TEXT.test(clause) && !BOOKING_DONE_NEG.test(clause)) return true;
+    }
   }
   return false;
 }

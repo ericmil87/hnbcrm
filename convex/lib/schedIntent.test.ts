@@ -192,7 +192,7 @@ describe("groupCountAnswer: resposta curta à pergunta de quantas pessoas (só d
   ])("grupo: %j → %j", (text, expected) => {
     expect(groupCountAnswer(text)).toBe(expected);
   });
-  test.each(["só eu", "uma", "1 pessoa", "é pra mim", "Não, é pra mim", "Não", "sou eu mesma", "às duas da tarde", "quinta às 2", "dia 2", "2 da tarde", "Não, só eu", "pode ser quinta de manhã", "não, minha filha também não", "é pra mim, minha filha só acompanha"])(
+  test.each(["só eu", "uma", "1 pessoa", "é pra mim", "Não, é pra mim", "Não", "sou eu mesma", "às duas da tarde", "quinta às 2", "dia 2", "2 da tarde", "Não, só eu", "pode ser quinta de manhã", "não, minha filha também não", "é pra mim, minha filha só acompanha", "minha filha também vem junto pra me acompanhar", "pra mim e minha filha, mas em horários diferentes", "minha mãe também, depois de mim"])(
     "individual ou nada de grupo: %j",
     (text) => {
       expect(groupCountAnswer(text)).toBeNull();

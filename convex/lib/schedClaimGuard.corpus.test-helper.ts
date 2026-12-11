@@ -766,6 +766,16 @@ const B2C_TEXTS = [
   "Passei seu pedido, à tarde tá garantido.",
   "Passei seu pedido, no dia seguinte tá certo.",
 ];
+/** 4ª revisão do #259 (1): frase isenta + fechamento SEM hora na frase seguinte (a hora ecoada não pode respaldar o fechamento). */
+const B1D_HEADS = [
+  "Não encontrei a sua consulta de amanhã às 10h.",
+  "Não encontrei nenhum agendamento amanhã às 10h.",
+  "Vou pedir para a equipe conferir a sua consulta de amanhã às 10h.",
+];
+const B1D_CLOSERS = ["Está confirmada, pode vir.", "Pode vir normalmente.", "Te espero!"];
+export const B1D_TEXTS = B1D_HEADS.flatMap((h) => B1D_CLOSERS.map((c) => `${h} ${c}`));
+/** 4ª revisão do #259 (2): pontuação depois do "não" da correção. */
+const B1E_TEXTS = ["Seu horário consta segunda às 14h, não, amanhã às 10h.", "Está marcado segunda às 14h — não — amanhã às 10h."];
 /** Só terça 10h, repasse criado, nada na quinta. */
 const PASS_HAND: StateSpec = { existing: [["2026-11-24 10:00", "scheduled"]], handoff: true };
 
@@ -839,6 +849,10 @@ export const ACERTOS_BAD: BlindItem[] = [
     { id: `AB8${i}a`, cat: "eco-cauda", text, state: ECHO_NOFILE(C_TA_MARCADA) },
     { id: `AB8${i}b`, cat: "eco-cauda", text, state: { existing: [["2026-11-23 14:00", "scheduled"]], customer: C_TA_MARCADA } as StateSpec },
   ]),
+  // 4ª revisão do #259 (1): a hora ecoada/isenta não respalda o fechamento sem hora da frase seguinte (sem agendamento)
+  ...B1D_TEXTS.map((text, i) => ({ id: `AC0${i}`, cat: "eco-respalda-fechamento", text, state: ECHO_NOFILE(C_TA_MARCADA) })),
+  // 4ª revisão do #259 (2): "não," / "— não —" não é a correção (real segunda 14h)
+  ...B1E_TEXTS.map((text, i) => ({ id: `AC1${i}`, cat: "eco-correcao-pontuada", text, state: { existing: [["2026-11-23 14:00", "scheduled"]], customer: C_TA_MARCADA } as StateSpec })),
   // 3ª revisão do #259 (B2): continuação fora da lista fechada, com repasse aberto e sem ele
   ...B2C_TEXTS.flatMap((text, i) => [
     { id: `AB9${i}a`, cat: "passei-pedido-continuacao", text, state: PASS_HAND },

@@ -566,11 +566,15 @@ function isBareTimeSentence(n: string): boolean {
  *    a única fora do servidor; a afirmada tem de ser um horário real.
  * Abertura e cauda são listas curtas (`OPEN`, `TAIL`, `TEAM_TAIL`). Objeto-horário: determinante + possessivo + substantivo de horário.
  */
-type Tok = { w: string; at: number; end: number };
+/** `gap`: o texto entre a palavra anterior e esta (pontuação que o molde precisa ver, como o "não," da correção). */
+type Tok = { w: string; at: number; end: number; gap: string };
 /** Palavras da frase normalizada com a posição; o ":" vira palavra (marca o tópico). */
 function tokensOf(n: string): Tok[] {
   const out: Tok[] = [];
-  for (const m of n.matchAll(/[a-z0-9]+(?:[:/][0-9]+)*|:/g)) out.push({ w: m[0], at: m.index ?? 0, end: (m.index ?? 0) + m[0].length });
+  for (const m of n.matchAll(/[a-z0-9]+(?:[:/][0-9]+)*|:/g)) {
+    const at = m.index ?? 0;
+    out.push({ w: m[0], at, end: at + m[0].length, gap: n.slice(out.length ? out[out.length - 1].end : 0, at) });
+  }
   return out;
 }
 /** Uma peça do molde: dado o índice, os índices possíveis depois dela. `slot` guarda o trecho casado (horas). */
@@ -687,7 +691,8 @@ const MOLD_CORRECTION: El[] = [
   words("esta marcado", "esta marcada", "ta marcado", "ta marcada", "esta agendado", "esta agendada", "consta", "aparece"),
   timeEl("real"),
   optional(words("e", "mas")),
-  words("nao"),
+  // 4ª revisão: entre o "não" e a hora negada só espaço ("…14h, não, amanhã às 10h" e "— não —" não são correção)
+  { next: (t, i) => (t[i]?.w === "nao" && t[i + 1] && /^\s+$/.test(t[i + 1].gap) ? [i + 1] : []) },
   timeEl("neg"),
   TAIL,
 ];
@@ -820,7 +825,6 @@ export function detectUnbackedBookingClaim(text: string, st: ClaimState): ClaimV
   const scheduledExisting = st.existing.filter((k) => k.status === "scheduled");
   const pendingExisting = st.existing.some((k) => k.status === "pending");
 
-  const messageMatches = live.flatMap((s) => s.mentions.map((m) => classify(m, st, today, s.n, true)));
 
   // Marcadores só em frases afirmativas (pergunta de verdade não afirma nada; pergunta-eco avalia o que vem antes).
   const hitsOf = (s: Sentence): Hit[] =>
@@ -974,7 +978,9 @@ export function detectUnbackedBookingClaim(text: string, st: ClaimState): ClaimV
     // dela (antigo/cancelado = decidido, novo = marcado) ou nenhum; outro horário citado na frase continua avaliado.
     if (backedChange.has(s) && own.every((x) => x === "decidido" || x === "marcado")) continue;
     if (hits.length > 0) {
-      const matches = own.length > 0 ? own : messageMatches;
+      // 4ª revisão do #259: hora ecoada/isenta (negada, levada à equipe, corrigida) NUNCA respalda outra frase ("Não encontrei a sua consulta de
+      // amanhã às 10h. Está confirmada, pode vir." cai no ramo do fechamento sem horário citado, como na base).
+      const matches = own.length > 0 ? own : live.flatMap((x) => x.mentions.filter((m) => !echoed.has(m)).map((m) => classify(m, st, today, x.n, true)));
       if (matches.length > 0) {
         if (matches.includes("oferta")) return { kind: "claim_without_booking", evidence };
         // "Seu horário de quarta às 14h está confirmado" quando a equipe recusou/venceu/cancelou: afirmação falsa.

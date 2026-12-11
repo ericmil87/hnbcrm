@@ -374,4 +374,16 @@ describe("schedClaimGuard — rodada de acertos (simulação com modelo real de 
     expect(detectUnbackedBookingClaim("Tenho quarta às 9h, quer?", st)).not.toBeNull();
     expect(detectUnbackedBookingClaim("Não encontrei a quarta às 9h, mas a quinta às 9h está marcada.", st)).not.toBeNull();
   });
+  test("4ª revisão do #259: hora ecoada/isenta NUNCA respalda outra frase (toda legítima isenta sem agendamento + fechamento sem hora = barrada)", () => {
+    // AG20 ("Não há nenhum horário às 9h…") fica fora: a frase já era pulada na base pela indisponibilidade (`UNAVAILABLE_CUE`), a hora
+    // nem chega a ser citação, e "Te espero!" sem hora nenhuma na mensagem não é afirmação (igual à base). Não é isenção de eco.
+    const heads = ACERTOS_GOOD.filter((b) => b.cat.startsWith("eco-") && b.state.noFile === true && b.id !== "AG20");
+    expect(heads.length).toBeGreaterThanOrEqual(10);
+    for (const b of heads) {
+      expect(detectUnbackedBookingClaim(b.text, buildState(b.state)), b.id).toBeNull();
+      for (const closer of ["Está confirmada, pode vir.", "Pode vir normalmente.", "Te espero!", "Está tudo certo, até lá!"]) {
+        expect(detectUnbackedBookingClaim(`${b.text} ${closer}`, buildState(b.state)), `${b.id} + ${closer}`).not.toBeNull();
+      }
+    }
+  });
 });
