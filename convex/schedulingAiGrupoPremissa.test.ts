@@ -267,6 +267,14 @@ describe("grupo citado por nome ('eu e a Ana, juntas') não vira reserva de uma 
     expect(isGroupRefusal(JSON.stringify({ service: "Pilates", dateRef: "2026-06-16", people: 2 }), served, false)).toEqual({ answered: null, unconfirmed: true });
     // e sem a confirmação da reserva no meio, o pedido de grupo continua valendo
     expect(isGroupRefusal(JSON.stringify({ service: "Pilates", dateRef: "2026-06-16", people: 2 }), [served[0], { de: "ia", texto: "Que dia fica melhor?" }, served[2]], false)).toBeNull();
+    // 3ª revisão: pergunta, negação ou fala da equipe NÃO são reserva confirmada (não param a varredura: o pedido de grupo continua valendo)
+    for (const mid of [
+      { de: "ia", texto: "Quer que fique marcado sábado às 10h?" },
+      { de: "ia", texto: "Ainda não está confirmado sábado às 10h, a equipe confirma." },
+      { de: "equipe", texto: "Agendado sábado às 10h." },
+    ]) {
+      expect(isGroupRefusal(JSON.stringify({ service: "Pilates", dateRef: "2026-06-16", people: 2 }), [served[0], mid, served[2]], false), mid.texto).toBeNull();
+    }
     // sem sinal nenhum, recusa perguntando
     expect(isGroupRefusal(JSON.stringify({ service: "Massagem casal", dateRef: "2026-06-15", people: 2 }), [{ de: "cliente", texto: "Oi, queria uma massagem sábado, minha filha me indicou" }], false)).toEqual({ answered: null, unconfirmed: true });
   });

@@ -184,10 +184,15 @@ describe("groupCountAnswer: resposta curta à pergunta de quantas pessoas (só d
     ["a gente", "grupo"],
     ["sim, ela também", "grupo"],
     ["eu, minha mãe e minha tia", "grupo"],
+    // 3ª revisão do #259: a IA era mandada perguntar de novo
+    ["sim, minha filha também", 2],
+    ["pra mim e pra ela", 2],
+    ["pra minha filha e eu", 2],
+    ["para mim e para o meu marido", 2],
   ])("grupo: %j → %j", (text, expected) => {
     expect(groupCountAnswer(text)).toBe(expected);
   });
-  test.each(["só eu", "uma", "1 pessoa", "é pra mim", "Não, é pra mim", "Não", "sou eu mesma", "às duas da tarde", "quinta às 2", "dia 2", "2 da tarde", "Não, só eu", "pode ser quinta de manhã"])(
+  test.each(["só eu", "uma", "1 pessoa", "é pra mim", "Não, é pra mim", "Não", "sou eu mesma", "às duas da tarde", "quinta às 2", "dia 2", "2 da tarde", "Não, só eu", "pode ser quinta de manhã", "não, minha filha também não", "é pra mim, minha filha só acompanha"])(
     "individual ou nada de grupo: %j",
     (text) => {
       expect(groupCountAnswer(text)).toBeNull();

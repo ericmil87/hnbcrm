@@ -2311,13 +2311,28 @@ const GROUP_EVIDENCE_MESSAGES = 30;
  */
 /** A IA confirmou uma reserva nesta fala (com hora): fronteira da varredura de sinal de grupo. */
 const BOOKING_DONE_TEXT = /\b(?:pedido registrado|registrei o pedido|agendad[oa]s?|marcad[oa]s?|reservad[oa]s?|confirmad[oa]s?)\b/;
+const BOOKING_DONE_NEG = /\b(?:nao|nem|sem|ainda nao|antes de|quando|assim que|se|caso)\b/;
+
+/**
+ * 3ª revisão do #259: só a fala da IA (`de === "ia"`) AFIRMANDO a reserva conta: uma frase dela com o marcador e a hora, sem "?" e sem
+ * negação/condição ("Quer que fique marcado sábado às 10h?" e "Ainda não está confirmado…" não param a varredura).
+ */
+function iaConfirmedBooking(m: { de: string; texto: string }): boolean {
+  if (m.de !== "ia") return false;
+  for (const part of m.texto.split(/(?<=[.!?\n])/)) {
+    if (part.includes("?")) continue;
+    const n = normSchedText(part);
+    if (BOOKING_DONE_TEXT.test(n) && !BOOKING_DONE_NEG.test(n) && /\d{1,2}(?::\d{2}|\s*h\b)/.test(part)) return true;
+  }
+  return false;
+}
 
 function clientAskedForGroup(history: ReadonlyArray<{ de: string; texto: string }>, groupAsked: boolean, iaAsked: boolean): boolean {
   // 2ª revisão do #259: o pedido de grupo JÁ ATENDIDO não vale para a próxima busca. A varredura para na última fala da IA que confirmou uma
   // reserva ("Pedido registrado para …, para 2 pessoas", "Agendado … às 19:00"); antes dela, só o teto.
   let from = 0;
   for (let i = history.length - 1; i >= 0; i--) {
-    if (history[i].de !== "cliente" && BOOKING_DONE_TEXT.test(normSchedText(history[i].texto)) && /\d{1,2}(?::\d{2}|\s*h\b)/.test(history[i].texto)) {
+    if (iaConfirmedBooking(history[i])) {
       from = i + 1;
       break;
     }

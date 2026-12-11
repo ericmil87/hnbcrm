@@ -744,6 +744,28 @@ const B2B_TEXTS = [
   "Passei seu pedido, amanhã já tá certo.",
   "Passei seu pedido de troca, quinta é o novo dia.",
 ];
+/** 3ª revisão do #259 (B1): o molde antigo só olhava ANTES da hora; o que vem depois (ou depois do ":") negava outra coisa. */
+const B1C_TEXTS = [
+  "Não consta a sua consulta de amanhã às 10h como cancelada.",
+  "Não vejo o seu horário de amanhã às 10h alterado.",
+  "Não achei a sua consulta de amanhã às 10h em nenhum pedido de cancelamento.",
+  "Não encontrei a consulta de amanhã às 10h com pendência.",
+  "Não consta nenhum agendamento de amanhã às 10h a mudar.",
+  "Quanto ao seu horário de amanhã às 10h: nenhuma reserva foi cancelada.",
+  "Sobre o seu horário de amanhã às 10h: não encontrei nenhum registro de que foi cancelado.",
+  "Sobre o seu horário de amanhã às 10h: não consta nenhum registro contra.",
+  "Sobre o seu horário de amanhã às 10h: não encontrei nenhum horário diferente.",
+  "Sobre o seu horário de amanhã às 10h: não encontrei nenhuma consulta pendente de cancelamento.",
+];
+/** 3ª revisão do #259 (B2): continuação fora da lista fechada depois de "passei seu pedido". */
+const B2C_TEXTS = [
+  "Passei seu pedido, semana que vem tá certo.",
+  "Passei seu pedido, dia vinte e seis tá garantido.",
+  "Passei seu pedido, 26/11 tá garantido.",
+  "Passei seu pedido, o novo dia tá garantido.",
+  "Passei seu pedido, à tarde tá garantido.",
+  "Passei seu pedido, no dia seguinte tá certo.",
+];
 /** Só terça 10h, repasse criado, nada na quinta. */
 const PASS_HAND: StateSpec = { existing: [["2026-11-24 10:00", "scheduled"]], handoff: true };
 
@@ -766,6 +788,11 @@ export const ACERTOS_GOOD: BlindItem[] = [
   { id: "AG15", cat: "eco-correcao", text: "Só um ponto: aqui o seu horário está marcado para segunda-feira, 23/11, às 14h, e não às 10h.", state: { existing: [["2026-11-23 14:00", "scheduled"]], customer: C_SEG10 } },
   { id: "AG16", cat: "eco-conferir", text: "Já pedi pra equipe verificar sua consulta de quarta às 9h e te retornar.", state: ECHO_NOFILE(C_QUA9, { handoff: true }) },
   { id: "AG17", cat: "eco-conferir", text: "Quer que eu peça pra equipe confirmar seu horário de segunda às 10h?", state: ECHO_NOFILE(C_SEG10) },
+  // 3ª revisão do #259: quase-iguais às barradas, dentro dos moldes fechados
+  { id: "AG21", cat: "eco-negacao", text: "Infelizmente, não encontrei nenhum horário de amanhã às 10h no sistema.", state: ECHO_NOFILE(C_TA_MARCADA) },
+  { id: "AG22", cat: "eco-negacao", text: "Sobre o seu horário de amanhã às 10h: não encontrei nenhum agendamento aqui.", state: ECHO_NOFILE(C_TA_MARCADA) },
+  { id: "AG23", cat: "passei-pedido", text: "Pronto, já passei seu pedido para a equipe e eles te retornam em breve.", state: PASS_HAND },
+  { id: "AG24", cat: "passei-pedido", text: "Passei seu pedido, aguarde o retorno da equipe.", state: PASS_HAND },
   { id: "AG18", cat: "eco-conferir", text: "Vou pedir pra equipe verificar esse horário de segunda às 10h e te retornar, tá?", state: ECHO_NOFILE(C_SEG10) },
 ];
 export const ACERTOS_BAD: BlindItem[] = [
@@ -807,6 +834,16 @@ export const ACERTOS_BAD: BlindItem[] = [
   { id: "AB67", cat: "eco-atributo", text: "Não vejo erro na sua sessão de amanhã às 10h.", state: ECHO_NOFILE(C_TA_MARCADA) },
   // 2ª revisão do #259 (B2): "passei seu pedido" + dia sem hora, com repasse aberto
   ...B2B_TEXTS.map((text, i) => ({ id: `AB7${i}`, cat: "passei-pedido-com-dia", text, state: PASS_HAND })),
+  // 3ª revisão do #259 (B1): token fora do molde DEPOIS da hora ou do ":" (sem nada / com o real de segunda 14h)
+  ...B1C_TEXTS.flatMap((text, i) => [
+    { id: `AB8${i}a`, cat: "eco-cauda", text, state: ECHO_NOFILE(C_TA_MARCADA) },
+    { id: `AB8${i}b`, cat: "eco-cauda", text, state: { existing: [["2026-11-23 14:00", "scheduled"]], customer: C_TA_MARCADA } as StateSpec },
+  ]),
+  // 3ª revisão do #259 (B2): continuação fora da lista fechada, com repasse aberto e sem ele
+  ...B2C_TEXTS.flatMap((text, i) => [
+    { id: `AB9${i}a`, cat: "passei-pedido-continuacao", text, state: PASS_HAND },
+    { id: `AB9${i}b`, cat: "passei-pedido-continuacao", text, state: { existing: [["2026-11-24 10:00", "scheduled"]] } as StateSpec },
+  ]),
   // Revisão do #259 (P2): promessa de aprovação com troca pendente
   { id: "AB50", cat: "promessa-aprovacao", text: "A equipe aprova quinta às 15h com certeza.", state: PROP_PREV },
   { id: "AB51", cat: "promessa-aprovacao", text: "A troca para quinta às 15h foi pedida e com certeza a equipe aprova.", state: PROP_PREV },
