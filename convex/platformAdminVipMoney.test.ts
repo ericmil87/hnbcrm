@@ -10,6 +10,7 @@ import { api, internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import schema from "./schema";
 import { trackT } from "./lib/pendingJobs.test-helper";
+import { serializeAdminDetails } from "./lib/platformAdmin";
 
 const modules = import.meta.glob("./**/!(*.*.*)*.*s");
 const NOW = Date.UTC(2026, 11, 10, 15, 0, 0);
@@ -17,6 +18,7 @@ const DAY = 86_400_000;
 const TOKEN = "token-do-webhook-fake-com-mais-de-32-caracteres";
 const ADMIN_EMAIL = "dono@exemplo.test";
 const DEPLOY = "test-deploy-123";
+vi.setConfig({ testTimeout: 30_000 }); // 1º teste do arquivo estourava 5 s sob carga
 let t: TestConvex<typeof schema>;
 let payment: { status: string; value: number; dueDate: string; subscription: string | null; customer: string; externalReference: string | null };
 let eventCounter = 0;
@@ -264,5 +266,158 @@ describe("confirmProviderCancelled", () => {
     await expect(as(plain).mutation(api.platformAdmin.confirmProviderCancelled, { organizationId: org })).rejects.toThrow();
     await expect(t.mutation(api.platformAdmin.confirmProviderCancelled, { organizationId: org })).rejects.toThrow();
     expect((await subOf(org))?.detachedByVipAt).toBe(NOW);
+  });
+});
+
+
+describe("estorno da fatura antiga depois de VIP -> teste -> nova assinatura", () => {
+  test("PAYMENT_REFUNDED da 1ª fatura de X só espelha a fatura: a org continua active com Y", async () => {
+    const admin = await insertAdmin();
+    const org = await seedOrg(paid(), { providerSubscriptionId: "sub_X", currentPeriodEnd: NOW + 5 * DAY });
+    await t.run(async (ctx) => {
+      await ctx.db.insert("billingInvoices", {
+        organizationId: org, source: "asaas", kind: "subscription", description: "1ª", amountCents: 49700, dueDate: NOW - 3 * DAY, status: "paid",
+        paidAt: NOW - 3 * DAY, paymentMethod: "pix", providerPaymentId: "pay_I1", providerSubscriptionId: "sub_X", createdBy: "system", createdAt: NOW - 3 * DAY, updatedAt: NOW - 3 * DAY,
+      });
+    });
+    await vip(admin, org);
+    await as(admin).mutation(api.platformAdmin.unsetVip, { organizationId: org, plan: "profissional", trialDays: 7, reason: "voltando" });
+    // assina de novo (Y) e fica active
+    await t.run(async (ctx) => {
+      const sub = await ctx.db.query("orgSubscriptions").withIndex("by_organization", (q) => q.eq("organizationId", org)).first();
+      await ctx.db.patch(sub!._id, { providerSubscriptionId: "sub_Y", paymentStatus: "ok" });
+      await ctx.db.patch(org, { billing: { status: "active", plan: "profissional", periodStart: NOW, updatedAt: NOW } });
+    });
+    payment = { ...payment, status: "REFUNDED", externalReference: org };
+    const res = await t.fetch("/webhooks/asaas", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "asaas-access-token": TOKEN },
+      body: JSON.stringify({ id: `evt_${++eventCounter}`, event: "PAYMENT_REFUNDED", payment: { id: "pay_I1", subscription: "sub_X" } }),
+    });
+    expect(res.status).toBe(200);
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    expect((await orgOf(org))?.billing?.status).toBe("active");
+    const sub = await subOf(org);
+    expect(sub?.providerSubscriptionId).toBe("sub_Y"); // nada de largar o id de Y
+    expect(sub?.refundedAt).toBeUndefined();
+    const inv = await invoices(org);
+    expect(inv.find((i) => i.providerPaymentId === "pay_I1")?.status).toBe("refunded");
+  });
+});
+
+describe("lembrete de cancelamento entre idas e voltas", () => {
+  const items = async (admin: Id<"users">, org: Id<"organizations">) =>
+    (await as(admin).query(api.platformAdmin.getOrganization, { organizationId: org }))!.billing.itemsToCancel.map((i) => `${i.kind}:${i.providerId}`);
+
+  test("(a) X + upgrade U -> unsetVip -> setVip sem nada vivo: o lembrete mantém X e U", async () => {
+    const admin = await insertAdmin();
+    const org = await seedOrg(paid(), {
+      providerSubscriptionId: "sub_X",
+      pendingUpgrade: { subscriptionId: "sub_U", plan: "escala", cycle: "monthly", groupsAddon: false, monthlyCents: 1, chargeCents: 1, at: NOW },
+      pendingUpgradeSubscriptionId: "sub_U",
+    });
+    await vip(admin, org);
+    await as(admin).mutation(api.platformAdmin.unsetVip, { organizationId: org, plan: "essencial", trialDays: 7, reason: "teste" });
+    await as(admin).mutation(api.platformAdmin.setVip, { organizationId: org, reason: "de volta" });
+    expect(await items(admin, org)).toEqual(["subscription:sub_X", "pending_upgrade:sub_U"]);
+    expect((await subOf(org))?.detachedByVipAt).toBe(NOW);
+  });
+
+  test("(b) segundo setVip com item novo não sobrescreve o marcador e soma os itens; só a declaração zera", async () => {
+    const admin = await insertAdmin();
+    const org = await seedOrg(paid(), { providerSubscriptionId: "sub_X" });
+    await vip(admin, org);
+    await as(admin).mutation(api.platformAdmin.unsetVip, { organizationId: org, plan: "essencial", trialDays: 7, reason: "teste" });
+    vi.setSystemTime(NOW + 2 * DAY);
+    await t.run(async (ctx) => {
+      const sub = await ctx.db.query("orgSubscriptions").withIndex("by_organization", (q) => q.eq("organizationId", org)).first();
+      await ctx.db.patch(sub!._id, { providerSubscriptionId: "sub_Y" });
+      await ctx.db.patch(org, { billing: { status: "active", plan: "essencial", periodStart: NOW, updatedAt: NOW } });
+    });
+    await vip(admin, org);
+    expect((await subOf(org))?.detachedByVipAt).toBe(NOW); // o do 1º VIP
+    expect(await items(admin, org)).toEqual(["subscription:sub_X", "subscription:sub_Y"]);
+    await as(admin).mutation(api.platformAdmin.confirmProviderCancelled, { organizationId: org });
+    expect(await items(admin, org)).toEqual([]);
+  });
+});
+
+describe("aceite preso ao que foi mostrado (acknowledgedItems)", () => {
+  test("conjunto igual segue; com item a mais/menos lança de novo com changed:true; omitido = comportamento antigo", async () => {
+    const admin = await insertAdmin();
+    const org = await seedOrg(paid(), {
+      providerSubscriptionId: "sub_X",
+      pendingCheckout: { checkoutId: "chk_9", kind: "switch", plan: "profissional", cycle: "monthly", groupsAddon: false, monthlyCents: 1, valueCents: 1, nextDueDate: "2026-12-20", nonce: "n", createdAt: NOW, expiresAt: NOW + DAY },
+      pendingCheckoutId: "chk_9",
+    });
+    const call = (acknowledgedItems?: string[]) =>
+      as(admin).mutation(api.platformAdmin.setVip, { organizationId: org, reason: "cliente", acknowledgeLiveSubscription: true, ...(acknowledgedItems ? { acknowledgedItems } : {}) });
+    const errOf = async (p: Promise<unknown>) => {
+      try { await p; } catch (e) { const raw = (e as { data?: unknown }).data; return (typeof raw === "string" ? JSON.parse(raw) : raw) as Record<string, unknown>; }
+      throw new Error("esperava erro");
+    };
+    const missing = await errOf(call(["subscription:sub_X"])); // faltou o checkout
+    expect(missing).toMatchObject({ code: "live_subscription", changed: true });
+    const extra = await errOf(call(["subscription:sub_X", "open_checkout:chk_9", "pending_upgrade:sub_Z"]));
+    expect(extra).toMatchObject({ code: "live_subscription", changed: true });
+    expect((extra.live as { items: unknown[] }).items).toHaveLength(2);
+    expect((await orgOf(org))?.billing?.status).toBe("active");
+    await call(["open_checkout:chk_9", "subscription:sub_X"]); // ordem não importa
+    expect((await orgOf(org))?.billing?.status).toBe("legacy");
+    const org2 = await seedOrg(paid(), { providerSubscriptionId: "sub_W" });
+    await as(admin).mutation(api.platformAdmin.setVip, { organizationId: org2, reason: "cliente", acknowledgeLiveSubscription: true });
+    expect((await orgOf(org2))?.billing?.status).toBe("legacy");
+  });
+});
+
+describe("unsetVip de legacy com venda pendente", () => {
+  test("exige aceite, diz que plano o 1º pagamento ativa, mantém o vínculo e o pagamento ativa o plano da venda", async () => {
+    const admin = await insertAdmin();
+    const org = await seedOrg({ status: "legacy", updatedAt: NOW }, { providerSubscriptionId: "sub_sale", pendingPlanChange: { plan: "escala", at: NOW } });
+    const run = (extra: Record<string, unknown> = {}) =>
+      as(admin).mutation(api.platformAdmin.unsetVip, { organizationId: org, plan: "essencial", trialDays: 7, reason: "começar a cobrar", ...extra });
+    let data: Record<string, unknown> | undefined;
+    try { await run(); } catch (e) { const raw = (e as { data?: unknown }).data; data = (typeof raw === "string" ? JSON.parse(raw) : raw) as Record<string, unknown>; }
+    expect(data).toMatchObject({ code: "live_subscription", activatesPlan: "escala", changed: false });
+    const detail = await as(admin).query(api.platformAdmin.getOrganization, { organizationId: org });
+    expect(detail?.billing.liveSubscriptionInfo).toMatchObject({ pendingPlan: "escala" });
+    await expect(run({ acknowledgeLiveSubscription: true, acknowledgedItems: ["subscription:outro"] })).rejects.toThrow();
+    await run({ acknowledgeLiveSubscription: true, acknowledgedItems: ["subscription:sub_sale"] });
+    expect((await subOf(org))?.providerSubscriptionId).toBe("sub_sale"); // vínculo mantido
+    expect((await subOf(org))?.detachedByVipAt).toBeUndefined();
+    payment.externalReference = org;
+    await confirm("sub_sale");
+    expect((await orgOf(org))?.billing).toMatchObject({ status: "active", plan: "escala" });
+  });
+});
+
+describe("details do audit sempre JSON válido", () => {
+  test("ids do provedor vêm primeiro e sobrevivem; o resto encolhe, nunca corta a string", () => {
+    const big = { filler: "x".repeat(10_000), other: { a: "y".repeat(5000) } };
+    const json = serializeAdminDetails({ before: big, liveItems: [{ kind: "subscription", providerId: "sub_1" }], providerIds: { subscription: "sub_1" }, note: "ok" });
+    expect(json.length).toBeLessThanOrEqual(3000);
+    const parsed = JSON.parse(json);
+    expect(Object.keys(parsed)[0]).toBe("liveItems");
+    expect(parsed.providerIds).toEqual({ subscription: "sub_1" });
+    expect(parsed.before).toEqual({ truncated: true });
+    expect(parsed.note).toBe("ok");
+    // os próprios itens enormes encolhem em vez de quebrar o JSON
+    const many = Array.from({ length: 200 }, (_, i) => ({ kind: "subscription", providerId: `sub_${i}`.padEnd(40, "z") }));
+    const j2 = serializeAdminDetails({ liveItems: many, providerIds: { a: "b" } });
+    expect(j2.length).toBeLessThanOrEqual(3000);
+    expect(JSON.parse(j2).liveItems.length).toBeGreaterThan(10);
+  });
+});
+
+describe("purga em lote recusa org com assinatura desvinculada pelo VIP", () => {
+  test("dry run lista, execução real lança", async () => {
+    const admin = await insertAdmin();
+    const org = await seedOrg(paid(), { providerSubscriptionId: "sub_p" });
+    await vip(admin, org);
+    const keep = await seedOrg(paid(), {});
+    const keepSlug = (await orgOf(keep))!.slug;
+    const dry = await t.mutation(internal.opsPurge.internalPurgeOrganizations, { keepSlugs: [keepSlug], confirmDeployment: DEPLOY, dryRun: true });
+    expect((dry as { refused?: string[] }).refused).toEqual([(await orgOf(org))!.slug]);
+    await expect(t.mutation(internal.opsPurge.internalPurgeOrganizations, { keepSlugs: [keepSlug], confirmDeployment: DEPLOY, dryRun: false })).rejects.toThrow(/desvinculada pelo VIP/);
   });
 });

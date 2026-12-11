@@ -21,7 +21,7 @@
  * (`pendingAdjustment`). Tudo isso exige `acknowledgeLiveSubscription` e vira a lista `items` do aviso
  * (com o id do provedor, só para o super-admin achar no Asaas). Ao confirmar, o vínculo LOCAL é desfeito:
  *  - o id da assinatura principal vai para `lastProviderSubscriptionId` (+ marcador `detachedByVipAt`): o
- *    webhook cai em `viaLast` (só espelha a fatura, nunca muda status), inclusive cartão sem
+ *    webhook cai em `viaLast` (espelha a fatura; o estorno da 1ª fatura só fecha reembolso se a org NÃO tem assinatura viva; nenhum pagamento muda o status), inclusive cartão sem
  *    `externalReference` (índice `by_last_provider_subscription`). Se já havia um `lastProviderSubscriptionId`
  *    mais antigo (assinatura que o app apagou), ele é sobrescrito, mas o id vai para o audit da plataforma:
  *    um estorno tardio dessa antiga ainda atualiza a fatura pelo id do pagamento (o webhook acha a fatura
@@ -83,6 +83,8 @@ export type LiveSubscriptionInfo = {
   cancelAt: number | null;
   /** Há item além da assinatura principal (upgrade/checkout/ajuste). */
   hasPendingPayment: boolean;
+  /** Plano da venda manual pendente (`pendingPlanChange`): é o plano que o 1º pagamento confirmado ativa. */
+  pendingPlan: NonNullable<BillingDoc["plan"]> | null;
   /** Cada coisa que o admin terá de cancelar à mão no Asaas. */
   items: LiveItem[];
 };
@@ -148,8 +150,36 @@ export function liveSubscriptionOf(
     currentPeriodEnd: sub.currentPeriodEnd ?? null,
     cancelAt: sub.cancelAt ?? null,
     hasPendingPayment: items.some((i) => i.kind !== "subscription"),
+    pendingPlan: sub.pendingPlanChange?.plan ?? null,
     items,
   };
+}
+
+/** Chave do aceite: `"<kind>:<providerId>"` exatamente como a tela vê em `items`. */
+export function liveItemKey(i: Pick<LiveItem, "kind" | "providerId">): string {
+  return `${i.kind}:${i.providerId ?? ""}`;
+}
+
+/** O aceite (`acknowledgedItems`) cobre exatamente o conjunto atual (nem falta, nem sobra)? */
+export function acceptanceMatches(current: LiveItem[], acknowledged: string[]): boolean {
+  const a = [...current.map(liveItemKey)].sort();
+  const b = [...acknowledged].sort();
+  return a.length === b.length && a.every((k, i) => k === b[i]);
+}
+
+/** Junta listas de itens sem repetir `kind:providerId` (ordem de chegada). */
+export function mergeLiveItems(lists: LiveItem[][]): LiveItem[] {
+  const seen = new Set<string>();
+  const out: LiveItem[] = [];
+  for (const list of lists) {
+    for (const item of list) {
+      const key = liveItemKey(item);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push(item);
+    }
+  }
+  return out;
 }
 
 /** Estado que as telas leem (listas e detalhe): a mesma regra das mutations. */
@@ -214,7 +244,7 @@ export function detachProviderPatch(sub: SubDoc | null | undefined, now: number)
   if (sub.providerSubscriptionId !== undefined) {
     patch.providerSubscriptionId = undefined;
     patch.lastProviderSubscriptionId = sub.providerSubscriptionId;
-    patch.detachedByVipAt = now;
+    if (sub.detachedByVipAt === undefined) patch.detachedByVipAt = now; // nunca sobrescreve: o lembrete vale desde o 1º
   }
   for (const k of [
     "pendingUpgrade",
@@ -236,7 +266,7 @@ export function detachProviderPatch(sub: SubDoc | null | undefined, now: number)
   }
   const anyLink = Object.keys(patch).length > 0;
   if (!anyLink) return null;
-  if (patch.detachedByVipAt === undefined && liveSubscriptionOf(undefined, sub) !== null) patch.detachedByVipAt = now;
+  if (patch.detachedByVipAt === undefined && sub.detachedByVipAt === undefined && liveSubscriptionOf(undefined, sub) !== null) patch.detachedByVipAt = now;
   return patch as Partial<SubDoc>;
 }
 

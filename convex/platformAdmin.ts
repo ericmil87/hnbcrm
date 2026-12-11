@@ -48,6 +48,9 @@ import {
   isLegacyBilling,
   detachedProviderIds,
   liveItemsFromAuditDetails,
+  acceptanceMatches,
+  mergeLiveItems,
+  type LiveItem,
   PROVIDER_CANCEL_ORG_REASON,
 } from "./lib/vipAccount";
 import { maskDigitRuns } from "./lib/telegramFormat";
@@ -257,17 +260,28 @@ async function subscriptionOf(ctx: QueryCtx, organizationId: Id<"organizations">
     .first();
 }
 
-/** Itens ainda a cancelar no Asaas: do `vip.set` mais recente (audit da plataforma); sem ele, só a assinatura principal. */
-async function itemsToCancelOf(ctx: QueryCtx, organizationId: Id<"organizations">, sub: Doc<"orgSubscriptions"> | null) {
+/**
+ * Itens ainda a cancelar no Asaas: junta os `liveItems` de TODOS os `vip.set` desde a última
+ * `vip.provider_cancel_confirmed` (leitura limitada pelo índice; sem repetir `kind:providerId`). Sem o
+ * audit legível, cai na assinatura principal guardada.
+ */
+async function itemsToCancelOf(ctx: QueryCtx, organizationId: Id<"organizations">, sub: Doc<"orgSubscriptions"> | null): Promise<LiveItem[]> {
   if (!sub || sub.detachedByVipAt === undefined) return [];
   const rows = await ctx.db
     .query("platformAdminAudit")
     .withIndex("by_target_and_created", (q) => q.eq("targetId", organizationId))
     .order("desc")
-    .take(30);
-  const setRow = rows.find((r) => r.action === "vip.set");
-  const items = liveItemsFromAuditDetails(setRow?.details);
-  if (items && items.length > 0) return items;
+    .take(100);
+  const lists: LiveItem[][] = [];
+  for (const r of rows) {
+    if (r.action === "vip.provider_cancel_confirmed") break;
+    if (r.action === "vip.set") {
+      const items = liveItemsFromAuditDetails(r.details);
+      if (items) lists.push(items);
+    }
+  }
+  const merged = mergeLiveItems(lists.reverse()); // mais antigos primeiro
+  if (merged.length > 0) return merged;
   return sub.lastProviderSubscriptionId
     ? [{ kind: "subscription" as const, providerId: sub.lastProviderSubscriptionId, plan: null, billingCycle: null, valueCents: null, since: null }]
     : [];
@@ -411,7 +425,7 @@ const usageMonthValidator = v.object({
 
 /**
  * Detalhe de uma org: membros (com último acesso), resumo da assinatura (sem documento, e-mail,
- * telefone, endereço, cartão nem ids do provedor), últimas 12 faturas, uso dos últimos 3 meses,
+ * telefone, endereço, cartão; ids do provedor só em `liveSubscriptionInfo`/`itemsToCancel`, para cancelar à mão no Asaas), últimas 12 faturas, uso dos últimos 3 meses,
  * nº de canais e onboarding. `null` se a org não existe.
  */
 export const getOrganization = query({
@@ -454,7 +468,7 @@ export const getOrganization = query({
         detachedByVipAt: v.union(v.null(), v.number()),
         /** O que ainda falta cancelar no Asaas (com `providerId`, só super-admin); vazio sem marcador. */
         itemsToCancel: v.array(liveItemValidator),
-        /** O que mostrar no aviso antes de ligar o VIP; `null` sem assinatura viva. Nunca ids do provedor. */
+        /** O que mostrar no aviso antes de ligar o VIP; `null` sem assinatura viva. Os `providerId` são só do super-admin (achar no Asaas). */
         liveSubscriptionInfo: v.union(
           v.null(),
           v.object({
@@ -466,6 +480,8 @@ export const getOrganization = query({
             currentPeriodEnd: v.union(v.null(), v.number()),
             cancelAt: v.union(v.null(), v.number()),
             hasPendingPayment: v.boolean(),
+            /** Plano da venda manual pendente: o que o 1º pagamento confirmado ativa. */
+            pendingPlan: v.union(v.null(), planValidator),
             items: v.array(liveItemValidator),
           }),
         ),
@@ -1453,6 +1469,12 @@ export const setVip = mutation({
     organizationId: v.id("organizations"),
     reason: v.string(),
     acknowledgeLiveSubscription: v.optional(v.boolean()),
+    /**
+     * O que a tela mostrou ao admin: `"<kind>:<providerId>"` de cada item de `liveSubscriptionInfo.items`.
+     * Com o aceite, se o conjunto atual do servidor for diferente (falta ou sobra), lança `live_subscription`
+     * de novo (`changed:true`). Ausente = comportamento antigo (basta o aceite).
+     */
+    acknowledgedItems: v.optional(v.array(v.string())),
   },
   returns: v.object({
     organizationId: v.id("organizations"),
@@ -1469,13 +1491,16 @@ export const setVip = mutation({
     if (isVipBilling(before)) vipError("already_vip", "Esta empresa já é VIP. Atualize a tela.");
     const sub = await subscriptionOf(ctx, org._id);
     const live = liveSubscriptionOf(before, sub);
-    if (live && args.acknowledgeLiveSubscription !== true) {
+    const liveError = (changed: boolean) =>
       vipError(
         "live_subscription",
-        "Esta empresa tem cobrança ativa no Asaas (veja cada item). Ao virar VIP ela deixa de ser cobrada pelo app, mas o que está no Asaas continua cobrando o cliente até você cancelar cada item, à mão. Confirme para continuar.",
-        { live, manualSteps: live.items.map((i) => MANUAL_STEP[i.kind]) },
+        changed
+          ? "A cobrança ativa no Asaas mudou desde que você abriu o aviso. Confira os itens de novo antes de confirmar."
+          : "Esta empresa tem cobrança ativa no Asaas (veja cada item). Ao virar VIP ela deixa de ser cobrada pelo app, mas o que está no Asaas continua cobrando o cliente até você cancelar cada item, à mão. Confirme para continuar.",
+        { live, manualSteps: live!.items.map((i) => MANUAL_STEP[i.kind]), changed },
       );
-    }
+    if (live && args.acknowledgeLiveSubscription !== true) liveError(false);
+    if (live && args.acknowledgedItems !== undefined && !acceptanceMatches(live.items, args.acknowledgedItems)) liveError(true);
     const now = Date.now();
     const wasBlocked = !resolveEntitlements(org, now).outboundAllowed;
     const detach = detachProviderPatch(sub, now);
@@ -1494,13 +1519,13 @@ export const setVip = mutation({
       targetId: org._id,
       summary: `VIP ligado (antes: ${before?.status ?? "sem billing"}${before?.plan ? `/${before.plan}` : ""}).${live ? ` Cobrança viva no gateway (${live.items.length} item(ns)): aviso aceito; vínculo local desfeito, cancelar no Asaas é manual.` : ""} Motivo: ${reason}`,
       details: {
-        before: billingAuditSnapshot(before, sub),
-        liveSubscription: live !== null,
-        acknowledgedLiveSubscription: live !== null,
-        providerLinkDetached: detach !== null,
         // Só aqui (nunca no Histórico da org): o que o admin precisa cancelar à mão e achar no Asaas.
         liveItems: live?.items ?? [],
         providerIds: detachedProviderIds(sub),
+        liveSubscription: live !== null,
+        acknowledgedLiveSubscription: live !== null,
+        providerLinkDetached: detach !== null,
+        before: billingAuditSnapshot(before, sub),
       },
       at: now,
     });
@@ -1525,6 +1550,10 @@ export const unsetVip = mutation({
     plan: planValidator,
     trialDays: v.number(),
     reason: v.string(),
+    /** Só quando a legacy tem venda/cobrança pendente no gateway (`live_subscription`): aceite do que a tela mostrou. */
+    acknowledgeLiveSubscription: v.optional(v.boolean()),
+    /** `"<kind>:<providerId>"` de cada item mostrado; conjunto diferente = `live_subscription` com `changed:true`. */
+    acknowledgedItems: v.optional(v.array(v.string())),
   },
   returns: v.object({ organizationId: v.id("organizations"), plan: planValidator, trialEndsAt: v.number(), trialDays: v.number() }),
   handler: async (ctx, args) => {
@@ -1538,6 +1567,23 @@ export const unsetVip = mutation({
     const before = org.billing;
     if (!isLegacyBilling(before)) vipError("not_legacy", "Esta empresa já tem plano, teste ou assinatura (não é legada nem VIP). Atualize a tela.");
     const sub = await subscriptionOf(ctx, org._id);
+    // Legacy com venda manual pendente (id da assinatura/checkout gravado): o vínculo é MANTIDO (a venda é
+    // legítima) e o 1º pagamento confirmado ativa o plano `activatesPlan` (o da venda, ou o do teste escolhido
+    // se a venda não gravou plano). Por isso pede aceite, igual ao setVip.
+    const live = liveSubscriptionOf(before, sub);
+    if (live) {
+      const activatesPlan = sub?.pendingPlanChange?.plan ?? args.plan;
+      const liveError = (changed: boolean) =>
+        vipError(
+          "live_subscription",
+          changed
+            ? "A cobrança pendente no Asaas mudou desde que você abriu o aviso. Confira os itens de novo antes de confirmar."
+            : `Esta empresa tem uma venda/cobrança pendente no Asaas. O vínculo continua: o primeiro pagamento confirmado ativa o plano ${activatesPlan} (assinante, sem teste). Confirme para iniciar o teste mesmo assim.`,
+          { live, activatesPlan, changed },
+        );
+      if (args.acknowledgeLiveSubscription !== true) liveError(false);
+      if (args.acknowledgedItems !== undefined && !acceptanceMatches(live.items, args.acknowledgedItems)) liveError(true);
+    }
     const now = Date.now();
     const next = trialAfterVip(before, { plan: args.plan, trialDays: args.trialDays, now });
     await applySubscriptionChange(ctx, {
@@ -1553,7 +1599,13 @@ export const unsetVip = mutation({
       targetType: "organization",
       targetId: org._id,
       summary: `VIP removido: teste ${args.plan} de ${args.trialDays} dias, fim ${spDayKey(next.trialEndsAt!)}. Motivo: ${reason}`,
-      details: { before: billingAuditSnapshot(before, sub), after: { status: "trial", plan: args.plan, trialDays: args.trialDays, trialEndsAt: next.trialEndsAt } },
+      details: {
+        after: { status: "trial", plan: args.plan, trialDays: args.trialDays, trialEndsAt: next.trialEndsAt },
+        acknowledgedLiveSubscription: live !== null,
+        // Itens ainda ligados ao gateway (vínculo mantido): NÃO são "a cancelar" do lembrete do VIP.
+        pendingSaleItems: live?.items ?? [],
+        before: billingAuditSnapshot(before, sub),
+      },
       at: now,
     });
     return { organizationId: org._id, plan: args.plan, trialEndsAt: next.trialEndsAt!, trialDays: args.trialDays };

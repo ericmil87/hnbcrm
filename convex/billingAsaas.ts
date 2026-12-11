@@ -1719,7 +1719,17 @@ export const internalApplyEvent = internalMutation({
     // ── Assinatura já apagada pelo app: só espelha a fatura; o estorno da 1ª fatura fecha o reembolso ──
     if (viaLast) {
       if (payment) await upsertInvoiceFromPayment(ctx, { organizationId: orgId, payment, now });
-      if (ev.event === "PAYMENT_REFUNDED" && payment && (await closeRefundIfFirstInvoice(ctx, { organizationId: orgId, sub, org, payment, now }))) {
+      // Só fecha o reembolso se a org NÃO tem assinatura viva: org que saiu do VIP e assinou de novo tem outra
+      // assinatura (Y) e o estorno da fatura da antiga (X) não pode cancelá-la nem largar o id de Y.
+      const hasLiveLink =
+        sub.providerSubscriptionId !== undefined ||
+        sub.pendingUpgrade !== undefined ||
+        sub.pendingUpgradeSubscriptionId !== undefined ||
+        sub.pendingCheckout !== undefined ||
+        sub.pendingCheckoutId !== undefined ||
+        sub.pendingAdjustment !== undefined ||
+        sub.pendingAdjustmentRef !== undefined;
+      if (ev.event === "PAYMENT_REFUNDED" && payment && !hasLiveLink && (await closeRefundIfFirstInvoice(ctx, { organizationId: orgId, sub, org, payment, now }))) {
         return await finish("processed", "reembolso concluído pelo estorno", orgId);
       }
       return await finish("processed", "assinatura encerrada pelo app", orgId);

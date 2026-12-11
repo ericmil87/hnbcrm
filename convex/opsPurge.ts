@@ -296,11 +296,21 @@ export const internalPurgeOrganizations = internalMutation({
     deletedThisRun: v.number(),
     orgRemoved: v.boolean(),
     rescheduled: v.boolean(),
+    /** Alvos recusados (assinatura desvinculada pelo VIP sem cancelar no Asaas): slugs; execução real lança. */
+    refused: v.optional(v.array(v.string())),
   }),
   handler: async (ctx, args) => {
     assertDeployment(args.confirmDeployment);
     const dryRun = args.dryRun ?? true;
     const { orgs, targets } = await targetOrgs(ctx, args.keepSlugs);
+    const refused: string[] = [];
+    for (const target of targets) {
+      const subs = await ctx.db.query("orgSubscriptions").withIndex("by_organization", (q) => q.eq("organizationId", target._id)).take(5);
+      if (subs.some((s) => s.detachedByVipAt !== undefined)) refused.push(target.slug);
+    }
+    if (refused.length > 0 && !dryRun) {
+      throw new Error(`recusado: org(s) com assinatura desvinculada pelo VIP (cancele no Asaas e declare em confirmProviderCancelled antes): ${refused.join(", ")}`);
+    }
     if (targets.length === 0) {
       return { dryRun, orgsTotal: orgs.length, targetsLeft: 0, current: null, deletedThisRun: 0, orgRemoved: false, rescheduled: false };
     }
@@ -311,7 +321,7 @@ export const internalPurgeOrganizations = internalMutation({
       for (const { table, index } of ORG_TABLES) {
         await db.query(table).withIndex(index, (q) => q.eq("organizationId", org._id)).take(1);
       }
-      return { dryRun, orgsTotal: orgs.length, targetsLeft: targets.length, current: org.slug, deletedThisRun: 0, orgRemoved: false, rescheduled: false };
+      return { dryRun, orgsTotal: orgs.length, targetsLeft: targets.length, current: org.slug, deletedThisRun: 0, orgRemoved: false, rescheduled: false, ...(refused.length > 0 ? { refused } : {}) };
     }
     const { deleted } = await purgeSome(ctx, org._id, BATCH);
     let orgRemoved = false;

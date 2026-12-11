@@ -83,7 +83,7 @@ export const platformTables = {
     targetType: v.string(),
     targetId: v.string(),
     summary: v.string(),
-    /** Retrato estruturado (JSON de campos de cobrança, sem ids do provedor nem PII), p.ex. o `billing` antes do VIP. */
+    /** Retrato estruturado (JSON, sempre válido, ≤ 3000): campos de cobrança sem PII, p.ex. o `billing` antes do VIP, e — só aqui — os ids do provedor que o VIP desvinculou (`liveItems`/`providerIds`). */
     details: v.optional(v.string()),
     createdAt: v.number(),
   })

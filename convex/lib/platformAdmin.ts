@@ -80,6 +80,45 @@ export async function requirePlatformAdmin(ctx: QueryCtx | MutationCtx): Promise
 export const PLATFORM_ADMIN_SUMMARY_MAX = 300;
 
 export const PLATFORM_ADMIN_DETAILS_MAX = 3000;
+/** Chaves de `details` que nunca são cortadas (a 1ª que perde espaço é a maior das demais). */
+const DETAILS_PRIORITY = ["liveItems", "providerIds", "items", "detachedByVipAt", "after"];
+
+/**
+ * JSON de `details` que SEMPRE é válido e cabe em `max`: as chaves prioritárias (ids do provedor, itens)
+ * vão primeiro; se estourar, as demais são trocadas por `{truncated:true}` da maior para a menor; só
+ * depois disso os arrays prioritários são encurtados. Nunca corta a string no meio.
+ */
+export function serializeAdminDetails(details: Record<string, unknown>, max = PLATFORM_ADMIN_DETAILS_MAX): string {
+  const keys = Object.keys(details);
+  const priority = DETAILS_PRIORITY.filter((k) => k in details);
+  const rest = keys.filter((k) => !priority.includes(k));
+  const build = (o: Record<string, unknown>) => {
+    const ordered: Record<string, unknown> = {};
+    for (const k of [...priority, ...rest]) if (k in o) ordered[k] = o[k];
+    return JSON.stringify(ordered);
+  };
+  const work: Record<string, unknown> = { ...details };
+  let json = build(work);
+  if (json.length <= max) return json;
+  const bySize = [...rest].sort((a, b) => JSON.stringify(work[b]).length - JSON.stringify(work[a]).length);
+  for (const k of bySize) {
+    work[k] = { truncated: true };
+    json = build(work);
+    if (json.length <= max) return json;
+  }
+  for (const k of priority) {
+    const val = work[k];
+    if (!Array.isArray(val)) continue;
+    let arr = val.slice();
+    while (arr.length > 1) {
+      arr = arr.slice(0, -1);
+      work[k] = arr;
+      json = build({ ...work, truncated: true });
+      if (json.length <= max) return json;
+    }
+  }
+  return JSON.stringify({ truncated: true });
+}
 
 /**
  * Registra uma ação de ESCRITA do super-admin em `platformAdminAudit` (porta única; também para o
@@ -106,7 +145,7 @@ export async function logPlatformAdminAction(
     targetType: args.targetType.slice(0, 80),
     targetId: args.targetId.slice(0, 120),
     summary: scrubAdminSummary(args.summary),
-    ...(args.details ? { details: JSON.stringify(args.details).slice(0, PLATFORM_ADMIN_DETAILS_MAX) } : {}),
+    ...(args.details ? { details: serializeAdminDetails(args.details) } : {}),
     createdAt: args.at ?? Date.now(),
   });
 }
