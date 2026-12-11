@@ -78,7 +78,7 @@ import { useRangeAppointments } from "./useRangeAppointments";
 import { useFillHeight } from "./useFillHeight";
 import { shortcutBlocked } from "@/lib/agendaShortcuts";
 import { isManualNoPlace, noPlaceTarget } from "@/lib/agendaConflict";
-import { bookingContextParts, bookingSheetExtraProps, rebookTarget } from "@/lib/agendaBooking";
+import { bookingContextParts, bookingSheetExtraProps, rebookTarget, rescheduleWho } from "@/lib/agendaBooking";
 import type { PickedClient } from "./ClientPickerSheet";
 
 const t = VIEWS_COPY;
@@ -779,7 +779,7 @@ export function AgendaPageView() {
               setRescheduling(null);
               openAppointment(id);
             }}
-            who={{}}
+            who={rescheduleWho(rescheduling.appointment)}
             reschedule={{
               appointmentId: rescheduling.appointment._id,
               serviceId: rescheduling.appointment.serviceId,

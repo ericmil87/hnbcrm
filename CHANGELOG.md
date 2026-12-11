@@ -4,6 +4,11 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 
 ## [Unreleased]
 
+### Agenda: ajustes do teste de ponta a ponta
+
+- **Remarcar pela fila de Pendências mostra o nome certo.** Antes a folha dizia "Cliente desta conversa" para todo mundo; agora mostra o nome do cliente (ou do convidado). Quem não vê o nome do cliente continua vendo o texto genérico.
+- **Densidade no celular.** O menu da barra da Agenda tem "Densidade compacta/padrão/confortável", para quem usa só o celular trocar o "Confortável" que virou padrão.
+
 ### Agenda no celular: menos toques
 
 - **Remarcar à vista no horário.** A barra do horário agora cabe em uma linha: a ação do momento (Chegou, Confirmar, Atendido ou Aprovar), "Remarcar" e o menu "⋯". Cancelar e Recusar são os primeiros itens do menu; nenhuma ação sumiu.

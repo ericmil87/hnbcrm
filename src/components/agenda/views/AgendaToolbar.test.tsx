@@ -118,6 +118,16 @@ describe("AgendaToolbar (celular): uma linha compacta", () => {
     fireEvent.click(screen.getByRole("menuitemradio", { name: "Semana" }));
     expect(p.onViewChange).toHaveBeenCalledWith("semana");
   });
+  it("menu do celular tem a densidade (3 opções, a atual marcada) e salva a escolha", () => {
+    const p = props({ isMobile: true, density: "confortavel" });
+    render(<AgendaToolbar {...p} />);
+    fireEvent.click(screen.getByRole("button", { name: /^Visão:/ }));
+    const items = screen.getAllByRole("menuitemradio").filter((i) => /^Densidade /.test(i.textContent ?? ""));
+    expect(items.map((i) => i.textContent)).toEqual(["Densidade compacta", "Densidade padrão", "Densidade confortável"]);
+    expect(screen.getByRole("menuitemradio", { name: "Densidade confortável" })).toHaveAttribute("aria-checked", "true");
+    fireEvent.click(screen.getByRole("menuitemradio", { name: "Densidade padrão" }));
+    expect(p.onDensityChange).toHaveBeenCalledWith("padrao");
+  });
   it("Hoje some quando já está em hoje", () => {
     render(<AgendaToolbar {...props({ isMobile: true, atToday: true })} />);
     expect(screen.queryByRole("button", { name: "Ir para hoje" })).toBeNull();
