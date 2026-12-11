@@ -132,6 +132,8 @@ const bookFields = {
   notes: v.optional(v.string()),
   idempotencyKey: v.optional(v.string()),
 };
+/** "Marcar de novo": o agendamento de origem (herda a conversa dele quando `conversationId` não vem; ver `inheritedConversation`). */
+const fromAppointmentArg = v.optional(v.id("schedAppointments"));
 const companionV = v.object({ guestName: v.string(), resourceIds: v.optional(v.array(v.id("schedResources"))) });
 
 /**
@@ -295,19 +297,38 @@ type BookInput = {
   idempotencyKey?: string;
 };
 
+/**
+ * "Marcar de novo" (acabamento do #258): quem não vê a conversa recebe o agendamento SEM `conversationId` e a tela não tem
+ * o que devolver. Com `fromAppointmentId` (o agendamento de origem, carregado na org e na VISIBILIDADE de quem marca) e sem
+ * `conversationId`, a marcação nova herda a conversa da origem, do MESMO contato. O id não volta na resposta.
+ */
+async function inheritedConversation(
+  ctx: MutationCtx,
+  member: Doc<"teamMembers">,
+  args: { organizationId: Id<"organizations">; contactId?: Id<"contacts">; conversationId?: Id<"conversations">; fromAppointmentId?: Id<"schedAppointments"> }
+): Promise<Id<"conversations"> | undefined> {
+  if (args.conversationId !== undefined || args.fromAppointmentId === undefined) return undefined;
+  const source = await loadVisibleAppointment(ctx, member, args.organizationId, args.fromAppointmentId);
+  if (!source.conversationId || (args.contactId !== undefined && source.contactId !== args.contactId)) return undefined;
+  const conversation = await ctx.db.get(source.conversationId);
+  return conversation && conversation.organizationId === args.organizationId ? conversation._id : undefined;
+}
+
 async function bookAsStaff(
   ctx: MutationCtx,
-  args: BookInput & { companions?: Array<{ guestName: string; resourceIds?: Id<"schedResources">[] }> },
+  args: BookInput & { companions?: Array<{ guestName: string; resourceIds?: Id<"schedResources">[] }>; fromAppointmentId?: Id<"schedAppointments"> },
   mode: "commit" | "preview"
 ): Promise<BookResult | Awaited<ReturnType<typeof bookPartyCore>>> {
   const { actor, now } = await enter(ctx, args.organizationId);
-  const { companions, ...rest } = args;
+  const { companions, fromAppointmentId, ...rest } = args;
   await assertEntitiesInOrg(ctx, args.organizationId, {
     ...rest,
     resourceIds: [...(args.resourceIds ?? []), ...(companions ?? []).flatMap((c) => c.resourceIds ?? [])],
   });
   await assertEntitiesInScope(ctx, humanMember(actor), rest);
-  const base = { ...rest, actor, origin: "staff" as const, mode, now };
+  // Herdada da origem DEPOIS das checagens de escopo: quem marca vê o agendamento de origem, não precisa ver a conversa.
+  const inherited = await inheritedConversation(ctx, humanMember(actor), { ...rest, fromAppointmentId });
+  const base = { ...rest, ...(inherited ? { conversationId: inherited } : {}), actor, origin: "staff" as const, mode, now };
   if (companions && companions.length > 0) return bookPartyCore(ctx, { ...base, companions });
   return bookAppointmentCore(ctx, base);
 }
@@ -339,7 +360,7 @@ async function previewRescheduleAs(
  * simula a remarcação desse agendamento (ver `previewRescheduleAs`).
  */
 export const previewBooking = mutation({
-  args: { ...bookFields, rescheduleAppointmentId: v.optional(v.id("schedAppointments")) },
+  args: { ...bookFields, rescheduleAppointmentId: v.optional(v.id("schedAppointments")), fromAppointmentId: fromAppointmentArg },
   returns: bookResultValidator,
   handler: async (ctx, args) => {
     const { rescheduleAppointmentId, ...rest } = args;
@@ -356,7 +377,7 @@ export const previewBooking = mutation({
 });
 
 export const bookAppointment = mutation({
-  args: { ...bookFields, companions: v.optional(v.array(companionV)) },
+  args: { ...bookFields, companions: v.optional(v.array(companionV)), fromAppointmentId: fromAppointmentArg },
   returns: bookReturnValidator,
   handler: async (ctx, args) => {
     const result = await bookAsStaff(ctx, args, "commit");

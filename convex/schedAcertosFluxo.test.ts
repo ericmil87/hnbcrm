@@ -16,6 +16,8 @@ import schema from "./schema";
 import { identityOf, seedAgenda } from "./lib/schedTestSeed.test-helper";
 import { assertMatchesReturns } from "./lib/assertMatchesValidator.test-helper";
 import { bookPartyCore } from "./lib/schedBookingOps";
+import { notifyPendingApproval } from "./lib/schedApprovalNotify";
+import { DEFAULT_PERMISSIONS } from "./lib/permissions";
 import { buildCustomerNoticeText, classifyStaffAct, resolveCustomerNotices } from "./lib/schedCustomerNotice";
 import * as notices from "./schedulingCustomerNotices";
 import * as scheduling from "./scheduling";
@@ -460,5 +462,85 @@ describe("8. ordem da fila e do grupo", () => {
     expect(r2.approvals.map((a) => a._id)).toEqual([p12, p16, p9]);
     expect(r2.capped.approvals).toBe(true); // o das 08:00 ficou de fora
     void past;
+  });
+
+  test("fila CHEIA de futuros e pedidos de início passado de fora (`pastLeftOut`): `capped` mesmo sem ler os passados", async () => {
+    const s = await setup({ notices: false });
+    const p9 = await staffPending(s, at(9));
+    const p12 = await staffPending(s, at(12));
+    const p16 = await staffPending(s, at(16));
+    void p9;
+    const member = (await t.run((ctx) => ctx.db.get(s.admin.memberId)))!;
+    vi.setSystemTime(at(10, 30));
+    // Futuros (≥ 10:00): exatamente 2 = o teto; o das 09:00 (passado) nem é lido.
+    const r = await t.run(async (ctx) => listPendingFor(ctx as never, agendaReaderOfMember(member), { organizationId: s.orgId, now: at(10, 30), limits: { perSection: 2, readCap: 3 } }));
+    expect(r.approvals.map((a) => a._id)).toEqual([p12, p16]);
+    expect(r.capped.approvals).toBe(true);
+  });
+});
+
+describe("acabamento do #258", () => {
+  test("reabrir no desfazer só os avisos DAQUELE pedido (dois pedidos na mesma conversa)", async () => {
+    const s = await setup({ notices: false });
+    const a = await aiPending(s);
+    const b = await staffPending(s, at(15));
+    await t.run(async (ctx) => {
+      await notifyPendingApproval(ctx, { appointment: (await ctx.db.get(b))!, tz: "America/Sao_Paulo" });
+    });
+    const ofB = (await pendingNotifications(s)).filter((n) => n.data?.appointmentId === b);
+    expect(ofB.length).toBeGreaterThan(0);
+    await admin(s).mutation(api.schedulingMutations.cancelAppointment, { organizationId: s.orgId, appointmentId: a });
+    await admin(s).mutation(api.schedulingMutations.cancelAppointment, { organizationId: s.orgId, appointmentId: b });
+    vi.setSystemTime(NOW + 60_000);
+    await admin(s).mutation(api.schedulingMutations.undoAppointmentStatus, { organizationId: s.orgId, appointmentId: a });
+    const rows = await pendingNotifications(s);
+    expect(rows.filter((n) => n.data?.appointmentId === a).every((n) => n.readAt === undefined)).toBe(true);
+    const bRows = rows.filter((n) => n.data?.appointmentId === b);
+    expect(bRows).toHaveLength(ofB.length);
+    expect(bRows.every((n) => n.readAt !== undefined && n.data?.resolvedReason === "appointment_cancelled")).toBe(true);
+  });
+
+  test("\"Marcar de novo\" por quem não tem `inbox`: sem `conversationId`, a marcação herda a conversa da origem (mesmo contato)", async () => {
+    const s = await setup({ notices: false });
+    const source = await book(s, at(10));
+    const noInbox = await t.run(async (ctx) => {
+      const userId = await ctx.db.insert("users", {});
+      const memberId = await ctx.db.insert("teamMembers", {
+        organizationId: s.orgId, userId, name: "Recepção", role: "admin", type: "human", status: "active",
+        permissions: { ...DEFAULT_PERMISSIONS.admin, inbox: "none" }, createdAt: NOW, updatedAt: NOW,
+      });
+      return { userId, memberId };
+    });
+    const as = t.withIdentity(identityOf(noInbox as never));
+    // A tela recebe o detalhe sem a conversa e devolve só contato/lead + a origem.
+    const d = await as.query(api.scheduling.getAppointment, { appointmentId: source });
+    expect(d?.appointment.conversationId).toBeUndefined();
+    const r = await as.mutation(api.schedulingMutations.bookAppointment, {
+      organizationId: s.orgId, serviceId: s.serviceId, startTime: at(14), contactId: s.contactId, leadId: s.leadId, fromAppointmentId: source,
+    });
+    expect(JSON.stringify(r)).not.toContain(s.conversationId);
+    expect((await t.run((ctx) => ctx.db.get(r.appointmentIds[0])))?.conversationId).toBe(s.conversationId);
+    // Outro contato: não herda.
+    const other = await newClient(s, "Bia");
+    const r2 = await as.mutation(api.schedulingMutations.bookAppointment, {
+      organizationId: s.orgId, serviceId: s.serviceId, startTime: at(15), contactId: other.contactId, fromAppointmentId: source,
+    });
+    expect((await t.run((ctx) => ctx.db.get(r2.appointmentIds[0])))?.conversationId).toBeUndefined();
+  });
+
+  test("origem de OUTRA org ou invisível: recusa como 'não encontrado' (nunca herda conversa alheia)", async () => {
+    const s = await setup({ notices: false, memberScope: true });
+    const source = await book(s, at(10));
+    const foreign = await t.run(async (ctx) => {
+      const orgId = await ctx.db.insert("organizations", { name: "Outra", slug: `o-${Math.random().toString(36).slice(2)}`, settings: { timezone: "America/Sao_Paulo", currency: "BRL", modules: { scheduling: true } }, createdAt: NOW, updatedAt: NOW } as never);
+      const a = (await ctx.db.get(source))!;
+      const { _id: _i, _creationTime: _c, ...rest } = a;
+      void [_i, _c];
+      return await ctx.db.insert("schedAppointments", { ...rest, organizationId: orgId, idempotencyKey: undefined } as never);
+    });
+    const base = { organizationId: s.orgId, serviceId: s.serviceId, startTime: at(14), contactId: s.contactId };
+    await expect(admin(s).mutation(api.schedulingMutations.bookAppointment, { ...base, fromAppointmentId: foreign })).rejects.toThrow(/não encontrado/);
+    // Restrito que não vê o agendamento de origem (lead de outro): mesma recusa.
+    await expect(t.withIdentity(identityOf(s.agent)).mutation(api.schedulingMutations.bookAppointment, { ...base, contactId: undefined, fromAppointmentId: source })).rejects.toThrow(/não encontrado/);
   });
 });
