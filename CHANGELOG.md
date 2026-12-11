@@ -4,6 +4,8 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 
 ## [Unreleased]
 
+## [0.87.0] - 2026-12-11
+
 ### Painel: números certos e mais leve
 
 - **"Leads ativos" e "Valor do funil" contam só o que está em aberto.** Etapas de ganho e de perda e leads arquivados ficam de fora. Em funil com mais de 500 leads, o painel conta os 500 mais recentes e mostra "500+", em vez de cortar sem avisar.
