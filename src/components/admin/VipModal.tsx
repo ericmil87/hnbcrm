@@ -13,7 +13,13 @@ import { adminPlanLabel } from "@/lib/adminLabels";
 import {
   DEFAULT_UNSET_DAYS,
   DEFAULT_UNSET_PLAN,
+  LIVE_CHANGED_NOTICE,
+  LIVE_SALE_ACCEPT,
+  activatesPlanOf,
+  liveSaleWarning,
   LIVE_SUBSCRIPTION_ACCEPT,
+  acknowledgedItemKeys,
+  isLiveChangedError,
   LIVE_SUBSCRIPTION_WARNING,
   VIP_PLANS,
   VIP_REASON_MAX,
@@ -45,11 +51,19 @@ export interface VipTarget {
 export interface VipSetInput {
   reason: string;
   acknowledgeLiveSubscription: boolean;
+  /** `"<kind>:<providerId>"` of the items the admin saw when accepting (sent with the acknowledgement). */
+  acknowledgedItems: string[];
 }
+
+/** Loading state of the figures a list row has to fetch before the warning can be shown. */
+export type LiveFiguresStatus = "loading" | "ready" | "failed";
 export interface VipUnsetInput {
   reason: string;
   plan: PlanKey;
   trialDays: VipTrialDays;
+  /** Plain legacy with a pending manual sale: acceptance of what the screen showed (same pattern as `setVip`). */
+  acknowledgeLiveSubscription: boolean;
+  acknowledgedItems: string[];
 }
 
 interface VipModalProps {
@@ -60,16 +74,21 @@ interface VipModalProps {
   onUnset: (target: VipTarget, input: VipUnsetInput) => Promise<void>;
   /** Figures for the warning of a list row (fetched by the container), when the snapshot has none. */
   liveFallback?: LiveSubscriptionInfo | null;
+  /** `loading`/`failed` of that fetch; absent = ready. The acceptance stays off until the list is on screen. */
+  liveStatus?: LiveFiguresStatus;
 }
 
-function LiveWarning({ live, accepted, onAccept, disabled }: { live: LiveSubscriptionInfo | null; accepted: boolean; onAccept: (v: boolean) => void; disabled: boolean }) {
+function LiveWarning({ variant, activatesPlan, live, status, notice, accepted, onAccept, disabled }: { variant: "detach" | "sale"; activatesPlan: string | null; live: LiveSubscriptionInfo | null; status: LiveFiguresStatus; notice: string | null; accepted: boolean; onAccept: (v: boolean) => void; disabled: boolean }) {
   const lines = live ? liveSubscriptionLines(live) : [];
   return (
     <div role="alert" className="space-y-3 rounded-field border border-semantic-warning/40 bg-semantic-warning/10 p-3 text-sm text-text-primary">
       <p className="flex gap-2">
         <AlertTriangle size={18} aria-hidden="true" className="mt-0.5 shrink-0 text-semantic-warning" />
-        <span>{LIVE_SUBSCRIPTION_WARNING}</span>
+        <span>{variant === "sale" ? liveSaleWarning(activatesPlan) : LIVE_SUBSCRIPTION_WARNING}</span>
       </p>
+      {notice && <p className="font-medium">{notice}</p>}
+      {!live && status === "loading" && <p role="status" className="text-text-secondary">Carregando itens…</p>}
+      {!live && status === "failed" && <p className="text-semantic-error">Não foi possível carregar os itens da cobrança. Feche e tente de novo.</p>}
       {live && live.items.length > 0 && <ProviderItemsList items={live.items} />}
       {live && live.items.length === 0 && lines.length > 0 && (
         <dl className="grid grid-cols-1 gap-2 sm:grid-cols-2">
@@ -81,12 +100,12 @@ function LiveWarning({ live, accepted, onAccept, disabled }: { live: LiveSubscri
           ))}
         </dl>
       )}
-      <Checkbox checked={accepted} onChange={(e) => onAccept(e.target.checked)} disabled={disabled} label={LIVE_SUBSCRIPTION_ACCEPT} />
+      <Checkbox checked={accepted && !!live} onChange={(e) => onAccept(e.target.checked)} disabled={disabled || !live} label={variant === "sale" ? LIVE_SALE_ACCEPT : LIVE_SUBSCRIPTION_ACCEPT} />
     </div>
   );
 }
 
-function Form({ target, onClose, onSet, onUnset, onPending, liveFallback }: Omit<VipModalProps, "target"> & { target: VipTarget; onPending: (p: boolean) => void }) {
+function Form({ target, onClose, onSet, onUnset, onPending, liveFallback, liveStatus = "ready" }: Omit<VipModalProps, "target"> & { target: VipTarget; onPending: (p: boolean) => void }) {
   const [reason, setReason] = useState("");
   const [touched, setTouched] = useState(false);
   const [plan, setPlan] = useState<PlanKey>(DEFAULT_UNSET_PLAN);
@@ -97,8 +116,13 @@ function Form({ target, onClose, onSet, onUnset, onPending, liveFallback }: Omit
   // The warning shows up front when the page already knows, or after the server said so (a subscription born meanwhile).
   const [raceLive, setRaceLive] = useState<LiveSubscriptionInfo | null | undefined>(undefined);
   const [accepted, setAccepted] = useState(false);
-  const needsAck = target.action === "set" && (target.liveSubscription || raceLive !== undefined);
+  const [notice, setNotice] = useState<string | null>(null);
   const live = raceLive ?? target.live ?? liveFallback ?? null;
+  // A row that said "live" but whose figures loaded as "no live billing anymore" has nothing to accept.
+  const [activatesPlan, setActivatesPlan] = useState<string | null>(null);
+  const needsAck = (raceLive !== undefined || (target.liveSubscription && !(liveStatus === "ready" && live === null)));
+  // The acceptance is bound to the list on screen: nothing to accept (or to confirm) until the items are shown.
+  const waitingItems = needsAck && live === null;
 
   const setPending = (p: boolean) => {
     setPendingState(p);
@@ -113,19 +137,23 @@ function Form({ target, onClose, onSet, onUnset, onPending, liveFallback }: Omit
     if (pending || stale) return;
     setTouched(true);
     if (vipReasonError(reason) !== null) return;
-    if (needsAck && !accepted) return;
+    if (needsAck && (!accepted || live === null)) return;
     setPending(true);
     setError(null);
     try {
       const clean = reason.replace(/\s+/g, " ").trim();
-      if (unset) await onUnset(target, { reason: clean, plan, trialDays: days });
-      else await onSet(target, { reason: clean, acknowledgeLiveSubscription: needsAck && accepted });
+      const ackItems = needsAck && live ? acknowledgedItemKeys(live.items) : [];
+      if (unset) await onUnset(target, { reason: clean, plan, trialDays: days, acknowledgeLiveSubscription: needsAck && accepted, acknowledgedItems: ackItems });
+      else await onSet(target, { reason: clean, acknowledgeLiveSubscription: needsAck && accepted, acknowledgedItems: ackItems });
       onClose();
     } catch (err) {
-      if (!unset && isLiveSubscriptionError(err)) {
+      if (isLiveSubscriptionError(err)) {
         // Race: a subscription appeared after the screen loaded. Show the same warning; the admin must accept it.
+        // If the items changed under an acceptance, say so: the list on screen is the new one and must be accepted again.
         setRaceLive(liveInfoOf(err));
+        setActivatesPlan(unset ? activatesPlanOf(err) : null);
         setAccepted(false);
+        setNotice(isLiveChangedError(err) ? LIVE_CHANGED_NOTICE : null);
         setError(null);
       } else {
         setError(vipErrorMessage(err, unset ? "Não foi possível retirar o VIP." : "Não foi possível tornar a empresa VIP."));
@@ -152,7 +180,7 @@ function Form({ target, onClose, onSet, onUnset, onPending, liveFallback }: Omit
         </p>
       )}
 
-      {needsAck && <LiveWarning live={live} accepted={accepted} onAccept={setAccepted} disabled={pending} />}
+      {needsAck && <LiveWarning variant={unset ? "sale" : "detach"} activatesPlan={activatesPlan} live={live} status={liveStatus} notice={notice} accepted={accepted} onAccept={setAccepted} disabled={pending} />}
 
       {unset && (
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -196,7 +224,7 @@ function Form({ target, onClose, onSet, onUnset, onPending, liveFallback }: Omit
         <Button type="button" variant="secondary" size="lg" onClick={onClose} disabled={pending}>
           {stale ? "Fechar" : "Cancelar"}
         </Button>
-        <Button type="submit" size="lg" loading={pending} disabled={stale || (needsAck && !accepted)}>
+        <Button type="submit" size="lg" loading={pending} disabled={stale || waitingItems || (needsAck && !accepted)}>
           {confirmLabel}
         </Button>
       </div>

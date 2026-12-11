@@ -108,7 +108,7 @@ export function vipReasonError(reason: string): string | null {
   return null;
 }
 
-/** Value lines of the live-subscription warning (never provider ids: the backend does not send them). */
+/** Summary figure lines of the live-subscription warning (the per-item ids, for the platform admin only, come from `items`). */
 export function liveSubscriptionLines(live: LiveSubscriptionInfo): Array<{ label: string; value: string }> {
   const lines: Array<{ label: string; value: string }> = [];
   if (live.chargeCents !== null) lines.push({ label: "Valor cobrado", value: formatMoney(live.chargeCents / 100) });
@@ -123,6 +123,32 @@ export function liveSubscriptionLines(live: LiveSubscriptionInfo): Array<{ label
 export const LIVE_SUBSCRIPTION_WARNING =
   "Esta empresa tem cobrança viva no Asaas. Ao virar VIP ela deixa de ser cobrada pelo app, mas o que está no Asaas continua cobrando o cliente até você cancelar cada item, à mão.";
 export const LIVE_SUBSCRIPTION_ACCEPT = "Entendi: vou cancelar cada item no Asaas à mão (e estornar cobranças, se for o caso).";
+
+/** `"<kind>:<providerId>"` of each item shown, exactly as the server compares them (`setVip.acknowledgedItems`). */
+export function acknowledgedItemKeys(items: ReadonlyArray<Pick<LiveItem, "kind" | "providerId">>): string[] {
+  return items.map((i) => `${i.kind}:${i.providerId ?? ""}`);
+}
+
+/** "Iniciar teste" on a legacy account with a pending manual sale: the sale link stays and its first payment activates a plan. */
+export function liveSaleWarning(activatesPlan: string | null): string {
+  const which = activatesPlan ? `o plano ${adminPlanLabel(activatesPlan)}` : "o plano da venda (ou o plano que você escolher, se a venda não definiu um)";
+  return `Esta empresa tem uma venda ou cobrança pendente no Asaas. O vínculo continua: o primeiro pagamento confirmado ativa ${which} como assinante, sem passar pelo teste.`;
+}
+export const LIVE_SALE_ACCEPT = "Entendi: se o cliente pagar, o plano é ativado como assinante e o teste deixa de valer.";
+
+/** `data.activatesPlan` of the `live_subscription` error of `unsetVip`. */
+export function activatesPlanOf(err: unknown): string | null {
+  const v = parseAdminError(err).data?.activatesPlan;
+  return typeof v === "string" ? v : null;
+}
+
+export const LIVE_CHANGED_NOTICE = "A cobrança desta empresa mudou enquanto você lia. Confira de novo.";
+
+/** The server refused the acknowledgement because the items it knows differ from the ones the admin accepted. */
+export function isLiveChangedError(err: unknown): boolean {
+  const p = parseAdminError(err);
+  return p.code === "live_subscription" && p.data?.changed === true;
+}
 
 export interface ParsedAdminError {
   code: string | null;

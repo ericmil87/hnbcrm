@@ -2,6 +2,10 @@ import { describe, expect, it } from "vitest";
 import { ConvexError } from "convex/values";
 import {
   VIP_TRIAL_DAYS,
+  acknowledgedItemKeys,
+  activatesPlanOf,
+  isLiveChangedError,
+  liveSaleWarning,
   adminActionLabel,
   isLiveSubscriptionError,
   isStaleVipError,
@@ -152,5 +156,22 @@ describe("history details", () => {
     expect(adminActionDetailLines("vip.set", "{not json")).toEqual([]);
     expect(adminActionDetailLines("vip.set", null)).toEqual([]);
     expect(adminActionDetailLines("trial.extend", JSON.stringify({ days: 7 }))).toEqual([]);
+  });
+});
+
+describe("acceptance bound to the list shown", () => {
+  it("keys are '<kind>:<providerId>' exactly as the server compares them", () => {
+    expect(acknowledgedItemKeys(live.items)).toEqual(["subscription:sub_111", "open_checkout:chk_222"]);
+    expect(acknowledgedItemKeys([{ kind: "open_adjustment", providerId: null }])).toEqual(["open_adjustment:"]);
+  });
+  it("detects the 'changed' refusal and the plan a pending sale would activate", () => {
+    const changed = new ConvexError({ code: "live_subscription", message: "m", changed: true, activatesPlan: "escala" } as never);
+    expect(isLiveChangedError(changed)).toBe(true);
+    expect(isLiveChangedError(new ConvexError({ code: "live_subscription", message: "m", changed: false } as never))).toBe(false);
+    expect(isLiveChangedError(new ConvexError({ code: "already_vip", changed: true } as never))).toBe(false);
+    expect(activatesPlanOf(changed)).toBe("escala");
+    expect(activatesPlanOf(new Error("x"))).toBeNull();
+    expect(liveSaleWarning("escala")).toMatch(/ativa o plano Escala como assinante, sem passar pelo teste/);
+    expect(liveSaleWarning(null)).toMatch(/plano da venda/);
   });
 });

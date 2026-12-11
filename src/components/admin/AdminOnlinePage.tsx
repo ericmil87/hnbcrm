@@ -1,4 +1,5 @@
-import { History, Radio } from "lucide-react";
+import { History, RefreshCw, Radio } from "lucide-react";
+import { Button } from "@/components/ui/Button";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
@@ -9,7 +10,8 @@ import { useSearchParamState } from "@/hooks/useSearchParamState";
 import { useStableValue } from "@/hooks/useStableQuery";
 import { enumParam } from "@/lib/searchParamState";
 import { RECENT_WINDOW_LABELS, RECENT_WINDOW_VALUES, type RecentWindow } from "@/lib/adminLists";
-import { AdminLoading, LoadMoreFooter, type PagedStatus } from "./adminUi";
+import { formatTime } from "@/lib/format";
+import { ADMIN_TIME_ZONE, AdminLoading, LoadMoreFooter, type PagedStatus } from "./adminUi";
 import { OnlineNowList, type OnlineRow } from "./OnlineNowList";
 
 const MAX_ROWS = 100;
@@ -22,6 +24,10 @@ export interface RecentlyOnlineProps {
   rows: ReadonlyArray<OnlineRow> | undefined;
   status: PagedStatus;
   onLoadMore: () => void;
+  /** When the list froze (loaded pages kept); `null`/absent while live. */
+  frozenAt?: number | null;
+  /** "Atualizar": unfreezes and reloads from the first page. */
+  onRefresh?: () => void;
 }
 
 interface AdminOnlineViewProps {
@@ -73,6 +79,15 @@ export function AdminOnlineView({ rows, now, recent }: AdminOnlineViewProps) {
               <OnlineNowList rows={recent.rows} now={now} seen />
             </section>
           )}
+          {recent.frozenAt != null && recent.onRefresh && (
+            <div className="flex flex-wrap items-center gap-3 text-caption text-text-muted">
+              <span className="tabular-nums">Lista atualizada às {formatTime(recent.frozenAt, { timeZone: ADMIN_TIME_ZONE })}</span>
+              <Button variant="secondary" size="md" onClick={recent.onRefresh} className="gap-1.5">
+                <RefreshCw size={14} aria-hidden="true" />
+                Atualizar
+              </Button>
+            </div>
+          )}
           <LoadMoreFooter status={recent.status} onLoadMore={recent.onLoadMore} />
         </section>
       )}
@@ -91,7 +106,7 @@ export function AdminOnlinePage() {
     <AdminOnlineView
       rows={rows}
       now={now}
-      recent={{ window: win.value, onWindowChange: (w) => win.set(w, { history: "replace" }), rows: recentRows, status: recent.status, onLoadMore: recent.loadMore }}
+      recent={{ window: win.value, onWindowChange: (w) => win.set(w, { history: "replace" }), rows: recentRows, status: recent.status, onLoadMore: recent.loadMore, frozenAt: recent.frozenAt, onRefresh: recent.refresh }}
     />
   );
 }

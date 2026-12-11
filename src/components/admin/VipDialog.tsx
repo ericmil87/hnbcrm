@@ -1,5 +1,7 @@
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useMutation, useQuery } from "convex/react";
+import type { Id } from "../../../convex/_generated/dataModel";
+import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { toast } from "sonner";
 import { api } from "../../../convex/_generated/api";
 import { useRoundedNow } from "@/hooks/useRoundedNow";
@@ -36,34 +38,71 @@ export function ProviderCancelDialog({ target, onClose }: { target: ProviderCanc
   );
 }
 
+type FiguresState = { status: "loading" } | { status: "ready"; info: LiveSubscriptionInfo | null } | { status: "failed" };
+
+function FiguresQuery({ organizationId, onState }: { organizationId: Id<"organizations">; onState: (s: FiguresState) => void }) {
+  const rounded = useRoundedNow();
+  const detail = useQuery(api.platformAdmin.getOrganization, { organizationId, now: rounded });
+  useEffect(() => {
+    if (detail === undefined) return;
+    onState({ status: "ready", info: (detail?.billing.liveSubscriptionInfo ?? null) as LiveSubscriptionInfo | null });
+  }, [detail, onState]);
+  return null;
+}
+
+function FiguresFailed({ onState }: { onState: (s: FiguresState) => void }) {
+  useEffect(() => onState({ status: "failed" }), [onState]);
+  return null;
+}
+
+/** Headless fetch of the warning figures for a list row; a failing query reports `failed` instead of crashing the page. */
+function LiveFiguresFeed({ organizationId, onState }: { organizationId: Id<"organizations">; onState: (s: FiguresState) => void }) {
+  return (
+    <ErrorBoundary resetKey={organizationId} fallback={<FiguresFailed onState={onState} />}>
+      <FiguresQuery organizationId={organizationId} onState={onState} />
+    </ErrorBoundary>
+  );
+}
+
 /** Container of the VIP dialog: wires `platformAdmin.setVip` / `unsetVip` and the success toasts. */
 export function VipDialog({ target, onClose }: { target: VipTarget | null; onClose: () => void }) {
   const setVip = useMutation(api.platformAdmin.setVip);
   const unsetVip = useMutation(api.platformAdmin.unsetVip);
-  // A list row only knows "there is a live subscription": fetch the figures of the warning for it.
-  const rounded = useRoundedNow();
-  const needsFigures = target !== null && target.action === "set" && target.liveSubscription && target.live === null;
-  const detail = useQuery(api.platformAdmin.getOrganization, needsFigures ? { organizationId: target.organizationId, now: rounded } : "skip");
-  const fallback = (detail?.billing.liveSubscriptionInfo ?? null) as LiveSubscriptionInfo | null;
+  // A list row only knows "there is a live subscription": fetch the items of the warning for it.
+  const needsFigures = target !== null && target.liveSubscription && target.live === null;
+  const [figures, setFigures] = useState<{ key: string; state: FiguresState } | null>(null);
+  const key = target ? `${target.organizationId}:${target.action}` : "";
+  const state: FiguresState = needsFigures && figures?.key === key ? figures.state : { status: "loading" };
+  const onState = useCallback((s: FiguresState) => setFigures({ key, state: s }), [key]);
   return (
-    <VipModal
-      target={target}
-      onClose={onClose}
-      liveFallback={fallback}
-      onSet={async (t, input) => {
-        const r = await setVip({
-          organizationId: t.organizationId,
-          reason: input.reason,
-          ...(input.acknowledgeLiveSubscription ? { acknowledgeLiveSubscription: true } : {}),
-        });
-        toast.success("Conta marcada como VIP", {
-          description: r.liveSubscription ? "Lembrete: cancele a assinatura no Asaas, à mão, para parar de cobrar o cliente." : undefined,
-        });
-      }}
-      onUnset={async (t, input) => {
-        const r = await unsetVip({ organizationId: t.organizationId, plan: input.plan, trialDays: input.trialDays, reason: input.reason });
-        toast.success(`Teste iniciado até ${formatDate(r.trialEndsAt, { timeZone: ADMIN_TIME_ZONE })}`);
-      }}
-    />
+    <>
+      {needsFigures && target && <LiveFiguresFeed organizationId={target.organizationId} onState={onState} />}
+      <VipModal
+        target={target}
+        onClose={onClose}
+        liveFallback={state.status === "ready" ? state.info : null}
+        liveStatus={needsFigures ? state.status : "ready"}
+        onSet={async (t, input) => {
+          const r = await setVip({
+            organizationId: t.organizationId,
+            reason: input.reason,
+            ...(input.acknowledgeLiveSubscription ? { acknowledgeLiveSubscription: true, acknowledgedItems: input.acknowledgedItems } : {}),
+          });
+          toast.success("Conta marcada como VIP", {
+            description: r.liveSubscription ? "Lembrete: cancele cada item no Asaas, à mão, para parar de cobrar o cliente." : undefined,
+          });
+        }}
+        onUnset={async (t, input) => {
+          const r = await unsetVip({
+            organizationId: t.organizationId,
+            plan: input.plan,
+            trialDays: input.trialDays,
+            reason: input.reason,
+            ...(input.acknowledgeLiveSubscription ? { acknowledgeLiveSubscription: true, acknowledgedItems: input.acknowledgedItems } : {}),
+          });
+          toast.success(`Teste iniciado até ${formatDate(r.trialEndsAt, { timeZone: ADMIN_TIME_ZONE })}`);
+        }}
+      />
+    </>
   );
 }

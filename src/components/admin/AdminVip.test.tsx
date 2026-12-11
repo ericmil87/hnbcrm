@@ -56,7 +56,7 @@ describe("VipModal: Tornar VIP", () => {
     expect(within(dialog).getByText(/Informe o motivo/)).toBeInTheDocument();
     await user.type(within(dialog).getByLabelText(/Motivo/), "Parceiro da casa");
     await user.click(within(dialog).getByRole("button", { name: "Tornar VIP" }));
-    await waitFor(() => expect(onSet).toHaveBeenCalledWith(expect.objectContaining({ name: "Acme" }), { reason: "Parceiro da casa", acknowledgeLiveSubscription: false }));
+    await waitFor(() => expect(onSet).toHaveBeenCalledWith(expect.objectContaining({ name: "Acme" }), { reason: "Parceiro da casa", acknowledgeLiveSubscription: false, acknowledgedItems: [] }));
     expect(onClose).toHaveBeenCalled();
   });
 
@@ -81,7 +81,7 @@ describe("VipModal: Tornar VIP", () => {
     await user.click(within(dialog).getByRole("checkbox"));
     expect(confirm).toBeEnabled();
     await user.click(confirm);
-    await waitFor(() => expect(onSet).toHaveBeenCalledWith(expect.anything(), { reason: "Cortesia", acknowledgeLiveSubscription: true }));
+    await waitFor(() => expect(onSet).toHaveBeenCalledWith(expect.anything(), { reason: "Cortesia", acknowledgeLiveSubscription: true, acknowledgedItems: ["subscription:sub_111aaa", "open_checkout:chk_222bbb"] }));
   });
 
   it("race: live_subscription from the server reopens the same warning and the second call carries the acknowledgement", async () => {
@@ -95,12 +95,12 @@ describe("VipModal: Tornar VIP", () => {
     expect(await within(dialog).findByRole("alert")).toHaveTextContent(/cancelar cada item, à mão/);
     expect(within(dialog).getByText("chk_222bbb")).toBeInTheDocument(); // items come from the error `live`
     expect(onClose).not.toHaveBeenCalled();
-    expect(onSet).toHaveBeenLastCalledWith(expect.anything(), { reason: "Cortesia", acknowledgeLiveSubscription: false });
+    expect(onSet).toHaveBeenLastCalledWith(expect.anything(), { reason: "Cortesia", acknowledgeLiveSubscription: false, acknowledgedItems: [] });
     const confirm = within(dialog).getByRole("button", { name: "Tornar VIP" });
     expect(confirm).toBeDisabled();
     await user.click(within(dialog).getByRole("checkbox"));
     await user.click(confirm);
-    await waitFor(() => expect(onSet).toHaveBeenLastCalledWith(expect.anything(), { reason: "Cortesia", acknowledgeLiveSubscription: true }));
+    await waitFor(() => expect(onSet).toHaveBeenLastCalledWith(expect.anything(), { reason: "Cortesia", acknowledgeLiveSubscription: true, acknowledgedItems: ["subscription:sub_111aaa", "open_checkout:chk_222bbb"] }));
     expect(onSet).toHaveBeenCalledTimes(2);
     await waitFor(() => expect(onClose).toHaveBeenCalled());
   });
@@ -146,7 +146,7 @@ describe("VipModal: Retirar VIP", () => {
     await user.selectOptions(days, "30");
     await user.type(within(dialog).getByLabelText(/Motivo/), "Virou cliente");
     await user.click(within(dialog).getByRole("button", { name: "Retirar VIP" }));
-    await waitFor(() => expect(onUnset).toHaveBeenCalledWith(expect.anything(), { reason: "Virou cliente", plan: "escala", trialDays: 30 }));
+    await waitFor(() => expect(onUnset).toHaveBeenCalledWith(expect.anything(), { reason: "Virou cliente", plan: "escala", trialDays: 30, acknowledgeLiveSubscription: false, acknowledgedItems: [] }));
   });
 
   it("maps not_legacy to PT-BR", async () => {
@@ -490,5 +490,123 @@ describe("ProviderCancelModal: Já cancelei", () => {
     expect(onClose).not.toHaveBeenCalled();
     finish();
     await waitFor(() => expect(onClose).toHaveBeenCalled());
+  });
+});
+
+describe("VipModal: the acceptance is bound to the list on screen", () => {
+  const rowTarget = (over: Partial<VipTarget> = {}) => setTarget({ liveSubscription: true, live: null, ...over });
+
+  it("opened from a row, the items are still loading: checkbox and confirm are disabled with 'Carregando itens…'", async () => {
+    const onSet = vi.fn().mockResolvedValue(undefined);
+    const { rerender } = render(<VipModal target={rowTarget()} liveStatus="loading" liveFallback={null} onClose={noop} onSet={onSet} onUnset={vi.fn()} />);
+    const user = userEvent.setup();
+    const dialog = screen.getByRole("dialog");
+    expect(within(dialog).getByText("Carregando itens…")).toBeInTheDocument();
+    expect(within(dialog).getByRole("checkbox")).toBeDisabled();
+    await user.type(within(dialog).getByLabelText(/Motivo/), "Cortesia");
+    expect(within(dialog).getByRole("button", { name: "Tornar VIP" })).toBeDisabled();
+    // the list arrives: the acceptance becomes possible and carries exactly those items
+    rerender(<VipModal target={rowTarget()} liveStatus="ready" liveFallback={live} onClose={noop} onSet={onSet} onUnset={vi.fn()} />);
+    expect(within(dialog).queryByText("Carregando itens…")).not.toBeInTheDocument();
+    expect(within(dialog).getAllByRole("listitem")).toHaveLength(2);
+    await user.click(within(dialog).getByRole("checkbox"));
+    await user.click(within(dialog).getByRole("button", { name: "Tornar VIP" }));
+    await waitFor(() => expect(onSet).toHaveBeenCalledWith(expect.anything(), { reason: "Cortesia", acknowledgeLiveSubscription: true, acknowledgedItems: ["subscription:sub_111aaa", "open_checkout:chk_222bbb"] }));
+  });
+
+  it("when loading the items fails: says so, nothing can be confirmed, and the dialog can be closed", async () => {
+    const onClose = vi.fn();
+    render(<VipModal target={rowTarget()} liveStatus="failed" liveFallback={null} onClose={onClose} onSet={vi.fn()} onUnset={vi.fn()} />);
+    const dialog = screen.getByRole("dialog");
+    expect(within(dialog).getByText(/Não foi possível carregar os itens/)).toBeInTheDocument();
+    expect(within(dialog).getByRole("checkbox")).toBeDisabled();
+    expect(within(dialog).getByRole("button", { name: "Tornar VIP" })).toBeDisabled();
+    await userEvent.setup().click(within(dialog).getByRole("button", { name: "Cancelar" }));
+    expect(onClose).toHaveBeenCalled();
+  });
+
+  it("the server says the items changed: new list, checkbox reset, 'mudou enquanto você lia' notice, and a new acceptance carries the new items", async () => {
+    const changed = { ...JSON.parse(JSON.stringify(live)), items: [live.items[1]] };
+    const onSet = vi
+      .fn()
+      .mockRejectedValueOnce(new ConvexError({ code: "live_subscription", message: "server", changed: true, live: changed, manualSteps: ["x"] }))
+      .mockResolvedValueOnce(undefined);
+    render(<VipModal target={setTarget({ liveSubscription: true, live })} onClose={noop} onSet={onSet} onUnset={vi.fn()} />);
+    const user = userEvent.setup();
+    const dialog = screen.getByRole("dialog");
+    await user.type(within(dialog).getByLabelText(/Motivo/), "Cortesia");
+    await user.click(within(dialog).getByRole("checkbox"));
+    await user.click(within(dialog).getByRole("button", { name: "Tornar VIP" }));
+    expect(await within(dialog).findByText("A cobrança desta empresa mudou enquanto você lia. Confira de novo.")).toBeInTheDocument();
+    expect(within(dialog).getAllByRole("listitem")).toHaveLength(1);
+    expect(within(dialog).getByRole("checkbox")).not.toBeChecked();
+    expect(within(dialog).getByRole("button", { name: "Tornar VIP" })).toBeDisabled();
+    await user.click(within(dialog).getByRole("checkbox"));
+    await user.click(within(dialog).getByRole("button", { name: "Tornar VIP" }));
+    await waitFor(() => expect(onSet).toHaveBeenLastCalledWith(expect.anything(), { reason: "Cortesia", acknowledgeLiveSubscription: true, acknowledgedItems: ["open_checkout:chk_222bbb"] }));
+  });
+});
+
+describe("VipModal: Iniciar teste on a legacy account with a pending manual sale", () => {
+  const unsetTarget = (over: Partial<VipTarget> = {}) => setTarget({ action: "unset", vip: false, liveSubscription: true, live, ...over });
+
+  it("warns that the first payment activates the sale's plan, lists the items and needs the acceptance", async () => {
+    const onUnset = vi.fn().mockResolvedValue(undefined);
+    render(<VipModal target={unsetTarget()} onClose={noop} onSet={vi.fn()} onUnset={onUnset} />);
+    const user = userEvent.setup();
+    const dialog = screen.getByRole("dialog", { name: "Iniciar teste" });
+    expect(within(dialog).getByRole("alert")).toHaveTextContent(/primeiro pagamento confirmado ativa/);
+    expect(within(dialog).getAllByRole("listitem")).toHaveLength(2);
+    await user.type(within(dialog).getByLabelText(/Motivo/), "Começar a cobrar");
+    const confirm = within(dialog).getByRole("button", { name: "Iniciar teste" });
+    expect(confirm).toBeDisabled();
+    await user.click(within(dialog).getByRole("checkbox"));
+    await user.click(confirm);
+    await waitFor(() =>
+      expect(onUnset).toHaveBeenCalledWith(expect.anything(), {
+        reason: "Começar a cobrar",
+        plan: "profissional",
+        trialDays: 14,
+        acknowledgeLiveSubscription: true,
+        acknowledgedItems: ["subscription:sub_111aaa", "open_checkout:chk_222bbb"],
+      }),
+    );
+  });
+
+  it("race: live_subscription from unsetVip shows the plan the sale would activate", async () => {
+    const onUnset = vi
+      .fn()
+      .mockRejectedValueOnce(new ConvexError({ code: "live_subscription", message: "server", activatesPlan: "escala", changed: false, live: JSON.parse(JSON.stringify(live)) }))
+      .mockResolvedValueOnce(undefined);
+    render(<VipModal target={setTarget({ action: "unset", vip: false })} onClose={noop} onSet={vi.fn()} onUnset={onUnset} />);
+    const user = userEvent.setup();
+    const dialog = screen.getByRole("dialog");
+    await user.type(within(dialog).getByLabelText(/Motivo/), "Começar a cobrar");
+    await user.click(within(dialog).getByRole("button", { name: "Iniciar teste" }));
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent(/ativa o plano Escala como assinante/);
+    await user.click(within(dialog).getByRole("checkbox"));
+    await user.click(within(dialog).getByRole("button", { name: "Iniciar teste" }));
+    await waitFor(() => expect(onUnset).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ acknowledgeLiveSubscription: true })));
+  });
+});
+
+describe("Estiveram online: frozen pages", () => {
+  const recentRows = [{ userId: "u9", name: "Caio", email: null, organizationId: null, organizationName: null, area: "pipeline", lastSeenAt: NOW - 5 * 3_600_000 }];
+  it("shows when the list was frozen and 'Atualizar' reloads it", async () => {
+    const onRefresh = vi.fn();
+    render(
+      <AdminOnlineView
+        rows={[]}
+        now={NOW}
+        recent={{ window: "24h", onWindowChange: noop, rows: recentRows, status: "CanLoadMore", onLoadMore: noop, frozenAt: NOW, onRefresh }}
+      />,
+    );
+    expect(screen.getByText(/Lista atualizada às 12:00/)).toBeInTheDocument();
+    await userEvent.setup().click(screen.getByRole("button", { name: "Atualizar" }));
+    expect(onRefresh).toHaveBeenCalled();
+  });
+  it("live list: no 'Atualizar'", () => {
+    render(<AdminOnlineView rows={[]} now={NOW} recent={{ window: "24h", onWindowChange: noop, rows: recentRows, status: "Exhausted", onLoadMore: noop, frozenAt: null, onRefresh: noop }} />);
+    expect(screen.queryByRole("button", { name: "Atualizar" })).not.toBeInTheDocument();
   });
 });
