@@ -4,6 +4,8 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 
 ## [Unreleased]
 
+## [0.88.0] - 2026-12-11
+
 ### Admin da plataforma: VIP, quem esteve online e listas melhores
 
 - **Conta VIP com um clique (e para desfazer).** Na empresa, o dono marca a conta como VIP (sem plano, sem cobrança, sem aviso) ou a tira do VIP para um teste do plano que escolher (3, 7, 14 ou 30 dias). Se a empresa ainda tem assinatura ativa no Asaas, o painel avisa antes e só segue com a confirmação do dono; a assinatura continua sendo cancelada à mão no Asaas. Tudo fica registrado, com o estado anterior da cobrança. Depois de virar VIP, o painel mantém o lembrete "Falta cancelar no Asaas", com o que cancelar, até o dono declarar "Já cancelei".
