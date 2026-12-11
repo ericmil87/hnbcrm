@@ -8,11 +8,19 @@ import {
   groqFilenameFor,
   groqHeaderCooldownMs,
   groqLongAudioSeconds,
+  groqTimeoutMsFor,
   parseGroqDurationMs,
   parseGroqTranscription,
   reserveGroqBudget,
 } from "./groqTranscription";
-import { localProcessingEstimateMs, planTranscriptionRoute, whisperLocalRtf } from "./transcriptionPolicy";
+import {
+  groqFirstForCustomerAudio,
+  isSuspectTranscript,
+  localProcessingEstimateMs,
+  nextLocalOverheadEwmaMs,
+  planTranscriptionRoute,
+  whisperLocalRtf,
+} from "./transcriptionPolicy";
 
 const H = (h: Record<string, string>) => ({ get: (n: string) => h[n.toLowerCase()] ?? null });
 const T0 = Date.UTC(2026, 10, 18, 12, 30, 0);
@@ -158,10 +166,88 @@ describe("planTranscriptionRoute", () => {
     expect(planTranscriptionRoute({ ...base, estimatedSeconds: 30, localQueueWaitMs: 90_000 })).toEqual(["groq", "local"]);
     expect(planTranscriptionRoute({ ...base, estimatedSeconds: 600, groqAvailable: false })).toEqual(["local"]);
   });
+  test("cliente esperando + Groq primeiro para cliente → Groq primeiro; sem Groq continua só local", () => {
+    const waiting = { ...base, estimatedSeconds: 30, customerWaiting: true, groqFirstForCustomer: true };
+    expect(planTranscriptionRoute(waiting)).toEqual(["groq", "local"]);
+    expect(planTranscriptionRoute({ ...waiting, groqAvailable: false })).toEqual(["local"]);
+    expect(planTranscriptionRoute({ ...waiting, groqFirstForCustomer: false })).toEqual(["local", "groq"]);
+    expect(planTranscriptionRoute({ ...waiting, customerWaiting: false })).toEqual(["local", "groq"]);
+    // Campos ausentes = false: expectativas antigas mantidas.
+    expect(planTranscriptionRoute({ ...base, estimatedSeconds: 30, groqFirstForCustomer: true })).toEqual(["local", "groq"]);
+  });
+  test("env GROQ_CUSTOMER_AUDIO: off desliga; ausente/outro = ligado", () => {
+    expect(groqFirstForCustomerAudio(undefined)).toBe(true);
+    expect(groqFirstForCustomerAudio("")).toBe(true);
+    expect(groqFirstForCustomerAudio("on")).toBe(true);
+    expect(groqFirstForCustomerAudio("qualquer")).toBe(true);
+    expect(groqFirstForCustomerAudio("off")).toBe(false);
+    expect(groqFirstForCustomerAudio(" OFF ")).toBe(false);
+  });
+  test("teto proporcional do POST da Groq: 15 s + 200 ms/s, entre 15 s e 60 s", () => {
+    expect(groqTimeoutMsFor(0)).toBe(15_000);
+    expect(groqTimeoutMsFor(Number.NaN)).toBe(15_000);
+    expect(groqTimeoutMsFor(-5)).toBe(15_000);
+    expect(groqTimeoutMsFor(20)).toBe(19_000);
+    expect(groqTimeoutMsFor(30)).toBe(21_000);
+    expect(groqTimeoutMsFor(225)).toBe(60_000);
+    expect(groqTimeoutMsFor(600)).toBe(60_000);
+  });
   test("estimativa da fila local", () => {
     expect(whisperLocalRtf(undefined)).toBe(0.8);
     expect(whisperLocalRtf("0.43")).toBe(0.43);
     expect(whisperLocalRtf("0")).toBe(0.8);
-    expect(localProcessingEstimateMs(250_000, 0.8)).toBe(85_000); // 100 s × 0,8 + 5 s
+    // Custo fixo padrão 12 s até haver média (medido ≈ 13,9 s; antes 5 s).
+    expect(localProcessingEstimateMs(250_000, 0.8)).toBe(92_000); // 100 s × 0,8 + 12 s
+    expect(localProcessingEstimateMs(250_000, 0.8, 20_000)).toBe(100_000);
+    expect(localProcessingEstimateMs(250_000, 0.8, 1_000)).toBe(85_000); // piso 5 s
+    expect(localProcessingEstimateMs(250_000, 0.8, 999_000)).toBe(140_000); // teto 60 s
+  });
+  test("média móvel do custo fixo local (α 0,2, piso 5 s, teto 60 s)", () => {
+    // Sem média: parte de 12 s; amostra 30 s − 0,8 × 20 s = 14 s → 12 + 0,2 × 2 = 12,4 s.
+    expect(nextLocalOverheadEwmaMs(undefined, 30_000, 20, 0.8)).toBe(12_400);
+    expect(nextLocalOverheadEwmaMs(20_000, 30_000, 20, 0.8)).toBe(18_800);
+    // Amostra fora da faixa é cortada antes da média.
+    expect(nextLocalOverheadEwmaMs(12_000, 500_000, 1, 0.8)).toBe(21_600);
+    expect(nextLocalOverheadEwmaMs(5_000, 0, 60, 0.8)).toBe(5_000);
+    expect(nextLocalOverheadEwmaMs(60_000, 999_000, 0, 0.8)).toBe(60_000);
+    // Entrada inválida não mexe.
+    expect(nextLocalOverheadEwmaMs(15_000, Number.NaN, 10, 0.8)).toBe(15_000);
+    expect(nextLocalOverheadEwmaMs(15_000, -1, 10, 0.8)).toBe(15_000);
+  });
+});
+
+describe("isSuspectTranscript (eco do prompt / alucinação conhecida)", () => {
+  test("eco do initial_prompt, com e sem acento", () => {
+    expect(isSuspectTranscript("Transcrição em português do Brasil.", 1)).toBe(true);
+    expect(isSuspectTranscript("Transcrição de uma nota de voz em português do Brasil.", 2)).toBe(true);
+    expect(isSuspectTranscript("transcricao em portugues do brasil", 1)).toBe(true);
+  });
+  test("frase real que cita os termos, com > 40 letras de conteúdo, não é eco", () => {
+    expect(
+      isSuspectTranscript(
+        "Oi, preciso da transcrição em português do Brasil daquele contrato que mandei ontem para vocês, pode ser?",
+        9
+      )
+    ).toBe(false);
+    expect(isSuspectTranscript("Quero falar português do Brasil", 2)).toBe(false);
+    // Revisão: frase curta com UMA palavra fora do prompt é fala real.
+    expect(isSuspectTranscript("Faz a transcrição em português do Brasil, por favor", 3)).toBe(false);
+    expect(isSuspectTranscript("Transcrição em português do Brasil, obrigado", 2)).toBe(false);
+  });
+  test("alucinações conhecidas: só a frase exata", () => {
+    expect(isSuspectTranscript("Legendas pela comunidade Amara.org", 4)).toBe(true);
+    expect(isSuspectTranscript("Obrigado por assistir!", 2)).toBe(true);
+    expect(isSuspectTranscript("  Inscreva-se no canal.  ", 2)).toBe(true);
+    expect(isSuspectTranscript("Obrigado por assistir a aula de ontem, foi ótima", 5)).toBe(false);
+  });
+  test("vazio: suspeito só a partir de 3 s", () => {
+    expect(isSuspectTranscript("", 2.7)).toBe(false);
+    expect(isSuspectTranscript("", 3)).toBe(true);
+    expect(isSuspectTranscript("   ", 10)).toBe(true);
+    expect(isSuspectTranscript(undefined, 10)).toBe(true);
+    expect(isSuspectTranscript("", undefined)).toBe(false);
+  });
+  test("fala normal não é suspeita", () => {
+    expect(isSuspectTranscript("Bom dia, queria marcar para sexta às 10h", 4)).toBe(false);
   });
 });

@@ -2948,6 +2948,8 @@ const applicationTables = {
     localInFlight: v.optional(
       v.array(v.object({ messageId: v.id("messages"), startedAt: v.number(), estMs: v.number() }))
     ),
+    // Key `local`: média móvel do custo fixo por áudio do Whisper local (ms).
+    localOverheadEwmaMs: v.optional(v.number()),
     updatedAt: v.number(),
   }).index("by_key", ["key"]),
 
