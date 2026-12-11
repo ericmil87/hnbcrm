@@ -40,7 +40,7 @@ export const VOCAB = {
   connectNumber: "Conectar número",
   connectionCode: "código de conexão",
   channel: { one: "canal", many: "canais" },
-  origin: { one: "origem", many: "origens", title: "Origem", leadSources: "Origens dos leads" },
+  origin: { one: "origem", many: "origens", title: "Origem", leadSources: "Origens dos leads", none: "Sem origem", unknown: "Origem desconhecida" },
   label: { one: "etiqueta", many: "Etiquetas" },
   followUp: { name: "Follow-up", many: "Follow-ups" },
   draft: { name: "Rascunho" },

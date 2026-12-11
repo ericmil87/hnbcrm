@@ -4,6 +4,15 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 
 ## [Unreleased]
 
+### Painel: números certos e mais leve
+
+- **"Leads ativos" e "Valor do funil" contam só o que está em aberto.** Etapas de ganho e de perda e leads arquivados ficam de fora. Em funil com mais de 500 leads, o painel conta os 500 mais recentes e mostra "500+", em vez de cortar sem avisar.
+- **"Requer atenção" bate com o contador do menu.** Os dois usam a mesma regra.
+- **Tarefas num cartão só.** Atrasadas, de hoje e as suas, com atalho para a lista de Tarefas e as suas 5 mais urgentes.
+- **Resumo do funil com horário.** O resumo mostra "Atualizado há…" e se renova sozinho a cada 5 minutos ou no botão "Atualizar"; o painel aberto o dia todo ficou bem mais leve.
+- **Menos vitrine.** Saíram os blocos "Plataforma HNBCRM", "Em breve" e "Desempenho da equipe" (que contava pelo interruptor da IA, não por quem atendeu).
+- **Gráficos dos Relatórios na cor do seu tema.**
+
 ## [0.86.0] - 2026-12-10
 
 ### Suporte dentro do app

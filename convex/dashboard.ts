@@ -5,6 +5,17 @@ import { requireAuth } from "./lib/auth";
 import { batchGet } from "./lib/batchGet";
 import { loadMemberScope, listScopedLeads } from "./lib/memberScopeDb";
 import type { MemberScope } from "./lib/memberScope";
+import { LEAD_COUNT_CAP } from "./boards";
+import {
+  DASHBOARD_MY_TASKS_CAP,
+  DASHBOARD_MY_TASKS_SHOWN,
+  DASHBOARD_RESTRICTED_TASKS_CAP,
+  DASHBOARD_TASK_WINDOW_CAP,
+  countTaskWindow,
+  sanitizeDayBounds,
+  sortMyTasks,
+  summarizeBoardStages,
+} from "./lib/dashboardOverview";
 
 // ── Carteira por responsável: o painel do membro RESTRITO ────────────────────
 // Todo agregado sai SÓ dos leads da carteira dele (`listScopedLeads`, ativos); nada é lido da org
@@ -731,6 +742,235 @@ export const internalGetDashboardStats = internalQuery({
       teamPerformance,
       pendingHandoffs: handoffs.length,
       tasks,
+    };
+  },
+});
+
+// ── Painel atual, consultas pequenas (PR-1 do Painel v2) ─────────────────────
+// O front deixou de assinar `getDashboardStats` (lia funis, até 500 leads por funil, 2.000 leads e
+// 2.000 tarefas, e rodava de novo a cada mensagem porque cada mensagem regrava o lead). No lugar:
+//  - `getOverviewHeader` (assinada): nome da org e membros ativos;
+//  - `getTasksOverview` (assinada): atrasadas/de hoje e as minhas, por índice com teto;
+//  - `getPipelineOverview` (SEM assinatura, chamada por `useConvex().query` a cada 5 min com a tela
+//    visível): estoque por etapa, que precisa ler os leads do funil.
+// "Requer atenção" usa `handoffs.getPendingHandoffCount`, a mesma assinatura do contador do menu.
+// `getDashboardStats` e as demais funções acima continuam iguais (REST, MCP, PWA antigo).
+
+/** Teto de membros lidos para contar a equipe (removidos inclusos na leitura, fora da conta). */
+const OVERVIEW_MEMBER_CAP = 200;
+
+export const getOverviewHeader = query({
+  args: { organizationId: v.id("organizations") },
+  returns: v.object({ organizationName: v.string(), teamMemberCount: v.number() }),
+  handler: async (ctx, args) => {
+    await requireAuth(ctx, args.organizationId);
+    const org = await ctx.db.get(args.organizationId);
+    const members = await ctx.db
+      .query("teamMembers")
+      .withIndex("by_organization", (q) => q.eq("organizationId", args.organizationId))
+      .take(OVERVIEW_MEMBER_CAP);
+    return {
+      organizationName: org?.name ?? "",
+      teamMemberCount: members.filter((m) => m.removedAt === undefined).length,
+    };
+  },
+});
+
+const pipelineStageValidator = v.object({
+  stageId: v.id("stages"),
+  stageName: v.string(),
+  stageColor: v.string(),
+  stageOrder: v.number(),
+  leadCount: v.number(),
+  totalValue: v.number(),
+  isClosedWon: v.boolean(),
+  isClosedLost: v.boolean(),
+});
+
+/**
+ * Estoque do funil por etapa, só leads NÃO arquivados (índice com `archivedAt`, teto de
+ * `LEAD_COUNT_CAP` como `boards.getLeadCountsByBoard`). `openLeads`/`openValue` = etapas que não são
+ * de ganho nem de perda. `capped` = o funil tem mais leads que o teto (a tela mostra "500+").
+ * Lê leads: o front chama SEM assinatura (ver o comentário do bloco).
+ */
+export const getPipelineOverview = query({
+  args: { organizationId: v.id("organizations") },
+  returns: v.array(
+    v.object({
+      boardId: v.id("boards"),
+      boardName: v.string(),
+      boardColor: v.string(),
+      boardOrder: v.number(),
+      openLeads: v.number(),
+      openValue: v.number(),
+      capped: v.boolean(),
+      stages: v.array(pipelineStageValidator),
+    })
+  ),
+  handler: async (ctx, args) => {
+    const me = await requireAuth(ctx, args.organizationId);
+    const scope = await loadMemberScope(ctx, me);
+    const boards = (await activeBoards(ctx, args.organizationId)).sort((a, b) => a.order - b.order);
+    return await Promise.all(
+      boards.map(async (board) => {
+        const [stages, leads] = await Promise.all([
+          ctx.db.query("stages").withIndex("by_board", (q) => q.eq("boardId", board._id)).collect(),
+          scope.all
+            ? ctx.db
+                .query("leads")
+                .withIndex("by_organization_and_board_and_archived", (q) =>
+                  q.eq("organizationId", args.organizationId).eq("boardId", board._id).eq("archivedAt", undefined)
+                )
+                // Acima do teto, conta os mais RECENTES (os abertos novos não podem ficar de fora).
+                .order("desc")
+                .take(LEAD_COUNT_CAP + 1)
+            : // Carteira: só os leads que o restrito lista, mesmo teto (somar a org vazaria o volume).
+              listScopedLeads(ctx, scope, {
+                organizationId: args.organizationId,
+                boardId: board._id,
+                archived: false,
+                limit: LEAD_COUNT_CAP + 1,
+              }),
+        ]);
+        const capped = leads.length > LEAD_COUNT_CAP;
+        const summary = summarizeBoardStages(stages, capped ? leads.slice(0, LEAD_COUNT_CAP) : leads);
+        return {
+          boardId: board._id,
+          boardName: board.name,
+          boardColor: board.color,
+          boardOrder: board.order,
+          openLeads: summary.openLeads,
+          openValue: summary.openValue,
+          capped,
+          stages: summary.stages,
+        };
+      })
+    );
+  },
+});
+
+const ACTIVE_TASK_STATUSES = ["pending", "in_progress"] as const;
+
+/**
+ * Cartão "Tarefas" do painel: atrasadas e de hoje (da org; do restrito, só as dele) e as minhas
+ * (responsável principal), tudo por índice com teto. `now` vem arredondado do cliente
+ * (`useRoundedNow`) e `dayStart`/`dayEnd` são o dia local dele.
+ *
+ * Simplificação: a lista "minhas" usa o índice do responsável principal (`assignedTo`); tarefa em
+ * que o membro é só responsável secundário (`assigneeIds`) aparece na tela Tarefas, não aqui.
+ */
+export const getTasksOverview = query({
+  args: {
+    organizationId: v.id("organizations"),
+    now: v.number(),
+    dayStart: v.number(),
+    dayEnd: v.number(),
+  },
+  returns: v.object({
+    overdue: v.number(),
+    overdueCapped: v.boolean(),
+    dueToday: v.number(),
+    dueTodayCapped: v.boolean(),
+    myCount: v.number(),
+    myCountCapped: v.boolean(),
+    myTasks: v.array(
+      v.object({
+        _id: v.id("tasks"),
+        title: v.string(),
+        priority: v.string(),
+        status: v.string(),
+        dueDate: v.optional(v.number()),
+        labels: v.array(v.object({ _id: v.id("taskLabels"), name: v.string(), color: v.string() })),
+      })
+    ),
+  }),
+  handler: async (ctx, args) => {
+    const me = await requireAuth(ctx, args.organizationId);
+    const scope = await loadMemberScope(ctx, me);
+    const now = Number.isFinite(args.now) ? args.now : 0;
+    const { dayStart, dayEnd } = sanitizeDayBounds(now, args.dayStart, args.dayEnd);
+
+    // Minhas (responsável principal). Quem vê tudo: as mais novas por status, completadas abaixo com
+    // as atrasadas/de hoje da faixa da org. Restrito: lote maior em ordem CRESCENTE (as mais antigas,
+    // onde ficam as vencidas), porque os contadores dele saem só daqui.
+    const myCap = scope.all ? DASHBOARD_MY_TASKS_CAP : DASHBOARD_RESTRICTED_TASKS_CAP;
+    const myPages = await Promise.all(
+      ACTIVE_TASK_STATUSES.map((status) =>
+        ctx.db
+          .query("tasks")
+          .withIndex("by_organization_and_assigned_and_status", (q) =>
+            q.eq("organizationId", args.organizationId).eq("assignedTo", me._id).eq("status", status)
+          )
+          .order(scope.all ? "desc" : "asc")
+          .take(myCap + 1)
+      )
+    );
+    const myCountCapped = myPages.some((p) => p.length > myCap);
+    const mine = myPages.flatMap((p) => p.slice(0, myCap));
+
+    let overdue: number;
+    let dueToday: number;
+    let overdueCapped: boolean;
+    let dueTodayCapped: boolean;
+    if (scope.all) {
+      // Faixa "prazo até o fim de hoje", da mais nova para a mais antiga: as de hoje vêm primeiro.
+      const windows = await Promise.all(
+        ACTIVE_TASK_STATUSES.map((status) =>
+          ctx.db
+            .query("tasks")
+            .withIndex("by_organization_and_status_and_due_date", (q) =>
+              q
+                .eq("organizationId", args.organizationId)
+                .eq("status", status)
+                .gt("dueDate", undefined)
+                .lte("dueDate", dayEnd)
+            )
+            .order("desc")
+            .take(DASHBOARD_TASK_WINDOW_CAP + 1)
+        )
+      );
+      const read = windows.map((w) => w.slice(0, DASHBOARD_TASK_WINDOW_CAP));
+      const capped = windows.map((w) => w.length > DASHBOARD_TASK_WINDOW_CAP);
+      // Capada, a faixa cortou as mais antigas: atrasadas é "pelo menos"; de hoje só se o corte
+      // ainda caiu dentro do dia (o último lido é de hoje).
+      overdueCapped = capped.some(Boolean);
+      dueTodayCapped = read.some((w, i) => capped[i] && (w[w.length - 1]?.dueDate ?? 0) >= dayStart);
+      ({ overdue, dueToday } = countTaskWindow(read.flat(), now, dayStart, dayEnd));
+      // Minhas atrasadas/de hoje já lidas na faixa entram na lista mesmo se forem antigas.
+      const seen = new Set(mine.map((t) => t._id));
+      for (const t of read.flat()) {
+        if (t.assignedTo === me._id && !seen.has(t._id)) {
+          seen.add(t._id);
+          mine.push(t);
+        }
+      }
+    } else {
+      // Carteira: contadores só das tarefas dele (nada da org é lido para depois filtrar).
+      overdueCapped = myCountCapped;
+      dueTodayCapped = myCountCapped;
+      ({ overdue, dueToday } = countTaskWindow(mine, now, dayStart, dayEnd));
+    }
+
+    const shown = sortMyTasks(mine, { now, dayStart, dayEnd }).slice(0, DASHBOARD_MY_TASKS_SHOWN);
+    const labelMap = await batchGet(ctx.db, shown.flatMap((t) => t.labelIds ?? []));
+    return {
+      overdue,
+      overdueCapped,
+      dueToday,
+      dueTodayCapped,
+      myCount: mine.length,
+      myCountCapped,
+      myTasks: shown.map((t) => ({
+        _id: t._id,
+        title: t.title,
+        priority: t.priority,
+        status: t.status,
+        dueDate: t.dueDate,
+        labels: (t.labelIds ?? []).flatMap((id) => {
+          const l = labelMap.get(id);
+          return l ? [{ _id: l._id, name: l.name, color: l.color }] : [];
+        }),
+      })),
     };
   },
 });

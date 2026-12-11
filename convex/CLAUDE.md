@@ -119,11 +119,12 @@ Every mutation that creates/updates/deletes an entity:
 
 ## Key Indexes
 
-All tables use `by_organization` first. Compound indexes:
-- `leads`: `by_organization_and_stage`, `by_organization_and_assigned`, `by_organization_and_board`
-- `conversations`: `by_lead_and_channel`, `by_organization_and_status`; `messages`: `by_conversation_and_created`; `stages`: `by_board_and_order`
+Org-owned tables start their indexes with `organizationId` (`by_organization…`); child tables index by the parent (`stages.by_board`, `messages.by_conversation…`). `convex/schema.ts` is the source of truth; the ones most used:
+- `leads`: `by_organization_and_board_and_archived` (funnel lists/counts, archived out by index), `by_organization_and_channel_config_and_board_and_archived`, `by_organization_and_stage`, `by_organization_and_assigned`, `by_organization_and_created`, `by_organization_and_closed`, `by_organization_and_archived`
+- `conversations`: `by_organization_and_archived_and_last_message` (+ `_and_has_unread_`, per department/unit/channel/assignee variants), `by_lead_and_channel`, `by_channel_config_and_external_chat`; `messages`: `by_conversation_and_created`, `by_organization_and_external_id`; `stages`: `by_board`, `by_board_and_order`
+- `tasks`: `by_organization_and_status_and_due_date`, `by_organization_and_assigned_and_status`, `by_organization_and_completed_at`; `handoffs`: `by_organization_and_status`, `by_conversation_and_status`, `by_organization_and_created`
 - `auditLogs`: `by_organization_and_created`, `by_entity`, and `by_organization_and_{entity_type,action,severity,actor}_and_created`
-- `activities`: `by_lead_and_created`; `apiKeys`: `by_key_hash_and_active`
+- `activities`: `by_lead_and_created`, `by_organization_and_created`; `apiKeys`: `by_key_hash_and_active`
 
 ## HTTP API Pattern (router.ts)
 

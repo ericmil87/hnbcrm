@@ -46,6 +46,7 @@ import {
   loadMemberScope,
 } from "./lib/memberScopeDb";
 import { restActorScope } from "./lib/memberScopeRest";
+import { sortMyTasks } from "./lib/dashboardOverview";
 
 // Caminho indexado por responsável primário: cobre TODAS as tasks onde o membro
 // é o assignedTo. A membership secundária (`assigneeIds`) não tem índice — vem
@@ -944,7 +945,9 @@ export const getSubtasks = query({
 
 // Get my tasks (assigned to current user)
 export const getMyTasks = query({
-  args: { organizationId: v.id("organizations") },
+  // `now` (opcional, arredondado pelo cliente): sem relógio dentro da query. Bundle antigo do PWA
+  // chama sem ele e recebe a ordem por prazo (`sortMyTasks` com relógio nulo).
+  args: { organizationId: v.id("organizations"), now: v.optional(v.number()) },
   returns: v.any(),
   handler: async (ctx, args) => {
     const userMember = await requireAuth(ctx, args.organizationId);
@@ -957,25 +960,19 @@ export const getMyTasks = query({
       orgActive
     );
 
-    // Sort: overdue first, then due today, then by priority
-    const now = Date.now();
-    const startOfDay = new Date().setHours(0, 0, 0, 0);
-    const endOfDay = new Date().setHours(23, 59, 59, 999);
-
-    allTasks.sort((a, b) => {
-      const aOverdue = a.dueDate != null && a.dueDate < now ? 1 : 0;
-      const bOverdue = b.dueDate != null && b.dueDate < now ? 1 : 0;
-      if (aOverdue !== bOverdue) return bOverdue - aOverdue; // overdue first
-
-      const aDueToday = a.dueDate != null && a.dueDate >= startOfDay && a.dueDate <= endOfDay ? 1 : 0;
-      const bDueToday = b.dueDate != null && b.dueDate >= startOfDay && b.dueDate <= endOfDay ? 1 : 0;
-      if (aDueToday !== bDueToday) return bDueToday - aDueToday; // due today second
-
-      return (PRIORITY_ORDER[a.priority] ?? 99) - (PRIORITY_ORDER[b.priority] ?? 99);
-    });
+    // Ordem: atrasadas, depois as de hoje (dia do servidor, como `getTaskCounts`), depois prioridade.
+    const clock =
+      args.now !== undefined && Number.isFinite(args.now)
+        ? {
+            now: args.now,
+            dayStart: new Date(args.now).setHours(0, 0, 0, 0),
+            dayEnd: new Date(args.now).setHours(23, 59, 59, 999),
+          }
+        : null;
+    const sorted = sortMyTasks(allTasks, clock);
 
     // Carteira: a lista já é só das dele; lead/contato fora da carteira (tarefa delegada) sai `null`.
-    return await stripForeignRelations(ctx, await loadMemberScope(ctx, userMember), await enrichTasks(ctx, allTasks));
+    return await stripForeignRelations(ctx, await loadMemberScope(ctx, userMember), await enrichTasks(ctx, sorted));
   },
 });
 
