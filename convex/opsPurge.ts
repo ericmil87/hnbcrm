@@ -92,6 +92,8 @@ const ORG_TABLES: { table: string; index: string }[] = [
   { table: "aiAttendances", index: "by_organization_and_month_and_contact" },
   { table: "orgUsageMonthly", index: "by_organization_and_month" },
   { table: "orgStorageUsage", index: "by_organization" },
+  // Painel v2: contadores do painel (derivados; delete puro, a escrita é só de `lib/metricsRollup.ts`).
+  { table: "metricsDaily", index: "by_organization_and_metric_and_day_and_dim" },
   { table: "aiReplyQueue", index: "by_organization_and_status" },
   { table: "aiFollowUps", index: "by_organization_and_status" },
   { table: "aiPacing", index: "by_organization" },

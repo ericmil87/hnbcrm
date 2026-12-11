@@ -27,6 +27,7 @@ import { Doc, Id } from "../_generated/dataModel";
 import { buildAuditDescription } from "./auditDescription";
 import { sanitizeFollowUpNote } from "./followUpNote";
 import { scheduleWebhookEvent } from "./webhookDispatch";
+import { bumpStageMove } from "./metricsHooks";
 
 export type StageMoveActorType = "human" | "ai" | "api" | "automation";
 
@@ -243,6 +244,7 @@ export async function moveLeadToStageCore(
     ...plan.closePatch,
     ...(args.extraPatch ?? {}),
   });
+  await bumpStageMove(ctx, { lead, newStageId: newStage._id, closureEvent: plan.closureEvent, value: args.finalValue ?? lead.value, at: now });
 
   const actorType = recordActorType(actor.type);
   const baseMetadata = {

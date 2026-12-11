@@ -38,6 +38,7 @@ import { buildSearchText } from "./lib/searchText";
 import { batchGet } from "./lib/batchGet";
 import { confirmPendingActionCore, cancelPendingActionCore } from "./lib/copilotPendingActions";
 import { leadCreationStagePatch, moveLeadToStageCore, sanitizeCloseReason } from "./lib/leadStageMove";
+import { bumpLeadCreated } from "./lib/metricsHooks";
 import {
   listCampaignsHandler,
   getCampaignReportHandler,
@@ -1571,6 +1572,7 @@ async function runWriteTool(
         createdAt: now,
         updatedAt: now,
       });
+      await bumpLeadCreated(ctx, { organizationId, at: now });
       await audit({
         entityType: "lead",
         entityId: leadId,

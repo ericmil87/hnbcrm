@@ -1693,6 +1693,8 @@ const applicationTables = {
     firstInboundAt: v.optional(v.number()),
     firstResponseAt: v.optional(v.number()),
     firstResponderType: v.optional(v.union(v.literal("ai"), v.literal("human"))),
+    // Painel v2 (só `lib/metricsHooks.ts`, com `METRICS_ROLLUP` ligada): cliente esperando desde / quem já falou no dia UTC.
+    awaitingReplySince: v.optional(v.number()), dayStamp: v.optional(v.object({ day: v.string(), flags: v.string() })),
     // Desnormalização para a LISTA do inbox (perf Convex I/O, fase 4c): a
     // lista deixa de ler a última mensagem, o doc do grupo (com `participants`)
     // e o channelConfig por conversa. Gravados por `lib/conversationListFields.ts`
@@ -1762,6 +1764,7 @@ const applicationTables = {
     .index("by_organization_and_assigned_and_archived_and_unread", ["organizationId", "assignedTo", "archivedAt", "unreadCount"])
     // Carteira por responsável: lista do membro restrito pelas conversas atribuídas a ele, por última mensagem.
     .index("by_organization_and_assigned_and_archived_and_last_message", ["organizationId", "assignedTo", "archivedAt", "lastMessageAt"])
+    .index("by_organization_and_awaiting_reply_since", ["organizationId", "awaitingReplySince"])
     // PR2 "Ver e filtrar": chips por tipo de contato (espelho `contactRelation`)
     // no inbox. Um range por (valor, kind ∈ {ausente, "direct"}) — grupo não tem
     // tipo e fica fora do range sem precisar de pós-filtro —, mesclados por
@@ -5375,6 +5378,23 @@ const applicationTables = {
     .index("by_organization_and_created", ["organizationId", "createdAt"])
     // C1: a lista geral de sugestões abertas não pode se perder entre as linhas `ignored`/`done` (a org com muita conversa).
     .index("by_organization_and_status_and_created", ["organizationId", "status", "createdAt"]),
+
+  // ── Painel v2 ──
+  // Contadores do painel por (conta, dia UTC, métrica, dimensão), com 24 casas de hora UTC (o fuso
+  // entra na leitura, `lib/metricsRead.ts`). Escrita SÓ por `lib/metricsRollup.ts` (guard
+  // `metricsRollupPort.test.ts`), e só com a env `METRICS_ROLLUP` ligada. Derivada: reconstruível por
+  // `opsMetrics:internalBackfillMetrics`. Ver docs/architecture/dashboard.md.
+  metricsDaily: defineTable({
+    organizationId: v.id("organizations"),
+    day: v.string(), // AAAA-MM-DD (UTC)
+    metric: v.string(), // chave de `lib/metricsCatalog.ts`
+    dim: v.string(), // "" = sem dimensão
+    hours: v.array(v.number()), // 24 casas: contagem ou soma por hora UTC
+    total: v.number(), // soma de `hours`
+    updatedAt: v.number(),
+    // Reservado para fragmentar a linha sob contenção sem migração (ausente = linha única).
+    shard: v.optional(v.number()),
+  }).index("by_organization_and_metric_and_day_and_dim", ["organizationId", "metric", "day", "dim"]),
 };
 
 export default defineSchema({
