@@ -27,6 +27,8 @@ import {
   type MetaAuthState,
 } from "@/lib/metaConnect";
 import { ChannelOwnersControl } from "@/components/settings/channels/ChannelOwnersControl";
+import { trackAfter } from "@/lib/analytics/after";
+import { track } from "@/lib/analytics";
 
 /** Campos de getChannelConfigs usados pelos canais Instagram / Messenger. */
 export interface MetaChannelConfig {
@@ -75,7 +77,9 @@ export function MetaChannelCards({ organizationId, configs }: MetaChannelCardsPr
   const runPending = () => {
     if (!pending) return;
     if (pending.kind === "disconnect") {
-      toast.promise(disconnect({ organizationId, connectionId: pending.connectionId }), {
+      const disconnected = disconnect({ organizationId, connectionId: pending.connectionId });
+      trackAfter(disconnected, "channel_disconnected", { channel: "meta" });
+      toast.promise(disconnected, {
         loading: "Desconectando…",
         success: "Página desconectada",
         error: (e) => mutationErrorMessage(e, "Não foi possível desconectar"),
@@ -89,6 +93,7 @@ export function MetaChannelCards({ organizationId, configs }: MetaChannelCardsPr
     const toastId = toast.loading("Excluindo canal…");
     try {
       await deleteConfig(force ? { configId, force: true } : { configId });
+      track("channel_disconnected", { channel: "meta" });
       toast.success("Canal excluído", { id: toastId });
     } catch (error) {
       const conversations = hasConversationsCount(error);

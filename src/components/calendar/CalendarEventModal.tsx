@@ -13,6 +13,7 @@ import { toast } from "sonner";
 import { mutationErrorMessage } from "@/lib/errors";
 import { formatLocalTime, localDateKey, addDays, parseLocalDateTime } from "@/lib/agendaDates";
 import { buildEventTimes, endDateFieldValue } from "@/lib/agendaForm";
+import { track } from "@/lib/analytics";
 
 const pad2 = (n: number) => String(n).padStart(2, "0");
 
@@ -175,6 +176,7 @@ export function CalendarEventModal({
         toast.success("Evento atualizado!");
       } else {
         await createEvent({ organizationId, ...eventData });
+        track("appointment_created", { via: "manual" });
         toast.success("Evento criado!");
       }
 

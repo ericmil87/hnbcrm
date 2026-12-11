@@ -9,6 +9,7 @@ import { Checkbox } from "@/components/ui/Checkbox";
 import { Spinner } from "@/components/ui/Spinner";
 import { mutationErrorMessage } from "@/lib/errors";
 import { metaReturnMessage } from "@/lib/metaConnect";
+import { track } from "@/lib/analytics";
 
 interface MetaPageSelectionModalProps {
   organizationId: Id<"organizations">;
@@ -64,6 +65,7 @@ export function MetaPageSelectionModal({ organizationId, pendingId, onClose }: M
       if (result.ok) {
         const ok = metaReturnMessage("ok");
         if (ok) toast.success(ok.text);
+        track("channel_connected", { channel: "meta" });
       } else {
         const msg = metaReturnMessage(result.code);
         if (msg) toast.error(msg.text);

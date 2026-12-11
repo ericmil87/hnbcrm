@@ -42,6 +42,7 @@ import {
   type ImportJobDoc,
 } from "@/components/settings/ImportWizard";
 import { formatCount } from "@/lib/format";
+import { trackAfter } from "@/lib/analytics/after";
 
 // ===== Tipos do lado de exportação =====
 
@@ -236,13 +237,15 @@ export function DataSection({ organizationId }: { organizationId: Id<"organizati
   const now = Date.now();
 
   const handleExport = (action: ExportAction) => {
+    const request = createExportJob({
+      organizationId,
+      format: action.format,
+      scope: action.scope,
+      entity: action.entity,
+    });
+    trackAfter(request, "export_requested", { kind: action.scope === "full_backup" ? "full_backup" : (action.entity ?? "contacts") });
     toast.promise(
-      createExportJob({
-        organizationId,
-        format: action.format,
-        scope: action.scope,
-        entity: action.entity,
-      }),
+      request,
       {
         loading: "Preparando a exportação…",
         success: "Exportação iniciada — o arquivo aparece no histórico em instantes.",

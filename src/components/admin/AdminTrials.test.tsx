@@ -66,6 +66,7 @@ describe("AdminTrialsView", () => {
     expect(screen.getByText("Ativada")).toBeInTheDocument();
     expect(screen.getByText(/2 canais · 3 membros · atividade ontem/)).toBeInTheDocument();
     expect(screen.getByText(/Extensões: 1 \(7 dias\)/)).toBeInTheDocument();
+    expect(screen.getByText("Bia · bia@acme.com")).toBeInTheDocument();
   });
 
   it("expired trial reads 'Venceu há N dias'; not-activated and never-seen are said plainly", () => {
@@ -79,20 +80,21 @@ describe("AdminTrialsView", () => {
     );
     expect(screen.getByText("Venceu há 3 dias")).toBeInTheDocument();
     expect(screen.getByText("Não ativada")).toBeInTheDocument();
-    expect(screen.getByText(/atividade Sem registro|Sem registro/)).toBeInTheDocument();
-    expect(screen.getByText(/Extensões: Nenhuma/)).toBeInTheDocument();
+    expect(screen.getByText("sem registro")).toBeInTheDocument(); // dash with a screen reader text
+    expect(screen.getByText("nenhuma")).toBeInTheDocument();
+    expect(screen.queryByText(/Sem registro|Nenhuma/)).not.toBeInTheDocument();
   });
 
   it("paid-then-read-only is not a trial: no days label and no extend button when the backend says so", () => {
     inRouter(<AdminTrialsView {...base} bucket="expired" rows={[row({ status: "read_only", everPaid: true, canExtend: false })]} desktop={false} />);
     expect(screen.getByText("Leitura de quem já pagou")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Estender teste" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Estender/ })).not.toBeInTheDocument();
   });
 
   it("extend button only where allowed and hands over what the dialog needs", async () => {
     const onExtend = vi.fn();
     inRouter(<AdminTrialsView {...base} onExtend={onExtend} rows={[row(), row({ _id: "o2" as AdminTrialRow["_id"], name: "Beta", canExtend: false })]} desktop={false} />);
-    const buttons = screen.getAllByRole("button", { name: "Estender teste" });
+    const buttons = screen.getAllByRole("button", { name: "Estender teste: Acme" });
     expect(buttons).toHaveLength(1);
     await userEvent.setup().click(buttons[0]);
     expect(onExtend).toHaveBeenCalledWith({ organizationId: "o1", name: "Acme", trialEnd: NOW + 2 * DAY, extensionRemainingDays: 53, extensionCount: 1, reopening: false });
@@ -101,16 +103,25 @@ describe("AdminTrialsView", () => {
   it("an expired row marks the extension as reopening", async () => {
     const onExtend = vi.fn();
     inRouter(<AdminTrialsView {...base} bucket="expired" onExtend={onExtend} rows={[row({ status: "read_only", trialEnd: NOW - DAY })]} desktop={false} />);
-    await userEvent.setup().click(screen.getByRole("button", { name: "Estender teste" }));
+    await userEvent.setup().click(screen.getByRole("button", { name: "Estender teste: Acme" }));
     expect(onExtend.mock.calls[0][0].reopening).toBe(true);
   });
 
-  it("desktop table with the same facts", () => {
-    inRouter(<AdminTrialsView {...base} rows={[row()]} desktop />);
+  it("desktop table: trial end on one line, compact extend action, dashes instead of filler", async () => {
+    const onExtend = vi.fn();
+    inRouter(<AdminTrialsView {...base} onExtend={onExtend} rows={[row(), row({ _id: "o2" as AdminTrialRow["_id"], name: "Beta", lastActiveDay: null, extensionCount: 0, extensionDays: 0, owner: { name: "b@x.com", email: "b@x.com" } })]} desktop />);
     const table = screen.getByRole("table", { name: "Em teste" });
-    expect(within(table).getByRole("columnheader", { name: "Fim do teste" })).toBeInTheDocument();
-    expect(within(table).getByText("Faltam 2 dias")).toBeInTheDocument();
+    for (const h of ["Empresa", "Plano", "Fim do teste", "Ativação", "Canais", "Membros", "Atividade", "Extensões", "Ações"]) {
+      expect(within(table).getByRole("columnheader", { name: h })).toBeInTheDocument();
+    }
+    expect(within(table).getAllByText("Faltam 2 dias")).toHaveLength(2);
+    expect(within(table).getAllByText("12/12/2026")).toHaveLength(2);
     expect(within(table).getByText("1 (7 dias)")).toBeInTheDocument();
+    expect(within(table).getByText("Sem registro")).toBeInTheDocument();
+    expect(within(table).getByText("Nenhuma")).toBeInTheDocument();
+    expect(within(table).getAllByText("b@x.com")).toHaveLength(1); // owner e-mail not repeated
+    await userEvent.setup().click(within(table).getByRole("button", { name: "Estender teste: Beta" }));
+    expect(onExtend).toHaveBeenCalledWith(expect.objectContaining({ organizationId: "o2", name: "Beta" }));
   });
 
   it("non-trial buckets show the billing status instead of the trial end", () => {

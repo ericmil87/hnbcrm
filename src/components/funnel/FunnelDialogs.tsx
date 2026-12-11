@@ -13,6 +13,8 @@ import { Checkbox } from "@/components/ui/Checkbox";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Modal } from "@/components/ui/Modal";
 import type { PendingBulk } from "./useFunnelBulkActions";
+import { track } from "@/lib/analytics";
+import { sizeBucket } from "@/lib/analytics/buckets";
 
 /** Um diálogo do Funil por vez (todos abrem de um clique e fecham antes do próximo). */
 export type FunnelDialog =
@@ -165,6 +167,8 @@ function BulkDeleteLeadsModal({
         leadIds: leadIds as Id<"leads">[],
         deleteContacts,
       });
+      const size_bucket = sizeBucket(count);
+      if (size_bucket) track("leads_bulk_action", { action: "delete", size_bucket });
       toast.success(`${count} lead${count === 1 ? "" : "s"} excluído${count === 1 ? "" : "s"} permanentemente`);
       onDeleted();
     } catch (error) {

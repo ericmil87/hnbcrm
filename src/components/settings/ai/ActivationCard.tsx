@@ -12,6 +12,7 @@ import { Id } from "../../../../convex/_generated/dataModel";
 import { AiStatus } from "./aiTypes";
 import { AiLgpdParagraphs } from "./AiLgpdParagraphs";
 import { AI_LGPD_ACK_LABEL } from "@/lib/aiLgpdText";
+import { track } from "@/lib/analytics";
 
 // ── Ativação (master switch + gate LGPD) ──
 
@@ -35,6 +36,7 @@ export function ActivationCard({
     setBusy(true);
     try {
       await setAiEnabled({ organizationId, enabled: !status.enabled });
+      track(status.enabled ? "ai_disabled" : "ai_enabled");
       toast.success(status.enabled ? "IA desativada" : "IA ativada");
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Não foi possível alterar.");
@@ -47,6 +49,7 @@ export function ActivationCard({
     setBusy(true);
     try {
       await setAiEnabled({ organizationId, enabled: true, lgpdAck: true });
+      track("ai_enabled");
       toast.success("IA ativada");
       setShowAckModal(false);
     } catch (e) {

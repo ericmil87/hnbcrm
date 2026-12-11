@@ -1,6 +1,6 @@
 import { Building2, MapPin } from "lucide-react";
 import { formatDateTime, formatRelative } from "@/lib/format";
-import { presenceAreaLabel } from "@/lib/adminLabels";
+import { personLines, presenceAreaLabel } from "@/lib/adminLabels";
 import { ADMIN_TIME_ZONE } from "./adminUi";
 
 export interface OnlineRow {
@@ -24,14 +24,15 @@ interface OnlineNowListProps {
 
 /** Presentational list of who is online: name, e-mail, company, area and "há X min". */
 export function OnlineNowList({ rows, now, limit, seen = false }: OnlineNowListProps) {
+  const lines = (r: OnlineRow) => personLines(r);
   const shown = limit ? rows.slice(0, limit) : rows;
   return (
     <ul className="divide-y divide-border-subtle">
       {shown.map((r) => (
         <li key={r.userId} className="flex flex-col gap-1 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
           <div className="min-w-0">
-            <p className="truncate text-sm font-medium text-text-primary">{r.name ?? "Sem nome"}</p>
-            {r.email && <p className="truncate text-caption text-text-muted">{r.email}</p>}
+            <p className="truncate text-sm font-medium text-text-primary">{lines(r).primary ?? "Sem nome"}</p>
+            {lines(r).secondary && <p className="truncate text-caption text-text-muted">{lines(r).secondary}</p>}
           </div>
           <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1 text-caption text-text-secondary sm:justify-end">
             <span className="inline-flex min-w-0 items-center gap-1">

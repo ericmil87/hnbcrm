@@ -200,7 +200,7 @@ describe("guarda", () => {
 
     // As ops do módulo só diagnosticam/recontam: rodar todas não confirma o e-mail.
     const ops = await import("./opsPlatformAdmin");
-    expect(Object.keys(ops).sort()).toEqual(["internalBackfillPlatformStats", "internalPlatformAdminStatus"]);
+    expect(Object.keys(ops).sort()).toEqual(["internalBackfillPlatformStats", "internalPlatformAdminStatus", "internalRecomputeFeatureUsage"]);
     const status = await t.query(internal.opsPlatformAdmin.internalPlatformAdminStatus, {});
     expect(status.entries.find((e) => e.email === "***@exemplo.test" && e.accounts === 1 && !e.accountDetails[0].verified)).toBeDefined();
     await t.mutation(internal.opsPlatformAdmin.internalBackfillPlatformStats, { dryRun: false });

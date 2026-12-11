@@ -28,6 +28,8 @@ import { ChannelLimitCta } from "./ChannelLimitCta";
 import { BridgeQrModal } from "./BridgeQrModal";
 import { MemberScopeCard } from "@/components/settings/MemberScopeCard";
 import { canEditChannelOwners } from "@/lib/memberScopeUi";
+import { trackAfter } from "@/lib/analytics/after";
+import { track } from "@/lib/analytics";
 
 export function ChannelsPanel({ organizationId }: { organizationId: Id<"organizations"> }) {
   const { can, role } = usePermissions(organizationId);
@@ -122,6 +124,7 @@ export function ChannelsPanel({ organizationId }: { organizationId: Id<"organiza
           else if (kind === "info") toast.info(text);
           else toast.error(text);
           if (kind === "success") {
+            if (!reconnecting) track("channel_connected", { channel: "meta" });
             setSearchParams(
               (prev) => {
                 const next = new URLSearchParams(prev);
@@ -145,6 +148,7 @@ export function ChannelsPanel({ organizationId }: { organizationId: Id<"organiza
     setRetrying(true);
     try {
       const { url } = await startMetaConnect({ organizationId });
+      track("channel_connect_started", { channel: "meta" });
       window.location.href = url;
     } catch (error) {
       toast.error(mutationErrorMessage(error, "Não foi possível iniciar a conexão com a Meta"));
@@ -206,7 +210,9 @@ export function ChannelsPanel({ organizationId }: { organizationId: Id<"organiza
   };
 
   const handleDelete = (configId: Id<"channelConfigs">) => {
-    toast.promise(deleteChannelConfig({ configId }), {
+    const deleted = deleteChannelConfig({ configId });
+    trackAfter(deleted, "channel_disconnected", { channel: "whatsapp" });
+    toast.promise(deleted, {
       loading: "Excluindo número…",
       success: "Número desconectado",
       error: "Não foi possível excluir número.",

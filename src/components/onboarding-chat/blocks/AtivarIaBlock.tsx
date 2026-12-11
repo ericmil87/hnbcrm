@@ -33,6 +33,7 @@ import { liveBlockContext, useDraftEditor } from "../useDraftEditor";
 import { BlockCard } from "./BlockCard";
 import { buildBlock } from "../../../../convex/lib/onboardingBlocks";
 import type { BlockOf, BlockProps } from "./types";
+import { track } from "@/lib/analytics";
 
 type Summary = BlockOf<"ativarIa">["summary"];
 
@@ -441,7 +442,9 @@ export function AtivarIaBlock({ block, ctx }: BlockProps<"ativarIa">) {
     errorMessage: mutationErrorMessage,
     setAiEnabled: async (a) => {
       if (!organizationId) throw new Error("A conversa ainda não está pronta. Tente em instantes.");
-      return await setAiEnabled({ ...a, organizationId });
+      const result = await setAiEnabled({ ...a, organizationId });
+      if (a.enabled) track("ai_enabled");
+      return result;
     },
     applyDraft: async (a) => {
       if (!organizationId || !sessionId) throw new Error("A conversa ainda não está pronta. Tente em instantes.");

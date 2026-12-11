@@ -44,6 +44,7 @@ import {
 import { StepTargets } from "./StepTargets";
 import { StepSchedule } from "./StepSchedule";
 import { StepContent } from "./StepContent";
+import { track } from "@/lib/analytics";
 
 interface GroupPostWizardProps {
   organizationId: Id<"organizations">;
@@ -224,6 +225,7 @@ export function GroupPostWizard({
       if (!id) throw new Error("Não foi possível salvar a publicação");
       if (activate) {
         await activatePost({ groupPostId: id });
+        if (status !== "paused") track("group_post_scheduled");
         toast.success(status === "paused" ? "Publicação retomada" : "Publicação ativada");
       } else {
         toast.success(status === "draft" ? "Rascunho salvo" : "Publicação atualizada");

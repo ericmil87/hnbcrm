@@ -7,6 +7,7 @@ import { roundNow } from "@/lib/billingPanel";
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
 import { BillingBanner } from "./BillingBanner";
+import { useTrackOnce } from "@/lib/analytics/after";
 
 function safeStorage(): Storage | null {
   try {
@@ -39,6 +40,8 @@ export function BillingBannerContainer({
       }),
     [ent, now, can, dismissed],
   );
+  const wallFeature = banner?.kind === "read_only" ? "read_only" : banner?.kind === "limit100" ? "plan_limit" : null;
+  useTrackOnce(wallFeature !== null, wallFeature ?? "", "upgrade_wall_shown", { feature: wallFeature ?? "plan_limit" });
   if (!banner) return null;
 
   return (

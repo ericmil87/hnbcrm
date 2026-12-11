@@ -71,6 +71,7 @@ import {
 } from "@/lib/notificationInbox";
 import { buildOpenLink, ORG_NEWS_TARGET } from "@/lib/openLink";
 import { getSoundPref, playNotificationSound, setSoundPref } from "@/lib/notificationSound";
+import { track } from "@/lib/analytics";
 
 type NotificationDoc = Doc<"notifications">;
 
@@ -678,6 +679,7 @@ export function NotificationPanel({ organizationId, open, onClose, anchor, unrea
     try {
       if (action === "assume" && n.handoffId) {
         const result = (await acceptHandoff({ handoffId: n.handoffId })) as { conversationId?: string | null } | null;
+        track("handoff_accepted", { from: "notification" });
         onClose();
         if (result?.conversationId) {
           toast.success("Conversa assumida — abrindo");

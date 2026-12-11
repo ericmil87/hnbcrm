@@ -27,7 +27,7 @@ import {
   type PaymentMethodFilter,
   type PaymentSort,
 } from "@/lib/adminLists";
-import { EMPTY, formatDate, formatDateTime, formatDayUtc, formatMoney, formatRelative } from "@/lib/format";
+import { formatDate, formatDateTime, formatDayUtc, formatMoney, formatRelative } from "@/lib/format";
 import type { InvoiceStatus } from "@/lib/checkoutForm";
 import {
   ADMIN_INVOICE_STATUSES,
@@ -37,6 +37,7 @@ import {
   adminInvoiceKind,
   adminInvoiceStatus,
   adminPaymentMethod,
+  adminPlanCycle,
   adminPlanLabel,
   type AdminAddons,
 } from "@/lib/adminLabels";
@@ -44,6 +45,7 @@ import { buildPaymentsSummary, type AdminKpis } from "@/lib/adminKpis";
 import { kpiQueryNow } from "@/lib/adminDays";
 import { AdminListControls } from "./AdminListControls";
 import { KpisBoundary } from "./KpisBoundary";
+import { AdminTable, EmptyValue, RowLink, TwoLine, type AdminColumn } from "./AdminTable";
 import { AdminBadgeView, AdminLoading, ADMIN_TIME_ZONE, LoadMoreFooter, useIsDesktop, type PagedStatus } from "./adminUi";
 
 export interface AdminPaymentRow {
@@ -103,11 +105,11 @@ function PlanBadge({ plan }: { plan: string | null }) {
 /** Add-ons as chips (spans, not a list: the row stays one block). */
 function AddonChips({ addons }: { addons: AdminAddons }) {
   const chips = adminAddonChips(addons);
-  if (chips.length === 0) return <span className="text-text-muted">{EMPTY}</span>;
+  if (chips.length === 0) return null;
   return (
     <span className="flex flex-wrap gap-1.5">
       {chips.map((c) => (
-        <Badge key={c} variant="info">
+        <Badge key={c} variant="info" className="whitespace-nowrap">
           {c}
         </Badge>
       ))}
@@ -116,8 +118,69 @@ function AddonChips({ addons }: { addons: AdminAddons }) {
 }
 
 function DiscountChip({ pct }: { pct: number | null }) {
-  return pct ? <Badge variant="success">Desconto {pct}%</Badge> : null;
+  return pct ? <Badge variant="success" className="whitespace-nowrap">Desconto {pct}%</Badge> : null;
 }
+
+/** Second line of the plan cell: how it is charged, plus discount and add-on chips. */
+function ChargeLine({ row }: { row: AdminPaymentRow }) {
+  return (
+    <span className="flex flex-wrap items-center gap-1">
+      <span className="text-caption text-text-muted">{adminChargeMethod(row.subscriptionMethod)}</span>
+      <DiscountChip pct={row.discountPct} />
+      <AddonChips addons={row.addons} />
+    </span>
+  );
+}
+
+const paymentColumns: AdminColumn<AdminPaymentRow>[] = [
+  {
+    id: "org",
+    header: "Empresa",
+    rowHeader: true,
+    cell: (p) =>
+      p.organizationName ? (
+        <RowLink to={`/admin/empresas/${p.organizationId}`}>
+          <span title={p.organizationName}>{p.organizationName}</span>
+        </RowLink>
+      ) : (
+        <RowLink to={`/admin/empresas/${p.organizationId}`}>Empresa removida</RowLink>
+      ),
+  },
+  {
+    id: "plan",
+    header: "Plano",
+    width: "w-44 [@container_(min-width:60rem)]:w-[15rem]",
+    cell: (p) => (
+      <span className="block min-w-0">
+        <span className="block truncate text-sm text-text-primary" title={adminPlanCycle(p.plan, p.billingCycle)}>
+          {adminPlanCycle(p.plan, p.billingCycle)}
+        </span>
+        <ChargeLine row={p} />
+      </span>
+    ),
+  },
+  {
+    id: "amount",
+    header: "Valor",
+    width: "w-28",
+    align: "right",
+    cell: (p) => <TwoLine primary={<span className="font-semibold">{brl(p.amountCents)}</span>} secondary={adminInvoiceKind(p.kind)} />,
+  },
+  { id: "status", header: "Status", width: "w-44", cell: (p) => <AdminBadgeView badge={adminInvoiceStatus(p.status)} /> },
+  { id: "due", header: "Vencimento", width: "w-[6.5rem]", cell: (p) => <span className="whitespace-nowrap tabular-nums text-text-secondary">{formatDayUtc(p.dueDate)}</span> },
+  {
+    id: "paid",
+    header: "Pagamento",
+    width: "w-40",
+    showFrom: 60,
+    cell: (p) =>
+      p.paidAt ? (
+        <TwoLine primary={<span className="font-normal tabular-nums">{formatDateTime(p.paidAt, tz)}</span>} secondary={p.paymentMethod ? adminPaymentMethod(p.paymentMethod) : undefined} />
+      ) : (
+        <EmptyValue sr="Sem pagamento" />
+      ),
+  },
+];
 
 /** Failed webhook events: collapsed when there are none, open when there are. */
 export function WebhookFailuresSection({ failures, now }: { failures: ReadonlyArray<AdminWebhookFailure> | undefined; now: number }) {
@@ -186,10 +249,11 @@ export function AdminPaymentsView({ rows, pageStatus, onLoadMore, controls, onCo
               <AdminKpiTile key={t.key} label={t.label} value={t.value} hint={t.hint} />
             ))}
           </div>
-          <p className="text-caption text-text-muted">Resumo da base paga, não só das faturas listadas abaixo.</p>
+          <p className="text-caption text-text-muted/80">Resumo da base paga, não só das faturas listadas abaixo.</p>
         </section>
       )}
       <AdminListControls
+        shown={rows ? { count: rows.length, singular: "fatura exibida", plural: "faturas exibidas" } : undefined}
         selects={[
           { id: "status", label: "Status", value: controls.status, options: STATUS_OPTIONS, onChange: (v) => onControlsChange(normalizePaymentControls({ ...controls, status: v as StatusFilter })) },
           { id: "method", label: "Forma de pagamento", value: controls.method, options: METHOD_OPTIONS, availability: paymentMethodAvailability(controls), onChange: (v) => onControlsChange(normalizePaymentControls({ ...controls, method: v as PaymentMethodFilter })) },
@@ -203,40 +267,7 @@ export function AdminPaymentsView({ rows, pageStatus, onLoadMore, controls, onCo
       ) : rows.length === 0 ? (
         <EmptyState icon={CreditCard} title="Nenhum pagamento encontrado" description={controls.status === "todos" && controls.method === "todos" ? "As faturas aparecem aqui quando forem geradas." : "Nenhuma fatura nesse recorte."} />
       ) : desktop ? (
-        <div className="overflow-x-auto rounded-card border border-border bg-surface-raised">
-          <table className="w-full text-left text-sm">
-            <caption className="sr-only">Pagamentos</caption>
-            <thead className="text-caption text-text-muted">
-              <tr>
-                {["Empresa", "Plano", "Ciclo", "Cobrança", "Extras", "Valor", "Status", "Vencimento", "Pago em"].map((h) => (
-                  <th key={h} scope="col" className="whitespace-nowrap px-3 py-2.5 font-medium">{h}</th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((p) => (
-                <tr key={p._id} className="border-t border-border-subtle align-top">
-                  <th scope="row" className="max-w-[14rem] px-3 py-2.5 text-left font-medium"><CompanyLink row={p} /></th>
-                  <td className="px-3 py-2.5"><PlanBadge plan={p.plan} /></td>
-                  <td className="px-3 py-2.5 text-text-secondary">{adminCycleLabel(p.billingCycle)}</td>
-                  <td className="px-3 py-2.5 text-text-secondary">{adminChargeMethod(p.subscriptionMethod)}</td>
-                  <td className="px-3 py-2.5"><AddonChips addons={p.addons} /></td>
-                  <td className="px-3 py-2.5">
-                    <span className="block font-semibold tabular-nums text-text-primary">{brl(p.amountCents)}</span>
-                    <span className="block text-caption text-text-muted">{adminInvoiceKind(p.kind)}</span>
-                    <DiscountChip pct={p.discountPct} />
-                  </td>
-                  <td className="px-3 py-2.5"><AdminBadgeView badge={adminInvoiceStatus(p.status)} /></td>
-                  <td className="whitespace-nowrap px-3 py-2.5 tabular-nums text-text-secondary">{formatDayUtc(p.dueDate)}</td>
-                  <td className="px-3 py-2.5 tabular-nums text-text-secondary">
-                    {p.paidAt ? formatDateTime(p.paidAt, tz) : EMPTY}
-                    {p.paidAt && p.paymentMethod && <span className="block text-caption text-text-muted">{adminPaymentMethod(p.paymentMethod)}</span>}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <AdminTable caption="Pagamentos" columns={paymentColumns} rows={rows} rowKey={(p) => p._id} />
       ) : (
         <ul className="space-y-3">
           {rows.map((p) => (
@@ -249,7 +280,8 @@ export function AdminPaymentsView({ rows, pageStatus, onLoadMore, controls, onCo
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
                   <PlanBadge plan={p.plan} />
                   <span className="text-caption text-text-secondary">
-                    {adminCycleLabel(p.billingCycle)} · {adminChargeMethod(p.subscriptionMethod)}
+                    {p.billingCycle ? `${adminCycleLabel(p.billingCycle)} · ` : ""}
+                    {adminChargeMethod(p.subscriptionMethod)}
                   </span>
                   <DiscountChip pct={p.discountPct} />
                 </div>
@@ -268,7 +300,7 @@ export function AdminPaymentsView({ rows, pageStatus, onLoadMore, controls, onCo
       <LoadMoreFooter status={pageStatus} onLoadMore={onLoadMore} />
 
       {rows !== undefined && rows.length > 0 && (
-        <p className="text-caption text-text-muted">Plano, ciclo, cobrança e extras mostram a situação atual da empresa, não a do dia da fatura.</p>
+        <p className="text-caption text-text-muted">Plano, ciclo, cobrança e extras são da situação atual da empresa, não do dia da fatura.</p>
       )}
 
       <WebhookFailuresSection failures={failures} now={now} />

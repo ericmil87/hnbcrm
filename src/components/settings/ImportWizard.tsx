@@ -31,6 +31,8 @@ import {
   type ImportFieldDef,
 } from "../../../convex/lib/importMapping";
 import { formatCount } from "@/lib/format";
+import { track } from "@/lib/analytics";
+import { sizeBucket } from "@/lib/analytics/buckets";
 
 // ===== Tipos e rótulos compartilhados com a aba "Dados" =====
 
@@ -436,6 +438,8 @@ export function ImportWizard({
     setBusy(true);
     try {
       await confirmImport({ organizationId, jobId });
+      const size_bucket = sizeBucket(job?.dryRun?.validRows ?? job?.progress.total ?? 0);
+      if (size_bucket) track("import_started", { kind: activeEntity, size_bucket });
       toast.success("Importação iniciada");
     } catch (error) {
       toast.error(mutationErrorMessage(error, "Não foi possível confirmar a importação."));

@@ -1,4 +1,5 @@
 import { readStandalone } from "./platform";
+import { track } from "@/lib/analytics";
 
 /** Chrome/Edge/Android install event (non-standard, so typed here). */
 export interface BeforeInstallPromptEvent extends Event {
@@ -38,6 +39,7 @@ export function startInstallCapture(): void {
   window.addEventListener("appinstalled", () => {
     deferred = null;
     installedNow = true;
+    track("pwa_installed");
     publish();
   });
   publish();

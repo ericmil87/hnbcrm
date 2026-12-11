@@ -63,6 +63,7 @@ import { conversationLanguageState, languageDisplayName } from "@/lib/translatio
 import { composerTranslationMode, planTranslatedSend, sendArgsForPlan, type SendPlan } from "@/lib/composerTranslation";
 import { useComposerTranslation } from "@/components/inbox/useComposerTranslation";
 import { TranslationPreviewRow } from "@/components/inbox/TranslationPreviewRow";
+import { track } from "@/lib/analytics";
 
 export interface ComposerFeatures {
   /** Gravar nota de voz (padrão: ligado). O painel do lead desliga. */
@@ -333,6 +334,7 @@ export function Composer({
         mentions: memberMentions.length ? memberMentions : undefined,
         ...(opts.notOnWhatsappAck ? { notOnWhatsappAck: true } : {}),
       });
+      track("message_sent", { kind: isInternal ? "note" : attachments.length ? deriveContentType(stagedFiles) : "text" });
       // Defensivo: só limpa o que foi enviado. Texto (ou anexo) que entrou
       // depois do Enter fica no campo em vez de sumir.
       setText((current) => (current.trim() === trimmed ? "" : current));
@@ -376,6 +378,7 @@ export function Composer({
       }
       throw error;
     }
+    track("message_sent", { kind: "audio" });
     setReplyTo(null);
     typing.stop();
     onSent?.();

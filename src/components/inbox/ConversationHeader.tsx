@@ -54,6 +54,7 @@ import { headerSubtitle, readHeaderDetailsOpen, writeHeaderDetailsOpen } from "@
 import { TAB_ROUTES } from "@/lib/routes";
 import { cn } from "@/lib/utils";
 import { VOCAB } from "@/lib/vocab";
+import { trackAfter } from "@/lib/analytics/after";
 
 type ConversationDoc = Record<string, any>;
 
@@ -315,7 +316,9 @@ export function ConversationHeader({
 
   const handleAcceptHandoff = () => {
     if (!pendingHandoff) return;
-    toast.promise(acceptHandoff({ handoffId: pendingHandoff._id as Id<"handoffs"> }), {
+    const accepted = acceptHandoff({ handoffId: pendingHandoff._id as Id<"handoffs"> });
+    trackAfter(accepted, "handoff_accepted", { from: "inbox" });
+    toast.promise(accepted, {
       loading: "Assumindo conversa…",
       success: isGroup
         ? "Conversa assumida. A IA da sala fica em silêncio por 24 h"

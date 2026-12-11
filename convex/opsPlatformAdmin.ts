@@ -1,7 +1,7 @@
 // Ops do painel /admin (todas internas, `dryRun` padrão true, saída sem PII: e-mail só mascarado).
 // Rodar com `npx convex run [--prod] opsPlatformAdmin:<fn> '{...}'`, sempre em dry run antes.
 import { ConvexError, v } from "convex/values";
-import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
+import { internalAction, internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { internal } from "./_generated/api";
 import type { Doc } from "./_generated/dataModel";
 import { findPasswordAccountsAnyCase } from "./authHelpers";
@@ -10,6 +10,8 @@ import { isMembershipRevoked } from "./lib/auth";
 import { isPlatformAdminUser, parsePlatformAdminEmails } from "./lib/platformAdmin";
 import { emptyDayCounters, spDayKey } from "./lib/platformStats";
 import { channelConnectedAtOf } from "./lib/platformActivation";
+import { emptyFleetAcc } from "./lib/platformFeatureUsage";
+import { catalogSignature, runFeatureUsageBatch } from "./platformFeatureUsage";
 
 // ── Bootstrap do super-admin ──────────────────────────────────────────────────────
 
@@ -364,5 +366,70 @@ export const internalBackfillPlatformStats = internalMutation({
     const totals = zeroRebuilt();
     for (const d of acc) for (const k of REBUILT_KEYS) totals[k] += d[k];
     return { dryRun, phase, processed, written, stamped, days: acc.length, done: next === null, totals, next };
+  },
+});
+
+// ── "Uso por funcionalidade": recálculo sob demanda ───────────────────────────────
+
+const featureAccValidator = v.array(v.object({ orgs: v.number(), volume: v.number() }));
+
+/**
+ * (Re)calcula o "Uso por funcionalidade" sem esperar o cron (backfill logo após o deploy). `dryRun`
+ * (padrão true) processa UMA página (`pageSize`, padrão 15, máx. 50) SEM gravar nada e devolve o
+ * que as orgs da página usam (`pageUse`, só contagens), `failed` e `next` (cursor/acc/totais/sig
+ * para continuar à mão). Execução real agenda a rodada completa (`internalRefreshFeatureUsage`: um
+ * lote por execução, agregado da frota no fim). Idempotente. Sem PII na saída.
+ */
+export const internalRecomputeFeatureUsage = internalAction({
+  args: {
+    dryRun: v.optional(v.boolean()),
+    cursor: v.optional(v.union(v.string(), v.null())),
+    pageSize: v.optional(v.number()),
+    acc: v.optional(featureAccValidator),
+    totalOrgs: v.optional(v.number()),
+    failedOrgs: v.optional(v.number()),
+    sig: v.optional(v.string()),
+  },
+  returns: v.object({
+    dryRun: v.boolean(),
+    processed: v.number(),
+    counted: v.number(),
+    failed: v.number(),
+    done: v.boolean(),
+    scheduled: v.boolean(),
+    pageUse: v.array(v.object({ key: v.string(), orgs: v.number() })),
+    next: v.union(
+      v.null(),
+      v.object({
+        cursor: v.union(v.string(), v.null()),
+        acc: featureAccValidator,
+        totalOrgs: v.number(),
+        failedOrgs: v.number(),
+        sig: v.string(),
+      }),
+    ),
+  }),
+  handler: async (ctx, args) => {
+    const dryRun = args.dryRun !== false;
+    const cursor = args.cursor ?? null;
+    const acc = args.acc ?? emptyFleetAcc();
+    const totalOrgs = args.totalOrgs ?? 0;
+    const failedOrgs = args.failedOrgs ?? 0;
+    const sig = args.sig ?? catalogSignature();
+    if (!dryRun) {
+      await ctx.scheduler.runAfter(0, internal.platformFeatureUsage.internalRefreshFeatureUsage, { cursor, acc, totalOrgs, failedOrgs, sig });
+      return { dryRun, processed: 0, counted: 0, failed: 0, done: false, scheduled: true, pageUse: [], next: null };
+    }
+    const r = await runFeatureUsageBatch(ctx, { cursor, acc, dryRun: true, now: Date.now(), pageSize: args.pageSize });
+    return {
+      dryRun,
+      processed: r.processed,
+      counted: r.counted,
+      failed: r.failed,
+      done: r.done,
+      scheduled: false,
+      pageUse: r.pageUse,
+      next: r.done ? null : { cursor: r.continueCursor, acc: r.acc, totalOrgs: totalOrgs + r.counted, failedOrgs: failedOrgs + r.failed, sig },
+    };
   },
 });

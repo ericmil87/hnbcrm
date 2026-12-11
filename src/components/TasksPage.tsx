@@ -73,6 +73,8 @@ import {
 } from "@dnd-kit/core";
 import { toast } from "sonner";
 import { formatDueRelative } from "@/lib/format";
+import { track } from "@/lib/analytics";
+import { useTrackSearchNoResults } from "@/lib/analytics/after";
 
 // ============================================================================
 // Types & Constants
@@ -234,6 +236,7 @@ export function TasksPage() {
   ) as
     | TaskListItem[]
     | undefined;
+  useTrackSearchNoResults("tasks", search, search.length >= 2 && tasks !== undefined && tasks.length === 0);
 
   const completeTask = useMutation(api.tasks.completeTask);
   const bulkUpdateTasks = useMutation(api.tasks.bulkUpdateTasks);
@@ -394,6 +397,7 @@ export function TasksPage() {
   const handleCompleteTask = async (taskId: Id<"tasks">) => {
     try {
       await completeTask({ taskId });
+      track("task_completed");
       toast.success("Tarefa concluída!");
     } catch {
       toast.error("Não foi possível concluir a tarefa.");

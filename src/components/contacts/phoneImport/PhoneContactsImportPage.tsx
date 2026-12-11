@@ -26,6 +26,8 @@ import {
   type TriageChoice,
 } from "@/lib/phoneContactsTriage";
 import { PhoneImportTriageView, type ExistingMatch } from "./PhoneImportTriageView";
+import { track } from "@/lib/analytics";
+import { sizeBucket } from "@/lib/analytics/buckets";
 
 /** Mesmo teto do servidor (`MAX_PHONE_IMPORT_ROWS`). */
 const MAX_ROWS = 5000;
@@ -147,6 +149,8 @@ export function PhoneContactsImportPage() {
         rows,
       });
       setJobId(id);
+      const size_bucket = sizeBucket(rows.length);
+      if (size_bucket) track("import_started", { kind: "phone_contacts", size_bucket });
     } catch (error) {
       toast.error(mutationErrorMessage(error, "Não foi possível importar os contatos."));
     } finally {

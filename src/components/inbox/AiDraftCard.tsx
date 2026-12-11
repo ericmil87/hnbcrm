@@ -16,6 +16,8 @@ import { mutationErrorMessage } from "@/lib/errors";
 import { InboxMessage } from "./types";
 import { useNeedsRelationGuard } from "@/components/contacts/useNeedsRelationGuard";
 import { teamLanguageLabel } from "@/lib/translationRules";
+import { track } from "@/lib/analytics";
+import { trackAfter } from "@/lib/analytics/after";
 
 // v4.2: proposedActions estruturadas (aprováveis, uma a uma). Rascunhos
 // antigos ainda guardam string[] — sem checkbox, apenas informativo.
@@ -186,6 +188,7 @@ export function AiDraftCard({ message }: { message: InboxMessage }) {
         sourceDraftId: message._id as Id<"messages">,
       });
       setInstruction("");
+      track("ai_draft_requested");
       toast.success("Instrução enviada. A IA está reescrevendo…");
     } catch (e) {
       setRegenerating(false);
@@ -576,15 +579,19 @@ export function ReturnToAiButton({
 
   const submit = (instruction?: string) => {
     setOpen(false);
-    void guard.run(
-      { conversationId, name: contactName },
-      () => returnToAi({ conversationId, ...(instruction ? { instruction } : {}) }),
-      {
-        loading: "Devolvendo…",
-        success: "Conversa devolvida à IA",
-        error: "Não foi possível devolver à IA. Tente de novo.",
-      }
-    );
+    void guard
+      .run(
+        { conversationId, name: contactName },
+        () => returnToAi({ conversationId, ...(instruction ? { instruction } : {}) }),
+        {
+          loading: "Devolvendo…",
+          success: "Conversa devolvida à IA",
+          error: "Não foi possível devolver à IA. Tente de novo.",
+        }
+      )
+      .then((ok) => {
+        if (ok) track("conversation_returned_to_ai", { with_instruction: !!instruction });
+      });
   };
 
   return (
@@ -651,7 +658,9 @@ export function AiConversationControls({
 
   const requestSuggestion = (instruction?: string) => {
     setAskOpen(false);
-    toast.promise(requestDraft({ conversationId, ...(instruction ? { instruction } : {}) }), {
+    const request = requestDraft({ conversationId, ...(instruction ? { instruction } : {}) });
+    trackAfter(request, "ai_draft_requested");
+    toast.promise(request, {
       loading: "Pedindo à IA…",
       success: "Pedido enviado. A IA vai propor uma resposta",
       error: (e) => mutationErrorMessage(e, "Não foi possível pedir a sugestão. Tente de novo."),

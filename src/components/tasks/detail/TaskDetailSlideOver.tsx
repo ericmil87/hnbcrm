@@ -25,6 +25,7 @@ import { TaskFields } from "./TaskFields";
 import { TaskAiFollowUp } from "./TaskAiFollowUp";
 import { TaskChecklist } from "./TaskChecklist";
 import { TaskComments } from "./TaskComments";
+import { track } from "@/lib/analytics";
 
 const STATUS_BADGE_VARIANT: Record<string, "default" | "info" | "success" | "error"> = {
   pending: "default",
@@ -142,6 +143,7 @@ export function TaskDetailSlideOver({ taskId, organizationId, isOpen, onClose }:
   const handleComplete = async () => {
     try {
       await completeTask({ taskId: activeTaskId });
+      track("task_completed");
       if (isBlocked) toast.warning("Tarefa concluída, mas ainda há dependências pendentes.");
       else toast.success("Tarefa concluída");
     } catch {

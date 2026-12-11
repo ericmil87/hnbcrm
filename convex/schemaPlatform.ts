@@ -47,7 +47,47 @@ export const platformSnapshotValidator = v.object({
   payingCard: v.optional(v.number()),
 });
 
+/** Uma linha de "Uso por funcionalidade" por org (ids e números, sem PII). */
+export const featureUsageEntryValidator = v.object({
+  key: v.string(),
+  inUse: v.boolean(),
+  volume: v.optional(v.number()),
+  /** Contagem no teto ("n+"). */
+  capped: v.optional(v.boolean()),
+  lastUsedAt: v.optional(v.number()),
+});
+
+export const fleetFeatureEntryValidator = v.object({
+  key: v.string(),
+  orgs: v.number(),
+  /** Só nas chaves de volume exato (`fleetVolume` do catálogo). */
+  volume: v.optional(v.number()),
+});
+
 export const platformTables = {
+  // "Uso por funcionalidade" (painel /admin): UMA linha por org, recalculada pelo cron diário
+  // `platformFeatureUsage.internalRefreshFeatureUsage` (lotes por cursor) e pela op
+  // `opsPlatformAdmin.internalRecomputeFeatureUsage`. Só ids e números. Fica fora de backup/purge.
+  platformOrgFeatureUsage: defineTable({
+    organizationId: v.id("organizations"),
+    computedAt: v.number(),
+    /** Mês UTC dos medidores usados ("AAAA-MM"). */
+    month: v.string(),
+    /** Org de demonstração (fora da frota; o detalhe da org continua disponível). */
+    demo: v.boolean(),
+    features: v.array(featureUsageEntryValidator),
+  }).index("by_organization", ["organizationId"]),
+
+  // Agregado da frota (singleton `key:"fleet"`), gravado ao FIM de uma rodada completa do cron.
+  platformFeatureUsageFleet: defineTable({
+    key: v.literal("fleet"),
+    computedAt: v.number(),
+    /** Orgs não demo contadas na rodada. */
+    totalOrgs: v.number(),
+    /** Orgs que lançaram na rodada (puladas; mantêm o doc anterior). Ausente em docs antigos. */
+    failedOrgs: v.optional(v.number()),
+    features: v.array(fleetFeatureEntryValidator),
+  }).index("by_key", ["key"]),
   // Um documento por dia CIVIL de São Paulo (`day` "AAAA-MM-DD"). Contadores de evento só pela
   // porta `bumpPlatformStat` (`lib/platformStats.ts`) ou recomputados (signups, backfill).
   platformDailyStats: defineTable({

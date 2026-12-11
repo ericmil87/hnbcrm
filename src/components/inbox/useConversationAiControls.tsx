@@ -9,6 +9,7 @@ import { useContactRelationChange } from "@/components/contacts/useContactRelati
 import { useNeedsRelationGuard } from "@/components/contacts/useNeedsRelationGuard";
 import { mutationErrorMessage } from "@/lib/errors";
 import type { ContactRelation } from "@/lib/contactRelationUi";
+import { track } from "@/lib/analytics";
 
 interface UseConversationAiControlsArgs {
   conversationId: Id<"conversations">;
@@ -55,28 +56,37 @@ export function useConversationAiControls({
 
   const submitReturn = (text?: string) => {
     setInstruction(null);
-    return guard.run(
-      { conversationId, name: contactName, confirmLabel: "Virar lead e devolver à IA" },
-      () => returnToAi({ conversationId, ...(text ? { instruction: text } : {}) }),
-      {
-        loading: "Devolvendo…",
-        success: "Conversa devolvida à IA",
-        error: "Não foi possível devolver à IA. Tente de novo.",
-      }
-    );
+    return guard
+      .run(
+        { conversationId, name: contactName, confirmLabel: "Virar lead e devolver à IA" },
+        () => returnToAi({ conversationId, ...(text ? { instruction: text } : {}) }),
+        {
+          loading: "Devolvendo…",
+          success: "Conversa devolvida à IA",
+          error: "Não foi possível devolver à IA. Tente de novo.",
+        }
+      )
+      .then((ok) => {
+        if (ok) track("conversation_returned_to_ai", { with_instruction: !!text });
+        return ok;
+      });
   };
 
   const submitAsk = (text?: string) => {
     setInstruction(null);
-    void guard.run(
-      { conversationId, name: contactName, confirmLabel: "Virar lead e pedir sugestão" },
-      () => requestDraft({ conversationId, ...(text ? { instruction: text } : {}) }),
-      {
-        loading: "Pedindo à IA…",
-        success: "Pedido enviado. A IA vai propor uma resposta",
-        error: "Não foi possível pedir a sugestão. Tente de novo.",
-      }
-    );
+    void guard
+      .run(
+        { conversationId, name: contactName, confirmLabel: "Virar lead e pedir sugestão" },
+        () => requestDraft({ conversationId, ...(text ? { instruction: text } : {}) }),
+        {
+          loading: "Pedindo à IA…",
+          success: "Pedido enviado. A IA vai propor uma resposta",
+          error: "Não foi possível pedir a sugestão. Tente de novo.",
+        }
+      )
+      .then((ok) => {
+        if (ok) track("ai_draft_requested");
+      });
   };
 
   const turnLead = () => void relationChange.turnLead({ conversationId }, contactName, relation);

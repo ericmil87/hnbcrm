@@ -34,6 +34,7 @@ import { languageHintFromDialCode, sameLanguage } from "../../../convex/lib/lang
 import { SUPPORTED_DEFAULT_COUNTRIES, resolveDefaultCountry } from "../../../convex/lib/orgPhone";
 import { formatPhoneForDisplay, looksLikePhone } from "../../../convex/lib/phone";
 import { NOT_ON_WHATSAPP_ERROR, OPT_OUT_ERROR_PREFIX } from "../../../convex/lib/startConversation";
+import { track } from "@/lib/analytics";
 
 interface NewConversationModalProps {
   organizationId: Id<"organizations">;
@@ -349,6 +350,7 @@ export function NewConversationModal({
           toast.error(mutationErrorMessage(e, "Conversa aberta, mas não foi possível definir o idioma."));
         }
       }
+      track("conversation_started");
       toast.success(
         res.createdConversation
           ? "Conversa iniciada"
