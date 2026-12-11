@@ -259,6 +259,17 @@ describe("Agenda v2: alvos de toque e layout no celular", () => {
     expect(bad).toEqual([]);
   });
 
+  it("BookingSheet de remarcar não abre com `who={{}}` (a fila mostrava 'Cliente desta conversa' para todos): usa o nome do agendamento", () => {
+    const bad: string[] = [];
+    for (const file of SCAN_FILES) {
+      for (const m of read(file).matchAll(/<BookingSheet\b[\s\S]*?\n\s*\/>/g)) {
+        if (/\breschedule=\{/.test(m[0]) && /who=\{\{\}\}/.test(m[0])) bad.push(file);
+      }
+    }
+    expect(bad).toEqual([]);
+    expect(read("src/components/agenda/views/AgendaPageView.tsx")).toContain("who={rescheduleWho(rescheduling.appointment)}");
+  });
+
   it("toda BookingSheet de REMARCAR na agenda recebe `onOpenAppointment` (o Desfazer da remarcação leva ao horário que ficou valendo)", () => {
     const bad: string[] = [];
     for (const file of SCAN_FILES) {

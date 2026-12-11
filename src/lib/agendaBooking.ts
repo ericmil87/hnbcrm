@@ -36,6 +36,16 @@ export function rescheduleDefaults(input: {
   return { date: day >= today ? day : today, pinned };
 }
 
+/**
+ * Quem aparece na folha de REMARCAR aberta a partir da fila/grade (o detalhe monta o mesmo com `clientLabel`): o nome do
+ * contato ou, no convidado, o `guestName`. SÓ o que o servidor mandou: quem não vê o cliente (`view_own`/carteira)
+ * recebe o nome redigido e a folha cai em "Cliente desta conversa", nunca num nome inventado.
+ */
+export function rescheduleWho(a: { contactName?: string | null; guestName?: string | null }): { name?: string } {
+  const name = (a.contactName ?? a.guestName)?.trim();
+  return name ? { name } : {};
+}
+
 export interface RebookSource {
   /** O agendamento de origem (vai como `fromAppointmentId`). */
   _id?: string;
