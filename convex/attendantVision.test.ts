@@ -417,7 +417,8 @@ describe("espera pelo enriquecimento de mídia no claim (D12)", () => {
     }));
     expect(updated!.status).toBe("pending");
     expect(updated!.nextAttemptAt).toBe(Date.now() + 8_000);
-    expect(updated!.mediaWaitUntil).toBe(item.createdAt + 60_000);
+    // Prazo por mensagem (11/12/2026): nada é gravado no item além do próximo slot.
+    expect(updated!.mediaWaitUntil).toBeUndefined();
     // Espera não é falha: nem tentativa consumida, nem lock de turno tomado.
     expect(updated!.attempts).toBe(0);
     expect((await t.run((ctx) => getAiTurnLock(ctx, seed.conversationId))) ?? null).toBeNull();

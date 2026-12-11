@@ -83,6 +83,30 @@ export function longAudioWaitMs(sizeBytes: number): number | null {
   return Math.min(LONG_AUDIO_MAX_WAIT_MS, wanted);
 }
 
+/** Piso e teto da espera do atendente por um áudio CURTO, contados da chegada dele. */
+export const SHORT_AUDIO_MIN_WAIT_MS = 90_000;
+export const SHORT_AUDIO_MAX_WAIT_MS = 240_000;
+/** Espera do áudio curto: margem fixa + 2× a duração estimada. */
+const SHORT_AUDIO_FIXED_WAIT_MS = 60_000;
+const SHORT_AUDIO_PER_SEC_WAIT_MS = 2_000;
+
+/**
+ * Quanto o atendente espera pela transcrição DESTE áudio, contado da chegada
+ * dele (não do item da fila): `60 s + 2 × duração estimada`, entre 90 s e
+ * 240 s; acima de ~90 s de áudio vale `longAudioWaitMs` (até 11 min). Medido
+ * em PROD (23/11/2026, 310 áudios de cliente): latência ≈ 13,9 s + 0,74 ×
+ * duração, com cauda de +40 s no p95 — o teto fixo de 60 s perdia 8,4% dos
+ * áudios; esta regra perde ≤ 1%. A espera termina assim que o texto chega.
+ */
+export function audioWaitMs(sizeBytes: number): number {
+  const est = estimateVoiceNoteSeconds(sizeBytes);
+  const short = Math.min(
+    SHORT_AUDIO_MAX_WAIT_MS,
+    Math.max(SHORT_AUDIO_MIN_WAIT_MS, SHORT_AUDIO_FIXED_WAIT_MS + SHORT_AUDIO_PER_SEC_WAIT_MS * est)
+  );
+  return Math.round(Math.max(short, longAudioWaitMs(sizeBytes) ?? 0));
+}
+
 /**
  * RTF do Whisper local (tempo de processamento ÷ duração do áudio), medido na
  * VPS em 17/11/2026 com `small` beam 5: 0,79. Usado só para estimar a fila

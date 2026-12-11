@@ -265,13 +265,12 @@ describe("espera pela transcrição no claim (D1)", () => {
       updated: await ctx.db.get(item._id),
       conversation: await ctx.db.get(seed.conversationId),
     }));
-    // Continua pendente, com novo slot e o teto da espera gravado…
+    // Continua pendente, com novo slot…
     expect(updated!.status).toBe("pending");
     expect(updated!.nextAttemptAt).toBe(Date.now() + 8_000);
-    // Campo generalizado na v0.51 (D12 do plano de visão): a espera cobre
-    // transcrição, passe de visão e download em voo. `transcriptWaitUntil`
-    // sobrevive como legado só para as linhas que já estavam em voo.
-    expect(updated!.mediaWaitUntil).toBe(item.createdAt + 60_000);
+    // Prazo por mensagem (11/12/2026): `mediaWaitUntil`/`transcriptWaitUntil`
+    // ficaram no schema como legado, mas o claim do 1:1 não os grava mais.
+    expect(updated!.mediaWaitUntil).toBeUndefined();
     // …sem consumir tentativa de falha nem tomar o lock de turno.
     expect(updated!.attempts).toBe(0);
     expect((await t.run((ctx) => getAiTurnLock(ctx, seed.conversationId))) ?? null).toBeNull();
@@ -338,13 +337,15 @@ describe("espera estendida por áudio longo", () => {
     });
     expect(claim).toEqual({ kind: "requeued", reason: "aguardando_transcricao" });
     const updated = await t.run(async (ctx) => ctx.db.get(item._id));
-    // O prazo estendido NUNCA é persistido: `mediaWaitUntil` segue o teto base.
-    expect(updated!.mediaWaitUntil).toBe(item.createdAt + 60_000);
+    // O prazo é recalculado a cada claim; nada é persistido no item.
+    expect(updated!.mediaWaitUntil).toBeUndefined();
     // Espera estendida re-checa com intervalo maior.
     expect(updated!.nextAttemptAt).toBe(Date.now() + 20_000);
   });
 
-  test("áudio longo já transcrito + áudio curto preso em pending: passado o teto base, roda (sem carona)", async () => {
+  // Caso 8 do plano: antes "passado o teto base, roda (sem carona)". Agora cada
+  // áudio segura só até o PRÓPRIO prazo — o curto tem 90 s, não pega carona no longo.
+  test("áudio longo já transcrito + áudio curto em pending: cada áudio segura só até o próprio prazo", async () => {
     const t = setup();
     const seed = await seedAttendantOrg(t);
     await insertVoiceNote(t, seed, {
@@ -354,6 +355,17 @@ describe("espera estendida por áudio longo", () => {
     });
     const shortId = await insertVoiceNote(t, seed, { transcription: { status: "pending" } });
     const item = await enqueueAndSettle(t, shortId);
+    // Dentro do prazo do curto (90 s da chegada dele): segura.
+    vi.setSystemTime(item.createdAt + 80_000);
+    expect(
+      await t.mutation(internal.attendant.internalClaimForProcessing, {
+        queueItemId: item._id,
+        runId: "run-curto-no-prazo",
+      })
+    ).toEqual({ kind: "requeued", reason: "aguardando_transcricao" });
+    // O próximo slot nunca passa do prazo do curto.
+    const requeued = await t.run(async (ctx) => ctx.db.get(item._id));
+    expect(requeued!.nextAttemptAt).toBe(item.createdAt + 90_000);
     vi.setSystemTime(item.createdAt + 3 * 60_000);
 
     const claim = await t.mutation(internal.attendant.internalClaimForProcessing, {
@@ -414,18 +426,30 @@ describe("espera estendida por áudio longo", () => {
     expect(claim.kind).toBe("run");
   });
 
-  test("áudio curto pendente continua com o teto de 60 s", async () => {
+  // Caso 5 do plano: antes "continua com o teto de 60 s". O curto em voo agora
+  // espera `audioWaitMs` (piso de 90 s) contado da chegada dele.
+  test("áudio curto pendente espera até 90 s da chegada dele e depois roda com o marcador", async () => {
     const t = setup();
     const seed = await seedAttendantOrg(t);
     const messageId = await insertVoiceNote(t, seed, { transcription: { status: "pending" } });
     const item = await enqueueAndSettle(t, messageId);
     vi.setSystemTime(item.createdAt + 61_000);
 
+    expect(
+      await t.mutation(internal.attendant.internalClaimForProcessing, {
+        queueItemId: item._id,
+        runId: "run-audio-curto-61s",
+      })
+    ).toEqual({ kind: "requeued", reason: "aguardando_transcricao" });
+
+    vi.setSystemTime(item.createdAt + 91_000);
     const claim = await t.mutation(internal.attendant.internalClaimForProcessing, {
       queueItemId: item._id,
-      runId: "run-audio-curto-61s",
+      runId: "run-audio-curto-91s",
     });
     expect(claim.kind).toBe("run");
+    if (claim.kind !== "run") throw new Error("unreachable");
+    expect(claim.context.history.at(-1)!.texto).toMatch(/^\[áudio recebido — /);
   });
 
   test("falha com re-tentativa agendada segura o turno dentro do prazo", async () => {
@@ -442,6 +466,339 @@ describe("espera estendida por áudio longo", () => {
       runId: "run-audio-retry",
     });
     expect(claim).toEqual({ kind: "requeued", reason: "aguardando_transcricao" });
+  });
+});
+
+// Espera por mídia POR MENSAGEM (11/12/2026): cada mídia segura o turno até o
+// prazo dela, contado da chegada dela, e nenhum outbound encerra a varredura.
+// Os incidentes: a saudação automática do WhatsApp Business do celular do dono
+// (outbound humano via device) e a resposta da própria IA gravada depois de um
+// áudio fechavam a "rajada", e a IA respondia sem ouvir o áudio.
+describe("espera por mídia por mensagem (incidentes 20/11 e 23/11)", () => {
+  type MsgOpts = {
+    direction: "inbound" | "outbound";
+    senderType: "contact" | "human" | "ai";
+    contentType: "text" | "image" | "audio";
+    content: string;
+    metadata?: Record<string, unknown>;
+    size?: number;
+    imageDescription?: string;
+  };
+
+  async function insertAt(t: TestConvex<typeof schema>, seed: Seed, at: number, o: MsgOpts) {
+    vi.setSystemTime(at);
+    return await t.run(async (ctx) => {
+      if (o.direction === "inbound") await ctx.db.patch(seed.conversationId, { lastInboundAt: at });
+      const messageId = await ctx.db.insert("messages", {
+        organizationId: seed.organizationId,
+        conversationId: seed.conversationId,
+        leadId: seed.leadId,
+        direction: o.direction,
+        senderType: o.senderType,
+        content: o.content,
+        contentType: o.contentType,
+        isInternal: false,
+        ...(o.metadata ? { metadata: o.metadata } : {}),
+        ...(o.imageDescription ? { imageDescription: o.imageDescription } : {}),
+        createdAt: at,
+      });
+      if (o.contentType !== "text") {
+        const fileId = await ctx.db.insert("files", {
+          organizationId: seed.organizationId,
+          storageId: `kg2storage-${o.contentType}`,
+          name: o.contentType === "audio" ? "voice.ogg" : "foto.jpg",
+          mimeType: o.contentType === "audio" ? "audio/ogg; codecs=opus" : "image/jpeg",
+          size: o.size ?? 18_000,
+          fileType: "message_attachment",
+          messageId,
+          createdAt: at,
+        });
+        await ctx.db.patch(messageId, { attachments: [fileId] });
+      }
+      return messageId;
+    });
+  }
+
+  const audioAt = (t: TestConvex<typeof schema>, seed: Seed, at: number, size: number, status?: "pending") =>
+    insertAt(t, seed, at, {
+      direction: "inbound",
+      senderType: "contact",
+      contentType: "audio",
+      content: "[mensagem de voz]",
+      size,
+      ...(status ? { metadata: { transcription: { status, engine: "faster-whisper", at } } } : {}),
+    });
+
+  async function markTranscribed(t: TestConvex<typeof schema>, messageId: Id<"messages">, at: number, text: string) {
+    vi.setSystemTime(at);
+    await t.run(async (ctx) => {
+      const m = await ctx.db.get(messageId);
+      await ctx.db.patch(messageId, {
+        transcriptText: text,
+        metadata: { ...(m!.metadata ?? {}), transcription: { status: "done", engine: "faster-whisper", at, text } },
+      });
+    });
+  }
+
+  async function enqueue(t: TestConvex<typeof schema>, messageId: Id<"messages">) {
+    await t.mutation(internal.attendant.internalEnqueueFromInbound, { messageId });
+    return await t.run(async (ctx) => (await ctx.db.query("aiReplyQueue").collect())[0]!);
+  }
+
+  async function claimAt(t: TestConvex<typeof schema>, itemId: Id<"aiReplyQueue">, at: number, runId: string) {
+    vi.setSystemTime(at);
+    return await t.mutation(internal.attendant.internalClaimForProcessing, { queueItemId: itemId, runId });
+  }
+
+  async function enableVision(t: TestConvex<typeof schema>, seed: Seed) {
+    await t.run(async (ctx) => {
+      const org = (await ctx.db.get(seed.organizationId))!;
+      await ctx.db.patch(seed.organizationId, {
+        settings: { ...org.settings, aiConfig: { ...org.settings.aiConfig!, visionEnabled: true } },
+      });
+    });
+  }
+
+  const REQUEUED = { kind: "requeued", reason: "aguardando_transcricao" } as const;
+  const textsOf = (claim: { kind: string; context?: { history: { texto: string }[] } }) =>
+    (claim.context?.history ?? []).map((h) => h.texto);
+
+  // Caso 1 — caso-índice de 20/11: áudio de ~41 s, saudação automática do
+  // celular 20 s depois e duas imagens do cliente.
+  test.each([false, true])("caso-índice 20/11: saudação do celular não fecha a espera (visão %s)", async (vision) => {
+    const t = setup();
+    const seed = await seedAttendantOrg(t);
+    if (vision) await enableVision(t, seed);
+    const T = Date.now();
+    const audioId = await audioAt(t, seed, T, 102_412, "pending");
+    const item = await enqueue(t, audioId);
+    await insertAt(t, seed, T + 20_000, {
+      direction: "outbound",
+      senderType: "human",
+      contentType: "text",
+      content: "Olá! Obrigado pelo contato, já te respondo.",
+      metadata: { via: "device" },
+    });
+    const img1 = await insertAt(t, seed, T + 22_000, { direction: "inbound", senderType: "contact", contentType: "image", content: "[imagem]" });
+    const img2 = await insertAt(t, seed, T + 29_000, { direction: "inbound", senderType: "contact", contentType: "image", content: "[imagem]" });
+
+    expect(await claimAt(t, item._id, T + 38_000, "run-indice-1")).toEqual(REQUEUED);
+    const requeued = await t.run(async (ctx) => ctx.db.get(item._id));
+    expect(requeued!.nextAttemptAt).toBe(T + 46_000);
+
+    await markTranscribed(t, audioId, T + 38_800, "Oi, queria saber se você atende no sábado");
+    if (vision) {
+      // As imagens também seguravam (visão ligada): descritas, liberam.
+      await t.run(async (ctx) => {
+        for (const id of [img1, img2]) {
+          await ctx.db.patch(id, { imageDescription: "Foto de um ambiente", metadata: { vision: { status: "done", at: T + 40_000 } } });
+        }
+      });
+    }
+    const claim = await claimAt(t, item._id, T + 46_000, "run-indice-2");
+    expect(claim.kind).toBe("run");
+    const texts = textsOf(claim as never);
+    expect(texts).toContain("[áudio transcrito]: Oi, queria saber se você atende no sábado");
+    expect(texts.some((x) => /^\[áudio recebido — /.test(x))).toBe(false);
+  });
+
+  // Caso 2 — M2 de 23/11: dois áudios pendentes; o mais longo (~63 s) dita o prazo.
+  test("dois áudios pendentes: o prazo do mais longo segura além dos 60 s antigos", async () => {
+    const t = setup();
+    const seed = await seedAttendantOrg(t);
+    const T = Date.now();
+    const a1 = await audioAt(t, seed, T, 157_000, "pending"); // ≈ 63 s → prazo T + 186 s
+    const item = await enqueue(t, a1);
+    const a2 = await audioAt(t, seed, T + 48_000, 28_000, "pending"); // ≈ 11 s → prazo T + 138 s
+
+    expect(await claimAt(t, item._id, T + 64_000, "run-m2-1")).toEqual(REQUEUED);
+    // Mídia mais antiga em espera há > 60 s: recheck lento (20 s).
+    expect((await t.run(async (ctx) => ctx.db.get(item._id)))!.nextAttemptAt).toBe(T + 84_000);
+
+    await markTranscribed(t, a1, T + 94_000, "Primeira parte do áudio");
+    // A2 ainda em voo e dentro do prazo dele: segura.
+    expect(await claimAt(t, item._id, T + 94_000, "run-m2-2")).toEqual(REQUEUED);
+
+    await markTranscribed(t, a2, T + 118_000, "Segunda parte do áudio");
+    const claim = await claimAt(t, item._id, T + 118_000, "run-m2-3");
+    expect(claim.kind).toBe("run");
+    const texts = textsOf(claim as never);
+    expect(texts).toContain("[áudio transcrito]: Primeira parte do áudio");
+    expect(texts).toContain("[áudio transcrito]: Segunda parte do áudio");
+  });
+
+  // Caso 3 — M1c de 23/11: o áudio chegou durante a geração; a resposta da IA
+  // foi gravada depois dele (createdAt maior) e o pós-commit re-enfileirou.
+  test("resposta da IA gravada depois de um áudio pendente não fecha a espera", async () => {
+    const t = setup();
+    const seed = await seedAttendantOrg(t);
+    const T = Date.now();
+    const a3 = await audioAt(t, seed, T, 30_000, "pending");
+    await insertAt(t, seed, T + 3_000, {
+      direction: "outbound",
+      senderType: "ai",
+      contentType: "text",
+      content: "Claro! Me conta mais sobre o que você precisa.",
+    });
+    const item = await enqueue(t, a3);
+    expect(await claimAt(t, item._id, T + 15_000, "run-m1c")).toEqual(REQUEUED);
+  });
+
+  // Caso 4 — a saudação automática do celular sozinha (sem outro inbound).
+  test("áudio + saudação automática do celular: segura o turno", async () => {
+    const t = setup();
+    const seed = await seedAttendantOrg(t);
+    const T = Date.now();
+    const audioId = await audioAt(t, seed, T, 18_000, "pending");
+    const item = await enqueue(t, audioId);
+    await insertAt(t, seed, T + 2_000, {
+      direction: "outbound",
+      senderType: "human",
+      contentType: "text",
+      content: "Olá! Obrigado pelo contato.",
+      metadata: { via: "device" },
+    });
+    expect(await claimAt(t, item._id, T + 10_000, "run-saudacao")).toEqual(REQUEUED);
+  });
+
+  // Caso 6 — teto absoluto do item: mídia nova chegando sem parar não segura
+  // além de `item.createdAt + 11 min`.
+  test("teto absoluto do item: nada segura além de 11 min da criação do item", async () => {
+    const t = setup();
+    const seed = await seedAttendantOrg(t);
+    const T = Date.now();
+    const first = await audioAt(t, seed, T, 18_000, "pending");
+    const item = await enqueue(t, first);
+    await audioAt(t, seed, T + 10 * 60_000 + 30_000, 18_000, "pending"); // prazo T + 12 min
+
+    expect(await claimAt(t, item._id, T + 10 * 60_000 + 55_000, "run-teto-1")).toEqual(REQUEUED);
+    // O próximo slot é cortado no teto do item (e há uma execução agendada para ele).
+    const requeued = await t.run(async (ctx) => ctx.db.get(item._id));
+    expect(requeued!.nextAttemptAt).toBe(item.createdAt + 11 * 60_000);
+    const scheduled = await t.run(async (ctx) =>
+      (await ctx.db.system.query("_scheduled_functions").collect()).filter(
+        (f) => f.name.includes("internalProcessQueueItem") && f.state.kind === "pending"
+      )
+    );
+    expect(scheduled.some((f) => f.scheduledTime === item.createdAt + 11 * 60_000)).toBe(true);
+
+    const claim = await claimAt(t, item._id, item.createdAt + 11 * 60_000, "run-teto-2");
+    expect(claim.kind).toBe("run");
+  });
+
+  test("item antigo re-enfileirado (criado há > 11 min) não espera mídia nova", async () => {
+    const t = setup();
+    const seed = await seedAttendantOrg(t);
+    const T = Date.now();
+    const audioId = await audioAt(t, seed, T, 18_000, "pending");
+    const item = await enqueue(t, audioId);
+    await t.run(async (ctx) => ctx.db.patch(item._id, { createdAt: T - 12 * 60_000 }));
+    const claim = await claimAt(t, item._id, T + 10_000, "run-item-antigo");
+    expect(claim.kind).toBe("run");
+  });
+
+  // Caso 7 — falha com re-tentativa futura segura só até o prazo do áudio.
+  test("falha com retryAt futuro segura até o prazo do áudio; depois roda", async () => {
+    const t = setup();
+    const seed = await seedAttendantOrg(t);
+    const T = Date.now();
+    vi.setSystemTime(T);
+    const audioId = await insertVoiceNote(t, seed, { transcription: { status: "failed", retryAt: T + 70_000 } });
+    const item = await enqueue(t, audioId);
+    expect(await claimAt(t, item._id, T + 10_000, "run-retry-1")).toEqual(REQUEUED);
+    // retryAt + 30 s ainda no futuro, mas o prazo do áudio (90 s) passou.
+    const claim = await claimAt(t, item._id, T + 95_000, "run-retry-2");
+    expect(claim.kind).toBe("run");
+  });
+
+  // Regressão (não piorar o caso "nunca será transcrito"): áudio SEM
+  // `metadata.transcription` — a action que grava `pending` roda depois do
+  // ingest e pode nunca rodar — segura no máximo 60 s da chegada e nunca além
+  // do teto antigo do item (`item.createdAt + 60 s`), não os 90–240 s.
+  test("áudio sem metadata de transcrição: no máximo 60 s, nunca além do teto antigo do item", async () => {
+    const t = setup();
+    const seed = await seedAttendantOrg(t);
+    const T = Date.now();
+    const audioId = await audioAt(t, seed, T, 102_412); // ~41 s, sem metadata
+    const item = await enqueue(t, audioId);
+    expect(await claimAt(t, item._id, T + 50_000, "run-sem-meta-1")).toEqual(REQUEUED);
+    expect((await t.run(async (ctx) => ctx.db.get(item._id)))!.nextAttemptAt).toBe(T + 58_000);
+    expect((await claimAt(t, item._id, T + 61_000, "run-sem-meta-2")).kind).toBe("run");
+  });
+
+  test("áudio sem metadata que chega depois na rajada: cortado em item.createdAt + 60 s", async () => {
+    const t = setup();
+    const seed = await seedAttendantOrg(t);
+    const T = Date.now();
+    const textId = await insertAt(t, seed, T, { direction: "inbound", senderType: "contact", contentType: "text", content: "Oi" });
+    const item = await enqueue(t, textId);
+    await audioAt(t, seed, T + 40_000, 18_000); // sem metadata: seguraria até T + 100 s sem o corte
+    expect(await claimAt(t, item._id, T + 50_000, "run-rajada-sem-meta-1")).toEqual(REQUEUED);
+    expect((await t.run(async (ctx) => ctx.db.get(item._id)))!.nextAttemptAt).toBe(T + 58_000);
+    expect((await claimAt(t, item._id, T + 61_000, "run-rajada-sem-meta-2")).kind).toBe("run");
+  });
+
+  test("áudio importado do histórico do aparelho nunca segura (nunca é transcrito)", async () => {
+    const t = setup();
+    const seed = await seedAttendantOrg(t);
+    const T = Date.now();
+    const textId = await insertAt(t, seed, T, { direction: "inbound", senderType: "contact", contentType: "text", content: "Oi" });
+    const item = await enqueue(t, textId);
+    await insertAt(t, seed, T + 1_000, {
+      direction: "inbound",
+      senderType: "contact",
+      contentType: "audio",
+      content: "[mensagem de voz]",
+      metadata: { importedFromHistory: true },
+    });
+    expect((await claimAt(t, item._id, T + 10_000, "run-importado")).kind).toBe("run");
+  });
+
+  test("sem Whisper mas com chave da Groq: áudio pendente segura", async () => {
+    vi.stubEnv("WHISPER_SERVICE_URL", "");
+    vi.stubEnv("GROQ_API_KEY", "sk-test-fake-groq-000");
+    const t = setup();
+    const seed = await seedAttendantOrg(t);
+    const T = Date.now();
+    const audioId = await audioAt(t, seed, T, 18_000, "pending");
+    const item = await enqueue(t, audioId);
+    expect(await claimAt(t, item._id, T + 10_000, "run-groq")).toEqual(REQUEUED);
+  });
+
+  test("sem motor de transcrição, a visão ligada não faz o áudio segurar", async () => {
+    vi.stubEnv("WHISPER_SERVICE_URL", "");
+    vi.stubEnv("GROQ_API_KEY", "");
+    const t = setup();
+    const seed = await seedAttendantOrg(t);
+    await enableVision(t, seed);
+    const T = Date.now();
+    const audioId = await audioAt(t, seed, T, 18_000, "pending");
+    const item = await enqueue(t, audioId);
+    expect((await claimAt(t, item._id, T + 10_000, "run-sem-motor")).kind).toBe("run");
+  });
+
+  // Caso 9 — telemetria `agentRuns.mediaMissing`.
+  test("agentRuns.mediaMissing: turno com áudio sem leitura grava 1; turno normal não grava", async () => {
+    const t = setup();
+    const seed = await seedAttendantOrg(t);
+    const T = Date.now();
+    const audioId = await audioAt(t, seed, T, 18_000, "pending");
+    const item = await enqueue(t, audioId);
+    const claim = await claimAt(t, item._id, T + 91_000, "run-media-missing");
+    expect(claim.kind).toBe("run");
+    const runs = await t.run(async (ctx) => ctx.db.query("agentRuns").collect());
+    expect(runs).toHaveLength(1);
+    expect(runs[0]!.mediaMissing).toBe(1);
+
+    const t2 = setup();
+    const seed2 = await seedAttendantOrg(t2);
+    const T2 = Date.now();
+    const textId = await insertAt(t2, seed2, T2, { direction: "inbound", senderType: "contact", contentType: "text", content: "Oi" });
+    const item2 = await enqueue(t2, textId);
+    expect((await claimAt(t2, item2._id, T2 + 10_000, "run-sem-midia")).kind).toBe("run");
+    const runs2 = await t2.run(async (ctx) => ctx.db.query("agentRuns").collect());
+    expect(runs2).toHaveLength(1);
+    expect(runs2[0]!.mediaMissing).toBeUndefined();
   });
 });
 
@@ -474,10 +831,8 @@ describe("história do atendente com áudio (D3)", () => {
     const seed = await seedAttendantOrg(t);
     const messageId = await insertVoiceNote(t, seed, { transcription: { status: "pending" } });
     const item = await enqueueAndSettle(t, messageId);
-    // Deadline no passado — o Whisper demorou demais (ou morreu).
-    await t.run(async (ctx) => {
-      await ctx.db.patch(item._id, { transcriptWaitUntil: Date.now() - 1 });
-    });
+    // Prazo do áudio no passado — o Whisper demorou demais (ou morreu).
+    vi.setSystemTime(item.createdAt + 91_000);
 
     const claim = await t.mutation(internal.attendant.internalClaimForProcessing, {
       queueItemId: item._id,
