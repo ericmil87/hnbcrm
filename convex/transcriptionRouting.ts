@@ -19,7 +19,7 @@ import {
   reserveGroqBudget,
   rollGroqWindows,
 } from "./lib/groqTranscription";
-import { WHISPER_MAX_TIMEOUT_MS } from "./lib/transcriptionPolicy";
+import { WHISPER_MAX_TIMEOUT_MS, nextLocalOverheadEwmaMs, whisperLocalRtf } from "./lib/transcriptionPolicy";
 import { platformAlert } from "./lib/platformAlert";
 
 // Espelha `GROQ_MODELS` (lib/groqTranscription; o teste confere a paridade).
@@ -83,10 +83,13 @@ export function localQueueWaitMs(entries: readonly InFlight[] | undefined, now: 
 
 export const internalRoutingSnapshot = internalQuery({
   args: { now: v.number() },
-  returns: v.object({ localQueueWaitMs: v.number() }),
+  returns: v.object({ localQueueWaitMs: v.number(), localOverheadMs: v.optional(v.number()) }),
   handler: async (ctx, args) => {
     const local = await stateFor(ctx, LOCAL_KEY);
-    return { localQueueWaitMs: localQueueWaitMs(local?.localInFlight, args.now) };
+    return {
+      localQueueWaitMs: localQueueWaitMs(local?.localInFlight, args.now),
+      ...(local?.localOverheadEwmaMs !== undefined ? { localOverheadMs: local.localOverheadEwmaMs } : {}),
+    };
   },
 });
 
@@ -104,14 +107,30 @@ export const internalLocalStart = internalMutation({
 });
 
 export const internalLocalFinish = internalMutation({
-  args: { messageId: v.id("messages") },
+  args: {
+    messageId: v.id("messages"),
+    /** Só num POST local bem-sucedido: duração dele e a duração estimada do áudio (R7). */
+    elapsedMs: v.optional(v.number()),
+    estimatedSeconds: v.optional(v.number()),
+  },
   returns: v.null(),
   handler: async (ctx, args) => {
     const now = Date.now();
     const local = await stateFor(ctx, LOCAL_KEY);
     if (!local) return null;
     const live = liveEntries(local.localInFlight, now).filter((e) => e.messageId !== args.messageId);
-    await upsert(ctx, LOCAL_KEY, local, { localInFlight: live }, now);
+    const overhead =
+      args.elapsedMs !== undefined && args.estimatedSeconds !== undefined
+        ? {
+            localOverheadEwmaMs: nextLocalOverheadEwmaMs(
+              local.localOverheadEwmaMs,
+              args.elapsedMs,
+              args.estimatedSeconds,
+              whisperLocalRtf(process.env.WHISPER_LOCAL_RTF)
+            ),
+          }
+        : {};
+    await upsert(ctx, LOCAL_KEY, local, { localInFlight: live, ...overhead }, now);
     return null;
   },
 });

@@ -13,7 +13,14 @@ import {
   parseGroqTranscription,
   reserveGroqBudget,
 } from "./groqTranscription";
-import { groqFirstForCustomerAudio, localProcessingEstimateMs, planTranscriptionRoute, whisperLocalRtf } from "./transcriptionPolicy";
+import {
+  groqFirstForCustomerAudio,
+  isSuspectTranscript,
+  localProcessingEstimateMs,
+  nextLocalOverheadEwmaMs,
+  planTranscriptionRoute,
+  whisperLocalRtf,
+} from "./transcriptionPolicy";
 
 const H = (h: Record<string, string>) => ({ get: (n: string) => h[n.toLowerCase()] ?? null });
 const T0 = Date.UTC(2026, 10, 18, 12, 30, 0);
@@ -189,6 +196,55 @@ describe("planTranscriptionRoute", () => {
     expect(whisperLocalRtf(undefined)).toBe(0.8);
     expect(whisperLocalRtf("0.43")).toBe(0.43);
     expect(whisperLocalRtf("0")).toBe(0.8);
-    expect(localProcessingEstimateMs(250_000, 0.8)).toBe(85_000); // 100 s × 0,8 + 5 s
+    // Custo fixo padrão 12 s até haver média (medido ≈ 13,9 s; antes 5 s).
+    expect(localProcessingEstimateMs(250_000, 0.8)).toBe(92_000); // 100 s × 0,8 + 12 s
+    expect(localProcessingEstimateMs(250_000, 0.8, 20_000)).toBe(100_000);
+    expect(localProcessingEstimateMs(250_000, 0.8, 1_000)).toBe(85_000); // piso 5 s
+    expect(localProcessingEstimateMs(250_000, 0.8, 999_000)).toBe(140_000); // teto 60 s
+  });
+  test("média móvel do custo fixo local (α 0,2, piso 5 s, teto 60 s)", () => {
+    // Sem média: parte de 12 s; amostra 30 s − 0,8 × 20 s = 14 s → 12 + 0,2 × 2 = 12,4 s.
+    expect(nextLocalOverheadEwmaMs(undefined, 30_000, 20, 0.8)).toBe(12_400);
+    expect(nextLocalOverheadEwmaMs(20_000, 30_000, 20, 0.8)).toBe(18_800);
+    // Amostra fora da faixa é cortada antes da média.
+    expect(nextLocalOverheadEwmaMs(12_000, 500_000, 1, 0.8)).toBe(21_600);
+    expect(nextLocalOverheadEwmaMs(5_000, 0, 60, 0.8)).toBe(5_000);
+    expect(nextLocalOverheadEwmaMs(60_000, 999_000, 0, 0.8)).toBe(60_000);
+    // Entrada inválida não mexe.
+    expect(nextLocalOverheadEwmaMs(15_000, Number.NaN, 10, 0.8)).toBe(15_000);
+    expect(nextLocalOverheadEwmaMs(15_000, -1, 10, 0.8)).toBe(15_000);
+  });
+});
+
+describe("isSuspectTranscript (eco do prompt / alucinação conhecida)", () => {
+  test("eco do initial_prompt, com e sem acento", () => {
+    expect(isSuspectTranscript("Transcrição em português do Brasil.", 1)).toBe(true);
+    expect(isSuspectTranscript("Transcrição de uma nota de voz em português do Brasil.", 2)).toBe(true);
+    expect(isSuspectTranscript("transcricao em portugues do brasil", 1)).toBe(true);
+  });
+  test("frase real que cita os termos, com > 40 letras de conteúdo, não é eco", () => {
+    expect(
+      isSuspectTranscript(
+        "Oi, preciso da transcrição em português do Brasil daquele contrato que mandei ontem para vocês, pode ser?",
+        9
+      )
+    ).toBe(false);
+    expect(isSuspectTranscript("Quero falar português do Brasil", 2)).toBe(false);
+  });
+  test("alucinações conhecidas: só a frase exata", () => {
+    expect(isSuspectTranscript("Legendas pela comunidade Amara.org", 4)).toBe(true);
+    expect(isSuspectTranscript("Obrigado por assistir!", 2)).toBe(true);
+    expect(isSuspectTranscript("  Inscreva-se no canal.  ", 2)).toBe(true);
+    expect(isSuspectTranscript("Obrigado por assistir a aula de ontem, foi ótima", 5)).toBe(false);
+  });
+  test("vazio: suspeito só a partir de 3 s", () => {
+    expect(isSuspectTranscript("", 2.7)).toBe(false);
+    expect(isSuspectTranscript("", 3)).toBe(true);
+    expect(isSuspectTranscript("   ", 10)).toBe(true);
+    expect(isSuspectTranscript(undefined, 10)).toBe(true);
+    expect(isSuspectTranscript("", undefined)).toBe(false);
+  });
+  test("fala normal não é suspeita", () => {
+    expect(isSuspectTranscript("Bom dia, queria marcar para sexta às 10h", 4)).toBe(false);
   });
 });

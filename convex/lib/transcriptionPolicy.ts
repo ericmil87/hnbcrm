@@ -119,9 +119,17 @@ export function whisperLocalRtf(raw: string | undefined): number {
   return Number.isFinite(n) && n > 0 && n <= 5 ? n : DEFAULT_WHISPER_LOCAL_RTF;
 }
 
-/** Tempo estimado de processamento local deste áudio (ms). */
-export function localProcessingEstimateMs(sizeBytes: number, rtf: number): number {
-  return Math.round(estimateVoiceNoteSeconds(sizeBytes) * rtf * 1000) + 5_000;
+/**
+ * Tempo estimado de processamento local deste áudio (ms). `fixedOverheadMs` =
+ * custo fixo por áudio (média móvel medida, `localOverheadEwmaMs`; sem média,
+ * `DEFAULT_LOCAL_OVERHEAD_MS`).
+ */
+export function localProcessingEstimateMs(
+  sizeBytes: number,
+  rtf: number,
+  fixedOverheadMs: number = DEFAULT_LOCAL_OVERHEAD_MS
+): number {
+  return Math.round(estimateVoiceNoteSeconds(sizeBytes) * rtf * 1000 + clampLocalOverheadMs(fixedOverheadMs));
 }
 
 export type TranscriptionEngine = "groq" | "local";
@@ -175,4 +183,85 @@ export function nextTranscriptionRetryDelayMs(attempt: number, transient: boolea
   if (!transient) return null;
   const delay = TRANSCRIPTION_RETRY_DELAYS_MS[attempt];
   return delay === undefined ? null : delay;
+}
+
+// ── Custo fixo do Whisper local (R7, 11/12/2026) ──
+//
+// Medido em PROD (310 áudios de cliente): latência ≈ 13,9 s + 0,74 × duração.
+// O por-segundo bate com o RTF 0,8; o custo fixo assumido era 5 s. Média móvel
+// do que o POST realmente levou além de `rtf × duração`, por áudio.
+
+/** Custo fixo até haver média medida. */
+export const DEFAULT_LOCAL_OVERHEAD_MS = 12_000;
+export const LOCAL_OVERHEAD_MIN_MS = 5_000;
+export const LOCAL_OVERHEAD_MAX_MS = 60_000;
+export const LOCAL_OVERHEAD_EWMA_ALPHA = 0.2;
+
+function clampLocalOverheadMs(ms: number): number {
+  const n = Number.isFinite(ms) ? ms : DEFAULT_LOCAL_OVERHEAD_MS;
+  return Math.min(LOCAL_OVERHEAD_MAX_MS, Math.max(LOCAL_OVERHEAD_MIN_MS, n));
+}
+
+/**
+ * Próxima média do custo fixo a partir de UM POST local bem-sucedido:
+ * amostra = `elapsedMs − rtf × estimatedSeconds`, α = 0,2, piso 5 s, teto 60 s
+ * (amostra e média). Sem média anterior parte de `DEFAULT_LOCAL_OVERHEAD_MS`.
+ * Entrada inválida (NaN, negativa) não mexe na média.
+ */
+export function nextLocalOverheadEwmaMs(
+  previousMs: number | undefined,
+  elapsedMs: number,
+  estimatedSeconds: number,
+  rtf: number
+): number {
+  const prev = clampLocalOverheadMs(previousMs ?? DEFAULT_LOCAL_OVERHEAD_MS);
+  if (!Number.isFinite(elapsedMs) || elapsedMs < 0 || !Number.isFinite(estimatedSeconds) || estimatedSeconds < 0) {
+    return Math.round(prev);
+  }
+  const sample = clampLocalOverheadMs(elapsedMs - rtf * estimatedSeconds * 1000);
+  return Math.round(clampLocalOverheadMs(prev + LOCAL_OVERHEAD_EWMA_ALPHA * (sample - prev)));
+}
+
+// ── Transcrição suspeita (R5, 11/12/2026) ──
+//
+// Em 483 transcrições do Whisper local houve 1 eco do nosso `initial_prompt`
+// ("Transcrição em português do Brasil.", 1,0 s de áudio) e 1 texto vazio
+// (2,7 s): sintoma clássico em áudio curto/silencioso. Frases exatas que o
+// Whisper inventa em pt também entram. Lista curta de propósito: falso
+// positivo esconderia fala real do atendente.
+
+const KNOWN_WHISPER_HALLUCINATIONS: readonly string[] = [
+  "legendas pela comunidade amara.org",
+  "obrigado por assistir",
+  "inscreva-se no canal",
+];
+/** Palavras do próprio `initial_prompt` que não contam como conteúdo. */
+const PROMPT_FILLER = /\b(transcricao|portugues|do|brasil|de|da|uma|um|nota|voz|em)\b/g;
+/** Acima disto (letras fora do prompt) é frase real que cita o idioma. */
+const ECHO_MAX_OTHER_LETTERS = 40;
+/** Texto vazio só é suspeito a partir desta duração. */
+const EMPTY_SUSPECT_MIN_SECONDS = 3;
+
+function foldForSuspect(text: string): string {
+  return text
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .toLowerCase()
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/** Eco do `initial_prompt`, alucinação conhecida do Whisper, ou vazio em áudio ≥ 3 s. */
+export function isSuspectTranscript(text: string | undefined, durationSec: number | undefined): boolean {
+  const folded = foldForSuspect(text ?? "");
+  if (folded === "") {
+    return typeof durationSec === "number" && Number.isFinite(durationSec) && durationSec >= EMPTY_SUSPECT_MIN_SECONDS;
+  }
+  const bare = folded.replace(/^[\s"'“”«»\-–—.…!?]+/, "").replace(/[\s"'“”«»\-–—.…!?,;:]+$/, "");
+  if (KNOWN_WHISPER_HALLUCINATIONS.includes(bare)) return true;
+  if (folded.includes("transcricao") && folded.includes("portugues do brasil")) {
+    const otherLetters = folded.replace(PROMPT_FILLER, "").replace(/[^a-z]/g, "");
+    return otherLetters.length <= ECHO_MAX_OTHER_LETTERS;
+  }
+  return false;
 }
