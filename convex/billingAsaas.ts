@@ -1569,6 +1569,18 @@ export const internalApplyEvent = internalMutation({
         viaPending = true;
       }
     }
+    // Assinatura apagada/desvinculada (cancelamento do app ou VIP do /admin) sem `externalReference` (cartão):
+    // casa pelo id guardado em `lastProviderSubscriptionId`. Cai no `viaLast`: só espelha a fatura.
+    if (!sub && subId) {
+      const byLast = await ctx.db
+        .query("orgSubscriptions")
+        .withIndex("by_last_provider_subscription", (q) => q.eq("lastProviderSubscriptionId", subId))
+        .first();
+      if (byLast) {
+        sub = byLast;
+        viaLast = true;
+      }
+    }
     if (!sub) {
       if (invoiceOrgId) return await finish("processed", "fatura atualizada; sem assinatura vinculada", invoiceOrgId);
       // Assinatura de um checkout nosso que não está pendente (substituído, pago numa aba antiga):

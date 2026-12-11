@@ -121,13 +121,109 @@ describe("setVip", () => {
     expect(details.before.billing).toMatchObject({ status: "active", plan: "profissional", units: 3, trialExtensions: { count: 1 } });
   });
 
-  test("já é VIP: recusa (duplo clique) sem gravar nada", async () => {
+  test("já é VIP (legacy + quiet): recusa (duplo clique) sem gravar nada", async () => {
     const admin = await insertAdmin();
-    const org = await insertOrg({ status: "legacy", updatedAt: NOW });
-    const noBilling = await insertOrg(undefined);
-    for (const id of [org, noBilling]) expect((await errorOf(set(admin, id))).code).toBe("already_vip");
+    const org = await insertOrg({ status: "legacy", quiet: true, updatedAt: NOW });
+    expect((await errorOf(set(admin, org))).code).toBe("already_vip");
     expect(await adminAudit()).toHaveLength(0);
     expect(await orgAudit(org)).toHaveLength(0);
+  });
+
+  test("legacy pura (sem quiet ou sem billing) NÃO é VIP: setVip só acrescenta quiet e mantém as datas legadas", async () => {
+    const admin = await insertAdmin();
+    const plain = await insertOrg({ status: "legacy", legacyNoticeAt: NOW - DAY, legacyUntil: NOW + DAY, updatedAt: NOW });
+    const noBilling = await insertOrg(undefined);
+    const d1 = await as(admin).query(api.platformAdmin.getOrganization, { organizationId: plain });
+    expect(d1?.billing).toMatchObject({ vip: false, legacyPlain: true, canSetVip: true, canUnsetVip: true });
+    const d2 = await as(admin).query(api.platformAdmin.getOrganization, { organizationId: noBilling });
+    expect(d2?.billing).toMatchObject({ vip: false, legacyPlain: true, canSetVip: true, canUnsetVip: true });
+    expect(await set(admin, plain)).toMatchObject({ previousStatus: "legacy", liveSubscription: false });
+    expect(await billingOf(plain)).toMatchObject({ status: "legacy", quiet: true, legacyUntil: NOW + DAY });
+    expect(await set(admin, noBilling)).toMatchObject({ previousStatus: "none" });
+    expect((await as(admin).query(api.platformAdmin.getOrganization, { organizationId: plain }))?.billing).toMatchObject({ vip: true, legacyPlain: false, canSetVip: false, canUnsetVip: true });
+  });
+
+  test("legacy com assinatura no gateway (venda pendente): setVip exige o aceite e desvincula", async () => {
+    const admin = await insertAdmin();
+    const org = await insertOrg({ status: "legacy", updatedAt: NOW });
+    await insertSub(org, { providerSubscriptionId: "sub_sale", paymentStatus: "pending", billingProvider: "asaas" });
+    expect((await errorOf(set(admin, org))).code).toBe("live_subscription");
+    await set(admin, org, { acknowledgeLiveSubscription: true });
+    const sub = await subOf(org);
+    expect(sub).toMatchObject({ lastProviderSubscriptionId: "sub_sale" });
+    expect(sub?.providerSubscriptionId).toBeUndefined();
+    expect(sub?.paymentStatus).toBeUndefined();
+  });
+
+  test("ida e volta preserva priceLock, overrides e trialExtensions (o teto de 60 dias não se burla)", async () => {
+    const admin = await insertAdmin();
+    const org = await insertOrg(paying({ priceLock: { kind: "founder", monthlyBrl: 99 }, overrides: { channels: 4 }, trialExtensions: { count: 2, totalDays: 50, lastAt: NOW - DAY } }));
+    await set(admin, org);
+    expect(await billingOf(org)).toMatchObject({ status: "legacy", quiet: true, priceLock: { kind: "founder" }, overrides: { channels: 4 }, trialExtensions: { totalDays: 50 } });
+    await as(admin).mutation(api.platformAdmin.unsetVip, { organizationId: org, plan: "profissional", trialDays: 30, reason: "teste longo" });
+    const b = await billingOf(org);
+    expect(b).toMatchObject({ status: "trial", priceLock: { kind: "founder" }, overrides: { channels: 4 }, trialExtensions: { totalDays: 50 } });
+    // só restam 10 dias de prorrogação: 14 estoura o teto
+    await expect(as(admin).mutation(api.platformAdmin.extendTrial, { organizationId: org, days: 14, reason: "tentando burlar" })).rejects.toThrow();
+  });
+
+  test("past_due com carência, recusa de cartão e cancelamento agendado: nada disso sobra para depois do VIP", async () => {
+    const admin = await insertAdmin();
+    const org = await insertOrg(paying({ status: "past_due" }));
+    await insertSub(org, {
+      providerSubscriptionId: "sub_pd",
+      paymentStatus: "overdue",
+      graceUntil: NOW + DAY,
+      cardIssue: { paymentId: "pay_x", at: NOW },
+      cancelAt: NOW + 5 * DAY,
+      refundedAt: NOW - 10 * DAY,
+    });
+    await set(admin, org, { acknowledgeLiveSubscription: true });
+    const sub = await subOf(org);
+    expect(sub?.paymentStatus).toBeUndefined();
+    expect(sub?.graceUntil).toBeUndefined();
+    expect(sub?.cardIssue).toBeUndefined();
+    expect(sub?.cancelAt).toBeUndefined();
+    expect(sub?.refundedAt).toBe(NOW - 10 * DAY); // fica
+    expect(sub?.detachedByVipAt).toBe(NOW);
+  });
+
+  test("itens pendentes (upgrade, checkout, ajuste) entram no aviso, com ids só para o admin, e os ids vão ao audit da plataforma (nunca ao da org)", async () => {
+    const admin = await insertAdmin();
+    const org = await insertOrg(paying());
+    await insertSub(org, {
+      providerSubscriptionId: "sub_main",
+      lastProviderSubscriptionId: "sub_older",
+      pendingUpgrade: { subscriptionId: "sub_up", plan: "escala", cycle: "monthly", groupsAddon: false, monthlyCents: 100, chargeCents: 100, at: NOW },
+      pendingUpgradeSubscriptionId: "sub_up",
+      pendingCheckout: { checkoutId: "chk_1", kind: "switch", plan: "profissional", cycle: "monthly", groupsAddon: false, monthlyCents: 100, valueCents: 100, nextDueDate: "2026-12-20", nonce: "n", createdAt: NOW, expiresAt: NOW + DAY },
+      pendingCheckoutId: "chk_1",
+      pendingAdjustment: { ref: "upg:o:n", method: "invoice", plan: "escala", cycle: "monthly", groupsAddon: false, extraChannels: 0, monthlyCents: 1, chargeCents: 1, amountCents: 500, daysLeft: 3, cycleDays: 30, createdAt: NOW, paymentId: "pay_adj" },
+      pendingAdjustmentRef: "upg:o:n",
+    });
+    const err = await errorOf(set(admin, org));
+    expect(err.code).toBe("live_subscription");
+    const live = err.data.live as { items: Array<{ kind: string; providerId: string }> };
+    expect(live.items.map((i) => [i.kind, i.providerId])).toEqual([
+      ["subscription", "sub_main"],
+      ["pending_upgrade", "sub_up"],
+      ["open_checkout", "chk_1"],
+      ["open_adjustment", "pay_adj"],
+    ]);
+    expect(err.data.manualSteps).toHaveLength(4);
+    const info = (await as(admin).query(api.platformAdmin.getOrganization, { organizationId: org }))?.billing.liveSubscriptionInfo;
+    expect(info?.items).toHaveLength(4);
+    expect(info?.hasPendingPayment).toBe(true);
+    await set(admin, org, { acknowledgeLiveSubscription: true });
+    const sub = await subOf(org);
+    expect(sub).toMatchObject({ lastProviderSubscriptionId: "sub_main" });
+    for (const k of ["providerSubscriptionId", "pendingUpgrade", "pendingUpgradeSubscriptionId", "pendingCheckout", "pendingCheckoutId", "pendingAdjustment", "pendingAdjustmentRef"] as const) {
+      expect(sub?.[k]).toBeUndefined();
+    }
+    const details = JSON.parse((await adminAudit())[0].details!);
+    expect(details.providerIds).toEqual({ subscription: "sub_main", previousLastSubscription: "sub_older", pendingUpgradeSubscription: "sub_up", checkout: "chk_1", adjustmentRef: "upg:o:n", adjustmentPayment: "pay_adj" });
+    const logs = JSON.stringify(await orgAudit(org));
+    expect(logs).not.toMatch(/sub_main|sub_up|chk_1|pay_adj|sub_older/);
   });
 
   test("motivo curto e org inexistente", async () => {
@@ -154,7 +250,8 @@ describe("setVip", () => {
     const err = await errorOf(set(admin, org));
     expect(err.code).toBe("live_subscription");
     expect(err.data.live).toMatchObject({ billingStatus: "active", plan: "profissional", billingCycle: "monthly", chargeCents: 19900, paymentMethod: "card", hasPendingPayment: false });
-    expect(JSON.stringify(err.data)).not.toMatch(/sub_fake1|cus_fake1/);
+    expect(JSON.stringify(err.data)).not.toMatch(/cus_fake1/);
+    expect(JSON.stringify(err.data)).toContain("sub_fake1"); // id do provedor para o super-admin achar no Asaas
     expect((await errorOf(set(admin, org, { acknowledgeLiveSubscription: false }))).code).toBe("live_subscription");
     expect((await billingOf(org))?.status).toBe("active");
     expect(await adminAudit()).toHaveLength(0);
@@ -171,7 +268,8 @@ describe("setVip", () => {
     expect(pa[0].summary).toContain("aviso aceito");
     const details = JSON.parse(pa[0].details!);
     expect(details).toMatchObject({ liveSubscription: true, acknowledgedLiveSubscription: true, providerLinkDetached: true });
-    expect(pa[0].details).not.toMatch(/sub_fake1|cus_fake1/);
+    expect(pa[0].details).not.toMatch(/cus_fake1/);
+    expect(details.providerIds.subscription).toBe("sub_fake1");
     // org VIP agora: sem vínculo vivo, as ações trocam
     const detail = await as(admin).query(api.platformAdmin.getOrganization, { organizationId: org });
     expect(detail?.billing).toMatchObject({ vip: true, canSetVip: false, canUnsetVip: true, liveSubscription: false, liveSubscriptionInfo: null });
@@ -223,6 +321,13 @@ describe("unsetVip", () => {
     expect(detail?.billing).toMatchObject({ vip: false, canSetVip: true, canUnsetVip: false, canExtend: true });
   });
 
+  test("legacy pura também pode começar um teste (como o dono passa a cobrar uma conta antiga)", async () => {
+    const admin = await insertAdmin();
+    const org = await insertOrg({ status: "legacy", updatedAt: NOW });
+    await unset(admin, org, "essencial", 7);
+    expect((await billingOf(org))?.status).toBe("trial");
+  });
+
   test("trial curto já cruza os limiares de aviso (não avisa na hora); empresa leva units", async () => {
     const admin = await insertAdmin();
     const org = await insertOrg({ status: "legacy", updatedAt: NOW });
@@ -243,12 +348,12 @@ describe("unsetVip", () => {
   test("recusas: não é VIP, dias fora da lista, motivo curto, inexistente; sem gravar nada", async () => {
     const admin = await insertAdmin();
     const paid = await insertOrg(paying());
-    const vip = await insertOrg({ status: "legacy", updatedAt: NOW });
-    expect((await errorOf(unset(admin, paid))).code).toBe("not_vip");
+    const vip = await insertOrg({ status: "legacy", quiet: true, updatedAt: NOW });
+    expect((await errorOf(unset(admin, paid))).code).toBe("not_legacy");
     expect((await errorOf(unset(admin, vip, "essencial", 10))).code).toBe("bad_days");
     expect((await errorOf(as(admin).mutation(api.platformAdmin.unsetVip, { organizationId: vip, plan: "essencial", trialDays: 7, reason: "" }))).code).toBe("reason_required");
     await unset(admin, vip, "essencial", 7);
-    expect((await errorOf(unset(admin, vip, "essencial", 7))).code).toBe("not_vip"); // duplo clique
+    expect((await errorOf(unset(admin, vip, "essencial", 7))).code).toBe("not_legacy"); // duplo clique
     expect(await adminAudit()).toHaveLength(1);
     expect([...UNSET_VIP_TRIAL_DAYS]).toEqual([...TRIAL_EXTENSION_DAYS]);
   });
@@ -267,6 +372,7 @@ describe("unsetVip", () => {
 
   test("vipBilling é legacy + quiet", () => {
     expect(vipBilling()).toEqual({ status: "legacy", quiet: true });
+    expect(vipBilling({ status: "active", plan: "escala", priceLock: { kind: "frozen" }, updatedAt: NOW })).toEqual({ status: "legacy", quiet: true, priceLock: { kind: "frozen" } });
   });
 });
 
@@ -301,23 +407,26 @@ describe("listOrganizations: ordem, recortes e busca", () => {
 
   test("newest/oldest, VIP, ativação, status e busca por nome", async () => {
     const admin = await insertAdmin();
-    const a = await insertOrg({ status: "legacy", updatedAt: NOW }, { name: "Pousada Sol" });
+    const a = await insertOrg({ status: "legacy", quiet: true, updatedAt: NOW }, { name: "Pousada Sol" });
+    const plainLegacy = await insertOrg({ status: "legacy", updatedAt: NOW }, { name: "Antiga" });
     const b = await insertOrg(paying(), { name: "Clínica Lua", activatedAt: NOW - 2 * DAY });
     const c = await insertOrg({ status: "trial", plan: "essencial", trialEndsAt: NOW + DAY, updatedAt: NOW }, { name: "Loja Mar", activatedAt: NOW - DAY });
     const ids = (r: { page: { _id: Id<"organizations"> }[] }) => r.page.map((x) => x._id);
-    expect(ids(await list(admin))).toEqual([c, b, a]);
-    expect(ids(await list(admin, { sort: "oldest" }))).toEqual([a, b, c]);
-    expect(ids(await list(admin, { vip: true }))).toEqual([a]);
+    expect(ids(await list(admin))).toEqual([c, b, plainLegacy, a]);
+    expect(ids(await list(admin, { sort: "oldest" }))).toEqual([a, plainLegacy, b, c]);
+    expect(ids(await list(admin, { vip: true }))).toEqual([a]); // só legacy + quiet
+    expect(ids(await list(admin, { status: "legacy" }))).toEqual([plainLegacy, a]); // toda legacy
+    expect((await list(admin, { status: "legacy" })).page[0]).toMatchObject({ vip: false, legacyPlain: true, canSetVip: true, canUnsetVip: true });
     expect(ids(await list(admin, { status: "trial" }))).toEqual([c]);
     expect(ids(await list(admin, { activated: true }))).toEqual([c, b]); // ativação mais recente primeiro
     expect(ids(await list(admin, { activated: true, sort: "oldest" }))).toEqual([b, c]);
-    expect(ids(await list(admin, { activated: false }))).toEqual([a]);
+    expect(ids(await list(admin, { activated: false }))).toEqual([plainLegacy, a]);
     expect(ids(await list(admin, { search: "lua" }))).toEqual([b]);
     const vipList = await list(admin, { vip: true });
     assertMatchesReturns(vipList, platformAdmin.listOrganizations);
     const row = vipList.page[0];
-    expect(row).toMatchObject({ vip: true, canSetVip: false, canUnsetVip: true, liveSubscription: false });
-    expect((await list(admin, { status: "active" })).page[0]).toMatchObject({ vip: false, canSetVip: true, canUnsetVip: false });
+    expect(row).toMatchObject({ vip: true, legacyPlain: false, canSetVip: false, canUnsetVip: true, liveSubscription: false });
+    expect((await list(admin, { status: "active" })).page[0]).toMatchObject({ vip: false, legacyPlain: false, canSetVip: true, canUnsetVip: false });
   });
 
   test("ordem por atividade usa platformOrgActivity; recortes combinados e busca curta são recusados", async () => {

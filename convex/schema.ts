@@ -957,6 +957,7 @@ const applicationTables = {
   })
     .index("by_slug", ["slug"])
     .index("by_billing_status", ["billing.status"]) // painel /admin: lista de orgs por status do plano
+    .index("by_billing_status_and_quiet", ["billing.status", "billing.quiet"]) // painel /admin: VIP = legacy + quiet
     .index("by_billing_status_and_trial_end", ["billing.status", "billing.trialEndsAt"]) // painel /admin: testes por fim
     // Agenda v2 (A4): o job horário lê só as orgs com o módulo ligado (campo aninhado; zero orgs = zero leituras).
     .index("by_scheduling_module", ["settings.modules.scheduling"])
@@ -3496,6 +3497,9 @@ const applicationTables = {
     // Assinatura apagada no Asaas (cancelamento/reembolso): o id sai de `providerSubscriptionId` e fica
     // aqui só para casar um webhook tardio (ex.: PAYMENT_REFUNDED).
     lastProviderSubscriptionId: v.optional(v.string()),
+    // Painel /admin: instante em que `platformAdmin.setVip` DESVINCULOU a assinatura viva do gateway sem
+    // cancelá-la no Asaas (o id foi para `lastProviderSubscriptionId`). A purga recusa enquanto existir.
+    detachedByVipAt: v.optional(v.number()),
     pendingUpgrade: v.optional(
       v.object({
         subscriptionId: v.string(),
@@ -3578,6 +3582,8 @@ const applicationTables = {
   })
     .index("by_organization", ["organizationId"])
     .index("by_provider_subscription", ["providerSubscriptionId"])
+    // webhook tardio de assinatura apagada (cancelamento do app ou desvinculada pelo VIP): `viaLast`
+    .index("by_last_provider_subscription", ["lastProviderSubscriptionId"])
     .index("by_payment_status", ["paymentStatus"])
     .index("by_pending_checkout_id", ["pendingCheckoutId"])
     .index("by_pending_upgrade_subscription", ["pendingUpgradeSubscriptionId"])

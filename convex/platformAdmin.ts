@@ -45,6 +45,8 @@ import {
   vipBilling,
   vipSummary,
   isVipBilling,
+  isLegacyBilling,
+  detachedProviderIds,
 } from "./lib/vipAccount";
 import { maskDigitRuns } from "./lib/telegramFormat";
 import { platformSnapshotValidator } from "./schemaPlatform";
@@ -192,6 +194,16 @@ export const overview = query({
 
 // ── Organizações ────────────────────────────────────────────────────────────────
 
+/** Cada coisa viva no gateway; `providerId` é do super-admin (achar no Asaas), nunca vai para a org. */
+const liveItemValidator = v.object({
+  kind: v.union(v.literal("subscription"), v.literal("pending_upgrade"), v.literal("open_checkout"), v.literal("open_adjustment")),
+  providerId: v.union(v.null(), v.string()),
+  plan: v.union(v.null(), planValidator),
+  billingCycle: v.union(v.null(), v.literal("monthly"), v.literal("quarterly"), v.literal("yearly")),
+  valueCents: v.union(v.null(), v.number()),
+  since: v.union(v.null(), v.number()),
+});
+
 const orgRowValidator = v.object({
   _id: v.id("organizations"),
   name: v.string(),
@@ -204,9 +216,11 @@ const orgRowValidator = v.object({
   /** Instante da ativação (1º canal conectado); `null` = ainda não. */
   activatedAt: v.union(v.null(), v.number()),
   quiet: v.boolean(),
-  /** Conta VIP = `billing.status === "legacy"` (ou sem `billing`): sem plano, sem cobrança, sem aviso. */
+  /** VIP = `legacy` E `quiet` (o que `setVip` grava). */
   vip: v.boolean(),
-  /** As ações de VIP existem para esta org (mesma regra das mutations): ligar = não é VIP; tirar = é VIP. */
+  /** Legacy sem `quiet` (ou sem `billing`): funciona como VIP (sem cobrança/gate), mas ninguém a marcou. */
+  legacyPlain: v.boolean(),
+  /** As ações existem para esta org (mesma regra das mutations): ligar = não é VIP; "tirar" = é legacy (VIP ou pura). */
   canSetVip: v.boolean(),
   canUnsetVip: v.boolean(),
   /** Ainda há assinatura recorrente (ou pagamento pendente) ligada ao gateway: ligar o VIP exige confirmação. */
@@ -289,7 +303,7 @@ function unsupportedCombo(message: string): never {
  * Empresas, sempre por índice. Ordem: `newest` (padrão), `oldest` ou `activity` (mais recente
  * atividade de algum usuário, `platformOrgActivity.by_last_active_at`; só orgs que já tiveram atividade
  * registrada). Um recorte por vez (índices distintos, nada de filtro em memória): `status`, `vip`
- * (= `legacy`), `activated` (true = ativadas, por data de ativação; false = nunca ativadas) ou `search`
+ * (legacy + `quiet`; para toda legacy use `status:"legacy"`), `activated` (true = ativadas, por data de ativação; false = nunca ativadas) ou `search`
  * (nome, texto completo; ordem por relevância, ignora `sort`). `sort:"activity"` não combina com recortes.
  * Combinar recortes lança `ConvexError({code:"unsupported_combo"})`.
  */
@@ -330,10 +344,13 @@ export const listOrganizations = query({
     } else if (args.activated === false) {
       result = await ctx.db.query("organizations").withIndex("by_activated_at", (q) => q.eq("activatedAt", undefined)).order(dir).paginate(args.paginationOpts);
     } else {
-      const status = args.vip === true ? ("legacy" as const) : args.status;
-      const base = status
-        ? ctx.db.query("organizations").withIndex("by_billing_status", (q) => q.eq("billing.status", status))
-        : ctx.db.query("organizations");
+      const status = args.status;
+      const base =
+        args.vip === true
+          ? ctx.db.query("organizations").withIndex("by_billing_status_and_quiet", (q) => q.eq("billing.status", "legacy").eq("billing.quiet", true))
+          : status
+            ? ctx.db.query("organizations").withIndex("by_billing_status", (q) => q.eq("billing.status", status))
+            : ctx.db.query("organizations");
       result = await base.order(dir).paginate(args.paginationOpts);
     }
     const page = await Promise.all(result.page.map((org) => orgRowOf(ctx, org)));
@@ -408,6 +425,7 @@ export const getOrganization = query({
         extensionRemainingDays: v.number(),
         /** VIP (`legacy`) e as ações de VIP disponíveis; `liveSubscription` = há assinatura/pagamento no gateway. */
         vip: v.boolean(),
+        legacyPlain: v.boolean(),
         canSetVip: v.boolean(),
         canUnsetVip: v.boolean(),
         liveSubscription: v.boolean(),
@@ -423,6 +441,7 @@ export const getOrganization = query({
             currentPeriodEnd: v.union(v.null(), v.number()),
             cancelAt: v.union(v.null(), v.number()),
             hasPendingPayment: v.boolean(),
+            items: v.array(liveItemValidator),
           }),
         ),
       }),
@@ -1371,6 +1390,13 @@ export const extendTrial = mutation({
 
 // ── Conta VIP (legacy) ──────────────────────────────────────────────────────────
 
+const MANUAL_STEP = {
+  subscription: "Cancele a assinatura recorrente no Asaas (e estorne cobranças, se for o caso).",
+  pending_upgrade: "Cancele a assinatura nova do upgrade/troca de plano que ainda não foi paga.",
+  open_checkout: "Cancele o checkout de cartão aberto (o link ainda pode ser pago pelo cliente).",
+  open_adjustment: "Cancele a cobrança avulsa do ajuste de plano.",
+} as const;
+
 function vipError(code: string, message: string, extra: Record<string, unknown> = {}): never {
   throw new ConvexError({ code, message, ...extra });
 }
@@ -1384,13 +1410,16 @@ function cleanVipReason(raw: string): string {
 /**
  * Liga o VIP: a org vira `legacy` + `quiet` (sem plano, sem cobrança, sem aviso, nunca bloqueada) por
  * `applySubscriptionChange` (`source:"ops"`, severity high, motivo FIXO e ator `system` no Histórico da org).
+ * Serve também para legacy "pura" (só acrescenta `quiet`). Preserva `priceLock`/`overrides`/`trialExtensions`.
  *
- * Aviso, não trava: com assinatura recorrente viva no gateway (ou pagamento pendente) a mutation recusa
- * com `ConvexError({code:"live_subscription", ...})` até receber `acknowledgeLiveSubscription:true`; com ele
- * segue e grava o aceite no `platformAdminAudit`. O app NÃO chama o Asaas daqui: o vínculo local é desfeito
- * (`providerSubscriptionId` -> `lastProviderSubscriptionId`, pendências limpas), de modo que um webhook
- * tardio só espelha a fatura e nunca devolve a org a `active`. Cancelar a assinatura no Asaas (e, se for o
- * caso, estornar) é MANUAL. Recusa quando já é VIP (`already_vip`, anti duplo clique).
+ * Aviso, não trava: com cobrança viva no gateway (assinatura, upgrade pendente, checkout aberto, ajuste
+ * aberto) a mutation recusa com `ConvexError({code:"live_subscription", live, manualSteps})` até receber
+ * `acknowledgeLiveSubscription:true`; com ele segue e grava o aceite e os ids do provedor no
+ * `platformAdminAudit.details` (só plataforma). O app NÃO chama o Asaas: o id da assinatura principal vai
+ * para `lastProviderSubscriptionId` (+ `detachedByVipAt`; o webhook, inclusive de cartão, cai em `viaLast`
+ * e só espelha a fatura) e as pendências são limpas (suas cobranças deixam de resolver para a org).
+ * Cancelar tudo no Asaas é MANUAL. Limpa também atraso/carência/recusa de cartão/cancelamento agendado.
+ * Recusa quando já é VIP (`already_vip`, anti duplo clique).
  */
 export const setVip = mutation({
   args: {
@@ -1410,22 +1439,22 @@ export const setVip = mutation({
     const org = await ctx.db.get(args.organizationId);
     if (!org) vipError("not_found", "Organização não encontrada.");
     const before = org.billing;
-    if (isVipBilling(before)) vipError("already_vip", "Esta empresa já é VIP (conta legada, sem cobrança). Atualize a tela.");
+    if (isVipBilling(before)) vipError("already_vip", "Esta empresa já é VIP. Atualize a tela.");
     const sub = await subscriptionOf(ctx, org._id);
     const live = liveSubscriptionOf(before, sub);
     if (live && args.acknowledgeLiveSubscription !== true) {
       vipError(
         "live_subscription",
-        "Esta empresa tem uma assinatura ativa no Asaas. Ao virar VIP ela deixa de ser cobrada pelo app, mas a assinatura continua cobrando o cliente até você cancelá-la no Asaas, à mão. Confirme para continuar.",
-        { live, manualStep: "Cancele a assinatura (e estorne cobranças, se for o caso) no painel do Asaas." },
+        "Esta empresa tem cobrança ativa no Asaas (veja cada item). Ao virar VIP ela deixa de ser cobrada pelo app, mas o que está no Asaas continua cobrando o cliente até você cancelar cada item, à mão. Confirme para continuar.",
+        { live, manualSteps: live.items.map((i) => MANUAL_STEP[i.kind]) },
       );
     }
     const now = Date.now();
     const wasBlocked = !resolveEntitlements(org, now).outboundAllowed;
-    const detach = detachProviderPatch(sub);
+    const detach = detachProviderPatch(sub, now);
     await applySubscriptionChange(ctx, {
       organizationId: org._id,
-      patch: { billing: vipBilling(), ...(detach ? { subscription: detach } : {}) },
+      patch: { billing: vipBilling(before), ...(detach ? { subscription: detach } : {}) },
       source: "ops",
       reason: VIP_SET_ORG_REASON,
       severity: "high",
@@ -1436,8 +1465,16 @@ export const setVip = mutation({
       action: "vip.set",
       targetType: "organization",
       targetId: org._id,
-      summary: `VIP ligado (antes: ${before?.status ?? "sem billing"}${before?.plan ? `/${before.plan}` : ""}).${live ? " Assinatura viva no gateway: aviso aceito; vínculo local desfeito, cancelar no Asaas é manual." : ""} Motivo: ${reason}`,
-      details: { before: billingAuditSnapshot(before, sub), liveSubscription: live !== null, acknowledgedLiveSubscription: live !== null, providerLinkDetached: detach !== null },
+      summary: `VIP ligado (antes: ${before?.status ?? "sem billing"}${before?.plan ? `/${before.plan}` : ""}).${live ? ` Cobrança viva no gateway (${live.items.length} item(ns)): aviso aceito; vínculo local desfeito, cancelar no Asaas é manual.` : ""} Motivo: ${reason}`,
+      details: {
+        before: billingAuditSnapshot(before, sub),
+        liveSubscription: live !== null,
+        acknowledgedLiveSubscription: live !== null,
+        providerLinkDetached: detach !== null,
+        // Só aqui (nunca no Histórico da org): o que o admin precisa cancelar à mão e achar no Asaas.
+        liveItems: live?.items ?? [],
+        providerIds: detachedProviderIds(sub),
+      },
       at: now,
     });
     return {
@@ -1451,8 +1488,8 @@ export const setVip = mutation({
 
 /**
  * Tira o VIP: a org (legacy) vira `trial` do `plan` escolhido por `trialDays` (3, 7, 14 ou 30), com o
- * mesmo desenho do cadastro em teste (`initialTrialBilling`) e franquia de IA aberta pela porta. Recusa
- * se não é VIP (`not_vip`, anti duplo clique). Não conta em `trialsStarted` (esse é o funil de cadastro) e
+ * mesmo desenho do cadastro em teste (`initialTrialBilling`) e franquia de IA aberta pela porta. Vale para VIP e para legacy "pura" (é como se começa a cobrar uma conta antiga). Recusa
+ * se não é legacy (`not_legacy`, anti duplo clique). Não conta em `trialsStarted` (esse é o funil de cadastro) e
  * não cria `trialGrants`. Avisos de fim de teste valem normalmente (o `quiet` sai).
  */
 export const unsetVip = mutation({
@@ -1472,7 +1509,7 @@ export const unsetVip = mutation({
     const org = await ctx.db.get(args.organizationId);
     if (!org) vipError("not_found", "Organização não encontrada.");
     const before = org.billing;
-    if (!isVipBilling(before)) vipError("not_vip", "Esta empresa não é VIP (já tem plano, teste ou assinatura). Atualize a tela.");
+    if (!isLegacyBilling(before)) vipError("not_legacy", "Esta empresa já tem plano, teste ou assinatura (não é legada nem VIP). Atualize a tela.");
     const sub = await subscriptionOf(ctx, org._id);
     const now = Date.now();
     const next = trialAfterVip(before, { plan: args.plan, trialDays: args.trialDays, now });

@@ -1,21 +1,36 @@
 /**
- * Conta VIP pelo painel /admin (regras puras). VIP = `billing.status === "legacy"` (sem plano,
- * `gated:false`, nunca cobrada nem avisada), como o dono definiu. Quem grava é
- * `platformAdmin.setVip` / `unsetVip`, e só pela porta do plano (`applySubscriptionChange`,
- * `source:"ops"`).
+ * Conta VIP pelo painel /admin (regras puras). Quem grava é `platformAdmin.setVip` / `unsetVip`, e só
+ * pela porta do plano (`applySubscriptionChange`, `source:"ops"`).
  *
- * Ligar VIP: `billing = {status:"legacy", quiet:true}` (o `quiet` espelha a convenção "VIP = legacy +
- * quiet" do código: silencia `notifyBillingAdmins`, recusa self-checkout/reativação, tira a org das
- * vigias do sentinela e da purga). Todo o resto do `billing` (plano, unidades, add-ons, teste,
- * `trialExtensions`...) sai; o retrato anterior fica em `auditLogs.changes.before` da org e em
- * `platformAdminAudit.details`.
+ * Definições (a tela lê todas de `vipSummary`):
+ *  - VIP = `billing.status === "legacy"` E `quiet === true` (o que `setVip` grava).
+ *  - legacy "pura" (`legacyPlain`) = `legacy` sem `quiet`, ou org sem `billing` (conta antiga/recém-criada
+ *    sem plano). Funciona como VIP (`gated:false`), mas ninguém a marcou: `setVip` só acrescenta `quiet`.
+ *  - `canSetVip` = não é VIP. `canUnsetVip` = é legacy (VIP ou pura): é como o dono começa a cobrar uma
+ *    conta antiga (vira `trial` do plano escolhido).
  *
- * Assinatura viva no gateway: o app NÃO chama o Asaas daqui. O vínculo local é desfeito pelo MESMO
- * movimento do cancelamento/reembolso do app: `providerSubscriptionId` vai para
- * `lastProviderSubscriptionId` (o webhook tardio dessa assinatura cai em `viaLast`: só espelha a
- * fatura, nunca muda o status). Sem isso um `PAYMENT_CONFIRMED` levaria legacy -> active e desfaria o VIP
- * em silêncio (a porta permite `webhook` legacy -> active quando há `providerSubscriptionId`).
- * Cancelar a assinatura no Asaas continua sendo manual.
+ * Ligar VIP: `billing = {status:"legacy", quiet:true}` + o que é decisão comercial e deve sobreviver à
+ * ida e volta (`priceLock`, `overrides`, `trialExtensions`; e as datas legadas se já era legacy). O
+ * `quiet` espelha a convenção "VIP = legacy + quiet": silencia `notifyBillingAdmins`, recusa
+ * self-checkout/reativação, tira a org das vigias do sentinela e da purga. O retrato anterior completo
+ * fica em `auditLogs.changes.before` da org e o de cobrança + ids do provedor em `platformAdminAudit.details`.
+ *
+ * Assinatura viva no gateway: o app NÃO chama o Asaas daqui. "Viva" = assinatura recorrente
+ * (`providerSubscriptionId`) OU qualquer item pendente que ainda pode gerar cobrança: assinatura nova de
+ * upgrade/troca (`pendingUpgrade`), checkout de cartão aberto (`pendingCheckout`), cobrança avulsa do ajuste
+ * (`pendingAdjustment`). Tudo isso exige `acknowledgeLiveSubscription` e vira a lista `items` do aviso
+ * (com o id do provedor, só para o super-admin achar no Asaas). Ao confirmar, o vínculo LOCAL é desfeito:
+ *  - o id da assinatura principal vai para `lastProviderSubscriptionId` (+ marcador `detachedByVipAt`): o
+ *    webhook cai em `viaLast` (só espelha a fatura, nunca muda status), inclusive cartão sem
+ *    `externalReference` (índice `by_last_provider_subscription`). Se já havia um `lastProviderSubscriptionId`
+ *    mais antigo (assinatura que o app apagou), ele é sobrescrito, mas o id vai para o audit da plataforma:
+ *    um estorno tardio dessa antiga ainda atualiza a fatura pelo id do pagamento (o webhook acha a fatura
+ *    antes de resolver a assinatura); só deixa de contar como "assinatura da org";
+ *  - upgrade/checkout/ajuste pendentes são LIMPOS (senão o pagamento deles levaria a org de volta a
+ *    `active`); os ids ficam só em `platformAdminAudit.details`. Cobranças dessas assinaturas segundas
+ *    NÃO resolvem mais para a org (webhook "ignored"/órfão): o admin precisa cancelá-las no Asaas.
+ * Também saem `paymentStatus`, `graceUntil`, `cardIssue` e `cancelAt` (senão a tela da conta, ao sair do
+ * VIP, mostraria atraso/cancelamento de antes); `refundedAt` fica.
  *
  * Tirar do VIP: vira `trial` do plano escolhido por 3/7/14/30 dias (mesmas opções da prorrogação),
  * com o mesmo desenho do cadastro em teste (`initialTrialBilling`) e a franquia de IA aberta pela
@@ -36,11 +51,28 @@ export const VIP_SET_ORG_REASON = "Conta marcada como VIP (sem cobrança) pela e
 export const VIP_UNSET_ORG_REASON = "Conta tirada do VIP: teste iniciado pela equipe da plataforma";
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-export function isVipBilling(billing: BillingDoc | null | undefined): boolean {
+/** Conta legacy (VIP ou "pura"): sem plano, sem cobrança. Org sem `billing` conta como legacy. */
+export function isLegacyBilling(billing: BillingDoc | null | undefined): boolean {
   return !billing || billing.status === "legacy";
 }
 
-/** O que o admin precisa ver antes de confirmar. Nunca ids do provedor, documento, e-mail ou cartão. */
+/** VIP = legacy marcada (`quiet`). */
+export function isVipBilling(billing: BillingDoc | null | undefined): boolean {
+  return billing?.status === "legacy" && billing.quiet === true;
+}
+
+/** Um item do gateway que ainda pode cobrar o cliente. `providerId` só para o super-admin achar no Asaas. */
+export type LiveItem = {
+  kind: "subscription" | "pending_upgrade" | "open_checkout" | "open_adjustment";
+  providerId: string | null;
+  plan: NonNullable<BillingDoc["plan"]> | null;
+  billingCycle: "monthly" | "quarterly" | "yearly" | null;
+  valueCents: number | null;
+  /** Início/criação do item (ms) quando conhecido. */
+  since: number | null;
+};
+
+/** O que o admin precisa ver antes de confirmar. */
 export type LiveSubscriptionInfo = {
   billingStatus: BillingDoc["status"] | "none";
   plan: NonNullable<BillingDoc["plan"]> | null;
@@ -49,22 +81,64 @@ export type LiveSubscriptionInfo = {
   paymentMethod: "card" | "invoice";
   currentPeriodEnd: number | null;
   cancelAt: number | null;
-  /** Há troca/upgrade/checkout de cartão aguardando pagamento (também seria desligado do vínculo). */
+  /** Há item além da assinatura principal (upgrade/checkout/ajuste). */
   hasPendingPayment: boolean;
+  /** Cada coisa que o admin terá de cancelar à mão no Asaas. */
+  items: LiveItem[];
 };
 
 /**
- * Assinatura "viva" = a org ainda tem vínculo com cobrança recorrente no gateway
- * (`providerSubscriptionId`, ou assinatura/checkout pendentes). O cancelamento do app e o reembolso já
- * movem o id para `lastProviderSubscriptionId`, então id presente = em cobrança.
+ * Assinatura "viva" = a org ainda tem vínculo com cobrança no gateway: assinatura recorrente
+ * (`providerSubscriptionId`; o cancelamento/reembolso do app já o move para `lastProviderSubscriptionId`),
+ * assinatura nova de upgrade/troca, checkout de cartão aberto ou cobrança avulsa de ajuste.
  */
 export function liveSubscriptionOf(
   billing: BillingDoc | null | undefined,
   sub: SubDoc | null | undefined,
 ): LiveSubscriptionInfo | null {
   if (!sub) return null;
-  const hasPendingPayment = sub.pendingUpgrade !== undefined || sub.pendingCheckout !== undefined || sub.pendingUpgradeSubscriptionId !== undefined;
-  if (sub.providerSubscriptionId === undefined && !hasPendingPayment) return null;
+  const items: LiveItem[] = [];
+  if (sub.providerSubscriptionId !== undefined) {
+    items.push({
+      kind: "subscription",
+      providerId: sub.providerSubscriptionId,
+      plan: billing?.plan ?? null,
+      billingCycle: sub.billingCycle ?? null,
+      valueCents: sub.chargeCents ?? null,
+      since: sub.currentPeriodStart ?? null,
+    });
+  }
+  if (sub.pendingUpgrade !== undefined || sub.pendingUpgradeSubscriptionId !== undefined) {
+    items.push({
+      kind: "pending_upgrade",
+      providerId: sub.pendingUpgrade?.subscriptionId ?? sub.pendingUpgradeSubscriptionId ?? null,
+      plan: sub.pendingUpgrade?.plan ?? null,
+      billingCycle: sub.pendingUpgrade?.cycle ?? null,
+      valueCents: sub.pendingUpgrade?.chargeCents ?? null,
+      since: sub.pendingUpgrade?.at ?? null,
+    });
+  }
+  if (sub.pendingCheckout !== undefined || sub.pendingCheckoutId !== undefined) {
+    items.push({
+      kind: "open_checkout",
+      providerId: sub.pendingCheckout?.checkoutId ?? sub.pendingCheckoutId ?? null,
+      plan: sub.pendingCheckout?.plan ?? null,
+      billingCycle: sub.pendingCheckout?.cycle ?? null,
+      valueCents: sub.pendingCheckout?.valueCents ?? null,
+      since: sub.pendingCheckout?.createdAt ?? null,
+    });
+  }
+  if (sub.pendingAdjustment !== undefined || sub.pendingAdjustmentRef !== undefined) {
+    items.push({
+      kind: "open_adjustment",
+      providerId: sub.pendingAdjustment?.paymentId ?? sub.pendingAdjustment?.ref ?? sub.pendingAdjustmentRef ?? null,
+      plan: sub.pendingAdjustment?.plan ?? null,
+      billingCycle: sub.pendingAdjustment?.cycle ?? null,
+      valueCents: sub.pendingAdjustment?.amountCents ?? null,
+      since: sub.pendingAdjustment?.createdAt ?? null,
+    });
+  }
+  if (items.length === 0) return null;
   return {
     billingStatus: billing?.status ?? "none",
     plan: billing?.plan ?? null,
@@ -73,7 +147,8 @@ export function liveSubscriptionOf(
     paymentMethod: sub.paymentMethod ?? "invoice",
     currentPeriodEnd: sub.currentPeriodEnd ?? null,
     cancelAt: sub.cancelAt ?? null,
-    hasPendingPayment,
+    hasPendingPayment: items.some((i) => i.kind !== "subscription"),
+    items,
   };
 }
 
@@ -82,45 +157,85 @@ export function vipSummary(billing: BillingDoc | null | undefined, sub: SubDoc |
   const vip = isVipBilling(billing);
   return {
     vip,
+    /** Legacy sem `quiet` (ou sem `billing`): funciona como VIP mas ninguém a marcou. */
+    legacyPlain: isLegacyBilling(billing) && !vip,
     canSetVip: !vip,
-    canUnsetVip: vip,
+    /** Legacy (VIP ou pura) pode começar um teste de plano. */
+    canUnsetVip: isLegacyBilling(billing),
     liveSubscription: liveSubscriptionOf(billing, sub) !== null,
   };
 }
 
-/** `billing` do VIP: legacy + quiet, nada mais (ver o cabeçalho). */
-export function vipBilling(): OrgBillingInput {
-  return { status: "legacy", quiet: true };
+/**
+ * `billing` do VIP: legacy + quiet, mais o que é decisão comercial e sobrevive à ida e volta
+ * (`priceLock`, `overrides`, `trialExtensions` — sem isso o teto de 60 dias de prorrogação seria
+ * burlável) e as datas legadas quando a org já era legacy.
+ */
+export function vipBilling(before?: BillingDoc | null): OrgBillingInput {
+  return {
+    status: "legacy",
+    quiet: true,
+    ...(before?.priceLock ? { priceLock: before.priceLock } : {}),
+    ...(before?.overrides ? { overrides: before.overrides } : {}),
+    ...(before?.trialExtensions ? { trialExtensions: before.trialExtensions } : {}),
+    ...(before?.status === "legacy" && before.legacyNoticeAt !== undefined ? { legacyNoticeAt: before.legacyNoticeAt } : {}),
+    ...(before?.status === "legacy" && before.legacyUntil !== undefined ? { legacyUntil: before.legacyUntil } : {}),
+  };
+}
+
+/** Ids do provedor de TUDO que o VIP desvincula: só para `platformAdminAudit.details` (nunca na org). */
+export function detachedProviderIds(sub: SubDoc | null | undefined): Record<string, string> {
+  if (!sub) return {};
+  const out: Record<string, string | undefined> = {
+    subscription: sub.providerSubscriptionId,
+    previousLastSubscription: sub.providerSubscriptionId !== undefined ? sub.lastProviderSubscriptionId : undefined,
+    pendingUpgradeSubscription: sub.pendingUpgrade?.subscriptionId ?? sub.pendingUpgradeSubscriptionId,
+    checkout: sub.pendingCheckout?.checkoutId ?? sub.pendingCheckoutId,
+    adjustmentRef: sub.pendingAdjustment?.ref ?? sub.pendingAdjustmentRef,
+    adjustmentPayment: sub.pendingAdjustment?.paymentId,
+  };
+  return Object.fromEntries(Object.entries(out).filter(([, v]) => v !== undefined)) as Record<string, string>;
 }
 
 /**
- * Campos de `orgSubscriptions` que desfazem o vínculo com o gateway sem chamar o provedor. Só o que
- * existe é tocado; se não há nada vivo, devolve `null` (a porta nem cria a linha).
+ * Campos de `orgSubscriptions` que o VIP desfaz, sem chamar o provedor. Só o que existe é tocado;
+ * `null` quando não há nada a mudar (a porta nem cria a linha). `detachedByVipAt` marca o vínculo
+ * desfeito POR VIP (a purga recusa; o `lastProviderSubscriptionId` sozinho também é o que o app grava ao
+ * cancelar de verdade).
  */
-export function detachProviderPatch(sub: SubDoc | null | undefined): Partial<SubDoc> | null {
+export function detachProviderPatch(sub: SubDoc | null | undefined, now: number): Partial<SubDoc> | null {
   if (!sub) return null;
-  const hasLink =
-    sub.providerSubscriptionId !== undefined ||
-    sub.pendingUpgrade !== undefined ||
-    sub.pendingUpgradeSubscriptionId !== undefined ||
-    sub.pendingCheckout !== undefined ||
-    sub.pendingCheckoutId !== undefined ||
-    sub.pendingAdjustment !== undefined ||
-    sub.pendingAdjustmentRef !== undefined ||
-    sub.scheduledChange !== undefined;
-  if (!hasLink) return null;
-  return {
-    providerSubscriptionId: undefined,
-    lastProviderSubscriptionId: sub.providerSubscriptionId ?? sub.lastProviderSubscriptionId,
-    pendingUpgrade: undefined,
-    pendingUpgradeSubscriptionId: undefined,
-    pendingCheckout: undefined,
-    pendingCheckoutId: undefined,
-    pendingAdjustment: undefined,
-    pendingAdjustmentRef: undefined,
-    scheduledChange: undefined,
-    checkoutStartedAt: undefined,
+  const patch: Record<string, unknown> = {};
+  const clear = (k: keyof SubDoc) => {
+    if (sub[k] !== undefined) patch[k as string] = undefined;
   };
+  if (sub.providerSubscriptionId !== undefined) {
+    patch.providerSubscriptionId = undefined;
+    patch.lastProviderSubscriptionId = sub.providerSubscriptionId;
+    patch.detachedByVipAt = now;
+  }
+  for (const k of [
+    "pendingUpgrade",
+    "pendingUpgradeSubscriptionId",
+    "pendingCheckout",
+    "pendingCheckoutId",
+    "pendingAdjustment",
+    "pendingAdjustmentRef",
+    "pendingPlanChange",
+    "scheduledChange",
+    "checkoutStartedAt",
+    // O que o cliente veria ao sair do VIP: atraso, carência, recusa de cartão, cancelamento agendado.
+    "paymentStatus",
+    "graceUntil",
+    "cardIssue",
+    "cancelAt",
+  ] as const) {
+    clear(k);
+  }
+  const anyLink = Object.keys(patch).length > 0;
+  if (!anyLink) return null;
+  if (patch.detachedByVipAt === undefined && liveSubscriptionOf(undefined, sub) !== null) patch.detachedByVipAt = now;
+  return patch as Partial<SubDoc>;
 }
 
 export type VipPlan = NonNullable<BillingDoc["plan"]>;
@@ -145,6 +260,7 @@ export function trialAfterVip(
     ...(args.plan === "empresa" ? { units: before?.units ?? 1 } : {}),
     ...(before?.priceLock ? { priceLock: before.priceLock } : {}),
     ...(before?.overrides ? { overrides: before.overrides } : {}),
+    ...(before?.trialExtensions ? { trialExtensions: before.trialExtensions } : {}),
     trialNotices: noticesAfterExtension(trialEndsAt, args.now),
   };
 }

@@ -755,6 +755,8 @@ async function oneOrgRefusal(ctx: MutationCtx, org: Doc<"organizations">, confir
   for (const s of subs) {
     // Cancelar/reembolsar move o id para `lastProviderSubscriptionId`: id presente = assinatura viva no Asaas.
     if (s.providerSubscriptionId) return "org com assinatura ativa no Asaas";
+    // `setVip` desvinculou a assinatura sem cancelá-la no Asaas: confirme o cancelamento à mão antes de purgar.
+    if (s.detachedByVipAt !== undefined) return "org com assinatura desvinculada pelo VIP (cancele no Asaas antes)";
     if (s.pendingUpgrade || s.pendingUpgradeSubscriptionId || s.pendingCheckout || s.pendingCheckoutId) {
       return "org com assinatura/checkout pendente no Asaas";
     }
