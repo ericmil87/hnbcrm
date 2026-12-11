@@ -4,6 +4,10 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 
 ## [Unreleased]
 
+### Correção: resposta rápida pelo celular confundida com saudação automática
+
+- **Resposta digitada não é mais tratada como automática.** Respostas digitadas no celular logo depois de uma sequência de mensagens do cliente não são mais confundidas com a saudação automática do WhatsApp Business: voltam a contar como primeira resposta da equipe. A saudação e a mensagem de ausência enviadas juntas continuam reconhecidas como automáticas.
+
 ## [0.87.0] - 2026-12-11
 
 ### Painel: números certos e mais leve

@@ -73,7 +73,7 @@ import { getRuntime, upsertRuntime } from "./lib/conversationRuntime";
 import { discardDuplicateAttachments } from "./lib/fileRefs";
 import { continueOrphanConversationDelete, hardDeleteOrphanConversation } from "./lib/leadCascade";
 import { firstInboundPatch, firstResponsePatch } from "./lib/conversationTiming";
-import { deviceAutoReplyMark } from "./lib/deviceAutoReply";
+import { resolveDeviceAutoReply } from "./lib/deviceAutoReply";
 import { attributionFromReferral } from "./lib/leadAttribution";
 import { getModules } from "./lib/orgModules";
 import { applyBridgeEdit, applyBridgeRevoke } from "./lib/bridgeMessageMutations";
@@ -2982,7 +2982,7 @@ export const internalReceiveDeviceMessage = internalMutation({
     // nunca para o futuro (relógio do aparelho adiantado furaria a ordem).
     const sentAt = args.sentAt && args.sentAt <= now ? args.sentAt : now;
     // Saudação/ausência automática do WhatsApp Business (Painel v2, PR-2): marca e não carimba primeira resposta.
-    const autoReply = deviceAutoReplyMark({ channel, conversation, contentType: args.contentType, content: args.content, sentAt, metadata: args.metadata });
+    const autoReply = await resolveDeviceAutoReply(ctx, { channel, conversation, contentType: args.contentType, content: args.content, sentAt, metadata: args.metadata });
 
     // Painel v2: o MESMO objeto vai ao insert e ao gancho de métricas (toda marca do metadata, como `autoReply`, entra aqui).
     const deviceMetadata: Record<string, unknown> = { ...(args.metadata ?? {}), via: "device", ...autoReply };
