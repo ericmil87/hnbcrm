@@ -1166,6 +1166,51 @@ describe("simulador + golden com áudio (F4)", () => {
     vi.unstubAllGlobals();
   }, 20_000);
 
+  test("replayEval devolve só os campos do validador, mesmo com o simulador devolvendo mais", async () => {
+    vi.useRealTimers();
+    vi.stubEnv("OPENCODE_GO_API", "sk-test-fake-key-000000");
+    const t = setup();
+    const seed = await seedAttendantOrg(t);
+    const asAdmin = t.withIdentity({ subject: `${seed.adminUserId}|s1` });
+    const ids = await t.mutation(internal.agentEvals.internalSeedCuratedGoldens, {
+      organizationId: seed.organizationId,
+    });
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        new Response(
+          JSON.stringify({
+            choices: [
+              { message: { role: "assistant", content: "O plano anual sai por R$ 990." }, finish_reason: "stop" },
+            ],
+            usage: { prompt_tokens: 50, completion_tokens: 12 },
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        )
+      )
+    );
+
+    // O simulador devolve campos a mais (`imageUrl`…); o runtime recusa campo
+    // extra no `returns` e o convex-test não valida — daí a checagem das chaves.
+    const sim = await asAdmin.action(api.attendant.simulateAttendant, {
+      organizationId: seed.organizationId,
+      agentMemberId: seed.agentId,
+      transcript: [{ role: "customer", content: "Quanto custa o plano anual?" }],
+    });
+    expect(Object.keys(sim).length).toBeGreaterThan(3);
+
+    const out = await asAdmin.action(api.agentEvals.replayEval, {
+      evalId: ids[0],
+      agentMemberId: seed.agentId,
+    });
+    expect(Object.keys(out).sort()).toEqual(["actions", "error", "expectation", "reply"]);
+    expect(out.error).toBeNull();
+    expect(out.reply).toContain("plano anual");
+
+    vi.unstubAllGlobals();
+  }, 20_000);
+
   test("goldens curadas: instaladas uma vez só, com os turnos de mídia preservados", async () => {
     const t = setup();
     const seed = await seedAttendantOrg(t);
