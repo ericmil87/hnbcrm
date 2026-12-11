@@ -1,6 +1,7 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { HnbCrmClient } from "../client.js";
+import { errorResult, successResult } from "../utils.js";
 
 export function registerLeadTools(server: McpServer, client: HnbCrmClient) {
   server.tool(
@@ -179,6 +180,20 @@ export function registerLeadTools(server: McpServer, client: HnbCrmClient) {
       return {
         content: [{ type: "text", text: JSON.stringify(result, null, 2) }],
       };
+    }
+  );
+
+  server.tool(
+    "crm_list_lead_sources",
+    "List the lead sources configured for the organization (the valid values for a lead's source). Requires leads:view_own.",
+    {},
+    { readOnlyHint: true, destructiveHint: false },
+    async () => {
+      try {
+        return successResult(await client.get("/api/v1/lead-sources"));
+      } catch (error) {
+        return errorResult(error);
+      }
     }
   );
 }

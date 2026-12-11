@@ -16,6 +16,7 @@
   "scripts": {
     "build": "tsc",
     "dev": "tsc --watch",
+    "smoke": "node scripts/smoke-tools-list.mjs",
     "prepublishOnly": "npm run build"
   },
   "dependencies": {
