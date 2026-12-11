@@ -390,5 +390,20 @@ describe("\"Abrir conversa\" (revisão do #258): `conversationId` só para quem 
     const d = await as(noInbox).query(api.scheduling.getAppointment, { appointmentId: aE });
     expect(d?.appointment._id).toBe(aE);
     expect(d?.appointment.conversationId).toBeUndefined();
+    // Relacionados do contato (`relatedAppointments`): o mesmo corte; o admin com `inbox` recebe.
+    const rel = await as(noInbox).query(api.scheduling.listForContact, { contactId: s.cE.contactId, now: NOW });
+    expect(rel.upcoming.map((a) => [a._id, a.conversationId])).toEqual([[aE, undefined]]);
+    const relAdmin = await as(s.admin).query(api.scheduling.listForContact, { contactId: s.cE.contactId, now: NOW });
+    expect(relAdmin.upcoming.map((a) => a.conversationId)).toEqual([s.cE.conversationId]);
+  });
+
+  test("lista do período (`listAppointmentsFor`): a P recebe o horário do próprio recurso sem `conversationId`", async () => {
+    const s = await seed();
+    const aP = await insertAppt(s, { hour: 11, resource: s.rP, client: s.cX });
+    const list = (m: M) => as(m).query(api.scheduling.listAgendaAppointments, { organizationId: s.organizationId, fromLocalDate: MON, toLocalDate: MON });
+    const p = await list(s.P);
+    assertMatchesReturns(p, sched.listAgendaAppointments);
+    expect(p.appointments.map((a) => [a._id, a.conversationId])).toEqual([[aP, undefined]]);
+    expect((await list(s.admin)).appointments.map((a) => a.conversationId)).toEqual([s.cX.conversationId]);
   });
 });

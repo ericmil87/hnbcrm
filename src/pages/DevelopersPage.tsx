@@ -904,6 +904,11 @@ npm run dev`}</CodeBlock>
                   </tbody>
                 </table>
               </div>
+              <p className="px-4 py-3 text-xs text-text-secondary border-t border-border">
+                Agenda (<code className="text-brand-400">/api/v1/scheduling/*</code> e ferramentas <code className="text-brand-400">crm_*</code> da agenda):
+                o <code className="text-brand-400">conversationId</code> do agendamento é omitido quando o membro da chave vê o agendamento mas não a
+                conversa (carteira por responsável ou sem acesso à Caixa de Entrada). Trate o campo como opcional.
+              </p>
             </Card>
 
             {/* Notifications */}
