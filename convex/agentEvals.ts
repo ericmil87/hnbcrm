@@ -193,6 +193,19 @@ export const deleteEval = mutation({
 
 // Replay: roda a persona ATUAL do atendente contra a golden conversation.
 // Reusa o simulador (sandbox — zero efeitos no CRM/WhatsApp).
+/** Recorta o resultado do simulador para o formato do `returns` de `replayEval`. */
+export function pickReplayResult(
+  result: { reply: string | null; actions: string[]; error: string | null },
+  expectation: string
+): { reply: string | null; actions: string[]; expectation: string; error: string | null } {
+  return {
+    reply: result.reply ?? null,
+    actions: result.actions ?? [],
+    expectation,
+    error: result.error ?? null,
+  };
+}
+
 export const replayEval = action({
   args: {
     evalId: v.id("agentEvals"),
@@ -239,7 +252,10 @@ export const replayEval = action({
         // Golden de canal (tag instagram/messenger): saída em texto puro.
         ...(goldenTransport(evalDoc.tags) ? { transport: goldenTransport(evalDoc.tags) } : {}),
       });
-    return { ...result, expectation: evalDoc.expectation };
+    // Só os campos do validador: o simulador devolve mais coisa (`imageUrl`,
+    // áudio de teste, estado da agenda) e o runtime recusa campo extra no
+    // `returns` — o convex-test não valida `returns`, por isso passou anos.
+    return pickReplayResult(result, evalDoc.expectation);
   },
 });
 
