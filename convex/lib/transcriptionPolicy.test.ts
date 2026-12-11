@@ -1,8 +1,12 @@
 import { describe, expect, test } from "vitest";
 import {
+  SHORT_AUDIO_MAX_WAIT_MS,
+  SHORT_AUDIO_MIN_WAIT_MS,
   WHISPER_BASE_TIMEOUT_MS,
   WHISPER_MAX_TIMEOUT_MS,
+  audioWaitMs,
   isTransientTranscriptionError,
+  longAudioWaitMs,
   nextTranscriptionRetryDelayMs,
   transcriptionPendingStaleAfterMs,
   whisperTimeoutMsForSize,
@@ -56,5 +60,38 @@ describe("nextTranscriptionRetryDelayMs", () => {
     expect(nextTranscriptionRetryDelayMs(1, true)).toBe(300_000);
     expect(nextTranscriptionRetryDelayMs(2, true)).toBeNull();
     expect(nextTranscriptionRetryDelayMs(0, false)).toBeNull();
+  });
+});
+
+describe("audioWaitMs (espera do atendente por áudio, contada da chegada dele)", () => {
+  const BYTES_PER_SEC = 2_500;
+  test("áudio de 3 s → piso de 90 s", () => {
+    expect(audioWaitMs(3 * BYTES_PER_SEC)).toBe(SHORT_AUDIO_MIN_WAIT_MS);
+    expect(SHORT_AUDIO_MIN_WAIT_MS).toBe(90_000);
+  });
+  test("áudio de 41 s (caso-índice de 20/11) → 60 s + 2 × 41 s = 142 s", () => {
+    expect(audioWaitMs(41 * BYTES_PER_SEC)).toBe(142_000);
+  });
+  test("áudio de 90 s → teto curto de 240 s", () => {
+    expect(audioWaitMs(90 * BYTES_PER_SEC)).toBe(SHORT_AUDIO_MAX_WAIT_MS);
+    expect(SHORT_AUDIO_MAX_WAIT_MS).toBe(240_000);
+  });
+  test("áudio de 10 min → vale a espera do áudio longo", () => {
+    const size = 600 * BYTES_PER_SEC;
+    expect(audioWaitMs(size)).toBe(longAudioWaitMs(size));
+    expect(audioWaitMs(size)).toBeGreaterThan(SHORT_AUDIO_MAX_WAIT_MS);
+  });
+  test("tamanho 0, negativo ou NaN → piso de 90 s", () => {
+    expect(audioWaitMs(0)).toBe(90_000);
+    expect(audioWaitMs(-10)).toBe(90_000);
+    expect(audioWaitMs(Number.NaN)).toBe(90_000);
+  });
+  test("nunca diminui quando o áudio cresce (passagem curto → longo)", () => {
+    let prev = 0;
+    for (let sec = 0; sec <= 700; sec += 1) {
+      const ms = audioWaitMs(sec * BYTES_PER_SEC);
+      expect(ms).toBeGreaterThanOrEqual(prev);
+      prev = ms;
+    }
   });
 });
