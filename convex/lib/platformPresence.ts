@@ -46,6 +46,14 @@ export const PRESENCE_MIN_WRITE_GAP_MS = 10_000;
 /** Janela máxima de "online agora" (o `since` não pode recuar mais que isso). */
 export const ONLINE_MAX_WINDOW_MS = 24 * 60 * 60 * 1000;
 export const ONLINE_MAX_ROWS = 100;
+/**
+ * Janela máxima de "visto recentemente" (`recentlyOnline`: `before - since`). `userPresence` NÃO é purgada
+ * por nenhum cron nem pela purga de org (uma linha por usuário, sobrescrita no heartbeat; só some se o
+ * usuário for apagado), então toda a história desde que o heartbeat existe está lá; o teto é de produto/custo.
+ */
+export const RECENT_MAX_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
+/** Janelas que a tela oferece (todas ≤ `RECENT_MAX_WINDOW_MS`). */
+export const RECENT_WINDOWS_MS = [24 * 60 * 60 * 1000, 7 * 24 * 60 * 60 * 1000, 30 * 24 * 60 * 60 * 1000] as const;
 
 /** Área válida (allowlist + tamanho), senão `null`. */
 export function normalizePresenceArea(raw: string): PresenceArea | null {

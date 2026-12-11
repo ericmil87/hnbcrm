@@ -288,10 +288,14 @@ describe("queries", () => {
     expect(r!.subscription).toMatchObject({ billingCycle: "monthly", chargeCents: 49700, paymentStatus: "ok", hasProviderSubscription: true });
     expect(r!.members.find((m) => m.type === "human")).toMatchObject({ name: "Ana", lastSeenAt: NOW - 30_000, removed: false });
     expect(r!.invoices).toHaveLength(1);
-    const json = JSON.stringify(r);
+    // Única exceção deliberada: o id da assinatura viva só dentro de `liveSubscriptionInfo.items[].providerId`
+    // (o super-admin cancela à mão no Asaas ao ligar o VIP); em qualquer outro lugar do detalhe, nunca.
+    expect(r!.billing.liveSubscriptionInfo?.items[0].providerId).toBe("sub_fake_1");
+    const json = JSON.stringify({ ...r, billing: { ...r!.billing, liveSubscriptionInfo: null } });
     for (const secret of [PLANTED.document, PLANTED.billingEmail, PLANTED.phone, "4242", "sub_fake_1"]) {
       expect(json, secret).not.toContain(secret);
     }
+    expect(JSON.stringify(r)).not.toMatch(/4242|financeiro@cliente/);
   });
 
   test("getOrganization: org inexistente = null", async () => {

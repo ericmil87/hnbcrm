@@ -7,8 +7,9 @@ import { AdminOverviewView, type AdminSnapshot } from "./AdminOverviewPage";
 import { AdminOnlineView } from "./AdminOnlinePage";
 import { AdminOrganizationsView, type AdminOrgRow } from "./AdminOrganizationsPage";
 import { AdminOrganizationDetailView, type AdminOrgDetail } from "./AdminOrganizationDetailPage";
+import type { OrgControls, UserControls } from "@/lib/adminLists";
 import { AdminUsersView, type AdminUserRow } from "./AdminUsersPage";
-import { AdminPaymentsView, type AdminPaymentRow } from "./AdminPaymentsPage";
+import { AdminPaymentsView, type AdminPaymentControls, type AdminPaymentRow } from "./AdminPaymentsPage";
 
 // ── Views (props in, no Convex) ───────────────────────────────────────────────
 
@@ -163,6 +164,12 @@ const orgRow = (over: Partial<AdminOrgRow> = {}): AdminOrgRow => ({
   trialEndsAt: Date.UTC(2026, 11, 20, 12),
   activatedAt: Date.UTC(2026, 11, 2, 12),
   quiet: false,
+  vip: false,
+  legacyPlain: false,
+  pendingProviderCancel: false,
+  canSetVip: true,
+  canUnsetVip: false,
+  liveSubscription: false,
   memberCount: 3,
   memberCountCapped: false,
   owner: { name: "Bia", email: "bia@acme.com" },
@@ -171,7 +178,7 @@ const orgRow = (over: Partial<AdminOrgRow> = {}): AdminOrgRow => ({
 });
 
 describe("AdminOrganizationsView", () => {
-  const base = { pageStatus: "Exhausted" as const, onLoadMore: noop, filter: "todos" as const, onFilterChange: noop, now: NOW };
+  const base = { pageStatus: "Exhausted" as const, onLoadMore: noop, controls: { show: "todos", sort: "newest", search: "" } as OrgControls, onControlsChange: noop, now: NOW };
   it("loading and empty", () => {
     const { rerender } = inRouter(<AdminOrganizationsView {...base} rows={undefined} desktop={false} />);
     expect(screen.getByRole("status")).toBeInTheDocument();
@@ -219,12 +226,12 @@ describe("AdminOrganizationsView", () => {
   });
 
   it("filters by status and loads more", async () => {
-    const onFilterChange = vi.fn();
+    const onControlsChange = vi.fn();
     const onLoadMore = vi.fn();
-    inRouter(<AdminOrganizationsView {...base} pageStatus="CanLoadMore" onLoadMore={onLoadMore} onFilterChange={onFilterChange} desktop={false} rows={[orgRow()]} />);
+    inRouter(<AdminOrganizationsView {...base} pageStatus="CanLoadMore" onLoadMore={onLoadMore} onControlsChange={onControlsChange} desktop={false} rows={[orgRow()]} />);
     const user = userEvent.setup();
-    await user.selectOptions(screen.getByLabelText("Status"), "active");
-    expect(onFilterChange).toHaveBeenCalledWith("active");
+    await user.selectOptions(screen.getByLabelText("Mostrar"), "active");
+    expect(onControlsChange).toHaveBeenCalledWith({ show: "active", sort: "newest", search: "" });
     await user.click(screen.getByRole("button", { name: "Carregar mais" }));
     expect(onLoadMore).toHaveBeenCalled();
   });
@@ -237,7 +244,7 @@ const detail: AdminOrgDetail = {
   createdAt: Date.UTC(2026, 10, 1, 12),
   timezone: "America/Sao_Paulo",
   demoMode: false,
-  billing: { status: "active", plan: "escala", trialEndsAt: null, periodStart: Date.UTC(2026, 11, 1, 12), extraChannels: 1, units: 2, groupsAddon: true, quiet: false, priceLockKind: "founder", trialEnd: null, trialExtensions: null, canExtend: false, extensionCount: 0, extensionRemainingDays: 60 },
+  billing: { vip: false, legacyPlain: false, pendingProviderCancel: false, detachedByVipAt: null, itemsToCancel: [], canSetVip: true, canUnsetVip: false, liveSubscription: false, liveSubscriptionInfo: null, status: "active", plan: "escala", trialEndsAt: null, periodStart: Date.UTC(2026, 11, 1, 12), extraChannels: 1, units: 2, groupsAddon: true, quiet: false, priceLockKind: "founder", trialEnd: null, trialExtensions: null, canExtend: false, extensionCount: 0, extensionRemainingDays: 60 },
   activatedAt: Date.UTC(2026, 10, 3, 12),
   lastActiveDay: "2026-12-09",
   subscription: {
@@ -364,7 +371,7 @@ const user = (over: Partial<AdminUserRow> = {}): AdminUserRow => ({
 });
 
 describe("AdminUsersView", () => {
-  const base = { pageStatus: "Exhausted" as const, onLoadMore: noop, now: NOW };
+  const base = { pageStatus: "Exhausted" as const, onLoadMore: noop, controls: { sort: "newest", search: "" } as UserControls, onControlsChange: noop, now: NOW };
   it("loading, empty and data (cards and table)", () => {
     const { rerender } = inRouter(<AdminUsersView {...base} rows={undefined} desktop={false} />);
     expect(screen.getByRole("status")).toBeInTheDocument();
@@ -404,7 +411,7 @@ const pay = (over: Partial<AdminPaymentRow> = {}): AdminPaymentRow => ({
 });
 
 describe("AdminPaymentsView", () => {
-  const base = { pageStatus: "Exhausted" as const, onLoadMore: noop, filter: "todos" as const, onFilterChange: noop, failures: [] as never[], now: NOW };
+  const base = { pageStatus: "Exhausted" as const, onLoadMore: noop, controls: { status: "todos", method: "todos", sort: "created" } as AdminPaymentControls, onControlsChange: noop, failures: [] as never[], now: NOW };
   it("loading and empty", () => {
     const { rerender } = inRouter(<AdminPaymentsView {...base} rows={undefined} desktop={false} />);
     expect(screen.getByRole("status")).toBeInTheDocument();
@@ -413,14 +420,14 @@ describe("AdminPaymentsView", () => {
   });
 
   it("lists payments with a company link, status and amount; filter reports the choice", async () => {
-    const onFilterChange = vi.fn();
-    inRouter(<AdminPaymentsView {...base} onFilterChange={onFilterChange} rows={[pay()]} desktop={false} />);
+    const onControlsChange = vi.fn();
+    inRouter(<AdminPaymentsView {...base} onControlsChange={onControlsChange} rows={[pay()]} desktop={false} />);
     expect(screen.getByRole("link", { name: "Acme" })).toHaveAttribute("href", "/admin/empresas/o1");
     expect(within(screen.getByRole("list")).getByText("Em atraso")).toBeInTheDocument();
     expect(screen.getByText(/199,00/)).toBeInTheDocument();
     expect(screen.getByText(/vence em 05\/12\/2026/)).toBeInTheDocument();
     await userEvent.setup().selectOptions(screen.getByLabelText("Status"), "paid");
-    expect(onFilterChange).toHaveBeenCalledWith("paid");
+    expect(onControlsChange).toHaveBeenCalledWith({ status: "paid", method: "todos", sort: "created" });
   });
 
   it("shows plan, cycle, charge method, discount and add-on chips", () => {
@@ -576,9 +583,9 @@ describe("page containers", () => {
     expect((online?.args as { since: number }).since % 60_000).toBe(0);
   });
 
-  it("organizations: reads ?status= into the query args", async () => {
+  it("organizations: reads ?mostrar= into the query args", async () => {
     h.answers["platformAdmin:listOrganizations"] = [orgRow()];
-    await mountPage("/x", "/x?status=trial", async () => (await import("./AdminOrganizationsPage")).AdminOrganizationsPage);
+    await mountPage("/x", "/x?mostrar=trial", async () => (await import("./AdminOrganizationsPage")).AdminOrganizationsPage);
     expect(await screen.findByRole("link", { name: "Acme" })).toBeInTheDocument();
     expect(h.asked.find((q) => q.name === "platformAdmin:listOrganizations")?.args).toEqual({ status: "trial" });
   });

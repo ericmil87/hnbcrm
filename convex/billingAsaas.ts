@@ -1569,6 +1569,18 @@ export const internalApplyEvent = internalMutation({
         viaPending = true;
       }
     }
+    // Assinatura apagada/desvinculada (cancelamento do app ou VIP do /admin) sem `externalReference` (cartão):
+    // casa pelo id guardado em `lastProviderSubscriptionId`. Cai no `viaLast`: só espelha a fatura.
+    if (!sub && subId) {
+      const byLast = await ctx.db
+        .query("orgSubscriptions")
+        .withIndex("by_last_provider_subscription", (q) => q.eq("lastProviderSubscriptionId", subId))
+        .first();
+      if (byLast) {
+        sub = byLast;
+        viaLast = true;
+      }
+    }
     if (!sub) {
       if (invoiceOrgId) return await finish("processed", "fatura atualizada; sem assinatura vinculada", invoiceOrgId);
       // Assinatura de um checkout nosso que não está pendente (substituído, pago numa aba antiga):
@@ -1707,7 +1719,17 @@ export const internalApplyEvent = internalMutation({
     // ── Assinatura já apagada pelo app: só espelha a fatura; o estorno da 1ª fatura fecha o reembolso ──
     if (viaLast) {
       if (payment) await upsertInvoiceFromPayment(ctx, { organizationId: orgId, payment, now });
-      if (ev.event === "PAYMENT_REFUNDED" && payment && (await closeRefundIfFirstInvoice(ctx, { organizationId: orgId, sub, org, payment, now }))) {
+      // Só fecha o reembolso se a org NÃO tem assinatura viva: org que saiu do VIP e assinou de novo tem outra
+      // assinatura (Y) e o estorno da fatura da antiga (X) não pode cancelá-la nem largar o id de Y.
+      const hasLiveLink =
+        sub.providerSubscriptionId !== undefined ||
+        sub.pendingUpgrade !== undefined ||
+        sub.pendingUpgradeSubscriptionId !== undefined ||
+        sub.pendingCheckout !== undefined ||
+        sub.pendingCheckoutId !== undefined ||
+        sub.pendingAdjustment !== undefined ||
+        sub.pendingAdjustmentRef !== undefined;
+      if (ev.event === "PAYMENT_REFUNDED" && payment && !hasLiveLink && (await closeRefundIfFirstInvoice(ctx, { organizationId: orgId, sub, org, payment, now }))) {
         return await finish("processed", "reembolso concluído pelo estorno", orgId);
       }
       return await finish("processed", "assinatura encerrada pelo app", orgId);

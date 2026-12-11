@@ -5,7 +5,6 @@ import { AlertTriangle, CreditCard } from "lucide-react";
 import { api } from "../../../convex/_generated/api";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { EmptyState } from "@/components/ui/EmptyState";
-import { Select } from "@/components/ui/Select";
 import { Card } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
 import { AdminKpiTile } from "./charts/AdminKpiTile";
@@ -14,6 +13,20 @@ import { useNow } from "@/hooks/useNow";
 import { useRoundedNow } from "@/hooks/useRoundedNow";
 import { useSearchParamState } from "@/hooks/useSearchParamState";
 import { enumParam } from "@/lib/searchParamState";
+import {
+  PAYMENT_METHOD_LABELS,
+  PAYMENT_METHOD_VALUES,
+  PAYMENT_SORT_LABELS,
+  PAYMENT_SORT_VALUES,
+  normalizePaymentControls,
+  paymentHints,
+  paymentMethodAvailability,
+  paymentQueryArgs,
+  paymentSortAvailability,
+  type PaymentControls,
+  type PaymentMethodFilter,
+  type PaymentSort,
+} from "@/lib/adminLists";
 import { EMPTY, formatDate, formatDateTime, formatDayUtc, formatMoney, formatRelative } from "@/lib/format";
 import type { InvoiceStatus } from "@/lib/checkoutForm";
 import {
@@ -29,6 +42,7 @@ import {
 } from "@/lib/adminLabels";
 import { buildPaymentsSummary, type AdminKpis } from "@/lib/adminKpis";
 import { kpiQueryNow } from "@/lib/adminDays";
+import { AdminListControls } from "./AdminListControls";
 import { KpisBoundary } from "./KpisBoundary";
 import { AdminBadgeView, AdminLoading, ADMIN_TIME_ZONE, LoadMoreFooter, useIsDesktop, type PagedStatus } from "./adminUi";
 
@@ -64,7 +78,13 @@ export interface AdminWebhookFailure {
 }
 
 type StatusFilter = "todos" | InvoiceStatus;
+export type AdminPaymentControls = PaymentControls<InvoiceStatus>;
 const FILTER_PARAM = enumParam<StatusFilter>(["todos", ...ADMIN_INVOICE_STATUSES], "todos");
+const METHOD_PARAM = enumParam<PaymentMethodFilter>(PAYMENT_METHOD_VALUES, "todos");
+const SORT_PARAM = enumParam<PaymentSort>(PAYMENT_SORT_VALUES, "created");
+const STATUS_OPTIONS = [{ value: "todos", label: "Todos" }, ...ADMIN_INVOICE_STATUSES.map((s) => ({ value: s, label: adminInvoiceStatus(s).label }))];
+const METHOD_OPTIONS = PAYMENT_METHOD_VALUES.map((m) => ({ value: m, label: PAYMENT_METHOD_LABELS[m] }));
+const SORT_OPTIONS = PAYMENT_SORT_VALUES.map((m) => ({ value: m, label: PAYMENT_SORT_LABELS[m] }));
 const tz = { timeZone: ADMIN_TIME_ZONE };
 const brl = (cents: number) => formatMoney(cents / 100);
 
@@ -145,8 +165,8 @@ interface AdminPaymentsViewProps {
   rows: ReadonlyArray<AdminPaymentRow> | undefined;
   pageStatus: PagedStatus;
   onLoadMore: () => void;
-  filter: StatusFilter;
-  onFilterChange: (filter: StatusFilter) => void;
+  controls: AdminPaymentControls;
+  onControlsChange: (next: AdminPaymentControls) => void;
   failures: ReadonlyArray<AdminWebhookFailure> | undefined;
   now: number;
   desktop: boolean;
@@ -154,11 +174,11 @@ interface AdminPaymentsViewProps {
   kpis?: AdminKpis | null;
 }
 
-export function AdminPaymentsView({ rows, pageStatus, onLoadMore, filter, onFilterChange, failures, now, desktop, kpis }: AdminPaymentsViewProps) {
+export function AdminPaymentsView({ rows, pageStatus, onLoadMore, controls, onControlsChange, failures, now, desktop, kpis }: AdminPaymentsViewProps) {
   const summary = buildPaymentsSummary(kpis);
   return (
     <div className="space-y-6">
-      <PageHeader title="Pagamentos" subtitle="Faturas de todas as empresas, da mais nova para a mais antiga" />
+      <PageHeader title="Pagamentos" subtitle="Faturas de todas as empresas; filtre por status e forma de pagamento" />
       {summary.length > 0 && (
         <section aria-label="Resumo da base paga" className="space-y-2">
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -169,19 +189,19 @@ export function AdminPaymentsView({ rows, pageStatus, onLoadMore, filter, onFilt
           <p className="text-caption text-text-muted">Resumo da base paga, não só das faturas listadas abaixo.</p>
         </section>
       )}
-      <div className="max-w-xs">
-        <Select
-          label="Status"
-          value={filter}
-          onValueChange={(v) => onFilterChange(v as StatusFilter)}
-          options={[{ value: "todos", label: "Todos" }, ...ADMIN_INVOICE_STATUSES.map((s) => ({ value: s, label: adminInvoiceStatus(s).label }))]}
-        />
-      </div>
+      <AdminListControls
+        selects={[
+          { id: "status", label: "Status", value: controls.status, options: STATUS_OPTIONS, onChange: (v) => onControlsChange(normalizePaymentControls({ ...controls, status: v as StatusFilter })) },
+          { id: "method", label: "Forma de pagamento", value: controls.method, options: METHOD_OPTIONS, availability: paymentMethodAvailability(controls), onChange: (v) => onControlsChange(normalizePaymentControls({ ...controls, method: v as PaymentMethodFilter })) },
+          { id: "sort", label: "Ordenar por", value: controls.sort, options: SORT_OPTIONS, availability: paymentSortAvailability(controls), onChange: (v) => onControlsChange({ ...controls, sort: v as PaymentSort }) },
+        ]}
+        hints={paymentHints(controls)}
+      />
 
       {rows === undefined ? (
         <AdminLoading />
       ) : rows.length === 0 ? (
-        <EmptyState icon={CreditCard} title="Nenhum pagamento encontrado" description={filter === "todos" ? "As faturas aparecem aqui quando forem geradas." : "Nenhuma fatura com esse status."} />
+        <EmptyState icon={CreditCard} title="Nenhum pagamento encontrado" description={controls.status === "todos" && controls.method === "todos" ? "As faturas aparecem aqui quando forem geradas." : "Nenhuma fatura nesse recorte."} />
       ) : desktop ? (
         <div className="overflow-x-auto rounded-card border border-border bg-surface-raised">
           <table className="w-full text-left text-sm">
@@ -258,14 +278,13 @@ export function AdminPaymentsView({ rows, pageStatus, onLoadMore, filter, onFilt
 
 export function AdminPaymentsPage() {
   usePageTitle("Administração · Pagamentos");
-  const filter = useSearchParamState("status", FILTER_PARAM);
+  const status = useSearchParamState("status", FILTER_PARAM);
+  const method = useSearchParamState("forma", METHOD_PARAM);
+  const sort = useSearchParamState("ordem", SORT_PARAM);
+  const controls = normalizePaymentControls<InvoiceStatus>({ status: status.value, method: method.value, sort: sort.value });
   const now = useNow();
   const desktop = useIsDesktop();
-  const { results, status, loadMore } = usePaginatedQuery(
-    api.platformAdmin.listPayments,
-    filter.value === "todos" ? {} : { status: filter.value },
-    { initialNumItems: 25 },
-  );
+  const { results, status: pageStatus, loadMore } = usePaginatedQuery(api.platformAdmin.listPayments, paymentQueryArgs(controls), { initialNumItems: 25 });
   const failures = useQuery(api.platformAdmin.listWebhookFailures, { limit: 20 });
   // The summary strip is an extra: own boundary, day-stable arg, previous value kept while reloading.
   const kpiNow = useRoundedNow(60_000);
@@ -274,11 +293,11 @@ export function AdminPaymentsPage() {
     <>
       <KpisBoundary days={7} now={kpiQueryNow(kpiNow)} onKpis={setKpis} />
       <AdminPaymentsView
-        rows={status === "LoadingFirstPage" ? undefined : (results as AdminPaymentRow[])}
-        pageStatus={status}
+        rows={pageStatus === "LoadingFirstPage" ? undefined : (results as AdminPaymentRow[])}
+        pageStatus={pageStatus}
         onLoadMore={() => loadMore(25)}
-        filter={filter.value}
-        onFilterChange={(v) => filter.set(v, { history: "replace" })}
+        controls={controls}
+        onControlsChange={(next) => status.set(next.status, { history: "replace", also: { forma: METHOD_PARAM.serialize(next.method), ordem: SORT_PARAM.serialize(next.sort) } })}
         failures={failures}
         kpis={kpis}
         now={now}

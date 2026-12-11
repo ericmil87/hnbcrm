@@ -16,6 +16,7 @@ import { usePageTitle } from "@/hooks/usePageTitle";
 import { useRoundedNow } from "@/hooks/useRoundedNow";
 import { useSearchParamState } from "@/hooks/useSearchParamState";
 import { enumParam } from "@/lib/searchParamState";
+import { TRIAL_SORT_LABELS, TRIAL_SORT_VALUES, trialQueryArgs, type TrialSort } from "@/lib/adminLists";
 import { EMPTY, formatCount, formatDate } from "@/lib/format";
 import { adminOrgStatus, adminPlanLabel } from "@/lib/adminLabels";
 import { todayKey } from "@/lib/adminDays";
@@ -29,6 +30,7 @@ import {
   type TrialBucket,
 } from "@/lib/adminTrials";
 import { cn } from "@/lib/utils";
+import { AdminListControls } from "./AdminListControls";
 import { ActivatedBadge, AdminBadgeView, AdminLoading, ADMIN_TIME_ZONE, LoadMoreFooter, TrialDaysBadge, useIsDesktop, type PagedStatus } from "./adminUi";
 import { ExtendTrialDialog, useExtendSession } from "./ExtendTrialDialog";
 import type { ExtendTarget } from "./ExtendTrialModal";
@@ -57,6 +59,8 @@ export interface AdminTrialRow {
 }
 
 const BUCKET_PARAM = enumParam<TrialBucket>(TRIAL_BUCKETS, DEFAULT_TRIAL_BUCKET);
+const SORT_PARAM = enumParam<TrialSort>(TRIAL_SORT_VALUES, "default");
+const SORT_OPTIONS = TRIAL_SORT_VALUES.map((v) => ({ value: v, label: TRIAL_SORT_LABELS[v] }));
 const tz = { timeZone: ADMIN_TIME_ZONE };
 const memberText = (r: AdminTrialRow) => `${r.memberCount}${r.memberCountCapped ? "+" : ""}`;
 const extensionText = (r: AdminTrialRow) => extensionsText({ count: r.extensionCount, totalDays: r.extensionDays });
@@ -100,6 +104,8 @@ interface AdminTrialsViewProps {
   onLoadMore: () => void;
   bucket: TrialBucket;
   onBucketChange: (bucket: TrialBucket) => void;
+  sort?: TrialSort;
+  onSortChange?: (sort: TrialSort) => void;
   now: number;
   desktop: boolean;
   onExtend: (target: ExtendTarget) => void;
@@ -107,7 +113,7 @@ interface AdminTrialsViewProps {
   tabsRef?: React.Ref<HTMLDivElement>;
 }
 
-export function AdminTrialsView({ rows, pageStatus, onLoadMore, bucket, onBucketChange, now, desktop, onExtend, tabsRef }: AdminTrialsViewProps) {
+export function AdminTrialsView({ rows, pageStatus, onLoadMore, bucket, onBucketChange, sort = "default", onSortChange, now, desktop, onExtend, tabsRef }: AdminTrialsViewProps) {
   const today = todayKey(now);
   const empty = TRIAL_BUCKET_EMPTY[bucket];
   const showTrialEnd = bucket === "active" || bucket === "expiring" || bucket === "expired";
@@ -122,6 +128,9 @@ export function AdminTrialsView({ rows, pageStatus, onLoadMore, bucket, onBucket
         options={TRIAL_BUCKETS.map((b) => ({ value: b, label: TRIAL_BUCKET_LABELS[b] }))}
       />
       </div>
+      {onSortChange && (
+        <AdminListControls selects={[{ id: "sort", label: "Ordenar por", value: sort, options: SORT_OPTIONS, onChange: (v) => onSortChange(v as TrialSort) }]} />
+      )}
 
       {rows === undefined ? (
         <AdminLoading />
@@ -198,13 +207,14 @@ export function AdminTrialsView({ rows, pageStatus, onLoadMore, bucket, onBucket
 export function AdminTrialsPage() {
   usePageTitle("Administração · Testes e renovações");
   const bucket = useSearchParamState("bucket", BUCKET_PARAM);
+  const sort = useSearchParamState("ordem", SORT_PARAM);
   const desktop = useIsDesktop();
   // Labels tick every minute; the query arg moves every 15 min. A new arg resets the pagination and answers
   // "loading" for a moment: the previous rows stay on screen meanwhile (`useStableValue`, per bucket).
   const now = useRoundedNow(60_000);
   const queryNow = useRoundedNow();
-  const { results, status, loadMore } = usePaginatedQuery(api.platformAdmin.listTrials, { now: queryNow, bucket: bucket.value }, { initialNumItems: 25 });
-  const rows = useStableValue(status === "LoadingFirstPage" ? undefined : (results as AdminTrialRow[]), bucket.value);
+  const { results, status, loadMore } = usePaginatedQuery(api.platformAdmin.listTrials, trialQueryArgs(bucket.value, sort.value, queryNow), { initialNumItems: 25 });
+  const rows = useStableValue(status === "LoadingFirstPage" ? undefined : (results as AdminTrialRow[]), `${bucket.value}:${sort.value}`);
   const session = useExtendSession((id) => {
     const row = rows?.find((r) => r._id === id);
     return row ? trialRowTarget(row) : null;
@@ -224,6 +234,8 @@ export function AdminTrialsPage() {
         onLoadMore={() => loadMore(25)}
         bucket={bucket.value}
         onBucketChange={(b) => bucket.set(b, { history: "replace" })}
+        sort={sort.value}
+        onSortChange={(v) => sort.set(v, { history: "replace" })}
         now={now}
         desktop={desktop}
         onExtend={session.open}

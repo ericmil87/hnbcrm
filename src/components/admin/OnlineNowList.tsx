@@ -1,6 +1,7 @@
 import { Building2, MapPin } from "lucide-react";
-import { formatRelative } from "@/lib/format";
+import { formatDateTime, formatRelative } from "@/lib/format";
 import { presenceAreaLabel } from "@/lib/adminLabels";
+import { ADMIN_TIME_ZONE } from "./adminUi";
 
 export interface OnlineRow {
   userId: string;
@@ -17,10 +18,12 @@ interface OnlineNowListProps {
   now: number;
   /** Show only the first `limit` rows (the overview card). */
   limit?: number;
+  /** "Estiveram online": reads "visto há X" and adds the absolute date and time on a second line. */
+  seen?: boolean;
 }
 
 /** Presentational list of who is online: name, e-mail, company, area and "há X min". */
-export function OnlineNowList({ rows, now, limit }: OnlineNowListProps) {
+export function OnlineNowList({ rows, now, limit, seen = false }: OnlineNowListProps) {
   const shown = limit ? rows.slice(0, limit) : rows;
   return (
     <ul className="divide-y divide-border-subtle">
@@ -39,7 +42,14 @@ export function OnlineNowList({ rows, now, limit }: OnlineNowListProps) {
               <MapPin size={14} className="shrink-0" aria-hidden="true" />
               {presenceAreaLabel(r.area)}
             </span>
-            <span className="tabular-nums text-text-muted">{formatRelative(r.lastSeenAt, now)}</span>
+            {seen ? (
+              <span className="tabular-nums text-text-muted sm:text-right">
+                <span className="block">visto {formatRelative(r.lastSeenAt, now)}</span>
+                <span className="block text-caption">{formatDateTime(r.lastSeenAt, { timeZone: ADMIN_TIME_ZONE })}</span>
+              </span>
+            ) : (
+              <span className="tabular-nums text-text-muted">{formatRelative(r.lastSeenAt, now)}</span>
+            )}
           </div>
         </li>
       ))}
