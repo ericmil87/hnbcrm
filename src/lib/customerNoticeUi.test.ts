@@ -4,6 +4,7 @@ import {
   NOTICE_EVENT_PT,
   noticeBlocksConfirm,
   noticeHistoryText,
+  noticeHistoryView,
   noticeNeedsConfirm,
   noticePlanState,
   notifyArgs,
@@ -76,5 +77,27 @@ describe("história", () => {
       "Cliente não avisado (cancelamento): o contato pediu para não receber mensagens"
     );
     expect(noticeHistoryText({ event: "rescheduled", status: "sent", createdAt: 1 }, "12/06 10:00")).toBe("Cliente avisado pelo WhatsApp (remarcação) em 12/06 10:00");
+  });
+});
+
+describe("entrega real e interruptor geral (acertos)", () => {
+  it("'não entregue' vira tom de erro no lugar de 'Cliente avisado'; 'enviando…' é discreto; ausente é como antes", () => {
+    const base = { event: "rescheduled", status: "sent", createdAt: 1 } as const;
+    const failed = noticeHistoryView({ ...base, delivery: "failed" }, "12/06 10:00");
+    expect(failed).toMatchObject({ tone: "error", failed: true });
+    expect(failed.text).toBe("Aviso não entregue ao cliente (remarcação) em 12/06 10:00");
+    expect(failed.text).not.toContain("Cliente avisado");
+    expect(noticeHistoryView({ ...base, delivery: "pending" }, "x")).toEqual({ text: "Enviando aviso ao cliente (remarcação)…", tone: "muted", failed: false });
+    expect(noticeHistoryView({ ...base, delivery: "sent" }, "x").text).toBe("Cliente avisado pelo WhatsApp (remarcação) em x");
+    expect(noticeHistoryView(base, "x").text).toBe("Cliente avisado pelo WhatsApp (remarcação) em x");
+  });
+  it("`delivery` só vale em linha enviada (pulada nunca vira 'não entregue')", () => {
+    expect(noticeHistoryView({ event: "cancelled", status: "skipped", createdAt: 1, delivery: "failed" }, "x").failed).toBe(false);
+  });
+  it("evento 'expired' tem rótulo e entra na história", () => {
+    expect(noticeHistoryText({ event: "expired", status: "sent", createdAt: 1 }, "x")).toBe("Cliente avisado pelo WhatsApp (pedido vencido sem resposta) em x");
+  });
+  it("interruptor geral: o plano 'globally_disabled' não avisa e mostra o rótulo do servidor", () => {
+    expect(noticePlanState({ willNotify: false, reason: "globally_disabled", reasonLabel: "avisos suspensos pela plataforma" })).toBe("unavailable");
   });
 });

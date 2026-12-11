@@ -73,7 +73,8 @@ function internalEntries(items: readonly InternalItem[]): ListEntry[] {
   return items.map((e) => ({ kind: "internal" as const, id: `${e.source}:${e.id}`, startTime: e.startTime, endTime: e.endTime, internal: e }));
 }
 
-const byTime = (a: ListEntry, b: ListEntry) => startOf(a) - startOf(b) || a.id.localeCompare(b.id);
+// Só pelo início: empate fica na ordem do servidor (sort estável; a titular do grupo vem primeiro), nunca por id.
+const byTime = (a: ListEntry, b: ListEntry) => startOf(a) - startOf(b);
 
 export interface DayListInput {
   day: DayInput;

@@ -157,7 +157,7 @@ export function AgendaAutomationPanel({ organizationId }: SettingsPanelProps) {
       </SectionCard>
 
       {config.settings.customerNotices && (
-        <CustomerNoticeCard organizationId={organizationId} now={now} canManage={config.canManage} value={config.settings.customerNotices} />
+        <CustomerNoticeCard organizationId={organizationId} now={now} canManage={config.canManage} value={config.settings.customerNotices} holdHours={config.settings.approval?.holdHours} />
       )}
 
       {config.settings.reminders && <ReminderCard organizationId={organizationId} now={now} canManage={config.canManage} value={config.settings.reminders} />}

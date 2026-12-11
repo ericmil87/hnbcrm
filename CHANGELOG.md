@@ -4,6 +4,20 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 
 ## [Unreleased]
 
+### Agenda no celular: menos toques
+
+- **Remarcar à vista no horário.** A barra do horário agora cabe em uma linha: a ação do momento (Chegou, Confirmar, Atendido ou Aprovar), "Remarcar" e o menu "⋯". Cancelar e Recusar são os primeiros itens do menu; nenhuma ação sumiu.
+- **"Marcar horário" do Painel abre a folha de marcar** direto, sem passar pela agenda antes.
+- **Confirmar Cancelar e Recusar mostra qual horário é** (cliente, serviço, dia e hora), como já era no Aprovar.
+- **Desfazer uma remarcação sempre termina no horário que voltou a valer**, também quando a remarcação veio de "Sem lugar".
+- **Semana no celular:** o "+N" deixou de ser um botão pequeno; toque no dia (cabeçalho da coluna) para abri-lo.
+- **Alvos de toque de 44 px** no link "Configurações › Dados da empresa" (fuso) e no interruptor "Ligar Telegram para a equipe" (a linha toda é o botão).
+- **Aviso "Em teste" da IA** aparece junto de Remarcar e de Cancelar, na opção que ele afeta.
+- **"Não entregue" na linha do tempo.** Quando o WhatsApp recusa um aviso ou lembrete, o horário mostra "não entregue" em vermelho, com o botão "Abrir conversa" para quem tem acesso; "Enviando…" aparece enquanto o canal ainda não confirmou.
+- **Caixa "Pedido que venceu sem resposta"** em Aviso ao cliente (desligada; só vale com o prazo do pedido ligado).
+- **Grupo no horário.** O detalhe mostra "Grupo de N" com os outros do grupo (toque para abrir), e a remarcação de um membro diz quantos ficam e a hora deles ("Só o horário de Ana muda. Os outros 2 do grupo continuam às 18:00."); com horas diferentes, não cita hora.
+- **Agenda no celular abre em "Confortável"** para quem ainda não escolheu a densidade (blocos de 30 min maiores). Quem já escolheu mantém; o computador não muda.
+
 ### Agenda: fluxo mais redondo
 
 - **"Não entregue" no histórico do horário.** Quando o WhatsApp recusa o aviso ou o lembrete depois de enviado, o histórico do agendamento passa a saber disso (antes dizia "Cliente avisado" mesmo assim), e o "Desfazer" não trata esse aviso como recebido pelo cliente.

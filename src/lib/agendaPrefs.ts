@@ -11,6 +11,14 @@ export type Density = (typeof DENSITIES)[number];
 /** Altura de uma hora (px) em cada densidade. */
 export const DENSITY_HOUR_PX: Record<Density, number> = { compacta: 44, padrao: 56, confortavel: 72 };
 
+/**
+ * Densidade quando a pessoa ainda não escolheu: "Confortável" no toque (ponteiro `coarse`: bloco de 30 min com 36 px em vez
+ * de 28 px, mais fácil de acertar com o dedo); "Padrão" no computador. Quem já escolheu mantém a escolha.
+ */
+export function effectiveDensity(saved: Density | undefined, coarsePointer: boolean): Density {
+  return saved ?? (coarsePointer ? "confortavel" : "padrao");
+}
+
 export interface AgendaPrefs {
   view?: AgendaView;
   group?: GroupParam;

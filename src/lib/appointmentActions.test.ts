@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { ALL_STATUSES, canTransition } from "../../convex/lib/schedStatus";
 import { UNDO_BOOKING_REASON } from "../../convex/lib/schedConstants";
-import { actionLabel, appointmentSummary, isFutureDay, rescheduleLinkOf, isProposalExpired, appointmentHistory, availableActions, STATUS_TARGET, type DetailAction } from "./appointmentActions";
+import { actionLabel, appointmentSummary, isFutureDay, rescheduleLinkOf, isProposalExpired, appointmentHistory, availableActions, detailBarLayout, STATUS_TARGET, type DetailAction } from "./appointmentActions";
 
 const NOW = 1_000_000;
 const ctx = (status: string, over = {}) => ({ status, canEdit: true, startTime: NOW + 3_600_000, now: NOW, ...over });
@@ -227,5 +227,33 @@ describe("appointmentSummary e motivo de remarcação desfeita", () => {
     expect(novo).not.toContain("ao marcar");
     const marcado = appointmentHistory(base).map((e) => e.label).join("|");
     expect(marcado).toContain(UNDO_BOOKING_REASON);
+  });
+});
+
+describe("detailBarLayout (barra do detalhe no celular)", () => {
+  const variants = [{}, { startTime: NOW - 1 }, { startTime: NOW + 30 * 3_600_000, futureDay: true }, { unallocated: true }, { partyNeedsResolve: true }, { isRescheduleProposal: true }, { needsAttentionCode: "proposal_expired" }];
+  it("toda ação oferecida aparece UMA vez (botão ou menu) e a barra tem no máximo 2 botões de texto", () => {
+    for (const s of ALL_STATUSES) {
+      for (const v of variants) {
+        const actions = availableActions(ctx(s, v));
+        const bar = detailBarLayout(actions, v.startTime === NOW - 1 && s === "pending_approval");
+        const shown = [bar.primary, bar.secondary, ...bar.menu].filter(Boolean);
+        expect(shown.slice().sort(), `${s} ${JSON.stringify(v)}`).toEqual([...actions.status, ...actions.other].sort());
+      }
+    }
+  });
+  it("Remarcar fica visível; Cancelar é o primeiro item do menu", () => {
+    const bar = detailBarLayout(availableActions(ctx("confirmed")));
+    expect(bar.secondary).toBe("reschedule");
+    expect(bar.menu[0]).toBe("cancel");
+    expect(bar.menu).not.toContain("reschedule");
+  });
+  it("destaque: Chegou no dia, Confirmar antes do dia, Aprovar na proposta, Recusar quando vencida", () => {
+    expect(detailBarLayout(availableActions(ctx("scheduled"))).primary).toBe("checkIn");
+    expect(detailBarLayout(availableActions(ctx("scheduled", { futureDay: true }))).primary).toBe("confirm");
+    expect(detailBarLayout(availableActions(ctx("checked_in"))).primary).toBe("complete");
+    expect(detailBarLayout(availableActions(ctx("pending_approval"))).primary).toBe("approve");
+    const expired = detailBarLayout(availableActions(ctx("pending_approval", { startTime: NOW - 1 })), true);
+    expect([expired.primary, expired.secondary, expired.menu]).toEqual(["decline", "rebook", []]);
   });
 });

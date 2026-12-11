@@ -127,9 +127,13 @@ describe("AgendaWeekView: arrastar, toque e dia fechado", () => {
   it("alvos de toque: ficha '+N' e faixas de dia inteiro ampliadas no toque (coarse)", () => {
     setup(Array.from({ length: 5 }, (_, i) => appt(`m${i}`, 24, 10)), [ev("f", 27, 0, { allDay: true, startTime: at(27, 0), endTime: at(28, 0), title: "Feriado" })]);
     const more = screen.getByRole("button", { name: /a mais, abrir o dia/ }).className;
-    // Sem pseudo-elemento estendido no toque (cobria metade do bloco de baixo): a ficha ganha altura própria de 32 px.
+    // No toque a ficha é só indicador (32 px não é alvo de 44 px e o pseudo-elemento cobria o bloco de baixo): o toque
+    // passa para o bloco; o dia abre pelo cabeçalho (48 px).
     expect(more).toContain("coarse:before:hidden");
-    expect(more).toContain("coarse:h-8");
+    expect(more).toContain("coarse:pointer-events-none");
+    expect(more).not.toContain("coarse:h-8");
+    const head = screen.getAllByRole("button", { name: /^(Seg|Ter|Qua|Qui|Sex|Sáb|Dom)\s*\d+/ })[0].className;
+    expect(head).toContain("min-h-12");
     expect(more).not.toMatch(/coarse:before:-(?:inset|top)/);
     expect(screen.getByRole("button", { name: /Feriado/ }).className).toContain("coarse:min-h-11");
   });

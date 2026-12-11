@@ -2,6 +2,7 @@ import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { Modal } from "./Modal";
 import { SlideOver } from "./SlideOver";
 
 /** Fila de Pendências (aberta primeiro) com um cartão que abre o detalhe POR CIMA (irmão depois dela, como em `AgendaPageView`). */
@@ -56,5 +57,54 @@ describe("SlideOver empilhado (detalhe por cima da fila de Pendências)", () => 
     await userEvent.click(screen.getByRole("button", { name: "Cartão da fila" }));
     const dialogs = screen.getAllByRole("dialog", { hidden: true }).map((d) => d.getAttribute("aria-label"));
     expect(dialogs).toEqual(["Pendências", "Detalhe"]);
+  });
+});
+
+/** Camada mista: um `Modal` REAL (Cancelar horário, folha de marcar) aberto por cima de um `SlideOver` (o detalhe). */
+function Mixed({ onCloseModal = () => undefined }: { onCloseModal?: () => void }) {
+  const [modal, setModal] = useState(false);
+  return (
+    <>
+      <SlideOver open onClose={() => undefined} title="Detalhe">
+        <button type="button" onClick={() => setModal(true)}>Cancelar horário</button>
+      </SlideOver>
+      <Modal
+        open={modal}
+        onClose={() => {
+          onCloseModal();
+          setModal(false);
+        }}
+        title="Cancelar este horário?"
+      >
+        <button type="button" onClick={() => setModal(false)}>Manter horário</button>
+      </Modal>
+    </>
+  );
+}
+
+describe("Modal por cima de um SlideOver (camada mista)", () => {
+  it("o SlideOver fica inerte e o Modal segue interativo, com o foco dentro dele", async () => {
+    render(<Mixed />);
+    expect(panel("Detalhe").parentElement).not.toHaveAttribute("inert");
+    await userEvent.click(screen.getByRole("button", { name: "Cancelar horário" }));
+    const modal = screen.getByRole("dialog", { name: "Cancelar este horário?" });
+    expect(panel("Detalhe").parentElement).toHaveAttribute("inert");
+    expect(modal).not.toHaveAttribute("inert");
+    expect(modal.closest("[inert]")).toBeNull();
+    expect(modal.contains(document.activeElement)).toBe(true);
+    await userEvent.click(screen.getByRole("button", { name: "Manter horário" }));
+    expect(screen.queryByRole("dialog", { name: "Cancelar este horário?" })).toBeNull();
+    // Fechou o Modal: o detalhe volta a ser interativo.
+    expect(panel("Detalhe").parentElement).not.toHaveAttribute("inert");
+  });
+
+  it("Esc fecha só o Modal (o detalhe fica aberto)", async () => {
+    const onCloseModal = vi.fn();
+    render(<Mixed onCloseModal={onCloseModal} />);
+    await userEvent.click(screen.getByRole("button", { name: "Cancelar horário" }));
+    await userEvent.keyboard("{Escape}");
+    expect(onCloseModal).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("dialog", { name: "Cancelar este horário?" })).toBeNull();
+    expect(screen.getByRole("dialog", { name: "Detalhe" })).toBeInTheDocument();
   });
 });

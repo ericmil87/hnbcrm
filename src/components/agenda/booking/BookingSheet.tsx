@@ -4,6 +4,7 @@ import { useConvex, useMutation, useQuery } from "convex/react";
 import { toast } from "sonner";
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
+import type { PartyView } from "@/lib/agendaParty";
 import { AgendaSheet } from "@/components/agenda/AgendaSheet";
 import { usePermissions } from "@/hooks/usePermissions";
 import { agendaAccess } from "@/lib/agendaAccess";
@@ -70,7 +71,7 @@ export interface BookingSheetProps {
   /** Quem será marcado (contato, lead e/ou conversa). Obrigatório para marcar; remarcar dispensa. */
   who: BookingSheetWho;
   /** Modo remarcar: o horário atual deixa de contar como ocupado na busca; `startTime` alimenta "De X para Y". */
-  reschedule?: { appointmentId: Id<"schedAppointments">; serviceId: Id<"schedServices">; variantKey?: string; startTime?: number; resourceIds?: readonly string[]; /** O horário é de um grupo (`partyKey`): a remarcação move só este membro. */ inParty?: boolean };
+  reschedule?: { appointmentId: Id<"schedAppointments">; serviceId: Id<"schedServices">; variantKey?: string; startTime?: number; resourceIds?: readonly string[]; /** O horário é de um grupo (`partyKey`): a remarcação move só este membro. */ inParty?: boolean; /** `getAppointment.party`: dá o N e a hora dos outros no aviso. */ party?: PartyView };
   /** Serviço (e variação) já decididos ao marcar de novo uma proposta vencida; o passo de serviço não é repetido. */
   initialService?: { serviceId: Id<"schedServices">; variantKey?: string };
   /** Abre num dia (`YYYY-MM-DD`), ex.: "+ livre" da Agenda. */
@@ -369,7 +370,7 @@ function BookingFlow({ organizationId, onClose, onOpenConversation, who, resched
       clientName={clientName}
       whoOk={whoOk}
       initialTimeMin={initialDate ? initialTimeMin : undefined}
-      reschedule={reschedule ? { fromStartTime: reschedule.startTime, inParty: reschedule.inParty } : null}
+      reschedule={reschedule ? { fromStartTime: reschedule.startTime, inParty: reschedule.inParty, party: reschedule.party } : null}
       busy={busy}
       notice={reschedule ? <CustomerNoticeLine notice={noticePlan} skip={skipNotice} onSkipChange={setSkipNotice} /> : undefined}
       submitDisabled={Boolean(reschedule) && noticeBlocksConfirm(noticePlan)}
