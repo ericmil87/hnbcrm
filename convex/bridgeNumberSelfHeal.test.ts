@@ -9,6 +9,7 @@
  */
 import { expect, test, describe, beforeEach, afterEach, vi } from "vitest";
 import { convexTest, TestConvex } from "convex-test";
+import { trackT } from "./lib/pendingJobs.test-helper";
 import { api, internal } from "./_generated/api";
 import { Id } from "./_generated/dataModel";
 import schema from "./schema";
@@ -182,7 +183,7 @@ const admin = (t: TestConvex<typeof schema>, s: Seed) => t.withIdentity({ subjec
 
 describe("self-heal de `no LID found`", () => {
   test("outra grafia confirmada → corrige o contato e reenvia UMA vez ao número certo", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const s = await seed(t);
     const gw = gateway({ registered: REAL });
     vi.stubGlobal("fetch", gw.fn);
@@ -213,7 +214,7 @@ describe("self-heal de `no LID found`", () => {
   });
 
   test("nunca entra em laço: a grafia corrigida também falha → falha final, 1 checagem só", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const s = await seed(t);
     // /user/check diz que REAL existe, mas o envio continua dando no LID
     const gw = gateway({
@@ -234,7 +235,7 @@ describe("self-heal de `no LID found`", () => {
   });
 
   test("não está no WhatsApp → falha, marcador no contato, nenhum reenvio", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const s = await seed(t);
     const gw = gateway({});
     vi.stubGlobal("fetch", gw.fn);
@@ -253,7 +254,7 @@ describe("self-heal de `no LID found`", () => {
   });
 
   test("gateway diz que ESTE número existe mas o envio deu no LID → inconclusivo: falha, sem marcador e sem reescrita", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const s = await seed(t);
     const gw = gateway({ registered: WRONG, send: (phone) => json(500, { success: false, error: `no LID found for ${phone}@s.whatsapp.net from server` }) });
     vi.stubGlobal("fetch", gw.fn);
@@ -271,7 +272,7 @@ describe("self-heal de `no LID found`", () => {
   });
 
   test("telefone devolvido que NÃO é grafia do número perguntado (mapa de LID errado) é recusado: não reescreve nem reenvia", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const s = await seed(t);
     const OTHER = "5511987654321";
     const gw = gateway({ registered: OTHER });
@@ -292,7 +293,7 @@ describe("self-heal de `no LID found`", () => {
   });
 
   test("opt-out guardado na grafia REAL: o self-heal não reenvia e não reescreve o contato", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const s = await seed(t);
     await t.run((ctx) => ctx.db.insert("optOuts", { organizationId: s.organizationId, phone: REAL, source: "manual", createdAt: Date.now() }));
     const gw = gateway({ registered: REAL });
@@ -307,7 +308,7 @@ describe("self-heal de `no LID found`", () => {
   });
 
   test("checagem indisponível → falha como está, sem adivinhar nem marcar o contato", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const s = await seed(t);
     const gw = gateway({ registered: REAL, checkDown: true });
     vi.stubGlobal("fetch", gw.fn);
@@ -327,7 +328,7 @@ describe("self-heal de `no LID found`", () => {
 
 describe("retry automático com teto", () => {
   test("transient: 3 envios no total, depois falha com a classe gravada; sem checagem de número", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const s = await seed(t);
     const gw = gateway({
       send: () => json(500, { success: false, error: "failed to get user info for [x] to fill LID cache: info query timed out" }),
@@ -347,7 +348,7 @@ describe("retry automático com teto", () => {
   });
 
   test("transient que se resolve na 2ª tentativa → enviada, e a falha não vira atividade nem repasse", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const s = await seed(t);
     const gw = gateway({
       send: (phone, n) =>
@@ -375,7 +376,7 @@ describe("retry automático com teto", () => {
   });
 
   test("rate_limited: no máximo UM retry", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const s = await seed(t);
     const gw = gateway({ send: () => json(500, { success: false, error: "info query returned status 429: rate-overlimit" }) });
     vi.stubGlobal("fetch", gw.fn);
@@ -395,7 +396,7 @@ describe("retry automático com teto", () => {
       [400, "could not decode payload", "permanent"],
       [418, "algo que nunca vimos", "permanent"],
     ] as const) {
-      const t = convexTest(schema, modules);
+      const t = trackT(convexTest(schema, modules));
       const s = await seed(t);
       const gw = gateway({ send: () => json(status, { success: false, error }) });
       vi.stubGlobal("fetch", gw.fn);
@@ -414,7 +415,7 @@ describe("retry automático com teto", () => {
       () => json(504, {}),
       () => json(200, { success: true, data: {} }),
     ]) {
-      const t = convexTest(schema, modules);
+      const t = trackT(convexTest(schema, modules));
       const s = await seed(t);
       const gw = gateway({ send: () => make() });
       vi.stubGlobal("fetch", gw.fn);
@@ -427,7 +428,7 @@ describe("retry automático com teto", () => {
       expect(m.metadata?.bridgeRetry).toBeUndefined();
     }
     // erro de rede do fetch (EOF) também
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const s = await seed(t);
     const gw = gateway({ send: () => { throw new Error("unexpected EOF"); } });
     vi.stubGlobal("fetch", gw.fn);
@@ -438,7 +439,7 @@ describe("retry automático com teto", () => {
   });
 
   test("welcome: o repasse humano só nasce DEPOIS dos retries, não na 1ª falha transitória", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const s = await seed(t);
     const gw = gateway({ send: () => json(500, { success: false, error: 'failed to get user info for [x] to fill LID cache: timed out' }) });
     vi.stubGlobal("fetch", gw.fn);
@@ -472,7 +473,7 @@ describe("marcador `sem WhatsApp`: gate dos automáticos e aceite do manual", ()
   }
 
   test("envio automático (IA) a contato marcado: falha visível, sem rede", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const s = await seed(t);
     await markNotOnWhatsapp(t, s);
     const gw = gateway({ registered: WRONG });
@@ -492,7 +493,7 @@ describe("marcador `sem WhatsApp`: gate dos automáticos e aceite do manual", ()
   });
 
   test("marcador de OUTRO número (contato editado) não bloqueia", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const s = await seed(t);
     await markNotOnWhatsapp(t, s, "5531900000000");
     const gw = gateway({ registered: WRONG });
@@ -503,7 +504,7 @@ describe("marcador `sem WhatsApp`: gate dos automáticos e aceite do manual", ()
   });
 
   test("envio manual: sem aceite recusa com NOT_ON_WHATSAPP; com aceite envia e audita", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const s = await seed(t);
     await markNotOnWhatsapp(t, s);
     const gw = gateway({ registered: WRONG });
@@ -530,7 +531,7 @@ describe("marcador `sem WhatsApp`: gate dos automáticos e aceite do manual", ()
   });
 
   test("encaminhar para contato marcado também exige o aceite; nota interna nunca", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const s = await seed(t);
     await markNotOnWhatsapp(t, s);
     vi.stubGlobal("fetch", gateway({ registered: WRONG }).fn);
@@ -552,7 +553,7 @@ describe("marcador `sem WhatsApp`: gate dos automáticos e aceite do manual", ()
   });
 
   test("mensagem recebida do contato e edição do número derrubam o marcador", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const s = await seed(t);
     await markNotOnWhatsapp(t, s);
     await t.mutation(internal.conversations.internalReceiveMessage, {
@@ -592,7 +593,7 @@ describe("Tentar novamente (retryFailedMessage)", () => {
     admin(t, s).action(api.messageRetry.retryFailedMessage, { messageId });
 
   test("sucesso (falha transitória): volta a pendente, reenvia pelo dispatch, audita e conta", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const s = await seed(t, { phone: REAL });
     const gw = gateway({ registered: REAL });
     vi.stubGlobal("fetch", gw.fn);
@@ -616,7 +617,7 @@ describe("Tentar novamente (retryFailedMessage)", () => {
   });
 
   test("recipient_not_found com outra grafia no gateway: corrige o número e reenvia ao certo", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const s = await seed(t);
     const gw = gateway({ registered: REAL });
     vi.stubGlobal("fetch", gw.fn);
@@ -631,7 +632,7 @@ describe("Tentar novamente (retryFailedMessage)", () => {
   });
 
   test("recipient_not_found e o gateway diz que não existe: recusa, marca o contato, nada sai", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const s = await seed(t);
     const gw = gateway({});
     vi.stubGlobal("fetch", gw.fn);
@@ -649,7 +650,7 @@ describe("Tentar novamente (retryFailedMessage)", () => {
   });
 
   test("contato marcado 'sem WhatsApp' (mesmo com erro antigo transitório): refaz a checagem; sem confirmação não reenvia", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const s = await seed(t);
     await t.run((ctx) => ctx.db.patch(s.contactId, { whatsappCheck: { phone: WRONG, status: "not_on_whatsapp", checkedAt: Date.now() - 20 * 60_000 } }));
     const down = gateway({ registered: REAL, checkDown: true });
@@ -671,7 +672,7 @@ describe("Tentar novamente (retryFailedMessage)", () => {
   });
 
   test("AMBÍGUO exige o aceite de 'pode já ter sido entregue'; com aceite reenvia e audita", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const s = await seed(t, { phone: REAL });
     const gw = gateway({ registered: REAL });
     vi.stubGlobal("fetch", gw.fn);
@@ -696,7 +697,7 @@ describe("Tentar novamente (retryFailedMessage)", () => {
   });
 
   test("consultas ao gateway têm teto e espera: cliques repetidos ou simultâneos não repetem /user/check", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const s = await seed(t);
     const gw = gateway({ checkDown: true });
     vi.stubGlobal("fetch", gw.fn);
@@ -725,7 +726,7 @@ describe("Tentar novamente (retryFailedMessage)", () => {
   });
 
   test("contato marcado há menos de 10 min: recusa sem nenhuma chamada ao gateway", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const s = await seed(t);
     await t.run((ctx) => ctx.db.patch(s.contactId, { whatsappCheck: { phone: WRONG, status: "not_on_whatsapp", checkedAt: Date.now() - 60_000 } }));
     const gw = gateway({ registered: REAL });
@@ -736,7 +737,7 @@ describe("Tentar novamente (retryFailedMessage)", () => {
   });
 
   test("recusas: not_failed, in_flight, limit, opt_out, not_sendable (nota interna / entrada)", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const s = await seed(t, { phone: REAL });
     vi.stubGlobal("fetch", gateway({ registered: REAL }).fn);
 
@@ -758,7 +759,7 @@ describe("Tentar novamente (retryFailedMessage)", () => {
   });
 
   test("teto: depois de 3 reenvios manuais, o 4º é recusado e a contagem sobe só quando reenvia", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const s = await seed(t, { phone: REAL });
     const gw = gateway({ send: () => json(400, { success: false, error: "could not decode payload" }) });
     vi.stubGlobal("fetch", gw.fn);
@@ -774,7 +775,7 @@ describe("Tentar novamente (retryFailedMessage)", () => {
   });
 
   test("canal desconectado → channel_unavailable (não gasta tentativa)", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const s = await seed(t, { phone: REAL });
     await t.run((ctx) => ctx.db.patch(s.configId, { bridgeSessionState: "logged_out" }));
     const id = await failedMessage(t, s);
@@ -783,7 +784,7 @@ describe("Tentar novamente (retryFailedMessage)", () => {
   });
 
   test("RBAC: sem inbox:reply lança; membro de OUTRA org lança; mensagem inexistente → not_found", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const s = await seed(t, { phone: REAL });
     vi.stubGlobal("fetch", gateway({ registered: REAL }).fn);
     const id = await failedMessage(t, s);
@@ -809,7 +810,7 @@ describe("Tentar novamente (retryFailedMessage)", () => {
   });
 
   test("getMessages expõe `deliveryRetry` para a UI decidir o botão", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const s = await seed(t);
     const id = await failedMessage(t, s, { deliveryErrorKind: "recipient_not_found", manualRetries: 1 });
     const list = (await admin(t, s).query(api.conversations.getMessages, { conversationId: s.conversationId })) as any[];
@@ -832,7 +833,7 @@ describe("ops: reparo de números `no LID found`", () => {
   }
 
   test("dryRun (padrão) só LISTA candidatos: nenhuma consulta ao gateway, telefone mascarado, nada gravado", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const s = await seed(t);
     const gw = gateway({ registered: REAL });
     vi.stubGlobal("fetch", gw.fn);
@@ -857,7 +858,7 @@ describe("ops: reparo de números `no LID found`", () => {
   });
 
   test("contato já marcado/verificado para o número atual não é consultado de novo", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const s = await seed(t);
     await t.run((ctx) => ctx.db.patch(s.contactId, { whatsappCheck: { phone: WRONG, status: "not_on_whatsapp", checkedAt: Date.now() } }));
     await failedNoLid(t, s);
@@ -867,7 +868,7 @@ describe("ops: reparo de números `no LID found`", () => {
   });
 
   test("dryRun:false corrige o número (ou marca sem WhatsApp), audita uma vez e NÃO reenvia", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const s = await seed(t);
     const gw = gateway({ registered: REAL });
     vi.stubGlobal("fetch", gw.fn);
@@ -884,7 +885,7 @@ describe("ops: reparo de números `no LID found`", () => {
     expect(audits.filter((a) => a.metadata?.op === "opsBridgeNumbers:internalRepairNoLidNumbers")).toHaveLength(1);
 
     // Outro contato, sem WhatsApp: marcador
-    const t2 = convexTest(schema, modules);
+    const t2 = trackT(convexTest(schema, modules));
     const s2 = await seed(t2);
     vi.stubGlobal("fetch", gateway({}).fn);
     await failedNoLid(t2, s2);
@@ -897,7 +898,7 @@ describe("ops: reparo de números `no LID found`", () => {
 
 describe("ops: redispatch de saída travada respeita o retry automático", () => {
   test("mensagem esperando retry (bridgeRetry) ou no meio do self-heal não é redispatchada", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const s = await seed(t);
     const gw = gateway({ registered: WRONG });
     vi.stubGlobal("fetch", gw.fn);
@@ -943,7 +944,7 @@ describe("B1: reenvio manual só sem aceite quando a falha é provadamente anter
     );
 
   test("sem classe gravada (legado / Meta 5xx / rede) pede o aceite, inclusive 'context deadline exceeded' e 'fetch failed'", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const s = await seed(t, { phone: REAL });
     vi.stubGlobal("fetch", gateway({ registered: REAL }).fn);
     for (const deliveryError of ["Falha no envio pelo bridge: context deadline exceeded", "fetch failed", "Falha no envio (HTTP 502)"]) {
@@ -954,7 +955,7 @@ describe("B1: reenvio manual só sem aceite quando a falha é provadamente anter
   });
 
   test("recusa local, 4xx do gateway e 4xx da Meta (pré-envio) NÃO pedem aceite", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const s = await seed(t, { phone: REAL });
     vi.stubGlobal("fetch", gateway({ registered: REAL }).fn);
     for (const meta of [
@@ -973,7 +974,7 @@ describe("B1: reenvio manual só sem aceite quando a falha é provadamente anter
       [200, { success: true, data: { Details: "Sent", MessageId: "3EB0X" } }, "Sent"],
       [500, { success: false, error: "websocket disconnected before message send returned response" }, "disconnected"],
     ] as const) {
-      const t = convexTest(schema, modules);
+      const t = trackT(convexTest(schema, modules));
       const s = await seed(t);
       const gw = gateway({ send: () => json(status, body) });
       vi.stubGlobal("fetch", gw.fn);
@@ -987,7 +988,7 @@ describe("B1: reenvio manual só sem aceite quando a falha é provadamente anter
   });
 
   test("4xx do gateway é gravado como pré-envio (sem aceite no reenvio)", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const s = await seed(t);
     const gw = gateway({ send: () => json(400, { success: false, error: "could not decode payload" }) });
     vi.stubGlobal("fetch", gw.fn);
@@ -1011,7 +1012,7 @@ describe("B2: orçamento de consultas POR CONTATO", () => {
     admin(t, s).action(api.messageRetry.retryFailedMessage, { messageId });
 
   test("10 mensagens falhas do mesmo contato, em paralelo: UMA rodada de consulta", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const s = await seed(t);
     const gw = gateway({ checkDown: true });
     vi.stubGlobal("fetch", gw.fn);
@@ -1023,7 +1024,7 @@ describe("B2: orçamento de consultas POR CONTATO", () => {
   });
 
   test("ao longo do tempo: no máximo 3 consultas por dia por número, mesmo com mensagens diferentes", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const s = await seed(t);
     const gw = gateway({ checkDown: true });
     vi.stubGlobal("fetch", gw.fn);
@@ -1040,7 +1041,7 @@ describe("B2: orçamento de consultas POR CONTATO", () => {
   });
 
   test("várias falhas no LID do mesmo contato: o 1º self-heal consulta e marca; as demais falham sem consultar", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const s = await seed(t);
     const gw = gateway({});
     vi.stubGlobal("fetch", gw.fn);
@@ -1052,7 +1053,7 @@ describe("B2: orçamento de consultas POR CONTATO", () => {
   });
 
   test("envio manual COM aceite a contato marcado: falha de no LID não dispara nova consulta", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const s = await seed(t);
     await t.run((ctx) => ctx.db.patch(s.contactId, { whatsappCheck: { phone: WRONG, status: "not_on_whatsapp", checkedAt: Date.now() - 3 * 3600_000 } }));
     const gw = gateway({});
@@ -1071,7 +1072,7 @@ describe("B2: orçamento de consultas POR CONTATO", () => {
 
 describe("B3: mensagem de campanha não tem 'Tentar novamente'", () => {
   test("metadata.campaign: recusa not_sendable e a UI não mostra o botão", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const s = await seed(t, { phone: REAL });
     vi.stubGlobal("fetch", gateway({ registered: REAL }).fn);
     const id = await t.run((ctx) =>
@@ -1092,7 +1093,7 @@ describe("B3: mensagem de campanha não tem 'Tentar novamente'", () => {
 
 describe("stuck-outbound: estado de retry velho não protege", () => {
   test("bridgeRetry/selfHealAt fora da janela de graça → volta a ser redispatchado", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const s = await seed(t);
     vi.stubGlobal("fetch", gateway({ registered: WRONG }).fn);
     const old = Date.now() - 2 * 3600_000;
@@ -1114,7 +1115,7 @@ describe("stuck-outbound: estado de retry velho não protege", () => {
 
 describe("opt-out com contato sem DDI", () => {
   test("contato `11987654321` e opt-out `5511987654321`: o reenvio manual recusa", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const s = await seed(t, { phone: "11987654321" });
     await t.run((ctx) => ctx.db.insert("optOuts", { organizationId: s.organizationId, phone: "5511987654321", source: "manual", createdAt: Date.now() }));
     vi.stubGlobal("fetch", gateway({}).fn);
@@ -1143,7 +1144,7 @@ describe("B2: marcador e orçamento valem para as DUAS grafias do número", () =
     );
 
   test("editar 13 → 12 dígitos mantém o marcador: manual pede aceite e automático continua bloqueado", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const s = await seed(t);
     const gw = gateway({});
     vi.stubGlobal("fetch", gw.fn);
@@ -1162,7 +1163,7 @@ describe("B2: marcador e orçamento valem para as DUAS grafias do número", () =
   });
 
   test("A → B → A e 13 ↔ 12 dígitos não devolvem o orçamento: no máximo 3 consultas por dia no contato", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const s = await seed(t);
     const gw = gateway({ checkDown: true });
     vi.stubGlobal("fetch", gw.fn);
@@ -1177,7 +1178,7 @@ describe("B2: marcador e orçamento valem para as DUAS grafias do número", () =
   });
 
   test("troca de grafia logo após uma consulta respeita os 10 minutos", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const s = await seed(t);
     const gw = gateway({ checkDown: true });
     vi.stubGlobal("fetch", gw.fn);
@@ -1191,7 +1192,7 @@ describe("B2: marcador e orçamento valem para as DUAS grafias do número", () =
 
 describe("item 1: retry com 'o gateway diz que existe' para o MESMO número que falhou", () => {
   test("recusa (check_unavailable), sem marcador verified e sem reenvio", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const s = await seed(t);
     const gw = gateway({ registered: WRONG });
     vi.stubGlobal("fetch", gw.fn);
@@ -1211,7 +1212,7 @@ describe("item 1: retry com 'o gateway diz que existe' para o MESMO número que 
 
 describe("item 3: recipient_not_found seguidos sem marcador", () => {
   test("depois da 2ª falha o automático para; envio manual pede aceite; uma resposta do contato libera", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const s = await seed(t);
     // checagem fora do ar: nunca marca
     const gw = gateway({ checkDown: true });
@@ -1243,7 +1244,7 @@ describe("item 3: recipient_not_found seguidos sem marcador", () => {
   });
 
   test("envio aceito pelo gateway zera o contador", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const s = await seed(t);
     await t.run((ctx) => ctx.db.patch(s.contactId, { whatsappFails: { phone: WRONG, count: 1, at: Date.now() } }));
     vi.stubGlobal("fetch", gateway({ registered: WRONG }).fn);
@@ -1255,7 +1256,7 @@ describe("item 3: recipient_not_found seguidos sem marcador", () => {
 
 describe("item 4/7/8/9: nextAt real, metadados velhos, Meta e retryAfter", () => {
   test("bridgeRetry.nextAt vem do slot REAL agendado (pacing), não de now + delay", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const s = await seed(t);
     // cursor do canal já empurrado para 1 h à frente
     await t.run((ctx) => ctx.db.insert("channelPacing", { organizationId: s.organizationId, channelConfigId: s.configId, nextDispatchAt: Date.now() + 3_600_000 }));
@@ -1274,7 +1275,7 @@ describe("item 4/7/8/9: nextAt real, metadados velhos, Meta e retryAfter", () =>
   });
 
   test("nova falha apaga classe/código/pré-envio velhos (flag antigo não dispensa o aceite depois)", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const s = await seed(t);
     const id = await t.run((ctx) =>
       ctx.db.insert("messages", {
@@ -1293,7 +1294,7 @@ describe("item 4/7/8/9: nextAt real, metadados velhos, Meta e retryAfter", () =>
   });
 
   test("retryAfter só aparece quando o reenvio exigiria consulta (requiresCheck)", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const s = await seed(t);
     const mk = (kind: string) =>
       t.run((ctx) =>
@@ -1313,7 +1314,7 @@ describe("item 4/7/8/9: nextAt real, metadados velhos, Meta e retryAfter", () =>
 
 describe("item 5/6: aceite só de pessoa", () => {
   test("membro de IA não dá notOnWhatsappAck nem maybeDeliveredAck", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const s = await seed(t);
     await t.run((ctx) => ctx.db.patch(s.contactId, { whatsappCheck: { phone: WRONG, status: "not_on_whatsapp", checkedAt: Date.now() - 3 * 3600_000 } }));
     vi.stubGlobal("fetch", gateway({ registered: WRONG }).fn);
@@ -1331,7 +1332,7 @@ describe("item 5/6: aceite só de pessoa", () => {
   });
 
   test("aceite de reenvio possivelmente entregue audita com severidade alta", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const s = await seed(t, { phone: REAL });
     vi.stubGlobal("fetch", gateway({ registered: REAL }).fn);
     const id = await t.run((ctx) =>
@@ -1349,7 +1350,7 @@ describe("item 5/6: aceite só de pessoa", () => {
 
 describe("item 2: ops respeita o orçamento e para no 1º check_failed", () => {
   test("gateway fora do ar: 1 consulta e a página para; contato sem vaga é pulado", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const s = await seed(t);
     const gw = gateway({ checkDown: true });
     vi.stubGlobal("fetch", gw.fn);
@@ -1377,7 +1378,7 @@ describe("item 2: ops respeita o orçamento e para no 1º check_failed", () => {
 
 describe("item 10: Nova conversa responde do marcador recente, sem gateway", () => {
   test("contato marcado há < 10 min (qualquer grafia): not_on_whatsapp sem chamar o gateway", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const s = await seed(t);
     await t.run((ctx) => ctx.db.patch(s.contactId, { whatsappCheck: { phone: WRONG, status: "not_on_whatsapp", checkedAt: Date.now() - 60_000 } }));
     const gw = gateway({ registered: REAL });
@@ -1402,7 +1403,7 @@ describe("contador whatsappFails: não bloqueia contato saudável (rodada 4)", (
     admin(t, s).action(api.messageRetry.retryFailedMessage, { messageId });
 
   test("sequência: 2 falhas sem marcador → depois de >10 min o retry confirma a outra grafia, corrige, zera o contador e ENVIA", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const s = await seed(t);
     const down = gateway({ registered: REAL, checkDown: true });
     vi.stubGlobal("fetch", down.fn);
@@ -1428,7 +1429,7 @@ describe("contador whatsappFails: não bloqueia contato saudável (rodada 4)", (
   });
 
   test("retry SEM checagem positiva em contato bloqueado pelo contador: recusa antes, sem gastar tentativa nem despachar", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const s = await seed(t);
     await t.run((ctx) => ctx.db.patch(s.contactId, { whatsappFails: { phone: WRONG, count: 2, at: Date.now() } }));
     const gw = gateway({ checkDown: true });
@@ -1451,7 +1452,7 @@ describe("contador whatsappFails: não bloqueia contato saudável (rodada 4)", (
   });
 
   test("editar só a grafia zera o contador (o `no LID` era daquele JID)", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const s = await seed(t);
     await t.run((ctx) => ctx.db.patch(s.contactId, { whatsappFails: { phone: WRONG, count: 2, at: Date.now() } }));
     await admin(t, s).mutation(api.contacts.updateContact, { contactId: s.contactId, whatsappNumber: REAL });
@@ -1459,7 +1460,7 @@ describe("contador whatsappFails: não bloqueia contato saudável (rodada 4)", (
   });
 
   test("a correção do self-heal zera o contador", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const s = await seed(t);
     await t.run((ctx) => ctx.db.patch(s.contactId, { whatsappFails: { phone: WRONG, count: 1, at: Date.now() } }));
     const gw = gateway({ registered: REAL });
@@ -1471,7 +1472,7 @@ describe("contador whatsappFails: não bloqueia contato saudável (rodada 4)", (
   });
 
   test("com o contador em 2+ e nada marcado, o self-heal AINDA consulta (envio manual com aceite) e corrige", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const s = await seed(t);
     await t.run((ctx) => ctx.db.patch(s.contactId, { whatsappFails: { phone: WRONG, count: 2, at: Date.now() } }));
     const gw = gateway({ registered: REAL });
@@ -1487,7 +1488,7 @@ describe("contador whatsappFails: não bloqueia contato saudável (rodada 4)", (
   });
 
   test("falha recusada pelo próprio gate NÃO incrementa o contador", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const s = await seed(t);
     await t.run((ctx) => ctx.db.patch(s.contactId, { whatsappFails: { phone: WRONG, count: 2, at: Date.now() } }));
     vi.stubGlobal("fetch", gateway({ registered: REAL }).fn);
@@ -1502,7 +1503,7 @@ describe("contador whatsappFails: não bloqueia contato saudável (rodada 4)", (
 
 describe("D: marcador e contador são do BRIDGE", () => {
   test("canal Meta: nem bloqueio automático nem aviso manual, e a entrega NÃO zera o contador do bridge", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const s = await seed(t);
     const metaConfigId = await admin(t, s).action(api.channelConfigs.createChannelConfig, {
       organizationId: s.organizationId, channel: "whatsapp", displayName: "Meta", phoneNumberId: "111000111000111",
@@ -1547,7 +1548,7 @@ describe("D: marcador e contador são do BRIDGE", () => {
 
 describe("C: Nova conversa passa pelo orçamento do contato", () => {
   test("número morto COM contato: no máximo 3 consultas por dia; as demais respondem do marcador", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const s = await seed(t);
     const gw = gateway({});
     vi.stubGlobal("fetch", gw.fn);
@@ -1563,7 +1564,7 @@ describe("C: Nova conversa passa pelo orçamento do contato", () => {
   });
 
   test("conferir + iniciar na mesma interação não gasta duas vagas do dia", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const s = await seed(t);
     const gw = gateway({ registered: WRONG });
     vi.stubGlobal("fetch", gw.fn);
@@ -1581,7 +1582,7 @@ describe("C: Nova conversa passa pelo orçamento do contato", () => {
 
 describe("E: 'existe' para o mesmo número que deu no LID não rearma o contador", () => {
   test("mensagem C `transient`: o retry NÃO confirma o número recusado duas vezes (sem verified, sem zerar, sem reenvio)", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const s = await seed(t);
     vi.stubGlobal("fetch", gateway({ registered: REAL, checkDown: true }).fn);
     await sendAs(t, s, s.adminId, "A");
@@ -1615,7 +1616,7 @@ describe("E: 'existe' para o mesmo número que deu no LID não rearma o contador
   });
 
   test("setWhatsappCheck(verified) não grava nem zera com contador > 0 (boas-vindas/campanha/Nova conversa)", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const s = await seed(t);
     await t.run((ctx) => ctx.db.patch(s.contactId, { whatsappFails: { phone: WRONG, count: 2, at: Date.now() } }));
     const { setWhatsappCheck } = await import("./lib/whatsappCheck");
@@ -1632,7 +1633,7 @@ describe("E: 'existe' para o mesmo número que deu no LID não rearma o contador
 
 describe("G: teto diário verdadeiro (rajada inclusa)", () => {
   test("no máximo 3 consultas por dia mesmo com conferir + iniciar", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const s = await seed(t);
     const gw = gateway({});
     vi.stubGlobal("fetch", gw.fn);

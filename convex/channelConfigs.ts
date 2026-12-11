@@ -1,4 +1,5 @@
 import { v, ConvexError } from "convex/values";
+import { noteChannelConnected } from "./lib/platformActivation";
 import { assertModule, modulesOf } from "./lib/orgModules";
 import { configTransport, isWhatsappTransport } from "./lib/channelTransport";
 import { fetchDebugToken, graphGetJson, isGraphAuthError } from "./lib/metaHealth";
@@ -1690,6 +1691,9 @@ export const internalInsertConfig = internalMutation({
     // Primeiro número depois da conversa de configuração com o pacote
     // recomendado: nasce com a transcrição ligada (regra e condições em
     // `lib/onboardingChannelDefaults.ts`; org sem conversa aplicada não muda).
+    // Painel /admin: número Meta gravado com as credenciais = canal conectado (bridge conta na 1ª sessão `connected`).
+    if (args.provider === "meta") await noteChannelConnected(ctx, configId, now);
+
     const created = await ctx.db.get(configId);
     if (created) await applyOnboardingDefaultsToNewChannel(ctx, { config: created, member: userMember });
 
@@ -2042,7 +2046,11 @@ export const internalRecordHealthCheck = internalMutation({
       !!args.bridgeSessionState && args.bridgeSessionState !== config.bridgeSessionState;
     if (sessionStateChanged) patch.bridgeSessionState = args.bridgeSessionState;
     // Campanhas: idade do número = 1ª vez que a sessão ficou "connected"
-    if (connected && config.bridgeConnectedAt === undefined) patch.bridgeConnectedAt = now;
+    if (connected && config.bridgeConnectedAt === undefined) {
+      patch.bridgeConnectedAt = now;
+      // Painel /admin: 1ª conexão do canal (e da org). Antes do patch, que carimba `bridgeConnectedAt`.
+      await noteChannelConnected(ctx, args.configId, now);
+    }
     // T02: conectou de novo → zera o marcador de queda e o dedupe do alerta,
     // para a PRÓXIMA queda voltar a notificar. Só o campo que EXISTE no doc.
     if (connected) {

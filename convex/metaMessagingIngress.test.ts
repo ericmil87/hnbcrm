@@ -1,6 +1,7 @@
 /// <reference types="vite/client" />
 import { expect, test, describe, beforeEach, afterEach, vi } from "vitest";
 import { convexTest, TestConvex } from "convex-test";
+import { trackT } from "./lib/pendingJobs.test-helper";
 import { api, internal } from "./_generated/api";
 import { Id } from "./_generated/dataModel";
 import schema from "./schema";
@@ -162,13 +163,13 @@ function profileFetch(body: unknown, ok = true) {
 
 describe("GET /webhooks/meta-messaging (handshake)", () => {
   test("token certo devolve o challenge", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const res = await t.fetch(`/webhooks/meta-messaging?hub.mode=subscribe&hub.verify_token=${VERIFY_TOKEN}&hub.challenge=abc123`);
     expect(res.status).toBe(200);
     expect(await res.text()).toBe("abc123");
   });
   test("token errado, ausente ou sem env = 403", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     expect((await t.fetch("/webhooks/meta-messaging?hub.mode=subscribe&hub.verify_token=nope&hub.challenge=abc")).status).toBe(403);
     expect((await t.fetch("/webhooks/meta-messaging?hub.mode=subscribe&hub.challenge=abc")).status).toBe(403);
     vi.stubEnv("META_MESSAGING_WEBHOOK_VERIFY_TOKEN", "");
@@ -178,7 +179,7 @@ describe("GET /webhooks/meta-messaging (handshake)", () => {
 
 describe("POST /webhooks/meta-messaging (roteamento e assinatura)", () => {
   test("sem assinatura, assinatura errada ou sem env = 401 e nada agendado", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     await seedOrg(t, "a", PAGE_A, IG_A);
     expect((await post(t, pageText, { signature: null })).status).toBe(401);
     expect((await post(t, pageText, { signature: await sign(JSON.stringify(pageText), "outro") })).status).toBe(401);
@@ -188,7 +189,7 @@ describe("POST /webhooks/meta-messaging (roteamento e assinatura)", () => {
   });
 
   test("Página conhecida agenda o ingest do config certo (messenger e instagram)", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const a = await seedOrg(t, "a", PAGE_A, IG_A);
     expect((await post(t, pageText)).status).toBe(200);
     expect((await post(t, igText)).status).toBe(200);
@@ -197,14 +198,14 @@ describe("POST /webhooks/meta-messaging (roteamento e assinatura)", () => {
   });
 
   test("conta desconhecida: 200 sem agendar", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     await seedOrg(t, "a", PAGE_B, null);
     expect((await post(t, pageText)).status).toBe(200);
     expect(await scheduledIngests(t)).toHaveLength(0);
   });
 
   test("multi-tenant cruzado: evento com entry.id da org B nunca toca a org A", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const a = await seedOrg(t, "a", PAGE_A, null);
     const b = await seedOrg(t, "b", PAGE_B, null);
     const payload = { ...pageText, entry: [{ ...pageText.entry[0], id: PAGE_B }] };
@@ -222,7 +223,7 @@ describe("POST /webhooks/meta-messaging (roteamento e assinatura)", () => {
   });
 
   test("config disabled e módulo off descartam com 200", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const a = await seedOrg(t, "a", PAGE_A, IG_A);
     await t.run(async (ctx) => {
       await ctx.db.patch(a.messengerId, { status: "disabled" });
@@ -230,21 +231,21 @@ describe("POST /webhooks/meta-messaging (roteamento e assinatura)", () => {
     expect((await post(t, pageText)).status).toBe(200);
     expect(await scheduledIngests(t)).toHaveLength(0);
 
-    const t2 = convexTest(schema, modules);
+    const t2 = trackT(convexTest(schema, modules));
     await seedOrg(t2, "b", PAGE_A, null, { moduleOn: false });
     expect((await post(t2, pageText)).status).toBe(200);
     expect(await scheduledIngests(t2)).toHaveLength(0);
   });
 
   test("botão Testar do Dashboard: 200 e descarta", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     await seedOrg(t, "a", PAGE_A, null);
     expect((await post(t, testPage)).status).toBe(200);
     expect(await scheduledIngests(t)).toHaveLength(0);
   });
 
   test("corpo assinado mas inválido: 200", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const body = "não é json";
     const res = await t.fetch("/webhooks/meta-messaging", {
       method: "POST",
@@ -255,7 +256,7 @@ describe("POST /webhooks/meta-messaging (roteamento e assinatura)", () => {
   });
 
   test("eco do Instagram sem app_id é adiado; delivery agenda no-op", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     await seedOrg(t, "a", PAGE_A, IG_A);
     const echo = {
       object: "instagram",
@@ -275,7 +276,7 @@ describe("POST /webhooks/meta-messaging (roteamento e assinatura)", () => {
 
 describe("internalIngestEvent", () => {
   test("texto no Messenger cria contato SEM telefone + lead + conversa messenger e busca o perfil", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const a = await seedOrg(t, "a", PAGE_A, IG_A);
     const fetchMock = profileFetch({ first_name: "Marina", last_name: "Souza" });
     await post(t, pageText);
@@ -305,7 +306,7 @@ describe("internalIngestEvent", () => {
   });
 
   test("texto no Instagram: conversa instagram, @username e instagramUsername", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const a = await seedOrg(t, "a", PAGE_A, IG_A);
     profileFetch({ name: "Marina", username: "marina_ig" });
     await post(t, igText);
@@ -320,7 +321,7 @@ describe("internalIngestEvent", () => {
   });
 
   test("falha do perfil segue sem nome (rótulo com 4 últimos dígitos)", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     await seedOrg(t, "a", PAGE_A, IG_A);
     profileFetch({ error: { code: 100 } }, false);
     await post(t, pageText);
@@ -330,7 +331,7 @@ describe("internalIngestEvent", () => {
   });
 
   test("dedupe por mid: reentrega não duplica", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     await seedOrg(t, "a", PAGE_A, IG_A);
     profileFetch({ first_name: "Marina" });
     await post(t, pageText);
@@ -346,7 +347,7 @@ describe("internalIngestEvent", () => {
   });
 
   test("anexo sem texto vira placeholder (download falho = mediaUnavailable); não suportada vira placeholder", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     await seedOrg(t, "a", PAGE_A, IG_A);
     profileFetch({}, false);
     await post(t, igStory);
@@ -367,7 +368,7 @@ describe("internalIngestEvent", () => {
   });
 
   test("delivery e eco são no-op nesta fase", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     await seedOrg(t, "a", PAGE_A, IG_A);
     const log = vi.spyOn(console, "log").mockImplementation(() => {});
     try {
@@ -381,7 +382,7 @@ describe("internalIngestEvent", () => {
   });
 
   test("log não vaza PSID completo nem texto", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     await seedOrg(t, "a", PAGE_A, IG_A);
     profileFetch({}, false);
     const spies = [vi.spyOn(console, "log"), vi.spyOn(console, "warn"), vi.spyOn(console, "error")];
@@ -400,7 +401,7 @@ describe("internalIngestEvent", () => {
 
 describe("saída de conversa Meta pela porta (F1)", () => {
   test("conversa sem inbound (janela fechada): scheduleOutboundDispatch marca failed sem tocar na rede", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const a = await seedOrg(t, "a", PAGE_A, IG_A);
     const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);
@@ -463,7 +464,7 @@ describe("saída de conversa Meta pela porta (F1)", () => {
 // internalGetConfigForMetaAccount: índice por superfície
 describe("internalGetConfigForMetaAccount", () => {
   test("messenger usa o Page ID, instagram usa o IG ID, e não se misturam", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const a = await seedOrg(t, "a", PAGE_A, IG_A);
     const m = await t.query(internal.metaMessaging.internalGetConfigForMetaAccount, { surface: "messenger", accountId: PAGE_A });
     const i = await t.query(internal.metaMessaging.internalGetConfigForMetaAccount, { surface: "instagram", accountId: IG_A });
@@ -475,7 +476,7 @@ describe("internalGetConfigForMetaAccount", () => {
 
 describe("Página que muda de organização", () => {
   test("A desconecta, B conecta a mesma Página: o webhook entrega na B e nada na A", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const a = await seedOrg(t, "a", PAGE_A, IG_A);
     const asA = t.withIdentity({ subject: `${a.userId}|s1` });
     await asA.mutation(api.metaMessaging.disconnectMetaConnection, {
@@ -502,7 +503,7 @@ describe("Página que muda de organização", () => {
   });
 
   test("com 2 configs para o mesmo id (linha antiga), o ativo vence", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const a = await seedOrg(t, "a", PAGE_A, null);
     const old = await t.run(async (ctx) => {
       const now = Date.now();
@@ -530,7 +531,7 @@ describe("Página que muda de organização", () => {
   });
 
   test("reconectar na mesma org reaproveita os configs desconectados", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const a = await seedOrg(t, "a", PAGE_A, IG_A);
     const asA = t.withIdentity({ subject: `${a.userId}|s1` });
     await asA.mutation(api.metaMessaging.disconnectMetaConnection, { organizationId: a.organizationId, connectionId: a.connectionId });

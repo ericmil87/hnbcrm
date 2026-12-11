@@ -12,6 +12,8 @@ import { roleLabel } from "@/lib/roleLabel";
 import { plausibleConvexId } from "@/lib/adminIds";
 import { usePageTitle } from "@/hooks/usePageTitle";
 import { useNow } from "@/hooks/useNow";
+import { useRoundedNow } from "@/hooks/useRoundedNow";
+import { useStableValue } from "@/hooks/useStableQuery";
 import { EMPTY, formatCount, formatDate, formatDayUtc, formatMoney, formatMonthValue, formatRelative, formatUsd } from "@/lib/format";
 import type { InvoiceStatus } from "@/lib/checkoutForm";
 import {
@@ -27,7 +29,12 @@ import {
   adminSeverity,
   adminSubscriptionPayment,
 } from "@/lib/adminLabels";
-import { AdminBadgeView, AdminLoading, ADMIN_TIME_ZONE, Facts, LoadMoreFooter, type PagedStatus } from "./adminUi";
+import { todayKey } from "@/lib/adminDays";
+import { extensionsText, lastActiveLabel } from "@/lib/adminTrials";
+import { Button } from "@/components/ui/Button";
+import { AdminBadgeView, AdminLoading, ADMIN_TIME_ZONE, Facts, LoadMoreFooter, TrialDaysBadge, type PagedStatus } from "./adminUi";
+import { ExtendTrialDialog, useExtendSession } from "./ExtendTrialDialog";
+import type { ExtendTarget } from "./ExtendTrialModal";
 
 const tz = { timeZone: ADMIN_TIME_ZONE };
 const brl = (cents: number | null) => (cents === null ? EMPTY : formatMoney(cents / 100));
@@ -62,7 +69,16 @@ export interface AdminOrgDetail {
     groupsAddon: boolean;
     quiet: boolean;
     priceLockKind: "founder" | "frozen" | null;
+    /** Effective end of the trial (`trialEnd`), `null` outside trial/read-only. */
+    trialEnd: number | null;
+    trialExtensions: { count: number; totalDays: number; lastAt: number } | null;
+    /** Server verdict (needs the `now` arg of the query; without it, false). */
+    canExtend: boolean;
+    extensionCount: number;
+    extensionRemainingDays: number;
   };
+  activatedAt: number | null;
+  lastActiveDay: string | null;
   subscription: null | {
     billingCycle: string | null;
     chargeCents: number | null;
@@ -118,14 +134,28 @@ export function OrgActivityList({ rows, now }: { rows: ReadonlyArray<AdminActivi
   );
 }
 
+/** Dialog data of the org detail (rebuilt from live data so a refreshed count/cap reaches the open dialog). */
+export function orgExtendTarget(org: AdminOrgDetail): ExtendTarget {
+  return {
+    organizationId: org._id,
+    name: org.name,
+    trialEnd: org.billing.trialEnd ?? org.billing.trialEndsAt,
+    extensionRemainingDays: org.billing.extensionRemainingDays,
+    extensionCount: org.billing.extensionCount,
+    reopening: org.billing.status === "read_only",
+  };
+}
+
 interface AdminOrganizationDetailViewProps {
   /** `undefined` loading, `null` not found. */
   org: AdminOrgDetail | null | undefined;
   now: number;
   activity: { rows: ReadonlyArray<AdminActivityRow> | undefined; status: PagedStatus; onLoadMore: () => void };
+  /** Opens the "Estender teste" dialog (the container owns it); without it the button is not offered. */
+  onExtend?: (target: ExtendTarget) => void;
 }
 
-export function AdminOrganizationDetailView({ org, now, activity }: AdminOrganizationDetailViewProps) {
+export function AdminOrganizationDetailView({ org, now, activity, onExtend }: AdminOrganizationDetailViewProps) {
   if (org === undefined) return <AdminLoading />;
   if (org === null) {
     return (
@@ -140,6 +170,8 @@ export function AdminOrganizationDetailView({ org, now, activity }: AdminOrganiz
   const b = org.billing;
   const sub = org.subscription;
   const payment = sub ? adminSubscriptionPayment(sub.paymentStatus) : null;
+  const trialEnd = b.trialEnd ?? b.trialEndsAt;
+  const showExtend = onExtend !== undefined && b.canExtend;
   const usage = [...org.usage].sort((x, y) => (x.month < y.month ? 1 : -1)).slice(0, 3);
 
   return (
@@ -161,7 +193,20 @@ export function AdminOrganizationDetailView({ org, now, activity }: AdminOrganiz
         <Facts
           items={[
             { label: "Plano", value: adminPlanLabel(b.plan) },
-            { label: "Fim do teste", value: b.trialEndsAt ? formatDate(b.trialEndsAt, tz) : EMPTY },
+            {
+              label: "Fim do teste",
+              value:
+                trialEnd && (b.status === "trial" || b.status === "read_only") ? (
+                  <TrialDaysBadge trialEnd={trialEnd} everPaid={b.status === "read_only" && org.invoices.some((i) => i.paidAt !== null)} now={now} />
+                ) : trialEnd ? (
+                  formatDate(trialEnd, tz)
+                ) : (
+                  EMPTY
+                ),
+            },
+            { label: "Prorrogações do teste", value: extensionsText(b.trialExtensions) },
+            { label: "Ativada em", value: org.activatedAt ? formatDate(org.activatedAt, tz) : "Ainda não ativada" },
+            { label: "Última atividade", value: lastActiveLabel(org.lastActiveDay, todayKey(now)) ?? "Sem registro" },
             { label: "Início do período", value: b.periodStart ? formatDate(b.periodStart, tz) : EMPTY },
             { label: "Canais extras", value: formatCount(b.extraChannels) },
             { label: "Unidades", value: formatCount(b.units) },
@@ -170,6 +215,18 @@ export function AdminOrganizationDetailView({ org, now, activity }: AdminOrganiz
             { label: "Conta VIP (nunca cobrada)", value: yesNo(b.quiet) },
           ]}
         />
+        {showExtend && (
+          <div className="mt-4">
+            <Button
+              variant="secondary"
+              onClick={() =>
+                onExtend(orgExtendTarget(org))
+              }
+            >
+              Estender teste
+            </Button>
+          </div>
+        )}
         <h3 className="mb-3 mt-5 text-sm font-semibold text-text-primary">Assinatura</h3>
         {sub === null ? (
           <p className="text-sm text-text-secondary">Sem assinatura vinculada.</p>
@@ -308,12 +365,18 @@ export function AdminOrganizationDetailPage() {
   const { organizationId } = useParams<{ organizationId: string }>();
   // A malformed id never reaches the queries (`v.id` would throw): it renders "Empresa não encontrada".
   const id = plausibleConvexId(organizationId) ? (organizationId as Id<"organizations">) : undefined;
-  const org = useQuery(api.platformAdmin.getOrganization, id ? { organizationId: id } : "skip");
+  // `now` only feeds `billing.canExtend`: a coarse step (15 min) and a held value, so the page never flips to loading.
+  const rounded = useRoundedNow();
+  const fresh = useQuery(api.platformAdmin.getOrganization, id ? { organizationId: id, now: rounded } : "skip");
+  const org = useStableValue(fresh, id ?? "");
   const feed = usePaginatedQuery(api.platformAdmin.listOrgActivity, id ? { organizationId: id } : "skip", { initialNumItems: 20 });
   const now = useNow();
   usePageTitle(org ? `Administração · ${org.name}` : "Administração · Empresa");
+  const session = useExtendSession((orgId) => (org && org._id === orgId ? orgExtendTarget(org as AdminOrgDetail) : null));
   return (
+    <>
     <AdminOrganizationDetailView
+      onExtend={session.open}
       org={id ? (org as AdminOrgDetail | null | undefined) : null}
       now={now}
       activity={{
@@ -322,5 +385,7 @@ export function AdminOrganizationDetailPage() {
         onLoadMore: () => feed.loadMore(20),
       }}
     />
+    <ExtendTrialDialog target={session.snapshot} live={session.live} onRefresh={session.refresh} now={now} onClose={session.close} />
+    </>
   );
 }

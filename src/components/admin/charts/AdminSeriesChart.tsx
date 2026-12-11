@@ -1,8 +1,14 @@
-import { useId, useState } from "react";
-import type { MouseEvent } from "react";
+import { useId, useMemo, useRef, useState } from "react";
+import type { KeyboardEvent } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { barRects, chartSummary, CHART_H, CHART_W, indexFromOffset, linePoints } from "@/lib/adminChart";
-import { shortDay } from "@/lib/adminDays";
+import { chartSummary, dayLabel } from "@/lib/adminChart";
+import { niceTicks, yAxisWidth } from "@/lib/adminChartScale";
+import { shortDay, todayKey } from "@/lib/adminDays";
+import { cn } from "@/lib/utils";
+import { ChartPlot, slotCenterX } from "./ChartPlot";
+import { ChartTooltip } from "./ChartTooltip";
+import { useElementWidth } from "./useElementWidth";
+import type { ChartSlot } from "./chartColors";
 
 export interface SeriesPoint {
   day: string;
@@ -16,35 +22,81 @@ interface AdminSeriesChartProps {
   kind?: "bar" | "line";
   /** Period total, already formatted. */
   total: string;
-  /** Comparison line ("+12% vs. período anterior"), already built; `null` = none. */
+  /** Comparison line ("+12% vs. período anterior") already built; `null` = none. */
   comparison?: { text: string; tone: "good" | "bad" | "neutral" } | null;
+  /** Plot height in px (default 150; `compact` = 96). */
+  height?: number;
+  compact?: boolean;
+  /** Day key ("YYYY-MM-DD", São Paulo) of today: its column is drawn as partial ("hoje, parcial"). Default: today. */
+  today?: string;
+  /** Formatter of the y ticks when shorter than `format` (e.g. compact money). */
+  axisFormat?: (n: number) => string;
+  /** Categorical color slot (default 1). Use the slot of the entity when the same series appears in another chart. */
+  seriesSlot?: ChartSlot;
 }
 
 const COMPARISON_TONE = { good: "text-semantic-success", bad: "text-semantic-error", neutral: "text-text-muted" } as const;
+const STEP_BUTTON =
+  "flex h-11 w-11 items-center justify-center rounded-full text-text-secondary hover:bg-surface-overlay disabled:opacity-40 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500";
 
 /**
- * Accessible inline-SVG series. The picture is `role="img"` with a text summary; the value of a day
- * is read from the line below it (tap the chart or use the previous/next buttons: nothing depends on
- * hover) and every day is also in a collapsible table.
+ * Accessible daily series (inline SVG + HTML, no chart library). Hover or keyboard focus (arrows, Home/End) on a day
+ * shows a tooltip with weekday, date and value and highlights the mark; the whole day slot is the pointer target;
+ * a tap selects (and the previous/next buttons step). The tooltip never gates a value: the live line under the plot
+ * and the collapsible table carry every number. Today's column is drawn as partial.
  */
-export function AdminSeriesChart({ title, points, format, kind = "bar", total, comparison }: AdminSeriesChartProps) {
+export function AdminSeriesChart({ title, points, format, kind = "bar", total, comparison, height, compact = false, today, axisFormat, seriesSlot = 1 }: AdminSeriesChartProps) {
   const tableId = useId();
-  const [picked, setPicked] = useState<number | null>(null);
-  const last = Math.max(0, points.length - 1);
-  const index = Math.min(picked ?? last, last);
-  const current = points[index];
-  const values = points.map((p) => p.value);
-  const rects = barRects(values);
-  const line = linePoints(values);
-  const slot = points.length > 0 ? CHART_W / points.length : CHART_W;
+  const [boxRef, width] = useElementWidth<HTMLDivElement>();
+  const [hover, setHover] = useState<number | null>(null);
+  const [pinned, setPinned] = useState<number | null>(null);
+  const pinSource = useRef<"key" | "pointer">("pointer");
+  const [todayDefault] = useState(() => todayKey(Date.now()));
+  const todayDay = today ?? todayDefault;
 
-  const onPick = (e: MouseEvent<SVGSVGElement>) => {
-    const box = e.currentTarget.getBoundingClientRect();
-    setPicked(indexFromOffset(e.clientX - box.left, box.width, points.length));
+  const n = points.length;
+  const last = Math.max(0, n - 1);
+  const values = useMemo(() => points.map((p) => p.value), [points]);
+  const days = useMemo(() => points.map((p) => p.day), [points]);
+  const empty = n === 0 || values.every((v) => !(v > 0));
+  const plotHeight = height ?? (compact ? 96 : 150);
+  const axisFmt = axisFormat ?? format;
+
+  const { ticks, max } = useMemo(() => niceTicks(Math.max(0, ...values), 3, true), [values]);
+  const left = yAxisWidth(ticks.map(axisFmt));
+  const partialIndex = points.findIndex((p) => p.day === todayDay);
+  const partial = partialIndex >= 0 ? partialIndex : null;
+
+  const shown = hover ?? pinned; // tooltip + highlight
+  const index = Math.min(shown ?? last, last); // live readout
+  const current = points[index];
+
+  const pick = (i: number, source: "key" | "pointer") => {
+    pinSource.current = source;
+    setPinned(Math.min(last, Math.max(0, i)));
   };
 
+  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    const from = pinned ?? last;
+    let next: number | null = null;
+    if (e.key === "ArrowLeft") next = from - 1;
+    else if (e.key === "ArrowRight") next = from + 1;
+    else if (e.key === "Home") next = 0;
+    else if (e.key === "End") next = last;
+    else if (e.key === "Escape") {
+      setPinned(null);
+      return;
+    }
+    if (next === null) return;
+    e.preventDefault();
+    pick(next, "key");
+  };
+
+  const tipPoint = shown !== null ? points[Math.min(shown, last)] : undefined;
+  const tipIsPartial = tipPoint !== undefined && tipPoint.day === todayDay;
+
   return (
-    <figure className="rounded-card border border-border bg-surface-raised p-4">
+    <figure className="min-w-0 rounded-card border border-border bg-surface-raised p-4">
       <figcaption className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
         <span className="text-sm font-medium text-text-primary">{title}</span>
         <span className="text-sm text-text-secondary">
@@ -53,90 +105,107 @@ export function AdminSeriesChart({ title, points, format, kind = "bar", total, c
         </span>
       </figcaption>
 
-      <svg
-        viewBox={`0 0 ${CHART_W} ${CHART_H}`}
-        preserveAspectRatio="none"
-        role="img"
-        aria-label={chartSummary(title, points, format)}
-        className="mt-3 h-24 w-full cursor-pointer touch-manipulation"
-        onClick={onPick}
-      >
-        <line x1="0" y1={CHART_H - 0.5} x2={CHART_W} y2={CHART_H - 0.5} className="stroke-border" strokeWidth="1" vectorEffect="non-scaling-stroke" />
-        {current && <rect x={index * slot} y={0} width={slot} height={CHART_H} className="fill-surface-overlay" />}
-        {kind === "bar" ? (
-          rects.map((r, i) => (
-            <rect key={points[i].day} x={r.x} y={r.y} width={r.width} height={r.height} className="fill-brand-500" />
-          ))
-        ) : (
-          <>
-            {line.length > 1 && (
-              <polyline
-                points={line.map((p) => `${p.x},${p.y}`).join(" ")}
-                fill="none"
-                className="stroke-brand-500"
-                strokeWidth="2"
-                strokeLinejoin="round"
-                vectorEffect="non-scaling-stroke"
+      {empty ? (
+        <div
+          role="img"
+          aria-label={chartSummary(title, points, format)}
+          className="mt-3 flex items-center justify-center rounded-field border border-dashed border-border-subtle text-sm text-text-muted"
+          style={{ height: plotHeight }}
+        >
+          Sem dados no período
+        </div>
+      ) : (
+        <>
+          <div
+            ref={boxRef}
+            role="img"
+            tabIndex={0}
+            aria-label={`${chartSummary(title, points, format)} Use as setas para percorrer os dias.`}
+            onKeyDown={onKeyDown}
+            onFocus={() => {
+              if (pinned === null) pick(last, "key");
+            }}
+            onBlur={(e) => {
+              if (!e.currentTarget.contains(e.relatedTarget as Node | null) && pinSource.current === "key") setPinned(null);
+            }}
+            onPointerLeave={() => setHover(null)}
+            className="relative mt-3 rounded-field focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
+          >
+            <ChartPlot
+              width={width}
+              height={plotHeight + 26}
+              left={left}
+              days={days}
+              layers={[{ key: "value", values, slot: seriesSlot }]}
+              kind={kind}
+              ticks={ticks}
+              yMax={max}
+              axisFormat={axisFmt}
+              activeIndex={shown === null ? null : Math.min(shown, last)}
+              partialIndex={partial}
+              showXLabels
+              onHover={setHover}
+              onPick={(i) => pick(i, "pointer")}
+            />
+            {tipPoint && shown !== null && (
+              <ChartTooltip
+                title={dayLabel(tipPoint.day)}
+                note={tipIsPartial ? "hoje, parcial" : undefined}
+                rows={[{ key: "value", label: title, value: format(tipPoint.value), slot: seriesSlot }]}
+                anchorX={slotCenterX(Math.min(shown, last), n, width, left)}
+                boxWidth={width}
               />
             )}
-          </>
-        )}
-      </svg>
+          </div>
 
-      <div className="mt-2 flex items-center justify-between gap-2">
-        <button
-          type="button"
-          aria-label="Dia anterior"
-          disabled={index <= 0}
-          onClick={() => setPicked(index - 1)}
-          className="flex h-11 w-11 items-center justify-center rounded-full text-text-secondary hover:bg-surface-overlay disabled:opacity-40 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
-        >
-          <ChevronLeft size={18} aria-hidden="true" />
-        </button>
-        <p className="text-center text-sm text-text-secondary" aria-live="polite">
-          {current ? (
-            <>
-              <span className="tabular-nums">{shortDay(current.day)}</span>
-              {": "}
-              <span className="font-semibold tabular-nums text-text-primary">{format(current.value)}</span>
-            </>
-          ) : (
-            "Sem dados"
-          )}
-        </p>
-        <button
-          type="button"
-          aria-label="Dia seguinte"
-          disabled={index >= last}
-          onClick={() => setPicked(index + 1)}
-          className="flex h-11 w-11 items-center justify-center rounded-full text-text-secondary hover:bg-surface-overlay disabled:opacity-40 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
-        >
-          <ChevronRight size={18} aria-hidden="true" />
-        </button>
-      </div>
+          <div className="mt-1 flex items-center justify-between gap-2">
+            <button type="button" aria-label="Dia anterior" disabled={index <= 0} onClick={() => pick(index - 1, "pointer")} className={STEP_BUTTON}>
+              <ChevronLeft size={18} aria-hidden="true" />
+            </button>
+            <p className="text-center text-sm text-text-secondary" aria-live="polite">
+              {current ? (
+                <>
+                  <span className="tabular-nums">{dayLabel(current.day)}</span>
+                  {current.day === todayDay && <span className="text-text-muted">{" (hoje, parcial)"}</span>}
+                  {": "}
+                  <span className="font-semibold tabular-nums text-text-primary">{format(current.value)}</span>
+                </>
+              ) : (
+                "Sem dados"
+              )}
+            </p>
+            <button type="button" aria-label="Dia seguinte" disabled={index >= last} onClick={() => pick(index + 1, "pointer")} className={STEP_BUTTON}>
+              <ChevronRight size={18} aria-hidden="true" />
+            </button>
+          </div>
 
-      <details className="mt-1">
-        <summary className="flex min-h-11 cursor-pointer items-center text-caption font-medium text-text-secondary">Ver tabela dos dias</summary>
-        <div className="max-h-64 overflow-y-auto">
-          <table id={tableId} className="w-full text-left text-caption">
-            <caption className="sr-only">{title} por dia</caption>
-            <thead>
-              <tr className="text-text-muted">
-                <th scope="col" className="py-1 pr-3 font-medium">Dia</th>
-                <th scope="col" className="py-1 text-right font-medium">Valor</th>
-              </tr>
-            </thead>
-            <tbody>
-              {points.map((p) => (
-                <tr key={p.day} className="border-t border-border-subtle">
-                  <th scope="row" className="py-1 pr-3 font-normal tabular-nums text-text-secondary">{shortDay(p.day)}</th>
-                  <td className="py-1 text-right tabular-nums text-text-primary">{format(p.value)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </details>
+          <details className="mt-1">
+            <summary className="flex min-h-11 cursor-pointer items-center text-caption font-medium text-text-secondary">Ver tabela dos dias</summary>
+            <div className="max-h-64 overflow-y-auto">
+              <table id={tableId} className="w-full text-left text-caption">
+                <caption className="sr-only">{title} por dia</caption>
+                <thead>
+                  <tr className="text-text-muted">
+                    <th scope="col" className="py-1 pr-3 font-medium">Dia</th>
+                    <th scope="col" className="py-1 text-right font-medium">Valor</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {points.map((p) => (
+                    <tr key={p.day} className={cn("border-t border-border-subtle")}>
+                      <th scope="row" className="py-1 pr-3 font-normal tabular-nums text-text-secondary">
+                        {shortDay(p.day)}
+                        {p.day === todayDay && " (hoje, parcial)"}
+                      </th>
+                      <td className="py-1 text-right tabular-nums text-text-primary">{format(p.value)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </details>
+        </>
+      )}
     </figure>
   );
 }

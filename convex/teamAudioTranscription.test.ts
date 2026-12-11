@@ -10,6 +10,7 @@
  */
 import { expect, test, describe, beforeEach, afterEach, vi } from "vitest";
 import { convexTest, TestConvex } from "convex-test";
+import { trackT } from "./lib/pendingJobs.test-helper";
 import { api, internal } from "./_generated/api";
 import { Id } from "./_generated/dataModel";
 import schema from "./schema";
@@ -172,7 +173,7 @@ describe("gate puro shouldScheduleAudioTranscription", () => {
 
 describe("áudio enviado pelo time no inbox", () => {
   test("sendMessage com áudio agenda a transcrição; texto não agenda nada", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const s = await seed(t);
     const fileId = await storeAudio(t, s.organizationId);
 
@@ -191,7 +192,7 @@ describe("áudio enviado pelo time no inbox", () => {
   });
 
   test("nota interna com áudio não agenda", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const s = await seed(t);
     const fileId = await storeAudio(t, s.organizationId);
 
@@ -206,7 +207,7 @@ describe("áudio enviado pelo time no inbox", () => {
   });
 
   test("internalSendMessage (REST/MCP) com áudio agenda", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const s = await seed(t);
     const fileId = await storeAudio(t, s.organizationId);
 
@@ -242,7 +243,7 @@ describe("áudio gravado no celular pareado (device)", () => {
   }
 
   test("agenda a transcrição e continua SEM enfileirar o atendente", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const s = await seed(t);
 
     const id = await deviceAudio(t, s, "3EB0DEVAUDIO1");
@@ -257,7 +258,7 @@ describe("áudio gravado no celular pareado (device)", () => {
   });
 
   test("a mesma mensagem marcada importedFromHistory não agenda nada", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const s = await seed(t);
 
     const id = await deviceAudio(t, s, "3EB0DEVAUDIO2", { importedFromHistory: true });
@@ -269,7 +270,7 @@ describe("áudio gravado no celular pareado (device)", () => {
   });
 
   test("áudio no GRUPO pelo celular também agenda", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const s = await seed(t);
     const groupChatId = await t.run(async (ctx) => {
       const now = Date.now();
@@ -339,7 +340,7 @@ describe("elegibilidade (internalGetAudioMessageIfEligible)", () => {
   }
 
   test("áudio outbound com o toggle ligado devolve o arquivo (webm aceito)", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const s = await seed(t);
     const messageId = await insertAudio(t, s, { direction: "outbound", isInternal: false });
     const eligible = await t.query(internal.transcription.internalGetAudioMessageIfEligible, {
@@ -350,7 +351,7 @@ describe("elegibilidade (internalGetAudioMessageIfEligible)", () => {
   });
 
   test("toggle desligado e atendente inativo: null (gate único, sem mudança)", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const s = await seed(t, { autoTranscribeAudio: false });
     const messageId = await insertAudio(t, s, { direction: "outbound", isInternal: false });
     expect(
@@ -359,7 +360,7 @@ describe("elegibilidade (internalGetAudioMessageIfEligible)", () => {
   });
 
   test("nota interna, apagada pelo cliente e histórico importado: null", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const s = await seed(t);
     const internalNote = await insertAudio(t, s, { direction: "internal", isInternal: true });
     const deleted = await insertAudio(t, s, {
@@ -382,7 +383,7 @@ describe("elegibilidade (internalGetAudioMessageIfEligible)", () => {
 
 describe("importação de histórico do bridge", () => {
   test("ingest com fromHistory carimba metadata.importedFromHistory", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const s = await seed(t);
     const bridgeConfigId = await s.asAdmin.action(api.channelConfigs.createChannelConfig, {
       organizationId: s.organizationId,
@@ -499,7 +500,7 @@ describe("encaminhar áudio", () => {
   }
 
   test("copia a transcrição pronta e não re-transcreve", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const s = await seed(t);
     const targetId = await seedTarget(t, s);
     const sourceId = await insertInboundAudio(t, s, true);
@@ -518,7 +519,7 @@ describe("encaminhar áudio", () => {
   });
 
   test("sem transcrição na origem, a cópia agenda a sua", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const s = await seed(t);
     const targetId = await seedTarget(t, s);
     const sourceId = await insertInboundAudio(t, s, false);
@@ -644,7 +645,7 @@ describe("grupo: mídia do nosso celular baixada sob demanda", () => {
   }
 
   test("áudio outbound: autoTranscribe agendado depois do download", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const s = await seedBridgeGroup(t);
     vi.stubGlobal("fetch", downloadOkMock("audio/ogg"));
 
@@ -654,7 +655,7 @@ describe("grupo: mídia do nosso celular baixada sob demanda", () => {
   });
 
   test("imagem outbound: visão NÃO é agendada", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const s = await seedBridgeGroup(t);
     vi.stubGlobal("fetch", downloadOkMock("image/jpeg"));
 
@@ -673,7 +674,7 @@ describe("grupo: mídia do nosso celular baixada sob demanda", () => {
 describe("timeout do serviço Whisper", () => {
   test("fetch abortado por timeout grava status failed", async () => {
     vi.stubEnv("WHISPER_SERVICE_URL", "https://whisper.test.local");
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const s = await seed(t);
     const fileId = await storeAudio(t, s.organizationId);
     const messageId = await t.run(async (ctx) =>
@@ -713,7 +714,7 @@ describe("timeout do serviço Whisper", () => {
 
   test("timeout durante a leitura do corpo também é failed (não done vazio)", async () => {
     vi.stubEnv("WHISPER_SERVICE_URL", "https://whisper.test.local");
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const s = await seed(t);
     const fileId = await storeAudio(t, s.organizationId);
     const messageId = await t.run(async (ctx) =>
@@ -782,7 +783,7 @@ describe("re-tentativa automática da transcrição", () => {
 
   test("falha de rede ao baixar (HTTP 500) reagenda com attempt+1 e grava retryAt; a re-tentativa conclui", async () => {
     vi.stubEnv("WHISPER_SERVICE_URL", "https://whisper.test.local");
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const s = await seed(t);
     const messageId = await audioMessage(t, s);
     vi.stubGlobal(
@@ -816,7 +817,7 @@ describe("re-tentativa automática da transcrição", () => {
 
   test("o NOSSO timeout não re-tenta (o job segue no Whisper; re-enviar dobraria a fila)", async () => {
     vi.stubEnv("WHISPER_SERVICE_URL", "https://whisper.test.local");
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const s = await seed(t);
     const messageId = await audioMessage(t, s);
     vi.stubGlobal(
@@ -835,7 +836,7 @@ describe("re-tentativa automática da transcrição", () => {
 
   test("falha de rede re-tenta no máximo 2 vezes (attempt 2 não reagenda)", async () => {
     vi.stubEnv("WHISPER_SERVICE_URL", "https://whisper.test.local");
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const s = await seed(t);
     const messageId = await audioMessage(t, s);
     vi.stubGlobal(
@@ -854,7 +855,7 @@ describe("re-tentativa automática da transcrição", () => {
 
   test("erro permanente (HTTP 400 formato inválido) não reagenda", async () => {
     vi.stubEnv("WHISPER_SERVICE_URL", "https://whisper.test.local");
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const s = await seed(t);
     const messageId = await audioMessage(t, s);
     vi.stubGlobal(
@@ -870,7 +871,7 @@ describe("re-tentativa automática da transcrição", () => {
 
   test("clique em Transcrever (manual) nunca reagenda", async () => {
     vi.stubEnv("WHISPER_SERVICE_URL", "https://whisper.test.local");
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const s = await seed(t);
     const messageId = await audioMessage(t, s);
     vi.stubGlobal(
@@ -890,7 +891,7 @@ describe("re-tentativa automática da transcrição", () => {
 
   test("teto do POST cresce com o tamanho do áudio (áudio de ~3 min não estoura em 120 s)", async () => {
     vi.stubEnv("WHISPER_SERVICE_URL", "https://whisper.test.local");
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const s = await seed(t);
     const messageId = await audioMessage(t, s);
     // Tamanho real de um dos áudios que falharam por timeout em PROD.

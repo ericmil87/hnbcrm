@@ -8,6 +8,7 @@
  */
 import { expect, test, describe, beforeEach, afterEach, vi } from "vitest";
 import { convexTest, TestConvex } from "convex-test";
+import { trackT } from "./lib/pendingJobs.test-helper";
 import { api, internal } from "./_generated/api";
 import { Id } from "./_generated/dataModel";
 import schema from "./schema";
@@ -36,7 +37,7 @@ afterEach(() => {
 });
 
 function setup() {
-  return convexTest(schema, modules);
+  return trackT(convexTest(schema, modules));
 }
 const asUser = (t: TestConvex<typeof schema>, userId: Id<"users">) =>
   t.withIdentity({ subject: `${userId}|s1` });

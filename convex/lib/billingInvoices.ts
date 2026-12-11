@@ -116,7 +116,7 @@ export async function upsertInvoiceFromPayment(
   };
   // Painel /admin: pagamento/estorno contam na TRANSIÇÃO do status (evento repetido não conta).
   const statsAmount = payment.value !== undefined ? Math.round(payment.value * 100) : (existing?.amountCents ?? 0);
-  const statsFields = await noteInvoiceStatusTransition(ctx, existing ?? null, status, statsAmount, status === "paid" && paidAt !== undefined ? paidAt : now);
+  const statsFields = await noteInvoiceStatusTransition(ctx, existing ?? null, status, statsAmount, status === "paid" && paidAt !== undefined ? paidAt : now, { organizationId: args.organizationId, invoiceId: existing?._id });
   if (existing) {
     await ctx.db.patch(existing._id, { ...fields, ...statsFields });
     return existing._id;

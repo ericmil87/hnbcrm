@@ -12,6 +12,7 @@
  * descarta; token de Página só cifrado em `metaConnections`; token de usuário
  * nunca persistido; nada de PSID/IGSID/mid/token/texto completos em log.
  */
+import { noteChannelConnected } from "./lib/platformActivation";
 import { v, ConvexError } from "convex/values";
 import { withMessageSearchPatch } from "./lib/messageSearch";
 import {
@@ -2780,6 +2781,8 @@ export const internalUpsertMetaChannelConfigs = internalMutation({
           createdAt: now,
           updatedAt: now,
         });
+        // Painel /admin: canal novo conectado (reconectar um config existente não conta de novo).
+        await noteChannelConnected(ctx, configId, now);
         // Canal excluído e reconectado: identidades e conversas que apontavam para o config morto
         // voltam para o novo (sem isto o mesmo cliente vira um contato novo).
         await ctx.scheduler.runAfter(0, internal.metaMessaging.internalRelinkMetaOrphans, {

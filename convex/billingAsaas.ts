@@ -2125,7 +2125,7 @@ export const internalSetInvoiceStatus = internalMutation({
   handler: async (ctx, args) => {
     const inv = await ctx.db.get(args.invoiceId);
     if (!inv) return null;
-    const statsFields = await noteInvoiceStatusTransition(ctx, inv, args.status, inv.amountCents, args.status === "paid" ? (args.paidAt ?? Date.now()) : Date.now());
+    const statsFields = await noteInvoiceStatusTransition(ctx, inv, args.status, inv.amountCents, args.status === "paid" ? (args.paidAt ?? Date.now()) : Date.now(), { organizationId: inv.organizationId, invoiceId: inv._id });
     await ctx.db.patch(inv._id, {
       ...statsFields,
       status: args.status,

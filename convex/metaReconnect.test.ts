@@ -5,6 +5,7 @@
  */
 import { expect, test, describe, beforeEach, afterEach, vi } from "vitest";
 import { convexTest, TestConvex } from "convex-test";
+import { trackT } from "./lib/pendingJobs.test-helper";
 import { api, internal } from "./_generated/api";
 import { Id } from "./_generated/dataModel";
 import schema from "./schema";
@@ -157,7 +158,7 @@ async function cancelPendingJobs(t: TestConvex<typeof schema>) {
 
 describe("completeMetaConnection", () => {
   test("refaz a inscrição com os 9 campos e grava subscribedAt", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const s = await seed(t);
     const stub = stubGraph();
     const res = await asAdmin(t, s).action(api.metaMessaging.completeMetaConnection, {
@@ -176,7 +177,7 @@ describe("completeMetaConnection", () => {
   });
 
   test("190 na inscrição: reauth_required com aviso; falha comum não muda o estado", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const s = await seed(t);
     stubGraph({ subscribe: { status: 400, body: { error: { code: 190, message: "x" } } } });
     const res = await asAdmin(t, s).action(api.metaMessaging.completeMetaConnection, {
@@ -200,7 +201,7 @@ describe("completeMetaConnection", () => {
   });
 
   test("exige settings:manage e a conexão da própria org", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const s = await seed(t);
     const other = await seed(t); // outra org (mesmo slug é irrelevante em teste)
     stubGraph();
@@ -233,7 +234,7 @@ describe("completeMetaConnection", () => {
   });
 
   test("avatar: grava via files, troca na repetição sem deixar órfão", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const s = await seed(t);
     const stub = stubGraph();
     const run = () =>
@@ -274,7 +275,7 @@ describe("completeMetaConnection", () => {
   });
 
   test("apagar o canal remove a foto: linha de files e blob", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const s = await seed(t);
     stubGraph();
     await asAdmin(t, s).action(api.metaMessaging.completeMetaConnection, {
@@ -293,7 +294,7 @@ describe("completeMetaConnection", () => {
   });
 
   test("sem foto na Meta: segue sem avatar e a conclusão não falha", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const s = await seed(t);
     stubGraph({ noPictures: true });
     const res = await asAdmin(t, s).action(api.metaMessaging.completeMetaConnection, {
@@ -308,7 +309,7 @@ describe("completeMetaConnection", () => {
 
 describe("reconectar (mesma Página)", () => {
   test("volta a ok, limpa o alerta, reativa o config desativado e preserva a conta", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const s = await seed(t);
     // Credencial morta + config desativado (ex.: desconectado) por causa dela.
     await t.run(async (ctx) => {
@@ -364,7 +365,7 @@ describe("reconectar (mesma Página)", () => {
 
 describe("checkChannelHealth (Instagram/Messenger)", () => {
   test("Messenger: grava healthDetail com o nome e aplica a observação, sem mexer no status", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const s = await seed(t);
     const stub = stubGraph({ debug: { is_valid: true, scopes: GOOD_SCOPES } });
     const res = await asAdmin(t, s).action(api.channelConfigs.checkChannelHealth, { configId: s.messengerId });
@@ -379,7 +380,7 @@ describe("checkChannelHealth (Instagram/Messenger)", () => {
   });
 
   test("Instagram: usa o @ da conta", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const s = await seed(t);
     stubGraph();
     const res = await asAdmin(t, s).action(api.channelConfigs.checkChannelHealth, { configId: s.instagramId });
@@ -388,7 +389,7 @@ describe("checkChannelHealth (Instagram/Messenger)", () => {
   });
 
   test("token inválido: erro PT-BR, reauth_required na conexão e status do config intacto", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const s = await seed(t);
     stubGraph({ debug: { is_valid: false } });
     const res = await asAdmin(t, s).action(api.channelConfigs.checkChannelHealth, { configId: s.messengerId });
@@ -402,7 +403,7 @@ describe("checkChannelHealth (Instagram/Messenger)", () => {
   });
 
   test("perfil recusado pela Meta: ok:false sem derrubar a conexão", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const s = await seed(t);
     stubGraph({ profileStatus: 403 });
     const res = await asAdmin(t, s).action(api.channelConfigs.checkChannelHealth, { configId: s.messengerId });
@@ -413,7 +414,7 @@ describe("checkChannelHealth (Instagram/Messenger)", () => {
 
 describe("getChannelConfigs (maskConfig)", () => {
   test("campos de saúde e avatar, nunca token", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const s = await seed(t);
     stubGraph();
     await asAdmin(t, s).action(api.metaMessaging.completeMetaConnection, {
@@ -441,7 +442,7 @@ describe("getChannelConfigs (maskConfig)", () => {
 
 describe("getChannelStats por conta", () => {
   test("conta só as conversas do config pedido; WhatsApp segue igual", async () => {
-    const t = convexTest(schema, modules);
+    const t = trackT(convexTest(schema, modules));
     const s = await seed(t);
     const now = Date.now();
     await t.run(async (ctx) => {

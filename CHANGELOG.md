@@ -4,6 +4,8 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 
 ## [Unreleased]
 
+## [0.86.0] - 2026-12-10
+
 ### Suporte dentro do app
 
 - **Abrir chamado pelo Ajuda.** O Ajuda ganha "Abrir chamado" e "Meus chamados". Dá para escolher a categoria, marcar "Isso está me impedindo de trabalhar" e anexar até 5 arquivos (imagem, PDF ou texto, 10 MB cada). O chamado leva junto a tela de onde foi aberto, a versão do app e o navegador, e nunca o conteúdo das conversas.
@@ -20,6 +22,10 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 ### Administração da plataforma (uso interno)
 
 - **Painel `/admin` para a equipe do HNBCRM**, restrito a contas autorizadas com e-mail confirmado: visão geral ao vivo (cadastros, empresas, testes, assinaturas, pagamentos, receita mensal recorrente), empresas, usuários, pagamentos, quem está online e a caixa de entrada dos chamados, com notas internas e respostas prontas.
+- **Gráficos e indicadores de crescimento e engajamento.** Novos usuários, empresas realmente configuradas (primeiro canal conectado), canais novos conectados, novos pagantes e usuários e empresas ativos por dia, com funil de cadastro até o primeiro pagamento e taxas de ativação, conversão do teste e cancelamento.
+- **Tela de testes e renovações.** Quem está em teste, quem está com o teste acabando, quem teve o teste vencido sem assinar e quem não renovou (pagamento atrasado ou cancelado), com plano, dias restantes, canais conectados e última atividade.
+- **Estender o teste.** A equipe pode prorrogar o teste de uma empresa em 3, 7, 14 ou 30 dias (até 60 no total), com o motivo registrado; teste já vencido volta a funcionar.
+- **Pagamentos com plano e extras.** A lista de pagamentos mostra plano, ciclo, forma de pagamento (cartão ou fatura), valor da assinatura, desconto e extras contratados.
 
 ## [0.85.0] - 2026-12-10
 
