@@ -17,6 +17,10 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 
 - **A saudação automática não conta mais como resposta da equipe.** A mensagem de saudação ou de ausência que o próprio celular envia pelo WhatsApp Business deixa de contar como primeira resposta humana. O tempo de primeira resposta dos Relatórios para de aparecer como "0 segundos" nessas conversas.
 
+### Repasses: responder é assumir
+
+- **Responder ao cliente assume o repasse.** Quando alguém da equipe responde, pelo app ou pelo celular, numa conversa com repasse pendente, o repasse passa a ser aceito sozinho e quem respondeu aparece como responsável. A fila de repasses deixa de acumular conversas que já foram atendidas. A IA continua fora da conversa até alguém tocar em "Devolver à IA". Saudação automática do aparelho, nota interna e mensagens automáticas não assumem repasse. A novidade entra desligada e será ligada conta a conta.
+
 ## [0.86.0] - 2026-12-10
 
 ### Suporte dentro do app
