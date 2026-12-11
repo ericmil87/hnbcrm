@@ -132,6 +132,12 @@ describe("translationGate", () => {
     // Agenda: texto do servidor (lembrete/aviso e a pergunta canônica de cancelamento, mesmo em rascunho editado) sai sem tradução.
     expect(ok(outMsg({ metadata: { schedNotice: { event: "reminder_day_before", appointmentId: "a" } } }))).toEqual({ ok: false, reason: "schedNotice" });
     expect(ok(outMsg({ senderType: "ai", metadata: { schedCancelPrompt: "c1", aiDraft: { editedInTeamLanguage: true } } }))).toEqual({ ok: false, reason: "schedCancelPrompt" });
+    // revisão do #267: a pergunta canônica de presença (`askPresenceConfirmation`) também, inclusive no caminho de rascunho editado
+    expect(ok(outMsg({ senderType: "ai", metadata: { schedPresenceAsk: { appointmentId: "a", startTime: 1 }, aiDraft: { editedInTeamLanguage: true } } }))).toEqual({
+      ok: false,
+      reason: "schedPresenceAsk",
+    });
+    expect(ok(outMsg({ metadata: { schedPresenceAsk: { appointmentId: "a", startTime: 1 } } }))).toEqual({ ok: false, reason: "schedPresenceAsk" });
     expect(ok(outMsg({ metadata: { translation: { status: "done" } } })).ok).toBe(false);
     expect(ok(outMsg({ contentType: "audio", content: "" })).ok).toBe(false);
     expect(ok(outMsg(), "pt-PT").ok).toBe(false); // mesma língua da equipe

@@ -23,10 +23,16 @@ export const FIND_RESCHEDULE_TOOL = "findRescheduleTimes";
 export const RESCHEDULE_TOOL = "rescheduleToOfferedTime";
 export const REQUEST_CANCEL_TOOL = "requestCancel";
 export const CONFIRM_CANCEL_TOOL = "confirmCancel";
+/**
+ * Simulação de 11/12 (presença, 3 de 3): resposta VAGA ao lembrete com pedido de confirmação ("acho que vou, anota aí"). A tool não registra
+ * nada: devolve a pergunta de presença do SERVIDOR, que sai no lugar do texto do modelo com a marca `schedPresenceAsk`; o "sim" seguinte
+ * a ela é confirmado pelo recebimento, como o "sim" ao lembrete. Só existe com `SchedRunContext.presenceAsk` (confirmação por resposta ligada).
+ */
+export const ASK_PRESENCE_TOOL = "askPresenceConfirmation";
 /** Tools de MUDANÇA (B3): só existem com `schedSettings.ai.changeToolsEnabled` (registry E executor). */
 export const CHANGE_TOOL_NAMES: readonly string[] = [FIND_RESCHEDULE_TOOL, RESCHEDULE_TOOL, REQUEST_CANCEL_TOOL, CONFIRM_CANCEL_TOOL];
 /** Tools de agenda do atendente (F1 acrescenta a de confirmar presença). */
-export const SCHED_TOOL_NAMES: readonly string[] = [FIND_TOOL, BOOK_TOOL, ...CHANGE_TOOL_NAMES];
+export const SCHED_TOOL_NAMES: readonly string[] = [FIND_TOOL, BOOK_TOOL, ...CHANGE_TOOL_NAMES, ASK_PRESENCE_TOOL];
 
 export function isChangeTool(name: string): boolean {
   return CHANGE_TOOL_NAMES.includes(name);
@@ -166,6 +172,16 @@ export const SCHED_ATTENDANT_TOOLS: AgentToolSpec[] = [
       []
     ),
     permission: { category: "agenda", level: "edit" },
+    audience: "attendant",
+    effect: "read",
+    resultFields: RESULT_FIELDS,
+  },
+  {
+    name: ASK_PRESENCE_TOOL,
+    description:
+      'Só quando o cliente respondeu ao LEMBRETE (o que pede "Para confirmar presença, responda SIM.") com algo VAGO sobre ir ("acho que vou", "anota aí", "vou tentar"). NÃO registra nada: o sistema envia ao cliente, no lugar da sua resposta, a pergunta de presença; se ele responder "sim", o sistema confirma sozinho. Chame SOZINHA. Nunca use para outra pergunta nem quando ele quer remarcar, cancelar ou avisar atraso.',
+    parameters: objectSchema({}, []),
+    permission: { category: "agenda", level: "view_own" },
     audience: "attendant",
     effect: "read",
     resultFields: RESULT_FIELDS,
@@ -644,6 +660,8 @@ export function buildSchedPromptBlock(input: {
    * resposta vaga ao lembrete = perguntar de volta, sem repasse só por isso. Ausente/false = prompt idêntico ao de antes.
    */
   presenceConfirm?: boolean;
+  /** Simulação de 11/12: a tool `askPresenceConfirmation` existe nesta run (troca a linha da resposta vaga). */
+  presenceAsk?: boolean;
 }): string {
   const lines = [
     "MARCAÇÃO DE HORÁRIOS: você NÃO sabe a agenda de memória. Nunca cite, prometa nem invente um horário que não tenha vindo de findAvailableTimes, de ofertas_vigentes ou de horarios_do_cliente.",
@@ -680,7 +698,11 @@ export function buildSchedPromptBlock(input: {
     change
       ? 'Se o resultado vier com erro, siga o "proximo_passo". Confirmar presença é com a equipe (requestHandoff). Nunca fale de outros clientes nem diga quem está marcado.'
       : 'Se o resultado vier com erro, siga o "proximo_passo". Se o cliente quiser REMARCAR ou CANCELAR (ou confirmar presença de) um horário que já tem: NÃO ofereça horários novos nem consulte a agenda; chame requestHandoff (a equipe resolve) e diga que a equipe cuida disso. Nunca fale de outros clientes nem diga quem está marcado.',
-    ...(input.presenceConfirm === true
+    ...(input.presenceConfirm === true && input.presenceAsk === true
+      ? [
+          'Lembrete com pedido de confirmação: a resposta CLARA ("sim", "confirmo") o sistema registra sozinho e responde. Se a resposta ao lembrete vier vaga ou com dúvida ("acho que vou", "anota aí", "vou tentar"), NÃO chame requestHandoff só por isso, NÃO pergunte com as suas palavras e NUNCA diga que a presença foi confirmada: chame askPresenceConfirmation (o sistema envia a pergunta; o "sim" seguinte ele registra sozinho). Uma ressalva (atraso, levar alguém, remarcar) segue o caminho de sempre.',
+        ]
+      : input.presenceConfirm === true
       ? [
           'Lembrete com pedido de confirmação: a resposta CLARA ("sim", "confirmo") o sistema registra sozinho e responde. Se a resposta ao lembrete vier vaga ou com dúvida ("acho que vou", "vou tentar", "talvez"), NÃO chame requestHandoff só por isso e NUNCA diga que a presença foi confirmada: pergunte de volta, curto, se ele vem. Se ele então disser claramente que vem, diga que o horário continua marcado e avise a equipe (requestHandoff), sem dizer "presença confirmada". Uma ressalva (atraso, levar alguém) segue o caminho de sempre.',
         ]

@@ -233,6 +233,16 @@ function cleanName(name: string, max: number): string {
  */
 export const PRESENCE_PROMPT = "Para confirmar presença, responda SIM.";
 
+/**
+ * Simulação de 11/12: a pergunta de presença feita pela IA (tool `askPresenceConfirmation`) é do SERVIDOR, como a do cancelamento: serviço,
+ * dia e hora do agendamento do lembrete e, no fim, a MESMA frase do lembrete (`PRESENCE_PROMPT`). Sai no lugar do texto do modelo e leva a
+ * marca `schedPresenceAsk` (agendamento + início); só ela abre a confirmação do "sim" seguinte.
+ */
+export function presenceAskText(input: { serviceName: string; startTime: number; now: number; tz: string }): string {
+  const svc = cleanName(input.serviceName, 60) || "atendimento";
+  return `Só para confirmar: você vem no seu horário de ${svc}, ${formatSlotText(input.startTime, input.now, input.tz)}? ${PRESENCE_PROMPT}`;
+}
+
 /** Mensagem do servidor depois da confirmação (mesma regra de conteúdo do lembrete: serviço, dia, data e hora). */
 export function buildPresenceConfirmedText(input: { serviceName: string; startTime: number; now: number; tz: string }): string {
   const svc = cleanName(input.serviceName, 60) || "atendimento";

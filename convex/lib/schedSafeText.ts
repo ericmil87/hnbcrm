@@ -19,7 +19,7 @@ export type SafeReply = {
   reason: string;
   summary: string;
   /** Rótulo da situação, para log. */
-  situation: "remarcar" | "cancelar" | "presenca" | "grupo" | "profissional" | "pedido_pendente" | "verificar" | "situacao" | "sem_horario" | "mudanca_feita";
+  situation: "remarcar" | "cancelar" | "presenca" | "grupo" | "profissional" | "pedido_pendente" | "verificar" | "situacao" | "sem_horario" | "mudanca_feita" | "opcoes";
   /** `false` = o texto já responde com o estado real e a equipe não precisa ser chamada (padrão: abre repasse). */
   handoff?: boolean;
 };
@@ -88,6 +88,17 @@ export function schedSafeReply(input: {
    * próprio horário, o texto seguro de `time_not_offered` é o da premissa falsa ("não encontrei por este número"), não o genérico.
    */
   noBookingOnFile?: boolean;
+  /**
+   * Simulação de 11/12 ("Anotei corte pra você e sua filha…" sem reserva, 3 de 11): os horários que o SERVIDOR ofertou e que ainda valem
+   * (rótulos por extenso, já formatados; nunca do texto do modelo). Com eles, a afirmação sem reserva vira a reapresentação das opções e o
+   * pedido de escolha, sem repasse.
+   */
+  offerLabels?: string[];
+  /**
+   * Revisão do #267: o tamanho de grupo para o qual essas ofertas foram CONFERIDAS (≥ 2). Sem ele as opções não saem: oferta de uma pessoa
+   * reapresentada a um grupo reservaria uma pessoa só. O texto diz o tamanho.
+   */
+  offerPeople?: number;
 }): SafeReply {
   if (input.change) return changeDoneReply(input.change);
   // Premissa falsa barrada (o guard SÓ devolve `booking_not_on_file` quando o servidor sabe que não há nada): vem antes da intenção, porque
@@ -124,6 +135,20 @@ export function schedSafeReply(input: {
       reason: "Cliente confirmou presença (resposta da IA barrada pelo guard)",
       summary: "O cliente confirmou presença. A IA não registra presença e tentou afirmar que anotou; enviei um aviso padrão. A equipe precisa registrar a confirmação e responder.",
       situation: "presenca",
+    };
+  }
+  // Simulação de 11/12: a IA disse "anotei" com as ofertas na mão. Em vez do repasse (o cliente perdia as opções), o texto repete as opções
+  // ainda válidas do estado e pede a escolha. Sem oferta válida, segue o texto da intenção (com repasse). SÓ no grupo: para uma pessoa o
+  // texto genérico fica (P2 de `schedulingAiScenarios.test.ts`: ofertas de turno barrado continuam não mostradas).
+  const offers = (input.offerLabels ?? []).slice(0, 3);
+  const people = input.offerPeople;
+  if (input.kind === "claim_without_booking" && offers.length > 0 && people !== undefined && people >= 2 && intent === "grupo") {
+    return {
+      text: `Ainda não registrei nenhum horário. ${offers.length === 1 ? `O horário que encontrei para ${people} pessoas é` : `Os horários que encontrei para ${people} pessoas são`}: ${offers.length <= 1 ? offers[0] : `${offers.slice(0, -1).join("; ")} ou ${offers[offers.length - 1]}`}. ${offers.length === 1 ? "Posso registrar esse?" : "Qual deles fica melhor?"}`,
+      reason: "Cliente escolhendo horário (resposta da IA barrada pelo guard; opções reapresentadas)",
+      summary: "A IA afirmou um registro que não existia; enviei as opções que o sistema já tinha ofertado e pedi a escolha. Nenhuma ação é necessária.",
+      situation: "opcoes",
+      handoff: false,
     };
   }
   if (intent === "grupo") {

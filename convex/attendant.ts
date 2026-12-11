@@ -113,6 +113,7 @@ import {
   isChangeTool,
   proposedResult,
   REQUEST_CANCEL_TOOL,
+  ASK_PRESENCE_TOOL,
   RESCHEDULE_TOOL,
   buildSchedPromptBlock,
   FIND_TOOL,
@@ -139,7 +140,7 @@ import { type JudgeCallResult, runClaimJudge } from "./lib/schedClaimJudgeRun";
 import { SCHED_CLAIM_JUDGE_ENABLED } from "./lib/schedConstants";
 import { localDateOf } from "./lib/schedTime";
 import { buildAttendantFinalInstruction, buildTimeAnchor } from "./lib/promptTimeAnchor";
-import { customerTail, customerTextForGroup, detectCustomerIntent, groupCountAnswer, iaAskedHowMany, isChangeIntent, mentionsGroup, mentionsOtherService } from "./lib/schedIntent";
+import { customerTail, customerTextForGroup, detectCustomerIntent, groupAnsweredIn, groupCountAnswer, iaAskedHowMany, isChangeIntent, mentionsGroup, mentionsOtherService, saysAloneNow } from "./lib/schedIntent";
 import { norm as normSchedText } from "./lib/schedTimeText";
 import { type SafeFacts, schedSafeReply } from "./lib/schedSafeText";
 import { markOffersShownFromText } from "./lib/schedAiState";
@@ -2341,11 +2342,25 @@ function clientAskedForGroup(history: ReadonlyArray<{ de: string; texto: string 
       break;
     }
   }
+  // Revisão do #267: o cliente disse DEPOIS que é só ele ("na verdade só eu, ela desistiu"): o grupo de antes não vale mais; só conta o que
+  // veio depois dessa fala.
+  let scope = history;
+  for (let i = history.length - 1; i >= from; i--) {
+    if (history[i].de === "cliente" && saysAloneNow(history[i].texto)) {
+      from = i + 1;
+      scope = history.slice(from);
+      break;
+    }
+  }
   const recent = history.slice(from).filter((m) => m.de === "cliente").slice(-GROUP_EVIDENCE_MESSAGES);
   if (recent.some((m) => mentionsGroup(m.texto))) return true;
-  if (mentionsGroup(customerTextForGroup(history))) return true;
+  if (mentionsGroup(customerTextForGroup(scope))) return true;
+  // Simulação de 11/12 (laço "é pra vocês duas juntas?" 3–4 vezes depois de horário tomado): o cliente JÁ respondeu à pergunta de quantas
+  // pessoas nesta janela ("quantas pessoas vão cortar?" → "sim, eu e minha filha"). A resposta vale até uma reserva ser confirmada; a recusa
+  // `unconfirmed` não volta só porque a última fala da IA já não é a pergunta.
+  if (groupAnsweredIn(history.slice(from))) return true;
   if (!groupAsked && !iaAsked) return false;
-  const answered = groupCountAnswer(groupAsked ? customerTail(history) : customerTextForGroup(history));
+  const answered = groupCountAnswer(groupAsked ? customerTail(scope) : customerTextForGroup(scope));
   return answered === "grupo" || (typeof answered === "number" && answered >= 2);
 }
 
@@ -3623,6 +3638,8 @@ export const internalCommitAiReply = internalMutation({
     voiceFallbackReason: v.optional(v.string()),
     // B3 (re-revisão do PR #231): o texto é a pergunta canônica de confirmação de cancelamento da intenção com este código (marca na mensagem).
     cancelPromptCode: v.optional(v.string()),
+    // Simulação de 11/12: o texto é a pergunta de presença do servidor (`askPresenceConfirmation`) sobre este agendamento (marca na mensagem).
+    presenceAsk: v.optional(v.object({ appointmentId: v.string(), startTime: v.number() })),
   },
   returns: v.union(
     v.object({ committed: v.literal(true), messageId: v.id("messages") }),
@@ -3833,6 +3850,7 @@ export const internalCommitAiReply = internalMutation({
           : {}),
         // B3: marca da pergunta canônica de confirmação de cancelamento (o `shownAt` da intenção só vem com ela).
         ...(args.cancelPromptCode && args.schedulingOn === true ? { schedCancelPrompt: args.cancelPromptCode } : {}),
+        ...(args.presenceAsk && args.schedulingOn === true ? { schedPresenceAsk: args.presenceAsk } : {}),
       },
       createdAt: now,
     }));
@@ -4583,6 +4601,8 @@ function attendantToolsFor(
 function schedToolOffered(name: string, sched: SchedRunContext | null): boolean {
   if (name === FIND_TOOL) return sched?.tools.find === true;
   if (name === BOOK_TOOL) return sched?.tools.book === true;
+  // Simulação de 11/12: a pergunta de presença do servidor (resposta vaga ao lembrete). Só com a confirmação por resposta ligada e fora do rascunho.
+  if (name === ASK_PRESENCE_TOOL) return sched?.tools.find === true && sched.presenceAsk === true;
   const change = sched?.tools.change;
   if (!change || !isChangeTool(name)) return false;
   if (name === FIND_RESCHEDULE_TOOL || name === RESCHEDULE_TOOL) return change.reschedule !== "off";
@@ -4743,6 +4763,7 @@ function buildAttendantSystemPrompt(context: PromptContext): string {
           tools: context.sched.tools,
           book: context.sched.book,
           ...(context.sched.presenceConfirm === true ? { presenceConfirm: true } : {}),
+          ...(context.sched.presenceAsk === true ? { presenceAsk: true } : {}),
         })
       : "",
     // ÚLTIMO de propósito: é a única parte do prompt que muda a cada minuto, e
@@ -5117,6 +5138,8 @@ export const internalProcessQueueItem = internalAction({
       }
       // B3: remarcar/cancelar pela IA só em autopilot (no rascunho a mudança esperaria uma aprovação que talvez não venha; sem as tools, é repasse).
       if (context.sched && effectiveMode === "suggest") context.sched = withoutChangeTools(context.sched);
+      // A pergunta de presença do servidor não sai em rascunho (a marca só vai no commit do autopilot).
+      if (context.sched && effectiveMode === "suggest" && context.sched.presenceAsk) context.sched = { ...context.sched, presenceAsk: undefined };
 
       const envelope = wrapUntrustedJson("contexto do atendimento", {
         lead: context.lead,
@@ -5211,6 +5234,13 @@ export const internalProcessQueueItem = internalAction({
         changes: [] as Array<{ kind: "rescheduled" | "proposed" | "cancelled" | "withdrawn"; from: number; to?: number }>,
         /** B3 (re-revisão do PR #231): `requestCancel` aceito nesta rodada: a pergunta CANÔNICA do servidor sai no lugar do texto do modelo. */
         cancelPrompt: null as { code: string; text: string } | null,
+        /** Simulação de 11/12: `askPresenceConfirmation` aceito nesta rodada: a pergunta de presença do SERVIDOR sai no lugar do texto do modelo. */
+        presenceAsk: null as { appointmentId: string; startTime: number; text: string } | null,
+        /**
+         * Revisão do #267: o lote de ofertas da ÚLTIMA tool que emitiu ofertas nesta rodada, se era de GRUPO (`null` = era de uma pessoa;
+         * `undefined` = nenhuma oferta emitida). Só ele, ou as ofertas de grupo do estado, viram opções no texto seguro de grupo.
+         */
+        lastIssuedGroup: undefined as { people: number; times: number[] } | null | undefined,
       };
       let claimedOnce = false;
       // Uma regeneração quando a rodada pede mais ferramentas do que o orçamento da run (a rodada inteira é descartada sem executar).
@@ -5270,6 +5300,23 @@ export const internalProcessQueueItem = internalAction({
       // O guard liga com o módulo (não com as tools): a IA não pode afirmar marcação em nenhum turno.
       const schedGuardOn = context.schedulingOn === true;
       let schedSafeFallback = false;
+      // Simulação de 11/12: as ofertas que ainda valem, para o texto seguro reapresentar ("Anotei…" barrado não perde as opções). Só do
+      // SERVIDOR: as emitidas nesta rodada (`schedTurn.offered`, resultado das tools) ou, sem elas, as vigentes do estado no início do turno
+      // (sem as de remarcação); futuras, sem repetição, no máximo 3.
+      // Revisão do #267: SÓ o último lote de ofertas emitido NESTA rodada, e só se era de GRUPO (a reserva usa `offer.people ?? 1`). Nada do
+      // estado: oferta de um turno anterior pode ser de outro tamanho (o cliente passou de 2 para 3) e a escolha reservaria o tamanho errado.
+      // Fora disso, nenhuma (o texto de grupo com repasse, como antes).
+      const schedOfferLabels = (): { people: number; labels: string[] } | null => {
+        const now = Date.now();
+        const group = schedTurn.lastIssuedGroup ?? null;
+        if (!group) return null;
+        const labels = [...new Set(group.times)]
+          .filter((t) => t > now)
+          .sort((a, b) => a - b)
+          .slice(0, 3)
+          .map((t) => formatSlotText(t, now, schedTz));
+        return labels.length > 0 ? { people: group.people, labels } : null;
+      };
       const useSafeSchedText = async (kind: string) => {
         schedSafeFallback = true;
         // Texto conforme a INTENÇÃO do cliente (remarcar, cancelar, presença, grupo, profissional, pedido pendente, verificar) e motivo
@@ -5283,6 +5330,9 @@ export const internalProcessQueueItem = internalAction({
           facts: schedSafeFacts(),
           ...(schedTurnChangeLabels() ? { change: schedTurnChangeLabels()! } : {}),
           ...(context.sched?.noBookingOnFile === true && schedTurn.booked.length === 0 ? { noBookingOnFile: true } : {}),
+          ...(schedTurn.booked.length === 0 && schedTurn.changes.length === 0 && schedOfferLabels() !== null
+            ? { offerLabels: schedOfferLabels()!.labels, offerPeople: schedOfferLabels()!.people }
+            : {}),
         });
         replyText = safe.text;
         console.warn(JSON.stringify({ event: "attendantSchedSafeText", kind, situation: safe.situation }));
@@ -5519,7 +5569,10 @@ export const internalProcessQueueItem = internalAction({
         // Só avalia o texto que de fato sairia (rodada com tool de horário + resposta já descarta a resposta).
         // B3 (re-revisão do PR #231): com `requestCancel` aceito (ou chamado nesta rodada), o texto do modelo NÃO sai: a pergunta canônica
         // o substitui e passa pela trava final abaixo. Barrar/regenerar o texto descartado só gastaria rodada e abriria repasse à toa.
-        const cancelPromptPending = schedTurn.cancelPrompt !== null || (resp.message.tool_calls ?? []).some((tc) => tc.function.name === REQUEST_CANCEL_TOOL);
+        const cancelPromptPending =
+          schedTurn.cancelPrompt !== null ||
+          schedTurn.presenceAsk !== null ||
+          (resp.message.tool_calls ?? []).some((tc) => tc.function.name === REQUEST_CANCEL_TOOL || tc.function.name === ASK_PRESENCE_TOOL);
         if (schedGuardOn && !cancelPromptPending) {
           const roundToolCalls = resp.message.tool_calls ?? [];
           const claimOpts = {
@@ -5770,8 +5823,20 @@ export const internalProcessQueueItem = internalAction({
                   agentRunId: context.agentRunId,
                 };
                 // B3: remarcar/cancelar (só em autopilot: o contexto do rascunho não tem a política de mudança).
-                const out =
-                  name === FIND_RESCHEDULE_TOOL
+                // Revisão do #267: a pergunta de presença SUBSTITUI o texto do modelo; depois de uma escrita nesta rodada (reserva, troca,
+                // cancelamento, pergunta de cancelamento) ela engoliria a notícia. Recusada aqui; e a escrita depois dela a desfaz (abaixo).
+                const presenceAfterWrite =
+                  name === ASK_PRESENCE_TOOL && (schedTurn.booked.length > 0 || schedTurn.changes.length > 0 || schedTurn.cancelPrompt !== null);
+                const out = presenceAfterWrite
+                  ? {
+                      result: {
+                        status: "erro" as const,
+                        error: "presenca_depois_de_registro",
+                        proximo_passo: "Nesta rodada já houve um registro de horário. Conte ao cliente o que foi feito; não pergunte presença agora.",
+                      },
+                      control: { offeredTimes: [] as number[], handoff: false },
+                    }
+                  : name === FIND_RESCHEDULE_TOOL
                     ? await ctx.runMutation(internal.schedulingAi.internalFindRescheduleTimes, changeArgs)
                     : name === RESCHEDULE_TOOL
                       ? await ctx.runMutation(internal.schedulingAi.internalRescheduleToOfferedTime, changeArgs)
@@ -5779,6 +5844,8 @@ export const internalProcessQueueItem = internalAction({
                         ? await ctx.runMutation(internal.schedulingAi.internalRequestCancel, changeArgs)
                         : name === CONFIRM_CANCEL_TOOL
                           ? await ctx.runMutation(internal.schedulingAi.internalConfirmCancel, changeArgs)
+                          : name === ASK_PRESENCE_TOOL
+                            ? await ctx.runMutation(internal.schedulingAi.internalAskPresenceConfirmation, changeArgs)
                           : name === FIND_TOOL
                     ? await ctx.runMutation(internal.schedulingAi.internalFindAvailableTimes, {
                         organizationId: context.organizationId,
@@ -5804,6 +5871,10 @@ export const internalProcessQueueItem = internalAction({
                 if (out.control.codes) schedTurn.codes.push(...out.control.codes);
                 if (out.control.change) schedTurn.changes.push(out.control.change);
                 if (out.control.cancelPrompt) schedTurn.cancelPrompt = out.control.cancelPrompt;
+                if (out.control.presenceAsk) schedTurn.presenceAsk = out.control.presenceAsk;
+                // escrita depois da pergunta de presença na mesma rodada: a pergunta não sai (a resposta tem de contar o registro)
+                if (out.control.booked || out.control.change || out.control.cancelPrompt) schedTurn.presenceAsk = null;
+                if (out.control.codes && out.control.codes.length > 0) schedTurn.lastIssuedGroup = out.control.groupOffer ?? null;
                 if (out.control.handoff) handoffRequestedThisRun = true;
                 if (out.result.status === "proposto_para_aprovacao_humana") {
                   proposedActions.push({
@@ -5995,6 +6066,10 @@ export const internalProcessQueueItem = internalAction({
       if (schedTurn.cancelPrompt && !schedSafeFallback && !handoffRequestedThisRun) {
         replyText = schedTurn.cancelPrompt.text;
         replyImageUrl = null;
+      } else if (schedTurn.presenceAsk && !schedSafeFallback && !handoffRequestedThisRun) {
+        // Simulação de 11/12: a pergunta de presença é do SERVIDOR (mesma disciplina da do cancelamento); a marca vai no commit só com ela.
+        replyText = schedTurn.presenceAsk.text;
+        replyImageUrl = null;
       }
 
       if (!replyText) {
@@ -6049,7 +6124,9 @@ export const internalProcessQueueItem = internalAction({
         const finalState = schedClaimState();
         // B3: a pergunta canônica do servidor, EXATA, não vai ao juiz (LLM): ele poderia ler "…cancelamento…" como afirmação e barrar a
         // própria pergunta (laço). A trava determinística (acima) e a de vazamento continuam valendo para ela.
-        const isCancelPrompt = schedTurn.cancelPrompt !== null && !handoffRequestedThisRun && replyText === schedTurn.cancelPrompt.text;
+        const isCancelPrompt =
+          !handoffRequestedThisRun &&
+          ((schedTurn.cancelPrompt !== null && replyText === schedTurn.cancelPrompt.text) || (schedTurn.presenceAsk !== null && replyText === schedTurn.presenceAsk.text));
         const finalClaim = detectUnbackedBookingClaim(replyText, finalState) ?? (isCancelPrompt ? null : await claimJudgeFor(replyText, finalState));
         if (finalClaim) {
           console.warn(JSON.stringify({ event: "attendantSchedClaim", path: "final", kind: finalClaim.kind, sample: finalClaim.evidence }));
@@ -6062,6 +6139,11 @@ export const internalProcessQueueItem = internalAction({
       // B3: a marca vai ao commit só se o texto que vai sair AINDA contém a pergunta canônica, exata (nenhuma trava a trocou).
       const cancelPromptCode =
         schedTurn.cancelPrompt && !schedSafeFallback && !handoffRequestedThisRun && replyText.includes(schedTurn.cancelPrompt.text) ? schedTurn.cancelPrompt.code : undefined;
+      // Simulação de 11/12: a marca da pergunta de presença, só com o texto do servidor intacto no fim (é o que o recebimento confere).
+      const presenceAskMark =
+        schedTurn.presenceAsk && !schedSafeFallback && !handoffRequestedThisRun && replyText.trimEnd().endsWith(schedTurn.presenceAsk.text)
+          ? { appointmentId: schedTurn.presenceAsk.appointmentId, startTime: schedTurn.presenceAsk.startTime }
+          : undefined;
 
       // Flyer (v0.64): só URL que veio do campo `image` de um evento que a IA
       // consultou NESTE turno. Fora disso, ou se o download falhar, sai só o
@@ -6090,7 +6172,7 @@ export const internalProcessQueueItem = internalAction({
         text: replyText,
         draft: effectiveMode === "suggest",
         hasImage: imageFileId !== null,
-        ...(cancelPromptCode ? { serverText: true } : {}),
+        ...(cancelPromptCode || presenceAskMark ? { serverText: true } : {}),
       });
       if (voice?.kind === "audio") voiceFileId = voice.fileId;
 
@@ -6142,6 +6224,7 @@ export const internalProcessQueueItem = internalAction({
               ...(context.schedulingOn === true ? { schedulingOn: true } : {}),
               ...(context.humanInitiated ? { humanInitiated: true } : {}),
               ...(cancelPromptCode ? { cancelPromptCode } : {}),
+              ...(presenceAskMark ? { presenceAsk: presenceAskMark } : {}),
             });
 
       await ctx.runMutation(internal.agentRuns.internalFinishRun, {
