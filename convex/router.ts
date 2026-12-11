@@ -3988,9 +3988,10 @@ http.route({
         ...(limit !== undefined ? { limit } : {}),
         ...(url.searchParams.get("cursor") ? { cursor: url.searchParams.get("cursor") as string } : {}),
       });
+      const now = Date.now();
       return jsonResponse({
         timezone: page.timezone,
-        appointments: page.appointments.map((a: any) => apiAppointment(a, page.timezone)),
+        appointments: page.appointments.map((a: any) => apiAppointment(a, page.timezone, now)),
         hasMore: page.hasMore,
         nextCursor: page.nextCursor,
       });
@@ -4017,7 +4018,7 @@ http.route({
       if (!found) return errorResponse("Agendamento não encontrado", 404);
       const { detail, timezone } = found;
       return jsonResponse({
-        appointment: apiAppointment(detail.appointment as any, timezone),
+        appointment: apiAppointment(detail.appointment as any, timezone, Date.now()),
         openConflicts: detail.openConflicts,
         canEdit: detail.canEdit,
         createdByName: detail.createdByName,
@@ -4048,16 +4049,18 @@ http.route({
       if (denied) return denied;
       const limit = numParam(new URL(request.url).searchParams.get("limit"));
       if (Number.isNaN(limit)) return errorResponse("limit must be a number", 400);
+      // Mesmo `now` (arredondado à hora) da fila: `expired` e a ordem "vencidos no fim" concordam.
+      const now = Math.floor(Date.now() / 3_600_000) * 3_600_000;
       const { pending, timezone } = await ctx.runQuery(internal.schedulingRest.internalListPending, {
         ...schedKey(auth),
         ...(limit !== undefined ? { limit } : {}),
-        now: Math.floor(Date.now() / 3_600_000) * 3_600_000,
+        now,
       });
-      const rows = (list: any[]) => list.map((a) => apiAppointment(a, timezone));
+      const rows = (list: any[]) => list.map((a) => apiAppointment(a, timezone, now));
       return jsonResponse({
         timezone,
         approvals: rows(pending.approvals),
-        conflicts: pending.conflicts.map((c: any) => apiConflict(c, timezone)),
+        conflicts: pending.conflicts.map((c: any) => apiConflict(c, timezone, now)),
         noOutcome: rows(pending.noOutcome),
         suggestions: pending.suggestions,
         capped: pending.capped,

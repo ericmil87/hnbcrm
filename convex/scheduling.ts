@@ -543,9 +543,6 @@ export const appointmentDetailFields = {
   statusActors: v.array(statusActorValidator),
 };
 
-/** Contrato do detalhe no REST/MCP (sem `contactPhone`). */
-export const appointmentDetailResultValidator = v.union(v.null(), v.object(appointmentDetailFields));
-
 /**
  * Estado do GRUPO no detalhe (`includePartyState`): o app e, desde a rodada do MCP, o REST/MCP (`schedulingRest.internalGetAppointment`).
  */

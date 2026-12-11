@@ -115,12 +115,21 @@ const APPOINTMENT_API_KEYS = [
   "statusChangedAt", "createdAt", "updatedAt",
 ] as const;
 
-export function apiAppointment(row: Row, tz: string) {
+/**
+ * Pedido VENCIDO, a mesma regra do app (`isExpiredProposal` em `src/lib/agendaStatus.ts`) e da fila (`compareApprovalQueue`):
+ * a marca `proposal_expired` do job OU o início já passou (o job é diário; até ele rodar, a hora vale). `now` vem da rota
+ * (httpAction), nunca de uma query.
+ */
+export function isExpiredForApi(row: { status?: unknown; startTime: number; needsAttention?: unknown }, now: number): boolean {
+  if (row.status !== "pending_approval") return false;
+  return isExpiredProposalRow(row as unknown as Parameters<typeof isExpiredProposalRow>[0]) || row.startTime <= now;
+}
+
+export function apiAppointment(row: Row, tz: string, now: number) {
   const out: Record<string, unknown> = {};
   for (const k of APPOINTMENT_API_KEYS) if (row[k] !== undefined) out[k] = row[k];
-  // Pedido VENCIDO (rodada do MCP): o status continua `pending_approval` e a vaga já foi liberada; só a marca
-  // `needsAttention.code: proposal_expired` dizia isso. `expired: true` deixa explícito (mesma regra de `isExpiredProposalRow`).
-  if (isExpiredProposalRow(row as unknown as Parameters<typeof isExpiredProposalRow>[0])) out.expired = true;
+  // Rodada do MCP: o status continua `pending_approval` e a vaga já foi (ou será) liberada; `expired: true` deixa explícito.
+  if (isExpiredForApi(row, now)) out.expired = true;
   return withTimes(out as Row, tz);
 }
 
@@ -139,7 +148,7 @@ export function apiConfigDoc<T extends Record<string, unknown>>(doc: T): Omit<T,
 }
 
 /** Conflito aberto da lista de pendências: sem campos de resolução nem `_creationTime`. */
-export function apiConflict(c: Record<string, unknown>, tz: string) {
+export function apiConflict(c: Record<string, unknown>, tz: string, now: number) {
   const out: Record<string, unknown> = {};
   for (const k of ["_id", "kind", "appointmentId", "resourceId", "resourceIds", "localDate", "suggestions", "createdAt"]) {
     if (c[k] !== undefined) out[k] = c[k];
@@ -147,6 +156,6 @@ export function apiConflict(c: Record<string, unknown>, tz: string) {
   const suggestions = out.suggestions as Array<{ startTime: number }> | undefined;
   if (suggestions) out.suggestions = suggestions.map((x) => ({ ...x, startsAt: isoWithOffset(x.startTime, tz) }));
   const appt = c.appointment as Row | null | undefined;
-  out.appointment = appt ? apiAppointment(appt, tz) : null;
+  out.appointment = appt ? apiAppointment(appt, tz, now) : null;
   return out;
 }

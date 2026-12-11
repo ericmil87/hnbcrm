@@ -64,7 +64,7 @@ export function schedulingError(error: unknown) {
 
 /** Shared wording: an appointment marked `expired` (proposal that ran out of time). */
 const EXPIRED_HELP =
-  "`expired: true` on a row = a proposal (status pending_approval) that ran out of time with no decision: its slot was ALREADY released and it is not an active booking; the team should reject it or book again (crm_book_appointment with fromAppointmentId), never approve it as if the time were still held.";
+  "`expired: true` on a row = a proposal (status pending_approval) that ran out of time with no decision (its start already passed or its answer deadline ran out): its slot was released and it is not an active booking; the team should reject it or book again (crm_book_appointment with fromAppointmentId), never approve it as if the time were still held.";
 
 function compact(values: Record<string, unknown>): Record<string, unknown> {
   return Object.fromEntries(Object.entries(values).filter(([, v]) => v !== undefined && v !== ""));
@@ -209,7 +209,7 @@ export function registerSchedulingTools(server: McpServer, client: HnbCrmClient)
       .string()
       .optional()
       .describe(
-        "Book AGAIN from an existing appointment of the same customer (after a cancellation, a no-show, an expired proposal or a completed visit): when conversationId is omitted the new booking is linked to that appointment's conversation (only if the contact is the same), so notices go to the right chat. Send the same contactId/leadId. It is NOT a reschedule (use crm_reschedule_appointment to move an active appointment). An appointment the key cannot see is a 404."
+        "Book AGAIN from an existing appointment of the same customer (after a cancellation, a no-show, an expired proposal or a completed visit): the new booking is linked to that appointment's conversation, so notices go to the right chat. Without contactId it inherits the conversation and that conversation's customer; with a contactId different from the original's it does NOT inherit. Ignored (the id is not even checked) when conversationId is sent or with rescheduleAppointmentId. It is NOT a reschedule (use crm_reschedule_appointment to move an active appointment). An appointment that does not exist or the key cannot see is a 404."
       ),
     resourceIds: resourceIds.optional(),
     allowResourceFallback: allowResourceFallback.optional(),
