@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { customerTextForGroup, detectCustomerIntent, groupCountAnswer, mentionsGroup, talksAboutOwnBooking } from "./schedIntent";
+import { customerTextForGroup, detectCustomerIntent, groupAnsweredIn, groupCountAnswer, mentionsGroup, talksAboutOwnBooking } from "./schedIntent";
 
 /**
  * Rodada de melhorias da Agenda v2: grupo citado pelo NOME ou pronome. Medido com modelo real (lote final, F-C-amiga-pilates, 1 de 2): "Queria
@@ -209,5 +209,18 @@ describe("talksAboutOwnBooking: o cliente fala do próprio horário", () => {
   );
   test.each(["Oi, tudo bem?", "Quanto custa o corte?", "Tem horário quinta?", "Queria marcar uma aula", "não tenho horário ainda", "eu tenho uma dúvida sobre o preço", "nunca marquei aí"])("não: %j", (text) => {
     expect(talksAboutOwnBooking(text)).toBe(false);
+  });
+});
+
+describe("groupAnsweredIn: resposta à pergunta de quantas pessoas, em qualquer ponto do trecho (simulação de 11/12)", () => {
+  const ask = { de: "ia", texto: "Quantas pessoas vão cortar o cabelo?" };
+  test("grupo vale mesmo com outras falas depois; a ÚLTIMA resposta decide", () => {
+    expect(groupAnsweredIn([ask, { de: "cliente", texto: "sim, eu e minha filha" }, { de: "ia", texto: "Tenho 14h30. Pode ser?" }, { de: "cliente", texto: "sim" }])).toBe(true);
+    expect(groupAnsweredIn([ask, { de: "cliente", texto: "eu e minha filha" }, { de: "ia", texto: "São quantas pessoas no mesmo horário? É só pra você?" }, { de: "cliente", texto: "não, só eu" }])).toBe(false);
+    expect(groupAnsweredIn([ask, { de: "cliente", texto: "duas" }, { de: "ia", texto: "Quantas pessoas, mesmo?" }, { de: "cliente", texto: "pode registrar esse horário" }])).toBe(true);
+  });
+  test("sem pergunta da IA, nada conta (na primeira fala, 'eu e a Bia trabalhamos juntas' não é resposta)", () => {
+    expect(groupAnsweredIn([{ de: "cliente", texto: "eu e a Bia trabalhamos juntas" }])).toBe(false);
+    expect(groupAnsweredIn([{ de: "ia", texto: "Que dia fica melhor?" }, { de: "cliente", texto: "eu e minha filha" }])).toBe(false);
   });
 });

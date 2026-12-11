@@ -30,6 +30,12 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 - **"Abrir conversa" só para quem pode abrir.** Quem vê o horário mas não a conversa do cliente (outra carteira, ou sem acesso à Caixa de Entrada) não recebe mais o link para a conversa no detalhe, na grade, em "Agenda de hoje" e nas pendências.
 - **Interruptor de emergência (uso interno).** Um único ajuste do servidor suspende todas as mensagens automáticas da agenda ao cliente, sem mexer nos horários.
 
+### Agenda: conversa com a IA mais fluida
+
+- **"Sim" à pergunta de presença da IA confirma.** Quando o cliente responde o lembrete de um jeito vago ("acho que vou, anota aí"), a IA manda uma pergunta padrão ("Só para confirmar: você vem no seu horário de …?"). O "sim" a essa pergunta confirma a presença, pelas mesmas regras do "sim" ao lembrete. Se a IA perguntou outra coisa, ou houve outra conversa no meio, o "sim" não confirma. Só vale nas organizações com a confirmação por resposta ligada.
+- **A IA não pergunta de novo quantas pessoas são.** Depois que o cliente respondeu "somos 2", a resposta vale até uma reserva ser confirmada. Se o horário escolhido foi tomado, a IA busca de novo para o mesmo número de pessoas.
+- **"Anotei para você e sua filha" sem reserva vira as opções de novo.** Em pedido de grupo, quando a IA dizia que anotou sem ter registrado, o cliente recebia um repasse para a equipe. Agora ele recebe de volta os horários livres que a IA já tinha mostrado, e é convidado a escolher um. Sem horário mostrado, o repasse continua.
+
 ### Agenda: IA mais assertiva, sem afirmar o que não aconteceu
 
 - **Pedido de troca dito como é.** Com a IA remarcando ligada, "seu horário de terça continua valendo até a equipe aprovar a troca" não é mais barrado. Quando a resposta da IA cai, o texto padrão diz a verdade: "Seu pedido de troca para … está registrado; seu horário atual de … continua valendo até a equipe confirmar." "Remarquei" continua exigindo a troca feita.

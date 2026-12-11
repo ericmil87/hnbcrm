@@ -35,7 +35,7 @@ const at = (iso: string) => new Date(iso).getTime();
 
 describe("specs das tools", () => {
   test("nomes em inglês camelCase, sem 'Agenda', nenhum parâmetro de escopo nem id", () => {
-    expect(SCHED_ATTENDANT_TOOLS.map((t) => t.name)).toEqual([FIND_TOOL, BOOK_TOOL, "findRescheduleTimes", "rescheduleToOfferedTime", "requestCancel", "confirmCancel"]);
+    expect(SCHED_ATTENDANT_TOOLS.map((t) => t.name)).toEqual([FIND_TOOL, BOOK_TOOL, "findRescheduleTimes", "rescheduleToOfferedTime", "requestCancel", "askPresenceConfirmation", "confirmCancel"]);
     for (const tool of SCHED_ATTENDANT_TOOLS) {
       expect(tool.name).toMatch(/^[a-z][A-Za-z]+$/);
       expect(tool.name).not.toMatch(/agenda/i);

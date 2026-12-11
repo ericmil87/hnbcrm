@@ -265,6 +265,33 @@ export function iaAskedHowMany(history: ReadonlyArray<{ de: string; texto: strin
 }
 
 /**
+ * Simulação de 11/12 (laço "é pra vocês duas juntas?" depois de horário tomado): o cliente JÁ respondeu à pergunta de quantas pessoas no
+ * trecho dado (o chamador corta na última reserva confirmada pela IA)? Cada pergunta da IA que casa `ASKED_HOW_MANY` é lida com as falas
+ * do cliente logo depois dela (até a próxima fala da IA/equipe); vale a ÚLTIMA resposta que decide: grupo ("eu e minha filha", "duas") =
+ * `true`, individual ("só eu", "não", "só acompanha") = `false`; resposta que não diz nada não muda o que valia.
+ */
+export function groupAnsweredIn(history: ReadonlyArray<{ de: string; texto: string }>): boolean {
+  let answered = false;
+  for (let i = 0; i < history.length; i++) {
+    if (history[i].de === "cliente" || !ASKED_HOW_MANY.test(norm(history[i].texto))) continue;
+    const parts: string[] = [];
+    for (let j = i + 1; j < history.length && history[j].de === "cliente"; j++) parts.push(history[j].texto);
+    if (parts.length === 0) continue;
+    const text = parts.join(" ").slice(0, 800);
+    const ans = groupCountAnswer(text);
+    if (ans === "grupo" || (typeof ans === "number" && ans >= 2)) answered = true;
+    else if (answersAlone(text)) answered = false;
+  }
+  return answered;
+}
+
+/** A resposta diz que é SÓ o cliente ("só eu", "não", "é pra mim", "ela só acompanha"). */
+function answersAlone(text: string): boolean {
+  const n = norm(withEh(text));
+  return ONLY_ME.test(n) || ANSWER_ALONE.test(n) || COMPANION_ONLY.test(n);
+}
+
+/**
  * O texto do cliente em que o pedido de grupo vale: depois de a IA perguntar quantas pessoas são, SÓ o que o cliente respondeu
  * ("sou eu mesma", "1 pessoa", "uma" resolvem; sem isto a recusa não teria saída); senão, desde a última oferta.
  */

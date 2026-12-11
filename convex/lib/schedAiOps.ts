@@ -103,6 +103,11 @@ export type SchedToolOutcome = {
      * texto do modelo no commit da rodada; `code` vai como marca da mensagem e só com ela (e esse texto exato) a intenção ganha `shownAt`.
      */
     cancelPrompt?: { code: string; text: string };
+    /**
+     * Simulação de 11/12: `askPresenceConfirmation` aceito. `text` é a pergunta de presença do servidor (`presenceAskText`), que SUBSTITUI o
+     * texto do modelo no commit; a mensagem leva a marca `schedPresenceAsk` (agendamento + início) e só com ela o "sim" seguinte confirma.
+     */
+    presenceAsk?: { appointmentId: string; startTime: number; text: string };
   };
 };
 
@@ -303,6 +308,11 @@ export type SchedRunContext = {
    * de volta, sem repasse só por isso); o envelope não muda. Ausente = desligado.
    */
   presenceConfirm?: boolean;
+  /**
+   * Simulação de 11/12: a tool `askPresenceConfirmation` existe (confirmação por resposta ligada e conversa). O registro tira em rascunho
+   * (`suggest`); o executor reconfere tudo no ato (`presenceAskTarget`). Ausente = a tool não existe e o prompt é o de antes.
+   */
+  presenceAsk?: boolean;
 };
 
 const UPCOMING_STATUSES = ["pending_approval", "scheduled", "confirmed"] as const;
@@ -656,6 +666,7 @@ export async function schedContextCore(
     ...(groupAskedAt !== undefined ? { groupAskedAt } : {}),
     ...(pendingCancel ? { pendingCancel } : {}),
     ...(access.settings.reminders.confirmByReply ? { presenceConfirm: true } : {}),
+    ...(access.settings.reminders.confirmByReply && args.conversationId ? { presenceAsk: true } : {}),
   };
 }
 
@@ -1182,7 +1193,7 @@ async function slotTaken(
         lines.length > 0
           ? `Diga que esse horário acabou de ser ocupado, ofereça as alternativas (sem o código) e espere o cliente escolher; só então reserve.${offer.professional ? ` Estas alternativas NÃO são com ${offer.professional}: diga que a equipe confirma quem atende.` : ""}`
           : group
-            ? `Diga que esse horário acabou de ser ocupado e consulte outro dia com findAvailableTimes (people: ${offer.people}).`
+            ? `Diga que esse horário acabou de ser ocupado e consulte de novo com findAvailableTimes (o mesmo dia ou outro) com o MESMO people: ${offer.people}. O cliente já disse quantas pessoas são: NÃO pergunte de novo; mostre as opções novas.`
             : "Diga que esse horário acabou de ser ocupado e consulte outra data com findAvailableTimes.",
     },
     { offeredTimes: next.issued.map((o) => o.startTime), codes: next.issued.map((o) => o.code) }
@@ -1226,6 +1237,7 @@ export const schedToolOutcomeValidator = v.object({
       })
     ),
     cancelPrompt: v.optional(v.object({ code: v.string(), text: v.string() })),
+    presenceAsk: v.optional(v.object({ appointmentId: v.string(), startTime: v.number(), text: v.string() })),
   }),
 });
 const changeBlockValidator = v.union(
@@ -1293,5 +1305,6 @@ export const schedContextValidator = v.union(
     groupAskedAt: v.optional(v.number()),
     pendingCancel: v.optional(v.object({ code: v.string(), label: v.string(), kind: v.union(v.literal("cancel"), v.literal("withdraw")) })),
     presenceConfirm: v.optional(v.boolean()),
+    presenceAsk: v.optional(v.boolean()),
   })
 );

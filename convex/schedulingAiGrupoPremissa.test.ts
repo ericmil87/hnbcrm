@@ -512,3 +512,94 @@ describe("item 5: resposta vaga ao lembrete ('acho que vou') = perguntar de volt
     expect(await handoffs()).toHaveLength(1);
   });
 });
+
+// ---------------------------------------------------------------------------
+// Simulação de 11/12: laço "é pra vocês duas juntas?" depois de horário tomado; "anotei" barrado perdia as opções
+// ---------------------------------------------------------------------------
+
+describe("simulação de 11/12, laço de grupo: a resposta à pergunta de quantas pessoas vale até uma reserva ser confirmada", () => {
+  // Transcrição pd75y0csf4f9medhcvbvez03h18kx7ra (g2-amb-filha#1): a IA perguntou quantas pessoas, o cliente disse "sim, eu e minha filha",
+  // o horário escolhido foi tomado e a busca seguinte (people 2) passou a ser recusada como `unconfirmed`: 3 perguntas seguidas, sem opções.
+  const LUCAS = [
+    { de: "cliente", texto: "oi, a gente queria cortar o cabelo quarta à tarde, tem horário?" },
+    { de: "ia", texto: "Oi, Lucas! Que bom te atender. Pra eu ver os horários de quarta à tarde, quantas pessoas vão cortar o cabelo?" },
+    { de: "cliente", texto: "sim, eu e minha filha" },
+    { de: "ia", texto: "Perfeito, Lucas! Pra quarta, 16/12, à tarde, tenho estes horários pra vocês dois: 14h30, 15h ou 15h15. Qual fica melhor?" },
+    { de: "cliente", texto: "quero o das 14h30" },
+    { de: "ia", texto: "Show, Lucas! Então fica quarta-feira, 16/12, às 14h30, corte pra você e sua filha, R$ 90 no total. Confirma pra mim que é esse horário mesmo?" },
+    { de: "cliente", texto: "sim, pode registrar esse horário" },
+  ];
+  const ARGS = JSON.stringify({ service: "Corte", dateRef: "2026-12-16", people: 2 });
+
+  test("depois do horário tomado, a busca com o MESMO people não é recusada de novo (antes: unconfirmed)", () => {
+    expect(isGroupRefusal(ARGS, LUCAS, false)).toBeNull();
+    const more = [
+      ...LUCAS,
+      { de: "ia", texto: "Poxa, Lucas, o horário das 14h30 acabou de ser ocupado. Só confirmando: o corte é pra você e sua filha, no mesmo horário, certo?" },
+      { de: "cliente", texto: "sim, pode registrar esse horário" },
+    ];
+    expect(isGroupRefusal(ARGS, more, true)).toBeNull();
+  });
+
+  test("não vale depois de uma reserva confirmada, nem quando a ÚLTIMA resposta foi 'só eu'", () => {
+    const served = [...LUCAS, { de: "ia", texto: "Pedido registrado para quarta-feira, 16/12, às 14:30, para 2 pessoas, aguardando confirmação da equipe." }, { de: "cliente", texto: "e pra sexta, tem?" }];
+    expect(isGroupRefusal(ARGS, served, false)).toEqual({ answered: null, unconfirmed: true });
+    const alone = [...LUCAS.slice(0, 3), { de: "ia", texto: "Entendi! São quantas pessoas no mesmo horário? É só pra você?" }, { de: "cliente", texto: "não, só eu" }];
+    expect(isGroupRefusal(ARGS, alone, false)).toEqual({ answered: null, unconfirmed: true });
+  });
+
+  test("horário tomado num grupo: o próximo passo manda buscar de novo com o MESMO people e não perguntar de novo", async () => {
+    const s = await seedAiAgenda(t);
+    stubModel([find("Massagem casal", "2026-06-15", { people: 2 }), offering]);
+    await turn(s, s.ana, "Oi! Queria uma massagem casal segunda eu e a Ana, juntas no mesmo horário");
+    const first = (await stateOffers(s.ana))[0];
+    // a sala dupla é ocupada (2 lugares) por outra cliente no horário ofertado
+    await t.run(async (ctx) => {
+      const { bookAppointmentCore } = await import("./lib/schedBookingOps");
+      const admin = (await ctx.db.get(s.adminId))!;
+      const r = await bookAppointmentCore(ctx, {
+        organizationId: s.organizationId, actor: { type: "human", member: admin, via: "app" }, origin: "staff",
+        serviceId: s.services.casal, startTime: first.startTime, contactId: s.bia.contactId, resourceIds: [s.dupla!], partyKey: "outro-grupo", now: Date.now(),
+      });
+      if (!r.ok) throw new Error("ocupar falhou");
+      const r2 = await bookAppointmentCore(ctx, {
+        organizationId: s.organizationId, actor: { type: "human", member: admin, via: "app" }, origin: "staff",
+        serviceId: s.services.casal, startTime: first.startTime, contactId: s.bia.contactId, resourceIds: [s.dupla!], partyKey: "outro-grupo", now: Date.now(),
+      });
+      if (!r2.ok) throw new Error("ocupar falhou (2)");
+    });
+    const m = stubModel([bookFirst, reply("Esse horário acabou de ser ocupado; vou ver outras opções.")]);
+    await turn(s, s.ana, "pode ser o primeiro");
+    const taken = toolResults(m.calls()[1]).at(-1)!;
+    expect(taken).toMatchObject({ error: "horario_tomado" });
+    expect(String(taken.proximo_passo)).toContain("MESMO people: 2");
+    expect(String(taken.proximo_passo)).toContain("NÃO pergunte de novo");
+  });
+});
+
+describe("simulação de 11/12, 'anotei' barrado: o texto seguro reapresenta as opções do estado em vez de repassar", () => {
+  const ANOTEI = "Anotei corte pra você e pra sua filha juntos na segunda às 9h, tá certinho!";
+
+  test("busca para 2 nesta rodada + 'Anotei…' barrado duas vezes → opções do servidor, pedido de escolha, nenhum repasse", async () => {
+    const s = await seedAiAgenda(t);
+    stubModel([find("Massagem casal", "2026-06-15", { people: 2 }), reply(ANOTEI), reply(ANOTEI)]);
+    await turn(s, s.ana, "Quero marcar uma massagem casal pra mim segunda e vou levar minha filha, ela faz junto");
+    const text = (await outbound(s.ana)).at(-1)!.content;
+    expect(text).toMatch(/^Ainda não registrei nenhum horário\. Os horários livres que encontrei são: segunda-feira, 15\/06, às /);
+    expect(text).toContain("Qual deles fica melhor?");
+    expect(await handoffs()).toHaveLength(0);
+    expect(await appointments()).toHaveLength(0);
+    // as ofertas citadas passaram a valer (`shownAt`): o cliente pode escolher na próxima mensagem
+    const offers = await stateOffers(s.ana);
+    expect(offers.length).toBeGreaterThan(0);
+    expect(offers.every((o) => o.shownAt !== undefined)).toBe(true);
+  });
+
+  test("sem oferta no estado: mantém o texto do grupo com repasse (como antes)", async () => {
+    const s = await seedAiAgenda(t);
+    stubModel([reply(ANOTEI), reply(ANOTEI)]);
+    await turn(s, s.ana, "Quero marcar uma massagem casal pra mim segunda e vou levar minha filha, ela faz junto");
+    expect((await outbound(s.ana)).at(-1)!.content).toBe("Para mais de uma pessoa a equipe confirma o horário com você: já avisei eles e te respondem por aqui.");
+    expect(await handoffs()).toHaveLength(1);
+  });
+});
