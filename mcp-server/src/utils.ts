@@ -47,8 +47,8 @@ export function errorResult(error: unknown, extra?: Record<string, unknown>) {
     if (error.status === 409 && rest.optOut === true && details.nextStep === undefined) {
       details.nextStep =
         code === "opt_out"
-          ? "This number asked not to receive messages and the message was NOT sent. Ask a human before doing anything else; never override it on your own. An AI member's API key cannot send optOutAck (the server refuses it with HTTP 403 code human_ack_required): the human has to do it in the app."
-          : "This number asked not to receive messages. Ask a human before doing anything else; never override it on your own. An AI member's API key cannot send optOutAck (the server refuses it with HTTP 400): the human has to do it in the app.";
+          ? "This number asked not to receive messages and the message was NOT sent. Ask a human before doing anything else; never override it on your own. An agent key (every AI member key, and human keys created as agent) cannot send optOutAck (the server refuses it with HTTP 403 code human_ack_required): the human has to do it in the app."
+          : "This number asked not to receive messages. Ask a human before doing anything else; never override it on your own. An agent key (every AI member key, and human keys created as agent) cannot send optOutAck (the server refuses it with HTTP 400): the human has to do it in the app.";
     }
     if (typeof code === "string" && NEXT_STEP_BY_CODE[code] && details.nextStep === undefined) {
       details.nextStep = NEXT_STEP_BY_CODE[code];

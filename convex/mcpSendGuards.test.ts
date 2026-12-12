@@ -99,7 +99,7 @@ describe("tools de envio passam a chave e descrevem as recusas", () => {
     const block = toolBlock("groups.ts", "crm_approve_group_post");
     expect(block).toMatch(/REFUSES it \(HTTP 403 code human_ack_required\), with or without editedText/);
     expect(block).toContain("crm_reject_group_post");
-    expect(toolBlock("groups.ts", "crm_update_group_post")).toMatch(/ACTIVE post[\s\S]*AI member's key it is REFUSED even with campaigns:full/);
+    expect(toolBlock("groups.ts", "crm_update_group_post")).toMatch(/ACTIVE post[\s\S]*agent key \(every AI member key, and human keys created as agent\) it is REFUSED even with campaigns:full/);
   });
 
   test("send-template e start descrevem as guardas de agente e o teto", () => {

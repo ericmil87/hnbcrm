@@ -217,7 +217,7 @@ export async function removeOptOutHandler(ctx: MutationCtx, args: RemoveOptOutAr
     if (!row) return null;
     const member = await authorizeCampaigns(ctx, row.organizationId, "full", args.actorMemberId);
     // Ato só de pessoa: quem pediu para não receber só sai da lista por decisão humana.
-    assertHumanActor(member, "opt_out_remove");
+    assertHumanActor({ member, apiKey: { actsAs: args.apiKeyActsAs } }, "opt_out_remove");
     await ctx.db.delete(row._id);
     await ctx.db.insert("auditLogs", {
       organizationId: row.organizationId,

@@ -6,6 +6,9 @@ import type { MutationCtx } from "./_generated/server";
 import { requireAuth } from "./lib/auth";
 import { assertTaskAccess, canAccessTask, canSeeTaskDoc } from "./lib/memberScopeDb";
 import { restActorScope } from "./lib/memberScopeRest";
+import { assertCanWriteCategory } from "./lib/recordAccess";
+import { permissionsValidator } from "./schema";
+import type { Permissions } from "./lib/permissions";
 import { batchGet } from "./lib/batchGet";
 import { parseCursor, buildCursorFromCreatedAt, paginateResults } from "./lib/cursor";
 // Núcleo único do comentário (insert + activity + webhook + menções). Mora em
@@ -67,6 +70,8 @@ export const addComment = mutation({
 
     const userMember = await requireAuth(ctx, task.organizationId);
     await assertTaskAccess(ctx, userMember, task);
+    // P0-3: comentar é escrita em tarefas (`tasks: edit_own`).
+    assertCanWriteCategory({ member: userMember, category: "tasks" });
 
     // Núcleo único: insert + activity + webhook + menções (in-app e e-mail).
     return await addTaskCommentCore(ctx, {
@@ -139,6 +144,8 @@ export const internalAddComment = internalMutation({
     isInternal: v.optional(v.boolean()),
     mentionedUserIds: v.optional(v.array(v.id("teamMembers"))),
     teamMemberId: v.id("teamMembers"),
+    /** REST: permissões EFETIVAS da chave. Ausente = as do membro. */
+    actorPermissions: v.optional(permissionsValidator),
   },
   returns: v.id("taskComments"),
   handler: async (ctx, args) => {
@@ -152,6 +159,7 @@ export const internalAddComment = internalMutation({
     }
     // Carteira por responsável: tarefa fora dela = o mesmo "Task not found" da inexistente.
     await assertTaskAccess(ctx, teamMember, task);
+    assertCanWriteCategory({ member: teamMember, permissions: args.actorPermissions as Permissions | undefined, category: "tasks" });
 
     return await addTaskCommentCore(ctx, {
       task,

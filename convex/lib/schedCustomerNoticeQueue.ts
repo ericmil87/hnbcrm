@@ -56,7 +56,7 @@ const CHAIN_ROWS_SCAN = 10;
 
 function actorViaOf(actor: SchedActor): string {
   if (actor.type === "human") return actor.via ?? "app";
-  return actor.type === "ai" ? "attendant" : actor.via;
+  return actor.type === "ai" ? (actor.via ?? "attendant") : actor.via;
 }
 
 /**

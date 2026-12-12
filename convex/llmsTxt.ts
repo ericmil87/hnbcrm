@@ -15,7 +15,7 @@ HNBCRM is an open-source, multi-tenant CRM built on Convex with real-time collab
 ## Quick Links
 
 - REST API: /api/v1/* endpoints authenticated via X-API-Key header
-- MCP Server: npx hnbcrm-mcp (105 tools for AI agents)
+- MCP Server: npx hnbcrm-mcp (106 tools for AI agents)
 - Scheduling (Agenda v2): /api/v1/scheduling/* — services, resources, free slots, appointments (book, reschedule, cancel, status), close a resource with a preview, resolve conflicts; same rules as the app screens; details in /llms-full.txt
 - Agent Skill: .claude/skills/hnbcrm/ — portable skill that teaches AI agents how to operate as CRM team members
 - Channels: whatsapp, telegram, email, webchat, internal, instagram, messenger (Instagram/Messenger: see "Instagram & Messenger" below)
@@ -95,9 +95,12 @@ HNBCRM is an open-source, multi-tenant CRM built on Convex. Every table is scope
 
 All REST API requests require an \`X-API-Key\` header. API keys are tied to a team member and an organization. The key is SHA-256 hashed before lookup.
 
-API keys resolve permissions in a chain: key-level permissions > team member permissions > role defaults. Keys can have:
-- Scoped permissions (restrict to specific operations, e.g. read-only leads)
+**Key model (12/2026).** Effective permissions = the INTERSECTION of the key's own permissions and the team member's (role defaults or explicit), category by category: a key restricts and never expands, and a downgraded member downgrades the key. A key without its own permissions has exactly the member's (every key created before this model). Keys can have:
+- Own permissions (presets "read-only" and "attendance", or a custom subset of the member's; creating a key above the member's or above the creator's own permissions is refused)
+- \`actsAs\`: \`agent\` (a robot using the member's access: never gives person-only acknowledgements — \`optOutAck\`, \`notOnWhatsappAck\`, contact \`relation\`, agenda force/status/closures/conflicts) or \`person\` (only the person themselves can create it, with an explicit, audited confirmation). Keys of AI members are always agents; new keys of human members are agents by default; older keys without the setting follow the member type.
 - Expiration timestamps (expired keys are automatically rejected)
+
+Start with **GET /api/v1/me** (MCP: \`crm_whoami\`, resource \`hnbcrm://me\`): organization \`{id, name, slug, timezone, defaultCountryCode, modules[], agenda {aiBookingMode, aiChangesEnabled}}\`, member \`{id, name, type, role}\`, key \`{id, name, actsAs, expiresAt, readOnly, hasOwnPermissions}\`, effective \`permissions\` per category and \`limits {requestsPerMinute, windowSeconds}\`. No e-mail, no hash. Any valid key may call it.
 
 \`\`\`
 X-API-Key: your-api-key-here
@@ -119,23 +122,28 @@ Paths below omit the \`/api/v1\` prefix:
 | \`campaigns: full\` | POST /campaigns/launch, POST /campaigns/cancel, POST /campaigns/delete, DELETE /opt-outs, POST /group-posts/activate |
 | \`contacts: edit\` | POST /contacts/create, POST /contacts/update (was \`contacts: view\` before the contact type), POST /contacts/enrich |
 | \`contacts: view\` | GET /contacts, GET /contacts/get, GET /contacts/gaps, GET /contacts/search |
-| \`inbox: reply\` | POST /conversations/start (+ \`contacts: edit\` when it creates a contact, \`leads: edit_own\` when it creates a lead), POST /conversations/send-template, POST /conversations/receive, POST /handoffs/accept, POST /handoffs/reject |
-| \`inbox: view_own\` | POST /leads/handoff, GET /conversations, GET /conversations/channels, GET /conversations/messages, POST /conversations/send, GET /handoffs, GET /handoffs/pending, GET /groups, GET /groups/get, GET /groups/messages, POST /groups/send |
-| \`leads: edit_own\` | POST /inbound/lead, POST /files/upload-url, POST /files, DELETE /files/:id |
+| \`inbox: reply\` | POST /conversations/start (+ \`contacts: edit\` when it creates a contact, \`leads: edit_own\` when it creates a lead), POST /conversations/send, POST /groups/send, POST /leads/handoff, POST /conversations/send-template, POST /conversations/receive, POST /handoffs/accept, POST /handoffs/reject |
+| \`inbox: view_own\` | GET /conversations, GET /conversations/channels, GET /conversations/messages, GET /handoffs, GET /handoffs/pending, GET /groups, GET /groups/get, GET /groups/messages |
+| \`leads: edit_own\` | POST /inbound/lead, POST /leads/update, POST /leads/move-stage, POST /leads/assign, POST /activities, POST /files/upload-url, POST /files, DELETE /files/:id |
 | \`leads: full\` | POST /leads/delete |
-| \`leads: view_own\` | GET /leads, GET /leads/get, POST /leads/update, POST /leads/move-stage, POST /leads/assign, GET /files/:id/url, GET /boards, GET /field-definitions, GET /lead-sources, GET /activities, POST /activities |
+| \`leads: view_own\` | GET /leads, GET /leads/get, GET /files/:id/url, GET /boards, GET /field-definitions, GET /lead-sources, GET /activities |
 | \`reports: view\` | GET /dashboard |
 | \`settings: manage\` | POST /exports, GET /exports, GET /exports/get, GET /exports/download, POST /imports, GET /imports, GET /imports/get, POST /imports/mapping, POST /imports/preview, POST /imports/confirm, POST /imports/rollback, GET /imports/failed-rows, POST /groups/monitor, POST /groups/sync |
-| \`tasks: view_own\` | GET /tasks, GET /tasks/get, GET /tasks/my, GET /tasks/overdue, GET /tasks/search, POST /tasks/create, POST /tasks/update, POST /tasks/complete, POST /tasks/delete, POST /tasks/assign, POST /tasks/snooze, POST /tasks/bulk, GET /tasks/comments, POST /tasks/comments/add |
+| \`tasks: view_own\` | GET /tasks, GET /tasks/get, GET /tasks/my, GET /tasks/overdue, GET /tasks/search, GET /tasks/comments |
+| \`tasks: edit_own\` | POST /tasks/create, POST /tasks/update, POST /tasks/complete, POST /tasks/delete, POST /tasks/assign, POST /tasks/snooze, POST /tasks/bulk, POST /tasks/comments/add |
 | \`agenda: view_own\` | GET /calendar/events, GET /calendar/events/get (view_all sees everyone's events), GET /scheduling/services, GET /scheduling/resources, GET /scheduling/slots, GET /scheduling/appointments, GET /scheduling/appointments/get, GET /scheduling/pending (view_own sees only the appointments where the key's member is the professional or the creator; view_all and up see all) |
 | \`agenda: view_all\` | GET /scheduling/closures/get |
 | \`agenda: edit\` | POST /calendar/events/create, POST /calendar/events/update, POST /calendar/events/delete, POST /calendar/events/reschedule, POST /calendar/events/complete, POST /calendar/events/cancel, POST /scheduling/appointments/preview, POST /scheduling/appointments/book, POST /scheduling/appointments/reschedule, POST /scheduling/appointments/cancel, POST /scheduling/appointments/status, POST /scheduling/appointments/undo-status, POST /scheduling/appointments/resources, POST /scheduling/resources/day, POST /scheduling/resources/reopen, POST /scheduling/conflicts/resolve (edit changes ANY event of the org; legacy keys without \`agenda\` inherit it from \`tasks\`: edit_own/edit_all/full become edit; closing or reopening the WHOLE agenda or a resource type, i.e. without \`resourceId\`, also needs \`agenda: manage\`) |
-| valid API key only | GET /team-members, GET /notifications/preferences, PUT /notifications/preferences (self-scoped — mirrors the app, which requires only membership for these) |
+| valid API key only | GET /me, GET /team-members (without \`team: view\` only \`{_id, name, type, role, status}\` per member — no e-mail nor permissions), GET /notifications/preferences, PUT /notifications/preferences (self-scoped — mirrors the app, which requires only membership for these) |
 | valid API key + permission of each event's AREA | GET /events (filtered on the server; asking for a type the key cannot read = 403; portfolio-restricted key = 403 — see **Event feed**), GET /events/types (catalog of names) |
+
+**Own × everyone's (12/2026).** Lead writes (update, move-stage, assign, activities) and task writes check the record too: \`edit_all\` (or above) writes any record; \`edit_own\` writes leads assigned to the key's member or unassigned and tasks the member created or is assigned to. Exception kept for compatibility: members whose ROLE default is \`edit_own\` (\`agent\`, \`ai\`) still write any record, as before; the own-only rule applies when the level was lowered on purpose (e.g. a manager set to \`edit_own\`, or a key preset over an admin). Refusal = 403 "Permissão insuficiente: você só pode alterar os seus próprios registros".
+
+**Agenda with an agent key.** \`preview\`, \`book\`, \`reschedule\` and \`cancel\` follow the organization's AI booking policy (same as the built-in AI scheduler): \`aiBookingMode: off\` = 403; \`propose\` = created as \`pending_approval\`; \`auto\` = booked (still pending on warnings, first visit or the daily cap). \`conversationId\` (the customer's 1:1 conversation) is required; contact and lead come from it. Reschedule/cancel also need the AI change tools enabled (\`agenda.aiChangesEnabled\`); blocked by policy = 409 \`{ error, code: "agent_policy", reason }\`. \`force\`, \`status\`, \`undo-status\`, \`appointments/resources\`, \`resources/day\`, \`resources/reopen\`, \`conflicts/resolve\` and party bookings (\`companions\`) are person-only (403).
 
 Public \`/api/v1\` routes (no API key, no permission): GET /forms/public, POST /forms/public/submit, POST /forms/public/partial, POST /forms/experiment/view, GET /embed.js, GET /openapi.json, POST /webhooks/resend (Resend signature).
 
-**Role defaults vs. the table:** \`agent\` and \`ai\` keys (defaults: leads edit_own, contacts edit, inbox reply, tasks edit_own, reports view, everything else none) are refused on POST /leads/delete, GET /audit-logs and all export/import routes. \`manager\` keys are refused on POST /leads/delete and the export/import routes. Give the key an explicit permission override (or use an admin-linked key) when an integration needs those.
+**Role defaults vs. the table:** \`agent\` and \`ai\` keys (defaults: leads edit_own, contacts edit, inbox reply, tasks edit_own, reports view, agenda edit, campaigns view, everything else none) pass every write listed above at \`edit_own\`/\`reply\` and are refused on POST /leads/delete, GET /audit-logs and all export/import routes. \`manager\` keys are refused on POST /leads/delete and the export/import routes. Give the key an explicit permission override (or use an admin-linked key) when an integration needs those.
 
 **Rate limit:** 300 requests per minute per API key (fixed 1-minute window). Exceeding it returns 429 with \`Rate limit exceeded — try again in a minute\`.
 
@@ -315,7 +323,8 @@ Authentication key for REST API and MCP access, tied to a team member.
 | teamMemberId | Id<teamMembers> | Associated team member |
 | keyHash | string | SHA-256 hash (never stored in plaintext) |
 | isActive | boolean | Whether the key is valid |
-| permissions | object | Optional permission overrides (9 categories). Null = inherit from team member |
+| permissions | object | Optional own permissions (11 categories). Effective = key ∩ member. Null = exactly the member's |
+| actsAs | "agent" \\| "person" | Agent (robot) or person in person-only acknowledgements. Null (older keys) = follows the member type |
 | expiresAt | number | Optional expiration timestamp |
 | lastUsed | number | Last successful use timestamp |
 
@@ -715,7 +724,7 @@ Get a single contact.
 #### POST /api/v1/contacts/update
 Update contact fields.
 
-**Body:** contactId (required), plus any contact fields to update. \`preferredLanguage\` (v0.80): language code, \`""\` clears it, invalid → 400. \`relation\`: contact type — \`personal\`, \`team\`, \`supplier\`, \`partner\`, \`automated\` mark the contact as NOT a customer (the AI attendant never replies or processes it, follow-ups and campaigns skip it, open leads are archived); \`customer\` brings it back as a lead (restores the most recent lead or creates one in the attendant's initial stage); \`null\` clears it. Changing \`relation\` needs \`contacts: edit\` and a HUMAN member key (AI member keys → 403); invalid value → 400. Emits \`contact.updated\`.
+**Body:** contactId (required), plus any contact fields to update. \`preferredLanguage\` (v0.80): language code, \`""\` clears it, invalid → 400. \`relation\`: contact type — \`personal\`, \`team\`, \`supplier\`, \`partner\`, \`automated\` mark the contact as NOT a customer (the AI attendant never replies or processes it, follow-ups and campaigns skip it, open leads are archived); \`customer\` brings it back as a lead (restores the most recent lead or creates one in the attendant's initial stage); \`null\` clears it. Changing \`relation\` needs \`contacts: edit\` and a HUMAN member key (agent keys → 403); invalid value → 400. Emits \`contact.updated\`.
 
 **Response:** \`{ success: true }\`
 
@@ -765,18 +774,18 @@ Send a message to a conversation. Supports file attachments and replying to (quo
 
 **Body:** conversationId (required), content (required unless attachments given), contentType (default: text), isInternal (default: false), mentionedUserIds (optional), attachments (optional file ids), replyToMessageId (optional), language (optional, v0.80: \`"auto"\` translates to the conversation's language, \`"off"\` sends as written, or a language code such as \`es\` forces the outgoing language; absent = the conversation's own behaviour; ignored for internal notes and when the translation module is off)
 
-Also optional: \`notOnWhatsappAck\` (boolean) — when the gateway already said the contact's current number is NOT on WhatsApp (\`contacts.whatsappCheck\`), the call answers **409** \`{ error, code: 409, notOnWhatsapp: true }\` until it is resent with \`notOnWhatsappAck: true\` (explicit human acknowledgement; audited, high severity). The acknowledgement is refused (**403** \`{ code: "human_ack_required" }\`) when the API key belongs to an AI member: a person must confirm. It also applies when the last messages to that number failed as "not found" (the number could not be marked).
+Also optional: \`notOnWhatsappAck\` (boolean) — when the gateway already said the contact's current number is NOT on WhatsApp (\`contacts.whatsappCheck\`), the call answers **409** \`{ error, code: 409, notOnWhatsapp: true }\` until it is resent with \`notOnWhatsappAck: true\` (explicit human acknowledgement; audited, high severity). The acknowledgement is refused (**403** \`{ code: "human_ack_required" }\`) when the API key acts as an agent (every AI member key; human keys created as agent): a person must confirm. It also applies when the last messages to that number failed as "not found" (the number could not be marked).
 
 Also optional: \`translation: { authoredText, sourceLang, targetLang, edited? }\` — for clients that translated the text themselves: \`content\` MUST already be the translated text, \`authoredText\` is what the author typed (stored as \`translatedText\`); malformed → 400. A per-message \`language\` code is stored in \`metadata.translationTarget\`. If translating the outgoing text fails, the message is stored with \`deliveryStatus: "failed"\` and \`metadata.deliveryError\` starting with "Tradução falhou: …" and nothing is sent.
 
 Also optional: \`idempotencyKey\` (or the \`Idempotency-Key\` header, which wins; 1 to 128 chars of letters, digits, \`. _ : -\`). Within 24 h, per organization and per API key member, the same key with the same data returns the FIRST message without sending again → **200** \`created: false\`; the same key with different data → **409** \`{ error, code: "idempotency_key_reused" }\`. Without a key every call sends. The MCP tool generates one per call.
 
 **Guards (customer-facing messages only; \`isInternal: true\` notes skip all of them).** Every refusal is a structured body \`{ error, code, ... }\`; nothing is stored:
-- Recipient opted out AND has not written since → **409** \`{ code: "opt_out", optOut: true }\` for any key. The suppression list is for starting contact, not for answering someone who wrote after opting out: when the conversation's last customer message is newer than the opt-out, the reply goes through with no ack. Otherwise resend with \`optOutAck: true\` only after a person confirms (audited, high severity). \`optOutAck\` from an AI member's key → **403** \`{ code: "human_ack_required" }\`.
-- AI member's key only: contact marked as not a customer (personal, team, supplier, partner, automated) → **409** \`non_customer\`; conversation taken over by a person or with an accepted handoff (AI paused indefinitely and the lead assigned to a human) → **409** \`human_owns_conversation\` with \`ownerMemberId\`; HNBCRM's built-in AI attendant answering the conversation on autopilot → **409** \`native_ai_active\` (not for the attendant's own key; to take over, assign the lead to yourself with \`POST /leads/assign\`, which turns the built-in attendant off for it, or pause the AI with \`POST /conversations/ai-pause\` if available).
-- \`notOnWhatsappAck\` from an AI member's key → **403** \`{ code: "human_ack_required" }\` (only a person confirms it).
+- Recipient opted out AND has not written since → **409** \`{ code: "opt_out", optOut: true }\` for any key. The suppression list is for starting contact, not for answering someone who wrote after opting out: when the conversation's last customer message is newer than the opt-out, the reply goes through with no ack. Otherwise resend with \`optOutAck: true\` only after a person confirms (audited, high severity). \`optOutAck\` from an agent key → **403** \`{ code: "human_ack_required" }\`.
+- Agent key only: contact marked as not a customer (personal, team, supplier, partner, automated) → **409** \`non_customer\`; conversation taken over by a person or with an accepted handoff (AI paused indefinitely and the lead assigned to a human) → **409** \`human_owns_conversation\` with \`ownerMemberId\`; HNBCRM's built-in AI attendant answering the conversation on autopilot → **409** \`native_ai_active\` (not for the attendant's own key; to take over, assign the lead to yourself with \`POST /leads/assign\`, which turns the built-in attendant off for it, or pause the AI with \`POST /conversations/ai-pause\` if available).
+- \`notOnWhatsappAck\` from an agent key → **403** \`{ code: "human_ack_required" }\` (only a person confirms it).
 - Official WhatsApp (Cloud API) with the 24 h window closed (no customer message in the last 24 h) → **409** \`window_closed\` for any key: use \`POST /conversations/send-template\`. Bridge conversations have no window; a WhatsApp conversation whose channel cannot be resolved is treated as official (same rule as the app).
-- AI member's key send cap → **429** \`{ code: "send_cap", scope, limit, retryAfterSeconds }\` with \`Retry-After\`: at most 5 AI messages in a row in a conversation without a customer reply (counted over the last 24 h, \`scope: "conversation"\`) and 30 per minute / 600 per hour per AI member, all its keys combined (\`agent_minute\` / \`agent_hour\`). The same agent guards and cap apply to \`POST /conversations/send-template\` and to the first message (\`content\`) of \`POST /conversations/start\` with an AI member's key (on a conversation that already existed; a new one only counts toward the cap).
+- Agent key send cap → **429** \`{ code: "send_cap", scope, limit, retryAfterSeconds }\` with \`Retry-After\`: at most 5 AI messages in a row in a conversation without a customer reply (counted over the last 24 h, \`scope: "conversation"\`) and 30 per minute / 600 per hour per AI member, all its keys combined (\`agent_minute\` / \`agent_hour\`). The same agent guards and cap apply to \`POST /conversations/send-template\` and to the first message (\`content\`) of \`POST /conversations/start\` with an agent key (every AI member key, and human keys created as agent) (on a conversation that already existed; a new one only counts toward the cap).
 
 **Response:** \`{ success: true, messageId, created }\` (201; 200 with \`created: false\` on an idempotent repeat)
 
@@ -796,8 +805,8 @@ Start a 1:1 WhatsApp conversation from the team side, without waiting for the co
 - Every 1:1 conversation hangs off a lead: the contact's most recent lead (and its WhatsApp conversation, unarchived) is reused; otherwise a lead is created on \`boardId\`/\`stageId\` (default: default board, first stage), assigned to the API key's team member (never to the AI attendant), source "Conversa iniciada pela equipe". An existing conversation is switched to the chosen number (\`channelSwitched\`).
 - \`content\` is accepted only on bridge. On Meta a new conversation is outside the 24h window, so the conversation opens empty and the first message must be a template via \`POST /conversations/send-template\`.
 - Instagram and Messenger accounts cannot be used here: a \`channelConfigId\` of those channels → 400 "Instagram e Messenger não permitem iniciar conversa nem templates; a pessoa precisa escrever primeiro." (same for \`POST /conversations/send-template\` on their conversations).
-- Opted-out number → **409** \`{ error, code: 409, optOut: true }\` until the caller resends with \`optOutAck: true\` (explicit human acknowledgement; audited, high severity). An API key of an AI member cannot give this acknowledgement: 400 "Somente uma pessoa pode confirmar este envio — a IA e chaves de API de membros de IA não podem dar esse aceite" (same rule as \`notOnWhatsappAck\`).
-- AI member's key with \`content\`: on a conversation that already existed the agent guards of \`POST /conversations/send\` apply (**409** \`non_customer\`, \`human_owns_conversation\`, \`native_ai_active\`, structured body) and, new conversation or not, the first message counts toward the AI send cap (**429** \`send_cap\` with \`Retry-After\`). Nothing is created or changed when refused. Without \`content\` none of this applies.
+- Opted-out number → **409** \`{ error, code: 409, optOut: true }\` until the caller resends with \`optOutAck: true\` (explicit human acknowledgement; audited, high severity). An agent key cannot give this acknowledgement: 400 "Somente uma pessoa pode confirmar este envio — a IA e chaves de API que agem como agente não podem dar esse aceite" (same rule as \`notOnWhatsappAck\`).
+- Agent key with \`content\`: on a conversation that already existed the agent guards of \`POST /conversations/send\` apply (**409** \`non_customer\`, \`human_owns_conversation\`, \`native_ai_active\`, structured body) and, new conversation or not, the first message counts toward the AI send cap (**429** \`send_cap\` with \`Retry-After\`). Nothing is created or changed when refused. Without \`content\` none of this applies.
 
 **Response (201):** \`{ success: true, conversationId, leadId, contactId, createdContact, createdLead, createdConversation, unarchived, channelSwitched, messageId?, verified, canonicalPhone, phoneChanged, verifyReason? }\`. **Errors:** 400 validation (PT-BR message), 403 permission, 409 opt-out.
 
@@ -807,8 +816,8 @@ Send an approved WhatsApp Cloud API (Meta) template to an existing conversation 
 **Body:** conversationId, templateName, languageCode (all required, non-empty strings), components (optional array), optOutAck (optional boolean), idempotencyKey (optional; the \`Idempotency-Key\` header wins over the body field; 1 to 128 chars of letters, digits, \`. _ : -\`).
 
 **Behavior:**
-- Opt-out follows the same rule as \`POST /conversations/start\`: the contact's number (any Brazilian spelling, with or without the country code) in the opt-out list → **409** \`{ error, code: 409, optOut: true }\` and nothing is sent; resend with \`optOutAck: true\` to send anyway (explicit acknowledgement, audited with high severity). An API key of an AI member cannot give this acknowledgement: 400 "Somente uma pessoa pode confirmar este envio — a IA e chaves de API de membros de IA não podem dar esse aceite" (same rule as \`notOnWhatsappAck\`).
-- AI member's key: the agent guards and send cap of \`POST /conversations/send\` apply too (**409** \`non_customer\`, \`human_owns_conversation\`, \`native_ai_active\`; **429** \`send_cap\` with \`Retry-After\`). The template reopens the window, it does not write over a person, the built-in attendant or a non-customer contact.
+- Opt-out follows the same rule as \`POST /conversations/start\`: the contact's number (any Brazilian spelling, with or without the country code) in the opt-out list → **409** \`{ error, code: 409, optOut: true }\` and nothing is sent; resend with \`optOutAck: true\` to send anyway (explicit acknowledgement, audited with high severity). An agent key cannot give this acknowledgement: 400 "Somente uma pessoa pode confirmar este envio — a IA e chaves de API que agem como agente não podem dar esse aceite" (same rule as \`notOnWhatsappAck\`).
+- Agent key: the agent guards and send cap of \`POST /conversations/send\` apply too (**409** \`non_customer\`, \`human_owns_conversation\`, \`native_ai_active\`; **429** \`send_cap\` with \`Retry-After\`). The template reopens the window, it does not write over a person, the built-in attendant or a non-customer contact.
 - Idempotency (24 h per organization): the same key with the same data (conversation, template, language, components) returns the FIRST message without sending again → **200** with \`created: false\`; the same key with different data → **409** \`{ error, code: "idempotency_key_reused" }\`. Without a key every call sends.
 - Only WhatsApp conversations on the official (Meta) number: bridge → 400, Instagram/Messenger → 400, other channels → 400. A conversation of another organization (or outside the key member's portfolio) → 400 "Conversa não encontrada". Validation errors are always 4xx, so do not retry them.
 
@@ -884,10 +893,10 @@ Draft/canceled/completed only (campaigns:full). **Body:** campaignId
 Add recipients to a DRAFT. **Body:** campaignId, optional \`sourceGroupChatId\` (the group those numbers came from — kept for the per-group report) + one of: \`entries: [{ phone, name?, vars? }]\` (≤500) — or \`csv\` (text ≤5 MB) / \`fileId\` (uploaded with fileType import_file) with \`mapping: { phone, name?, email?, company?, varsColumns? }\` and \`dryRun\`. Without mapping the CSV call returns headers + suggestedMapping. **Response:** \`{ success, added, invalid, duplicates, suppressed, existingContacts?, preview? }\`
 
 #### POST /api/v1/campaigns/launch
-**Body:** campaignId, consentAck (required true), bridgeRiskAck (required true on bridge), newNumberRiskAck (required true when safe-defaults returns newNumberRisk — bridge number connected < 3 days ago), groupMembersDmAck (required true when \`audience.source = "group_members"\` — direct-messaging people who never contacted the business), overrideAck + overrideWord "ENTENDO" (only when limits exceed the safe defaults), tierAtLaunch, templateQualityAtLaunch. **Response:** \`{ success, status: "running"|"scheduled", warnings, estimatedCostUsd }\`. Launching is an act of a PERSON: an AI member's key is refused with **403** \`{ code: "human_ack_required" }\` even with \`campaigns: full\` (the agent leaves the draft ready and asks a human to launch it in the app).
+**Body:** campaignId, consentAck (required true), bridgeRiskAck (required true on bridge), newNumberRiskAck (required true when safe-defaults returns newNumberRisk — bridge number connected < 3 days ago), groupMembersDmAck (required true when \`audience.source = "group_members"\` — direct-messaging people who never contacted the business), overrideAck + overrideWord "ENTENDO" (only when limits exceed the safe defaults), tierAtLaunch, templateQualityAtLaunch. **Response:** \`{ success, status: "running"|"scheduled", warnings, estimatedCostUsd }\`. Launching is an act of a PERSON: an agent key (every AI member key, and human keys created as agent) is refused with **403** \`{ code: "human_ack_required" }\` even with \`campaigns: full\` (the agent leaves the draft ready and asks a human to launch it in the app).
 
 #### POST /api/v1/campaigns/pause · POST /api/v1/campaigns/resume · POST /api/v1/campaigns/cancel · POST /api/v1/campaigns/retry-failed
-**Body:** campaignId (+ reason on pause). retry-failed re-queues eligible failures (131049 elapsed, network errors) → \`{ requeued, resumeRequired, pauseCode? }\`. Allowed on \`completed\` (the campaign goes back to running; the channel must be active and the account not read-only, otherwise 400 and nothing is re-queued) and \`paused\` (failures go back to the queue but the campaign STAYS paused: \`resumeRequired: true\`, call \`/campaigns/resume\` to send; when the pause is \`pauseCode: "plan_quota"\` the monthly job resumes it by itself, so \`resumeRequired: false\` and \`pauseCode\` is returned). A \`canceled\` campaign → 400 (duplicate it to send again); running/scheduled → 400. Resuming, retrying a \`completed\` campaign (it sends again) and retrying one paused with \`pauseCode: "plan_quota"\` (it resumes by itself) are acts of a PERSON: an AI member's key → **403** \`{ code: "human_ack_required" }\`; pausing, canceling and retrying another \`paused\` campaign stay available to it.
+**Body:** campaignId (+ reason on pause). retry-failed re-queues eligible failures (131049 elapsed, network errors) → \`{ requeued, resumeRequired, pauseCode? }\`. Allowed on \`completed\` (the campaign goes back to running; the channel must be active and the account not read-only, otherwise 400 and nothing is re-queued) and \`paused\` (failures go back to the queue but the campaign STAYS paused: \`resumeRequired: true\`, call \`/campaigns/resume\` to send; when the pause is \`pauseCode: "plan_quota"\` the monthly job resumes it by itself, so \`resumeRequired: false\` and \`pauseCode\` is returned). A \`canceled\` campaign → 400 (duplicate it to send again); running/scheduled → 400. Resuming, retrying a \`completed\` campaign (it sends again) and retrying one paused with \`pauseCode: "plan_quota"\` (it resumes by itself) are acts of a PERSON: an agent key → **403** \`{ code: "human_ack_required" }\`; pausing, canceling and retrying another \`paused\` campaign stay available to it.
 
 ### Opt-out (suppression) Endpoints
 
@@ -898,7 +907,7 @@ Add recipients to a DRAFT. **Body:** campaignId, optional \`sourceGroupChatId\` 
 **Body:** phone or contactId, reason. Idempotent. **Response:** \`{ success, optOutId }\` (201)
 
 #### DELETE /api/v1/opt-outs
-**Query params:** optOutId. campaigns:full; audited as high. An act of a PERSON: an AI member's key → **403** \`{ code: "human_ack_required" }\`.
+**Query params:** optOutId. campaigns:full; audited as high. An act of a PERSON: an agent key → **403** \`{ code: "human_ack_required" }\`.
 
 ### WhatsApp Template Endpoints (Meta Cloud API)
 
@@ -947,16 +956,16 @@ A scheduled group post is "every day at noon the assistant posts in group X". It
 Create a DRAFT. **Body:** name, groupChatIds (all followed, same channel), schedule (\`{ timezone, times: ["12:00"], days?: [1..7], startAt?, endAt?, jitterMinutes? }\`), content (\`{ kind: "library", library: { items: [{ text, attachmentFileIds? }], order: "sequential"|"random", noRepeatWindow? } }\` or \`{ kind: "ai", ai: { prompt, persona?, customPersona?, requiresApproval?, generateMinutesBefore?, onMissedApproval? } }\`). AI content requires the organization's AI and the group AI switch to be on; \`requiresApproval: false\` additionally requires \`campaigns: full\`, and so does \`onMissedApproval: "send"\` (the pending text is published unapproved when the deadline passes); without it → 403. **Response:** \`{ success, groupPostId }\` (201)
 
 #### POST /api/v1/group-posts/update
-**Body:** groupPostId + any of name, groupChatIds, schedule, content. An active post is rescheduled on the spot; changing the content invalidates any text waiting for approval. With \`campaigns: manage\` only: on an ACTIVE post you may rename (sending the same groupChatIds/schedule/content back is fine), but really changing groups, schedule or content → 403 (pause it first or ask someone with \`campaigns: full\`); setting AI content with \`onMissedApproval: "send"\` (on any status) also needs \`full\`. Drafts and paused posts stay fully editable with \`manage\`, but when someone without \`full\` really changes groups, schedule or content of a post that was already activated, the post is flagged \`reactivationRequired: true\` and resuming it (\`/group-posts/activate\`) then needs \`full\` (403 "esta publicação foi alterada depois de pausada…"); activating clears the flag. Renaming does not flag. With an AI member's key, really changing groups, schedule or content of an ACTIVE post → **403** \`{ code: "human_ack_required" }\` even with \`campaigns: full\` (pause it and leave the change ready for a person to reactivate).
+**Body:** groupPostId + any of name, groupChatIds, schedule, content. An active post is rescheduled on the spot; changing the content invalidates any text waiting for approval. With \`campaigns: manage\` only: on an ACTIVE post you may rename (sending the same groupChatIds/schedule/content back is fine), but really changing groups, schedule or content → 403 (pause it first or ask someone with \`campaigns: full\`); setting AI content with \`onMissedApproval: "send"\` (on any status) also needs \`full\`. Drafts and paused posts stay fully editable with \`manage\`, but when someone without \`full\` really changes groups, schedule or content of a post that was already activated, the post is flagged \`reactivationRequired: true\` and resuming it (\`/group-posts/activate\`) then needs \`full\` (403 "esta publicação foi alterada depois de pausada…"); activating clears the flag. Renaming does not flag. With an agent key (every AI member key, and human keys created as agent), really changing groups, schedule or content of an ACTIVE post → **403** \`{ code: "human_ack_required" }\` even with \`campaigns: full\` (pause it and leave the change ready for a person to reactivate).
 
 #### POST /api/v1/group-posts/activate
-**Body:** groupPostId. Re-validates every target (someone may have stopped following the room) and the schedule. Audited as \`high\`. Requires \`campaigns: full\`. An act of a PERSON (first activation and resuming): an AI member's key → **403** \`{ code: "human_ack_required" }\`.
+**Body:** groupPostId. Re-validates every target (someone may have stopped following the room) and the schedule. Audited as \`high\`. Requires \`campaigns: full\`. An act of a PERSON (first activation and resuming): an agent key → **403** \`{ code: "human_ack_required" }\`.
 
 #### POST /api/v1/group-posts/pause
 **Body:** groupPostId, reason (optional).
 
 #### POST /api/v1/group-posts/approve · POST /api/v1/group-posts/reject
-Decide on the AI text waiting for review. **Body:** groupPostId (+ editedText on approve, reason on reject). Approving is the human check on that text: an AI member's key → **403** \`{ code: "human_ack_required" }\` with or without \`editedText\`; rejecting stays available to it.
+Decide on the AI text waiting for review. **Body:** groupPostId (+ editedText on approve, reason on reject). Approving is the human check on that text: an agent key → **403** \`{ code: "human_ack_required" }\` with or without \`editedText\`; rejecting stays available to it.
 
 ### Reference Endpoints
 
@@ -1194,7 +1203,7 @@ Mark a scheduled calendar event as cancelled.
 
 ### Scheduling Endpoints (Agenda v2)
 
-Appointments for services that use resources (people, rooms, equipment), with the SAME rules as the app screens (capacity, hours, buffers, closures, notice). The organization needs the optional **Scheduling** module on: otherwise every route answers \`400 { error: "Módulo não habilitado: Agenda" }\`. The key's member is the actor (origin \`api\`); keys of AI members can read but writing is \`403 "Chaves de agentes de IA só leem a agenda por esta API"\`.
+Appointments for services that use resources (people, rooms, equipment), with the SAME rules as the app screens (capacity, hours, buffers, closures, notice). The organization needs the optional **Scheduling** module on: otherwise every route answers \`400 { error: "Módulo não habilitado: Agenda" }\`. The key's member is the actor (origin \`api\`). An **agent key** (\`key.actsAs = agent\` in \`GET /me\`; always for AI members) books, reschedules and cancels under the SAME policy as the built-in AI: \`organization.agenda.aiBookingMode\` off = 403, propose = created as \`pending_approval\` for the team to approve, auto = booked; reschedule/cancel need \`aiChangesEnabled\` and a refusal by the AI change rules is \`409 { code: "agent_policy", reason }\`. Send the customer's 1:1 \`conversationId\` (contact and lead come from it); \`force\`, \`fromAppointmentId\` and \`companions\` are refused. Person-only (agent key = 403): status changes, undo, changing resources, closing/reopening resources and resolving conflicts.
 
 **Permissions model.** The key's own permissions apply (when stored on the key; otherwise the member's), the same on reads and writes; a key can never do more than it declares, and closing the whole agenda needs \`agenda: manage\`. **Limits (read cost):** appointment lists span at most 31 days per request (400 above; paginate with \`cursor\`), slots default to a 3-day window (max 7), \`pending\` takes \`limit\` (default 20, max 50 per section); a query that exceeds the server read cap is a 400 asking to narrow the window/resources. Appointment rows are an API projection (no \`organizationId\`, \`_creationTime\`, \`blockStart/End\`, \`createdBy\`).
 
@@ -1476,13 +1485,13 @@ HNBCRM ships an open-standard Agent Skill at \`.claude/skills/hnbcrm/\` that tea
 ### Getting Started
 1. Install the MCP server: \`npx hnbcrm-mcp\` (set HNBCRM_API_URL and HNBCRM_API_KEY env vars)
 2. Copy the skill: \`cp -r .claude/skills/hnbcrm/ ~/.your-agent/skills/hnbcrm/\`
-3. The agent reads SKILL.md and bootstraps by calling \`crm_list_team\` and \`crm_list_boards\`
+3. The agent reads SKILL.md and bootstraps by calling \`crm_whoami\`, \`crm_list_team\` and \`crm_list_boards\`
 
 ---
 
 ## MCP Server Tools
 
-The HNBCRM MCP server (\`npx hnbcrm-mcp\`) exposes 105 tools for AI agents:
+The HNBCRM MCP server (\`npx hnbcrm-mcp\`) exposes 106 tools for AI agents:
 
 ### Lead Management
 
@@ -1598,7 +1607,7 @@ Messages may include \`translatedText\` (the team-language version) and \`metada
 Send an approved Meta (Cloud API) WhatsApp template into an existing conversation (Meta channels only), to re-engage a customer outside the 24h window. Sends a real message and may be billed: only when a human wants it. Same as \`POST /api/v1/conversations/send-template\`.
 - **conversationId**, **templateName**, **languageCode** (required), **components** (optional)
 - **idempotencyKey** (required in the tool; 1-128 chars of \`A-Za-z0-9._:-\`): reuse it to retry the same send; the same key with other data is 409 \`idempotency_key_reused\`
-- **optOutAck** (optional): a number in opt-out is 409 \`optOut: true\`; set it only after a human confirmed (AI members' keys cannot)
+- **optOutAck** (optional): a number in opt-out is 409 \`optOut: true\`; set it only after a human confirmed (agent keys cannot)
 
 #### crm_send_message
 Send a message to a conversation.
@@ -1635,6 +1644,9 @@ Reject a pending handoff request. On a \`bot_suspect\` handoff this means "the o
 - **notes** (string, optional): Reason for rejection
 
 ### Pipeline & Reference Data
+
+#### crm_whoami
+Who am I: organization, member, key (actsAs, readOnly), effective permissions and rate limits (GET /api/v1/me). Call it first.
 
 #### crm_list_boards
 List all pipeline boards with their stages.

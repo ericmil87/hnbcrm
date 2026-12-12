@@ -28,21 +28,28 @@ export const hashString = internalAction({
   },
 });
 
-// Create API key with secure hashing (replaces old plaintext mutation)
+// Create API key with secure hashing (replaces old plaintext mutation).
+// Quem cria precisa de `apiKeys: manage` (a mesma permissão de revogar) e conta com e-mail. Permissões
+// próprias (subconjunto do membro ou preset), agente × pessoa e a trava "nunca acima de quem cria" são
+// validadas em `apiKeys.insertApiKey` (transacional).
 export const createApiKey = action({
   args: {
     organizationId: v.id("organizations"),
     teamMemberId: v.id("teamMembers"),
     name: v.string(),
     expiresAt: v.optional(v.number()),
+    permissions: v.optional(permissionsValidator),
+    preset: v.optional(v.union(v.literal("readOnly"), v.literal("attendance"), v.literal("member"))),
+    actsAs: v.optional(v.union(v.literal("agent"), v.literal("person"))),
+    confirmActsAsPerson: v.optional(v.boolean()),
   },
   returns: v.object({ apiKeyId: v.id("apiKeys"), apiKey: v.string() }),
   handler: async (ctx, args): Promise<{ apiKeyId: Id<"apiKeys">; apiKey: string }> => {
     // Auth check via internal query (auth context propagates from action)
-    const admin: any = await ctx.runQuery(internal.apiKeys.verifyAdmin, {
+    const manager = await ctx.runQuery(internal.apiKeys.verifyKeyManager, {
       organizationId: args.organizationId,
     });
-    if (!admin) throw new Error("Not authorized — admin role required");
+    if (!manager) throw new Error("Not authorized — apiKeys:manage required");
 
     // Generate cryptographically secure API key
     const apiKey = `hnbcrm_${crypto.randomBytes(24).toString("base64url")}`;
@@ -54,8 +61,12 @@ export const createApiKey = action({
       teamMemberId: args.teamMemberId,
       name: args.name,
       keyHash,
-      actorId: admin._id,
+      actorId: manager._id,
       expiresAt: args.expiresAt,
+      ...(args.permissions ? { permissions: args.permissions } : {}),
+      ...(args.preset ? { preset: args.preset } : {}),
+      ...(args.actsAs ? { actsAs: args.actsAs } : {}),
+      ...(args.confirmActsAsPerson !== undefined ? { confirmActsAsPerson: args.confirmActsAsPerson } : {}),
     });
 
     return { apiKeyId, apiKey };

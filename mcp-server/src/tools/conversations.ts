@@ -65,10 +65,10 @@ export function registerConversationTools(
     "crm_send_message",
     "Send a message in a conversation. Can be a customer-facing reply or an internal note visible only to team members. Use isInternal=true for notes between team members. On Instagram and Messenger conversations the Meta service window applies: replies are allowed for 24 hours after the contact's last message (7 days when the conversation came from an ad); outside it the message is stored as failed and nothing is sent. Those channels carry plain text only (no markdown) and there are no templates. With the optional translation module on (v0.80) you can write in the team's language and set `language` to \"auto\" (translate to the conversation's language), \"off\" (send exactly as written) or a language code such as \"es\" to force the outgoing language; omitted = the conversation's own behaviour. Internal notes are never translated. " +
       "SERVER GUARDS (customer-facing messages only; internal notes skip all of them), each answered with a structured error you must respect: " +
-      "HTTP 409 code opt_out (optOut=true) when the number opted out and the customer has not written since (replying to someone who wrote after opting out is allowed); with an AI member's key optOutAck is refused (HTTP 403 code human_ack_required), only a human decides. " +
-      "With an AI member's key: HTTP 409 code non_customer when the contact is marked personal/team/supplier/partner/automated; code human_owns_conversation (with ownerMemberId) when a human took over the conversation or accepted a handoff; code native_ai_active when HNBCRM's built-in AI attendant is answering it on autopilot and your key is not that attendant (assign the lead to yourself with crm_assign_lead, or pause the built-in AI with crm_pause_conversation_ai if available). " +
+      "HTTP 409 code opt_out (optOut=true) when the number opted out and the customer has not written since (replying to someone who wrote after opting out is allowed); with an agent key (every AI member key, and human keys created as agent) optOutAck is refused (HTTP 403 code human_ack_required), only a human decides. " +
+      "With an agent key (every AI member key, and human keys created as agent): HTTP 409 code non_customer when the contact is marked personal/team/supplier/partner/automated; code human_owns_conversation (with ownerMemberId) when a human took over the conversation or accepted a handoff; code native_ai_active when HNBCRM's built-in AI attendant is answering it on autopilot and your key is not that attendant (assign the lead to yourself with crm_assign_lead, or pause the built-in AI with crm_pause_conversation_ai if available). " +
       "For any key: HTTP 409 code window_closed when the official WhatsApp 24h window is closed (use crm_send_template_message). " +
-      "HTTP 429 code send_cap with Retry-After when an AI member's key hits the server send cap (at most 5 AI messages in a row in a conversation without a customer reply, and 30 per minute / 600 per hour per AI member, all its keys combined). notOnWhatsappAck from an AI member's key is HTTP 403 code human_ack_required. " +
+      "HTTP 429 code send_cap with Retry-After when an agent key hits the server send cap (at most 5 AI messages in a row in a conversation without a customer reply, and 30 per minute / 600 per hour per member, all its agent keys combined). notOnWhatsappAck from an agent key is HTTP 403 code human_ack_required. " +
       "Errors carry nextStep: follow it and never loop. Every call carries an idempotencyKey (generated per call when you omit it, and returned in the result or the error): to repeat the SAME send after a timeout, call again with that same idempotencyKey; within 24h it returns the first message (created=false) instead of sending twice.",
     {
       conversationId: z.string().describe("The conversation ID to send to"),
@@ -89,11 +89,11 @@ export function registerConversationTools(
       notOnWhatsappAck: z
         .boolean()
         .optional()
-        .describe("Set to true ONLY after a human confirmed messaging a contact the WhatsApp gateway said is NOT on WhatsApp (audited as high severity). A human must confirm: the server REFUSES this flag when the API key belongs to an AI member"),
+        .describe("Set to true ONLY after a human confirmed messaging a contact the WhatsApp gateway said is NOT on WhatsApp (audited as high severity). A human must confirm: the server REFUSES this flag when the API key acts as an agent (every AI member key; human keys created as agent)"),
       optOutAck: z
         .boolean()
         .optional()
-        .describe("Set to true ONLY after a human confirmed messaging a number that opted out (audited as high severity). Refused (HTTP 403 human_ack_required) for an AI member's API key"),
+        .describe("Set to true ONLY after a human confirmed messaging a number that opted out (audited as high severity). Refused (HTTP 403 human_ack_required) for an agent key (every AI member key, and human keys created as agent)"),
       idempotencyKey: z
         .string()
         .min(1)
@@ -122,7 +122,7 @@ export function registerConversationTools(
                     notOnWhatsapp: true,
                     error: e.message,
                     nextStep:
-                      "The WhatsApp gateway said this number is not on WhatsApp, so the message was NOT sent. Ask a human to confirm before retrying with notOnWhatsappAck: true — an API key of an AI member is refused when it sets it.",
+                      "The WhatsApp gateway said this number is not on WhatsApp, so the message was NOT sent. Ask a human to confirm before retrying with notOnWhatsappAck: true — an agent key (every AI member key, and human keys created as agent) is refused when it sets it.",
                   },
                   null,
                   2
@@ -150,7 +150,7 @@ export function registerConversationTools(
 
   server.tool(
     "crm_start_conversation",
-    "Start (or reopen) a WhatsApp conversation with a phone number or an existing contact. Creates the contact and the lead when missing (the new lead is assigned to the API key's team member, never to the AI attendant) and reuses an existing contact/lead/conversation otherwise — calling it again for the same number just returns the same conversation. On a bridge channel the number is first verified with the WhatsApp gateway and the canonical spelling WhatsApp knows is adopted (e.g. a Brazilian mobile registered without the 9th digit); a number that is not on WhatsApp is rejected. Free-text `content` (first message) only works on bridge channels — on Meta channels start without content and send an approved template from the inbox. If the number opted out, the call fails with an opt-out error (HTTP 409). optOutAck=true is REFUSED by the server (HTTP 400) for an API key of an AI member: the human has to start the conversation in the app. With a human member's key, only retry with optOutAck=true AFTER that human explicitly confirms it is fine to message this person. With an AI member's key and `content`, reopening an existing conversation applies the same guards as crm_send_message (409 non_customer, human_owns_conversation, native_ai_active) and the first message counts toward the AI send cap (429 send_cap with Retry-After); follow nextStep. Get channelConfigId from crm_list_whatsapp_channels.",
+    "Start (or reopen) a WhatsApp conversation with a phone number or an existing contact. Creates the contact and the lead when missing (the new lead is assigned to the API key's team member, never to the AI attendant) and reuses an existing contact/lead/conversation otherwise — calling it again for the same number just returns the same conversation. On a bridge channel the number is first verified with the WhatsApp gateway and the canonical spelling WhatsApp knows is adopted (e.g. a Brazilian mobile registered without the 9th digit); a number that is not on WhatsApp is rejected. Free-text `content` (first message) only works on bridge channels — on Meta channels start without content and send an approved template from the inbox. If the number opted out, the call fails with an opt-out error (HTTP 409). optOutAck=true is REFUSED by the server (HTTP 400) for an agent key (every AI member key, and human keys created as agent): the human has to start the conversation in the app. With a human member's key, only retry with optOutAck=true AFTER that human explicitly confirms it is fine to message this person. With an agent key (every AI member key, and human keys created as agent) and `content`, reopening an existing conversation applies the same guards as crm_send_message (409 non_customer, human_owns_conversation, native_ai_active) and the first message counts toward the AI send cap (429 send_cap with Retry-After); follow nextStep. Get channelConfigId from crm_list_whatsapp_channels.",
     {
       channelConfigId: z.string().describe("WhatsApp number to use (id from crm_list_whatsapp_channels)"),
       phone: z
@@ -170,7 +170,7 @@ export function registerConversationTools(
       optOutAck: z
         .boolean()
         .optional()
-        .describe("Set to true ONLY after a human confirmed messaging a number that opted out (audited as high severity). Refused (HTTP 400) for an AI member's API key"),
+        .describe("Set to true ONLY after a human confirmed messaging a number that opted out (audited as high severity). Refused (HTTP 400) for an agent key (every AI member key, and human keys created as agent)"),
     },
     { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     async (args) => {
@@ -191,7 +191,7 @@ export function registerConversationTools(
                     optOut: true,
                     error: e.message,
                     nextStep:
-                      "This number asked not to receive messages. Ask a human before doing anything else; never set optOutAck on your own. An AI member's API key cannot send optOutAck (the server refuses it with HTTP 400): the human has to do it in the app.",
+                      "This number asked not to receive messages. Ask a human before doing anything else; never set optOutAck on your own. An agent key cannot send optOutAck (the server refuses it with HTTP 400): the human has to do it in the app.",
                   },
                   null,
                   2
@@ -207,7 +207,7 @@ export function registerConversationTools(
 
   server.tool(
     "crm_send_template_message",
-    "Send an approved Meta (Cloud API) WhatsApp template into an existing conversation: the way to re-engage a customer outside the 24h window. SENDS A REAL MESSAGE to a customer and may be billed by Meta: only when a human wants it. `idempotencyKey` is REQUIRED (1-128 chars of A-Za-z0-9._:-): reuse the SAME key when retrying the same send; within 24h the same key and data returns the first message (created=false) without resending, the same key with different data fails with 409 code idempotency_key_reused. Meta channels only: bridge, Instagram and Messenger are rejected. If the number opted out the call fails with HTTP 409 optOut=true. optOutAck=true is REFUSED by the server (HTTP 400) for an API key of an AI member: the human has to send it from the app. With a human member's key, only retry with optOutAck=true AFTER that human explicitly confirms it is fine to message this person (audited as high severity). With an AI member's key the same conversation guards and send cap as crm_send_message apply (409 non_customer, human_owns_conversation, native_ai_active; 429 send_cap); follow nextStep. List templates with crm_list_whatsapp_templates (only APPROVED ones). Errors return the status and body (optOut, code). Requires inbox:reply.",
+    "Send an approved Meta (Cloud API) WhatsApp template into an existing conversation: the way to re-engage a customer outside the 24h window. SENDS A REAL MESSAGE to a customer and may be billed by Meta: only when a human wants it. `idempotencyKey` is REQUIRED (1-128 chars of A-Za-z0-9._:-): reuse the SAME key when retrying the same send; within 24h the same key and data returns the first message (created=false) without resending, the same key with different data fails with 409 code idempotency_key_reused. Meta channels only: bridge, Instagram and Messenger are rejected. If the number opted out the call fails with HTTP 409 optOut=true. optOutAck=true is REFUSED by the server (HTTP 400) for an agent key (every AI member key, and human keys created as agent): the human has to send it from the app. With a human member's key, only retry with optOutAck=true AFTER that human explicitly confirms it is fine to message this person (audited as high severity). With an agent key (every AI member key, and human keys created as agent) the same conversation guards and send cap as crm_send_message apply (409 non_customer, human_owns_conversation, native_ai_active; 429 send_cap); follow nextStep. List templates with crm_list_whatsapp_templates (only APPROVED ones). Errors return the status and body (optOut, code). Requires inbox:reply.",
     {
       conversationId: z.string().describe("Conversation ID (WhatsApp, Meta channel)"),
       templateName: z.string().describe("Approved template name"),
@@ -225,7 +225,7 @@ export function registerConversationTools(
       optOutAck: z
         .boolean()
         .optional()
-        .describe("Set to true ONLY after a human confirmed messaging a number that opted out (audited as high severity). Refused (HTTP 400) for an AI member's API key"),
+        .describe("Set to true ONLY after a human confirmed messaging a number that opted out (audited as high severity). Refused (HTTP 400) for an agent key (every AI member key, and human keys created as agent)"),
     },
     { readOnlyHint: false, destructiveHint: false },
     async ({ idempotencyKey, ...body }) => {
@@ -247,7 +247,7 @@ export function registerConversationTools(
                       ? {
                           optOut: true,
                           nextStep:
-                            "This number asked not to receive messages. Ask a human before doing anything else; never set optOutAck on your own. An AI member's API key cannot send optOutAck (the server refuses it with HTTP 400): the human has to do it in the app.",
+                            "This number asked not to receive messages. Ask a human before doing anything else; never set optOutAck on your own. An agent key cannot send optOutAck (the server refuses it with HTTP 400): the human has to do it in the app.",
                         }
                       : {}),
                     body: e.body,

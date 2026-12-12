@@ -1,4 +1,5 @@
 import { stampLeadChannelIfUnset } from "./lib/leadChannel";
+import { isAgentActor } from "./lib/agentActor";
 import { v, ConvexError, type Infer } from "convex/values";
 import { resolveEntityNotifications, resolveRepliedNotifications } from "./lib/notificationResolve";
 import { foldForSearch } from "./lib/searchFold";
@@ -71,7 +72,6 @@ import {
   HUMAN_ACK_REQUIRED_ERROR,
   recordNotOnWhatsappAck,
 } from "./lib/whatsappCheck";
-import { isAgentActor } from "./lib/agentActor";
 import {
   assertAgentConversationGuards,
   assertRestSendAllowed,
@@ -2470,6 +2470,9 @@ export const internalSendMessage = internalMutation({
     translation: v.optional(outboundTranslationArgValidator),
     // Mesma semântica de `sendMessage.notOnWhatsappAck` (REST/MCP).
     notOnWhatsappAck: v.optional(v.boolean()),
+    // REST: a chave usada. `apiKeyActsAs` decide agente × pessoa no aceite (`lib/agentActor`); `apiKeyId` vai à auditoria.
+    apiKeyActsAs: v.optional(v.union(v.literal("agent"), v.literal("person"))),
+    apiKeyId: v.optional(v.id("apiKeys")),
     // Carteira por responsável: SÓ `POST /inbound/lead` (nota do formulário numa conversa que a própria
     // rota acabou de criar) passa `true`; a carteira do membro da chave não barra a captura.
     systemIngest: v.optional(v.boolean()),
@@ -2507,6 +2510,9 @@ export const internalSendMessageViaApi = internalMutation({
     optOutAck: v.optional(v.boolean()),
     idempotencyKey: v.optional(v.string()),
     idempotencyScope: v.optional(v.union(v.literal("send_message"), v.literal("group_send"))),
+    // Chave usada (frente K): `apiKeyActsAs` decide agente × pessoa nas guardas e no teto; `apiKeyId` vai à auditoria.
+    apiKeyActsAs: v.optional(v.union(v.literal("agent"), v.literal("person"))),
+    apiKeyId: v.optional(v.id("apiKeys")),
   },
   returns: v.object({ messageId: v.id("messages"), created: v.boolean() }),
   handler: async (ctx, args) => {
@@ -2543,8 +2549,9 @@ export const internalSendMessageViaApi = internalMutation({
     }
 
     const isInternal = args.isInternal === true;
-    const { optOutAcked } = await assertRestSendAllowed(ctx, { conversation, member: teamMember, isInternal, optOutAck, now });
-    await takeAgentSendSlot(ctx, { conversation, member: teamMember, isInternal, now });
+    const keyActs = { apiKeyActsAs: args.apiKeyActsAs };
+    const { optOutAcked } = await assertRestSendAllowed(ctx, { conversation, member: teamMember, isInternal, optOutAck, now, ...keyActs });
+    await takeAgentSendSlot(ctx, { conversation, member: teamMember, isInternal, now, ...keyActs });
 
     const messageId = await internalSendMessageCore(ctx, sendArgs);
 
@@ -2555,8 +2562,11 @@ export const internalSendMessageViaApi = internalMutation({
         entityId: messageId,
         action: "create",
         actorId: teamMember._id,
-        actorType: isAgentActor(teamMember) ? "ai" : "human",
-        metadata: { conversationId: args.conversationId, leadId: conversation.leadId, optOutAcknowledged: true, via: "api" },
+        actorType: teamMember.type === "ai" ? "ai" : "human",
+        metadata: {
+          conversationId: args.conversationId, leadId: conversation.leadId, optOutAcknowledged: true, via: "api",
+          ...(args.apiKeyId ? { apiKeyId: args.apiKeyId } : {}),
+        },
         description: "Enviou mensagem para número em opt-out (aceite explícito)",
         severity: "high",
         createdAt: now,
@@ -2602,6 +2612,9 @@ export async function internalSendMessageCore(
     translation?: { authoredText: string; sourceLang: string; targetLang: string; edited?: boolean };
     /** Aceite de envio a número sem WhatsApp confirmado (`lib/whatsappCheck`). */
     notOnWhatsappAck?: boolean;
+    /** REST: chave usada (agente × pessoa no aceite; id na auditoria). */
+    apiKeyActsAs?: "agent" | "person";
+    apiKeyId?: Id<"apiKeys">;
     /** Entrada de sistema (`/inbound/lead`): não aplica a carteira do ator. Ver `internalSendMessage`. */
     systemIngest?: boolean;
   }
@@ -2624,7 +2637,7 @@ export async function internalSendMessageCore(
   await assertGroupConversationSendable(ctx, conversation);
   const notOnWhatsappAcked = args.isInternal
     ? false
-    : await assertManualSendAllowed(ctx, conversation, args.notOnWhatsappAck, teamMember);
+    : await assertManualSendAllowed(ctx, conversation, args.notOnWhatsappAck, teamMember, { actsAs: args.apiKeyActsAs });
   await assertAttachmentsInOrg(ctx, conversation.organizationId, args.attachments);
   await assertAttachmentsInScope(ctx, teamMember, args.attachments);
   const replyMeta = await resolveReplyMeta(ctx, conversation, args.replyToMessageId);
@@ -2657,7 +2670,7 @@ export async function internalSendMessageCore(
     ...translationInsert.fields,
     createdAt: now,
   }));
-  if (notOnWhatsappAcked) await recordNotOnWhatsappAck(ctx, { messageId, member: teamMember, now, via: "api" });
+  if (notOnWhatsappAcked) await recordNotOnWhatsappAck(ctx, { messageId, member: teamMember, now, via: "api", ...(args.apiKeyId ? { apiKeyId: args.apiKeyId } : {}) });
   if (translationInsert.untranslatedTarget) {
     await auditUntranslatedSend(ctx, {
       conversation,
@@ -2713,6 +2726,7 @@ export async function internalSendMessageCore(
       leadId: conversation.leadId,
       isInternal: args.isInternal,
       ...(args.via ? { via: args.via } : {}),
+      ...(args.apiKeyId ? { apiKeyId: args.apiKeyId } : {}),
     },
     description: buildAuditDescription({ action: "create", entityType: "message", metadata: { conversationId: args.conversationId, leadId: conversation.leadId, isInternal: args.isInternal } }),
     severity: "low",
@@ -3857,6 +3871,9 @@ export const internalSendTemplate = internalMutation({
     components: v.optional(v.array(v.any())),
     optOutAck: v.optional(v.boolean()),
     idempotencyKey: v.optional(v.string()),
+    // REST: chave usada (agente × pessoa no aceite de opt-out; id na auditoria).
+    apiKeyActsAs: v.optional(v.union(v.literal("agent"), v.literal("person"))),
+    apiKeyId: v.optional(v.id("apiKeys")),
   },
   returns: v.object({ messageId: v.id("messages"), created: v.boolean() }),
   handler: async (ctx, args) => {
@@ -3936,11 +3953,11 @@ export const internalSendTemplate = internalMutation({
       );
     }
     // O aceite é SEMPRE de uma pessoa (mesma regra do `notOnWhatsappAck` e do /start).
-    if (optedOut && isAgentActor(teamMember)) throw new ConvexError(HUMAN_ACK_REQUIRED_ERROR);
+    if (optedOut && isAgentActor({ member: teamMember, apiKey: { actsAs: args.apiKeyActsAs } })) throw new ConvexError(HUMAN_ACK_REQUIRED_ERROR);
     // Agente: as mesmas guardas de conversa e o mesmo teto do `POST /conversations/send` (o template é o jeito de
     // reabrir a janela, mas não passa por cima de humano, do Atendente nativo nem de "não é cliente").
-    await assertAgentConversationGuards(ctx, { conversation, member: teamMember, now });
-    await takeAgentSendSlot(ctx, { conversation, member: teamMember, isInternal: false, now });
+    await assertAgentConversationGuards(ctx, { conversation, member: teamMember, now, apiKeyActsAs: args.apiKeyActsAs });
+    await takeAgentSendSlot(ctx, { conversation, member: teamMember, isInternal: false, now, apiKeyActsAs: args.apiKeyActsAs });
 
     // Best-effort rendered body — the real text lives in Meta's template definition
     const messageId = await ctx.db.insert("messages", withMessageSearch({
@@ -3992,6 +4009,7 @@ export const internalSendTemplate = internalMutation({
         leadId: conversation.leadId,
         templateName: args.templateName,
         ...(optedOut ? { optOutAcknowledged: true } : {}),
+        ...(args.apiKeyId ? { apiKeyId: args.apiKeyId } : {}),
       },
       description: optedOut
         ? `Enviou template no WhatsApp para número em opt-out (aceite explícito)`

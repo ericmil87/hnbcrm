@@ -110,11 +110,12 @@ function setup() {
 }
 
 describe("isAgentActor (porta única)", () => {
-  test("membro IA é agente; humano e ausente não", () => {
-    expect(isAgentActor({ type: "ai" })).toBe(true);
-    expect(isAgentActor({ type: "human" })).toBe(false);
-    expect(isAgentActor(null)).toBe(false);
-    expect(isAgentActor(undefined)).toBe(false);
+  test("membro IA é agente; humano e ausente não; chave de humano actsAs agent é agente", () => {
+    expect(isAgentActor({ member: { type: "ai" } })).toBe(true);
+    expect(isAgentActor({ member: { type: "human" } })).toBe(false);
+    expect(isAgentActor({ member: null })).toBe(false);
+    expect(isAgentActor({ member: undefined })).toBe(false);
+    expect(isAgentActor({ member: { type: "human" }, apiKey: { actsAs: "agent" } })).toBe(true);
   });
   test("parseSendGuardError lê o corpo mesmo serializado de novo", () => {
     const body = { status: 409, code: "non_customer", error: "x \"y\"" };
@@ -237,6 +238,35 @@ describe("contato \"não é cliente\", conversa de humano, IA nativa", () => {
     expect(a.status).toBe(409);
     expect(a.json).toMatchObject({ code: "human_owns_conversation", ownerMemberId: s.humanId });
     expect((await send(t, HUMAN_KEY, { conversationId: s.conversationId, content: "3" })).status).toBe(201);
+  });
+
+  test("chave de humano com actsAs agent cai na mesma guarda: 409 human_owns_conversation; a chave de pessoa dele passa", async () => {
+    const t = setup();
+    const s = await seed(t);
+    const AS_AGENT_KEY = "hnb_test_rest_send_bia_agent_5";
+    const BIA_PERSON_KEY = "hnb_test_rest_send_bia_person_6";
+    await t.run(async (ctx) => {
+      const now = Date.now();
+      const biaId = await ctx.db.insert("teamMembers", {
+        organizationId: s.organizationId, userId: await ctx.db.insert("users", {}), name: "Bia", role: "admin", type: "human",
+        status: "active", createdAt: now, updatedAt: now,
+      } as any);
+      await ctx.db.insert("apiKeys", {
+        organizationId: s.organizationId, teamMemberId: biaId, name: "agente", keyHash: await sha256Hex(AS_AGENT_KEY),
+        isActive: true, actsAs: "agent", createdAt: now,
+      });
+      await ctx.db.insert("apiKeys", {
+        organizationId: s.organizationId, teamMemberId: biaId, name: "pessoa", keyHash: await sha256Hex(BIA_PERSON_KEY),
+        isActive: true, createdAt: now,
+      });
+      await ctx.db.patch(s.conversationId, { aiPausedUntil: Number.MAX_SAFE_INTEGER });
+      await ctx.db.patch(s.leadId, { assignedTo: s.humanId });
+    });
+    const a = await send(t, AS_AGENT_KEY, { conversationId: s.conversationId, content: "1" });
+    expect(a.status).toBe(409);
+    expect(a.json).toMatchObject({ code: "human_owns_conversation", ownerMemberId: s.humanId });
+    expect(await outbound(t, s.conversationId)).toHaveLength(0);
+    expect((await send(t, BIA_PERSON_KEY, { conversationId: s.conversationId, content: "2" })).status).toBe(201);
   });
 
   test("Atendente IA nativo em piloto automático: agente 409 native_ai_active; humano passa; modo sugestão não barra", async () => {
