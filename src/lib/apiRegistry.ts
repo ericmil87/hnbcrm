@@ -620,16 +620,16 @@ export const ALL_ENDPOINTS: ApiEndpoint[] = [
     path: "/api/v1/tasks/overdue",
     category: "Tarefas",
     title: "Tarefas Atrasadas",
-    description: "Lista tarefas com data de vencimento no passado e status pendente ou em andamento.",
+    description: "Lista tarefas com data de vencimento no passado e status pendente ou em andamento, da que venceu mais recentemente para a mais antiga. Tarefa sem prazo não aparece.",
     params: [
-      { name: "limit", type: "number", required: false, location: "query", description: "Limite de resultados (max 500)", default: "200" },
-      { name: "cursor", type: "string", required: false, location: "query", description: "Cursor para paginação" },
+      { name: "limit", type: "number", required: false, location: "query", description: "Limite de resultados (1 a 500)", default: "200" },
+      { name: "cursor", type: "string", required: false, location: "query", description: "nextCursor da página anterior (formato prazo|criação|id); cursor fora do formato responde 400" },
     ],
     responseExample: {
       tasks: [
         { _id: "tk1a2b3c4d5e6f7g", title: "Enviar proposta", type: "task", status: "pending", priority: "urgent", dueDate: 1739534400000, _creationTime: 1739448000000 },
       ],
-      nextCursor: "1739534400000|tk1a2b3c4d5e6f7g",
+      nextCursor: "1739534400000|1739448000000|tk1a2b3c4d5e6f7g",
       hasMore: false,
     },
   },

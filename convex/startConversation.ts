@@ -81,7 +81,7 @@ import { checkBridgeNumber } from "./lib/bridgeNumberCheck";
 import { channelConfigPatchFor } from "./lib/conversationListFields";
 import { scheduleWebhookEvent } from "./lib/webhookDispatch";
 import { withMessageSearch } from "./lib/messageSearch";
-import { LOOKUP_MIN_GAP_MS, canonicalContactPatch, contactNumberWasChecked, isMarkedNotOnWhatsapp, reserveWhatsappLookup, setWhatsappCheck } from "./lib/whatsappCheck";
+import { HUMAN_ACK_REQUIRED_ERROR, LOOKUP_MIN_GAP_MS, canonicalContactPatch, contactNumberWasChecked, isMarkedNotOnWhatsapp, reserveWhatsappLookup, setWhatsappCheck } from "./lib/whatsappCheck";
 
 const TEAM_SOURCE_NAME = "Conversa iniciada pela equipe";
 const MAX_CONTENT_CHARS = 4096;
@@ -1158,6 +1158,8 @@ async function startConversationCore(
         `${OPT_OUT_ERROR_PREFIX} Este número pediu para não receber mensagens. Confirme que quer continuar mesmo assim.`
       );
     }
+    // O aceite é SEMPRE de uma pessoa (mesma regra do `notOnWhatsappAck`): membro `ai` não aceita.
+    if (optedOut && member.type === "ai") throw new ConvexError(HUMAN_ACK_REQUIRED_ERROR);
 
     // 5. Contato (cria só com permissão de contatos, como `createContact`)
     let createdContact = false;

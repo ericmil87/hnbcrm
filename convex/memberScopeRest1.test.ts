@@ -374,12 +374,12 @@ describe("tarefas", () => {
     expect(delegated.contact).toBeNull();
     expect((mine.find((x: any) => x.title === "TAREFA-DO-B") as any).lead.title).toBe("LEAD-DO-B");
     expect(leaks(mine)).toEqual([]);
-    const overdue = await t.query(internal.tasks.internalGetOverdueTasks, { organizationId: s.organizationId, actorMemberId: s.B.memberId });
+    const overdue = await t.query(internal.tasks.internalGetOverdueTasks, { organizationId: s.organizationId, now: Date.now(), actorMemberId: s.B.memberId });
     expect((overdue.tasks as any[]).map((x) => x.title).sort()).toEqual(["TAREFA-DELEGADA", "TAREFA-DO-B"]);
     expect(leaks(overdue)).toEqual([]);
-    const all = await t.query(internal.tasks.internalGetOverdueTasks, { organizationId: s.organizationId, actorMemberId: s.admin.memberId });
+    const all = await t.query(internal.tasks.internalGetOverdueTasks, { organizationId: s.organizationId, now: Date.now(), actorMemberId: s.admin.memberId });
     expect(leaks(all)).toContain("TAREFA-DO-A");
-    const sys = await t.query(internal.tasks.internalGetOverdueTasks, { organizationId: s.organizationId });
+    const sys = await t.query(internal.tasks.internalGetOverdueTasks, { organizationId: s.organizationId, now: Date.now() });
     expect(leaks(sys)).toContain("TAREFA-DO-A");
   });
 

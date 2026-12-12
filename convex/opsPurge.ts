@@ -100,6 +100,8 @@ const ORG_TABLES: { table: string; index: string }[] = [
   { table: "campaignRecipients", index: "by_organization" },
   { table: "campaigns", index: "by_organization" },
   { table: "optOuts", index: "by_organization" },
+  // Chaves de idempotência da REST (send-template): registro técnico, 24 h.
+  { table: "restIdempotencyKeys", index: "by_organization_and_created_at" },
   { table: "whatsappTemplates", index: "by_organization" },
   { table: "orgSecrets", index: "by_organization" },
   { table: "pendingActions", index: "by_organization_and_status" },

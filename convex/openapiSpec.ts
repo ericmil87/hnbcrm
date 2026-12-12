@@ -760,7 +760,7 @@ const OPENAPI_BASE = `{
                   "boardId": { "type": "string", "description": "Board do lead criado" },
                   "stageId": { "type": "string", "description": "Estágio do lead criado" },
                   "content": { "type": "string", "description": "Primeira mensagem (somente bridge)" },
-                  "optOutAck": { "type": "boolean", "description": "Aceite humano explícito para contatar número em opt-out" }
+                  "optOutAck": { "type": "boolean", "description": "Aceite humano explícito para contatar número em opt-out. Chave de membro de IA não pode dar o aceite (400, mesma regra do notOnWhatsappAck)." }
                 }
               }
             }
@@ -908,8 +908,11 @@ const OPENAPI_BASE = `{
       "post": {
         "tags": ["Conversas"],
         "summary": "Enviar template do WhatsApp",
-        "description": "Envia um template aprovado do WhatsApp Cloud API (reengajamento fora da janela de 24 h). Só vale em conversas de WhatsApp com número oficial (Meta): em conversa de Instagram ou Messenger responde 400 «Instagram e Messenger não permitem iniciar conversa nem templates; a pessoa precisa escrever primeiro.». Requer permissão inbox: reply na chave de API.",
+        "description": "Envia um template aprovado do WhatsApp Cloud API (reengajamento fora da janela de 24 h). Só vale em conversas de WhatsApp com número oficial (Meta): em conversa de Instagram ou Messenger responde 400 «Instagram e Messenger não permitem iniciar conversa nem templates; a pessoa precisa escrever primeiro.»; bridge e outros canais também 400. Opt-out: mesma regra do /conversations/start — número em opt-out (qualquer grafia) responde 409 com optOut: true até reenviar com optOutAck=true (aceite explícito, auditado com severidade alta). Idempotência opcional: cabeçalho Idempotency-Key (ou campo idempotencyKey), válida por 24 h; mesma chave com os mesmos dados devolve a 1ª mensagem (200, created: false) sem reenviar; mesma chave com outros dados = 409 code idempotency_key_reused. Erros de validação são sempre 4xx (não repita). Requer permissão inbox: reply na chave de API.",
         "operationId": "sendTemplate",
+        "parameters": [
+          { "name": "Idempotency-Key", "in": "header", "required": false, "schema": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[A-Za-z0-9._:-]+$" }, "description": "Opcional. Mesma chave + mesmos dados em 24 h = mesma mensagem, sem reenviar." }
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -921,7 +924,9 @@ const OPENAPI_BASE = `{
                   "conversationId": { "type": "string" },
                   "templateName": { "type": "string" },
                   "languageCode": { "type": "string", "example": "pt_BR" },
-                  "components": { "type": "array", "items": { "type": "object", "additionalProperties": true } }
+                  "components": { "type": "array", "items": { "type": "object", "additionalProperties": true } },
+                  "optOutAck": { "type": "boolean", "description": "Aceite explícito para enviar a número em opt-out (sem ele: 409 optOut). Auditado com severidade alta. Chave de membro de IA não pode dar o aceite (400, mesma regra do notOnWhatsappAck)." },
+                  "idempotencyKey": { "type": "string", "description": "Alternativa ao cabeçalho Idempotency-Key (o cabeçalho vence)." }
                 }
               }
             }
@@ -936,7 +941,23 @@ const OPENAPI_BASE = `{
                   "type": "object",
                   "properties": {
                     "success": { "type": "boolean", "const": true },
-                    "messageId": { "type": "string" }
+                    "messageId": { "type": "string" },
+                    "created": { "type": "boolean", "const": true }
+                  }
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Repetição idempotente: a mensagem da 1ª chamada, nada foi reenviado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": { "type": "boolean", "const": true },
+                    "messageId": { "type": "string" },
+                    "created": { "type": "boolean", "const": false }
                   }
                 }
               }
@@ -945,6 +966,21 @@ const OPENAPI_BASE = `{
           "400": { "$ref": "#/components/responses/BadRequest" },
           "401": { "$ref": "#/components/responses/Unauthorized" },
           "403": { "$ref": "#/components/responses/Forbidden" },
+          "409": {
+            "description": "Número em opt-out ({ error, code: 409, optOut: true }; reenvie com optOutAck=true) ou chave de idempotência reaproveitada com outros dados ({ error, code: idempotency_key_reused })",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": { "type": "string" },
+                    "code": { "oneOf": [{ "type": "integer", "const": 409 }, { "type": "string", "const": "idempotency_key_reused" }] },
+                    "optOut": { "type": "boolean" }
+                  }
+                }
+              }
+            }
+          },
           "500": { "$ref": "#/components/responses/InternalError" }
         }
       }
@@ -1457,7 +1493,7 @@ const OPENAPI_BASE = `{
       "get": {
         "tags": ["Tarefas"],
         "summary": "Tarefas atrasadas",
-        "description": "Lista tarefas com data de vencimento no passado e status pendente ou em andamento. Requer permissão tasks: view_own na chave de API.",
+        "description": "Lista tarefas com data de vencimento no passado e status pendente ou em andamento, da que venceu mais recentemente para a mais antiga (prazo desc). Tarefa sem prazo não aparece. Cursor = nextCursor da página anterior; cursor fora do formato (inclusive o de antes desta ordem) responde 400: recomece sem cursor. Requer permissão tasks: view_own na chave de API.",
         "operationId": "getOverdueTasks",
         "parameters": [
           { "name": "limit", "in": "query", "schema": { "type": "integer", "default": 200, "maximum": 500 }, "description": "Limite de resultados" },
@@ -1479,6 +1515,7 @@ const OPENAPI_BASE = `{
               }
             }
           },
+          "400": { "$ref": "#/components/responses/BadRequest" },
           "401": { "$ref": "#/components/responses/Unauthorized" },
           "403": { "$ref": "#/components/responses/Forbidden" },
           "500": { "$ref": "#/components/responses/InternalError" }

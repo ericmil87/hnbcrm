@@ -554,6 +554,8 @@ export async function confirmGroupPendingAction(
       channelRetries: undefined,
       pausedReason: undefined,
       pausedBy: undefined,
+      // Ativação confirmada exige `campaigns:full`: limpa o carimbo de "alterada depois de pausada".
+      reactivationRequired: undefined,
       startedAt: post.startedAt ?? now,
       updatedAt: now,
     });

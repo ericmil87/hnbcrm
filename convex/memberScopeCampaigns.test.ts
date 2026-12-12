@@ -171,9 +171,10 @@ test("dono do número opera a própria campanha de ponta a ponta", async () => {
   await B2.mutation(api.campaigns.clearRecipients, { campaignId: created });
   await t.run((c) => c.db.patch(campB, { status: "running" } as never));
   await B2.mutation(api.campaigns.pauseCampaign, { campaignId: campB });
+  // Frente F (F3): reenviar falhas vale em pausada (e concluída), não em cancelada.
+  await B2.mutation(api.campaigns.retryFailed, { campaignId: campB });
   await B2.mutation(api.campaigns.resumeCampaign, { campaignId: campB });
   await B2.mutation(api.campaigns.cancelCampaign, { campaignId: campB });
-  await B2.mutation(api.campaigns.retryFailed, { campaignId: campB });
   await B2.mutation(api.campaigns.deleteCampaign, { campaignId: dup });
   expect((await t.run((c) => c.db.get(created)))?.name).toBe("renomeada");
   await cancelPendingJobs(t);

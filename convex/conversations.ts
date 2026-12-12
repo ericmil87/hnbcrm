@@ -25,6 +25,7 @@ import {
   canSeeLeadDoc,
   LEAD_NOT_FOUND,
   canSeeLeadId,
+  CONVERSATION_NOT_FOUND,
 } from "./lib/memberScopeDb";
 import { SCOPE_ALL, type MemberScope } from "./lib/memberScope";
 import { batchGet } from "./lib/batchGet";
@@ -62,7 +63,17 @@ import { notificationCopy } from "./lib/notificationCopy";
 import { escalateFollowUpsOfConversation } from "./lib/followUpOps";
 import { assertGroupConversationSendable, resolveGroupMentions } from "./lib/groupGuard";
 import { deliveryRetryInfo } from "./lib/messageRetry";
-import { assertManualSendAllowed, clearNotFoundFails, clearWhatsappCheck, recordNotOnWhatsappAck } from "./lib/whatsappCheck";
+import {
+  assertManualSendAllowed,
+  clearNotFoundFails,
+  clearWhatsappCheck,
+  contactOfConversation,
+  HUMAN_ACK_REQUIRED_ERROR,
+  isOptedOutAnySpelling,
+  recordNotOnWhatsappAck,
+} from "./lib/whatsappCheck";
+import { OPT_OUT_ERROR_PREFIX } from "./lib/startConversation";
+import { fingerprintOf, matchRestIdempotency, recordRestIdempotency } from "./lib/restIdempotency";
 import { RADAR_MIN_CHARS, matchesKeyword } from "./lib/groupAgentCore";
 import { parseTestCommand, phoneAllowedForReset } from "./testReset";
 import { getLeadRef } from "./lib/leadRef";
@@ -3692,7 +3703,15 @@ export const internalSetGroupPresence = internalMutation({
   },
 });
 
-// Internal: send a WhatsApp template message (re-engagement outside the 24h window)
+// Internal: send a WhatsApp template message (re-engagement outside the 24h window).
+// Served by REST `POST /api/v1/conversations/send-template` (and the MCP tool over it).
+// Opt-out follows the same rule as `POST /conversations/start` (`startConversationCore`):
+// refused with `OPT_OUT_ERROR_PREFIX` (REST 409 `optOut: true`) unless `optOutAck: true`,
+// refused for `ai` members (HUMAN_ACK_REQUIRED_ERROR, like `notOnWhatsappAck`), and the
+// acknowledged send is audited with severity `high`.
+// `idempotencyKey` (optional): same key + same data within 24 h returns the first message
+// without sending again (`created: false`); same key + other data = 409.
+// Validation errors are `ConvexError` (REST 4xx), never a plain Error (500).
 export const internalSendTemplate = internalMutation({
   args: {
     conversationId: v.id("conversations"),
@@ -3700,25 +3719,43 @@ export const internalSendTemplate = internalMutation({
     templateName: v.string(),
     languageCode: v.string(),
     components: v.optional(v.array(v.any())),
+    optOutAck: v.optional(v.boolean()),
+    idempotencyKey: v.optional(v.string()),
   },
-  returns: v.id("messages"),
+  returns: v.object({ messageId: v.id("messages"), created: v.boolean() }),
   handler: async (ctx, args) => {
     const teamMember = await ctx.db.get(args.teamMemberId);
-    if (!teamMember) throw new Error("Team member not found");
+    if (!teamMember) throw new ConvexError("Membro não encontrado nesta organização");
 
     const conversation = await ctx.db.get(args.conversationId);
-    if (!conversation) throw new Error("Conversation not found");
-    // Guarda de org: o ator tem de pertencer à org da conversa (isolação de tenant)
-    if (teamMember.organizationId !== conversation.organizationId) {
-      throw new Error("Membro não pertence à organização da conversa");
+    // Conversa de outra org responde igual à inexistente (não confirma que o id existe).
+    if (!conversation || teamMember.organizationId !== conversation.organizationId) {
+      throw new ConvexError(CONVERSATION_NOT_FOUND);
     }
     await assertConversationAccess(ctx, teamMember, conversation);
-    await assertOutboundAllowed(ctx, conversation.organizationId);
+
+    const now = Date.now();
+    const fingerprint = fingerprintOf([
+      args.conversationId,
+      args.templateName,
+      args.languageCode,
+      args.components ?? null,
+    ]);
+    if (args.idempotencyKey !== undefined) {
+      const replay = await matchRestIdempotency(
+        ctx,
+        { organizationId: conversation.organizationId, scope: "send_template", key: args.idempotencyKey, fingerprint, now },
+        (message) => new ConvexError(message)
+      );
+      if (replay?.messageId) return { messageId: replay.messageId, created: false };
+    }
+
+    await assertOutboundAllowed(ctx, conversation.organizationId, now);
     if (conversation.channel !== "whatsapp") {
       if (conversation.channel === "instagram" || conversation.channel === "messenger") {
         throw new ConvexError("Instagram e Messenger não permitem iniciar conversa nem templates; a pessoa precisa escrever primeiro.");
       }
-      throw new Error("Template messages are only supported on the whatsapp channel");
+      throw new ConvexError("Templates só valem em conversas de WhatsApp");
     }
 
     // Templates are exclusive to the official WhatsApp Cloud API. Reject them for a
@@ -3740,12 +3777,30 @@ export const internalSendTemplate = internalMutation({
       config = configs.find((c) => c.channel === "whatsapp" && c.status === "active") ?? null;
     }
     if (config && configProvider(config) === "bridge") {
-      throw new Error(
+      throw new ConvexError(
         "Templates são exclusivos da WhatsApp Cloud API oficial e não estão disponíveis no canal bridge"
       );
     }
 
-    const now = Date.now();
+    // Opt-out (mesma regra do /start): avisar, não travar — mas o aceite é explícito e auditado.
+    // Telefone como o dispatch o lê; sem DDI também casa com o opt-out guardado com DDI.
+    const contact = await contactOfConversation(ctx, conversation);
+    const toPhone = contact?.whatsappNumber ?? contact?.phone ?? null;
+    let optedOut = false;
+    if (toPhone) {
+      const org = await ctx.db.get(conversation.organizationId);
+      const normalized = normalizeCampaignPhone(toPhone, resolveDefaultCountry(org?.settings));
+      optedOut =
+        (await isOptedOutAnySpelling(ctx, conversation.organizationId, toPhone)) ||
+        (normalized.ok && (await isOptedOutAnySpelling(ctx, conversation.organizationId, normalized.phone)));
+    }
+    if (optedOut && args.optOutAck !== true) {
+      throw new ConvexError(
+        `${OPT_OUT_ERROR_PREFIX} Este número pediu para não receber mensagens. Confirme que quer continuar mesmo assim.`
+      );
+    }
+    // O aceite é SEMPRE de uma pessoa (mesma regra do `notOnWhatsappAck` e do /start).
+    if (optedOut && teamMember.type === "ai") throw new ConvexError(HUMAN_ACK_REQUIRED_ERROR);
 
     // Best-effort rendered body — the real text lives in Meta's template definition
     const messageId = await ctx.db.insert("messages", withMessageSearch({
@@ -3796,9 +3851,12 @@ export const internalSendTemplate = internalMutation({
         conversationId: args.conversationId,
         leadId: conversation.leadId,
         templateName: args.templateName,
+        ...(optedOut ? { optOutAcknowledged: true } : {}),
       },
-      description: buildAuditDescription({ action: "create", entityType: "message", metadata: { conversationId: args.conversationId, leadId: conversation.leadId } }),
-      severity: "low",
+      description: optedOut
+        ? `Enviou template no WhatsApp para número em opt-out (aceite explícito)`
+        : buildAuditDescription({ action: "create", entityType: "message", metadata: { conversationId: args.conversationId, leadId: conversation.leadId } }),
+      severity: optedOut ? "high" : "low",
       createdAt: now,
     });
 
@@ -3830,7 +3888,19 @@ export const internalSendTemplate = internalMutation({
 
     await scheduleOutboundDispatch(ctx, conversation, messageId);
 
-    return messageId;
+    if (args.idempotencyKey !== undefined) {
+      await recordRestIdempotency(ctx, {
+        organizationId: conversation.organizationId,
+        scope: "send_template",
+        key: args.idempotencyKey,
+        fingerprint,
+        conversationId: args.conversationId,
+        messageId,
+        now,
+      });
+    }
+
+    return { messageId, created: true };
   },
 });
 

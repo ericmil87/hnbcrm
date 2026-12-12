@@ -226,6 +226,19 @@ describe("POST /api/v1/conversations/start", () => {
     expect(ok.json.success).toBe(true);
   });
 
+  test("opt-out: chave de membro IA não dá o aceite (400, mesma regra do notOnWhatsappAck)", async () => {
+    const t = convexTest(schema, modules);
+    const s = await seed(t);
+    await t.run(async (ctx) => {
+      await ctx.db.insert("optOuts", { organizationId: s.organizationId, phone: "5585999994444", source: "manual", createdAt: Date.now() } as any);
+      await ctx.db.patch(s.agentId, { type: "ai" }); // a AGENT_KEY passa a ser de um membro IA
+    });
+    const res = await call(t, AGENT_KEY, "POST", "/api/v1/conversations/start", { channelConfigId: s.bridgeId, phone: "85 99999-4444", optOutAck: true });
+    expect(res.status).toBe(400);
+    expect(res.json.error).toMatch(/Somente uma pessoa pode confirmar este envio/);
+    expect(await t.run(async (ctx) => (await ctx.db.query("conversations").collect()).length)).toBe(0);
+  });
+
   test("telefone inválido e número sem WhatsApp → 400 com a mensagem PT-BR", async () => {
     const t = convexTest(schema, modules);
     const s = await seed(t);

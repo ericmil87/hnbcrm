@@ -41,6 +41,7 @@ import {
   cancelCampaignHandler,
   retryFailedArgs,
   retryFailedHandler,
+  retryFailedReturns,
 } from "./campaigns";
 import {
   listOptOutsArgs,
@@ -144,7 +145,7 @@ export const internalCancelCampaign = internalMutation({
 });
 export const internalRetryFailed = internalMutation({
   args: { ...retryFailedArgs, ...actor },
-  returns: v.object({ requeued: v.number() }),
+  returns: retryFailedReturns,
   handler: retryFailedHandler,
 });
 

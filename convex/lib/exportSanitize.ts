@@ -34,6 +34,8 @@ export const EXCLUDED_BACKUP_TABLES: readonly string[] = [
   "schedCustomerNotices",
   // Melhorias B2 (item 9): registro técnico dos lembretes ao cliente (idempotência e motivo); mesmo critério dos avisos.
   "schedReminders",
+  // Chaves de idempotência da REST (send-template): registro técnico de 24 h, sem valor num restore.
+  "restIdempotencyKeys",
   "apiKeys",
   "orgSecrets",
   // Descriptor CIFRADO da mídia de grupo não baixada (carrega o `MediaKey`).

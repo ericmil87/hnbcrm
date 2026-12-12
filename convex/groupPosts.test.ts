@@ -1424,3 +1424,189 @@ describe("watchdog", () => {
     expect((post.timeline ?? []).some((e) => e.kind === "watchdog")).toBe(true);
   });
 });
+
+/**
+ * Frente F (F2): `campaigns:manage` não ativa a publicação "por tabela".
+ *  (A) Com a publicação ATIVA, mudar destinos, agenda ou conteúdo exige `full`
+ *      (renomear, e salvar o wizard reenviando o mesmo conteúdo, continua `manage`).
+ *  (B) "Se ninguém aprovar, publicar assim mesmo" (`onMissedApproval: "send"`)
+ *      equivale a "sem aprovação" e exige `full` na criação e na edição.
+ */
+describe("F2: edição que equivale a ativar exige campaigns:full", () => {
+  const update = (userId: Id<"users">, args: Record<string, unknown>) =>
+    asUser(userId).mutation(api.groupPosts.update, args as any);
+
+  test("(A) publicação ativa: manage não troca grupos, agenda nem conteúdo; full troca", async () => {
+    const s = await seed();
+    const postId = await createPost(s, { groups: [s.g1.groupChatId] });
+    await activate(s, postId);
+    const before = await postDoc(postId);
+
+    await expect(update(s.manager.userId, { groupPostId: postId, groupChatIds: [s.g1.groupChatId, s.g2.groupChatId] }))
+      .rejects.toThrow(/Pause a publicação ou peça a alguém com permissão total/);
+    await expect(update(s.manager.userId, { groupPostId: postId, schedule: dailySchedule({ times: ["18:00"] }) }))
+      .rejects.toThrow(/permissão total/);
+    await expect(update(s.manager.userId, { groupPostId: postId, content: libraryContent(["Outro texto"]) }))
+      .rejects.toThrow(/permissão total/);
+    const after = await postDoc(postId);
+    expect(after.targets).toEqual(before.targets);
+    expect(after.schedule).toEqual(before.schedule);
+    expect(after.content).toEqual(before.content);
+
+    await update(s.admin.userId, { groupPostId: postId, groupChatIds: [s.g1.groupChatId, s.g2.groupChatId] });
+    expect((await postDoc(postId)).targets).toHaveLength(2);
+  });
+
+  test("(A) publicação ativa: manage renomeia mesmo reenviando tudo igual (como o wizard faz)", async () => {
+    const s = await seed();
+    const postId = await createPost(s, { content: libraryContent(["Um", "Dois"]) });
+    await activate(s, postId);
+    // O worker andou o cursor depois que o app leu o doc: o app reenvia o conteúdo sem ele.
+    await t.run(async (ctx) => {
+      const p = (await ctx.db.get(postId))!;
+      await ctx.db.patch(postId, { content: { ...p.content, library: { ...p.content.library!, cursor: 1 } } });
+    });
+    const post = await postDoc(postId);
+    await update(s.manager.userId, {
+      groupPostId: postId,
+      name: "Novo nome",
+      groupChatIds: [s.g2.groupChatId, s.g1.groupChatId], // mesma lista, outra ordem
+      schedule: { ...post.schedule, times: [...post.schedule.times] },
+      content: libraryContent(["Um", "Dois"]),
+    });
+    expect((await postDoc(postId)).name).toBe("Novo nome");
+  });
+
+  test("(A) pausada ou rascunho: manage continua editando tudo", async () => {
+    const s = await seed();
+    const postId = await createPost(s, { groups: [s.g1.groupChatId] });
+    await update(s.manager.userId, { groupPostId: postId, content: libraryContent(["Rascunho"]) });
+    await activate(s, postId);
+    await asUser(s.manager.userId).mutation(api.groupPosts.pause, { groupPostId: postId });
+    await update(s.manager.userId, { groupPostId: postId, groupChatIds: [s.g2.groupChatId] });
+    await update(s.manager.userId, { groupPostId: postId, schedule: dailySchedule({ times: ["18:00"] }) });
+    const post = await postDoc(postId);
+    expect(post.targets.map((x) => x.groupChatId)).toEqual([s.g2.groupChatId]);
+    expect(post.schedule.times).toEqual(["18:00"]);
+  });
+
+  test("(B) onMissedApproval send: manage não cria nem configura; full sim; reenviar igual não pede full", async () => {
+    const s = await seed();
+    await enableAi(s);
+    await expect(
+      createPost(s, { content: aiContent({ onMissedApproval: "send" }), as: s.manager.userId })
+    ).rejects.toThrow(/ninguém aprova a tempo exige permissão total/);
+
+    const draftId = await createPost(s, { content: aiContent(), as: s.manager.userId });
+    await expect(update(s.manager.userId, { groupPostId: draftId, content: aiContent({ onMissedApproval: "send" }) }))
+      .rejects.toThrow(/permissão total/);
+    expect((await postDoc(draftId)).content.ai?.onMissedApproval).toBe("skip");
+
+    // Full configura; depois o manage salva o nome reenviando o MESMO conteúdo (não escala nada).
+    await update(s.admin.userId, { groupPostId: draftId, content: aiContent({ onMissedApproval: "send" }) });
+    await update(s.manager.userId, { groupPostId: draftId, name: "Só o nome", content: aiContent({ onMissedApproval: "send" }) });
+    expect((await postDoc(draftId)).name).toBe("Só o nome");
+    // Mas mudar o prompt mantendo "send" é texto novo publicado sem aprovação: full.
+    await expect(update(s.manager.userId, {
+      groupPostId: draftId, content: aiContent({ onMissedApproval: "send", prompt: "Outro assunto" }),
+    })).rejects.toThrow(/permissão total/);
+
+    const adminPost = await createPost(s, { content: aiContent({ onMissedApproval: "send" }) });
+    expect((await postDoc(adminPost)).content.ai?.onMissedApproval).toBe("send");
+  });
+
+  test("pausar → editar com manage → retomar com manage é recusado; full retoma e limpa o carimbo", async () => {
+    const s = await seed();
+    const postId = await createPost(s, { groups: [s.g1.groupChatId] });
+    await activate(s, postId);
+    await asUser(s.manager.userId).mutation(api.groupPosts.pause, { groupPostId: postId });
+    await update(s.manager.userId, { groupPostId: postId, groupChatIds: [s.g2.groupChatId] });
+    expect((await postDoc(postId)).reactivationRequired).toBe(true);
+
+    await expect(
+      asUser(s.manager.userId).mutation(api.groupPosts.activate, { groupPostId: postId })
+    ).rejects.toThrow(/foi alterada depois de pausada; peça a alguém com permissão total/);
+    expect((await postDoc(postId)).status).toBe("paused");
+
+    await activate(s, postId);
+    const post = await postDoc(postId);
+    expect(post.status).toBe("active");
+    expect(post.reactivationRequired).toBeUndefined();
+  });
+
+  test("pausar → retomar com manage sem editar continua valendo; renomear pausada não carimba; full editando não carimba", async () => {
+    const s = await seed();
+    const postId = await createPost(s);
+    await activate(s, postId);
+    await asUser(s.manager.userId).mutation(api.groupPosts.pause, { groupPostId: postId });
+    const p = await postDoc(postId);
+    // Renomear reenviando tudo igual (como o wizard).
+    await update(s.manager.userId, {
+      groupPostId: postId, name: "Outro nome",
+      groupChatIds: p.targets.map((x) => x.groupChatId), schedule: p.schedule, content: libraryContent(["Bom dia, {{grupo}}!"]),
+    });
+    expect((await postDoc(postId)).reactivationRequired).toBeUndefined();
+    await asUser(s.manager.userId).mutation(api.groupPosts.activate, { groupPostId: postId });
+    expect((await postDoc(postId)).status).toBe("active");
+
+    await asUser(s.manager.userId).mutation(api.groupPosts.pause, { groupPostId: postId });
+    await update(s.admin.userId, { groupPostId: postId, schedule: dailySchedule({ times: ["18:00"] }) });
+    expect((await postDoc(postId)).reactivationRequired).toBeUndefined();
+    await asUser(s.manager.userId).mutation(api.groupPosts.activate, { groupPostId: postId });
+    expect((await postDoc(postId)).status).toBe("active");
+  });
+
+  test("ativa criada pela REST com startAt fora da meia-noite e noRepeatWindow no sequencial: manage renomeia", async () => {
+    const s = await seed();
+    const startAt = NOW - 2 * HOUR + 17 * 60 * 1000; // 07:17 local, não 00:00
+    const postId = await createPost(s, {
+      schedule: dailySchedule({ startAt }),
+      content: { kind: "library", library: { items: [{ text: "Um" }, { text: "Dois" }], order: "sequential", noRepeatWindow: 1 } },
+    });
+    await activate(s, postId);
+    // O wizard reaproveita o startAt original e descarta noRepeatWindow no sequencial.
+    await update(s.manager.userId, {
+      groupPostId: postId, name: "Renomeada", schedule: dailySchedule({ startAt }), content: libraryContent(["Um", "Dois"]),
+    });
+    expect((await postDoc(postId)).name).toBe("Renomeada");
+  });
+
+  test("conteúdo reenviado igual: preserva cursor e pendente; IA sem aprovação renomeia com manage", async () => {
+    const s = await seed();
+    await enableAi(s);
+    const postId = await createPost(s, { content: aiContent({ requiresApproval: false }) });
+    await t.run(async (ctx) => {
+      await ctx.db.patch(postId, {
+        pending: { text: "Texto", generatedAt: NOW, dueAt: SLOT_1, slotKey: "2026-09-16T12:00", status: "approved" },
+      });
+    });
+    await update(s.manager.userId, { groupPostId: postId, name: "IA renomeada", content: aiContent({ requiresApproval: false }) });
+    const post = await postDoc(postId);
+    expect(post.name).toBe("IA renomeada");
+    expect(post.pending?.text).toBe("Texto");
+    // Mudar o conteúdo de verdade continua exigindo full.
+    await expect(
+      update(s.manager.userId, { groupPostId: postId, content: aiContent({ requiresApproval: false, prompt: "Outro" }) })
+    ).rejects.toThrow(/permiss/i);
+
+    const libId = await createPost(s, { content: libraryContent(["Um", "Dois"]) });
+    await t.run(async (ctx) => {
+      const p = (await ctx.db.get(libId))!;
+      await ctx.db.patch(libId, { content: { ...p.content, library: { ...p.content.library!, cursor: 1 } } });
+    });
+    await update(s.manager.userId, { groupPostId: libId, name: "x", content: libraryContent(["Um", "Dois"]) });
+    expect((await postDoc(libId)).content.library?.cursor).toBe(1);
+  });
+
+  test("horário devido: reenviar a mesma agenda preserva o slot (não marca pulado)", async () => {
+    const s = await seed();
+    const postId = await createPost(s);
+    await activate(s, postId);
+    vi.setSystemTime(SLOT_1 + 60_000); // slot venceu e o tique não rodou
+    const p = await postDoc(postId);
+    await update(s.manager.userId, { groupPostId: postId, name: "Renomeada", schedule: p.schedule });
+    const after = await postDoc(postId);
+    expect(after.stats.skipped).toBe(0);
+    expect(after.nextRunAt).toBe(SLOT_1);
+  });
+});

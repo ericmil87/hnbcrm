@@ -24,7 +24,7 @@
  *   2. biblioteca com pelo menos um item;
  *   3. conteúdo `ai` exige `orgAiActive` E `aiConfig.groupAgentEnabled`.
  */
-import { v, type ObjectType } from "convex/values";
+import { ConvexError, v, type ObjectType } from "convex/values";
 import { action, internalQuery, mutation, query, MutationCtx, QueryCtx } from "./_generated/server";
 import { internal } from "./_generated/api";
 import { Doc, Id } from "./_generated/dataModel";
@@ -42,7 +42,15 @@ import {
   groupPostContentValidator,
   groupPostScheduleValidator,
 } from "./schema";
-import { MAX_POST_TARGETS, validateGroupPostContent } from "./lib/groupPostCore";
+import {
+  GROUP_POST_FULL_REQUIRED_ACTIVE,
+  GROUP_POST_FULL_REQUIRED_MISSED_SEND,
+  GROUP_POST_REACTIVATION_REQUIRED,
+  MAX_POST_TARGETS,
+  groupPostEditChanges,
+  publishesWithoutApprovalOnMiss,
+  validateGroupPostContent,
+} from "./lib/groupPostCore";
 import { describeSchedule, slotKey, validateGroupPostSchedule } from "./lib/groupPostSchedule";
 import {
   addPostTimeline,
@@ -124,6 +132,39 @@ async function assertAiContentAllowed(
   }
   if (org?.settings.aiConfig?.groupAgentEnabled !== true) {
     throw new Error("Ative a IA em grupos (Configurações → IA) para gerar publicações");
+  }
+}
+
+/** O ator tem `campaigns:full`? (sem lançar; para decidir carimbos, não para autorizar) */
+async function hasCampaignsFull(
+  ctx: MutationCtx,
+  organizationId: Id<"organizations">,
+  actorMemberId: Id<"teamMembers"> | undefined
+): Promise<boolean> {
+  try {
+    await authorizeGroups(ctx, organizationId, "campaigns", "full", actorMemberId);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Exige `campaigns:full` com uma recusa legível (ConvexError chega inteiro ao app
+ * em produção; o `Error` comum vira "Server Error"). Só a falta de permissão é
+ * traduzida: o resto (ator de outra org, agente inativo) sobe como veio.
+ */
+async function requireCampaignsFull(
+  ctx: MutationCtx,
+  organizationId: Id<"organizations">,
+  actorMemberId: Id<"teamMembers"> | undefined,
+  message: string
+): Promise<void> {
+  try {
+    await authorizeGroups(ctx, organizationId, "campaigns", "full", actorMemberId);
+  } catch (e) {
+    if (e instanceof Error && e.message.startsWith("Permissão insuficiente")) throw new ConvexError(message);
+    throw e;
   }
 }
 
@@ -305,6 +346,10 @@ export async function createHandler(ctx: MutationCtx, args: CreateArgs) {
     if (args.content.kind === "ai" && args.content.ai?.requiresApproval === false) {
       await authorizeGroups(ctx, args.organizationId, "campaigns", "full", args.actorMemberId);
     }
+    // "Se ninguém aprovar, publicar assim mesmo" equivale a "sem aprovação" quando o prazo vence.
+    if (publishesWithoutApprovalOnMiss(args.content)) {
+      await requireCampaignsFull(ctx, args.organizationId, args.actorMemberId, GROUP_POST_FULL_REQUIRED_MISSED_SEND);
+    }
 
     const { channelConfigId } = await resolveTargets(ctx, args.organizationId, args.groupChatIds);
     // Carteira por responsável: o restrito só publica em salas dos números dele.
@@ -375,8 +420,32 @@ export async function updateHandler(ctx: MutationCtx, args: UpdateArgs) {
     const member = await authorizeGroupPost(ctx, post, "campaigns", "manage", args.actorMemberId);
     if (post.status === "ended") throw new Error("Publicação encerrada não pode ser editada");
 
+    // Frente F (F2): `manage` edita rascunho/pausada à vontade e o nome de uma ativa. Mudar de
+    // verdade destinos, agenda ou conteúdo de uma publicação ATIVA é decisão de quem ativa
+    // (`full`); o app reenvia tudo a cada salvar, por isso compara com o que está gravado e
+    // só aplica o que mudou de fato.
+    const changes = groupPostEditChanges(post, args);
+    const realChange = changes.targets || changes.schedule || changes.content;
+    if (post.status === "active" && realChange) {
+      await requireCampaignsFull(ctx, post.organizationId, args.actorMemberId, GROUP_POST_FULL_REQUIRED_ACTIVE);
+    }
+    if (args.content !== undefined && changes.content && publishesWithoutApprovalOnMiss(args.content)) {
+      await requireCampaignsFull(ctx, post.organizationId, args.actorMemberId, GROUP_POST_FULL_REQUIRED_MISSED_SEND);
+    }
+
     const now = Date.now();
     const patch: Partial<Doc<"groupPosts">> = { updatedAt: now };
+
+    // Publicação já iniciada (pausada) alterada por quem não tem `full`: retomar passa a exigir
+    // `full` (senão pausar → editar → retomar com `manage` contornaria a trava acima).
+    if (
+      post.startedAt !== undefined &&
+      realChange &&
+      post.reactivationRequired !== true &&
+      !(await hasCampaignsFull(ctx, post.organizationId, args.actorMemberId))
+    ) {
+      patch.reactivationRequired = true;
+    }
 
     if (args.name !== undefined) {
       const name = args.name.trim();
@@ -384,13 +453,15 @@ export async function updateHandler(ctx: MutationCtx, args: UpdateArgs) {
       patch.name = name;
     }
 
-    if (args.schedule !== undefined) {
+    if (args.schedule !== undefined && changes.schedule) {
       const schedule = validateGroupPostSchedule(args.schedule);
       if (!schedule.ok) throw new Error(schedule.error);
       patch.schedule = schedule.value;
     }
 
-    if (args.content !== undefined) {
+    // Conteúdo reenviado igual não é aplicado: preserva o cursor/índices do worker e o texto
+    // pendente de aprovação.
+    if (args.content !== undefined && changes.content) {
       const content = validateGroupPostContent(args.content);
       if (!content.ok) throw new Error(content.error);
       await assertAiContentAllowed(ctx, post.organizationId, args.content);
@@ -403,7 +474,7 @@ export async function updateHandler(ctx: MutationCtx, args: UpdateArgs) {
       patch.pending = undefined;
     }
 
-    if (args.groupChatIds !== undefined) {
+    if (args.groupChatIds !== undefined && changes.targets) {
       const { channelConfigId } = await resolveTargets(ctx, post.organizationId, args.groupChatIds);
       if (!groupPostVisible(await loadMemberScope(ctx, member), { channelConfigId })) {
         throw new Error("Grupo não encontrado");
@@ -433,7 +504,7 @@ export async function updateHandler(ctx: MutationCtx, args: UpdateArgs) {
         owedRunAt <= now &&
         post.lastSlotKey !== owedSlot;
 
-      if (owed && args.schedule === undefined) {
+      if (owed && !changes.schedule) {
         await ctx.db.patch(fresh._id, { nextRunAt: owedRunAt, nextSlotKey: owedSlot });
         await scheduleGroupPostTick(ctx, (await ctx.db.get(fresh._id))!, now, now);
       } else {
@@ -511,8 +582,14 @@ export async function activateHandler(ctx: MutationCtx, args: ActivateArgs) {
     // da sessão pausava a agenda e só um admin conseguia religá-la. A PRIMEIRA
     // ativação — o momento em que o CRM passa a escrever sozinho numa sala de
     // gente real — continua exigindo `campaigns:full`.
-    const resuming = post.status === "paused" && post.startedAt !== undefined;
-    const member = await authorizeGroupPost(ctx, post, "campaigns", resuming ? "manage" : "full", args.actorMemberId);
+    // Frente F (F2): publicação alterada depois de pausada por quem não tem `full`
+    // (`reactivationRequired`) volta a exigir `full`, como a 1ª ativação.
+    const startedAndPaused = post.status === "paused" && post.startedAt !== undefined;
+    const resuming = startedAndPaused && post.reactivationRequired !== true;
+    const member = await authorizeGroupPost(ctx, post, "campaigns", startedAndPaused ? "manage" : "full", args.actorMemberId);
+    if (startedAndPaused && !resuming) {
+      await requireCampaignsFull(ctx, post.organizationId, args.actorMemberId, GROUP_POST_REACTIVATION_REQUIRED);
+    }
     if (post.status === "active") return null;
     if (post.status === "ended") throw new Error("Publicação encerrada — duplique para reativar");
 
@@ -545,6 +622,7 @@ export async function activateHandler(ctx: MutationCtx, args: ActivateArgs) {
       channelRetries: undefined,
       pausedReason: undefined,
       pausedBy: undefined,
+      reactivationRequired: undefined,
       startedAt: post.startedAt ?? now,
       updatedAt: now,
     });
