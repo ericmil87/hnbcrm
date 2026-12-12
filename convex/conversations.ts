@@ -30,7 +30,7 @@ import {
 import { SCOPE_ALL, type MemberScope } from "./lib/memberScope";
 import { batchGet } from "./lib/batchGet";
 import { buildAuditDescription } from "./lib/auditDescription";
-import { parseCursor, buildCursorFromCreationTime, paginateResults } from "./lib/cursor";
+import { parseCursor, buildCursorFromCreationTime, paginateResults, isPaginationCursorError } from "./lib/cursor";
 import { scheduleOutboundDispatch } from "./lib/outboundDispatch";
 import {
   auditUntranslatedSend,
@@ -2354,10 +2354,11 @@ export const internalGetMessagesPage = internalQuery({
         .withIndex("by_conversation_and_created", (q) => q.eq("conversationId", args.conversationId))
         .order("desc")
         .paginate({ numItems, cursor: args.cursor ?? null });
-    } catch {
-      // Cursor que não veio de `nextCursor` (ou de outra consulta): a rota responde 400.
-      if (args.cursor) return "invalid_cursor";
-      throw new Error("Could not read messages");
+    } catch (error) {
+      // Cursor que não veio de `nextCursor` (ou de outra consulta): a rota responde 400. Qualquer
+      // outro erro (limite de leitura, falha interna) sobe como veio.
+      if (args.cursor && isPaginationCursorError(error)) return "invalid_cursor";
+      throw error;
     }
 
     const messages = await decorateApiMessages(ctx, [...page.page].reverse());

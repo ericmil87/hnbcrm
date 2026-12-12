@@ -12,6 +12,7 @@ import { convexTest } from "convex-test";
 import { trackT } from "./lib/pendingJobs.test-helper";
 import { Id } from "./_generated/dataModel";
 import schema from "./schema";
+import { isPaginationCursorError } from "./lib/cursor";
 
 const modules = import.meta.glob("./**/!(*.*.*)*.*s");
 const KEY = "hnb_test_mcp_defects_0001";
@@ -418,7 +419,15 @@ describe("revisão: mensagens e BANT", () => {
   test("cursor inválido = 400 (guarda por leitura: o convex-test não lança com cursor desconhecido, o Convex real lança)", () => {
     const read = (f: string) => readFileSync(path.join(__dirname, f), "utf8");
     const query = read("conversations.ts").slice(read("conversations.ts").indexOf("export const internalGetMessagesPage"));
-    expect(query.slice(0, 2500)).toMatch(/catch \{[\s\S]*?if \(args\.cursor\) return "invalid_cursor"/);
+    expect(query.slice(0, 2500)).toMatch(
+      /catch \(error\) \{[\s\S]*?if \(args\.cursor && isPaginationCursorError\(error\)\) return "invalid_cursor";\s*throw error;/
+    );
+    // Só erro de cursor vira 400; o resto (limite de leitura, falha interna) é relançado.
+    expect(isPaginationCursorError(new Error("Uncaught Error: Invalid cursor: expected ..."))).toBe(true);
+    expect(isPaginationCursorError(new Error("InvalidCursor"))).toBe(true);
+    expect(isPaginationCursorError(new Error("Too many bytes read in a single function execution"))).toBe(false);
+    expect(isPaginationCursorError(new Error("Could not read messages"))).toBe(false);
+    expect(isPaginationCursorError(undefined)).toBe(false);
     const router = read("router.ts");
     expect(router).toMatch(/if \(page === "invalid_cursor"\) return errorResponse\("Invalid cursor: use nextCursor from the previous page", 400\)/);
   });
