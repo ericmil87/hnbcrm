@@ -399,6 +399,40 @@ describe("P1-9: pedido de aprovação humana", () => {
     expect((await post("/api/v1/approvals/request", { kind: "campaign_launch", note: "n" })).status).toBe(400);
     expect((await post("/api/v1/approvals/request", { kind: "custom", entityId: ids.b.leadId, note: "n" })).status).toBe(404);
   });
+
+  test("campanha: quem não tem campaigns:view recebe 404 (não confirma que existe); com a permissão, 201", async () => {
+    const { t, ids, post } = await seed();
+    const campaignId = await t.run(async (ctx) => {
+      const configId = await ctx.db.insert("channelConfigs", {
+        organizationId: ids.a.organizationId, channel: "whatsapp", provider: "meta", displayName: "Oficial", status: "active",
+        createdAt: NOW, updatedAt: NOW,
+      } as any);
+      return await ctx.db.insert("campaigns", {
+        organizationId: ids.a.organizationId, name: "Black Friday", status: "draft", channelConfigId: configId, provider: "meta",
+        content: { kind: "text", variants: [{ text: "Oi" }] }, audience: { source: "manual" },
+        schedule: { timezone: "UTC", windowStartHour: 0, windowEndHour: 24, days: [0, 1, 2, 3, 4, 5, 6] },
+        pacing: { minDelaySec: 1, maxDelaySec: 2, batchSize: 0, batchPauseMin: 0, maxPerHour: 100, maxPerDay: 1000 },
+        safeMode: true, safety: { checkNumbersFirst: false },
+        stats: { total: 0, pending: 0, queued: 0, sent: 0, delivered: 0, read: 0, replied: 0, failed: 0, skipped: 0, optedOut: 0, consecutiveFailures: 0 },
+        createdBy: ids.a.adminId, createdAt: NOW, updatedAt: NOW,
+      } as never);
+    });
+    const aiKey = await t.run(async (ctx) => (await ctx.db.query("apiKeys").collect()).find((k) => k.name === "ia")!._id);
+    await t.run((ctx) =>
+      ctx.db.patch(aiKey, {
+        permissions: {
+          leads: "view_all", contacts: "view", inbox: "reply", tasks: "none", reports: "none",
+          team: "none", settings: "none", auditLogs: "none", apiKeys: "none", campaigns: "none",
+        },
+      } as any)
+    );
+    const hidden = await post("/api/v1/approvals/request", { kind: "campaign_launch", entityId: campaignId, note: "lançar" }, AI_KEY);
+    expect(hidden.status).toBe(404);
+    expect(JSON.stringify(await hidden.json())).not.toContain("Black Friday");
+    await t.run((ctx) => ctx.db.patch(aiKey, { permissions: undefined } as any));
+    const ok = await post("/api/v1/approvals/request", { kind: "campaign_launch", entityId: campaignId, note: "lançar" }, AI_KEY);
+    expect(ok.status).toBe(201);
+  });
 });
 
 describe("achados do E2E", () => {

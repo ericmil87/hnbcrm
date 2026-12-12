@@ -2199,6 +2199,7 @@ http.route({
         organizationId: auth.organizationId,
         actorMemberId: auth.teamMemberId,
         ...keyActorFields(auth),
+        canViewCampaigns: hasPermission(auth.permissions, "campaigns", "view"),
         kind: body.kind,
         ...(typeof body.entityId === "string" && body.entityId.trim() ? { entityId: body.entityId.trim() } : {}),
         note: body.note,
