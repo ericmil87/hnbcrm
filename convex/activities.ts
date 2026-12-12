@@ -7,6 +7,9 @@ import { parseCursor, buildCursorFromCreationTime, paginateResults } from "./lib
 import { getActiveMembership } from "./lib/auth";
 import { assertLeadAccess, canAccessLead, canSeeLeadDoc, loadMemberScope } from "./lib/memberScopeDb";
 import { restActorScope } from "./lib/memberScopeRest";
+import { assertCanEditRecord, isLeadOfMember } from "./lib/recordAccess";
+import { permissionsValidator } from "./schema";
+import type { Permissions } from "./lib/permissions";
 
 // Get activities for a lead
 export const getActivities = query({
@@ -73,6 +76,8 @@ export const createActivity = mutation({
 
     if (!userMember) throw new Error("Not authorized");
     await assertLeadAccess(ctx, userMember, lead);
+    // P0-3: registrar na linha do tempo é escrita no lead (`leads: edit_own`; de outro = `edit_all`).
+    assertCanEditRecord({ member: userMember, category: "leads", isOwn: isLeadOfMember(lead, userMember._id) });
 
     return await ctx.db.insert("activities", {
       organizationId: lead.organizationId,
@@ -193,6 +198,8 @@ export const internalCreateActivity = internalMutation({
     content: v.optional(v.string()),
     metadata: v.optional(v.record(v.string(), v.any())),
     teamMemberId: v.id("teamMembers"),
+    /** REST: permissões EFETIVAS da chave. Ausente = as do membro. */
+    actorPermissions: v.optional(permissionsValidator),
   },
   returns: v.id("activities"),
   handler: async (ctx, args) => {
@@ -206,6 +213,7 @@ export const internalCreateActivity = internalMutation({
     // OUTRA org também (a regra do restrito nega qualquer lead que não é dele).
     const scope = await loadMemberScope(ctx, teamMember);
     if (!(await canSeeLeadDoc(ctx, scope, lead))) throw new Error("Lead not found");
+    assertCanEditRecord({ member: teamMember, permissions: args.actorPermissions as Permissions | undefined, category: "leads", isOwn: isLeadOfMember(lead, teamMember._id) });
 
     return await ctx.db.insert("activities", {
       organizationId: lead.organizationId,

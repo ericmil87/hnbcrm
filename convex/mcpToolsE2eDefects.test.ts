@@ -104,7 +104,7 @@ describe("D8: errorResult num lugar só, com status e sem pilha", () => {
     const opt = JSON.parse(errorResult(new HnbCrmApiError("opt", 409, { error: "opt", code: 409, optOut: true })).content[0].text);
     expect(opt.optOut).toBe(true);
     expect(opt.nextStep).toMatch(/Ask a human/);
-    expect(opt.nextStep).toMatch(/AI member's API key cannot send optOutAck \(the server refuses it with HTTP 400\)/);
+    expect(opt.nextStep).toMatch(/agent key \(every AI member key, and human keys created as agent\) cannot send optOutAck \(the server refuses it with HTTP 400\)/);
   });
   test("nenhum arquivo de tools tem helper local de erro nem errorResult(e.message)", () => {
     for (const f of ["campaigns.ts", "groups.ts", "notifications.ts", "tasks.ts", "leads.ts", "contacts.ts"]) {

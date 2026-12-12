@@ -159,6 +159,7 @@ describe("validade dos pares categoria:nível", () => {
       .filter((key) => ROUTE_PERMISSIONS[key] === "authenticated")
       .sort();
     expect(sentinela).toEqual([
+      "GET /api/v1/me",
       "GET /api/v1/notifications/preferences",
       "GET /api/v1/team-members",
       "PUT /api/v1/notifications/preferences",
@@ -224,7 +225,32 @@ describe("sanidade dos mapeamentos-chave", () => {
 
   test("authenticateApiKey completa a chave legada (sem agenda) antes de qualquer checagem", () => {
     const bloco = ROUTER_SOURCE.slice(ROUTER_SOURCE.indexOf("async function authenticateApiKey"));
-    expect(bloco.slice(0, 1500)).toContain("completeLegacyPermissions(apiKeyRecord.permissions)");
+    // effectiveKeyPermissions = completeLegacyPermissions da chave, depois interseção com o membro.
+    expect(bloco.slice(0, 1500)).toContain("effectiveKeyPermissions(teamMember, apiKeyRecord.permissions)");
+  });
+
+  test("P0-3: escritas exigem nível de escrita (leads edit_own, inbox reply, tasks edit_own); leituras de tarefa seguem view_own", () => {
+    const expected: Record<string, { category: string; level: string }> = {
+      "POST /api/v1/leads/update": { category: "leads", level: "edit_own" },
+      "POST /api/v1/leads/move-stage": { category: "leads", level: "edit_own" },
+      "POST /api/v1/leads/assign": { category: "leads", level: "edit_own" },
+      "POST /api/v1/activities": { category: "leads", level: "edit_own" },
+      "POST /api/v1/leads/handoff": { category: "inbox", level: "reply" },
+      "POST /api/v1/conversations/send": { category: "inbox", level: "reply" },
+      "POST /api/v1/groups/send": { category: "inbox", level: "reply" },
+      "POST /api/v1/tasks/create": { category: "tasks", level: "edit_own" },
+      "POST /api/v1/tasks/update": { category: "tasks", level: "edit_own" },
+      "POST /api/v1/tasks/complete": { category: "tasks", level: "edit_own" },
+      "POST /api/v1/tasks/delete": { category: "tasks", level: "edit_own" },
+      "POST /api/v1/tasks/assign": { category: "tasks", level: "edit_own" },
+      "POST /api/v1/tasks/snooze": { category: "tasks", level: "edit_own" },
+      "POST /api/v1/tasks/bulk": { category: "tasks", level: "edit_own" },
+      "POST /api/v1/tasks/comments/add": { category: "tasks", level: "edit_own" },
+      "GET /api/v1/tasks": { category: "tasks", level: "view_own" },
+      "GET /api/v1/tasks/comments": { category: "tasks", level: "view_own" },
+    };
+    for (const [key, level] of Object.entries(expected)) expect(ROUTE_PERMISSIONS[key], key).toEqual(level);
+    expect(ROUTE_PERMISSIONS["GET /api/v1/me"]).toBe("authenticated");
   });
 
   test("apagar lead exige leads:full, como leads.deleteLead", () => {
@@ -296,6 +322,7 @@ describe("comportamento do gate requireRoutePermission", () => {
       .sort();
     // Só as self-scoped/requireAuth-puro passam com key válida sem níveis.
     expect(liberadas).toEqual([
+      "GET /api/v1/me",
       "GET /api/v1/notifications/preferences",
       "GET /api/v1/team-members",
       "PUT /api/v1/notifications/preferences",

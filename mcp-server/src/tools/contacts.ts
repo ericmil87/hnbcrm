@@ -98,7 +98,7 @@ export function registerContactTools(server: McpServer, client: HnbCrmClient) {
 
   server.tool(
     "crm_update_contact",
-    "Update an existing contact's information. Only provided fields are changed; omitted fields remain unchanged. `relation` sets the contact type: personal/team/supplier/partner/automated mark the contact as NOT a customer (the AI attendant stops replying and processing, follow-ups/campaigns stop, open leads are archived); customer brings it back as a lead (restores the most recent lead or creates one); null clears it — and clearing a non-customer type ALSO brings the contact back as a lead (restores the most recent one or CREATES a new lead), because an unclassified contact is treated as a customer. Changing `relation` needs contacts:edit and a key of a HUMAN member (AI member keys get 403).",
+    "Update an existing contact's information. Only provided fields are changed; omitted fields remain unchanged. `relation` sets the contact type: personal/team/supplier/partner/automated mark the contact as NOT a customer (the AI attendant stops replying and processing, follow-ups/campaigns stop, open leads are archived); customer brings it back as a lead (restores the most recent lead or creates one); null clears it — and clearing a non-customer type ALSO brings the contact back as a lead (restores the most recent one or CREATES a new lead), because an unclassified contact is treated as a customer. Changing `relation` needs contacts:edit and a key that acts as a PERSON (agent keys, including every AI member key, get 403).",
     {
       contactId: z.string().describe("ID of the contact to update"),
       ...extendedContactFields,

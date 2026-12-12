@@ -25,7 +25,7 @@
 import { ConvexError } from "convex/values";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import type { Doc } from "../_generated/dataModel";
-import { HUMAN_ONLY_PREFIX, isAgentActor } from "./agentActor";
+import { HUMAN_ONLY_PREFIX, agentActorOf, isAgentActor, type ApiKeyActsAs } from "./agentActor";
 import { contactOfConversation, HUMAN_ACK_REQUIRED_ERROR, isOptedOutAnySpelling, latestOptOutAnySpelling } from "./whatsappCheck";
 import { normalizeCampaignPhone } from "./phone";
 import { resolveDefaultCountry } from "./orgPhone";
@@ -165,10 +165,10 @@ async function whatsappOfficialWindow(
  */
 export async function assertAgentConversationGuards(
   ctx: MutationCtx,
-  args: { conversation: Doc<"conversations">; member: Doc<"teamMembers">; now: number }
+  args: { conversation: Doc<"conversations">; member: Doc<"teamMembers">; now: number; apiKeyActsAs?: ApiKeyActsAs }
 ): Promise<void> {
   const { conversation, member, now } = args;
-  if (!isAgentActor(member) || conversation.kind === "group") return;
+  if (!agentActorOf(member, args.apiKeyActsAs) || conversation.kind === "group") return;
   const lead = await getLeadRef(ctx.db, conversation.leadId);
   const contact = await contactOfConversation(ctx, conversation);
 
@@ -187,7 +187,7 @@ export async function assertAgentConversationGuards(
   // Conversa assumida por humano (ou repasse aceito): pausa indefinida da IA e o lead está com uma pessoa.
   if (isAiPaused(conversation.aiPausedUntil) && lead?.assignedTo && lead.assignedTo !== member._id) {
     const owner = await ctx.db.get(lead.assignedTo);
-    if (owner && owner.organizationId === conversation.organizationId && !isAgentActor(owner)) {
+    if (owner && owner.organizationId === conversation.organizationId && !isAgentActor({ member: owner })) {
       throw sendGuardError({
         status: 409,
         code: "human_owns_conversation",
@@ -229,11 +229,13 @@ export async function assertRestSendAllowed(
     isInternal: boolean;
     optOutAck?: boolean;
     now: number;
+    /** `actsAs` da chave (frente K): chave de pessoa criada "age como agente" cai nas mesmas guardas. */
+    apiKeyActsAs?: ApiKeyActsAs;
   }
 ): Promise<{ optOutAcked: boolean }> {
   const { conversation, member, now } = args;
   if (args.isInternal) return { optOutAcked: false };
-  const agent = isAgentActor(member);
+  const agent = agentActorOf(member, args.apiKeyActsAs);
   const direct = conversation.kind !== "group";
 
   // 1. Opt-out (qualquer ator) — só quando o cliente não voltou a escrever depois dele.
@@ -245,7 +247,7 @@ export async function assertRestSendAllowed(
         code: "opt_out",
         optOut: true,
         error: agent
-          ? "Este número pediu para não receber mensagens e não escreveu desde então. A mensagem NÃO foi enviada: só uma pessoa da equipe pode decidir enviar mesmo assim (a IA e chaves de API de membros de IA não podem dar esse aceite)."
+          ? "Este número pediu para não receber mensagens e não escreveu desde então. A mensagem NÃO foi enviada: só uma pessoa da equipe pode decidir enviar mesmo assim (a IA e chaves de API que agem como agente não podem dar esse aceite)."
           : "Este número pediu para não receber mensagens e não escreveu desde então. Confirme que quer continuar mesmo assim (optOutAck: true).",
       });
     }
@@ -259,7 +261,7 @@ export async function assertRestSendAllowed(
   }
 
   // 2–4. Só agente: "não é cliente", conversa de humano, Atendente nativo ativo.
-  await assertAgentConversationGuards(ctx, { conversation, member, now });
+  await assertAgentConversationGuards(ctx, { conversation, member, now, apiKeyActsAs: args.apiKeyActsAs });
 
   // 5. WhatsApp oficial com a janela de 24 h fechada (qualquer ator): a Meta recusaria depois (131026).
   const window = await whatsappOfficialWindow(ctx, conversation);
@@ -288,10 +290,11 @@ export async function takeAgentSendSlot(
     member: Doc<"teamMembers">;
     isInternal: boolean;
     now: number;
+    apiKeyActsAs?: ApiKeyActsAs;
   }
 ): Promise<void> {
   const { conversation, member, now } = args;
-  if (args.isInternal || !isAgentActor(member)) return;
+  if (args.isInternal || !agentActorOf(member, args.apiKeyActsAs)) return;
 
   // Por conversa: só as mensagens depois da última resposta do cliente (e dentro de 24 h), pelo índice.
   const since = Math.max(conversation.lastInboundAt ?? 0, now - AGENT_SEND_CONVERSATION_WINDOW_MS);
@@ -300,7 +303,11 @@ export async function takeAgentSendSlot(
     .withIndex("by_conversation_and_created", (q) => q.eq("conversationId", conversation._id).gt("createdAt", since))
     .order("desc")
     .take(AGENT_SEND_CONVERSATION_SCAN);
-  const agentOutbound = recent.filter((m) => m.direction === "outbound" && m.senderType === "ai" && !m.isInternal);
+  // Mensagens de agente: as de IA e, para chave de pessoa "age como agente", as do próprio membro (saem como humano).
+  const keyAgent = member.type !== "ai";
+  const agentOutbound = recent.filter(
+    (m) => m.direction === "outbound" && !m.isInternal && (m.senderType === "ai" || (keyAgent && m.senderId === member._id))
+  );
   if (agentOutbound.length >= AGENT_SEND_MAX_UNANSWERED_PER_CONVERSATION) {
     const oldestCounted = agentOutbound[AGENT_SEND_MAX_UNANSWERED_PER_CONVERSATION - 1].createdAt;
     const retryAfterSeconds = Math.max(1, Math.ceil((oldestCounted + AGENT_SEND_CONVERSATION_WINDOW_MS - now) / 1000));

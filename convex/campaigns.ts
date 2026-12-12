@@ -2145,7 +2145,7 @@ export async function launchCampaignHandler(ctx: MutationCtx, args: LaunchCampai
     const campaign = await getCampaignInOrg(ctx, args.campaignId);
     const member = await authorize(ctx, campaign.organizationId, "full", args.actorMemberId);
     // Ato só de pessoa: os aceites (consentAck, bridgeRiskAck, groupMembersDmAck, overrideAck…) nunca vêm de agente.
-    assertHumanActor(member, "campaign_launch");
+    assertHumanActor({ member, apiKey: { actsAs: args.apiKeyActsAs } }, "campaign_launch");
     const launchScope = await assertCampaignInScope(ctx, member, campaign);
     // Rascunho de segmento criado por admin no número do restrito congelaria a org inteira.
     if (campaign.audience.source === "segment") assertAudienceInScope(launchScope, "segment");
@@ -2514,7 +2514,7 @@ export async function resumeCampaignHandler(ctx: MutationCtx, args: ResumeCampai
     const campaign = await getCampaignInOrg(ctx, args.campaignId);
     const member = await authorize(ctx, campaign.organizationId, "manage", args.actorMemberId);
     // Ato só de pessoa (o Copiloto chega aqui com o membro HUMANO que pediu).
-    assertHumanActor(member, "campaign_resume");
+    assertHumanActor({ member, apiKey: { actsAs: args.apiKeyActsAs } }, "campaign_resume");
     await assertCampaignInScope(ctx, member, campaign);
     if (campaign.status !== "paused") throw new ConvexError("A campanha não está pausada");
     const config = await getChannelInOrg(ctx, campaign.channelConfigId, campaign.organizationId);
@@ -2644,8 +2644,8 @@ export async function retryFailedHandler(ctx: MutationCtx, args: RetryFailedArgs
     const paused = campaign.status === "paused";
     // Concluída volta a ENVIAR na hora: ato só de pessoa. Na pausada só reenfileira (quem envia é o `resume`), exceto
     // a pausa `plan_quota`: o cron do mês retoma sozinho, então reenfileirar ali também é decidir um envio.
-    if (!paused) assertHumanActor(member, "campaign_retry_completed");
-    else if (campaign.pauseCode === "plan_quota") assertHumanActor(member, "campaign_retry_auto_resume");
+    if (!paused) assertHumanActor({ member, apiKey: { actsAs: args.apiKeyActsAs } }, "campaign_retry_completed");
+    else if (campaign.pauseCode === "plan_quota") assertHumanActor({ member, apiKey: { actsAs: args.apiKeyActsAs } }, "campaign_retry_auto_resume");
     const now = Date.now();
     const failed = await ctx.db
       .query("campaignRecipients")

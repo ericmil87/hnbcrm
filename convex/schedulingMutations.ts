@@ -23,6 +23,7 @@ import {
   undoBookingCore,
 } from "./lib/schedBookingOps";
 import { applyCustomerNoticeChoice } from "./lib/schedCustomerNoticeOps";
+import { agentBookCore, agentCancelCore, agentRescheduleCore } from "./lib/schedAgentRestOps";
 
 /**
  * Agenda v2 (A3b): mutations de reserva. Finas: validam permissão, módulo e que todo id é da MESMA
@@ -690,5 +691,72 @@ export const internalBookParty = internalMutation({
     const result = await bookPartyCore(ctx, { ...rest, ...(inherited ? { conversationId: inherited } : {}), companions, actor, now });
     if (!result.ok) return { ok: false, appointmentIds: [], duplicate: false, violations: result.violations, alternatives: result.alternatives };
     return { ok: true, appointmentIds: result.appointmentIds, duplicate: result.duplicate, violations: [], alternatives: [] };
+  },
+});
+
+// ---------------------------------------------------------------------------
+// REST/MCP com chave de AGENTE (P1-2): mesma política da IA nativa da agenda (`lib/schedAgentRestOps.ts`).
+// ---------------------------------------------------------------------------
+
+const agentKeyFields = {
+  organizationId: v.id("organizations"),
+  memberId: v.id("teamMembers"),
+  /** Permissões EFETIVAS da chave (interseção chave ∩ membro). */
+  permissions: permissionsValidator,
+  conversationId: v.optional(v.id("conversations")),
+  /** Chave que age (auditoria dos três atos). */
+  apiKeyId: v.optional(v.id("apiKeys")),
+};
+
+export const internalAgentBookAppointment = internalMutation({
+  args: {
+    ...agentKeyFields,
+    serviceId: v.id("schedServices"),
+    variantKey: v.optional(v.string()),
+    startTime: v.number(),
+    resourceIds: v.optional(v.array(v.id("schedResources"))),
+    allowResourceFallback: v.optional(v.boolean()),
+    notes: v.optional(v.string()),
+    idempotencyKey: v.optional(v.string()),
+    mode: v.union(v.literal("commit"), v.literal("preview")),
+  },
+  returns: bookResultValidator,
+  handler: async (ctx, args) => flatten(await agentBookCore(ctx, { ...args, permissions: args.permissions as Permissions })),
+});
+
+export const internalAgentRescheduleAppointment = internalMutation({
+  args: {
+    ...agentKeyFields,
+    appointmentId: v.id("schedAppointments"),
+    startTime: v.number(),
+    resourceIds: v.optional(v.array(v.id("schedResources"))),
+    allowResourceFallback: v.optional(v.boolean()),
+    idempotencyKey: v.optional(v.string()),
+    mode: v.union(v.literal("commit"), v.literal("preview")),
+    notifyCustomer: notifyCustomerArg,
+  },
+  returns: bookResultValidator,
+  handler: async (ctx, args) => {
+    const { notifyCustomer, ...rest } = args;
+    const result = flatten(await agentRescheduleCore(ctx, { ...rest, permissions: args.permissions as Permissions }));
+    // Mesma regra de aviso ao cliente do ator IA: só `false` suprime (o padrão "API não avisa" é da chave de pessoa).
+    if (args.mode === "commit") await applyNotifyChoice(ctx, undefined, Date.now(), notifyCustomer);
+    return result;
+  },
+});
+
+export const internalAgentCancelAppointment = internalMutation({
+  args: {
+    ...agentKeyFields,
+    appointmentId: v.id("schedAppointments"),
+    reason: v.optional(v.string()),
+    notifyCustomer: notifyCustomerArg,
+  },
+  returns: v.object({ lateCancel: v.boolean(), kind: v.union(v.literal("cancel"), v.literal("withdraw")) }),
+  handler: async (ctx, args) => {
+    const { notifyCustomer, ...rest } = args;
+    const result = await agentCancelCore(ctx, { ...rest, permissions: args.permissions as Permissions });
+    await applyNotifyChoice(ctx, undefined, Date.now(), notifyCustomer);
+    return result;
   },
 });

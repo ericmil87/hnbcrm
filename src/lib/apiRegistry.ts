@@ -491,12 +491,36 @@ export const ALL_ENDPOINTS: ApiEndpoint[] = [
     },
   },
   {
+    id: "who-am-i",
+    method: "GET",
+    path: "/api/v1/me",
+    category: "Pipeline",
+    title: "Quem Sou Eu",
+    description: "Descreve a chave que fez a chamada: organização (fuso, país padrão, módulos, política de agendamento da IA), membro (sem e-mail), a chave (actsAs, validade, somente leitura), as permissões efetivas (chave ∩ membro) e os limites. Chame primeiro.",
+    params: [],
+    responseExample: {
+      organization: {
+        id: "o1k3m5n7p9q1w3e5",
+        name: "Clínica Exemplo",
+        slug: "clinica-exemplo",
+        timezone: "America/Sao_Paulo",
+        defaultCountryCode: "55",
+        modules: ["scheduling"],
+        agenda: { aiBookingMode: "propose", aiChangesEnabled: false },
+      },
+      member: { id: "t3m6k9j4n8p2q5w0", name: "Agente IA", type: "ai", role: "ai" },
+      key: { id: "k1a2b3c4d5e6f7g8", name: "Site", actsAs: "agent", expiresAt: null, readOnly: false, hasOwnPermissions: false },
+      permissions: { leads: "edit_own", contacts: "edit", inbox: "reply", tasks: "edit_own", agenda: "edit" },
+      limits: { requestsPerMinute: 300, windowSeconds: 60 },
+    },
+  },
+  {
     id: "list-team-members",
     method: "GET",
     path: "/api/v1/team-members",
     category: "Pipeline",
     title: "Listar Membros da Equipe",
-    description: "Lista todos os membros da equipe (humanos e IA).",
+    description: "Lista todos os membros da equipe (humanos e IA). Sem team: view na chave (padrão de agent e ai), cada membro traz só _id, name, type, role e status (sem e-mail nem permissões).",
     params: [],
     responseExample: {
       members: [

@@ -46,6 +46,9 @@ import {
   loadMemberScope,
 } from "./lib/memberScopeDb";
 import { restActorScope } from "./lib/memberScopeRest";
+import { assertCanEditRecord, assertCanWriteCategory, isTaskOfMember } from "./lib/recordAccess";
+import { permissionsValidator } from "./schema";
+import type { Permissions } from "./lib/permissions";
 import { sortMyTasks } from "./lib/dashboardOverview";
 
 // Caminho indexado por responsável primário: cobre TODAS as tasks onde o membro
@@ -1151,6 +1154,8 @@ export const createTask = mutation({
   returns: v.id("tasks"),
   handler: async (ctx, args) => {
     const userMember = await requireAuth(ctx, args.organizationId);
+    // P0-3: criar tarefa exige `tasks: edit_own` (a tarefa nasce do ator).
+    assertCanWriteCategory({ member: userMember, category: "tasks" });
 
     // Carteira: vincular a um lead/contato exige vê-lo (mesmo "não encontrado" de um id inexistente).
     // Atribuir a um colega continua livre (delegar é normal); a leitura dele zera lead/contato alheios.
@@ -1322,6 +1327,8 @@ export const updateTask = mutation({
 
     const userMember = await requireAuth(ctx, task.organizationId);
     await assertTaskAccess(ctx, userMember, task);
+    // P0-3: escrever exige `tasks: edit_own`; tarefa de outro (nem responsável nem criador) exige `edit_all` (lib/recordAccess).
+    assertCanEditRecord({ member: userMember, category: "tasks", isOwn: isTaskOfMember(task, userMember._id) });
 
     const now = Date.now();
     const changes: Record<string, any> = {};
@@ -1587,6 +1594,8 @@ export const completeTask = mutation({
 
     const userMember = await requireAuth(ctx, task.organizationId);
     await assertTaskAccess(ctx, userMember, task);
+    // P0-3: escrever exige `tasks: edit_own`; tarefa de outro (nem responsável nem criador) exige `edit_all` (lib/recordAccess).
+    assertCanEditRecord({ member: userMember, category: "tasks", isOwn: isTaskOfMember(task, userMember._id) });
 
     // Fluxo único: patch + done column do projeto + recorrência + side effects
     await applyCompletion(ctx, task, userMember, Date.now());
@@ -1609,6 +1618,8 @@ export const moveTaskToColumn = mutation({
 
     const userMember = await requireAuth(ctx, task.organizationId);
     await assertTaskAccess(ctx, userMember, task);
+    // P0-3: escrever exige `tasks: edit_own`; tarefa de outro (nem responsável nem criador) exige `edit_all` (lib/recordAccess).
+    assertCanEditRecord({ member: userMember, category: "tasks", isOwn: isTaskOfMember(task, userMember._id) });
 
     const column = await validateColumn(ctx, task.organizationId, args.columnId);
     const now = Date.now();
@@ -1701,6 +1712,8 @@ export const reorderTask = mutation({
 
     const userMember = await requireAuth(ctx, task.organizationId);
     await assertTaskAccess(ctx, userMember, task);
+    // P0-3: escrever exige `tasks: edit_own`; tarefa de outro (nem responsável nem criador) exige `edit_all` (lib/recordAccess).
+    assertCanEditRecord({ member: userMember, category: "tasks", isOwn: isTaskOfMember(task, userMember._id) });
 
     await ctx.db.patch(args.taskId, { order: args.order, updatedAt: Date.now() });
 
@@ -1721,6 +1734,8 @@ export const setAssignees = mutation({
 
     const userMember = await requireAuth(ctx, task.organizationId);
     await assertTaskAccess(ctx, userMember, task);
+    // P0-3: escrever exige `tasks: edit_own`; tarefa de outro (nem responsável nem criador) exige `edit_all` (lib/recordAccess).
+    assertCanEditRecord({ member: userMember, category: "tasks", isOwn: isTaskOfMember(task, userMember._id) });
 
     const now = Date.now();
     const previousAssignees = readAssignees(task);
@@ -1784,6 +1799,8 @@ export const cancelTask = mutation({
 
     const userMember = await requireAuth(ctx, task.organizationId);
     await assertTaskAccess(ctx, userMember, task);
+    // P0-3: escrever exige `tasks: edit_own`; tarefa de outro (nem responsável nem criador) exige `edit_all` (lib/recordAccess).
+    assertCanEditRecord({ member: userMember, category: "tasks", isOwn: isTaskOfMember(task, userMember._id) });
 
     const now = Date.now();
 
@@ -1834,6 +1851,8 @@ export const assignTask = mutation({
 
     const userMember = await requireAuth(ctx, task.organizationId);
     await assertTaskAccess(ctx, userMember, task);
+    // P0-3: escrever exige `tasks: edit_own`; tarefa de outro (nem responsável nem criador) exige `edit_all` (lib/recordAccess).
+    assertCanEditRecord({ member: userMember, category: "tasks", isOwn: isTaskOfMember(task, userMember._id) });
 
     const oldAssignedTo = task.assignedTo;
     const now = Date.now();
@@ -1903,6 +1922,8 @@ export const snoozeTask = mutation({
 
     const userMember = await requireAuth(ctx, task.organizationId);
     await assertTaskAccess(ctx, userMember, task);
+    // P0-3: escrever exige `tasks: edit_own`; tarefa de outro (nem responsável nem criador) exige `edit_all` (lib/recordAccess).
+    assertCanEditRecord({ member: userMember, category: "tasks", isOwn: isTaskOfMember(task, userMember._id) });
 
     await snoozeTaskCore(ctx, task, userMember, args.snoozedUntil, Date.now());
     await syncFollowUpForTask(ctx, args.taskId);
@@ -1921,6 +1942,8 @@ export const deleteTask = mutation({
 
     const userMember = await requireAuth(ctx, task.organizationId);
     await assertTaskAccess(ctx, userMember, task);
+    // P0-3: escrever exige `tasks: edit_own`; tarefa de outro (nem responsável nem criador) exige `edit_all` (lib/recordAccess).
+    assertCanEditRecord({ member: userMember, category: "tasks", isOwn: isTaskOfMember(task, userMember._id) });
 
     const now = Date.now();
 
@@ -1981,6 +2004,8 @@ export const updateChecklist = mutation({
 
     const userMember = await requireAuth(ctx, task.organizationId);
     await assertTaskAccess(ctx, userMember, task);
+    // P0-3: escrever exige `tasks: edit_own`; tarefa de outro (nem responsável nem criador) exige `edit_all` (lib/recordAccess).
+    assertCanEditRecord({ member: userMember, category: "tasks", isOwn: isTaskOfMember(task, userMember._id) });
 
     await ctx.db.patch(args.taskId, {
       checklist: args.checklist,
@@ -2004,6 +2029,8 @@ export const toggleChecklistItem = mutation({
 
     const userMember = await requireAuth(ctx, task.organizationId);
     await assertTaskAccess(ctx, userMember, task);
+    // P0-3: escrever exige `tasks: edit_own`; tarefa de outro (nem responsável nem criador) exige `edit_all` (lib/recordAccess).
+    assertCanEditRecord({ member: userMember, category: "tasks", isOwn: isTaskOfMember(task, userMember._id) });
 
     const checklist = (task.checklist || []).map(item =>
       item.id === args.itemId ? { ...item, completed: !item.completed } : item
@@ -2051,6 +2078,8 @@ export const bulkUpdateTasks = mutation({
       // A autorização vale para a org da primeira task: ids de outra org saem
       if (!task || task.organizationId !== organizationId) continue;
       if (!(await sees(task))) continue;
+      // P0-3: cada tarefa do lote passa pela mesma regra da edição avulsa (erro = nada gravado).
+      assertCanEditRecord({ member: userMember, category: "tasks", isOwn: isTaskOfMember(task, userMember._id) });
       processedIds.push(taskId);
 
       if (args.action === "complete") {
@@ -2551,6 +2580,8 @@ export const internalCreateTask = internalMutation({
     checklist: v.optional(v.array(checklistItemValidator)),
     tags: v.optional(v.array(v.string())),
     teamMemberId: v.id("teamMembers"),
+    /** REST: permissões EFETIVAS da chave (interseção chave ∩ membro). Ausente = as do membro. */
+    actorPermissions: v.optional(permissionsValidator),
   },
   returns: v.id("tasks"),
   handler: async (ctx, args) => {
@@ -2559,6 +2590,7 @@ export const internalCreateTask = internalMutation({
     if (teamMember.organizationId !== args.organizationId) {
       throw new Error("Team member not found");
     }
+    assertCanWriteCategory({ member: teamMember, permissions: args.actorPermissions as Permissions | undefined, category: "tasks" });
 
     // Carteira (espelho de `createTask`): vincular a lead/contato exige vê-lo.
     const scope = await loadMemberScope(ctx, teamMember);
@@ -2666,6 +2698,8 @@ export const internalUpdateTask = internalMutation({
     // `to` chega como texto cru da REST: id inválido vira erro "assignedTo: …" (400), nunca "assignee.to".
     assignee: v.optional(v.object({ to: v.optional(v.string()) })),
     teamMemberId: v.id("teamMembers"),
+    /** REST: permissões EFETIVAS da chave (interseção chave ∩ membro). Ausente = as do membro. */
+    actorPermissions: v.optional(permissionsValidator),
   },
   returns: v.null(),
   handler: async (ctx, args) => {
@@ -2675,6 +2709,7 @@ export const internalUpdateTask = internalMutation({
     const task = await requireTaskOfMember(ctx, args.taskId, teamMember);
     // Carteira por responsável: tarefa fora dela = o mesmo "Task not found" da inexistente.
     await assertTaskAccess(ctx, teamMember, task);
+    assertCanEditRecord({ member: teamMember, permissions: args.actorPermissions as Permissions | undefined, category: "tasks", isOwn: isTaskOfMember(task, teamMember._id) });
 
     // Responsável primeiro: valida (`assertAssignableMember`) antes de qualquer escrita; erro = nada gravado.
     // Já é responsável (sozinho ou entre vários) = nada muda: sem patch, auditoria nem webhook, e os demais ficam.
@@ -2770,6 +2805,8 @@ export const internalCompleteTask = internalMutation({
   args: {
     taskId: v.id("tasks"),
     teamMemberId: v.id("teamMembers"),
+    /** REST: permissões EFETIVAS da chave (interseção chave ∩ membro). Ausente = as do membro. */
+    actorPermissions: v.optional(permissionsValidator),
   },
   returns: v.null(),
   handler: async (ctx, args) => {
@@ -2779,6 +2816,7 @@ export const internalCompleteTask = internalMutation({
     const task = await requireTaskOfMember(ctx, args.taskId, teamMember);
     // Carteira por responsável: tarefa fora dela = o mesmo "Task not found" da inexistente.
     await assertTaskAccess(ctx, teamMember, task);
+    assertCanEditRecord({ member: teamMember, permissions: args.actorPermissions as Permissions | undefined, category: "tasks", isOwn: isTaskOfMember(task, teamMember._id) });
 
     await applyCompletion(ctx, task, teamMember, Date.now());
 
@@ -2791,6 +2829,10 @@ export const internalDeleteTask = internalMutation({
   args: {
     taskId: v.id("tasks"),
     teamMemberId: v.id("teamMembers"),
+    /** REST: permissões EFETIVAS da chave (interseção chave ∩ membro). Ausente = as do membro. */
+    actorPermissions: v.optional(permissionsValidator),
+    /** REST: a chave usada vai para a auditoria da exclusão (P2-3). */
+    apiKeyId: v.optional(v.id("apiKeys")),
   },
   returns: v.null(),
   handler: async (ctx, args) => {
@@ -2800,6 +2842,7 @@ export const internalDeleteTask = internalMutation({
     const task = await requireTaskOfMember(ctx, args.taskId, teamMember);
     // Carteira por responsável: tarefa fora dela = o mesmo "Task not found" da inexistente.
     await assertTaskAccess(ctx, teamMember, task);
+    assertCanEditRecord({ member: teamMember, permissions: args.actorPermissions as Permissions | undefined, category: "tasks", isOwn: isTaskOfMember(task, teamMember._id) });
 
     const now = Date.now();
 
@@ -2810,7 +2853,7 @@ export const internalDeleteTask = internalMutation({
       action: "delete",
       actorId: teamMember._id,
       actorType: teamMember.type === "ai" ? "ai" : "human",
-      metadata: { title: task.title },
+      metadata: { title: task.title, ...(args.apiKeyId ? { apiKeyId: args.apiKeyId } : {}) },
       description: buildAuditDescription({ action: "delete", entityType: "task", metadata: { title: task.title } }),
       severity: "high",
       createdAt: now,
@@ -2845,6 +2888,8 @@ export const internalAssignTask = internalMutation({
     taskId: v.id("tasks"),
     assignedTo: v.optional(v.id("teamMembers")),
     teamMemberId: v.id("teamMembers"),
+    /** REST: permissões EFETIVAS da chave (interseção chave ∩ membro). Ausente = as do membro. */
+    actorPermissions: v.optional(permissionsValidator),
   },
   returns: v.null(),
   handler: async (ctx, args) => {
@@ -2854,6 +2899,7 @@ export const internalAssignTask = internalMutation({
     const task = await requireTaskOfMember(ctx, args.taskId, teamMember);
     // Carteira por responsável: tarefa fora dela = o mesmo "Task not found" da inexistente.
     await assertTaskAccess(ctx, teamMember, task);
+    assertCanEditRecord({ member: teamMember, permissions: args.actorPermissions as Permissions | undefined, category: "tasks", isOwn: isTaskOfMember(task, teamMember._id) });
 
     await applyApiTaskAssignment(ctx, teamMember, task, args.assignedTo);
     await syncFollowUpForTask(ctx, args.taskId);
@@ -2924,6 +2970,8 @@ export const internalSnoozeTask = internalMutation({
     taskId: v.id("tasks"),
     snoozedUntil: v.number(),
     teamMemberId: v.id("teamMembers"),
+    /** REST: permissões EFETIVAS da chave (interseção chave ∩ membro). Ausente = as do membro. */
+    actorPermissions: v.optional(permissionsValidator),
   },
   returns: v.null(),
   handler: async (ctx, args) => {
@@ -2933,6 +2981,7 @@ export const internalSnoozeTask = internalMutation({
     const task = await requireTaskOfMember(ctx, args.taskId, teamMember);
     // Carteira por responsável: tarefa fora dela = o mesmo "Task not found" da inexistente.
     await assertTaskAccess(ctx, teamMember, task);
+    assertCanEditRecord({ member: teamMember, permissions: args.actorPermissions as Permissions | undefined, category: "tasks", isOwn: isTaskOfMember(task, teamMember._id) });
 
     await snoozeTaskCore(ctx, task, teamMember, args.snoozedUntil, Date.now());
     await syncFollowUpForTask(ctx, args.taskId);
@@ -2948,6 +2997,8 @@ export const internalBulkUpdate = internalMutation({
     action: v.union(v.literal("complete"), v.literal("cancel"), v.literal("assign"), v.literal("delete")),
     assignedTo: v.optional(v.id("teamMembers")),
     teamMemberId: v.id("teamMembers"),
+    /** REST: permissões EFETIVAS da chave (interseção chave ∩ membro). Ausente = as do membro. */
+    actorPermissions: v.optional(permissionsValidator),
   },
   returns: v.null(),
   handler: async (ctx, args) => {
@@ -2968,6 +3019,7 @@ export const internalBulkUpdate = internalMutation({
       const task = await ctx.db.get(taskId);
       if (!task || task.organizationId !== organizationId) continue;
       if (!(await sees(task))) continue;
+      assertCanEditRecord({ member: teamMember, permissions: args.actorPermissions as Permissions | undefined, category: "tasks", isOwn: isTaskOfMember(task, teamMember._id) });
       processedIds.push(taskId);
 
       if (args.action === "complete") {

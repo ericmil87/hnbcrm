@@ -120,7 +120,7 @@ async function evaluateRetry(
   // Carteira por responsável: sem acesso à conversa = mesma recusa de mensagem inexistente.
   if (!(await canAccessConversation(ctx, member, conversation))) return refuse("not_found");
   // O aceite de "pode já ter sido entregue" é de uma PESSOA, nunca de membro de IA.
-  if (maybeDeliveredAck === true && isAgentActor(member)) return refuse("maybe_delivered", HUMAN_ACK_REQUIRED_ERROR);
+  if (maybeDeliveredAck === true && isAgentActor({ member })) return refuse("maybe_delivered", HUMAN_ACK_REQUIRED_ERROR);
 
   if (conversation.channel !== "whatsapp" || message.direction !== "outbound" || message.isInternal) {
     return refuse("not_sendable");

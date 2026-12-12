@@ -330,6 +330,32 @@ describe("atos só de pessoa: chave de membro IA com campaigns:full", () => {
     expect(launched.status).toBe(200);
   });
 
+  test("chave de humano (admin) com actsAs agent: lançar = 403 human_ack_required; a chave de pessoa do mesmo admin lança", async () => {
+    const t = setup();
+    const s = await seed(t);
+    const AS_AGENT_KEY = "hnb_test_admin_as_agent_0005";
+    await t.run(async (ctx) => {
+      await ctx.db.insert("apiKeys", {
+        organizationId: s.organizationId, teamMemberId: s.adminId, name: "agente", keyHash: await sha256Hex(AS_AGENT_KEY),
+        isActive: true, actsAs: "agent", createdAt: Date.now(),
+      });
+    });
+    const created = await call(t, ADMIN_KEY, "POST", "/api/v1/campaigns/create", draftBody(s.bridgeConfigId));
+    const campaignId = created.json.campaignId as string;
+    await call(t, ADMIN_KEY, "POST", "/api/v1/campaigns/recipients", { campaignId, entries: [{ phone: "5511999990001" }] });
+    // Cada aceite que a rota recebe (consentAck, bridgeRiskAck, newNumberRiskAck, groupMembersDmAck, overrideAck).
+    for (const ack of ["bridgeRiskAck", "newNumberRiskAck", "groupMembersDmAck", "overrideAck"]) {
+      const refused = await call(t, AS_AGENT_KEY, "POST", "/api/v1/campaigns/launch", {
+        campaignId, consentAck: true, [ack]: true, ...(ack === "overrideAck" ? { overrideWord: "ENTENDO" } : {}),
+      });
+      expect(refused.status).toBe(403);
+      expect(refused.json).toMatchObject({ code: "human_ack_required", humanRequired: true });
+    }
+    expect((await t.run((ctx) => ctx.db.get(campaignId as Id<"campaigns">)))?.status).toBe("draft");
+    const launched = await call(t, ADMIN_KEY, "POST", "/api/v1/campaigns/launch", { campaignId, consentAck: true, bridgeRiskAck: true });
+    expect(launched.status).toBe(200);
+  });
+
   test("retomar: 403 para a IA, pausa intacta; pausar segue liberado", async () => {
     const t = setup();
     const s = await seed(t);

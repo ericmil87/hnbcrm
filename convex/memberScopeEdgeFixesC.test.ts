@@ -68,6 +68,8 @@ async function seed(opts: { moduleOn?: boolean } = {}) {
       const userId = await ctx.db.insert("users", { email: `${name.toLowerCase()}@acme.com.br` });
       const memberId = await ctx.db.insert("teamMembers", {
         organizationId, userId, name, email: `${name.toLowerCase()}@acme.com.br`, role, type: "human", status: "active",
+        // Desde a interseção chave ∩ membro, o membro também precisa das permissões amplas.
+        permissions: DEFAULT_PERMISSIONS.admin,
         createdAt: now, updatedAt: now,
       });
       return memberId;

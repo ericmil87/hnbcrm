@@ -3,6 +3,28 @@ import { HnbCrmClient } from "./client.js";
 
 export function registerResources(server: McpServer, client: HnbCrmClient) {
   server.resource(
+    "me",
+    "hnbcrm://me",
+    {
+      description:
+        "Who this API key is: organization, owning member (id, name, type, role), key (actsAs agent|person, readOnly, expiresAt), effective permissions per category and rate limits. Read it first (same data as crm_whoami).",
+      mimeType: "application/json",
+    },
+    async () => {
+      const result = await client.get("/api/v1/me");
+      return {
+        contents: [
+          {
+            uri: "hnbcrm://me",
+            mimeType: "application/json",
+            text: JSON.stringify(result, null, 2),
+          },
+        ],
+      };
+    }
+  );
+
+  server.resource(
     "boards",
     "hnbcrm://boards",
     {
