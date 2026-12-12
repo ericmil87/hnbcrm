@@ -49,11 +49,11 @@ When first connecting to the CRM, run this bootstrap sequence:
 
 If `crm_*` tools are available in your environment, use them directly. They handle authentication automatically.
 
-**Lead tools**: `crm_create_lead`, `crm_list_leads`, `crm_get_lead`, `crm_update_lead`, `crm_delete_lead`, `crm_move_lead`, `crm_assign_lead`
+**Lead tools**: `crm_create_lead`, `crm_list_leads`, `crm_get_lead`, `crm_update_lead`, `crm_delete_lead`, `crm_move_lead`, `crm_assign_lead`, `crm_list_lead_sources`
 
 **Contact tools**: `crm_list_contacts`, `crm_get_contact`, `crm_create_contact`, `crm_update_contact`, `crm_enrich_contact`, `crm_get_contact_gaps`, `crm_search_contacts`
 
-**Conversation tools**: `crm_list_conversations`, `crm_get_messages`, `crm_send_message`, `crm_list_whatsapp_channels`, `crm_start_conversation`
+**Conversation tools**: `crm_list_conversations`, `crm_get_messages`, `crm_send_message`, `crm_list_whatsapp_channels`, `crm_start_conversation`, `crm_send_template_message`
 
 **Handoff tools**: `crm_request_handoff`, `crm_list_handoffs`, `crm_accept_handoff`, `crm_reject_handoff`
 
@@ -61,11 +61,17 @@ If `crm_*` tools are available in your environment, use them directly. They hand
 
 **Activity tools**: `crm_get_activities`, `crm_create_activity`
 
-**Task tools**: `crm_list_tasks`, `crm_get_task`, `crm_list_my_tasks`, `crm_search_tasks`, `crm_create_task`, `crm_update_task`, `crm_complete_task`, `crm_delete_task`, `crm_snooze_task`, `crm_bulk_complete_tasks`, `crm_list_task_comments`, `crm_add_task_comment` (overdue lookup and assignment are REST-only: `GET /api/v1/tasks/overdue`, `POST /api/v1/tasks/assign` — there is no `crm_get_overdue_tasks` or `crm_assign_task` MCP tool)
+**Task tools**: `crm_list_tasks`, `crm_get_task`, `crm_list_my_tasks`, `crm_search_tasks`, `crm_create_task`, `crm_update_task`, `crm_complete_task`, `crm_delete_task`, `crm_snooze_task`, `crm_bulk_complete_tasks`, `crm_list_task_comments`, `crm_add_task_comment`, `crm_assign_task`, `crm_list_overdue_tasks` (paginated with `cursor`). Task dates accept epoch ms or ISO 8601; an ISO date without offset is read in the organization's timezone and a date alone means 23:59 there. `crm_update_task` applies `assignedTo` (`null` unassigns) and `checklist`. Only reassign someone else's task when a human asked.
 
 > Note: the product also has task projects/kanban, colored labels, and multiple assignees per task (P1, 2026-08-14). None of that is exposed via MCP tools or the REST API yet — create/update still only take the original fields (title, description, priority, activityType, dueDate, leadId/contactId, single `assignedTo`, recurrence, checklist, tags). Project/label/multi-assignee management is app-UI only for now.
 
 > **AI follow-ups (v0.60):** `crm_get_task` (and `GET /api/v1/tasks/get`) now returns an `aiFollowUp` field on the task. When it is non-null, the AI attendant that owns the task is going to re-read the conversation and act on it (send a message, or decide none is needed) at `aiFollowUp.dueAt` — this is a *different* mechanism from a normal reminder task. Read `aiFollowUp.status` before touching the task: `scheduled`/`queued`/`drafted` mean the follow-up is still live (editing `dueDate` or reassigning it changes when/whether a customer gets contacted — do this deliberately, not as routine cleanup); `done`/`not_needed` mean it already ran (the outcome is in `aiFollowUp.reason`); `needs_human` means the AI could not execute it (reason in `aiFollowUp.reason`) and the task is now yours like any other; `canceled` means it is a plain task again. There is no MCP tool or REST endpoint to schedule or resolve a follow-up yet — that only happens through the attendant itself or the app UI.
+
+**Campaign tools** (WhatsApp bulk sending; a campaign is a draft until a human launches it): `crm_list_campaigns`, `crm_get_campaign`, `crm_campaign_report`, `crm_create_campaign`, `crm_update_campaign`, `crm_delete_campaign`, `crm_add_campaign_recipients`, `crm_preview_campaign_audience`, `crm_get_campaign_safe_defaults`, `crm_launch_campaign`, `crm_pause_campaign`, `crm_resume_campaign`, `crm_cancel_campaign`, `crm_retry_failed_campaign_recipients`, `crm_list_opt_outs`, `crm_add_opt_out`, `crm_list_whatsapp_templates`, `crm_sync_whatsapp_templates`, `crm_get_whatsapp_tier`. Never set `consentAck`/`bridgeRiskAck`/`confirm` on your own: they stand for a human's explicit yes. Retrying failures sends messages again; on a paused campaign it only re-queues (a human resumes).
+
+**WhatsApp group tools** (bridge channels only): `crm_list_groups`, `crm_get_group`, `crm_get_group_messages`, `crm_send_group_message`, `crm_set_group_monitored`, `crm_sync_groups`, `crm_list_group_posts`, `crm_get_group_post`, `crm_create_group_post`, `crm_update_group_post`, `crm_pause_group_post`, `crm_approve_group_post`, `crm_reject_group_post`. Activating a scheduled post is a human decision in the app; changing an active post needs `campaigns:full`.
+
+**Safety rules for tools that reach customers**: `crm_start_conversation` and `crm_send_template_message` answer 409 `optOut` for a number that asked not to be contacted: retry with `optOutAck: true` only after a human confirmed (AI keys cannot). `crm_send_template_message` needs an `idempotencyKey`; reuse it to retry the same send. Destructive tools (`crm_delete_campaign`, `crm_reject_group_post`, `crm_set_group_monitored` off) need `confirm: true` after a human said yes. Tool errors carry the HTTP status and body; the client retries 429/503 only for reads and keyed writes, and `HNBCRM_READ_ONLY=true` blocks every write.
 
 **Calendar tools**: `calendar_list_events`, `calendar_get_event`, `calendar_create_event`, `calendar_update_event`, `calendar_delete_event`, `calendar_reschedule_event`, `calendar_complete_event`, `calendar_cancel_event`
 

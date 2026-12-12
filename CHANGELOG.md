@@ -4,6 +4,28 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 
 ## [Unreleased]
 
+### MCP 0.8.0: 16 ferramentas novas e proteções
+
+- **103 ferramentas** (eram 87). Novas: tarefas atrasadas e atribuir tarefa; ler mensagens de um grupo, acompanhar ou parar de acompanhar um grupo, atualizar a lista de grupos, editar e recusar publicação em grupo; fontes de lead; enviar template da Meta numa conversa; e, em campanhas, editar, excluir, simular o público, ler os limites seguros, reenviar falhas, atualizar os templates e ler o nível do portfólio da Meta.
+- **Proteções no servidor MCP:** tempo limite por chamada, nova tentativa automática quando a API pede para esperar (só em leituras e em gravações com chave de idempotência), teto de gravações por minuto e modo só leitura (`HNBCRM_READ_ONLY`). Ações que apagam ou descartam algo (excluir campanha, recusar texto da IA, parar de acompanhar um grupo) pedem confirmação explícita.
+- **Erros mais claros para o agente:** a resposta traz o código HTTP e os dados úteis (por exemplo, "número pediu para sair"), sem trechos internos e sem a chave.
+- **Publicação do pacote por tag** (`mcp-vX.Y.Z`), com versão conferida e publicação com proveniência.
+- **Agenda no MCP e na API:** o detalhe do horário mostra se o aviso e os lembretes ao cliente foram enviados, falharam ou estão na fila; horário de grupo traz os outros do grupo; pedido que venceu sem resposta vem marcado como vencido; e dá para marcar de novo a partir de um horário, herdando a conversa.
+
+### API: ajustes que quem integra precisa saber
+
+- **Chave inválida ou ausente responde 401** em toda rota (antes alguns casos davam erro 500 ou 400).
+- **Erros sem detalhes internos:** a mensagem não traz mais trilha de execução, caminho de arquivo nem o valor recusado.
+- **Mensagens de conversa em páginas:** `GET /conversations/messages` devolve as mais recentes primeiro, com `limit` e `cursor`. Sem `limit`, continuam até 500. Conversa inexistente ou de outra conta responde 404.
+- **Datas de tarefa no fuso da conta:** `dueDate` e os filtros aceitam milissegundos ou data ISO; sem fuso, vale o horário da conta, e só a data vale 23:59 do dia.
+- **Editar tarefa** passa a aplicar responsável e checklist. **Editar lead** aceita a qualificação. **Minhas tarefas** aceita `limit`. **Tarefas atrasadas** têm paginação correta (um cursor antigo responde 400).
+- **Envio de template** recusa quem pediu para sair (erro 409) e aceita chave de idempotência, para um reenvio não duplicar a mensagem. O aceite para falar com quem pediu para sair, ao iniciar conversa ou enviar template, só vale vindo de uma pessoa, nunca de um membro de IA.
+
+### Grupos e campanhas: mais travas
+
+- **Publicações em grupo:** mudar salas, agenda ou conteúdo de uma publicação ativa, e a opção "publicar se ninguém aprovar", exigem permissão total em campanhas. Retomar uma publicação alterada depois de pausada também.
+- **Campanhas:** o botão "Reenviar falhas" some em campanha cancelada. Em campanha pausada, as falhas voltam para a fila sem retomar o envio; quem retoma é a pessoa, quando quiser.
+
 ### Administração: listas mais fáceis de ler e uso por funcionalidade
 
 - **Tabelas redesenhadas** em Empresas, Testes e renovações, Usuários e Pagamentos: a página usa a largura da tela, não há mais rolagem lateral, cada linha tem a mesma altura e os selos ficam em uma linha só. O responsável aparece junto do nome da empresa, sem repetir o e-mail; campos vazios viram um traço em vez de "Sem registro" ou "Nenhuma".

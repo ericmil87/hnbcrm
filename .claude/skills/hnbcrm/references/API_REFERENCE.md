@@ -443,6 +443,26 @@ Send a message or internal note in a conversation. On Instagram and Messenger co
 
 ---
 
+### crm_send_template_message
+
+Send an approved Meta (Cloud API) WhatsApp template into an existing conversation, to re-engage a customer outside the 24h window. Sends a real message and may be billed by Meta: only when a human wants it. Meta channels only (bridge, Instagram and Messenger are refused with 400).
+
+**MCP Parameters:**
+| Param | Type | Required | Description |
+|-------|------|----------|-------------|
+| conversationId | string | yes | A WhatsApp conversation on a Meta channel |
+| templateName | string | yes | Approved template (see `crm_list_whatsapp_templates`) |
+| languageCode | string | yes | e.g. `pt_BR` |
+| components | array | no | Template components with the variables |
+| idempotencyKey | string | yes (tool) | 1-128 chars of `A-Za-z0-9._:-`; optional on REST |
+| optOutAck | boolean | no | Only after a human confirmed messaging a number that opted out |
+
+**REST:** `POST /api/v1/conversations/send-template` (permission `inbox: reply`); idempotency by the `Idempotency-Key` header or the `idempotencyKey` field, valid for 24 h.
+
+**Response:** 201 `{ success, messageId, created: true }`; a repeat with the same key and data is 200 with `created: false` and nothing is resent; the same key with different data is 409 `code: "idempotency_key_reused"`. A number in opt-out is 409 `optOut: true` until `optOutAck: true` (audited as high severity; refused for AI members' keys). Invalid input is 400.
+
+---
+
 ### crm_list_whatsapp_channels
 
 List the organization's active channel accounts: WhatsApp numbers (`canStart: true`) and, when the Meta Messaging module is on, Instagram and Messenger accounts (`canStart: false`: the person must write first, so `crm_start_conversation` and templates do not apply). Never exposes tokens, gateway URLs or Page/Instagram ids.
@@ -484,6 +504,22 @@ Start a 1:1 WhatsApp conversation from the team side (v0.66/v0.67).
 **Response (201):** `{ success: true, conversationId, leadId, contactId, createdContact, createdLead, createdConversation, unarchived, channelSwitched, messageId?, verified, canonicalPhone, phoneChanged, verifyReason? }`
 
 **Errors:** 400 validation (PT-BR message), 403 permission, 409 opt-out.
+
+---
+
+## Tasks (added tools)
+
+### crm_assign_task
+
+`POST /api/v1/tasks/assign` with `{ taskId, assignedTo? }`; omit `assignedTo` to unassign. A task outside the caller's scope is "Task not found". The API does not tell your tasks from other people's: reassign someone else's only when a human asked.
+
+### crm_list_overdue_tasks
+
+`GET /api/v1/tasks/overdue?limit&cursor`: open tasks past their due date, latest due date first. Tool `limit` default 200, max 500. Response `{ tasks, hasMore, nextCursor }`. A key restricted to its own portfolio sees only its own tasks. A cursor from an older version is a 400.
+
+### Task dates and updates
+
+`dueDate`, `recurrence.endDate` and the filters `dueBefore`/`dueAfter` accept epoch ms or ISO 8601 (invalid = 400). ISO with `Z` or an offset is that instant; ISO without offset is local time in the organization's timezone; a date alone is 23:59 there. `POST /api/v1/tasks/update` applies `assignedTo` (`null` unassigns) and `checklist`; `GET /api/v1/tasks/my` accepts `limit`.
 
 ---
 
@@ -607,9 +643,9 @@ Get pipeline analytics and summary statistics.
 
 ---
 
-### Lead Sources
+### crm_list_lead_sources
 
-**REST only:** `GET /api/v1/lead-sources`
+**REST:** `GET /api/v1/lead-sources`
 
 **Response:** `{ sources: [...] }`
 
@@ -807,8 +843,8 @@ Appointments for services that use resources (people, rooms, equipment), with th
 | `crm_list_scheduling_services` | `GET /scheduling/services` | active services |
 | `crm_list_scheduling_resources` | `GET /scheduling/resources` | active resources |
 | `crm_find_slots` | `GET /scheduling/slots?serviceId&from&to&period&resourceIds&partySize&rescheduleAppointmentId` | window up to 7 days; staff audience (names, `reasonCodes`) only with `agenda: edit`+ |
-| `crm_list_agenda` | `GET /scheduling/appointments?from&to&status&limit&cursor` | stable cursor: `{ appointments, hasMore, nextCursor }` |
-| `crm_get_appointment` | `GET /scheduling/appointments/get?id` | 404 identical for missing/other-org/not-visible |
+| `crm_list_agenda` | `GET /scheduling/appointments?from&to&status&limit&cursor` | stable cursor: `{ appointments, hasMore, nextCursor }`; no delivery info in lists |
+| `crm_get_appointment` | `GET /scheduling/appointments/get?id` | 404 identical for missing/other-org/not-visible; also `customerNotices[]`/`reminders[]` (`delivery`: sent, failed or pending) and, for a group, `party { size, siblings[] }` + `partyNeedsResolve` |
 | `crm_list_scheduling_pending` | `GET /scheduling/pending` | approvals, conflicts, no-outcome, suggestions |
 | `crm_preview_appointment` | `POST /scheduling/appointments/preview` | writes nothing |
 | `crm_book_appointment` | `POST /scheduling/appointments/book` | `Idempotency-Key` header or `requestId` **required** |
@@ -823,6 +859,8 @@ Appointments for services that use resources (people, rooms, equipment), with th
 | `crm_resolve_conflict` | `POST /scheduling/conflicts/resolve` | `action.type` resource/reschedule/cancel/manual |
 | `calendar_complete_event` | `POST /calendar/events/complete` | internal events |
 | `calendar_cancel_event` | `POST /calendar/events/cancel` | internal events |
+
+**Agenda details (0.8.0).** Only `delivery: "sent"` lets you tell the customer they were notified; `failed`, `pending` or `skipped` do not. An appointment (list, detail, approvals, pending) carries `expired: true` when a pending proposal went unanswered past its deadline. In a group, rescheduling or cancelling one member leaves the others. `book` and `preview` accept `fromAppointmentId` ("book again"): without `conversationId` it inherits the origin's conversation, and the customer only when `contactId` is omitted or the same; an unknown, other-org or invisible origin is 404; ignored with `rescheduleAppointmentId`; human keys only.
 
 **409 on a rule** (`code: "sched_rules"`): `{ error, code, violations: [{ code, severity: "block"|"warn", message }], alternatives: Slot[] }`. `alternatives` (up to 3, same day) uses the same `Slot` shape as the search: `{ startTime, endTime, localDate, label, resourceIds, resourceNames, score, reasons, reasonCodes, startsAt, startsAtLocal, endsAt, endsAtLocal, timezone }`. `force: ["CODE"]` accepts only `severity: "warn"` codes (e.g. `OUTSIDE_HOURS`, `BUFFER_OVERLAP`) and only by human decision; `block` codes (`CAPACITY_EXCEEDED`, `DURATION_TOO_LONG`, `WRONG_ORG_OR_INACTIVE`) never pass. The same idempotency key with different data (service, start, contact/lead/conversation, `variantKey`, or the `resourceIds` set when sent) is `409 { code: "idempotency_key_reused" }` (different `notes` is not); the same key and data returns the same appointment (`200`, `created: false`). Malformed id = 400; not found / other org = 404 (same body); no permission = 403.
 
@@ -866,7 +904,7 @@ Submit data to a published form. Creates a lead and contact automatically.
 
 **REST only:** `GET /api/v1/handoffs/pending`
 
-Shortcut for `GET /api/v1/handoffs?status=pending`.
+Shortcut for `GET /api/v1/handoffs?status=pending` (the MCP covers it with `crm_list_handoffs` and `status=pending`).
 
 **Response:** `{ handoffs: [...] }`
 
@@ -883,6 +921,8 @@ Shortcut for `GET /api/v1/handoffs?status=pending`.
 Both are self-scoped: they read and write the preferences of the team member the API key belongs to, never someone else's.
 
 ### Preference Flags
+
+The tool edits all 30 flags. Besides the ones below: `aiFollowupNeedsHuman`, `conversationTransferred`, `channelSessionLost`, `aiSpendAlert`, `planAlert`, `billingNotices`, `agendaConflict`, `agendaActivity`, `agendaApproval`, `agendaAiBooked`, `agendaChanged`.
 
 Opt-out model — a flag that was never written counts as enabled. `PUT` changes only the flags present in the body; the rest keep their value.
 
@@ -1017,7 +1057,7 @@ CSV with only the failed rows — original columns plus an `erro` column — rea
 
 ## Campaigns (WhatsApp bulk messaging)
 
-Tools: `crm_list_campaigns`, `crm_get_campaign`, `crm_campaign_report`, `crm_create_campaign`, `crm_add_campaign_recipients`, `crm_launch_campaign`, `crm_pause_campaign`, `crm_resume_campaign`, `crm_cancel_campaign`, `crm_list_opt_outs`, `crm_add_opt_out`, `crm_list_whatsapp_templates` → REST `/api/v1/campaigns/*`, `/api/v1/opt-outs`, `/api/v1/whatsapp/templates`.
+Tools: `crm_list_campaigns`, `crm_get_campaign`, `crm_campaign_report`, `crm_create_campaign`, `crm_add_campaign_recipients`, `crm_launch_campaign`, `crm_pause_campaign`, `crm_resume_campaign`, `crm_cancel_campaign`, `crm_list_opt_outs`, `crm_add_opt_out`, `crm_list_whatsapp_templates`, plus `crm_update_campaign`, `crm_delete_campaign` (`confirm: true`, `campaigns: full`), `crm_preview_campaign_audience`, `crm_get_campaign_safe_defaults`, `crm_retry_failed_campaign_recipients`, `crm_sync_whatsapp_templates`, `crm_get_whatsapp_tier` (route `campaigns: view`, but the handler also needs `campaigns: manage` or `settings: manage`) → REST `/api/v1/campaigns/*`, `/api/v1/opt-outs`, `/api/v1/whatsapp/templates`.
 
 Permissions (category `campaigns`, defaults: admin `full`, manager `manage`, agent/ai `view`):
 
@@ -1027,19 +1067,20 @@ Permissions (category `campaigns`, defaults: admin `full`, manager `manage`, age
 | `POST /api/v1/campaigns/create`, `/update`, `/recipients`, `/preview-audience`, `/pause`, `/resume`, `/retry-failed`, `POST /api/v1/opt-outs`, `POST /api/v1/whatsapp/templates/sync` | `campaigns: manage` | **não** |
 | `POST /api/v1/campaigns/launch`, `/cancel`, `/delete`, `DELETE /api/v1/opt-outs` | `campaigns: full` | **não** |
 
-Rules for agents: a campaign is a draft until a human launches it. `crm_launch_campaign` requires `consentAck: true` (and `bridgeRiskAck: true` on bridge channels, plus `newNumberRiskAck: true` when `/campaigns/safe-defaults` returns `newNumberRisk` — bridge number connected < 3 days ago) — these represent the HUMAN operator's explicit acknowledgement; ask and quote their confirmation before setting them. Prefer 2+ text variants and `{{nome}}` placeholders; never raise limits above the safe defaults returned by `/campaigns/safe-defaults`. Numbers in the suppression list (`crm_list_opt_outs`) never receive campaigns; when a customer asks not to be contacted, call `crm_add_opt_out`.
+Rules for agents: `crm_update_campaign` edits a draft freely, but a paused or scheduled campaign only takes description, schedule, pacing, safeMode and safety (loosen limits only when a human asked). `crm_retry_failed_campaign_recipients` is refused on a canceled campaign (duplicate it instead), re-queues WITHOUT resuming on a paused one (`resumeRequired: true`; response `{ requeued, resumeRequired }`) and sends again right away on a completed one; permanent Meta errors and opted-out numbers are never re-queued. A campaign is a draft until a human launches it. `crm_launch_campaign` requires `consentAck: true` (and `bridgeRiskAck: true` on bridge channels, plus `newNumberRiskAck: true` when `/campaigns/safe-defaults` returns `newNumberRisk` — bridge number connected < 3 days ago) — these represent the HUMAN operator's explicit acknowledgement; ask and quote their confirmation before setting them. Prefer 2+ text variants and `{{nome}}` placeholders; never raise limits above the safe defaults returned by `/campaigns/safe-defaults`. Numbers in the suppression list (`crm_list_opt_outs`) never receive campaigns; when a customer asks not to be contacted, call `crm_add_opt_out`.
 
 ## WhatsApp Groups
 
-Tools: `crm_list_groups`, `crm_get_group`, `crm_send_group_message`, `crm_list_group_posts`, `crm_get_group_post`, `crm_create_group_post`, `crm_pause_group_post`, `crm_approve_group_post` → REST `/api/v1/groups/*` and `/api/v1/group-posts/*`.
+Tools: `crm_list_groups`, `crm_get_group`, `crm_send_group_message`, `crm_list_group_posts`, `crm_get_group_post`, `crm_create_group_post`, `crm_pause_group_post`, `crm_approve_group_post`, `crm_get_group_messages`, `crm_set_group_monitored`, `crm_sync_groups`, `crm_update_group_post`, `crm_reject_group_post` → REST `/api/v1/groups/*` and `/api/v1/group-posts/*`.
 
 Groups run on **bridge channels only** (the unofficial gateway), after the organization accepted the ban-risk acknowledgement on that number.
 
 Rules for agents:
 
-- **Following a room is opt-in per group.** `crm_list_groups` shows every group the number belongs to, but only the ones with `monitored: true` are ingested. Turning it on is `settings: manage` (an admin decision) and there is no MCP tool for it — ask a human, or use `POST /api/v1/groups/monitor` with an admin key.
+- **Following a room is opt-in per group.** `crm_list_groups` shows every group the number belongs to, but only the ones with `monitored: true` are ingested. Turning it on is `settings: manage` (an admin decision): `crm_set_group_monitored` does it with such a key. Turning it OFF deletes the stored participant list and archives the room's conversation, so it needs `confirm: true` and a human's request. `crm_sync_groups` only refreshes the list; it follows nothing. `crm_get_group_messages` (`limit` up to 200) reads a followed group's latest messages.
 - **Members are not contacts or leads.** They live in the group's `participants[]`, with `contactId` filled in only when the phone already belonged to a contact. Creating a lead from a member is done in the app.
 - **`crm_send_group_message` writes to a room full of people outside the company and cannot be unsent.** Say what you are about to post and to which group before calling it. To mention someone, put `@FirstName` in the text AND pass their JID in `mentions` — the text alone highlights nothing.
 - **Joining, leaving, creating a group and changing participants are not exposed** over REST or MCP, on purpose.
 - **Media download policy (v0.62).** `crm_list_groups`/`crm_get_group` include `mediaPolicy` (the group's own override, `"inherit"` when it follows the number) and `effectiveMedia` (the resolved mode per type — `all` | `mentions` | `off` — for image, audio, video and document). Default is `mentions`: only media in a message "directed at us" (mention, quote of our own message, AI keyword, or a message sent from our own phone) is downloaded; everything else is skipped and shows up as `metadata.mediaDeferred` on the message (see `crm_get_messages`), downloadable on demand in the app for 14 days. There is no MCP tool or REST route to change the policy or to trigger that on-demand download — both are app-only.
+- **Editing posts.** `crm_update_group_post` never changes the status. Changing groups, schedule or content of an ACTIVE post (or setting `onMissedApproval: "send"`, or AI content without approval) needs `campaigns: full`: pause it first or ask a human. A paused post edited this way must be reactivated by a human. `crm_reject_group_post` discards the AI text waiting for review (`confirm: true`).
 - **A scheduled group post never publishes by itself until a human activates it.** `crm_create_group_post` always creates a draft; activation is `campaigns: full` and is done in the app. `crm_approve_group_post` decides on one AI-generated text for one slot, not on the routine as a whole.
