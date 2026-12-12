@@ -508,7 +508,7 @@ npm run dev`}</CodeBlock>
               Tools MCP — Referência
             </h2>
             <p className="text-text-secondary">
-              O servidor MCP expõe 103 ferramentas organizadas por categoria. Cada
+              O servidor MCP expõe 104 ferramentas organizadas por categoria. Cada
               ferramenta corresponde a uma ação no CRM.
             </p>
 
