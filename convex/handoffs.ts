@@ -461,6 +461,7 @@ export async function acceptHandoffCore(
         // acabou; quem quiser devolver antes usa "Devolver à IA".
         aiPausedUntil:
           conversation.kind === "group" ? now + GROUP_HANDOFF_PAUSE_MS : Number.MAX_SAFE_INTEGER,
+        aiPausedByAgentId: undefined,
         archivedAt: undefined,
         updatedAt: now,
       });

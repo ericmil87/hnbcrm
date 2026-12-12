@@ -1,7 +1,7 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { HnbCrmClient } from "../client.js";
-import { errorResult, successResult } from "../utils.js";
+import { createWriteOptions, errorResult, successResult } from "../utils.js";
 
 const audienceFilters = z
   .object({
@@ -34,6 +34,20 @@ const memberFilters = z
       ),
   })
   .describe("Member filters (for audience.source = 'group_members')");
+
+/** Sending limits. The server takes the WHOLE object (a partial one is refused), so the six numbers are required. */
+const pacingSchema = z
+  .object({
+    minDelaySec: z.number(),
+    maxDelaySec: z.number(),
+    batchSize: z.number(),
+    batchPauseMin: z.number(),
+    maxPerHour: z.number(),
+    maxPerDay: z.number(),
+    maxNewContactsPerDay: z.number().optional(),
+    respectWarmup: z.boolean().optional(),
+  })
+  .strict();
 
 export function registerCampaignTools(server: McpServer, client: HnbCrmClient) {
   server.tool(
@@ -140,17 +154,7 @@ export function registerCampaignTools(server: McpServer, client: HnbCrmClient) {
         })
         .optional()
         .describe("Sending window (default 09–20h Mon–Fri in the org timezone)"),
-      pacing: z
-        .object({
-          minDelaySec: z.number(),
-          maxDelaySec: z.number(),
-          batchSize: z.number(),
-          batchPauseMin: z.number(),
-          maxPerHour: z.number(),
-          maxPerDay: z.number(),
-          maxNewContactsPerDay: z.number().optional(),
-          respectWarmup: z.boolean().optional(),
-        })
+      pacing: pacingSchema
         .optional()
         .describe("Sending limits (omit to use the safe defaults for the channel; hard caps are always enforced)"),
       safety: z
@@ -162,11 +166,18 @@ export function registerCampaignTools(server: McpServer, client: HnbCrmClient) {
           maxConsecutiveFailures: z.number().optional(),
         })
         .optional(),
+      idempotencyKey: z
+        .string()
+        .min(1)
+        .max(128)
+        .regex(/^[A-Za-z0-9._:-]+$/)
+        .optional()
+        .describe("Optional. Reuse the same value to retry the same create safely; omitted = one is generated per call"),
     },
     { destructiveHint: false },
-    async (args) => {
+    async ({ idempotencyKey, ...args }) => {
       try {
-        return successResult(await client.post("/api/v1/campaigns/create", args));
+        return successResult(await client.post("/api/v1/campaigns/create", args, createWriteOptions(idempotencyKey)));
       } catch (e) {
         return errorResult(e);
       }
@@ -354,11 +365,16 @@ export function registerCampaignTools(server: McpServer, client: HnbCrmClient) {
           content: z.record(z.any()).optional().describe("Same shape as crm_create_campaign `content`"),
           audience: z.record(z.any()).optional().describe("Same shape as crm_create_campaign `audience`"),
           schedule: z.record(z.any()).optional().describe("Same shape as crm_create_campaign `schedule`"),
-          pacing: z.record(z.any()).optional().describe("Same shape as crm_create_campaign `pacing`"),
+          pacing: pacingSchema
+            .optional()
+            .describe(
+              "The COMPLETE pacing object (minDelaySec, maxDelaySec, batchSize, batchPauseMin, maxPerHour, maxPerDay required): a partial one is refused. Read the current values with crm_get_campaign and change only what you need"
+            ),
           safeMode: z.boolean().optional(),
           safety: z.record(z.any()).optional().describe("Same shape as crm_create_campaign `safety`"),
         })
-        .describe("Only the fields to change"),
+        .strict()
+        .describe("Only the fields to change; unknown fields are refused"),
     },
     { readOnlyHint: false, destructiveHint: false },
     async (args) => {

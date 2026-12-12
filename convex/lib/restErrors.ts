@@ -30,14 +30,46 @@ function unquote(msg: string): string {
   }
 }
 
+/** Validador longo (um `v.object({...})` inteiro) vira o começo dele: o corpo do erro não é um dump. */
+const VALIDATOR_MAX_CHARS = 120;
+function shortValidator(validator: string): string {
+  return validator.length <= VALIDATOR_MAX_CHARS ? validator : `${validator.slice(0, VALIDATOR_MAX_CHARS - 1)}…`;
+}
+
 /** `ArgumentValidationError` sem o valor recusado: diz o campo e o tipo esperado. */
 function argumentValidationMessage(raw: string): string {
   const path = /Path:\s*(\S+)/.exec(raw)?.[1];
-  const validator = /Validator:\s*(.+?)(?:\n|\s+at\s|$)/.exec(raw)?.[1]?.trim();
   const field = path ? path.replace(/^\./, "") : undefined;
-  if (field && validator) return `Invalid value for ${field}: expected ${validator}`;
-  if (validator) return `Invalid argument: expected ${validator}`;
+  const at = field ? ` for ${field}` : "";
+  // Objeto sem um campo obrigatório / com campo a mais (ex. `pacing` parcial em campaigns/update).
+  const missing = /missing the required field `([^`]+)`/.exec(raw)?.[1];
+  if (missing) return `Invalid value${at}: missing required field ${missing} (send the complete object)`;
+  const extra = /extra field `([^`]+)`/.exec(raw)?.[1];
+  if (extra) return `Invalid value${at}: unknown field ${extra}`;
+  // Id de outra tabela: "Found ID "…" from table `contacts`, which does not match the table name in validator `v.id("leads")`."
+  const otherTable = /from table `([^`]+)`, which does not match the table name in validator `([^`]+)`/.exec(raw);
+  if (otherTable) return `Invalid value${at}: expected ${otherTable[2]}, got an id from table ${otherTable[1]}`;
+  const validator = /Validator:\s*(.+?)(?:\n|\s+at\s|$)/.exec(raw)?.[1]?.trim();
+  if (field && validator) return `Invalid value for ${field}: expected ${shortValidator(validator)}`;
+  if (validator) return `Invalid argument: expected ${shortValidator(validator)}`;
+  // Sem o caminho nem o validador: ao menos o tipo esperado quando a mensagem diz (`v.id("…")`).
+  const expected = /\bv\.id\("[^"]+"\)/.exec(raw)?.[0];
+  if (expected) return `Invalid argument: expected ${expected}`;
   return "Invalid argument";
+}
+
+/** Corpo da requisição que não é JSON (o `request.json()` do handler lançou): 400 na borda, para toda rota. */
+export const INVALID_JSON_MESSAGE = "Invalid JSON body";
+const JSON_PARSE_ERROR =
+  /Unexpected (?:token|end of JSON input|non-whitespace character)|Expected (?:property name|double-quoted property name|',')|is not valid JSON|Bad control character|Unterminated string|in JSON at position/;
+/**
+ * Erro do parser JSON lançado NA PRÓPRIA httpAction (o `request.json()`). Um erro que atravessou uma
+ * mutation/action chega com o cabeçalho do runtime (`Uncaught`, `[CONVEX`, `Server Error`) e não é do corpo
+ * da requisição (ex.: um provedor que devolveu HTML): esse segue como veio.
+ */
+export function isJsonParseError(raw: string): boolean {
+  if (/Uncaught|\[CONVEX|Server Error/.test(raw)) return false;
+  return /JSON/.test(raw) && JSON_PARSE_ERROR.test(raw);
 }
 
 /** Mensagem limpa para o corpo da resposta REST. */
@@ -82,5 +114,7 @@ export function classifyRestError(raw: string, status: number): { message: strin
   }
   const keyError = API_KEY_ERRORS.find((k) => new RegExp(`(^|[\\s:"])${k}("|$|\\n)`).test(raw));
   if (keyError) return { message: keyError, status: 401 };
+  // O handler lê o corpo com `request.json()` e o erro do parser sobe como 500: é erro do cliente (E2E N5).
+  if (isJsonParseError(raw)) return { message: INVALID_JSON_MESSAGE, status: 400 };
   return { message, status: restErrorStatus(message, status) };
 }

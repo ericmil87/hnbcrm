@@ -27,6 +27,7 @@ import {
   WifiOff,
   Gauge,
   LifeBuoy,
+  ShieldCheck,
   Webhook,
   MessageCircle,
   UserCheck,
@@ -99,6 +100,8 @@ const TYPE_ICON: Record<NotificationDoc["type"], React.ElementType> = {
   conversation_transferred: ArrowRightLeft,
   // Suporte — o time respondeu (ou resolveu) um chamado seu.
   support_reply: LifeBuoy,
+  // REST/MCP — um agente pede um ato que só pessoa faz (lançar campanha, ativar publicação...).
+  approval_requested: ShieldCheck,
   // Webhook de saída desativado sozinho por falhas seguidas.
   webhook_auto_disabled: Webhook,
   // F1 — relay agrupado das mensagens de um cliente para quem atende.

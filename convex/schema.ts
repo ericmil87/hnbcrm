@@ -1660,6 +1660,9 @@ const applicationTables = {
     // "Assumir conversa"/"Pausar IA" explícito: IA não responde até este timestamp
     // (Number.MAX_SAFE_INTEGER = pausa indefinida até reativar).
     aiPausedUntil: v.optional(v.number()),
+    // Quem pausou, quando foi um AGENTE pela REST/MCP (`setAiPausedCore`); qualquer outra pausa limpa. O agente só
+    // retoma a pausa que um agente fez (`lib/restAgentOwnership.ts`); ausente = pausa de pessoa ou de outro caminho.
+    aiPausedByAgentId: v.optional(v.id("teamMembers")),
     // Instante em que um humano devolveu a conversa à IA ("Devolver para IA",
     // rejeitar repasse, turno instruído); itens skipped/failed da fila
     // anteriores a ele não descrevem mais o estado (o chip "IA em espera" some).
@@ -2656,7 +2659,10 @@ const applicationTables = {
       // Suporte — o suporte respondeu (ou resolveu) o chamado que o membro abriu. `data.ticketId`.
       v.literal("support_reply"),
       // Webhook de saída desativado sozinho depois de falhas seguidas (admins, settings:manage). `data.webhookId`.
-      v.literal("webhook_auto_disabled")
+      v.literal("webhook_auto_disabled"),
+      // REST/MCP — um agente pediu a um humano um ato que só pessoa faz (lançar campanha, ativar
+      // publicação, remover opt-out, outro). `data.kind`, `data.path` (link no app), `data.note`.
+      v.literal("approval_requested")
     ),
     title: v.string(),
     body: v.optional(v.string()),
@@ -4255,8 +4261,21 @@ const applicationTables = {
   // Registro técnico: fora do backup (EXCLUDED_BACKUP_TABLES), apagado no purge da org.
   restIdempotencyKeys: defineTable({
     organizationId: v.id("organizations"),
-    // `send_message` (POST /conversations/send) e `group_send` (POST /groups/send): frente J da rodada de segurança.
-    scope: v.union(v.literal("send_template"), v.literal("send_message"), v.literal("group_send")),
+    // `send_template` (envio de template); `send_message` (POST /conversations/send) e `group_send`
+    // (POST /groups/send): frente J da rodada de segurança. As criações da REST com `Idempotency-Key`
+    // (frente N): uma linha por criação, com a resposta guardada em `resultJson` para a repetição.
+    scope: v.union(
+      v.literal("send_template"),
+      v.literal("send_message"),
+      v.literal("group_send"),
+      v.literal("lead_create"),
+      v.literal("inbound_lead"),
+      v.literal("contact_create"),
+      v.literal("task_create"),
+      v.literal("campaign_create"),
+      v.literal("activity_create"),
+      v.literal("calendar_event_create")
+    ),
     // Opcional só por linhas antigas (24 h) gravadas antes do ator entrar no escopo; toda gravação
     // nova leva o ator, e a consulta sempre filtra por ele (linha sem ator nunca é casada).
     actorMemberId: v.optional(v.id("teamMembers")),
@@ -4265,6 +4284,11 @@ const applicationTables = {
     fingerprint: v.string(),
     conversationId: v.optional(v.id("conversations")),
     messageId: v.optional(v.id("messages")),
+    // Criações da REST: `pending` enquanto a 1ª chamada roda (outra com a mesma chave recebe 409
+    // "em andamento"); depois, o status e o corpo JSON da resposta de sucesso, devolvidos na repetição.
+    pending: v.optional(v.boolean()),
+    resultStatus: v.optional(v.number()),
+    resultJson: v.optional(v.string()),
     createdAt: v.number(),
   })
     .index("by_organization_and_scope_and_actor_and_key", ["organizationId", "scope", "actorMemberId", "key"])

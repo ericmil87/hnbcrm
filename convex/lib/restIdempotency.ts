@@ -1,7 +1,9 @@
 /**
  * Idempotência das escritas REST com efeito externo que não têm um doc próprio
  * onde guardar a chave (a agenda guarda em `schedAppointments.idempotencyKey`).
- * Hoje: `POST /api/v1/conversations/send-template`.
+ * Hoje: `POST /api/v1/conversations/send-template` e as criações com `Idempotency-Key` opcional
+ * (`leads/create`, `inbound/lead`, `contacts/create`, `tasks/create`, `campaigns/create`, `activities`,
+ * `calendar/events/create`), estas pela reserva `claimRestIdempotency` (fim do arquivo).
  *
  * Regra (conservadora): a chave vale 24 h por (org, escopo, ator). O ator é o membro dono
  * da API key: dois agentes da mesma org podem usar a mesma chave sem colidir. Mesma chave com os
@@ -123,6 +125,7 @@ export async function recordRestIdempotency(
     fingerprint: string;
     conversationId?: Id<"conversations">;
     messageId?: Id<"messages">;
+    pending?: boolean;
     now: number;
   }
 ): Promise<void> {
@@ -152,6 +155,82 @@ export async function recordRestIdempotency(
     fingerprint: args.fingerprint,
     ...(args.conversationId ? { conversationId: args.conversationId } : {}),
     ...(args.messageId ? { messageId: args.messageId } : {}),
+    ...(args.pending ? { pending: true } : {}),
     createdAt: args.now,
   });
+}
+
+// ── Criações da REST (frente N): reserva → resultado ────────────────────────────────────────────
+//
+// Uma criação pela REST é uma httpAction com várias mutations (contato, lead, nota...), então a chave
+// não cabe numa transação só. O padrão é reservar a chave ANTES de qualquer escrita (`pending`), gravar
+// a resposta de sucesso no fim e soltar a reserva quando a criação falha. Repetição com a mesma chave e
+// os mesmos dados devolve a resposta guardada; com outros dados, 409 `idempotency_key_reused`; enquanto
+// a 1ª ainda roda, 409 `idempotency_in_progress`. Reserva esquecida (a action caiu no meio) vence em
+// `REST_IDEMPOTENCY_PENDING_TTL_MS` e pode ser retomada.
+
+export const REST_IDEMPOTENCY_PENDING_TTL_MS = 2 * 60 * 1000;
+/** Teto da resposta guardada (o corpo de uma criação é pequeno: ids e flags). */
+export const REST_IDEMPOTENCY_RESULT_MAX_CHARS = 8000;
+
+export type RestIdempotencyClaim =
+  | { kind: "new" }
+  | { kind: "replay"; status: number; body: string }
+  | { kind: "in_progress" }
+  | { kind: "reused" };
+
+/** Decide uma chave já gravada (pura): linha viva, impressão dos dados e agora. */
+export function decideRestIdempotencyClaim(
+  row: { fingerprint: string; pending?: boolean; resultStatus?: number; resultJson?: string; createdAt: number } | null,
+  fingerprint: string,
+  now: number
+): RestIdempotencyClaim {
+  if (!row) return { kind: "new" };
+  if (row.fingerprint !== fingerprint) return { kind: "reused" };
+  if (row.pending) {
+    return row.createdAt <= now - REST_IDEMPOTENCY_PENDING_TTL_MS ? { kind: "new" } : { kind: "in_progress" };
+  }
+  if (row.resultStatus !== undefined && row.resultJson !== undefined) {
+    return { kind: "replay", status: row.resultStatus, body: row.resultJson };
+  }
+  // Linha sem resultado guardado (não acontece nas criações): trata como nova.
+  return { kind: "new" };
+}
+
+type RestIdempotencyRef = {
+  organizationId: Id<"organizations">;
+  scope: RestIdempotencyScope;
+  actorMemberId: Id<"teamMembers">;
+  key: string;
+  fingerprint: string;
+  now: number;
+};
+
+/** Reserva a chave (substitui a linha vencida/abandonada da mesma chave). */
+export async function claimRestIdempotency(ctx: MutationCtx, args: RestIdempotencyRef): Promise<RestIdempotencyClaim> {
+  const row = await findRestIdempotency(ctx, args);
+  const decision = decideRestIdempotencyClaim(row, args.fingerprint, args.now);
+  if (decision.kind === "new") await recordRestIdempotency(ctx, { ...args, pending: true });
+  return decision;
+}
+
+/** Grava a resposta de sucesso na reserva (a repetição devolve este corpo). */
+export async function completeRestIdempotency(
+  ctx: MutationCtx,
+  args: RestIdempotencyRef & { status: number; body: string }
+): Promise<void> {
+  const row = await findRestIdempotency(ctx, args);
+  if (!row || row.fingerprint !== args.fingerprint) return;
+  // Corpo grande demais para guardar: solta a chave (a repetição cria de novo) em vez de cortar o JSON.
+  if (args.body.length > REST_IDEMPOTENCY_RESULT_MAX_CHARS) {
+    await ctx.db.delete(row._id);
+    return;
+  }
+  await ctx.db.patch(row._id, { pending: false, resultStatus: args.status, resultJson: args.body });
+}
+
+/** Solta a reserva de uma criação que falhou (a próxima chamada com a chave tenta de novo). */
+export async function releaseRestIdempotency(ctx: MutationCtx, args: RestIdempotencyRef): Promise<void> {
+  const row = await findRestIdempotency(ctx, args);
+  if (row && row.pending && row.fingerprint === args.fingerprint) await ctx.db.delete(row._id);
 }

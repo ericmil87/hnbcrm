@@ -12,6 +12,7 @@
 import type { NotificationType } from "./notify";
 import { escapeHtml, expandableQuote, maskDigitRuns } from "./telegramFormat";
 import { notificationTargetPath } from "./notificationTargets";
+import { BELL_ONLY_BODY_TYPES } from "./notificationCopy";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -154,6 +155,8 @@ export const TELEGRAM_TEMPLATES: Partial<Record<NotificationType, TemplateKind>>
   appointment_ai_booked: "generic",
   // Agenda v2: outra pessoa mexeu no horário do profissional (cartão genérico, sem botão).
   appointment_changed_by_other: "generic",
+  // REST/MCP: um agente pede um ato de pessoa (cartão genérico, sem botão; a decisão é no app).
+  approval_requested: "generic",
 };
 
 /** Types deliberately NOT sent to Telegram (none in F1; add with a reason). */
@@ -901,7 +904,9 @@ const GENERIC_EMOJI: Partial<Record<NotificationType, string>> = {
 };
 
 function genericCard(n: NotificationInput, ctx: CardContext): CardOutput {
-  return simpleCard(GENERIC_EMOJI[n.type] ?? "🔔", n, ctx, [[{ text: "🔗 Abrir no CRM", url: crmUrlFor(ctx, n) }]]);
+  // Texto livre de agente (pedido de aprovação) fica só no sino: o cartão leva o título fixo.
+  const card = BELL_ONLY_BODY_TYPES.has(n.type) ? { ...n, body: undefined } : n;
+  return simpleCard(GENERIC_EMOJI[n.type] ?? "🔔", card, ctx, [[{ text: "🔗 Abrir no CRM", url: crmUrlFor(ctx, n) }]]);
 }
 
 // ---------------------------------------------------------------------------

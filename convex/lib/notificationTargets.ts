@@ -57,6 +57,11 @@ export function notificationTargetPath(type: NotificationType | string, d: Notif
         ? `/app/suporte?ticket=${ticketId}`
         : "/app/suporte";
     }
+    // REST/MCP: o link da entidade é montado no servidor (`lib/approvalRequests.ts`), sempre dentro de /app/.
+    case "approval_requested": {
+      const path = d.data?.path;
+      return typeof path === "string" && /^\/app\/[\w\-/?=&%.]*$/.test(path) ? path : "/app/painel";
+    }
     case "webhook_auto_disabled":
       return "/app/configuracoes?secao=webhooks";
     case "ai_followup_needs_human":

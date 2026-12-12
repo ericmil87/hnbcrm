@@ -428,6 +428,11 @@ const golden: Array<[CopyInput, { title: string; body?: string }]> = [
   ],
   [{ type: "support_reply", ticketNumber: 7, kind: "resolved" }, { title: "Chamado #7 marcado como resolvido" }],
   [
+    { type: "approval_requested", kind: "campaign_launch", actorName: "Agente SDR", entityName: "Black Friday", note: "Lista revisada" },
+    { title: "Agente SDR pede aprovação para lançar a campanha Black Friday", body: "Lista revisada" },
+  ],
+  [{ type: "approval_requested", kind: "custom", note: "Desconto de 20%?" }, { title: "Um agente pede uma decisão sua", body: "Desconto de 20%?" }],
+  [
     { type: "webhook_auto_disabled", webhookName: "Zapier", reason: "10 falhas seguidas em mais de 24 h." },
     { title: "Webhook Zapier desativado por falhas seguidas", body: "10 falhas seguidas em mais de 24 h." },
   ],

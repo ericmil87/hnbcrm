@@ -22,6 +22,12 @@ import { languageName, sameLanguage, DEFAULT_TEAM_LANGUAGE } from "./languages";
 export const CONTACT_MAX = 24;
 export const NAME_MAX = 48;
 export const BODY_MAX = 140;
+
+/**
+ * Tipos cujo `body` é texto livre de quem pediu (um agente pela API): fica SÓ no sino. Push e Telegram mostram só o
+ * título fixo do tipo — texto de agente não vai para a tela de bloqueio nem para outro app (frente N).
+ */
+export const BELL_ONLY_BODY_TYPES: ReadonlySet<string> = new Set(["approval_requested"]);
 export const CONTACT_FALLBACK = "Contato";
 
 export type NotificationCopy = { title: string; body?: string };
@@ -108,6 +114,8 @@ export type CopyInput =
   | { type: "appointment_suggestion"; kind: "confirmou" | "remarcou" | "cancelou" | "aprovar" | "substituir" | "correcao"; contactName?: string; whenLabel?: string; /** Substituir: o horário do pedido antigo. */ fromLabel?: string }
   // Suporte: `count` = respostas agrupadas ainda não lidas; `subject` é o assunto que o próprio membro escreveu.
   | { type: "support_reply"; ticketNumber: number; subject?: string; kind: "reply" | "resolved"; count?: number }
+  // REST/MCP: um agente pede a um humano um ato que só pessoa faz. `entityName` = nome da campanha/publicação quando há.
+  | { type: "approval_requested"; kind: "campaign_launch" | "group_post_activate" | "opt_out_remove" | "custom"; actorName?: string; entityName?: string; note?: string }
   | { type: "webhook_auto_disabled"; webhookName: string; reason?: string };
 
 export type CopyOptions = { timeZone?: string | null; now?: number };
@@ -704,6 +712,19 @@ export function notificationCopy(input: CopyInput, opts: CopyOptions = {}): Noti
             : `O suporte respondeu o chamado ${ref} (${n} mensagens)`;
       return { title, body: bodyOf(input.subject) };
     }
+    case "approval_requested": {
+      const who = entity(input.actorName ?? "", "Um agente");
+      const name = input.entityName ? ` ${entity(input.entityName, "")}`.trimEnd() : "";
+      const what =
+        input.kind === "campaign_launch"
+          ? `lançar a campanha${name}`
+          : input.kind === "group_post_activate"
+            ? `ativar a publicação${name}`
+            : input.kind === "opt_out_remove"
+              ? "remover um opt-out"
+              : "uma decisão sua";
+      return { title: `${who} pede ${input.kind === "custom" ? what : `aprovação para ${what}`}`, body: bodyOf(input.note) };
+    }
     case "lead_assigned": {
       const lead = contactLabel(input.leadTitle);
       return {
@@ -777,5 +798,6 @@ export const COPY_TYPES = [
   "appointment_ai_booked",
   "appointment_changed_by_other",
   "support_reply",
+  "approval_requested",
   "webhook_auto_disabled",
 ] as const satisfies readonly CopyInput["type"][];

@@ -121,7 +121,7 @@ export function registerGroupTools(server: McpServer, client: HnbCrmClient) {
         .optional()
         .describe("Optional. Reuse the key a previous call reported to repeat the SAME send safely; omitted = a new key per call"),
     },
-    { destructiveHint: false },
+    { destructiveHint: false, openWorldHint: true },
     async ({ idempotencyKey: givenKey, ...body }) => {
       const idempotencyKey = sendIdempotencyKey(givenKey);
       try {
@@ -220,7 +220,7 @@ export function registerGroupTools(server: McpServer, client: HnbCrmClient) {
 
   server.tool(
     "crm_get_group_messages",
-    "Read the most recent messages of a WhatsApp group the CRM follows (read-only). Returns at most `limit` messages (default 50, max 200). Requires inbox:view_own.",
+    "Read the most recent messages of a WhatsApp group the CRM follows (read-only). Returns { messages, monitored } with at most `limit` messages (default 50, max 200). monitored=false comes with a `warning`: the CRM does not ingest that room, so an empty list does NOT mean nobody wrote — ask an admin to monitor it. Requires inbox:view_own.",
     {
       groupChatId: z.string().describe("Group ID (from crm_list_groups)"),
       limit: z.number().int().min(1).max(200).optional().describe("Maximum messages (default 50, max 200)"),

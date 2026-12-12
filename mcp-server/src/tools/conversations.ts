@@ -9,7 +9,7 @@ export function registerConversationTools(
 ) {
   server.tool(
     "crm_list_conversations",
-    "List conversations, optionally filtered by lead ID or by channel account (channelConfigId). Each conversation includes its channel (whatsapp, instagram, messenger, ...), status, and associated lead. By default only 1:1 conversations are returned — WhatsApp group rooms have no lead or contact and only appear with kind=group or kind=all. To send into a group, use crm_send_group_message, not crm_send_message. A conversation with `botSuspicion` and no `clearedAt` (v0.65) is one where the built-in AI attendant stopped replying because the other side looks like a bot — check the pending bot_suspect handoff before messaging it. `contactRelation` mirrors the contact type (personal/team/supplier/partner/automated = not a customer: the AI attendant never replies there). Returns { conversations, hasMore, nextCursor }: 50 per page by default (max 200); when hasMore is true, call again with cursor=nextCursor. Incremental sync: updatedSince (epoch ms or ISO 8601) returns only records changed from that instant, oldest change first, as raw records (no embedded joins); it cannot be combined with the other filters. Follow nextCursor while hasMore is true, then keep the highest updatedAt you saw for the next sync (at-least-once: dedupe by _id).",
+    "USE IT AS A QUEUE: unread=true lists the conversations waiting for an answer, assignedTo=me|unassigned|<memberId> the ones of a person (or nobody's), ordered by the last message (newest first); then open one with crm_get_messages, answer with crm_send_message and mark it read with crm_mark_conversation_read. Rows come in a COMPACT view by default (ids, contact/lead names, unread count, last message preview and direction, AI pause, service window) — pass view=full for the full rows. List conversations, optionally filtered by lead ID or by channel account (channelConfigId); leadId cannot be combined with the queue filters (unread, assignedTo, archived). Each conversation includes its channel (whatsapp, instagram, messenger, ...), status, and associated lead. By default only 1:1 conversations are returned — WhatsApp group rooms have no lead or contact and only appear with kind=group or kind=all. To send into a group, use crm_send_group_message, not crm_send_message. A conversation with `botSuspicion` and no `clearedAt` (v0.65) is one where the built-in AI attendant stopped replying because the other side looks like a bot — check the pending bot_suspect handoff before messaging it. `contactRelation` mirrors the contact type (personal/team/supplier/partner/automated = not a customer: the AI attendant never replies there). Returns { conversations, hasMore, nextCursor }: 50 per page by default (max 200); when hasMore is true, call again with cursor=nextCursor. Incremental sync: updatedSince (epoch ms or ISO 8601) returns only records changed from that instant, oldest change first, as raw records (no embedded joins); it cannot be combined with the other filters. Follow nextCursor while hasMore is true, then keep the highest updatedAt you saw for the next sync (at-least-once: dedupe by _id).",
     {
       leadId: z.string().optional().describe("Filter by lead ID"),
       channelConfigId: z
@@ -20,6 +20,16 @@ export function registerConversationTools(
         .enum(["direct", "group", "all"])
         .optional()
         .describe("direct (default) = 1:1 only; group = WhatsApp group rooms; all = both"),
+      unread: z.boolean().optional().describe("true = only conversations with unread customer messages (the answer queue)"),
+      assignedTo: z
+        .string()
+        .optional()
+        .describe('Conversation assignee: "me" (this API key\'s member), "unassigned" or a team member id'),
+      archived: z.boolean().optional().describe("true = archived conversations instead of the active ones"),
+      view: z
+        .enum(["compact", "full"])
+        .optional()
+        .describe("compact (default here) = the fields a queue needs; full = complete rows with lead and contact"),
       updatedSince: z
         .union([z.number(), z.string()])
         .optional()
@@ -30,10 +40,16 @@ export function registerConversationTools(
     { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     async (args) => {
       const params: Record<string, string> = { limit: pageLimit(args.limit, 200) };
+      // Sincronização devolve linhas cruas (sem a visão compacta); fora dela, compacta por padrão.
+      if (args.updatedSince === undefined || args.updatedSince === "") params.view = args.view ?? "compact";
       if (args.cursor) params.cursor = args.cursor;
       if (args.leadId) params.leadId = args.leadId;
       if (args.kind) params.kind = args.kind;
       if (args.channelConfigId) params.channelConfigId = args.channelConfigId;
+      if (args.unread !== undefined) params.unread = String(args.unread);
+      if (args.assignedTo) params.assignedTo = args.assignedTo;
+      if (args.archived !== undefined) params.archived = String(args.archived);
+      if (args.unread !== undefined || args.assignedTo || args.archived !== undefined) params.order = "lastMessage";
       if (args.updatedSince !== undefined && args.updatedSince !== "") params.updatedSince = String(args.updatedSince);
       const result = await client.get("/api/v1/conversations", params);
       return {
@@ -63,7 +79,7 @@ export function registerConversationTools(
 
   server.tool(
     "crm_send_message",
-    "Send a message in a conversation. Can be a customer-facing reply or an internal note visible only to team members. Use isInternal=true for notes between team members. On Instagram and Messenger conversations the Meta service window applies: replies are allowed for 24 hours after the contact's last message (7 days when the conversation came from an ad); outside it the message is stored as failed and nothing is sent. Those channels carry plain text only (no markdown) and there are no templates. With the optional translation module on (v0.80) you can write in the team's language and set `language` to \"auto\" (translate to the conversation's language), \"off\" (send exactly as written) or a language code such as \"es\" to force the outgoing language; omitted = the conversation's own behaviour. Internal notes are never translated. " +
+    "Send a message in a conversation (text and/or attachments: upload first with crm_upload_file and pass the fileIds in attachments). Can be a customer-facing reply or an internal note visible only to team members. Use isInternal=true for notes between team members. On Instagram and Messenger conversations the Meta service window applies: replies are allowed for 24 hours after the contact's last message (7 days when the conversation came from an ad); outside it the message is stored as failed and nothing is sent. Those channels carry plain text only (no markdown) and there are no templates. With the optional translation module on (v0.80) you can write in the team's language and set `language` to \"auto\" (translate to the conversation's language), \"off\" (send exactly as written) or a language code such as \"es\" to force the outgoing language; omitted = the conversation's own behaviour. Internal notes are never translated. " +
       "SERVER GUARDS (customer-facing messages only; internal notes skip all of them), each answered with a structured error you must respect: " +
       "HTTP 409 code opt_out (optOut=true) when the number opted out and the customer has not written since (replying to someone who wrote after opting out is allowed); with an agent key (every AI member key, and human keys created as agent) optOutAck is refused (HTTP 403 code human_ack_required), only a human decides. " +
       "With an agent key (every AI member key, and human keys created as agent): HTTP 409 code non_customer when the contact is marked personal/team/supplier/partner/automated; code human_owns_conversation (with ownerMemberId) when a human took over the conversation or accepted a handoff; code native_ai_active when HNBCRM's built-in AI attendant is answering it on autopilot and your key is not that attendant (assign the lead to yourself with crm_assign_lead, or pause the built-in AI with crm_pause_conversation_ai if available). " +
@@ -90,6 +106,11 @@ export function registerConversationTools(
         .boolean()
         .optional()
         .describe("Set to true ONLY after a human confirmed messaging a contact the WhatsApp gateway said is NOT on WhatsApp (audited as high severity). A human must confirm: the server REFUSES this flag when the API key acts as an agent (every AI member key; human keys created as agent)"),
+      attachments: z
+        .array(z.string())
+        .max(10)
+        .optional()
+        .describe("File ids already uploaded (crm_upload_file returns fileId). content may be empty when sending only attachments"),
       optOutAck: z
         .boolean()
         .optional()
@@ -189,6 +210,8 @@ export function registerConversationTools(
                 text: JSON.stringify(
                   {
                     optOut: true,
+                    status: e.status,
+                    ...(e.body?.code ? { code: e.body.code } : {}),
                     error: e.message,
                     nextStep:
                       "This number asked not to receive messages. Ask a human before doing anything else; never set optOutAck on your own. An agent key cannot send optOutAck (the server refuses it with HTTP 400): the human has to do it in the app.",
@@ -227,7 +250,7 @@ export function registerConversationTools(
         .optional()
         .describe("Set to true ONLY after a human confirmed messaging a number that opted out (audited as high severity). Refused (HTTP 400) for an agent key (every AI member key, and human keys created as agent)"),
     },
-    { readOnlyHint: false, destructiveHint: false },
+    { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     async ({ idempotencyKey, ...body }) => {
       try {
         const result = await client.post("/api/v1/conversations/send-template", body, { idempotencyKey });

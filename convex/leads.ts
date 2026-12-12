@@ -48,6 +48,7 @@ import {
   listLeadsOfChannel,
   CONTACT_NOT_FOUND,
   LEAD_NOT_FOUND,
+  filterVisibleLeads,
 } from "./lib/memberScopeDb";
 import { decodeSyncCursor, pageUpdatedSince } from "./lib/syncUpdated";
 import { SCOPE_ALL, type MemberScope } from "./lib/memberScope";
@@ -55,6 +56,8 @@ import { restActorScope } from "./lib/memberScopeRest";
 
 /** Carteira por responsável: teto de leitura da lista do membro restrito (por fonte do índice). */
 const SCOPED_GET_LEADS_MAX = 1000;
+/** `GET /leads?contactId=`: leads de UM contato lidos pelo índice `by_contact` (um contato tem poucos). */
+const CONTACT_LEADS_SCAN_CAP = 200;
 const ASSIGN_SELF_ONLY = "Na carteira por responsável você só pode atribuir leads a você mesmo";
 
 /**
@@ -1068,6 +1071,8 @@ export const internalGetLeads = internalQuery({
     boardId: v.optional(v.id("boards")),
     stageId: v.optional(v.id("stages")),
     assignedTo: v.optional(v.id("teamMembers")),
+    // Frente N (P1-7): os leads (ativos) de um contato — "procure antes de criar".
+    contactId: v.optional(v.id("contacts")),
     limit: v.optional(v.number()),
     cursor: v.optional(v.string()),
     // Carteira por responsável: membro da API key. Ausente (sistema) = sem escopo.
@@ -1091,6 +1096,30 @@ export const internalGetLeads = internalQuery({
         visible: scope.all ? undefined : (doc) => canSeeLeadDoc(ctx, scope, doc),
       });
       return { leads: page.items as any[], nextCursor: page.nextCursor, hasMore: page.hasMore };
+    }
+
+    if (args.contactId) {
+      // Um contato tem poucos leads: lê os do contato pelo índice (teto), filtra org, arquivados, carteira e os
+      // demais filtros, e pagina pela criação como o resto da rota.
+      const contactId = args.contactId;
+      const ofContact = (
+        await ctx.db
+          .query("leads")
+          .withIndex("by_contact", (q) => q.eq("contactId", contactId))
+          .order("desc")
+          .take(CONTACT_LEADS_SCAN_CAP)
+      ).filter(
+        (l) =>
+          l.organizationId === args.organizationId &&
+          l.archivedAt === undefined &&
+          (!args.boardId || l.boardId === args.boardId) &&
+          (!args.stageId || l.stageId === args.stageId) &&
+          (!args.assignedTo || l.assignedTo === args.assignedTo) &&
+          (!cursor || l._creationTime < cursor.ts || (l._creationTime === cursor.ts && l._id < cursor.id))
+      );
+      const visible = scope.all ? ofContact : await filterVisibleLeads(ctx, scope, ofContact);
+      const { items, nextCursor, hasMore } = paginateResults(visible, limit, buildCursorFromCreationTime);
+      return { leads: await withLeadRelations(ctx, items), nextCursor, hasMore };
     }
 
     // Restrito: linhas só dos índices dele (como `getLeads`), nunca `take` da org + filtro.
@@ -1312,11 +1341,25 @@ export const internalCreateLead = internalMutation({
      * (`memberScopeEdgeFixesC.test.ts` varre o código); nenhuma rota de leitura/escrita de membro.
      */
     systemIngest: v.optional(v.boolean()),
+    /**
+     * REST `POST /leads/create` (frente N): permissões EFETIVAS da chave (chave ∩ membro). Com `assignedTo` de
+     * OUTRO membro vale "próprio × de todos" (`lib/recordAccess.ts`): criar o lead já na mão de um colega é
+     * escrever em registro de outro. Ausente = como antes (captura, app).
+     */
+    actorPermissions: v.optional(permissionsValidator),
   },
   returns: v.id("leads"),
   handler: async (ctx, args) => {
     const teamMember = await ctx.db.get(args.teamMemberId);
     if (!teamMember) throw new Error("Team member not found");
+    if (args.actorPermissions !== undefined) {
+      assertCanEditRecord({
+        member: teamMember,
+        permissions: args.actorPermissions as Permissions,
+        category: "leads",
+        isOwn: args.assignedTo === undefined || args.assignedTo === teamMember._id,
+      });
+    }
     // Guardas de org: ator e board têm de pertencer à org informada
     if (teamMember.organizationId !== args.organizationId) {
       throw new Error("Membro não pertence a esta organização");
@@ -1447,6 +1490,8 @@ export const internalUpdateLead = internalMutation({
       timeline: v.optional(v.boolean()),
       score: v.optional(v.number()),
     })),
+    // `qualification: null` na REST: apaga a qualificação BANT gravada (frente N, N9).
+    clearQualification: v.optional(v.boolean()),
     teamMemberId: v.id("teamMembers"),
     /** REST: permissões EFETIVAS da chave (interseção chave ∩ membro). Ausente = as do membro. */
     actorPermissions: v.optional(permissionsValidator),
@@ -1516,6 +1561,10 @@ export const internalUpdateLead = internalMutation({
         changes.qualification = { ...q, score };
         before.qualification = lead.qualification;
       }
+    } else if (args.clearQualification && lead.qualification !== undefined) {
+      // `undefined` no patch remove o campo.
+      changes.qualification = undefined;
+      before.qualification = lead.qualification;
     }
 
     if (Object.keys(changes).length === 0) return null;
@@ -1568,6 +1617,22 @@ export const internalUpdateLead = internalMutation({
         organizationId: lead.organizationId,
         event: "lead.qualification_updated",
         payload: { leadId: args.leadId, qualification: changes.qualification },
+      });
+    } else if ("qualification" in changes) {
+      // `qualification: null` apagou a qualificação: mesma linha do tempo e o mesmo evento, com `null`.
+      await ctx.db.insert("activities", {
+        organizationId: lead.organizationId,
+        leadId: args.leadId,
+        type: "qualification_update",
+        actorId: teamMember._id,
+        actorType: teamMember.type === "ai" ? "ai" : "human",
+        content: "BANT qualification cleared",
+        createdAt: now,
+      });
+      await scheduleWebhookEvent(ctx, {
+        organizationId: lead.organizationId,
+        event: "lead.qualification_updated",
+        payload: { leadId: args.leadId, qualification: null },
       });
     }
 

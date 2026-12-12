@@ -13,23 +13,25 @@ When a new lead arrives — either from an inbound webhook, manual creation, or 
 Before creating a new contact, search for existing matches:
 
 ```
-crm_search_contacts({ q: "email or phone or name" })
+crm_find_contact({ phone: "+55 11 98888-7777", email: "person@example.com" })  // exact match, any phone format
+crm_list_leads({ contactId: "..." })                                           // does the person already have a lead?
 ```
 
-If a match is found, associate the lead with the existing contact instead of creating a duplicate.
+If a match is found, reuse the contact (and its open lead) instead of creating a duplicate. For fuzzy text (name, company) use `crm_search_contacts`.
 
 ### Step 2: Create the Lead
 
 ```
 crm_create_lead({
   title: "Descriptive title",
-  contact: { firstName, lastName, email, phone, company },
+  contactId: "...",         // from crm_find_contact; or contact: { firstName, phone, email } to reuse/create
   priority: "medium",       // Assess from context
   temperature: "cold",      // Default, upgrade as you learn more
-  message: "Initial message if any",
-  channel: "webchat"        // or whatsapp, telegram, email
+  note: "What the customer asked, in your words"   // internal note, never sent
 })
 ```
+
+`crm_create_lead` never sends anything to the customer (no welcome, no conversation). To talk to the person, use `crm_start_conversation`.
 
 ### Step 3: Initial Assessment
 

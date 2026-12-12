@@ -32,6 +32,19 @@ export function registerPipelineTools(
   );
 
   server.tool(
+    "crm_list_field_definitions",
+    "List the custom fields of this organization (name, key, type, options, entity). Read it before filling customFields in crm_create_lead, crm_update_lead, crm_create_contact or crm_update_contact, so you use existing keys and valid options. Same data as the resource hnbcrm://fields.",
+    {},
+    { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    async () => {
+      const result = await client.get("/api/v1/field-definitions");
+      return {
+        content: [{ type: "text", text: JSON.stringify(result, null, 2) }],
+      };
+    }
+  );
+
+  server.tool(
     "crm_list_team",
     "List all team members in the organization, including both human members and AI agents. Use team member IDs from this response when assigning leads with crm_assign_lead or targeting handoffs with crm_request_handoff. Keys without team:view (the default for agent and AI members) get only {_id, name, type, role, status} — no e-mail nor permissions. For your own id use crm_whoami.",
     {},

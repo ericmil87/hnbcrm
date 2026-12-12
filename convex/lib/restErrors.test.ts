@@ -1,7 +1,7 @@
 // @vitest-environment node
 /** Borda de erro da REST (`lib/restErrors.ts`) e datas das tarefas (`lib/restParams.ts`): E2E do MCP 0.7.0, D3/D7/D8. */
 import { describe, expect, test } from "vitest";
-import { classifyRestError, restErrorStatus, sanitizeRestErrorMessage } from "./restErrors";
+import { classifyRestError, INVALID_JSON_MESSAGE, isJsonParseError, restErrorStatus, sanitizeRestErrorMessage } from "./restErrors";
 import { needsOrgTimezone, parseTaskDate } from "./restParams";
 
 describe("sanitizeRestErrorMessage", () => {
@@ -104,5 +104,34 @@ describe("parseTaskDate (regra de fuso das tarefas)", () => {
     expect(parseTaskDate("amanhã", "dueDate", SP).ok).toBe(false);
     expect(parseTaskDate(Number.NaN, "dueDate").ok).toBe(false);
     expect(parseTaskDate({}, "dueDate").ok).toBe(false);
+  });
+});
+
+describe("frente N: N11 (campo no erro de argumento) e N4 (JSON inválido = 400)", () => {
+  test("id de outra tabela, objeto incompleto e campo desconhecido dizem o campo, sem o valor", () => {
+    const otherTable =
+      'ArgumentValidationError: Found ID "jd7abc" from table `contacts`, which does not match the table name in validator `v.id("leads")`.\nPath: .leadId';
+    expect(sanitizeRestErrorMessage(otherTable)).toBe('Invalid value for leadId: expected v.id("leads"), got an id from table contacts');
+    const missing =
+      "ArgumentValidationError: Object is missing the required field `maxPerDay`. Consider wrapping the field validator in `v.optional(...)` if this is expected.\n\nObject: {minDelaySec: 30}\nValidator: v.object({minDelaySec: v.float64(), maxPerDay: v.float64()})\nPath: .patch.pacing";
+    const m = sanitizeRestErrorMessage(missing);
+    expect(m).toBe("Invalid value for patch.pacing: missing required field maxPerDay (send the complete object)");
+    const extra = "ArgumentValidationError: Object contains extra field `status` that is not in the validator.\n\nObject: {status: \"running\"}\nPath: .patch";
+    expect(sanitizeRestErrorMessage(extra)).toBe("Invalid value for patch: unknown field status");
+    expect(classifyRestError(missing, 500).status).toBe(400);
+  });
+
+  test("validador enorme é cortado; sem caminho nem validador, o v.id esperado ainda aparece", () => {
+    const long = `ArgumentValidationError: Value does not match validator.\nPath: .x\nValue: 1\nValidator: v.object({${"a: v.string(), ".repeat(40)}})`;
+    expect(sanitizeRestErrorMessage(long).length).toBeLessThan(160);
+    expect(sanitizeRestErrorMessage('ArgumentValidationError: Value does not match validator v.id("tasks")')).toBe('Invalid argument: expected v.id("tasks")');
+  });
+
+  test("erro do parser JSON da própria rota = 400; JSON quebrado vindo de dentro de uma action segue como veio", () => {
+    const raw = "Expected property name or '}' in JSON at position 1 (line 1 column 2)";
+    expect(isJsonParseError(raw)).toBe(true);
+    expect(classifyRestError(raw, 500)).toEqual({ message: INVALID_JSON_MESSAGE, status: 400 });
+    expect(classifyRestError("Unexpected end of JSON input", 500).status).toBe(400);
+    expect(isJsonParseError("Uncaught SyntaxError: Unexpected token < in JSON at position 0")).toBe(false);
   });
 });

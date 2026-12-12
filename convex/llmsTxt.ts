@@ -15,7 +15,7 @@ HNBCRM is an open-source, multi-tenant CRM built on Convex with real-time collab
 ## Quick Links
 
 - REST API: /api/v1/* endpoints authenticated via X-API-Key header
-- MCP Server: npx hnbcrm-mcp (106 tools for AI agents)
+- MCP Server: npx hnbcrm-mcp (116 tools for AI agents)
 - Scheduling (Agenda v2): /api/v1/scheduling/* — services, resources, free slots, appointments (book, reschedule, cancel, status), close a resource with a preview, resolve conflicts; same rules as the app screens; details in /llms-full.txt
 - Agent Skill: .claude/skills/hnbcrm/ — portable skill that teaches AI agents how to operate as CRM team members
 - Channels: whatsapp, telegram, email, webchat, internal, instagram, messenger (Instagram/Messenger: see "Instagram & Messenger" below)
@@ -121,12 +121,12 @@ Paths below omit the \`/api/v1\` prefix:
 | \`campaigns: manage\` | POST /campaigns/create, POST /campaigns/update, POST /campaigns/recipients, POST /campaigns/preview-audience, POST /campaigns/pause, POST /campaigns/resume, POST /campaigns/retry-failed, POST /opt-outs, POST /whatsapp/templates/sync, POST /group-posts/create, POST /group-posts/update, POST /group-posts/pause, POST /group-posts/approve, POST /group-posts/reject |
 | \`campaigns: full\` | POST /campaigns/launch, POST /campaigns/cancel, POST /campaigns/delete, DELETE /opt-outs, POST /group-posts/activate |
 | \`contacts: edit\` | POST /contacts/create, POST /contacts/update (was \`contacts: view\` before the contact type), POST /contacts/enrich |
-| \`contacts: view\` | GET /contacts, GET /contacts/get, GET /contacts/gaps, GET /contacts/search |
-| \`inbox: reply\` | POST /conversations/start (+ \`contacts: edit\` when it creates a contact, \`leads: edit_own\` when it creates a lead), POST /conversations/send, POST /groups/send, POST /leads/handoff, POST /conversations/send-template, POST /conversations/receive, POST /handoffs/accept, POST /handoffs/reject |
-| \`inbox: view_own\` | GET /conversations, GET /conversations/channels, GET /conversations/messages, GET /handoffs, GET /handoffs/pending, GET /groups, GET /groups/get, GET /groups/messages |
-| \`leads: edit_own\` | POST /inbound/lead, POST /leads/update, POST /leads/move-stage, POST /leads/assign, POST /activities, POST /files/upload-url, POST /files, DELETE /files/:id |
+| \`contacts: view\` | GET /contacts, GET /contacts/get, GET /contacts/gaps, GET /contacts/search, GET /contacts/lookup |
+| \`inbox: reply\` | POST /conversations/start (+ \`contacts: edit\` when it creates a contact, \`leads: edit_own\` when it creates a lead), POST /conversations/send, POST /groups/send, POST /leads/handoff, POST /conversations/send-template, POST /conversations/receive, POST /conversations/archive, POST /conversations/assume, POST /conversations/ai-pause, POST /approvals/request, POST /handoffs/accept, POST /handoffs/reject |
+| \`inbox: view_own\` | GET /conversations, GET /conversations/channels, GET /conversations/messages, POST /conversations/read, GET /conversations/ai-state, GET /handoffs, GET /handoffs/pending, GET /groups, GET /groups/get, GET /groups/messages |
+| \`leads: edit_own\` | POST /inbound/lead, POST /leads/create, POST /leads/update, POST /leads/move-stage, POST /leads/assign, POST /activities, POST /files/upload-url, POST /files, DELETE /files/:id |
 | \`leads: full\` | POST /leads/delete |
-| \`leads: view_own\` | GET /leads, GET /leads/get, GET /files/:id/url, GET /boards, GET /field-definitions, GET /lead-sources, GET /activities |
+| \`leads: view_own\` | GET /leads, GET /leads/get, GET /files/:id/url, GET /files/url, GET /boards, GET /field-definitions, GET /lead-sources, GET /activities |
 | \`reports: view\` | GET /dashboard |
 | \`settings: manage\` | POST /exports, GET /exports, GET /exports/get, GET /exports/download, POST /imports, GET /imports, GET /imports/get, POST /imports/mapping, POST /imports/preview, POST /imports/confirm, POST /imports/rollback, GET /imports/failed-rows, POST /groups/monitor, POST /groups/sync |
 | \`tasks: view_own\` | GET /tasks, GET /tasks/get, GET /tasks/my, GET /tasks/overdue, GET /tasks/search, GET /tasks/comments |
@@ -617,8 +617,17 @@ All endpoints are at \`/api/v1/*\` and require the \`X-API-Key\` header **plus**
 
 ### Lead Endpoints
 
+#### POST /api/v1/leads/create
+Internal lead creation (agents, integrations). **Never sends anything to the customer**: no welcome, no conversation, no outbound message. Search first with \`GET /contacts/lookup\`.
+
+**Body:** title (required); contactId OR contact \`{firstName, lastName, email, phone, company}\` (ONE search in the same transaction: an existing contact with the same phone — normalized like WhatsApp, any format — or e-mail, case-insensitive, is reused, otherwise created; a phone that belongs to another contact is never written onto the reused one); boardId + stageId (optional; without boardId the tag routing / default board, first stage, is used, with NO auto-assignment to the AI attendant); assignedTo, value, currency, priority, temperature, tags, customFields, sourceId (optional); note (optional: saved as an internal \`note\` activity on the lead, never a message). Optional \`Idempotency-Key\` header (see "Idempotency on creates").
+
+**Errors:** contactId/boardId of another organization or out of scope → 404; stageId not of boardId or invalid sourceId → 400; contactId together with contact → 400; e-mail of one contact and phone of ANOTHER → **409** \`{ code: "ambiguous_contact", emailContactId, phoneContactId }\` (nothing is created: send contactId); \`assignedTo\` another member needs \`leads: edit_all\` (or a role whose default is edit_own) → 403.
+
+**Response (201):** \`{ success: true, leadId, contactId?, contactCreated?, boardId, stageId?, noteActivityId? }\`
+
 #### POST /api/v1/inbound/lead
-Universal lead capture. Creates lead + optional contact + optional conversation.
+Universal lead capture from a site/form. Creates lead + optional contact + optional conversation. **What it triggers:** the form \`message\` becomes a conversation (internal note on WhatsApp; on other channels a message recorded as sent by the key's member) and, when the organization turned on the automatic welcome and the contact has a phone and a consent tag, a **WhatsApp welcome message is queued to the customer**. For internal creation without any of that, use \`POST /api/v1/leads/create\`. Accepts an optional \`Idempotency-Key\`.
 
 **Body:**
 | Param | Type | Required | Description |
@@ -707,8 +716,15 @@ List contacts for the organization with cursor-based pagination.
 
 **Response:** \`{ contacts: [...], nextCursor, hasMore }\`. Each contact may carry \`relation\` (contact type; absent = not classified, treated as a customer).
 
+#### GET /api/v1/contacts/lookup
+Exact lookup by phone and/or e-mail — **search before you create**. The phone is normalized like the WhatsApp ingest (any format; Brazilian mobiles match with or without the 9th digit), the e-mail matches as sent and lowercased. Only contacts the key can see.
+
+**Query params:** phone, email (at least one)
+
+**Response:** \`{ found, contacts: [{ _id, name, firstName, lastName, phone, whatsappNumber, email, company, relation, matchedBy }], normalizedPhone }\` (oldest first, at most 20)
+
 #### POST /api/v1/contacts/create
-Create a new contact.
+Create a new contact. The phone (and whatsappNumber) is stored normalized (E.164 digits without "+"). When a contact the key can see already has the same phone or e-mail, the call answers **409** \`{ error, code: "duplicate", contactId, matchedBy }\` — use that contact; send \`allowDuplicate: true\` to create anyway. Optional \`Idempotency-Key\`.
 
 **Body:** preferredLanguage (v0.80, language code such as \`es\`/\`pt-BR\`, validated against the catalog and normalized; invalid → 400), firstName, lastName, email, phone, company, title, whatsappNumber, telegramUsername, tags, photoUrl, bio, linkedinUrl, instagramUrl, facebookUrl, twitterUrl, city, state, country, industry, companySize, cnpj, companyWebsite, preferredContactTime, deviceType, utmSource, acquisitionChannel, instagramFollowers, linkedinConnections, socialInfluenceScore, customFields
 
@@ -747,7 +763,9 @@ Get enrichment gaps for a contact (which fields are missing).
 #### GET /api/v1/conversations
 List conversations with cursor-based pagination.
 
-**Query params:** leadId, channel (whatsapp|telegram|email|webchat|internal|instagram|messenger), channelConfigId (one WhatsApp number, Facebook Page or Instagram account, from \`GET /conversations/channels\`), limit, cursor, kind (all optional). updatedSince = incremental sync (see **Incremental sync**)
+**Query params:** leadId, channel (whatsapp|telegram|email|webchat|internal|instagram|messenger), channelConfigId (one WhatsApp number, Facebook Page or Instagram account, from \`GET /conversations/channels\`), limit, cursor, kind, view (all optional). updatedSince = incremental sync (see **Incremental sync**; not combinable with the queue filters; raw rows, view is ignored)
+
+**Queue mode:** any of \`unread=true|false\`, \`assignedTo=me|unassigned|<memberId>\` (the conversation's assignee), \`order=lastMessage\`, \`archived=true|false\` lists the conversations ordered by the last message, newest first (page default 50, max 200; cannot be combined with leadId or channel → 400). \`view=compact\` returns only \`_id, kind, channel, channelConfigId, status, archived, leadId, leadTitle, contactId, contactName, contactRelation, assignedTo, leadAssignedTo, unreadCount, lastMessageAt, lastInboundAt, lastMessageDirection, lastMessagePreview (≤140), aiPaused, botSuspected, serviceWindowExpiresAt\`; \`view=full\` (the default) returns the same rows as before.
 
 \`kind\` selects which conversations come back: \`direct\` (the DEFAULT — 1:1 only,
 each with lead/contact/assignee), \`group\` (WhatsApp group rooms, which have no
@@ -788,6 +806,15 @@ Also optional: \`idempotencyKey\` (or the \`Idempotency-Key\` header, which wins
 - Agent key send cap → **429** \`{ code: "send_cap", scope, limit, retryAfterSeconds }\` with \`Retry-After\`: at most 5 AI messages in a row in a conversation without a customer reply (counted over the last 24 h, \`scope: "conversation"\`) and 30 per minute / 600 per hour per AI member, all its keys combined (\`agent_minute\` / \`agent_hour\`). The same agent guards and cap apply to \`POST /conversations/send-template\` and to the first message (\`content\`) of \`POST /conversations/start\` with an agent key (every AI member key, and human keys created as agent) (on a conversation that already existed; a new one only counts toward the cap).
 
 **Response:** \`{ success: true, messageId, created }\` (201; 200 with \`created: false\` on an idempotent repeat)
+
+#### Inbox actions
+The same operations as the app buttons, on one conversation. Another organization's or an out-of-scope conversation → 404. The writes are audited with \`metadata.via: "api"\`.
+
+- **POST /api/v1/conversations/read** \`{ conversationId }\` (\`inbox: view_own\`) — zeroes the unread counter. **Response:** \`{ success, cleared }\`
+- **POST /api/v1/conversations/archive** \`{ conversationId, archived? }\` (\`inbox: reply\`; archived defaults to true, false unarchives). **Response:** \`{ success, archived, changed }\`
+- **POST /api/v1/conversations/assume** \`{ conversationId }\` (\`inbox: reply\`) — human member's key: the app's "Assume" (AI paused on the conversation, lead assigned to them) → \`mode: "assumed"\`; agent key (AI member, or a key with \`actsAs: "agent"\`): becomes the conversation's assignee without pausing the built-in attendant (needs the departments module, otherwise 400 explaining to use ai-pause or a handoff) → \`mode: "assigned"\`; refused with **409** \`{ code: "human_owns_conversation", ownerMemberId, nextStep }\` (nextStep: \`POST /leads/handoff\`) when another PERSON is the conversation's assignee, or the lead is with a person and the AI is paused. **Response:** \`{ success, mode, changed }\`
+- **GET /api/v1/conversations/ai-state?conversationId=** (\`inbox: view_own\`). **Response:** \`{ conversationId, mode: "auto"|"suggest"|"classify"|"off", paused, aiPausedUntil, leadAssignedTo, leadAssignedToType, conversationAssignedTo, handoffStatus, lastRun: { status, reason, at, afterLastInbound } | null }\`
+- **POST /api/v1/conversations/ai-pause** \`{ conversationId, paused? }\` (\`inbox: reply\`; paused defaults to true, false resumes). An agent key only resumes a pause an agent made: lead or conversation with a person, or a pause made by a person → **409** \`human_owns_conversation\` (same body as the send guard). Pause/resume by an agent key is audited as \`medium\`. **Response:** \`{ success, paused, changed }\`
 
 #### GET /api/v1/conversations/channels
 List the organization's active channel accounts: WhatsApp numbers that can start conversations (v0.66) and, when the Meta Messaging module is on, Instagram and Messenger accounts. Never exposes tokens, gateway URLs or Page/Instagram ids. Requires \`inbox: view_own\`.
@@ -1295,17 +1322,35 @@ Save file metadata after uploading to storage.
 - Free tier: 1GB total storage, 100 uploads/day
 - Pro tier: 10GB total storage, 1000 uploads/day
 
-**Response:** \`{ success: true, fileId }\`
+The size and type that count are the REAL ones of the uploaded blob (the declared \`size\`/\`mimeType\` are only a fallback); over the limit or not an allowed type → 400 and the uploaded blob is deleted. \`leadId\`/\`contactId\`/\`messageId\` of another organization → 404.
+
+**Response:** \`{ success: true, fileId, size, mimeType }\`
+
+#### GET /api/v1/files/url
+Get a download URL for a message attachment, lead document or contact photo. **Query params:** fileId (required). Any other file type, another organization's or out-of-scope file → 404.
+
+**Response:** \`{ fileId, url }\` — the URL works for as long as the file exists and needs no API key: treat it as a secret.
 
 #### GET /api/v1/files/:id/url
-Get download URL for a file.
-
-**Response:** \`{ url }\` (URL expires after a short time)
+Legacy form. The Convex router has no path parameters, so this only matches the literal path: use \`GET /api/v1/files/url?fileId=\`.
 
 #### DELETE /api/v1/files/:id
 Delete a file and its metadata.
 
 **Response:** \`{ success: true }\`
+
+### Human approval request
+
+#### POST /api/v1/approvals/request
+For an act only a person may do (the server refused it, or a decision is needed). **Body:** \`{ kind: "campaign_launch" | "group_post_activate" | "opt_out_remove" | "custom", entityId?, note }\` — entityId is required except for custom (campaign, group post, contact; custom also accepts a lead, conversation or task). Requires \`inbox: reply\`. Notifies the active human members holding the level of the act (campaign kinds: \`campaigns: full\`; custom: \`inbox: reply\`) AND who can see the item (portfolio), with a link to the item in the app, and writes an audit entry (\`entityType: "approval_request"\`). The \`note\` (URLs removed) shows only in the app's bell and the audit; push and Telegram carry a fixed title. It performs nothing: the human decides in the app. Limits: one request per actor + kind + item per hour (custom without an item: 3 per hour) and 10 per actor per hour in total → **429** \`{ code: "approval_throttled", retryAfterSeconds }\` with \`Retry-After\`. Item of another organization → 404.
+
+**Response (201):** \`{ success, kind, entityType, entityId, path, notified, warning? }\` (\`warning\` when nobody could be notified)
+
+### Idempotency on creates
+\`POST /leads/create\`, \`/inbound/lead\`, \`/contacts/create\`, \`/tasks/create\`, \`/campaigns/create\`, \`/activities\` and \`/calendar/events/create\` accept an optional \`Idempotency-Key\` header (or \`idempotencyKey\` in the body; 1–128 chars of \`A-Za-z0-9._:-\`, else 400). Within 24 h, per key + actor: the same body returns the first successful answer again with \`replayed: true\` and header \`Idempotent-Replayed: true\`; a different body → 409 \`idempotency_key_reused\`; the first call still running → 409 \`idempotency_in_progress\`. A failed call releases the key. Without the header nothing changes.
+
+### Request validation
+A body that is not valid JSON → **400** \`Invalid JSON body\` on every route. An invalid \`limit\` (not a number, zero or negative) → **400**; above the maximum it is capped. Argument errors name the field (\`Invalid value for <field>: …\`).
 
 ### Dashboard Endpoint
 
@@ -1491,7 +1536,7 @@ HNBCRM ships an open-standard Agent Skill at \`.claude/skills/hnbcrm/\` that tea
 
 ## MCP Server Tools
 
-The HNBCRM MCP server (\`npx hnbcrm-mcp\`) exposes 106 tools for AI agents:
+The HNBCRM MCP server (\`npx hnbcrm-mcp\`) exposes 116 tools for AI agents:
 
 ### Lead Management
 
@@ -1500,6 +1545,7 @@ List leads with optional filters.
 - **boardId** (string, optional): Filter by board
 - **stageId** (string, optional): Filter by stage
 - **assignedTo** (string, optional): Filter by assigned team member
+- **contactId** (string, optional): Only the leads of this contact
 - **updatedSince** (number | string, optional): Incremental sync — only records changed from this instant (ms or ISO; a date alone = 00:00 in the org timezone), ascending, raw records; not combinable with the other filters; use the answer's \`syncedUntil\` as the next value
 
 #### crm_get_lead
@@ -1507,16 +1553,13 @@ Get a single lead by ID.
 - **leadId** (string, required): The lead ID
 
 #### crm_create_lead
-Create a new lead via inbound endpoint.
+Create a lead for internal work via \`POST /api/v1/leads/create\`: never sends anything to the customer. Search first with \`crm_find_contact\`.
 - **title** (string, required): Lead title
-- **contact** (object, optional): Contact info {firstName, lastName, email, phone, company}
-- **value** (number, optional): Deal value
-- **priority** (string, optional): low, medium, high, urgent
-- **temperature** (string, optional): cold, warm, hot
-- **tags** (string[], optional): Tags
-- **customFields** (object, optional): Custom field values
-- **message** (string, optional): Initial message
-- **channel** (string, optional): Message channel
+- **contactId** (string, optional) or **contact** (object, optional): {firstName, lastName, email, phone, company}; an existing contact with the same phone/e-mail is reused
+- **boardId**, **stageId**, **assignedTo** (string, optional)
+- **value**, **currency**, **priority**, **temperature**, **tags**, **customFields**, **sourceId** (optional)
+- **note** (string, optional): Internal note on the lead timeline
+- **idempotencyKey** (string, optional): generated per call when omitted
 
 #### crm_update_lead
 Update lead fields.
@@ -1570,6 +1613,10 @@ Add enrichment data to a contact from an external source.
 Identify missing/enrichable fields on a contact.
 - **contactId** (string, required): The contact ID
 
+#### crm_find_contact
+Exact lookup by phone (any format) and/or e-mail — search before you create. Same as \`GET /api/v1/contacts/lookup\`.
+- **phone** (string, optional), **email** (string, optional)
+
 #### crm_search_contacts
 Search contacts by name, email, company, or other text fields.
 - **query** (string, required): Search text
@@ -1578,10 +1625,20 @@ Search contacts by name, email, company, or other text fields.
 ### Conversations
 
 #### crm_list_conversations
-List conversations, optionally filtered by lead or account.
+The inbox queue: use \`unread=true\` and \`assignedTo=me|unassigned|<id>\` (newest message first); compact rows by default (\`view: "full"\` for the full rows).
 - **leadId** (string, optional): Filter by lead
 - **channelConfigId** (string, optional): Filter by account (WhatsApp number, Facebook Page or Instagram account)
 - **updatedSince** (number | string, optional): Incremental sync — only records changed from this instant (ms or ISO; a date alone = 00:00 in the org timezone), ascending, raw records; not combinable with the other filters; use the answer's \`syncedUntil\` as the next value
+- **unread** (boolean), **assignedTo** (string), **archived** (boolean), **view** (compact|full), **limit**, **cursor** (optional)
+
+#### crm_mark_conversation_read / crm_archive_conversation / crm_assume_conversation / crm_get_conversation_ai_state / crm_pause_conversation_ai
+The inbox actions (see "Inbox actions"): **conversationId** (required); \`archived\` / \`paused\` (boolean, optional, default true). Check \`crm_get_conversation_ai_state\` before answering so you never reply on top of the built-in AI.
+
+#### crm_upload_file / crm_get_file_url
+Upload \`base64\` + \`name\`, or a local file ONLY when \`HNBCRM_UPLOAD_DIR\` is set (regular, non-hidden file inside it; closed by default against prompt injection); type from the extension, checked before sending (limit \`HNBCRM_MAX_UPLOAD_BYTES\`, 16 MB default; content never logged). Get a \`fileId\` to send with \`crm_send_message\` \`attachments\`; read the download URL of an attachment, lead document or contact photo (treat it as a secret).
+
+#### crm_request_human_approval
+When the server refuses an act only a person may do: \`POST /api/v1/approvals/request\` (**kind**, **entityId**, **note**). Notifies who can decide and see the item; never performs the act; one request per item per hour, 10 per hour in total.
 
 #### crm_list_whatsapp_channels
 List the organization's active channel accounts (WhatsApp numbers with canStart true; Instagram/Messenger accounts with canStart false). Despite the name it also lists Meta accounts so you can pick a \`channelConfigId\` to filter conversations; only WhatsApp entries can start conversations. Same as \`GET /api/v1/conversations/channels\`.
@@ -1653,6 +1710,9 @@ List all pipeline boards with their stages.
 
 #### crm_list_team
 List all team members in the organization.
+
+#### crm_list_field_definitions
+List the organization's custom fields (keys, types, options) — read before filling \`customFields\`.
 
 #### crm_get_dashboard
 Get pipeline analytics and summary statistics.

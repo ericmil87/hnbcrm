@@ -43,7 +43,7 @@ const OPENAPI_BASE = `{
       "post": {
         "tags": ["Leads"],
         "summary": "Criar lead via captura universal",
-        "description": "Cria um novo lead com contato e mensagem opcionais. O telefone do contato é normalizado para dígitos E.164 sem o sinal de mais (números sem código do país recebem o DDI padrão da organização — Brasil +55 se não configurado; + ou 00 sempre vencem: +55 (11) 98765-4321 → 5511987654321) e gravado em phone e whatsappNumber; contato existente com o mesmo número ou e-mail é reaproveitado. sourceId precisa ser da organização da chave (senão 400). Regras de roteamento por tag da organização escolhem board/estágio (a primeira tag que casar vence; sem regra = board padrão ativo). Boas-vindas automáticas pelo WhatsApp (opt-in por organização): com telefone e uma das tags de consentimento configuradas, UMA mensagem sai do número configurado (nunca duas vezes para o mesmo contato, nunca para opt-out; falha de entrega abre repasse humano) e o lead ganha a tag contato:iniciado. Quando a boas-vindas se aplica ou channel = whatsapp, message vira NOTA INTERNA («Formulário do site: …») na conversa do WhatsApp — nunca é enviada ao cliente. Requer permissão leads: edit_own na chave de API.",
+        "description": "Cria um novo lead com contato e mensagem opcionais. O telefone do contato é normalizado para dígitos E.164 sem o sinal de mais (números sem código do país recebem o DDI padrão da organização — Brasil +55 se não configurado; + ou 00 sempre vencem: +55 (11) 98765-4321 → 5511987654321) e gravado em phone e whatsappNumber; contato existente com o mesmo número ou e-mail é reaproveitado. sourceId precisa ser da organização da chave (senão 400). Regras de roteamento por tag da organização escolhem board/estágio (a primeira tag que casar vence; sem regra = board padrão ativo). Boas-vindas automáticas pelo WhatsApp (opt-in por organização): com telefone e uma das tags de consentimento configuradas, UMA mensagem sai do número configurado (nunca duas vezes para o mesmo contato, nunca para opt-out; falha de entrega abre repasse humano) e o lead ganha a tag contato:iniciado. Para criar lead interno sem nada disso, use POST /api/v1/leads/create. Aceita Idempotency-Key. Quando a boas-vindas se aplica ou channel = whatsapp, message vira NOTA INTERNA («Formulário do site: …») na conversa do WhatsApp — nunca é enviada ao cliente. Requer permissão leads: edit_own na chave de API.",
         "operationId": "createInboundLead",
         "requestBody": {
           "required": true,
@@ -132,7 +132,8 @@ const OPENAPI_BASE = `{
           { "name": "boardId", "in": "query", "schema": { "type": "string" }, "description": "Filtrar por board (pipeline)" },
           { "name": "stageId", "in": "query", "schema": { "type": "string" }, "description": "Filtrar por estágio" },
           { "name": "assignedTo", "in": "query", "schema": { "type": "string" }, "description": "Filtrar por membro responsável" },
-          { "name": "limit", "in": "query", "schema": { "type": "integer", "default": 200, "maximum": 500 }, "description": "Limite de resultados" },
+          { "name": "contactId", "in": "query", "schema": { "type": "string" }, "description": "Só os leads deste contato" },
+          { "name": "limit", "in": "query", "schema": { "type": "integer", "default": 200, "maximum": 500 }, "description": "Limite de resultados (inválido = 400)" },
           { "name": "cursor", "in": "query", "schema": { "type": "string" }, "description": "Cursor para paginação (retornado como nextCursor na resposta anterior)" }
         ],
         "responses": {
@@ -408,7 +409,7 @@ const OPENAPI_BASE = `{
       "post": {
         "tags": ["Contatos"],
         "summary": "Criar contato",
-        "description": "Cria um novo contato na organização. Requer permissão contacts: edit na chave de API.",
+        "description": "Cria um novo contato na organização. O telefone é gravado normalizado (dígitos E.164). Contato visível com o mesmo telefone ou e-mail = 409 { code: duplicate, contactId, matchedBy }; allowDuplicate: true cria mesmo assim. Aceita Idempotency-Key. Requer permissão contacts: edit na chave de API.",
         "operationId": "createContact",
         "requestBody": {
           "required": true,
@@ -660,6 +661,753 @@ const OPENAPI_BASE = `{
         }
       }
     },
+    "/api/v1/leads/create": {
+      "post": {
+        "tags": [
+          "Leads"
+        ],
+        "summary": "Criar lead (uso interno)",
+        "description": "Cria um lead SEM enviar nada ao cliente: sem boas-vindas, sem conversa, sem mensagem. Contato por contactId ou por contact (uma busca só, na mesma transação: reaproveita o contato com o mesmo telefone normalizado ou e-mail, sem diferenciar caixa; e-mail de um contato e telefone de OUTRO = 409 ambiguous_contact com emailContactId e phoneContactId, nada é criado; telefone de outro contato nunca é gravado no reaproveitado). assignedTo de outro membro segue a regra próprio × de todos (leads: edit_all). Sem boardId vale o roteamento por tag / board padrão, primeiro estágio, sem atribuição automática ao Atendente. note vira nota interna (atividade) no lead. Aceita Idempotency-Key. Requer permissão leads: edit_own na chave de API.",
+        "operationId": "createLeadInternal",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "maxLength": 128
+            },
+            "description": "Opcional. Mesma chave + mesmo corpo em 24 h devolve a primeira resposta (replayed: true, cabeçalho Idempotent-Replayed); corpo diferente = 409 idempotency_key_reused; ainda em andamento = 409 idempotency_in_progress"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "title": {
+                    "type": "string"
+                  },
+                  "contactId": {
+                    "type": "string"
+                  },
+                  "contact": {
+                    "type": "object",
+                    "properties": {
+                      "firstName": {
+                        "type": "string"
+                      },
+                      "lastName": {
+                        "type": "string"
+                      },
+                      "email": {
+                        "type": "string"
+                      },
+                      "phone": {
+                        "type": "string"
+                      },
+                      "company": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "boardId": {
+                    "type": "string"
+                  },
+                  "stageId": {
+                    "type": "string"
+                  },
+                  "assignedTo": {
+                    "type": "string"
+                  },
+                  "value": {
+                    "type": "number"
+                  },
+                  "currency": {
+                    "type": "string"
+                  },
+                  "priority": {
+                    "type": "string",
+                    "enum": [
+                      "low",
+                      "medium",
+                      "high",
+                      "urgent"
+                    ]
+                  },
+                  "temperature": {
+                    "type": "string",
+                    "enum": [
+                      "cold",
+                      "warm",
+                      "hot"
+                    ]
+                  },
+                  "tags": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "customFields": {
+                    "type": "object"
+                  },
+                  "sourceId": {
+                    "type": "string"
+                  },
+                  "note": {
+                    "type": "string",
+                    "description": "Nota interna na linha do tempo do lead (nunca enviada)"
+                  }
+                },
+                "required": [
+                  "title"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Lead criado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "leadId": {
+                      "type": "string"
+                    },
+                    "contactId": {
+                      "type": "string"
+                    },
+                    "contactCreated": {
+                      "type": "boolean"
+                    },
+                    "boardId": {
+                      "type": "string"
+                    },
+                    "stageId": {
+                      "type": "string"
+                    },
+                    "noteActivityId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "description": "Idempotency-Key reutilizada com outro corpo ou ainda em andamento"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/api/v1/contacts/lookup": {
+      "get": {
+        "tags": [
+          "Contatos"
+        ],
+        "summary": "Procurar contato por telefone/e-mail",
+        "description": "Busca EXATA por telefone (qualquer formato, normalizado como o ingest do WhatsApp; celular BR com ou sem o 9) e/ou e-mail. Procure antes de criar. Só contatos visíveis à chave. Requer permissão contacts: view na chave de API.",
+        "operationId": "lookupContacts",
+        "parameters": [
+          {
+            "name": "phone",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Telefone em qualquer formato"
+          },
+          {
+            "name": "email",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "E-mail"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Contatos encontrados (mais antigos primeiro, até 20)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "found": {
+                      "type": "boolean"
+                    },
+                    "contacts": {
+                      "type": "array",
+                      "items": {
+                        "type": "object"
+                      }
+                    },
+                    "normalizedPhone": {
+                      "type": "string",
+                      "nullable": true
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/api/v1/conversations/read": {
+      "post": {
+        "tags": [
+          "Conversas"
+        ],
+        "summary": "Marcar conversa como lida",
+        "description": "Zera o contador de não lidas, como abrir a conversa no app. Conversa de outra organização ou fora da carteira = 404. Requer permissão inbox: view_own na chave de API.",
+        "operationId": "markConversationRead",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "conversationId": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "conversationId"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Conversa marcada como lida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "cleared": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/api/v1/conversations/archive": {
+      "post": {
+        "tags": [
+          "Conversas"
+        ],
+        "summary": "Arquivar ou desarquivar conversa",
+        "description": "archived (padrão true) arquiva; false desarquiva. Nada é enviado ao cliente. Registra auditoria. Requer permissão inbox: reply na chave de API.",
+        "operationId": "archiveConversation",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "conversationId": {
+                    "type": "string"
+                  },
+                  "archived": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "conversationId"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Estado de arquivamento",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "archived": {
+                      "type": "boolean"
+                    },
+                    "changed": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/api/v1/conversations/assume": {
+      "post": {
+        "tags": [
+          "Conversas"
+        ],
+        "summary": "Assumir conversa",
+        "description": "Chave de membro humano: o mesmo Assumir do app (IA pausada na conversa, lead para a pessoa) → mode assumed. Chave de agente de IA: vira o responsável da conversa sem pausar o Atendente (exige o módulo de setores; sem ele 400 orientando a usar ai-pause ou repasse) → mode assigned. Agente (membro IA ou chave actsAs agent) nunca tira a conversa de uma pessoa: 409 human_owns_conversation com ownerMemberId e nextStep (leads/handoff) quando outra pessoa é a responsável da conversa, ou o lead está com uma pessoa e a IA está pausada. Requer permissão inbox: reply na chave de API.",
+        "operationId": "assumeConversation",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "conversationId": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "conversationId"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Conversa assumida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "mode": {
+                      "type": "string",
+                      "enum": [
+                        "assumed",
+                        "assigned"
+                      ]
+                    },
+                    "changed": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/api/v1/conversations/ai-state": {
+      "get": {
+        "tags": [
+          "Conversas"
+        ],
+        "summary": "Estado da IA na conversa",
+        "description": "Modo do Atendente (auto, suggest, classify, off), pausa, quem detém o lead e a conversa, status do repasse e a última execução da IA. Requer permissão inbox: view_own na chave de API.",
+        "operationId": "getConversationAiState",
+        "parameters": [
+          {
+            "name": "conversationId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "ID da conversa"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Estado da IA",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "conversationId": {
+                      "type": "string"
+                    },
+                    "mode": {
+                      "type": "string",
+                      "enum": [
+                        "auto",
+                        "suggest",
+                        "classify",
+                        "off"
+                      ]
+                    },
+                    "paused": {
+                      "type": "boolean"
+                    },
+                    "aiPausedUntil": {
+                      "type": "number",
+                      "nullable": true
+                    },
+                    "leadAssignedTo": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "leadAssignedToType": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "conversationAssignedTo": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "handoffStatus": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "lastRun": {
+                      "type": "object",
+                      "nullable": true
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/api/v1/conversations/ai-pause": {
+      "post": {
+        "tags": [
+          "Conversas"
+        ],
+        "summary": "Pausar ou retomar a IA na conversa",
+        "description": "paused (padrão true) pausa o Atendente nesta conversa; false retoma. Agente só retoma a pausa feita por agente: lead ou conversa com uma pessoa, ou pausa feita por pessoa = 409 human_owns_conversation (mesmo corpo da guarda de envio). Registra auditoria (medium quando é agente). Requer permissão inbox: reply na chave de API.",
+        "operationId": "pauseConversationAi",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "conversationId": {
+                    "type": "string"
+                  },
+                  "paused": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "conversationId"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Estado da pausa",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "paused": {
+                      "type": "boolean"
+                    },
+                    "changed": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/api/v1/files/url": {
+      "get": {
+        "tags": [
+          "Arquivos"
+        ],
+        "summary": "URL de download de arquivo",
+        "description": "URL de download de um anexo de mensagem, documento de lead ou foto de contato (forma plana; as rotas com :id não casam no router do Convex). Outro tipo de arquivo, de outra organização ou fora da carteira = 404. A URL vale enquanto o arquivo existir e não pede chave: trate como segredo. Requer permissão leads: view_own na chave de API.",
+        "operationId": "getFileUrlByQuery",
+        "parameters": [
+          {
+            "name": "fileId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "ID do arquivo"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "URL do arquivo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "fileId": {
+                      "type": "string"
+                    },
+                    "url": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/api/v1/approvals/request": {
+      "post": {
+        "tags": [
+          "Aprovações"
+        ],
+        "summary": "Pedir aprovação humana",
+        "description": "Para um ato que só pessoa faz (lançar campanha, ativar publicação em grupo, remover opt-out) ou uma decisão: avisa os membros humanos ativos com o nível do ato (campanhas: campaigns: full; custom: inbox: reply), com link para o item no app, e registra auditoria. Não executa nada nem cria fluxo de decisão. Só avisa quem também VÊ o item (carteira). O note (sem URLs) fica só no sino e na auditoria; push e Telegram levam o título fixo. Limites: 1 pedido por ator + tipo + item por hora (custom sem item: 3 por hora) e 10 por ator por hora no total → 429 approval_throttled com Retry-After. Requer permissão inbox: reply na chave de API.",
+        "operationId": "requestHumanApproval",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "campaign_launch",
+                      "group_post_activate",
+                      "opt_out_remove",
+                      "custom"
+                    ]
+                  },
+                  "entityId": {
+                    "type": "string",
+                    "description": "Obrigatório exceto para custom"
+                  },
+                  "note": {
+                    "type": "string",
+                    "maxLength": 1000
+                  }
+                },
+                "required": [
+                  "kind",
+                  "note"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Pedido registrado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "kind": {
+                      "type": "string"
+                    },
+                    "entityType": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "entityId": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "path": {
+                      "type": "string"
+                    },
+                    "notified": {
+                      "type": "number"
+                    },
+                    "warning": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "description": "Já houve pedido para este item na última hora (approval_throttled, retryAfterSeconds)"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
     "/api/v1/conversations": {
       "get": {
         "tags": ["Conversas"],
@@ -670,7 +1418,12 @@ const OPENAPI_BASE = `{
           { "name": "leadId", "in": "query", "schema": { "type": "string" }, "description": "Filtrar por lead" },
           { "name": "channel", "in": "query", "schema": { "type": "string", "enum": ["whatsapp", "telegram", "email", "webchat", "internal", "instagram", "messenger"] }, "description": "Filtrar por canal" },
           { "name": "channelConfigId", "in": "query", "schema": { "type": "string" }, "description": "Filtrar por conta/número (id de GET /conversations/channels): um número de WhatsApp, uma Página do Messenger ou uma conta do Instagram" },
-          { "name": "limit", "in": "query", "schema": { "type": "integer", "default": 200, "maximum": 500 }, "description": "Limite de resultados" },
+          { "name": "unread", "in": "query", "schema": { "type": "boolean" }, "description": "Fila: só conversas com mensagens não lidas (liga o modo fila, ordenado pela última mensagem)" },
+          { "name": "assignedTo", "in": "query", "schema": { "type": "string" }, "description": "Fila: responsável da conversa — me, unassigned ou o id de um membro" },
+          { "name": "archived", "in": "query", "schema": { "type": "boolean" }, "description": "Fila: arquivadas em vez das ativas" },
+          { "name": "order", "in": "query", "schema": { "type": "string", "enum": ["lastMessage"] }, "description": "Fila: ordem pela última mensagem (mais recente primeiro)" },
+          { "name": "view", "in": "query", "schema": { "type": "string", "enum": ["compact", "full"], "default": "full" }, "description": "compact = só os campos de fila; full = as linhas de sempre" },
+          { "name": "limit", "in": "query", "schema": { "type": "integer", "default": 200, "maximum": 500 }, "description": "Limite de resultados (modo fila: padrão 50, máx. 200; inválido = 400)" },
           { "name": "cursor", "in": "query", "schema": { "type": "string" }, "description": "Cursor para paginação" }
         ],
         "responses": {

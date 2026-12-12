@@ -99,11 +99,12 @@ describe("GET /api/v1/tasks/overdue", () => {
     expect(pages).toBe(3);
   });
 
-  test("cursor fora do formato (inclusive o antigo) responde 400; limite inválido cai no padrão", async () => {
+  test("cursor fora do formato (inclusive o antigo) responde 400; limite inválido = 400 (E2E N12); ausente = padrão", async () => {
     const t = convexTest(schema, modules);
     await seed(t);
     expect((await get(t, "?cursor=123|abc")).status).toBe(400);
-    const res = await get(t, "?limit=abc");
+    expect((await get(t, "?limit=abc")).status).toBe(400);
+    const res = await get(t, "");
     expect(res.status).toBe(200);
     expect(res.json.tasks).toHaveLength(5);
   });

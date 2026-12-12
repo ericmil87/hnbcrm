@@ -162,60 +162,77 @@ export const assignConversation = mutation({
     await assertConversationAccess(ctx, actor, conversation);
     await assertModule(ctx, orgId, "departments");
     const member = args.memberId ? await assertAssignableMember(ctx, orgId, args.memberId) : null;
-    if ((conversation.assignedTo ?? null) === (member?._id ?? null)) return null;
-
-    const now = Date.now();
-    await ctx.db.patch(conversation._id, { assignedTo: member?._id, updatedAt: now });
-    // B2: o responsável anterior não fica com avisos da conversa que saiu dele.
-    if (conversation.assignedTo) {
-      await resolveEntityNotifications(ctx, {
-        organizationId: orgId,
-        target: { conversationId: conversation._id },
-        memberId: conversation.assignedTo,
-        resolvedByMemberId: actor._id,
-        reason: "conversation_transferred_away",
-        types: ["new_message", "ai_draft_pending"],
-      });
-    }
-    if (member && member._id !== actor._id) {
-      await createNotification(ctx, {
-        organizationId: orgId,
-        memberId: member._id,
-        type: "conversation_transferred",
-        ...notificationCopy({
-          type: "conversation_transferred",
-          kind: "assign",
-          actorName: actor.name,
-          contactName: (await getLeadRef(ctx.db, conversation.leadId))?.title,
-        }),
-        conversationId: conversation._id,
-        channel: conversation.channel,
-        actorId: actor._id,
-      });
-    }
-    await logLeadActivity(ctx, conversation, {
-      actor,
-      type: "assignment",
-      content: member ? `Conversa atribuída a ${member.name}` : "Conversa sem responsável",
-      metadata: { assignedTo: member?._id },
-      now,
-    });
-    await ctx.db.insert("auditLogs", {
-      organizationId: orgId,
-      entityType: "conversation",
-      entityId: conversation._id,
-      action: "assign",
-      actorId: actor._id,
-      actorType: "human",
-      changes: { before: { assignedTo: conversation.assignedTo }, after: { assignedTo: member?._id } },
-      description: member ? `Atribuiu a conversa a ${member.name}` : "Removeu o responsável da conversa",
-      severity: "low",
-      createdAt: now,
-    });
-    await emitConversationAssigned(ctx, { conversation, newAssignedTo: member?._id ?? null, byMemberId: actor._id });
+    await assignConversationCore(ctx, { conversation, actor, member });
     return null;
   },
 });
+
+/**
+ * Núcleo de "responsável da conversa" (sem sessão): o chamador autorizou `inbox:reply`, a carteira,
+ * o módulo `departments` e o destino (`assertAssignableMember`). App (`assignConversation`) e REST
+ * (`restInbox.internalRestAssume` com ator IA, que se atribui a si). Devolve `false` quando nada mudou.
+ */
+export async function assignConversationCore(
+  ctx: MutationCtx,
+  params: { conversation: Doc<"conversations">; actor: Doc<"teamMembers">; member: Doc<"teamMembers"> | null; via?: "api" }
+): Promise<boolean> {
+  const { conversation, actor, member } = params;
+  const orgId = conversation.organizationId;
+  if ((conversation.assignedTo ?? null) === (member?._id ?? null)) return false;
+
+  const now = Date.now();
+  await ctx.db.patch(conversation._id, { assignedTo: member?._id, updatedAt: now });
+  // B2: o responsável anterior não fica com avisos da conversa que saiu dele.
+  if (conversation.assignedTo) {
+    await resolveEntityNotifications(ctx, {
+      organizationId: orgId,
+      target: { conversationId: conversation._id },
+      memberId: conversation.assignedTo,
+      resolvedByMemberId: actor._id,
+      reason: "conversation_transferred_away",
+      types: ["new_message", "ai_draft_pending"],
+    });
+  }
+  if (member && member._id !== actor._id) {
+    await createNotification(ctx, {
+      organizationId: orgId,
+      memberId: member._id,
+      type: "conversation_transferred",
+      ...notificationCopy({
+        type: "conversation_transferred",
+        kind: "assign",
+        actorName: actor.name,
+        contactName: (await getLeadRef(ctx.db, conversation.leadId))?.title,
+      }),
+      conversationId: conversation._id,
+      channel: conversation.channel,
+      actorId: actor._id,
+    });
+  }
+  await logLeadActivity(ctx, conversation, {
+    actor,
+    type: "assignment",
+    content: member ? `Conversa atribuída a ${member.name}` : "Conversa sem responsável",
+    metadata: { assignedTo: member?._id, ...(params.via ? { via: params.via } : {}) },
+    now,
+  });
+  await ctx.db.insert("auditLogs", {
+    organizationId: orgId,
+    entityType: "conversation",
+    entityId: conversation._id,
+    action: "assign",
+    actorId: actor._id,
+    actorType: actor.type === "ai" ? "ai" : "human",
+    changes: { before: { assignedTo: conversation.assignedTo }, after: { assignedTo: member?._id } },
+    ...(params.via ? { metadata: { via: params.via } } : {}),
+    description: member ? `Atribuiu a conversa a ${member.name}` : "Removeu o responsável da conversa",
+    severity: "low",
+    createdAt: now,
+  });
+  // Webhook `conversation.assigned` (frente M): app e REST passam pelo mesmo núcleo.
+  await emitConversationAssigned(ctx, { conversation, newAssignedTo: member?._id ?? null, byMemberId: actor._id });
+  return true;
+}
 
 export const setConversationUnit = mutation({
   args: {

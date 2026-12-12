@@ -6450,46 +6450,63 @@ export const getConversationAiState = query({
     if (!conversation) return null;
     const member = await requireAuth(ctx, conversation.organizationId);
     if (!(await canAccessConversation(ctx, member, conversation))) return null;
-
-    // PR1: contato fora do comercial — a IA nunca atende aqui e o enqueue não
-    // deixa rastro na fila; o estado sai do espelho (sem escrita por mensagem).
-    if (aiBlockReason(conversation.contactRelation) && conversation.kind !== "group") {
-      return {
-        status: "skipped",
-        reason: CONTACT_RELATION_AI_REASON,
-        at: conversation.lastInboundAt ?? conversation.updatedAt,
-        afterLastInbound: true,
-      };
-    }
-    const latest = await latestReactiveQueueItem(ctx.db, args.conversationId);
-    if (!latest) return null;
-    // Item pulado/falho anterior a uma devolução à IA (aiResumedAt) não
-    // descreve mais o estado: sem isto o chip "IA em espera" ficava até o
-    // cliente escrever de novo.
-    if (isSupersededByResume(latest, conversation.aiResumedAt)) return null;
-    // Modo da conversa pela MESMA função do inbox (fonte única): só "classify" vira campo.
-    let classifying = false;
-    if (conversation.kind !== "group") {
-      const org = await ctx.db.get(conversation.organizationId);
-      const aiMembers = await ctx.db
-        .query("teamMembers")
-        .withIndex("by_organization_and_type", (q) =>
-          q.eq("organizationId", conversation.organizationId).eq("type", "ai")
-        )
-        .take(20);
-      const lead = await getLeadRef(ctx.db, conversation.leadId);
-      const contact = lead?.contactId ? await ctx.db.get(lead.contactId) : null;
-      classifying = conversationAiMode({ org, aiMembers, conversation, lead, contact }) === "classify";
-    }
-    return {
-      status: latest.status,
-      reason: latest.error ?? null,
-      at: latest.updatedAt,
-      afterLastInbound: latest.updatedAt >= (conversation.lastInboundAt ?? 0),
-      ...(classifying ? { mode: "classify" as const } : {}),
-    };
+    return await conversationAiStateCore(ctx, conversation);
   },
 });
+
+/**
+ * Núcleo de `getConversationAiState` (sem sessão; o chamador autorizou a org e a carteira): o item
+ * mais recente da fila da IA desta conversa. App e REST (`restInbox.internalRestGetAiState`).
+ */
+export async function conversationAiStateCore(
+  ctx: QueryCtx,
+  conversation: Doc<"conversations">
+): Promise<{
+  status: string;
+  reason: string | null;
+  at: number;
+  afterLastInbound: boolean;
+  mode?: "classify";
+} | null> {
+  const args = { conversationId: conversation._id };
+  // PR1: contato fora do comercial — a IA nunca atende aqui e o enqueue não
+  // deixa rastro na fila; o estado sai do espelho (sem escrita por mensagem).
+  if (aiBlockReason(conversation.contactRelation) && conversation.kind !== "group") {
+    return {
+      status: "skipped",
+      reason: CONTACT_RELATION_AI_REASON,
+      at: conversation.lastInboundAt ?? conversation.updatedAt,
+      afterLastInbound: true,
+    };
+  }
+  const latest = await latestReactiveQueueItem(ctx.db, args.conversationId);
+  if (!latest) return null;
+  // Item pulado/falho anterior a uma devolução à IA (aiResumedAt) não
+  // descreve mais o estado: sem isto o chip "IA em espera" ficava até o
+  // cliente escrever de novo.
+  if (isSupersededByResume(latest, conversation.aiResumedAt)) return null;
+  // Modo da conversa pela MESMA função do inbox (fonte única): só "classify" vira campo.
+  let classifying = false;
+  if (conversation.kind !== "group") {
+    const org = await ctx.db.get(conversation.organizationId);
+    const aiMembers = await ctx.db
+      .query("teamMembers")
+      .withIndex("by_organization_and_type", (q) =>
+        q.eq("organizationId", conversation.organizationId).eq("type", "ai")
+      )
+      .take(20);
+    const lead = await getLeadRef(ctx.db, conversation.leadId);
+    const contact = lead?.contactId ? await ctx.db.get(lead.contactId) : null;
+    classifying = conversationAiMode({ org, aiMembers, conversation, lead, contact }) === "classify";
+  }
+  return {
+    status: latest.status,
+    reason: latest.error ?? null,
+    at: latest.updatedAt,
+    afterLastInbound: latest.updatedAt >= (conversation.lastInboundAt ?? 0),
+    ...(classifying ? { mode: "classify" as const } : {}),
+  };
+}
 
 // ── Revisão humana dos rascunhos (modo sugestão) ──
 

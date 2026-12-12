@@ -135,6 +135,7 @@ describe("acionáveis", () => {
         "ai_draft_pending", "task_assigned", "task_due_soon", "task_overdue", "lead_assigned",
         "channel_session_lost", "ai_followup_needs_human", "appointment_conflict", "appointment_pending_approval", "appointment_suggestion",
         "appointment_ai_booked", "appointment_changed_by_other",
+        "approval_requested",
         // cobranca e criticos de plano: o sino sempre registra
         "plan_payment_received", "plan_changed", "plan_change_scheduled", "plan_charge_upcoming",
         "plan_payment_overdue", "plan_read_only", "plan_cancel_scheduled", "plan_canceled", "plan_refunded",
