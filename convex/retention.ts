@@ -22,6 +22,7 @@
  * | telegramOrgQuota   | contador de arquivos por org/dia (só o dia corrente importa) | `_creationTime` | 7 d |
  * | pushSubscriptions  | aparelho parado (sem abrir o app nem receber push), com os vínculos (E1) | `lastSeenAt` | 60 d |
  * | pushDeliveryStats  | contadores de entrega do push (E1)            | `createdAt`     |  90 d  |
+ * | restIdempotencyKeys | chaves de idempotência da REST (valem 24 h); a limpeza na gravação só roda na org que segue usando a API | `createdAt` | 2 d |
  *
  * As três do Telegram (F0) têm piso próprio (`RETENTION_MIN_DAYS_BY_TABLE`):
  * são registros técnicos de vida curta, não histórico de negócio.
@@ -93,6 +94,7 @@ export const RETENTION_TABLES = [
   "telegramReconnects",
   "pushSubscriptions",
   "pushDeliveryStats",
+  "restIdempotencyKeys",
 ] as const;
 export type RetentionTable = (typeof RETENTION_TABLES)[number];
 
@@ -113,6 +115,7 @@ export const RETENTION_DEFAULT_DAYS: Record<RetentionTable, number> = {
   telegramReconnects: 7,
   pushSubscriptions: 60,
   pushDeliveryStats: 90,
+  restIdempotencyKeys: 2,
 };
 
 /** Env opcional que sobrepõe a janela padrão de cada tabela. */
@@ -132,6 +135,7 @@ export const RETENTION_ENV_DAYS: Record<RetentionTable, string> = {
   telegramReconnects: "RETENTION_TELEGRAM_RECONNECTS_DAYS",
   pushSubscriptions: "RETENTION_PUSH_SUBSCRIPTIONS_DAYS",
   pushDeliveryStats: "RETENTION_PUSH_DELIVERY_STATS_DAYS",
+  restIdempotencyKeys: "RETENTION_REST_IDEMPOTENCY_KEYS_DAYS",
 };
 
 /** Piso de qualquer janela (env ou override): um typo nunca apaga a semana. */
@@ -147,6 +151,8 @@ export const RETENTION_MIN_DAYS_BY_TABLE: Partial<Record<RetentionTable, number>
   telegramRelayBuffer: 1,
   telegramAutoSteps: 1,
   telegramSuggestions: 1,
+  // A chave vale 24 h (`REST_IDEMPOTENCY_TTL_MS`): 1 dia é o piso seguro.
+  restIdempotencyKeys: 1,
 };
 function minDays(table: RetentionTable): number {
   return RETENTION_MIN_DAYS_BY_TABLE[table] ?? RETENTION_MIN_DAYS;
@@ -182,7 +188,8 @@ const tableValidator = v.union(
   v.literal("telegramOrgQuota"),
   v.literal("telegramReconnects"),
   v.literal("pushSubscriptions"),
-  v.literal("pushDeliveryStats")
+  v.literal("pushDeliveryStats"),
+  v.literal("restIdempotencyKeys")
 );
 
 const overridesValidator = v.object({
@@ -201,6 +208,7 @@ const overridesValidator = v.object({
   telegramReconnects: v.optional(v.number()),
   pushSubscriptions: v.optional(v.number()),
   pushDeliveryStats: v.optional(v.number()),
+  restIdempotencyKeys: v.optional(v.number()),
 });
 type Overrides = Partial<Record<RetentionTable, number>>;
 
@@ -359,6 +367,13 @@ function candidateRanges(db: QueryCtx["db"], table: RetentionTable, cutoff: numb
         async (limit) =>
           (
             await db.query("pushDeliveryStats").withIndex("by_created_at", (q) => q.lt("createdAt", cutoff)).take(limit)
+          ).map((d) => ({ id: d._id, ts: d.createdAt })),
+      ];
+    case "restIdempotencyKeys":
+      return [
+        async (limit) =>
+          (
+            await db.query("restIdempotencyKeys").withIndex("by_created_at", (q) => q.lt("createdAt", cutoff)).take(limit)
           ).map((d) => ({ id: d._id, ts: d.createdAt })),
       ];
   }

@@ -4300,7 +4300,9 @@ const applicationTables = {
     createdAt: v.number(),
   })
     .index("by_organization_and_scope_and_actor_and_key", ["organizationId", "scope", "actorMemberId", "key"])
-    .index("by_organization_and_created_at", ["organizationId", "createdAt"]),
+    .index("by_organization_and_created_at", ["organizationId", "createdAt"])
+    // Retenção global (`retention.ts`): a limpeza na gravação só roda na org que continua usando a API.
+    .index("by_created_at", ["createdAt"]),
 
   // Teto de envio de AGENTE pela REST (`lib/restSendGuard.ts`): janelas fixas de 1 min e 1 h por membro agente (todas
   // as chaves dele somadas). Um doc por membro que já enviou; a contagem por conversa sai das mensagens, não daqui.
