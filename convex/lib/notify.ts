@@ -199,7 +199,9 @@ export type NotificationType =
   // Agenda v2: outra pessoa marcou/remarcou/cancelou o horário DO profissional (aviso a ele)
   | "appointment_changed_by_other"
   // Suporte: o suporte respondeu/resolveu o chamado do membro (`data.ticketId`).
-  | "support_reply";
+  | "support_reply"
+  // Webhook de saída desativado sozinho por falhas seguidas (admins). `data.webhookId`.
+  | "webhook_auto_disabled";
 
 // Tipo → flag de preferência: `PREFERENCE_FLAG` mora em `lib/notificationPolicy.ts` (pura).
 

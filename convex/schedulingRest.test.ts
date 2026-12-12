@@ -17,6 +17,8 @@ import { schedInvariantProblems } from "./lib/schedInvariants.test-helper";
 import { DEFAULT_PERMISSIONS } from "./lib/permissions";
 import { sameResourceSet } from "./lib/schedBookingOps";
 import { isReadLimitError } from "./lib/schedRestView";
+import { setSafeFetchDepsForTests } from "./lib/safeFetchNode";
+import { useFetchBackedSafeFetchForTests } from "./lib/safeFetchNode.test-helper";
 
 const modules = import.meta.glob("./**/!(*.*.*)*.*s");
 const NOW = Date.UTC(2026, 5, 12, 15, 0); // sexta 12:00 em São Paulo
@@ -712,6 +714,8 @@ describe("webhooks e auditoria da porta", () => {
       delivered.push(String(init?.body ?? ""));
       return new Response("ok", { status: 200 });
     }));
+    // Webhooks saem pelo safeFetch (sem rede em teste): roteia para o fetch falso.
+    useFetchBackedSafeFetchForTests();
     await t.run((ctx) => ctx.db.insert("webhooks", {
       organizationId: s.orgId, name: "n8n", url: "https://example.com/hook", events: ["appointment.created", "appointment.cancelled"], secret: "x".repeat(16), isActive: true, createdAt: 1,
     }));
@@ -727,6 +731,7 @@ describe("webhooks e auditoria da porta", () => {
     expect(delivered.join("")).not.toMatch(/interno|phone|email/);
     const acts = await t.run((ctx) => ctx.db.query("activities").collect());
     expect(acts.some((x) => x.type === "appointment_booked")).toBe(true);
+    setSafeFetchDepsForTests(null);
   });
 });
 

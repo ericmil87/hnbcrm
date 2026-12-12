@@ -80,6 +80,10 @@ const ORG_TABLES: { table: string; index: string }[] = [
   { table: "formExperimentVariants", index: "by_organization" },
   { table: "formExperiments", index: "by_organization" },
   { table: "forms", index: "by_organization" },
+  // Webhooks de saída: fila/histórico e corpos (7 dias) e estado do worker antes do webhook.
+  { table: "webhookDeliveries", index: "by_organization" },
+  { table: "webhookPayloads", index: "by_organization" },
+  { table: "webhookDeliveryState", index: "by_organization" },
   { table: "webhooks", index: "by_organization" },
   { table: "agentRuns", index: "by_organization_and_started" },
   { table: "aiUsageMonthly", index: "by_organization_and_month" },

@@ -1,6 +1,8 @@
 import { v } from "convex/values";
 import { internalMutation, internalQuery } from "./_generated/server";
 import { WEBHOOK_SCAN_LIMIT, webhookMatches } from "./lib/webhookDispatch";
+import { buildWebhookBody } from "./lib/webhookDelivery";
+import { enqueueDelivery } from "./lib/webhookQueue";
 
 // Webhooks que casam com o evento — MESMO predicado do gate da mutation
 // (`lib/webhookDispatch.ts`); aqui é a 2ª checagem (o webhook pode ter sido
@@ -49,5 +51,42 @@ export const updateWebhookTriggered = internalMutation({
     }
     await ctx.db.patch(args.webhookId, { lastTriggered: now });
     return null;
+  },
+});
+
+/**
+ * Enfileira um evento (chamado por `nodeActions.triggerWebhooks`, que o gate
+ * `scheduleWebhookEvent` agenda). Relê os webhooks com o MESMO predicado do
+ * gate (o webhook pode ter sido desativado entre o agendamento e aqui), grava o
+ * corpo UMA vez (`webhookPayloads`, compartilhado pelas entregas) e cria uma
+ * entrega por webhook. A rede fica com o worker de cada webhook.
+ */
+export const internalEnqueueEvent = internalMutation({
+  args: {
+    organizationId: v.id("organizations"),
+    event: v.string(),
+    payload: v.any(),
+    eventId: v.string(),
+  },
+  returns: v.number(),
+  handler: async (ctx, args) => {
+    const webhooks = await ctx.db
+      .query("webhooks")
+      .withIndex("by_organization", (q) => q.eq("organizationId", args.organizationId))
+      .take(WEBHOOK_SCAN_LIMIT);
+    const matching = webhooks.filter((w) => webhookMatches(w, args.event));
+    if (matching.length === 0) return 0;
+    const now = Date.now();
+    const payloadId = await ctx.db.insert("webhookPayloads", {
+      organizationId: args.organizationId,
+      eventId: args.eventId,
+      event: args.event,
+      body: buildWebhookBody({ eventId: args.eventId, event: args.event, timestamp: now, data: args.payload }),
+      createdAt: now,
+    });
+    for (const webhook of matching) {
+      await enqueueDelivery(ctx, { webhook, eventId: args.eventId, event: args.event, payloadId, now });
+    }
+    return matching.length;
   },
 });

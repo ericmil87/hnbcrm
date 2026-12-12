@@ -1,33 +1,182 @@
-import { v } from "convex/values";
-import { query, mutation } from "./_generated/server";
+/**
+ * Webhooks de saída: cadastro, segredo e permissão.
+ *
+ * - Ler (`getWebhooks`): `settings:view`. Quem não pode recebe `[]` (a tela não
+ *   quebra). O segredo NUNCA sai numa listagem: só `secretLast4`.
+ * - Gerir (criar, editar, excluir, rotacionar, revelar, reenviar, testar):
+ *   `settings:manage` + conta com e-mail (`requireAccountWithEmail`).
+ * - Segredo: gerado no SERVIDOR (32 bytes do CSPRNG, `whsec_…`), guardado
+ *   cifrado (`secretEncrypted`, mesma `lib/secretCrypto` dos tokens de canal).
+ *   Aparece uma vez na criação/rotação e depois só por "Revelar" (auditado).
+ *   Segredo legado em texto (`secret`) continua valendo.
+ * - URL: `lib/webhookDelivery.validateWebhookUrl` (https, destino público).
+ *
+ * A entrega (fila, tentativas, assinatura) mora em `webhookDeliveries.ts` /
+ * `webhookDeliveryNode.ts`.
+ */
+import { v, ConvexError } from "convex/values";
+import { action, internalMutation, internalQuery, mutation, query, type MutationCtx } from "./_generated/server";
+import { internal } from "./_generated/api";
+import type { Doc, Id } from "./_generated/dataModel";
 import { getAuthUserId } from "@convex-dev/auth/server";
 import { buildAuditDescription } from "./lib/auditDescription";
-import { getActiveMembership } from "./lib/auth";
+import { getActiveMembership, requireAccountWithEmail, requirePermission } from "./lib/auth";
+import { hasPermission, resolvePermissions, type Role } from "./lib/permissions";
 import { assertPlanWritable } from "./lib/readOnly";
+import { encryptSecret, decryptSecret, secretLast4 } from "./lib/secretCrypto";
+import {
+  generateWebhookSecret,
+  isInsecureWebhookUrl,
+  validateWebhookUrl,
+  WEBHOOK_MIN_CLIENT_SECRET_CHARS,
+  WEBHOOK_SECRET_GRACE_MS,
+} from "./lib/webhookDelivery";
+import { cancelPendingDeliveries, getDeliveryState } from "./lib/webhookQueue";
 
-// Get webhooks for organization (admin only)
+const webhookViewValidator = v.object({
+  _id: v.id("webhooks"),
+  _creationTime: v.number(),
+  name: v.string(),
+  url: v.string(),
+  events: v.array(v.string()),
+  isActive: v.boolean(),
+  /** `http://` legado: entrega, mas sem criptografia no caminho. */
+  insecure: v.boolean(),
+  secretLast4: v.optional(v.string()),
+  secretRotatedAt: v.optional(v.number()),
+  previousSecretExpiresAt: v.optional(v.number()),
+  autoDisabledAt: v.optional(v.number()),
+  autoDisabledReason: v.optional(v.string()),
+  lastTriggered: v.optional(v.number()),
+  lastSuccessAt: v.optional(v.number()),
+  lastFailureAt: v.optional(v.number()),
+  lastError: v.optional(v.string()),
+  consecutiveFailures: v.number(),
+  createdAt: v.number(),
+});
+
+function cleanName(name: string): string {
+  const n = name.trim();
+  if (!n) throw new ConvexError("Dê um nome ao webhook.");
+  return n.slice(0, 120);
+}
+
+function assertUrl(raw: string, opts: { allowLegacyHttp?: boolean } = {}): string {
+  const check = validateWebhookUrl(raw, opts);
+  if (!check.ok) throw new ConvexError(check.message);
+  return check.url;
+}
+
+/** Gerir webhook: `settings:manage` + conta com e-mail. */
+async function requireManage(ctx: MutationCtx, organizationId: Id<"organizations">) {
+  const member = await requirePermission(ctx, organizationId, "settings", "manage");
+  await requireAccountWithEmail(ctx);
+  return member;
+}
+
+// ---------------------------------------------------------------------------
+// Leitura
+// ---------------------------------------------------------------------------
+
+/** Lista da org (sem segredo). Sem `settings:view` = `[]`, nunca lança. */
 export const getWebhooks = query({
   args: { organizationId: v.id("organizations") },
-  returns: v.any(),
+  returns: v.array(webhookViewValidator),
   handler: async (ctx, args) => {
     const userId = await getAuthUserId(ctx);
-    if (!userId) throw new Error("Not authenticated");
-
-    // Verify user is admin
-    const userMember = await getActiveMembership(ctx, args.organizationId, userId);
-
-    if (!userMember || userMember.role !== "admin") {
-      throw new Error("Not authorized");
-    }
-
-    return await ctx.db
+    if (!userId) return [];
+    const member = await getActiveMembership(ctx, args.organizationId, userId);
+    if (!member) return [];
+    const perms = resolvePermissions(member.role as Role, (member as { permissions?: never }).permissions ?? undefined);
+    if (!hasPermission(perms, "settings", "view")) return [];
+    const rows = await ctx.db
       .query("webhooks")
       .withIndex("by_organization", (q) => q.eq("organizationId", args.organizationId))
       .take(100);
+    const out = [];
+    for (const w of rows) {
+      const state = await ctx.db
+        .query("webhookDeliveryState")
+        .withIndex("by_webhook", (q) => q.eq("webhookId", w._id))
+        .unique();
+      const last4 = w.secretLast4 ?? (w.secret ? secretLast4(w.secret) : undefined);
+      out.push({
+        _id: w._id,
+        _creationTime: w._creationTime,
+        name: w.name,
+        url: w.url,
+        events: w.events,
+        isActive: w.isActive,
+        insecure: isInsecureWebhookUrl(w.url),
+        ...(last4 ? { secretLast4: last4 } : {}),
+        ...(w.secretRotatedAt !== undefined ? { secretRotatedAt: w.secretRotatedAt } : {}),
+        ...(w.previousSecretExpiresAt !== undefined ? { previousSecretExpiresAt: w.previousSecretExpiresAt } : {}),
+        ...(w.autoDisabledAt !== undefined ? { autoDisabledAt: w.autoDisabledAt } : {}),
+        ...(w.autoDisabledReason !== undefined ? { autoDisabledReason: w.autoDisabledReason } : {}),
+        ...(w.lastTriggered !== undefined ? { lastTriggered: w.lastTriggered } : {}),
+        ...(state?.lastSuccessAt !== undefined ? { lastSuccessAt: state.lastSuccessAt } : {}),
+        ...(state?.lastFailureAt !== undefined ? { lastFailureAt: state.lastFailureAt } : {}),
+        ...(state?.lastError !== undefined ? { lastError: state.lastError } : {}),
+        consecutiveFailures: state?.consecutiveFailures ?? 0,
+        createdAt: w.createdAt,
+      });
+    }
+    return out;
   },
 });
 
-// Create webhook (admin only)
+// ---------------------------------------------------------------------------
+// Criação
+// ---------------------------------------------------------------------------
+
+async function insertWebhook(
+  ctx: MutationCtx,
+  member: Doc<"teamMembers">,
+  args: {
+    organizationId: Id<"organizations">;
+    name: string;
+    url: string;
+    events: string[];
+    secret?: string;
+    secretEncrypted?: string;
+    secretLast4: string;
+  }
+): Promise<Id<"webhooks">> {
+  await assertPlanWritable(ctx, args.organizationId, "criar webhooks");
+  const name = cleanName(args.name);
+  const url = assertUrl(args.url);
+  const now = Date.now();
+  const webhookId = await ctx.db.insert("webhooks", {
+    organizationId: args.organizationId,
+    name,
+    url,
+    events: args.events,
+    ...(args.secretEncrypted ? { secretEncrypted: args.secretEncrypted } : { secret: args.secret }),
+    secretLast4: args.secretLast4,
+    isActive: true,
+    createdAt: now,
+    updatedAt: now,
+  });
+  const metadata = { name, url, events: args.events };
+  await ctx.db.insert("auditLogs", {
+    organizationId: args.organizationId,
+    entityType: "webhook",
+    entityId: webhookId,
+    action: "create",
+    actorId: member._id,
+    actorType: "human",
+    metadata,
+    description: buildAuditDescription({ action: "create", entityType: "webhook", metadata }),
+    severity: "high",
+    createdAt: now,
+  });
+  return webhookId;
+}
+
+/**
+ * LEGADO (app aberto antes desta versão): o segredo vinha do navegador. Agora só
+ * aceita segredo forte (≥ 32 caracteres); o app novo usa `createWebhookWithSecret`.
+ */
 export const createWebhook = mutation({
   args: {
     organizationId: v.id("organizations"),
@@ -38,48 +187,71 @@ export const createWebhook = mutation({
   },
   returns: v.id("webhooks"),
   handler: async (ctx, args) => {
-    const userId = await getAuthUserId(ctx);
-    if (!userId) throw new Error("Not authenticated");
-
-    // Verify user is admin
-    const userMember = await getActiveMembership(ctx, args.organizationId, userId);
-
-    if (!userMember || userMember.role !== "admin") {
-      throw new Error("Not authorized");
-    }
+    const member = await requireManage(ctx, args.organizationId);
     await assertPlanWritable(ctx, args.organizationId, "criar webhooks");
-
-    const now = Date.now();
-
-    const webhookId = await ctx.db.insert("webhooks", {
-      organizationId: args.organizationId,
-      name: args.name,
-      url: args.url,
-      events: args.events,
-      secret: args.secret,
-      isActive: true,
-      createdAt: now,
-    });
-
-    // Log audit entry
-    await ctx.db.insert("auditLogs", {
-      organizationId: args.organizationId,
-      entityType: "webhook",
-      entityId: webhookId,
-      action: "create",
-      actorId: userMember._id,
-      actorType: "human",
-      metadata: { name: args.name, url: args.url, events: args.events },
-      description: buildAuditDescription({ action: "create", entityType: "webhook", metadata: { name: args.name, url: args.url, events: args.events } }),
-      severity: "medium",
-      createdAt: now,
-    });
-
-    return webhookId;
+    const secret = args.secret.trim();
+    if (secret.length < WEBHOOK_MIN_CLIENT_SECRET_CHARS) {
+      throw new ConvexError("Atualize a página: o segredo do webhook agora é gerado pelo servidor.");
+    }
+    return await insertWebhook(ctx, member, { ...args, secret, secretLast4: secretLast4(secret) });
   },
 });
 
-// Update webhook (admin only)
+/** Checagem de permissão para as actions (antes de gerar/decifrar qualquer segredo). */
+export const internalAssertCanManage = internalQuery({
+  args: { organizationId: v.id("organizations") },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    await requirePermission(ctx, args.organizationId, "settings", "manage");
+    await requireAccountWithEmail(ctx);
+    return null;
+  },
+});
+
+export const internalInsertWebhook = internalMutation({
+  args: {
+    organizationId: v.id("organizations"),
+    name: v.string(),
+    url: v.string(),
+    events: v.array(v.string()),
+    secretEncrypted: v.string(),
+    secretLast4: v.string(),
+  },
+  returns: v.id("webhooks"),
+  handler: async (ctx, args) => {
+    const member = await requireManage(ctx, args.organizationId);
+    return await insertWebhook(ctx, member, args);
+  },
+});
+
+/** Cria o webhook com segredo gerado no servidor. Devolve o segredo UMA vez. */
+export const createWebhookWithSecret = action({
+  args: {
+    organizationId: v.id("organizations"),
+    name: v.string(),
+    url: v.string(),
+    events: v.array(v.string()),
+  },
+  returns: v.object({ webhookId: v.id("webhooks"), secret: v.string() }),
+  handler: async (ctx, args): Promise<{ webhookId: Id<"webhooks">; secret: string }> => {
+    await ctx.runQuery(internal.webhooks.internalAssertCanManage, { organizationId: args.organizationId });
+    // Valida antes de cifrar (a mutation valida de novo).
+    assertUrl(args.url);
+    cleanName(args.name);
+    const secret = generateWebhookSecret();
+    const webhookId: Id<"webhooks"> = await ctx.runMutation(internal.webhooks.internalInsertWebhook, {
+      ...args,
+      secretEncrypted: await encryptSecret(secret),
+      secretLast4: secretLast4(secret),
+    });
+    return { webhookId, secret };
+  },
+});
+
+// ---------------------------------------------------------------------------
+// Edição / exclusão
+// ---------------------------------------------------------------------------
+
 export const updateWebhook = mutation({
   args: {
     webhookId: v.id("webhooks"),
@@ -90,35 +262,31 @@ export const updateWebhook = mutation({
   },
   returns: v.null(),
   handler: async (ctx, args) => {
-    const userId = await getAuthUserId(ctx);
-    if (!userId) throw new Error("Not authenticated");
-
     const webhook = await ctx.db.get(args.webhookId);
-    if (!webhook) throw new Error("Webhook not found");
-
-    // Verify user is admin
-    const userMember = await getActiveMembership(ctx, webhook.organizationId, userId);
-
-    if (!userMember || userMember.role !== "admin") {
-      throw new Error("Not authorized");
-    }
+    if (!webhook) throw new ConvexError("Webhook não encontrado.");
+    const member = await requireManage(ctx, webhook.organizationId);
 
     const now = Date.now();
-    const changes: Record<string, any> = {};
-    const before: Record<string, any> = {};
+    const changes: Record<string, unknown> = {};
+    const before: Record<string, unknown> = {};
 
-    if (args.name !== undefined && args.name !== webhook.name) {
-      changes.name = args.name;
-      before.name = webhook.name;
+    if (args.name !== undefined) {
+      const name = cleanName(args.name);
+      if (name !== webhook.name) {
+        changes.name = name;
+        before.name = webhook.name;
+      }
     }
-    if (args.url !== undefined && args.url !== webhook.url) {
-      changes.url = args.url;
+    if (args.url !== undefined && args.url.trim() !== webhook.url) {
+      // URL nova: https obrigatório e destino público.
+      changes.url = assertUrl(args.url);
       before.url = webhook.url;
     }
     if (args.events !== undefined) {
       changes.events = args.events;
       before.events = webhook.events;
     }
+    const reactivating = args.isActive === true && !webhook.isActive;
     if (args.isActive !== undefined && args.isActive !== webhook.isActive) {
       changes.isActive = args.isActive;
       before.isActive = webhook.isActive;
@@ -126,19 +294,31 @@ export const updateWebhook = mutation({
 
     if (Object.keys(changes).length === 0) return null;
 
-    await ctx.db.patch(args.webhookId, changes);
+    await ctx.db.patch(args.webhookId, {
+      ...changes,
+      updatedAt: now,
+      // Reativar (manual) limpa o selo de desativação automática.
+      ...(reactivating ? { autoDisabledAt: undefined, autoDisabledReason: undefined } : {}),
+    });
+    if (reactivating) {
+      const state = await getDeliveryState(ctx, webhook._id);
+      if (state) await ctx.db.patch(state._id, { consecutiveFailures: 0, failingSince: undefined });
+    }
+    if (args.isActive === false && webhook.isActive) {
+      await cancelPendingDeliveries(ctx, webhook._id, now, "Webhook desativado.");
+    }
 
-    // Log audit entry
+    const sensitive = "url" in changes || "isActive" in changes;
     await ctx.db.insert("auditLogs", {
       organizationId: webhook.organizationId,
       entityType: "webhook",
       entityId: args.webhookId,
       action: "update",
-      actorId: userMember._id,
+      actorId: member._id,
       actorType: "human",
       changes: { before, after: changes },
       description: buildAuditDescription({ action: "update", entityType: "webhook", changes: { before, after: changes } }),
-      severity: "medium",
+      severity: sensitive ? "high" : "medium",
       createdAt: now,
     });
 
@@ -146,33 +326,21 @@ export const updateWebhook = mutation({
   },
 });
 
-// Delete webhook (admin only)
 export const deleteWebhook = mutation({
   args: { webhookId: v.id("webhooks") },
   returns: v.null(),
   handler: async (ctx, args) => {
-    const userId = await getAuthUserId(ctx);
-    if (!userId) throw new Error("Not authenticated");
-
     const webhook = await ctx.db.get(args.webhookId);
-    if (!webhook) throw new Error("Webhook not found");
-
-    // Verify user is admin
-    const userMember = await getActiveMembership(ctx, webhook.organizationId, userId);
-
-    if (!userMember || userMember.role !== "admin") {
-      throw new Error("Not authorized");
-    }
+    if (!webhook) throw new ConvexError("Webhook não encontrado.");
+    const member = await requireManage(ctx, webhook.organizationId);
 
     const now = Date.now();
-
-    // Log audit entry before deletion
     await ctx.db.insert("auditLogs", {
       organizationId: webhook.organizationId,
       entityType: "webhook",
       entityId: args.webhookId,
       action: "delete",
-      actorId: userMember._id,
+      actorId: member._id,
       actorType: "human",
       metadata: { name: webhook.name, url: webhook.url },
       description: buildAuditDescription({ action: "delete", entityType: "webhook", metadata: { name: webhook.name, url: webhook.url } }),
@@ -180,8 +348,133 @@ export const deleteWebhook = mutation({
       createdAt: now,
     });
 
+    await cancelPendingDeliveries(ctx, webhook._id, now, "Webhook excluído.");
+    const state = await getDeliveryState(ctx, webhook._id);
+    if (state) await ctx.db.delete(state._id);
     await ctx.db.delete(args.webhookId);
-
     return null;
+  },
+});
+
+// ---------------------------------------------------------------------------
+// Segredo: gerar novo (rotação) e revelar
+// ---------------------------------------------------------------------------
+
+/** Material do segredo para as actions de rotação/revelação (com a mesma permissão de gerir). */
+export const internalSecretMaterial = internalQuery({
+  args: { webhookId: v.id("webhooks") },
+  returns: v.object({
+    organizationId: v.id("organizations"),
+    secret: v.optional(v.string()),
+    secretEncrypted: v.optional(v.string()),
+  }),
+  handler: async (ctx, args) => {
+    const webhook = await ctx.db.get(args.webhookId);
+    if (!webhook) throw new ConvexError("Webhook não encontrado.");
+    await requirePermission(ctx, webhook.organizationId, "settings", "manage");
+    await requireAccountWithEmail(ctx);
+    return {
+      organizationId: webhook.organizationId,
+      ...(webhook.secret !== undefined ? { secret: webhook.secret } : {}),
+      ...(webhook.secretEncrypted !== undefined ? { secretEncrypted: webhook.secretEncrypted } : {}),
+    };
+  },
+});
+
+export const internalApplyRotation = internalMutation({
+  args: {
+    webhookId: v.id("webhooks"),
+    secretEncrypted: v.string(),
+    secretLast4: v.string(),
+    previousSecretEncrypted: v.optional(v.string()),
+  },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const webhook = await ctx.db.get(args.webhookId);
+    if (!webhook) throw new ConvexError("Webhook não encontrado.");
+    const member = await requireManage(ctx, webhook.organizationId);
+    const now = Date.now();
+    await ctx.db.patch(webhook._id, {
+      secret: undefined,
+      secretEncrypted: args.secretEncrypted,
+      secretLast4: args.secretLast4,
+      secretRotatedAt: now,
+      previousSecretEncrypted: args.previousSecretEncrypted,
+      previousSecretExpiresAt: args.previousSecretEncrypted ? now + WEBHOOK_SECRET_GRACE_MS : undefined,
+      updatedAt: now,
+    });
+    await ctx.db.insert("auditLogs", {
+      organizationId: webhook.organizationId,
+      entityType: "webhook",
+      entityId: webhook._id,
+      action: "update",
+      actorId: member._id,
+      actorType: "human",
+      metadata: { name: webhook.name, secretRotated: true },
+      description: `Novo segredo gerado para o webhook '${webhook.name}' (o anterior assina junto por 24 h)`,
+      severity: "high",
+      createdAt: now,
+    });
+    return null;
+  },
+});
+
+/**
+ * Gera um segredo novo. Por 24 h o anterior continua assinando em paralelo
+ * (`X-HNBCRM-Signature: v1=<novo>,v1=<anterior>`), para trocar no receptor sem
+ * perder evento. O cabeçalho legado `X-Webhook-Signature` passa a usar o novo
+ * na hora (só tem uma assinatura).
+ */
+export const rotateWebhookSecret = action({
+  args: { webhookId: v.id("webhooks") },
+  returns: v.object({ secret: v.string() }),
+  handler: async (ctx, args): Promise<{ secret: string }> => {
+    const current = await ctx.runQuery(internal.webhooks.internalSecretMaterial, args);
+    const previousPlain = current.secretEncrypted ? null : (current.secret ?? null);
+    const previousSecretEncrypted =
+      current.secretEncrypted ?? (previousPlain ? await encryptSecret(previousPlain) : undefined);
+    const secret = generateWebhookSecret();
+    await ctx.runMutation(internal.webhooks.internalApplyRotation, {
+      webhookId: args.webhookId,
+      secretEncrypted: await encryptSecret(secret),
+      secretLast4: secretLast4(secret),
+      ...(previousSecretEncrypted ? { previousSecretEncrypted } : {}),
+    });
+    return { secret };
+  },
+});
+
+export const internalAuditReveal = internalMutation({
+  args: { webhookId: v.id("webhooks") },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const webhook = await ctx.db.get(args.webhookId);
+    if (!webhook) return null;
+    const member = await requireManage(ctx, webhook.organizationId);
+    await ctx.db.insert("auditLogs", {
+      organizationId: webhook.organizationId,
+      entityType: "webhook",
+      entityId: webhook._id,
+      action: "update",
+      actorId: member._id,
+      actorType: "human",
+      metadata: { name: webhook.name, secretRevealed: true },
+      description: `Segredo do webhook '${webhook.name}' exibido`,
+      severity: "high",
+      createdAt: Date.now(),
+    });
+    return null;
+  },
+});
+
+/** Mostra o segredo atual a quem pode gerir (ação explícita, auditada). */
+export const revealWebhookSecret = action({
+  args: { webhookId: v.id("webhooks") },
+  returns: v.object({ secret: v.string() }),
+  handler: async (ctx, args): Promise<{ secret: string }> => {
+    const current = await ctx.runQuery(internal.webhooks.internalSecretMaterial, args);
+    const secret = current.secretEncrypted ? await decryptSecret(current.secretEncrypted) : (current.secret ?? "");
+    await ctx.runMutation(internal.webhooks.internalAuditReveal, args);
+    return { secret };
   },
 });
