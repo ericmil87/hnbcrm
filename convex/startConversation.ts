@@ -25,7 +25,7 @@
  * (`applyOutboundMessageSideEffects`: bump de conversa/lead, audit, activity,
  * webhook `message.sent` e dispatch com pacing) — nada de canal paralelo.
  */
-import { isAgentActor, type ApiKeyActsAs } from "./lib/agentActor";
+import { HUMAN_ONLY_PREFIX, isAgentActor, type ApiKeyActsAs } from "./lib/agentActor";
 import { v, ConvexError, type Infer } from "convex/values";
 import {
   action,
@@ -50,7 +50,7 @@ import {
   type PortfolioChannel,
 } from "./lib/leadChannel";
 import { modulesOf } from "./lib/orgModules";
-import { assertRestSendAllowed, takeAgentSendSlot } from "./lib/restSendGuard";
+import { assertAgentContactGuard, assertRestSendAllowed, takeAgentSendSlot } from "./lib/restSendGuard";
 import { assertOutboundAllowed } from "./lib/readOnly";
 import { permissionsValidator } from "./schema";
 import { completeLegacyPermissions, hasPermission, resolvePermissions, type Permissions, type Role } from "./lib/permissions";
@@ -1190,7 +1190,8 @@ async function startConversationCore(
     }
     // O aceite é SEMPRE de uma pessoa (mesma regra do `notOnWhatsappAck`): agente (membro `ai` ou chave
     // `actsAs: "agent"`) não aceita.
-    if (optedOut && actor.agent) throw new ConvexError(HUMAN_ACK_REQUIRED_ERROR);
+    // Prefixo `HUMAN_ONLY:`: a REST responde 403 `human_ack_required`, como no `/conversations/send`.
+    if (optedOut && actor.agent) throw new ConvexError(`${HUMAN_ONLY_PREFIX} ${HUMAN_ACK_REQUIRED_ERROR}`);
 
     // 5. Contato (cria só com permissão de contatos, como `createContact`)
     let createdContact = false;
@@ -1361,6 +1362,9 @@ async function startConversationCore(
       const keyActs = { apiKeyActsAs: actor.apiKeyActsAs };
       if (!createdConversation) {
         await assertRestSendAllowed(ctx, { conversation, member, isInternal: false, optOutAck: args.optOutAck, now, ...keyActs });
+      } else {
+        // Conversa nova: só a guarda de contato ("não é cliente"); a transação desfaz contato/lead/conversa.
+        await assertAgentContactGuard(ctx, { conversation, member, ...keyActs });
       }
       await takeAgentSendSlot(ctx, { conversation, member, isInternal: false, now, ...keyActs });
     }

@@ -16,6 +16,7 @@ import {
 import { encodeHeaderKey } from "./lib/importKeys";
 import { effectiveKeyPermissions } from "./lib/apiKeyModel";
 import { convexErrorText, isAgentActor, parseHumanOnlyError, type ApiKeyActsAs } from "./lib/agentActor";
+import { API_RECEIVE_AGENT_NEXT_STEP, API_RECEIVE_AGENT_REFUSED, isConnectedChannelOnly } from "./lib/verifiedInbound";
 import { OPT_OUT_ERROR_PREFIX } from "./lib/startConversation";
 import { IDEMPOTENCY_KEY_REUSED_PREFIX, fingerprintOf, parseRestIdempotencyKey } from "./lib/restIdempotency";
 import { parseSendGuardError } from "./lib/restSendGuard";
@@ -2227,6 +2228,19 @@ http.route({
       }
       const channel = body.channel || "whatsapp";
 
+      // Ato só de pessoa: chave agente não "fala pelo cliente" em canal que tem entrada real (o canal conectado).
+      if (apiKeyRecord.agentActor && isConnectedChannelOnly(channel)) {
+        return new Response(
+          JSON.stringify({
+            error: API_RECEIVE_AGENT_REFUSED,
+            code: "human_ack_required",
+            humanRequired: true,
+            nextStep: API_RECEIVE_AGENT_NEXT_STEP,
+          }),
+          { status: 403, headers: { "Content-Type": "application/json", ...corsHeaders } }
+        );
+      }
+
       // Instagram/Messenger: sem telefone; a conta (channelConfigId) é da org e do mesmo canal.
       let metaConfigId: Id<"channelConfigs"> | undefined;
       if (channel === "instagram" || channel === "messenger") {
@@ -2318,10 +2332,14 @@ http.route({
         externalId: body.externalId,
         metadata,
         ...(skipAiEnqueue ? { skipAiEnqueue: true } : {}),
+        viaApiReceive: true,
+        ...(apiKeyRecord.actsAs ? { apiKeyActsAs: apiKeyRecord.actsAs } : {}),
       });
 
       return jsonResponse({ success: true, messageId, leadId, contactId }, 201);
     } catch (error) {
+      const humanOnly = humanOnlyResponse(error);
+      if (humanOnly) return humanOnly;
       return errorResponse(error instanceof Error ? error.message : "Internal server error");
     }
   }),

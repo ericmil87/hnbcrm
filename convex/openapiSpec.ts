@@ -1514,7 +1514,7 @@ const OPENAPI_BASE = `{
                   "boardId": { "type": "string", "description": "Board do lead criado" },
                   "stageId": { "type": "string", "description": "Estágio do lead criado" },
                   "content": { "type": "string", "description": "Primeira mensagem (somente bridge)" },
-                  "optOutAck": { "type": "boolean", "description": "Aceite humano explícito para contatar número em opt-out. Chave agente (todo membro de IA; chave de humano criada como agente) não pode dar o aceite (400, mesma regra do notOnWhatsappAck)." }
+                  "optOutAck": { "type": "boolean", "description": "Aceite humano explícito para contatar número em opt-out. Chave agente (todo membro de IA; chave de humano criada como agente) não pode dar o aceite (403 code human_ack_required, mesma regra do notOnWhatsappAck)." }
                 }
               }
             }
@@ -1679,7 +1679,7 @@ const OPENAPI_BASE = `{
                   "templateName": { "type": "string" },
                   "languageCode": { "type": "string", "example": "pt_BR" },
                   "components": { "type": "array", "items": { "type": "object", "additionalProperties": true } },
-                  "optOutAck": { "type": "boolean", "description": "Aceite explícito para enviar a número em opt-out (sem ele: 409 optOut). Auditado com severidade alta. Chave agente (todo membro de IA; chave de humano criada como agente) não pode dar o aceite (400, mesma regra do notOnWhatsappAck)." },
+                  "optOutAck": { "type": "boolean", "description": "Aceite explícito para enviar a número em opt-out (sem ele: 409 optOut). Auditado com severidade alta. Chave agente (todo membro de IA; chave de humano criada como agente) não pode dar o aceite (403 code human_ack_required, mesma regra do notOnWhatsappAck)." },
                   "idempotencyKey": { "type": "string", "description": "Alternativa ao cabeçalho Idempotency-Key (o cabeçalho vence)." }
                 }
               }

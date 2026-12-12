@@ -1642,6 +1642,11 @@ const applicationTables = {
     status: v.union(v.literal("active"), v.literal("closed")),
     lastMessageAt: v.optional(v.number()),
     lastInboundAt: v.optional(v.number()), // set by ingress — drives the 24h customer-service window
+    // Última mensagem do cliente vinda de um canal REAL (bridge, Meta, webhook do provedor), nunca da REST
+    // `/conversations/receive`. Só existe depois que a REST gravou uma entrada nesta conversa (congela ali o valor
+    // anterior de `lastInboundAt`); ausente = `lastInboundAt` inteiro é verificado. Lido por `verifiedInboundAt`
+    // (`lib/restSendGuard.ts`): opt-out, janela de 24 h e teto do agente não destravam com entrada pela REST.
+    lastVerifiedInboundAt: v.optional(v.number()),
     // Instagram/Messenger: 1ª inbound veio de anúncio (referral.source "ADS") →
     // janela de 7 dias a partir daqui (Meta Messaging F1). Ausente = 24 h.
     windowOpenedByAdAt: v.optional(v.number()),

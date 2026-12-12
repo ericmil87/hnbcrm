@@ -7,7 +7,7 @@
  * "Avisar, não travar": o que é decisão do operador humano vira aviso + aceite (opt-out). O agente (`isAgentActor`)
  * não dá aceite e não escreve onde um humano ou o Atendente nativo já está:
  *   - opt-out do destinatário → 409 `optOut:true`, `code:"opt_out"` (qualquer ator), MAS só para iniciar contato: se o
- *     próprio cliente escreveu DEPOIS do opt-out (`lastInboundAt > optOut.createdAt`), responder passa (o app e o
+ *     próprio cliente escreveu DEPOIS do opt-out (entrada verificada > optOut.createdAt), responder passa (o app e o
  *     Atendente nativo nunca consultam a lista ao responder). `optOutAck` só de pessoa (agente → 403
  *     `human_ack_required`);
  *   - contato "não é cliente" (`isOffBusiness`) → 409 `non_customer` (agente);
@@ -34,6 +34,7 @@ import { conversationAiMode, isAiPaused, pickAttendantFor } from "./conversation
 import { getLeadRef } from "./leadRef";
 import { resolveConversationChannelConfig } from "./channelResolve";
 import { configProvider } from "../channelConfigs";
+import { verifiedInboundAt } from "./verifiedInbound";
 
 export const SEND_GUARD_PREFIX = "SEND_GUARD:";
 
@@ -140,7 +141,9 @@ async function optOutBlockingReply(
   ].filter((r): r is Doc<"optOuts"> => r !== null);
   if (rows.length === 0) return null;
   const latest = rows.reduce((a, b) => (b.createdAt > a.createdAt ? b : a));
-  if (conversation.lastInboundAt !== undefined && conversation.lastInboundAt > latest.createdAt) return null;
+  // Só entrada verificada (canal real): mensagem registrada pela REST não destrava o opt-out.
+  const inboundAt = verifiedInboundAt(conversation);
+  if (inboundAt !== undefined && inboundAt > latest.createdAt) return null;
   return latest;
 }
 
@@ -153,10 +156,38 @@ async function whatsappOfficialWindow(
   const config = await resolveConversationChannelConfig(ctx, conversation);
   // Canal que não resolve conta como oficial, igual a `serviceWindowFields` na tela (só bridge não tem janela).
   if (config && config.channel === "whatsapp" && configProvider(config) === "bridge") return { applies: false };
+  // Só entrada verificada abre a janela (mensagem registrada pela REST não chega à Meta).
+  const inboundAt = verifiedInboundAt(conversation);
   return {
     applies: true,
-    closesAt: conversation.lastInboundAt !== undefined ? conversation.lastInboundAt + WHATSAPP_SERVICE_WINDOW_MS : null,
+    closesAt: inboundAt !== undefined ? inboundAt + WHATSAPP_SERVICE_WINDOW_MS : null,
   };
+}
+
+/** Contato marcado "não é cliente" (pessoal, equipe, fornecedor, parceiro, automático): agente não escreve. */
+function assertAgentContactAllowed(conversation: Doc<"conversations">, contact: Doc<"contacts"> | null): void {
+  const relation = effectiveRelation(contact, conversation);
+  if (isOffBusiness(relation)) {
+    throw sendGuardError({
+      status: 409,
+      code: "non_customer",
+      relation: relation ?? null,
+      error:
+        "Este contato está marcado como \"não é cliente\" (pessoal, equipe, fornecedor, parceiro ou automático): agentes de IA não escrevem para ele. Se for engano, peça a uma pessoa da equipe para mudar o tipo do contato no app.",
+    });
+  }
+}
+
+/**
+ * Guarda de CONTATO do agente para uma conversa recém-criada (1ª mensagem do `/start`): só "não é cliente". As de
+ * conversa (assumida por humano, Atendente nativo) não se aplicam a conversa nova.
+ */
+export async function assertAgentContactGuard(
+  ctx: MutationCtx,
+  args: { conversation: Doc<"conversations">; member: Doc<"teamMembers">; apiKeyActsAs?: ApiKeyActsAs }
+): Promise<void> {
+  if (!agentActorOf(args.member, args.apiKeyActsAs) || args.conversation.kind === "group") return;
+  assertAgentContactAllowed(args.conversation, await contactOfConversation(ctx, args.conversation));
 }
 
 /**
@@ -173,16 +204,7 @@ export async function assertAgentConversationGuards(
   const contact = await contactOfConversation(ctx, conversation);
 
   // Contato marcado "não é cliente" (pessoal, equipe, fornecedor, parceiro, automático).
-  const relation = effectiveRelation(contact, conversation);
-  if (isOffBusiness(relation)) {
-    throw sendGuardError({
-      status: 409,
-      code: "non_customer",
-      relation: relation ?? null,
-      error:
-        "Este contato está marcado como \"não é cliente\" (pessoal, equipe, fornecedor, parceiro ou automático): agentes de IA não escrevem para ele. Se for engano, peça a uma pessoa da equipe para mudar o tipo do contato no app.",
-    });
-  }
+  assertAgentContactAllowed(conversation, contact);
 
   // Conversa assumida por humano (ou repasse aceito): pausa indefinida da IA e o lead está com uma pessoa.
   if (isAiPaused(conversation.aiPausedUntil) && lead?.assignedTo && lead.assignedTo !== member._id) {
@@ -297,7 +319,8 @@ export async function takeAgentSendSlot(
   if (args.isInternal || !agentActorOf(member, args.apiKeyActsAs)) return;
 
   // Por conversa: só as mensagens depois da última resposta do cliente (e dentro de 24 h), pelo índice.
-  const since = Math.max(conversation.lastInboundAt ?? 0, now - AGENT_SEND_CONVERSATION_WINDOW_MS);
+  // Entrada registrada pela REST não zera a contagem (`verifiedInboundAt`).
+  const since = Math.max(verifiedInboundAt(conversation) ?? 0, now - AGENT_SEND_CONVERSATION_WINDOW_MS);
   const recent = await ctx.db
     .query("messages")
     .withIndex("by_conversation_and_created", (q) => q.eq("conversationId", conversation._id).gt("createdAt", since))
