@@ -81,6 +81,13 @@ export function clientOptionsFromEnv(env: Env): HnbCrmClientOptions {
   };
 }
 
+/** A wait for a human-readable error: "45 s" under 2 min, "12 min" under 2 h, else "24 h" (rounded up). */
+export function formatWait(seconds: number): string {
+  if (seconds < 120) return `${seconds} s`;
+  if (seconds < 7200) return `${Math.ceil(seconds / 60)} min`;
+  return `${Math.ceil(seconds / 3600)} h`;
+}
+
 /** `Retry-After` as seconds (delta or HTTP date); undefined when absent or unreadable. */
 export function parseRetryAfter(value: string | null, nowMs: number): number | undefined {
   if (!value) return undefined;
@@ -282,12 +289,22 @@ export class HnbCrmClient {
       }
 
       const waitSeconds = retryAfter ?? Math.max(1, Math.ceil(this.backoffMs(attempt + 1) / 1000));
-      const what = res.status === 429 ? "HNBCRM rate limit hit (HTTP 429)" : "HNBCRM is temporarily unavailable (HTTP 503)";
+      // `send_cap` is the server's cap on agent messages (per conversation without a reply, per hour, per day), not
+      // the per-key request rate: name it as such so the agent does not just slow down and try again.
+      const sendCap = res.status === 429 && data.code === "send_cap";
+      const what = sendCap
+        ? "AI agent message cap reached (HTTP 429, send_cap)"
+        : res.status === 429
+          ? "HNBCRM rate limit hit (HTTP 429)"
+          : "HNBCRM is temporarily unavailable (HTTP 503)";
       const tries = attempt > 1 ? ` after ${attempt} attempts` : "";
       const note =
         isWrite && !retryable ? " The write was not retried automatically (no idempotency key)." : "";
+      const wait = sendCap
+        ? `Wait about ${formatWait(waitSeconds)} (Retry-After) before sending again; do not retry in a loop.`
+        : `Wait about ${formatWait(waitSeconds)} before calling again; do not retry in a loop.`;
       throw new HnbCrmApiError(
-        `${what}${tries} on ${method} ${path}: ${serverMessage}. Wait about ${waitSeconds} s before calling again; do not retry in a loop.${note}`,
+        `${what}${tries} on ${method} ${path}: ${serverMessage.replace(/[\s.]+$/, "")}. ${wait}${note}`,
         res.status,
         { ...data, retryAfterSeconds: waitSeconds }
       );

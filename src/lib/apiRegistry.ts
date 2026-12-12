@@ -967,7 +967,7 @@ export const ALL_ENDPOINTS: ApiEndpoint[] = [
     path: "/api/v1/files/url",
     category: "Arquivos",
     title: "URL do Arquivo",
-    description: "URL de download de anexo, documento de lead ou foto de contato (outros tipos = 404). Vale enquanto o arquivo existir: trate como segredo. Use esta forma: as rotas com :id não casam no router do Convex.",
+    description: "URL de download de anexo, documento de lead ou foto de contato (outros tipos = 404). Vale enquanto o arquivo existir: trate como segredo.",
     params: [{ name: "fileId", type: "string", required: true, location: "query", description: "ID do arquivo" }],
     responseExample: { fileId: "f1a2b3c4", url: "https://exemplo.convex.cloud/api/storage/..." },
   },
@@ -986,28 +986,16 @@ export const ALL_ENDPOINTS: ApiEndpoint[] = [
     responseExample: { success: true, kind: "campaign_launch", entityType: "campaigns", entityId: "cp1a2b3c", path: "/app/campanhas?campanha=cp1a2b3c", notified: 2 },
   },
   {
-    id: "get-file-url",
-    method: "GET",
-    path: "/api/v1/files/:id/url",
-    category: "Arquivos",
-    title: "Obter URL de Download",
-    description: "Retorna URL de download para um arquivo. URL expira após alguns minutos.",
-    params: [
-      { name: "id", type: "string", required: true, location: "query", description: "ID do arquivo" },
-    ],
-    responseExample: { url: "https://convex-storage.s3.amazonaws.com/download/..." },
-  },
-  {
     id: "delete-file",
-    method: "DELETE",
-    path: "/api/v1/files/:id",
+    method: "POST",
+    path: "/api/v1/files/delete",
     category: "Arquivos",
-    title: "Remover Arquivo",
-    description: "Remove arquivo e seus metadados permanentemente do storage.",
+    title: "Apagar Arquivo",
+    description: "Apaga um arquivo que a API subiu: anexo ainda não usado numa mensagem, documento de lead ou foto de contato. Anexo já usado numa mensagem = 409 file_in_message; outro tipo, outra organização ou já apagado = 404. Requer leads: edit_own.",
     params: [
-      { name: "id", type: "string", required: true, location: "query", description: "ID do arquivo" },
+      { name: "fileId", type: "string", required: true, location: "body", description: "ID do arquivo" },
     ],
-    responseExample: { success: true },
+    responseExample: { success: true, fileId: "f1a2b3c4", deleted: true },
   },
 
   // ---- Dashboard ----

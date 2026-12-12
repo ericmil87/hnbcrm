@@ -60,4 +60,20 @@ export function registerFileTools(server: McpServer, client: HnbCrmClient) {
       return successResult(await client.get("/api/v1/files/url", { fileId: args.fileId }));
     }
   );
+
+  server.tool(
+    "crm_delete_file",
+    "Delete a file that was uploaded to the CRM (crm_upload_file): a message attachment that was NOT sent yet, a lead document or a contact photo. A file already used in a conversation message cannot be deleted (409 file_in_message: the message would lose its attachment). Files of other types, of other organizations or outside your portfolio are a 404, and deleting the same file again is also a 404 (it is gone). A lead document of a lead owned by someone else needs leads:edit_all (403 otherwise). Only delete files you uploaded by mistake or that the user asked you to remove. Returns { success, fileId, deleted }.",
+    {
+      fileId: z.string().describe("File ID (e.g. crm_upload_file's fileId)"),
+    },
+    { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+    async (args) => {
+      try {
+        return successResult(await client.post("/api/v1/files/delete", { fileId: args.fileId }));
+      } catch (error) {
+        return errorResult(error);
+      }
+    }
+  );
 }

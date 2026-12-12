@@ -134,7 +134,7 @@ const OPENAPI_BASE = `{
           { "name": "assignedTo", "in": "query", "schema": { "type": "string" }, "description": "Filtrar por membro responsável" },
           { "name": "contactId", "in": "query", "schema": { "type": "string" }, "description": "Só os leads deste contato" },
           { "name": "limit", "in": "query", "schema": { "type": "integer", "default": 200, "maximum": 500 }, "description": "Limite de resultados (inválido = 400)" },
-          { "name": "cursor", "in": "query", "schema": { "type": "string" }, "description": "Cursor para paginação (retornado como nextCursor na resposta anterior)" }
+          { "name": "cursor", "in": "query", "schema": { "type": "string" }, "description": "Cursor para paginação (o nextCursor da resposta anterior); fora do formato = 400 invalid_cursor" }
         ],
         "responses": {
           "200": {
@@ -380,7 +380,7 @@ const OPENAPI_BASE = `{
         "operationId": "listContacts",
         "parameters": [
           { "name": "limit", "in": "query", "schema": { "type": "integer", "default": 500, "maximum": 500 }, "description": "Limite de resultados" },
-          { "name": "cursor", "in": "query", "schema": { "type": "string" }, "description": "Cursor para paginação" },
+          { "name": "cursor", "in": "query", "schema": { "type": "string" }, "description": "Cursor para paginação (o nextCursor da resposta anterior); fora do formato = 400 invalid_cursor" },
           { "name": "relation", "in": "query", "schema": { "type": "string", "enum": ["customer", "personal", "team", "supplier", "partner", "automated", "none", "non_customer"] }, "description": "Filtra pelo tipo de contato: um tipo, none (sem tipo) ou non_customer (qualquer tipo fora do comercial). Com filtro, a página pode vir curta com hasMore=true: siga o nextCursor" }
         ],
         "responses": {
@@ -1260,7 +1260,7 @@ const OPENAPI_BASE = `{
           "Arquivos"
         ],
         "summary": "URL de download de arquivo",
-        "description": "URL de download de um anexo de mensagem, documento de lead ou foto de contato (forma plana; as rotas com :id não casam no router do Convex). Outro tipo de arquivo, de outra organização ou fora da carteira = 404. Anexo de mensagem exige também inbox: view_own nas permissões efetivas (sem ela, o mesmo 404). A URL vale enquanto o arquivo existir e não pede chave: trate como segredo. Requer permissão leads: view_own na chave de API.",
+        "description": "URL de download de um anexo de mensagem, documento de lead ou foto de contato (forma plana: o router do Convex não tem parâmetro de caminho). Outro tipo de arquivo, de outra organização ou fora da carteira = 404. Anexo de mensagem exige também inbox: view_own nas permissões efetivas (sem ela, o mesmo 404). A URL vale enquanto o arquivo existir e não pede chave: trate como segredo. Requer permissão leads: view_own na chave de API.",
         "operationId": "getFileUrlByQuery",
         "parameters": [
           {
@@ -1303,6 +1303,65 @@ const OPENAPI_BASE = `{
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/api/v1/files/delete": {
+      "post": {
+        "tags": [
+          "Arquivos"
+        ],
+        "summary": "Apagar arquivo",
+        "description": "Apaga um arquivo que a API subiu: anexo de mensagem ainda NÃO usado numa mensagem (exige também inbox: view_own), documento de lead ou foto de contato. Anexo já usado numa mensagem = 409 file_in_message (a mensagem perderia o anexo). Outro tipo, de outra organização, fora da carteira ou já apagado = 404 (apagar de novo = 404). Documento de lead de outro responsável segue o próprio × de todos (403). O blob só sai quando nenhuma outra linha o usa. Auditado com o id da chave. Requer permissão leads: edit_own na chave de API.",
+        "operationId": "deleteFile",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["fileId"],
+                "properties": {
+                  "fileId": { "type": "string", "description": "ID do arquivo (fileId de POST /api/v1/files)" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Arquivo apagado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": { "type": "boolean" },
+                    "fileId": { "type": "string" },
+                    "deleted": { "type": "boolean" }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "description": "Arquivo já usado numa mensagem da conversa ({ error, code: file_in_message })"
           },
           "500": {
             "$ref": "#/components/responses/InternalError"
@@ -1424,7 +1483,7 @@ const OPENAPI_BASE = `{
           { "name": "order", "in": "query", "schema": { "type": "string", "enum": ["lastMessage"] }, "description": "Fila: ordem pela última mensagem (mais recente primeiro)" },
           { "name": "view", "in": "query", "schema": { "type": "string", "enum": ["compact", "full"], "default": "full" }, "description": "compact = só os campos de fila; full = as linhas de sempre" },
           { "name": "limit", "in": "query", "schema": { "type": "integer", "default": 200, "maximum": 500 }, "description": "Limite de resultados (modo fila: padrão 50, máx. 200; inválido = 400)" },
-          { "name": "cursor", "in": "query", "schema": { "type": "string" }, "description": "Cursor para paginação" }
+          { "name": "cursor", "in": "query", "schema": { "type": "string" }, "description": "Cursor para paginação (o nextCursor da resposta anterior); fora do formato = 400 invalid_cursor" }
         ],
         "responses": {
           "200": {
@@ -1578,7 +1637,7 @@ const OPENAPI_BASE = `{
         "parameters": [
           { "name": "conversationId", "in": "query", "required": true, "schema": { "type": "string" }, "description": "ID da conversa" },
           { "name": "limit", "in": "query", "schema": { "type": "integer", "default": 500, "maximum": 500 }, "description": "Mensagens por página" },
-          { "name": "cursor", "in": "query", "schema": { "type": "string" }, "description": "nextCursor da página anterior (mensagens mais antigas); inválido = 400" }
+          { "name": "cursor", "in": "query", "schema": { "type": "string" }, "description": "nextCursor da página anterior (mensagens mais antigas); inválido = 400 invalid_cursor" }
         ],
         "responses": {
           "200": {
@@ -1868,7 +1927,7 @@ const OPENAPI_BASE = `{
         "parameters": [
           { "name": "status", "in": "query", "schema": { "type": "string", "enum": ["pending", "accepted", "rejected", "canceled"] }, "description": "Filtrar por status" },
           { "name": "limit", "in": "query", "schema": { "type": "integer", "default": 200, "maximum": 500 }, "description": "Limite de resultados" },
-          { "name": "cursor", "in": "query", "schema": { "type": "string" }, "description": "Cursor para paginação" }
+          { "name": "cursor", "in": "query", "schema": { "type": "string" }, "description": "Cursor para paginação (o nextCursor da resposta anterior); fora do formato = 400 invalid_cursor" }
         ],
         "responses": {
           "200": {
@@ -2154,7 +2213,7 @@ const OPENAPI_BASE = `{
         "parameters": [
           { "name": "leadId", "in": "query", "required": true, "schema": { "type": "string" }, "description": "ID do lead" },
           { "name": "limit", "in": "query", "schema": { "type": "integer", "default": 50, "maximum": 200 }, "description": "Limite de resultados" },
-          { "name": "cursor", "in": "query", "schema": { "type": "string" }, "description": "Cursor para paginação" }
+          { "name": "cursor", "in": "query", "schema": { "type": "string" }, "description": "Cursor para paginação (o nextCursor da resposta anterior); fora do formato = 400 invalid_cursor" }
         ],
         "responses": {
           "200": {
@@ -2295,7 +2354,7 @@ const OPENAPI_BASE = `{
           { "name": "dueBefore", "in": "query", "schema": { "type": "number" }, "description": "Data limite antes de (timestamp ms)" },
           { "name": "dueAfter", "in": "query", "schema": { "type": "number" }, "description": "Data limite após (timestamp ms)" },
           { "name": "limit", "in": "query", "schema": { "type": "integer", "default": 200, "maximum": 500 }, "description": "Limite de resultados" },
-          { "name": "cursor", "in": "query", "schema": { "type": "string" }, "description": "Cursor para paginação" }
+          { "name": "cursor", "in": "query", "schema": { "type": "string" }, "description": "Cursor para paginação (o nextCursor da resposta anterior); fora do formato = 400 invalid_cursor" }
         ],
         "responses": {
           "200": {
@@ -2384,7 +2443,7 @@ const OPENAPI_BASE = `{
         "operationId": "getOverdueTasks",
         "parameters": [
           { "name": "limit", "in": "query", "schema": { "type": "integer", "default": 200, "maximum": 500 }, "description": "Limite de resultados" },
-          { "name": "cursor", "in": "query", "schema": { "type": "string" }, "description": "Cursor para paginação" }
+          { "name": "cursor", "in": "query", "schema": { "type": "string" }, "description": "Cursor para paginação (o nextCursor da resposta anterior); fora do formato = 400 invalid_cursor" }
         ],
         "responses": {
           "200": {
@@ -2694,7 +2753,7 @@ const OPENAPI_BASE = `{
         "parameters": [
           { "name": "taskId", "in": "query", "required": true, "schema": { "type": "string" }, "description": "ID da tarefa" },
           { "name": "limit", "in": "query", "schema": { "type": "integer", "default": 200, "maximum": 500 }, "description": "Limite de resultados" },
-          { "name": "cursor", "in": "query", "schema": { "type": "string" }, "description": "Cursor para paginação" }
+          { "name": "cursor", "in": "query", "schema": { "type": "string" }, "description": "Cursor para paginação (o nextCursor da resposta anterior); fora do formato = 400 invalid_cursor" }
         ],
         "responses": {
           "200": {
@@ -2776,7 +2835,7 @@ const OPENAPI_BASE = `{
           { "name": "actorId", "in": "query", "schema": { "type": "string" }, "description": "Filtrar por ID do ator" },
           { "name": "startDate", "in": "query", "schema": { "type": "number" }, "description": "Timestamp inicial (ms)" },
           { "name": "endDate", "in": "query", "schema": { "type": "number" }, "description": "Timestamp final (ms)" },
-          { "name": "cursor", "in": "query", "schema": { "type": "string" }, "description": "Cursor para paginação" },
+          { "name": "cursor", "in": "query", "schema": { "type": "string" }, "description": "Cursor para paginação (o nextCursor da resposta anterior); fora do formato = 400 invalid_cursor" },
           { "name": "limit", "in": "query", "schema": { "type": "integer", "maximum": 200 }, "description": "Limite de resultados" }
         ],
         "responses": {
@@ -3831,14 +3890,14 @@ const OPENAPI_BASE = `{
         }
       },
       "BadRequest": {
-        "description": "Requisição inválida — parâmetros obrigatórios ausentes ou inválidos",
+        "description": "Requisição inválida — parâmetros obrigatórios ausentes ou inválidos (cursor de lista fora do formato: code invalid_cursor)",
         "content": {
           "application/json": {
             "schema": {
               "type": "object",
               "properties": {
                 "error": { "type": "string", "description": "Mensagem de erro" },
-                "code": { "type": "integer", "example": 400 }
+                "code": { "oneOf": [{ "type": "integer", "example": 400 }, { "type": "string", "enum": ["invalid_cursor"] }] }
               }
             }
           }

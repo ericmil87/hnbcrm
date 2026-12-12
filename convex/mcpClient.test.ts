@@ -11,6 +11,7 @@ import {
   HnbCrmClient,
   HnbCrmClientError,
   clientOptionsFromEnv,
+  formatWait,
   parseRetryAfter,
 } from "../mcp-server/src/client";
 
@@ -100,6 +101,23 @@ describe("nova tentativa em 429/503", () => {
     expect(err.message).toMatch(/rate limit hit \(HTTP 429\)/);
     expect(err.message).toMatch(/Wait about 60 s/);
     expect(err.body.retryAfterSeconds).toBe(60);
+  });
+
+  test("teto de envio do agente (send_cap): nomeado como teto de mensagens, espera legível, sem ponto duplo (E2E-3)", async () => {
+    const body = {
+      error: "Você atingiu o teto de mensagens sem resposta nesta conversa; espere o cliente responder antes de escrever de novo.",
+      code: "send_cap", scope: "conversation", limit: 5, retryAfterSeconds: 86398,
+    };
+    const { client, fetchImpl } = make([json(429, body, { "Retry-After": "86398" })]);
+    const err = await caught(client.post("/api/v1/conversations/send", { conversationId: "c" }, { idempotencyKey: "k" }));
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(err.status).toBe(429);
+    expect(err.message).toMatch(/^AI agent message cap reached \(HTTP 429, send_cap\)/);
+    expect(err.message).not.toMatch(/rate limit/i);
+    expect(err.message).not.toContain("..");
+    expect(err.message).toMatch(/Wait about 24 h \(Retry-After\) before sending again/);
+    expect(err.body.retryAfterSeconds).toBe(86398);
+    expect([formatWait(45), formatWait(600), formatWait(86398)]).toEqual(["45 s", "10 min", "24 h"]);
   });
 
   test("no máximo 3 tentativas; erro final diz que foi limite de ritmo", async () => {

@@ -42,7 +42,7 @@ import { assertConversationAccess } from "./memberScopeDb";
 /** Política da org desligada para a IA (403 na rota). */
 export const AGENT_AGENDA_OFF =
   "A marcação pela IA está desligada nesta organização (Agenda > Configurações > IA), e chaves de agente seguem a mesma política. Deixe pronto e peça a uma pessoa da equipe para marcar.";
-/** Remarcar/cancelar pela IA desligado (403 na rota). */
+/** Remarcar/cancelar pela IA desligado: 409 `agent_policy` `reason: "mudancas_desligadas"` (E2E-3, como as outras recusas de política). */
 export const AGENT_CHANGE_OFF =
   "Remarcar e cancelar pela IA estão desligados nesta organização, e chaves de agente seguem a mesma política. Deixe pronto e peça a uma pessoa da equipe.";
 /** Ato que a agenda reserva a pessoas (403 na rota). */
@@ -53,7 +53,7 @@ export const AGENT_BLOCKED_PREFIX = "AGENT_SCHED_BLOCKED:";
 export const AGENT_CONVERSATION_REQUIRED =
   "Chave de agente marca dentro de uma conversa do cliente: informe conversationId (a mesma regra da IA nativa da agenda).";
 
-type AgentBlock = ChangeBlock | "conversa_com_equipe" | "outra_conversa";
+type AgentBlock = ChangeBlock | "conversa_com_equipe" | "outra_conversa" | "outro_contato" | "outro_lead" | "mudancas_desligadas";
 
 const BLOCK_TEXT: Record<AgentBlock, string> = {
   politica: "a política da IA da agenda não permite; com a equipe",
@@ -68,6 +68,9 @@ const BLOCK_TEXT: Record<AgentBlock, string> = {
   limite_diario: "o cliente já mudou horários pela IA hoje; a equipe cuida das próximas mudanças",
   conversa_com_equipe: "a equipe está cuidando desta conversa agora (repasse aberto, lead de outra pessoa, IA pausada ou opt-out da IA)",
   outra_conversa: "o conversationId informado não é a conversa deste agendamento; use a conversa do agendamento (ou omita conversationId)",
+  outro_contato: "o contactId informado não é o contato desta conversa; a chave de agente marca só para o cliente da conversa (omita contactId ou use a conversa desse contato)",
+  outro_lead: "o leadId informado não é o lead desta conversa; a chave de agente marca só no lead da conversa (omita leadId ou use a conversa desse lead)",
+  mudancas_desligadas: AGENT_CHANGE_OFF,
 };
 
 function blocked(reason: AgentBlock): never {
@@ -146,6 +149,9 @@ const agentAudit = (a: AgentAgenda, key: AgentKey, extra: Record<string, string 
 
 export type AgentBookArgs = AgentKey & {
   conversationId?: Id<"conversations">;
+  /** Opcionais: o contato/lead vêm da conversa; informados e diferentes = 409 `outro_contato`/`outro_lead`. */
+  contactId?: Id<"contacts">;
+  leadId?: Id<"leads">;
   serviceId: Id<"schedServices">;
   variantKey?: string;
   startTime: number;
@@ -160,6 +166,9 @@ export type AgentBookArgs = AgentKey & {
 export async function agentBookCore(ctx: MutationCtx, args: AgentBookArgs): Promise<BookResult> {
   const now = Date.now();
   const a = await loadAgentAgenda(ctx, args, args.conversationId);
+  // E2E-3 (defeito 5): antes o `contactId` divergente era descartado em silêncio e o agente achava que marcou para outro.
+  if (args.contactId !== undefined && args.contactId !== a.contact._id) blocked("outro_contato");
+  if (args.leadId !== undefined && args.leadId !== a.lead._id) blocked("outro_lead");
   if (teamOwnsConversation(a, now)) blocked("conversa_com_equipe");
   const auto = a.settings.ai.book === "auto" && a.settings.ai.autoAck !== undefined;
   return await bookAppointmentCore(ctx, {
@@ -186,7 +195,7 @@ export async function agentBookCore(ctx: MutationCtx, args: AgentBookArgs): Prom
 /** Agendamento ativo do contato da conversa + veredito da política de mudança (mesmas funções do Atendente). */
 async function changeVerdict(ctx: MutationCtx, a: AgentAgenda, appointment: Doc<"schedAppointments">, now: number) {
   const policy = changePolicyOf(a.settings, a.permissions, true);
-  if (!policy) throw new ConvexError(AGENT_CHANGE_OFF);
+  if (!policy) blocked("mudancas_desligadas");
   if (appointment.contactId !== a.contact._id) throw new ConvexError("Agendamento não encontrado");
   if (teamOwnsConversation(a, now)) blocked("conversa_com_equipe");
   const { activeRows } = await loadContactAgenda(ctx, { organizationId: a.org._id, contactId: a.contact._id, now, tz: a.tz });

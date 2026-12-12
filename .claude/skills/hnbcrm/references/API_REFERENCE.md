@@ -18,6 +18,8 @@ API keys resolve permissions in this order: key-level permissions > team member 
 { "error": "Permissão insuficiente", "code": 403 }
 ```
 
+A **read-only key** (`key.readOnly: true` in `GET /me`) gets `403 "Permissão insuficiente: esta chave é somente leitura"` on every route that is not a GET, with no exception (also `PUT /notifications/preferences`). A list `cursor` that is not the `nextCursor` of the same list is a `400 { code: "invalid_cursor" }` on every list (never an empty page): start over without it.
+
 The required level mirrors the equivalent in-app function: where the app calls `requirePermission(ctx, org, category, level)` the route requires the same pair; where the app only requires organization membership, the route requires the category's lowest read level. A route with no entry in the table is rejected (fail-closed). Source of truth: `ROUTE_PERMISSIONS` in `convex/router.ts`.
 
 The last column shows whether the **default** permissions of the `ai` and `agent` roles (identical: leads `edit_own`, contacts `edit`, inbox `reply`, tasks `edit_own`, reports `view`, team/settings/auditLogs/apiKeys `none`) are enough. When it says **não**, the key needs an explicit permission override (Settings → Team → member → permissions) or an admin-linked key — otherwise the MCP tool that calls it (`crm_delete_lead`, `crm_list_team`) fails with 403.
@@ -60,9 +62,8 @@ The last column shows whether the **default** permissions of the `ai` and `agent
 | `POST /api/v1/handoffs/reject` | `inbox: reply` | sim |
 | `POST /api/v1/files/upload-url` | `leads: edit_own` | sim |
 | `POST /api/v1/files` | `leads: edit_own` | sim |
-| `GET /api/v1/files/:id/url` | `leads: view_own` | sim |
 | `GET /api/v1/files/url` | `leads: view_own` | sim |
-| `DELETE /api/v1/files/:id` | `leads: edit_own` | sim |
+| `POST /api/v1/files/delete` | `leads: edit_own` | sim |
 | `POST /api/v1/exports` | `settings: manage` | **não** |
 | `GET /api/v1/exports` | `settings: manage` | **não** |
 | `GET /api/v1/exports/get` | `settings: manage` | **não** |
@@ -440,8 +441,9 @@ Another organization's or an invisible conversation is a 404 on all of them. The
 |----------|------|------------|
 | `crm_upload_file` | `POST /api/v1/files/upload-url` → POST the bytes to the returned URL → `POST /api/v1/files` `{ storageId, name, mimeType, size, fileType }` | `leads: edit_own` |
 | `crm_get_file_url` | `GET /api/v1/files/url?fileId=` → `{ fileId, url }` | `leads: view_own` |
+| `crm_delete_file` | `POST /api/v1/files/delete` `{ fileId }` → `{ success, fileId, deleted }`; attachment already in a message = 409 `file_in_message`; other type/org or deleted already = 404 | `leads: edit_own` (+ own × everyone's on a lead document) |
 
-`crm_upload_file` takes `base64` + `name`, or an absolute `path` ONLY when `HNBCRM_UPLOAD_DIR` is set (regular, non-hidden file inside it; closed by default because an agent can be steered by text it reads into uploading a secret). The type comes from the extension and is checked before sending; the server re-checks the real size and type (`POST /api/v1/files` returns them; over the limit = 400 and the blob is deleted). Limit `HNBCRM_MAX_UPLOAD_BYTES` (16 MB default); content is never logged. `GET /api/v1/files/url` only serves attachments, lead documents and contact photos; the URL lasts as long as the file: treat it as a secret. Send it with `crm_send_message` `attachments: [fileId]`. The `/files/:id` forms do not match in the Convex router; use `/files/url`.
+`crm_upload_file` takes `base64` + `name`, or an absolute `path` ONLY when `HNBCRM_UPLOAD_DIR` is set (regular, non-hidden file inside it; closed by default because an agent can be steered by text it reads into uploading a secret). The type comes from the extension and is checked before sending; the server re-checks the real size and type (`POST /api/v1/files` returns them; over the limit = 400 and the blob is deleted). Limit `HNBCRM_MAX_UPLOAD_BYTES` (16 MB default); content is never logged. `GET /api/v1/files/url` only serves attachments, lead documents and contact photos; the URL lasts as long as the file: treat it as a secret. Send it with `crm_send_message` `attachments: [fileId]`. Every route is flat (the Convex router has no path parameters): the old `/files/:id` forms never matched and were removed.
 
 ### crm_request_human_approval
 
@@ -884,7 +886,7 @@ Reschedule a calendar event to a new time.
 
 ## Scheduling (Agenda v2)
 
-Appointments for services that use resources (people, rooms, equipment), with the **same rules as the app screens**. Needs the optional Scheduling module on (otherwise `400 "Módulo não habilitado: Agenda"`). The key's member is the actor (origin `api`). An agent key (`key.actsAs = agent` in `GET /me`; always for AI members) books, reschedules and cancels under the same policy as the built-in AI (`organization.agenda.aiBookingMode`: off = 403, propose = `pending_approval`, auto = booked; reschedule/cancel need `aiChangesEnabled`, a policy refusal is `409 { code: "agent_policy", reason }`), sending the customer's 1:1 `conversationId`; `force`, `fromAppointmentId` and `companions` are refused. Status, undo, changing resources, closing/reopening resources and resolving conflicts are person-only (agent key = 403). The key's own permissions apply (else the member's), equal on read and write. **Limits:** lists up to 31 days per request, slots default 3 days (max 7), `pending?limit=` (default 20, max 50). **Group booking:** `companions: [{ guestName, resourceIds? }]` (1-3) on book, all-or-nothing, idempotent per group. Read = `agenda: view_own` (a `view_own` key only sees appointments where its member is the professional or the creator), write = `agenda: edit`, closing the whole agenda = `agenda: manage`. A legacy key without `agenda` inherits it from `tasks`.
+Appointments for services that use resources (people, rooms, equipment), with the **same rules as the app screens**. Needs the optional Scheduling module on (otherwise `400 "Módulo não habilitado: Agenda"`). The key's member is the actor (origin `api`). An agent key (`key.actsAs = agent` in `GET /me`; always for AI members) books, reschedules and cancels under the same policy as the built-in AI (`organization.agenda.aiBookingMode`: off = 403, propose = `pending_approval`, auto = booked; reschedule/cancel need `aiChangesEnabled` (off = 409 `agent_policy` `mudancas_desligadas`), a policy refusal is `409 { code: "agent_policy", reason }`; a `contactId`/`leadId` other than the conversation's = 409 `agent_policy` `outro_contato`/`outro_lead`), sending the customer's 1:1 `conversationId`; `force`, `fromAppointmentId` and `companions` are refused. Status, undo, changing resources, closing/reopening resources and resolving conflicts are person-only (agent key = 403). The key's own permissions apply (else the member's), equal on read and write. **Limits:** lists up to 31 days per request, slots default 3 days (max 7), `pending?limit=` (default 20, max 50). **Group booking:** `companions: [{ guestName, resourceIds? }]` (1-3) on book, all-or-nothing, idempotent per group. Read = `agenda: view_own` (a `view_own` key only sees appointments where its member is the professional or the creator), write = `agenda: edit`, closing the whole agenda = `agenda: manage`. A legacy key without `agenda` inherits it from `tasks`.
 
 **Agent rules:** never invent a time (use `crm_find_slots` / `GET /scheduling/slots`); preview before booking; on a 409 offer one of the `alternatives`; always send an idempotency key when booking.
 

@@ -429,7 +429,7 @@ describe("revisão: mensagens e BANT", () => {
     expect(isPaginationCursorError(new Error("Could not read messages"))).toBe(false);
     expect(isPaginationCursorError(undefined)).toBe(false);
     const router = read("router.ts");
-    expect(router).toMatch(/if \(page === "invalid_cursor"\) return errorResponse\("Invalid cursor: use nextCursor from the previous page", 400\)/);
+    expect(router).toMatch(/if \(page === "invalid_cursor"\) return invalidCursorResponse\(\);/);
   });
 
   test("qualification null = ausente; só BANT dispara só lead.qualification_updated", async () => {

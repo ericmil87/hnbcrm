@@ -6,9 +6,11 @@ import {
   ROUTE_PERMISSIONS,
   PUBLIC_API_ROUTES,
   PERMISSION_DENIED_MESSAGE,
+  READ_ONLY_KEY_DENIED_MESSAGE,
   requireRoutePermission,
   routeKey,
 } from "./router";
+import { isReadOnlyPermissions, presetPermissions } from "./lib/apiKeyModel";
 import {
   DEFAULT_PERMISSIONS,
   getLevelsForCategory,
@@ -115,6 +117,15 @@ describe("completude do mapa rota → permissão", () => {
       (r) => PUBLIC_SET.has(r.key) && r.block.includes("authenticateApiKey(")
     ).map((r) => r.key);
     expect(publicasComChave).toEqual([]);
+  });
+
+  test("nenhum caminho registrado tem parâmetro (`:`): o router do Convex só casa caminho exato (E2E-3)", () => {
+    // `/api/v1/files/:id` respondia 404 em texto puro para qualquer id: o `:id` só casa o texto literal.
+    const comParametro = REGISTERED.filter((r) => r.path.includes(":")).map((r) => r.key);
+    expect(comParametro).toEqual([]);
+    const outros = [...ROUTER_SOURCE.matchAll(/(?:path|pathPrefix):\s*"([^"]*:[^"]*)"/g)].map((m) => m[1]);
+    expect(outros).toEqual([]);
+    expect(Object.keys(ROUTE_PERMISSIONS).filter((k) => k.includes(":"))).toEqual([]);
   });
 
   test("nenhuma rota ficou com o gate antigo denyDataOps", () => {
@@ -331,8 +342,32 @@ describe("comportamento do gate requireRoutePermission", () => {
       "GET /api/v1/me",
       "GET /api/v1/notifications/preferences",
       "GET /api/v1/team-members",
-      "PUT /api/v1/notifications/preferences",
     ]);
+  });
+
+  test("chave somente leitura: TODA rota mapeada que não é GET responde 403 (sem exceções), inclusive as \"authenticated\" (E2E-3)", async () => {
+    // Exceções intencionais: nenhuma. Se um dia uma escrita precisar aceitar chave somente leitura, liste-a aqui com o motivo.
+    const EXCECOES: Record<string, string> = {};
+    const readOnly = presetPermissions("readOnly", { role: "admin" })!;
+    expect(isReadOnlyPermissions(readOnly)).toBe(true);
+    const escritas = Object.keys(ROUTE_PERMISSIONS).filter((k) => !k.startsWith("GET ") && !(k in EXCECOES));
+    expect(escritas).toContain("PUT /api/v1/notifications/preferences");
+    const liberadas = escritas.filter((key) => {
+      const [method, routePath] = key.split(" ");
+      return requireRoutePermission({ permissions: readOnly }, method, routePath) === null;
+    });
+    expect(liberadas).toEqual([]);
+    const denied = requireRoutePermission({ permissions: readOnly }, "PUT", "/api/v1/notifications/preferences")!;
+    expect(denied.status).toBe(403);
+    expect(await denied.json()).toEqual({ error: READ_ONLY_KEY_DENIED_MESSAGE, code: 403 });
+    // As leituras seguem valendo para a mesma chave.
+    for (const key of ["GET /api/v1/me", "GET /api/v1/notifications/preferences", "GET /api/v1/leads"]) {
+      const [method, routePath] = key.split(" ");
+      expect(requireRoutePermission({ permissions: readOnly }, method, routePath), key).toBeNull();
+    }
+    // Chave com UMA escrita qualquer não é somente leitura: o PUT self-scoped volta a passar.
+    const attendance = presetPermissions("attendance", { role: "admin" })!;
+    expect(requireRoutePermission({ permissions: attendance }, "PUT", "/api/v1/notifications/preferences")).toBeNull();
   });
 
   test("rota fora do mapa é negada (fail-closed)", () => {

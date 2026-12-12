@@ -3,7 +3,7 @@ import { CONTACT_RELATIONS, isContactRelation, type ContactRelation } from "./li
 
 import { ConvexError } from "convex/values";
 import { httpAction } from "./_generated/server";
-import { Id } from "./_generated/dataModel";
+import { Id, type TableNames } from "./_generated/dataModel";
 import { internal } from "./_generated/api";
 import { LLMS_TXT, LLMS_FULL_TXT } from "./llmsTxt";
 import { EMBED_SCRIPT } from "./embedScript";
@@ -14,7 +14,7 @@ import {
   type PermissionCategory,
 } from "./lib/permissions";
 import { encodeHeaderKey } from "./lib/importKeys";
-import { effectiveKeyPermissions } from "./lib/apiKeyModel";
+import { effectiveKeyPermissions, isReadOnlyPermissions } from "./lib/apiKeyModel";
 import { convexErrorText, isAgentActor, parseHumanOnlyError, type ApiKeyActsAs } from "./lib/agentActor";
 import { API_RECEIVE_AGENT_NEXT_STEP, API_RECEIVE_AGENT_REFUSED, isConnectedChannelOnly } from "./lib/verifiedInbound";
 import { OPT_OUT_ERROR_PREFIX } from "./lib/startConversation";
@@ -46,12 +46,15 @@ import { clientIpKey } from "./lib/onboardingBudget";
 import { LANGUAGE_CODES, normalizeLanguageCode } from "./lib/languages";
 import { IDEMPOTENCY_REUSED_MESSAGE } from "./lib/schedBookingOps";
 import { isoWithOffset } from "./lib/schedBookingEffects";
-import { AGENT_AGENDA_OFF, AGENT_BLOCKED_PREFIX, AGENT_CHANGE_OFF, AGENT_PERSON_ONLY } from "./lib/schedAgentRestOps";
+import { AGENT_AGENDA_OFF, AGENT_BLOCKED_PREFIX, AGENT_PERSON_ONLY } from "./lib/schedAgentRestOps";
 import { INVALID_JSON_MESSAGE, classifyRestError, sanitizeRestErrorMessage } from "./lib/restErrors";
 import { AMBIGUOUS_CONTACT_CODE, CONTACT_EDIT_REQUIRED_CODE, DUPLICATE_CONTACT_CODE } from "./contacts";
 import { APPROVAL_THROTTLED_CODE } from "./approvals";
 import { isApprovalKind } from "./lib/approvalRequests";
 import { compactConversationRow } from "./lib/conversationRestView";
+import { CONVERSATION_NOT_FOUND } from "./lib/memberScopeDb";
+import { REST_ID_TABLE, invalidIdMessage } from "./lib/restIds";
+import { invalidCursorBody, isRestCursorError, isValidRestCursor, type RestCursorKind } from "./lib/restCursor";
 import {
   EVENT_FEED_DEFAULT_LIMIT,
   EVENT_FEED_MAX_LIMIT,
@@ -122,6 +125,25 @@ function errorResponse(rawMessage: string, status: number = 500) {
     status: finalStatus,
     headers: { "Content-Type": "application/json", ...corsHeaders, ...retryAfter },
   });
+}
+
+/** Cursor fora do formato (ou recusado pelo `.paginate()`): 400 `invalid_cursor` em TODAS as listas (E2E-3, defeito 1). */
+function invalidCursorResponse() {
+  return new Response(JSON.stringify(invalidCursorBody()), {
+    status: 400,
+    headers: { "Content-Type": "application/json", ...corsHeaders },
+  });
+}
+
+/** Confere o cursor na borda: `null` = segue; `Response` = 400 `invalid_cursor` (nunca 200 com lista vazia). */
+function cursorGate(cursor: string | null | undefined, kind: RestCursorKind): Response | null {
+  return isValidRestCursor(cursor, kind) ? null : invalidCursorResponse();
+}
+
+/** No `catch` de uma lista: o erro é de cursor (a requisição trouxe `cursor`)? Então 400 `invalid_cursor`. */
+function cursorErrorResponse(request: Request, error: unknown): Response | null {
+  const hadCursor = !!new URL(request.url).searchParams.get("cursor");
+  return isRestCursorError(error, hadCursor) ? invalidCursorResponse() : null;
 }
 
 // Standard success response
@@ -375,10 +397,12 @@ export type RouteAccess = RoutePermission | "authenticated";
 
 /** Mensagem única de negação (o corpo do 403 é idêntico em todas as rotas). */
 export const PERMISSION_DENIED_MESSAGE = "Permissão insuficiente";
+/** Escrita com chave sem nenhum nível de escrita (preset `readOnly`). Começa com a mensagem padrão do 403. */
+export const READ_ONLY_KEY_DENIED_MESSAGE = "Permissão insuficiente: esta chave é somente leitura";
 
 /**
  * Permissão exigida por rota. Chave = `"MÉTODO /caminho"`, com o caminho
- * REGISTRADO em `http.route` (padrões com `:id`, não o caminho concreto).
+ * REGISTRADO em `http.route` (sempre caminho plano: o router do Convex não tem parâmetro `:id`).
  * O comentário de cada entrada aponta a função do app que ditou o nível.
  */
 export const ROUTE_PERMISSIONS: Record<string, RouteAccess> = {
@@ -432,9 +456,8 @@ export const ROUTE_PERMISSIONS: Record<string, RouteAccess> = {
   // Arquivos — convex/files.ts (a categoria do módulo é `leads`)
   "POST /api/v1/files/upload-url": { category: "leads", level: "edit_own" }, // files.generateUploadUrl
   "POST /api/v1/files": { category: "leads", level: "edit_own" }, // files.saveFile
-  "GET /api/v1/files/:id/url": { category: "leads", level: "view_own" }, // files.getFileUrl (requireAuth)
-  "DELETE /api/v1/files/:id": { category: "leads", level: "edit_own" }, // files.deleteFile
   "GET /api/v1/files/url": { category: "leads", level: "view_own" }, // files.getFileUrl (requireAuth) — forma plana (o router do Convex não tem parâmetro de caminho)
+  "POST /api/v1/files/delete": { category: "leads", level: "edit_own" }, // files.deleteFile (+ recordAccess quando o arquivo é de um lead)
 
   // Export / Import — convex/exports.ts + convex/imports.ts
   "POST /api/v1/exports": { category: "settings", level: "manage" }, // exports.createExportJob
@@ -598,6 +621,9 @@ export function requireRoutePermission(
   path: string
 ): Response | null {
   const required = ROUTE_PERMISSIONS[routeKey(method, path)];
+  // E2E-3 (defeito 3): chave "somente leitura" (nenhum nível de escrita) nunca grava, nem nas rotas "authenticated"
+  // (antes `PUT /notifications/preferences` passava). Vale para todo método que não é GET; sem exceções.
+  if (method !== "GET" && isReadOnlyPermissions(auth.permissions)) return errorResponse(READ_ONLY_KEY_DENIED_MESSAGE, 403);
   if (required === "authenticated") return null; // authenticateApiKey já validou a key
   if (required && hasPermission(auth.permissions, required.category, required.level)) {
     return null;
@@ -1012,6 +1038,8 @@ http.route({
       const cursor = url.searchParams.get("cursor") || undefined;
       const updatedSince = await syncSinceParam(ctx, apiKeyRecord.organizationId, url, "updatedSince", ["boardId", "stageId", "assignedTo", "contactId"]);
       if (updatedSince instanceof Response) return updatedSince;
+      const badCursor = cursorGate(cursor, updatedSince !== undefined ? "sync" : "creation");
+      if (badCursor) return badCursor;
       // Sincronização: a marca é do relógio da ROTA, lida ANTES da consulta (nunca dentro da query).
       const syncedUntil = updatedSince !== undefined ? syncedUntilNow() : undefined;
 
@@ -1029,6 +1057,8 @@ http.route({
 
       return jsonResponse(syncedUntil !== undefined ? { ...(result as any), syncedUntil } : (result as any));
     } catch (error) {
+      const badCursor = cursorErrorResponse(request, error);
+      if (badCursor) return badCursor;
       return errorResponse(error instanceof Error ? error.message : "Internal server error");
     }
   }),
@@ -1236,6 +1266,8 @@ http.route({
 
       const updatedSince = await syncSinceParam(ctx, apiKeyRecord.organizationId, url, "updatedSince", ["relation"]);
       if (updatedSince instanceof Response) return updatedSince;
+      const badCursor = cursorGate(cursor, updatedSince !== undefined ? "sync" : "creation");
+      if (badCursor) return badCursor;
       // Sincronização: a marca é do relógio da ROTA, lida ANTES da consulta (nunca dentro da query).
       const syncedUntil = updatedSince !== undefined ? syncedUntilNow() : undefined;
 
@@ -1250,6 +1282,8 @@ http.route({
 
       return jsonResponse(syncedUntil !== undefined ? { ...(result as any), syncedUntil } : (result as any));
     } catch (error) {
+      const badCursor = cursorErrorResponse(request, error);
+      if (badCursor) return badCursor;
       return errorResponse(error instanceof Error ? error.message : "Internal server error");
     }
   }),
@@ -1543,10 +1577,13 @@ http.route({
       }
       const updatedSince = await syncSinceParam(ctx, apiKeyRecord.organizationId, url, "updatedSince", ["leadId", "kind", "channel", "channelConfigId", "unread", "assignedTo", "order", "archived"]);
       if (updatedSince instanceof Response) return updatedSince;
+      const queueMode = unreadParam !== null || assignedParam !== null || orderParam !== null || archivedParam !== null;
+      const badCursor = cursorGate(cursor, queueMode ? "queue" : updatedSince !== undefined ? "sync" : "creation");
+      if (badCursor) return badCursor;
       // Sincronização: a marca é do relógio da ROTA, lida ANTES da consulta (nunca dentro da query).
       const syncedUntil = updatedSince !== undefined ? syncedUntilNow() : undefined;
 
-      if (unreadParam !== null || assignedParam !== null || orderParam !== null || archivedParam !== null) {
+      if (queueMode) {
         if (leadId || channelParam) {
           return errorResponse("leadId and channel can't be combined with the queue filters (unread, assignedTo, order, archived)", 400);
         }
@@ -1569,7 +1606,7 @@ http.route({
           limit: parseLimit(url.searchParams.get("limit"), 50, 200),
           ...(cursor ? { cursor } : {}),
         });
-        if (queue === "invalid_cursor") return errorResponse("Invalid cursor: use nextCursor from the previous page", 400);
+        if (queue === "invalid_cursor") return invalidCursorResponse();
         return jsonResponse({
           ...queue,
           conversations: compact ? queue.conversations.map(compactConversationRow) : queue.conversations,
@@ -1593,6 +1630,8 @@ http.route({
       }
       return jsonResponse(syncedUntil !== undefined ? { ...(result as any), syncedUntil } : (result as any));
     } catch (error) {
+      const badCursor = cursorErrorResponse(request, error);
+      if (badCursor) return badCursor;
       return startConversationError(error);
     }
   }),
@@ -1610,6 +1649,8 @@ http.route({
       const url = new URL(request.url);
       const conversationId = url.searchParams.get("conversationId");
       if (!conversationId) return errorResponse("conversationId required", 400);
+      const badCursor = cursorGate(url.searchParams.get("cursor"), "opaque");
+      if (badCursor) return badCursor;
 
       // As MAIS RECENTES primeiro na paginação (página em ordem cronológica); `nextCursor` traz as anteriores.
       // Conversa inexistente, de outra org ou fora da carteira = 404 (antes: 200 com lista vazia).
@@ -1622,10 +1663,12 @@ http.route({
         cursor: url.searchParams.get("cursor") || undefined,
       });
       if (!page) return errorResponse("Conversation not found", 404);
-      if (page === "invalid_cursor") return errorResponse("Invalid cursor: use nextCursor from the previous page", 400);
+      if (page === "invalid_cursor") return invalidCursorResponse();
 
       return jsonResponse(page);
     } catch (error) {
+      const badCursor = cursorErrorResponse(request, error);
+      if (badCursor) return badCursor;
       return errorResponse(error instanceof Error ? error.message : "Internal server error");
     }
   }),
@@ -1838,10 +1881,23 @@ function startConversationError(error: unknown): Response {
     const at = raw.indexOf(PERMISSION_DENIED_MESSAGE);
     return errorResponse(raw.slice(at).split("\n")[0].trim(), 403);
   }
+  // Validador de argumento: a 1ª linha (`raw`) perde o `Path:`; o texto inteiro deixa a borda dizer o campo (E2E-3, item 7).
+  if (isArgumentValidationError(error)) return errorResponse(error instanceof Error ? error.message : raw, 400);
   if (error instanceof ConvexError || /Validator|ArgumentValidationError|Membro não encontrado/.test(raw)) {
     return errorResponse(raw, 400);
   }
   return errorResponse(raw, 500);
+}
+
+/** O erro é do validador de argumentos (id malformado ou de outra tabela)? Texto do backend real e do convex-test. */
+function isArgumentValidationError(error: unknown): boolean {
+  const full = error instanceof Error ? error.message : typeof error === "string" ? error : "";
+  return /ArgumentValidationError|does not match validator|Validator error/.test(full);
+}
+
+/** 400 que diz o campo e o tipo esperado (sem o valor recusado), para as rotas de leitura por id. */
+function invalidIdResponse(field: string, table: TableNames): Response {
+  return errorResponse(invalidIdMessage(field, table), 400);
 }
 
 /**
@@ -2022,6 +2078,8 @@ http.route({
           headers: { "Content-Type": "application/json", ...corsHeaders },
         });
       }
+      // E2E-3 (defeito 4, N3): conversa inexistente, de outra org ou fora da carteira = 404, como /conversations/send.
+      if (raw.includes(CONVERSATION_NOT_FOUND)) return errorResponse(CONVERSATION_NOT_FOUND, 404);
       return startConversationError(error);
     }
   }),
@@ -2375,6 +2433,8 @@ http.route({
       const leadIdParam = url.searchParams.get("leadId");
       const since = await syncSinceParam(ctx, apiKeyRecord.organizationId, url, "since", []);
       if (since instanceof Response) return since;
+      const badCursor = cursorGate(cursor, since !== undefined ? "sync" : "creation");
+      if (badCursor) return badCursor;
       // Sincronização: a marca é do relógio da ROTA, lida ANTES da consulta (nunca dentro da query).
       const syncedUntil = since !== undefined ? syncedUntilNow() : undefined;
 
@@ -2391,6 +2451,8 @@ http.route({
 
       return jsonResponse(syncedUntil !== undefined ? { ...(result as any), syncedUntil } : (result as any));
     } catch (error) {
+      const badCursor = cursorErrorResponse(request, error);
+      if (badCursor) return badCursor;
       return errorResponse(error instanceof Error ? error.message : "Internal server error");
     }
   }),
@@ -2540,38 +2602,8 @@ http.route({
   }),
 });
 
-// Get file download URL
-http.route({
-  path: "/api/v1/files/:id/url",
-  method: "GET",
-  handler: httpAction(async (ctx, request) => {
-    if (request.method === "OPTIONS") return handleOptions();
-    try {
-      const apiKeyRecord = await authenticateApiKey(ctx, request);
-      const denied = requireRoutePermission(apiKeyRecord, "GET", "/api/v1/files/:id/url");
-      if (denied) return denied;
-      const url = new URL(request.url);
-      const fileId = url.pathname.split("/")[4]; // Extract ID from path
-
-      if (!fileId) return errorResponse("File ID required", 400);
-
-      const fileUrl = await ctx.runQuery(internal.files.internalGetFileUrl, {
-        actorMemberId: apiKeyRecord.teamMemberId,
-        fileId: fileId as Id<"files">,
-        organizationId: apiKeyRecord.organizationId,
-      });
-
-      if (!fileUrl) return errorResponse("File not found", 404);
-
-      return jsonResponse({ url: fileUrl });
-    } catch (error) {
-      return errorResponse(error instanceof Error ? error.message : "Internal server error");
-    }
-  }),
-});
-
-// Get file download URL — flat form (`?fileId=`). The Convex router has no path parameters, so the `:id` forms
-// above only match the literal path; this is the one clients (and the MCP `crm_get_file_url`) should call.
+// Get file download URL — flat form (`?fileId=`). The Convex router has no path parameters (a `:id` in `path` only
+// matches the literal text), so every route here is flat; `routerPermissions.test.ts` fails on a path with `:`.
 http.route({
   path: "/api/v1/files/url",
   method: "GET",
@@ -2602,28 +2634,33 @@ http.route({
   }),
 });
 
-// Delete file
+// Delete file — flat form (E2E-3, defeito 2): `{ fileId }` no corpo. Só os tipos que a API sobe; anexo já numa
+// mensagem = 409; fora da org/carteira ou apagado de novo = 404; lead de outro com só `edit_own` = 403.
 http.route({
-  path: "/api/v1/files/:id",
-  method: "DELETE",
+  path: "/api/v1/files/delete",
+  method: "POST",
   handler: httpAction(async (ctx, request) => {
-    if (request.method === "OPTIONS") return handleOptions();
     try {
       const apiKeyRecord = await authenticateApiKey(ctx, request);
-      const denied = requireRoutePermission(apiKeyRecord, "DELETE", "/api/v1/files/:id");
+      const denied = requireRoutePermission(apiKeyRecord, "POST", "/api/v1/files/delete");
       if (denied) return denied;
-      const url = new URL(request.url);
-      const fileId = url.pathname.split("/")[4]; // Extract ID from path
+      const body = await request.json();
+      const fileId = typeof body?.fileId === "string" ? body.fileId.trim() : "";
+      if (!fileId) return errorResponse("fileId required", 400);
 
-      if (!fileId) return errorResponse("File ID required", 400);
-
-      await ctx.runMutation(internal.files.internalDeleteFile, {
+      const result = await ctx.runMutation(internal.files.internalDeleteFileForApi, {
         fileId: fileId as Id<"files">,
         organizationId: apiKeyRecord.organizationId,
         teamMemberId: apiKeyRecord.teamMemberId,
+        permissions: apiKeyRecord.permissions,
+        apiKeyId: apiKeyRecord._id,
       });
-
-      return jsonResponse({ success: true });
+      if (!result.ok) {
+        const code = "code" in result ? result.code : undefined;
+        if (code) return jsonResponse({ error: result.error, code }, result.status);
+        return errorResponse(result.error, result.status);
+      }
+      return jsonResponse({ success: true, fileId: result.fileId, deleted: true });
     } catch (error) {
       return errorResponse(error instanceof Error ? error.message : "Internal server error");
     }
@@ -3277,6 +3314,8 @@ http.route({
       if (!leadId) return errorResponse("leadId required", 400);
       const limit = parseLimit(url.searchParams.get("limit"), 50, 200);
       const cursor = url.searchParams.get("cursor") || undefined;
+      const badCursor = cursorGate(cursor, "creation");
+      if (badCursor) return badCursor;
 
       const result = await ctx.runQuery(internal.activities.internalGetActivities, {
         actorMemberId: auth.teamMemberId,
@@ -3288,6 +3327,8 @@ http.route({
 
       return jsonResponse(result as any);
     } catch (error) {
+      const badCursor = cursorErrorResponse(request, error);
+      if (badCursor) return badCursor;
       return errorResponse(error instanceof Error ? error.message : "Internal server error");
     }
   }),
@@ -3458,6 +3499,8 @@ http.route({
       const startDate = url.searchParams.get("startDate") ? Number(url.searchParams.get("startDate")) : undefined;
       const endDate = url.searchParams.get("endDate") ? Number(url.searchParams.get("endDate")) : undefined;
       const cursor = url.searchParams.get("cursor") || undefined;
+      const badCursor = cursorGate(cursor, "creation");
+      if (badCursor) return badCursor;
       const limit = url.searchParams.get("limit") ? Math.min(Number(url.searchParams.get("limit")), 200) : undefined;
 
       const result = await ctx.runQuery(internal.auditLogs.internalGetAuditLogs, {
@@ -3474,6 +3517,8 @@ http.route({
 
       return jsonResponse(result as any);
     } catch (error) {
+      const badCursor = cursorErrorResponse(request, error);
+      if (badCursor) return badCursor;
       return errorResponse(error instanceof Error ? error.message : "Internal server error");
     }
   }),
@@ -3943,6 +3988,8 @@ http.route({
         "status", "priority", "assignedTo", "leadId", "contactId", "type", "activityType", "dueBefore", "dueAfter",
       ]);
       if (updatedSince instanceof Response) return updatedSince;
+      const badCursor = cursorGate(cursor, updatedSince !== undefined ? "sync" : "creation");
+      if (badCursor) return badCursor;
       // Sincronização: a marca é do relógio da ROTA, lida ANTES da consulta (nunca dentro da query).
       const syncedUntil = updatedSince !== undefined ? syncedUntilNow() : undefined;
 
@@ -3965,6 +4012,8 @@ http.route({
 
       return jsonResponse(syncedUntil !== undefined ? { ...(result as any), syncedUntil } : (result as any));
     } catch (error) {
+      const badCursor = cursorErrorResponse(request, error);
+      if (badCursor) return badCursor;
       return errorResponse(error instanceof Error ? error.message : "Internal server error");
     }
   }),
@@ -4035,6 +4084,8 @@ http.route({
       const url = new URL(request.url);
       const limit = parseLimit(url.searchParams.get("limit"), 200, 500);
       const cursor = url.searchParams.get("cursor") || undefined;
+      const badCursor = cursorGate(cursor, "due");
+      if (badCursor) return badCursor;
 
       const result = await ctx.runQuery(internal.tasks.internalGetOverdueTasks, {
         actorMemberId: apiKeyRecord.teamMemberId,
@@ -4047,6 +4098,8 @@ http.route({
 
       return jsonResponse(result as any);
     } catch (error) {
+      const badCursor = cursorErrorResponse(request, error);
+      if (badCursor) return badCursor;
       const message = plainErrorMessage(error);
       return errorResponse(message, error instanceof ConvexError || message.includes("cursor inválido") ? 400 : 500);
     }
@@ -4322,6 +4375,8 @@ http.route({
       if (!taskId) return errorResponse("taskId required", 400);
       const limit = parseLimit(url.searchParams.get("limit"), 200, 500);
       const cursor = url.searchParams.get("cursor") || undefined;
+      const badCursor = cursorGate(cursor, "creation");
+      if (badCursor) return badCursor;
 
       const result = await ctx.runQuery(internal.taskComments.internalGetComments, {
         actorMemberId: auth.teamMemberId,
@@ -4333,6 +4388,8 @@ http.route({
 
       return jsonResponse(result as any);
     } catch (error) {
+      const badCursor = cursorErrorResponse(request, error);
+      if (badCursor) return badCursor;
       return errorResponse(error instanceof Error ? error.message : "Internal server error");
     }
   }),
@@ -4408,6 +4465,8 @@ http.route({
       const limit = numParam(url.searchParams.get("limit"));
       if (limit !== undefined && Number.isNaN(limit)) return errorResponse("limit must be a number", 400);
       const cursor = url.searchParams.get("cursor") || undefined;
+      const badCursor = cursorGate(cursor, "numberPair");
+      if (badCursor) return badCursor;
 
       const result = await ctx.runQuery(internal.calendar.internalGetEvents, {
         organizationId: apiKeyRecord.organizationId,
@@ -4426,6 +4485,8 @@ http.route({
 
       return jsonResponse(result as any);
     } catch (error) {
+      const badCursor = cursorErrorResponse(request, error);
+      if (badCursor) return badCursor;
       return calendarError(error);
     }
   }),
@@ -4454,6 +4515,7 @@ http.route({
       if (!event) return errorResponse("Event not found", 404);
       return jsonResponse({ event });
     } catch (error) {
+      if (isArgumentValidationError(error)) return invalidIdResponse("id", REST_ID_TABLE.calendarEvent);
       return calendarError(error);
     }
   }),
@@ -4772,7 +4834,6 @@ async function schedError(ctx: any, organizationId: Id<"organizations"> | undefi
   }
   // P1-2: chave de agente sob a política da IA da agenda.
   if (raw.includes(AGENT_AGENDA_OFF)) return errorResponse(AGENT_AGENDA_OFF, 403);
-  if (raw.includes(AGENT_CHANGE_OFF)) return errorResponse(AGENT_CHANGE_OFF, 403);
   const blockedAt = raw.indexOf(AGENT_BLOCKED_PREFIX);
   if (blockedAt !== -1) {
     const rest = raw.slice(blockedAt + AGENT_BLOCKED_PREFIX.length);
@@ -4858,13 +4919,16 @@ async function schedBookParts(ctx: any, organizationId: Id<"organizations">, bod
 
 /**
  * P1-2: campos de marcação para a chave de AGENTE (política da IA da agenda). `force` é só de pessoa (403);
- * `fromAppointmentId` não vale (400); cliente e lead vêm da conversa (`contactId`/`leadId` são ignorados).
+ * `fromAppointmentId` não vale (400); cliente e lead vêm da conversa: `contactId`/`leadId` informados seguem para a
+ * porta, que recusa com 409 `agent_policy` (`outro_contato`/`outro_lead`) quando não são os da conversa (E2E-3).
  */
 function schedAgentParts(parts: Exclude<Awaited<ReturnType<typeof schedBookParts>>, Response>): Response | {
   serviceId: Id<"schedServices">;
   startTime: number;
   variantKey?: string;
   conversationId?: Id<"conversations">;
+  contactId?: Id<"contacts">;
+  leadId?: Id<"leads">;
   resourceIds?: Id<"schedResources">[];
   allowResourceFallback?: boolean;
   notes?: string;
@@ -4876,6 +4940,8 @@ function schedAgentParts(parts: Exclude<Awaited<ReturnType<typeof schedBookParts
     startTime: parts.startTime,
     ...(parts.variantKey !== undefined ? { variantKey: parts.variantKey } : {}),
     ...(parts.conversationId ? { conversationId: parts.conversationId } : {}),
+    ...(parts.contactId ? { contactId: parts.contactId } : {}),
+    ...(parts.leadId ? { leadId: parts.leadId } : {}),
     ...(parts.resourceIds ? { resourceIds: parts.resourceIds } : {}),
     ...(parts.allowResourceFallback !== undefined ? { allowResourceFallback: parts.allowResourceFallback } : {}),
     ...(parts.notes ? { notes: parts.notes } : {}),
@@ -5024,6 +5090,8 @@ http.route({
       if (status !== undefined && !(SCHED_STATUS_FILTERS as readonly string[]).includes(status)) return errorResponse("status inválido", 400);
       const limit = numParam(url.searchParams.get("limit"));
       if (Number.isNaN(limit)) return errorResponse("limit must be a number", 400);
+      const badCursor = cursorGate(url.searchParams.get("cursor"), "numberPair");
+      if (badCursor) return badCursor;
       const page = await ctx.runQuery(internal.schedulingRest.internalListAppointments, {
         ...schedKey(auth),
         fromLocalDate: from,
@@ -5040,6 +5108,8 @@ http.route({
         nextCursor: page.nextCursor,
       });
     } catch (error) {
+      const badCursor = cursorErrorResponse(request, error);
+      if (badCursor) return badCursor;
       return await schedError(ctx, orgId, error);
     }
   }),
@@ -5075,6 +5145,7 @@ http.route({
         reminders: detail.reminders,
       });
     } catch (error) {
+      if (isArgumentValidationError(error)) return invalidIdResponse("id", REST_ID_TABLE.appointment);
       return await schedError(ctx, orgId, error);
     }
   }),
@@ -5590,6 +5661,7 @@ http.route({
       if (!run) return errorResponse("Fechamento não encontrado", 404);
       return jsonResponse({ run });
     } catch (error) {
+      if (isArgumentValidationError(error)) return invalidIdResponse("runId", REST_ID_TABLE.closureRun);
       return await schedError(ctx, orgId, error);
     }
   }),
@@ -5816,6 +5888,8 @@ http.route({
       const url = new URL(request.url);
       const campaignId = url.searchParams.get("campaignId");
       if (!campaignId) return errorResponse("campaignId required", 400);
+      const badCursor = cursorGate(url.searchParams.get("cursor"), "opaque");
+      if (badCursor) return badCursor;
       const status = url.searchParams.get("status") ?? undefined;
       const search = url.searchParams.get("search") ?? undefined;
       const page = await ctx.runQuery(internal.campaignsInternal.internalGetCampaignRecipients, {
@@ -5834,6 +5908,8 @@ http.route({
         hasMore: !page.isDone,
       });
     } catch (error) {
+      const badCursor = cursorErrorResponse(request, error);
+      if (badCursor) return badCursor;
       return campaignErrorResponse(error);
     }
   }),
@@ -6162,6 +6238,8 @@ http.route({
       if (denied) return denied;
       const url = new URL(request.url);
       const search = url.searchParams.get("search") ?? undefined;
+      const badCursor = cursorGate(url.searchParams.get("cursor"), "opaque");
+      if (badCursor) return badCursor;
       const page = await ctx.runQuery(internal.campaignsInternal.internalListOptOuts, {
         organizationId: apiKeyRecord.organizationId,
         paginationOpts: {
@@ -6177,6 +6255,8 @@ http.route({
         hasMore: !page.isDone,
       });
     } catch (error) {
+      const badCursor = cursorErrorResponse(request, error);
+      if (badCursor) return badCursor;
       return campaignErrorResponse(error);
     }
   }),
@@ -6762,7 +6842,9 @@ http.route({
       if (afterRaw === "now") after = cursorAtNow(before);
       else if (afterRaw) {
         const decoded = decodeFeedCursor(afterRaw);
-        if (!decoded) return errorResponse("after inválido: use o nextCursor da resposta anterior, ou after=now", 400);
+        if (!decoded) {
+          return jsonResponse({ error: "after inválido: use o nextCursor da resposta anterior, ou after=now", code: "invalid_cursor" }, 400);
+        }
         after = decoded;
       }
       const result = await ctx.runQuery(internal.eventFeed.internalPollEvents, {
@@ -6919,8 +7001,7 @@ http.route({ path: "/api/v1/scheduling/closures/get", method: "OPTIONS", handler
 http.route({ path: "/api/v1/scheduling/conflicts/resolve", method: "OPTIONS", handler: optionsHandler });
 http.route({ path: "/api/v1/files/upload-url", method: "OPTIONS", handler: optionsHandler });
 http.route({ path: "/api/v1/files", method: "OPTIONS", handler: optionsHandler });
-http.route({ path: "/api/v1/files/:id/url", method: "OPTIONS", handler: optionsHandler });
-http.route({ path: "/api/v1/files/:id", method: "OPTIONS", handler: optionsHandler });
+http.route({ path: "/api/v1/files/delete", method: "OPTIONS", handler: optionsHandler });
 http.route({ path: "/api/v1/exports", method: "OPTIONS", handler: optionsHandler });
 http.route({ path: "/api/v1/exports/get", method: "OPTIONS", handler: optionsHandler });
 http.route({ path: "/api/v1/exports/download", method: "OPTIONS", handler: optionsHandler });

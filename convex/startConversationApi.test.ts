@@ -161,7 +161,7 @@ describe("GET /api/v1/conversations/channels", () => {
     expect((await call(t, VIEWER_KEY, "GET", "/api/v1/conversations/channels")).status).toBe(200);
     const res = await call(t, VIEWER_KEY, "POST", "/api/v1/conversations/start", { channelConfigId: s.bridgeId, phone: "85 99999-4444" });
     expect(res.status).toBe(403);
-    expect(res.json.error).toBe("Permissão insuficiente");
+    expect(res.json.error).toMatch(/^Permissão insuficiente/);
     const n = await t.run(async (ctx) => (await ctx.db.query("contacts").collect()).length);
     expect(n).toBe(0);
   });
