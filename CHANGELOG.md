@@ -4,6 +4,11 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 
 ## [Unreleased]
 
+### Medição do funil de ativação
+
+- **Conversa da página inicial medida.** Enviar a conversa do topo ou do fim da página inicial passa a contar (texto, sugestão de ramo ou anexo), assim como os botões "Começar" de Como começa, Preços, Funcionalidades e Manifesto. Só códigos, nunca o que foi digitado.
+- **Passos da configuração em conversa medidos.** E-mail confirmado, funil, atendente e conhecimento aprovados, IA ativada, teste feito e passo do canal concluído passam a contar quando acontecem, para ver em que passo as pessoas param. Reabrir a conversa com passos já feitos não conta de novo.
+
 ### Administração: listas mais fáceis de ler e uso por funcionalidade
 
 - **Tabelas redesenhadas** em Empresas, Testes e renovações, Usuários e Pagamentos: a página usa a largura da tela, não há mais rolagem lateral, cada linha tem a mesma altura e os selos ficam em uma linha só. O responsável aparece junto do nome da empresa, sem repetir o e-mail; campos vazios viram um traço em vez de "Sem registro" ou "Nenhuma".

@@ -11,6 +11,7 @@ import { FeatureStatusLegend } from "@/components/landing/features/FeatureStatus
 import { FEATURE_AREAS } from "@/components/landing/featuresCatalog";
 import { PRIMARY_CTA_LABEL, trustLine } from "@/components/landing/sections/landingCopy";
 import { startHref } from "@/lib/onboardingEntry";
+import { track } from "@/lib/analytics";
 import { HomeLogoLink } from "@/components/landing/HomeLogoLink";
 
 const SITE_URL = import.meta.env.VITE_SITE_URL || "https://hnbcrm.com";
@@ -48,7 +49,11 @@ export function FeaturesPage() {
                 Entrar
               </Button>
             </Link>
-            <Link to={startHref()} className={buttonClassName("primary", "sm", "shrink-0 whitespace-nowrap")}>
+            <Link
+              to={startHref()}
+              className={buttonClassName("primary", "sm", "shrink-0 whitespace-nowrap")}
+              onClick={() => track("cta_clicked", { location: "features", target: "signup" })}
+            >
               {PRIMARY_CTA_LABEL}
             </Link>
           </div>
@@ -95,7 +100,11 @@ export function FeaturesPage() {
             Veja funcionando no seu negócio
           </h2>
           <div className="mt-5 flex justify-center">
-            <Link to={startHref()} className={buttonClassName("primary", "lg")}>
+            <Link
+              to={startHref()}
+              className={buttonClassName("primary", "lg")}
+              onClick={() => track("cta_clicked", { location: "features", target: "signup" })}
+            >
               {PRIMARY_CTA_LABEL}
             </Link>
           </div>

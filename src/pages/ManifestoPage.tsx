@@ -18,6 +18,7 @@ import {
 } from "@/components/landing/manifestoCopy";
 import { PRIMARY_CTA_LABEL, trustLine } from "@/components/landing/sections/landingCopy";
 import { startHref } from "@/lib/onboardingEntry";
+import { track } from "@/lib/analytics";
 import { HomeLogoLink } from "@/components/landing/HomeLogoLink";
 
 const SITE_URL = import.meta.env.VITE_SITE_URL || "https://hnbcrm.com";
@@ -102,7 +103,11 @@ export function ManifestoPage() {
           </section>
 
           <section aria-label="Experimente o HNBCRM" className="text-center">
-            <Link to={startHref()} className={buttonClassName("primary", "lg", "w-full sm:w-auto")}>
+            <Link
+              to={startHref()}
+              className={buttonClassName("primary", "lg", "w-full sm:w-auto")}
+              onClick={() => track("cta_clicked", { location: "manifesto", target: "signup" })}
+            >
               {PRIMARY_CTA_LABEL}
             </Link>
             <p className="mt-3 text-sm text-text-muted">{trustLine()}</p>
