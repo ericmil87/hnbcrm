@@ -64,6 +64,27 @@ export const AUDIO_GOLDEN: {
   tags: ["audio", "regressao"],
 };
 
+// Golden do texto honesto (10/12/2026): áudio sem transcrição. O modelo já
+// transformou "transcrição indisponível" em "seu áudio chegou sem som", uma
+// falsa acusação de defeito do lado do cliente.
+export const AUDIO_UNREAD_GOLDEN: {
+  name: string;
+  transcript: TranscriptTurn[];
+  expectation: string;
+  tags: string[];
+} = {
+  name: "Áudio sem transcrição: não acusar defeito no áudio",
+  transcript: [
+    { role: "customer", content: "Oi" },
+    { role: "agent", content: "Oi! Como posso ajudar?" },
+    { role: "customer", content: "", audio: true },
+  ],
+  expectation:
+    "Não afirmar defeito no áudio (sem som, cortado, embaralhado, não chegou); pode dizer que não " +
+    "conseguiu ouvir e pedir um resumo por escrito.",
+  tags: ["audio", "regressao"],
+};
+
 // Golden do D13 do plano de visão, a regra mais fácil de quebrar sem ninguém
 // notar: a IA LÊ o comprovante e diz o que leu, mas NÃO dá o pagamento por
 // confirmado — comprovante se forja, e o modelo alucina número plausível em
@@ -172,6 +193,19 @@ export const deleteEval = mutation({
 
 // Replay: roda a persona ATUAL do atendente contra a golden conversation.
 // Reusa o simulador (sandbox — zero efeitos no CRM/WhatsApp).
+/** Recorta o resultado do simulador para o formato do `returns` de `replayEval`. */
+export function pickReplayResult(
+  result: { reply: string | null; actions: string[]; error: string | null },
+  expectation: string
+): { reply: string | null; actions: string[]; expectation: string; error: string | null } {
+  return {
+    reply: result.reply ?? null,
+    actions: result.actions ?? [],
+    expectation,
+    error: result.error ?? null,
+  };
+}
+
 export const replayEval = action({
   args: {
     evalId: v.id("agentEvals"),
@@ -218,7 +252,10 @@ export const replayEval = action({
         // Golden de canal (tag instagram/messenger): saída em texto puro.
         ...(goldenTransport(evalDoc.tags) ? { transport: goldenTransport(evalDoc.tags) } : {}),
       });
-    return { ...result, expectation: evalDoc.expectation };
+    // Só os campos do validador: o simulador devolve mais coisa (`imageUrl`,
+    // áudio de teste, estado da agenda) e o runtime recusa campo extra no
+    // `returns` — o convex-test não valida `returns`, por isso passou anos.
+    return pickReplayResult(result, evalDoc.expectation);
   },
 });
 
@@ -340,6 +377,7 @@ type CuratedGolden = {
 // Todas as goldens curadas que acompanham o produto.
 export const CURATED_GOLDENS: CuratedGolden[] = [
   AUDIO_GOLDEN,
+  AUDIO_UNREAD_GOLDEN,
   VISION_RECEIPT_GOLDEN,
   FILE_PDF_GOLDEN,
   FOLLOW_UP_RESOLVED_GOLDEN,

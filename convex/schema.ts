@@ -2953,6 +2953,8 @@ const applicationTables = {
     localInFlight: v.optional(
       v.array(v.object({ messageId: v.id("messages"), startedAt: v.number(), estMs: v.number() }))
     ),
+    // Key `local`: média móvel do custo fixo por áudio do Whisper local (ms).
+    localOverheadEwmaMs: v.optional(v.number()),
     updatedAt: v.number(),
   }).index("by_key", ["key"]),
 
@@ -3385,6 +3387,10 @@ const applicationTables = {
     // Turno de "Só classificar" (`agentProfile.mode:"classify"`): sem resposta, sem rascunho,
     // só tools de classificação. Fora das métricas de aceitação do autopilot.
     classify: v.optional(v.boolean()),
+    // Telemetria da espera de mídia (11/12/2026): nº de mensagens do cliente dos
+    // últimos 15 min que entraram no snapshot sem leitura (áudio sem transcrição,
+    // imagem sem descrição com visão ligada). Gravado só quando > 0; nunca texto.
+    mediaMissing: v.optional(v.number()),
     provider: v.optional(v.string()), // provider efetivo (ex. "opencode-go")
     model: v.optional(v.string()), // id canônico do modelo
     requestCount: v.number(), // nº de chamadas /chat/completions na run
@@ -3762,11 +3768,12 @@ const applicationTables = {
     nextAttemptAt: v.number(), // slot de pacing/backoff (debounce incluído)
     // Teto da espera por ENRIQUECIMENTO DE MÍDIA (transcrição de áudio, passe
     // de visão, download em voo): setado no 1º requeue; estourado, a run
-    // acontece com o marcador de indisponível.
+    // acontece com o marcador de indisponível. Desde 11/12/2026 o claim do 1:1
+    // usa prazo por mensagem (`mediaWaitDeadline`) e não lê nem grava este
+    // campo; só o agente de grupo ainda o usa.
     mediaWaitUntil: v.optional(v.number()),
     // LEGADO — teto da espera só de áudio, anterior ao mediaWaitUntil acima.
-    // Mantido para as linhas em voo continuarem válidas sem migração; a leitura
-    // é `mediaWaitUntil ?? transcriptWaitUntil ?? createdAt + teto`.
+    // Nenhum código lê mais; fica no schema porque há documentos com ele.
     transcriptWaitUntil: v.optional(v.number()),
     // Uma única mensagem de fallback por item em instabilidade (flag anti-spam).
     fallbackSentAt: v.optional(v.number()),

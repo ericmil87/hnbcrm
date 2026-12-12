@@ -38,6 +38,18 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 
 - **Eventos de uso no app** (para quem aceitou a medição): ações como conectar canal, ligar a IA, criar lead, lançar campanha e marcar horário passam a ser contadas, sempre só com códigos, nunca com nomes, telefones, mensagens ou o que foi digitado. Também são contados os sinais de interesse: limite do plano atingido e busca sem resultado (sem o termo buscado).
 
+### Atendente IA: áudio do cliente
+
+- **A IA espera o áudio ser transcrito mesmo quando chega outra mensagem no meio.** Antes, uma resposta enviada pelo celular (inclusive a saudação automática do WhatsApp Business) ou a própria resposta da IA fazia o atendente responder sem ter ouvido o áudio. Agora cada áudio segura a resposta até a transcrição chegar, com prazo proporcional à duração: de 1,5 a 4 minutos, e até 11 minutos em áudios longos. Na prática a espera termina assim que o texto fica pronto.
+- **A IA não diz mais que o áudio do cliente chegou sem som, cortado ou embaralhado.** Quando a transcrição não fica pronta a tempo, ela responde ao que as outras mensagens já dizem e, se precisar do conteúdo, diz que não conseguiu ouvir agora e pede um resumo por escrito.
+- **Rascunho pedido pela equipe continua saindo na hora.** Quem já respondeu ao cliente e pede um rascunho ou devolve a conversa à IA não espera por um áudio que já foi respondido.
+
+### Transcrição de áudio
+
+- **Áudio de cliente transcrito em segundos nas contas com IA ativa.** Em conversa individual com o atendente ligado, o áudio do cliente vai primeiro ao transcritor rápido (Groq) e o transcritor próprio fica de reserva. Áudios da equipe e de grupos seguem como antes. Só vale para contas com a IA ligada e o aceite de dados, como já era para áudios longos.
+- **Áudio de contato marcado como equipe ou pessoal fica no transcritor próprio** também quando alguém clica em "Transcrever".
+- **Texto fantasma na transcrição não engana mais a IA.** Em áudio curto ou silencioso o transcritor às vezes devolve uma frase que ninguém disse. Quando isso acontece, o áudio é transcrito de novo no transcritor rápido; se não der, a IA trata o áudio como sem fala captada em vez de responder ao texto inventado.
+
 ## [0.89.0] - 2026-12-11
 
 ### Agenda: ajustes do teste de ponta a ponta
