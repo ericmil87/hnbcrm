@@ -53,7 +53,9 @@ export const AGENT_BLOCKED_PREFIX = "AGENT_SCHED_BLOCKED:";
 export const AGENT_CONVERSATION_REQUIRED =
   "Chave de agente marca dentro de uma conversa do cliente: informe conversationId (a mesma regra da IA nativa da agenda).";
 
-const BLOCK_TEXT: Record<ChangeBlock | "conversa_com_equipe", string> = {
+type AgentBlock = ChangeBlock | "conversa_com_equipe" | "outra_conversa";
+
+const BLOCK_TEXT: Record<AgentBlock, string> = {
   politica: "a política da IA da agenda não permite; com a equipe",
   prazo: "está perto demais do horário; a equipe precisa ver",
   grupo: "horário de grupo; a equipe cuida",
@@ -65,9 +67,10 @@ const BLOCK_TEXT: Record<ChangeBlock | "conversa_com_equipe", string> = {
   outro_cadastro: "o horário está em outro cadastro do cliente; a equipe cuida",
   limite_diario: "o cliente já mudou horários pela IA hoje; a equipe cuida das próximas mudanças",
   conversa_com_equipe: "a equipe está cuidando desta conversa agora (repasse aberto, lead de outra pessoa, IA pausada ou opt-out da IA)",
+  outra_conversa: "o conversationId informado não é a conversa deste agendamento; use a conversa do agendamento (ou omita conversationId)",
 };
 
-function blocked(reason: ChangeBlock | "conversa_com_equipe"): never {
+function blocked(reason: AgentBlock): never {
   throw new ConvexError(`${AGENT_BLOCKED_PREFIX}${reason}: ${BLOCK_TEXT[reason]}`);
 }
 
@@ -87,6 +90,8 @@ type AgentKey = {
   memberId: Id<"teamMembers">;
   /** Permissões EFETIVAS da chave (interseção chave ∩ membro). */
   permissions: Permissions;
+  /** Chave que age: vai na auditoria dos três atos (`via: "rest_agent"` vem do ator). */
+  apiKeyId?: Id<"apiKeys">;
 };
 
 async function loadAgentAgenda(ctx: MutationCtx, key: AgentKey, conversationId: Id<"conversations"> | undefined): Promise<AgentAgenda> {
@@ -130,7 +135,14 @@ function teamOwnsConversation(a: AgentAgenda, now: number): boolean {
   return false;
 }
 
-const aiActor = (a: AgentAgenda) => ({ type: "ai" as const, member: a.member, conversationId: a.conversation._id });
+const aiActor = (a: AgentAgenda) => ({ type: "ai" as const, member: a.member, conversationId: a.conversation._id, via: "rest_agent" as const });
+
+/** Metadados da auditoria dos atos da chave agente (`via` sai do ator; `via` aqui seria chave reservada). */
+const agentAudit = (a: AgentAgenda, key: AgentKey, extra: Record<string, string | boolean> = {}) => ({
+  conversationId: a.conversation._id,
+  ...(key.apiKeyId ? { apiKeyId: key.apiKeyId } : {}),
+  ...extra,
+});
 
 export type AgentBookArgs = AgentKey & {
   conversationId?: Id<"conversations">;
@@ -166,7 +178,7 @@ export async function agentBookCore(ctx: MutationCtx, args: AgentBookArgs): Prom
     ...(args.notes ? { notes: args.notes } : {}),
     ...(args.idempotencyKey && args.mode === "commit" ? { idempotencyKey: args.idempotencyKey } : {}),
     initialStatus: auto ? "scheduled" : "pending_approval",
-    auditMetadata: { conversationId: a.conversation._id, via: "rest_agent" },
+    auditMetadata: agentAudit(a, args),
     now,
   });
 }
@@ -198,6 +210,15 @@ async function changeVerdict(ctx: MutationCtx, a: AgentAgenda, appointment: Doc<
   return { policy, ability: changeAbilityOf(facts, policy, now) };
 }
 
+/**
+ * Remarcar/cancelar valem na conversa DO AGENDAMENTO (carteira e "equipe cuidando" avaliados nela). `conversationId`
+ * informado diferente = 409 claro; agendamento sem conversa usa o informado.
+ */
+function changeConversationOf(appointment: Doc<"schedAppointments">, conversationId: Id<"conversations"> | undefined): Id<"conversations"> | undefined {
+  if (conversationId && appointment.conversationId && conversationId !== appointment.conversationId) blocked("outra_conversa");
+  return appointment.conversationId ?? conversationId;
+}
+
 async function loadAppointmentOf(ctx: MutationCtx, organizationId: Id<"organizations">, appointmentId: Id<"schedAppointments">) {
   const appointment = await ctx.db.get(appointmentId);
   if (!appointment || appointment.organizationId !== organizationId) throw new ConvexError("Agendamento não encontrado");
@@ -218,7 +239,7 @@ export type AgentRescheduleArgs = AgentKey & {
 export async function agentRescheduleCore(ctx: MutationCtx, args: AgentRescheduleArgs): Promise<BookResult> {
   const now = Date.now();
   const appointment = await loadAppointmentOf(ctx, args.organizationId, args.appointmentId);
-  const a = await loadAgentAgenda(ctx, args, args.conversationId ?? appointment.conversationId);
+  const a = await loadAgentAgenda(ctx, args, changeConversationOf(appointment, args.conversationId));
   const { policy, ability } = await changeVerdict(ctx, a, appointment, now);
   if (!ability.reschedule.ok) blocked(ability.reschedule.why);
   const actor = aiActor(a);
@@ -229,7 +250,10 @@ export async function agentRescheduleCore(ctx: MutationCtx, args: AgentReschedul
   };
   const key = args.mode === "commit" ? args.idempotencyKey : undefined;
   if (policy.reschedule === "auto") {
-    const result = await rescheduleAppointmentCore(ctx, { appointment, actor, startTime: args.startTime, ...pin, ...(key ? { idempotencyKey: key } : {}), mode: args.mode, now });
+    const result = await rescheduleAppointmentCore(ctx, {
+      appointment, actor, startTime: args.startTime, ...pin, ...(key ? { idempotencyKey: key } : {}), mode: args.mode, now,
+      auditMetadata: agentAudit(a, args),
+    });
     if (result.ok && !("preview" in result) && result.created && result.status !== "pending_approval") {
       const fresh = await ctx.db.get(result.appointmentId);
       if (fresh) await notifyAiBooked(ctx, { appointment: fresh, tz: a.tz, change: { kind: "rescheduled", from: appointment } });
@@ -252,7 +276,7 @@ export async function agentRescheduleCore(ctx: MutationCtx, args: AgentReschedul
     initialStatus: "pending_approval",
     rescheduleOfId: appointment._id,
     ...(key ? { idempotencyKey: key } : {}),
-    auditMetadata: { conversationId: a.conversation._id, reschedule: true, via: "rest_agent" },
+    auditMetadata: agentAudit(a, args, { reschedule: true }),
     now,
   });
 }
@@ -267,7 +291,7 @@ export type AgentCancelArgs = AgentKey & {
 export async function agentCancelCore(ctx: MutationCtx, args: AgentCancelArgs): Promise<{ lateCancel: boolean; kind: "cancel" | "withdraw" }> {
   const now = Date.now();
   const appointment = await loadAppointmentOf(ctx, args.organizationId, args.appointmentId);
-  const a = await loadAgentAgenda(ctx, args, args.conversationId ?? appointment.conversationId);
+  const a = await loadAgentAgenda(ctx, args, changeConversationOf(appointment, args.conversationId));
   const { ability } = await changeVerdict(ctx, a, appointment, now);
   if (!ability.cancel.ok) blocked(ability.cancel.why);
   const kind = ability.cancel.kind ?? "cancel";
@@ -275,6 +299,7 @@ export async function agentCancelCore(ctx: MutationCtx, args: AgentCancelArgs): 
     appointment,
     actor: aiActor(a),
     byClass: "ai",
+    auditMetadata: agentAudit(a, args),
     reason: args.reason ?? (kind === "cancel" ? "Cancelado por agente (API)" : "Pedido retirado por agente (API)"),
     now,
   });

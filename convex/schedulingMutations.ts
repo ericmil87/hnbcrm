@@ -704,6 +704,8 @@ const agentKeyFields = {
   /** Permissões EFETIVAS da chave (interseção chave ∩ membro). */
   permissions: permissionsValidator,
   conversationId: v.optional(v.id("conversations")),
+  /** Chave que age (auditoria dos três atos). */
+  apiKeyId: v.optional(v.id("apiKeys")),
 };
 
 export const internalAgentBookAppointment = internalMutation({

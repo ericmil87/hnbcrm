@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { renderWithRouter } from "@/test/render";
 import { rawColorHits } from "@/test/rawColorDom";
 import { ApiKeyCreateForm, effectivePresetPermissions, type ApiKeyFormMember } from "./ApiKeyCreateForm";
+import { DEFAULT_PERMISSIONS, type Permissions } from "../../../../convex/lib/permissions";
 
 const MEMBERS: ApiKeyFormMember[] = [
   { _id: "m_ai", name: "Robô Vendas", type: "ai", role: "ai" },
@@ -11,10 +12,19 @@ const MEMBERS: ApiKeyFormMember[] = [
   { _id: "m_other", name: "Beto Atendente", type: "human", role: "agent" },
 ];
 
-function setup(currentMemberId = "m_me") {
+function setup(currentMemberId = "m_me", extra: { canChooseMember?: boolean; creatorPermissions?: Permissions } = {}) {
   const onSubmit = vi.fn();
   const onCancel = vi.fn();
-  const view = renderWithRouter(<ApiKeyCreateForm members={MEMBERS} currentMemberId={currentMemberId} onSubmit={onSubmit} onCancel={onCancel} />);
+  const view = renderWithRouter(
+    <ApiKeyCreateForm
+      members={MEMBERS}
+      currentMemberId={currentMemberId}
+      canChooseMember={extra.canChooseMember ?? true}
+      creatorPermissions={extra.creatorPermissions}
+      onSubmit={onSubmit}
+      onCancel={onCancel}
+    />
+  );
   return { onSubmit, onCancel, container: view.container };
 }
 
@@ -72,5 +82,22 @@ describe("ApiKeyCreateForm", () => {
     await userEvent.type(screen.getByLabelText(/Nome da chave/), "Outra");
     await userEvent.click(screen.getByRole("button", { name: /Criar chave/ }));
     expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ teamMemberId: "m_other", actsAs: "agent", confirmActsAsPerson: false }));
+  });
+
+  it("não admin: só a própria chave (membro travado no próprio)", async () => {
+    const { onSubmit } = setup("m_other", { canChooseMember: false });
+    const select = screen.getByLabelText(/Membro dono da chave/);
+    expect(select).toBeDisabled();
+    expect(within(select).getAllByRole("option").map((o) => o.textContent)).toEqual(["Beto Atendente"]);
+    await userEvent.type(screen.getByLabelText(/Nome da chave/), "Minha");
+    await userEvent.click(screen.getByRole("button", { name: /Criar chave/ }));
+    expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ teamMemberId: "m_other" }));
+  });
+
+  it("resumo limitado pelas permissões de quem cria (chave para outro membro)", () => {
+    const creator = { ...DEFAULT_PERMISSIONS.admin, leads: "view_all" } as Permissions;
+    setup("m_me", { creatorPermissions: creator });
+    expect(within(summary()).getByText("Leads").nextSibling).toHaveTextContent("Ver Todos");
+    expect(effectivePresetPermissions("member", MEMBERS[2], creator).leads).toBe("view_all");
   });
 });

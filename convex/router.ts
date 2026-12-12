@@ -18,7 +18,7 @@ import { effectiveKeyPermissions } from "./lib/apiKeyModel";
 import { isAgentActor, type ApiKeyActsAs } from "./lib/agentActor";
 import { OPT_OUT_ERROR_PREFIX } from "./lib/startConversation";
 import { IDEMPOTENCY_KEY_REUSED_PREFIX, parseRestIdempotencyKey } from "./lib/restIdempotency";
-import { NOT_ON_WHATSAPP_SEND_PREFIX } from "./lib/whatsappCheck";
+import { HUMAN_ACK_REQUIRED_ERROR, NOT_ON_WHATSAPP_SEND_PREFIX } from "./lib/whatsappCheck";
 import { FORM_NOTE_PREFIX } from "./lib/inboundLeadWelcome";
 import { buildAttributionFromInput, sanitizeAttributionInput } from "./lib/leadAttribution";
 import { resend } from "./email";
@@ -163,6 +163,18 @@ async function authenticateApiKey(ctx: any, request: Request) {
  * Campos da chave para as internas de envio e de aceite (P1-3/P2-3): `apiKeyActsAs` decide agente × pessoa
  * nos aceites "só de pessoa" e `apiKeyId` vai para a auditoria do ato.
  */
+/**
+ * Aceites "só de pessoa" no corpo (ex.: os de lançar campanha). Chave AGENTE com qualquer um deles `true` = 403
+ * com o erro padrão; sem aceite, o fluxo segue e o backend recusa se o aceite for necessário.
+ */
+function agentAckDenied(auth: { agentActor: boolean }, body: Record<string, unknown>, ackFields: readonly string[]): Response | null {
+  if (!auth.agentActor) return null;
+  return ackFields.some((f) => body[f] === true) ? errorResponse(HUMAN_ACK_REQUIRED_ERROR, 403) : null;
+}
+
+/** Aceites de `POST /campaigns/launch` (todos só de pessoa). */
+export const CAMPAIGN_LAUNCH_ACKS = ["consentAck", "bridgeRiskAck", "newNumberRiskAck", "groupMembersDmAck", "overrideAck"] as const;
+
 function keyActorFields(auth: { _id: Id<"apiKeys">; actsAs?: ApiKeyActsAs }) {
   return { apiKeyId: auth._id, ...(auth.actsAs ? { apiKeyActsAs: auth.actsAs } : {}) };
 }
@@ -3837,8 +3849,8 @@ function schedActor(auth: { teamMemberId: Id<"teamMembers">; permissions: Permis
 }
 
 /** Credenciais do agente para as `internalAgent*` (membro dono + permissões EFETIVAS da chave). */
-function schedAgentKey(auth: { organizationId: Id<"organizations">; teamMemberId: Id<"teamMembers">; permissions: Permissions }) {
-  return { organizationId: auth.organizationId, memberId: auth.teamMemberId, permissions: auth.permissions };
+function schedAgentKey(auth: { _id: Id<"apiKeys">; organizationId: Id<"organizations">; teamMemberId: Id<"teamMembers">; permissions: Permissions }) {
+  return { organizationId: auth.organizationId, memberId: auth.teamMemberId, permissions: auth.permissions, apiKeyId: auth._id };
 }
 
 function schedId<T extends string>(value: unknown): T | null {
@@ -5188,6 +5200,8 @@ http.route({
       if (denied) return denied;
       const body = await request.json();
       if (!body.campaignId) return errorResponse("campaignId required", 400);
+      const ackDenied = agentAckDenied(apiKeyRecord, body, CAMPAIGN_LAUNCH_ACKS);
+      if (ackDenied) return ackDenied;
       const result = await ctx.runMutation(internal.campaignsInternal.internalLaunchCampaign, {
         campaignId: body.campaignId as Id<"campaigns">,
         consentAck: body.consentAck === true,

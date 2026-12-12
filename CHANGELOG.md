@@ -12,7 +12,10 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 - **Escritas pedem nível de escrita:** editar lead, mover etapa, atribuir e registrar atividade pedem "editar próprios" em leads; enviar mensagem, enviar em grupo e pedir repasse pedem "responder"; criar e mudar tarefas pedem "editar próprios" em tarefas. Os papéis padrão não perdem nada; quem foi configurado só para ver passa a ser recusado. Quem foi limitado de propósito a "editar próprios" (por exemplo, um gerente) só altera os próprios leads e tarefas.
 - **Lista da equipe pela API** sem e-mail nem permissões para chaves sem acesso à Equipe.
 - **Agenda pelo agente externo:** chave agente marca, remarca e cancela com a mesma política da IA da agenda (desligada, propõe para a equipe aprovar ou marca sozinha). Fechar recurso, mudar status e resolver conflito continuam só com pessoas.
-- **Registro de qual chave fez** envios, exclusões e confirmações.
+- **Registro de qual chave fez** envios, exclusões e confirmações. Na agenda, marcar, remarcar e cancelar por chave agente ficam registrados com a chave e a origem "agente pela API".
+- **Mudança incompatível:** `GET /api/v1/team-members` com chave sem acesso à Equipe (o padrão de atendentes e agentes de IA) não traz mais e-mail nem permissões dos membros; continuam id, nome, tipo, papel e status.
+- **Mudança incompatível:** só administradores criam chave para outro membro (pessoa ou agente de IA). Quem gerencia chaves sem ser administrador cria apenas a própria. Chave criada para outra pessoa guarda o acesso do momento da criação (não cresce se o membro for promovido) e deixa de valer se quem a criou for removido.
+- **Lançar campanha** com chave que age como agente e qualquer confirmação marcada responde 403: a campanha fica pronta para uma pessoa lançar.
 
 ### MCP 0.8.0: 16 ferramentas novas e proteções
 

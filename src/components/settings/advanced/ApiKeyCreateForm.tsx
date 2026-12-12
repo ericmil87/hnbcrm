@@ -7,6 +7,7 @@ import { ChoiceCards } from "@/components/agenda/ChoiceCards";
 import { cn } from "@/lib/utils";
 import {
   PERMISSION_CATEGORIES,
+  intersectPermissions,
   isReadOnlyPermissions,
   memberPermissions,
   presetPermissions,
@@ -35,6 +36,10 @@ interface ApiKeyCreateFormProps {
   members: ApiKeyFormMember[];
   /** Membro logado: só ele pode criar uma chave que "age como eu". */
   currentMemberId?: string;
+  /** Só admin escolhe outro membro; os demais criam a própria chave (o servidor recusa o resto). */
+  canChooseMember: boolean;
+  /** Permissões de quem cria: a chave para outro membro nunca passa delas (retrato gravado no servidor). */
+  creatorPermissions?: Permissions;
   submitting?: boolean;
   onSubmit: (values: ApiKeyFormValues) => void;
   onCancel: () => void;
@@ -46,14 +51,29 @@ const PRESET_OPTIONS = [
   { value: "member" as const, title: "Completo do membro", hint: "Tudo o que o membro pode, e acompanha o membro se ele mudar." },
 ];
 
-/** Permissões que a chave terá de fato (o preset nunca passa do membro). */
-export function effectivePresetPermissions(preset: ApiKeyPreset, member: ApiKeyFormMember): Permissions {
-  return presetPermissions(preset, member) ?? memberPermissions(member);
+/**
+ * Permissões que a chave terá de fato: o preset nunca passa do membro e, criada por outra pessoa, nunca passa
+ * de quem cria (mesma conta do servidor em `apiKeys.insertApiKey`).
+ */
+export function effectivePresetPermissions(preset: ApiKeyPreset, member: ApiKeyFormMember, creatorPermissions?: Permissions): Permissions {
+  const base = presetPermissions(preset, member) ?? memberPermissions(member);
+  return creatorPermissions ? intersectPermissions(base, creatorPermissions) : base;
 }
 
-export function ApiKeyCreateForm({ members, currentMemberId, submitting, onSubmit, onCancel }: ApiKeyCreateFormProps) {
+export function ApiKeyCreateForm({
+  members: allMembers,
+  currentMemberId,
+  canChooseMember,
+  creatorPermissions,
+  submitting,
+  onSubmit,
+  onCancel,
+}: ApiKeyCreateFormProps) {
+  const members = canChooseMember ? allMembers : allMembers.filter((m) => m._id === currentMemberId);
   const [name, setName] = useState("");
-  const [memberId, setMemberId] = useState(members.find((m) => m.type === "ai")?._id ?? members[0]?._id ?? "");
+  const [memberId, setMemberId] = useState(
+    canChooseMember ? (allMembers.find((m) => m.type === "ai")?._id ?? allMembers[0]?._id ?? "") : (currentMemberId ?? "")
+  );
   const [preset, setPreset] = useState<ApiKeyPreset>("attendance");
   const [actsAs, setActsAs] = useState<"agent" | "person">("agent");
   const [confirmPerson, setConfirmPerson] = useState(false);
@@ -62,7 +82,10 @@ export function ApiKeyCreateForm({ members, currentMemberId, submitting, onSubmi
   const member = members.find((m) => m._id === memberId);
   const isHuman = member?.type === "human";
   const isSelf = !!member && member._id === currentMemberId;
-  const effective = useMemo(() => (member ? effectivePresetPermissions(preset, member) : null), [member, preset]);
+  const effective = useMemo(
+    () => (member ? effectivePresetPermissions(preset, member, member._id !== currentMemberId ? creatorPermissions : undefined) : null),
+    [member, preset, currentMemberId, creatorPermissions]
+  );
   const readOnly = effective ? isReadOnlyPermissions(effective) : false;
   const asPerson = isHuman && isSelf && actsAs === "person";
   const canSubmit = !!member && name.trim().length > 0 && (!asPerson || confirmPerson) && !submitting;
@@ -98,7 +121,14 @@ export function ApiKeyCreateForm({ members, currentMemberId, submitting, onSubmi
       {members.length === 0 ? (
         <p className="text-sm text-semantic-warning">Nenhum membro ativo encontrado.</p>
       ) : (
-        <Select label="Membro dono da chave" value={memberId} onValueChange={selectMember} groups={groups} />
+        <Select
+          label="Membro dono da chave"
+          value={memberId}
+          onValueChange={selectMember}
+          groups={groups}
+          disabled={!canChooseMember}
+          hint={canChooseMember ? undefined : "Só um administrador cria chave para outro membro."}
+        />
       )}
 
       <div className="space-y-2">

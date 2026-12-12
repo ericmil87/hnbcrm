@@ -1257,6 +1257,38 @@ describe("chave agente na agenda (P1-2): mesma política da IA nativa", () => {
     expect((await t.run((ctx) => ctx.db.get(id as Id<"schedAppointments">)))?.status).toBe("cancelled");
   });
 
+  test("auditoria dos três atos: via rest_agent + apiKeyId", async () => {
+    await setAi({ changeToolsEnabled: true, cancel: "auto", reschedule: "auto", autoAck: AUTO_ACK(), cancelMinNoticeHours: 0, book: "auto", firstVisitNeedsApproval: false });
+    const keyId = await t.run(async (ctx) => (await ctx.db.query("apiKeys").collect()).find((k) => k.name === "ai")!._id);
+    const b = await agentBook("ai", "au-1");
+    expect(b.status).toBe(201);
+    const moved = await post("ai", "/appointments/reschedule", { appointmentId: b.json.appointmentId, startsAtLocal: `${MON}T14:00` });
+    expect(moved.status).toBe(200);
+    const c = await post("ai", "/appointments/cancel", { appointmentId: moved.json.appointmentId });
+    expect(c.status).toBe(200);
+    const logs = (await t.run((ctx) => ctx.db.query("auditLogs").collect())).filter((l) => l.entityType === "schedAppointment");
+    const created = logs.find((l) => l.action === "create");
+    const rescheduled = logs.find((l) => (l.metadata as Json)?.rescheduledToId !== undefined);
+    const cancelled = logs.find((l) => (l.metadata as Json)?.byClass === "ai");
+    for (const [name, l] of [["create", created], ["reschedule", rescheduled], ["cancel", cancelled]] as const) {
+      expect(l?.metadata, name).toMatchObject({ via: "rest_agent", apiKeyId: keyId });
+    }
+  });
+
+  test("remarcar/cancelar com conversationId diferente da conversa do agendamento = 409 outra_conversa", async () => {
+    await setAi({ changeToolsEnabled: true, cancelMinNoticeHours: 0 });
+    const id = await staffBooked("oc-1");
+    const other = await t.run((ctx) =>
+      ctx.db.insert("conversations", { organizationId: s.orgId, leadId: s.leadId, channel: "whatsapp", status: "active", messageCount: 0, createdAt: NOW, updatedAt: NOW } as never)
+    );
+    for (const path of ["/appointments/reschedule", "/appointments/cancel"]) {
+      const r = await post("ai", path, { appointmentId: id, conversationId: other, startsAtLocal: `${MON}T14:00` });
+      expect(r.status, path).toBe(409);
+      expect(r.json, path).toMatchObject({ code: "agent_policy", reason: "outra_conversa" });
+    }
+    expect(await appts()).toHaveLength(1);
+  });
+
   test("carteira por responsável: chave agente de membro restrito não age em conversa de outro número (404)", async () => {
     await t.run(async (ctx) => {
       const org = (await ctx.db.get(s.orgId))!;

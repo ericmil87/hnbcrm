@@ -29,3 +29,5 @@ A lista de atrasadas lia uma janela fixa e filtrava em JS: no caminho "vê tudo"
 ## RBAC de escrita "próprio × de todos" (frente K, 12/12/2026)
 
 As mutations de tarefa do app (`createTask`, `updateTask`, `completeTask`, `moveTaskToColumn`, `reorderTask`, `setAssignees`, `cancelTask`, `assignTask`, `snoozeTask`, `deleteTask`, `updateChecklist`, `toggleChecklistItem`, `bulkUpdateTasks`, `taskComments.addComment`) e as `internal*` da REST passam por `lib/recordAccess`: abaixo de `tasks: edit_own` = recusa; `edit_own` escreve nas próprias (criada pelo ator ou com ele entre os responsáveis) e, nas de colegas, só para os papéis cujo padrão é `edit_own` (agent, ai), por compatibilidade; `edit_all` em todas. Detalhes e o porquê em `security.md`.
+
+**Comentário é colaboração (decisão de 12/12/2026):** `addComment`/`internalAddComment` só exigem o nível de escrita (`tasks: edit_own`), não que a tarefa seja do ator: quem tem `edit_own` comenta na tarefa de um colega (colaborar não altera a tarefa). Só leitura continua recusado. Teste que fixa: `apiKeyPermissions.test.ts` ("comentário em tarefa é colaboração").

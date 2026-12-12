@@ -265,7 +265,7 @@ export function registerSchedulingTools(server: McpServer, client: HnbCrmClient)
     "Move an appointment to a new time: creates the new appointment and closes the old one (rescheduled) atomically. Get the new time from crm_find_slots (with rescheduleAppointmentId) and preview it first (crm_preview_appointment with rescheduleAppointmentId). Without resourceIds it keeps the CURRENT resources and never swaps them: if the current room/professional is closed or blocked at the new time the result is a 409 (severity warn, only a human may force it) and if it is full a 409 with alternatives; to move to another room pass the resourceIds of a crm_find_slots slot. A 409 carries alternatives. Send an idempotencyKey to make a retry safe. AGENT KEYS: same policy as the built-in AI (needs organization.agenda.aiChangesEnabled): reschedule auto = moved, propose = a change request (pending_approval) while the original stays valid; blocked by policy = 409 code agent_policy with a reason (leave it to a human); force is refused.",
     {
       appointmentId: z.string().describe("Appointment to move"),
-      conversationId: z.string().optional().describe("Agent keys: the customer's 1:1 conversation (default: the appointment's conversation)"),
+      conversationId: z.string().optional().describe("Agent keys: the appointment's 1:1 conversation (default; a different one = 409 agent_policy)"),
       startsAtLocal: localTime("New start."),
       resourceIds: resourceIds.optional(),
       allowResourceFallback: allowResourceFallback.optional(),
@@ -288,7 +288,7 @@ export function registerSchedulingTools(server: McpServer, client: HnbCrmClient)
     "Cancel an appointment (frees the resources and fires the appointment.cancelled webhook). `lateCancel` in the result says it was inside the late-cancellation window. Confirm with the user first. AGENT KEYS: same policy as the built-in AI (needs organization.agenda.aiChangesEnabled): a pending request can be withdrawn; a scheduled appointment only when the organization lets the AI cancel (else 409 code agent_policy with a reason: leave it to a human). Confirm with the customer in the conversation before cancelling.",
     {
       appointmentId: z.string().describe("Appointment to cancel"),
-      conversationId: z.string().optional().describe("Agent keys: the customer's 1:1 conversation (default: the appointment's conversation)"),
+      conversationId: z.string().optional().describe("Agent keys: the appointment's 1:1 conversation (default; a different one = 409 agent_policy)"),
       reason: z.string().max(200).optional().describe("Why it was cancelled"),
       cancelledBy: z.enum(["staff", "client"]).optional().describe("Who asked for the cancellation (default staff; client = only records it, never notifies the customer)"),
       notifyCustomer: notifyCustomer.optional(),

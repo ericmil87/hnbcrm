@@ -29,8 +29,10 @@ import {
   API_KEY_ABOVE_CREATOR_ERROR,
   API_KEY_ABOVE_MEMBER_ERROR,
   API_KEY_AI_PERSON_ERROR,
+  API_KEY_OTHER_MEMBER_ERROR,
   API_KEY_PERSON_ERROR,
 } from "./apiKeys";
+import { HUMAN_ACK_REQUIRED_ERROR } from "./lib/whatsappCheck";
 
 const modules = import.meta.glob("./**/!(*.*.*)*.*s");
 const NOW = Date.UTC(2026, 11, 12, 15, 0);
@@ -87,6 +89,8 @@ async function seed() {
     // Chave ACIMA do membro (gravada à mão): não amplia.
     await addKey("readerAsAdmin", reader, { permissions: DEFAULT_PERMISSIONS.admin });
     await addKey("agentAsAgent", agent, { actsAs: "agent" });
+    // Admin humano com chave que age como agente: tem campaigns:full, mas não dá aceites de pessoa.
+    await addKey("adminAsAgent", admin, { actsAs: "agent" });
     await addKey("agentAsPerson", agent, { actsAs: "person" });
 
     const boardId = await ctx.db.insert("boards", { organizationId, name: "Vendas", color: "#6366f1", isDefault: true, order: 0, createdAt: now, updatedAt: now });
@@ -379,17 +383,20 @@ describe("criar e listar chaves (P1-3, P2-1, P2-2)", () => {
       organizationId: s.organizationId, teamMemberId: s.agent, name: "nova", keyHash: `h-${Math.random()}`, actorId: s.admin, ...args,
     } as never);
 
-  test("preset, subconjunto, limite de quem cria e actsAs", async () => {
+  test("preset, subconjunto, quem cria para quem e actsAs", async () => {
     const s = await seed();
     const ro = await insert(s, { preset: "readOnly" });
     const roDoc = await t.run((ctx) => ctx.db.get(ro));
     expect(isReadOnlyPermissions(roDoc!.permissions as Permissions)).toBe(true);
     expect(roDoc!.actsAs).toBe("agent"); // humano: agente por padrão
+    expect(roDoc!.createdBy).toBe(s.admin);
 
     await expect(insert(s, { permissions: DEFAULT_PERMISSIONS.admin })).rejects.toThrow(API_KEY_ABOVE_MEMBER_ERROR);
-    // gerente (apiKeys: manage) não cria chave mais poderosa que ele
-    await expect(insert(s, { teamMemberId: s.admin, actorId: s.manager })).rejects.toThrow(API_KEY_ABOVE_CREATOR_ERROR);
-    expect(await insert(s, { actorId: s.manager })).toBeDefined();
+    // só admin cria chave para OUTRO membro (pessoa ou IA); gerente (apiKeys: manage) só a própria
+    await expect(insert(s, { teamMemberId: s.admin, actorId: s.manager })).rejects.toThrow(API_KEY_OTHER_MEMBER_ERROR);
+    await expect(insert(s, { teamMemberId: s.ai, actorId: s.manager })).rejects.toThrow(API_KEY_OTHER_MEMBER_ERROR);
+    await expect(insert(s, { teamMemberId: s.ai, actorId: s.narrow })).rejects.toThrow(API_KEY_OTHER_MEMBER_ERROR);
+    expect(await insert(s, { teamMemberId: s.manager, actorId: s.manager })).toBeDefined();
     // sem apiKeys: manage = recusa
     await expect(insert(s, { actorId: s.agent })).rejects.toThrow(/Permissão insuficiente/);
 
@@ -397,9 +404,48 @@ describe("criar e listar chaves (P1-3, P2-1, P2-2)", () => {
     await expect(insert(s, { actsAs: "person", confirmActsAsPerson: true })).rejects.toThrow(API_KEY_PERSON_ERROR); // admin para o atendente
     await expect(insert(s, { teamMemberId: s.admin, actsAs: "person" })).rejects.toThrow(API_KEY_PERSON_ERROR); // sem aceite
     const mine = await insert(s, { teamMemberId: s.admin, actsAs: "person", confirmActsAsPerson: true });
+    const mineDoc = await t.run((ctx) => ctx.db.get(mine));
+    expect(mineDoc!.permissions).toBeUndefined(); // "completo do membro" sem retrato só na própria chave
     const audit = await t.run(async (ctx) => (await ctx.db.query("auditLogs").collect()).find((l) => l.entityId === mine));
     expect(audit).toMatchObject({ severity: "high", action: "create" });
-    expect(audit!.metadata).toMatchObject({ actsAs: "person", preset: "member", actsAsPersonAck: { by: s.admin, at: NOW } });
+    expect(audit!.metadata).toMatchObject({ actsAs: "person", preset: "member", snapshot: false, actsAsPersonAck: { by: s.admin, at: NOW } });
+  });
+
+  test("chave criada para outro membro grava o retrato e não cresce quando o membro é promovido", async () => {
+    const s = await seed();
+    const keyHash = await sha256Hex(KEY("forAgent"));
+    const id = await insert(s, { teamMemberId: s.agent, keyHash, name: "forAgent" });
+    const doc = await t.run((ctx) => ctx.db.get(id));
+    expect(doc!.permissions).toEqual(DEFAULT_PERMISSIONS.agent); // preset "member" ∩ membro ∩ criador
+    await t.run((ctx) => ctx.db.patch(s.agent, { role: "admin" }));
+    const me = await get("forAgent", "/api/v1/me");
+    expect(me.json.permissions).toEqual(DEFAULT_PERMISSIONS.agent);
+    expect(me.json.key.hasOwnPermissions).toBe(true);
+    // e acompanha para baixo: membro rebaixado rebaixa a chave
+    await t.run((ctx) => ctx.db.patch(s.agent, { role: "agent", permissions: READ_ONLY_MEMBER }));
+    expect((await get("forAgent", "/api/v1/me")).json.permissions).toEqual(READ_ONLY_MEMBER);
+  });
+
+  test("retrato limitado por quem cria: admin com permissões reduzidas não dá à chave mais do que tem", async () => {
+    const s = await seed();
+    await t.run((ctx) => ctx.db.patch(s.admin, { permissions: { ...DEFAULT_PERMISSIONS.admin, leads: "view_all" } }));
+    const id = await insert(s, { teamMemberId: s.manager });
+    const doc = await t.run((ctx) => ctx.db.get(id));
+    expect(doc!.permissions!.leads).toBe("view_all");
+    expect(doc!.permissions!.inbox).toBe("full");
+  });
+
+  test("criador removido derruba a chave que criou para outro (401); a própria e as antigas seguem", async () => {
+    const s = await seed();
+    await insert(s, { teamMemberId: s.agent, keyHash: await sha256Hex(KEY("byAdmin")), name: "byAdmin" });
+    await insert(s, { teamMemberId: s.manager, actorId: s.manager, keyHash: await sha256Hex(KEY("ownMgr")), name: "ownMgr" });
+    expect((await get("byAdmin", "/api/v1/me")).status).toBe(200);
+    await t.run((ctx) => ctx.db.patch(s.admin, { removedAt: NOW }));
+    const dead = await get("byAdmin", "/api/v1/me");
+    expect(dead.status).toBe(401);
+    expect(dead.json.error).toBe((await call("nope", "GET", "/api/v1/me")).json.error);
+    expect((await get("ownMgr", "/api/v1/me")).status).toBe(200);
+    expect((await get("agent", "/api/v1/me")).status).toBe(200); // chave antiga sem createdBy
   });
 
   test("listagem sem keyHash nem estado do limite; verifyKeyManager exige apiKeys:manage", async () => {
@@ -427,5 +473,31 @@ describe("criar e listar chaves (P1-3, P2-1, P2-2)", () => {
     expect(await manager.query(internal.apiKeys.verifyKeyManager, { organizationId: s.organizationId })).toEqual({ _id: s.manager });
     const agent = t.withIdentity({ subject: `${await userOf(s.agent)}|s1` });
     expect(await agent.query(internal.apiKeys.verifyKeyManager, { organizationId: s.organizationId })).toBeNull();
+  });
+});
+
+describe("aceites de campanha são só de pessoa (POST /campaigns/launch)", () => {
+  test.each(["consentAck", "bridgeRiskAck", "newNumberRiskAck", "groupMembersDmAck", "overrideAck"])(
+    "chave agente com %s=true = 403; sem aceite segue o fluxo; pessoa segue",
+    async (ack) => {
+      await seed();
+      const fake = "k57abcdefghijklmnopqrstuvwxyz012";
+      const refused = await post("adminAsAgent", "/api/v1/campaigns/launch", { campaignId: fake, [ack]: true });
+      expect(refused.status).toBe(403);
+      expect(refused.json.error).toBe(HUMAN_ACK_REQUIRED_ERROR);
+      const noAck = await post("adminAsAgent", "/api/v1/campaigns/launch", { campaignId: fake });
+      expect(noAck.status).not.toBe(403);
+      const person = await post("admin", "/api/v1/campaigns/launch", { campaignId: fake, [ack]: true });
+      expect(person.status).not.toBe(403);
+    }
+  );
+});
+
+describe("comentário em tarefa é colaboração (decisão fixada)", () => {
+  test("edit_own comenta na tarefa de um colega; só leitura não comenta", async () => {
+    const s = await seed();
+    const ok = await post("narrow", "/api/v1/tasks/comments/add", { taskId: s.taskOfAgent, content: "posso ajudar" });
+    expect(ok.status).toBe(201);
+    expect((await post("reader", "/api/v1/tasks/comments/add", { taskId: s.taskOfAgent, content: "x" })).status).toBe(403);
   });
 });

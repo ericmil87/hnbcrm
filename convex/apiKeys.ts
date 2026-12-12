@@ -39,6 +39,7 @@ const apiKeyViewValidator = v.object({
   createdAt: v.number(),
   permissions: v.optional(permissionsValidator),
   actsAs: v.optional(v.union(v.literal("agent"), v.literal("person"))),
+  createdBy: v.optional(v.id("teamMembers")),
   readOnly: v.boolean(),
 });
 
@@ -55,6 +56,7 @@ function apiKeyView(key: Doc<"apiKeys">, member: Doc<"teamMembers"> | null | und
     createdAt: key.createdAt,
     ...(key.permissions ? { permissions: key.permissions } : {}),
     ...(key.actsAs ? { actsAs: key.actsAs } : {}),
+    ...(key.createdBy ? { createdBy: key.createdBy } : {}),
     readOnly: isReadOnlyPermissions(effectiveKeyPermissions(member, key.permissions)),
   };
 }
@@ -83,6 +85,7 @@ export const listApiKeysWithMembers = query({
       ...apiKeyViewValidator.fields,
       teamMemberName: v.union(v.string(), v.null()),
       teamMemberType: v.union(v.literal("human"), v.literal("ai"), v.null()),
+      createdByName: v.union(v.string(), v.null()),
     })
   ),
   handler: async (ctx, args) => {
@@ -93,13 +96,18 @@ export const listApiKeysWithMembers = query({
       .withIndex("by_organization", (q) => q.eq("organizationId", args.organizationId))
       .collect();
 
-    const memberMap = await batchGet(ctx.db, apiKeys.map((k) => k.teamMemberId));
+    const memberMap = await batchGet(ctx.db, [
+      ...apiKeys.map((k) => k.teamMemberId),
+      ...apiKeys.flatMap((k) => (k.createdBy ? [k.createdBy] : [])),
+    ]);
 
     return apiKeys.map((key) => {
       const member = memberMap.get(key.teamMemberId);
+      const creator = key.createdBy ? memberMap.get(key.createdBy) : undefined;
       return {
         ...apiKeyView(key, member),
         teamMemberName: member?.name ?? null,
+        createdByName: creator?.name ?? null,
         teamMemberType: member ? (member.type === "ai" ? ("ai" as const) : ("human" as const)) : null,
       };
     });
@@ -190,6 +198,12 @@ export const getByKeyHash = internalQuery({
       isMembershipRevoked(teamMember)
     ) {
       return null;
+    }
+    // Criada por OUTRO membro que depois foi removido: a chave cai junto (mesma resposta de chave inválida).
+    // Chave antiga sem `createdBy` segue como antes.
+    if (apiKey.createdBy && apiKey.createdBy !== apiKey.teamMemberId) {
+      const creator = await ctx.db.get(apiKey.createdBy);
+      if (!creator || creator.organizationId !== apiKey.organizationId || isMembershipRevoked(creator)) return null;
     }
     return {
       ...apiKey,
@@ -335,6 +349,8 @@ export const API_KEY_ABOVE_CREATOR_ERROR = "Não é possível criar uma chave co
 export const API_KEY_PERSON_ERROR =
   "Só a própria pessoa pode criar uma chave que age como ela, e precisa confirmar o aviso";
 export const API_KEY_AI_PERSON_ERROR = "Chave de membro de IA sempre age como agente";
+export const API_KEY_OTHER_MEMBER_ERROR =
+  "Só um administrador cria chave para outro membro. Você pode criar uma chave para você mesmo.";
 
 // Internal: Store a hashed API key (called from nodeActions.createApiKey)
 export const insertApiKey = internalMutation({
@@ -372,6 +388,10 @@ export const insertApiKey = internalMutation({
     }
     const creatorPerms = memberPermissions(creator);
     if (!hasPermission(creatorPerms, "apiKeys", "manage")) throw new Error("Permissão insuficiente");
+    // Chave para OUTRO membro (pessoa ou IA) só um admin cria; quem gerencia chaves sem ser admin cria só a
+    // própria. Fecha o desvio de um gerente rebaixado criando chave para o membro IA (exceção legada de edit_own).
+    const forOther = member._id !== creator._id;
+    if (forOther && creator.role !== "admin") throw new ConvexError(API_KEY_OTHER_MEMBER_ERROR);
 
     // Permissões próprias da chave: subconjunto explícito OU preset (já cruzado com o membro) OU nenhuma.
     const fromMember = memberPermissions(member);
@@ -379,12 +399,16 @@ export const insertApiKey = internalMutation({
     if (args.permissions) {
       const requested = completeLegacyPermissions(args.permissions as Permissions) as Permissions;
       if (!isSubsetOf(requested, fromMember)) throw new ConvexError(API_KEY_ABOVE_MEMBER_ERROR);
+      if (!isSubsetOf(requested, creatorPerms)) throw new ConvexError(API_KEY_ABOVE_CREATOR_ERROR);
       keyPermissions = requested;
     } else if (args.preset) {
       keyPermissions = presetPermissions(args.preset, member);
     }
+    // Criada por outra pessoa: grava SEMPRE o retrato (preset ∩ membro ∩ criador). A chave nunca fica "sem
+    // permissões próprias" e não cresce se o membro for promovido depois (a efetiva só acompanha para baixo).
+    // "Completo do membro" sem retrato só na chave que a pessoa cria para si.
+    if (forOther) keyPermissions = intersectPermissions(intersectPermissions(keyPermissions ?? fromMember, fromMember), creatorPerms);
     const effective = keyPermissions ? intersectPermissions(keyPermissions, fromMember) : fromMember;
-    // Quem tem `apiKeys: manage` sem ser admin não fabrica uma chave mais poderosa que ele mesmo.
     if (!isSubsetOf(effective, creatorPerms)) throw new ConvexError(API_KEY_ABOVE_CREATOR_ERROR);
 
     // Agente × pessoa: membro IA = sempre agente; humano = agente por padrão; pessoa só pela própria
@@ -407,6 +431,7 @@ export const insertApiKey = internalMutation({
       isActive: true,
       createdAt: now,
       actsAs,
+      createdBy: creator._id,
       ...(keyPermissions ? { permissions: keyPermissions } : {}),
       ...(args.expiresAt && { expiresAt: args.expiresAt }),
     });
@@ -418,6 +443,7 @@ export const insertApiKey = internalMutation({
       expiresAt: args.expiresAt,
       actsAs,
       preset: args.permissions ? "custom" : (args.preset ?? "member"),
+      snapshot: forOther,
       readOnly,
       // Aceite gravado: "esta chave age como eu, inclusive em confirmações".
       ...(actsAs === "person" ? { actsAsPersonAck: { by: creator._id, at: now } } : {}),

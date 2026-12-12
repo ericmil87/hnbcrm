@@ -4,6 +4,7 @@ import { useQuery, useMutation, useAction } from "convex/react";
 import { api } from "../../../../convex/_generated/api";
 import { Id } from "../../../../convex/_generated/dataModel";
 import { toast } from "sonner";
+import { ConvexError } from "convex/values";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
@@ -13,6 +14,7 @@ import { ApiKeyRevealModal } from "@/components/ui/ApiKeyRevealModal";
 import { Spinner } from "@/components/ui/Spinner";
 import { track } from "@/lib/analytics";
 import { ApiKeyCreateForm, type ApiKeyFormMember, type ApiKeyFormValues } from "./ApiKeyCreateForm";
+import { memberPermissions } from "../../../../convex/lib/apiKeyModel";
 
 const EMPTY_FORM = {};
 
@@ -20,6 +22,12 @@ const EMPTY_FORM = {};
 function actsAsOf(key: { actsAs?: "agent" | "person"; teamMemberType?: "human" | "ai" | null }): "agent" | "person" {
   if (key.teamMemberType === "ai") return "agent";
   return key.actsAs ?? "person";
+}
+
+/** Mensagem do servidor quando é um ConvexError de texto (regra de negócio, já em PT-BR); senão o texto padrão. */
+export function apiKeyErrorMessage(error: unknown, fallback: string): string {
+  if (error instanceof ConvexError && typeof error.data === "string" && error.data.trim()) return error.data;
+  return fallback;
 }
 
 export function ApiKeysPanel({ organizationId }: { organizationId: Id<"organizations"> }) {
@@ -70,7 +78,7 @@ export function ApiKeysPanel({ organizationId }: { organizationId: Id<"organizat
       track("api_key_created");
       saved();
     } catch (error) {
-      toast.error("Não foi possível criar a chave de integração.");
+      toast.error(apiKeyErrorMessage(error, "Não foi possível criar a chave de integração."));
     } finally {
       setSubmitting(false);
     }
@@ -85,7 +93,7 @@ export function ApiKeysPanel({ organizationId }: { organizationId: Id<"organizat
       toast.success("Chave revogada");
       cancelDelete();
     } catch (error) {
-      toast.error("Não foi possível revogar a chave.");
+      toast.error(apiKeyErrorMessage(error, "Não foi possível revogar a chave."));
     }
   };
 
@@ -112,6 +120,9 @@ export function ApiKeysPanel({ organizationId }: { organizationId: Id<"organizat
                 <h4 className="font-medium text-text-primary">{key.name}</h4>
                 <p className="text-sm text-text-secondary">
                   {key.teamMemberName && <span className="text-text-muted">{key.teamMemberName} &bull; </span>}
+                  {key.createdByName && key.createdBy !== key.teamMemberId && (
+                    <span className="text-text-muted">Criada por {key.createdByName} &bull; </span>
+                  )}
                   Criada em {new Date(key.createdAt).toLocaleDateString("pt-BR")}
                   {key.lastUsed && ` \u2022 Último uso ${new Date(key.lastUsed).toLocaleDateString("pt-BR")}`}
                   {key.expiresAt && ` \u2022 Expira ${new Date(key.expiresAt).toLocaleDateString("pt-BR")}`}
@@ -163,6 +174,8 @@ export function ApiKeysPanel({ organizationId }: { organizationId: Id<"organizat
         <ApiKeyCreateForm
           members={members}
           currentMemberId={currentMember?._id}
+          canChooseMember={currentMember?.role === "admin"}
+          creatorPermissions={currentMember ? memberPermissions(currentMember) : undefined}
           submitting={submitting}
           onSubmit={handleCreateApiKey}
           onCancel={() => cancel()}
