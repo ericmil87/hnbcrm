@@ -276,3 +276,59 @@ describe("POST /api/v1/conversations/start", () => {
     expect(res.status).toBe(403);
   });
 });
+
+describe("POST /api/v1/conversations/start com content por agente (guardas do envio REST)", () => {
+  async function asAi(t: TestConvex<typeof schema>, s: Awaited<ReturnType<typeof seed>>) {
+    await t.run(async (ctx) => ctx.db.patch(s.agentId, { type: "ai" })); // a AGENT_KEY passa a ser de um membro IA
+  }
+
+  test("conversa que já existia, assumida por humano: 409 human_owns_conversation e nada sai; sem content reabre", async () => {
+    const t = convexTest(schema, modules);
+    const s = await seed(t);
+    await asAi(t, s);
+    const first = await call(t, AGENT_KEY, "POST", "/api/v1/conversations/start", { channelConfigId: s.bridgeId, phone: "85 99999-4444", content: "Oi" });
+    expect(first.status).toBe(201);
+    const humanId = await t.run(async (ctx) => {
+      const id = await ctx.db.insert("teamMembers", {
+        organizationId: s.organizationId, userId: await ctx.db.insert("users", {}), name: "Ana", role: "admin", type: "human",
+        status: "active", createdAt: NOW, updatedAt: NOW,
+      });
+      await ctx.db.patch(first.json.conversationId, { aiPausedUntil: Number.MAX_SAFE_INTEGER });
+      await ctx.db.patch(first.json.leadId, { assignedTo: id });
+      return id;
+    });
+    const res = await call(t, AGENT_KEY, "POST", "/api/v1/conversations/start", { channelConfigId: s.bridgeId, phone: "85 99999-4444", content: "Oi de novo" });
+    expect(res.status).toBe(409);
+    expect(res.json).toMatchObject({ code: "human_owns_conversation", ownerMemberId: humanId });
+    const messages = await t.run(async (ctx) => (await ctx.db.query("messages").collect()).filter((m) => !m.isInternal));
+    expect(messages).toHaveLength(1);
+    expect((await call(t, AGENT_KEY, "POST", "/api/v1/conversations/start", { channelConfigId: s.bridgeId, phone: "85 99999-4444" })).status).toBe(201);
+  });
+
+  test("teto do agente: conversa nova com content conta e o estouro é 429 send_cap sem gravar nada", async () => {
+    const t = convexTest(schema, modules);
+    const s = await seed(t);
+    await asAi(t, s);
+    await t.run(async (ctx) => {
+      await ctx.db.insert("agentSendCounters", {
+        organizationId: s.organizationId, memberId: s.agentId, minuteStart: NOW - 10_000,
+        minuteCount: 30, hourStart: NOW - 10_000, hourCount: 30, updatedAt: NOW,
+      });
+    });
+    const res = await call(t, AGENT_KEY, "POST", "/api/v1/conversations/start", { channelConfigId: s.bridgeId, phone: "85 99999-4444", content: "Oi" });
+    expect(res.status).toBe(429);
+    expect(res.json).toMatchObject({ code: "send_cap", scope: "agent_minute" });
+    expect(await t.run(async (ctx) => (await ctx.db.query("contacts").collect()).length)).toBe(0);
+    // Sem content não é envio: não passa pelo teto.
+    expect((await call(t, AGENT_KEY, "POST", "/api/v1/conversations/start", { channelConfigId: s.bridgeId, phone: "85 99999-4444" })).status).toBe(201);
+  });
+
+  test("conversa nova com content soma 1 no contador do agente", async () => {
+    const t = convexTest(schema, modules);
+    const s = await seed(t);
+    await asAi(t, s);
+    expect((await call(t, AGENT_KEY, "POST", "/api/v1/conversations/start", { channelConfigId: s.bridgeId, phone: "85 99999-4444", content: "Oi" })).status).toBe(201);
+    const rows = await t.run(async (ctx) => await ctx.db.query("agentSendCounters").collect());
+    expect(rows).toMatchObject([{ memberId: s.agentId, minuteCount: 1, hourCount: 1 }]);
+  });
+});

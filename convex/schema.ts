@@ -4118,7 +4118,8 @@ const applicationTables = {
   // Registro técnico: fora do backup (EXCLUDED_BACKUP_TABLES), apagado no purge da org.
   restIdempotencyKeys: defineTable({
     organizationId: v.id("organizations"),
-    scope: v.literal("send_template"),
+    // `send_message` (POST /conversations/send) e `group_send` (POST /groups/send): frente J da rodada de segurança.
+    scope: v.union(v.literal("send_template"), v.literal("send_message"), v.literal("group_send")),
     // Opcional só por linhas antigas (24 h) gravadas antes do ator entrar no escopo; toda gravação
     // nova leva o ator, e a consulta sempre filtra por ele (linha sem ator nunca é casada).
     actorMemberId: v.optional(v.id("teamMembers")),
@@ -4131,6 +4132,18 @@ const applicationTables = {
   })
     .index("by_organization_and_scope_and_actor_and_key", ["organizationId", "scope", "actorMemberId", "key"])
     .index("by_organization_and_created_at", ["organizationId", "createdAt"]),
+
+  // Teto de envio de AGENTE pela REST (`lib/restSendGuard.ts`): janelas fixas de 1 min e 1 h por membro agente (todas
+  // as chaves dele somadas). Um doc por membro que já enviou; a contagem por conversa sai das mensagens, não daqui.
+  agentSendCounters: defineTable({
+    organizationId: v.id("organizations"),
+    memberId: v.id("teamMembers"),
+    minuteStart: v.number(),
+    minuteCount: v.number(),
+    hourStart: v.number(),
+    hourCount: v.number(),
+    updatedAt: v.number(),
+  }).index("by_organization_and_member", ["organizationId", "memberId"]),
 
   // Cache dos templates da Meta por canal (sync sob demanda).
   whatsappTemplates: defineTable({

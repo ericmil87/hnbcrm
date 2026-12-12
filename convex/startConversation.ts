@@ -49,6 +49,8 @@ import {
   type PortfolioChannel,
 } from "./lib/leadChannel";
 import { modulesOf } from "./lib/orgModules";
+import { isAgentActor } from "./lib/agentActor";
+import { assertRestSendAllowed, takeAgentSendSlot } from "./lib/restSendGuard";
 import { assertOutboundAllowed } from "./lib/readOnly";
 import { permissionsValidator } from "./schema";
 import { completeLegacyPermissions, hasPermission, resolvePermissions, type Permissions, type Role } from "./lib/permissions";
@@ -1159,7 +1161,7 @@ async function startConversationCore(
       );
     }
     // O aceite é SEMPRE de uma pessoa (mesma regra do `notOnWhatsappAck`): membro `ai` não aceita.
-    if (optedOut && member.type === "ai") throw new ConvexError(HUMAN_ACK_REQUIRED_ERROR);
+    if (optedOut && isAgentActor(member)) throw new ConvexError(HUMAN_ACK_REQUIRED_ERROR);
 
     // 5. Contato (cria só com permissão de contatos, como `createContact`)
     let createdContact = false;
@@ -1321,6 +1323,16 @@ async function startConversationCore(
     if (Object.keys(convPatch).length > 0) {
       await ctx.db.patch(conversationId, { ...convPatch, updatedAt: now });
       conversation = (await ctx.db.get(conversationId))!;
+    }
+
+    // 7b. Agente com 1ª mensagem: numa conversa que JÁ existia valem as guardas do envio REST (conversa assumida por
+    // humano, Atendente nativo, "não é cliente"); nova ou não, a mensagem conta no teto do agente. Recusa = a
+    // transação desfaz o que veio antes.
+    if (content && isAgentActor(member)) {
+      if (!createdConversation) {
+        await assertRestSendAllowed(ctx, { conversation, member, isInternal: false, optOutAck: args.optOutAck, now });
+      }
+      await takeAgentSendSlot(ctx, { conversation, member, isInternal: false, now });
     }
 
     // 8. Registro: activity no lead + audit da conversa (high com aceite de opt-out)
