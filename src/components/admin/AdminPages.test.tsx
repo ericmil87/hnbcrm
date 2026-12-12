@@ -59,10 +59,10 @@ describe("AdminOverviewView", () => {
     expect(screen.getByText("Teste grátis")).toBeInTheDocument();
     expect(screen.getByText(/Resumo gerado em 10\/12\/2026 03:20/)).toBeInTheDocument();
     expect(screen.getByText("cartão online")).toBeInTheDocument();
-    // growth (1 multi-series chart) + 8 single-series charts (3 in "Receita", 5 in "Outros números")
+    // growth (1 multi-series chart) + 9 single-series charts (3 in "Receita", 6 in "Outros números")
     const charts = screen.getAllByRole("img");
     const single = charts.filter((c) => /dias, total/.test(c.getAttribute("aria-label") ?? ""));
-    expect(single).toHaveLength(8);
+    expect(single).toHaveLength(9);
     expect(charts.length - single.length).toBe(1);
     expect(screen.getByRole("img", { name: /Cadastros, ativações, canais e novos pagantes/ })).toBeInTheDocument();
     // previous equal period is covered by the 14 rows: a comparison is shown
@@ -108,7 +108,7 @@ describe("AdminOverviewView", () => {
   it("explains a missing snapshot but still draws the series", () => {
     inRouter(<AdminOverviewView period={7} onPeriodChange={noop} now={NOW} data={{ snapshot: null, days: days(7, () => ({ signups: 1 })) }} />);
     expect(screen.getByText(/resumo geral .* ainda não foi gerado/)).toBeInTheDocument();
-    expect(screen.getAllByRole("img").length).toBe(9);
+    expect(screen.getAllByRole("img").length).toBe(10);
   });
 
   it("offers 7, 30 and 90 days and reports the choice", async () => {

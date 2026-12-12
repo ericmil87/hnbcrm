@@ -12,6 +12,7 @@ import schema from "./schema";
 import { PLATFORM_ADMIN_DENIED } from "./lib/platformAdmin";
 import { upsertInvoiceFromPayment } from "./lib/billingInvoices";
 import { channelConnectedAtOf, noteChannelConnected, isChannelConnectedNow, priorConnectionAt } from "./lib/platformActivation";
+import { recordAttendance } from "./lib/attendanceLedger";
 import {
   evaluateTrialExtension,
   isValidExtensionDays,
@@ -181,6 +182,66 @@ describe("canal conectado e org ativada", () => {
     expect(channelConnectedAtOf({ ...base, channel: "whatsapp", provider: "bridge", bridgeConnectedAt: 4 })).toBe(4);
     expect(channelConnectedAtOf({ ...base, channel: "instagram" })).toBe(9);
     expect(channelConnectedAtOf({ ...base, channel: "whatsapp", provider: "meta", firstConnectedAt: 2 })).toBe(2);
+  });
+});
+
+describe("orgsFirstAiAttendance (1º atendimento da IA)", () => {
+  async function conversationOf(organizationId: Id<"organizations">) {
+    return await t.run(async (ctx) => {
+      const configId = await ctx.db.insert("channelConfigs", {
+        organizationId, channel: "whatsapp", provider: "meta", displayName: "Número", phoneNumberId: "555000111", status: "active", createdAt: NOW, updatedAt: NOW,
+      });
+      const boardId = await ctx.db.insert("boards", { organizationId, name: "Vendas", color: "#6366f1", isDefault: true, order: 0, createdAt: NOW, updatedAt: NOW });
+      const stageId = await ctx.db.insert("stages", {
+        organizationId, boardId, name: "Novo", color: "#6366f1", order: 0, isClosedWon: false, isClosedLost: false, createdAt: NOW, updatedAt: NOW,
+      });
+      const contactId = await ctx.db.insert("contacts", { organizationId, firstName: "Cliente", phone: "+5581999990000", tags: [], createdAt: NOW, updatedAt: NOW });
+      const leadId = await ctx.db.insert("leads", {
+        organizationId, title: "Lead", contactId, boardId, stageId, value: 0, currency: "BRL", priority: "medium", temperature: "warm",
+        tags: [], customFields: {}, conversationStatus: "active", lastActivityAt: NOW, createdAt: NOW, updatedAt: NOW,
+      });
+      return await ctx.db.insert("conversations", {
+        organizationId, leadId, channel: "whatsapp", channelConfigId: configId, status: "active", lastInboundAt: NOW, messageCount: 0, createdAt: NOW, updatedAt: NOW,
+      });
+    });
+  }
+  const attend = (organizationId: Id<"organizations">, conversationId: Id<"conversations">, contactKey: string, opts: { at?: number; month?: string; mode?: "live" | "backfill" } = {}) =>
+    t.run((ctx) =>
+      recordAttendance(ctx, {
+        organizationId, month: opts.month ?? "2026-12", contactKey, conversationId, firstAt: opts.at ?? NOW, billing: "legacy", mode: opts.mode ?? "live",
+      }),
+    );
+
+  test("conta uma vez por org: o 1º atendimento carimba e soma; os seguintes não", async () => {
+    const org = await insertOrg(undefined);
+    const conv = await conversationOf(org);
+    await attend(org, conv, "c-1");
+    await attend(org, conv, "c-2", { at: NOW + 1000 });
+    await attend(org, conv, "c-3", { at: NOW + 2000, month: "2027-01" });
+    await drain();
+    expect((await t.run((ctx) => ctx.db.get(org)))?.firstAiAttendanceAt).toBe(NOW);
+    expect((await dayDoc())?.orgsFirstAiAttendance).toBe(1);
+  });
+
+  test("org com atendimento anterior (antes do carimbo) é carimbada em silêncio com a data real", async () => {
+    const org = await insertOrg(undefined);
+    const conv = await conversationOf(org);
+    await attend(org, conv, "c-old", { at: NOW - 40 * DAY, month: "2026-10", mode: "backfill" });
+    await attend(org, conv, "c-new");
+    await drain();
+    expect((await t.run((ctx) => ctx.db.get(org)))?.firstAiAttendanceAt).toBe(NOW - 40 * DAY);
+    expect((await dayDoc())?.orgsFirstAiAttendance ?? 0).toBe(0);
+  });
+
+  test("org de demonstração e modo backfill não contam", async () => {
+    const demo = await insertOrg(undefined, { demoMode: true });
+    await attend(demo, await conversationOf(demo), "c-1");
+    const other = await insertOrg(undefined);
+    await attend(other, await conversationOf(other), "c-1", { mode: "backfill" });
+    await drain();
+    expect((await t.run((ctx) => ctx.db.get(demo)))?.firstAiAttendanceAt).toBeUndefined();
+    expect((await t.run((ctx) => ctx.db.get(other)))?.firstAiAttendanceAt).toBeUndefined();
+    expect((await dayDoc())?.orgsFirstAiAttendance ?? 0).toBe(0);
   });
 });
 
@@ -374,7 +435,7 @@ describe("queries novas", () => {
     const admin = await insertAdmin();
     await t.run(async (ctx) => {
       const base = { subscriptionsActivated: 0, subscriptionsCanceled: 1, paymentsCount: 1, paymentsCents: 100, refundsCents: 0, updatedAt: NOW };
-      await ctx.db.insert("platformDailyStats", { day: "2026-12-09", signups: 10, orgsCreated: 8, trialsStarted: 4, channelsConnected: 3, orgsActivated: 4, firstPayments: 2, activeOrgs: 6, ...base });
+      await ctx.db.insert("platformDailyStats", { day: "2026-12-09", signups: 10, orgsCreated: 8, trialsStarted: 4, channelsConnected: 3, orgsActivated: 4, orgsFirstAiAttendance: 4, firstPayments: 2, activeOrgs: 6, ...base });
       await ctx.db.insert("platformDailyStats", {
         day: "2026-12-10",
         signups: 10,
@@ -395,9 +456,10 @@ describe("queries novas", () => {
     assertMatchesReturns(r, platformAdmin.kpis);
     expect(r.from).toBe("2026-12-04");
     expect(r.totals).toMatchObject({ signups: 20, orgsCreated: 10, orgsActivated: 4, firstPayments: 2, channelsConnected: 3 });
-    expect(r.funnel.map((f) => f.key)).toEqual(["signups", "orgsCreated", "orgsActivated", "firstPayments"]);
+    expect(r.funnel.map((f) => f.key)).toEqual(["signups", "orgsCreated", "orgsActivated", "orgsFirstAiAttendance", "firstPayments"]);
     expect(r.funnel[1]).toMatchObject({ count: 10, rateFromPrevious: 0.5, rateFromSignups: 0.5 });
-    expect(r.funnel[3].rateFromPrevious).toBe(0.5);
+    expect(r.funnel[3]).toMatchObject({ count: 4, rateFromPrevious: 1 });
+    expect(r.funnel[4].rateFromPrevious).toBe(0.5);
     expect(r.rates).toMatchObject({ activation: 0.4, trialToPaid: 0.5, activatedToPaid: 0.5, churn: 0.5 });
     expect(r.snapshot).toMatchObject({
       arpaCents: 10000, activatedShare: 0.5, activeShare7d: 0.5, annualShare: 0.25, cardShare: 0.5,
@@ -417,7 +479,7 @@ describe("queries novas", () => {
     });
     const r = await as(admin).query(api.platformAdmin.overview, { days: 7 });
     assertMatchesReturns(r, platformAdmin.overview);
-    expect(r.days[0]).toMatchObject({ channelsConnected: 0, orgsActivated: 0, firstPayments: 0, activeUsers: null, activeOrgs: null });
+    expect(r.days[0]).toMatchObject({ channelsConnected: 0, orgsActivated: 0, orgsFirstAiAttendance: 0, firstPayments: 0, activeUsers: null, activeOrgs: null });
   });
 
   test("listTrials: buckets por índice, dias restantes, ativada, canais, atividade e extensão", async () => {

@@ -41,6 +41,7 @@ export const platformMetricValidator = v.union(
   v.literal("firstPayments"),
   v.literal("activeUsers"),
   v.literal("activeOrgs"),
+  v.literal("orgsFirstAiAttendance"),
 );
 
 /**

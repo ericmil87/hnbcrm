@@ -923,6 +923,9 @@ const applicationTables = {
     // Painel /admin: instante em que a org ficou "ativada" (1º canal conectado). Carimbo único, fora de
     // `billing` (a porta de plano não o toca). Escrito só por `lib/platformActivation.ts` e pelo backfill.
     activatedAt: v.optional(v.number()),
+    // Painel /admin: 1º atendimento da IA a um cliente de verdade (resposta ou rascunho; o mesmo commit que
+    // grava `aiAttendances`). Carimbo único, escrito só por `lib/platformActivation.ts:noteFirstAiAttendance`.
+    firstAiAttendanceAt: v.optional(v.number()),
     // C1: carimbo "AAAA-MM-DD" (data local da org) do último resumo diário enviado.
     lastDailyDigestDate: v.optional(v.string()),
     onboardingMeta: v.optional(v.object({

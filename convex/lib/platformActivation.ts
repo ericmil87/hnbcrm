@@ -92,3 +92,30 @@ export async function noteChannelConnected(
   }
   return true;
 }
+
+/**
+ * Marco "1º atendimento da IA": chame logo depois de gravar um `aiAttendances` ao vivo. No-op se a org
+ * já tem `firstAiAttendanceAt` ou é de demonstração. Se a org já tinha atendimento anterior (dado de
+ * antes do carimbo), carimba em silêncio com a data real, sem contar. Senão carimba `at` e conta
+ * `orgsFirstAiAttendance` no dia. Devolve `true` quando contou.
+ */
+export async function noteFirstAiAttendance(
+  ctx: MutationCtx,
+  organizationId: Id<"organizations">,
+  at: number,
+): Promise<boolean> {
+  const org = await ctx.db.get(organizationId);
+  if (!org || org.firstAiAttendanceAt !== undefined || org.settings?.demoMode === true) return false;
+  const earliest = await ctx.db
+    .query("aiAttendances")
+    .withIndex("by_organization_and_month_and_firstAt", (q) => q.eq("organizationId", organizationId))
+    .order("asc")
+    .first();
+  if (earliest && earliest.firstAt < at) {
+    await ctx.db.patch(organizationId, { firstAiAttendanceAt: earliest.firstAt });
+    return false;
+  }
+  await ctx.db.patch(organizationId, { firstAiAttendanceAt: at });
+  await bumpPlatformStat(ctx, "orgsFirstAiAttendance", 1, at);
+  return true;
+}

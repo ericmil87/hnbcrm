@@ -41,6 +41,7 @@ describe("métricas", () => {
       "firstPayments",
       "activeUsers",
       "activeOrgs",
+      "orgsFirstAiAttendance",
     ]);
   });
 });
