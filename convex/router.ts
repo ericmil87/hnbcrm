@@ -48,7 +48,7 @@ import { IDEMPOTENCY_REUSED_MESSAGE } from "./lib/schedBookingOps";
 import { isoWithOffset } from "./lib/schedBookingEffects";
 import { AGENT_AGENDA_OFF, AGENT_BLOCKED_PREFIX, AGENT_CHANGE_OFF, AGENT_PERSON_ONLY } from "./lib/schedAgentRestOps";
 import { INVALID_JSON_MESSAGE, classifyRestError, sanitizeRestErrorMessage } from "./lib/restErrors";
-import { AMBIGUOUS_CONTACT_CODE, DUPLICATE_CONTACT_CODE } from "./contacts";
+import { AMBIGUOUS_CONTACT_CODE, CONTACT_EDIT_REQUIRED_CODE, DUPLICATE_CONTACT_CODE } from "./contacts";
 import { APPROVAL_THROTTLED_CODE } from "./approvals";
 import { isApprovalKind } from "./lib/approvalRequests";
 import { compactConversationRow } from "./lib/conversationRestView";
@@ -916,6 +916,8 @@ http.route({
           firstName: str("firstName"),
           lastName: str("lastName"),
           company: str("company"),
+          // Criar ou completar contato é edição de contatos (permissões EFETIVAS da chave).
+          canEditContacts: hasPermission(apiKeyRecord.permissions, "contacts", "edit"),
         });
         contactId = resolved.contactId;
         contactCreated = resolved.created;
@@ -978,6 +980,13 @@ http.route({
           }),
           { status: 409, headers: { "Content-Type": "application/json", ...corsHeaders } }
         );
+      }
+      const noContactEdit = convexErrorDataWithCode(error, CONTACT_EDIT_REQUIRED_CODE);
+      if (noContactEdit) {
+        return new Response(JSON.stringify({ error: noContactEdit.message, code: CONTACT_EDIT_REQUIRED_CODE }), {
+          status: 403,
+          headers: { "Content-Type": "application/json", ...corsHeaders },
+        });
       }
       return errorResponse(error instanceof Error ? error.message : "Internal server error");
     }

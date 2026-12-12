@@ -155,6 +155,83 @@ describe("P1-1: POST /leads/create não envia nada ao cliente", () => {
   });
 });
 
+describe("leads/create com contact: criar/completar contato exige contacts:edit", () => {
+  async function seedNoPhone(t: Awaited<ReturnType<typeof seed>>["t"], organizationId: Id<"organizations">) {
+    return await t.run(async (ctx) => {
+      await ctx.db.insert("webhooks", {
+        organizationId, name: "Tudo", url: "https://example.test/hook", events: ["*"], secret: "segredo", isActive: true, createdAt: NOW,
+      });
+      return await ctx.db.insert("contacts", {
+        organizationId, firstName: "Sem", email: "sem@fone.test", tags: [], createdAt: NOW, updatedAt: NOW,
+      });
+    });
+  }
+  async function restrictKey(t: Awaited<ReturnType<typeof seed>>["t"]) {
+    await t.run(async (ctx) => {
+      const key = (await ctx.db.query("apiKeys").collect()).find((k) => k.name === "k")!;
+      await ctx.db.patch(key._id, {
+        permissions: {
+          leads: "edit_all", contacts: "view", inbox: "none", tasks: "none", reports: "none",
+          team: "none", settings: "none", auditLogs: "none", apiKeys: "none", campaigns: "none",
+        },
+      } as any);
+    });
+  }
+  const contactEvents = async (t: Awaited<ReturnType<typeof seed>>["t"]) =>
+    (await t.run(async (ctx) => ctx.db.system.query("_scheduled_functions").collect()))
+      .filter((j) => j.name.includes("internalEnqueueEvent"))
+      .map((j) => j.args[0] as { event: string; payload: any })
+      .filter((a) => a.event === "contact.updated");
+
+  test("sem contacts:edit: reaproveita o contato existente SEM completar o telefone", async () => {
+    const { t, ids, post } = await seed();
+    const contactId = await seedNoPhone(t, ids.a.organizationId);
+    await restrictKey(t);
+    const res = await post("/api/v1/leads/create", { title: "X", contact: { email: "sem@fone.test", phone: "11 97777-1234" } });
+    expect(res.status).toBe(201);
+    const body = await res.json();
+    expect(body).toMatchObject({ contactId, contactCreated: false });
+    const c = await t.run(async (ctx) => ctx.db.get(contactId));
+    expect(c?.phone).toBeUndefined();
+    expect(c?.whatsappNumber).toBeUndefined();
+    expect(await contactEvents(t)).toEqual([]);
+  });
+
+  test("sem contacts:edit e sem contato achado: 403 contact_edit_required, nada criado", async () => {
+    const { t, ids, post } = await seed();
+    await restrictKey(t);
+    const res = await post("/api/v1/leads/create", { title: "Novo", contact: { email: "novo@x.test", firstName: "Novo" } });
+    expect(res.status).toBe(403);
+    const body = await res.json();
+    expect(body.code).toBe("contact_edit_required");
+    expect(body.error).toMatch(/contacts: edit/);
+    const counts = await t.run(async (ctx) => ({
+      leads: (await ctx.db.query("leads").withIndex("by_organization", (q) => q.eq("organizationId", ids.a.organizationId)).collect()).length,
+      contacts: (await ctx.db.query("contacts").withIndex("by_organization", (q) => q.eq("organizationId", ids.a.organizationId)).collect()).length,
+    }));
+    expect(counts).toEqual({ leads: 1, contacts: 1 });
+  });
+
+  test("com contacts:edit: completar o telefone audita, emite contact.updated com changedFields e atualiza searchText", async () => {
+    const { t, ids, post } = await seed();
+    const contactId = await seedNoPhone(t, ids.a.organizationId);
+    const res = await post("/api/v1/leads/create", { title: "X", contact: { email: "sem@fone.test", phone: "11 97777-1234" } });
+    expect(res.status).toBe(201);
+    const c = await t.run(async (ctx) => ctx.db.get(contactId));
+    expect(c?.phone).toBeTruthy();
+    expect(c?.whatsappNumber).toBe("5511977771234");
+    expect(c?.searchText).toContain(c!.phone!);
+    const audit = await t.run(async (ctx) =>
+      (await ctx.db.query("auditLogs").withIndex("by_organization", (q) => q.eq("organizationId", ids.a.organizationId)).collect())
+        .find((r) => r.entityId === contactId && r.action === "update")
+    );
+    expect(audit?.actorId).toBe(ids.a.adminId);
+    const ev = await contactEvents(t);
+    expect(ev).toHaveLength(1);
+    expect(ev[0].payload).toMatchObject({ contactId, changedFields: ["phone", "whatsappNumber"], source: "api" });
+  });
+});
+
 describe("P1-8: Idempotency-Key nas criações", () => {
   test("repetir leads/create com a mesma chave devolve o mesmo lead (replayed); corpo diferente = 409", async () => {
     const { t, ids, post } = await seed();
