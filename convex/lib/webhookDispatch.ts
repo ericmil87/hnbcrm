@@ -8,21 +8,22 @@
  *
  * Agora o gate acontece NA MUTATION, com uma consulta indexada direta (sem
  * flag/contador denormalizado — nada a manter em sincronia): org sem webhook
- * lê 0 documentos e não agenda nada. A action continua filtrando com o MESMO
- * predicado (`webhookMatches`) em `webhookTrigger.getMatchingWebhooks` —
- * defesa em profundidade, porque o webhook pode ser desativado entre o
- * agendamento e a execução.
+ * lê 0 documentos e não agenda nada. Quem casa agenda a MUTATION
+ * `webhookTrigger.internalEnqueueEvent`, que refiltra com o MESMO predicado
+ * (`webhookMatches`) — o webhook pode ser desativado entre o agendamento e a
+ * execução — e grava as entregas na fila. `nodeActions.triggerWebhooks`
+ * continua existindo só como shim para jobs antigos já agendados.
  *
- * Teste de build `webhookDispatchPort.test.ts` quebra se alguém voltar a
- * agendar `triggerWebhooks` direto.
+ * Teste de build `webhookDispatchPort.test.ts` quebra se alguém agendar
+ * `triggerWebhooks` ou `internalEnqueueEvent` fora desta porta.
  */
 import type { GenericDatabaseReader, Scheduler } from "convex/server";
 import { internal } from "../_generated/api";
 import type { DataModel, Doc, Id } from "../_generated/dataModel";
 
 /**
- * Teto de webhooks lidos por org — o MESMO da action, para o gate nunca
- * descartar um evento que a action entregaria (org com mais webhooks que
+ * Teto de webhooks lidos por org — o MESMO do enfileiramento, para o gate nunca
+ * descartar um evento que o enfileiramento entregaria (org com mais webhooks que
  * isso já era truncada antes).
  */
 export const WEBHOOK_SCAN_LIMIT = 100;
@@ -75,7 +76,9 @@ export async function scheduleWebhookEvent(
 ): Promise<boolean> {
   const webhooks = await orgWebhooks(ctx.db, args.organizationId);
   if (!webhooks.some((w) => webhookMatches(w, args.event))) return false;
-  await ctx.scheduler.runAfter(0, internal.nodeActions.triggerWebhooks, {
+  // Enfileira por MUTATION (não por action): o job não depende de uma action
+  // Node subir para o evento virar linha na fila, e a fila é transacional.
+  await ctx.scheduler.runAfter(0, internal.webhookTrigger.internalEnqueueEvent, {
     organizationId: args.organizationId,
     event: args.event,
     payload: args.payload,

@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
 /**
  * Gate de webhooks (perf Convex I/O, onda 2): `scheduleWebhookEvent` só agenda
- * `nodeActions.triggerWebhooks` quando a org tem um webhook ATIVO inscrito no
+ * `webhookTrigger.internalEnqueueEvent` quando a org tem um webhook ATIVO inscrito no
  * evento (ou em "*"). Org sem webhook = 0 jobs.
  */
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
@@ -10,14 +10,13 @@ import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import schema from "./schema";
 import { scheduleWebhookEvent, webhookMatches, WEBHOOK_SCAN_LIMIT } from "./lib/webhookDispatch";
-import { WEBHOOK_TRIGGERED_STAMP_MS } from "./webhookTrigger";
 
 const modules = import.meta.glob("./**/!(*.*.*)*.*s");
 
 type T = ReturnType<typeof convexTest>;
 
-// Relógio falso: o job agendado (runAfter 0) nunca dispara a action com fetch
-// real nem escreve depois que o teste acabou.
+// Relógio falso: o job agendado (runAfter 0) nunca roda sozinho nem escreve
+// depois que o teste acabou.
 beforeEach(() => {
   vi.useFakeTimers();
 });
@@ -65,7 +64,7 @@ async function emit(t: T, organizationId: Id<"organizations">, event: string) {
 async function webhookJobs(t: T) {
   return await t.run(async (ctx) => {
     const jobs = await ctx.db.system.query("_scheduled_functions").collect();
-    return jobs.filter((j) => j.name.includes("triggerWebhooks"));
+    return jobs.filter((j) => j.name.includes("internalEnqueueEvent"));
   });
 }
 
@@ -132,11 +131,11 @@ describe("scheduleWebhookEvent", () => {
     expect(await webhookJobs(t)).toHaveLength(1);
   });
 
-  test(`teto: lê até ${WEBHOOK_SCAN_LIMIT} webhooks (o mesmo da action) — além disso o evento cai`, async () => {
+  test(`teto: lê até ${WEBHOOK_SCAN_LIMIT} webhooks (o mesmo do enfileiramento) — além disso o evento cai`, async () => {
     const t = convexTest(schema, modules);
     const org = await seedOrg(t);
     // WEBHOOK_SCAN_LIMIT inativos ANTES do único que casa: fica fora da janela,
-    // exatamente como na action (`getMatchingWebhooks`), que também o perderia.
+    // exatamente como no enfileiramento, que também o perderia.
     await t.run(async (ctx) => {
       for (let i = 0; i < WEBHOOK_SCAN_LIMIT; i++) {
         await ctx.db.insert("webhooks", {
@@ -147,24 +146,45 @@ describe("scheduleWebhookEvent", () => {
     });
     await addWebhook(t, org, ["*"]);
     expect(await emit(t, org, "lead.created")).toBe(false);
-    const matching = await t.query(internal.webhookTrigger.getMatchingWebhooks, {
+    const enqueued = await t.mutation(internal.webhookTrigger.internalEnqueueEvent, {
       organizationId: org,
       event: "lead.created",
+      payload: {},
     });
-    expect(matching).toHaveLength(0);
+    expect(enqueued).toBe(0);
   });
 
-  test("a action devolve só os que casam (mesmo predicado)", async () => {
+  test("o enfileiramento cria entrega só para os que casam (mesmo predicado), com eventId gerado", async () => {
     const t = convexTest(schema, modules);
     const org = await seedOrg(t);
     await addWebhook(t, org, ["lead.created"]);
     await addWebhook(t, org, ["lead.updated"]);
     await addWebhook(t, org, ["*"], false);
-    const matching = await t.query(internal.webhookTrigger.getMatchingWebhooks, {
+    const enqueued = await t.mutation(internal.webhookTrigger.internalEnqueueEvent, {
       organizationId: org,
       event: "lead.created",
+      payload: { x: 1 },
     });
-    expect(matching).toHaveLength(1);
+    expect(enqueued).toBe(1);
+    const deliveries = await t.run(async (ctx) => ctx.db.query("webhookDeliveries").collect());
+    expect(deliveries).toHaveLength(1);
+    expect(deliveries[0].eventId).toMatch(/^evt_[0-9a-f]{24}$/);
+    const payload = await t.run(async (ctx) => ctx.db.get(deliveries[0].payloadId));
+    expect(JSON.parse(payload!.body)).toMatchObject({ id: deliveries[0].eventId, event: "lead.created", data: { x: 1 } });
+  });
+
+  test("eventId explícito é preservado (shim legado nodeActions.triggerWebhooks)", async () => {
+    const t = convexTest(schema, modules);
+    const org = await seedOrg(t);
+    await addWebhook(t, org, ["*"]);
+    await t.mutation(internal.webhookTrigger.internalEnqueueEvent, {
+      organizationId: org,
+      event: "lead.created",
+      payload: {},
+      eventId: "evt_fixo",
+    });
+    const d = await t.run(async (ctx) => ctx.db.query("webhookDeliveries").first());
+    expect(d!.eventId).toBe("evt_fixo");
   });
 });
 
@@ -201,46 +221,5 @@ describe("memo por transação", () => {
     // webhook criado depois: a transação seguinte enxerga
     await addWebhook(t, org, ["*"]);
     expect(await emit(t, org, "lead.created")).toBe(true);
-  });
-});
-
-describe("updateWebhookTriggered (carimbo de 5 min)", () => {
-  async function stampOf(t: T, id: Id<"webhooks">) {
-    return await t.run(async (ctx) => (await ctx.db.get(id))?.lastTriggered);
-  }
-
-  test("duas entregas seguidas gravam uma vez; depois de 5 min grava de novo", async () => {
-    vi.setSystemTime(new Date("2026-10-22T12:00:00Z"));
-    const t = convexTest(schema, modules);
-    const org = await seedOrg(t);
-    await addWebhook(t, org, ["*"]);
-    const id = await t.run(async (ctx) => (await ctx.db.query("webhooks").first())!._id);
-    expect(await stampOf(t, id) ?? undefined).toBeUndefined();
-
-    await t.mutation(internal.webhookTrigger.updateWebhookTriggered, { webhookId: id });
-    const first = await stampOf(t, id);
-    expect(first).toBe(Date.parse("2026-10-22T12:00:00Z"));
-
-    vi.setSystemTime(new Date(first! + 60_000));
-    await t.mutation(internal.webhookTrigger.updateWebhookTriggered, { webhookId: id });
-    expect(await stampOf(t, id)).toBe(first);
-
-    vi.setSystemTime(new Date(first! + WEBHOOK_TRIGGERED_STAMP_MS));
-    await t.mutation(internal.webhookTrigger.updateWebhookTriggered, { webhookId: id });
-    expect(await stampOf(t, id)).toBe(first! + WEBHOOK_TRIGGERED_STAMP_MS);
-  });
-
-  test("webhook apagado → no-op", async () => {
-    const t = convexTest(schema, modules);
-    const org = await seedOrg(t);
-    await addWebhook(t, org, ["*"]);
-    const id = await t.run(async (ctx) => {
-      const w = (await ctx.db.query("webhooks").first())!;
-      await ctx.db.delete(w._id);
-      return w._id;
-    });
-    await expect(
-      t.mutation(internal.webhookTrigger.updateWebhookTriggered, { webhookId: id })
-    ).resolves.toBeNull();
   });
 });

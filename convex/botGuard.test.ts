@@ -266,7 +266,7 @@ async function state(t: TestConvex<typeof schema>, seed: Seed) {
       .collect();
     const jobs = await ctx.db.system.query("_scheduled_functions").collect();
     const webhooks = jobs
-      .filter((j) => j.name.includes("triggerWebhooks"))
+      .filter((j) => j.name.includes("internalEnqueueEvent"))
       .map((j) => j.args[0] as { event: string; payload: Record<string, unknown> });
     const messages = await ctx.db
       .query("messages")

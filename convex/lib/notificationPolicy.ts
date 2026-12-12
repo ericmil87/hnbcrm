@@ -94,6 +94,8 @@ export const PREFERENCE_FLAG: Record<NotificationType, string> = {
   appointment_changed_by_other: "agendaChanged",
   // Suporte: resposta (ou resolução) do suporte num chamado aberto pelo membro.
   support_reply: "supportReply",
+  // Webhook de saída desativado sozinho por falhas seguidas (admins; sem e-mail).
+  webhook_auto_disabled: "webhookDisabled",
 };
 
 /**
@@ -171,6 +173,7 @@ export const NON_PERSONAL_FLAGS = new Set([
   "planAlert",
   "agendaActivity",
   "billingNotices",
+  "webhookDisabled",
 ]);
 
 /**

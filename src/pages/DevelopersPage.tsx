@@ -1418,28 +1418,190 @@ cp -r .claude/skills/hnbcrm/ ~/.sua-plataforma/skills/hnbcrm/`}</CodeBlock>
             </Card>
 
             <Card className="p-6 space-y-4">
+              <h3 className="font-semibold text-text-primary">Formato da entrega</h3>
+              <p className="text-sm text-text-secondary">
+                Cada aviso é um <code className="text-brand-400 bg-surface-overlay px-1.5 py-0.5 rounded text-xs">POST</code> com
+                corpo JSON <code className="text-brand-400 bg-surface-overlay px-1.5 py-0.5 rounded text-xs">{`{ id, event, timestamp, data }`}</code>.
+                O <code className="text-brand-400 bg-surface-overlay px-1.5 py-0.5 rounded text-xs">id</code> identifica o
+                evento e é o mesmo em todas as tentativas e reenvios: guarde os ids já processados e ignore repetidos.
+                O <code className="text-brand-400 bg-surface-overlay px-1.5 py-0.5 rounded text-xs">timestamp</code> do
+                corpo é a hora do evento (igual em todas as tentativas); a hora de cada tentativa vem em{" "}
+                <code className="text-brand-400 bg-surface-overlay px-1.5 py-0.5 rounded text-xs">X-HNBCRM-Timestamp</code>.
+                Não há garantia de ordem entre eventos. Só endereços <strong>https://</strong> públicos são aceitos.
+                Redirecionamentos 307/308 são seguidos (até 3 saltos, mesmo POST e mesmos cabeçalhos, sempre para
+                https público), e a tela avisa para atualizar a URL; 301, 302 e 303 contam como falha. Cada tentativa
+                espera até 30 s pela resposta, e qualquer status 2xx conta como entregue.
+              </p>
+              <div className="overflow-x-auto">
+                <table className="w-full text-left">
+                  <thead>
+                    <tr className="border-b border-border">
+                      <th className="py-2 px-3 text-xs font-semibold text-text-muted w-56">Cabeçalho</th>
+                      <th className="py-2 px-3 text-xs font-semibold text-text-muted">Conteúdo</th>
+                    </tr>
+                  </thead>
+                  <tbody className="text-sm text-text-secondary">
+                    {[
+                      ["X-HNBCRM-Event", "Nome do evento (ex.: lead.created)"],
+                      ["X-HNBCRM-Event-Id", "Id do evento (igual ao campo id do corpo); use para deduplicar"],
+                      ["X-HNBCRM-Delivery-Id", "Id desta entrega (o mesmo em todas as tentativas dela)"],
+                      ["X-HNBCRM-Timestamp", "Segundos Unix desta tentativa"],
+                      [
+                        "X-HNBCRM-Signature",
+                        "v1= + HMAC-SHA256 hex de `${timestamp}.${corpo cru}`. Nas 24 h seguintes a um novo segredo vêm duas, separadas por vírgula (v1=novo,v1=anterior): aceite se qualquer uma casar",
+                      ],
+                      [
+                        "X-Webhook-Signature",
+                        "Legado: sha256= + HMAC-SHA256 hex do corpo cru, sem carimbo de tempo. Continua sendo enviado; prefira o v1, que protege contra repetição",
+                      ],
+                      ["X-Webhook-Event", "Legado: nome do evento"],
+                    ].map(([name, desc]) => (
+                      <tr key={name} className="border-b border-border-subtle last:border-0">
+                        <td className="py-2 px-3 font-mono text-xs text-brand-400 align-top">{name}</td>
+                        <td className="py-2 px-3">{desc}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </Card>
+
+            <Card className="p-6 space-y-4">
               <h3 className="font-semibold text-text-primary">
-                Verificação de assinatura — HMAC-SHA256
+                Verificação de assinatura (v1, HMAC-SHA256)
               </h3>
               <p className="text-sm text-text-secondary">
-                Cada request de webhook inclui o header{" "}
-                <code className="text-brand-400 bg-surface-overlay px-1.5 py-0.5 rounded text-xs">
-                  X-Webhook-Signature
-                </code>{" "}
-                com a assinatura HMAC-SHA256 do body usando seu webhook secret.
+                O segredo (<code className="text-brand-400 bg-surface-overlay px-1.5 py-0.5 rounded text-xs">whsec_…</code>)
+                aparece ao criar o webhook e depois em Configurações &gt; Webhooks &gt; Ver segredo. Para verificar:
+                (1) use o corpo <strong>cru</strong>, exatamente os bytes recebidos, antes de qualquer JSON.parse;
+                (2) recuse se o carimbo de tempo estiver a mais de 5 minutos do seu relógio; (3) calcule o HMAC de{" "}
+                <code className="text-brand-400 bg-surface-overlay px-1.5 py-0.5 rounded text-xs">{"`${timestamp}.${corpo}`"}</code>{" "}
+                e compare em tempo constante com cada assinatura v1 do cabeçalho; (4) ignore um{" "}
+                <code className="text-brand-400 bg-surface-overlay px-1.5 py-0.5 rounded text-xs">X-HNBCRM-Event-Id</code>{" "}
+                já processado.
               </p>
-              <CodeBlock language="javascript">{`const crypto = require("crypto");
+              <CodeBlock language="javascript">{`// Node.js + Express: precisa do corpo CRU (express.raw), não do JSON já interpretado.
+const crypto = require("crypto");
+const express = require("express");
 
-function verifyWebhook(body, signature, secret) {
-  const expected = crypto
-    .createHmac("sha256", secret)
-    .update(body)
-    .digest("hex");
-  return crypto.timingSafeEqual(
-    Buffer.from(signature),
-    Buffer.from(expected)
+const SECRET = process.env.HNBCRM_WEBHOOK_SECRET; // whsec_...
+const TOLERANCE_SECONDS = 5 * 60;
+const seen = new Set(); // em produção: banco/Redis com expiração
+
+function verify(rawBody, headers) {
+  const timestamp = headers["x-hnbcrm-timestamp"];
+  const header = headers["x-hnbcrm-signature"] || "";
+  if (!/^\\d+$/.test(timestamp || "")) return false;
+  if (Math.abs(Date.now() / 1000 - Number(timestamp)) > TOLERANCE_SECONDS) return false;
+  const expected = Buffer.from(
+    crypto.createHmac("sha256", SECRET).update(timestamp + "." + rawBody).digest("hex"),
+    "hex"
   );
-}`}</CodeBlock>
+  return header.split(",").some((part) => {
+    const [version, hex] = part.trim().split("=");
+    if (version !== "v1" || !/^[0-9a-f]{64}$/.test(hex || "")) return false;
+    return crypto.timingSafeEqual(Buffer.from(hex, "hex"), expected); // mesmo tamanho (32 bytes)
+  });
+}
+
+const app = express();
+app.post("/hnbcrm", express.raw({ type: "application/json" }), (req, res) => {
+  const raw = req.body.toString("utf8");
+  if (!verify(raw, req.headers)) return res.status(401).end();
+  const eventId = req.headers["x-hnbcrm-event-id"];
+  if (seen.has(eventId)) return res.status(200).end(); // repetido: já tratado
+  seen.add(eventId);
+  const event = JSON.parse(raw);
+  // ... trate event.event / event.data ...
+  res.status(200).end();
+});`}</CodeBlock>
+              <CodeBlock language="python">{`# Python + Flask
+import hashlib, hmac, os, re, time
+from flask import Flask, request, abort
+
+SECRET = os.environ["HNBCRM_WEBHOOK_SECRET"].encode()  # whsec_...
+TOLERANCE_SECONDS = 5 * 60
+seen = set()  # em produção: banco/Redis com expiração
+
+def verify(raw_body: bytes, headers) -> bool:
+    # Cabeçalho malformado = 401, nunca 500: tudo dentro do try.
+    try:
+        timestamp = headers.get("X-HNBCRM-Timestamp", "")
+        if not re.fullmatch(r"\\d+", timestamp):  # só dígitos ASCII
+            return False
+        if abs(time.time() - int(timestamp)) > TOLERANCE_SECONDS:
+            return False
+        expected = hmac.new(SECRET, timestamp.encode() + b"." + raw_body, hashlib.sha256).hexdigest()
+        for part in headers.get("X-HNBCRM-Signature", "").split(","):
+            version, _, value = part.strip().partition("=")
+            if version == "v1" and hmac.compare_digest(value.encode(), expected.encode()):
+                return True
+    except (TypeError, ValueError, UnicodeError):
+        return False
+    return False
+
+app = Flask(__name__)
+
+@app.post("/hnbcrm")
+def hnbcrm_webhook():
+    raw = request.get_data()  # corpo cru, antes de request.json
+    if not verify(raw, request.headers):
+        abort(401)
+    event_id = request.headers.get("X-HNBCRM-Event-Id")
+    if event_id in seen:
+        return "", 200
+    seen.add(event_id)
+    event = request.get_json()
+    # ... trate event["event"] / event["data"] ...
+    return "", 200`}</CodeBlock>
+              <p className="text-sm text-text-secondary">
+                <strong>Legado:</strong> quem já verifica{" "}
+                <code className="text-brand-400 bg-surface-overlay px-1.5 py-0.5 rounded text-xs">X-Webhook-Signature</code>{" "}
+                continua funcionando sem mudar nada. O valor é{" "}
+                <code className="text-brand-400 bg-surface-overlay px-1.5 py-0.5 rounded text-xs">sha256=</code> seguido do
+                HMAC-SHA256 hex do corpo cru: retire o prefixo antes de comparar (comparar com o prefixo faz o{" "}
+                <code className="text-brand-400 bg-surface-overlay px-1.5 py-0.5 rounded text-xs">timingSafeEqual</code>{" "}
+                lançar erro). Ele não tem carimbo de tempo, então não protege contra repetição: migre para o v1.
+              </p>
+            </Card>
+
+            <Card className="p-6 space-y-4">
+              <h3 className="font-semibold text-text-primary">Tentativas, histórico e desativação</h3>
+              <div className="overflow-x-auto">
+                <table className="w-full text-left">
+                  <thead>
+                    <tr className="border-b border-border">
+                      <th className="py-2 px-3 text-xs font-semibold text-text-muted w-32">Tentativa</th>
+                      <th className="py-2 px-3 text-xs font-semibold text-text-muted">Quando</th>
+                    </tr>
+                  </thead>
+                  <tbody className="text-sm text-text-secondary">
+                    {[
+                      ["1ª", "Na hora"],
+                      ["2ª", "30 s depois da falha"],
+                      ["3ª", "5 min depois"],
+                      ["4ª", "30 min depois"],
+                      ["5ª", "2 h depois"],
+                      ["6ª (última)", "6 h depois"],
+                    ].map(([n, when]) => (
+                      <tr key={n} className="border-b border-border-subtle last:border-0">
+                        <td className="py-2 px-3 tabular-nums">{n}</td>
+                        <td className="py-2 px-3">{when}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <p className="text-sm text-text-secondary">
+                Falha é qualquer resposta fora de 2xx, falta de resposta em 30 s, redirecionamento 301/302/303 ou erro
+                de conexão. Responder <strong>410</strong> (Gone) encerra aquela entrega na hora, sem novas tentativas.
+                Cada webhook tem a própria fila (um receptor lento não atrasa os outros) e recebe no máximo 10 envios
+                em paralelo. O histórico de entregas (status HTTP, duração, tentativa e erro curto, nunca o conteúdo)
+                fica 7 dias em Configurações &gt; Webhooks &gt; Entregas, com botão para reenviar e para enviar um
+                evento de teste (<code className="text-brand-400 bg-surface-overlay px-1.5 py-0.5 rounded text-xs">webhook.test</code>,
+                com dados fictícios). Depois de 10 falhas seguidas ao longo de mais de 24 h o webhook é desativado
+                sozinho, os administradores recebem um aviso e a tela mostra o motivo; reative quando o receptor voltar.
+              </p>
             </Card>
 
             <Card className="p-6 space-y-4">

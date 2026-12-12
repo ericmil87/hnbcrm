@@ -162,6 +162,8 @@ export const IGNORED_FOR_TELEGRAM: ReadonlySet<NotificationType> = new Set<Notif
   // abre no app (`/app/suporte?ticket=`); o cartão genérico levaria ao Painel. Sino + push + e-mail
   // de reserva bastam.
   "support_reply",
+  // Webhook desativado: aviso administrativo que só se resolve na tela de Configurações → Webhooks. Sino basta.
+  "webhook_auto_disabled",
 ]);
 
 export function hasTelegramTemplate(type: NotificationType): boolean {

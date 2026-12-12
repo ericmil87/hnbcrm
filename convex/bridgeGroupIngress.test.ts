@@ -20,6 +20,8 @@ import schema from "./schema";
 import groupMessageFixture from "./__fixtures__/bridgeGroupMessage.json";
 import groupInfoEventFixture from "./__fixtures__/bridgeGroupInfoEvent.json";
 import joinedGroupFixture from "./__fixtures__/bridgeJoinedGroup.json";
+import { setSafeFetchDepsForTests } from "./lib/safeFetchNode";
+import { useFetchBackedSafeFetchForTests } from "./lib/safeFetchNode.test-helper";
 
 // Sob carga (suíte inteira em paralelo) alguns casos passam dos 5 s padrão; isolados passam.
 vi.setConfig({ testTimeout: 20_000 });
@@ -46,6 +48,8 @@ beforeEach(() => {
   vi.stubEnv("WA_BRIDGE_HMAC_SECRET", HMAC_SECRET);
 });
 afterEach(() => {
+  // Sempre, mesmo se o teste falhar no meio: o conector falso não vaza para o próximo.
+  setSafeFetchDepsForTests(null);
   vi.useRealTimers();
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
@@ -1150,6 +1154,8 @@ describe("guardas de envio numa sala (review de correção nº 2)", () => {
     });
     const fetchMock = vi.fn(async () => new Response("{}", { status: 200 }));
     vi.stubGlobal("fetch", fetchMock);
+    // Webhooks saem pelo safeFetch (sem rede em teste): roteia para o fetch falso.
+    useFetchBackedSafeFetchForTests();
 
     await asAdmin.mutation(api.conversations.sendMessage, {
       conversationId,

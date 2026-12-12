@@ -4,6 +4,24 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 
 ## [Unreleased]
 
+### Webhooks: entrega segura, histórico e novas tentativas
+
+- **Só endereços seguros:** webhook novo ou com endereço alterado precisa de `https://` e de um servidor público. Endereços da rede interna são sempre recusados. Webhooks antigos em `http://` continuam recebendo, com o selo "Inseguro (http)" e um aviso na tela.
+- **Segredo gerado pelo HNBCRM:** o segredo de assinatura é criado no servidor, aparece uma vez ao criar e depois só em "Ver segredo". "Gerar novo segredo" troca sem derrubar a integração: por 24 h o anterior continua assinando junto. O segredo nunca aparece na lista.
+- **Assinatura com proteção contra repetição:** novos cabeçalhos `X-HNBCRM-Event-Id`, `X-HNBCRM-Delivery-Id`, `X-HNBCRM-Timestamp` e `X-HNBCRM-Signature` (`v1=`), e o corpo ganhou o campo `id` do evento. O cabeçalho antigo `X-Webhook-Signature` continua igual: quem já integra não precisa mudar nada. Exemplos de verificação em Node e Python corrigidos na página de desenvolvedores.
+- **Novas tentativas e histórico:** cada aviso é tentado até 6 vezes ao longo de cerca de 8 horas, e um receptor lento não atrasa os outros. A tela mostra as entregas dos últimos 7 dias (status, duração, tentativa) com "Reenviar", e há "Enviar teste".
+- **Desativação automática:** depois de 10 falhas seguidas ao longo de mais de 24 h o webhook é desativado, os administradores recebem um aviso e a tela mostra o motivo e o botão "Reativar".
+- **Permissões:** gerentes veem a tela de webhooks sem erro (com só o endereço do servidor, sem o caminho, que pode ter token); criar, editar, testar e mexer no segredo continua só para quem administra as configurações, com conta de e-mail.
+- **Redirecionamento:** se o seu endereço redireciona com 307 ou 308, o HNBCRM segue até 3 saltos (sempre https, nunca para rede interna), entrega e mostra o aviso "esta URL redireciona para …; atualize".
+- **O que muda para quem já recebe webhooks** (sem ação necessária, mas vale saber):
+  - cada tentativa espera até **30 s** pela resposta; sem resposta nesse tempo conta como falha;
+  - falha agora tem **novas tentativas por cerca de 8 h** (6 no total), com o mesmo `id` de evento: deduplique pelo `id`/`X-HNBCRM-Event-Id`;
+  - **desativação automática** depois de 10 falhas seguidas ao longo de mais de 24 h;
+  - redirecionamento **301, 302 ou 303 passa a ser falha** ("atualize a URL para o destino final"); 307/308 são seguidos;
+  - responder **410** encerra aquela entrega na hora, sem novas tentativas;
+  - o corpo ganhou o campo **`id`**;
+  - `timestamp` do corpo = hora do evento; use `X-HNBCRM-Timestamp` para a hora da tentativa.
+
 ### MCP 0.8.0: 16 ferramentas novas e proteções
 
 - **103 ferramentas** (eram 87). Novas: tarefas atrasadas e atribuir tarefa; ler mensagens de um grupo, acompanhar ou parar de acompanhar um grupo, atualizar a lista de grupos, editar e recusar publicação em grupo; fontes de lead; enviar template da Meta numa conversa; e, em campanhas, editar, excluir, simular o público, ler os limites seguros, reenviar falhas, atualizar os templates e ler o nível do portfólio da Meta.
