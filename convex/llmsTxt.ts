@@ -14,7 +14,7 @@ HNBCRM is an open-source, multi-tenant CRM built on Convex with real-time collab
 ## Quick Links
 
 - REST API: /api/v1/* endpoints authenticated via X-API-Key header
-- MCP Server: npx hnbcrm-mcp (87 tools for AI agents)
+- MCP Server: npx hnbcrm-mcp (103 tools for AI agents)
 - Scheduling (Agenda v2): /api/v1/scheduling/* — services, resources, free slots, appointments (book, reschedule, cancel, status), close a resource with a preview, resolve conflicts; same rules as the app screens; details in /llms-full.txt
 - Agent Skill: .claude/skills/hnbcrm/ — portable skill that teaches AI agents how to operate as CRM team members
 - Channels: whatsapp, telegram, email, webchat, internal, instagram, messenger (Instagram/Messenger: see "Instagram & Messenger" below)
@@ -1213,6 +1213,8 @@ Appointments for services that use resources (people, rooms, equipment), with th
 
 **Slots.** A key with \`agenda: edit\` or higher gets the staff audience (\`resourceNames\`, \`reasons\`, \`reasonCodes\`, \`score\`); lower keys get the same times with those fields empty. Slot = \`{ startTime, endTime, localDate, label, resourceIds, resourceNames, score, reasons, reasonCodes, startsAt, startsAtLocal, endsAt, endsAtLocal, timezone }\`. \`reasonCodes\` (staff audience): \`ADJACENT\`, \`ADJACENT_BEFORE\`, \`ADJACENT_AFTER\`, \`EDGE_OF_DAY\`, \`DEAD_GAP\`, \`NEW_RESOURCE\`, \`EARLY\`, \`BALANCE\`, \`PREFERENCE\`. \`reason\` ≠ \`ok\` explains an empty list: \`service_unavailable\`, \`no_matching_resource\`, \`unverifiable\` (a read cap stopped it from being checked safely: the time is NOT offered), \`appointment_unavailable\`. A slot is a hint, not a lock: another booking can take it before you book, so handle the 409 below.
 
+**Reads (0.8.0).** \`GET /scheduling/appointments/get\` adds \`customerNotices[]\` and \`reminders[]\` (up to 5 each, \`delivery: sent | failed | pending\`) and, for a group, \`party { size, siblings[] }\` plus \`partyNeedsResolve\`; lists do not carry delivery. Any appointment projection (list, detail, approvals, pending) carries \`expired: true\` for a pending proposal whose deadline or start passed. \`book\` and \`preview\` accept \`fromAppointmentId\` ("book again"): without \`conversationId\` it inherits the origin's conversation, and the customer only when \`contactId\` is omitted or the same; unknown, other-org or invisible origin = 404; ignored when \`rescheduleAppointmentId\` is sent.
+
 **Group booking.** \`companions: [{ guestName, resourceIds? }]\` (1 to 3) books the main person plus companions all-or-nothing (e.g. a couple in a double room); idempotent per group; the response adds \`appointmentIds\` and \`partySize\`.
 
 **Book body.** \`{ serviceId, startsAt|startsAtLocal|startTime, contactId?, leadId?, conversationId?, resourceIds? (the Slot's plan), variantKey?, force?, notes?, requestId? }\` plus the header \`Idempotency-Key\`. Response \`201 { success, appointmentId, status, created, duplicate, inConflict, warnings }\`. **Idempotency:** the key (header \`Idempotency-Key\` OR body \`requestId\`, 1-128 chars of letters, digits, \`. _ : -\`) is REQUIRED, otherwise 400. The same key with the same data returns the SAME appointment (\`200\`, \`created: false\`); the same key with different data (service, start, contact/lead/conversation, \`variantKey\` or, when sent, the set of \`resourceIds\`) is \`409 { error, code: "idempotency_key_reused" }\` (a different \`notes\` is not: it returns the existing appointment). Reschedule accepts the key too (optional).
@@ -1467,7 +1469,7 @@ HNBCRM ships an open-standard Agent Skill at \`.claude/skills/hnbcrm/\` that tea
 
 ## MCP Server Tools
 
-The HNBCRM MCP server (\`npx hnbcrm-mcp\`) exposes 87 tools for AI agents:
+The HNBCRM MCP server (\`npx hnbcrm-mcp\`) exposes 103 tools for AI agents:
 
 ### Lead Management
 
@@ -1496,7 +1498,10 @@ Create a new lead via inbound endpoint.
 #### crm_update_lead
 Update lead fields.
 - **leadId** (string, required): The lead ID
-- **title, value, priority, temperature, tags, customFields, sourceId** (optional)
+- **title, value, priority, temperature, tags, customFields, sourceId, qualification** (optional)
+
+#### crm_list_lead_sources
+List the lead sources configured for the organization (the valid values for a lead's source). Same as \`GET /api/v1/lead-sources\`.
 
 #### crm_delete_lead
 Delete a lead.
@@ -1567,10 +1572,17 @@ Start a 1:1 WhatsApp conversation (same semantics as \`POST /api/v1/conversation
 - **optOutAck** (boolean, optional): Set ONLY after a human confirmed contacting an opted-out number
 
 #### crm_get_messages
-Get messages for a conversation. Also works for a WhatsApp group room's conversation (its id is \`group.conversationId\` from \`crm_get_group\`); on a group, \`metadata.mediaDeferred\`/\`metadata.mediaPurged\` mark an attachment the media policy skipped or later purged (v0.62) — \`crm_list_groups\`/\`crm_get_group\` do not expose this, it only shows up here (full message document) or in the app.
+Get messages for a conversation, MOST RECENT first, paginated: **limit** (default 50, max 200) and **cursor** (the \`nextCursor\` of the previous page, to read older messages); returns \`{ messages, hasMore, nextCursor }\`, chronological inside each page. An unknown conversation is a 404. Also works for a WhatsApp group room's conversation (its id is \`group.conversationId\` from \`crm_get_group\`); on a group, \`metadata.mediaDeferred\`/\`metadata.mediaPurged\` mark an attachment the media policy skipped or later purged (v0.62) — \`crm_list_groups\`/\`crm_get_group\` do not expose this, it only shows up here (full message document) or in the app.
 - **conversationId** (string, required): The conversation ID
+- **limit** (number, optional), **cursor** (string, optional)
 
 Messages may include \`translatedText\` (the team-language version) and \`metadata.translation\` (v0.80, translation module). \`content\` is always the text that travelled the channel with the customer, in the customer's language.
+
+#### crm_send_template_message
+Send an approved Meta (Cloud API) WhatsApp template into an existing conversation (Meta channels only), to re-engage a customer outside the 24h window. Sends a real message and may be billed: only when a human wants it. Same as \`POST /api/v1/conversations/send-template\`.
+- **conversationId**, **templateName**, **languageCode** (required), **components** (optional)
+- **idempotencyKey** (required in the tool; 1-128 chars of \`A-Za-z0-9._:-\`): reuse it to retry the same send; the same key with other data is 409 \`idempotency_key_reused\`
+- **optOutAck** (optional): a number in opt-out is 409 \`optOut: true\`; set it only after a human confirmed (AI members' keys cannot)
 
 #### crm_send_message
 Send a message to a conversation.
@@ -1651,7 +1663,11 @@ Get a single task by ID.
 Get the authenticated agent's pending and in-progress tasks, sorted by urgency.
 - **limit** (number, optional): Max results
 
-Note: overdue tasks and task assignment are REST-only (\`GET /api/v1/tasks/overdue\`, \`POST /api/v1/tasks/assign\`) — there is no \`crm_get_overdue_tasks\` or \`crm_assign_task\` MCP tool.
+#### crm_assign_task
+Assign a task to a team member, or unassign it by omitting **assignedTo**. **taskId** (required). The API does not tell your own tasks from other people's: reassign someone else's only when a human asked.
+
+#### crm_list_overdue_tasks
+Open tasks past their due date, most recently overdue first. **limit** (default 200, max 500), **cursor** (the returned \`nextCursor\`). Members restricted to their own portfolio see only their own.
 
 #### crm_search_tasks
 Search tasks by text.
@@ -1675,7 +1691,7 @@ Create a new task or reminder.
 #### crm_update_task
 Update task fields.
 - **taskId** (string, required): The task ID
-- **title, description, priority, activityType, dueDate, tags** (optional)
+- **title, description, priority, activityType, dueDate, tags, checklist, assignedTo** (optional). \`assignedTo\` is applied (\`null\` removes the assignee); \`dueDate\` accepts epoch ms or ISO 8601 (an ISO date without offset is read in the organization's timezone, a date alone means 23:59 there)
 
 #### crm_complete_task
 Mark a task as completed.
@@ -1780,7 +1796,7 @@ List appointments of a day or date range (stable cursor).
 - **from** (string, required), **to** (string, optional), **status**, **limit**, **cursor** (optional)
 
 #### crm_get_appointment
-Get one appointment with open conflicts and status history. **appointmentId** (string, required)
+Get one appointment with open conflicts and status history. **appointmentId** (string, required). Also returns \`customerNotices[]\` and \`reminders[]\` with \`delivery\` (\`sent\`, \`failed\` or \`pending\`; only \`sent\` means the customer was told) and, for a group, \`party { size, siblings[] }\` and \`partyNeedsResolve\`. A pending proposal that ran out of time carries \`expired: true\`.
 
 #### crm_list_scheduling_pending
 Approvals, open conflicts, appointments without an outcome and one-tap suggestions. No parameters.
@@ -1788,7 +1804,7 @@ Approvals, open conflicts, appointments without an outcome and one-tap suggestio
 #### crm_preview_appointment
 Dry run of a booking: resource plan and warnings, nothing is written. Always call before \`crm_book_appointment\`.
 - **serviceId** (string, required), **startsAtLocal** (string, required)
-- **contactId**, **leadId**, **conversationId**, **resourceIds**, **variantKey**, **force**, **notes**, **rescheduleAppointmentId** (optional)
+- **contactId**, **leadId**, **conversationId**, **resourceIds**, **variantKey**, **force**, **notes**, **rescheduleAppointmentId**, **fromAppointmentId** (book again: inherits the origin's conversation; human keys only) (optional)
 
 #### crm_book_appointment
 Book an appointment. **idempotencyKey** (string, required) plus the preview fields. Returns the appointment; a retry with the same key returns the same appointment.
@@ -1835,6 +1851,18 @@ Create a DRAFT campaign. **name**, **channelConfigId**, **content** (required), 
 #### crm_add_campaign_recipients
 **campaignId** + **entries[]** (≤500) or **csv** + **mapping** (+ dryRun).
 
+#### crm_update_campaign / crm_delete_campaign
+Update: **campaignId**, **patch**. A draft takes any field; a paused or scheduled campaign takes only description, schedule, pacing, safeMode and safety; running or finished ones cannot be edited; never launches. Delete: **campaignId**, **confirm** (must be \`true\`, only after a human said yes); irreversible, needs campaigns:full; a running, scheduled or paused campaign must be canceled first.
+
+#### crm_preview_campaign_audience / crm_get_campaign_safe_defaults
+Preview: how many recipients a segment or group audience would reach, with a sample (**filters**, **source**, **groupChatIds**, **memberFilters**); sends nothing. Safe defaults: pacing, caps and warm-up for a **channelConfigId** (+ **tier**, **audienceSource**).
+
+#### crm_retry_failed_campaign_recipients
+Re-queue the failed recipients of **campaignId**. Refused on a canceled campaign; on a paused one it re-queues WITHOUT resuming (\`resumeRequired: true\`); on a completed one the campaign runs again and messages go out right away. Ask a human first.
+
+#### crm_sync_whatsapp_templates / crm_get_whatsapp_tier
+Refresh a Meta channel's cached templates / read its messaging-limit tier (pass it to the safe defaults and to **tierAtLaunch**). **channelConfigId**.
+
 #### crm_launch_campaign
 **campaignId**, **consentAck** (required — human confirmation of consent/legal basis), bridgeRiskAck (bridge), newNumberRiskAck (bridge number connected < 3 days ago), overrideAck/overrideWord (above safe limits), tierAtLaunch. Requires campaigns:full.
 
@@ -1863,6 +1891,12 @@ Scheduled group posts: list (status, channelConfigId) / detail (**groupPostId**)
 
 #### crm_create_group_post
 Create a DRAFT scheduled post. **name**, **groupChatIds** (same channel, all followed), **schedule** (timezone, times, days), **content** (library of messages or AI prompt). Never publishes — activating is done by a human in the app (campaigns:full).
+
+#### crm_get_group_messages / crm_set_group_monitored / crm_sync_groups
+Read the latest messages of a followed group (**groupChatId**, **limit** up to 200). Follow or stop following a group (**groupChatId**, **monitored**, **confirm**; stopping deletes the stored participant list and archives the room's conversation, so it needs \`confirm: true\`; settings:manage). Refresh a bridge number's group list (**channelConfigId**; follows nothing; settings:manage).
+
+#### crm_update_group_post / crm_reject_group_post
+Edit a scheduled post (**groupPostId**, name, groupChatIds, schedule, content); it never changes the status. On an ACTIVE post, changing groups, schedule or content needs campaigns:full (pause it first or ask a human), and a paused post changed this way must be reactivated by a human. Reject discards the AI text waiting for review (**groupPostId**, **confirm: true**, reason).
 
 #### crm_pause_group_post
 Pause an active scheduled post. **groupPostId**, reason (optional).
