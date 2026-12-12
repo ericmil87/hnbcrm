@@ -767,7 +767,15 @@ Also optional: \`notOnWhatsappAck\` (boolean) — when the gateway already said 
 
 Also optional: \`translation: { authoredText, sourceLang, targetLang, edited? }\` — for clients that translated the text themselves: \`content\` MUST already be the translated text, \`authoredText\` is what the author typed (stored as \`translatedText\`); malformed → 400. A per-message \`language\` code is stored in \`metadata.translationTarget\`. If translating the outgoing text fails, the message is stored with \`deliveryStatus: "failed"\` and \`metadata.deliveryError\` starting with "Tradução falhou: …" and nothing is sent.
 
-**Response:** \`{ success: true, messageId }\`
+Also optional: \`idempotencyKey\` (or the \`Idempotency-Key\` header, which wins; 1 to 128 chars of letters, digits, \`. _ : -\`). Within 24 h, per organization and per API key member, the same key with the same data returns the FIRST message without sending again → **200** \`created: false\`; the same key with different data → **409** \`{ error, code: "idempotency_key_reused" }\`. Without a key every call sends. The MCP tool generates one per call.
+
+**Guards (customer-facing messages only; \`isInternal: true\` notes skip all of them).** Every refusal is a structured body \`{ error, code, ... }\`; nothing is stored:
+- Recipient opted out → **409** \`{ code: "opt_out", optOut: true }\` for any key; resend with \`optOutAck: true\` only after a person confirms (audited, high severity). \`optOutAck\` from an AI member's key → **403** \`{ code: "human_ack_required" }\`.
+- AI member's key only: contact marked as not a customer (personal, team, supplier, partner, automated) → **409** \`non_customer\`; conversation taken over by a person or with an accepted handoff (AI paused indefinitely and the lead assigned to a human) → **409** \`human_owns_conversation\` with \`ownerMemberId\`; HNBCRM's built-in AI attendant answering the conversation on autopilot → **409** \`native_ai_active\` (pause the built-in AI first).
+- Official WhatsApp (Cloud API) with the 24 h window closed (no customer message in the last 24 h) → **409** \`window_closed\` for any key: use \`POST /conversations/send-template\`. Bridge conversations have no window.
+- AI member's key send cap → **429** \`{ code: "send_cap", scope, limit, retryAfterSeconds }\` with \`Retry-After\`: at most 5 AI messages in a row in a conversation without a customer reply (counted over the last 24 h, \`scope: "conversation"\`) and 30 per minute / 600 per hour per API key (\`key_minute\` / \`key_hour\`).
+
+**Response:** \`{ success: true, messageId, created }\` (201; 200 with \`created: false\` on an idempotent repeat)
 
 #### GET /api/v1/conversations/channels
 List the organization's active channel accounts: WhatsApp numbers that can start conversations (v0.66) and, when the Meta Messaging module is on, Instagram and Messenger accounts. Never exposes tokens, gateway URLs or Page/Instagram ids. Requires \`inbox: view_own\`.
@@ -871,10 +879,10 @@ Draft/canceled/completed only (campaigns:full). **Body:** campaignId
 Add recipients to a DRAFT. **Body:** campaignId, optional \`sourceGroupChatId\` (the group those numbers came from — kept for the per-group report) + one of: \`entries: [{ phone, name?, vars? }]\` (≤500) — or \`csv\` (text ≤5 MB) / \`fileId\` (uploaded with fileType import_file) with \`mapping: { phone, name?, email?, company?, varsColumns? }\` and \`dryRun\`. Without mapping the CSV call returns headers + suggestedMapping. **Response:** \`{ success, added, invalid, duplicates, suppressed, existingContacts?, preview? }\`
 
 #### POST /api/v1/campaigns/launch
-**Body:** campaignId, consentAck (required true), bridgeRiskAck (required true on bridge), newNumberRiskAck (required true when safe-defaults returns newNumberRisk — bridge number connected < 3 days ago), groupMembersDmAck (required true when \`audience.source = "group_members"\` — direct-messaging people who never contacted the business), overrideAck + overrideWord "ENTENDO" (only when limits exceed the safe defaults), tierAtLaunch, templateQualityAtLaunch. **Response:** \`{ success, status: "running"|"scheduled", warnings, estimatedCostUsd }\`
+**Body:** campaignId, consentAck (required true), bridgeRiskAck (required true on bridge), newNumberRiskAck (required true when safe-defaults returns newNumberRisk — bridge number connected < 3 days ago), groupMembersDmAck (required true when \`audience.source = "group_members"\` — direct-messaging people who never contacted the business), overrideAck + overrideWord "ENTENDO" (only when limits exceed the safe defaults), tierAtLaunch, templateQualityAtLaunch. **Response:** \`{ success, status: "running"|"scheduled", warnings, estimatedCostUsd }\`. Launching is an act of a PERSON: an AI member's key is refused with **403** \`{ code: "human_ack_required" }\` even with \`campaigns: full\` (the agent leaves the draft ready and asks a human to launch it in the app).
 
 #### POST /api/v1/campaigns/pause · POST /api/v1/campaigns/resume · POST /api/v1/campaigns/cancel · POST /api/v1/campaigns/retry-failed
-**Body:** campaignId (+ reason on pause). retry-failed re-queues eligible failures (131049 elapsed, network errors) → \`{ requeued, resumeRequired, pauseCode? }\`. Allowed on \`completed\` (the campaign goes back to running; the channel must be active and the account not read-only, otherwise 400 and nothing is re-queued) and \`paused\` (failures go back to the queue but the campaign STAYS paused: \`resumeRequired: true\`, call \`/campaigns/resume\` to send; when the pause is \`pauseCode: "plan_quota"\` the monthly job resumes it by itself, so \`resumeRequired: false\` and \`pauseCode\` is returned). A \`canceled\` campaign → 400 (duplicate it to send again); running/scheduled → 400.
+**Body:** campaignId (+ reason on pause). retry-failed re-queues eligible failures (131049 elapsed, network errors) → \`{ requeued, resumeRequired, pauseCode? }\`. Allowed on \`completed\` (the campaign goes back to running; the channel must be active and the account not read-only, otherwise 400 and nothing is re-queued) and \`paused\` (failures go back to the queue but the campaign STAYS paused: \`resumeRequired: true\`, call \`/campaigns/resume\` to send; when the pause is \`pauseCode: "plan_quota"\` the monthly job resumes it by itself, so \`resumeRequired: false\` and \`pauseCode\` is returned). A \`canceled\` campaign → 400 (duplicate it to send again); running/scheduled → 400. Resuming and retrying a \`completed\` campaign (it sends again) are acts of a PERSON: an AI member's key → **403** \`{ code: "human_ack_required" }\`; pausing, canceling and retrying a \`paused\` campaign stay available to it.
 
 ### Opt-out (suppression) Endpoints
 
@@ -885,7 +893,7 @@ Add recipients to a DRAFT. **Body:** campaignId, optional \`sourceGroupChatId\` 
 **Body:** phone or contactId, reason. Idempotent. **Response:** \`{ success, optOutId }\` (201)
 
 #### DELETE /api/v1/opt-outs
-**Query params:** optOutId. campaigns:full; audited as high.
+**Query params:** optOutId. campaigns:full; audited as high. An act of a PERSON: an AI member's key → **403** \`{ code: "human_ack_required" }\`.
 
 ### WhatsApp Template Endpoints (Meta Cloud API)
 
@@ -912,7 +920,7 @@ WhatsApp groups are available on **bridge channels only** (the unofficial gatewa
 **Query params:** groupChatId (required), limit (default 50, max 200). **Response:** \`{ messages: [{ _id, direction, content, contentType, deliveryStatus, readBy, mentions, senderName, senderPhone, senderLid, senderContactId, senderContactName, transcriptText, imageDescription, createdAt }] }\` — NEWEST first. The author of an inbound group message is a member, not a team member: \`senderName\` comes from their WhatsApp PushName. This shape is a curated projection and does **not** include \`metadata\` — to see whether a given attachment was deferred by the media policy (\`metadata.mediaDeferred\`) or later purged (\`metadata.mediaPurged\`, v0.62), call \`GET /api/v1/conversations/messages\` with the same conversation (its id is \`group.conversationId\` from \`/groups/get\`), which returns the full message document.
 
 #### POST /api/v1/groups/send
-Send a message in a FOLLOWED group. **Body:** groupChatId (required), content (or attachments), contentType, mentions (JIDs of mentioned members → \`ContextInfo.MentionedJID\`), replyToMessageId, attachments. The "@name" in the text is your choice; \`mentions\` is what makes WhatsApp highlight and notify. Same send path as \`/conversations/send\` (pacing, webhook \`message.sent\`, dispatch). **Response:** \`{ success: true, messageId, conversationId }\` (201)
+Send a message in a FOLLOWED group. **Body:** groupChatId (required), content (or attachments), contentType, mentions (JIDs of mentioned members → \`ContextInfo.MentionedJID\`), replyToMessageId, attachments. The "@name" in the text is your choice; \`mentions\` is what makes WhatsApp highlight and notify. Same send path as \`/conversations/send\` (pacing, webhook \`message.sent\`, dispatch), including the optional \`idempotencyKey\` / \`Idempotency-Key\` (200 \`created: false\` on a repeat, 409 \`idempotency_key_reused\` with other data) and the AI send cap (429 \`send_cap\`, \`Retry-After\`; "a customer reply" is any message from someone else in the room). **Response:** \`{ success: true, messageId, conversationId, created }\` (201)
 
 #### POST /api/v1/groups/monitor
 Start or stop following a group. Following creates the group conversation in the inbox; unfollowing ARCHIVES it (the history already ingested is never deleted). **Body:** groupChatId, monitored (boolean). Requires \`settings: manage\`. **Response:** \`{ success, groupChatId, monitored }\`
@@ -937,7 +945,7 @@ Create a DRAFT. **Body:** name, groupChatIds (all followed, same channel), sched
 **Body:** groupPostId + any of name, groupChatIds, schedule, content. An active post is rescheduled on the spot; changing the content invalidates any text waiting for approval. With \`campaigns: manage\` only: on an ACTIVE post you may rename (sending the same groupChatIds/schedule/content back is fine), but really changing groups, schedule or content → 403 (pause it first or ask someone with \`campaigns: full\`); setting AI content with \`onMissedApproval: "send"\` (on any status) also needs \`full\`. Drafts and paused posts stay fully editable with \`manage\`, but when someone without \`full\` really changes groups, schedule or content of a post that was already activated, the post is flagged \`reactivationRequired: true\` and resuming it (\`/group-posts/activate\`) then needs \`full\` (403 "esta publicação foi alterada depois de pausada…"); activating clears the flag. Renaming does not flag.
 
 #### POST /api/v1/group-posts/activate
-**Body:** groupPostId. Re-validates every target (someone may have stopped following the room) and the schedule. Audited as \`high\`. Requires \`campaigns: full\`.
+**Body:** groupPostId. Re-validates every target (someone may have stopped following the room) and the schedule. Audited as \`high\`. Requires \`campaigns: full\`. An act of a PERSON (first activation and resuming): an AI member's key → **403** \`{ code: "human_ack_required" }\`.
 
 #### POST /api/v1/group-posts/pause
 **Body:** groupPostId, reason (optional).
