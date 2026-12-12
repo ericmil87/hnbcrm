@@ -1,4 +1,5 @@
 import { ConvexError, v } from "convex/values";
+import { aiPauseFields } from "./lib/conversationAiMode";
 import { resolveEntityNotifications } from "./lib/notificationResolve";
 import { query, mutation, internalQuery, internalMutation } from "./_generated/server";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
@@ -459,9 +460,7 @@ export async function acceptHandoffCore(
         // mais respondia a uma menção — sem aviso, sem nada na tela que
         // desfizesse. O grupo continua atendido depois que o caso de hoje
         // acabou; quem quiser devolver antes usa "Devolver à IA".
-        aiPausedUntil:
-          conversation.kind === "group" ? now + GROUP_HANDOFF_PAUSE_MS : Number.MAX_SAFE_INTEGER,
-        aiPausedByAgentId: undefined,
+        ...aiPauseFields(conversation.kind === "group" ? now + GROUP_HANDOFF_PAUSE_MS : Number.MAX_SAFE_INTEGER),
         archivedAt: undefined,
         updatedAt: now,
       });
@@ -619,7 +618,7 @@ async function rejectHandoffCore(
       // o chip "IA em espera" deve sumir (getConversationAiState).
       if (conversation && conversation.organizationId === handoff.organizationId) {
         await ctx.db.patch(candidateId, {
-          aiPausedUntil: undefined,
+          ...aiPauseFields(undefined),
           aiResumedAt: now,
           updatedAt: now,
         });

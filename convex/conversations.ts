@@ -141,7 +141,7 @@ import {
   relationValuesForFilter,
 } from "./lib/contactRelationFilter";
 import { withMessageSearch } from "./lib/messageSearch";
-import { listAiMode } from "./lib/conversationAiMode";
+import { aiPauseFields, listAiMode } from "./lib/conversationAiMode";
 import { emitConversationArchived, emitConversationCreated } from "./lib/conversationEvents";
 import { emitMessageSendFailed, emitMessageStatusUpdated, emitMessagesStatusUpdated } from "./lib/messageEvents";
 
@@ -4580,9 +4580,8 @@ export async function setAiPausedCore(
   const { conversation, member } = params;
   const now = Date.now();
   await ctx.db.patch(conversation._id, {
-    aiPausedUntil: params.paused ? Number.MAX_SAFE_INTEGER : undefined,
     // Só a pausa feita por agente fica marcada; qualquer outra (pessoa no app, retomada) limpa.
-    aiPausedByAgentId: params.paused && params.agent === true ? member._id : undefined,
+    ...aiPauseFields(params.paused ? Number.MAX_SAFE_INTEGER : undefined, params.agent === true ? member._id : undefined),
     updatedAt: now,
   });
 
@@ -4625,8 +4624,7 @@ export async function assumeConversationCore(
   const args = { conversationId: conversation._id };
   const now = Date.now();
   await ctx.db.patch(args.conversationId, {
-    aiPausedUntil: Number.MAX_SAFE_INTEGER,
-    aiPausedByAgentId: undefined,
+    ...aiPauseFields(Number.MAX_SAFE_INTEGER),
     updatedAt: now,
   });
 
