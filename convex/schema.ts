@@ -2208,6 +2208,9 @@ const applicationTables = {
     channelRetries: v.optional(v.number()),
     pausedReason: v.optional(v.string()),
     pausedBy: v.optional(v.id("teamMembers")),
+    // Frente F (F2): alguém SEM `campaigns:full` mudou grupos, agenda ou conteúdo de uma publicação
+    // já iniciada (pausada). Com o carimbo, retomar exige `full` como a 1ª ativação; ativar limpa.
+    reactivationRequired: v.optional(v.boolean()),
     createdBy: v.id("teamMembers"),
     startedAt: v.optional(v.number()),
     endedAt: v.optional(v.number()),
@@ -2485,6 +2488,8 @@ const applicationTables = {
     // Cron de resgate da recorrência: concluídas recorrentes que nunca geraram sucessor.
     .index("by_status_and_recurrence_pattern_and_generated", ["status", "recurrence.pattern", "recurrence.lastGeneratedAt"])
     .index("by_organization_and_assigned_and_status", ["organizationId", "assignedTo", "status"])
+    // `GET /tasks/overdue` do membro restrito (frente F, F4): atrasadas do responsável por prazo.
+    .index("by_organization_and_assigned_and_status_and_due_date", ["organizationId", "assignedTo", "status", "dueDate"])
     .index("by_lead", ["leadId"])
     .index("by_contact", ["contactId"])
     .index("by_assigned_to", ["assignedTo"])

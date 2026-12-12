@@ -34,3 +34,11 @@ Trechos movidos literalmente do `convex/CLAUDE.md` ao enxugá-lo (identificadore
 ## Carteira por responsável na REST (12/2026)
 
 Com o módulo `memberScope` ligado, a chave de API de um membro de papel `agent` enxerga só a carteira dele: `router.ts` passa `actorMemberId` às funções internas, que resolvem o escopo com `restActorScope` (`convex/lib/memberScopeRest.ts`). Registro fora da carteira responde como inexistente; exportação e importação são recusadas e `/audit-logs` vem vazio. Chave de admin, gerente ou membro IA não muda. `/conversations/receive` cria ou reaproveita o contato, o lead e a conversa do próprio dono da chave; `/inbound/lead` é ingest de sistema e nunca perde o lead por causa da carteira. Regras completas: `security.md` › Carteira por responsável.
+
+
+## Contratos endurecidos na rodada do MCP (frente F, 12/2026)
+- `POST /conversations/send-template`: opt-out igual ao `/start` (409 `optOut`, `optOutAck`; chave de IA não aceita), idempotência opcional por `Idempotency-Key`/`idempotencyKey` (201 `created: true`; repetição 200 `created: false`; outra carga 409 `idempotency_key_reused`) e erros de validação 4xx. Detalhes em `inbox.md`.
+- `POST /conversations/start`: chave de membro `ai` não dá `optOutAck` (400 `HUMAN_ACK_REQUIRED_ERROR`).
+- `POST /campaigns/retry-failed`: `{ requeued, resumeRequired, pauseCode? }`; recusa cancelada, pausada continua pausada (`campaigns.md`).
+- `POST /group-posts/update`: com `manage`, mudança real numa publicação ativa ou `onMissedApproval: "send"` → 403; edição real de publicação pausada carimba `reactivationRequired` (`groups.md`).
+- `GET /tasks/overdue`: ordem por prazo e cursor `dueDate|_creationTime|id` (`tasks.md`).

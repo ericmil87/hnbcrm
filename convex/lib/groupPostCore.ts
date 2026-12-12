@@ -325,6 +325,8 @@ export const GROUP_POST_FULL_REQUIRED_ACTIVE =
   "Permissão insuficiente: com a publicação ativa, mudar grupos, agenda ou conteúdo exige permissão total em campanhas. Pause a publicação ou peça a alguém com permissão total.";
 export const GROUP_POST_FULL_REQUIRED_MISSED_SEND =
   "Permissão insuficiente: publicar o texto da IA quando ninguém aprova a tempo exige permissão total em campanhas. Escolha «pular» ou peça a alguém com permissão total.";
+export const GROUP_POST_REACTIVATION_REQUIRED =
+  "Permissão insuficiente: esta publicação foi alterada depois de pausada; peça a alguém com permissão total em campanhas para reativar.";
 
 type ScheduleLike = {
   timezone: string;
@@ -401,7 +403,8 @@ function canonicalContent(c: ContentLike): string {
             i.contentType ?? null,
           ]),
           lib.order,
-          lib.noRepeatWindow ? lib.noRepeatWindow : null,
+          // `noRepeatWindow` só vale no aleatório (o wizard o descarta no sequencial).
+          lib.order === "random" && lib.noRepeatWindow ? lib.noRepeatWindow : null,
         ]
       : null,
   ]);

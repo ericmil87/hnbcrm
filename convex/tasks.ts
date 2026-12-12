@@ -2345,12 +2345,69 @@ export const internalGetMyTasks = internalQuery({
   },
 });
 
+type DueCursor = { due: number; ts: number; id: string };
+
+/** Ordem da lista de atrasadas: prazo desc, depois criação desc, depois id desc. */
+function compareDueDesc(a: Doc<"tasks">, b: Doc<"tasks">): number {
+  return (
+    (b.dueDate as number) - (a.dueDate as number) ||
+    b._creationTime - a._creationTime ||
+    (a._id < b._id ? 1 : a._id > b._id ? -1 : 0)
+  );
+}
+
+/** `t` vem estritamente DEPOIS de `c` na ordem desc? */
+function isAfterDueKey(t: Doc<"tasks">, c: DueCursor): boolean {
+  const due = t.dueDate as number;
+  return due < c.due || (due === c.due && (t._creationTime < c.ts || (t._creationTime === c.ts && t._id < c.id)));
+}
+
+/**
+ * As `take` primeiras atrasadas de um status (opcionalmente de um responsável principal) depois do
+ * cursor, na ordem `compareDueDesc`, lidas por índice de prazo: mesmo prazo do cursor (criadas
+ * antes) + prazos anteriores. Tarefa sem prazo fica de fora (`gte 0`).
+ */
+async function overdueWindow(
+  ctx: QueryCtx,
+  args: {
+    organizationId: Id<"organizations">;
+    status: ActiveStatus;
+    assignedTo?: Id<"teamMembers">;
+    cursor: DueCursor | null;
+    now: number;
+    take: number;
+  }
+): Promise<Doc<"tasks">[]> {
+  const { organizationId, status, assignedTo, cursor, now, take } = args;
+  const upper = cursor ? Math.min(cursor.due, now) : now;
+  const query = (range: "sameDue" | "before") => {
+    if (assignedTo !== undefined) {
+      return ctx.db.query("tasks").withIndex("by_organization_and_assigned_and_status_and_due_date", (q) => {
+        const base = q.eq("organizationId", organizationId).eq("assignedTo", assignedTo).eq("status", status);
+        return range === "sameDue" ? base.eq("dueDate", cursor!.due).lte("_creationTime", cursor!.ts) : base.gte("dueDate", 0).lt("dueDate", upper);
+      });
+    }
+    return ctx.db.query("tasks").withIndex("by_organization_and_status_and_due_date", (q) => {
+      const base = q.eq("organizationId", organizationId).eq("status", status);
+      return range === "sameDue" ? base.eq("dueDate", cursor!.due).lte("_creationTime", cursor!.ts) : base.gte("dueDate", 0).lt("dueDate", upper);
+    });
+  };
+  const rows: Doc<"tasks">[] = [];
+  // +1: o próprio doc do cursor pode voltar (mesmo `_creationTime`) e é descartado abaixo.
+  if (cursor && cursor.due < now) rows.push(...(await query("sameDue").order("desc").take(take + 1)));
+  rows.push(...(await query("before").order("desc").take(take)));
+  return rows
+    .filter((t) => t.dueDate != null && t.dueDate < now && (!cursor || isAfterDueKey(t, cursor)))
+    .sort(compareDueDesc)
+    .slice(0, take);
+}
+
 // Internal: Get overdue tasks (REST `GET /api/v1/tasks/overdue`).
 // Order: due date desc (most recently overdue first), then `_creationTime` desc.
-// Cursor "dueDate|_creationTime|id" (`lib/cursor.parseDueCursor`). Frente F (F4): the old
-// "sees everything" path read a fixed window of `by_organization_and_due_date` and filtered the
-// status in JS, so overdue COMPLETED tasks filled the window and open ones vanished with
-// `hasMore: false`; now each active status is read through `by_organization_and_status_and_due_date`.
+// Cursor "dueDate|_creationTime|id" (`lib/cursor.parseDueCursor`). Frente F (F4): the old paths
+// read a fixed window (by due date, or the 500 most recently CREATED own tasks) and filtered in JS,
+// so overdue completed/new tasks hid older open ones with `hasMore: false`; now both paths read
+// the overdue rows through due-date indexes and page by due date.
 // `now` comes from the HTTP handler (no `Date.now()` in a query).
 export const internalGetOverdueTasks = internalQuery({
   args: {
@@ -2364,100 +2421,70 @@ export const internalGetOverdueTasks = internalQuery({
   returns: v.any(),
   handler: async (ctx, args) => {
     const limit = Math.max(1, Math.min(Math.floor(args.limit ?? 200), 500));
-    const cursor = parseDueCursor(args.cursor);
-    if (cursor === "invalid") throw new ConvexError("cursor inválido: recomece sem cursor");
+    const parsed = parseDueCursor(args.cursor);
+    if (parsed === "invalid") throw new ConvexError("cursor inválido: recomece sem cursor");
+    const cursor = parsed;
     const now = args.now;
-    // (prazo, criação) estritamente depois do cursor na ordem desc.
-    const afterCursor = (t: Doc<"tasks">) =>
-      !cursor ||
-      (t.dueDate as number) < cursor.due ||
-      ((t.dueDate as number) === cursor.due &&
-        (t._creationTime < cursor.ts || (t._creationTime === cursor.ts && t._id < cursor.id)));
-    const byDueDesc = (a: Doc<"tasks">, b: Doc<"tasks">) =>
-      (b.dueDate as number) - (a.dueDate as number) ||
-      b._creationTime - a._creationTime ||
-      (a._id < b._id ? 1 : -1);
 
-    // Carteira: o restrito vê só as atrasadas PRÓPRIAS (por índice), com lead fora da carteira `null`.
-    const scope = await restActorScope(ctx, args.organizationId, args.actorMemberId);
-    if (!scope.all) {
-      const own = (
-        await Promise.all(ACTIVE_STATUSES.map((status) => collectOwnTasks(ctx, args.organizationId, scope, status)))
-      )
-        .flat()
-        .filter((t) => t.dueDate != null && t.dueDate < now)
-        .filter(afterCursor)
-        .sort(byDueDesc);
-      const page = paginateResults(own, limit, buildDueCursor);
+    const withRelations = async (items: Doc<"tasks">[]) => {
       const [assigneeMap, leadMap] = await Promise.all([
-        batchGet(ctx.db, page.items.map((t) => t.assignedTo)),
-        batchGet(ctx.db, page.items.map((t) => t.leadId)),
+        batchGet(ctx.db, items.map((t) => t.assignedTo)),
+        batchGet(ctx.db, items.map((t) => t.leadId)),
       ]);
-      const rows = page.items.map((task) => ({
+      return items.map((task) => ({
         ...task,
         assignee: task.assignedTo ? assigneeMap.get(task.assignedTo) ?? null : null,
         lead: task.leadId ? leadMap.get(task.leadId) ?? null : null,
       }));
+    };
+
+    const scope = await restActorScope(ctx, args.organizationId, args.actorMemberId);
+    if (!scope.all) {
+      // Carteira: só as PRÓPRIAS. Responsável principal sai do índice por responsável + prazo
+      // (exato). Responsável secundário (`assigneeIds`) e "criei e deleguei" não têm índice: saem
+      // de uma janela da org NA MESMA ordem de prazo (teto `ORG_SCAN_LIMIT` por status). Se a
+      // janela encheu, a página só vai até a última linha lida dela (a "fronteira") e o cursor
+      // continua dali — nunca `hasMore: false` com atrasada própria ainda não lida.
+      const [primary, scanned] = await Promise.all([
+        Promise.all(
+          ACTIVE_STATUSES.map((status) =>
+            overdueWindow(ctx, { organizationId: args.organizationId, status, assignedTo: scope.memberId, cursor, now, take: limit + 1 })
+          )
+        ),
+        Promise.all(
+          ACTIVE_STATUSES.map((status) =>
+            overdueWindow(ctx, { organizationId: args.organizationId, status, cursor, now, take: ORG_SCAN_LIMIT })
+          )
+        ),
+      ]);
+      let frontier: Doc<"tasks"> | null = null;
+      for (const window of scanned) {
+        if (window.length < ORG_SCAN_LIMIT) continue;
+        const last = window[window.length - 1];
+        if (!frontier || compareDueDesc(last, frontier) < 0) frontier = last; // a que vem PRIMEIRO
+      }
+      const byId = new Map<Id<"tasks">, Doc<"tasks">>();
+      for (const t of primary.flat()) byId.set(t._id, t);
+      for (const t of scanned.flat()) if (isOwnTask(scope, t)) byId.set(t._id, t);
+      let candidates = [...byId.values()].sort(compareDueDesc);
+      if (frontier) candidates = candidates.filter((t) => compareDueDesc(t, frontier!) <= 0);
+      let page = paginateResults(candidates, limit, buildDueCursor);
+      if (!page.hasMore && frontier) {
+        page = { items: page.items, hasMore: true, nextCursor: buildDueCursor(frontier) };
+      }
+      const rows = await withRelations(page.items);
       return { tasks: await stripForeignRelations(ctx, scope, rows), nextCursor: page.nextCursor, hasMore: page.hasMore };
     }
 
     // Quem vê tudo: por status ativo, o índice já entrega só atrasadas abertas, em ordem de prazo.
-    // Cada leitura traz no máximo `limit + 1`; a fusão das duas fica exata.
     const perStatus = await Promise.all(
-      ACTIVE_STATUSES.map(async (status) => {
-        const rows: Doc<"tasks">[] = [];
-        if (cursor) {
-          // Mesmo prazo do cursor, criadas antes dele…
-          rows.push(
-            ...(await ctx.db
-              .query("tasks")
-              .withIndex("by_organization_and_status_and_due_date", (q) =>
-                q
-                  .eq("organizationId", args.organizationId)
-                  .eq("status", status)
-                  .eq("dueDate", cursor.due)
-                  .lte("_creationTime", cursor.ts)
-              )
-              .order("desc")
-              .take(limit + 2))
-          );
-        }
-        // …e prazos anteriores (com prazo: `gte 0` deixa de fora tarefa sem prazo).
-        rows.push(
-          ...(await ctx.db
-            .query("tasks")
-            .withIndex("by_organization_and_status_and_due_date", (q) =>
-              q
-                .eq("organizationId", args.organizationId)
-                .eq("status", status)
-                .gte("dueDate", 0)
-                .lt("dueDate", cursor ? Math.min(cursor.due, now) : now)
-            )
-            .order("desc")
-            .take(limit + 1))
-        );
-        return rows;
-      })
+      ACTIVE_STATUSES.map((status) =>
+        overdueWindow(ctx, { organizationId: args.organizationId, status, cursor, now, take: limit + 1 })
+      )
     );
-    const merged = perStatus
-      .flat()
-      .filter((t) => t.dueDate != null && t.dueDate < now)
-      .filter(afterCursor)
-      .sort(byDueDesc);
+    const merged = perStatus.flat().sort(compareDueDesc);
     const { items: tasks, nextCursor, hasMore } = paginateResults(merged, limit, buildDueCursor);
-
-    const [assigneeMap, leadMap] = await Promise.all([
-      batchGet(ctx.db, tasks.map(t => t.assignedTo)),
-      batchGet(ctx.db, tasks.map(t => t.leadId)),
-    ]);
-
-    const tasksWithData = tasks.map(task => ({
-      ...task,
-      assignee: task.assignedTo ? assigneeMap.get(task.assignedTo) ?? null : null,
-      lead: task.leadId ? leadMap.get(task.leadId) ?? null : null,
-    }));
-
-    return { tasks: tasksWithData, nextCursor, hasMore };
+    return { tasks: await withRelations(tasks), nextCursor, hasMore };
   },
 });
 

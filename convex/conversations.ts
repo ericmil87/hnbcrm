@@ -68,6 +68,7 @@ import {
   clearNotFoundFails,
   clearWhatsappCheck,
   contactOfConversation,
+  HUMAN_ACK_REQUIRED_ERROR,
   isOptedOutAnySpelling,
   recordNotOnWhatsappAck,
 } from "./lib/whatsappCheck";
@@ -3658,7 +3659,8 @@ export const internalSetGroupPresence = internalMutation({
 // Served by REST `POST /api/v1/conversations/send-template` (and the MCP tool over it).
 // Opt-out follows the same rule as `POST /conversations/start` (`startConversationCore`):
 // refused with `OPT_OUT_ERROR_PREFIX` (REST 409 `optOut: true`) unless `optOutAck: true`,
-// accepted for any member type, and the acknowledged send is audited with severity `high`.
+// refused for `ai` members (HUMAN_ACK_REQUIRED_ERROR, like `notOnWhatsappAck`), and the
+// acknowledged send is audited with severity `high`.
 // `idempotencyKey` (optional): same key + same data within 24 h returns the first message
 // without sending again (`created: false`); same key + other data = 409.
 // Validation errors are `ConvexError` (REST 4xx), never a plain Error (500).
@@ -3749,6 +3751,8 @@ export const internalSendTemplate = internalMutation({
         `${OPT_OUT_ERROR_PREFIX} Este número pediu para não receber mensagens. Confirme que quer continuar mesmo assim.`
       );
     }
+    // O aceite é SEMPRE de uma pessoa (mesma regra do `notOnWhatsappAck` e do /start).
+    if (optedOut && teamMember.type === "ai") throw new ConvexError(HUMAN_ACK_REQUIRED_ERROR);
 
     // Best-effort rendered body — the real text lives in Meta's template definition
     const messageId = await ctx.db.insert("messages", withMessageSearch({

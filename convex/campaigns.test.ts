@@ -500,7 +500,8 @@ describe("F3: reenviar falhas por estado", () => {
   test("pausada: reenfileira sem mudar o status nem agendar envio", async () => {
     const { t, seed, id } = await campaignWithFailures("paused");
     const r = await asUser(t, seed.managerUserId).mutation(api.campaigns.retryFailed, { campaignId: id });
-    expect(r).toEqual({ requeued: 2, resumeRequired: true });
+    // Pausa por franquia: o cron retoma sozinho, então não pede retomada humana.
+    expect(r).toEqual({ requeued: 2, resumeRequired: false, pauseCode: "plan_quota" });
     const c = (await t.run((ctx) => ctx.db.get(id)))!;
     expect(c.status).toBe("paused");
     expect(c.pauseCode).toBe("plan_quota");
@@ -511,6 +512,37 @@ describe("F3: reenviar falhas por estado", () => {
       (await ctx.db.system.query("_scheduled_functions").collect()).filter((j) => j.name.includes("campaignWorker") && j.state.kind === "pending")
     );
     expect(ticks).toHaveLength(0);
+  });
+
+  test("pausada manual: resumeRequired e, ao retomar, contadores e estado coerentes", async () => {
+    const { t, seed, id } = await campaignWithFailures("paused");
+    await t.run(async (ctx) => ctx.db.patch(id, { pauseCode: undefined, pausedReason: "Pausada pela equipe" }));
+    const r = await asUser(t, seed.managerUserId).mutation(api.campaigns.retryFailed, { campaignId: id });
+    expect(r).toEqual({ requeued: 2, resumeRequired: true });
+    let c = (await t.run((ctx) => ctx.db.get(id)))!;
+    expect(c.status).toBe("paused");
+    expect(c.stats.failed).toBe(0);
+    expect(c.stats.pending).toBe(2);
+    await asUser(t, seed.managerUserId).mutation(api.campaigns.resumeCampaign, { campaignId: id });
+    c = (await t.run((ctx) => ctx.db.get(id)))!;
+    expect(c.status).toBe("running");
+    expect(c.pausedReason).toBeUndefined();
+    expect(c.stats).toMatchObject({ failed: 0, pending: 2, consecutiveFailures: 0 });
+    expect(await pendingCount(t, id)).toBe(2);
+    // Já rodando: reenviar de novo é recusado.
+    await expect(
+      asUser(t, seed.managerUserId).mutation(api.campaigns.retryFailed, { campaignId: id })
+    ).rejects.toThrow(/Pause ou conclua/);
+  });
+
+  test("concluída com canal inativo ou em modo leitura: erro na hora, nada reenfileirado", async () => {
+    const { t, seed, id } = await campaignWithFailures("completed");
+    await t.run(async (ctx) => ctx.db.patch(seed.bridgeConfigId, { status: "disabled" } as never));
+    await expect(
+      asUser(t, seed.managerUserId).mutation(api.campaigns.retryFailed, { campaignId: id })
+    ).rejects.toThrow(/canal não está ativo/);
+    expect(await pendingCount(t, id)).toBe(0);
+    expect((await t.run((ctx) => ctx.db.get(id)))?.status).toBe("completed");
   });
 
   test("concluída: reenfileira e volta a enviar (como antes)", async () => {

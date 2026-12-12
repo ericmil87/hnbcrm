@@ -148,14 +148,18 @@ export function CampaignDetail({ organizationId, campaignId, onClose, onEdit, on
             </Button>
           )}
           {/* Cancelada não reenvia (desfaria o cancelamento); pausada reenfileira e continua pausada. */}
-          {(campaign.status === "completed" || campaign.status === "paused") && canManage && s.failed + s.skipped > 0 && (
+          {(campaign.status === "completed" || campaign.status === "paused") && canManage && s.failed > 0 && (
             <Button
               size="sm"
               variant="secondary"
               disabled={busy}
               onClick={() =>
                 void run(
-                  isPaused ? "Falhas reenfileiradas — retome a campanha para enviar" : "Falhas reenfileiradas",
+                  isPaused
+                    ? campaign.pauseCode === "plan_quota"
+                      ? "Falhas reenfileiradas — a campanha volta sozinha quando a franquia renovar"
+                      : "Falhas reenfileiradas — retome a campanha para enviar"
+                    : "Falhas reenfileiradas",
                   async () => {
                     const r = await retryFailed({ campaignId });
                     if (r.requeued === 0) throw new Error("Nenhuma falha elegível para reenvio agora");

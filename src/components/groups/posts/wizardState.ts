@@ -33,6 +33,14 @@ export interface PostDraft {
   /** "YYYY-MM-DD" no fuso da agenda, "" = sem limite. */
   startDate: string;
   endDate: string;
+  /**
+   * Epochs gravados na publicação (podem não ser 00:00/23:59 quando vieram da REST/MCP).
+   * Reaproveitados ao salvar quando a data exibida e o fuso não mudaram, para "só renomear"
+   * não virar uma mudança de agenda (que numa publicação ativa exige permissão total).
+   */
+  originalStartAt?: number;
+  originalEndAt?: number;
+  originalTimezone?: string;
   jitterMinutes: number;
   // Conteúdo
   kind: "library" | "ai";
@@ -76,6 +84,9 @@ export function draftFromPost(post: GroupPostDetailDoc): PostDraft {
     days: [...post.schedule.days],
     startDate: dateInputValue(post.schedule.startAt, tz),
     endDate: dateInputValue(post.schedule.endAt, tz),
+    originalStartAt: post.schedule.startAt,
+    originalEndAt: post.schedule.endAt,
+    originalTimezone: tz,
     jitterMinutes: post.schedule.jitterMinutes ?? 0,
     kind: post.content.kind,
     library: post.content.library
@@ -93,8 +104,17 @@ export function schedulePayload(draft: PostDraft): GroupPostSchedule {
   };
   // Início = 00:00 do dia escolhido; fim = 23:59 — no fuso DA AGENDA, não no do
   // navegador: quem programa para "até 31/12" quer o dia inteiro lá, não aqui.
-  const start = draft.startDate ? dateInputToEpoch(draft.startDate, draft.timezone, 0, 0) : undefined;
-  const end = draft.endDate ? dateInputToEpoch(draft.endDate, draft.timezone, 23, 59) : undefined;
+  const sameTz = draft.originalTimezone === draft.timezone;
+  const keep = (original: number | undefined, shown: string): number | undefined =>
+    sameTz && original !== undefined && shown !== "" && dateInputValue(original, draft.timezone) === shown
+      ? original
+      : undefined;
+  const start = draft.startDate
+    ? keep(draft.originalStartAt, draft.startDate) ?? dateInputToEpoch(draft.startDate, draft.timezone, 0, 0)
+    : undefined;
+  const end = draft.endDate
+    ? keep(draft.originalEndAt, draft.endDate) ?? dateInputToEpoch(draft.endDate, draft.timezone, 23, 59)
+    : undefined;
   if (start !== undefined) schedule.startAt = start;
   if (end !== undefined) schedule.endAt = end;
   if (draft.jitterMinutes > 0) schedule.jitterMinutes = draft.jitterMinutes;

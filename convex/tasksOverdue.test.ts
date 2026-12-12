@@ -108,6 +108,56 @@ describe("GET /api/v1/tasks/overdue", () => {
     expect(res.json.tasks).toHaveLength(5);
   });
 
+  test("empate de prazo com o cursor no meio do empate: admin e restrito", async () => {
+    const t = convexTest(schema, modules);
+    const s = await seed(t, { memberScope: true });
+    const DUE = NOW - 10 * HOUR;
+    await t.run(async (ctx) => {
+      for (let i = 0; i < 5; i++) {
+        await ctx.db.insert("tasks", {
+          organizationId: s.organizationId, title: `empate-${i}`, type: "task", status: i % 2 ? "in_progress" : "pending",
+          priority: "low", createdBy: s.adminId, assignedTo: s.agentId, dueDate: DUE, createdAt: NOW, updatedAt: NOW,
+        } as any);
+      }
+    });
+    for (const actorMemberId of [s.adminId, s.agentId]) {
+      const seen: string[] = [];
+      let cursor: string | undefined;
+      for (let i = 0; i < 20; i++) {
+        const page: any = await t.query(internal.tasks.internalGetOverdueTasks, {
+          organizationId: s.organizationId, now: NOW, limit: 2, actorMemberId, ...(cursor ? { cursor } : {}),
+        });
+        seen.push(...page.tasks.map((x: any) => x.title));
+        if (!page.hasMore) break;
+        cursor = page.nextCursor;
+      }
+      const ties = seen.filter((x) => x.startsWith("empate-"));
+      expect(new Set(ties).size).toBe(5);
+      expect(ties).toHaveLength(5); // sem repetir nem pular no meio do empate
+      expect(seen).toHaveLength(actorMemberId === s.adminId ? 10 : 9);
+    }
+  });
+
+  test("restrito: muitas tarefas próprias mais NOVAS (não atrasadas) não escondem as atrasadas antigas", async () => {
+    const t = convexTest(schema, modules);
+    const s = await seed(t, { memberScope: true });
+    await t.run(async (ctx) => {
+      // Mais que o teto do índice por responsável (500) e da varredura da org (1000): o caminho antigo
+      // lia só as mais recentes por criação e as atrasadas antigas sumiam com hasMore: false.
+      for (let i = 0; i < 1010; i++) {
+        await ctx.db.insert("tasks", {
+          organizationId: s.organizationId, title: `nova-${i}`, type: "task", status: "pending", priority: "low",
+          createdBy: s.adminId, assignedTo: s.agentId, dueDate: NOW + 24 * HOUR, createdAt: NOW, updatedAt: NOW,
+        } as any);
+      }
+    });
+    const page: any = await t.query(internal.tasks.internalGetOverdueTasks, {
+      organizationId: s.organizationId, now: NOW, limit: 10, actorMemberId: s.agentId,
+    });
+    expect(page.tasks.map((x: any) => x.title).sort()).toEqual(["aberta-1", "aberta-2", "aberta-3a", "aberta-3b"]);
+    expect(page.hasMore).toBe(false);
+  });
+
   test("carteira (restrito): só as próprias, mesma ordem e cursor", async () => {
     const t = convexTest(schema, modules);
     const s = await seed(t, { memberScope: true });

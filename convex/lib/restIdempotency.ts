@@ -35,9 +35,22 @@ export function parseRestIdempotencyKey(
   return { ok: true, key: raw };
 }
 
-/** FNV-1a 32 bits em hex: só para comparar os dados de duas chamadas, não é segurança. */
+/** JSON com as chaves dos objetos ordenadas (recursivo); a ordem das LISTAS é preservada. */
+export function canonicalJson(value: unknown): string {
+  if (value === null || typeof value !== "object") return JSON.stringify(value) ?? "null";
+  if (Array.isArray(value)) return `[${value.map((v) => (v === undefined ? "null" : canonicalJson(v))).join(",")}]`;
+  const obj = value as Record<string, unknown>;
+  const keys = Object.keys(obj).filter((k) => obj[k] !== undefined).sort();
+  return `{${keys.map((k) => `${JSON.stringify(k)}:${canonicalJson(obj[k])}`).join(",")}}`;
+}
+
+/**
+ * FNV-1a 32 bits em hex sobre o JSON canônico: só para comparar os dados de duas chamadas,
+ * não é segurança. Insensível à ordem das chaves (o cliente pode serializar `components` de
+ * outro jeito na repetição).
+ */
 export function fingerprintOf(parts: readonly unknown[]): string {
-  const text = JSON.stringify(parts);
+  const text = canonicalJson(parts);
   let h = 0x811c9dc5;
   for (let i = 0; i < text.length; i++) {
     h ^= text.charCodeAt(i);

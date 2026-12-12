@@ -45,6 +45,7 @@ import {
 import {
   GROUP_POST_FULL_REQUIRED_ACTIVE,
   GROUP_POST_FULL_REQUIRED_MISSED_SEND,
+  GROUP_POST_REACTIVATION_REQUIRED,
   MAX_POST_TARGETS,
   groupPostEditChanges,
   publishesWithoutApprovalOnMiss,
@@ -131,6 +132,20 @@ async function assertAiContentAllowed(
   }
   if (org?.settings.aiConfig?.groupAgentEnabled !== true) {
     throw new Error("Ative a IA em grupos (Configurações → IA) para gerar publicações");
+  }
+}
+
+/** O ator tem `campaigns:full`? (sem lançar; para decidir carimbos, não para autorizar) */
+async function hasCampaignsFull(
+  ctx: MutationCtx,
+  organizationId: Id<"organizations">,
+  actorMemberId: Id<"teamMembers"> | undefined
+): Promise<boolean> {
+  try {
+    await authorizeGroups(ctx, organizationId, "campaigns", "full", actorMemberId);
+    return true;
+  } catch {
+    return false;
   }
 }
 
@@ -407,9 +422,11 @@ export async function updateHandler(ctx: MutationCtx, args: UpdateArgs) {
 
     // Frente F (F2): `manage` edita rascunho/pausada à vontade e o nome de uma ativa. Mudar de
     // verdade destinos, agenda ou conteúdo de uma publicação ATIVA é decisão de quem ativa
-    // (`full`); o app reenvia tudo a cada salvar, por isso compara com o que está gravado.
+    // (`full`); o app reenvia tudo a cada salvar, por isso compara com o que está gravado e
+    // só aplica o que mudou de fato.
     const changes = groupPostEditChanges(post, args);
-    if (post.status === "active" && (changes.targets || changes.schedule || changes.content)) {
+    const realChange = changes.targets || changes.schedule || changes.content;
+    if (post.status === "active" && realChange) {
       await requireCampaignsFull(ctx, post.organizationId, args.actorMemberId, GROUP_POST_FULL_REQUIRED_ACTIVE);
     }
     if (args.content !== undefined && changes.content && publishesWithoutApprovalOnMiss(args.content)) {
@@ -419,19 +436,32 @@ export async function updateHandler(ctx: MutationCtx, args: UpdateArgs) {
     const now = Date.now();
     const patch: Partial<Doc<"groupPosts">> = { updatedAt: now };
 
+    // Publicação já iniciada (pausada) alterada por quem não tem `full`: retomar passa a exigir
+    // `full` (senão pausar → editar → retomar com `manage` contornaria a trava acima).
+    if (
+      post.startedAt !== undefined &&
+      realChange &&
+      post.reactivationRequired !== true &&
+      !(await hasCampaignsFull(ctx, post.organizationId, args.actorMemberId))
+    ) {
+      patch.reactivationRequired = true;
+    }
+
     if (args.name !== undefined) {
       const name = args.name.trim();
       if (!name) throw new Error("Dê um nome à publicação");
       patch.name = name;
     }
 
-    if (args.schedule !== undefined) {
+    if (args.schedule !== undefined && changes.schedule) {
       const schedule = validateGroupPostSchedule(args.schedule);
       if (!schedule.ok) throw new Error(schedule.error);
       patch.schedule = schedule.value;
     }
 
-    if (args.content !== undefined) {
+    // Conteúdo reenviado igual não é aplicado: preserva o cursor/índices do worker e o texto
+    // pendente de aprovação.
+    if (args.content !== undefined && changes.content) {
       const content = validateGroupPostContent(args.content);
       if (!content.ok) throw new Error(content.error);
       await assertAiContentAllowed(ctx, post.organizationId, args.content);
@@ -444,7 +474,7 @@ export async function updateHandler(ctx: MutationCtx, args: UpdateArgs) {
       patch.pending = undefined;
     }
 
-    if (args.groupChatIds !== undefined) {
+    if (args.groupChatIds !== undefined && changes.targets) {
       const { channelConfigId } = await resolveTargets(ctx, post.organizationId, args.groupChatIds);
       if (!groupPostVisible(await loadMemberScope(ctx, member), { channelConfigId })) {
         throw new Error("Grupo não encontrado");
@@ -474,7 +504,7 @@ export async function updateHandler(ctx: MutationCtx, args: UpdateArgs) {
         owedRunAt <= now &&
         post.lastSlotKey !== owedSlot;
 
-      if (owed && args.schedule === undefined) {
+      if (owed && !changes.schedule) {
         await ctx.db.patch(fresh._id, { nextRunAt: owedRunAt, nextSlotKey: owedSlot });
         await scheduleGroupPostTick(ctx, (await ctx.db.get(fresh._id))!, now, now);
       } else {
@@ -552,8 +582,14 @@ export async function activateHandler(ctx: MutationCtx, args: ActivateArgs) {
     // da sessão pausava a agenda e só um admin conseguia religá-la. A PRIMEIRA
     // ativação — o momento em que o CRM passa a escrever sozinho numa sala de
     // gente real — continua exigindo `campaigns:full`.
-    const resuming = post.status === "paused" && post.startedAt !== undefined;
-    const member = await authorizeGroupPost(ctx, post, "campaigns", resuming ? "manage" : "full", args.actorMemberId);
+    // Frente F (F2): publicação alterada depois de pausada por quem não tem `full`
+    // (`reactivationRequired`) volta a exigir `full`, como a 1ª ativação.
+    const startedAndPaused = post.status === "paused" && post.startedAt !== undefined;
+    const resuming = startedAndPaused && post.reactivationRequired !== true;
+    const member = await authorizeGroupPost(ctx, post, "campaigns", startedAndPaused ? "manage" : "full", args.actorMemberId);
+    if (startedAndPaused && !resuming) {
+      await requireCampaignsFull(ctx, post.organizationId, args.actorMemberId, GROUP_POST_REACTIVATION_REQUIRED);
+    }
     if (post.status === "active") return null;
     if (post.status === "ended") throw new Error("Publicação encerrada — duplique para reativar");
 
@@ -586,6 +622,7 @@ export async function activateHandler(ctx: MutationCtx, args: ActivateArgs) {
       channelRetries: undefined,
       pausedReason: undefined,
       pausedBy: undefined,
+      reactivationRequired: undefined,
       startedAt: post.startedAt ?? now,
       updatedAt: now,
     });

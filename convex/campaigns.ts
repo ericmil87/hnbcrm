@@ -33,6 +33,7 @@ import {
   campaignMemberFiltersValidator,
   campaignStatusValidator,
   campaignRecipientStatusValidator,
+  campaignPauseCodeValidator,
 } from "./schema";
 import {
   safeDefaultsFor,
@@ -2610,14 +2611,18 @@ export const internalSkipPendingRecipients = internalMutation({
 });
 
 /**
- * Reenfileira falhas elegíveis: 131049 vencido, falhas de rede, pulados por cancelamento.
+ * Reenfileira falhas elegíveis: 131049 vencido, falhas de rede.
  *
  * Frente F (F3), por estado:
- *  - `completed`: reenfileira e volta a `running` (relança só as falhas, como sempre);
+ *  - `completed`: reenfileira e volta a `running` (relança só as falhas). Antes confere canal
+ *    ativo e modo leitura (erro na hora, em vez de o tique pausar depois);
  *  - `paused`: reenfileira SEM mudar o status — quem volta a enviar é o `resume`, com as
- *    checagens dele (canal ativo, modo leitura, `pauseCode`, webhook `campaign.resumed`);
+ *    checagens dele (canal ativo, modo leitura, `pauseCode`, webhook `campaign.resumed`).
+ *    `resumeRequired` é false na pausa `plan_quota` (o cron do mês retoma sozinho); o
+ *    `pauseCode` volta junto para o chamador entender;
  *  - `canceled`: recusado. Cancelar exige `campaigns:full` e a exclusão marca `canceled`
  *    antes de apagar em lotes; reenfileirar daqui desfaria o cancelamento com `manage`.
+ *    (Por isso os "pulados por cancelamento" deixaram de ser elegíveis: só existem em cancelada.)
  */
 export const retryFailedArgs = { campaignId: v.id("campaigns") };
 export type RetryFailedArgs = ObjectType<typeof retryFailedArgs> & InternalActorArgs;
@@ -2633,20 +2638,21 @@ export async function retryFailedHandler(ctx: MutationCtx, args: RetryFailedArgs
     }
     const paused = campaign.status === "paused";
     const now = Date.now();
+    if (!paused) {
+      // Volta a enviar já: as mesmas portas do `resume`.
+      const config = await getChannelInOrg(ctx, campaign.channelConfigId, campaign.organizationId);
+      if (config.status !== "active") throw new ConvexError("O canal não está ativo");
+      await assertOutboundAllowed(ctx, campaign.organizationId, now);
+    }
     const failed = await ctx.db
       .query("campaignRecipients")
       .withIndex("by_campaign_and_status", (q) => q.eq("campaignId", args.campaignId).eq("status", "failed"))
       .take(500);
-    const skipped = await ctx.db
-      .query("campaignRecipients")
-      .withIndex("by_campaign_and_status", (q) => q.eq("campaignId", args.campaignId).eq("status", "skipped"))
-      .take(500);
     const NEVER = new Set([131026, 131047, 131050, 130403, 131048, 132015]);
     let requeued = 0;
-    for (const r of [...failed, ...skipped]) {
+    for (const r of failed) {
       const eligible =
-        (r.status === "skipped" && r.skipReason === "canceled") ||
-        (r.status === "failed" && (r.errorCode === undefined || (!NEVER.has(r.errorCode) && r.errorCode !== 131049) || (r.errorCode === 131049 && (r.scheduledFor ?? 0) <= now)));
+        r.errorCode === undefined || (!NEVER.has(r.errorCode) && r.errorCode !== 131049) || (r.errorCode === 131049 && (r.scheduledFor ?? 0) <= now);
       if (!eligible) continue;
       const ok = await transitionRecipient(
         ctx,
@@ -2681,11 +2687,21 @@ export async function retryFailedHandler(ctx: MutationCtx, args: RetryFailedArgs
       await audit(ctx, again, { actorId: member._id, action: "update", description: `Reenviou ${requeued} falhas da campanha «${campaign.name}»`, severity: "medium", metadata: { ...viaMeta(args.via), ...(paused ? { keptPaused: true } : {}) } }, now);
       if (!paused) await scheduleCampaignTick(ctx, again, now, now);
     }
-    return { requeued, resumeRequired: paused && requeued > 0 };
+    return {
+      requeued,
+      // `plan_quota`: o cron do mês retoma sozinho; nenhuma ação humana é necessária.
+      resumeRequired: paused && requeued > 0 && campaign.pauseCode !== "plan_quota",
+      ...(paused && campaign.pauseCode ? { pauseCode: campaign.pauseCode } : {}),
+    };
   }
+export const retryFailedReturns = v.object({
+  requeued: v.number(),
+  resumeRequired: v.boolean(),
+  pauseCode: v.optional(campaignPauseCodeValidator),
+});
 export const retryFailed = mutation({
   args: retryFailedArgs,
-  returns: v.object({ requeued: v.number(), resumeRequired: v.boolean() }),
+  returns: retryFailedReturns,
   handler: retryFailedHandler,
 });
 

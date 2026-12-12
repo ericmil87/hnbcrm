@@ -142,13 +142,20 @@ describe("send-template: opt-out igual ao /start", () => {
     await cancelPendingJobs(t);
   });
 
-  test("chave de membro IA: mesma regra do /start (recusa sem aceite, aceita com aceite)", async () => {
+  test("chave de membro IA: 409 sem aceite e o aceite dela é recusado (só uma pessoa aceita)", async () => {
     const t = convexTest(schema, modules);
     const s = await seed(t, { memberType: "ai" });
     await optOut(t, s.organizationId);
     expect((await post(t, base(s.conversationId))).status).toBe(409);
-    const ok = await post(t, { ...base(s.conversationId), optOutAck: true });
-    expect(ok.status).toBe(201);
+    const refused = await post(t, { ...base(s.conversationId), optOutAck: true });
+    expect(refused.status).toBe(400);
+    expect(refused.json.error).toMatch(/Somente uma pessoa pode confirmar este envio/);
+    expect(await templateMessages(t, s.conversationId)).toHaveLength(0);
+    // Sem opt-out a chave de IA envia normalmente (o aceite nem é avaliado).
+    await t.run(async (ctx) => {
+      for (const row of await ctx.db.query("optOuts").collect()) await ctx.db.delete(row._id);
+    });
+    expect((await post(t, { ...base(s.conversationId), optOutAck: true })).status).toBe(201);
     await cancelPendingJobs(t);
   });
 
@@ -202,6 +209,56 @@ describe("send-template: idempotência", () => {
     expect(await templateMessages(t, s.conversationId)).toHaveLength(2);
     const rows = await t.run(async (ctx) => await ctx.db.query("restIdempotencyKeys").collect());
     expect(rows).toHaveLength(1);
+    await cancelPendingJobs(t);
+  });
+
+  test("components com as chaves em outra ordem: mesma impressão (repetição, não 409)", async () => {
+    const t = convexTest(schema, modules);
+    const s = await seed(t);
+    const a = [{ type: "body", parameters: [{ type: "text", text: "Maria" }] }];
+    const b = [{ parameters: [{ text: "Maria", type: "text" }], type: "body" }];
+    const first = await post(t, { ...base(s.conversationId), components: a }, { "Idempotency-Key": "ord-1" });
+    const second = await post(t, { ...base(s.conversationId), components: b }, { "Idempotency-Key": "ord-1" });
+    expect(second.status).toBe(200);
+    expect(second.json.messageId).toBe(first.json.messageId);
+    // Ordem dos ITENS da lista conta (é outra mensagem).
+    const third = await post(t, { ...base(s.conversationId), components: [...a, { type: "header" }] }, { "Idempotency-Key": "ord-1" });
+    expect(third.status).toBe(409);
+    await cancelPendingJobs(t);
+  });
+
+  test("mesma chave em duas orgs não colide", async () => {
+    const t = convexTest(schema, modules);
+    const s = await seed(t);
+    const other = await t.run(async (ctx) => {
+      const now = Date.now();
+      const organizationId = await ctx.db.insert("organizations", {
+        name: "B", slug: "org-b", settings: { timezone: "America/Sao_Paulo", currency: "BRL" }, createdAt: now, updatedAt: now,
+      });
+      const memberId = await ctx.db.insert("teamMembers", {
+        organizationId, userId: await ctx.db.insert("users", {}), name: "B", role: "admin", type: "human", status: "active", createdAt: now, updatedAt: now,
+      });
+      await ctx.db.insert("apiKeys", { organizationId, teamMemberId: memberId, name: "kb", keyHash: await sha256Hex("hnb_test_send_template_2"), isActive: true, createdAt: now });
+      const configId = await ctx.db.insert("channelConfigs", {
+        organizationId, channel: "whatsapp", provider: "meta", displayName: "B", status: "active", phoneNumberId: "pn_2",
+        accessTokenEncrypted: "enc:tok", accessTokenLast4: "1234", appSecretEncrypted: "enc:app", verifyToken: "vt", createdAt: now, updatedAt: now,
+      } as any);
+      const conversationId = await ctx.db.insert("conversations", {
+        organizationId, channel: "whatsapp", channelConfigId: configId, status: "active", messageCount: 0, createdAt: now, updatedAt: now,
+      });
+      return { conversationId };
+    });
+    const a = await post(t, base(s.conversationId), { "Idempotency-Key": "shared-key" });
+    const resB = await t.fetch("/api/v1/conversations/send-template", {
+      method: "POST",
+      headers: { "X-API-Key": "hnb_test_send_template_2", "Content-Type": "application/json", "Idempotency-Key": "shared-key" },
+      body: JSON.stringify(base(other.conversationId)),
+    });
+    expect(a.status).toBe(201);
+    expect(resB.status).toBe(201);
+    const b = (await resB.json()) as Record<string, any>;
+    expect(b.created).toBe(true);
+    expect(b.messageId).not.toBe(a.json.messageId);
     await cancelPendingJobs(t);
   });
 
