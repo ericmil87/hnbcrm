@@ -86,8 +86,8 @@ export function registerCampaignTools(server: McpServer, client: HnbCrmClient) {
         const params: Record<string, string> = {};
         if (args.status) params.status = args.status;
         return successResult(await client.get("/api/v1/campaigns", params));
-      } catch (e: any) {
-        return errorResult(e.message);
+      } catch (e) {
+        return apiErrorResult(e);
       }
     },
   );
@@ -100,8 +100,8 @@ export function registerCampaignTools(server: McpServer, client: HnbCrmClient) {
     async (args) => {
       try {
         return successResult(await client.get("/api/v1/campaigns/get", { campaignId: args.campaignId }));
-      } catch (e: any) {
-        return errorResult(e.message);
+      } catch (e) {
+        return apiErrorResult(e);
       }
     },
   );
@@ -114,8 +114,8 @@ export function registerCampaignTools(server: McpServer, client: HnbCrmClient) {
     async (args) => {
       try {
         return successResult(await client.get("/api/v1/campaigns/report", { campaignId: args.campaignId }));
-      } catch (e: any) {
-        return errorResult(e.message);
+      } catch (e) {
+        return apiErrorResult(e);
       }
     },
   );
@@ -202,8 +202,8 @@ export function registerCampaignTools(server: McpServer, client: HnbCrmClient) {
     async (args) => {
       try {
         return successResult(await client.post("/api/v1/campaigns/create", args));
-      } catch (e: any) {
-        return errorResult(e.message);
+      } catch (e) {
+        return apiErrorResult(e);
       }
     },
   );
@@ -244,8 +244,8 @@ export function registerCampaignTools(server: McpServer, client: HnbCrmClient) {
     async (args) => {
       try {
         return successResult(await client.post("/api/v1/campaigns/recipients", args));
-      } catch (e: any) {
-        return errorResult(e.message);
+      } catch (e) {
+        return apiErrorResult(e);
       }
     },
   );
@@ -272,8 +272,8 @@ export function registerCampaignTools(server: McpServer, client: HnbCrmClient) {
     async (args) => {
       try {
         return successResult(await client.post("/api/v1/campaigns/launch", args));
-      } catch (e: any) {
-        return errorResult(e.message);
+      } catch (e) {
+        return apiErrorResult(e);
       }
     },
   );
@@ -286,8 +286,8 @@ export function registerCampaignTools(server: McpServer, client: HnbCrmClient) {
     async (args) => {
       try {
         return successResult(await client.post("/api/v1/campaigns/pause", args));
-      } catch (e: any) {
-        return errorResult(e.message);
+      } catch (e) {
+        return apiErrorResult(e);
       }
     },
   );
@@ -300,8 +300,8 @@ export function registerCampaignTools(server: McpServer, client: HnbCrmClient) {
     async (args) => {
       try {
         return successResult(await client.post("/api/v1/campaigns/resume", args));
-      } catch (e: any) {
-        return errorResult(e.message);
+      } catch (e) {
+        return apiErrorResult(e);
       }
     },
   );
@@ -314,8 +314,8 @@ export function registerCampaignTools(server: McpServer, client: HnbCrmClient) {
     async (args) => {
       try {
         return successResult(await client.post("/api/v1/campaigns/cancel", args));
-      } catch (e: any) {
-        return errorResult(e.message);
+      } catch (e) {
+        return apiErrorResult(e);
       }
     },
   );
@@ -336,8 +336,8 @@ export function registerCampaignTools(server: McpServer, client: HnbCrmClient) {
         if (args.limit) params.limit = String(args.limit);
         if (args.cursor) params.cursor = args.cursor;
         return successResult(await client.get("/api/v1/opt-outs", params));
-      } catch (e: any) {
-        return errorResult(e.message);
+      } catch (e) {
+        return apiErrorResult(e);
       }
     },
   );
@@ -354,8 +354,8 @@ export function registerCampaignTools(server: McpServer, client: HnbCrmClient) {
     async (args) => {
       try {
         return successResult(await client.post("/api/v1/opt-outs", args));
-      } catch (e: any) {
-        return errorResult(e.message);
+      } catch (e) {
+        return apiErrorResult(e);
       }
     },
   );
@@ -370,15 +370,15 @@ export function registerCampaignTools(server: McpServer, client: HnbCrmClient) {
         const params: Record<string, string> = { channelConfigId: args.channelConfigId };
         if (args.onlyApproved) params.onlyApproved = "true";
         return successResult(await client.get("/api/v1/whatsapp/templates", params));
-      } catch (e: any) {
-        return errorResult(e.message);
+      } catch (e) {
+        return apiErrorResult(e);
       }
     },
   );
 
   server.tool(
     "crm_update_campaign",
-    "Update a campaign. DRAFT campaigns accept any field in `patch`; PAUSED or SCHEDULED ones accept only schedule, pacing, safeMode and safety (content, audience, name and channel are rejected). Running/finished campaigns cannot be edited. Fields use the same shapes as crm_create_campaign. Never launches or resumes. Requires campaigns:manage.",
+    "Update a campaign. DRAFT campaigns accept any field in `patch`; PAUSED or SCHEDULED ones accept only description, schedule, pacing, safeMode and safety (content, audience, name and channel are rejected). WARNING: with campaigns:manage this can loosen the safety limits (pacing, caps, stop rules) of a paused campaign; only do that when a human operator asked for it. Running/finished campaigns cannot be edited. Fields use the same shapes as crm_create_campaign. Never launches or resumes. Requires campaigns:manage.",
     {
       campaignId: z.string().describe("Campaign ID"),
       patch: z
@@ -407,7 +407,7 @@ export function registerCampaignTools(server: McpServer, client: HnbCrmClient) {
 
   server.tool(
     "crm_delete_campaign",
-    "PERMANENTLY delete a campaign and all its recipients. IRREVERSIBLE (the campaign is canceled at once and its data is purged in the background). Only draft, canceled, completed or failed campaigns can be deleted; cancel a running one first. Do NOT call without explicit confirmation from a human operator; pass confirm=true only after they said yes. Requires campaigns:full.",
+    "PERMANENTLY delete a campaign and all its recipients. IRREVERSIBLE (the campaign is canceled at once and its data is purged in the background). Draft, canceled, completed and failed campaigns can be deleted (so a draft can be removed directly); a running, scheduled or paused one must be canceled first (crm_cancel_campaign). Do NOT call without explicit confirmation from a human operator; pass confirm=true only after they said yes. Requires campaigns:full.",
     {
       campaignId: z.string().describe("Campaign ID"),
       confirm: z.literal(true).describe("Must be true: a human explicitly confirmed this irreversible deletion"),
@@ -444,7 +444,7 @@ export function registerCampaignTools(server: McpServer, client: HnbCrmClient) {
 
   server.tool(
     "crm_retry_failed_campaign_recipients",
-    "Re-queue the recipients of a PAUSED, COMPLETED or CANCELED campaign that failed (or were skipped by a cancel) so the campaign sends to them again. SENDS WHATSAPP MESSAGES to real customers and costs money on Meta channels. Numbers that failed with a permanent Meta error (e.g. 131026, 131047, 131050 opt-out) are never re-queued, and opted-out numbers stay suppressed. Handles at most 500 failed + 500 skipped per call; the operation has no idempotency key but re-running only re-queues what is still failed. Ask the human operator first and check crm_campaign_report for the error breakdown. Returns { success, requeued }. Errors keep the HTTP status and body (403, 400). Requires campaigns:manage.",
+    "Re-queue the failed recipients of a campaign so they are sent again. SENDS WHATSAPP MESSAGES to real customers and costs money on Meta channels: ask the human operator first and check crm_campaign_report for the error breakdown. Three cases by campaign status: (1) CANCELED is refused (duplicate the campaign instead); (2) PAUSED re-queues WITHOUT resuming: the response has resumeRequired=true and nothing is sent until the campaign is resumed (a human in the app, or crm_resume_campaign when you were asked to); (3) COMPLETED goes back to running, so retrying a completed campaign sends messages to customers AGAIN right away. Permanent Meta errors (e.g. 131026, 131047, 131050) and opted-out numbers are never re-queued. At most 500 failed + 500 skipped per call. No idempotency key: re-running only re-queues what is still failed. Returns { success, requeued, resumeRequired }. Errors keep the HTTP status and body. Requires campaigns:manage.",
     { campaignId: z.string().describe("Campaign ID") },
     { readOnlyHint: false, destructiveHint: false },
     async (args) => {
@@ -493,7 +493,7 @@ export function registerCampaignTools(server: McpServer, client: HnbCrmClient) {
 
   server.tool(
     "crm_get_whatsapp_tier",
-    "Read the Meta portfolio messaging limit tier of a Meta channel (how many new conversations per day). Pass the result as `tier` to crm_get_campaign_safe_defaults and as `tierAtLaunch` to crm_launch_campaign. Read-only. Requires campaigns:view.",
+    "Read the Meta portfolio messaging limit tier of a Meta channel (how many new conversations per day). Pass the result as `tier` to crm_get_campaign_safe_defaults and as `tierAtLaunch` to crm_launch_campaign. Read-only. Requires campaigns:manage or settings:manage (the handler is stricter than the route's campaigns:view).",
     { channelConfigId: z.string().describe("Meta WhatsApp channel") },
     { readOnlyHint: true, destructiveHint: false },
     async (args) => {

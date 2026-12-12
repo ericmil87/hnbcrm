@@ -173,7 +173,7 @@ export function registerConversationTools(
 
   server.tool(
     "crm_send_template_message",
-    "Send an approved Meta (Cloud API) WhatsApp template into an existing conversation: the way to re-engage a customer outside the 24h window. SENDS A REAL MESSAGE to a customer and may be billed by Meta. The route has no idempotency key, so never retry blindly after a timeout (check the conversation messages first). Meta channels only: bridge channels, Instagram and Messenger are rejected. This route does NOT check the opt-out list server-side: before sending, make sure the person did not opt out (crm_list_opt_outs) and that a human wants this message; if a 409 with optOut=true ever comes back (full error body is returned) STOP and ask a human. List templates with crm_list_whatsapp_templates (only APPROVED ones). Requires inbox:reply.",
+    "Send an approved Meta (Cloud API) WhatsApp template into an existing conversation: the way to re-engage a customer outside the 24h window. SENDS A REAL MESSAGE to a customer and may be billed by Meta: only when a human wants it. `idempotencyKey` is REQUIRED (1-128 chars of A-Za-z0-9._:-): reuse the SAME key when retrying the same send; within 24h the same key and data returns the first message (created=false) without resending, the same key with different data fails with 409 code idempotency_key_reused. Meta channels only: bridge, Instagram and Messenger are rejected. If the number opted out the call fails with HTTP 409 optOut=true: only retry with optOutAck=true AFTER a human explicitly confirms it is fine to message this person (audited as high severity). List templates with crm_list_whatsapp_templates (only APPROVED ones). Errors return the status and body (optOut, code). Requires inbox:reply.",
     {
       conversationId: z.string().describe("Conversation ID (WhatsApp, Meta channel)"),
       templateName: z.string().describe("Approved template name"),
@@ -182,11 +182,21 @@ export function registerConversationTools(
         .array(z.record(z.any()))
         .optional()
         .describe("Meta template components with the parameters (header/body/button), as in the Cloud API"),
+      idempotencyKey: z
+        .string()
+        .min(1)
+        .max(128)
+        .regex(/^[A-Za-z0-9._:-]+$/)
+        .describe("Required. Unique per intended send; reuse the same value to retry the same send safely"),
+      optOutAck: z
+        .boolean()
+        .optional()
+        .describe("Set to true ONLY after a human confirmed messaging a number that opted out (audited as high severity)"),
     },
     { readOnlyHint: false, destructiveHint: false },
-    async (args) => {
+    async ({ idempotencyKey, ...body }) => {
       try {
-        const result = await client.post("/api/v1/conversations/send-template", args);
+        const result = await client.post("/api/v1/conversations/send-template", body, { idempotencyKey });
         return { content: [{ type: "text" as const, text: JSON.stringify(result, null, 2) }] };
       } catch (e) {
         if (e instanceof HnbCrmApiError) {
@@ -200,7 +210,11 @@ export function registerConversationTools(
                     status: e.status,
                     error: e.message,
                     ...(e.status === 409 && e.body?.optOut
-                      ? { optOut: true, nextStep: "This number opted out. Stop and ask a human; do not retry on your own." }
+                      ? {
+                          optOut: true,
+                          nextStep:
+                            "This number asked not to receive messages. Ask a human to confirm before retrying with optOutAck: true. Do not set it on your own.",
+                        }
                       : {}),
                     body: e.body,
                   },
