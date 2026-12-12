@@ -68,8 +68,7 @@ export type PlatformMetric =
   | "orgsActivated"
   | "firstPayments"
   | "activeUsers"
-  | "activeOrgs"
-  | "orgsFirstAiAttendance";
+  | "activeOrgs";
 
 export const PLATFORM_METRICS: readonly PlatformMetric[] = [
   "signups",
@@ -86,7 +85,6 @@ export const PLATFORM_METRICS: readonly PlatformMetric[] = [
   "firstPayments",
   "activeUsers",
   "activeOrgs",
-  "orgsFirstAiAttendance",
 ];
 
 export type DayCounters = Pick<

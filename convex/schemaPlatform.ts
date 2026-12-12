@@ -108,7 +108,7 @@ export const platformTables = {
     orgsActivated: v.optional(v.number()),
     /** Orgs com o 1º pagamento confirmado de sempre no dia (cliente novo pagante). */
     firstPayments: v.optional(v.number()),
-    /** Orgs com o 1º atendimento da IA de sempre no dia (carimbo `organizations.firstAiAttendanceAt`). */
+    /** Orgs com o 1º atendimento da IA de sempre no dia: RECONTADO de `organizations.firstAiAttendanceAt` (cron de 30 min, hoje e ontem). */
     orgsFirstAiAttendance: v.optional(v.number()),
     /** Usuários distintos vistos no dia (1ª vista do dia no heartbeat). Sem histórico. */
     activeUsers: v.optional(v.number()),

@@ -966,6 +966,7 @@ const applicationTables = {
     .index("by_scheduling_module", ["settings.modules.scheduling"])
     // painel /admin: empresas ativadas (por data de ativação) / ainda não ativadas (`activatedAt` ausente)
     .index("by_activated_at", ["activatedAt"])
+    .index("by_first_ai_attendance_at", ["firstAiAttendanceAt"]) // painel /admin: recontagem de `orgsFirstAiAttendance`
     // painel /admin: busca de empresa por nome
     .searchIndex("search_name", { searchField: "name" }),
 

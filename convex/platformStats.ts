@@ -41,7 +41,6 @@ export const platformMetricValidator = v.union(
   v.literal("firstPayments"),
   v.literal("activeUsers"),
   v.literal("activeOrgs"),
-  v.literal("orgsFirstAiAttendance"),
 );
 
 /**
@@ -75,6 +74,29 @@ export async function refreshSignupsOfDay(ctx: MutationCtx, day: string, now: nu
 }
 
 /**
+ * Orgs (não demo) cujo 1º atendimento da IA de sempre caiu no dia (SP), pelo índice
+ * `organizations.by_first_ai_attendance_at`. Recontado (nunca incrementado no caminho quente do
+ * atendimento): idempotente e sem agendar nada na transação de cobrança.
+ */
+export async function countFirstAiAttendanceOfDay(ctx: MutationCtx, day: string): Promise<number> {
+  const start = spDayStart(day);
+  if (start === null) return 0;
+  const rows = await ctx.db
+    .query("organizations")
+    .withIndex("by_first_ai_attendance_at", (q) => q.gte("firstAiAttendanceAt", start).lt("firstAiAttendanceAt", start + DAY_MS))
+    .take(SIGNUP_SCAN_MAX);
+  return rows.filter((o) => o.settings?.demoMode !== true).length;
+}
+
+/** Recalcula e GRAVA `orgsFirstAiAttendance` do dia (idempotente: conta e substitui). */
+export async function refreshFirstAiAttendanceOfDay(ctx: MutationCtx, day: string, now: number): Promise<number> {
+  const count = await countFirstAiAttendanceOfDay(ctx, day);
+  const doc = await getOrCreateDayDoc(ctx, day, now);
+  if ((doc.orgsFirstAiAttendance ?? 0) !== count) await ctx.db.patch(doc._id, { orgsFirstAiAttendance: count, updatedAt: now });
+  return count;
+}
+
+/**
  * Cron (30 min): `signups` de hoje e de ontem (SP) recontados de `users._creationTime`. Não há
  * gancho seguro na criação do usuário: o cadastro por senha nasce dentro do Convex Auth (o único
  * gancho, `afterUserCreatedOrUpdated`, foi removido de propósito em `convex/auth.ts`) e o convite
@@ -89,6 +111,9 @@ export const internalRefreshTodayCounters = internalMutation({
     const day = spDayKey(now);
     const today = await refreshSignupsOfDay(ctx, day, now);
     const yesterday = await refreshSignupsOfDay(ctx, previousSpDay(day), now);
+    // 1º atendimento da IA: mesma recontagem (hoje e ontem), a partir do carimbo da org.
+    await refreshFirstAiAttendanceOfDay(ctx, day, now);
+    await refreshFirstAiAttendanceOfDay(ctx, previousSpDay(day), now);
     return { today, yesterday };
   },
 });

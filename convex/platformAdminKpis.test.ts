@@ -218,7 +218,7 @@ describe("orgsFirstAiAttendance (1º atendimento da IA)", () => {
     await attend(org, conv, "c-1");
     await attend(org, conv, "c-2", { at: NOW + 1000 });
     await attend(org, conv, "c-3", { at: NOW + 2000, month: "2027-01" });
-    await drain();
+    await t.mutation(internal.platformStats.internalRefreshTodayCounters, {});
     expect((await t.run((ctx) => ctx.db.get(org)))?.firstAiAttendanceAt).toBe(NOW);
     expect((await dayDoc())?.orgsFirstAiAttendance).toBe(1);
   });
@@ -228,7 +228,7 @@ describe("orgsFirstAiAttendance (1º atendimento da IA)", () => {
     const conv = await conversationOf(org);
     await attend(org, conv, "c-old", { at: NOW - 40 * DAY, month: "2026-10", mode: "backfill" });
     await attend(org, conv, "c-new");
-    await drain();
+    await t.mutation(internal.platformStats.internalRefreshTodayCounters, {});
     expect((await t.run((ctx) => ctx.db.get(org)))?.firstAiAttendanceAt).toBe(NOW - 40 * DAY);
     expect((await dayDoc())?.orgsFirstAiAttendance ?? 0).toBe(0);
   });
@@ -238,7 +238,7 @@ describe("orgsFirstAiAttendance (1º atendimento da IA)", () => {
     await attend(demo, await conversationOf(demo), "c-1");
     const other = await insertOrg(undefined);
     await attend(other, await conversationOf(other), "c-1", { mode: "backfill" });
-    await drain();
+    await t.mutation(internal.platformStats.internalRefreshTodayCounters, {});
     expect((await t.run((ctx) => ctx.db.get(demo)))?.firstAiAttendanceAt).toBeUndefined();
     expect((await t.run((ctx) => ctx.db.get(other)))?.firstAiAttendanceAt).toBeUndefined();
     expect((await dayDoc())?.orgsFirstAiAttendance ?? 0).toBe(0);

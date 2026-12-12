@@ -95,9 +95,10 @@ export async function noteChannelConnected(
 
 /**
  * Marco "1º atendimento da IA": chame logo depois de gravar um `aiAttendances` ao vivo. No-op se a org
- * já tem `firstAiAttendanceAt` ou é de demonstração. Se a org já tinha atendimento anterior (dado de
- * antes do carimbo), carimba em silêncio com a data real, sem contar. Senão carimba `at` e conta
- * `orgsFirstAiAttendance` no dia. Devolve `true` quando contou.
+ * já tem `firstAiAttendanceAt` ou é de demonstração. Carimba a data do atendimento mais antigo da org
+ * (a de agora, ou a real se já havia atendimento antes do carimbo existir). Só carimba: o contador
+ * diário `orgsFirstAiAttendance` é RECONTADO do carimbo pelo cron (`platformStats.ts`), então nada é
+ * agendado na transação de cobrança. Devolve `true` quando o carimbo é o de agora.
  */
 export async function noteFirstAiAttendance(
   ctx: MutationCtx,
@@ -116,6 +117,5 @@ export async function noteFirstAiAttendance(
     return false;
   }
   await ctx.db.patch(organizationId, { firstAiAttendanceAt: at });
-  await bumpPlatformStat(ctx, "orgsFirstAiAttendance", 1, at);
   return true;
 }
