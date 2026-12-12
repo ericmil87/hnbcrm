@@ -25,10 +25,11 @@ const postContent = z
         items: z.array(
           z.object({
             text: z.string(),
-            attachmentFileIds: z.array(z.string()).optional(),
+            attachmentFileIds: z.array(z.string()).optional().describe("At most 1 attachment"),
+            contentType: z.enum(["text", "image", "file", "audio"]).optional(),
           })
         ),
-        order: z.enum(["sequential", "random"]).optional(),
+        order: z.enum(["sequential", "random"]).describe("Required"),
         noRepeatWindow: z.number().optional().describe("Do not repeat the last N items (random)"),
       })
       .optional()
@@ -38,12 +39,21 @@ const postContent = z
         prompt: z.string().describe("What the AI should write each time"),
         persona: z.enum(["attendant", "custom"]).optional(),
         customPersona: z.string().optional(),
+        useKnowledge: z.boolean().describe("Required. Inject the attendant's knowledge into the prompt"),
+        maxChars: z.number().optional(),
         requiresApproval: z
           .boolean()
-          .optional()
-          .describe("Default true. Setting false lets the AI publish unreviewed — requires campaigns:full"),
-        generateMinutesBefore: z.number().optional(),
-        onMissedApproval: z.enum(["skip", "send"]).optional(),
+          .describe(
+            "Required. true = a human approves each generated text before it is published. false lets the AI publish unreviewed and requires campaigns:full"
+          ),
+        generateMinutesBefore: z
+          .number()
+          .describe("Required. Minutes before the slot to generate the text (5..1440, product default 60)"),
+        onMissedApproval: z
+          .enum(["skip"])
+          .describe(
+            "Required. 'skip' = if nobody approves in time, nothing is published. ('send' is a human decision taken in the app)"
+          ),
       })
       .optional()
       .describe("AI-generated 'message of the day' (kind 'ai')"),
@@ -198,4 +208,99 @@ export function registerGroupTools(server: McpServer, client: HnbCrmClient) {
     }
   );
 
+  server.tool(
+    "crm_get_group_messages",
+    "Read the most recent messages of a WhatsApp group the CRM follows (read-only). Returns at most `limit` messages (default 50, max 200). Requires inbox:view_own.",
+    {
+      groupChatId: z.string().describe("Group ID (from crm_list_groups)"),
+      limit: z.number().int().min(1).max(200).optional().describe("Maximum messages (default 50, max 200)"),
+    },
+    { readOnlyHint: true, destructiveHint: false },
+    async (args) => {
+      try {
+        const params: Record<string, string> = { groupChatId: args.groupChatId };
+        if (args.limit) params.limit = String(args.limit);
+        return successResult(await client.get("/api/v1/groups/messages", params));
+      } catch (e: any) {
+        return errorResult(e.message);
+      }
+    }
+  );
+
+  server.tool(
+    "crm_set_group_monitored",
+    "Turn FOLLOWING on or off for a WhatsApp group. While followed, the CRM ingests and stores the group's messages (and media, per its media policy). monitored=false is DESTRUCTIVE: it DELETES the stored participant list (names and phones of third parties; re-following repopulates it), archives the group's conversation and the AI stops seeing the room; it requires confirm=true. Only do it when a human asked. Requires settings:manage.",
+    {
+      groupChatId: z.string().describe("Group ID (from crm_list_groups)"),
+      monitored: z.boolean().describe("true = follow (ingest messages), false = stop following (deletes participant list)"),
+      confirm: z.literal(true).optional().describe("Required (true) when monitored is false"),
+    },
+    { destructiveHint: true },
+    async (args) => {
+      try {
+        if (!args.monitored && args.confirm !== true) {
+          return errorResult(
+            "confirm=true is required to stop following a group (it deletes the participant list and archives the conversation)"
+          );
+        }
+        const body = { groupChatId: args.groupChatId, monitored: args.monitored };
+        return successResult(await client.post("/api/v1/groups/monitor", body));
+      } catch (e: any) {
+        return errorResult(e.message);
+      }
+    }
+  );
+
+  server.tool(
+    "crm_sync_groups",
+    "Refresh the list of WhatsApp groups of one bridge channel from the phone (new groups appear, left groups are flagged). It does not start following any group. Requires settings:manage.",
+    { channelConfigId: z.string().describe("WhatsApp channel (number) to sync") },
+    { destructiveHint: false },
+    async (args) => {
+      try {
+        return successResult(await client.post("/api/v1/groups/sync", args));
+      } catch (e: any) {
+        return errorResult(e.message);
+      }
+    }
+  );
+
+  server.tool(
+    "crm_update_group_post",
+    "Edit a scheduled group post (name, target groups, schedule and/or content). It never changes the status: a draft or paused post stays that way until a human activates it in the app (campaigns:full). Editing targets, content or schedule of an ACTIVE post requires campaigns:full — pause it first (crm_pause_group_post) or ask a human. Changing content discards any text waiting for approval. Ended posts cannot be edited. AI content with requiresApproval=false also needs campaigns:full, and onMissedApproval 'send' is not accepted here. Requires campaigns:manage.",
+    {
+      groupPostId: z.string(),
+      name: z.string().optional(),
+      groupChatIds: z.array(z.string()).optional().describe("Replace target groups (same channel, all followed)"),
+      schedule: postSchedule.optional(),
+      content: postContent.optional(),
+    },
+    { destructiveHint: false },
+    async (args) => {
+      try {
+        return successResult(await client.post("/api/v1/group-posts/update", args));
+      } catch (e: any) {
+        return errorResult(e.message);
+      }
+    }
+  );
+
+  server.tool(
+    "crm_reject_group_post",
+    "Reject (discard) the AI-generated text waiting for review on a scheduled group post, so that slot is not published. The discarded text cannot be recovered. Requires confirm=true. Requires campaigns:manage.",
+    {
+      groupPostId: z.string(),
+      reason: z.string().optional().describe("Why it was rejected"),
+      confirm: z.literal(true).describe("Must be true: confirms discarding the pending text"),
+    },
+    { destructiveHint: true },
+    async (args) => {
+      try {
+        const { confirm: _confirm, ...body } = args;
+        return successResult(await client.post("/api/v1/group-posts/reject", body));
+      } catch (e: any) {
+        return errorResult(e.message);
+      }
+    }
+  );
 }

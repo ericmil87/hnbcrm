@@ -525,7 +525,7 @@ export const listClosedDays = query({
 // Detalhe e vínculos
 // ---------------------------------------------------------------------------
 
-const appointmentDetailFields = {
+export const appointmentDetailFields = {
   appointment: appointmentDetailValidator,
   openConflicts: v.array(
     v.object({
@@ -543,42 +543,46 @@ const appointmentDetailFields = {
   statusActors: v.array(statusActorValidator),
 };
 
-/** Contrato do detalhe no REST/MCP (sem `contactPhone`). */
-export const appointmentDetailResultValidator = v.union(v.null(), v.object(appointmentDetailFields));
+/**
+ * Estado do GRUPO no detalhe (`includePartyState`): o app e, desde a rodada do MCP, o REST/MCP (`schedulingRest.internalGetAppointment`).
+ */
+export const partyDetailFields = {
+  /**
+   * Pedido de grupo (mesmo `partyKey`): algum IRMÃO pendente está sem sala/profissional e sem a marca `no_resource`.
+   * A porta recusa aprovar o grupo inteiro nesse caso ("Resolva o conflito..."); ausente = não é pedido de grupo pendente.
+   */
+  partyNeedsResolve: v.optional(v.boolean()),
+  /**
+   * Acertos: o GRUPO deste agendamento (mesmo `partyKey`). `size` = membros ATIVOS do grupo (este incluso), contados no
+   * servidor mesmo os que o leitor não vê; `siblings` = os OUTROS ativos que o leitor vê (carteira e `view_own`), titular
+   * primeiro e depois a ordem de criação, com o primeiro nome e o horário de cada um (remarcar um membro sozinho muda só o
+   * dele: "os outros 2 do grupo continuam às 18:00"). Ausente = não é grupo.
+   */
+  party: v.optional(
+    v.object({
+      size: v.number(),
+      siblings: v.array(
+        v.object({
+          _id: v.id("schedAppointments"),
+          /** Primeiro nome da titular, ou o nome do acompanhante ("Acompanhante 2"). */
+          shortName: v.optional(v.string()),
+          startTime: v.number(),
+          status: v.string(),
+          isTitular: v.boolean(),
+        })
+      ),
+    })
+  ),
+};
 
-/** Detalhe no app: o mesmo, mais o telefone do contato (só com `contacts: view`). */
+/** Detalhe no app: o mesmo, mais o telefone do contato (só com `contacts: view`) e o estado do grupo. */
 const appointmentDetailAppValidator = v.union(
   v.null(),
   v.object({
     ...appointmentDetailFields,
     /** Telefone do contato, formatado (`lib/phone.ts`); ausente sem contato, sem número ou sem permissão. */
     contactPhone: v.optional(v.string()),
-    /**
-     * Pedido de grupo (mesmo `partyKey`): algum IRMÃO pendente está sem sala/profissional e sem a marca `no_resource`.
-     * A porta recusa aprovar o grupo inteiro nesse caso ("Resolva o conflito..."); ausente = não é pedido de grupo pendente.
-     */
-    partyNeedsResolve: v.optional(v.boolean()),
-    /**
-     * Acertos: o GRUPO deste agendamento (mesmo `partyKey`). `size` = membros ATIVOS do grupo (este incluso), contados no
-     * servidor mesmo os que o leitor não vê; `siblings` = os OUTROS ativos que o leitor vê (carteira e `view_own`), titular
-     * primeiro e depois a ordem de criação, com o primeiro nome e o horário de cada um (remarcar um membro sozinho muda só o
-     * dele: "os outros 2 do grupo continuam às 18:00"). Ausente = não é grupo.
-     */
-    party: v.optional(
-      v.object({
-        size: v.number(),
-        siblings: v.array(
-          v.object({
-            _id: v.id("schedAppointments"),
-            /** Primeiro nome da titular, ou o nome do acompanhante ("Acompanhante 2"). */
-            shortName: v.optional(v.string()),
-            startTime: v.number(),
-            status: v.string(),
-            isTitular: v.boolean(),
-          })
-        ),
-      })
-    ),
+    ...partyDetailFields,
   })
 );
 
@@ -618,7 +622,7 @@ export async function appointmentDetailFor(
   const contactPhone =
     opts?.includeContactPhone === true && hasPermission(reader.permissions, "contacts", "view") ? await contactPhoneOf(ctx, appt) : undefined;
   // Mesma regra da porta (`setAppointmentStatusCore`): aprovar um membro aprova os irmãos PENDENTES do mesmo instante, e
-  // cada um precisa de lugar (ou da marca `no_resource`). Só o app declara o campo (o REST não).
+  // cada um precisa de lugar (ou da marca `no_resource`). App e REST/MCP pedem (`includePartyState`).
   let partyNeedsResolve: boolean | undefined;
   if (opts?.includePartyState === true && appt.partyKey && appt.status === "pending_approval") {
     const rows = await ctx.db
@@ -627,7 +631,7 @@ export async function appointmentDetailFor(
       .take(300);
     partyNeedsResolve = rows.some((x) => x.partyKey === appt.partyKey && x._id !== appt._id && x.resources.some((r) => !r.allocated) && x.needsAttention?.code !== "no_resource");
   }
-  // Grupo (só o app): tamanho e irmãos visíveis. Índice `by_organization_and_partyKey` (nunca com `undefined`), teto 50.
+  // Grupo (app e REST/MCP, `includePartyState`): tamanho e irmãos visíveis. Índice `by_organization_and_partyKey` (nunca com `undefined`), teto 50.
   let party: { size: number; siblings: Array<{ _id: Id<"schedAppointments">; shortName?: string; startTime: number; status: string; isTitular: boolean }> } | undefined;
   if (opts?.includePartyState === true && appt.partyKey) {
     const partyKey = appt.partyKey;

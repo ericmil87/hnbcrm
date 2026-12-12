@@ -1,0 +1,71 @@
+name: Publicar MCP no npm
+
+# Publica `mcp-server/` (pacote `hnbcrm-mcp`) quando uma tag `mcp-vX.Y.Z` é enviada.
+# Autenticação por publicação confiável do npm (OIDC): nenhum token guardado no GitHub.
+# Pré-requisito no npmjs.com: trusted publisher do pacote apontando para ESTE arquivo
+# (`publish-mcp.yml`) com "npm publish" permitido. Passo a passo fora do repositório (temp/mcp-rodada/PUBLICACAO.md).
+
+on:
+  push:
+    tags: ["mcp-v*"]
+
+concurrency:
+  group: publish-mcp
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  id-token: write # OIDC: troca do token do GitHub por credencial de publicação de curta duração no npm
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest # provenance exige runner hospedado pelo GitHub
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: mcp-server
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .nvmrc # 24 (publicação confiável exige Node >= 22.14.0)
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false # sem cache em build de publicação (recomendação do npm)
+
+      # Publicação confiável exige npm CLI >= 11.5.1; o npm que vem com o Node pode ser mais antigo.
+      - name: Atualizar npm CLI
+        run: |
+          npm install -g npm@11
+          npm --version
+
+      - name: Tag bate com a versão do package.json e o commit está na main
+        run: |
+          TAG="${GITHUB_REF_NAME#mcp-v}"
+          PKG="$(node -p "require('./package.json').version")"
+          if [ "$TAG" != "$PKG" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME (versão $TAG) não bate com mcp-server/package.json ($PKG)."
+            exit 1
+          fi
+          git fetch origin main --quiet
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::O commit da tag ($GITHUB_SHA) não está na main. Faça o merge antes de criar a tag."
+            exit 1
+          fi
+          if npm view "hnbcrm-mcp@$PKG" version >/dev/null 2>&1; then
+            echo "::error::hnbcrm-mcp@$PKG já está publicado no npm."
+            exit 1
+          fi
+
+      - name: Instalar, compilar e fumaça (tools/list)
+        run: |
+          npm ci
+          npm run build
+          npm run smoke
+
+      # Sem NODE_AUTH_TOKEN: o npm usa o OIDC do GitHub Actions. Com publicação confiável num repositório público a
+      # proveniência é gerada mesmo sem a flag; `--provenance` deixa isso explícito.
+      - name: Publicar
+        run: npm publish --provenance --access public

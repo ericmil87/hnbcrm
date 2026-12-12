@@ -536,6 +536,18 @@ describe("agenda: eventos e agendamentos", () => {
     expect((await row(async (ctx) => await ctx.db.get(off.eventA)))?.title).toBe("novo");
   });
 
+  test("marcar de novo pela REST: `fromAppointmentId` de agendamento fora da carteira = não encontrado (404 na rota); o dono passa", async () => {
+    const s = await seed();
+    const serviceId = (await row(async (ctx) => await ctx.db.get(s.apptA)))!.serviceId;
+    const preview = (memberId: Id<"teamMembers">) =>
+      t.mutation(internal.schedulingMutations.internalBookAppointment, {
+        organizationId: s.organizationId, serviceId,
+        startTime: Math.floor((s.now + 2 * DAY) / 3_600_000) * 3_600_000, actor: { type: "human", memberId, via: "rest" }, origin: "api", mode: "preview", fromAppointmentId: s.apptA,
+      });
+    await expect(preview(s.B.memberId)).rejects.toThrow(/Agendamento não encontrado$/);
+    await expect(preview(s.A.memberId)).resolves.toBeDefined();
+  });
+
   test("schedulingRest.internalGetAppointment: agendamento da carteira do A = null para B (view_all inclusive)", async () => {
     const s = await seed();
     const get = (teamMemberId: Id<"teamMembers">, organizationId = s.organizationId, appointmentId = s.apptA) =>
