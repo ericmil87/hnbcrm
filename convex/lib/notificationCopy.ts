@@ -107,7 +107,8 @@ export type CopyInput =
   | { type: "appointment_changed_by_other"; kind: "booked" | "rescheduled" | "moved_in" | "moved_out" | "cancelled" | "undone" | "restored" | "reinstated" | "unapproved"; actorName?: string; byAi?: boolean; serviceName: string; whenLabel: string; fromLabel?: string; people?: number }
   | { type: "appointment_suggestion"; kind: "confirmou" | "remarcou" | "cancelou" | "aprovar" | "substituir" | "correcao"; contactName?: string; whenLabel?: string; /** Substituir: o horário do pedido antigo. */ fromLabel?: string }
   // Suporte: `count` = respostas agrupadas ainda não lidas; `subject` é o assunto que o próprio membro escreveu.
-  | { type: "support_reply"; ticketNumber: number; subject?: string; kind: "reply" | "resolved"; count?: number };
+  | { type: "support_reply"; ticketNumber: number; subject?: string; kind: "reply" | "resolved"; count?: number }
+  | { type: "webhook_auto_disabled"; webhookName: string; reason?: string };
 
 export type CopyOptions = { timeZone?: string | null; now?: number };
 
@@ -687,6 +688,11 @@ export function notificationCopy(input: CopyInput, opts: CopyOptions = {}): Noti
           };
       }
     }
+    case "webhook_auto_disabled":
+      return {
+        title: `Webhook ${entity(input.webhookName, "sem nome")} desativado por falhas seguidas`,
+        body: bodyOf(input.reason ?? "Confira o endereço em Configurações → Webhooks e reative."),
+      };
     case "support_reply": {
       const ref = `#${Math.max(0, Math.floor(input.ticketNumber))}`;
       const n = Math.max(1, Math.floor(input.count ?? 1));
@@ -771,4 +777,5 @@ export const COPY_TYPES = [
   "appointment_ai_booked",
   "appointment_changed_by_other",
   "support_reply",
+  "webhook_auto_disabled",
 ] as const satisfies readonly CopyInput["type"][];

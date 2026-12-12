@@ -427,6 +427,10 @@ const golden: Array<[CopyInput, { title: string; body?: string }]> = [
     { title: "O suporte respondeu o chamado #12 (3 mensagens)", body: "Não consigo conectar" },
   ],
   [{ type: "support_reply", ticketNumber: 7, kind: "resolved" }, { title: "Chamado #7 marcado como resolvido" }],
+  [
+    { type: "webhook_auto_disabled", webhookName: "Zapier", reason: "10 falhas seguidas em mais de 24 h." },
+    { title: "Webhook Zapier desativado por falhas seguidas", body: "10 falhas seguidas em mais de 24 h." },
+  ],
 ];
 
 describe("notificationCopy — golden por tipo (PT-BR)", () => {

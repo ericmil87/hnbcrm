@@ -63,6 +63,8 @@ export const PUSH_TEMPLATES: Partial<Record<NotificationType, PushTemplate>> = {
 /** Informativos (sino/e-mail/Telegram conforme preferência) e o lead atribuído (tabela do PLANO, seção 4). */
 export const IGNORED_FOR_PUSH: ReadonlySet<NotificationType> = new Set<NotificationType>([
   "handoff_resolved",
+  // Administrativo (webhook desativado sozinho): sino.
+  "webhook_auto_disabled",
   "campaign_completed",
   "campaign_paused",
   "group_joined",
