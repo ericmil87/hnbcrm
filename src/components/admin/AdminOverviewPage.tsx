@@ -247,6 +247,7 @@ export function AdminOverviewView({ period, onPeriodChange, data, kpis, now, onl
                 { key: "signups", label: "Cadastros", value: view.totals.signups },
                 { key: "orgsCreated", label: "Empresas criadas", value: view.totals.orgsCreated },
                 { key: "orgsActivated", label: "Empresas ativadas", value: view.totals.orgsActivated },
+                { key: "orgsFirstAiAttendance", label: "1º atendimento da IA", value: view.totals.orgsFirstAiAttendance },
                 { key: "firstPayments", label: "Novos pagantes", value: view.totals.firstPayments },
               ]}
             />

@@ -923,6 +923,9 @@ const applicationTables = {
     // Painel /admin: instante em que a org ficou "ativada" (1º canal conectado). Carimbo único, fora de
     // `billing` (a porta de plano não o toca). Escrito só por `lib/platformActivation.ts` e pelo backfill.
     activatedAt: v.optional(v.number()),
+    // Painel /admin: 1º atendimento da IA a um cliente de verdade (resposta ou rascunho; o mesmo commit que
+    // grava `aiAttendances`). Carimbo único, escrito só por `lib/platformActivation.ts:noteFirstAiAttendance`.
+    firstAiAttendanceAt: v.optional(v.number()),
     // C1: carimbo "AAAA-MM-DD" (data local da org) do último resumo diário enviado.
     lastDailyDigestDate: v.optional(v.string()),
     onboardingMeta: v.optional(v.object({
@@ -963,6 +966,7 @@ const applicationTables = {
     .index("by_scheduling_module", ["settings.modules.scheduling"])
     // painel /admin: empresas ativadas (por data de ativação) / ainda não ativadas (`activatedAt` ausente)
     .index("by_activated_at", ["activatedAt"])
+    .index("by_first_ai_attendance_at", ["firstAiAttendanceAt"]) // painel /admin: recontagem de `orgsFirstAiAttendance`
     // painel /admin: busca de empresa por nome
     .searchIndex("search_name", { searchField: "name" }),
 
