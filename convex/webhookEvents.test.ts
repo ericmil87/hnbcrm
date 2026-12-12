@@ -192,15 +192,47 @@ describe("permissão por área (feed)", () => {
 });
 
 describe("mascaramento e id", () => {
-  test("redactEventPayload mascara só os piiFields e não altera a entrada", () => {
+  test("redactEventPayload mascara telefone e não altera a entrada", () => {
     const payload = { phone: "5581999992929", source: "manual", contactId: "c1" };
     const out = redactEventPayload("contact.opted_out", payload) as Record<string, unknown>;
     expect(out).toEqual({ phone: "•••••••••2929", source: "manual", contactId: "c1" });
     expect(payload.phone).toBe("5581999992929");
-    expect(redactEventPayload("lead.created", payload)).toBe(payload);
-    const g = redactEventPayload("group.message.received", { senderPhone: "5511988887777", senderName: "Ana" }) as Record<string, unknown>;
-    expect(g.senderPhone).toBe("•••••••••7777");
-    expect(g.senderName).toBe("Ana");
+    expect(redactEventPayload("lead.created", { leadId: "l1", value: 10 })).toEqual({ leadId: "l1", value: 10 });
+  });
+
+  // Um caso por evento que carrega texto livre ou identificação de pessoa (feed sempre; webhook com redactPii).
+  const cases: Array<[string, Record<string, unknown>, Record<string, unknown>]> = [
+    [
+      "group.message.received",
+      { messageId: "m1", groupChatId: "g1", subject: "Clientes VIP", senderLid: "123@lid", senderPhone: "5511988887777", senderName: "Ana", content: "meu cpf é 123" },
+      { messageId: "m1", groupChatId: "g1", subject: "Clientes VIP", senderPhone: "•••••••••7777" },
+    ],
+    ["task.comment_added", { taskId: "t1", commentId: "k1", content: "ligar para a Ana 11988887777" }, { taskId: "t1", commentId: "k1" }],
+    ["group.post.pending", { postId: "p1", text: "promoção para a Ana" }, { postId: "p1" }],
+    ["lead.created", { leadId: "l1", title: "Ana Souza - apto 302", value: 100 }, { leadId: "l1", value: 100 }],
+    ["lead.lost", { leadId: "l1", reason: "Ana disse que achou caro", lossReasonKey: "price" }, { leadId: "l1", lossReasonKey: "price" }],
+    ["handoff.requested", { handoffId: "h1", leadId: "l1", reason: "cliente Ana pediu humano", summary: "resumo" }, { handoffId: "h1", leadId: "l1" }],
+    ["task.followup_needs_human", { followUpId: "f1", reason: "respondeu: me liga 11988887777", reasonCode: "replied" }, { followUpId: "f1", reasonCode: "replied" }],
+    [
+      "contact.updated",
+      { contactId: "c1", changes: { email: "a@b.co", company: "X" }, previous: { email: "c@d.co", city: "Recife" }, source: "app" },
+      { contactId: "c1", changedFields: ["city", "company", "email"], source: "app" },
+    ],
+    [
+      "contact.updated",
+      { contactId: "c1", changedFields: ["phone"], changes: {}, previous: {}, source: "api" },
+      { contactId: "c1", changedFields: ["phone"], source: "api" },
+    ],
+    [
+      "appointment.created",
+      { appointmentId: "a1", customer: { phones: ["5581999992929"], contactEmail: "a@b.co", notes: "alergia" }, resources: [{ name: "Sala 1", note: "x" }] },
+      { appointmentId: "a1", customer: { phones: ["•••••••••2929"] }, resources: [{ name: "Sala 1" }] },
+    ],
+    ["contact.opted_out", { phoneMasked: "•••••2929", whatsappNumber: "5581999992929" }, { phoneMasked: "•••••2929", whatsappNumber: "•••••••••2929" }],
+  ];
+  test.each(cases)("política de dados pessoais: %s", (event, input, expected) => {
+    expect(redactEventPayload(event, input)).toEqual(expected);
+    expect(JSON.stringify(redactEventPayload(event, input))).not.toMatch(/Ana|@|\d{8,}|cpf|alergia|caro/);
   });
 
   test("maskPiiValue: e-mail e valores vazios", () => {

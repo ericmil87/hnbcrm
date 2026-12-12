@@ -5908,6 +5908,7 @@ http.route({
           descriptionEn: def.descriptionEn,
           piiFields: [...def.piiFields],
           feed: def.feed !== false,
+          optIn: def.optIn === true,
           readable: readable.has(def.name) && def.feed !== false,
           ...(def.note ? { note: def.note } : {}),
         };

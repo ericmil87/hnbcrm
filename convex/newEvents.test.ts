@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
 /**
  * Eventos novos da frente M, cada um pelo caminho real que o emite (não pela função de emissão direto): o job de
- * entrega (`triggerWebhooks`) agendado pela porta é a prova. Payloads enxutos: ids, sem telefone/e-mail.
+ * enfileiramento (`internalEnqueueEvent`) agendado pela porta é a prova. Payloads enxutos: ids, sem telefone/e-mail.
  */
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { convexTest } from "convex-test";
@@ -61,7 +61,7 @@ async function seed(opts: { departments?: boolean } = {}) {
 async function emitted(t: T, prefix?: string): Promise<Array<{ event: string; payload: any }>> {
   const jobs = await t.run(async (ctx) => ctx.db.system.query("_scheduled_functions").collect());
   return jobs
-    .filter((j) => j.name.includes("triggerWebhooks"))
+    .filter((j) => j.name.includes("internalEnqueueEvent"))
     .map((j) => j.args[0] as { event: string; payload: any })
     .filter((a) => !prefix || a.event.startsWith(prefix));
 }
@@ -133,28 +133,81 @@ describe("conversation.*", () => {
 });
 
 describe("message.*", () => {
-  test("recibo de entrega emite status_updated; falha emite também send_failed com motivo mascarado", async () => {
-    const { t, organizationId, leadId } = await seed();
+  async function outbound(t: T, organizationId: Id<"organizations">, leadId: Id<"leads">, extra: Record<string, unknown> = {}) {
     const conversationId = await t.mutation(internal.conversations.internalCreateConversation, { organizationId, leadId, channel: "whatsapp" });
     const messageId = await t.run(async (ctx) =>
       ctx.db.insert("messages", {
         organizationId, conversationId, leadId, direction: "outbound", senderType: "human", content: "oi", contentType: "text",
-        externalId: "wamid.OUT1", isInternal: false, deliveryStatus: "sent", createdAt: Date.now(),
-      })
+        externalId: "wamid.OUT1", isInternal: false, deliveryStatus: "sent", createdAt: Date.now(), ...extra,
+      } as any)
     );
+    return { conversationId, messageId };
+  }
+  const subscribeStatus = (t: T, organizationId: Id<"organizations">) =>
+    t.run(async (ctx) => {
+      await ctx.db.insert("webhooks", {
+        organizationId, name: "Recibos", url: "https://example.test/recibos", events: ["message.status_updated"], secret: "segredo", isActive: true, createdAt: Date.now(),
+      });
+    });
+
+  test("status_updated é opt-in: webhook \"*\" não recebe; send_failed segue normal, motivo mascarado", async () => {
+    const { t, organizationId, leadId } = await seed();
+    const { conversationId, messageId } = await outbound(t, organizationId, leadId);
     await t.mutation(internal.conversations.internalUpdateDeliveryStatus, { organizationId, externalId: "wamid.OUT1", status: "delivered" });
-    await t.mutation(internal.conversations.internalUpdateDeliveryStatus, { organizationId, externalId: "wamid.OUT1", status: "delivered" }); // repetido
     await t.mutation(internal.conversations.internalUpdateDeliveryStatus, {
       organizationId, externalId: "wamid.OUT1", status: "failed", errorCode: 131026, errorDetail: "número 5581999992929 não está no WhatsApp",
     });
     const ev = await emitted(t, "message.");
-    expect(ev.map((e) => [e.event, e.payload.status])).toEqual([
-      ["message.status_updated", "delivered"],
-      ["message.status_updated", "failed"],
-      ["message.send_failed", undefined],
-    ]);
-    expect(ev[2].payload).toMatchObject({ messageId, conversationId, leadId, errorCode: 131026 });
-    noPii(ev[2].payload);
+    expect(ev.map((e) => e.event)).toEqual(["message.send_failed"]);
+    expect(ev[0].payload).toMatchObject({ messageId, conversationId, leadId, errorCode: 131026 });
+    noPii(ev[0].payload);
+  });
+
+  test("webhook que lista status_updated pelo nome recebe cada recibo uma vez", async () => {
+    const { t, organizationId, leadId } = await seed();
+    await subscribeStatus(t, organizationId);
+    const { messageId } = await outbound(t, organizationId, leadId);
+    await t.mutation(internal.conversations.internalUpdateDeliveryStatus, { organizationId, externalId: "wamid.OUT1", status: "delivered" });
+    await t.mutation(internal.conversations.internalUpdateDeliveryStatus, { organizationId, externalId: "wamid.OUT1", status: "delivered" }); // repetido
+    const ev = await emitted(t, "message.status_updated");
+    expect(ev).toHaveLength(1);
+    expect(ev[0].payload).toMatchObject({ messageId, messageIds: [messageId], status: "delivered" });
+  });
+
+  test("recibo por watermark: UM job com messageIds[] de todas as mensagens que subiram", async () => {
+    const { t, organizationId, leadId } = await seed();
+    await subscribeStatus(t, organizationId);
+    const conversationId = await t.mutation(internal.conversations.internalCreateConversation, { organizationId, leadId, channel: "messenger" });
+    const ids = await t.run(async (ctx) => {
+      const out: Id<"messages">[] = [];
+      for (let i = 0; i < 5; i++) {
+        out.push(
+          await ctx.db.insert("messages", {
+            organizationId, conversationId, leadId, direction: "outbound", senderType: "human", content: `m${i}`, contentType: "text",
+            isInternal: false, deliveryStatus: "sent", createdAt: Date.now() - 1000 + i,
+          })
+        );
+      }
+      return out;
+    });
+    const raised = await t.mutation(internal.conversations.internalMarkDeliveredUpToWatermark, { conversationId, watermark: Date.now(), status: "read" });
+    expect(raised).toBe(5);
+    const ev = await emitted(t, "message.status_updated");
+    expect(ev).toHaveLength(1);
+    expect([...ev[0].payload.messageIds].sort()).toEqual([...ids].sort());
+    expect(ev[0].payload).toMatchObject({ conversationId, leadId, status: "read" });
+  });
+
+  test("confirmação do envio depois do recibo: não rebaixa nem repete o evento", async () => {
+    const { t, organizationId, leadId } = await seed();
+    await subscribeStatus(t, organizationId);
+    const { messageId } = await outbound(t, organizationId, leadId, { deliveryStatus: undefined, externalId: undefined });
+    await t.mutation(internal.whatsapp.internalMarkDispatched, { messageId, wamid: "wamid.X" });
+    await t.run(async (ctx) => ctx.db.patch(messageId, { deliveryStatus: "delivered" }));
+    await t.mutation(internal.whatsapp.internalMarkDispatched, { messageId, wamid: "wamid.X" }); // repetida/atrasada
+    expect((await t.run(async (ctx) => ctx.db.get(messageId)))?.deliveryStatus).toBe("delivered");
+    const ev = await emitted(t, "message.status_updated");
+    expect(ev.map((e) => e.payload.status)).toEqual(["sent"]);
   });
 });
 

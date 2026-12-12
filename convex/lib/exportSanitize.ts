@@ -39,6 +39,7 @@ export const EXCLUDED_BACKUP_TABLES: readonly string[] = [
   // Feed de eventos para puxar (frente M): cópia técnica dos eventos (7 dias) e o interruptor; restaurar não serve.
   "eventFeed",
   "eventFeedSettings",
+  "eventFeedMaintenance",
   // Contadores do teto de envio de agente pela REST (janelas de 1 min/1 h): estado técnico, sem valor num restore.
   "agentSendCounters",
   "apiKeys",

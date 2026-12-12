@@ -235,18 +235,45 @@ export const internalPollEvents = internalQuery({
 
 // ── Retenção ──
 
+const CLEANUP_LEASE_KEY = "cleanup";
+/** Validade do arrendamento da cadeia de limpeza: cada elo renova; cadeia morta = o cron seguinte assume depois disto. */
+export const EVENT_FEED_CLEANUP_LEASE_MS = 10 * 60 * 1000;
+
+/**
+ * Limpeza da retenção em lotes. Uma cadeia por vez: o cron (sem `token`) abre um arrendamento novo só se não houver
+ * outro vivo; cada elo agendado leva o `token` e para se ele não for mais o atual (cron atrasado, job duplicado).
+ */
 export const internalCleanupEventFeed = internalMutation({
-  args: {},
-  returns: v.object({ deleted: v.number(), more: v.boolean() }),
-  handler: async (ctx) => {
-    const cutoff = Date.now() - EVENT_FEED_RETENTION_DAYS * DAY_MS;
+  args: { token: v.optional(v.string()) },
+  returns: v.object({ deleted: v.number(), more: v.boolean(), skipped: v.optional(v.boolean()) }),
+  handler: async (ctx, args) => {
+    const now = Date.now();
+    const lease = await ctx.db
+      .query("eventFeedMaintenance")
+      .withIndex("by_key", (q) => q.eq("key", CLEANUP_LEASE_KEY))
+      .unique();
+    let token: string;
+    if (args.token === undefined) {
+      if (lease && lease.leaseUntil > now) return { deleted: 0, more: false, skipped: true };
+      token = `${now.toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
+    } else {
+      if (!lease || lease.token !== args.token) return { deleted: 0, more: false, skipped: true };
+      token = args.token;
+    }
+
+    const cutoff = now - EVENT_FEED_RETENTION_DAYS * DAY_MS;
     const rows = await ctx.db
       .query("eventFeed")
       .withIndex("by_created", (q) => q.lt("createdAt", cutoff))
       .take(EVENT_FEED_CLEANUP_BATCH);
     for (const row of rows) await ctx.db.delete(row._id);
     const more = rows.length === EVENT_FEED_CLEANUP_BATCH;
-    if (more) await ctx.scheduler.runAfter(0, internal.eventFeed.internalCleanupEventFeed, {});
+
+    // Fim da cadeia: libera (leaseUntil = agora); senão renova e passa o token adiante.
+    const leaseUntil = more ? now + EVENT_FEED_CLEANUP_LEASE_MS : now;
+    if (lease) await ctx.db.patch(lease._id, { token, leaseUntil });
+    else await ctx.db.insert("eventFeedMaintenance", { key: CLEANUP_LEASE_KEY, token, leaseUntil });
+    if (more) await ctx.scheduler.runAfter(0, internal.eventFeed.internalCleanupEventFeed, { token });
     return { deleted: rows.length, more };
   },
 });

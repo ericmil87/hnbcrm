@@ -3286,6 +3286,14 @@ const applicationTables = {
     updatedBy: v.optional(v.id("teamMembers")),
   }).index("by_organization", ["organizationId"]),
 
+  // Arrendamento da limpeza do feed (plataforma, sem org): 1 linha, `key` = "cleanup". Só a cadeia com o `token` atual
+  // continua; o cron de hora em hora não abre uma segunda cadeia enquanto `leaseUntil` não vence.
+  eventFeedMaintenance: defineTable({
+    key: v.string(),
+    token: v.string(),
+    leaseUntil: v.number(),
+  }).index("by_key", ["key"]),
+
   // Fila/histórico de entregas de webhook: uma linha por (evento, webhook) e por
   // reenvio/teste. Guarda só o resultado (status HTTP, duração, erro curto) —
   // nunca o corpo da resposta. Retenção 7 dias (cron). Fora do backup.

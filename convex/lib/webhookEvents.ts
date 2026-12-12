@@ -335,11 +335,16 @@ export function maskPiiValue(value: unknown): unknown {
  *  - telefone: MASCARADO (só os 4 últimos dígitos) em `phone`, `senderPhone`, `whatsappNumber`… (campos que já vêm
  *    mascarados, `*Masked`/`*Display`, ficam como estão);
  *  - `changes`/`previous` (valores antigos e novos): viram só os NOMES dos campos, em `changedFields`;
- *  - por evento: `lead.*` omite `title` (`EVENT_OMIT_FIELDS`).
+ *  - por evento (`EVENT_OMIT_FIELDS`): `lead.*` omite `title` e `reason` (motivo de fechamento digitado; `lossReasonKey`
+ *    fica), `handoff.*` omite `reason` e `task.followup_needs_human` omite `reason` (fica `reasonCode`).
  * O consumidor busca o detalhe pela API com o id do payload (`leadId`, `contactId`, `messageId`…), com a permissão da chave.
  */
 export const PRIVATE_TEXT_FIELDS: readonly string[] = ["content", "text", "note", "notes", "summary", "senderName", "senderLid"];
-export const EVENT_OMIT_FIELDS: ReadonlyArray<{ prefix: string; fields: readonly string[] }> = [{ prefix: "lead.", fields: ["title"] }];
+export const EVENT_OMIT_FIELDS: ReadonlyArray<{ prefix: string; fields: readonly string[] }> = [
+  { prefix: "lead.", fields: ["title", "reason"] },
+  { prefix: "handoff.", fields: ["reason"] },
+  { prefix: "task.followup_needs_human", fields: ["reason"] },
+];
 const EMAIL_KEY = /e-?mail/i;
 const PHONE_KEY = /phone|whatsapp/i;
 const ALREADY_MASKED_KEY = /(Masked|Display)$/;
@@ -362,7 +367,7 @@ function redactValue(value: unknown, depth: number): unknown {
 
 /**
  * Aplica a política acima. Pura, sem efeito na entrada. Ponto ÚNICO: a linha do feed (`scheduleWebhookEvent`, sempre) e
- * a entrega do webhook com `redactPii` (`nodeActions.triggerWebhooks`, ANTES do corpo e da assinatura).
+ * a entrega do webhook com `redactPii` (`webhookTrigger.internalEnqueueEvent`, ANTES de montar e assinar o corpo).
  */
 export function redactEventPayload(event: string, payload: unknown): unknown {
   if (!payload || typeof payload !== "object" || Array.isArray(payload)) return payload;

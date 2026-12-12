@@ -102,10 +102,10 @@ describe("gravação pela porta", () => {
     expect(row.event).toBe("contact.opted_out");
     expect(row.payload).toEqual({ phone: "•••••••••2929", source: "manual" });
     const jobs = await t.run(async (ctx) => ctx.db.system.query("_scheduled_functions").collect());
-    const job = jobs.find((j) => j.name.includes("triggerWebhooks"))!;
+    const job = jobs.find((j) => j.name.includes("internalEnqueueEvent"))!;
     const args = job.args[0] as { eventId: string; payload: { phone: string } };
     expect(args.eventId).toBe(row.eventId);
-    // A entrega decide o mascaramento por webhook (`redactPii`); o job leva o payload original.
+    // O enfileiramento (`internalEnqueueEvent`) decide o mascaramento por webhook (`redactPii`); o job leva o payload original.
     expect(args.payload.phone).toBe("5581999992929");
   });
 
@@ -206,6 +206,10 @@ describe("GET /api/v1/events", () => {
     expect(unknown.status).toBe(400);
     expect(unknown.body.error).toContain("lead.created");
     expect((await poll(t, "?types=message.status_updated")).status).toBe(400);
+    expect((await poll(t, "?types=group.message.received")).status).toBe(400);
+    const reserved = await poll(t, "?types=webhook.test");
+    expect(reserved.status).toBe(400);
+    expect(reserved.body.error).toContain("webhook.test");
     expect((await poll(t, "?after=xyz")).status).toBe(400);
   });
 
@@ -227,6 +231,10 @@ describe("GET /api/v1/events", () => {
     expect(byName["lead.created"].readable).toBe(false);
     expect(byName["contact.opted_out"].piiFields).toEqual(["phone"]);
     expect(byName["message.status_updated"].feed).toBe(false);
+    expect(byName["message.status_updated"].optIn).toBe(true);
+    expect(byName["message.send_failed"].optIn).toBe(false);
+    expect(byName["group.message.received"].feed).toBe(false);
+    expect(byName["webhook.test"]).toBeUndefined();
   });
 });
 
@@ -260,5 +268,24 @@ describe("interruptor e retenção", () => {
     await t.finishAllScheduledFunctions(vi.runAllTimers);
     const left = await feedRows(t);
     expect(left.map((r) => r.eventId)).toEqual(["recent"]);
+  });
+
+  test("uma cadeia por vez: cron com cadeia viva pula; elo com token velho para", async () => {
+    const { t, organizationId } = await seed({ feed: true });
+    const old = NOW - (EVENT_FEED_RETENTION_DAYS + 1) * 86_400_000;
+    await t.run(async (ctx) => {
+      for (let i = 0; i < EVENT_FEED_CLEANUP_BATCH * 2 + 1; i++) {
+        await ctx.db.insert("eventFeed", { organizationId, eventId: `old_${i}`, event: "lead.updated", payload: {}, createdAt: old });
+      }
+    });
+    expect(await t.mutation(internal.eventFeed.internalCleanupEventFeed, {})).toEqual({ deleted: EVENT_FEED_CLEANUP_BATCH, more: true });
+    // Cron de novo antes do fim da cadeia: não abre outra.
+    expect(await t.mutation(internal.eventFeed.internalCleanupEventFeed, {})).toEqual({ deleted: 0, more: false, skipped: true });
+    // Elo com token que não é o atual (job duplicado/antigo): para sem apagar.
+    expect(await t.mutation(internal.eventFeed.internalCleanupEventFeed, { token: "velho" })).toEqual({ deleted: 0, more: false, skipped: true });
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    expect(await feedRows(t)).toHaveLength(0);
+    // Cadeia terminou e liberou: o próximo cron roda normalmente.
+    expect(await t.mutation(internal.eventFeed.internalCleanupEventFeed, {})).toEqual({ deleted: 0, more: false });
   });
 });
