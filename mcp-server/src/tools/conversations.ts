@@ -149,7 +149,7 @@ export function registerConversationTools(
         .optional()
         .describe("Set to true ONLY after a human confirmed messaging a number that opted out (audited as high severity)"),
     },
-    { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+    { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     async (args) => {
       try {
         const result = await client.post("/api/v1/conversations/start", args);

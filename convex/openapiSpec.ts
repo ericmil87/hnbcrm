@@ -823,8 +823,8 @@ const OPENAPI_BASE = `{
         "operationId": "getMessages",
         "parameters": [
           { "name": "conversationId", "in": "query", "required": true, "schema": { "type": "string" }, "description": "ID da conversa" },
-          { "name": "limit", "in": "query", "schema": { "type": "integer", "default": 100, "maximum": 500 }, "description": "Mensagens por página" },
-          { "name": "cursor", "in": "query", "schema": { "type": "string" }, "description": "nextCursor da página anterior (mensagens mais antigas)" }
+          { "name": "limit", "in": "query", "schema": { "type": "integer", "default": 500, "maximum": 500 }, "description": "Mensagens por página" },
+          { "name": "cursor", "in": "query", "schema": { "type": "string" }, "description": "nextCursor da página anterior (mensagens mais antigas); inválido = 400" }
         ],
         "responses": {
           "200": {
@@ -1535,7 +1535,7 @@ const OPENAPI_BASE = `{
                   "priority": { "type": "string", "enum": ["low", "medium", "high", "urgent"], "default": "medium", "description": "Prioridade" },
                   "activityType": { "type": "string", "enum": ["todo", "call", "email", "follow_up", "meeting", "research"], "description": "Tipo de atividade CRM" },
                   "description": { "type": "string", "description": "Descrição detalhada" },
-                  "dueDate": { "oneOf": [{ "type": "number" }, { "type": "string", "format": "date-time" }], "description": "Data de vencimento: timestamp ms ou data ISO 8601 (inválida = 400)" },
+                  "dueDate": { "oneOf": [{ "type": "number" }, { "type": "string", "format": "date-time" }], "description": "Data de vencimento: timestamp ms (abaixo de 1e11 = segundos = 400) ou ISO 8601: com Z/offset é o instante; SEM offset é lido no FUSO DA ORGANIZAÇÃO; só a data = 23:59 daquele dia no fuso da organização (como o app); data impossível = 400" },
                   "leadId": { "type": "string", "description": "ID do lead associado" },
                   "contactId": { "type": "string", "description": "ID do contato associado" },
                   "assignedTo": { "type": "string", "description": "ID do membro responsável" },
@@ -1594,10 +1594,10 @@ const OPENAPI_BASE = `{
                   "description": { "type": "string", "description": "Nova descrição" },
                   "priority": { "type": "string", "enum": ["low", "medium", "high", "urgent"], "description": "Nova prioridade" },
                   "activityType": { "type": "string", "enum": ["todo", "call", "email", "follow_up", "meeting", "research"], "description": "Novo tipo de atividade" },
-                  "dueDate": { "oneOf": [{ "type": "number" }, { "type": "string", "format": "date-time" }], "description": "Nova data de vencimento: timestamp ms ou data ISO 8601 (inválida = 400)" },
+                  "dueDate": { "oneOf": [{ "type": "number" }, { "type": "string", "format": "date-time" }], "description": "Nova data de vencimento: timestamp ms (abaixo de 1e11 = segundos = 400) ou ISO 8601: com Z/offset é o instante; SEM offset é lido no FUSO DA ORGANIZAÇÃO; só a data = 23:59 daquele dia no fuso da organização (como o app); data impossível = 400" },
                   "tags": { "type": "array", "items": { "type": "string" }, "description": "Novas tags" },
                   "checklist": { "type": "array", "items": { "type": "object", "properties": { "id": { "type": "string" }, "title": { "type": "string" }, "completed": { "type": "boolean" } } }, "description": "Substitui a lista inteira" },
-                  "assignedTo": { "type": "string", "nullable": true, "description": "Responsável único (mesma regra de /tasks/assign); null = sem responsável; ausente = não muda" }
+                  "assignedTo": { "type": "string", "nullable": true, "description": "Já é responsável = nada muda (os demais ficam); senão vira o responsável único (mesma regra de /tasks/assign); null = sem responsável; ausente = não muda; inválido = 400 citando assignedTo" }
                 }
               }
             }

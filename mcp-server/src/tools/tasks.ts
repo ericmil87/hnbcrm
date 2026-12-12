@@ -1,7 +1,7 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { HnbCrmClient } from "../client.js";
-import { errorResult, successResult, toEpochMs } from "../utils.js";
+import { errorResult, successResult } from "../utils.js";
 
 export function registerTaskTools(server: McpServer, client: HnbCrmClient) {
   server.tool(
@@ -25,7 +25,7 @@ export function registerTaskTools(server: McpServer, client: HnbCrmClient) {
       dueDate: z
         .union([z.string(), z.number()])
         .optional()
-        .describe("Due date: ISO 8601 (e.g. 2026-12-14T15:00:00Z) or unix milliseconds. Invalid dates are rejected"),
+        .describe("Due date: ISO 8601 or unix milliseconds. With Z or an offset (2026-12-14T15:00:00-03:00) it is that instant; WITHOUT an offset (2026-12-14T15:00) it is read in the ORGANIZATION's timezone; a date alone (2026-12-14) means 23:59 of that day in the organization's timezone (same as the app). Numbers are milliseconds (seconds are rejected). Impossible dates are rejected"),
       leadId: z.string().optional().describe("Link task to a lead"),
       contactId: z.string().optional().describe("Link task to a contact"),
       assignedTo: z
@@ -35,7 +35,7 @@ export function registerTaskTools(server: McpServer, client: HnbCrmClient) {
       recurrence: z
         .object({
           pattern: z.string().describe("Recurrence pattern (e.g. 'daily', 'weekly', 'monthly')"),
-          endDate: z.union([z.string(), z.number()]).optional().describe("End date for recurrence: ISO 8601 or unix milliseconds"),
+          endDate: z.union([z.string(), z.number()]).optional().describe("End date for recurrence: same date rules as dueDate"),
         })
         .optional()
         .describe("Recurrence settings for repeating tasks"),
@@ -48,10 +48,8 @@ export function registerTaskTools(server: McpServer, client: HnbCrmClient) {
     { destructiveHint: false },
     async (args) => {
       try {
-        const body: Record<string, any> = { ...args, dueDate: toEpochMs(args.dueDate, "dueDate") };
-        if (args.recurrence?.endDate !== undefined) {
-          body.recurrence = { ...args.recurrence, endDate: toEpochMs(args.recurrence.endDate, "recurrence.endDate") };
-        }
+        // Dates go as received: the server converts them (organization timezone when there is no offset).
+        const body: Record<string, any> = { ...args };
         if (args.checklist) {
           body.checklist = args.checklist.map((title: string, i: number) => ({
             id: `item-${i}`,
@@ -96,11 +94,11 @@ export function registerTaskTools(server: McpServer, client: HnbCrmClient) {
       dueBefore: z
         .union([z.string(), z.number()])
         .optional()
-        .describe("Only tasks due before this date: ISO 8601 or unix milliseconds"),
+        .describe("Only tasks due before this date: ISO 8601 or unix milliseconds. With Z or an offset (2026-12-14T15:00:00-03:00) it is that instant; WITHOUT an offset (2026-12-14T15:00) it is read in the ORGANIZATION's timezone; a date alone (2026-12-14) means 23:59 of that day in the organization's timezone (same as the app). Numbers are milliseconds (seconds are rejected). Impossible dates are rejected"),
       dueAfter: z
         .union([z.string(), z.number()])
         .optional()
-        .describe("Only tasks due after this date: ISO 8601 or unix milliseconds"),
+        .describe("Only tasks due after this date: same date rules as dueBefore"),
       limit: z
         .number()
         .optional()
@@ -121,10 +119,9 @@ export function registerTaskTools(server: McpServer, client: HnbCrmClient) {
         if (args.contactId) params.contactId = args.contactId;
         if (args.type) params.type = args.type;
         if (args.activityType) params.activityType = args.activityType;
-        const dueBefore = toEpochMs(args.dueBefore, "dueBefore");
-        const dueAfter = toEpochMs(args.dueAfter, "dueAfter");
-        if (dueBefore !== undefined) params.dueBefore = String(dueBefore);
-        if (dueAfter !== undefined) params.dueAfter = String(dueAfter);
+        // Dates go as received: the server converts them (organization timezone when there is no offset).
+        if (args.dueBefore !== undefined && args.dueBefore !== "") params.dueBefore = String(args.dueBefore);
+        if (args.dueAfter !== undefined && args.dueAfter !== "") params.dueAfter = String(args.dueAfter);
         if (args.limit) params.limit = String(args.limit);
         if (args.cursor) params.cursor = args.cursor;
         const result = await client.get("/api/v1/tasks", params);
@@ -154,7 +151,7 @@ export function registerTaskTools(server: McpServer, client: HnbCrmClient) {
 
   server.tool(
     "crm_update_task",
-    "Update properties of an existing task such as title, description, priority, activity type, due date, assignee, tags, or checklist. Only the fields you send change. assignedTo replaces the task's assignees with that single team member (must be an active member of the organization).",
+    "Update properties of an existing task such as title, description, priority, activity type, due date, assignee, tags, or checklist. Only the fields you send change. assignedTo: if that member is already an assignee nothing changes (other assignees are kept); otherwise the task's assignees are replaced by that single member (must be an active member of the organization); null removes the assignee.",
     {
       taskId: z.string().describe("ID of the task to update"),
       title: z.string().optional().describe("New task title"),
@@ -170,11 +167,12 @@ export function registerTaskTools(server: McpServer, client: HnbCrmClient) {
       dueDate: z
         .union([z.string(), z.number()])
         .optional()
-        .describe("New due date: ISO 8601 (e.g. 2026-12-14T15:00:00Z) or unix milliseconds"),
+        .describe("New due date: same date rules as crm_create_task.dueDate (no offset = organization timezone; date alone = 23:59 there)"),
       assignedTo: z
         .string()
+        .nullable()
         .optional()
-        .describe("New assignee team member ID (replaces all current assignees; use crm_list_team for IDs)"),
+        .describe("Team member ID (crm_list_team). Already an assignee = no change; otherwise replaces all current assignees. null removes the assignee"),
       tags: z.array(z.string()).optional().describe("Replace tags"),
       checklist: z
         .array(
@@ -190,9 +188,8 @@ export function registerTaskTools(server: McpServer, client: HnbCrmClient) {
     { destructiveHint: false },
     async (args) => {
       try {
-        const body: Record<string, any> = { ...args };
-        if (args.dueDate !== undefined) body.dueDate = toEpochMs(args.dueDate, "dueDate");
-        const result = await client.post("/api/v1/tasks/update", body);
+        // Dates go as received: the server converts them.
+        const result = await client.post("/api/v1/tasks/update", args);
         return successResult(result);
       } catch (error) {
         return errorResult(error);

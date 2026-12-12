@@ -404,7 +404,7 @@ List conversations with cursor-based pagination, optionally filtered by lead.
 
 ### crm_get_messages
 
-Get all messages in a conversation thread. Also works for a WhatsApp group room's conversation (its id is `group.conversationId`, from `crm_get_group`) — unlike `GET /api/v1/groups/messages`, this returns the full message document, including `metadata`.
+Get the messages of a conversation thread, most recent first: each page holds the latest messages not returned yet, in chronological order inside the page; `nextCursor` reads older ones. An unknown conversation (or one outside your scope) is a 404. Also works for a WhatsApp group room's conversation (its id is `group.conversationId`, from `crm_get_group`) — unlike `GET /api/v1/groups/messages`, this returns the full message document, including `metadata`.
 
 With the optional translation module on (v0.80), each message may include `translatedText` (team-language version) and `metadata.translation` (`status`, `role`, `sourceLang`, `targetLang`, `engine`, and when present `reason` such as `long_text`, `same_language`, `short`, and `edited`). `content` is always the text that travelled the channel.
 
@@ -412,10 +412,12 @@ With the optional translation module on (v0.80), each message may include `trans
 | Param | Type | Required | Description |
 |-------|------|----------|-------------|
 | conversationId | string | yes | The conversation ID |
+| limit | number | no | Messages per page (tool default 50, max 200; REST default and max 500) |
+| cursor | string | no | `nextCursor` from the previous page (invalid = 400) |
 
-**REST:** `GET /api/v1/conversations/messages?conversationId=X`
+**REST:** `GET /api/v1/conversations/messages?conversationId=X&limit=50&cursor=…`
 
-**Response:** `{ messages: [...] }`
+**Response:** `{ messages: [...], nextCursor, hasMore }`
 
 On a group conversation, `metadata.mediaDeferred` on a message means its attachment was **not** downloaded by the group media policy (v0.62) — `content`/`contentType` will not describe it, there is nothing to read yet, and it is not a failure. The built-in AI attendant renders this internally as `[imagem não baixada]` (or `[áudio não baixado]`, etc.) in its own prompt history; you will not see that literal string via the API, only the `metadata.mediaDeferred` object (`{ kind, mimeType?, filename?, fileLength?, expiresAt, reason: "policy", expired?, tooBig?, rejected? }`). There is no MCP tool or REST route to download it on demand — that only exists in the app. `metadata.mediaPurged` (`{ at, kind }`) means an older attachment was later removed by the storage cleanup job; treat it the same way (nothing to read).
 

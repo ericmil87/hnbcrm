@@ -655,7 +655,7 @@ Get a single lead.
 #### POST /api/v1/leads/update
 Update lead fields.
 
-**Body:** leadId (required), title, value, priority, temperature, tags, customFields, sourceId, qualification (BANT: \`{ budget?, authority?, need?, timeline? }\` booleans; \`score\` is recomputed as the count of true values and the change is logged on the lead timeline as \`qualification_update\`)
+**Body:** leadId (required), title, value, priority, temperature, tags, customFields, sourceId, qualification (BANT: \`{ budget?, authority?, need?, timeline? }\` booleans; \`null\` = not sent; \`score\` is recomputed as the count of true values and the change is logged on the lead timeline as \`qualification_update\`; a BANT-only update emits only \`lead.qualification_updated\`, like the app)
 
 **Response:** \`{ success: true }\`
 
@@ -750,7 +750,7 @@ group room.
 #### GET /api/v1/conversations/messages
 Get messages for a conversation. Works for a group room's conversation too (its id is \`group.conversationId\` from \`GET /api/v1/groups/get\`) — unlike the curated \`GET /api/v1/groups/messages\`, this returns the full message document, including \`metadata\`. On a group conversation, \`metadata.mediaDeferred\` marks an attachment the v0.62 media policy chose not to download (\`{ kind, mimeType?, filename?, fileLength?, expiresAt, reason: "policy", expired?, tooBig?, rejected? }\`) and \`metadata.mediaPurged\` marks one removed later by the storage cleanup job (\`{ at, kind }\`).
 
-**Query params:** conversationId (required), limit (default 100, max 500), cursor
+**Query params:** conversationId (required), limit (default 500, max 500), cursor (an invalid cursor is a 400)
 
 Pagination starts from the MOST RECENT messages: each page holds the latest messages not returned yet, in chronological order inside the page; pass \`nextCursor\` as \`cursor\` to read older ones. An unknown conversation, one from another organization or one outside the key's scope answers **404** \`Conversation not found\` (before, it answered 200 with an empty list and returned only the 500 OLDEST messages).
 
@@ -984,7 +984,7 @@ Note (P1): task responses from every GET/list endpoint below now include the raw
 #### GET /api/v1/tasks
 List tasks with optional filters and cursor-based pagination.
 
-**Query params:** status (pending, in_progress, completed, cancelled), priority, assignedTo, leadId, contactId, type, activityType, dueBefore, dueAfter, limit, cursor (all optional). \`dueBefore\`/\`dueAfter\`: timestamp in ms or ISO 8601 date; any other value is a 400 (it is never silently ignored).
+**Query params:** status (pending, in_progress, completed, cancelled), priority, assignedTo, leadId, contactId, type, activityType, dueBefore, dueAfter, limit, cursor (all optional). Task dates (\`dueDate\`, \`recurrence.endDate\`, \`dueBefore\`, \`dueAfter\`) accept unix time in MILLISECONDS (a number below 1e11 looks like seconds and is a 400; decimals are truncated) or an ISO 8601 string. With \`Z\` or an offset (\`2026-12-14T15:00:00-03:00\`) it is that instant. WITHOUT an offset (\`2026-12-14T15:00\`) it is read in the ORGANIZATION's timezone (\`settings.timezone\`). A date alone (\`2026-12-14\`) means 23:59 of that day in the organization's timezone — what the app stores when a due date is picked without a time. Impossible dates (\`2026-02-30\`), a time that does not exist in that timezone (daylight-saving gap) and anything else are a 400; a date is never silently ignored.
 
 **Response:** \`{ tasks: [...], nextCursor, hasMore }\`
 
@@ -1027,11 +1027,11 @@ Create a new task or reminder.
 | priority | string | no | low, medium, high, urgent (default: medium) |
 | activityType | string | no | todo, call, email, follow_up, meeting, research |
 | description | string | no | Detailed description |
-| dueDate | number \\| string | no | Due date: timestamp ms or ISO 8601 date (invalid = 400) |
+| dueDate | number \\| string | no | Due date: ms or ISO 8601; without offset = organization timezone; date alone = 23:59 there (see GET /tasks) |
 | leadId | Id | no | Associated lead |
 | contactId | Id | no | Associated contact |
 | assignedTo | Id | no | Team member to assign |
-| recurrence | object | no | {pattern, endDate?} (endDate: ms or ISO 8601) |
+| recurrence | object | no | {pattern, endDate?} (endDate: same date rules as dueDate) |
 | checklist | array | no | [{id, title, completed}] |
 | tags | string[] | no | Tags |
 
@@ -1040,7 +1040,7 @@ Create a new task or reminder.
 #### POST /api/v1/tasks/update
 Update task fields.
 
-**Body:** taskId (required), title, description, priority, activityType, dueDate (ms or ISO 8601), tags, checklist (\`[{id, title, completed}]\`, replaces the whole list), assignedTo (team member id = becomes the single assignee, same rule as \`POST /tasks/assign\`; \`null\` = no assignee; omitted = unchanged). Everything is applied in one transaction: an invalid assignee fails the whole call.
+**Body:** taskId (required), title, description, priority, activityType, dueDate (same date rules as GET /tasks), tags, checklist (\`[{id, title, completed}]\`, replaces the whole list), assignedTo (team member id: if already an assignee nothing changes and the other assignees are kept; otherwise it becomes the single assignee, same rule as \`POST /tasks/assign\`; \`null\` = no assignee; omitted = unchanged; an invalid id or a member that cannot be assigned is a 400 whose message starts with \`assignedTo\`). Everything is applied in one transaction: an invalid assignee fails the whole call.
 
 **Response:** \`{ success: true }\`
 

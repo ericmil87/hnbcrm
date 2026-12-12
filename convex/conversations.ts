@@ -2318,7 +2318,7 @@ export const internalGetMessages = internalQuery({
 /**
  * REST `GET /conversations/messages` (MCP `crm_get_messages`): página das mensagens MAIS RECENTES (ordem cronológica
  * dentro da página) + `nextCursor` para as anteriores. `null` = conversa inexistente, de outra org ou fora da carteira
- * (a rota responde 404). `internalGetMessages` (as 500 mais antigas, array) fica para os chamadores internos.
+ * (a rota responde 404); `"invalid_cursor"` = cursor que não é um `nextCursor` válido (400). `internalGetMessages` (as 500 mais antigas, array) fica para os chamadores internos.
  */
 export const internalGetMessagesPage = internalQuery({
   args: {
@@ -2336,11 +2336,18 @@ export const internalGetMessagesPage = internalQuery({
     if (!scope || !(await canSeeConversationDoc(ctx, scope, conversation))) return null;
 
     const numItems = Math.max(1, Math.min(Math.floor(args.limit), 500));
-    const page = await ctx.db
-      .query("messages")
-      .withIndex("by_conversation_and_created", (q) => q.eq("conversationId", args.conversationId))
-      .order("desc")
-      .paginate({ numItems, cursor: args.cursor ?? null });
+    let page;
+    try {
+      page = await ctx.db
+        .query("messages")
+        .withIndex("by_conversation_and_created", (q) => q.eq("conversationId", args.conversationId))
+        .order("desc")
+        .paginate({ numItems, cursor: args.cursor ?? null });
+    } catch {
+      // Cursor que não veio de `nextCursor` (ou de outra consulta): a rota responde 400.
+      if (args.cursor) return "invalid_cursor";
+      throw new Error("Could not read messages");
+    }
 
     const messages = await decorateApiMessages(ctx, [...page.page].reverse());
     return {

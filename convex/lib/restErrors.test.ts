@@ -1,8 +1,8 @@
 // @vitest-environment node
 /** Borda de erro da REST (`lib/restErrors.ts`) e datas das tarefas (`lib/restParams.ts`): E2E do MCP 0.7.0, D3/D7/D8. */
 import { describe, expect, test } from "vitest";
-import { restErrorStatus, sanitizeRestErrorMessage } from "./restErrors";
-import { parseEpochMs } from "./restParams";
+import { classifyRestError, restErrorStatus, sanitizeRestErrorMessage } from "./restErrors";
+import { needsOrgTimezone, parseTaskDate } from "./restParams";
 
 describe("sanitizeRestErrorMessage", () => {
   test("tira pilha e prefixo do runtime (formato visto no E2E, achatado e com quebra de linha)", () => {
@@ -49,17 +49,60 @@ describe("restErrorStatus", () => {
   });
 });
 
-describe("parseEpochMs", () => {
-  test("ms (número ou dígitos) e ISO valem; o resto é inválido, nunca ignorado", () => {
-    expect(parseEpochMs(undefined)).toEqual({ ok: true, value: undefined });
-    expect(parseEpochMs("")).toEqual({ ok: true, value: undefined });
-    expect(parseEpochMs(1767225600000)).toEqual({ ok: true, value: 1767225600000 });
-    expect(parseEpochMs("1767225600000")).toEqual({ ok: true, value: 1767225600000 });
-    expect(parseEpochMs("2026-01-01T00:00:00Z")).toEqual({ ok: true, value: 1767225600000 });
-    expect(parseEpochMs("2026-01-01")).toEqual({ ok: true, value: Date.parse("2026-01-01") });
-    expect(parseEpochMs("amanhã").ok).toBe(false);
-    expect(parseEpochMs("2026-13-45").ok).toBe(false);
-    expect(parseEpochMs(Number.NaN).ok).toBe(false);
-    expect(parseEpochMs({}).ok).toBe(false);
+describe("formato de várias linhas do runtime", () => {
+  test("pula o cabeçalho [CONVEX …] Server Error e usa a primeira linha útil", () => {
+    const raw = "[CONVEX M(tasks:internalUpdateTask)] [Request ID: 1a2b3c] Server Error\nUncaught Error: Task not found\n    at handler (../convex/tasks.ts:2601:11)";
+    expect(sanitizeRestErrorMessage(raw)).toBe("Task not found");
+    expect(classifyRestError(raw, 500)).toEqual({ message: "Task not found", status: 404 });
+    const conv = '[CONVEX A(x)] [Request ID: z] Server Error\nUncaught ConvexError: "Responsável não encontrado nesta organização"\n    at y (../convex/lib/auth.ts:76:11)';
+    expect(sanitizeRestErrorMessage(conv)).toBe("Responsável não encontrado nesta organização");
+  });
+  test("429 e 401 são decididos no texto cru, mesmo atrás do cabeçalho e de outro status pedido", () => {
+    const rate = "[CONVEX M(apiKeys:updateLastUsed)] [Request ID: q] Server Error\nUncaught Error: Rate limit exceeded — try again in a minute\n    at h (../convex/apiKeys.ts:1:1)";
+    expect(classifyRestError(rate, 403)).toEqual({ message: "Rate limit exceeded — try again in a minute", status: 429 });
+    expect(classifyRestError("Uncaught Error: Invalid API key\n    at a (../convex/router.ts:1:1)", 400)).toEqual({ message: "Invalid API key", status: 401 });
+    expect(classifyRestError("API key required", 500).status).toBe(401);
+  });
+  test("membro da chave inexistente = 401", () => {
+    expect(classifyRestError("Uncaught Error: Team member not found", 500).status).toBe(401);
+  });
+});
+
+describe("parseTaskDate (regra de fuso das tarefas)", () => {
+  const SP = "America/Sao_Paulo";
+  test("ms (número ou dígitos), decimal truncado; segundos recusados citando milliseconds", () => {
+    expect(parseTaskDate(undefined, "dueDate")).toEqual({ ok: true, value: undefined });
+    expect(parseTaskDate("", "dueDate")).toEqual({ ok: true, value: undefined });
+    expect(parseTaskDate(1767225600000, "dueDate")).toEqual({ ok: true, value: 1767225600000 });
+    expect(parseTaskDate("1767225600000", "dueDate")).toEqual({ ok: true, value: 1767225600000 });
+    expect(parseTaskDate(1767225600000.7, "dueDate")).toEqual({ ok: true, value: 1767225600000 });
+    const secs = parseTaskDate(1767225600, "dueDate");
+    expect(secs.ok).toBe(false);
+    expect(!secs.ok && secs.error).toMatch(/milliseconds/);
+    expect(parseTaskDate("1767225600", "dueBefore").ok).toBe(false);
+  });
+  test("com Z ou offset = aquele instante", () => {
+    expect(parseTaskDate("2026-01-01T00:00:00Z", "dueDate", SP)).toEqual({ ok: true, value: 1767225600000 });
+    expect(parseTaskDate("2026-01-01T00:00:00-03:00", "dueDate", SP)).toEqual({ ok: true, value: 1767225600000 + 3 * 3600_000 });
+    expect(needsOrgTimezone("2026-01-01T00:00:00Z")).toBe(false);
+  });
+  test("sem offset = hora local no fuso da org", () => {
+    expect(needsOrgTimezone("2026-12-14T15:00")).toBe(true);
+    expect(parseTaskDate("2026-12-14T15:00", "dueDate", SP)).toEqual({ ok: true, value: Date.parse("2026-12-14T15:00:00-03:00") });
+    expect(parseTaskDate("2026-12-14T15:00", "dueDate", "Europe/Lisbon")).toEqual({ ok: true, value: Date.parse("2026-12-14T15:00:00Z") });
+    expect(parseTaskDate("2026-12-14T15:00:30.5", "dueDate", SP)).toEqual({ ok: true, value: Date.parse("2026-12-14T15:00:30.500-03:00") });
+  });
+  test("só data = 23:59 do dia no fuso da org (o que o app grava sem hora)", () => {
+    expect(needsOrgTimezone("2026-12-14")).toBe(true);
+    expect(parseTaskDate("2026-12-14", "dueDate", SP)).toEqual({ ok: true, value: Date.parse("2026-12-14T23:59:00-03:00") });
+  });
+  test("data impossível, hora inexistente no fuso e lixo = erro (nunca ignorado)", () => {
+    expect(parseTaskDate("2026-02-30", "dueDate", SP).ok).toBe(false);
+    expect(parseTaskDate("2026-02-30T10:00:00Z", "dueDate", SP).ok).toBe(false);
+    expect(parseTaskDate("2026-12-14T24:00", "dueDate", SP).ok).toBe(false);
+    expect(parseTaskDate("2026-03-08T02:30", "dueDate", "America/New_York").ok).toBe(false);
+    expect(parseTaskDate("amanhã", "dueDate", SP).ok).toBe(false);
+    expect(parseTaskDate(Number.NaN, "dueDate").ok).toBe(false);
+    expect(parseTaskDate({}, "dueDate").ok).toBe(false);
   });
 });

@@ -1,6 +1,6 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
-import { HnbCrmApiError, HnbCrmClient } from "../client.js";
+import { HnbCrmClient } from "../client.js";
 import { errorResult, successResult } from "../utils.js";
 
 const audienceFilters = z
@@ -35,41 +35,6 @@ const memberFilters = z
   })
   .describe("Member filters (for audience.source = 'group_members')");
 
-/**
- * Error result that keeps the HTTP status and body (409 opt-out, 429, 403...) so the agent can react,
- * instead of only the message. Non-API errors fall back to the plain message.
- */
-function apiErrorResult(e: unknown) {
-  if (e instanceof HnbCrmApiError) {
-    const optOut = e.status === 409 && e.body?.optOut === true;
-    return {
-      isError: true as const,
-      content: [
-        {
-          type: "text" as const,
-          text: JSON.stringify(
-            {
-              status: e.status,
-              error: e.message,
-              ...(optOut
-                ? {
-                    optOut: true,
-                    nextStep:
-                      "This number asked not to receive messages. Ask a human before doing anything else; never override it on your own.",
-                  }
-                : {}),
-              body: e.body,
-            },
-            null,
-            2,
-          ),
-        },
-      ],
-    };
-  }
-  return errorResult(e);
-}
-
 export function registerCampaignTools(server: McpServer, client: HnbCrmClient) {
   server.tool(
     "crm_list_campaigns",
@@ -87,7 +52,7 @@ export function registerCampaignTools(server: McpServer, client: HnbCrmClient) {
         if (args.status) params.status = args.status;
         return successResult(await client.get("/api/v1/campaigns", params));
       } catch (e) {
-        return apiErrorResult(e);
+        return errorResult(e);
       }
     },
   );
@@ -101,7 +66,7 @@ export function registerCampaignTools(server: McpServer, client: HnbCrmClient) {
       try {
         return successResult(await client.get("/api/v1/campaigns/get", { campaignId: args.campaignId }));
       } catch (e) {
-        return apiErrorResult(e);
+        return errorResult(e);
       }
     },
   );
@@ -115,7 +80,7 @@ export function registerCampaignTools(server: McpServer, client: HnbCrmClient) {
       try {
         return successResult(await client.get("/api/v1/campaigns/report", { campaignId: args.campaignId }));
       } catch (e) {
-        return apiErrorResult(e);
+        return errorResult(e);
       }
     },
   );
@@ -203,7 +168,7 @@ export function registerCampaignTools(server: McpServer, client: HnbCrmClient) {
       try {
         return successResult(await client.post("/api/v1/campaigns/create", args));
       } catch (e) {
-        return apiErrorResult(e);
+        return errorResult(e);
       }
     },
   );
@@ -245,7 +210,7 @@ export function registerCampaignTools(server: McpServer, client: HnbCrmClient) {
       try {
         return successResult(await client.post("/api/v1/campaigns/recipients", args));
       } catch (e) {
-        return apiErrorResult(e);
+        return errorResult(e);
       }
     },
   );
@@ -273,7 +238,7 @@ export function registerCampaignTools(server: McpServer, client: HnbCrmClient) {
       try {
         return successResult(await client.post("/api/v1/campaigns/launch", args));
       } catch (e) {
-        return apiErrorResult(e);
+        return errorResult(e);
       }
     },
   );
@@ -287,7 +252,7 @@ export function registerCampaignTools(server: McpServer, client: HnbCrmClient) {
       try {
         return successResult(await client.post("/api/v1/campaigns/pause", args));
       } catch (e) {
-        return apiErrorResult(e);
+        return errorResult(e);
       }
     },
   );
@@ -301,7 +266,7 @@ export function registerCampaignTools(server: McpServer, client: HnbCrmClient) {
       try {
         return successResult(await client.post("/api/v1/campaigns/resume", args));
       } catch (e) {
-        return apiErrorResult(e);
+        return errorResult(e);
       }
     },
   );
@@ -315,7 +280,7 @@ export function registerCampaignTools(server: McpServer, client: HnbCrmClient) {
       try {
         return successResult(await client.post("/api/v1/campaigns/cancel", args));
       } catch (e) {
-        return apiErrorResult(e);
+        return errorResult(e);
       }
     },
   );
@@ -337,7 +302,7 @@ export function registerCampaignTools(server: McpServer, client: HnbCrmClient) {
         if (args.cursor) params.cursor = args.cursor;
         return successResult(await client.get("/api/v1/opt-outs", params));
       } catch (e) {
-        return apiErrorResult(e);
+        return errorResult(e);
       }
     },
   );
@@ -355,7 +320,7 @@ export function registerCampaignTools(server: McpServer, client: HnbCrmClient) {
       try {
         return successResult(await client.post("/api/v1/opt-outs", args));
       } catch (e) {
-        return apiErrorResult(e);
+        return errorResult(e);
       }
     },
   );
@@ -371,7 +336,7 @@ export function registerCampaignTools(server: McpServer, client: HnbCrmClient) {
         if (args.onlyApproved) params.onlyApproved = "true";
         return successResult(await client.get("/api/v1/whatsapp/templates", params));
       } catch (e) {
-        return apiErrorResult(e);
+        return errorResult(e);
       }
     },
   );
@@ -400,7 +365,7 @@ export function registerCampaignTools(server: McpServer, client: HnbCrmClient) {
       try {
         return successResult(await client.post("/api/v1/campaigns/update", args));
       } catch (e) {
-        return apiErrorResult(e);
+        return errorResult(e);
       }
     },
   );
@@ -417,7 +382,7 @@ export function registerCampaignTools(server: McpServer, client: HnbCrmClient) {
       try {
         return successResult(await client.post("/api/v1/campaigns/delete", { campaignId: args.campaignId }));
       } catch (e) {
-        return apiErrorResult(e);
+        return errorResult(e);
       }
     },
   );
@@ -437,7 +402,7 @@ export function registerCampaignTools(server: McpServer, client: HnbCrmClient) {
       try {
         return successResult(await client.post("/api/v1/campaigns/preview-audience", args));
       } catch (e) {
-        return apiErrorResult(e);
+        return errorResult(e);
       }
     },
   );
@@ -451,7 +416,7 @@ export function registerCampaignTools(server: McpServer, client: HnbCrmClient) {
       try {
         return successResult(await client.post("/api/v1/campaigns/retry-failed", args));
       } catch (e) {
-        return apiErrorResult(e);
+        return errorResult(e);
       }
     },
   );
@@ -472,7 +437,7 @@ export function registerCampaignTools(server: McpServer, client: HnbCrmClient) {
         if (args.audienceSource) params.audienceSource = args.audienceSource;
         return successResult(await client.get("/api/v1/campaigns/safe-defaults", params));
       } catch (e) {
-        return apiErrorResult(e);
+        return errorResult(e);
       }
     },
   );
@@ -486,7 +451,7 @@ export function registerCampaignTools(server: McpServer, client: HnbCrmClient) {
       try {
         return successResult(await client.post("/api/v1/whatsapp/templates/sync", args));
       } catch (e) {
-        return apiErrorResult(e);
+        return errorResult(e);
       }
     },
   );
@@ -500,7 +465,7 @@ export function registerCampaignTools(server: McpServer, client: HnbCrmClient) {
       try {
         return successResult(await client.get("/api/v1/whatsapp/tier", { channelConfigId: args.channelConfigId }));
       } catch (e) {
-        return apiErrorResult(e);
+        return errorResult(e);
       }
     },
   );

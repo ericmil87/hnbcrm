@@ -18,10 +18,14 @@ function cleanMessage(message: string): string {
 export function errorResult(error: unknown) {
   let text: string;
   if (error instanceof HnbCrmApiError) {
-    const { error: _bodyError, code, ...rest } = error.body ?? {};
-    const details: Record<string, unknown> = { error: cleanMessage(error.message), status: error.status };
+    const { error: _bodyError, code, status: _bodyStatus, ...rest } = error.body ?? {};
+    // Body fields first: they can never overwrite the message or the real HTTP status.
+    const details: Record<string, unknown> = { ...rest, error: cleanMessage(error.message), status: error.status };
     if (code !== undefined && code !== error.status) details.code = code;
-    Object.assign(details, rest);
+    if (error.status === 409 && rest.optOut === true && details.nextStep === undefined) {
+      details.nextStep =
+        "This number asked not to receive messages. Ask a human before doing anything else; never override it on your own.";
+    }
     text = JSON.stringify(details, null, 2);
   } else if (error instanceof HnbCrmClientError) {
     const details: Record<string, unknown> = { error: error.message, code: error.code };
@@ -63,23 +67,6 @@ export function routeToolErrorsThroughErrorResult(server: McpServer): void {
     }
     return original(...args);
   };
-}
-
-/**
- * Date input of the task tools: ISO 8601 (`2026-12-14T15:00:00Z`) or unix milliseconds (number or digit string).
- * Returns milliseconds; throws a clear error for anything else (the API would otherwise answer 400/500).
- */
-export function toEpochMs(value: string | number | undefined, field: string): number | undefined {
-  if (value === undefined || value === "") return undefined;
-  if (typeof value === "number") {
-    if (Number.isFinite(value)) return value;
-  } else {
-    const s = value.trim();
-    if (/^-?\d+$/.test(s)) return Number(s);
-    const ms = /^\d{4}-\d{2}-\d{2}/.test(s) ? Date.parse(s) : NaN;
-    if (!Number.isNaN(ms)) return ms;
-  }
-  throw new Error(`${field} must be an ISO 8601 date (e.g. 2026-12-14T15:00:00Z) or unix milliseconds; got ${JSON.stringify(value)}`);
 }
 
 /** Page size of the list tools: default 50, at most `max` (keeps one answer from reaching hundreds of KB). */

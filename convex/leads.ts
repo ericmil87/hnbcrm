@@ -1503,12 +1503,14 @@ export const internalUpdateLead = internalMutation({
       createdAt: now,
     });
 
-    // Trigger webhooks
-    await scheduleWebhookEvent(ctx, {
-      organizationId: lead.organizationId,
-      event: "lead.updated",
-      payload: { leadId: args.leadId, changes },
-    });
+    // Trigger webhooks — só BANT dispara só `lead.qualification_updated`, como `updateLeadQualification` no app.
+    if (Object.keys(changes).some((k) => k !== "qualification")) {
+      await scheduleWebhookEvent(ctx, {
+        organizationId: lead.organizationId,
+        event: "lead.updated",
+        payload: { leadId: args.leadId, changes },
+      });
+    }
 
     // BANT: mesma linha do tempo e mesmo evento de `updateLeadQualification` (app).
     if (changes.qualification) {

@@ -2591,7 +2591,8 @@ export const internalUpdateTask = internalMutation({
     tags: v.optional(v.array(v.string())),
     checklist: v.optional(v.array(checklistItemValidator)),
     // Presente = trocar o responsável (`to` ausente = sem responsável); ausente = não mexe. REST `assignedTo`.
-    assignee: v.optional(v.object({ to: v.optional(v.id("teamMembers")) })),
+    // `to` chega como texto cru da REST: id inválido vira erro "assignedTo: …" (400), nunca "assignee.to".
+    assignee: v.optional(v.object({ to: v.optional(v.string()) })),
     teamMemberId: v.id("teamMembers"),
   },
   returns: v.null(),
@@ -2604,8 +2605,23 @@ export const internalUpdateTask = internalMutation({
     await assertTaskAccess(ctx, teamMember, task);
 
     // Responsável primeiro: valida (`assertAssignableMember`) antes de qualquer escrita; erro = nada gravado.
+    // Já é responsável (sozinho ou entre vários) = nada muda: sem patch, auditoria nem webhook, e os demais ficam.
+    let assigneeChanged = false;
     if (args.assignee) {
-      await applyApiTaskAssignment(ctx, teamMember, task, args.assignee.to);
+      const raw = args.assignee.to;
+      const to = raw ? ctx.db.normalizeId("teamMembers", raw) : undefined;
+      if (raw && !to) throw new ConvexError("assignedTo: not a team member id");
+      const current = readAssignees(task);
+      const unchanged = to ? current.includes(to) : current.length === 0;
+      if (!unchanged) {
+        try {
+          await applyApiTaskAssignment(ctx, teamMember, task, to ?? undefined);
+        } catch (error) {
+          const msg = error instanceof ConvexError && typeof error.data === "string" ? error.data : error instanceof Error ? error.message : String(error);
+          throw new ConvexError(`assignedTo: ${msg}`);
+        }
+        assigneeChanged = true;
+      }
     }
 
     const now = Date.now();
@@ -2621,7 +2637,7 @@ export const internalUpdateTask = internalMutation({
     }
 
     if (Object.keys(changes).length === 0) {
-      if (args.assignee) await syncFollowUpForTask(ctx, args.taskId);
+      if (assigneeChanged) await syncFollowUpForTask(ctx, args.taskId);
       return null;
     }
 

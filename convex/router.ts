@@ -44,8 +44,8 @@ import { clientIpKey } from "./lib/onboardingBudget";
 import { LANGUAGE_CODES, normalizeLanguageCode } from "./lib/languages";
 import { IDEMPOTENCY_REUSED_MESSAGE } from "./lib/schedBookingOps";
 import { isoWithOffset } from "./lib/schedBookingEffects";
-import { restErrorStatus, sanitizeRestErrorMessage } from "./lib/restErrors";
-import { invalidDateMessage, parseEpochMs } from "./lib/restParams";
+import { classifyRestError, sanitizeRestErrorMessage } from "./lib/restErrors";
+import { DEFAULT_ORG_TIMEZONE, needsOrgTimezone, parseTaskDate, type EpochParse } from "./lib/restParams";
 import { apiAppointment, apiConfigDoc, apiConflict, apiParty, cleanBodyText, isReadLimitError, parseWhen, restIdempotencyKey, type SchedAppointmentId, withTimes } from "./lib/schedRestView";
 
 /** Valores aceitos em `GET /api/v1/contacts?relation=`. */
@@ -91,10 +91,9 @@ function handleOptions() {
 function errorResponse(rawMessage: string, status: number = 500) {
   // Porta única da borda de erro: sem pilha/caminho interno na mensagem; chave ausente/inválida = 401 e o 500 padrão
   // vira 400/403/404 quando a mensagem diz o que houve (`lib/restErrors.ts`).
-  const message = sanitizeRestErrorMessage(rawMessage);
-  // Rate-limit failures bubble up as thrown errors from authenticateApiKey —
-  // map them to 429 here so every /api/v1 route answers correctly
-  const finalStatus = message.includes("Rate limit exceeded") ? 429 : restErrorStatus(message, status);
+  // Rate-limit failures bubble up as thrown errors from authenticateApiKey — 429 (and the 401 of a bad key) are
+  // decided on the RAW text, before cleaning, so every /api/v1 route answers correctly.
+  const { message, status: finalStatus } = classifyRestError(rawMessage, status);
   // The per-key window is a fixed minute (apiKeys.updateLastUsed): 60 s is the safe upper bound to wait.
   const retryAfter: Record<string, string> = finalStatus === 429 ? { "Retry-After": "60" } : {};
   return new Response(JSON.stringify({ error: message, code: finalStatus }), {
@@ -109,6 +108,22 @@ function jsonResponse(data: Record<string, unknown>, status: number = 200) {
     status,
     headers: { "Content-Type": "application/json", ...corsHeaders },
   });
+}
+
+/**
+ * Data de tarefa da REST (`lib/restParams.ts`): só lê o fuso da org quando o texto não traz `Z`/offset.
+ */
+async function taskDateParam(ctx: any, organizationId: Id<"organizations">, raw: unknown, field: string): Promise<EpochParse> {
+  let tz = DEFAULT_ORG_TIMEZONE;
+  if (needsOrgTimezone(raw)) {
+    tz = ((await ctx.runQuery(internal.schedulingRest.internalTimezone, { organizationId })) as string) || DEFAULT_ORG_TIMEZONE;
+  }
+  try {
+    return parseTaskDate(raw, field, tz);
+  } catch {
+    // Fuso gravado na org inválido: lê no fuso padrão do produto em vez de responder 500.
+    return parseTaskDate(raw, field, DEFAULT_ORG_TIMEZONE);
+  }
 }
 
 // API Key authentication helper — resolves permissions from apiKey > teamMember > role defaults
@@ -663,7 +678,7 @@ http.route({
         tags: body.tags,
         customFields: body.customFields,
         sourceId: body.sourceId,
-        qualification: body.qualification,
+        qualification: body.qualification ?? undefined, // null = ausente
         teamMemberId: apiKeyRecord.teamMemberId,
       });
 
@@ -1106,10 +1121,12 @@ http.route({
         actorMemberId: apiKeyRecord.teamMemberId,
         conversationId: conversationId as Id<"conversations">,
         organizationId: apiKeyRecord.organizationId,
-        limit: parseLimit(url.searchParams.get("limit"), 100, 500),
+        // Sem `limit` = 500 (o teto antigo: cliente REST e MCP 0.7.0 não mandam limit e esperam "todas").
+        limit: parseLimit(url.searchParams.get("limit"), 500, 500),
         cursor: url.searchParams.get("cursor") || undefined,
       });
       if (!page) return errorResponse("Conversation not found", 404);
+      if (page === "invalid_cursor") return errorResponse("Invalid cursor: use nextCursor from the previous page", 400);
 
       return jsonResponse(page);
     } catch (error) {
@@ -3003,10 +3020,10 @@ http.route({
       const type = url.searchParams.get("type") as any || undefined;
       const activityType = url.searchParams.get("activityType") as any || undefined;
       // Data inválida = 400 (antes `Number(iso)` = NaN e o filtro sumia em silêncio).
-      const dueBeforeParsed = parseEpochMs(url.searchParams.get("dueBefore"));
-      if (!dueBeforeParsed.ok) return errorResponse(invalidDateMessage("dueBefore"), 400);
-      const dueAfterParsed = parseEpochMs(url.searchParams.get("dueAfter"));
-      if (!dueAfterParsed.ok) return errorResponse(invalidDateMessage("dueAfter"), 400);
+      const dueBeforeParsed = await taskDateParam(ctx, apiKeyRecord.organizationId, url.searchParams.get("dueBefore"), "dueBefore");
+      if (!dueBeforeParsed.ok) return errorResponse(dueBeforeParsed.error, 400);
+      const dueAfterParsed = await taskDateParam(ctx, apiKeyRecord.organizationId, url.searchParams.get("dueAfter"), "dueAfter");
+      if (!dueAfterParsed.ok) return errorResponse(dueAfterParsed.error, 400);
       const dueBefore = dueBeforeParsed.value;
       const dueAfter = dueAfterParsed.value;
       const limit = parseLimit(url.searchParams.get("limit"), 200, 500);
@@ -3154,12 +3171,12 @@ http.route({
       if (denied) return denied;
       const body = await request.json();
       if (!body.title) return errorResponse("title required", 400);
-      const due = parseEpochMs(body.dueDate);
-      if (!due.ok) return errorResponse(invalidDateMessage("dueDate"), 400);
+      const due = await taskDateParam(ctx, apiKeyRecord.organizationId, body.dueDate, "dueDate");
+      if (!due.ok) return errorResponse(due.error, 400);
       let recurrence = body.recurrence;
       if (recurrence && typeof recurrence === "object" && recurrence.endDate !== undefined) {
-        const end = parseEpochMs(recurrence.endDate);
-        if (!end.ok) return errorResponse(invalidDateMessage("recurrence.endDate"), 400);
+        const end = await taskDateParam(ctx, apiKeyRecord.organizationId, recurrence.endDate, "recurrence.endDate");
+        if (!end.ok) return errorResponse(end.error, 400);
         recurrence = { ...recurrence, endDate: end.value };
       }
 
@@ -3198,13 +3215,17 @@ http.route({
       if (denied) return denied;
       const body = await request.json();
       if (!body.taskId) return errorResponse("taskId required", 400);
-      const due = parseEpochMs(body.dueDate);
-      if (!due.ok) return errorResponse(invalidDateMessage("dueDate"), 400);
+      const due = await taskDateParam(ctx, apiKeyRecord.organizationId, body.dueDate, "dueDate");
+      if (!due.ok) return errorResponse(due.error, 400);
+      const hasAssignee = Object.prototype.hasOwnProperty.call(body, "assignedTo");
+      if (hasAssignee && body.assignedTo !== null && body.assignedTo !== "" &&
+        (typeof body.assignedTo !== "string" || !SCHED_ID_RE.test(body.assignedTo))) {
+        return errorResponse("assignedTo must be a team member id (or null to remove the assignee)", 400);
+      }
 
       // `assignedTo` e `checklist` eram descartados com `success: true`; agora entram na MESMA mutation (atômico).
       // `assignedTo`: id = novo responsável único (mesma regra de POST /tasks/assign, `assertAssignableMember`);
-      // `null`/"" = sem responsável; ausente = não mexe.
-      const hasAssignee = Object.prototype.hasOwnProperty.call(body, "assignedTo");
+      // `null`/"" = sem responsável; ausente = não mexe; já responsável (mesmo entre vários) = nada muda.
       await ctx.runMutation(internal.tasks.internalUpdateTask, {
         taskId: body.taskId as Id<"tasks">,
         title: body.title,
@@ -3214,13 +3235,16 @@ http.route({
         dueDate: due.value,
         tags: body.tags,
         checklist: body.checklist,
-        ...(hasAssignee ? { assignee: { to: body.assignedTo ? (body.assignedTo as Id<"teamMembers">) : undefined } } : {}),
+        ...(hasAssignee ? { assignee: { to: body.assignedTo ? String(body.assignedTo) : undefined } } : {}),
         teamMemberId: apiKeyRecord.teamMemberId,
       });
 
       return jsonResponse({ success: true });
     } catch (error) {
-      return errorResponse(error instanceof Error ? error.message : "Internal server error");
+      const raw = error instanceof Error ? error.message : "Internal server error";
+      // Responsável inválido (outra org, removido, id de outra tabela) = 400 citando `assignedTo`.
+      if (sanitizeRestErrorMessage(raw).startsWith("assignedTo:")) return errorResponse(raw, 400);
+      return errorResponse(raw);
     }
   }),
 });

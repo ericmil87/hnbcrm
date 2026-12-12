@@ -5,6 +5,8 @@
  * D6 `qualification` em /leads/update; D7 chave ausente/inválida = 401; D8 erros sem pilha/caminho interno e com o
  * status certo; D13 `limit` em /tasks/my.
  */
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { convexTest } from "convex-test";
 import { trackT } from "./lib/pendingJobs.test-helper";
@@ -14,6 +16,7 @@ import schema from "./schema";
 const modules = import.meta.glob("./**/!(*.*.*)*.*s");
 const KEY = "hnb_test_mcp_defects_0001";
 const OTHER_KEY = "hnb_test_mcp_defects_0002";
+const AGENT_KEY = "hnb_test_mcp_defects_0003";
 const NOW = Date.UTC(2026, 11, 11, 15);
 
 beforeEach(() => {
@@ -69,13 +72,22 @@ async function seed(messageCount = 0) {
     const otherMember = await ctx.db.insert("teamMembers", {
       organizationId: a.organizationId, name: "Vendedora", role: "agent", type: "human", status: "active", createdAt: now, updatedAt: now,
     });
+    await ctx.db.insert("apiKeys", {
+      organizationId: a.organizationId, teamMemberId: otherMember, name: "agente", keyHash: await sha256Hex(AGENT_KEY), isActive: true, createdAt: now,
+    });
+    const thirdMember = await ctx.db.insert("teamMembers", {
+      organizationId: a.organizationId, name: "Terceira", role: "agent", type: "human", status: "active", createdAt: now, updatedAt: now,
+    });
+    await ctx.db.insert("webhooks", {
+      organizationId: a.organizationId, name: "todos", url: "https://example.test/hook", events: ["*"], secret: "s", isActive: true, createdAt: now,
+    });
     for (let i = 0; i < messageCount; i++) {
       await ctx.db.insert("messages", {
         organizationId: a.organizationId, conversationId: a.conversationId, leadId: a.leadId, direction: "inbound",
         senderType: "contact", content: `msg-${i}`, contentType: "text", isInternal: false, createdAt: now + i,
       } as any);
     }
-    return { a, b, otherMember };
+    return { a, b, otherMember, thirdMember };
   });
   const get = (path: string, key = KEY) => t.fetch(path, { method: "GET", headers: { "X-API-Key": key } });
   const post = (path: string, body: unknown, key = KEY) =>
@@ -162,10 +174,11 @@ describe("D2/D3: tarefas", () => {
     const taskId = await createTask(post, { dueDate: "2026-12-14T23:26:39Z", recurrence: { pattern: "weekly", endDate: "2027-01-31" } });
     const task = await t.run(async (ctx) => await ctx.db.get(taskId));
     expect(task?.dueDate).toBe(Date.parse("2026-12-14T23:26:39Z"));
-    expect(task?.recurrence?.endDate).toBe(Date.parse("2027-01-31"));
+    // Só data = 23:59 do dia no fuso da org (America/Sao_Paulo), como o app.
+    expect(task?.recurrence?.endDate).toBe(Date.parse("2027-01-31T23:59:00-03:00"));
     const bad = await post("/api/v1/tasks/create", { title: "x", dueDate: "amanhã" });
     expect(bad.status).toBe(400);
-    expect((await bad.json()).error).toMatch(/dueDate must be a timestamp in milliseconds or an ISO 8601 date/);
+    expect((await bad.json()).error).toMatch(/dueDate must be unix time in milliseconds or an ISO 8601 date/);
   });
 
   test("filtro dueBefore ISO filtra de verdade; valor inválido = 400 (antes ignorado em silêncio)", async () => {
@@ -250,5 +263,195 @@ describe("D4: /conversations/messages", () => {
     const gone = await get(`/api/v1/conversations/messages?conversationId=${ids.a.conversationId}`);
     expect(gone.status).toBe(404);
     expect((await gone.json()).error).toBe("Conversation not found");
+  });
+});
+
+async function scheduledEvents(t: Awaited<ReturnType<typeof seed>>["t"]): Promise<string[]> {
+  return await t.run(async (ctx) =>
+    (await ctx.db.system.query("_scheduled_functions").collect())
+      .map((f) => (f.args[0] as { event?: string })?.event)
+      .filter((e): e is string => typeof e === "string")
+  );
+}
+
+describe("revisão: a borda nova mantém 403 e 429", () => {
+  test("403 de permissão continua com o corpo único", async () => {
+    const { ids, post } = await seed();
+    const res = await post("/api/v1/leads/delete", { leadId: ids.a.leadId }, AGENT_KEY);
+    expect(res.status).toBe(403);
+    expect(await res.json()).toEqual({ error: "Permissão insuficiente", code: 403 });
+  });
+
+  test("429 com Retry-After continua (limite decidido no texto cru)", async () => {
+    const { t, get } = await seed();
+    await t.run(async (ctx) => {
+      for (const k of await ctx.db.query("apiKeys").collect()) await ctx.db.patch(k._id, { rateWindowStart: Date.now(), rateWindowCount: 300 });
+    });
+    const res = await get("/api/v1/leads");
+    expect(res.status).toBe(429);
+    expect(res.headers.get("Retry-After")).toBe("60");
+    expect((await res.json()).error).toMatch(/Rate limit exceeded/);
+  });
+
+  test("chave cujo membro foi apagado = 401", async () => {
+    const { t, ids, post } = await seed();
+    await t.run(async (ctx) => ctx.db.delete(ids.otherMember));
+    const res = await post("/api/v1/tasks/create", { title: "x" }, AGENT_KEY);
+    expect(res.status).toBe(401);
+  });
+});
+
+describe("revisão: datas de tarefa no fuso da org", () => {
+  test("só data = 23:59 em São Paulo; sem offset = hora local; com Z = o instante; decimal trunca", async () => {
+    const { t, post } = await seed();
+    const mk = async (dueDate: unknown) => {
+      const res = await post("/api/v1/tasks/create", { title: "d", dueDate });
+      expect(res.status).toBe(201);
+      const id = (await res.json()).taskId as Id<"tasks">;
+      return (await t.run(async (ctx) => ctx.db.get(id)))?.dueDate;
+    };
+    expect(await mk("2026-12-14")).toBe(Date.parse("2026-12-14T23:59:00-03:00"));
+    expect(await mk("2026-12-14T15:00")).toBe(Date.parse("2026-12-14T15:00:00-03:00"));
+    expect(await mk("2026-12-14T15:00:00Z")).toBe(Date.parse("2026-12-14T15:00:00Z"));
+    expect(await mk(1767225600000.9)).toBe(1767225600000);
+  });
+
+  test("segundos, data impossível e hora 24 = 400 com mensagem clara", async () => {
+    const { post, get } = await seed();
+    const secs = await post("/api/v1/tasks/create", { title: "x", dueDate: 1767225600 });
+    expect(secs.status).toBe(400);
+    expect((await secs.json()).error).toMatch(/milliseconds/);
+    expect((await post("/api/v1/tasks/create", { title: "x", dueDate: "2026-02-30" })).status).toBe(400);
+    expect((await post("/api/v1/tasks/create", { title: "x", dueDate: "2026-12-14T24:00" })).status).toBe(400);
+    expect((await get("/api/v1/tasks?dueAfter=1767225600")).status).toBe(400);
+  });
+
+  test("filtro dueBefore só com data usa o fim do dia no fuso da org", async () => {
+    const { post, get } = await seed();
+    const lateId = (await (await post("/api/v1/tasks/create", { title: "tarde", dueDate: "2026-12-14T22:00" })).json()).taskId;
+    await post("/api/v1/tasks/create", { title: "amanhã", dueDate: "2026-12-15T09:00" });
+    const { tasks } = await (await get("/api/v1/tasks?dueBefore=2026-12-14")).json();
+    expect(tasks.map((x: { _id: string }) => x._id)).toEqual([lateId]);
+  });
+});
+
+describe("revisão: assignedTo em /tasks/update", () => {
+  async function newTask(post: (p: string, b: unknown) => Promise<Response>, body: Record<string, unknown> = {}) {
+    return (await (await post("/api/v1/tasks/create", { title: "T", ...body })).json()).taskId as Id<"tasks">;
+  }
+
+  test("responsável de outra org = 400 com a mensagem exata citando assignedTo", async () => {
+    const { ids, post } = await seed();
+    const taskId = await newTask(post);
+    const res = await post("/api/v1/tasks/update", { taskId, assignedTo: ids.b.adminId });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: "assignedTo: Responsável não encontrado nesta organização", code: 400 });
+  });
+
+  test("id malformado ou de outra tabela = 400 citando assignedTo (nunca assignee.to)", async () => {
+    const { ids, post } = await seed();
+    const taskId = await newTask(post);
+    const bad = await post("/api/v1/tasks/update", { taskId, assignedTo: "não é id!" });
+    expect(bad.status).toBe(400);
+    expect((await bad.json()).error).toMatch(/^assignedTo must be a team member id/);
+    const wrongTable = await post("/api/v1/tasks/update", { taskId, assignedTo: ids.a.leadId });
+    expect(wrongTable.status).toBe(400);
+    const body = await wrongTable.json();
+    expect(body.error).toBe("assignedTo: not a team member id");
+    expect(JSON.stringify(body)).not.toMatch(/assignee\.to/);
+  });
+
+  test("já responsável entre vários = nada muda (os demais ficam, sem auditoria nem webhook)", async () => {
+    const { t, ids, post } = await seed();
+    const taskId = await newTask(post);
+    await t.run(async (ctx) => ctx.db.patch(taskId, { assignedTo: ids.otherMember, assigneeIds: [ids.otherMember, ids.thirdMember] }));
+    const assignAudits = async () =>
+      await t.run(async (ctx) => (await ctx.db.query("auditLogs").collect()).filter((l) => l.action === "assign").length);
+    const auditsBefore = await assignAudits();
+    const eventsBefore = (await scheduledEvents(t)).filter((e) => e === "task.assigned").length;
+    expect((await post("/api/v1/tasks/update", { taskId, assignedTo: ids.thirdMember })).status).toBe(200);
+    const task = await t.run(async (ctx) => ctx.db.get(taskId));
+    expect(task?.assigneeIds).toEqual([ids.otherMember, ids.thirdMember]);
+    expect(await assignAudits()).toBe(auditsBefore);
+    expect((await scheduledEvents(t)).filter((e) => e === "task.assigned").length).toBe(eventsBefore);
+  });
+
+  test("responsável diferente troca de verdade (como /tasks/assign)", async () => {
+    const { t, ids, post } = await seed();
+    const taskId = await newTask(post, { assignedTo: ids.otherMember });
+    expect((await post("/api/v1/tasks/update", { taskId, assignedTo: ids.thirdMember })).status).toBe(200);
+    const task = await t.run(async (ctx) => ctx.db.get(taskId));
+    expect(task?.assigneeIds).toEqual([ids.thirdMember]);
+    expect(await scheduledEvents(t)).toContain("task.assigned");
+  });
+});
+
+describe("revisão: mensagens e BANT", () => {
+  test("sem limit devolve até 500 (compatível com o cliente antigo), no formato paginado", async () => {
+    const { ids, get } = await seed(7);
+    const body = await (await get(`/api/v1/conversations/messages?conversationId=${ids.a.conversationId}`)).json();
+    expect(body.messages.map((m: { content: string }) => m.content)).toEqual(["msg-0", "msg-1", "msg-2", "msg-3", "msg-4", "msg-5", "msg-6"]);
+    expect(body.hasMore).toBe(false);
+  });
+
+  test("cursor inválido = 400 (guarda por leitura: o convex-test não lança com cursor desconhecido, o Convex real lança)", () => {
+    const read = (f: string) => readFileSync(path.join(__dirname, f), "utf8");
+    const query = read("conversations.ts").slice(read("conversations.ts").indexOf("export const internalGetMessagesPage"));
+    expect(query.slice(0, 2500)).toMatch(/catch \{[\s\S]*?if \(args\.cursor\) return "invalid_cursor"/);
+    const router = read("router.ts");
+    expect(router).toMatch(/if \(page === "invalid_cursor"\) return errorResponse\("Invalid cursor: use nextCursor from the previous page", 400\)/);
+  });
+
+  test("qualification null = ausente; só BANT dispara só lead.qualification_updated", async () => {
+    const { t, ids, post } = await seed();
+    expect((await post("/api/v1/leads/update", { leadId: ids.a.leadId, qualification: null, title: "novo" })).status).toBe(200);
+    expect((await scheduledEvents(t)).filter((e) => e === "lead.updated")).toHaveLength(1);
+    expect((await post("/api/v1/leads/update", { leadId: ids.a.leadId, qualification: { budget: true } })).status).toBe(200);
+    const after = await scheduledEvents(t);
+    expect(after.filter((e) => e === "lead.updated")).toHaveLength(1);
+    expect(after.filter((e) => e === "lead.qualification_updated")).toHaveLength(1);
+  });
+});
+
+describe("revisão: mensagens fora da carteira", () => {
+  test("chave de corretor restrito não lê a conversa de outro = 404", async () => {
+    const t = trackT(convexTest(schema, modules));
+    const KEY_B = "hnb_test_mcp_defects_scope_b";
+    const conv = await t.run(async (ctx) => {
+      const now = Date.now();
+      const organizationId = await ctx.db.insert("organizations", {
+        name: "Corretores", slug: "org-scope", createdAt: now, updatedAt: now,
+        settings: { timezone: "America/Sao_Paulo", currency: "BRL", modules: { memberScope: true } },
+      } as any);
+      const mk = async (name: string) =>
+        await ctx.db.insert("teamMembers", {
+          organizationId, name, role: "agent", type: "human", status: "active", createdAt: now, updatedAt: now,
+        });
+      const A = await mk("A");
+      const B = await mk("B");
+      await ctx.db.insert("apiKeys", { organizationId, teamMemberId: B, name: "b", keyHash: await sha256Hex(KEY_B), isActive: true, createdAt: now });
+      const chA = await ctx.db.insert("channelConfigs", {
+        organizationId, channel: "whatsapp", provider: "bridge", displayName: "A", status: "active", ownerMemberIds: [A], createdAt: now, updatedAt: now,
+      } as any);
+      const boardId = await ctx.db.insert("boards", { organizationId, name: "F", color: "#000", isDefault: true, order: 0, createdAt: now, updatedAt: now });
+      const stageId = await ctx.db.insert("stages", {
+        organizationId, boardId, name: "N", color: "#000", order: 0, isClosedWon: false, isClosedLost: false, createdAt: now, updatedAt: now,
+      });
+      const contactId = await ctx.db.insert("contacts", { organizationId, firstName: "C", tags: [], createdAt: now, updatedAt: now });
+      const leadId = await ctx.db.insert("leads", {
+        organizationId, title: "do A", contactId, channelConfigId: chA, boardId, stageId, value: 1, currency: "BRL", priority: "medium",
+        temperature: "warm", tags: [], customFields: {}, conversationStatus: "active", assignedTo: A, lastActivityAt: now, createdAt: now, updatedAt: now,
+      });
+      const conversationId = await ctx.db.insert("conversations", {
+        organizationId, leadId, channel: "whatsapp", channelConfigId: chA, status: "active", lastMessageAt: now, messageCount: 1, createdAt: now, updatedAt: now,
+      } as any);
+      await ctx.db.insert("messages", {
+        organizationId, conversationId, leadId, direction: "inbound", senderType: "contact", content: "SEGREDO", contentType: "text", isInternal: false, createdAt: now,
+      } as any);
+      return conversationId;
+    });
+    const res = await t.fetch(`/api/v1/conversations/messages?conversationId=${conv}`, { method: "GET", headers: { "X-API-Key": KEY_B } });
+    expect(res.status).toBe(404);
+    expect(await res.text()).not.toContain("SEGREDO");
   });
 });

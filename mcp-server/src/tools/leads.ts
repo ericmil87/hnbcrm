@@ -127,7 +127,7 @@ export function registerLeadTools(server: McpServer, client: HnbCrmClient) {
         .optional()
         .describe("BANT qualification scoring (replaces the previous one)"),
     },
-    { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     async (args) => {
       const result = await client.post("/api/v1/leads/update", args);
       return {
@@ -142,7 +142,7 @@ export function registerLeadTools(server: McpServer, client: HnbCrmClient) {
     {
       leadId: z.string().describe("ID of the lead to delete"),
     },
-    { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
+    { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
     async (args) => {
       const result = await client.post("/api/v1/leads/delete", args);
       return {
@@ -166,7 +166,7 @@ export function registerLeadTools(server: McpServer, client: HnbCrmClient) {
         .optional()
         .describe("Final deal value when closing as won/lost (overwrites the lead value)"),
     },
-    { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     async (args) => {
       const result = await client.post("/api/v1/leads/move-stage", args);
       return {
@@ -185,7 +185,7 @@ export function registerLeadTools(server: McpServer, client: HnbCrmClient) {
         .optional()
         .describe("Team member ID to assign to (omit to unassign)"),
     },
-    { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     async (args) => {
       const result = await client.post("/api/v1/leads/assign", args);
       return {
