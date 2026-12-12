@@ -27,7 +27,7 @@ describe("errorResult: nextStep para os códigos novos", () => {
     ["human_ack_required", 403, /Only a person can do this[\s\S]*ask a human/],
     ["non_customer", 409, /not a customer/],
     ["human_owns_conversation", 409, /internal note/],
-    ["native_ai_active", 409, /Pause the built-in AI/],
+    ["native_ai_active", 409, /crm_assign_lead \/ POST \/leads\/assign[\s\S]*crm_pause_conversation_ai \/ POST \/conversations\/ai-pause, if available/],
     ["window_closed", 409, /crm_send_template_message/],
     ["send_cap", 429, /retryAfterSeconds[\s\S]*customer to reply/],
     ["idempotency_key_reused", 409, /new key/],
@@ -90,8 +90,22 @@ describe("tools de envio passam a chave e descrevem as recusas", () => {
   test.each([
     ["crm_launch_campaign", /act of a PERSON[\s\S]*human_ack_required/],
     ["crm_resume_campaign", /act of a PERSON[\s\S]*human_ack_required/],
-    ["crm_retry_failed_campaign_recipients", /COMPLETED campaign is an act of a PERSON[\s\S]*human_ack_required/],
+    ["crm_retry_failed_campaign_recipients", /COMPLETED campaign is an act of a PERSON[\s\S]*human_ack_required[\s\S]*plan_quota/],
   ])("%s diz que a chave de IA é recusada", (name, re) => {
     expect(toolBlock("campaigns.ts", name)).toMatch(re);
+  });
+
+  test("crm_approve_group_post continua existindo e diz que a chave de IA é recusada; recusar é o caminho", () => {
+    const block = toolBlock("groups.ts", "crm_approve_group_post");
+    expect(block).toMatch(/REFUSES it \(HTTP 403 code human_ack_required\), with or without editedText/);
+    expect(block).toContain("crm_reject_group_post");
+    expect(toolBlock("groups.ts", "crm_update_group_post")).toMatch(/ACTIVE post[\s\S]*AI member's key it is REFUSED even with campaigns:full/);
+  });
+
+  test("send-template e start descrevem as guardas de agente e o teto", () => {
+    for (const name of ["crm_send_template_message", "crm_start_conversation"]) {
+      const block = toolBlock("conversations.ts", name);
+      for (const code of ["non_customer", "human_owns_conversation", "native_ai_active", "send_cap"]) expect(block, `${name} ${code}`).toContain(code);
+    }
   });
 });

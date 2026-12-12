@@ -751,6 +751,60 @@ describe("REST /api/v1/groups — atos só de pessoa e idempotência do envio", 
     expect((await call(t, ADMIN_KEY, "POST", "/api/v1/group-posts/activate", { groupPostId })).status).toBe(200);
   });
 
+  test("aprovar texto pendente com chave de membro IA: 403 com ou sem editedText; recusar segue liberado", async () => {
+    const t = setup();
+    const s = await seed(t);
+    await seedAi(t, s.organizationId);
+    const created = await call(t, ADMIN_KEY, "POST", "/api/v1/group-posts/create", {
+      name: "Rotina IA",
+      groupChatIds: [s.g1.groupChatId],
+      schedule: dailySchedule(),
+      content: libraryContent(["Bom dia!"]),
+    });
+    const groupPostId = created.json.groupPostId as Id<"groupPosts">;
+    await t.run(async (ctx) => {
+      await ctx.db.patch(groupPostId, {
+        pending: { slotKey: "2026-09-16T12:00", status: "pendingApproval", text: "Texto gerado", generatedAt: Date.now(), dueAt: NOW + 60 * 60 * 1000 },
+      });
+    });
+    for (const body of [{ groupPostId }, { groupPostId, editedText: "Texto do agente" }]) {
+      const refused = await call(t, AI_KEY, "POST", "/api/v1/group-posts/approve", body);
+      expect(refused.status).toBe(403);
+      expect(refused.json).toMatchObject({ code: "human_ack_required", humanRequired: true });
+    }
+    expect((await t.run(async (ctx) => ctx.db.get(groupPostId)))!.pending!.status).toBe("pendingApproval");
+    const rejected = await call(t, AI_KEY, "POST", "/api/v1/group-posts/reject", { groupPostId, reason: "fora de tom" });
+    expect(rejected.status).toBe(200);
+    expect((await t.run(async (ctx) => ctx.db.get(groupPostId)))!.pending!.status).toBe("rejected");
+  });
+
+  test("editar publicação ATIVA com chave de membro IA (campaigns:full): 403 em agenda/conteúdo; renomear passa", async () => {
+    const t = setup();
+    const s = await seed(t);
+    await seedAi(t, s.organizationId);
+    const created = await call(t, ADMIN_KEY, "POST", "/api/v1/group-posts/create", {
+      name: "Rotina",
+      groupChatIds: [s.g1.groupChatId],
+      schedule: dailySchedule(),
+      content: libraryContent(["Bom dia!"]),
+    });
+    const groupPostId = created.json.groupPostId as Id<"groupPosts">;
+    expect((await call(t, ADMIN_KEY, "POST", "/api/v1/group-posts/activate", { groupPostId })).status).toBe(200);
+    const schedule = await call(t, AI_KEY, "POST", "/api/v1/group-posts/update", {
+      groupPostId, schedule: { ...dailySchedule(), times: ["18:00"] },
+    });
+    expect(schedule.status).toBe(403);
+    expect(schedule.json.code).toBe("human_ack_required");
+    const content = await call(t, AI_KEY, "POST", "/api/v1/group-posts/update", { groupPostId, content: libraryContent(["Outro texto"]) });
+    expect(content.status).toBe(403);
+    const doc = (await t.run(async (ctx) => ctx.db.get(groupPostId)))!;
+    expect(doc.schedule.times).toEqual(["12:00"]);
+    expect((await call(t, AI_KEY, "POST", "/api/v1/group-posts/update", { groupPostId, name: "Rotina nova" })).status).toBe(200);
+    // Pausada, o agente pode deixar a mudança pronta (reativar é de pessoa).
+    expect((await call(t, AI_KEY, "POST", "/api/v1/group-posts/pause", { groupPostId })).status).toBe(200);
+    expect((await call(t, AI_KEY, "POST", "/api/v1/group-posts/update", { groupPostId, schedule: { ...dailySchedule(), times: ["18:00"] } })).status).toBe(200);
+  });
+
   test("groups/send: mesma Idempotency-Key devolve a 1ª mensagem (200, created:false) sem duplicar", async () => {
     const t = setup();
     const s = await seed(t);

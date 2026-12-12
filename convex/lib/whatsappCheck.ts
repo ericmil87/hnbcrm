@@ -25,7 +25,7 @@ import { configProvider } from "../channelConfigs";
 import { normalizeCampaignPhone, phoneLookupCandidates } from "./phone";
 import { isPhoneSuppressed } from "./campaignAudience";
 import { buildSearchText } from "./searchText";
-import { isAgentActor } from "./agentActor";
+import { HUMAN_ONLY_PREFIX, isAgentActor } from "./agentActor";
 
 /** Prefixo estável que a UI usa para abrir o aceite (como `OPT_OUT:`). */
 export const NOT_ON_WHATSAPP_SEND_PREFIX = "NOT_ON_WHATSAPP:";
@@ -324,6 +324,28 @@ export async function isOptedOutAnySpelling(
   return false;
 }
 
+/**
+ * A linha de opt-out MAIS RECENTE em qualquer grafia BR do número (ou null). Variante de `isOptedOutAnySpelling`
+ * para quem precisa do `createdAt` (o envio REST deixa responder a quem escreveu DEPOIS do opt-out).
+ */
+export async function latestOptOutAnySpelling(
+  ctx: QueryCtx | MutationCtx,
+  organizationId: Id<"organizations">,
+  phone: string
+): Promise<Doc<"optOuts"> | null> {
+  const digits = digitsOf(phone);
+  let latest: Doc<"optOuts"> | null = null;
+  for (const candidate of new Set([digits, ...phoneLookupCandidates(digits)])) {
+    if (!candidate) continue;
+    const rows = await ctx.db
+      .query("optOuts")
+      .withIndex("by_organization_and_phone", (q) => q.eq("organizationId", organizationId).eq("phone", candidate))
+      .take(10);
+    for (const row of rows) if (!latest || row.createdAt > latest.createdAt) latest = row;
+  }
+  return latest;
+}
+
 /** Telefone com máscara para texto de timeline/auditoria: só os 4 últimos dígitos. */
 export function maskPhone(raw: string | undefined | null): string {
   const d = digitsOf(raw);
@@ -404,7 +426,8 @@ export async function assertManualSendAllowed(
       `${NOT_ON_WHATSAPP_SEND_PREFIX} ${isMarkedNotOnWhatsapp(contact) ? NOT_ON_WHATSAPP_SEND_ERROR : NOT_FOUND_SEND_ERROR}`
     );
   }
-  if (isAgentActor(member)) throw new ConvexError(HUMAN_ACK_REQUIRED_ERROR);
+  // Prefixo `HUMAN_ONLY:`: a REST responde 403 `human_ack_required`, como o `optOutAck` do envio.
+  if (isAgentActor(member)) throw new ConvexError(`${HUMAN_ONLY_PREFIX} ${HUMAN_ACK_REQUIRED_ERROR}`);
   return true;
 }
 

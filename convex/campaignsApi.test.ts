@@ -372,6 +372,34 @@ describe("atos só de pessoa: chave de membro IA com campaigns:full", () => {
     expect(paused.json).toMatchObject({ requeued: 1, resumeRequired: true });
   });
 
+  test("reenviar falhas de campanha pausada pela franquia (plan_quota, retoma sozinha): 403 para a IA; pessoa passa", async () => {
+    const t = setup();
+    const s = await seed(t);
+    await seedAi(t, s.organizationId);
+    const created = await call(t, ADMIN_KEY, "POST", "/api/v1/campaigns/create", draftBody(s.bridgeConfigId));
+    const campaignId = created.json.campaignId as Id<"campaigns">;
+    await call(t, ADMIN_KEY, "POST", "/api/v1/campaigns/recipients", { campaignId, entries: [{ phone: "5511999990001" }] });
+    await call(t, ADMIN_KEY, "POST", "/api/v1/campaigns/launch", { campaignId, consentAck: true, bridgeRiskAck: true });
+    await t.run(async (ctx) => {
+      await ctx.db.patch(campaignId, { status: "paused", pauseCode: "plan_quota" });
+      for (const r of await ctx.db.query("campaignRecipients").withIndex("by_campaign_and_status", (q) => q.eq("campaignId", campaignId)).collect()) {
+        await ctx.db.patch(r._id, { status: "failed", errorCode: undefined });
+      }
+    });
+    const refused = await call(t, AI_KEY, "POST", "/api/v1/campaigns/retry-failed", { campaignId });
+    expect(refused.status).toBe(403);
+    expect(refused.json.code).toBe("human_ack_required");
+    expect(refused.json.error).toMatch(/franquia do plano/);
+    const failed = await t.run(async (ctx) =>
+      (await ctx.db.query("campaignRecipients").withIndex("by_campaign_and_status", (q) => q.eq("campaignId", campaignId)).collect())
+        .filter((r) => r.status === "failed")
+    );
+    expect(failed).toHaveLength(1);
+    const ok = await call(t, ADMIN_KEY, "POST", "/api/v1/campaigns/retry-failed", { campaignId });
+    expect(ok.status).toBe(200);
+    expect(ok.json).toMatchObject({ requeued: 1, resumeRequired: false });
+  });
+
   test("remover opt-out: 403 para a IA e a linha fica; a IA ainda ADICIONA opt-out", async () => {
     const t = setup();
     const s = await seed(t);

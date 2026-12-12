@@ -6,19 +6,22 @@
  */
 import { expect, test, describe, beforeEach, afterEach, vi } from "vitest";
 import { convexTest, TestConvex } from "convex-test";
+import { ConvexError } from "convex/values";
 import schema from "./schema";
 import type { Id } from "./_generated/dataModel";
 import { trackT } from "./lib/pendingJobs.test-helper";
 import {
-  AGENT_SEND_MAX_PER_KEY_PER_MINUTE,
+  AGENT_SEND_MAX_PER_MINUTE,
   AGENT_SEND_MAX_UNANSWERED_PER_CONVERSATION,
   parseSendGuardError,
 } from "./lib/restSendGuard";
-import { isAgentActor } from "./lib/agentActor";
+import { convexErrorText, isAgentActor, parseHumanOnlyError } from "./lib/agentActor";
 
 const modules = import.meta.glob("./**/!(*.*.*)*.*s");
 const HUMAN_KEY = "hnb_test_rest_send_human_1";
 const AI_KEY = "hnb_test_rest_send_ai_2";
+const AI_KEY_2 = "hnb_test_rest_send_ai_3";
+const ATTENDANT_KEY = "hnb_test_rest_send_attendant_4";
 const NOW = Date.UTC(2026, 10, 20, 15, 0);
 const HOUR = 60 * 60 * 1000;
 
@@ -120,6 +123,30 @@ describe("isAgentActor (porta única)", () => {
     expect(parseSendGuardError(`Uncaught ConvexError: ${JSON.stringify(raw)}`)).toEqual(body);
     expect(parseSendGuardError("outra coisa")).toBeNull();
   });
+
+  test("formato de produção: data do ConvexError ≠ message (prefixo, pilha, várias linhas, '}' no texto)", () => {
+    const body = { status: 409, code: "human_owns_conversation", ownerMemberId: "m1", error: "Ana {chefe} assumiu" };
+    const data = `SEND_GUARD:${JSON.stringify(body)}`;
+    const err = new ConvexError(data);
+    // O `message` que chega ao http action não é o `data`: imita o runtime com prefixo e pilha.
+    Object.defineProperty(err, "message", {
+      value: `[Request ID: abc] Server Error\nUncaught ConvexError: ${JSON.stringify(data)}\n    at handler (../convex/conversations.ts:10:3)\n  } fim`,
+    });
+    expect(convexErrorText(err)).toBe(data);
+    expect(parseSendGuardError(convexErrorText(err))).toEqual(body);
+    // Só o message (sem a classe): ainda lê, com '}' no texto e lixo depois.
+    expect(parseSendGuardError(err.message)).toEqual(body);
+    const plain = new Error(`Uncaught ConvexError: SEND_GUARD:${JSON.stringify(body)}\n    at x (y.ts:1:1) }`);
+    expect(parseSendGuardError(convexErrorText(plain))).toEqual(body);
+  });
+
+  test("parseHumanOnlyError: data exato, message com prefixo/pilha e JSON aninhado", () => {
+    const data = "HUMAN_ONLY: Somente uma pessoa pode \"x\".";
+    expect(parseHumanOnlyError("HUMAN_ONLY: Somente uma pessoa pode ativar.")).toBe("Somente uma pessoa pode ativar.");
+    expect(parseHumanOnlyError(`Uncaught ConvexError: ${JSON.stringify("HUMAN_ONLY: Somente uma pessoa.")}\n  at y`)).toBe("Somente uma pessoa.");
+    expect(parseHumanOnlyError(data)).toBe('Somente uma pessoa pode "x".');
+    expect(parseHumanOnlyError("outra")).toBeNull();
+  });
 });
 
 describe("opt-out do destinatário (igual ao /start)", () => {
@@ -153,6 +180,30 @@ describe("opt-out do destinatário (igual ao /start)", () => {
         .find((r) => r.entityId === ok.json.messageId && r.severity === "high")
     );
     expect(audit?.metadata).toMatchObject({ optOutAcknowledged: true });
+  });
+
+  test("o cliente escreveu DEPOIS do opt-out: responder passa (humano e agente, sem aceite)", async () => {
+    const t = setup();
+    const s = await seed(t, { lastInboundAt: NOW - HOUR });
+    await t.run(async (ctx) => {
+      await ctx.db.insert("optOuts", { organizationId: s.organizationId, phone: "5585999990000", source: "keyword", createdAt: NOW - 2 * HOUR });
+    });
+    expect((await send(t, AI_KEY, { conversationId: s.conversationId, content: "Oi" })).status).toBe(201);
+    expect((await send(t, HUMAN_KEY, { conversationId: s.conversationId, content: "Oi" })).status).toBe(201);
+  });
+
+  test("opt-out DEPOIS da última mensagem do cliente: 409 para os dois", async () => {
+    const t = setup();
+    const s = await seed(t, { lastInboundAt: NOW - 2 * HOUR });
+    await t.run(async (ctx) => {
+      await ctx.db.insert("optOuts", { organizationId: s.organizationId, phone: "85999990000", source: "manual", createdAt: NOW - HOUR });
+    });
+    for (const key of [AI_KEY, HUMAN_KEY]) {
+      const r = await send(t, key, { conversationId: s.conversationId, content: "Oi" });
+      expect(r.status).toBe(409);
+      expect(r.json).toMatchObject({ code: "opt_out", optOut: true });
+    }
+    expect(await outbound(t, s.conversationId)).toHaveLength(0);
   });
 
   test("optOutAck não booleano = 400", async () => {
@@ -205,10 +256,34 @@ describe("contato \"não é cliente\", conversa de humano, IA nativa", () => {
     const a = await send(t, AI_KEY, { conversationId: s.conversationId, content: "Oi" });
     expect(a.status).toBe(409);
     expect(a.json.code).toBe("native_ai_active");
-    expect(a.json.error).toMatch(/pause a IA nativa/);
+    expect(a.json.error).toMatch(/POST \/api\/v1\/leads\/assign/);
+    expect(a.json.error).toMatch(/conversations\/ai-pause, se disponível/);
     expect((await send(t, HUMAN_KEY, { conversationId: s.conversationId, content: "Oi" })).status).toBe(201);
     await t.run(async (ctx) => ctx.db.patch(attendantId, { agentProfile: { kind: "attendant", mode: "suggest" } } as any));
     expect((await send(t, AI_KEY, { conversationId: s.conversationId, content: "Oi de novo" })).status).toBe(201);
+  });
+
+  test("IA nativa: a chave do PRÓPRIO atendente escreve; lead atribuído ao agente da chave desliga o nativo", async () => {
+    const t = setup();
+    const s = await seed(t);
+    await t.run(async (ctx) => {
+      const now = Date.now();
+      const org = (await ctx.db.get(s.organizationId))!;
+      await ctx.db.patch(s.organizationId, {
+        settings: { ...org.settings, aiConfig: { enabled: true, autoAssign: false, handoffThreshold: 0.8, lgpdAck: { acceptedAt: now, acceptedBy: s.humanId }, bridgeAiAck: { acceptedAt: now, acceptedBy: s.humanId } } } as any,
+      });
+      const attendantId = await ctx.db.insert("teamMembers", {
+        organizationId: s.organizationId, name: "Atendente", role: "ai", type: "ai", status: "active",
+        agentProfile: { kind: "attendant", mode: "autopilot" }, createdAt: now, updatedAt: now,
+      } as any);
+      await ctx.db.insert("apiKeys", { organizationId: s.organizationId, teamMemberId: attendantId, name: "at", keyHash: await sha256Hex(ATTENDANT_KEY), isActive: true, createdAt: now });
+    });
+    expect((await send(t, AI_KEY, { conversationId: s.conversationId, content: "1" })).json.code).toBe("native_ai_active");
+    // (a) a chave do atendente que responde a conversa não é "outro robô".
+    expect((await send(t, ATTENDANT_KEY, { conversationId: s.conversationId, content: "2" })).status).toBe(201);
+    // (b) atribuir o lead ao agente da chave (POST /leads/assign) tira o nativo da conversa.
+    await t.run(async (ctx) => ctx.db.patch(s.leadId, { assignedTo: s.aiId }));
+    expect((await send(t, AI_KEY, { conversationId: s.conversationId, content: "3" })).status).toBe(201);
   });
 });
 
@@ -229,6 +304,18 @@ describe("janela de 24 h do WhatsApp oficial", () => {
     const t = setup();
     const s = await seed(t, { meta: true });
     expect((await send(t, HUMAN_KEY, { conversationId: s.conversationId, content: "Oi" })).json.code).toBe("window_closed");
+  });
+
+  test("canal que não resolve conta como oficial (a janela vale, como na tela)", async () => {
+    const t = setup();
+    const s = await seed(t, { lastInboundAt: NOW - 30 * HOUR });
+    await t.run(async (ctx) => {
+      await ctx.db.patch(s.conversationId, { channelConfigId: undefined });
+      await ctx.db.delete(s.configId);
+    });
+    expect((await send(t, HUMAN_KEY, { conversationId: s.conversationId, content: "Oi" })).json.code).toBe("window_closed");
+    await t.run(async (ctx) => ctx.db.patch(s.conversationId, { lastInboundAt: NOW - HOUR }));
+    expect((await send(t, HUMAN_KEY, { conversationId: s.conversationId, content: "Oi" })).status).toBe(201);
   });
 
   test("aberta (oficial) e bridge (sem janela): 201", async () => {
@@ -309,18 +396,18 @@ describe("teto de envio do agente", () => {
     expect((await send(t, AI_KEY, { conversationId: s.conversationId, content: "depois da resposta" })).status).toBe(201);
   });
 
-  test("por chave (minuto): estouro = 429 key_minute; a janela vira e libera; chave humana não tem teto", async () => {
+  test("por membro (minuto): estouro = 429 agent_minute; a janela vira e libera; chave humana não tem teto", async () => {
     const t = setup();
     const s = await seed(t);
     await t.run(async (ctx) => {
       await ctx.db.insert("agentSendCounters", {
-        organizationId: s.organizationId, apiKeyId: s.aiKeyId, minuteStart: NOW - 10_000,
-        minuteCount: AGENT_SEND_MAX_PER_KEY_PER_MINUTE, hourStart: NOW - 10_000, hourCount: AGENT_SEND_MAX_PER_KEY_PER_MINUTE, updatedAt: NOW,
+        organizationId: s.organizationId, memberId: s.aiId, minuteStart: NOW - 10_000,
+        minuteCount: AGENT_SEND_MAX_PER_MINUTE, hourStart: NOW - 10_000, hourCount: AGENT_SEND_MAX_PER_MINUTE, updatedAt: NOW,
       });
     });
     const capped = await send(t, AI_KEY, { conversationId: s.conversationId, content: "Oi" });
     expect(capped.status).toBe(429);
-    expect(capped.json).toMatchObject({ code: "send_cap", scope: "key_minute" });
+    expect(capped.json).toMatchObject({ code: "send_cap", scope: "agent_minute" });
     expect(Number(capped.retryAfter)).toBe(50);
     expect(await outbound(t, s.conversationId)).toHaveLength(0);
     expect((await send(t, HUMAN_KEY, { conversationId: s.conversationId, content: "Oi" })).status).toBe(201);
@@ -328,6 +415,41 @@ describe("teto de envio do agente", () => {
     expect((await send(t, AI_KEY, { conversationId: s.conversationId, content: "Oi" })).status).toBe(201);
     const row = await t.run(async (ctx) => (await ctx.db.query("agentSendCounters").collect())[0]);
     expect(row.minuteCount).toBe(1);
-    expect(row.hourCount).toBe(AGENT_SEND_MAX_PER_KEY_PER_MINUTE + 1);
+    expect(row.hourCount).toBe(AGENT_SEND_MAX_PER_MINUTE + 1);
+  });
+
+  test("duas chaves do mesmo agente somam no mesmo teto", async () => {
+    const t = setup();
+    const s = await seed(t);
+    await t.run(async (ctx) => {
+      await ctx.db.insert("apiKeys", { organizationId: s.organizationId, teamMemberId: s.aiId, name: "a2", keyHash: await sha256Hex(AI_KEY_2), isActive: true, createdAt: NOW });
+      await ctx.db.insert("agentSendCounters", {
+        organizationId: s.organizationId, memberId: s.aiId, minuteStart: NOW - 10_000,
+        minuteCount: AGENT_SEND_MAX_PER_MINUTE - 1, hourStart: NOW - 10_000, hourCount: AGENT_SEND_MAX_PER_MINUTE - 1, updatedAt: NOW,
+      });
+    });
+    expect((await send(t, AI_KEY, { conversationId: s.conversationId, content: "pela 1ª chave" })).status).toBe(201);
+    const capped = await send(t, AI_KEY_2, { conversationId: s.conversationId, content: "pela 2ª chave" });
+    expect(capped.status).toBe(429);
+    expect(capped.json).toMatchObject({ code: "send_cap", scope: "agent_minute" });
+    expect(await t.run(async (ctx) => (await ctx.db.query("agentSendCounters").collect()).length)).toBe(1);
+  });
+});
+
+describe("aceite de \"sem WhatsApp\" (notOnWhatsappAck)", () => {
+  test("agente: 403 human_ack_required (antes 400); humano com o aceite envia", async () => {
+    const t = setup();
+    const s = await seed(t);
+    await t.run(async (ctx) =>
+      ctx.db.patch(s.contactId, { whatsappCheck: { phone: "85999990000", status: "not_on_whatsapp", checkedAt: NOW - 3 * HOUR } } as any)
+    );
+    const noAck = await send(t, AI_KEY, { conversationId: s.conversationId, content: "Oi" });
+    expect(noAck.status).toBe(409);
+    const refused = await send(t, AI_KEY, { conversationId: s.conversationId, content: "Oi", notOnWhatsappAck: true });
+    expect(refused.status).toBe(403);
+    expect(refused.json).toMatchObject({ code: "human_ack_required", humanRequired: true });
+    expect(refused.json.error).toMatch(/^Somente uma pessoa pode confirmar este envio/);
+    expect(await outbound(t, s.conversationId)).toHaveLength(0);
+    expect((await send(t, HUMAN_KEY, { conversationId: s.conversationId, content: "Oi", notOnWhatsappAck: true })).status).toBe(201);
   });
 });

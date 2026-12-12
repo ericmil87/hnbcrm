@@ -19,7 +19,7 @@ import {
 import { encodeHeaderKey } from "./lib/importKeys";
 import { OPT_OUT_ERROR_PREFIX } from "./lib/startConversation";
 import { IDEMPOTENCY_KEY_REUSED_PREFIX, parseRestIdempotencyKey } from "./lib/restIdempotency";
-import { HUMAN_ONLY_PREFIX } from "./lib/agentActor";
+import { convexErrorText, parseHumanOnlyError } from "./lib/agentActor";
 import { parseSendGuardError } from "./lib/restSendGuard";
 import { NOT_ON_WHATSAPP_SEND_PREFIX } from "./lib/whatsappCheck";
 import { FORM_NOTE_PREFIX } from "./lib/inboundLeadWelcome";
@@ -1203,7 +1203,6 @@ http.route({
         // Aceite explícito de envio a número sem WhatsApp (lib/whatsappCheck).
         ...(body.notOnWhatsappAck === true ? { notOnWhatsappAck: true } : {}),
         ...(body.optOutAck === true ? { optOutAck: true } : {}),
-        apiKeyId: apiKeyRecord._id,
         ...(idem.key !== undefined ? { idempotencyKey: idem.key, idempotencyScope: "send_message" as const } : {}),
       });
 
@@ -1272,10 +1271,9 @@ function isTranslationBody(
  * mensagem que diz o que o agente pode fazer (deixar pronto e pedir a uma pessoa). null quando não é esse erro.
  */
 function humanOnlyResponse(error: unknown): Response | null {
-  const raw = error instanceof Error ? error.message : typeof error === "string" ? error : "";
-  const at = raw.indexOf(HUMAN_ONLY_PREFIX);
-  if (at === -1) return null;
-  const message = plainErrorMessage(raw.slice(at + HUMAN_ONLY_PREFIX.length).trim());
+  // `data` do ConvexError quando vier com a classe (texto exato); senão o `message` (prefixo do runtime, pilha).
+  const message = parseHumanOnlyError(convexErrorText(error));
+  if (message === null) return null;
   return new Response(JSON.stringify({ error: message, code: "human_ack_required", humanRequired: true }), {
     status: 403,
     headers: { "Content-Type": "application/json", ...corsHeaders },
@@ -1283,13 +1281,11 @@ function humanOnlyResponse(error: unknown): Response | null {
 }
 
 /**
- * Erros próprios do envio REST (`/conversations/send`, `/groups/send`): guardas estruturadas de `lib/restSendGuard.ts`
- * (409 `{error, code, ...}` ou 429 `send_cap` com `Retry-After`), ato só de pessoa (403) e chave de idempotência
- * reaproveitada (409 `idempotency_key_reused`). null = o chamador segue com o mapeamento de sempre.
+ * Guardas estruturadas de `lib/restSendGuard.ts` (409 `{error, code, ...}` ou 429 `send_cap` com `Retry-After`) e ato
+ * só de pessoa (403). Usada pelo envio, pelo `/send-template` e pelo `/start` (1ª mensagem do agente).
  */
-function sendErrorResponse(error: unknown): Response | null {
-  const raw = error instanceof Error ? error.message : typeof error === "string" ? error : "";
-  const guard = parseSendGuardError(raw);
+function sendGuardResponse(error: unknown): Response | null {
+  const guard = parseSendGuardError(convexErrorText(error));
   if (guard) {
     const { status, retryAfterSeconds, ...rest } = guard;
     const extra: Record<string, string> =
@@ -1299,8 +1295,17 @@ function sendErrorResponse(error: unknown): Response | null {
       { status, headers: { "Content-Type": "application/json", ...corsHeaders, ...extra } }
     );
   }
-  const humanOnly = humanOnlyResponse(error);
-  if (humanOnly) return humanOnly;
+  return humanOnlyResponse(error);
+}
+
+/**
+ * Erros próprios do envio REST (`/conversations/send`, `/groups/send`): as guardas (`sendGuardResponse`) e chave de
+ * idempotência reaproveitada (409 `idempotency_key_reused`). null = o chamador segue com o mapeamento de sempre.
+ */
+function sendErrorResponse(error: unknown): Response | null {
+  const guarded = sendGuardResponse(error);
+  if (guarded) return guarded;
+  const raw = convexErrorText(error);
   const reusedAt = raw.indexOf(IDEMPOTENCY_KEY_REUSED_PREFIX);
   if (reusedAt !== -1) {
     const message = plainErrorMessage(raw.slice(reusedAt + IDEMPOTENCY_KEY_REUSED_PREFIX.length).trim());
@@ -1320,6 +1325,9 @@ function sendErrorResponse(error: unknown): Response | null {
  * só depois de um humano confirmar); falta de permissão → 403.
  */
 function startConversationError(error: unknown): Response {
+  // Guardas de agente na 1ª mensagem (409/429 estruturados) e atos só de pessoa (403), como no /conversations/send.
+  const guarded = sendGuardResponse(error);
+  if (guarded) return guarded;
   const raw = plainErrorMessage(error);
   if (raw === "API key required" || raw === "Invalid API key") return errorResponse(raw, 401);
   if (raw.includes("Rate limit exceeded")) return errorResponse(raw, 429);
@@ -5441,7 +5449,6 @@ http.route({
           ? { replyToMessageId: body.replyToMessageId as Id<"messages"> }
           : {}),
         teamMemberId: apiKeyRecord.teamMemberId,
-        apiKeyId: apiKeyRecord._id,
         ...(idem.key !== undefined ? { idempotencyKey: idem.key, idempotencyScope: "group_send" as const } : {}),
       });
       return jsonResponse(

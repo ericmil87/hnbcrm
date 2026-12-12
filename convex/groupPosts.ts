@@ -456,6 +456,8 @@ export async function updateHandler(ctx: MutationCtx, args: UpdateArgs) {
     const changes = groupPostEditChanges(post, args);
     const realChange = changes.targets || changes.schedule || changes.content;
     if (post.status === "active" && realChange) {
+      // Ativa = o CRM escreve sozinho na sala: mudar o que sai nela é decisão de pessoa (como ativar), mesmo com `full`.
+      assertHumanActor(member, "group_post_edit_active");
       await requireCampaignsFull(
         ctx, post.organizationId, args.actorMemberId, GROUP_POST_FULL_REQUIRED_ACTIVE, args.keyPermissions
       );
@@ -788,6 +790,8 @@ export async function approvePendingHandler(ctx: MutationCtx, args: ApprovePendi
     const post = await ctx.db.get(args.groupPostId);
     if (!post) throw new Error("Publicação não encontrada");
     const member = await authorizeGroupPost(ctx, post, "campaigns", "manage", args.actorMemberId);
+    // A aprovação É o controle humano do texto gerado; agente não aprova (com ou sem edição). Recusar segue liberado.
+    assertHumanActor(member, "group_post_approve");
     if (!post.pending || post.pending.status !== "pendingApproval") {
       throw new Error("Não há texto esperando aprovação");
     }

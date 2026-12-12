@@ -71,7 +71,12 @@ import {
   recordNotOnWhatsappAck,
 } from "./lib/whatsappCheck";
 import { isAgentActor } from "./lib/agentActor";
-import { assertRestSendAllowed, conversationRecipientOptedOut, takeAgentSendSlot } from "./lib/restSendGuard";
+import {
+  assertAgentConversationGuards,
+  assertRestSendAllowed,
+  conversationRecipientOptedOut,
+  takeAgentSendSlot,
+} from "./lib/restSendGuard";
 import { OPT_OUT_ERROR_PREFIX } from "./lib/startConversation";
 import { fingerprintOf, matchRestIdempotency, recordRestIdempotency } from "./lib/restIdempotency";
 import { RADAR_MIN_CHARS, matchesKeyword } from "./lib/groupAgentCore";
@@ -2468,13 +2473,12 @@ export const internalSendMessageViaApi = internalMutation({
     translation: v.optional(outboundTranslationArgValidator),
     notOnWhatsappAck: v.optional(v.boolean()),
     optOutAck: v.optional(v.boolean()),
-    apiKeyId: v.optional(v.id("apiKeys")),
     idempotencyKey: v.optional(v.string()),
     idempotencyScope: v.optional(v.union(v.literal("send_message"), v.literal("group_send"))),
   },
   returns: v.object({ messageId: v.id("messages"), created: v.boolean() }),
   handler: async (ctx, args) => {
-    const { optOutAck, apiKeyId, idempotencyKey, idempotencyScope, ...sendArgs } = args;
+    const { optOutAck, idempotencyKey, idempotencyScope, ...sendArgs } = args;
     const teamMember = await ctx.db.get(args.teamMemberId);
     if (!teamMember) throw new Error("Team member not found");
     const conversation = await ctx.db.get(args.conversationId);
@@ -2508,7 +2512,7 @@ export const internalSendMessageViaApi = internalMutation({
 
     const isInternal = args.isInternal === true;
     const { optOutAcked } = await assertRestSendAllowed(ctx, { conversation, member: teamMember, isInternal, optOutAck, now });
-    await takeAgentSendSlot(ctx, { conversation, member: teamMember, apiKeyId, isInternal, now });
+    await takeAgentSendSlot(ctx, { conversation, member: teamMember, isInternal, now });
 
     const messageId = await internalSendMessageCore(ctx, sendArgs);
 
@@ -3901,6 +3905,10 @@ export const internalSendTemplate = internalMutation({
     }
     // O aceite é SEMPRE de uma pessoa (mesma regra do `notOnWhatsappAck` e do /start).
     if (optedOut && isAgentActor(teamMember)) throw new ConvexError(HUMAN_ACK_REQUIRED_ERROR);
+    // Agente: as mesmas guardas de conversa e o mesmo teto do `POST /conversations/send` (o template é o jeito de
+    // reabrir a janela, mas não passa por cima de humano, do Atendente nativo nem de "não é cliente").
+    await assertAgentConversationGuards(ctx, { conversation, member: teamMember, now });
+    await takeAgentSendSlot(ctx, { conversation, member: teamMember, isInternal: false, now });
 
     // Best-effort rendered body — the real text lives in Meta's template definition
     const messageId = await ctx.db.insert("messages", withMessageSearch({

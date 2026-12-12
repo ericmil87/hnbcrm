@@ -4133,17 +4133,17 @@ const applicationTables = {
     .index("by_organization_and_scope_and_actor_and_key", ["organizationId", "scope", "actorMemberId", "key"])
     .index("by_organization_and_created_at", ["organizationId", "createdAt"]),
 
-  // Teto de envio de AGENTE pela REST (`lib/restSendGuard.ts`): janelas fixas de 1 min e 1 h por chave de API. Um doc
-  // por chave (só chaves de agente que já enviaram); a contagem por conversa sai das mensagens, não daqui.
+  // Teto de envio de AGENTE pela REST (`lib/restSendGuard.ts`): janelas fixas de 1 min e 1 h por membro agente (todas
+  // as chaves dele somadas). Um doc por membro que já enviou; a contagem por conversa sai das mensagens, não daqui.
   agentSendCounters: defineTable({
     organizationId: v.id("organizations"),
-    apiKeyId: v.id("apiKeys"),
+    memberId: v.id("teamMembers"),
     minuteStart: v.number(),
     minuteCount: v.number(),
     hourStart: v.number(),
     hourCount: v.number(),
     updatedAt: v.number(),
-  }).index("by_organization_and_api_key", ["organizationId", "apiKeyId"]),
+  }).index("by_organization_and_member", ["organizationId", "memberId"]),
 
   // Cache dos templates da Meta por canal (sync sob demanda).
   whatsappTemplates: defineTable({

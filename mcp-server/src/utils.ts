@@ -22,13 +22,13 @@ function cleanMessage(message: string): string {
  */
 export const NEXT_STEP_BY_CODE: Record<string, string> = {
   human_ack_required:
-    "Only a person can do this (launching or resuming a campaign, retrying a completed campaign, removing an opt-out, activating a group post, or acknowledging a warning). Do NOT retry with this API key: leave everything ready (draft, post, message) and ask a human on the team to finish it in the HNBCRM app.",
+    "Only a person can do this (launching or resuming a campaign, retrying failures of a completed campaign or of one paused by the plan quota, removing an opt-out, activating a group post, approving a group post text, changing targets/schedule/content of an ACTIVE group post, or acknowledging a warning such as optOutAck or notOnWhatsappAck). Do NOT retry with this API key: leave everything ready (draft, post, message) and ask a human on the team to finish it in the HNBCRM app.",
   non_customer:
     "This contact is marked as not a customer (personal, team, supplier, partner or automated): AI agents do not message them. Do not retry; if the classification looks wrong, ask a human to change the contact type in the app.",
   human_owns_conversation:
     "A human (ownerMemberId) took over this conversation. Do not write to the customer: leave an internal note (isInternal: true) for that person or ask them what to do.",
   native_ai_active:
-    "HNBCRM's built-in AI attendant is answering this conversation on autopilot; two bots in the same chat confuse the customer. Pause the built-in AI on this conversation first (or ask a human to pause it in the app), or leave an internal note instead.",
+    "HNBCRM's built-in AI attendant is answering this conversation on autopilot; two bots in the same chat confuse the customer. To take it over, assign the lead to yourself (crm_assign_lead / POST /leads/assign), which turns the built-in attendant off for it, or pause the built-in AI on this conversation (crm_pause_conversation_ai / POST /conversations/ai-pause, if available); otherwise leave an internal note instead.",
   window_closed:
     "The official WhatsApp 24-hour service window is closed: free text would not be delivered. Re-engage with an approved template (crm_send_template_message), and only when a human wants it.",
   send_cap:

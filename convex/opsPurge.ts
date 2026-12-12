@@ -103,7 +103,7 @@ const ORG_TABLES: { table: string; index: string }[] = [
   // Chaves de idempotência da REST (send-template): registro técnico, 24 h.
   { table: "restIdempotencyKeys", index: "by_organization_and_created_at" },
   // Contadores do teto de envio de agente pela REST (um por chave).
-  { table: "agentSendCounters", index: "by_organization_and_api_key" },
+  { table: "agentSendCounters", index: "by_organization_and_member" },
   { table: "whatsappTemplates", index: "by_organization" },
   { table: "orgSecrets", index: "by_organization" },
   { table: "pendingActions", index: "by_organization_and_status" },

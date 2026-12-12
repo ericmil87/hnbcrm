@@ -368,7 +368,7 @@ export const ALL_ENDPOINTS: ApiEndpoint[] = [
     path: "/api/v1/conversations/send",
     category: "Conversas",
     title: "Enviar Mensagem",
-    description: "Envia uma mensagem em uma conversa existente. Aceita anexos (IDs de arquivos da org) e resposta/quote a outra mensagem. Recusas com corpo { error, code } (só mensagem ao cliente; nota interna passa): opt-out = 409 opt_out (reenvie com optOutAck só após uma pessoa confirmar); com chave de membro de IA, contato \"não é cliente\" = 409 non_customer, conversa assumida por uma pessoa = 409 human_owns_conversation, Atendente IA nativo respondendo = 409 native_ai_active; WhatsApp oficial com janela de 24 h fechada = 409 window_closed (use o template); teto de envio de membro de IA = 429 send_cap com Retry-After. Idempotency-Key opcional: repetir devolve a mesma mensagem (200, created: false).",
+    description: "Envia uma mensagem em uma conversa existente. Aceita anexos (IDs de arquivos da org) e resposta/quote a outra mensagem. Recusas com corpo { error, code } (só mensagem ao cliente; nota interna passa): opt-out = 409 opt_out só se o cliente não escreveu depois do opt-out (a lista vale para iniciar contato, não para responder a quem escreveu depois; reenvie com optOutAck só após uma pessoa confirmar); com chave de membro de IA, contato \"não é cliente\" = 409 non_customer, conversa assumida por uma pessoa = 409 human_owns_conversation, Atendente IA nativo respondendo = 409 native_ai_active (atribua o lead a você em /leads/assign), notOnWhatsappAck = 403 human_ack_required; WhatsApp oficial com janela de 24 h fechada = 409 window_closed (use o template); teto de envio de membro de IA (por conversa e 30/min, 600/h por membro, somando as chaves) = 429 send_cap com Retry-After. Idempotency-Key opcional: repetir devolve a mesma mensagem (200, created: false).",
     params: [
       { name: "conversationId", type: "string", required: true, location: "body", description: "ID da conversa" },
       { name: "content", type: "string", required: false, location: "body", description: "Conteúdo da mensagem (obrigatório sem attachments)" },
@@ -1103,7 +1103,7 @@ export const ALL_ENDPOINTS: ApiEndpoint[] = [
     path: "/api/v1/campaigns/retry-failed",
     category: "Campanhas",
     title: "Reenviar Falhas",
-    description: "Reenfileira as falhas elegíveis (131049 vencido, falhas de rede). Campanha cancelada é recusada (duplique a campanha). Em campanha pausada as falhas voltam à fila SEM retomar: a resposta traz resumeRequired: true e nada sai até retomar. Em campanha concluída ela volta a rodar e as mensagens saem na hora (ato de pessoa: chave de membro de IA recebe 403 human_ack_required). Erros permanentes da Meta e números em opt-out nunca voltam à fila.",
+    description: "Reenfileira as falhas elegíveis (131049 vencido, falhas de rede). Campanha cancelada é recusada (duplique a campanha). Em campanha pausada as falhas voltam à fila SEM retomar: a resposta traz resumeRequired: true e nada sai até retomar. Em campanha concluída ela volta a rodar e as mensagens saem na hora (ato de pessoa: chave de membro de IA recebe 403 human_ack_required; o mesmo na pausada pela franquia do plano, que retoma sozinha). Erros permanentes da Meta e números em opt-out nunca voltam à fila.",
     params: [{ name: "campaignId", type: "string", required: true, location: "body", description: "ID da campanha" }],
     responseExample: { success: true, requeued: 4, resumeRequired: false },
   },
@@ -1343,7 +1343,7 @@ export const ALL_ENDPOINTS: ApiEndpoint[] = [
     path: "/api/v1/group-posts/update",
     category: "Grupos",
     title: "Editar Publicação",
-    description: "Edita nome, destinos, agenda ou conteúdo. Publicação ativa é reagendada na hora; trocar o conteúdo invalida o texto pendente de aprovação. Com campaigns:manage, mudar de verdade grupos, agenda ou conteúdo de publicação ATIVA (ou usar onMissedApproval \"send\") responde 403: pause antes ou peça a quem tem campaigns:full. Rascunho e pausada seguem editáveis; editar de verdade uma pausada exige reativação por um humano.",
+    description: "Edita nome, destinos, agenda ou conteúdo. Publicação ativa é reagendada na hora; trocar o conteúdo invalida o texto pendente de aprovação. Com campaigns:manage, mudar de verdade grupos, agenda ou conteúdo de publicação ATIVA (ou usar onMissedApproval \"send\") responde 403: pause antes ou peça a quem tem campaigns:full. Rascunho e pausada seguem editáveis; editar de verdade uma pausada exige reativação por um humano. Chave de membro de IA: mudar de verdade uma publicação ATIVA é 403 human_ack_required mesmo com campaigns:full.",
     params: [
       { name: "groupPostId", type: "string", required: true, location: "body", description: "ID da publicação" },
       { name: "name", type: "string", required: false, location: "body", description: "Novo nome" },
@@ -1382,7 +1382,7 @@ export const ALL_ENDPOINTS: ApiEndpoint[] = [
     path: "/api/v1/group-posts/approve",
     category: "Grupos",
     title: "Aprovar Texto da IA",
-    description: "Aprova o texto gerado pela IA que está aguardando revisão, opcionalmente substituindo-o por uma versão editada.",
+    description: "Aprova o texto gerado pela IA que está aguardando revisão, opcionalmente substituindo-o por uma versão editada. Ato de pessoa: chave de membro de IA recebe 403 human_ack_required, com ou sem edição (recusar continua liberado).",
     params: [
       { name: "groupPostId", type: "string", required: true, location: "body", description: "ID da publicação" },
       { name: "editedText", type: "string", required: false, location: "body", description: "Publica este texto no lugar do gerado" },

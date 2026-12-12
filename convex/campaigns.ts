@@ -2642,8 +2642,10 @@ export async function retryFailedHandler(ctx: MutationCtx, args: RetryFailedArgs
       throw new ConvexError("Pause ou conclua a campanha antes de reenviar falhas");
     }
     const paused = campaign.status === "paused";
-    // Concluída volta a ENVIAR na hora: ato só de pessoa. Na pausada só reenfileira (quem envia é o `resume`).
+    // Concluída volta a ENVIAR na hora: ato só de pessoa. Na pausada só reenfileira (quem envia é o `resume`), exceto
+    // a pausa `plan_quota`: o cron do mês retoma sozinho, então reenfileirar ali também é decidir um envio.
     if (!paused) assertHumanActor(member, "campaign_retry_completed");
+    else if (campaign.pauseCode === "plan_quota") assertHumanActor(member, "campaign_retry_auto_resume");
     const now = Date.now();
     const failed = await ctx.db
       .query("campaignRecipients")
