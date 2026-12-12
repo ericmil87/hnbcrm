@@ -715,3 +715,62 @@ describe("REST /api/v1/group-posts — a chave é TETO das travas `full` dentro 
     expect((await t.run(async (ctx) => ctx.db.get(groupPostId)))!.reactivationRequired).toBeUndefined();
   });
 });
+
+// Frente J: ativar publicação em grupo é ato só de pessoa (mesmo com `campaigns: full`), e `POST /groups/send` aceita
+// `Idempotency-Key` (escopo `group_send`) pelo mesmo wrapper de `/conversations/send`.
+describe("REST /api/v1/groups — atos só de pessoa e idempotência do envio", () => {
+  const AI_KEY = "hnb_test_groups_ai_6";
+  async function seedAi(t: TestConvex<typeof schema>, organizationId: Id<"organizations">) {
+    await t.run(async (ctx) => {
+      const now = Date.now();
+      const aiId = await ctx.db.insert("teamMembers", {
+        organizationId, name: "Agente", role: "ai", type: "ai", status: "active",
+        permissions: { ...DEFAULT_PERMISSIONS.ai, campaigns: "full" }, createdAt: now, updatedAt: now,
+      } as any);
+      await ctx.db.insert("apiKeys", { organizationId, teamMemberId: aiId, name: AI_KEY, keyHash: await sha256Hex(AI_KEY), isActive: true, createdAt: now });
+    });
+  }
+
+  test("ativar publicação com chave de membro IA (campaigns:full): 403 human_ack_required, segue rascunho", async () => {
+    const t = setup();
+    const s = await seed(t);
+    await seedAi(t, s.organizationId);
+    const created = await call(t, AI_KEY, "POST", "/api/v1/group-posts/create", {
+      name: "Rotina",
+      groupChatIds: [s.g1.groupChatId],
+      schedule: dailySchedule(),
+      content: libraryContent(["Bom dia!"]),
+    });
+    expect(created.status).toBe(201);
+    const groupPostId = created.json.groupPostId as Id<"groupPosts">;
+    const refused = await call(t, AI_KEY, "POST", "/api/v1/group-posts/activate", { groupPostId });
+    expect(refused.status).toBe(403);
+    expect(refused.json.code).toBe("human_ack_required");
+    expect(refused.json.error).toMatch(/peça a uma pessoa da equipe para ativar/);
+    expect((await t.run(async (ctx) => ctx.db.get(groupPostId)))!.status).toBe("draft");
+    expect((await call(t, ADMIN_KEY, "POST", "/api/v1/group-posts/activate", { groupPostId })).status).toBe(200);
+  });
+
+  test("groups/send: mesma Idempotency-Key devolve a 1ª mensagem (200, created:false) sem duplicar", async () => {
+    const t = setup();
+    const s = await seed(t);
+    const send = async (content: string, key: string) => {
+      const res = await t.fetch("/api/v1/groups/send", {
+        method: "POST",
+        headers: { "X-API-Key": AGENT_KEY, "Content-Type": "application/json", "Idempotency-Key": key },
+        body: JSON.stringify({ groupChatId: s.g1.groupChatId, content }),
+      });
+      return { status: res.status, json: (await res.json()) as Record<string, any> };
+    };
+    const first = await send("Bom dia", "grp-1");
+    expect(first.status).toBe(201);
+    const again = await send("Bom dia", "grp-1");
+    expect(again.status).toBe(200);
+    expect(again.json).toMatchObject({ created: false, messageId: first.json.messageId, conversationId: s.g1.conversationId });
+    expect((await send("Outro", "grp-1")).status).toBe(409);
+    const msgs = await t.run(async (ctx) =>
+      ctx.db.query("messages").withIndex("by_conversation", (q) => q.eq("conversationId", s.g1.conversationId)).collect()
+    );
+    expect(msgs).toHaveLength(1);
+  });
+});
