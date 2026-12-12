@@ -24,7 +24,7 @@
  *   2. biblioteca com pelo menos um item;
  *   3. conteúdo `ai` exige `orgAiActive` E `aiConfig.groupAgentEnabled`.
  */
-import { ConvexError, v, type ObjectType } from "convex/values";
+import { ConvexError, v, type Infer, type ObjectType } from "convex/values";
 import { action, internalQuery, mutation, query, MutationCtx, QueryCtx } from "./_generated/server";
 import { internal } from "./_generated/api";
 import { Doc, Id } from "./_generated/dataModel";
@@ -41,7 +41,9 @@ import { orgAiActive } from "./lib/agentSecurity";
 import {
   groupPostContentValidator,
   groupPostScheduleValidator,
+  permissionsValidator,
 } from "./schema";
+import { completeLegacyPermissions, hasPermission, type Permissions } from "./lib/permissions";
 import {
   GROUP_POST_FULL_REQUIRED_ACTIVE,
   GROUP_POST_FULL_REQUIRED_MISSED_SEND,
@@ -135,12 +137,28 @@ async function assertAiContentAllowed(
   }
 }
 
-/** O ator tem `campaigns:full`? (sem lançar; para decidir carimbos, não para autorizar) */
+/**
+ * Teto da API key (REST/MCP). A chave pode ter MENOS que o membro dono dela: o gate de rota só
+ * vê a chave e `authorizeGroups` só vê o membro, então toda exigência de nível ACIMA do nível da
+ * rota (aqui, `campaigns:full` dentro de create/update, cuja rota é `manage`) checa os dois —
+ * mesmo desenho de `startConversation.resolveStartActor`. Ausente (app/sessão) = sem teto.
+ */
+export type KeyCeilingArgs = { keyPermissions?: Infer<typeof permissionsValidator> };
+
+function keyAllows(keyPermissions: KeyCeilingArgs["keyPermissions"], level: string): boolean {
+  if (keyPermissions === undefined) return true;
+  // Chave antiga pode não ter `campaigns`: hasPermission trata ausente como "none".
+  return hasPermission(completeLegacyPermissions(keyPermissions) as Permissions, "campaigns", level);
+}
+
+/** O ator (membro E chave, quando houver) tem `campaigns:full`? Sem lançar; decide carimbos. */
 async function hasCampaignsFull(
   ctx: MutationCtx,
   organizationId: Id<"organizations">,
-  actorMemberId: Id<"teamMembers"> | undefined
+  actorMemberId: Id<"teamMembers"> | undefined,
+  keyPermissions?: KeyCeilingArgs["keyPermissions"]
 ): Promise<boolean> {
+  if (!keyAllows(keyPermissions, "full")) return false;
   try {
     await authorizeGroups(ctx, organizationId, "campaigns", "full", actorMemberId);
     return true;
@@ -150,15 +168,16 @@ async function hasCampaignsFull(
 }
 
 /**
- * Exige `campaigns:full` com uma recusa legível (ConvexError chega inteiro ao app
- * em produção; o `Error` comum vira "Server Error"). Só a falta de permissão é
+ * Exige `campaigns:full` (do membro E da chave) com uma recusa legível (ConvexError chega
+ * inteiro ao app em produção; o `Error` comum vira "Server Error"). Só a falta de permissão é
  * traduzida: o resto (ator de outra org, agente inativo) sobe como veio.
  */
 async function requireCampaignsFull(
   ctx: MutationCtx,
   organizationId: Id<"organizations">,
   actorMemberId: Id<"teamMembers"> | undefined,
-  message: string
+  message: string,
+  keyPermissions?: KeyCeilingArgs["keyPermissions"]
 ): Promise<void> {
   try {
     await authorizeGroups(ctx, organizationId, "campaigns", "full", actorMemberId);
@@ -166,7 +185,12 @@ async function requireCampaignsFull(
     if (e instanceof Error && e.message.startsWith("Permissão insuficiente")) throw new ConvexError(message);
     throw e;
   }
+  if (!keyAllows(keyPermissions, "full")) throw new ConvexError(message);
 }
+
+/** "Sem aprovação" (IA publica sozinha): `full` do membro E da chave. */
+const GROUP_POST_FULL_REQUIRED_NO_APPROVAL =
+  "Permissão insuficiente: publicar o texto da IA sem aprovação exige permissão total em campanhas.";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Leitura
@@ -322,7 +346,7 @@ export const createArgs = {
   schedule: groupPostScheduleValidator,
   content: groupPostContentValidator,
 };
-export type CreateArgs = ObjectType<typeof createArgs> & InternalActorArgs;
+export type CreateArgs = ObjectType<typeof createArgs> & InternalActorArgs & KeyCeilingArgs;
 export async function createHandler(ctx: MutationCtx, args: CreateArgs) {
     const member = await authorizeGroups(
       ctx,
@@ -344,11 +368,15 @@ export async function createHandler(ctx: MutationCtx, args: CreateArgs) {
     // "Sem aprovação" = a IA publica sozinha no grupo do cliente. Configurar
     // isso é decisão de `campaigns:full`, mesmo que criar seja de `manage`.
     if (args.content.kind === "ai" && args.content.ai?.requiresApproval === false) {
-      await authorizeGroups(ctx, args.organizationId, "campaigns", "full", args.actorMemberId);
+      await requireCampaignsFull(
+        ctx, args.organizationId, args.actorMemberId, GROUP_POST_FULL_REQUIRED_NO_APPROVAL, args.keyPermissions
+      );
     }
     // "Se ninguém aprovar, publicar assim mesmo" equivale a "sem aprovação" quando o prazo vence.
     if (publishesWithoutApprovalOnMiss(args.content)) {
-      await requireCampaignsFull(ctx, args.organizationId, args.actorMemberId, GROUP_POST_FULL_REQUIRED_MISSED_SEND);
+      await requireCampaignsFull(
+        ctx, args.organizationId, args.actorMemberId, GROUP_POST_FULL_REQUIRED_MISSED_SEND, args.keyPermissions
+      );
     }
 
     const { channelConfigId } = await resolveTargets(ctx, args.organizationId, args.groupChatIds);
@@ -413,7 +441,7 @@ export const updateArgs = {
   schedule: v.optional(groupPostScheduleValidator),
   content: v.optional(groupPostContentValidator),
 };
-export type UpdateArgs = ObjectType<typeof updateArgs> & InternalActorArgs;
+export type UpdateArgs = ObjectType<typeof updateArgs> & InternalActorArgs & KeyCeilingArgs;
 export async function updateHandler(ctx: MutationCtx, args: UpdateArgs) {
     const post = await ctx.db.get(args.groupPostId);
     if (!post) throw new Error("Publicação não encontrada");
@@ -427,10 +455,14 @@ export async function updateHandler(ctx: MutationCtx, args: UpdateArgs) {
     const changes = groupPostEditChanges(post, args);
     const realChange = changes.targets || changes.schedule || changes.content;
     if (post.status === "active" && realChange) {
-      await requireCampaignsFull(ctx, post.organizationId, args.actorMemberId, GROUP_POST_FULL_REQUIRED_ACTIVE);
+      await requireCampaignsFull(
+        ctx, post.organizationId, args.actorMemberId, GROUP_POST_FULL_REQUIRED_ACTIVE, args.keyPermissions
+      );
     }
     if (args.content !== undefined && changes.content && publishesWithoutApprovalOnMiss(args.content)) {
-      await requireCampaignsFull(ctx, post.organizationId, args.actorMemberId, GROUP_POST_FULL_REQUIRED_MISSED_SEND);
+      await requireCampaignsFull(
+        ctx, post.organizationId, args.actorMemberId, GROUP_POST_FULL_REQUIRED_MISSED_SEND, args.keyPermissions
+      );
     }
 
     const now = Date.now();
@@ -442,7 +474,7 @@ export async function updateHandler(ctx: MutationCtx, args: UpdateArgs) {
       post.startedAt !== undefined &&
       realChange &&
       post.reactivationRequired !== true &&
-      !(await hasCampaignsFull(ctx, post.organizationId, args.actorMemberId))
+      !(await hasCampaignsFull(ctx, post.organizationId, args.actorMemberId, args.keyPermissions))
     ) {
       patch.reactivationRequired = true;
     }
@@ -466,7 +498,9 @@ export async function updateHandler(ctx: MutationCtx, args: UpdateArgs) {
       if (!content.ok) throw new Error(content.error);
       await assertAiContentAllowed(ctx, post.organizationId, args.content);
       if (args.content.kind === "ai" && args.content.ai?.requiresApproval === false) {
-        await authorizeGroups(ctx, post.organizationId, "campaigns", "full", args.actorMemberId);
+        await requireCampaignsFull(
+          ctx, post.organizationId, args.actorMemberId, GROUP_POST_FULL_REQUIRED_NO_APPROVAL, args.keyPermissions
+        );
       }
       await assertAttachmentsInOrg(ctx, post.organizationId, args.content, member);
       patch.content = args.content;

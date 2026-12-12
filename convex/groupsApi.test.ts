@@ -21,6 +21,7 @@ import { trackT } from "./lib/pendingJobs.test-helper";
 import { api } from "./_generated/api";
 import { Id } from "./_generated/dataModel";
 import schema from "./schema";
+import { DEFAULT_PERMISSIONS } from "./lib/permissions";
 
 const modules = import.meta.glob("./**/!(*.*.*)*.*s");
 const TEST_KEY = btoa("A".repeat(32));
@@ -32,6 +33,8 @@ const ADMIN_KEY = "hnb_test_groups_admin_1";
 const MANAGER_KEY = "hnb_test_groups_manager_2";
 const AGENT_KEY = "hnb_test_groups_agent_3";
 const OTHER_KEY = "hnb_test_groups_other_4";
+/** Chave RESTRITA (`campaigns: manage`) de um membro admin (`campaigns: full`). */
+const ADMIN_MANAGE_KEY = "hnb_test_groups_admin_manage_5";
 
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -133,6 +136,15 @@ async function seed(t: TestConvex<typeof schema>) {
         createdAt: now,
       });
     }
+    await ctx.db.insert("apiKeys", {
+      organizationId,
+      teamMemberId: admin.memberId,
+      name: ADMIN_MANAGE_KEY,
+      keyHash: await sha256Hex(ADMIN_MANAGE_KEY),
+      isActive: true,
+      permissions: { ...DEFAULT_PERMISSIONS.admin, campaigns: "manage" },
+      createdAt: now,
+    });
     return { organizationId, otherOrgId, admin, manager, agent, other };
   });
 
@@ -603,5 +615,103 @@ describe("REST /api/v1/group-posts", () => {
       content: libraryContent(["oi"]),
     });
     expect(res.status).toBe(404);
+  });
+});
+
+describe("REST /api/v1/group-posts — a chave é TETO das travas `full` dentro do handler", () => {
+  const aiContent = (over: Record<string, unknown> = {}) => ({
+    kind: "ai",
+    ai: {
+      prompt: "Anuncie a agenda da semana",
+      useKnowledge: true,
+      generateMinutesBefore: 60,
+      requiresApproval: true,
+      onMissedApproval: "skip",
+      ...over,
+    },
+  });
+
+  async function enableGroupAi(t: TestConvex<typeof schema>, s: Awaited<ReturnType<typeof seed>>) {
+    await t.run(async (ctx) => {
+      const org = (await ctx.db.get(s.organizationId))!;
+      await ctx.db.patch(s.organizationId, {
+        settings: {
+          ...org.settings,
+          aiConfig: {
+            enabled: true,
+            autoAssign: false,
+            handoffThreshold: 3,
+            lgpdAck: { acceptedAt: Date.now(), acceptedBy: s.admin.memberId },
+            groupAgentEnabled: true,
+          },
+        },
+      });
+    });
+  }
+
+  const create = (t: TestConvex<typeof schema>, key: string, gid: Id<"groupChats">, content: unknown) =>
+    call(t, key, "POST", "/api/v1/group-posts/create", {
+      name: "Rotina",
+      groupChatIds: [gid],
+      schedule: dailySchedule(),
+      content,
+    });
+
+  test("chave manage de membro full: não cria 'sem aprovação' nem 'publicar se ninguém aprovar'; chave full cria", async () => {
+    const t = setup();
+    const s = await seed(t);
+    await enableGroupAi(t, s);
+
+    const noApproval = await create(t, ADMIN_MANAGE_KEY, s.g1.groupChatId, aiContent({ requiresApproval: false }));
+    expect(noApproval.status).toBe(403);
+    const missedSend = await create(t, ADMIN_MANAGE_KEY, s.g1.groupChatId, aiContent({ onMissedApproval: "send" }));
+    expect(missedSend.status).toBe(403);
+    expect(await t.run(async (ctx) => ctx.db.query("groupPosts").collect())).toHaveLength(0);
+
+    // Rascunho comum com a chave restrita passa; configurar "send" nele também é recusado.
+    const draft = await create(t, ADMIN_MANAGE_KEY, s.g1.groupChatId, aiContent());
+    expect(draft.status).toBe(201);
+    const upd = await call(t, ADMIN_MANAGE_KEY, "POST", "/api/v1/group-posts/update", {
+      groupPostId: draft.json.groupPostId,
+      content: aiContent({ onMissedApproval: "send" }),
+    });
+    expect(upd.status).toBe(403);
+
+    expect((await create(t, ADMIN_KEY, s.g1.groupChatId, aiContent({ requiresApproval: false }))).status).toBe(201);
+    expect((await create(t, ADMIN_KEY, s.g1.groupChatId, aiContent({ onMissedApproval: "send" }))).status).toBe(201);
+  });
+
+  test("chave manage de membro full não edita publicação ativa e carimba ao editar a pausada; chave full não carimba", async () => {
+    const t = setup();
+    const s = await seed(t);
+    const created = await create(t, ADMIN_KEY, s.g1.groupChatId, libraryContent(["Bom dia!"]));
+    const groupPostId = created.json.groupPostId as Id<"groupPosts">;
+    expect((await call(t, ADMIN_KEY, "POST", "/api/v1/group-posts/activate", { groupPostId })).status).toBe(200);
+
+    const newSchedule = { ...dailySchedule(), times: ["18:00"] };
+    const activeEdit = await call(t, ADMIN_MANAGE_KEY, "POST", "/api/v1/group-posts/update", {
+      groupPostId,
+      schedule: newSchedule,
+    });
+    expect(activeEdit.status).toBe(403);
+    expect((await t.run(async (ctx) => ctx.db.get(groupPostId)))!.schedule.times).toEqual(["12:00"]);
+
+    expect((await call(t, ADMIN_MANAGE_KEY, "POST", "/api/v1/group-posts/pause", { groupPostId })).status).toBe(200);
+    const pausedEdit = await call(t, ADMIN_MANAGE_KEY, "POST", "/api/v1/group-posts/update", {
+      groupPostId,
+      schedule: newSchedule,
+    });
+    expect(pausedEdit.status).toBe(200);
+    expect((await t.run(async (ctx) => ctx.db.get(groupPostId)))!.reactivationRequired).toBe(true);
+
+    // Chave full reativa (limpa o carimbo); editar pausada com ela não carimba.
+    expect((await call(t, ADMIN_KEY, "POST", "/api/v1/group-posts/activate", { groupPostId })).status).toBe(200);
+    expect((await call(t, ADMIN_KEY, "POST", "/api/v1/group-posts/pause", { groupPostId })).status).toBe(200);
+    const fullEdit = await call(t, ADMIN_KEY, "POST", "/api/v1/group-posts/update", {
+      groupPostId,
+      schedule: { ...dailySchedule(), times: ["20:00"] },
+    });
+    expect(fullEdit.status).toBe(200);
+    expect((await t.run(async (ctx) => ctx.db.get(groupPostId)))!.reactivationRequired).toBeUndefined();
   });
 });
