@@ -49,6 +49,7 @@ export const internalEnqueueEvent = internalMutation({
         eventId,
         event: args.event,
         body: buildWebhookBody({ eventId, event: args.event, timestamp: now, data }),
+        ...(variant.redact ? { redacted: true } : {}),
         createdAt: now,
       });
       for (const webhook of variant.hooks) {

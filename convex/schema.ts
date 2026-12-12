@@ -3347,6 +3347,9 @@ const applicationTables = {
     eventId: v.string(),
     event: v.string(),
     body: v.string(),
+    // Corpo gravado com dados pessoais mascarados (`redactPii`). Ausente = completo (ou anterior a este campo): o
+    // "Reenviar" recusa mandar corpo completo a webhook que hoje mascara.
+    redacted: v.optional(v.boolean()),
     createdAt: v.number(),
   }).index("by_organization", ["organizationId"]),
 

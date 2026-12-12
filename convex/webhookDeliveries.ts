@@ -426,6 +426,12 @@ export const retryWebhookDelivery = mutation({
     if (!payload || now - payload.createdAt >= WEBHOOK_DELIVERY_RETENTION_MS - WEBHOOK_RESEND_MARGIN_MS) {
       throw new ConvexError("O conteúdo desse evento expirou (guardamos por 7 dias) e não dá para reenviar.");
     }
+    // O webhook mascara dados pessoais hoje, mas esta entrega guardou o corpo completo: não reenvia sem a máscara.
+    if (webhook.redactPii === true && payload.redacted !== true) {
+      throw new ConvexError(
+        "Este webhook agora mascara dados pessoais, mas esta entrega foi guardada com os dados completos. Por segurança ela não é reenviada; os próximos eventos já saem mascarados."
+      );
+    }
     const id = await enqueueDelivery(ctx, {
       webhook,
       eventId: delivery.eventId,
