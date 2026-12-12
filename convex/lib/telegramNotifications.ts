@@ -154,6 +154,8 @@ export const TELEGRAM_TEMPLATES: Partial<Record<NotificationType, TemplateKind>>
   appointment_ai_booked: "generic",
   // Agenda v2: outra pessoa mexeu no horário do profissional (cartão genérico, sem botão).
   appointment_changed_by_other: "generic",
+  // REST/MCP: um agente pede um ato de pessoa (cartão genérico, sem botão; a decisão é no app).
+  approval_requested: "generic",
 };
 
 /** Types deliberately NOT sent to Telegram (none in F1; add with a reason). */

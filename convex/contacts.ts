@@ -19,7 +19,7 @@ import { deleteFileRow } from "./lib/storageUsage";
 import { deleteBlobIfUnreferenced } from "./lib/fileRefs";
 import { assertPhotoFileInScope, avatarFieldsOnNumberChange, deleteContactAvatarArtifacts, manualAvatarFields } from "./lib/contactAvatarOps";
 import { sanitizeEnrichFields } from "./lib/contactAvatar";
-import { query, mutation, internalQuery, internalMutation } from "./_generated/server";
+import { query, mutation, internalQuery, internalMutation, type QueryCtx } from "./_generated/server";
 import { requireAuth, requirePermission, isActiveMemberOf } from "./lib/auth";
 import { batchGet } from "./lib/batchGet";
 import { deleteMetaIdentitiesForContact } from "./lib/metaIdentity";
@@ -1095,8 +1095,122 @@ export const internalFindOrCreateContact = internalMutation({
   },
 });
 
+// ── Achar sem duplicar (frente N, P1-7) ───────────────────────────────────────────────────────
+
+export type ContactMatch = { contact: Doc<"contacts">; matchedBy: ("phone" | "email")[] };
+
+/**
+ * Contatos da org que já têm este telefone (qualquer grafia/DDI: porta `lib/phone.ts` +
+ * `findContactsByPhoneCandidates`, a mesma do ingest) ou este e-mail. O restrito só recebe os que ele
+ * vê (contato de outra carteira não é confirmado nem pelo id). Mais antigo primeiro.
+ */
+export async function findContactMatches(
+  ctx: { db: QueryCtx["db"] },
+  organizationId: Id<"organizations">,
+  scope: Awaited<ReturnType<typeof loadMemberScope>>,
+  input: { phone?: string; email?: string }
+): Promise<{ matches: ContactMatch[]; normalizedPhone: string | null }> {
+  const byId = new Map<string, ContactMatch>();
+  const add = (contact: Doc<"contacts">, how: "phone" | "email") => {
+    if (contact.organizationId !== organizationId) return;
+    const cur = byId.get(contact._id) ?? { contact, matchedBy: [] };
+    if (!cur.matchedBy.includes(how)) cur.matchedBy.push(how);
+    byId.set(contact._id, cur);
+  };
+
+  let normalizedPhone: string | null = null;
+  const rawPhone = input.phone?.trim();
+  if (rawPhone) {
+    const normalized = normalizeCampaignPhone(rawPhone, resolveDefaultCountry((await ctx.db.get(organizationId))?.settings));
+    if (normalized.ok) {
+      normalizedPhone = normalized.phone;
+      for (const c of await findContactsByPhoneCandidates(ctx as QueryCtx, organizationId, normalized.phone)) add(c, "phone");
+    }
+    // Contato legado gravado com o telefone CRU (antes da normalização).
+    const exact = await ctx.db
+      .query("contacts")
+      .withIndex("by_organization_and_phone", (q) => q.eq("organizationId", organizationId).eq("phone", rawPhone))
+      .take(5);
+    for (const c of exact) add(c, "phone");
+  }
+  const rawEmail = input.email?.trim();
+  if (rawEmail) {
+    const variants = [...new Set([rawEmail, rawEmail.toLowerCase()])];
+    for (const email of variants) {
+      const rows = await ctx.db
+        .query("contacts")
+        .withIndex("by_organization_and_email", (q) => q.eq("organizationId", organizationId).eq("email", email))
+        .take(5);
+      for (const c of rows) add(c, "email");
+    }
+  }
+
+  const visible: ContactMatch[] = [];
+  for (const match of byId.values()) {
+    if (await canSeeContactDoc(ctx, scope, match.contact)) visible.push(match);
+  }
+  visible.sort((a, b) => a.contact._creationTime - b.contact._creationTime);
+  return { matches: visible, normalizedPhone };
+}
+
+/** Linha enxuta de um contato achado (lookup e o 409 `duplicate`). */
+export function contactMatchView(match: ContactMatch) {
+  const c = match.contact;
+  return {
+    _id: c._id,
+    firstName: c.firstName ?? null,
+    lastName: c.lastName ?? null,
+    email: c.email ?? null,
+    phone: c.phone ?? null,
+    whatsappNumber: c.whatsappNumber ?? null,
+    company: c.company ?? null,
+    relation: c.relation ?? null,
+    matchedBy: match.matchedBy,
+  };
+}
+
+const contactMatchViewValidator = v.object({
+  _id: v.id("contacts"),
+  firstName: v.union(v.string(), v.null()),
+  lastName: v.union(v.string(), v.null()),
+  email: v.union(v.string(), v.null()),
+  phone: v.union(v.string(), v.null()),
+  whatsappNumber: v.union(v.string(), v.null()),
+  company: v.union(v.string(), v.null()),
+  relation: v.union(contactRelationValidator, v.null()),
+  matchedBy: v.array(v.union(v.literal("phone"), v.literal("email"))),
+});
+
+/** `GET /api/v1/contacts/lookup?phone=&email=`: acha antes de criar (qualquer grafia do telefone). */
+export const internalLookupContacts = internalQuery({
+  args: {
+    organizationId: v.id("organizations"),
+    actorMemberId: v.id("teamMembers"),
+    phone: v.optional(v.string()),
+    email: v.optional(v.string()),
+  },
+  returns: v.object({
+    contacts: v.array(contactMatchViewValidator),
+    normalizedPhone: v.union(v.string(), v.null()),
+  }),
+  handler: async (ctx, args) => {
+    const scope = await restActorScope(ctx, args.organizationId, args.actorMemberId);
+    const { matches, normalizedPhone } = await findContactMatches(ctx, args.organizationId, scope, args);
+    return { contacts: matches.slice(0, 20).map(contactMatchView), normalizedPhone };
+  },
+});
+
+/** Prefixo do erro de duplicado de `internalCreateContact` (a rota responde 409 `code: "duplicate"`). */
+export const DUPLICATE_CONTACT_CODE = "duplicate";
+
 export const internalCreateContact = internalMutation({
   args: {
+    // Frente N (REST `contacts/create`): telefone (e WhatsApp) normalizado pela porta `lib/phone.ts`, como o
+    // ingest grava; sem isso o número cru não casava com a resposta do cliente. Ausente = grava como veio.
+    normalizePhone: v.optional(v.boolean()),
+    // Frente N: recusa quando já existe contato visível com o mesmo telefone/e-mail
+    // (`ConvexError({ code: "duplicate", contactId, matchedBy })`). Ausente = cria sempre (como antes).
+    failOnDuplicate: v.optional(v.boolean()),
     organizationId: v.id("organizations"),
     firstName: v.optional(v.string()),
     lastName: v.optional(v.string()),
@@ -1126,6 +1240,35 @@ export const internalCreateContact = internalMutation({
     // Carteira por responsável: o restrito carimba o criador (põe o contato na carteira dele), como `createContact`.
     const scope = await loadMemberScope(ctx, teamMember);
     await assertPhotoFileInScope(ctx, teamMember, args.photoFileId);
+
+    if (args.normalizePhone) {
+      const country = resolveDefaultCountry((await ctx.db.get(args.organizationId))?.settings);
+      const norm = (raw: string | undefined) => {
+        if (!raw?.trim()) return raw;
+        const n = normalizeCampaignPhone(raw, country);
+        return n.ok ? n.phone : raw;
+      };
+      args = { ...args, phone: norm(args.phone), whatsappNumber: norm(args.whatsappNumber) };
+    }
+    if (args.failOnDuplicate && (args.phone || args.email || args.whatsappNumber)) {
+      // Mesma transação da criação: duas chamadas simultâneas não passam as duas.
+      const found = await findContactMatches(ctx, args.organizationId, scope, { phone: args.phone, email: args.email });
+      const byWhatsapp =
+        args.whatsappNumber && args.whatsappNumber !== args.phone
+          ? (await findContactMatches(ctx, args.organizationId, scope, { phone: args.whatsappNumber })).matches
+          : [];
+      const first = found.matches[0] ?? byWhatsapp[0];
+      if (first) {
+        throw new ConvexError({
+          code: DUPLICATE_CONTACT_CODE,
+          message:
+            "Já existe um contato com este telefone ou e-mail. Use o contactId devolvido, ou repita com allowDuplicate: true para criar outro mesmo assim.",
+          contactId: first.contact._id,
+          matchedBy: first.matchedBy,
+        });
+      }
+    }
+
     const now = Date.now();
     const searchText = buildSearchText(args);
     const preferredLanguage =

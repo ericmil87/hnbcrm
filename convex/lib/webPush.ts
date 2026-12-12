@@ -58,6 +58,8 @@ export const PUSH_TEMPLATES: Partial<Record<NotificationType, PushTemplate>> = {
   appointment_changed_by_other: TASKS,
   // Suporte: resposta ao chamado (normal, vale 24 h).
   support_reply: TASKS,
+  // REST/MCP: um agente pede um ato de pessoa (normal, 24 h).
+  approval_requested: TASKS,
 };
 
 /** Informativos (sino/e-mail/Telegram conforme preferência) e o lead atribuído (tabela do PLANO, seção 4). */

@@ -107,7 +107,9 @@ export type CopyInput =
   | { type: "appointment_changed_by_other"; kind: "booked" | "rescheduled" | "moved_in" | "moved_out" | "cancelled" | "undone" | "restored" | "reinstated" | "unapproved"; actorName?: string; byAi?: boolean; serviceName: string; whenLabel: string; fromLabel?: string; people?: number }
   | { type: "appointment_suggestion"; kind: "confirmou" | "remarcou" | "cancelou" | "aprovar" | "substituir" | "correcao"; contactName?: string; whenLabel?: string; /** Substituir: o horário do pedido antigo. */ fromLabel?: string }
   // Suporte: `count` = respostas agrupadas ainda não lidas; `subject` é o assunto que o próprio membro escreveu.
-  | { type: "support_reply"; ticketNumber: number; subject?: string; kind: "reply" | "resolved"; count?: number };
+  | { type: "support_reply"; ticketNumber: number; subject?: string; kind: "reply" | "resolved"; count?: number }
+  // REST/MCP: um agente pede a um humano um ato que só pessoa faz. `entityName` = nome da campanha/publicação quando há.
+  | { type: "approval_requested"; kind: "campaign_launch" | "group_post_activate" | "opt_out_remove" | "custom"; actorName?: string; entityName?: string; note?: string };
 
 export type CopyOptions = { timeZone?: string | null; now?: number };
 
@@ -698,6 +700,19 @@ export function notificationCopy(input: CopyInput, opts: CopyOptions = {}): Noti
             : `O suporte respondeu o chamado ${ref} (${n} mensagens)`;
       return { title, body: bodyOf(input.subject) };
     }
+    case "approval_requested": {
+      const who = entity(input.actorName ?? "", "Um agente");
+      const name = input.entityName ? ` ${entity(input.entityName, "")}`.trimEnd() : "";
+      const what =
+        input.kind === "campaign_launch"
+          ? `lançar a campanha${name}`
+          : input.kind === "group_post_activate"
+            ? `ativar a publicação${name}`
+            : input.kind === "opt_out_remove"
+              ? "remover um opt-out"
+              : "uma decisão sua";
+      return { title: `${who} pede ${input.kind === "custom" ? what : `aprovação para ${what}`}`, body: bodyOf(input.note) };
+    }
     case "lead_assigned": {
       const lead = contactLabel(input.leadTitle);
       return {
@@ -771,4 +786,5 @@ export const COPY_TYPES = [
   "appointment_ai_booked",
   "appointment_changed_by_other",
   "support_reply",
+  "approval_requested",
 ] as const satisfies readonly CopyInput["type"][];

@@ -18,7 +18,7 @@ import {
 } from "./lib/permissions";
 import { encodeHeaderKey } from "./lib/importKeys";
 import { OPT_OUT_ERROR_PREFIX } from "./lib/startConversation";
-import { IDEMPOTENCY_KEY_REUSED_PREFIX, parseRestIdempotencyKey } from "./lib/restIdempotency";
+import { IDEMPOTENCY_KEY_REUSED_PREFIX, fingerprintOf, parseRestIdempotencyKey } from "./lib/restIdempotency";
 import { NOT_ON_WHATSAPP_SEND_PREFIX } from "./lib/whatsappCheck";
 import { FORM_NOTE_PREFIX } from "./lib/inboundLeadWelcome";
 import { buildAttributionFromInput, sanitizeAttributionInput } from "./lib/leadAttribution";
@@ -45,7 +45,11 @@ import { clientIpKey } from "./lib/onboardingBudget";
 import { LANGUAGE_CODES, normalizeLanguageCode } from "./lib/languages";
 import { IDEMPOTENCY_REUSED_MESSAGE } from "./lib/schedBookingOps";
 import { isoWithOffset } from "./lib/schedBookingEffects";
-import { classifyRestError, sanitizeRestErrorMessage } from "./lib/restErrors";
+import { INVALID_JSON_MESSAGE, classifyRestError, sanitizeRestErrorMessage } from "./lib/restErrors";
+import { DUPLICATE_CONTACT_CODE } from "./contacts";
+import { APPROVAL_THROTTLED_CODE } from "./approvals";
+import { isApprovalKind } from "./lib/approvalRequests";
+import { compactConversationRow } from "./lib/conversationRestView";
 import { DEFAULT_ORG_TIMEZONE, needsOrgTimezone, parseTaskDate, type EpochParse } from "./lib/restParams";
 import { apiAppointment, apiConfigDoc, apiConflict, apiParty, cleanBodyText, isReadLimitError, parseWhen, restIdempotencyKey, type SchedAppointmentId, withTimes } from "./lib/schedRestView";
 
@@ -109,6 +113,127 @@ function jsonResponse(data: Record<string, unknown>, status: number = 200) {
     status,
     headers: { "Content-Type": "application/json", ...corsHeaders },
   });
+}
+
+/**
+ * `Idempotency-Key` opcional nas criações da REST (frente N, P1-8). Sem chave: nada muda. Com chave: a primeira
+ * chamada reserva (org + ator + escopo + chave) e grava a resposta de sucesso; a repetição com o MESMO corpo devolve
+ * a resposta gravada (`replayed: true`, cabeçalho `Idempotent-Replayed`), com corpo diferente = 409
+ * `idempotency_key_reused`, ainda em andamento = 409 `idempotency_in_progress`. Erro libera a chave (o cliente pode
+ * repetir). Regras em `lib/restIdempotency.ts`; uso: `begin` depois de validar, `finish(res)` no sucesso,
+ * `release()` no `catch`.
+ */
+type CreateIdempotencyScope =
+  | "lead_create"
+  | "inbound_lead"
+  | "contact_create"
+  | "task_create"
+  | "campaign_create"
+  | "activity_create"
+  | "calendar_event_create";
+type CreateIdempotencyHandle = {
+  early: null;
+  finish: (res: Response) => Promise<Response>;
+  release: () => Promise<void>;
+};
+type CreateIdempotency = { early: Response } | CreateIdempotencyHandle;
+const NO_CREATE_IDEMPOTENCY: CreateIdempotencyHandle = {
+  early: null,
+  finish: async (res: Response) => res,
+  release: async () => {},
+};
+
+async function beginCreateIdempotency(
+  ctx: any,
+  request: Request,
+  auth: { organizationId: Id<"organizations">; teamMemberId: Id<"teamMembers"> },
+  scope: CreateIdempotencyScope,
+  body: Record<string, unknown>
+): Promise<CreateIdempotency> {
+  const parsed = parseRestIdempotencyKey(request.headers.get("Idempotency-Key") ?? body.idempotencyKey);
+  if (!parsed.ok) return { early: errorResponse(parsed.error, 400) };
+  if (parsed.key === undefined) return NO_CREATE_IDEMPOTENCY;
+  const { idempotencyKey: _ignored, ...payload } = body;
+  const ref = {
+    organizationId: auth.organizationId,
+    actorMemberId: auth.teamMemberId,
+    scope,
+    key: parsed.key,
+    fingerprint: fingerprintOf([scope, payload]),
+  };
+  const claim = await ctx.runMutation(internal.restIdempotencyStore.internalClaim, ref);
+  const conflict = (error: string, code: string) =>
+    new Response(JSON.stringify({ error, code }), {
+      status: 409,
+      headers: { "Content-Type": "application/json", ...corsHeaders },
+    });
+  if (claim.kind === "reused") {
+    return { early: conflict("Idempotency-Key already used with a different body in the last 24 h; use a new key", "idempotency_key_reused") };
+  }
+  if (claim.kind === "in_progress") {
+    return { early: conflict("A request with this Idempotency-Key is still running; retry in a few seconds", "idempotency_in_progress") };
+  }
+  if (claim.kind === "replay") {
+    let replayed: Record<string, unknown>;
+    try {
+      replayed = { ...JSON.parse(claim.body), replayed: true };
+    } catch {
+      replayed = { success: true, replayed: true };
+    }
+    return {
+      early: new Response(JSON.stringify(replayed), {
+        status: claim.status,
+        headers: { "Content-Type": "application/json", "Idempotent-Replayed": "true", ...corsHeaders },
+      }),
+    };
+  }
+  let settled = false;
+  return {
+    early: null,
+    finish: async (res: Response) => {
+      settled = true;
+      if (res.status < 200 || res.status >= 300) {
+        await ctx.runMutation(internal.restIdempotencyStore.internalRelease, ref);
+        return res;
+      }
+      const text = await res.text();
+      await ctx.runMutation(internal.restIdempotencyStore.internalComplete, { ...ref, status: res.status, body: text });
+      return new Response(text, { status: res.status, headers: res.headers });
+    },
+    release: async () => {
+      if (settled) return;
+      settled = true;
+      try {
+        await ctx.runMutation(internal.restIdempotencyStore.internalRelease, ref);
+      } catch (e) {
+        console.error("[idempotency] release falhou:", e instanceof Error ? e.message : e);
+      }
+    },
+  };
+}
+
+/**
+ * Dados estruturados de um `ConvexError({ code, ... })` lançado numa mutation chamada pela rota. Conforme o caminho,
+ * o erro chega como `ConvexError` com o objeto ou como `Error` cuja mensagem é o objeto serializado: lê os dois.
+ */
+function convexErrorDataWithCode(error: unknown, code: string): Record<string, unknown> | null {
+  const candidates: unknown[] = [];
+  if (error instanceof ConvexError) candidates.push(error.data);
+  if (error instanceof Error) candidates.push(error.message);
+  for (const c of candidates) {
+    let data: unknown = c;
+    if (typeof c === "string") {
+      const at = c.indexOf("{");
+      if (at === -1) continue;
+      try {
+        data = JSON.parse(c.slice(at).split("\n")[0]);
+      } catch {
+        continue;
+      }
+    }
+    if (data && typeof data === "object" && (data as { code?: unknown }).code === code) return data as Record<string, unknown>;
+  }
+  return null;
 }
 
 /**
@@ -202,6 +327,7 @@ export const ROUTE_PERMISSIONS: Record<string, RouteAccess> = {
   "POST /api/v1/leads/move-stage": { category: "leads", level: "view_own" }, // leads.moveLeadToStage (requireAuth)
   "POST /api/v1/leads/assign": { category: "leads", level: "view_own" }, // leads.assignLead (requireAuth)
   "POST /api/v1/leads/handoff": { category: "inbox", level: "view_own" }, // handoffs.requestHandoff (requireAuth)
+  "POST /api/v1/leads/create": { category: "leads", level: "edit_own" }, // leads.createLead (criação interna: nada sai para o cliente)
 
   // Contatos — convex/contacts.ts
   "GET /api/v1/contacts": { category: "contacts", level: "view" }, // contacts.getContacts (requireAuth)
@@ -211,6 +337,7 @@ export const ROUTE_PERMISSIONS: Record<string, RouteAccess> = {
   "POST /api/v1/contacts/enrich": { category: "contacts", level: "edit" }, // só internalMutation → nível de escrita
   "GET /api/v1/contacts/gaps": { category: "contacts", level: "view" }, // contacts.getContactEnrichmentGaps (requireAuth)
   "GET /api/v1/contacts/search": { category: "contacts", level: "view" }, // contacts.searchContacts (requireAuth)
+  "GET /api/v1/contacts/lookup": { category: "contacts", level: "view" }, // contacts.searchContacts (busca exata por telefone/e-mail antes de criar)
 
   // Conversas — convex/conversations.ts
   "GET /api/v1/conversations": { category: "inbox", level: "view_own" }, // conversations.getConversations (requireAuth)
@@ -220,6 +347,12 @@ export const ROUTE_PERMISSIONS: Record<string, RouteAccess> = {
   "POST /api/v1/conversations/receive": { category: "inbox", level: "reply" }, // ingestão externa, sem equivalente público
   "GET /api/v1/conversations/channels": { category: "inbox", level: "view_own" }, // startConversation.listSendableWhatsappChannels (requireAuth)
   "POST /api/v1/conversations/start": { category: "inbox", level: "reply" }, // startConversation.startConversation (requirePermission inbox:reply; contacts:edit/leads:edit_own no núcleo quando cria)
+  "POST /api/v1/conversations/read": { category: "inbox", level: "view_own" }, // conversations.markConversationRead (requireAuth)
+  "POST /api/v1/conversations/archive": { category: "inbox", level: "reply" }, // conversations.setConversationArchived (escrita no inbox)
+  "POST /api/v1/conversations/assume": { category: "inbox", level: "reply" }, // conversations.assumeConversation / conversationRouting.assignConversation
+  "GET /api/v1/conversations/ai-state": { category: "inbox", level: "view_own" }, // attendant.getConversationAiState (requireAuth)
+  "POST /api/v1/conversations/ai-pause": { category: "inbox", level: "reply" }, // conversations.setAiPaused (escrita no inbox)
+  "POST /api/v1/approvals/request": { category: "inbox", level: "view_own" }, // só avisa humanos (createNotification); o ato segue exigindo o nível dele
 
   // Repasses — convex/handoffs.ts
   "GET /api/v1/handoffs": { category: "inbox", level: "view_own" }, // handoffs.getHandoffs
@@ -232,6 +365,7 @@ export const ROUTE_PERMISSIONS: Record<string, RouteAccess> = {
   "POST /api/v1/files": { category: "leads", level: "edit_own" }, // files.saveFile
   "GET /api/v1/files/:id/url": { category: "leads", level: "view_own" }, // files.getFileUrl (requireAuth)
   "DELETE /api/v1/files/:id": { category: "leads", level: "edit_own" }, // files.deleteFile
+  "GET /api/v1/files/url": { category: "leads", level: "view_own" }, // files.getFileUrl (requireAuth) — forma plana (o router do Convex não tem parâmetro de caminho)
 
   // Export / Import — convex/exports.ts + convex/imports.ts
   "POST /api/v1/exports": { category: "settings", level: "manage" }, // exports.createExportJob
@@ -421,6 +555,7 @@ http.route({
   path: "/api/v1/inbound/lead",
   method: "POST",
   handler: httpAction(async (ctx, request) => {
+    let idem = NO_CREATE_IDEMPOTENCY;
     try {
       const apiKeyRecord = await authenticateApiKey(ctx, request);
       const denied = requireRoutePermission(apiKeyRecord, "POST", "/api/v1/inbound/lead");
@@ -436,6 +571,9 @@ http.route({
           400
         );
       }
+      const begun = await beginCreateIdempotency(ctx, request, apiKeyRecord, "inbound_lead", body);
+      if (begun.early) return begun.early;
+      idem = begun;
       const organizationId = apiKeyRecord.organizationId;
       const tags: string[] = Array.isArray(body.tags)
         ? body.tags.filter((t: unknown): t is string => typeof t === "string")
@@ -450,7 +588,7 @@ http.route({
         ...(body.sourceId != null && body.sourceId !== "" ? { sourceId: String(body.sourceId) } : {}),
       });
       if (!target.ok) {
-        return errorResponse(target.error, target.status);
+        return await idem.finish(errorResponse(target.error, target.status));
       }
 
       // Find or create contact — telefone normalizado (dígitos E.164 em
@@ -575,7 +713,7 @@ http.route({
         }
       }
 
-      return jsonResponse(
+      return await idem.finish(jsonResponse(
         {
           success: true,
           leadId,
@@ -590,8 +728,159 @@ http.route({
           ...(welcomeSkippedReason ? { welcomeSkippedReason } : {}),
         },
         201
+      ));
+    } catch (error) {
+      await idem.release();
+      return errorResponse(error instanceof Error ? error.message : "Internal server error");
+    }
+  }),
+});
+
+// Internal lead creation (agents/integrations): never sends anything to the customer — no welcome, no
+// conversation, no outbound. `note` becomes an internal note activity. Contact by `contactId` or found-or-created
+// from `contact` with the same deduplication as `contacts/lookup` (normalized phone, e-mail).
+http.route({
+  path: "/api/v1/leads/create",
+  method: "POST",
+  handler: httpAction(async (ctx, request) => {
+    let idem = NO_CREATE_IDEMPOTENCY;
+    try {
+      const apiKeyRecord = await authenticateApiKey(ctx, request);
+      const denied = requireRoutePermission(apiKeyRecord, "POST", "/api/v1/leads/create");
+      if (denied) return denied;
+      const body = await request.json();
+      if (!body || typeof body !== "object" || Array.isArray(body)) return errorResponse(INVALID_JSON_MESSAGE, 400);
+      if (typeof body.title !== "string" || !body.title.trim()) return errorResponse("title is required", 400);
+      if (body.contactId != null && body.contact != null) {
+        return errorResponse("Send contactId OR contact, not both", 400);
+      }
+      if (body.contact != null && (typeof body.contact !== "object" || Array.isArray(body.contact))) {
+        return errorResponse("Invalid value for contact: expected an object", 400);
+      }
+      if (body.stageId && !body.boardId) return errorResponse("stageId requires boardId", 400);
+      if (body.note !== undefined && body.note !== null && typeof body.note !== "string") {
+        return errorResponse("Invalid value for note: expected a string", 400);
+      }
+      const organizationId = apiKeyRecord.organizationId;
+      const actorMemberId = apiKeyRecord.teamMemberId;
+      const tags: string[] = Array.isArray(body.tags)
+        ? body.tags.filter((t: unknown): t is string => typeof t === "string")
+        : [];
+      const begun = await beginCreateIdempotency(ctx, request, apiKeyRecord, "lead_create", body);
+      if (begun.early) return begun.early;
+      idem = begun;
+
+      // Destino validado ANTES de qualquer escrita (um 400 não deixa contato órfão). Sem `boardId`: a mesma
+      // regra da captura (etiqueta → funil padrão), mas SEM a atribuição automática ao Atendente.
+      let boardId: Id<"boards">;
+      let stageId: Id<"stages"> | undefined;
+      let sourceId: Id<"leadSources"> | undefined;
+      const rawSourceId = body.sourceId != null && body.sourceId !== "" ? String(body.sourceId) : undefined;
+      if (body.boardId) {
+        const target = await ctx.runQuery(internal.restLeads.internalResolveLeadCreateTarget, {
+          organizationId,
+          boardId: String(body.boardId),
+          ...(body.stageId ? { stageId: String(body.stageId) } : {}),
+          ...(rawSourceId ? { sourceId: rawSourceId } : {}),
+        });
+        if (!target.ok) return await idem.finish(errorResponse(target.error, target.status));
+        boardId = target.boardId;
+        stageId = target.stageId;
+        sourceId = target.sourceId;
+      } else {
+        const target = await ctx.runQuery(internal.inboundLeadWelcome.internalResolveInboundLeadTarget, {
+          organizationId,
+          tags,
+          ...(rawSourceId ? { sourceId: rawSourceId } : {}),
+        });
+        if (!target.ok) return await idem.finish(errorResponse(target.error, target.status));
+        boardId = target.boardId;
+        stageId = target.stageId;
+        sourceId = target.sourceId;
+      }
+
+      let contactId: Id<"contacts"> | undefined;
+      let contactCreated = false;
+      if (body.contactId) {
+        const contact = await ctx.runQuery(internal.contacts.internalGetContact, {
+          contactId: body.contactId as Id<"contacts">,
+          organizationId,
+          actorMemberId,
+        });
+        if (!contact) return await idem.finish(errorResponse("Contact not found", 404));
+        contactId = contact._id;
+      } else if (body.contact) {
+        const c = body.contact as Record<string, unknown>;
+        const str = (k: string) => (typeof c[k] === "string" && (c[k] as string).trim() ? (c[k] as string).trim() : undefined);
+        const phone = str("phone");
+        const email = str("email");
+        if (phone || email) {
+          const existing = await ctx.runQuery(internal.contacts.internalLookupContacts, {
+            organizationId,
+            actorMemberId,
+            ...(phone ? { phone } : {}),
+            ...(email ? { email } : {}),
+          });
+          contactCreated = existing.contacts.length === 0;
+        } else {
+          contactCreated = true;
+        }
+        contactId = await ctx.runMutation(internal.contacts.internalFindOrCreateContact, {
+          organizationId,
+          actorMemberId,
+          email,
+          phone,
+          firstName: str("firstName"),
+          lastName: str("lastName"),
+          company: str("company"),
+          normalizePhone: true,
+        });
+      }
+
+      const leadId = await ctx.runMutation(internal.leads.internalCreateLead, {
+        organizationId,
+        title: body.title.trim(),
+        ...(contactId ? { contactId } : {}),
+        boardId,
+        ...(stageId ? { stageId } : {}),
+        ...(body.assignedTo ? { assignedTo: body.assignedTo as Id<"teamMembers"> } : {}),
+        value: typeof body.value === "number" ? body.value : 0,
+        ...(typeof body.currency === "string" ? { currency: body.currency } : {}),
+        priority: body.priority || "medium",
+        temperature: body.temperature || "cold",
+        ...(sourceId ? { sourceId } : {}),
+        tags,
+        customFields: body.customFields || {},
+        teamMemberId: actorMemberId,
+      });
+
+      let noteActivityId: Id<"activities"> | undefined;
+      const note = typeof body.note === "string" ? body.note.trim() : "";
+      if (note) {
+        noteActivityId = await ctx.runMutation(internal.activities.internalCreateActivity, {
+          leadId,
+          type: "note",
+          content: note,
+          metadata: { via: "api", source: "leads/create" },
+          teamMemberId: actorMemberId,
+        });
+      }
+
+      return await idem.finish(
+        jsonResponse(
+          {
+            success: true,
+            leadId,
+            ...(contactId ? { contactId, contactCreated } : {}),
+            boardId,
+            ...(stageId ? { stageId } : {}),
+            ...(noteActivityId ? { noteActivityId } : {}),
+          },
+          201
+        )
       );
     } catch (error) {
+      await idem.release();
       return errorResponse(error instanceof Error ? error.message : "Internal server error");
     }
   }),
@@ -611,6 +900,7 @@ http.route({
       const boardId = url.searchParams.get("boardId");
       const stageId = url.searchParams.get("stageId");
       const assignedTo = url.searchParams.get("assignedTo");
+      const contactId = url.searchParams.get("contactId");
       const limit = parseLimit(url.searchParams.get("limit"), 200, 500);
       const cursor = url.searchParams.get("cursor") || undefined;
 
@@ -620,6 +910,7 @@ http.route({
         boardId: boardId ? (boardId as Id<"boards">) : undefined,
         stageId: stageId ? (stageId as Id<"stages">) : undefined,
         assignedTo: assignedTo ? (assignedTo as Id<"teamMembers">) : undefined,
+        ...(contactId ? { contactId: contactId as Id<"contacts"> } : {}),
         limit,
         cursor,
       });
@@ -679,7 +970,9 @@ http.route({
         tags: body.tags,
         customFields: body.customFields,
         sourceId: body.sourceId,
-        qualification: body.qualification ?? undefined, // null = ausente
+        // `null` = limpa o BANT (E2E N9: a descrição da tool já dizia isso); ausente = não mexe.
+        qualification: body.qualification ?? undefined,
+        ...(body.qualification === null ? { clearQualification: true } : {}),
         teamMemberId: apiKeyRecord.teamMemberId,
       });
 
@@ -816,7 +1109,7 @@ http.route({
       const denied = requireRoutePermission(apiKeyRecord, "GET", "/api/v1/contacts");
       if (denied) return denied;
       const url = new URL(request.url);
-      const limit = Math.min(parseInt(url.searchParams.get("limit") || "500"), 500);
+      const limit = parseLimit(url.searchParams.get("limit"), 500, 500);
       const cursor = url.searchParams.get("cursor") || undefined;
       // PR1: `?relation=` = um tipo (customer|personal|team|supplier|partner|automated),
       // `none` (sem tipo) ou `non_customer` (qualquer tipo fora do comercial).
@@ -845,6 +1138,7 @@ http.route({
   path: "/api/v1/contacts/create",
   method: "POST",
   handler: httpAction(async (ctx, request) => {
+    let idem = NO_CREATE_IDEMPOTENCY;
     try {
       const apiKeyRecord = await authenticateApiKey(ctx, request);
       const denied = requireRoutePermission(apiKeyRecord, "POST", "/api/v1/contacts/create");
@@ -859,7 +1153,18 @@ http.route({
         );
       }
 
+      if (body.allowDuplicate !== undefined && typeof body.allowDuplicate !== "boolean") {
+        return errorResponse("Invalid value for allowDuplicate: expected a boolean", 400);
+      }
+      const begun = await beginCreateIdempotency(ctx, request, apiKeyRecord, "contact_create", body);
+      if (begun.early) return begun.early;
+      idem = begun;
+
+      // Frente N (P1-7): telefone normalizado como o ingest grava; mesmo telefone/e-mail já visível = 409
+      // `duplicate` com o `contactId` existente (procure antes com GET /contacts/lookup). `allowDuplicate: true` força.
       const contactId = await ctx.runMutation(internal.contacts.internalCreateContact, {
+        normalizePhone: true,
+        ...(body.allowDuplicate === true ? {} : { failOnDuplicate: true }),
         organizationId: apiKeyRecord.organizationId,
         firstName: body.firstName,
         lastName: body.lastName,
@@ -895,8 +1200,16 @@ http.route({
         teamMemberId: apiKeyRecord.teamMemberId,
       });
 
-      return jsonResponse({ success: true, contactId }, 201);
+      return await idem.finish(jsonResponse({ success: true, contactId }, 201));
     } catch (error) {
+      await idem.release();
+      const data = convexErrorDataWithCode(error, DUPLICATE_CONTACT_CODE);
+      if (data) {
+        return new Response(
+          JSON.stringify({ error: data.message, code: DUPLICATE_CONTACT_CODE, contactId: data.contactId, matchedBy: data.matchedBy }),
+          { status: 409, headers: { "Content-Type": "application/json", ...corsHeaders } }
+        );
+      }
       return errorResponse(error instanceof Error ? error.message : "Internal server error");
     }
   }),
@@ -1084,6 +1397,56 @@ http.route({
         return errorResponse("channel inválido", 400);
       }
       const channelConfigParam = url.searchParams.get("channelConfigId");
+      const viewParam = url.searchParams.get("view");
+      if (viewParam && viewParam !== "compact" && viewParam !== "full") {
+        return errorResponse("Invalid value for view: expected compact or full", 400);
+      }
+      const compact = viewParam === "compact";
+
+      // Fila do inbox (frente N, P1-6): qualquer um destes filtros liga o modo fila, ordenado pela última
+      // mensagem (mais recente primeiro). Sem eles a rota responde exatamente como antes.
+      const unreadParam = url.searchParams.get("unread");
+      const assignedParam = url.searchParams.get("assignedTo");
+      const orderParam = url.searchParams.get("order");
+      const archivedParam = url.searchParams.get("archived");
+      if (unreadParam !== null && unreadParam !== "true" && unreadParam !== "false") {
+        return errorResponse("Invalid value for unread: expected true or false", 400);
+      }
+      if (archivedParam !== null && archivedParam !== "true" && archivedParam !== "false") {
+        return errorResponse("Invalid value for archived: expected true or false", 400);
+      }
+      if (orderParam !== null && orderParam !== "lastMessage") {
+        return errorResponse("Invalid value for order: expected lastMessage", 400);
+      }
+      if (unreadParam !== null || assignedParam !== null || orderParam !== null || archivedParam !== null) {
+        if (leadId || channelParam) {
+          return errorResponse("leadId and channel can't be combined with the queue filters (unread, assignedTo, order, archived)", 400);
+        }
+        const assignedTo =
+          assignedParam === null || assignedParam === ""
+            ? undefined
+            : assignedParam === "me"
+              ? apiKeyRecord.teamMemberId
+              : assignedParam === "unassigned"
+                ? ("unassigned" as const)
+                : (assignedParam as Id<"teamMembers">);
+        const queue = await ctx.runQuery(internal.restInbox.internalListConversationQueue, {
+          organizationId: apiKeyRecord.organizationId,
+          actorMemberId: apiKeyRecord.teamMemberId,
+          ...(unreadParam === "true" ? { unread: true } : {}),
+          ...(assignedTo !== undefined ? { assignedTo } : {}),
+          ...(archivedParam === "true" ? { archived: true } : {}),
+          ...(kindParam ? { kind: kindParam as "direct" | "group" | "all" } : {}),
+          ...(channelConfigParam ? { channelConfigId: channelConfigParam as Id<"channelConfigs"> } : {}),
+          limit: parseLimit(url.searchParams.get("limit"), 50, 200),
+          ...(cursor ? { cursor } : {}),
+        });
+        if (queue === "invalid_cursor") return errorResponse("Invalid cursor: use nextCursor from the previous page", 400);
+        return jsonResponse({
+          ...queue,
+          conversations: compact ? queue.conversations.map(compactConversationRow) : queue.conversations,
+        });
+      }
 
       const result = await ctx.runQuery(internal.conversations.internalGetConversations, {
         actorMemberId: apiKeyRecord.teamMemberId,
@@ -1096,6 +1459,9 @@ http.route({
         ...(kindParam ? { kind: kindParam as "direct" | "group" | "all" } : {}),
       });
 
+      if (compact && result && Array.isArray((result as any).conversations)) {
+        return jsonResponse({ ...(result as any), conversations: (result as any).conversations.map(compactConversationRow) });
+      }
       return jsonResponse(result as any);
     } catch (error) {
       return startConversationError(error);
@@ -1458,6 +1824,189 @@ http.route({
   }),
 });
 
+// ---- Inbox actions (frente N, P1-5): the same cores the app buttons use (`convex/restInbox.ts`) ----
+
+/** Erro das ações do inbox: regra de negócio (`ConvexError` do núcleo) = 400; o resto pela borda padrão. */
+function inboxActionError(error: unknown): Response {
+  if (error instanceof ConvexError) return errorResponse(plainErrorMessage(error), 400);
+  return errorResponse(error instanceof Error ? error.message : "Internal server error");
+}
+
+/** Corpo JSON objeto com `conversationId` (string). */
+async function inboxBody(request: Request): Promise<{ body: Record<string, unknown>; conversationId: Id<"conversations"> } | Response> {
+  const body = await request.json();
+  if (!body || typeof body !== "object" || Array.isArray(body)) return errorResponse(INVALID_JSON_MESSAGE, 400);
+  if (typeof body.conversationId !== "string" || !body.conversationId.trim()) {
+    return errorResponse("conversationId required", 400);
+  }
+  return { body, conversationId: body.conversationId.trim() as Id<"conversations"> };
+}
+
+// Mark a conversation as read (zeroes the unread counter, like opening it in the app)
+http.route({
+  path: "/api/v1/conversations/read",
+  method: "POST",
+  handler: httpAction(async (ctx, request) => {
+    try {
+      const auth = await authenticateApiKey(ctx, request);
+      const denied = requireRoutePermission(auth, "POST", "/api/v1/conversations/read");
+      if (denied) return denied;
+      const parsed = await inboxBody(request);
+      if (parsed instanceof Response) return parsed;
+      const result = await ctx.runMutation(internal.restInbox.internalRestMarkRead, {
+        organizationId: auth.organizationId,
+        actorMemberId: auth.teamMemberId,
+        conversationId: parsed.conversationId,
+      });
+      return jsonResponse(result);
+    } catch (error) {
+      return inboxActionError(error);
+    }
+  }),
+});
+
+// Archive / unarchive a conversation (`archived: false` brings it back)
+http.route({
+  path: "/api/v1/conversations/archive",
+  method: "POST",
+  handler: httpAction(async (ctx, request) => {
+    try {
+      const auth = await authenticateApiKey(ctx, request);
+      const denied = requireRoutePermission(auth, "POST", "/api/v1/conversations/archive");
+      if (denied) return denied;
+      const parsed = await inboxBody(request);
+      if (parsed instanceof Response) return parsed;
+      const archived = parsed.body.archived ?? true;
+      if (typeof archived !== "boolean") return errorResponse("Invalid value for archived: expected a boolean", 400);
+      const result = await ctx.runMutation(internal.restInbox.internalRestSetArchived, {
+        organizationId: auth.organizationId,
+        actorMemberId: auth.teamMemberId,
+        conversationId: parsed.conversationId,
+        archived,
+      });
+      return jsonResponse(result);
+    } catch (error) {
+      return inboxActionError(error);
+    }
+  }),
+});
+
+// Assume a conversation: a human key = the app's "Assume" (AI paused, lead to them); an AI key = becomes the
+// conversation's assignee (departments module) without pausing the native Attendant.
+http.route({
+  path: "/api/v1/conversations/assume",
+  method: "POST",
+  handler: httpAction(async (ctx, request) => {
+    try {
+      const auth = await authenticateApiKey(ctx, request);
+      const denied = requireRoutePermission(auth, "POST", "/api/v1/conversations/assume");
+      if (denied) return denied;
+      const parsed = await inboxBody(request);
+      if (parsed instanceof Response) return parsed;
+      const result = await ctx.runMutation(internal.restInbox.internalRestAssume, {
+        organizationId: auth.organizationId,
+        actorMemberId: auth.teamMemberId,
+        conversationId: parsed.conversationId,
+      });
+      return jsonResponse(result);
+    } catch (error) {
+      return inboxActionError(error);
+    }
+  }),
+});
+
+// AI state of a conversation (mode auto|suggest|classify|off, pause, who holds it, last AI run)
+http.route({
+  path: "/api/v1/conversations/ai-state",
+  method: "GET",
+  handler: httpAction(async (ctx, request) => {
+    try {
+      const auth = await authenticateApiKey(ctx, request);
+      const denied = requireRoutePermission(auth, "GET", "/api/v1/conversations/ai-state");
+      if (denied) return denied;
+      const conversationId = new URL(request.url).searchParams.get("conversationId")?.trim();
+      if (!conversationId) return errorResponse("conversationId required", 400);
+      const state = await ctx.runQuery(internal.restInbox.internalRestGetAiState, {
+        organizationId: auth.organizationId,
+        actorMemberId: auth.teamMemberId,
+        conversationId: conversationId as Id<"conversations">,
+      });
+      if (!state) return errorResponse("Conversation not found", 404);
+      return jsonResponse(state);
+    } catch (error) {
+      return inboxActionError(error);
+    }
+  }),
+});
+
+// Pause / resume the native AI on one conversation (`paused: false` resumes)
+http.route({
+  path: "/api/v1/conversations/ai-pause",
+  method: "POST",
+  handler: httpAction(async (ctx, request) => {
+    try {
+      const auth = await authenticateApiKey(ctx, request);
+      const denied = requireRoutePermission(auth, "POST", "/api/v1/conversations/ai-pause");
+      if (denied) return denied;
+      const parsed = await inboxBody(request);
+      if (parsed instanceof Response) return parsed;
+      const paused = parsed.body.paused ?? true;
+      if (typeof paused !== "boolean") return errorResponse("Invalid value for paused: expected a boolean", 400);
+      const result = await ctx.runMutation(internal.restInbox.internalRestSetAiPaused, {
+        organizationId: auth.organizationId,
+        actorMemberId: auth.teamMemberId,
+        conversationId: parsed.conversationId,
+        paused,
+      });
+      return jsonResponse(result);
+    } catch (error) {
+      return inboxActionError(error);
+    }
+  }),
+});
+
+// Ask a human for an act only a person may do (launch a campaign, activate a group post, remove an opt-out…):
+// notifies the members who hold that level, with a link to the entity. No new decision flow — the human
+// decides in the app as usual. One request per actor + kind + entity per hour.
+http.route({
+  path: "/api/v1/approvals/request",
+  method: "POST",
+  handler: httpAction(async (ctx, request) => {
+    try {
+      const auth = await authenticateApiKey(ctx, request);
+      const denied = requireRoutePermission(auth, "POST", "/api/v1/approvals/request");
+      if (denied) return denied;
+      const body = await request.json();
+      if (!body || typeof body !== "object" || Array.isArray(body)) return errorResponse(INVALID_JSON_MESSAGE, 400);
+      if (!isApprovalKind(body.kind)) {
+        return errorResponse("Invalid value for kind: expected campaign_launch, group_post_activate, opt_out_remove or custom", 400);
+      }
+      if (typeof body.note !== "string" || !body.note.trim()) return errorResponse("note required", 400);
+      if (body.entityId !== undefined && body.entityId !== null && typeof body.entityId !== "string") {
+        return errorResponse("Invalid value for entityId: expected a string", 400);
+      }
+      const result = await ctx.runMutation(internal.approvals.internalRequestApproval, {
+        organizationId: auth.organizationId,
+        actorMemberId: auth.teamMemberId,
+        kind: body.kind,
+        ...(typeof body.entityId === "string" && body.entityId.trim() ? { entityId: body.entityId.trim() } : {}),
+        note: body.note,
+      });
+      return jsonResponse(result, 201);
+    } catch (error) {
+      const data = convexErrorDataWithCode(error, APPROVAL_THROTTLED_CODE);
+      if (data) {
+        const retryAfter = typeof data.retryAfterSeconds === "number" ? data.retryAfterSeconds : 3600;
+        return new Response(
+          JSON.stringify({ error: data.message, code: APPROVAL_THROTTLED_CODE, retryAfterSeconds: retryAfter }),
+          { status: 429, headers: { "Content-Type": "application/json", "Retry-After": String(retryAfter), ...corsHeaders } }
+        );
+      }
+      return errorResponse(error instanceof Error ? error.message : "Internal server error");
+    }
+  }),
+});
+
 // Receive an inbound message from a contact (external bridges for any channel)
 http.route({
   path: "/api/v1/conversations/receive",
@@ -1767,6 +2316,32 @@ http.route({
       if (!fileUrl) return errorResponse("File not found", 404);
 
       return jsonResponse({ url: fileUrl });
+    } catch (error) {
+      return errorResponse(error instanceof Error ? error.message : "Internal server error");
+    }
+  }),
+});
+
+// Get file download URL — flat form (`?fileId=`). The Convex router has no path parameters, so the `:id` forms
+// above only match the literal path; this is the one clients (and the MCP `crm_get_file_url`) should call.
+http.route({
+  path: "/api/v1/files/url",
+  method: "GET",
+  handler: httpAction(async (ctx, request) => {
+    try {
+      const apiKeyRecord = await authenticateApiKey(ctx, request);
+      const denied = requireRoutePermission(apiKeyRecord, "GET", "/api/v1/files/url");
+      if (denied) return denied;
+      const fileId = new URL(request.url).searchParams.get("fileId")?.trim();
+      if (!fileId) return errorResponse("fileId required", 400);
+
+      const fileUrl = await ctx.runQuery(internal.files.internalGetFileUrl, {
+        actorMemberId: apiKeyRecord.teamMemberId,
+        fileId: fileId as Id<"files">,
+        organizationId: apiKeyRecord.organizationId,
+      });
+      if (!fileUrl) return errorResponse("File not found", 404);
+      return jsonResponse({ fileId, url: fileUrl });
     } catch (error) {
       return errorResponse(error instanceof Error ? error.message : "Internal server error");
     }
@@ -2452,6 +3027,7 @@ http.route({
   path: "/api/v1/activities",
   method: "POST",
   handler: httpAction(async (ctx, request) => {
+    let idem = NO_CREATE_IDEMPOTENCY;
     try {
       const apiKeyRecord = await authenticateApiKey(ctx, request);
       const denied = requireRoutePermission(apiKeyRecord, "POST", "/api/v1/activities");
@@ -2460,6 +3036,9 @@ http.route({
       if (!body.leadId) return errorResponse("leadId required", 400);
       if (!body.type) return errorResponse("type required", 400);
 
+      const begun = await beginCreateIdempotency(ctx, request, apiKeyRecord, "activity_create", body);
+      if (begun.early) return begun.early;
+      idem = begun;
       const activityId = await ctx.runMutation(internal.activities.internalCreateActivity, {
         leadId: body.leadId as Id<"leads">,
         type: body.type,
@@ -2468,8 +3047,9 @@ http.route({
         teamMemberId: apiKeyRecord.teamMemberId,
       });
 
-      return jsonResponse({ success: true, activityId }, 201);
+      return await idem.finish(jsonResponse({ success: true, activityId }, 201));
     } catch (error) {
+      await idem.release();
       return errorResponse(error instanceof Error ? error.message : "Internal server error");
     }
   }),
@@ -2513,7 +3093,7 @@ http.route({
       const url = new URL(request.url);
       const q = url.searchParams.get("q");
       if (!q) return errorResponse("q (search query) required", 400);
-      const limit = Math.min(parseInt(url.searchParams.get("limit") || "20"), 100);
+      const limit = parseLimit(url.searchParams.get("limit"), 20, 100);
 
       const contacts = await ctx.runQuery(internal.contacts.internalSearchContacts, {
         actorMemberId: apiKeyRecord.teamMemberId,
@@ -2523,6 +3103,34 @@ http.route({
       });
 
       return jsonResponse({ contacts });
+    } catch (error) {
+      return errorResponse(error instanceof Error ? error.message : "Internal server error");
+    }
+  }),
+});
+
+// Exact lookup by phone and/or e-mail (search before you create): same normalization and phone variants as the
+// WhatsApp ingest, so "+55 (11) 98888-7777" finds the contact stored as 5511988887777 / 551188887777.
+http.route({
+  path: "/api/v1/contacts/lookup",
+  method: "GET",
+  handler: httpAction(async (ctx, request) => {
+    try {
+      const apiKeyRecord = await authenticateApiKey(ctx, request);
+      const denied = requireRoutePermission(apiKeyRecord, "GET", "/api/v1/contacts/lookup");
+      if (denied) return denied;
+      const url = new URL(request.url);
+      const phone = url.searchParams.get("phone")?.trim() || undefined;
+      const email = url.searchParams.get("email")?.trim() || undefined;
+      if (!phone && !email) return errorResponse("phone or email required", 400);
+
+      const result = await ctx.runQuery(internal.contacts.internalLookupContacts, {
+        organizationId: apiKeyRecord.organizationId,
+        actorMemberId: apiKeyRecord.teamMemberId,
+        ...(phone ? { phone } : {}),
+        ...(email ? { email } : {}),
+      });
+      return jsonResponse({ found: result.contacts.length > 0, contacts: result.contacts, normalizedPhone: result.normalizedPhone });
     } catch (error) {
       return errorResponse(error instanceof Error ? error.message : "Internal server error");
     }
@@ -3178,7 +3786,7 @@ http.route({
       const url = new URL(request.url);
       const q = url.searchParams.get("q");
       if (!q) return errorResponse("q (search query) required", 400);
-      const limit = Math.min(parseInt(url.searchParams.get("limit") || "50"), 100);
+      const limit = parseLimit(url.searchParams.get("limit"), 50, 100);
 
       const tasks = await ctx.runQuery(internal.tasks.internalSearchTasks, {
         actorMemberId: apiKeyRecord.teamMemberId,
@@ -3199,6 +3807,7 @@ http.route({
   path: "/api/v1/tasks/create",
   method: "POST",
   handler: httpAction(async (ctx, request) => {
+    let idem = NO_CREATE_IDEMPOTENCY;
     try {
       const apiKeyRecord = await authenticateApiKey(ctx, request);
       const denied = requireRoutePermission(apiKeyRecord, "POST", "/api/v1/tasks/create");
@@ -3214,6 +3823,9 @@ http.route({
         recurrence = { ...recurrence, endDate: end.value };
       }
 
+      const begun = await beginCreateIdempotency(ctx, request, apiKeyRecord, "task_create", body);
+      if (begun.early) return begun.early;
+      idem = begun;
       const taskId = await ctx.runMutation(internal.tasks.internalCreateTask, {
         organizationId: apiKeyRecord.organizationId,
         title: body.title,
@@ -3231,8 +3843,9 @@ http.route({
         teamMemberId: apiKeyRecord.teamMemberId,
       });
 
-      return jsonResponse({ success: true, taskId }, 201);
+      return await idem.finish(jsonResponse({ success: true, taskId }, 201));
     } catch (error) {
+      await idem.release();
       return errorResponse(error instanceof Error ? error.message : "Internal server error");
     }
   }),
@@ -3420,7 +4033,7 @@ http.route({
       const url = new URL(request.url);
       const taskId = url.searchParams.get("taskId");
       if (!taskId) return errorResponse("taskId required", 400);
-      const limit = Math.min(parseInt(url.searchParams.get("limit") || "200"), 500);
+      const limit = parseLimit(url.searchParams.get("limit"), 200, 500);
       const cursor = url.searchParams.get("cursor") || undefined;
 
       const result = await ctx.runQuery(internal.taskComments.internalGetComments, {
@@ -3563,6 +4176,7 @@ http.route({
   path: "/api/v1/calendar/events/create",
   method: "POST",
   handler: httpAction(async (ctx, request) => {
+    let idem = NO_CREATE_IDEMPOTENCY;
     try {
       const apiKeyRecord = await authenticateApiKey(ctx, request);
       const denied = requireRoutePermission(apiKeyRecord, "POST", "/api/v1/calendar/events/create");
@@ -3571,6 +4185,9 @@ http.route({
       if (!body.title) return errorResponse("title required", 400);
       if (!isFiniteNumber(body.startTime) || !isFiniteNumber(body.endTime)) return errorResponse("startTime and endTime required (epoch ms)", 400);
 
+      const begun = await beginCreateIdempotency(ctx, request, apiKeyRecord, "calendar_event_create", body);
+      if (begun.early) return begun.early;
+      idem = begun;
       const eventId = await ctx.runMutation(internal.calendar.internalCreateEvent, {
         organizationId: apiKeyRecord.organizationId,
         title: body.title,
@@ -3593,8 +4210,9 @@ http.route({
         permissions: apiKeyRecord.permissions,
       });
 
-      return jsonResponse({ success: true, eventId }, 201);
+      return await idem.finish(jsonResponse({ success: true, eventId }, 201));
     } catch (error) {
+      await idem.release();
       return calendarError(error);
     }
   }),
@@ -4696,9 +5314,14 @@ function campaignErrorResponse(error: unknown) {
   return errorResponse(message, 400);
 }
 
+/**
+ * `?limit=` das listas. Ausente = `fallback`; acima do teto = o teto; não numérico, zero ou negativo = 400
+ * (E2E N12: antes caía calado no padrão e o cliente achava que tinha pedido 0 ou "abc").
+ */
 function parseLimit(raw: string | null, fallback: number, max: number): number {
-  const n = raw ? Number(raw) : fallback;
-  if (!Number.isFinite(n) || n <= 0) return fallback;
+  if (raw === null || raw.trim() === "") return fallback;
+  const n = Number(raw);
+  if (!Number.isFinite(n) || n < 1) throw new Error(`Invalid value for limit: expected a positive integer (max ${max})`);
   return Math.min(Math.floor(n), max);
 }
 
@@ -4870,6 +5493,7 @@ http.route({
   path: "/api/v1/campaigns/create",
   method: "POST",
   handler: httpAction(async (ctx, request) => {
+    let idem = NO_CREATE_IDEMPOTENCY;
     try {
       const apiKeyRecord = await authenticateApiKey(ctx, request);
       const denied = requireRoutePermission(apiKeyRecord, "POST", "/api/v1/campaigns/create");
@@ -4878,6 +5502,9 @@ http.route({
       if (!body.name) return errorResponse("name required", 400);
       if (!body.channelConfigId) return errorResponse("channelConfigId required", 400);
       if (!body.content) return errorResponse("content required", 400);
+      const begun = await beginCreateIdempotency(ctx, request, apiKeyRecord, "campaign_create", body);
+      if (begun.early) return begun.early;
+      idem = begun;
       const campaignId = await ctx.runMutation(internal.campaignsInternal.internalCreateCampaign, {
         organizationId: apiKeyRecord.organizationId,
         name: body.name,
@@ -4892,8 +5519,9 @@ http.route({
         actorMemberId: apiKeyRecord.teamMemberId,
         via: "api",
       });
-      return jsonResponse({ success: true, campaignId }, 201);
+      return await idem.finish(jsonResponse({ success: true, campaignId }, 201));
     } catch (error) {
+      await idem.release();
       return campaignErrorResponse(error);
     }
   }),
@@ -5322,12 +5950,20 @@ http.route({
       const url = new URL(request.url);
       const groupChatId = url.searchParams.get("groupChatId");
       if (!groupChatId) return errorResponse("groupChatId required", 400);
-      const messages = await ctx.runQuery(internal.groupsInternal.internalListGroupMessages, {
+      const { messages, monitored } = (await ctx.runQuery(internal.groupsInternal.internalListGroupMessages, {
         groupChatId: groupChatId as Id<"groupChats">,
         limit: parseLimit(url.searchParams.get("limit"), 50, 200),
         actorMemberId: apiKeyRecord.teamMemberId,
+        withMeta: true,
+      })) as { messages: unknown[]; monitored: boolean };
+      // E2E N10: sala não acompanhada não recebe mensagens novas; lista vazia sem aviso parecia "ninguém falou".
+      return jsonResponse({
+        messages,
+        monitored,
+        ...(monitored
+          ? {}
+          : { warning: "This group is not monitored: new messages are not ingested. Ask an admin to monitor it (POST /api/v1/groups/monitor)." }),
       });
-      return jsonResponse({ messages });
     } catch (error) {
       return groupErrorResponse(error);
     }
@@ -5670,6 +6306,15 @@ http.route({ path: "/api/v1/leads/delete", method: "OPTIONS", handler: optionsHa
 http.route({ path: "/api/v1/leads/move-stage", method: "OPTIONS", handler: optionsHandler });
 http.route({ path: "/api/v1/leads/assign", method: "OPTIONS", handler: optionsHandler });
 http.route({ path: "/api/v1/leads/handoff", method: "OPTIONS", handler: optionsHandler });
+http.route({ path: "/api/v1/leads/create", method: "OPTIONS", handler: optionsHandler });
+http.route({ path: "/api/v1/contacts/lookup", method: "OPTIONS", handler: optionsHandler });
+http.route({ path: "/api/v1/conversations/read", method: "OPTIONS", handler: optionsHandler });
+http.route({ path: "/api/v1/conversations/archive", method: "OPTIONS", handler: optionsHandler });
+http.route({ path: "/api/v1/conversations/assume", method: "OPTIONS", handler: optionsHandler });
+http.route({ path: "/api/v1/conversations/ai-state", method: "OPTIONS", handler: optionsHandler });
+http.route({ path: "/api/v1/conversations/ai-pause", method: "OPTIONS", handler: optionsHandler });
+http.route({ path: "/api/v1/files/url", method: "OPTIONS", handler: optionsHandler });
+http.route({ path: "/api/v1/approvals/request", method: "OPTIONS", handler: optionsHandler });
 http.route({ path: "/api/v1/contacts", method: "OPTIONS", handler: optionsHandler });
 http.route({ path: "/api/v1/contacts/create", method: "OPTIONS", handler: optionsHandler });
 http.route({ path: "/api/v1/contacts/get", method: "OPTIONS", handler: optionsHandler });

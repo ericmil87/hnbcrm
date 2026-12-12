@@ -221,6 +221,7 @@ const PORT_HELPERS: Record<string, { file: string; reason: string }> = {
   pauseHandler: { file: "groupPosts.ts", reason: "pausar publicação via authorizeGroupPost" },
   approvePendingHandler: { file: "groupPosts.ts", reason: "aprovar texto pendente via authorizeGroupPost" },
   rejectPendingHandler: { file: "groupPosts.ts", reason: "recusar texto pendente via authorizeGroupPost" },
+  loadForWrite: { file: "restInbox.ts", reason: "ações do inbox pela REST: conversa da org + assertConversationAccess do ator" },
   confirmPendingActionCore: { file: "lib/copilotPendingActions.ts", reason: "confirmação de ação pendente: recarrega a carteira de quem confirma e reconfere lead/sala/número" },
   restActorScope: { file: "lib/memberScopeRest.ts", reason: "escopo do ator REST via loadMemberScope" },
   restActor: { file: "lib/calendarCore.ts", reason: "ator REST do calendário com loadMemberScope" },
@@ -319,6 +320,7 @@ const PENDING_INTERNAL_PR3: Record<string, string> = {
 /** Internas que casam o padrão mas não servem leitura a um membro. */
 const INTERNAL_EXEMPT: Record<string, string> = {
   "agentRuns.ts:internalStartRun": "grava o log da execução com os ids recebidos; não lê conversa",
+  "restIdempotencyStore.ts:internalClaim": "reserva de Idempotency-Key das criações (tabela restIdempotencyKeys); não lê conversa",
   "notifications.ts:internalMarkAllReadBatch": "marca os avisos do PRÓPRIO membro",
   "opsContactRelation.ts:internalSetRelationByPhones": "ops por CLI (dryRun), não é superfície de membro",
   "schedulingExceptions.ts:internalProcessClosureBatch": "lote agendado do fechamento de recurso; actorMemberId só assina a auditoria",

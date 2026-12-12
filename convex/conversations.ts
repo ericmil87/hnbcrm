@@ -252,7 +252,7 @@ async function lastMessageFieldsByConversation(
   return map;
 }
 
-type InboxRowExtras = LastMessageFields & {
+export type InboxRowExtras = LastMessageFields & {
   groupChat: { subject: string; participantsCount: number; jid: string } | null;
   serviceWindowExpiresAt: number | null;
   serviceWindowApplies: boolean;
@@ -269,7 +269,7 @@ type InboxRowExtras = LastMessageFields & {
  * `INBOX_DENORM_READ=0` força o caminho antigo inteiro (kill switch).
  * No caminho novo `lastMessageBridgeExtra` é sempre `null`.
  */
-async function inboxRowExtras(
+export async function inboxRowExtras(
   ctx: { db: QueryCtx["db"] },
   conversations: Doc<"conversations">[]
 ): Promise<Map<string, InboxRowExtras>> {
@@ -1459,24 +1459,36 @@ export const setConversationArchived = mutation({
     if (!conversation) throw new Error("Conversa não encontrada");
     const member = await requirePermission(ctx, conversation.organizationId, "inbox", "reply");
     await assertConversationAccess(ctx, member, conversation);
-    // Desarquivar uma sala de grupo é RETOMAR o acompanhamento, decisão de
-    // `settings:manage` ("Acompanhar" no painel de canais). Deixar `inbox:reply`
-    // desfazer isso devolvia ao inbox uma conversa meio-viva: visível, com
-    // composer, mas com o grupo desmarcado.
-    if (!args.archived && conversation.kind === "group") {
-      await assertGroupConversationSendable(ctx, conversation);
-    }
-    const now = Date.now();
-    await ctx.db.patch(args.conversationId, {
-      archivedAt: args.archived ? now : undefined,
-      // Arquivar = dar a conversa por lida: zera o contador (badge e teto de
-      // `getInboxUnreadCount`). Desarquivar NÃO restaura o contador.
-      ...(args.archived ? { ...unreadFields(0), lastReadAt: now } : {}),
-      updatedAt: now,
-    });
+    await setConversationArchivedCore(ctx, conversation, args.archived);
     return null;
   },
 });
+
+/**
+ * Núcleo de arquivar/desarquivar (sem sessão; o chamador autorizou `inbox:reply` e a carteira).
+ * App (`setConversationArchived`) e REST (`restInbox.internalRestSetArchived`).
+ */
+export async function setConversationArchivedCore(
+  ctx: MutationCtx,
+  conversation: Doc<"conversations">,
+  archived: boolean
+): Promise<void> {
+  // Desarquivar uma sala de grupo é RETOMAR o acompanhamento, decisão de
+  // `settings:manage` ("Acompanhar" no painel de canais). Deixar `inbox:reply`
+  // desfazer isso devolvia ao inbox uma conversa meio-viva: visível, com
+  // composer, mas com o grupo desmarcado.
+  if (!archived && conversation.kind === "group") {
+    await assertGroupConversationSendable(ctx, conversation);
+  }
+  const now = Date.now();
+  await ctx.db.patch(conversation._id, {
+    archivedAt: archived ? now : undefined,
+    // Arquivar = dar a conversa por lida: zera o contador (badge e teto de
+    // `getInboxUnreadCount`). Desarquivar NÃO restaura o contador.
+    ...(archived ? { ...unreadFields(0), lastReadAt: now } : {}),
+    updatedAt: now,
+  });
+}
 
 // Exclui uma conversa SEM lead (leadId ausente ou apontando para lead já
 // apagado — legado/teste de integração). Conversa com lead existente sai pela
@@ -2476,9 +2488,10 @@ export async function internalSendMessageCore(
 
   const conversation = await ctx.db.get(args.conversationId);
   if (!conversation) throw new Error("Conversation not found");
-  // Guarda de org: o ator tem de pertencer à org da conversa (isolação de tenant)
+  // Guarda de org: o ator tem de pertencer à org da conversa (isolação de tenant). Mesma mensagem de
+  // conversa inexistente: outra org = não existe (a REST responde 404 sem confirmar o id).
   if (teamMember.organizationId !== conversation.organizationId) {
-    throw new Error("Membro não pertence à organização da conversa");
+    throw new Error("Conversation not found");
   }
   // Carteira por responsável: ANTES de qualquer efeito (mesmo "não encontrada" do envio do app).
   if (!args.systemIngest) await assertConversationAccess(ctx, teamMember, conversation);
@@ -4219,121 +4232,135 @@ export const markConversationRead = mutation({
     // leitura e o `unreadCount` (estado da conversa inteira) exigem `view_all`.
     const reader = await requirePermission(ctx, conversation.organizationId, "inbox", "view_own");
     await assertConversationAccess(ctx, reader, conversation);
-
-    // B1: abrir a conversa lê os avisos DELA para ESTE membro (mensagem nova,
-    // transferência, rascunho) — os de outros membros ficam como estão.
-    await resolveEntityNotifications(ctx, {
-      organizationId: conversation.organizationId,
-      target: { conversationId: args.conversationId },
-      memberId: reader._id,
-      resolvedByMemberId: reader._id,
-      reason: "conversation_opened",
-      types: ["new_message", "conversation_transferred", "ai_draft_pending"],
-    });
-
-    if (!seesWholeInbox(reader)) return null;
-
-    const now = Date.now();
-    const lastReadAt = conversation.lastReadAt ?? 0;
-
-    // Cap the batch: the newest 20 messages. (Older history is left as-is.)
-    const recent = await ctx.db
-      .query("messages")
-      .withIndex("by_conversation_and_created", (q) => q.eq("conversationId", args.conversationId))
-      .order("desc")
-      .take(20);
-    // Inbound GRAVADO depois da última leitura (dedupe pelo `lastReadAt`).
-    // Compara `_creationTime`, não `createdAt`: em grupo e em mensagem do
-    // aparelho `createdAt` é o `sentAt` do WhatsApp, que pode ser ANTERIOR ao
-    // `lastReadAt` (mídia lenta, reconexão) — a mensagem ficaria sem recibo.
-    // O ingest lê/patcha este mesmo doc da conversa, então o OCC serializa os
-    // dois e o `_creationTime` fica do lado certo da marca d'água.
-    const newInbound = recent.filter(
-      (m) => m.direction === "inbound" && m._creationTime > lastReadAt
-    );
-    if (newInbound.length === 0 && (conversation.unreadCount ?? 0) === 0) return null;
-
-    // Zera o contador de não lidas da equipe (badge da sidebar + destaque na
-    // lista) e avança a marca d'água — independe dos recibos logo abaixo.
-    await ctx.db.patch(args.conversationId, { ...unreadFields(0), lastReadAt: now });
-    // Foto de perfil do contato: só ao abrir com não lidas (o front chama esta
-    // mutation a cada mensagem vista, a cada ~400 ms; sem não lidas retornamos
-    // acima sem ler nada). Custo: lead + contato + 1 linha lateral; vencida →
-    // agenda `internalMaybeSchedule`. Contato antigo SEM não lidas ganha a foto
-    // quando escrever de novo (o ingest dispara o mesmo gatilho).
-    if (
-      conversation.channel === "whatsapp" &&
-      conversation.kind !== "group" &&
-      conversation.channelConfigId &&
-      contactAvatarFetchEnabled()
-    ) {
-      const avatarLead = await getLeadRef(ctx.db, conversation.leadId);
-      const avatarContact =
-        avatarLead && avatarLead.organizationId === conversation.organizationId && avatarLead.contactId
-          ? await ctx.db.get(avatarLead.contactId)
-          : null;
-      await maybeScheduleContactAvatar(ctx, { contact: avatarContact, conversation });
-    }
-
-    // Foto da sala (mesmo padrão): só ao abrir com não lidas; 1 leitura do doc do grupo.
-    if (conversation.kind === "group" && conversation.groupChatId && contactAvatarFetchEnabled()) {
-      const avatarGroup = await ctx.db.get(conversation.groupChatId);
-      if (avatarGroup && avatarGroup.organizationId === conversation.organizationId) {
-        await maybeScheduleGroupAvatar(ctx, { group: avatarGroup, conversation });
-      }
-    }
-
-    // Instagram/Messenger: "visto" para o cliente (best-effort, um POST por leitura).
-    if (conversation.channel === "instagram" || conversation.channel === "messenger") {
-      await ctx.scheduler.runAfter(0, internal.metaMessaging.internalSenderAction, {
-        conversationId: args.conversationId,
-        action: "mark_seen",
-      });
-      return null;
-    }
-
-    // Recibo só para quem tem id do provedor. `metadata.readAt` legado (antes da
-    // fase 2) continua respeitado, para não reenviar recibo de mensagem antiga
-    // na primeira leitura de uma conversa ainda sem `lastReadAt`.
-    const unread = newInbound.filter((m) => !!m.externalId && !m.metadata?.readAt);
-    if (unread.length === 0) return null;
-
-    if (conversation.channel === "whatsapp") {
-      const { config, toPhone } = await resolveWhatsappTarget(ctx, conversation);
-      if (config && configProvider(config) === "bridge" && toPhone) {
-        if (conversation.kind === "group") {
-          // Em grupo o `markread` do wuzapi precisa de DOIS endereços:
-          // `ChatPhone` = a sala, `SenderPhone` = o AUTOR da mensagem lida.
-          // Como cada mensagem tem um autor diferente, sai uma chamada por
-          // autor (e mensagem sem autor conhecido fica de fora — mandar o JID
-          // do grupo como remetente faria o gateway recusar o lote inteiro).
-          const byAuthor = new Map<string, string[]>();
-          for (const m of unread) {
-            const author =
-              m.senderLid ?? (m.senderPhone ? `${m.senderPhone}@s.whatsapp.net` : null);
-            if (!author) continue;
-            byAuthor.set(author, [...(byAuthor.get(author) ?? []), m.externalId!]);
-          }
-          for (const [author, ids] of byAuthor) {
-            await ctx.scheduler.runAfter(0, internal.whatsapp.internalBridgeMarkRead, {
-              configId: config._id,
-              chatPhone: toPhone,
-              senderPhone: author,
-              externalIds: ids,
-            });
-          }
-        } else {
-          await ctx.scheduler.runAfter(0, internal.whatsapp.internalBridgeMarkRead, {
-            configId: config._id,
-            chatPhone: toPhone,
-            externalIds: unread.map((m) => m.externalId!),
-          });
-        }
-      }
-    }
+    await markConversationReadCore(ctx, conversation, reader);
     return null;
   },
 });
+
+/**
+ * Núcleo de "marcar como lida" (sem sessão): o chamador autorizou `inbox:view_own` e a carteira.
+ * Usado por `markConversationRead` (app) e pela REST (`restInbox.internalRestMarkRead`).
+ * Devolve `true` quando o contador da conversa foi zerado agora.
+ */
+export async function markConversationReadCore(
+  ctx: MutationCtx,
+  conversation: Doc<"conversations">,
+  reader: Doc<"teamMembers">
+): Promise<boolean> {
+  const args = { conversationId: conversation._id };
+  // B1: abrir a conversa lê os avisos DELA para ESTE membro (mensagem nova,
+  // transferência, rascunho) — os de outros membros ficam como estão.
+  await resolveEntityNotifications(ctx, {
+    organizationId: conversation.organizationId,
+    target: { conversationId: args.conversationId },
+    memberId: reader._id,
+    resolvedByMemberId: reader._id,
+    reason: "conversation_opened",
+    types: ["new_message", "conversation_transferred", "ai_draft_pending"],
+  });
+
+  if (!seesWholeInbox(reader)) return false;
+
+  const now = Date.now();
+  const lastReadAt = conversation.lastReadAt ?? 0;
+
+  // Cap the batch: the newest 20 messages. (Older history is left as-is.)
+  const recent = await ctx.db
+    .query("messages")
+    .withIndex("by_conversation_and_created", (q) => q.eq("conversationId", args.conversationId))
+    .order("desc")
+    .take(20);
+  // Inbound GRAVADO depois da última leitura (dedupe pelo `lastReadAt`).
+  // Compara `_creationTime`, não `createdAt`: em grupo e em mensagem do
+  // aparelho `createdAt` é o `sentAt` do WhatsApp, que pode ser ANTERIOR ao
+  // `lastReadAt` (mídia lenta, reconexão) — a mensagem ficaria sem recibo.
+  // O ingest lê/patcha este mesmo doc da conversa, então o OCC serializa os
+  // dois e o `_creationTime` fica do lado certo da marca d'água.
+  const newInbound = recent.filter(
+    (m) => m.direction === "inbound" && m._creationTime > lastReadAt
+  );
+  if (newInbound.length === 0 && (conversation.unreadCount ?? 0) === 0) return false;
+
+  // Zera o contador de não lidas da equipe (badge da sidebar + destaque na
+  // lista) e avança a marca d'água — independe dos recibos logo abaixo.
+  await ctx.db.patch(args.conversationId, { ...unreadFields(0), lastReadAt: now });
+  // Foto de perfil do contato: só ao abrir com não lidas (o front chama esta
+  // mutation a cada mensagem vista, a cada ~400 ms; sem não lidas retornamos
+  // acima sem ler nada). Custo: lead + contato + 1 linha lateral; vencida →
+  // agenda `internalMaybeSchedule`. Contato antigo SEM não lidas ganha a foto
+  // quando escrever de novo (o ingest dispara o mesmo gatilho).
+  if (
+    conversation.channel === "whatsapp" &&
+    conversation.kind !== "group" &&
+    conversation.channelConfigId &&
+    contactAvatarFetchEnabled()
+  ) {
+    const avatarLead = await getLeadRef(ctx.db, conversation.leadId);
+    const avatarContact =
+      avatarLead && avatarLead.organizationId === conversation.organizationId && avatarLead.contactId
+        ? await ctx.db.get(avatarLead.contactId)
+        : null;
+    await maybeScheduleContactAvatar(ctx, { contact: avatarContact, conversation });
+  }
+
+  // Foto da sala (mesmo padrão): só ao abrir com não lidas; 1 leitura do doc do grupo.
+  if (conversation.kind === "group" && conversation.groupChatId && contactAvatarFetchEnabled()) {
+    const avatarGroup = await ctx.db.get(conversation.groupChatId);
+    if (avatarGroup && avatarGroup.organizationId === conversation.organizationId) {
+      await maybeScheduleGroupAvatar(ctx, { group: avatarGroup, conversation });
+    }
+  }
+
+  // Instagram/Messenger: "visto" para o cliente (best-effort, um POST por leitura).
+  if (conversation.channel === "instagram" || conversation.channel === "messenger") {
+    await ctx.scheduler.runAfter(0, internal.metaMessaging.internalSenderAction, {
+      conversationId: args.conversationId,
+      action: "mark_seen",
+    });
+    return true;
+  }
+
+  // Recibo só para quem tem id do provedor. `metadata.readAt` legado (antes da
+  // fase 2) continua respeitado, para não reenviar recibo de mensagem antiga
+  // na primeira leitura de uma conversa ainda sem `lastReadAt`.
+  const unread = newInbound.filter((m) => !!m.externalId && !m.metadata?.readAt);
+  if (unread.length === 0) return true;
+
+  if (conversation.channel === "whatsapp") {
+    const { config, toPhone } = await resolveWhatsappTarget(ctx, conversation);
+    if (config && configProvider(config) === "bridge" && toPhone) {
+      if (conversation.kind === "group") {
+        // Em grupo o `markread` do wuzapi precisa de DOIS endereços:
+        // `ChatPhone` = a sala, `SenderPhone` = o AUTOR da mensagem lida.
+        // Como cada mensagem tem um autor diferente, sai uma chamada por
+        // autor (e mensagem sem autor conhecido fica de fora — mandar o JID
+        // do grupo como remetente faria o gateway recusar o lote inteiro).
+        const byAuthor = new Map<string, string[]>();
+        for (const m of unread) {
+          const author =
+            m.senderLid ?? (m.senderPhone ? `${m.senderPhone}@s.whatsapp.net` : null);
+          if (!author) continue;
+          byAuthor.set(author, [...(byAuthor.get(author) ?? []), m.externalId!]);
+        }
+        for (const [author, ids] of byAuthor) {
+          await ctx.scheduler.runAfter(0, internal.whatsapp.internalBridgeMarkRead, {
+            configId: config._id,
+            chatPhone: toPhone,
+            senderPhone: author,
+            externalIds: ids,
+          });
+        }
+      } else {
+        await ctx.scheduler.runAfter(0, internal.whatsapp.internalBridgeMarkRead, {
+          configId: config._id,
+          chatPhone: toPhone,
+          externalIds: unread.map((m) => m.externalId!),
+        });
+      }
+    }
+  }
+  return true;
+}
 
 // ── Controle explícito da IA por conversa (flag durável — nada de heurística
 // de "escanear mensagens recentes"; a elegibilidade do atendente lê isto) ──
@@ -4350,28 +4377,39 @@ export const setAiPaused = mutation({
     if (!conversation) throw new Error("Conversa não encontrada");
     const member = await requirePermission(ctx, conversation.organizationId, "inbox", "reply");
     await assertConversationAccess(ctx, member, conversation);
-
-    const now = Date.now();
-    await ctx.db.patch(args.conversationId, {
-      aiPausedUntil: args.paused ? Number.MAX_SAFE_INTEGER : undefined,
-      updatedAt: now,
-    });
-
-    if (conversation.leadId) {
-      await ctx.db.insert("activities", {
-        organizationId: conversation.organizationId,
-        leadId: conversation.leadId,
-        type: "note",
-        actorId: member._id,
-        actorType: "human",
-        content: args.paused ? "IA pausada nesta conversa" : "IA reativada nesta conversa",
-        metadata: { conversationId: args.conversationId },
-        createdAt: now,
-      });
-    }
+    await setAiPausedCore(ctx, { conversation, member, paused: args.paused });
     return null;
   },
 });
+
+/**
+ * Núcleo de "Pausar/retomar a IA" (sem sessão; o chamador autorizou `inbox:reply` e a carteira).
+ * App (`setAiPaused`) e REST (`restInbox.internalRestSetAiPaused`, `via: "api"` na atividade).
+ */
+export async function setAiPausedCore(
+  ctx: MutationCtx,
+  params: { conversation: Doc<"conversations">; member: Doc<"teamMembers">; paused: boolean; via?: "api" }
+): Promise<void> {
+  const { conversation, member } = params;
+  const now = Date.now();
+  await ctx.db.patch(conversation._id, {
+    aiPausedUntil: params.paused ? Number.MAX_SAFE_INTEGER : undefined,
+    updatedAt: now,
+  });
+
+  if (conversation.leadId) {
+    await ctx.db.insert("activities", {
+      organizationId: conversation.organizationId,
+      leadId: conversation.leadId,
+      type: "note",
+      actorId: member._id,
+      actorType: member.type === "ai" ? "ai" : "human",
+      content: params.paused ? "IA pausada nesta conversa" : "IA reativada nesta conversa",
+      metadata: { conversationId: conversation._id, ...(params.via ? { via: params.via } : {}) },
+      createdAt: now,
+    });
+  }
+}
 
 // "Assumir conversa": pausa a IA E atribui o lead ao humano numa só transação.
 // O commit transacional do atendente (internalCommitAiReply) relê estes campos —

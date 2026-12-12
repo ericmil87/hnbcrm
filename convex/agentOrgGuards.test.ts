@@ -182,7 +182,8 @@ describe("guardas de org nas internal.* (F0)", () => {
         content: "invasão cross-tenant",
         teamMemberId: memberB,
       })
-    ).rejects.toThrow(/não pertence à organização/);
+      // E2E N5: o mesmo "não encontrada" de conversa inexistente (a REST responde 404 sem confirmar o id).
+    ).rejects.toThrow(/Conversation not found/);
   });
 
   test("internalRequestHandoff: ator de outra org é recusado", async () => {

@@ -201,6 +201,8 @@ export const internalCreateActivity = internalMutation({
 
     const teamMember = await ctx.db.get(args.teamMemberId);
     if (!teamMember) throw new Error("Team member not found");
+    // Lead de OUTRA org = "não encontrado" também para quem vê tudo (admin): antes só a regra do restrito barrava.
+    if (lead.organizationId !== teamMember.organizationId) throw new Error("Lead not found");
 
     // Carteira por responsável: lead fora dela = o mesmo "Lead not found" do inexistente. Lead de
     // OUTRA org também (a regra do restrito nega qualquer lead que não é dele).

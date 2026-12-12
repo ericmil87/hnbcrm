@@ -427,6 +427,11 @@ const golden: Array<[CopyInput, { title: string; body?: string }]> = [
     { title: "O suporte respondeu o chamado #12 (3 mensagens)", body: "Não consigo conectar" },
   ],
   [{ type: "support_reply", ticketNumber: 7, kind: "resolved" }, { title: "Chamado #7 marcado como resolvido" }],
+  [
+    { type: "approval_requested", kind: "campaign_launch", actorName: "Agente SDR", entityName: "Black Friday", note: "Lista revisada" },
+    { title: "Agente SDR pede aprovação para lançar a campanha Black Friday", body: "Lista revisada" },
+  ],
+  [{ type: "approval_requested", kind: "custom", note: "Desconto de 20%?" }, { title: "Um agente pede uma decisão sua", body: "Desconto de 20%?" }],
 ];
 
 describe("notificationCopy — golden por tipo (PT-BR)", () => {

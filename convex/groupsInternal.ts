@@ -132,15 +132,21 @@ export const internalResolveGroupConversation = internalQuery({
  * telefone já era conhecido (D3).
  */
 export const internalListGroupMessages = internalQuery({
-  args: { groupChatId: v.id("groupChats"), limit: v.optional(v.number()), ...actor },
+  args: {
+    groupChatId: v.id("groupChats"),
+    limit: v.optional(v.number()),
+    // E2E N10: `true` = `{ messages, monitored }` (a rota avisa quando a sala não é acompanhada). Ausente = a lista.
+    withMeta: v.optional(v.boolean()),
+    ...actor,
+  },
   returns: v.any(),
-  handler: async (ctx, args) => {
+  handler: async (ctx, { withMeta, ...args }) => {
     const group = await ctx.db.get(args.groupChatId);
     if (!group) throw new Error("Grupo não encontrado");
     // Carteira por responsável: sala fora dela = o MESMO "Grupo não encontrado" de sala inexistente.
     const { scope } = await authorizeGroupsScoped(ctx, group.organizationId, "inbox", "view_own", args.actorMemberId);
     await assertGroupVisible(ctx, scope, group);
-    if (!group.conversationId) return [];
+    if (!group.conversationId) return withMeta ? { messages: [], monitored: group.monitored } : [];
 
     const limit = Math.max(1, Math.min(200, args.limit ?? 50));
     const conversationId = group.conversationId;
@@ -159,7 +165,7 @@ export const internalListGroupMessages = internalQuery({
       messages.map((m) => m.senderContactId)
     );
 
-    return messages.map((m: Doc<"messages">) => ({
+    const rows = messages.map((m: Doc<"messages">) => ({
       _id: m._id,
       conversationId: m.conversationId,
       direction: m.direction,
@@ -182,6 +188,7 @@ export const internalListGroupMessages = internalQuery({
       transcriptText: m.transcriptText ?? null,
       imageDescription: m.imageDescription ?? null,
     }));
+    return withMeta ? { messages: rows, monitored: group.monitored } : rows;
   },
 });
 

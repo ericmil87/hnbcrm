@@ -2636,7 +2636,10 @@ const applicationTables = {
       // Agenda v2 — outra pessoa (equipe, Copiloto, API, IA) marcou, remarcou ou cancelou um horário DO profissional; `data.appointmentId`.
       v.literal("appointment_changed_by_other"),
       // Suporte — o suporte respondeu (ou resolveu) o chamado que o membro abriu. `data.ticketId`.
-      v.literal("support_reply")
+      v.literal("support_reply"),
+      // REST/MCP — um agente pediu a um humano um ato que só pessoa faz (lançar campanha, ativar
+      // publicação, remover opt-out, outro). `data.kind`, `data.path` (link no app), `data.note`.
+      v.literal("approval_requested")
     ),
     title: v.string(),
     body: v.optional(v.string()),
@@ -4118,7 +4121,18 @@ const applicationTables = {
   // Registro técnico: fora do backup (EXCLUDED_BACKUP_TABLES), apagado no purge da org.
   restIdempotencyKeys: defineTable({
     organizationId: v.id("organizations"),
-    scope: v.literal("send_template"),
+    // `send_template` (envio de template) e as criações da REST com `Idempotency-Key` (frente N):
+    // uma linha por criação, com a resposta guardada em `resultJson` para a repetição.
+    scope: v.union(
+      v.literal("send_template"),
+      v.literal("lead_create"),
+      v.literal("inbound_lead"),
+      v.literal("contact_create"),
+      v.literal("task_create"),
+      v.literal("campaign_create"),
+      v.literal("activity_create"),
+      v.literal("calendar_event_create")
+    ),
     // Opcional só por linhas antigas (24 h) gravadas antes do ator entrar no escopo; toda gravação
     // nova leva o ator, e a consulta sempre filtra por ele (linha sem ator nunca é casada).
     actorMemberId: v.optional(v.id("teamMembers")),
@@ -4127,6 +4141,11 @@ const applicationTables = {
     fingerprint: v.string(),
     conversationId: v.optional(v.id("conversations")),
     messageId: v.optional(v.id("messages")),
+    // Criações da REST: `pending` enquanto a 1ª chamada roda (outra com a mesma chave recebe 409
+    // "em andamento"); depois, o status e o corpo JSON da resposta de sucesso, devolvidos na repetição.
+    pending: v.optional(v.boolean()),
+    resultStatus: v.optional(v.number()),
+    resultJson: v.optional(v.string()),
     createdAt: v.number(),
   })
     .index("by_organization_and_scope_and_actor_and_key", ["organizationId", "scope", "actorMemberId", "key"])
