@@ -1327,7 +1327,7 @@ The size and type that count are the REAL ones of the uploaded blob (the declare
 **Response:** \`{ success: true, fileId, size, mimeType }\`
 
 #### GET /api/v1/files/url
-Get a download URL for a message attachment, lead document or contact photo. **Query params:** fileId (required). Any other file type, another organization's or out-of-scope file → 404.
+Get a download URL for a message attachment, lead document or contact photo. **Query params:** fileId (required). Any other file type, another organization's or out-of-scope file → 404. A message attachment also needs \`inbox: view_own\` on the key's effective permissions (without it → the same 404).
 
 **Response:** \`{ fileId, url }\` — the URL works for as long as the file exists and needs no API key: treat it as a secret.
 

@@ -1260,7 +1260,7 @@ const OPENAPI_BASE = `{
           "Arquivos"
         ],
         "summary": "URL de download de arquivo",
-        "description": "URL de download de um anexo de mensagem, documento de lead ou foto de contato (forma plana; as rotas com :id não casam no router do Convex). Outro tipo de arquivo, de outra organização ou fora da carteira = 404. A URL vale enquanto o arquivo existir e não pede chave: trate como segredo. Requer permissão leads: view_own na chave de API.",
+        "description": "URL de download de um anexo de mensagem, documento de lead ou foto de contato (forma plana; as rotas com :id não casam no router do Convex). Outro tipo de arquivo, de outra organização ou fora da carteira = 404. Anexo de mensagem exige também inbox: view_own nas permissões efetivas (sem ela, o mesmo 404). A URL vale enquanto o arquivo existir e não pede chave: trate como segredo. Requer permissão leads: view_own na chave de API.",
         "operationId": "getFileUrlByQuery",
         "parameters": [
           {

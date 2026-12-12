@@ -2574,11 +2574,15 @@ http.route({
       if (!fileId) return errorResponse("fileId required", 400);
 
       // Só arquivos de atendimento (anexo, documento de lead, foto de contato); o resto (importação, avatar…) = 404.
+      // Anexo de mensagem é conteúdo da conversa: sem `inbox: view_own` nas permissões efetivas = o mesmo 404.
+      const onlyTypes = hasPermission(apiKeyRecord.permissions, "inbox", "view_own")
+        ? ["message_attachment", "lead_document", "contact_photo"]
+        : ["lead_document", "contact_photo"];
       const fileUrl = await ctx.runQuery(internal.files.internalGetFileUrl, {
         actorMemberId: apiKeyRecord.teamMemberId,
         fileId: fileId as Id<"files">,
         organizationId: apiKeyRecord.organizationId,
-        onlyTypes: ["message_attachment", "lead_document", "contact_photo"],
+        onlyTypes,
       });
       if (!fileUrl) return errorResponse("File not found", 404);
       return jsonResponse({ fileId, url: fileUrl });
