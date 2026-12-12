@@ -17,8 +17,21 @@
  */
 import { checkUrl, SafeFetchErrorCode } from "./safeFetch";
 
-/** Tempo limite de cada tentativa (DNS + conexão + resposta). */
-export const WEBHOOK_TIMEOUT_MS = 10_000;
+/**
+ * Tempo limite de cada tentativa (DNS + conexão + resposta). 30 s: receptores
+ * lentos (n8n, Make) que respondem 200 em 10–20 s não podem virar repetição.
+ * Com `WEBHOOK_BATCH_SIZE` POSTs em paralelo, um lote leva no máximo ~30 s.
+ */
+export const WEBHOOK_TIMEOUT_MS = 30_000;
+/**
+ * Um ciclo do worker drena lotes em laço até este orçamento e então se reagenda.
+ * Limite de uma action Convex: 10 min. Pior caso = orçamento + 1 lote (30 s,
+ * pois os 10 POSTs do lote correm em paralelo e o tempo limite cobre todos os
+ * saltos) + gravações ≈ 5 min, com folga.
+ */
+export const WEBHOOK_DRAIN_BUDGET_MS = 4 * 60_000;
+/** Saltos 307/308 seguidos por tentativa (cada um revalidado, sempre https). */
+export const WEBHOOK_MAX_REDIRECTS = 3;
 /** Teto de bytes LIDOS da resposta do receptor (o resto é descartado). */
 export const WEBHOOK_MAX_RESPONSE_BYTES = 16 * 1024;
 /**
@@ -187,8 +200,8 @@ export async function buildWebhookHeaders(args: WebhookHeaderArgs): Promise<Reco
 // ---------------------------------------------------------------------------
 
 const ERROR_TEXT: Partial<Record<SafeFetchErrorCode, string>> = {
-  TOO_MANY_REDIRECTS: "Redirecionamento recusado (webhooks não seguem redirecionamento).",
-  TIMEOUT: "Sem resposta em 10 s.",
+  TOO_MANY_REDIRECTS: "Redirecionamentos demais (máximo 3 saltos 307/308).",
+  TIMEOUT: "Sem resposta em 30 s.",
   DNS_FAILED: "Não encontrei o endereço (DNS).",
   IP_BLOCKED: "O endereço aponta para uma rede interna: entrega bloqueada.",
   HOST_BLOCKED: "O endereço não é público: entrega bloqueada.",
@@ -198,9 +211,27 @@ const ERROR_TEXT: Partial<Record<SafeFetchErrorCode, string>> = {
 };
 
 /** Erro curto para o histórico. Nunca leva corpo de resposta, URL ou segredo. */
-export function describeDeliveryFailure(code: SafeFetchErrorCode, status?: number): string {
+export function describeDeliveryFailure(code: SafeFetchErrorCode, status?: number, reason?: string): string {
   if (code === "HTTP_STATUS") return status ? `HTTP ${status}` : "Resposta inválida.";
+  if (code === "TOO_MANY_REDIRECTS" && reason === "post-redirect") {
+    return `Redirecionamento ${status ?? "30x"}: atualize a URL para o destino final.`;
+  }
+  if (code === "SCHEME" && reason === "redirect-downgrade") return "Redirecionamento para http recusado: use a URL https final.";
   return (ERROR_TEXT[code] ?? "Falha na entrega.").slice(0, WEBHOOK_ERROR_MAX_CHARS);
+}
+
+/** HTTP 410 (Gone): o receptor disse que o endereço acabou. Falha definitiva, sem novas tentativas. */
+export function isPermanentFailure(httpStatus?: number): boolean {
+  return httpStatus === 410;
+}
+
+/** `origin` da URL (sem caminho, que pode carregar segredo); vazio se inválida. */
+export function urlOrigin(url: string): string {
+  try {
+    return new URL(url.trim()).origin;
+  } catch {
+    return "";
+  }
 }
 
 export function shouldAutoDisable(state: { consecutiveFailures: number; failingSince?: number }, now: number): boolean {

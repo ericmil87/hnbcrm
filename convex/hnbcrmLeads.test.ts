@@ -119,7 +119,7 @@ describe("gancho de cadastro", () => {
     expect(audits.some((a) => a.entityType === "lead" && a.action === "create")).toBe(true);
 
     const names = await scheduledNames();
-    expect(names.filter((n) => /triggerWebhooks|inboundLeadWelcome|dispatchNotification|sendTransactional/.test(n))).toEqual([]);
+    expect(names.filter((n) => /triggerWebhooks|internalEnqueueEvent|inboundLeadWelcome|dispatchNotification|sendTransactional/.test(n))).toEqual([]);
   });
 
   test("sem env, env inválida ou org inexistente: não faz nada e não lança", async () => {
@@ -286,7 +286,7 @@ describe("contato/consultoria", () => {
     const acts = await t.run((ctx) => ctx.db.query("activities").withIndex("by_lead", (q) => q.eq("leadId", lead._id)).collect());
     expect(acts.find((a) => a.type === "note")?.content).toContain("Quero organizar o atendimento");
     const names = await scheduledNames();
-    expect(names.filter((n) => /triggerWebhooks|inboundLeadWelcome/.test(n))).toEqual([]);
+    expect(names.filter((n) => /triggerWebhooks|internalEnqueueEvent|inboundLeadWelcome/.test(n))).toEqual([]);
 
     // Mesmo pedido de novo: nota no lead aberto, sem lead novo.
     await t.mutation(internal.hnbcrmLeads.internalSubmitContactRequest, VALID);

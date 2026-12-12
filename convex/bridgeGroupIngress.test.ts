@@ -48,6 +48,8 @@ beforeEach(() => {
   vi.stubEnv("WA_BRIDGE_HMAC_SECRET", HMAC_SECRET);
 });
 afterEach(() => {
+  // Sempre, mesmo se o teste falhar no meio: o conector falso não vaza para o próximo.
+  setSafeFetchDepsForTests(null);
   vi.useRealTimers();
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
@@ -1166,7 +1168,6 @@ describe("guardas de envio numa sala (review de correção nº 2)", () => {
       .map((b) => b.event);
     expect(events).toContain("group.message.sent");
     expect(events).not.toContain("message.sent");
-    setSafeFetchDepsForTests(null);
   });
 });
 

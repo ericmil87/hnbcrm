@@ -128,6 +128,7 @@ export const EXCLUDED_BACKUP_TABLES: readonly string[] = [
   "webhookDeliveries",
   "webhookPayloads",
   "webhookDeliveryState",
+  "webhookDeliveryHealth",
 ];
 
 /**

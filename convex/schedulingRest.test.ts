@@ -84,10 +84,15 @@ beforeEach(async () => {
   await mkKey("outsider", s.outsider.memberId, s.otherOrgId);
 });
 afterEach(async () => {
-  expect(await schedInvariantProblems(t, s.orgId, Date.now())).toEqual([]);
-  await t.finishAllScheduledFunctions(vi.runAllTimers);
-  vi.useRealTimers();
-  vi.unstubAllGlobals();
+  try {
+    expect(await schedInvariantProblems(t, s.orgId, Date.now())).toEqual([]);
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+  } finally {
+    // Sempre, mesmo se o teste falhar no meio: o conector falso não vaza para o próximo.
+    setSafeFetchDepsForTests(null);
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  }
 });
 
 type Json = Record<string, any>;
@@ -731,7 +736,6 @@ describe("webhooks e auditoria da porta", () => {
     expect(delivered.join("")).not.toMatch(/interno|phone|email/);
     const acts = await t.run((ctx) => ctx.db.query("activities").collect());
     expect(acts.some((x) => x.type === "appointment_booked")).toBe(true);
-    setSafeFetchDepsForTests(null);
   });
 });
 

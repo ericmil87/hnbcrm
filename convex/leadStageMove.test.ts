@@ -153,7 +153,7 @@ async function webhookEvents() {
   return await t.run(async (ctx) => {
     const scheduled = await ctx.db.system.query("_scheduled_functions").collect();
     return scheduled
-      .filter((j) => j.name.includes("triggerWebhooks"))
+      .filter((j) => j.name.includes("internalEnqueueEvent"))
       .map((j) => j.args[0] as { event: string; payload: Record<string, any> });
   });
 }

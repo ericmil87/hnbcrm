@@ -13,9 +13,11 @@ import { createNotification } from "./lib/notify";
 import { notificationCopy } from "./lib/notificationCopy";
 import {
   autoDisableReason,
+  isPermanentFailure,
   nextRetryDelayMs,
   shouldAutoDisable,
   WEBHOOK_BATCH_SIZE,
+  WEBHOOK_MAX_ATTEMPTS,
   WEBHOOK_DELIVERY_RETENTION_MS,
   WEBHOOK_ERROR_MAX_CHARS,
   WEBHOOK_LEASE_MS,
@@ -25,10 +27,10 @@ import {
   cancelPendingDeliveries,
   enqueueDelivery,
   getDeliveryState,
+  getOrCreateHealth,
   scheduleNextOrIdle,
   scheduleWorker,
 } from "./lib/webhookQueue";
-import { WEBHOOK_TRIGGERED_STAMP_MS } from "./webhookTrigger";
 import { internal } from "./_generated/api";
 import { cronsDisabled } from "./lib/cronGuard";
 
@@ -50,14 +52,16 @@ function secretMaterial(w: Doc<"webhooks">) {
 }
 
 // ---------------------------------------------------------------------------
-// Worker: pegar lote e registrar resultado
+// Worker: pegar lote, registrar resultado, fim do ciclo
 // ---------------------------------------------------------------------------
 
 /**
  * Pega até `WEBHOOK_BATCH_SIZE` entregas vencidas do webhook e as "aluga"
  * (`nextAttemptAt = agora + lease`, `attempt + 1`): se o worker morrer sem
- * registrar, elas voltam sozinhas depois do lease. `null` = worker obsoleto.
- * Lote vazio já decide o próximo agendamento (ou ocioso).
+ * registrar, elas voltam sozinhas depois do lease. `null` = worker obsoleto ou
+ * webhook desativado/apagado (o ciclo acaba). Lote vazio = nada vencido agora.
+ * NÃO grava `webhookDeliveryState` (que o enfileiramento lê): o estado só muda
+ * quando o agendamento muda (`internalFinishDrain`).
  */
 export const internalClaim = internalMutation({
   args: { webhookId: v.id("webhooks"), seq: v.number() },
@@ -82,6 +86,12 @@ export const internalClaim = internalMutation({
     if (!state || state.workerSeq !== args.seq) return null;
     const now = Date.now();
     const webhook = await ctx.db.get(args.webhookId);
+    if (!webhook || !webhook.isActive) {
+      // Desativado/apagado entre o enfileiramento e o envio: não entrega (cancela em lotes) e fica ocioso.
+      await cancelPendingDeliveries(ctx, args.webhookId, now, webhook ? "Webhook desativado." : "Webhook excluído.");
+      await ctx.db.patch(state._id, { workerRunAt: undefined, workerJobId: undefined });
+      return null;
+    }
     const due = await ctx.db
       .query("webhookDeliveries")
       .withIndex("by_webhook_and_status_and_next_attempt", (q) =>
@@ -89,21 +99,17 @@ export const internalClaim = internalMutation({
       )
       .take(WEBHOOK_BATCH_SIZE);
 
-    if (!webhook || !webhook.isActive) {
-      // Desativado/apagado entre o enfileiramento e o envio: não entrega.
-      for (const d of due) {
-        await ctx.db.patch(d._id, { status: "canceled", error: "Webhook desativado.", completedAt: now });
-      }
-      if (!webhook) {
-        await ctx.db.patch(state._id, { workerRunAt: undefined });
-        return null;
-      }
-      await scheduleNextOrIdle(ctx, state, now);
-      return null;
-    }
-
     const items: { deliveryId: Id<"webhookDeliveries">; attempt: number; eventId: string; event: string; body: string }[] = [];
     for (const d of due) {
+      if (d.attempt >= WEBHOOK_MAX_ATTEMPTS) {
+        // Lease vencido depois da última tentativa (worker morreu sem registrar): não tenta de novo.
+        await ctx.db.patch(d._id, {
+          status: "failed",
+          error: d.error ?? "Tentativas esgotadas (sem resposta registrada).",
+          completedAt: now,
+        });
+        continue;
+      }
       const payload = await ctx.db.get(d.payloadId);
       if (!payload) {
         await ctx.db.patch(d._id, { status: "failed", error: "Conteúdo do evento expirou.", completedAt: now });
@@ -113,12 +119,6 @@ export const internalClaim = internalMutation({
       await ctx.db.patch(d._id, { attempt, lastAttemptAt: now, nextAttemptAt: now + WEBHOOK_LEASE_MS });
       items.push({ deliveryId: d._id, attempt, eventId: d.eventId, event: d.event, body: payload.body });
     }
-    if (items.length === 0) {
-      await scheduleNextOrIdle(ctx, state, now);
-      return null;
-    }
-    // Lease do próprio worker: se ele morrer, o enqueue/sweep o consideram obsoleto depois de WEBHOOK_WORKER_STALE_MS.
-    await ctx.db.patch(state._id, { workerRunAt: now });
     return { url: webhook.url, material: secretMaterial(webhook), items };
   },
 });
@@ -130,6 +130,8 @@ const resultValidator = v.object({
   httpStatus: v.optional(v.number()),
   durationMs: v.number(),
   error: v.optional(v.string()),
+  /** Entregue depois de 307/308 para outra origin (aviso "atualize a URL"). */
+  redirectOrigin: v.optional(v.string()),
 });
 
 async function adminMembers(ctx: MutationCtx, organizationId: Id<"organizations">) {
@@ -147,8 +149,8 @@ async function adminMembers(ctx: MutationCtx, organizationId: Id<"organizations"
 }
 
 /** Desliga o webhook por falhas seguidas: auditoria, sino aos admins, pendentes cancelados. */
-async function autoDisable(ctx: MutationCtx, webhook: Doc<"webhooks">, state: Doc<"webhookDeliveryState">, now: number) {
-  const reason = autoDisableReason(state);
+async function autoDisable(ctx: MutationCtx, webhook: Doc<"webhooks">, health: Doc<"webhookDeliveryHealth">, now: number) {
+  const reason = autoDisableReason(health);
   await ctx.db.patch(webhook._id, { isActive: false, autoDisabledAt: now, autoDisabledReason: reason, updatedAt: now });
   await cancelPendingDeliveries(ctx, webhook._id, now, "Webhook desativado automaticamente.");
   await ctx.db.insert("auditLogs", {
@@ -158,7 +160,7 @@ async function autoDisable(ctx: MutationCtx, webhook: Doc<"webhooks">, state: Do
     action: "update",
     actorType: "system",
     changes: { before: { isActive: true }, after: { isActive: false } },
-    metadata: { name: webhook.name, autoDisabled: true, consecutiveFailures: state.consecutiveFailures },
+    metadata: { name: webhook.name, autoDisabled: true, consecutiveFailures: health.consecutiveFailures },
     description: `Webhook '${webhook.name}' desativado automaticamente: ${reason}`,
     severity: "high",
     createdAt: now,
@@ -174,7 +176,12 @@ async function autoDisable(ctx: MutationCtx, webhook: Doc<"webhooks">, state: Do
   }
 }
 
-/** Grava o resultado do lote, agenda novas tentativas, conta falhas e reagenda o worker. */
+/**
+ * Grava o resultado de um lote: sucesso, nova tentativa com backoff, ou falha
+ * definitiva (tentativas esgotadas, ou HTTP 410). Os contadores vão para
+ * `webhookDeliveryHealth` (que o enfileiramento não lê). Não reagenda: quem
+ * reagenda é `internalFinishDrain`, no fim do ciclo do worker.
+ */
 export const internalRecordResults = internalMutation({
   args: { webhookId: v.id("webhooks"), seq: v.number(), results: v.array(resultValidator) },
   returns: v.null(),
@@ -183,6 +190,8 @@ export const internalRecordResults = internalMutation({
     let successes = 0;
     let failures = 0;
     let lastError: string | undefined;
+    let redirectOrigin: string | undefined;
+    let sawDirectSuccess = false;
     for (const r of args.results) {
       const d = await ctx.db.get(r.deliveryId);
       // Só o dono do aluguel registra (outro worker pode ter reaproveitado a entrega depois do lease).
@@ -196,45 +205,67 @@ export const internalRecordResults = internalMutation({
       };
       if (r.ok) {
         successes++;
+        if (r.redirectOrigin) redirectOrigin = r.redirectOrigin;
+        else sawDirectSuccess = true;
         await ctx.db.patch(d._id, { ...base, status: "succeeded", completedAt: now });
         continue;
       }
       failures++;
       lastError = error;
-      const delay = nextRetryDelayMs(r.attempt);
+      const delay = isPermanentFailure(r.httpStatus) ? null : nextRetryDelayMs(r.attempt);
       if (delay === null) {
         await ctx.db.patch(d._id, { ...base, status: "failed", completedAt: now });
       } else {
         await ctx.db.patch(d._id, { ...base, nextAttemptAt: now + delay });
       }
     }
+    if (successes === 0 && failures === 0) return null;
 
-    const state = await getDeliveryState(ctx, args.webhookId);
     const webhook = await ctx.db.get(args.webhookId);
-    if (!state) return null;
-    if (successes > 0 || failures > 0) {
-      // Ordem dentro do lote é paralela: um sucesso no lote zera a sequência.
-      const patch: Partial<Doc<"webhookDeliveryState">> =
-        successes > 0
-          ? { consecutiveFailures: failures, failingSince: failures > 0 ? now : undefined, lastSuccessAt: now }
-          : {
-              consecutiveFailures: state.consecutiveFailures + failures,
-              failingSince: state.failingSince ?? now,
-            };
-      if (failures > 0) Object.assign(patch, { lastFailureAt: now, lastError });
-      await ctx.db.patch(state._id, patch);
-    }
-    const fresh = (await ctx.db.get(state._id))!;
-    if (webhook && successes > 0) {
-      if (typeof webhook.lastTriggered !== "number" || now - webhook.lastTriggered >= WEBHOOK_TRIGGERED_STAMP_MS) {
-        await ctx.db.patch(webhook._id, { lastTriggered: now });
-      }
-    }
-    if (webhook && webhook.isActive && shouldAutoDisable(fresh, now)) {
+    if (!webhook) return null;
+    const health = await getOrCreateHealth(ctx, webhook);
+    // Ordem dentro do lote é paralela: um sucesso no lote zera a sequência.
+    const patch: Partial<Doc<"webhookDeliveryHealth">> =
+      successes > 0
+        ? { consecutiveFailures: failures, failingSince: failures > 0 ? now : undefined, lastSuccessAt: now }
+        : { consecutiveFailures: health.consecutiveFailures + failures, failingSince: health.failingSince ?? now };
+    if (failures > 0) Object.assign(patch, { lastFailureAt: now, lastError });
+    // Aviso de redirecionamento: grava só quando muda; some quando a URL entrega direto.
+    const nextRedirect = redirectOrigin ?? (sawDirectSuccess ? undefined : health.redirectOrigin);
+    if (nextRedirect !== health.redirectOrigin) patch.redirectOrigin = nextRedirect;
+    await ctx.db.patch(health._id, patch);
+    const fresh = (await ctx.db.get(health._id))!;
+    if (webhook.isActive && shouldAutoDisable(fresh, now)) {
       await autoDisable(ctx, webhook, fresh, now);
     }
-    if (fresh.workerSeq === args.seq) await scheduleNextOrIdle(ctx, fresh, now);
     return null;
+  },
+});
+
+/** Fim de um ciclo do worker: reagenda para a próxima pendente (ou ocioso). Só o worker vivo. */
+export const internalFinishDrain = internalMutation({
+  args: { webhookId: v.id("webhooks"), seq: v.number() },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const state = await getDeliveryState(ctx, args.webhookId);
+    if (!state || state.workerSeq !== args.seq) return null;
+    await scheduleNextOrIdle(ctx, state, Date.now());
+    return null;
+  },
+});
+
+/**
+ * Cancela as entregas pendentes de um webhook desativado/excluído em lotes de
+ * 200, reagendando-se enquanto houver (mutation; não passa pela action de envio).
+ * Para se o webhook voltou a ficar ativo no meio do caminho.
+ */
+export const internalCancelPending = internalMutation({
+  args: { webhookId: v.id("webhooks"), reason: v.string() },
+  returns: v.number(),
+  handler: async (ctx, args) => {
+    const webhook = await ctx.db.get(args.webhookId);
+    if (webhook?.isActive) return 0;
+    return await cancelPendingDeliveries(ctx, args.webhookId, Date.now(), args.reason);
   },
 });
 
@@ -242,7 +273,12 @@ export const internalRecordResults = internalMutation({
 // Crons: worker morto e retenção
 // ---------------------------------------------------------------------------
 
-/** Reagenda o worker de webhooks cujo worker sumiu (action morreu) e ainda têm pendências. */
+/**
+ * Reagenda o worker de webhooks cujo worker sumiu (action morreu) e ainda têm
+ * pendências. O worker antigo, se acordar, vê `workerSeq` novo e sai; as
+ * entregas que ele alugou voltam depois do lease, e o registro confere o
+ * `attempt` (resultado atrasado do worker morto não sobrescreve o novo).
+ */
 export const internalSweepStaleWorkers = internalMutation({
   args: {},
   returns: v.number(),
@@ -261,29 +297,55 @@ export const internalSweepStaleWorkers = internalMutation({
 });
 
 const PURGE_BATCH = 400;
+/** Reenvio recusado na última hora da retenção (o cron poderia apagar o corpo antes do envio). */
+const WEBHOOK_RESEND_MARGIN_MS = 60 * 60_000;
 
-/** Retenção: apaga entregas e corpos com mais de 7 dias (lotes; se reagenda enquanto houver). */
+/**
+ * Retenção: apaga entregas e corpos com mais de 7 dias, em lotes (se reagenda
+ * com cursor enquanto houver). Nunca apaga entrega `pending` nem corpo que ainda
+ * tenha entrega `pending` (um reenvio em curso continua tendo o que enviar).
+ */
 export const internalPurgeOldDeliveries = internalMutation({
-  args: {},
+  args: {
+    deliveriesAfter: v.optional(v.number()),
+    payloadsAfter: v.optional(v.number()),
+  },
   returns: v.number(),
-  handler: async (ctx) => {
+  handler: async (ctx, args) => {
     if (cronsDisabled()) return 0;
     const cutoff = Date.now() - WEBHOOK_DELIVERY_RETENTION_MS;
+    let removed = 0;
     const deliveries = await ctx.db
       .query("webhookDeliveries")
-      .withIndex("by_creation_time", (q) => q.lt("_creationTime", cutoff))
+      .withIndex("by_creation_time", (q) => q.gt("_creationTime", args.deliveriesAfter ?? 0).lt("_creationTime", cutoff))
       .take(PURGE_BATCH);
-    for (const d of deliveries) await ctx.db.delete(d._id);
+    for (const d of deliveries) {
+      if (d.status === "pending") continue;
+      await ctx.db.delete(d._id);
+      removed++;
+    }
     const payloads = await ctx.db
       .query("webhookPayloads")
-      .withIndex("by_creation_time", (q) => q.lt("_creationTime", cutoff))
+      .withIndex("by_creation_time", (q) => q.gt("_creationTime", args.payloadsAfter ?? 0).lt("_creationTime", cutoff))
       .take(PURGE_BATCH);
-    for (const p of payloads) await ctx.db.delete(p._id);
-    const total = deliveries.length + payloads.length;
-    if (deliveries.length === PURGE_BATCH || payloads.length === PURGE_BATCH) {
-      await ctx.scheduler.runAfter(0, internal.webhookDeliveries.internalPurgeOldDeliveries, {});
+    for (const p of payloads) {
+      const stillPending = await ctx.db
+        .query("webhookDeliveries")
+        .withIndex("by_payload_and_status", (q) => q.eq("payloadId", p._id).eq("status", "pending"))
+        .first();
+      if (stillPending) continue;
+      await ctx.db.delete(p._id);
+      removed++;
     }
-    return total;
+    const moreDeliveries = deliveries.length === PURGE_BATCH;
+    const morePayloads = payloads.length === PURGE_BATCH;
+    if (moreDeliveries || morePayloads) {
+      await ctx.scheduler.runAfter(0, internal.webhookDeliveries.internalPurgeOldDeliveries, {
+        deliveriesAfter: moreDeliveries ? deliveries[deliveries.length - 1]._creationTime : cutoff,
+        payloadsAfter: morePayloads ? payloads[payloads.length - 1]._creationTime : cutoff,
+      });
+    }
+    return removed;
   },
 });
 
@@ -359,9 +421,11 @@ export const retryWebhookDelivery = mutation({
     const webhook = await ctx.db.get(delivery.webhookId);
     if (!webhook) throw new ConvexError("Webhook não encontrado.");
     if (!webhook.isActive) throw new ConvexError("Ative o webhook antes de reenviar.");
-    const payload = await ctx.db.get(delivery.payloadId);
-    if (!payload) throw new ConvexError("O conteúdo desse evento já expirou (guardamos por 7 dias).");
     const now = Date.now();
+    const payload = await ctx.db.get(delivery.payloadId);
+    if (!payload || now - payload.createdAt >= WEBHOOK_DELIVERY_RETENTION_MS - WEBHOOK_RESEND_MARGIN_MS) {
+      throw new ConvexError("O conteúdo desse evento expirou (guardamos por 7 dias) e não dá para reenviar.");
+    }
     const id = await enqueueDelivery(ctx, {
       webhook,
       eventId: delivery.eventId,

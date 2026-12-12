@@ -1424,9 +1424,13 @@ cp -r .claude/skills/hnbcrm/ ~/.sua-plataforma/skills/hnbcrm/`}</CodeBlock>
                 corpo JSON <code className="text-brand-400 bg-surface-overlay px-1.5 py-0.5 rounded text-xs">{`{ id, event, timestamp, data }`}</code>.
                 O <code className="text-brand-400 bg-surface-overlay px-1.5 py-0.5 rounded text-xs">id</code> identifica o
                 evento e é o mesmo em todas as tentativas e reenvios: guarde os ids já processados e ignore repetidos.
-                Não há garantia de ordem entre eventos. Só endereços <strong>https://</strong> públicos são aceitos;
-                redirecionamentos não são seguidos; cada tentativa espera até 10 s pela resposta, e qualquer status 2xx
-                conta como entregue.
+                O <code className="text-brand-400 bg-surface-overlay px-1.5 py-0.5 rounded text-xs">timestamp</code> do
+                corpo é a hora do evento (igual em todas as tentativas); a hora de cada tentativa vem em{" "}
+                <code className="text-brand-400 bg-surface-overlay px-1.5 py-0.5 rounded text-xs">X-HNBCRM-Timestamp</code>.
+                Não há garantia de ordem entre eventos. Só endereços <strong>https://</strong> públicos são aceitos.
+                Redirecionamentos 307/308 são seguidos (até 3 saltos, mesmo POST e mesmos cabeçalhos, sempre para
+                https público), e a tela avisa para atualizar a URL; 301, 302 e 303 contam como falha. Cada tentativa
+                espera até 30 s pela resposta, e qualquer status 2xx conta como entregue.
               </p>
               <div className="overflow-x-auto">
                 <table className="w-full text-left">
@@ -1512,7 +1516,7 @@ app.post("/hnbcrm", express.raw({ type: "application/json" }), (req, res) => {
   res.status(200).end();
 });`}</CodeBlock>
               <CodeBlock language="python">{`# Python + Flask
-import hashlib, hmac, os, time
+import hashlib, hmac, os, re, time
 from flask import Flask, request, abort
 
 SECRET = os.environ["HNBCRM_WEBHOOK_SECRET"].encode()  # whsec_...
@@ -1520,14 +1524,20 @@ TOLERANCE_SECONDS = 5 * 60
 seen = set()  # em produção: banco/Redis com expiração
 
 def verify(raw_body: bytes, headers) -> bool:
-    timestamp = headers.get("X-HNBCRM-Timestamp", "")
-    if not timestamp.isdigit() or abs(time.time() - int(timestamp)) > TOLERANCE_SECONDS:
+    # Cabeçalho malformado = 401, nunca 500: tudo dentro do try.
+    try:
+        timestamp = headers.get("X-HNBCRM-Timestamp", "")
+        if not re.fullmatch(r"\\d+", timestamp):  # só dígitos ASCII
+            return False
+        if abs(time.time() - int(timestamp)) > TOLERANCE_SECONDS:
+            return False
+        expected = hmac.new(SECRET, timestamp.encode() + b"." + raw_body, hashlib.sha256).hexdigest()
+        for part in headers.get("X-HNBCRM-Signature", "").split(","):
+            version, _, value = part.strip().partition("=")
+            if version == "v1" and hmac.compare_digest(value.encode(), expected.encode()):
+                return True
+    except (TypeError, ValueError, UnicodeError):
         return False
-    expected = hmac.new(SECRET, timestamp.encode() + b"." + raw_body, hashlib.sha256).hexdigest()
-    for part in headers.get("X-HNBCRM-Signature", "").split(","):
-        version, _, value = part.strip().partition("=")
-        if version == "v1" and hmac.compare_digest(value, expected):
-            return True
     return False
 
 app = Flask(__name__)
@@ -1583,7 +1593,8 @@ def hnbcrm_webhook():
                 </table>
               </div>
               <p className="text-sm text-text-secondary">
-                Falha é qualquer resposta fora de 2xx, falta de resposta em 10 s, redirecionamento ou erro de conexão.
+                Falha é qualquer resposta fora de 2xx, falta de resposta em 30 s, redirecionamento 301/302/303 ou erro
+                de conexão. Responder <strong>410</strong> (Gone) encerra aquela entrega na hora, sem novas tentativas.
                 Cada webhook tem a própria fila (um receptor lento não atrasa os outros) e recebe no máximo 10 envios
                 em paralelo. O histórico de entregas (status HTTP, duração, tentativa e erro curto, nunca o conteúdo)
                 fica 7 dias em Configurações &gt; Webhooks &gt; Entregas, com botão para reenviar e para enviar um

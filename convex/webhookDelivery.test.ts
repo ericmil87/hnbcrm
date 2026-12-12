@@ -23,9 +23,17 @@ import {
   shouldAutoDisable,
   validateWebhookUrl,
   WEBHOOK_AUTO_DISABLE_MIN_FAILING_MS,
+  WEBHOOK_DELIVERY_RETENTION_MS,
+  WEBHOOK_DRAIN_BUDGET_MS,
+  WEBHOOK_LEASE_MS,
   WEBHOOK_MAX_ATTEMPTS,
+  WEBHOOK_MAX_REDIRECTS,
   WEBHOOK_RETRY_DELAYS_MS,
+  WEBHOOK_TIMEOUT_MS,
+  WEBHOOK_WORKER_STALE_MS,
 } from "./lib/webhookDelivery";
+import { getDeliveryState, scheduleWorker } from "./lib/webhookQueue";
+import { webhookFetchOptions } from "./webhookDeliveryNode";
 
 const modules = import.meta.glob("./**/!(*.*.*)*.*s");
 const TEST_KEY = btoa("K".repeat(32));
@@ -391,9 +399,11 @@ describe("entrega", () => {
     const [d] = await deliveries(t);
     expect(d).toMatchObject({ status: "succeeded", attempt: 1, httpStatus: 200, eventId: parsed.id });
     expect(h["X-HNBCRM-Delivery-Id"]).toBe(d._id);
+    const health = await t.run((ctx) => ctx.db.query("webhookDeliveryHealth").first());
+    expect(health).toMatchObject({ consecutiveFailures: 0 });
     const state = await t.run((ctx) => ctx.db.query("webhookDeliveryState").first());
-    expect(state).toMatchObject({ consecutiveFailures: 0 });
     expect(state!.workerRunAt).toBeUndefined();
+    expect(state!.workerJobId).toBeUndefined();
   });
 
   test("DNS que aponta para rede interna: bloqueado, nenhuma conexão", async () => {
@@ -407,20 +417,6 @@ describe("entrega", () => {
     const [d] = await deliveries(t);
     expect(d.status).toBe("failed");
     expect(d.error).toMatch(/rede interna/);
-  });
-
-  test("redirecionamento não é seguido", async () => {
-    const t = convexTest(schema, modules);
-    const { organizationId } = await seed(t);
-    await legacyWebhook(t, organizationId);
-    const net = fakeNet({ reply: () => ({ status: 302, headers: { location: "https://outro.exemplo.com/x" } }) });
-    await emit(t, organizationId);
-    await t.finishAllScheduledFunctions(vi.runAllTimers);
-    expect(net.calls.length).toBeGreaterThan(0);
-    expect(net.calls.every((c) => c.url.hostname === "hooks.exemplo.com")).toBe(true);
-    expect(net.resolves.every((h) => h === "hooks.exemplo.com")).toBe(true);
-    const [d] = await deliveries(t);
-    expect(d.error).toMatch(/Redirecionamento recusado/);
   });
 
   test("falha: tentativas agendadas com backoff até 6, depois 'failed'", async () => {
@@ -556,7 +552,7 @@ describe("rotação, teste e reenvio", () => {
     expect(hist[0]).toMatchObject({ event: "webhook.test", status: "failed", isTest: true });
     expect(hist[0]).not.toHaveProperty("body");
     // teste não conta para a desativação automática
-    expect(await t.run((ctx) => ctx.db.query("webhookDeliveryState").first())).toBeNull();
+    expect(await t.run((ctx) => ctx.db.query("webhookDeliveryHealth").first())).toBeNull();
   });
 
   test("Reenviar: nova entrega com o mesmo id de evento", async () => {
@@ -587,10 +583,9 @@ describe("desativação automática", () => {
     const { userId, organizationId, memberId } = await seed(t);
     const webhookId = await legacyWebhook(t, organizationId);
     await t.run((ctx) =>
-      ctx.db.insert("webhookDeliveryState", {
+      ctx.db.insert("webhookDeliveryHealth", {
         organizationId,
         webhookId,
-        workerSeq: 0,
         consecutiveFailures: 9,
         failingSince: Date.now() - WEBHOOK_AUTO_DISABLE_MIN_FAILING_MS - 1,
       })
@@ -631,5 +626,449 @@ describe("retenção", () => {
     await t.mutation(internal.webhookDeliveries.internalPurgeOldDeliveries, {});
     expect(await deliveries(t)).toHaveLength(1);
     expect(await t.run((ctx) => ctx.db.query("webhookPayloads").collect())).toHaveLength(1);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Revisão do PR #289
+// ---------------------------------------------------------------------------
+
+async function pendingJobs(t: T, name: string) {
+  return await t.run(async (ctx) =>
+    (await ctx.db.system.query("_scheduled_functions").collect()).filter(
+      (j) => j.name.includes(name) && j.state.kind === "pending"
+    )
+  );
+}
+
+async function health(t: T) {
+  return await t.run((ctx) => ctx.db.query("webhookDeliveryHealth").first());
+}
+
+/** Entregas pendentes inseridas direto (sem worker), para testar lotes. */
+async function insertPending(t: T, organizationId: Id<"organizations">, webhookId: Id<"webhooks">, n: number) {
+  await t.run(async (ctx) => {
+    const now = Date.now();
+    const payloadId = await ctx.db.insert("webhookPayloads", {
+      organizationId,
+      eventId: "evt_lote",
+      event: "lead.created",
+      body: "{}",
+      createdAt: now,
+    });
+    for (let i = 0; i < n; i++) {
+      await ctx.db.insert("webhookDeliveries", {
+        organizationId,
+        webhookId,
+        eventId: `evt_${i}`,
+        event: "lead.created",
+        payloadId,
+        status: "pending",
+        attempt: 0,
+        nextAttemptAt: now + 60 * 60_000,
+        createdAt: now,
+      });
+    }
+  });
+}
+
+describe("B1: redirecionamento na entrega", () => {
+  test("308 de http legado para https: segue com o mesmo POST e avisa para atualizar a URL", async () => {
+    const t = convexTest(schema, modules);
+    const { userId, organizationId } = await seed(t);
+    await legacyWebhook(t, organizationId, { url: "http://hooks.exemplo.com/in" });
+    const net = fakeNet({
+      reply: (req) =>
+        req.url.hostname === "hooks.exemplo.com"
+          ? { status: 308, headers: { location: "https://novo.exemplo.com/in?k=segredo" } }
+          : { status: 200 },
+    });
+    await emit(t, organizationId);
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    expect(net.calls).toHaveLength(2);
+    const [first, hop] = net.calls;
+    expect(hop.url.protocol).toBe("https:");
+    expect(hop.method).toBe("POST");
+    expect(hop.body).toBe(first.body);
+    expect(hop.headers["X-HNBCRM-Signature"]).toBe(first.headers["X-HNBCRM-Signature"]);
+    expect(hop.headers["X-Webhook-Signature"]).toBe(first.headers["X-Webhook-Signature"]);
+    const [d] = await deliveries(t);
+    expect(d).toMatchObject({ status: "succeeded", attempt: 1 });
+    const [view] = await as(t, userId).query(api.webhooks.getWebhooks, { organizationId });
+    // Só a origin (sem caminho nem query, que podem carregar segredo).
+    expect(view.redirectOrigin).toBe("https://novo.exemplo.com");
+  });
+
+  test("307 para IP interno: recusado, sem conexão no destino", async () => {
+    const t = convexTest(schema, modules);
+    const { organizationId } = await seed(t);
+    await legacyWebhook(t, organizationId);
+    const net = fakeNet({ reply: () => ({ status: 307, headers: { location: "https://10.0.0.7/x" } }) });
+    await emit(t, organizationId);
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    expect(net.calls.every((c) => c.url.hostname === "hooks.exemplo.com")).toBe(true);
+    const [d] = await deliveries(t);
+    expect(d.status).toBe("failed");
+    expect(d.error).toMatch(/rede interna/);
+  });
+
+  test("302: falha com 'atualize a URL para o destino final' no histórico", async () => {
+    const t = convexTest(schema, modules);
+    const { organizationId } = await seed(t);
+    await legacyWebhook(t, organizationId);
+    const net = fakeNet({ reply: () => ({ status: 302, headers: { location: "https://outro.exemplo.com/x" } }) });
+    await emit(t, organizationId);
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    expect(net.calls.every((c) => c.url.hostname === "hooks.exemplo.com")).toBe(true);
+    expect(net.resolves.every((h) => h === "hooks.exemplo.com")).toBe(true);
+    const [d] = await deliveries(t);
+    expect(d.error).toBe("Redirecionamento 302: atualize a URL para o destino final.");
+  });
+
+  test("salto para http: recusado (nunca rebaixa)", async () => {
+    const t = convexTest(schema, modules);
+    const { organizationId } = await seed(t);
+    await legacyWebhook(t, organizationId);
+    const net = fakeNet({ reply: () => ({ status: 307, headers: { location: "http://hooks.exemplo.com/plain" } }) });
+    await emit(t, organizationId);
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    expect(net.calls.every((c) => c.url.protocol === "https:")).toBe(true);
+    const [d] = await deliveries(t);
+    expect(d.status).toBe("failed");
+    expect(d.error).toMatch(/http recusado/);
+  });
+
+  test(`mais de ${WEBHOOK_MAX_REDIRECTS} saltos: falha`, async () => {
+    const t = convexTest(schema, modules);
+    const { organizationId } = await seed(t);
+    await legacyWebhook(t, organizationId);
+    let n = 0;
+    const net = fakeNet({ reply: () => ({ status: 308, headers: { location: `https://hop${++n}.exemplo.com/x` } }) });
+    await emit(t, organizationId);
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    // Cada tentativa: original + 3 saltos, e o 4º é recusado.
+    expect(net.calls).toHaveLength(WEBHOOK_MAX_ATTEMPTS * (1 + WEBHOOK_MAX_REDIRECTS));
+    const [d] = await deliveries(t);
+    expect(d.error).toMatch(/Redirecionamentos demais/);
+  });
+});
+
+describe("B2: tempo limite de 30 s", () => {
+  test("cada tentativa tem 30 s, segue 307/308, e um ciclo cabe no limite da action", () => {
+    const o = webhookFetchOptions({ url: "https://hooks.exemplo.com/in", body: "{}", headers: {} });
+    expect(WEBHOOK_TIMEOUT_MS).toBe(30_000);
+    expect(o).toMatchObject({
+      timeoutMs: 30_000,
+      method: "POST",
+      followPostRedirects: true,
+      maxRedirects: WEBHOOK_MAX_REDIRECTS,
+      allowHttp: false,
+    });
+    expect(webhookFetchOptions({ url: "http://hooks.exemplo.com/in", body: "{}", headers: {} }).allowHttp).toBe(true);
+    // Pior caso: orçamento do laço + 1 lote (10 POSTs em paralelo = 1 tempo limite) < 10 min da action.
+    expect(WEBHOOK_DRAIN_BUDGET_MS + WEBHOOK_TIMEOUT_MS).toBeLessThan(10 * 60_000 - 4 * 60_000);
+  });
+});
+
+describe("worker: agendamento e contenção", () => {
+  test("reagendar para mais cedo cancela o job anterior (workerJobId)", async () => {
+    const t = convexTest(schema, modules);
+    const { organizationId } = await seed(t);
+    const webhookId = await legacyWebhook(t, organizationId);
+    // Worker agendado para daqui a 1 h (ex.: só havia uma nova tentativa pendente).
+    await t.run(async (ctx) => {
+      const id = await ctx.db.insert("webhookDeliveryState", { organizationId, webhookId, workerSeq: 0 });
+      const state = (await ctx.db.get(id))!;
+      await scheduleWorker(ctx, state, Date.now() + 60 * 60_000, Date.now());
+    });
+    const [later] = await pendingJobs(t, "internalDrain");
+    // Evento novo, vencido agora: o worker é trazido para agora e o de 1 h é cancelado.
+    await t.mutation(internal.webhookTrigger.internalEnqueueEvent, { organizationId, event: "lead.created", payload: {} });
+    const pending = await pendingJobs(t, "internalDrain");
+    expect(pending).toHaveLength(1);
+    expect(pending[0]._id).not.toBe(later._id);
+    const canceled = await t.run((ctx) => ctx.db.system.get(later._id));
+    expect(canceled!.state.kind).toBe("canceled");
+    const state = await t.run((ctx) => getDeliveryState(ctx as never, webhookId));
+    expect(state!.workerJobId).toBe(pending[0]._id);
+  });
+
+  test("rajada não regrava o estado de agendamento a cada evento", async () => {
+    const t = convexTest(schema, modules);
+    const { organizationId } = await seed(t);
+    await legacyWebhook(t, organizationId);
+    await t.mutation(internal.webhookTrigger.internalEnqueueEvent, { organizationId, event: "a", payload: {} });
+    const before = await t.run((ctx) => ctx.db.query("webhookDeliveryState").first());
+    for (let i = 0; i < 5; i++) {
+      await t.mutation(internal.webhookTrigger.internalEnqueueEvent, { organizationId, event: "a", payload: { i } });
+    }
+    const after = await t.run((ctx) => ctx.db.query("webhookDeliveryState").first());
+    expect(after!.workerSeq).toBe(before!.workerSeq);
+    expect(after!.workerJobId).toBe(before!.workerJobId);
+  });
+
+  test("claim: entrega com tentativas esgotadas (lease vencido) vira 'failed' sem novo POST", async () => {
+    const t = convexTest(schema, modules);
+    const { organizationId } = await seed(t);
+    const webhookId = await legacyWebhook(t, organizationId);
+    const net = fakeNet();
+    await insertPending(t, organizationId, webhookId, 1);
+    await t.run(async (ctx) => {
+      const d = (await ctx.db.query("webhookDeliveries").first())!;
+      await ctx.db.patch(d._id, { attempt: WEBHOOK_MAX_ATTEMPTS, nextAttemptAt: Date.now() - 1 });
+      await ctx.db.insert("webhookDeliveryState", { organizationId, webhookId, workerSeq: 1 });
+    });
+    const claim = await t.mutation(internal.webhookDeliveries.internalClaim, { webhookId, seq: 1 });
+    expect(claim!.items).toHaveLength(0);
+    const [d] = await deliveries(t);
+    expect(d.status).toBe("failed");
+    expect(net.calls).toHaveLength(0);
+  });
+
+  test("segredo vazio: falha clara, sem POST", async () => {
+    const t = convexTest(schema, modules);
+    const { organizationId } = await seed(t);
+    await legacyWebhook(t, organizationId, { secret: "" });
+    const net = fakeNet();
+    await emit(t, organizationId);
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    expect(net.calls).toHaveLength(0);
+    const [d] = await deliveries(t);
+    expect(d.status).toBe("failed");
+    expect(d.error).toMatch(/Segredo do webhook vazio/);
+  });
+
+  test("worker morre: lease vence, o sweep reagenda e entrega uma vez só", async () => {
+    const t = convexTest(schema, modules);
+    const { organizationId } = await seed(t);
+    const webhookId = await legacyWebhook(t, organizationId);
+    const net = fakeNet();
+    await t.mutation(internal.webhookTrigger.internalEnqueueEvent, { organizationId, event: "lead.created", payload: {} });
+    const [job] = await pendingJobs(t, "internalDrain");
+    const seq = (await t.run((ctx) => ctx.db.query("webhookDeliveryState").first()))!.workerSeq;
+    // O worker "pega" o lote e morre antes de enviar/registrar.
+    const claim = await t.mutation(internal.webhookDeliveries.internalClaim, { webhookId, seq });
+    expect(claim!.items).toHaveLength(1);
+    await t.run((ctx) => ctx.scheduler.cancel(job._id));
+    vi.setSystemTime(Date.now() + Math.max(WEBHOOK_LEASE_MS, WEBHOOK_WORKER_STALE_MS) + 60_000);
+    expect(await t.mutation(internal.webhookDeliveries.internalSweepStaleWorkers, {})).toBe(1);
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    expect(net.calls).toHaveLength(1);
+    // O resultado atrasado do worker morto (attempt 1, seq antigo) não muda nada.
+    await t.mutation(internal.webhookDeliveries.internalRecordResults, {
+      webhookId,
+      seq,
+      results: [{ deliveryId: claim!.items[0].deliveryId, attempt: 1, ok: false, durationMs: 1, error: "x" }],
+    });
+    const [d] = await deliveries(t);
+    expect(d).toMatchObject({ status: "succeeded", attempt: 2 });
+  });
+});
+
+describe("falhas e saúde", () => {
+  test("HTTP 410: 'failed' na hora, sem novas tentativas, e conta para a desativação", async () => {
+    const t = convexTest(schema, modules);
+    const { organizationId } = await seed(t);
+    await legacyWebhook(t, organizationId);
+    const net = fakeNet({ reply: () => ({ status: 410 }) });
+    await emit(t, organizationId);
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    expect(net.calls).toHaveLength(1);
+    const [d] = await deliveries(t);
+    expect(d).toMatchObject({ status: "failed", attempt: 1, httpStatus: 410 });
+    expect(await health(t)).toMatchObject({ consecutiveFailures: 1 });
+  });
+
+  test("HTTP 404 continua falha comum (com novas tentativas)", async () => {
+    const t = convexTest(schema, modules);
+    const { organizationId } = await seed(t);
+    await legacyWebhook(t, organizationId);
+    const net = fakeNet({ reply: () => ({ status: 404 }) });
+    await emit(t, organizationId);
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    expect(net.calls).toHaveLength(WEBHOOK_MAX_ATTEMPTS);
+  });
+
+  test("um 2xx zera a sequência de falhas", async () => {
+    const t = convexTest(schema, modules);
+    const { organizationId } = await seed(t);
+    const webhookId = await legacyWebhook(t, organizationId);
+    await t.run((ctx) =>
+      ctx.db.insert("webhookDeliveryHealth", {
+        organizationId,
+        webhookId,
+        consecutiveFailures: 7,
+        failingSince: Date.now() - 60 * 60_000,
+      })
+    );
+    fakeNet();
+    await emit(t, organizationId);
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    const h = await health(t);
+    expect(h).toMatchObject({ consecutiveFailures: 0 });
+    expect(h!.failingSince).toBeUndefined();
+    expect(h!.lastSuccessAt).toBeDefined();
+  });
+});
+
+describe("desativar com muitas pendências", () => {
+  test("cancela em lotes de 200 por mutation que se reagenda (sem passar pela action)", async () => {
+    const t = convexTest(schema, modules);
+    const { userId, organizationId } = await seed(t);
+    const webhookId = await legacyWebhook(t, organizationId);
+    await insertPending(t, organizationId, webhookId, 450);
+    await as(t, userId).mutation(api.webhooks.updateWebhook, { webhookId, isActive: false });
+    let ds = await deliveries(t);
+    expect(ds.filter((d) => d.status === "canceled")).toHaveLength(200);
+    expect(await pendingJobs(t, "internalCancelPending")).toHaveLength(1);
+    const net = fakeNet();
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    ds = await deliveries(t);
+    expect(ds.every((d) => d.status === "canceled")).toBe(true);
+    expect(net.calls).toHaveLength(0);
+  });
+});
+
+describe("retenção × reenviar", () => {
+  test("corpo com entrega pendente não é apagado; entrega pendente também não", async () => {
+    const t = convexTest(schema, modules);
+    const { organizationId } = await seed(t);
+    const webhookId = await legacyWebhook(t, organizationId);
+    await insertPending(t, organizationId, webhookId, 1);
+    vi.setSystemTime(Date.now() + WEBHOOK_DELIVERY_RETENTION_MS + 60_000);
+    await t.mutation(internal.webhookDeliveries.internalPurgeOldDeliveries, {});
+    expect(await deliveries(t)).toHaveLength(1);
+    expect(await t.run((ctx) => ctx.db.query("webhookPayloads").collect())).toHaveLength(1);
+  });
+
+  test("Reenviar recusa evento expirado com mensagem clara", async () => {
+    const t = convexTest(schema, modules);
+    const { userId, organizationId } = await seed(t);
+    await legacyWebhook(t, organizationId);
+    fakeNet({ reply: () => ({ status: 410 }) });
+    await emit(t, organizationId);
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    const [failed] = await deliveries(t);
+    // Webhook reativado (410 não desativa sozinho), mas o evento passou da retenção.
+    vi.setSystemTime(Date.now() + WEBHOOK_DELIVERY_RETENTION_MS);
+    await expect(
+      as(t, userId).mutation(api.webhookDeliveries.retryWebhookDelivery, { deliveryId: failed._id })
+    ).rejects.toThrow(/expirou/);
+  });
+});
+
+describe("isolamento entre orgs", () => {
+  test("Reenviar, Enviar teste e Entregas com id de outra org: recusado / vazio", async () => {
+    const t = convexTest(schema, modules);
+    const a = await seed(t);
+    const b = await seed(t);
+    const webhookId = await legacyWebhook(t, a.organizationId);
+    const net = fakeNet({ reply: () => ({ status: 410 }) });
+    await emit(t, a.organizationId);
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    const [d] = await deliveries(t);
+    const callsBefore = net.calls.length;
+    await expect(
+      as(t, b.userId).mutation(api.webhookDeliveries.retryWebhookDelivery, { deliveryId: d._id })
+    ).rejects.toThrow();
+    await expect(as(t, b.userId).action(api.webhookDeliveryNode.sendTestWebhook, { webhookId })).rejects.toThrow();
+    expect(await as(t, b.userId).query(api.webhookDeliveries.listWebhookDeliveries, { webhookId })).toEqual([]);
+    expect(net.calls).toHaveLength(callsBefore);
+    expect(await deliveries(t)).toHaveLength(1);
+  });
+});
+
+describe("URL por permissão", () => {
+  test("quem só vê recebe a origin; quem gere recebe a URL completa", async () => {
+    const t = convexTest(schema, modules);
+    const admin = await seed(t);
+    const manager = await t.run(async (ctx) => {
+      const userId = await ctx.db.insert("users", { email: "gerente@acme.com.br" });
+      await ctx.db.insert("teamMembers", {
+        organizationId: admin.organizationId,
+        userId,
+        name: "Gerente",
+        role: "manager",
+        type: "human",
+        status: "active",
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
+      } as any);
+      return userId;
+    });
+    await legacyWebhook(t, admin.organizationId, { url: "https://hooks.exemplo.com/in/token-secreto?k=1" });
+    const [full] = await as(t, admin.userId).query(api.webhooks.getWebhooks, { organizationId: admin.organizationId });
+    expect(full).toMatchObject({ url: "https://hooks.exemplo.com/in/token-secreto?k=1", urlIsOrigin: false });
+    const [masked] = await as(t, manager).query(api.webhooks.getWebhooks, { organizationId: admin.organizationId });
+    expect(masked).toMatchObject({ url: "https://hooks.exemplo.com", urlIsOrigin: true });
+    expect(JSON.stringify(masked)).not.toContain("token-secreto");
+  });
+});
+
+describe("chave do servidor ausente", () => {
+  test("criar/revelar: mensagem 'configuração do servidor incompleta', sem vazar nada", async () => {
+    const t = convexTest(schema, modules);
+    const { userId, organizationId } = await seed(t);
+    const { webhookId } = await as(t, userId).action(api.webhooks.createWebhookWithSecret, {
+      organizationId,
+      name: "Novo",
+      url: "https://hooks.exemplo.com/novo",
+      events: ["*"],
+    });
+    vi.stubEnv("CHANNEL_ENCRYPTION_KEY", "");
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    await expect(
+      as(t, userId).action(api.webhooks.createWebhookWithSecret, {
+        organizationId,
+        name: "Outro",
+        url: "https://hooks.exemplo.com/outro",
+        events: ["*"],
+      })
+    ).rejects.toThrow(/Configuração do servidor incompleta; fale com o suporte/);
+    await expect(as(t, userId).action(api.webhooks.revealWebhookSecret, { webhookId })).rejects.toThrow(
+      /Configuração do servidor incompleta/
+    );
+    expect(errors.mock.calls.flat().join(" ")).toMatch(/CHANNEL_ENCRYPTION_KEY não configurada/);
+    errors.mockRestore();
+  });
+});
+
+describe("op internalEncryptLegacyWebhookSecrets", () => {
+  test("dryRun (padrão) só conta; de verdade cifra sem mudar a assinatura; nunca devolve segredo", async () => {
+    const t = convexTest(schema, modules);
+    const { organizationId } = await seed(t);
+    const webhookId = await legacyWebhook(t, organizationId);
+    const dry = await t.action(internal.opsWebhookSecrets.internalEncryptLegacyWebhookSecrets, {});
+    expect(dry).toMatchObject({ dryRun: true, legacy: 1, encrypted: 0, isDone: true });
+    expect(JSON.stringify(dry)).not.toContain(LEGACY_SECRET);
+    expect((await t.run((ctx) => ctx.db.get(webhookId)))!.secret).toBe(LEGACY_SECRET);
+
+    const real = await t.action(internal.opsWebhookSecrets.internalEncryptLegacyWebhookSecrets, { dryRun: false });
+    expect(real).toMatchObject({ dryRun: false, legacy: 1, encrypted: 1 });
+    expect(JSON.stringify(real)).not.toContain(LEGACY_SECRET);
+    const doc = (await t.run((ctx) => ctx.db.get(webhookId)))!;
+    expect(doc.secret).toBeUndefined();
+    expect(doc.secretEncrypted).toMatch(/^v1:/);
+
+    // Mesma assinatura legada de antes (o receptor não percebe nada).
+    const net = fakeNet();
+    await emit(t, organizationId);
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    const req = net.calls[0];
+    expect(req.headers["X-Webhook-Signature"]).toBe(
+      `sha256=${createHmac("sha256", LEGACY_SECRET).update(req.body!).digest("hex")}`
+    );
+  });
+
+  test("sem CHANNEL_ENCRYPTION_KEY: não cifra e avisa", async () => {
+    const t = convexTest(schema, modules);
+    const { organizationId } = await seed(t);
+    const webhookId = await legacyWebhook(t, organizationId);
+    vi.stubEnv("CHANNEL_ENCRYPTION_KEY", "");
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    const r = await t.action(internal.opsWebhookSecrets.internalEncryptLegacyWebhookSecrets, { dryRun: false });
+    expect(r).toMatchObject({ encrypted: 0, error: "Configuração do servidor incompleta; fale com o suporte." });
+    expect((await t.run((ctx) => ctx.db.get(webhookId)))!.secret).toBe(LEGACY_SECRET);
+    errors.mockRestore();
   });
 });

@@ -84,6 +84,7 @@ const ORG_TABLES: { table: string; index: string }[] = [
   { table: "webhookDeliveries", index: "by_organization" },
   { table: "webhookPayloads", index: "by_organization" },
   { table: "webhookDeliveryState", index: "by_organization" },
+  { table: "webhookDeliveryHealth", index: "by_organization" },
   { table: "webhooks", index: "by_organization" },
   { table: "agentRuns", index: "by_organization_and_started" },
   { table: "aiUsageMonthly", index: "by_organization_and_month" },

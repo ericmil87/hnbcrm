@@ -1,4 +1,4 @@
-import { History, KeyRound, Pencil, Power, RefreshCw, Send, ShieldAlert, Trash2, TriangleAlert } from "lucide-react";
+import { CornerDownRight, History, KeyRound, Pencil, Power, RefreshCw, Send, ShieldAlert, Trash2, TriangleAlert } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { formatRelative } from "@/lib/format";
@@ -6,7 +6,11 @@ import { formatRelative } from "@/lib/format";
 export interface WebhookItem {
   _id: string;
   name: string;
+  /** URL completa (quem gere) ou só a origin (quem só vê; `urlIsOrigin`). */
   url: string;
+  urlIsOrigin?: boolean;
+  /** A URL redireciona (307/308) para esta origin. */
+  redirectOrigin?: string;
   events: string[];
   isActive: boolean;
   insecure: boolean;
@@ -69,7 +73,7 @@ export function WebhookListView({
               <div className="min-w-0 flex-1">
                 <p className="font-medium text-text-primary">{w.name}</p>
                 <p className="text-sm text-text-secondary truncate" title={w.url}>
-                  {w.url}
+                  {w.urlIsOrigin ? `${w.url}/…` : w.url}
                 </p>
               </div>
               <div className="flex flex-wrap justify-end gap-1.5 flex-shrink-0">
@@ -105,6 +109,16 @@ export function WebhookListView({
                 <p className="text-sm text-text-secondary">
                   Este endereço usa http: os avisos viajam sem criptografia. Continua funcionando, mas troque para https
                   assim que puder.
+                </p>
+              </div>
+            )}
+
+            {w.redirectOrigin && (
+              <div className="flex gap-2 rounded-field border border-semantic-warning/30 bg-semantic-warning/5 p-3">
+                <CornerDownRight size={18} className="mt-0.5 flex-shrink-0 text-semantic-warning" aria-hidden="true" />
+                <p className="text-sm text-text-secondary">
+                  Esta URL redireciona para <span className="font-medium text-text-primary break-all">{w.redirectOrigin}</span>;
+                  atualize. As entregas continuam chegando.
                 </p>
               </div>
             )}

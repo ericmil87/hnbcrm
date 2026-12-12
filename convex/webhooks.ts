@@ -2,7 +2,9 @@
  * Webhooks de saída: cadastro, segredo e permissão.
  *
  * - Ler (`getWebhooks`): `settings:view`. Quem não pode recebe `[]` (a tela não
- *   quebra). O segredo NUNCA sai numa listagem: só `secretLast4`.
+ *   quebra). O segredo NUNCA sai numa listagem: só `secretLast4`. A URL completa
+ *   (o caminho pode carregar token do receptor) só para `settings:manage`; quem
+ *   só vê recebe a `origin`.
  * - Gerir (criar, editar, excluir, rotacionar, revelar, reenviar, testar):
  *   `settings:manage` + conta com e-mail (`requireAccountWithEmail`).
  * - Segredo: gerado no SERVIDOR (32 bytes do CSPRNG, `whsec_…`), guardado
@@ -23,23 +25,29 @@ import { buildAuditDescription } from "./lib/auditDescription";
 import { getActiveMembership, requireAccountWithEmail, requirePermission } from "./lib/auth";
 import { hasPermission, resolvePermissions, type Role } from "./lib/permissions";
 import { assertPlanWritable } from "./lib/readOnly";
-import { encryptSecret, decryptSecret, secretLast4 } from "./lib/secretCrypto";
+import { secretLast4 } from "./lib/secretCrypto";
+import { decryptWebhookSecret, encryptWebhookSecret } from "./lib/webhookSecrets";
 import {
   generateWebhookSecret,
   isInsecureWebhookUrl,
+  urlOrigin,
   validateWebhookUrl,
   WEBHOOK_MIN_CLIENT_SECRET_CHARS,
   WEBHOOK_SECRET_GRACE_MS,
 } from "./lib/webhookDelivery";
-import { cancelPendingDeliveries, getDeliveryState } from "./lib/webhookQueue";
+import { cancelPendingDeliveries, getDeliveryHealth, getDeliveryState } from "./lib/webhookQueue";
 
 const webhookViewValidator = v.object({
   _id: v.id("webhooks"),
   _creationTime: v.number(),
   name: v.string(),
+  /** URL completa para quem gere; só a `origin` para quem só vê (`urlIsOrigin`). */
   url: v.string(),
+  urlIsOrigin: v.boolean(),
   events: v.array(v.string()),
   isActive: v.boolean(),
+  /** A URL redireciona (307/308) para esta origin: aviso "atualize a URL". */
+  redirectOrigin: v.optional(v.string()),
   /** `http://` legado: entrega, mas sem criptografia no caminho. */
   insecure: v.boolean(),
   secretLast4: v.optional(v.string()),
@@ -89,35 +97,39 @@ export const getWebhooks = query({
     if (!member) return [];
     const perms = resolvePermissions(member.role as Role, (member as { permissions?: never }).permissions ?? undefined);
     if (!hasPermission(perms, "settings", "view")) return [];
+    const canManage = hasPermission(perms, "settings", "manage");
     const rows = await ctx.db
       .query("webhooks")
       .withIndex("by_organization", (q) => q.eq("organizationId", args.organizationId))
       .take(100);
     const out = [];
     for (const w of rows) {
-      const state = await ctx.db
-        .query("webhookDeliveryState")
+      const health = await ctx.db
+        .query("webhookDeliveryHealth")
         .withIndex("by_webhook", (q) => q.eq("webhookId", w._id))
         .unique();
+      const lastTriggered = Math.max(w.lastTriggered ?? 0, health?.lastSuccessAt ?? 0) || undefined;
       const last4 = w.secretLast4 ?? (w.secret ? secretLast4(w.secret) : undefined);
       out.push({
         _id: w._id,
         _creationTime: w._creationTime,
         name: w.name,
-        url: w.url,
+        url: canManage ? w.url : urlOrigin(w.url),
+        urlIsOrigin: !canManage,
         events: w.events,
         isActive: w.isActive,
+        ...(health?.redirectOrigin ? { redirectOrigin: health.redirectOrigin } : {}),
         insecure: isInsecureWebhookUrl(w.url),
         ...(last4 ? { secretLast4: last4 } : {}),
         ...(w.secretRotatedAt !== undefined ? { secretRotatedAt: w.secretRotatedAt } : {}),
         ...(w.previousSecretExpiresAt !== undefined ? { previousSecretExpiresAt: w.previousSecretExpiresAt } : {}),
         ...(w.autoDisabledAt !== undefined ? { autoDisabledAt: w.autoDisabledAt } : {}),
         ...(w.autoDisabledReason !== undefined ? { autoDisabledReason: w.autoDisabledReason } : {}),
-        ...(w.lastTriggered !== undefined ? { lastTriggered: w.lastTriggered } : {}),
-        ...(state?.lastSuccessAt !== undefined ? { lastSuccessAt: state.lastSuccessAt } : {}),
-        ...(state?.lastFailureAt !== undefined ? { lastFailureAt: state.lastFailureAt } : {}),
-        ...(state?.lastError !== undefined ? { lastError: state.lastError } : {}),
-        consecutiveFailures: state?.consecutiveFailures ?? 0,
+        ...(lastTriggered !== undefined ? { lastTriggered } : {}),
+        ...(health?.lastSuccessAt !== undefined ? { lastSuccessAt: health.lastSuccessAt } : {}),
+        ...(health?.lastFailureAt !== undefined ? { lastFailureAt: health.lastFailureAt } : {}),
+        ...(health?.lastError !== undefined ? { lastError: health.lastError } : {}),
+        consecutiveFailures: health?.consecutiveFailures ?? 0,
         createdAt: w.createdAt,
       });
     }
@@ -241,7 +253,7 @@ export const createWebhookWithSecret = action({
     const secret = generateWebhookSecret();
     const webhookId: Id<"webhooks"> = await ctx.runMutation(internal.webhooks.internalInsertWebhook, {
       ...args,
-      secretEncrypted: await encryptSecret(secret),
+      secretEncrypted: await encryptWebhookSecret(secret),
       secretLast4: secretLast4(secret),
     });
     return { webhookId, secret };
@@ -300,9 +312,13 @@ export const updateWebhook = mutation({
       // Reativar (manual) limpa o selo de desativação automática.
       ...(reactivating ? { autoDisabledAt: undefined, autoDisabledReason: undefined } : {}),
     });
-    if (reactivating) {
-      const state = await getDeliveryState(ctx, webhook._id);
-      if (state) await ctx.db.patch(state._id, { consecutiveFailures: 0, failingSince: undefined });
+    const health = reactivating || "url" in changes ? await getDeliveryHealth(ctx, webhook._id) : null;
+    if (health) {
+      await ctx.db.patch(health._id, {
+        ...(reactivating ? { consecutiveFailures: 0, failingSince: undefined } : {}),
+        // URL nova: o aviso de redirecionamento era da antiga.
+        ...("url" in changes ? { redirectOrigin: undefined } : {}),
+      });
     }
     if (args.isActive === false && webhook.isActive) {
       await cancelPendingDeliveries(ctx, webhook._id, now, "Webhook desativado.");
@@ -350,7 +366,15 @@ export const deleteWebhook = mutation({
 
     await cancelPendingDeliveries(ctx, webhook._id, now, "Webhook excluído.");
     const state = await getDeliveryState(ctx, webhook._id);
-    if (state) await ctx.db.delete(state._id);
+    if (state) {
+      if (state.workerJobId && state.workerRunAt !== undefined && state.workerRunAt > now) {
+        const job = await ctx.db.system.get(state.workerJobId);
+        if (job && job.state.kind === "pending") await ctx.scheduler.cancel(state.workerJobId);
+      }
+      await ctx.db.delete(state._id);
+    }
+    const health = await getDeliveryHealth(ctx, webhook._id);
+    if (health) await ctx.db.delete(health._id);
     await ctx.db.delete(args.webhookId);
     return null;
   },
@@ -432,11 +456,11 @@ export const rotateWebhookSecret = action({
     const current = await ctx.runQuery(internal.webhooks.internalSecretMaterial, args);
     const previousPlain = current.secretEncrypted ? null : (current.secret ?? null);
     const previousSecretEncrypted =
-      current.secretEncrypted ?? (previousPlain ? await encryptSecret(previousPlain) : undefined);
+      current.secretEncrypted ?? (previousPlain ? await encryptWebhookSecret(previousPlain) : undefined);
     const secret = generateWebhookSecret();
     await ctx.runMutation(internal.webhooks.internalApplyRotation, {
       webhookId: args.webhookId,
-      secretEncrypted: await encryptSecret(secret),
+      secretEncrypted: await encryptWebhookSecret(secret),
       secretLast4: secretLast4(secret),
       ...(previousSecretEncrypted ? { previousSecretEncrypted } : {}),
     });
@@ -473,7 +497,7 @@ export const revealWebhookSecret = action({
   returns: v.object({ secret: v.string() }),
   handler: async (ctx, args): Promise<{ secret: string }> => {
     const current = await ctx.runQuery(internal.webhooks.internalSecretMaterial, args);
-    const secret = current.secretEncrypted ? await decryptSecret(current.secretEncrypted) : (current.secret ?? "");
+    const secret = current.secretEncrypted ? await decryptWebhookSecret(current.secretEncrypted) : (current.secret ?? "");
     await ctx.runMutation(internal.webhooks.internalAuditReveal, args);
     return { secret };
   },

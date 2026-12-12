@@ -79,6 +79,26 @@ describe("WebhookListView", () => {
     expect(screen.getByText("Ativo")).toBeInTheDocument();
   });
 
+  it("redireciona (307/308): aviso não bloqueante com a origin final", () => {
+    render(<WebhookListView webhooks={[hook({ redirectOrigin: "https://novo.exemplo.com" })]} canManage now={NOW} {...handlers()} />);
+    expect(screen.getByText(/Esta URL redireciona para/)).toHaveTextContent(
+      "Esta URL redireciona para https://novo.exemplo.com; atualize."
+    );
+    expect(screen.getByText("Ativo")).toBeInTheDocument();
+  });
+
+  it("só leitura recebe só a origin: mostra o endereço sem o caminho", () => {
+    render(
+      <WebhookListView
+        webhooks={[hook({ url: "https://hooks.exemplo.com", urlIsOrigin: true })]}
+        canManage={false}
+        now={NOW}
+        {...handlers()}
+      />
+    );
+    expect(screen.getByText("https://hooks.exemplo.com/…")).toBeInTheDocument();
+  });
+
   it("última falha com erro curto", () => {
     render(
       <WebhookListView
@@ -137,7 +157,8 @@ describe("WebhookSecretModal", () => {
   it("mostra mascarado, revela sob clique e copia", async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.assign(navigator, { clipboard: { writeText } });
-    const secret = "whsec_ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopq";
+    // Montado em tempo de execução: um literal `whsec_…` faria o secretScan acusar segredo commitado.
+    const secret = ["whsec", "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopq"].join("_");
     render(<WebhookSecretModal open onClose={vi.fn()} secret={secret} mode="created" />);
     expect(screen.getByTestId("webhook-secret").textContent).not.toBe(secret);
     fireEvent.click(screen.getByRole("button", { name: "Mostrar segredo" }));

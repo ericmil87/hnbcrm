@@ -3272,6 +3272,7 @@ const applicationTables = {
   })
     .index("by_webhook", ["webhookId"])
     .index("by_webhook_and_status_and_next_attempt", ["webhookId", "status", "nextAttemptAt"])
+    .index("by_payload_and_status", ["payloadId", "status"])
     .index("by_organization", ["organizationId"]),
 
   // Corpo JSON de um evento (`{id, event, timestamp, data}`), compartilhado pelas
@@ -3285,22 +3286,36 @@ const applicationTables = {
     createdAt: v.number(),
   }).index("by_organization", ["organizationId"]),
 
-  // Estado da entrega por webhook (tabela à parte: o doc `webhooks` está no read
-  // set de toda mutation que emite evento — escrever nele a cada entrega daria OCC).
+  // Agendamento do worker de entrega por webhook. É o que o ENFILEIRAMENTO lê, então
+  // só é gravado quando o agendamento muda (nunca a cada lote). Tabela à parte: o doc
+  // `webhooks` está no read set de toda mutation que emite evento.
   webhookDeliveryState: defineTable({
     organizationId: v.id("organizations"),
     webhookId: v.id("webhooks"),
     // Worker único por webhook: só o de `workerSeq` atual trabalha; `workerRunAt` = quando roda.
     workerSeq: v.number(),
     workerRunAt: v.optional(v.number()),
+    // Job agendado do worker (cancelado ao reagendar para mais cedo).
+    workerJobId: v.optional(v.id("_scheduled_functions")),
+  })
+    .index("by_webhook", ["webhookId"])
+    .index("by_worker_run_at", ["workerRunAt"])
+    .index("by_organization", ["organizationId"]),
+
+  // Saúde da entrega por webhook: contadores gravados pelo worker a cada lote (o
+  // enfileiramento NÃO lê esta tabela, então a escrita frequente não disputa com ele).
+  webhookDeliveryHealth: defineTable({
+    organizationId: v.id("organizations"),
+    webhookId: v.id("webhooks"),
     consecutiveFailures: v.number(),
     failingSince: v.optional(v.number()),
     lastSuccessAt: v.optional(v.number()),
     lastFailureAt: v.optional(v.number()),
     lastError: v.optional(v.string()),
+    // A URL redireciona (307/308) para outra origem: aviso "atualize a URL" (só a origin).
+    redirectOrigin: v.optional(v.string()),
   })
     .index("by_webhook", ["webhookId"])
-    .index("by_worker_run_at", ["workerRunAt"])
     .index("by_organization", ["organizationId"]),
 
   // File Storage
