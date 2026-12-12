@@ -24,7 +24,7 @@ export function errorResult(error: unknown) {
     if (code !== undefined && code !== error.status) details.code = code;
     if (error.status === 409 && rest.optOut === true && details.nextStep === undefined) {
       details.nextStep =
-        "This number asked not to receive messages. Ask a human before doing anything else; never override it on your own.";
+        "This number asked not to receive messages. Ask a human before doing anything else; never override it on your own. An AI member's API key cannot send optOutAck (the server refuses it with HTTP 400): the human has to do it in the app.";
     }
     text = JSON.stringify(details, null, 2);
   } else if (error instanceof HnbCrmClientError) {

@@ -267,7 +267,7 @@ export function registerGroupTools(server: McpServer, client: HnbCrmClient) {
 
   server.tool(
     "crm_update_group_post",
-    "Edit a scheduled group post (name, target groups, schedule and/or content). It never changes the status: a draft or paused post stays that way until a human activates it in the app (campaigns:full). Editing targets, content or schedule of an ACTIVE post requires campaigns:full — pause it first (crm_pause_group_post) or ask a human. Changing content discards any text waiting for approval. Ended posts cannot be edited. AI content with requiresApproval=false also needs campaigns:full, and onMissedApproval 'send' is not accepted here. Requires campaigns:manage.",
+    "Edit a scheduled group post (name, target groups, schedule and/or content). It never changes the status: it does not activate or resume a post — a human does that in the app. A draft needs campaigns:full to be activated the first time; a paused post that has already run can be resumed with campaigns:manage, EXCEPT when its targets, schedule or content were edited by someone without campaigns:full (the member or the API key) — then only campaigns:full can reactivate it. Editing targets, content or schedule of an ACTIVE post requires campaigns:full — pause it first (crm_pause_group_post) or ask a human. Changing content discards any text waiting for approval. Ended posts cannot be edited. AI content with requiresApproval=false also needs campaigns:full, and onMissedApproval 'send' is not accepted here. Requires campaigns:manage.",
     {
       groupPostId: z.string(),
       name: z.string().optional(),

@@ -116,6 +116,9 @@ describe("MCP: tarefas, grupos e fontes de lead", () => {
     const b = byName("crm_update_group_post").block;
     expect(b).toMatch(/never changes the status/);
     expect(b).toMatch(/ACTIVE post requires campaigns:full/);
+    expect(b).toMatch(/does not activate or resume/);
+    expect(b).toMatch(/resumed with campaigns:manage, EXCEPT when its targets, schedule or content were edited by someone without campaigns:full/);
+    expect(b).not.toMatch(/stays that way until a human activates it/);
   });
 
   test("o zod de content.ai espelha o validador do schema.ts (mesmos campos, mesma obrigatoriedade)", () => {
