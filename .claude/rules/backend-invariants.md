@@ -11,7 +11,7 @@ Project-specific rules that change how code must be written. Official Convex rul
 - Every public function starts with `requireAuth(ctx, organizationId)` or `requirePermission(ctx, organizationId, category, level)` (`convex/lib/auth.ts`); both resolve the membership through `getActiveMembership`, so removed members (`removedAt` / legacy `status:"inactive"`) never authenticate. API keys follow the same path (`apiKeys.getByKeyHash`).
 - Detail queries return `null` for non-members instead of throwing (the frontend relies on it for cross-org deep links).
 - Any assignment (lead, task, handoff, event) goes through `assertAssignableMember`; a removed member never receives a NEW assignment.
-- Critical doors call `requireAccountWithEmail(ctx, userId?)`: `createOrganization`, `channelConfigs.internalRequireSettingsManage`, `apiKeys.verifyAdmin`, `teamMembers.internalPrepareInvite`, AI toggles/acks, the public wrapper `campaigns.launchCampaign` (never the shared `launchCampaignHandler`, which REST calls with `actorMemberId`).
+- Critical doors call `requireAccountWithEmail(ctx, userId?)`: `createOrganization`, `channelConfigs.internalRequireSettingsManage`, `apiKeys.verifyKeyManager`, `teamMembers.internalPrepareInvite`, AI toggles/acks, the public wrapper `campaigns.launchCampaign` (never the shared `launchCampaignHandler`, which REST calls with `actorMemberId`).
 - `createTeamMember` creates AI members only; humans only via `inviteHumanMember`. Never re-add e-mail auto-linking in `afterUserCreatedOrUpdated`.
 - Multi-tenant defense in every notification/e-mail: `dispatchNotification` refuses members of another org and members without `userId`.
 
@@ -69,6 +69,7 @@ Project-specific rules that change how code must be written. Official Convex rul
 ## REST / MCP (`convex/router.ts`, `mcp-server/`)
 - New route = entry in `ROUTE_PERMISSIONS` ("METHOD /path" → category+level mirroring the app function) + `requireRoutePermission` right after `authenticateApiKey`; flat paths only (`/campaigns/get?campaignId=`; no `:id`). `routerPermissions.test.ts` enforces completeness.
 - REST handlers call `internal*` wrappers that take `actorMemberId` (no `ctx.auth`); user errors are `ConvexError` → 400, opt-out → 409 `{optOut:true}`.
+- Key permissions are EFFECTIVE = key ∩ member (`lib/apiKeyModel.effectiveKeyPermissions`, in `authenticateApiKey`); pass `apiKeyRecord.permissions` as `actorPermissions` to lead/task write internals (`lib/recordAccess`: own × everyone). Agent × person is decided ONLY by `lib/agentActor.isAgentActor({ member, apiKey })` (`apiKeyRecord.agentActor` in the router): person-only acks (`optOutAck`, `notOnWhatsappAck`, contact `relation`) and agenda person-only acts refuse agents.
 - Rate limit per key 300 req/min (`apiKeys.updateLastUsed`). OpenAPI served at `/api/v1/openapi.json` must stay valid JSON (`openapiSpec.test.ts`).
 
 ## E-mail and notifications

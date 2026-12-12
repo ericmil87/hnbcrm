@@ -4,6 +4,16 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 
 ## [Unreleased]
 
+### Chaves de API mais seguras
+
+- **Nova consulta "quem sou eu"** (`GET /api/v1/me` e a ferramenta `crm_whoami` no MCP): mostra a conta, o membro dono da chave, o que a chave pode fazer e como a agenda trata agentes. Agentes devem começar por ela.
+- **A chave nunca pode mais do que o membro.** Na criação dá para escolher o acesso: somente leitura, atendimento ou completo do membro, com o resumo do que a chave poderá fazer. Criar e revogar chaves exige a mesma permissão de gerenciar chaves.
+- **Agente ou pessoa.** Toda chave de agente de IA age como agente. Chave de pessoa nasce agindo como agente; "age como eu" só a própria pessoa cria, com aviso e confirmação registrados. Chave que age como agente não confirma envio para quem pediu para sair nem para número sem WhatsApp, e não muda o tipo de contato. Chaves já existentes continuam como estavam.
+- **Escritas pedem nível de escrita:** editar lead, mover etapa, atribuir e registrar atividade pedem "editar próprios" em leads; enviar mensagem, enviar em grupo e pedir repasse pedem "responder"; criar e mudar tarefas pedem "editar próprios" em tarefas. Os papéis padrão não perdem nada; quem foi configurado só para ver passa a ser recusado. Quem foi limitado de propósito a "editar próprios" (por exemplo, um gerente) só altera os próprios leads e tarefas.
+- **Lista da equipe pela API** sem e-mail nem permissões para chaves sem acesso à Equipe.
+- **Agenda pelo agente externo:** chave agente marca, remarca e cancela com a mesma política da IA da agenda (desligada, propõe para a equipe aprovar ou marca sozinha). Fechar recurso, mudar status e resolver conflito continuam só com pessoas.
+- **Registro de qual chave fez** envios, exclusões e confirmações.
+
 ### MCP 0.8.0: 16 ferramentas novas e proteções
 
 - **103 ferramentas** (eram 87). Novas: tarefas atrasadas e atribuir tarefa; ler mensagens de um grupo, acompanhar ou parar de acompanhar um grupo, atualizar a lista de grupos, editar e recusar publicação em grupo; fontes de lead; enviar template da Meta numa conversa; e, em campanhas, editar, excluir, simular o público, ler os limites seguros, reenviar falhas, atualizar os templates e ler o nível do portfólio da Meta.
