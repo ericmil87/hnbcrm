@@ -173,4 +173,33 @@ describe("GET /api/v1/tasks/overdue", () => {
     expect(all.sort()).toEqual(["aberta-1", "aberta-2", "aberta-3a", "aberta-3b"]);
     expect(second.hasMore).toBe(false);
   });
+
+  test("restrito: janela da org cheia de atrasadas de OUTRO membro devolve página vazia com hasMore e o cursor avança", async () => {
+    const t = convexTest(schema, modules);
+    const s = await seed(t, { memberScope: true });
+    await t.run(async (ctx) => {
+      // 510 atrasadas do admin MAIS RECENTES que as do vendedor: enchem a janela da org (500).
+      for (let i = 0; i < 510; i++) {
+        await ctx.db.insert("tasks", {
+          organizationId: s.organizationId, title: `alheia-${i}`, type: "task", status: "pending", priority: "low",
+          createdBy: s.adminId, assignedTo: s.adminId, dueDate: NOW - HOUR - 10 - i, createdAt: NOW, updatedAt: NOW,
+        } as any);
+      }
+    });
+    const pages: any[] = [];
+    let cursor: string | undefined;
+    for (let i = 0; i < 10; i++) {
+      const page: any = await t.query(internal.tasks.internalGetOverdueTasks, {
+        organizationId: s.organizationId, now: NOW, limit: 10, actorMemberId: s.agentId, ...(cursor ? { cursor } : {}),
+      });
+      pages.push(page);
+      if (!page.hasMore) break;
+      cursor = page.nextCursor;
+    }
+    expect(pages[0].tasks).toHaveLength(0);
+    expect(pages[0].hasMore).toBe(true);
+    const titles = pages.flatMap((p) => p.tasks.map((x: any) => x.title));
+    expect(titles.sort()).toEqual(["aberta-1", "aberta-2", "aberta-3a", "aberta-3b"]);
+    expect(pages[pages.length - 1].hasMore).toBe(false);
+  });
 });
