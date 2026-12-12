@@ -4,7 +4,7 @@
  * checadas pela LEITURA do fonte (o pacote tem `node_modules` próprio); cliente, utils e o leitor de upload são
  * importados e testados de verdade.
  */
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, test } from "vitest";
@@ -29,8 +29,10 @@ describe("P1-1: crm_create_lead usa a criação interna", () => {
     const block = toolBlock("leads.ts", "crm_create_lead");
     expect(block).toContain('client.post("/api/v1/leads/create"');
     expect(block).not.toContain("/api/v1/inbound/lead");
-    expect(block).not.toMatch(/\bmessage:\s*z/);
-    expect(block).not.toMatch(/\bchannel:\s*z/);
+    // message/channel não vão mais à API: viram erro explicativo (mudança incompatível, nada é criado).
+    expect(block).toMatch(/message !== undefined \|\| channel !== undefined/);
+    expect(block).toMatch(/no longer accepts message\/channel[\s\S]*Nothing was created/);
+    expect(block).toMatch(/async \(\{ idempotencyKey, message, channel, \.\.\.args \}\)/);
     expect(block).toMatch(/note:\s*z/);
     expect(block).toMatch(/Never sends anything to the customer/);
     expect(block).toMatch(/createWriteOptions\(idempotencyKey\)/);
@@ -136,9 +138,9 @@ describe("P1-8: chave de idempotência automática nas criações", () => {
 });
 
 describe("achados do E2E no lado MCP", () => {
-  test("N3: crm_start_conversation deixa o erro para errorResult (status + optOut + nextStep)", () => {
+  test("N3: o erro de opt-out de crm_start_conversation traz o status HTTP (e errorResult também)", () => {
     const block = toolBlock("conversations.ts", "crm_start_conversation");
-    expect(block).not.toMatch(/catch \(e\)/);
+    expect(block).toMatch(/optOut: true,\s*status: e\.status/);
     const out = errorResult(new HnbCrmApiError("Número em opt-out", 409, { error: "Número em opt-out", code: 409, optOut: true }));
     const body = JSON.parse(out.content[0].text);
     expect(body).toMatchObject({ status: 409, optOut: true });
@@ -198,7 +200,60 @@ describe("crm_upload_file: leitura local/base64 com limite, sem vazar conteúdo"
     expect(big).toBeInstanceOf(UploadInputError);
     expect(big.message).toMatch(/File too large/);
     expect(big.message).not.toContain(SECRET);
-    await expect(resolveUploadInput({ base64: "%%%", name: "a.bin" }, { maxBytes: 1000 })).rejects.toThrow(/not valid base64/);
+    await expect(resolveUploadInput({ base64: "%%%", name: "a.txt" }, { maxBytes: 1000 })).rejects.toThrow(/not valid base64/);
+    // Tipo pela extensão, validado antes de decodificar; o mimeType da chamada não existe mais.
+    await expect(resolveUploadInput({ base64: b64, name: "a.bin" }, { maxBytes: 1000 })).rejects.toThrow(/File type not accepted/);
+    await expect(resolveUploadInput({ base64: b64, name: "script.exe" }, { maxBytes: 1000 })).rejects.toThrow(/File type not accepted/);
+    await expect(resolveUploadInput({ base64: b64, name: ".env" }, { maxBytes: 1000 })).rejects.toThrow(/Hidden files/);
+  });
+
+  test("fechado por padrão: sem HNBCRM_UPLOAD_DIR, path é recusado com o como habilitar", async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "frontn-closed-"));
+    const file = path.join(dir, "foto.png");
+    writeFileSync(file, SECRET);
+    const err = await resolveUploadInput({ path: file }, { maxBytes: 1000 }).catch((e) => e);
+    expect(err).toBeInstanceOf(UploadInputError);
+    expect(err.message).toMatch(/disabled[\s\S]*HNBCRM_UPLOAD_DIR[\s\S]*base64/);
+    expect(err.message).not.toContain(SECRET);
+  });
+
+  test("com o diretório: symlink para fora, arquivo/pasta oculta e extensão não aceita são recusados", async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "frontn-dir-"));
+    const root = path.join(dir, "uploads");
+    mkdirSync(root);
+    const secretOutside = path.join(dir, "id_rsa.txt");
+    writeFileSync(secretOutside, SECRET);
+    const link = path.join(root, "parece-ok.txt");
+    symlinkSync(secretOutside, link);
+    await expect(resolveUploadInput({ path: link }, { maxBytes: 1000, uploadDir: root })).rejects.toThrow(/outside HNBCRM_UPLOAD_DIR/);
+    mkdirSync(path.join(root, ".ssh"));
+    writeFileSync(path.join(root, ".ssh", "chave.txt"), SECRET);
+    await expect(resolveUploadInput({ path: path.join(root, ".ssh", "chave.txt") }, { maxBytes: 1000, uploadDir: root })).rejects.toThrow(/Hidden/);
+    writeFileSync(path.join(root, ".env"), SECRET);
+    await expect(resolveUploadInput({ path: path.join(root, ".env") }, { maxBytes: 1000, uploadDir: root })).rejects.toThrow(/Hidden/);
+    writeFileSync(path.join(root, "run.sh"), SECRET);
+    await expect(resolveUploadInput({ path: path.join(root, "run.sh") }, { maxBytes: 1000, uploadDir: root })).rejects.toThrow(/File type not accepted/);
+    // `name` não troca o tipo: renomear .txt para .png é recusado.
+    writeFileSync(path.join(root, "nota.txt"), SECRET);
+    await expect(
+      resolveUploadInput({ path: path.join(root, "nota.txt"), name: "nota.png" }, { maxBytes: 1000, uploadDir: root })
+    ).rejects.toThrow(/keep the file's extension/);
+    // Symlink DENTRO do diretório para arquivo também dentro: aceito, tipo pelo arquivo real.
+    const realPng = path.join(root, "real.png");
+    writeFileSync(realPng, SECRET);
+    symlinkSync(realPng, path.join(root, "atalho.png"));
+    const ok = await resolveUploadInput({ path: path.join(root, "atalho.png") }, { maxBytes: 1000, uploadDir: root });
+    expect(ok.mimeType).toBe("image/png");
+  });
+
+  test("a tool avisa de injeção de prompt, não aceita mimeType e devolve o tamanho/tipo reais do servidor", () => {
+    const b = toolBlock("files.ts", "crm_upload_file");
+    expect(b).toMatch(/prompt injection/);
+    expect(b).toMatch(/DISABLED unless the person running this server set HNBCRM_UPLOAD_DIR/);
+    expect(b).not.toMatch(/mimeType: z/);
+    expect(b).toMatch(/saved\.size \?\? file\.bytes\.length/);
+    expect(toolBlock("files.ts", "crm_get_file_url")).toMatch(/treat it as a SECRET/);
+    expect(readFileSync(path.join(ROOT, "mcp-server/README.md"), "utf8")).toMatch(/prompt injection/i);
   });
 
   test("path: absoluto, arquivo comum, dentro de HNBCRM_UPLOAD_DIR quando definido", async () => {
@@ -212,9 +267,10 @@ describe("crm_upload_file: leitura local/base64 com limite, sem vazar conteúdo"
     const r = await resolveUploadInput({ path: file }, { maxBytes: 1000, uploadDir: inside });
     expect(r).toMatchObject({ name: "foto.png", mimeType: "image/png" });
     await expect(resolveUploadInput({ path: outside }, { maxBytes: 1000, uploadDir: inside })).rejects.toThrow(/outside HNBCRM_UPLOAD_DIR/);
-    await expect(resolveUploadInput({ path: "relativo.txt" }, { maxBytes: 1000 })).rejects.toThrow(/absolute/);
-    await expect(resolveUploadInput({ path: inside }, { maxBytes: 1000 })).rejects.toThrow(/Not a regular file/);
-    await expect(resolveUploadInput({ path: file, base64: "AA==" }, { maxBytes: 1000 })).rejects.toThrow(/exactly one/);
+    await expect(resolveUploadInput({ path: "relativo.txt" }, { maxBytes: 1000, uploadDir: inside })).rejects.toThrow(/absolute/);
+    mkdirSync(path.join(inside, "pasta.png"));
+    await expect(resolveUploadInput({ path: path.join(inside, "pasta.png") }, { maxBytes: 1000, uploadDir: inside })).rejects.toThrow(/Not a regular file/);
+    await expect(resolveUploadInput({ path: file, base64: "AA==" }, { maxBytes: 1000, uploadDir: inside })).rejects.toThrow(/exactly one/);
   });
 
   test("limite padrão 16 MB, configurável e com teto", () => {

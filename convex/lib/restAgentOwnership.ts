@@ -2,7 +2,7 @@
  * Ações do inbox pela REST (frente N) quando o ator é um AGENTE: ele não tira uma conversa de uma pessoa.
  *
  *  - `isRestAgent` é o ÚNICO ponto da frente N que pergunta "pessoa x agente" (delegando a `isAgentActor`, a porta da
- *    frente J). Quando a frente K mudar a assinatura para `isAgentActor({ member, apiKey })`, só esta função muda.
+ *    frente J/K): membro IA, ou chave de pessoa criada para agir como agente (`actsAs: "agent"`).
  *  - Retomar a IA (`ai-pause` com `paused:false`): o agente só desfaz a pausa que um agente fez
  *    (`conversations.aiPausedByAgentId`, gravado por `setAiPausedCore`); com o lead ou a conversa de uma pessoa, ou
  *    pausa feita por pessoa (ou por caminho que não registra quem pausou), recusa.
@@ -16,14 +16,17 @@
 import { ConvexError } from "convex/values";
 import type { MutationCtx } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
-import { isAgentActor } from "./agentActor";
+import { agentActorOf, isAgentActor, type ApiKeyActsAs } from "./agentActor";
 import { SEND_GUARD_PREFIX } from "./restSendGuard";
 import { isAiPaused } from "./conversationAiMode";
 import { getLeadRef } from "./leadRef";
 
 /** O ator da chave é um agente? (único ponto da frente N; ver o cabeçalho). */
-export function isRestAgent(member: Pick<Doc<"teamMembers">, "type"> | null | undefined): boolean {
-  return isAgentActor(member);
+export function isRestAgent(
+  member: Pick<Doc<"teamMembers">, "type"> | null | undefined,
+  apiKeyActsAs?: ApiKeyActsAs
+): boolean {
+  return agentActorOf(member, apiKeyActsAs);
 }
 
 export const HANDOFF_NEXT_STEP =
@@ -50,16 +53,17 @@ async function humanMember(
 ): Promise<Doc<"teamMembers"> | null> {
   if (!memberId || memberId === actorId) return null;
   const m = await ctx.db.get(memberId);
-  return m && m.organizationId === organizationId && !isAgentActor(m) ? m : null;
+  return m && m.organizationId === organizationId && !isAgentActor({ member: m }) ? m : null;
 }
 
 /** Agente retomando a IA: só a pausa que um agente fez, e nunca com o lead ou a conversa de uma pessoa. */
 export async function assertAgentMayResumeAi(
   ctx: MutationCtx,
   actor: Doc<"teamMembers">,
-  conversation: Doc<"conversations">
+  conversation: Doc<"conversations">,
+  agent: boolean
 ): Promise<void> {
-  if (!isRestAgent(actor)) return;
+  if (!agent) return;
   const lead = await getLeadRef(ctx.db, conversation.leadId);
   const tail = "A IA NÃO foi retomada: deixe uma nota interna ou peça um repasse.";
   const leadOwner = await humanMember(ctx, conversation.organizationId, lead?.assignedTo, actor._id);
@@ -75,9 +79,10 @@ export async function assertAgentMayResumeAi(
 export async function assertAgentMayAssume(
   ctx: MutationCtx,
   actor: Doc<"teamMembers">,
-  conversation: Doc<"conversations">
+  conversation: Doc<"conversations">,
+  agent: boolean
 ): Promise<void> {
-  if (!isRestAgent(actor)) return;
+  if (!agent) return;
   const tail = "A conversa NÃO foi assumida.";
   const convOwner = await humanMember(ctx, conversation.organizationId, conversation.assignedTo, actor._id);
   if (convOwner) throw humanOwnsError(convOwner, tail);

@@ -19,7 +19,7 @@ export function registerPrompts(server: McpServer) {
           `1. crm_list_conversations with unread=true${assignedTo ? ` and assignedTo=${assignedTo}` : ""} (compact view, newest first).`,
           "2. For each conversation: crm_get_conversation_ai_state. If the built-in AI is active (mode auto, not paused) or another person holds it, do not answer on top of it.",
           "3. Read the thread with crm_get_messages, then answer with crm_send_message, or leave an internal note (isInternal=true) when a person must act.",
-          "4. If a person must take over, use crm_request_handoff; if you take it, crm_assume_conversation (and crm_pause_conversation_ai if the AI must stop).",
+          "4. NEVER pause, resume or assume a conversation a person holds (lead or conversation assigned to a human, or paused by a human: see crm_get_conversation_ai_state). If a person must take over, use crm_request_handoff; only when NO person holds it, take it with crm_assume_conversation (and crm_pause_conversation_ai if the built-in AI must stop). A 409 human_owns_conversation means stop and leave an internal note.",
           "5. Mark handled conversations with crm_mark_conversation_read; archive the closed ones with crm_archive_conversation.",
           "Never message a contact who opted out, and stop to ask a human whenever the server refuses an action.",
         ].join("\n")

@@ -131,6 +131,31 @@ describe("MCP da agenda", () => {
     expect(router).toMatch(/const fromAppointmentId = optional\("fromAppointmentId"\)/);
   });
 
+  test("frente K: chave agente segue a política da IA; atos só de pessoa avisados; whoami e instructions", () => {
+    for (const name of ["crm_preview_appointment", "crm_book_appointment", "crm_reschedule_appointment", "crm_cancel_appointment"]) {
+      expect(byName(name).block, name).toMatch(/AGENT KEYS/);
+    }
+    expect(byName("crm_book_appointment").block).toMatch(/aiBookingMode\): off = 403; propose = created as pending_approval[\s\S]{0,120}auto = booked/);
+    expect(byName("crm_reschedule_appointment").block).toMatch(/agent_policy/);
+    expect(byName("crm_cancel_appointment").block).toMatch(/agent_policy/);
+    for (const name of ["crm_reschedule_appointment", "crm_cancel_appointment"]) {
+      expect(byName(name).block, name).toMatch(/conversationId: z\.string\(\)\.optional\(\)/);
+    }
+    for (const name of [
+      "crm_set_appointment_status", "crm_undo_appointment_status", "crm_change_appointment_resources",
+      "crm_close_resource", "crm_reopen_resource", "crm_resolve_conflict",
+    ]) {
+      expect(byName(name).block, name).toMatch(/PERSON-ONLY: agent keys get 403/);
+    }
+    const whoami = byName("crm_whoami");
+    expect(whoami.calls).toEqual([{ method: "GET", path: "/api/v1/me" }]);
+    const index = read(path.join(ROOT, "mcp-server/src/index.ts"));
+    expect(index).toMatch(/export const SERVER_INSTRUCTIONS/);
+    expect(index).toMatch(/instructions: SERVER_INSTRUCTIONS/);
+    expect(index).toMatch(/crm_whoami/);
+    expect(read(path.join(ROOT, "mcp-server/src/resources.ts"))).toContain("hnbcrm://me");
+  });
+
   test("o 409 volta ao agente com violations e alternatives (schedulingError)", () => {
     const src = read(path.join(TOOLS_DIR, "scheduling.ts"));
     expect(src).toMatch(/error\.status === 409/);

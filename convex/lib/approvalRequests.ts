@@ -25,6 +25,8 @@ export const APPROVAL_NOTE_MAX_CHARS = 1000;
 /** Anti-spam: um pedido por (ator, tipo, entidade) por janela. Sem entidade, até `APPROVAL_NO_ENTITY_MAX` por janela. */
 export const APPROVAL_WINDOW_MS = 60 * 60 * 1000;
 export const APPROVAL_NO_ENTITY_MAX = 3;
+/** Teto GLOBAL por ator (todas as entidades e tipos) na mesma janela. */
+export const APPROVAL_ACTOR_MAX_PER_WINDOW = 10;
 /** Destinatários por pedido (protege a transação em org grande). */
 export const APPROVAL_MAX_RECIPIENTS = 25;
 
@@ -57,6 +59,14 @@ export function approvalPath(kind: ApprovalKind, entity: ApprovalEntity | null):
   if (kind === "campaign_launch" || kind === "opt_out_remove") return "/app/campanhas";
   if (kind === "group_post_activate") return "/app/grupos?aba=posts";
   return "/app/painel";
+}
+
+/** Tira URLs do texto livre do pedido (o link certo é o `data.path` montado no servidor). */
+export function stripUrls(text: string): string {
+  return text
+    .replace(/\b(?:https?|ftp):\/\/\S+/gi, "[link removido]")
+    .replace(/\bwww\.\S+/gi, "[link removido]")
+    .replace(/[ \t]{2,}/g, " ");
 }
 
 /** Tabelas aceitas como `entityId` por tipo (a primeira que reconhece o id vence). */

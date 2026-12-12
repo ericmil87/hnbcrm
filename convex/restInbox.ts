@@ -29,7 +29,7 @@ import { conversationAiStateCore } from "./attendant";
 import {
   assertConversationAccess,
   canAccessConversation,
-  listScopedConversations,
+  listScopedConversationsPage,
   loadMemberScope,
 } from "./lib/memberScopeDb";
 import { conversationAiMode, isAiPaused } from "./lib/conversationAiMode";
@@ -46,6 +46,9 @@ const actorArgs = {
   organizationId: v.id("organizations"),
   actorMemberId: v.id("teamMembers"),
   conversationId: v.id("conversations"),
+  // Chave usada (frente K): `apiKeyActsAs` decide agente × pessoa; `apiKeyId` vai à auditoria.
+  apiKeyId: v.optional(v.id("apiKeys")),
+  apiKeyActsAs: v.optional(v.union(v.literal("agent"), v.literal("person"))),
 };
 
 async function loadActor(
@@ -80,6 +83,8 @@ async function auditApiAct(
     after: Record<string, unknown>;
     description: string;
     severity?: "low" | "medium";
+    agent: boolean;
+    apiKeyId?: Id<"apiKeys">;
   }
 ): Promise<void> {
   await ctx.db.insert("auditLogs", {
@@ -88,9 +93,13 @@ async function auditApiAct(
     entityId: params.conversation._id,
     action: params.action,
     actorId: params.actor._id,
-    actorType: isRestAgent(params.actor) ? "ai" : "human",
+    actorType: params.agent ? "ai" : "human",
     changes: { before: params.before, after: params.after },
-    metadata: { via: "api", ...(params.conversation.leadId ? { leadId: params.conversation.leadId } : {}) },
+    metadata: {
+      via: "api",
+      ...(params.apiKeyId ? { apiKeyId: params.apiKeyId } : {}),
+      ...(params.conversation.leadId ? { leadId: params.conversation.leadId } : {}),
+    },
     description: params.description,
     severity: params.severity ?? "low",
     createdAt: Date.now(),
@@ -117,6 +126,8 @@ export const internalRestSetArchived = internalMutation({
     await setConversationArchivedCore(ctx, conversation, args.archived);
     await auditApiAct(ctx, {
       actor,
+      agent: isRestAgent(actor, args.apiKeyActsAs),
+      apiKeyId: args.apiKeyId,
       conversation,
       action: "update",
       before: { archived: wasArchived },
@@ -135,17 +146,20 @@ export const internalRestSetAiPaused = internalMutation({
     const wasPaused = isAiPaused(conversation.aiPausedUntil);
     if (wasPaused === args.paused) return { success: true as const, paused: args.paused, changed: false };
     // Agente não tira a conversa de uma pessoa: só retoma a pausa que um agente fez (`lib/restAgentOwnership.ts`).
-    if (!args.paused) await assertAgentMayResumeAi(ctx, actor, conversation);
-    await setAiPausedCore(ctx, { conversation, member: actor, paused: args.paused, via: "api" });
+    const agent = isRestAgent(actor, args.apiKeyActsAs);
+    if (!args.paused) await assertAgentMayResumeAi(ctx, actor, conversation, agent);
+    await setAiPausedCore(ctx, { conversation, member: actor, paused: args.paused, via: "api", agent });
     await auditApiAct(ctx, {
       actor,
+      agent,
+      apiKeyId: args.apiKeyId,
       conversation,
       action: "update",
       before: { aiPaused: wasPaused },
       after: { aiPaused: args.paused },
       description: args.paused ? "Pausou a IA da conversa pela API" : "Retomou a IA da conversa pela API",
       // Agente mexendo no Atendente de uma conversa: o humano precisa achar isso na auditoria.
-      severity: isRestAgent(actor) ? "medium" : "low",
+      severity: agent ? "medium" : "low",
     });
     return { success: true as const, paused: args.paused, changed: true };
   },
@@ -160,8 +174,9 @@ export const internalRestAssume = internalMutation({
   }),
   handler: async (ctx, args) => {
     const { actor, conversation } = await loadForWrite(ctx, args);
-    if (isRestAgent(actor)) {
-      await assertAgentMayAssume(ctx, actor, conversation);
+    const agent = isRestAgent(actor, args.apiKeyActsAs);
+    if (agent) {
+      await assertAgentMayAssume(ctx, actor, conversation, agent);
       // Agente: "assumir" = ser o responsável da conversa (fila "Minhas" do inbox), sem pausar o Atendente
       // nativo e sem tomar o lead. O responsável da conversa só existe com o módulo de setores (mesma regra
       // de `assignConversation`); sem ele o agente usa a pausa da IA ou pede repasse a uma pessoa.
@@ -179,6 +194,8 @@ export const internalRestAssume = internalMutation({
     await assumeConversationCore(ctx, { conversation, member: actor });
     await auditApiAct(ctx, {
       actor,
+      agent,
+      apiKeyId: args.apiKeyId,
       conversation,
       action: "assign",
       before: { aiPaused: isAiPaused(conversation.aiPausedUntil) },
@@ -287,22 +304,24 @@ export const internalListConversationQueue = internalQuery({
 
     if (!scope.all) {
       // Membro restrito: SÓ os índices da carteira (como a lista do app), depois os filtros sobre esse conjunto.
+      // O cursor entra nas fontes (por número e por responsável); fonte que voltou cheia = pode haver mais.
       const readLimit = Math.min(limit * 4 + 1, 500);
-      const rows = (
-        await listScopedConversations(ctx, scope, {
-          organizationId: args.organizationId,
-          archived,
-          readLimit,
-          channelConfigId: args.channelConfigId,
-        })
-      )
+      const source = await listScopedConversationsPage(ctx, scope, {
+        organizationId: args.organizationId,
+        archived,
+        readLimit,
+        channelConfigId: args.channelConfigId,
+        ...(cursor ? { beforeLastMessageAt: cursor.lastMessageAt } : {}),
+      });
+      const rows = source.rows
         .filter(matches)
         .sort(
           (a, b) =>
             (b.lastMessageAt ?? 0) - (a.lastMessageAt ?? 0) || b._creationTime - a._creationTime
         );
       page = rows.slice(0, limit);
-      hasMore = rows.length > limit;
+      // Fonte cheia sem nada novo nesta página não promete mais (evita cursor parado nas arquivadas, sem cursor no índice).
+      hasMore = rows.length > limit || (source.saturated && page.length > 0);
       nextCursor = hasMore && page.length > 0 ? buildQueueCursor(page[page.length - 1]) : null;
     } else {
       const lte = cursor ? cursor.lastMessageAt : undefined;

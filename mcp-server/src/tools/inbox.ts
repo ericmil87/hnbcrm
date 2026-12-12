@@ -7,9 +7,9 @@ import { successResult } from "../utils.js";
 export function registerInboxTools(server: McpServer, client: HnbCrmClient) {
   server.tool(
     "crm_mark_conversation_read",
-    "Mark a conversation as read (zeroes its unread counter, like opening it in the app). Call it after you handled the conversation so it leaves the unread queue (crm_list_conversations unread=true). Returns { success, cleared }. Another organization's or an invisible conversation is a 404.",
+    "Mark a conversation as read (zeroes its unread counter, like opening it in the app). VISIBLE TO THE CUSTOMER: like opening it in the app, this sends READ RECEIPTS for the new messages (blue ticks on WhatsApp), so the customer sees their message was read; only mark it read when the conversation was really handled or a reply is coming. Call it after you handled the conversation so it leaves the unread queue (crm_list_conversations unread=true). Returns { success, cleared }. Another organization's or an invisible conversation is a 404.",
     { conversationId: z.string().describe("Conversation ID") },
-    { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     async (args) => successResult(await client.post("/api/v1/conversations/read", args))
   );
 
@@ -26,7 +26,7 @@ export function registerInboxTools(server: McpServer, client: HnbCrmClient) {
 
   server.tool(
     "crm_assume_conversation",
-    "Take a conversation. With a HUMAN member's key it is the app's \"Assume\": the built-in AI attendant is paused on it and the lead is assigned to that person (mode \"assumed\"). With an AI agent's key it makes the agent the conversation's assignee (mode \"assigned\", needs the departments module) WITHOUT pausing the built-in attendant — to stop it from answering too, call crm_pause_conversation_ai; to hand the customer to a person use crm_request_handoff. Requires inbox:reply.",
+    "Take a conversation. With a HUMAN member's key it is the app's \"Assume\": the built-in AI attendant is paused on it and the lead is assigned to that person (mode \"assumed\"). With an agent key (AI member, or a person's key created to act as an agent) it makes the agent the conversation's assignee (mode \"assigned\", needs the departments module) WITHOUT pausing the built-in attendant — to stop it from answering too, call crm_pause_conversation_ai; to hand the customer to a person use crm_request_handoff. An agent key NEVER takes a conversation from a person: HTTP 409 code human_owns_conversation (with ownerMemberId and nextStep) when another person is the conversation's assignee, or the lead is with a person and the AI is paused — leave an internal note or ask for a handoff instead. Requires inbox:reply.",
     { conversationId: z.string().describe("Conversation ID") },
     { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     async (args) => successResult(await client.post("/api/v1/conversations/assume", args))
@@ -42,7 +42,7 @@ export function registerInboxTools(server: McpServer, client: HnbCrmClient) {
 
   server.tool(
     "crm_pause_conversation_ai",
-    "Pause the built-in AI attendant on ONE conversation (it stops answering there until resumed) or resume it with paused=false. Use it when you or a human take over a conversation. Returns { success, paused, changed }. Requires inbox:reply.",
+    "Pause the built-in AI attendant on ONE conversation (it stops answering there until resumed) or resume it with paused=false. Use it when you or a human take over a conversation. An agent key may only RESUME a pause an agent made: when a person holds the lead or the conversation, or a person paused it, resuming is HTTP 409 code human_owns_conversation (ownerMemberId) — do not insist. Pausing and resuming by an agent key are audited. Returns { success, paused, changed }. Requires inbox:reply.",
     {
       conversationId: z.string().describe("Conversation ID"),
       paused: z.boolean().optional().describe("true (default) = pause; false = resume"),

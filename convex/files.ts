@@ -16,7 +16,7 @@ import { requireAuth, requirePermission } from "./lib/auth";
 import { validateFileUpload } from "./lib/fileValidation";
 import { IMAGE_HEADER_BYTES, readImageSize, sanitizeImageSize } from "./lib/imageSize";
 import { checkUploadQuota } from "./lib/fileQuotas";
-import { deleteBlobIfUnreferenced } from "./lib/fileRefs";
+import { deleteBlobIfUnreferenced, deleteOrphanBlob } from "./lib/fileRefs";
 import { Doc, Id } from "./_generated/dataModel";
 import { ConvexError } from "convex/values";
 import {
@@ -437,6 +437,38 @@ export const internalGenerateUploadUrl = internalMutation({
   },
 });
 
+/**
+ * `POST /api/v1/files` (frente N): o tamanho e o tipo que valem são os do BLOB (`_storage`), não os declarados.
+ * Recusado (limite, tipo não aceito) = o blob solto é apagado pela porta `lib/fileRefs.ts` e a rota responde 400.
+ * Mutation separada de `internalSaveFile` porque a recusa NÃO pode desfazer a remoção do blob.
+ */
+export const internalInspectUploadedBlob = internalMutation({
+  args: {
+    organizationId: v.id("organizations"),
+    storageId: v.string(),
+    name: v.string(),
+    declaredMimeType: v.string(),
+  },
+  returns: v.union(
+    v.object({ ok: v.literal(true), size: v.number(), mimeType: v.string(), adjusted: v.boolean() }),
+    v.object({ ok: v.literal(false), status: v.union(v.literal(400), v.literal(404)), error: v.string() })
+  ),
+  handler: async (ctx, args) => {
+    const id = ctx.db.system.normalizeId("_storage", args.storageId);
+    const blob = id ? await ctx.db.system.get(id) : null;
+    if (!blob) return { ok: false as const, status: 404 as const, error: "Uploaded file not found (storageId)" };
+    // Blob que já é arquivo (de qualquer org) não é "recém-enviado": quem decide é `internalSaveFile`.
+    const mimeType = blob.contentType && blob.contentType.trim() ? blob.contentType.trim() : args.declaredMimeType;
+    try {
+      validateFileUpload({ mimeType, size: blob.size, name: args.name });
+    } catch (e) {
+      await deleteOrphanBlob(ctx, args.storageId);
+      return { ok: false as const, status: 400 as const, error: e instanceof Error ? e.message : "Invalid file" };
+    }
+    return { ok: true as const, size: blob.size, mimeType, adjusted: mimeType !== args.declaredMimeType };
+  },
+});
+
 export const internalSaveFile = internalMutation({
   args: {
     organizationId: v.id("organizations"),
@@ -464,6 +496,19 @@ export const internalSaveFile = internalMutation({
     // carteira do membro da chave. IA, admin, gerente e módulo desligado: sem leitura a mais.
     const actor = await ctx.db.get(args.teamMemberId);
     if (!actor || actor.organizationId !== args.organizationId) throw new Error("Team member not found");
+    // Vínculos SEMPRE da org da chave (também para quem vê tudo): arquivo não se pendura em lead/contato/mensagem alheio.
+    if (args.leadId) {
+      const lead = await ctx.db.get(args.leadId);
+      if (!lead || lead.organizationId !== args.organizationId) throw new ConvexError(LEAD_NOT_FOUND);
+    }
+    if (args.contactId) {
+      const contact = await ctx.db.get(args.contactId);
+      if (!contact || contact.organizationId !== args.organizationId) throw new ConvexError(CONTACT_NOT_FOUND);
+    }
+    if (args.messageId) {
+      const message = await ctx.db.get(args.messageId);
+      if (!message || message.organizationId !== args.organizationId) throw new ConvexError(MESSAGE_NOT_FOUND);
+    }
     const scope = await loadMemberScope(ctx, actor);
     if (!scope.all) {
       if (args.leadId) {
@@ -551,6 +596,8 @@ export const internalGetFileUrl = internalQuery({
     organizationId: v.id("organizations"),
     // Carteira por responsável: o membro da chave de API. Ausente = sem escopo (uso do sistema).
     actorMemberId: v.optional(v.id("teamMembers")),
+    // `GET /files/url` (frente N): só estes tipos; outro tipo = o mesmo `null` (404) de arquivo inexistente.
+    onlyTypes: v.optional(v.array(v.string())),
   },
   returns: v.union(v.string(), v.null()),
   handler: async (ctx, args) => {
@@ -558,6 +605,7 @@ export const internalGetFileUrl = internalQuery({
     if (!file || file.organizationId !== args.organizationId) {
       return null;
     }
+    if (args.onlyTypes && !args.onlyTypes.includes(file.fileType)) return null;
     if (args.actorMemberId) {
       const actor = await ctx.db.get(args.actorMemberId);
       if (!actor || actor.organizationId !== args.organizationId) return null;

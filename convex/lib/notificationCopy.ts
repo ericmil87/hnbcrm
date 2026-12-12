@@ -22,6 +22,12 @@ import { languageName, sameLanguage, DEFAULT_TEAM_LANGUAGE } from "./languages";
 export const CONTACT_MAX = 24;
 export const NAME_MAX = 48;
 export const BODY_MAX = 140;
+
+/**
+ * Tipos cujo `body` é texto livre de quem pediu (um agente pela API): fica SÓ no sino. Push e Telegram mostram só o
+ * título fixo do tipo — texto de agente não vai para a tela de bloqueio nem para outro app (frente N).
+ */
+export const BELL_ONLY_BODY_TYPES: ReadonlySet<string> = new Set(["approval_requested"]);
 export const CONTACT_FALLBACK = "Contato";
 
 export type NotificationCopy = { title: string; body?: string };

@@ -109,7 +109,7 @@ describe("rotas novas têm nível no ROUTE_PERMISSIONS", () => {
     expect(ROUTE_PERMISSIONS["GET /api/v1/conversations/ai-state"]).toEqual({ category: "inbox", level: "view_own" });
     expect(ROUTE_PERMISSIONS["POST /api/v1/conversations/ai-pause"]).toEqual({ category: "inbox", level: "reply" });
     expect(ROUTE_PERMISSIONS["GET /api/v1/files/url"]).toEqual({ category: "leads", level: "view_own" });
-    expect(ROUTE_PERMISSIONS["POST /api/v1/approvals/request"]).toEqual({ category: "inbox", level: "view_own" });
+    expect(ROUTE_PERMISSIONS["POST /api/v1/approvals/request"]).toEqual({ category: "inbox", level: "reply" });
   });
 });
 
@@ -345,7 +345,8 @@ describe("achados do E2E", () => {
     const { ids, post } = await seed();
     const res = await post("/api/v1/conversations/send", { conversationId: ids.b.conversationId, content: "x", isInternal: true });
     expect(res.status).toBe(404);
-    expect((await res.json()).error).toBe("Conversation not found");
+    // O texto é o do envio (frente J); o que importa é o 404 sem dizer que o id existe em outra org.
+    expect((await res.json()).error).toMatch(/not found|não encontrada/i);
   });
 
   test("N9: qualification null limpa o BANT", async () => {
@@ -406,7 +407,7 @@ describe("achados do E2E", () => {
     const [mine, theirs] = await t.run(async (ctx) => {
       const storageId = await ctx.storage.store(new Blob(["oi"]));
       const mk = (organizationId: any) =>
-        ctx.db.insert("files", { organizationId, storageId, name: "a.txt", mimeType: "text/plain", size: 2, fileType: "other", createdAt: Date.now() });
+        ctx.db.insert("files", { organizationId, storageId, name: "a.txt", mimeType: "text/plain", size: 2, fileType: "message_attachment", createdAt: Date.now() });
       return [await mk(ids.a.organizationId), await mk(ids.b.organizationId)];
     });
     const ok = await get(`/api/v1/files/url?fileId=${mine}`);

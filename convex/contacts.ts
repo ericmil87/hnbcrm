@@ -1200,6 +1200,91 @@ export const internalLookupContacts = internalQuery({
   },
 });
 
+/** E-mail e telefone apontam para contatos DIFERENTES (`POST /leads/create` responde 409). */
+export const AMBIGUOUS_CONTACT_CODE = "ambiguous_contact";
+
+/**
+ * `POST /api/v1/leads/create` com `contact` (frente N): UMA busca (`findContactMatches`: telefone por todas as
+ * grafias de `lib/phone.ts`, e-mail sem diferenciar caixa) e a decisão na MESMA transação da criação.
+ *  - o mesmo contato pelos dois → ele; só um dos dois casou → esse;
+ *  - e-mail num contato e telefone em OUTRO → `ConvexError({ code: "ambiguous_contact", ... })`, nada é gravado;
+ *  - nada casou → cria (e-mail em minúsculas, telefone normalizado).
+ * Completa o telefone do contato achado só quando ele não tem e o número não é de nenhum outro contato da org.
+ */
+export const internalFindOrCreateLeadContact = internalMutation({
+  args: {
+    organizationId: v.id("organizations"),
+    actorMemberId: v.id("teamMembers"),
+    email: v.optional(v.string()),
+    phone: v.optional(v.string()),
+    firstName: v.optional(v.string()),
+    lastName: v.optional(v.string()),
+    company: v.optional(v.string()),
+  },
+  returns: v.object({ contactId: v.id("contacts"), created: v.boolean() }),
+  handler: async (ctx, { actorMemberId, ...args }) => {
+    const scope = await restActorScope(ctx, args.organizationId, actorMemberId);
+    const email = args.email?.trim() || undefined;
+    const rawPhone = args.phone?.trim() || undefined;
+    const { matches, normalizedPhone } = await findContactMatches(ctx, args.organizationId, scope, {
+      phone: rawPhone,
+      email,
+    });
+    const both = matches.find((m) => m.matchedBy.includes("phone") && m.matchedBy.includes("email"));
+    const byEmail = matches.find((m) => m.matchedBy.includes("email"));
+    const byPhone = matches.find((m) => m.matchedBy.includes("phone"));
+    if (!both && byEmail && byPhone) {
+      throw new ConvexError({
+        code: AMBIGUOUS_CONTACT_CODE,
+        message:
+          "The e-mail and the phone belong to different contacts. Send contactId to choose one (GET /api/v1/contacts/lookup lists both).",
+        emailContactId: byEmail.contact._id,
+        phoneContactId: byPhone.contact._id,
+      });
+    }
+    const phone = normalizedPhone ?? rawPhone;
+    const found = (both ?? byEmail ?? byPhone)?.contact ?? null;
+    if (found) {
+      // Completa o telefone de quem não tem, mas NUNCA com um número que já é de outro contato (de qualquer carteira).
+      if (phone && (!found.phone || (normalizedPhone && !found.whatsappNumber))) {
+        const owners = normalizedPhone
+          ? await findContactsByPhoneCandidates(ctx, args.organizationId, normalizedPhone)
+          : await ctx.db
+              .query("contacts")
+              .withIndex("by_organization_and_phone", (q) => q.eq("organizationId", args.organizationId).eq("phone", phone))
+              .take(5);
+        if (owners.every((o) => o._id === found._id)) {
+          await ctx.db.patch(found._id, {
+            ...(found.phone ? {} : { phone }),
+            ...(normalizedPhone && !found.whatsappNumber ? { whatsappNumber: normalizedPhone } : {}),
+            updatedAt: Date.now(),
+          });
+        }
+      }
+      return { contactId: found._id, created: false };
+    }
+
+    const now = Date.now();
+    const lowerEmail = email?.toLowerCase();
+    const searchText = buildSearchText({ ...args, email: lowerEmail, phone });
+    const contactId = await ctx.db.insert("contacts", {
+      organizationId: args.organizationId,
+      ...(scope.all ? {} : { createdByMemberId: actorMemberId }),
+      firstName: args.firstName,
+      lastName: args.lastName,
+      email: lowerEmail,
+      phone,
+      ...(normalizedPhone ? { whatsappNumber: normalizedPhone } : {}),
+      company: args.company,
+      tags: [],
+      searchText: searchText || undefined,
+      createdAt: now,
+      updatedAt: now,
+    });
+    return { contactId, created: true };
+  },
+});
+
 /** Prefixo do erro de duplicado de `internalCreateContact` (a rota responde 409 `code: "duplicate"`). */
 export const DUPLICATE_CONTACT_CODE = "duplicate";
 

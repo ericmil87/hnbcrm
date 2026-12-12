@@ -4,6 +4,19 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 
 ## [Unreleased]
 
+### Chaves de API mais seguras
+
+- **Nova consulta "quem sou eu"** (`GET /api/v1/me` e a ferramenta `crm_whoami` no MCP): mostra a conta, o membro dono da chave, o que a chave pode fazer e como a agenda trata agentes. Agentes devem começar por ela.
+- **A chave nunca pode mais do que o membro.** Na criação dá para escolher o acesso: somente leitura, atendimento ou completo do membro, com o resumo do que a chave poderá fazer. Criar e revogar chaves exige a mesma permissão de gerenciar chaves.
+- **Agente ou pessoa.** Toda chave de agente de IA age como agente. Chave de pessoa nasce agindo como agente; "age como eu" só a própria pessoa cria, com aviso e confirmação registrados. Chave que age como agente não confirma envio para quem pediu para sair nem para número sem WhatsApp, e não muda o tipo de contato. Chaves já existentes continuam como estavam.
+- **Escritas pedem nível de escrita:** editar lead, mover etapa, atribuir e registrar atividade pedem "editar próprios" em leads; enviar mensagem, enviar em grupo e pedir repasse pedem "responder"; criar e mudar tarefas pedem "editar próprios" em tarefas. Os papéis padrão não perdem nada; quem foi configurado só para ver passa a ser recusado. Quem foi limitado de propósito a "editar próprios" (por exemplo, um gerente) só altera os próprios leads e tarefas.
+- **Lista da equipe pela API** sem e-mail nem permissões para chaves sem acesso à Equipe.
+- **Agenda pelo agente externo:** chave agente marca, remarca e cancela com a mesma política da IA da agenda (desligada, propõe para a equipe aprovar ou marca sozinha). Fechar recurso, mudar status e resolver conflito continuam só com pessoas.
+- **Registro de qual chave fez** envios, exclusões e confirmações. Na agenda, marcar, remarcar e cancelar por chave agente ficam registrados com a chave e a origem "agente pela API".
+- **Mudança incompatível:** `GET /api/v1/team-members` com chave sem acesso à Equipe (o padrão de atendentes e agentes de IA) não traz mais e-mail nem permissões dos membros; continuam id, nome, tipo, papel e status.
+- **Mudança incompatível:** só administradores criam chave para outro membro (pessoa ou agente de IA). Quem gerencia chaves sem ser administrador cria apenas a própria. Chave criada para outra pessoa guarda o acesso do momento da criação (não cresce se o membro for promovido) e deixa de valer se quem a criou for removido.
+- **Chave de pessoa que age como agente** cai nas mesmas proteções das chaves de agente de IA: não escreve em conversa assumida por uma pessoa, respeita o teto de envio e não lança, retoma nem reenvia campanha (403): a campanha fica pronta para uma pessoa lançar.
+
 ### Webhooks: entrega segura, histórico e novas tentativas
 
 - **Só endereços seguros:** webhook novo ou com endereço alterado precisa de `https://` e de um servidor público. Endereços da rede interna são sempre recusados. Webhooks antigos em `http://` continuam recebendo, com o selo "Inseguro (http)" e um aviso na tela.
@@ -27,11 +40,20 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 - **Criar lead sem mandar nada ao cliente:** a nova rota `POST /api/v1/leads/create` (e a ferramenta `crm_create_lead`, que passou a usá-la) cria o lead sem boas-vindas e sem conversa. Reaproveita o contato pelo telefone ou e-mail, e a observação vira nota interna. A captura do site (`/inbound/lead`) continua igual.
 - **Procurar antes de criar:** busca exata por telefone (qualquer formato) ou e-mail (`GET /contacts/lookup`, `crm_find_contact`). Criar contato com telefone ou e-mail que já existe responde 409 com o contato existente; dá para forçar com `allowDuplicate`. A lista de leads filtra por contato.
 - **Fila do inbox:** a lista de conversas filtra não lidas e por responsável (eu, ninguém ou um membro), em ordem da última mensagem e com uma visão compacta. Novas ações: marcar como lida, arquivar, assumir, ver o estado da IA na conversa e pausar a IA.
-- **Arquivos:** enviar arquivo pelo MCP (caminho local ou base64, até 16 MB, sem registrar o conteúdo) e mandar como anexo na mensagem; ler a URL de um arquivo.
-- **Pedido de aprovação humana:** quando o servidor recusa um ato que só pessoa faz (lançar campanha, ativar publicação, remover opt-out), o agente avisa quem pode decidir, com link para o item no app. Um pedido por item por hora.
+- **Arquivos:** enviar arquivo pelo MCP em base64 (até 16 MB, sem registrar o conteúdo) e mandar como anexo na mensagem. Ler arquivo do computador fica DESLIGADO até quem instala o MCP apontar uma pasta (`HNBCRM_UPLOAD_DIR`): um agente pode ser enganado por um texto para mandar um arquivo sigiloso. Dentro da pasta, só arquivos comuns, sem arquivos ocultos, e o tipo vem da extensão. O servidor confere o tamanho e o tipo reais do arquivo enviado e apaga o que passar do limite. A URL de um arquivo só sai para anexo, documento de lead e foto de contato.
+- **Pedido de aprovação humana:** quando o servidor recusa um ato que só pessoa faz (lançar campanha, ativar publicação, remover opt-out), o agente avisa quem pode decidir e vê o item, com link para ele no app. O texto do agente (sem links) aparece só no sino; o celular e o Telegram mostram um título fixo. Um pedido por item por hora e no máximo 10 por hora.
 - **Criações sem duplicar:** criar lead, contato, tarefa, campanha, atividade e evento aceita `Idempotency-Key`; o MCP manda uma em toda criação.
-- **MCP:** 113 ferramentas (eram 103), três roteiros prontos (triagem da fila, qualificar e avançar lead, marcar horário) e o recurso de fontes de lead.
+- **O agente não tira a conversa de uma pessoa:** pela API, um agente não retoma a IA que uma pessoa pausou nem assume conversa que está com alguém da equipe (responde 409 e indica pedir repasse). Pausar e retomar a IA por agente fica na auditoria.
+- **MCP:** 114 ferramentas (eram 104), três roteiros prontos (triagem da fila, qualificar e avançar lead, marcar horário) e o recurso de fontes de lead.
 - **Ajustes vindos do teste ponta a ponta:** a leitura de preferências traz os três avisos da agenda; corpo inválido e `limit` inválido respondem 400; mensagem em conversa de outra conta responde 404 sem confirmar que ela existe; `qualification: null` limpa a qualificação; grupo não acompanhado avisa; erros de argumento dizem o campo; o erro de opt-out ao iniciar conversa traz o código HTTP; editar campanha recusa campo desconhecido e explica o `pacing` incompleto; pendências da agenda aceitam `limit`; tempo limite abaixo de 1 s aparece em milissegundos.
+
+#### Mudanças incompatíveis (API e MCP)
+
+- **`POST /api/v1/contacts/create` recusa duplicado por padrão:** telefone ou e-mail que já é de um contato responde 409 `duplicate` com o `contactId` existente. Para criar mesmo assim, mande `allowDuplicate: true`. O telefone agora é gravado normalizado (só dígitos, com DDI, como o WhatsApp), não como veio.
+- **`limit` inválido responde 400:** texto, zero ou negativo em qualquer rota de lista. Antes o valor era ignorado e valia o padrão. Acima do teto continua sendo cortado.
+- **`crm_create_lead` não cria mais conversa nem manda boas-vindas:** usa a criação interna. Os campos `message` e `channel` agora dão erro explicativo (nada é criado). Para falar com o cliente, use `crm_start_conversation`.
+- **`POST /api/v1/approvals/request` exige `inbox: reply`** (antes `inbox: view_own`).
+- **`crm_upload_file` não lê arquivo local sem `HNBCRM_UPLOAD_DIR`** e não aceita mais `mimeType` (o tipo vem da extensão).
 
 ### MCP 0.8.0: 16 ferramentas novas e proteções
 

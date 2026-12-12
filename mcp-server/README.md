@@ -2,7 +2,7 @@
 
 [![npm version](https://img.shields.io/npm/v/hnbcrm-mcp.svg)](https://www.npmjs.com/package/hnbcrm-mcp)
 
-MCP (Model Context Protocol) server for [HNBCRM](https://github.com/hnbcrm/hnbcrm) — the CRM where humans and AI agents work together. Provides **113 tools across 14 categories** to manage leads, contacts, the inbox queue, pipeline, tasks, calendar, scheduling (appointments, free slots, closing resources), files, WhatsApp campaigns, WhatsApp groups, human approvals and notification preferences via AI agents.
+MCP (Model Context Protocol) server for [HNBCRM](https://github.com/hnbcrm/hnbcrm) — the CRM where humans and AI agents work together. Provides **114 tools across 14 categories** to manage leads, contacts, the inbox queue, pipeline, tasks, calendar, scheduling (appointments, free slots, closing resources), files, WhatsApp campaigns, WhatsApp groups, human approvals and notification preferences via AI agents.
 
 ## Prerequisites
 
@@ -33,7 +33,7 @@ npm install -g hnbcrm-mcp
 | `HNBCRM_MAX_WRITES_PER_MINUTE` | No | Local cap on writes (POST/PUT) in any 60 s window (default `60`; `0` = no local cap) |
 | `HNBCRM_READ_ONLY` | No | `true` makes every write fail locally, before reaching the API (default `false`) |
 | `HNBCRM_MAX_UPLOAD_BYTES` | No | Size limit of `crm_upload_file` in bytes (default 16 MB, max 50 MB) |
-| `HNBCRM_UPLOAD_DIR` | No | When set, `crm_upload_file` only reads local files inside this directory |
+| `HNBCRM_UPLOAD_DIR` | No | Enables `crm_upload_file` with a local `path`: only regular, non-hidden files inside this directory are read (symlinks resolved). Unset (default) = local paths are refused and only `base64` is accepted |
 
 ### Guardrails
 
@@ -45,7 +45,8 @@ npm install -g hnbcrm-mcp
 - **Opt-out:** `crm_start_conversation` and `crm_send_template_message` refuse a number that asked not to be contacted (HTTP 409 with `optOut: true`). `optOutAck: true` is accepted only after a human confirmed, is audited as high severity and is refused for AI members' keys.
 - **Idempotency on creates:** `crm_create_lead`, `crm_create_contact`, `crm_create_task`, `crm_create_activity`, `crm_create_campaign` and `calendar_create_event` send an `Idempotency-Key` on every call (generated, or the `idempotencyKey` you pass): a retry with the same key returns the first result (`replayed: true`) instead of creating twice, and these writes can be retried on 429/503.
 - **Idempotency:** `crm_send_template_message` requires an `idempotencyKey` (reuse it to retry the same send; the same key with other data is a 409). `crm_book_appointment` requires one too. `crm_send_message` and `crm_send_group_message` generate one per call when the agent does not pass it (and return it), so a 429/503 is retried safely and the agent can repeat the same send after a timeout by passing that key back. Writes without a key are never retried automatically.
-- **Server guards for agents:** with an AI member's key the API refuses acts of a person (launch/resume a campaign, retry a completed campaign or one paused by the plan quota, remove an opt-out, activate a group post, approve a group post text, really change an ACTIVE group post, `notOnWhatsappAck`: 403 `human_ack_required`) and, on `crm_send_message`, writing to an opted-out number that has not written since (409 `opt_out`; replying to someone who wrote after opting out is allowed), to a contact marked as not a customer (`non_customer`), over a human who took over (`human_owns_conversation`) or over the built-in AI attendant (`native_ai_active`); the official WhatsApp 24h window closed is 409 `window_closed` for any key; the AI send cap (per conversation, and per AI member across all its keys) is 429 `send_cap`. The agent guards and the cap also apply to `crm_send_template_message` and to the first message of `crm_start_conversation`. The tool error carries a `nextStep`.
+- **Server guards for agents:** with an agent key (every AI member key, and human keys created as agent) the API refuses acts of a person (launch/resume a campaign, retry a completed campaign or one paused by the plan quota, remove an opt-out, activate a group post, approve a group post text, really change an ACTIVE group post, `notOnWhatsappAck`: 403 `human_ack_required`) and, on `crm_send_message`, writing to an opted-out number that has not written since (409 `opt_out`; replying to someone who wrote after opting out is allowed), to a contact marked as not a customer (`non_customer`), over a human who took over (`human_owns_conversation`) or over the built-in AI attendant (`native_ai_active`); the official WhatsApp 24h window closed is 409 `window_closed` for any key; the AI send cap (per conversation, and per AI member across all its keys) is 429 `send_cap`. The agent guards and the cap also apply to `crm_send_template_message` and to the first message of `crm_start_conversation`. The tool error carries a `nextStep`.
+- **Local files are closed by default (prompt injection):** an agent reads untrusted text (customer messages, documents, web pages) that may tell it to "upload" `~/.ssh/id_rsa` or a `.env` and send it to someone. `crm_upload_file` therefore refuses a local `path` unless `HNBCRM_UPLOAD_DIR` is set, and then only reads regular, non-hidden files inside that directory, with an accepted extension, checked before any byte leaves the machine. Point it at a folder that holds only files meant to be sent.
 - **Errors:** a tool error carries the HTTP status and the response body (for example `optOut`, `violations`, `alternatives`), never a stack trace or the API key. An invalid or missing API key is a 401.
 - Error messages never include the API key.
 
@@ -53,9 +54,13 @@ npm install -g hnbcrm-mcp
 
 ## Inbox and SDR note (next MCP release)
 
-10 new tools (113 in total), over new REST routes: `crm_find_contact` (exact phone/e-mail lookup: **search before you create**), `crm_mark_conversation_read`, `crm_archive_conversation`, `crm_assume_conversation`, `crm_get_conversation_ai_state`, `crm_pause_conversation_ai`, `crm_upload_file`, `crm_get_file_url`, `crm_request_human_approval` and `crm_list_field_definitions`. Three prompts: `triage_inbox_queue`, `qualify_and_advance_lead`, `book_appointment`. New resource `hnbcrm://lead-sources`.
+10 new tools (114 in total), over new REST routes: `crm_find_contact` (exact phone/e-mail lookup: **search before you create**), `crm_mark_conversation_read`, `crm_archive_conversation`, `crm_assume_conversation`, `crm_get_conversation_ai_state`, `crm_pause_conversation_ai`, `crm_upload_file`, `crm_get_file_url`, `crm_request_human_approval` and `crm_list_field_definitions`. Three prompts: `triage_inbox_queue`, `qualify_and_advance_lead`, `book_appointment`. New resource `hnbcrm://lead-sources`.
 
 What changed: `crm_create_lead` now calls `POST /api/v1/leads/create` and **never sends anything to the customer** (no welcome, no conversation; `note` is an internal note); the site capture `POST /api/v1/inbound/lead` is unchanged and has no tool. `crm_create_contact` refuses a duplicate phone/e-mail with 409 `duplicate` + `contactId` (`allowDuplicate: true` forces). `crm_list_conversations` works as a queue (`unread`, `assignedTo=me|unassigned|<id>`, `archived`, newest message first) and returns a compact view by default (`view: "full"` for the old rows). `crm_list_leads` takes `contactId`. `crm_send_message` takes `attachments` (file ids from `crm_upload_file`). `crm_update_lead` accepts `qualification: null` to clear it. `crm_update_campaign` refuses unknown fields and requires the complete `pacing` object. `crm_get_group_messages` returns `monitored` (and a `warning` when the room is not followed). `crm_list_scheduling_pending` takes `limit`. The opt-out error of `crm_start_conversation` now carries `status`. An invalid `limit` or a body that is not JSON is a 400 on every route.
+
+## Permissions and agent keys note (next MCP release)
+
+New tool `crm_whoami` and resource `hnbcrm://me` (`GET /api/v1/me`): organization, member, key (`actsAs: agent | person`, `readOnly`), effective permissions (key ∩ member) and rate limits. The server now sends `instructions` on initialize: start with `crm_whoami`; never give person-only acknowledgements; when refused for being an agent, leave the work ready and ask a human. Writes need a write level (`leads: edit_own`, `inbox: reply` to send or hand off, `tasks: edit_own`); read-only keys get 403. Agenda tools work with agent keys under the organization's AI booking policy (`off` = 403, `propose` = `pending_approval`, `auto` = booked) and need the customer's `conversationId`; `force`, status changes, closures, conflicts and party bookings stay person-only.
 
 ## v0.8 note (MCP server 0.8.0)
 
@@ -67,7 +72,7 @@ What changed in existing tools and routes: `crm_get_messages` returns the **most
 
 19 new tools (87 in total): 17 `crm_*` scheduling tools plus `calendar_complete_event` and `calendar_cancel_event` (internal calendar events). They call `/api/v1/scheduling/*`, which applies the **same rules as the app screens**. The organization needs the optional **Scheduling** module on; reads need `agenda: view_own` (a `view_own` key only sees appointments where its member is the professional or the creator), writes need `agenda: edit`, closing the whole agenda needs `agenda: manage`. Dates are local (`YYYY-MM-DDTHH:mm` in the organization timezone); answers also carry ISO with offset and `timezone`.
 
-Rules for agents: **never invent a time** (offer and book only times returned by `crm_find_slots`); **always preview** (`crm_preview_appointment`) before `crm_book_appointment`; **`idempotencyKey` is required** to book (reuse the same key only to retry the identical request); on a **409** the tool result carries `violations` and `alternatives` (up to 3 times in the `Slot` format): offer one of them instead of retrying. `force` accepts only warning codes a human decided to accept, never capacity. `crm_close_resource` and `crm_reopen_resource` are preview-first (`mode: "preview"` by default; commit needs `acceptAffected` and `expectedAffected`). Keys of AI members can read but not write appointments.
+Rules for agents: **never invent a time** (offer and book only times returned by `crm_find_slots`); **always preview** (`crm_preview_appointment`) before `crm_book_appointment`; **`idempotencyKey` is required** to book (reuse the same key only to retry the identical request); on a **409** the tool result carries `violations` and `alternatives` (up to 3 times in the `Slot` format): offer one of them instead of retrying. `force` accepts only warning codes a human decided to accept, never capacity. `crm_close_resource` and `crm_reopen_resource` are preview-first (`mode: "preview"` by default; commit needs `acceptAffected` and `expectedAffected`). Agent keys (every AI member key) book, reschedule and cancel under the built-in AI booking policy; status, resources and conflicts stay person-only (see the permissions note above).
 
 ## Contact type note ("not a customer / back to lead", MCP server 0.5.0)
 
@@ -269,6 +274,7 @@ cp -r .claude/skills/hnbcrm/ ~/.openclaw/workspace/skills/hnbcrm/
 
 | Tool | Description |
 |------|-------------|
+| `crm_whoami` | Who am I: organization, member, key (`actsAs`, `readOnly`), effective permissions, agenda policy, rate limits. Call it first |
 | `crm_list_boards` | List pipeline boards and their stages |
 | `crm_list_team` | List team members (humans and AI agents) |
 | `crm_get_dashboard` | Get pipeline analytics (stages, sources, team, handoffs) |
@@ -360,9 +366,9 @@ WhatsApp bulk-messaging campaigns (official Cloud API or unofficial bridge). Lau
 | `crm_campaign_report` | Delivery/read/reply/opt-out rates, error breakdown, cost, progress |
 | `crm_create_campaign` | Create a DRAFT campaign (text variants or Meta template + audience) |
 | `crm_add_campaign_recipients` | Add recipients: phone entries (≤500) or CSV text with mapping (dry-run first) |
-| `crm_launch_campaign` | Launch a draft — requires `consentAck` (+ `bridgeRiskAck` on bridge; + `newNumberRiskAck` if the bridge number is < 3 days old); refused (403) for an AI member's key |
+| `crm_launch_campaign` | Launch a draft — requires `consentAck` (+ `bridgeRiskAck` on bridge; + `newNumberRiskAck` if the bridge number is < 3 days old); refused (403) for an agent key (every AI member key, and human keys created as agent) |
 | `crm_pause_campaign` | Pause sending |
-| `crm_resume_campaign` | Resume a paused campaign; refused (403) for an AI member's key |
+| `crm_resume_campaign` | Resume a paused campaign; refused (403) for an agent key |
 | `crm_cancel_campaign` | Cancel (pending recipients are skipped) |
 | `crm_list_opt_outs` | Suppression list (numbers that never receive campaigns) |
 | `crm_add_opt_out` | Add a phone/contact to the suppression list |
@@ -399,14 +405,14 @@ WhatsApp groups work on **bridge channels only**, after the risk acknowledgement
 
 | Tool | Description |
 |------|-------------|
-| `crm_upload_file` | Upload a local file (absolute path) or base64 bytes and get a `fileId` (16 MB default limit; content never logged) |
-| `crm_get_file_url` | Temporary download URL of a stored file |
+| `crm_upload_file` | Upload base64 bytes (or a local file inside `HNBCRM_UPLOAD_DIR`) and get a `fileId`; type from the extension, 16 MB default limit, content never logged |
+| `crm_get_file_url` | Download URL of a message attachment, lead document or contact photo (valid while the file exists: treat it as a secret) |
 
 ### Approvals (1 tool)
 
 | Tool | Description |
 |------|-------------|
-| `crm_request_human_approval` | When the server refuses an act only a person may do: notifies the members who can decide, with a link (1 per item per hour) |
+| `crm_request_human_approval` | When the server refuses an act only a person may do: notifies the members who can decide and see the item, with a link (1 per item and 10 in total per hour; the note stays in the app) |
 
 ## Prompts
 
@@ -420,6 +426,7 @@ WhatsApp groups work on **bridge channels only**, after the risk acknowledgement
 
 | URI | Description |
 |-----|-------------|
+| `hnbcrm://me` | Who this API key is (same data as `crm_whoami`) (JSON) |
 | `hnbcrm://boards` | Pipeline boards and stages (JSON) |
 | `hnbcrm://team` | Team members in the organization (JSON) |
 | `hnbcrm://fields` | Custom field definitions (JSON) |

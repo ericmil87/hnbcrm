@@ -369,7 +369,7 @@ export function registerTaskTools(server: McpServer, client: HnbCrmClient) {
 
   server.tool(
     "crm_assign_task",
-    "Assign a task to a team member, or unassign it by omitting assignedTo. Fails with 'Task not found' for tasks outside the caller's scope. NOTE: the API does not distinguish your own tasks from other people's: any key with task access can reassign any task its member can see, so only reassign someone else's task when a human asked you to. Requires tasks:view_own.",
+    "Assign a task to a team member, or unassign it by omitting assignedTo. Fails with 'Task not found' for tasks outside the caller's scope. NOTE: the API does not distinguish your own tasks from other people's: any key with task access can reassign any task its member can see, so only reassign someone else's task when a human asked you to. Requires tasks:edit_own. With edit_own only on your own tasks, unless the key member role is agent or ai.",
     {
       taskId: z.string().describe("ID of the task"),
       assignedTo: z

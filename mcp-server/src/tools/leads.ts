@@ -47,9 +47,26 @@ export function registerLeadTools(server: McpServer, client: HnbCrmClient) {
         .regex(/^[A-Za-z0-9._:-]+$/)
         .optional()
         .describe("Optional. Reuse the same value to retry the same create safely; omitted = one is generated per call"),
+      message: z
+        .unknown()
+        .optional()
+        .describe("REMOVED: crm_create_lead no longer sends or records a first message. Passing it is an error: use note (internal) or crm_start_conversation"),
+      channel: z
+        .unknown()
+        .optional()
+        .describe("REMOVED together with message. Passing it is an error: use crm_start_conversation to talk to the customer"),
     },
     { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
-    async ({ idempotencyKey, ...args }) => {
+    async ({ idempotencyKey, message, channel, ...args }) => {
+      // Mudança incompatível (frente N): antes `message`/`channel` criavam conversa e boas-vindas. Descartar em
+      // silêncio faria o agente achar que o cliente recebeu algo.
+      if (message !== undefined || channel !== undefined) {
+        return errorResult(
+          new Error(
+            "crm_create_lead no longer accepts message/channel: it never creates a conversation nor sends anything to the customer. Nothing was created. Call again without them (put internal context in note), then use crm_start_conversation if a human/the flow wants to message the customer."
+          )
+        );
+      }
       const result = await client.post("/api/v1/leads/create", args, createWriteOptions(idempotencyKey));
       return {
         content: [{ type: "text", text: JSON.stringify(result, null, 2) }],

@@ -10,16 +10,14 @@ import { EMBED_SCRIPT } from "./embedScript";
 import { OPENAPI_SPEC } from "./openapiSpec";
 import {
   hasPermission,
-  resolvePermissions,
-  completeLegacyPermissions,
-  type Role,
   type Permissions,
   type PermissionCategory,
 } from "./lib/permissions";
 import { encodeHeaderKey } from "./lib/importKeys";
+import { effectiveKeyPermissions } from "./lib/apiKeyModel";
+import { convexErrorText, isAgentActor, parseHumanOnlyError, type ApiKeyActsAs } from "./lib/agentActor";
 import { OPT_OUT_ERROR_PREFIX } from "./lib/startConversation";
 import { IDEMPOTENCY_KEY_REUSED_PREFIX, fingerprintOf, parseRestIdempotencyKey } from "./lib/restIdempotency";
-import { convexErrorText, parseHumanOnlyError } from "./lib/agentActor";
 import { parseSendGuardError } from "./lib/restSendGuard";
 import { NOT_ON_WHATSAPP_SEND_PREFIX } from "./lib/whatsappCheck";
 import { FORM_NOTE_PREFIX } from "./lib/inboundLeadWelcome";
@@ -47,8 +45,9 @@ import { clientIpKey } from "./lib/onboardingBudget";
 import { LANGUAGE_CODES, normalizeLanguageCode } from "./lib/languages";
 import { IDEMPOTENCY_REUSED_MESSAGE } from "./lib/schedBookingOps";
 import { isoWithOffset } from "./lib/schedBookingEffects";
+import { AGENT_AGENDA_OFF, AGENT_BLOCKED_PREFIX, AGENT_CHANGE_OFF, AGENT_PERSON_ONLY } from "./lib/schedAgentRestOps";
 import { INVALID_JSON_MESSAGE, classifyRestError, sanitizeRestErrorMessage } from "./lib/restErrors";
-import { DUPLICATE_CONTACT_CODE } from "./contacts";
+import { AMBIGUOUS_CONTACT_CODE, DUPLICATE_CONTACT_CODE } from "./contacts";
 import { APPROVAL_THROTTLED_CODE } from "./approvals";
 import { isApprovalKind } from "./lib/approvalRequests";
 import { compactConversationRow } from "./lib/conversationRestView";
@@ -254,7 +253,9 @@ async function taskDateParam(ctx: any, organizationId: Id<"organizations">, raw:
   }
 }
 
-// API Key authentication helper — resolves permissions from apiKey > teamMember > role defaults
+// API Key authentication helper. Permissões EFETIVAS = interseção chave ∩ membro (`lib/apiKeyModel.ts`): a chave
+// restringe e nunca amplia; chave sem permissões próprias = as do membro (toda chave criada antes de P1-3).
+// `agentActor`: o dono da chave conta como AGENTE nos aceites "só de pessoa" (`lib/agentActor.ts`).
 async function authenticateApiKey(ctx: any, request: Request) {
   const apiKey = request.headers.get("X-API-Key");
   if (!apiKey) {
@@ -271,17 +272,25 @@ async function authenticateApiKey(ctx: any, request: Request) {
 
   await ctx.runMutation(internal.apiKeys.updateLastUsed, { apiKeyId: apiKeyRecord._id });
 
-  // Resolve permissions: apiKey.permissions > teamMember.permissions > role defaults
   const teamMember = apiKeyRecord.teamMember;
-  // Chave legada com permissões gravadas e sem `agenda`: deriva de `tasks` (completeLegacyPermissions).
-  const permissions: Permissions = apiKeyRecord.permissions
-    ? (completeLegacyPermissions(apiKeyRecord.permissions) as Permissions)
-    : resolvePermissions(
-      (teamMember?.role ?? "agent") as Role,
-      teamMember?.permissions ?? undefined
-    );
+  // Chave legada com permissões gravadas e sem `agenda`: deriva de `tasks` (completeLegacyPermissions) antes do cruzamento.
+  const permissions: Permissions = effectiveKeyPermissions(teamMember, apiKeyRecord.permissions);
+  const actsAs: ApiKeyActsAs | undefined = apiKeyRecord.actsAs;
+  const agentActor = isAgentActor({ member: teamMember ?? { type: "ai" }, apiKey: { actsAs } });
 
-  return { ...apiKeyRecord, permissions };
+  return { ...apiKeyRecord, permissions, actsAs, agentActor } as typeof apiKeyRecord & {
+    permissions: Permissions;
+    actsAs: ApiKeyActsAs | undefined;
+    agentActor: boolean;
+  };
+}
+
+/**
+ * Campos da chave para as internas de envio e de aceite (P1-3/P2-3): `apiKeyActsAs` decide agente × pessoa
+ * nos aceites "só de pessoa" e `apiKeyId` vai para a auditoria do ato.
+ */
+function keyActorFields(auth: { _id: Id<"apiKeys">; actsAs?: ApiKeyActsAs }) {
+  return { apiKeyId: auth._id, ...(auth.actsAs ? { apiKeyActsAs: auth.actsAs } : {}) };
 }
 
 // ---- Enforcement de permissão das rotas /api/v1 ----
@@ -318,17 +327,20 @@ export const PERMISSION_DENIED_MESSAGE = "Permissão insuficiente";
  * O comentário de cada entrada aponta a função do app que ditou o nível.
  */
 export const ROUTE_PERMISSIONS: Record<string, RouteAccess> = {
+  // Quem sou eu (P1-1): org, membro, chave, permissões efetivas e limites da PRÓPRIA chave — sem e-mail nem hash.
+  "GET /api/v1/me": "authenticated",
   // Onboarding conversacional (JWT do usuário, não API key) — onboardingSessions.* (settings:manage)
   "POST /api/onboarding/stream": { category: "settings", level: "manage" },
   // Leads — convex/leads.ts
   "POST /api/v1/inbound/lead": { category: "leads", level: "edit_own" }, // leads.createLead (captura universal)
   "GET /api/v1/leads": { category: "leads", level: "view_own" }, // leads.getLeads (requireAuth)
   "GET /api/v1/leads/get": { category: "leads", level: "view_own" }, // leads.getLead (requireAuth)
-  "POST /api/v1/leads/update": { category: "leads", level: "view_own" }, // leads.updateLead (requireAuth)
+  // P0-3 (12/2026): escritas de lead pedem o nível de ESCRITA; "próprio × de todos" é decidido DENTRO da internal (`lib/recordAccess.ts`).
+  "POST /api/v1/leads/update": { category: "leads", level: "edit_own" }, // leads.updateLead (edit_own + recordAccess)
   "POST /api/v1/leads/delete": { category: "leads", level: "full" }, // leads.deleteLead
-  "POST /api/v1/leads/move-stage": { category: "leads", level: "view_own" }, // leads.moveLeadToStage (requireAuth)
-  "POST /api/v1/leads/assign": { category: "leads", level: "view_own" }, // leads.assignLead (requireAuth)
-  "POST /api/v1/leads/handoff": { category: "inbox", level: "view_own" }, // handoffs.requestHandoff (requireAuth)
+  "POST /api/v1/leads/move-stage": { category: "leads", level: "edit_own" }, // leads.moveLeadToStage (edit_own + recordAccess)
+  "POST /api/v1/leads/assign": { category: "leads", level: "edit_own" }, // leads.assignLead (edit_own + recordAccess)
+  "POST /api/v1/leads/handoff": { category: "inbox", level: "reply" }, // handoffs.requestHandoff; P0-3: repassar é agir na conversa (reply)
   "POST /api/v1/leads/create": { category: "leads", level: "edit_own" }, // leads.createLead (criação interna: nada sai para o cliente)
 
   // Contatos — convex/contacts.ts
@@ -344,7 +356,7 @@ export const ROUTE_PERMISSIONS: Record<string, RouteAccess> = {
   // Conversas — convex/conversations.ts
   "GET /api/v1/conversations": { category: "inbox", level: "view_own" }, // conversations.getConversations (requireAuth)
   "GET /api/v1/conversations/messages": { category: "inbox", level: "view_own" }, // conversations.getMessages (requireAuth)
-  "POST /api/v1/conversations/send": { category: "inbox", level: "view_own" }, // conversations.sendMessage (requireAuth)
+  "POST /api/v1/conversations/send": { category: "inbox", level: "reply" }, // conversations.sendMessage; P0-3: enviar ao cliente = reply, como /start e /send-template
   "POST /api/v1/conversations/send-template": { category: "inbox", level: "reply" }, // só internalMutation → nível de escrita
   "POST /api/v1/conversations/receive": { category: "inbox", level: "reply" }, // ingestão externa, sem equivalente público
   "GET /api/v1/conversations/channels": { category: "inbox", level: "view_own" }, // startConversation.listSendableWhatsappChannels (requireAuth)
@@ -354,7 +366,7 @@ export const ROUTE_PERMISSIONS: Record<string, RouteAccess> = {
   "POST /api/v1/conversations/assume": { category: "inbox", level: "reply" }, // conversations.assumeConversation / conversationRouting.assignConversation
   "GET /api/v1/conversations/ai-state": { category: "inbox", level: "view_own" }, // attendant.getConversationAiState (requireAuth)
   "POST /api/v1/conversations/ai-pause": { category: "inbox", level: "reply" }, // conversations.setAiPaused (escrita no inbox)
-  "POST /api/v1/approvals/request": { category: "inbox", level: "view_own" }, // só avisa humanos (createNotification); o ato segue exigindo o nível dele
+  "POST /api/v1/approvals/request": { category: "inbox", level: "reply" }, // avisa humanos (createNotification); escreve no sino da equipe = agir (reply); o ato segue exigindo o nível dele
 
   // Repasses — convex/handoffs.ts
   "GET /api/v1/handoffs": { category: "inbox", level: "view_own" }, // handoffs.getHandoffs
@@ -385,33 +397,34 @@ export const ROUTE_PERMISSIONS: Record<string, RouteAccess> = {
 
   // Referência (leitura de configuração do funil)
   "GET /api/v1/boards": { category: "leads", level: "view_own" }, // boards.getBoards (requireAuth)
-  "GET /api/v1/team-members": "authenticated", // teamMembers.getTeamMembers usa requireAuth puro — qualquer membro vê a equipe no app; team:view aqui seria MAIS rígido que o app e quebraria crm_list_team p/ keys ai/agent
+  "GET /api/v1/team-members": "authenticated", // teamMembers.getTeamMembers usa requireAuth puro; P0-3: sem `team: view` a resposta é só {_id, name, type, role, status} (sem e-mail nem permissões) — o agente continua achando o id do colega para atribuir
   "GET /api/v1/field-definitions": { category: "leads", level: "view_own" }, // fieldDefinitions.getFieldDefinitions (membro da org)
   "GET /api/v1/lead-sources": { category: "leads", level: "view_own" }, // leadSources.getLeadSources (membro da org)
 
   // Atividades — convex/activities.ts (membro da org)
   "GET /api/v1/activities": { category: "leads", level: "view_own" }, // activities.getActivities
-  "POST /api/v1/activities": { category: "leads", level: "view_own" }, // activities.createActivity
+  "POST /api/v1/activities": { category: "leads", level: "edit_own" }, // activities.createActivity; P0-3: escrita na linha do tempo do lead (+ recordAccess)
 
   // Painel e auditoria
   "GET /api/v1/dashboard": { category: "reports", level: "view" }, // dashboard.getDashboardStats (requireAuth)
   "GET /api/v1/audit-logs": { category: "auditLogs", level: "view" }, // auditLogs.getAuditLogs (requireAuth)
 
-  // Tarefas — convex/tasks.ts + convex/taskComments.ts (todas com requireAuth)
+  // Tarefas — convex/tasks.ts + convex/taskComments.ts. P0-3 (12/2026): ler = view_own, escrever = edit_own;
+  // "próprio × de todos" (responsável/criador) decidido DENTRO da internal (`lib/recordAccess.ts`).
   "GET /api/v1/tasks": { category: "tasks", level: "view_own" }, // tasks.getTasks
   "GET /api/v1/tasks/get": { category: "tasks", level: "view_own" }, // tasks.getTask
   "GET /api/v1/tasks/my": { category: "tasks", level: "view_own" }, // tasks.getMyTasks
   "GET /api/v1/tasks/overdue": { category: "tasks", level: "view_own" }, // tasks.getTasks
   "GET /api/v1/tasks/search": { category: "tasks", level: "view_own" }, // tasks.searchTasks
-  "POST /api/v1/tasks/create": { category: "tasks", level: "view_own" }, // tasks.createTask
-  "POST /api/v1/tasks/update": { category: "tasks", level: "view_own" }, // tasks.updateTask
-  "POST /api/v1/tasks/complete": { category: "tasks", level: "view_own" }, // tasks.completeTask
-  "POST /api/v1/tasks/delete": { category: "tasks", level: "view_own" }, // tasks.deleteTask
-  "POST /api/v1/tasks/assign": { category: "tasks", level: "view_own" }, // tasks.assignTask
-  "POST /api/v1/tasks/snooze": { category: "tasks", level: "view_own" }, // tasks.snoozeTask
-  "POST /api/v1/tasks/bulk": { category: "tasks", level: "view_own" }, // tasks.bulkUpdateTasks
+  "POST /api/v1/tasks/create": { category: "tasks", level: "edit_own" }, // tasks.createTask
+  "POST /api/v1/tasks/update": { category: "tasks", level: "edit_own" }, // tasks.updateTask (+ recordAccess)
+  "POST /api/v1/tasks/complete": { category: "tasks", level: "edit_own" }, // tasks.completeTask (+ recordAccess)
+  "POST /api/v1/tasks/delete": { category: "tasks", level: "edit_own" }, // tasks.deleteTask (+ recordAccess)
+  "POST /api/v1/tasks/assign": { category: "tasks", level: "edit_own" }, // tasks.assignTask (+ recordAccess)
+  "POST /api/v1/tasks/snooze": { category: "tasks", level: "edit_own" }, // tasks.snoozeTask (+ recordAccess)
+  "POST /api/v1/tasks/bulk": { category: "tasks", level: "edit_own" }, // tasks.bulkUpdateTasks (+ recordAccess por tarefa)
   "GET /api/v1/tasks/comments": { category: "tasks", level: "view_own" }, // taskComments.getComments
-  "POST /api/v1/tasks/comments/add": { category: "tasks", level: "view_own" }, // taskComments.addComment
+  "POST /api/v1/tasks/comments/add": { category: "tasks", level: "edit_own" }, // taskComments.addComment
 
   // Agenda — convex/calendar.ts (categoria `agenda`): ler = view_own (view_all enxerga os de
   // todos); escrever = edit (altera qualquer compromisso da org, checado em `lib/calendarCore.ts`).
@@ -476,7 +489,7 @@ export const ROUTE_PERMISSIONS: Record<string, RouteAccess> = {
   "GET /api/v1/groups": { category: "inbox", level: "view_own" }, // groupChats.listGroups
   "GET /api/v1/groups/get": { category: "inbox", level: "view_own" }, // groupChats.getGroup
   "GET /api/v1/groups/messages": { category: "inbox", level: "view_own" }, // conversations.getMessages (requireAuth) da conversa do grupo
-  "POST /api/v1/groups/send": { category: "inbox", level: "view_own" }, // conversations.sendMessage (requireAuth) — mesmo nível de POST /conversations/send
+  "POST /api/v1/groups/send": { category: "inbox", level: "reply" }, // conversations.sendMessage — mesmo nível de POST /conversations/send (P0-3)
   "POST /api/v1/groups/monitor": { category: "settings", level: "manage" }, // groupChats.setMonitored
   "POST /api/v1/groups/sync": { category: "settings", level: "manage" }, // groupChats.syncGroups
 
@@ -548,6 +561,25 @@ http.route({
   path: "/api/onboarding/stream",
   method: "OPTIONS",
   handler: httpAction(async () => onboardingStreamPreflight()),
+});
+
+// ---- Quem sou eu (P1-1) ----
+// Org, membro, chave, permissões EFETIVAS e limites da própria chave. Sem e-mail, sem hash. Agentes começam por aqui.
+http.route({
+  path: "/api/v1/me",
+  method: "GET",
+  handler: httpAction(async (ctx, request) => {
+    try {
+      const auth = await authenticateApiKey(ctx, request);
+      const denied = requireRoutePermission(auth, "GET", "/api/v1/me");
+      if (denied) return denied;
+      const me = await ctx.runQuery(internal.apiKeys.internalWhoAmI, { apiKeyId: auth._id });
+      if (!me) return errorResponse("Invalid API key", 401);
+      return jsonResponse(me);
+    } catch (error) {
+      return errorResponse(error instanceof Error ? error.message : "Internal server error");
+    }
+  }),
 });
 
 // ---- Lead Endpoints ----
@@ -814,29 +846,19 @@ http.route({
       } else if (body.contact) {
         const c = body.contact as Record<string, unknown>;
         const str = (k: string) => (typeof c[k] === "string" && (c[k] as string).trim() ? (c[k] as string).trim() : undefined);
-        const phone = str("phone");
-        const email = str("email");
-        if (phone || email) {
-          const existing = await ctx.runQuery(internal.contacts.internalLookupContacts, {
-            organizationId,
-            actorMemberId,
-            ...(phone ? { phone } : {}),
-            ...(email ? { email } : {}),
-          });
-          contactCreated = existing.contacts.length === 0;
-        } else {
-          contactCreated = true;
-        }
-        contactId = await ctx.runMutation(internal.contacts.internalFindOrCreateContact, {
+        // Busca e criação numa transação só (`internalFindOrCreateLeadContact`): e-mail e telefone de contatos
+        // diferentes = 409 `ambiguous_contact`, sem gravar nada.
+        const resolved = await ctx.runMutation(internal.contacts.internalFindOrCreateLeadContact, {
           organizationId,
           actorMemberId,
-          email,
-          phone,
+          email: str("email"),
+          phone: str("phone"),
           firstName: str("firstName"),
           lastName: str("lastName"),
           company: str("company"),
-          normalizePhone: true,
         });
+        contactId = resolved.contactId;
+        contactCreated = resolved.created;
       }
 
       const leadId = await ctx.runMutation(internal.leads.internalCreateLead, {
@@ -854,6 +876,8 @@ http.route({
         tags,
         customFields: body.customFields || {},
         teamMemberId: actorMemberId,
+        // "Próprio × de todos" (`lib/recordAccess.ts`) com as permissões EFETIVAS da chave quando há `assignedTo`.
+        actorPermissions: apiKeyRecord.permissions,
       });
 
       let noteActivityId: Id<"activities"> | undefined;
@@ -883,6 +907,18 @@ http.route({
       );
     } catch (error) {
       await idem.release();
+      const ambiguous = convexErrorDataWithCode(error, AMBIGUOUS_CONTACT_CODE);
+      if (ambiguous) {
+        return new Response(
+          JSON.stringify({
+            error: ambiguous.message,
+            code: AMBIGUOUS_CONTACT_CODE,
+            emailContactId: ambiguous.emailContactId,
+            phoneContactId: ambiguous.phoneContactId,
+          }),
+          { status: 409, headers: { "Content-Type": "application/json", ...corsHeaders } }
+        );
+      }
       return errorResponse(error instanceof Error ? error.message : "Internal server error");
     }
   }),
@@ -976,6 +1012,7 @@ http.route({
         qualification: body.qualification ?? undefined,
         ...(body.qualification === null ? { clearQualification: true } : {}),
         teamMemberId: apiKeyRecord.teamMemberId,
+        actorPermissions: apiKeyRecord.permissions,
       });
 
       return jsonResponse({ success: true });
@@ -1000,6 +1037,7 @@ http.route({
       await ctx.runMutation(internal.leads.internalDeleteLead, {
         leadId: body.leadId as Id<"leads">,
         teamMemberId: apiKeyRecord.teamMemberId,
+        apiKeyId: apiKeyRecord._id,
       });
 
       return jsonResponse({ success: true });
@@ -1035,6 +1073,7 @@ http.route({
         leadId: body.leadId as Id<"leads">,
         stageId: body.stageId as Id<"stages">,
         teamMemberId: apiKeyRecord.teamMemberId,
+        actorPermissions: apiKeyRecord.permissions,
         ...(typeof body.closedReason === "string" ? { closedReason: body.closedReason } : {}),
         ...(typeof body.finalValue === "number" ? { finalValue: body.finalValue } : {}),
       });
@@ -1062,6 +1101,7 @@ http.route({
         leadId: body.leadId as Id<"leads">,
         assignedTo: body.assignedTo ? (body.assignedTo as Id<"teamMembers">) : undefined,
         teamMemberId: apiKeyRecord.teamMemberId,
+        actorPermissions: apiKeyRecord.permissions,
       });
 
       return jsonResponse({ success: true });
@@ -1260,7 +1300,8 @@ http.route({
       if (body.relation !== undefined && body.relation !== null && !isContactRelation(body.relation)) {
         return errorResponse(`relation inválido: use ${CONTACT_RELATIONS.join(", ")} ou null`, 400);
       }
-      if (body.relation !== undefined && apiKeyRecord.teamMember?.type === "ai") {
+      // Tipo de contato é aceite "só de pessoa": agente (membro IA ou chave `actsAs: "agent"`) não muda.
+      if (body.relation !== undefined && apiKeyRecord.agentActor) {
         return errorResponse(PERMISSION_DENIED_MESSAGE, 403);
       }
 
@@ -1561,6 +1602,7 @@ http.route({
           ? (body.replyToMessageId as Id<"messages">)
           : undefined,
         teamMemberId: apiKeyRecord.teamMemberId,
+        ...keyActorFields(apiKeyRecord),
         // Tradução automática (F1): "auto" | "off" | código; ignorado sem o módulo.
         ...(typeof body.language === "string" && body.language.trim()
           ? { language: body.language.trim() }
@@ -1830,6 +1872,7 @@ http.route({
         ...(body.optOutAck === true ? { optOutAck: true } : {}),
         actorMemberId: apiKeyRecord.teamMemberId,
         keyPermissions: apiKeyRecord.permissions,
+        ...keyActorFields(apiKeyRecord),
       } as any);
       return jsonResponse({ success: true, ...result }, 201);
     } catch (error) {
@@ -1879,6 +1922,7 @@ http.route({
         ...(Array.isArray(body.components) ? { components: body.components } : {}),
         ...(body.optOutAck === true ? { optOutAck: true } : {}),
         ...(idem.key !== undefined ? { idempotencyKey: idem.key } : {}),
+        ...keyActorFields(apiKeyRecord),
       });
 
       return jsonResponse({ success: true, messageId: result.messageId, created: result.created }, result.created ? 201 : 200);
@@ -1901,6 +1945,9 @@ http.route({
 
 /** Erro das ações do inbox: regra de negócio (`ConvexError` do núcleo) = 400; o resto pela borda padrão. */
 function inboxActionError(error: unknown): Response {
+  // Agente sobre conversa de pessoa: o mesmo 409 `human_owns_conversation` da guarda de envio (frente J).
+  const guard = sendGuardResponse(error);
+  if (guard) return guard;
   if (error instanceof ConvexError) return errorResponse(plainErrorMessage(error), 400);
   return errorResponse(error instanceof Error ? error.message : "Internal server error");
 }
@@ -1929,6 +1976,7 @@ http.route({
       const result = await ctx.runMutation(internal.restInbox.internalRestMarkRead, {
         organizationId: auth.organizationId,
         actorMemberId: auth.teamMemberId,
+        ...keyActorFields(auth),
         conversationId: parsed.conversationId,
       });
       return jsonResponse(result);
@@ -1954,6 +2002,7 @@ http.route({
       const result = await ctx.runMutation(internal.restInbox.internalRestSetArchived, {
         organizationId: auth.organizationId,
         actorMemberId: auth.teamMemberId,
+        ...keyActorFields(auth),
         conversationId: parsed.conversationId,
         archived,
       });
@@ -1979,6 +2028,7 @@ http.route({
       const result = await ctx.runMutation(internal.restInbox.internalRestAssume, {
         organizationId: auth.organizationId,
         actorMemberId: auth.teamMemberId,
+        ...keyActorFields(auth),
         conversationId: parsed.conversationId,
       });
       return jsonResponse(result);
@@ -2028,6 +2078,7 @@ http.route({
       const result = await ctx.runMutation(internal.restInbox.internalRestSetAiPaused, {
         organizationId: auth.organizationId,
         actorMemberId: auth.teamMemberId,
+        ...keyActorFields(auth),
         conversationId: parsed.conversationId,
         paused,
       });
@@ -2061,6 +2112,7 @@ http.route({
       const result = await ctx.runMutation(internal.approvals.internalRequestApproval, {
         organizationId: auth.organizationId,
         actorMemberId: auth.teamMemberId,
+        ...keyActorFields(auth),
         kind: body.kind,
         ...(typeof body.entityId === "string" && body.entityId.trim() ? { entityId: body.entityId.trim() } : {}),
         note: body.note,
@@ -2344,13 +2396,22 @@ http.route({
         return errorResponse("storageId, name, mimeType, size, and fileType are required", 400);
       }
 
+      // Tamanho e tipo REAIS do blob (o declarado pode mentir); recusado = blob apagado e 400 (frente N).
+      const blob = await ctx.runMutation(internal.files.internalInspectUploadedBlob, {
+        organizationId: apiKeyRecord.organizationId,
+        storageId: String(body.storageId),
+        name: String(body.name),
+        declaredMimeType: String(body.mimeType),
+      });
+      if (!blob.ok) return errorResponse(blob.error, blob.status);
+
       const fileId = await ctx.runMutation(internal.files.internalSaveFile, {
         organizationId: apiKeyRecord.organizationId,
         teamMemberId: apiKeyRecord.teamMemberId,
         storageId: body.storageId,
         name: body.name,
-        mimeType: body.mimeType,
-        size: body.size,
+        mimeType: blob.mimeType,
+        size: blob.size,
         fileType: body.fileType,
         messageId: body.messageId ? (body.messageId as Id<"messages">) : undefined,
         contactId: body.contactId ? (body.contactId as Id<"contacts">) : undefined,
@@ -2358,7 +2419,7 @@ http.route({
         metadata: body.metadata,
       });
 
-      return jsonResponse({ success: true, fileId }, 201);
+      return jsonResponse({ success: true, fileId, size: blob.size, mimeType: blob.mimeType }, 201);
     } catch (error) {
       return errorResponse(error instanceof Error ? error.message : "Internal server error");
     }
@@ -2408,10 +2469,12 @@ http.route({
       const fileId = new URL(request.url).searchParams.get("fileId")?.trim();
       if (!fileId) return errorResponse("fileId required", 400);
 
+      // Só arquivos de atendimento (anexo, documento de lead, foto de contato); o resto (importação, avatar…) = 404.
       const fileUrl = await ctx.runQuery(internal.files.internalGetFileUrl, {
         actorMemberId: apiKeyRecord.teamMemberId,
         fileId: fileId as Id<"files">,
         organizationId: apiKeyRecord.organizationId,
+        onlyTypes: ["message_attachment", "lead_document", "contact_photo"],
       });
       if (!fileUrl) return errorResponse("File not found", 404);
       return jsonResponse({ fileId, url: fileUrl });
@@ -3025,6 +3088,18 @@ http.route({
   }),
 });
 
+/** Projeção mínima de um membro para chave sem `team: view` (P0-3). */
+function publicTeamMember(m: Record<string, any>) {
+  return {
+    _id: m._id,
+    name: m.name,
+    type: m.type,
+    role: m.role,
+    status: m.status,
+    ...(m.removed !== undefined ? { removed: m.removed } : {}),
+  };
+}
+
 // Get team members
 http.route({
   path: "/api/v1/team-members",
@@ -3037,6 +3112,11 @@ http.route({
       const members = await ctx.runQuery(internal.teamMembers.internalGetTeamMembers, {
         organizationId: apiKeyRecord.organizationId,
       });
+      // P0-3: sem `team: view` (padrão de agent/ai) a chave recebe só o necessário para atribuir a um colega —
+      // id, nome, tipo, papel e presença —, nunca e-mail nem permissões. Com `team: view`, o documento de sempre.
+      if (!hasPermission(apiKeyRecord.permissions, "team", "view")) {
+        return jsonResponse({ members: (members as any[]).map(publicTeamMember) });
+      }
       return jsonResponse({ members });
     } catch (error) {
       return errorResponse(error instanceof Error ? error.message : "Internal server error");
@@ -3118,6 +3198,7 @@ http.route({
         content: body.content,
         metadata: body.metadata,
         teamMemberId: apiKeyRecord.teamMemberId,
+        actorPermissions: apiKeyRecord.permissions,
       });
 
       return await idem.finish(jsonResponse({ success: true, activityId }, 201));
@@ -3914,6 +3995,7 @@ http.route({
         checklist: body.checklist,
         tags: body.tags,
         teamMemberId: apiKeyRecord.teamMemberId,
+        actorPermissions: apiKeyRecord.permissions,
       });
 
       return await idem.finish(jsonResponse({ success: true, taskId }, 201));
@@ -3957,6 +4039,7 @@ http.route({
         checklist: body.checklist,
         ...(hasAssignee ? { assignee: { to: body.assignedTo ? String(body.assignedTo) : undefined } } : {}),
         teamMemberId: apiKeyRecord.teamMemberId,
+        actorPermissions: apiKeyRecord.permissions,
       });
 
       return jsonResponse({ success: true });
@@ -3984,6 +4067,7 @@ http.route({
       await ctx.runMutation(internal.tasks.internalCompleteTask, {
         taskId: body.taskId as Id<"tasks">,
         teamMemberId: apiKeyRecord.teamMemberId,
+        actorPermissions: apiKeyRecord.permissions,
       });
 
       return jsonResponse({ success: true });
@@ -4008,6 +4092,8 @@ http.route({
       await ctx.runMutation(internal.tasks.internalDeleteTask, {
         taskId: body.taskId as Id<"tasks">,
         teamMemberId: apiKeyRecord.teamMemberId,
+        apiKeyId: apiKeyRecord._id,
+        actorPermissions: apiKeyRecord.permissions,
       });
 
       return jsonResponse({ success: true });
@@ -4033,6 +4119,7 @@ http.route({
         taskId: body.taskId as Id<"tasks">,
         assignedTo: body.assignedTo ? (body.assignedTo as Id<"teamMembers">) : undefined,
         teamMemberId: apiKeyRecord.teamMemberId,
+        actorPermissions: apiKeyRecord.permissions,
       });
 
       return jsonResponse({ success: true });
@@ -4058,6 +4145,7 @@ http.route({
         taskId: body.taskId as Id<"tasks">,
         snoozedUntil: body.snoozedUntil,
         teamMemberId: apiKeyRecord.teamMemberId,
+        actorPermissions: apiKeyRecord.permissions,
       });
 
       return jsonResponse({ success: true });
@@ -4084,6 +4172,7 @@ http.route({
         action: body.action,
         assignedTo: body.assignedTo ? (body.assignedTo as Id<"teamMembers">) : undefined,
         teamMemberId: apiKeyRecord.teamMemberId,
+        actorPermissions: apiKeyRecord.permissions,
       });
 
       return jsonResponse({ success: true });
@@ -4142,6 +4231,7 @@ http.route({
         isInternal: body.isInternal,
         mentionedUserIds: body.mentionedUserIds,
         teamMemberId: apiKeyRecord.teamMemberId,
+        actorPermissions: apiKeyRecord.permissions,
       });
 
       return jsonResponse({ success: true, commentId }, 201);
@@ -4459,6 +4549,11 @@ function schedActor(auth: { teamMemberId: Id<"teamMembers">; permissions: Permis
   return { type: "human" as const, memberId: auth.teamMemberId, via: "rest" as const, permissions: auth.permissions };
 }
 
+/** Credenciais do agente para as `internalAgent*` (membro dono + permissões EFETIVAS da chave). */
+function schedAgentKey(auth: { _id: Id<"apiKeys">; organizationId: Id<"organizations">; teamMemberId: Id<"teamMembers">; permissions: Permissions }) {
+  return { organizationId: auth.organizationId, memberId: auth.teamMemberId, permissions: auth.permissions, apiKeyId: auth._id };
+}
+
 function schedId<T extends string>(value: unknown): T | null {
   return typeof value === "string" && SCHED_ID_RE.test(value) ? (value as T) : null;
 }
@@ -4548,7 +4643,21 @@ async function schedError(ctx: any, organizationId: Id<"organizations"> | undefi
   }
   if (/não encontrad[oa]$/i.test(raw)) return errorResponse(raw, 404);
   if (raw.includes("O ator humano precisa ser um membro humano")) {
-    return errorResponse("Chaves de agentes de IA só leem a agenda por esta API", 403);
+    return errorResponse(AGENT_PERSON_ONLY, 403);
+  }
+  // P1-2: chave de agente sob a política da IA da agenda.
+  if (raw.includes(AGENT_AGENDA_OFF)) return errorResponse(AGENT_AGENDA_OFF, 403);
+  if (raw.includes(AGENT_CHANGE_OFF)) return errorResponse(AGENT_CHANGE_OFF, 403);
+  const blockedAt = raw.indexOf(AGENT_BLOCKED_PREFIX);
+  if (blockedAt !== -1) {
+    const rest = raw.slice(blockedAt + AGENT_BLOCKED_PREFIX.length);
+    const sep = rest.indexOf(":");
+    const reason = sep === -1 ? rest.trim() : rest.slice(0, sep).trim();
+    const message = sep === -1 ? rest.trim() : rest.slice(sep + 1).trim().split("\n")[0];
+    return new Response(JSON.stringify({ error: message, code: "agent_policy", reason }), {
+      status: 409,
+      headers: { "Content-Type": "application/json", ...corsHeaders },
+    });
   }
   if (isReadLimitError(raw)) return errorResponse("A consulta ficou grande demais: restrinja a janela de datas ou os recursos.", 400);
   return startConversationError(error);
@@ -4619,6 +4728,32 @@ async function schedBookParts(ctx: any, organizationId: Id<"organizations">, bod
     ...(resourceIds ? { resourceIds } : {}),
     ...(force ? { force } : {}),
     ...(notes ? { notes } : {}),
+  };
+}
+
+/**
+ * P1-2: campos de marcação para a chave de AGENTE (política da IA da agenda). `force` é só de pessoa (403);
+ * `fromAppointmentId` não vale (400); cliente e lead vêm da conversa (`contactId`/`leadId` são ignorados).
+ */
+function schedAgentParts(parts: Exclude<Awaited<ReturnType<typeof schedBookParts>>, Response>): Response | {
+  serviceId: Id<"schedServices">;
+  startTime: number;
+  variantKey?: string;
+  conversationId?: Id<"conversations">;
+  resourceIds?: Id<"schedResources">[];
+  allowResourceFallback?: boolean;
+  notes?: string;
+} {
+  if (parts.force) return errorResponse(AGENT_PERSON_ONLY, 403);
+  if (parts.fromAppointmentId) return errorResponse("fromAppointmentId não está disponível para chave de agente: informe conversationId.", 400);
+  return {
+    serviceId: parts.serviceId,
+    startTime: parts.startTime,
+    ...(parts.variantKey !== undefined ? { variantKey: parts.variantKey } : {}),
+    ...(parts.conversationId ? { conversationId: parts.conversationId } : {}),
+    ...(parts.resourceIds ? { resourceIds: parts.resourceIds } : {}),
+    ...(parts.allowResourceFallback !== undefined ? { allowResourceFallback: parts.allowResourceFallback } : {}),
+    ...(parts.notes ? { notes: parts.notes } : {}),
   };
 }
 
@@ -4873,6 +5008,25 @@ http.route({
       const rescheduleRaw = body.rescheduleAppointmentId;
       const rescheduleAppointmentId = rescheduleRaw === undefined || rescheduleRaw === null ? undefined : schedId<SchedAppointmentId>(rescheduleRaw);
       if (rescheduleAppointmentId === null) return errorResponse("rescheduleAppointmentId inválido", 400);
+      if (auth.agentActor) {
+        // P1-2: agente prevê sob a política da IA da agenda (mesma porta, ator IA na conversa).
+        const agentParts = schedAgentParts(parts);
+        if (agentParts instanceof Response) return agentParts;
+        const preview = rescheduleAppointmentId
+          ? await ctx.runMutation(internal.schedulingMutations.internalAgentRescheduleAppointment, {
+              ...schedAgentKey(auth),
+              appointmentId: rescheduleAppointmentId,
+              startTime: agentParts.startTime,
+              ...(agentParts.conversationId ? { conversationId: agentParts.conversationId } : {}),
+              ...(agentParts.resourceIds ? { resourceIds: agentParts.resourceIds } : {}),
+              ...(agentParts.allowResourceFallback !== undefined ? { allowResourceFallback: agentParts.allowResourceFallback } : {}),
+              mode: "preview",
+            })
+          : await ctx.runMutation(internal.schedulingMutations.internalAgentBookAppointment, { ...schedAgentKey(auth), ...agentParts, mode: "preview" });
+        return await schedOutcome(ctx, auth.organizationId, preview, () =>
+          jsonResponse({ preview: true, plan: preview.plan, warnings: schedViolations(preview.warnings), ...(preview.duplicateOf ? { duplicateOf: preview.duplicateOf } : {}) })
+        );
+      }
       const result = await ctx.runMutation(internal.schedulingMutations.internalBookAppointment, {
         organizationId: auth.organizationId,
         ...parts,
@@ -4908,6 +5062,19 @@ http.route({
       if (!key.ok) return errorResponse(key.error, 400);
       const parts = await schedBookParts(ctx, auth.organizationId, body);
       if (parts instanceof Response) return parts;
+      if (auth.agentActor) {
+        // P1-2: agente marca sob a política da IA da agenda: off = 403, propose = pedido (pending_approval), auto = marca.
+        if (body.companions !== undefined) return errorResponse(AGENT_PERSON_ONLY, 403);
+        const agentParts = schedAgentParts(parts);
+        if (agentParts instanceof Response) return agentParts;
+        const booked = await ctx.runMutation(internal.schedulingMutations.internalAgentBookAppointment, {
+          ...schedAgentKey(auth),
+          ...agentParts,
+          mode: "commit",
+          idempotencyKey: key.key,
+        });
+        return await schedOutcome(ctx, auth.organizationId, booked, () => jsonResponse(schedBookedBody(booked), booked.created ? 201 : 200));
+      }
       // Grupo (pessoa principal + 1 a 3 acompanhantes, tudo ou nada): mesma porta de grupo da tela, idempotente por grupo.
       if (body.companions !== undefined) {
         const list = body.companions;
@@ -4978,6 +5145,25 @@ http.route({
       const rawKey = request.headers.get("Idempotency-Key") ?? body.requestId;
       const key = rawKey === undefined || rawKey === null ? undefined : schedIdemKey(request, body);
       if (key && !key.ok) return errorResponse(key.error, 400);
+      if (auth.agentActor) {
+        // P1-2: agente remarca sob a política da IA da agenda (auto = troca; propose = pedido de troca).
+        if (force) return errorResponse(AGENT_PERSON_ONLY, 403);
+        const conversationRaw = body.conversationId;
+        const conversationId = conversationRaw === undefined || conversationRaw === null ? undefined : schedId<Id<"conversations">>(conversationRaw);
+        if (conversationId === null) return errorResponse("conversationId inválido", 400);
+        const moved = await ctx.runMutation(internal.schedulingMutations.internalAgentRescheduleAppointment, {
+          ...schedAgentKey(auth),
+          appointmentId,
+          startTime: when.startTime,
+          ...(conversationId ? { conversationId } : {}),
+          ...(resourceIds ? { resourceIds } : {}),
+          ...(fallback.value !== undefined ? { allowResourceFallback: fallback.value } : {}),
+          ...(key && key.ok ? { idempotencyKey: key.key } : {}),
+          ...(notify.value !== undefined ? { notifyCustomer: notify.value } : {}),
+          mode: "commit",
+        });
+        return await schedOutcome(ctx, auth.organizationId, moved, () => jsonResponse(schedBookedBody(moved)));
+      }
       const result = await ctx.runMutation(internal.schedulingMutations.internalRescheduleAppointment, {
         organizationId: auth.organizationId,
         appointmentId,
@@ -5016,6 +5202,20 @@ http.route({
       }
       const notify = schedNotifyFlag(body.notifyCustomer);
       if (!notify.ok) return errorResponse(NOTIFY_FLAG_ERROR, 400);
+      if (auth.agentActor) {
+        // P1-2: agente cancela sob a política da IA da agenda (marcado só com `cancel: auto` + aceite; pedido pendente = retirar).
+        const conversationRaw = body.conversationId;
+        const conversationId = conversationRaw === undefined || conversationRaw === null ? undefined : schedId<Id<"conversations">>(conversationRaw);
+        if (conversationId === null) return errorResponse("conversationId inválido", 400);
+        const cancelled = await ctx.runMutation(internal.schedulingMutations.internalAgentCancelAppointment, {
+          ...schedAgentKey(auth),
+          appointmentId,
+          ...(conversationId ? { conversationId } : {}),
+          ...(notify.value !== undefined ? { notifyCustomer: notify.value } : {}),
+          ...(cleanBodyText(body.reason, 200) ? { reason: cleanBodyText(body.reason, 200) } : {}),
+        });
+        return jsonResponse({ success: true, lateCancel: cancelled.lateCancel, kind: cancelled.kind });
+      }
       const result = await ctx.runMutation(internal.schedulingMutations.internalCancelAppointment, {
         organizationId: auth.organizationId,
         appointmentId,
@@ -5042,6 +5242,8 @@ http.route({
       orgId = auth.organizationId;
       const denied = requireRoutePermission(auth, "POST", "/api/v1/scheduling/appointments/status");
       if (denied) return denied;
+      // P1-2: ato só de pessoa (agente = membro IA ou chave `actsAs: "agent"`).
+      if (auth.agentActor) return errorResponse(AGENT_PERSON_ONLY, 403);
       const body = await schedBody(request);
       if (!body) return errorResponse("Corpo JSON inválido", 400);
       const appointmentId = schedId<SchedAppointmentId>(body.appointmentId);
@@ -5091,6 +5293,8 @@ http.route({
       orgId = auth.organizationId;
       const denied = requireRoutePermission(auth, "POST", "/api/v1/scheduling/appointments/undo-status");
       if (denied) return denied;
+      // P1-2: ato só de pessoa (agente = membro IA ou chave `actsAs: "agent"`).
+      if (auth.agentActor) return errorResponse(AGENT_PERSON_ONLY, 403);
       const body = await schedBody(request);
       if (!body) return errorResponse("Corpo JSON inválido", 400);
       const appointmentId = schedId<SchedAppointmentId>(body.appointmentId);
@@ -5118,6 +5322,8 @@ http.route({
       orgId = auth.organizationId;
       const denied = requireRoutePermission(auth, "POST", "/api/v1/scheduling/appointments/resources");
       if (denied) return denied;
+      // P1-2: ato só de pessoa (agente = membro IA ou chave `actsAs: "agent"`).
+      if (auth.agentActor) return errorResponse(AGENT_PERSON_ONLY, 403);
       const body = await schedBody(request);
       if (!body) return errorResponse("Corpo JSON inválido", 400);
       const appointmentId = schedId<SchedAppointmentId>(body.appointmentId);
@@ -5183,6 +5389,8 @@ http.route({
       orgId = auth.organizationId;
       const denied = requireRoutePermission(auth, "POST", "/api/v1/scheduling/resources/day");
       if (denied) return denied;
+      // P1-2: ato só de pessoa (agente = membro IA ou chave `actsAs: "agent"`).
+      if (auth.agentActor) return errorResponse(AGENT_PERSON_ONLY, 403);
       const body = await schedBody(request);
       if (!body) return errorResponse("Corpo JSON inválido", 400);
       const parts = schedClosureParts(body);
@@ -5222,6 +5430,8 @@ http.route({
       orgId = auth.organizationId;
       const denied = requireRoutePermission(auth, "POST", "/api/v1/scheduling/resources/reopen");
       if (denied) return denied;
+      // P1-2: ato só de pessoa (agente = membro IA ou chave `actsAs: "agent"`).
+      if (auth.agentActor) return errorResponse(AGENT_PERSON_ONLY, 403);
       const body = await schedBody(request);
       if (!body) return errorResponse("Corpo JSON inválido", 400);
       const parts = schedClosureParts(body);
@@ -5272,6 +5482,8 @@ http.route({
       orgId = auth.organizationId;
       const denied = requireRoutePermission(auth, "POST", "/api/v1/scheduling/conflicts/resolve");
       if (denied) return denied;
+      // P1-2: ato só de pessoa (agente = membro IA ou chave `actsAs: "agent"`).
+      if (auth.agentActor) return errorResponse(AGENT_PERSON_ONLY, 403);
       const body = await schedBody(request);
       if (!body) return errorResponse("Corpo JSON inválido", 400);
       const conflictId = schedId<Id<"schedConflicts">>(body.conflictId);
@@ -5414,7 +5626,7 @@ http.route({
       const campaigns = await ctx.runQuery(internal.campaignsInternal.internalListCampaigns, {
         organizationId: apiKeyRecord.organizationId,
         ...(status ? { status: status as any } : {}),
-        actorMemberId: apiKeyRecord.teamMemberId,
+        actorMemberId: apiKeyRecord.teamMemberId, ...(apiKeyRecord.actsAs ? { apiKeyActsAs: apiKeyRecord.actsAs } : {}),
       });
       return jsonResponse({ campaigns });
     } catch (error) {
@@ -5436,7 +5648,7 @@ http.route({
       if (!campaignId) return errorResponse("campaignId required", 400);
       const campaign = await ctx.runQuery(internal.campaignsInternal.internalGetCampaign, {
         campaignId: campaignId as Id<"campaigns">,
-        actorMemberId: apiKeyRecord.teamMemberId,
+        actorMemberId: apiKeyRecord.teamMemberId, ...(apiKeyRecord.actsAs ? { apiKeyActsAs: apiKeyRecord.actsAs } : {}),
       });
       if (!campaign) return errorResponse("Campanha não encontrada", 404);
       return jsonResponse({ campaign });
@@ -5459,7 +5671,7 @@ http.route({
       if (!campaignId) return errorResponse("campaignId required", 400);
       const report = await ctx.runQuery(internal.campaignsInternal.internalGetCampaignReport, {
         campaignId: campaignId as Id<"campaigns">,
-        actorMemberId: apiKeyRecord.teamMemberId,
+        actorMemberId: apiKeyRecord.teamMemberId, ...(apiKeyRecord.actsAs ? { apiKeyActsAs: apiKeyRecord.actsAs } : {}),
       });
       return jsonResponse({ report });
     } catch (error) {
@@ -5489,7 +5701,7 @@ http.route({
         },
         ...(status ? { status: status as any } : {}),
         ...(search ? { search } : {}),
-        actorMemberId: apiKeyRecord.teamMemberId,
+        actorMemberId: apiKeyRecord.teamMemberId, ...(apiKeyRecord.actsAs ? { apiKeyActsAs: apiKeyRecord.actsAs } : {}),
       });
       return jsonResponse({
         recipients: page.page,
@@ -5527,7 +5739,7 @@ http.route({
           ? { audienceSource }
           : {}),
         now: Date.now(),
-        actorMemberId: apiKeyRecord.teamMemberId,
+        actorMemberId: apiKeyRecord.teamMemberId, ...(apiKeyRecord.actsAs ? { apiKeyActsAs: apiKeyRecord.actsAs } : {}),
       });
       return jsonResponse({ defaults });
     } catch (error) {
@@ -5556,7 +5768,7 @@ http.route({
           : {}),
         ...(body.memberFilters ? { memberFilters: body.memberFilters } : {}),
         ...(body.channelConfigId ? { channelConfigId: body.channelConfigId as Id<"channelConfigs"> } : {}),
-        actorMemberId: apiKeyRecord.teamMemberId,
+        actorMemberId: apiKeyRecord.teamMemberId, ...(apiKeyRecord.actsAs ? { apiKeyActsAs: apiKeyRecord.actsAs } : {}),
       });
       return jsonResponse({ preview });
     } catch (error) {
@@ -5592,7 +5804,7 @@ http.route({
         pacing: body.pacing,
         safeMode: body.safeMode,
         safety: body.safety,
-        actorMemberId: apiKeyRecord.teamMemberId,
+        actorMemberId: apiKeyRecord.teamMemberId, ...(apiKeyRecord.actsAs ? { apiKeyActsAs: apiKeyRecord.actsAs } : {}),
         via: "api",
       });
       return await idem.finish(jsonResponse({ success: true, campaignId }, 201));
@@ -5616,7 +5828,7 @@ http.route({
       await ctx.runMutation(internal.campaignsInternal.internalUpdateCampaign, {
         campaignId: body.campaignId as Id<"campaigns">,
         patch: body.patch ?? {},
-        actorMemberId: apiKeyRecord.teamMemberId,
+        actorMemberId: apiKeyRecord.teamMemberId, ...(apiKeyRecord.actsAs ? { apiKeyActsAs: apiKeyRecord.actsAs } : {}),
         via: "api",
       });
       return jsonResponse({ success: true });
@@ -5638,7 +5850,7 @@ http.route({
       if (!body.campaignId) return errorResponse("campaignId required", 400);
       await ctx.runMutation(internal.campaignsInternal.internalDeleteCampaign, {
         campaignId: body.campaignId as Id<"campaigns">,
-        actorMemberId: apiKeyRecord.teamMemberId,
+        actorMemberId: apiKeyRecord.teamMemberId, ...(apiKeyRecord.actsAs ? { apiKeyActsAs: apiKeyRecord.actsAs } : {}),
         via: "api",
       });
       return jsonResponse({ success: true });
@@ -5670,7 +5882,7 @@ http.route({
           ...(body.sourceGroupChatId
             ? { sourceGroupChatId: body.sourceGroupChatId as Id<"groupChats"> }
             : {}),
-          actorMemberId: apiKeyRecord.teamMemberId,
+          actorMemberId: apiKeyRecord.teamMemberId, ...(apiKeyRecord.actsAs ? { apiKeyActsAs: apiKeyRecord.actsAs } : {}),
         });
         return jsonResponse({ success: true, ...result });
       }
@@ -5681,7 +5893,7 @@ http.route({
           ...(body.fileId ? { fileId: body.fileId as Id<"files"> } : {}),
           ...(body.mapping ? { mapping: body.mapping } : {}),
           dryRun: body.dryRun === true,
-          actorMemberId: apiKeyRecord.teamMemberId,
+          actorMemberId: apiKeyRecord.teamMemberId, ...(apiKeyRecord.actsAs ? { apiKeyActsAs: apiKeyRecord.actsAs } : {}),
         });
         return jsonResponse({ success: true, ...result });
       }
@@ -5714,7 +5926,7 @@ http.route({
         tierAtLaunch: typeof body.tierAtLaunch === "string" ? body.tierAtLaunch : undefined,
         templateQualityAtLaunch:
           typeof body.templateQualityAtLaunch === "string" ? body.templateQualityAtLaunch : undefined,
-        actorMemberId: apiKeyRecord.teamMemberId,
+        actorMemberId: apiKeyRecord.teamMemberId, ...(apiKeyRecord.actsAs ? { apiKeyActsAs: apiKeyRecord.actsAs } : {}),
         via: "api",
       });
       return jsonResponse({ success: true, ...result });
@@ -5737,7 +5949,7 @@ http.route({
       await ctx.runMutation(internal.campaignsInternal.internalPauseCampaign, {
         campaignId: body.campaignId as Id<"campaigns">,
         reason: typeof body.reason === "string" ? body.reason : undefined,
-        actorMemberId: apiKeyRecord.teamMemberId,
+        actorMemberId: apiKeyRecord.teamMemberId, ...(apiKeyRecord.actsAs ? { apiKeyActsAs: apiKeyRecord.actsAs } : {}),
         via: "api",
       });
       return jsonResponse({ success: true });
@@ -5759,7 +5971,7 @@ http.route({
       if (!body.campaignId) return errorResponse("campaignId required", 400);
       await ctx.runMutation(internal.campaignsInternal.internalResumeCampaign, {
         campaignId: body.campaignId as Id<"campaigns">,
-        actorMemberId: apiKeyRecord.teamMemberId,
+        actorMemberId: apiKeyRecord.teamMemberId, ...(apiKeyRecord.actsAs ? { apiKeyActsAs: apiKeyRecord.actsAs } : {}),
         via: "api",
       });
       return jsonResponse({ success: true });
@@ -5781,7 +5993,7 @@ http.route({
       if (!body.campaignId) return errorResponse("campaignId required", 400);
       await ctx.runMutation(internal.campaignsInternal.internalCancelCampaign, {
         campaignId: body.campaignId as Id<"campaigns">,
-        actorMemberId: apiKeyRecord.teamMemberId,
+        actorMemberId: apiKeyRecord.teamMemberId, ...(apiKeyRecord.actsAs ? { apiKeyActsAs: apiKeyRecord.actsAs } : {}),
         via: "api",
       });
       return jsonResponse({ success: true });
@@ -5803,7 +6015,7 @@ http.route({
       if (!body.campaignId) return errorResponse("campaignId required", 400);
       const result = await ctx.runMutation(internal.campaignsInternal.internalRetryFailed, {
         campaignId: body.campaignId as Id<"campaigns">,
-        actorMemberId: apiKeyRecord.teamMemberId,
+        actorMemberId: apiKeyRecord.teamMemberId, ...(apiKeyRecord.actsAs ? { apiKeyActsAs: apiKeyRecord.actsAs } : {}),
         via: "api",
       });
       return jsonResponse({ success: true, ...result });
@@ -5832,7 +6044,7 @@ http.route({
           cursor: url.searchParams.get("cursor"),
         },
         ...(search ? { search } : {}),
-        actorMemberId: apiKeyRecord.teamMemberId,
+        actorMemberId: apiKeyRecord.teamMemberId, ...(apiKeyRecord.actsAs ? { apiKeyActsAs: apiKeyRecord.actsAs } : {}),
       });
       return jsonResponse({
         optOuts: page.page,
@@ -5860,7 +6072,7 @@ http.route({
         phone: typeof body.phone === "string" ? body.phone : undefined,
         contactId: body.contactId ? (body.contactId as Id<"contacts">) : undefined,
         reason: typeof body.reason === "string" ? body.reason : undefined,
-        actorMemberId: apiKeyRecord.teamMemberId,
+        actorMemberId: apiKeyRecord.teamMemberId, ...(apiKeyRecord.actsAs ? { apiKeyActsAs: apiKeyRecord.actsAs } : {}),
         via: "api",
       });
       return jsonResponse({ success: true, optOutId }, 201);
@@ -5883,7 +6095,7 @@ http.route({
       if (!optOutId) return errorResponse("optOutId required", 400);
       await ctx.runMutation(internal.campaignsInternal.internalRemoveOptOut, {
         optOutId: optOutId as Id<"optOuts">,
-        actorMemberId: apiKeyRecord.teamMemberId,
+        actorMemberId: apiKeyRecord.teamMemberId, ...(apiKeyRecord.actsAs ? { apiKeyActsAs: apiKeyRecord.actsAs } : {}),
         via: "api",
       });
       return jsonResponse({ success: true });
@@ -5909,7 +6121,7 @@ http.route({
       const templates = await ctx.runQuery(internal.campaignsInternal.internalListTemplates, {
         channelConfigId: channelConfigId as Id<"channelConfigs">,
         onlyApproved: url.searchParams.get("onlyApproved") === "true",
-        actorMemberId: apiKeyRecord.teamMemberId,
+        actorMemberId: apiKeyRecord.teamMemberId, ...(apiKeyRecord.actsAs ? { apiKeyActsAs: apiKeyRecord.actsAs } : {}),
       });
       return jsonResponse({ templates });
     } catch (error) {
@@ -5930,7 +6142,7 @@ http.route({
       if (!body.channelConfigId) return errorResponse("channelConfigId required", 400);
       const result = await ctx.runAction(internal.campaignsInternal.internalSyncMetaTemplates, {
         channelConfigId: body.channelConfigId as Id<"channelConfigs">,
-        actorMemberId: apiKeyRecord.teamMemberId,
+        actorMemberId: apiKeyRecord.teamMemberId, ...(apiKeyRecord.actsAs ? { apiKeyActsAs: apiKeyRecord.actsAs } : {}),
       });
       return jsonResponse({ success: true, ...result });
     } catch (error) {
@@ -5952,7 +6164,7 @@ http.route({
       if (!channelConfigId) return errorResponse("channelConfigId required", 400);
       const result = await ctx.runAction(internal.campaignsInternal.internalReadMetaTier, {
         channelConfigId: channelConfigId as Id<"channelConfigs">,
-        actorMemberId: apiKeyRecord.teamMemberId,
+        actorMemberId: apiKeyRecord.teamMemberId, ...(apiKeyRecord.actsAs ? { apiKeyActsAs: apiKeyRecord.actsAs } : {}),
       });
       return jsonResponse(result);
     } catch (error) {
@@ -5983,7 +6195,7 @@ http.route({
         organizationId: apiKeyRecord.organizationId,
         ...(channelConfigId ? { channelConfigId: channelConfigId as Id<"channelConfigs"> } : {}),
         ...(url.searchParams.get("includeRemoved") === "true" ? { includeRemoved: true } : {}),
-        actorMemberId: apiKeyRecord.teamMemberId,
+        actorMemberId: apiKeyRecord.teamMemberId, ...(apiKeyRecord.actsAs ? { apiKeyActsAs: apiKeyRecord.actsAs } : {}),
       });
       return jsonResponse({ groups });
     } catch (error) {
@@ -6005,7 +6217,7 @@ http.route({
       if (!groupChatId) return errorResponse("groupChatId required", 400);
       const group = await ctx.runQuery(internal.groupsInternal.internalGetGroup, {
         groupChatId: groupChatId as Id<"groupChats">,
-        actorMemberId: apiKeyRecord.teamMemberId,
+        actorMemberId: apiKeyRecord.teamMemberId, ...(apiKeyRecord.actsAs ? { apiKeyActsAs: apiKeyRecord.actsAs } : {}),
       });
       if (!group) return errorResponse("Grupo não encontrado", 404);
       return jsonResponse({ group });
@@ -6029,7 +6241,7 @@ http.route({
       const { messages, monitored } = (await ctx.runQuery(internal.groupsInternal.internalListGroupMessages, {
         groupChatId: groupChatId as Id<"groupChats">,
         limit: parseLimit(url.searchParams.get("limit"), 50, 200),
-        actorMemberId: apiKeyRecord.teamMemberId,
+        actorMemberId: apiKeyRecord.teamMemberId, ...(apiKeyRecord.actsAs ? { apiKeyActsAs: apiKeyRecord.actsAs } : {}),
         withMeta: true,
       })) as { messages: unknown[]; monitored: boolean };
       // E2E N10: sala não acompanhada não recebe mensagens novas; lista vazia sem aviso parecia "ninguém falou".
@@ -6071,7 +6283,7 @@ http.route({
         internal.groupsInternal.internalResolveGroupConversation,
         {
           groupChatId: body.groupChatId as Id<"groupChats">,
-          actorMemberId: apiKeyRecord.teamMemberId,
+          actorMemberId: apiKeyRecord.teamMemberId, ...(apiKeyRecord.actsAs ? { apiKeyActsAs: apiKeyRecord.actsAs } : {}),
         }
       );
       // Idempotência e teto do agente: o MESMO wrapper REST de /conversations/send (escopo `group_send`).
@@ -6085,6 +6297,7 @@ http.route({
           ? { replyToMessageId: body.replyToMessageId as Id<"messages"> }
           : {}),
         teamMemberId: apiKeyRecord.teamMemberId,
+        ...keyActorFields(apiKeyRecord),
         ...(idem.key !== undefined ? { idempotencyKey: idem.key, idempotencyScope: "group_send" as const } : {}),
       });
       return jsonResponse(
@@ -6115,7 +6328,7 @@ http.route({
       const groupChatId = await ctx.runMutation(internal.groupsInternal.internalSetMonitored, {
         groupChatId: body.groupChatId as Id<"groupChats">,
         monitored: body.monitored,
-        actorMemberId: apiKeyRecord.teamMemberId,
+        actorMemberId: apiKeyRecord.teamMemberId, ...(apiKeyRecord.actsAs ? { apiKeyActsAs: apiKeyRecord.actsAs } : {}),
         via: "api",
       });
       return jsonResponse({ success: true, groupChatId, monitored: body.monitored });
@@ -6137,7 +6350,7 @@ http.route({
       if (!body.channelConfigId) return errorResponse("channelConfigId required", 400);
       const result = await ctx.runAction(internal.groupsInternal.internalSyncGroups, {
         channelConfigId: body.channelConfigId as Id<"channelConfigs">,
-        actorMemberId: apiKeyRecord.teamMemberId,
+        actorMemberId: apiKeyRecord.teamMemberId, ...(apiKeyRecord.actsAs ? { apiKeyActsAs: apiKeyRecord.actsAs } : {}),
         via: "api",
       });
       return jsonResponse({ success: true, ...result });
@@ -6164,7 +6377,7 @@ http.route({
         organizationId: apiKeyRecord.organizationId,
         ...(status ? { status: status as any } : {}),
         ...(channelConfigId ? { channelConfigId: channelConfigId as Id<"channelConfigs"> } : {}),
-        actorMemberId: apiKeyRecord.teamMemberId,
+        actorMemberId: apiKeyRecord.teamMemberId, ...(apiKeyRecord.actsAs ? { apiKeyActsAs: apiKeyRecord.actsAs } : {}),
       });
       return jsonResponse({ posts });
     } catch (error) {
@@ -6186,7 +6399,7 @@ http.route({
       if (!groupPostId) return errorResponse("groupPostId required", 400);
       const post = await ctx.runQuery(internal.groupsInternal.internalGetGroupPost, {
         groupPostId: groupPostId as Id<"groupPosts">,
-        actorMemberId: apiKeyRecord.teamMemberId,
+        actorMemberId: apiKeyRecord.teamMemberId, ...(apiKeyRecord.actsAs ? { apiKeyActsAs: apiKeyRecord.actsAs } : {}),
       });
       if (!post) return errorResponse("Publicação não encontrada", 404);
       return jsonResponse({ post });
@@ -6219,7 +6432,7 @@ http.route({
           groupChatIds: body.groupChatIds as Id<"groupChats">[],
           schedule: body.schedule,
           content: body.content,
-          actorMemberId: apiKeyRecord.teamMemberId,
+          actorMemberId: apiKeyRecord.teamMemberId, ...(apiKeyRecord.actsAs ? { apiKeyActsAs: apiKeyRecord.actsAs } : {}),
           keyPermissions: apiKeyRecord.permissions,
           via: "api",
         }
@@ -6249,7 +6462,7 @@ http.route({
           : {}),
         ...(body.schedule !== undefined ? { schedule: body.schedule } : {}),
         ...(body.content !== undefined ? { content: body.content } : {}),
-        actorMemberId: apiKeyRecord.teamMemberId,
+        actorMemberId: apiKeyRecord.teamMemberId, ...(apiKeyRecord.actsAs ? { apiKeyActsAs: apiKeyRecord.actsAs } : {}),
         keyPermissions: apiKeyRecord.permissions,
         via: "api",
       });
@@ -6272,7 +6485,7 @@ http.route({
       if (!body.groupPostId) return errorResponse("groupPostId required", 400);
       await ctx.runMutation(internal.groupsInternal.internalActivateGroupPost, {
         groupPostId: body.groupPostId as Id<"groupPosts">,
-        actorMemberId: apiKeyRecord.teamMemberId,
+        actorMemberId: apiKeyRecord.teamMemberId, ...(apiKeyRecord.actsAs ? { apiKeyActsAs: apiKeyRecord.actsAs } : {}),
         via: "api",
       });
       return jsonResponse({ success: true });
@@ -6295,7 +6508,7 @@ http.route({
       await ctx.runMutation(internal.groupsInternal.internalPauseGroupPost, {
         groupPostId: body.groupPostId as Id<"groupPosts">,
         ...(body.reason ? { reason: body.reason } : {}),
-        actorMemberId: apiKeyRecord.teamMemberId,
+        actorMemberId: apiKeyRecord.teamMemberId, ...(apiKeyRecord.actsAs ? { apiKeyActsAs: apiKeyRecord.actsAs } : {}),
         via: "api",
       });
       return jsonResponse({ success: true });
@@ -6318,7 +6531,7 @@ http.route({
       await ctx.runMutation(internal.groupsInternal.internalApproveGroupPost, {
         groupPostId: body.groupPostId as Id<"groupPosts">,
         ...(body.editedText ? { editedText: body.editedText } : {}),
-        actorMemberId: apiKeyRecord.teamMemberId,
+        actorMemberId: apiKeyRecord.teamMemberId, ...(apiKeyRecord.actsAs ? { apiKeyActsAs: apiKeyRecord.actsAs } : {}),
         via: "api",
       });
       return jsonResponse({ success: true });
@@ -6341,7 +6554,7 @@ http.route({
       await ctx.runMutation(internal.groupsInternal.internalRejectGroupPost, {
         groupPostId: body.groupPostId as Id<"groupPosts">,
         ...(body.reason ? { reason: body.reason } : {}),
-        actorMemberId: apiKeyRecord.teamMemberId,
+        actorMemberId: apiKeyRecord.teamMemberId, ...(apiKeyRecord.actsAs ? { apiKeyActsAs: apiKeyRecord.actsAs } : {}),
         via: "api",
       });
       return jsonResponse({ success: true });
@@ -6416,6 +6629,7 @@ http.route({ path: "/api/v1/handoffs/accept", method: "OPTIONS", handler: option
 http.route({ path: "/api/v1/handoffs/reject", method: "OPTIONS", handler: optionsHandler });
 http.route({ path: "/api/v1/boards", method: "OPTIONS", handler: optionsHandler });
 http.route({ path: "/api/v1/team-members", method: "OPTIONS", handler: optionsHandler });
+http.route({ path: "/api/v1/me", method: "OPTIONS", handler: optionsHandler });
 http.route({ path: "/api/v1/field-definitions", method: "OPTIONS", handler: optionsHandler });
 http.route({ path: "/api/v1/activities", method: "OPTIONS", handler: optionsHandler });
 http.route({ path: "/api/v1/dashboard", method: "OPTIONS", handler: optionsHandler });

@@ -129,10 +129,10 @@ describe("outras portas (revisão de segurança)", () => {
     return { t, s, as };
   }
 
-  test("apiKeys.verifyAdmin: anônimo legado não gera API key; admin com e-mail passa", async () => {
+  test("apiKeys.verifyKeyManager: anônimo legado não gera API key; admin com e-mail passa", async () => {
     const { s, as } = await seedPair();
-    await expect(as(s.anonUserId).query(internal.apiKeys.verifyAdmin, { organizationId: s.organizationId })).rejects.toThrow(NOEMAIL);
-    const ok = await as(s.realUserId).query(internal.apiKeys.verifyAdmin, { organizationId: s.organizationId });
+    await expect(as(s.anonUserId).query(internal.apiKeys.verifyKeyManager, { organizationId: s.organizationId })).rejects.toThrow(NOEMAIL);
+    const ok = await as(s.realUserId).query(internal.apiKeys.verifyKeyManager, { organizationId: s.organizationId });
     expect(ok?._id).toBe(s.realMemberId);
   });
 

@@ -198,12 +198,33 @@ export async function listScopedConversations(
     channelConfigId?: Id<"channelConfigs">;
   },
 ): Promise<Doc<"conversations">[]> {
+  return (await listScopedConversationsPage(ctx, scope, opts)).rows;
+}
+
+/**
+ * `listScopedConversations` com página (fila da REST, frente N): `beforeLastMessageAt` aplica o cursor DENTRO das
+ * fontes por número e por responsável (só nas não arquivadas, onde `lastMessageAt` é o próximo campo do índice) e
+ * `saturated` diz se alguma fonte voltou cheia (pode haver mais além do recorte).
+ */
+export async function listScopedConversationsPage(
+  ctx: ReadCtx,
+  scope: Extract<MemberScope, { all: false }>,
+  opts: {
+    organizationId: Id<"organizations">;
+    archived: boolean;
+    readLimit: number;
+    channelConfigId?: Id<"channelConfigs">;
+    beforeLastMessageAt?: number;
+  },
+): Promise<{ rows: Doc<"conversations">[]; saturated: boolean }> {
   const { organizationId, archived, readLimit } = opts;
+  const before = archived ? undefined : opts.beforeLastMessageAt;
   const ownedIds = [...scope.ownedChannelIds] as Id<"channelConfigs">[];
   const channelIds = opts.channelConfigId
     ? ownedIds.filter((id) => id === opts.channelConfigId)
     : ownedIds;
   const ownsRequested = !!opts.channelConfigId && channelIds.length > 0;
+  let leadSaturated = false;
 
   const byChannel = Promise.all(
     channelIds.map((channelConfigId) =>
@@ -211,7 +232,9 @@ export async function listScopedConversations(
         .query("conversations")
         .withIndex("by_organization_and_channel_config_and_archived_and_last_message", (q) => {
           const base = q.eq("organizationId", organizationId).eq("channelConfigId", channelConfigId);
-          return archived ? base.gt("archivedAt", undefined) : base.eq("archivedAt", undefined);
+          if (archived) return base.gt("archivedAt", undefined);
+          const live = base.eq("archivedAt", undefined);
+          return before !== undefined ? live.lte("lastMessageAt", before) : live;
         })
         .order("desc")
         .take(readLimit),
@@ -224,7 +247,9 @@ export async function listScopedConversations(
         .query("conversations")
         .withIndex("by_organization_and_assigned_and_archived_and_last_message", (q) => {
           const base = q.eq("organizationId", organizationId).eq("assignedTo", scope.memberId);
-          return archived ? base.gt("archivedAt", undefined) : base.eq("archivedAt", undefined);
+          if (archived) return base.gt("archivedAt", undefined);
+          const live = base.eq("archivedAt", undefined);
+          return before !== undefined ? live.lte("lastMessageAt", before) : live;
         })
         .order("desc")
         .take(readLimit);
@@ -248,10 +273,14 @@ export async function listScopedConversations(
               .take(SCOPED_LIST_CONVERSATIONS_PER_LEAD),
           ),
         );
+        leadSaturated =
+          leads.length >= SCOPED_LIST_LEAD_CAP || perLead.some((rows) => rows.length >= SCOPED_LIST_CONVERSATIONS_PER_LEAD);
         return perLead.flat().filter((c) => c.organizationId === organizationId && (archived ? !!c.archivedAt : !c.archivedAt));
       })();
 
   const [channelRows, assignedRows, leadRows] = await Promise.all([byChannel, byAssigned, byLead]);
+  const saturated =
+    leadSaturated || assignedRows.length >= readLimit || channelRows.some((rows) => rows.length >= readLimit);
   const seen = new Set<string>();
   const out: Doc<"conversations">[] = [];
   for (const c of [...channelRows.flat(), ...assignedRows, ...leadRows]) {
@@ -260,7 +289,7 @@ export async function listScopedConversations(
     seen.add(c._id);
     out.push(c);
   }
-  return out;
+  return { rows: out, saturated };
 }
 
 /**
