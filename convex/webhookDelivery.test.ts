@@ -586,7 +586,7 @@ describe("rotação, teste e reenvio", () => {
     await t.finishAllScheduledFunctions(vi.runAllTimers);
     const [full] = await deliveries(t);
     expect(full.status).toBe("failed");
-    expect((await t.run((ctx) => ctx.db.get(full.payloadId)))?.redacted).toBeUndefined();
+    expect(((await t.run((ctx) => ctx.db.get(full.payloadId))) as { redacted?: boolean } | null)?.redacted).toBeUndefined();
     // Liga "Mascarar dados pessoais" depois: a entrega antiga (corpo completo) não é reenviada.
     await t.run((ctx) => ctx.db.patch(webhookId, { redactPii: true }));
     await expect(
@@ -596,7 +596,7 @@ describe("rotação, teste e reenvio", () => {
     await emit(t, organizationId);
     await t.finishAllScheduledFunctions(vi.runAllTimers);
     const masked = (await deliveries(t)).find((d) => d._id !== full._id)!;
-    expect((await t.run((ctx) => ctx.db.get(masked.payloadId)))?.redacted).toBe(true);
+    expect(((await t.run((ctx) => ctx.db.get(masked.payloadId))) as { redacted?: boolean } | null)?.redacted).toBe(true);
     fail = false;
     await as(t, userId).mutation(api.webhookDeliveries.retryWebhookDelivery, { deliveryId: masked._id });
   });
