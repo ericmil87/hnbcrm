@@ -3139,14 +3139,17 @@ export const internalReceiveMessage = internalMutation({
     // Agenda (bloco 3): "SIM" ao lembrete com a pergunta canônica confirma presença sem a IA. Custo zero
     // fora da lista branca; quando confirma, esta mensagem NÃO vai ao Atendente (a função agendada a
     // devolve a ele se, relida, a confirmação não acontecer). Nunca lança.
-    const presenceDeferred = await maybeSchedulePresenceConfirm(ctx, {
-      organizationId: args.organizationId,
-      messageId,
-      content: args.content,
-      contentType: args.contentType,
-      enqueueAi: !args.skipAiEnqueue && !apiAgent,
-      now,
-    });
+    // Entrada REST de chave agente não confirma presença em nome do cliente.
+    const presenceDeferred = apiAgent
+      ? false
+      : await maybeSchedulePresenceConfirm(ctx, {
+          organizationId: args.organizationId,
+          messageId,
+          content: args.content,
+          contentType: args.contentType,
+          enqueueAi: !args.skipAiEnqueue,
+          now,
+        });
 
     // Atendente IA: ENFILEIRA (aiReplyQueue) — nunca inferência direta daqui.
     // O enqueue re-checa elegibilidade (org opt-in, agente, pausa, opt-out…)
