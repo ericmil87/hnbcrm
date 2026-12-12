@@ -4105,12 +4105,16 @@ const applicationTables = {
     .index("by_organization_and_phone", ["organizationId", "phone"]),
 
   // Idempotência das escritas REST com efeito externo que não têm doc próprio para guardar a chave
-  // (hoje: POST /conversations/send-template). Uma linha por (org, escopo, chave), válida por 24 h
-  // (`lib/restIdempotency.ts`); linhas vencidas são apagadas aos poucos pelo próprio gravador.
+  // (hoje: POST /conversations/send-template). Uma linha por (org, escopo, ator, chave), válida por
+  // 24 h (`lib/restIdempotency.ts`); linhas vencidas são apagadas aos poucos pelo próprio gravador.
+  // O ator (membro da API key) entra na chave: dois agentes da mesma org não colidem.
   // Registro técnico: fora do backup (EXCLUDED_BACKUP_TABLES), apagado no purge da org.
   restIdempotencyKeys: defineTable({
     organizationId: v.id("organizations"),
     scope: v.literal("send_template"),
+    // Opcional só por linhas antigas (24 h) gravadas antes do ator entrar no escopo; toda gravação
+    // nova leva o ator, e a consulta sempre filtra por ele (linha sem ator nunca é casada).
+    actorMemberId: v.optional(v.id("teamMembers")),
     key: v.string(),
     // Hash dos dados da 1ª chamada: mesma chave com outros dados = recusa (409).
     fingerprint: v.string(),
@@ -4118,7 +4122,7 @@ const applicationTables = {
     messageId: v.optional(v.id("messages")),
     createdAt: v.number(),
   })
-    .index("by_organization_and_scope_and_key", ["organizationId", "scope", "key"])
+    .index("by_organization_and_scope_and_actor_and_key", ["organizationId", "scope", "actorMemberId", "key"])
     .index("by_organization_and_created_at", ["organizationId", "createdAt"]),
 
   // Cache dos templates da Meta por canal (sync sob demanda).

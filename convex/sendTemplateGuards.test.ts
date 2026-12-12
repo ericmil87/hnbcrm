@@ -262,6 +262,35 @@ describe("send-template: idempotência", () => {
     await cancelPendingJobs(t);
   });
 
+  test("mesma chave de dois membros da MESMA org não colide (escopo por ator)", async () => {
+    const t = convexTest(schema, modules);
+    const s = await seed(t);
+    const KEY_2 = "hnb_test_send_template_same_org_2";
+    await t.run(async (ctx) => {
+      const now = Date.now();
+      const memberId = await ctx.db.insert("teamMembers", {
+        organizationId: s.organizationId, userId: await ctx.db.insert("users", {}), name: "Outro agente", role: "admin",
+        type: "human", status: "active", createdAt: now, updatedAt: now,
+      });
+      await ctx.db.insert("apiKeys", {
+        organizationId: s.organizationId, teamMemberId: memberId, name: "k2", keyHash: await sha256Hex(KEY_2), isActive: true, createdAt: now,
+      });
+    });
+    const a = await post(t, base(s.conversationId), { "Idempotency-Key": "agent-key-1" });
+    const b = await post(t, base(s.conversationId), { "Idempotency-Key": "agent-key-1", "X-API-Key": KEY_2 });
+    expect(a.status).toBe(201);
+    expect(b.status).toBe(201);
+    expect(b.json.created).toBe(true);
+    expect(b.json.messageId).not.toBe(a.json.messageId);
+    // Cada um repete a PRÓPRIA chamada e recebe a própria mensagem, sem reenviar.
+    const a2 = await post(t, base(s.conversationId), { "Idempotency-Key": "agent-key-1" });
+    const b2 = await post(t, base(s.conversationId), { "Idempotency-Key": "agent-key-1", "X-API-Key": KEY_2 });
+    expect(a2.json).toMatchObject({ created: false, messageId: a.json.messageId });
+    expect(b2.json).toMatchObject({ created: false, messageId: b.json.messageId });
+    expect(await templateMessages(t, s.conversationId)).toHaveLength(2);
+    await cancelPendingJobs(t);
+  });
+
   test("chave fora do formato: 400", async () => {
     const t = convexTest(schema, modules);
     const s = await seed(t);

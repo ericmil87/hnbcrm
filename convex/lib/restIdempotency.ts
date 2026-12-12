@@ -3,7 +3,8 @@
  * onde guardar a chave (a agenda guarda em `schedAppointments.idempotencyKey`).
  * Hoje: `POST /api/v1/conversations/send-template`.
  *
- * Regra (conservadora): a chave vale 24 h por (org, escopo). Mesma chave com os
+ * Regra (conservadora): a chave vale 24 h por (org, escopo, ator). O ator é o membro dono
+ * da API key: dois agentes da mesma org podem usar a mesma chave sem colidir. Mesma chave com os
  * mesmos dados devolve o resultado da 1ª chamada sem reenviar; mesma chave com
  * outros dados = erro com `IDEMPOTENCY_KEY_REUSED_PREFIX` (a rota responde 409).
  */
@@ -62,12 +63,22 @@ export function fingerprintOf(parts: readonly unknown[]): string {
 /** Linha viva (não vencida) da chave, ou null. */
 export async function findRestIdempotency(
   ctx: MutationCtx,
-  args: { organizationId: Id<"organizations">; scope: RestIdempotencyScope; key: string; now: number }
+  args: {
+    organizationId: Id<"organizations">;
+    scope: RestIdempotencyScope;
+    actorMemberId: Id<"teamMembers">;
+    key: string;
+    now: number;
+  }
 ): Promise<Doc<"restIdempotencyKeys"> | null> {
   const row = await ctx.db
     .query("restIdempotencyKeys")
-    .withIndex("by_organization_and_scope_and_key", (q) =>
-      q.eq("organizationId", args.organizationId).eq("scope", args.scope).eq("key", args.key)
+    .withIndex("by_organization_and_scope_and_actor_and_key", (q) =>
+      q
+        .eq("organizationId", args.organizationId)
+        .eq("scope", args.scope)
+        .eq("actorMemberId", args.actorMemberId)
+        .eq("key", args.key)
     )
     .first();
   if (!row || row.createdAt <= args.now - REST_IDEMPOTENCY_TTL_MS) return null;
@@ -81,7 +92,14 @@ export async function findRestIdempotency(
  */
 export async function matchRestIdempotency(
   ctx: MutationCtx,
-  args: { organizationId: Id<"organizations">; scope: RestIdempotencyScope; key: string; fingerprint: string; now: number },
+  args: {
+    organizationId: Id<"organizations">;
+    scope: RestIdempotencyScope;
+    actorMemberId: Id<"teamMembers">;
+    key: string;
+    fingerprint: string;
+    now: number;
+  },
   makeError: (message: string) => Error
 ): Promise<Doc<"restIdempotencyKeys"> | null> {
   const row = await findRestIdempotency(ctx, args);
@@ -100,6 +118,7 @@ export async function recordRestIdempotency(
   args: {
     organizationId: Id<"organizations">;
     scope: RestIdempotencyScope;
+    actorMemberId: Id<"teamMembers">;
     key: string;
     fingerprint: string;
     conversationId?: Id<"conversations">;
@@ -109,10 +128,14 @@ export async function recordRestIdempotency(
 ): Promise<void> {
   const stale = await ctx.db
     .query("restIdempotencyKeys")
-    .withIndex("by_organization_and_scope_and_key", (q) =>
-      q.eq("organizationId", args.organizationId).eq("scope", args.scope).eq("key", args.key)
+    .withIndex("by_organization_and_scope_and_actor_and_key", (q) =>
+      q
+        .eq("organizationId", args.organizationId)
+        .eq("scope", args.scope)
+        .eq("actorMemberId", args.actorMemberId)
+        .eq("key", args.key)
     )
-    .collect();
+    .take(10);
   for (const row of stale) await ctx.db.delete(row._id);
   const expired = await ctx.db
     .query("restIdempotencyKeys")
@@ -124,6 +147,7 @@ export async function recordRestIdempotency(
   await ctx.db.insert("restIdempotencyKeys", {
     organizationId: args.organizationId,
     scope: args.scope,
+    actorMemberId: args.actorMemberId,
     key: args.key,
     fingerprint: args.fingerprint,
     ...(args.conversationId ? { conversationId: args.conversationId } : {}),

@@ -104,10 +104,21 @@ describe("MCP: tarefas, grupos e fontes de lead", () => {
     expect(byName("crm_list_overdue_tasks").block).toContain("z.number().int().min(1).max(500)");
   });
 
+  test("crm_list_overdue_tasks avisa da ordem, da página vazia com hasMore e do cursor opaco", () => {
+    const b = byName("crm_list_overdue_tasks").block;
+    expect(b).toMatch(/most recently overdue first/);
+    expect(b).toMatch(/EMPTY with hasMore: true/);
+    expect(b).toMatch(/keep paging with nextCursor/);
+    expect(b).toMatch(/cursor is opaque/);
+  });
+
   test("crm_update_group_post não ativa e avisa que post ativo exige campaigns:full", () => {
     const b = byName("crm_update_group_post").block;
     expect(b).toMatch(/never changes the status/);
     expect(b).toMatch(/ACTIVE post requires campaigns:full/);
+    expect(b).toMatch(/does not activate or resume/);
+    expect(b).toMatch(/resumed with campaigns:manage, EXCEPT when its targets, schedule or content were edited by someone without campaigns:full/);
+    expect(b).not.toMatch(/stays that way until a human activates it/);
   });
 
   test("o zod de content.ai espelha o validador do schema.ts (mesmos campos, mesma obrigatoriedade)", () => {

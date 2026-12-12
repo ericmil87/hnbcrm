@@ -30,7 +30,7 @@ import {
 import { SCOPE_ALL, type MemberScope } from "./lib/memberScope";
 import { batchGet } from "./lib/batchGet";
 import { buildAuditDescription } from "./lib/auditDescription";
-import { parseCursor, buildCursorFromCreationTime, paginateResults } from "./lib/cursor";
+import { parseCursor, buildCursorFromCreationTime, paginateResults, isPaginationCursorError } from "./lib/cursor";
 import { scheduleOutboundDispatch } from "./lib/outboundDispatch";
 import {
   auditUntranslatedSend,
@@ -2354,10 +2354,11 @@ export const internalGetMessagesPage = internalQuery({
         .withIndex("by_conversation_and_created", (q) => q.eq("conversationId", args.conversationId))
         .order("desc")
         .paginate({ numItems, cursor: args.cursor ?? null });
-    } catch {
-      // Cursor que não veio de `nextCursor` (ou de outra consulta): a rota responde 400.
-      if (args.cursor) return "invalid_cursor";
-      throw new Error("Could not read messages");
+    } catch (error) {
+      // Cursor que não veio de `nextCursor` (ou de outra consulta): a rota responde 400. Qualquer
+      // outro erro (limite de leitura, falha interna) sobe como veio.
+      if (args.cursor && isPaginationCursorError(error)) return "invalid_cursor";
+      throw error;
     }
 
     const messages = await decorateApiMessages(ctx, [...page.page].reverse());
@@ -3709,7 +3710,7 @@ export const internalSetGroupPresence = internalMutation({
 // refused with `OPT_OUT_ERROR_PREFIX` (REST 409 `optOut: true`) unless `optOutAck: true`,
 // refused for `ai` members (HUMAN_ACK_REQUIRED_ERROR, like `notOnWhatsappAck`), and the
 // acknowledged send is audited with severity `high`.
-// `idempotencyKey` (optional): same key + same data within 24 h returns the first message
+// `idempotencyKey` (optional, scoped per org + acting member): same key + same data within 24 h returns the first message
 // without sending again (`created: false`); same key + other data = 409.
 // Validation errors are `ConvexError` (REST 4xx), never a plain Error (500).
 export const internalSendTemplate = internalMutation({
@@ -3744,7 +3745,15 @@ export const internalSendTemplate = internalMutation({
     if (args.idempotencyKey !== undefined) {
       const replay = await matchRestIdempotency(
         ctx,
-        { organizationId: conversation.organizationId, scope: "send_template", key: args.idempotencyKey, fingerprint, now },
+        {
+          organizationId: conversation.organizationId,
+          scope: "send_template",
+          // Escopo por ator: a mesma chave de dois agentes da org são envios diferentes.
+          actorMemberId: teamMember._id,
+          key: args.idempotencyKey,
+          fingerprint,
+          now,
+        },
         (message) => new ConvexError(message)
       );
       if (replay?.messageId) return { messageId: replay.messageId, created: false };
@@ -3892,6 +3901,7 @@ export const internalSendTemplate = internalMutation({
       await recordRestIdempotency(ctx, {
         organizationId: conversation.organizationId,
         scope: "send_template",
+        actorMemberId: teamMember._id,
         key: args.idempotencyKey,
         fingerprint,
         conversationId: args.conversationId,

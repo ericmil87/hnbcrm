@@ -53,6 +53,11 @@ import { sortMyTasks } from "./lib/dashboardOverview";
 // da varredura org-scoped abaixo, que é limitada por definição.
 const ASSIGNEE_INDEX_LIMIT = 500;
 const ORG_SCAN_LIMIT = 1000;
+// Janela da org por status em `internalGetOverdueTasks` (restrito). Menor que `ORG_SCAN_LIMIT`
+// porque são 3 status lidos por página; o avanço continua garantido (o cursor vai até a última
+// linha da janela cheia, ≥ 1 linha à frente), ao custo de páginas vazias com `hasMore: true`
+// quando a janela inteira é de tarefas de outros membros.
+const OVERDUE_ORG_SCAN_LIMIT = 500;
 
 // Teto da contagem de comentários em getTask (acima disso a UI mostra "100+").
 const COMMENT_COUNT_CAP = 100;
@@ -2442,7 +2447,7 @@ export const internalGetOverdueTasks = internalQuery({
     if (!scope.all) {
       // Carteira: só as PRÓPRIAS. Responsável principal sai do índice por responsável + prazo
       // (exato). Responsável secundário (`assigneeIds`) e "criei e deleguei" não têm índice: saem
-      // de uma janela da org NA MESMA ordem de prazo (teto `ORG_SCAN_LIMIT` por status). Se a
+      // de uma janela da org NA MESMA ordem de prazo (teto `OVERDUE_ORG_SCAN_LIMIT` por status). Se a
       // janela encheu, a página só vai até a última linha lida dela (a "fronteira") e o cursor
       // continua dali — nunca `hasMore: false` com atrasada própria ainda não lida.
       const [primary, scanned] = await Promise.all([
@@ -2453,13 +2458,13 @@ export const internalGetOverdueTasks = internalQuery({
         ),
         Promise.all(
           ACTIVE_STATUSES.map((status) =>
-            overdueWindow(ctx, { organizationId: args.organizationId, status, cursor, now, take: ORG_SCAN_LIMIT })
+            overdueWindow(ctx, { organizationId: args.organizationId, status, cursor, now, take: OVERDUE_ORG_SCAN_LIMIT })
           )
         ),
       ]);
       let frontier: Doc<"tasks"> | null = null;
       for (const window of scanned) {
-        if (window.length < ORG_SCAN_LIMIT) continue;
+        if (window.length < OVERDUE_ORG_SCAN_LIMIT) continue;
         const last = window[window.length - 1];
         if (!frontier || compareDueDesc(last, frontier) < 0) frontier = last; // a que vem PRIMEIRO
       }

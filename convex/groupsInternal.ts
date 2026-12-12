@@ -15,6 +15,7 @@ import { internalAction, internalMutation, internalQuery } from "./_generated/se
 import { Doc } from "./_generated/dataModel";
 import { assertGroupVisible, authorizeGroupsScoped } from "./lib/groupAuth";
 import { batchGet } from "./lib/batchGet";
+import { permissionsValidator } from "./schema";
 import {
   listGroupsArgs,
   listGroupsHandler,
@@ -48,6 +49,13 @@ const actor = {
   actorMemberId: v.id("teamMembers"),
   via: v.optional(v.string()),
 };
+
+/**
+ * Permissões da API key como TETO (create/update exigem `campaigns:full` DENTRO do handler,
+ * acima do nível `manage` da rota): o membro E a chave precisam ter o nível. Mesmo padrão de
+ * `POST /conversations/start` (`startConversation.resolveStartActor`).
+ */
+const keyCeiling = { keyPermissions: v.optional(permissionsValidator) };
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Grupos
@@ -194,13 +202,13 @@ export const internalGetGroupPost = internalQuery({
 });
 
 export const internalCreateGroupPost = internalMutation({
-  args: { ...createGroupPostArgs, ...actor },
+  args: { ...createGroupPostArgs, ...actor, ...keyCeiling },
   returns: v.id("groupPosts"),
   handler: createGroupPostHandler,
 });
 
 export const internalUpdateGroupPost = internalMutation({
-  args: { ...updateGroupPostArgs, ...actor },
+  args: { ...updateGroupPostArgs, ...actor, ...keyCeiling },
   returns: v.null(),
   handler: updateGroupPostHandler,
 });

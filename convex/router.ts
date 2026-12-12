@@ -347,8 +347,8 @@ export const ROUTE_PERMISSIONS: Record<string, RouteAccess> = {
   // Publicações programadas em grupos — convex/groupPosts.ts (categoria `campaigns`)
   "GET /api/v1/group-posts": { category: "campaigns", level: "view" }, // groupPosts.list
   "GET /api/v1/group-posts/get": { category: "campaigns", level: "view" }, // groupPosts.get
-  "POST /api/v1/group-posts/create": { category: "campaigns", level: "manage" }, // groupPosts.create (conteúdo IA sem aprovação exige `full` DENTRO do handler)
-  "POST /api/v1/group-posts/update": { category: "campaigns", level: "manage" }, // groupPosts.update (idem)
+  "POST /api/v1/group-posts/create": { category: "campaigns", level: "manage" }, // groupPosts.create (IA sem aprovação / onMissedApproval send exigem `full` DENTRO do handler, do membro E da chave via keyPermissions)
+  "POST /api/v1/group-posts/update": { category: "campaigns", level: "manage" }, // groupPosts.update (idem + editar publicação ativa; o carimbo reactivationRequired também considera a chave)
   "POST /api/v1/group-posts/activate": { category: "campaigns", level: "full" }, // groupPosts.activate (a partir daqui o CRM escreve sozinho na sala)
   "POST /api/v1/group-posts/pause": { category: "campaigns", level: "manage" }, // groupPosts.pause
   "POST /api/v1/group-posts/approve": { category: "campaigns", level: "manage" }, // groupPosts.approvePending
@@ -5502,6 +5502,7 @@ http.route({
           schedule: body.schedule,
           content: body.content,
           actorMemberId: apiKeyRecord.teamMemberId,
+          keyPermissions: apiKeyRecord.permissions,
           via: "api",
         }
       );
@@ -5531,6 +5532,7 @@ http.route({
         ...(body.schedule !== undefined ? { schedule: body.schedule } : {}),
         ...(body.content !== undefined ? { content: body.content } : {}),
         actorMemberId: apiKeyRecord.teamMemberId,
+        keyPermissions: apiKeyRecord.permissions,
         via: "api",
       });
       return jsonResponse({ success: true });

@@ -66,3 +66,13 @@ export function parseDueCursor(
 export function buildDueCursor(doc: { dueDate?: number; _creationTime: number; _id: string }): string {
   return `${doc.dueDate ?? 0}|${doc._creationTime}|${doc._id}`;
 }
+
+/**
+ * O erro de `.paginate()` é de CURSOR (veio de outra consulta, de outro deployment, ou foi
+ * editado)? Só esse vira 400 `invalid_cursor` na REST; qualquer outro erro (limite de leitura,
+ * falha interna) sobe como veio, em vez de ser mascarado como "cursor inválido".
+ */
+export function isPaginationCursorError(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : typeof error === "string" ? error : "";
+  return /cursor/i.test(message);
+}

@@ -382,10 +382,10 @@ export function registerTaskTools(server: McpServer, client: HnbCrmClient) {
 
   server.tool(
     "crm_list_overdue_tasks",
-    "List open tasks whose due date has already passed. Members restricted to their own portfolio only see their own overdue tasks. Paginated: pass the returned cursor to get the next page. Requires tasks:view_own.",
+    "List open tasks whose due date has already passed, ordered by due date (most recently overdue first). Members restricted to their own portfolio only see their own overdue tasks; for them a page can come back EMPTY with hasMore: true (the server scanned a window of other members' tasks) — keep paging with nextCursor until hasMore is false. The cursor is opaque: pass nextCursor back unchanged. Requires tasks:view_own.",
     {
       limit: z.number().int().min(1).max(500).optional().describe("Maximum results (default 200, max 500)"),
-      cursor: z.string().optional().describe("Pagination cursor from previous response"),
+      cursor: z.string().optional().describe("Opaque nextCursor from the previous response (do not build or edit it)"),
     },
     { readOnlyHint: true, destructiveHint: false },
     async (args) => {

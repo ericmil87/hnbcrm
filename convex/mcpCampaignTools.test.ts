@@ -100,6 +100,20 @@ describe("MCP de campanhas e templates", () => {
     expect(b).toMatch(/resumeRequired=true/);
     expect(b).toMatch(/COMPLETED[^"]*AGAIN/);
     expect(b).toMatch(/opted-out numbers are never re-queued/);
+    // Contrato final: retorno, pausa por franquia, conferência prévia da concluída, sem "500 skipped".
+    expect(b).toMatch(/Returns \{ success, requeued, resumeRequired, pauseCode\? \}/);
+    expect(b).toMatch(/plan_quota' answers resumeRequired=false/);
+    expect(b).toMatch(/do NOT call crm_resume_campaign/);
+    expect(b).toMatch(/COMPLETED first checks that the channel is active and the organization is not in read-only mode/);
+    expect(b).not.toMatch(/skipped per call/);
+  });
+
+  test("opt-out: start e send-template dizem que a chave de membro IA não dá o aceite (400) e o nextStep também", () => {
+    for (const name of ["crm_start_conversation", "crm_send_template_message"]) {
+      const b = byName(name).block;
+      expect(b, name).toMatch(/optOutAck=true is REFUSED by the server \(HTTP 400\) for an API key of an AI member/);
+      expect(b, name).toMatch(/nextStep:[\s\S]*AI member's API key cannot send optOutAck/);
+    }
   });
 
   test("update: description em pausada e aviso sobre afrouxar limites; tier exige manage/settings", () => {
