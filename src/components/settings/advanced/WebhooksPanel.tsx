@@ -10,9 +10,14 @@ import { Modal } from "@/components/ui/Modal";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Spinner } from "@/components/ui/Spinner";
 import { track } from "@/lib/analytics";
+import { toast } from "sonner";
+import { Checkbox } from "@/components/ui/Checkbox";
+import { WebhookEventPicker } from "./WebhookEventPicker";
+import { isKnownWebhookEvent } from "../../../../convex/lib/webhookEvents";
 
 
-const EMPTY_FORM = { name: "", url: "", events: "", secret: "" };
+// Webhook novo nasce com os telefones mascarados (`redactPii`); os antigos ficam como estão até alguém ligar.
+const EMPTY_FORM = { name: "", url: "", events: [] as string[], secret: "", redactPii: true };
 
 export function WebhooksPanel({ organizationId }: { organizationId: Id<"organizations"> }) {
   const { showForm, editingId, form, startCreate, startEdit, cancel, saved, patchForm, askDelete, cancelDelete, confirmDeleteId } =
@@ -28,13 +33,18 @@ export function WebhooksPanel({ organizationId }: { organizationId: Id<"organiza
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
-      const events = form.events.split(",").map(s => s.trim()).filter(Boolean);
+      const events = form.events;
+      if (events.length === 0) {
+        toast.error("Escolha ao menos um evento.");
+        return;
+      }
       if (editingId) {
         await updateWebhook({
           webhookId: editingId as Id<"webhooks">,
           name: form.name,
           url: form.url,
           events,
+          redactPii: form.redactPii,
         });
       } else {
         await createWebhook({
@@ -43,17 +53,21 @@ export function WebhooksPanel({ organizationId }: { organizationId: Id<"organiza
           url: form.url,
           events,
           secret: form.secret || `whsec_${Math.random().toString(36).substring(2, 15)}`,
+          redactPii: form.redactPii,
         });
         track("webhook_created");
       }
       saved();
     } catch (error) {
       console.error("Failed to save webhook:", error);
+      // A validação dos nomes devolve a sugestão ("você quis dizer …?"): mostrar em vez de falhar calado.
+      const data = (error as { data?: unknown })?.data;
+      toast.error(typeof data === "string" ? data : "Não foi possível salvar o webhook.");
     }
   };
 
   const handleEdit = (webhook: any) => {
-    startEdit(webhook._id, { name: webhook.name, url: webhook.url, events: webhook.events.join(", "), secret: "" });
+    startEdit(webhook._id, { name: webhook.name, url: webhook.url, events: [...webhook.events], secret: "", redactPii: webhook.redactPii === true });
   };
 
   const handleDelete = async (id: string) => {
@@ -99,9 +113,13 @@ export function WebhooksPanel({ organizationId }: { organizationId: Id<"organiza
                 </div>
               </div>
               <div className="flex gap-1 flex-wrap">
-                {webhook.events.map((event, i) => (
-                  <Badge key={i} variant="default">{event}</Badge>
-                ))}
+                {webhook.events.map((event, i) =>
+                  event === "*" || isKnownWebhookEvent(event) ? (
+                    <Badge key={i} variant="default">{event}</Badge>
+                  ) : (
+                    <Badge key={i} variant="warning" title="Este evento não existe e nunca dispara">{event} (não existe)</Badge>
+                  )
+                )}
               </div>
             </div>
           ))}
@@ -143,13 +161,12 @@ export function WebhooksPanel({ organizationId }: { organizationId: Id<"organiza
             placeholder="https://exemplo.com/webhook"
             required
           />
-          <Input
-            label="Eventos (separados por vírgula)"
-            type="text"
-            value={form.events}
-            onChange={(e) => patchForm({ events: e.target.value })}
-            placeholder="lead.created, lead.stage_changed, message.sent"
-            required
+          <WebhookEventPicker value={form.events} onChange={(events) => patchForm({ events })} />
+          <Checkbox
+            label="Mascarar telefones"
+            description="Nos eventos que trazem o telefone completo (contact.opted_out, campaign.recipient_replied, group.message.received), envia só os 4 últimos dígitos."
+            checked={form.redactPii}
+            onChange={(e) => patchForm({ redactPii: e.target.checked })}
           />
           {!editingId && (
             <Input

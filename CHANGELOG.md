@@ -4,6 +4,14 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 
 ## [Unreleased]
 
+### Eventos: lista única, eventos novos, feed para puxar e sincronização
+
+- **Lista única de eventos (104):** a tela de webhooks, a página de desenvolvedores, a referência para IA e a especificação OpenAPI mostram a mesma lista. Na tela, os eventos viram caixas de seleção agrupadas por área. Salvar um webhook com um nome que não existe é recusado, com a sugestão do nome certo; nomes inválidos que já estavam salvos continuam lá, marcados como "não existe".
+- **Eventos novos:** contato criado, excluído, alterado (só os nomes dos campos) e liberado para receber mensagens de novo; conversa criada, atribuída, arquivada e desarquivada; status de entrega da mensagem e falha de envio; canal conectado de novo; e falha no aviso de agendamento ao cliente. Nenhum traz telefone ou e-mail.
+- **Mascarar telefones nos webhooks:** três eventos levam o telefone completo (saída da lista de contato, resposta a campanha e mensagem em grupo). Cada webhook ganhou a opção "Mascarar telefones", ligada nos webhooks novos; os antigos continuam como estavam.
+- **Feed de eventos (Configurações → Feed de eventos):** sistemas e agentes de IA sem endereço público podem buscar os mesmos eventos em `GET /api/v1/events`, com cursor e guardados por 7 dias. Vem desligado. Cada chave só recebe as áreas que pode ver. No MCP: `crm_poll_events` e `crm_list_event_types` (105 ferramentas). Cada evento traz um identificador único, também enviado no webhook (`X-HNBCRM-Event-Id`), para evitar processar duas vezes.
+- **Sincronização incremental:** as listas de leads, contatos, conversas e tarefas aceitam `updatedSince` (só o que mudou desde um instante), e a de repasses aceita `conversationId`, `leadId` e `since`. As ferramentas do MCP também.
+
 ### MCP 0.8.0: 16 ferramentas novas e proteções
 
 - **103 ferramentas** (eram 87). Novas: tarefas atrasadas e atribuir tarefa; ler mensagens de um grupo, acompanhar ou parar de acompanhar um grupo, atualizar a lista de grupos, editar e recusar publicação em grupo; fontes de lead; enviar template da Meta numa conversa; e, em campanhas, editar, excluir, simular o público, ler os limites seguros, reenviar falhas, atualizar os templates e ler o nível do portfólio da Meta.

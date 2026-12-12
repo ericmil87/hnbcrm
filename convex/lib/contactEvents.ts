@@ -13,12 +13,18 @@ import { scheduleWebhookEvent } from "./webhookDispatch";
 /** De onde veio o contato: tela, REST/MCP, mensagem recebida (WhatsApp), Copiloto, identidade do Instagram/Messenger. */
 export type ContactCreatedSource = "app" | "api" | "inbound" | "copilot" | "meta";
 
+/**
+ * `opts.emit: false` só para o registro da org INTERNA do HNBCRM (`lib/hnbcrmLeads.ts`: titular de cadastro novo ou
+ * pedido de consultoria), que por contrato não dispara webhook nem boas-vindas.
+ */
 export async function insertContact(
   ctx: MutationCtx,
   doc: WithoutSystemFields<Doc<"contacts">>,
-  source: ContactCreatedSource
+  source: ContactCreatedSource,
+  opts: { emit?: boolean } = {}
 ): Promise<Id<"contacts">> {
   const contactId = await ctx.db.insert("contacts", doc);
+  if (opts.emit === false) return contactId;
   await scheduleWebhookEvent(ctx, {
     organizationId: doc.organizationId,
     event: "contact.created",

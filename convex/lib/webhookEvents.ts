@@ -331,3 +331,21 @@ export const EVENT_FEED_DEFAULT_LIMIT = 50;
  * pularia esse evento para sempre.
  */
 export const EVENT_FEED_SETTLE_MS = 5_000;
+
+// ── Documentação gerada do catálogo (llms-full) ──
+
+/** Tabela Markdown `| Event | Area | Description |` (inglês), com as notas de grafia, PII e "só webhook". */
+export function webhookEventsMarkdownTable(): string {
+  const cell = (s: string) => s.replace(/\|/g, "\\|");
+  const rows = WEBHOOK_EVENTS.map((e) => {
+    const def = e as WebhookEventDef;
+    const extras = [
+      def.piiFields.length > 0 ? `full phone in: ${def.piiFields.join(", ")} (masked with redactPii and in the feed)` : "",
+      def.feed === false ? "webhook only, not in the event feed" : "",
+      def.note ?? "",
+    ].filter(Boolean);
+    const desc = extras.length > 0 ? `${def.descriptionEn} [${extras.join("; ")}]` : def.descriptionEn;
+    return `| ${def.name} | ${WEBHOOK_EVENT_AREAS[def.area].label} | ${cell(desc)} |`;
+  });
+  return ["| Event | Area | Description |", "|-------|------|-------------|", ...rows].join("\n");
+}

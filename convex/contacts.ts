@@ -1135,6 +1135,8 @@ export const internalCreateContact = internalMutation({
     preferredLanguage: v.optional(v.string()),
     // Criação automática do sistema (ex.: formulário público): audita como "system".
     auditAsSystem: v.optional(v.boolean()),
+    // Registro da org interna do HNBCRM (`lib/hnbcrmLeads.ts`): sem webhook (`contact.created`), por contrato.
+    noWebhook: v.optional(v.boolean()),
     ...enrichmentArgFields,
   },
   returns: v.id("contacts"),
@@ -1194,7 +1196,7 @@ export const internalCreateContact = internalMutation({
       ...(preferredLanguage ? { preferredLanguage, languageSource: "manual" as const } : {}),
       createdAt: now,
       updatedAt: now,
-    }, "api");
+    }, "api", { emit: args.noWebhook !== true });
 
     await ctx.db.insert("auditLogs", {
       organizationId: args.organizationId,

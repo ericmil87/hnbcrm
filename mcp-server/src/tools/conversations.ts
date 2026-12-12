@@ -9,7 +9,7 @@ export function registerConversationTools(
 ) {
   server.tool(
     "crm_list_conversations",
-    "List conversations, optionally filtered by lead ID or by channel account (channelConfigId). Each conversation includes its channel (whatsapp, instagram, messenger, ...), status, and associated lead. By default only 1:1 conversations are returned — WhatsApp group rooms have no lead or contact and only appear with kind=group or kind=all. To send into a group, use crm_send_group_message, not crm_send_message. A conversation with `botSuspicion` and no `clearedAt` (v0.65) is one where the built-in AI attendant stopped replying because the other side looks like a bot — check the pending bot_suspect handoff before messaging it. `contactRelation` mirrors the contact type (personal/team/supplier/partner/automated = not a customer: the AI attendant never replies there). Returns { conversations, hasMore, nextCursor }: 50 per page by default (max 200); when hasMore is true, call again with cursor=nextCursor.",
+    "List conversations, optionally filtered by lead ID or by channel account (channelConfigId). Each conversation includes its channel (whatsapp, instagram, messenger, ...), status, and associated lead. By default only 1:1 conversations are returned — WhatsApp group rooms have no lead or contact and only appear with kind=group or kind=all. To send into a group, use crm_send_group_message, not crm_send_message. A conversation with `botSuspicion` and no `clearedAt` (v0.65) is one where the built-in AI attendant stopped replying because the other side looks like a bot — check the pending bot_suspect handoff before messaging it. `contactRelation` mirrors the contact type (personal/team/supplier/partner/automated = not a customer: the AI attendant never replies there). Returns { conversations, hasMore, nextCursor }: 50 per page by default (max 200); when hasMore is true, call again with cursor=nextCursor. Incremental sync: updatedSince (epoch ms or ISO 8601) returns only records changed from that instant, oldest change first, as raw records (no embedded joins); it cannot be combined with the other filters. Follow nextCursor while hasMore is true, then keep the highest updatedAt you saw for the next sync (at-least-once: dedupe by _id).",
     {
       leadId: z.string().optional().describe("Filter by lead ID"),
       channelConfigId: z
@@ -20,6 +20,10 @@ export function registerConversationTools(
         .enum(["direct", "group", "all"])
         .optional()
         .describe("direct (default) = 1:1 only; group = WhatsApp group rooms; all = both"),
+      updatedSince: z
+        .union([z.number(), z.string()])
+        .optional()
+        .describe("Only records changed from this instant (epoch ms or ISO 8601), ascending by updatedAt; not combinable with the other filters"),
       limit: z.number().int().positive().optional().describe("Page size (default 50, max 200)"),
       cursor: z.string().optional().describe("nextCursor from the previous page"),
     },
@@ -30,6 +34,7 @@ export function registerConversationTools(
       if (args.leadId) params.leadId = args.leadId;
       if (args.kind) params.kind = args.kind;
       if (args.channelConfigId) params.channelConfigId = args.channelConfigId;
+      if (args.updatedSince !== undefined && args.updatedSince !== "") params.updatedSince = String(args.updatedSince);
       const result = await client.get("/api/v1/conversations", params);
       return {
         content: [{ type: "text", text: JSON.stringify(result, null, 2) }],

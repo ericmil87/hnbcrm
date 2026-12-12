@@ -5,6 +5,8 @@ import path from "node:path";
 import { OPENAPI_SPEC } from "./openapiSpec";
 import { SCHEDULING_WEBHOOK_EVENTS } from "./openapiScheduling";
 import { ROUTE_PERMISSIONS } from "./router";
+import { WEBHOOK_EVENTS } from "./lib/webhookEvents";
+import { LLMS_FULL_TXT } from "./llmsTxt";
 
 // A spec é servida como TEXTO em GET /api/v1/openapi.json. Uma aspa escapada (`\"`) dentro do
 // template literal vira aspa crua no JSON e quebra TODO cliente OpenAPI (aconteceu na v0.65:
@@ -65,7 +67,9 @@ describe("openapiSpec: agenda v2", () => {
     const portSources = ["lib/schedBookingEffects.ts", "lib/schedBookingOps.ts", "lib/schedExceptionOps.ts"].map((f) => readFileSync(path.join(__dirname, f), "utf8")).join("\n");
     const typeBlock = /export type AppointmentWebhookEvent =([\s\S]*?);\n/.exec(readFileSync(path.join(__dirname, "lib/schedBookingEffects.ts"), "utf8"))![1];
     const emitted = [...typeBlock.matchAll(/"(appointment\.[a-z_]+)"/g)].map((m) => m[1]).sort();
-    expect(Object.keys(spec.webhooks).sort()).toEqual(emitted);
+    // `appointment.customer_notice_failed` (frente M) sai do aviso ao cliente, não da porta da agenda: vem do catálogo.
+    const portDocumented = Object.keys(spec.webhooks).filter((k) => k.startsWith("appointment.") && k !== "appointment.customer_notice_failed");
+    expect(portDocumented.sort()).toEqual(emitted);
     expect(SCHEDULING_WEBHOOK_EVENTS.slice().sort()).toEqual(emitted);
     // nenhum evento `appointment.*` fora da lista tipada é emitido por string solta
     const loose = [...portSources.matchAll(/event: "(appointment\.[a-z_]+)"/g)].map((m) => m[1]);
@@ -73,25 +77,52 @@ describe("openapiSpec: agenda v2", () => {
   });
 });
 
-// Webhooks de agenda: não há lista fechada de eventos assináveis no backend (`webhooks.events` é texto livre; casa por nome
-// exato ou "*"), então o que importa é a lista DOCUMENTADA (tela de desenvolvedores e llms-full) conter os dois grupos.
+// Webhooks de agenda: a lista documentada (tela de desenvolvedores e llms-full) tem de conter os dois grupos. Desde a
+// frente M a inscrição é validada pelo catálogo único (`lib/webhookEvents.ts`) e a documentação sai dele.
 describe("webhooks assináveis: calendar_event.* e appointment.*", () => {
   const read = (rel: string) => readFileSync(path.join(__dirname, rel), "utf8");
   const emitted = [
     ...[...read("lib/calendarCore.ts").matchAll(/event: "(calendar_event\.[a-z_]+)"/g)].map((m) => m[1]),
     ...SCHEDULING_WEBHOOK_EVENTS,
   ];
-  test("os eventos emitidos estão na página de desenvolvedores e no llms-full", () => {
+  test("os eventos emitidos estão no catálogo, que a página de desenvolvedores e o llms-full leem", () => {
+    // A página e o llms-full não listam nomes à mão desde a frente M: geram a lista do catálogo.
     const page = read("../src/pages/DevelopersPage.tsx");
-    const llms = read("llmsTxt.ts");
+    expect(page).toMatch(/from "\.\.\/\.\.\/convex\/lib\/webhookEvents"/);
+    expect(page).toContain("WEBHOOK_EVENTS.filter((e) => e.area === area)");
+    const catalog = new Set<string>(WEBHOOK_EVENTS.map((e) => e.name));
     expect(new Set(emitted).size).toBeGreaterThanOrEqual(16);
     for (const e of new Set(emitted)) {
-      expect(page, `DevelopersPage sem ${e}`).toContain(`"${e}"`);
-      expect(llms, `llmsTxt sem ${e}`).toContain(`| ${e} |`);
+      expect(catalog.has(e), `catálogo sem ${e}`).toBe(true);
+      expect(LLMS_FULL_TXT, `llms-full sem ${e}`).toContain(`| ${e} |`);
     }
   });
-  test("o backend não restringe o nome do evento (qualquer nome ou * é aceito e casa por igualdade)", () => {
+  test("a inscrição aceita os nomes do catálogo ou * e casa por igualdade", () => {
     expect(read("webhooks.ts")).toMatch(/events: v\.array\(v\.string\(\)\)/);
+    expect(read("webhooks.ts")).toContain("assertSubscribableEvents(");
     expect(read("lib/webhookDispatch.ts")).toContain('w.events.includes(event) || w.events.includes("*")');
+  });
+});
+
+// Frente M: a spec documenta o catálogo inteiro, as rotas do feed e os parâmetros da sincronização.
+describe("openapiSpec: eventos e sincronização", () => {
+  const spec = JSON.parse(OPENAPI_SPEC);
+  test("webhooks da spec = catálogo único", () => {
+    expect(Object.keys(spec.webhooks).sort()).toEqual(WEBHOOK_EVENTS.map((e) => e.name).sort());
+  });
+  test("rotas /events existem na spec e em ROUTE_PERMISSIONS", () => {
+    for (const p of ["/api/v1/events", "/api/v1/events/types"]) {
+      expect(spec.paths[p]?.get?.operationId, p).toBeTruthy();
+      expect(ROUTE_PERMISSIONS[`GET ${p}`], p).toBe("authenticated");
+    }
+    expect(spec.paths["/api/v1/events"].get.responses["409"]).toBeDefined();
+  });
+  test("updatedSince nas quatro listas e since/conversationId/leadId em /handoffs", () => {
+    for (const p of ["/api/v1/leads", "/api/v1/contacts", "/api/v1/conversations", "/api/v1/tasks"]) {
+      expect(spec.paths[p].get.parameters.map((x: any) => x.name), p).toContain("updatedSince");
+    }
+    expect(spec.paths["/api/v1/handoffs"].get.parameters.map((x: any) => x.name)).toEqual(
+      expect.arrayContaining(["since", "conversationId", "leadId"])
+    );
   });
 });

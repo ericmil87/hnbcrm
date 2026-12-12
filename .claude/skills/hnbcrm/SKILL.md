@@ -77,6 +77,10 @@ If `crm_*` tools are available in your environment, use them directly. They hand
 
 **Scheduling tools** (Agenda v2, see `references/API_REFERENCE.md`): `crm_list_scheduling_services`, `crm_list_scheduling_resources`, `crm_find_slots`, `crm_list_agenda`, `crm_get_appointment`, `crm_list_scheduling_pending`, `crm_preview_appointment`, `crm_book_appointment`, `crm_reschedule_appointment`, `crm_cancel_appointment`, `crm_set_appointment_status`, `crm_undo_appointment_status`, `crm_change_appointment_resources`, `crm_close_resource`, `crm_reopen_resource`, `crm_get_closure_run`, `crm_resolve_conflict`. Never invent a time, preview before booking, handle 409 with the alternatives, always send an `idempotencyKey`.
 
+**Event tools** (react to what happens in the CRM without a webhook URL): `crm_poll_events`, `crm_list_event_types`. Start with `after: "now"`, save `nextCursor` and pass it as `after` next time; call again at once while `hasMore`, otherwise poll every 15–30 s. The feed is off by default: `event_feed_disabled` means an admin must turn it on in Settings → Event feed — tell the user and stop polling. A key restricted to its own portfolio gets 403: use incremental sync instead.
+
+**Incremental sync**: `crm_list_leads`, `crm_list_contacts`, `crm_list_conversations` and `crm_list_tasks` accept `updatedSince` (epoch ms or ISO 8601): only records changed from that instant, oldest first, raw records, without the other filters. Follow `nextCursor` while `hasMore`, keep the highest `updatedAt` for the next run, dedupe by `_id`. `crm_list_handoffs` accepts `conversationId`, `leadId` and `since` (created or resolved from that instant).
+
 ### REST API (Fallback)
 
 When MCP tools are not available, use the REST API at `/api/v1/*` with `X-API-Key` header authentication. See [API Reference](references/API_REFERENCE.md) for the full endpoint mapping.

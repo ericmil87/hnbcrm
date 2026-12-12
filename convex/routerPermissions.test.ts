@@ -158,7 +158,11 @@ describe("validade dos pares categoria:nível", () => {
     const sentinela = Object.keys(ROUTE_PERMISSIONS)
       .filter((key) => ROUTE_PERMISSIONS[key] === "authenticated")
       .sort();
+    // Feed de eventos (frente M): o gate da rota é só a chave; a permissão é POR ÁREA do evento, no handler
+    // (`readableEventNames`), e nenhuma área legível = 403 (eventFeed.test.ts).
     expect(sentinela).toEqual([
+      "GET /api/v1/events",
+      "GET /api/v1/events/types",
       "GET /api/v1/notifications/preferences",
       "GET /api/v1/team-members",
       "PUT /api/v1/notifications/preferences",
@@ -296,6 +300,8 @@ describe("comportamento do gate requireRoutePermission", () => {
       .sort();
     // Só as self-scoped/requireAuth-puro passam com key válida sem níveis.
     expect(liberadas).toEqual([
+      "GET /api/v1/events", // filtra por área no handler; sem área legível = 403
+      "GET /api/v1/events/types", // catálogo de nomes, sem dado da org
       "GET /api/v1/notifications/preferences",
       "GET /api/v1/team-members",
       "PUT /api/v1/notifications/preferences",

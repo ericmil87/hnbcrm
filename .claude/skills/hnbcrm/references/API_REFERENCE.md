@@ -129,6 +129,8 @@ The last column shows whether the **default** permissions of the `ai` and `agent
 | `POST /api/v1/group-posts/pause` | `campaigns: manage` | **não** |
 | `POST /api/v1/group-posts/approve` | `campaigns: manage` | **não** |
 | `POST /api/v1/group-posts/reject` | `campaigns: manage` | **não** |
+| `GET /api/v1/events` | só API key válida; cada evento exige a permissão da ÁREA dele (filtrado no servidor; tipo pedido sem permissão = 403; carteira restrita = 403) | sim (só as áreas que o papel lê) |
+| `GET /api/v1/events/types` | só API key válida (catálogo de nomes) | sim |
 
 Public routes (no API key, no permission): `GET /api/v1/forms/public`, `POST /api/v1/forms/public/submit`, `POST /api/v1/forms/public/partial`, `POST /api/v1/forms/experiment/view`, `GET /api/v1/embed.js`, `GET /api/v1/openapi.json`, `POST /api/v1/webhooks/resend`.
 
@@ -552,8 +554,11 @@ List handoff requests by status with cursor-based pagination.
 | Param | Type | Required | Description |
 |-------|------|----------|-------------|
 | status | string | no | `pending`, `accepted`, `rejected`, `canceled` |
+| conversationId | string | no | Only handoffs of this conversation |
+| leadId | string | no | Only handoffs of this lead |
+| since | number or string | no | Created OR resolved from this instant (epoch ms or ISO 8601), ascending by the change |
 
-**REST:** `GET /api/v1/handoffs?status=pending&limit=200&cursor=CURSOR`
+**REST:** `GET /api/v1/handoffs?status=pending&limit=200&cursor=CURSOR` (also `conversationId`, `leadId`, `since`)
 
 **Response:** `{ handoffs: [...], nextCursor, hasMore }` — each item carries `origin` (`human`, `ai_keyword`, `ai_tool`, `ai_failure`, `bot_suspect`). `bot_suspect` (v0.65) = the built-in AI attendant stopped replying because the other side looks like a bot and wants a human to verify.
 
@@ -909,6 +914,31 @@ Shortcut for `GET /api/v1/handoffs?status=pending` (the MCP covers it with `crm_
 **Response:** `{ handoffs: [...] }`
 
 ---
+
+## Events (pull feed) and incremental sync
+
+### crm_poll_events
+
+The same events webhooks deliver, pulled with a cursor. **Off by default**: an admin turns it on in Settings → Event feed (`settings: manage`); while off the route answers 409 `{ error, code: "event_feed_disabled" }`. Events are kept 7 days and only show up ~5 s after they happen. Phone/e-mail fields (`piiFields`) come masked. A key only gets the areas its permissions read (leads/inbox/tasks/groups/agenda need `view_all`; contacts `view`; campaigns `view`; channels/forms `settings: view`; data `settings: manage`; team `team: view`). A key whose member is restricted to their own portfolio (memberScope) gets 403: use `updatedSince` on the lists instead. `message.status_updated` is webhook-only.
+
+**MCP Parameters:**
+| Param | Type | Required | Description |
+|-------|------|----------|-------------|
+| after | string | no | `nextCursor` of the previous call, or `now`. Omit to start at the oldest kept event |
+| types | string[] | no | Event names (comma-separated in REST). Unknown name = 400 with a suggestion |
+| limit | number | no | 1–200, default 50 |
+
+**REST:** `GET /api/v1/events?after=CURSOR&types=lead.created,message.received&limit=100`
+
+**Response:** `{ events: [{ id, type, createdAt, data }], nextCursor, hasMore }`, oldest first. Always keep `nextCursor` (it advances even when nothing matched your types). `hasMore: true` = call again at once; otherwise poll every 15–30 s. `id` equals the `X-HNBCRM-Event-Id` header of the webhook delivery of the same event.
+
+### crm_list_event_types
+
+**REST:** `GET /api/v1/events/types` → `{ events: [{ name, area, areaLabel, description, descriptionEn, piiFields, feed, readable }], total, retentionDays }`.
+
+### Incremental sync (`updatedSince`)
+
+`GET /api/v1/leads`, `/contacts`, `/conversations` and `/tasks` (and the `crm_list_*` tools) accept `updatedSince` (epoch ms or ISO 8601; ISO without offset = organization timezone). The answer lists the RAW records changed from that instant in ascending `updatedAt`, with `nextCursor`/`hasMore`; it cannot be combined with the other filters of the list (400). Delivery is at-least-once (a record changed during the scan comes back later): dedupe by `_id` and keep the highest `updatedAt` for the next run. Some internal bookkeeping (read marks, avatar refresh, translation language) does not bump `updatedAt`.
 
 ## Notifications
 
