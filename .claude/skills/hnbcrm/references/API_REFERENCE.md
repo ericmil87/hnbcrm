@@ -25,6 +25,7 @@ The last column shows whether the **default** permissions of the `ai` and `agent
 | Route | Required permission | `ai`/`agent` default is enough? |
 |-------|---------------------|-------------------------------|
 | `POST /api/v1/inbound/lead` | `leads: edit_own` | sim |
+| `POST /api/v1/leads/create` | `leads: edit_own` | sim |
 | `GET /api/v1/leads` | `leads: view_own` | sim |
 | `GET /api/v1/leads/get` | `leads: view_own` | sim |
 | `POST /api/v1/leads/update` | `leads: view_own` | sim |
@@ -39,6 +40,7 @@ The last column shows whether the **default** permissions of the `ai` and `agent
 | `POST /api/v1/contacts/enrich` | `contacts: edit` | sim |
 | `GET /api/v1/contacts/gaps` | `contacts: view` | sim |
 | `GET /api/v1/contacts/search` | `contacts: view` | sim |
+| `GET /api/v1/contacts/lookup` | `contacts: view` | sim |
 | `GET /api/v1/conversations` | `inbox: view_own` | sim |
 | `GET /api/v1/conversations/messages` | `inbox: view_own` | sim |
 | `POST /api/v1/conversations/send` | `inbox: view_own` | sim |
@@ -46,6 +48,12 @@ The last column shows whether the **default** permissions of the `ai` and `agent
 | `POST /api/v1/conversations/start` | `inbox: reply` (+ `contacts: edit` when it creates a contact, `leads: edit_own` when it creates a lead) | sim |
 | `POST /api/v1/conversations/send-template` | `inbox: reply` | sim |
 | `POST /api/v1/conversations/receive` | `inbox: reply` | sim |
+| `POST /api/v1/conversations/read` | `inbox: view_own` | sim |
+| `POST /api/v1/conversations/archive` | `inbox: reply` | sim |
+| `POST /api/v1/conversations/assume` | `inbox: reply` | sim |
+| `GET /api/v1/conversations/ai-state` | `inbox: view_own` | sim |
+| `POST /api/v1/conversations/ai-pause` | `inbox: reply` | sim |
+| `POST /api/v1/approvals/request` | `inbox: view_own` | sim |
 | `GET /api/v1/handoffs` | `inbox: view_own` | sim |
 | `GET /api/v1/handoffs/pending` | `inbox: view_own` | sim |
 | `POST /api/v1/handoffs/accept` | `inbox: reply` | sim |
@@ -53,6 +61,7 @@ The last column shows whether the **default** permissions of the `ai` and `agent
 | `POST /api/v1/files/upload-url` | `leads: edit_own` | sim |
 | `POST /api/v1/files` | `leads: edit_own` | sim |
 | `GET /api/v1/files/:id/url` | `leads: view_own` | sim |
+| `GET /api/v1/files/url` | `leads: view_own` | sim |
 | `DELETE /api/v1/files/:id` | `leads: edit_own` | sim |
 | `POST /api/v1/exports` | `settings: manage` | **não** |
 | `GET /api/v1/exports` | `settings: manage` | **não** |
@@ -138,27 +147,25 @@ Public routes (no API key, no permission): `GET /api/v1/forms/public`, `POST /ap
 
 ### crm_create_lead
 
-Create a new lead with optional contact and initial message.
+Create a lead for internal work. **Never sends anything to the customer** (no welcome, no conversation, no outbound). Search first with `crm_find_contact`.
 
 **MCP Parameters:**
 | Param | Type | Required | Description |
 |-------|------|----------|-------------|
 | title | string | yes | Lead title |
-| contact | object | no | `{ firstName, lastName, email, phone, company }` |
-| value | number | no | Deal value (default: 0) |
-| priority | string | no | `low`, `medium`, `high`, `urgent` (default: medium) |
-| temperature | string | no | `cold`, `warm`, `hot` (default: cold) |
-| tags | string[] | no | Tags |
-| customFields | object | no | Custom field values |
-| message | string | no | Initial message (creates conversation) |
-| channel | string | no | Channel for message (default: webchat) |
-| sourceId | string | no | Lead source ID |
+| contactId | string | no | Existing contact (do not combine with `contact`) |
+| contact | object | no | `{ firstName, lastName, email, phone, company }` — an existing contact with the same phone (any format) or e-mail is reused |
+| boardId / stageId | string | no | Pipeline and stage (default: tag routing or the default pipeline, first stage; no auto-assignment to the AI attendant) |
+| assignedTo | string | no | Team member to assign |
+| value, currency, priority, temperature, tags, customFields, sourceId | various | no | Lead fields |
+| note | string | no | Internal note on the lead timeline (never a message) |
+| idempotencyKey | string | no | Sent as `Idempotency-Key`; generated per call when omitted |
 
-**REST:** `POST /api/v1/inbound/lead` — Same body as MCP params
+**REST:** `POST /api/v1/leads/create` (`leads: edit_own`). Optional `Idempotency-Key` header: the same key + same body within 24 h returns the first answer with `replayed: true` (header `Idempotent-Replayed: true`); same key + other body = 409 `idempotency_key_reused`; still running = 409 `idempotency_in_progress`.
 
-**REST-only attribution params (optional, first touch → `leads.attribution`):** `utm_source`, `utm_medium`, `utm_campaign`, `utm_term`, `utm_content`, `gclid`, `fbclid`, `fbc`, `trackingCode` (≤ 200 chars), `landingUrl`, `referrer` (≤ 2048), or an `attribution` object with the same keys in camelCase. Response adds `attributionSaved` (+ `attributionTruncated`).
+**Response (201):** `{ success: true, leadId, contactId?, contactCreated?, boardId, stageId?, noteActivityId? }`
 
-**Response:** `{ success: true, leadId, contactId }`
+**Site capture (REST only, no MCP tool):** `POST /api/v1/inbound/lead` keeps its behaviour: it may create a conversation with the form message (an internal note on WhatsApp, an outbound-looking message on other channels) and, when the organization turned on the automatic welcome and the contact has a phone and the consent tag, **queues a WhatsApp welcome message**. Accepts `Idempotency-Key`. Attribution params (optional, first touch → `leads.attribution`): `utm_source`, `utm_medium`, `utm_campaign`, `utm_term`, `utm_content`, `gclid`, `fbclid`, `fbc`, `trackingCode` (≤ 200 chars), `landingUrl`, `referrer` (≤ 2048), or an `attribution` object with the same keys in camelCase. Response adds `attributionSaved` (+ `attributionTruncated`).
 
 ---
 
@@ -172,8 +179,9 @@ List leads with optional filters.
 | boardId | string | no | Filter by board |
 | stageId | string | no | Filter by stage |
 | assignedTo | string | no | Filter by assigned team member |
+| contactId | string | no | Only the leads of this contact |
 
-**REST:** `GET /api/v1/leads?boardId=X&stageId=Y&assignedTo=Z&limit=200&cursor=CURSOR`
+**REST:** `GET /api/v1/leads?boardId=X&stageId=Y&assignedTo=Z&contactId=C&limit=200&cursor=CURSOR` (an invalid `limit` is a 400)
 
 **Response:** `{ leads: [...], nextCursor, hasMore }`
 
@@ -313,9 +321,17 @@ Create a new contact.
 | title | string | no | Job title |
 | *(all other contact fields)* | various | no | See [Data Model](DATA_MODEL.md) |
 
-**REST:** `POST /api/v1/contacts/create` — Same body as MCP params
+**REST:** `POST /api/v1/contacts/create` — Same body as MCP params, plus `allowDuplicate` (boolean). The phone is stored normalized (digits with country code). A contact you can see with the same phone or e-mail → **409** `{ code: "duplicate", contactId, matchedBy }`; `allowDuplicate: true` creates anyway. Optional `Idempotency-Key`.
 
 **Response:** `{ success: true, contactId }`
+
+### crm_find_contact
+
+Exact lookup by phone (any format, normalized like WhatsApp; Brazilian numbers with or without the 9th digit) and/or e-mail. **Search before you create.**
+
+**REST:** `GET /api/v1/contacts/lookup?phone=...&email=...` (`contacts: view`)
+
+**Response:** `{ found, contacts: [{ _id, name, firstName, lastName, phone, whatsappNumber, email, company, relation, matchedBy }], normalizedPhone }`
 
 ---
 
@@ -388,17 +404,46 @@ Search contacts by name, email, company, or other text.
 
 ### crm_list_conversations
 
-List conversations with cursor-based pagination, optionally filtered by lead.
+List conversations with cursor-based pagination, optionally filtered by lead. **Use it as a queue:** `unread=true`, `assignedTo=me|unassigned|<memberId>`, `archived=true`, ordered by the last message (newest first).
 
 **MCP Parameters:**
 | Param | Type | Required | Description |
 |-------|------|----------|-------------|
-| leadId | string | no | Filter by lead |
+| leadId | string | no | Filter by lead (not with the queue filters) |
 | channelConfigId | string | no | Filter by account (WhatsApp number, Facebook Page or Instagram account; `id` from `crm_list_whatsapp_channels`) |
+| unread | boolean | no | Only conversations with unread customer messages |
+| assignedTo | string | no | `me`, `unassigned` or a member id (conversation assignee) |
+| archived | boolean | no | Archived instead of active |
+| view | string | no | `compact` (the tool's default) or `full` |
 
-**REST:** `GET /api/v1/conversations?leadId=X&channel=instagram&channelConfigId=Y&limit=200&cursor=CURSOR`
+**REST:** `GET /api/v1/conversations?leadId=X&channel=instagram&channelConfigId=Y&limit=200&cursor=CURSOR`; queue mode: `GET /api/v1/conversations?unread=true&assignedTo=me&order=lastMessage&view=compact` (any of `unread`, `assignedTo`, `order`, `archived` turns it on; page up to 200, default 50). `view` defaults to `full` on the route (same rows as before).
 
-**Response:** `{ conversations: [...], nextCursor, hasMore }`
+**Response:** `{ conversations: [...], nextCursor, hasMore }`. Compact row: `_id, kind, channel, channelConfigId, status, archived, leadId, leadTitle, contactId, contactName, contactRelation, assignedTo, leadAssignedTo, unreadCount, lastMessageAt, lastInboundAt, lastMessageDirection, lastMessagePreview, aiPaused, botSuspected, serviceWindowExpiresAt`.
+
+### Inbox actions
+
+| MCP tool | REST | Permission | Response |
+|----------|------|------------|----------|
+| `crm_mark_conversation_read` | `POST /api/v1/conversations/read` `{ conversationId }` | `inbox: view_own` | `{ success, cleared }` |
+| `crm_archive_conversation` | `POST /api/v1/conversations/archive` `{ conversationId, archived? }` | `inbox: reply` | `{ success, archived, changed }` |
+| `crm_assume_conversation` | `POST /api/v1/conversations/assume` `{ conversationId }` | `inbox: reply` | `{ success, mode: "assumed" \| "assigned", changed }` — human key: AI paused + lead to them; AI key: conversation assignee (departments module), AI not paused |
+| `crm_get_conversation_ai_state` | `GET /api/v1/conversations/ai-state?conversationId=` | `inbox: view_own` | `{ mode, paused, aiPausedUntil, leadAssignedTo, leadAssignedToType, conversationAssignedTo, handoffStatus, lastRun }` |
+| `crm_pause_conversation_ai` | `POST /api/v1/conversations/ai-pause` `{ conversationId, paused? }` | `inbox: reply` | `{ success, paused, changed }` |
+
+Another organization's or an invisible conversation is a 404 on all of them. The writes are audited (`metadata.via: "api"`).
+
+### Files
+
+| MCP tool | REST | Permission |
+|----------|------|------------|
+| `crm_upload_file` | `POST /api/v1/files/upload-url` → POST the bytes to the returned URL → `POST /api/v1/files` `{ storageId, name, mimeType, size, fileType }` | `leads: edit_own` |
+| `crm_get_file_url` | `GET /api/v1/files/url?fileId=` → `{ fileId, url }` | `leads: view_own` |
+
+`crm_upload_file` takes an absolute `path` (inside `HNBCRM_UPLOAD_DIR` when set) or `base64` + `name`; limit `HNBCRM_MAX_UPLOAD_BYTES` (16 MB default); content is never logged. Send it with `crm_send_message` `attachments: [fileId]`. The `/files/:id` forms do not match in the Convex router; use `/files/url`.
+
+### crm_request_human_approval
+
+When the server refuses an act only a person may do. `POST /api/v1/approvals/request` `{ kind: "campaign_launch" | "group_post_activate" | "opt_out_remove" | "custom", entityId?, note }` (`inbox: view_own`). Notifies the active human members with the level of the act (campaign kinds: `campaigns: full`; custom: `inbox: reply`), with a link to the item in the app, and writes an audit entry. No decision flow: the human decides in the app. One request per actor + kind + item per hour (custom without item: 3 per hour) → **429** `approval_throttled` with `retryAfterSeconds`. Response (201): `{ success, kind, entityType, entityId, path, notified, warning? }`.
 
 ---
 
@@ -637,7 +682,9 @@ Get pipeline analytics and summary statistics.
 
 ### Field Definitions
 
-**REST only:** `GET /api/v1/field-definitions`
+MCP tool: `crm_list_field_definitions` (also the resource `hnbcrm://fields`).
+
+**REST:** `GET /api/v1/field-definitions`
 
 **Response:** `{ fields: [...] }`
 

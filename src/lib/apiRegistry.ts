@@ -39,6 +39,7 @@ export const API_CATEGORIES = [
   "Auditoria",
   "Campanhas",
   "Grupos",
+  "Aprovações",
 ] as const;
 
 export type ApiCategory = (typeof API_CATEGORIES)[number];
@@ -46,12 +47,34 @@ export type ApiCategory = (typeof API_CATEGORIES)[number];
 export const ALL_ENDPOINTS: ApiEndpoint[] = [
   // ---- Leads ----
   {
+    id: "create-lead-internal",
+    method: "POST",
+    path: "/api/v1/leads/create",
+    category: "Leads",
+    title: "Criar Lead (interno)",
+    description: "Cria um lead SEM enviar nada ao cliente (sem boas-vindas, sem conversa). Reaproveita o contato pelo telefone normalizado ou e-mail; note vira nota interna. Aceita Idempotency-Key.",
+    params: [
+      { name: "title", type: "string", required: true, location: "body", description: "Título do lead" },
+      { name: "contactId", type: "string", required: false, location: "body", description: "Contato existente (não junto com contact)" },
+      { name: "contact", type: "object", required: false, location: "body", description: "Dados do contato (reaproveita pelo telefone/e-mail)", nested: [
+        { name: "firstName", type: "string", required: false, location: "body", description: "Primeiro nome" },
+        { name: "phone", type: "string", required: false, location: "body", description: "Telefone (qualquer formato)" },
+        { name: "email", type: "string", required: false, location: "body", description: "Email" },
+      ] },
+      { name: "boardId", type: "string", required: false, location: "body", description: "Pipeline (padrão: roteamento por tag / pipeline padrão)" },
+      { name: "stageId", type: "string", required: false, location: "body", description: "Estágio do boardId" },
+      { name: "assignedTo", type: "string", required: false, location: "body", description: "Membro responsável" },
+      { name: "note", type: "string", required: false, location: "body", description: "Nota interna no lead (nunca enviada)" },
+    ],
+    responseExample: { success: true, leadId: "jd7x8k2m9n4p5q1r", contactId: "k3b7y9w2x5z8a4c6", contactCreated: false, boardId: "b1x2y3z4", noteActivityId: "a9b8c7d6" },
+  },
+  {
     id: "inbound-lead",
     method: "POST",
     path: "/api/v1/inbound/lead",
     category: "Leads",
     title: "Criar Lead (Inbound)",
-    description: "Cria um lead com contato e mensagem opcionais. Auto-atribui a agente IA se configurado.",
+    description: "Captura do site: cria um lead com contato e mensagem opcionais. Auto-atribui a agente IA se configurado. Dispara: conversa com a mensagem do formulário e, com as boas-vindas automáticas ligadas e tag de consentimento, uma mensagem de WhatsApp ao cliente. Para lead interno sem envio, use POST /api/v1/leads/create. Aceita Idempotency-Key.",
     params: [
       { name: "title", type: "string", required: true, location: "body", description: "Título do lead" },
       { name: "contact", type: "object", required: false, location: "body", description: "Dados do contato", nested: [
@@ -303,6 +326,23 @@ export const ALL_ENDPOINTS: ApiEndpoint[] = [
     },
   },
   {
+    id: "lookup-contacts",
+    method: "GET",
+    path: "/api/v1/contacts/lookup",
+    category: "Contatos",
+    title: "Procurar Contato (telefone/e-mail)",
+    description: "Busca exata por telefone (qualquer formato, normalizado como o WhatsApp) e/ou e-mail. Procure antes de criar.",
+    params: [
+      { name: "phone", type: "string", required: false, location: "query", description: "Telefone" },
+      { name: "email", type: "string", required: false, location: "query", description: "Email" },
+    ],
+    responseExample: {
+      found: true,
+      contacts: [{ _id: "k3b7y9w2x5z8a4c6", name: "Maria Silva", phone: "5511988887777", email: "maria@empresa.com", matchedBy: ["phone"] }],
+      normalizedPhone: "5511988887777",
+    },
+  },
+  {
     id: "search-contacts",
     method: "GET",
     path: "/api/v1/contacts/search",
@@ -331,7 +371,11 @@ export const ALL_ENDPOINTS: ApiEndpoint[] = [
     params: [
       { name: "leadId", type: "string", required: false, location: "query", description: "Filtrar por lead" },
       { name: "kind", type: "string", required: false, location: "query", description: "direct (padrão) | group | all — sala de grupo não tem lead nem contato", default: "direct" },
-      { name: "limit", type: "number", required: false, location: "query", description: "Limite de resultados (max 500)", default: "200" },
+      { name: "unread", type: "boolean", required: false, location: "query", description: "Fila: só não lidas (ordem pela última mensagem)" },
+      { name: "assignedTo", type: "string", required: false, location: "query", description: "Fila: me | unassigned | id do membro" },
+      { name: "archived", type: "boolean", required: false, location: "query", description: "Fila: arquivadas" },
+      { name: "view", type: "string", required: false, location: "query", description: "compact | full (padrão)", enumValues: ["compact", "full"], default: "full" },
+      { name: "limit", type: "number", required: false, location: "query", description: "Limite de resultados (max 500; fila: max 200)", default: "200" },
       { name: "cursor", type: "string", required: false, location: "query", description: "Cursor para paginação" },
     ],
     responseExample: {
@@ -341,6 +385,62 @@ export const ALL_ENDPOINTS: ApiEndpoint[] = [
       nextCursor: "1739620800000|c9v2s4t7n1a8e3r6",
       hasMore: false,
     },
+  },
+  {
+    id: "mark-conversation-read",
+    method: "POST",
+    path: "/api/v1/conversations/read",
+    category: "Conversas",
+    title: "Marcar como Lida",
+    description: "Zera o contador de não lidas da conversa.",
+    params: [{ name: "conversationId", type: "string", required: true, location: "body", description: "ID da conversa" }],
+    responseExample: { success: true, cleared: true },
+  },
+  {
+    id: "archive-conversation",
+    method: "POST",
+    path: "/api/v1/conversations/archive",
+    category: "Conversas",
+    title: "Arquivar Conversa",
+    description: "Arquiva (ou desarquiva com archived=false) a conversa. Nada é enviado ao cliente.",
+    params: [
+      { name: "conversationId", type: "string", required: true, location: "body", description: "ID da conversa" },
+      { name: "archived", type: "boolean", required: false, location: "body", description: "true (padrão) arquiva; false desarquiva" },
+    ],
+    responseExample: { success: true, archived: true, changed: true },
+  },
+  {
+    id: "assume-conversation",
+    method: "POST",
+    path: "/api/v1/conversations/assume",
+    category: "Conversas",
+    title: "Assumir Conversa",
+    description: "Humano: IA pausada + lead para ele (mode assumed). Agente de IA: responsável da conversa, sem pausar o Atendente (mode assigned; exige setores).",
+    params: [{ name: "conversationId", type: "string", required: true, location: "body", description: "ID da conversa" }],
+    responseExample: { success: true, mode: "assumed", changed: true },
+  },
+  {
+    id: "conversation-ai-state",
+    method: "GET",
+    path: "/api/v1/conversations/ai-state",
+    category: "Conversas",
+    title: "Estado da IA",
+    description: "Modo do Atendente, pausa, quem detém lead e conversa, repasse e última execução da IA.",
+    params: [{ name: "conversationId", type: "string", required: true, location: "query", description: "ID da conversa" }],
+    responseExample: { conversationId: "c9v2s4t7n1a8e3r6", mode: "auto", paused: false, aiPausedUntil: null, leadAssignedTo: null, leadAssignedToType: null, conversationAssignedTo: null, handoffStatus: null, lastRun: null },
+  },
+  {
+    id: "pause-conversation-ai",
+    method: "POST",
+    path: "/api/v1/conversations/ai-pause",
+    category: "Conversas",
+    title: "Pausar IA na Conversa",
+    description: "Pausa (ou retoma com paused=false) o Atendente nesta conversa.",
+    params: [
+      { name: "conversationId", type: "string", required: true, location: "body", description: "ID da conversa" },
+      { name: "paused", type: "boolean", required: false, location: "body", description: "true (padrão) pausa; false retoma" },
+    ],
+    responseExample: { success: true, paused: true, changed: true },
   },
   {
     id: "get-messages",
@@ -825,6 +925,30 @@ export const ALL_ENDPOINTS: ApiEndpoint[] = [
       { name: "metadata", type: "object", required: false, location: "body", description: "Metadados adicionais" },
     ],
     responseExample: { success: true, fileId: "f1l3s2t4r5a6g7e8" },
+  },
+  {
+    id: "get-file-url-query",
+    method: "GET",
+    path: "/api/v1/files/url",
+    category: "Arquivos",
+    title: "URL do Arquivo",
+    description: "URL temporária de download (use esta forma: as rotas com :id não casam no router do Convex).",
+    params: [{ name: "fileId", type: "string", required: true, location: "query", description: "ID do arquivo" }],
+    responseExample: { fileId: "f1a2b3c4", url: "https://exemplo.convex.cloud/api/storage/..." },
+  },
+  {
+    id: "request-human-approval",
+    method: "POST",
+    path: "/api/v1/approvals/request",
+    category: "Aprovações",
+    title: "Pedir Aprovação Humana",
+    description: "Avisa quem pode decidir um ato que só pessoa faz (lançar campanha, ativar publicação, remover opt-out), com link. Não executa nada. 1 por item por hora.",
+    params: [
+      { name: "kind", type: "string", required: true, location: "body", description: "Tipo do pedido", enumValues: ["campaign_launch", "group_post_activate", "opt_out_remove", "custom"] },
+      { name: "entityId", type: "string", required: false, location: "body", description: "Item (obrigatório exceto custom)" },
+      { name: "note", type: "string", required: true, location: "body", description: "O que decidir e por quê" },
+    ],
+    responseExample: { success: true, kind: "campaign_launch", entityType: "campaigns", entityId: "cp1a2b3c", path: "/app/campanhas?campanha=cp1a2b3c", notified: 2 },
   },
   {
     id: "get-file-url",

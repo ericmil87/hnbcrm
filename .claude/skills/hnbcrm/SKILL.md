@@ -51,13 +51,17 @@ If `crm_*` tools are available in your environment, use them directly. They hand
 
 **Lead tools**: `crm_create_lead`, `crm_list_leads`, `crm_get_lead`, `crm_update_lead`, `crm_delete_lead`, `crm_move_lead`, `crm_assign_lead`, `crm_list_lead_sources`
 
-**Contact tools**: `crm_list_contacts`, `crm_get_contact`, `crm_create_contact`, `crm_update_contact`, `crm_enrich_contact`, `crm_get_contact_gaps`, `crm_search_contacts`
+**Contact tools**: `crm_find_contact` (exact phone/e-mail: **search before you create**), `crm_list_contacts`, `crm_get_contact`, `crm_create_contact` (409 `duplicate` with the existing `contactId`), `crm_update_contact`, `crm_enrich_contact`, `crm_get_contact_gaps`, `crm_search_contacts`
 
-**Conversation tools**: `crm_list_conversations`, `crm_get_messages`, `crm_send_message`, `crm_list_whatsapp_channels`, `crm_start_conversation`, `crm_send_template_message`
+**Conversation and inbox tools**: `crm_list_conversations` (the queue: `unread=true`, `assignedTo=me|unassigned`, newest message first, compact view), `crm_get_messages`, `crm_send_message` (with `attachments` from `crm_upload_file`), `crm_list_whatsapp_channels`, `crm_start_conversation`, `crm_send_template_message`, `crm_mark_conversation_read`, `crm_archive_conversation`, `crm_assume_conversation`, `crm_get_conversation_ai_state` (check it before answering, so you never reply on top of the built-in AI), `crm_pause_conversation_ai`
+
+**File tools**: `crm_upload_file` (absolute path or base64, 16 MB default limit), `crm_get_file_url`
+
+**Approval tool**: `crm_request_human_approval` — when the server refuses an act only a person may do (launch a campaign, activate a group post, remove an opt-out) or you need a human decision; it notifies who can decide, with a link, and never performs the act
 
 **Handoff tools**: `crm_request_handoff`, `crm_list_handoffs`, `crm_accept_handoff`, `crm_reject_handoff`
 
-**Pipeline & reference tools**: `crm_list_boards`, `crm_list_team`, `crm_get_dashboard`
+**Pipeline & reference tools**: `crm_list_boards`, `crm_list_team`, `crm_get_dashboard`, `crm_list_field_definitions`
 
 **Activity tools**: `crm_get_activities`, `crm_create_activity`
 
@@ -87,7 +91,7 @@ When MCP tools are not available, use the REST API at `/api/v1/*` with `X-API-Ke
 
 When a lead arrives (via `crm_create_lead` or webhook):
 
-1. **Check for duplicate contacts** — search existing contacts by email/phone before creating new ones
+1. **Check for duplicate contacts** — `crm_find_contact` by phone/e-mail (and `crm_list_leads` with `contactId`) before creating; `crm_create_lead` never sends anything to the customer and reuses the contact by phone/e-mail
 2. **Assess priority** — set priority (low/medium/high/urgent) and temperature (cold/warm/hot) based on available signals
 3. **Respond promptly** — if a message came with the lead, reply within the conversation
 4. **Log your reasoning** — create an internal note or activity explaining your initial assessment
@@ -188,10 +192,12 @@ Use this to reach out first (a human asked you to contact someone) instead of wa
 | Category | MCP Tools |
 |----------|-----------|
 | Leads | `crm_create_lead`, `crm_list_leads`, `crm_get_lead`, `crm_update_lead`, `crm_delete_lead`, `crm_move_lead`, `crm_assign_lead` |
-| Contacts | `crm_list_contacts`, `crm_get_contact`, `crm_create_contact`, `crm_update_contact`, `crm_enrich_contact`, `crm_get_contact_gaps`, `crm_search_contacts` |
-| Conversations | `crm_list_conversations`, `crm_get_messages`, `crm_send_message`, `crm_list_whatsapp_channels`, `crm_start_conversation` |
+| Contacts | `crm_find_contact`, `crm_list_contacts`, `crm_get_contact`, `crm_create_contact`, `crm_update_contact`, `crm_enrich_contact`, `crm_get_contact_gaps`, `crm_search_contacts` |
+| Conversations | `crm_list_conversations`, `crm_get_messages`, `crm_send_message`, `crm_list_whatsapp_channels`, `crm_start_conversation`, `crm_send_template_message`, `crm_mark_conversation_read`, `crm_archive_conversation`, `crm_assume_conversation`, `crm_get_conversation_ai_state`, `crm_pause_conversation_ai` |
+| Files | `crm_upload_file`, `crm_get_file_url` |
+| Approvals | `crm_request_human_approval` |
 | Handoffs | `crm_request_handoff`, `crm_list_handoffs`, `crm_accept_handoff`, `crm_reject_handoff` |
-| Pipeline | `crm_list_boards`, `crm_list_team`, `crm_get_dashboard` |
+| Pipeline | `crm_list_boards`, `crm_list_team`, `crm_get_dashboard`, `crm_list_field_definitions` |
 | Activities | `crm_get_activities`, `crm_create_activity` |
 | Tasks | `crm_list_tasks`, `crm_get_task`, `crm_list_my_tasks`, `crm_search_tasks`, `crm_create_task`, `crm_update_task`, `crm_complete_task`, `crm_delete_task`, `crm_snooze_task`, `crm_bulk_complete_tasks`, `crm_list_task_comments`, `crm_add_task_comment` |
 | Calendar | `calendar_list_events`, `calendar_get_event`, `calendar_create_event`, `calendar_update_event`, `calendar_delete_event`, `calendar_reschedule_event`, `calendar_complete_event`, `calendar_cancel_event` |

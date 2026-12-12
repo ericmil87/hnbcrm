@@ -2,7 +2,7 @@
 
 [![npm version](https://img.shields.io/npm/v/hnbcrm-mcp.svg)](https://www.npmjs.com/package/hnbcrm-mcp)
 
-MCP (Model Context Protocol) server for [HNBCRM](https://github.com/hnbcrm/hnbcrm) — the CRM where humans and AI agents work together. Provides **103 tools across 12 categories** to manage leads, contacts, pipeline, tasks, calendar, scheduling (appointments, free slots, closing resources), WhatsApp campaigns, WhatsApp groups and notification preferences via AI agents.
+MCP (Model Context Protocol) server for [HNBCRM](https://github.com/hnbcrm/hnbcrm) — the CRM where humans and AI agents work together. Provides **113 tools across 14 categories** to manage leads, contacts, the inbox queue, pipeline, tasks, calendar, scheduling (appointments, free slots, closing resources), files, WhatsApp campaigns, WhatsApp groups, human approvals and notification preferences via AI agents.
 
 ## Prerequisites
 
@@ -32,6 +32,8 @@ npm install -g hnbcrm-mcp
 | `HNBCRM_TIMEOUT_MS` | No | Per-request timeout in milliseconds (default `30000`) |
 | `HNBCRM_MAX_WRITES_PER_MINUTE` | No | Local cap on writes (POST/PUT) in any 60 s window (default `60`; `0` = no local cap) |
 | `HNBCRM_READ_ONLY` | No | `true` makes every write fail locally, before reaching the API (default `false`) |
+| `HNBCRM_MAX_UPLOAD_BYTES` | No | Size limit of `crm_upload_file` in bytes (default 16 MB, max 50 MB) |
+| `HNBCRM_UPLOAD_DIR` | No | When set, `crm_upload_file` only reads local files inside this directory |
 
 ### Guardrails
 
@@ -41,11 +43,18 @@ npm install -g hnbcrm-mcp
 - **Read-only mode:** with `HNBCRM_READ_ONLY=true` all tools stay listed, but any call that would write (including POST previews such as `crm_preview_appointment`) fails locally with a clear message.
 - **Destructive actions need `confirm`:** tools that delete data or discard content (`crm_delete_campaign`, `crm_reject_group_post`, `crm_set_group_monitored` with `monitored=false`) require `confirm: true`, and the descriptions tell the agent to pass it only after a human said yes.
 - **Opt-out:** `crm_start_conversation` and `crm_send_template_message` refuse a number that asked not to be contacted (HTTP 409 with `optOut: true`). `optOutAck: true` is accepted only after a human confirmed, is audited as high severity and is refused for AI members' keys.
+- **Idempotency on creates:** `crm_create_lead`, `crm_create_contact`, `crm_create_task`, `crm_create_activity`, `crm_create_campaign` and `calendar_create_event` send an `Idempotency-Key` on every call (generated, or the `idempotencyKey` you pass): a retry with the same key returns the first result (`replayed: true`) instead of creating twice, and these writes can be retried on 429/503.
 - **Idempotency:** `crm_send_template_message` requires an `idempotencyKey` (reuse it to retry the same send; the same key with other data is a 409). `crm_book_appointment` requires one too. Writes without a key are never retried automatically.
 - **Errors:** a tool error carries the HTTP status and the response body (for example `optOut`, `violations`, `alternatives`), never a stack trace or the API key. An invalid or missing API key is a 401.
 - Error messages never include the API key.
 
 > **URL base:** use the production backend URL (e.g. `https://careful-anaconda-127.convex.site`). Integrations created before 02/10/2026 against another URL must be updated.
+
+## Inbox and SDR note (next MCP release)
+
+10 new tools (113 in total), over new REST routes: `crm_find_contact` (exact phone/e-mail lookup: **search before you create**), `crm_mark_conversation_read`, `crm_archive_conversation`, `crm_assume_conversation`, `crm_get_conversation_ai_state`, `crm_pause_conversation_ai`, `crm_upload_file`, `crm_get_file_url`, `crm_request_human_approval` and `crm_list_field_definitions`. Three prompts: `triage_inbox_queue`, `qualify_and_advance_lead`, `book_appointment`. New resource `hnbcrm://lead-sources`.
+
+What changed: `crm_create_lead` now calls `POST /api/v1/leads/create` and **never sends anything to the customer** (no welcome, no conversation; `note` is an internal note); the site capture `POST /api/v1/inbound/lead` is unchanged and has no tool. `crm_create_contact` refuses a duplicate phone/e-mail with 409 `duplicate` + `contactId` (`allowDuplicate: true` forces). `crm_list_conversations` works as a queue (`unread`, `assignedTo=me|unassigned|<id>`, `archived`, newest message first) and returns a compact view by default (`view: "full"` for the old rows). `crm_list_leads` takes `contactId`. `crm_send_message` takes `attachments` (file ids from `crm_upload_file`). `crm_update_lead` accepts `qualification: null` to clear it. `crm_update_campaign` refuses unknown fields and requires the complete `pacing` object. `crm_get_group_messages` returns `monitored` (and a `warning` when the room is not followed). `crm_list_scheduling_pending` takes `limit`. The opt-out error of `crm_start_conversation` now carries `status`. An invalid `limit` or a body that is not JSON is a 400 on every route.
 
 ## v0.8 note (MCP server 0.8.0)
 
@@ -208,8 +217,8 @@ cp -r .claude/skills/hnbcrm/ ~/.openclaw/workspace/skills/hnbcrm/
 
 | Tool | Description |
 |------|-------------|
-| `crm_create_lead` | Create a new lead with optional contact and initial message |
-| `crm_list_leads` | List leads, filtered by board, stage, or assignee |
+| `crm_create_lead` | Create a lead for internal work (never sends anything to the customer); reuses the contact by phone/e-mail; `note` = internal note |
+| `crm_list_leads` | List leads, filtered by board, stage, assignee or contact |
 | `crm_get_lead` | Get full details of a specific lead |
 | `crm_update_lead` | Update lead properties (title, value, priority, tags, etc.) |
 | `crm_delete_lead` | Permanently delete a lead |
@@ -217,7 +226,7 @@ cp -r .claude/skills/hnbcrm/ ~/.openclaw/workspace/skills/hnbcrm/
 | `crm_assign_lead` | Assign a lead to a team member or unassign |
 | `crm_list_lead_sources` | List the lead sources configured for the organization |
 
-### Contacts (7 tools)
+### Contacts (8 tools)
 
 | Tool | Description |
 |------|-------------|
@@ -228,17 +237,23 @@ cp -r .claude/skills/hnbcrm/ ~/.openclaw/workspace/skills/hnbcrm/
 | `crm_enrich_contact` | Write enrichment data (fields + source + confidence) to a contact |
 | `crm_get_contact_gaps` | Get which fields are missing on a contact |
 | `crm_search_contacts` | Search contacts by name, email, or company |
+| `crm_find_contact` | Exact lookup by phone (any format) and/or e-mail — search before you create |
 
-### Conversations (6 tools)
+### Conversations and inbox (11 tools)
 
 | Tool | Description |
 |------|-------------|
-| `crm_list_conversations` | List conversations, optionally filtered by lead |
+| `crm_list_conversations` | The inbox queue: `unread`, `assignedTo` (me/unassigned/id), `archived`, by last message; compact view by default |
 | `crm_get_messages` | Get a conversation's messages, most recent first, paginated with `limit`/`cursor` (with `translatedText` / `metadata.translation` when the translation module is on) |
 | `crm_send_message` | Send a message or internal note in a conversation; optional `language` (`auto`, `off` or a code) for translation |
 | `crm_list_whatsapp_channels` | List the organization's active WhatsApp numbers that can start conversations |
 | `crm_start_conversation` | Start a 1:1 WhatsApp conversation (verifies the number on bridge, reuses or creates the lead) |
 | `crm_send_template_message` | Send an approved Meta template into a conversation (re-engage outside the 24h window); `idempotencyKey` required; 409 `optOut` unless a human confirmed |
+| `crm_mark_conversation_read` | Mark a conversation as read (leaves the unread queue) |
+| `crm_archive_conversation` | Archive or unarchive a conversation |
+| `crm_assume_conversation` | Take a conversation (human: AI paused + lead; AI agent: conversation assignee) |
+| `crm_get_conversation_ai_state` | Is the built-in AI acting here? mode, pause, holders, last run |
+| `crm_pause_conversation_ai` | Pause or resume the built-in AI on one conversation |
 
 ### Handoffs (4 tools)
 
@@ -249,13 +264,14 @@ cp -r .claude/skills/hnbcrm/ ~/.openclaw/workspace/skills/hnbcrm/
 | `crm_accept_handoff` | Accept a pending handoff |
 | `crm_reject_handoff` | Reject a pending handoff with optional feedback |
 
-### Pipeline & Analytics (3 tools)
+### Pipeline & Analytics (4 tools)
 
 | Tool | Description |
 |------|-------------|
 | `crm_list_boards` | List pipeline boards and their stages |
 | `crm_list_team` | List team members (humans and AI agents) |
 | `crm_get_dashboard` | Get pipeline analytics (stages, sources, team, handoffs) |
+| `crm_list_field_definitions` | List the organization's custom fields (keys, types, options) |
 
 ### Activities (2 tools)
 
@@ -377,6 +393,27 @@ WhatsApp groups work on **bridge channels only**, after the risk acknowledgement
 | `crm_sync_groups` | Refresh the group list of a bridge number from the phone (does not follow anything) |
 | `crm_update_group_post` | Edit a scheduled post (never changes its status; an active post needs `campaigns:full`) |
 | `crm_reject_group_post` | Discard the AI text waiting for review (`confirm: true`) |
+
+### Files (2 tools)
+
+| Tool | Description |
+|------|-------------|
+| `crm_upload_file` | Upload a local file (absolute path) or base64 bytes and get a `fileId` (16 MB default limit; content never logged) |
+| `crm_get_file_url` | Temporary download URL of a stored file |
+
+### Approvals (1 tool)
+
+| Tool | Description |
+|------|-------------|
+| `crm_request_human_approval` | When the server refuses an act only a person may do: notifies the members who can decide, with a link (1 per item per hour) |
+
+## Prompts
+
+| Prompt | Description |
+|--------|-------------|
+| `triage_inbox_queue` | Work the unread queue without answering on top of the built-in AI or a colleague |
+| `qualify_and_advance_lead` | Find the person, qualify with BANT, record it and move the lead |
+| `book_appointment` | Find a free slot, preview and book it for a customer |
 
 ## Resources
 

@@ -4,6 +4,17 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 
 ## [Unreleased]
 
+### Agentes de atendimento e SDR pela API e pelo MCP
+
+- **Criar lead sem mandar nada ao cliente:** a nova rota `POST /api/v1/leads/create` (e a ferramenta `crm_create_lead`, que passou a usá-la) cria o lead sem boas-vindas e sem conversa. Reaproveita o contato pelo telefone ou e-mail, e a observação vira nota interna. A captura do site (`/inbound/lead`) continua igual.
+- **Procurar antes de criar:** busca exata por telefone (qualquer formato) ou e-mail (`GET /contacts/lookup`, `crm_find_contact`). Criar contato com telefone ou e-mail que já existe responde 409 com o contato existente; dá para forçar com `allowDuplicate`. A lista de leads filtra por contato.
+- **Fila do inbox:** a lista de conversas filtra não lidas e por responsável (eu, ninguém ou um membro), em ordem da última mensagem e com uma visão compacta. Novas ações: marcar como lida, arquivar, assumir, ver o estado da IA na conversa e pausar a IA.
+- **Arquivos:** enviar arquivo pelo MCP (caminho local ou base64, até 16 MB, sem registrar o conteúdo) e mandar como anexo na mensagem; ler a URL de um arquivo.
+- **Pedido de aprovação humana:** quando o servidor recusa um ato que só pessoa faz (lançar campanha, ativar publicação, remover opt-out), o agente avisa quem pode decidir, com link para o item no app. Um pedido por item por hora.
+- **Criações sem duplicar:** criar lead, contato, tarefa, campanha, atividade e evento aceita `Idempotency-Key`; o MCP manda uma em toda criação.
+- **MCP:** 113 ferramentas (eram 103), três roteiros prontos (triagem da fila, qualificar e avançar lead, marcar horário) e o recurso de fontes de lead.
+- **Ajustes vindos do teste ponta a ponta:** a leitura de preferências traz os três avisos da agenda; corpo inválido e `limit` inválido respondem 400; mensagem em conversa de outra conta responde 404 sem confirmar que ela existe; `qualification: null` limpa a qualificação; grupo não acompanhado avisa; erros de argumento dizem o campo; o erro de opt-out ao iniciar conversa traz o código HTTP; editar campanha recusa campo desconhecido e explica o `pacing` incompleto; pendências da agenda aceitam `limit`; tempo limite abaixo de 1 s aparece em milissegundos.
+
 ### MCP 0.8.0: 16 ferramentas novas e proteções
 
 - **103 ferramentas** (eram 87). Novas: tarefas atrasadas e atribuir tarefa; ler mensagens de um grupo, acompanhar ou parar de acompanhar um grupo, atualizar a lista de grupos, editar e recusar publicação em grupo; fontes de lead; enviar template da Meta numa conversa; e, em campanhas, editar, excluir, simular o público, ler os limites seguros, reenviar falhas, atualizar os templates e ler o nível do portfólio da Meta.
