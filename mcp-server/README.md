@@ -2,7 +2,7 @@
 
 [![npm version](https://img.shields.io/npm/v/hnbcrm-mcp.svg)](https://www.npmjs.com/package/hnbcrm-mcp)
 
-MCP (Model Context Protocol) server for [HNBCRM](https://github.com/hnbcrm/hnbcrm) — the CRM where humans and AI agents work together. Provides **87 tools across 12 categories** to manage leads, contacts, pipeline, tasks, calendar, scheduling (appointments, free slots, closing resources), WhatsApp campaigns, WhatsApp groups and notification preferences via AI agents.
+MCP (Model Context Protocol) server for [HNBCRM](https://github.com/hnbcrm/hnbcrm) — the CRM where humans and AI agents work together. Provides **103 tools across 12 categories** to manage leads, contacts, pipeline, tasks, calendar, scheduling (appointments, free slots, closing resources), WhatsApp campaigns, WhatsApp groups and notification preferences via AI agents.
 
 ## Prerequisites
 
@@ -39,9 +39,19 @@ npm install -g hnbcrm-mcp
 - **Rate limits (429) and unavailability (503):** reads, and writes that carry an idempotency key (`requestId` / `Idempotency-Key`, e.g. `crm_book_appointment`), are retried up to 3 attempts with exponential backoff and jitter, honouring `Retry-After` when it is short. Other writes are never repeated automatically. The final error tells the agent it hit the limit and how many seconds to wait. The API allows 300 requests per minute per key and answers `Retry-After: 60` when the key is over.
 - **Local write limit:** more than `HNBCRM_MAX_WRITES_PER_MINUTE` writes in a minute fail locally with an explanatory error, which stops an agent stuck in a loop before it reaches the API.
 - **Read-only mode:** with `HNBCRM_READ_ONLY=true` all tools stay listed, but any call that would write (including POST previews such as `crm_preview_appointment`) fails locally with a clear message.
+- **Destructive actions need `confirm`:** tools that delete data or discard content (`crm_delete_campaign`, `crm_reject_group_post`, `crm_set_group_monitored` with `monitored=false`) require `confirm: true`, and the descriptions tell the agent to pass it only after a human said yes.
+- **Opt-out:** `crm_start_conversation` and `crm_send_template_message` refuse a number that asked not to be contacted (HTTP 409 with `optOut: true`). `optOutAck: true` is accepted only after a human confirmed, is audited as high severity and is refused for AI members' keys.
+- **Idempotency:** `crm_send_template_message` requires an `idempotencyKey` (reuse it to retry the same send; the same key with other data is a 409). `crm_book_appointment` requires one too. Writes without a key are never retried automatically.
+- **Errors:** a tool error carries the HTTP status and the response body (for example `optOut`, `violations`, `alternatives`), never a stack trace or the API key. An invalid or missing API key is a 401.
 - Error messages never include the API key.
 
 > **URL base:** use the production backend URL (e.g. `https://careful-anaconda-127.convex.site`). Integrations created before 02/10/2026 against another URL must be updated.
+
+## v0.8 note (MCP server 0.8.0)
+
+16 new tools (103 in total) over REST routes that already existed, plus client guardrails (see above). New tools: `crm_list_lead_sources`; `crm_assign_task`, `crm_list_overdue_tasks`; `crm_send_template_message`; `crm_update_campaign`, `crm_delete_campaign`, `crm_preview_campaign_audience`, `crm_retry_failed_campaign_recipients`, `crm_get_campaign_safe_defaults`, `crm_sync_whatsapp_templates`, `crm_get_whatsapp_tier`; `crm_get_group_messages`, `crm_set_group_monitored`, `crm_sync_groups`, `crm_update_group_post`, `crm_reject_group_post`.
+
+What changed in existing tools and routes: `crm_get_messages` returns the **most recent** messages first, paginated with `limit` (default 50, max 200) and `cursor` (an unknown conversation is a 404). The list tools (`crm_list_leads`, `crm_list_conversations`, `crm_list_handoffs`, `crm_get_activities`, `crm_get_messages`) take `limit` and `cursor`. Task dates (`dueDate`, `dueBefore`, `dueAfter`, recurrence end) accept milliseconds or ISO 8601; an ISO date without offset is read in the **organization's timezone**, and a date only means 23:59 there. `crm_update_task` now applies `assignedTo` (`null` unassigns) and `checklist`; `crm_update_lead` accepts `qualification`; `crm_search_tasks` searches by text again; `crm_list_overdue_tasks` paginates correctly (a cursor from an older version is a 400). Campaigns: `crm_retry_failed_campaign_recipients` is refused on a canceled campaign, and on a paused one re-queues the failures **without resuming** (`resumeRequired: true`). Group posts: on an ACTIVE post, changing groups, schedule or content (and `onMissedApproval: "send"`) needs `campaigns:full`; edit a paused post with `manage` and a human reactivates it in the app. Scheduling: `crm_get_appointment` returns `customerNotices[]`/`reminders[]` with `delivery` (`sent`, `failed`, `pending`) and, for a group, `party` (`size`, `siblings`); only `sent` means the customer was told. Appointments carry `expired: true` when a proposal went unanswered past its deadline, and `crm_preview_appointment`/`crm_book_appointment` accept `fromAppointmentId` to book again from an existing appointment (inherits the conversation, human keys only). `crm_update_notification_preferences` now edits all 30 notification flags (11 were missing). Deploy the backend before upgrading the package: the new tools read fields only the new backend returns.
 
 ## Scheduling note (Agenda v2, MCP server 0.6.0)
 
@@ -194,7 +204,7 @@ cp -r .claude/skills/hnbcrm/ ~/.openclaw/workspace/skills/hnbcrm/
 
 ## Tools Reference
 
-### Leads (7 tools)
+### Leads (8 tools)
 
 | Tool | Description |
 |------|-------------|
@@ -205,6 +215,7 @@ cp -r .claude/skills/hnbcrm/ ~/.openclaw/workspace/skills/hnbcrm/
 | `crm_delete_lead` | Permanently delete a lead |
 | `crm_move_lead` | Move a lead to a different pipeline stage |
 | `crm_assign_lead` | Assign a lead to a team member or unassign |
+| `crm_list_lead_sources` | List the lead sources configured for the organization |
 
 ### Contacts (7 tools)
 
@@ -218,7 +229,7 @@ cp -r .claude/skills/hnbcrm/ ~/.openclaw/workspace/skills/hnbcrm/
 | `crm_get_contact_gaps` | Get which fields are missing on a contact |
 | `crm_search_contacts` | Search contacts by name, email, or company |
 
-### Conversations (5 tools)
+### Conversations (6 tools)
 
 | Tool | Description |
 |------|-------------|
@@ -227,6 +238,7 @@ cp -r .claude/skills/hnbcrm/ ~/.openclaw/workspace/skills/hnbcrm/
 | `crm_send_message` | Send a message or internal note in a conversation; optional `language` (`auto`, `off` or a code) for translation |
 | `crm_list_whatsapp_channels` | List the organization's active WhatsApp numbers that can start conversations |
 | `crm_start_conversation` | Start a 1:1 WhatsApp conversation (verifies the number on bridge, reuses or creates the lead) |
+| `crm_send_template_message` | Send an approved Meta template into a conversation (re-engage outside the 24h window); `idempotencyKey` required; 409 `optOut` unless a human confirmed |
 
 ### Handoffs (4 tools)
 
@@ -252,7 +264,7 @@ cp -r .claude/skills/hnbcrm/ ~/.openclaw/workspace/skills/hnbcrm/
 | `crm_get_activities` | Get activity timeline for a lead |
 | `crm_create_activity` | Log a note, call, or email on a lead |
 
-### Tasks (12 tools)
+### Tasks (14 tools)
 
 | Tool | Description |
 |------|-------------|
@@ -268,6 +280,8 @@ cp -r .claude/skills/hnbcrm/ ~/.openclaw/workspace/skills/hnbcrm/
 | `crm_list_task_comments` | Get comments on a task |
 | `crm_search_tasks` | Search tasks by text |
 | `crm_bulk_complete_tasks` | Batch complete multiple tasks |
+| `crm_assign_task` | Assign a task to a team member, or unassign by omitting `assignedTo` |
+| `crm_list_overdue_tasks` | Open tasks past their due date, paginated with `cursor` |
 
 ### Calendar (8 tools)
 
@@ -311,14 +325,14 @@ cp -r .claude/skills/hnbcrm/ ~/.openclaw/workspace/skills/hnbcrm/
 | `crm_get_notification_preferences` | Get email notification preferences for the current agent |
 | `crm_update_notification_preferences` | Update email notification preferences (e.g., disable dailyDigest) |
 
-Opt-out model: a flag that was never set counts as enabled. The 19 flags are
+Opt-out model: a flag that was never set counts as enabled. The 30 flags are
 `invite`, `leadAssigned`, `newMessage`, `dailyDigest`, `handoffRequested`, `handoffResolved`,
 `taskAssigned`, `taskOverdue`, `taskDueSoon`, `taskCommentMention`, `aiDraftPending`,
 `campaignCompleted`, `campaignPaused`, and the WhatsApp-group ones `groupJoined`, `groupMention`,
-`groupPostPending`, `groupPostFailed`, `groupOpportunity`, `groupDigest`. Only the flags you send
+`groupPostPending`, `groupPostFailed`, `groupOpportunity`, `groupDigest`, plus (editable since 0.8.0) `aiFollowupNeedsHuman`, `conversationTransferred`, `channelSessionLost`, `aiSpendAlert`, `planAlert`, `billingNotices` and the agenda ones `agendaConflict`, `agendaActivity`, `agendaApproval`, `agendaAiBooked`, `agendaChanged`. Only the flags you send
 are changed.
 
-### Campaigns (12 tools)
+### Campaigns (19 tools)
 
 WhatsApp bulk-messaging campaigns (official Cloud API or unofficial bridge). Launching always requires the human operator's explicit acknowledgements (LGPD consent; bridge ban risk) — never set those flags on your own.
 
@@ -336,8 +350,15 @@ WhatsApp bulk-messaging campaigns (official Cloud API or unofficial bridge). Lau
 | `crm_list_opt_outs` | Suppression list (numbers that never receive campaigns) |
 | `crm_add_opt_out` | Add a phone/contact to the suppression list |
 | `crm_list_whatsapp_templates` | Meta message templates cached for a channel |
+| `crm_update_campaign` | Edit a draft (any field) or a paused/scheduled campaign (only description, schedule, pacing, safety); never launches |
+| `crm_delete_campaign` | Permanently delete a campaign and its recipients (`confirm: true`, needs `campaigns:full`) |
+| `crm_preview_campaign_audience` | Dry run of an audience: how many recipients, with a sample; sends nothing |
+| `crm_retry_failed_campaign_recipients` | Re-queue failed recipients (refused if canceled; on a paused campaign it does not resume; on a completed one it sends again) |
+| `crm_get_campaign_safe_defaults` | Safe pacing, daily caps and warm-up for a channel |
+| `crm_sync_whatsapp_templates` | Refresh a Meta channel's cached templates from Meta |
+| `crm_get_whatsapp_tier` | Read a Meta channel's messaging-limit tier |
 
-### WhatsApp Groups (8 tools)
+### WhatsApp Groups (13 tools)
 
 WhatsApp groups work on **bridge channels only**, after the risk acknowledgement on that number. Following a room is **opt-in per group**: the CRM lists every group the number belongs to but only ingests the followed ones. Group members do not become contacts or leads automatically. Joining, leaving, creating a group and changing participants are deliberately NOT exposed here — they are irreversible and reach people outside the company, so they stay in the app. **Media download policy (v0.62):** each media type (image/audio/video/document) downloads `all`, only `mentions` (default — messages directed at us) or `off`, per number with an optional per-group override (`mediaPolicy`/`effectiveMedia` on both tools below). Media the policy skips is not a failure — the message gets `metadata.mediaDeferred` (visible via `crm_get_messages`, not here) and stays downloadable on demand for 14 days in the app; there is no tool to change the policy or trigger that download.
 
@@ -351,6 +372,11 @@ WhatsApp groups work on **bridge channels only**, after the risk acknowledgement
 | `crm_create_group_post` | Create a DRAFT scheduled post — it never publishes; activating is a human decision in the app |
 | `crm_pause_group_post` | Pause an active scheduled post |
 | `crm_approve_group_post` | Approve (optionally editing) the AI text waiting for review |
+| `crm_get_group_messages` | Read the latest messages of a followed group (`limit` up to 200) |
+| `crm_set_group_monitored` | Follow or stop following a group; stopping deletes the stored participant list (`confirm: true`, `settings:manage`) |
+| `crm_sync_groups` | Refresh the group list of a bridge number from the phone (does not follow anything) |
+| `crm_update_group_post` | Edit a scheduled post (never changes its status; an active post needs `campaigns:full`) |
+| `crm_reject_group_post` | Discard the AI text waiting for review (`confirm: true`) |
 
 ## Resources
 
@@ -364,6 +390,10 @@ WhatsApp groups work on **bridge channels only**, after the risk acknowledgement
 ## Agent Skills
 
 HNBCRM also ships an open Agent Skill (following the [AgentSkills.io](https://agentskills.io) standard) with detailed workflows, data model reference, and multi-platform setup guides. Find it at `.claude/skills/hnbcrm/` in the main repository.
+
+## Publishing
+
+The package is published from a tag, not by hand. Bump `version` in `mcp-server/package.json` (and the lockfile), merge to `main`, then push a tag named `mcp-vX.Y.Z` with the same version. The workflow `.github/workflows/publish-mcp.yml` checks that the tag matches the version, that the commit is on `main` and that the version is not published yet, then builds, runs the smoke test and publishes with provenance through npm trusted publishing (no token). Deploy the backend first when the release depends on new REST fields.
 
 ## Development
 

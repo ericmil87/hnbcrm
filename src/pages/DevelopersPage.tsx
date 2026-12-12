@@ -508,7 +508,7 @@ npm run dev`}</CodeBlock>
               Tools MCP — Referência
             </h2>
             <p className="text-text-secondary">
-              O servidor MCP expõe 68 ferramentas organizadas por categoria. Cada
+              O servidor MCP expõe 103 ferramentas organizadas por categoria. Cada
               ferramenta corresponde a uma ação no CRM.
             </p>
 
@@ -517,7 +517,7 @@ npm run dev`}</CodeBlock>
               <div className="px-4 py-3 bg-surface-overlay border-b border-border">
                 <h3 className="font-semibold text-text-primary flex items-center gap-2">
                   Leads
-                  <Badge variant="brand">7 tools</Badge>
+                  <Badge variant="brand">8 tools</Badge>
                 </h3>
               </div>
               <div className="overflow-x-auto">
@@ -537,6 +537,7 @@ npm run dev`}</CodeBlock>
                     <ToolRow name="crm_delete_lead" description="Remove um lead permanentemente" params="leadId" />
                     <ToolRow name="crm_move_lead" description="Move lead para outra etapa" params="leadId, stageId" />
                     <ToolRow name="crm_assign_lead" description="Atribui lead a um membro" params="leadId, assignedTo?" />
+                    <ToolRow name="crm_list_lead_sources" description="Lista as fontes de lead da organização (valores válidos de sourceId)" params="—" />
                   </tbody>
                 </table>
               </div>
@@ -577,7 +578,7 @@ npm run dev`}</CodeBlock>
               <div className="px-4 py-3 bg-surface-overlay border-b border-border">
                 <h3 className="font-semibold text-text-primary flex items-center gap-2">
                   Conversas
-                  <Badge variant="brand">3 tools</Badge>
+                  <Badge variant="brand">6 tools</Badge>
                 </h3>
               </div>
               <div className="overflow-x-auto">
@@ -591,10 +592,11 @@ npm run dev`}</CodeBlock>
                   </thead>
                   <tbody>
                     <ToolRow name="crm_list_conversations" description="Lista conversas de um lead" params="leadId?" />
-                    <ToolRow name="crm_get_messages" description="Retorna mensagens de uma conversa (com translatedText e metadata.translation quando há tradução)" params="conversationId" />
+                    <ToolRow name="crm_get_messages" description="Retorna mensagens de uma conversa (com translatedText e metadata.translation quando há tradução)" params="conversationId, limit?, cursor?" />
                     <ToolRow name="crm_send_message" description="Envia mensagem em uma conversa (com tradução automática opcional). Para número que o gateway disse não ter WhatsApp, recusa com 409 até um humano confirmar (notOnWhatsappAck)" params="conversationId, content, language?, notOnWhatsappAck?" />
                     <ToolRow name="crm_list_whatsapp_channels" description="Lista os números de WhatsApp ativos que podem iniciar conversa" params="—" />
                     <ToolRow name="crm_start_conversation" description="Inicia conversa 1 a 1 pelo WhatsApp (verifica o número no bridge; reaproveita ou cria o lead)" params="channelConfigId, phone | contactId, content?, optOutAck?" />
+                    <ToolRow name="crm_send_template_message" description="Envia um template Meta aprovado numa conversa (reabre fora da janela de 24h). Exige idempotencyKey; número em opt-out responde 409 até um humano confirmar (optOutAck)" params="conversationId, templateName, languageCode, idempotencyKey, components?" />
                   </tbody>
                 </table>
               </div>
@@ -730,7 +732,7 @@ npm run dev`}</CodeBlock>
               <div className="px-4 py-3 bg-surface-overlay border-b border-border">
                 <h3 className="font-semibold text-text-primary flex items-center gap-2">
                   Campanhas de WhatsApp
-                  <Badge variant="brand">12 tools</Badge>
+                  <Badge variant="brand">19 tools</Badge>
                 </h3>
               </div>
               <div className="overflow-x-auto">
@@ -755,6 +757,13 @@ npm run dev`}</CodeBlock>
                     <ToolRow name="crm_list_opt_outs" description="Lista de supressão (não contatar)" params="search?" />
                     <ToolRow name="crm_add_opt_out" description="Marca um telefone como não contatar" params="phone | contactId" />
                     <ToolRow name="crm_list_whatsapp_templates" description="Templates Meta em cache do canal" params="channelConfigId" />
+                    <ToolRow name="crm_update_campaign" description="Edita um rascunho (qualquer campo) ou uma campanha pausada/agendada (só descrição, agenda, ritmo e segurança). Nunca lança" params="campaignId, patch" />
+                    <ToolRow name="crm_delete_campaign" description="Exclui a campanha e os destinatários, sem volta. Exige confirm: true e campaigns:full" params="campaignId, confirm" />
+                    <ToolRow name="crm_preview_campaign_audience" description="Simula o público (quantos e uma amostra); não envia nada" params="filters? | source?, groupChatIds?" />
+                    <ToolRow name="crm_retry_failed_campaign_recipients" description="Reenfileira as falhas. Recusado em cancelada; em pausada não retoma (resumeRequired); em concluída envia de novo na hora" params="campaignId" />
+                    <ToolRow name="crm_get_campaign_safe_defaults" description="Ritmo, tetos e aquecimento seguros do canal" params="channelConfigId, tier?" />
+                    <ToolRow name="crm_sync_whatsapp_templates" description="Atualiza da Meta os templates em cache do canal" params="channelConfigId" />
+                    <ToolRow name="crm_get_whatsapp_tier" description="Lê o nível de limite de mensagens do portfólio Meta" params="channelConfigId" />
                   </tbody>
                 </table>
               </div>
@@ -765,7 +774,7 @@ npm run dev`}</CodeBlock>
               <div className="px-4 py-3 bg-surface-overlay border-b border-border">
                 <h3 className="font-semibold text-text-primary flex items-center gap-2">
                   Grupos de WhatsApp
-                  <Badge variant="brand">8 tools</Badge>
+                  <Badge variant="brand">13 tools</Badge>
                 </h3>
               </div>
               <div className="overflow-x-auto">
@@ -786,6 +795,11 @@ npm run dev`}</CodeBlock>
                     <ToolRow name="crm_create_group_post" description="Cria a publicação como rascunho (nunca ativa)" params="name, groupChatIds, schedule, content" />
                     <ToolRow name="crm_pause_group_post" description="Pausa uma publicação ativa" params="groupPostId" />
                     <ToolRow name="crm_approve_group_post" description="Aprova o texto da IA que aguarda revisão" params="groupPostId, editedText?" />
+                    <ToolRow name="crm_get_group_messages" description="Últimas mensagens de um grupo acompanhado" params="groupChatId, limit?" />
+                    <ToolRow name="crm_set_group_monitored" description="Liga ou desliga o acompanhamento do grupo. Desligar apaga a lista de participantes (exige confirm: true)" params="groupChatId, monitored, confirm?" />
+                    <ToolRow name="crm_sync_groups" description="Atualiza a lista de grupos do número a partir do celular (não passa a acompanhar nada)" params="channelConfigId" />
+                    <ToolRow name="crm_update_group_post" description="Edita a publicação sem mudar o status. Em publicação ativa, mudar grupos, agenda ou conteúdo exige campaigns:full" params="groupPostId, name?, groupChatIds?, schedule?, content?" />
+                    <ToolRow name="crm_reject_group_post" description="Descarta o texto da IA que aguarda revisão (exige confirm: true)" params="groupPostId, confirm, reason?" />
                   </tbody>
                 </table>
               </div>
@@ -847,7 +861,7 @@ npm run dev`}</CodeBlock>
               <div className="px-4 py-3 bg-surface-overlay border-b border-border">
                 <h3 className="font-semibold text-text-primary flex items-center gap-2">
                   Tarefas
-                  <Badge variant="brand">12 tools</Badge>
+                  <Badge variant="brand">14 tools</Badge>
                 </h3>
               </div>
               <div className="overflow-x-auto">
@@ -863,12 +877,14 @@ npm run dev`}</CodeBlock>
                     <ToolRow name="crm_list_tasks" description="Lista tarefas com filtros" params="status?, priority?, assignedTo?" />
                     <ToolRow name="crm_get_task" description="Retorna detalhes de uma tarefa" params="taskId" />
                     <ToolRow name="crm_create_task" description="Cria nova tarefa ou lembrete" params="title, type?, dueDate?" />
-                    <ToolRow name="crm_update_task" description="Atualiza campos da tarefa" params="taskId, title?, priority?" />
+                    <ToolRow name="crm_update_task" description="Atualiza campos da tarefa, inclusive responsável e checklist. Datas em ms ou ISO 8601 (sem fuso = fuso da organização)" params="taskId, title?, assignedTo?, checklist?" />
                     <ToolRow name="crm_delete_task" description="Remove tarefa permanentemente" params="taskId" />
                     <ToolRow name="crm_complete_task" description="Marca tarefa como concluída" params="taskId" />
                     <ToolRow name="crm_snooze_task" description="Adia tarefa até data futura" params="taskId, snoozedUntil" />
-                    <ToolRow name="crm_archive_task" description="Arquiva tarefa completada" params="taskId" />
-                    <ToolRow name="crm_unarchive_task" description="Restaura tarefa arquivada" params="taskId" />
+                    <ToolRow name="crm_list_my_tasks" description="Fila de tarefas do agente, das mais urgentes" params="limit?" />
+                    <ToolRow name="crm_bulk_complete_tasks" description="Conclui várias tarefas de uma vez" params="taskIds" />
+                    <ToolRow name="crm_assign_task" description="Atribui a tarefa a um membro (sem assignedTo, remove o responsável)" params="taskId, assignedTo?" />
+                    <ToolRow name="crm_list_overdue_tasks" description="Tarefas abertas com prazo vencido, paginadas" params="limit?, cursor?" />
                     <ToolRow name="crm_add_task_comment" description="Adiciona comentário a tarefa" params="taskId, content" />
                     <ToolRow name="crm_list_task_comments" description="Lista comentários de uma tarefa" params="taskId" />
                     <ToolRow name="crm_search_tasks" description="Busca tarefas por texto" params="query, limit?" />
@@ -882,7 +898,7 @@ npm run dev`}</CodeBlock>
               <div className="px-4 py-3 bg-surface-overlay border-b border-border">
                 <h3 className="font-semibold text-text-primary flex items-center gap-2">
                   Calendário
-                  <Badge variant="brand">6 tools</Badge>
+                  <Badge variant="brand">8 tools</Badge>
                 </h3>
               </div>
               <div className="overflow-x-auto">
@@ -901,6 +917,8 @@ npm run dev`}</CodeBlock>
                     <ToolRow name="calendar_update_event" description="Atualiza campos do evento" params="eventId, title?, startTime?" />
                     <ToolRow name="calendar_delete_event" description="Remove evento permanentemente" params="eventId" />
                     <ToolRow name="calendar_reschedule_event" description="Reagenda evento para novo horário" params="eventId, newStartTime" />
+                    <ToolRow name="calendar_complete_event" description="Marca o evento como concluído (evento recorrente gera o próximo)" params="eventId" />
+                    <ToolRow name="calendar_cancel_event" description="Marca o evento como cancelado" params="eventId" />
                   </tbody>
                 </table>
               </div>
@@ -908,6 +926,50 @@ npm run dev`}</CodeBlock>
                 Agenda (<code className="text-brand-400">/api/v1/scheduling/*</code> e ferramentas <code className="text-brand-400">crm_*</code> da agenda):
                 o <code className="text-brand-400">conversationId</code> do agendamento é omitido quando o membro da chave vê o agendamento mas não a
                 conversa (carteira por responsável ou sem acesso à Caixa de Entrada). Trate o campo como opcional.
+              </p>
+            </Card>
+
+            {/* Scheduling */}
+            <Card className="p-0 overflow-hidden">
+              <div className="px-4 py-3 bg-surface-overlay border-b border-border">
+                <h3 className="font-semibold text-text-primary flex items-center gap-2">
+                  Agenda
+                  <Badge variant="brand">17 tools</Badge>
+                </h3>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-left">
+                  <thead>
+                    <tr className="border-b border-border">
+                      <th className="py-2 px-3 text-xs font-semibold text-text-muted w-40">Tool</th>
+                      <th className="py-2 px-3 text-xs font-semibold text-text-muted">Descrição</th>
+                      <th className="py-2 px-3 text-xs font-semibold text-text-muted w-48">Parâmetros chave</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <ToolRow name="crm_list_scheduling_services" description="Serviços ativos que podem ser marcados" params="—" />
+                    <ToolRow name="crm_list_scheduling_resources" description="Pessoas, salas e equipamentos ativos" params="—" />
+                    <ToolRow name="crm_find_slots" description="Horários livres de um serviço (janela de até 7 dias); a única fonte válida de horários" params="serviceId, from, to?, period?, resourceIds?" />
+                    <ToolRow name="crm_list_agenda" description="Agendamentos de um dia ou período, com cursor estável. Pedido sem resposta vencido vem com expired: true" params="from, to?, status?, limit?, cursor?" />
+                    <ToolRow name="crm_get_appointment" description="Um agendamento com conflitos, histórico, entrega do aviso e dos lembretes (delivery: sent, failed ou pending) e, em grupo, party" params="appointmentId" />
+                    <ToolRow name="crm_list_scheduling_pending" description="Pedidos a aprovar, conflitos, sem desfecho e sugestões (vencidos vêm com expired: true)" params="—" />
+                    <ToolRow name="crm_preview_appointment" description="Simula a marcação (ou remarcação) sem gravar nada. Aceita fromAppointmentId para marcar de novo" params="serviceId, startsAtLocal, fromAppointmentId?" />
+                    <ToolRow name="crm_book_appointment" description="Marca o horário. Exige idempotencyKey; em 409 vêm violations e alternatives" params="serviceId, startsAtLocal, idempotencyKey" />
+                    <ToolRow name="crm_reschedule_appointment" description="Muda o horário de forma atômica" params="appointmentId, startsAtLocal" />
+                    <ToolRow name="crm_cancel_appointment" description="Cancela o agendamento" params="appointmentId, reason?" />
+                    <ToolRow name="crm_set_appointment_status" description="Aprova, recusa, confirma, chegou, atendido ou faltou" params="appointmentId, action, reason?" />
+                    <ToolRow name="crm_undo_appointment_status" description="Desfaz a última mudança de status" params="appointmentId" />
+                    <ToolRow name="crm_change_appointment_resources" description="Troca sala, profissional ou equipamento" params="appointmentId, resourceIds" />
+                    <ToolRow name="crm_close_resource" description="Fecha um recurso/dia (ou horário especial, bloqueio) com prévia" params="resourceId, fromLocalDate, toLocalDate?, mode?" />
+                    <ToolRow name="crm_reopen_resource" description="Reabre com prévia" params="resourceId, fromLocalDate, toLocalDate?, mode?" />
+                    <ToolRow name="crm_get_closure_run" description="Andamento de um fechamento em lotes" params="runId" />
+                    <ToolRow name="crm_resolve_conflict" description="Resolve um conflito aberto (recurso, remarcar, cancelar, manual)" params="conflictId, action, resourceIds?" />
+                  </tbody>
+                </table>
+              </div>
+              <p className="px-4 py-3 text-xs text-text-secondary border-t border-border">
+                Só <code className="text-brand-400">delivery: &quot;sent&quot;</code> permite dizer ao cliente que ele foi avisado.
+                Em grupo, remarcar ou cancelar um membro não mexe nos outros. Chaves de membros de IA só leem a agenda.
               </p>
             </Card>
 
