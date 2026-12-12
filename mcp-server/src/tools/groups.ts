@@ -1,7 +1,7 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { HnbCrmClient } from "../client.js";
-import { errorResult, successResult } from "../utils.js";
+import { errorResult, sendIdempotencyKey, successResult } from "../utils.js";
 
 const postSchedule = z
   .object({
@@ -102,7 +102,9 @@ export function registerGroupTools(server: McpServer, client: HnbCrmClient) {
 
   server.tool(
     "crm_send_group_message",
-    "Send a message to a WhatsApp GROUP the CRM is following. This writes to a room with people from outside the company and cannot be unsent — be sure before calling. To mention members, put '@FirstName' in the text AND pass their JIDs in mentions. Requires inbox:view_own.",
+    "Send a message to a WhatsApp GROUP the CRM is following. This writes to a room with people from outside the company and cannot be unsent — be sure before calling. To mention members, put '@FirstName' in the text AND pass their JIDs in mentions. " +
+      "With an AI member's key the server applies the AI send cap: HTTP 429 code send_cap with Retry-After after 5 AI messages in a row in the room without anyone else writing, or 30 per minute / 600 per hour per key; follow nextStep, never loop. " +
+      "Every call carries an idempotencyKey (generated per call when you omit it, and returned in the result or the error): to repeat the SAME send after a timeout, call again with that same idempotencyKey; within 24h it returns the first message (created=false) instead of posting twice. Requires inbox:view_own.",
     {
       groupChatId: z.string(),
       content: z.string().describe("Message text"),
@@ -111,13 +113,21 @@ export function registerGroupTools(server: McpServer, client: HnbCrmClient) {
         .optional()
         .describe("JIDs of mentioned members (LID or phone JID, from crm_get_group participants)"),
       replyToMessageId: z.string().optional().describe("Quote this message in the room"),
+      idempotencyKey: z
+        .string()
+        .min(1)
+        .max(128)
+        .regex(/^[A-Za-z0-9._:-]+$/)
+        .optional()
+        .describe("Optional. Reuse the key a previous call reported to repeat the SAME send safely; omitted = a new key per call"),
     },
     { destructiveHint: false },
-    async (args) => {
+    async ({ idempotencyKey: givenKey, ...body }) => {
+      const idempotencyKey = sendIdempotencyKey(givenKey);
       try {
-        return successResult(await client.post("/api/v1/groups/send", args));
+        return successResult({ ...(await client.post("/api/v1/groups/send", body, { idempotencyKey })), idempotencyKey });
       } catch (e: any) {
-        return errorResult(e);
+        return errorResult(e, { idempotencyKey });
       }
     }
   );

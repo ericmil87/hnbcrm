@@ -1,7 +1,7 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { HnbCrmApiError, HnbCrmClient } from "../client.js";
-import { pageLimit } from "../utils.js";
+import { errorResult, pageLimit, sendIdempotencyKey } from "../utils.js";
 
 export function registerConversationTools(
   server: McpServer,
@@ -58,7 +58,13 @@ export function registerConversationTools(
 
   server.tool(
     "crm_send_message",
-    "Send a message in a conversation. Can be a customer-facing reply or an internal note visible only to team members. Use isInternal=true for notes between team members. On Instagram and Messenger conversations the Meta service window applies: replies are allowed for 24 hours after the contact's last message (7 days when the conversation came from an ad); outside it the message is stored as failed and nothing is sent. Those channels carry plain text only (no markdown) and there are no templates. With the optional translation module on (v0.80) you can write in the team's language and set `language` to \"auto\" (translate to the conversation's language), \"off\" (send exactly as written) or a language code such as \"es\" to force the outgoing language; omitted = the conversation's own behaviour. Internal notes are never translated.",
+    "Send a message in a conversation. Can be a customer-facing reply or an internal note visible only to team members. Use isInternal=true for notes between team members. On Instagram and Messenger conversations the Meta service window applies: replies are allowed for 24 hours after the contact's last message (7 days when the conversation came from an ad); outside it the message is stored as failed and nothing is sent. Those channels carry plain text only (no markdown) and there are no templates. With the optional translation module on (v0.80) you can write in the team's language and set `language` to \"auto\" (translate to the conversation's language), \"off\" (send exactly as written) or a language code such as \"es\" to force the outgoing language; omitted = the conversation's own behaviour. Internal notes are never translated. " +
+      "SERVER GUARDS (customer-facing messages only; internal notes skip all of them), each answered with a structured error you must respect: " +
+      "HTTP 409 code opt_out (optOut=true) when the number opted out; with an AI member's key optOutAck is refused (HTTP 403 code human_ack_required), only a human decides. " +
+      "With an AI member's key: HTTP 409 code non_customer when the contact is marked personal/team/supplier/partner/automated; code human_owns_conversation (with ownerMemberId) when a human took over the conversation or accepted a handoff; code native_ai_active when HNBCRM's built-in AI attendant is answering it on autopilot (pause the built-in AI first). " +
+      "For any key: HTTP 409 code window_closed when the official WhatsApp 24h window is closed (use crm_send_template_message). " +
+      "HTTP 429 code send_cap with Retry-After when an AI member's key hits the server send cap (at most 5 AI messages in a row in a conversation without a customer reply, and 30 per minute / 600 per hour per key). " +
+      "Errors carry nextStep: follow it and never loop. Every call carries an idempotencyKey (generated per call when you omit it, and returned in the result or the error): to repeat the SAME send after a timeout, call again with that same idempotencyKey; within 24h it returns the first message (created=false) instead of sending twice.",
     {
       conversationId: z.string().describe("The conversation ID to send to"),
       content: z.string().describe("Message content"),
@@ -79,13 +85,25 @@ export function registerConversationTools(
         .boolean()
         .optional()
         .describe("Set to true ONLY after a human confirmed messaging a contact the WhatsApp gateway said is NOT on WhatsApp (audited as high severity). A human must confirm: the server REFUSES this flag when the API key belongs to an AI member"),
+      optOutAck: z
+        .boolean()
+        .optional()
+        .describe("Set to true ONLY after a human confirmed messaging a number that opted out (audited as high severity). Refused (HTTP 403 human_ack_required) for an AI member's API key"),
+      idempotencyKey: z
+        .string()
+        .min(1)
+        .max(128)
+        .regex(/^[A-Za-z0-9._:-]+$/)
+        .optional()
+        .describe("Optional. Reuse the key a previous call reported to repeat the SAME send safely; omitted = a new key per call"),
     },
     { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
-    async (args) => {
+    async ({ idempotencyKey: givenKey, ...body }) => {
+      const idempotencyKey = sendIdempotencyKey(givenKey);
       try {
-        const result = await client.post("/api/v1/conversations/send", args);
+        const result = await client.post("/api/v1/conversations/send", body, { idempotencyKey });
         return {
-          content: [{ type: "text", text: JSON.stringify(result, null, 2) }],
+          content: [{ type: "text", text: JSON.stringify({ ...result, idempotencyKey }, null, 2) }],
         };
       } catch (e) {
         if (e instanceof HnbCrmApiError && e.status === 409 && e.body?.notOnWhatsapp) {
@@ -108,7 +126,7 @@ export function registerConversationTools(
             ],
           };
         }
-        throw e;
+        return errorResult(e, { idempotencyKey });
       }
     }
   );
