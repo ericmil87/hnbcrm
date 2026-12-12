@@ -27,6 +27,7 @@ import {
   WifiOff,
   Gauge,
   LifeBuoy,
+  Webhook,
   MessageCircle,
   UserCheck,
   ClipboardCheck,
@@ -98,6 +99,8 @@ const TYPE_ICON: Record<NotificationDoc["type"], React.ElementType> = {
   conversation_transferred: ArrowRightLeft,
   // Suporte — o time respondeu (ou resolveu) um chamado seu.
   support_reply: LifeBuoy,
+  // Webhook de saída desativado sozinho por falhas seguidas.
+  webhook_auto_disabled: Webhook,
   // F1 — relay agrupado das mensagens de um cliente para quem atende.
   new_message: MessageCircle,
   // T02 — canal desconectado (WhatsApp perdeu a sessão; Instagram/Messenger pedem reconexão).

@@ -4,6 +4,15 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 
 ## [Unreleased]
 
+### Webhooks: entrega segura, histórico e novas tentativas
+
+- **Só endereços seguros:** webhook novo ou com endereço alterado precisa de `https://` e de um servidor público. Endereços da rede interna são sempre recusados. Webhooks antigos em `http://` continuam recebendo, com o selo "Inseguro (http)" e um aviso na tela.
+- **Segredo gerado pelo HNBCRM:** o segredo de assinatura é criado no servidor, aparece uma vez ao criar e depois só em "Ver segredo". "Gerar novo segredo" troca sem derrubar a integração: por 24 h o anterior continua assinando junto. O segredo nunca aparece na lista.
+- **Assinatura com proteção contra repetição:** novos cabeçalhos `X-HNBCRM-Event-Id`, `X-HNBCRM-Delivery-Id`, `X-HNBCRM-Timestamp` e `X-HNBCRM-Signature` (`v1=`), e o corpo ganhou o campo `id` do evento. O cabeçalho antigo `X-Webhook-Signature` continua igual: quem já integra não precisa mudar nada. Exemplos de verificação em Node e Python corrigidos na página de desenvolvedores.
+- **Novas tentativas e histórico:** cada aviso é tentado até 6 vezes ao longo de cerca de 8 horas, e um receptor lento não atrasa os outros. A tela mostra as entregas dos últimos 7 dias (status, duração, tentativa) com "Reenviar", e há "Enviar teste".
+- **Desativação automática:** depois de 10 falhas seguidas ao longo de mais de 24 h o webhook é desativado, os administradores recebem um aviso e a tela mostra o motivo e o botão "Reativar".
+- **Permissões:** gerentes veem a tela de webhooks sem erro; criar, editar, testar e mexer no segredo continua só para quem administra as configurações, com conta de e-mail.
+
 ### MCP 0.8.0: 16 ferramentas novas e proteções
 
 - **103 ferramentas** (eram 87). Novas: tarefas atrasadas e atribuir tarefa; ler mensagens de um grupo, acompanhar ou parar de acompanhar um grupo, atualizar a lista de grupos, editar e recusar publicação em grupo; fontes de lead; enviar template da Meta numa conversa; e, em campanhas, editar, excluir, simular o público, ler os limites seguros, reenviar falhas, atualizar os templates e ler o nível do portfólio da Meta.
