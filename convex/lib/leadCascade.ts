@@ -28,6 +28,7 @@ import { purgeFollowUpsOfConversation } from "./followUpOps";
 import { deleteRuntime } from "./conversationRuntime";
 import { resolveEntityNotifications, type ResolveTarget } from "./notificationResolve";
 import { scheduleWebhookEvent } from "./webhookDispatch";
+import { emitContactDeleted } from "./contactEvents";
 import { deleteMetaIdentitiesForContact } from "./metaIdentity";
 import { deleteContactAvatarArtifacts, deleteContactAvatarRows } from "./contactAvatarOps";
 import { markContactDeletedCancelFailedCore } from "./schedBookingOps";
@@ -597,6 +598,7 @@ export async function hardDeleteLead(
   // LGPD: foto do WhatsApp (linha lateral, arquivo, blob) e foto manual saem junto.
   await deleteContactAvatarArtifacts(ctx, contact);
   await ctx.db.delete(contact._id);
+  await emitContactDeleted(ctx, { organizationId: contact.organizationId, contactId: contact._id, source: "lead_cascade" });
 
   return { deletedContactId: contact._id };
 }

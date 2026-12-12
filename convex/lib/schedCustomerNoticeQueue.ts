@@ -24,6 +24,7 @@ import type { MutationCtx } from "../_generated/server";
 import type { SchedActor } from "./schedBookingEffects";
 import type { AppointmentDoc, AppointmentId } from "./schedBookingOps";
 import { normalizeAppointmentId } from "./schedRead";
+import { scheduleWebhookEvent } from "./webhookDispatch";
 import {
   type ActClassification,
   AI_ACT_NOTICE_DELAY_MS,
@@ -104,7 +105,41 @@ export async function recordCustomerNoticeAudit(
     severity: "low",
     createdAt: args.now,
   });
+  // Desfecho único do aviso: só a FALHA vira webhook (escolha deliberada de não avisar não é falha).
+  if (!args.sent && args.reason && CUSTOMER_NOTICE_FAILURE_REASONS.has(args.reason)) {
+    await scheduleWebhookEvent(ctx, {
+      organizationId: args.organizationId,
+      event: "appointment.customer_notice_failed",
+      payload: {
+        appointmentId: args.appointmentId,
+        noticeId: args.noticeId,
+        noticeEvent: args.event,
+        reason: args.reason,
+        ...(args.conversationId ? { conversationId: args.conversationId } : {}),
+        ...(args.channel ? { channel: args.channel } : {}),
+      },
+    });
+  }
 }
+
+/**
+ * Motivos de "não avisado" que são FALHA (o aviso devia sair e não pôde): disparam `appointment.customer_notice_failed`.
+ * Fora daqui ficam as escolhas (desligado na org/evento, o ator não quis, padrão da API, já dito na conversa, contato
+ * marcado como não-cliente, horário passado, substituído/desfeito, cliente trocado, desligado na plataforma).
+ */
+export const CUSTOMER_NOTICE_FAILURE_REASONS: ReadonlySet<CustomerNoticeSkipReason> = new Set<CustomerNoticeSkipReason>([
+  "no_contact",
+  "no_conversation",
+  "group_conversation",
+  "channel_unsupported",
+  "channel_disconnected",
+  "outside_24h_window",
+  "opted_out",
+  "not_on_whatsapp",
+  "plan_readonly",
+  "no_channel_identity",
+  "error",
+]);
 
 /**
  * Avisos enfileirados ou atualizados NESTA transação (chave = `ctx.db`, um objeto por transação; some com ela). É o que o

@@ -35,6 +35,9 @@ crons.interval("ai follow-ups watchdog", { hours: 1 }, internal.attendantFollowU
 // Blobs de export vivem 7 dias (exportJobs.expiresAt); a limpeza roda de hora em hora.
 crons.interval("cleanup expired exports", { hours: 1 }, internal.exports.internalCleanupExpired, {});
 
+// Feed de eventos (`eventFeed`): retenção de 7 dias, apagada em lotes de 500 (a função se re-agenda se sobrar).
+crons.interval("cleanup event feed", { hours: 1 }, internal.eventFeed.internalCleanupEventFeed, {});
+
 // Mídia de grupo não baixada (v0.62): o descriptor cifrado vive 14 dias — a
 // CDN do WhatsApp não guarda o blob para sempre. 06:00 UTC = 03:00 BRT.
 crons.daily(

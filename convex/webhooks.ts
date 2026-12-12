@@ -1,9 +1,19 @@
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import { query, mutation } from "./_generated/server";
 import { getAuthUserId } from "@convex-dev/auth/server";
 import { buildAuditDescription } from "./lib/auditDescription";
 import { getActiveMembership } from "./lib/auth";
 import { assertPlanWritable } from "./lib/readOnly";
+import { checkSubscriptionEvents, subscriptionErrorMessage } from "./lib/webhookEvents";
+
+/**
+ * Nomes de evento da inscrição contra o catálogo (`lib/webhookEvents.ts`). Nome NOVO desconhecido = recusa com
+ * sugestão; nome desconhecido que a inscrição já tinha continua (inscrição antiga não quebra; a tela sinaliza).
+ */
+function assertSubscribableEvents(events: string[], previous: string[] = []): void {
+  const check = checkSubscriptionEvents(events, previous);
+  if (!check.ok) throw new ConvexError(subscriptionErrorMessage(check.unknown));
+}
 
 // Get webhooks for organization (admin only)
 export const getWebhooks = query({
@@ -35,6 +45,8 @@ export const createWebhook = mutation({
     url: v.string(),
     events: v.array(v.string()),
     secret: v.string(),
+    // Mascara telefone/e-mail nos eventos que os carregam. Ausente = true (webhook novo nasce mascarado).
+    redactPii: v.optional(v.boolean()),
   },
   returns: v.id("webhooks"),
   handler: async (ctx, args) => {
@@ -48,6 +60,7 @@ export const createWebhook = mutation({
       throw new Error("Not authorized");
     }
     await assertPlanWritable(ctx, args.organizationId, "criar webhooks");
+    assertSubscribableEvents(args.events);
 
     const now = Date.now();
 
@@ -59,6 +72,7 @@ export const createWebhook = mutation({
       secret: args.secret,
       isActive: true,
       createdAt: now,
+      redactPii: args.redactPii ?? true,
     });
 
     // Log audit entry
@@ -87,6 +101,7 @@ export const updateWebhook = mutation({
     url: v.optional(v.string()),
     events: v.optional(v.array(v.string())),
     isActive: v.optional(v.boolean()),
+    redactPii: v.optional(v.boolean()),
   },
   returns: v.null(),
   handler: async (ctx, args) => {
@@ -116,8 +131,13 @@ export const updateWebhook = mutation({
       before.url = webhook.url;
     }
     if (args.events !== undefined) {
+      assertSubscribableEvents(args.events, webhook.events);
       changes.events = args.events;
       before.events = webhook.events;
+    }
+    if (args.redactPii !== undefined && args.redactPii !== (webhook.redactPii === true)) {
+      changes.redactPii = args.redactPii;
+      before.redactPii = webhook.redactPii === true;
     }
     if (args.isActive !== undefined && args.isActive !== webhook.isActive) {
       changes.isActive = args.isActive;

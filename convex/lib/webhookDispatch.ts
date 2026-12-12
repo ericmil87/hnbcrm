@@ -16,9 +16,10 @@
  * Teste de build `webhookDispatchPort.test.ts` quebra se alguém voltar a
  * agendar `triggerWebhooks` direto.
  */
-import type { GenericDatabaseReader, Scheduler } from "convex/server";
+import type { GenericDatabaseReader, GenericDatabaseWriter, Scheduler } from "convex/server";
 import { internal } from "../_generated/api";
 import type { DataModel, Doc, Id } from "../_generated/dataModel";
+import { isFeedEvent, newEventId, redactEventPayload, type WebhookEventName } from "./webhookEvents";
 
 /**
  * Teto de webhooks lidos por org — o MESMO da action, para o gate nunca
@@ -66,19 +67,69 @@ async function orgWebhooks(
 }
 
 /**
- * Agenda o disparo do evento SÓ se a org tiver ao menos um webhook ativo que
- * case com ele. Devolve `true` quando agendou.
+ * Feed de eventos ligado na org? (`eventFeedSettings`, 1 linha por org; ausente = desligado). Mesmo memo por
+ * transação dos webhooks: org desligada lê 0 documentos por transação, não importa quantos eventos emita.
+ */
+const feedByDb = new WeakMap<object, Map<string, boolean>>();
+
+async function orgFeedEnabled(
+  db: GenericDatabaseReader<DataModel>,
+  organizationId: Id<"organizations">
+): Promise<boolean> {
+  let perOrg = feedByDb.get(db);
+  if (!perOrg) {
+    perOrg = new Map();
+    feedByDb.set(db, perOrg);
+  }
+  const cached = perOrg.get(organizationId);
+  if (cached !== undefined) return cached;
+  const row = await db
+    .query("eventFeedSettings")
+    .withIndex("by_organization", (q) => q.eq("organizationId", organizationId))
+    .first();
+  const enabled = row?.enabled === true;
+  perOrg.set(organizationId, enabled);
+  return enabled;
+}
+
+/**
+ * Porta ÚNICA de eventos. Decide, numa transação, os dois destinos do evento:
+ *  - webhook: agenda `triggerWebhooks` SÓ se a org tiver ao menos um webhook ativo que case com ele;
+ *  - feed: grava a linha em `eventFeed` SÓ se a org ligou o feed (e o evento não é de volume alto).
+ * Org sem webhook e sem feed: 0 documentos lidos, nada agendado, nada gravado.
+ *
+ * O id do evento (`newEventId`) nasce AQUI, uma vez, e vai aos dois destinos: a linha do feed (`eventId`) e o
+ * argumento `eventId` da action de entrega (cabeçalho `X-HNBCRM-Event-Id`).
+ *
+ * `event` é `WebhookEventName`: nome fora do catálogo (`lib/webhookEvents.ts`) não compila.
+ * Devolve `true` quando agendou a entrega de webhook (o feed não conta).
  */
 export async function scheduleWebhookEvent(
-  ctx: { db: GenericDatabaseReader<DataModel>; scheduler: Scheduler },
-  args: { organizationId: Id<"organizations">; event: string; payload: unknown }
+  ctx: { db: GenericDatabaseWriter<DataModel>; scheduler: Scheduler },
+  args: { organizationId: Id<"organizations">; event: WebhookEventName; payload: unknown }
 ): Promise<boolean> {
   const webhooks = await orgWebhooks(ctx.db, args.organizationId);
-  if (!webhooks.some((w) => webhookMatches(w, args.event))) return false;
+  const deliver = webhooks.some((w) => webhookMatches(w, args.event));
+  const feed = isFeedEvent(args.event) && (await orgFeedEnabled(ctx.db, args.organizationId));
+  if (!deliver && !feed) return false;
+  const now = Date.now();
+  const eventId = newEventId(now);
+  if (feed) {
+    await ctx.db.insert("eventFeed", {
+      organizationId: args.organizationId,
+      eventId,
+      event: args.event,
+      // Política do feed: sempre mascarado (telefone/e-mail dos `piiFields`).
+      payload: redactEventPayload(args.event, args.payload),
+      createdAt: now,
+    });
+  }
+  if (!deliver) return false;
   await ctx.scheduler.runAfter(0, internal.nodeActions.triggerWebhooks, {
     organizationId: args.organizationId,
     event: args.event,
     payload: args.payload,
+    eventId,
   });
   return true;
 }

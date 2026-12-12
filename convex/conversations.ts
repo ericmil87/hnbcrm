@@ -27,6 +27,7 @@ import {
   canSeeLeadId,
   CONVERSATION_NOT_FOUND,
 } from "./lib/memberScopeDb";
+import { decodeSyncCursor, pageUpdatedSince } from "./lib/syncUpdated";
 import { SCOPE_ALL, type MemberScope } from "./lib/memberScope";
 import { batchGet } from "./lib/batchGet";
 import { buildAuditDescription } from "./lib/auditDescription";
@@ -135,6 +136,8 @@ import {
 } from "./lib/contactRelationFilter";
 import { withMessageSearch } from "./lib/messageSearch";
 import { listAiMode } from "./lib/conversationAiMode";
+import { emitConversationArchived, emitConversationCreated } from "./lib/conversationEvents";
+import { emitMessageSendFailed, emitMessageStatusUpdated } from "./lib/messageEvents";
 
 type ConversationChannel =
   | "whatsapp"
@@ -426,6 +429,14 @@ export async function getOrCreateConversation(
     messageCount: 0,
     createdAt: now,
     updatedAt: now,
+  });
+  await emitConversationCreated(ctx, {
+    organizationId: args.organizationId,
+    conversationId,
+    kind: "direct",
+    channel: args.channel,
+    leadId: args.leadId,
+    channelConfigId: args.channelConfigId,
   });
   // Carteira por responsável: lead ainda sem número que ganha conversa num número COM responsável
   // é carimbado aqui (só com o módulo ligado), para o ingest dos outros números enxergar o sinal.
@@ -1474,6 +1485,9 @@ export const setConversationArchived = mutation({
       ...(args.archived ? { ...unreadFields(0), lastReadAt: now } : {}),
       updatedAt: now,
     });
+    if ((conversation.archivedAt !== undefined) !== args.archived) {
+      await emitConversationArchived(ctx, { conversation, archived: args.archived, byMemberId: member._id });
+    }
     return null;
   },
 });
@@ -1592,6 +1606,9 @@ export const bulkSetConversationsArchived = mutation({
         ...(args.archived ? { ...unreadFields(0), lastReadAt: now } : {}),
         updatedAt: now,
       });
+      if ((conversation.archivedAt !== undefined) !== args.archived) {
+        await emitConversationArchived(ctx, { conversation, archived: args.archived, byMemberId: member._id });
+      }
       changed++;
     }
     return changed;
@@ -2168,6 +2185,8 @@ export const internalGetConversations = internalQuery({
     channelConfigId: v.optional(v.id("channelConfigs")),
     // Carteira por responsável: o membro da chave de API. Ausente = sem escopo (uso do sistema).
     actorMemberId: v.optional(v.id("teamMembers")),
+    // Sincronização incremental (frente M): documentos com `updatedAt >= updatedSince`, em ordem crescente, cursor próprio.
+    updatedSince: v.optional(v.number()),
   },
   returns: v.any(),
   handler: async (ctx, args) => {
@@ -2178,6 +2197,19 @@ export const internalGetConversations = internalQuery({
 
     const scope = await actorScopeOrNull(ctx, args.organizationId, args.actorMemberId);
     if (!scope) return { conversations: [], nextCursor: null, hasMore: false };
+    // Modo sincronização: TODAS as conversas (1:1 e salas de grupo, arquivadas inclusive), sem junções.
+    if (args.updatedSince !== undefined) {
+      const sync = decodeSyncCursor(args.cursor);
+      if (sync === "invalid") throw new ConvexError("cursor inválido para updatedSince: use o nextCursor da resposta anterior");
+      const page = await pageUpdatedSince(ctx, "conversations", {
+        organizationId: args.organizationId,
+        since: args.updatedSince,
+        cursor: sync,
+        limit,
+        visible: scope.all ? undefined : (doc) => canSeeConversationDoc(ctx, scope, doc),
+      });
+      return { conversations: page.items as any[], nextCursor: page.nextCursor, hasMore: page.hasMore };
+    }
 
     let rawConversations;
     if (!scope.all && !args.leadId) {
@@ -3995,6 +4027,10 @@ export const internalUpdateDeliveryStatus = internalMutation({
           }
         : {}),
     });
+    if (statusChanged) {
+      if (isFailed) await emitMessageSendFailed(ctx, message, { errorCode: args.errorCode, detail: args.errorDetail });
+      else await emitMessageStatusUpdated(ctx, message, args.status);
+    }
 
     // Campanhas: delivered/read/failed do webhook. Só mensagem de campanha
     // (mesma guarda do recibo de grupo) — fora dela o hook só consultava
@@ -4039,6 +4075,7 @@ export const internalMarkDeliveredUpToWatermark = internalMutation({
       if (m.direction !== "outbound" || !m.deliveryStatus || m.deliveryStatus === "failed") continue;
       if (DELIVERY_RANK[args.status] <= DELIVERY_RANK[m.deliveryStatus]) continue;
       await ctx.db.patch(m._id, { deliveryStatus: args.status });
+      await emitMessageStatusUpdated(ctx, m, args.status);
       updated++;
     }
     return updated;

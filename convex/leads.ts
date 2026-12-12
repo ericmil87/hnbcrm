@@ -46,6 +46,7 @@ import {
   CONTACT_NOT_FOUND,
   LEAD_NOT_FOUND,
 } from "./lib/memberScopeDb";
+import { decodeSyncCursor, pageUpdatedSince } from "./lib/syncUpdated";
 import { SCOPE_ALL, type MemberScope } from "./lib/memberScope";
 import { restActorScope } from "./lib/memberScopeRest";
 
@@ -1061,12 +1062,26 @@ export const internalGetLeads = internalQuery({
     cursor: v.optional(v.string()),
     // Carteira por responsável: membro da API key. Ausente (sistema) = sem escopo.
     actorMemberId: v.optional(v.id("teamMembers")),
+    // Sincronização incremental (frente M): documentos com `updatedAt >= updatedSince`, em ordem crescente, cursor próprio.
+    updatedSince: v.optional(v.number()),
   },
   returns: v.any(),
   handler: async (ctx, args) => {
     const limit = Math.min(args.limit ?? 200, 500);
     const cursor = parseCursor(args.cursor);
     const scope = await restActorScope(ctx, args.organizationId, args.actorMemberId);
+    if (args.updatedSince !== undefined) {
+      const sync = decodeSyncCursor(args.cursor);
+      if (sync === "invalid") throw new ConvexError("cursor inválido para updatedSince: use o nextCursor da resposta anterior");
+      const page = await pageUpdatedSince(ctx, "leads", {
+        organizationId: args.organizationId,
+        since: args.updatedSince,
+        cursor: sync,
+        limit,
+        visible: scope.all ? undefined : (doc) => canSeeLeadDoc(ctx, scope, doc),
+      });
+      return { leads: page.items as any[], nextCursor: page.nextCursor, hasMore: page.hasMore };
+    }
 
     // Restrito: linhas só dos índices dele (como `getLeads`), nunca `take` da org + filtro.
     if (!scope.all) {

@@ -8,6 +8,7 @@ import { Id } from "./_generated/dataModel";
 import { permissionsValidator } from "./schema";
 import { appUrl as resolveAppUrl } from "./lib/appUrl";
 import { hasEmailShape, normalizeEmail } from "./lib/emailAddress";
+import { redactEventPayload } from "./lib/webhookEvents";
 
 function sha256(input: string): string {
   return crypto.createHash("sha256").update(input).digest("hex");
@@ -271,6 +272,9 @@ export const triggerWebhooks = internalAction({
     organizationId: v.id("organizations"),
     event: v.string(),
     payload: v.any(),
+    // Id do evento gerado pela porta (`scheduleWebhookEvent`), o MESMO da linha do feed. Opcional: jobs agendados
+    // antes desta versão não o têm.
+    eventId: v.optional(v.string()),
   },
   returns: v.null(),
   handler: async (ctx, args) => {
@@ -284,10 +288,11 @@ export const triggerWebhooks = internalAction({
     const BACKOFF_MS = [0, 2000, 5000];
 
     for (const webhook of webhooks) {
+      // `redactPii`: telefone/e-mail mascarados ANTES do corpo e da assinatura (ponto único: `redactEventPayload`).
       const body = JSON.stringify({
         event: args.event,
         timestamp: Date.now(),
-        data: args.payload,
+        data: webhook.redactPii === true ? redactEventPayload(args.event, args.payload) : args.payload,
       });
       const signature = `sha256=${hmacSha256(body, webhook.secret)}`;
 
@@ -305,6 +310,7 @@ export const triggerWebhooks = internalAction({
               "Content-Type": "application/json",
               "X-Webhook-Signature": signature,
               "X-Webhook-Event": args.event,
+              ...(args.eventId ? { "X-HNBCRM-Event-Id": args.eventId } : {}),
             },
             body,
           });

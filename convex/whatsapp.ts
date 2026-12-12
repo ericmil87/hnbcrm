@@ -72,6 +72,7 @@ import {
   type BridgeErrorKind,
 } from "./lib/bridgeSendError";
 import { checkBridgeNumber } from "./lib/bridgeNumberCheck";
+import { emitMessageSendFailed, emitMessageStatusUpdated } from "./lib/messageEvents";
 import {
   applyCanonicalNumberToContact,
   contactOfConversation,
@@ -1162,6 +1163,7 @@ export const internalMarkDispatched = internalMutation({
     }
     // Gateway aceitou: o número existe, zera o contador de `recipient_not_found`.
     const sentMessage = await ctx.db.get(args.messageId);
+    if (sentMessage) await emitMessageStatusUpdated(ctx, sentMessage, "sent");
     const sentConversation = sentMessage ? await ctx.db.get(sentMessage.conversationId) : null;
     const sentContact =
       sentConversation && (await conversationIsBridge(ctx, sentConversation))
@@ -1248,6 +1250,9 @@ async function markDispatchFailedCore(
       ...(args.extraMetadata ?? {}),
     },
   });
+  if (message.deliveryStatus !== "failed") {
+    await emitMessageSendFailed(ctx, message, { errorCode: args.errorCode, errorKind: args.errorKind, detail: args.detail });
+  }
 
   if (message.leadId) {
     await ctx.db.insert("activities", {

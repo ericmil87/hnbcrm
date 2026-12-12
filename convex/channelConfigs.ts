@@ -1,5 +1,6 @@
 import { v, ConvexError } from "convex/values";
 import { noteChannelConnected } from "./lib/platformActivation";
+import { emitChannelConnected } from "./lib/channelHealthSignals";
 import { assertModule, modulesOf } from "./lib/orgModules";
 import { configTransport, isWhatsappTransport } from "./lib/channelTransport";
 import { fetchDebugToken, graphGetJson, isGraphAuthError } from "./lib/metaHealth";
@@ -1696,6 +1697,7 @@ export const internalInsertConfig = internalMutation({
 
     const created = await ctx.db.get(configId);
     if (created) await applyOnboardingDefaultsToNewChannel(ctx, { config: created, member: userMember });
+    if (created && args.provider === "meta") await emitChannelConnected(ctx, created, { firstTime: true });
 
     return configId;
   },
@@ -2086,6 +2088,10 @@ export const internalRecordHealthCheck = internalMutation({
     if (observableChange) patch.updatedAt = now;
     if (Object.keys(patch).length > 0) {
       await ctx.db.patch(args.configId, patch);
+    }
+    // Webhook `channel.connected` (o "voltou" do `channel.session_lost`): só na TRANSIÇÃO para conectado.
+    if (connected && !wasConnected) {
+      await emitChannelConnected(ctx, { ...config, ...patch }, { firstTime: config.bridgeConnectedAt === undefined });
     }
 
     // Campanhas: sessão banida/desconectada pausa o que estiver rodando neste

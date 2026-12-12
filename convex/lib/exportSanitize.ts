@@ -36,6 +36,9 @@ export const EXCLUDED_BACKUP_TABLES: readonly string[] = [
   "schedReminders",
   // Chaves de idempotência da REST (send-template): registro técnico de 24 h, sem valor num restore.
   "restIdempotencyKeys",
+  // Feed de eventos para puxar (frente M): cópia técnica dos eventos (7 dias) e o interruptor; restaurar não serve.
+  "eventFeed",
+  "eventFeedSettings",
   "apiKeys",
   "orgSecrets",
   // Descriptor CIFRADO da mídia de grupo não baixada (carrega o `MediaKey`).

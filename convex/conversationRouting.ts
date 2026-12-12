@@ -27,6 +27,7 @@ import { transferConversationCore } from "./lib/conversationTransfer";
 import { assertConversationAccess, canAccessConversation, loadMemberScope, listScopedConversations } from "./lib/memberScopeDb";
 import { departmentConversationCounts, DEPARTMENT_OPEN_COUNT_CAP } from "./departments";
 import { contactKindValidator, leadAttributionValidator } from "./schema";
+import { emitConversationAssigned } from "./lib/conversationEvents";
 
 // Varredura das filas "Minhas"/"Sem responsável": as N conversas com
 // atividade mais recente (teto documentado — a UI mostra "500+").
@@ -211,6 +212,7 @@ export const assignConversation = mutation({
       severity: "low",
       createdAt: now,
     });
+    await emitConversationAssigned(ctx, { conversation, newAssignedTo: member?._id ?? null, byMemberId: actor._id });
     return null;
   },
 });
