@@ -330,7 +330,8 @@ describe("GET /api/v1/me e /team-members", () => {
     const s = await seed();
     const ai = await get("ai", "/api/v1/me");
     expect(ai.status).toBe(200);
-    expect(Object.keys(ai.json).sort()).toEqual(["key", "limits", "member", "organization", "permissions"]);
+    expect(Object.keys(ai.json).sort()).toEqual(["eventFeed", "key", "limits", "member", "organization", "permissions"]);
+    expect(ai.json.eventFeed).toEqual({ enabled: false });
     expect(ai.json.organization).toMatchObject({
       id: s.organizationId, name: "Org K", slug: "org-k", timezone: "America/Sao_Paulo", defaultCountryCode: "55",
       modules: [], agenda: { aiBookingMode: "off", aiChangesEnabled: false },

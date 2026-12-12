@@ -49,8 +49,16 @@ function fromNumber(n: number, field: string): EpochParse {
   return { ok: true, value: Math.trunc(n) };
 }
 
-/** Lê uma data de tarefa. `tz` só é usado (e só precisa vir) quando `needsOrgTimezone(raw)`. */
-export function parseTaskDate(raw: unknown, field: string, tz: string = DEFAULT_ORG_TIMEZONE): EpochParse {
+/**
+ * Lê uma data de tarefa. `tz` só é usado (e só precisa vir) quando `needsOrgTimezone(raw)`. Data sozinha = 23:59 do
+ * dia (prazo); `dateOnly: "start"` = 00:00 (início de janela, como o `updatedSince` da sincronização).
+ */
+export function parseTaskDate(
+  raw: unknown,
+  field: string,
+  tz: string = DEFAULT_ORG_TIMEZONE,
+  opts: { dateOnly?: "start" | "end" } = {}
+): EpochParse {
   if (raw === undefined || raw === null || raw === "") return { ok: true, value: undefined };
   if (typeof raw === "number") return fromNumber(raw, field);
   if (typeof raw !== "string") return { ok: false, error: rule(field) };
@@ -60,7 +68,7 @@ export function parseTaskDate(raw: unknown, field: string, tz: string = DEFAULT_
   const dateOnly = DATE_ONLY.exec(s);
   if (dateOnly) {
     if (!isValidLocalDate(dateOnly[1])) return { ok: false, error: `${field}: ${dateOnly[1]} is not a real date` };
-    return { ok: true, value: atLocalMinutes(dateOnly[1], 23 * 60 + 59, tz) };
+    return { ok: true, value: atLocalMinutes(dateOnly[1], opts.dateOnly === "start" ? 0 : 23 * 60 + 59, tz) };
   }
 
   const m = DATE_TIME.exec(s);

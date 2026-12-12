@@ -16,6 +16,7 @@ import { registerSchedulingTools } from "./tools/scheduling.js";
 import { registerNotificationTools } from "./tools/notifications.js";
 import { registerCampaignTools } from "./tools/campaigns.js";
 import { registerGroupTools } from "./tools/groups.js";
+import { registerEventTools } from "./tools/events.js";
 import { registerResources } from "./resources.js";
 import { routeToolErrorsThroughErrorResult } from "./utils.js";
 
@@ -57,6 +58,7 @@ function createServer(apiUrl: string, apiKey: string) {
   registerNotificationTools(server, client);
   registerCampaignTools(server, client);
   registerGroupTools(server, client);
+  registerEventTools(server, client);
   registerResources(server, client);
 
   return server;

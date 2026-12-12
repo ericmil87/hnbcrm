@@ -12,6 +12,7 @@ import {
   listScopedContactIds,
   loadMemberScope,
 } from "./lib/memberScopeDb";
+import { decodeSyncCursor, pageUpdatedSince } from "./lib/syncUpdated";
 import { internal } from "./_generated/api";
 import { restActorScope } from "./lib/memberScopeRest";
 import { searchContactsByText } from "./lib/contactTextSearch";
@@ -26,6 +27,7 @@ import { deleteMetaIdentitiesForContact } from "./lib/metaIdentity";
 import { buildAuditDescription } from "./lib/auditDescription";
 import { parseCursor, buildCursorFromCreationTime, paginateResults } from "./lib/cursor";
 import { buildSearchText } from "./lib/searchText";
+import { emitContactDeleted, emitContactFieldsUpdated, insertContact } from "./lib/contactEvents";
 import { normalizeCampaignPhone } from "./lib/phone";
 import { currentSendDigits, markerSurvivesNumberChange } from "./lib/whatsappCheck";
 import { resolveDefaultCountry } from "./lib/orgPhone";
@@ -349,7 +351,7 @@ export const createContact = mutation({
     const now = Date.now();
 
     const searchText = buildSearchText(args);
-    const contactId = await ctx.db.insert("contacts", {
+    const contactId = await insertContact(ctx, {
       organizationId: args.organizationId,
       ...(scope.all ? {} : { createdByMemberId: userMember._id }),
       firstName: args.firstName,
@@ -388,7 +390,7 @@ export const createContact = mutation({
       customFields: args.customFields,
       createdAt: now,
       updatedAt: now,
-    });
+    }, "app");
 
     await ctx.db.insert("auditLogs", {
       organizationId: args.organizationId,
@@ -453,7 +455,7 @@ export const findOrCreateContact = mutation({
     const now = Date.now();
     const searchText = buildSearchText(args);
 
-    return await ctx.db.insert("contacts", {
+    return await insertContact(ctx, {
       organizationId: args.organizationId,
       ...(scope.all ? {} : { createdByMemberId: member._id }),
       firstName: args.firstName,
@@ -465,7 +467,7 @@ export const findOrCreateContact = mutation({
       searchText: searchText || undefined,
       createdAt: now,
       updatedAt: now,
-    });
+    }, "app");
   },
 });
 
@@ -558,6 +560,12 @@ export const updateContact = mutation({
       severity: "low",
       createdAt: now,
     });
+    await emitContactFieldsUpdated(ctx, {
+      organizationId: contact.organizationId,
+      contactId: args.contactId,
+      changedFields: Object.keys(changes),
+      source: "app",
+    });
 
     return null;
   },
@@ -604,6 +612,7 @@ export const deleteContact = mutation({
     // LGPD: foto do WhatsApp (linha lateral + arquivo + blob) e foto manual.
     await deleteContactAvatarArtifacts(ctx, contact);
     await ctx.db.delete(args.contactId);
+    await emitContactDeleted(ctx, { organizationId: contact.organizationId, contactId: args.contactId, source: "app" });
     // Referências do contato (tarefas, compromissos, agendamentos, arquivos) pela mesma cascata do lead.
     await ctx.scheduler.runAfter(0, internal.leads.internalCascadeDeleteLeads, {
       organizationId: contact.organizationId,
@@ -876,6 +885,8 @@ export const internalGetContacts = internalQuery({
     relation: v.optional(contactRelationFilterValidator),
     // Carteira por responsável: membro da API key. Ausente (sistema) = sem escopo.
     actorMemberId: v.optional(v.id("teamMembers")),
+    // Sincronização incremental (frente M): documentos com `updatedAt >= updatedSince`, em ordem crescente, cursor próprio.
+    updatedSince: v.optional(v.number()),
   },
   returns: v.any(),
   handler: async (ctx, args) => {
@@ -885,6 +896,18 @@ export const internalGetContacts = internalQuery({
     // Restrito: ids dos contatos dos leads da carteira (por índice, como `getContacts`), nunca a org
     // inteira filtrada depois. Contato criado por ele sem lead abre por id e pela busca.
     const scope = await restActorScope(ctx, args.organizationId, args.actorMemberId);
+    if (args.updatedSince !== undefined) {
+      const sync = decodeSyncCursor(args.cursor);
+      if (sync === "invalid") throw new ConvexError("cursor inválido para updatedSince: use o nextCursor da resposta anterior");
+      const page = await pageUpdatedSince(ctx, "contacts", {
+        organizationId: args.organizationId,
+        since: args.updatedSince,
+        cursor: sync,
+        limit,
+        visible: scope.all ? undefined : (doc) => canSeeContactDoc(ctx, scope, doc),
+      });
+      return { contacts: page.items as any[], nextCursor: page.nextCursor, hasMore: page.hasMore };
+    }
     if (!scope.all) {
       const ids = await listScopedContactIds(ctx, scope, args.organizationId);
       const docs = [...(await batchGet(ctx.db, ids)).values()] as Doc<"contacts">[];
@@ -1078,7 +1101,7 @@ export const internalFindOrCreateContact = internalMutation({
     const now = Date.now();
     const searchText = buildSearchText({ ...args, phone });
 
-    return await ctx.db.insert("contacts", {
+    return await insertContact(ctx, {
       organizationId: args.organizationId,
       ...(scope.all || actorMemberId === undefined ? {} : { createdByMemberId: actorMemberId }),
       firstName: args.firstName,
@@ -1091,7 +1114,7 @@ export const internalFindOrCreateContact = internalMutation({
       searchText: searchText || undefined,
       createdAt: now,
       updatedAt: now,
-    });
+    }, "api");
   },
 });
 
@@ -1112,6 +1135,8 @@ export const internalCreateContact = internalMutation({
     preferredLanguage: v.optional(v.string()),
     // Criação automática do sistema (ex.: formulário público): audita como "system".
     auditAsSystem: v.optional(v.boolean()),
+    // Registro da org interna do HNBCRM (`lib/hnbcrmLeads.ts`): sem webhook (`contact.created`), por contrato.
+    noWebhook: v.optional(v.boolean()),
     ...enrichmentArgFields,
   },
   returns: v.id("contacts"),
@@ -1131,7 +1156,7 @@ export const internalCreateContact = internalMutation({
     const preferredLanguage =
       args.preferredLanguage !== undefined ? parsePreferredLanguage(args.preferredLanguage) : undefined;
 
-    const contactId = await ctx.db.insert("contacts", {
+    const contactId = await insertContact(ctx, {
       organizationId: args.organizationId,
       ...(scope.all ? {} : { createdByMemberId: teamMember._id }),
       firstName: args.firstName,
@@ -1171,7 +1196,7 @@ export const internalCreateContact = internalMutation({
       ...(preferredLanguage ? { preferredLanguage, languageSource: "manual" as const } : {}),
       createdAt: now,
       updatedAt: now,
-    });
+    }, "api", { emit: args.noWebhook !== true });
 
     await ctx.db.insert("auditLogs", {
       organizationId: args.organizationId,
@@ -1279,6 +1304,12 @@ export const internalUpdateContact = internalMutation({
       severity: "low",
       createdAt: now,
     });
+    await emitContactFieldsUpdated(ctx, {
+      organizationId: contact.organizationId,
+      contactId: args.contactId,
+      changedFields: Object.keys(changes),
+      source: "api",
+    });
 
     return null;
   },
@@ -1351,6 +1382,12 @@ export const enrichContact = internalMutation({
       description: buildAuditDescription({ action: "update", entityType: "contact", metadata: { enrichmentSource: args.source, confidence: args.confidence }, changes: { before, after } }),
       severity: "low",
       createdAt: now,
+    });
+    await emitContactFieldsUpdated(ctx, {
+      organizationId: contact.organizationId,
+      contactId: args.contactId,
+      changedFields: Object.keys(safeFields),
+      source: "enrichment",
     });
 
     return null;

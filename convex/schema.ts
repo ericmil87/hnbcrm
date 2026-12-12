@@ -1252,6 +1252,8 @@ const applicationTables = {
     .index("by_organization_and_city", ["organizationId", "city"])
     // PR2: filtro por tipo de contato (Contatos, campanhas, Central) por range.
     .index("by_organization_and_relation", ["organizationId", "relation"])
+    // Sincronização incremental (`GET /contacts?updatedSince=`, frente M).
+    .index("by_organization_and_updated", ["organizationId", "updatedAt"])
     .searchIndex("search_contacts", { searchField: "searchText", filterFields: ["organizationId"] }),
 
   // Leads
@@ -1323,6 +1325,8 @@ const applicationTables = {
     .index("by_organization_and_unit", ["organizationId", "unitId"])
     // Painel da Central: leads criados/fechados no período sem varrer a org.
     .index("by_organization_and_created", ["organizationId", "createdAt"])
+    // Sincronização incremental (`GET /leads?updatedSince=`, frente M).
+    .index("by_organization_and_updated", ["organizationId", "updatedAt"])
     .index("by_organization_and_closed", ["organizationId", "closedAt"])
     .index("by_board", ["boardId"])
     .index("by_stage", ["stageId"])
@@ -1782,7 +1786,9 @@ const applicationTables = {
     // no inbox. Um range por (valor, kind ∈ {ausente, "direct"}) — grupo não tem
     // tipo e fica fora do range sem precisar de pós-filtro —, mesclados por
     // última mensagem em `getConversations` (lib/contactRelationFilter.ts).
-    .index("by_org_and_contact_relation_and_kind_and_archived_and_last_msg", ["organizationId", "contactRelation", "kind", "archivedAt", "lastMessageAt"]),
+    .index("by_org_and_contact_relation_and_kind_and_archived_and_last_msg", ["organizationId", "contactRelation", "kind", "archivedAt", "lastMessageAt"])
+    // Sincronização incremental (`GET /conversations?updatedSince=`, frente M).
+    .index("by_organization_and_updated", ["organizationId", "updatedAt"]),
 
   // Estado EFÊMERO e quente da conversa, fora do doc `conversations` (perf
   // Convex I/O, fase 4b): cada patch na conversa reexecuta toda query reativa
@@ -2343,7 +2349,9 @@ const applicationTables = {
     .index("by_conversation_and_status", ["conversationId", "status"])
     .index("by_status_and_created", ["status", "createdAt"])
     // Painel da Central: repasses abertos no período.
-    .index("by_organization_and_created", ["organizationId", "createdAt"]),
+    .index("by_organization_and_created", ["organizationId", "createdAt"])
+    // `GET /handoffs?since=`: repasses resolvidos (aceitos/recusados/cancelados) desde um instante (frente M).
+    .index("by_organization_and_resolved", ["organizationId", "resolvedAt"]),
 
   // Activities (timeline events on leads)
   activities: defineTable({
@@ -2510,6 +2518,8 @@ const applicationTables = {
     // Digest diário (email.sendDailyDigest): atrasadas e concluídas por range.
     .index("by_organization_and_status_and_due_date", ["organizationId", "status", "dueDate"])
     .index("by_organization_and_completed_at", ["organizationId", "completedAt"])
+    // Sincronização incremental (`GET /tasks?updatedSince=`, frente M).
+    .index("by_organization_and_updated", ["organizationId", "updatedAt"])
     .searchIndex("search_tasks", { searchField: "searchText", filterFields: ["organizationId"] }),
 
   // Task Comments
@@ -3255,7 +3265,42 @@ const applicationTables = {
     lastTriggered: v.optional(v.number()),
     createdAt: v.number(),
     updatedAt: v.optional(v.number()),
+    // Mascara telefone/e-mail dos eventos que os carregam (`piiFields` em `lib/webhookEvents.ts`) antes da
+    // assinatura. Ausente = como sempre foi (dado completo); webhooks criados pela tela nascem com `true`.
+    redactPii: v.optional(v.boolean()),
   }).index("by_organization", ["organizationId"]),
+
+  // Feed de eventos para PUXAR (`GET /api/v1/events`, frente M): uma linha por evento emitido pela porta
+  // `scheduleWebhookEvent`, SÓ nas orgs que ligaram o recurso (`eventFeedSettings`). `payload` já mascarado
+  // (telefone/e-mail). Retenção de `EVENT_FEED_RETENTION_DAYS` com limpeza por cron em lotes. Fora do backup
+  // (registro técnico), dentro da purga da org.
+  eventFeed: defineTable({
+    organizationId: v.id("organizations"),
+    /** Mesmo id da entrega do webhook (`X-HNBCRM-Event-Id`). */
+    eventId: v.string(),
+    event: v.string(),
+    payload: v.any(),
+    createdAt: v.number(),
+  })
+    .index("by_organization_and_created", ["organizationId", "createdAt"])
+    .index("by_created", ["createdAt"]),
+
+  // Liga/desliga o feed de eventos por org (1 linha, criada ao ligar pela tela; ausente = desligado). Tabela à parte
+  // (não `organizations`): a porta de eventos lê isto em toda mutation que emite, e o doc da org é muito escrito.
+  eventFeedSettings: defineTable({
+    organizationId: v.id("organizations"),
+    enabled: v.boolean(),
+    updatedAt: v.number(),
+    updatedBy: v.optional(v.id("teamMembers")),
+  }).index("by_organization", ["organizationId"]),
+
+  // Arrendamento da limpeza do feed (plataforma, sem org): 1 linha, `key` = "cleanup". Só a cadeia com o `token` atual
+  // continua; o cron de hora em hora não abre uma segunda cadeia enquanto `leaseUntil` não vence.
+  eventFeedMaintenance: defineTable({
+    key: v.string(),
+    token: v.string(),
+    leaseUntil: v.number(),
+  }).index("by_key", ["key"]),
 
   // Fila/histórico de entregas de webhook: uma linha por (evento, webhook) e por
   // reenvio/teste. Guarda só o resultado (status HTTP, duração, erro curto) —

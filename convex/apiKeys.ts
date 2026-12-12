@@ -285,6 +285,8 @@ export const internalWhoAmI = internalQuery({
       }),
       permissions: v.record(v.string(), v.string()),
       limits: v.object({ requestsPerMinute: v.number(), windowSeconds: v.number() }),
+      /** Feed de eventos (`GET /api/v1/events`) ligado na org; desligado = a rota responde 409. */
+      eventFeed: v.object({ enabled: v.boolean() }),
     })
   ),
   handler: async (ctx, args) => {
@@ -301,6 +303,10 @@ export const internalWhoAmI = internalQuery({
           .first()
       : null;
     const sched = resolveSchedSettings(schedDoc);
+    const feedSettings = await ctx.db
+      .query("eventFeedSettings")
+      .withIndex("by_organization", (q) => q.eq("organizationId", org._id))
+      .first();
     const aiBookingMode = !modules.scheduling ? "off" : sched.ai.book === "auto" && sched.ai.autoAck === undefined ? "propose" : sched.ai.book;
     return {
       organization: {
@@ -323,6 +329,7 @@ export const internalWhoAmI = internalQuery({
       },
       permissions: { ...(permissions as unknown as Record<string, string>) },
       limits: { requestsPerMinute: RATE_LIMIT_PER_WINDOW, windowSeconds: RATE_WINDOW_MS / 1000 },
+      eventFeed: { enabled: feedSettings?.enabled === true },
     };
   },
 });

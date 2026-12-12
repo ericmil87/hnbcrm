@@ -410,6 +410,8 @@ export async function setContactRelationCore(
     event: "contact.updated",
     payload: {
       contactId: contact._id,
+      // Mesmo formato da edição de campos (`lib/contactEvents.ts`): `changedFields` + `changes`/`previous`.
+      changedFields: ["relation"],
       changes: { relation },
       previous: { relation: previous },
       source,

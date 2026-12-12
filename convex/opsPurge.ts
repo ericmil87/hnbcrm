@@ -86,6 +86,9 @@ const ORG_TABLES: { table: string; index: string }[] = [
   { table: "webhookDeliveryState", index: "by_organization" },
   { table: "webhookDeliveryHealth", index: "by_organization" },
   { table: "webhooks", index: "by_organization" },
+  // Feed de eventos (frente M): registro técnico de 7 dias e o interruptor da org.
+  { table: "eventFeed", index: "by_organization_and_created" },
+  { table: "eventFeedSettings", index: "by_organization" },
   { table: "agentRuns", index: "by_organization_and_started" },
   { table: "aiUsageMonthly", index: "by_organization_and_month" },
   // Billing (B1): comercial (PII: documento, e-mail) e pacotes pré-pagos. LGPD: sai com a org.

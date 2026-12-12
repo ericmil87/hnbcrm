@@ -4,6 +4,16 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 
 ## [Unreleased]
 
+### Eventos: lista única, eventos novos, feed para puxar e sincronização
+
+- **Lista única de eventos (104):** a tela de webhooks, a página de desenvolvedores, a referência para IA e a especificação OpenAPI mostram a mesma lista. Na tela, os eventos viram caixas de seleção agrupadas por área. Salvar um webhook com um nome que não existe é recusado, com a sugestão do nome certo; nomes inválidos que já estavam salvos continuam lá, marcados como "não existe".
+- **Eventos novos:** contato criado, excluído, alterado e liberado para receber mensagens de novo; conversa criada, atribuída, arquivada e desarquivada; status de entrega da mensagem e falha de envio; canal conectado de novo; e falha no aviso de agendamento ao cliente. Nenhum traz telefone ou e-mail.
+- **Status de entrega só para quem pede:** o evento de status de entrega de cada mensagem tem volume alto e só chega ao webhook que o marca pelo nome; "Todos os eventos" não o inclui. Recibos em lote chegam como um único evento com a lista de mensagens (até 200).
+- **Atenção, `contact.updated` dispara mais:** agora também na edição de campos do contato (pela tela ou pela API), não só na troca de tipo. O corpo continua compatível: traz `changedFields` (os nomes dos campos) e mantém `changes` e `previous` (vazios na edição de campos; preenchidos na troca de tipo). Atualização automática (foto, verificação de WhatsApp, enriquecimento pela IA) não dispara.
+- **Mascarar dados pessoais nos webhooks:** a opção agora se chama "Mascarar dados pessoais (telefone, e-mail, textos)". Ligada (padrão nos webhooks novos; os antigos continuam como estavam), o aviso vai sem o texto de mensagens, notas e comentários, sem nomes de quem escreveu, e-mails e motivos digitados, com telefone só com os 4 últimos dígitos, com só os nomes dos campos alterados e, nos eventos de lead, sem o título. O detalhe se busca pela API com o identificador.
+- **Feed de eventos (Configurações → Feed de eventos):** sistemas e agentes de IA sem endereço público podem buscar os mesmos eventos em `GET /api/v1/events`, com cursor e guardados por 7 dias. Vem desligado. Cada chave só recebe as áreas que pode ver. O feed guarda sempre a versão com dados pessoais mascarados. No MCP: `crm_poll_events` e `crm_list_event_types` (106 ferramentas com `crm_whoami`), e `GET /api/v1/me` diz se o feed está ligado. Cada evento traz um identificador único, o mesmo do webhook (`X-HNBCRM-Event-Id` e campo `id` do corpo), para evitar processar duas vezes.
+- **Sincronização incremental:** as listas de leads, contatos, conversas e tarefas aceitam `updatedSince` (só o que mudou desde um instante; data sozinha conta da meia-noite) e devolvem `syncedUntil`, o valor a usar na próxima vez. A lista de repasses aceita `conversationId`, `leadId` e `since`. As ferramentas do MCP também.
+
 ### Chaves de API mais seguras
 
 - **Nova consulta "quem sou eu"** (`GET /api/v1/me` e a ferramenta `crm_whoami` no MCP): mostra a conta, o membro dono da chave, o que a chave pode fazer e como a agenda trata agentes. Agentes devem começar por ela.

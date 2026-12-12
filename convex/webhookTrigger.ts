@@ -3,6 +3,7 @@ import { internalMutation } from "./_generated/server";
 import { WEBHOOK_SCAN_LIMIT, webhookMatches } from "./lib/webhookDispatch";
 import { buildWebhookBody, generateWebhookEventId } from "./lib/webhookDelivery";
 import { enqueueDelivery } from "./lib/webhookQueue";
+import { redactEventPayload } from "./lib/webhookEvents";
 
 /**
  * Enfileira um evento. Agendada DIRETO pela porta `scheduleWebhookEvent`
@@ -32,16 +33,27 @@ export const internalEnqueueEvent = internalMutation({
     const matching = webhooks.filter((w) => webhookMatches(w, args.event));
     if (matching.length === 0) return 0;
     const now = Date.now();
+    // `eventId` vem da porta (`newEventId`, o MESMO da linha do feed); o gerador local é só reserva para jobs antigos.
     const eventId = args.eventId ?? generateWebhookEventId();
-    const payloadId = await ctx.db.insert("webhookPayloads", {
-      organizationId: args.organizationId,
-      eventId,
-      event: args.event,
-      body: buildWebhookBody({ eventId, event: args.event, timestamp: now, data: args.payload }),
-      createdAt: now,
-    });
-    for (const webhook of matching) {
-      await enqueueDelivery(ctx, { webhook, eventId, event: args.event, payloadId, now });
+    // `redactPii` (Mascarar dados pessoais) é decidido AQUI, antes de montar e assinar o corpo: no máximo duas variantes
+    // gravadas (mascarada e completa), só as que têm destinatário. O worker e o "Reenviar" usam o corpo gravado.
+    const variants: Array<{ redact: boolean; hooks: typeof matching }> = [
+      { redact: false, hooks: matching.filter((w) => w.redactPii !== true) },
+      { redact: true, hooks: matching.filter((w) => w.redactPii === true) },
+    ];
+    for (const variant of variants) {
+      if (variant.hooks.length === 0) continue;
+      const data = variant.redact ? redactEventPayload(args.event, args.payload) : args.payload;
+      const payloadId = await ctx.db.insert("webhookPayloads", {
+        organizationId: args.organizationId,
+        eventId,
+        event: args.event,
+        body: buildWebhookBody({ eventId, event: args.event, timestamp: now, data }),
+        createdAt: now,
+      });
+      for (const webhook of variant.hooks) {
+        await enqueueDelivery(ctx, { webhook, eventId, event: args.event, payloadId, now });
+      }
     }
     return matching.length;
   },

@@ -10,6 +10,7 @@ import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import schema from "./schema";
 import { scheduleWebhookEvent, webhookMatches, WEBHOOK_SCAN_LIMIT } from "./lib/webhookDispatch";
+import type { WebhookEventName } from "./lib/webhookEvents";
 
 const modules = import.meta.glob("./**/!(*.*.*)*.*s");
 
@@ -55,7 +56,7 @@ async function addWebhook(
   });
 }
 
-async function emit(t: T, organizationId: Id<"organizations">, event: string) {
+async function emit(t: T, organizationId: Id<"organizations">, event: WebhookEventName) {
   return await t.run(async (ctx) =>
     scheduleWebhookEvent(ctx, { organizationId, event, payload: { x: 1 } })
   );
@@ -119,7 +120,10 @@ describe("scheduleWebhookEvent", () => {
     expect(await emit(t, org, "lead.created")).toBe(true);
     const jobs = await webhookJobs(t);
     expect(jobs).toHaveLength(1);
-    expect(jobs[0].args[0]).toEqual({ organizationId: org, event: "lead.created", payload: { x: 1 } });
+    // `eventId` nasce na porta (o mesmo do feed); o resto chega intacto.
+    const { eventId, ...rest } = jobs[0].args[0] as { eventId: string };
+    expect(rest).toEqual({ organizationId: org, event: "lead.created", payload: { x: 1 } });
+    expect(eventId).toMatch(/^evt_[0-9a-z]+_[0-9a-z]{12}$/);
   });
 
   test("evento exato → 1 job; vários webhooks casando continuam sendo 1 job", async () => {
@@ -195,7 +199,7 @@ describe("memo por transação", () => {
     await addWebhook(t, org, ["*"]);
     const queried = await t.run(async (ctx) => {
       const spy = vi.spyOn(ctx.db, "query");
-      for (const event of ["lead.created", "lead.updated", "message.received"]) {
+      for (const event of ["lead.created", "lead.updated", "message.received"] as const) {
         expect(await scheduleWebhookEvent(ctx, { organizationId: org, event, payload: {} })).toBe(true);
       }
       const calls = spy.mock.calls.filter(([table]) => table === "webhooks").length;
@@ -215,8 +219,8 @@ describe("memo por transação", () => {
     expect(await emit(t, org, "lead.created")).toBe(false);
     // na mesma transação, a OUTRA org tem a própria leitura
     await t.run(async (ctx) => {
-      expect(await scheduleWebhookEvent(ctx, { organizationId: org, event: "x", payload: {} })).toBe(false);
-      expect(await scheduleWebhookEvent(ctx, { organizationId: other, event: "x", payload: {} })).toBe(true);
+      expect(await scheduleWebhookEvent(ctx, { organizationId: org, event: "lead.created", payload: {} })).toBe(false);
+      expect(await scheduleWebhookEvent(ctx, { organizationId: other, event: "lead.created", payload: {} })).toBe(true);
     });
     // webhook criado depois: a transação seguinte enxerga
     await addWebhook(t, org, ["*"]);

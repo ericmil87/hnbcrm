@@ -7,7 +7,7 @@ export function registerPipelineTools(
 ) {
   server.tool(
     "crm_whoami",
-    "Who am I? Call this FIRST. Returns the organization (id, name, slug, timezone, defaultCountryCode, enabled modules, agenda.aiBookingMode and agenda.aiChangesEnabled), the member that owns this API key (id, name, type human|ai, role), the key itself (name, actsAs agent|person, expiresAt, readOnly) and the EFFECTIVE permissions per category (key permissions intersected with the member's) plus rate limits. Use member.id as your own id (assignedTo, \"my tasks\"). With actsAs=agent you never give person-only acknowledgements (optOutAck, notOnWhatsappAck, contact relation, agenda force/status/closures): leave the work ready and ask a human. No e-mail and no secrets are returned.",
+    "Who am I? Call this FIRST. Returns the organization (id, name, slug, timezone, defaultCountryCode, enabled modules, agenda.aiBookingMode and agenda.aiChangesEnabled), the member that owns this API key (id, name, type human|ai, role), the key itself (name, actsAs agent|person, expiresAt, readOnly) and the EFFECTIVE permissions per category (key permissions intersected with the member's) plus rate limits and eventFeed.enabled (whether crm_poll_events works in this organization). Use member.id as your own id (assignedTo, \"my tasks\"). With actsAs=agent you never give person-only acknowledgements (optOutAck, notOnWhatsappAck, contact relation, agenda force/status/closures): leave the work ready and ask a human. No e-mail and no secrets are returned.",
     {},
     { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     async () => {

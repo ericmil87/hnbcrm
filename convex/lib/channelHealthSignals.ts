@@ -404,3 +404,35 @@ export async function emitChannelDegraded(ctx: MutationCtx, args: EmitChannelDeg
   }
   return true;
 }
+
+// ── Canal conectado (frente M) ──────────────────────────────────────────────
+
+/**
+ * Webhook `channel.connected`: o par "voltou" do `channel.session_lost`. Chamado na TRANSIÇÃO para conectado
+ * (sessão do bridge virou `connected` em `channelConfigs.internalRecordHealthCheck`; número Meta WhatsApp gravado em
+ * `createChannelConfig`; Instagram/Messenger conectados ou reconectados no OAuth). Telefone mascarado, conta pelos 4
+ * últimos dígitos: o mesmo critério do `channel.session_lost`.
+ */
+export async function emitChannelConnected(
+  ctx: MutationCtx,
+  config: Doc<"channelConfigs">,
+  opts: { firstTime: boolean }
+): Promise<void> {
+  const provider =
+    config.channel === "instagram" || config.channel === "messenger" ? config.channel : (config.provider ?? "meta");
+  const accountId =
+    config.channel === "instagram" ? config.instagramAccountId : config.channel === "messenger" ? config.messengerPageId : undefined;
+  await scheduleWebhookEvent(ctx, {
+    organizationId: config.organizationId,
+    event: "channel.connected",
+    payload: {
+      channelConfigId: config._id,
+      channel: config.channel,
+      provider,
+      firstTime: opts.firstTime,
+      ...(config.channel === "whatsapp"
+        ? { phoneDisplay: maskPhoneDisplay(config.bridgePhone ?? config.displayPhoneNumber) }
+        : { accountMasked: accountId ? maskExternalId(accountId) : "" }),
+    },
+  });
+}

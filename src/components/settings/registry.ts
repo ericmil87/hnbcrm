@@ -386,4 +386,14 @@ export const SETTINGS_PANELS: ReadonlyArray<SettingsPanelDef> = [
     permission: view,
     Component: lazy(() => import("./advanced/WebhooksPanel").then((m) => ({ default: m.WebhooksPanel }))),
   },
+  {
+    id: "event-feed",
+    group: "avancado",
+    label: "Feed de eventos",
+    description: "Eventos do CRM para a API buscar, sem webhook",
+    icon: Webhook,
+    keywords: ["eventos", "feed", "api", "integração", "polling", "mcp", "sincronizar"],
+    permission: view,
+    Component: lazy(() => import("./advanced/EventFeedPanel").then((m) => ({ default: m.EventFeedPanel }))),
+  },
 ];

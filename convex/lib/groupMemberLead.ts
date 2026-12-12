@@ -23,6 +23,7 @@ import {
 import { channelConfigPatchFor } from "./conversationListFields";
 import { findParticipantByKey, patchParticipantByKey } from "./groupParticipantsStore";
 import { contactRelationMirrorFor } from "./contactRelationGuard";
+import { emitConversationCreated } from "./conversationEvents";
 
 export interface GroupMemberLeadResult {
   contactId: Id<"contacts">;
@@ -94,6 +95,14 @@ export async function createLeadFromGroupMemberCore(
       messageCount: 0,
       createdAt: now,
       updatedAt: now,
+    });
+    await emitConversationCreated(ctx, {
+      organizationId: group.organizationId,
+      conversationId,
+      kind: "direct",
+      channel: "whatsapp",
+      leadId,
+      channelConfigId: group.channelConfigId,
     });
   }
 

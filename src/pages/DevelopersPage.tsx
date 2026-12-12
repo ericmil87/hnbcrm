@@ -24,6 +24,16 @@ import { Card } from "@/components/ui/Card";
 import { cn } from "@/lib/utils";
 import { CodeBlock } from "@/components/developers/CodeBlock";
 import { ALL_ENDPOINTS, API_CATEGORIES, getEndpointsByCategory } from "@/lib/apiRegistry";
+import {
+  EVENT_FEED_RETENTION_DAYS,
+  WEBHOOK_EVENT_AREAS,
+  WEBHOOK_EVENTS,
+  type WebhookEventArea,
+  type WebhookEventDef,
+} from "../../convex/lib/webhookEvents";
+
+/** Ordem das áreas na lista de eventos (a do catálogo). */
+const WEBHOOK_EVENT_AREA_ORDER = Object.keys(WEBHOOK_EVENT_AREAS) as WebhookEventArea[];
 import { SEO } from "@/components/SEO";
 import { Footer } from "@/components/landing/Footer";
 import { BrandLogo } from "@/components/ui/BrandLogo";
@@ -508,7 +518,7 @@ npm run dev`}</CodeBlock>
               Tools MCP — Referência
             </h2>
             <p className="text-text-secondary">
-              O servidor MCP expõe 104 ferramentas organizadas por categoria. Cada
+              O servidor MCP expõe 106 ferramentas organizadas por categoria. Cada
               ferramenta corresponde a uma ação no CRM.
             </p>
 
@@ -1332,89 +1342,69 @@ cp -r .claude/skills/hnbcrm/ ~/.sua-plataforma/skills/hnbcrm/`}</CodeBlock>
             </p>
 
             <Card className="p-6 space-y-4">
-              <h3 className="font-semibold text-text-primary">Eventos disponíveis</h3>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                {[
-                  "lead.created",
-                  "lead.updated",
-                  "lead.deleted",
-                  "lead.stage_changed",
-                  "lead.won",
-                  "lead.lost",
-                  "lead.assigned",
-                  "contact.created",
-                  "contact.updated",
-                  "message.sent",
-                  "message.received",
-                  "handoff.requested",
-                  "handoff.accepted",
-                  "handoff.rejected",
-                  "handoff.canceled",
-                  "conversation.returned_to_ai",
-                  "conversation.bot_suspected",
-                  "conversation.bot_cleared",
-                  "conversation.transferred",
-                  "task.moved",
-                  "task.due_soon",
-                  "task.followup_executed",
-                  "task.followup_needs_human",
-                  "task_project.created",
-                  "task_project.updated",
-                  "task_project.archived",
-                  "task_project.deleted",
-                  "task_label.created",
-                  "task_label.updated",
-                  "task_label.deleted",
-                  "export.completed",
-                  "export.failed",
-                  "import.completed",
-                  "import.failed",
-                  "import.rolled_back",
-                  "campaign.created",
-                  "campaign.started",
-                  "campaign.paused",
-                  "campaign.resumed",
-                  "campaign.completed",
-                  "campaign.canceled",
-                  "campaign.recipient_replied",
-                  "contact.opted_out",
-                  "channel.session_lost",
-                  "group.joined",
-                  "group.left",
-                  "group.updated",
-                  "group.message.received",
-                  "group.message.sent",
-                  "group.post.activated",
-                  "group.post.pending",
-                  "group.post.sent",
-                  "group.post.failed",
-                  "group.post.paused",
-                  "group.post.ended",
-                  "calendar_event.created",
-                  "calendar_event.updated",
-                  "calendar_event.rescheduled",
-                  "calendar_event.completed",
-                  "calendar_event.cancelled",
-                  "calendar_event.deleted",
-                  "appointment.created",
-                  "appointment.approved",
-                  "appointment.confirmed",
-                  "appointment.rescheduled",
-                  "appointment.cancelled",
-                  "appointment.completed",
-                  "appointment.no_show",
-                  "appointment.needs_attention",
-                  "appointment.undone",
-                  "appointment.restored",
-                ].map((event) => (
-                  <code
-                    key={event}
-                    className="text-xs font-mono text-brand-400 bg-surface-overlay px-2 py-1.5 rounded border border-border"
-                  >
-                    {event}
-                  </code>
-                ))}
+              <h3 className="font-semibold text-text-primary">
+                Eventos disponíveis ({WEBHOOK_EVENTS.length})
+              </h3>
+              <p className="text-sm text-text-secondary">
+                Lista gerada do catálogo único de eventos (a mesma da tela de webhooks e de{" "}
+                <code className="text-brand-400 bg-surface-overlay px-1.5 py-0.5 rounded text-xs">GET /api/v1/events/types</code>).
+                Assine com o nome exato ou com{" "}
+                <code className="text-brand-400 bg-surface-overlay px-1.5 py-0.5 rounded text-xs">*</code>; um nome fora da
+                lista é recusado com sugestão. Grafias herdadas mantidas de propósito:{" "}
+                <code className="font-mono text-xs">task.cancelled</code>,{" "}
+                <code className="font-mono text-xs">appointment.cancelled</code> (dois &quot;l&quot;) e{" "}
+                <code className="font-mono text-xs">campaign.canceled</code>,{" "}
+                <code className="font-mono text-xs">handoff.canceled</code> (um).
+              </p>
+              <div className="space-y-4">
+                {WEBHOOK_EVENT_AREA_ORDER.map((area) => {
+                  const events = WEBHOOK_EVENTS.filter((e) => e.area === area);
+                  if (events.length === 0) return null;
+                  return (
+                    <div key={area} className="space-y-1.5">
+                      <h4 className="text-xs font-semibold uppercase tracking-wide text-text-muted">
+                        {WEBHOOK_EVENT_AREAS[area].label}
+                      </h4>
+                      <div className="divide-y divide-border rounded border border-border">
+                        {events.map((event) => {
+                          const def = event as WebhookEventDef;
+                          return (
+                            <div key={def.name} className="flex flex-col gap-1 px-3 py-2 sm:flex-row sm:items-start sm:gap-3">
+                              <code className="shrink-0 text-xs font-mono text-brand-400 sm:w-64">{def.name}</code>
+                              <span className="text-xs text-text-secondary">
+                                {def.description}
+                                {def.piiFields.length > 0 && (
+                                  <span className="text-semantic-warning"> · telefone completo ({def.piiFields.join(", ")})</span>
+                                )}
+                                {def.feed === false && <span className="text-text-muted"> · só webhook</span>}
+                              </span>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
+              <p className="text-sm text-text-secondary">
+                &quot;Mascarar dados pessoais (telefone, e-mail, textos)&quot; (<code className="font-mono text-xs">redactPii</code>):
+                ligada nos webhooks novos; os antigos seguem com o payload completo até alguém ligar. Ligada, saem do
+                corpo o texto de mensagens, notas e comentários, nomes de quem escreveu, e-mails e motivos digitados;
+                telefones vão só com os 4 últimos dígitos; edições trazem só os nomes dos campos (<code className="font-mono text-xs">changedFields</code>);
+                eventos de lead vêm sem o título. Busque o detalhe pela API com o id do payload. A máscara é aplicada
+                antes de montar e assinar o corpo; &quot;Reenviar&quot; manda o mesmo corpo guardado.
+              </p>
+              <p className="text-sm text-text-secondary">
+                <strong>Alto volume, só pelo nome:</strong> <code className="font-mono text-xs">message.status_updated</code>{" "}
+                (um por recibo de entrega) só chega ao webhook que o lista pelo nome; &quot;todos os eventos&quot; (<code className="font-mono text-xs">*</code>)
+                não o inclui. Recibos em lote (watermark) chegam como UM evento
+                com <code className="font-mono text-xs">messageIds</code> (até 200). O nome{" "}
+                <code className="font-mono text-xs">webhook.test</code> é reservado ao botão &quot;Enviar teste&quot; e não
+                pode ser assinado. <code className="font-mono text-xs">contact.updated</code> agora também dispara na
+                edição de campos: traz <code className="font-mono text-xs">changedFields</code> e mantém{" "}
+                <code className="font-mono text-xs">changes</code>/<code className="font-mono text-xs">previous</code> (vazios
+                na edição de campos).
+              </p>
             </Card>
 
             <Card className="p-6 space-y-4">
@@ -1601,6 +1591,68 @@ def hnbcrm_webhook():
                 evento de teste (<code className="text-brand-400 bg-surface-overlay px-1.5 py-0.5 rounded text-xs">webhook.test</code>,
                 com dados fictícios). Depois de 10 falhas seguidas ao longo de mais de 24 h o webhook é desativado
                 sozinho, os administradores recebem um aviso e a tela mostra o motivo; reative quando o receptor voltar.
+              </p>
+            </Card>
+
+            <Card id="puxar-eventos" className="p-6 space-y-4 scroll-mt-24">
+              <h3 className="font-semibold text-text-primary">Puxar eventos (sem URL pública)</h3>
+              <p className="text-sm text-text-secondary">
+                Para scripts e agentes de IA que não recebem webhook: os mesmos eventos, lidos com um cursor em{" "}
+                <code className="text-brand-400 bg-surface-overlay px-1.5 py-0.5 rounded text-xs">GET /api/v1/events</code>{" "}
+                (no MCP, <code className="font-mono text-xs">crm_poll_events</code>). Vem <strong>desligado</strong>: um
+                administrador liga em Configurações &gt; Feed de eventos. Desligado, a rota responde 409{" "}
+                <code className="font-mono text-xs">event_feed_disabled</code>. Os eventos ficam {EVENT_FEED_RETENTION_DAYS}{" "}
+                dias e aparecem uns 5 s depois de acontecer. O que fica guardado: nome, hora e o{" "}
+                <code className="font-mono text-xs">data</code> com a máscara de dados pessoais acima sempre aplicada
+                (ids, situações, nomes de campos, telefone com 4 dígitos; nunca textos, nomes de quem escreveu nem
+                e-mails). Busque o detalhe pela API com o id. Desligar para de guardar na hora (o já guardado sai em
+                até 7 dias); religar volta a guardar dali em diante, sem o período desligado.{" "}
+                <code className="font-mono text-xs">GET /api/v1/me</code> diz se está ligado
+                (<code className="font-mono text-xs">eventFeed.enabled</code>).
+              </p>
+              <ul className="list-disc space-y-1 pl-5 text-sm text-text-secondary">
+                <li>
+                  Comece com <code className="font-mono text-xs">after=now</code>, guarde o{" "}
+                  <code className="font-mono text-xs">nextCursor</code> e mande em{" "}
+                  <code className="font-mono text-xs">after</code> na próxima chamada (sempre, mesmo sem eventos).
+                </li>
+                <li>
+                  <code className="font-mono text-xs">hasMore: true</code> = chame de novo na hora; senão, consulte a cada 15 a
+                  30 segundos. O cursor não pula nem repete evento.
+                </li>
+                <li>
+                  O <code className="font-mono text-xs">id</code> do evento é o mesmo do cabeçalho{" "}
+                  <code className="font-mono text-xs">X-HNBCRM-Event-Id</code> do webhook: dá para deduplicar entre os dois.
+                </li>
+                <li>
+                  A chave só recebe as áreas que a permissão dela lê (leads, conversas, tarefas e agenda exigem &quot;ver
+                  todos&quot;). Chave de membro restrito à própria carteira recebe 403: use{" "}
+                  <code className="font-mono text-xs">updatedSince</code> nas listas.
+                </li>
+                <li>
+                  <code className="font-mono text-xs">message.status_updated</code> e{" "}
+                  <code className="font-mono text-xs">group.message.received</code> são só webhook (volume alto).
+                </li>
+              </ul>
+              <CodeBlock language="bash">{`curl -H "X-API-Key: $HNBCRM_API_KEY" \\
+  "$HNBCRM_API_URL/api/v1/events?after=now&types=lead.created,message.received&limit=100"
+
+# { "events": [{ "id": "evt_...", "type": "lead.created", "createdAt": 1765..., "data": { ... } }],
+#   "nextCursor": "eyJj...", "hasMore": false }`}</CodeBlock>
+              <h4 className="text-sm font-semibold text-text-primary">Sincronização incremental</h4>
+              <p className="text-sm text-text-secondary">
+                <code className="font-mono text-xs">GET /leads</code>, <code className="font-mono text-xs">/contacts</code>,{" "}
+                <code className="font-mono text-xs">/conversations</code> e <code className="font-mono text-xs">/tasks</code>{" "}
+                aceitam <code className="font-mono text-xs">updatedSince</code> (ms ou ISO; data sozinha = 00:00 no fuso da
+                organização): só o que mudou desde o instante, do mais antigo ao mais novo, sem os outros filtros. Siga o{" "}
+                <code className="font-mono text-xs">nextCursor</code> enquanto houver{" "}
+                <code className="font-mono text-xs">hasMore</code>; depois, use o{" "}
+                <code className="font-mono text-xs">syncedUntil</code> da resposta como o próximo{" "}
+                <code className="font-mono text-xs">updatedSince</code>. A entrega é ao menos uma vez: deduplique por{" "}
+                <code className="font-mono text-xs">_id</code>. <code className="font-mono text-xs">GET /handoffs</code>{" "}
+                aceita <code className="font-mono text-xs">conversationId</code>, <code className="font-mono text-xs">leadId</code> e{" "}
+                <code className="font-mono text-xs">since</code> (mesmo <code className="font-mono text-xs">syncedUntil</code>; id
+                malformado = 400).
               </p>
             </Card>
 

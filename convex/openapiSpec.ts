@@ -1,6 +1,7 @@
 // OpenAPI 3.1.0 specification for the ClawCRM REST API
 // Served at /api/v1/openapi.json
 import { SCHEDULING_PATHS, SCHEDULING_SCHEMAS, SCHEDULING_TAG, SCHEDULING_WEBHOOKS } from "./openapiScheduling";
+import { CATALOG_WEBHOOKS, EVENTS_PATHS, EVENTS_TAG, addSyncParams } from "./openapiEvents";
 
 const OPENAPI_BASE = `{
   "openapi": "3.1.0",
@@ -1323,6 +1324,11 @@ const OPENAPI_BASE = `{
                         "requestsPerMinute": { "type": "number" },
                         "windowSeconds": { "type": "number" }
                       }
+                    },
+                    "eventFeed": {
+                      "type": "object",
+                      "description": "Feed de eventos (GET /api/v1/events) ligado na organização; desligado = 409",
+                      "properties": { "enabled": { "type": "boolean" } }
                     }
                   }
                 }
@@ -3146,7 +3152,8 @@ const OPENAPI_BASE = `{
 }`;
 
 /**
- * Spec servida: o texto acima + a Agenda v2 (I1), montada como objeto em `openapiScheduling.ts` (sem escape de aspas).
+ * Spec servida: o texto acima + a Agenda v2 (I1), montada como objeto em `openapiScheduling.ts` (sem escape de aspas),
+ * + o feed de eventos e o catálogo de webhooks (`openapiEvents.ts`).
  * Serializada UMA vez no carregamento do módulo; `openapiSpec.test.ts` valida o JSON e o casamento com `ROUTE_PERMISSIONS`.
  */
 function buildSpec(): string {
@@ -3160,6 +3167,11 @@ function buildSpec(): string {
   Object.assign(spec.paths, SCHEDULING_PATHS);
   Object.assign(spec.components.schemas, SCHEDULING_SCHEMAS);
   spec.webhooks = { ...(spec.webhooks ?? {}), ...SCHEDULING_WEBHOOKS };
+  // Feed de eventos e sincronização incremental (frente M): webhooks do catálogo único, rotas /events e updatedSince.
+  spec.tags.push(EVENTS_TAG);
+  Object.assign(spec.paths, EVENTS_PATHS);
+  addSyncParams(spec.paths);
+  spec.webhooks = { ...CATALOG_WEBHOOKS, ...spec.webhooks };
   return JSON.stringify(spec, null, 2);
 }
 

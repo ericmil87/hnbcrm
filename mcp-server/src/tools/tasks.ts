@@ -67,7 +67,7 @@ export function registerTaskTools(server: McpServer, client: HnbCrmClient) {
 
   server.tool(
     "crm_list_tasks",
-    "List tasks in the CRM with optional filters by status, priority, assignee, linked lead/contact, type, activity type, and due date range. Paginated: the answer has hasMore and nextCursor; pass nextCursor as cursor to get the next page. For overdue tasks, combine status=pending with dueBefore=now (\"overdue\" is not a status).",
+    "List tasks in the CRM with optional filters by status, priority, assignee, linked lead/contact, type, activity type, and due date range. Paginated: the answer has hasMore and nextCursor; pass nextCursor as cursor to get the next page. For overdue tasks, combine status=pending with dueBefore=now (\"overdue\" is not a status). Incremental sync: updatedSince (epoch ms or ISO 8601) returns only records changed from that instant, oldest change first, as raw records (no embedded joins); it cannot be combined with the other filters. Follow nextCursor while hasMore is true, then keep the highest updatedAt you saw for the next sync (at-least-once: dedupe by _id).",
     {
       status: z
         .enum(["pending", "in_progress", "completed", "cancelled"])
@@ -99,6 +99,10 @@ export function registerTaskTools(server: McpServer, client: HnbCrmClient) {
         .union([z.string(), z.number()])
         .optional()
         .describe("Only tasks due after this date: same date rules as dueBefore"),
+      updatedSince: z
+        .union([z.number(), z.string()])
+        .optional()
+        .describe("Incremental sync: only records changed from this instant (epoch ms or ISO 8601; a date alone = 00:00 of that day in the org timezone), ascending by updatedAt; not combinable with the other filters. The answer has syncedUntil: once hasMore is false, use it as the next updatedSince. At-least-once: dedupe by _id"),
       limit: z
         .number()
         .optional()
@@ -122,6 +126,7 @@ export function registerTaskTools(server: McpServer, client: HnbCrmClient) {
         // Dates go as received: the server converts them (organization timezone when there is no offset).
         if (args.dueBefore !== undefined && args.dueBefore !== "") params.dueBefore = String(args.dueBefore);
         if (args.dueAfter !== undefined && args.dueAfter !== "") params.dueAfter = String(args.dueAfter);
+        if (args.updatedSince !== undefined && args.updatedSince !== "") params.updatedSince = String(args.updatedSince);
         if (args.limit) params.limit = String(args.limit);
         if (args.cursor) params.cursor = args.cursor;
         const result = await client.get("/api/v1/tasks", params);

@@ -20,6 +20,7 @@ import {
 } from "./lib/campaignAuth";
 import { normalizeCampaignPhone } from "./lib/phone";
 import { resolveDefaultCountry } from "./lib/orgPhone";
+import { maskPiiValue } from "./lib/webhookEvents";
 import { scheduleWebhookEvent } from "./lib/webhookDispatch";
 import { assertHumanActor } from "./lib/agentActor";
 
@@ -230,6 +231,19 @@ export async function removeOptOutHandler(ctx: MutationCtx, args: RemoveOptOutAr
       description: `Removeu ${row.phone} da lista de supressão`,
       severity: "high",
       createdAt: Date.now(),
+    });
+    // O número pode voltar a receber mensagens. Sem o telefone (só os 4 últimos dígitos): o id do opt-out e o contato
+    // bastam para reconciliar com o `contact.opted_out` que o integrador já recebeu.
+    await scheduleWebhookEvent(ctx, {
+      organizationId: row.organizationId,
+      event: "contact.opted_in",
+      payload: {
+        optOutId: row._id,
+        ...(row.contactId ? { contactId: row.contactId } : {}),
+        source: row.source,
+        by: member._id,
+        phoneMasked: maskPiiValue(row.phone),
+      },
     });
     return null;
   }
