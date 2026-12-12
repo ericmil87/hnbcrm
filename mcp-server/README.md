@@ -41,7 +41,8 @@ npm install -g hnbcrm-mcp
 - **Read-only mode:** with `HNBCRM_READ_ONLY=true` all tools stay listed, but any call that would write (including POST previews such as `crm_preview_appointment`) fails locally with a clear message.
 - **Destructive actions need `confirm`:** tools that delete data or discard content (`crm_delete_campaign`, `crm_reject_group_post`, `crm_set_group_monitored` with `monitored=false`) require `confirm: true`, and the descriptions tell the agent to pass it only after a human said yes.
 - **Opt-out:** `crm_start_conversation` and `crm_send_template_message` refuse a number that asked not to be contacted (HTTP 409 with `optOut: true`). `optOutAck: true` is accepted only after a human confirmed, is audited as high severity and is refused for AI members' keys.
-- **Idempotency:** `crm_send_template_message` requires an `idempotencyKey` (reuse it to retry the same send; the same key with other data is a 409). `crm_book_appointment` requires one too. Writes without a key are never retried automatically.
+- **Idempotency:** `crm_send_template_message` requires an `idempotencyKey` (reuse it to retry the same send; the same key with other data is a 409). `crm_book_appointment` requires one too. `crm_send_message` and `crm_send_group_message` generate one per call when the agent does not pass it (and return it), so a 429/503 is retried safely and the agent can repeat the same send after a timeout by passing that key back. Writes without a key are never retried automatically.
+- **Server guards for agents:** with an AI member's key the API refuses acts of a person (launch/resume a campaign, retry a completed campaign or one paused by the plan quota, remove an opt-out, activate a group post, approve a group post text, really change an ACTIVE group post, `notOnWhatsappAck`: 403 `human_ack_required`) and, on `crm_send_message`, writing to an opted-out number that has not written since (409 `opt_out`; replying to someone who wrote after opting out is allowed), to a contact marked as not a customer (`non_customer`), over a human who took over (`human_owns_conversation`) or over the built-in AI attendant (`native_ai_active`); the official WhatsApp 24h window closed is 409 `window_closed` for any key; the AI send cap (per conversation, and per AI member across all its keys) is 429 `send_cap`. The agent guards and the cap also apply to `crm_send_template_message` and to the first message of `crm_start_conversation`. The tool error carries a `nextStep`.
 - **Errors:** a tool error carries the HTTP status and the response body (for example `optOut`, `violations`, `alternatives`), never a stack trace or the API key. An invalid or missing API key is a 401.
 - Error messages never include the API key.
 
@@ -347,9 +348,9 @@ WhatsApp bulk-messaging campaigns (official Cloud API or unofficial bridge). Lau
 | `crm_campaign_report` | Delivery/read/reply/opt-out rates, error breakdown, cost, progress |
 | `crm_create_campaign` | Create a DRAFT campaign (text variants or Meta template + audience) |
 | `crm_add_campaign_recipients` | Add recipients: phone entries (≤500) or CSV text with mapping (dry-run first) |
-| `crm_launch_campaign` | Launch a draft — requires `consentAck` (+ `bridgeRiskAck` on bridge; + `newNumberRiskAck` if the bridge number is < 3 days old) |
+| `crm_launch_campaign` | Launch a draft — requires `consentAck` (+ `bridgeRiskAck` on bridge; + `newNumberRiskAck` if the bridge number is < 3 days old); refused (403) for an AI member's key |
 | `crm_pause_campaign` | Pause sending |
-| `crm_resume_campaign` | Resume a paused campaign |
+| `crm_resume_campaign` | Resume a paused campaign; refused (403) for an AI member's key |
 | `crm_cancel_campaign` | Cancel (pending recipients are skipped) |
 | `crm_list_opt_outs` | Suppression list (numbers that never receive campaigns) |
 | `crm_add_opt_out` | Add a phone/contact to the suppression list |

@@ -19,6 +19,8 @@ import {
 import { encodeHeaderKey } from "./lib/importKeys";
 import { OPT_OUT_ERROR_PREFIX } from "./lib/startConversation";
 import { IDEMPOTENCY_KEY_REUSED_PREFIX, parseRestIdempotencyKey } from "./lib/restIdempotency";
+import { convexErrorText, parseHumanOnlyError } from "./lib/agentActor";
+import { parseSendGuardError } from "./lib/restSendGuard";
 import { NOT_ON_WHATSAPP_SEND_PREFIX } from "./lib/whatsappCheck";
 import { FORM_NOTE_PREFIX } from "./lib/inboundLeadWelcome";
 import { buildAttributionFromInput, sanitizeAttributionInput } from "./lib/leadAttribution";
@@ -1226,8 +1228,16 @@ http.route({
           400
         );
       }
+      if (body.optOutAck !== undefined && typeof body.optOutAck !== "boolean") {
+        return errorResponse("optOutAck deve ser booleano", 400);
+      }
+      // Idempotência opcional (cabeçalho `Idempotency-Key` ou `idempotencyKey` no corpo): repetição = 200 `created:false`.
+      const idem = parseRestIdempotencyKey(request.headers.get("Idempotency-Key") ?? body.idempotencyKey);
+      if (!idem.ok) return errorResponse(idem.error, 400);
 
-      const messageId = await ctx.runMutation(internal.conversations.internalSendMessage, {
+      // Guardas só da REST (opt-out, "não é cliente", conversa de humano, IA nativa, janela de 24 h, teto do agente):
+      // `conversations.internalSendMessageViaApi` → `lib/restSendGuard.ts`.
+      const result = await ctx.runMutation(internal.conversations.internalSendMessageViaApi, {
         conversationId: body.conversationId as Id<"conversations">,
         content: body.content ?? "",
         contentType: body.contentType || "text",
@@ -1245,10 +1255,17 @@ http.route({
         ...(isTranslationBody(body.translation) ? { translation: body.translation } : {}),
         // Aceite explícito de envio a número sem WhatsApp (lib/whatsappCheck).
         ...(body.notOnWhatsappAck === true ? { notOnWhatsappAck: true } : {}),
+        ...(body.optOutAck === true ? { optOutAck: true } : {}),
+        ...(idem.key !== undefined ? { idempotencyKey: idem.key, idempotencyScope: "send_message" as const } : {}),
       });
 
-      return jsonResponse({ success: true, messageId }, 201);
+      return jsonResponse(
+        { success: true, messageId: result.messageId, created: result.created },
+        result.created ? 201 : 200
+      );
     } catch (error) {
+      const guarded = sendErrorResponse(error);
+      if (guarded) return guarded;
       // Número marcado "sem WhatsApp": 409 — repetir com `notOnWhatsappAck: true`
       // só depois de um humano confirmar (mesma ideia do opt-out da Nova conversa).
       if (error instanceof ConvexError) {
@@ -1303,11 +1320,67 @@ function isTranslationBody(
 }
 
 /**
+ * Ato "só de pessoa" recusado para agente (`lib/agentActor.ts`): 403 `{ code: "human_ack_required" }`, com a
+ * mensagem que diz o que o agente pode fazer (deixar pronto e pedir a uma pessoa). null quando não é esse erro.
+ */
+function humanOnlyResponse(error: unknown): Response | null {
+  // `data` do ConvexError quando vier com a classe (texto exato); senão o `message` (prefixo do runtime, pilha).
+  const message = parseHumanOnlyError(convexErrorText(error));
+  if (message === null) return null;
+  return new Response(JSON.stringify({ error: message, code: "human_ack_required", humanRequired: true }), {
+    status: 403,
+    headers: { "Content-Type": "application/json", ...corsHeaders },
+  });
+}
+
+/**
+ * Guardas estruturadas de `lib/restSendGuard.ts` (409 `{error, code, ...}` ou 429 `send_cap` com `Retry-After`) e ato
+ * só de pessoa (403). Usada pelo envio, pelo `/send-template` e pelo `/start` (1ª mensagem do agente).
+ */
+function sendGuardResponse(error: unknown): Response | null {
+  const guard = parseSendGuardError(convexErrorText(error));
+  if (guard) {
+    const { status, retryAfterSeconds, ...rest } = guard;
+    const extra: Record<string, string> =
+      status === 429 && retryAfterSeconds !== undefined ? { "Retry-After": String(retryAfterSeconds) } : {};
+    return new Response(
+      JSON.stringify({ ...rest, ...(retryAfterSeconds !== undefined ? { retryAfterSeconds } : {}) }),
+      { status, headers: { "Content-Type": "application/json", ...corsHeaders, ...extra } }
+    );
+  }
+  return humanOnlyResponse(error);
+}
+
+/**
+ * Erros próprios do envio REST (`/conversations/send`, `/groups/send`): as guardas (`sendGuardResponse`) e chave de
+ * idempotência reaproveitada (409 `idempotency_key_reused`). null = o chamador segue com o mapeamento de sempre.
+ */
+function sendErrorResponse(error: unknown): Response | null {
+  const guarded = sendGuardResponse(error);
+  if (guarded) return guarded;
+  const raw = convexErrorText(error);
+  const reusedAt = raw.indexOf(IDEMPOTENCY_KEY_REUSED_PREFIX);
+  if (reusedAt !== -1) {
+    const message = plainErrorMessage(raw.slice(reusedAt + IDEMPOTENCY_KEY_REUSED_PREFIX.length).trim());
+    return new Response(JSON.stringify({ error: message, code: "idempotency_key_reused" }), {
+      status: 409,
+      headers: { "Content-Type": "application/json", ...corsHeaders },
+    });
+  }
+  // Conversa inexistente, de outra org ou fora da carteira: 404 (mesma resposta para as três).
+  if (/Conversa não encontrada|Conversation not found/.test(raw)) return errorResponse("Conversa não encontrada", 404);
+  return null;
+}
+
+/**
  * Erro das rotas de nova conversa: validação/regra (ConvexError PT-BR) → 400;
  * número em opt-out → 409 com `optOut: true` (repetir com `optOutAck: true`
  * só depois de um humano confirmar); falta de permissão → 403.
  */
 function startConversationError(error: unknown): Response {
+  // Guardas de agente na 1ª mensagem (409/429 estruturados) e atos só de pessoa (403), como no /conversations/send.
+  const guarded = sendGuardResponse(error);
+  if (guarded) return guarded;
   const raw = plainErrorMessage(error);
   if (raw === "API key required" || raw === "Invalid API key") return errorResponse(raw, 401);
   if (raw.includes("Rate limit exceeded")) return errorResponse(raw, 429);
@@ -4756,6 +4829,9 @@ http.route({
 // padrão de rota. Erros de domínio viram 400/403/404 em vez de 500.
 
 function campaignErrorResponse(error: unknown) {
+  // Ato só de pessoa (lançar/retomar, reenviar concluída, remover opt-out, ativar publicação) com chave de agente: 403.
+  const humanOnly = humanOnlyResponse(error);
+  if (humanOnly) return humanOnly;
   const message = error instanceof Error ? error.message : "Internal server error";
   if (/não encontrad/i.test(message)) return errorResponse(message, 404);
   if (/Permissão insuficiente|Rate limit/i.test(message)) return errorResponse(message, 403);
@@ -5416,6 +5492,8 @@ http.route({
       if (!body.content && !(attachments && attachments.length > 0)) {
         return errorResponse("content (or attachments) required", 400);
       }
+      const idem = parseRestIdempotencyKey(request.headers.get("Idempotency-Key") ?? body.idempotencyKey);
+      if (!idem.ok) return errorResponse(idem.error, 400);
       // Resolve a conversa da sala e re-checa o RBAC do membro da chave; o
       // envio em si é o MESMO caminho de POST /conversations/send (pacing,
       // webhook e dispatch inclusos).
@@ -5426,7 +5504,8 @@ http.route({
           actorMemberId: apiKeyRecord.teamMemberId,
         }
       );
-      const messageId = await ctx.runMutation(internal.conversations.internalSendMessage, {
+      // Idempotência e teto do agente: o MESMO wrapper REST de /conversations/send (escopo `group_send`).
+      const result = await ctx.runMutation(internal.conversations.internalSendMessageViaApi, {
         conversationId: target.conversationId,
         content: body.content ?? "",
         contentType: body.contentType || "text",
@@ -5436,12 +5515,15 @@ http.route({
           ? { replyToMessageId: body.replyToMessageId as Id<"messages"> }
           : {}),
         teamMemberId: apiKeyRecord.teamMemberId,
+        ...(idem.key !== undefined ? { idempotencyKey: idem.key, idempotencyScope: "group_send" as const } : {}),
       });
       return jsonResponse(
-        { success: true, messageId, conversationId: target.conversationId },
-        201
+        { success: true, messageId: result.messageId, conversationId: target.conversationId, created: result.created },
+        result.created ? 201 : 200
       );
     } catch (error) {
+      const guarded = sendErrorResponse(error);
+      if (guarded) return guarded;
       return groupErrorResponse(error);
     }
   }),

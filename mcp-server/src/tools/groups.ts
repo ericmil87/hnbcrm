@@ -1,7 +1,7 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { HnbCrmClient } from "../client.js";
-import { errorResult, successResult } from "../utils.js";
+import { errorResult, sendIdempotencyKey, successResult } from "../utils.js";
 
 const postSchedule = z
   .object({
@@ -102,7 +102,9 @@ export function registerGroupTools(server: McpServer, client: HnbCrmClient) {
 
   server.tool(
     "crm_send_group_message",
-    "Send a message to a WhatsApp GROUP the CRM is following. This writes to a room with people from outside the company and cannot be unsent — be sure before calling. To mention members, put '@FirstName' in the text AND pass their JIDs in mentions. Requires inbox:view_own.",
+    "Send a message to a WhatsApp GROUP the CRM is following. This writes to a room with people from outside the company and cannot be unsent — be sure before calling. To mention members, put '@FirstName' in the text AND pass their JIDs in mentions. " +
+      "With an AI member's key the server applies the AI send cap: HTTP 429 code send_cap with Retry-After after 5 AI messages in a row in the room without anyone else writing, or 30 per minute / 600 per hour per AI member (all its keys combined); follow nextStep, never loop. " +
+      "Every call carries an idempotencyKey (generated per call when you omit it, and returned in the result or the error): to repeat the SAME send after a timeout, call again with that same idempotencyKey; within 24h it returns the first message (created=false) instead of posting twice. Requires inbox:view_own.",
     {
       groupChatId: z.string(),
       content: z.string().describe("Message text"),
@@ -111,13 +113,21 @@ export function registerGroupTools(server: McpServer, client: HnbCrmClient) {
         .optional()
         .describe("JIDs of mentioned members (LID or phone JID, from crm_get_group participants)"),
       replyToMessageId: z.string().optional().describe("Quote this message in the room"),
+      idempotencyKey: z
+        .string()
+        .min(1)
+        .max(128)
+        .regex(/^[A-Za-z0-9._:-]+$/)
+        .optional()
+        .describe("Optional. Reuse the key a previous call reported to repeat the SAME send safely; omitted = a new key per call"),
     },
     { destructiveHint: false },
-    async (args) => {
+    async ({ idempotencyKey: givenKey, ...body }) => {
+      const idempotencyKey = sendIdempotencyKey(givenKey);
       try {
-        return successResult(await client.post("/api/v1/groups/send", args));
+        return successResult({ ...(await client.post("/api/v1/groups/send", body, { idempotencyKey })), idempotencyKey });
       } catch (e: any) {
-        return errorResult(e);
+        return errorResult(e, { idempotencyKey });
       }
     }
   );
@@ -193,7 +203,7 @@ export function registerGroupTools(server: McpServer, client: HnbCrmClient) {
 
   server.tool(
     "crm_approve_group_post",
-    "Approve the AI-generated text waiting for review on a scheduled group post, optionally replacing it with an edited version. Once approved it is published at the slot it was generated for. Requires campaigns:manage.",
+    "Approve the AI-generated text waiting for review on a scheduled group post, optionally replacing it with an edited version. Once approved it is published at the slot it was generated for. Requires campaigns:manage. Approval is the human check on that text: with an AI member's key the server REFUSES it (HTTP 403 code human_ack_required), with or without editedText. An agent may reject the text (crm_reject_group_post) and ask a person to approve it in the app.",
     {
       groupPostId: z.string(),
       editedText: z.string().optional().describe("Publish this text instead of the generated one"),
@@ -267,7 +277,7 @@ export function registerGroupTools(server: McpServer, client: HnbCrmClient) {
 
   server.tool(
     "crm_update_group_post",
-    "Edit a scheduled group post (name, target groups, schedule and/or content). It never changes the status: it does not activate or resume a post — a human does that in the app. A draft needs campaigns:full to be activated the first time; a paused post that has already run can be resumed with campaigns:manage, EXCEPT when its targets, schedule or content were edited by someone without campaigns:full (the member or the API key) — then only campaigns:full can reactivate it. Editing targets, content or schedule of an ACTIVE post requires campaigns:full — pause it first (crm_pause_group_post) or ask a human. Changing content discards any text waiting for approval. Ended posts cannot be edited. AI content with requiresApproval=false also needs campaigns:full, and onMissedApproval 'send' is not accepted here. Requires campaigns:manage.",
+    "Edit a scheduled group post (name, target groups, schedule and/or content). It never changes the status: it does not activate or resume a post — a human does that in the app. A draft needs campaigns:full to be activated the first time; a paused post that has already run can be resumed with campaigns:manage, EXCEPT when its targets, schedule or content were edited by someone without campaigns:full (the member or the API key) — then only campaigns:full can reactivate it. Editing targets, content or schedule of an ACTIVE post requires campaigns:full — pause it first (crm_pause_group_post) or ask a human; with an AI member's key it is REFUSED even with campaigns:full (HTTP 403 code human_ack_required): pause it and leave the change ready for a person to reactivate. Changing content discards any text waiting for approval. Ended posts cannot be edited. AI content with requiresApproval=false also needs campaigns:full, and onMissedApproval 'send' is not accepted here. Requires campaigns:manage.",
     {
       groupPostId: z.string(),
       name: z.string().optional(),

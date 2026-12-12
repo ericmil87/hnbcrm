@@ -68,11 +68,16 @@ import {
   assertManualSendAllowed,
   clearNotFoundFails,
   clearWhatsappCheck,
-  contactOfConversation,
   HUMAN_ACK_REQUIRED_ERROR,
-  isOptedOutAnySpelling,
   recordNotOnWhatsappAck,
 } from "./lib/whatsappCheck";
+import { isAgentActor } from "./lib/agentActor";
+import {
+  assertAgentConversationGuards,
+  assertRestSendAllowed,
+  conversationRecipientOptedOut,
+  takeAgentSendSlot,
+} from "./lib/restSendGuard";
 import { OPT_OUT_ERROR_PREFIX } from "./lib/startConversation";
 import { fingerprintOf, matchRestIdempotency, recordRestIdempotency } from "./lib/restIdempotency";
 import { RADAR_MIN_CHARS, matchesKeyword } from "./lib/groupAgentCore";
@@ -2476,6 +2481,104 @@ export const internalSendMessage = internalMutation({
 });
 
 /**
+ * Envio pela REST (`POST /api/v1/conversations/send` e `POST /api/v1/groups/send`; frente J da rodada de segurança):
+ * o MESMO núcleo `internalSendMessageCore`, com o que só vale para quem chega por chave de API, nesta ordem:
+ *  1. carteira e org (mesmo "não encontrada" do núcleo, antes de qualquer outra resposta);
+ *  2. `idempotencyKey` (por org + escopo + ator, 24 h): a repetição devolve a 1ª mensagem (`created:false`) sem
+ *     reenviar nem passar pelas guardas de novo; mesma chave com outros dados = `IDEMPOTENCY_KEY_REUSED:` (409);
+ *  3. guardas de conversa (`lib/restSendGuard.assertRestSendAllowed`) e teto do agente (`takeAgentSendSlot`);
+ *  4. envio pelo núcleo; aceite de opt-out humano auditado com severidade alta.
+ * O app (`sendMessage`), o Telegram e o Copiloto não passam por aqui.
+ */
+export const internalSendMessageViaApi = internalMutation({
+  args: {
+    conversationId: v.id("conversations"),
+    content: v.string(),
+    contentType: v.optional(v.union(v.literal("text"), v.literal("image"), v.literal("file"), v.literal("audio"))),
+    isInternal: v.optional(v.boolean()),
+    attachments: v.optional(v.array(v.id("files"))),
+    mentionedUserIds: v.optional(v.array(v.id("teamMembers"))),
+    replyToMessageId: v.optional(v.id("messages")),
+    mentions: v.optional(v.array(v.string())),
+    teamMemberId: v.id("teamMembers"),
+    language: v.optional(v.string()),
+    translation: v.optional(outboundTranslationArgValidator),
+    notOnWhatsappAck: v.optional(v.boolean()),
+    optOutAck: v.optional(v.boolean()),
+    idempotencyKey: v.optional(v.string()),
+    idempotencyScope: v.optional(v.union(v.literal("send_message"), v.literal("group_send"))),
+  },
+  returns: v.object({ messageId: v.id("messages"), created: v.boolean() }),
+  handler: async (ctx, args) => {
+    const { optOutAck, idempotencyKey, idempotencyScope, ...sendArgs } = args;
+    const teamMember = await ctx.db.get(args.teamMemberId);
+    if (!teamMember) throw new Error("Team member not found");
+    const conversation = await ctx.db.get(args.conversationId);
+    if (!conversation || teamMember.organizationId !== conversation.organizationId) {
+      throw new ConvexError(CONVERSATION_NOT_FOUND);
+    }
+    await assertConversationAccess(ctx, teamMember, conversation);
+
+    const now = Date.now();
+    const scope = idempotencyScope ?? "send_message";
+    const fingerprint = fingerprintOf([
+      args.conversationId,
+      args.content,
+      args.contentType ?? "text",
+      args.isInternal === true,
+      args.attachments ?? null,
+      args.replyToMessageId ?? null,
+      args.mentions ?? null,
+      args.mentionedUserIds ?? null,
+      args.language ?? null,
+      args.translation ?? null,
+    ]);
+    if (idempotencyKey !== undefined) {
+      const replay = await matchRestIdempotency(
+        ctx,
+        { organizationId: conversation.organizationId, scope, actorMemberId: teamMember._id, key: idempotencyKey, fingerprint, now },
+        (message) => new ConvexError(message)
+      );
+      if (replay?.messageId) return { messageId: replay.messageId, created: false };
+    }
+
+    const isInternal = args.isInternal === true;
+    const { optOutAcked } = await assertRestSendAllowed(ctx, { conversation, member: teamMember, isInternal, optOutAck, now });
+    await takeAgentSendSlot(ctx, { conversation, member: teamMember, isInternal, now });
+
+    const messageId = await internalSendMessageCore(ctx, sendArgs);
+
+    if (optOutAcked) {
+      await ctx.db.insert("auditLogs", {
+        organizationId: conversation.organizationId,
+        entityType: "message",
+        entityId: messageId,
+        action: "create",
+        actorId: teamMember._id,
+        actorType: isAgentActor(teamMember) ? "ai" : "human",
+        metadata: { conversationId: args.conversationId, leadId: conversation.leadId, optOutAcknowledged: true, via: "api" },
+        description: "Enviou mensagem para número em opt-out (aceite explícito)",
+        severity: "high",
+        createdAt: now,
+      });
+    }
+    if (idempotencyKey !== undefined) {
+      await recordRestIdempotency(ctx, {
+        organizationId: conversation.organizationId,
+        scope,
+        actorMemberId: teamMember._id,
+        key: idempotencyKey,
+        fingerprint,
+        conversationId: args.conversationId,
+        messageId,
+        now,
+      });
+    }
+    return { messageId, created: true };
+  },
+});
+
+/**
  * Corpo do `internalSendMessage` (envio como membro, sem sessão): REST, MCP e
  * o Telegram (`lib/telegramActions.ts`, depois da reautorização) chamam aqui.
  * Guarda de org e de grupo inclusas; o despacho sai por `scheduleOutboundDispatch`.
@@ -3825,23 +3928,19 @@ export const internalSendTemplate = internalMutation({
 
     // Opt-out (mesma regra do /start): avisar, não travar — mas o aceite é explícito e auditado.
     // Telefone como o dispatch o lê; sem DDI também casa com o opt-out guardado com DDI.
-    const contact = await contactOfConversation(ctx, conversation);
-    const toPhone = contact?.whatsappNumber ?? contact?.phone ?? null;
-    let optedOut = false;
-    if (toPhone) {
-      const org = await ctx.db.get(conversation.organizationId);
-      const normalized = normalizeCampaignPhone(toPhone, resolveDefaultCountry(org?.settings));
-      optedOut =
-        (await isOptedOutAnySpelling(ctx, conversation.organizationId, toPhone)) ||
-        (normalized.ok && (await isOptedOutAnySpelling(ctx, conversation.organizationId, normalized.phone)));
-    }
+    // Mesma regra do `POST /conversations/send` (`lib/restSendGuard.conversationRecipientOptedOut`).
+    const optedOut = await conversationRecipientOptedOut(ctx, conversation);
     if (optedOut && args.optOutAck !== true) {
       throw new ConvexError(
         `${OPT_OUT_ERROR_PREFIX} Este número pediu para não receber mensagens. Confirme que quer continuar mesmo assim.`
       );
     }
     // O aceite é SEMPRE de uma pessoa (mesma regra do `notOnWhatsappAck` e do /start).
-    if (optedOut && teamMember.type === "ai") throw new ConvexError(HUMAN_ACK_REQUIRED_ERROR);
+    if (optedOut && isAgentActor(teamMember)) throw new ConvexError(HUMAN_ACK_REQUIRED_ERROR);
+    // Agente: as mesmas guardas de conversa e o mesmo teto do `POST /conversations/send` (o template é o jeito de
+    // reabrir a janela, mas não passa por cima de humano, do Atendente nativo nem de "não é cliente").
+    await assertAgentConversationGuards(ctx, { conversation, member: teamMember, now });
+    await takeAgentSendSlot(ctx, { conversation, member: teamMember, isInternal: false, now });
 
     // Best-effort rendered body — the real text lives in Meta's template definition
     const messageId = await ctx.db.insert("messages", withMessageSearch({

@@ -990,8 +990,11 @@ const OPENAPI_BASE = `{
       "post": {
         "tags": ["Conversas"],
         "summary": "Enviar mensagem",
-        "description": "Envia uma mensagem em uma conversa existente. Requer permissão inbox: view_own na chave de API.",
+        "description": "Envia uma mensagem em uma conversa existente. Guardas (só mensagem ao cliente; nota interna isInternal passa por nenhuma), sempre com corpo { error, code, ... } e nada gravado: destinatário em opt-out que não escreveu depois dele = 409 code opt_out (a lista vale para iniciar contato, não para responder a quem escreveu depois; optOut: true; reenvie com optOutAck=true só depois de uma pessoa confirmar, auditado alto; chave de membro de IA com optOutAck = 403 code human_ack_required); só para chave de membro de IA: contato marcado como não cliente = 409 non_customer, conversa assumida por uma pessoa (ou repasse aceito) = 409 human_owns_conversation com ownerMemberId, Atendente IA nativo respondendo sozinho na conversa = 409 native_ai_active (não vale para a chave do próprio atendente; atribua o lead a você em /leads/assign); WhatsApp oficial com a janela de 24 h fechada = 409 window_closed para qualquer chave (use /conversations/send-template); teto de envio de membro de IA = 429 send_cap com Retry-After (até 5 mensagens de IA seguidas sem resposta do cliente numa conversa, 30 por minuto e 600 por hora por membro de IA, somando as chaves dele). Idempotência opcional: cabeçalho Idempotency-Key (ou campo idempotencyKey), 24 h por organização e membro da chave; repetição devolve a 1ª mensagem (200, created: false); mesma chave com outros dados = 409 idempotency_key_reused. Requer permissão inbox: view_own na chave de API.",
         "operationId": "sendMessage",
+        "parameters": [
+          { "name": "Idempotency-Key", "in": "header", "required": false, "schema": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[A-Za-z0-9._:-]+$" }, "description": "Opcional. Mesma chave + mesmos dados em 24 h = mesma mensagem, sem reenviar." }
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -1005,7 +1008,9 @@ const OPENAPI_BASE = `{
                   "contentType": { "type": "string", "enum": ["text", "image", "file", "audio"], "default": "text", "description": "Tipo do conteúdo" },
                   "isInternal": { "type": "boolean", "default": false, "description": "Nota interna (não visível ao contato)" },
                   "language": { "type": "string", "description": "Tradução automática (módulo opcional por organização): auto traduz para o idioma da conversa, off envia como escrito, ou um código de idioma (ex.: es, en, pt-BR) força o idioma de saída. Sem o campo vale o comportamento da conversa. Valor fora de auto/off/catálogo = 400. Ignorado em nota interna, em grupo e com o módulo desligado. O código por mensagem fica em metadata.translationTarget; se a tradução falhar (ou o texto passar de 4000 caracteres e precisar de tradução, metadata.translation.reason long_text), a mensagem fica com deliveryStatus failed e metadata.deliveryError iniciando com Tradução falhou, e nada é enviado." },
-                  "notOnWhatsappAck": { "type": "boolean", "description": "Aceite humano explícito para enviar a um contato que o gateway já disse NÃO ter WhatsApp (contacts.whatsappCheck). Sem ele a chamada responde 409 com notOnWhatsapp: true. O uso do aceite é auditado com severidade alta (via api). Chaves de API de membros de IA não podem dar o aceite (400): quem confirma é uma pessoa." },
+                  "notOnWhatsappAck": { "type": "boolean", "description": "Aceite humano explícito para enviar a um contato que o gateway já disse NÃO ter WhatsApp (contacts.whatsappCheck). Sem ele a chamada responde 409 com notOnWhatsapp: true. O uso do aceite é auditado com severidade alta (via api). Chaves de API de membros de IA não podem dar o aceite (403 human_ack_required): quem confirma é uma pessoa." },
+                  "optOutAck": { "type": "boolean", "description": "Aceite explícito para enviar a número em opt-out (sem ele: 409 code opt_out). Auditado com severidade alta. Chave de membro de IA não pode dar o aceite (403 human_ack_required)." },
+                  "idempotencyKey": { "type": "string", "description": "Alternativa ao cabeçalho Idempotency-Key (o cabeçalho vence)." },
                   "translation": { "type": "object", "description": "Para clientes que já traduziram: content deve ser o texto traduzido; authoredText é o que o autor digitou. Formato inválido responde 400.", "required": ["authoredText", "sourceLang", "targetLang"], "properties": { "authoredText": { "type": "string" }, "sourceLang": { "type": "string" }, "targetLang": { "type": "string" }, "edited": { "type": "boolean" } } }
                 }
               }
@@ -1021,7 +1026,23 @@ const OPENAPI_BASE = `{
                   "type": "object",
                   "properties": {
                     "success": { "type": "boolean", "const": true },
-                    "messageId": { "type": "string", "description": "ID da mensagem criada" }
+                    "messageId": { "type": "string", "description": "ID da mensagem criada" },
+                    "created": { "type": "boolean", "const": true }
+                  }
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Repetição idempotente: a mensagem da 1ª chamada, nada foi reenviado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": { "type": "boolean", "const": true },
+                    "messageId": { "type": "string" },
+                    "created": { "type": "boolean", "const": false }
                   }
                 }
               }
@@ -1029,17 +1050,53 @@ const OPENAPI_BASE = `{
           },
           "400": { "$ref": "#/components/responses/BadRequest" },
           "401": { "$ref": "#/components/responses/Unauthorized" },
-          "403": { "$ref": "#/components/responses/Forbidden" },
-          "409": {
-            "description": "Contato marcado como sem WhatsApp — reenvie com notOnWhatsappAck=true somente após confirmação humana",
+          "403": {
+            "description": "Permissão insuficiente, ou aceite que só uma pessoa pode dar ({ error, code: human_ack_required, humanRequired: true })",
             "content": {
               "application/json": {
                 "schema": {
                   "type": "object",
                   "properties": {
                     "error": { "type": "string" },
-                    "code": { "type": "integer", "const": 409 },
-                    "notOnWhatsapp": { "type": "boolean", "const": true }
+                    "code": { "oneOf": [{ "type": "integer", "const": 403 }, { "type": "string", "const": "human_ack_required" }] },
+                    "humanRequired": { "type": "boolean" }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Recusa estruturada: contato sem WhatsApp (code 409, notOnWhatsapp: true; reenvie com notOnWhatsappAck=true após confirmação humana), opt_out (optOut: true), non_customer, human_owns_conversation (ownerMemberId), native_ai_active, window_closed (windowClosedAt) ou idempotency_key_reused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": { "type": "string" },
+                    "code": { "oneOf": [{ "type": "integer", "const": 409 }, { "type": "string", "enum": ["opt_out", "non_customer", "human_owns_conversation", "native_ai_active", "window_closed", "idempotency_key_reused"] }] },
+                    "notOnWhatsapp": { "type": "boolean", "const": true },
+                    "optOut": { "type": "boolean", "const": true },
+                    "relation": { "type": "string" },
+                    "ownerMemberId": { "type": "string" },
+                    "windowClosedAt": { "type": "integer", "nullable": true }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Limite de requisições da chave, ou teto de envio de membro de IA ({ error, code: send_cap, scope: conversation | agent_minute | agent_hour, limit, retryAfterSeconds }); respeite o cabeçalho Retry-After",
+            "headers": { "Retry-After": { "schema": { "type": "integer" }, "description": "Segundos até poder enviar de novo" } },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": { "type": "string" },
+                    "code": { "oneOf": [{ "type": "integer", "const": 429 }, { "type": "string", "const": "send_cap" }] },
+                    "scope": { "type": "string", "enum": ["conversation", "agent_minute", "agent_hour"] },
+                    "limit": { "type": "integer" },
+                    "retryAfterSeconds": { "type": "integer" }
                   }
                 }
               }
