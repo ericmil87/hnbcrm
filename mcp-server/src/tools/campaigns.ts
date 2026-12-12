@@ -1,6 +1,6 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
-import { HnbCrmClient } from "../client.js";
+import { HnbCrmApiError, HnbCrmClient } from "../client.js";
 import { errorResult, successResult } from "../utils.js";
 
 const audienceFilters = z
@@ -35,6 +35,41 @@ const memberFilters = z
   })
   .describe("Member filters (for audience.source = 'group_members')");
 
+/**
+ * Error result that keeps the HTTP status and body (409 opt-out, 429, 403...) so the agent can react,
+ * instead of only the message. Non-API errors fall back to the plain message.
+ */
+function apiErrorResult(e: unknown) {
+  if (e instanceof HnbCrmApiError) {
+    const optOut = e.status === 409 && e.body?.optOut === true;
+    return {
+      isError: true as const,
+      content: [
+        {
+          type: "text" as const,
+          text: JSON.stringify(
+            {
+              status: e.status,
+              error: e.message,
+              ...(optOut
+                ? {
+                    optOut: true,
+                    nextStep:
+                      "This number asked not to receive messages. Ask a human before doing anything else; never override it on your own.",
+                  }
+                : {}),
+              body: e.body,
+            },
+            null,
+            2,
+          ),
+        },
+      ],
+    };
+  }
+  return errorResult(e);
+}
+
 export function registerCampaignTools(server: McpServer, client: HnbCrmClient) {
   server.tool(
     "crm_list_campaigns",
@@ -51,8 +86,8 @@ export function registerCampaignTools(server: McpServer, client: HnbCrmClient) {
         const params: Record<string, string> = {};
         if (args.status) params.status = args.status;
         return successResult(await client.get("/api/v1/campaigns", params));
-      } catch (e: any) {
-        return errorResult(e.message);
+      } catch (e) {
+        return apiErrorResult(e);
       }
     },
   );
@@ -65,8 +100,8 @@ export function registerCampaignTools(server: McpServer, client: HnbCrmClient) {
     async (args) => {
       try {
         return successResult(await client.get("/api/v1/campaigns/get", { campaignId: args.campaignId }));
-      } catch (e: any) {
-        return errorResult(e.message);
+      } catch (e) {
+        return apiErrorResult(e);
       }
     },
   );
@@ -79,8 +114,8 @@ export function registerCampaignTools(server: McpServer, client: HnbCrmClient) {
     async (args) => {
       try {
         return successResult(await client.get("/api/v1/campaigns/report", { campaignId: args.campaignId }));
-      } catch (e: any) {
-        return errorResult(e.message);
+      } catch (e) {
+        return apiErrorResult(e);
       }
     },
   );
@@ -167,8 +202,8 @@ export function registerCampaignTools(server: McpServer, client: HnbCrmClient) {
     async (args) => {
       try {
         return successResult(await client.post("/api/v1/campaigns/create", args));
-      } catch (e: any) {
-        return errorResult(e.message);
+      } catch (e) {
+        return apiErrorResult(e);
       }
     },
   );
@@ -209,8 +244,8 @@ export function registerCampaignTools(server: McpServer, client: HnbCrmClient) {
     async (args) => {
       try {
         return successResult(await client.post("/api/v1/campaigns/recipients", args));
-      } catch (e: any) {
-        return errorResult(e.message);
+      } catch (e) {
+        return apiErrorResult(e);
       }
     },
   );
@@ -237,8 +272,8 @@ export function registerCampaignTools(server: McpServer, client: HnbCrmClient) {
     async (args) => {
       try {
         return successResult(await client.post("/api/v1/campaigns/launch", args));
-      } catch (e: any) {
-        return errorResult(e.message);
+      } catch (e) {
+        return apiErrorResult(e);
       }
     },
   );
@@ -251,8 +286,8 @@ export function registerCampaignTools(server: McpServer, client: HnbCrmClient) {
     async (args) => {
       try {
         return successResult(await client.post("/api/v1/campaigns/pause", args));
-      } catch (e: any) {
-        return errorResult(e.message);
+      } catch (e) {
+        return apiErrorResult(e);
       }
     },
   );
@@ -265,8 +300,8 @@ export function registerCampaignTools(server: McpServer, client: HnbCrmClient) {
     async (args) => {
       try {
         return successResult(await client.post("/api/v1/campaigns/resume", args));
-      } catch (e: any) {
-        return errorResult(e.message);
+      } catch (e) {
+        return apiErrorResult(e);
       }
     },
   );
@@ -279,8 +314,8 @@ export function registerCampaignTools(server: McpServer, client: HnbCrmClient) {
     async (args) => {
       try {
         return successResult(await client.post("/api/v1/campaigns/cancel", args));
-      } catch (e: any) {
-        return errorResult(e.message);
+      } catch (e) {
+        return apiErrorResult(e);
       }
     },
   );
@@ -301,8 +336,8 @@ export function registerCampaignTools(server: McpServer, client: HnbCrmClient) {
         if (args.limit) params.limit = String(args.limit);
         if (args.cursor) params.cursor = args.cursor;
         return successResult(await client.get("/api/v1/opt-outs", params));
-      } catch (e: any) {
-        return errorResult(e.message);
+      } catch (e) {
+        return apiErrorResult(e);
       }
     },
   );
@@ -319,8 +354,8 @@ export function registerCampaignTools(server: McpServer, client: HnbCrmClient) {
     async (args) => {
       try {
         return successResult(await client.post("/api/v1/opt-outs", args));
-      } catch (e: any) {
-        return errorResult(e.message);
+      } catch (e) {
+        return apiErrorResult(e);
       }
     },
   );
@@ -335,8 +370,137 @@ export function registerCampaignTools(server: McpServer, client: HnbCrmClient) {
         const params: Record<string, string> = { channelConfigId: args.channelConfigId };
         if (args.onlyApproved) params.onlyApproved = "true";
         return successResult(await client.get("/api/v1/whatsapp/templates", params));
-      } catch (e: any) {
-        return errorResult(e.message);
+      } catch (e) {
+        return apiErrorResult(e);
+      }
+    },
+  );
+
+  server.tool(
+    "crm_update_campaign",
+    "Update a campaign. DRAFT campaigns accept any field in `patch`; PAUSED or SCHEDULED ones accept only description, schedule, pacing, safeMode and safety (content, audience, name and channel are rejected). WARNING: with campaigns:manage this can loosen the safety limits (pacing, caps, stop rules) of a paused campaign; only do that when a human operator asked for it. Running/finished campaigns cannot be edited. Fields use the same shapes as crm_create_campaign. Never launches or resumes. Requires campaigns:manage.",
+    {
+      campaignId: z.string().describe("Campaign ID"),
+      patch: z
+        .object({
+          name: z.string().optional(),
+          description: z.string().nullable().optional().describe("null clears it"),
+          channelConfigId: z.string().optional(),
+          content: z.record(z.any()).optional().describe("Same shape as crm_create_campaign `content`"),
+          audience: z.record(z.any()).optional().describe("Same shape as crm_create_campaign `audience`"),
+          schedule: z.record(z.any()).optional().describe("Same shape as crm_create_campaign `schedule`"),
+          pacing: z.record(z.any()).optional().describe("Same shape as crm_create_campaign `pacing`"),
+          safeMode: z.boolean().optional(),
+          safety: z.record(z.any()).optional().describe("Same shape as crm_create_campaign `safety`"),
+        })
+        .describe("Only the fields to change"),
+    },
+    { readOnlyHint: false, destructiveHint: false },
+    async (args) => {
+      try {
+        return successResult(await client.post("/api/v1/campaigns/update", args));
+      } catch (e) {
+        return apiErrorResult(e);
+      }
+    },
+  );
+
+  server.tool(
+    "crm_delete_campaign",
+    "PERMANENTLY delete a campaign and all its recipients. IRREVERSIBLE (the campaign is canceled at once and its data is purged in the background). Draft, canceled, completed and failed campaigns can be deleted (so a draft can be removed directly); a running, scheduled or paused one must be canceled first (crm_cancel_campaign). Do NOT call without explicit confirmation from a human operator; pass confirm=true only after they said yes. Requires campaigns:full.",
+    {
+      campaignId: z.string().describe("Campaign ID"),
+      confirm: z.literal(true).describe("Must be true: a human explicitly confirmed this irreversible deletion"),
+    },
+    { readOnlyHint: false, destructiveHint: true },
+    async (args) => {
+      try {
+        return successResult(await client.post("/api/v1/campaigns/delete", { campaignId: args.campaignId }));
+      } catch (e) {
+        return apiErrorResult(e);
+      }
+    },
+  );
+
+  server.tool(
+    "crm_preview_campaign_audience",
+    "Dry-run an audience: how many recipients a segment (filters) or group audience would reach, with a sample, before creating or editing a campaign. Sends nothing. Opted-out numbers are excluded by the preview rules. For group audiences give source 'groups' or 'group_members' plus groupChatIds (and memberFilters for members). Requires campaigns:manage.",
+    {
+      filters: audienceFilters.optional().describe("Segment filters (source 'segment')"),
+      source: z.enum(["segment", "import", "manual", "groups", "group_members"]).optional(),
+      groupChatIds: z.array(z.string()).optional(),
+      memberFilters: memberFilters.optional(),
+      channelConfigId: z.string().optional().describe("Channel the campaign will use"),
+    },
+    { readOnlyHint: true, destructiveHint: false },
+    async (args) => {
+      try {
+        return successResult(await client.post("/api/v1/campaigns/preview-audience", args));
+      } catch (e) {
+        return apiErrorResult(e);
+      }
+    },
+  );
+
+  server.tool(
+    "crm_retry_failed_campaign_recipients",
+    "Re-queue the failed recipients of a campaign so they are sent again. SENDS WHATSAPP MESSAGES to real customers and costs money on Meta channels: ask the human operator first and check crm_campaign_report for the error breakdown. Three cases by campaign status: (1) CANCELED is refused (duplicate the campaign instead); (2) PAUSED re-queues WITHOUT resuming: the response has resumeRequired=true and nothing is sent until the campaign is resumed (a human in the app, or crm_resume_campaign when you were asked to); (3) COMPLETED goes back to running, so retrying a completed campaign sends messages to customers AGAIN right away. Permanent Meta errors (e.g. 131026, 131047, 131050) and opted-out numbers are never re-queued. At most 500 failed + 500 skipped per call. No idempotency key: re-running only re-queues what is still failed. Returns { success, requeued, resumeRequired }. Errors keep the HTTP status and body. Requires campaigns:manage.",
+    { campaignId: z.string().describe("Campaign ID") },
+    { readOnlyHint: false, destructiveHint: false },
+    async (args) => {
+      try {
+        return successResult(await client.post("/api/v1/campaigns/retry-failed", args));
+      } catch (e) {
+        return apiErrorResult(e);
+      }
+    },
+  );
+
+  server.tool(
+    "crm_get_campaign_safe_defaults",
+    "Safe sending limits for a channel (pacing, daily caps, warm-up, bridge new-number risk): use them as the baseline when creating a campaign and read `newNumberRisk` before launching. Pass audienceSource 'groups' for the group-specific table. For Meta channels pass the portfolio tier from crm_get_whatsapp_tier. Requires campaigns:view.",
+    {
+      channelConfigId: z.string().describe("WhatsApp channel (id from crm_list_whatsapp_channels)"),
+      tier: z.string().optional().describe("Meta portfolio tier, from crm_get_whatsapp_tier"),
+      audienceSource: z.enum(["segment", "import", "manual", "groups", "group_members"]).optional(),
+    },
+    { readOnlyHint: true, destructiveHint: false },
+    async (args) => {
+      try {
+        const params: Record<string, string> = { channelConfigId: args.channelConfigId };
+        if (args.tier) params.tier = args.tier;
+        if (args.audienceSource) params.audienceSource = args.audienceSource;
+        return successResult(await client.get("/api/v1/campaigns/safe-defaults", params));
+      } catch (e) {
+        return apiErrorResult(e);
+      }
+    },
+  );
+
+  server.tool(
+    "crm_sync_whatsapp_templates",
+    "Refresh the cached Meta (Cloud API) message templates of a channel from Meta, so crm_list_whatsapp_templates shows current approval status. Calls Meta's API; does not message anyone. Meta channels only. Requires campaigns:manage.",
+    { channelConfigId: z.string().describe("Meta WhatsApp channel") },
+    { readOnlyHint: false, destructiveHint: false },
+    async (args) => {
+      try {
+        return successResult(await client.post("/api/v1/whatsapp/templates/sync", args));
+      } catch (e) {
+        return apiErrorResult(e);
+      }
+    },
+  );
+
+  server.tool(
+    "crm_get_whatsapp_tier",
+    "Read the Meta portfolio messaging limit tier of a Meta channel (how many new conversations per day). Pass the result as `tier` to crm_get_campaign_safe_defaults and as `tierAtLaunch` to crm_launch_campaign. Read-only. Requires campaigns:manage or settings:manage (the handler is stricter than the route's campaigns:view).",
+    { channelConfigId: z.string().describe("Meta WhatsApp channel") },
+    { readOnlyHint: true, destructiveHint: false },
+    async (args) => {
+      try {
+        return successResult(await client.get("/api/v1/whatsapp/tier", { channelConfigId: args.channelConfigId }));
+      } catch (e) {
+        return apiErrorResult(e);
       }
     },
   );

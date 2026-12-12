@@ -105,6 +105,32 @@ describe("MCP da agenda", () => {
     expect(src).toMatch(/never invent one/);
   });
 
+  test("rodada do MCP: entrega do aviso, grupo, pedido vencido e marcar de novo estão nas descrições", () => {
+    const src = read(path.join(TOOLS_DIR, "scheduling.ts"));
+    // entrega: failed/pending não autorizam dizer que o cliente foi avisado
+    const getAppt = byName("crm_get_appointment").block;
+    expect(getAppt).toMatch(/customerNotices/);
+    expect(getAppt).toMatch(/failed = the channel REFUSED it/);
+    expect(getAppt).toMatch(/Only say the customer was notified when delivery is sent/);
+    // grupo: irmãos visíveis e remarcar/cancelar um não mexe nos outros
+    expect(getAppt).toMatch(/siblings/);
+    expect(getAppt).toMatch(/changes ONLY that appointment/);
+    // vencido: explicado no detalhe, na lista e nas pendências (texto único EXPIRED_HELP)
+    expect(src).toMatch(/const EXPIRED_HELP =[\s\S]{0,80}`expired: true`/);
+    for (const name of ["crm_get_appointment", "crm_list_agenda", "crm_list_scheduling_pending"]) expect(byName(name).block, name).toContain("EXPIRED_HELP");
+    expect(byName("crm_list_agenda").block).toMatch(/call crm_get_appointment for `customerNotices`/);
+    // marcar de novo: argumento compartilhado por prévia e marcação, e citado nas duas descrições
+    expect(src).toMatch(/fromAppointmentId: z\s*\.string\(\)\s*\.optional\(\)/);
+    expect(src).toMatch(/const bookFields = \{[\s\S]*fromAppointmentId:[\s\S]*\};/);
+    expect(byName("crm_preview_appointment").block).toContain("...bookFields");
+    expect(byName("crm_book_appointment").block).toContain("...bookFields");
+    expect(byName("crm_preview_appointment").block).toMatch(/fromAppointmentId/);
+    expect(byName("crm_book_appointment").block).toMatch(/fromAppointmentId/);
+    // a rota aceita o campo (router repassa às mesmas internal* do app)
+    const router = read(path.join(__dirname, "router.ts"));
+    expect(router).toMatch(/const fromAppointmentId = optional\("fromAppointmentId"\)/);
+  });
+
   test("o 409 volta ao agente com violations e alternatives (schedulingError)", () => {
     const src = read(path.join(TOOLS_DIR, "scheduling.ts"));
     expect(src).toMatch(/error\.status === 409/);

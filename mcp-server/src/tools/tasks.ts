@@ -362,4 +362,44 @@ export function registerTaskTools(server: McpServer, client: HnbCrmClient) {
       }
     }
   );
+
+  server.tool(
+    "crm_assign_task",
+    "Assign a task to a team member, or unassign it by omitting assignedTo. Fails with 'Task not found' for tasks outside the caller's scope. NOTE: the API does not distinguish your own tasks from other people's: any key with task access can reassign any task its member can see, so only reassign someone else's task when a human asked you to. Requires tasks:view_own.",
+    {
+      taskId: z.string().describe("ID of the task"),
+      assignedTo: z
+        .string()
+        .optional()
+        .describe("Team member ID (human or AI) to assign to; omit to clear the assignee"),
+    },
+    { destructiveHint: false },
+    async (args) => {
+      try {
+        return successResult(await client.post("/api/v1/tasks/assign", args));
+      } catch (error) {
+        return errorResult(error);
+      }
+    }
+  );
+
+  server.tool(
+    "crm_list_overdue_tasks",
+    "List open tasks whose due date has already passed. Members restricted to their own portfolio only see their own overdue tasks. Paginated: pass the returned cursor to get the next page. Requires tasks:view_own.",
+    {
+      limit: z.number().int().min(1).max(500).optional().describe("Maximum results (default 200, max 500)"),
+      cursor: z.string().optional().describe("Pagination cursor from previous response"),
+    },
+    { readOnlyHint: true, destructiveHint: false },
+    async (args) => {
+      try {
+        const params: Record<string, string> = {};
+        if (args.limit) params.limit = String(args.limit);
+        if (args.cursor) params.cursor = args.cursor;
+        return successResult(await client.get("/api/v1/tasks/overdue", params));
+      } catch (error) {
+        return errorResult(error);
+      }
+    }
+  );
 }

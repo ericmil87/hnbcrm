@@ -6,7 +6,8 @@
  */
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
-import { internalMutation, query } from "./_generated/server";
+import type { Doc } from "./_generated/dataModel";
+import { internalMutation, query, type QueryCtx } from "./_generated/server";
 import {
   buildCustomerNoticeText,
   CUSTOMER_NOTICE_CONTACT_DETAIL_REASONS,
@@ -161,30 +162,42 @@ export const listForAppointment = query({
     const a = await ctx.db.get(args.appointmentId);
     if (!a || a.organizationId !== args.organizationId) return [];
     if (!(await appointmentVisibility(ctx, reader, await personResourceIdsOf(ctx, reader.member._id))(a))) return [];
-    const rows = await ctx.db
-      .query("schedCustomerNotices")
-      .withIndex("by_appointment", (q) => q.eq("appointmentId", args.appointmentId))
-      .order("desc")
-      .take(5);
-    const mine = rows.filter((r) => r.organizationId === args.organizationId);
-    const deliveries = await Promise.all(mine.map((r) => noticeDeliveryOf(ctx, r)));
-    return mine
-      .map((r, i) => ({
-        event: r.event,
-        status: r.status,
-        ...(deliveries[i] !== undefined ? { delivery: deliveries[i] } : {}),
-        // Abaixo de `view_all`, motivo que expõe algo do CONTATO (tipo, opt-out, número) vira "não avisado" genérico.
-        ...(r.reason
-          ? !reader.seesAll && CUSTOMER_NOTICE_CONTACT_DETAIL_REASONS.has(r.reason)
-            ? { reasonLabel: "não foi possível avisar o cliente" }
-            : { reason: r.reason, reasonLabel: CUSTOMER_NOTICE_REASON_LABEL[r.reason] }
-          : {}),
-        ...(r.channel ? { channel: r.channel } : {}),
-        createdAt: r.createdAt,
-        ...(r.decidedAt !== undefined ? { decidedAt: r.decidedAt } : {}),
-      }));
+    return await noticeRowsFor(ctx, reader, a);
   },
 });
+
+/**
+ * Linhas da linha do tempo de avisos de UM agendamento (até 5, mais recentes primeiro), com `delivery`. O chamador JÁ conferiu
+ * org, módulo e visibilidade (tela: `listForAppointment`; REST/MCP: `schedulingRest.internalGetAppointment`, mesmo núcleo).
+ * `seesAll` falso (abaixo de `view_all` ou restrito pela carteira) troca o motivo que expõe o contato por um rótulo genérico.
+ */
+export async function noticeRowsFor(
+  ctx: QueryCtx,
+  reader: { seesAll: boolean },
+  a: Doc<"schedAppointments">
+): Promise<Array<typeof noticeRowValidator.type>> {
+  const rows = await ctx.db
+    .query("schedCustomerNotices")
+    .withIndex("by_appointment", (q) => q.eq("appointmentId", a._id))
+    .order("desc")
+    .take(5);
+  const mine = rows.filter((r) => r.organizationId === a.organizationId);
+  const deliveries = await Promise.all(mine.map((r) => noticeDeliveryOf(ctx, r)));
+  return mine.map((r, i) => ({
+    event: r.event,
+    status: r.status,
+    ...(deliveries[i] !== undefined ? { delivery: deliveries[i] } : {}),
+    // Abaixo de `view_all`, motivo que expõe algo do CONTATO (tipo, opt-out, número) vira "não avisado" genérico.
+    ...(r.reason
+      ? !reader.seesAll && CUSTOMER_NOTICE_CONTACT_DETAIL_REASONS.has(r.reason)
+        ? { reasonLabel: "não foi possível avisar o cliente" }
+        : { reason: r.reason, reasonLabel: CUSTOMER_NOTICE_REASON_LABEL[r.reason] }
+      : {}),
+    ...(r.channel ? { channel: r.channel } : {}),
+    createdAt: r.createdAt,
+    ...(r.decidedAt !== undefined ? { decidedAt: r.decidedAt } : {}),
+  }));
+}
 
 export const customerAlreadyNotifiedValidator = v.object({
   event: customerNoticeEventValidator,
