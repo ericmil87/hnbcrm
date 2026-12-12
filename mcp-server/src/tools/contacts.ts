@@ -40,12 +40,16 @@ const CONTACT_RELATIONS = ["customer", "personal", "team", "supplier", "partner"
 export function registerContactTools(server: McpServer, client: HnbCrmClient) {
   server.tool(
     "crm_list_contacts",
-    "List contacts in the CRM (newest first, paginated by cursor). Each contact has name, email, phone, company, enrichment data and `relation` (contact type: customer = confirmed lead; personal/team/supplier/partner/automated = not a customer — the AI never replies to them and their leads are out of the funnel; absent = not classified, treated as a customer). Filter with `relation`: a type, `none` (not classified) or `non_customer` (any non-customer type). With a filter a page can come back short with hasMore=true — keep following nextCursor.",
+    "List contacts in the CRM (newest first, paginated by cursor). Each contact has name, email, phone, company, enrichment data and `relation` (contact type: customer = confirmed lead; personal/team/supplier/partner/automated = not a customer — the AI never replies to them and their leads are out of the funnel; absent = not classified, treated as a customer). Filter with `relation`: a type, `none` (not classified) or `non_customer` (any non-customer type). With a filter a page can come back short with hasMore=true — keep following nextCursor. Incremental sync: updatedSince (epoch ms or ISO 8601) returns only records changed from that instant, oldest change first, as raw records (no embedded joins); it cannot be combined with the other filters. Follow nextCursor while hasMore is true, then keep the highest updatedAt you saw for the next sync (at-least-once: dedupe by _id).",
     {
       relation: z
         .enum(["customer", "personal", "team", "supplier", "partner", "automated", "none", "non_customer"])
         .optional()
         .describe("Filter by contact type: customer, personal, team, supplier, partner, automated, none (not classified) or non_customer (any non-customer type)"),
+      updatedSince: z
+        .union([z.number(), z.string()])
+        .optional()
+        .describe("Incremental sync: only records changed from this instant (epoch ms or ISO 8601; a date alone = 00:00 of that day in the org timezone), ascending by updatedAt; not combinable with the other filters. The answer has syncedUntil: once hasMore is false, use it as the next updatedSince. At-least-once: dedupe by _id"),
       limit: z.number().int().min(1).max(500).optional().describe("Page size (max 500)"),
       cursor: z.string().optional().describe("nextCursor from the previous page"),
     },
@@ -54,6 +58,7 @@ export function registerContactTools(server: McpServer, client: HnbCrmClient) {
       try {
         const params: Record<string, string> = {};
         if (args.relation) params.relation = args.relation;
+        if (args.updatedSince !== undefined && args.updatedSince !== "") params.updatedSince = String(args.updatedSince);
         if (args.limit) params.limit = String(args.limit);
         if (args.cursor) params.cursor = args.cursor;
         const result = await client.get("/api/v1/contacts", params);

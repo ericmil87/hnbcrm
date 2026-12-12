@@ -127,6 +127,7 @@ import {
   writeParticipants,
 } from "./lib/groupParticipantsStore";
 import { scheduleWebhookEvent } from "./lib/webhookDispatch";
+import { emitConversationCreated } from "./lib/conversationEvents";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Leitura (app)
@@ -648,6 +649,13 @@ export async function setMonitoredHandler(ctx: MutationCtx, args: SetMonitoredAr
           messageCount: 0,
           createdAt: now,
           updatedAt: now,
+        });
+        await emitConversationCreated(ctx, {
+          organizationId: group.organizationId,
+          conversationId,
+          kind: "group",
+          channel: "whatsapp",
+          channelConfigId: group.channelConfigId,
         });
       }
     } else if (conversationId) {

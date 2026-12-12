@@ -76,7 +76,7 @@ export function registerLeadTools(server: McpServer, client: HnbCrmClient) {
 
   server.tool(
     "crm_list_leads",
-    "List leads in the CRM, optionally filtered by board, stage, assignee or contact (contactId = the leads of one person: check it before creating a new lead for someone who already has one). Returns { leads, hasMore, nextCursor }: each lead with its current status, value, assigned team member and embedded contact (~2 KB each). Paginated: 50 per page by default (max 200); when hasMore is true, call again with cursor=nextCursor for the next page.",
+    "List leads in the CRM, optionally filtered by board, stage, assignee or contact (contactId = the leads of one person: check it before creating a new lead for someone who already has one). Returns { leads, hasMore, nextCursor }: each lead with its current status, value, assigned team member and embedded contact (~2 KB each). Paginated: 50 per page by default (max 200); when hasMore is true, call again with cursor=nextCursor for the next page. Incremental sync: updatedSince (epoch ms or ISO 8601) returns only records changed from that instant, oldest change first, as raw records (no embedded joins); it cannot be combined with the other filters. Follow nextCursor while hasMore is true, then keep the highest updatedAt you saw for the next sync (at-least-once: dedupe by _id).",
     {
       boardId: z.string().optional().describe("Filter by board ID"),
       stageId: z.string().optional().describe("Filter by pipeline stage ID"),
@@ -85,6 +85,10 @@ export function registerLeadTools(server: McpServer, client: HnbCrmClient) {
         .optional()
         .describe("Filter by assigned team member ID"),
       contactId: z.string().optional().describe("Only the leads of this contact"),
+      updatedSince: z
+        .union([z.number(), z.string()])
+        .optional()
+        .describe("Incremental sync: only records changed from this instant (epoch ms or ISO 8601; a date alone = 00:00 of that day in the org timezone), ascending by updatedAt; not combinable with the other filters. The answer has syncedUntil: once hasMore is false, use it as the next updatedSince. At-least-once: dedupe by _id"),
       limit: z.number().int().positive().optional().describe("Page size (default 50, max 200)"),
       cursor: z.string().optional().describe("nextCursor from the previous page"),
     },
@@ -96,6 +100,7 @@ export function registerLeadTools(server: McpServer, client: HnbCrmClient) {
       if (args.boardId) params.boardId = args.boardId;
       if (args.stageId) params.stageId = args.stageId;
       if (args.assignedTo) params.assignedTo = args.assignedTo;
+      if (args.updatedSince !== undefined && args.updatedSince !== "") params.updatedSince = String(args.updatedSince);
       const result = await client.get("/api/v1/leads", params);
       return {
         content: [{ type: "text", text: JSON.stringify(result, null, 2) }],

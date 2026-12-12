@@ -54,7 +54,9 @@ describe("P1-6: crm_list_conversations como fila", () => {
   test("filtros de fila, visão compacta por padrão e descrição de fila", () => {
     const block = toolBlock("conversations.ts", "crm_list_conversations");
     expect(block).toMatch(/USE IT AS A QUEUE/);
-    expect(block).toMatch(/view: args\.view \?\? "compact"/);
+    // Compacta por padrão, exceto na sincronização (updatedSince devolve linhas cruas).
+    expect(block).toMatch(/params\.view = args\.view \?\? "compact"/);
+    expect(block).toMatch(/if \(args\.updatedSince === undefined \|\| args\.updatedSince === ""\) params\.view/);
     for (const k of ["unread", "assignedTo", "archived"]) expect(block, k).toMatch(new RegExp(`${k}:\\s*z`));
     expect(block).toMatch(/params\.order = "lastMessage"/);
   });

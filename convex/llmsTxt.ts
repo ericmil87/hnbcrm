@@ -1,5 +1,6 @@
 // llms.txt and llms-full.txt content for LLM-readable documentation
 // See https://llmstxt.org/
+import { EVENT_FEED_RETENTION_DAYS, WEBHOOK_EVENTS, webhookEventsMarkdownTable } from "./lib/webhookEvents";
 
 export const LLMS_TXT = `# HNBCRM
 
@@ -14,7 +15,7 @@ HNBCRM is an open-source, multi-tenant CRM built on Convex with real-time collab
 ## Quick Links
 
 - REST API: /api/v1/* endpoints authenticated via X-API-Key header
-- MCP Server: npx hnbcrm-mcp (114 tools for AI agents)
+- MCP Server: npx hnbcrm-mcp (116 tools for AI agents)
 - Scheduling (Agenda v2): /api/v1/scheduling/* — services, resources, free slots, appointments (book, reschedule, cancel, status), close a resource with a preview, resolve conflicts; same rules as the app screens; details in /llms-full.txt
 - Agent Skill: .claude/skills/hnbcrm/ — portable skill that teaches AI agents how to operate as CRM team members
 - Channels: whatsapp, telegram, email, webchat, internal, instagram, messenger (Instagram/Messenger: see "Instagram & Messenger" below)
@@ -134,6 +135,7 @@ Paths below omit the \`/api/v1\` prefix:
 | \`agenda: view_all\` | GET /scheduling/closures/get |
 | \`agenda: edit\` | POST /calendar/events/create, POST /calendar/events/update, POST /calendar/events/delete, POST /calendar/events/reschedule, POST /calendar/events/complete, POST /calendar/events/cancel, POST /scheduling/appointments/preview, POST /scheduling/appointments/book, POST /scheduling/appointments/reschedule, POST /scheduling/appointments/cancel, POST /scheduling/appointments/status, POST /scheduling/appointments/undo-status, POST /scheduling/appointments/resources, POST /scheduling/resources/day, POST /scheduling/resources/reopen, POST /scheduling/conflicts/resolve (edit changes ANY event of the org; legacy keys without \`agenda\` inherit it from \`tasks\`: edit_own/edit_all/full become edit; closing or reopening the WHOLE agenda or a resource type, i.e. without \`resourceId\`, also needs \`agenda: manage\`) |
 | valid API key only | GET /me, GET /team-members (without \`team: view\` only \`{_id, name, type, role, status}\` per member — no e-mail nor permissions), GET /notifications/preferences, PUT /notifications/preferences (self-scoped — mirrors the app, which requires only membership for these) |
+| valid API key + permission of each event's AREA | GET /events (filtered on the server; asking for a type the key cannot read = 403; portfolio-restricted key = 403 — see **Event feed**), GET /events/types (catalog of names) |
 
 **Own × everyone's (12/2026).** Lead writes (update, move-stage, assign, activities) and task writes check the record too: \`edit_all\` (or above) writes any record; \`edit_own\` writes leads assigned to the key's member or unassigned and tasks the member created or is assigned to. Exception kept for compatibility: members whose ROLE default is \`edit_own\` (\`agent\`, \`ai\`) still write any record, as before; the own-only rule applies when the level was lowered on purpose (e.g. a manager set to \`edit_own\`, or a key preset over an admin). Refusal = 403 "Permissão insuficiente: você só pode alterar os seus próprios registros".
 
@@ -659,7 +661,7 @@ Universal lead capture from a site/form. Creates lead + optional contact + optio
 #### GET /api/v1/leads
 List leads for the organization with cursor-based pagination.
 
-**Query params:** boardId, stageId, assignedTo, limit, cursor (all optional)
+**Query params:** boardId, stageId, assignedTo, limit, cursor, updatedSince (all optional; updatedSince = incremental sync, see **Incremental sync**)
 
 **Response:** \`{ leads: [...], nextCursor, hasMore }\`
 
@@ -710,7 +712,7 @@ Request a handoff for a lead.
 #### GET /api/v1/contacts
 List contacts for the organization with cursor-based pagination.
 
-**Query params:** limit, cursor, relation (all optional). \`relation\` = \`customer\`, \`personal\`, \`team\`, \`supplier\`, \`partner\`, \`automated\`, \`none\` (not classified) or \`non_customer\` (any non-customer type); with a filter a page can come back short with \`hasMore: true\` — keep following \`nextCursor\`.
+**Query params:** limit, cursor, relation, updatedSince (all optional; updatedSince = incremental sync, see **Incremental sync**). \`relation\` = \`customer\`, \`personal\`, \`team\`, \`supplier\`, \`partner\`, \`automated\`, \`none\` (not classified) or \`non_customer\` (any non-customer type); with a filter a page can come back short with \`hasMore: true\` — keep following \`nextCursor\`.
 
 **Response:** \`{ contacts: [...], nextCursor, hasMore }\`. Each contact may carry \`relation\` (contact type; absent = not classified, treated as a customer).
 
@@ -761,7 +763,7 @@ Get enrichment gaps for a contact (which fields are missing).
 #### GET /api/v1/conversations
 List conversations with cursor-based pagination.
 
-**Query params:** leadId, channel (whatsapp|telegram|email|webchat|internal|instagram|messenger), channelConfigId (one WhatsApp number, Facebook Page or Instagram account, from \`GET /conversations/channels\`), limit, cursor, kind, view (all optional)
+**Query params:** leadId, channel (whatsapp|telegram|email|webchat|internal|instagram|messenger), channelConfigId (one WhatsApp number, Facebook Page or Instagram account, from \`GET /conversations/channels\`), limit, cursor, kind, view (all optional). updatedSince = incremental sync (see **Incremental sync**; not combinable with the queue filters; raw rows, view is ignored)
 
 **Queue mode:** any of \`unread=true|false\`, \`assignedTo=me|unassigned|<memberId>\` (the conversation's assignee), \`order=lastMessage\`, \`archived=true|false\` lists the conversations ordered by the last message, newest first (page default 50, max 200; cannot be combined with leadId or channel → 400). \`view=compact\` returns only \`_id, kind, channel, channelConfigId, status, archived, leadId, leadTitle, contactId, contactName, contactRelation, assignedTo, leadAssignedTo, unreadCount, lastMessageAt, lastInboundAt, lastMessageDirection, lastMessagePreview (≤140), aiPaused, botSuspected, serviceWindowExpiresAt\`; \`view=full\` (the default) returns the same rows as before.
 
@@ -860,7 +862,7 @@ Inject an inbound message from a contact — for external bridges on any channel
 #### GET /api/v1/handoffs
 List handoffs with cursor-based pagination. Each item includes \`conversationId\` (the source conversation; \`null\` when it cannot be resolved), \`title\` (the lead title, or the WhatsApp group name for a handoff raised inside a room), \`isGroup\` (true when the handoff has no lead because it came from a group) and, since v0.65, \`origin\` (see the Handoff model; \`bot_suspect\` = the anti-bot guardrail stopped the AI and wants a human to check whether the other side is a real person; \`ai_budget\` = the month's AI cap was exceeded and a person must answer — both set only by the internal core).
 
-**Query params:** status (pending, accepted, rejected, canceled), limit, cursor (all optional)
+**Query params:** status (pending, accepted, rejected, canceled), conversationId, leadId, since (created OR resolved from this instant, epoch ms or ISO; ascending by that change), limit, cursor (all optional)
 
 **Response:** \`{ handoffs: [...], nextCursor, hasMore }\`
 
@@ -1043,7 +1045,7 @@ Note (P1): task responses from every GET/list endpoint below now include the raw
 #### GET /api/v1/tasks
 List tasks with optional filters and cursor-based pagination.
 
-**Query params:** status (pending, in_progress, completed, cancelled), priority, assignedTo, leadId, contactId, type, activityType, dueBefore, dueAfter, limit, cursor (all optional). Task dates (\`dueDate\`, \`recurrence.endDate\`, \`dueBefore\`, \`dueAfter\`) accept unix time in MILLISECONDS (a number below 1e11 looks like seconds and is a 400; decimals are truncated) or an ISO 8601 string. With \`Z\` or an offset (\`2026-12-14T15:00:00-03:00\`) it is that instant. WITHOUT an offset (\`2026-12-14T15:00\`) it is read in the ORGANIZATION's timezone (\`settings.timezone\`). A date alone (\`2026-12-14\`) means 23:59 of that day in the organization's timezone — what the app stores when a due date is picked without a time. Impossible dates (\`2026-02-30\`), a time that does not exist in that timezone (daylight-saving gap) and anything else are a 400; a date is never silently ignored.
+**Query params:** status (pending, in_progress, completed, cancelled), priority, assignedTo, leadId, contactId, type, activityType, dueBefore, dueAfter, limit, cursor, updatedSince (all optional; updatedSince = incremental sync, see **Incremental sync**). Task dates (\`dueDate\`, \`recurrence.endDate\`, \`dueBefore\`, \`dueAfter\`) accept unix time in MILLISECONDS (a number below 1e11 looks like seconds and is a 400; decimals are truncated) or an ISO 8601 string. With \`Z\` or an offset (\`2026-12-14T15:00:00-03:00\`) it is that instant. WITHOUT an offset (\`2026-12-14T15:00\`) it is read in the ORGANIZATION's timezone (\`settings.timezone\`). A date alone (\`2026-12-14\`) means 23:59 of that day in the organization's timezone — what the app stores when a due date is picked without a time. Impossible dates (\`2026-02-30\`), a time that does not exist in that timezone (daylight-saving gap) and anything else are a 400; a date is never silently ignored.
 
 **Response:** \`{ tasks: [...], nextCursor, hasMore }\`
 
@@ -1534,7 +1536,7 @@ HNBCRM ships an open-standard Agent Skill at \`.claude/skills/hnbcrm/\` that tea
 
 ## MCP Server Tools
 
-The HNBCRM MCP server (\`npx hnbcrm-mcp\`) exposes 114 tools for AI agents:
+The HNBCRM MCP server (\`npx hnbcrm-mcp\`) exposes 116 tools for AI agents:
 
 ### Lead Management
 
@@ -1544,6 +1546,7 @@ List leads with optional filters.
 - **stageId** (string, optional): Filter by stage
 - **assignedTo** (string, optional): Filter by assigned team member
 - **contactId** (string, optional): Only the leads of this contact
+- **updatedSince** (number | string, optional): Incremental sync — only records changed from this instant (ms or ISO; a date alone = 00:00 in the org timezone), ascending, raw records; not combinable with the other filters; use the answer's \`syncedUntil\` as the next value
 
 #### crm_get_lead
 Get a single lead by ID.
@@ -1584,6 +1587,7 @@ Assign or unassign a lead.
 
 #### crm_list_contacts
 List all contacts in the organization.
+- **updatedSince** (number | string, optional): Incremental sync — only records changed from this instant (ms or ISO; a date alone = 00:00 in the org timezone), ascending, raw records; not combinable with the other filters; use the answer's \`syncedUntil\` as the next value
 
 #### crm_get_contact
 Get a single contact by ID.
@@ -1624,6 +1628,7 @@ Search contacts by name, email, company, or other text fields.
 The inbox queue: use \`unread=true\` and \`assignedTo=me|unassigned|<id>\` (newest message first); compact rows by default (\`view: "full"\` for the full rows).
 - **leadId** (string, optional): Filter by lead
 - **channelConfigId** (string, optional): Filter by account (WhatsApp number, Facebook Page or Instagram account)
+- **updatedSince** (number | string, optional): Incremental sync — only records changed from this instant (ms or ISO; a date alone = 00:00 in the org timezone), ascending, raw records; not combinable with the other filters; use the answer's \`syncedUntil\` as the next value
 - **unread** (boolean), **assignedTo** (string), **archived** (boolean), **view** (compact|full), **limit**, **cursor** (optional)
 
 #### crm_mark_conversation_read / crm_archive_conversation / crm_assume_conversation / crm_get_conversation_ai_state / crm_pause_conversation_ai
@@ -1682,6 +1687,8 @@ Request a handoff for a lead.
 #### crm_list_handoffs
 List handoff requests, optionally filtered by status. Each item carries \`origin\` (human, ai_keyword, ai_tool, ai_failure, bot_suspect, ai_budget — the last two are set only by the internal core).
 - **status** (string, optional): Filter by status (pending, accepted, rejected, canceled)
+- **conversationId** / **leadId** (string, optional): Only the handoffs of one conversation / lead
+- **since** (number | string, optional): Created OR resolved from this instant, ascending
 
 #### crm_accept_handoff
 Accept a pending handoff request.
@@ -1728,6 +1735,7 @@ Log an activity on a lead (note, call, or email).
 
 #### crm_list_tasks
 List tasks with optional filters.
+- **updatedSince** (number | string, optional): Incremental sync — only records changed from this instant (ms or ISO; a date alone = 00:00 in the org timezone), ascending, raw records; not combinable with the other filters; use the answer's \`syncedUntil\` as the next value
 - **status** (string, optional): Filter by status (pending, in_progress, completed, cancelled)
 - **priority** (string, optional): Filter by priority
 - **assignedTo** (string, optional): Filter by assigned team member
@@ -1987,86 +1995,21 @@ Pause an active scheduled post. **groupPostId**, reason (optional).
 #### crm_approve_group_post
 Approve the AI text waiting for review. **groupPostId**, editedText (optional).
 
+### Events
+
+#### crm_poll_events
+Pull the same events webhooks deliver (see **Event feed**). **after** (nextCursor or \`now\`), **types** (string[]), **limit** (max 200). Keep \`nextCursor\`, call again at once while \`hasMore\`, otherwise poll every 15–30 s. \`event_feed_disabled\` = the feed is off: stop and tell the user an admin turns it on in Settings → Event feed.
+
+#### crm_list_event_types
+Every event name with area, description, piiFields, feed and whether this key can read it.
+
 ---
 
 ## Webhook Events
 
-Webhooks can be configured per organization. Events are triggered after mutations.
+Webhooks can be configured per organization (Settings → Webhooks). Events fire after the change is saved. The list below is generated from the single event catalog (\`convex/lib/webhookEvents.ts\`, ${WEBHOOK_EVENTS.length} events) — the same list the settings screen, \`GET /api/v1/events/types\` and the OpenAPI use.
 
-| Event | Description |
-|-------|-------------|
-| lead.created | New lead created |
-| lead.updated | Lead fields updated |
-| lead.deleted | Lead deleted |
-| lead.stage_changed | Lead moved to different stage (payload: leadId, boardId, oldStageId, newStageId, oldStageName, newStageName, closedType \`won\`/\`lost\`/null, reopened, actorType \`human\`/\`ai\`/\`api\`/\`automation\`) |
-| lead.won | Lead closed as won — fired ONCE per closing, by every path (UI, bulk, API/MCP, AI attendant, Copilot). Payload: leadId, value, currency, reason, stageId, stageName, boardId, actorType, actorId, closedAt. Moving between two won stages does not fire it again |
-| lead.lost | Lead closed as lost — same rules and payload as lead.won (reason is the loss reason) |
-| lead.assigned | Lead assigned or unassigned |
-| contact.created | New contact created |
-| contact.updated | Contact type changed (\`relation\`; payload \`{ contactId, changes: { relation }, previous: { relation }, source }\`) |
-| conversation.created | New conversation started |
-| message.sent | Message sent to a 1:1 conversation (payload includes leadId, channel [whatsapp|instagram|messenger|...], senderType + senderId). Group rooms fire group.message.sent instead |
-| message.received | Inbound message received from a contact (payload includes channel, including instagram and messenger) |
-| handoff.requested | Handoff requested (payload includes conversationId + origin: human, ai_keyword, ai_tool, ai_failure, bot_suspect, ai_budget — bot_suspect and ai_budget are set only by the internal core) |
-| handoff.accepted | Handoff accepted (payload includes conversationId) |
-| handoff.rejected | Handoff rejected |
-| handoff.canceled | Pending handoff canceled because the conversation was returned to the AI |
-| conversation.returned_to_ai | A human gave the conversation back to the AI attendant (optionally with an instruction) |
-| conversation.bot_suspected | The AI attendant stopped replying because the other side looks like a bot (auto-reply, ticket confirmation, newsletter, another AI assistant); a handoff was opened and the lead got the bot tag. Payload: conversationId, leadId, source ("heuristic" or "model"), reason, score, signals, tag |
-| conversation.bot_cleared | A human cleared the bot suspicion (Return to AI / rejected the handoff); the tag was removed from the lead |
-| conversation.transferred | A conversation was transferred to another department and/or team member (Central module; payload: conversationId, leadId, transferId, from/to departmentId, from/to memberId, byMemberId, note) |
-| task.moved | Task moved to a different kanban column (P1) |
-| task.due_soon | Early reminder (reminderMinutesBefore) fired for a task (P1) |
-| task.followup_executed | An AI follow-up ran at its due time (payload: followUpId, taskId, conversationId, leadId, outcome \`done\`/\`not_needed\`, messageId) |
-| task.followup_needs_human | The AI could not run a follow-up it had scheduled; the task went back to a human (payload: followUpId, taskId, conversationId, leadId, reason, assignedTo) |
-| task_project.created | Task project created (P1) |
-| task_project.updated | Task project or one of its columns updated (P1) |
-| task_project.archived | Task project archived (P1) |
-| task_project.deleted | Task project deleted (P1) |
-| task_label.created | Task label created (P1) |
-| task_label.updated | Task label updated (P1) |
-| task_label.deleted | Task label deleted (P1) |
-| export.completed | Export job finished (payload: jobId, scope, entity, format, status, rowCount, fileName, size, expiresAt, requestedBy) |
-| export.failed | Export job failed (same payload, with \`error\`) |
-| import.completed | Import job finished — \`status\` is \`completed\` or \`completed_with_errors\` (payload: jobId, entity, fileName, created, updated, skipped, failed, total) |
-| import.failed | Import job failed (payload: jobId, entity, fileName, error) |
-| import.rolled_back | Import undone (payload: jobId, entity, fileName, deleted, reverted) |
-| campaign.created | Campaign draft created (payload: campaignId, name, provider, channelConfigId) |
-| campaign.started | Campaign launched (payload: campaignId, name, provider, recipients, startAt) |
-| campaign.paused | Campaign paused — manually or by a kill switch (payload: campaignId, name, reason, automatic) |
-| campaign.resumed | Campaign resumed (payload: campaignId, name) |
-| campaign.completed | Campaign finished sending (payload: campaignId, name, stats) |
-| campaign.canceled | Campaign canceled (payload: campaignId, name, stats) |
-| campaign.recipient_replied | A campaign recipient replied within 7 days (payload: campaignId, recipientId, conversationId, leadId, phone) |
-| contact.opted_out | A phone entered the suppression list (payload: phone, source, campaignId?, contactId?) |
-| channel.session_lost | A bridge WhatsApp number lost its session — logged out on the phone, temporary ban, outdated gateway, or offline across two 15-min health checks; campaigns and group posts on the channel are paused (payload: channelConfigId, provider [bridge\|instagram\|messenger], state [logged_out\|temporarily_banned\|outdated\|disconnected for bridge; reauth_required or revoked for Instagram/Messenger — the connection needs reconnecting, revoked means the authorization was removed on Facebook and the channels are disabled; campaigns are not paused and the near-expiry notice sends no webhook], detail, phoneDisplay [masked, empty on self-hosted] or accountMasked [last 4 digits, Instagram/Messenger]) |
-| group.joined | The connected number joined (or was added to) a WhatsApp group — registered with monitoring OFF (payload: groupChatId, jid, subject, channelConfigId, participantsCount, reason) |
-| group.left | The connected number left the group, or was removed (payload: groupChatId, jid, subject) |
-| group.updated | Group name/topic/admins/participants changed (payload: groupChatId, jid, subject, join, leave, promote, demote) |
-| group.message.sent | Outbound message published in a MONITORED group — manual reply, AI reply, scheduled post or campaign (payload: messageId, conversationId, kind, channel, senderType, senderId; NO leadId, a room is not a lead) |
-| group.message.received | Inbound message in a MONITORED group (payload: messageId, conversationId, groupChatId, jid, subject, senderLid, senderPhone, senderName, contactId, externalId) — 1:1 messages keep using message.received |
-| group.post.activated | A scheduled group post was activated (payload: groupPostId, name, nextRunAt, groups) |
-| group.post.pending | The AI wrote the text of the next slot (payload: groupPostId, name, slotKey, dueAt, requiresApproval, text) |
-| group.post.sent | A scheduled group post fired (payload: groupPostId, name, slotKey, generated, groups, delivered, messageIds) |
-| group.post.failed | A scheduled group post could not run — generation error, no valid group, channel down (payload: groupPostId, name, reason, slotKey?, stage?) |
-| group.post.paused | A scheduled group post was paused, manually or automatically (payload: groupPostId, name, reason, automatic) |
-| group.post.ended | A scheduled group post ended (payload: groupPostId, name, reason, stats) |
-| appointment.created | Appointment booked (any channel: app, API/MCP, AI, public link, WhatsApp message from the team). Payload: appointmentId, status, origin, serviceName, startsAt (ISO with offset), startsAtLocal, timezone, resources [{ name, role }], leadId?, contactId?, previousAppointmentId? — no phone, no e-mail, no notes |
-| appointment.approved | A pending proposal was approved (status → scheduled) |
-| appointment.confirmed | Appointment confirmed |
-| appointment.rescheduled | Moved to a new time (payload is the NEW appointment; previousAppointmentId = the old one) |
-| appointment.cancelled | Cancelled (also when a proposal is refused) |
-| appointment.completed | Marked as done |
-| appointment.no_show | Marked as no-show |
-| appointment.needs_attention | The appointment lost its resource or hit a conflict (closed resource, capacity, removed resource, expired proposal) and needs a human |
-| appointment.undone | A just-made booking was undone (not a cancellation; no late-cancel count) |
-| appointment.restored | The old appointment of an undone reschedule is back (previousAppointmentId = the undone new one) |
-| calendar_event.created | Internal calendar event created (payload: eventId, title, eventType, startTime, endTime, assignedTo) |
-| calendar_event.updated | Calendar event edited (payload: eventId, changes) |
-| calendar_event.rescheduled | Calendar event moved (payload: eventId, oldStartTime, newStartTime, newEndTime) |
-| calendar_event.completed | Calendar event completed (payload: eventId, title) |
-| calendar_event.cancelled | Calendar event cancelled (payload: eventId, title) |
-| calendar_event.deleted | Calendar event deleted (payload: eventId, title) |
+${webhookEventsMarkdownTable()}
 
 Subscribe with the exact event names (or \`"*"\` for all); the \`appointment.*\` and \`calendar_event.*\` groups are subscribable like any other name.
 
@@ -2081,6 +2024,26 @@ Subscribe with the exact event names (or \`"*"\` for all); the \`appointment.*\`
 - **Retries:** 6 attempts per delivery: immediately, then 30 s, 5 min, 30 min, 2 h and 6 h after each failure (non-2xx, timeout, 301/302/303 redirect, connection error), about 8.5 h in total. HTTP 410 (Gone) fails the delivery at once with no retries (it still counts toward auto-disable); 404 is an ordinary failure. Each webhook has its own queue (max 10 concurrent requests); a slow receiver does not delay other webhooks.
 - **History and auto-disable:** delivery results (HTTP status, duration, attempt, short error; never the payload or response body) are kept 7 days and shown in Settings > Webhooks > Entregas with "Reenviar" and "Enviar teste" (event \`webhook.test\`, fictitious data). After 10 consecutive failures spanning more than 24 h the webhook is disabled automatically, admins get an in-app notice and the reason is shown; reactivate manually.
 - **Permissions:** reading webhooks needs \`settings: view\` (only \`settings: manage\` sees the full URL; view-only gets the origin, since the path may carry a receiver token); creating, editing, deleting, rotating/revealing the secret, testing and resending need \`settings: manage\` and an account with e-mail.
+
+**Subscription rules.** Saving a subscription with a name that is not in the catalog is refused with the closest suggestion ("you meant campaign.canceled?"); names saved before the catalog existed stay and are only flagged. \`webhook.test\` is RESERVED (the "Enviar teste" button sends it to one webhook only): it cannot be subscribed and never appears in the event feed. Legacy spellings are kept on purpose: \`task.cancelled\`, \`calendar_event.cancelled\`, \`appointment.cancelled\` (two "l") vs \`campaign.canceled\`, \`handoff.canceled\` (one); \`teamMember.*\` is camelCase. **Opt-in event:** \`message.status_updated\` (one per delivery receipt — high volume) is delivered ONLY to webhooks that list it by name; a \`"*"\` subscription does not receive it. Receipts by watermark arrive as ONE event with \`messageIds[]\` (up to 200).
+
+**"Mascarar dados pessoais" (\`redactPii\`).** Each webhook has this option; new webhooks start with it ON, webhooks created before it keep the full payload until someone turns it on. With it ON (and ALWAYS in the event feed): free text and person identifiers are removed (\`content\`, \`text\`, \`note\`, \`notes\`, \`summary\`, \`senderName\`, \`senderLid\` and any e-mail field), phone fields keep only the last 4 digits (at any depth: nested objects and arrays), \`changes\`/\`previous\` become only the field names in \`changedFields\`, \`lead.*\` events drop \`title\` and \`reason\` (the typed closing reason; \`lossReasonKey\` stays), \`handoff.*\` drop \`reason\` and \`task.followup_needs_human\` drops \`reason\` (\`reasonCode\` stays). Fetch the details through the API with the ids in the payload (\`leadId\`, \`contactId\`, \`messageId\`…), with your key's permissions. Masking happens when the event is queued, before the body is built and signed; "Reenviar" resends the same stored body.
+
+## Event feed (pull) — \`GET /api/v1/events\`
+
+For integrations without a public URL (scripts, AI agents, MCP): the same events, pulled with a cursor. **Off by default**; an admin turns it on in Settings → Event feed (\`settings: manage\`). While off, nothing is stored and the route answers **409** \`{ "error": "...", "code": "event_feed_disabled" }\`. Cost while off: one index read per transaction that emits an event, no writes. Events are kept ${EVENT_FEED_RETENTION_DAYS} days. High-volume events are webhook-only and never appear here: \`message.status_updated\` and \`group.message.received\`.
+
+- **Query:** \`after\` (the \`nextCursor\` of the previous call, or \`now\` = only what happens from now on; omitted = from the oldest kept event), \`types\` (comma-separated names; unknown or reserved name = 400), \`limit\` (default 50, max 200).
+- **Response:** \`{ events: [{ id, type, createdAt, data }], nextCursor, hasMore }\`, ascending. The cursor is opaque and never skips or repeats an event (several events in the same millisecond included). ALWAYS keep \`nextCursor\`, even when \`events\` is empty. \`hasMore: true\` = call again at once; otherwise poll every 15–30 s. Events only appear ~5 s after they happen (consolidation window). \`id\` = the webhook body \`id\` = \`X-HNBCRM-Event-Id\`.
+- **Permissions per area:** the route only needs a valid key; each event requires the permission of its area and is filtered on the server: leads, conversations/messages/handoffs, groups, tasks and agenda need the "see all" level (\`view_all\`); contacts \`contacts: view\`; campaigns \`campaigns: view\`; channels and forms \`settings: view\`; export/import \`settings: manage\`; team \`team: view\`. Asking for a type the key cannot read = 403. A key whose member only sees their own portfolio (memberScope on, role agent) gets **403**: events carry no owner, so use the lists with \`updatedSince\` instead.
+- **What is stored (7 days):** the event name, its time and \`data\` after the "Mascarar dados pessoais" policy above — ids, statuses, field names, masked phones; never message text, notes, names of senders or e-mails.
+- **Turning it off and on:** turning it off stops writing at once; events already stored stay readable by nobody (the route answers 409) and are deleted by the normal 7-day cleanup. Turning it back on starts writing again from that moment: events that happened while it was off are lost for the feed (webhooks are unaffected). A cursor saved before keeps working and continues after the last event it read; events older than 7 days are gone.
+- \`GET /api/v1/events/types\` → \`{ events: [{ name, area, areaLabel, description, descriptionEn, piiFields, feed, optIn, readable }], total, retentionDays }\`.
+- MCP: \`crm_poll_events\`, \`crm_list_event_types\`.
+
+## Incremental sync — \`updatedSince\`
+
+\`GET /api/v1/leads\`, \`/contacts\`, \`/conversations\` and \`/tasks\` accept \`updatedSince\` (epoch ms or ISO 8601; ISO without offset = organization timezone; a DATE ALONE means 00:00 of that day in the organization's timezone). The answer is the RAW records (no embedded joins) whose \`updatedAt\` is ≥ the instant, in ascending \`updatedAt\`, with \`nextCursor\`/\`hasMore\` (pass \`cursor=nextCursor\` together with the same \`updatedSince\`) and \`syncedUntil\` (server time minus 10 s). **Use \`syncedUntil\` as the next \`updatedSince\`** once \`hasMore\` is false. Delivery is at-least-once: a record changed during the scan comes back later — dedupe by \`_id\`. It cannot be combined with the other filters of the list (400). Some internal bookkeeping does not bump \`updatedAt\` (read marks, avatar refresh, translation language, search index), so it is not a change log; use the event feed for that. \`GET /api/v1/handoffs\` accepts \`conversationId\`, \`leadId\` and \`since\` (handoffs created OR resolved from the instant, ascending by that change; a malformed id = 400).
 
 ---
 

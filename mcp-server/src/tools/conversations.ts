@@ -9,7 +9,7 @@ export function registerConversationTools(
 ) {
   server.tool(
     "crm_list_conversations",
-    "USE IT AS A QUEUE: unread=true lists the conversations waiting for an answer, assignedTo=me|unassigned|<memberId> the ones of a person (or nobody's), ordered by the last message (newest first); then open one with crm_get_messages, answer with crm_send_message and mark it read with crm_mark_conversation_read. Rows come in a COMPACT view by default (ids, contact/lead names, unread count, last message preview and direction, AI pause, service window) — pass view=full for the full rows. List conversations, optionally filtered by lead ID or by channel account (channelConfigId); leadId cannot be combined with the queue filters (unread, assignedTo, archived). Each conversation includes its channel (whatsapp, instagram, messenger, ...), status, and associated lead. By default only 1:1 conversations are returned — WhatsApp group rooms have no lead or contact and only appear with kind=group or kind=all. To send into a group, use crm_send_group_message, not crm_send_message. A conversation with `botSuspicion` and no `clearedAt` (v0.65) is one where the built-in AI attendant stopped replying because the other side looks like a bot — check the pending bot_suspect handoff before messaging it. `contactRelation` mirrors the contact type (personal/team/supplier/partner/automated = not a customer: the AI attendant never replies there). Returns { conversations, hasMore, nextCursor }: 50 per page by default (max 200); when hasMore is true, call again with cursor=nextCursor.",
+    "USE IT AS A QUEUE: unread=true lists the conversations waiting for an answer, assignedTo=me|unassigned|<memberId> the ones of a person (or nobody's), ordered by the last message (newest first); then open one with crm_get_messages, answer with crm_send_message and mark it read with crm_mark_conversation_read. Rows come in a COMPACT view by default (ids, contact/lead names, unread count, last message preview and direction, AI pause, service window) — pass view=full for the full rows. List conversations, optionally filtered by lead ID or by channel account (channelConfigId); leadId cannot be combined with the queue filters (unread, assignedTo, archived). Each conversation includes its channel (whatsapp, instagram, messenger, ...), status, and associated lead. By default only 1:1 conversations are returned — WhatsApp group rooms have no lead or contact and only appear with kind=group or kind=all. To send into a group, use crm_send_group_message, not crm_send_message. A conversation with `botSuspicion` and no `clearedAt` (v0.65) is one where the built-in AI attendant stopped replying because the other side looks like a bot — check the pending bot_suspect handoff before messaging it. `contactRelation` mirrors the contact type (personal/team/supplier/partner/automated = not a customer: the AI attendant never replies there). Returns { conversations, hasMore, nextCursor }: 50 per page by default (max 200); when hasMore is true, call again with cursor=nextCursor. Incremental sync: updatedSince (epoch ms or ISO 8601) returns only records changed from that instant, oldest change first, as raw records (no embedded joins); it cannot be combined with the other filters. Follow nextCursor while hasMore is true, then keep the highest updatedAt you saw for the next sync (at-least-once: dedupe by _id).",
     {
       leadId: z.string().optional().describe("Filter by lead ID"),
       channelConfigId: z
@@ -30,12 +30,18 @@ export function registerConversationTools(
         .enum(["compact", "full"])
         .optional()
         .describe("compact (default here) = the fields a queue needs; full = complete rows with lead and contact"),
+      updatedSince: z
+        .union([z.number(), z.string()])
+        .optional()
+        .describe("Incremental sync: only records changed from this instant (epoch ms or ISO 8601; a date alone = 00:00 of that day in the org timezone), ascending by updatedAt; not combinable with the other filters. The answer has syncedUntil: once hasMore is false, use it as the next updatedSince. At-least-once: dedupe by _id"),
       limit: z.number().int().positive().optional().describe("Page size (default 50, max 200)"),
       cursor: z.string().optional().describe("nextCursor from the previous page"),
     },
     { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     async (args) => {
-      const params: Record<string, string> = { limit: pageLimit(args.limit, 200), view: args.view ?? "compact" };
+      const params: Record<string, string> = { limit: pageLimit(args.limit, 200) };
+      // Sincronização devolve linhas cruas (sem a visão compacta); fora dela, compacta por padrão.
+      if (args.updatedSince === undefined || args.updatedSince === "") params.view = args.view ?? "compact";
       if (args.cursor) params.cursor = args.cursor;
       if (args.leadId) params.leadId = args.leadId;
       if (args.kind) params.kind = args.kind;
@@ -44,6 +50,7 @@ export function registerConversationTools(
       if (args.assignedTo) params.assignedTo = args.assignedTo;
       if (args.archived !== undefined) params.archived = String(args.archived);
       if (args.unread !== undefined || args.assignedTo || args.archived !== undefined) params.order = "lastMessage";
+      if (args.updatedSince !== undefined && args.updatedSince !== "") params.updatedSince = String(args.updatedSince);
       const result = await client.get("/api/v1/conversations", params);
       return {
         content: [{ type: "text", text: JSON.stringify(result, null, 2) }],

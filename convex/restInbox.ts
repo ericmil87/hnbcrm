@@ -123,7 +123,7 @@ export const internalRestSetArchived = internalMutation({
     const { actor, conversation } = await loadForWrite(ctx, args);
     const wasArchived = conversation.archivedAt !== undefined;
     if (wasArchived === args.archived) return { success: true as const, archived: args.archived, changed: false };
-    await setConversationArchivedCore(ctx, conversation, args.archived);
+    await setConversationArchivedCore(ctx, conversation, args.archived, actor._id);
     await auditApiAct(ctx, {
       actor,
       agent: isRestAgent(actor, args.apiKeyActsAs),

@@ -51,6 +51,21 @@ import { AMBIGUOUS_CONTACT_CODE, DUPLICATE_CONTACT_CODE } from "./contacts";
 import { APPROVAL_THROTTLED_CODE } from "./approvals";
 import { isApprovalKind } from "./lib/approvalRequests";
 import { compactConversationRow } from "./lib/conversationRestView";
+import {
+  EVENT_FEED_DEFAULT_LIMIT,
+  EVENT_FEED_MAX_LIMIT,
+  EVENT_FEED_RETENTION_DAYS,
+  EVENT_FEED_SETTLE_MS,
+  WEBHOOK_EVENT_AREAS,
+  WEBHOOK_EVENTS,
+  isFeedEvent,
+  isKnownWebhookEvent,
+  readableEventNames,
+  subscriptionErrorMessage,
+  suggestWebhookEvent,
+  type WebhookEventDef,
+} from "./lib/webhookEvents";
+import { cursorAtNow, decodeFeedCursor, type FeedCursor } from "./eventFeed";
 import { DEFAULT_ORG_TIMEZONE, needsOrgTimezone, parseTaskDate, type EpochParse } from "./lib/restParams";
 import { apiAppointment, apiConfigDoc, apiConflict, apiParty, cleanBodyText, isReadLimitError, parseWhen, restIdempotencyKey, type SchedAppointmentId, withTimes } from "./lib/schedRestView";
 
@@ -240,17 +255,56 @@ function convexErrorDataWithCode(error: unknown, code: string): Record<string, u
 /**
  * Data de tarefa da REST (`lib/restParams.ts`): só lê o fuso da org quando o texto não traz `Z`/offset.
  */
-async function taskDateParam(ctx: any, organizationId: Id<"organizations">, raw: unknown, field: string): Promise<EpochParse> {
+async function taskDateParam(
+  ctx: any,
+  organizationId: Id<"organizations">,
+  raw: unknown,
+  field: string,
+  opts: { dateOnly?: "start" | "end" } = {}
+): Promise<EpochParse> {
   let tz = DEFAULT_ORG_TIMEZONE;
   if (needsOrgTimezone(raw)) {
     tz = ((await ctx.runQuery(internal.schedulingRest.internalTimezone, { organizationId })) as string) || DEFAULT_ORG_TIMEZONE;
   }
   try {
-    return parseTaskDate(raw, field, tz);
+    return parseTaskDate(raw, field, tz, opts);
   } catch {
     // Fuso gravado na org inválido: lê no fuso padrão do produto em vez de responder 500.
-    return parseTaskDate(raw, field, DEFAULT_ORG_TIMEZONE);
+    return parseTaskDate(raw, field, DEFAULT_ORG_TIMEZONE, opts);
   }
+}
+
+/**
+ * `updatedSince` / `since` da sincronização incremental (frente M): ms ou ISO, a MESMA regra das datas de tarefa
+ * (`lib/restParams.ts`), exceto a data sozinha, que aqui é 00:00 do dia no fuso da org (início da janela). Não combina com os filtros da lista (`exclusive`): 400 em vez de ignorar em silêncio.
+ * Devolve o instante, `undefined` (ausente) ou a `Response` de erro.
+ */
+async function syncSinceParam(
+  ctx: any,
+  organizationId: Id<"organizations">,
+  url: URL,
+  field: "updatedSince" | "since",
+  exclusive: readonly string[]
+): Promise<number | undefined | Response> {
+  const raw = url.searchParams.get(field);
+  if (raw === null || raw === "") return undefined;
+  const clash = exclusive.filter((p) => url.searchParams.get(p));
+  if (clash.length > 0) {
+    return errorResponse(`${field} não combina com ${clash.join(", ")}: filtre do seu lado`, 400);
+  }
+  const parsed = await taskDateParam(ctx, organizationId, raw, field, { dateOnly: "start" });
+  if (!parsed.ok) return errorResponse(parsed.error, 400);
+  return parsed.value;
+}
+
+/**
+ * Marca de sincronização devolvida com a página (`syncedUntil`): o relógio da ROTA menos uma folga para transações que
+ * começaram antes e ainda gravam `updatedAt` menor. Use como o próximo `updatedSince` quando `hasMore` for false. Nunca
+ * calculado dentro da query (query não lê o relógio).
+ */
+const SYNC_SAFETY_MS = 10_000;
+function syncedUntilNow(): number {
+  return Date.now() - SYNC_SAFETY_MS;
 }
 
 // API Key authentication helper. Permissões EFETIVAS = interseção chave ∩ membro (`lib/apiKeyModel.ts`): a chave
@@ -502,6 +556,11 @@ export const ROUTE_PERMISSIONS: Record<string, RouteAccess> = {
   "POST /api/v1/group-posts/pause": { category: "campaigns", level: "manage" }, // groupPosts.pause
   "POST /api/v1/group-posts/approve": { category: "campaigns", level: "manage" }, // groupPosts.approvePending
   "POST /api/v1/group-posts/reject": { category: "campaigns", level: "manage" }, // groupPosts.rejectPending
+
+  // Feed de eventos (frente M) — convex/eventFeed.ts. "authenticated": a permissão é POR ÁREA do evento, filtrada no
+  // servidor (`readableEventNames`, `lib/webhookEvents.ts`); tipo pedido sem permissão = 403, nenhuma área = 403.
+  "GET /api/v1/events": "authenticated",
+  "GET /api/v1/events/types": "authenticated", // catálogo público de nomes; `readable` diz o que a chave lê
 };
 
 /**
@@ -941,6 +1000,10 @@ http.route({
       const contactId = url.searchParams.get("contactId");
       const limit = parseLimit(url.searchParams.get("limit"), 200, 500);
       const cursor = url.searchParams.get("cursor") || undefined;
+      const updatedSince = await syncSinceParam(ctx, apiKeyRecord.organizationId, url, "updatedSince", ["boardId", "stageId", "assignedTo", "contactId"]);
+      if (updatedSince instanceof Response) return updatedSince;
+      // Sincronização: a marca é do relógio da ROTA, lida ANTES da consulta (nunca dentro da query).
+      const syncedUntil = updatedSince !== undefined ? syncedUntilNow() : undefined;
 
       const result = await ctx.runQuery(internal.leads.internalGetLeads, {
         actorMemberId: apiKeyRecord.teamMemberId,
@@ -951,9 +1014,10 @@ http.route({
         ...(contactId ? { contactId: contactId as Id<"contacts"> } : {}),
         limit,
         cursor,
+        ...(updatedSince !== undefined ? { updatedSince } : {}),
       });
 
-      return jsonResponse(result as any);
+      return jsonResponse(syncedUntil !== undefined ? { ...(result as any), syncedUntil } : (result as any));
     } catch (error) {
       return errorResponse(error instanceof Error ? error.message : "Internal server error");
     }
@@ -1160,15 +1224,21 @@ http.route({
         return errorResponse(`relation inválido: use ${CONTACT_RELATION_FILTERS.join(", ")}`, 400);
       }
 
+      const updatedSince = await syncSinceParam(ctx, apiKeyRecord.organizationId, url, "updatedSince", ["relation"]);
+      if (updatedSince instanceof Response) return updatedSince;
+      // Sincronização: a marca é do relógio da ROTA, lida ANTES da consulta (nunca dentro da query).
+      const syncedUntil = updatedSince !== undefined ? syncedUntilNow() : undefined;
+
       const result = await ctx.runQuery(internal.contacts.internalGetContacts, {
         actorMemberId: apiKeyRecord.teamMemberId,
         organizationId: apiKeyRecord.organizationId,
         limit,
         cursor,
         ...(relationParam ? { relation: relationParam as ContactRelation | "none" | "non_customer" } : {}),
+        ...(updatedSince !== undefined ? { updatedSince } : {}),
       });
 
-      return jsonResponse(result as any);
+      return jsonResponse(syncedUntil !== undefined ? { ...(result as any), syncedUntil } : (result as any));
     } catch (error) {
       return errorResponse(error instanceof Error ? error.message : "Internal server error");
     }
@@ -1461,6 +1531,11 @@ http.route({
       if (orderParam !== null && orderParam !== "lastMessage") {
         return errorResponse("Invalid value for order: expected lastMessage", 400);
       }
+      const updatedSince = await syncSinceParam(ctx, apiKeyRecord.organizationId, url, "updatedSince", ["leadId", "kind", "channel", "channelConfigId", "unread", "assignedTo", "order", "archived"]);
+      if (updatedSince instanceof Response) return updatedSince;
+      // Sincronização: a marca é do relógio da ROTA, lida ANTES da consulta (nunca dentro da query).
+      const syncedUntil = updatedSince !== undefined ? syncedUntilNow() : undefined;
+
       if (unreadParam !== null || assignedParam !== null || orderParam !== null || archivedParam !== null) {
         if (leadId || channelParam) {
           return errorResponse("leadId and channel can't be combined with the queue filters (unread, assignedTo, order, archived)", 400);
@@ -1500,12 +1575,13 @@ http.route({
         limit,
         cursor,
         ...(kindParam ? { kind: kindParam as "direct" | "group" | "all" } : {}),
+        ...(updatedSince !== undefined ? { updatedSince } : {}),
       });
 
-      if (compact && result && Array.isArray((result as any).conversations)) {
+      if (compact && updatedSince === undefined && result && Array.isArray((result as any).conversations)) {
         return jsonResponse({ ...(result as any), conversations: (result as any).conversations.map(compactConversationRow) });
       }
-      return jsonResponse(result as any);
+      return jsonResponse(syncedUntil !== undefined ? { ...(result as any), syncedUntil } : (result as any));
     } catch (error) {
       return startConversationError(error);
     }
@@ -2266,6 +2342,13 @@ http.route({
       const status = url.searchParams.get("status") as "pending" | "accepted" | "rejected" | null;
       const limit = parseLimit(url.searchParams.get("limit"), 200, 500);
       const cursor = url.searchParams.get("cursor") || undefined;
+      // Frente M: repasses de uma conversa/lead e `since` (criados ou resolvidos desde o instante).
+      const conversationIdParam = url.searchParams.get("conversationId");
+      const leadIdParam = url.searchParams.get("leadId");
+      const since = await syncSinceParam(ctx, apiKeyRecord.organizationId, url, "since", []);
+      if (since instanceof Response) return since;
+      // Sincronização: a marca é do relógio da ROTA, lida ANTES da consulta (nunca dentro da query).
+      const syncedUntil = since !== undefined ? syncedUntilNow() : undefined;
 
       const result = await ctx.runQuery(internal.handoffs.internalGetHandoffs, {
         actorMemberId: apiKeyRecord.teamMemberId,
@@ -2273,9 +2356,12 @@ http.route({
         status: status || undefined,
         limit,
         cursor,
+        ...(conversationIdParam ? { conversationId: conversationIdParam as Id<"conversations"> } : {}),
+        ...(leadIdParam ? { leadId: leadIdParam as Id<"leads"> } : {}),
+        ...(since !== undefined ? { since } : {}),
       });
 
-      return jsonResponse(result as any);
+      return jsonResponse(syncedUntil !== undefined ? { ...(result as any), syncedUntil } : (result as any));
     } catch (error) {
       return errorResponse(error instanceof Error ? error.message : "Internal server error");
     }
@@ -3821,6 +3907,12 @@ http.route({
       const dueAfter = dueAfterParsed.value;
       const limit = parseLimit(url.searchParams.get("limit"), 200, 500);
       const cursor = url.searchParams.get("cursor") || undefined;
+      const updatedSince = await syncSinceParam(ctx, apiKeyRecord.organizationId, url, "updatedSince", [
+        "status", "priority", "assignedTo", "leadId", "contactId", "type", "activityType", "dueBefore", "dueAfter",
+      ]);
+      if (updatedSince instanceof Response) return updatedSince;
+      // Sincronização: a marca é do relógio da ROTA, lida ANTES da consulta (nunca dentro da query).
+      const syncedUntil = updatedSince !== undefined ? syncedUntilNow() : undefined;
 
       const result = await ctx.runQuery(internal.tasks.internalGetTasks, {
         actorMemberId: apiKeyRecord.teamMemberId,
@@ -3836,9 +3928,10 @@ http.route({
         dueAfter,
         limit,
         cursor,
+        ...(updatedSince !== undefined ? { updatedSince } : {}),
       });
 
-      return jsonResponse(result as any);
+      return jsonResponse(syncedUntil !== undefined ? { ...(result as any), syncedUntil } : (result as any));
     } catch (error) {
       return errorResponse(error instanceof Error ? error.message : "Internal server error");
     }
@@ -6590,8 +6683,124 @@ http.route({ path: "/webhooks/asaas", method: "POST", handler: asaasWebhook });
 http.route({ path: "/notifications/unsubscribe", method: "POST", handler: oneClickUnsubscribeHttp });
 http.route({ path: "/notifications/unsubscribe", method: "GET", handler: unsubscribeRedirectHttp });
 
+// ---- Feed de eventos para puxar (frente M) ----
+//
+// `GET /api/v1/events`: os mesmos eventos dos webhooks (catálogo `lib/webhookEvents.ts`), gravados só nas orgs que
+// ligaram o feed em Configurações (desligado = 409 `event_feed_disabled`). A rota é "authenticated" porque a permissão
+// é POR ÁREA do evento (`readableEventNames`): a chave só recebe o que a área dela lê; pedir um tipo sem permissão = 403.
+// Carteira por responsável restrita = 403 (o evento não carrega dono; ver `internalPollEvents`).
+http.route({
+  path: "/api/v1/events",
+  method: "GET",
+  handler: httpAction(async (ctx, request) => {
+    try {
+      const apiKeyRecord = await authenticateApiKey(ctx, request);
+      const denied = requireRoutePermission(apiKeyRecord, "GET", "/api/v1/events");
+      if (denied) return denied;
+      const url = new URL(request.url);
+      const readable = new Set<string>(readableEventNames(apiKeyRecord.permissions));
+      const typesParam = url.searchParams.get("types");
+      let types: string[];
+      if (typesParam) {
+        const asked = [...new Set(typesParam.split(",").map((t) => t.trim()).filter(Boolean))].slice(0, 200);
+        const unknown = asked.filter((t) => !isKnownWebhookEvent(t));
+        if (unknown.length > 0) {
+          return errorResponse(
+            subscriptionErrorMessage(unknown.map((name) => ({ name, suggestion: suggestWebhookEvent(name) }))),
+            400
+          );
+        }
+        const webhookOnly = asked.filter((t) => !isFeedEvent(t));
+        if (webhookOnly.length > 0) {
+          return errorResponse(`Evento só de webhook (volume alto, não vai ao feed): ${webhookOnly.join(", ")}`, 400);
+        }
+        const forbidden = asked.filter((t) => !readable.has(t));
+        if (forbidden.length > 0) {
+          return errorResponse(`Permissão insuficiente para ler: ${forbidden.join(", ")}`, 403);
+        }
+        types = asked;
+      } else {
+        types = [...readable].filter((t) => isFeedEvent(t));
+        if (types.length === 0) return errorResponse(PERMISSION_DENIED_MESSAGE, 403);
+      }
+      const limit = parseLimit(url.searchParams.get("limit"), EVENT_FEED_DEFAULT_LIMIT, EVENT_FEED_MAX_LIMIT);
+      const before = Date.now() - EVENT_FEED_SETTLE_MS;
+      const afterRaw = url.searchParams.get("after");
+      let after: FeedCursor | undefined;
+      if (afterRaw === "now") after = cursorAtNow(before);
+      else if (afterRaw) {
+        const decoded = decodeFeedCursor(afterRaw);
+        if (!decoded) return errorResponse("after inválido: use o nextCursor da resposta anterior, ou after=now", 400);
+        after = decoded;
+      }
+      const result = await ctx.runQuery(internal.eventFeed.internalPollEvents, {
+        organizationId: apiKeyRecord.organizationId,
+        actorMemberId: apiKeyRecord.teamMemberId,
+        ...(after ? { after } : {}),
+        types,
+        limit,
+        before,
+      });
+      if (result.status === "disabled") {
+        return jsonResponse(
+          {
+            error:
+              "O feed de eventos está desligado nesta organização. Um administrador liga em Configurações → Feed de eventos (ou use webhooks).",
+            code: "event_feed_disabled",
+          },
+          409
+        );
+      }
+      if (result.status === "restricted") {
+        return errorResponse(
+          "O feed de eventos é só para chaves de membros que veem toda a organização (carteira por responsável restringe esta chave). Use as listas com updatedSince.",
+          403
+        );
+      }
+      return jsonResponse({ events: result.events, nextCursor: result.nextCursor, hasMore: result.hasMore });
+    } catch (error) {
+      return errorResponse(error instanceof Error ? error.message : "Internal server error");
+    }
+  }),
+});
+
+// Catálogo de eventos (webhooks e feed): nome, área, descrição, campos com telefone/e-mail e se a chave lê no feed.
+http.route({
+  path: "/api/v1/events/types",
+  method: "GET",
+  handler: httpAction(async (ctx, request) => {
+    try {
+      const apiKeyRecord = await authenticateApiKey(ctx, request);
+      const denied = requireRoutePermission(apiKeyRecord, "GET", "/api/v1/events/types");
+      if (denied) return denied;
+      const readable = new Set<string>(readableEventNames(apiKeyRecord.permissions));
+      const events = WEBHOOK_EVENTS.map((e) => {
+        const def = e as WebhookEventDef;
+        return {
+          name: def.name,
+          area: def.area,
+          areaLabel: WEBHOOK_EVENT_AREAS[def.area].label,
+          description: def.description,
+          descriptionEn: def.descriptionEn,
+          piiFields: [...def.piiFields],
+          feed: def.feed !== false,
+          optIn: def.optIn === true,
+          readable: readable.has(def.name) && def.feed !== false,
+          ...(def.note ? { note: def.note } : {}),
+        };
+      });
+      return jsonResponse({ events, total: events.length, retentionDays: EVENT_FEED_RETENTION_DAYS });
+    } catch (error) {
+      return errorResponse(error instanceof Error ? error.message : "Internal server error");
+    }
+  }),
+});
+
 // ---- CORS Preflight Routes ----
 const optionsHandler = httpAction(async () => handleOptions());
+
+http.route({ path: "/api/v1/events", method: "OPTIONS", handler: optionsHandler });
+http.route({ path: "/api/v1/events/types", method: "OPTIONS", handler: optionsHandler });
 
 http.route({ path: "/api/v1/inbound/lead", method: "OPTIONS", handler: optionsHandler });
 http.route({ path: "/api/v1/leads", method: "OPTIONS", handler: optionsHandler });

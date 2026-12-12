@@ -36,6 +36,16 @@ import {
   WEBHOOK_SECRET_GRACE_MS,
 } from "./lib/webhookDelivery";
 import { cancelPendingDeliveries, getDeliveryHealth, getDeliveryState } from "./lib/webhookQueue";
+import { checkSubscriptionEvents, subscriptionErrorMessage } from "./lib/webhookEvents";
+
+/**
+ * Nomes de evento da inscrição contra o catálogo (`lib/webhookEvents.ts`). Nome NOVO desconhecido = recusa com
+ * sugestão; nome desconhecido que a inscrição já tinha continua (inscrição antiga não quebra; a tela sinaliza).
+ */
+function assertSubscribableEvents(events: string[], previous: string[] = []): void {
+  const check = checkSubscriptionEvents(events, previous);
+  if (!check.ok) throw new ConvexError(subscriptionErrorMessage(check.unknown));
+}
 
 const webhookViewValidator = v.object({
   _id: v.id("webhooks"),
@@ -61,6 +71,8 @@ const webhookViewValidator = v.object({
   lastError: v.optional(v.string()),
   consecutiveFailures: v.number(),
   createdAt: v.number(),
+  /** "Mascarar dados pessoais" (`redactPii`): ausente nos webhooks antigos = dado completo. */
+  redactPii: v.boolean(),
 });
 
 function cleanName(name: string): string {
@@ -131,6 +143,7 @@ export const getWebhooks = query({
         ...(health?.lastError !== undefined ? { lastError: health.lastError } : {}),
         consecutiveFailures: health?.consecutiveFailures ?? 0,
         createdAt: w.createdAt,
+        redactPii: w.redactPii === true,
       });
     }
     return out;
@@ -152,9 +165,13 @@ async function insertWebhook(
     secret?: string;
     secretEncrypted?: string;
     secretLast4: string;
+    /** Ausente = `true`: webhook novo nasce com "Mascarar dados pessoais" ligado. */
+    redactPii?: boolean;
   }
 ): Promise<Id<"webhooks">> {
   await assertPlanWritable(ctx, args.organizationId, "criar webhooks");
+  // Catálogo único (`lib/webhookEvents.ts`): nome desconhecido ou reservado (`webhook.test`) = recusa com sugestão.
+  assertSubscribableEvents(args.events);
   const name = cleanName(args.name);
   const url = assertUrl(args.url);
   const now = Date.now();
@@ -168,8 +185,9 @@ async function insertWebhook(
     isActive: true,
     createdAt: now,
     updatedAt: now,
+    redactPii: args.redactPii ?? true,
   });
-  const metadata = { name, url, events: args.events };
+  const metadata = { name, url, events: args.events, redactPii: args.redactPii ?? true };
   await ctx.db.insert("auditLogs", {
     organizationId: args.organizationId,
     entityType: "webhook",
@@ -196,11 +214,14 @@ export const createWebhook = mutation({
     url: v.string(),
     events: v.array(v.string()),
     secret: v.string(),
+    // Mascara telefone/e-mail nos eventos que os carregam. Ausente = true (webhook novo nasce mascarado).
+    redactPii: v.optional(v.boolean()),
   },
   returns: v.id("webhooks"),
   handler: async (ctx, args) => {
     const member = await requireManage(ctx, args.organizationId);
     await assertPlanWritable(ctx, args.organizationId, "criar webhooks");
+    assertSubscribableEvents(args.events);
     const secret = args.secret.trim();
     if (secret.length < WEBHOOK_MIN_CLIENT_SECRET_CHARS) {
       throw new ConvexError("Atualize a página: o segredo do webhook agora é gerado pelo servidor.");
@@ -228,6 +249,7 @@ export const internalInsertWebhook = internalMutation({
     events: v.array(v.string()),
     secretEncrypted: v.string(),
     secretLast4: v.string(),
+    redactPii: v.optional(v.boolean()),
   },
   returns: v.id("webhooks"),
   handler: async (ctx, args) => {
@@ -243,6 +265,8 @@ export const createWebhookWithSecret = action({
     name: v.string(),
     url: v.string(),
     events: v.array(v.string()),
+    // "Mascarar dados pessoais (telefone, e-mail, textos)". Ausente = true.
+    redactPii: v.optional(v.boolean()),
   },
   returns: v.object({ webhookId: v.id("webhooks"), secret: v.string() }),
   handler: async (ctx, args): Promise<{ webhookId: Id<"webhooks">; secret: string }> => {
@@ -250,6 +274,7 @@ export const createWebhookWithSecret = action({
     // Valida antes de cifrar (a mutation valida de novo).
     assertUrl(args.url);
     cleanName(args.name);
+    assertSubscribableEvents(args.events);
     const secret = generateWebhookSecret();
     const webhookId: Id<"webhooks"> = await ctx.runMutation(internal.webhooks.internalInsertWebhook, {
       ...args,
@@ -271,6 +296,7 @@ export const updateWebhook = mutation({
     url: v.optional(v.string()),
     events: v.optional(v.array(v.string())),
     isActive: v.optional(v.boolean()),
+    redactPii: v.optional(v.boolean()),
   },
   returns: v.null(),
   handler: async (ctx, args) => {
@@ -295,8 +321,13 @@ export const updateWebhook = mutation({
       before.url = webhook.url;
     }
     if (args.events !== undefined) {
+      assertSubscribableEvents(args.events, webhook.events);
       changes.events = args.events;
       before.events = webhook.events;
+    }
+    if (args.redactPii !== undefined && args.redactPii !== (webhook.redactPii === true)) {
+      changes.redactPii = args.redactPii;
+      before.redactPii = webhook.redactPii === true;
     }
     const reactivating = args.isActive === true && !webhook.isActive;
     if (args.isActive !== undefined && args.isActive !== webhook.isActive) {

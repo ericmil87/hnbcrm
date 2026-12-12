@@ -39,6 +39,7 @@ export const API_CATEGORIES = [
   "Auditoria",
   "Campanhas",
   "Grupos",
+  "Eventos",
   "Aprovações",
 ] as const;
 
@@ -109,6 +110,7 @@ export const ALL_ENDPOINTS: ApiEndpoint[] = [
       { name: "assignedTo", type: "string", required: false, location: "query", description: "Filtrar por responsável" },
       { name: "limit", type: "number", required: false, location: "query", description: "Limite de resultados (max 500)", default: "200" },
       { name: "cursor", type: "string", required: false, location: "query", description: "Cursor para paginação" },
+      { name: "updatedSince", type: "string", required: false, location: "query", description: "Sincronização incremental: só o que mudou desde este instante (ms ou ISO; data sozinha = 00:00 no fuso da org), do mais antigo ao mais novo, sem os outros filtros. A resposta traz syncedUntil: use como o próximo updatedSince quando hasMore for false (entrega ao menos uma vez: deduplique por _id)" },
     ],
     responseExample: {
       leads: [
@@ -218,6 +220,7 @@ export const ALL_ENDPOINTS: ApiEndpoint[] = [
     params: [
       { name: "limit", type: "number", required: false, location: "query", description: "Limite de resultados (max 500)", default: "500" },
       { name: "cursor", type: "string", required: false, location: "query", description: "Cursor para paginação" },
+      { name: "updatedSince", type: "string", required: false, location: "query", description: "Sincronização incremental: só o que mudou desde este instante (ms ou ISO; data sozinha = 00:00 no fuso da org), do mais antigo ao mais novo, sem os outros filtros. A resposta traz syncedUntil: use como o próximo updatedSince quando hasMore for false (entrega ao menos uma vez: deduplique por _id)" },
     ],
     responseExample: {
       contacts: [
@@ -377,6 +380,7 @@ export const ALL_ENDPOINTS: ApiEndpoint[] = [
       { name: "view", type: "string", required: false, location: "query", description: "compact | full (padrão)", enumValues: ["compact", "full"], default: "full" },
       { name: "limit", type: "number", required: false, location: "query", description: "Limite de resultados (max 500; fila: max 200)", default: "200" },
       { name: "cursor", type: "string", required: false, location: "query", description: "Cursor para paginação" },
+      { name: "updatedSince", type: "string", required: false, location: "query", description: "Sincronização incremental: só o que mudou desde este instante (ms ou ISO; data sozinha = 00:00 no fuso da org), do mais antigo ao mais novo, sem os outros filtros. A resposta traz syncedUntil: use como o próximo updatedSince quando hasMore for false (entrega ao menos uma vez: deduplique por _id)" },
     ],
     responseExample: {
       conversations: [
@@ -515,6 +519,9 @@ export const ALL_ENDPOINTS: ApiEndpoint[] = [
       { name: "status", type: "string", required: false, location: "query", description: "Filtrar por status", enumValues: ["pending", "accepted", "rejected"] },
       { name: "limit", type: "number", required: false, location: "query", description: "Limite de resultados (max 500)", default: "200" },
       { name: "cursor", type: "string", required: false, location: "query", description: "Cursor para paginação" },
+      { name: "conversationId", type: "string", required: false, location: "query", description: "Só os repasses desta conversa" },
+      { name: "leadId", type: "string", required: false, location: "query", description: "Só os repasses deste lead" },
+      { name: "since", type: "string", required: false, location: "query", description: "Criados ou resolvidos desde este instante (ms ou ISO; data sozinha = 00:00 no fuso da org), em ordem crescente. A resposta traz syncedUntil para a próxima chamada" },
     ],
     responseExample: {
       handoffs: [
@@ -612,6 +619,7 @@ export const ALL_ENDPOINTS: ApiEndpoint[] = [
       key: { id: "k1a2b3c4d5e6f7g8", name: "Site", actsAs: "agent", expiresAt: null, readOnly: false, hasOwnPermissions: false },
       permissions: { leads: "edit_own", contacts: "edit", inbox: "reply", tasks: "edit_own", agenda: "edit" },
       limits: { requestsPerMinute: 300, windowSeconds: 60 },
+      eventFeed: { enabled: false },
     },
   },
   {
@@ -701,6 +709,7 @@ export const ALL_ENDPOINTS: ApiEndpoint[] = [
       { name: "dueAfter", type: "string", required: false, location: "query", description: "Vence depois de (timestamp ms ou ISO 8601; sem fuso = fuso da organização; só a data = 23:59 do dia no fuso da organização)" },
       { name: "limit", type: "number", required: false, location: "query", description: "Limite de resultados (max 500)", default: "200" },
       { name: "cursor", type: "string", required: false, location: "query", description: "Cursor para paginação" },
+      { name: "updatedSince", type: "string", required: false, location: "query", description: "Sincronização incremental: só o que mudou desde este instante (ms ou ISO; data sozinha = 00:00 no fuso da org), do mais antigo ao mais novo, sem os outros filtros. A resposta traz syncedUntil: use como o próximo updatedSince quando hasMore for false (entrega ao menos uma vez: deduplique por _id)" },
     ],
     responseExample: {
       tasks: [
@@ -1549,6 +1558,44 @@ export const ALL_ENDPOINTS: ApiEndpoint[] = [
       { name: "reason", type: "string", required: false, location: "body", description: "Motivo (fica na linha do tempo)" },
     ],
     responseExample: { success: true },
+  },
+
+  // ---- Eventos (feed para puxar) ----
+  {
+    id: "poll-events",
+    method: "GET",
+    path: "/api/v1/events",
+    category: "Eventos",
+    title: "Puxar Eventos",
+    description: "Os mesmos eventos dos webhooks, lidos com cursor (desligado por padrão: ligue em Configurações > Feed de eventos; desligado = 409 event_feed_disabled). Guarde o nextCursor e mande em after; hasMore = chame de novo já, senão a cada 15–30 s.",
+    params: [
+      { name: "after", type: "string", required: false, location: "query", description: "nextCursor da resposta anterior, ou now" },
+      { name: "types", type: "string", required: false, location: "query", description: "Nomes separados por vírgula (ex: lead.created,message.received)" },
+      { name: "limit", type: "number", required: false, location: "query", description: "Eventos por chamada (max 200)", default: "50" },
+    ],
+    responseExample: {
+      events: [
+        { id: "evt_mj2k3l4m_a1b2c3d4e5f6", type: "lead.created", createdAt: 1765500000000, data: { leadId: "jd7x8k2m9n4p5q1r", title: "Novo lead", contactId: "p5b7...", boardId: "kn8y...", stageId: "m2a4..." } },
+      ],
+      nextCursor: "eyJjIjoxNzY1NTAwMDAwMDAwLCJ0Ijo...",
+      hasMore: false,
+    },
+  },
+  {
+    id: "list-event-types",
+    method: "GET",
+    path: "/api/v1/events/types",
+    category: "Eventos",
+    title: "Catálogo de Eventos",
+    description: "Todos os nomes de evento com área, descrição, campos com telefone (piiFields) e se a sua chave lê no feed.",
+    params: [],
+    responseExample: {
+      events: [
+        { name: "lead.created", area: "leads", areaLabel: "Leads", description: "Lead criado", piiFields: [], feed: true, readable: true },
+      ],
+      total: 104,
+      retentionDays: 7,
+    },
   },
 ];
 

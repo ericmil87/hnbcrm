@@ -7,7 +7,7 @@ export function registerResources(server: McpServer, client: HnbCrmClient) {
     "hnbcrm://me",
     {
       description:
-        "Who this API key is: organization, owning member (id, name, type, role), key (actsAs agent|person, readOnly, expiresAt), effective permissions per category and rate limits. Read it first (same data as crm_whoami).",
+        "Who this API key is: organization, owning member (id, name, type, role), key (actsAs agent|person, readOnly, expiresAt), effective permissions per category, rate limits and whether the event feed is on. Read it first (same data as crm_whoami).",
       mimeType: "application/json",
     },
     async () => {

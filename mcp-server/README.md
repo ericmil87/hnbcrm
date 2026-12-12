@@ -2,7 +2,7 @@
 
 [![npm version](https://img.shields.io/npm/v/hnbcrm-mcp.svg)](https://www.npmjs.com/package/hnbcrm-mcp)
 
-MCP (Model Context Protocol) server for [HNBCRM](https://github.com/hnbcrm/hnbcrm) — the CRM where humans and AI agents work together. Provides **114 tools across 14 categories** to manage leads, contacts, the inbox queue, pipeline, tasks, calendar, scheduling (appointments, free slots, closing resources), files, WhatsApp campaigns, WhatsApp groups, human approvals and notification preferences via AI agents.
+MCP (Model Context Protocol) server for [HNBCRM](https://github.com/hnbcrm/hnbcrm) — the CRM where humans and AI agents work together. Provides **116 tools across 15 categories** to manage leads, contacts, the inbox queue, pipeline, tasks, calendar, scheduling (appointments, free slots, closing resources), files, WhatsApp campaigns, WhatsApp groups, events, human approvals and notification preferences via AI agents.
 
 ## Prerequisites
 
@@ -54,9 +54,13 @@ npm install -g hnbcrm-mcp
 
 ## Inbox and SDR note (next MCP release)
 
-10 new tools (114 in total), over new REST routes: `crm_find_contact` (exact phone/e-mail lookup: **search before you create**), `crm_mark_conversation_read`, `crm_archive_conversation`, `crm_assume_conversation`, `crm_get_conversation_ai_state`, `crm_pause_conversation_ai`, `crm_upload_file`, `crm_get_file_url`, `crm_request_human_approval` and `crm_list_field_definitions`. Three prompts: `triage_inbox_queue`, `qualify_and_advance_lead`, `book_appointment`. New resource `hnbcrm://lead-sources`.
+10 new tools (116 in total), over new REST routes: `crm_find_contact` (exact phone/e-mail lookup: **search before you create**), `crm_mark_conversation_read`, `crm_archive_conversation`, `crm_assume_conversation`, `crm_get_conversation_ai_state`, `crm_pause_conversation_ai`, `crm_upload_file`, `crm_get_file_url`, `crm_request_human_approval` and `crm_list_field_definitions`. Three prompts: `triage_inbox_queue`, `qualify_and_advance_lead`, `book_appointment`. New resource `hnbcrm://lead-sources`.
 
 What changed: `crm_create_lead` now calls `POST /api/v1/leads/create` and **never sends anything to the customer** (no welcome, no conversation; `note` is an internal note); the site capture `POST /api/v1/inbound/lead` is unchanged and has no tool. `crm_create_contact` refuses a duplicate phone/e-mail with 409 `duplicate` + `contactId` (`allowDuplicate: true` forces). `crm_list_conversations` works as a queue (`unread`, `assignedTo=me|unassigned|<id>`, `archived`, newest message first) and returns a compact view by default (`view: "full"` for the old rows). `crm_list_leads` takes `contactId`. `crm_send_message` takes `attachments` (file ids from `crm_upload_file`). `crm_update_lead` accepts `qualification: null` to clear it. `crm_update_campaign` refuses unknown fields and requires the complete `pacing` object. `crm_get_group_messages` returns `monitored` (and a `warning` when the room is not followed). `crm_list_scheduling_pending` takes `limit`. The opt-out error of `crm_start_conversation` now carries `status`. An invalid `limit` or a body that is not JSON is a 400 on every route.
+
+## Events and incremental sync note (unreleased)
+
+Two new tools (106 in total, with `crm_whoami`): `crm_poll_events` pulls the same events webhooks deliver (the organization turns the feed on in Settings → Event feed; off by default) and `crm_list_event_types` lists the event catalog. `crm_list_leads`, `crm_list_contacts`, `crm_list_conversations` and `crm_list_tasks` accept `updatedSince` (epoch ms or ISO 8601) for incremental sync: only what changed from that instant, oldest first, raw records, not combinable with the other filters. `crm_list_handoffs` accepts `conversationId`, `leadId` and `since` (created or resolved from that instant). Deploy the backend before upgrading the package.
 
 ## Permissions and agent keys note (next MCP release)
 
@@ -224,7 +228,7 @@ cp -r .claude/skills/hnbcrm/ ~/.openclaw/workspace/skills/hnbcrm/
 | Tool | Description |
 |------|-------------|
 | `crm_create_lead` | Create a lead for internal work (never sends anything to the customer); reuses the contact by phone/e-mail; `note` = internal note |
-| `crm_list_leads` | List leads, filtered by board, stage, assignee or contact |
+| `crm_list_leads` | List leads, filtered by board, stage, assignee or contact; `updatedSince` for incremental sync |
 | `crm_get_lead` | Get full details of a specific lead |
 | `crm_update_lead` | Update lead properties (title, value, priority, tags, etc.) |
 | `crm_delete_lead` | Permanently delete a lead |
@@ -236,7 +240,7 @@ cp -r .claude/skills/hnbcrm/ ~/.openclaw/workspace/skills/hnbcrm/
 
 | Tool | Description |
 |------|-------------|
-| `crm_list_contacts` | List all contacts in the organization |
+| `crm_list_contacts` | List all contacts in the organization; `updatedSince` for incremental sync |
 | `crm_get_contact` | Get full contact details including enrichment data |
 | `crm_create_contact` | Create a new contact |
 | `crm_update_contact` | Update contact information |
@@ -249,7 +253,7 @@ cp -r .claude/skills/hnbcrm/ ~/.openclaw/workspace/skills/hnbcrm/
 
 | Tool | Description |
 |------|-------------|
-| `crm_list_conversations` | The inbox queue: `unread`, `assignedTo` (me/unassigned/id), `archived`, by last message; compact view by default |
+| `crm_list_conversations` | The inbox queue: `unread`, `assignedTo` (me/unassigned/id), `archived`, by last message; compact view by default; `updatedSince` for incremental sync |
 | `crm_get_messages` | Get a conversation's messages, most recent first, paginated with `limit`/`cursor` (with `translatedText` / `metadata.translation` when the translation module is on) |
 | `crm_send_message` | Send a message or internal note in a conversation; optional `language` (`auto`, `off` or a code) for translation |
 | `crm_list_whatsapp_channels` | List the organization's active WhatsApp numbers that can start conversations |
@@ -266,7 +270,7 @@ cp -r .claude/skills/hnbcrm/ ~/.openclaw/workspace/skills/hnbcrm/
 | Tool | Description |
 |------|-------------|
 | `crm_request_handoff` | Request AI-to-human handoff for a lead |
-| `crm_list_handoffs` | List handoff requests by status (pending, accepted, rejected, canceled); items carry `origin` |
+| `crm_list_handoffs` | List handoff requests by status (pending, accepted, rejected, canceled), `conversationId`, `leadId` or `since`; items carry `origin` |
 | `crm_accept_handoff` | Accept a pending handoff |
 | `crm_reject_handoff` | Reject a pending handoff with optional feedback |
 
@@ -292,7 +296,7 @@ cp -r .claude/skills/hnbcrm/ ~/.openclaw/workspace/skills/hnbcrm/
 | Tool | Description |
 |------|-------------|
 | `crm_create_task` | Create a task with optional checklist and recurrence |
-| `crm_list_tasks` | List tasks with filtering and pagination |
+| `crm_list_tasks` | List tasks with filtering and pagination; `updatedSince` for incremental sync |
 | `crm_get_task` | Get full task details |
 | `crm_update_task` | Update task properties |
 | `crm_complete_task` | Mark a task as complete |
@@ -400,6 +404,15 @@ WhatsApp groups work on **bridge channels only**, after the risk acknowledgement
 | `crm_sync_groups` | Refresh the group list of a bridge number from the phone (does not follow anything) |
 | `crm_update_group_post` | Edit a scheduled post (never changes its status; an active post needs `campaigns:full`) |
 | `crm_reject_group_post` | Discard the AI text waiting for review (`confirm: true`) |
+
+### Events (2 tools)
+
+The same events webhooks deliver, pulled instead of pushed, with no public URL. The feed is **off by default**: an admin turns it on in the app (Settings → Event feed). Events are kept 7 days and show up about 5 s after they happen; phone/e-mail fields come masked; a key only receives the areas it can read, and a key restricted to its own portfolio (memberScope) gets a 403 — use the list tools with `updatedSince` instead.
+
+| Tool | Description |
+|------|-------------|
+| `crm_poll_events` | Pull events after a cursor (`after`: `nextCursor` or `now`, `types`, `limit` up to 200). Keep `nextCursor`, poll every 15–30 s, call again at once while `hasMore`. `event_feed_disabled` = feed off: stop and tell the user |
+| `crm_list_event_types` | Every event name with area, description, `piiFields`, `feed` and whether this key can read it |
 
 ### Files (2 tools)
 

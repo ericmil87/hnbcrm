@@ -83,7 +83,8 @@ import { pendingFollowUpsForConversation, resolveFollowUpOutcome } from "./lib/f
 import { isOptOutText } from "./lib/campaignHooks";
 import { deleteFileRow, insertFileRow } from "./lib/storageUsage";
 import { headOfChunks, imageSizeFields } from "./lib/imageSize";
-import { emitChannelDegraded } from "./lib/channelHealthSignals";
+import { emitChannelConnected, emitChannelDegraded } from "./lib/channelHealthSignals";
+import { emitMessageSendFailed, emitMessageStatusUpdated } from "./lib/messageEvents";
 import {
   evaluateHealth,
   fetchAccountAvatars,
@@ -1243,6 +1244,7 @@ export const internalMarkMetaDispatched = internalMutation({
       deliveryStatus: keepStatus ? message.deliveryStatus : "sent",
       metadata,
     });
+    if (!keepStatus && message.deliveryStatus !== "sent") await emitMessageStatusUpdated(ctx, message, "sent");
     if (conversation?.channel === "instagram") {
       for (const mid of args.mids) {
         await recordSentMid(ctx, message.organizationId, args.messageId, mid);
@@ -1330,6 +1332,9 @@ export const internalMarkDispatchFailed = internalMutation({
         ...(args.errorCode !== undefined ? { deliveryErrorCode: args.errorCode } : {}),
       },
     });
+    if (message.deliveryStatus !== "failed") {
+      await emitMessageSendFailed(ctx, message, { errorCode: args.errorCode, detail: args.detail });
+    }
     if (message.leadId) {
       await ctx.db.insert("activities", {
         organizationId: message.organizationId,
@@ -2793,6 +2798,8 @@ export const internalUpsertMetaChannelConfigs = internalMutation({
         });
       }
       ids.push(configId);
+      const connectedConfig = await ctx.db.get(configId);
+      if (connectedConfig) await emitChannelConnected(ctx, connectedConfig, { firstTime: !existing });
       await ctx.db.insert("auditLogs", {
         organizationId: args.organizationId,
         entityType: "channelConfig",

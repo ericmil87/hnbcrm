@@ -37,12 +37,18 @@ export function registerHandoffTools(
 
   server.tool(
     "crm_list_handoffs",
-    "List handoff requests, optionally filtered by status (pending, accepted, rejected or canceled). Useful for monitoring the AI-to-human handoff queue. Each item carries `origin`: human, ai_keyword, ai_tool, ai_failure or bot_suspect (v0.65 anti-bot guardrail — the built-in attendant stopped replying because the other side looks like a bot and wants a human to verify). Returns { handoffs, hasMore, nextCursor }: 50 per page by default (max 200); when hasMore is true, call again with cursor=nextCursor.",
+    "List handoff requests, optionally filtered by status (pending, accepted, rejected or canceled). Useful for monitoring the AI-to-human handoff queue. Each item carries `origin`: human, ai_keyword, ai_tool, ai_failure or bot_suspect (v0.65 anti-bot guardrail — the built-in attendant stopped replying because the other side looks like a bot and wants a human to verify). Returns { handoffs, hasMore, nextCursor }: 50 per page by default (max 200); when hasMore is true, call again with cursor=nextCursor. Filter by conversationId or leadId for the handoffs of one record. Incremental sync: since (ms or ISO) returns handoffs created OR resolved from that instant, oldest change first; the answer has syncedUntil: once hasMore is false, use it as the next since (at-least-once: dedupe by _id). A malformed conversationId/leadId = 400.",
     {
       status: z
         .enum(["pending", "accepted", "rejected", "canceled"])
         .optional()
         .describe("Filter by handoff status"),
+      conversationId: z.string().optional().describe("Only handoffs of this conversation"),
+      leadId: z.string().optional().describe("Only handoffs of this lead"),
+      since: z
+        .union([z.number(), z.string()])
+        .optional()
+        .describe("Created or resolved from this instant (epoch ms or ISO 8601), ascending"),
       limit: z.number().int().positive().optional().describe("Page size (default 50, max 200)"),
       cursor: z.string().optional().describe("nextCursor from the previous page"),
     },
@@ -51,6 +57,9 @@ export function registerHandoffTools(
       const params: Record<string, string> = { limit: pageLimit(args.limit, 200) };
       if (args.cursor) params.cursor = args.cursor;
       if (args.status) params.status = args.status;
+      if (args.conversationId) params.conversationId = args.conversationId;
+      if (args.leadId) params.leadId = args.leadId;
+      if (args.since !== undefined) params.since = String(args.since);
       const result = await client.get("/api/v1/handoffs", params);
       return {
         content: [{ type: "text", text: JSON.stringify(result, null, 2) }],

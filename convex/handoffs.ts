@@ -1,4 +1,4 @@
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import { resolveEntityNotifications } from "./lib/notificationResolve";
 import { query, mutation, internalQuery, internalMutation } from "./_generated/server";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
@@ -16,6 +16,7 @@ import { botTagFor, clearBotSuspicion } from "./lib/botGuardOps";
 import { batchGet } from "./lib/batchGet";
 import { buildAuditDescription } from "./lib/auditDescription";
 import { parseCursor, buildCursorFromCreationTime, paginateResults } from "./lib/cursor";
+import { decodeSyncCursor, pageHandoffsByChange } from "./lib/syncUpdated";
 import { appUrl as resolveAppUrl } from "./lib/appUrl";
 import { scheduleWebhookEvent } from "./lib/webhookDispatch";
 import { maybeScheduleHandoffCardsUpdate } from "./lib/telegramRelay";
@@ -1079,10 +1080,18 @@ export const internalGetHandoffs = internalQuery({
     cursor: v.optional(v.string()),
     // Carteira por responsável: o membro da chave de API. Ausente = sem escopo (uso do sistema).
     actorMemberId: v.optional(v.id("teamMembers")),
+    // Frente M (sincronização): repasses de UMA conversa / de UM lead, e `since` = criados OU resolvidos
+    // (aceitos, recusados, cancelados) a partir deste instante, em ordem crescente da mudança.
+    conversationId: v.optional(v.id("conversations")),
+    leadId: v.optional(v.id("leads")),
+    since: v.optional(v.number()),
   },
   returns: v.any(),
   handler: async (ctx, args) => {
     const limit = Math.min(args.limit ?? 200, 500);
+    if (args.conversationId || args.leadId || args.since !== undefined) {
+      return await getHandoffsFiltered(ctx, { ...args, limit });
+    }
     const cursor = parseCursor(args.cursor);
     const overRead = limit + 1 + (cursor ? limit * 3 : 0);
 
@@ -1123,6 +1132,91 @@ export const internalGetHandoffs = internalQuery({
     return { handoffs: await enrichHandoffs(ctx, handoffs), nextCursor, hasMore };
   },
 });
+
+/**
+ * `GET /handoffs` com `conversationId`, `leadId` e/ou `since` (frente M). Por conversa/lead lê o índice daquele
+ * registro (conjunto pequeno, até `HANDOFF_FILTER_READ_CAP`); só `since` junta dois índices da org (criados e
+ * resolvidos desde o instante) e só devolve o que está antes do ponto de corte da janela lida
+ * (`pageHandoffsByChange`), para nunca pular um repasse. Carteira do ator aplicada depois da página (página curta com
+ * `hasMore` = continue).
+ */
+const HANDOFF_FILTER_READ_CAP = 500;
+
+async function getHandoffsFiltered(
+  ctx: QueryCtx,
+  args: {
+    organizationId: Id<"organizations">;
+    status?: Doc<"handoffs">["status"];
+    limit: number;
+    cursor?: string;
+    actorMemberId?: Id<"teamMembers">;
+    conversationId?: Id<"conversations">;
+    leadId?: Id<"leads">;
+    since?: number;
+  }
+) {
+  const empty = { handoffs: [], nextCursor: null, hasMore: false };
+  let scope: MemberScope | null = null;
+  if (args.actorMemberId) {
+    const actor = await ctx.db.get(args.actorMemberId);
+    if (!actor || actor.organizationId !== args.organizationId) return empty;
+    scope = await loadMemberScope(ctx, actor);
+  }
+  const keep = (h: Doc<"handoffs">) =>
+    h.organizationId === args.organizationId &&
+    (!args.status || h.status === args.status) &&
+    (!args.conversationId || h.conversationId === args.conversationId) &&
+    (!args.leadId || h.leadId === args.leadId);
+
+  let page: { items: Doc<"handoffs">[]; nextCursor: string | null; hasMore: boolean };
+  if (args.conversationId || args.leadId) {
+    const rows = args.conversationId
+      ? await ctx.db
+          .query("handoffs")
+          .withIndex("by_conversation_and_status", (q) => q.eq("conversationId", args.conversationId))
+          .take(HANDOFF_FILTER_READ_CAP)
+      : await ctx.db
+          .query("handoffs")
+          .withIndex("by_lead", (q) => q.eq("leadId", args.leadId))
+          .take(HANDOFF_FILTER_READ_CAP);
+    const filtered = rows.filter(keep);
+    if (args.since !== undefined) {
+      const sync = decodeSyncCursor(args.cursor);
+      if (sync === "invalid") throw new ConvexError("cursor inválido para since: use o nextCursor da resposta anterior");
+      page = pageHandoffsByChange(filtered, { from: sync?.u ?? args.since, cursor: sync, limit: args.limit, truncatedAt: null });
+    } else {
+      const cursor = parseCursor(args.cursor);
+      const sorted = filtered
+        .sort((a, b) => b._creationTime - a._creationTime || (a._id < b._id ? 1 : -1))
+        .filter((h) => !cursor || h._creationTime < cursor.ts || (h._creationTime === cursor.ts && h._id < cursor.id));
+      page = paginateResults(sorted, args.limit, buildCursorFromCreationTime);
+    }
+  } else {
+    const sync = decodeSyncCursor(args.cursor);
+    if (sync === "invalid") throw new ConvexError("cursor inválido para since: use o nextCursor da resposta anterior");
+    const from = sync?.u ?? args.since!;
+    const window = Math.min(args.limit * 2 + (sync?.i.length ?? 0) + 10, HANDOFF_FILTER_READ_CAP * 2);
+    const created = await ctx.db
+      .query("handoffs")
+      .withIndex("by_organization_and_created", (q) => q.eq("organizationId", args.organizationId).gte("createdAt", from))
+      .take(window);
+    const resolved = await ctx.db
+      .query("handoffs")
+      .withIndex("by_organization_and_resolved", (q) => q.eq("organizationId", args.organizationId).gte("resolvedAt", from))
+      .take(window);
+    const cuts: number[] = [];
+    if (created.length === window) cuts.push(created[created.length - 1].createdAt);
+    if (resolved.length === window) cuts.push(resolved[resolved.length - 1].resolvedAt ?? Infinity);
+    page = pageHandoffsByChange([...created, ...resolved].filter(keep), {
+      from,
+      cursor: sync,
+      limit: args.limit,
+      truncatedAt: cuts.length > 0 ? Math.min(...cuts) : null,
+    });
+  }
+  const visible = scope ? await filterVisibleHandoffs(ctx, scope, page.items) : page.items;
+  return { handoffs: await enrichHandoffs(ctx, visible), nextCursor: page.nextCursor, hasMore: page.hasMore };
+}
 
 // Internal: Request handoff
 export const internalRequestHandoff = internalMutation({

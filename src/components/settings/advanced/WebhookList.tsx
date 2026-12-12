@@ -2,6 +2,7 @@ import { CornerDownRight, History, KeyRound, Pencil, Power, RefreshCw, Send, Shi
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { formatRelative } from "@/lib/format";
+import { isKnownWebhookEvent, isOptInEvent } from "../../../../convex/lib/webhookEvents";
 
 export interface WebhookItem {
   _id: string;
@@ -22,6 +23,8 @@ export interface WebhookItem {
   lastFailureAt?: number;
   lastError?: string;
   consecutiveFailures: number;
+  /** "Mascarar dados pessoais" ligado. */
+  redactPii?: boolean;
 }
 
 interface WebhookListViewProps {
@@ -124,11 +127,18 @@ export function WebhookListView({
             )}
 
             <div className="flex flex-wrap gap-1">
-              {w.events.map((event) => (
-                <Badge key={event} variant="default">
-                  {event}
-                </Badge>
-              ))}
+              {w.events.map((event) =>
+                event === "*" || isKnownWebhookEvent(event) ? (
+                  <Badge key={event} variant="default" title={isOptInEvent(event) ? "Alto volume: só chega porque foi marcado pelo nome" : undefined}>
+                    {event}
+                  </Badge>
+                ) : (
+                  <Badge key={event} variant="warning" title="Este evento não existe e nunca dispara">
+                    {event} (não existe)
+                  </Badge>
+                )
+              )}
+              {w.redactPii && <Badge variant="default">Dados pessoais mascarados</Badge>}
             </div>
 
             <div className="space-y-0.5 text-caption text-text-muted">

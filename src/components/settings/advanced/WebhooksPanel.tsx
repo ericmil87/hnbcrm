@@ -14,12 +14,15 @@ import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Spinner } from "@/components/ui/Spinner";
 import { track } from "@/lib/analytics";
 import { mutationErrorMessage } from "@/lib/errors";
-import { parseEventsInput, webhookUrlError } from "@/lib/webhookUi";
+import { webhookUrlError } from "@/lib/webhookUi";
+import { Checkbox } from "@/components/ui/Checkbox";
+import { WebhookEventPicker } from "./WebhookEventPicker";
 import { WebhookListView, type WebhookItem } from "./WebhookList";
 import { WebhookSecretModal, type WebhookSecretMode } from "./WebhookSecretModal";
 import { WebhookDeliveriesSheet } from "./WebhookDeliveries";
 
-const EMPTY_FORM = { name: "", url: "", events: "" };
+// Webhook novo nasce com "Mascarar dados pessoais" ligado (`redactPii`); os antigos ficam como estão até alguém ligar.
+const EMPTY_FORM = { name: "", url: "", events: [] as string[], redactPii: true };
 
 export function WebhooksPanel({ organizationId }: { organizationId: Id<"organizations"> }) {
   const { showForm, editingId, form, startCreate, startEdit, cancel, saved, patchForm, askDelete, cancelDelete, confirmDeleteId } =
@@ -50,15 +53,31 @@ export function WebhooksPanel({ organizationId }: { organizationId: Id<"organiza
     const err = webhookUrlError(form.url, editingOriginalUrl);
     setUrlError(err);
     if (err) return;
-    const events = parseEventsInput(form.events);
+    const events = form.events;
+    if (events.length === 0) {
+      toast.error("Escolha ao menos um evento.");
+      return;
+    }
     setSaving(true);
     try {
       if (editingId) {
-        await updateWebhook({ webhookId: editingId as Id<"webhooks">, name: form.name, url: form.url.trim(), events });
+        await updateWebhook({
+          webhookId: editingId as Id<"webhooks">,
+          name: form.name,
+          url: form.url.trim(),
+          events,
+          redactPii: form.redactPii,
+        });
         toast.success("Webhook atualizado");
         saved();
       } else {
-        const { secret } = await createWebhook({ organizationId, name: form.name, url: form.url.trim(), events });
+        const { secret } = await createWebhook({
+          organizationId,
+          name: form.name,
+          url: form.url.trim(),
+          events,
+          redactPii: form.redactPii,
+        });
         track("webhook_created");
         saved();
         setSecretView({ secret, mode: "created" });
@@ -72,7 +91,7 @@ export function WebhooksPanel({ organizationId }: { organizationId: Id<"organiza
 
   const handleEdit = (w: WebhookItem) => {
     setUrlError(null);
-    startEdit(w._id, { name: w.name, url: w.url, events: w.events.join(", ") });
+    startEdit(w._id, { name: w.name, url: w.url, events: [...w.events], redactPii: w.redactPii === true });
   };
 
   const handleDelete = async (id: string) => {
@@ -219,13 +238,12 @@ export function WebhooksPanel({ organizationId }: { organizationId: Id<"organiza
             error={urlError ?? undefined}
             required
           />
-          <Input
-            label="Eventos (separados por vírgula)"
-            type="text"
-            value={form.events}
-            onChange={(e) => patchForm({ events: e.target.value })}
-            placeholder="lead.created, lead.stage_changed, message.sent"
-            required
+          <WebhookEventPicker value={form.events} onChange={(events) => patchForm({ events })} />
+          <Checkbox
+            label="Mascarar dados pessoais (telefone, e-mail, textos)"
+            description="Telefones vão só com os 4 últimos dígitos; e-mails, textos de mensagem, notas e nomes ficam de fora; campos alterados vão só pelo nome. Busque o detalhe pela API com o id do evento."
+            checked={form.redactPii}
+            onChange={(e) => patchForm({ redactPii: e.target.checked })}
           />
           {!editingId && (
             <p className="text-caption text-text-muted">

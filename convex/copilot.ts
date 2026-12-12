@@ -35,6 +35,7 @@ import {
 } from "./lib/agentTools";
 import { buildAuditDescription } from "./lib/auditDescription";
 import { buildSearchText } from "./lib/searchText";
+import { insertContact } from "./lib/contactEvents";
 import { batchGet } from "./lib/batchGet";
 import { confirmPendingActionCore, cancelPendingActionCore } from "./lib/copilotPendingActions";
 import { leadCreationStagePatch, moveLeadToStageCore, sanitizeCloseReason } from "./lib/leadStageMove";
@@ -1765,7 +1766,7 @@ async function runWriteTool(
         phone,
         company: typeof toolArgs.company === "string" ? toolArgs.company : undefined,
       };
-      const contactId = await ctx.db.insert("contacts", {
+      const contactId = await insertContact(ctx, {
         organizationId,
         ...fields,
         // Carteira por responsável (como `contacts.createContact`): o restrito é o criador, e o contato fica na carteira dele.
@@ -1774,7 +1775,7 @@ async function runWriteTool(
         searchText: buildSearchText(fields) || undefined,
         createdAt: now,
         updatedAt: now,
-      });
+      }, "copilot");
       await audit({
         entityType: "contact",
         entityId: contactId,

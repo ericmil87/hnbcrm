@@ -45,6 +45,7 @@ import {
   canSeeTaskDoc,
   loadMemberScope,
 } from "./lib/memberScopeDb";
+import { decodeSyncCursor, pageUpdatedSince } from "./lib/syncUpdated";
 import { restActorScope } from "./lib/memberScopeRest";
 import { assertCanEditRecord, assertCanWriteCategory, isTaskOfMember } from "./lib/recordAccess";
 import { permissionsValidator } from "./schema";
@@ -2164,6 +2165,8 @@ export const internalGetTasks = internalQuery({
     cursor: v.optional(v.string()),
     // Carteira por responsável: membro da API key. Ausente (sistema) = sem escopo.
     actorMemberId: v.optional(v.id("teamMembers")),
+    // Sincronização incremental (frente M): documentos com `updatedAt >= updatedSince`, em ordem crescente, cursor próprio.
+    updatedSince: v.optional(v.number()),
   },
   returns: v.any(),
   handler: async (ctx, args) => {
@@ -2174,6 +2177,18 @@ export const internalGetTasks = internalQuery({
     // lead/contato da carteira; lead/contato pedido fora dela = página vazia. Lead/contato juntado de
     // tarefa própria que está fora da carteira sai `null`.
     const scope = await restActorScope(ctx, args.organizationId, args.actorMemberId);
+    if (args.updatedSince !== undefined) {
+      const sync = decodeSyncCursor(args.cursor);
+      if (sync === "invalid") throw new ConvexError("cursor inválido para updatedSince: use o nextCursor da resposta anterior");
+      const page = await pageUpdatedSince(ctx, "tasks", {
+        organizationId: args.organizationId,
+        since: args.updatedSince,
+        cursor: sync,
+        limit,
+        visible: scope.all ? undefined : (doc) => canSeeTaskDoc(ctx, scope, doc),
+      });
+      return { tasks: page.items as any[], nextCursor: page.nextCursor, hasMore: page.hasMore };
+    }
     if (!scope.all) {
       const empty = { tasks: [], nextCursor: null, hasMore: false };
       if (args.leadId && !(await canSeeLeadId(ctx, scope, args.leadId))) return empty;
