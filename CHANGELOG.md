@@ -4,6 +4,10 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 
 ## [Unreleased]
 
+### Funil: leads novos voltam a aparecer em funis grandes
+
+- **O Kanban mostra os leads mais recentes.** Num funil com mais de 200 leads (contando os arquivados), quem vê todos os leads enxergava só os 200 mais antigos, e os leads novos não apareciam nas colunas. Agora os arquivados não ocupam vaga e, quando o funil passa do limite, ficam de fora os mais antigos. Vale também para a lista de arquivados e para a escolha de lead ao criar tarefa ou evento.
+
 ### Administração: listas mais fáceis de ler e uso por funcionalidade
 
 - **Tabelas redesenhadas** em Empresas, Testes e renovações, Usuários e Pagamentos: a página usa a largura da tela, não há mais rolagem lateral, cada linha tem a mesma altura e os selos ficam em uma linha só. O responsável aparece junto do nome da empresa, sem repetir o e-mail; campos vazios viram um traço em vez de "Sem registro" ou "Nenhuma".
