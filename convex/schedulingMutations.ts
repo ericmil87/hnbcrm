@@ -711,6 +711,9 @@ const agentKeyFields = {
 export const internalAgentBookAppointment = internalMutation({
   args: {
     ...agentKeyFields,
+    // Informados pela chave: conferidos contra os da conversa (diferente = 409 agent_policy).
+    contactId: v.optional(v.id("contacts")),
+    leadId: v.optional(v.id("leads")),
     serviceId: v.id("schedServices"),
     variantKey: v.optional(v.string()),
     startTime: v.number(),

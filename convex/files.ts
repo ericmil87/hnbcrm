@@ -31,6 +31,9 @@ import {
   MESSAGE_NOT_FOUND,
 } from "./lib/memberScopeDb";
 import type { MemberScope } from "./lib/memberScope";
+import { permissionsValidator } from "./schema";
+import { hasPermission, type Permissions } from "./lib/permissions";
+import { OTHERS_RECORD_DENIED, RECORD_EDIT_DENIED, isLeadOfMember, recordEditVerdict } from "./lib/recordAccess";
 
 /**
  * Carteira por responsável: o membro restrito vê o arquivo?
@@ -664,6 +667,95 @@ export const internalDeleteFile = internalMutation({
     });
 
     return null;
+  },
+});
+
+/** Tipos que a REST deixa apagar: os que ela deixa subir e ler (`POST /files`, `GET /files/url`). */
+export const API_DELETABLE_FILE_TYPES = ["message_attachment", "lead_document", "contact_photo"] as const;
+export const FILE_IN_SENT_MESSAGE =
+  "Este arquivo já foi usado numa mensagem da conversa e não pode ser apagado pela API (a mensagem ficaria sem o anexo).";
+/** Quantos vínculos `leadDocuments` do lead são lidos para soltar o do arquivo apagado. */
+const LEAD_DOCUMENTS_SCAN_CAP = 200;
+
+/**
+ * `POST /api/v1/files/delete` (E2E-3, defeito 2): apaga um arquivo que a API subiu. Fora do contrato = o mesmo
+ * "não encontrado" (outra org, fora da carteira, tipo que a API não sobe, anexo sem `inbox: view_own`); anexo já
+ * ligado a uma mensagem = 409; lead de outro membro com só `edit_own` = 403 ("próprio × de todos",
+ * `lib/recordAccess.ts`). O blob sai pela porta única `lib/fileRefs.ts` (blob compartilhado fica). Apagar de novo = 404.
+ */
+export const internalDeleteFileForApi = internalMutation({
+  args: {
+    fileId: v.id("files"),
+    organizationId: v.id("organizations"),
+    teamMemberId: v.id("teamMembers"),
+    permissions: permissionsValidator,
+    apiKeyId: v.optional(v.id("apiKeys")),
+  },
+  returns: v.union(
+    v.object({ ok: v.literal(true), fileId: v.id("files"), name: v.string(), fileType: v.string() }),
+    v.object({
+      ok: v.literal(false),
+      status: v.union(v.literal(403), v.literal(404), v.literal(409)),
+      error: v.string(),
+      code: v.optional(v.string()),
+    })
+  ),
+  handler: async (ctx, args) => {
+    const notFound = { ok: false as const, status: 404 as const, error: "File not found" };
+    const permissions = args.permissions as Permissions;
+    const file = await ctx.db.get(args.fileId);
+    if (!file || file.organizationId !== args.organizationId) return notFound;
+    if (!(API_DELETABLE_FILE_TYPES as readonly string[]).includes(file.fileType)) return notFound;
+    if (file.fileType === "message_attachment" && !hasPermission(permissions, "inbox", "view_own")) return notFound;
+    const actor = await ctx.db.get(args.teamMemberId);
+    if (!actor || actor.organizationId !== args.organizationId) return notFound;
+    if (!(await scopeAllowsFile(ctx, await loadMemberScope(ctx, actor), file))) return notFound;
+
+    let lead: Doc<"leads"> | null = null;
+    if (file.leadId) {
+      lead = await ctx.db.get(file.leadId);
+      if (!lead || lead.organizationId !== args.organizationId) return notFound;
+      const verdict = recordEditVerdict({
+        member: actor,
+        permissions,
+        category: "leads",
+        isOwn: isLeadOfMember(lead, actor._id),
+      });
+      if (!verdict.ok) {
+        return { ok: false as const, status: 403 as const, error: verdict.reason === "others" ? OTHERS_RECORD_DENIED : RECORD_EDIT_DENIED };
+      }
+    }
+    // Anexo que já está numa mensagem (enviada ou recebida): apagar quebraria a conversa.
+    if (file.messageId) {
+      return { ok: false as const, status: 409 as const, error: FILE_IN_SENT_MESSAGE, code: "file_in_message" };
+    }
+
+    await deleteBlobIfUnreferenced(ctx, file);
+    await deleteFileRow(ctx, file);
+    if (lead) {
+      const leadId = lead._id;
+      const docs = await ctx.db
+        .query("leadDocuments")
+        .withIndex("by_lead", (q) => q.eq("leadId", leadId))
+        .take(LEAD_DOCUMENTS_SCAN_CAP);
+      for (const doc of docs) if (doc.fileId === file._id) await ctx.db.delete(doc._id);
+    }
+
+    const now = Date.now();
+    await ctx.db.insert("auditLogs", {
+      organizationId: args.organizationId,
+      entityType: "file",
+      entityId: args.fileId,
+      action: "delete",
+      actorId: actor._id,
+      actorType: actor.type === "ai" ? "ai" : "human",
+      changes: { before: { name: file.name, size: file.size, fileType: file.fileType } },
+      description: `Arquivo removido via API: ${file.name}`,
+      metadata: { via: "api", ...(args.apiKeyId ? { apiKeyId: args.apiKeyId } : {}) },
+      severity: "medium",
+      createdAt: now,
+    });
+    return { ok: true as const, fileId: args.fileId, name: file.name, fileType: file.fileType };
   },
 });
 

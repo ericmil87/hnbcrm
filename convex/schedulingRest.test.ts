@@ -1198,6 +1198,31 @@ describe("chave agente na agenda (P1-2): mesma política da IA nativa", () => {
     expect(await appts()).toHaveLength(0);
   });
 
+  test("contactId/leadId diferente do da conversa = 409 agent_policy (outro_contato/outro_lead); igual ou ausente segue (E2E-3)", async () => {
+    const otherContact = await t.run((ctx) =>
+      ctx.db.insert("contacts", { organizationId: s.orgId, firstName: "Outra", tags: [], createdAt: NOW, updatedAt: NOW } as never)
+    );
+    for (const path of ["/appointments/preview", "/appointments/book"]) {
+      const r = await post("ai", path, bookBody({ requestId: "oc-x", conversationId: s.conversationId, contactId: otherContact }));
+      expect(r.status, path).toBe(409);
+      expect(r.json, path).toMatchObject({ code: "agent_policy", reason: "outro_contato" });
+      expect(r.json.error, path).toMatch(/contactId informado não é o contato desta conversa/);
+    }
+    const otherLead = await t.run(async (ctx) => {
+      const lead = await ctx.db.get(s.leadId);
+      const { _id, _creationTime, ...rest } = lead as any;
+      return ctx.db.insert("leads", { ...rest, title: "Outro lead" });
+    });
+    const byLead = await agentBook("ai", "ol-1", { leadId: otherLead });
+    expect(byLead.status).toBe(409);
+    expect(byLead.json).toMatchObject({ code: "agent_policy", reason: "outro_lead" });
+    expect(await appts()).toHaveLength(0);
+    // O mesmo contato/lead da conversa (ou nenhum) marca normalmente.
+    const same = await agentBook("ai", "same-1", { contactId: s.contactId, leadId: s.leadId });
+    expect(same.status).toBe(201);
+    expect((await appts())[0]).toMatchObject({ contactId: s.contactId, leadId: s.leadId });
+  });
+
   test("conversa com a equipe (lead de outra pessoa) = 409 agent_policy com reason; nada gravado", async () => {
     await t.run((ctx) => ctx.db.patch(s.leadId, { assignedTo: s.agent.memberId }));
     const r = await agentBook("ai", "team-1");
@@ -1224,12 +1249,18 @@ describe("chave agente na agenda (P1-2): mesma política da IA nativa", () => {
     expect((await appts())[0].status).toBe("scheduled");
   });
 
-  test("remarcar/cancelar: desligado = 403; propose = pedido de troca; marcado sem cancel auto = 409; pedido pendente pode ser retirado", async () => {
+  test("remarcar/cancelar: desligado = 409 agent_policy mudancas_desligadas; propose = pedido de troca; marcado sem cancel auto = 409; pedido pendente pode ser retirado", async () => {
     const id = await staffBooked("ch-1");
-    const off = await post("ai", "/appointments/reschedule", { appointmentId: id, startsAtLocal: `${MON}T14:00` });
-    expect(off.status).toBe(403);
-    expect(off.json.error).toBe(AGENT_CHANGE_OFF);
-    expect((await post("ai", "/appointments/cancel", { appointmentId: id })).status).toBe(403);
+    // E2E-3 (defeito 6): mesma forma das outras recusas de política (antes 403), como o llms.txt promete.
+    for (const path of ["/appointments/reschedule", "/appointments/cancel", "/appointments/preview"]) {
+      const body =
+        path === "/appointments/preview"
+          ? bookBody({ conversationId: s.conversationId, rescheduleAppointmentId: id, startsAtLocal: `${MON}T14:00` })
+          : { appointmentId: id, startsAtLocal: `${MON}T14:00` };
+      const off = await post("ai", path, body);
+      expect(off.status, path).toBe(409);
+      expect(off.json, path).toEqual({ error: AGENT_CHANGE_OFF, code: "agent_policy", reason: "mudancas_desligadas" });
+    }
 
     await setAi({ changeToolsEnabled: true, cancelMinNoticeHours: 0 });
     expect((await post("ai", "/appointments/reschedule", { appointmentId: id, startsAtLocal: `${MON}T14:00`, force: ["closed"] })).status).toBe(403);

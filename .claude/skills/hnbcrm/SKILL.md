@@ -40,7 +40,7 @@ Your permissions may be customized by the organization admin. If an operation fa
 - **Effective permissions = key ∩ member.** A key may carry its own permissions (presets "Somente leitura" / "Atendimento", or a custom subset). The API always uses the LOWER level of the two in each category: a key restricts, never expands, and if the member is later downgraded the key is downgraded too. A key without its own permissions has exactly the member's permissions (every key created before this model).
 - **Agent × person.** Every key acts either as an **agent** (a robot using the member's access) or as a **person**. Keys of AI members are always agents. Keys of human members are agents by default; only the person themselves can create a key that "acts as me, including confirmations", and that choice is audited with high severity. Older keys without this setting follow the member type (AI member = agent, human = person).
 - **Agents never give person-only acknowledgements**: `optOutAck`, `notOnWhatsappAck`, changing a contact's `relation`, agenda `force`, closing/reopening resources, resolving conflicts, changing appointment status, booking parties. The API refuses them for agent keys. When refused, leave the work ready (ids, summary, the exact request) and ask a human, e.g. with `crm_request_handoff`.
-- **Agenda with an agent key** follows the same policy as the built-in AI scheduler (`organization.agenda.aiBookingMode` in `crm_whoami`): `off` = 403; `propose` = the booking is created as `pending_approval` for the team to approve; `auto` = it is booked (still `pending_approval` on warnings, first visit or the daily cap). Always pass the customer's `conversationId`. Rescheduling and cancelling need `agenda.aiChangesEnabled`; a scheduled appointment is only cancelled when the policy allows, otherwise 409 `code: agent_policy` with a `reason`. Confirm with the customer before cancelling.
+- **Agenda with an agent key** follows the same policy as the built-in AI scheduler (`organization.agenda.aiBookingMode` in `crm_whoami`): `off` = 403; `propose` = the booking is created as `pending_approval` for the team to approve; `auto` = it is booked (still `pending_approval` on warnings, first visit or the daily cap). Always pass the customer's `conversationId` (contact and lead come from it; a different `contactId`/`leadId` = 409 `agent_policy` `outro_contato`/`outro_lead`). Rescheduling and cancelling need `agenda.aiChangesEnabled` (off = 409 `agent_policy` `mudancas_desligadas`); a scheduled appointment is only cancelled when the policy allows, otherwise 409 `code: agent_policy` with a `reason`. Confirm with the customer before cancelling.
 
 ## Getting Started
 
@@ -63,7 +63,7 @@ If `crm_*` tools are available in your environment, use them directly. They hand
 
 **Conversation and inbox tools**: `crm_list_conversations` (the queue: `unread=true`, `assignedTo=me|unassigned`, newest message first, compact view), `crm_get_messages`, `crm_send_message` (with `attachments` from `crm_upload_file`), `crm_list_whatsapp_channels`, `crm_start_conversation`, `crm_send_template_message`, `crm_mark_conversation_read`, `crm_archive_conversation`, `crm_assume_conversation`, `crm_get_conversation_ai_state` (check it before answering, so you never reply on top of the built-in AI), `crm_pause_conversation_ai`
 
-**File tools**: `crm_upload_file` (base64; a local path only inside `HNBCRM_UPLOAD_DIR`; 16 MB default limit), `crm_get_file_url`
+**File tools**: `crm_upload_file` (base64; a local path only inside `HNBCRM_UPLOAD_DIR`; 16 MB default limit), `crm_get_file_url`, `crm_delete_file` (only a file not used in a message yet: 409 `file_in_message` otherwise)
 
 **Approval tool**: `crm_request_human_approval` — when the server refuses an act only a person may do (launch a campaign, activate a group post, remove an opt-out) or you need a human decision; it notifies who can decide, with a link, and never performs the act
 
@@ -206,7 +206,7 @@ Use this to reach out first (a human asked you to contact someone) instead of wa
 | Leads | `crm_create_lead`, `crm_list_leads`, `crm_get_lead`, `crm_update_lead`, `crm_delete_lead`, `crm_move_lead`, `crm_assign_lead` |
 | Contacts | `crm_find_contact`, `crm_list_contacts`, `crm_get_contact`, `crm_create_contact`, `crm_update_contact`, `crm_enrich_contact`, `crm_get_contact_gaps`, `crm_search_contacts` |
 | Conversations | `crm_list_conversations`, `crm_get_messages`, `crm_send_message`, `crm_list_whatsapp_channels`, `crm_start_conversation`, `crm_send_template_message`, `crm_mark_conversation_read`, `crm_archive_conversation`, `crm_assume_conversation`, `crm_get_conversation_ai_state`, `crm_pause_conversation_ai` |
-| Files | `crm_upload_file`, `crm_get_file_url` |
+| Files | `crm_upload_file`, `crm_get_file_url`, `crm_delete_file` |
 | Approvals | `crm_request_human_approval` |
 | Handoffs | `crm_request_handoff`, `crm_list_handoffs`, `crm_accept_handoff`, `crm_reject_handoff` |
 | Pipeline | `crm_whoami`, `crm_list_boards`, `crm_list_team`, `crm_get_dashboard`, `crm_list_field_definitions` |

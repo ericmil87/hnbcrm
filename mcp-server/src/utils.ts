@@ -33,6 +33,10 @@ export const NEXT_STEP_BY_CODE: Record<string, string> = {
     "The official WhatsApp 24-hour service window is closed: free text would not be delivered. Re-engage with an approved template (crm_send_template_message), and only when a human wants it.",
   send_cap:
     "Server-side send cap for AI agents reached (see scope and limit). Do not retry in a loop: wait retryAfterSeconds; for scope 'conversation' wait for the customer to reply or hand the conversation to a human.",
+  invalid_cursor:
+    "The cursor is not a nextCursor of this list (corrupted, truncated or from another list). The list did NOT end: start over without cursor and page with the nextCursor of each answer.",
+  file_in_message:
+    "This file is already an attachment of a conversation message; deleting it would break that message. Leave it; ask a human if it really must go.",
   idempotency_key_reused:
     "This idempotencyKey was already used with different data. If you meant the same send, repeat it with the exact same data; for a new message use a new key (or omit it).",
 };

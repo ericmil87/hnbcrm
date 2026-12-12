@@ -349,11 +349,11 @@ describe("send-template: idempotência", () => {
 });
 
 describe("send-template: erros de validação são 4xx", () => {
-  test("conversa de outra org, id inválido, canal não WhatsApp, bridge, corpo inválido", async () => {
+  test("conversa de outra org (404, E2E-3), id inválido, canal não WhatsApp, bridge, corpo inválido", async () => {
     const t = convexTest(schema, modules);
     const s = await seed(t);
     const foreign = await post(t, base(s.foreignConversationId));
-    expect(foreign.status).toBe(400);
+    expect(foreign.status).toBe(404);
     expect(foreign.json.error).toContain("Conversa não encontrada");
     expect((await post(t, base("nao-e-um-id"))).status).toBe(400);
     const webchat = await post(t, base(s.webchatId));

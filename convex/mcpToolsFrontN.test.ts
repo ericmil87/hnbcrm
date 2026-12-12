@@ -73,6 +73,7 @@ describe("P1-5: ações do inbox, arquivos e aprovação", () => {
       ["files.ts", "crm_get_file_url", 'client.get("/api/v1/files/url"'],
       ["files.ts", "crm_upload_file", 'client.post("/api/v1/files/upload-url"'],
       ["files.ts", "crm_upload_file", 'client.post("/api/v1/files"'],
+      ["files.ts", "crm_delete_file", 'client.post("/api/v1/files/delete"'],
       ["approvals.ts", "crm_request_human_approval", 'client.post("/api/v1/approvals/request"'],
       ["pipeline.ts", "crm_list_field_definitions", 'client.get("/api/v1/field-definitions"'],
     ];
@@ -255,6 +256,10 @@ describe("crm_upload_file: leitura local/base64 com limite, sem vazar conteúdo"
     expect(b).not.toMatch(/mimeType: z/);
     expect(b).toMatch(/saved\.size \?\? file\.bytes\.length/);
     expect(toolBlock("files.ts", "crm_get_file_url")).toMatch(/treat it as a SECRET/);
+    // E2E-3: apagar é destrutivo e explica o 409 do anexo já enviado.
+    const del = toolBlock("files.ts", "crm_delete_file");
+    expect(del).toMatch(/destructiveHint: true/);
+    expect(del).toMatch(/file_in_message/);
     expect(readFileSync(path.join(ROOT, "mcp-server/README.md"), "utf8")).toMatch(/prompt injection/i);
   });
 

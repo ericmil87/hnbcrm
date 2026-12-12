@@ -45,10 +45,6 @@ const ROUTES_WITHOUT_TOOL: Record<string, string> = {
   "POST /api/onboarding/stream": "onboarding do app (JWT, não API key)",
   // Ingestão por sistemas externos (formulário/site, provedor de canal), não ação de agente.
   "POST /api/v1/conversations/receive": "ingestão externa de mensagens",
-  // O router do Convex não tem parâmetro de caminho: as formas com `:id` só casam o caminho literal. A leitura usa
-  // GET /api/v1/files/url?fileId= (crm_get_file_url); o upload, upload-url + /files (crm_upload_file).
-  "GET /api/v1/files/:id/url": "rota com :id (não casa no router do Convex); a tool usa GET /api/v1/files/url",
-  "DELETE /api/v1/files/:id": "rota com :id (não casa no router do Convex); exclusão de arquivo sem tool por ora",
   // Captura do site: dispara boas-vindas automáticas e conversa com a mensagem do formulário. O agente cria lead
   // interno por POST /api/v1/leads/create (crm_create_lead), que não envia nada ao cliente.
   "POST /api/v1/inbound/lead": "captura do site (boas-vindas/conversa); agentes usam crm_create_lead → leads/create",

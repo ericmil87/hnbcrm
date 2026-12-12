@@ -15,7 +15,7 @@ HNBCRM is an open-source, multi-tenant CRM built on Convex with real-time collab
 ## Quick Links
 
 - REST API: /api/v1/* endpoints authenticated via X-API-Key header
-- MCP Server: npx hnbcrm-mcp (116 tools for AI agents)
+- MCP Server: npx hnbcrm-mcp (117 tools for AI agents)
 - Scheduling (Agenda v2): /api/v1/scheduling/* — services, resources, free slots, appointments (book, reschedule, cancel, status), close a resource with a preview, resolve conflicts; same rules as the app screens; details in /llms-full.txt
 - Agent Skill: .claude/skills/hnbcrm/ — portable skill that teaches AI agents how to operate as CRM team members
 - Channels: whatsapp, telegram, email, webchat, internal, instagram, messenger (Instagram/Messenger: see "Instagram & Messenger" below)
@@ -110,7 +110,7 @@ A missing or invalid key answers **401** (\`{ "error": "API key required" | "Inv
 
 ### Permission enforcement (route → permission)
 
-**EVERY \`/api/v1\` route enforces a minimum permission**, not just the data export/import ones. The check runs right after key authentication; a key that resolves to a lower level gets \`403 { "error": "Permissão insuficiente", "code": 403 }\` — identical body on every route. The required level MIRRORS the equivalent in-app function: where the app calls \`requirePermission(ctx, org, category, level)\` the route requires the same pair; where the app only requires org membership the route requires the category's lowest read level. Routes not listed below are rejected (fail-closed). The source of truth is \`ROUTE_PERMISSIONS\` in \`convex/router.ts\`.
+**EVERY \`/api/v1\` route enforces a minimum permission**, not just the data export/import ones. The check runs right after key authentication; a key that resolves to a lower level gets \`403 { "error": "Permissão insuficiente", "code": 403 }\` — identical body on every route. A **read-only key** (no write level in any category; \`key.readOnly: true\` in \`GET /me\`) gets \`403 "Permissão insuficiente: esta chave é somente leitura"\` on EVERY route that is not a GET, including the "valid API key only" ones (\`PUT /notifications/preferences\`), with no exception. Every route path is flat (no \`/:id\` segments: the Convex router has no path parameters); ids go in the query string or the body. The required level MIRRORS the equivalent in-app function: where the app calls \`requirePermission(ctx, org, category, level)\` the route requires the same pair; where the app only requires org membership the route requires the category's lowest read level. Routes not listed below are rejected (fail-closed). The source of truth is \`ROUTE_PERMISSIONS\` in \`convex/router.ts\`.
 
 Paths below omit the \`/api/v1\` prefix:
 
@@ -124,9 +124,9 @@ Paths below omit the \`/api/v1\` prefix:
 | \`contacts: view\` | GET /contacts, GET /contacts/get, GET /contacts/gaps, GET /contacts/search, GET /contacts/lookup |
 | \`inbox: reply\` | POST /conversations/start (+ \`contacts: edit\` when it creates a contact, \`leads: edit_own\` when it creates a lead), POST /conversations/send, POST /groups/send, POST /leads/handoff, POST /conversations/send-template, POST /conversations/receive, POST /conversations/archive, POST /conversations/assume, POST /conversations/ai-pause, POST /approvals/request, POST /handoffs/accept, POST /handoffs/reject |
 | \`inbox: view_own\` | GET /conversations, GET /conversations/channels, GET /conversations/messages, POST /conversations/read, GET /conversations/ai-state, GET /handoffs, GET /handoffs/pending, GET /groups, GET /groups/get, GET /groups/messages |
-| \`leads: edit_own\` | POST /inbound/lead, POST /leads/create, POST /leads/update, POST /leads/move-stage, POST /leads/assign, POST /activities, POST /files/upload-url, POST /files, DELETE /files/:id |
+| \`leads: edit_own\` | POST /inbound/lead, POST /leads/create, POST /leads/update, POST /leads/move-stage, POST /leads/assign, POST /activities, POST /files/upload-url, POST /files, POST /files/delete |
 | \`leads: full\` | POST /leads/delete |
-| \`leads: view_own\` | GET /leads, GET /leads/get, GET /files/:id/url, GET /files/url, GET /boards, GET /field-definitions, GET /lead-sources, GET /activities |
+| \`leads: view_own\` | GET /leads, GET /leads/get, GET /files/url, GET /boards, GET /field-definitions, GET /lead-sources, GET /activities |
 | \`reports: view\` | GET /dashboard |
 | \`settings: manage\` | POST /exports, GET /exports, GET /exports/get, GET /exports/download, POST /imports, GET /imports, GET /imports/get, POST /imports/mapping, POST /imports/preview, POST /imports/confirm, POST /imports/rollback, GET /imports/failed-rows, POST /groups/monitor, POST /groups/sync |
 | \`tasks: view_own\` | GET /tasks, GET /tasks/get, GET /tasks/my, GET /tasks/overdue, GET /tasks/search, GET /tasks/comments |
@@ -134,12 +134,12 @@ Paths below omit the \`/api/v1\` prefix:
 | \`agenda: view_own\` | GET /calendar/events, GET /calendar/events/get (view_all sees everyone's events), GET /scheduling/services, GET /scheduling/resources, GET /scheduling/slots, GET /scheduling/appointments, GET /scheduling/appointments/get, GET /scheduling/pending (view_own sees only the appointments where the key's member is the professional or the creator; view_all and up see all) |
 | \`agenda: view_all\` | GET /scheduling/closures/get |
 | \`agenda: edit\` | POST /calendar/events/create, POST /calendar/events/update, POST /calendar/events/delete, POST /calendar/events/reschedule, POST /calendar/events/complete, POST /calendar/events/cancel, POST /scheduling/appointments/preview, POST /scheduling/appointments/book, POST /scheduling/appointments/reschedule, POST /scheduling/appointments/cancel, POST /scheduling/appointments/status, POST /scheduling/appointments/undo-status, POST /scheduling/appointments/resources, POST /scheduling/resources/day, POST /scheduling/resources/reopen, POST /scheduling/conflicts/resolve (edit changes ANY event of the org; legacy keys without \`agenda\` inherit it from \`tasks\`: edit_own/edit_all/full become edit; closing or reopening the WHOLE agenda or a resource type, i.e. without \`resourceId\`, also needs \`agenda: manage\`) |
-| valid API key only | GET /me, GET /team-members (without \`team: view\` only \`{_id, name, type, role, status}\` per member — no e-mail nor permissions), GET /notifications/preferences, PUT /notifications/preferences (self-scoped — mirrors the app, which requires only membership for these) |
+| valid API key only | GET /me, GET /team-members (without \`team: view\` only \`{_id, name, type, role, status}\` per member — no e-mail nor permissions), GET /notifications/preferences, PUT /notifications/preferences (self-scoped — mirrors the app, which requires only membership for these; a read-only key cannot PUT) |
 | valid API key + permission of each event's AREA | GET /events (filtered on the server; asking for a type the key cannot read = 403; portfolio-restricted key = 403 — see **Event feed**), GET /events/types (catalog of names) |
 
 **Own × everyone's (12/2026).** Lead writes (update, move-stage, assign, activities) and task writes check the record too: \`edit_all\` (or above) writes any record; \`edit_own\` writes leads assigned to the key's member or unassigned and tasks the member created or is assigned to. Exception kept for compatibility: members whose ROLE default is \`edit_own\` (\`agent\`, \`ai\`) still write any record, as before; the own-only rule applies when the level was lowered on purpose (e.g. a manager set to \`edit_own\`, or a key preset over an admin). Refusal = 403 "Permissão insuficiente: você só pode alterar os seus próprios registros".
 
-**Agenda with an agent key.** \`preview\`, \`book\`, \`reschedule\` and \`cancel\` follow the organization's AI booking policy (same as the built-in AI scheduler): \`aiBookingMode: off\` = 403; \`propose\` = created as \`pending_approval\`; \`auto\` = booked (still pending on warnings, first visit or the daily cap). \`conversationId\` (the customer's 1:1 conversation) is required; contact and lead come from it. Reschedule/cancel also need the AI change tools enabled (\`agenda.aiChangesEnabled\`); blocked by policy = 409 \`{ error, code: "agent_policy", reason }\`. \`force\`, \`status\`, \`undo-status\`, \`appointments/resources\`, \`resources/day\`, \`resources/reopen\`, \`conflicts/resolve\` and party bookings (\`companions\`) are person-only (403).
+**Agenda with an agent key.** \`preview\`, \`book\`, \`reschedule\` and \`cancel\` follow the organization's AI booking policy (same as the built-in AI scheduler): \`aiBookingMode: off\` = 403; \`propose\` = created as \`pending_approval\`; \`auto\` = booked (still pending on warnings, first visit or the daily cap). \`conversationId\` (the customer's 1:1 conversation) is required; contact and lead come from it: a \`contactId\`/\`leadId\` that is not the conversation's = 409 \`agent_policy\` \`reason: "outro_contato"\`/\`"outro_lead"\` (omit them to use the conversation's). Reschedule/cancel also need the AI change tools enabled (\`agenda.aiChangesEnabled\`; off = 409 \`agent_policy\` \`reason: "mudancas_desligadas"\`); every refusal by the AI change policy = 409 \`{ error, code: "agent_policy", reason }\`. \`force\`, \`status\`, \`undo-status\`, \`appointments/resources\`, \`resources/day\`, \`resources/reopen\`, \`conflicts/resolve\` and party bookings (\`companions\`) are person-only (403).
 
 Public \`/api/v1\` routes (no API key, no permission): GET /forms/public, POST /forms/public/submit, POST /forms/public/partial, POST /forms/experiment/view, GET /embed.js, GET /openapi.json, POST /webhooks/resend (Resend signature).
 
@@ -1232,7 +1232,7 @@ Mark a scheduled calendar event as cancelled.
 
 ### Scheduling Endpoints (Agenda v2)
 
-Appointments for services that use resources (people, rooms, equipment), with the SAME rules as the app screens (capacity, hours, buffers, closures, notice). The organization needs the optional **Scheduling** module on: otherwise every route answers \`400 { error: "Módulo não habilitado: Agenda" }\`. The key's member is the actor (origin \`api\`). An **agent key** (\`key.actsAs = agent\` in \`GET /me\`; always for AI members) books, reschedules and cancels under the SAME policy as the built-in AI: \`organization.agenda.aiBookingMode\` off = 403, propose = created as \`pending_approval\` for the team to approve, auto = booked; reschedule/cancel need \`aiChangesEnabled\` and a refusal by the AI change rules is \`409 { code: "agent_policy", reason }\`. Send the customer's 1:1 \`conversationId\` (contact and lead come from it); \`force\`, \`fromAppointmentId\` and \`companions\` are refused. Person-only (agent key = 403): status changes, undo, changing resources, closing/reopening resources and resolving conflicts.
+Appointments for services that use resources (people, rooms, equipment), with the SAME rules as the app screens (capacity, hours, buffers, closures, notice). The organization needs the optional **Scheduling** module on: otherwise every route answers \`400 { error: "Módulo não habilitado: Agenda" }\`. The key's member is the actor (origin \`api\`). An **agent key** (\`key.actsAs = agent\` in \`GET /me\`; always for AI members) books, reschedules and cancels under the SAME policy as the built-in AI: \`organization.agenda.aiBookingMode\` off = 403, propose = created as \`pending_approval\` for the team to approve, auto = booked; reschedule/cancel need \`aiChangesEnabled\` (off = \`409 { code: "agent_policy", reason: "mudancas_desligadas" }\`) and a refusal by the AI change rules is \`409 { code: "agent_policy", reason }\`; a \`contactId\`/\`leadId\` different from the conversation's = 409 \`agent_policy\` (\`outro_contato\`/\`outro_lead\`). Send the customer's 1:1 \`conversationId\` (contact and lead come from it); \`force\`, \`fromAppointmentId\` and \`companions\` are refused. Person-only (agent key = 403): status changes, undo, changing resources, closing/reopening resources and resolving conflicts.
 
 **Permissions model.** The key's own permissions apply (when stored on the key; otherwise the member's), the same on reads and writes; a key can never do more than it declares, and closing the whole agenda needs \`agenda: manage\`. **Limits (read cost):** appointment lists span at most 31 days per request (400 above; paginate with \`cursor\`), slots default to a 3-day window (max 7), \`pending\` takes \`limit\` (default 20, max 50 per section); a query that exceeds the server read cap is a 400 asking to narrow the window/resources. Appointment rows are an API projection (no \`organizationId\`, \`_creationTime\`, \`blockStart/End\`, \`createdBy\`).
 
@@ -1333,13 +1333,12 @@ Get a download URL for a message attachment, lead document or contact photo. **Q
 
 **Response:** \`{ fileId, url }\` — the URL works for as long as the file exists and needs no API key: treat it as a secret.
 
-#### GET /api/v1/files/:id/url
-Legacy form. The Convex router has no path parameters, so this only matches the literal path: use \`GET /api/v1/files/url?fileId=\`.
+#### POST /api/v1/files/delete
+Delete a file the API uploaded. **Body:** \`{ fileId }\` (required). Requires \`leads: edit_own\`; a lead document of a lead assigned to someone else also follows "own × everyone's" (403). Only the types the API uploads: a message attachment NOT yet used in a message (also needs \`inbox: view_own\`), a lead document or a contact photo. An attachment already in a conversation message → **409** \`{ code: "file_in_message" }\` (the message would lose it). Another type, another organization, out of the key's scope, or deleted already → **404** \`File not found\` (deleting twice is a 404). The blob is removed only when no other file row shares it. Audited with the key id.
 
-#### DELETE /api/v1/files/:id
-Delete a file and its metadata.
+**Response:** \`{ success: true, fileId, deleted: true }\`
 
-**Response:** \`{ success: true }\`
+The \`/files/:id\` and \`/files/:id/url\` forms of older docs never matched (the Convex router has no path parameters) and were removed: use \`POST /files/delete\` and \`GET /files/url?fileId=\`.
 
 ### Human approval request
 
@@ -1353,6 +1352,8 @@ For an act only a person may do (the server refused it, or a decision is needed)
 
 ### Request validation
 A body that is not valid JSON → **400** \`Invalid JSON body\` on every route. An invalid \`limit\` (not a number, zero or negative) → **400**; above the maximum it is capped. Argument errors name the field (\`Invalid value for <field>: …\`).
+
+**Invalid cursor → 400 on every list.** A \`cursor\` that is not the \`nextCursor\` of the same list (corrupted, truncated, from another list or another sort) → **400** \`{ "error": "Invalid cursor: …", "code": "invalid_cursor" }\` on \`GET /leads\`, \`/contacts\`, \`/conversations\` (list and queue), \`/conversations/messages\`, \`/handoffs\`, \`/activities\`, \`/audit-logs\`, \`/tasks\`, \`/tasks/overdue\`, \`/tasks/comments\`, \`/calendar/events\`, \`/scheduling/appointments\`, \`/campaigns/recipients\`, \`/opt-outs\` (and \`after\` on \`/events\`). Before 0.8.0 the first six answered 200 with an empty list and \`hasMore: false\`, which looks like the end of the list. Restart without \`cursor\`.
 
 ### Dashboard Endpoint
 
@@ -1538,7 +1539,7 @@ HNBCRM ships an open-standard Agent Skill at \`.claude/skills/hnbcrm/\` that tea
 
 ## MCP Server Tools
 
-The HNBCRM MCP server (\`npx hnbcrm-mcp\`) exposes 116 tools for AI agents:
+The HNBCRM MCP server (\`npx hnbcrm-mcp\`) exposes 117 tools for AI agents:
 
 ### Lead Management
 
@@ -1636,8 +1637,8 @@ The inbox queue: use \`unread=true\` and \`assignedTo=me|unassigned|<id>\` (newe
 #### crm_mark_conversation_read / crm_archive_conversation / crm_assume_conversation / crm_get_conversation_ai_state / crm_pause_conversation_ai
 The inbox actions (see "Inbox actions"): **conversationId** (required); \`archived\` / \`paused\` (boolean, optional, default true). Check \`crm_get_conversation_ai_state\` before answering so you never reply on top of the built-in AI.
 
-#### crm_upload_file / crm_get_file_url
-Upload \`base64\` + \`name\`, or a local file ONLY when \`HNBCRM_UPLOAD_DIR\` is set (regular, non-hidden file inside it; closed by default against prompt injection); type from the extension, checked before sending (limit \`HNBCRM_MAX_UPLOAD_BYTES\`, 16 MB default; content never logged). Get a \`fileId\` to send with \`crm_send_message\` \`attachments\`; read the download URL of an attachment, lead document or contact photo (treat it as a secret).
+#### crm_upload_file / crm_get_file_url / crm_delete_file
+Upload \`base64\` + \`name\`, or a local file ONLY when \`HNBCRM_UPLOAD_DIR\` is set (regular, non-hidden file inside it; closed by default against prompt injection); type from the extension, checked before sending (limit \`HNBCRM_MAX_UPLOAD_BYTES\`, 16 MB default; content never logged). Get a \`fileId\` to send with \`crm_send_message\` \`attachments\`; read the download URL of an attachment, lead document or contact photo (treat it as a secret). \`crm_delete_file\` (**fileId**) deletes one of those (\`POST /api/v1/files/delete\`); an attachment already used in a message = 409 \`file_in_message\`, deleting again = 404.
 
 #### crm_request_human_approval
 When the server refuses an act only a person may do: \`POST /api/v1/approvals/request\` (**kind**, **entityId**, **note**). Notifies who can decide and see the item; never performs the act; one request per item per hour, 10 per hour in total.

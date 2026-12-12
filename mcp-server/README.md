@@ -2,7 +2,7 @@
 
 [![npm version](https://img.shields.io/npm/v/hnbcrm-mcp.svg)](https://www.npmjs.com/package/hnbcrm-mcp)
 
-MCP (Model Context Protocol) server for [HNBCRM](https://github.com/hnbcrm/hnbcrm) — the CRM where humans and AI agents work together. Provides **116 tools across 15 categories** to manage leads, contacts, the inbox queue, pipeline, tasks, calendar, scheduling (appointments, free slots, closing resources), files, WhatsApp campaigns, WhatsApp groups, events, human approvals and notification preferences via AI agents.
+MCP (Model Context Protocol) server for [HNBCRM](https://github.com/hnbcrm/hnbcrm) — the CRM where humans and AI agents work together. Provides **117 tools across 15 categories** to manage leads, contacts, the inbox queue, pipeline, tasks, calendar, scheduling (appointments, free slots, closing resources), files, WhatsApp campaigns, WhatsApp groups, events, human approvals and notification preferences via AI agents.
 
 ## Prerequisites
 
@@ -57,6 +57,10 @@ npm install -g hnbcrm-mcp
 10 new tools (116 in total), over new REST routes: `crm_find_contact` (exact phone/e-mail lookup: **search before you create**), `crm_mark_conversation_read`, `crm_archive_conversation`, `crm_assume_conversation`, `crm_get_conversation_ai_state`, `crm_pause_conversation_ai`, `crm_upload_file`, `crm_get_file_url`, `crm_request_human_approval` and `crm_list_field_definitions`. Three prompts: `triage_inbox_queue`, `qualify_and_advance_lead`, `book_appointment`. New resource `hnbcrm://lead-sources`.
 
 What changed: `crm_create_lead` now calls `POST /api/v1/leads/create` and **never sends anything to the customer** (no welcome, no conversation; `note` is an internal note); the site capture `POST /api/v1/inbound/lead` is unchanged and has no tool. `crm_create_contact` refuses a duplicate phone/e-mail with 409 `duplicate` + `contactId` (`allowDuplicate: true` forces). `crm_list_conversations` works as a queue (`unread`, `assignedTo=me|unassigned|<id>`, `archived`, newest message first) and returns a compact view by default (`view: "full"` for the old rows). `crm_list_leads` takes `contactId`. `crm_send_message` takes `attachments` (file ids from `crm_upload_file`). `crm_update_lead` accepts `qualification: null` to clear it. `crm_update_campaign` refuses unknown fields and requires the complete `pacing` object. `crm_get_group_messages` returns `monitored` (and a `warning` when the room is not followed). `crm_list_scheduling_pending` takes `limit`. The opt-out error of `crm_start_conversation` now carries `status`. An invalid `limit` or a body that is not JSON is a 400 on every route.
+
+## End-to-end fixes note (next MCP release)
+
+New tool `crm_delete_file` (117 in total): the old `DELETE /api/v1/files/:id` never matched in the Convex router, so a file uploaded by mistake could not be removed. **Breaking:** an invalid `cursor` on any list (`crm_list_leads`, `crm_list_contacts`, `crm_list_conversations`, `crm_list_tasks`, `crm_list_handoffs`, `crm_get_activities`, …) is now a 400 `invalid_cursor` instead of an empty page with `hasMore: false`: start over without the cursor. A read-only key gets 403 on every write, `PUT /notifications/preferences` included. With an agent key, a `contactId`/`leadId` that is not the conversation's is a 409 `agent_policy` (`outro_contato`/`outro_lead`), and rescheduling/cancelling with the AI change tools off is a 409 `agent_policy` (`mudancas_desligadas`, was 403). The agent send cap (429 `send_cap`) is reported as such, with how long to wait.
 
 ## Events and incremental sync note (unreleased)
 
@@ -414,12 +418,13 @@ The same events webhooks deliver, pulled instead of pushed, with no public URL. 
 | `crm_poll_events` | Pull events after a cursor (`after`: `nextCursor` or `now`, `types`, `limit` up to 200). Keep `nextCursor`, poll every 15–30 s, call again at once while `hasMore`. `event_feed_disabled` = feed off: stop and tell the user |
 | `crm_list_event_types` | Every event name with area, description, `piiFields`, `feed` and whether this key can read it |
 
-### Files (2 tools)
+### Files (3 tools)
 
 | Tool | Description |
 |------|-------------|
 | `crm_upload_file` | Upload base64 bytes (or a local file inside `HNBCRM_UPLOAD_DIR`) and get a `fileId`; type from the extension, 16 MB default limit, content never logged |
 | `crm_get_file_url` | Download URL of a message attachment, lead document or contact photo (valid while the file exists: treat it as a secret) |
+| `crm_delete_file` | Delete a file uploaded through the API (`POST /api/v1/files/delete`): an attachment not used in a message yet, a lead document or a contact photo. Already in a message = 409 `file_in_message`; deleting again = 404 |
 
 ### Approvals (1 tool)
 

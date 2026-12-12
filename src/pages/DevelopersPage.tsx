@@ -518,7 +518,7 @@ npm run dev`}</CodeBlock>
               Tools MCP — Referência
             </h2>
             <p className="text-text-secondary">
-              O servidor MCP expõe 116 ferramentas organizadas por categoria. Cada
+              O servidor MCP expõe 117 ferramentas organizadas por categoria. Cada
               ferramenta corresponde a uma ação no CRM.
             </p>
 
@@ -625,7 +625,7 @@ npm run dev`}</CodeBlock>
               <div className="px-4 py-3 bg-surface-overlay border-b border-border">
                 <h3 className="font-semibold text-text-primary flex items-center gap-2">
                   Arquivos e eventos
-                  <Badge variant="brand">4 tools</Badge>
+                  <Badge variant="brand">5 tools</Badge>
                 </h3>
               </div>
               <div className="overflow-x-auto">
@@ -640,6 +640,7 @@ npm run dev`}</CodeBlock>
                   <tbody>
                     <ToolRow name="crm_upload_file" description="Envia um arquivo ao CRM e devolve o fileId (para anexar em crm_send_message)" params="base64 + name | path" />
                     <ToolRow name="crm_get_file_url" description="URL de download de anexo, documento de lead ou foto de contato (trate como segredo)" params="fileId" />
+                    <ToolRow name="crm_delete_file" description="Apaga um arquivo enviado pela API (anexo ainda não usado numa mensagem, documento de lead ou foto de contato)" params="fileId" />
                     <ToolRow name="crm_list_event_types" description="Lista os nomes de evento (webhooks e feed), com área e campos pessoais" params="—" />
                     <ToolRow name="crm_poll_events" description="Puxa os eventos do CRM com cursor, sem URL pública (feed ligado em Configurações)" params="after?, types?, limit?" />
                   </tbody>
