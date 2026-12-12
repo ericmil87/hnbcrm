@@ -575,6 +575,31 @@ describe("rotação, teste e reenvio", () => {
     const hist = await as(t, userId).query(api.webhookDeliveries.listWebhookDeliveries, { webhookId });
     expect(hist).toHaveLength(2);
   });
+
+  test("Reenviar: corpo completo não vai para webhook que passou a mascarar; corpo mascarado reenvia", async () => {
+    const t = convexTest(schema, modules);
+    const { userId, organizationId } = await seed(t);
+    const webhookId = await legacyWebhook(t, organizationId);
+    let fail = true;
+    fakeNet({ reply: () => ({ status: fail ? 500 : 200 }) });
+    await emit(t, organizationId);
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    const [full] = await deliveries(t);
+    expect(full.status).toBe("failed");
+    expect(((await t.run((ctx) => ctx.db.get(full.payloadId))) as { redacted?: boolean } | null)?.redacted).toBeUndefined();
+    // Liga "Mascarar dados pessoais" depois: a entrega antiga (corpo completo) não é reenviada.
+    await t.run((ctx) => ctx.db.patch(webhookId, { redactPii: true }));
+    await expect(
+      as(t, userId).mutation(api.webhookDeliveries.retryWebhookDelivery, { deliveryId: full._id })
+    ).rejects.toThrow(/mascara dados pessoais/);
+    // Um evento novo já sai mascarado (redacted: true) e esse reenvia.
+    await emit(t, organizationId);
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    const masked = (await deliveries(t)).find((d) => d._id !== full._id)!;
+    expect(((await t.run((ctx) => ctx.db.get(masked.payloadId))) as { redacted?: boolean } | null)?.redacted).toBe(true);
+    fail = false;
+    await as(t, userId).mutation(api.webhookDeliveries.retryWebhookDelivery, { deliveryId: masked._id });
+  });
 });
 
 describe("desativação automática", () => {

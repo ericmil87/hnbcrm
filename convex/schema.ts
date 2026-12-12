@@ -1642,6 +1642,11 @@ const applicationTables = {
     status: v.union(v.literal("active"), v.literal("closed")),
     lastMessageAt: v.optional(v.number()),
     lastInboundAt: v.optional(v.number()), // set by ingress — drives the 24h customer-service window
+    // Última mensagem do cliente vinda de um canal REAL (bridge, Meta, webhook do provedor), nunca da REST
+    // `/conversations/receive`. Só existe depois que a REST gravou uma entrada nesta conversa (congela ali o valor
+    // anterior de `lastInboundAt`); ausente = `lastInboundAt` inteiro é verificado. Lido por `verifiedInboundAt`
+    // (`lib/restSendGuard.ts`): opt-out, janela de 24 h e teto do agente não destravam com entrada pela REST.
+    lastVerifiedInboundAt: v.optional(v.number()),
     // Instagram/Messenger: 1ª inbound veio de anúncio (referral.source "ADS") →
     // janela de 7 dias a partir daqui (Meta Messaging F1). Ausente = 24 h.
     windowOpenedByAdAt: v.optional(v.number()),
@@ -3342,6 +3347,9 @@ const applicationTables = {
     eventId: v.string(),
     event: v.string(),
     body: v.string(),
+    // Corpo gravado com dados pessoais mascarados (`redactPii`). Ausente = completo (ou anterior a este campo): o
+    // "Reenviar" recusa mandar corpo completo a webhook que hoje mascara.
+    redacted: v.optional(v.boolean()),
     createdAt: v.number(),
   }).index("by_organization", ["organizationId"]),
 
@@ -4292,7 +4300,9 @@ const applicationTables = {
     createdAt: v.number(),
   })
     .index("by_organization_and_scope_and_actor_and_key", ["organizationId", "scope", "actorMemberId", "key"])
-    .index("by_organization_and_created_at", ["organizationId", "createdAt"]),
+    .index("by_organization_and_created_at", ["organizationId", "createdAt"])
+    // Retenção global (`retention.ts`): a limpeza na gravação só roda na org que continua usando a API.
+    .index("by_created_at", ["createdAt"]),
 
   // Teto de envio de AGENTE pela REST (`lib/restSendGuard.ts`): janelas fixas de 1 min e 1 h por membro agente (todas
   // as chaves dele somadas). Um doc por membro que já enviou; a contagem por conversa sai das mensagens, não daqui.

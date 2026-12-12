@@ -1,5 +1,6 @@
 import { stampLeadChannelIfUnset } from "./lib/leadChannel";
-import { isAgentActor } from "./lib/agentActor";
+import { HUMAN_ONLY_PREFIX, isAgentActor } from "./lib/agentActor";
+import { API_RECEIVE_AGENT_REFUSED, isConnectedChannelOnly, verifiedInboundPatch } from "./lib/verifiedInbound";
 import { v, ConvexError, type Infer } from "convex/values";
 import { resolveEntityNotifications, resolveRepliedNotifications } from "./lib/notificationResolve";
 import { foldForSearch } from "./lib/searchFold";
@@ -140,7 +141,7 @@ import {
   relationValuesForFilter,
 } from "./lib/contactRelationFilter";
 import { withMessageSearch } from "./lib/messageSearch";
-import { listAiMode } from "./lib/conversationAiMode";
+import { aiPauseFields, listAiMode } from "./lib/conversationAiMode";
 import { emitConversationArchived, emitConversationCreated } from "./lib/conversationEvents";
 import { emitMessageSendFailed, emitMessageStatusUpdated, emitMessagesStatusUpdated } from "./lib/messageEvents";
 
@@ -2885,9 +2886,25 @@ export const internalReceiveMessage = internalMutation({
     // Carteira por responsável: SÓ a REST `/conversations/receive` informa o membro da chave de API.
     // O webhook/bridge/ingest não passa ator (sem escopo, como sempre).
     actorMemberId: v.optional(v.id("teamMembers")),
+    // Entrada pela REST `/conversations/receive` (chave de API), nunca pelo canal real. Grava `metadata.via:
+    // "api_receive"`, não prova nada sobre o número (não limpa "sem WhatsApp") e não destrava as guardas de envio
+    // (`lastVerifiedInboundAt`). Ator agente: recusado em WhatsApp/Instagram/Messenger e não acorda o Atendente.
+    viaApiReceive: v.optional(v.boolean()),
+    apiKeyActsAs: v.optional(v.union(v.literal("agent"), v.literal("person"))),
   },
   returns: v.union(v.id("messages"), v.null()),
   handler: async (ctx, args) => {
+    const viaApi = args.viaApiReceive === true;
+    let apiAgent = false;
+    if (viaApi) {
+      const actor = args.actorMemberId ? await ctx.db.get(args.actorMemberId) : null;
+      apiAgent = isAgentActor({ member: actor ?? { type: "ai" }, apiKey: args.apiKeyActsAs ? { actsAs: args.apiKeyActsAs } : null });
+      if (apiAgent && isConnectedChannelOnly(args.channel)) {
+        throw new ConvexError(`${HUMAN_ONLY_PREFIX} ${API_RECEIVE_AGENT_REFUSED}`);
+      }
+    }
+    // A REST nunca escolhe a origem: `via` é sempre a dela.
+    const metadata = viaApi ? { ...(args.metadata ?? {}), via: "api_receive" } : args.metadata;
     if (args.actorMemberId) {
       // Antes da idempotência: o id de uma mensagem existente não pode ser confirmado a quem não vê o lead.
       const scope = await actorScopeOrNull(ctx, args.organizationId, args.actorMemberId);
@@ -2919,14 +2936,15 @@ export const internalReceiveMessage = internalMutation({
 
     // Mensagem RECEBIDA prova que o número existe no WhatsApp: derruba o marcador
     // "sem WhatsApp" (lib/whatsappCheck) — o envio automático volta a valer.
+    // Entrada pela REST não prova nada sobre o número: não derruba os marcadores.
     let inboundContact: Doc<"contacts"> | null = null;
     if (args.channel === "whatsapp" && lead.contactId) {
       inboundContact = await ctx.db.get(lead.contactId);
-      if (inboundContact?.whatsappCheck?.status === "not_on_whatsapp") {
+      if (!viaApi && inboundContact?.whatsappCheck?.status === "not_on_whatsapp") {
         await clearWhatsappCheck(ctx, inboundContact._id);
       }
       // O contato existe e respondeu: zera também o contador de `recipient_not_found`.
-      if (inboundContact?.whatsappFails) await clearNotFoundFails(ctx, inboundContact._id);
+      if (!viaApi && inboundContact?.whatsappFails) await clearNotFoundFails(ctx, inboundContact._id);
     }
 
     // Comandos de teste ("/resetme", "/resetlist", "/resetother"): hard delete e
@@ -2982,7 +3000,7 @@ export const internalReceiveMessage = internalMutation({
       contentType: args.contentType || "text",
       attachments: args.attachments,
       externalId: args.externalId,
-      metadata: args.metadata,
+      metadata: metadata,
       isInternal: false,
       createdAt: now,
     }));
@@ -3008,7 +3026,7 @@ export const internalReceiveMessage = internalMutation({
       (args.channel === "instagram" || args.channel === "messenger") &&
       conversation.firstInboundAt === undefined &&
       conversation.windowOpenedByAdAt === undefined &&
-      (args.metadata?.referral as { source?: unknown } | undefined)?.source === "ADS";
+      (metadata?.referral as { source?: unknown } | undefined)?.source === "ADS";
 
     // Update conversation (reopen if closed — an inbound message revives it);
     // stamp which connected number it belongs to so egress uses the right credentials
@@ -3017,13 +3035,14 @@ export const internalReceiveMessage = internalMutation({
       status: "active",
       lastMessageAt: now,
       lastInboundAt: now, // (re)opens the 24h customer-service window
+      ...verifiedInboundPatch(conversation, now, viaApi),
       messageCount: conversation.messageCount + 1,
       ...unreadFields((conversation.unreadCount ?? 0) + 1), // zerado por markConversationRead
       updatedAt: now,
       ...firstInboundPatch(conversation, now),
       ...(await channelConfigPatchFor(ctx, conversation, args.channelConfigId)),
       ...(await lastMessagePatchForId(ctx, conversation, messageId)),
-      ...(await metricsInboundPatch(ctx, { conversation, contentType: args.contentType, metadata: args.metadata, at: now })),
+      ...(await metricsInboundPatch(ctx, { conversation, contentType: args.contentType, metadata: metadata, at: now })),
     });
 
     // Foto de perfil do WhatsApp (bridge, 1 a 1): porta única de agendamento.
@@ -3034,15 +3053,15 @@ export const internalReceiveMessage = internalMutation({
         contact: inboundContact,
         conversation,
         channelConfigId: args.channelConfigId,
-        importedFromHistory: args.metadata?.importedFromHistory === true,
+        importedFromHistory: metadata?.importedFromHistory === true,
       });
     }
 
     // Origem do anúncio (Meta Click-to-WhatsApp): primeiro toque, só com o
     // módulo de atribuição ligado (lib/leadAttribution).
     const attribution =
-      !lead.attribution && args.metadata?.referral
-        ? attributionFromReferral(args.metadata.referral, now)
+      !lead.attribution && metadata?.referral
+        ? attributionFromReferral(metadata.referral, now)
         : null;
     const recordAttribution =
       attribution !== null && (await getModules(ctx, args.organizationId)).attribution;
@@ -3102,7 +3121,7 @@ export const internalReceiveMessage = internalMutation({
       messageId,
       contentType: args.contentType,
       attachments: args.attachments,
-      metadata: args.metadata,
+      metadata: metadata,
     });
 
     // Tradução automática (F1): no-op sem o módulo; grupo e mensagem do
@@ -3120,19 +3139,23 @@ export const internalReceiveMessage = internalMutation({
     // Agenda (bloco 3): "SIM" ao lembrete com a pergunta canônica confirma presença sem a IA. Custo zero
     // fora da lista branca; quando confirma, esta mensagem NÃO vai ao Atendente (a função agendada a
     // devolve a ele se, relida, a confirmação não acontecer). Nunca lança.
-    const presenceDeferred = await maybeSchedulePresenceConfirm(ctx, {
-      organizationId: args.organizationId,
-      messageId,
-      content: args.content,
-      contentType: args.contentType,
-      enqueueAi: !args.skipAiEnqueue,
-      now,
-    });
+    // Entrada REST de chave agente não confirma presença em nome do cliente.
+    const presenceDeferred = apiAgent
+      ? false
+      : await maybeSchedulePresenceConfirm(ctx, {
+          organizationId: args.organizationId,
+          messageId,
+          content: args.content,
+          contentType: args.contentType,
+          enqueueAi: !args.skipAiEnqueue,
+          now,
+        });
 
     // Atendente IA: ENFILEIRA (aiReplyQueue) — nunca inferência direta daqui.
     // O enqueue re-checa elegibilidade (org opt-in, agente, pausa, opt-out…)
     // e é um no-op barato quando a IA está desligada.
-    if (!args.skipAiEnqueue && !presenceDeferred) {
+    // Entrada REST de chave agente não acorda o Atendente nativo (dois robôs conversando entre si).
+    if (!args.skipAiEnqueue && !apiAgent && !presenceDeferred) {
       await ctx.scheduler.runAfter(0, internal.attendant.internalEnqueueFromInbound, {
         messageId,
       });
@@ -3968,7 +3991,10 @@ export const internalSendTemplate = internalMutation({
       );
     }
     // O aceite é SEMPRE de uma pessoa (mesma regra do `notOnWhatsappAck` e do /start).
-    if (optedOut && isAgentActor({ member: teamMember, apiKey: { actsAs: args.apiKeyActsAs } })) throw new ConvexError(HUMAN_ACK_REQUIRED_ERROR);
+    // Prefixo `HUMAN_ONLY:`: a REST responde 403 `human_ack_required`, como no `/conversations/send`.
+    if (optedOut && isAgentActor({ member: teamMember, apiKey: { actsAs: args.apiKeyActsAs } })) {
+      throw new ConvexError(`${HUMAN_ONLY_PREFIX} ${HUMAN_ACK_REQUIRED_ERROR}`);
+    }
     // Agente: as mesmas guardas de conversa e o mesmo teto do `POST /conversations/send` (o template é o jeito de
     // reabrir a janela, mas não passa por cima de humano, do Atendente nativo nem de "não é cliente").
     await assertAgentConversationGuards(ctx, { conversation, member: teamMember, now, apiKeyActsAs: args.apiKeyActsAs });
@@ -4557,9 +4583,8 @@ export async function setAiPausedCore(
   const { conversation, member } = params;
   const now = Date.now();
   await ctx.db.patch(conversation._id, {
-    aiPausedUntil: params.paused ? Number.MAX_SAFE_INTEGER : undefined,
     // Só a pausa feita por agente fica marcada; qualquer outra (pessoa no app, retomada) limpa.
-    aiPausedByAgentId: params.paused && params.agent === true ? member._id : undefined,
+    ...aiPauseFields(params.paused ? Number.MAX_SAFE_INTEGER : undefined, params.agent === true ? member._id : undefined),
     updatedAt: now,
   });
 
@@ -4602,8 +4627,7 @@ export async function assumeConversationCore(
   const args = { conversationId: conversation._id };
   const now = Date.now();
   await ctx.db.patch(args.conversationId, {
-    aiPausedUntil: Number.MAX_SAFE_INTEGER,
-    aiPausedByAgentId: undefined,
+    ...aiPauseFields(Number.MAX_SAFE_INTEGER),
     updatedAt: now,
   });
 

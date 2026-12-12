@@ -9,6 +9,7 @@
  * (`telegram.internalProcessUpdate`). Writes carry `via:"telegram"`.
  */
 import { NOT_ON_WHATSAPP_SEND_PREFIX } from "./whatsappCheck";
+import { aiPauseFields } from "./conversationAiMode";
 import { resolveEntityNotifications, resolveTaskNotifications, reopenEntityNotifications } from "./notificationResolve";
 import { ConvexError, type Value } from "convex/values";
 import { MutationCtx } from "../_generated/server";
@@ -1366,7 +1367,8 @@ async function revertStep(ctx: MutationCtx, actor: TelegramActor, step: UndoStep
       const notes = conversation.aiTeamNotes ?? [];
       const keep = typeof before.notesCount === "number" ? before.notesCount : notes.length;
       await ctx.db.patch(conversation._id, {
-        aiPausedUntil: typeof before.aiPausedUntil === "number" ? before.aiPausedUntil : undefined,
+        // Pausa restaurada por uma PESSOA (desfazer): nunca volta marcada como de agente.
+        ...aiPauseFields(typeof before.aiPausedUntil === "number" ? before.aiPausedUntil : undefined),
         aiTeamNotes: notes.slice(0, keep),
         updatedAt: now,
       });

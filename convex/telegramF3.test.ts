@@ -1601,3 +1601,24 @@ describe("D23 (0.77.2): rascunho pedido pelo Telegram, depois de enviado, fecha 
     expect(edits().at(-1)!.body.text).toContain(CLOSING);
   });
 });
+
+describe("pausa do agente × devolver à IA × desfazer (aiPausedByAgentId)", () => {
+  test("agente pausa → pessoa devolve à IA → Desfazer restaura a pausa SEM a marca do agente → o agente não retoma", async () => {
+    const s = await seed();
+    await t.run((ctx) => ctx.db.patch(s.conversationId, { aiPausedUntil: Number.MAX_SAFE_INTEGER, aiPausedByAgentId: s.agentId }));
+    const { steps } = await autoRun(s, "instructAttendant", { instruction: "pode seguir" });
+    let conv = await t.run((ctx) => ctx.db.get(s.conversationId));
+    expect(conv!.aiPausedUntil).toBeUndefined();
+    expect(conv!.aiPausedByAgentId).toBeUndefined();
+    await undoRecord(s, 820, steps);
+    await tap(820, `un:${s.conversationId}`);
+    conv = await t.run((ctx) => ctx.db.get(s.conversationId));
+    expect(conv!.aiPausedUntil).toBe(Number.MAX_SAFE_INTEGER);
+    expect(conv!.aiPausedByAgentId).toBeUndefined();
+    await expect(
+      t.mutation(internal.restInbox.internalRestSetAiPaused, {
+        organizationId: s.organizationId, actorMemberId: s.agentId, conversationId: s.conversationId, paused: false,
+      })
+    ).rejects.toThrow(/human_owns_conversation/);
+  });
+});

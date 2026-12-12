@@ -155,6 +155,83 @@ describe("P1-1: POST /leads/create não envia nada ao cliente", () => {
   });
 });
 
+describe("leads/create com contact: criar/completar contato exige contacts:edit", () => {
+  async function seedNoPhone(t: Awaited<ReturnType<typeof seed>>["t"], organizationId: Id<"organizations">) {
+    return await t.run(async (ctx) => {
+      await ctx.db.insert("webhooks", {
+        organizationId, name: "Tudo", url: "https://example.test/hook", events: ["*"], secret: "segredo", isActive: true, createdAt: NOW,
+      });
+      return await ctx.db.insert("contacts", {
+        organizationId, firstName: "Sem", email: "sem@fone.test", tags: [], createdAt: NOW, updatedAt: NOW,
+      });
+    });
+  }
+  async function restrictKey(t: Awaited<ReturnType<typeof seed>>["t"]) {
+    await t.run(async (ctx) => {
+      const key = (await ctx.db.query("apiKeys").collect()).find((k) => k.name === "k")!;
+      await ctx.db.patch(key._id, {
+        permissions: {
+          leads: "edit_all", contacts: "view", inbox: "none", tasks: "none", reports: "none",
+          team: "none", settings: "none", auditLogs: "none", apiKeys: "none", campaigns: "none",
+        },
+      } as any);
+    });
+  }
+  const contactEvents = async (t: Awaited<ReturnType<typeof seed>>["t"]) =>
+    (await t.run(async (ctx) => ctx.db.system.query("_scheduled_functions").collect()))
+      .filter((j) => j.name.includes("internalEnqueueEvent"))
+      .map((j) => j.args[0] as { event: string; payload: any })
+      .filter((a) => a.event === "contact.updated");
+
+  test("sem contacts:edit: reaproveita o contato existente SEM completar o telefone", async () => {
+    const { t, ids, post } = await seed();
+    const contactId = await seedNoPhone(t, ids.a.organizationId);
+    await restrictKey(t);
+    const res = await post("/api/v1/leads/create", { title: "X", contact: { email: "sem@fone.test", phone: "11 97777-1234" } });
+    expect(res.status).toBe(201);
+    const body = await res.json();
+    expect(body).toMatchObject({ contactId, contactCreated: false });
+    const c = await t.run(async (ctx) => ctx.db.get(contactId));
+    expect(c?.phone).toBeUndefined();
+    expect(c?.whatsappNumber).toBeUndefined();
+    expect(await contactEvents(t)).toEqual([]);
+  });
+
+  test("sem contacts:edit e sem contato achado: 403 contact_edit_required, nada criado", async () => {
+    const { t, ids, post } = await seed();
+    await restrictKey(t);
+    const res = await post("/api/v1/leads/create", { title: "Novo", contact: { email: "novo@x.test", firstName: "Novo" } });
+    expect(res.status).toBe(403);
+    const body = await res.json();
+    expect(body.code).toBe("contact_edit_required");
+    expect(body.error).toMatch(/contacts: edit/);
+    const counts = await t.run(async (ctx) => ({
+      leads: (await ctx.db.query("leads").withIndex("by_organization", (q) => q.eq("organizationId", ids.a.organizationId)).collect()).length,
+      contacts: (await ctx.db.query("contacts").withIndex("by_organization", (q) => q.eq("organizationId", ids.a.organizationId)).collect()).length,
+    }));
+    expect(counts).toEqual({ leads: 1, contacts: 1 });
+  });
+
+  test("com contacts:edit: completar o telefone audita, emite contact.updated com changedFields e atualiza searchText", async () => {
+    const { t, ids, post } = await seed();
+    const contactId = await seedNoPhone(t, ids.a.organizationId);
+    const res = await post("/api/v1/leads/create", { title: "X", contact: { email: "sem@fone.test", phone: "11 97777-1234" } });
+    expect(res.status).toBe(201);
+    const c = await t.run(async (ctx) => ctx.db.get(contactId));
+    expect(c?.phone).toBeTruthy();
+    expect(c?.whatsappNumber).toBe("5511977771234");
+    expect(c?.searchText).toContain(c!.phone!);
+    const audit = await t.run(async (ctx) =>
+      (await ctx.db.query("auditLogs").withIndex("by_organization", (q) => q.eq("organizationId", ids.a.organizationId)).collect())
+        .find((r) => r.entityId === contactId && r.action === "update")
+    );
+    expect(audit?.actorId).toBe(ids.a.adminId);
+    const ev = await contactEvents(t);
+    expect(ev).toHaveLength(1);
+    expect(ev[0].payload).toMatchObject({ contactId, changedFields: ["phone", "whatsappNumber"], source: "api" });
+  });
+});
+
 describe("P1-8: Idempotency-Key nas criações", () => {
   test("repetir leads/create com a mesma chave devolve o mesmo lead (replayed); corpo diferente = 409", async () => {
     const { t, ids, post } = await seed();
@@ -321,6 +398,40 @@ describe("P1-9: pedido de aprovação humana", () => {
     expect((await post("/api/v1/approvals/request", { kind: "x", note: "n" })).status).toBe(400);
     expect((await post("/api/v1/approvals/request", { kind: "campaign_launch", note: "n" })).status).toBe(400);
     expect((await post("/api/v1/approvals/request", { kind: "custom", entityId: ids.b.leadId, note: "n" })).status).toBe(404);
+  });
+
+  test("campanha: quem não tem campaigns:view recebe 404 (não confirma que existe); com a permissão, 201", async () => {
+    const { t, ids, post } = await seed();
+    const campaignId = await t.run(async (ctx) => {
+      const configId = await ctx.db.insert("channelConfigs", {
+        organizationId: ids.a.organizationId, channel: "whatsapp", provider: "meta", displayName: "Oficial", status: "active",
+        createdAt: NOW, updatedAt: NOW,
+      } as any);
+      return await ctx.db.insert("campaigns", {
+        organizationId: ids.a.organizationId, name: "Black Friday", status: "draft", channelConfigId: configId, provider: "meta",
+        content: { kind: "text", variants: [{ text: "Oi" }] }, audience: { source: "manual" },
+        schedule: { timezone: "UTC", windowStartHour: 0, windowEndHour: 24, days: [0, 1, 2, 3, 4, 5, 6] },
+        pacing: { minDelaySec: 1, maxDelaySec: 2, batchSize: 0, batchPauseMin: 0, maxPerHour: 100, maxPerDay: 1000 },
+        safeMode: true, safety: { checkNumbersFirst: false },
+        stats: { total: 0, pending: 0, queued: 0, sent: 0, delivered: 0, read: 0, replied: 0, failed: 0, skipped: 0, optedOut: 0, consecutiveFailures: 0 },
+        createdBy: ids.a.adminId, createdAt: NOW, updatedAt: NOW,
+      } as never);
+    });
+    const aiKey = await t.run(async (ctx) => (await ctx.db.query("apiKeys").collect()).find((k) => k.name === "ia")!._id);
+    await t.run((ctx) =>
+      ctx.db.patch(aiKey, {
+        permissions: {
+          leads: "view_all", contacts: "view", inbox: "reply", tasks: "none", reports: "none",
+          team: "none", settings: "none", auditLogs: "none", apiKeys: "none", campaigns: "none",
+        },
+      } as any)
+    );
+    const hidden = await post("/api/v1/approvals/request", { kind: "campaign_launch", entityId: campaignId, note: "lançar" }, AI_KEY);
+    expect(hidden.status).toBe(404);
+    expect(JSON.stringify(await hidden.json())).not.toContain("Black Friday");
+    await t.run((ctx) => ctx.db.patch(aiKey, { permissions: undefined } as any));
+    const ok = await post("/api/v1/approvals/request", { kind: "campaign_launch", entityId: campaignId, note: "lançar" }, AI_KEY);
+    expect(ok.status).toBe(201);
   });
 });
 

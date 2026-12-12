@@ -16,6 +16,7 @@ import {
 import { encodeHeaderKey } from "./lib/importKeys";
 import { effectiveKeyPermissions } from "./lib/apiKeyModel";
 import { convexErrorText, isAgentActor, parseHumanOnlyError, type ApiKeyActsAs } from "./lib/agentActor";
+import { API_RECEIVE_AGENT_NEXT_STEP, API_RECEIVE_AGENT_REFUSED, isConnectedChannelOnly } from "./lib/verifiedInbound";
 import { OPT_OUT_ERROR_PREFIX } from "./lib/startConversation";
 import { IDEMPOTENCY_KEY_REUSED_PREFIX, fingerprintOf, parseRestIdempotencyKey } from "./lib/restIdempotency";
 import { parseSendGuardError } from "./lib/restSendGuard";
@@ -47,7 +48,7 @@ import { IDEMPOTENCY_REUSED_MESSAGE } from "./lib/schedBookingOps";
 import { isoWithOffset } from "./lib/schedBookingEffects";
 import { AGENT_AGENDA_OFF, AGENT_BLOCKED_PREFIX, AGENT_CHANGE_OFF, AGENT_PERSON_ONLY } from "./lib/schedAgentRestOps";
 import { INVALID_JSON_MESSAGE, classifyRestError, sanitizeRestErrorMessage } from "./lib/restErrors";
-import { AMBIGUOUS_CONTACT_CODE, DUPLICATE_CONTACT_CODE } from "./contacts";
+import { AMBIGUOUS_CONTACT_CODE, CONTACT_EDIT_REQUIRED_CODE, DUPLICATE_CONTACT_CODE } from "./contacts";
 import { APPROVAL_THROTTLED_CODE } from "./approvals";
 import { isApprovalKind } from "./lib/approvalRequests";
 import { compactConversationRow } from "./lib/conversationRestView";
@@ -915,6 +916,8 @@ http.route({
           firstName: str("firstName"),
           lastName: str("lastName"),
           company: str("company"),
+          // Criar ou completar contato é edição de contatos (permissões EFETIVAS da chave).
+          canEditContacts: hasPermission(apiKeyRecord.permissions, "contacts", "edit"),
         });
         contactId = resolved.contactId;
         contactCreated = resolved.created;
@@ -977,6 +980,13 @@ http.route({
           }),
           { status: 409, headers: { "Content-Type": "application/json", ...corsHeaders } }
         );
+      }
+      const noContactEdit = convexErrorDataWithCode(error, CONTACT_EDIT_REQUIRED_CODE);
+      if (noContactEdit) {
+        return new Response(JSON.stringify({ error: noContactEdit.message, code: CONTACT_EDIT_REQUIRED_CODE }), {
+          status: 403,
+          headers: { "Content-Type": "application/json", ...corsHeaders },
+        });
       }
       return errorResponse(error instanceof Error ? error.message : "Internal server error");
     }
@@ -2189,6 +2199,7 @@ http.route({
         organizationId: auth.organizationId,
         actorMemberId: auth.teamMemberId,
         ...keyActorFields(auth),
+        canViewCampaigns: hasPermission(auth.permissions, "campaigns", "view"),
         kind: body.kind,
         ...(typeof body.entityId === "string" && body.entityId.trim() ? { entityId: body.entityId.trim() } : {}),
         note: body.note,
@@ -2226,6 +2237,19 @@ http.route({
         return errorResponse("contactId or contactPhone required", 400);
       }
       const channel = body.channel || "whatsapp";
+
+      // Ato só de pessoa: chave agente não "fala pelo cliente" em canal que tem entrada real (o canal conectado).
+      if (apiKeyRecord.agentActor && isConnectedChannelOnly(channel)) {
+        return new Response(
+          JSON.stringify({
+            error: API_RECEIVE_AGENT_REFUSED,
+            code: "human_ack_required",
+            humanRequired: true,
+            nextStep: API_RECEIVE_AGENT_NEXT_STEP,
+          }),
+          { status: 403, headers: { "Content-Type": "application/json", ...corsHeaders } }
+        );
+      }
 
       // Instagram/Messenger: sem telefone; a conta (channelConfigId) é da org e do mesmo canal.
       let metaConfigId: Id<"channelConfigs"> | undefined;
@@ -2318,10 +2342,14 @@ http.route({
         externalId: body.externalId,
         metadata,
         ...(skipAiEnqueue ? { skipAiEnqueue: true } : {}),
+        viaApiReceive: true,
+        ...(apiKeyRecord.actsAs ? { apiKeyActsAs: apiKeyRecord.actsAs } : {}),
       });
 
       return jsonResponse({ success: true, messageId, leadId, contactId }, 201);
     } catch (error) {
+      const humanOnly = humanOnlyResponse(error);
+      if (humanOnly) return humanOnly;
       return errorResponse(error instanceof Error ? error.message : "Internal server error");
     }
   }),
@@ -2556,11 +2584,15 @@ http.route({
       if (!fileId) return errorResponse("fileId required", 400);
 
       // Só arquivos de atendimento (anexo, documento de lead, foto de contato); o resto (importação, avatar…) = 404.
+      // Anexo de mensagem é conteúdo da conversa: sem `inbox: view_own` nas permissões efetivas = o mesmo 404.
+      const onlyTypes = hasPermission(apiKeyRecord.permissions, "inbox", "view_own")
+        ? ["message_attachment", "lead_document", "contact_photo"]
+        : ["lead_document", "contact_photo"];
       const fileUrl = await ctx.runQuery(internal.files.internalGetFileUrl, {
         actorMemberId: apiKeyRecord.teamMemberId,
         fileId: fileId as Id<"files">,
         organizationId: apiKeyRecord.organizationId,
-        onlyTypes: ["message_attachment", "lead_document", "contact_photo"],
+        onlyTypes,
       });
       if (!fileUrl) return errorResponse("File not found", 404);
       return jsonResponse({ fileId, url: fileUrl });

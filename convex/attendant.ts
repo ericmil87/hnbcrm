@@ -19,7 +19,7 @@ import { assertConversationAccess, canAccessConversation } from "./lib/memberSco
 import { resolveEntityNotifications, resolveRepliedNotifications, draftNotificationAlreadyPending } from "./lib/notificationResolve";
 import { notificationCopy } from "./lib/notificationCopy";
 import { isSupersededByResume, latestReactiveQueueItem } from "./lib/aiStateQueue";
-import { conversationAiMode } from "./lib/conversationAiMode";
+import { aiPauseFields, conversationAiMode } from "./lib/conversationAiMode";
 import { matchesHandoffKeyword } from "./lib/handoffKeywords";
 import { insertFileRow } from "./lib/storageUsage";
 import { ConvexError, v } from "convex/values";
@@ -7090,7 +7090,7 @@ async function returnGroupConversationToAi(
   const { conversation, memberId, memberName, instruction, now } = params;
 
   await ctx.db.patch(conversation._id, {
-    aiPausedUntil: undefined,
+    ...aiPauseFields(undefined),
     aiResumedAt: now,
     updatedAt: now,
   });
@@ -7233,7 +7233,7 @@ export async function returnToAiCore(
 
   const now = Date.now();
   await ctx.db.patch(conversation._id, {
-    aiPausedUntil: undefined,
+    ...aiPauseFields(undefined),
     aiResumedAt: now,
     updatedAt: now,
   });
@@ -7393,7 +7393,7 @@ export const internalQueueInstructedTurn = internalMutation({
 
     const now = Date.now();
     await ctx.db.patch(conversation._id, {
-      aiPausedUntil: undefined,
+      ...aiPauseFields(undefined),
       aiResumedAt: now,
       updatedAt: now,
     });

@@ -281,6 +281,20 @@ describe("retenção por tabela", () => {
     expect(await exists(high)).toBe(true);
     expect(await exists(critical)).toBe(true);
   });
+
+  test("restIdempotencyKeys: chave > 2d sai mesmo em org que parou de usar a API; recente fica", async () => {
+    const b = await seedBase();
+    const [old, recent] = await t.run(async (ctx) => {
+      const mk = (createdAt: number, key: string) =>
+        ctx.db.insert("restIdempotencyKeys", {
+          organizationId: b.organizationId, scope: "lead_create", key, fingerprint: "f", createdAt,
+        } as any);
+      return [await mk(NOW - 3 * DAY, "velha"), await mk(NOW - 12 * 60 * 60 * 1000, "nova")];
+    });
+    await runCron();
+    expect(await exists(old)).toBe(false);
+    expect(await exists(recent)).toBe(true);
+  });
 });
 
 describe("paginação, teto e travas", () => {
@@ -422,6 +436,7 @@ describe("preview", () => {
       // Push (E1): coberto em pushDelivery.test.ts.
       pushSubscriptions: 0,
       pushDeliveryStats: 0,
+      restIdempotencyKeys: 0,
     });
     expect(out.every((p) => p.truncated === false)).toBe(true);
     // Override de janela no preview.

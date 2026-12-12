@@ -59,7 +59,7 @@ const HUMAN_ONLY_MESSAGES: Record<HumanOnlyAct, string> = {
   campaign_retry_completed:
     "Somente uma pessoa pode reenviar as falhas de uma campanha concluída (ela volta a enviar na hora) — a IA e chaves de API que agem como agente não podem. Peça a uma pessoa da equipe para fazer isso na tela de Campanhas.",
   campaign_retry_auto_resume:
-    "Somente uma pessoa pode reenviar as falhas de uma campanha pausada pela franquia do plano: ela volta a enviar sozinha quando a franquia renovar, sem ninguém decidir. A IA e chaves de API de membros de IA não podem. Peça a uma pessoa da equipe para fazer isso na tela de Campanhas.",
+    "Somente uma pessoa pode reenviar as falhas de uma campanha pausada pela franquia do plano: ela volta a enviar sozinha quando a franquia renovar, sem ninguém decidir. A IA e chaves de API que agem como agente não podem. Peça a uma pessoa da equipe para fazer isso na tela de Campanhas.",
   opt_out_remove:
     "Somente uma pessoa pode tirar um número da lista de supressão (opt-out) — a IA e chaves de API que agem como agente não podem. Peça a uma pessoa da equipe para fazer isso na tela de Campanhas.",
   group_post_activate:

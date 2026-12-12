@@ -1243,9 +1243,13 @@ export const internalFindOrCreateLeadContact = internalMutation({
     firstName: v.optional(v.string()),
     lastName: v.optional(v.string()),
     company: v.optional(v.string()),
+    // `contacts: edit` nas permissões EFETIVAS da chave: sem ela reaproveita o contato achado SEM alterar e, se
+    // precisaria criar, recusa (`CONTACT_EDIT_REQUIRED_CODE`, a rota responde 403). Ausente = pode (uso interno).
+    canEditContacts: v.optional(v.boolean()),
   },
   returns: v.object({ contactId: v.id("contacts"), created: v.boolean() }),
-  handler: async (ctx, { actorMemberId, ...args }) => {
+  handler: async (ctx, { actorMemberId, canEditContacts, ...args }) => {
+    const canEdit = canEditContacts !== false;
     const scope = await restActorScope(ctx, args.organizationId, actorMemberId);
     const email = args.email?.trim() || undefined;
     const rawPhone = args.phone?.trim() || undefined;
@@ -1269,7 +1273,8 @@ export const internalFindOrCreateLeadContact = internalMutation({
     const found = (both ?? byEmail ?? byPhone)?.contact ?? null;
     if (found) {
       // Completa o telefone de quem não tem, mas NUNCA com um número que já é de outro contato (de qualquer carteira).
-      if (phone && (!found.phone || (normalizedPhone && !found.whatsappNumber))) {
+      // Só com `contacts: edit`; completar é edição: auditoria, `contact.updated` e `searchText`.
+      if (canEdit && phone && (!found.phone || (normalizedPhone && !found.whatsappNumber))) {
         const owners = normalizedPhone
           ? await findContactsByPhoneCandidates(ctx, args.organizationId, normalizedPhone)
           : await ctx.db
@@ -1277,14 +1282,44 @@ export const internalFindOrCreateLeadContact = internalMutation({
               .withIndex("by_organization_and_phone", (q) => q.eq("organizationId", args.organizationId).eq("phone", phone))
               .take(5);
         if (owners.every((o) => o._id === found._id)) {
-          await ctx.db.patch(found._id, {
+          const changes: { phone?: string; whatsappNumber?: string } = {
             ...(found.phone ? {} : { phone }),
             ...(normalizedPhone && !found.whatsappNumber ? { whatsappNumber: normalizedPhone } : {}),
-            updatedAt: Date.now(),
+          };
+          const now = Date.now();
+          const searchText = buildSearchText({ ...found, ...changes });
+          await ctx.db.patch(found._id, { ...changes, searchText: searchText || undefined, updatedAt: now });
+          const actor = await ctx.db.get(actorMemberId);
+          const before = Object.fromEntries(Object.keys(changes).map((k) => [k, (found as Record<string, unknown>)[k] ?? null]));
+          await ctx.db.insert("auditLogs", {
+            organizationId: args.organizationId,
+            entityType: "contact",
+            entityId: found._id,
+            action: "update",
+            actorId: actorMemberId,
+            actorType: actor?.type === "ai" ? "ai" : "human",
+            changes: { before, after: changes },
+            metadata: { via: "api", source: "leads/create" },
+            description: "Telefone do contato completado ao criar um lead pela API",
+            severity: "low",
+            createdAt: now,
+          });
+          await emitContactFieldsUpdated(ctx, {
+            organizationId: args.organizationId,
+            contactId: found._id,
+            changedFields: Object.keys(changes),
+            source: "api",
           });
         }
       }
       return { contactId: found._id, created: false };
+    }
+    if (!canEdit) {
+      throw new ConvexError({
+        code: CONTACT_EDIT_REQUIRED_CODE,
+        message:
+          "Nenhum contato com este telefone ou e-mail, e esta chave de API não pode criar contatos (falta a permissão contacts: edit). Envie contactId de um contato existente ou peça a um administrador para dar essa permissão à chave.",
+      });
     }
 
     const now = Date.now();
@@ -1308,6 +1343,9 @@ export const internalFindOrCreateLeadContact = internalMutation({
     return { contactId, created: true };
   },
 });
+
+/** `POST /leads/create` com `contact` que precisaria CRIAR um contato numa chave sem `contacts: edit` (403). */
+export const CONTACT_EDIT_REQUIRED_CODE = "contact_edit_required";
 
 /** Prefixo do erro de duplicado de `internalCreateContact` (a rota responde 409 `code: "duplicate"`). */
 export const DUPLICATE_CONTACT_CODE = "duplicate";

@@ -9,6 +9,13 @@
  *   npx convex run opsWebhookSecrets:internalEncryptLegacyWebhookSecrets '{}'
  *   npx convex run opsWebhookSecrets:internalEncryptLegacyWebhookSecrets '{"dryRun":false}'
  *   (repita com "cursor" enquanto isDone = false)
+ *
+ * Op de LEITURA para o pré-deploy da rodada de segurança: webhooks ATIVOS que vão falhar (destino em rede interna /
+ * IP privado / nome interno) ou estão fracos (`http://`, sem segredo). Não faz rede nem DNS (um nome público que
+ * resolve para IP privado só aparece na entrega). Sai só id, org, `origin` e motivos — nunca o caminho nem o segredo.
+ *
+ *   npx convex run opsWebhookSecrets:internalListWebhooksAtRisk '{}'
+ *   (repita com "cursor" enquanto isDone = false; `dryRun` é aceito e ignorado: a op nunca escreve)
  */
 import { v } from "convex/values";
 import { internalAction, internalMutation, internalQuery } from "./_generated/server";
@@ -16,6 +23,7 @@ import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { secretLast4 } from "./lib/secretCrypto";
 import { encryptionKeyConfigured, encryptWebhookSecret, SERVER_CONFIG_MESSAGE } from "./lib/webhookSecrets";
+import { urlOrigin, webhookRiskReasons } from "./lib/webhookDelivery";
 
 const PAGE = 50;
 
@@ -128,5 +136,47 @@ export const internalEncryptLegacyWebhookSecrets = internalAction({
       else skipped++;
     }
     return { ...base, encrypted, skipped };
+  },
+});
+
+const RISK_PAGE = 100;
+const riskReasonValidator = v.union(
+  v.literal("http"),
+  v.literal("private_ip"),
+  v.literal("internal_host"),
+  v.literal("ip_format"),
+  v.literal("invalid_url"),
+  v.literal("no_secret")
+);
+
+export const internalListWebhooksAtRisk = internalQuery({
+  args: {
+    // Convenção das ops; esta só lê.
+    dryRun: v.optional(v.boolean()),
+    cursor: v.optional(v.union(v.string(), v.null())),
+  },
+  returns: v.object({
+    scanned: v.number(),
+    atRisk: v.array(
+      v.object({
+        webhookId: v.id("webhooks"),
+        organizationId: v.id("organizations"),
+        origin: v.string(),
+        reasons: v.array(riskReasonValidator),
+      })
+    ),
+    isDone: v.boolean(),
+    continueCursor: v.string(),
+  }),
+  handler: async (ctx, args) => {
+    const page = await ctx.db.query("webhooks").paginate({ cursor: args.cursor ?? null, numItems: RISK_PAGE });
+    const atRisk = [];
+    for (const w of page.page) {
+      if (!w.isActive) continue;
+      const reasons = webhookRiskReasons(w);
+      if (reasons.length === 0) continue;
+      atRisk.push({ webhookId: w._id, organizationId: w.organizationId, origin: urlOrigin(w.url), reasons });
+    }
+    return { scanned: page.page.length, atRisk, isDone: page.isDone, continueCursor: page.continueCursor };
   },
 });

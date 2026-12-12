@@ -225,6 +225,28 @@ export function isPermanentFailure(httpStatus?: number): boolean {
   return httpStatus === 410;
 }
 
+export type WebhookRiskReason = "http" | "private_ip" | "internal_host" | "ip_format" | "invalid_url" | "no_secret";
+
+/**
+ * Motivos pelos quais um webhook JÁ cadastrado vai falhar ou está fraco depois da rodada de segurança (sem rede, sem
+ * DNS): `http://` (entrega, mas sem TLS), IP literal privado/loopback/link-local, nome interno (`localhost`,
+ * `.local`, `.internal`…) ou forma numérica não canônica (a entrega recusa sempre), URL inválida e segredo ausente.
+ * Lista vazia = nada a avisar. Base da op `opsWebhookSecrets:internalListWebhooksAtRisk`.
+ */
+export function webhookRiskReasons(w: { url: string; secret?: string; secretEncrypted?: string }): WebhookRiskReason[] {
+  const reasons: WebhookRiskReason[] = [];
+  if (isInsecureWebhookUrl(w.url)) reasons.push("http");
+  const check = checkUrl((w.url ?? "").trim(), { allowUnprivilegedPorts: true, allowHttp: true });
+  if (!check.ok) {
+    if (check.code === "IP_BLOCKED") reasons.push("private_ip");
+    else if (check.code === "HOST_BLOCKED") reasons.push("internal_host");
+    else if (check.code === "IP_FORMAT") reasons.push("ip_format");
+    else reasons.push("invalid_url");
+  }
+  if (!w.secretEncrypted && !(typeof w.secret === "string" && w.secret.length > 0)) reasons.push("no_secret");
+  return reasons;
+}
+
 /** `origin` da URL (sem caminho, que pode carregar segredo); vazio se inválida. */
 export function urlOrigin(url: string): string {
   try {

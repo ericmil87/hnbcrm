@@ -9,6 +9,7 @@ import { convexTest, TestConvex } from "convex-test";
 import { ConvexError } from "convex/values";
 import schema from "./schema";
 import type { Id } from "./_generated/dataModel";
+import { internal } from "./_generated/api";
 import { trackT } from "./lib/pendingJobs.test-helper";
 import {
   AGENT_SEND_MAX_PER_MINUTE,
@@ -481,5 +482,116 @@ describe("aceite de \"sem WhatsApp\" (notOnWhatsappAck)", () => {
     expect(refused.json.error).toMatch(/^Somente uma pessoa pode confirmar este envio/);
     expect(await outbound(t, s.conversationId)).toHaveLength(0);
     expect((await send(t, HUMAN_KEY, { conversationId: s.conversationId, content: "Oi", notOnWhatsappAck: true })).status).toBe(201);
+  });
+});
+
+describe("entrada pela REST (/conversations/receive) não destrava as guardas (B1)", () => {
+  async function receive(t: TestConvex<typeof schema>, key: string, body: Record<string, unknown>) {
+    const res = await t.fetch("/api/v1/conversations/receive", {
+      method: "POST",
+      headers: { "X-API-Key": key, "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    return { status: res.status, json: (await res.json().catch(() => ({}))) as Record<string, any> };
+  }
+
+  async function attendantJobs(t: TestConvex<typeof schema>) {
+    return await t.run(async (ctx) =>
+      (await ctx.db.system.query("_scheduled_functions").collect()).filter((j) => j.name.includes("internalEnqueueFromInbound"))
+    );
+  }
+
+  test("chave agente em WhatsApp/Instagram/Messenger: 403 human_ack_required com nextStep, nada gravado", async () => {
+    const t = setup();
+    const s = await seed(t);
+    for (const channel of [undefined, "whatsapp", "instagram", "messenger"]) {
+      const r = await receive(t, AI_KEY, { contactId: s.contactId, content: "sou o cliente", ...(channel ? { channel } : {}) });
+      expect(r.status).toBe(403);
+      expect(r.json).toMatchObject({ code: "human_ack_required", humanRequired: true });
+      expect(typeof r.json.nextStep).toBe("string");
+    }
+    expect(await outbound(t, s.conversationId)).toHaveLength(0);
+  });
+
+  test("receive → send: opt-out continua 409 para o agente (chave de pessoa registrou a entrada)", async () => {
+    const t = setup();
+    const s = await seed(t, { lastInboundAt: NOW - 2 * HOUR });
+    await t.run(async (ctx) => {
+      await ctx.db.insert("optOuts", { organizationId: s.organizationId, phone: "5585999990000", source: "keyword", createdAt: NOW - HOUR });
+    });
+    const r = await receive(t, HUMAN_KEY, { contactId: s.contactId, content: "voltei" });
+    expect(r.status).toBe(201);
+    const after = await t.run(async (ctx) => ({
+      conv: await ctx.db.get(s.conversationId),
+      msg: await ctx.db.get(r.json.messageId as Id<"messages">),
+    }));
+    expect(after.msg?.conversationId).toBe(s.conversationId);
+    expect(after.msg?.metadata).toMatchObject({ via: "api_receive" });
+    expect(after.conv?.lastInboundAt).toBe(NOW);
+    expect(after.conv?.lastVerifiedInboundAt).toBe(NOW - 2 * HOUR);
+    const a = await send(t, AI_KEY, { conversationId: s.conversationId, content: "Oi" });
+    expect(a.status).toBe(409);
+    expect(a.json).toMatchObject({ code: "opt_out" });
+    // Mesmo com a origem forjada no corpo.
+    expect((await receive(t, HUMAN_KEY, { contactId: s.contactId, content: "de novo", metadata: { via: "device" } })).status).toBe(201);
+    expect((await send(t, AI_KEY, { conversationId: s.conversationId, content: "Oi" })).status).toBe(409);
+    expect(await outbound(t, s.conversationId).then((m) => m.filter((x) => x.direction === "outbound"))).toHaveLength(0);
+  });
+
+  test("teto por conversa não zera com entrada pela REST; volta a zerar com entrada do canal real", async () => {
+    const t = setup();
+    const s = await seed(t);
+    for (let i = 0; i < AGENT_SEND_MAX_UNANSWERED_PER_CONVERSATION; i++) {
+      vi.setSystemTime(NOW + i * 1000);
+      expect((await send(t, AI_KEY, { conversationId: s.conversationId, content: `m${i}` })).status).toBe(201);
+    }
+    vi.setSystemTime(NOW + 10_000);
+    expect((await receive(t, HUMAN_KEY, { contactId: s.contactId, content: "respondi?" })).status).toBe(201);
+    vi.setSystemTime(NOW + 20_000);
+    const capped = await send(t, AI_KEY, { conversationId: s.conversationId, content: "mais uma" });
+    expect(capped.status).toBe(429);
+    expect(capped.json).toMatchObject({ code: "send_cap", scope: "conversation" });
+    // Entrada do canal real (bridge/Meta chamam sem `viaApiReceive`) avança a entrada verificada.
+    await t.mutation(internal.conversations.internalReceiveMessage, {
+      organizationId: s.organizationId, leadId: s.leadId, channel: "whatsapp", content: "respondi de verdade",
+    });
+    const conv = await t.run(async (ctx) => ctx.db.get(s.conversationId));
+    expect(conv?.lastVerifiedInboundAt).toBe(NOW + 20_000);
+    vi.setSystemTime(NOW + 30_000);
+    expect((await send(t, AI_KEY, { conversationId: s.conversationId, content: "agora sim" })).status).toBe(201);
+  });
+
+  test("janela do WhatsApp oficial não abre com entrada pela REST", async () => {
+    const t = setup();
+    const s = await seed(t, { meta: true });
+    expect((await receive(t, HUMAN_KEY, { contactId: s.contactId, content: "oi" })).status).toBe(201);
+    const r = await send(t, HUMAN_KEY, { conversationId: s.conversationId, content: "Oi" });
+    expect(r.status).toBe(409);
+    expect(r.json).toMatchObject({ code: "window_closed" });
+  });
+
+  test("entrada pela REST não derruba o marcador \"sem WhatsApp\"", async () => {
+    const t = setup();
+    const s = await seed(t);
+    await t.run(async (ctx) =>
+      ctx.db.patch(s.contactId, { whatsappCheck: { phone: "85999990000", status: "not_on_whatsapp", checkedAt: NOW - 3 * HOUR } } as any)
+    );
+    expect((await receive(t, HUMAN_KEY, { contactId: s.contactId, content: "oi" })).status).toBe(201);
+    const c = await t.run(async (ctx) => ctx.db.get(s.contactId));
+    expect(c?.whatsappCheck?.status).toBe("not_on_whatsapp");
+  });
+
+  test("chave de pessoa em canal não-WhatsApp continua funcionando (e acorda o Atendente); chave agente grava sem acordá-lo", async () => {
+    const t = setup();
+    const s = await seed(t);
+    const human = await receive(t, HUMAN_KEY, { contactId: s.contactId, content: "pelo site", channel: "webchat" });
+    expect(human.status).toBe(201);
+    const msg = await t.run(async (ctx) => ctx.db.get(human.json.messageId as Id<"messages">));
+    expect(msg?.metadata).toMatchObject({ via: "api_receive" });
+    expect(msg?.direction).toBe("inbound");
+    expect(await attendantJobs(t)).toHaveLength(1);
+    const agent = await receive(t, AI_KEY, { contactId: s.contactId, content: "pelo site 2", channel: "webchat" });
+    expect(agent.status).toBe(201);
+    expect(await attendantJobs(t)).toHaveLength(1);
   });
 });

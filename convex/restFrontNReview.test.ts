@@ -387,6 +387,26 @@ describe("arquivos", () => {
     expect((await get(`/api/v1/files/url?fileId=${importFile}`)).status).toBe(404);
   });
 
+  test("files/url: anexo de mensagem exige inbox:view_own nas permissões efetivas (sem ela = 404); documento de lead segue", async () => {
+    const { t, ids, get } = await seed();
+    const [attachment, leadDoc] = await t.run(async (ctx) => {
+      const storageId = await ctx.storage.store(new Blob(["oi"]));
+      const mk = (fileType: any) =>
+        ctx.db.insert("files", { organizationId: ids.organizationId, storageId, name: "a.txt", mimeType: "text/plain", size: 2, fileType, createdAt: NOW });
+      // Chave do admin restrita a leads, sem caixa de entrada.
+      const key = (await ctx.db.query("apiKeys").collect()).find((k) => k.name === KEY)!;
+      await ctx.db.patch(key._id, {
+        permissions: {
+          leads: "view_all", contacts: "view", inbox: "none", tasks: "none", reports: "none",
+          team: "none", settings: "none", auditLogs: "none", apiKeys: "none", campaigns: "none",
+        },
+      } as any);
+      return [await mk("message_attachment"), await mk("lead_document")];
+    });
+    expect((await get(`/api/v1/files/url?fileId=${attachment}`)).status).toBe(404);
+    expect((await get(`/api/v1/files/url?fileId=${leadDoc}`)).status).toBe(200);
+  });
+
   test("POST /files grava o tamanho e o tipo REAIS do blob, não os declarados", async () => {
     const { t, post } = await seed();
     const storageId = await t.run(async (ctx) => ctx.storage.store(new Blob(["abc"], { type: "text/plain" })));

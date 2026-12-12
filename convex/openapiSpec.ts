@@ -667,7 +667,7 @@ const OPENAPI_BASE = `{
           "Leads"
         ],
         "summary": "Criar lead (uso interno)",
-        "description": "Cria um lead SEM enviar nada ao cliente: sem boas-vindas, sem conversa, sem mensagem. Contato por contactId ou por contact (uma busca só, na mesma transação: reaproveita o contato com o mesmo telefone normalizado ou e-mail, sem diferenciar caixa; e-mail de um contato e telefone de OUTRO = 409 ambiguous_contact com emailContactId e phoneContactId, nada é criado; telefone de outro contato nunca é gravado no reaproveitado). assignedTo de outro membro segue a regra próprio × de todos (leads: edit_all). Sem boardId vale o roteamento por tag / board padrão, primeiro estágio, sem atribuição automática ao Atendente. note vira nota interna (atividade) no lead. Aceita Idempotency-Key. Requer permissão leads: edit_own na chave de API.",
+        "description": "Cria um lead SEM enviar nada ao cliente: sem boas-vindas, sem conversa, sem mensagem. Contato por contactId ou por contact (uma busca só, na mesma transação: reaproveita o contato com o mesmo telefone normalizado ou e-mail, sem diferenciar caixa; e-mail de um contato e telefone de OUTRO = 409 ambiguous_contact com emailContactId e phoneContactId, nada é criado; telefone de outro contato nunca é gravado no reaproveitado). Criar contato ou completar o telefone do achado exige contacts: edit nas permissões efetivas: sem ela, o contato existente é reaproveitado SEM mudança e o que precisaria ser criado = 403 contact_edit_required (nada é criado). assignedTo de outro membro segue a regra próprio × de todos (leads: edit_all). Sem boardId vale o roteamento por tag / board padrão, primeiro estágio, sem atribuição automática ao Atendente. note vira nota interna (atividade) no lead. Aceita Idempotency-Key. Requer permissão leads: edit_own na chave de API.",
         "operationId": "createLeadInternal",
         "parameters": [
           {
@@ -1260,7 +1260,7 @@ const OPENAPI_BASE = `{
           "Arquivos"
         ],
         "summary": "URL de download de arquivo",
-        "description": "URL de download de um anexo de mensagem, documento de lead ou foto de contato (forma plana; as rotas com :id não casam no router do Convex). Outro tipo de arquivo, de outra organização ou fora da carteira = 404. A URL vale enquanto o arquivo existir e não pede chave: trate como segredo. Requer permissão leads: view_own na chave de API.",
+        "description": "URL de download de um anexo de mensagem, documento de lead ou foto de contato (forma plana; as rotas com :id não casam no router do Convex). Outro tipo de arquivo, de outra organização ou fora da carteira = 404. Anexo de mensagem exige também inbox: view_own nas permissões efetivas (sem ela, o mesmo 404). A URL vale enquanto o arquivo existir e não pede chave: trate como segredo. Requer permissão leads: view_own na chave de API.",
         "operationId": "getFileUrlByQuery",
         "parameters": [
           {
@@ -1514,7 +1514,7 @@ const OPENAPI_BASE = `{
                   "boardId": { "type": "string", "description": "Board do lead criado" },
                   "stageId": { "type": "string", "description": "Estágio do lead criado" },
                   "content": { "type": "string", "description": "Primeira mensagem (somente bridge)" },
-                  "optOutAck": { "type": "boolean", "description": "Aceite humano explícito para contatar número em opt-out. Chave agente (todo membro de IA; chave de humano criada como agente) não pode dar o aceite (400, mesma regra do notOnWhatsappAck)." }
+                  "optOutAck": { "type": "boolean", "description": "Aceite humano explícito para contatar número em opt-out. Chave agente (todo membro de IA; chave de humano criada como agente) não pode dar o aceite (403 code human_ack_required, mesma regra do notOnWhatsappAck)." }
                 }
               }
             }
@@ -1608,7 +1608,7 @@ const OPENAPI_BASE = `{
       "post": {
         "tags": ["Conversas"],
         "summary": "Registrar mensagem recebida (ponte externa)",
-        "description": "Grava uma mensagem recebida de um contato, vinda de uma integração externa. Em Instagram e Messenger (channel: instagram ou messenger) informe contactId (não existe telefone nesses canais, contactPhone é recusado) e channelConfigId de uma conta da própria organização, do mesmo canal (de GET /conversations/channels); caso contrário 400. Requer permissão inbox: reply na chave de API.",
+        "description": "Grava uma mensagem recebida de um contato, vinda de uma integração externa. Em Instagram e Messenger (channel: instagram ou messenger) informe contactId (não existe telefone nesses canais, contactPhone é recusado) e channelConfigId de uma conta da própria organização, do mesmo canal (de GET /conversations/channels); caso contrário 400. A mensagem fica com metadata.via = api_receive e NÃO conta como o cliente ter escrito: não reabre a janela de 24 h do WhatsApp oficial, não libera envio a número em opt-out e não zera o teto de envio do agente (só a mensagem que chega pelo canal conectado conta); também não tira a marca de sem WhatsApp. Chave agente (membro de IA ou chave de pessoa que age como agente) em whatsapp (padrão), instagram ou messenger = 403 code human_ack_required com nextStep: essas mensagens entram pelo canal conectado. Em outro canal a chave agente registra, mas não acorda o Atendente IA. Requer permissão inbox: reply na chave de API.",
         "operationId": "receiveMessage",
         "requestBody": {
           "required": true,
@@ -1679,7 +1679,7 @@ const OPENAPI_BASE = `{
                   "templateName": { "type": "string" },
                   "languageCode": { "type": "string", "example": "pt_BR" },
                   "components": { "type": "array", "items": { "type": "object", "additionalProperties": true } },
-                  "optOutAck": { "type": "boolean", "description": "Aceite explícito para enviar a número em opt-out (sem ele: 409 optOut). Auditado com severidade alta. Chave agente (todo membro de IA; chave de humano criada como agente) não pode dar o aceite (400, mesma regra do notOnWhatsappAck)." },
+                  "optOutAck": { "type": "boolean", "description": "Aceite explícito para enviar a número em opt-out (sem ele: 409 optOut). Auditado com severidade alta. Chave agente (todo membro de IA; chave de humano criada como agente) não pode dar o aceite (403 code human_ack_required, mesma regra do notOnWhatsappAck)." },
                   "idempotencyKey": { "type": "string", "description": "Alternativa ao cabeçalho Idempotency-Key (o cabeçalho vence)." }
                 }
               }
@@ -1743,7 +1743,7 @@ const OPENAPI_BASE = `{
       "post": {
         "tags": ["Conversas"],
         "summary": "Enviar mensagem",
-        "description": "Envia uma mensagem em uma conversa existente. Guardas (só mensagem ao cliente; nota interna isInternal passa por nenhuma), sempre com corpo { error, code, ... } e nada gravado: destinatário em opt-out que não escreveu depois dele = 409 code opt_out (a lista vale para iniciar contato, não para responder a quem escreveu depois; optOut: true; reenvie com optOutAck=true só depois de uma pessoa confirmar, auditado alto; chave agente (membro de IA ou chave de pessoa que age como agente) com optOutAck = 403 code human_ack_required); só para chave agente (membro de IA ou chave de pessoa que age como agente): contato marcado como não cliente = 409 non_customer, conversa assumida por uma pessoa (ou repasse aceito) = 409 human_owns_conversation com ownerMemberId, Atendente IA nativo respondendo sozinho na conversa = 409 native_ai_active (não vale para a chave do próprio atendente; atribua o lead a você em /leads/assign); WhatsApp oficial com a janela de 24 h fechada = 409 window_closed para qualquer chave (use /conversations/send-template); teto de envio de membro de IA = 429 send_cap com Retry-After (até 5 mensagens de IA seguidas sem resposta do cliente numa conversa, 30 por minuto e 600 por hora por membro de IA, somando as chaves dele). Idempotência opcional: cabeçalho Idempotency-Key (ou campo idempotencyKey), 24 h por organização e membro da chave; repetição devolve a 1ª mensagem (200, created: false); mesma chave com outros dados = 409 idempotency_key_reused. Requer permissão inbox: reply na chave de API.",
+        "description": "Envia uma mensagem em uma conversa existente. Guardas (só mensagem ao cliente; nota interna isInternal passa por nenhuma), sempre com corpo { error, code, ... } e nada gravado: destinatário em opt-out que não escreveu depois dele = 409 code opt_out (a lista vale para iniciar contato, não para responder a quem escreveu depois; optOut: true; reenvie com optOutAck=true só depois de uma pessoa confirmar, auditado alto; chave agente (membro de IA ou chave de pessoa que age como agente) com optOutAck = 403 code human_ack_required); só para chave agente (membro de IA ou chave de pessoa que age como agente): contato marcado como não cliente = 409 non_customer, conversa assumida por uma pessoa (ou repasse aceito) = 409 human_owns_conversation com ownerMemberId, Atendente IA nativo respondendo sozinho na conversa = 409 native_ai_active (não vale para a chave do próprio atendente; atribua o lead a você em /leads/assign); WhatsApp oficial com a janela de 24 h fechada = 409 window_closed para qualquer chave (use /conversations/send-template); teto de envio de chave agente = 429 send_cap com Retry-After (até 5 mensagens de agente seguidas sem resposta do cliente numa conversa, 30 por minuto e 600 por hora por membro agente, somando as chaves dele). Idempotência opcional: cabeçalho Idempotency-Key (ou campo idempotencyKey), 24 h por organização e membro da chave; repetição devolve a 1ª mensagem (200, created: false); mesma chave com outros dados = 409 idempotency_key_reused. Requer permissão inbox: reply na chave de API.",
         "operationId": "sendMessage",
         "parameters": [
           { "name": "Idempotency-Key", "in": "header", "required": false, "schema": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[A-Za-z0-9._:-]+$" }, "description": "Opcional. Mesma chave + mesmos dados em 24 h = mesma mensagem, sem reenviar." }
@@ -1761,7 +1761,7 @@ const OPENAPI_BASE = `{
                   "contentType": { "type": "string", "enum": ["text", "image", "file", "audio"], "default": "text", "description": "Tipo do conteúdo" },
                   "isInternal": { "type": "boolean", "default": false, "description": "Nota interna (não visível ao contato)" },
                   "language": { "type": "string", "description": "Tradução automática (módulo opcional por organização): auto traduz para o idioma da conversa, off envia como escrito, ou um código de idioma (ex.: es, en, pt-BR) força o idioma de saída. Sem o campo vale o comportamento da conversa. Valor fora de auto/off/catálogo = 400. Ignorado em nota interna, em grupo e com o módulo desligado. O código por mensagem fica em metadata.translationTarget; se a tradução falhar (ou o texto passar de 4000 caracteres e precisar de tradução, metadata.translation.reason long_text), a mensagem fica com deliveryStatus failed e metadata.deliveryError iniciando com Tradução falhou, e nada é enviado." },
-                  "notOnWhatsappAck": { "type": "boolean", "description": "Aceite humano explícito para enviar a um contato que o gateway já disse NÃO ter WhatsApp (contacts.whatsappCheck). Sem ele a chamada responde 409 com notOnWhatsapp: true. O uso do aceite é auditado com severidade alta (via api). Chaves de API de membros de IA não podem dar o aceite (403 human_ack_required): quem confirma é uma pessoa." },
+                  "notOnWhatsappAck": { "type": "boolean", "description": "Aceite humano explícito para enviar a um contato que o gateway já disse NÃO ter WhatsApp (contacts.whatsappCheck). Sem ele a chamada responde 409 com notOnWhatsapp: true. O uso do aceite é auditado com severidade alta (via api). Chave agente (membro de IA ou chave de pessoa que age como agente) não pode dar o aceite (403 human_ack_required): quem confirma é uma pessoa." },
                   "optOutAck": { "type": "boolean", "description": "Aceite explícito para enviar a número em opt-out (sem ele: 409 code opt_out). Auditado com severidade alta. Chave agente (membro de IA ou chave de pessoa que age como agente) não pode dar o aceite (403 human_ack_required)." },
                   "idempotencyKey": { "type": "string", "description": "Alternativa ao cabeçalho Idempotency-Key (o cabeçalho vence)." },
                   "translation": { "type": "object", "description": "Para clientes que já traduziram: content deve ser o texto traduzido; authoredText é o que o autor digitou. Formato inválido responde 400.", "required": ["authoredText", "sourceLang", "targetLang"], "properties": { "authoredText": { "type": "string" }, "sourceLang": { "type": "string" }, "targetLang": { "type": "string" }, "edited": { "type": "boolean" } } }
@@ -1838,7 +1838,7 @@ const OPENAPI_BASE = `{
             }
           },
           "429": {
-            "description": "Limite de requisições da chave, ou teto de envio de membro de IA ({ error, code: send_cap, scope: conversation | agent_minute | agent_hour, limit, retryAfterSeconds }); respeite o cabeçalho Retry-After",
+            "description": "Limite de requisições da chave, ou teto de envio de chave agente ({ error, code: send_cap, scope: conversation | agent_minute | agent_hour, limit, retryAfterSeconds }); respeite o cabeçalho Retry-After",
             "headers": { "Retry-After": { "schema": { "type": "integer" }, "description": "Segundos até poder enviar de novo" } },
             "content": {
               "application/json": {

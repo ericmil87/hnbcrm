@@ -20,6 +20,7 @@
  * `upsertRow` (adSpend) e a cascata de `lib/leadCascade`.
  */
 import { v, ConvexError } from "convex/values";
+import { aiPauseFields } from "./lib/conversationAiMode";
 import { internalMutation, internalQuery, MutationCtx, QueryCtx } from "./_generated/server";
 import { internal } from "./_generated/api";
 import { Doc, Id } from "./_generated/dataModel";
@@ -1062,7 +1063,7 @@ async function applyOp(ctx: MutationCtx, state: ApplyState, op: Op, realNow: num
         // Roteiro "humano assume" sem repasse aberto: só assume a conversa.
         await ctx.db.patch(conversation._id, {
           assignedTo: member._id,
-          aiPausedUntil: Number.MAX_SAFE_INTEGER,
+          ...aiPauseFields(Number.MAX_SAFE_INTEGER),
           updatedAt: at,
         });
         if (conversation.leadId) {

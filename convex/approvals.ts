@@ -52,7 +52,8 @@ async function resolveEntity(
   ctx: MutationCtx,
   actor: Doc<"teamMembers">,
   kind: ApprovalKind,
-  rawId: string
+  rawId: string,
+  canViewCampaigns: boolean
 ): Promise<ResolvedEntity> {
   const notFound = () => new Error("Entity not found");
   for (const table of ENTITY_TABLES[kind]) {
@@ -60,6 +61,8 @@ async function resolveEntity(
       case "campaigns": {
         const id = ctx.db.normalizeId("campaigns", rawId);
         if (!id) continue;
+        // Quem não vê campanhas não confirma que a campanha existe (nem lê o nome dela no retorno).
+        if (!canViewCampaigns) throw notFound();
         const doc = await ctx.db.get(id);
         if (!doc || doc.organizationId !== actor.organizationId) throw notFound();
         return { table, id, name: doc.name };
@@ -67,6 +70,7 @@ async function resolveEntity(
       case "groupPosts": {
         const id = ctx.db.normalizeId("groupPosts", rawId);
         if (!id) continue;
+        if (!canViewCampaigns) throw notFound();
         const doc = await ctx.db.get(id);
         if (!doc || doc.organizationId !== actor.organizationId) throw notFound();
         return { table, id, name: doc.name };
@@ -173,6 +177,8 @@ export const internalRequestApproval = internalMutation({
     // Chave usada (frente K): auditoria e agente × pessoa.
     apiKeyId: v.optional(v.id("apiKeys")),
     apiKeyActsAs: v.optional(v.union(v.literal("agent"), v.literal("person"))),
+    // `campaigns: view` nas permissões EFETIVAS da chave: sem ela, campanha e publicação em grupo = 404.
+    canViewCampaigns: v.optional(v.boolean()),
   },
   returns: v.object({
     success: v.boolean(),
@@ -196,7 +202,9 @@ export const internalRequestApproval = internalMutation({
     if (!rawEntityId && args.kind !== "custom") {
       throw new Error(`Invalid value for entityId: required for kind ${args.kind}`);
     }
-    const entity = rawEntityId ? await resolveEntity(ctx, actor, args.kind, rawEntityId) : null;
+    const entity = rawEntityId
+      ? await resolveEntity(ctx, actor, args.kind, rawEntityId, args.canViewCampaigns !== false)
+      : null;
 
     // Anti-spam: pedidos anteriores do MESMO ator para a mesma chave dentro da janela.
     const now = Date.now();

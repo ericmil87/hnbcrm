@@ -527,7 +527,7 @@ npm run dev`}</CodeBlock>
               <div className="px-4 py-3 bg-surface-overlay border-b border-border">
                 <h3 className="font-semibold text-text-primary flex items-center gap-2">
                   Leads
-                  <Badge variant="brand">8 tools</Badge>
+                  <Badge variant="brand">9 tools</Badge>
                 </h3>
               </div>
               <div className="overflow-x-auto">
@@ -548,6 +548,7 @@ npm run dev`}</CodeBlock>
                     <ToolRow name="crm_move_lead" description="Move lead para outra etapa" params="leadId, stageId" />
                     <ToolRow name="crm_assign_lead" description="Atribui lead a um membro" params="leadId, assignedTo?" />
                     <ToolRow name="crm_list_lead_sources" description="Lista as fontes de lead da organização (valores válidos de sourceId)" params="—" />
+                    <ToolRow name="crm_list_field_definitions" description="Lista os campos personalizados (chave, tipo, opções) antes de preencher customFields" params="—" />
                   </tbody>
                 </table>
               </div>
@@ -558,7 +559,7 @@ npm run dev`}</CodeBlock>
               <div className="px-4 py-3 bg-surface-overlay border-b border-border">
                 <h3 className="font-semibold text-text-primary flex items-center gap-2">
                   Contatos
-                  <Badge variant="brand">7 tools</Badge>
+                  <Badge variant="brand">8 tools</Badge>
                 </h3>
               </div>
               <div className="overflow-x-auto">
@@ -578,6 +579,7 @@ npm run dev`}</CodeBlock>
                     <ToolRow name="crm_enrich_contact" description="Adiciona dados de enriquecimento" params="contactId, fields, source" />
                     <ToolRow name="crm_get_contact_gaps" description="Identifica campos vazios" params="id" />
                     <ToolRow name="crm_search_contacts" description="Busca contatos por texto" params="query, limit?" />
+                    <ToolRow name="crm_find_contact" description="Procura o contato pelo telefone ou e-mail EXATO antes de criar (evita duplicado)" params="phone?, email?" />
                   </tbody>
                 </table>
               </div>
@@ -588,7 +590,7 @@ npm run dev`}</CodeBlock>
               <div className="px-4 py-3 bg-surface-overlay border-b border-border">
                 <h3 className="font-semibold text-text-primary flex items-center gap-2">
                   Conversas
-                  <Badge variant="brand">6 tools</Badge>
+                  <Badge variant="brand">12 tools</Badge>
                 </h3>
               </div>
               <div className="overflow-x-auto">
@@ -607,6 +609,39 @@ npm run dev`}</CodeBlock>
                     <ToolRow name="crm_list_whatsapp_channels" description="Lista os números de WhatsApp ativos que podem iniciar conversa" params="—" />
                     <ToolRow name="crm_start_conversation" description="Inicia conversa 1 a 1 pelo WhatsApp (verifica o número no bridge; reaproveita ou cria o lead)" params="channelConfigId, phone | contactId, content?, optOutAck?" />
                     <ToolRow name="crm_send_template_message" description="Envia um template Meta aprovado numa conversa (reabre fora da janela de 24h). Exige idempotencyKey; número em opt-out responde 409 até um humano confirmar (optOutAck)" params="conversationId, templateName, languageCode, idempotencyKey, components?" />
+                    <ToolRow name="crm_mark_conversation_read" description="Marca a conversa como lida (o cliente vê a confirmação de leitura)" params="conversationId" />
+                    <ToolRow name="crm_archive_conversation" description="Arquiva ou desarquiva a conversa; nada vai ao cliente" params="conversationId, archived?" />
+                    <ToolRow name="crm_assume_conversation" description="Assume a conversa (chave de pessoa pausa a IA; chave agente só vira responsável, nunca tira de uma pessoa)" params="conversationId" />
+                    <ToolRow name="crm_get_conversation_ai_state" description="Diz se o Atendente IA está agindo na conversa antes de responder" params="conversationId" />
+                    <ToolRow name="crm_pause_conversation_ai" description="Pausa ou retoma o Atendente IA numa conversa (chave agente só retoma pausa feita por agente)" params="conversationId, paused?" />
+                    <ToolRow name="crm_request_human_approval" description="Pede a uma pessoa um ato que só ela faz (lançar campanha, ativar publicação, tirar opt-out); avisa no app" params="kind, entityId?, note" />
+                  </tbody>
+                </table>
+              </div>
+            </Card>
+
+            {/* Arquivos e eventos */}
+            <Card className="p-0 overflow-hidden">
+              <div className="px-4 py-3 bg-surface-overlay border-b border-border">
+                <h3 className="font-semibold text-text-primary flex items-center gap-2">
+                  Arquivos e eventos
+                  <Badge variant="brand">4 tools</Badge>
+                </h3>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-left">
+                  <thead>
+                    <tr className="border-b border-border">
+                      <th className="py-2 px-3 text-xs font-semibold text-text-muted w-40">Tool</th>
+                      <th className="py-2 px-3 text-xs font-semibold text-text-muted">Descrição</th>
+                      <th className="py-2 px-3 text-xs font-semibold text-text-muted w-48">Parâmetros chave</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <ToolRow name="crm_upload_file" description="Envia um arquivo ao CRM e devolve o fileId (para anexar em crm_send_message)" params="base64 + name | path" />
+                    <ToolRow name="crm_get_file_url" description="URL de download de anexo, documento de lead ou foto de contato (trate como segredo)" params="fileId" />
+                    <ToolRow name="crm_list_event_types" description="Lista os nomes de evento (webhooks e feed), com área e campos pessoais" params="—" />
+                    <ToolRow name="crm_poll_events" description="Puxa os eventos do CRM com cursor, sem URL pública (feed ligado em Configurações)" params="after?, types?, limit?" />
                   </tbody>
                 </table>
               </div>
@@ -820,7 +855,7 @@ npm run dev`}</CodeBlock>
               <div className="px-4 py-3 bg-surface-overlay border-b border-border">
                 <h3 className="font-semibold text-text-primary flex items-center gap-2">
                   Pipeline
-                  <Badge variant="brand">3 tools</Badge>
+                  <Badge variant="brand">4 tools</Badge>
                 </h3>
               </div>
               <div className="overflow-x-auto">
@@ -834,6 +869,7 @@ npm run dev`}</CodeBlock>
                   </thead>
                   <tbody>
                     <ToolRow name="crm_list_boards" description="Lista boards com suas etapas" params="—" />
+                    <ToolRow name="crm_whoami" description="Quem sou eu: organização, membro, chave (age como agente ou pessoa) e permissões efetivas. Chame primeiro" params="—" />
                     <ToolRow name="crm_list_team" description="Lista membros da equipe" params="—" />
                     <ToolRow name="crm_get_dashboard" description="Retorna analytics do pipeline" params="—" />
                   </tbody>
@@ -979,7 +1015,9 @@ npm run dev`}</CodeBlock>
               </div>
               <p className="px-4 py-3 text-xs text-text-secondary border-t border-border">
                 Só <code className="text-brand-400">delivery: &quot;sent&quot;</code> permite dizer ao cliente que ele foi avisado.
-                Em grupo, remarcar ou cancelar um membro não mexe nos outros. Chaves de membros de IA só leem a agenda.
+                Em grupo, remarcar ou cancelar um membro não mexe nos outros. Chave agente marca, remarca e cancela sob a mesma
+                política da IA da agenda da conta (Agenda &gt; Configurações &gt; IA), sempre dentro da conversa do cliente; fechar
+                recurso, forçar regra, resolver conflito, mudar status e marcar em grupo ficam com uma pessoa.
               </p>
             </Card>
 

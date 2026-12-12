@@ -51,7 +51,7 @@ export function registerFileTools(server: McpServer, client: HnbCrmClient) {
 
   server.tool(
     "crm_get_file_url",
-    "Get a download URL for a message attachment, lead document or contact photo stored in the CRM (other file types, files from other organizations or outside your portfolio are a 404). The URL works for as long as the file exists and needs no API key: treat it as a SECRET — do not post it in chats, notes or messages unless a human asked you to share that file. Returns { fileId, url }.",
+    "Get a download URL for a message attachment, lead document or contact photo stored in the CRM (other file types, files from other organizations or outside your portfolio are a 404; a message attachment also needs inbox:view_own). The URL works for as long as the file exists and needs no API key: treat it as a SECRET — do not post it in chats, notes or messages unless a human asked you to share that file. Returns { fileId, url }.",
     {
       fileId: z.string().describe("File ID (e.g. a message attachment id or crm_upload_file's fileId)"),
     },

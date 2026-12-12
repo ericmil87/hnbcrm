@@ -148,7 +148,8 @@ describe("send-template: opt-out igual ao /start", () => {
     await optOut(t, s.organizationId);
     expect((await post(t, base(s.conversationId))).status).toBe(409);
     const refused = await post(t, { ...base(s.conversationId), optOutAck: true });
-    expect(refused.status).toBe(400);
+    expect(refused.status).toBe(403);
+    expect(refused.json.code).toBe("human_ack_required");
     expect(refused.json.error).toMatch(/Somente uma pessoa pode confirmar este envio/);
     expect(await templateMessages(t, s.conversationId)).toHaveLength(0);
     // Sem opt-out a chave de IA envia normalmente (o aceite nem é avaliado).
