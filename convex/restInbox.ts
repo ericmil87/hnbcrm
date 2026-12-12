@@ -38,6 +38,7 @@ import { batchGet } from "./lib/batchGet";
 import { getModules } from "./lib/orgModules";
 import { assertAssignableMember } from "./lib/auth";
 import { buildQueueCursor, isAfterQueueCursor, parseQueueCursor } from "./lib/conversationRestView";
+import { assertAgentMayAssume, assertAgentMayResumeAi, isRestAgent } from "./lib/restAgentOwnership";
 
 const CONVERSATION_NOT_FOUND_REST = "Conversation not found";
 
@@ -78,6 +79,7 @@ async function auditApiAct(
     before: Record<string, unknown>;
     after: Record<string, unknown>;
     description: string;
+    severity?: "low" | "medium";
   }
 ): Promise<void> {
   await ctx.db.insert("auditLogs", {
@@ -86,11 +88,11 @@ async function auditApiAct(
     entityId: params.conversation._id,
     action: params.action,
     actorId: params.actor._id,
-    actorType: params.actor.type === "ai" ? "ai" : "human",
+    actorType: isRestAgent(params.actor) ? "ai" : "human",
     changes: { before: params.before, after: params.after },
     metadata: { via: "api", ...(params.conversation.leadId ? { leadId: params.conversation.leadId } : {}) },
     description: params.description,
-    severity: "low",
+    severity: params.severity ?? "low",
     createdAt: Date.now(),
   });
 }
@@ -132,6 +134,8 @@ export const internalRestSetAiPaused = internalMutation({
     const { actor, conversation } = await loadForWrite(ctx, args);
     const wasPaused = isAiPaused(conversation.aiPausedUntil);
     if (wasPaused === args.paused) return { success: true as const, paused: args.paused, changed: false };
+    // Agente não tira a conversa de uma pessoa: só retoma a pausa que um agente fez (`lib/restAgentOwnership.ts`).
+    if (!args.paused) await assertAgentMayResumeAi(ctx, actor, conversation);
     await setAiPausedCore(ctx, { conversation, member: actor, paused: args.paused, via: "api" });
     await auditApiAct(ctx, {
       actor,
@@ -140,6 +144,8 @@ export const internalRestSetAiPaused = internalMutation({
       before: { aiPaused: wasPaused },
       after: { aiPaused: args.paused },
       description: args.paused ? "Pausou a IA da conversa pela API" : "Retomou a IA da conversa pela API",
+      // Agente mexendo no Atendente de uma conversa: o humano precisa achar isso na auditoria.
+      severity: isRestAgent(actor) ? "medium" : "low",
     });
     return { success: true as const, paused: args.paused, changed: true };
   },
@@ -154,7 +160,8 @@ export const internalRestAssume = internalMutation({
   }),
   handler: async (ctx, args) => {
     const { actor, conversation } = await loadForWrite(ctx, args);
-    if (actor.type === "ai") {
+    if (isRestAgent(actor)) {
+      await assertAgentMayAssume(ctx, actor, conversation);
       // Agente: "assumir" = ser o responsável da conversa (fila "Minhas" do inbox), sem pausar o Atendente
       // nativo e sem tomar o lead. O responsável da conversa só existe com o módulo de setores (mesma regra
       // de `assignConversation`); sem ele o agente usa a pausa da IA ou pede repasse a uma pessoa.
@@ -229,7 +236,7 @@ export const internalRestGetAiState = internalQuery({
       paused: isAiPaused(conversation.aiPausedUntil),
       aiPausedUntil: conversation.aiPausedUntil ?? null,
       leadAssignedTo: lead?.assignedTo ?? null,
-      leadAssignedToType: leadOwner ? (leadOwner.type === "ai" ? ("ai" as const) : ("human" as const)) : null,
+      leadAssignedToType: leadOwner ? (isRestAgent(leadOwner) ? ("ai" as const) : ("human" as const)) : null,
       conversationAssignedTo: conversation.assignedTo ?? null,
       handoffStatus: lead?.handoffState?.status ?? null,
       lastRun: await conversationAiStateCore(ctx, conversation),

@@ -1648,6 +1648,9 @@ const applicationTables = {
     // "Assumir conversa"/"Pausar IA" explícito: IA não responde até este timestamp
     // (Number.MAX_SAFE_INTEGER = pausa indefinida até reativar).
     aiPausedUntil: v.optional(v.number()),
+    // Quem pausou, quando foi um AGENTE pela REST/MCP (`setAiPausedCore`); qualquer outra pausa limpa. O agente só
+    // retoma a pausa que um agente fez (`lib/restAgentOwnership.ts`); ausente = pausa de pessoa ou de outro caminho.
+    aiPausedByAgentId: v.optional(v.id("teamMembers")),
     // Instante em que um humano devolveu a conversa à IA ("Devolver para IA",
     // rejeitar repasse, turno instruído); itens skipped/failed da fila
     // anteriores a ele não descrevem mais o estado (o chip "IA em espera" some).

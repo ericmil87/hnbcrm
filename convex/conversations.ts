@@ -71,6 +71,7 @@ import {
   recordNotOnWhatsappAck,
 } from "./lib/whatsappCheck";
 import { isAgentActor } from "./lib/agentActor";
+import { isRestAgent } from "./lib/restAgentOwnership";
 import {
   assertAgentConversationGuards,
   assertRestSendAllowed,
@@ -4493,6 +4494,7 @@ export async function setAiPausedCore(
   const now = Date.now();
   await ctx.db.patch(conversation._id, {
     aiPausedUntil: params.paused ? Number.MAX_SAFE_INTEGER : undefined,
+    aiPausedByAgentId: params.paused && isRestAgent(member) ? member._id : undefined,
     updatedAt: now,
   });
 
@@ -4536,6 +4538,7 @@ export async function assumeConversationCore(
   const now = Date.now();
   await ctx.db.patch(args.conversationId, {
     aiPausedUntil: Number.MAX_SAFE_INTEGER,
+    aiPausedByAgentId: undefined,
     updatedAt: now,
   });
 
