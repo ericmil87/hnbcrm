@@ -1148,22 +1148,19 @@ export const internalMarkDispatched = internalMutation({
   },
   returns: v.null(),
   handler: async (ctx, args) => {
-    if (args.note) {
-      const message = await ctx.db.get(args.messageId);
-      await ctx.db.patch(args.messageId, {
-        externalId: args.wamid,
-        deliveryStatus: "sent",
-        metadata: { ...(message?.metadata ?? {}), dispatchNote: args.note },
-      });
-    } else {
-      await ctx.db.patch(args.messageId, {
-        externalId: args.wamid,
-        deliveryStatus: "sent",
-      });
-    }
+    // Guarda de estado: o recibo `delivered`/`read` pode chegar ANTES desta confirmação (corrida com o webhook do
+    // gateway). Já em sent/delivered/read = não rebaixa o status nem repete `message.status_updated`.
+    const before = await ctx.db.get(args.messageId);
+    const alreadyAccepted =
+      before?.deliveryStatus === "sent" || before?.deliveryStatus === "delivered" || before?.deliveryStatus === "read";
+    await ctx.db.patch(args.messageId, {
+      externalId: args.wamid,
+      ...(alreadyAccepted ? {} : { deliveryStatus: "sent" as const }),
+      ...(args.note ? { metadata: { ...(before?.metadata ?? {}), dispatchNote: args.note } } : {}),
+    });
     // Gateway aceitou: o número existe, zera o contador de `recipient_not_found`.
     const sentMessage = await ctx.db.get(args.messageId);
-    if (sentMessage) await emitMessageStatusUpdated(ctx, sentMessage, "sent");
+    if (sentMessage && !alreadyAccepted) await emitMessageStatusUpdated(ctx, sentMessage, "sent");
     const sentConversation = sentMessage ? await ctx.db.get(sentMessage.conversationId) : null;
     const sentContact =
       sentConversation && (await conversationIsBridge(ctx, sentConversation))

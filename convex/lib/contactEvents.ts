@@ -33,7 +33,12 @@ export async function insertContact(
   return contactId;
 }
 
-/** Edição de campos do contato: só os NOMES dos campos que mudaram (o valor pode ser telefone/e-mail). */
+/**
+ * Edição de campos do contato por pessoa ou API (tela, REST/MCP, `POST /contacts/enrich`): só os NOMES dos campos que
+ * mudaram (o valor pode ser telefone/e-mail). `changes`/`previous` vão presentes e VAZIOS: o corpo antigo (só troca de
+ * tipo) sempre os tinha, e quem lê `data.changes.x` não pode quebrar. Sincronização de avatar, checagem de WhatsApp e
+ * outros carimbos automáticos NÃO chamam isto.
+ */
 export async function emitContactFieldsUpdated(
   ctx: MutationCtx,
   args: {
@@ -47,7 +52,13 @@ export async function emitContactFieldsUpdated(
   await scheduleWebhookEvent(ctx, {
     organizationId: args.organizationId,
     event: "contact.updated",
-    payload: { contactId: args.contactId, changedFields: [...args.changedFields].sort(), source: args.source },
+    payload: {
+      contactId: args.contactId,
+      changedFields: [...args.changedFields].sort(),
+      changes: {},
+      previous: {},
+      source: args.source,
+    },
   });
 }
 

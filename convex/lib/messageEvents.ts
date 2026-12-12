@@ -6,8 +6,9 @@
  *  - `whatsapp.markDispatchFailedCore`, `metaMessaging.internalMarkDispatchFailed` e o bloqueio do modo leitura em
  *    `lib/outboundDispatch.ts` (falha).
  *
- * Volume: um recibo por mensagem enviada, às vezes três. A porta só agenda quando há webhook inscrito no evento (org
- * sem webhook lê 0 documentos), e `message.status_updated` nunca vai ao feed (`feed: false` no catálogo).
+ * Volume: um recibo por mensagem enviada, às vezes três. `message.status_updated` é OPT-IN (`optIn: true` no
+ * catálogo): só agenda para webhook que o lista pelo nome (`*` não recebe) e nunca vai ao feed (`feed: false`). A
+ * leitura de `webhooks` é uma por transação (memo da porta); o recibo por marca-d'água sai como UM evento agregado.
  * Payload sem texto nem telefone: o motivo da falha passa por `maskDigitRuns` (erros do bridge citam o JID).
  */
 import type { Doc } from "../_generated/dataModel";
@@ -33,8 +34,37 @@ export async function emitMessageStatusUpdated(
     event: "message.status_updated",
     payload: {
       messageId: message._id,
+      messageIds: [message._id],
       conversationId: message.conversationId,
       ...(message.leadId ? { leadId: message.leadId } : {}),
+      status,
+    },
+  });
+}
+
+/** Teto de ids num evento agregado (a marca-d'água lê no máximo isso). */
+export const STATUS_EVENT_MAX_IDS = 200;
+
+/**
+ * Recibo por marca-d'água (várias mensagens da MESMA conversa sobem juntas): UM evento com `messageIds[]` (até 200),
+ * em vez de um job por mensagem. `messageId` = a primeira da lista (a mais recente).
+ */
+export async function emitMessagesStatusUpdated(
+  ctx: MutationCtx,
+  messages: ReadonlyArray<Pick<Doc<"messages">, "_id" | "organizationId" | "conversationId" | "leadId">>,
+  status: DeliveryStatus
+): Promise<void> {
+  if (messages.length === 0) return;
+  const first = messages[0];
+  const leadId = messages.find((m) => m.leadId)?.leadId;
+  await scheduleWebhookEvent(ctx, {
+    organizationId: first.organizationId,
+    event: "message.status_updated",
+    payload: {
+      messageId: first._id,
+      messageIds: messages.slice(0, STATUS_EVENT_MAX_IDS).map((m) => m._id),
+      conversationId: first.conversationId,
+      ...(leadId ? { leadId } : {}),
       status,
     },
   });

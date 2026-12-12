@@ -142,7 +142,7 @@ import {
 import { withMessageSearch } from "./lib/messageSearch";
 import { listAiMode } from "./lib/conversationAiMode";
 import { emitConversationArchived, emitConversationCreated } from "./lib/conversationEvents";
-import { emitMessageSendFailed, emitMessageStatusUpdated } from "./lib/messageEvents";
+import { emitMessageSendFailed, emitMessageStatusUpdated, emitMessagesStatusUpdated } from "./lib/messageEvents";
 
 type ConversationChannel =
   | "whatsapp"
@@ -4169,15 +4169,16 @@ export const internalMarkDeliveredUpToWatermark = internalMutation({
       )
       .order("desc")
       .take(200);
-    let updated = 0;
+    const raised: typeof rows = [];
     for (const m of rows) {
       if (m.direction !== "outbound" || !m.deliveryStatus || m.deliveryStatus === "failed") continue;
       if (DELIVERY_RANK[args.status] <= DELIVERY_RANK[m.deliveryStatus]) continue;
       await ctx.db.patch(m._id, { deliveryStatus: args.status });
-      await emitMessageStatusUpdated(ctx, m, args.status);
-      updated++;
+      raised.push(m);
     }
-    return updated;
+    // UM evento agregado (`messageIds[]`, até 200) em vez de um job por mensagem.
+    await emitMessagesStatusUpdated(ctx, raised, args.status);
+    return raised.length;
   },
 });
 

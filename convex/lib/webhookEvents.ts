@@ -59,6 +59,11 @@ export type WebhookEventDef = {
   piiFields: readonly string[];
   /** `false` = só webhook, nunca gravado no feed (volume alto demais para guardar 7 dias). Ausente = vai ao feed. */
   feed?: boolean;
+  /**
+   * `true` = OPT-IN: só é entregue a webhook que lista o nome; quem assina `*` NÃO recebe (volume alto). Ver
+   * `isOptInEvent` e `webhookMatches` (`lib/webhookDispatch.ts`).
+   */
+  optIn?: boolean;
   /** Observação de grafia/compatibilidade (aparece na documentação). */
   note?: string;
 };
@@ -83,7 +88,7 @@ export const WEBHOOK_EVENTS = [
   { name: "lead.unarchived", area: "leads", description: "Lead desarquivado", descriptionEn: "Lead restored from the archive (payload: leadId, title)", piiFields: NO_PII },
   // ── Contatos ──
   { name: "contact.created", area: "contacts", description: "Contato criado", descriptionEn: "New contact created by a person, the API/MCP, the Copilot, an inbound message or an Instagram/Messenger identity (payload: contactId, source `app`/`api`/`inbound`/`copilot`/`meta`). Bulk imports do not fire it (see import.completed). No phone, no e-mail", piiFields: NO_PII },
-  { name: "contact.updated", area: "contacts", description: "Contato alterado", descriptionEn: "Contact changed. Field edits: `{ contactId, changedFields: string[], source: \"app\"|\"api\"|\"enrichment\" }` (field NAMES only, never values). Contact type change (`relation`): `{ contactId, changes: { relation }, previous: { relation }, source }`", piiFields: NO_PII },
+  { name: "contact.updated", area: "contacts", description: "Contato alterado", descriptionEn: "Contact changed by a person or the API (automatic enrichment, avatar sync and WhatsApp checks do not fire it). Field edits: `{ contactId, changedFields: string[], changes: {}, previous: {}, source: \"app\"|\"api\" }` (field NAMES only; `changes`/`previous` stay present and empty for compatibility). Contact type change: `{ contactId, changedFields: [\"relation\"], changes: { relation }, previous: { relation }, source }`", piiFields: NO_PII },
   { name: "contact.deleted", area: "contacts", description: "Contato excluído", descriptionEn: "Contact deleted (payload: contactId, source `app`/`lead_cascade`). No phone, no e-mail", piiFields: NO_PII },
   { name: "contact.opted_out", area: "contacts", description: "Telefone entrou na lista de não contatar", descriptionEn: "A phone entered the suppression list (payload: phone, source, campaignId?, contactId?, by?)", piiFields: ["phone"] },
   { name: "contact.opted_in", area: "contacts", description: "Telefone saiu da lista de não contatar", descriptionEn: "A phone was removed from the suppression list, the contact can be messaged again (payload: optOutId, contactId?, source of the original opt-out, by, phoneMasked = last 4 digits)", piiFields: NO_PII },
@@ -98,7 +103,7 @@ export const WEBHOOK_EVENTS = [
   { name: "conversation.transferred", area: "inbox", description: "Conversa transferida (Central)", descriptionEn: "A conversation was transferred to another department and/or team member (Central module; payload: conversationId, leadId, transferId, from/to departmentId, from/to memberId, byMemberId, note)", piiFields: NO_PII },
   { name: "message.sent", area: "inbox", description: "Mensagem enviada numa conversa 1:1", descriptionEn: "Message sent to a 1:1 conversation (payload: messageId, conversationId, leadId, channel, senderType, senderId; no text). Group rooms fire group.message.sent instead", piiFields: NO_PII },
   { name: "message.received", area: "inbox", description: "Mensagem recebida de um contato", descriptionEn: "Inbound message from a contact (payload: messageId, conversationId, leadId, contactId, channel, externalId; no text)", piiFields: NO_PII },
-  { name: "message.status_updated", area: "inbox", description: "Status de entrega mudou (enviada, entregue, lida, falhou)", descriptionEn: "Delivery status of an outbound message changed: `sent` (provider accepted), `delivered`, `read`, `failed` (payload: messageId, conversationId, leadId?, status). High volume: only scheduled when a webhook subscribes to it, never stored in the event feed", piiFields: NO_PII, feed: false },
+  { name: "message.status_updated", area: "inbox", description: "Status de entrega mudou (enviada, entregue, lida, falhou). Alto volume: só chega a quem marcar este evento pelo nome (\"todos os eventos\" não inclui)", descriptionEn: "Delivery status of an outbound message changed: `sent` (provider accepted), `delivered`, `read`, `failed` (payload: messageId, messageIds, conversationId, leadId?, status). Receipts by watermark (Messenger/Instagram) arrive as ONE event with messageIds[] (up to 200) instead of one per message; a single receipt also carries messageIds: [messageId]. HIGH VOLUME and OPT-IN: delivered only to webhooks that list this exact name (a `*` subscription does NOT receive it), never stored in the event feed", piiFields: NO_PII, feed: false, optIn: true },
   { name: "message.send_failed", area: "inbox", description: "Envio de mensagem falhou", descriptionEn: "An outbound message could not be delivered: refused by WhatsApp/Meta, number without WhatsApp, channel down, read-only plan (payload: messageId, conversationId, leadId?, errorCode?, errorKind?, reason [digits masked])", piiFields: NO_PII },
   // ── Repasses ──
   { name: "handoff.requested", area: "inbox", description: "Repasse para humano pedido", descriptionEn: "Handoff requested (payload includes conversationId + origin: human, ai_keyword, ai_tool, ai_failure, bot_suspect, ai_budget; bot_suspect and ai_budget are set only by the internal core)", piiFields: NO_PII },
@@ -110,7 +115,7 @@ export const WEBHOOK_EVENTS = [
   { name: "group.left", area: "groups", description: "Número saiu do grupo", descriptionEn: "The connected number left the group, or was removed (payload: groupChatId, jid, subject)", piiFields: NO_PII },
   { name: "group.updated", area: "groups", description: "Grupo alterado (nome, admins, participantes)", descriptionEn: "Group name/topic/admins/participants changed (payload: groupChatId, jid, subject, join, leave, promote, demote)", piiFields: NO_PII },
   { name: "group.message.sent", area: "groups", description: "Mensagem publicada num grupo acompanhado", descriptionEn: "Outbound message published in a MONITORED group: manual reply, AI reply, scheduled post or campaign (payload: messageId, conversationId, kind, channel, senderType, senderId; NO leadId, a room is not a lead)", piiFields: NO_PII },
-  { name: "group.message.received", area: "groups", description: "Mensagem recebida num grupo acompanhado", descriptionEn: "Inbound message in a MONITORED group (payload: messageId, conversationId, groupChatId, jid, subject, senderLid, senderPhone, senderName, contactId, externalId); 1:1 messages keep using message.received", piiFields: ["senderPhone"] },
+  { name: "group.message.received", area: "groups", description: "Mensagem recebida num grupo acompanhado", descriptionEn: "Inbound message in a MONITORED group (payload: messageId, conversationId, groupChatId, jid, subject, senderLid, senderPhone, senderName, contactId, externalId); 1:1 messages keep using message.received. High volume: webhook only, not stored in the event feed", piiFields: ["senderPhone"], feed: false },
   // ── Tarefas ──
   { name: "task.created", area: "tasks", description: "Tarefa criada", descriptionEn: "Task created (payload: taskId, title, type, priority, dueDate, assignedTo, assigneeIds, projectId, columnId)", piiFields: NO_PII },
   { name: "task.updated", area: "tasks", description: "Tarefa alterada", descriptionEn: "Task fields updated (payload: taskId, changes)", piiFields: NO_PII },
@@ -169,8 +174,8 @@ export const WEBHOOK_EVENTS = [
   { name: "group.post.paused", area: "campaigns", description: "Publicação programada pausada", descriptionEn: "A scheduled group post was paused, manually or automatically (payload: groupPostId, name, reason, automatic)", piiFields: NO_PII },
   { name: "group.post.ended", area: "campaigns", description: "Publicação programada encerrada", descriptionEn: "A scheduled group post ended (payload: groupPostId, name, reason, stats)", piiFields: NO_PII },
   // ── Canais ──
-  { name: "channel.connected", area: "channels", description: "Canal conectado (ou reconectado)", descriptionEn: "A channel is connected: a bridge WhatsApp session became `connected` (first pairing or recovery after channel.session_lost), a Meta WhatsApp number was added, or Instagram/Messenger was connected or reconnected (payload: channelConfigId, channel, provider, firstTime, phoneDisplay [masked] or accountMasked)", piiFields: NO_PII },
-  { name: "channel.session_lost", area: "channels", description: "Canal perdeu a conexão", descriptionEn: "A bridge WhatsApp number lost its session (logged out on the phone, temporary ban, outdated gateway, or offline across two 15-min health checks); campaigns and group posts on the channel are paused. Payload: channelConfigId, provider [bridge|instagram|messenger], state [logged_out|temporarily_banned|outdated|disconnected for bridge; reauth_required or revoked for Instagram/Messenger], detail, phoneDisplay [masked] or accountMasked [last 4 digits]. This is the \"disconnected\" counterpart of channel.connected", piiFields: NO_PII },
+  { name: "channel.connected", area: "channels", description: "Canal conectado (ou reconectado)", descriptionEn: "A channel is connected: a bridge WhatsApp session became `connected` (first pairing or recovery after channel.session_lost), a Meta WhatsApp number was added, or Instagram/Messenger was connected or reconnected (payload: channelConfigId, channel, provider, firstTime, phoneDisplay [masked] or accountMasked). It does NOT come paired with channel.session_lost: a session can drop and come back between two health checks (no session_lost), a Meta reauth recovery without reconnecting fires nothing, and a first connection has no session_lost before it", piiFields: NO_PII },
+  { name: "channel.session_lost", area: "channels", description: "Canal perdeu a conexão", descriptionEn: "A bridge WhatsApp number lost its session (logged out on the phone, temporary ban, outdated gateway, or offline across two 15-min health checks); campaigns and group posts on the channel are paused. Payload: channelConfigId, provider [bridge|instagram|messenger], state [logged_out|temporarily_banned|outdated|disconnected for bridge; reauth_required or revoked for Instagram/Messenger], detail, phoneDisplay [masked] or accountMasked [last 4 digits]. Closest to a \"disconnected\" event, but not paired one-to-one with channel.connected", piiFields: NO_PII },
   // ── Formulários ──
   { name: "form.created", area: "forms", description: "Formulário criado", descriptionEn: "Form created (payload: formId, name, slug)", piiFields: NO_PII },
   { name: "form.updated", area: "forms", description: "Formulário alterado", descriptionEn: "Form updated (payload: formId, changes)", piiFields: NO_PII },
@@ -208,6 +213,17 @@ export function isFeedEvent(name: string): boolean {
   const def = BY_NAME.get(name);
   return !!def && def.feed !== false;
 }
+
+/** Evento opt-in: só para webhook que lista o nome; `*` não inclui. */
+export function isOptInEvent(name: string): boolean {
+  return BY_NAME.get(name)?.optIn === true;
+}
+
+/**
+ * Nomes RESERVADOS: existem na entrega mas não são assináveis nem vão ao feed. `webhook.test` é o "Enviar teste" da tela
+ * de webhooks (entregue só ao webhook testado, fora da porta de eventos). Inscrição com nome reservado é recusada.
+ */
+export const RESERVED_WEBHOOK_EVENTS: readonly string[] = ["webhook.test"];
 
 // ── Validação da inscrição ──
 
@@ -255,14 +271,20 @@ export type SubscriptionCheck = { ok: true } | { ok: false; unknown: { name: str
 export function checkSubscriptionEvents(events: readonly string[], previous: readonly string[] = []): SubscriptionCheck {
   const kept = new Set(previous);
   const unknown = unknownSubscribedEvents(events)
-    .filter((e) => !kept.has(e))
-    .map((name) => ({ name, suggestion: suggestWebhookEvent(name) }));
+    .filter((e) => !kept.has(e) || RESERVED_WEBHOOK_EVENTS.includes(e))
+    .map((name) => ({ name, suggestion: RESERVED_WEBHOOK_EVENTS.includes(name) ? null : suggestWebhookEvent(name) }));
   return unknown.length === 0 ? { ok: true } : { ok: false, unknown };
 }
 
 /** Mensagem PT-BR da recusa (servidor e tela usam a mesma). */
 export function subscriptionErrorMessage(unknown: { name: string; suggestion: string | null }[]): string {
-  const parts = unknown.map((u) => (u.suggestion ? `"${u.name}" (você quis dizer "${u.suggestion}"?)` : `"${u.name}"`));
+  const parts = unknown.map((u) =>
+    RESERVED_WEBHOOK_EVENTS.includes(u.name)
+      ? `"${u.name}" (nome reservado ao botão "Enviar teste", não assinável)`
+      : u.suggestion
+        ? `"${u.name}" (você quis dizer "${u.suggestion}"?)`
+        : `"${u.name}"`
+  );
   return `Evento desconhecido: ${parts.join(", ")}. Veja a lista de eventos em Configurações → Webhooks ou em /developers.`;
 }
 
@@ -306,16 +328,58 @@ export function maskPiiValue(value: unknown): unknown {
 }
 
 /**
- * Mascara os `piiFields` do catálogo no payload (nível de cima). Pura e sem efeito no objeto de entrada. É o ponto
- * ÚNICO do mascaramento: o feed grava o payload já mascarado e a entrega do webhook com `redactPii` passa por aqui
- * ANTES de montar o corpo e a assinatura (`nodeActions.triggerWebhooks`).
+ * Política do que NÃO sai no feed (sempre) nem no webhook com `redactPii` (o "Mascarar dados pessoais"). Regra por NOME
+ * de campo, em qualquer profundidade (objetos aninhados e arrays):
+ *  - texto livre e identificação de pessoa: OMITIDOS (`content`, `text`, `note`, `notes`, `summary`, `senderName`,
+ *    `senderLid`) e qualquer campo de e-mail (`email`, `contactEmail`…);
+ *  - telefone: MASCARADO (só os 4 últimos dígitos) em `phone`, `senderPhone`, `whatsappNumber`… (campos que já vêm
+ *    mascarados, `*Masked`/`*Display`, ficam como estão);
+ *  - `changes`/`previous` (valores antigos e novos): viram só os NOMES dos campos, em `changedFields`;
+ *  - por evento: `lead.*` omite `title` (`EVENT_OMIT_FIELDS`).
+ * O consumidor busca o detalhe pela API com o id do payload (`leadId`, `contactId`, `messageId`…), com a permissão da chave.
+ */
+export const PRIVATE_TEXT_FIELDS: readonly string[] = ["content", "text", "note", "notes", "summary", "senderName", "senderLid"];
+export const EVENT_OMIT_FIELDS: ReadonlyArray<{ prefix: string; fields: readonly string[] }> = [{ prefix: "lead.", fields: ["title"] }];
+const EMAIL_KEY = /e-?mail/i;
+const PHONE_KEY = /phone|whatsapp/i;
+const ALREADY_MASKED_KEY = /(Masked|Display)$/;
+
+function redactValue(value: unknown, depth: number): unknown {
+  if (depth > 8 || value === null || typeof value !== "object") return value;
+  if (Array.isArray(value)) return value.map((v) => redactValue(v, depth + 1));
+  const src = value as Record<string, unknown>;
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(src)) {
+    if (PRIVATE_TEXT_FIELDS.includes(k) || EMAIL_KEY.test(k)) continue;
+    if (PHONE_KEY.test(k) && !ALREADY_MASKED_KEY.test(k)) {
+      out[k] = Array.isArray(v) ? v.map((x) => maskPiiValue(x)) : maskPiiValue(v);
+      continue;
+    }
+    out[k] = redactValue(v, depth + 1);
+  }
+  return out;
+}
+
+/**
+ * Aplica a política acima. Pura, sem efeito na entrada. Ponto ÚNICO: a linha do feed (`scheduleWebhookEvent`, sempre) e
+ * a entrega do webhook com `redactPii` (`nodeActions.triggerWebhooks`, ANTES do corpo e da assinatura).
  */
 export function redactEventPayload(event: string, payload: unknown): unknown {
-  const fields = BY_NAME.get(event)?.piiFields ?? [];
-  if (fields.length === 0 || !payload || typeof payload !== "object" || Array.isArray(payload)) return payload;
-  const out: Record<string, unknown> = { ...(payload as Record<string, unknown>) };
-  for (const f of fields) if (f in out) out[f] = maskPiiValue(out[f]);
-  return out;
+  if (!payload || typeof payload !== "object" || Array.isArray(payload)) return payload;
+  const src = payload as Record<string, unknown>;
+  const omit = new Set(EVENT_OMIT_FIELDS.filter((r) => event.startsWith(r.prefix)).flatMap((r) => r.fields));
+  const top: Record<string, unknown> = {};
+  const changed = new Set<string>(Array.isArray(src.changedFields) ? (src.changedFields as unknown[]).filter((x): x is string => typeof x === "string") : []);
+  for (const [k, v] of Object.entries(src)) {
+    if (omit.has(k)) continue;
+    if (k === "changes" || k === "previous") {
+      if (v && typeof v === "object" && !Array.isArray(v)) for (const f of Object.keys(v)) changed.add(f);
+      continue;
+    }
+    top[k] = v;
+  }
+  if ("changes" in src || "previous" in src || "changedFields" in src) top.changedFields = [...changed].sort();
+  return redactValue(top, 0);
 }
 
 // ── Feed: constantes compartilhadas (servidor, REST, tela) ──
@@ -341,6 +405,7 @@ export function webhookEventsMarkdownTable(): string {
     const def = e as WebhookEventDef;
     const extras = [
       def.piiFields.length > 0 ? `full phone in: ${def.piiFields.join(", ")} (masked with redactPii and in the feed)` : "",
+      def.optIn ? "OPT-IN: only webhooks that list this name receive it; `*` does not" : "",
       def.feed === false ? "webhook only, not in the event feed" : "",
       def.note ?? "",
     ].filter(Boolean);

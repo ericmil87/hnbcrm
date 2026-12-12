@@ -19,7 +19,7 @@
 import type { GenericDatabaseReader, GenericDatabaseWriter, Scheduler } from "convex/server";
 import { internal } from "../_generated/api";
 import type { DataModel, Doc, Id } from "../_generated/dataModel";
-import { isFeedEvent, newEventId, redactEventPayload, type WebhookEventName } from "./webhookEvents";
+import { isFeedEvent, isOptInEvent, newEventId, redactEventPayload, type WebhookEventName } from "./webhookEvents";
 
 /**
  * Teto de webhooks lidos por org — o MESMO da action, para o gate nunca
@@ -28,12 +28,15 @@ import { isFeedEvent, newEventId, redactEventPayload, type WebhookEventName } fr
  */
 export const WEBHOOK_SCAN_LIMIT = 100;
 
-/** Predicado único: webhook ativo inscrito no evento (ou em `"*"`). */
+/**
+ * Predicado único: webhook ativo inscrito no evento pelo nome, ou em `"*"` quando o evento NÃO é opt-in
+ * (`message.status_updated` só chega a quem o lista pelo nome: volume alto).
+ */
 export function webhookMatches(
   w: Pick<Doc<"webhooks">, "isActive" | "events">,
   event: string
 ): boolean {
-  return w.isActive && (w.events.includes(event) || w.events.includes("*"));
+  return w.isActive && (w.events.includes(event) || (w.events.includes("*") && !isOptInEvent(event)));
 }
 
 /**
@@ -68,7 +71,8 @@ async function orgWebhooks(
 
 /**
  * Feed de eventos ligado na org? (`eventFeedSettings`, 1 linha por org; ausente = desligado). Mesmo memo por
- * transação dos webhooks: org desligada lê 0 documentos por transação, não importa quantos eventos emita.
+ * transação dos webhooks: custo do feed desligado = UMA leitura de índice por transação (0 documentos), não importa
+ * quantos eventos ela emita, e nenhuma escrita. Eventos só de webhook (`feed: false`) nem fazem essa leitura.
  */
 const feedByDb = new WeakMap<object, Map<string, boolean>>();
 
@@ -96,7 +100,9 @@ async function orgFeedEnabled(
  * Porta ÚNICA de eventos. Decide, numa transação, os dois destinos do evento:
  *  - webhook: agenda `triggerWebhooks` SÓ se a org tiver ao menos um webhook ativo que case com ele;
  *  - feed: grava a linha em `eventFeed` SÓ se a org ligou o feed (e o evento não é de volume alto).
- * Org sem webhook e sem feed: 0 documentos lidos, nada agendado, nada gravado.
+ * Custo por transação, com memo por `ctx.db`: no máximo uma leitura de índice em `webhooks` e uma em
+ * `eventFeedSettings` (esta só para eventos que vão ao feed), não importa quantos eventos ela emita. Org sem webhook e
+ * sem feed: nada agendado, nada gravado.
  *
  * O id do evento (`newEventId`) nasce AQUI, uma vez, e vai aos dois destinos: a linha do feed (`eventId`) e o
  * argumento `eventId` da action de entrega (cabeçalho `X-HNBCRM-Event-Id`).
