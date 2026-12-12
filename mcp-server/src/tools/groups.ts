@@ -102,7 +102,7 @@ export function registerGroupTools(server: McpServer, client: HnbCrmClient) {
 
   server.tool(
     "crm_send_group_message",
-    "Send a message to a WhatsApp GROUP the CRM is following. This writes to a room with people from outside the company and cannot be unsent — be sure before calling. To mention members, put '@FirstName' in the text AND pass their JIDs in mentions. Requires inbox:view_own.",
+    "Send a message to a WhatsApp GROUP the CRM is following. This writes to a room with people from outside the company and cannot be unsent — be sure before calling. To mention members, put '@FirstName' in the text AND pass their JIDs in mentions. Requires inbox:reply.",
     {
       groupChatId: z.string(),
       content: z.string().describe("Message text"),

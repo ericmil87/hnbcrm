@@ -2,7 +2,7 @@
 
 [![npm version](https://img.shields.io/npm/v/hnbcrm-mcp.svg)](https://www.npmjs.com/package/hnbcrm-mcp)
 
-MCP (Model Context Protocol) server for [HNBCRM](https://github.com/hnbcrm/hnbcrm) — the CRM where humans and AI agents work together. Provides **103 tools across 12 categories** to manage leads, contacts, pipeline, tasks, calendar, scheduling (appointments, free slots, closing resources), WhatsApp campaigns, WhatsApp groups and notification preferences via AI agents.
+MCP (Model Context Protocol) server for [HNBCRM](https://github.com/hnbcrm/hnbcrm) — the CRM where humans and AI agents work together. Provides **104 tools across 12 categories** to manage leads, contacts, pipeline, tasks, calendar, scheduling (appointments, free slots, closing resources), WhatsApp campaigns, WhatsApp groups and notification preferences via AI agents.
 
 ## Prerequisites
 
@@ -47,6 +47,10 @@ npm install -g hnbcrm-mcp
 
 > **URL base:** use the production backend URL (e.g. `https://careful-anaconda-127.convex.site`). Integrations created before 02/10/2026 against another URL must be updated.
 
+## Permissions and agent keys note (next MCP release)
+
+New tool `crm_whoami` and resource `hnbcrm://me` (`GET /api/v1/me`): organization, member, key (`actsAs: agent | person`, `readOnly`), effective permissions (key ∩ member) and rate limits. The server now sends `instructions` on initialize: start with `crm_whoami`; never give person-only acknowledgements; when refused for being an agent, leave the work ready and ask a human. Writes need a write level (`leads: edit_own`, `inbox: reply` to send or hand off, `tasks: edit_own`); read-only keys get 403. Agenda tools work with agent keys under the organization's AI booking policy (`off` = 403, `propose` = `pending_approval`, `auto` = booked) and need the customer's `conversationId`; `force`, status changes, closures, conflicts and party bookings stay person-only.
+
 ## v0.8 note (MCP server 0.8.0)
 
 16 new tools (103 in total) over REST routes that already existed, plus client guardrails (see above). New tools: `crm_list_lead_sources`; `crm_assign_task`, `crm_list_overdue_tasks`; `crm_send_template_message`; `crm_update_campaign`, `crm_delete_campaign`, `crm_preview_campaign_audience`, `crm_retry_failed_campaign_recipients`, `crm_get_campaign_safe_defaults`, `crm_sync_whatsapp_templates`, `crm_get_whatsapp_tier`; `crm_get_group_messages`, `crm_set_group_monitored`, `crm_sync_groups`, `crm_update_group_post`, `crm_reject_group_post`.
@@ -57,7 +61,7 @@ What changed in existing tools and routes: `crm_get_messages` returns the **most
 
 19 new tools (87 in total): 17 `crm_*` scheduling tools plus `calendar_complete_event` and `calendar_cancel_event` (internal calendar events). They call `/api/v1/scheduling/*`, which applies the **same rules as the app screens**. The organization needs the optional **Scheduling** module on; reads need `agenda: view_own` (a `view_own` key only sees appointments where its member is the professional or the creator), writes need `agenda: edit`, closing the whole agenda needs `agenda: manage`. Dates are local (`YYYY-MM-DDTHH:mm` in the organization timezone); answers also carry ISO with offset and `timezone`.
 
-Rules for agents: **never invent a time** (offer and book only times returned by `crm_find_slots`); **always preview** (`crm_preview_appointment`) before `crm_book_appointment`; **`idempotencyKey` is required** to book (reuse the same key only to retry the identical request); on a **409** the tool result carries `violations` and `alternatives` (up to 3 times in the `Slot` format): offer one of them instead of retrying. `force` accepts only warning codes a human decided to accept, never capacity. `crm_close_resource` and `crm_reopen_resource` are preview-first (`mode: "preview"` by default; commit needs `acceptAffected` and `expectedAffected`). Keys of AI members can read but not write appointments.
+Rules for agents: **never invent a time** (offer and book only times returned by `crm_find_slots`); **always preview** (`crm_preview_appointment`) before `crm_book_appointment`; **`idempotencyKey` is required** to book (reuse the same key only to retry the identical request); on a **409** the tool result carries `violations` and `alternatives` (up to 3 times in the `Slot` format): offer one of them instead of retrying. `force` accepts only warning codes a human decided to accept, never capacity. `crm_close_resource` and `crm_reopen_resource` are preview-first (`mode: "preview"` by default; commit needs `acceptAffected` and `expectedAffected`). Agent keys (every AI member key) book, reschedule and cancel under the built-in AI booking policy; status, resources and conflicts stay person-only (see the permissions note above).
 
 ## Contact type note ("not a customer / back to lead", MCP server 0.5.0)
 
@@ -249,10 +253,11 @@ cp -r .claude/skills/hnbcrm/ ~/.openclaw/workspace/skills/hnbcrm/
 | `crm_accept_handoff` | Accept a pending handoff |
 | `crm_reject_handoff` | Reject a pending handoff with optional feedback |
 
-### Pipeline & Analytics (3 tools)
+### Pipeline & Analytics (4 tools)
 
 | Tool | Description |
 |------|-------------|
+| `crm_whoami` | Who am I: organization, member, key (`actsAs`, `readOnly`), effective permissions, agenda policy, rate limits. Call it first |
 | `crm_list_boards` | List pipeline boards and their stages |
 | `crm_list_team` | List team members (humans and AI agents) |
 | `crm_get_dashboard` | Get pipeline analytics (stages, sources, team, handoffs) |
@@ -382,6 +387,7 @@ WhatsApp groups work on **bridge channels only**, after the risk acknowledgement
 
 | URI | Description |
 |-----|-------------|
+| `hnbcrm://me` | Who this API key is (same data as `crm_whoami`) (JSON) |
 | `hnbcrm://boards` | Pipeline boards and stages (JSON) |
 | `hnbcrm://team` | Team members in the organization (JSON) |
 | `hnbcrm://fields` | Custom field definitions (JSON) |

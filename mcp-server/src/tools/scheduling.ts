@@ -220,7 +220,7 @@ export function registerSchedulingTools(server: McpServer, client: HnbCrmClient)
 
   server.tool(
     "crm_preview_appointment",
-    "Dry run of a booking: returns the resource plan and warnings WITHOUT writing anything. ALWAYS call this before crm_book_appointment, and again after any change of time or resources. A 409 here carries `violations` and up to 3 `alternatives` (Slot format): offer one of them. With rescheduleAppointmentId it simulates moving that appointment (fromAppointmentId is then ignored). Use fromAppointmentId to preview a booking again from an old appointment.",
+    "Dry run of a booking: returns the resource plan and warnings WITHOUT writing anything. ALWAYS call this before crm_book_appointment, and again after any change of time or resources. A 409 here carries `violations` and up to 3 `alternatives` (Slot format): offer one of them. With rescheduleAppointmentId it simulates moving that appointment (fromAppointmentId is then ignored). Use fromAppointmentId to preview a booking again from an old appointment. AGENT KEYS (crm_whoami key.actsAs = agent): follow the organization's AI booking policy (organization.agenda.aiBookingMode): off = 403; propose = created as pending_approval for the team to approve (tell the customer it is a request); auto = booked. Always send the customer's conversationId (contact and lead come from it); force, fromAppointmentId and companions are refused.",
     { ...bookFields, rescheduleAppointmentId: z.string().optional().describe("Simulate rescheduling this appointment instead of a new booking") },
     { readOnlyHint: true, destructiveHint: false },
     async (args) => {
@@ -234,7 +234,7 @@ export function registerSchedulingTools(server: McpServer, client: HnbCrmClient)
 
   server.tool(
     "crm_book_appointment",
-    "Book an appointment (same rules as the app). Only after crm_preview_appointment succeeded and the customer agreed to that exact time. `idempotencyKey` is REQUIRED: generate a unique key per booking intent and reuse the SAME key only when retrying the identical request (the same key + same data returns the same appointment; the key also covers variantKey and, when sent, the resourceIds set; for a group (companions) the result lists every appointmentId; the same key with other data is a 409 idempotency_key_reused). Caveat: with allowResourceFallback: true the first call may land on an alternative plan; retrying with the same key and the SAME resourceIds then returns 409 idempotency_key_reused, so retry without resourceIds (or read the appointment first). On a 409 sched_rules the result has `violations` and `alternatives`: offer one of them, never retry the same time and never force a block code. To book again for a customer from a past/cancelled/expired appointment send fromAppointmentId (keeps the booking in that appointment's conversation).",
+    "Book an appointment (same rules as the app). Only after crm_preview_appointment succeeded and the customer agreed to that exact time. `idempotencyKey` is REQUIRED: generate a unique key per booking intent and reuse the SAME key only when retrying the identical request (the same key + same data returns the same appointment; the key also covers variantKey and, when sent, the resourceIds set; for a group (companions) the result lists every appointmentId; the same key with other data is a 409 idempotency_key_reused). Caveat: with allowResourceFallback: true the first call may land on an alternative plan; retrying with the same key and the SAME resourceIds then returns 409 idempotency_key_reused, so retry without resourceIds (or read the appointment first). On a 409 sched_rules the result has `violations` and `alternatives`: offer one of them, never retry the same time and never force a block code. To book again for a customer from a past/cancelled/expired appointment send fromAppointmentId (keeps the booking in that appointment's conversation). AGENT KEYS (crm_whoami key.actsAs = agent): follow the organization's AI booking policy (organization.agenda.aiBookingMode): off = 403; propose = created as pending_approval for the team to approve (tell the customer it is a request); auto = booked. Always send the customer's conversationId (contact and lead come from it); force, fromAppointmentId and companions are refused.",
     {
       ...bookFields,
       companions: z
@@ -262,9 +262,10 @@ export function registerSchedulingTools(server: McpServer, client: HnbCrmClient)
 
   server.tool(
     "crm_reschedule_appointment",
-    "Move an appointment to a new time: creates the new appointment and closes the old one (rescheduled) atomically. Get the new time from crm_find_slots (with rescheduleAppointmentId) and preview it first (crm_preview_appointment with rescheduleAppointmentId). Without resourceIds it keeps the CURRENT resources and never swaps them: if the current room/professional is closed or blocked at the new time the result is a 409 (severity warn, only a human may force it) and if it is full a 409 with alternatives; to move to another room pass the resourceIds of a crm_find_slots slot. A 409 carries alternatives. Send an idempotencyKey to make a retry safe.",
+    "Move an appointment to a new time: creates the new appointment and closes the old one (rescheduled) atomically. Get the new time from crm_find_slots (with rescheduleAppointmentId) and preview it first (crm_preview_appointment with rescheduleAppointmentId). Without resourceIds it keeps the CURRENT resources and never swaps them: if the current room/professional is closed or blocked at the new time the result is a 409 (severity warn, only a human may force it) and if it is full a 409 with alternatives; to move to another room pass the resourceIds of a crm_find_slots slot. A 409 carries alternatives. Send an idempotencyKey to make a retry safe. AGENT KEYS: same policy as the built-in AI (needs organization.agenda.aiChangesEnabled): reschedule auto = moved, propose = a change request (pending_approval) while the original stays valid; blocked by policy = 409 code agent_policy with a reason (leave it to a human); force is refused.",
     {
       appointmentId: z.string().describe("Appointment to move"),
+      conversationId: z.string().optional().describe("Agent keys: the customer's 1:1 conversation (default: the appointment's conversation)"),
       startsAtLocal: localTime("New start."),
       resourceIds: resourceIds.optional(),
       allowResourceFallback: allowResourceFallback.optional(),
@@ -284,9 +285,10 @@ export function registerSchedulingTools(server: McpServer, client: HnbCrmClient)
 
   server.tool(
     "crm_cancel_appointment",
-    "Cancel an appointment (frees the resources and fires the appointment.cancelled webhook). `lateCancel` in the result says it was inside the late-cancellation window. Confirm with the user first.",
+    "Cancel an appointment (frees the resources and fires the appointment.cancelled webhook). `lateCancel` in the result says it was inside the late-cancellation window. Confirm with the user first. AGENT KEYS: same policy as the built-in AI (needs organization.agenda.aiChangesEnabled): a pending request can be withdrawn; a scheduled appointment only when the organization lets the AI cancel (else 409 code agent_policy with a reason: leave it to a human). Confirm with the customer in the conversation before cancelling.",
     {
       appointmentId: z.string().describe("Appointment to cancel"),
+      conversationId: z.string().optional().describe("Agent keys: the customer's 1:1 conversation (default: the appointment's conversation)"),
       reason: z.string().max(200).optional().describe("Why it was cancelled"),
       cancelledBy: z.enum(["staff", "client"]).optional().describe("Who asked for the cancellation (default staff; client = only records it, never notifies the customer)"),
       notifyCustomer: notifyCustomer.optional(),
@@ -311,7 +313,7 @@ export function registerSchedulingTools(server: McpServer, client: HnbCrmClient)
   };
   server.tool(
     "crm_set_appointment_status",
-    "Change an appointment's status: approve (accept a proposal waiting for approval), reject (refuse a PENDING proposal = cancel; on any other status it fails with a 400 and nothing changes: use crm_cancel_appointment to cancel an active appointment), confirm, check_in (customer arrived), complete (attended), no_show. An invalid transition is a 400 with the reason. Use crm_undo_appointment_status to revert the last change.",
+    "Change an appointment's status: approve (accept a proposal waiting for approval), reject (refuse a PENDING proposal = cancel; on any other status it fails with a 400 and nothing changes: use crm_cancel_appointment to cancel an active appointment), confirm, check_in (customer arrived), complete (attended), no_show. An invalid transition is a 400 with the reason. Use crm_undo_appointment_status to revert the last change. PERSON-ONLY: agent keys get 403; leave it ready and ask a human.",
     {
       appointmentId: z.string().describe("Appointment ID"),
       action: z.enum(["approve", "reject", "confirm", "check_in", "complete", "no_show"]).describe("What happened"),
@@ -332,7 +334,7 @@ export function registerSchedulingTools(server: McpServer, client: HnbCrmClient)
 
   server.tool(
     "crm_undo_appointment_status",
-    "Undo the last status change of an appointment (e.g. a wrong check-in). Returns `restoredTo`. A 409 means the slot was taken in the meantime.",
+    "Undo the last status change of an appointment (e.g. a wrong check-in). Returns `restoredTo`. A 409 means the slot was taken in the meantime. PERSON-ONLY: agent keys get 403; leave it ready and ask a human.",
     { appointmentId: z.string().describe("Appointment ID") },
     { destructiveHint: false },
     async (args) => {
@@ -346,7 +348,7 @@ export function registerSchedulingTools(server: McpServer, client: HnbCrmClient)
 
   server.tool(
     "crm_change_appointment_resources",
-    "Change the room, professional or equipment of an appointment without changing its time. Same capacity rules as booking: a 409 carries alternatives.",
+    "Change the room, professional or equipment of an appointment without changing its time. Same capacity rules as booking: a 409 carries alternatives. PERSON-ONLY: agent keys get 403; leave it ready and ask a human.",
     {
       appointmentId: z.string().describe("Appointment ID"),
       resourceIds: resourceIds.describe("The full new set of resources"),
@@ -374,7 +376,7 @@ export function registerSchedulingTools(server: McpServer, client: HnbCrmClient)
 
   server.tool(
     "crm_close_resource",
-    "Close a resource on a date range (or set special hours / extra hours / a block). SAFE FLOW: call with mode preview (the default) and read `affected` and `items` (each appointment is reallocated or becomes a conflict); show the impact to a human; only then call again with mode commit, acceptAffected true and expectedAffected equal to the preview's `affected`. Rooms and equipment are reallocated; people become conflicts to resolve (crm_list_scheduling_pending, crm_resolve_conflict). Above 40 affected the work continues in batches: poll crm_get_closure_run with the returned runId. Closing the whole agenda needs agenda: manage.",
+    "Close a resource on a date range (or set special hours / extra hours / a block). SAFE FLOW: call with mode preview (the default) and read `affected` and `items` (each appointment is reallocated or becomes a conflict); show the impact to a human; only then call again with mode commit, acceptAffected true and expectedAffected equal to the preview's `affected`. Rooms and equipment are reallocated; people become conflicts to resolve (crm_list_scheduling_pending, crm_resolve_conflict). Above 40 affected the work continues in batches: poll crm_get_closure_run with the returned runId. Closing the whole agenda needs agenda: manage. PERSON-ONLY: agent keys get 403; leave it ready and ask a human.",
     {
       ...scope,
       kind: z.enum(["closed", "custom", "extra", "block"]).optional().describe("closed (whole day, default), custom (special hours), extra (extra hours), block (block an interval)"),
@@ -398,7 +400,7 @@ export function registerSchedulingTools(server: McpServer, client: HnbCrmClient)
 
   server.tool(
     "crm_reopen_resource",
-    "Reopen a resource: removes the MANUAL exceptions of the chosen kind (default closed) on the date range; it does not undo reallocations already made. Same preview then commit flow as crm_close_resource (mode preview is the default).",
+    "Reopen a resource: removes the MANUAL exceptions of the chosen kind (default closed) on the date range; it does not undo reallocations already made. Same preview then commit flow as crm_close_resource (mode preview is the default). PERSON-ONLY: agent keys get 403; leave it ready and ask a human.",
     {
       ...scope,
       kind: z.enum(["closed", "custom", "extra", "block"]).optional().describe("Which kind of exception to remove (default closed)"),
@@ -429,7 +431,7 @@ export function registerSchedulingTools(server: McpServer, client: HnbCrmClient)
 
   server.tool(
     "crm_resolve_conflict",
-    "Resolve an open scheduling conflict (from crm_list_scheduling_pending) by one of four ways: resource (use other resources), reschedule (a new time from crm_find_slots), cancel, or manual (mark as handled, with a note). A 409 carries alternatives.",
+    "Resolve an open scheduling conflict (from crm_list_scheduling_pending) by one of four ways: resource (use other resources), reschedule (a new time from crm_find_slots), cancel, or manual (mark as handled, with a note). A 409 carries alternatives. PERSON-ONLY: agent keys get 403; leave it ready and ask a human.",
     {
       conflictId: z.string().describe("Conflict ID"),
       action: z.enum(["resource", "reschedule", "cancel", "manual"]).describe("How to resolve"),
