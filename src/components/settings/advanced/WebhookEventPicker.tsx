@@ -3,6 +3,7 @@ import {
   WEBHOOK_EVENT_AREAS,
   WEBHOOK_EVENTS,
   WEBHOOK_WILDCARD,
+  isOptInEvent,
   unknownSubscribedEvents,
   type WebhookEventArea,
   type WebhookEventDef,
@@ -12,7 +13,8 @@ const AREAS = Object.keys(WEBHOOK_EVENT_AREAS) as WebhookEventArea[];
 
 /**
  * Seletor de eventos do webhook, lido do catálogo único (`convex/lib/webhookEvents.ts`). Nomes que a inscrição já tinha
- * e que não existem no catálogo aparecem marcados e continuam salvos até alguém desmarcar.
+ * e que não existem no catálogo aparecem marcados e continuam salvos até alguém desmarcar. Eventos opt-in (volume alto,
+ * `message.status_updated`) não entram no "*" nem no "Marcar todos" da área: só marcando pelo nome, inclusive com "*".
  */
 export function WebhookEventPicker({ value, onChange }: { value: string[]; onChange: (events: string[]) => void }) {
   const selected = new Set(value);
@@ -27,7 +29,7 @@ export function WebhookEventPicker({ value, onChange }: { value: string[]; onCha
   };
   const toggleArea = (area: WebhookEventArea, on: boolean) => {
     const next = new Set(selected);
-    for (const e of WEBHOOK_EVENTS) if (e.area === area) (on ? next.add(e.name) : next.delete(e.name));
+    for (const e of WEBHOOK_EVENTS) if (e.area === area && !isOptInEvent(e.name)) (on ? next.add(e.name) : next.delete(e.name));
     onChange([...next]);
   };
 
@@ -36,7 +38,7 @@ export function WebhookEventPicker({ value, onChange }: { value: string[]; onCha
       <span className="block text-sm font-medium text-text-primary">Eventos</span>
       <Checkbox
         label="Todos os eventos (*)"
-        description="Inclui os eventos que forem criados depois."
+        description="Inclui os eventos que forem criados depois, exceto os de alto volume (status de entrega de cada mensagem), que só chegam se marcados pelo nome."
         checked={all}
         onChange={(e) => toggle(WEBHOOK_WILDCARD, e.target.checked)}
       />
@@ -50,12 +52,30 @@ export function WebhookEventPicker({ value, onChange }: { value: string[]; onCha
           </div>
         </div>
       )}
+      {all && (
+        <div className="space-y-1.5 rounded-lg border border-border p-3">
+          <p className="text-xs text-text-muted">Alto volume, fora do &quot;todos&quot;: marque se quiser receber também.</p>
+          {WEBHOOK_EVENTS.filter((e) => isOptInEvent(e.name)).map((event) => {
+            const def = event as WebhookEventDef;
+            return (
+              <Checkbox
+                key={def.name}
+                id={`wh-optin-${def.name}`}
+                label={<code className="font-mono text-xs">{def.name}</code>}
+                description={def.description}
+                checked={selected.has(def.name)}
+                onChange={(e) => toggle(def.name, e.target.checked)}
+              />
+            );
+          })}
+        </div>
+      )}
       {!all && (
         <div className="max-h-80 space-y-3 overflow-y-auto rounded-lg border border-border p-3">
           {AREAS.map((area) => {
             const events = WEBHOOK_EVENTS.filter((e) => e.area === area);
             if (events.length === 0) return null;
-            const allInArea = events.every((e) => selected.has(e.name));
+            const allInArea = events.filter((e) => !isOptInEvent(e.name)).every((e) => selected.has(e.name));
             return (
               <fieldset key={area} className="space-y-1.5">
                 <legend className="flex w-full items-center justify-between text-xs font-semibold uppercase tracking-wide text-text-muted">
@@ -74,7 +94,12 @@ export function WebhookEventPicker({ value, onChange }: { value: string[]; onCha
                     <Checkbox
                       key={def.name}
                       id={`wh-event-${def.name}`}
-                      label={<code className="font-mono text-xs">{def.name}</code>}
+                      label={
+                        <>
+                          <code className="font-mono text-xs">{def.name}</code>
+                          {def.optIn && <span className="ml-2 text-xs text-semantic-warning">alto volume, só pelo nome</span>}
+                        </>
+                      }
                       description={def.description}
                       checked={selected.has(def.name)}
                       onChange={(e) => toggle(def.name, e.target.checked)}

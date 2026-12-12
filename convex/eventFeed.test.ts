@@ -188,6 +188,20 @@ describe("GET /api/v1/events", () => {
     expect(admin.body.events.map((e: any) => e.type)).toEqual(["lead.created"]);
   });
 
+  test("permissão EFETIVA (chave ∩ membro): chave de agente que pede settings:manage não lê export.*", async () => {
+    const { t, organizationId } = await seed({ feed: true });
+    const key = "hnb_test_feed_wide_0001";
+    await t.run(async (ctx) => {
+      const agent = (await ctx.db.query("teamMembers").collect()).find((m) => m.role === "agent")!;
+      await ctx.db.insert("apiKeys", {
+        organizationId, teamMemberId: agent._id, name: "larga", keyHash: await sha256Hex(key), isActive: true, createdAt: Date.now(),
+        permissions: { ...NONE, contacts: "view", settings: "manage" } as any,
+      });
+    });
+    expect((await poll(t, "?types=export.completed", key)).status).toBe(403);
+    expect((await poll(t, "?types=export.completed")).status).toBe(200); // admin lê
+  });
+
   test("chave sem nenhuma área legível = 403 (a rota é 'authenticated', o filtro é do handler)", async () => {
     const { t, organizationId, adminId } = await seed({ feed: true });
     const key = "hnb_test_feed_none_0001";

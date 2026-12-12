@@ -100,7 +100,8 @@ describe("webhooks assináveis: calendar_event.* e appointment.*", () => {
   test("a inscrição aceita os nomes do catálogo ou * e casa por igualdade", () => {
     expect(read("webhooks.ts")).toMatch(/events: v\.array\(v\.string\(\)\)/);
     expect(read("webhooks.ts")).toContain("assertSubscribableEvents(");
-    expect(read("lib/webhookDispatch.ts")).toContain('w.events.includes(event) || w.events.includes("*")');
+    // "*" casa tudo, menos os eventos opt-in (volume alto), que só chegam pelo nome.
+    expect(read("lib/webhookDispatch.ts")).toContain('w.events.includes(event) || (w.events.includes("*") && !isOptInEvent(event))');
   });
 });
 

@@ -130,22 +130,28 @@ function jsonResponse(data: Record<string, unknown>, status: number = 200) {
 /**
  * Data de tarefa da REST (`lib/restParams.ts`): só lê o fuso da org quando o texto não traz `Z`/offset.
  */
-async function taskDateParam(ctx: any, organizationId: Id<"organizations">, raw: unknown, field: string): Promise<EpochParse> {
+async function taskDateParam(
+  ctx: any,
+  organizationId: Id<"organizations">,
+  raw: unknown,
+  field: string,
+  opts: { dateOnly?: "start" | "end" } = {}
+): Promise<EpochParse> {
   let tz = DEFAULT_ORG_TIMEZONE;
   if (needsOrgTimezone(raw)) {
     tz = ((await ctx.runQuery(internal.schedulingRest.internalTimezone, { organizationId })) as string) || DEFAULT_ORG_TIMEZONE;
   }
   try {
-    return parseTaskDate(raw, field, tz);
+    return parseTaskDate(raw, field, tz, opts);
   } catch {
     // Fuso gravado na org inválido: lê no fuso padrão do produto em vez de responder 500.
-    return parseTaskDate(raw, field, DEFAULT_ORG_TIMEZONE);
+    return parseTaskDate(raw, field, DEFAULT_ORG_TIMEZONE, opts);
   }
 }
 
 /**
  * `updatedSince` / `since` da sincronização incremental (frente M): ms ou ISO, a MESMA regra das datas de tarefa
- * (`lib/restParams.ts`). Não combina com os filtros da lista (`exclusive`): 400 em vez de ignorar em silêncio.
+ * (`lib/restParams.ts`), exceto a data sozinha, que aqui é 00:00 do dia no fuso da org (início da janela). Não combina com os filtros da lista (`exclusive`): 400 em vez de ignorar em silêncio.
  * Devolve o instante, `undefined` (ausente) ou a `Response` de erro.
  */
 async function syncSinceParam(
@@ -161,9 +167,19 @@ async function syncSinceParam(
   if (clash.length > 0) {
     return errorResponse(`${field} não combina com ${clash.join(", ")}: filtre do seu lado`, 400);
   }
-  const parsed = await taskDateParam(ctx, organizationId, raw, field);
+  const parsed = await taskDateParam(ctx, organizationId, raw, field, { dateOnly: "start" });
   if (!parsed.ok) return errorResponse(parsed.error, 400);
   return parsed.value;
+}
+
+/**
+ * Marca de sincronização devolvida com a página (`syncedUntil`): o relógio da ROTA menos uma folga para transações que
+ * começaram antes e ainda gravam `updatedAt` menor. Use como o próximo `updatedSince` quando `hasMore` for false. Nunca
+ * calculado dentro da query (query não lê o relógio).
+ */
+const SYNC_SAFETY_MS = 10_000;
+function syncedUntilNow(): number {
+  return Date.now() - SYNC_SAFETY_MS;
 }
 
 // API Key authentication helper. Permissões EFETIVAS = interseção chave ∩ membro (`lib/apiKeyModel.ts`): a chave
@@ -692,6 +708,8 @@ http.route({
       const cursor = url.searchParams.get("cursor") || undefined;
       const updatedSince = await syncSinceParam(ctx, apiKeyRecord.organizationId, url, "updatedSince", ["boardId", "stageId", "assignedTo"]);
       if (updatedSince instanceof Response) return updatedSince;
+      // Sincronização: a marca é do relógio da ROTA, lida ANTES da consulta (nunca dentro da query).
+      const syncedUntil = updatedSince !== undefined ? syncedUntilNow() : undefined;
 
       const result = await ctx.runQuery(internal.leads.internalGetLeads, {
         actorMemberId: apiKeyRecord.teamMemberId,
@@ -704,7 +722,7 @@ http.route({
         ...(updatedSince !== undefined ? { updatedSince } : {}),
       });
 
-      return jsonResponse(result as any);
+      return jsonResponse(syncedUntil !== undefined ? { ...(result as any), syncedUntil } : (result as any));
     } catch (error) {
       return errorResponse(error instanceof Error ? error.message : "Internal server error");
     }
@@ -911,6 +929,8 @@ http.route({
 
       const updatedSince = await syncSinceParam(ctx, apiKeyRecord.organizationId, url, "updatedSince", ["relation"]);
       if (updatedSince instanceof Response) return updatedSince;
+      // Sincronização: a marca é do relógio da ROTA, lida ANTES da consulta (nunca dentro da query).
+      const syncedUntil = updatedSince !== undefined ? syncedUntilNow() : undefined;
 
       const result = await ctx.runQuery(internal.contacts.internalGetContacts, {
         actorMemberId: apiKeyRecord.teamMemberId,
@@ -921,7 +941,7 @@ http.route({
         ...(updatedSince !== undefined ? { updatedSince } : {}),
       });
 
-      return jsonResponse(result as any);
+      return jsonResponse(syncedUntil !== undefined ? { ...(result as any), syncedUntil } : (result as any));
     } catch (error) {
       return errorResponse(error instanceof Error ? error.message : "Internal server error");
     }
@@ -1175,6 +1195,8 @@ http.route({
       const channelConfigParam = url.searchParams.get("channelConfigId");
       const updatedSince = await syncSinceParam(ctx, apiKeyRecord.organizationId, url, "updatedSince", ["leadId", "kind", "channel", "channelConfigId"]);
       if (updatedSince instanceof Response) return updatedSince;
+      // Sincronização: a marca é do relógio da ROTA, lida ANTES da consulta (nunca dentro da query).
+      const syncedUntil = updatedSince !== undefined ? syncedUntilNow() : undefined;
 
       const result = await ctx.runQuery(internal.conversations.internalGetConversations, {
         actorMemberId: apiKeyRecord.teamMemberId,
@@ -1188,7 +1210,7 @@ http.route({
         ...(updatedSince !== undefined ? { updatedSince } : {}),
       });
 
-      return jsonResponse(result as any);
+      return jsonResponse(syncedUntil !== undefined ? { ...(result as any), syncedUntil } : (result as any));
     } catch (error) {
       return startConversationError(error);
     }
@@ -1763,6 +1785,8 @@ http.route({
       const leadIdParam = url.searchParams.get("leadId");
       const since = await syncSinceParam(ctx, apiKeyRecord.organizationId, url, "since", []);
       if (since instanceof Response) return since;
+      // Sincronização: a marca é do relógio da ROTA, lida ANTES da consulta (nunca dentro da query).
+      const syncedUntil = since !== undefined ? syncedUntilNow() : undefined;
 
       const result = await ctx.runQuery(internal.handoffs.internalGetHandoffs, {
         actorMemberId: apiKeyRecord.teamMemberId,
@@ -1775,7 +1799,7 @@ http.route({
         ...(since !== undefined ? { since } : {}),
       });
 
-      return jsonResponse(result as any);
+      return jsonResponse(syncedUntil !== undefined ? { ...(result as any), syncedUntil } : (result as any));
     } catch (error) {
       return errorResponse(error instanceof Error ? error.message : "Internal server error");
     }
@@ -3255,6 +3279,8 @@ http.route({
         "status", "priority", "assignedTo", "leadId", "contactId", "type", "activityType", "dueBefore", "dueAfter",
       ]);
       if (updatedSince instanceof Response) return updatedSince;
+      // Sincronização: a marca é do relógio da ROTA, lida ANTES da consulta (nunca dentro da query).
+      const syncedUntil = updatedSince !== undefined ? syncedUntilNow() : undefined;
 
       const result = await ctx.runQuery(internal.tasks.internalGetTasks, {
         actorMemberId: apiKeyRecord.teamMemberId,
@@ -3273,7 +3299,7 @@ http.route({
         ...(updatedSince !== undefined ? { updatedSince } : {}),
       });
 
-      return jsonResponse(result as any);
+      return jsonResponse(syncedUntil !== undefined ? { ...(result as any), syncedUntil } : (result as any));
     } catch (error) {
       return errorResponse(error instanceof Error ? error.message : "Internal server error");
     }

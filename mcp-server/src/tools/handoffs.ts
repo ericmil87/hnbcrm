@@ -37,7 +37,7 @@ export function registerHandoffTools(
 
   server.tool(
     "crm_list_handoffs",
-    "List handoff requests, optionally filtered by status (pending, accepted, rejected or canceled). Useful for monitoring the AI-to-human handoff queue. Each item carries `origin`: human, ai_keyword, ai_tool, ai_failure or bot_suspect (v0.65 anti-bot guardrail — the built-in attendant stopped replying because the other side looks like a bot and wants a human to verify). Returns { handoffs, hasMore, nextCursor }: 50 per page by default (max 200); when hasMore is true, call again with cursor=nextCursor. Filter by conversationId or leadId for the handoffs of one record. Incremental sync: since (ms or ISO) returns handoffs created OR resolved from that instant, oldest change first; keep the highest change time you saw for the next sync.",
+    "List handoff requests, optionally filtered by status (pending, accepted, rejected or canceled). Useful for monitoring the AI-to-human handoff queue. Each item carries `origin`: human, ai_keyword, ai_tool, ai_failure or bot_suspect (v0.65 anti-bot guardrail — the built-in attendant stopped replying because the other side looks like a bot and wants a human to verify). Returns { handoffs, hasMore, nextCursor }: 50 per page by default (max 200); when hasMore is true, call again with cursor=nextCursor. Filter by conversationId or leadId for the handoffs of one record. Incremental sync: since (ms or ISO) returns handoffs created OR resolved from that instant, oldest change first; the answer has syncedUntil: once hasMore is false, use it as the next since (at-least-once: dedupe by _id). A malformed conversationId/leadId = 400.",
     {
       status: z
         .enum(["pending", "accepted", "rejected", "canceled"])

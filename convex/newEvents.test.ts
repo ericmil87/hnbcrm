@@ -84,6 +84,8 @@ describe("contact.*", () => {
     expect(ev.map((e) => e.event)).toEqual(["contact.created", "contact.updated", "contact.deleted"]);
     expect(ev[0].payload).toEqual({ contactId, source: "app" });
     expect(ev[1].payload.changedFields).toEqual(expect.arrayContaining(["company", "email"]));
+    // Compatível com quem já assinava: `changes`/`previous` continuam no corpo (vazios na edição de campos).
+    expect(ev[1].payload).toMatchObject({ changes: {}, previous: {} });
     expect(ev[2].payload).toEqual({ contactId, source: "app" });
     for (const e of ev) noPii(e.payload);
   });

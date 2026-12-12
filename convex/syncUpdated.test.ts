@@ -123,7 +123,41 @@ describe("updatedSince", () => {
   });
 });
 
+describe("syncedUntil e data sozinha", () => {
+  test("modo sincronização devolve syncedUntil = relógio da rota − 10 s; lista comum não", async () => {
+    const { t } = await seed();
+    for (const path of ["/api/v1/leads", "/api/v1/contacts", "/api/v1/conversations", "/api/v1/tasks"]) {
+      const sync = await get(t, `${path}?updatedSince=${NOW - 60_000}`);
+      expect(sync.status).toBe(200);
+      expect(sync.body.syncedUntil).toBe(NOW - 10_000);
+      expect((await get(t, path)).body.syncedUntil).toBeUndefined();
+    }
+    expect((await get(t, `/api/v1/handoffs?since=${NOW - 60_000}`)).body.syncedUntil).toBe(NOW - 10_000);
+  });
+
+  test("updatedSince só com a data = 00:00 do dia no fuso da org (não 23:59)", async () => {
+    const { t, organizationId } = await seed();
+    // 11/12/2026 00:30 em São Paulo (UTC−3) = 03:30Z; 10/12 23:30 local = 02:30Z do dia 11.
+    const inDay = Date.UTC(2026, 11, 11, 3, 30);
+    const dayBefore = Date.UTC(2026, 11, 11, 2, 30);
+    await t.run(async (ctx) => {
+      await ctx.db.insert("contacts", { organizationId, firstName: "dentro", tags: [], createdAt: inDay, updatedAt: inDay });
+      await ctx.db.insert("contacts", { organizationId, firstName: "antes", tags: [], createdAt: dayBefore, updatedAt: dayBefore });
+    });
+    const r = await get(t, "/api/v1/contacts?updatedSince=2026-12-11");
+    expect(r.status).toBe(200);
+    expect(r.body.contacts.map((c: any) => c.firstName)).toEqual(["dentro"]);
+  });
+});
+
 describe("/handoffs", () => {
+  test("conversationId/leadId malformado = 400 (não 500)", async () => {
+    const { t } = await seed();
+    const bad = await get(t, "/api/v1/handoffs?conversationId=nao-e-um-id");
+    expect(bad.status).toBe(400);
+    expect((await get(t, "/api/v1/handoffs?leadId=xyz")).status).toBe(400);
+  });
+
   test("since pega criados E resolvidos desde o instante; leadId filtra", async () => {
     const { t, organizationId, adminId, boardId, stageId } = await seed();
     const ids = await t.run(async (ctx) => {

@@ -87,7 +87,7 @@ If `crm_*` tools are available in your environment, use them directly. They hand
 
 **Event tools** (react to what happens in the CRM without a webhook URL): `crm_poll_events`, `crm_list_event_types`. Start with `after: "now"`, save `nextCursor` and pass it as `after` next time; call again at once while `hasMore`, otherwise poll every 15–30 s. The feed is off by default: `event_feed_disabled` means an admin must turn it on in Settings → Event feed — tell the user and stop polling. A key restricted to its own portfolio gets 403: use incremental sync instead.
 
-**Incremental sync**: `crm_list_leads`, `crm_list_contacts`, `crm_list_conversations` and `crm_list_tasks` accept `updatedSince` (epoch ms or ISO 8601): only records changed from that instant, oldest first, raw records, without the other filters. Follow `nextCursor` while `hasMore`, keep the highest `updatedAt` for the next run, dedupe by `_id`. `crm_list_handoffs` accepts `conversationId`, `leadId` and `since` (created or resolved from that instant).
+**Incremental sync**: `crm_list_leads`, `crm_list_contacts`, `crm_list_conversations` and `crm_list_tasks` accept `updatedSince` (epoch ms or ISO 8601; a date alone = 00:00 in the org timezone): only records changed from that instant, oldest first, raw records, without the other filters. Follow `nextCursor` while `hasMore`; then use the answer's `syncedUntil` as the next `updatedSince`. Delivery is at-least-once: dedupe by `_id`. `crm_list_handoffs` accepts `conversationId`, `leadId` and `since` (created or resolved from that instant; same `syncedUntil`). `crm_whoami` tells whether the event feed is on (`eventFeed.enabled`).
 
 ### REST API (Fallback)
 

@@ -550,6 +550,9 @@ describe("porta única setContactRelationCore", () => {
     );
     const events = webhookJobs.map((f) => (f.args[0] as { event: string }).event);
     expect(events).toContain("contact.updated");
+    // Formato compatível: `changedFields` (novo) + `changes`/`previous` (quem já assinava).
+    const updated = webhookJobs.map((f) => f.args[0] as { event: string; payload: any }).find((a) => a.event === "contact.updated")!;
+    expect(updated.payload).toMatchObject({ changedFields: ["relation"], changes: { relation: "personal" }, previous: { relation: null } });
     expect(events).toContain("lead.archived");
     expect(events).toContain("handoff.canceled");
   });

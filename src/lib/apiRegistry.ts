@@ -87,7 +87,7 @@ export const ALL_ENDPOINTS: ApiEndpoint[] = [
       { name: "assignedTo", type: "string", required: false, location: "query", description: "Filtrar por responsável" },
       { name: "limit", type: "number", required: false, location: "query", description: "Limite de resultados (max 500)", default: "200" },
       { name: "cursor", type: "string", required: false, location: "query", description: "Cursor para paginação" },
-      { name: "updatedSince", type: "string", required: false, location: "query", description: "Sincronização incremental: só o que mudou desde este instante (ms ou ISO), do mais antigo ao mais novo, sem os outros filtros" },
+      { name: "updatedSince", type: "string", required: false, location: "query", description: "Sincronização incremental: só o que mudou desde este instante (ms ou ISO; data sozinha = 00:00 no fuso da org), do mais antigo ao mais novo, sem os outros filtros. A resposta traz syncedUntil: use como o próximo updatedSince quando hasMore for false (entrega ao menos uma vez: deduplique por _id)" },
     ],
     responseExample: {
       leads: [
@@ -197,7 +197,7 @@ export const ALL_ENDPOINTS: ApiEndpoint[] = [
     params: [
       { name: "limit", type: "number", required: false, location: "query", description: "Limite de resultados (max 500)", default: "500" },
       { name: "cursor", type: "string", required: false, location: "query", description: "Cursor para paginação" },
-      { name: "updatedSince", type: "string", required: false, location: "query", description: "Sincronização incremental: só o que mudou desde este instante (ms ou ISO), do mais antigo ao mais novo, sem os outros filtros" },
+      { name: "updatedSince", type: "string", required: false, location: "query", description: "Sincronização incremental: só o que mudou desde este instante (ms ou ISO; data sozinha = 00:00 no fuso da org), do mais antigo ao mais novo, sem os outros filtros. A resposta traz syncedUntil: use como o próximo updatedSince quando hasMore for false (entrega ao menos uma vez: deduplique por _id)" },
     ],
     responseExample: {
       contacts: [
@@ -336,7 +336,7 @@ export const ALL_ENDPOINTS: ApiEndpoint[] = [
       { name: "kind", type: "string", required: false, location: "query", description: "direct (padrão) | group | all — sala de grupo não tem lead nem contato", default: "direct" },
       { name: "limit", type: "number", required: false, location: "query", description: "Limite de resultados (max 500)", default: "200" },
       { name: "cursor", type: "string", required: false, location: "query", description: "Cursor para paginação" },
-      { name: "updatedSince", type: "string", required: false, location: "query", description: "Sincronização incremental: só o que mudou desde este instante (ms ou ISO), do mais antigo ao mais novo, sem os outros filtros" },
+      { name: "updatedSince", type: "string", required: false, location: "query", description: "Sincronização incremental: só o que mudou desde este instante (ms ou ISO; data sozinha = 00:00 no fuso da org), do mais antigo ao mais novo, sem os outros filtros. A resposta traz syncedUntil: use como o próximo updatedSince quando hasMore for false (entrega ao menos uma vez: deduplique por _id)" },
     ],
     responseExample: {
       conversations: [
@@ -421,7 +421,7 @@ export const ALL_ENDPOINTS: ApiEndpoint[] = [
       { name: "cursor", type: "string", required: false, location: "query", description: "Cursor para paginação" },
       { name: "conversationId", type: "string", required: false, location: "query", description: "Só os repasses desta conversa" },
       { name: "leadId", type: "string", required: false, location: "query", description: "Só os repasses deste lead" },
-      { name: "since", type: "string", required: false, location: "query", description: "Criados ou resolvidos desde este instante (ms ou ISO), em ordem crescente" },
+      { name: "since", type: "string", required: false, location: "query", description: "Criados ou resolvidos desde este instante (ms ou ISO; data sozinha = 00:00 no fuso da org), em ordem crescente. A resposta traz syncedUntil para a próxima chamada" },
     ],
     responseExample: {
       handoffs: [
@@ -609,7 +609,7 @@ export const ALL_ENDPOINTS: ApiEndpoint[] = [
       { name: "dueAfter", type: "string", required: false, location: "query", description: "Vence depois de (timestamp ms ou ISO 8601; sem fuso = fuso da organização; só a data = 23:59 do dia no fuso da organização)" },
       { name: "limit", type: "number", required: false, location: "query", description: "Limite de resultados (max 500)", default: "200" },
       { name: "cursor", type: "string", required: false, location: "query", description: "Cursor para paginação" },
-      { name: "updatedSince", type: "string", required: false, location: "query", description: "Sincronização incremental: só o que mudou desde este instante (ms ou ISO), do mais antigo ao mais novo, sem os outros filtros" },
+      { name: "updatedSince", type: "string", required: false, location: "query", description: "Sincronização incremental: só o que mudou desde este instante (ms ou ISO; data sozinha = 00:00 no fuso da org), do mais antigo ao mais novo, sem os outros filtros. A resposta traz syncedUntil: use como o próximo updatedSince quando hasMore for false (entrega ao menos uma vez: deduplique por _id)" },
     ],
     responseExample: {
       tasks: [

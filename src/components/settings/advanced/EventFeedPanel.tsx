@@ -53,8 +53,14 @@ export function EventFeedPanel({ organizationId }: { organizationId: Id<"organiz
         <p className="mt-1 text-sm text-text-secondary">
           Deixa sistemas e agentes de IA buscarem os eventos do CRM (lead criado, mensagem recebida, tarefa concluída…)
           pela API, sem precisar de um endereço de webhook. São os mesmos eventos dos webhooks, guardados por{" "}
-          {settings.retentionDays} dias, com telefones e e-mails mascarados. Cada chave de API só recebe as áreas que pode
-          ver.
+          {settings.retentionDays} dias. Cada chave de API só recebe as áreas que pode ver.
+        </p>
+        <p className="mt-2 text-sm text-text-secondary">
+          O que fica guardado: o nome do evento, a hora e os identificadores (lead, contato, mensagem…), situações e os
+          nomes dos campos alterados. Nunca o texto de mensagens, notas e comentários, nomes de quem escreveu, e-mails nem
+          motivos digitados; telefones ficam só com os 4 últimos dígitos. Quem integra busca o detalhe pela API com o
+          identificador do evento. O status de entrega de cada mensagem e as mensagens de grupo não entram aqui (volume
+          alto; só por webhook).
         </p>
       </div>
       <Switch
@@ -63,8 +69,8 @@ export function EventFeedPanel({ organizationId }: { organizationId: Id<"organiz
         label="Guardar eventos para a API"
         description={
           settings.enabled
-            ? "Ligado: os eventos novos ficam disponíveis em GET /api/v1/events."
-            : "Desligado: nada é guardado e a API responde que o feed está desligado."
+            ? "Ligado: os eventos novos ficam disponíveis em GET /api/v1/events. Desligar para de guardar na hora; o que já foi guardado deixa de ser entregue e é apagado em até 7 dias."
+            : "Desligado: nada é guardado e a API responde que o feed está desligado. Ao religar, volta a guardar dali em diante; o que aconteceu enquanto esteve desligado não entra (os webhooks não são afetados)."
         }
         disabled={!settings.canManage || saving}
       />

@@ -919,7 +919,7 @@ Shortcut for `GET /api/v1/handoffs?status=pending` (the MCP covers it with `crm_
 
 ### crm_poll_events
 
-The same events webhooks deliver, pulled with a cursor. **Off by default**: an admin turns it on in Settings → Event feed (`settings: manage`); while off the route answers 409 `{ error, code: "event_feed_disabled" }`. Events are kept 7 days and only show up ~5 s after they happen. Phone/e-mail fields (`piiFields`) come masked. A key only gets the areas its permissions read (leads/inbox/tasks/groups/agenda need `view_all`; contacts `view`; campaigns `view`; channels/forms `settings: view`; data `settings: manage`; team `team: view`). A key whose member is restricted to their own portfolio (memberScope) gets 403: use `updatedSince` on the lists instead. `message.status_updated` is webhook-only.
+The same events webhooks deliver, pulled with a cursor. **Off by default**: an admin turns it on in Settings → Event feed (`settings: manage`); while off the route answers 409 `{ error, code: "event_feed_disabled" }`. Events are kept 7 days and only show up ~5 s after they happen. Personal data never comes in the feed: message text, notes, comments, sender names, e-mails and typed reasons are left out, phones keep only the last 4 digits, edits carry only the changed field NAMES (`changedFields`) and `lead.*` events carry no `title`. Fetch details through the API with the ids in `data`. A key only gets the areas its permissions read (leads/inbox/tasks/groups/agenda need `view_all`; contacts `view`; campaigns `view`; channels/forms `settings: view`; data `settings: manage`; team `team: view`). A key whose member is restricted to their own portfolio (memberScope) gets 403: use `updatedSince` on the lists instead. `message.status_updated` and `group.message.received` are webhook-only (high volume). `webhook.test` is reserved (only the "Enviar teste" button sends it). `crm_whoami` shows `eventFeed.enabled`.
 
 **MCP Parameters:**
 | Param | Type | Required | Description |
@@ -934,11 +934,11 @@ The same events webhooks deliver, pulled with a cursor. **Off by default**: an a
 
 ### crm_list_event_types
 
-**REST:** `GET /api/v1/events/types` → `{ events: [{ name, area, areaLabel, description, descriptionEn, piiFields, feed, readable }], total, retentionDays }`.
+**REST:** `GET /api/v1/events/types` → `{ events: [{ name, area, areaLabel, description, descriptionEn, piiFields, feed, optIn, readable }], total, retentionDays }`. `optIn: true` (`message.status_updated`) = a webhook only receives it when it lists the name; `"*"` does not include it.
 
 ### Incremental sync (`updatedSince`)
 
-`GET /api/v1/leads`, `/contacts`, `/conversations` and `/tasks` (and the `crm_list_*` tools) accept `updatedSince` (epoch ms or ISO 8601; ISO without offset = organization timezone). The answer lists the RAW records changed from that instant in ascending `updatedAt`, with `nextCursor`/`hasMore`; it cannot be combined with the other filters of the list (400). Delivery is at-least-once (a record changed during the scan comes back later): dedupe by `_id` and keep the highest `updatedAt` for the next run. Some internal bookkeeping (read marks, avatar refresh, translation language) does not bump `updatedAt`.
+`GET /api/v1/leads`, `/contacts`, `/conversations` and `/tasks` (and the `crm_list_*` tools) accept `updatedSince` (epoch ms or ISO 8601; ISO without offset = organization timezone; a date alone = 00:00 of that day in the organization timezone). The answer lists the RAW records changed from that instant in ascending `updatedAt`, with `nextCursor`/`hasMore` and `syncedUntil` (server time minus 10 s); it cannot be combined with the other filters of the list (400). **Use `syncedUntil` as the next `updatedSince`** once `hasMore` is false. Delivery is at-least-once (a record changed during the scan comes back later): dedupe by `_id`. `GET /api/v1/handoffs` with `since` answers the same `syncedUntil`; a malformed `conversationId`/`leadId` = 400. Some internal bookkeeping (read marks, avatar refresh, translation language) does not bump `updatedAt`.
 
 ## Notifications
 

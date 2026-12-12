@@ -38,7 +38,7 @@ export const EVENTS_PATHS: Record<string, Json> = {
       tags: ["Eventos"],
       summary: "Puxar eventos",
       operationId: "pollEvents",
-      description: `Eventos da organização em ordem crescente, a partir de um cursor. Guarde SEMPRE o nextCursor (ele avança mesmo sem eventos do seu tipo) e passe em after na próxima chamada; hasMore = chame de novo já, senão consulte a cada 15–30 s. after=now começa do momento atual. O cursor nunca pula nem repete evento, mesmo com vários no mesmo milissegundo. Os eventos aparecem ~5 s depois de acontecer e ficam ${EVENT_FEED_RETENTION_DAYS} dias. Desligado na organização = 409 event_feed_disabled. Só API key válida na rota; cada evento exige a permissão da ÁREA dele (filtrado no servidor; tipo pedido sem permissão = 403). Chave de membro restrito à própria carteira = 403 (use updatedSince nas listas). message.status_updated é só webhook.`,
+      description: `Eventos da organização em ordem crescente, a partir de um cursor. Guarde SEMPRE o nextCursor (ele avança mesmo sem eventos do seu tipo) e passe em after na próxima chamada; hasMore = chame de novo já, senão consulte a cada 15–30 s. after=now começa do momento atual. O cursor nunca pula nem repete evento, mesmo com vários no mesmo milissegundo. Os eventos aparecem ~5 s depois de acontecer e ficam ${EVENT_FEED_RETENTION_DAYS} dias. Desligado na organização = 409 event_feed_disabled. Só API key válida na rota; cada evento exige a permissão da ÁREA dele (filtrado no servidor; tipo pedido sem permissão = 403). Chave de membro restrito à própria carteira = 403 (use updatedSince nas listas). message.status_updated e group.message.received são só webhook. O data nunca traz textos livres, nomes de quem escreveu nem e-mails; telefone vem com 4 dígitos e edições só com changedFields: busque o detalhe pela API com o id.`,
       parameters: [
         q("after", "nextCursor da resposta anterior, ou now. Ausente = desde o evento mais antigo guardado"),
         q("types", "Nomes separados por vírgula (GET /api/v1/events/types). Nome desconhecido = 400 com sugestão"),
@@ -76,7 +76,7 @@ export const EVENTS_PATHS: Record<string, Json> = {
       tags: ["Eventos"],
       summary: "Catálogo de eventos",
       operationId: "listEventTypes",
-      description: "Todos os nomes de evento (webhooks e feed) com área, descrição, piiFields, feed (false = só webhook) e readable (a chave lê no feed). Só API key válida.",
+      description: "Todos os nomes de evento (webhooks e feed) com área, descrição, piiFields, feed (false = só webhook), optIn (true = só chega ao webhook que lista o nome; \"*\" não inclui) e readable (a chave lê no feed). Só API key válida.",
       responses: {
         "200": {
           description: "Catálogo",
@@ -97,6 +97,7 @@ export const EVENTS_PATHS: Record<string, Json> = {
                         descriptionEn: { type: "string" },
                         piiFields: { type: "array", items: { type: "string" } },
                         feed: { type: "boolean" },
+                        optIn: { type: "boolean" },
                         readable: { type: "boolean" },
                         note: { type: "string" },
                       },
@@ -121,17 +122,20 @@ export const CATALOG_WEBHOOKS: Record<string, Json> = Object.fromEntries(
   WEBHOOK_EVENTS.filter((e) => !SCHEDULING_WEBHOOK_EVENTS.includes(e.name)).map((e) => {
     const def = e as WebhookEventDef;
     const pii = def.piiFields.length > 0 ? ` Telefone completo em ${def.piiFields.join(", ")} (mascarado com redactPii e no feed).` : "";
+    const subscribe = def.optIn
+      ? `Opt-in (alto volume): só chega ao webhook que lista "${def.name}" pelo nome; "*" não inclui.`
+      : `Assine em Configurações > Webhooks com este nome em events, ou com "*".`;
     return [
       def.name,
       {
         post: {
           tags: [WEBHOOK_EVENT_AREAS[def.area].label],
           summary: `${def.name}: ${def.description}`,
-          description: `${def.descriptionEn}.${pii} Assine em Configurações > Webhooks com este nome em events, ou com "*". Cabeçalhos: X-Webhook-Event, X-HNBCRM-Event-Id, X-Webhook-Signature.`,
+          description: `${def.descriptionEn}.${pii} ${subscribe} Corpo { id, event, timestamp, data } (id = X-HNBCRM-Event-Id = id no feed). Cabeçalhos: X-HNBCRM-Event, X-HNBCRM-Event-Id, X-HNBCRM-Delivery-Id, X-HNBCRM-Timestamp, X-HNBCRM-Signature (v1= HMAC-SHA256 de "timestamp.corpo"); legados X-Webhook-Event e X-Webhook-Signature. Com "Mascarar dados pessoais" (redactPii): sem textos livres, nomes e e-mails, telefone com 4 dígitos, changedFields no lugar de changes/previous.`,
           requestBody: {
             content: {
               "application/json": {
-                schema: { type: "object", properties: { event: { type: "string", const: def.name }, timestamp: { type: "number" }, data: { type: "object" } } },
+                schema: { type: "object", properties: { id: { type: "string" }, event: { type: "string", const: def.name }, timestamp: { type: "number" }, data: { type: "object" } } },
               },
             },
           },
@@ -144,7 +148,7 @@ export const CATALOG_WEBHOOKS: Record<string, Json> = Object.fromEntries(
 
 const UPDATED_SINCE = q(
   "updatedSince",
-  "Sincronização incremental: só os registros alterados desde este instante (ms ou ISO 8601; ISO sem fuso = fuso da organização), em ordem crescente de updatedAt, crus (sem junções), com nextCursor/hasMore. Não combina com os outros filtros (400). Entrega ao menos uma vez: deduplique por _id."
+  "Sincronização incremental: só os registros alterados desde este instante (ms ou ISO 8601; ISO sem fuso = fuso da organização; data sozinha = 00:00 do dia no fuso da organização), em ordem crescente de updatedAt, crus (sem junções), com nextCursor/hasMore e syncedUntil (hora do servidor menos 10 s). Use syncedUntil como o próximo updatedSince quando hasMore for false. Não combina com os outros filtros (400). Entrega ao menos uma vez: deduplique por _id."
 );
 
 /** Acrescenta os parâmetros da sincronização às listas existentes (sem reescrever o texto da spec base). */
@@ -159,7 +163,7 @@ export function addSyncParams(paths: Record<string, any>): void {
       ...(handoffs.parameters ?? []),
       q("conversationId", "Só os repasses desta conversa"),
       q("leadId", "Só os repasses deste lead"),
-      q("since", "Repasses criados OU resolvidos desde este instante (ms ou ISO 8601), em ordem crescente da mudança"),
+      q("since", "Repasses criados OU resolvidos desde este instante (ms ou ISO 8601; data sozinha = 00:00), em ordem crescente da mudança; a resposta traz syncedUntil para a próxima chamada. conversationId/leadId malformado = 400"),
     ];
   }
 }

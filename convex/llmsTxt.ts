@@ -1500,7 +1500,7 @@ List leads with optional filters.
 - **boardId** (string, optional): Filter by board
 - **stageId** (string, optional): Filter by stage
 - **assignedTo** (string, optional): Filter by assigned team member
-- **updatedSince** (number | string, optional): Incremental sync — only records changed from this instant (ms or ISO), ascending, raw records; not combinable with the other filters
+- **updatedSince** (number | string, optional): Incremental sync — only records changed from this instant (ms or ISO; a date alone = 00:00 in the org timezone), ascending, raw records; not combinable with the other filters; use the answer's \`syncedUntil\` as the next value
 
 #### crm_get_lead
 Get a single lead by ID.
@@ -1544,7 +1544,7 @@ Assign or unassign a lead.
 
 #### crm_list_contacts
 List all contacts in the organization.
-- **updatedSince** (number | string, optional): Incremental sync — only records changed from this instant (ms or ISO), ascending, raw records; not combinable with the other filters
+- **updatedSince** (number | string, optional): Incremental sync — only records changed from this instant (ms or ISO; a date alone = 00:00 in the org timezone), ascending, raw records; not combinable with the other filters; use the answer's \`syncedUntil\` as the next value
 
 #### crm_get_contact
 Get a single contact by ID.
@@ -1581,7 +1581,7 @@ Search contacts by name, email, company, or other text fields.
 List conversations, optionally filtered by lead or account.
 - **leadId** (string, optional): Filter by lead
 - **channelConfigId** (string, optional): Filter by account (WhatsApp number, Facebook Page or Instagram account)
-- **updatedSince** (number | string, optional): Incremental sync — only records changed from this instant (ms or ISO), ascending, raw records; not combinable with the other filters
+- **updatedSince** (number | string, optional): Incremental sync — only records changed from this instant (ms or ISO; a date alone = 00:00 in the org timezone), ascending, raw records; not combinable with the other filters; use the answer's \`syncedUntil\` as the next value
 
 #### crm_list_whatsapp_channels
 List the organization's active channel accounts (WhatsApp numbers with canStart true; Instagram/Messenger accounts with canStart false). Despite the name it also lists Meta accounts so you can pick a \`channelConfigId\` to filter conversations; only WhatsApp entries can start conversations. Same as \`GET /api/v1/conversations/channels\`.
@@ -1675,7 +1675,7 @@ Log an activity on a lead (note, call, or email).
 
 #### crm_list_tasks
 List tasks with optional filters.
-- **updatedSince** (number | string, optional): Incremental sync — only records changed from this instant (ms or ISO), ascending, raw records; not combinable with the other filters
+- **updatedSince** (number | string, optional): Incremental sync — only records changed from this instant (ms or ISO; a date alone = 00:00 in the org timezone), ascending, raw records; not combinable with the other filters; use the answer's \`syncedUntil\` as the next value
 - **status** (string, optional): Filter by status (pending, in_progress, completed, cancelled)
 - **priority** (string, optional): Filter by priority
 - **assignedTo** (string, optional): Filter by assigned team member
@@ -1967,7 +1967,7 @@ Subscribe with the exact event names (or \`"*"\` for all); the \`appointment.*\`
 
 **Subscription rules.** Saving a subscription with a name that is not in the catalog is refused with the closest suggestion ("you meant campaign.canceled?"); names saved before the catalog existed stay and are only flagged. \`webhook.test\` is RESERVED (the "Enviar teste" button sends it to one webhook only): it cannot be subscribed and never appears in the event feed. Legacy spellings are kept on purpose: \`task.cancelled\`, \`calendar_event.cancelled\`, \`appointment.cancelled\` (two "l") vs \`campaign.canceled\`, \`handoff.canceled\` (one); \`teamMember.*\` is camelCase. **Opt-in event:** \`message.status_updated\` (one per delivery receipt — high volume) is delivered ONLY to webhooks that list it by name; a \`"*"\` subscription does not receive it. Receipts by watermark arrive as ONE event with \`messageIds[]\` (up to 200).
 
-**"Mascarar dados pessoais" (\`redactPii\`).** Each webhook has this option; new webhooks start with it ON, webhooks created before it keep the full payload until someone turns it on. With it ON (and ALWAYS in the event feed): free text and person identifiers are removed (\`content\`, \`text\`, \`note\`, \`notes\`, \`summary\`, \`senderName\`, \`senderLid\` and any e-mail field), phone fields keep only the last 4 digits (at any depth: nested objects and arrays), \`changes\`/\`previous\` become only the field names in \`changedFields\`, and \`lead.*\` events drop \`title\`. Fetch the details through the API with the ids in the payload (\`leadId\`, \`contactId\`, \`messageId\`…), with your key's permissions. Masking happens when the event is queued, before the body is built and signed; "Reenviar" resends the same stored body.
+**"Mascarar dados pessoais" (\`redactPii\`).** Each webhook has this option; new webhooks start with it ON, webhooks created before it keep the full payload until someone turns it on. With it ON (and ALWAYS in the event feed): free text and person identifiers are removed (\`content\`, \`text\`, \`note\`, \`notes\`, \`summary\`, \`senderName\`, \`senderLid\` and any e-mail field), phone fields keep only the last 4 digits (at any depth: nested objects and arrays), \`changes\`/\`previous\` become only the field names in \`changedFields\`, \`lead.*\` events drop \`title\` and \`reason\` (the typed closing reason; \`lossReasonKey\` stays), \`handoff.*\` drop \`reason\` and \`task.followup_needs_human\` drops \`reason\` (\`reasonCode\` stays). Fetch the details through the API with the ids in the payload (\`leadId\`, \`contactId\`, \`messageId\`…), with your key's permissions. Masking happens when the event is queued, before the body is built and signed; "Reenviar" resends the same stored body.
 
 ## Event feed (pull) — \`GET /api/v1/events\`
 

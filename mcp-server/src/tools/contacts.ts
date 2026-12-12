@@ -49,7 +49,7 @@ export function registerContactTools(server: McpServer, client: HnbCrmClient) {
       updatedSince: z
         .union([z.number(), z.string()])
         .optional()
-        .describe("Only records changed from this instant (epoch ms or ISO 8601), ascending by updatedAt; not combinable with the other filters"),
+        .describe("Incremental sync: only records changed from this instant (epoch ms or ISO 8601; a date alone = 00:00 of that day in the org timezone), ascending by updatedAt; not combinable with the other filters. The answer has syncedUntil: once hasMore is false, use it as the next updatedSince. At-least-once: dedupe by _id"),
       limit: z.number().int().min(1).max(500).optional().describe("Page size (max 500)"),
       cursor: z.string().optional().describe("nextCursor from the previous page"),
     },

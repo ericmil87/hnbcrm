@@ -1387,11 +1387,23 @@ cp -r .claude/skills/hnbcrm/ ~/.sua-plataforma/skills/hnbcrm/`}</CodeBlock>
                 })}
               </div>
               <p className="text-sm text-text-secondary">
-                Telefone completo: <code className="font-mono text-xs">contact.opted_out</code>,{" "}
-                <code className="font-mono text-xs">campaign.recipient_replied</code> e{" "}
-                <code className="font-mono text-xs">group.message.received</code>. Cada webhook tem a opção
-                &quot;Mascarar telefones&quot; (<code className="font-mono text-xs">redactPii</code>): ligada nos webhooks
-                novos (vão só os 4 últimos dígitos); os antigos seguem com o número inteiro até alguém ligar.
+                &quot;Mascarar dados pessoais (telefone, e-mail, textos)&quot; (<code className="font-mono text-xs">redactPii</code>):
+                ligada nos webhooks novos; os antigos seguem com o payload completo até alguém ligar. Ligada, saem do
+                corpo o texto de mensagens, notas e comentários, nomes de quem escreveu, e-mails e motivos digitados;
+                telefones vão só com os 4 últimos dígitos; edições trazem só os nomes dos campos (<code className="font-mono text-xs">changedFields</code>);
+                eventos de lead vêm sem o título. Busque o detalhe pela API com o id do payload. A máscara é aplicada
+                antes de montar e assinar o corpo; &quot;Reenviar&quot; manda o mesmo corpo guardado.
+              </p>
+              <p className="text-sm text-text-secondary">
+                <strong>Alto volume, só pelo nome:</strong> <code className="font-mono text-xs">message.status_updated</code>{" "}
+                (um por recibo de entrega) só chega ao webhook que o lista pelo nome; &quot;todos os eventos&quot; (<code className="font-mono text-xs">*</code>)
+                não o inclui. Recibos em lote (watermark) chegam como UM evento
+                com <code className="font-mono text-xs">messageIds</code> (até 200). O nome{" "}
+                <code className="font-mono text-xs">webhook.test</code> é reservado ao botão &quot;Enviar teste&quot; e não
+                pode ser assinado. <code className="font-mono text-xs">contact.updated</code> agora também dispara na
+                edição de campos: traz <code className="font-mono text-xs">changedFields</code> e mantém{" "}
+                <code className="font-mono text-xs">changes</code>/<code className="font-mono text-xs">previous</code> (vazios
+                na edição de campos).
               </p>
             </Card>
 
@@ -1590,7 +1602,13 @@ def hnbcrm_webhook():
                 (no MCP, <code className="font-mono text-xs">crm_poll_events</code>). Vem <strong>desligado</strong>: um
                 administrador liga em Configurações &gt; Feed de eventos. Desligado, a rota responde 409{" "}
                 <code className="font-mono text-xs">event_feed_disabled</code>. Os eventos ficam {EVENT_FEED_RETENTION_DAYS}{" "}
-                dias, aparecem uns 5 s depois de acontecer e chegam com telefone/e-mail mascarados.
+                dias e aparecem uns 5 s depois de acontecer. O que fica guardado: nome, hora e o{" "}
+                <code className="font-mono text-xs">data</code> com a máscara de dados pessoais acima sempre aplicada
+                (ids, situações, nomes de campos, telefone com 4 dígitos; nunca textos, nomes de quem escreveu nem
+                e-mails). Busque o detalhe pela API com o id. Desligar para de guardar na hora (o já guardado sai em
+                até 7 dias); religar volta a guardar dali em diante, sem o período desligado.{" "}
+                <code className="font-mono text-xs">GET /api/v1/me</code> diz se está ligado
+                (<code className="font-mono text-xs">eventFeed.enabled</code>).
               </p>
               <ul className="list-disc space-y-1 pl-5 text-sm text-text-secondary">
                 <li>
@@ -1612,7 +1630,8 @@ def hnbcrm_webhook():
                   <code className="font-mono text-xs">updatedSince</code> nas listas.
                 </li>
                 <li>
-                  <code className="font-mono text-xs">message.status_updated</code> é só webhook (volume alto).
+                  <code className="font-mono text-xs">message.status_updated</code> e{" "}
+                  <code className="font-mono text-xs">group.message.received</code> são só webhook (volume alto).
                 </li>
               </ul>
               <CodeBlock language="bash">{`curl -H "X-API-Key: $HNBCRM_API_KEY" \\
@@ -1624,12 +1643,16 @@ def hnbcrm_webhook():
               <p className="text-sm text-text-secondary">
                 <code className="font-mono text-xs">GET /leads</code>, <code className="font-mono text-xs">/contacts</code>,{" "}
                 <code className="font-mono text-xs">/conversations</code> e <code className="font-mono text-xs">/tasks</code>{" "}
-                aceitam <code className="font-mono text-xs">updatedSince</code> (ms ou ISO): só o que mudou desde o instante,
-                do mais antigo ao mais novo, sem os outros filtros. Siga o <code className="font-mono text-xs">nextCursor</code>{" "}
-                enquanto houver <code className="font-mono text-xs">hasMore</code> e guarde o maior{" "}
-                <code className="font-mono text-xs">updatedAt</code> visto. <code className="font-mono text-xs">GET /handoffs</code>{" "}
+                aceitam <code className="font-mono text-xs">updatedSince</code> (ms ou ISO; data sozinha = 00:00 no fuso da
+                organização): só o que mudou desde o instante, do mais antigo ao mais novo, sem os outros filtros. Siga o{" "}
+                <code className="font-mono text-xs">nextCursor</code> enquanto houver{" "}
+                <code className="font-mono text-xs">hasMore</code>; depois, use o{" "}
+                <code className="font-mono text-xs">syncedUntil</code> da resposta como o próximo{" "}
+                <code className="font-mono text-xs">updatedSince</code>. A entrega é ao menos uma vez: deduplique por{" "}
+                <code className="font-mono text-xs">_id</code>. <code className="font-mono text-xs">GET /handoffs</code>{" "}
                 aceita <code className="font-mono text-xs">conversationId</code>, <code className="font-mono text-xs">leadId</code> e{" "}
-                <code className="font-mono text-xs">since</code>.
+                <code className="font-mono text-xs">since</code> (mesmo <code className="font-mono text-xs">syncedUntil</code>; id
+                malformado = 400).
               </p>
             </Card>
 
