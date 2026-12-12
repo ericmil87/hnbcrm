@@ -49,6 +49,7 @@ import {
   type PortfolioChannel,
 } from "./lib/leadChannel";
 import { modulesOf } from "./lib/orgModules";
+import { isAgentActor } from "./lib/agentActor";
 import { assertOutboundAllowed } from "./lib/readOnly";
 import { permissionsValidator } from "./schema";
 import { completeLegacyPermissions, hasPermission, resolvePermissions, type Permissions, type Role } from "./lib/permissions";
@@ -1159,7 +1160,7 @@ async function startConversationCore(
       );
     }
     // O aceite é SEMPRE de uma pessoa (mesma regra do `notOnWhatsappAck`): membro `ai` não aceita.
-    if (optedOut && member.type === "ai") throw new ConvexError(HUMAN_ACK_REQUIRED_ERROR);
+    if (optedOut && isAgentActor(member)) throw new ConvexError(HUMAN_ACK_REQUIRED_ERROR);
 
     // 5. Contato (cria só com permissão de contatos, como `createContact`)
     let createdContact = false;

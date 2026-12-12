@@ -38,6 +38,7 @@ import {
 } from "./lib/groupAuth";
 import { buildAuditDescription } from "./lib/auditDescription";
 import { orgAiActive } from "./lib/agentSecurity";
+import { assertHumanActor } from "./lib/agentActor";
 import {
   groupPostContentValidator,
   groupPostScheduleValidator,
@@ -621,6 +622,9 @@ export async function activateHandler(ctx: MutationCtx, args: ActivateArgs) {
     const startedAndPaused = post.status === "paused" && post.startedAt !== undefined;
     const resuming = startedAndPaused && post.reactivationRequired !== true;
     const member = await authorizeGroupPost(ctx, post, "campaigns", startedAndPaused ? "manage" : "full", args.actorMemberId);
+    // Ato só de pessoa (1ª ativação e religar): a partir daqui o CRM escreve sozinho numa sala de gente real.
+    // O Copiloto chega com o membro HUMANO que confirmou a `pendingAction`.
+    assertHumanActor(member, "group_post_activate");
     if (startedAndPaused && !resuming) {
       await requireCampaignsFull(ctx, post.organizationId, args.actorMemberId, GROUP_POST_REACTIVATION_REQUIRED);
     }

@@ -25,6 +25,7 @@ import { configProvider } from "../channelConfigs";
 import { normalizeCampaignPhone, phoneLookupCandidates } from "./phone";
 import { isPhoneSuppressed } from "./campaignAudience";
 import { buildSearchText } from "./searchText";
+import { isAgentActor } from "./agentActor";
 
 /** Prefixo estável que a UI usa para abrir o aceite (como `OPT_OUT:`). */
 export const NOT_ON_WHATSAPP_SEND_PREFIX = "NOT_ON_WHATSAPP:";
@@ -403,7 +404,7 @@ export async function assertManualSendAllowed(
       `${NOT_ON_WHATSAPP_SEND_PREFIX} ${isMarkedNotOnWhatsapp(contact) ? NOT_ON_WHATSAPP_SEND_ERROR : NOT_FOUND_SEND_ERROR}`
     );
   }
-  if (member?.type === "ai") throw new ConvexError(HUMAN_ACK_REQUIRED_ERROR);
+  if (isAgentActor(member)) throw new ConvexError(HUMAN_ACK_REQUIRED_ERROR);
   return true;
 }
 

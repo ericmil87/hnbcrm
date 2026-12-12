@@ -12,6 +12,7 @@ import { trackT } from "./lib/pendingJobs.test-helper";
 import { api, internal } from "./_generated/api";
 import { Id } from "./_generated/dataModel";
 import schema from "./schema";
+import { DEFAULT_PERMISSIONS } from "./lib/permissions";
 
 const modules = import.meta.glob("./**/!(*.*.*)*.*s");
 const TEST_KEY = btoa("A".repeat(32));
@@ -292,5 +293,95 @@ describe("REST /api/v1/campaigns", () => {
 
     const other = await call(t, OTHER_KEY, "GET", `/api/v1/campaigns/safe-defaults?channelConfigId=${s.bridgeConfigId}`);
     expect(other.status).toBe(404);
+  });
+});
+
+// Frente J (P0-1): lançar, retomar, reenviar falhas de campanha CONCLUÍDA e remover opt-out são atos só de pessoa.
+// Mesmo com `campaigns: full`, a chave de um membro IA (`isAgentActor`) é recusada com 403 `human_ack_required`.
+describe("atos só de pessoa: chave de membro IA com campaigns:full", () => {
+  const AI_KEY = "hnb_test_ai_campaigns_0004";
+  async function seedAi(t: TestConvex<typeof schema>, organizationId: Id<"organizations">) {
+    await t.run(async (ctx) => {
+      const now = Date.now();
+      const aiId = await ctx.db.insert("teamMembers", {
+        organizationId, name: "Agente", role: "ai", type: "ai", status: "active",
+        permissions: { ...DEFAULT_PERMISSIONS.ai, campaigns: "full" }, createdAt: now, updatedAt: now,
+      } as any);
+      await ctx.db.insert("apiKeys", { organizationId, teamMemberId: aiId, name: AI_KEY, keyHash: await sha256Hex(AI_KEY), isActive: true, createdAt: now });
+    });
+  }
+
+  test("lançar com todos os aceites: 403 human_ack_required e a campanha segue rascunho; um humano lança", async () => {
+    const t = setup();
+    const s = await seed(t);
+    await seedAi(t, s.organizationId);
+    const created = await call(t, AI_KEY, "POST", "/api/v1/campaigns/create", draftBody(s.bridgeConfigId));
+    expect(created.status).toBe(201);
+    const campaignId = created.json.campaignId as string;
+    await call(t, AI_KEY, "POST", "/api/v1/campaigns/recipients", { campaignId, entries: [{ phone: "5511999990001" }] });
+    const refused = await call(t, AI_KEY, "POST", "/api/v1/campaigns/launch", {
+      campaignId, consentAck: true, bridgeRiskAck: true, groupMembersDmAck: true, overrideAck: true, overrideWord: "ENTENDO",
+    });
+    expect(refused.status).toBe(403);
+    expect(refused.json).toMatchObject({ code: "human_ack_required", humanRequired: true });
+    expect(refused.json.error).toMatch(/peça a uma pessoa da equipe para lançar/);
+    expect((await t.run((ctx) => ctx.db.get(campaignId as Id<"campaigns">)))?.status).toBe("draft");
+    const launched = await call(t, ADMIN_KEY, "POST", "/api/v1/campaigns/launch", { campaignId, consentAck: true, bridgeRiskAck: true });
+    expect(launched.status).toBe(200);
+  });
+
+  test("retomar: 403 para a IA, pausa intacta; pausar segue liberado", async () => {
+    const t = setup();
+    const s = await seed(t);
+    await seedAi(t, s.organizationId);
+    const created = await call(t, ADMIN_KEY, "POST", "/api/v1/campaigns/create", draftBody(s.bridgeConfigId));
+    const campaignId = created.json.campaignId as string;
+    await call(t, ADMIN_KEY, "POST", "/api/v1/campaigns/recipients", { campaignId, entries: [{ phone: "5511999990001" }] });
+    await call(t, ADMIN_KEY, "POST", "/api/v1/campaigns/launch", { campaignId, consentAck: true, bridgeRiskAck: true });
+    expect((await call(t, AI_KEY, "POST", "/api/v1/campaigns/pause", { campaignId })).status).toBe(200);
+    const refused = await call(t, AI_KEY, "POST", "/api/v1/campaigns/resume", { campaignId });
+    expect(refused.status).toBe(403);
+    expect(refused.json.code).toBe("human_ack_required");
+    expect((await t.run((ctx) => ctx.db.get(campaignId as Id<"campaigns">)))?.status).toBe("paused");
+    expect((await call(t, ADMIN_KEY, "POST", "/api/v1/campaigns/resume", { campaignId })).status).toBe(200);
+  });
+
+  test("reenviar falhas: concluída (volta a enviar) = 403 para a IA; pausada só reenfileira e passa", async () => {
+    const t = setup();
+    const s = await seed(t);
+    await seedAi(t, s.organizationId);
+    const created = await call(t, ADMIN_KEY, "POST", "/api/v1/campaigns/create", draftBody(s.bridgeConfigId));
+    const campaignId = created.json.campaignId as Id<"campaigns">;
+    await call(t, ADMIN_KEY, "POST", "/api/v1/campaigns/recipients", { campaignId, entries: [{ phone: "5511999990001" }] });
+    await call(t, ADMIN_KEY, "POST", "/api/v1/campaigns/launch", { campaignId, consentAck: true, bridgeRiskAck: true });
+    const failFirst = async (status: "completed" | "paused") =>
+      await t.run(async (ctx) => {
+        await ctx.db.patch(campaignId, { status });
+        for (const r of await ctx.db.query("campaignRecipients").withIndex("by_campaign_and_status", (q) => q.eq("campaignId", campaignId)).collect()) {
+          await ctx.db.patch(r._id, { status: "failed", errorCode: undefined });
+        }
+      });
+    await failFirst("completed");
+    const refused = await call(t, AI_KEY, "POST", "/api/v1/campaigns/retry-failed", { campaignId });
+    expect(refused.status).toBe(403);
+    expect(refused.json.code).toBe("human_ack_required");
+    expect((await t.run((ctx) => ctx.db.get(campaignId)))?.status).toBe("completed");
+    await failFirst("paused");
+    const paused = await call(t, AI_KEY, "POST", "/api/v1/campaigns/retry-failed", { campaignId });
+    expect(paused.status).toBe(200);
+    expect(paused.json).toMatchObject({ requeued: 1, resumeRequired: true });
+  });
+
+  test("remover opt-out: 403 para a IA e a linha fica; a IA ainda ADICIONA opt-out", async () => {
+    const t = setup();
+    const s = await seed(t);
+    await seedAi(t, s.organizationId);
+    const added = await call(t, AI_KEY, "POST", "/api/v1/opt-outs", { phone: "5511999990009", reason: "pediu" });
+    expect(added.status).toBe(201);
+    const refused = await call(t, AI_KEY, "DELETE", `/api/v1/opt-outs?optOutId=${added.json.optOutId}`);
+    expect(refused.status).toBe(403);
+    expect(refused.json.code).toBe("human_ack_required");
+    expect(await t.run((ctx) => ctx.db.get(added.json.optOutId as Id<"optOuts">))).not.toBeNull();
+    expect((await call(t, ADMIN_KEY, "DELETE", `/api/v1/opt-outs?optOutId=${added.json.optOutId}`)).status).toBe(200);
   });
 });

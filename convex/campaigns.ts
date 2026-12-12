@@ -85,6 +85,7 @@ import {
 import { scheduleWebhookEvent } from "./lib/webhookDispatch";
 import { assertAttachmentsInScope, canAccessLead, canSeeConversationId, loadMemberScope } from "./lib/memberScopeDb";
 import { ownsChannel, type MemberScope } from "./lib/memberScope";
+import { assertHumanActor } from "./lib/agentActor";
 
 const SNAPSHOT_BATCH_LEADS = 400;
 const MANUAL_CHUNK = 500;
@@ -2143,6 +2144,8 @@ export type LaunchCampaignArgs = ObjectType<typeof launchCampaignArgs> & Interna
 export async function launchCampaignHandler(ctx: MutationCtx, args: LaunchCampaignArgs) {
     const campaign = await getCampaignInOrg(ctx, args.campaignId);
     const member = await authorize(ctx, campaign.organizationId, "full", args.actorMemberId);
+    // Ato só de pessoa: os aceites (consentAck, bridgeRiskAck, groupMembersDmAck, overrideAck…) nunca vêm de agente.
+    assertHumanActor(member, "campaign_launch");
     const launchScope = await assertCampaignInScope(ctx, member, campaign);
     // Rascunho de segmento criado por admin no número do restrito congelaria a org inteira.
     if (campaign.audience.source === "segment") assertAudienceInScope(launchScope, "segment");
@@ -2510,6 +2513,8 @@ export type ResumeCampaignArgs = ObjectType<typeof resumeCampaignArgs> & Interna
 export async function resumeCampaignHandler(ctx: MutationCtx, args: ResumeCampaignArgs) {
     const campaign = await getCampaignInOrg(ctx, args.campaignId);
     const member = await authorize(ctx, campaign.organizationId, "manage", args.actorMemberId);
+    // Ato só de pessoa (o Copiloto chega aqui com o membro HUMANO que pediu).
+    assertHumanActor(member, "campaign_resume");
     await assertCampaignInScope(ctx, member, campaign);
     if (campaign.status !== "paused") throw new ConvexError("A campanha não está pausada");
     const config = await getChannelInOrg(ctx, campaign.channelConfigId, campaign.organizationId);
@@ -2637,6 +2642,8 @@ export async function retryFailedHandler(ctx: MutationCtx, args: RetryFailedArgs
       throw new ConvexError("Pause ou conclua a campanha antes de reenviar falhas");
     }
     const paused = campaign.status === "paused";
+    // Concluída volta a ENVIAR na hora: ato só de pessoa. Na pausada só reenfileira (quem envia é o `resume`).
+    if (!paused) assertHumanActor(member, "campaign_retry_completed");
     const now = Date.now();
     const failed = await ctx.db
       .query("campaignRecipients")
