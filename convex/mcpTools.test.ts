@@ -92,26 +92,7 @@ const ROUTES_WITHOUT_TOOL: Record<string, string> = {
  * Tools que ainda não têm o objeto de hints (4º argumento de `server.tool`). A lista só pode ENCOLHER: tool nova sem
  * hints falha; tool desta lista que ganhou hints também falha até sair daqui.
  */
-const TOOLS_WITHOUT_HINTS_YET = new Set([
-  "crm_list_conversations",
-  "crm_get_messages",
-  "crm_send_message",
-  "crm_list_whatsapp_channels",
-  "crm_start_conversation",
-  "crm_request_handoff",
-  "crm_list_handoffs",
-  "crm_accept_handoff",
-  "crm_reject_handoff",
-  "crm_create_lead",
-  "crm_list_leads",
-  "crm_get_lead",
-  "crm_update_lead",
-  "crm_delete_lead",
-  "crm_move_lead",
-  "crm_assign_lead",
-  "crm_list_boards",
-  "crm_list_team",
-]);
+const TOOLS_WITHOUT_HINTS_YET = new Set<string>([]);
 
 const DOC_COUNTS: Array<{ file: string; pattern: RegExp; hint: string }> = [
   { file: "mcp-server/package.json", pattern: /(\d+) tools to manage/, hint: '"description": "MCP server for HNBCRM — N tools to manage …"' },

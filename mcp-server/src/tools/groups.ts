@@ -79,7 +79,7 @@ export function registerGroupTools(server: McpServer, client: HnbCrmClient) {
         if (args.includeRemoved) params.includeRemoved = "true";
         return successResult(await client.get("/api/v1/groups", params));
       } catch (e: any) {
-        return errorResult(e.message);
+        return errorResult(e);
       }
     }
   );
@@ -95,7 +95,7 @@ export function registerGroupTools(server: McpServer, client: HnbCrmClient) {
           await client.get("/api/v1/groups/get", { groupChatId: args.groupChatId })
         );
       } catch (e: any) {
-        return errorResult(e.message);
+        return errorResult(e);
       }
     }
   );
@@ -117,7 +117,7 @@ export function registerGroupTools(server: McpServer, client: HnbCrmClient) {
       try {
         return successResult(await client.post("/api/v1/groups/send", args));
       } catch (e: any) {
-        return errorResult(e.message);
+        return errorResult(e);
       }
     }
   );
@@ -137,7 +137,7 @@ export function registerGroupTools(server: McpServer, client: HnbCrmClient) {
         if (args.channelConfigId) params.channelConfigId = args.channelConfigId;
         return successResult(await client.get("/api/v1/group-posts", params));
       } catch (e: any) {
-        return errorResult(e.message);
+        return errorResult(e);
       }
     }
   );
@@ -153,7 +153,7 @@ export function registerGroupTools(server: McpServer, client: HnbCrmClient) {
           await client.get("/api/v1/group-posts/get", { groupPostId: args.groupPostId })
         );
       } catch (e: any) {
-        return errorResult(e.message);
+        return errorResult(e);
       }
     }
   );
@@ -172,7 +172,7 @@ export function registerGroupTools(server: McpServer, client: HnbCrmClient) {
       try {
         return successResult(await client.post("/api/v1/group-posts/create", args));
       } catch (e: any) {
-        return errorResult(e.message);
+        return errorResult(e);
       }
     }
   );
@@ -186,7 +186,7 @@ export function registerGroupTools(server: McpServer, client: HnbCrmClient) {
       try {
         return successResult(await client.post("/api/v1/group-posts/pause", args));
       } catch (e: any) {
-        return errorResult(e.message);
+        return errorResult(e);
       }
     }
   );
@@ -203,7 +203,7 @@ export function registerGroupTools(server: McpServer, client: HnbCrmClient) {
       try {
         return successResult(await client.post("/api/v1/group-posts/approve", args));
       } catch (e: any) {
-        return errorResult(e.message);
+        return errorResult(e);
       }
     }
   );
@@ -222,7 +222,7 @@ export function registerGroupTools(server: McpServer, client: HnbCrmClient) {
         if (args.limit) params.limit = String(args.limit);
         return successResult(await client.get("/api/v1/groups/messages", params));
       } catch (e: any) {
-        return errorResult(e.message);
+        return errorResult(e);
       }
     }
   );
@@ -246,7 +246,7 @@ export function registerGroupTools(server: McpServer, client: HnbCrmClient) {
         const body = { groupChatId: args.groupChatId, monitored: args.monitored };
         return successResult(await client.post("/api/v1/groups/monitor", body));
       } catch (e: any) {
-        return errorResult(e.message);
+        return errorResult(e);
       }
     }
   );
@@ -260,7 +260,7 @@ export function registerGroupTools(server: McpServer, client: HnbCrmClient) {
       try {
         return successResult(await client.post("/api/v1/groups/sync", args));
       } catch (e: any) {
-        return errorResult(e.message);
+        return errorResult(e);
       }
     }
   );
@@ -280,7 +280,7 @@ export function registerGroupTools(server: McpServer, client: HnbCrmClient) {
       try {
         return successResult(await client.post("/api/v1/group-posts/update", args));
       } catch (e: any) {
-        return errorResult(e.message);
+        return errorResult(e);
       }
     }
   );
@@ -299,7 +299,7 @@ export function registerGroupTools(server: McpServer, client: HnbCrmClient) {
         const { confirm: _confirm, ...body } = args;
         return successResult(await client.post("/api/v1/group-posts/reject", body));
       } catch (e: any) {
-        return errorResult(e.message);
+        return errorResult(e);
       }
     }
   );

@@ -2311,48 +2311,96 @@ export const internalGetMessages = internalQuery({
       .withIndex("by_conversation_and_created", (q) => q.eq("conversationId", args.conversationId))
       .take(500);
 
-    // Batch fetch sender info
-    const senderMap = await batchGet(ctx.db, messages.map(m => m.senderId));
-
-    // Batch fetch attachment files
-    const allAttachmentIds = messages.flatMap(m => m.attachments ?? []);
-    const attachmentFileMap = await batchGet(ctx.db, allAttachmentIds);
-
-    // Generate URLs for attachment files
-    const attachmentUrlMap = new Map<string, string | null>();
-    await Promise.all(
-      Array.from(attachmentFileMap.entries()).map(async ([id, file]) => {
-        const url = await ctx.storage.getUrl(file.storageId);
-        attachmentUrlMap.set(id, url);
-      })
-    );
-
-    const messagesWithSenders = messages.map(message => {
-      const attachmentFiles = (message.attachments ?? []).map(fileId => {
-        const file = attachmentFileMap.get(fileId);
-        if (!file) return null;
-        return {
-          _id: file._id,
-          name: file.name,
-          mimeType: file.mimeType,
-          size: file.size,
-          url: attachmentUrlMap.get(fileId) ?? null,
-          // Dimensões da imagem (quando gravadas): a bolha reserva o espaço.
-          ...(file.width && file.height ? { width: file.width, height: file.height } : {}),
-        };
-      }).filter(Boolean);
-
-      const { searchNorm: _searchNorm, ...messageFields } = message;
-      return {
-        ...messageFields,
-        sender: message.senderId ? senderMap.get(message.senderId) ?? null : null,
-        attachmentFiles,
-      };
-    });
-
-    return messagesWithSenders;
+    return await decorateApiMessages(ctx, messages);
   },
 });
+
+/**
+ * REST `GET /conversations/messages` (MCP `crm_get_messages`): página das mensagens MAIS RECENTES (ordem cronológica
+ * dentro da página) + `nextCursor` para as anteriores. `null` = conversa inexistente, de outra org ou fora da carteira
+ * (a rota responde 404); `"invalid_cursor"` = cursor que não é um `nextCursor` válido (400). `internalGetMessages` (as 500 mais antigas, array) fica para os chamadores internos.
+ */
+export const internalGetMessagesPage = internalQuery({
+  args: {
+    conversationId: v.id("conversations"),
+    organizationId: v.id("organizations"),
+    actorMemberId: v.optional(v.id("teamMembers")),
+    limit: v.number(),
+    cursor: v.optional(v.string()),
+  },
+  returns: v.any(),
+  handler: async (ctx, args) => {
+    const conversation = await ctx.db.get(args.conversationId);
+    if (!conversation || conversation.organizationId !== args.organizationId) return null;
+    const scope = await actorScopeOrNull(ctx, args.organizationId, args.actorMemberId);
+    if (!scope || !(await canSeeConversationDoc(ctx, scope, conversation))) return null;
+
+    const numItems = Math.max(1, Math.min(Math.floor(args.limit), 500));
+    let page;
+    try {
+      page = await ctx.db
+        .query("messages")
+        .withIndex("by_conversation_and_created", (q) => q.eq("conversationId", args.conversationId))
+        .order("desc")
+        .paginate({ numItems, cursor: args.cursor ?? null });
+    } catch {
+      // Cursor que não veio de `nextCursor` (ou de outra consulta): a rota responde 400.
+      if (args.cursor) return "invalid_cursor";
+      throw new Error("Could not read messages");
+    }
+
+    const messages = await decorateApiMessages(ctx, [...page.page].reverse());
+    return {
+      messages,
+      hasMore: !page.isDone,
+      nextCursor: page.isDone ? null : page.continueCursor,
+    };
+  },
+});
+
+/** Remetente + anexos com URL, sem `searchNorm`: o formato das mensagens na REST. */
+async function decorateApiMessages(ctx: QueryCtx, messages: Doc<"messages">[]) {
+  // Batch fetch sender info
+  const senderMap = await batchGet(ctx.db, messages.map(m => m.senderId));
+
+  // Batch fetch attachment files
+  const allAttachmentIds = messages.flatMap(m => m.attachments ?? []);
+  const attachmentFileMap = await batchGet(ctx.db, allAttachmentIds);
+
+  // Generate URLs for attachment files
+  const attachmentUrlMap = new Map<string, string | null>();
+  await Promise.all(
+    Array.from(attachmentFileMap.entries()).map(async ([id, file]) => {
+      const url = await ctx.storage.getUrl(file.storageId);
+      attachmentUrlMap.set(id, url);
+    })
+  );
+
+  const messagesWithSenders = messages.map(message => {
+    const attachmentFiles = (message.attachments ?? []).map(fileId => {
+      const file = attachmentFileMap.get(fileId);
+      if (!file) return null;
+      return {
+        _id: file._id,
+        name: file.name,
+        mimeType: file.mimeType,
+        size: file.size,
+        url: attachmentUrlMap.get(fileId) ?? null,
+        // Dimensões da imagem (quando gravadas): a bolha reserva o espaço.
+        ...(file.width && file.height ? { width: file.width, height: file.height } : {}),
+      };
+    }).filter(Boolean);
+
+    const { searchNorm: _searchNorm, ...messageFields } = message;
+    return {
+      ...messageFields,
+      sender: message.senderId ? senderMap.get(message.senderId) ?? null : null,
+      attachmentFiles,
+    };
+  });
+
+  return messagesWithSenders;
+}
 
 // Internal: Send message
 export const internalSendMessage = internalMutation({

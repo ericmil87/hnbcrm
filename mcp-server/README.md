@@ -223,7 +223,7 @@ cp -r .claude/skills/hnbcrm/ ~/.openclaw/workspace/skills/hnbcrm/
 | Tool | Description |
 |------|-------------|
 | `crm_list_conversations` | List conversations, optionally filtered by lead |
-| `crm_get_messages` | Get all messages in a conversation thread (with `translatedText` / `metadata.translation` when the translation module is on) |
+| `crm_get_messages` | Get a conversation's messages, most recent first, paginated with `limit`/`cursor` (with `translatedText` / `metadata.translation` when the translation module is on) |
 | `crm_send_message` | Send a message or internal note in a conversation; optional `language` (`auto`, `off` or a code) for translation |
 | `crm_list_whatsapp_channels` | List the organization's active WhatsApp numbers that can start conversations |
 | `crm_start_conversation` | Start a 1:1 WhatsApp conversation (verifies the number on bridge, reuses or creates the lead) |

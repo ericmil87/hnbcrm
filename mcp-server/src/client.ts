@@ -147,6 +147,17 @@ export class HnbCrmClient {
     return this.apiKey ? text.split(this.apiKey).join("[redacted]") : text;
   }
 
+  /** Error body without the API key (it reaches the agent through `errorResult`). */
+  private redactBody(data: unknown): Record<string, any> {
+    if (!data || typeof data !== "object" || Array.isArray(data)) return {};
+    if (!this.apiKey) return data as Record<string, any>;
+    try {
+      return JSON.parse(this.redact(JSON.stringify(data)));
+    } catch {
+      return {};
+    }
+  }
+
   /** Sliding 60 s window over write attempts; throws instead of calling the server when full. */
   private takeWriteSlot(method: Method, path: string) {
     if (this.maxWritesPerMinute <= 0) return;
@@ -212,7 +223,7 @@ export class HnbCrmClient {
 
       if (res.ok) return res.json();
 
-      const data: Record<string, any> = await res.json().catch(() => ({}));
+      const data: Record<string, any> = this.redactBody(await res.json().catch(() => ({})));
       const serverMessage = this.redact(typeof data.error === "string" && data.error ? data.error : `HTTP ${res.status}`);
       if (res.status !== 429 && res.status !== 503) {
         throw new HnbCrmApiError(serverMessage, res.status, data);

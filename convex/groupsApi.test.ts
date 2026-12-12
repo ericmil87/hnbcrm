@@ -420,8 +420,8 @@ describe("REST /api/v1/groups", () => {
     const t = setup();
     await seed(t);
     const res = await t.fetch("/api/v1/groups", { method: "GET" });
-    // `authenticateApiKey` lança e o mapa de erro das rotas de grupo vira 400.
-    expect(res.status).toBe(400);
+    // `authenticateApiKey` lança; a borda única (`errorResponse` → `lib/restErrors.ts`) responde 401 em toda rota.
+    expect(res.status).toBe(401);
     expect((await res.json()).error).toMatch(/API key required/i);
   });
 });

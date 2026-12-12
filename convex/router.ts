@@ -44,6 +44,8 @@ import { clientIpKey } from "./lib/onboardingBudget";
 import { LANGUAGE_CODES, normalizeLanguageCode } from "./lib/languages";
 import { IDEMPOTENCY_REUSED_MESSAGE } from "./lib/schedBookingOps";
 import { isoWithOffset } from "./lib/schedBookingEffects";
+import { classifyRestError, sanitizeRestErrorMessage } from "./lib/restErrors";
+import { DEFAULT_ORG_TIMEZONE, needsOrgTimezone, parseTaskDate, type EpochParse } from "./lib/restParams";
 import { apiAppointment, apiConfigDoc, apiConflict, apiParty, cleanBodyText, isReadLimitError, parseWhen, restIdempotencyKey, type SchedAppointmentId, withTimes } from "./lib/schedRestView";
 
 /** Valores aceitos em `GET /api/v1/contacts?relation=`. */
@@ -86,10 +88,12 @@ function handleOptions() {
 }
 
 // Standard error response
-function errorResponse(message: string, status: number = 500) {
-  // Rate-limit failures bubble up as thrown errors from authenticateApiKey —
-  // map them to 429 here so every /api/v1 route answers correctly
-  const finalStatus = message.includes("Rate limit exceeded") ? 429 : status;
+function errorResponse(rawMessage: string, status: number = 500) {
+  // Porta única da borda de erro: sem pilha/caminho interno na mensagem; chave ausente/inválida = 401 e o 500 padrão
+  // vira 400/403/404 quando a mensagem diz o que houve (`lib/restErrors.ts`).
+  // Rate-limit failures bubble up as thrown errors from authenticateApiKey — 429 (and the 401 of a bad key) are
+  // decided on the RAW text, before cleaning, so every /api/v1 route answers correctly.
+  const { message, status: finalStatus } = classifyRestError(rawMessage, status);
   // The per-key window is a fixed minute (apiKeys.updateLastUsed): 60 s is the safe upper bound to wait.
   const retryAfter: Record<string, string> = finalStatus === 429 ? { "Retry-After": "60" } : {};
   return new Response(JSON.stringify({ error: message, code: finalStatus }), {
@@ -104,6 +108,22 @@ function jsonResponse(data: Record<string, unknown>, status: number = 200) {
     status,
     headers: { "Content-Type": "application/json", ...corsHeaders },
   });
+}
+
+/**
+ * Data de tarefa da REST (`lib/restParams.ts`): só lê o fuso da org quando o texto não traz `Z`/offset.
+ */
+async function taskDateParam(ctx: any, organizationId: Id<"organizations">, raw: unknown, field: string): Promise<EpochParse> {
+  let tz = DEFAULT_ORG_TIMEZONE;
+  if (needsOrgTimezone(raw)) {
+    tz = ((await ctx.runQuery(internal.schedulingRest.internalTimezone, { organizationId })) as string) || DEFAULT_ORG_TIMEZONE;
+  }
+  try {
+    return parseTaskDate(raw, field, tz);
+  } catch {
+    // Fuso gravado na org inválido: lê no fuso padrão do produto em vez de responder 500.
+    return parseTaskDate(raw, field, DEFAULT_ORG_TIMEZONE);
+  }
 }
 
 // API Key authentication helper — resolves permissions from apiKey > teamMember > role defaults
@@ -590,7 +610,7 @@ http.route({
       const boardId = url.searchParams.get("boardId");
       const stageId = url.searchParams.get("stageId");
       const assignedTo = url.searchParams.get("assignedTo");
-      const limit = Math.min(parseInt(url.searchParams.get("limit") || "200"), 500);
+      const limit = parseLimit(url.searchParams.get("limit"), 200, 500);
       const cursor = url.searchParams.get("cursor") || undefined;
 
       const result = await ctx.runQuery(internal.leads.internalGetLeads, {
@@ -658,6 +678,7 @@ http.route({
         tags: body.tags,
         customFields: body.customFields,
         sourceId: body.sourceId,
+        qualification: body.qualification ?? undefined, // null = ausente
         teamMemberId: apiKeyRecord.teamMemberId,
       });
 
@@ -1048,7 +1069,7 @@ http.route({
       if (denied) return denied;
       const url = new URL(request.url);
       const leadId = url.searchParams.get("leadId");
-      const limit = Math.min(parseInt(url.searchParams.get("limit") || "200"), 500);
+      const limit = parseLimit(url.searchParams.get("limit"), 200, 500);
       const cursor = url.searchParams.get("cursor") || undefined;
       // `kind` ausente = `direct`: a rota devolve só conversa 1 a 1, como antes
       // da v0.57. Sala de grupo (sem lead nem contato) só sai quando pedida.
@@ -1094,13 +1115,20 @@ http.route({
       const conversationId = url.searchParams.get("conversationId");
       if (!conversationId) return errorResponse("conversationId required", 400);
 
-      const messages = await ctx.runQuery(internal.conversations.internalGetMessages, {
+      // As MAIS RECENTES primeiro na paginação (página em ordem cronológica); `nextCursor` traz as anteriores.
+      // Conversa inexistente, de outra org ou fora da carteira = 404 (antes: 200 com lista vazia).
+      const page = await ctx.runQuery(internal.conversations.internalGetMessagesPage, {
         actorMemberId: apiKeyRecord.teamMemberId,
         conversationId: conversationId as Id<"conversations">,
         organizationId: apiKeyRecord.organizationId,
+        // Sem `limit` = 500 (o teto antigo: cliente REST e MCP 0.7.0 não mandam limit e esperam "todas").
+        limit: parseLimit(url.searchParams.get("limit"), 500, 500),
+        cursor: url.searchParams.get("cursor") || undefined,
       });
+      if (!page) return errorResponse("Conversation not found", 404);
+      if (page === "invalid_cursor") return errorResponse("Invalid cursor: use nextCursor from the previous page", 400);
 
-      return jsonResponse({ messages });
+      return jsonResponse(page);
     } catch (error) {
       return errorResponse(error instanceof Error ? error.message : "Internal server error");
     }
@@ -1531,7 +1559,7 @@ http.route({
       if (denied) return denied;
       const url = new URL(request.url);
       const status = url.searchParams.get("status") as "pending" | "accepted" | "rejected" | null;
-      const limit = Math.min(parseInt(url.searchParams.get("limit") || "200"), 500);
+      const limit = parseLimit(url.searchParams.get("limit"), 200, 500);
       const cursor = url.searchParams.get("cursor") || undefined;
 
       const result = await ctx.runQuery(internal.handoffs.internalGetHandoffs, {
@@ -2370,7 +2398,7 @@ http.route({
       const url = new URL(request.url);
       const leadId = url.searchParams.get("leadId");
       if (!leadId) return errorResponse("leadId required", 400);
-      const limit = Math.min(parseInt(url.searchParams.get("limit") || "50"), 200);
+      const limit = parseLimit(url.searchParams.get("limit"), 50, 200);
       const cursor = url.searchParams.get("cursor") || undefined;
 
       const result = await ctx.runQuery(internal.activities.internalGetActivities, {
@@ -2991,9 +3019,14 @@ http.route({
       const contactId = url.searchParams.get("contactId");
       const type = url.searchParams.get("type") as any || undefined;
       const activityType = url.searchParams.get("activityType") as any || undefined;
-      const dueBefore = url.searchParams.get("dueBefore") ? Number(url.searchParams.get("dueBefore")) : undefined;
-      const dueAfter = url.searchParams.get("dueAfter") ? Number(url.searchParams.get("dueAfter")) : undefined;
-      const limit = Math.min(parseInt(url.searchParams.get("limit") || "200"), 500);
+      // Data inválida = 400 (antes `Number(iso)` = NaN e o filtro sumia em silêncio).
+      const dueBeforeParsed = await taskDateParam(ctx, apiKeyRecord.organizationId, url.searchParams.get("dueBefore"), "dueBefore");
+      if (!dueBeforeParsed.ok) return errorResponse(dueBeforeParsed.error, 400);
+      const dueAfterParsed = await taskDateParam(ctx, apiKeyRecord.organizationId, url.searchParams.get("dueAfter"), "dueAfter");
+      if (!dueAfterParsed.ok) return errorResponse(dueAfterParsed.error, 400);
+      const dueBefore = dueBeforeParsed.value;
+      const dueAfter = dueAfterParsed.value;
+      const limit = parseLimit(url.searchParams.get("limit"), 200, 500);
       const cursor = url.searchParams.get("cursor") || undefined;
 
       const result = await ctx.runQuery(internal.tasks.internalGetTasks, {
@@ -3061,8 +3094,11 @@ http.route({
         organizationId: apiKeyRecord.organizationId,
         teamMemberId: apiKeyRecord.teamMemberId,
       });
+      // `limit` opcional (antes ignorado): corta a fila já ordenada por urgência.
+      const rawLimit = new URL(request.url).searchParams.get("limit");
+      const limited = rawLimit ? (tasks as unknown[]).slice(0, parseLimit(rawLimit, 500, 500)) : tasks;
 
-      return jsonResponse({ tasks });
+      return jsonResponse({ tasks: limited });
     } catch (error) {
       return errorResponse(error instanceof Error ? error.message : "Internal server error");
     }
@@ -3135,6 +3171,14 @@ http.route({
       if (denied) return denied;
       const body = await request.json();
       if (!body.title) return errorResponse("title required", 400);
+      const due = await taskDateParam(ctx, apiKeyRecord.organizationId, body.dueDate, "dueDate");
+      if (!due.ok) return errorResponse(due.error, 400);
+      let recurrence = body.recurrence;
+      if (recurrence && typeof recurrence === "object" && recurrence.endDate !== undefined) {
+        const end = await taskDateParam(ctx, apiKeyRecord.organizationId, recurrence.endDate, "recurrence.endDate");
+        if (!end.ok) return errorResponse(end.error, 400);
+        recurrence = { ...recurrence, endDate: end.value };
+      }
 
       const taskId = await ctx.runMutation(internal.tasks.internalCreateTask, {
         organizationId: apiKeyRecord.organizationId,
@@ -3143,11 +3187,11 @@ http.route({
         priority: body.priority || "medium",
         activityType: body.activityType,
         description: body.description,
-        dueDate: body.dueDate,
+        dueDate: due.value,
         leadId: body.leadId ? (body.leadId as Id<"leads">) : undefined,
         contactId: body.contactId ? (body.contactId as Id<"contacts">) : undefined,
         assignedTo: body.assignedTo ? (body.assignedTo as Id<"teamMembers">) : undefined,
-        recurrence: body.recurrence,
+        recurrence,
         checklist: body.checklist,
         tags: body.tags,
         teamMemberId: apiKeyRecord.teamMemberId,
@@ -3171,21 +3215,36 @@ http.route({
       if (denied) return denied;
       const body = await request.json();
       if (!body.taskId) return errorResponse("taskId required", 400);
+      const due = await taskDateParam(ctx, apiKeyRecord.organizationId, body.dueDate, "dueDate");
+      if (!due.ok) return errorResponse(due.error, 400);
+      const hasAssignee = Object.prototype.hasOwnProperty.call(body, "assignedTo");
+      if (hasAssignee && body.assignedTo !== null && body.assignedTo !== "" &&
+        (typeof body.assignedTo !== "string" || !SCHED_ID_RE.test(body.assignedTo))) {
+        return errorResponse("assignedTo must be a team member id (or null to remove the assignee)", 400);
+      }
 
+      // `assignedTo` e `checklist` eram descartados com `success: true`; agora entram na MESMA mutation (atômico).
+      // `assignedTo`: id = novo responsável único (mesma regra de POST /tasks/assign, `assertAssignableMember`);
+      // `null`/"" = sem responsável; ausente = não mexe; já responsável (mesmo entre vários) = nada muda.
       await ctx.runMutation(internal.tasks.internalUpdateTask, {
         taskId: body.taskId as Id<"tasks">,
         title: body.title,
         description: body.description,
         priority: body.priority,
         activityType: body.activityType,
-        dueDate: body.dueDate,
+        dueDate: due.value,
         tags: body.tags,
+        checklist: body.checklist,
+        ...(hasAssignee ? { assignee: { to: body.assignedTo ? String(body.assignedTo) : undefined } } : {}),
         teamMemberId: apiKeyRecord.teamMemberId,
       });
 
       return jsonResponse({ success: true });
     } catch (error) {
-      return errorResponse(error instanceof Error ? error.message : "Internal server error");
+      const raw = error instanceof Error ? error.message : "Internal server error";
+      // Responsável inválido (outra org, removido, id de outra tabela) = 400 citando `assignedTo`.
+      if (sanitizeRestErrorMessage(raw).startsWith("assignedTo:")) return errorResponse(raw, 400);
+      return errorResponse(raw);
     }
   }),
 });

@@ -102,6 +102,8 @@ API keys resolve permissions in a chain: key-level permissions > team member per
 X-API-Key: your-api-key-here
 \`\`\`
 
+A missing or invalid key answers **401** (\`{ "error": "API key required" | "Invalid API key", "code": 401 }\`) on every route. Error bodies are always \`{ error, code }\` with a readable message — never a stack trace or an internal file path; a malformed id is a 400 naming the field and the expected type, and an unknown id is a 404.
+
 ### Permission enforcement (route → permission)
 
 **EVERY \`/api/v1\` route enforces a minimum permission**, not just the data export/import ones. The check runs right after key authentication; a key that resolves to a lower level gets \`403 { "error": "Permissão insuficiente", "code": 403 }\` — identical body on every route. The required level MIRRORS the equivalent in-app function: where the app calls \`requirePermission(ctx, org, category, level)\` the route requires the same pair; where the app only requires org membership the route requires the category's lowest read level. Routes not listed below are rejected (fail-closed). The source of truth is \`ROUTE_PERMISSIONS\` in \`convex/router.ts\`.
@@ -653,7 +655,7 @@ Get a single lead.
 #### POST /api/v1/leads/update
 Update lead fields.
 
-**Body:** leadId (required), title, value, priority, temperature, tags, customFields, sourceId
+**Body:** leadId (required), title, value, priority, temperature, tags, customFields, sourceId, qualification (BANT: \`{ budget?, authority?, need?, timeline? }\` booleans; \`null\` = not sent; \`score\` is recomputed as the count of true values and the change is logged on the lead timeline as \`qualification_update\`; a BANT-only update emits only \`lead.qualification_updated\`, like the app)
 
 **Response:** \`{ success: true }\`
 
@@ -748,11 +750,13 @@ group room.
 #### GET /api/v1/conversations/messages
 Get messages for a conversation. Works for a group room's conversation too (its id is \`group.conversationId\` from \`GET /api/v1/groups/get\`) — unlike the curated \`GET /api/v1/groups/messages\`, this returns the full message document, including \`metadata\`. On a group conversation, \`metadata.mediaDeferred\` marks an attachment the v0.62 media policy chose not to download (\`{ kind, mimeType?, filename?, fileLength?, expiresAt, reason: "policy", expired?, tooBig?, rejected? }\`) and \`metadata.mediaPurged\` marks one removed later by the storage cleanup job (\`{ at, kind }\`).
 
-**Query params:** conversationId (required)
+**Query params:** conversationId (required), limit (default 500, max 500), cursor (an invalid cursor is a 400)
+
+Pagination starts from the MOST RECENT messages: each page holds the latest messages not returned yet, in chronological order inside the page; pass \`nextCursor\` as \`cursor\` to read older ones. An unknown conversation, one from another organization or one outside the key's scope answers **404** \`Conversation not found\` (before, it answered 200 with an empty list and returned only the 500 OLDEST messages).
 
 When the translation module is on, messages may carry \`translatedText\` and \`metadata.translation\` (see "Automatic translation"). \`content\` is always the text that travelled the channel.
 
-**Response:** \`{ messages: [...] }\`
+**Response:** \`{ messages: [...], nextCursor, hasMore }\`
 
 #### POST /api/v1/conversations/send
 Send a message to a conversation. Supports file attachments and replying to (quoting) another message.
@@ -980,7 +984,7 @@ Note (P1): task responses from every GET/list endpoint below now include the raw
 #### GET /api/v1/tasks
 List tasks with optional filters and cursor-based pagination.
 
-**Query params:** status, priority, assignedTo, leadId, contactId, type, activityType, dueBefore, dueAfter, limit, cursor (all optional)
+**Query params:** status (pending, in_progress, completed, cancelled), priority, assignedTo, leadId, contactId, type, activityType, dueBefore, dueAfter, limit, cursor (all optional). Task dates (\`dueDate\`, \`recurrence.endDate\`, \`dueBefore\`, \`dueAfter\`) accept unix time in MILLISECONDS (a number below 1e11 looks like seconds and is a 400; decimals are truncated) or an ISO 8601 string. With \`Z\` or an offset (\`2026-12-14T15:00:00-03:00\`) it is that instant. WITHOUT an offset (\`2026-12-14T15:00\`) it is read in the ORGANIZATION's timezone (\`settings.timezone\`). A date alone (\`2026-12-14\`) means 23:59 of that day in the organization's timezone — what the app stores when a due date is picked without a time. Impossible dates (\`2026-02-30\`), a time that does not exist in that timezone (daylight-saving gap) and anything else are a 400; a date is never silently ignored.
 
 **Response:** \`{ tasks: [...], nextCursor, hasMore }\`
 
@@ -992,7 +996,9 @@ Get a single task.
 **Response:** \`{ task: {...} }\`. Since v0.60, the task document also carries an \`aiFollowUp\` field (\`null\` when the task is not an AI follow-up): \`{ status: "scheduled"|"queued"|"drafted"|"done"|"not_needed"|"needs_human"|"canceled", dueAt, note: string|null, reason: string|null, chainIndex, conversationId, agentMemberId }\`. This means the AI attendant that owns the task is going to re-read the conversation and act on it (send a message, or decide none is needed) at \`dueAt\` — a bot editing \`dueDate\`/\`assignedTo\` on such a task is changing when/whether a customer gets contacted, not just reassigning busywork. Scheduling or resolving a follow-up is app/attendant-only for now — there is no write endpoint for \`aiFollowUps\` yet.
 
 #### GET /api/v1/tasks/my
-Get the authenticated agent's pending and in-progress tasks.
+Get the authenticated agent's pending and in-progress tasks, most urgent first.
+
+**Query params:** limit (optional, max 500)
 
 **Response:** \`{ tasks: [...] }\`
 
@@ -1021,11 +1027,11 @@ Create a new task or reminder.
 | priority | string | no | low, medium, high, urgent (default: medium) |
 | activityType | string | no | todo, call, email, follow_up, meeting, research |
 | description | string | no | Detailed description |
-| dueDate | number | no | Due date (timestamp ms) |
+| dueDate | number \\| string | no | Due date: ms or ISO 8601; without offset = organization timezone; date alone = 23:59 there (see GET /tasks) |
 | leadId | Id | no | Associated lead |
 | contactId | Id | no | Associated contact |
 | assignedTo | Id | no | Team member to assign |
-| recurrence | object | no | {pattern, endDate?} |
+| recurrence | object | no | {pattern, endDate?} (endDate: same date rules as dueDate) |
 | checklist | array | no | [{id, title, completed}] |
 | tags | string[] | no | Tags |
 
@@ -1034,7 +1040,7 @@ Create a new task or reminder.
 #### POST /api/v1/tasks/update
 Update task fields.
 
-**Body:** taskId (required), title, description, priority, activityType, dueDate, tags
+**Body:** taskId (required), title, description, priority, activityType, dueDate (same date rules as GET /tasks), tags, checklist (\`[{id, title, completed}]\`, replaces the whole list), assignedTo (team member id: if already an assignee nothing changes and the other assignees are kept; otherwise it becomes the single assignee, same rule as \`POST /tasks/assign\`; \`null\` = no assignee; omitted = unchanged; an invalid id or a member that cannot be assigned is a 400 whose message starts with \`assignedTo\`). Everything is applied in one transaction: an invalid assignee fails the whole call.
 
 **Response:** \`{ success: true }\`
 
