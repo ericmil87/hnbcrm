@@ -545,7 +545,7 @@ describe("porta única setContactRelationCore", () => {
 
     const webhookJobs = await t.run(async (ctx) =>
       (await ctx.db.system.query("_scheduled_functions").collect()).filter(
-        (f) => f.name.includes("triggerWebhooks")
+        (f) => f.name.includes("internalEnqueueEvent")
       )
     );
     const events = webhookJobs.map((f) => (f.args[0] as { event: string }).event);

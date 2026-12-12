@@ -61,6 +61,17 @@ describe("buildRequestOptions", () => {
     expect((o as { servername?: string }).servername).toBeUndefined();
     expect(o.port).toBe(8443);
   });
+
+  it("POST (webhook) leva método e Content-Length; http legado continua com IP fixo", async () => {
+    const post = buildRequestOptions({ ...base("hooks.com.br", "https://hooks.com.br/x"), method: "POST", body: "{\"a\":\"é\"}" });
+    expect(post.method).toBe("POST");
+    expect((post.headers as Record<string, number>)["Content-Length"]).toBe(Buffer.byteLength("{\"a\":\"é\"}"));
+    const plain = buildRequestOptions({ ...base("hooks.com.br", "http://hooks.com.br/x"), method: "POST", body: "" });
+    expect(plain.protocol).toBe("http:");
+    expect(plain.port).toBe(80);
+    const r = await callLookup(plain.lookup as unknown as ReturnType<typeof makePinnedLookup>, "hooks.com.br", {});
+    expect(r.addr).toBe("93.184.216.34");
+  });
 });
 
 describe("decodedBody", () => {

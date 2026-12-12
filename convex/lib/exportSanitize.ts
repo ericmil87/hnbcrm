@@ -36,6 +36,8 @@ export const EXCLUDED_BACKUP_TABLES: readonly string[] = [
   "schedReminders",
   // Chaves de idempotência da REST (send-template): registro técnico de 24 h, sem valor num restore.
   "restIdempotencyKeys",
+  // Contadores do teto de envio de agente pela REST (janelas de 1 min/1 h): estado técnico, sem valor num restore.
+  "agentSendCounters",
   "apiKeys",
   "orgSecrets",
   // Descriptor CIFRADO da mídia de grupo não baixada (carrega o `MediaKey`).
@@ -123,6 +125,12 @@ export const EXCLUDED_BACKUP_TABLES: readonly string[] = [
   "telegramRelayBuffer",
   "telegramAutoSteps",
   "telegramSuggestions",
+  // Webhooks de saída: fila/histórico técnico das entregas, corpos guardados para nova
+  // tentativa (7 dias) e estado do worker. Registro técnico, sem valor num restore.
+  "webhookDeliveries",
+  "webhookPayloads",
+  "webhookDeliveryState",
+  "webhookDeliveryHealth",
 ];
 
 /**

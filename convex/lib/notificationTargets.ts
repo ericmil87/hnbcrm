@@ -62,6 +62,8 @@ export function notificationTargetPath(type: NotificationType | string, d: Notif
       const path = d.data?.path;
       return typeof path === "string" && /^\/app\/[\w\-/?=&%.]*$/.test(path) ? path : "/app/painel";
     }
+    case "webhook_auto_disabled":
+      return "/app/configuracoes?secao=webhooks";
     case "ai_followup_needs_human":
       return d.taskId ? `/app/tarefas?task=${d.taskId}` : (conversation ?? "/app/tarefas");
     default:

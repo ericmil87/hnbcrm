@@ -1,5 +1,5 @@
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { randomUUID } from "node:crypto";
+import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { HnbCrmApiError, HnbCrmClientError, type WriteOptions } from "./client.js";
 
 // Pilha/caminho interno que um backend antigo ainda possa devolver ("… at handler (../convex/leads.ts:1503:19)").
@@ -16,20 +16,46 @@ function cleanMessage(message: string): string {
  * a client-side failure keeps its `code` (timeout, read_only, local_write_limit, network). Never carries the API key:
  * the client already redacts message and body.
  */
-export function errorResult(error: unknown) {
+/**
+ * What the agent should do next for each structured refusal of the send / "human only" guards (security round,
+ * front J). Keyed by the body `code` the REST API returns.
+ */
+export const NEXT_STEP_BY_CODE: Record<string, string> = {
+  human_ack_required:
+    "Only a person can do this (launching or resuming a campaign, retrying failures of a completed campaign or of one paused by the plan quota, removing an opt-out, activating a group post, approving a group post text, changing targets/schedule/content of an ACTIVE group post, or acknowledging a warning such as optOutAck or notOnWhatsappAck). Do NOT retry with this API key: leave everything ready (draft, post, message) and ask a human on the team to finish it in the HNBCRM app.",
+  non_customer:
+    "This contact is marked as not a customer (personal, team, supplier, partner or automated): AI agents do not message them. Do not retry; if the classification looks wrong, ask a human to change the contact type in the app.",
+  human_owns_conversation:
+    "A human (ownerMemberId) took over this conversation. Do not write to the customer: leave an internal note (isInternal: true) for that person or ask them what to do.",
+  native_ai_active:
+    "HNBCRM's built-in AI attendant is answering this conversation on autopilot; two bots in the same chat confuse the customer. To take it over, assign the lead to yourself (crm_assign_lead / POST /leads/assign), which turns the built-in attendant off for it, or pause the built-in AI on this conversation (crm_pause_conversation_ai / POST /conversations/ai-pause, if available); otherwise leave an internal note instead.",
+  window_closed:
+    "The official WhatsApp 24-hour service window is closed: free text would not be delivered. Re-engage with an approved template (crm_send_template_message), and only when a human wants it.",
+  send_cap:
+    "Server-side send cap for AI agents reached (see scope and limit). Do not retry in a loop: wait retryAfterSeconds; for scope 'conversation' wait for the customer to reply or hand the conversation to a human.",
+  idempotency_key_reused:
+    "This idempotencyKey was already used with different data. If you meant the same send, repeat it with the exact same data; for a new message use a new key (or omit it).",
+};
+
+export function errorResult(error: unknown, extra?: Record<string, unknown>) {
   let text: string;
   if (error instanceof HnbCrmApiError) {
     const { error: _bodyError, code, status: _bodyStatus, ...rest } = error.body ?? {};
     // Body fields first: they can never overwrite the message or the real HTTP status.
-    const details: Record<string, unknown> = { ...rest, error: cleanMessage(error.message), status: error.status };
+    const details: Record<string, unknown> = { ...rest, error: cleanMessage(error.message), status: error.status, ...(extra ?? {}) };
     if (code !== undefined && code !== error.status) details.code = code;
     if (error.status === 409 && rest.optOut === true && details.nextStep === undefined) {
       details.nextStep =
-        "This number asked not to receive messages. Ask a human before doing anything else; never override it on your own. An AI member's API key cannot send optOutAck (the server refuses it with HTTP 400): the human has to do it in the app.";
+        code === "opt_out"
+          ? "This number asked not to receive messages and the message was NOT sent. Ask a human before doing anything else; never override it on your own. An AI member's API key cannot send optOutAck (the server refuses it with HTTP 403 code human_ack_required): the human has to do it in the app."
+          : "This number asked not to receive messages. Ask a human before doing anything else; never override it on your own. An AI member's API key cannot send optOutAck (the server refuses it with HTTP 400): the human has to do it in the app.";
+    }
+    if (typeof code === "string" && NEXT_STEP_BY_CODE[code] && details.nextStep === undefined) {
+      details.nextStep = NEXT_STEP_BY_CODE[code];
     }
     text = JSON.stringify(details, null, 2);
   } else if (error instanceof HnbCrmClientError) {
-    const details: Record<string, unknown> = { error: error.message, code: error.code };
+    const details: Record<string, unknown> = { error: error.message, code: error.code, ...(extra ?? {}) };
     if (error.retryAfterSeconds !== undefined) details.retryAfterSeconds = error.retryAfterSeconds;
     text = JSON.stringify(details, null, 2);
   } else {
@@ -39,6 +65,14 @@ export function errorResult(error: unknown) {
     content: [{ type: "text" as const, text }],
     isError: true,
   };
+}
+
+/**
+ * Idempotency key of a send: the one the agent passed, or a fresh one per tool call. The client retries a write with a
+ * key on 429/503, and the agent can repeat the SAME send after a timeout by passing back the key the tool reported.
+ */
+export function sendIdempotencyKey(given: string | undefined): string {
+  return given && given.trim() !== "" ? given : `mcp-${randomUUID()}`;
 }
 
 export function successResult(data: unknown) {

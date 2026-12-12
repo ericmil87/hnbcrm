@@ -169,6 +169,54 @@ describe("send-template: opt-out igual ao /start", () => {
   });
 });
 
+describe("send-template: guardas de agente e teto (as mesmas do /conversations/send)", () => {
+  test("chave de membro IA: não é cliente → 409 non_customer; conversa de humano → 409 human_owns_conversation", async () => {
+    const t = convexTest(schema, modules);
+    const s = await seed(t, { memberType: "ai" });
+    await t.run(async (ctx) => ctx.db.patch(s.contactId, { relation: "supplier" } as any));
+    const offBusiness = await post(t, base(s.conversationId));
+    expect(offBusiness.status).toBe(409);
+    expect(offBusiness.json.code).toBe("non_customer");
+    const humanId = await t.run(async (ctx) => {
+      await ctx.db.patch(s.contactId, { relation: undefined } as any);
+      const id = await ctx.db.insert("teamMembers", {
+        organizationId: s.organizationId, userId: await ctx.db.insert("users", {}), name: "Ana", role: "admin", type: "human",
+        status: "active", createdAt: Date.now(), updatedAt: Date.now(),
+      });
+      const conversation = (await ctx.db.get(s.conversationId))!;
+      await ctx.db.patch(s.conversationId, { aiPausedUntil: Number.MAX_SAFE_INTEGER });
+      await ctx.db.patch(conversation.leadId!, { assignedTo: id });
+      return id;
+    });
+    const owned = await post(t, base(s.conversationId));
+    expect(owned.status).toBe(409);
+    expect(owned.json).toMatchObject({ code: "human_owns_conversation", ownerMemberId: humanId });
+    expect(await templateMessages(t, s.conversationId)).toHaveLength(0);
+    await cancelPendingJobs(t);
+  });
+
+  test("chave de membro IA: teto estourado → 429 send_cap com Retry-After", async () => {
+    const t = convexTest(schema, modules);
+    const s = await seed(t, { memberType: "ai" });
+    await t.run(async (ctx) => {
+      await ctx.db.insert("agentSendCounters", {
+        organizationId: s.organizationId, memberId: s.memberId, minuteStart: Date.now() - 10_000,
+        minuteCount: 30, hourStart: Date.now() - 10_000, hourCount: 30, updatedAt: Date.now(),
+      });
+    });
+    const res = await t.fetch("/api/v1/conversations/send-template", {
+      method: "POST",
+      headers: { "X-API-Key": KEY, "Content-Type": "application/json" },
+      body: JSON.stringify(base(s.conversationId)),
+    });
+    expect(res.status).toBe(429);
+    expect(res.headers.get("Retry-After")).toBe("50");
+    expect(((await res.json()) as any).code).toBe("send_cap");
+    expect(await templateMessages(t, s.conversationId)).toHaveLength(0);
+    await cancelPendingJobs(t);
+  });
+});
+
 describe("send-template: idempotência", () => {
   test("mesma chave no cabeçalho: 2ª chamada devolve a mesma mensagem (200, created:false) sem duplicar", async () => {
     const t = convexTest(schema, modules);

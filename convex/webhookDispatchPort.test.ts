@@ -1,13 +1,15 @@
 /**
  * Teste de BUILD da porta única de webhooks (perf Convex I/O, onda 2): todo
  * evento passa por `lib/webhookDispatch.scheduleWebhookEvent`, que só agenda
- * `internal.nodeActions.triggerWebhooks` quando a org tem um webhook ativo que
- * casa com o evento. Um `runAfter`/`runAt` direto da action fora do helper
+ * `internal.webhookTrigger.internalEnqueueEvent` (antes: a action
+ * `nodeActions.triggerWebhooks`, hoje só um shim) quando a org tem um webhook
+ * ativo que casa com o evento. Um `runAfter`/`runAt` direto da action fora do helper
  * volta a gastar 1 job + 1 action Node + 1 runQuery por evento em toda org
  * sem webhook (a maioria).
  *
  * HEURÍSTICA (lê os fontes, sem AST): recorta toda chamada `runAfter(` /
- * `runAt(` por parênteses balanceados e falha se ela citar `triggerWebhooks`.
+ * `runAt(` por parênteses balanceados e falha se ela citar `triggerWebhooks` ou
+ * `internalEnqueueEvent`.
  */
 import { describe, expect, test } from "vitest";
 import { readFileSync, readdirSync, statSync } from "node:fs";
@@ -35,7 +37,7 @@ function findDirectWebhookSchedules(src: string): number[] {
   let m: RegExpExecArray | null;
   while ((m = re.exec(src))) {
     const call = sliceBalanced(src, m.index + m[0].length - 1);
-    if (/\btriggerWebhooks\b/.test(call)) lines.push(src.slice(0, m.index).split("\n").length);
+    if (/\b(?:triggerWebhooks|internalEnqueueEvent)\b/.test(call)) lines.push(src.slice(0, m.index).split("\n").length);
   }
   return lines;
 }
@@ -60,6 +62,9 @@ describe("heurística (auto-teste)", () => {
       )
     ).toHaveLength(1);
     expect(findDirectWebhookSchedules(`ctx.scheduler.runAt(t, internal.nodeActions.triggerWebhooks, {})`)).toHaveLength(1);
+    expect(
+      findDirectWebhookSchedules(`ctx.scheduler.runAfter(0, internal.webhookTrigger.internalEnqueueEvent, {})`)
+    ).toHaveLength(1);
   });
 
   test("não confunde outros agendamentos nem o helper", () => {
@@ -89,7 +94,7 @@ describe("porta única de webhooks", () => {
     expect(findDirectWebhookSchedules(src)).toHaveLength(1);
   });
 
-  test("a action filtra com o MESMO predicado do gate", () => {
+  test("o enfileiramento filtra com o MESMO predicado do gate", () => {
     const src = readFileSync(path.join(CONVEX_DIR, "webhookTrigger.ts"), "utf8");
     expect(src).toMatch(/import\s*\{[^}]*\bwebhookMatches\b[^}]*\}\s*from\s*["']\.\/lib\/webhookDispatch["']/);
     expect(src).toMatch(/webhookMatches\(/);

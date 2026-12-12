@@ -109,7 +109,8 @@ export type CopyInput =
   // Suporte: `count` = respostas agrupadas ainda não lidas; `subject` é o assunto que o próprio membro escreveu.
   | { type: "support_reply"; ticketNumber: number; subject?: string; kind: "reply" | "resolved"; count?: number }
   // REST/MCP: um agente pede a um humano um ato que só pessoa faz. `entityName` = nome da campanha/publicação quando há.
-  | { type: "approval_requested"; kind: "campaign_launch" | "group_post_activate" | "opt_out_remove" | "custom"; actorName?: string; entityName?: string; note?: string };
+  | { type: "approval_requested"; kind: "campaign_launch" | "group_post_activate" | "opt_out_remove" | "custom"; actorName?: string; entityName?: string; note?: string }
+  | { type: "webhook_auto_disabled"; webhookName: string; reason?: string };
 
 export type CopyOptions = { timeZone?: string | null; now?: number };
 
@@ -689,6 +690,11 @@ export function notificationCopy(input: CopyInput, opts: CopyOptions = {}): Noti
           };
       }
     }
+    case "webhook_auto_disabled":
+      return {
+        title: `Webhook ${entity(input.webhookName, "sem nome")} desativado por falhas seguidas`,
+        body: bodyOf(input.reason ?? "Confira o endereço em Configurações → Webhooks e reative."),
+      };
     case "support_reply": {
       const ref = `#${Math.max(0, Math.floor(input.ticketNumber))}`;
       const n = Math.max(1, Math.floor(input.count ?? 1));
@@ -787,4 +793,5 @@ export const COPY_TYPES = [
   "appointment_changed_by_other",
   "support_reply",
   "approval_requested",
+  "webhook_auto_disabled",
 ] as const satisfies readonly CopyInput["type"][];

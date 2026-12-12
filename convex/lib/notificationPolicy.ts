@@ -96,6 +96,8 @@ export const PREFERENCE_FLAG: Record<NotificationType, string> = {
   support_reply: "supportReply",
   // REST/MCP: um agente pede um ato de pessoa. Mesmo flag dos repasses (a IA precisando de gente).
   approval_requested: "handoffRequested",
+  // Webhook de saída desativado sozinho por falhas seguidas (admins; sem e-mail).
+  webhook_auto_disabled: "webhookDisabled",
 };
 
 /**
@@ -175,6 +177,7 @@ export const NON_PERSONAL_FLAGS = new Set([
   "planAlert",
   "agendaActivity",
   "billingNotices",
+  "webhookDisabled",
 ]);
 
 /**

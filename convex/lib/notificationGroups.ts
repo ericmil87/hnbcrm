@@ -59,6 +59,7 @@ export const NOTIFICATION_TYPE_GROUP: Record<string, NotificationGroup> = {
   appointment_changed_by_other: "atendimento",
   support_reply: "sistema", // Suporte (chamados da Ajuda)
   approval_requested: "atendimento", // REST/MCP: agente pede um ato de pessoa
+  webhook_auto_disabled: "sistema", // Webhook de saída desativado sozinho
 };
 
 /** Grupo do tipo; tipo desconhecido (versão futura) cai em "sistema". */

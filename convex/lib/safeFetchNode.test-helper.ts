@@ -22,7 +22,8 @@ export function fetchBackedSafeFetchDeps(
     connect: async (req) => {
       opts.onConnect?.(req);
       const res = await fetch(req.url.toString(), {
-        method: "GET",
+        method: req.method ?? "GET",
+        ...(req.method === "POST" ? { body: req.body ?? "" } : {}),
         headers: req.headers,
         signal: req.signal,
         redirect: "manual",

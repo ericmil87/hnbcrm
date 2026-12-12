@@ -80,6 +80,11 @@ const ORG_TABLES: { table: string; index: string }[] = [
   { table: "formExperimentVariants", index: "by_organization" },
   { table: "formExperiments", index: "by_organization" },
   { table: "forms", index: "by_organization" },
+  // Webhooks de saída: fila/histórico e corpos (7 dias) e estado do worker antes do webhook.
+  { table: "webhookDeliveries", index: "by_organization" },
+  { table: "webhookPayloads", index: "by_organization" },
+  { table: "webhookDeliveryState", index: "by_organization" },
+  { table: "webhookDeliveryHealth", index: "by_organization" },
   { table: "webhooks", index: "by_organization" },
   { table: "agentRuns", index: "by_organization_and_started" },
   { table: "aiUsageMonthly", index: "by_organization_and_month" },
@@ -102,6 +107,8 @@ const ORG_TABLES: { table: string; index: string }[] = [
   { table: "optOuts", index: "by_organization" },
   // Chaves de idempotência da REST (send-template): registro técnico, 24 h.
   { table: "restIdempotencyKeys", index: "by_organization_and_created_at" },
+  // Contadores do teto de envio de agente pela REST (um por chave).
+  { table: "agentSendCounters", index: "by_organization_and_member" },
   { table: "whatsappTemplates", index: "by_organization" },
   { table: "orgSecrets", index: "by_organization" },
   { table: "pendingActions", index: "by_organization_and_status" },

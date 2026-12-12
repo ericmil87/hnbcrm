@@ -2637,6 +2637,8 @@ const applicationTables = {
       v.literal("appointment_changed_by_other"),
       // Suporte — o suporte respondeu (ou resolveu) o chamado que o membro abriu. `data.ticketId`.
       v.literal("support_reply"),
+      // Webhook de saída desativado sozinho depois de falhas seguidas (admins, settings:manage). `data.webhookId`.
+      v.literal("webhook_auto_disabled"),
       // REST/MCP — um agente pediu a um humano um ato que só pessoa faz (lançar campanha, ativar
       // publicação, remover opt-out, outro). `data.kind`, `data.path` (link no app), `data.note`.
       v.literal("approval_requested")
@@ -3231,11 +3233,93 @@ const applicationTables = {
     name: v.string(),
     url: v.string(),
     events: v.array(v.string()),
-    secret: v.string(),
+    // Segredo LEGADO em texto (webhooks criados antes da rodada de segurança, 12/2026).
+    // Novos e rotacionados usam `secretEncrypted` (AES-256-GCM, `lib/secretCrypto`);
+    // a entrega lê `secretEncrypted` primeiro. Nunca volta ao cliente.
+    secret: v.optional(v.string()),
+    secretEncrypted: v.optional(v.string()),
+    secretLast4: v.optional(v.string()),
+    secretRotatedAt: v.optional(v.number()),
+    // Rotação: o segredo anterior continua assinando (2ª assinatura `v1=`) até `previousSecretExpiresAt`.
+    previousSecretEncrypted: v.optional(v.string()),
+    previousSecretExpiresAt: v.optional(v.number()),
     isActive: v.boolean(),
+    // Desativação automática por falhas seguidas (`lib/webhookDelivery.shouldAutoDisable`); reativar limpa.
+    autoDisabledAt: v.optional(v.number()),
+    autoDisabledReason: v.optional(v.string()),
     lastTriggered: v.optional(v.number()),
     createdAt: v.number(),
+    updatedAt: v.optional(v.number()),
   }).index("by_organization", ["organizationId"]),
+
+  // Fila/histórico de entregas de webhook: uma linha por (evento, webhook) e por
+  // reenvio/teste. Guarda só o resultado (status HTTP, duração, erro curto) —
+  // nunca o corpo da resposta. Retenção 7 dias (cron). Fora do backup.
+  webhookDeliveries: defineTable({
+    organizationId: v.id("organizations"),
+    webhookId: v.id("webhooks"),
+    eventId: v.string(),
+    event: v.string(),
+    payloadId: v.id("webhookPayloads"),
+    status: v.union(v.literal("pending"), v.literal("succeeded"), v.literal("failed"), v.literal("canceled")),
+    attempt: v.number(),
+    nextAttemptAt: v.number(),
+    lastAttemptAt: v.optional(v.number()),
+    httpStatus: v.optional(v.number()),
+    durationMs: v.optional(v.number()),
+    error: v.optional(v.string()),
+    isTest: v.optional(v.boolean()),
+    manual: v.optional(v.boolean()),
+    createdAt: v.number(),
+    completedAt: v.optional(v.number()),
+  })
+    .index("by_webhook", ["webhookId"])
+    .index("by_webhook_and_status_and_next_attempt", ["webhookId", "status", "nextAttemptAt"])
+    .index("by_payload_and_status", ["payloadId", "status"])
+    .index("by_organization", ["organizationId"]),
+
+  // Corpo JSON de um evento (`{id, event, timestamp, data}`), compartilhado pelas
+  // entregas do mesmo evento: é o que se reenvia nas tentativas e no "Reenviar".
+  // Retenção 7 dias (cron). Fora do backup.
+  webhookPayloads: defineTable({
+    organizationId: v.id("organizations"),
+    eventId: v.string(),
+    event: v.string(),
+    body: v.string(),
+    createdAt: v.number(),
+  }).index("by_organization", ["organizationId"]),
+
+  // Agendamento do worker de entrega por webhook. É o que o ENFILEIRAMENTO lê, então
+  // só é gravado quando o agendamento muda (nunca a cada lote). Tabela à parte: o doc
+  // `webhooks` está no read set de toda mutation que emite evento.
+  webhookDeliveryState: defineTable({
+    organizationId: v.id("organizations"),
+    webhookId: v.id("webhooks"),
+    // Worker único por webhook: só o de `workerSeq` atual trabalha; `workerRunAt` = quando roda.
+    workerSeq: v.number(),
+    workerRunAt: v.optional(v.number()),
+    // Job agendado do worker (cancelado ao reagendar para mais cedo).
+    workerJobId: v.optional(v.id("_scheduled_functions")),
+  })
+    .index("by_webhook", ["webhookId"])
+    .index("by_worker_run_at", ["workerRunAt"])
+    .index("by_organization", ["organizationId"]),
+
+  // Saúde da entrega por webhook: contadores gravados pelo worker a cada lote (o
+  // enfileiramento NÃO lê esta tabela, então a escrita frequente não disputa com ele).
+  webhookDeliveryHealth: defineTable({
+    organizationId: v.id("organizations"),
+    webhookId: v.id("webhooks"),
+    consecutiveFailures: v.number(),
+    failingSince: v.optional(v.number()),
+    lastSuccessAt: v.optional(v.number()),
+    lastFailureAt: v.optional(v.number()),
+    lastError: v.optional(v.string()),
+    // A URL redireciona (307/308) para outra origem: aviso "atualize a URL" (só a origin).
+    redirectOrigin: v.optional(v.string()),
+  })
+    .index("by_webhook", ["webhookId"])
+    .index("by_organization", ["organizationId"]),
 
   // File Storage
   files: defineTable({
@@ -4121,10 +4205,13 @@ const applicationTables = {
   // Registro técnico: fora do backup (EXCLUDED_BACKUP_TABLES), apagado no purge da org.
   restIdempotencyKeys: defineTable({
     organizationId: v.id("organizations"),
-    // `send_template` (envio de template) e as criações da REST com `Idempotency-Key` (frente N):
-    // uma linha por criação, com a resposta guardada em `resultJson` para a repetição.
+    // `send_template` (envio de template); `send_message` (POST /conversations/send) e `group_send`
+    // (POST /groups/send): frente J da rodada de segurança. As criações da REST com `Idempotency-Key`
+    // (frente N): uma linha por criação, com a resposta guardada em `resultJson` para a repetição.
     scope: v.union(
       v.literal("send_template"),
+      v.literal("send_message"),
+      v.literal("group_send"),
       v.literal("lead_create"),
       v.literal("inbound_lead"),
       v.literal("contact_create"),
@@ -4150,6 +4237,18 @@ const applicationTables = {
   })
     .index("by_organization_and_scope_and_actor_and_key", ["organizationId", "scope", "actorMemberId", "key"])
     .index("by_organization_and_created_at", ["organizationId", "createdAt"]),
+
+  // Teto de envio de AGENTE pela REST (`lib/restSendGuard.ts`): janelas fixas de 1 min e 1 h por membro agente (todas
+  // as chaves dele somadas). Um doc por membro que já enviou; a contagem por conversa sai das mensagens, não daqui.
+  agentSendCounters: defineTable({
+    organizationId: v.id("organizations"),
+    memberId: v.id("teamMembers"),
+    minuteStart: v.number(),
+    minuteCount: v.number(),
+    hourStart: v.number(),
+    hourCount: v.number(),
+    updatedAt: v.number(),
+  }).index("by_organization_and_member", ["organizationId", "memberId"]),
 
   // Cache dos templates da Meta por canal (sync sob demanda).
   whatsappTemplates: defineTable({

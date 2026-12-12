@@ -200,7 +200,9 @@ export type NotificationType =
   | "appointment_changed_by_other"
   // Suporte: o suporte respondeu/resolveu o chamado do membro (`data.ticketId`).
   | "support_reply"
-  | "approval_requested";
+  | "approval_requested"
+  // Webhook de saída desativado sozinho por falhas seguidas (admins). `data.webhookId`.
+  | "webhook_auto_disabled";
 
 // Tipo → flag de preferência: `PREFERENCE_FLAG` mora em `lib/notificationPolicy.ts` (pura).
 

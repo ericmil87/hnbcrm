@@ -432,6 +432,10 @@ const golden: Array<[CopyInput, { title: string; body?: string }]> = [
     { title: "Agente SDR pede aprovação para lançar a campanha Black Friday", body: "Lista revisada" },
   ],
   [{ type: "approval_requested", kind: "custom", note: "Desconto de 20%?" }, { title: "Um agente pede uma decisão sua", body: "Desconto de 20%?" }],
+  [
+    { type: "webhook_auto_disabled", webhookName: "Zapier", reason: "10 falhas seguidas em mais de 24 h." },
+    { title: "Webhook Zapier desativado por falhas seguidas", body: "10 falhas seguidas em mais de 24 h." },
+  ],
 ];
 
 describe("notificationCopy — golden por tipo (PT-BR)", () => {

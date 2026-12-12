@@ -4,6 +4,24 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 
 ## [Unreleased]
 
+### Webhooks: entrega segura, histórico e novas tentativas
+
+- **Só endereços seguros:** webhook novo ou com endereço alterado precisa de `https://` e de um servidor público. Endereços da rede interna são sempre recusados. Webhooks antigos em `http://` continuam recebendo, com o selo "Inseguro (http)" e um aviso na tela.
+- **Segredo gerado pelo HNBCRM:** o segredo de assinatura é criado no servidor, aparece uma vez ao criar e depois só em "Ver segredo". "Gerar novo segredo" troca sem derrubar a integração: por 24 h o anterior continua assinando junto. O segredo nunca aparece na lista.
+- **Assinatura com proteção contra repetição:** novos cabeçalhos `X-HNBCRM-Event-Id`, `X-HNBCRM-Delivery-Id`, `X-HNBCRM-Timestamp` e `X-HNBCRM-Signature` (`v1=`), e o corpo ganhou o campo `id` do evento. O cabeçalho antigo `X-Webhook-Signature` continua igual: quem já integra não precisa mudar nada. Exemplos de verificação em Node e Python corrigidos na página de desenvolvedores.
+- **Novas tentativas e histórico:** cada aviso é tentado até 6 vezes ao longo de cerca de 8 horas, e um receptor lento não atrasa os outros. A tela mostra as entregas dos últimos 7 dias (status, duração, tentativa) com "Reenviar", e há "Enviar teste".
+- **Desativação automática:** depois de 10 falhas seguidas ao longo de mais de 24 h o webhook é desativado, os administradores recebem um aviso e a tela mostra o motivo e o botão "Reativar".
+- **Permissões:** gerentes veem a tela de webhooks sem erro (com só o endereço do servidor, sem o caminho, que pode ter token); criar, editar, testar e mexer no segredo continua só para quem administra as configurações, com conta de e-mail.
+- **Redirecionamento:** se o seu endereço redireciona com 307 ou 308, o HNBCRM segue até 3 saltos (sempre https, nunca para rede interna), entrega e mostra o aviso "esta URL redireciona para …; atualize".
+- **O que muda para quem já recebe webhooks** (sem ação necessária, mas vale saber):
+  - cada tentativa espera até **30 s** pela resposta; sem resposta nesse tempo conta como falha;
+  - falha agora tem **novas tentativas por cerca de 8 h** (6 no total), com o mesmo `id` de evento: deduplique pelo `id`/`X-HNBCRM-Event-Id`;
+  - **desativação automática** depois de 10 falhas seguidas ao longo de mais de 24 h;
+  - redirecionamento **301, 302 ou 303 passa a ser falha** ("atualize a URL para o destino final"); 307/308 são seguidos;
+  - responder **410** encerra aquela entrega na hora, sem novas tentativas;
+  - o corpo ganhou o campo **`id`**;
+  - `timestamp` do corpo = hora do evento; use `X-HNBCRM-Timestamp` para a hora da tentativa.
+
 ### Agentes de atendimento e SDR pela API e pelo MCP
 
 - **Criar lead sem mandar nada ao cliente:** a nova rota `POST /api/v1/leads/create` (e a ferramenta `crm_create_lead`, que passou a usá-la) cria o lead sem boas-vindas e sem conversa. Reaproveita o contato pelo telefone ou e-mail, e a observação vira nota interna. A captura do site (`/inbound/lead`) continua igual.
@@ -31,6 +49,13 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 - **Datas de tarefa no fuso da conta:** `dueDate` e os filtros aceitam milissegundos ou data ISO; sem fuso, vale o horário da conta, e só a data vale 23:59 do dia.
 - **Editar tarefa** passa a aplicar responsável e checklist. **Editar lead** aceita a qualificação. **Minhas tarefas** aceita `limit`. **Tarefas atrasadas** têm paginação correta (um cursor antigo responde 400).
 - **Envio de template** recusa quem pediu para sair (erro 409) e aceita chave de idempotência, para um reenvio não duplicar a mensagem. O aceite para falar com quem pediu para sair, ao iniciar conversa ou enviar template, só vale vindo de uma pessoa, nunca de um membro de IA.
+
+### API e MCP: o que só uma pessoa decide, e envio mais seguro para agentes
+
+- **Atos só de pessoa:** lançar campanha, retomar campanha, reenviar falhas de uma campanha concluída (ou pausada pela franquia do plano, que volta sozinha), tirar alguém da lista de quem pediu para sair, ativar publicação em grupo, aprovar o texto de uma publicação e mudar grupos, agenda ou conteúdo de uma publicação ativa não são aceitos de agentes de IA, mesmo com permissão total. Recusar o texto de uma publicação continua liberado. A API responde 403 (`human_ack_required`) e diz o que fazer: deixar pronto e pedir a uma pessoa da equipe.
+- **Envio de mensagem pela API com as mesmas travas das outras portas:** para quem pediu para sair a API avisa (409) e só uma pessoa confirma o envio. A lista vale para iniciar contato, não para responder a quem escreveu depois: se o cliente mandou mensagem depois de pedir para sair, a resposta passa normalmente; agentes de IA não escrevem para contato marcado como "não é cliente", nem em conversa que uma pessoa assumiu, nem onde o Atendente IA do HNBCRM está respondendo sozinho (a não ser que o lead seja atribuído ao próprio agente). As mesmas travas valem para o envio de template e para a primeira mensagem ao iniciar conversa. A confirmação de envio para número sem WhatsApp também só vale de uma pessoa (403). No WhatsApp oficial com a janela de 24 h fechada a API recusa na hora (409 `window_closed`) em vez de aceitar e falhar depois.
+- **Teto de envio para agentes de IA:** até 5 mensagens seguidas numa conversa sem resposta do cliente, e até 30 por minuto e 600 por hora por agente, somando todas as chaves dele. Vale também para template e para a primeira mensagem ao iniciar conversa. Ao passar, a API responde 429 (`send_cap`) com o tempo de espera.
+- **Sem mensagem em dobro:** enviar mensagem e enviar no grupo aceitam chave de idempotência. As ferramentas do MCP geram a chave sozinhas, então repetir depois de uma falha de rede não duplica a mensagem.
 
 ### Grupos e campanhas: mais travas
 
