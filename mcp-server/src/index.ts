@@ -16,6 +16,10 @@ import { registerSchedulingTools } from "./tools/scheduling.js";
 import { registerNotificationTools } from "./tools/notifications.js";
 import { registerCampaignTools } from "./tools/campaigns.js";
 import { registerGroupTools } from "./tools/groups.js";
+import { registerInboxTools } from "./tools/inbox.js";
+import { registerFileTools } from "./tools/files.js";
+import { registerApprovalTools } from "./tools/approvals.js";
+import { registerPrompts } from "./prompts.js";
 import { registerResources } from "./resources.js";
 import { routeToolErrorsThroughErrorResult } from "./utils.js";
 
@@ -44,7 +48,11 @@ function createServer(apiUrl: string, apiKey: string) {
   registerNotificationTools(server, client);
   registerCampaignTools(server, client);
   registerGroupTools(server, client);
+  registerInboxTools(server, client);
+  registerFileTools(server, client);
+  registerApprovalTools(server, client);
   registerResources(server, client);
+  registerPrompts(server);
 
   return server;
 }

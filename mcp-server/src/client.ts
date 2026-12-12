@@ -91,6 +91,11 @@ export function parseRetryAfter(value: string | null, nowMs: number): number | u
   return Math.max(0, Math.ceil((date - nowMs) / 1000));
 }
 
+/** "500 ms" below one second (E2E N15: it used to say "0 s"), otherwise whole seconds. */
+export function formatTimeout(ms: number): string {
+  return ms < 1000 ? `${Math.max(0, Math.round(ms))} ms` : `${Math.round(ms / 1000)} s`;
+}
+
 type Method = "GET" | "POST" | "PUT";
 
 export class HnbCrmClient {
@@ -141,6 +146,46 @@ export class HnbCrmClient {
 
   async put(path: string, body: Record<string, any>, options?: WriteOptions): Promise<any> {
     return this.request("PUT", path, `${this.baseUrl}${path}`, body, options);
+  }
+
+  /**
+   * Sends file bytes to a one-time upload URL returned by POST /api/v1/files/upload-url (Convex storage). The API key is
+   * NOT sent there (the URL itself authorizes the upload) and nothing about the content is logged. Counts as a write
+   * (read-only mode and the local write limit apply). Returns the storage response (`{ storageId }`).
+   */
+  async uploadBytes(uploadUrl: string, bytes: Uint8Array, contentType: string): Promise<{ storageId: string }> {
+    const label = "POST (upload URL)";
+    if (this.readOnly) {
+      throw new HnbCrmClientError(
+        `HNBCRM MCP is in read-only mode (HNBCRM_READ_ONLY=true): writes are disabled. The file was NOT uploaded.`,
+        "read_only"
+      );
+    }
+    this.takeWriteSlot("POST", "(upload URL)");
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), this.timeoutMs);
+    let res: Response;
+    try {
+      res = await this.fetchImpl(uploadUrl, {
+        method: "POST",
+        headers: { "Content-Type": contentType },
+        body: bytes as unknown as BodyInit,
+        signal: controller.signal,
+      });
+    } catch (error) {
+      if (controller.signal.aborted) {
+        throw new HnbCrmClientError(`The upload did not finish within ${formatTimeout(this.timeoutMs)} (${label}).`, "timeout");
+      }
+      const reason = error instanceof Error ? error.message : String(error);
+      throw new HnbCrmClientError(this.redact(`Could not upload the file (${label}): ${reason}`), "network");
+    } finally {
+      clearTimeout(timer);
+    }
+    const data: Record<string, any> = await res.json().catch(() => ({}));
+    if (!res.ok || typeof data.storageId !== "string") {
+      throw new HnbCrmApiError(`Upload failed (HTTP ${res.status})`, res.status, {});
+    }
+    return { storageId: data.storageId };
   }
 
   private redact(text: string): string {
@@ -208,7 +253,7 @@ export class HnbCrmClient {
       } catch (error) {
         if (controller.signal.aborted) {
           throw new HnbCrmClientError(
-            `HNBCRM did not answer within ${Math.round(this.timeoutMs / 1000)} s (${method} ${path}).` +
+            `HNBCRM did not answer within ${formatTimeout(this.timeoutMs)} (${method} ${path}).` +
               (isWrite
                 ? " The write may or may not have been applied: read the current state before trying again."
                 : " Try again later."),

@@ -112,8 +112,11 @@ describe("MCP de campanhas e templates", () => {
     for (const name of ["crm_start_conversation", "crm_send_template_message"]) {
       const b = byName(name).block;
       expect(b, name).toMatch(/optOutAck=true is REFUSED by the server \(HTTP 400\) for an API key of an AI member/);
-      expect(b, name).toMatch(/nextStep:[\s\S]*AI member's API key cannot send optOutAck/);
     }
+    expect(byName("crm_send_template_message").block).toMatch(/nextStep:[\s\S]*AI member's API key cannot send optOutAck/);
+    // crm_start_conversation deixa o 409 para utils.errorResult (E2E N3: status + optOut), que põe o MESMO nextStep.
+    const utils = readFileSync(path.join(TOOLS_DIR, "../utils.ts"), "utf8");
+    expect(utils).toMatch(/nextStep =[\s\S]*AI member's API key cannot send optOutAck/);
   });
 
   test("update: description em pausada e aviso sobre afrouxar limites; tier exige manage/settings", () => {

@@ -67,4 +67,26 @@ export function registerResources(server: McpServer, client: HnbCrmClient) {
       };
     }
   );
+
+  server.resource(
+    "lead-sources",
+    "hnbcrm://lead-sources",
+    {
+      description:
+        "Lead sources (origins such as website, referral, campaign) configured in this HNBCRM organization. Use these IDs as sourceId when creating or updating leads.",
+      mimeType: "application/json",
+    },
+    async () => {
+      const result = await client.get("/api/v1/lead-sources");
+      return {
+        contents: [
+          {
+            uri: "hnbcrm://lead-sources",
+            mimeType: "application/json",
+            text: JSON.stringify(result, null, 2),
+          },
+        ],
+      };
+    }
+  );
 }

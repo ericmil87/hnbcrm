@@ -188,11 +188,15 @@ export function registerSchedulingTools(server: McpServer, client: HnbCrmClient)
     "crm_list_scheduling_pending",
     "List what needs a human decision: proposals waiting for approval, open conflicts (e.g. after closing a resource), appointments without an outcome and one-tap suggestions. Up to 50 each; `capped` says there are more. `approvals` come by start time with the most urgent first; expired proposals (`expired: true`) come last. " +
       EXPIRED_HELP,
-    {},
+    {
+      limit: z.number().int().min(1).max(50).optional().describe("Items per list (default and max 50); a small value keeps the answer short"),
+    },
     { readOnlyHint: true, destructiveHint: false },
-    async () => {
+    async (args) => {
       try {
-        return successResult(await client.get("/api/v1/scheduling/pending"));
+        const params: Record<string, string> = {};
+        if (args.limit !== undefined) params.limit = String(args.limit);
+        return successResult(await client.get("/api/v1/scheduling/pending", params));
       } catch (error) {
         return schedulingError(error);
       }

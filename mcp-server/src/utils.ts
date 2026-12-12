@@ -1,5 +1,6 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { HnbCrmApiError, HnbCrmClientError } from "./client.js";
+import { randomUUID } from "node:crypto";
+import { HnbCrmApiError, HnbCrmClientError, type WriteOptions } from "./client.js";
 
 // Pilha/caminho interno que um backend antigo ainda possa devolver ("… at handler (../convex/leads.ts:1503:19)").
 const INLINE_TRACE = /\s+at\s+(?:[\w$.<>\[\] ]+\s)?\(?(?:\.\.?\/|\/|file:|convex:)[^)\s]*\)?/g;
@@ -73,4 +74,12 @@ export function routeToolErrorsThroughErrorResult(server: McpServer): void {
 export function pageLimit(limit: number | undefined, max: number, fallback = 50): string {
   const n = limit === undefined || !Number.isFinite(limit) || limit <= 0 ? fallback : Math.floor(limit);
   return String(Math.min(n, max));
+}
+
+/**
+ * `Idempotency-Key` of a create tool: the explicit one when the agent passes it (reuse it to retry the SAME create),
+ * otherwise a fresh one per call. With a key the client may retry a 429/503 safely and the server never creates twice.
+ */
+export function createWriteOptions(explicitKey?: string): WriteOptions {
+  return { idempotencyKey: explicitKey && explicitKey.trim() !== "" ? explicitKey.trim() : `mcp-${randomUUID()}` };
 }

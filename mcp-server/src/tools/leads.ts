@@ -1,14 +1,15 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { HnbCrmClient } from "../client.js";
-import { errorResult, pageLimit, successResult } from "../utils.js";
+import { createWriteOptions, errorResult, pageLimit, successResult } from "../utils.js";
 
 export function registerLeadTools(server: McpServer, client: HnbCrmClient) {
   server.tool(
     "crm_create_lead",
-    "Create a new lead in the CRM pipeline. Optionally attach a contact (by name, email, phone, or company) and an initial message. The lead is placed in the default board's first stage automatically.",
+    "Create a lead for INTERNAL work (an agent or integration registering an opportunity). Never sends anything to the customer: no welcome message, no conversation, no outbound. SEARCH BEFORE YOU CREATE: find the person with crm_find_contact and pass contactId; otherwise pass `contact` and the server reuses an existing contact with the same phone (any format, normalized like WhatsApp) or e-mail before creating one (contactCreated tells which). `note` becomes an internal note on the lead timeline, never a message. Without boardId the lead goes to the pipeline chosen by the organization's tag routing or the default pipeline (first stage) and is NOT auto-assigned to the AI attendant; pass assignedTo to assign. Each call carries an Idempotency-Key (generated, or yours): a retry with the same key returns the first lead (replayed=true) instead of creating another. Returns { leadId, contactId?, contactCreated?, boardId, stageId?, noteActivityId? }. To start talking to the person use crm_start_conversation.",
     {
-      title: z.string().describe("Lead title or deal name"),
+      title: z.string().min(1).describe("Lead title or deal name"),
+      contactId: z.string().optional().describe("Existing contact (from crm_find_contact). Do not combine with contact"),
       contact: z
         .object({
           firstName: z.string().optional(),
@@ -18,7 +19,10 @@ export function registerLeadTools(server: McpServer, client: HnbCrmClient) {
           company: z.string().optional(),
         })
         .optional()
-        .describe("Contact info — existing contacts are matched by email/phone"),
+        .describe("Contact data when you have no contactId — an existing contact with the same phone/e-mail is reused"),
+      boardId: z.string().optional().describe("Pipeline (from crm_list_boards). Default: tag routing or the default pipeline"),
+      stageId: z.string().optional().describe("Stage of boardId (requires boardId). Default: first stage"),
+      assignedTo: z.string().optional().describe("Team member to assign (from crm_list_team)"),
       value: z.number().optional().describe("Monetary value of the deal"),
       currency: z.string().optional().describe("Currency code of the value (e.g. BRL, USD). Default: the organization's currency"),
       priority: z
@@ -33,20 +37,20 @@ export function registerLeadTools(server: McpServer, client: HnbCrmClient) {
       customFields: z
         .record(z.any())
         .optional()
-        .describe("Custom field key-value pairs"),
-      sourceId: z.string().optional().describe("Lead source ID"),
-      message: z
+        .describe("Custom field key-value pairs (see crm_list_field_definitions)"),
+      sourceId: z.string().optional().describe("Lead source ID (resource hnbcrm://lead-sources)"),
+      note: z.string().max(4000).optional().describe("Internal note saved on the lead timeline (never sent to the customer)"),
+      idempotencyKey: z
         .string()
+        .min(1)
+        .max(128)
+        .regex(/^[A-Za-z0-9._:-]+$/)
         .optional()
-        .describe("Initial message to create a conversation thread"),
-      channel: z
-        .string()
-        .optional()
-        .describe("Channel for the initial message (webchat, email, whatsapp, telegram). Not instagram/messenger: those channels cannot be started by the team, the person must write first (their messages arrive through the Meta webhook)"),
+        .describe("Optional. Reuse the same value to retry the same create safely; omitted = one is generated per call"),
     },
     { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
-    async (args) => {
-      const result = await client.post("/api/v1/inbound/lead", args);
+    async ({ idempotencyKey, ...args }) => {
+      const result = await client.post("/api/v1/leads/create", args, createWriteOptions(idempotencyKey));
       return {
         content: [{ type: "text", text: JSON.stringify(result, null, 2) }],
       };
@@ -55,7 +59,7 @@ export function registerLeadTools(server: McpServer, client: HnbCrmClient) {
 
   server.tool(
     "crm_list_leads",
-    "List leads in the CRM, optionally filtered by board, stage, or assignee. Returns { leads, hasMore, nextCursor }: each lead with its current status, value, assigned team member and embedded contact (~2 KB each). Paginated: 50 per page by default (max 200); when hasMore is true, call again with cursor=nextCursor for the next page.",
+    "List leads in the CRM, optionally filtered by board, stage, assignee or contact (contactId = the leads of one person: check it before creating a new lead for someone who already has one). Returns { leads, hasMore, nextCursor }: each lead with its current status, value, assigned team member and embedded contact (~2 KB each). Paginated: 50 per page by default (max 200); when hasMore is true, call again with cursor=nextCursor for the next page.",
     {
       boardId: z.string().optional().describe("Filter by board ID"),
       stageId: z.string().optional().describe("Filter by pipeline stage ID"),
@@ -63,6 +67,7 @@ export function registerLeadTools(server: McpServer, client: HnbCrmClient) {
         .string()
         .optional()
         .describe("Filter by assigned team member ID"),
+      contactId: z.string().optional().describe("Only the leads of this contact"),
       limit: z.number().int().positive().optional().describe("Page size (default 50, max 200)"),
       cursor: z.string().optional().describe("nextCursor from the previous page"),
     },
@@ -70,6 +75,7 @@ export function registerLeadTools(server: McpServer, client: HnbCrmClient) {
     async (args) => {
       const params: Record<string, string> = { limit: pageLimit(args.limit, 200) };
       if (args.cursor) params.cursor = args.cursor;
+      if (args.contactId) params.contactId = args.contactId;
       if (args.boardId) params.boardId = args.boardId;
       if (args.stageId) params.stageId = args.stageId;
       if (args.assignedTo) params.assignedTo = args.assignedTo;
@@ -124,8 +130,9 @@ export function registerLeadTools(server: McpServer, client: HnbCrmClient) {
           timeline: z.boolean().optional().describe("Has urgency to buy"),
           score: z.number().optional().describe("Ignored: recomputed as the count of true values (0-4)"),
         })
+        .nullable()
         .optional()
-        .describe("BANT qualification scoring (replaces the previous one)"),
+        .describe("BANT qualification scoring (replaces the previous one); null clears it; omitted = unchanged"),
     },
     { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     async (args) => {

@@ -45,11 +45,13 @@ const ROUTES_WITHOUT_TOOL: Record<string, string> = {
   "POST /api/onboarding/stream": "onboarding do app (JWT, não API key)",
   // Ingestão por sistemas externos (formulário/site, provedor de canal), não ação de agente.
   "POST /api/v1/conversations/receive": "ingestão externa de mensagens",
-  // Upload binário em duas etapas (URL assinada + PUT do arquivo): não cabe numa tool de texto.
-  "POST /api/v1/files/upload-url": "upload binário",
-  "POST /api/v1/files": "upload binário (registro do arquivo enviado)",
-  "GET /api/v1/files/:id/url": "arquivos (rota com :id, sem tool por ora)",
-  "DELETE /api/v1/files/:id": "arquivos (exclusão, sem tool por ora)",
+  // O router do Convex não tem parâmetro de caminho: as formas com `:id` só casam o caminho literal. A leitura usa
+  // GET /api/v1/files/url?fileId= (crm_get_file_url); o upload, upload-url + /files (crm_upload_file).
+  "GET /api/v1/files/:id/url": "rota com :id (não casa no router do Convex); a tool usa GET /api/v1/files/url",
+  "DELETE /api/v1/files/:id": "rota com :id (não casa no router do Convex); exclusão de arquivo sem tool por ora",
+  // Captura do site: dispara boas-vindas automáticas e conversa com a mensagem do formulário. O agente cria lead
+  // interno por POST /api/v1/leads/create (crm_create_lead), que não envia nada ao cliente.
+  "POST /api/v1/inbound/lead": "captura do site (boas-vindas/conversa); agentes usam crm_create_lead → leads/create",
   // Exportação/importação: operação de administrador (settings:manage), com arquivos e confirmação humana.
   "POST /api/v1/exports": "export/import é tarefa de admin",
   "GET /api/v1/exports": "export/import é tarefa de admin",
@@ -66,7 +68,6 @@ const ROUTES_WITHOUT_TOOL: Record<string, string> = {
   // Decisões da rodada 0.8.0: rotas que ficam sem tool de propósito.
   "GET /api/v1/audit-logs": "auditoria é leitura de administrador, sem tool por ora",
   "GET /api/v1/handoffs/pending": "coberta por crm_list_handoffs com status=pending",
-  "GET /api/v1/field-definitions": "exposta como resource MCP (hnbcrm://fields), não como tool",
   "GET /api/v1/campaigns/recipients": "destinatários da campanha: leitura volumosa, sem tool por ora (crm_get_campaign traz os contadores)",
   "POST /api/v1/group-posts/activate": "ativar publicação é ato humano no app",
   "DELETE /api/v1/opt-outs": "remover opt-out deve ser decisão humana (campaigns:full)",

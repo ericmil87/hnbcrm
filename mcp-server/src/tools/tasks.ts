@@ -1,7 +1,7 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { HnbCrmClient } from "../client.js";
-import { errorResult, successResult } from "../utils.js";
+import { createWriteOptions, errorResult, successResult } from "../utils.js";
 
 export function registerTaskTools(server: McpServer, client: HnbCrmClient) {
   server.tool(
@@ -44,9 +44,16 @@ export function registerTaskTools(server: McpServer, client: HnbCrmClient) {
         .optional()
         .describe("Checklist items as an array of strings"),
       tags: z.array(z.string()).optional().describe("Categorization tags"),
+      idempotencyKey: z
+        .string()
+        .min(1)
+        .max(128)
+        .regex(/^[A-Za-z0-9._:-]+$/)
+        .optional()
+        .describe("Optional. Reuse the same value to retry the same create safely; omitted = one is generated per call"),
     },
     { destructiveHint: false },
-    async (args) => {
+    async ({ idempotencyKey, ...args }) => {
       try {
         // Dates go as received: the server converts them (organization timezone when there is no offset).
         const body: Record<string, any> = { ...args };
@@ -57,7 +64,7 @@ export function registerTaskTools(server: McpServer, client: HnbCrmClient) {
             completed: false,
           }));
         }
-        const result = await client.post("/api/v1/tasks/create", body);
+        const result = await client.post("/api/v1/tasks/create", body, createWriteOptions(idempotencyKey));
         return successResult(result);
       } catch (error) {
         return errorResult(error);

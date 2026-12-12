@@ -1,7 +1,7 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { HnbCrmClient } from "../client.js";
-import { errorResult, successResult } from "../utils.js";
+import { createWriteOptions, errorResult, successResult } from "../utils.js";
 
 // Extended fields shared by create and update
 const extendedContactFields = {
@@ -82,13 +82,46 @@ export function registerContactTools(server: McpServer, client: HnbCrmClient) {
   );
 
   server.tool(
-    "crm_create_contact",
-    "Create a new contact in the CRM with personal details, company info, social profiles, location, and custom fields.",
-    extendedContactFields,
-    { destructiveHint: false },
+    "crm_find_contact",
+    "Find a contact by EXACT phone and/or e-mail. SEARCH BEFORE YOU CREATE: call this before crm_create_contact, crm_create_lead or crm_start_conversation so you reuse the existing person instead of creating a duplicate. The phone is normalized the same way WhatsApp messages are stored (any format works: \"+55 (11) 98888-7777\", \"11988887777\"; Brazilian numbers match with or without the 9th digit). Returns { found, contacts: [{ _id, name, phone, email, matchedBy, ... }], normalizedPhone }, oldest first. For fuzzy text (name, company) use crm_search_contacts.",
+    {
+      phone: z.string().optional().describe("Phone number in any format"),
+      email: z.string().optional().describe("E-mail address (case-insensitive)"),
+    },
+    { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     async (args) => {
+      if (!args.phone && !args.email) {
+        return errorResult(new Error("Pass phone, email or both"));
+      }
+      const params: Record<string, string> = {};
+      if (args.phone) params.phone = args.phone;
+      if (args.email) params.email = args.email;
+      const result = await client.get("/api/v1/contacts/lookup", params);
+      return successResult(result);
+    }
+  );
+
+  server.tool(
+    "crm_create_contact",
+    "Create a new contact in the CRM with personal details, company info, social profiles, location, and custom fields. Search first with crm_find_contact: when a contact with the same phone or e-mail already exists the call fails with status 409 code \"duplicate\" and the existing contactId — use that contact. Only pass allowDuplicate=true when a human confirmed it is really a different person. The phone is stored normalized (digits with country code). Each call carries an Idempotency-Key (generated, or yours) so a retry never creates twice.",
+    {
+      ...extendedContactFields,
+      allowDuplicate: z
+        .boolean()
+        .optional()
+        .describe("Create even when a contact with the same phone/e-mail exists (only after a human confirmed it is a different person)"),
+      idempotencyKey: z
+        .string()
+        .min(1)
+        .max(128)
+        .regex(/^[A-Za-z0-9._:-]+$/)
+        .optional()
+        .describe("Optional. Reuse the same value to retry the same create safely; omitted = one is generated per call"),
+    },
+    { destructiveHint: false },
+    async ({ idempotencyKey, ...args }) => {
       try {
-        const result = await client.post("/api/v1/contacts/create", args);
+        const result = await client.post("/api/v1/contacts/create", args, createWriteOptions(idempotencyKey));
         return successResult(result);
       } catch (error) {
         return errorResult(error);

@@ -141,7 +141,7 @@ describe("MCP da agenda", () => {
 
   test("a contagem documentada (README, llms, skill, package.json) bate com as tools registradas", () => {
     const total = TOOLS.length;
-    expect(read(path.join(ROOT, "mcp-server/README.md"))).toContain(`**${total} tools across 12 categories**`);
+    expect(read(path.join(ROOT, "mcp-server/README.md"))).toMatch(new RegExp(`\\*\\*${total} tools across \\d+ categories\\*\\*`));
     expect(read(path.join(ROOT, "mcp-server/package.json"))).toContain(`${total} tools to manage`);
     const llms = read(path.join(__dirname, "llmsTxt.ts"));
     expect(llms).toContain(`(${total} tools for AI agents)`);

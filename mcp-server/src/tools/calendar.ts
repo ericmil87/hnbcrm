@@ -1,7 +1,7 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { HnbCrmClient } from "../client.js";
-import { errorResult, successResult } from "../utils.js";
+import { createWriteOptions, errorResult, successResult } from "../utils.js";
 
 export function registerCalendarTools(server: McpServer, client: HnbCrmClient) {
   server.tool(
@@ -95,11 +95,18 @@ export function registerCalendarTools(server: McpServer, client: HnbCrmClient) {
         .optional()
         .describe("Recurrence settings"),
       notes: z.string().optional().describe("Additional notes"),
+      idempotencyKey: z
+        .string()
+        .min(1)
+        .max(128)
+        .regex(/^[A-Za-z0-9._:-]+$/)
+        .optional()
+        .describe("Optional. Reuse the same value to retry the same create safely; omitted = one is generated per call"),
     },
     { destructiveHint: false },
-    async (args) => {
+    async ({ idempotencyKey, ...args }) => {
       try {
-        const result = await client.post("/api/v1/calendar/events/create", args);
+        const result = await client.post("/api/v1/calendar/events/create", args, createWriteOptions(idempotencyKey));
         return successResult(result);
       } catch (error) {
         return errorResult(error);
