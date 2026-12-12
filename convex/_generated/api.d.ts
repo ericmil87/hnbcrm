@@ -329,6 +329,7 @@ import type * as lib_refund from "../lib/refund.js";
 import type * as lib_restErrors from "../lib/restErrors.js";
 import type * as lib_restIdempotency from "../lib/restIdempotency.js";
 import type * as lib_restParams from "../lib/restParams.js";
+import type * as lib_restSendGuard from "../lib/restSendGuard.js";
 import type * as lib_safeFetch from "../lib/safeFetch.js";
 import type * as lib_safeFetchNode from "../lib/safeFetchNode.js";
 import type * as lib_schedAgendaReads from "../lib/schedAgendaReads.js";
@@ -870,6 +871,7 @@ declare const fullApi: ApiFromModules<{
   "lib/restErrors": typeof lib_restErrors;
   "lib/restIdempotency": typeof lib_restIdempotency;
   "lib/restParams": typeof lib_restParams;
+  "lib/restSendGuard": typeof lib_restSendGuard;
   "lib/safeFetch": typeof lib_safeFetch;
   "lib/safeFetchNode": typeof lib_safeFetchNode;
   "lib/schedAgendaReads": typeof lib_schedAgendaReads;

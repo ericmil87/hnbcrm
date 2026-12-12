@@ -32,7 +32,6 @@ import {
   API_KEY_OTHER_MEMBER_ERROR,
   API_KEY_PERSON_ERROR,
 } from "./apiKeys";
-import { HUMAN_ACK_REQUIRED_ERROR } from "./lib/whatsappCheck";
 
 const modules = import.meta.glob("./**/!(*.*.*)*.*s");
 const NOW = Date.UTC(2026, 11, 12, 15, 0);
@@ -476,22 +475,7 @@ describe("criar e listar chaves (P1-3, P2-1, P2-2)", () => {
   });
 });
 
-describe("aceites de campanha são só de pessoa (POST /campaigns/launch)", () => {
-  test.each(["consentAck", "bridgeRiskAck", "newNumberRiskAck", "groupMembersDmAck", "overrideAck"])(
-    "chave agente com %s=true = 403; sem aceite segue o fluxo; pessoa segue",
-    async (ack) => {
-      await seed();
-      const fake = "k57abcdefghijklmnopqrstuvwxyz012";
-      const refused = await post("adminAsAgent", "/api/v1/campaigns/launch", { campaignId: fake, [ack]: true });
-      expect(refused.status).toBe(403);
-      expect(refused.json.error).toBe(HUMAN_ACK_REQUIRED_ERROR);
-      const noAck = await post("adminAsAgent", "/api/v1/campaigns/launch", { campaignId: fake });
-      expect(noAck.status).not.toBe(403);
-      const person = await post("admin", "/api/v1/campaigns/launch", { campaignId: fake, [ack]: true });
-      expect(person.status).not.toBe(403);
-    }
-  );
-});
+// Lançar campanha com chave agente de humano: campaignsApi.test.ts ("chave de humano (admin) com actsAs agent").
 
 describe("comentário em tarefa é colaboração (decisão fixada)", () => {
   test("edit_own comenta na tarefa de um colega; só leitura não comenta", async () => {

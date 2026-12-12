@@ -15,10 +15,11 @@ import {
 } from "./lib/permissions";
 import { encodeHeaderKey } from "./lib/importKeys";
 import { effectiveKeyPermissions } from "./lib/apiKeyModel";
-import { isAgentActor, type ApiKeyActsAs } from "./lib/agentActor";
+import { convexErrorText, isAgentActor, parseHumanOnlyError, type ApiKeyActsAs } from "./lib/agentActor";
 import { OPT_OUT_ERROR_PREFIX } from "./lib/startConversation";
 import { IDEMPOTENCY_KEY_REUSED_PREFIX, parseRestIdempotencyKey } from "./lib/restIdempotency";
-import { HUMAN_ACK_REQUIRED_ERROR, NOT_ON_WHATSAPP_SEND_PREFIX } from "./lib/whatsappCheck";
+import { parseSendGuardError } from "./lib/restSendGuard";
+import { NOT_ON_WHATSAPP_SEND_PREFIX } from "./lib/whatsappCheck";
 import { FORM_NOTE_PREFIX } from "./lib/inboundLeadWelcome";
 import { buildAttributionFromInput, sanitizeAttributionInput } from "./lib/leadAttribution";
 import { resend } from "./email";
@@ -163,18 +164,6 @@ async function authenticateApiKey(ctx: any, request: Request) {
  * Campos da chave para as internas de envio e de aceite (P1-3/P2-3): `apiKeyActsAs` decide agente × pessoa
  * nos aceites "só de pessoa" e `apiKeyId` vai para a auditoria do ato.
  */
-/**
- * Aceites "só de pessoa" no corpo (ex.: os de lançar campanha). Chave AGENTE com qualquer um deles `true` = 403
- * com o erro padrão; sem aceite, o fluxo segue e o backend recusa se o aceite for necessário.
- */
-function agentAckDenied(auth: { agentActor: boolean }, body: Record<string, unknown>, ackFields: readonly string[]): Response | null {
-  if (!auth.agentActor) return null;
-  return ackFields.some((f) => body[f] === true) ? errorResponse(HUMAN_ACK_REQUIRED_ERROR, 403) : null;
-}
-
-/** Aceites de `POST /campaigns/launch` (todos só de pessoa). */
-export const CAMPAIGN_LAUNCH_ACKS = ["consentAck", "bridgeRiskAck", "newNumberRiskAck", "groupMembersDmAck", "overrideAck"] as const;
-
 function keyActorFields(auth: { _id: Id<"apiKeys">; actsAs?: ApiKeyActsAs }) {
   return { apiKeyId: auth._id, ...(auth.actsAs ? { apiKeyActsAs: auth.actsAs } : {}) };
 }
@@ -1223,8 +1212,16 @@ http.route({
           400
         );
       }
+      if (body.optOutAck !== undefined && typeof body.optOutAck !== "boolean") {
+        return errorResponse("optOutAck deve ser booleano", 400);
+      }
+      // Idempotência opcional (cabeçalho `Idempotency-Key` ou `idempotencyKey` no corpo): repetição = 200 `created:false`.
+      const idem = parseRestIdempotencyKey(request.headers.get("Idempotency-Key") ?? body.idempotencyKey);
+      if (!idem.ok) return errorResponse(idem.error, 400);
 
-      const messageId = await ctx.runMutation(internal.conversations.internalSendMessage, {
+      // Guardas só da REST (opt-out, "não é cliente", conversa de humano, IA nativa, janela de 24 h, teto do agente):
+      // `conversations.internalSendMessageViaApi` → `lib/restSendGuard.ts`.
+      const result = await ctx.runMutation(internal.conversations.internalSendMessageViaApi, {
         conversationId: body.conversationId as Id<"conversations">,
         content: body.content ?? "",
         contentType: body.contentType || "text",
@@ -1243,10 +1240,17 @@ http.route({
         ...(isTranslationBody(body.translation) ? { translation: body.translation } : {}),
         // Aceite explícito de envio a número sem WhatsApp (lib/whatsappCheck).
         ...(body.notOnWhatsappAck === true ? { notOnWhatsappAck: true } : {}),
+        ...(body.optOutAck === true ? { optOutAck: true } : {}),
+        ...(idem.key !== undefined ? { idempotencyKey: idem.key, idempotencyScope: "send_message" as const } : {}),
       });
 
-      return jsonResponse({ success: true, messageId }, 201);
+      return jsonResponse(
+        { success: true, messageId: result.messageId, created: result.created },
+        result.created ? 201 : 200
+      );
     } catch (error) {
+      const guarded = sendErrorResponse(error);
+      if (guarded) return guarded;
       // Número marcado "sem WhatsApp": 409 — repetir com `notOnWhatsappAck: true`
       // só depois de um humano confirmar (mesma ideia do opt-out da Nova conversa).
       if (error instanceof ConvexError) {
@@ -1301,11 +1305,67 @@ function isTranslationBody(
 }
 
 /**
+ * Ato "só de pessoa" recusado para agente (`lib/agentActor.ts`): 403 `{ code: "human_ack_required" }`, com a
+ * mensagem que diz o que o agente pode fazer (deixar pronto e pedir a uma pessoa). null quando não é esse erro.
+ */
+function humanOnlyResponse(error: unknown): Response | null {
+  // `data` do ConvexError quando vier com a classe (texto exato); senão o `message` (prefixo do runtime, pilha).
+  const message = parseHumanOnlyError(convexErrorText(error));
+  if (message === null) return null;
+  return new Response(JSON.stringify({ error: message, code: "human_ack_required", humanRequired: true }), {
+    status: 403,
+    headers: { "Content-Type": "application/json", ...corsHeaders },
+  });
+}
+
+/**
+ * Guardas estruturadas de `lib/restSendGuard.ts` (409 `{error, code, ...}` ou 429 `send_cap` com `Retry-After`) e ato
+ * só de pessoa (403). Usada pelo envio, pelo `/send-template` e pelo `/start` (1ª mensagem do agente).
+ */
+function sendGuardResponse(error: unknown): Response | null {
+  const guard = parseSendGuardError(convexErrorText(error));
+  if (guard) {
+    const { status, retryAfterSeconds, ...rest } = guard;
+    const extra: Record<string, string> =
+      status === 429 && retryAfterSeconds !== undefined ? { "Retry-After": String(retryAfterSeconds) } : {};
+    return new Response(
+      JSON.stringify({ ...rest, ...(retryAfterSeconds !== undefined ? { retryAfterSeconds } : {}) }),
+      { status, headers: { "Content-Type": "application/json", ...corsHeaders, ...extra } }
+    );
+  }
+  return humanOnlyResponse(error);
+}
+
+/**
+ * Erros próprios do envio REST (`/conversations/send`, `/groups/send`): as guardas (`sendGuardResponse`) e chave de
+ * idempotência reaproveitada (409 `idempotency_key_reused`). null = o chamador segue com o mapeamento de sempre.
+ */
+function sendErrorResponse(error: unknown): Response | null {
+  const guarded = sendGuardResponse(error);
+  if (guarded) return guarded;
+  const raw = convexErrorText(error);
+  const reusedAt = raw.indexOf(IDEMPOTENCY_KEY_REUSED_PREFIX);
+  if (reusedAt !== -1) {
+    const message = plainErrorMessage(raw.slice(reusedAt + IDEMPOTENCY_KEY_REUSED_PREFIX.length).trim());
+    return new Response(JSON.stringify({ error: message, code: "idempotency_key_reused" }), {
+      status: 409,
+      headers: { "Content-Type": "application/json", ...corsHeaders },
+    });
+  }
+  // Conversa inexistente, de outra org ou fora da carteira: 404 (mesma resposta para as três).
+  if (/Conversa não encontrada|Conversation not found/.test(raw)) return errorResponse("Conversa não encontrada", 404);
+  return null;
+}
+
+/**
  * Erro das rotas de nova conversa: validação/regra (ConvexError PT-BR) → 400;
  * número em opt-out → 409 com `optOut: true` (repetir com `optOutAck: true`
  * só depois de um humano confirmar); falta de permissão → 403.
  */
 function startConversationError(error: unknown): Response {
+  // Guardas de agente na 1ª mensagem (409/429 estruturados) e atos só de pessoa (403), como no /conversations/send.
+  const guarded = sendGuardResponse(error);
+  if (guarded) return guarded;
   const raw = plainErrorMessage(error);
   if (raw === "API key required" || raw === "Invalid API key") return errorResponse(raw, 401);
   if (raw.includes("Rate limit exceeded")) return errorResponse(raw, 429);
@@ -4892,6 +4952,9 @@ http.route({
 // padrão de rota. Erros de domínio viram 400/403/404 em vez de 500.
 
 function campaignErrorResponse(error: unknown) {
+  // Ato só de pessoa (lançar/retomar, reenviar concluída, remover opt-out, ativar publicação) com chave de agente: 403.
+  const humanOnly = humanOnlyResponse(error);
+  if (humanOnly) return humanOnly;
   const message = error instanceof Error ? error.message : "Internal server error";
   if (/não encontrad/i.test(message)) return errorResponse(message, 404);
   if (/Permissão insuficiente|Rate limit/i.test(message)) return errorResponse(message, 403);
@@ -4917,7 +4980,7 @@ http.route({
       const campaigns = await ctx.runQuery(internal.campaignsInternal.internalListCampaigns, {
         organizationId: apiKeyRecord.organizationId,
         ...(status ? { status: status as any } : {}),
-        actorMemberId: apiKeyRecord.teamMemberId,
+        actorMemberId: apiKeyRecord.teamMemberId, ...(apiKeyRecord.actsAs ? { apiKeyActsAs: apiKeyRecord.actsAs } : {}),
       });
       return jsonResponse({ campaigns });
     } catch (error) {
@@ -4939,7 +5002,7 @@ http.route({
       if (!campaignId) return errorResponse("campaignId required", 400);
       const campaign = await ctx.runQuery(internal.campaignsInternal.internalGetCampaign, {
         campaignId: campaignId as Id<"campaigns">,
-        actorMemberId: apiKeyRecord.teamMemberId,
+        actorMemberId: apiKeyRecord.teamMemberId, ...(apiKeyRecord.actsAs ? { apiKeyActsAs: apiKeyRecord.actsAs } : {}),
       });
       if (!campaign) return errorResponse("Campanha não encontrada", 404);
       return jsonResponse({ campaign });
@@ -4962,7 +5025,7 @@ http.route({
       if (!campaignId) return errorResponse("campaignId required", 400);
       const report = await ctx.runQuery(internal.campaignsInternal.internalGetCampaignReport, {
         campaignId: campaignId as Id<"campaigns">,
-        actorMemberId: apiKeyRecord.teamMemberId,
+        actorMemberId: apiKeyRecord.teamMemberId, ...(apiKeyRecord.actsAs ? { apiKeyActsAs: apiKeyRecord.actsAs } : {}),
       });
       return jsonResponse({ report });
     } catch (error) {
@@ -4992,7 +5055,7 @@ http.route({
         },
         ...(status ? { status: status as any } : {}),
         ...(search ? { search } : {}),
-        actorMemberId: apiKeyRecord.teamMemberId,
+        actorMemberId: apiKeyRecord.teamMemberId, ...(apiKeyRecord.actsAs ? { apiKeyActsAs: apiKeyRecord.actsAs } : {}),
       });
       return jsonResponse({
         recipients: page.page,
@@ -5030,7 +5093,7 @@ http.route({
           ? { audienceSource }
           : {}),
         now: Date.now(),
-        actorMemberId: apiKeyRecord.teamMemberId,
+        actorMemberId: apiKeyRecord.teamMemberId, ...(apiKeyRecord.actsAs ? { apiKeyActsAs: apiKeyRecord.actsAs } : {}),
       });
       return jsonResponse({ defaults });
     } catch (error) {
@@ -5059,7 +5122,7 @@ http.route({
           : {}),
         ...(body.memberFilters ? { memberFilters: body.memberFilters } : {}),
         ...(body.channelConfigId ? { channelConfigId: body.channelConfigId as Id<"channelConfigs"> } : {}),
-        actorMemberId: apiKeyRecord.teamMemberId,
+        actorMemberId: apiKeyRecord.teamMemberId, ...(apiKeyRecord.actsAs ? { apiKeyActsAs: apiKeyRecord.actsAs } : {}),
       });
       return jsonResponse({ preview });
     } catch (error) {
@@ -5091,7 +5154,7 @@ http.route({
         pacing: body.pacing,
         safeMode: body.safeMode,
         safety: body.safety,
-        actorMemberId: apiKeyRecord.teamMemberId,
+        actorMemberId: apiKeyRecord.teamMemberId, ...(apiKeyRecord.actsAs ? { apiKeyActsAs: apiKeyRecord.actsAs } : {}),
         via: "api",
       });
       return jsonResponse({ success: true, campaignId }, 201);
@@ -5114,7 +5177,7 @@ http.route({
       await ctx.runMutation(internal.campaignsInternal.internalUpdateCampaign, {
         campaignId: body.campaignId as Id<"campaigns">,
         patch: body.patch ?? {},
-        actorMemberId: apiKeyRecord.teamMemberId,
+        actorMemberId: apiKeyRecord.teamMemberId, ...(apiKeyRecord.actsAs ? { apiKeyActsAs: apiKeyRecord.actsAs } : {}),
         via: "api",
       });
       return jsonResponse({ success: true });
@@ -5136,7 +5199,7 @@ http.route({
       if (!body.campaignId) return errorResponse("campaignId required", 400);
       await ctx.runMutation(internal.campaignsInternal.internalDeleteCampaign, {
         campaignId: body.campaignId as Id<"campaigns">,
-        actorMemberId: apiKeyRecord.teamMemberId,
+        actorMemberId: apiKeyRecord.teamMemberId, ...(apiKeyRecord.actsAs ? { apiKeyActsAs: apiKeyRecord.actsAs } : {}),
         via: "api",
       });
       return jsonResponse({ success: true });
@@ -5168,7 +5231,7 @@ http.route({
           ...(body.sourceGroupChatId
             ? { sourceGroupChatId: body.sourceGroupChatId as Id<"groupChats"> }
             : {}),
-          actorMemberId: apiKeyRecord.teamMemberId,
+          actorMemberId: apiKeyRecord.teamMemberId, ...(apiKeyRecord.actsAs ? { apiKeyActsAs: apiKeyRecord.actsAs } : {}),
         });
         return jsonResponse({ success: true, ...result });
       }
@@ -5179,7 +5242,7 @@ http.route({
           ...(body.fileId ? { fileId: body.fileId as Id<"files"> } : {}),
           ...(body.mapping ? { mapping: body.mapping } : {}),
           dryRun: body.dryRun === true,
-          actorMemberId: apiKeyRecord.teamMemberId,
+          actorMemberId: apiKeyRecord.teamMemberId, ...(apiKeyRecord.actsAs ? { apiKeyActsAs: apiKeyRecord.actsAs } : {}),
         });
         return jsonResponse({ success: true, ...result });
       }
@@ -5200,8 +5263,6 @@ http.route({
       if (denied) return denied;
       const body = await request.json();
       if (!body.campaignId) return errorResponse("campaignId required", 400);
-      const ackDenied = agentAckDenied(apiKeyRecord, body, CAMPAIGN_LAUNCH_ACKS);
-      if (ackDenied) return ackDenied;
       const result = await ctx.runMutation(internal.campaignsInternal.internalLaunchCampaign, {
         campaignId: body.campaignId as Id<"campaigns">,
         consentAck: body.consentAck === true,
@@ -5214,7 +5275,7 @@ http.route({
         tierAtLaunch: typeof body.tierAtLaunch === "string" ? body.tierAtLaunch : undefined,
         templateQualityAtLaunch:
           typeof body.templateQualityAtLaunch === "string" ? body.templateQualityAtLaunch : undefined,
-        actorMemberId: apiKeyRecord.teamMemberId,
+        actorMemberId: apiKeyRecord.teamMemberId, ...(apiKeyRecord.actsAs ? { apiKeyActsAs: apiKeyRecord.actsAs } : {}),
         via: "api",
       });
       return jsonResponse({ success: true, ...result });
@@ -5237,7 +5298,7 @@ http.route({
       await ctx.runMutation(internal.campaignsInternal.internalPauseCampaign, {
         campaignId: body.campaignId as Id<"campaigns">,
         reason: typeof body.reason === "string" ? body.reason : undefined,
-        actorMemberId: apiKeyRecord.teamMemberId,
+        actorMemberId: apiKeyRecord.teamMemberId, ...(apiKeyRecord.actsAs ? { apiKeyActsAs: apiKeyRecord.actsAs } : {}),
         via: "api",
       });
       return jsonResponse({ success: true });
@@ -5259,7 +5320,7 @@ http.route({
       if (!body.campaignId) return errorResponse("campaignId required", 400);
       await ctx.runMutation(internal.campaignsInternal.internalResumeCampaign, {
         campaignId: body.campaignId as Id<"campaigns">,
-        actorMemberId: apiKeyRecord.teamMemberId,
+        actorMemberId: apiKeyRecord.teamMemberId, ...(apiKeyRecord.actsAs ? { apiKeyActsAs: apiKeyRecord.actsAs } : {}),
         via: "api",
       });
       return jsonResponse({ success: true });
@@ -5281,7 +5342,7 @@ http.route({
       if (!body.campaignId) return errorResponse("campaignId required", 400);
       await ctx.runMutation(internal.campaignsInternal.internalCancelCampaign, {
         campaignId: body.campaignId as Id<"campaigns">,
-        actorMemberId: apiKeyRecord.teamMemberId,
+        actorMemberId: apiKeyRecord.teamMemberId, ...(apiKeyRecord.actsAs ? { apiKeyActsAs: apiKeyRecord.actsAs } : {}),
         via: "api",
       });
       return jsonResponse({ success: true });
@@ -5303,7 +5364,7 @@ http.route({
       if (!body.campaignId) return errorResponse("campaignId required", 400);
       const result = await ctx.runMutation(internal.campaignsInternal.internalRetryFailed, {
         campaignId: body.campaignId as Id<"campaigns">,
-        actorMemberId: apiKeyRecord.teamMemberId,
+        actorMemberId: apiKeyRecord.teamMemberId, ...(apiKeyRecord.actsAs ? { apiKeyActsAs: apiKeyRecord.actsAs } : {}),
         via: "api",
       });
       return jsonResponse({ success: true, ...result });
@@ -5332,7 +5393,7 @@ http.route({
           cursor: url.searchParams.get("cursor"),
         },
         ...(search ? { search } : {}),
-        actorMemberId: apiKeyRecord.teamMemberId,
+        actorMemberId: apiKeyRecord.teamMemberId, ...(apiKeyRecord.actsAs ? { apiKeyActsAs: apiKeyRecord.actsAs } : {}),
       });
       return jsonResponse({
         optOuts: page.page,
@@ -5360,7 +5421,7 @@ http.route({
         phone: typeof body.phone === "string" ? body.phone : undefined,
         contactId: body.contactId ? (body.contactId as Id<"contacts">) : undefined,
         reason: typeof body.reason === "string" ? body.reason : undefined,
-        actorMemberId: apiKeyRecord.teamMemberId,
+        actorMemberId: apiKeyRecord.teamMemberId, ...(apiKeyRecord.actsAs ? { apiKeyActsAs: apiKeyRecord.actsAs } : {}),
         via: "api",
       });
       return jsonResponse({ success: true, optOutId }, 201);
@@ -5383,7 +5444,7 @@ http.route({
       if (!optOutId) return errorResponse("optOutId required", 400);
       await ctx.runMutation(internal.campaignsInternal.internalRemoveOptOut, {
         optOutId: optOutId as Id<"optOuts">,
-        actorMemberId: apiKeyRecord.teamMemberId,
+        actorMemberId: apiKeyRecord.teamMemberId, ...(apiKeyRecord.actsAs ? { apiKeyActsAs: apiKeyRecord.actsAs } : {}),
         via: "api",
       });
       return jsonResponse({ success: true });
@@ -5409,7 +5470,7 @@ http.route({
       const templates = await ctx.runQuery(internal.campaignsInternal.internalListTemplates, {
         channelConfigId: channelConfigId as Id<"channelConfigs">,
         onlyApproved: url.searchParams.get("onlyApproved") === "true",
-        actorMemberId: apiKeyRecord.teamMemberId,
+        actorMemberId: apiKeyRecord.teamMemberId, ...(apiKeyRecord.actsAs ? { apiKeyActsAs: apiKeyRecord.actsAs } : {}),
       });
       return jsonResponse({ templates });
     } catch (error) {
@@ -5430,7 +5491,7 @@ http.route({
       if (!body.channelConfigId) return errorResponse("channelConfigId required", 400);
       const result = await ctx.runAction(internal.campaignsInternal.internalSyncMetaTemplates, {
         channelConfigId: body.channelConfigId as Id<"channelConfigs">,
-        actorMemberId: apiKeyRecord.teamMemberId,
+        actorMemberId: apiKeyRecord.teamMemberId, ...(apiKeyRecord.actsAs ? { apiKeyActsAs: apiKeyRecord.actsAs } : {}),
       });
       return jsonResponse({ success: true, ...result });
     } catch (error) {
@@ -5452,7 +5513,7 @@ http.route({
       if (!channelConfigId) return errorResponse("channelConfigId required", 400);
       const result = await ctx.runAction(internal.campaignsInternal.internalReadMetaTier, {
         channelConfigId: channelConfigId as Id<"channelConfigs">,
-        actorMemberId: apiKeyRecord.teamMemberId,
+        actorMemberId: apiKeyRecord.teamMemberId, ...(apiKeyRecord.actsAs ? { apiKeyActsAs: apiKeyRecord.actsAs } : {}),
       });
       return jsonResponse(result);
     } catch (error) {
@@ -5483,7 +5544,7 @@ http.route({
         organizationId: apiKeyRecord.organizationId,
         ...(channelConfigId ? { channelConfigId: channelConfigId as Id<"channelConfigs"> } : {}),
         ...(url.searchParams.get("includeRemoved") === "true" ? { includeRemoved: true } : {}),
-        actorMemberId: apiKeyRecord.teamMemberId,
+        actorMemberId: apiKeyRecord.teamMemberId, ...(apiKeyRecord.actsAs ? { apiKeyActsAs: apiKeyRecord.actsAs } : {}),
       });
       return jsonResponse({ groups });
     } catch (error) {
@@ -5505,7 +5566,7 @@ http.route({
       if (!groupChatId) return errorResponse("groupChatId required", 400);
       const group = await ctx.runQuery(internal.groupsInternal.internalGetGroup, {
         groupChatId: groupChatId as Id<"groupChats">,
-        actorMemberId: apiKeyRecord.teamMemberId,
+        actorMemberId: apiKeyRecord.teamMemberId, ...(apiKeyRecord.actsAs ? { apiKeyActsAs: apiKeyRecord.actsAs } : {}),
       });
       if (!group) return errorResponse("Grupo não encontrado", 404);
       return jsonResponse({ group });
@@ -5529,7 +5590,7 @@ http.route({
       const messages = await ctx.runQuery(internal.groupsInternal.internalListGroupMessages, {
         groupChatId: groupChatId as Id<"groupChats">,
         limit: parseLimit(url.searchParams.get("limit"), 50, 200),
-        actorMemberId: apiKeyRecord.teamMemberId,
+        actorMemberId: apiKeyRecord.teamMemberId, ...(apiKeyRecord.actsAs ? { apiKeyActsAs: apiKeyRecord.actsAs } : {}),
       });
       return jsonResponse({ messages });
     } catch (error) {
@@ -5554,6 +5615,8 @@ http.route({
       if (!body.content && !(attachments && attachments.length > 0)) {
         return errorResponse("content (or attachments) required", 400);
       }
+      const idem = parseRestIdempotencyKey(request.headers.get("Idempotency-Key") ?? body.idempotencyKey);
+      if (!idem.ok) return errorResponse(idem.error, 400);
       // Resolve a conversa da sala e re-checa o RBAC do membro da chave; o
       // envio em si é o MESMO caminho de POST /conversations/send (pacing,
       // webhook e dispatch inclusos).
@@ -5561,10 +5624,11 @@ http.route({
         internal.groupsInternal.internalResolveGroupConversation,
         {
           groupChatId: body.groupChatId as Id<"groupChats">,
-          actorMemberId: apiKeyRecord.teamMemberId,
+          actorMemberId: apiKeyRecord.teamMemberId, ...(apiKeyRecord.actsAs ? { apiKeyActsAs: apiKeyRecord.actsAs } : {}),
         }
       );
-      const messageId = await ctx.runMutation(internal.conversations.internalSendMessage, {
+      // Idempotência e teto do agente: o MESMO wrapper REST de /conversations/send (escopo `group_send`).
+      const result = await ctx.runMutation(internal.conversations.internalSendMessageViaApi, {
         conversationId: target.conversationId,
         content: body.content ?? "",
         contentType: body.contentType || "text",
@@ -5575,12 +5639,15 @@ http.route({
           : {}),
         teamMemberId: apiKeyRecord.teamMemberId,
         ...keyActorFields(apiKeyRecord),
+        ...(idem.key !== undefined ? { idempotencyKey: idem.key, idempotencyScope: "group_send" as const } : {}),
       });
       return jsonResponse(
-        { success: true, messageId, conversationId: target.conversationId },
-        201
+        { success: true, messageId: result.messageId, conversationId: target.conversationId, created: result.created },
+        result.created ? 201 : 200
       );
     } catch (error) {
+      const guarded = sendErrorResponse(error);
+      if (guarded) return guarded;
       return groupErrorResponse(error);
     }
   }),
@@ -5602,7 +5669,7 @@ http.route({
       const groupChatId = await ctx.runMutation(internal.groupsInternal.internalSetMonitored, {
         groupChatId: body.groupChatId as Id<"groupChats">,
         monitored: body.monitored,
-        actorMemberId: apiKeyRecord.teamMemberId,
+        actorMemberId: apiKeyRecord.teamMemberId, ...(apiKeyRecord.actsAs ? { apiKeyActsAs: apiKeyRecord.actsAs } : {}),
         via: "api",
       });
       return jsonResponse({ success: true, groupChatId, monitored: body.monitored });
@@ -5624,7 +5691,7 @@ http.route({
       if (!body.channelConfigId) return errorResponse("channelConfigId required", 400);
       const result = await ctx.runAction(internal.groupsInternal.internalSyncGroups, {
         channelConfigId: body.channelConfigId as Id<"channelConfigs">,
-        actorMemberId: apiKeyRecord.teamMemberId,
+        actorMemberId: apiKeyRecord.teamMemberId, ...(apiKeyRecord.actsAs ? { apiKeyActsAs: apiKeyRecord.actsAs } : {}),
         via: "api",
       });
       return jsonResponse({ success: true, ...result });
@@ -5651,7 +5718,7 @@ http.route({
         organizationId: apiKeyRecord.organizationId,
         ...(status ? { status: status as any } : {}),
         ...(channelConfigId ? { channelConfigId: channelConfigId as Id<"channelConfigs"> } : {}),
-        actorMemberId: apiKeyRecord.teamMemberId,
+        actorMemberId: apiKeyRecord.teamMemberId, ...(apiKeyRecord.actsAs ? { apiKeyActsAs: apiKeyRecord.actsAs } : {}),
       });
       return jsonResponse({ posts });
     } catch (error) {
@@ -5673,7 +5740,7 @@ http.route({
       if (!groupPostId) return errorResponse("groupPostId required", 400);
       const post = await ctx.runQuery(internal.groupsInternal.internalGetGroupPost, {
         groupPostId: groupPostId as Id<"groupPosts">,
-        actorMemberId: apiKeyRecord.teamMemberId,
+        actorMemberId: apiKeyRecord.teamMemberId, ...(apiKeyRecord.actsAs ? { apiKeyActsAs: apiKeyRecord.actsAs } : {}),
       });
       if (!post) return errorResponse("Publicação não encontrada", 404);
       return jsonResponse({ post });
@@ -5706,7 +5773,7 @@ http.route({
           groupChatIds: body.groupChatIds as Id<"groupChats">[],
           schedule: body.schedule,
           content: body.content,
-          actorMemberId: apiKeyRecord.teamMemberId,
+          actorMemberId: apiKeyRecord.teamMemberId, ...(apiKeyRecord.actsAs ? { apiKeyActsAs: apiKeyRecord.actsAs } : {}),
           keyPermissions: apiKeyRecord.permissions,
           via: "api",
         }
@@ -5736,7 +5803,7 @@ http.route({
           : {}),
         ...(body.schedule !== undefined ? { schedule: body.schedule } : {}),
         ...(body.content !== undefined ? { content: body.content } : {}),
-        actorMemberId: apiKeyRecord.teamMemberId,
+        actorMemberId: apiKeyRecord.teamMemberId, ...(apiKeyRecord.actsAs ? { apiKeyActsAs: apiKeyRecord.actsAs } : {}),
         keyPermissions: apiKeyRecord.permissions,
         via: "api",
       });
@@ -5759,7 +5826,7 @@ http.route({
       if (!body.groupPostId) return errorResponse("groupPostId required", 400);
       await ctx.runMutation(internal.groupsInternal.internalActivateGroupPost, {
         groupPostId: body.groupPostId as Id<"groupPosts">,
-        actorMemberId: apiKeyRecord.teamMemberId,
+        actorMemberId: apiKeyRecord.teamMemberId, ...(apiKeyRecord.actsAs ? { apiKeyActsAs: apiKeyRecord.actsAs } : {}),
         via: "api",
       });
       return jsonResponse({ success: true });
@@ -5782,7 +5849,7 @@ http.route({
       await ctx.runMutation(internal.groupsInternal.internalPauseGroupPost, {
         groupPostId: body.groupPostId as Id<"groupPosts">,
         ...(body.reason ? { reason: body.reason } : {}),
-        actorMemberId: apiKeyRecord.teamMemberId,
+        actorMemberId: apiKeyRecord.teamMemberId, ...(apiKeyRecord.actsAs ? { apiKeyActsAs: apiKeyRecord.actsAs } : {}),
         via: "api",
       });
       return jsonResponse({ success: true });
@@ -5805,7 +5872,7 @@ http.route({
       await ctx.runMutation(internal.groupsInternal.internalApproveGroupPost, {
         groupPostId: body.groupPostId as Id<"groupPosts">,
         ...(body.editedText ? { editedText: body.editedText } : {}),
-        actorMemberId: apiKeyRecord.teamMemberId,
+        actorMemberId: apiKeyRecord.teamMemberId, ...(apiKeyRecord.actsAs ? { apiKeyActsAs: apiKeyRecord.actsAs } : {}),
         via: "api",
       });
       return jsonResponse({ success: true });
@@ -5828,7 +5895,7 @@ http.route({
       await ctx.runMutation(internal.groupsInternal.internalRejectGroupPost, {
         groupPostId: body.groupPostId as Id<"groupPosts">,
         ...(body.reason ? { reason: body.reason } : {}),
-        actorMemberId: apiKeyRecord.teamMemberId,
+        actorMemberId: apiKeyRecord.teamMemberId, ...(apiKeyRecord.actsAs ? { apiKeyActsAs: apiKeyRecord.actsAs } : {}),
         via: "api",
       });
       return jsonResponse({ success: true });

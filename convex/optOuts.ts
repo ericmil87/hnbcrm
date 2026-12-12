@@ -21,6 +21,7 @@ import {
 import { normalizeCampaignPhone } from "./lib/phone";
 import { resolveDefaultCountry } from "./lib/orgPhone";
 import { scheduleWebhookEvent } from "./lib/webhookDispatch";
+import { assertHumanActor } from "./lib/agentActor";
 
 /** DDI padrão da org (telefone digitado/gravado sem código de país). */
 async function orgDefaultCountry(ctx: QueryCtx | MutationCtx, organizationId: Id<"organizations">): Promise<string> {
@@ -214,6 +215,8 @@ export async function removeOptOutHandler(ctx: MutationCtx, args: RemoveOptOutAr
     const row = await ctx.db.get(args.optOutId);
     if (!row) return null;
     const member = await authorizeCampaigns(ctx, row.organizationId, "full", args.actorMemberId);
+    // Ato só de pessoa: quem pediu para não receber só sai da lista por decisão humana.
+    assertHumanActor({ member, apiKey: { actsAs: args.apiKeyActsAs } }, "opt_out_remove");
     await ctx.db.delete(row._id);
     await ctx.db.insert("auditLogs", {
       organizationId: row.organizationId,

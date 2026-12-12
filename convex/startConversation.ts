@@ -50,6 +50,7 @@ import {
   type PortfolioChannel,
 } from "./lib/leadChannel";
 import { modulesOf } from "./lib/orgModules";
+import { assertRestSendAllowed, takeAgentSendSlot } from "./lib/restSendGuard";
 import { assertOutboundAllowed } from "./lib/readOnly";
 import { permissionsValidator } from "./schema";
 import { completeLegacyPermissions, hasPermission, resolvePermissions, type Permissions, type Role } from "./lib/permissions";
@@ -117,6 +118,8 @@ type StartActor = {
   /** Agente (membro IA ou chave `actsAs: "agent"`): nunca dá aceite "só de pessoa". */
   agent: boolean;
   apiKeyId?: Id<"apiKeys">;
+  /** `actsAs` da chave, repassado às guardas e ao teto do agente (`lib/restSendGuard`). */
+  apiKeyActsAs?: "agent" | "person";
 };
 
 async function resolveStartActor(
@@ -144,6 +147,7 @@ async function resolveStartActor(
     can,
     agent: isAgentActor({ member, apiKey: { actsAs: actor.apiKeyActsAs } }),
     ...(actor.apiKeyId ? { apiKeyId: actor.apiKeyId } : {}),
+    ...(actor.apiKeyActsAs ? { apiKeyActsAs: actor.apiKeyActsAs } : {}),
   };
 }
 
@@ -1348,6 +1352,17 @@ async function startConversationCore(
     if (Object.keys(convPatch).length > 0) {
       await ctx.db.patch(conversationId, { ...convPatch, updatedAt: now });
       conversation = (await ctx.db.get(conversationId))!;
+    }
+
+    // 7b. Agente com 1ª mensagem: numa conversa que JÁ existia valem as guardas do envio REST (conversa assumida por
+    // humano, Atendente nativo, "não é cliente"); nova ou não, a mensagem conta no teto do agente. Recusa = a
+    // transação desfaz o que veio antes.
+    if (content && actor.agent) {
+      const keyActs = { apiKeyActsAs: actor.apiKeyActsAs };
+      if (!createdConversation) {
+        await assertRestSendAllowed(ctx, { conversation, member, isInternal: false, optOutAck: args.optOutAck, now, ...keyActs });
+      }
+      await takeAgentSendSlot(ctx, { conversation, member, isInternal: false, now, ...keyActs });
     }
 
     // 8. Registro: activity no lead + audit da conversa (high com aceite de opt-out)
