@@ -2646,7 +2646,9 @@ const applicationTables = {
       // Agenda v2 — outra pessoa (equipe, Copiloto, API, IA) marcou, remarcou ou cancelou um horário DO profissional; `data.appointmentId`.
       v.literal("appointment_changed_by_other"),
       // Suporte — o suporte respondeu (ou resolveu) o chamado que o membro abriu. `data.ticketId`.
-      v.literal("support_reply")
+      v.literal("support_reply"),
+      // Webhook de saída desativado sozinho depois de falhas seguidas (admins, settings:manage). `data.webhookId`.
+      v.literal("webhook_auto_disabled")
     ),
     title: v.string(),
     body: v.optional(v.string()),
@@ -3238,10 +3240,23 @@ const applicationTables = {
     name: v.string(),
     url: v.string(),
     events: v.array(v.string()),
-    secret: v.string(),
+    // Segredo LEGADO em texto (webhooks criados antes da rodada de segurança, 12/2026).
+    // Novos e rotacionados usam `secretEncrypted` (AES-256-GCM, `lib/secretCrypto`);
+    // a entrega lê `secretEncrypted` primeiro. Nunca volta ao cliente.
+    secret: v.optional(v.string()),
+    secretEncrypted: v.optional(v.string()),
+    secretLast4: v.optional(v.string()),
+    secretRotatedAt: v.optional(v.number()),
+    // Rotação: o segredo anterior continua assinando (2ª assinatura `v1=`) até `previousSecretExpiresAt`.
+    previousSecretEncrypted: v.optional(v.string()),
+    previousSecretExpiresAt: v.optional(v.number()),
     isActive: v.boolean(),
+    // Desativação automática por falhas seguidas (`lib/webhookDelivery.shouldAutoDisable`); reativar limpa.
+    autoDisabledAt: v.optional(v.number()),
+    autoDisabledReason: v.optional(v.string()),
     lastTriggered: v.optional(v.number()),
     createdAt: v.number(),
+    updatedAt: v.optional(v.number()),
     // Mascara telefone/e-mail dos eventos que os carregam (`piiFields` em `lib/webhookEvents.ts`) antes da
     // assinatura. Ausente = como sempre foi (dado completo); webhooks criados pela tela nascem com `true`.
     redactPii: v.optional(v.boolean()),
@@ -3270,6 +3285,75 @@ const applicationTables = {
     updatedAt: v.number(),
     updatedBy: v.optional(v.id("teamMembers")),
   }).index("by_organization", ["organizationId"]),
+
+  // Fila/histórico de entregas de webhook: uma linha por (evento, webhook) e por
+  // reenvio/teste. Guarda só o resultado (status HTTP, duração, erro curto) —
+  // nunca o corpo da resposta. Retenção 7 dias (cron). Fora do backup.
+  webhookDeliveries: defineTable({
+    organizationId: v.id("organizations"),
+    webhookId: v.id("webhooks"),
+    eventId: v.string(),
+    event: v.string(),
+    payloadId: v.id("webhookPayloads"),
+    status: v.union(v.literal("pending"), v.literal("succeeded"), v.literal("failed"), v.literal("canceled")),
+    attempt: v.number(),
+    nextAttemptAt: v.number(),
+    lastAttemptAt: v.optional(v.number()),
+    httpStatus: v.optional(v.number()),
+    durationMs: v.optional(v.number()),
+    error: v.optional(v.string()),
+    isTest: v.optional(v.boolean()),
+    manual: v.optional(v.boolean()),
+    createdAt: v.number(),
+    completedAt: v.optional(v.number()),
+  })
+    .index("by_webhook", ["webhookId"])
+    .index("by_webhook_and_status_and_next_attempt", ["webhookId", "status", "nextAttemptAt"])
+    .index("by_payload_and_status", ["payloadId", "status"])
+    .index("by_organization", ["organizationId"]),
+
+  // Corpo JSON de um evento (`{id, event, timestamp, data}`), compartilhado pelas
+  // entregas do mesmo evento: é o que se reenvia nas tentativas e no "Reenviar".
+  // Retenção 7 dias (cron). Fora do backup.
+  webhookPayloads: defineTable({
+    organizationId: v.id("organizations"),
+    eventId: v.string(),
+    event: v.string(),
+    body: v.string(),
+    createdAt: v.number(),
+  }).index("by_organization", ["organizationId"]),
+
+  // Agendamento do worker de entrega por webhook. É o que o ENFILEIRAMENTO lê, então
+  // só é gravado quando o agendamento muda (nunca a cada lote). Tabela à parte: o doc
+  // `webhooks` está no read set de toda mutation que emite evento.
+  webhookDeliveryState: defineTable({
+    organizationId: v.id("organizations"),
+    webhookId: v.id("webhooks"),
+    // Worker único por webhook: só o de `workerSeq` atual trabalha; `workerRunAt` = quando roda.
+    workerSeq: v.number(),
+    workerRunAt: v.optional(v.number()),
+    // Job agendado do worker (cancelado ao reagendar para mais cedo).
+    workerJobId: v.optional(v.id("_scheduled_functions")),
+  })
+    .index("by_webhook", ["webhookId"])
+    .index("by_worker_run_at", ["workerRunAt"])
+    .index("by_organization", ["organizationId"]),
+
+  // Saúde da entrega por webhook: contadores gravados pelo worker a cada lote (o
+  // enfileiramento NÃO lê esta tabela, então a escrita frequente não disputa com ele).
+  webhookDeliveryHealth: defineTable({
+    organizationId: v.id("organizations"),
+    webhookId: v.id("webhooks"),
+    consecutiveFailures: v.number(),
+    failingSince: v.optional(v.number()),
+    lastSuccessAt: v.optional(v.number()),
+    lastFailureAt: v.optional(v.number()),
+    lastError: v.optional(v.string()),
+    // A URL redireciona (307/308) para outra origem: aviso "atualize a URL" (só a origin).
+    redirectOrigin: v.optional(v.string()),
+  })
+    .index("by_webhook", ["webhookId"])
+    .index("by_organization", ["organizationId"]),
 
   // File Storage
   files: defineTable({

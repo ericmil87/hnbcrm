@@ -128,6 +128,12 @@ export const EXCLUDED_BACKUP_TABLES: readonly string[] = [
   "telegramRelayBuffer",
   "telegramAutoSteps",
   "telegramSuggestions",
+  // Webhooks de saída: fila/histórico técnico das entregas, corpos guardados para nova
+  // tentativa (7 dias) e estado do worker. Registro técnico, sem valor num restore.
+  "webhookDeliveries",
+  "webhookPayloads",
+  "webhookDeliveryState",
+  "webhookDeliveryHealth",
 ];
 
 /**

@@ -387,7 +387,7 @@ describe("importação do celular", () => {
       (await ctx.db.system.query("_scheduled_functions").collect()).filter((j) => j.state.kind === "pending"),
     );
     const events = pending
-      .filter((j) => j.name.includes("triggerWebhooks"))
+      .filter((j) => j.name.includes("internalEnqueueEvent"))
       .map((j) => (j.args[0] as { event: string }).event);
     // O lead aberto arquivado pela porta única avisa o seu evento; contato nenhum emite.
     expect(events.filter((e) => e.startsWith("contact."))).toEqual([]);

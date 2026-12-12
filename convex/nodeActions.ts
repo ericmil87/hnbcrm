@@ -8,14 +8,10 @@ import { Id } from "./_generated/dataModel";
 import { permissionsValidator } from "./schema";
 import { appUrl as resolveAppUrl } from "./lib/appUrl";
 import { hasEmailShape, normalizeEmail } from "./lib/emailAddress";
-import { redactEventPayload } from "./lib/webhookEvents";
+import { generateWebhookEventId } from "./lib/webhookDelivery";
 
 function sha256(input: string): string {
   return crypto.createHash("sha256").update(input).digest("hex");
-}
-
-function hmacSha256(payload: string, secret: string): string {
-  return crypto.createHmac("sha256", secret).update(payload).digest("hex");
 }
 
 function generateTempPassword(): string {
@@ -266,75 +262,28 @@ export const changePassword = action({
   },
 });
 
-// Fire matching webhooks with HMAC-SHA256 signatures
+/**
+ * Recebe um evento do gate (`lib/webhookDispatch.scheduleWebhookEvent`) e o
+ * ENFILEIRA: gera o id do evento (estável entre tentativas e reenvios) e cria
+ * as entregas em `webhookDeliveries`. A rede (SSRF, tempo limite, assinatura,
+ * tentativas com backoff) fica com `webhookDeliveryNode.internalDrain`.
+ * `eventId` opcional: quem já tiver um id (feed de eventos) pode passá-lo.
+ */
 export const triggerWebhooks = internalAction({
   args: {
     organizationId: v.id("organizations"),
     event: v.string(),
     payload: v.any(),
-    // Id do evento gerado pela porta (`scheduleWebhookEvent`), o MESMO da linha do feed. Opcional: jobs agendados
-    // antes desta versão não o têm.
     eventId: v.optional(v.string()),
   },
   returns: v.null(),
   handler: async (ctx, args) => {
-    const webhooks = await ctx.runQuery(internal.webhookTrigger.getMatchingWebhooks, {
+    await ctx.runMutation(internal.webhookTrigger.internalEnqueueEvent, {
       organizationId: args.organizationId,
       event: args.event,
+      payload: args.payload,
+      eventId: args.eventId ?? generateWebhookEventId(),
     });
-
-    // Retry with backoff; non-2xx responses count as failures (not only thrown errors)
-    const MAX_ATTEMPTS = 3;
-    const BACKOFF_MS = [0, 2000, 5000];
-
-    for (const webhook of webhooks) {
-      // `redactPii`: telefone/e-mail mascarados ANTES do corpo e da assinatura (ponto único: `redactEventPayload`).
-      const body = JSON.stringify({
-        event: args.event,
-        timestamp: Date.now(),
-        data: webhook.redactPii === true ? redactEventPayload(args.event, args.payload) : args.payload,
-      });
-      const signature = `sha256=${hmacSha256(body, webhook.secret)}`;
-
-      let delivered = false;
-      let lastFailure = "";
-
-      for (let attempt = 0; attempt < MAX_ATTEMPTS && !delivered; attempt++) {
-        if (BACKOFF_MS[attempt] > 0) {
-          await new Promise((resolve) => setTimeout(resolve, BACKOFF_MS[attempt]));
-        }
-        try {
-          const response = await fetch(webhook.url, {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              "X-Webhook-Signature": signature,
-              "X-Webhook-Event": args.event,
-              ...(args.eventId ? { "X-HNBCRM-Event-Id": args.eventId } : {}),
-            },
-            body,
-          });
-          if (response.ok) {
-            delivered = true;
-          } else {
-            lastFailure = `HTTP ${response.status}`;
-          }
-        } catch (error) {
-          lastFailure = error instanceof Error ? error.message : String(error);
-        }
-      }
-
-      if (delivered) {
-        await ctx.runMutation(internal.webhookTrigger.updateWebhookTriggered, {
-          webhookId: webhook._id,
-        });
-      } else {
-        console.error(
-          `Webhook "${webhook.name}" (${args.event}) failed after ${MAX_ATTEMPTS} attempts: ${lastFailure}`
-        );
-      }
-    }
-
     return null;
   },
 });

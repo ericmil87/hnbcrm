@@ -132,4 +132,9 @@ crons.daily("platform feature usage", { hourUTC: 7, minuteUTC: 10 }, internal.pl
 // equipe 1x por dia local. Só orgs com o módulo `scheduling`; paginado por cursor; `cronsDisabled()` dentro.
 crons.interval("scheduling outcome pending", { hours: 1 }, internal.schedulingJobs.internalOutcomePendingTick, {});
 
+// Webhooks de saída: worker de entrega que sumiu (action morreu) é reagendado; histórico e corpos
+// guardados por 7 dias. `cronsDisabled()` dentro dos handlers.
+crons.interval("webhook deliveries sweep", { minutes: 15 }, internal.webhookDeliveries.internalSweepStaleWorkers, {});
+crons.daily("webhook deliveries retention", { hourUTC: 6, minuteUTC: 40 }, internal.webhookDeliveries.internalPurgeOldDeliveries, {});
+
 export default crons;
