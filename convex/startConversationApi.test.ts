@@ -239,6 +239,28 @@ describe("POST /api/v1/conversations/start", () => {
     expect(await t.run(async (ctx) => (await ctx.db.query("conversations").collect()).length)).toBe(0);
   });
 
+  test("opt-out: chave de HUMANO que age como agente também não dá o aceite; a que age como pessoa dá, com apiKeyId na auditoria", async () => {
+    const t = convexTest(schema, modules);
+    const s = await seed(t);
+    const keyId = await t.run(async (ctx) => {
+      await ctx.db.insert("optOuts", { organizationId: s.organizationId, phone: "5585999994444", source: "manual", createdAt: Date.now() } as any);
+      const key = (await ctx.db.query("apiKeys").collect()).find((k) => k.name === AGENT_KEY)!;
+      await ctx.db.patch(key._id, { actsAs: "agent" });
+      return key._id;
+    });
+    const body = { channelConfigId: s.bridgeId, phone: "85 99999-4444", optOutAck: true };
+    const refused = await call(t, AGENT_KEY, "POST", "/api/v1/conversations/start", body);
+    expect(refused.status).toBe(400);
+    expect(refused.json.error).toMatch(/Somente uma pessoa pode confirmar este envio/);
+    expect(await t.run(async (ctx) => (await ctx.db.query("conversations").collect()).length)).toBe(0);
+
+    await t.run((ctx) => ctx.db.patch(keyId, { actsAs: "person" }));
+    const ok = await call(t, AGENT_KEY, "POST", "/api/v1/conversations/start", body);
+    expect(ok.status).toBe(201);
+    const audits = await t.run((ctx) => ctx.db.query("auditLogs").collect());
+    expect(audits.some((l) => (l.metadata as any)?.apiKeyId === keyId)).toBe(true);
+  });
+
   test("telefone inválido e número sem WhatsApp → 400 com a mensagem PT-BR", async () => {
     const t = convexTest(schema, modules);
     const s = await seed(t);

@@ -111,8 +111,8 @@ describe("MCP de campanhas e templates", () => {
   test("opt-out: start e send-template dizem que a chave de membro IA não dá o aceite (400) e o nextStep também", () => {
     for (const name of ["crm_start_conversation", "crm_send_template_message"]) {
       const b = byName(name).block;
-      expect(b, name).toMatch(/optOutAck=true is REFUSED by the server \(HTTP 400\) for an API key of an AI member/);
-      expect(b, name).toMatch(/nextStep:[\s\S]*AI member's API key cannot send optOutAck/);
+      expect(b, name).toMatch(/optOutAck=true is REFUSED by the server \(HTTP 400\) for an agent key/);
+      expect(b, name).toMatch(/nextStep:[\s\S]*agent key cannot send optOutAck/);
     }
   });
 

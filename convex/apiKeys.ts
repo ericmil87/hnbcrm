@@ -1,29 +1,90 @@
 import { v } from "convex/values";
+import { ConvexError } from "convex/values";
 import { query, mutation, internalQuery, internalMutation } from "./_generated/server";
+import type { Doc } from "./_generated/dataModel";
 import { getAuthUserId } from "@convex-dev/auth/server";
 import { requirePermission, getActiveMembership, isMembershipRevoked, requireAccountWithEmail } from "./lib/auth";
 import { assertPlanWritable } from "./lib/readOnly";
 import { buildAuditDescription } from "./lib/auditDescription";
 import { batchGet } from "./lib/batchGet";
+import { permissionsValidator } from "./schema";
+import { isAgentActor } from "./lib/agentActor";
+import { modulesOf } from "./lib/orgModules";
+import { resolveSchedSettings } from "./lib/schedSettingsDefaults";
+import { DEFAULT_ORG_TIMEZONE } from "./lib/restParams";
+import { DEFAULT_COUNTRY_CODE } from "./lib/phone";
+import { hasPermission, completeLegacyPermissions, type Permissions } from "./lib/permissions";
+import {
+  effectiveKeyPermissions,
+  intersectPermissions,
+  isReadOnlyPermissions,
+  isSubsetOf,
+  memberPermissions,
+  presetPermissions,
+} from "./lib/apiKeyModel";
+
+/**
+ * Projeção da chave para a tela (P2-1): nunca `keyHash` nem o estado do limite por minuto
+ * (`rateWindowStart`/`rateWindowCount`). `readOnly` = permissões efetivas sem nenhum nível de escrita.
+ */
+const apiKeyViewValidator = v.object({
+  _id: v.id("apiKeys"),
+  _creationTime: v.number(),
+  organizationId: v.id("organizations"),
+  teamMemberId: v.id("teamMembers"),
+  name: v.string(),
+  isActive: v.boolean(),
+  lastUsed: v.optional(v.number()),
+  expiresAt: v.optional(v.number()),
+  createdAt: v.number(),
+  permissions: v.optional(permissionsValidator),
+  actsAs: v.optional(v.union(v.literal("agent"), v.literal("person"))),
+  readOnly: v.boolean(),
+});
+
+function apiKeyView(key: Doc<"apiKeys">, member: Doc<"teamMembers"> | null | undefined) {
+  return {
+    _id: key._id,
+    _creationTime: key._creationTime,
+    organizationId: key.organizationId,
+    teamMemberId: key.teamMemberId,
+    name: key.name,
+    isActive: key.isActive,
+    ...(key.lastUsed !== undefined ? { lastUsed: key.lastUsed } : {}),
+    ...(key.expiresAt !== undefined ? { expiresAt: key.expiresAt } : {}),
+    createdAt: key.createdAt,
+    ...(key.permissions ? { permissions: key.permissions } : {}),
+    ...(key.actsAs ? { actsAs: key.actsAs } : {}),
+    readOnly: isReadOnlyPermissions(effectiveKeyPermissions(member, key.permissions)),
+  };
+}
 
 // Get API keys for organization (requires apiKeys:view)
 export const getApiKeys = query({
   args: { organizationId: v.id("organizations") },
-  returns: v.any(),
+  returns: v.array(apiKeyViewValidator),
   handler: async (ctx, args) => {
     await requirePermission(ctx, args.organizationId, "apiKeys", "view");
 
-    return await ctx.db
+    const apiKeys = await ctx.db
       .query("apiKeys")
       .withIndex("by_organization", (q) => q.eq("organizationId", args.organizationId))
       .collect();
+    const memberMap = await batchGet(ctx.db, apiKeys.map((k) => k.teamMemberId));
+    return apiKeys.map((key) => apiKeyView(key, memberMap.get(key.teamMemberId)));
   },
 });
 
 // List API keys with team member names (requires apiKeys:view)
 export const listApiKeysWithMembers = query({
   args: { organizationId: v.id("organizations") },
-  returns: v.any(),
+  returns: v.array(
+    v.object({
+      ...apiKeyViewValidator.fields,
+      teamMemberName: v.union(v.string(), v.null()),
+      teamMemberType: v.union(v.literal("human"), v.literal("ai"), v.null()),
+    })
+  ),
   handler: async (ctx, args) => {
     await requirePermission(ctx, args.organizationId, "apiKeys", "view");
 
@@ -34,10 +95,14 @@ export const listApiKeysWithMembers = query({
 
     const memberMap = await batchGet(ctx.db, apiKeys.map((k) => k.teamMemberId));
 
-    return apiKeys.map((key) => ({
-      ...key,
-      teamMemberName: memberMap.get(key.teamMemberId)?.name ?? null,
-    }));
+    return apiKeys.map((key) => {
+      const member = memberMap.get(key.teamMemberId);
+      return {
+        ...apiKeyView(key, member),
+        teamMemberName: member?.name ?? null,
+        teamMemberType: member ? (member.type === "ai" ? ("ai" as const) : ("human" as const)) : null,
+      };
+    });
   },
 });
 
@@ -85,14 +150,17 @@ export const getApiKeysForMember = query({
     organizationId: v.id("organizations"),
     teamMemberId: v.id("teamMembers"),
   },
-  returns: v.any(),
+  returns: v.array(apiKeyViewValidator),
   handler: async (ctx, args) => {
     await requirePermission(ctx, args.organizationId, "apiKeys", "view");
 
-    return await ctx.db
+    const member = await ctx.db.get(args.teamMemberId);
+    if (!member || member.organizationId !== args.organizationId) return [];
+    const keys = await ctx.db
       .query("apiKeys")
       .withIndex("by_team_member", (q) => q.eq("teamMemberId", args.teamMemberId))
       .collect();
+    return keys.filter((k) => k.organizationId === args.organizationId).map((k) => apiKeyView(k, member));
   },
 });
 
@@ -165,10 +233,90 @@ export const updateLastUsed = internalMutation({
   },
 });
 
-// Internal: Verify caller is an admin of the organization (used by nodeActions.createApiKey)
-export const verifyAdmin = internalQuery({
+/**
+ * `GET /api/v1/me` (P1-1): quem é a chave. Sem e-mail, sem hash, sem estado do limite. `permissions` = as
+ * EFETIVAS (interseção chave ∩ membro); `key.actsAs` = o efetivo (`lib/agentActor`): chave antiga sem o campo
+ * responde pelo tipo do membro.
+ */
+export const internalWhoAmI = internalQuery({
+  args: { apiKeyId: v.id("apiKeys") },
+  returns: v.union(
+    v.null(),
+    v.object({
+      organization: v.object({
+        id: v.id("organizations"),
+        name: v.string(),
+        slug: v.string(),
+        timezone: v.string(),
+        defaultCountryCode: v.string(),
+        modules: v.array(v.string()),
+        agenda: v.object({
+          aiBookingMode: v.union(v.literal("off"), v.literal("propose"), v.literal("auto")),
+          aiChangesEnabled: v.boolean(),
+        }),
+      }),
+      member: v.object({
+        id: v.id("teamMembers"),
+        name: v.string(),
+        type: v.union(v.literal("human"), v.literal("ai")),
+        role: v.string(),
+      }),
+      key: v.object({
+        id: v.id("apiKeys"),
+        name: v.string(),
+        actsAs: v.union(v.literal("agent"), v.literal("person")),
+        expiresAt: v.union(v.number(), v.null()),
+        readOnly: v.boolean(),
+        hasOwnPermissions: v.boolean(),
+      }),
+      permissions: v.record(v.string(), v.string()),
+      limits: v.object({ requestsPerMinute: v.number(), windowSeconds: v.number() }),
+    })
+  ),
+  handler: async (ctx, args) => {
+    const key = await ctx.db.get(args.apiKeyId);
+    if (!key) return null;
+    const [org, member] = await Promise.all([ctx.db.get(key.organizationId), ctx.db.get(key.teamMemberId)]);
+    if (!org || !member || member.organizationId !== org._id) return null;
+    const permissions = effectiveKeyPermissions(member, key.permissions);
+    const modules = modulesOf(org);
+    const schedDoc = modules.scheduling
+      ? await ctx.db
+          .query("schedSettings")
+          .withIndex("by_organization", (q) => q.eq("organizationId", org._id))
+          .first()
+      : null;
+    const sched = resolveSchedSettings(schedDoc);
+    const aiBookingMode = !modules.scheduling ? "off" : sched.ai.book === "auto" && sched.ai.autoAck === undefined ? "propose" : sched.ai.book;
+    return {
+      organization: {
+        id: org._id,
+        name: org.name,
+        slug: org.slug,
+        timezone: org.settings.timezone || DEFAULT_ORG_TIMEZONE,
+        defaultCountryCode: org.settings.defaultCountryCode || DEFAULT_COUNTRY_CODE,
+        modules: (Object.keys(modules) as Array<keyof typeof modules>).filter((k) => modules[k] === true).sort(),
+        agenda: { aiBookingMode, aiChangesEnabled: modules.scheduling && sched.ai.changeToolsEnabled },
+      },
+      member: { id: member._id, name: member.name, type: member.type === "ai" ? ("ai" as const) : ("human" as const), role: member.role },
+      key: {
+        id: key._id,
+        name: key.name,
+        actsAs: isAgentActor({ member, apiKey: key }) ? ("agent" as const) : ("person" as const),
+        expiresAt: key.expiresAt ?? null,
+        readOnly: isReadOnlyPermissions(permissions),
+        hasOwnPermissions: key.permissions !== undefined,
+      },
+      permissions: { ...(permissions as unknown as Record<string, string>) },
+      limits: { requestsPerMinute: RATE_LIMIT_PER_WINDOW, windowSeconds: RATE_WINDOW_MS / 1000 },
+    };
+  },
+});
+
+// Internal: quem cria chave precisa de `apiKeys: manage` (a MESMA permissão de revogar, P2-2) e conta com e-mail.
+export const verifyKeyManager = internalQuery({
   args: { organizationId: v.id("organizations") },
-  returns: v.any(),
+  returns: v.union(v.null(), v.object({ _id: v.id("teamMembers") })),
   handler: async (ctx, args) => {
     const userId = await getAuthUserId(ctx);
     if (!userId) return null;
@@ -176,11 +324,17 @@ export const verifyAdmin = internalQuery({
     await requireAccountWithEmail(ctx, userId);
 
     const userMember = await getActiveMembership(ctx, args.organizationId, userId);
-
-    if (!userMember || userMember.role !== "admin") return null;
-    return userMember;
+    if (!userMember) return null;
+    if (!hasPermission(memberPermissions(userMember), "apiKeys", "manage")) return null;
+    return { _id: userMember._id };
   },
 });
+
+export const API_KEY_ABOVE_MEMBER_ERROR = "A chave não pode ter permissões acima das do membro";
+export const API_KEY_ABOVE_CREATOR_ERROR = "Não é possível criar uma chave com permissões acima das suas";
+export const API_KEY_PERSON_ERROR =
+  "Só a própria pessoa pode criar uma chave que age como ela, e precisa confirmar o aviso";
+export const API_KEY_AI_PERSON_ERROR = "Chave de membro de IA sempre age como agente";
 
 // Internal: Store a hashed API key (called from nodeActions.createApiKey)
 export const insertApiKey = internalMutation({
@@ -191,6 +345,13 @@ export const insertApiKey = internalMutation({
     keyHash: v.string(),
     actorId: v.id("teamMembers"),
     expiresAt: v.optional(v.number()),
+    /** Subconjunto explícito das permissões do membro (recusa ampliar). Vence `preset`. */
+    permissions: v.optional(permissionsValidator),
+    /** `member` (padrão) = sem permissões próprias; `readOnly`/`attendance` = gravadas já cruzadas com o membro. */
+    preset: v.optional(v.union(v.literal("readOnly"), v.literal("attendance"), v.literal("member"))),
+    actsAs: v.optional(v.union(v.literal("agent"), v.literal("person"))),
+    /** Aceite explícito de "esta chave age como eu, inclusive em confirmações" (só com `actsAs: "person"`). */
+    confirmActsAsPerson: v.optional(v.boolean()),
   },
   returns: v.id("apiKeys"),
   handler: async (ctx, args) => {
@@ -205,6 +366,36 @@ export const insertApiKey = internalMutation({
     if (isMembershipRevoked(member)) {
       throw new Error("Membro removido não pode receber chave de API");
     }
+    const creator = await ctx.db.get(args.actorId);
+    if (!creator || creator.organizationId !== args.organizationId || isMembershipRevoked(creator)) {
+      throw new Error("Not authorized");
+    }
+    const creatorPerms = memberPermissions(creator);
+    if (!hasPermission(creatorPerms, "apiKeys", "manage")) throw new Error("Permissão insuficiente");
+
+    // Permissões próprias da chave: subconjunto explícito OU preset (já cruzado com o membro) OU nenhuma.
+    const fromMember = memberPermissions(member);
+    let keyPermissions: Permissions | undefined;
+    if (args.permissions) {
+      const requested = completeLegacyPermissions(args.permissions as Permissions) as Permissions;
+      if (!isSubsetOf(requested, fromMember)) throw new ConvexError(API_KEY_ABOVE_MEMBER_ERROR);
+      keyPermissions = requested;
+    } else if (args.preset) {
+      keyPermissions = presetPermissions(args.preset, member);
+    }
+    const effective = keyPermissions ? intersectPermissions(keyPermissions, fromMember) : fromMember;
+    // Quem tem `apiKeys: manage` sem ser admin não fabrica uma chave mais poderosa que ele mesmo.
+    if (!isSubsetOf(effective, creatorPerms)) throw new ConvexError(API_KEY_ABOVE_CREATOR_ERROR);
+
+    // Agente × pessoa: membro IA = sempre agente; humano = agente por padrão; pessoa só pela própria
+    // pessoa, com o aceite explícito.
+    let actsAs: "agent" | "person" = "agent";
+    if (member.type === "ai") {
+      if (args.actsAs === "person") throw new ConvexError(API_KEY_AI_PERSON_ERROR);
+    } else if (args.actsAs === "person") {
+      if (member._id !== creator._id || args.confirmActsAsPerson !== true) throw new ConvexError(API_KEY_PERSON_ERROR);
+      actsAs = "person";
+    }
 
     const now = Date.now();
 
@@ -215,9 +406,22 @@ export const insertApiKey = internalMutation({
       keyHash: args.keyHash,
       isActive: true,
       createdAt: now,
+      actsAs,
+      ...(keyPermissions ? { permissions: keyPermissions } : {}),
       ...(args.expiresAt && { expiresAt: args.expiresAt }),
     });
 
+    const readOnly = isReadOnlyPermissions(effective);
+    const metadata = {
+      name: args.name,
+      teamMemberId: args.teamMemberId,
+      expiresAt: args.expiresAt,
+      actsAs,
+      preset: args.permissions ? "custom" : (args.preset ?? "member"),
+      readOnly,
+      // Aceite gravado: "esta chave age como eu, inclusive em confirmações".
+      ...(actsAs === "person" ? { actsAsPersonAck: { by: creator._id, at: now } } : {}),
+    };
     // Log audit entry
     await ctx.db.insert("auditLogs", {
       organizationId: args.organizationId,
@@ -226,7 +430,7 @@ export const insertApiKey = internalMutation({
       action: "create",
       actorId: args.actorId,
       actorType: "human",
-      metadata: { name: args.name, teamMemberId: args.teamMemberId, expiresAt: args.expiresAt },
+      metadata,
       description: buildAuditDescription({ action: "create", entityType: "apiKey", metadata: { name: args.name, teamMemberId: args.teamMemberId } }),
       severity: "high",
       createdAt: now,

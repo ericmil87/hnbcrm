@@ -25,6 +25,7 @@
  * (`applyOutboundMessageSideEffects`: bump de conversa/lead, audit, activity,
  * webhook `message.sent` e dispatch com pacing) — nada de canal paralelo.
  */
+import { isAgentActor, type ApiKeyActsAs } from "./lib/agentActor";
 import { v, ConvexError, type Infer } from "convex/values";
 import {
   action,
@@ -103,10 +104,19 @@ function memberPermissions(member: Doc<"teamMembers">): Permissions {
  * (`keyPermissions`) somadas como TETO: o membro E a chave precisam ter o nível
  * (fail-closed — uma chave restrita não ganha o que o membro tem).
  */
-type StartActorArgs = { actorMemberId: Id<"teamMembers">; keyPermissions?: Infer<typeof permissionsValidator> };
+type StartActorArgs = {
+  actorMemberId: Id<"teamMembers">;
+  keyPermissions?: Infer<typeof permissionsValidator>;
+  /** Chave usada: agente × pessoa no aceite de opt-out (`lib/agentActor`) e id na auditoria. */
+  apiKeyActsAs?: ApiKeyActsAs;
+  apiKeyId?: Id<"apiKeys">;
+};
 type StartActor = {
   member: Doc<"teamMembers">;
   can: (category: keyof Permissions, level: string) => boolean;
+  /** Agente (membro IA ou chave `actsAs: "agent"`): nunca dá aceite "só de pessoa". */
+  agent: boolean;
+  apiKeyId?: Id<"apiKeys">;
 };
 
 async function resolveStartActor(
@@ -117,7 +127,7 @@ async function resolveStartActor(
   if (!actor) {
     const member = await requirePermission(ctx, organizationId, "inbox", "reply");
     const perms = memberPermissions(member);
-    return { member, can: (c, l) => hasPermission(perms, c, l) };
+    return { member, can: (c, l) => hasPermission(perms, c, l), agent: isAgentActor({ member }) };
   }
   const member = await ctx.db.get(actor.actorMemberId);
   if (!member || member.organizationId !== organizationId || isMembershipRevoked(member)) {
@@ -129,13 +139,29 @@ async function resolveStartActor(
   const can = (c: keyof Permissions, l: string) =>
     hasPermission(perms, c, l) && (keyPerms === undefined || hasPermission(keyPerms, c, l));
   if (!can("inbox", "reply")) throw new Error("Permissão insuficiente");
-  return { member, can };
+  return {
+    member,
+    can,
+    agent: isAgentActor({ member, apiKey: { actsAs: actor.apiKeyActsAs } }),
+    ...(actor.apiKeyId ? { apiKeyId: actor.apiKeyId } : {}),
+  };
 }
 
 const actorArgs = {
   actorMemberId: v.id("teamMembers"),
   keyPermissions: v.optional(permissionsValidator),
+  apiKeyActsAs: v.optional(v.union(v.literal("agent"), v.literal("person"))),
+  apiKeyId: v.optional(v.id("apiKeys")),
 };
+
+/** Repassa os campos opcionais da chave entre as etapas da action (sem `undefined` nos args). */
+function keyFields(actor: StartActorArgs) {
+  return {
+    ...(actor.keyPermissions ? { keyPermissions: actor.keyPermissions } : {}),
+    ...(actor.apiKeyActsAs ? { apiKeyActsAs: actor.apiKeyActsAs } : {}),
+    ...(actor.apiKeyId ? { apiKeyId: actor.apiKeyId } : {}),
+  };
+}
 
 /** Mesmo texto do número de outra org: não confirma que o número existe. */
 const CHANNEL_NOT_FOUND_ERROR = "Número de WhatsApp não encontrado nesta organização";
@@ -470,8 +496,8 @@ export const internalStartContextForMember = internalQuery({
   args: { ...startContextArgs, ...actorArgs },
   returns: startContextReturns,
   handler: async (ctx, args): Promise<StartContext> => {
-    const { actorMemberId, keyPermissions, ...rest } = args;
-    const actor = await resolveStartActor(ctx, args.organizationId, { actorMemberId, keyPermissions });
+    const { actorMemberId, keyPermissions, apiKeyActsAs, apiKeyId, ...rest } = args;
+    const actor = await resolveStartActor(ctx, args.organizationId, { actorMemberId, keyPermissions, apiKeyActsAs, apiKeyId });
     return await startContextCore(ctx, rest, actor.member);
   },
 });
@@ -684,7 +710,7 @@ async function loadStartContext(
     return await ctx.runQuery(internal.startConversation.internalStartContextForMember, {
       ...base,
       actorMemberId: actor.actorMemberId,
-      ...(actor.keyPermissions ? { keyPermissions: actor.keyPermissions } : {}),
+      ...keyFields(actor),
     });
   }
   return await ctx.runQuery(internal.startConversation.internalStartContext, base);
@@ -1053,8 +1079,8 @@ export const internalStartConversationForMember = internalMutation({
   args: { ...startArgs, phoneIsCanonical: v.optional(v.boolean()), ...actorArgs },
   returns: v.object(internalStartReturns),
   handler: async (ctx, args): Promise<InternalStartResult> => {
-    const { actorMemberId, keyPermissions, ...rest } = args;
-    const actor = await resolveStartActor(ctx, args.organizationId, { actorMemberId, keyPermissions });
+    const { actorMemberId, keyPermissions, apiKeyActsAs, apiKeyId, ...rest } = args;
+    const actor = await resolveStartActor(ctx, args.organizationId, { actorMemberId, keyPermissions, apiKeyActsAs, apiKeyId });
     return await startConversationCore(ctx, rest, actor);
   },
 });
@@ -1158,8 +1184,9 @@ async function startConversationCore(
         `${OPT_OUT_ERROR_PREFIX} Este número pediu para não receber mensagens. Confirme que quer continuar mesmo assim.`
       );
     }
-    // O aceite é SEMPRE de uma pessoa (mesma regra do `notOnWhatsappAck`): membro `ai` não aceita.
-    if (optedOut && member.type === "ai") throw new ConvexError(HUMAN_ACK_REQUIRED_ERROR);
+    // O aceite é SEMPRE de uma pessoa (mesma regra do `notOnWhatsappAck`): agente (membro `ai` ou chave
+    // `actsAs: "agent"`) não aceita.
+    if (optedOut && actor.agent) throw new ConvexError(HUMAN_ACK_REQUIRED_ERROR);
 
     // 5. Contato (cria só com permissão de contatos, como `createContact`)
     let createdContact = false;
@@ -1347,6 +1374,7 @@ async function startConversationCore(
       channelSwitched,
       unarchived,
       ...(optedOut ? { optOutAcknowledged: true } : {}),
+      ...(actor.apiKeyId ? { apiKeyId: actor.apiKeyId } : {}),
       ...(previousPhone ? { previousPhone, phone } : {}),
       ...(switchedFromContactId ? { switchedFromContactId } : {}),
     };
@@ -1440,8 +1468,8 @@ export const internalStartConversationAsMember = internalAction({
   args: { ...startArgs, ...actorArgs },
   returns: startResultValidator,
   handler: async (ctx, args): Promise<StartResult> => {
-    const { actorMemberId, keyPermissions, ...rest } = args;
-    return await runStartConversation(ctx, rest, { actorMemberId, keyPermissions });
+    const { actorMemberId, keyPermissions, apiKeyActsAs, apiKeyId, ...rest } = args;
+    return await runStartConversation(ctx, rest, { actorMemberId, keyPermissions, apiKeyActsAs, apiKeyId });
   },
 });
 
@@ -1521,7 +1549,7 @@ async function runStartConversation(
     ? await ctx.runMutation(internal.startConversation.internalStartConversationForMember, {
         ...writeArgs,
         actorMemberId: actor.actorMemberId,
-        ...(actor.keyPermissions ? { keyPermissions: actor.keyPermissions } : {}),
+        ...keyFields(actor),
       })
     : await ctx.runMutation(internal.startConversation.internalStartConversation, writeArgs);
   return {

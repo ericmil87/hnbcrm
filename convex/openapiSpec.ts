@@ -6,7 +6,7 @@ const OPENAPI_BASE = `{
   "openapi": "3.1.0",
   "info": {
     "title": "ClawCRM API",
-    "description": "API REST do ClawCRM — CRM multi-tenant com colaboração entre humanos e agentes de IA. Todos os endpoints requerem autenticação via header X-API-Key. Desde a v0.47 TODA rota também exige uma permissão mínima na chave (categoria + nível, indicados na descrição de cada operação): a chave recebe 403 com o corpo {\\\"error\\\": \\\"Permissão insuficiente\\\", \\\"code\\\": 403} quando não a tem. O nível de cada rota espelha a função equivalente do app — as permissões da chave vêm da própria chave, do membro vinculado ou do padrão do papel (admin, manager, agent, ai).",
+    "description": "API REST do ClawCRM — CRM multi-tenant com colaboração entre humanos e agentes de IA. Todos os endpoints requerem autenticação via header X-API-Key. Desde a v0.47 TODA rota também exige uma permissão mínima na chave (categoria + nível, indicados na descrição de cada operação): a chave recebe 403 com o corpo {\\\"error\\\": \\\"Permissão insuficiente\\\", \\\"code\\\": 403} quando não a tem. O nível de cada rota espelha a função equivalente do app — as permissões da chave vêm da própria chave, do membro vinculado ou do padrão do papel (admin, manager, agent, ai). Desde 12/2026 valem as EFETIVAS: interseção chave ∩ membro (a chave nunca pode mais do que o membro; sem permissões próprias = as do membro). GET /api/v1/me mostra as permissões efetivas, o actsAs da chave (agent ou person) e a política de agenda.",
     "version": "1.0.0",
     "contact": {
       "name": "ClawCRM"
@@ -191,7 +191,7 @@ const OPENAPI_BASE = `{
       "post": {
         "tags": ["Leads"],
         "summary": "Atualizar lead",
-        "description": "Atualiza os campos de um lead existente. Requer permissão leads: view_own na chave de API.",
+        "description": "Atualiza os campos de um lead existente. Requer permissão leads: edit_own na chave de API. Com edit_own, escreve nos PRÓPRIOS registros (lead sem responsável ou atribuído ao membro da chave); no de outro membro = 403, salvo papéis cujo padrão já é edit_own (agent, ai), que seguem editando os de colegas. edit_all escreve em todos.",
         "operationId": "updateLead",
         "requestBody": {
           "required": true,
@@ -266,7 +266,7 @@ const OPENAPI_BASE = `{
       "post": {
         "tags": ["Leads"],
         "summary": "Mover lead de estágio",
-        "description": "Move um lead para um estágio diferente do MESMO funil. Entrar num estágio de ganho/perda fecha o lead (closedAt/closedType) e dispara o webhook lead.won/lead.lost uma única vez; voltar a um estágio aberto reabre (limpa os campos de fechamento). O lead.stage_changed traz closedType, reopened e actorType (api nesta rota). Requer permissão leads: view_own na chave de API.",
+        "description": "Move um lead para um estágio diferente do MESMO funil. Entrar num estágio de ganho/perda fecha o lead (closedAt/closedType) e dispara o webhook lead.won/lead.lost uma única vez; voltar a um estágio aberto reabre (limpa os campos de fechamento). O lead.stage_changed traz closedType, reopened e actorType (api nesta rota). Requer permissão leads: edit_own na chave de API. Com edit_own, escreve nos PRÓPRIOS registros (lead sem responsável ou atribuído ao membro da chave); no de outro membro = 403, salvo papéis cujo padrão já é edit_own (agent, ai), que seguem editando os de colegas. edit_all escreve em todos.",
         "operationId": "moveLeadStage",
         "requestBody": {
           "required": true,
@@ -298,7 +298,7 @@ const OPENAPI_BASE = `{
       "post": {
         "tags": ["Leads"],
         "summary": "Atribuir lead",
-        "description": "Atribui ou desatribui um lead a um membro da equipe. Omita assignedTo para desatribuir. Requer permissão leads: view_own na chave de API.",
+        "description": "Atribui ou desatribui um lead a um membro da equipe. Omita assignedTo para desatribuir. Requer permissão leads: edit_own na chave de API. Com edit_own, escreve nos PRÓPRIOS registros (lead sem responsável ou atribuído ao membro da chave); no de outro membro = 403, salvo papéis cujo padrão já é edit_own (agent, ai), que seguem editando os de colegas. edit_all escreve em todos.",
         "operationId": "assignLead",
         "requestBody": {
           "required": true,
@@ -328,7 +328,7 @@ const OPENAPI_BASE = `{
       "post": {
         "tags": ["Leads", "Handoffs"],
         "summary": "Solicitar handoff",
-        "description": "Solicita uma transferência (handoff) do lead para outro membro da equipe. Requer permissão inbox: view_own na chave de API.",
+        "description": "Solicita uma transferência (handoff) do lead para outro membro da equipe. Requer permissão inbox: reply na chave de API.",
         "operationId": "requestHandoff",
         "requestBody": {
           "required": true,
@@ -760,7 +760,7 @@ const OPENAPI_BASE = `{
                   "boardId": { "type": "string", "description": "Board do lead criado" },
                   "stageId": { "type": "string", "description": "Estágio do lead criado" },
                   "content": { "type": "string", "description": "Primeira mensagem (somente bridge)" },
-                  "optOutAck": { "type": "boolean", "description": "Aceite humano explícito para contatar número em opt-out. Chave de membro de IA não pode dar o aceite (400, mesma regra do notOnWhatsappAck)." }
+                  "optOutAck": { "type": "boolean", "description": "Aceite humano explícito para contatar número em opt-out. Chave agente (todo membro de IA; chave de humano criada como agente) não pode dar o aceite (400, mesma regra do notOnWhatsappAck)." }
                 }
               }
             }
@@ -925,7 +925,7 @@ const OPENAPI_BASE = `{
                   "templateName": { "type": "string" },
                   "languageCode": { "type": "string", "example": "pt_BR" },
                   "components": { "type": "array", "items": { "type": "object", "additionalProperties": true } },
-                  "optOutAck": { "type": "boolean", "description": "Aceite explícito para enviar a número em opt-out (sem ele: 409 optOut). Auditado com severidade alta. Chave de membro de IA não pode dar o aceite (400, mesma regra do notOnWhatsappAck)." },
+                  "optOutAck": { "type": "boolean", "description": "Aceite explícito para enviar a número em opt-out (sem ele: 409 optOut). Auditado com severidade alta. Chave agente (todo membro de IA; chave de humano criada como agente) não pode dar o aceite (400, mesma regra do notOnWhatsappAck)." },
                   "idempotencyKey": { "type": "string", "description": "Alternativa ao cabeçalho Idempotency-Key (o cabeçalho vence)." }
                 }
               }
@@ -989,7 +989,7 @@ const OPENAPI_BASE = `{
       "post": {
         "tags": ["Conversas"],
         "summary": "Enviar mensagem",
-        "description": "Envia uma mensagem em uma conversa existente. Requer permissão inbox: view_own na chave de API.",
+        "description": "Envia uma mensagem em uma conversa existente. Requer permissão inbox: reply na chave de API.",
         "operationId": "sendMessage",
         "requestBody": {
           "required": true,
@@ -1206,11 +1206,82 @@ const OPENAPI_BASE = `{
         }
       }
     },
+    "/api/v1/me": {
+      "get": {
+        "tags": ["Referência"],
+        "summary": "Quem sou eu (chave, membro, organização, permissões)",
+        "description": "Descreve a chave que fez a chamada: organização (fuso, país padrão, módulos ligados, política de agendamento da IA), membro dono da chave (sem e-mail), a chave (actsAs, validade, readOnly), as permissões EFETIVAS (interseção chave ∩ membro) e os limites de taxa. Chame primeiro para saber o que a chave pode fazer. Nunca expõe e-mail, hash da chave nem segredos. Requer apenas API key válida.",
+        "operationId": "whoAmI",
+        "responses": {
+          "200": {
+            "description": "Identidade da chave",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["organization", "member", "key", "permissions", "limits"],
+                  "properties": {
+                    "organization": {
+                      "type": "object",
+                      "properties": {
+                        "id": { "type": "string" },
+                        "name": { "type": "string" },
+                        "slug": { "type": "string" },
+                        "timezone": { "type": "string", "description": "Fuso IANA" },
+                        "defaultCountryCode": { "type": "string", "description": "DDI padrão (ex.: 55)" },
+                        "modules": { "type": "array", "items": { "type": "string" }, "description": "Módulos ligados" },
+                        "agenda": {
+                          "type": "object",
+                          "properties": {
+                            "aiBookingMode": { "type": "string", "enum": ["off", "propose", "auto"], "description": "Política de marcação da IA, que vale também para chaves agente (off = 403, propose = pending_approval, auto = marcado)" },
+                            "aiChangesEnabled": { "type": "boolean", "description": "Se a IA (e chaves agente) pode remarcar ou cancelar" }
+                          }
+                        }
+                      }
+                    },
+                    "member": {
+                      "type": "object",
+                      "properties": {
+                        "id": { "type": "string" },
+                        "name": { "type": "string" },
+                        "type": { "type": "string", "enum": ["human", "ai"] },
+                        "role": { "type": "string", "enum": ["admin", "manager", "agent", "ai"] }
+                      }
+                    },
+                    "key": {
+                      "type": "object",
+                      "properties": {
+                        "id": { "type": "string" },
+                        "name": { "type": "string" },
+                        "actsAs": { "type": "string", "enum": ["agent", "person"], "description": "agent = a chave age como agente (aceites e atos de pessoa = recusa); person = age como o próprio humano (escolha auditada)" },
+                        "expiresAt": { "type": ["number", "null"] },
+                        "readOnly": { "type": "boolean", "description": "Nenhuma categoria com nível de escrita" },
+                        "hasOwnPermissions": { "type": "boolean", "description": "A chave tem permissões próprias (senão herda as do membro)" }
+                      }
+                    },
+                    "permissions": { "type": "object", "additionalProperties": { "type": "string" }, "description": "Permissões efetivas por categoria" },
+                    "limits": {
+                      "type": "object",
+                      "properties": {
+                        "requestsPerMinute": { "type": "number" },
+                        "windowSeconds": { "type": "number" }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "500": { "$ref": "#/components/responses/InternalError" }
+        }
+      }
+    },
     "/api/v1/team-members": {
       "get": {
         "tags": ["Referência"],
         "summary": "Listar membros da equipe",
-        "description": "Retorna todos os membros da equipe (humanos e agentes IA). Cada membro inclui um campo opcional 'permissions' com 9 categorias RBAC. Operacoes de gerenciamento (convite, edicao, remocao) sao mutacoes Convex e nao estao disponiveis via REST. Requer apenas API key válida (espelha o app: qualquer membro vê a equipe).",
+        "description": "Retorna todos os membros da equipe (humanos e agentes IA). Operacoes de gerenciamento (convite, edicao, remocao) sao mutacoes Convex e nao estao disponiveis via REST. Requer apenas API key válida (qualquer membro vê a equipe), mas a projeção depende da chave: com team: view vêm todos os campos (e-mail e permissions); sem team: view (padrão de agent e ai) cada membro traz só _id, name, type, role e status — o suficiente para atribuir lead, tarefa e handoff.",
         "operationId": "listTeamMembers",
         "responses": {
           "200": {
@@ -1294,7 +1365,7 @@ const OPENAPI_BASE = `{
       "post": {
         "tags": ["Atividades"],
         "summary": "Criar atividade",
-        "description": "Registra uma nova atividade em um lead. Requer permissão leads: view_own na chave de API.",
+        "description": "Registra uma nova atividade em um lead. Requer permissão leads: edit_own na chave de API.",
         "operationId": "createActivity",
         "requestBody": {
           "required": true,
@@ -1557,7 +1628,7 @@ const OPENAPI_BASE = `{
       "post": {
         "tags": ["Tarefas"],
         "summary": "Criar tarefa",
-        "description": "Cria uma nova tarefa ou lembrete. Requer permissão tasks: view_own na chave de API.",
+        "description": "Cria uma nova tarefa ou lembrete. Requer permissão tasks: edit_own na chave de API.",
         "operationId": "createTask",
         "requestBody": {
           "required": true,
@@ -1616,7 +1687,7 @@ const OPENAPI_BASE = `{
       "post": {
         "tags": ["Tarefas"],
         "summary": "Atualizar tarefa",
-        "description": "Atualiza campos de uma tarefa existente. Requer permissão tasks: view_own na chave de API.",
+        "description": "Atualiza campos de uma tarefa existente. Requer permissão tasks: edit_own na chave de API. Com edit_own, escreve nas PRÓPRIAS tarefas (criadas pelo membro da chave ou com ele entre os responsáveis); na de outro = 403, salvo papéis cujo padrão já é edit_own (agent, ai). edit_all escreve em todas.",
         "operationId": "updateTask",
         "requestBody": {
           "required": true,
@@ -1653,7 +1724,7 @@ const OPENAPI_BASE = `{
       "post": {
         "tags": ["Tarefas"],
         "summary": "Concluir tarefa",
-        "description": "Marca uma tarefa como concluída. Requer permissão tasks: view_own na chave de API.",
+        "description": "Marca uma tarefa como concluída. Requer permissão tasks: edit_own na chave de API. Com edit_own, escreve nas PRÓPRIAS tarefas (criadas pelo membro da chave ou com ele entre os responsáveis); na de outro = 403, salvo papéis cujo padrão já é edit_own (agent, ai). edit_all escreve em todas.",
         "operationId": "completeTask",
         "requestBody": {
           "required": true,
@@ -1682,7 +1753,7 @@ const OPENAPI_BASE = `{
       "post": {
         "tags": ["Tarefas"],
         "summary": "Excluir tarefa",
-        "description": "Remove uma tarefa permanentemente. Requer permissão tasks: view_own na chave de API.",
+        "description": "Remove uma tarefa permanentemente. Requer permissão tasks: edit_own na chave de API. Com edit_own, escreve nas PRÓPRIAS tarefas (criadas pelo membro da chave ou com ele entre os responsáveis); na de outro = 403, salvo papéis cujo padrão já é edit_own (agent, ai). edit_all escreve em todas.",
         "operationId": "deleteTask",
         "requestBody": {
           "required": true,
@@ -1711,7 +1782,7 @@ const OPENAPI_BASE = `{
       "post": {
         "tags": ["Tarefas"],
         "summary": "Atribuir tarefa",
-        "description": "Atribui ou desatribui uma tarefa a um membro da equipe. Requer permissão tasks: view_own na chave de API.",
+        "description": "Atribui ou desatribui uma tarefa a um membro da equipe. Requer permissão tasks: edit_own na chave de API. Com edit_own, escreve nas PRÓPRIAS tarefas (criadas pelo membro da chave ou com ele entre os responsáveis); na de outro = 403, salvo papéis cujo padrão já é edit_own (agent, ai). edit_all escreve em todas.",
         "operationId": "assignTask",
         "requestBody": {
           "required": true,
@@ -1741,7 +1812,7 @@ const OPENAPI_BASE = `{
       "post": {
         "tags": ["Tarefas"],
         "summary": "Definir lembrete",
-        "description": "Define um lembrete para uma tarefa. Requer permissão tasks: view_own na chave de API.",
+        "description": "Define um lembrete para uma tarefa. Requer permissão tasks: edit_own na chave de API. Com edit_own, escreve nas PRÓPRIAS tarefas (criadas pelo membro da chave ou com ele entre os responsáveis); na de outro = 403, salvo papéis cujo padrão já é edit_own (agent, ai). edit_all escreve em todas.",
         "operationId": "snoozeTask",
         "requestBody": {
           "required": true,
@@ -1771,7 +1842,7 @@ const OPENAPI_BASE = `{
       "post": {
         "tags": ["Tarefas"],
         "summary": "Operações em lote",
-        "description": "Executa operações em lote em múltiplas tarefas (completar, deletar, atribuir). Requer permissão tasks: view_own na chave de API.",
+        "description": "Executa operações em lote em múltiplas tarefas (completar, deletar, atribuir). Requer permissão tasks: edit_own na chave de API. Com edit_own, escreve nas PRÓPRIAS tarefas (criadas pelo membro da chave ou com ele entre os responsáveis); na de outro = 403, salvo papéis cujo padrão já é edit_own (agent, ai). edit_all escreve em todas.",
         "operationId": "bulkTaskUpdate",
         "requestBody": {
           "required": true,
@@ -1836,7 +1907,7 @@ const OPENAPI_BASE = `{
       "post": {
         "tags": ["Tarefas"],
         "summary": "Adicionar comentário",
-        "description": "Adiciona um comentário a uma tarefa. Requer permissão tasks: view_own na chave de API.",
+        "description": "Adiciona um comentário a uma tarefa. Requer permissão tasks: edit_own na chave de API.",
         "operationId": "addTaskComment",
         "requestBody": {
           "required": true,

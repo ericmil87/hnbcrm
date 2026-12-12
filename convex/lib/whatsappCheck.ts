@@ -16,6 +16,7 @@
  *   travar" — recusa com `NOT_ON_WHATSAPP:` salvo `notOnWhatsappAck: true`, e o
  *   uso do aceite grava auditoria (espelha o `optOutAck` da Nova conversa).
  */
+import { isAgentActor, type ApiKeyActsAs } from "./agentActor";
 import { ConvexError } from "convex/values";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
@@ -35,7 +36,7 @@ export const NOT_FOUND_SEND_ERROR =
   "As últimas mensagens para este número falharam porque o WhatsApp não o encontrou. A mensagem provavelmente não será entregue. Confirme que quer enviar mesmo assim.";
 /** Aceite (envio a número sem WhatsApp, reenvio de mensagem possivelmente entregue) só de uma PESSOA. */
 export const HUMAN_ACK_REQUIRED_ERROR =
-  "Somente uma pessoa pode confirmar este envio — a IA e chaves de API de membros de IA não podem dar esse aceite";
+  "Somente uma pessoa pode confirmar este envio — a IA e chaves de API que agem como agente não podem dar esse aceite";
 
 /** "Verificado" vale por 30 dias; depois a boas-vindas pergunta de novo ao gateway. */
 export const VERIFIED_TTL_MS = 30 * 24 * 60 * 60 * 1000;
@@ -390,8 +391,10 @@ export async function assertManualSendAllowed(
   ctx: QueryCtx | MutationCtx,
   conversation: Doc<"conversations">,
   ack: boolean | undefined,
-  /** Quem envia: o aceite é SEMPRE de uma pessoa (membro `ai` nunca aceita). */
-  member?: Pick<Doc<"teamMembers">, "type"> | null
+  /** Quem envia: o aceite é SEMPRE de uma pessoa (agente nunca aceita: membro `ai` ou chave `actsAs: "agent"`). */
+  member?: Pick<Doc<"teamMembers">, "type"> | null,
+  /** REST: a chave usada (`lib/agentActor.isAgentActor`). Ausente = decide o tipo do membro. */
+  apiKey?: { actsAs?: ApiKeyActsAs } | null
 ): Promise<boolean> {
   if (conversation.channel !== "whatsapp") return false;
   // Marcador e contador são do BRIDGE: um envio pela Meta não é afetado por eles.
@@ -403,14 +406,14 @@ export async function assertManualSendAllowed(
       `${NOT_ON_WHATSAPP_SEND_PREFIX} ${isMarkedNotOnWhatsapp(contact) ? NOT_ON_WHATSAPP_SEND_ERROR : NOT_FOUND_SEND_ERROR}`
     );
   }
-  if (member?.type === "ai") throw new ConvexError(HUMAN_ACK_REQUIRED_ERROR);
+  if (member && isAgentActor({ member, apiKey })) throw new ConvexError(HUMAN_ACK_REQUIRED_ERROR);
   return true;
 }
 
 /** Carimba a mensagem com o aceite (o dispatch deixa passar) e audita. */
 export async function recordNotOnWhatsappAck(
   ctx: MutationCtx,
-  args: { messageId: Id<"messages">; member: Doc<"teamMembers">; now: number; via?: "app" | "api" }
+  args: { messageId: Id<"messages">; member: Doc<"teamMembers">; now: number; via?: "app" | "api"; apiKeyId?: Id<"apiKeys"> }
 ): Promise<void> {
   const message = await ctx.db.get(args.messageId);
   if (!message) return;
@@ -427,7 +430,7 @@ export async function recordNotOnWhatsappAck(
     action: "update",
     actorId: args.member._id,
     actorType: args.member.type === "ai" ? "ai" : "human",
-    metadata: { conversationId: message.conversationId, notOnWhatsappAck: true, via: args.via ?? "app" },
+    metadata: { conversationId: message.conversationId, notOnWhatsappAck: true, via: args.via ?? "app", ...(args.apiKeyId ? { apiKeyId: args.apiKeyId } : {}) },
     description: "Envio manual a número sem WhatsApp confirmado (aceite do operador)",
     severity: "high",
     createdAt: args.now,

@@ -1027,7 +1027,12 @@ const applicationTables = {
     rateWindowStart: v.optional(v.number()), // fixed-window rate limit state
     rateWindowCount: v.optional(v.number()),
     isActive: v.boolean(),
+    // Permissões PRÓPRIAS da chave (preset ou subconjunto): as efetivas são a interseção com as do membro
+    // (`lib/apiKeyModel.ts`). Ausente = as do membro.
     permissions: v.optional(permissionsValidator),
+    // Agente (robô) × pessoa nos aceites "só de pessoa" (`lib/agentActor.ts`). Ausente = chave antiga: decide o
+    // tipo do membro. Chave nova: membro IA = `agent`; humano = `agent` salvo aceite explícito e auditado.
+    actsAs: v.optional(v.union(v.literal("agent"), v.literal("person"))),
     expiresAt: v.optional(v.number()),
     createdAt: v.number(),
   })
