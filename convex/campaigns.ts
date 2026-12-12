@@ -2638,22 +2638,27 @@ export async function retryFailedHandler(ctx: MutationCtx, args: RetryFailedArgs
     }
     const paused = campaign.status === "paused";
     const now = Date.now();
+    const failed = await ctx.db
+      .query("campaignRecipients")
+      .withIndex("by_campaign_and_status", (q) => q.eq("campaignId", args.campaignId).eq("status", "failed"))
+      .take(500);
+    const NEVER = new Set([131026, 131047, 131050, 130403, 131048, 132015]);
+    const eligibleRows = failed.filter(
+      (r) =>
+        r.errorCode === undefined || (!NEVER.has(r.errorCode) && r.errorCode !== 131049) || (r.errorCode === 131049 && (r.scheduledFor ?? 0) <= now)
+    );
+    // Nada elegível: responde "nenhuma" (requeued 0) antes de reclamar do canal — não há o que enviar.
+    if (eligibleRows.length === 0) {
+      return { requeued: 0, resumeRequired: false, ...(paused && campaign.pauseCode ? { pauseCode: campaign.pauseCode } : {}) };
+    }
     if (!paused) {
       // Volta a enviar já: as mesmas portas do `resume`.
       const config = await getChannelInOrg(ctx, campaign.channelConfigId, campaign.organizationId);
       if (config.status !== "active") throw new ConvexError("O canal não está ativo");
       await assertOutboundAllowed(ctx, campaign.organizationId, now);
     }
-    const failed = await ctx.db
-      .query("campaignRecipients")
-      .withIndex("by_campaign_and_status", (q) => q.eq("campaignId", args.campaignId).eq("status", "failed"))
-      .take(500);
-    const NEVER = new Set([131026, 131047, 131050, 130403, 131048, 132015]);
     let requeued = 0;
-    for (const r of failed) {
-      const eligible =
-        r.errorCode === undefined || (!NEVER.has(r.errorCode) && r.errorCode !== 131049) || (r.errorCode === 131049 && (r.scheduledFor ?? 0) <= now);
-      if (!eligible) continue;
+    for (const r of eligibleRows) {
       const ok = await transitionRecipient(
         ctx,
         r,

@@ -1474,8 +1474,20 @@ export const internalUpdateLead = internalMutation({
     if (args.qualification !== undefined) {
       const q = args.qualification;
       const score = [q.budget, q.authority, q.need, q.timeline].filter(Boolean).length;
-      changes.qualification = { ...q, score };
-      before.qualification = lead.qualification;
+      const cur = lead.qualification;
+      // BANT idêntico ao gravado (mesmos 4 campos e o mesmo score): não é mudança — sem
+      // atividade, auditoria nem webhook (o agente costuma reenviar o lead inteiro).
+      const same =
+        cur !== undefined &&
+        cur.budget === q.budget &&
+        cur.authority === q.authority &&
+        cur.need === q.need &&
+        cur.timeline === q.timeline &&
+        cur.score === score;
+      if (!same) {
+        changes.qualification = { ...q, score };
+        before.qualification = lead.qualification;
+      }
     }
 
     if (Object.keys(changes).length === 0) return null;

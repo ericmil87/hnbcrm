@@ -545,6 +545,20 @@ describe("F3: reenviar falhas por estado", () => {
     expect((await t.run((ctx) => ctx.db.get(id)))?.status).toBe("completed");
   });
 
+  test("concluída sem nenhuma falha elegível: responde 'nenhuma' (requeued 0) antes de olhar o canal", async () => {
+    const { t, seed, id } = await campaignWithFailures("completed");
+    await t.run(async (ctx) => {
+      const rows = await ctx.db.query("campaignRecipients").withIndex("by_campaign", (q) => q.eq("campaignId", id)).collect();
+      // Erro permanente da Meta: nunca reenfileirado.
+      for (const r of rows) await ctx.db.patch(r._id, { errorCode: 131026 });
+      await ctx.db.patch(seed.bridgeConfigId, { status: "disabled" } as never);
+    });
+    const r = await asUser(t, seed.managerUserId).mutation(api.campaigns.retryFailed, { campaignId: id });
+    expect(r).toEqual({ requeued: 0, resumeRequired: false });
+    expect((await t.run((ctx) => ctx.db.get(id)))?.status).toBe("completed");
+    expect(await pendingCount(t, id)).toBe(0);
+  });
+
   test("concluída: reenfileira e volta a enviar (como antes)", async () => {
     const { t, seed, id } = await campaignWithFailures("completed");
     const r = await asUser(t, seed.managerUserId).mutation(api.campaigns.retryFailed, { campaignId: id });

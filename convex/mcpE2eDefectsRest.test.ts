@@ -160,6 +160,27 @@ describe("D6: qualification em /leads/update", () => {
     expect(lead?.qualification).toEqual({ budget: true, need: true, score: 2 });
     expect(acts.some((a) => a.type === "qualification_update")).toBe(true);
   });
+
+  test("qualification idêntica à gravada não gera atividade nem webhook", async () => {
+    const { t, ids, post } = await seed();
+    expect((await post("/api/v1/leads/update", { leadId: ids.a.leadId, qualification: { budget: true, need: true } })).status).toBe(200);
+    const countActs = async () =>
+      (await t.run(async (ctx) => ctx.db.query("activities").withIndex("by_lead", (q) => q.eq("leadId", ids.a.leadId)).collect()))
+        .filter((a) => a.type === "qualification_update").length;
+    expect(await countActs()).toBe(1);
+    expect((await scheduledEvents(t)).filter((e) => e === "lead.qualification_updated")).toHaveLength(1);
+
+    // Mesmo BANT (o score enviado é ignorado e recalculado): nada novo.
+    expect((await post("/api/v1/leads/update", { leadId: ids.a.leadId, qualification: { budget: true, need: true, score: 7 } })).status).toBe(200);
+    expect(await countActs()).toBe(1);
+    const events = await scheduledEvents(t);
+    expect(events.filter((e) => e === "lead.qualification_updated")).toHaveLength(1);
+    expect(events.filter((e) => e === "lead.updated")).toHaveLength(0);
+
+    // Mudou um campo: volta a registrar.
+    expect((await post("/api/v1/leads/update", { leadId: ids.a.leadId, qualification: { budget: true, need: true, timeline: true } })).status).toBe(200);
+    expect(await countActs()).toBe(2);
+  });
 });
 
 describe("D2/D3: tarefas", () => {
