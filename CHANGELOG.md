@@ -7,8 +7,9 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 ### Atendente IA: conversa não fica mais muda por causa de uma resposta que travou
 
 - **O que acontecia:** quando a preparação de uma resposta da IA era interrompida no meio por uma falha técnica, a conversa ficava marcada como "a IA está respondendo" para sempre. Dali em diante, toda mensagem nova daquele cliente ficava sem resposta da IA, sem nenhum aviso na tela, e o botão de pedir sugestão respondia "A IA já está preparando uma resposta".
-- **Agora:** uma resposta parada há mais de 12 minutos é encerrada sozinha. A próxima mensagem do cliente volta a ser atendida normalmente, e pedir sugestão ou devolver a conversa à IA volta a funcionar.
+- **Agora:** uma resposta parada há mais de 12 minutos é encerrada sozinha. A próxima mensagem do cliente volta a ser atendida normalmente, e pedir sugestão volta a funcionar.
 - **Verificação automática a cada 5 minutos:** se a resposta travou e o cliente ainda está esperando (mensagem dele com menos de 30 minutos e ninguém respondeu), a IA tenta de novo. Conversa antiga nunca é respondida sozinha: ela só é destravada.
+- **Sem resposta em dobro:** se a resposta antiga, dada como travada, terminar depois, ela é descartada; só a nova tentativa chega ao cliente.
 - **Na conversa:** o estado da IA mostra o motivo "a preparação da resposta foi interrompida por uma falha técnica".
 - Vale também para o agente de grupos e para os lembretes (follow-ups) que a IA executa: o lembrete que estava preso vira tarefa para uma pessoa.
 

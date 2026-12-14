@@ -457,3 +457,115 @@ describe("ops internalCloseZombies", () => {
     expect(second.nextCursor).toBeNull();
   });
 });
+
+describe("run lenta que termina depois de o item ser fechado", () => {
+  /** Zumbi + lock (vencido) e `agentRuns` da run que o claim abriu, como o claim os deixaria. */
+  async function seedClosedZombie(t: T) {
+    const seed = await seedOrg(t);
+    const messageId = await insertMessage(t, seed, { ageMs: 14 * MIN });
+    const itemId = await insertStuckItem(t, seed, messageId, { status: "processing", stuckForMs: 13 * MIN });
+    const agentRunId = await t.run(async (ctx) => {
+      await upsertRuntime(
+        ctx,
+        { organizationId: seed.organizationId, conversationId: seed.conversationId },
+        { aiTurnLock: { runId: "run-lenta", leaseUntil: Date.now() - 10 * MIN } }
+      );
+      return await ctx.db.insert("agentRuns", {
+        organizationId: seed.organizationId,
+        memberId: seed.agentId,
+        kind: "attendant",
+        status: "running",
+        conversationId: seed.conversationId,
+        requestCount: 0,
+        startedAt: (await ctx.db.get(itemId))!.updatedAt,
+      });
+    });
+    await t.mutation(internal.opsAiQueue.internalSweepZombies, {});
+    return { seed, itemId, agentRunId };
+  }
+  const base = (s: Awaited<ReturnType<typeof seedClosedZombie>>) => ({
+    queueItemId: s.itemId,
+    conversationId: s.seed.conversationId,
+    agentMemberId: s.seed.agentId,
+    runId: "run-lenta",
+    agentRunId: s.agentRunId,
+    text: "Resposta da run antiga",
+    needsDisclosure: false,
+    disclosure: "",
+  });
+  const messagesOf = (t: T) => t.run(async (ctx) => ctx.db.query("messages").collect());
+
+  test("commit de envio e de rascunho são recusados: o lock ainda é dela, o item não (sem resposta em dobro)", async () => {
+    const t = convexTest(schema, modules);
+    const s = await seedClosedZombie(t);
+    // O lock continua com o runId da run antiga: só o estado do item barra o commit.
+    expect(await t.run(async (ctx) => getAiTurnLock(ctx, s.seed.conversationId))).toMatchObject({ runId: "run-lenta" });
+
+    const reply = await t.mutation(internal.attendant.internalCommitAiReply, {
+      ...base(s),
+      runStartedAt: Date.now() - 13 * MIN,
+      allowPendingHandoff: false,
+    });
+    expect(reply).toEqual({ committed: false, reason: QUEUE_ZOMBIE_REASON });
+
+    const draft = await t.mutation(internal.attendant.internalCommitAiSuggestion, { ...base(s), proposedActions: [] });
+    expect(draft).toEqual({ committed: false, reason: QUEUE_ZOMBIE_REASON });
+
+    expect(await messagesOf(t)).toHaveLength(1); // só o inbound do cliente
+    expect((await queueOf(t))[0]).toMatchObject({ _id: s.itemId, status: "skipped", error: QUEUE_ZOMBIE_REASON });
+  });
+
+  test("falha registrada depois do fechamento não ressuscita o item nem abre repasse", async () => {
+    const t = convexTest(schema, modules);
+    const s = await seedClosedZombie(t);
+    await t.run(async (ctx) => ctx.db.patch(s.itemId, { attempts: 2 })); // seria a última tentativa
+
+    const retry = await t.mutation(internal.attendant.internalRecordQueueFailure, {
+      queueItemId: s.itemId,
+      conversationId: s.seed.conversationId,
+      runId: "run-lenta",
+      error: "timeout",
+    });
+
+    expect(retry).toBeNull();
+    expect((await queueOf(t))[0]).toMatchObject({ status: "skipped", error: QUEUE_ZOMBIE_REASON, attempts: 2 });
+    expect(await t.run(async (ctx) => ctx.db.query("handoffs").collect())).toHaveLength(0);
+  });
+
+  test("agente de grupo: os dois commits recusam item que já foi fechado", async () => {
+    const t = convexTest(schema, modules);
+    const s = await seedClosedZombie(t);
+    const groupChatId = await t.run(async (ctx) => {
+      const conversation = (await ctx.db.get(s.seed.conversationId))!;
+      return await ctx.db.insert("groupChats", {
+        organizationId: s.seed.organizationId,
+        channelConfigId: conversation.channelConfigId!,
+        jid: "120363000000000000@g.us",
+        subject: "Grupo de teste",
+        monitored: true,
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
+      });
+    });
+    const groupArgs = {
+      queueItemId: s.itemId,
+      conversationId: s.seed.conversationId,
+      groupChatId,
+      agentMemberId: s.seed.agentId,
+      runId: "run-lenta",
+      agentRunId: s.agentRunId,
+      text: "Resposta da run antiga",
+    };
+
+    const reply = await t.mutation(internal.groupAgent.internalCommitGroupAiReply, {
+      ...groupArgs,
+      runStartedAt: Date.now() - 13 * MIN,
+      allowPendingHandoff: false,
+    });
+    expect(reply).toEqual({ committed: false, reason: QUEUE_ZOMBIE_REASON });
+
+    const draft = await t.mutation(internal.groupAgent.internalCommitGroupAiSuggestion, groupArgs);
+    expect(draft).toEqual({ committed: false, reason: QUEUE_ZOMBIE_REASON });
+    expect(await messagesOf(t)).toHaveLength(1);
+  });
+});

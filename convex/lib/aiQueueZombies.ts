@@ -26,9 +26,12 @@ import type { MutationCtx } from "../_generated/server";
 import { releaseFollowUpFromQueue } from "./followUpOps";
 
 /**
- * `processing` sem movimento há mais que isto = a action não existe mais. Uma
- * action do Convex vive no máximo 10 min e o claim é a ÚLTIMA escrita no item
- * antes do fechamento; 12 min dá a folga da mutation final.
+ * `processing` sem movimento há mais que isto = tratado como morto. O claim é a
+ * ÚLTIMA escrita no item antes do fechamento e um turno normal dura segundos
+ * (o lease do lock é de 3 min). O prazo NÃO depende do limite de execução da
+ * plataforma (hoje 10 min em action Node, 30 min no runtime Convex): se uma run
+ * lenta ainda estiver viva depois dele, o fechamento dela é recusado por
+ * `queueItemClaimLost` e nada sai em dobro.
  */
 export const QUEUE_PROCESSING_DEAD_MS = 12 * 60 * 1000;
 /**
@@ -61,6 +64,18 @@ export function isDeadQueueItem(
   if (item.status === "processing") return now - item.updatedAt > QUEUE_PROCESSING_DEAD_MS;
   if (item.status === "pending") return now - item.nextAttemptAt > QUEUE_PENDING_LOST_MS;
   return false;
+}
+
+/**
+ * A run perdeu o item? Todo fechamento feito pela action do turno (os commits
+ * que enviam ou gravam rascunho e o registro de falha) confere isto ANTES de
+ * escrever: um item que já saiu de `processing` foi fechado por outro caminho
+ * (zumbi fechado pelo enqueue ou pelo watchdog, cascata do lead), e o cliente
+ * pode já ter sido reenfileirado. Sem a conferência, a run antiga que
+ * terminasse depois enviaria a resposta dela e a run nova, outra.
+ */
+export function queueItemClaimLost(item: Pick<QueueItem, "status"> | null): boolean {
+  return item?.status !== "processing";
 }
 
 /**

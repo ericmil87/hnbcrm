@@ -86,7 +86,7 @@ import {
   releaseAiTurnLock,
   upsertRuntime,
 } from "./lib/conversationRuntime";
-import { findLiveQueueItem } from "./lib/aiQueueZombies";
+import { QUEUE_ZOMBIE_REASON, findLiveQueueItem, queueItemClaimLost } from "./lib/aiQueueZombies";
 import { buildDisclosurePromptLine, resolveDisclosurePolicy } from "./lib/disclosure";
 import { readAgentTextsForPrompt } from "./lib/agentProfileTexts";
 import { toWhatsAppText } from "./lib/whatsappText";
@@ -3750,6 +3750,12 @@ export const internalCommitAiReply = internalMutation({
     if (!(await ownsAiTurnLock(ctx, conversation._id, args.runId))) {
       return { committed: false as const, reason: "lock_perdido" };
     }
+    // O item ainda é desta run? Fechado como zumbi enquanto ela rodava = nada sai
+    // (o cliente pode já ter sido reenfileirado; `lib/aiQueueZombies.ts`).
+    const followUpItem = await ctx.db.get(args.queueItemId);
+    if (queueItemClaimLost(followUpItem)) {
+      return { committed: false as const, reason: QUEUE_ZOMBIE_REASON };
+    }
 
     const org = await ctx.db.get(conversation.organizationId);
     const agent = await ctx.db.get(args.agentMemberId);
@@ -3785,7 +3791,6 @@ export const internalCommitAiReply = internalMutation({
     // follow-up disparado às 19h, DEPOIS de pagar a inferência.
     // A janela de 24h do Meta NÃO é tolerada aqui de propósito: ela proíbe o
     // envio DIRETO, e o caminho degradado (rascunho) não passa por este commit.
-    const followUpItem = await ctx.db.get(args.queueItemId);
     let followUpScheduleBypass = false;
     if (
       !eligibility.ok &&
@@ -4076,12 +4081,17 @@ export const internalCommitAiSuggestion = internalMutation({
     if (!(await ownsAiTurnLock(ctx, conversation._id, args.runId))) {
       return { committed: false as const, reason: "lock_perdido" };
     }
+    // O item ainda é desta run? (mesma guarda do `internalCommitAiReply`)
+    const claimedItem = await ctx.db.get(args.queueItemId);
+    if (queueItemClaimLost(claimedItem)) {
+      return { committed: false as const, reason: QUEUE_ZOMBIE_REASON };
+    }
     // "Só classificar": a IA nunca grava rascunho por conta própria. Rascunho PEDIDO por humano
     // (coach, devolver à IA) e follow-up continuam permitidos; o item de INBOUND não.
     {
       const classifyAgent = await ctx.db.get(args.agentMemberId);
       if (classifyAgent?.agentProfile?.mode === "classify") {
-        const classifyItem = await ctx.db.get(args.queueItemId);
+        const classifyItem = claimedItem;
         if (!classifyItem || classifyItem.origin === undefined) {
           return { committed: false as const, reason: CLASSIFY_COMMIT_REFUSED_REASON };
         }
@@ -4306,7 +4316,9 @@ export const internalRecordQueueFailure = internalMutation({
         finishedAt: now,
       });
     }
-    if (!item) return null;
+    // Item que já saiu de `processing` (fechado como zumbi enquanto a run rodava)
+    // não volta para `pending` nem abre repasse de falha: quem o fechou já decidiu.
+    if (!item || queueItemClaimLost(item)) return null;
 
     const attempts = item.attempts + 1;
     if (attempts < MAX_ATTEMPTS) {

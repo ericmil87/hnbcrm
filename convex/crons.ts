@@ -34,8 +34,14 @@ crons.interval("ai follow-ups watchdog", { hours: 1 }, internal.attendantFollowU
 
 // Fila da IA: fecha o item que ficou `processing` (action do turno morreu) ou
 // `pending` sem agendamento. Sem isto um item preso calava a IA naquela conversa
-// para sempre (PROD, 14/12/2026). Duas leituras por índice, vazias no dia a dia.
-// `cronsDisabled()` dentro do handler. Ver convex/lib/aiQueueZombies.ts.
+// para sempre (PROD, 14/12/2026). Custo de uma execução sem zumbi (o normal):
+// 1 chamada, 2 faixas de índice vazias, 0 documento lido, 0 escrita; 288/dia =
+// 8.640 chamadas/mês por deployment (menos de 1% da franquia de 1 M).
+// Por que 5 min e não mais: o resgate só vale para inbound com menos de 30 min,
+// e o item só é dado como morto 12 min depois do claim, que pode acontecer até
+// 11 min depois da mensagem (espera de áudio): 11 + 12 + 5 = 28 min. Com 10 min
+// esse caso já passa da janela. `cronsDisabled()` dentro do handler.
+// Ver convex/lib/aiQueueZombies.ts.
 crons.interval("ai queue watchdog", { minutes: 5 }, internal.opsAiQueue.internalSweepZombies, {});
 
 // Blobs de export vivem 7 dias (exportJobs.expiresAt); a limpeza roda de hora em hora.
