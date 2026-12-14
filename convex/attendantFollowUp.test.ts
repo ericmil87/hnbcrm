@@ -757,6 +757,9 @@ describe("fire — cadeia de guardas", () => {
     const t = setup();
     const seed = await seedFollowUpOrg(t, { followUps: { mode: "send" } });
     const followUp = await arm(t, seed);
+    // O item reativo entra na hora do disparo: um `pending` vencido há horas seria um
+    // zumbi (`lib/aiQueueZombies.ts`) e não ocuparia a fila.
+    await advanceToFireTime(t, followUp);
     await t.run(async (ctx) =>
       ctx.db.insert("aiReplyQueue", {
         organizationId: seed.organizationId,
@@ -778,7 +781,6 @@ describe("fire — cadeia de guardas", () => {
       })
     );
 
-    await advanceToFireTime(t, followUp);
     const result = await t.mutation(internal.attendantFollowUp.fire, { followUpId: followUp._id });
 
     expect(result.reason).toBe("adiado_fila_ocupada");

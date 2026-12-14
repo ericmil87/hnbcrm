@@ -806,6 +806,11 @@ describe("elegibilidade (unit)", () => {
 });
 
 describe("falha + backoff + escalada (F4)", () => {
+  // A falha só é registrada por uma run que fez o claim: o item está `processing`
+  // (item fora de `processing` é ignorado, ver `queueItemClaimLost`).
+  const markClaimed = (t: ReturnType<typeof setup>, id: Id<"aiReplyQueue">) =>
+    t.run(async (ctx) => ctx.db.patch(id, { status: "processing", updatedAt: Date.now() }));
+
   test("falhas repetidas: re-agenda com backoff e, no teto, escala pro humano", async () => {
     const t = setup();
     const seed = await seedAttendantOrg(t);
@@ -815,6 +820,7 @@ describe("falha + backoff + escalada (F4)", () => {
 
     // 3 primeiras falhas: volta a pending com backoff crescente.
     for (let attempt = 1; attempt <= 3; attempt++) {
+      await markClaimed(t, item._id);
       const retry = await t.mutation(internal.attendant.internalRecordQueueFailure, {
         queueItemId: item._id,
         conversationId: seed.conversationId,
@@ -828,6 +834,7 @@ describe("falha + backoff + escalada (F4)", () => {
     }
 
     // 4ª falha (teto): item failed + handoff de escalada criado.
+    await markClaimed(t, item._id);
     const final = await t.mutation(internal.attendant.internalRecordQueueFailure, {
       queueItemId: item._id,
       conversationId: seed.conversationId,
@@ -852,6 +859,7 @@ describe("falha + backoff + escalada (F4)", () => {
     await t.mutation(internal.attendant.internalEnqueueFromInbound, { messageId });
     const item = await t.run(async (ctx) => (await ctx.db.query("aiReplyQueue").collect())[0]);
 
+    await markClaimed(t, item._id);
     await t.mutation(internal.attendant.internalRecordQueueFailure, {
       queueItemId: item._id,
       conversationId: seed.conversationId,

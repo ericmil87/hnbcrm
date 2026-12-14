@@ -48,6 +48,7 @@ import {
   reconcileCustomerNotice,
   resolveCustomerNotices,
 } from "./schedCustomerNotice";
+import { isDeadQueueItem } from "./aiQueueZombies";
 import { chainRootOf, chainRows, closedAt, lastToldExpired, noticesCreatedInThisTransaction, recordCustomerNoticeAudit, skipNoticeRow } from "./schedCustomerNoticeQueue";
 import { readAppointmentsStartingBetween } from "./schedRead";
 import { assertValidTimezone } from "./schedTime";
@@ -312,7 +313,8 @@ async function aiReplyAfterAct(ctx: MutationCtx, conversationId: Id<"conversatio
       .query("aiReplyQueue")
       .withIndex("by_conversation_and_status", (q) => q.eq("conversationId", conversationId).eq("status", status))
       .first();
-    if (busy) return "wait";
+    // Item morto (zumbi) não segura o aviso: `lib/aiQueueZombies.ts`.
+    if (busy && !isDeadQueueItem(busy, now)) return "wait";
   }
   return "not_told";
 }
