@@ -9,7 +9,8 @@
  *    (inbound do cliente), reenfileira o atendimento SÓ quando a última mensagem
  *    visível da conversa é um inbound do cliente com menos de 30 min: o
  *    enqueue normal reavalia tudo (elegibilidade, pausa, repasse, horário).
- *    Conversa antiga nunca é respondida sozinha.
+ *    Conversa antiga nunca é respondida sozinha, e mensagem com palavra-chave
+ *    de repasse não volta ao enqueue (o repasse dela já foi aberto).
  *
  *  - internalCloseZombies (ops, `dryRun` default TRUE): lista (e, no real,
  *    fecha) os zumbis de um status. NUNCA reenfileira: quem decide responder
@@ -26,6 +27,7 @@ import { internal } from "./_generated/api";
 import type { Doc } from "./_generated/dataModel";
 import { cronsDisabled } from "./lib/cronGuard";
 import { maskDigitRuns } from "./lib/telegramFormat";
+import { matchesHandoffKeyword } from "./lib/handoffKeywords";
 import {
   QUEUE_PENDING_LOST_MS,
   QUEUE_PROCESSING_DEAD_MS,
@@ -93,6 +95,11 @@ async function recoverWaitingCustomer(ctx: MutationCtx, item: QueueItem, now: nu
   const last = recent.find((m) => !m.isInternal);
   if (!last || last.direction !== "inbound" || last.senderType !== "contact") return false;
   if (now - last.createdAt > ZOMBIE_RECOVER_WINDOW_MS) return false;
+  // Pedido de humano por palavra-chave já foi tratado (repasse aberto) quando a
+  // mensagem chegou: passar de novo pelo enqueue abriria um segundo repasse se o
+  // primeiro já tivesse sido resolvido.
+  const agent = await ctx.db.get(item.agentMemberId);
+  if (matchesHandoffKeyword(last.content, agent?.agentProfile?.handoffKeywords)) return false;
   await ctx.scheduler.runAfter(0, internal.attendant.internalEnqueueFromInbound, { messageId: last._id });
   return true;
 }
@@ -196,6 +203,7 @@ export const internalCloseZombies = internalMutation({
       if (!dryRun && (await closeDeadQueueItem(ctx, item._id, now))) closed++;
     }
 
+    if (closed > 0) console.warn(JSON.stringify({ event: "aiQueueZombiesClosedByOps", status, closed }));
     const full = items.length === pageSize;
     if (!dryRun && full) {
       await ctx.scheduler.runAfter(0, internal.opsAiQueue.internalCloseZombies, {

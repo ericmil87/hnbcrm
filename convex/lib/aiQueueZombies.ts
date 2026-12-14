@@ -23,7 +23,6 @@
  */
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
-import { getRuntime } from "./conversationRuntime";
 import { releaseFollowUpFromQueue } from "./followUpOps";
 
 /**
@@ -65,10 +64,12 @@ export function isDeadQueueItem(
 }
 
 /**
- * Fecha um zumbi: `skipped` + motivo, solta o follow-up preso a ele, encerra a
- * `agentRuns` órfã e limpa o lock VENCIDO da conversa (o claim já ignora lock vencido; limpar impede que
- * uma run atrasada ainda commite com um item já encerrado). Não reenfileira
- * nada e não toca lock vigente. Idempotente: relê o item.
+ * Fecha um zumbi: `skipped` + motivo, solta o follow-up preso a ele e encerra
+ * a `agentRuns` órfã. Não reenfileira nada. NÃO toca o lock da conversa, nem o
+ * vencido: `ownsAiTurnLock` só compara o `runId`, então o lock vencido pode ser
+ * de uma run VIVA de outro item (coach/devolução que passou do lease), e
+ * apagá-lo faria o commit dela cair em `lock_perdido`. O lock do zumbi já não
+ * segura ninguém: o claim ignora lock vencido. Idempotente: relê o item.
  */
 export async function closeDeadQueueItem(ctx: MutationCtx, itemId: Id<"aiReplyQueue">, now: number): Promise<boolean> {
   const item = await ctx.db.get(itemId);
@@ -76,17 +77,13 @@ export async function closeDeadQueueItem(ctx: MutationCtx, itemId: Id<"aiReplyQu
   await ctx.db.patch(item._id, { status: "skipped", error: QUEUE_ZOMBIE_REASON, updatedAt: now });
   await releaseFollowUpFromQueue(ctx, item, FOLLOW_UP_RELEASE_REASON);
   if (item.status === "processing") {
-    const runtime = await getRuntime(ctx, item.conversationId);
-    if (runtime?.aiTurnLock && runtime.aiTurnLock.leaseUntil <= now) {
-      await ctx.db.patch(runtime._id, { aiTurnLock: undefined, updatedAt: now });
-    }
     // A run da action morta ficou `running` (a retenção nunca apaga `running`):
     // encerra a que o claim deste item abriu (mesma transação = mesmo instante).
     const runs = await ctx.db
       .query("agentRuns")
       .withIndex("by_conversation", (q) => q.eq("conversationId", item.conversationId))
       .order("desc")
-      .take(5);
+      .take(20);
     const orphan = runs.find((r) => r.status === "running" && r.startedAt === item.updatedAt);
     if (orphan) {
       await ctx.db.patch(orphan._id, { status: "error", error: QUEUE_ZOMBIE_REASON, finishedAt: now });

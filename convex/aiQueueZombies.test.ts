@@ -7,8 +7,8 @@
  * conversa. Prova que:
  *  - o enqueue fecha o `processing` morto e cria item novo (o vivo continua segurando);
  *  - "pedir sugestão" não é mais recusado por um zumbi;
- *  - o watchdog fecha `processing`/`pending` mortos por índice, limpa o lock
- *    vencido e só reenfileira quando há inbound recente sem resposta;
+ *  - o watchdog fecha `processing`/`pending` mortos por índice, encerra a run
+ *    órfã e só reenfileira quando há inbound recente sem resposta;
  *  - a ops lista no dry run sem escrever e, no real, fecha sem reenfileirar.
  */
 import { expect, test, describe, beforeEach, afterEach, vi } from "vitest";
@@ -155,7 +155,7 @@ type Seed = Awaited<ReturnType<typeof seedOrg>>;
 async function insertMessage(
   t: T,
   seed: Seed,
-  opts?: { direction?: "inbound" | "outbound"; ageMs?: number }
+  opts?: { direction?: "inbound" | "outbound"; ageMs?: number; content?: string }
 ): Promise<Id<"messages">> {
   return await t.run(async (ctx) => {
     const at = Date.now() - (opts?.ageMs ?? 0);
@@ -168,7 +168,7 @@ async function insertMessage(
       direction: inbound ? "inbound" : "outbound",
       senderType: inbound ? "contact" : "human",
       ...(inbound ? {} : { senderId: seed.humanId }),
-      content: inbound ? "Oi, tem vaga?" : "Tem sim!",
+      content: opts?.content ?? (inbound ? "Oi, tem vaga?" : "Tem sim!"),
       contentType: "text",
       isInternal: false,
       createdAt: at,
@@ -290,7 +290,7 @@ describe("pedir sugestão à IA com item preso", () => {
 });
 
 describe("watchdog (internalSweepZombies)", () => {
-  test("fecha o processing morto, limpa o lock vencido e reenfileira o inbound recente sem resposta", async () => {
+  test("fecha o processing morto, encerra a run órfã e reenfileira o inbound recente sem resposta; o lock fica intacto", async () => {
     const t = convexTest(schema, modules);
     const seed = await seedOrg(t);
     const messageId = await insertMessage(t, seed, { ageMs: 14 * MIN });
@@ -318,14 +318,16 @@ describe("watchdog (internalSweepZombies)", () => {
     const items = await queueOf(t);
     expect(items).toHaveLength(1);
     expect(items[0]).toMatchObject({ _id: zombieId, status: "skipped", error: QUEUE_ZOMBIE_REASON });
-    expect(await t.run(async (ctx) => (await getAiTurnLock(ctx, seed.conversationId)) ?? null)).toBeNull();
+    // Lock vencido NÃO é apagado: pode ser de uma run viva de outro item que passou do lease
+    // (o commit só compara o runId); o claim seguinte já ignora lock vencido.
+    expect(await t.run(async (ctx) => getAiTurnLock(ctx, seed.conversationId))).toMatchObject({ runId: "run-morta" });
     expect(await enqueueJobs(t)).toHaveLength(1);
     const runs = await t.run(async (ctx) => ctx.db.query("agentRuns").collect());
     expect(runs).toHaveLength(1);
     expect(runs[0]).toMatchObject({ status: "error", error: QUEUE_ZOMBIE_REASON });
   });
 
-  test("inbound antigo, conversa já respondida ou item pedido pela equipe: fecha sem reenfileirar", async () => {
+  test("inbound antigo, conversa já respondida, pedido de humano ou item pedido pela equipe: fecha sem reenfileirar", async () => {
     // (a) cliente escreveu há 2 h: ninguém responde sozinho uma conversa velha.
     const a = convexTest(schema, modules);
     const seedA = await seedOrg(a);
@@ -344,6 +346,16 @@ describe("watchdog (internalSweepZombies)", () => {
     await b.mutation(internal.opsAiQueue.internalSweepZombies, {});
     expect((await queueOf(b))[0]).toMatchObject({ status: "skipped" });
     expect(await enqueueJobs(b)).toHaveLength(0);
+
+    // (d) a última mensagem pede um humano: o repasse dela já foi aberto na chegada.
+    const d = convexTest(schema, modules);
+    const seedD = await seedOrg(d);
+    const msgD = await insertMessage(d, seedD, { ageMs: 14 * MIN });
+    await insertStuckItem(d, seedD, msgD, { status: "processing", stuckForMs: 13 * MIN });
+    await insertMessage(d, seedD, { ageMs: 5 * MIN, content: "quero falar com um atendente" });
+    await d.mutation(internal.opsAiQueue.internalSweepZombies, {});
+    expect((await queueOf(d))[0]).toMatchObject({ status: "skipped" });
+    expect(await enqueueJobs(d)).toHaveLength(0);
 
     // (c) item de coaching: quem pediu vê o estado e pede de novo.
     const c = convexTest(schema, modules);
