@@ -32,6 +32,12 @@ crons.interval("group daily digests", { hours: 1 }, internal.groupAgent.internal
 // silêncio — este cron é a rede de segurança disso.
 crons.interval("ai follow-ups watchdog", { hours: 1 }, internal.attendantFollowUp.internalWatchdog, {});
 
+// Fila da IA: fecha o item que ficou `processing` (action do turno morreu) ou
+// `pending` sem agendamento. Sem isto um item preso calava a IA naquela conversa
+// para sempre (PROD, 14/12/2026). Duas leituras por índice, vazias no dia a dia.
+// `cronsDisabled()` dentro do handler. Ver convex/lib/aiQueueZombies.ts.
+crons.interval("ai queue watchdog", { minutes: 5 }, internal.opsAiQueue.internalSweepZombies, {});
+
 // Blobs de export vivem 7 dias (exportJobs.expiresAt); a limpeza roda de hora em hora.
 crons.interval("cleanup expired exports", { hours: 1 }, internal.exports.internalCleanupExpired, {});
 

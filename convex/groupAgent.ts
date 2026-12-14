@@ -104,6 +104,7 @@ import {
   releaseAiTurnLock,
   upsertRuntime,
 } from "./lib/conversationRuntime";
+import { findLiveQueueItem } from "./lib/aiQueueZombies";
 import {
   buildCurrentDateTimeBlock,
   resolveAgentTimezone,
@@ -392,12 +393,9 @@ export const internalEnqueueFromGroup = internalMutation({
       });
       return null;
     }
-    const processing = await ctx.db
-      .query("aiReplyQueue")
-      .withIndex("by_conversation_and_status", (q) =>
-        q.eq("conversationId", conversation._id).eq("status", "processing")
-      )
-      .first();
+    // Só item VIVO segura a menção: um `processing` cuja action morreu é
+    // fechado aqui (`lib/aiQueueZombies.ts`) e a menção ganha item novo.
+    const processing = await findLiveQueueItem(ctx, conversation._id, "processing", now);
     if (processing) return null;
 
     const queueItemId = await ctx.db.insert("aiReplyQueue", {

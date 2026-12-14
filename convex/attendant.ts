@@ -86,6 +86,7 @@ import {
   releaseAiTurnLock,
   upsertRuntime,
 } from "./lib/conversationRuntime";
+import { findLiveQueueItem } from "./lib/aiQueueZombies";
 import { buildDisclosurePromptLine, resolveDisclosurePolicy } from "./lib/disclosure";
 import { readAgentTextsForPrompt } from "./lib/agentProfileTexts";
 import { toWhatsAppText } from "./lib/whatsappText";
@@ -1092,13 +1093,10 @@ async function enqueueOrCoalesceReactiveItem(
     return "pushed";
   }
   // Item em processamento: a run em voo detecta o inbound novo no pós-commit
-  // e re-enfileira — nada a fazer aqui.
-  const processing = await ctx.db
-    .query("aiReplyQueue")
-    .withIndex("by_conversation_and_status", (q) =>
-      q.eq("conversationId", conversation._id).eq("status", "processing")
-    )
-    .first();
+  // e re-enfileira — nada a fazer aqui. Só vale para item VIVO: um `processing`
+  // cuja action morreu (zumbi) é fechado aqui e o inbound ganha item novo, senão
+  // a conversa ficaria muda para sempre (`lib/aiQueueZombies.ts`).
+  const processing = await findLiveQueueItem(ctx, conversation._id, "processing", now);
   if (processing) return "processing";
 
   const queueItemId = await ctx.db.insert("aiReplyQueue", {
@@ -6913,14 +6911,10 @@ export async function requestAiDraftCore(
   }
 
   // Anti duplo-clique / anti rascunho duplo: um item por vez por conversa
-  // (qualquer origem — a fila normal também produz rascunho).
+  // (qualquer origem — a fila normal também produz rascunho). Item morto
+  // (zumbi) não conta: é fechado e o pedido segue.
   for (const status of ["pending", "processing"] as const) {
-    const inFlight = await ctx.db
-      .query("aiReplyQueue")
-      .withIndex("by_conversation_and_status", (q) =>
-        q.eq("conversationId", conversation._id).eq("status", status)
-      )
-      .first();
+    const inFlight = await findLiveQueueItem(ctx, conversation._id, status, Date.now());
     if (inFlight) {
       throw new Error("A IA já está preparando uma resposta para esta conversa — aguarde");
     }

@@ -40,6 +40,7 @@ import { channelDisplayName } from "./lib/channelTransport";
 import { evaluateEligibility, findAttendantForConversation, lastInboundIsStandby } from "./attendant";
 import { getLeadRef } from "./lib/leadRef";
 import { releaseAiTurnLock } from "./lib/conversationRuntime";
+import { findLiveQueueItem } from "./lib/aiQueueZombies";
 import { normalizeCampaignPhone } from "./lib/phone";
 import { resolveDefaultCountry } from "./lib/orgPhone";
 import {
@@ -320,13 +321,9 @@ async function fireCore(
   // PASSO 7 — o turno REATIVO vence: o cliente acabou de escrever e há item na
   // fila. Adia; normalmente o próprio turno normal resolve o follow-up (ele o
   // vê no prompt).
+  // Item morto (zumbi) não ocupa a fila: é fechado e o follow-up segue.
   for (const status of ["pending", "processing"] as const) {
-    const inFlight = await ctx.db
-      .query("aiReplyQueue")
-      .withIndex("by_conversation_and_status", (q) =>
-        q.eq("conversationId", conversation._id).eq("status", status)
-      )
-      .first();
+    const inFlight = await findLiveQueueItem(ctx, conversation._id, status, now);
     if (inFlight) {
       return await deferOrEscalate(ctx, followUp, now, {
         delayMs: QUEUE_BUSY_DELAY_MS,
