@@ -67,8 +67,12 @@ export function buildRequestOptions(req: SafeFetchConnectRequest): https.Request
     servername: isIP(req.servername) ? undefined : req.servername,
     port: url.port ? Number(url.port) : 443,
     path: `${url.pathname}${url.search}`,
-    method: "GET",
-    headers: { ...req.headers, Host: url.host },
+    method: req.method ?? "GET",
+    headers: {
+      ...req.headers,
+      Host: url.host,
+      ...(req.body !== undefined ? { "Content-Length": String(Buffer.byteLength(req.body)) } : {}),
+    },
     lookup: makePinnedLookup(address) as never,
     agent: false,
     signal: req.signal,
@@ -128,7 +132,8 @@ function nodeConnect(req: SafeFetchConnectRequest): Promise<SafeFetchRawResponse
       });
     });
     request.on("error", reject);
-    request.end();
+    if (req.body !== undefined) request.end(req.body);
+    else request.end();
   });
 }
 
@@ -146,7 +151,56 @@ export function setSafeFetchDepsForTests(deps: SafeFetchDeps | null): void {
   testDeps = deps;
 }
 
+/**
+ * Rede de teste que usa o `fetch` global (stubado pelo teste) e resolve todo
+ * nome para `resolveTo` (público por padrão). Sem pinagem: só para teste.
+ * Também é o padrão sob vitest quando o teste não trocou a rede, para que
+ * testes que só stubam o `fetch` (ex.: os que disparam webhook) nunca façam
+ * DNS ou conexão de verdade.
+ */
+export function fetchBackedSafeFetchDeps(
+  opts: { resolveTo?: string | ((host: string) => string[]); onConnect?: (req: SafeFetchConnectRequest) => void } = {}
+): SafeFetchDeps {
+  if (process.env.VITEST !== "true") throw new Error("somente em teste");
+  return {
+    resolve: async (host) => {
+      const r = opts.resolveTo ?? "93.184.216.34";
+      const list = typeof r === "function" ? r(host) : [r];
+      return list.map((address) => ({ address, family: address.includes(":") ? 6 : 4 }));
+    },
+    connect: async (req) => {
+      opts.onConnect?.(req);
+      const res = await fetch(req.url.toString(), {
+        method: req.method ?? "GET",
+        headers: req.headers,
+        ...(req.body !== undefined ? { body: req.body } : {}),
+        signal: req.signal,
+        redirect: "manual",
+      });
+      const headers: Record<string, string> = {};
+      res.headers.forEach((value, key) => {
+        headers[key.toLowerCase()] = value;
+      });
+      const buf = new Uint8Array(await res.arrayBuffer());
+      return {
+        status: res.status,
+        headers,
+        body: (async function* () {
+          if (buf.byteLength) yield buf;
+        })(),
+        cancel: () => {},
+      };
+    },
+  };
+}
+
+function activeDeps(): SafeFetchDeps {
+  if (testDeps) return testDeps;
+  if (process.env.VITEST === "true") return fetchBackedSafeFetchDeps();
+  return nodeSafeFetchDeps;
+}
+
 /** Ponto de entrada das actions Node. Nunca lança. */
 export function safeFetch(url: string, opts: SafeFetchOptions): Promise<SafeFetchResult> {
-  return safeFetchCore(url, opts, testDeps ?? nodeSafeFetchDeps);
+  return safeFetchCore(url, opts, activeDeps());
 }

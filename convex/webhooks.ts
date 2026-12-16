@@ -4,6 +4,7 @@ import { getAuthUserId } from "@convex-dev/auth/server";
 import { buildAuditDescription } from "./lib/auditDescription";
 import { getActiveMembership } from "./lib/auth";
 import { assertPlanWritable } from "./lib/readOnly";
+import { assertOutboundUrl } from "./lib/outboundUrl";
 
 // Get webhooks for organization (admin only)
 export const getWebhooks = query({
@@ -48,6 +49,7 @@ export const createWebhook = mutation({
       throw new Error("Not authorized");
     }
     await assertPlanWritable(ctx, args.organizationId, "criar webhooks");
+    assertOutboundUrl(args.url, "URL do webhook");
 
     const now = Date.now();
 
@@ -112,6 +114,7 @@ export const updateWebhook = mutation({
       before.name = webhook.name;
     }
     if (args.url !== undefined && args.url !== webhook.url) {
+      assertOutboundUrl(args.url, "URL do webhook");
       changes.url = args.url;
       before.url = webhook.url;
     }

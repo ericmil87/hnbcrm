@@ -466,6 +466,44 @@ describe("safeFetchCore", () => {
     }
     expect(resolved).toBe(0);
   });
+
+  it("POST: método e corpo chegam ao conector; GET não leva corpo", async () => {
+    const net = fakeNet({
+      dns: { "hooks.com.br": ["93.184.216.34"] },
+      routes: { "https://hooks.com.br/h": { status: 204, headers: {} } },
+    });
+    const r = await safeFetchCore(
+      "https://hooks.com.br/h",
+      { contentTypes: ["*/*"], maxBytes: 100, timeoutMs: 2000, method: "POST", body: '{"a":1}', headers: { "Content-Type": "application/json" } },
+      net.deps
+    );
+    expect(r).toMatchObject({ ok: true, status: 204 });
+    expect(net.connects[0].method).toBe("POST");
+    expect(net.connects[0].body).toBe('{"a":1}');
+    expect(net.connects[0].headers["Content-Type"]).toBe("application/json");
+
+    const get = fakeNet({ dns: { "site.com.br": ["93.184.216.34"] }, routes: { "https://site.com.br/": { chunks: [enc("x")] } } });
+    await safeFetchCore("https://site.com.br/", { ...HTML_OPTS, body: "ignorado" }, get.deps);
+    expect(get.connects[0].method).toBe("GET");
+    expect(get.connects[0].body).toBeUndefined();
+  });
+
+  it("POST não segue redirect: 3xx vira HTTP_STATUS e o corpo não vai a outro destino", async () => {
+    const net = fakeNet({
+      dns: { "hooks.com.br": ["93.184.216.34"], "outro.com.br": ["93.184.216.35"] },
+      routes: {
+        "https://hooks.com.br/h": { status: 307, headers: { location: "https://outro.com.br/x" } },
+        "https://outro.com.br/x": { status: 200, headers: {} },
+      },
+    });
+    const r = await safeFetchCore(
+      "https://hooks.com.br/h",
+      { contentTypes: ["*/*"], maxBytes: 100, timeoutMs: 2000, method: "POST", body: "{}" },
+      net.deps
+    );
+    expect(r).toMatchObject({ ok: false, code: "HTTP_STATUS", status: 307 });
+    expect(net.connects).toHaveLength(1);
+  });
 });
 
 describe("política de porta (agenda: 443 ou ≥ 1024)", () => {

@@ -4,6 +4,14 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 
 ## [Unreleased]
 
+### Segurança: webhooks e provider de IA custom só chamam endereços públicos
+
+- **O que acontecia:** a URL de um webhook e a URL base de um provider de IA "custom" podiam apontar para endereços internos (rede privada, `localhost`, metadados da nuvem) ou usar `http`, e o servidor chamava esse endereço.
+- **Agora:** as duas só aceitam `https://` em endereço público, na porta 443 ou entre 1024 e 65535 (ex.: n8n em `:5678`). Ao salvar, uma URL fora da regra é recusada com o motivo, sem repetir o endereço.
+- **Entrega do webhook:** passa pela busca segura do sistema, que confere o IP de destino na hora de conectar, não segue redirecionamento e espera no máximo 10 segundos. Erro de endereço não é tentado de novo.
+- **Atenção a webhooks antigos:** um webhook já salvo com `http://` ou endereço interno deixa de ser entregue. Para voltar, basta trocar a URL por uma `https://` pública. Editar só o nome continua funcionando.
+- **Provider custom:** a URL é conferida ao salvar e de novo a cada uso, e a chamada não segue redirecionamento.
+
 ## [0.90.0] - 2026-12-16
 
 ### Mensagens recebidas não se perdem mais em momentos de muito movimento
