@@ -75,6 +75,49 @@ describe("PhoneImportTriageView", () => {
   });
 });
 
+describe("PhoneImportTriageView: Fora do CRM", () => {
+  const outOfCrm = (over: Record<string, unknown> = {}) => ({
+    numbers: [{ value: "n1", label: "WhatsApp ····5729" }],
+    channelId: "n1",
+    onChannelChange: vi.fn(),
+    doneKeys: new Set<string>(),
+    onOpen: vi.fn(),
+    ...over,
+  });
+
+  it("sem o módulo a ação e a escolha do número não existem", () => {
+    renderView();
+    expect(screen.queryByRole("button", { name: "Fora do CRM" })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("WhatsApp para contatos fora do CRM")).not.toBeInTheDocument();
+  });
+
+  it("ação desligada sem seleção; com seleção abre só as linhas com telefone", async () => {
+    const oc = outOfCrm();
+    renderView({ outOfCrm: oc });
+    expect(screen.getByRole("button", { name: "Fora do CRM" })).toBeDisabled();
+    await userEvent.click(screen.getByText("Carlos Cliente"));
+    await userEvent.click(screen.getByText("Distribuidora X")); // só e-mail: não entra
+    await userEvent.click(screen.getByRole("button", { name: "Fora do CRM" }));
+    expect(oc.onOpen).toHaveBeenCalledWith([rows[1].key]);
+  });
+
+  it("linha já tirada mostra o selo e não vai de novo", async () => {
+    const oc = outOfCrm({ doneKeys: new Set([rows[1].key]) });
+    renderView({ outOfCrm: oc });
+    expect(screen.getByText("Fora do CRM", { selector: "span" })).toBeInTheDocument();
+    await userEvent.click(screen.getByText("Carlos Cliente"));
+    expect(screen.getByRole("button", { name: "Fora do CRM" })).toBeDisabled();
+  });
+
+  it("escolher o número chama onChannelChange", async () => {
+    const oc = outOfCrm();
+    renderView({ outOfCrm: oc });
+    expect(screen.getByLabelText("WhatsApp para contatos fora do CRM")).toHaveValue("n1");
+    await userEvent.selectOptions(screen.getByLabelText("WhatsApp para contatos fora do CRM"), "");
+    expect(oc.onChannelChange).toHaveBeenCalledWith("");
+  });
+});
+
 describe("rowsForFilter", () => {
   it("filtra por estado", () => {
     const choices: Record<string, TriageChoice> = { [rows[0].key]: "personal", [rows[1].key]: "skip" };

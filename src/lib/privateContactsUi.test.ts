@@ -21,6 +21,7 @@ import {
   showCarteiraHint,
   settingsAccess,
   sinceText,
+  ignoredRowTitle,
   summaryRowModels,
   summaryTotalLine,
   totalIgnored,
@@ -53,7 +54,10 @@ describe("canOfferIgnore", () => {
     ["tudo certo", ok, true],
     ["módulo desligado", { ...ok, moduleOn: false }, false],
     ["grupo", { ...ok, isGroup: true }, false],
-    ["Instagram", { ...ok, channel: "instagram" }, false],
+    ["Instagram", { ...ok, channel: "instagram" }, true],
+    ["Messenger", { ...ok, channel: "messenger" }, true],
+    ["Instagram em grupo", { ...ok, channel: "instagram", isGroup: true }, false],
+    ["canal sem suporte", { ...ok, channel: "email" }, false],
     ["sem canal", { ...ok, channel: undefined }, false],
     ["sem inbox:reply", { ...ok, canReply: false }, false],
   ])("%s", (_name, args, expected) => {
@@ -122,6 +126,56 @@ describe("ignoreWarnings", () => {
     ["campaignOrAdOrigin", { campaignOrAdOrigin: true }, "Este contato veio de campanha ou anúncio."],
   ])("%s sozinho", (_n, over, text) => {
     expect(ignoreWarnings(preview(over))).toEqual([text]);
+  });
+});
+
+describe("Instagram e Messenger", () => {
+  const meta = (over: Partial<IgnorePreview> = {}) =>
+    preview({ kind: "instagram", channelLabel: "Instagram", phoneLast4: "", ...over });
+  it("título sem telefone nem '•••'", () => {
+    const m = ignoreDialogModel(meta(), null);
+    expect(m.title).toBe("Tirar este contato do CRM?");
+    expect(JSON.stringify(m)).not.toContain("•••");
+    expect(ignoreDialogModel(meta(), "Marina").title).toBe("Tirar Marina do CRM?");
+  });
+  it("linhas próprias do canal, sem a do WhatsApp do celular", () => {
+    const m = ignoreDialogModel(meta(), "Marina");
+    const text = m.bullets.join(" | ");
+    expect(text).toContain("neste canal (Instagram) não entram mais aqui");
+    expect(text).toContain("reconhecida pela conta dela neste canal");
+    expect(text).toContain("No aplicativo do Instagram nada muda.");
+    expect(text).not.toContain("No WhatsApp do seu celular");
+    expect(ignoreDialogModel(meta({ kind: "messenger", channelLabel: "Messenger" }), null).bullets.join(" ")).toContain("No Messenger nada muda.");
+  });
+  it("já está fora: texto do canal", () => {
+    expect(ignoreDialogModel(meta({ alreadyIgnored: true }), null).message).toBe("Este contato já está fora do CRM neste canal.");
+  });
+  it("WhatsApp (e prévia antiga sem kind) mantém o texto de sempre", () => {
+    expect(ignoreDialogModel(preview({ kind: "whatsapp" }), "Marina").bullets).toContain("No WhatsApp do seu celular nada muda.");
+    expect(ignoreDialogModel(preview(), "Marina").bullets).toContain("No WhatsApp do seu celular nada muda.");
+  });
+  it("lote misto fala dos aplicativos; só WhatsApp mantém a frase antiga", () => {
+    const mixed = bulkIgnoreModel(bulkIgnoreSummary([preview(), meta()]));
+    expect(mixed.bullets).toContain("Nos aplicativos do WhatsApp, do Instagram e do Messenger nada muda.");
+    expect(bulkIgnoreModel(bulkIgnoreSummary([preview()])).bullets).toContain("No WhatsApp do seu celular nada muda.");
+  });
+  it("linha da lista pessoal e resumo do admin", () => {
+    expect(ignoredRowTitle({ phone: "", displayLabel: "Contato do Instagram", kind: "instagram" })).toBe("Contato do Instagram");
+    expect(ignoredRowTitle({ phone: "", kind: "messenger" })).toBe("Contato do Messenger");
+    expect(ignoredRowTitle({ phone: "5581999991234", kind: "whatsapp" })).not.toBe("");
+    const [row] = summaryRowModels([{ channelConfigId: "m", label: "Instagram", ownerNames: [], count: 2, kind: "instagram", last4: [] }], "countAndLast4");
+    expect(row.note).toBe("Reconhecidos pela conta da pessoa no canal, sem telefone.");
+    expect(row.last4).toEqual([]);
+  });
+});
+
+describe("ajuda", () => {
+  it("diz o que faz, que não desfaz e o que não dá para garantir", () => {
+    const all = [...PRIVATE_CONTACTS_COPY.helpWhat, PRIVATE_CONTACTS_COPY.helpUndo, ...PRIVATE_CONTACTS_COPY.helpLimits].join(" ");
+    for (const needle of ["Telegram", "e-mails", "webhooks", "Copiloto", "campanhas", "follow-up", "Carteira por responsável desligada", "WhatsApp do seu celular", "identidade dele"]) {
+      expect(all).toContain(needle);
+    }
+    expect(PRIVATE_CONTACTS_COPY.helpUndo).toContain("o que foi apagado não volta");
   });
 });
 
@@ -260,7 +314,7 @@ describe("resumo do administrador", () => {
   });
   it("com finais", () => {
     const m = summaryRowModels(rows, "countAndLast4");
-    expect(m[0]).toEqual({ key: "a", heading: "Ana · WhatsApp ····5729", count: "12 contatos", last4: ["••• 1111", "••• 2222"] });
+    expect(m[0]).toEqual({ key: "a", note: null, heading: "Ana · WhatsApp ····5729", count: "12 contatos", last4: ["••• 1111", "••• 2222"] });
     expect(m[1].heading).toBe("Comercial");
     expect(m[2].heading).toBe("Bruno, Caio · Vazio");
   });

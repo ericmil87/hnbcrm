@@ -6,6 +6,7 @@ import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
 import { ChoiceCards } from "@/components/agenda/ChoiceCards";
 import { OutOfCrmIcon } from "@/components/privateContacts/outOfCrmIcon";
+import { PrivateContactsHelp } from "@/components/privateContacts/PrivateContactsHelp";
 import { Card } from "@/components/ui/Card";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Switch } from "@/components/ui/Switch";
@@ -56,7 +57,6 @@ export function PrivateContactsCardView({
   onPolicyChange,
 }: PrivateContactsCardViewProps) {
   const [confirmOff, setConfirmOff] = useState(false);
-  const [helpOpen, setHelpOpen] = useState(false);
   const rows = summary ?? [];
   const total = totalIgnored(rows);
   const showSummary = enabled || total > 0;
@@ -128,7 +128,7 @@ export function PrivateContactsCardView({
               {!enabled && total > 0 && <p className="text-xs text-text-muted">{COPY.moduleOffRowsHint}</p>}
               <ul className="space-y-2">
                 {summaryRowModels(rows, policy?.adminSees ?? "countOnly").map((r) => (
-                  <SummaryRow key={r.key} heading={r.heading} count={r.count} last4={r.last4} />
+                  <SummaryRow key={r.key} heading={r.heading} note={r.note} count={r.count} last4={r.last4} />
                 ))}
               </ul>
             </>
@@ -136,28 +136,7 @@ export function PrivateContactsCardView({
         </div>
       )}
 
-      <div className="mt-4 border-t border-border pt-1">
-        <button
-          type="button"
-          onClick={() => setHelpOpen((o) => !o)}
-          aria-expanded={helpOpen}
-          className="flex min-h-11 w-full items-center justify-between gap-2 text-left text-sm font-medium text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
-        >
-          <span className="min-w-0">{COPY.helpToggle}</span>
-          <ChevronDown size={16} aria-hidden className={cn("shrink-0 text-text-muted transition-transform", helpOpen && "rotate-180")} />
-        </button>
-        {helpOpen && (
-          <div className="space-y-2 pb-1 text-sm leading-relaxed text-text-secondary">
-            <p>{COPY.helpIntro}</p>
-            <ul className="list-disc space-y-1 pl-5">
-              {COPY.helpLimits.map((t) => (
-                <li key={t}>{t}</li>
-              ))}
-            </ul>
-            <p>{COPY.helpFirstMessage}</p>
-          </div>
-        )}
-      </div>
+      <PrivateContactsHelp className="mt-4 border-t border-border pt-1" />
 
       <ConfirmDialog
         open={confirmOff}
@@ -171,7 +150,7 @@ export function PrivateContactsCardView({
   );
 }
 
-function SummaryRow({ heading, count, last4 }: { heading: string; count: string; last4: string[] }) {
+function SummaryRow({ heading, note, count, last4 }: { heading: string; note: string | null; count: string; last4: string[] }) {
   const [open, setOpen] = useState(false);
   return (
     <li className="rounded-card border border-border bg-surface-sunken px-3 py-2">
@@ -179,6 +158,7 @@ function SummaryRow({ heading, count, last4 }: { heading: string; count: string;
         <span className="min-w-0 break-words text-sm text-text-primary">{heading}</span>
         <span className="text-sm font-medium tabular-nums text-text-primary">{count}</span>
       </div>
+      {note && <p className="text-caption text-text-muted">{note}</p>}
       {last4.length > 0 && (
         <>
           <button

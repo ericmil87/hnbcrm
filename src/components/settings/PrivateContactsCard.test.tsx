@@ -103,6 +103,29 @@ describe("PrivateContactsCardView", () => {
     expect(screen.getByText(/primeira mensagem de um número desconhecido/)).toBeInTheDocument();
   });
 
+  it("ajuda completa: o que faz, não desfaz e o que não dá para garantir", async () => {
+    setup();
+    await userEvent.click(screen.getByRole("button", { name: "Como funciona e o que não dá para garantir" }));
+    expect(screen.getByRole("heading", { name: "O que faz" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Não dá para desfazer" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "O que não dá para garantir" })).toBeInTheDocument();
+    expect(screen.getByText(/webhooks e integrações/)).toBeInTheDocument();
+    expect(screen.getByText(/destinatários de campanhas/)).toBeInTheDocument();
+    expect(screen.getByText(/Carteira por responsável desligada/)).toBeInTheDocument();
+    expect(screen.getByText(/identidade dele naquele canal/)).toBeInTheDocument();
+    expect(screen.getByText(/No WhatsApp do seu celular nada muda/)).toBeInTheDocument();
+  });
+
+  it("número da Meta no resumo: sem finais, com a nota do canal", () => {
+    setup({
+      summary: [{ channelConfigId: "m", label: "Instagram", ownerNames: [], count: 2, kind: "instagram", last4: [] }],
+      policy: { whoCan: "owner", adminSees: "countAndLast4" },
+    });
+    expect(screen.getByText("Instagram")).toBeInTheDocument();
+    expect(screen.getByText("Reconhecidos pela conta da pessoa no canal, sem telefone.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Ver finais dos telefones" })).not.toBeInTheDocument();
+  });
+
   it("módulo desligado com contatos fora: mostra o resumo e que dá para devolver", () => {
     setup({ enabled: false });
     expect(screen.getByText("Hoje: 15 contatos fora do CRM em 2 números.")).toBeInTheDocument();
@@ -114,6 +137,21 @@ describe("PrivateContactsPanelView", () => {
   const groups = [
     { channelConfigId: "a", label: "WhatsApp ····5729", isOwner: true, rows: [{ _id: "r1", phone: "5581999991234", setAt: new Date(2026, 11, 15, 12).getTime() }] },
   ];
+
+  it("linha da Meta mostra o rótulo, sem telefone", () => {
+    const meta = [
+      { channelConfigId: "m", label: "Instagram", isOwner: true, kind: "instagram" as const, rows: [{ _id: "r9", phone: "", setAt: new Date(2026, 11, 15, 12).getTime(), kind: "instagram" as const, displayLabel: "Contato do Instagram" }] },
+    ];
+    render(<PrivateContactsPanelView groups={meta} moduleOn onReturn={() => {}} onAdd={() => {}} />);
+    expect(screen.getByText("Contato do Instagram")).toBeInTheDocument();
+    expect(screen.getByText("desde 15/12/2026")).toBeInTheDocument();
+  });
+
+  it("a ajuda também está na lista pessoal", async () => {
+    render(<PrivateContactsPanelView groups={[]} moduleOn onReturn={() => {}} onAdd={() => {}} />);
+    await userEvent.click(screen.getByRole("button", { name: "Como funciona e o que não dá para garantir" }));
+    expect(screen.getByText(/Cartões já enviados no Telegram/)).toBeInTheDocument();
+  });
 
   it("lista o telefone formatado, desde quando e Voltar com confirmação", async () => {
     const onReturn = vi.fn();
