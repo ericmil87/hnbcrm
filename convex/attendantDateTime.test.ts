@@ -215,7 +215,7 @@ describe("carimbo de data e hora no prompt do atendente", () => {
 });
 
 describe("data legível em cada mensagem do histórico", () => {
-  // Incidente (Kenji, 23/11/2026): a IA escreveu "Te espero amanhã às 10h" ao
+  // Incidente (caso real de um cliente, 23/11/2026): a IA escreveu "Te espero amanhã às 10h" ao
   // responder um "obrigada" no PRÓPRIO dia da sessão. O histórico ia ao modelo
   // com `em` = epoch em ms (1795447560734) — ilegível — então a frase "amanhã",
   // escrita na véspera, parecia atual. Medido no simulador: 4/4 erravam sem data
@@ -249,7 +249,7 @@ describe("data legível em cada mensagem do histórico", () => {
       organizationId: seed.organizationId,
       agentMemberId: seed.agentId,
       transcript: [
-        { role: "agent" as const, content: "O Kenji liberou: amanhã às 10h.", at: domingo2229 },
+        { role: "agent" as const, content: "O Davi liberou: amanhã às 10h.", at: domingo2229 },
         { role: "customer" as const, content: "Muito obrigada", at: segunda1225 },
       ],
       simulatedNow: segunda1225,

@@ -567,7 +567,7 @@ export const internalClaimGroupTurn = internalMutation({
         de: groupSpeakerLabel(m),
         texto: historyTextOf(m, { visionEnabled }),
         // Data LEGÍVEL ("dom 22/11 22:29"), não epoch ms: o modelo não converte
-        // epoch, e um "amanhã" dito na véspera parecia atual (caso Kenji).
+        // epoch, e um "amanhã" dito na véspera parecia atual (caso real de um cliente).
         em: historyStamp(m.createdAt, timezone, now),
       }));
 

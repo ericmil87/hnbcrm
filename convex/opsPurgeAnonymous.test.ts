@@ -20,6 +20,7 @@ let t: TestConvex<typeof schema>;
 beforeEach(() => {
   vi.useFakeTimers();
   vi.stubEnv("CONVEX_SITE_URL", `https://${DEPLOY}.convex.site`);
+  vi.stubEnv("OPS_PURGE_PROTECTED_SLUGS", "org-protegida, outra-protegida");
   t = convexTest(schema, modules);
 });
 
@@ -115,6 +116,13 @@ const run = (
   t.mutation(internal.opsPurge.internalPurgeAnonymousOrganizations, { confirmDeployment: DEPLOY, ...args });
 
 describe("internalPurgeAnonymousOrganizations", () => {
+  test("sem OPS_PURGE_PROTECTED_SLUGS recusa execução real", async () => {
+    vi.stubEnv("OPS_PURGE_PROTECTED_SLUGS", "");
+    await expect(
+      t.mutation(internal.opsPurge.internalPurgeAnonymousOrganizations, { confirmDeployment: DEPLOY, dryRun: false }),
+    ).rejects.toThrow(/OPS_PURGE_PROTECTED_SLUGS/);
+  });
+
   test("seleção fail-closed + dryRun não escreve nada", async () => {
     // alvo: 100% anônima
     const anonOrg = await mkOrg("anon-1");
@@ -137,7 +145,7 @@ describe("internalPurgeAnonymousOrganizations", () => {
     const odd = await mkOrg("estranha");
     await addMember(odd, await mkUser("noEmailPassword"));
     // slug protegido, 100% anônima
-    const prot = await mkOrg("eric-milfont");
+    const prot = await mkOrg("org-protegida");
     await addMember(prot, await mkUser("anon"));
     // bridge pareado
     const bridgeOrg = await mkOrg("anon-bridge");
@@ -164,7 +172,7 @@ describe("internalPurgeAnonymousOrganizations", () => {
     expect(plan.targets[0].memberCount).toBe(3);
     expect(plan.orgsSemMembro.map((o) => o.organizationId)).toEqual([empty]);
     const skipped = Object.fromEntries(plan.skipped.map((s) => [s.slug, s.reason]));
-    expect(skipped).toEqual({ "so-ia": "aiOnly", "eric-milfont": "protected", "anon-bridge": "bridgeConnected" });
+    expect(skipped).toEqual({ "so-ia": "aiOnly", "org-protegida": "protected", "anon-bridge": "bridgeConnected" });
     expect(plan.legitOrgs).toBe(2); // mista + estranha
     expect(plan.usersToDelete).toEqual([anonUser]);
     expect(plan.usersKept).toEqual([{ userId: shared, otherOrgSlugs: ["mista"] }]);

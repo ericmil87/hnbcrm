@@ -19,6 +19,7 @@ let t: TestConvex<typeof schema>;
 beforeEach(() => {
   vi.useFakeTimers();
   vi.stubEnv("CONVEX_SITE_URL", `https://${DEPLOY}.convex.site`);
+  vi.stubEnv("OPS_PURGE_PROTECTED_SLUGS", "org-protegida, outra-protegida");
   t = convexTest(schema, modules);
 });
 
@@ -82,6 +83,13 @@ const purge = (organizationId: Id<"organizations">, confirmSlug: string, extra: 
   t.mutation(internal.opsPurge.internalPurgeOneOrganization, { organizationId, confirmSlug, confirmDeployment: DEPLOY, ...extra });
 
 describe("internalPurgeOneOrganization", () => {
+  test("sem OPS_PURGE_PROTECTED_SLUGS recusa execução real, mas o dry run roda", async () => {
+    vi.stubEnv("OPS_PURGE_PROTECTED_SLUGS", "");
+    const org = await mkOrg("alvo");
+    await expect(purge(org, "alvo", { dryRun: false })).rejects.toThrow(/OPS_PURGE_PROTECTED_SLUGS/);
+    expect((await purge(org, "alvo")).dryRun).toBe(true);
+  });
+
   test("recusa slug errado e deployment errado sem apagar nada", async () => {
     const org = await mkOrg("alvo");
     await fillOrg(org, 2);
@@ -118,8 +126,8 @@ describe("internalPurgeOneOrganization", () => {
     await expect(purge(subOrg, "com-assinatura", { dryRun: false })).rejects.toThrow(/assinatura ativa/);
     await expect(purge(pendOrg, "com-checkout", { dryRun: false })).rejects.toThrow(/pendente/);
     // slug protegido, mesmo cancelado.
-    const prot = await mkOrg("eric-milfont", { status: "canceled", plan: "essencial" });
-    await expect(purge(prot, "eric-milfont", { dryRun: false })).rejects.toThrow(/protegido/);
+    const prot = await mkOrg("org-protegida", { status: "canceled", plan: "essencial" });
+    await expect(purge(prot, "org-protegida", { dryRun: false })).rejects.toThrow(/protegido/);
   });
 
   test("dry run devolve contagens e última atividade sem apagar", async () => {

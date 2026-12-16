@@ -4,7 +4,7 @@
  * com os 4 últimos dígitos, sem nomes).
  *
  * - `internalSetRelationByPhones`: aplica um tipo a uma lista de telefones
- *   confirmada (Kenji, AFT…) pela porta única `setContactRelationCore`
+ *   confirmada (contas legadas) pela porta única `setContactRelationCore`
  *   (`source:"ops"`, sem audit por contato; um audit por execução real).
  * - `internalMirrorRelationToAiOptOut`: rede de segurança ANTES de qualquer
  *   revert do PR1 — copia "fora do comercial" para `aiOptOut:true` (o código

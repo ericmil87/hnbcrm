@@ -97,10 +97,10 @@ describe("Telegram: botão pe nos cartões", () => {
     appBaseUrl: "https://app.test",
     discreet: false,
     now: 1_000,
-    lead: { id: "l1", title: "Mieko" } as never,
+    lead: { id: "l1", title: "Davi" } as never,
     conversation: { id: "c1", channel: "whatsapp", ...(relationAction ? { relationAction } : {}) },
   });
-  const notification = { _id: "n1", type: "new_message" as const, title: "Mieko", body: "oi", createdAt: 1_000, conversationId: "c1" };
+  const notification = { _id: "n1", type: "new_message" as const, title: "Davi", body: "oi", createdAt: 1_000, conversationId: "c1" };
   const datas = (relationAction?: "mark" | "convert") =>
     buildNotificationCard({ notification, context: ctx(relationAction) })
       .keyboard.flat()

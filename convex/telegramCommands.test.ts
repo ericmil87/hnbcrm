@@ -534,7 +534,7 @@ describe("/org", () => {
 
   async function twoOrgs() {
     const s1 = await seedOrg();
-    const s2 = await seedOrg({ name: "Aos Filhos da Terra", slug: "terra" });
+    const s2 = await seedOrg({ name: "Casa Lumiar", slug: "terra" });
     await linkMember(s1, s1.adminId, s1.adminUserId, CHAT_ADMIN);
     const { memberId, linkId } = await t.run(async (ctx) => {
       const now = Date.now();
@@ -563,16 +563,16 @@ describe("/org", () => {
     await say(CHAT_ADMIN, "/org");
     const [menu] = sends(CHAT_ADMIN);
     expect(menu.body.text).toBe("Você está em <b>Acme Corp</b>.\n\nTrocar para:");
-    expect(buttons(menu)).toEqual([{ text: "Aos Filhos da Terra", callback_data: `org:${linkId}` }]);
+    expect(buttons(menu)).toEqual([{ text: "Casa Lumiar", callback_data: `org:${linkId}` }]);
     await tap(CHAT_ADMIN, 700, `org:${linkId}`);
     const chat = await chatOf(CHAT_ADMIN);
     expect(chat).toMatchObject({ activeOrganizationId: s2.organizationId, activeTeamMemberId: memberId });
     expect(chat?.focus).toBeUndefined();
-    expect(edits()[0].body.text).toBe("✅ Organização ativa: <b>Aos Filhos da Terra</b>.");
+    expect(edits()[0].body.text).toBe("✅ Organização ativa: <b>Casa Lumiar</b>.");
     await say(CHAT_ADMIN, "/repasses");
     expect(texts(CHAT_ADMIN).at(-1)).toBe("Nenhum repasse pendente 🎉");
     await say(CHAT_ADMIN, "/org");
-    expect(sends(CHAT_ADMIN).at(-1)!.body.text).toBe("Você está em <b>Aos Filhos da Terra</b>.\n\nTrocar para:");
+    expect(sends(CHAT_ADMIN).at(-1)!.body.text).toBe("Você está em <b>Casa Lumiar</b>.\n\nTrocar para:");
   });
 
   test("com duas orgs no chat o cabeçalho do cartão traz a org; com uma, não", async () => {

@@ -8,7 +8,7 @@ paths:
 # Test rules (vitest + convex-test)
 
 ## Running
-- Whole suite: `npm run test` (`vitest run`, ~140 test files, ≈2.4k tests, ~1.5–2 min). One file: `npx vitest run convex/x.test.ts`. Add `-t "name"` for one case.
+- Whole suite: `npm run test` (`vitest run`, ≈979 test files, ≈17.4k tests, ≈5 min locally, ~11 min in CI). One file: `npx vitest run convex/x.test.ts`. Add `-t "name"` for one case.
 - `vitest.config.mts`: environment `edge-runtime`, `convex-test` inlined, includes `convex/**/*.test.ts` and `src/**/*.test.ts`. Do not add files outside those globs.
 - CI runs the same suite; it must not depend on `.env.local` or a real deployment.
 
@@ -37,6 +37,7 @@ paths:
 
 ## Build-guard tests (read source, fail the build when a rule is broken)
 - `secretScan`: no real-looking secret in any tracked file.
+- `customerNamesScan`: no real customer org/person name in tracked files (SHA-256 digests only; add a term with `scripts/customer-term-hash.mjs`).
 - `anonymousLogin`: `Anonymous` provider / `signIn("anonymous"` must not return.
 - `seedSecurity`: `seed.ts` exports only internal functions.
 - `routerPermissions`: every REST route has a `ROUTE_PERMISSIONS` entry and a permission gate (fail-closed).

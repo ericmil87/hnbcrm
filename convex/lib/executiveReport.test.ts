@@ -66,7 +66,7 @@ function morning(over: Partial<NonNullable<ReportData["morning"]>> = {}, scope: 
           { id: "t2", title: "Follow-up Bia", dueDate: at(11) },
         ],
       },
-      tasksOverdue: { count: 1, capped: false, items: [{ id: "t9", title: "Ligar", leadName: "Dona Rejane" }] },
+      tasksOverdue: { count: 1, capped: false, items: [{ id: "t9", title: "Ligar", leadName: "Dona Marina" }] },
       newLeads: { count: 7, capped: false, mine: 2, sinceLabel: "ontem 18h", items: [{ title: "Carlos Lima" }, { title: "Bia Moraes" }] },
       unread: { count: 5, capped: false },
       channels: { total: 2, down: [] },
@@ -99,7 +99,7 @@ describe("manhã (§4.7)", () => {
         "☀️ Bom dia, Eric · Acme Corp · ter 03/11",
         "🔁 3 repasses esperando (mais antigo: 40 min, Pedro Nunes)",
         "⏰ 2 follow-ups da IA hoje (Joana 10h, Carlos 15h)",
-        "✅ Suas tarefas: 4 hoje · 1 atrasada (Dona Rejane)",
+        "✅ Suas tarefas: 4 hoje · 1 atrasada (Dona Marina)",
         "🆕 7 leads desde ontem 18h (2 seus) · 💬 5 conversas não lidas",
         "🟢 Canais conectados",
         "<blockquote expandable>Detalhes",
@@ -119,7 +119,7 @@ describe("manhã (§4.7)", () => {
 
   test("discreto: iniciais em todo nome, inclusive dentro do título da tarefa", () => {
     const out = formatMorningReport(morning(), opts({ discreet: true }));
-    for (const name of ["Pedro", "Ana Reis", "Luís", "Joana", "Carlos", "Rejane", "Bia Moraes"]) {
+    for (const name of ["Pedro", "Ana Reis", "Luís", "Joana", "Carlos", "Marina", "Bia Moraes"]) {
       expect(out.text).not.toContain(name);
     }
     expect(out.text).toContain("(mais antigo: 40 min, P. N.)");

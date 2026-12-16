@@ -123,18 +123,18 @@ describe("tipo do contato", () => {
   it("rótulos e título da folha", () => {
     expect(relationLabel(undefined)).toBe("Sem tipo");
     expect(relationLabel("customer")).toBe("Lead");
-    expect(relationSheetTitle("Mieko Kawano")).toBe("Quem é Mieko Kawano?");
+    expect(relationSheetTitle("Davi Moreira")).toBe("Quem é Davi Moreira?");
     expect(relationSheetTitle("  ")).toBe("Quem é este contato?");
   });
 });
 
 describe("toasts e Desfazer", () => {
   it("usa o primeiro nome", () => {
-    expect(shortName("Mieko Kawano")).toBe("Mieko");
+    expect(shortName("Davi Moreira")).toBe("Davi");
     expect(shortName("")).toBe("Contato");
-    expect(relationChangedText("Mieko Kawano", "personal")).toBe("Mieko agora está como Pessoal");
-    expect(relationChangedText("Mieko Kawano", "customer")).toBe("Mieko agora é lead");
-    expect(relationChangedText("Mieko", null)).toBe("Mieko agora está sem tipo");
+    expect(relationChangedText("Davi Moreira", "personal")).toBe("Davi agora está como Pessoal");
+    expect(relationChangedText("Davi Moreira", "customer")).toBe("Davi agora é lead");
+    expect(relationChangedText("Davi", null)).toBe("Davi agora está sem tipo");
   });
 
   it("desfazer volta ao tipo anterior e desarquiva só os leads arquivados pela chamada", () => {
@@ -156,8 +156,8 @@ describe("toasts e Desfazer", () => {
 describe("relationMetaLine", () => {
   it("monta quem, quando e por onde", () => {
     const setAt = Date.UTC(2026, 10, 18, 15);
-    expect(relationMetaLine({ setAt, source: "telegram" }, "Kenji")).toBe(
-      `Marcado por Kenji em ${formatDate(setAt)} (pelo Telegram)`
+    expect(relationMetaLine({ setAt, source: "telegram" }, "Davi")).toBe(
+      `Marcado por Davi em ${formatDate(setAt)} (pelo Telegram)`
     );
     expect(relationMetaLine({ setAt, source: "desconhecida" })).toBe(`Marcado em ${formatDate(setAt)}`);
     expect(relationMetaLine(null)).toBeNull();
@@ -184,8 +184,8 @@ describe("needsRelationFrom", () => {
   });
 
   it("texto do diálogo", () => {
-    expect(needsRelationText("Mieko Kawano", "personal")).toBe(
-      "Mieko Kawano está como Pessoal. A IA não responde contatos que não são clientes."
+    expect(needsRelationText("Davi Moreira", "personal")).toBe(
+      "Davi Moreira está como Pessoal. A IA não responde contatos que não são clientes."
     );
     expect(needsRelationText("", "automated")).toMatch(/^Este contato está como Robô\./);
   });

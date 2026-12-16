@@ -28,7 +28,6 @@
     "https://careful-anaconda-127.convex.cloud",
     ".convex.site",
     "tacit-chicken-195",
-    "grupo-terrae-demo",
     "ericteste@milfont.net",
     "npm run deploy:prod",
     "if [ -n \"$CONVEX_DEPLOY_KEY\" ]; then npx convex deploy --cmd 'npm run build' --cmd-url-env-var-name VITE_CONVEX_URL; else npm run build; fi",
@@ -2141,7 +2140,7 @@
     "Never"
   ],
   "allowlist": [
-    "grupo-terrae-demo",
+    "NEVER_PURGE_SLUGS",
     "ericteste@milfont.net"
   ]
 }
