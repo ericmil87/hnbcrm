@@ -165,6 +165,8 @@ interface ConversationListProps {
   onSelect: (id: string) => void;
   /** "Nova conversa" (ausente = sem permissão ou sem número para enviar). */
   onNewConversation?: () => void;
+  /** "Contatos fora do CRM" no menu ⋯ (ausente = módulo desligado). Abre a lista pessoal. */
+  onOpenPrivateContacts?: () => void;
   /** Faixa "N conversas precisam de você" (ver `AttentionBanner`). */
   attentionBanner?: ReactNode;
   /** Filas da Central (opcional por org). */
@@ -442,6 +444,7 @@ export function ConversationList({
   previewFor,
   onSelect,
   onNewConversation,
+  onOpenPrivateContacts,
   attentionBanner,
   queueBar,
   search,
@@ -545,6 +548,16 @@ export function ConversationList({
             label: "Filtrar por tipo e canal",
             icon: <SlidersHorizontal size={16} aria-hidden="true" />,
             onSelect: quick.onOpenFilters,
+          },
+        ]
+      : []),
+    ...(onOpenPrivateContacts
+      ? [
+          {
+            id: "private-contacts",
+            label: PRIVATE_CONTACTS_COPY.name,
+            icon: <OutOfCrmIcon size={16} aria-hidden="true" />,
+            onSelect: onOpenPrivateContacts,
           },
         ]
       : []),

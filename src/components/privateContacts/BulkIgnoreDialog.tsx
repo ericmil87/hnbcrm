@@ -104,7 +104,7 @@ function BulkIgnoreBody({ onClose, model, cutNotice, onConfirm, busy, progress }
       )}
       <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
         <Button type="button" variant="secondary" onClick={onClose} disabled={busy} className="w-full sm:w-auto">
-          {model?.canConfirm ? PRIVATE_CONTACTS_COPY.cancelLabel : PRIVATE_CONTACTS_COPY.closeLabel}
+          {model?.canConfirm ? PRIVATE_CONTACTS_COPY.cancelLabel : PRIVATE_CONTACTS_COPY.understood}
         </Button>
         {model?.canConfirm && (
           <Button type="button" variant="danger" onClick={onConfirm} disabled={!ack} loading={busy} className="w-full sm:w-auto">

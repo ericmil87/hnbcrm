@@ -91,7 +91,6 @@ export const PRIVATE_CONTACTS_COPY = {
   // Confirmação
   dialogCannotLoad: "Não foi possível carregar.",
   dialogLoading: "Carregando…",
-  closeLabel: "Fechar",
   cancelLabel: "Cancelar",
   ackLabel: "Entendi que não dá para desfazer",
   alreadyIgnored: "Este contato já está fora do CRM neste número.",
@@ -109,6 +108,7 @@ export const PRIVATE_CONTACTS_COPY = {
   returnButton: "Voltar",
   returnTitle: "Devolver este número ao CRM?",
   returnBody: "As próximas mensagens voltam a entrar. O histórico apagado não volta.",
+  understood: "Entendi",
   returnConfirm: "Devolver ao CRM",
   returnedToast: "Contato devolvido ao CRM",
   returnFailToast: "Não foi possível devolver o contato.",
@@ -433,4 +433,15 @@ export function sinceText(setAt: number): string {
 /** Telefone digitado em "Adicionar número": o servidor normaliza; aqui só um mínimo para habilitar "Continuar". */
 export function canSubmitPhone(raw: string): boolean {
   return raw.replace(/\D/g, "").length >= 8;
+}
+
+export type SettingsAccess = "full" | "personalOnly" | "denied";
+
+/**
+ * Acesso à tela de Configurações: quem tem `settings:view` vê tudo; quem não tem só abre a lista pessoal
+ * (`?secao=private-contacts`) e só quando ela está visível. Qualquer outra seção, ou nenhuma, é negada.
+ */
+export function settingsAccess(args: { canView: boolean; secao: string | null; personalVisible: boolean }): SettingsAccess {
+  if (args.canView) return "full";
+  return args.personalVisible && args.secao === PRIVATE_CONTACTS_PANEL_ID ? "personalOnly" : "denied";
 }

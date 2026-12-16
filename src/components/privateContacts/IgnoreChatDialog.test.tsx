@@ -60,28 +60,30 @@ describe("IgnoreChatDialogView", () => {
     expect(screen.queryByRole("list", { name: "Avisos" })).not.toBeInTheDocument();
   });
 
-  it("recusado: só o motivo e Fechar, sem aceite nem botão destrutivo", async () => {
+  it("recusado: só o motivo e Entendi, sem aceite nem botão destrutivo", async () => {
     const { onClose } = setup(preview({ allowed: false, refusal: "Você não pode tirar contatos do CRM neste número." }));
     expect(screen.getByText("Você não pode tirar contatos do CRM neste número.")).toBeInTheDocument();
     expect(screen.queryByLabelText("Entendi que não dá para desfazer")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Tirar do CRM" })).not.toBeInTheDocument();
     expect(screen.queryByText(/Cerca de/)).not.toBeInTheDocument();
-    // O "x" do topo da folha também se chama "Fechar"; o do rodapé é o último.
-    await userEvent.click(screen.getAllByRole("button", { name: "Fechar" }).at(-1)!);
+    expect(screen.queryByRole("button", { name: "Cancelar" })).not.toBeInTheDocument();
+    // Um só botão no rodapé ("Entendi"); o "x" do topo da folha continua sendo "Fechar".
+    await userEvent.click(screen.getByRole("button", { name: "Entendi" }));
     expect(onClose).toHaveBeenCalled();
   });
 
-  it("já fora do CRM: avisa e só fecha", () => {
+  it("já fora do CRM: avisa e só tem Entendi", () => {
     setup(preview({ alreadyIgnored: true }));
     expect(screen.getByText("Este contato já está fora do CRM neste número.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Tirar do CRM" })).not.toBeInTheDocument();
-    expect(screen.getAllByRole("button", { name: "Fechar" }).length).toBeGreaterThan(0);
+    expect(screen.getByRole("button", { name: "Entendi" })).toBeInTheDocument();
   });
 
   it("prévia nula: não foi possível carregar", () => {
     setup(null);
     expect(screen.getByText("Não foi possível carregar.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Tirar do CRM" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Entendi" })).toBeInTheDocument();
   });
 
   it("carregando: esqueleto e nada destrutivo", () => {
@@ -107,12 +109,12 @@ describe("BulkIgnoreDialogView", () => {
     expect(onConfirm).toHaveBeenCalledTimes(1);
   });
 
-  it("nada elegível: só Fechar", () => {
+  it("nada elegível: só Entendi", () => {
     const model = bulkIgnoreModel(bulkIgnoreSummary([null]));
     render(<BulkIgnoreDialogView open onClose={() => {}} model={model} onConfirm={() => {}} />);
     expect(screen.getByText("Nada para tirar")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Tirar/ })).not.toBeInTheDocument();
-    expect(screen.getAllByRole("button", { name: "Fechar" }).length).toBeGreaterThan(0);
+    expect(screen.getByRole("button", { name: "Entendi" })).toBeInTheDocument();
   });
 });
 

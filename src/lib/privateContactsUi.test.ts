@@ -19,6 +19,7 @@ import {
   messagesBullet,
   personalPanelOffWithRows,
   showCarteiraHint,
+  settingsAccess,
   sinceText,
   summaryRowModels,
   summaryTotalLine,
@@ -309,5 +310,17 @@ describe("opções e vocabulário", () => {
       ),
     ];
     for (const t of texts) expect(findBannedTerm(t), t).toBeNull();
+  });
+});
+
+describe("settingsAccess", () => {
+  it.each([
+    ["com settings:view vê tudo", { canView: true, secao: "channels", personalVisible: false }, "full"],
+    ["sem view abre só a lista pessoal", { canView: false, secao: "private-contacts", personalVisible: true }, "personalOnly"],
+    ["sem view, outra seção", { canView: false, secao: "channels", personalVisible: true }, "denied"],
+    ["sem view, sem seção", { canView: false, secao: null, personalVisible: true }, "denied"],
+    ["sem view, painel invisível (módulo desligado, sem contatos)", { canView: false, secao: "private-contacts", personalVisible: false }, "denied"],
+  ])("%s", (_n, args, expected) => {
+    expect(settingsAccess(args)).toBe(expected);
   });
 });
