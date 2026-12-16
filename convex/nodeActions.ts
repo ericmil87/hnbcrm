@@ -8,6 +8,9 @@ import { Id } from "./_generated/dataModel";
 import { permissionsValidator } from "./schema";
 import { appUrl as resolveAppUrl } from "./lib/appUrl";
 import { hasEmailShape, normalizeEmail } from "./lib/emailAddress";
+import { safeFetch } from "./lib/safeFetchNode";
+import type { SafeFetchErrorCode } from "./lib/safeFetch";
+import { OUTBOUND_URL_PORTS } from "./lib/outboundUrl";
 
 function sha256(input: string): string {
   return crypto.createHash("sha256").update(input).digest("hex");
@@ -265,6 +268,17 @@ export const changePassword = action({
   },
 });
 
+// Recusas da regra de destino (URL ou IP não público): repetir não muda nada.
+const WEBHOOK_PERMANENT_FAILURES = new Set<SafeFetchErrorCode>([
+  "INVALID_URL",
+  "SCHEME",
+  "CREDENTIALS",
+  "PORT",
+  "HOST_BLOCKED",
+  "IP_FORMAT",
+  "IP_BLOCKED",
+]);
+
 // Fire matching webhooks with HMAC-SHA256 signatures
 export const triggerWebhooks = internalAction({
   args: {
@@ -281,6 +295,10 @@ export const triggerWebhooks = internalAction({
 
     // Retry with backoff; non-2xx responses count as failures (not only thrown errors)
     const MAX_ATTEMPTS = 3;
+    // Receptor que só responde no fim do fluxo (n8n "when last node finishes",
+    // Make com resposta no fim do cenário) leva bem mais que 10 s.
+    const WEBHOOK_TIMEOUT_MS = 30_000;
+    const WEBHOOK_RESPONSE_MAX_BYTES = 16 * 1024;
     const BACKOFF_MS = [0, 2000, 5000];
 
     for (const webhook of webhooks) {
@@ -298,23 +316,43 @@ export const triggerWebhooks = internalAction({
         if (BACKOFF_MS[attempt] > 0) {
           await new Promise((resolve) => setTimeout(resolve, BACKOFF_MS[attempt]));
         }
-        try {
-          const response = await fetch(webhook.url, {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              "X-Webhook-Signature": signature,
-              "X-Webhook-Event": args.event,
-            },
-            body,
-          });
-          if (response.ok) {
-            delivered = true;
-          } else {
-            lastFailure = `HTTP ${response.status}`;
+        // Destino escolhido pelo admin da org: sai pelo safeFetch (só https,
+        // IP resolvido validado e pinado, sem seguir redirect, prazo curto).
+        const result = await safeFetch(webhook.url, {
+          method: "POST",
+          body,
+          headers: {
+            "Content-Type": "application/json",
+            "X-Webhook-Signature": signature,
+            "X-Webhook-Event": args.event,
+          },
+          accept: "*/*",
+          contentTypes: ["*/*"],
+          maxBytes: WEBHOOK_RESPONSE_MAX_BYTES,
+          onOverflow: "truncate",
+          timeoutMs: WEBHOOK_TIMEOUT_MS,
+          maxRedirects: 0,
+          ...OUTBOUND_URL_PORTS,
+        });
+        if (result.ok) {
+          delivered = true;
+        } else {
+          lastFailure = result.status ? `${result.code} (HTTP ${result.status})` : result.code;
+          // Destino recusado pela regra (não é falha passageira): não insiste.
+          if (WEBHOOK_PERMANENT_FAILURES.has(result.code)) break;
+          // Redirect: o POST já chegou ao receptor e não é seguido. 302/303
+          // depois de um POST é "recebido, veja outro endereço" (ex.: Google
+          // Apps Script roda o doPost e responde 302): conta como entregue.
+          // 301/307/308 pedem o reenvio em outro endereço: não entregue. Em
+          // nenhum dos casos repete, senão o receptor processa 3 vezes.
+          const status = result.status ?? 0;
+          if (result.code === "HTTP_STATUS" && status >= 300 && status < 400) {
+            if (status === 302 || status === 303) delivered = true;
+            break;
           }
-        } catch (error) {
-          lastFailure = error instanceof Error ? error.message : String(error);
+          // Prazo estourado: o receptor pode ter recebido e ainda estar
+          // processando. Repetir duplicaria o evento do lado de lá.
+          if (result.code === "TIMEOUT") break;
         }
       }
 
@@ -324,7 +362,7 @@ export const triggerWebhooks = internalAction({
         });
       } else {
         console.error(
-          `Webhook "${webhook.name}" (${args.event}) failed after ${MAX_ATTEMPTS} attempts: ${lastFailure}`
+          `Webhook "${webhook.name}" (${args.event}) not delivered: ${lastFailure}`
         );
       }
     }

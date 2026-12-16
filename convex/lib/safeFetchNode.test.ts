@@ -61,6 +61,13 @@ describe("buildRequestOptions", () => {
     expect((o as { servername?: string }).servername).toBeUndefined();
     expect(o.port).toBe(8443);
   });
+
+  it("GET por padrão; POST leva Content-Length do corpo em bytes", () => {
+    expect(buildRequestOptions(base("salao.com.br", "https://salao.com.br/")).method).toBe("GET");
+    const o = buildRequestOptions({ ...base("hooks.com.br", "https://hooks.com.br/h"), method: "POST", body: '{"nome":"ação"}' });
+    expect(o.method).toBe("POST");
+    expect((o.headers as Record<string, string>)["Content-Length"]).toBe(String(Buffer.byteLength('{"nome":"ação"}')));
+  });
 });
 
 describe("decodedBody", () => {

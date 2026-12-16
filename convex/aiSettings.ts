@@ -60,6 +60,7 @@ import {
   resolveSpendCap,
   validateSpendCapInput,
 } from "./lib/aiSpend";
+import { assertOutboundUrl } from "./lib/outboundUrl";
 
 // Normaliza o override de um produto para a UI: ausência vira o sentinela que o
 // select renderiza ("inherit" = herda a org; "" = modelo automático).
@@ -1374,6 +1375,9 @@ export const setProviderMode = mutation({
       }
       if (args.byo.provider === "custom" && !args.byo.baseUrl) {
         throw new Error("Base URL é obrigatória para provider custom");
+      }
+      if (args.byo.provider === "custom" && args.byo.baseUrl) {
+        assertOutboundUrl(args.byo.baseUrl, "Base URL do provider custom");
       }
       // ZDR: aviso, não bloqueio — mas sob modo estrito, recusa (v3 §3).
       const modelForCheck =

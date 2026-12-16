@@ -4,6 +4,14 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 
 ## [Unreleased]
 
+### Segurança: webhooks e provider de IA custom só chamam endereços públicos
+
+- **O que acontecia:** a URL de um webhook e a URL base de um provider de IA "custom" podiam apontar para endereços internos (rede privada, `localhost`, metadados da nuvem) ou usar `http`, e o servidor chamava esse endereço.
+- **Agora:** as duas só aceitam `https://` em endereço público, na porta 443 ou entre 1024 e 65535 (ex.: n8n em `:5678`). Ao salvar, uma URL fora da regra é recusada com o motivo, sem repetir o endereço.
+- **Entrega do webhook:** passa pela busca segura do sistema, que confere o IP de destino na hora de conectar, não segue redirecionamento e espera no máximo 30 segundos. Erro de endereço não é tentado de novo. Resposta de redirecionamento ou prazo estourado também não repetem o envio, para o receptor não processar o mesmo evento mais de uma vez; redirecionamento 302/303 depois do envio conta como recebido.
+- **Atenção a webhooks antigos:** um webhook já salvo com `http://` ou endereço interno deixa de ser entregue. Para voltar, basta trocar a URL por uma `https://` pública. Editar só o nome continua funcionando.
+- **Provider custom:** a URL é conferida ao salvar e de novo a cada uso, e a chamada não segue redirecionamento.
+
 ### Funil: leads novos voltam a aparecer em funis grandes
 
 - **O Kanban mostra os leads mais recentes.** Num funil com mais de 200 leads (contando os arquivados), quem vê todos os leads enxergava só os 200 mais antigos, e os leads novos não apareciam nas colunas. Agora os arquivados não ocupam vaga e, quando o funil passa do limite, ficam de fora os mais antigos. Vale também para a lista de arquivados e para a escolha de lead ao criar tarefa ou evento.

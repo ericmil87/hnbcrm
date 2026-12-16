@@ -25,6 +25,7 @@ import {
 } from "./registry";
 import { chatWithRetry, isUpstreamMislabeled400 } from "./openaiCompatible";
 import { platformLlmFailureTag } from "../platformSentinel";
+import { assertOutboundUrl } from "../outboundUrl";
 
 const BASE_URLS: Partial<Record<ProviderId, string>> = {
   "opencode-go": "https://opencode.ai/zen/go/v1",
@@ -150,6 +151,8 @@ export function resolveByoRoute(
   }
   if (provider === "custom") {
     if (!byo.baseUrl) throw new Error("baseUrl é obrigatória para provider 'custom'");
+    // Valor salvo antes da validação no `aiSettings` também passa pela regra.
+    assertOutboundUrl(byo.baseUrl, "Base URL do provider custom");
     return makeRoute("custom", byo.baseUrl, byo.apiKey, canonicalModel);
   }
   const baseUrl = BASE_URLS[provider];
