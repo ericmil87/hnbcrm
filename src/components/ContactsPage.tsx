@@ -708,6 +708,8 @@ export function ContactsPage() {
             name={null}
             title={bulkRelationSheetTitle(selectedIds.size)}
             current={commonCurrentRelation(selectedRelations)}
+            mode="change"
+            bulk
             onSelect={chooseBulkRelation}
             onClear={() => chooseBulkRelation(null)}
           />

@@ -1,4 +1,5 @@
 import { Tooltip } from "@/components/ui/Tooltip";
+import { convexErrorOr } from "@/lib/errors";
 import { useMemo, useState } from "react";
 import { useQuery, useMutation } from "convex/react";
 import { api } from "../../../convex/_generated/api";
@@ -81,7 +82,7 @@ export function ForwardModal({
     } catch (error) {
       // Destino sem WhatsApp: pede o aceite (a lista de destinos continua aberta).
       if (!intercept(error, () => void handleForward(targetConversationId, true))) {
-        toast.error("Não foi possível encaminhar a mensagem.");
+        toast.error(convexErrorOr(error, "Não foi possível encaminhar a mensagem."));
       }
     } finally {
       setSendingTo(null);

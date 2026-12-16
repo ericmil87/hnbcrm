@@ -405,6 +405,24 @@ export async function readContactAppointmentsFrom(
   return rows.filter((r) => r.organizationId === organizationId && statuses.includes(r.status)).slice(0, cap);
 }
 
+/**
+ * Algum dos `scan` agendamentos mais recentes (por início, desc) do contato está num dos `statuses`? Sem relógio
+ * (serve a query). Usado por Contatos fora do CRM para manter o contato com agendamento em aberto.
+ */
+export async function contactHasRecentAppointmentIn(
+  ctx: ReadCtx,
+  contactId: Id<"contacts">,
+  statuses: ReadonlySet<string>,
+  scan = 20
+): Promise<boolean> {
+  const latest = await ctx.db
+    .query("schedAppointments")
+    .withIndex("by_contact_and_start", (q) => q.eq("contactId", contactId))
+    .order("desc")
+    .take(scan);
+  return latest.some((a) => statuses.has(a.status));
+}
+
 /** `true` se o dia não foi lido por inteiro por `readExceptionsRange` (fail-closed). */
 export function exceptionsUnverifiedOn(completeBefore: LocalDate | null, date: LocalDate): boolean {
   return completeBefore !== null && date >= completeBefore;

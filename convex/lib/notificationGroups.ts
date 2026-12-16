@@ -35,6 +35,7 @@ export const NOTIFICATION_TYPE_GROUP: Record<string, NotificationGroup> = {
   campaign_completed: "campanhas",
   campaign_paused: "campanhas",
   channel_session_lost: "sistema",
+  private_contact_removed: "sistema", // Contatos fora do CRM
   ai_spend_warning: "sistema",
   ai_spend_reached: "sistema",
   plan_usage_warning: "sistema",

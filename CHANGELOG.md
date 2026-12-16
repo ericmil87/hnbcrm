@@ -10,6 +10,62 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 - **Passos da configuração em conversa medidos.** E-mail confirmado, funil, atendente e conhecimento aprovados, IA ativada, teste feito e passo do canal concluído passam a contar quando acontecem, para ver em que passo as pessoas param. Reabrir a conversa com passos já feitos não conta de novo.
 - **Novo passo no funil do painel da plataforma: "1º atendimento da IA".** Conta o dia em que a IA de uma empresa atende um cliente de verdade pela primeira vez (resposta ou rascunho), entre "Empresas ativadas" e "Novos pagantes". Empresas que já tinham atendimento antes ficam marcadas com a data real, sem contar de novo; demonstração não conta. O número do dia é atualizado a cada 30 minutos. Sem histórico: começa a contar no deploy.
 
+## [0.91.0] - 2026-12-16
+
+### Contatos fora do CRM (recurso opcional, desligado por padrão)
+
+- **Tirar uma conversa pessoal do CRM, por número.** Com o recurso ligado em Configurações, quem pode (por padrão o responsável pelo número, além de admin e gerente; a conta pode liberar para qualquer atendente ou restringir aos gestores) tira um contato do CRM naquele WhatsApp. Antes de confirmar aparece uma prévia: quantas mensagens somem (aproximado), se o lead e o contato saem junto, se havia negócio aberto e se a conversa passou pela IA. Não dá para desfazer o que foi apagado.
+- **O que acontece na hora:** a conversa some do inbox, a IA para, mensagens agendadas, lembretes da IA e pedidos de ajuda pendentes são cancelados. Em seguida o histórico daquele número é apagado: mensagens, arquivos, avisos, pedidos de ajuda, o lead (quando todas as conversas dele eram desse número) e o contato (quando não sobra nada dele na conta). Nos registros antigos de auditoria, o nome, o telefone e o e-mail da pessoa viram "contato removido".
+- **Dali em diante, nada entra nem sai por aquele número:** mensagens recebidas, enviadas pelo celular, histórico importado, mídia, presença e foto de perfil daquele contato não são gravadas. O CRM não envia para ele por aquele número (envio manual, agendada, Nova conversa, IA, lembretes, campanhas, encaminhar). O mesmo contato em outro número da conta segue normal.
+- **Em campanhas**, o destinatário fora do CRM no número da campanha é pulado com o motivo "Não enviado por este número".
+- **Admins e gerentes são avisados** quando sai um contato com negócio aberto (o aviso mostra a etapa, o número e só os 4 últimos dígitos, nunca o nome).
+- **Voltar ao CRM** reabre a entrada daquele contato naquele número; o que foi apagado não volta. Com o recurso desligado depois, a lista continua valendo e ainda dá para devolver contatos; só não dá para tirar novos.
+- **Excluir um número** apaga a lista de contatos fora do CRM dele (fica registrado na auditoria quantos eram). Reconectar o mesmo número mantém a lista.
+- **Excluir um lead ou uma conversa** agora apaga também o histórico de transferências daquela conversa (antes ficava guardado).
+- **Telas do recurso.** Em Configurações › Números conectados, o cartão "Contatos fora do CRM" liga e desliga o recurso, escolhe quem pode tirar um contato (o responsável pelo número, qualquer atendente que vê a conversa, ou só administradores e gerentes) e o que administradores enxergam (a quantidade e o final do telefone, ou só a quantidade), com o resumo por número. Desligar com contatos já fora avisa que eles continuam fora até serem devolvidos. O cartão tem também uma explicação curta do que não dá para garantir (cartões do Telegram e e-mails já entregues, cópias já baixadas, respostas antigas do Copiloto).
+- **Tirar do CRM na conversa.** Com o recurso ligado, a conversa de WhatsApp tem "Tirar do CRM" na folha "Quem é …?" (menu da IA e menu ⋮) e "Tirar do CRM…" no ⋮. A confirmação diz quantas mensagens somem (aproximado), avisa de negócio aberto, de conversa com a IA, de origem em campanha ou anúncio, e só libera o botão depois de "Entendi que não dá para desfazer". Na seleção de conversas da lista há "Tirar do CRM" para até 50 conversas, com uma confirmação só e o resultado de quantas deram certo.
+- **Minha lista.** Configurações › Contatos fora do CRM mostra os números que você tirou (ou dos WhatsApp de que é responsável), com "Voltar" e "Adicionar número" (serve para quem nunca escreveu). Fica disponível mesmo com o recurso desligado enquanto houver contatos para devolver.
+- **Recusas de envio:** a mensagem "Este número está fora do CRM neste WhatsApp." agora aparece como veio do servidor ao enviar, agendar, encaminhar e mandar nota de voz.
+- **Também no Instagram e no Messenger.** A conversa 1:1 de Instagram ou Messenger tem o mesmo "Tirar do CRM": a pessoa é reconhecida pela conta dela na plataforma (nenhum nome, @usuário ou foto é guardado; a lista mostra "Contato do Instagram" e a data). Depois disso, mensagens recebidas e respostas dadas pelo celular ou pelo Business Suite não são gravadas, e o CRM não envia para ela por aquele canal ("Este contato está fora do CRM neste canal."). Se a pessoa também fala por WhatsApp, o contato e o histórico do WhatsApp ficam; só a conversa daquela conta some.
+- **No Telegram.** Com o recurso ligado, o cartão de nova mensagem ganha "🚫 Tirar do CRM". O toque só mostra a confirmação (quantas mensagens somem, negócio aberto, "não dá para desfazer"); só o botão Confirmar tira o contato, com as mesmas regras de quem pode do app. Depois disso o cartão fica sem botões.
+- **Vários de uma vez.** Dá para tirar do CRM vários telefones de um número em uma só ação (a tela mostra antes quantos têm conversa e quantas mensagens somem), e a importação de contatos do celular (.vcf) não cria contato para telefone que já está fora do CRM no número escolhido.
+- **Fora do CRM na triagem dos contatos do celular.** Com o recurso ligado, a tela de importação (.vcf) tem a ação "Fora do CRM" para os contatos escolhidos: você escolhe o WhatsApp, vê quantos telefones têm conversa, quantas mensagens somem e se há negócio aberto, marca "Entendi que não dá para desfazer" e confirma. No fim aparece o resumo (tirados, já estavam, inválidos, recusados com o motivo). Quem saiu do CRM não entra na importação, e quem já estava fora no número escolhido é pulado e entra em "sem mudança".
+- **Instagram e Messenger nas telas.** "Tirar do CRM" aparece também nas conversas 1:1 de Instagram e Messenger, com a confirmação própria do canal. A lista mostra "Contato do Instagram"/"Contato do Messenger" (sem telefone) e o cartão do administrador mostra o canal sem finais de telefone.
+- **Ajuda "Como funciona e o que não dá para garantir"** completa, no cartão do administrador e em Minha lista: o que o recurso faz, que não dá para desfazer e o que não dá para garantir (cartões do Telegram, e-mails, webhooks e integrações, respostas do Copiloto, nomes em campanhas e tarefas de acompanhamento, conversas de vários números com a Carteira desligada).
+
+### Contatos: folha "Quem é …?" mais clara
+
+- **Lista de uma coluna:** cada tipo (Pessoal, Equipe, Fornecedor, Parceiro, Robô) aparece com ícone, nome e uma frase curta, no lugar da grade de botões iguais.
+- **"Lead" saiu da lista de tipos.** Quem chega por "Não é cliente…" não vê mais essa opção, só a explicação de que a IA para de responder e o contato sai do funil (dá para desfazer).
+- **Contato já marcado** (por exemplo, como Pessoal) ganha no topo o botão "Virar lead", com a frase "A IA volta a atender e o contato volta ao funil", e abaixo "ou trocar o tipo". O tipo atual vem marcado como "atual" e não é clicável.
+- **"Trocar tipo…" e a seleção em lote em Contatos** mostram "Cliente ou lead" como primeira linha. O título muda conforme a entrada: "Marina não é cliente?" ou "Quem é Marina?".
+
+## [0.90.0] - 2026-12-16
+
+### Mensagens recebidas não se perdem mais em momentos de muito movimento
+
+- **O que acontecia:** em instantes de muito movimento, a gravação de uma mensagem recebida (WhatsApp por QR code, Instagram ou Messenger) podia falhar por disputa interna e a mensagem não aparecia no CRM.
+- **Agora:** a gravação é repetida na hora, até 4 vezes em cerca de 2 segundos. A mensagem continua aparecendo uma vez só, na ordem em que chegou.
+- Vale também para anexos e para os avisos de entregue/lida: um aviso que falha não impede mais os seguintes do mesmo lote.
+
+### Saúde do canal: atualiza quando você pede
+
+- Em Configurações › Números conectados, o quadro "Saúde do canal" passa a carregar ao abrir a tela e ganhou o botão **Atualizar** (uma vez por minuto), com a indicação "Atualizado há X min". Antes ele se recalculava a cada mensagem enquanto a tela ficava aberta, o que pesava no sistema.
+- Em contas com muito movimento, os números são uma amostra das mensagens mais recentes (o quadro avisa quando é o caso). O alerta de taxa de falha alta continua aparecendo sozinho.
+
+### Segurança
+
+- A lista de conversas de um lead (no app e na API) confere se o lead pertence à sua organização antes de ler. Um identificador de lead de outra organização devolve lista vazia.
+
+### Atendente IA: conversa não fica mais muda por causa de uma resposta que travou
+
+- **O que acontecia:** quando a preparação de uma resposta da IA era interrompida no meio por uma falha técnica, a conversa ficava marcada como "a IA está respondendo" para sempre. Dali em diante, toda mensagem nova daquele cliente ficava sem resposta da IA, sem nenhum aviso na tela, e o botão de pedir sugestão respondia "A IA já está preparando uma resposta".
+- **Agora:** uma resposta parada há mais de 12 minutos é encerrada sozinha. A próxima mensagem do cliente volta a ser atendida normalmente, e pedir sugestão volta a funcionar.
+- **Verificação automática a cada 5 minutos:** se a resposta travou e o cliente ainda está esperando (mensagem dele com menos de 30 minutos e ninguém respondeu), a IA tenta de novo. Conversa antiga nunca é respondida sozinha: ela só é destravada.
+- **Sem resposta em dobro:** se a resposta antiga, dada como travada, terminar depois, ela é descartada; só a nova tentativa chega ao cliente.
+- **Na conversa:** o estado da IA mostra o motivo "a preparação da resposta foi interrompida por uma falha técnica".
+- Vale também para o agente de grupos e para os lembretes (follow-ups) que a IA executa: o lembrete que estava preso vira tarefa para uma pessoa.
+
 ### Administração: listas mais fáceis de ler e uso por funcionalidade
 
 - **Tabelas redesenhadas** em Empresas, Testes e renovações, Usuários e Pagamentos: a página usa a largura da tela, não há mais rolagem lateral, cada linha tem a mesma altura e os selos ficam em uma linha só. O responsável aparece junto do nome da empresa, sem repetir o e-mail; campos vazios viram um traço em vez de "Sem registro" ou "Nenhuma".

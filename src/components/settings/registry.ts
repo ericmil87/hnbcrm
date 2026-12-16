@@ -33,6 +33,8 @@ import {
 import type { PermissionCategory } from "../../../convex/lib/permissions";
 import { computeAnyEnabled, type OrgModules } from "@/hooks/useOrgModules";
 import { VOCAB } from "@/lib/vocab";
+import { OutOfCrmIcon } from "@/components/privateContacts/outOfCrmIcon";
+import { PRIVATE_CONTACTS_COPY, PRIVATE_CONTACTS_PANEL_ID, isPersonalPanelVisible } from "@/lib/privateContactsUi";
 import { canConfigureScheduling } from "@/lib/agendaAccess";
 import { isBillingPanelVisible, type BillingMode } from "@/lib/billingPanel";
 import type { Id } from "../../../convex/_generated/dataModel";
@@ -59,6 +61,8 @@ export interface SettingsPanelDef {
     can: (category: PermissionCategory, level: string) => boolean;
     modules: OrgModules;
     billingMode?: BillingMode | null;
+    /** `listMyIgnoredChats` devolveu linhas (Contatos fora do CRM com o módulo desligado: ainda dá para devolver). */
+    hasPrivateContacts?: boolean;
   }) => boolean;
   /** Painel renderizado; lazy para não carregar o que não foi aberto. */
   Component?: LazyExoticComponent<ComponentType<SettingsPanelProps>>;
@@ -112,6 +116,17 @@ export const SETTINGS_PANELS: ReadonlyArray<SettingsPanelDef> = [
     keywords: ["tema", "escuro", "claro", "whatsapp", "cores", "aparência"],
     // Preferência pessoal: sem permissão (agentes sem settings:view usam a sidebar / "Mais").
     Component: lazy(() => import("./AppearancePanel").then((m) => ({ default: m.AppearancePanel }))),
+  },
+  {
+    // Lista pessoal: sem permissão (quem atende nem sempre vê Configurações); visível com o módulo ligado ou com linhas.
+    id: PRIVATE_CONTACTS_PANEL_ID,
+    group: "conta",
+    label: PRIVATE_CONTACTS_COPY.name,
+    description: PRIVATE_CONTACTS_COPY.panelDescription,
+    icon: OutOfCrmIcon,
+    keywords: ["pessoal", "privado", "privacidade", "família", "amigos", "tirar do crm", "esconder", "apagar conversa", "número"],
+    visible: ({ modules, hasPrivateContacts }) => isPersonalPanelVisible(modules.privateContacts, !!hasPrivateContacts),
+    Component: lazy(() => import("./PrivateContactsPanel").then((m) => ({ default: m.PrivateContactsPanel }))),
   },
   {
     // Só para org com plano gravado: org legada (sem plano) não vê nada novo.

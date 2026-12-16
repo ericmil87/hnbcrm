@@ -39,6 +39,8 @@ export const AI_STATE_REASON_CODES = [
   "humano_respondeu",
   "cliente_falou",
   "lock_perdido",
+  // item zumbi fechado (lib/aiQueueZombies.ts): a action do turno morreu sem encerrar o item
+  "execucao_interrompida",
   // "Só classificar" (lib/attendantClassify.ts): sem inbound novo desde a última classificação; franquia de
   // atendimentos IA esgotada (sem repasse); commit de resposta/rascunho recusado em perfil classify; modo trocado no meio da run
   "sem_novidade",

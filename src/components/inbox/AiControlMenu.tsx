@@ -88,7 +88,7 @@ export function AiControlMenu({
     else if (item === "return") controls.openReturn(anchor);
     else if (item === "ask") controls.openAsk(anchor);
     else if (item === "turnLead") controls.turnLead();
-    else controls.openRelationSheet();
+    else controls.openRelationSheet(item === "notCustomer" ? "notCustomer" : "change");
   };
 
   const followUpText =

@@ -3,6 +3,7 @@
  * entity checked against the org. Shared by the delivery query and the
  * action mutations (records, "Ver tudo"/"Resumir").
  */
+import { ignoredKindOf, privateContactsEnabled } from "./ignoredChats";
 import { QueryCtx } from "../_generated/server";
 import { isOffBusiness } from "./contactRelation";
 import { Doc, Id } from "../_generated/dataModel";
@@ -187,6 +188,13 @@ export async function loadCardContext(
       // PR1: botão "🏠 Pessoal" / "Virar lead" (verbo `pe`) só em conversa 1:1 com lead.
       ...(validConversation.kind !== "group" && validConversation.leadId
         ? { relationAction: isOffBusiness(validConversation.contactRelation) ? ("convert" as const) : ("mark" as const) }
+        : {}),
+      // PR3: "🚫 Tirar do CRM" só com o módulo ligado e conversa 1:1 de WhatsApp/Instagram/Messenger com lead.
+      ...(validConversation.kind !== "group" &&
+      validConversation.leadId &&
+      ignoredKindOf(validConversation.channel) !== null &&
+      privateContactsEnabled(org)
+        ? { ignoreAction: true }
         : {}),
     };
   }

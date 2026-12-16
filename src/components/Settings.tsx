@@ -18,6 +18,8 @@ import { usePermissions } from "@/hooks/usePermissions";
 import { schedulingLockedNotice } from "@/lib/agendaAccess";
 import { groupOf, groupSettingsPanels, resolveSettingsPanelState, visibleSettingsPanels } from "@/lib/settingsNav";
 import { searchSettingsPanels } from "@/lib/settingsSearch";
+import { PRIVATE_CONTACTS_COPY, PRIVATE_CONTACTS_PANEL_ID, settingsAccess } from "@/lib/privateContactsUi";
+import { TAB_ROUTES } from "@/lib/routes";
 import { VOCAB } from "@/lib/vocab";
 import { api } from "../../convex/_generated/api";
 
@@ -67,7 +69,15 @@ export function Settings() {
   const entitlementsLoading = can("settings", "view") && entitlements === undefined;
   const billingMode = entitlements?.mode;
 
-  const visible = useMemo(() => visibleSettingsPanels({ can, modules, billingMode }), [can, modules, billingMode]);
+  // Contatos fora do CRM com o módulo desligado: o painel pessoal continua enquanto houver contatos para devolver.
+  // Com o módulo ligado ele já aparece, então a leitura nem acontece.
+  const myIgnored = useQuery(api.ignoredChats.listMyIgnoredChats, !modulesLoading && !modules.privateContacts ? { organizationId } : "skip");
+  const hasPrivateContacts = (myIgnored ?? []).some((g) => g.rows.length > 0);
+
+  const visible = useMemo(
+    () => visibleSettingsPanels({ can, modules, billingMode, hasPrivateContacts }),
+    [can, modules, billingMode, hasPrivateContacts]
+  );
   // Param desconhecido: lista (celular) ou `general` (desktop), sem erro.
   const { panel: resolved, denied, requested } = resolveSettingsPanelState(searchParams.get("secao"), visible);
   const active =
@@ -77,7 +87,36 @@ export function Settings() {
   const panelTitle = active && can("settings", "view") ? (GENERIC_LABELS.has(active.label) ? `${groupOf(active).label} · ${active.label}` : active.label) : null;
   usePageTitle(panelTitle ? `${VOCAB.settings.title} · ${panelTitle}` : VOCAB.settings.title);
 
-  if (!can("settings", "view")) {
+  // Quem atende sem `settings:view` só abre a lista pessoal de Contatos fora do CRM (menu ⋯ da lista de Conversas).
+  const personalPanel = visible.find((p) => p.id === PRIVATE_CONTACTS_PANEL_ID);
+  const canViewSettings = can("settings", "view");
+  const secao = searchParams.get("secao");
+  const access = settingsAccess({ canView: canViewSettings, secao, personalVisible: !!personalPanel?.Component });
+  if (!canViewSettings && secao === PRIVATE_CONTACTS_PANEL_ID && (modulesLoading || (!modules.privateContacts && myIgnored === undefined))) {
+    // Ainda não dá para saber se o painel está visível: sem o aviso de "sem permissão" piscando.
+    return (
+      <div className="space-y-4">
+        <PageHeader title={PRIVATE_CONTACTS_COPY.name} back={{ onClick: () => navigate(TAB_ROUTES.inbox, { replace: true }) }} />
+        <PanelSkeleton />
+      </div>
+    );
+  }
+  if (access === "personalOnly" && personalPanel?.Component) {
+    const Personal = personalPanel.Component;
+    // Sempre volta às Conversas (um link direto não tem histórico para voltar).
+    return (
+      <div className="space-y-4">
+        <PageHeader title={personalPanel.label} back={{ onClick: () => navigate(TAB_ROUTES.inbox) }} />
+        <ErrorBoundary resetKey={personalPanel.id} fallback={<PanelError />}>
+          <Suspense fallback={<PanelSkeleton />}>
+            <Personal organizationId={organizationId} />
+          </Suspense>
+        </ErrorBoundary>
+      </div>
+    );
+  }
+
+  if (access === "denied") {
     return (
       <div className="flex flex-col items-center justify-center gap-3 py-20">
         <ShieldAlert size={48} className="text-text-muted" />

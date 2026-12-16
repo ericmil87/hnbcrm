@@ -48,6 +48,7 @@ import {
 } from "./lib/memberScopeDb";
 import { SCOPE_ALL, type MemberScope } from "./lib/memberScope";
 import { restActorScope } from "./lib/memberScopeRest";
+import { assertRestReceiveNotIgnored } from "./lib/ignoredChatsGate";
 
 /** Carteira por responsável: teto de leitura da lista do membro restrito (por fonte do índice). */
 const SCOPED_GET_LEADS_MAX = 1000;
@@ -1207,9 +1208,18 @@ export const internalEnsureLeadForContact = internalMutation({
      * nunca o lead de outra carteira nem erro que dependa de dado alheio. Ausente/vê tudo = igual a antes.
      */
     actorMemberId: v.optional(v.id("teamMembers")),
+    // Contatos fora do CRM (REST `/conversations/receive` de WhatsApp com `contactId`): telefone do contato
+    // marcado em algum número da org lança `REST_RECEIVE_DISCARDED` antes de criar lead (lib/ignoredChatsGate.ts).
+    privateContactsGate: v.optional(v.boolean()),
   },
   returns: v.id("leads"),
-  handler: async (ctx, { channelConfigId, actorMemberId, ...args }) => {
+  handler: async (ctx, { channelConfigId, actorMemberId, privateContactsGate, ...args }) => {
+    if (privateContactsGate) {
+      const contact = await ctx.db.get(args.contactId);
+      if (contact && contact.organizationId === args.organizationId) {
+        await assertRestReceiveNotIgnored(ctx, { organizationId: args.organizationId, phone: contact.whatsappNumber ?? contact.phone });
+      }
+    }
     const scope = await restActorScope(ctx, args.organizationId, actorMemberId);
     if (!scope.all) {
       // Restrito: o número informado vale só se ele é responsável; senão o primeiro número dele.

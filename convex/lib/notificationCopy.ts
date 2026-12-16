@@ -107,7 +107,9 @@ export type CopyInput =
   | { type: "appointment_changed_by_other"; kind: "booked" | "rescheduled" | "moved_in" | "moved_out" | "cancelled" | "undone" | "restored" | "reinstated" | "unapproved"; actorName?: string; byAi?: boolean; serviceName: string; whenLabel: string; fromLabel?: string; people?: number }
   | { type: "appointment_suggestion"; kind: "confirmou" | "remarcou" | "cancelou" | "aprovar" | "substituir" | "correcao"; contactName?: string; whenLabel?: string; /** Substituir: o horário do pedido antigo. */ fromLabel?: string }
   // Suporte: `count` = respostas agrupadas ainda não lidas; `subject` é o assunto que o próprio membro escreveu.
-  | { type: "support_reply"; ticketNumber: number; subject?: string; kind: "reply" | "resolved"; count?: number };
+  | { type: "support_reply"; ticketNumber: number; subject?: string; kind: "reply" | "resolved"; count?: number }
+  // Contatos fora do CRM: sem nome do contato; só a etapa do negócio, o número conectado e "••• 1234".
+  | { type: "private_contact_removed"; actorName?: string; stageName?: string; channelName?: string; phoneLast4?: string };
 
 export type CopyOptions = { timeZone?: string | null; now?: number };
 
@@ -698,6 +700,15 @@ export function notificationCopy(input: CopyInput, opts: CopyOptions = {}): Noti
             : `O suporte respondeu o chamado ${ref} (${n} mensagens)`;
       return { title, body: bodyOf(input.subject) };
     }
+    case "private_contact_removed": {
+      const actor = entity(input.actorName, "Alguém");
+      const stage = input.stageName ? `Etapa ${entity(input.stageName, "do funil")}` : null;
+      const where = [entity(input.channelName, "Número"), input.phoneLast4].filter(Boolean).join(" ");
+      return {
+        title: `${actor} tirou do CRM um contato com negócio aberto`,
+        body: stage ? `${stage} · ${where}` : where,
+      };
+    }
     case "lead_assigned": {
       const lead = contactLabel(input.leadTitle);
       return {
@@ -771,4 +782,5 @@ export const COPY_TYPES = [
   "appointment_ai_booked",
   "appointment_changed_by_other",
   "support_reply",
+  "private_contact_removed",
 ] as const satisfies readonly CopyInput["type"][];

@@ -378,3 +378,12 @@ Itens técnicos registrados pelos reviewers, sem data; nenhum bloqueia o uso:
 ## Carteira por responsável (12/2026)
 
 O membro vinculado ao Telegram leva a carteira dele para comandos, botões, relatórios e reconexão: conversa, repasse e número fora da carteira respondem "não encontrado", e os relatórios contam só o que ele vê. Regras completas: `security.md`.
+
+## Contatos fora do CRM no Telegram (PR3, 12/2026)
+
+Botão **"🚫 Tirar do CRM"** (verbo `ig`) nos cartões de nova mensagem e de repasse, só quando o módulo `privateContacts` está ligado na org e a conversa é 1:1 de WhatsApp, Instagram ou Messenger com lead (`CardContext.conversation.ignoreAction`, calculado em `loadCardContext`; módulo desligado = nenhum botão novo). Dois passos, sem estado no banco (o callback leva tudo):
+
+1. `ig:<conversa>`: o cartão vira a confirmação com a mesma prévia do app (`buildIgnorePreview`: mensagens aproximadas, negócio aberto com a etapa, contato/lead que saem, IA, origem de campanha, "não dá para desfazer"), sem nome nem telefone, com "Confirmar" (`ig:<conversa>:c<minuto em base 36>`) e "Cancelar" (`:x`, devolve o cartão com o botão).
+2. Confirmar executa `setChatIgnoredCore` (porta única, em `lib/telegramActions.ts`, depois de `authorizeTelegramActor` com `inbox:reply`) como o membro HUMANO vinculado, com `ack` só aqui: mesma política (`canIgnore`), Carteira e módulo do app, tudo reconferido no toque. Confirmação vale 10 min (`IGNORE_CONFIRM_TTL_MS`); toque repetido responde "já foi tirado"; depois da limpeza a conversa não existe e os outros cartões respondem "Não encontrei este item". Vínculo de membro de IA é revogado pela autorização e nunca chega aqui. Sucesso: o cartão vira um registro sem botões.
+
+Nada novo é gravado com nome/telefone (a auditoria é a da porta, só 4 últimos dígitos). Guard: `telegramActionsPort.test.ts` agora proíbe `setChatIgnoredCore` fora de `lib/telegramActions.ts`. Testes: `telegramIgnoreChat.test.ts`.

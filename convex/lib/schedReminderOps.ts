@@ -50,6 +50,7 @@ import {
   reminderWindows,
   remindersDisabledByEnv,
 } from "./schedReminder";
+import { isDeadQueueItem } from "./aiQueueZombies";
 import { loadConversationState, pendingCancelOf } from "./schedAiState";
 import { normalizeAppointmentId, readPartyAppointments } from "./schedRead";
 import { resolveSchedSettings } from "./schedSettingsDefaults";
@@ -387,7 +388,8 @@ async function conversationBusyForPrompt(ctx: MutationCtx, conversationId: Id<"c
   if (await pendingCancelAlive(ctx, conversationId, now)) return true;
   for (const status of ["pending", "processing"] as const) {
     const queued = await ctx.db.query("aiReplyQueue").withIndex("by_conversation_and_status", (q) => q.eq("conversationId", conversationId).eq("status", status)).first();
-    if (queued) return true;
+    // Item morto (zumbi) não é conversa em andamento: `lib/aiQueueZombies.ts`.
+    if (queued && !isDeadQueueItem(queued, now)) return true;
   }
   return await visibleTalkBetween(ctx, conversationId, now - PRESENCE_QUIET_MS, now + 1);
 }
