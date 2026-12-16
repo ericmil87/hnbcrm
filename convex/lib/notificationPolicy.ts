@@ -94,6 +94,9 @@ export const PREFERENCE_FLAG: Record<NotificationType, string> = {
   appointment_changed_by_other: "agendaChanged",
   // Suporte: resposta (ou resolução) do suporte num chamado aberto pelo membro.
   support_reply: "supportReply",
+  // Contatos fora do CRM: reaproveita o flag do aviso de NÚMERO conectado (mesmo público, admin, e
+  // acionável: o sino nunca desliga). Flag próprio exigiria coluna nova na tela de preferências.
+  private_contact_removed: "channelSessionLost",
 };
 
 /**

@@ -1,4 +1,8 @@
 import { useState } from "react";
+import { BulkIgnoreDialog } from "@/components/privateContacts/BulkIgnoreDialog";
+import { useOrgModules } from "@/hooks/useOrgModules";
+import { OutOfCrmIcon } from "@/components/privateContacts/outOfCrmIcon";
+import { PRIVATE_CONTACTS_COPY, PRIVATE_CONTACTS_PANEL_ID, canOfferIgnore, capBulkIgnore } from "@/lib/privateContactsUi";
 import { useNavigate, useOutletContext } from "react-router";
 import { CheckSquare, Plus, SlidersHorizontal } from "lucide-react";
 import { accountBadgeLabel, channelLabel, shouldShowAccount } from "@/lib/channelAccounts";
@@ -106,6 +110,20 @@ export function InboxListColumn({
   const relationTargets = bulkRelationTargets(conversations, bulk.selectedIds);
   const bulkRelation = useBulkContactRelation(organizationId);
   const [relationSheetOpen, setRelationSheetOpen] = useState(false);
+  // "Tirar do CRM" em lote: só conversas de WhatsApp 1 a 1 da seleção, no teto do lote; uma confirmação para todas.
+  const { modules } = useOrgModules(organizationId);
+  const canIgnore = modules.privateContacts && can("inbox", "reply");
+  // Lista pessoal: só com o módulo ligado (sem leitura nova na lista; com o módulo desligado quem tem contatos
+  // para devolver chega por Configurações).
+  const openPrivateContacts = modules.privateContacts
+    ? () => navigate(`${TAB_ROUTES.settings}?secao=${PRIVATE_CONTACTS_PANEL_ID}`)
+    : undefined;
+  const ignoreTargets = capBulkIgnore(
+    conversations
+      .filter((c) => bulk.selectedIds.has(c._id) && canOfferIgnore({ moduleOn: true, channel: c.channel, isGroup: c.kind === "group", canReply: true }))
+      .map((c) => c._id)
+  );
+  const [ignoreOpen, setIgnoreOpen] = useState(false);
   const [confirmRelation, setConfirmRelation] = useState<ContactRelation | null>(null);
   const runBulkRelation = async (relation: ContactRelation) => {
     const ok = await bulkRelation.apply(relationTargets.contactIds, relation);
@@ -129,6 +147,16 @@ export function InboxListColumn({
               icon: <CheckSquare size={16} aria-hidden="true" />,
               onSelect: toggleSelectionMode,
             },
+            ...(openPrivateContacts
+              ? [
+                  {
+                    id: "private-contacts",
+                    label: PRIVATE_CONTACTS_COPY.name,
+                    icon: <OutOfCrmIcon size={16} aria-hidden="true" />,
+                    onSelect: openPrivateContacts,
+                  },
+                ]
+              : []),
             ...(hasSheetFilters(sheetFilters)
               ? [
                   {
@@ -235,6 +263,16 @@ export function InboxListColumn({
         />
       </>
     )}
+    {canIgnore && (
+      <BulkIgnoreDialog
+        organizationId={organizationId}
+        open={ignoreOpen}
+        conversationIds={ignoreTargets.ids}
+        cut={ignoreTargets.cut}
+        onClose={() => setIgnoreOpen(false)}
+        onDone={bulk.exitSelection}
+      />
+    )}
     <ConversationList
       layout={isMobile ? "mobile" : "default"}
       quick={{
@@ -304,6 +342,7 @@ export function InboxListColumn({
       previewFor={previewFor}
       onSelect={onSelect}
       onNewConversation={onNewConversation}
+      onOpenPrivateContacts={openPrivateContacts}
       attentionBanner={<AttentionBanner count={attentionCount} />}
       queueBar={
         filters.queuesEnabled ? (
@@ -346,6 +385,7 @@ export function InboxListColumn({
         onToggle: bulk.toggleSelected,
         onArchive: bulk.handleBulkArchiveClick,
         onLabel: bulk.handleBulkLabelClick,
+        ignore: canIgnore ? { targets: ignoreTargets.ids.length, onIgnore: () => setIgnoreOpen(true) } : undefined,
         relation: canEditContacts
           ? {
               targets: relationTargets.contactIds.length,

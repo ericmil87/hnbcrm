@@ -16,6 +16,9 @@ import { metricsOutboundPatch } from "./lib/metricsHooks";
 import { outboundTranslationInsertFields } from "./lib/translationOps";
 import { withMessageSearch } from "./lib/messageSearch";
 import { assertOutboundAllowed, outboundBlockedFor } from "./lib/readOnly";
+// Contatos fora do CRM: só ao agendar. A entrega não relê (marcar cancela as pendentes; o que escapar
+// para no dispatch, a última barreira).
+import { assertConversationSendNotIgnored } from "./lib/ignoredChatsGate";
 
 /** Em modo leitura a agendada é reavaliada a cada 6 h (pending, nunca failed). */
 export const READ_ONLY_RECHECK_MS = 6 * 60 * 60 * 1000;
@@ -85,6 +88,8 @@ export const schedule = mutation({
     // que já não é acompanhada seria publicar nela dias depois, sem ninguém
     // olhando (review de correção nº 2).
     await assertGroupConversationSendable(ctx, conversation);
+    // Contatos fora do CRM: recusa já ao agendar (um `get` do número; agendar é ritmo humano).
+    await assertConversationSendNotIgnored(ctx, conversation);
 
     const content = args.content.trim();
     if (!content) throw new Error("Mensagem vazia");

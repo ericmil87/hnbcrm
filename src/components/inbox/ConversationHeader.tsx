@@ -11,6 +11,9 @@ import { AiControlMenu, aiMenuItemMeta } from "@/components/inbox/AiControlMenu"
 import { useConversationAiControls } from "@/components/inbox/useConversationAiControls";
 import { ContactRelationBadge } from "@/components/contacts/ContactRelationSheet";
 import { usePermissions } from "@/hooks/usePermissions";
+import { useOrgModules } from "@/hooks/useOrgModules";
+import { OutOfCrmIcon } from "@/components/privateContacts/outOfCrmIcon";
+import { PRIVATE_CONTACTS_COPY, canOfferIgnore } from "@/lib/privateContactsUi";
 import {
   actionsMenuAiItems,
   conversationContactRelation,
@@ -165,11 +168,16 @@ export function ConversationHeader({
   const { can } = usePermissions(organizationId);
   const contactRelation = isGroup ? undefined : conversationContactRelation(conversation);
   const canEditContact = !isGroup && !!openContactId && can("contacts", "edit");
+  // "Tirar do CRM": módulo ligado + WhatsApp 1 a 1 + inbox:reply. Sem chamar a prévia só para decidir;
+  // a recusa de permissão aparece no diálogo.
+  const { modules } = useOrgModules(organizationId);
+  const ignoreAvailable = canOfferIgnore({ moduleOn: modules.privateContacts, channel: convChannel, isGroup, canReply });
   const aiControls = useConversationAiControls({
     conversationId,
     contactName,
     relation: contactRelation,
     canEditContact,
+    ignore: { organizationId, available: ignoreAvailable, onDone: onBack },
   });
   const { openRelationSheet } = aiControls;
 
@@ -362,7 +370,7 @@ export function ConversationHeader({
     else openRelationSheet("change");
   };
   const leadingItems =
-    !isGroup && (menuAiItems.length > 0 || canEditContact)
+    !isGroup && (menuAiItems.length > 0 || canEditContact || !!aiControls.openIgnore)
       ? (close: () => void) => (
           <>
             {menuAiItems.length > 0 && (
@@ -387,9 +395,9 @@ export function ConversationHeader({
                 })}
               </>
             )}
+            {(canEditContact || aiControls.openIgnore) && <p className={menuSectionClass}>Contato</p>}
             {canEditContact && (
               <>
-                <p className={menuSectionClass}>Contato</p>
                 <button
                   type="button"
                   onClick={() => {
@@ -404,6 +412,19 @@ export function ConversationHeader({
                   </span>
                 </button>
               </>
+            )}
+            {aiControls.openIgnore && (
+              <button
+                type="button"
+                onClick={() => {
+                  close();
+                  aiControls.openIgnore?.();
+                }}
+                className={cn(menuItemClass, "text-semantic-error")}
+              >
+                <OutOfCrmIcon size={15} aria-hidden />
+                {PRIVATE_CONTACTS_COPY.menuAction}
+              </button>
             )}
           </>
         )

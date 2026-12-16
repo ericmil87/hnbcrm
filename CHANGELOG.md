@@ -4,6 +4,21 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 
 ## [Unreleased]
 
+### Contatos fora do CRM (recurso opcional, desligado por padrão)
+
+- **Tirar uma conversa pessoal do CRM, por número.** Com o recurso ligado em Configurações, quem pode (por padrão o responsável pelo número, além de admin e gerente; a conta pode liberar para qualquer atendente ou restringir aos gestores) tira um contato do CRM naquele WhatsApp. Antes de confirmar aparece uma prévia: quantas mensagens somem (aproximado), se o lead e o contato saem junto, se havia negócio aberto e se a conversa passou pela IA. Não dá para desfazer o que foi apagado.
+- **O que acontece na hora:** a conversa some do inbox, a IA para, mensagens agendadas, lembretes da IA e pedidos de ajuda pendentes são cancelados. Em seguida o histórico daquele número é apagado: mensagens, arquivos, avisos, pedidos de ajuda, o lead (quando todas as conversas dele eram desse número) e o contato (quando não sobra nada dele na conta). Nos registros antigos de auditoria, o nome, o telefone e o e-mail da pessoa viram "contato removido".
+- **Dali em diante, nada entra nem sai por aquele número:** mensagens recebidas, enviadas pelo celular, histórico importado, mídia, presença e foto de perfil daquele contato não são gravadas. O CRM não envia para ele por aquele número (envio manual, agendada, Nova conversa, IA, lembretes, campanhas, encaminhar). O mesmo contato em outro número da conta segue normal.
+- **Em campanhas**, o destinatário fora do CRM no número da campanha é pulado com o motivo "Não enviado por este número".
+- **Admins e gerentes são avisados** quando sai um contato com negócio aberto (o aviso mostra a etapa, o número e só os 4 últimos dígitos, nunca o nome).
+- **Voltar ao CRM** reabre a entrada daquele contato naquele número; o que foi apagado não volta. Com o recurso desligado depois, a lista continua valendo e ainda dá para devolver contatos; só não dá para tirar novos.
+- **Excluir um número** apaga a lista de contatos fora do CRM dele (fica registrado na auditoria quantos eram). Reconectar o mesmo número mantém a lista.
+- **Excluir um lead ou uma conversa** agora apaga também o histórico de transferências daquela conversa (antes ficava guardado).
+- **Telas do recurso.** Em Configurações › Números conectados, o cartão "Contatos fora do CRM" liga e desliga o recurso, escolhe quem pode tirar um contato (o responsável pelo número, qualquer atendente que vê a conversa, ou só administradores e gerentes) e o que administradores enxergam (a quantidade e o final do telefone, ou só a quantidade), com o resumo por número. Desligar com contatos já fora avisa que eles continuam fora até serem devolvidos. O cartão tem também uma explicação curta do que não dá para garantir (cartões do Telegram e e-mails já entregues, cópias já baixadas, respostas antigas do Copiloto).
+- **Tirar do CRM na conversa.** Com o recurso ligado, a conversa de WhatsApp tem "Tirar do CRM" na folha "Quem é …?" (menu da IA e menu ⋮) e "Tirar do CRM…" no ⋮. A confirmação diz quantas mensagens somem (aproximado), avisa de negócio aberto, de conversa com a IA, de origem em campanha ou anúncio, e só libera o botão depois de "Entendi que não dá para desfazer". Na seleção de conversas da lista há "Tirar do CRM" para até 50 conversas, com uma confirmação só e o resultado de quantas deram certo.
+- **Minha lista.** Configurações › Contatos fora do CRM mostra os números que você tirou (ou dos WhatsApp de que é responsável), com "Voltar" e "Adicionar número" (serve para quem nunca escreveu). Fica disponível mesmo com o recurso desligado enquanto houver contatos para devolver.
+- **Recusas de envio:** a mensagem "Este número está fora do CRM neste WhatsApp." agora aparece como veio do servidor ao enviar, agendar, encaminhar e mandar nota de voz.
+
 ### Contatos: folha "Quem é …?" mais clara
 
 - **Lista de uma coluna:** cada tipo (Pessoal, Equipe, Fornecedor, Parceiro, Robô) aparece com ícone, nome e uma frase curta, no lugar da grade de botões iguais.
