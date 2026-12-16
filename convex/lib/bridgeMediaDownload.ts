@@ -14,6 +14,7 @@ import { ActionCtx } from "../_generated/server";
 import { internal } from "../_generated/api";
 import { Id } from "../_generated/dataModel";
 import { decryptSecret } from "./secretCrypto";
+import { logIngestRetry, runWithRetry } from "./mutationRetry";
 import { imageSizeFields } from "./imageSize";
 import {
   BridgeMediaKind,
@@ -71,6 +72,8 @@ export async function fetchAndStoreBridgeMedia(
   }
 ): Promise<BridgeMediaFetchResult> {
   const { config, media } = args;
+  // Blob gravado e ainda sem resposta da mutation que o registra (ver catch).
+  let storedBlobId: string | undefined;
   try {
     if (!config.bridgeBaseUrl || !config.bridgeTokenEncrypted) {
       return {
@@ -127,14 +130,20 @@ export async function fetchAndStoreBridgeMedia(
     }
     const mimeType = media.mimeType ?? parsed.mimeType ?? "application/octet-stream";
     const storageId = await ctx.storage.store(new Blob([bytes], { type: mimeType }));
-    const saved = await ctx.runMutation(internal.whatsapp.internalSaveInboundAttachment, {
-      organizationId: config.organizationId,
-      storageId,
-      name: media.filename ?? `whatsapp-${args.externalId}`,
-      mimeType,
-      size: bytes.byteLength,
-      ...imageSizeFields(mimeType, bytes),
-    });
+    storedBlobId = storageId;
+    const saved = await runWithRetry(
+      () =>
+        ctx.runMutation(internal.whatsapp.internalSaveInboundAttachment, {
+          organizationId: config.organizationId,
+          storageId,
+          name: media.filename ?? `whatsapp-${args.externalId}`,
+          mimeType,
+          size: bytes.byteLength,
+          ...imageSizeFields(mimeType, bytes),
+        }),
+      { onRetry: logIngestRetry("saveInboundAttachment") }
+    );
+    storedBlobId = undefined; // a mutation respondeu: ela mesma cuida do blob (ok ou descarte)
     if (saved.ok) return { ok: true, fileId: saved.fileId };
     // Mimetype fora da allowlist ou quota estourada (o blob já foi apagado lá).
     return {
@@ -144,6 +153,15 @@ export async function fetchAndStoreBridgeMedia(
       ...(saved.code ? { rejectedBy: saved.code } : {}),
     };
   } catch (e) {
+    if (storedBlobId !== undefined) {
+      // Falhou depois do store: só apaga se nenhuma linha de `files` o referencia
+      // (mutation que commitou e errou no transporte deixa a linha, e o blob fica).
+      try {
+        await ctx.runMutation(internal.whatsapp.internalDiscardUnreferencedBlob, { storageId: storedBlobId });
+      } catch {
+        // best-effort: o blob órfão é só espaço ocupado
+      }
+    }
     return {
       ok: false,
       failure: "error",

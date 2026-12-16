@@ -364,7 +364,13 @@ async function metaAccountStats(ctx: QueryCtx, config: Doc<"channelConfigs">, si
 }
 
 // Saúde do canal WhatsApp: métricas de entrega sobre as mensagens recentes da
-// org (janela `since`, teto de 1000 — `sampled` avisa quando o teto cortou).
+// org (janela `since`, teto de CHANNEL_STATS_SCAN_CAP — `sampled` avisa quando
+// o teto cortou).
+// Teto de mensagens lidas por chamada: a query é reativa e relê tudo a cada
+// mensagem nova da org, então o custo de Database I/O é proporcional a ele.
+// Acima do teto, os números viram amostra das mensagens mais recentes (`sampled`).
+export const CHANNEL_STATS_SCAN_CAP = 300;
+
 export const getChannelStats = query({
   args: {
     organizationId: v.id("organizations"),
@@ -400,7 +406,7 @@ export const getChannelStats = query({
       .query("messages")
       .withIndex("by_organization", (q) => q.eq("organizationId", args.organizationId))
       .order("desc")
-      .take(1000);
+      .take(CHANNEL_STATS_SCAN_CAP);
 
     // Só mensagens de conversas WhatsApp contam para a saúde do canal.
     const convIds = Array.from(new Set(recent.map((m) => m.conversationId)));
@@ -442,7 +448,7 @@ export const getChannelStats = query({
       inbound,
       lastInboundAt,
       lastOutboundAt,
-      sampled: recent.length === 1000,
+      sampled: recent.length === CHANNEL_STATS_SCAN_CAP,
     };
   },
 });

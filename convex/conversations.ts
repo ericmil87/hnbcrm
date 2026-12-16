@@ -528,6 +528,12 @@ export const getConversations = query({
     // Carteira por responsável: admin/gerente/IA e org com o módulo desligado = `all` (nada muda).
     const scope = await loadMemberScope(ctx, me);
     const limit = clampLimit(args.limit, CONVERSATIONS_DEFAULT_LIMIT, CONVERSATIONS_MAX_LIMIT);
+    // `leadId` vem do cliente e `by_lead_and_channel` não tem a org: confere a org do DOCUMENTO
+    // antes de ler (lead inexistente ou de outra org = lista vazia, como as demais leituras).
+    if (args.leadId) {
+      const leadDoc = await ctx.db.get(args.leadId);
+      if (!leadDoc || leadDoc.organizationId !== args.organizationId) return [];
+    }
     const mineOnly = !args.leadId && args.mine === true;
     const unreadOnly = !args.leadId && args.unreadOnly === true;
     const stageOnly = !args.leadId && !!args.stageId;
@@ -2168,6 +2174,14 @@ export const internalGetConversations = internalQuery({
 
     const scope = await actorScopeOrNull(ctx, args.organizationId, args.actorMemberId);
     if (!scope) return { conversations: [], nextCursor: null, hasMore: false };
+    // `leadId` vem da REST e `by_lead_and_channel` não tem a org: confere a org do DOCUMENTO
+    // antes de ler, para todo escopo (lead inexistente ou de outra org = lista vazia).
+    if (args.leadId) {
+      const leadDoc = await ctx.db.get(args.leadId);
+      if (!leadDoc || leadDoc.organizationId !== args.organizationId) {
+        return { conversations: [], nextCursor: null, hasMore: false };
+      }
+    }
 
     let rawConversations;
     if (!scope.all && !args.leadId) {

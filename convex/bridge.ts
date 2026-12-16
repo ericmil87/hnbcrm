@@ -44,6 +44,7 @@ import {
   selectHistoryRows,
 } from "./lib/bridgeHistory";
 import { getLeadRef } from "./lib/leadRef";
+import { logIngestRetry, runWithRetry } from "./lib/mutationRetry";
 import { IMPORTED_FROM_HISTORY_KEY } from "./lib/mediaEnrichment";
 import {
   BridgeConfigSnapshot,
@@ -212,13 +213,30 @@ export const webhookReceive = httpAction(async (ctx, request) => {
       });
     } else {
       // Receipts are cheap — update inline, scoped to this config's org
+      // Um item que ainda falha depois do retry não derruba o resto do lote:
+      // segue com os demais e relança o PRIMEIRO erro no fim (HTTP como antes).
+      let firstReceiptError: unknown;
+      let receiptFailed = false;
       for (const externalId of parsed.receipt.externalIds) {
-        await ctx.runMutation(internal.conversations.internalUpdateDeliveryStatus, {
-          organizationId: config.organizationId,
-          externalId,
-          status: parsed.receipt.status,
-        });
+        const applyReceipt = () =>
+          ctx.runMutation(internal.conversations.internalUpdateDeliveryStatus, {
+            organizationId: config.organizationId,
+            externalId,
+            status: parsed.receipt.status,
+          });
+        try {
+          // Depois que um item esgotou o retry, os demais rodam uma vez só: num
+          // incidente, um lote grande não pode segurar a resposta do webhook.
+          if (receiptFailed) await applyReceipt();
+          else await runWithRetry(applyReceipt, { onRetry: logIngestRetry("updateDeliveryStatus") });
+        } catch (e) {
+          if (!receiptFailed) {
+            receiptFailed = true;
+            firstReceiptError = e;
+          }
+        }
       }
+      if (receiptFailed) throw firstReceiptError;
     }
   } else if (parsed.kind === "group_reaction") {
     // Mesma mutation do 1:1 — o "autor" da reação é a chave do MEMBRO (LID
@@ -391,11 +409,15 @@ export const internalIngestBridgeMessage = internalAction({
     // Reuse the shared contact/lead routing (find-or-create by phone + AI auto-assign).
     // Vale para os dois sentidos: uma conversa iniciada pelo aparelho com um
     // número novo também precisa de contato e lead para aparecer no inbox.
-    const { leadId } = await ctx.runMutation(internal.whatsapp.internalRouteInbound, {
-      channel: toInboundRouteChannel(config),
-      waId: args.message.from,
-      profileName: args.message.profileName,
-    });
+    const { leadId } = await runWithRetry(
+      () =>
+        ctx.runMutation(internal.whatsapp.internalRouteInbound, {
+          channel: toInboundRouteChannel(config),
+          waId: args.message.from,
+          profileName: args.message.profileName,
+        }),
+      { onRetry: logIngestRetry("routeInbound") }
+    );
 
     const metadata: Record<string, unknown> = { ...(args.message.metadata ?? {}) };
     if (args.fromHistory === true) metadata[IMPORTED_FROM_HISTORY_KEY] = true;
@@ -427,33 +449,41 @@ export const internalIngestBridgeMessage = internalAction({
     if (args.message.fromMe) {
       // Saiu do nosso número sem passar pelo CRM (app do celular). O eco do que
       // o próprio CRM enviou também cai aqui e morre na idempotência.
-      await ctx.runMutation(internal.conversations.internalReceiveDeviceMessage, {
-        organizationId: config.organizationId,
-        leadId,
-        channelConfigId: args.configId,
-        content: args.message.content,
-        contentType: args.message.contentType,
-        attachments,
-        externalId: args.message.externalId,
-        sentAt: args.message.timestamp,
-        metadata: safeMetadata,
-        ...ignoredGateArg(config, args.message.from),
-      });
+      await runWithRetry(
+        () =>
+          ctx.runMutation(internal.conversations.internalReceiveDeviceMessage, {
+            organizationId: config.organizationId,
+            leadId,
+            channelConfigId: args.configId,
+            content: args.message.content,
+            contentType: args.message.contentType,
+            attachments,
+            externalId: args.message.externalId,
+            sentAt: args.message.timestamp,
+            metadata: safeMetadata,
+            ...ignoredGateArg(config, args.message.from),
+          }),
+        { onRetry: logIngestRetry("receiveDeviceMessage") }
+      );
       return null;
     }
 
-    await ctx.runMutation(internal.conversations.internalReceiveMessage, {
-      organizationId: config.organizationId,
-      leadId,
-      channel: "whatsapp",
-      channelConfigId: args.configId,
-      content: args.message.content,
-      contentType: args.message.contentType,
-      attachments,
-      externalId: args.message.externalId,
-      metadata: safeMetadata,
-      ...ignoredGateArg(config, args.message.from),
-    });
+    await runWithRetry(
+      () =>
+        ctx.runMutation(internal.conversations.internalReceiveMessage, {
+          organizationId: config.organizationId,
+          leadId,
+          channel: "whatsapp",
+          channelConfigId: args.configId,
+          content: args.message.content,
+          contentType: args.message.contentType,
+          attachments,
+          externalId: args.message.externalId,
+          metadata: safeMetadata,
+          ...ignoredGateArg(config, args.message.from),
+        }),
+      { onRetry: logIngestRetry("receiveMessage") }
+    );
 
     return null;
   },
@@ -535,11 +565,15 @@ export const internalIngestGroupMessage = internalAction({
       ((config.bridgeLid === undefined && args.message.senderLid) ||
         (config.bridgePhone === undefined && args.message.senderPhone))
     ) {
-      await ctx.runMutation(internal.channelConfigs.internalLearnBridgeIdentity, {
-        configId: args.configId,
-        ...(args.message.senderLid ? { lid: args.message.senderLid } : {}),
-        ...(args.message.senderPhone ? { phone: args.message.senderPhone } : {}),
-      });
+      await runWithRetry(
+        () =>
+          ctx.runMutation(internal.channelConfigs.internalLearnBridgeIdentity, {
+            configId: args.configId,
+            ...(args.message.senderLid ? { lid: args.message.senderLid } : {}),
+            ...(args.message.senderPhone ? { phone: args.message.senderPhone } : {}),
+          }),
+        { onRetry: logIngestRetry("learnBridgeIdentity") }
+      );
     }
 
     const target = await ctx.runQuery(internal.conversations.internalGetGroupIngestTarget, {
@@ -675,16 +709,22 @@ export const internalIngestGroupMessage = internalAction({
     if (args.message.fromMe) {
       // Saiu do nosso número: eco do CRM (morre na idempotência) ou alguém
       // digitando no app do celular dentro do grupo.
-      await ctx.runMutation(internal.conversations.internalReceiveGroupDeviceMessage, common);
+      await runWithRetry(() => ctx.runMutation(internal.conversations.internalReceiveGroupDeviceMessage, common), {
+        onRetry: logIngestRetry("receiveGroupDeviceMessage"),
+      });
       return null;
     }
 
-    await ctx.runMutation(internal.conversations.internalReceiveGroupMessage, {
-      ...common,
-      senderLid: args.message.senderLid,
-      senderPhone: args.message.senderPhone,
-      senderName: args.message.senderName,
-    });
+    await runWithRetry(
+      () =>
+        ctx.runMutation(internal.conversations.internalReceiveGroupMessage, {
+          ...common,
+          senderLid: args.message.senderLid,
+          senderPhone: args.message.senderPhone,
+          senderName: args.message.senderName,
+        }),
+      { onRetry: logIngestRetry("receiveGroupMessage") }
+    );
     return null;
   },
 });
