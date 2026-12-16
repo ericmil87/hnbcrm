@@ -8,7 +8,7 @@ import { ContactRelationSheet } from "@/components/contacts/ContactRelationSheet
 import { useContactRelationChange } from "@/components/contacts/useContactRelationChange";
 import { useNeedsRelationGuard } from "@/components/contacts/useNeedsRelationGuard";
 import { mutationErrorMessage } from "@/lib/errors";
-import type { ContactRelation } from "@/lib/contactRelationUi";
+import type { ContactRelation, RelationSheetMode } from "@/lib/contactRelationUi";
 import { track } from "@/lib/analytics";
 
 interface UseConversationAiControlsArgs {
@@ -44,7 +44,7 @@ export function useConversationAiControls({
   const [instruction, setInstruction] = useState<{ kind: "return" | "ask"; anchor: RefObject<HTMLElement | null> } | null>(
     null
   );
-  const [sheetOpen, setSheetOpen] = useState(false);
+  const [sheetMode, setSheetMode] = useState<{ open: boolean; mode: RelationSheetMode }>({ open: false, mode: "change" });
 
   const handleAssume = () => {
     toast.promise(assume({ conversationId }), {
@@ -92,7 +92,8 @@ export function useConversationAiControls({
   const turnLead = () => void relationChange.turnLead({ conversationId }, contactName, relation);
   const selectRelation = (next: ContactRelation) => void relationChange.apply({ conversationId }, next, contactName, relation);
 
-  const openRelationSheet = useCallback(() => setSheetOpen(true), []);
+  /** "Não é cliente…" (e o deep link `marcar`) abrem em `notCustomer`; "Trocar tipo…"/⋮ em `change`. */
+  const openRelationSheet = useCallback((mode: RelationSheetMode) => setSheetMode({ open: true, mode }), []);
 
   const overlays = (
     <>
@@ -115,10 +116,11 @@ export function useConversationAiControls({
         onClose={() => setInstruction(null)}
       />
       <ContactRelationSheet
-        open={sheetOpen}
-        onClose={() => setSheetOpen(false)}
+        open={sheetMode.open}
+        onClose={() => setSheetMode((s) => ({ ...s, open: false }))}
         name={contactName}
         current={relation}
+        mode={sheetMode.mode}
         onSelect={selectRelation}
       />
       {guard.dialog}

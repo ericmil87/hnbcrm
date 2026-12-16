@@ -181,7 +181,7 @@ export function ConversationHeader({
   const markInFlight = markParam.isInFlight;
   useEffect(() => {
     if (markInFlight() || !markRequested || !openContactId) return;
-    if (canEditContact) openRelationSheet();
+    if (canEditContact) openRelationSheet("notCustomer");
     clearMark(false, { history: "replace" });
   }, [markRequested, markInFlight, openContactId, canEditContact, openRelationSheet, clearMark]);
 
@@ -359,7 +359,7 @@ export function ConversationHeader({
     else if (item === "return") aiControls.openReturn(menuTriggerRef);
     else if (item === "ask") aiControls.openAsk(menuTriggerRef);
     else if (item === "turnLead") aiControls.turnLead();
-    else openRelationSheet();
+    else openRelationSheet("change");
   };
   const leadingItems =
     !isGroup && (menuAiItems.length > 0 || canEditContact)
@@ -394,7 +394,7 @@ export function ConversationHeader({
                   type="button"
                   onClick={() => {
                     close();
-                    openRelationSheet();
+                    openRelationSheet("change");
                   }}
                   className={menuItemClass}
                 >

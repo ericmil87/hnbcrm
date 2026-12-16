@@ -213,7 +213,8 @@ export function InboxListColumn({
           name={null}
           title={bulkRelationSheetTitle(relationTargets.contactIds.length)}
           current={commonCurrentRelation(relationTargets.previous)}
-          hideCustomer
+          mode="notCustomer"
+          bulk
           onSelect={chooseBulkRelation}
         />
         <ConfirmDialog
