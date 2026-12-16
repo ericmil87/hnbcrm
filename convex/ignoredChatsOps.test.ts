@@ -680,5 +680,243 @@ describe("ops", () => {
   });
 });
 
-// Garante que o tipo do retorno da prévia segue o validator (compila).
-export type _Preview = Doc<"ignoredChats">;
+// ─────────────────────────────────────────────────────────────────────────────
+// Correções da revisão do PR1
+// ─────────────────────────────────────────────────────────────────────────────
+
+const ZERO_PREVIEW = {
+  alreadyIgnored: false, messageCount: 0, conversationsToDelete: 0, leadWillBeDeleted: false, contactWillBeDeleted: false,
+  openDeal: null, aiHandled: false, campaignOrAdOrigin: false, conversationOnOtherNumber: false, mixedHistoryPossible: false,
+};
+
+describe("prévia recusada não vaza nada do par", () => {
+  test("Carteira ligada: restrito sondando (número de outro responsável, telefone com conversa e já marcado)", async () => {
+    const s = await seed({ portfolio: true, whoCan: "anyAgent" });
+    const c = await contact(s);
+    const l = await lead(s, c, { channelConfigId: s.chA, assignedTo: s.ana.memberId });
+    await conversation(s, l, { channelConfigId: s.chA, n: 7 });
+    await as(s.ana).mutation(api.ignoredChats.setChatIgnored, { organizationId: s.organizationId, channelConfigId: s.chA, phone: "5585911110000", ack: true });
+    for (const phone of [PHONE, "5585911110000"]) {
+      const p = await as(s.bruno).query(api.ignoredChats.previewIgnore, { organizationId: s.organizationId, channelConfigId: s.chA, phone });
+      expect(p).toEqual({ allowed: false, refusal: NOT_ALLOWED_ERROR, channelLabel: "Número da Ana", phoneLast4: expect.any(String), ...ZERO_PREVIEW });
+    }
+  });
+
+  test("política owner: atendente não dono sondando telefone que a dona marcou", async () => {
+    const s = await seed();
+    await as(s.ana).mutation(api.ignoredChats.setChatIgnored, { organizationId: s.organizationId, channelConfigId: s.chA, phone: PHONE, ack: true });
+    const p = await as(s.bruno).query(api.ignoredChats.previewIgnore, { organizationId: s.organizationId, channelConfigId: s.chA, phone: PHONE });
+    expect(p).toEqual({ allowed: false, refusal: NOT_ALLOWED_ERROR, channelLabel: "Número da Ana", phoneLast4: "••• 4321", ...ZERO_PREVIEW });
+    // A dona (pode marcar) vê `alreadyIgnored`: aceito, ela já sabe o telefone inteiro.
+    const own = await as(s.ana).query(api.ignoredChats.previewIgnore, { organizationId: s.organizationId, channelConfigId: s.chA, phone: PHONE });
+    expect(own).toMatchObject({ allowed: true, alreadyIgnored: true });
+  });
+
+  test("módulo desligado: só o motivo", async () => {
+    const s = await seed();
+    const c = await contact(s);
+    const l = await lead(s, c);
+    const { conversationId } = await conversation(s, l, { channelConfigId: s.chA, n: 3 });
+    await t.run(async (ctx) => {
+      const org = (await ctx.db.get(s.organizationId))!;
+      await ctx.db.patch(s.organizationId, { settings: { ...org.settings, modules: { privateContacts: false } } } as never);
+    });
+    const p = await as(s.admin).query(api.ignoredChats.previewIgnore, { organizationId: s.organizationId, conversationId });
+    expect(p).toEqual({ allowed: false, refusal: MODULE_OFF_ERROR, channelLabel: "Número da Ana", phoneLast4: "••• 4321", ...ZERO_PREVIEW });
+  });
+});
+
+describe("voltar pelo par sem permissão = igual a não haver linha", () => {
+  test("terceiro sem permissão recebe {removed:false} e a linha fica; pelo id continua o erro", async () => {
+    const s = await seed({ whoCan: "managers" });
+    const marked = await as(s.admin).mutation(api.ignoredChats.setChatIgnored, { organizationId: s.organizationId, channelConfigId: s.chA, phone: PHONE, ack: true });
+    const byPair = (phone: string) => as(s.bruno).mutation(api.ignoredChats.unsetChatIgnored, { organizationId: s.organizationId, channelConfigId: s.chA, phone });
+    expect(await byPair(PHONE)).toEqual({ removed: false });
+    expect(await byPair("5585900001111")).toEqual({ removed: false });
+    expect(await rows(s.chA)).toHaveLength(1);
+    await expect(
+      as(s.bruno).mutation(api.ignoredChats.unsetChatIgnored, { organizationId: s.organizationId, ignoredChatId: marked.ignoredChatId }),
+    ).rejects.toThrow(UNSET_NOT_ALLOWED_ERROR);
+  });
+});
+
+describe("Carteira desligada: conversa que muda de número antes da fase heads fica", () => {
+  test("lead e conversa ficam; desarquiva só o que a marcação arquivou; IA segue pausada", async () => {
+    const s = await seed();
+    const contactId = await contact(s);
+    const leadId = await lead(s, contactId);
+    const { conversationId } = await conversation(s, leadId, { channelConfigId: s.chA, n: 3 });
+    const logs: Array<Record<string, number>> = [];
+    vi.spyOn(console, "log").mockImplementation((...a: unknown[]) => {
+      if (a[0] === "[ignoredChats] limpeza") logs.push(a[1] as Record<string, number>);
+    });
+    await as(s.ana).mutation(api.ignoredChats.setChatIgnored, { organizationId: s.organizationId, conversationId, ack: true });
+    // O contato escreve por outro número (Carteira desligada sobrescreve o número da conversa) antes do job.
+    await t.run(async (ctx) => ctx.db.patch(conversationId, { channelConfigId: s.chB }));
+    await drain();
+    await t.run(async (ctx) => {
+      const conv = (await ctx.db.get(conversationId))!;
+      expect(conv).not.toBeNull();
+      expect(conv.archivedAt).toBeUndefined();
+      expect(conv.aiPausedUntil).toBe(Number.MAX_SAFE_INTEGER);
+      expect(await ctx.db.get(leadId)).not.toBeNull();
+      expect(await ctx.db.get(contactId)).not.toBeNull();
+      expect(await ctx.db.query("messages").withIndex("by_conversation", (q) => q.eq("conversationId", conversationId)).collect()).toHaveLength(3);
+    });
+    expect(logs.at(-1)).toMatchObject({ phase: "done", conversationsSkipped: 1, leadsDeleted: 0, conversationsHandedOff: 0 });
+  });
+
+  test("lead que fica (Instagram): a conversa que mudou de número não vai para a exclusão de conversa; já arquivada continua arquivada", async () => {
+    const s = await seed();
+    const contactId = await contact(s);
+    const leadId = await lead(s, contactId);
+    const wa = await conversation(s, leadId, { channelConfigId: s.chA, n: 2 });
+    await conversation(s, leadId, { channel: "instagram", n: 1 });
+    await t.run(async (ctx) => ctx.db.patch(wa.conversationId, { archivedAt: 123 }));
+    await as(s.ana).mutation(api.ignoredChats.setChatIgnored, { organizationId: s.organizationId, conversationId: wa.conversationId, ack: true });
+    await t.run(async (ctx) => ctx.db.patch(wa.conversationId, { channelConfigId: s.chB }));
+    await drain();
+    await t.run(async (ctx) => {
+      const conv = (await ctx.db.get(wa.conversationId))!;
+      expect(conv.archivedAt).toBe(123);
+      expect(await ctx.db.query("messages").withIndex("by_conversation", (q) => q.eq("conversationId", wa.conversationId)).collect()).toHaveLength(2);
+    });
+  });
+});
+
+describe("contato reavaliado na hora de apagar", () => {
+  test("agendamento criado entre redact e heads mantém o contato", async () => {
+    const s = await seed();
+    const contactId = await contact(s);
+    const leadId = await lead(s, contactId);
+    const { conversationId } = await conversation(s, leadId, { channelConfigId: s.chA, n: 1 });
+    // Força a fase redact a re-agendar (teto de linhas), carregando o contato como candidato.
+    await t.run(async (ctx) => {
+      for (let i = 0; i < CLEANUP_AUDIT_PATCH_CAP + 5; i++) {
+        await ctx.db.insert("auditLogs", {
+          organizationId: s.organizationId, entityType: "lead", entityId: leadId, action: "move", actorType: "ai",
+          metadata: { title: NAME }, description: `Moveu o lead '${NAME}' (${i})`, severity: "medium", createdAt: Date.now(),
+        });
+      }
+    });
+    const first = await t.mutation(internal.ignoredChats.internalCleanupIgnoredChat, {
+      organizationId: s.organizationId, channelConfigId: s.chA, actorId: s.ana.memberId, conversationIds: [conversationId],
+      leadIdsToDelete: [leadId], contactIds: [contactId], phase: "redact",
+    });
+    expect(first.rescheduled).toBe(true);
+    const carried = await t.run(async (ctx) => (await ctx.db.system.query("_scheduled_functions").collect()).find((j) => j.name === "ignoredChats:internalCleanupIgnoredChat"));
+    expect((carried!.args[0] as { contactIdsToDelete: string[] }).contactIdsToDelete).toEqual([contactId]);
+    await t.run(async (ctx) => {
+      const serviceId = await ctx.db.insert("schedServices", {
+        organizationId: s.organizationId, name: "Sessão", durationMin: 60, bufferBeforeMin: 0, bufferAfterMin: 0,
+        requirements: [], sortOrder: 0, active: true, createdAt: 1, updatedAt: 1,
+      } as never);
+      const at = Date.now() + 86_400_000;
+      await ctx.db.insert("schedAppointments", {
+        organizationId: s.organizationId, serviceId, serviceName: "Sessão", kind: "normal", startTime: at, endTime: at + 3_600_000,
+        blockStart: at, blockEnd: at + 3_600_000, localDate: "2026-12-16", status: "scheduled", origin: "staff", resources: [],
+        contactId, statusChangedAt: 1, createdAt: 1, updatedAt: 1,
+      } as never);
+    });
+    await drain();
+    await t.run(async (ctx) => {
+      expect(await ctx.db.get(leadId)).toBeNull();
+      expect(await ctx.db.get(contactId)).not.toBeNull();
+    });
+  });
+});
+
+describe("telefone do contato sem DDI", () => {
+  test("marcar pela conversa normaliza com o país da org; a entrada em 13 dígitos é barrada e a conversa sai", async () => {
+    const s = await seed();
+    const contactId = await contact(s, { phone: "(81) 99999-1234", whatsappNumber: undefined, firstName: "Kelly", lastName: "Souto" });
+    const leadId = await lead(s, contactId, { title: "Kelly Souto" });
+    const { conversationId } = await conversation(s, leadId, { channelConfigId: s.chA, n: 2 });
+    const preview = await as(s.ana).query(api.ignoredChats.previewIgnore, { organizationId: s.organizationId, conversationId });
+    expect(preview).toMatchObject({ allowed: true, conversationsToDelete: 1, leadWillBeDeleted: true, phoneLast4: "••• 1234" });
+    await as(s.ana).mutation(api.ignoredChats.setChatIgnored, { organizationId: s.organizationId, conversationId, ack: true });
+    expect((await rows(s.chA)).map((r) => r.phone)).toEqual(["5581999991234"]);
+    expect(await t.query(internal.ignoredChatsGate.internalIsChatIgnored, { channelConfigId: s.chA, phone: "5581999991234" })).toBe(true);
+    await drain();
+    await t.run(async (ctx) => {
+      expect(await ctx.db.get(conversationId)).toBeNull();
+      expect(await ctx.db.get(leadId)).toBeNull();
+    });
+  });
+});
+
+describe("varredura: lead sem conversa do ingest atrasado", () => {
+  test("lead criado depois da marcação sem conversa sai (redigido); lead antigo e contato com ele ficam", async () => {
+    const s = await seed();
+    const contactId = await contact(s);
+    const oldLead = await lead(s, contactId, { createdAt: Date.now() - 3_600_000, title: "Antigo" });
+    await conversation(s, oldLead, { channel: "instagram", n: 1 });
+    vi.advanceTimersByTime(5 * 60_000);
+    const out = await as(s.ana).mutation(api.ignoredChats.setChatIgnored, { organizationId: s.organizationId, channelConfigId: s.chA, phone: PHONE, ack: true });
+    // Corrida: o portão da action leu antes da marcação; contato/lead nasceram e o reforço descartou a mensagem.
+    const orphan = await lead(s, contactId, { channelConfigId: s.chA });
+    await t.run(async (ctx) =>
+      ctx.db.insert("auditLogs", {
+        organizationId: s.organizationId, entityType: "lead", entityId: orphan, action: "create", actorType: "system",
+        metadata: { title: NAME }, description: `Criou o lead '${NAME}' automaticamente a partir de mensagem recebida`, severity: "low", createdAt: Date.now(),
+      }),
+    );
+    expect(await t.mutation(internal.ignoredChats.internalSweepIgnoredChat, { ignoredChatId: out.ignoredChatId })).toBe(1);
+    await drain();
+    await t.run(async (ctx) => {
+      expect(await ctx.db.get(orphan)).toBeNull();
+      expect(await ctx.db.get(oldLead)).not.toBeNull();
+      expect(await ctx.db.get(contactId)).not.toBeNull();
+    });
+    expectNoPii((await orgTexts(s)).audit.replace(/"Antigo"/g, ""));
+  });
+
+  test("sem outro lead, o contato sai junto", async () => {
+    const s = await seed();
+    const out = await as(s.ana).mutation(api.ignoredChats.setChatIgnored, { organizationId: s.organizationId, channelConfigId: s.chA, phone: PHONE, ack: true });
+    const contactId = await contact(s);
+    const orphan = await lead(s, contactId);
+    expect(await t.mutation(internal.ignoredChats.internalSweepIgnoredChat, { ignoredChatId: out.ignoredChatId })).toBe(1);
+    await drain();
+    await t.run(async (ctx) => {
+      expect(await ctx.db.get(orphan)).toBeNull();
+      expect(await ctx.db.get(contactId)).toBeNull();
+    });
+  });
+});
+
+describe("aviso: quem marca não se avisa", () => {
+  test("admin marca: o gerente recebe, o admin não", async () => {
+    const s = await seed();
+    const c = await contact(s);
+    const l = await lead(s, c);
+    const { conversationId } = await conversation(s, l, { channelConfigId: s.chA, n: 1 });
+    await as(s.admin).mutation(api.ignoredChats.setChatIgnored, { organizationId: s.organizationId, conversationId, ack: true });
+    const ns = await t.run(async (ctx) =>
+      (await ctx.db.query("notifications").withIndex("by_organization", (q) => q.eq("organizationId", s.organizationId)).collect()).filter(
+        (n) => n.type === "private_contact_removed",
+      ),
+    );
+    expect(ns.map((n) => n.memberId)).toEqual([s.manager.memberId]);
+  });
+});
+
+describe("excluir o número com gente fora do CRM", () => {
+  test("uma auditoria high com a contagem e o rótulo, sem telefone; as linhas saem na cascata", async () => {
+    const s = await seed();
+    for (const phone of [PHONE, "5585977771111"]) {
+      await as(s.ana).mutation(api.ignoredChats.setChatIgnored, { organizationId: s.organizationId, channelConfigId: s.chA, phone, ack: true });
+    }
+    await as(s.admin).mutation(api.channelConfigs.deleteChannelConfig, { configId: s.chA });
+    await drain();
+    const audits = await t.run(async (ctx) =>
+      (await ctx.db.query("auditLogs").withIndex("by_entity", (q) => q.eq("entityType", "channelConfig").eq("entityId", s.chA)).collect()).filter(
+        (r) => (r.metadata as { op?: string }).op === "drop_with_channel",
+      ),
+    );
+    expect(audits).toHaveLength(1);
+    expect(audits[0]).toMatchObject({ severity: "high", metadata: { rows: 2, channelLabel: "Número da Ana" } });
+    expect(JSON.stringify(audits)).not.toMatch(/88884321|77771111/);
+    expect(await rows(s.chA)).toHaveLength(0);
+  });
+});

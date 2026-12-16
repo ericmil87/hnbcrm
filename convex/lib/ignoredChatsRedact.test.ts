@@ -46,4 +46,19 @@ describe("redação", () => {
     expect(redactAuditRowPatch({ description: "Moveu o lead 'Outro'" }, needles, 1)).toBeNull();
     expect(redactAuditRowPatch({ description: "Marina Quintanilha" }, [], 1)).toBeNull();
   });
+
+  test("ids ficam intactos: chave *Id/*Ids/_id e valor com formato de id, mesmo contendo a agulha", () => {
+    const folded = buildNeedles({ names: ["Kq7x"] }); // nome de uma palavra, dobrado = "kq7x"
+    expect(folded).toContain("kq7x");
+    const id = "kq7x0abcdefghijklmnopqrstuvwxyz12"; // 33 caracteres [0-9a-z]
+    const row = {
+      description: "Moveu o lead 'Kq7x'",
+      metadata: { leadId: "kq7x livre", contactIds: ["kq7x"], _id: "kq7x", ref: id, testId: "10;leads", note: "kq7x ligou" },
+    };
+    const patch = redactAuditRowPatch(row, folded, 1)!;
+    expect(patch.description).toBe(`Moveu o lead '${REDACTED_TEXT}'`);
+    expect(patch.metadata).toMatchObject({
+      leadId: "kq7x livre", contactIds: ["kq7x"], _id: "kq7x", ref: id, testId: "10;leads", note: `${REDACTED_TEXT} ligou`,
+    });
+  });
 });

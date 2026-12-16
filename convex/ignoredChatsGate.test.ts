@@ -327,6 +327,14 @@ describe("entrada pela API oficial e pela REST", () => {
     expect(ignored).toEqual({ status: 201, json: { success: true, messageId: null, leadId: null, contactId: null } });
     expect(await footprint(t)).toEqual(EMPTY);
 
+    // Pelo `contactId` (contato que já existia, sem lead): nada criado; devolve o id que o cliente mandou.
+    const contactId = await t.run(async (ctx) =>
+      ctx.db.insert("contacts", { organizationId: s.organizationId, phone: P13, whatsappNumber: P13, tags: [], createdAt: Date.now(), updatedAt: Date.now() })
+    );
+    const byId = await call({ contactId, content: "oi" });
+    expect(byId).toEqual({ status: 201, json: { success: true, messageId: null, leadId: null, contactId } });
+    expect(await footprint(t)).toEqual({ ...EMPTY, contacts: 1 });
+
     const free = await call({ contactPhone: OTHER, content: "oi" });
     expect(free.status).toBe(201);
     expect(free.json.messageId).toBeTruthy();
@@ -465,7 +473,7 @@ describe("saída: recusa naquele número", () => {
     expect(await t.run(async (ctx) => (await ctx.db.query("messages").collect()).length)).toBe(0);
   });
 
-  test("agendar recusa; agendada que vence depois da marcação falha com o motivo, sem mensagem", async () => {
+  test("agendar recusa; agendada que vence depois da marcação para no dispatch (última barreira), sem rede", async () => {
     const t = setup();
     const { s, ignored, asAdmin } = await seedOutbound(t);
     await expect(
@@ -478,10 +486,18 @@ describe("saída: recusa naquele número", () => {
         status: "pending", createdBy: s.adminId, createdAt: Date.now() - 5000,
       })
     );
+    // A entrega não relê o portão (marcar pela porta cancela as pendentes); a que escapou para no dispatch.
+    const fetchMock = vi.fn(async () => new Response("{}", { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
     await t.mutation(internal.scheduledMessages.deliver, { scheduledMessageId: rowId });
-    const row = await t.run(async (ctx) => ctx.db.get(rowId));
-    expect(row).toMatchObject({ status: "failed", error: IGNORED_CHAT_SEND_ERROR });
-    expect(await t.run(async (ctx) => (await ctx.db.query("messages").collect()).length)).toBe(0);
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    const row = (await t.run(async (ctx) => ctx.db.get(rowId)))!;
+    const msg = (await t.run(async (ctx) => (row.sentMessageId ? ctx.db.get(row.sentMessageId) : null)))!;
+    expect(msg.deliveryStatus).toBe("failed");
+    expect(JSON.stringify(msg)).toContain(IGNORED_CHAT_SEND_ERROR);
+    // Só o webhook de teste (assinante "*"); nada para o gateway.
+    const gatewayCalls = fetchMock.mock.calls.filter((c) => !String((c as unknown[])[0]).startsWith("https://example.test/hook"));
+    expect(gatewayCalls).toHaveLength(0);
   });
 
   test("Nova conversa: recusa no número marcado (antes do gateway), o mesmo telefone sai pelo outro número", async () => {
@@ -584,7 +600,9 @@ describe("campanha: destinatário fora do CRM no número da campanha é pulado c
 
     const rows = await t.run(async (ctx) => ctx.db.query("campaignRecipients").withIndex("by_campaign", (q) => q.eq("campaignId", id)).collect());
     const skipped = rows.find((r) => r.phone === "5511999990001")!;
-    expect(skipped).toMatchObject({ status: "skipped", skipReason: "ignored_chat", lastError: IGNORED_CHAT_SEND_ERROR });
+    // Sem `lastError` ao lado do telefone: quem vê a campanha não aprende quem está fora do CRM.
+    expect(skipped).toMatchObject({ status: "skipped", skipReason: "ignored_chat" });
+    expect(skipped.lastError).toBeUndefined();
     expect(skipped.contactId).toBeUndefined();
     expect(rows.find((r) => r.phone === "5511999990002")!.status).toBe("sent");
     const touched = calls.filter((c) => JSON.stringify(c.body ?? {}).includes("99990001"));

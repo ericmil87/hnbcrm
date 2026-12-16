@@ -59,7 +59,16 @@ const stripComments = (src: string) => src.replace(/\/\*[\s\S]*?\*\//g, (m) => m
 const read = (file: string) => stripComments(readFileSync(path.join(CONVEX_DIR, file), "utf8"));
 
 const TABLE_USE = /\b(?:query|insert)\s*\(\s*["']ignoredChats["']/;
-const COUNT_WRITE = /\bignoredCount\s*:/;
+/** Escrita do contador: `ignoredCount` (chave ou abreviado) DENTRO do texto de `.patch(`/`.replace(`/`.insert("channelConfigs"`. */
+const COUNT_WORD = /\bignoredCount\b/;
+function countWrites(src: string): number[] {
+  return [
+    ...calls(src, /\.(?:patch|replace)\s*\(/),
+    ...calls(src, /\.insert\s*\(/).filter((c) => /^\(\s*["']channelConfigs["']/.test(c.text)),
+  ]
+    .filter((c) => COUNT_WORD.test(c.text))
+    .map((c) => c.line);
+}
 /** Campo pessoal do contato/lead citado como chave ou acesso. `phoneLast4`/`member.name` passam. */
 const PII_FIELD = /(?:\.|\b)(?:phone|whatsappNumber|firstName|lastName|email|title|searchText)\b(?!Last4)|contactDisplayName\s*\(/;
 
@@ -67,8 +76,14 @@ describe("heurística (auto-teste)", () => {
   test("pega uso da tabela e escrita do contador; ignora leitura", () => {
     expect(TABLE_USE.test(`ctx.db.query("ignoredChats")`)).toBe(true);
     expect(TABLE_USE.test(`ctx.db.insert( 'ignoredChats', {`)).toBe(true);
-    expect(COUNT_WRITE.test(`ctx.db.patch(id, { ignoredCount: 0 })`)).toBe(true);
-    expect(COUNT_WRITE.test(`(c.ignoredCount ?? 0) > 0`)).toBe(false);
+    expect(countWrites(`await ctx.db.patch(id, { ignoredCount: 0 })`)).toEqual([1]);
+    expect(countWrites(`const ignoredCount = 2;\nawait ctx.db.patch(\n  id,\n  { ignoredCount, updatedAt }\n)`)).toEqual([2]);
+    expect(countWrites(`await ctx.db.replace(id, { ...doc, ignoredCount: n })`)).toEqual([1]);
+    expect(countWrites(`await ctx.db.insert("channelConfigs", { organizationId, ignoredCount: 0 })`)).toEqual([1]);
+    // Leitura, tipo e validator não contam.
+    expect(countWrites(`(c.ignoredCount ?? 0) > 0`)).toEqual([]);
+    expect(countWrites(`type S = { ignoredCount?: number };\nconst V = v.object({ ignoredCount: v.optional(v.number()) });`)).toEqual([]);
+    expect(countWrites(`await ctx.db.patch(conv._id, { archivedAt: now })`)).toEqual([]);
   });
   test("pega campo pessoal; deixa passar últimos 4 e nome do membro", () => {
     expect(PII_FIELD.test(`{ phone: args.phone }`)).toBe(true);
@@ -85,7 +100,7 @@ describe("porta única de ignoredChats", () => {
       if (ALLOWED.has(file) || file === "schema.ts") continue;
       const src = stripComments(readFileSync(abs, "utf8"));
       if (TABLE_USE.test(src)) offenders.push(`${file}: usa a tabela ignoredChats`);
-      if (COUNT_WRITE.test(src)) offenders.push(`${file}: grava ignoredCount`);
+      for (const line of countWrites(src)) offenders.push(`${file}:${line}: grava ignoredCount`);
     }
     expect(offenders).toEqual([]);
   });

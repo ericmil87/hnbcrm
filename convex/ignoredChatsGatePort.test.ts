@@ -31,7 +31,7 @@ const EXCEPTIONS: Record<string, { calls: number; reason: string }> = {
     calls: 1,
     reason:
       "REST POST /conversations/receive de WhatsApp não informa o número: a rota descarta ANTES de " +
-      "contato/lead com internalIsPhoneIgnoredOnAnyChannel (fora do CRM em qualquer número da org).",
+      "contato/lead pelo `privateContactsGate` das mutations de contato/lead (fora do CRM em qualquer número da org).",
   },
   "metaMessaging.ts": {
     calls: 2,
@@ -236,10 +236,25 @@ describe("portão de entrada: Contatos fora do CRM", () => {
     const src = read("router.ts");
     const start = src.indexOf('path: "/api/v1/conversations/receive"');
     const route = src.slice(start, src.indexOf("http.route(", start + 1));
-    const gate = route.indexOf("internal.ignoredChatsGate.internalIsPhoneIgnoredOnAnyChannel");
-    expect(gate).toBeGreaterThan(-1);
-    expect(route.indexOf("internal.contacts.internalFindOrCreateContact")).toBeGreaterThan(gate);
-    expect(route.indexOf("internal.leads.internalEnsureLeadForContact")).toBeGreaterThan(gate);
+    // Portão dentro das mutations que já criam contato/lead: o arg vai nas duas chamadas e as duas tratam
+    // o descarte com a forma de sucesso.
+    expect(route).toMatch(/privateContactsGate = channel === "whatsapp" \? \{ privateContactsGate: true \}/);
+    const createContact = route.slice(route.indexOf("internal.contacts.internalFindOrCreateContact"));
+    expect(createContact.slice(0, createContact.indexOf("});"))).toContain("...privateContactsGate");
+    const ensureLead = route.slice(route.indexOf("internal.leads.internalEnsureLeadForContact"));
+    expect(ensureLead.slice(0, ensureLead.indexOf("});"))).toMatch(/body\.contactId \? privateContactsGate/);
+    expect(route.match(/isRestReceiveDiscarded\(error\)/g)).toHaveLength(2);
+    // As mutations checam ANTES de qualquer escrita.
+    for (const [file, fn] of [["contacts.ts", "internalFindOrCreateContact"], ["leads.ts", "internalEnsureLeadForContact"]] as const) {
+      const handler = exportedBlock(read(file), fn);
+      const body = handler.slice(handler.indexOf("handler:"));
+      const gate = body.indexOf("assertRestReceiveNotIgnored(");
+      expect(gate, `${file} ${fn}: portão sumiu`).toBeGreaterThan(-1);
+      for (const w of ["ctx.db.insert(", "ctx.db.patch(", "restActorScope("]) {
+        const at = body.indexOf(w);
+        if (at > -1) expect(at, `${file} ${fn}: ${w} antes do portão`).toBeGreaterThan(gate);
+      }
+    }
   });
 
   test("ninguém fora da porta lê ou grava ignoredChats direto", () => {

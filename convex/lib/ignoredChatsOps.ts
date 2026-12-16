@@ -114,6 +114,24 @@ async function whatsappChannelsOf(ctx: ReadCtx, organizationId: Id<"organization
 }
 
 /**
+ * A conversa ainda é "daquele número"? Mesma regra de `resolveIgnoreTargets` (legada sem número: só com um
+ * WhatsApp na conta). `singleWhatsapp` é memo do chamador.
+ */
+async function conversationOnNumber(
+  ctx: ReadCtx,
+  c: Doc<"conversations">,
+  channelConfigId: Id<"channelConfigs">,
+  memo: { singleWhatsapp?: boolean },
+): Promise<boolean> {
+  if (c.channelConfigId !== undefined) return c.channelConfigId === channelConfigId;
+  if (memo.singleWhatsapp === undefined) {
+    const wa = await whatsappChannelsOf(ctx, c.organizationId);
+    memo.singleWhatsapp = wa.length === 1 && wa[0]._id === channelConfigId;
+  }
+  return memo.singleWhatsapp;
+}
+
+/**
  * Leitura pura (query ou mutation), só índices. `createdSince` (varredura): só conversas criadas a partir
  * daí entram como alvo.
  */
@@ -124,9 +142,14 @@ export async function resolveIgnoreTargets(
     channelConfigId: Id<"channelConfigs">;
     phone: string;
     createdSince?: number;
+    /** Contato da conversa marcada: entra mesmo com o telefone gravado sem DDI/formatado (busca por grafia falha). */
+    knownContacts?: ReadonlyArray<Doc<"contacts">>;
   },
 ): Promise<IgnoreTargets> {
   const contacts = await findContactsByPhoneCandidates(ctx, args.organizationId, args.phone);
+  for (const known of args.knownContacts ?? []) {
+    if (known.organizationId === args.organizationId && !contacts.some((c) => c._id === known._id)) contacts.push(known);
+  }
   const leadsByContact = new Map<Id<"contacts">, Doc<"leads">[]>();
   const conversationsByLead = new Map<Id<"leads">, Doc<"conversations">[]>();
   const leadsById = new Map<Id<"leads">, Doc<"leads">>();
@@ -240,6 +263,8 @@ export type ResolvedPair = {
   /** Só dígitos. */
   phone: string;
   conversation: Doc<"conversations"> | null;
+  /** Contato da conversa (forma por conversa); `null` na forma por par. */
+  contact: Doc<"contacts"> | null;
 };
 
 /**
@@ -268,17 +293,32 @@ export async function resolvePair(
     if (!channel || channel.organizationId !== org._id || channel.channel !== "whatsapp") throw new ConvexError(NO_CHANNEL_ERROR);
     const lead = conversation.leadId ? await ctx.db.get(conversation.leadId) : null;
     const contact = lead?.contactId ? await ctx.db.get(lead.contactId) : null;
-    const raw = contact?.whatsappNumber ?? contact?.phone ?? "";
-    const phone = ignoredPhoneCandidates(raw)[0];
+    const phone = contactPairPhone(contact, org);
     if (!phone) throw new ConvexError("Este contato não tem telefone.");
-    return { channel, phone, conversation };
+    return { channel, phone, conversation, contact: contact && contact.organizationId === org._id ? contact : null };
   }
   if (!args.channelConfigId || !args.phone) throw new ConvexError("Informe o número conectado e o telefone.");
   const channel = await ctx.db.get(args.channelConfigId);
   if (!channel || channel.organizationId !== org._id) throw new ConvexError("Número não encontrado");
   if (channel.channel !== "whatsapp") throw new ConvexError(WHATSAPP_ONLY_ERROR);
   const phone = normalizeInputPhone(args.phone, org);
-  return { channel, phone, conversation: null };
+  return { channel, phone, conversation: null, contact: null };
+}
+
+/**
+ * Telefone do par a partir do contato: `whatsappNumber` (o JID real que o provedor manda) quando existe;
+ * senão `phone` normalizado com o país da org, igual ao "Adicionar número" ("(81) 99999-1234" vira
+ * "5581999991234" e casa com o que o ingest recebe). Só cai nos dígitos crus quando a normalização
+ * recusa (número curto/estranho): melhor gravar a linha com o que existe do que não marcar.
+ */
+function contactPairPhone(contact: Doc<"contacts"> | null, org: Doc<"organizations">): string | null {
+  if (!contact) return null;
+  const wa = ignoredPhoneCandidates(contact.whatsappNumber ?? "")[0];
+  if (wa) return wa;
+  if (!contact.phone) return null;
+  const r = normalizeCampaignPhone(contact.phone, resolveDefaultCountry(org.settings));
+  if (r.ok) return r.phone;
+  return ignoredPhoneCandidates(contact.phone)[0] ?? null;
 }
 
 /** Telefone digitado ("Adicionar número"): porta `normalizeCampaignPhone` com o país da org. */
@@ -349,8 +389,13 @@ export async function buildIgnorePreview(
     organizationId: org._id,
     channelConfigId: pair.channel._id,
     phone: pair.phone,
+    knownContacts: pair.contact ? [pair.contact] : [],
   });
   const refusal = await ignoreRefusal(ctx, { ...args, channel: pair.channel, targets: targets.targetConversations });
+  // Recusado: só o motivo e o que a pessoa já digitou/vê (número e 4 dígitos). Nada sobre o par (se já está
+  // fora do CRM, quantas conversas, negócio aberto): a prévia não pode virar sonda de número alheio.
+  // Aceito: quem PODE marcar (dono/admin) e já sabe o telefone inteiro descobre `alreadyIgnored`.
+  if (refusal !== null) return refusedPreview(refusal, pair);
   const existing = await findIgnoredChat(ctx, { channelConfigId: pair.channel._id, phone: pair.phone });
   const portfolioOn = modulesOf(org).memberScope;
   const deleteIds = new Set<string>(targets.leadsToDelete.map((l) => l._id));
@@ -386,8 +431,7 @@ export async function buildIgnorePreview(
   const mixedHistoryPossible =
     !portfolioOn && hasTargets && (await whatsappChannelsOf(ctx, org._id)).length >= 2;
   return {
-    allowed: refusal === null,
-    ...(refusal ? { refusal } : {}),
+    allowed: true,
     alreadyIgnored: existing !== null,
     channelLabel: channelLabel(pair.channel),
     phoneLast4: maskPhoneLast4(pair.phone),
@@ -400,6 +444,25 @@ export async function buildIgnorePreview(
     campaignOrAdOrigin,
     conversationOnOtherNumber: !portfolioOn && !hasTargets && targets.hasOtherNumberConversation,
     mixedHistoryPossible,
+  };
+}
+
+function refusedPreview(refusal: string, pair: ResolvedPair): IgnorePreview {
+  return {
+    allowed: false,
+    refusal,
+    alreadyIgnored: false,
+    channelLabel: channelLabel(pair.channel),
+    phoneLast4: maskPhoneLast4(pair.phone),
+    messageCount: 0,
+    conversationsToDelete: 0,
+    leadWillBeDeleted: false,
+    contactWillBeDeleted: false,
+    openDeal: null,
+    aiHandled: false,
+    campaignOrAdOrigin: false,
+    conversationOnOtherNumber: false,
+    mixedHistoryPossible: false,
   };
 }
 
@@ -443,6 +506,7 @@ export async function setChatIgnoredCore(
     organizationId: org._id,
     channelConfigId: channel._id,
     phone: pair.phone,
+    knownContacts: pair.contact ? [pair.contact] : [],
   });
   const refusal = await ignoreRefusal(ctx, { org, member, channel, scope, targets: targets.targetConversations });
   if (refusal) throw new ConvexError(refusal);
@@ -453,7 +517,7 @@ export async function setChatIgnoredCore(
     // Repetição (ou sobra de um ingest atrasado): sem linha nova nem contagem; a limpeza é idempotente.
     if (targets.targetConversations.length > 0) {
       for (const c of targets.targetConversations) await quietConversation(ctx, c, member, now);
-      await scheduleIgnoreCleanup(ctx, { organizationId: org._id, channelConfigId: channel._id, actorId: member._id, targets });
+      await scheduleIgnoreCleanup(ctx, { organizationId: org._id, channelConfigId: channel._id, actorId: member._id, targets, quietedAt: now });
     }
     return {
       ignoredChatId: existing._id,
@@ -520,7 +584,7 @@ export async function setChatIgnoredCore(
   }
 
   if (targets.targetConversations.length > 0) {
-    await scheduleIgnoreCleanup(ctx, { organizationId: org._id, channelConfigId: channel._id, actorId: member._id, targets });
+    await scheduleIgnoreCleanup(ctx, { organizationId: org._id, channelConfigId: channel._id, actorId: member._id, targets, quietedAt: now });
   }
   // Ingest com snapshot do número de ANTES da marcação pode gravar segundos depois: uma varredura barata.
   await ctx.scheduler.runAfter(SWEEP_DELAY_MS, internal.ignoredChats.internalSweepIgnoredChat, { ignoredChatId });
@@ -614,6 +678,8 @@ async function notifyAdminsOfRemovedDeal(
     .take(200);
   for (const m of members) {
     if (m.type !== "human" || (m.role !== "admin" && m.role !== "manager")) continue;
+    // Quem marcou não se avisa (o `createNotification` já ignora ator = destinatário; explícito aqui).
+    if (m._id === args.actor._id) continue;
     await createNotification(ctx, {
       organizationId: args.org._id,
       memberId: m._id,
@@ -640,16 +706,23 @@ async function scheduleIgnoreCleanup(
     channelConfigId: Id<"channelConfigs">;
     actorId: Id<"teamMembers">;
     targets: IgnoreTargets;
+    /** `archivedAt` que `quietConversation` gravou agora (conversa que muda de número é desarquivada só se for este). */
+    quietedAt: number;
+    /** Varredura: leads sem conversa criados pelo ingest atrasado (saem como os outros). */
+    extraLeadIds?: ReadonlyArray<Id<"leads">>;
   },
 ): Promise<void> {
+  const leadIds = new Set<Id<"leads">>(args.targets.leadsToDelete.map((l) => l._id));
+  for (const id of args.extraLeadIds ?? []) leadIds.add(id);
   await ctx.scheduler.runAfter(0, internal.ignoredChats.internalCleanupIgnoredChat, {
     organizationId: args.organizationId,
     channelConfigId: args.channelConfigId,
     actorId: args.actorId,
     conversationIds: args.targets.targetConversations.map((c) => c._id),
-    leadIdsToDelete: args.targets.leadsToDelete.map((l) => l._id),
+    leadIdsToDelete: [...leadIds],
     contactIds: args.targets.contacts.map((c) => c._id),
     phase: "redact",
+    quietedAt: args.quietedAt,
   });
 }
 
@@ -662,22 +735,28 @@ async function scheduleIgnoreCleanup(
  * ativo), responsável pelo número, ou quem a política deixa marcar naquele número; com a Carteira ligada o
  * restrito precisa ser quem marcou ou responsável pelo número (`anyAgent` não reabre número alheio).
  */
+export async function canUnsetChatIgnored(
+  ctx: ReadCtx,
+  args: { org: Doc<"organizations">; member: Doc<"teamMembers">; row: Doc<"ignoredChats">; channel: Doc<"channelConfigs"> | null },
+): Promise<boolean> {
+  const { org, member, row, channel } = args;
+  if (row.organizationId !== org._id || member.organizationId !== org._id) return false;
+  if (member.type !== "human") return false;
+  const isSetter = row.setBy === member._id;
+  const isOwner = channel?.ownerMemberIds?.includes(member._id) === true;
+  if (isSetter || isOwner) return true;
+  if (channel === null || !canIgnore(member, policyOf(org), channel)) return false;
+  const scope = await loadMemberScope(ctx, member, org);
+  return scope.all || ownsChannel(scope, row.channelConfigId);
+}
+
 export async function unsetChatIgnoredCore(
   ctx: MutationCtx,
   args: { org: Doc<"organizations">; member: Doc<"teamMembers">; row: Doc<"ignoredChats"> },
 ): Promise<void> {
   const { org, member, row } = args;
-  if (row.organizationId !== org._id || member.organizationId !== org._id) throw new ConvexError(UNSET_NOT_ALLOWED_ERROR);
-  const channel = await ctx.db.get(row.channelConfigId);
-  if (member.type !== "human") throw new ConvexError(UNSET_NOT_ALLOWED_ERROR);
-  const isSetter = row.setBy === member._id;
-  const isOwner = channel?.ownerMemberIds?.includes(member._id) === true;
-  const byPolicy = channel !== null && canIgnore(member, policyOf(org), channel);
-  if (!isSetter && !isOwner && !byPolicy) throw new ConvexError(UNSET_NOT_ALLOWED_ERROR);
-  if (!isSetter && !isOwner) {
-    const scope = await loadMemberScope(ctx, member, org);
-    if (!scope.all && !ownsChannel(scope, row.channelConfigId)) throw new ConvexError(UNSET_NOT_ALLOWED_ERROR);
-  }
+  const channel = row.organizationId === org._id ? await ctx.db.get(row.channelConfigId) : null;
+  if (!(await canUnsetChatIgnored(ctx, { org, member, row, channel }))) throw new ConvexError(UNSET_NOT_ALLOWED_ERROR);
 
   const now = Date.now();
   await ctx.db.delete(row._id);
@@ -722,6 +801,7 @@ export type CleanupArgs = {
   phase: "redact" | "heads";
   contactIdsToDelete?: Id<"contacts">[];
   auditCursor?: { entity: number; after: number };
+  quietedAt?: number;
 };
 
 export type CleanupStats = {
@@ -733,6 +813,8 @@ export type CleanupStats = {
   leadsDeleted: number;
   contactsDeleted: number;
   conversationsHandedOff: number;
+  /** Conversas que deixaram de ser do número marcado antes da fase `heads`: ficam. */
+  conversationsSkipped: number;
   rescheduled: boolean;
 };
 
@@ -771,6 +853,7 @@ export async function runIgnoreCleanupStep(ctx: MutationCtx, args: CleanupArgs):
     leadsDeleted: 0,
     contactsDeleted: 0,
     conversationsHandedOff: 0,
+    conversationsSkipped: 0,
     rescheduled: false,
   };
   const now = Date.now();
@@ -798,9 +881,8 @@ export async function runIgnoreCleanupStep(ctx: MutationCtx, args: CleanupArgs):
     }
   }
 
-  const handoffIds = await handoffIdsOf(ctx, args.conversationIds, args.leadIdsToDelete);
-
   if (args.phase === "redact") {
+    const handoffIds = await handoffIdsOf(ctx, args.conversationIds, args.leadIdsToDelete);
     const leadIdsForTitles = new Set<Id<"leads">>(args.leadIdsToDelete);
     for (const c of conversations) if (c.leadId) leadIdsForTitles.add(c.leadId);
     const titleLeads = (await Promise.all([...leadIdsForTitles].map((id) => ctx.db.get(id)))).filter(
@@ -868,8 +950,35 @@ export async function runIgnoreCleanupStep(ctx: MutationCtx, args: CleanupArgs):
   }
 
   // ── Fase heads ──
+  // Carteira desligada: a conversa pode ter passado para OUTRO número desde a marcação (ou entre execuções).
+  // A que não é mais do número marcado fica, com o lead dela (`releaseConversation`).
+  const memo: { singleWhatsapp?: boolean } = {};
+  const live: Doc<"conversations">[] = [];
+  for (const c of conversations) {
+    if (await conversationOnNumber(ctx, c, args.channelConfigId, memo)) live.push(c);
+    else {
+      await releaseConversation(ctx, c, args.quietedAt, now);
+      stats.conversationsSkipped++;
+    }
+  }
+  const liveIds = new Set<string>(live.map((c) => c._id));
+
+  // Recheque de cada lead: só sai se TODAS as conversas dele ainda são alvo (uma nova em outro canal/número,
+  // ou uma que mudou de número, faz o lead ficar). Lead sem conversa nenhuma (varredura: ingest atrasado
+  // criou contato/lead e o reforço descartou a mensagem) também sai.
+  const leadsNow: Doc<"leads">[] = [];
+  for (const leadId of args.leadIdsToDelete) {
+    const lead = await ctx.db.get(leadId);
+    if (!lead || lead.organizationId !== args.organizationId) continue;
+    const convs = await ctx.db.query("conversations").withIndex("by_lead", (q) => q.eq("leadId", lead._id)).take(LEAD_CONVERSATIONS_SCAN);
+    if (convs.length >= LEAD_CONVERSATIONS_SCAN || !convs.every((c) => liveIds.has(c._id))) continue;
+    leadsNow.push(lead);
+  }
+  const deleteNowIds = new Set<string>(leadsNow.map((l) => l._id));
+
   const budget: WriteBudget = { left: CLEANUP_HEADS_BUDGET };
-  const done = await deleteSideRows(ctx, args, conversations, handoffIds, deleteLeadIds, budget, stats);
+  const liveHandoffIds = await handoffIdsOf(ctx, live.map((c) => c._id), leadsNow.map((l) => l._id));
+  const done = await deleteSideRows(ctx, args, live, liveHandoffIds, deleteNowIds, budget, stats);
   if (!done) {
     await ctx.scheduler.runAfter(0, internal.ignoredChats.internalCleanupIgnoredChat, {
       ...cleanupJobArgs(args),
@@ -881,21 +990,20 @@ export async function runIgnoreCleanupStep(ctx: MutationCtx, args: CleanupArgs):
     return stats;
   }
 
-  const targetIds = new Set<string>(args.conversationIds);
   const deletedLeads: Id<"leads">[] = [];
   const deletedContacts: Id<"contacts">[] = [];
-  const toDeleteContacts = new Set<string>(contactIdsToDelete);
-  for (const leadId of args.leadIdsToDelete) {
-    const lead = await ctx.db.get(leadId);
-    if (!lead || lead.organizationId !== args.organizationId) continue;
-    // Recheque: uma conversa nova (outro canal, outro número) apareceu entre a marcação e agora? O lead fica.
-    const convs = await ctx.db.query("conversations").withIndex("by_lead", (q) => q.eq("leadId", lead._id)).take(LEAD_CONVERSATIONS_SCAN);
-    if (convs.length >= LEAD_CONVERSATIONS_SCAN || !convs.every((c) => targetIds.has(c._id))) continue;
+  // Candidatos da primeira execução (a redação precisou deles); a decisão é refeita aqui, na hora de apagar.
+  const contactCandidates = new Set<string>(contactIdsToDelete);
+  for (const lead of leadsNow) {
+    const deleteContact =
+      lead.contactId !== undefined &&
+      contactCandidates.has(lead.contactId) &&
+      (await contactStillDeletable(ctx, args.organizationId, lead.contactId, deleteNowIds));
     const { deletedContactId } = await hardDeleteLead(ctx, {
       lead,
       actorId: args.actorId,
       actorType: "human",
-      deleteContact: lead.contactId !== undefined && toDeleteContacts.has(lead.contactId),
+      deleteContact,
       redactPersonalData: true,
     });
     deletedLeads.push(lead._id);
@@ -907,9 +1015,10 @@ export async function runIgnoreCleanupStep(ctx: MutationCtx, args: CleanupArgs):
   }
   await scheduleLeadCascade(ctx, { organizationId: args.organizationId, leadIds: deletedLeads, contactIds: deletedContacts });
 
-  // Conversa cujo lead FICA (ou sem lead): sai sozinha pela continuação da exclusão de conversa.
+  // Conversa cujo lead FICA (ou sem lead): sai sozinha pela continuação da exclusão de conversa. Só as que
+  // AINDA são do número (`live`, relidas nesta mesma transação).
   const deletedLeadSet = new Set<string>(deletedLeads);
-  for (const c of conversations) {
+  for (const c of live) {
     if (c.leadId && deletedLeadSet.has(c.leadId)) continue;
     const leadGone = c.leadId ? (await ctx.db.get(c.leadId)) === null : false;
     await ctx.scheduler.runAfter(0, internal.conversations.internalContinueOrphanDelete, {
@@ -923,6 +1032,37 @@ export async function runIgnoreCleanupStep(ctx: MutationCtx, args: CleanupArgs):
   return stats;
 }
 
+/**
+ * Conversa que deixou de ser do número marcado (Carteira desligada, o contato falou por outro número): fica.
+ * Volta do arquivo SÓ se fomos nós que arquivamos (`archivedAt` igual ao instante gravado por
+ * `quietConversation`). A pausa da IA fica: `MAX_SAFE_INTEGER` também é a pausa manual e a do repasse,
+ * então não dá para saber se fomos nós; quem atende retoma a IA na conversa.
+ */
+async function releaseConversation(
+  ctx: MutationCtx,
+  c: Doc<"conversations">,
+  quietedAt: number | undefined,
+  now: number,
+): Promise<void> {
+  if (quietedAt === undefined || c.archivedAt !== quietedAt) return;
+  await ctx.db.patch(c._id, { archivedAt: undefined, updatedAt: now });
+}
+
+/** O contato ainda pode sair? Relido na hora (agendamento/identidade/grupo novos entre as fases o mantêm). */
+async function contactStillDeletable(
+  ctx: MutationCtx,
+  organizationId: Id<"organizations">,
+  contactId: Id<"contacts">,
+  leadIdsToDelete: ReadonlySet<string>,
+): Promise<boolean> {
+  const contact = await ctx.db.get(contactId);
+  if (!contact || contact.organizationId !== organizationId) return false;
+  const leads = (
+    await ctx.db.query("leads").withIndex("by_contact", (q) => q.eq("contactId", contactId)).take(IGNORE_LEADS_CAP + 1)
+  ).filter((l) => l.organizationId === organizationId);
+  return await contactDeletable(ctx, contact, leads, leadIdsToDelete);
+}
+
 function cleanupJobArgs(args: CleanupArgs) {
   return {
     organizationId: args.organizationId,
@@ -931,6 +1071,7 @@ function cleanupJobArgs(args: CleanupArgs) {
     conversationIds: args.conversationIds,
     leadIdsToDelete: args.leadIdsToDelete,
     contactIds: args.contactIds,
+    ...(args.quietedAt !== undefined ? { quietedAt: args.quietedAt } : {}),
   };
 }
 
@@ -1009,17 +1150,38 @@ async function deleteSideRows(
 // Varredura (+120 s) e cascata do número excluído
 // ─────────────────────────────────────────────────────────────────────────────
 
-/** Re-resolve o par e limpa conversas criadas a partir da marcação (ingest com snapshot velho). */
+/**
+ * Re-resolve o par e limpa o que um ingest com snapshot velho gravou a partir da marcação (folga de 60 s):
+ *  - conversas do número criadas desde então (silencia agora, limpeza pelo job);
+ *  - leads SEM nenhuma conversa criados desde então, de contatos do par, sem número ou do número marcado
+ *    (corrida: a marcação caiu entre o portão da action e `internalRouteInbound`; contato/lead nasceram e o
+ *    reforço descartou a mensagem). Saem pelo mesmo job (redação + `hardDeleteLead` redigido).
+ * Devolve quantas conversas + leads sem conversa entraram na limpeza.
+ */
 export async function sweepIgnoredChat(ctx: MutationCtx, ignoredChatId: Id<"ignoredChats">): Promise<number> {
   const row = await ctx.db.get(ignoredChatId);
   if (!row) return 0;
+  const since = row.setAt - SWEEP_SLACK_MS;
   const targets = await resolveIgnoreTargets(ctx, {
     organizationId: row.organizationId,
     channelConfigId: row.channelConfigId,
     phone: row.phone,
-    createdSince: row.setAt - SWEEP_SLACK_MS,
+    createdSince: since,
   });
-  if (targets.targetConversations.length === 0) return 0;
+  const orphanLeads: Id<"leads">[] = [];
+  for (const contact of targets.contacts) {
+    for (const lead of targets.leadsByContact.get(contact._id) ?? []) {
+      if (lead.createdAt < since) continue;
+      if (lead.channelConfigId !== undefined && lead.channelConfigId !== row.channelConfigId) continue;
+      const anyConversation = await ctx.db
+        .query("conversations")
+        .withIndex("by_lead", (q) => q.eq("leadId", lead._id))
+        .first();
+      if (!anyConversation) orphanLeads.push(lead._id);
+    }
+  }
+  const found = targets.targetConversations.length + orphanLeads.length;
+  if (found === 0) return 0;
   const setter = await ctx.db.get(row.setBy);
   const now = Date.now();
   for (const c of targets.targetConversations) {
@@ -1030,9 +1192,37 @@ export async function sweepIgnoredChat(ctx: MutationCtx, ignoredChatId: Id<"igno
     channelConfigId: row.channelConfigId,
     actorId: row.setBy,
     targets,
+    quietedAt: now,
+    extraLeadIds: orphanLeads,
   });
-  console.log("[ignoredChats] varredura", { conversations: targets.targetConversations.length });
-  return targets.targetConversations.length;
+  console.log("[ignoredChats] varredura", { conversations: targets.targetConversations.length, leadsWithoutConversation: orphanLeads.length });
+  return found;
+}
+
+/**
+ * Número excluído com gente fora do CRM: UMA linha de auditoria `high` dizendo quantas marcações somem
+ * junto (sem telefone). Chamada por `channelConfigs.deleteChannelConfig`, que ainda tem o doc; as linhas
+ * saem depois na cascata (`deleteIgnoredChatsOfChannel`).
+ */
+export async function auditIgnoredListDroppedWithChannel(
+  ctx: MutationCtx,
+  args: { channel: Doc<"channelConfigs">; actor: Doc<"teamMembers">; now: number },
+): Promise<void> {
+  const rows = args.channel.ignoredCount ?? 0;
+  if (rows <= 0) return;
+  const label = channelLabel(args.channel);
+  await ctx.db.insert("auditLogs", {
+    organizationId: args.channel.organizationId,
+    entityType: "channelConfig",
+    entityId: args.channel._id,
+    action: "delete",
+    actorId: args.actor._id,
+    actorType: args.actor.type === "ai" ? "ai" : "human",
+    metadata: { via: "private_contacts", op: "drop_with_channel", channelLabel: label, rows },
+    description: `${rows} contato(s) fora do CRM em ${label} deixaram de valer com a exclusão do número`,
+    severity: "high",
+    createdAt: args.now,
+  });
 }
 
 /**

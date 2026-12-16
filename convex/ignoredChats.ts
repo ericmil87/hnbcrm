@@ -24,6 +24,7 @@ import type { Doc } from "./_generated/dataModel";
 import { assertConversationAccess, canAccessConversation, loadMemberScope } from "./lib/memberScopeDb";
 import { findIgnoredChat } from "./lib/ignoredChatsDb";
 import {
+  canUnsetChatIgnored,
   buildIgnorePreview,
   normalizeInputPhone,
   resolvePair,
@@ -297,16 +298,19 @@ export const unsetChatIgnored = mutation({
     if (!org) throw new ConvexError("Organização não encontrada");
     let row: Doc<"ignoredChats"> | null = null;
     if (args.ignoredChatId) {
+      // Por id (veio de `listMyIgnoredChats`): sem permissão = erro, como antes.
       row = await ctx.db.get(args.ignoredChatId);
+      if (!row || row.organizationId !== args.organizationId) return { removed: false };
     } else if (args.channelConfigId && args.phone) {
+      // Pelo par (telefone digitado): sem permissão a resposta é IGUAL a "não há linha", senão a chamada
+      // diria a quem não pode voltar que aquele telefone está fora do CRM naquele número.
       const channel = await ctx.db.get(args.channelConfigId);
       if (!channel || channel.organizationId !== args.organizationId) return { removed: false };
       row = await findIgnoredChat(ctx, { channelConfigId: channel._id, phone: normalizeInputPhone(args.phone, org) });
+      if (!row || !(await canUnsetChatIgnored(ctx, { org, member, row, channel }))) return { removed: false };
     } else {
       throw new ConvexError("Informe o contato a devolver ao CRM.");
     }
-    // Já devolvido (ou de outra org): nada a fazer, sem revelar nada.
-    if (!row || row.organizationId !== args.organizationId) return { removed: false };
     await unsetChatIgnoredCore(ctx, { org, member, row });
     return { removed: true };
   },
@@ -321,6 +325,7 @@ const cleanupStatsValidator = v.object({
   leadsDeleted: v.number(),
   contactsDeleted: v.number(),
   conversationsHandedOff: v.number(),
+  conversationsSkipped: v.number(),
   rescheduled: v.boolean(),
 });
 
@@ -339,6 +344,8 @@ export const internalCleanupIgnoredChat = internalMutation({
     phase: v.union(v.literal("redact"), v.literal("heads")),
     contactIdsToDelete: v.optional(v.array(v.id("contacts"))),
     auditCursor: v.optional(v.object({ entity: v.number(), after: v.number() })),
+    // Instante gravado em `archivedAt` pela marcação (conversa que muda de número só desarquiva se for este).
+    quietedAt: v.optional(v.number()),
   },
   returns: cleanupStatsValidator,
   handler: async (ctx, args) => await runIgnoreCleanupStep(ctx, args),

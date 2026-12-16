@@ -65,7 +65,6 @@ import { getOrgUsageMonthly } from "./lib/attendanceLedger";
 import { monthKeyUtc, monthStartUtcMs } from "./lib/aiSpend";
 import { PLAN_QUOTA_PAUSE_CODE, resumePlanQuotaCampaign } from "./lib/campaignHooks";
 import { outboundBlockedFor } from "./lib/readOnly";
-import { IGNORED_CHAT_SEND_ERROR } from "./lib/ignoredChats";
 import { isChatIgnored } from "./lib/ignoredChatsDb";
 
 /** `campaignRecipients.skipReason` do destinatário fora do CRM no número da campanha. */
@@ -342,7 +341,9 @@ export const tick = internalMutation({
         ctx,
         recipient,
         "skipped",
-        { skipReason: IGNORED_CHAT_SKIP_REASON, lastError: IGNORED_CHAT_SEND_ERROR },
+        // Sem `lastError`: o texto ao lado do telefone diria a quem vê a campanha que o contato é
+        // particular. A tela mostra o motivo neutro ("Não enviado por este número").
+        { skipReason: IGNORED_CHAT_SKIP_REASON },
         { now, force: true }
       );
       const fresh = (await ctx.db.get(campaign._id))!;

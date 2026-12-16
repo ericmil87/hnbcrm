@@ -67,13 +67,27 @@ export function redactString(text: string, needles: RedactionNeedles): string {
   return out;
 }
 
-/** Recursivo sobre strings, listas e objetos (`metadata`/`changes` são `v.any`). */
+/**
+ * Formato de id do Convex: 31–37 caracteres [0-9a-z] sem separador (produção) ou "123;tabela" (convex-test).
+ * Conservador: nome de pessoa não tem esse formato, e trocar um pedaço de id quebraria o link da auditoria.
+ */
+const CONVEX_ID_SHAPE = /^(?:[0-9a-z]{31,37}|\d+;[A-Za-z_]+)$/;
+export function looksLikeConvexId(value: string): boolean {
+  return CONVEX_ID_SHAPE.test(value);
+}
+
+/** Chave de id (`leadId`, `conversationIds`, `_id`): o valor nunca é texto livre. */
+function isIdKey(key: string): boolean {
+  return /(?:Id|Ids|_id)$/.test(key);
+}
+
+/** Recursivo sobre strings, listas e objetos (`metadata`/`changes` são `v.any`). Ids ficam intactos. */
 export function redactValue(value: unknown, needles: RedactionNeedles): unknown {
-  if (typeof value === "string") return redactString(value, needles);
+  if (typeof value === "string") return looksLikeConvexId(value) ? value : redactString(value, needles);
   if (Array.isArray(value)) return value.map((v) => redactValue(v, needles));
   if (value !== null && typeof value === "object") {
     const out: Record<string, unknown> = {};
-    for (const [k, v] of Object.entries(value as Record<string, unknown>)) out[k] = redactValue(v, needles);
+    for (const [k, v] of Object.entries(value as Record<string, unknown>)) out[k] = isIdKey(k) ? v : redactValue(v, needles);
     return out;
   }
   return value;

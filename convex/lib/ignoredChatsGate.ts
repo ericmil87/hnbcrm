@@ -10,8 +10,8 @@
  *  1. portão principal ANTES de `whatsapp.internalRouteInbound` (contato/lead) e do download de mídia:
  *     `bridge.internalIngestBridgeMessage` (recebida, `fromMe`, histórico) e `whatsapp.internalIngestMessage`
  *     (API oficial) chamam `internal.ignoredChatsGate.internalIsChatIgnored` SÓ com `ignoredCount > 0`
- *     no doc/snapshot que já têm; REST `/conversations/receive` (sem número) usa
- *     `internalIsPhoneIgnoredOnAnyChannel`;
+ *     no doc/snapshot que já têm; REST `/conversations/receive` (sem número) checa "em qualquer número da
+ *     org" dentro da mutation que já cria contato/lead (`assertRestReceiveNotIgnored`);
  *  2. reforço dentro de `conversations.internalReceiveMessage`/`internalReceiveDeviceMessage`: o chamador
  *     que tem o número passa `...ignoredGateArg(config, phone)` (vazio sem `ignoredCount`), a mutation
  *     relê a linha e, marcada, não grava nada e descarta o blob/`files` que o chamador já gravou.
@@ -21,9 +21,9 @@
  * e passa pelos dois pontos sem ler nada. Fechar aqui custaria um `get` do número por mensagem para todas
  * as contas; quem fecha é a varredura que a porta de marcar agenda 2 minutos depois de cada marcação.
  *
- * SAÍDA: `assertConversationSendNotIgnored` (envio humano via `assertManualSendAllowed`, agendar) e
- * `conversationSendIgnored` (entrega da agendada); o dispatch do WhatsApp é a última barreira de todo
- * envio automático (IA, follow-up, campanha, boas-vindas, Copiloto, Telegram).
+ * SAÍDA: `assertConversationSendNotIgnored` (envio humano via `assertManualSendAllowed`, agendar); o
+ * dispatch do WhatsApp é a última barreira de todo envio (IA, follow-up, campanha, boas-vindas, Copiloto,
+ * Telegram e a agendada que vence depois da marcação; marcar já cancela as agendadas pendentes).
  */
 import { ConvexError, v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
@@ -31,7 +31,7 @@ import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { resolveConversationChannelConfig } from "./channelResolve";
 import { discardUnlinkedAttachments } from "./fileRefs";
 import { IGNORED_CHAT_SEND_ERROR } from "./ignoredChats";
-import { findIgnoredChat, isChatIgnored } from "./ignoredChatsDb";
+import { findIgnoredChat, isChatIgnored, isPhoneIgnoredOnAnyChannel } from "./ignoredChatsDb";
 import { getLeadRef } from "./leadRef";
 
 /** Arg opcional de `internalReceiveMessage`/`internalReceiveDeviceMessage`: "confira este telefone". */
@@ -69,6 +69,30 @@ export async function discardIfIgnoredOnIngest(
   if (!row) return false;
   await discardUnlinkedAttachments(ctx, args.organizationId, args.attachments);
   return true;
+}
+
+/**
+ * REST `/conversations/receive` (WhatsApp, sem número): o portão roda DENTRO da mutation que a rota já
+ * chama antes de criar contato/lead (`contacts.internalFindOrCreateContact` com o telefone,
+ * `leads.internalEnsureLeadForContact` com o `contactId`), sem chamada de função a mais. Marcado em algum
+ * número da org = `ConvexError({code: REST_RECEIVE_DISCARDED})`, nada gravado; a rota responde com a
+ * forma de sucesso (`messageId: null`). Org sem nenhuma linha: uma faixa de índice vazia.
+ */
+export const REST_RECEIVE_DISCARDED = "private_contact_discarded";
+export async function assertRestReceiveNotIgnored(
+  ctx: QueryCtx | MutationCtx,
+  args: { organizationId: Id<"organizations">; phone: string | undefined | null },
+): Promise<void> {
+  if (!args.phone) return;
+  if (await isPhoneIgnoredOnAnyChannel(ctx, { organizationId: args.organizationId, phone: args.phone })) {
+    throw new ConvexError({ code: REST_RECEIVE_DISCARDED });
+  }
+}
+export function isRestReceiveDiscarded(error: unknown): boolean {
+  const data = (error as { data?: unknown } | null)?.data;
+  if (typeof data === "object" && data !== null && (data as { code?: unknown }).code === REST_RECEIVE_DISCARDED) return true;
+  // Atravessando `runMutation` o `data` pode chegar serializado na mensagem (convex-test faz assim).
+  return error instanceof Error && error.message.includes(`"code":"${REST_RECEIVE_DISCARDED}"`);
 }
 
 type ChannelLike = { _id: Id<"channelConfigs">; ignoredCount?: number | null } | null;

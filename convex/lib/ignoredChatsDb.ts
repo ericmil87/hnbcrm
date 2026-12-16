@@ -49,10 +49,11 @@ export async function isPhoneIgnoredOnAnyChannel(
     .withIndex("by_organization_and_channel_config", (q) => q.eq("organizationId", args.organizationId))
     .first();
   if (!any) return false;
+  // Teto de 100 números por org (o mesmo de `lib/ignoredChatsOps.ts`): só roda com alguma linha na org.
   const channels = await ctx.db
     .query("channelConfigs")
     .withIndex("by_organization", (q) => q.eq("organizationId", args.organizationId))
-    .collect();
+    .take(100);
   for (const channel of channels) {
     if (await isChatIgnored(ctx, { channel, phone: args.phone })) return true;
   }

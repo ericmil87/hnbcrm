@@ -16,8 +16,9 @@ import { metricsOutboundPatch } from "./lib/metricsHooks";
 import { outboundTranslationInsertFields } from "./lib/translationOps";
 import { withMessageSearch } from "./lib/messageSearch";
 import { assertOutboundAllowed, outboundBlockedFor } from "./lib/readOnly";
-import { IGNORED_CHAT_SEND_ERROR } from "./lib/ignoredChats";
-import { assertConversationSendNotIgnored, conversationSendIgnored } from "./lib/ignoredChatsGate";
+// Contatos fora do CRM: só ao agendar. A entrega não relê (marcar cancela as pendentes; o que escapar
+// para no dispatch, a última barreira).
+import { assertConversationSendNotIgnored } from "./lib/ignoredChatsGate";
 
 /** Em modo leitura a agendada é reavaliada a cada 6 h (pending, nunca failed). */
 export const READ_ONLY_RECHECK_MS = 6 * 60 * 60 * 1000;
@@ -258,11 +259,6 @@ export const deliver = internalMutation({
         status: "failed",
         error: e instanceof Error ? e.message : "Grupo indisponível",
       });
-      return null;
-    }
-    // Contatos fora do CRM (marcado depois de agendar): falha com o motivo, nunca lança.
-    if (await conversationSendIgnored(ctx, conversation)) {
-      await ctx.db.patch(args.scheduledMessageId, { status: "failed", error: IGNORED_CHAT_SEND_ERROR });
       return null;
     }
 
