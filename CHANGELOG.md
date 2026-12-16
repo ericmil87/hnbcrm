@@ -4,6 +4,13 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 
 ## [Unreleased]
 
+### Contatos: folha "Quem é …?" mais clara
+
+- **Lista de uma coluna:** cada tipo (Pessoal, Equipe, Fornecedor, Parceiro, Robô) aparece com ícone, nome e uma frase curta, no lugar da grade de botões iguais.
+- **"Lead" saiu da lista de tipos.** Quem chega por "Não é cliente…" não vê mais essa opção, só a explicação de que a IA para de responder e o contato sai do funil (dá para desfazer).
+- **Contato já marcado** (por exemplo, como Pessoal) ganha no topo o botão "Virar lead", com a frase "A IA volta a atender e o contato volta ao funil", e abaixo "ou trocar o tipo". O tipo atual vem marcado como "atual" e não é clicável.
+- **"Trocar tipo…" e a seleção em lote em Contatos** mostram "Cliente ou lead" como primeira linha. O título muda conforme a entrada: "Marina não é cliente?" ou "Quem é Marina?".
+
 ## [0.90.0] - 2026-12-16
 
 ### Mensagens recebidas não se perdem mais em momentos de muito movimento
@@ -20,13 +27,6 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 ### Segurança
 
 - A lista de conversas de um lead (no app e na API) confere se o lead pertence à sua organização antes de ler. Um identificador de lead de outra organização devolve lista vazia.
-
-### Contatos: folha "Quem é …?" mais clara
-
-- **Lista de uma coluna:** cada tipo (Pessoal, Equipe, Fornecedor, Parceiro, Robô) aparece com ícone, nome e uma frase curta, no lugar da grade de botões iguais.
-- **"Lead" saiu da lista de tipos.** Quem chega por "Não é cliente…" não vê mais essa opção, só a explicação de que a IA para de responder e o contato sai do funil (dá para desfazer).
-- **Contato já marcado** (por exemplo, como Pessoal) ganha no topo o botão "Virar lead", com a frase "A IA volta a atender e o contato volta ao funil", e abaixo "ou trocar o tipo". O tipo atual vem marcado como "atual" e não é clicável.
-- **"Trocar tipo…" e a seleção em lote em Contatos** mostram "Cliente ou lead" como primeira linha. O título muda conforme a entrada: "Marina não é cliente?" ou "Quem é Marina?".
 
 ### Atendente IA: conversa não fica mais muda por causa de uma resposta que travou
 
