@@ -4,23 +4,6 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 
 ## [Unreleased]
 
-## [0.90.0] - 2026-12-16
-
-### Mensagens recebidas não se perdem mais em momentos de muito movimento
-
-- **O que acontecia:** em instantes de muito movimento, a gravação de uma mensagem recebida (WhatsApp por QR code, Instagram ou Messenger) podia falhar por disputa interna e a mensagem não aparecia no CRM.
-- **Agora:** a gravação é repetida na hora, até 4 vezes em cerca de 2 segundos. A mensagem continua aparecendo uma vez só, na ordem em que chegou.
-- Vale também para anexos e para os avisos de entregue/lida: um aviso que falha não impede mais os seguintes do mesmo lote.
-
-### Saúde do canal: atualiza quando você pede
-
-- Em Configurações › Números conectados, o quadro "Saúde do canal" passa a carregar ao abrir a tela e ganhou o botão **Atualizar** (uma vez por minuto), com a indicação "Atualizado há X min". Antes ele se recalculava a cada mensagem enquanto a tela ficava aberta, o que pesava no sistema.
-- Em contas com muito movimento, os números são uma amostra das mensagens mais recentes (o quadro avisa quando é o caso). O alerta de taxa de falha alta continua aparecendo sozinho.
-
-### Segurança
-
-- A lista de conversas de um lead (no app e na API) confere se o lead pertence à sua organização antes de ler. Um identificador de lead de outra organização devolve lista vazia.
-
 ### Contatos fora do CRM (recurso opcional, desligado por padrão)
 
 - **Tirar uma conversa pessoal do CRM, por número.** Com o recurso ligado em Configurações, quem pode (por padrão o responsável pelo número, além de admin e gerente; a conta pode liberar para qualquer atendente ou restringir aos gestores) tira um contato do CRM naquele WhatsApp. Antes de confirmar aparece uma prévia: quantas mensagens somem (aproximado), se o lead e o contato saem junto, se havia negócio aberto e se a conversa passou pela IA. Não dá para desfazer o que foi apagado.
@@ -42,6 +25,23 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 - **"Lead" saiu da lista de tipos.** Quem chega por "Não é cliente…" não vê mais essa opção, só a explicação de que a IA para de responder e o contato sai do funil (dá para desfazer).
 - **Contato já marcado** (por exemplo, como Pessoal) ganha no topo o botão "Virar lead", com a frase "A IA volta a atender e o contato volta ao funil", e abaixo "ou trocar o tipo". O tipo atual vem marcado como "atual" e não é clicável.
 - **"Trocar tipo…" e a seleção em lote em Contatos** mostram "Cliente ou lead" como primeira linha. O título muda conforme a entrada: "Marina não é cliente?" ou "Quem é Marina?".
+
+## [0.90.0] - 2026-12-16
+
+### Mensagens recebidas não se perdem mais em momentos de muito movimento
+
+- **O que acontecia:** em instantes de muito movimento, a gravação de uma mensagem recebida (WhatsApp por QR code, Instagram ou Messenger) podia falhar por disputa interna e a mensagem não aparecia no CRM.
+- **Agora:** a gravação é repetida na hora, até 4 vezes em cerca de 2 segundos. A mensagem continua aparecendo uma vez só, na ordem em que chegou.
+- Vale também para anexos e para os avisos de entregue/lida: um aviso que falha não impede mais os seguintes do mesmo lote.
+
+### Saúde do canal: atualiza quando você pede
+
+- Em Configurações › Números conectados, o quadro "Saúde do canal" passa a carregar ao abrir a tela e ganhou o botão **Atualizar** (uma vez por minuto), com a indicação "Atualizado há X min". Antes ele se recalculava a cada mensagem enquanto a tela ficava aberta, o que pesava no sistema.
+- Em contas com muito movimento, os números são uma amostra das mensagens mais recentes (o quadro avisa quando é o caso). O alerta de taxa de falha alta continua aparecendo sozinho.
+
+### Segurança
+
+- A lista de conversas de um lead (no app e na API) confere se o lead pertence à sua organização antes de ler. Um identificador de lead de outra organização devolve lista vazia.
 
 ### Atendente IA: conversa não fica mais muda por causa de uma resposta que travou
 
