@@ -9,6 +9,10 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 - **Histórico do novo passo do funil.** Empresas que já tinham atendimento da IA antes do passo existir passam a ser marcadas com a data real do primeiro atendimento, e os dias antigos do funil são preenchidos (antes apareciam zerados e distorciam as taxas de conversão). Demonstração não conta.
 - **`except:` sem conta válida fica desligado.** Na configuração da coleta do painel de métricas, a opção "todas menos estas" só vale quando todas as contas da lista são válidas; lista vazia ou com qualquer erro de digitação deixa a coleta desligada, em vez de ligá-la para todas, inclusive a que se queria excluir.
 
+### Aviso quando o funil tem mais leads do que a tela mostra
+
+- **Funil com mais de 200 leads ativos agora avisa.** O quadro e a lista mostram os 200 leads mais recentes; antes os mais antigos ficavam de fora sem nenhum aviso. Agora uma faixa discreta diz "Mostrando os 200 leads mais recentes de N" (ou "de mais de 500" quando passa disso). Não aparece em funil pequeno nem nos arquivados.
+
 ### Medição do funil de ativação
 
 - **Conversa da página inicial medida.** Enviar a conversa do topo ou do fim da página inicial passa a contar (texto, sugestão de ramo ou anexo), assim como os botões "Começar" de Como começa, Preços, Funcionalidades e Manifesto. Só códigos, nunca o que foi digitado.
