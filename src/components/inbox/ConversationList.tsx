@@ -1,4 +1,6 @@
 import type { ReactNode, RefObject } from "react";
+import { OutOfCrmIcon } from "@/components/privateContacts/outOfCrmIcon";
+import { PRIVATE_CONTACTS_COPY } from "@/lib/privateContactsUi";
 import {
   Archive,
   ArrowLeft,
@@ -126,6 +128,8 @@ export interface ConversationListSelection {
   onLabel: (labelId: string) => void;
   /** "Não é cliente" / "Virar lead" em lote (ausente = sem `contacts:edit`). */
   relation?: ConversationListBulkRelation;
+  /** "Tirar do CRM" em lote (ausente = módulo desligado ou sem `inbox:reply`). */
+  ignore?: { targets: number; onIgnore: () => void };
 }
 
 export interface ConversationListBulkRelation {
@@ -392,6 +396,18 @@ function BulkBar({
             Não é cliente
           </Button>
         </>
+      )}
+      {selection.ignore && (
+        <Button
+          type="button"
+          variant="secondary"
+          size="sm"
+          disabled={selection.ignore.targets === 0}
+          onClick={selection.ignore.onIgnore}
+        >
+          <OutOfCrmIcon size={14} aria-hidden="true" />
+          {PRIVATE_CONTACTS_COPY.bulkAction}
+        </Button>
       )}
       <Menu
         ariaLabel="Etiquetar conversas selecionadas"

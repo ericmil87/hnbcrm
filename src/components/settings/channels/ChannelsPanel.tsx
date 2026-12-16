@@ -27,6 +27,7 @@ import { ChannelCard } from "./ChannelCard";
 import { ChannelLimitCta } from "./ChannelLimitCta";
 import { BridgeQrModal } from "./BridgeQrModal";
 import { MemberScopeCard } from "@/components/settings/MemberScopeCard";
+import { PrivateContactsCard } from "@/components/settings/PrivateContactsCard";
 import { canEditChannelOwners } from "@/lib/memberScopeUi";
 import { trackAfter } from "@/lib/analytics/after";
 import { track } from "@/lib/analytics";
@@ -293,6 +294,14 @@ export function ChannelsPanel({ organizationId }: { organizationId: Id<"organiza
       )}
 
       {canToggleMemberScope && <MemberScopeCard organizationId={organizationId} enabled={modules.memberScope} />}
+      {canToggleMemberScope && (
+        <PrivateContactsCard
+          organizationId={organizationId}
+          enabled={modules.privateContacts}
+          memberScopeOn={modules.memberScope}
+          whatsappCount={configs?.length ?? 0}
+        />
+      )}
 
       <Card>
         <div className="flex items-start justify-between gap-3 mb-4 flex-wrap">

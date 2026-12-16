@@ -1,4 +1,7 @@
 import { useState } from "react";
+import { BulkIgnoreDialog } from "@/components/privateContacts/BulkIgnoreDialog";
+import { useOrgModules } from "@/hooks/useOrgModules";
+import { canOfferIgnore, capBulkIgnore } from "@/lib/privateContactsUi";
 import { useNavigate, useOutletContext } from "react-router";
 import { CheckSquare, Plus, SlidersHorizontal } from "lucide-react";
 import { accountBadgeLabel, channelLabel, shouldShowAccount } from "@/lib/channelAccounts";
@@ -106,6 +109,15 @@ export function InboxListColumn({
   const relationTargets = bulkRelationTargets(conversations, bulk.selectedIds);
   const bulkRelation = useBulkContactRelation(organizationId);
   const [relationSheetOpen, setRelationSheetOpen] = useState(false);
+  // "Tirar do CRM" em lote: só conversas de WhatsApp 1 a 1 da seleção, no teto do lote; uma confirmação para todas.
+  const { modules } = useOrgModules(organizationId);
+  const canIgnore = modules.privateContacts && can("inbox", "reply");
+  const ignoreTargets = capBulkIgnore(
+    conversations
+      .filter((c) => bulk.selectedIds.has(c._id) && canOfferIgnore({ moduleOn: true, channel: c.channel, isGroup: c.kind === "group", canReply: true }))
+      .map((c) => c._id)
+  );
+  const [ignoreOpen, setIgnoreOpen] = useState(false);
   const [confirmRelation, setConfirmRelation] = useState<ContactRelation | null>(null);
   const runBulkRelation = async (relation: ContactRelation) => {
     const ok = await bulkRelation.apply(relationTargets.contactIds, relation);
@@ -235,6 +247,18 @@ export function InboxListColumn({
         />
       </>
     )}
+    {canIgnore && (
+      <BulkIgnoreDialog
+        organizationId={organizationId}
+        conversationIds={ignoreOpen ? ignoreTargets.ids : null}
+        cut={ignoreTargets.cut}
+        onClose={() => setIgnoreOpen(false)}
+        onDone={() => {
+          setIgnoreOpen(false);
+          bulk.exitSelection();
+        }}
+      />
+    )}
     <ConversationList
       layout={isMobile ? "mobile" : "default"}
       quick={{
@@ -346,6 +370,7 @@ export function InboxListColumn({
         onToggle: bulk.toggleSelected,
         onArchive: bulk.handleBulkArchiveClick,
         onLabel: bulk.handleBulkLabelClick,
+        ignore: canIgnore ? { targets: ignoreTargets.ids.length, onIgnore: () => setIgnoreOpen(true) } : undefined,
         relation: canEditContacts
           ? {
               targets: relationTargets.contactIds.length,

@@ -15,3 +15,12 @@ export function mutationErrorMessage(error: unknown, fallback: string): string {
   const cleaned = error.message.replace(/^.*Uncaught Error: /, "").split("\n")[0].trim();
   return cleaned || fallback;
 }
+
+/**
+ * Texto de um `ConvexError` (PT-BR, escrito para a pessoa) ou o `fallback`. Para os envios: uma recusa do
+ * servidor ("Este número está fora do CRM neste WhatsApp.") aparece como veio, e um erro técnico
+ * (rede, "Server Error") continua virando a frase genérica.
+ */
+export function convexErrorOr(error: unknown, fallback: string): string {
+  return error instanceof ConvexError ? mutationErrorMessage(error, fallback) : fallback;
+}

@@ -18,6 +18,7 @@ import { usePermissions } from "@/hooks/usePermissions";
 import { schedulingLockedNotice } from "@/lib/agendaAccess";
 import { groupOf, groupSettingsPanels, resolveSettingsPanelState, visibleSettingsPanels } from "@/lib/settingsNav";
 import { searchSettingsPanels } from "@/lib/settingsSearch";
+import { PRIVATE_CONTACTS_PANEL_ID } from "@/lib/privateContactsUi";
 import { VOCAB } from "@/lib/vocab";
 import { api } from "../../convex/_generated/api";
 
@@ -67,7 +68,15 @@ export function Settings() {
   const entitlementsLoading = can("settings", "view") && entitlements === undefined;
   const billingMode = entitlements?.mode;
 
-  const visible = useMemo(() => visibleSettingsPanels({ can, modules, billingMode }), [can, modules, billingMode]);
+  // Contatos fora do CRM com o módulo desligado: o painel pessoal continua enquanto houver contatos para devolver.
+  // Com o módulo ligado ele já aparece, então a leitura nem acontece.
+  const myIgnored = useQuery(api.ignoredChats.listMyIgnoredChats, !modulesLoading && !modules.privateContacts ? { organizationId } : "skip");
+  const hasPrivateContacts = (myIgnored ?? []).some((g) => g.rows.length > 0);
+
+  const visible = useMemo(
+    () => visibleSettingsPanels({ can, modules, billingMode, hasPrivateContacts }),
+    [can, modules, billingMode, hasPrivateContacts]
+  );
   // Param desconhecido: lista (celular) ou `general` (desktop), sem erro.
   const { panel: resolved, denied, requested } = resolveSettingsPanelState(searchParams.get("secao"), visible);
   const active =
@@ -76,6 +85,22 @@ export function Settings() {
   // Rótulo genérico ("Visão geral") ganha o grupo na frente: "Atendente IA · Visão geral".
   const panelTitle = active && can("settings", "view") ? (GENERIC_LABELS.has(active.label) ? `${groupOf(active).label} · ${active.label}` : active.label) : null;
   usePageTitle(panelTitle ? `${VOCAB.settings.title} · ${panelTitle}` : VOCAB.settings.title);
+
+  // Quem atende sem `settings:view` só abre o painel pessoal de Contatos fora do CRM (link do aviso "Minha lista").
+  const personalPanel = visible.find((p) => p.id === PRIVATE_CONTACTS_PANEL_ID);
+  if (!can("settings", "view") && personalPanel?.Component && searchParams.get("secao") === PRIVATE_CONTACTS_PANEL_ID) {
+    const Personal = personalPanel.Component;
+    return (
+      <div className="space-y-4">
+        <PageHeader title={personalPanel.label} back={{ onClick: () => navigate(-1) }} />
+        <ErrorBoundary resetKey={personalPanel.id} fallback={<PanelError />}>
+          <Suspense fallback={<PanelSkeleton />}>
+            <Personal organizationId={organizationId} />
+          </Suspense>
+        </ErrorBoundary>
+      </div>
+    );
+  }
 
   if (!can("settings", "view")) {
     return (
