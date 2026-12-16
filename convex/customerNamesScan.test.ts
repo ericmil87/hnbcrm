@@ -6,7 +6,7 @@ import { readFileSync, statSync } from "node:fs";
 
 // Guard de build: arquivo rastreado não nomeia cliente real (organizações ou
 // pessoas). Dados de cliente ficam em `temp/` (gitignored); aqui usam-se nomes
-// fictícios. Este arquivo NÃO contém os nomes: só digests SHA-256 dos termos
+// fictícios. Este arquivo NÃO contém os nomes: só os 40 primeiros hex do SHA-256 dos termos
 // normalizados (minúsculas, sem acento, não alfanuméricos viram um espaço).
 //
 // Como adicionar um termo sem escrevê-lo em arquivo rastreado:
@@ -17,18 +17,18 @@ import { readFileSync, statSync } from "node:fs";
 // pegam homônimos e palavras comuns em outro idioma. Se um falso positivo
 // aparecer, troque a ocorrência por um nome fictício em vez de afrouxar o guard.
 const FORBIDDEN_DIGESTS = new Set<string>([
-  "57f62077f2be1597bc218171dfd22f1ae5cef287735b393a6615d670d8c8376a",
-  "1c7b286b9425772ab6419b0a705cc62e7e2cee50829a66be8af76e2085f6daae",
-  "bc4daee067f1f9d00765e44f2ad6e1c991f67a64d1f9a91d01c2417228e035f3",
-  "2fb1af5f8671b55a3bedf3f9fcabbb0ba97ca93c0861f791caa99edafc6071d2",
-  "ea8963db777f50f45763f11cb79195ec83b2b3147efbb14c95865a8f680bd640",
-  "1b5ad527345d63c83456f021e5e69df945a5e8c8fa762f805def8c8d43f3e966",
-  "bd994e7c666022169a2d053a2a29371ca93c64674356134819f0b0f109cb42ef",
-  "7a8909dd9ec0a99c214efda92536f6f557bbf6aa6434b150782d0fabef43aa51",
-  "d0a184c199f03bc05adfbccd1284b01a537fba7bb3b9efe6d2c2a1d2e70350e9",
-  "9d16adbeeb866bde203615c786bf9fe7326afee8f4c7a9c2ea4644d00cb6323e",
-  "618d42d73e401d249a6c5ea450e10343832579dd1b35006b1d081360c254a39b",
-  "ba2403f6f6ff5b67fe948697845f443a96d5a741946206fc4430ba9d88c8022e",
+  "57f62077f2be1597bc218171dfd22f1ae5cef287",
+  "1c7b286b9425772ab6419b0a705cc62e7e2cee50",
+  "bc4daee067f1f9d00765e44f2ad6e1c991f67a64",
+  "2fb1af5f8671b55a3bedf3f9fcabbb0ba97ca93c",
+  "ea8963db777f50f45763f11cb79195ec83b2b314",
+  "1b5ad527345d63c83456f021e5e69df945a5e8c8",
+  "bd994e7c666022169a2d053a2a29371ca93c6467",
+  "7a8909dd9ec0a99c214efda92536f6f557bbf6aa",
+  "d0a184c199f03bc05adfbccd1284b01a537fba7b",
+  "9d16adbeeb866bde203615c786bf9fe7326afee8",
+  "618d42d73e401d249a6c5ea450e10343832579dd",
+  "ba2403f6f6ff5b67fe948697845f443a96d5a741",
 ]);
 
 const MAX_WORDS = 4;
@@ -49,7 +49,8 @@ function words(text: string): string[] {
   return norm === "" ? [] : norm.split(" ");
 }
 
-const sha = (s: string) => hash("sha256", s);
+// 40 primeiros hex (160 bits): o digest inteiro de 64 hex dispararia o padrão "64-hex token" do secretScan.
+const sha = (s: string) => hash("sha256", s).slice(0, 40);
 
 /** Números das linhas de `content` em que alguma janela de 1–4 palavras casa com um digest. */
 function findForbiddenLines(content: string, digests: Set<string>): number[] {

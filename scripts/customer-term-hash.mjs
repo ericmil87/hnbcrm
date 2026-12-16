@@ -18,7 +18,7 @@ export function normalize(text) {
 }
 
 export function digest(term) {
-  return createHash("sha256").update(normalize(term)).digest("hex");
+  return createHash("sha256").update(normalize(term)).digest("hex").slice(0, 40);
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
