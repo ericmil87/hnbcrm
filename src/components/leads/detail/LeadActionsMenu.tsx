@@ -148,7 +148,7 @@ export function LeadActionsMenu({
           onClose={() => setRelationSheetOpen(false)}
           name={contactName}
           current={relation}
-          mode="change"
+          mode="notCustomer"
           onSelect={selectRelation}
         />
       )}

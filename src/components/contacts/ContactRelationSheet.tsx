@@ -102,10 +102,13 @@ function CurrentRow({ icon: Icon, label, phrase }: { icon: LucideIcon; label: st
     <div aria-current="true" className={cn(rowBase, "border border-brand-500 bg-brand-500/10")}>
       <Icon size={20} aria-hidden className="shrink-0 text-brand-500" />
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-sm font-medium text-text-primary">{label}</span>
+        <span className="block truncate text-sm font-medium text-text-primary">
+          {label}
+          <span className="sr-only">, tipo atual</span>
+        </span>
         {phrase && <span className="block text-caption text-text-muted">{phrase}</span>}
       </span>
-      <Badge variant="brand" className="shrink-0">
+      <Badge variant="brand" aria-hidden className="shrink-0">
         {RELATION_CURRENT_BADGE}
       </Badge>
     </div>
@@ -146,10 +149,10 @@ export function ContactRelationSheet({
             {RELATION_TURN_LEAD.label}
           </Button>
           <p className="mt-2 text-caption text-text-muted">{RELATION_TURN_LEAD.phrase}</p>
-          <div className="mt-3 flex items-center gap-3" role="separator">
-            <span className="h-px flex-1 bg-border" />
+          <div className="mt-3 flex items-center gap-3">
+            <span aria-hidden className="h-px flex-1 bg-border" />
             <span className="text-caption text-text-muted">{RELATION_TURN_LEAD.divider}</span>
-            <span className="h-px flex-1 bg-border" />
+            <span aria-hidden className="h-px flex-1 bg-border" />
           </div>
         </div>
       )}

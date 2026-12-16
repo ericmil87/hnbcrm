@@ -35,10 +35,25 @@ describe("ContactRelationSheet", () => {
     expect(current).not.toBeNull();
     expect(current?.tagName).not.toBe("BUTTON");
     expect(current).toHaveTextContent("atual");
-    await userEvent.click(current as HTMLElement);
-    expect(onSelect).not.toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: /Pessoal/ })).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Virar lead" }));
     expect(onSelect).toHaveBeenCalledWith("customer");
+  });
+
+  it("Trocar tipo… num lead: Cliente ou lead é a linha atual, sem botão", () => {
+    render(<ContactRelationSheet open onClose={() => {}} name="Marina" current="customer" mode="change" onSelect={() => {}} />);
+    const current = screen.getByText("Cliente ou lead").closest("[aria-current]");
+    expect(current).not.toBeNull();
+    expect(current?.tagName).not.toBe("BUTTON");
+    expect(screen.queryByRole("button", { name: /Cliente ou lead/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Virar lead" })).not.toBeInTheDocument();
+  });
+
+  it("Não é cliente… num contato já marcado: Virar lead, título Quem é e sem subtítulo", () => {
+    render(<ContactRelationSheet open onClose={() => {}} name="Marina" current="team" mode="notCustomer" onSelect={() => {}} />);
+    expect(screen.getByRole("dialog", { name: "Quem é Marina?" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Virar lead" })).toBeInTheDocument();
+    expect(screen.queryByText(/A IA para de responder/)).not.toBeInTheDocument();
   });
 
   it("Trocar tipo… sem tipo: Cliente ou lead na primeira linha", async () => {
