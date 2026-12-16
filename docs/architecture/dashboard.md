@@ -23,7 +23,7 @@ Tudo fica atrás da env `METRICS_ROLLUP`. Com ela desligada (o padrão), nenhuma
 
 ### Env `METRICS_ROLLUP`
 
-Ausente, `off` ou valor desconhecido = desligado; `on` = todas as contas, inclusive as criadas depois; `orgs:<id>,<id>` = só essas; `except:<id>,<id>` = todas menos essas (é como se desliga uma conta mantendo o padrão ligado para as demais e para as novas). A checagem mora dentro da porta (`bumpMetric` e `replaceMetricsDay`), não nos chamadores.
+Ausente, `off` ou valor desconhecido = desligado; `on` = todas as contas, inclusive as criadas depois; `orgs:<id>,<id>` = só essas; `except:<id>,<id>` = todas menos essas (é como se desliga uma conta mantendo o padrão ligado para as demais e para as novas). `except:` falha fechado: só vale com pelo menos um id de documento válido (`[a-z0-9]{20,40}`); lista vazia ou só com entradas malformadas = desligado, e entradas malformadas ao lado de válidas são ignoradas. A checagem mora dentro da porta (`bumpMetric` e `replaceMetricsDay`), não nos chamadores.
 
 Desligar depois de ligada: a tabela para de crescer e a primeira mensagem de cada conversa limpa `awaitingReplySince` e `dayStamp` no patch que já existe (sem escrita a mais). Assim não sobra espera antiga para quando a env voltar.
 
@@ -124,3 +124,5 @@ Lead apagado, importação desfeita ou lead reaberto depois de ganho continuam c
 ### Tabela derivada
 
 `metricsDaily` está em `EXCLUDED_BACKUP_TABLES` (`convex/lib/exportSanitize.ts`): não entra no backup nem na restauração, porque é reconstruível. Está em `ORG_TABLES` de `convex/opsPurge.ts` (apagada com a conta). Não tem cascata por lead ou contato: as linhas não guardam nome, telefone, e-mail nem texto, só contagens por dia e ids de origem/etapa na dimensão.
+
+Nota: o parsing de `METRICS_ROLLUP` e o histórico do passo "1º atendimento da IA" do `/admin` (`opsPlatformAdmin:internalBackfillFirstAiAttendance`, dry run primeiro: `npx convex run opsPlatformAdmin:internalBackfillFirstAiAttendance '{}'`, depois `npx convex run --prod opsPlatformAdmin:internalBackfillFirstAiAttendance '{"dryRun":false}'`) estão em `platform-admin.md`.

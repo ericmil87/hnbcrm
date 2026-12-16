@@ -4,6 +4,11 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 
 ## [Unreleased]
 
+### Painel da plataforma: histórico do "1º atendimento da IA" e `except:` seguro
+
+- **Histórico do novo passo do funil.** Empresas que já tinham atendimento da IA antes do passo existir passam a ser marcadas com a data real do primeiro atendimento, e os dias antigos do funil são preenchidos (antes apareciam zerados e distorciam as taxas de conversão). Demonstração não conta.
+- **`except:` sem conta válida fica desligado.** Na configuração da coleta do painel de métricas, a opção "todas menos estas" só vale quando a lista tem pelo menos uma conta válida; lista vazia ou com erro de digitação deixa a coleta desligada, em vez de ligá-la para todas, inclusive a que se queria excluir.
+
 ### Medição do funil de ativação
 
 - **Conversa da página inicial medida.** Enviar a conversa do topo ou do fim da página inicial passa a contar (texto, sugestão de ramo ou anexo), assim como os botões "Começar" de Como começa, Preços, Funcionalidades e Manifesto. Só códigos, nunca o que foi digitado.

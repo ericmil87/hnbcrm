@@ -35,8 +35,11 @@ export function utcDaySpan(fromDay: string, toDay: string): number {
 /**
  * Env `METRICS_ROLLUP`: ausente, `off` ou valor desconhecido = desligado; `on` = todas as contas
  * (as novas inclusive); `orgs:<id>,<id>` = só essas; `except:<id>,<id>` = todas MENOS essas (o
- * jeito de desligar uma conta com o padrão ligado).
+ * jeito de desligar uma conta com o padrão ligado). `except:` falha fechado: só vale com pelo menos
+ * um id de documento válido na lista (`EXCEPT_ID_RE`); lista vazia ou só com lixo = desligado (como
+ * valor desconhecido), nunca "ligado para todas". Entradas inválidas ao lado de válidas são ignoradas.
  */
+const EXCEPT_ID_RE = /^[a-z0-9]{20,40}$/;
 export function parseMetricsRollupFlag(raw: string | undefined, organizationId: string): boolean {
   const value = (raw ?? "").trim();
   const lower = value.toLowerCase();
@@ -48,7 +51,11 @@ export function parseMetricsRollupFlag(raw: string | undefined, organizationId: 
       .map((s) => s.trim())
       .filter(Boolean);
   if (lower.startsWith("orgs:")) return ids("orgs:").includes(organizationId);
-  if (lower.startsWith("except:")) return !ids("except:").includes(organizationId);
+  if (lower.startsWith("except:")) {
+    const valid = ids("except:").filter((id) => EXCEPT_ID_RE.test(id));
+    if (valid.length === 0) return false;
+    return !valid.includes(organizationId);
+  }
   return false;
 }
 

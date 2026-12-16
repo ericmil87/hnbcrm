@@ -14,7 +14,7 @@
  * (agendado, nunca escreve o doc do dia na transação do chamador). Org de demonstração não conta.
  */
 import type { Doc, Id } from "../_generated/dataModel";
-import type { MutationCtx } from "../_generated/server";
+import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { bumpPlatformStat } from "./platformStats";
 
 type ConfigLike = Pick<Doc<"channelConfigs">, "channel" | "provider" | "status" | "bridgeSessionState">;
@@ -94,6 +94,20 @@ export async function noteChannelConnected(
 }
 
 /**
+ * `firstAt` do atendimento da IA mais antigo da org (um `.first()` no índice cronológico; inclui as
+ * linhas de modo `backfill`, que existem no ledger). Fonte ÚNICA do carimbo `firstAiAttendanceAt`:
+ * o caminho ao vivo (`noteFirstAiAttendance`) e o backfill (`opsPlatformAdmin`) leem por aqui.
+ */
+export async function earliestAiAttendanceAt(ctx: QueryCtx | MutationCtx, organizationId: Id<"organizations">): Promise<number | null> {
+  const earliest = await ctx.db
+    .query("aiAttendances")
+    .withIndex("by_organization_and_month_and_firstAt", (q) => q.eq("organizationId", organizationId))
+    .order("asc")
+    .first();
+  return earliest ? earliest.firstAt : null;
+}
+
+/**
  * Marco "1º atendimento da IA": chame logo depois de gravar um `aiAttendances` ao vivo. No-op se a org
  * já tem `firstAiAttendanceAt` ou é de demonstração. Carimba a data do atendimento mais antigo da org
  * (a de agora, ou a real se já havia atendimento antes do carimbo existir). Só carimba: o contador
@@ -107,13 +121,9 @@ export async function noteFirstAiAttendance(
 ): Promise<boolean> {
   const org = await ctx.db.get(organizationId);
   if (!org || org.firstAiAttendanceAt !== undefined || org.settings?.demoMode === true) return false;
-  const earliest = await ctx.db
-    .query("aiAttendances")
-    .withIndex("by_organization_and_month_and_firstAt", (q) => q.eq("organizationId", organizationId))
-    .order("asc")
-    .first();
-  if (earliest && earliest.firstAt < at) {
-    await ctx.db.patch(organizationId, { firstAiAttendanceAt: earliest.firstAt });
+  const earliest = await earliestAiAttendanceAt(ctx, organizationId);
+  if (earliest !== null && earliest < at) {
+    await ctx.db.patch(organizationId, { firstAiAttendanceAt: earliest });
     return false;
   }
   await ctx.db.patch(organizationId, { firstAiAttendanceAt: at });

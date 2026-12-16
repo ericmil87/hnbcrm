@@ -37,10 +37,24 @@ describe("env METRICS_ROLLUP", () => {
     expect(parseMetricsRollupFlag("orgs:", "org1")).toBe(false);
   });
   it("except: = todas menos as listadas (conta nova entra ligada)", () => {
-    expect(parseMetricsRollupFlag("except:org1, org2", "org1")).toBe(false);
-    expect(parseMetricsRollupFlag("except:org1,org2", "org2")).toBe(false);
-    expect(parseMetricsRollupFlag("EXCEPT:org1", "orgNova")).toBe(true);
-    expect(parseMetricsRollupFlag("except:", "org1")).toBe(true);
+    const A = "k17abcdefghij0123456789klmnop01";
+    const B = "k17zyxwvutsrq9876543210zyxwvu02";
+    expect(parseMetricsRollupFlag(`except:${A}, ${B}`, A)).toBe(false);
+    expect(parseMetricsRollupFlag(`except:${A},${B}`, B)).toBe(false);
+    expect(parseMetricsRollupFlag(`EXCEPT:${A}`, "k17novaorg0000000000000000000099")).toBe(true);
+  });
+  it("except: falha fechado sem nenhum id válido (vazio ou só lixo = desligado)", () => {
+    const A = "k17abcdefghij0123456789klmnop01";
+    expect(parseMetricsRollupFlag("except:", "org1")).toBe(false);
+    expect(parseMetricsRollupFlag("except: , ,", A)).toBe(false);
+    expect(parseMetricsRollupFlag("except:org1", "org1")).toBe(false);
+    expect(parseMetricsRollupFlag("except:org1", A)).toBe(false);
+    expect(parseMetricsRollupFlag(`except:${A.toUpperCase()}`, A)).toBe(false);
+  });
+  it("except: ignora entradas malformadas ao lado de válidas (as válidas valem)", () => {
+    const A = "k17abcdefghij0123456789klmnop01";
+    expect(parseMetricsRollupFlag(`except:lixo,${A}`, A)).toBe(false);
+    expect(parseMetricsRollupFlag(`except:lixo,${A}`, "k17outraorg00000000000000000077")).toBe(true);
   });
 });
 
