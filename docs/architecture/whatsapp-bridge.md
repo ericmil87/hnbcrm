@@ -120,3 +120,14 @@ O webhook responde 200 e agenda a action de ingestão; action agendada roda no m
 
 `channelConfigs.getChannelStats` lê no máximo `CHANNEL_STATS_SCAN_CAP` (300) mensagens recentes da org; acima disso os números são amostra (`sampled`). O painel (`ChannelHealthPanel`) não assina mais a query: faz uma consulta única ao abrir e no botão "Atualizar" (piso de 60 s, `src/lib/channelHealthRefresh.ts`). Motivo medido: assinada, a query relia até 1.000 mensagens a cada mensagem ou recibo da org enquanto a tela ficava aberta, e respondeu por 61% do Database I/O de dez/2026. Não volte a assinar essa query com `useQuery`.
 
+### Contatos fora do CRM: portão de entrada e saída (12/2026)
+
+Regras gerais em `security.md`. No WhatsApp:
+
+- **Custo zero para quem não usa:** toda decisão parte de `channelConfigs.ignoredCount` de um doc de número já em mãos. O snapshot do bridge (`lib/bridgeSnapshot.ts`) só leva `ignoredCount` quando é > 0; ausente/0 = nenhuma leitura de `ignoredChats`.
+- **Onde o portão fica:** `bridge.internalIngestBridgeMessage` (recebida, `fromMe`, histórico) e `whatsapp.internalIngestMessage` (API oficial) chamam `internal.ignoredChatsGate.internalIsChatIgnored` depois da idempotência e ANTES de `internalRouteInbound` (contato/lead) e do download de mídia; presença (`chat_presence`) e foto de perfil também param. **Reforço:** quem tem o número passa `...ignoredGateArg(config, phone)` para `internalReceiveMessage`/`internalReceiveDeviceMessage`, que relêem a linha e, marcada, não gravam nada e descartam o anexo já gravado (blob pela porta `fileRefs`).
+- **REST `/conversations/receive`** (não diz o número): telefone fora do CRM em QUALQUER número da org é descartado dentro das mutations que a rota já chama (`internalFindOrCreateContact`/`internalEnsureLeadForContact` com `privateContactsGate`), sem chamada a mais; a resposta tem a forma de sucesso com `messageId: null` e devolve o `contactId` que o cliente mandou.
+- **Saída:** o dispatch é a última barreira de todo envio (IA, follow-up, campanha, boas-vindas, Copiloto, Telegram, agendada): falha com o motivo, sem rede. Campanha pula o destinatário com `skipReason: "ignored_chat"` e sem `lastError` (o texto ao lado do telefone diria a quem vê a campanha que o contato é particular).
+- **Corrida conhecida:** um ingest agendado antes da marcação leva o snapshot velho e passa pelos dois pontos; quem fecha é a varredura de +120 s da marcação.
+- **Exclusão e reconexão do número:** excluir o número apaga as linhas dele na cascata (`internalCascadeDeleteChannelGroups`) e grava UMA auditoria `high` com a contagem e o rótulo. Reconectar (QR/código, `runBridgeReconnectStep`) usa o MESMO `channelConfigs` e mantém a lista; o canal desativado por `claimBridgePhone` também a mantém. Só "excluir e adicionar de novo" começa com a lista vazia. Parear OUTRO celular no mesmo canal mantém a lista (que passa a valer para o número novo).
+

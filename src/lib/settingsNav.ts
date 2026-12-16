@@ -9,6 +9,8 @@ export interface SettingsCtx {
   modules: OrgModules;
   /** Modo do plano da org (`getMyEntitlements`); `undefined` = ainda carregando. */
   billingMode?: BillingMode | null;
+  /** Há contatos fora do CRM do próprio membro (painel pessoal com o módulo desligado). */
+  hasPrivateContacts?: boolean;
 }
 
 /** Parte de um painel que a navegação usa (o registro completo acrescenta ícone e componente). */

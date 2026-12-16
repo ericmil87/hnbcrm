@@ -18,6 +18,8 @@ export interface OrgModules {
   scheduling: boolean;
   /** Carteira por responsável: membro `agent` só vê as conversas da carteira dele. NÃO acende a Central. */
   memberScope: boolean;
+  /** Contatos fora do CRM: quem atende tira contatos pessoais do CRM (o CRM deixa de guardá-los). NÃO acende a Central. */
+  privateContacts: boolean;
 }
 
 /** Módulos ligáveis por org (tudo menos `demoMode`). */
@@ -34,9 +36,10 @@ const ALL_OFF: OrgModules = {
   translation: false,
   scheduling: false,
   memberScope: false,
+  privateContacts: false,
 };
 
-/** Gate da Central: `metaMessaging`, `telegram`, `translation`, `scheduling`, `memberScope` e `demoMode` ficam de fora de propósito. */
+/** Gate da Central: `metaMessaging`, `telegram`, `translation`, `scheduling`, `memberScope`, `privateContacts` e `demoMode` ficam de fora de propósito. */
 export function computeAnyEnabled(m: OrgModules): boolean {
   return m.units || m.departments || m.attribution || m.central;
 }

@@ -4,11 +4,14 @@ import { toast } from "sonner";
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
 import { AiInstructionPopover } from "@/components/inbox/AiDraftCard";
-import { ContactRelationSheet } from "@/components/contacts/ContactRelationSheet";
+import { ContactRelationSheet, RelationSheetRow } from "@/components/contacts/ContactRelationSheet";
+import { IgnoreChatDialog } from "@/components/privateContacts/IgnoreChatDialog";
+import { OutOfCrmIcon } from "@/components/privateContacts/outOfCrmIcon";
+import { PRIVATE_CONTACTS_COPY } from "@/lib/privateContactsUi";
 import { useContactRelationChange } from "@/components/contacts/useContactRelationChange";
 import { useNeedsRelationGuard } from "@/components/contacts/useNeedsRelationGuard";
 import { mutationErrorMessage } from "@/lib/errors";
-import type { ContactRelation } from "@/lib/contactRelationUi";
+import type { ContactRelation, RelationSheetMode } from "@/lib/contactRelationUi";
 import { track } from "@/lib/analytics";
 
 interface UseConversationAiControlsArgs {
@@ -17,6 +20,11 @@ interface UseConversationAiControlsArgs {
   relation: ContactRelation | undefined;
   /** `contacts:edit`: o diálogo `needs_relation` oferece "Virar lead". */
   canEditContact: boolean;
+  /**
+   * "Tirar do CRM" (módulo Contatos fora do CRM): `available` = módulo ligado, WhatsApp 1 a 1 e `inbox:reply`
+   * (`canOfferIgnore`). Sem ele nem a linha da folha nem o item do ⋮ existem. `onDone`: a conversa some, volta à lista.
+   */
+  ignore?: { organizationId: Id<"organizations">; available: boolean; onDone?: () => void };
 }
 
 export type ConversationAiControls = ReturnType<typeof useConversationAiControls>;
@@ -33,6 +41,7 @@ export function useConversationAiControls({
   contactName,
   relation,
   canEditContact,
+  ignore,
 }: UseConversationAiControlsArgs) {
   const assume = useMutation(api.conversations.assumeConversation);
   const requestDraft = useMutation(api.attendant.requestAiDraft);
@@ -44,7 +53,8 @@ export function useConversationAiControls({
   const [instruction, setInstruction] = useState<{ kind: "return" | "ask"; anchor: RefObject<HTMLElement | null> } | null>(
     null
   );
-  const [sheetOpen, setSheetOpen] = useState(false);
+  const [ignoreOpen, setIgnoreOpen] = useState(false);
+  const [sheetMode, setSheetMode] = useState<{ open: boolean; mode: RelationSheetMode }>({ open: false, mode: "change" });
 
   const handleAssume = () => {
     toast.promise(assume({ conversationId }), {
@@ -92,7 +102,8 @@ export function useConversationAiControls({
   const turnLead = () => void relationChange.turnLead({ conversationId }, contactName, relation);
   const selectRelation = (next: ContactRelation) => void relationChange.apply({ conversationId }, next, contactName, relation);
 
-  const openRelationSheet = useCallback(() => setSheetOpen(true), []);
+  /** "Não é cliente…" (e o deep link `marcar`) abrem em `notCustomer`; "Trocar tipo…"/⋮ em `change`. */
+  const openRelationSheet = useCallback((mode: RelationSheetMode) => setSheetMode({ open: true, mode }), []);
 
   const overlays = (
     <>
@@ -115,12 +126,36 @@ export function useConversationAiControls({
         onClose={() => setInstruction(null)}
       />
       <ContactRelationSheet
-        open={sheetOpen}
-        onClose={() => setSheetOpen(false)}
+        open={sheetMode.open}
+        onClose={() => setSheetMode((s) => ({ ...s, open: false }))}
         name={contactName}
         current={relation}
+        mode={sheetMode.mode}
         onSelect={selectRelation}
+        extraRow={
+          ignore?.available ? (
+            <RelationSheetRow
+              icon={OutOfCrmIcon}
+              label={PRIVATE_CONTACTS_COPY.action}
+              phrase={PRIVATE_CONTACTS_COPY.rowPhrase}
+              tone="danger"
+              onClick={() => {
+                setSheetMode((s) => ({ ...s, open: false }));
+                setIgnoreOpen(true);
+              }}
+            />
+          ) : undefined
+        }
       />
+      {ignore?.available && (
+        <IgnoreChatDialog
+          organizationId={ignore.organizationId}
+          target={ignoreOpen ? { conversationId } : null}
+          name={contactName}
+          onClose={() => setIgnoreOpen(false)}
+          onDone={ignore.onDone}
+        />
+      )}
       {guard.dialog}
     </>
   );
@@ -134,6 +169,8 @@ export function useConversationAiControls({
     returnNow: () => submitReturn(),
     turnLead,
     openRelationSheet,
+    /** "Tirar do CRM…" do ⋮: abre a confirmação direto (ausente sem o módulo ou fora de WhatsApp 1 a 1). */
+    openIgnore: ignore?.available ? () => setIgnoreOpen(true) : undefined,
     overlays,
   };
 }

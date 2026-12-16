@@ -60,3 +60,11 @@ Filtro do funil por número: `getLeads`/`getLeadCountsByBoard` com `channelConfi
 
 Com o módulo `memberScope` ligado, o lead carrega o número por onde o cliente fala (`leads.channelConfigId`, escrito só por `convex/lib/leadChannel.ts`) e o mesmo contato pode ter um lead por número. O funil do membro restrito sai de `listScopedLeads` (índice `by_organization_and_channel_config_and_board_and_archived` + os atribuídos a ele); contadores e painéis usam o mesmo conjunto. `leads.assignedTo` continua sendo só o interruptor da IA. Detalhes e limites: `security.md` → "Carteira por responsável".
 
+## Contatos fora do CRM: o que sai do funil (12/2026)
+
+Regras gerais em `security.md`; mecânica da conversa em `inbox.md`.
+
+- **Lead** sai inteiro (com o negócio) só quando TODAS as conversas dele (lidas até 11) são do número marcado; senão fica, com uma nota na timeline ("Conversa de WhatsApp em <número> tirada do CRM por <membro>"), e só a conversa sai. A decisão é refeita na fase `heads` (conversa nova em outro canal/número entre a marcação e o job mantém o lead).
+- **Contato** sai junto só quando não sobra nada dele na conta: todos os leads saem (até 50), nenhuma identidade de Instagram/Messenger, nenhum grupo e nenhum agendamento em aberto (pendente, marcado ou confirmado) entre os 20 mais recentes. A regra é reavaliada logo antes de cada exclusão.
+- **Exclusão redigida:** `hardDeleteLead({redactPersonalData:true})` grava auditoria sem snapshot e `lead.deleted` com título fixo "Contato fora do CRM" e `reason: "private_contact"`; a cascata é a de sempre (`scheduleLeadCascade`).
+- **Negócio aberto** (lead não arquivado e não fechado) avisa admins e gerentes (`private_contact_removed`, preferência `channelSessionLost`), menos quem marcou; o aviso mostra etapa, número e 4 dígitos.

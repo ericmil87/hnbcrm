@@ -32,6 +32,7 @@ import {
   resolveBridgePhone,
 } from "./lib/bridgeGateway";
 import { runBridgeReconnectStep, type ReconnectStep } from "./lib/channelReconnectCore";
+import { auditIgnoredListDroppedWithChannel } from "./lib/ignoredChatsOps";
 import { friendlyPairingError } from "./lib/pairingErrors";
 import { consumePairingAttempt } from "./lib/pairingQuota";
 import { normalizeCampaignPhone } from "./lib/phone";
@@ -782,6 +783,8 @@ export const deleteChannelConfig = mutation({
     await ctx.scheduler.runAfter(0, internal.groupChats.internalCascadeDeleteChannelGroups, {
       channelConfigId: args.configId,
     });
+    // Contatos fora do CRM: a lista do número some na cascata acima; fica registrado quantos eram.
+    await auditIgnoredListDroppedWithChannel(ctx, { channel: config, actor: userMember, now: Date.now() });
 
     await ctx.db.delete(args.configId);
 

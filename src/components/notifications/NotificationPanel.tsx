@@ -102,6 +102,8 @@ const TYPE_ICON: Record<NotificationDoc["type"], React.ElementType> = {
   new_message: MessageCircle,
   // T02 — canal desconectado (WhatsApp perdeu a sessão; Instagram/Messenger pedem reconexão).
   channel_session_lost: WifiOff,
+  // Contatos fora do CRM — tiraram do CRM um contato com negócio aberto (admin/gerente).
+  private_contact_removed: AlertTriangle,
   // v0.69 — gasto de IA do mês: aviso (80%) / teto atingido.
   ai_spend_warning: Gauge,
   ai_spend_reached: Gauge,

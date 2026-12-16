@@ -45,6 +45,7 @@ import {
   relationValuesForFilter,
 } from "./lib/contactRelationFilter";
 import { getLeadRef } from "./lib/leadRef";
+import { assertRestReceiveNotIgnored } from "./lib/ignoredChatsGate";
 
 // Shared optional-field arg validators for enrichment fields
 const enrichmentArgFields = {
@@ -991,9 +992,13 @@ export const internalFindOrCreateContact = internalMutation({
     normalizePhone: v.optional(v.boolean()),
     // Carteira por responsável: membro da API key. Ausente (formulário, sistema) = sem escopo.
     actorMemberId: v.optional(v.id("teamMembers")),
+    // Contatos fora do CRM (REST `/conversations/receive` de WhatsApp): telefone marcado em algum número
+    // da org lança `REST_RECEIVE_DISCARDED` antes de qualquer escrita (lib/ignoredChatsGate.ts).
+    privateContactsGate: v.optional(v.boolean()),
   },
   returns: v.id("contacts"),
-  handler: async (ctx, { actorMemberId, ...args }) => {
+  handler: async (ctx, { actorMemberId, privateContactsGate, ...args }) => {
+    if (privateContactsGate) await assertRestReceiveNotIgnored(ctx, { organizationId: args.organizationId, phone: args.phone });
     let contact: Doc<"contacts"> | null = null;
     const scope = await restActorScope(ctx, args.organizationId, actorMemberId);
 

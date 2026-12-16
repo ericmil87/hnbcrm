@@ -52,6 +52,8 @@ import {
   buildBridgeConfigSnapshot,
   toInboundRouteChannel,
 } from "./lib/bridgeSnapshot";
+import { maskPhoneLast4 } from "./lib/ignoredChats";
+import { ignoredGateArg } from "./lib/ignoredChatsGate";
 
 const parsedBridgeMessageValidator = v.object({
   externalId: v.string(),
@@ -341,6 +343,17 @@ export const webhookReceive = httpAction(async (ctx, request) => {
     });
   } else if (parsed.kind === "chat_presence") {
     // Contato digitando/parou — patch barato na conversa, some via TTL no cliente.
+    // Fora do CRM neste número: nada (a conversa dele em OUTRO número não acende). Sem
+    // `ignoredCount` nada é chamado.
+    if (
+      config.ignoredCount &&
+      (await ctx.runQuery(internal.ignoredChatsGate.internalIsChatIgnored, {
+        channelConfigId: config._id,
+        phone: parsed.presence.phone,
+      }))
+    ) {
+      return new Response("OK", { status: 200 });
+    }
     await ctx.runMutation(internal.conversations.internalSetContactPresence, {
       organizationId: config.organizationId,
       phone: parsed.presence.phone,
@@ -379,6 +392,19 @@ export const internalIngestBridgeMessage = internalAction({
       externalId: args.message.externalId,
     });
     if (existing) return null;
+
+    // Contatos fora do CRM: ANTES de contato/lead e do download de mídia (recebida, `fromMe` e
+    // histórico). Sem `ignoredCount` no snapshot nada é chamado (lib/ignoredChatsGate.ts).
+    if (
+      config.ignoredCount &&
+      (await ctx.runQuery(internal.ignoredChatsGate.internalIsChatIgnored, {
+        channelConfigId: config._id,
+        phone: args.message.from,
+      }))
+    ) {
+      console.log(`[fora-do-crm] ingest descartado (${maskPhoneLast4(args.message.from)})`);
+      return null;
+    }
 
     // Reuse the shared contact/lead routing (find-or-create by phone + AI auto-assign).
     // Vale para os dois sentidos: uma conversa iniciada pelo aparelho com um
@@ -435,6 +461,7 @@ export const internalIngestBridgeMessage = internalAction({
             externalId: args.message.externalId,
             sentAt: args.message.timestamp,
             metadata: safeMetadata,
+            ...ignoredGateArg(config, args.message.from),
           }),
         { onRetry: logIngestRetry("receiveDeviceMessage") }
       );
@@ -453,6 +480,7 @@ export const internalIngestBridgeMessage = internalAction({
           attachments,
           externalId: args.message.externalId,
           metadata: safeMetadata,
+          ...ignoredGateArg(config, args.message.from),
         }),
       { onRetry: logIngestRetry("receiveMessage") }
     );

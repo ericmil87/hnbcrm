@@ -13,7 +13,11 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { FileDropZone } from "@/components/ui/FileDropZone";
 import { Spinner } from "@/components/ui/Spinner";
 import { usePageTitle } from "@/hooks/usePageTitle";
+import { useInboxChannelAccounts } from "@/hooks/useInboxChannelAccounts";
+import { useOrgModules } from "@/hooks/useOrgModules";
 import { usePermissions } from "@/hooks/usePermissions";
+import { accountBadgeLabel } from "@/lib/channelAccounts";
+import { canOfferPhoneIgnore, defaultIgnoreChannel, importSkippedIgnoredNote } from "@/lib/phoneIgnoreUi";
 import { mutationErrorMessage } from "@/lib/errors";
 import { formatCount } from "@/lib/format";
 import { parseVcf } from "@/lib/vcard";
@@ -26,6 +30,7 @@ import {
   type TriageChoice,
 } from "@/lib/phoneContactsTriage";
 import { PhoneImportTriageView, type ExistingMatch } from "./PhoneImportTriageView";
+import { PhoneOutOfCrmDialog } from "./PhoneOutOfCrmDialog";
 import { track } from "@/lib/analytics";
 import { sizeBucket } from "@/lib/analytics/buckets";
 
@@ -61,6 +66,19 @@ export function PhoneContactsImportPage() {
   const [useAgendaNames, setUseAgendaNames] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [jobId, setJobId] = useState<Id<"importJobs"> | null>(null);
+  // Contatos fora do CRM (módulo `privateContacts`): WhatsApp escolhido, linhas já tiradas e o diálogo.
+  const { modules } = useOrgModules(organizationId);
+  const { accounts } = useInboxChannelAccounts(organizationId);
+  const numbers = accounts
+    .filter((a) => a.channel === "whatsapp" && a.status === "active")
+    .map((a) => ({ value: a._id as string, label: accountBadgeLabel(a) }));
+  const offerOutOfCrm = canOfferPhoneIgnore({ moduleOn: modules.privateContacts, canReply: can("inbox", "reply"), numbers: numbers.length });
+  const [pickedChannel, setPickedChannel] = useState<string | null>(null);
+  // Só vale o número que a pessoa escolheu (na ação "Fora do CRM" ou no seletor das opções): sem escolha, nada é enviado.
+  const channelId = pickedChannel ?? "";
+  const [outDone, setOutDone] = useState<ReadonlySet<string>>(() => new Set());
+  const [outRows, setOutRows] = useState<string[] | null>(null);
+  const [usedNumberLabel, setUsedNumberLabel] = useState<string | null>(null);
   // Cancela a consulta "já está no CRM" de um arquivo anterior.
   const runRef = useRef(0);
 
@@ -72,6 +90,9 @@ export function PhoneContactsImportPage() {
     setExisting(new Map());
     setMatching(null);
     setJobId(null);
+    setOutDone(new Set());
+    setOutRows(null);
+    setUsedNumberLabel(null);
   }, []);
 
   useEffect(() => () => void (runRef.current += 1), []);
@@ -140,14 +161,18 @@ export function PhoneContactsImportPage() {
     const rows = buildImportPayload(triage.rows, choices);
     if (rows.length === 0) return;
     setSubmitting(true);
+    // Número escolhido na triagem: quem já está fora do CRM nele é pulado (só com o módulo ligado).
+    const ignoredChannelId = offerOutOfCrm && channelId ? (channelId as Id<"channelConfigs">) : undefined;
     try {
       const id = await startImport({
         organizationId,
         fileName: file?.name ?? "contatos.vcf",
         createLeads: createLeads && context?.canChangeLeads === true,
         useAgendaNames,
+        ...(ignoredChannelId ? { ignoredChannelId } : {}),
         rows,
       });
+      setUsedNumberLabel(ignoredChannelId ? (numbers.find((n) => n.value === channelId)?.label ?? null) : null);
       setJobId(id);
       const size_bucket = sizeBucket(rows.length);
       if (size_bucket) track("import_started", { kind: "phone_contacts", size_bucket });
@@ -195,7 +220,7 @@ export function PhoneContactsImportPage() {
     <div className="flex max-w-4xl flex-col gap-4">
       {header}
       {jobId ? (
-        <PhoneImportResult organizationId={organizationId} jobId={jobId} onRestart={restart} />
+        <PhoneImportResult organizationId={organizationId} jobId={jobId} onRestart={restart} skippedNote={importSkippedIgnoredNote(usedNumberLabel)} />
       ) : triage ? (
         <>
           <p className="text-sm text-text-secondary tabular-nums">
@@ -218,7 +243,32 @@ export function PhoneContactsImportPage() {
             submitting={submitting}
             onSubmit={handleSubmit}
             onRestart={restart}
+            outOfCrm={
+              offerOutOfCrm
+                ? { numbers, channelId, onChannelChange: setPickedChannel, doneKeys: outDone, onOpen: (keys) => {
+                      // Um só WhatsApp: abrir a ação já é a escolha dele.
+                      if (!channelId) setPickedChannel(defaultIgnoreChannel(numbers.map((n) => n.value)) || null);
+                      setOutRows(keys);
+                    } }
+                : undefined
+            }
           />
+          {offerOutOfCrm && (
+            <PhoneOutOfCrmDialog
+              organizationId={organizationId}
+              open={outRows !== null}
+              rows={triage.rows.filter((r) => outRows?.includes(r.key))}
+              numbers={numbers}
+              channelId={channelId}
+              onChannelChange={setPickedChannel}
+              onClose={() => setOutRows(null)}
+              onApplied={(keys) => {
+                setOutDone((current) => new Set([...current, ...keys]));
+                // Quem saiu do CRM não entra na importação.
+                handleChoose(keys, "skip");
+              }}
+            />
+          )}
         </>
       ) : (
         <PhoneImportStart file={file} reading={reading} onFile={handleFile} />
@@ -285,10 +335,12 @@ interface PhoneImportResultProps {
   organizationId: Id<"organizations">;
   jobId: Id<"importJobs">;
   onRestart: () => void;
+  /** Pulados por estarem fora do CRM no número escolhido (só quando o número foi enviado). */
+  skippedNote?: string | null;
 }
 
 /** Passo 3: progresso, resultado e "Desfazer importação". */
-function PhoneImportResult({ organizationId, jobId, onRestart }: PhoneImportResultProps) {
+function PhoneImportResult({ organizationId, jobId, onRestart, skippedNote }: PhoneImportResultProps) {
   const job = useQuery(api.phoneContactsImport.getPhoneContactsImport, { organizationId, jobId });
   const undo = useMutation(api.phoneContactsImport.undoPhoneContactsImport);
   const [confirmUndo, setConfirmUndo] = useState(false);
@@ -365,6 +417,7 @@ function PhoneImportResult({ organizationId, jobId, onRestart }: PhoneImportResu
           <p className="text-caption text-text-muted">
             Eles têm a etiqueta "importado-celular". Quem não é cliente ficou fora do funil e a IA não responde a eles.
           </p>
+          {skippedNote && <p className="text-caption text-text-muted">{skippedNote}</p>}
         </>
       )}
       {job.status === "rolled_back" && (
