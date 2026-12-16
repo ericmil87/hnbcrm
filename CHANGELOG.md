@@ -4,6 +4,21 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 
 ## [Unreleased]
 
+### Mensagens recebidas não se perdem mais em momentos de muito movimento
+
+- **O que acontecia:** em instantes de muito movimento, a gravação de uma mensagem recebida (WhatsApp por QR code, Instagram ou Messenger) podia falhar por disputa interna e a mensagem não aparecia no CRM.
+- **Agora:** a gravação é repetida na hora, até 4 vezes em cerca de 2 segundos. A mensagem continua aparecendo uma vez só, na ordem em que chegou.
+- Vale também para anexos e para os avisos de entregue/lida: um aviso que falha não impede mais os seguintes do mesmo lote.
+
+### Saúde do canal: atualiza quando você pede
+
+- Em Configurações › Números conectados, o quadro "Saúde do canal" passa a carregar ao abrir a tela e ganhou o botão **Atualizar** (uma vez por minuto), com a indicação "Atualizado há X min". Antes ele se recalculava a cada mensagem enquanto a tela ficava aberta, o que pesava no sistema.
+- Em contas com muito movimento, os números são uma amostra das mensagens mais recentes (o quadro avisa quando é o caso). O alerta de taxa de falha alta continua aparecendo sozinho.
+
+### Segurança
+
+- A lista de conversas de um lead (no app e na API) confere se o lead pertence à sua organização antes de ler. Um identificador de lead de outra organização devolve lista vazia.
+
 ### Atendente IA: conversa não fica mais muda por causa de uma resposta que travou
 
 - **O que acontecia:** quando a preparação de uma resposta da IA era interrompida no meio por uma falha técnica, a conversa ficava marcada como "a IA está respondendo" para sempre. Dali em diante, toda mensagem nova daquele cliente ficava sem resposta da IA, sem nenhum aviso na tela, e o botão de pedir sugestão respondia "A IA já está preparando uma resposta".
