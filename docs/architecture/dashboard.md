@@ -23,7 +23,7 @@ Tudo fica atrás da env `METRICS_ROLLUP`. Com ela desligada (o padrão), nenhuma
 
 ### Env `METRICS_ROLLUP`
 
-Ausente, `off` ou valor desconhecido = desligado; `on` = todas as contas, inclusive as criadas depois; `orgs:<id>,<id>` = só essas; `except:<id>,<id>` = todas menos essas (é como se desliga uma conta mantendo o padrão ligado para as demais e para as novas). `except:` falha fechado: só vale com pelo menos um id de documento válido (`[a-z0-9]{20,40}`); lista vazia ou só com entradas malformadas = desligado, e entradas malformadas ao lado de válidas são ignoradas. A checagem mora dentro da porta (`bumpMetric` e `replaceMetricsDay`), não nos chamadores.
+Ausente, `off` ou valor desconhecido = desligado; `on` = todas as contas, inclusive as criadas depois; `orgs:<id>,<id>` = só essas; `except:<id>,<id>` = todas menos essas (é como se desliga uma conta mantendo o padrão ligado para as demais e para as novas). `except:` falha fechado: só vale com pelo menos um id e todos com forma de id de documento (`[a-z0-9]{20,40}`); lista vazia ou com qualquer entrada malformada = desligado para todas (o id digitado errado pode ser justamente a conta que se queria desligar). A checagem mora dentro da porta (`bumpMetric` e `replaceMetricsDay`), não nos chamadores.
 
 Desligar depois de ligada: a tabela para de crescer e a primeira mensagem de cada conversa limpa `awaitingReplySince` e `dayStamp` no patch que já existe (sem escrita a mais). Assim não sobra espera antiga para quando a env voltar.
 

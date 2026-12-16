@@ -7,7 +7,7 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 ### Painel da plataforma: histórico do "1º atendimento da IA" e `except:` seguro
 
 - **Histórico do novo passo do funil.** Empresas que já tinham atendimento da IA antes do passo existir passam a ser marcadas com a data real do primeiro atendimento, e os dias antigos do funil são preenchidos (antes apareciam zerados e distorciam as taxas de conversão). Demonstração não conta.
-- **`except:` sem conta válida fica desligado.** Na configuração da coleta do painel de métricas, a opção "todas menos estas" só vale quando a lista tem pelo menos uma conta válida; lista vazia ou com erro de digitação deixa a coleta desligada, em vez de ligá-la para todas, inclusive a que se queria excluir.
+- **`except:` sem conta válida fica desligado.** Na configuração da coleta do painel de métricas, a opção "todas menos estas" só vale quando todas as contas da lista são válidas; lista vazia ou com qualquer erro de digitação deixa a coleta desligada, em vez de ligá-la para todas, inclusive a que se queria excluir.
 
 ### Medição do funil de ativação
 

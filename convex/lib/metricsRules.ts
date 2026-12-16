@@ -36,8 +36,8 @@ export function utcDaySpan(fromDay: string, toDay: string): number {
  * Env `METRICS_ROLLUP`: ausente, `off` ou valor desconhecido = desligado; `on` = todas as contas
  * (as novas inclusive); `orgs:<id>,<id>` = só essas; `except:<id>,<id>` = todas MENOS essas (o
  * jeito de desligar uma conta com o padrão ligado). `except:` falha fechado: só vale com pelo menos
- * um id de documento válido na lista (`EXCEPT_ID_RE`); lista vazia ou só com lixo = desligado (como
- * valor desconhecido), nunca "ligado para todas". Entradas inválidas ao lado de válidas são ignoradas.
+ * um id e todos com forma de id de documento (`EXCEPT_ID_RE`); lista vazia ou com QUALQUER entrada
+ * inválida = desligado para todas (como valor desconhecido), nunca "ligado para todas".
  */
 const EXCEPT_ID_RE = /^[a-z0-9]{20,40}$/;
 export function parseMetricsRollupFlag(raw: string | undefined, organizationId: string): boolean {
@@ -52,9 +52,11 @@ export function parseMetricsRollupFlag(raw: string | undefined, organizationId: 
       .filter(Boolean);
   if (lower.startsWith("orgs:")) return ids("orgs:").includes(organizationId);
   if (lower.startsWith("except:")) {
-    const valid = ids("except:").filter((id) => EXCEPT_ID_RE.test(id));
-    if (valid.length === 0) return false;
-    return !valid.includes(organizationId);
+    const listed = ids("except:");
+    // Um id truncado ou digitado errado pode ser justamente a conta que se queria desligar:
+    // qualquer entrada inválida desliga tudo, em vez de deixar essa conta ligada em silêncio.
+    if (listed.length === 0 || !listed.every((id) => EXCEPT_ID_RE.test(id))) return false;
+    return !listed.includes(organizationId);
   }
   return false;
 }

@@ -51,11 +51,14 @@ describe("env METRICS_ROLLUP", () => {
     expect(parseMetricsRollupFlag("except:org1", A)).toBe(false);
     expect(parseMetricsRollupFlag(`except:${A.toUpperCase()}`, A)).toBe(false);
   });
-  it("except: ignora entradas malformadas ao lado de válidas (as válidas valem)", () => {
+  it("except: com qualquer entrada malformada desliga tudo (o id errado pode ser a conta a desligar)", () => {
     const A = "k17abcdefghij0123456789klmnop01";
+    const B = "k17zyxwvutsrq9876543210ponmlk02";
     expect(parseMetricsRollupFlag(`except:lixo,${A}`, A)).toBe(false);
-    expect(parseMetricsRollupFlag(`except:lixo,${A}`, "k17outraorg00000000000000000077")).toBe(true);
+    expect(parseMetricsRollupFlag(`except:lixo,${A}`, "k17outraorg00000000000000000077")).toBe(false);
+    expect(parseMetricsRollupFlag(`except:${A.slice(0, 10)},${B}`, A)).toBe(false);
   });
+
 });
 
 describe("dias UTC", () => {
