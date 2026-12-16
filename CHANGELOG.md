@@ -4,6 +4,8 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 
 ## [Unreleased]
 
+## [0.91.0] - 2026-12-16
+
 ### Contatos fora do CRM (recurso opcional, desligado por padrão)
 
 - **Tirar uma conversa pessoal do CRM, por número.** Com o recurso ligado em Configurações, quem pode (por padrão o responsável pelo número, além de admin e gerente; a conta pode liberar para qualquer atendente ou restringir aos gestores) tira um contato do CRM naquele WhatsApp. Antes de confirmar aparece uma prévia: quantas mensagens somem (aproximado), se o lead e o contato saem junto, se havia negócio aberto e se a conversa passou pela IA. Não dá para desfazer o que foi apagado.
