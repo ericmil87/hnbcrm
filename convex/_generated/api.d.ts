@@ -265,6 +265,7 @@ import type * as lib_metricsRead from "../lib/metricsRead.js";
 import type * as lib_metricsRollup from "../lib/metricsRollup.js";
 import type * as lib_metricsRules from "../lib/metricsRules.js";
 import type * as lib_metricsSource from "../lib/metricsSource.js";
+import type * as lib_mutationRetry from "../lib/mutationRetry.js";
 import type * as lib_notificationChannels from "../lib/notificationChannels.js";
 import type * as lib_notificationCopy from "../lib/notificationCopy.js";
 import type * as lib_notificationGroups from "../lib/notificationGroups.js";
@@ -801,6 +802,7 @@ declare const fullApi: ApiFromModules<{
   "lib/metricsRollup": typeof lib_metricsRollup;
   "lib/metricsRules": typeof lib_metricsRules;
   "lib/metricsSource": typeof lib_metricsSource;
+  "lib/mutationRetry": typeof lib_mutationRetry;
   "lib/notificationChannels": typeof lib_notificationChannels;
   "lib/notificationCopy": typeof lib_notificationCopy;
   "lib/notificationGroups": typeof lib_notificationGroups;
