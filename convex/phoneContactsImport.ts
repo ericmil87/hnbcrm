@@ -60,6 +60,7 @@ import { canRollbackStatus, RELATION_RESTORE_KEY } from "./imports";
 import { deleteStagedRows, insertImportedLead, releaseStaleImports } from "./lib/importJobOps";
 import { canSeeContactDoc, loadMemberScope } from "./lib/memberScopeDb";
 import { SCOPE_ALL } from "./lib/memberScope";
+import { isChatIgnored } from "./lib/ignoredChatsDb";
 
 // ===== Limites =====
 
@@ -324,11 +325,22 @@ export const startPhoneContactsImport = mutation({
     fileName: v.string(),
     createLeads: v.boolean(),
     useAgendaNames: v.optional(v.boolean()),
+    /**
+     * Contatos fora do CRM (PR3): o WhatsApp escolhido na triagem. Linha com algum telefone fora do CRM NESSE número
+     * não vira contato (nem completa um existente): é pulada. Ausente = nada é consultado.
+     */
+    ignoredChannelId: v.optional(v.id("channelConfigs")),
     rows: v.array(rowValidator),
   },
   returns: v.id("importJobs"),
   handler: async (ctx, args) => {
     const member = await requireHumanEditor(ctx, args.organizationId);
+    if (args.ignoredChannelId) {
+      const channel = await ctx.db.get(args.ignoredChannelId);
+      if (!channel || channel.organizationId !== args.organizationId || channel.channel !== "whatsapp") {
+        throw new ConvexError("Número não encontrado");
+      }
+    }
     if (args.rows.length === 0) throw new ConvexError("Escolha ao menos um contato para importar");
     if (args.rows.length > MAX_PHONE_IMPORT_ROWS) {
       throw new ConvexError(
@@ -421,6 +433,7 @@ export const startPhoneContactsImport = mutation({
       jobId,
       chunkIndex: 0,
       useAgendaNames: args.useAgendaNames === true,
+      ...(args.ignoredChannelId ? { ignoredChannelId: args.ignoredChannelId } : {}),
     });
     return jobId;
   },
@@ -549,7 +562,12 @@ async function resolveLeadPipeline(
  * linha falhar no meio, o que ela já gravou continua desfazível.
  */
 export const internalProcessPhoneChunk = internalMutation({
-  args: { jobId: v.id("importJobs"), chunkIndex: v.number(), useAgendaNames: v.optional(v.boolean()) },
+  args: {
+    jobId: v.id("importJobs"),
+    chunkIndex: v.number(),
+    useAgendaNames: v.optional(v.boolean()),
+    ignoredChannelId: v.optional(v.id("channelConfigs")),
+  },
   returns: v.null(),
   handler: async (ctx, args) => {
     const job = await ctx.db.get(args.jobId);
@@ -577,6 +595,10 @@ export const internalProcessPhoneChunk = internalMutation({
     const scope = actorOk && actor ? await loadMemberScope(ctx, actor) : SCOPE_ALL;
     const defaultCountry = await orgDefaultCountry(ctx, organizationId);
     const now = Date.now();
+    // Contatos fora do CRM: o número escolhido é lido UMA vez por lote e só entra na conta quando tem alguém marcado
+    // (`isChatIgnored` não lê a tabela com `ignoredCount` 0).
+    const gateChannel = args.ignoredChannelId ? await ctx.db.get(args.ignoredChannelId) : null;
+    const ignoredGate = gateChannel && gateChannel.organizationId === organizationId && gateChannel.ignoredCount ? gateChannel : null;
 
     const createdIds: string[] = [];
     const updated: Array<{ id: string; before: Record<string, unknown> }> = [];
@@ -599,6 +621,20 @@ export const internalProcessPhoneChunk = internalMutation({
           failed++;
           errors.push({ row: item.row, message: INVALID_ROW_ERROR });
           continue;
+        }
+        if (ignoredGate) {
+          let ignored = false;
+          for (const phone of phones) {
+            if (await isChatIgnored(ctx, { channel: ignoredGate, phone })) {
+              ignored = true;
+              break;
+            }
+          }
+          // Fora do CRM naquele número: nada é criado nem completado (a linha só conta como pulada).
+          if (ignored) {
+            skipped++;
+            continue;
+          }
         }
         const relation = relationForChoice(item.choice);
         let contact = await findExistingContact(ctx, organizationId, phones, emails);
@@ -756,6 +792,7 @@ export const internalProcessPhoneChunk = internalMutation({
       jobId: args.jobId,
       chunkIndex: args.chunkIndex + 1,
       useAgendaNames: args.useAgendaNames,
+      ...(args.ignoredChannelId ? { ignoredChannelId: args.ignoredChannelId } : {}),
     });
     return null;
   },

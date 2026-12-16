@@ -20,6 +20,7 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 - **Recusas de envio:** a mensagem "Este número está fora do CRM neste WhatsApp." agora aparece como veio do servidor ao enviar, agendar, encaminhar e mandar nota de voz.
 - **Também no Instagram e no Messenger.** A conversa 1:1 de Instagram ou Messenger tem o mesmo "Tirar do CRM": a pessoa é reconhecida pela conta dela na plataforma (nenhum nome, @usuário ou foto é guardado; a lista mostra "Contato do Instagram" e a data). Depois disso, mensagens recebidas e respostas dadas pelo celular ou pelo Business Suite não são gravadas, e o CRM não envia para ela por aquele canal ("Este contato está fora do CRM neste canal."). Se a pessoa também fala por WhatsApp, o contato e o histórico do WhatsApp ficam; só a conversa daquela conta some.
 - **No Telegram.** Com o recurso ligado, o cartão de nova mensagem ganha "🚫 Tirar do CRM". O toque só mostra a confirmação (quantas mensagens somem, negócio aberto, "não dá para desfazer"); só o botão Confirmar tira o contato, com as mesmas regras de quem pode do app. Depois disso o cartão fica sem botões.
+- **Vários de uma vez.** Dá para tirar do CRM vários telefones de um número em uma só ação (a tela mostra antes quantos têm conversa e quantas mensagens somem), e a importação de contatos do celular (.vcf) não cria contato para telefone que já está fora do CRM no número escolhido.
 
 ### Contatos: folha "Quem é …?" mais clara
 

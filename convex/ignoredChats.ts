@@ -32,9 +32,12 @@ import type { Doc } from "./_generated/dataModel";
 import { assertConversationAccess, canAccessConversation, loadMemberScope } from "./lib/memberScopeDb";
 import { findIgnoredChat } from "./lib/ignoredChatsDb";
 import {
+  ACK_ERROR,
   canUnsetChatIgnored,
   buildIgnorePreview,
+  ignoreRefusal,
   normalizeInputPhone,
+  resolveIgnoreTargets,
   resolvePair,
   runIgnoreCleanupStep,
   setChatIgnoredCore,
@@ -339,6 +342,136 @@ export const setChatIgnored = mutation({
     }
     const pair = await resolvePair(ctx, org, args);
     return await setChatIgnoredCore(ctx, { org, member, pair, ack: args.ack });
+  },
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// PR3-C: em lote por telefones (triagem da importação .vcf e "Adicionar número")
+// ─────────────────────────────────────────────────────────────────────────────
+
+/** Telefones por chamada (cada um roda a porta inteira de marcar: leitura de contatos/leads/conversas). */
+export const IGNORE_BY_PHONES_CAP = 50;
+
+function assertPhonesCap(phones: ReadonlyArray<string>): void {
+  if (phones.length === 0) throw new ConvexError("Informe ao menos um telefone.");
+  if (phones.length > IGNORE_BY_PHONES_CAP) {
+    throw new ConvexError(`No máximo ${IGNORE_BY_PHONES_CAP} telefones por vez.`);
+  }
+}
+
+/**
+ * Prévia do lote: SÓ totais (quantos dos telefones têm conversa naquele número, mensagens aproximadas, negócios
+ * abertos). Mesma permissão/política/Carteira do `previewIgnore`: recusado = só o motivo, sem nenhuma contagem
+ * (a consulta não é sonda). Até `IGNORE_BY_PHONES_CAP` telefones, uma resolução de alvos por telefone (só índices).
+ */
+export const previewIgnoreByPhones = query({
+  args: { organizationId: v.id("organizations"), channelConfigId: v.id("channelConfigs"), phones: v.array(v.string()) },
+  returns: v.union(
+    v.null(),
+    v.object({
+      allowed: v.boolean(),
+      refusal: v.optional(v.string()),
+      channelLabel: v.string(),
+      /** Telefones recebidos (sem repetição) / os que não são telefone. */
+      total: v.number(),
+      invalid: v.number(),
+      alreadyIgnored: v.number(),
+      /** Quantos dos telefones têm conversa 1:1 naquele número (que será apagada). */
+      withConversations: v.number(),
+      conversationsToDelete: v.number(),
+      /** APROXIMADO (soma de `conversations.messageCount`). */
+      messageCount: v.number(),
+      openDeals: v.number(),
+    }),
+  ),
+  handler: async (ctx, args) => {
+    const member = await requirePermission(ctx, args.organizationId, "inbox", "reply");
+    assertPhonesCap(args.phones);
+    const org = await ctx.db.get(args.organizationId);
+    const channel = await ctx.db.get(args.channelConfigId);
+    if (!org || !channel || channel.organizationId !== args.organizationId || channel.channel !== "whatsapp") return null;
+    const scope = await loadMemberScope(ctx, member, org);
+    const zero = { channelLabel: channelLabel(channel), total: 0, invalid: 0, alreadyIgnored: 0, withConversations: 0, conversationsToDelete: 0, messageCount: 0, openDeals: 0 };
+    const seen = new Set<string>();
+    let invalid = 0;
+    let alreadyIgnored = 0;
+    let withConversations = 0;
+    let conversationsToDelete = 0;
+    let messageCount = 0;
+    let openDeals = 0;
+    for (const raw of args.phones) {
+      let phone: string;
+      try {
+        phone = normalizeInputPhone(raw, org);
+      } catch {
+        invalid++;
+        continue;
+      }
+      if (seen.has(phone)) continue;
+      seen.add(phone);
+      const targets = await resolveIgnoreTargets(ctx, { organizationId: org._id, channelConfigId: channel._id, phone });
+      const refusal = await ignoreRefusal(ctx, { org, member, channel, scope, targets: targets.targetConversations });
+      if (refusal !== null) return { allowed: false, refusal, ...zero };
+      if (await findIgnoredChat(ctx, { channelConfigId: channel._id, phone })) alreadyIgnored++;
+      if (targets.targetConversations.length > 0) withConversations++;
+      conversationsToDelete += targets.targetConversations.length;
+      messageCount += targets.targetConversations.reduce((n, c) => n + (c.messageCount ?? 0), 0);
+      if (targets.openDealLead) openDeals++;
+    }
+    return { allowed: true, channelLabel: channelLabel(channel), total: seen.size, invalid, alreadyIgnored, withConversations, conversationsToDelete, messageCount, openDeals };
+  },
+});
+
+/**
+ * Tira vários telefones de UM número do CRM de uma vez (triagem do .vcf, "Adicionar número"). Cada telefone passa
+ * por `setChatIgnoredCore` (mesma permissão, política, Carteira e limpeza do histórico: conversa existente É
+ * apagada; a confirmação/aceite é da tela, aqui `ack` precisa ser `true`). Resultado por telefone, na ordem
+ * recebida, SÓ com os 4 últimos dígitos: `ignored` (marcado agora), `already` (já estava ou repetido no lote),
+ * `invalid` (não é telefone), `refused` (+ `refusal` em PT-BR). Um telefone recusado não interrompe os outros.
+ * Teto `IGNORE_BY_PHONES_CAP` por chamada.
+ */
+export const setChatsIgnoredByPhones = mutation({
+  args: { organizationId: v.id("organizations"), channelConfigId: v.id("channelConfigs"), phones: v.array(v.string()), ack: v.boolean() },
+  returns: v.array(
+    v.object({
+      phoneLast4: v.string(),
+      status: v.union(v.literal("ignored"), v.literal("already"), v.literal("invalid"), v.literal("refused")),
+      refusal: v.optional(v.string()),
+    }),
+  ),
+  handler: async (ctx, args) => {
+    const member = await requirePermission(ctx, args.organizationId, "inbox", "reply");
+    assertPhonesCap(args.phones);
+    if (args.ack !== true) throw new ConvexError(ACK_ERROR);
+    const org = await ctx.db.get(args.organizationId);
+    if (!org) throw new ConvexError("Organização não encontrada");
+    const out: Array<{ phoneLast4: string; status: "ignored" | "already" | "invalid" | "refused"; refusal?: string }> = [];
+    const done = new Set<string>();
+    for (const raw of args.phones) {
+      let phone: string;
+      try {
+        phone = normalizeInputPhone(raw, org);
+      } catch {
+        out.push({ phoneLast4: maskPhoneLast4(raw), status: "invalid" });
+        continue;
+      }
+      const phoneLast4 = maskPhoneLast4(phone);
+      if (done.has(phone)) {
+        out.push({ phoneLast4, status: "already" });
+        continue;
+      }
+      done.add(phone);
+      try {
+        // O número precisa ser da org e de WhatsApp: erro da chamada, não de um telefone (`resolvePair`).
+        const pair = await resolvePair(ctx, org, { channelConfigId: args.channelConfigId, phone });
+        const res = await setChatIgnoredCore(ctx, { org, member, pair, ack: true });
+        out.push({ phoneLast4, status: res.alreadyIgnored ? "already" : "ignored" });
+      } catch (e) {
+        if (e instanceof ConvexError && typeof e.data === "string") out.push({ phoneLast4, status: "refused", refusal: e.data });
+        else throw e;
+      }
+    }
+    return out;
   },
 });
 
