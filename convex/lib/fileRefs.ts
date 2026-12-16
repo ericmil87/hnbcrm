@@ -88,3 +88,15 @@ export async function discardDuplicateAttachments(
     await deleteFileRow(ctx, file);
   }
 }
+
+/**
+ * Ingest DESCARTADO (contato fora do CRM, lib/ignoredChatsGate.ts): o chamador já gravou blob + linha de
+ * `files` e não haverá mensagem. Mesmas regras do descarte de duplicata (mesma org, sem `messageId`).
+ */
+export async function discardUnlinkedAttachments(
+  ctx: MutationCtx,
+  organizationId: Id<"organizations">,
+  fileIds: Id<"files">[] | undefined
+): Promise<void> {
+  await discardDuplicateAttachments(ctx, { organizationId, attachments: [] }, fileIds);
+}

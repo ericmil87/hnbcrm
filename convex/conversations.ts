@@ -71,6 +71,7 @@ import { maybeScheduleGroupAvatar } from "./lib/groupAvatarOps";
 import { contactAvatarFetchEnabled } from "./lib/contactAvatar";
 import { getRuntime, upsertRuntime } from "./lib/conversationRuntime";
 import { discardDuplicateAttachments } from "./lib/fileRefs";
+import { assertConversationSendNotIgnored, discardIfIgnoredOnIngest, ignoredGateValidator } from "./lib/ignoredChatsGate";
 import { continueOrphanConversationDelete, hardDeleteOrphanConversation } from "./lib/leadCascade";
 import { firstInboundPatch, firstResponsePatch } from "./lib/conversationTiming";
 import { resolveDeviceAutoReply } from "./lib/deviceAutoReply";
@@ -527,6 +528,12 @@ export const getConversations = query({
     // Carteira por responsável: admin/gerente/IA e org com o módulo desligado = `all` (nada muda).
     const scope = await loadMemberScope(ctx, me);
     const limit = clampLimit(args.limit, CONVERSATIONS_DEFAULT_LIMIT, CONVERSATIONS_MAX_LIMIT);
+    // `leadId` vem do cliente e `by_lead_and_channel` não tem a org: confere a org do DOCUMENTO
+    // antes de ler (lead inexistente ou de outra org = lista vazia, como as demais leituras).
+    if (args.leadId) {
+      const leadDoc = await ctx.db.get(args.leadId);
+      if (!leadDoc || leadDoc.organizationId !== args.organizationId) return [];
+    }
     const mineOnly = !args.leadId && args.mine === true;
     const unreadOnly = !args.leadId && args.unreadOnly === true;
     const stageOnly = !args.leadId && !!args.stageId;
@@ -2167,6 +2174,14 @@ export const internalGetConversations = internalQuery({
 
     const scope = await actorScopeOrNull(ctx, args.organizationId, args.actorMemberId);
     if (!scope) return { conversations: [], nextCursor: null, hasMore: false };
+    // `leadId` vem da REST e `by_lead_and_channel` não tem a org: confere a org do DOCUMENTO
+    // antes de ler, para todo escopo (lead inexistente ou de outra org = lista vazia).
+    if (args.leadId) {
+      const leadDoc = await ctx.db.get(args.leadId);
+      if (!leadDoc || leadDoc.organizationId !== args.organizationId) {
+        return { conversations: [], nextCursor: null, hasMore: false };
+      }
+    }
 
     let rawConversations;
     if (!scope.all && !args.leadId) {
@@ -2661,9 +2676,13 @@ export const internalReceiveMessage = internalMutation({
     // Carteira por responsável: SÓ a REST `/conversations/receive` informa o membro da chave de API.
     // O webhook/bridge/ingest não passa ator (sem escopo, como sempre).
     actorMemberId: v.optional(v.id("teamMembers")),
+    // Contatos fora do CRM: quem tem o número passa `...ignoredGateArg(config, phone)` (lib/ignoredChatsGate).
+    ignoredGate: v.optional(ignoredGateValidator),
   },
   returns: v.union(v.id("messages"), v.null()),
   handler: async (ctx, args) => {
+    // Par fora do CRM: nada é gravado e o anexo já baixado sai (null = no-op normal para quem chama).
+    if (await discardIfIgnoredOnIngest(ctx, args)) return null;
     if (args.actorMemberId) {
       // Antes da idempotência: o id de uma mensagem existente não pode ser confirmado a quem não vê o lead.
       const scope = await actorScopeOrNull(ctx, args.organizationId, args.actorMemberId);
@@ -2951,9 +2970,12 @@ export const internalReceiveDeviceMessage = internalMutation({
     externalId: v.string(),
     sentAt: v.optional(v.number()),
     metadata: v.optional(v.record(v.string(), v.any())),
+    // Contatos fora do CRM: mesma semântica de `internalReceiveMessage.ignoredGate`.
+    ignoredGate: v.optional(ignoredGateValidator),
   },
   returns: v.union(v.id("messages"), v.null()),
   handler: async (ctx, args) => {
+    if (await discardIfIgnoredOnIngest(ctx, args)) return null;
     const existing = await ctx.db
       .query("messages")
       .withIndex("by_organization_and_external_id", (q) =>
@@ -3696,6 +3718,8 @@ export const internalSendTemplate = internalMutation({
         "Templates são exclusivos da WhatsApp Cloud API oficial e não estão disponíveis no canal bridge"
       );
     }
+    // Contatos fora do CRM: decide pelo número já resolvido acima (sem `ignoredCount` = sem leitura).
+    await assertConversationSendNotIgnored(ctx, conversation, config);
 
     const now = Date.now();
 

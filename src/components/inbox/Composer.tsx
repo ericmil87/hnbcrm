@@ -13,6 +13,7 @@ import { isEffectivelyReadOnly } from "@/lib/billingPanel";
 import { extractMentionIds } from "@/lib/mentions";
 import { formatDateTime } from "@/lib/format";
 import { SendDeferredError } from "@/lib/messageDelivery";
+import { convexErrorOr, mutationErrorMessage } from "@/lib/errors";
 import { useNotOnWhatsappAck } from "@/components/inbox/useNotOnWhatsappAck";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import {
@@ -346,7 +347,7 @@ export function Composer({
     } catch (error) {
       // Número sem WhatsApp: pede o aceite; o texto digitado fica no campo.
       if (!interceptNotOnWhatsapp(error, () => void handleSend({ ...opts, notOnWhatsappAck: true }))) {
-        toast.error("Não foi possível enviar a mensagem. Tente de novo.");
+        toast.error(convexErrorOr(error, "Não foi possível enviar a mensagem. Tente de novo."));
       }
     } finally {
       setSending(false);
@@ -423,11 +424,7 @@ export function Composer({
       groupMentions.reset();
       typing.stop();
     } catch (err) {
-      toast.error(
-        err instanceof Error
-          ? err.message.split("\n")[0].replace(/^.*Error: /, "")
-          : "Não foi possível agendar."
-      );
+      toast.error(mutationErrorMessage(err, "Não foi possível agendar."));
     }
   };
 

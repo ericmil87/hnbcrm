@@ -27,6 +27,8 @@ export type OrgModulesPatch = {
   scheduling?: boolean;
   /** Carteira por responsável (lib/memberScope.ts). Liga/desliga por `orgModules.setOrgModules` (Configurações) e `internalSetMemberScope`. */
   memberScope?: boolean;
+  /** Contatos fora do CRM (lib/ignoredChats.ts). Liga/desliga por `orgModules.setOrgModules`. */
+  privateContacts?: boolean;
 };
 
 export async function setOrgModulesCore(
@@ -77,9 +79,23 @@ export async function setOrgModulesCore(
       throw new ConvexError(`${MODULE_LABELS.memberScope} faz parte do plano ${PLANS[check.upgradeTo].label}.`);
     }
   }
+  // Contatos fora do CRM: decide o que o CRM deixa de guardar. Mesmas regras da Carteira: só
+  // admin/gerente muda; ligar exige conta com e-mail e o gate de plano de Setores (só na transição
+  // desligado → ligado; desligar nunca recusa).
+  if (modules.privateContacts !== undefined && modules.privateContacts !== before.privateContacts && !seesWholeOrg(member)) {
+    throw new ConvexError(`Só administradores e gerentes ligam ou desligam ${MODULE_LABELS.privateContacts}.`);
+  }
+  if (modules.privateContacts === true && !before.privateContacts) {
+    await requireAccountWithEmail(ctx, member.userId);
+    const entitlements = resolveEntitlements(org, Date.now());
+    const check = checkModule(entitlements, "departments");
+    if (!check.ok) {
+      throw new ConvexError(`${MODULE_LABELS.privateContacts} faz parte do plano ${PLANS[check.upgradeTo].label}.`);
+    }
+  }
   const current = org.settings.modules ?? {};
   const next = { ...current };
-  for (const key of ["units", "departments", "attribution", "central", "metaMessaging", "telegram", "translation", "scheduling", "memberScope"] as const) {
+  for (const key of ["units", "departments", "attribution", "central", "metaMessaging", "telegram", "translation", "scheduling", "memberScope", "privateContacts"] as const) {
     const value = modules[key];
     if (value !== undefined) next[key] = value;
   }
@@ -143,6 +159,7 @@ export async function setOrgModulesCore(
         translation: before.translation,
         scheduling: before.scheduling,
         memberScope: before.memberScope,
+        privateContacts: before.privateContacts,
       },
       after: {
         units: after.units,
@@ -154,12 +171,13 @@ export async function setOrgModulesCore(
         translation: after.translation,
         scheduling: after.scheduling,
         memberScope: after.memberScope,
+        privateContacts: after.privateContacts,
       },
     },
     metadata: { modules: true, ...(via ? { via } : {}) },
     description: describeModuleChange(before, after),
     // Carteira por responsável muda quem vê os dados dos clientes: troca dela é ato de segurança.
-    severity: before.memberScope !== after.memberScope ? "high" : "medium",
+    severity: before.memberScope !== after.memberScope || before.privateContacts !== after.privateContacts ? "high" : "medium",
     createdAt: now,
   });
   if (metaToggle && metaToggle.configIds.length > 0) {
@@ -192,6 +210,7 @@ const MODULE_AUDIT_LABELS: ReadonlyArray<readonly [string, string]> = [
   ["translation", "Tradução automática"],
   ["scheduling", "Agendamento"],
   ["memberScope", "Carteira por responsável"],
+  ["privateContacts", "Contatos fora do CRM"],
 ];
 
 /** Texto do histórico: diz qual módulo mudou e para qual estado (quem lê não abre o antes/depois). */

@@ -33,6 +33,7 @@ import {
   removeWhatsappAvatarNow,
 } from "./lib/contactAvatarOps";
 import { findContactsByPhoneCandidates } from "./lib/inboundRouting";
+import { isChatIgnored } from "./lib/ignoredChatsDb";
 import { deleteBlobIfUnreferenced } from "./lib/fileRefs";
 import { checkAvatarQuota } from "./lib/fileQuotas";
 import { deleteFileRow, insertFileRow } from "./lib/storageUsage";
@@ -421,6 +422,8 @@ export const internalApplyPictureEvent = internalMutation({
   handler: async (ctx, args) => {
     const config = await ctx.db.get(args.channelConfigId);
     if (!config || config.channel !== "whatsapp" || config.provider !== "bridge") return "ignored";
+    // Contatos fora do CRM neste número: o evento não mexe no contato (doc do número já lido acima).
+    if (await isChatIgnored(ctx, { channel: config, phone: args.phone })) return "ignored";
     const contacts = await findContactsByPhoneCandidates(ctx, config.organizationId, args.phone);
     let result: "expired" | "removed" | "ignored" = "ignored";
     const now = Date.now();

@@ -28,6 +28,7 @@ import {
   QueryCtx,
 } from "./_generated/server";
 import { internal } from "./_generated/api";
+import { logIngestRetry, runWithRetry } from "./lib/mutationRetry";
 import { Doc, Id } from "./_generated/dataModel";
 import { requirePermission, requireAccountWithEmail } from "./lib/auth";
 import { assertPlanWritable } from "./lib/readOnly";
@@ -114,6 +115,9 @@ import {
 } from "./lib/metaOAuth";
 import { safeEqual, parseSignedRequest } from "./lib/metaSignedRequest";
 import { fallbackMetaName, findOrCreateContactByMetaIdentity, maskExternalId } from "./lib/metaIdentity";
+import { IGNORED_IDENTITY_SEND_ERROR } from "./lib/ignoredChats";
+import { isIdentityIgnored } from "./lib/ignoredChatsDb";
+import { ignoredIdentityGateArg } from "./lib/ignoredChatsGate";
 import { maybeNotifyTelegramSendFailed } from "./lib/telegramRelay";
 import { resolveEntityNotifications } from "./lib/notificationResolve";
 
@@ -767,11 +771,27 @@ export const internalIngestEvent = internalAction({
       if (event.standby) metadata.standby = true;
     }
 
-    const routed = await ctx.runMutation(internal.metaMessaging.internalRouteMetaInbound, {
-      configId: args.configId,
-      surface: event.surface,
-      userId: event.userId,
-    });
+    // Contatos fora do CRM (identidade): descarta ANTES de criar identidade/contato/lead e de baixar mídia.
+    // Sem `ignoredCount` no número nada é chamado (lib/ignoredChatsGate.ts).
+    if (
+      config.ignoredCount &&
+      (await ctx.runQuery(internal.ignoredChatsGate.internalIsIdentityIgnored, {
+        channelConfigId: args.configId,
+        identity: event.userId,
+      }))
+    ) {
+      return null;
+    }
+
+    const routed = await runWithRetry(
+      () =>
+        ctx.runMutation(internal.metaMessaging.internalRouteMetaInbound, {
+          configId: args.configId,
+          surface: event.surface,
+          userId: event.userId,
+        }),
+      { onRetry: logIngestRetry("routeMetaInbound") }
+    );
     if (!routed) return null;
 
     let connection: Doc<"metaConnections"> | null = null;
@@ -806,17 +826,22 @@ export const internalIngestEvent = internalAction({
       Object.assign(metadata, composed.metadata);
     }
 
-    await ctx.runMutation(internal.conversations.internalReceiveMessage, {
-      organizationId: routed.organizationId,
-      leadId: routed.leadId,
-      channel: event.surface,
-      channelConfigId: args.configId,
-      content,
-      contentType,
-      ...(fileIds.length > 0 ? { attachments: fileIds } : {}),
-      externalId: event.mid,
-      metadata,
-    });
+    await runWithRetry(
+      () =>
+        ctx.runMutation(internal.conversations.internalReceiveMessage, {
+          organizationId: routed.organizationId,
+          leadId: routed.leadId,
+          channel: event.surface,
+          channelConfigId: args.configId,
+          content,
+          contentType,
+          ...(fileIds.length > 0 ? { attachments: fileIds } : {}),
+          externalId: event.mid,
+          metadata,
+          ...ignoredIdentityGateArg(config, event.userId),
+        }),
+      { onRetry: logIngestRetry("receiveMetaMessage") }
+    );
 
     // F3: "pare"/"parar"/"stop"/"sair" sozinho na mensagem = opt-out do
     // follow-up da IA para ESTA identidade. Não silencia o atendente.
@@ -908,6 +933,8 @@ export const internalGetMetaDispatchContext = internalQuery({
       surface: surfaceValidator,
       recipientId: v.union(v.string(), v.null()),
       replyToMid: v.union(v.string(), v.null()),
+      /** Contatos fora do CRM: a identidade do destino está marcada neste número da Meta. */
+      ignoredChat: v.boolean(),
       demoMode: v.boolean(),
       openedByAd: v.boolean(),
       hasAttachments: v.boolean(),
@@ -950,6 +977,7 @@ export const internalGetMetaDispatchContext = internalQuery({
       connection,
       recipientId,
       replyToMid,
+      ignoredChat: !!config?.ignoredCount && !!recipientId && (await isIdentityIgnored(ctx, { channel: config, identity: recipientId })),
       demoMode: await isDemoOrg(ctx, message.organizationId),
       openedByAd: conversation.windowOpenedByAdAt !== undefined,
       hasAttachments: (message.attachments?.length ?? 0) > 0,
@@ -1036,6 +1064,8 @@ async function dispatchMetaMessage(ctx: ActionCtx, messageId: Id<"messages">): P
     await ctx.runMutation(internal.whatsapp.internalMarkDemoDelivered, { messageId });
     return;
   }
+  // Contatos fora do CRM: última barreira de todo envio (IA, follow-up, agendada, Copiloto, Telegram).
+  if (context.ignoredChat === true) return await fail(IGNORED_IDENTITY_SEND_ERROR);
   if (!config || config.status !== "active") return await fail(CHANNEL_DISABLED_COPY);
   if (!connection || connection.authState !== "ok" || !connection.tokenEncrypted) {
     return await fail(RECONNECT_COPY);
@@ -1852,26 +1882,45 @@ async function handleEcho(
   const text = event.text?.trim() ?? "";
   const atts = event.attachments.slice(0, META_MAX_ATTACHMENTS);
   if (!text && atts.length === 0) return;
-  const routed = await ctx.runMutation(internal.metaMessaging.internalRouteMetaInbound, {
-    configId: config._id,
-    surface: event.surface,
-    userId: event.userId,
-  });
+  // Contatos fora do CRM (identidade): o eco do que o celular/Business Suite mandou também é descartado.
+  if (
+    config.ignoredCount &&
+    (await ctx.runQuery(internal.ignoredChatsGate.internalIsIdentityIgnored, {
+      channelConfigId: config._id,
+      identity: event.userId,
+    }))
+  ) {
+    return;
+  }
+  const routed = await runWithRetry(
+    () =>
+      ctx.runMutation(internal.metaMessaging.internalRouteMetaInbound, {
+        configId: config._id,
+        surface: event.surface,
+        userId: event.userId,
+      }),
+    { onRetry: logIngestRetry("routeMetaInbound") }
+  );
   if (!routed) return;
   const media = await downloadMetaAttachments(ctx, config.organizationId, event.surface, atts);
   const composed = composeInbound(text, atts, media.outcomes);
-  await ctx.runMutation(internal.conversations.internalReceiveDeviceMessage, {
-    organizationId: routed.organizationId,
-    leadId: routed.leadId,
-    channel: event.surface,
-    channelConfigId: config._id,
-    content: composed.content,
-    contentType: composed.contentType,
-    ...(media.fileIds.length > 0 ? { attachments: media.fileIds } : {}),
-    externalId: event.mid,
-    sentAt: event.timestamp,
-    metadata: { viaApp: viaAppFor(event.appId), ...composed.metadata },
-  });
+  await runWithRetry(
+    () =>
+      ctx.runMutation(internal.conversations.internalReceiveDeviceMessage, {
+        organizationId: routed.organizationId,
+        leadId: routed.leadId,
+        channel: event.surface,
+        channelConfigId: config._id,
+        content: composed.content,
+        contentType: composed.contentType,
+        ...(media.fileIds.length > 0 ? { attachments: media.fileIds } : {}),
+        externalId: event.mid,
+        sentAt: event.timestamp,
+        metadata: { viaApp: viaAppFor(event.appId), ...composed.metadata },
+        ...ignoredIdentityGateArg(config, event.userId),
+      }),
+    { onRetry: logIngestRetry("receiveMetaDeviceMessage") }
+  );
 }
 
 /** Segunda passada do eco do IG em corrida (camada b): reavalia (a) e decide. */

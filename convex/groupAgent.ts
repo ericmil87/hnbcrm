@@ -104,6 +104,7 @@ import {
   releaseAiTurnLock,
   upsertRuntime,
 } from "./lib/conversationRuntime";
+import { QUEUE_ZOMBIE_REASON, findLiveQueueItem, queueItemClaimLost } from "./lib/aiQueueZombies";
 import {
   buildCurrentDateTimeBlock,
   resolveAgentTimezone,
@@ -392,12 +393,9 @@ export const internalEnqueueFromGroup = internalMutation({
       });
       return null;
     }
-    const processing = await ctx.db
-      .query("aiReplyQueue")
-      .withIndex("by_conversation_and_status", (q) =>
-        q.eq("conversationId", conversation._id).eq("status", "processing")
-      )
-      .first();
+    // Só item VIVO segura a menção: um `processing` cuja action morreu é
+    // fechado aqui (`lib/aiQueueZombies.ts`) e a menção ganha item novo.
+    const processing = await findLiveQueueItem(ctx, conversation._id, "processing", now);
     if (processing) return null;
 
     const queueItemId = await ctx.db.insert("aiReplyQueue", {
@@ -763,6 +761,10 @@ export const internalCommitGroupAiReply = internalMutation({
     if (!(await ownsAiTurnLock(ctx, conversation._id, args.runId))) {
       return { committed: false as const, reason: "lock_perdido" };
     }
+    // O item ainda é desta run? Fechado como zumbi enquanto ela rodava = nada sai.
+    if (queueItemClaimLost(await ctx.db.get(args.queueItemId))) {
+      return { committed: false as const, reason: QUEUE_ZOMBIE_REASON };
+    }
     const loaded = await loadGroupTurnContext(ctx, args.conversationId, now);
     if ("error" in loaded) return { committed: false as const, reason: loaded.error };
     if (loaded.group._id !== args.groupChatId || loaded.agent._id !== args.agentMemberId) {
@@ -846,6 +848,10 @@ export const internalCommitGroupAiSuggestion = internalMutation({
     if (!conversation) return { committed: false as const, reason: "conversa_removida" };
     if (!(await ownsAiTurnLock(ctx, conversation._id, args.runId))) {
       return { committed: false as const, reason: "lock_perdido" };
+    }
+    // O item ainda é desta run? Fechado como zumbi enquanto ela rodava = nada sai.
+    if (queueItemClaimLost(await ctx.db.get(args.queueItemId))) {
+      return { committed: false as const, reason: QUEUE_ZOMBIE_REASON };
     }
     if (conversation.aiPausedUntil !== undefined && conversation.aiPausedUntil > now) {
       await ctx.db.patch(args.queueItemId, {
