@@ -76,7 +76,7 @@ const tap = (chatId: number, data: string, at?: number) =>
   t.run(async (ctx) => handleTelegramCallback(ctx, { chatId, messageId: 10, data, now: at ?? Date.now(), appBaseUrl: "https://app.test" }));
 const asked = async (s: Seed, chatId = 9001) => await tap(chatId, `ig:${s.conversationId}`);
 const confirmData = (r: Awaited<ReturnType<typeof tap>>) =>
-  (r.edits[0]!.keyboard[0]![0] as { callback_data: string }).callback_data;
+  (r.edits[0]!.keyboard![0]![0] as { callback_data: string }).callback_data;
 const state = async (s: Seed) =>
   await t.run(async (ctx) => ({
     rows: (await ctx.db.query("ignoredChats").collect()).length,
