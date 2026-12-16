@@ -1,7 +1,7 @@
 // @vitest-environment node
 /**
  * Guard da busca segura (P2.2): destinos escolhidos por terceiros (agenda
- * externa, flyer, material do onboarding) só saem pelo `safeFetch`; o
+ * externa, flyer, material do onboarding, webhook de saída) só saem pelo `safeFetch`; o
  * extrator de PDF fica fixado e isolado no runtime Node.
  */
 import { describe, expect, test } from "vitest";
@@ -30,6 +30,12 @@ describe("porta única do safeFetch", () => {
     }
     expect(read("attendantAgenda.ts")).toContain("internal.attendantAgendaFetch.internalFetchAgendaJson");
     expect(read("attendantAgenda.ts")).toContain("internal.attendantAgendaFetch.internalDownloadAgendaImage");
+  });
+
+  test("webhook de saída sai pelo safeFetch (sem fetch() cru na URL do admin)", () => {
+    const code = read("nodeActions.ts").replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/[^\n]*/g, "");
+    expect(code).not.toMatch(/fetch\s*\(\s*webhook\.url/);
+    expect(code).toMatch(/safeFetch\s*\(\s*webhook\.url/);
   });
 
   test("safeFetchNode e pdfExtract são \"use node\" e só arquivos \"use node\" os importam", () => {

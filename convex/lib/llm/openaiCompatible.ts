@@ -28,6 +28,13 @@ function buildUrl(baseUrl: string): string {
   return `${baseUrl.replace(/\/$/, "")}/chat/completions`;
 }
 
+// Provider custom: a URL vem do admin da org e só a primeira é validada
+// (`lib/outboundUrl.ts`); redirect poderia levar a requisição (com a chave)
+// para um destino interno. Os providers conhecidos seguem o padrão do fetch.
+export function redirectPolicy(endpoint: LlmEndpoint): "error" | "follow" {
+  return endpoint.providerId === "custom" ? "error" : "follow";
+}
+
 function buildHeaders(endpoint: LlmEndpoint): Record<string, string> {
   return {
     "Content-Type": "application/json",
@@ -177,6 +184,7 @@ export async function chat(
       headers: buildHeaders(endpoint),
       body: JSON.stringify(buildBody(req, false)),
       signal: controller.signal,
+      redirect: redirectPolicy(endpoint),
     });
   } catch (e) {
     throw wrapNetworkError(e);
@@ -212,6 +220,7 @@ export async function* streamChat(
       headers: buildHeaders(endpoint),
       body: JSON.stringify(buildBody(req, true)),
       signal: controller.signal,
+      redirect: redirectPolicy(endpoint),
     });
   } catch (e) {
     clearTimeout(timer);

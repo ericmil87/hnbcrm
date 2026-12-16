@@ -379,6 +379,9 @@ export type SafeFetchConnectRequest = {
   servername: string;
   headers: Record<string, string>;
   signal: AbortSignal;
+  /** Padrão GET. POST só com corpo do próprio chamador (webhooks de saída). */
+  method?: "GET" | "POST";
+  body?: string;
 };
 
 export type SafeFetchRawResponse = {
@@ -409,6 +412,13 @@ export type SafeFetchOptions = {
   /** Cabeçalhos extras; vão SÓ para a origem inicial (redirect para outra origem os descarta). */
   headers?: Record<string, string>;
   accept?: string;
+  /**
+   * Padrão GET. Com POST o corpo vai só na primeira requisição e redirect NÃO
+   * é seguido (3xx vira HTTP_STATUS): reenviar o corpo para outro destino
+   * seria vazar o payload, e trocar para GET mudaria o significado.
+   */
+  method?: "GET" | "POST";
+  body?: string;
 };
 
 export type SafeFetchResult =
@@ -499,6 +509,7 @@ export async function safeFetchCore(
   const deadline = Date.now() + opts.timeoutMs;
   const controller = new AbortController();
   const maxRedirects = opts.maxRedirects ?? SAFE_FETCH_MAX_REDIRECTS;
+  const method = opts.method ?? "GET";
   const callerHeaders: Record<string, string> = {};
   for (const [k, val] of Object.entries(opts.headers ?? {})) {
     if (!FORBIDDEN_CALLER_HEADERS.has(k.toLowerCase())) callerHeaders[k] = val;
@@ -546,6 +557,8 @@ export async function safeFetchCore(
             servername: check.host,
             headers,
             signal: controller.signal,
+            method,
+            ...(method === "POST" && opts.body !== undefined ? { body: opts.body } : {}),
           }),
           deadline,
           controller
@@ -559,8 +572,10 @@ export async function safeFetchCore(
 
       if (REDIRECT_STATUSES.has(response.status)) {
         const location = response.headers["location"];
+        const redirectStatus = response.status;
         response.cancel();
         response = null;
+        if (method === "POST") return fail("HTTP_STATUS", { status: redirectStatus });
         if (!location) return fail("HTTP_STATUS", { status: 0 });
         if (hop >= maxRedirects) return fail("TOO_MANY_REDIRECTS");
         try {
