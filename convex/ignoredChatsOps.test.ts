@@ -15,7 +15,6 @@ import {
   NO_CHANNEL_ERROR,
   NOT_ALLOWED_ERROR,
   UNSET_NOT_ALLOWED_ERROR,
-  WHATSAPP_ONLY_ERROR,
 } from "./lib/ignoredChatsOps";
 
 const modules = import.meta.glob("./**/!(*.*.*)*.*s");
@@ -729,7 +728,7 @@ describe("prévia recusada não vaza nada do par", () => {
 });
 
 describe("prévia de alvo que não resolve devolve o motivo", () => {
-  test("conversa sem número conectado em org com vários WhatsApp; instagram; outra carteira segue null", async () => {
+  test("conversa sem número conectado em org com vários WhatsApp; instagram (Meta sem número, agora também NO_CHANNEL); outra carteira segue null", async () => {
     const s = await seed();
     const c = await contact(s);
     const l = await lead(s, c);
@@ -739,7 +738,7 @@ describe("prévia de alvo que não resolve devolve o motivo", () => {
       .toEqual({ ...blank, refusal: NO_CHANNEL_ERROR });
     const ig = await conversation(s, l, { channel: "instagram", n: 1 });
     expect(await as(s.admin).query(api.ignoredChats.previewIgnore, { organizationId: s.organizationId, conversationId: ig.conversationId }))
-      .toEqual({ ...blank, refusal: WHATSAPP_ONLY_ERROR });
+      .toEqual({ ...blank, refusal: NO_CHANNEL_ERROR });
     await expect(
       as(s.admin).mutation(api.ignoredChats.setChatIgnored, { organizationId: s.organizationId, conversationId: loose.conversationId, ack: true }),
     ).rejects.toThrow(NO_CHANNEL_ERROR);
