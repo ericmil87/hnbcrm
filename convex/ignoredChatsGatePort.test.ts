@@ -33,11 +33,10 @@ const EXCEPTIONS: Record<string, { calls: number; reason: string }> = {
       "REST POST /conversations/receive de WhatsApp não informa o número: a rota descarta ANTES de " +
       "contato/lead pelo `privateContactsGate` das mutations de contato/lead (fora do CRM em qualquer número da org).",
   },
-  "metaMessaging.ts": {
-    calls: 2,
-    reason: "Instagram/Messenger identificam por identidade da Meta, não por telefone: portão próprio na etapa 3 (PR3).",
-  },
 };
+
+/** Instagram/Messenger identificam por identidade (PSID/IGSID): o reforço é `ignoredIdentityGateArg`, não o de telefone. */
+const IDENTITY_FILES = new Set(["metaMessaging.ts"]);
 
 /** Quem pode tocar a tabela `ignoredChats` diretamente. */
 const ALLOWED_TABLE_ACCESS: Record<string, string> = {
@@ -67,7 +66,7 @@ function sliceBalanced(src: string, openIdx: number): string {
   return src.slice(openIdx);
 }
 
-type ReceiveCall = { line: number; ref: string; gated: boolean };
+type ReceiveCall = { line: number; ref: string; gated: boolean; variant: "phone" | "identity" | null };
 
 /** Cada referência às mutations de recebimento e se a chamada que a contém passa `ignoredGateArg(`. */
 function findReceiveCalls(src: string): ReceiveCall[] {
@@ -91,10 +90,13 @@ function findReceiveCalls(src: string): ReceiveCall[] {
       }
     }
     const call = open >= 0 ? sliceBalanced(code, open) : "";
+    const phone = /\bignoredGateArg\s*\(/.test(call);
+    const identity = /\bignoredIdentityGateArg\s*\(/.test(call);
     out.push({
       line: code.slice(0, m.index).split("\n").length,
       ref: m[1] ?? m[2] ?? m[0],
-      gated: /\bignoredGateArg\s*\(/.test(call),
+      gated: phone || identity,
+      variant: identity ? "identity" : phone ? "phone" : null,
     });
   }
   return out;
@@ -133,8 +135,10 @@ describe("heurística (auto-teste)", () => {
   test("chamada com o spread do portão conta como protegida; sem ele, não", () => {
     const gated = `await ctx.runMutation(internal.conversations.internalReceiveMessage, {\n  leadId,\n  ...ignoredGateArg(config, phone),\n});`;
     const bare = `await ctx.runMutation(internal.conversations.internalReceiveDeviceMessage, { leadId, metadata: f(x) });`;
-    expect(findReceiveCalls(gated)).toEqual([{ line: 1, ref: "internalReceiveMessage", gated: true }]);
-    expect(findReceiveCalls(bare)).toEqual([{ line: 1, ref: "internalReceiveDeviceMessage", gated: false }]);
+    expect(findReceiveCalls(gated)).toEqual([{ line: 1, ref: "internalReceiveMessage", gated: true, variant: "phone" }]);
+    expect(findReceiveCalls(bare)).toEqual([{ line: 1, ref: "internalReceiveDeviceMessage", gated: false, variant: null }]);
+    const meta = `await ctx.runMutation(internal.conversations.internalReceiveMessage, { leadId, ...ignoredIdentityGateArg(config, id) });`;
+    expect(findReceiveCalls(meta).map((c) => c.variant)).toEqual(["identity"]);
   });
 
   test("pega colchete, string de referência e ignora comentário", () => {
@@ -164,7 +168,11 @@ describe("portão de entrada: Contatos fora do CRM", () => {
     for (const abs of files) {
       const r = rel(abs);
       for (const call of findReceiveCalls(readFileSync(abs, "utf8"))) {
-        if (call.gated) continue;
+        if (call.gated) {
+          const want = IDENTITY_FILES.has(r) ? "identity" : "phone";
+          if (call.variant !== want) violations.push(`${r}:${call.line} ${call.ref} usa o reforço ${call.variant}, o certo aqui é ${want}`);
+          continue;
+        }
         if (EXCEPTIONS[r]) {
           counted[r] = (counted[r] ?? 0) + 1;
           continue;
@@ -192,6 +200,45 @@ describe("portão de entrada: Contatos fora do CRM", () => {
   test("controle positivo: bridge e API oficial passam o spread nas chamadas", () => {
     expect(findReceiveCalls(read("bridge.ts")).filter((c) => c.gated)).toHaveLength(2);
     expect(findReceiveCalls(read("whatsapp.ts")).filter((c) => c.gated)).toHaveLength(1);
+    expect(findReceiveCalls(read("metaMessaging.ts")).filter((c) => c.gated)).toHaveLength(2);
+  });
+
+  test("Instagram/Messenger: o portão da identidade vem antes de identidade/contato/lead e da mídia, só com ignoredCount", () => {
+    const GATE = /config\.ignoredCount\s*&&\s*\(await ctx\.runQuery\(internal\.ignoredChatsGate\.internalIsIdentityIgnored\b/;
+    const src = read("metaMessaging.ts");
+    // Ingest da mensagem recebida.
+    const ingest = exportedBlock(src, "internalIngestEvent");
+    const ingestGate = ingest.search(GATE);
+    expect(ingestGate, "internalIngestEvent: o portão sumiu ou deixou de depender de config.ignoredCount").toBeGreaterThan(-1);
+    expect(ingestGate, "o portão vem depois da idempotência").toBeGreaterThan(ingest.indexOf("internalGetMessageByExternalId"));
+    for (const marker of ["internal.metaMessaging.internalRouteMetaInbound", "downloadMetaAttachments("]) {
+      expect(ingest.indexOf(marker), `internalIngestEvent: ${marker} precisa vir DEPOIS do portão`).toBeGreaterThan(ingestGate);
+    }
+    // Eco (enviada pelo celular / Business Suite).
+    const start = src.indexOf("async function handleEcho");
+    const echo = src.slice(start, src.indexOf("\n}\n", start));
+    const echoGate = echo.search(GATE);
+    expect(echoGate, "handleEcho: o portão sumiu ou deixou de depender de config.ignoredCount").toBeGreaterThan(-1);
+    for (const marker of ["internal.metaMessaging.internalRouteMetaInbound", "downloadMetaAttachments("]) {
+      expect(echo.indexOf(marker), `handleEcho: ${marker} precisa vir DEPOIS do portão`).toBeGreaterThan(echoGate);
+    }
+  });
+
+  test("Instagram/Messenger: as duas chamadas de recebimento levam o reforço de identidade", () => {
+    const calls = findReceiveCalls(read("metaMessaging.ts"));
+    expect(calls).toHaveLength(2);
+    expect(calls.every((c) => c.variant === "identity")).toBe(true);
+  });
+
+  test("o dispatch da Meta é a última barreira: falha antes de qualquer envio", () => {
+    const src = read("metaMessaging.ts");
+    const start = src.indexOf("async function dispatchMetaMessage");
+    const fn = src.slice(start, src.indexOf("\n}\n", start));
+    const barrier = fn.indexOf("context.ignoredChat === true");
+    expect(barrier).toBeGreaterThan(-1);
+    expect(fn.indexOf("internalStampMetaDispatchStarted")).toBeGreaterThan(barrier);
+    expect(fn.indexOf("fetch(")).toBeLessThan(0); // o envio de rede vive em `postSend`, depois da barreira
+    expect(exportedBlock(src, "internalGetMetaDispatchContext")).toMatch(/!!config\?\.ignoredCount && !!recipientId/);
   });
 
   test("ingest com número consulta o portão antes de contato/lead e da mídia, só com ignoredCount", () => {

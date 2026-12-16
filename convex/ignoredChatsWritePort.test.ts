@@ -70,7 +70,9 @@ function countWrites(src: string): number[] {
     .map((c) => c.line);
 }
 /** Campo pessoal do contato/lead citado como chave ou acesso. `phoneLast4`/`member.name` passam. */
-const PII_FIELD = /(?:\.|\b)(?:phone|whatsappNumber|firstName|lastName|email|title|searchText)\b(?!Last4)|contactDisplayName\s*\(/;
+// `identity`/`externalId`/`username`: o id da plataforma (PSID/IGSID) e o @usuário da Meta nunca saem nesses destinos.
+const PII_FIELD =
+  /(?:\.|\b)(?:phone|whatsappNumber|firstName|lastName|email|title|searchText|identity|externalId|username|instagramUsername)\b(?!Last4)|contactDisplayName\s*\(/;
 
 describe("heurística (auto-teste)", () => {
   test("pega uso da tabela e escrita do contador; ignora leitura", () => {
@@ -89,6 +91,8 @@ describe("heurística (auto-teste)", () => {
     expect(PII_FIELD.test(`{ phone: args.phone }`)).toBe(true);
     expect(PII_FIELD.test("`${lead.title}`")).toBe(true);
     expect(PII_FIELD.test(`{ phoneLast4, actorName: member.name }`)).toBe(false);
+    expect(PII_FIELD.test(`{ identity: row.identity }`)).toBe(true);
+    expect(PII_FIELD.test(`{ ignoredChatId, identityId: id }`)).toBe(false);
   });
 });
 

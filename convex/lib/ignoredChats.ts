@@ -22,6 +22,18 @@ export const DEFAULT_PRIVATE_CONTACTS_POLICY: PrivateContactsPolicy = {
 
 /** Recusa de envio para um telefone fora do CRM naquele WhatsApp (texto do `ConvexError`). */
 export const IGNORED_CHAT_SEND_ERROR = "Este número está fora do CRM neste WhatsApp.";
+/** Recusa de envio para uma identidade (Instagram/Messenger) fora do CRM naquele canal. */
+export const IGNORED_IDENTITY_SEND_ERROR = "Este contato está fora do CRM neste canal.";
+
+/** Tipo da linha na lista: pelo canal do número conectado. */
+export type IgnoredKind = "whatsapp" | "instagram" | "messenger";
+export function ignoredKindOf(channel: Doc<"channelConfigs">["channel"] | string): IgnoredKind | null {
+  return channel === "whatsapp" || channel === "instagram" || channel === "messenger" ? channel : null;
+}
+/** Canal da Meta (identidade, não telefone). */
+export function isMetaIgnoredKind(kind: IgnoredKind | null): kind is "instagram" | "messenger" {
+  return kind === "instagram" || kind === "messenger";
+}
 
 /** Política efetiva da org, com os padrões aplicados. Aceita o doc da org ou só `settings`. */
 export function policyOf(
@@ -94,10 +106,12 @@ export function maskPhoneLast4(phone: string): string {
 
 /** Rótulo do número conectado: o apelido, ou "WhatsApp ····1234". Nunca o telefone inteiro. */
 export function channelLabel(
-  c: Pick<Doc<"channelConfigs">, "displayName" | "displayPhoneNumber" | "bridgePhone">,
+  c: Pick<Doc<"channelConfigs">, "displayName" | "displayPhoneNumber" | "bridgePhone"> & { channel?: string },
 ): string {
   const name = c.displayName?.trim();
   if (name) return name;
+  if (c.channel === "instagram") return "Instagram";
+  if (c.channel === "messenger") return "Messenger";
   const digits = (c.displayPhoneNumber ?? c.bridgePhone ?? "").replace(/\D/g, "");
   return digits.length >= 4 ? `WhatsApp ····${digits.slice(-4)}` : "WhatsApp";
 }

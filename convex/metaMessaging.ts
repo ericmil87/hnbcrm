@@ -114,6 +114,9 @@ import {
 } from "./lib/metaOAuth";
 import { safeEqual, parseSignedRequest } from "./lib/metaSignedRequest";
 import { fallbackMetaName, findOrCreateContactByMetaIdentity, maskExternalId } from "./lib/metaIdentity";
+import { IGNORED_IDENTITY_SEND_ERROR } from "./lib/ignoredChats";
+import { isIdentityIgnored } from "./lib/ignoredChatsDb";
+import { ignoredIdentityGateArg } from "./lib/ignoredChatsGate";
 import { maybeNotifyTelegramSendFailed } from "./lib/telegramRelay";
 import { resolveEntityNotifications } from "./lib/notificationResolve";
 
@@ -767,6 +770,18 @@ export const internalIngestEvent = internalAction({
       if (event.standby) metadata.standby = true;
     }
 
+    // Contatos fora do CRM (identidade): descarta ANTES de criar identidade/contato/lead e de baixar mídia.
+    // Sem `ignoredCount` no número nada é chamado (lib/ignoredChatsGate.ts).
+    if (
+      config.ignoredCount &&
+      (await ctx.runQuery(internal.ignoredChatsGate.internalIsIdentityIgnored, {
+        channelConfigId: args.configId,
+        identity: event.userId,
+      }))
+    ) {
+      return null;
+    }
+
     const routed = await ctx.runMutation(internal.metaMessaging.internalRouteMetaInbound, {
       configId: args.configId,
       surface: event.surface,
@@ -816,6 +831,7 @@ export const internalIngestEvent = internalAction({
       ...(fileIds.length > 0 ? { attachments: fileIds } : {}),
       externalId: event.mid,
       metadata,
+      ...ignoredIdentityGateArg(config, event.userId),
     });
 
     // F3: "pare"/"parar"/"stop"/"sair" sozinho na mensagem = opt-out do
@@ -908,6 +924,8 @@ export const internalGetMetaDispatchContext = internalQuery({
       surface: surfaceValidator,
       recipientId: v.union(v.string(), v.null()),
       replyToMid: v.union(v.string(), v.null()),
+      /** Contatos fora do CRM: a identidade do destino está marcada neste número da Meta. */
+      ignoredChat: v.boolean(),
       demoMode: v.boolean(),
       openedByAd: v.boolean(),
       hasAttachments: v.boolean(),
@@ -950,6 +968,7 @@ export const internalGetMetaDispatchContext = internalQuery({
       connection,
       recipientId,
       replyToMid,
+      ignoredChat: !!config?.ignoredCount && !!recipientId && (await isIdentityIgnored(ctx, { channel: config, identity: recipientId })),
       demoMode: await isDemoOrg(ctx, message.organizationId),
       openedByAd: conversation.windowOpenedByAdAt !== undefined,
       hasAttachments: (message.attachments?.length ?? 0) > 0,
@@ -1036,6 +1055,8 @@ async function dispatchMetaMessage(ctx: ActionCtx, messageId: Id<"messages">): P
     await ctx.runMutation(internal.whatsapp.internalMarkDemoDelivered, { messageId });
     return;
   }
+  // Contatos fora do CRM: última barreira de todo envio (IA, follow-up, agendada, Copiloto, Telegram).
+  if (context.ignoredChat === true) return await fail(IGNORED_IDENTITY_SEND_ERROR);
   if (!config || config.status !== "active") return await fail(CHANNEL_DISABLED_COPY);
   if (!connection || connection.authState !== "ok" || !connection.tokenEncrypted) {
     return await fail(RECONNECT_COPY);
@@ -1852,6 +1873,16 @@ async function handleEcho(
   const text = event.text?.trim() ?? "";
   const atts = event.attachments.slice(0, META_MAX_ATTACHMENTS);
   if (!text && atts.length === 0) return;
+  // Contatos fora do CRM (identidade): o eco do que o celular/Business Suite mandou também é descartado.
+  if (
+    config.ignoredCount &&
+    (await ctx.runQuery(internal.ignoredChatsGate.internalIsIdentityIgnored, {
+      channelConfigId: config._id,
+      identity: event.userId,
+    }))
+  ) {
+    return;
+  }
   const routed = await ctx.runMutation(internal.metaMessaging.internalRouteMetaInbound, {
     configId: config._id,
     surface: event.surface,
@@ -1871,6 +1902,7 @@ async function handleEcho(
     externalId: event.mid,
     sentAt: event.timestamp,
     metadata: { viaApp: viaAppFor(event.appId), ...composed.metadata },
+    ...ignoredIdentityGateArg(config, event.userId),
   });
 }
 

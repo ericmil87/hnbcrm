@@ -19,7 +19,15 @@ import { v, ConvexError } from "convex/values";
 import { query, mutation, internalMutation } from "./_generated/server";
 import { requireAccountWithEmail, requireAuth, requirePermission } from "./lib/auth";
 import { seesWholeOrg } from "./lib/memberScope";
-import { channelLabel, privateContactsEnabled, policyOf, maskPhoneLast4, type PrivateContactsPolicy } from "./lib/ignoredChats";
+import {
+  channelLabel,
+  ignoredKindOf,
+  privateContactsEnabled,
+  policyOf,
+  maskPhoneLast4,
+  type IgnoredKind,
+  type PrivateContactsPolicy,
+} from "./lib/ignoredChats";
 import type { Doc } from "./_generated/dataModel";
 import { assertConversationAccess, canAccessConversation, loadMemberScope } from "./lib/memberScopeDb";
 import { findIgnoredChat } from "./lib/ignoredChatsDb";
@@ -41,6 +49,14 @@ const ROWS_PER_CHANNEL_CAP = 200;
 
 const whoCanValidator = v.union(v.literal("owner"), v.literal("anyAgent"), v.literal("managers"));
 const adminSeesValidator = v.union(v.literal("countAndLast4"), v.literal("countOnly"));
+/** Tipo da linha: WhatsApp (telefone) ou Instagram/Messenger (identidade da Meta). */
+const kindValidator = v.union(v.literal("whatsapp"), v.literal("instagram"), v.literal("messenger"));
+
+/** Rótulo seguro de uma linha da Meta: nenhum nome, @usuário nem id da plataforma é guardado (só o canal). */
+function metaRowLabel(kind: IgnoredKind): string {
+  return kind === "messenger" ? "Contato do Messenger" : "Contato do Instagram";
+}
+
 const policyReturn = v.object({ whoCan: whoCanValidator, adminSees: adminSeesValidator });
 
 async function loadChannelsWithIgnored(
@@ -62,7 +78,18 @@ export const listMyIgnoredChats = query({
       channelConfigId: v.id("channelConfigs"),
       label: v.string(),
       isOwner: v.boolean(),
-      rows: v.array(v.object({ _id: v.id("ignoredChats"), phone: v.string(), setAt: v.number() })),
+      kind: v.optional(kindValidator),
+      rows: v.array(
+        v.object({
+          _id: v.id("ignoredChats"),
+          /** Dígitos do WhatsApp; "" nas linhas da Meta (use `displayLabel`, nunca o id da plataforma). */
+          phone: v.string(),
+          setAt: v.number(),
+          kind: v.optional(kindValidator),
+          /** Só nas linhas da Meta: "Contato do Instagram" / "Contato do Messenger". */
+          displayLabel: v.optional(v.string()),
+        }),
+      ),
     }),
   ),
   handler: async (ctx, args) => {
@@ -71,6 +98,7 @@ export const listMyIgnoredChats = query({
     const out = [];
     for (const c of await loadChannelsWithIgnored(ctx, args.organizationId)) {
       const isOwner = c.ownerMemberIds?.includes(member._id) === true;
+      const kind = ignoredKindOf(c.channel) ?? "whatsapp";
       const all = await ctx.db
         .query("ignoredChats")
         .withIndex("by_organization_and_channel_config", (q) =>
@@ -79,9 +107,13 @@ export const listMyIgnoredChats = query({
         .take(ROWS_PER_CHANNEL_CAP);
       const rows = all
         .filter((r) => isOwner || r.setBy === member._id)
-        .map((r) => ({ _id: r._id, phone: r.phone, setAt: r.setAt }));
+        .map((r) =>
+          kind === "whatsapp"
+            ? { _id: r._id, phone: r.phone, setAt: r.setAt, kind }
+            : { _id: r._id, phone: "", setAt: r.setAt, kind, displayLabel: metaRowLabel(kind) },
+        );
       if (rows.length === 0) continue;
-      out.push({ channelConfigId: c._id, label: channelLabel(c), isOwner, rows });
+      out.push({ channelConfigId: c._id, label: channelLabel(c), isOwner, kind, rows });
     }
     return out;
   },
@@ -95,7 +127,8 @@ export const getIgnoredSummary = query({
       label: v.string(),
       ownerNames: v.array(v.string()),
       count: v.number(),
-      /** "••• 4321"; vazio quando a política é `countOnly`. */
+      kind: v.optional(kindValidator),
+      /** "••• 4321" (só linhas de WhatsApp); vazio quando a política é `countOnly` e nos números da Meta. */
       last4: v.array(v.string()),
     }),
   ),
@@ -113,7 +146,8 @@ export const getIgnoredSummary = query({
         if (owner && owner.organizationId === args.organizationId) ownerNames.push(owner.name);
       }
       let last4: string[] = [];
-      if (policy.adminSees === "countAndLast4") {
+      const kind = ignoredKindOf(c.channel) ?? "whatsapp";
+      if (kind === "whatsapp" && policy.adminSees === "countAndLast4") {
         const rows = await ctx.db
           .query("ignoredChats")
           .withIndex("by_organization_and_channel_config", (q) =>
@@ -127,6 +161,7 @@ export const getIgnoredSummary = query({
         label: channelLabel(c),
         ownerNames,
         count: c.ignoredCount ?? 0,
+        kind,
         last4,
       });
     }
@@ -205,11 +240,13 @@ const targetArgs = {
 
 const previewReturn = v.object({
   allowed: v.boolean(),
+  /** Tipo do contato (ausente = whatsapp em clientes antigos). */
+  kind: v.optional(kindValidator),
   /** Texto PT-BR da recusa (módulo desligado, política, carteira) quando `allowed` é false. */
   refusal: v.optional(v.string()),
   alreadyIgnored: v.boolean(),
   channelLabel: v.string(),
-  /** "••• 4321" — nunca o telefone inteiro. */
+  /** "••• 4321" — nunca o telefone inteiro. "" para Instagram/Messenger (sem telefone). */
   phoneLast4: v.string(),
   /** APROXIMADO (soma de `conversations.messageCount`): a tela diz "cerca de". */
   messageCount: v.number(),
@@ -253,7 +290,8 @@ export const previewIgnore = query({
 });
 
 /**
- * Tira o par (número conectado, telefone) do CRM: grava, cancela o que estava agendado e agenda a
+ * Tira o par (número conectado, telefone) do CRM — ou, pela conversa 1:1 de Instagram/Messenger, a identidade
+ * do contato naquele número da Meta (a forma por par segue só WhatsApp): grava, cancela o que estava agendado e agenda a
  * limpeza do histórico daquele número (sem desfazer). `ack` precisa ser `true`. Sem conversa ainda
  * ("Adicionar número"): só grava a linha, a contagem e a auditoria.
  */
