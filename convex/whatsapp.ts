@@ -61,6 +61,9 @@ import { checkInboundMediaQuota } from "./lib/fileQuotas";
 import { getLeadRef } from "./lib/leadRef";
 import { isDemoOrg } from "./lib/orgModules";
 import { inboundRouteChannelValidator, toInboundRouteChannel } from "./lib/bridgeSnapshot";
+import { IGNORED_CHAT_SEND_ERROR, maskPhoneLast4 } from "./lib/ignoredChats";
+import { isChatIgnored } from "./lib/ignoredChatsDb";
+import { ignoredGateArg } from "./lib/ignoredChatsGate";
 import { maybeNotifyTelegramSendFailed } from "./lib/telegramRelay";
 import {
   NOT_ON_WHATSAPP_BLOCKED_ERROR,
@@ -216,6 +219,19 @@ export const internalIngestMessage = internalAction({
     });
     if (existing) return null;
 
+    // Contatos fora do CRM: antes do download e de contato/lead. Sem `ignoredCount` no doc já
+    // lido nada é chamado (lib/ignoredChatsGate.ts).
+    if (
+      config.ignoredCount &&
+      (await ctx.runQuery(internal.ignoredChatsGate.internalIsChatIgnored, {
+        channelConfigId: config._id,
+        phone: args.message.from,
+      }))
+    ) {
+      console.log(`[fora-do-crm] ingest descartado (${maskPhoneLast4(args.message.from)})`);
+      return null;
+    }
+
     const metadata: Record<string, unknown> = { ...(args.message.metadata ?? {}) };
     let attachments: Id<"files">[] | undefined;
 
@@ -282,6 +298,7 @@ export const internalIngestMessage = internalAction({
       attachments,
       externalId: args.message.externalId,
       metadata,
+      ...ignoredGateArg(config, args.message.from),
     });
 
     return null;
@@ -396,11 +413,16 @@ export const internalGetDispatchContext = internalQuery({
         )
       : [];
 
+    // Contatos fora do CRM: decide pelo doc do número já lido acima (sem `ignoredCount` = sem leitura).
+    const ignoredChat =
+      !isGroup && !!config?.ignoredCount && !!toPhone && (await isChatIgnored(ctx, { channel: config, phone: toPhone }));
+
     return {
       message,
       conversation,
       config,
       toPhone,
+      ignoredChat,
       // Só o que o dispatch precisa para o gate "sem WhatsApp" (lib/whatsappCheck).
       contact: contact
         ? {
@@ -885,6 +907,19 @@ async function dispatchMessage(
   if (context.demoMode === true) {
     await ctx.runMutation(internal.whatsapp.internalMarkDemoDelivered, {
       messageId: args.messageId,
+    });
+    return null;
+  }
+
+  // Contatos fora do CRM: última barreira de TODO envio 1:1 (IA, follow-up, agendada, campanha,
+  // boas-vindas, Copiloto, Telegram). Os envios humanos já recusam antes de gravar
+  // (`assertManualSendAllowed`); aqui sobra o automático e a corrida com a marcação.
+  if (context.ignoredChat === true) {
+    await ctx.runMutation(internal.whatsapp.internalMarkDispatchFailed, {
+      messageId: args.messageId,
+      detail: IGNORED_CHAT_SEND_ERROR,
+      errorKind: "permanent",
+      preSend: true,
     });
     return null;
   }

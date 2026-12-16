@@ -33,3 +33,28 @@ export async function isChatIgnored(
   if (!args.channel.ignoredCount) return false;
   return (await findIgnoredChat(ctx, { channelConfigId: args.channel._id, phone: args.phone })) !== null;
 }
+
+/**
+ * Entrada SEM número conectado (REST `POST /conversations/receive` de WhatsApp não diz por qual número a
+ * mensagem veio): o telefone está fora do CRM em ALGUM número da org? Na dúvida, a privacidade vence.
+ * Org sem nenhuma linha = uma faixa de índice vazia (nenhum documento lido); só com linha os números
+ * da org são lidos e cada um com `ignoredCount > 0` é consultado.
+ */
+export async function isPhoneIgnoredOnAnyChannel(
+  ctx: ReadCtx,
+  args: { organizationId: Id<"organizations">; phone: string },
+): Promise<boolean> {
+  const any = await ctx.db
+    .query("ignoredChats")
+    .withIndex("by_organization_and_channel_config", (q) => q.eq("organizationId", args.organizationId))
+    .first();
+  if (!any) return false;
+  const channels = await ctx.db
+    .query("channelConfigs")
+    .withIndex("by_organization", (q) => q.eq("organizationId", args.organizationId))
+    .collect();
+  for (const channel of channels) {
+    if (await isChatIgnored(ctx, { channel, phone: args.phone })) return true;
+  }
+  return false;
+}

@@ -60,6 +60,12 @@ export const bridgeConfigSnapshotValidator = v.object({
    * deste campo chega sem ele e segue funcionando (sem sinal de carteira pelo número).
    */
   ownerMemberIds: v.optional(v.array(v.id("teamMembers"))),
+  /**
+   * Contatos fora do CRM (`channelConfigs.ignoredCount`): só vai quando > 0. Ausente = o portão do
+   * ingest NÃO chama nada (conta sem o recurso não paga I/O). Job antigo sem o campo = sem portão; a
+   * varredura que segue cada marcação limpa o que passar (lib/ignoredChatsGate.ts).
+   */
+  ignoredCount: v.optional(v.number()),
 });
 
 export type BridgeConfigSnapshot = Infer<typeof bridgeConfigSnapshotValidator>;
@@ -91,6 +97,7 @@ type ConfigLike = {
   bridgePhone?: string;
   bridgeGroupMedia?: BridgeConfigSnapshot["bridgeGroupMedia"];
   ownerMemberIds?: BridgeConfigSnapshot["ownerMemberIds"];
+  ignoredCount?: number;
 };
 
 /** Monta o snapshot a partir do doc já lido — allowlist explícita de campos. */
@@ -114,6 +121,7 @@ export function buildBridgeConfigSnapshot(config: ConfigLike): BridgeConfigSnaps
   if (config.ownerMemberIds !== undefined && config.ownerMemberIds.length > 0) {
     snapshot.ownerMemberIds = config.ownerMemberIds;
   }
+  if (config.ignoredCount !== undefined && config.ignoredCount > 0) snapshot.ignoredCount = config.ignoredCount;
   return snapshot;
 }
 

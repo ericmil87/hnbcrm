@@ -1446,6 +1446,18 @@ http.route({
         metaConfigId = body.channelConfigId as Id<"channelConfigs">;
       }
 
+      // Contatos fora do CRM (só WhatsApp; Instagram/Messenger é por identidade, etapa própria). A rota
+      // não diz por qual número a mensagem veio: o telefone fora do CRM em QUALQUER número da org é
+      // descartado antes de contato/lead, com a mesma forma de sucesso (sem dizer que foi descartado).
+      const ignoredRestReceive = async (phone: string | undefined): Promise<boolean> =>
+        channel === "whatsapp" &&
+        !!phone &&
+        (await ctx.runQuery(internal.ignoredChatsGate.internalIsPhoneIgnoredOnAnyChannel, {
+          organizationId: apiKeyRecord.organizationId,
+          phone,
+        }));
+      const discardedResponse = () => jsonResponse({ success: true, messageId: null, leadId: null, contactId: null }, 201);
+
       // Resolve contact
       let contactId: Id<"contacts">;
       if (body.contactId) {
@@ -1458,7 +1470,9 @@ http.route({
         if (!contact) {
           return errorResponse("Contact not found", 404);
         }
+        if (await ignoredRestReceive(contact.whatsappNumber ?? contact.phone)) return discardedResponse();
       } else {
+        if (await ignoredRestReceive(String(body.contactPhone))) return discardedResponse();
         // Carteira: o restrito só reaproveita contato que ele vê; senão nasce um contato dele (nunca erro).
         contactId = await ctx.runMutation(internal.contacts.internalFindOrCreateContact, {
           actorMemberId: apiKeyRecord.teamMemberId,
