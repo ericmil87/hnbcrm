@@ -143,6 +143,73 @@ describe("entrega pelo safeFetch", () => {
     expect(err.mock.calls.map((c) => String(c[0])).join("\n")).toMatch(/not delivered: SCHEME/);
   });
 
+  test("302/303 no POST conta como entregue e não é repetido", async () => {
+    for (const status of [302, 303]) {
+      const s = await seed();
+      const webhookId = await insertWebhook(s, "https://script.exemplo.com/exec");
+      const connects = fakeNet(status);
+      const err = vi.spyOn(console, "error").mockImplementation(() => {});
+      await t.action(internal.nodeActions.triggerWebhooks, { organizationId: s.organizationId, event: "lead.created", payload: {} });
+      expect(connects).toHaveLength(1);
+      expect(err).not.toHaveBeenCalled();
+      const row = await t.run(async (ctx) => await ctx.db.get(webhookId));
+      expect(row?.lastTriggered).toBeTypeOf("number");
+      err.mockRestore();
+      t = convexTest(schema, modules);
+    }
+  });
+
+  test("301/307/308 não é seguido nem repetido, e fica como não entregue", async () => {
+    for (const status of [301, 307, 308]) {
+      const s = await seed();
+      const webhookId = await insertWebhook(s, "https://canonico.exemplo.com/h");
+      const connects = fakeNet(status);
+      const err = vi.spyOn(console, "error").mockImplementation(() => {});
+      await t.action(internal.nodeActions.triggerWebhooks, { organizationId: s.organizationId, event: "lead.created", payload: {} });
+      expect(connects).toHaveLength(1);
+      expect(err.mock.calls.map((c) => String(c[0])).join("\n")).toMatch(new RegExp(`not delivered: HTTP_STATUS \\(HTTP ${status}\\)`));
+      const row = await t.run(async (ctx) => await ctx.db.get(webhookId));
+      expect(row?.lastTriggered).toBeUndefined();
+      err.mockRestore();
+      t = convexTest(schema, modules);
+    }
+  });
+
+  test("5xx continua sendo repetido (3 tentativas)", async () => {
+    vi.useFakeTimers();
+    try {
+      const s = await seed();
+      await insertWebhook(s, "https://fora.exemplo.com/h");
+      const connects = fakeNet(503);
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      const run = t.action(internal.nodeActions.triggerWebhooks, { organizationId: s.organizationId, event: "lead.created", payload: {} });
+      await vi.advanceTimersByTimeAsync(10_000);
+      await run;
+      expect(connects).toHaveLength(3);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test("prazo estourado não é repetido", async () => {
+    const s = await seed();
+    await insertWebhook(s, "https://lento.exemplo.com/h");
+    let calls = 0;
+    setSafeFetchDepsForTests({
+      resolve: async () => [{ address: "93.184.216.34", family: 4 }],
+      connect: async (req): Promise<SafeFetchRawResponse> => {
+        calls++;
+        const e = new Error("timeout");
+        e.name = "TimeoutError";
+        throw e;
+      },
+    });
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+    await t.action(internal.nodeActions.triggerWebhooks, { organizationId: s.organizationId, event: "lead.created", payload: {} });
+    expect(calls).toBe(1);
+    expect(err.mock.calls.map((c) => String(c[0])).join("\n")).toMatch(/not delivered: TIMEOUT/);
+  });
+
   test("nome público que resolve para IP interno não recebe a requisição", async () => {
     const s = await seed();
     await insertWebhook(s, "https://rebind.exemplo.com/h");

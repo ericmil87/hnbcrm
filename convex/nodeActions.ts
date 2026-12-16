@@ -295,7 +295,9 @@ export const triggerWebhooks = internalAction({
 
     // Retry with backoff; non-2xx responses count as failures (not only thrown errors)
     const MAX_ATTEMPTS = 3;
-    const WEBHOOK_TIMEOUT_MS = 10_000;
+    // Receptor que só responde no fim do fluxo (n8n "when last node finishes",
+    // Make com resposta no fim do cenário) leva bem mais que 10 s.
+    const WEBHOOK_TIMEOUT_MS = 30_000;
     const WEBHOOK_RESPONSE_MAX_BYTES = 16 * 1024;
     const BACKOFF_MS = [0, 2000, 5000];
 
@@ -338,6 +340,19 @@ export const triggerWebhooks = internalAction({
           lastFailure = result.status ? `${result.code} (HTTP ${result.status})` : result.code;
           // Destino recusado pela regra (não é falha passageira): não insiste.
           if (WEBHOOK_PERMANENT_FAILURES.has(result.code)) break;
+          // Redirect: o POST já chegou ao receptor e não é seguido. 302/303
+          // depois de um POST é "recebido, veja outro endereço" (ex.: Google
+          // Apps Script roda o doPost e responde 302): conta como entregue.
+          // 301/307/308 pedem o reenvio em outro endereço: não entregue. Em
+          // nenhum dos casos repete, senão o receptor processa 3 vezes.
+          const status = result.status ?? 0;
+          if (result.code === "HTTP_STATUS" && status >= 300 && status < 400) {
+            if (status === 302 || status === 303) delivered = true;
+            break;
+          }
+          // Prazo estourado: o receptor pode ter recebido e ainda estar
+          // processando. Repetir duplicaria o evento do lado de lá.
+          if (result.code === "TIMEOUT") break;
         }
       }
 
