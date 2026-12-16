@@ -4,6 +4,8 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 
 ## [Unreleased]
 
+## [0.92.0] - 2026-12-16
+
 ### Painel da plataforma: histórico do "1º atendimento da IA" e `except:` seguro
 
 - **Histórico do novo passo do funil.** Empresas que já tinham atendimento da IA antes do passo existir passam a ser marcadas com a data real do primeiro atendimento, e os dias antigos do funil são preenchidos (antes apareciam zerados e distorciam as taxas de conversão). Demonstração não conta.
