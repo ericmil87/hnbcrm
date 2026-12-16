@@ -23,7 +23,7 @@ Tudo fica atrás da env `METRICS_ROLLUP`. Com ela desligada (o padrão), nenhuma
 
 ### Env `METRICS_ROLLUP`
 
-Mesmo formato de `BILLING_CARD_CHECKOUT`: ausente, `off` ou valor desconhecido = desligado; `on` = todas as contas; `orgs:<id>,<id>` = só essas. A checagem mora dentro da porta (`bumpMetric` e `replaceMetricsDay`), não nos chamadores.
+Ausente, `off` ou valor desconhecido = desligado; `on` = todas as contas, inclusive as criadas depois; `orgs:<id>,<id>` = só essas; `except:<id>,<id>` = todas menos essas (é como se desliga uma conta mantendo o padrão ligado para as demais e para as novas). A checagem mora dentro da porta (`bumpMetric` e `replaceMetricsDay`), não nos chamadores.
 
 Desligar depois de ligada: a tabela para de crescer e a primeira mensagem de cada conversa limpa `awaitingReplySince` e `dayStamp` no patch que já existe (sem escrita a mais). Assim não sobra espera antiga para quando a env voltar.
 
