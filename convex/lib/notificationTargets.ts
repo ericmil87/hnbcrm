@@ -25,6 +25,9 @@ export function notificationTargetPath(type: NotificationType | string, d: Notif
       return conversation ?? "/app/entrada";
     case "group_mention":
       return conversation ?? "/app/grupos";
+    // Contatos fora do CRM: o resumo por número fica em Configurações › Números conectados.
+    case "private_contact_removed":
+      return "/app/configuracoes?secao=channels";
     case "channel_session_lost": {
       const isMeta = Boolean(d.metaConnectionId ?? d.data?.metaConnectionId);
       return `/app/configuracoes?secao=${isMeta ? "instagram" : "channels"}`;

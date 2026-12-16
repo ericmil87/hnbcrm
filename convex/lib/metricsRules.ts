@@ -33,19 +33,23 @@ export function utcDaySpan(fromDay: string, toDay: string): number {
 }
 
 /**
- * Env `METRICS_ROLLUP` (mesmo formato de `BILLING_CARD_CHECKOUT`): ausente, `off` ou valor
- * desconhecido = desligado; `on` = todas as contas; `orgs:<id>,<id>` = só essas.
+ * Env `METRICS_ROLLUP`: ausente, `off` ou valor desconhecido = desligado; `on` = todas as contas
+ * (as novas inclusive); `orgs:<id>,<id>` = só essas; `except:<id>,<id>` = todas MENOS essas (o
+ * jeito de desligar uma conta com o padrão ligado).
  */
 export function parseMetricsRollupFlag(raw: string | undefined, organizationId: string): boolean {
   const value = (raw ?? "").trim();
-  if (value.toLowerCase() === "on") return true;
-  if (!value.toLowerCase().startsWith("orgs:")) return false;
-  return value
-    .slice(5)
-    .split(",")
-    .map((s) => s.trim())
-    .filter(Boolean)
-    .includes(organizationId);
+  const lower = value.toLowerCase();
+  if (lower === "on") return true;
+  const ids = (prefix: string) =>
+    value
+      .slice(prefix.length)
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+  if (lower.startsWith("orgs:")) return ids("orgs:").includes(organizationId);
+  if (lower.startsWith("except:")) return !ids("except:").includes(organizationId);
+  return false;
 }
 
 type Meta = Record<string, unknown> | undefined;

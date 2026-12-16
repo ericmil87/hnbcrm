@@ -77,6 +77,7 @@ import {
 import { createNotification } from "./lib/notify";
 import { notificationCopy } from "./lib/notificationCopy";
 import { deleteConversationCascade, newBudget } from "./lib/leadCascade";
+import { deleteIgnoredChatsOfChannel } from "./lib/ignoredChatsOps";
 import { deleteGroupAvatarRows, maybeScheduleGroupAvatar } from "./lib/groupAvatarOps";
 import { GROUP_AVATAR_SYNC_MAX_SCHEDULES } from "./lib/groupAvatar";
 import { createLeadFromGroupMemberCore } from "./lib/groupMemberLead";
@@ -2411,6 +2412,16 @@ export const internalCascadeDeleteChannelGroups = internalMutation({
     const budget = newBudget(
       args.budget !== undefined ? Math.max(1, Math.floor(args.budget)) : undefined
     );
+
+    // Contatos fora do CRM: as linhas do número saem com ele (o telefone guardado não serve a mais nada;
+    // um número novo começa com a lista vazia). Orçamento acabou = continua na próxima execução.
+    if (!(await deleteIgnoredChatsOfChannel(ctx, args.channelConfigId, budget))) {
+      await ctx.scheduler.runAfter(0, internal.groupChats.internalCascadeDeleteChannelGroups, {
+        channelConfigId: args.channelConfigId,
+        ...(args.budget !== undefined ? { budget: args.budget } : {}),
+      });
+      return null;
+    }
 
     while (budget.left > 0) {
       const group = await ctx.db

@@ -6,6 +6,7 @@ import { Id } from "../../../convex/_generated/dataModel";
 import { Mic, Trash2, Square, Send, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { SendDeferredError } from "@/lib/messageDelivery";
+import { convexErrorOr } from "@/lib/errors";
 import { cn } from "@/lib/utils";
 import { AudioPlayer } from "./AudioPlayer";
 import type { UploadedFile } from "@/components/ui/FileUploadButton";
@@ -291,7 +292,7 @@ export function VoiceRecorder({
       // O envio ficou pendente de um diálogo de confirmação: a gravação continua na prévia.
       if (err instanceof SendDeferredError) return;
       console.error("Não foi possível enviar a nota de voz.", err);
-      toast.error("Não foi possível enviar a nota de voz.");
+      toast.error(convexErrorOr(err, "Não foi possível enviar a nota de voz."));
     } finally {
       if (mountedRef.current) setSending(false);
     }

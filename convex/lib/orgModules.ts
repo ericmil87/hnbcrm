@@ -10,7 +10,7 @@ import { ConvexError } from "convex/values";
 import { QueryCtx } from "../_generated/server";
 import { Doc, Id } from "../_generated/dataModel";
 
-export type OrgModuleKey = "units" | "departments" | "attribution" | "central" | "metaMessaging" | "telegram" | "translation" | "scheduling" | "memberScope";
+export type OrgModuleKey = "units" | "departments" | "attribution" | "central" | "metaMessaging" | "telegram" | "translation" | "scheduling" | "memberScope" | "privateContacts";
 
 export type OrgModules = {
   units: boolean;
@@ -27,6 +27,8 @@ export type OrgModules = {
   scheduling: boolean;
   /** Carteira por responsável (lib/memberScope.ts). NÃO é da Central: fora de `assertAnyModule`. */
   memberScope: boolean;
+  /** Contatos fora do CRM (lib/ignoredChats.ts). NÃO é da Central: fora de `assertAnyModule`. */
+  privateContacts: boolean;
   demoMode: boolean;
 };
 
@@ -40,6 +42,7 @@ export const MODULE_LABELS: Record<OrgModuleKey, string> = {
   translation: "Tradução automática",
   scheduling: "Agendamento",
   memberScope: "Carteira por responsável",
+  privateContacts: "Contatos fora do CRM",
 };
 
 /** Leitura pura do doc (serve a quem já carregou a org). */
@@ -55,6 +58,7 @@ export function modulesOf(org: Pick<Doc<"organizations">, "settings"> | null | u
     translation: m?.translation === true,
     scheduling: m?.scheduling === true,
     memberScope: m?.memberScope === true,
+    privateContacts: m?.privateContacts === true,
     demoMode: org?.settings?.demoMode === true,
   };
 }

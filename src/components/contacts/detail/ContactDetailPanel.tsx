@@ -295,6 +295,7 @@ export function ContactDetailPanel({ contactId, onClose, onNavigateAway }: Conta
         onClose={() => setRelationSheetOpen(false)}
         name={displayName}
         current={relation}
+        mode="change"
         onSelect={selectRelation}
       />
 

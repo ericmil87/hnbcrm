@@ -98,6 +98,9 @@ export const PREFERENCE_FLAG: Record<NotificationType, string> = {
   approval_requested: "handoffRequested",
   // Webhook de saída desativado sozinho por falhas seguidas (admins; sem e-mail).
   webhook_auto_disabled: "webhookDisabled",
+  // Contatos fora do CRM: reaproveita o flag do aviso de NÚMERO conectado (mesmo público, admin, e
+  // acionável: o sino nunca desliga). Flag próprio exigiria coluna nova na tela de preferências.
+  private_contact_removed: "channelSessionLost",
 };
 
 /**

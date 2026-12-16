@@ -116,7 +116,9 @@ export type CopyInput =
   | { type: "support_reply"; ticketNumber: number; subject?: string; kind: "reply" | "resolved"; count?: number }
   // REST/MCP: um agente pede a um humano um ato que só pessoa faz. `entityName` = nome da campanha/publicação quando há.
   | { type: "approval_requested"; kind: "campaign_launch" | "group_post_activate" | "opt_out_remove" | "custom"; actorName?: string; entityName?: string; note?: string }
-  | { type: "webhook_auto_disabled"; webhookName: string; reason?: string };
+  | { type: "webhook_auto_disabled"; webhookName: string; reason?: string }
+  // Contatos fora do CRM: sem nome do contato; só a etapa do negócio, o número conectado e "••• 1234".
+  | { type: "private_contact_removed"; actorName?: string; stageName?: string; channelName?: string; phoneLast4?: string };
 
 export type CopyOptions = { timeZone?: string | null; now?: number };
 
@@ -725,6 +727,15 @@ export function notificationCopy(input: CopyInput, opts: CopyOptions = {}): Noti
               : "uma decisão sua";
       return { title: `${who} pede ${input.kind === "custom" ? what : `aprovação para ${what}`}`, body: bodyOf(input.note) };
     }
+    case "private_contact_removed": {
+      const actor = entity(input.actorName, "Alguém");
+      const stage = input.stageName ? `Etapa ${entity(input.stageName, "do funil")}` : null;
+      const where = [entity(input.channelName, "Número"), input.phoneLast4].filter(Boolean).join(" ");
+      return {
+        title: `${actor} tirou do CRM um contato com negócio aberto`,
+        body: stage ? `${stage} · ${where}` : where,
+      };
+    }
     case "lead_assigned": {
       const lead = contactLabel(input.leadTitle);
       return {
@@ -800,4 +811,5 @@ export const COPY_TYPES = [
   "support_reply",
   "approval_requested",
   "webhook_auto_disabled",
+  "private_contact_removed",
 ] as const satisfies readonly CopyInput["type"][];

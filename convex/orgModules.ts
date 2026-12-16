@@ -22,6 +22,7 @@ export const modulesReturn = v.object({
   translation: v.boolean(),
   scheduling: v.boolean(),
   memberScope: v.boolean(),
+  privateContacts: v.boolean(),
   demoMode: v.boolean(),
 });
 
@@ -50,6 +51,7 @@ export const setOrgModules = mutation({
       translation: v.optional(v.boolean()),
       scheduling: v.optional(v.boolean()),
       memberScope: v.optional(v.boolean()),
+      privateContacts: v.optional(v.boolean()),
     }),
   },
   returns: modulesReturn,
@@ -57,7 +59,7 @@ export const setOrgModules = mutation({
     const member = await requirePermission(ctx, args.organizationId, "settings", "manage");
     const org = await ctx.db.get(args.organizationId);
     if (!org) throw new Error("Organização não encontrada");
-    if (args.modules.memberScope !== undefined && (isMembershipRevoked(member) || member.type !== "human")) {
+    if ((args.modules.memberScope !== undefined || args.modules.privateContacts !== undefined) && (isMembershipRevoked(member) || member.type !== "human")) {
       throw new ConvexError("Membro não encontrado nesta organização");
     }
     return await setOrgModulesCore(ctx, { org, member, modules: args.modules });

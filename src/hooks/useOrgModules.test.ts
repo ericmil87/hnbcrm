@@ -12,6 +12,7 @@ const off: OrgModules = {
   translation: false,
   scheduling: false,
   memberScope: false,
+  privateContacts: false,
 };
 
 describe("computeAnyEnabled", () => {
@@ -22,7 +23,7 @@ describe("computeAnyEnabled", () => {
   it("does not light up the Central for metaMessaging or demoMode", () => {
     expect(computeAnyEnabled({ ...off, metaMessaging: true })).toBe(false);
     expect(computeAnyEnabled({ ...off, demoMode: true })).toBe(false);
-    expect(computeAnyEnabled({ ...off, telegram: true, translation: true, scheduling: true })).toBe(false);
+    expect(computeAnyEnabled({ ...off, telegram: true, translation: true, scheduling: true, memberScope: true, privateContacts: true })).toBe(false);
   });
 
   it("is true for any Central module", () => {

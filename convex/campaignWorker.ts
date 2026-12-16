@@ -65,6 +65,10 @@ import { getOrgUsageMonthly } from "./lib/attendanceLedger";
 import { monthKeyUtc, monthStartUtcMs } from "./lib/aiSpend";
 import { PLAN_QUOTA_PAUSE_CODE, resumePlanQuotaCampaign } from "./lib/campaignHooks";
 import { outboundBlockedFor } from "./lib/readOnly";
+import { isChatIgnored } from "./lib/ignoredChatsDb";
+
+/** `campaignRecipients.skipReason` do destinatário fora do CRM no número da campanha. */
+export const IGNORED_CHAT_SKIP_REASON = "ignored_chat";
 
 const CAMPAIGN_SOURCE_NAME = "Campanha";
 const RETRY_SOON_MS = 60 * 1000;
@@ -323,6 +327,23 @@ export const tick = internalMutation({
         recipient,
         "skipped",
         { skipReason: "non_customer", lastError: "Contato marcado como não-cliente" },
+        { now, force: true }
+      );
+      const fresh = (await ctx.db.get(campaign._id))!;
+      await scheduleCampaignTick(ctx, fresh, now, now);
+      return null;
+    }
+
+    // Contatos fora do CRM NESTE número da campanha: pula com motivo próprio. Decide pelo doc do
+    // número já lido acima (sem `ignoredCount` = nenhuma leitura).
+    if (!recipient.groupChatId && recipient.phone && (await isChatIgnored(ctx, { channel: config, phone: recipient.phone }))) {
+      await transitionRecipient(
+        ctx,
+        recipient,
+        "skipped",
+        // Sem `lastError`: o texto ao lado do telefone diria a quem vê a campanha que o contato é
+        // particular. A tela mostra o motivo neutro ("Não enviado por este número").
+        { skipReason: IGNORED_CHAT_SKIP_REASON },
         { now, force: true }
       );
       const fresh = (await ctx.db.get(campaign._id))!;

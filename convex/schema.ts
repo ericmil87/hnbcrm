@@ -723,6 +723,15 @@ export const orgModulesValidator = v.object({
   // Carteira por responsável: membro `agent` só vê as conversas dos números de que é responsável
   // (lib/memberScope.ts). NÃO é da Central: fora de assertAnyModule. Gate de plano igual ao de Setores.
   memberScope: v.optional(v.boolean()),
+  // Contatos fora do CRM (lib/ignoredChats.ts): o par (número conectado, telefone) marcado é descartado
+  // na entrada. NÃO é da Central: fora de assertAnyModule. Gate de plano igual ao da Carteira.
+  privateContacts: v.optional(v.boolean()),
+});
+
+// Contatos fora do CRM: política da org. Ausente = { whoCan: "owner", adminSees: "countAndLast4" }.
+export const orgPrivateContactsSettingsValidator = v.object({
+  whoCan: v.optional(v.union(v.literal("owner"), v.literal("anyAgent"), v.literal("managers"))),
+  adminSees: v.optional(v.union(v.literal("countAndLast4"), v.literal("countOnly"))),
 });
 
 // Tradução automática (F1): opções da org. Ausente = padrões (lib/translationGate.ts).
@@ -888,6 +897,8 @@ const applicationTables = {
       notificationDefaults: v.optional(orgNotificationDefaultsValidator),
       // Tradução automática (F1): só age com `modules.translation === true`.
       translation: v.optional(orgTranslationSettingsValidator),
+      // Contatos fora do CRM: só age com `modules.privateContacts === true`.
+      privateContacts: v.optional(orgPrivateContactsSettingsValidator),
       // Org de demonstração: habilita `demoSim` e BLOQUEIA todo envio real
       // (o dispatch do WhatsApp marca `delivered` sem chamar rede).
       demoMode: v.optional(v.boolean()),
@@ -923,6 +934,9 @@ const applicationTables = {
     // Painel /admin: instante em que a org ficou "ativada" (1º canal conectado). Carimbo único, fora de
     // `billing` (a porta de plano não o toca). Escrito só por `lib/platformActivation.ts` e pelo backfill.
     activatedAt: v.optional(v.number()),
+    // Painel /admin: 1º atendimento da IA a um cliente de verdade (resposta ou rascunho; o mesmo commit que
+    // grava `aiAttendances`). Carimbo único, escrito só por `lib/platformActivation.ts:noteFirstAiAttendance`.
+    firstAiAttendanceAt: v.optional(v.number()),
     // C1: carimbo "AAAA-MM-DD" (data local da org) do último resumo diário enviado.
     lastDailyDigestDate: v.optional(v.string()),
     onboardingMeta: v.optional(v.object({
@@ -963,6 +977,7 @@ const applicationTables = {
     .index("by_scheduling_module", ["settings.modules.scheduling"])
     // painel /admin: empresas ativadas (por data de ativação) / ainda não ativadas (`activatedAt` ausente)
     .index("by_activated_at", ["activatedAt"])
+    .index("by_first_ai_attendance_at", ["firstAiAttendanceAt"]) // painel /admin: recontagem de `orgsFirstAiAttendance`
     // painel /admin: busca de empresa por nome
     .searchIndex("search_name", { searchField: "name" }),
 
@@ -1479,6 +1494,9 @@ const applicationTables = {
     // Ausente/vazio = sem responsável (com o módulo ligado, só quem vê tudo enxerga as conversas).
     // Escrita só por `channelConfigs.setChannelOwners` (teto `MAX_CHANNEL_OWNERS`).
     ownerMemberIds: v.optional(v.array(v.id("teamMembers"))),
+    // Contatos fora do CRM: quantas linhas de `ignoredChats` este número tem. Ausente/0 = o portão de
+    // entrada NÃO lê o banco (conta sem o recurso não paga I/O). Mantido só pela porta de marcar/voltar.
+    ignoredCount: v.optional(v.number()),
     createdAt: v.number(),
     updatedAt: v.number(),
   })
@@ -1493,6 +1511,25 @@ const applicationTables = {
     .index("by_messenger_page_id", ["messengerPageId"])
     .index("by_instagram_account_id", ["instagramAccountId"])
     .index("by_meta_connection", ["metaConnectionId"]),
+
+  // Contatos fora do CRM: o par (número conectado, telefone) — ou (número da Meta, identidade) — que NÃO entra no CRM. A mensagem é
+  // descartada na entrada e nada dela é gravado. `phone` = só dígitos (digitsOnly), como `contacts.phone`;
+  // a leitura tenta também a outra grafia do 9º dígito (lib/ignoredChats.ts → ignoredPhoneCandidates).
+  ignoredChats: defineTable({
+    organizationId: v.id("organizations"),
+    channelConfigId: v.id("channelConfigs"),
+    phone: v.string(),
+    // Instagram/Messenger (PR3): a chave é a IDENTIDADE (PSID/IGSID = `contactChannelIdentities.externalId`)
+    // daquele número da Meta, e `phone` fica "" (continua obrigatório: o mesmo schema vale nos dois
+    // deployments). Linha de WhatsApp: ausente. Só o mínimo para reconhecer e descartar: nenhum nome,
+    // @usuário nem foto é guardado.
+    identity: v.optional(v.string()),
+    setBy: v.id("teamMembers"),
+    setAt: v.number(),
+  })
+    .index("by_channel_config_and_phone", ["channelConfigId", "phone"])
+    .index("by_channel_config_and_identity", ["channelConfigId", "identity"])
+    .index("by_organization_and_channel_config", ["organizationId", "channelConfigId"]),
 
   // Meta Messaging: credencial (1 por Página na forma #1). Token só aqui, cifrado.
   metaConnections: defineTable({
@@ -2667,7 +2704,10 @@ const applicationTables = {
       v.literal("webhook_auto_disabled"),
       // REST/MCP — um agente pediu a um humano um ato que só pessoa faz (lançar campanha, ativar
       // publicação, remover opt-out, outro). `data.kind`, `data.path` (link no app), `data.note`.
-      v.literal("approval_requested")
+      v.literal("approval_requested"),
+      // Contatos fora do CRM: um membro tirou do CRM um contato que tinha negócio aberto (só admin/gerente).
+      // `channelConfigId` = o número; `data.phoneLast4`. Nunca nome nem telefone inteiro.
+      v.literal("private_contact_removed")
     ),
     title: v.string(),
     body: v.optional(v.string()),

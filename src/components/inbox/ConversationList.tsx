@@ -1,4 +1,6 @@
 import type { ReactNode, RefObject } from "react";
+import { OutOfCrmIcon } from "@/components/privateContacts/outOfCrmIcon";
+import { PRIVATE_CONTACTS_COPY } from "@/lib/privateContactsUi";
 import {
   Archive,
   ArrowLeft,
@@ -126,6 +128,8 @@ export interface ConversationListSelection {
   onLabel: (labelId: string) => void;
   /** "Não é cliente" / "Virar lead" em lote (ausente = sem `contacts:edit`). */
   relation?: ConversationListBulkRelation;
+  /** "Tirar do CRM" em lote (ausente = módulo desligado ou sem `inbox:reply`). */
+  ignore?: { targets: number; onIgnore: () => void };
 }
 
 export interface ConversationListBulkRelation {
@@ -161,6 +165,8 @@ interface ConversationListProps {
   onSelect: (id: string) => void;
   /** "Nova conversa" (ausente = sem permissão ou sem número para enviar). */
   onNewConversation?: () => void;
+  /** "Contatos fora do CRM" no menu ⋯ (ausente = módulo desligado). Abre a lista pessoal. */
+  onOpenPrivateContacts?: () => void;
   /** Faixa "N conversas precisam de você" (ver `AttentionBanner`). */
   attentionBanner?: ReactNode;
   /** Filas da Central (opcional por org). */
@@ -356,6 +362,8 @@ function BulkBar({
           onSelect: () => selection.onLabel(l._id),
         }));
   const relation = selection.relation;
+  // "Tirar do CRM" travado por a seleção ter só grupos ou outros canais: diz por quê.
+  const noIgnoreTargets = !!selection.ignore && count > 0 && selection.ignore.targets === 0;
   const noTargets = !relation || relation.targets === 0;
   return (
     <div className="shrink-0 border-t border-border bg-surface-raised p-3 flex flex-wrap items-center gap-2">
@@ -393,6 +401,19 @@ function BulkBar({
           </Button>
         </>
       )}
+      {selection.ignore && (
+        <Button
+          type="button"
+          variant="secondary"
+          size="sm"
+          disabled={selection.ignore.targets === 0}
+          aria-describedby={noIgnoreTargets ? "bulk-ignore-why" : undefined}
+          onClick={selection.ignore.onIgnore}
+        >
+          <OutOfCrmIcon size={14} aria-hidden="true" />
+          {PRIVATE_CONTACTS_COPY.bulkAction}
+        </Button>
+      )}
       <Menu
         ariaLabel="Etiquetar conversas selecionadas"
         align="end"
@@ -406,6 +427,11 @@ function BulkBar({
       <Button type="button" size="sm" disabled={count === 0} onClick={selection.onArchive}>
         {showArchived ? "Desarquivar" : "Arquivar"}
       </Button>
+      {noIgnoreTargets && (
+        <p id="bulk-ignore-why" className="basis-full text-caption text-text-muted">
+          {PRIVATE_CONTACTS_COPY.bulkNoTargets}
+        </p>
+      )}
     </div>
   );
 }
@@ -426,6 +452,7 @@ export function ConversationList({
   previewFor,
   onSelect,
   onNewConversation,
+  onOpenPrivateContacts,
   attentionBanner,
   queueBar,
   search,
@@ -529,6 +556,16 @@ export function ConversationList({
             label: "Filtrar por tipo e canal",
             icon: <SlidersHorizontal size={16} aria-hidden="true" />,
             onSelect: quick.onOpenFilters,
+          },
+        ]
+      : []),
+    ...(onOpenPrivateContacts
+      ? [
+          {
+            id: "private-contacts",
+            label: PRIVATE_CONTACTS_COPY.name,
+            icon: <OutOfCrmIcon size={16} aria-hidden="true" />,
+            onSelect: onOpenPrivateContacts,
           },
         ]
       : []),

@@ -17,6 +17,7 @@ import type { SafeFetchConnectRequest, SafeFetchDeps } from "./lib/safeFetch";
 import {
   buildWebhookBody,
   buildWebhookHeaders,
+  classifyDeliveryFailure,
   formatWebhookSecret,
   generateWebhookSecret,
   nextRetryDelayMs,
@@ -144,6 +145,18 @@ describe("segredo, backoff e desativação", () => {
     expect(WEBHOOK_MAX_ATTEMPTS).toBe(6);
     expect([1, 2, 3, 4, 5].map(nextRetryDelayMs)).toEqual([...WEBHOOK_RETRY_DELAYS_MS]);
     expect(nextRetryDelayMs(6)).toBeNull();
+  });
+
+  test("veredito da tentativa: 3xx, prazo e URL/IP não repetem; 302/303 = entregue", () => {
+    expect(classifyDeliveryFailure("HTTP_STATUS", 302)).toEqual({ delivered: true, retry: false });
+    expect(classifyDeliveryFailure("HTTP_STATUS", 303)).toEqual({ delivered: true, retry: false });
+    for (const s of [301, 307, 308]) expect(classifyDeliveryFailure("HTTP_STATUS", s)).toEqual({ delivered: false, retry: false });
+    for (const c of ["TIMEOUT", "TOO_MANY_REDIRECTS", "SCHEME", "IP_BLOCKED", "HOST_BLOCKED", "PORT"] as const) {
+      expect(classifyDeliveryFailure(c)).toEqual({ delivered: false, retry: false });
+    }
+    expect(classifyDeliveryFailure("HTTP_STATUS", 503)).toEqual({ delivered: false, retry: true });
+    expect(classifyDeliveryFailure("NETWORK")).toEqual({ delivered: false, retry: true });
+    expect(classifyDeliveryFailure("DNS_FAILED")).toEqual({ delivered: false, retry: true });
   });
 
   test("desativa só com muitas falhas E 24 h falhando", () => {
@@ -737,17 +750,32 @@ describe("B1: redirecionamento na entrega", () => {
     expect(d.error).toMatch(/rede interna/);
   });
 
-  test("302: falha com 'atualize a URL para o destino final' no histórico", async () => {
+  test("302: não segue, conta como entregue (o POST chegou) e não repete", async () => {
+    // Regra da entrega pelo safeFetch (main, 12/2026): Google Apps Script roda o
+    // doPost e responde 302; repetir faria o receptor processar o evento de novo.
     const t = convexTest(schema, modules);
     const { organizationId } = await seed(t);
     await legacyWebhook(t, organizationId);
     const net = fakeNet({ reply: () => ({ status: 302, headers: { location: "https://outro.exemplo.com/x" } }) });
     await emit(t, organizationId);
     await t.finishAllScheduledFunctions(vi.runAllTimers);
-    expect(net.calls.every((c) => c.url.hostname === "hooks.exemplo.com")).toBe(true);
+    expect(net.calls).toHaveLength(1);
     expect(net.resolves.every((h) => h === "hooks.exemplo.com")).toBe(true);
     const [d] = await deliveries(t);
-    expect(d.error).toBe("Redirecionamento 302: atualize a URL para o destino final.");
+    expect(d).toMatchObject({ status: "succeeded", attempt: 1, httpStatus: 302 });
+  });
+
+  test("301: não segue, fica como não entregue com 'atualize a URL' e não repete", async () => {
+    const t = convexTest(schema, modules);
+    const { organizationId } = await seed(t);
+    await legacyWebhook(t, organizationId);
+    const net = fakeNet({ reply: () => ({ status: 301, headers: { location: "https://outro.exemplo.com/x" } }) });
+    await emit(t, organizationId);
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    expect(net.calls).toHaveLength(1);
+    const [d] = await deliveries(t);
+    expect(d).toMatchObject({ status: "failed", attempt: 1 });
+    expect(d.error).toBe("Redirecionamento 301: atualize a URL para o destino final.");
   });
 
   test("salto para http: recusado (nunca rebaixa)", async () => {
@@ -771,8 +799,8 @@ describe("B1: redirecionamento na entrega", () => {
     const net = fakeNet({ reply: () => ({ status: 308, headers: { location: `https://hop${++n}.exemplo.com/x` } }) });
     await emit(t, organizationId);
     await t.finishAllScheduledFunctions(vi.runAllTimers);
-    // Cada tentativa: original + 3 saltos, e o 4º é recusado.
-    expect(net.calls).toHaveLength(WEBHOOK_MAX_ATTEMPTS * (1 + WEBHOOK_MAX_REDIRECTS));
+    // Original + 3 saltos, e o 4º é recusado. Sem nova tentativa: cada salto já recebeu o POST.
+    expect(net.calls).toHaveLength(1 + WEBHOOK_MAX_REDIRECTS);
     const [d] = await deliveries(t);
     expect(d.error).toMatch(/Redirecionamentos demais/);
   });

@@ -50,6 +50,7 @@ import {
   effectiveAssistantMode,
 } from "./telegramAssistant";
 import { escapeHtml } from "./telegramFormat";
+import { buildIgnorePreview, NOT_ALLOWED_ERROR, resolvePair, setChatIgnoredCore } from "./ignoredChatsOps";
 import { PAIRING_ATTEMPTS_PER_HOUR, consumePairingAttempt, pairingWindow } from "./pairingQuota";
 import {
   buildAiRelayCard,
@@ -68,6 +69,8 @@ import {
   permissionDeniedText,
   quoteSnippet,
   relationRow,
+  ignoreRow,
+  callbackData,
   tomorrowAt,
   type CardContext,
   type CardKeyboard,
@@ -402,6 +405,8 @@ export async function handleTelegramCallback(
     rcx: onReconnectCancel,
     // PR1: "🏠 Pessoal" / "Virar lead"
     pe: onSetContactRelation,
+    // PR3: "🚫 Tirar do CRM" (dois passos)
+    ig: onIgnoreChat,
   };
   return await handlers[parsed.verb](ctx, tap);
 }
@@ -444,6 +449,95 @@ async function onSetContactRelation(ctx: MutationCtx, tap: Tap): Promise<ActionR
   const record = buildRecordCard(card, status, ["crm"]);
   const keyboard = [relationRow(card), ...record.keyboard].filter((row) => row.length > 0);
   return { replies: [], edits: [edit(tap, { text: record.text, keyboard })] };
+}
+
+/** PR3: a confirmação do "Tirar do CRM" vale 10 minutos (o toque de confirmar leva o minuto do pedido no callback). */
+export const IGNORE_CONFIRM_TTL_MS = 10 * 60 * 1000;
+export const IGNORE_CONFIRM_EXPIRED_COPY = "⌛ Esta confirmação expirou. Toque em “Tirar do CRM” no cartão de novo.";
+export const IGNORE_ALREADY_COPY = "Este contato já foi tirado do CRM.";
+
+/**
+ * PR3 (`ig:<conversationId>[:c<minuto>|:x]`): "🚫 Tirar do CRM" em DOIS passos, como o app.
+ *  1. toque no cartão: o cartão vira a confirmação (mesma prévia do app, `buildIgnorePreview`: mensagens
+ *     aproximadas, negócio aberto com a etapa, "não dá para desfazer") com "Confirmar" e "Cancelar";
+ *  2. "Confirmar" (`c<minuto em base 36>`, vale 10 min) executa pela porta única `setChatIgnoredCore` como o
+ *     membro HUMANO vinculado (mesma permissão `inbox:reply`, política e Carteira; IA nunca) com o aceite;
+ *     "Cancelar" (`x`) devolve o cartão.
+ * Nada é gravado para o passo 1 (sem estado: o callback leva tudo) e nenhum nome/telefone é guardado por este fluxo.
+ * Depois do sucesso o cartão vira um registro sem botões; os outros cartões da conversa respondem "não encontrei".
+ */
+async function onIgnoreChat(ctx: MutationCtx, tap: Tap): Promise<ActionResult> {
+  const auth = await authorizeTelegramActor(ctx, { chatId: tap.chatId, organizationId: tap.orgId, permission: INBOX_REPLY, now: tap.now });
+  if (!auth.ok) return auth.result;
+  const { actor } = auth;
+  if (actor.member.type !== "human" || actor.member.role === "ai") return say(tap.chatId, `⚠️ ${escapeHtml(NOT_ALLOWED_ERROR)}`);
+  const conversation = await conversationOf(ctx, actor, tap.id);
+  if (!conversation || conversation.kind === "group") return notFound(tap.chatId);
+
+  if (tap.extra === "x") {
+    const { card, out } = await rebuildCard(ctx, actor, tap, conversation._id);
+    const hasIgnore = JSON.stringify(out.keyboard).includes(`"ig:`);
+    return { replies: [], edits: [edit(tap, { text: out.text, keyboard: hasIgnore ? out.keyboard : [...out.keyboard, ignoreRow(card)].filter((r) => r.length > 0) })] };
+  }
+  const confirming = tap.extra !== undefined;
+  if (confirming && !/^c[0-9a-z]{1,10}$/.test(tap.extra!)) return empty();
+
+  let pair;
+  try {
+    pair = await resolvePair(ctx, actor.org, { conversationId: conversation._id });
+  } catch (e) {
+    return say(tap.chatId, errorText(e));
+  }
+  const preview = await buildIgnorePreview(ctx, { org: actor.org, member: actor.member, pair, scope: actor.scope });
+  if (!preview.allowed) return say(tap.chatId, `⚠️ ${escapeHtml(preview.refusal ?? NOT_ALLOWED_ERROR)}`);
+  if (preview.alreadyIgnored) return { replies: [], edits: [edit(tap, { text: `🚫 ${IGNORE_ALREADY_COPY}`, keyboard: [] })] };
+
+  if (!confirming) {
+    const minute = Math.floor(tap.now / 60_000).toString(36);
+    const lines = [
+      "🚫 <b>Tirar esta conversa do CRM?</b>",
+      `Cerca de ${preview.messageCount} mensagens e os arquivos desta conversa em ${escapeHtml(preview.channelLabel)} serão apagados.`,
+      ...(preview.openDeal ? [`💼 O negócio aberto (etapa “${escapeHtml(preview.openDeal.stageName)}”) também será apagado.`] : []),
+      ...(preview.leadWillBeDeleted && !preview.openDeal ? ["O lead desta conversa também será apagado."] : []),
+      ...(preview.contactWillBeDeleted ? ["O contato também sai do CRM."] : []),
+      ...(preview.aiHandled ? ["🤖 A IA estava atendendo esta conversa."] : []),
+      ...(preview.campaignOrAdOrigin ? ["📣 Veio de campanha ou anúncio."] : []),
+      "⚠️ <b>Não dá para desfazer.</b> Daqui para frente nada deste contato entra nem sai por este número.",
+    ];
+    return {
+      replies: [],
+      edits: [
+        edit(tap, {
+          text: lines.join("\n"),
+          keyboard: [
+            [{ text: "✅ Confirmar: tirar do CRM", callback_data: callbackData("ig", conversation._id, `c${minute}`) }],
+            [{ text: "Cancelar", callback_data: callbackData("ig", conversation._id, "x") }],
+          ],
+        }),
+      ],
+    };
+  }
+
+  const askedAt = parseInt(tap.extra!.slice(1), 36) * 60_000;
+  if (!Number.isFinite(askedAt) || tap.now - askedAt > IGNORE_CONFIRM_TTL_MS || askedAt > tap.now + 60_000) {
+    const { out } = await rebuildCard(ctx, actor, tap, conversation._id);
+    return { replies: [{ chatId: tap.chatId, text: IGNORE_CONFIRM_EXPIRED_COPY }], edits: [edit(tap, out)] };
+  }
+  try {
+    await setChatIgnoredCore(ctx, { org: actor.org, member: actor.member, pair, ack: true });
+  } catch (e) {
+    failWith(say(tap.chatId, errorText(e)));
+  }
+  const at = formatTime(tap.now, actor.org.settings?.timezone ?? "America/Sao_Paulo");
+  return {
+    replies: [],
+    edits: [
+      edit(tap, {
+        text: `🚫 <b>Tirada do CRM</b> por você · ${at}\nA conversa e o histórico dela estão sendo apagados. Não dá para desfazer.`,
+        keyboard: [],
+      }),
+    ],
+  };
 }
 
 async function onAcceptHandoff(ctx: MutationCtx, tap: Tap): Promise<ActionResult> {

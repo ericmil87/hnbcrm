@@ -10,12 +10,14 @@
  *   `${timestamp}.${corpo}` + o cabeçalho legado `X-Webhook-Signature:
  *   sha256=<hex>` (HMAC do corpo), mantido byte a byte para quem já integra.
  * - Fila: tentativas com backoff agendado (`WEBHOOK_RETRY_DELAYS_MS`) e
- *   desativação automática (`shouldAutoDisable`).
+ *   desativação automática (`shouldAutoDisable`). O que NÃO se repete (3xx,
+ *   prazo estourado, URL/IP recusado) e o 302/303 entregue: `classifyDeliveryFailure`.
  *
  * Contrato público documentado em `src/pages/DevelopersPage.tsx`,
  * `convex/llmsTxt.ts` e `docs/architecture/api.md`.
  */
 import { checkUrl, SafeFetchErrorCode } from "./safeFetch";
+import { OUTBOUND_URL_PORTS } from "./outboundUrl";
 
 /**
  * Tempo limite de cada tentativa (DNS + conexão + resposta). 30 s: receptores
@@ -95,7 +97,8 @@ export type WebhookUrlCheck = { ok: true; url: string; insecure: boolean } | { o
  */
 export function validateWebhookUrl(raw: string, opts: { allowLegacyHttp?: boolean } = {}): WebhookUrlCheck {
   const trimmed = (raw ?? "").trim();
-  const check = checkUrl(trimmed, { allowUnprivilegedPorts: true, allowHttp: opts.allowLegacyHttp === true });
+  // Mesma política de porta dos destinos de saída do admin (`lib/outboundUrl.ts`: 443 ou 1024–65535).
+  const check = checkUrl(trimmed, { ...OUTBOUND_URL_PORTS, allowHttp: opts.allowLegacyHttp === true });
   if (!check.ok) return { ok: false, message: URL_MESSAGES[check.code] ?? "Endereço do webhook inválido." };
   return { ok: true, url: trimmed, insecure: check.url.protocol === "http:" };
 }
@@ -212,12 +215,50 @@ const ERROR_TEXT: Partial<Record<SafeFetchErrorCode, string>> = {
 
 /** Erro curto para o histórico. Nunca leva corpo de resposta, URL ou segredo. */
 export function describeDeliveryFailure(code: SafeFetchErrorCode, status?: number, reason?: string): string {
-  if (code === "HTTP_STATUS") return status ? `HTTP ${status}` : "Resposta inválida.";
-  if (code === "TOO_MANY_REDIRECTS" && reason === "post-redirect") {
+  if (reason === "post-redirect" || (code === "HTTP_STATUS" && status !== undefined && status >= 300 && status < 400)) {
     return `Redirecionamento ${status ?? "30x"}: atualize a URL para o destino final.`;
   }
+  if (code === "HTTP_STATUS") return status ? `HTTP ${status}` : "Resposta inválida.";
   if (code === "SCHEME" && reason === "redirect-downgrade") return "Redirecionamento para http recusado: use a URL https final.";
   return (ERROR_TEXT[code] ?? "Falha na entrega.").slice(0, WEBHOOK_ERROR_MAX_CHARS);
+}
+
+/**
+ * Recusas da regra de destino (URL ou IP não público): repetir não muda nada.
+ * Também não se repete o que pode já ter chegado ao receptor: prazo estourado
+ * (ele pode estar processando) e saltos demais (cada salto já recebeu o POST).
+ */
+const NO_RETRY_CODES = new Set<SafeFetchErrorCode>([
+  "INVALID_URL",
+  "SCHEME",
+  "CREDENTIALS",
+  "PORT",
+  "HOST_BLOCKED",
+  "IP_FORMAT",
+  "IP_BLOCKED",
+  "TIMEOUT",
+  "TOO_MANY_REDIRECTS",
+]);
+
+/**
+ * Veredito de uma tentativa que o `safeFetch` não deu como 2xx (regras da
+ * entrega pelo `safeFetch`, 12/2026):
+ * - 3xx não seguido (POST): 302/303 = "recebido, veja outro endereço" (ex.:
+ *   Google Apps Script roda o `doPost` e responde 302) e CONTA COMO ENTREGUE;
+ *   301 (e 307/308 sem destino) = não entregue. Nenhum 3xx é repetido, senão o
+ *   receptor processaria o evento de novo a cada tentativa.
+ * - `TIMEOUT`, saltos demais e recusas da regra de URL/IP: não entregue, sem nova tentativa.
+ * - Demais (rede, DNS, 4xx/5xx): nova tentativa pelo backoff da fila (410 é tratado à parte).
+ */
+export function classifyDeliveryFailure(
+  code: SafeFetchErrorCode,
+  status?: number
+): { delivered: boolean; retry: boolean } {
+  if (code === "HTTP_STATUS" && status !== undefined && status >= 300 && status < 400) {
+    return { delivered: status === 302 || status === 303, retry: false };
+  }
+  if (NO_RETRY_CODES.has(code)) return { delivered: false, retry: false };
+  return { delivered: false, retry: true };
 }
 
 /** HTTP 410 (Gone): o receptor disse que o endereço acabou. Falha definitiva, sem novas tentativas. */

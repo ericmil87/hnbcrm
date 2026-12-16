@@ -5,8 +5,10 @@
  * validado; tempo limite de 30 s por tentativa; no máximo 16 KB da resposta
  * lidos (e descartados). Redirecionamento: segue até 3 saltos 307/308
  * (mesmo método, corpo e cabeçalhos), cada salto revalidado e sempre para
- * `https://`; 301/302/303 são falha ("atualize a URL"). `http://` só para o
- * webhook legado já cadastrado assim (marcado "inseguro" na tela).
+ * `https://`; 302/303 contam como entregue e 301 como não entregue, sem
+ * nova tentativa (`classifyDeliveryFailure`); prazo estourado também não
+ * repete. `http://` só para o webhook legado já cadastrado assim (marcado
+ * "inseguro" na tela).
  */
 import { v } from "convex/values";
 import { action, internalAction } from "./_generated/server";
@@ -17,6 +19,7 @@ import { decryptSecret } from "./lib/secretCrypto";
 import {
   buildWebhookBody,
   buildWebhookHeaders,
+  classifyDeliveryFailure,
   describeDeliveryFailure,
   generateWebhookEventId,
   isInsecureWebhookUrl,
@@ -81,6 +84,8 @@ export type AttemptResult = {
   error?: string;
   /** Entregue depois de 307/308 para outra origin. */
   redirectOrigin?: string;
+  /** Falha que não deve ser repetida (3xx, prazo estourado, URL/IP recusado). */
+  noRetry?: boolean;
 };
 
 /** Opções do POST de webhook (exportadas para o teste conferir tempo limite e saltos). */
@@ -134,11 +139,15 @@ async function postOnce(args: {
         ...(finalOrigin ? { redirectOrigin: finalOrigin } : {}),
       };
     }
+    const verdict = classifyDeliveryFailure(res.code, res.status);
+    // 302/303 depois do POST: o receptor recebeu (não seguimos o redirect).
+    if (verdict.delivered) return { ok: true, ...(res.status ? { httpStatus: res.status } : {}), durationMs };
     return {
       ok: false,
       ...(res.status ? { httpStatus: res.status } : {}),
       durationMs,
       error: describeDeliveryFailure(res.code, res.status, res.reason),
+      ...(verdict.retry ? {} : { noRetry: true }),
     };
   } catch {
     return { ok: false, durationMs: Date.now() - started, error: "Falha inesperada no envio." };
@@ -219,7 +228,7 @@ export const sendTestWebhook = action({
         previousSecret: secrets.previous,
       });
     }
-    const { redirectOrigin: _ignored, ...shown } = result;
+    const { redirectOrigin: _ignored, noRetry: _noRetry, ...shown } = result;
     await ctx.runMutation(internal.webhookDeliveries.internalRecordTest, {
       webhookId: args.webhookId as Id<"webhooks">,
       eventId,

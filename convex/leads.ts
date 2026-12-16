@@ -53,6 +53,7 @@ import {
 import { decodeSyncCursor, pageUpdatedSince } from "./lib/syncUpdated";
 import { SCOPE_ALL, type MemberScope } from "./lib/memberScope";
 import { restActorScope } from "./lib/memberScopeRest";
+import { assertRestReceiveNotIgnored } from "./lib/ignoredChatsGate";
 
 /** Carteira por responsável: teto de leitura da lista do membro restrito (por fonte do índice). */
 const SCOPED_GET_LEADS_MAX = 1000;
@@ -138,30 +139,58 @@ export const getLeads = query({
       return await withLeadRelations(ctx, picked);
     }
 
-    let query = ctx.db.query("leads").withIndex("by_organization", (q) => q.eq("organizationId", args.organizationId));
-
-    if (args.stageId) {
-      query = ctx.db.query("leads").withIndex("by_organization_and_stage", (q) =>
-        q.eq("organizationId", args.organizationId).eq("stageId", args.stageId!)
-      );
-    } else if (args.assignedTo) {
-      query = ctx.db.query("leads").withIndex("by_organization_and_assigned", (q) =>
-        q.eq("organizationId", args.organizationId).eq("assignedTo", args.assignedTo!)
-      );
-    } else if (args.boardId) {
-      query = ctx.db.query("leads").withIndex("by_organization_and_board", (q) =>
-        q.eq("organizationId", args.organizationId).eq("boardId", args.boardId!)
-      );
+    // Quem vê tudo. O corte de arquivados sai do índice (arquivado não ocupa vaga) e a leitura é dos
+    // mais recentes para os mais antigos: com mais leads que o teto, ficam de fora os MAIS ANTIGOS.
+    // Antes era `take(200)` ascendente em `by_organization_and_board` e só depois o filtro de
+    // arquivados: um funil com mais de 200 leads mostrava os 200 mais velhos e os novos sumiam.
+    // Saída em ordem de criação ascendente, como os outros caminhos desta query.
+    const limit = Math.max(1, Math.min(Math.floor(args.limit ?? 200) || 200, SCOPED_GET_LEADS_MAX));
+    const archived = args.archivedOnly === true;
+    if (args.stageId || args.assignedTo) {
+      // Etapa/responsável não têm índice com `archivedAt`: estreitam em memória um range lido até
+      // `SCOPED_GET_LEADS_MAX` (mesma regra do caminho por número), nunca sobre um `take(limit)`.
+      const rows = args.stageId
+        ? await ctx.db
+            .query("leads")
+            .withIndex("by_organization_and_stage", (q) =>
+              q.eq("organizationId", args.organizationId).eq("stageId", args.stageId!)
+            )
+            .order("desc")
+            .take(SCOPED_GET_LEADS_MAX)
+        : await ctx.db
+            .query("leads")
+            .withIndex("by_organization_and_assigned", (q) =>
+              q.eq("organizationId", args.organizationId).eq("assignedTo", args.assignedTo!)
+            )
+            .order("desc")
+            .take(SCOPED_GET_LEADS_MAX);
+      const picked = rows
+        .filter((l) => (archived ? l.archivedAt !== undefined : l.archivedAt === undefined))
+        .filter((l) => !args.boardId || l.boardId === args.boardId)
+        .slice(0, limit)
+        .reverse();
+      return await withLeadRelations(ctx, picked);
     }
 
-    const rawLeads = await query.take(args.limit ?? 200);
+    const rows = args.boardId
+      ? await ctx.db
+          .query("leads")
+          .withIndex("by_organization_and_board_and_archived", (q) => {
+            const onBoard = q.eq("organizationId", args.organizationId).eq("boardId", args.boardId!);
+            return archived ? onBoard.gt("archivedAt", undefined) : onBoard.eq("archivedAt", undefined);
+          })
+          .order("desc")
+          .take(limit)
+      : await ctx.db
+          .query("leads")
+          .withIndex("by_organization_and_archived", (q) => {
+            const base = q.eq("organizationId", args.organizationId);
+            return archived ? base.gt("archivedAt", undefined) : base.eq("archivedAt", undefined);
+          })
+          .order("desc")
+          .take(limit);
 
-    // Soft-delete filtering: exclude archived by default; return only archived when requested
-    const leads = args.archivedOnly
-      ? rawLeads.filter((l) => l.archivedAt !== undefined)
-      : rawLeads.filter((l) => l.archivedAt === undefined);
-
-    return await withLeadRelations(ctx, leads);
+    return await withLeadRelations(ctx, rows.reverse());
   },
 });
 
@@ -1261,9 +1290,18 @@ export const internalEnsureLeadForContact = internalMutation({
      * nunca o lead de outra carteira nem erro que dependa de dado alheio. Ausente/vê tudo = igual a antes.
      */
     actorMemberId: v.optional(v.id("teamMembers")),
+    // Contatos fora do CRM (REST `/conversations/receive` de WhatsApp com `contactId`): telefone do contato
+    // marcado em algum número da org lança `REST_RECEIVE_DISCARDED` antes de criar lead (lib/ignoredChatsGate.ts).
+    privateContactsGate: v.optional(v.boolean()),
   },
   returns: v.id("leads"),
-  handler: async (ctx, { channelConfigId, actorMemberId, ...args }) => {
+  handler: async (ctx, { channelConfigId, actorMemberId, privateContactsGate, ...args }) => {
+    if (privateContactsGate) {
+      const contact = await ctx.db.get(args.contactId);
+      if (contact && contact.organizationId === args.organizationId) {
+        await assertRestReceiveNotIgnored(ctx, { organizationId: args.organizationId, phone: contact.whatsappNumber ?? contact.phone });
+      }
+    }
     const scope = await restActorScope(ctx, args.organizationId, actorMemberId);
     if (!scope.all) {
       // Restrito: o número informado vale só se ele é responsável; senão o primeiro número dele.

@@ -66,6 +66,7 @@ import { resolveDefaultCountry } from "./lib/orgPhone";
 import { leadCreationStagePatch } from "./lib/leadStageMove";
 import { bumpLeadCreated } from "./lib/metricsHooks";
 import { decryptSecret } from "./lib/secretCrypto";
+import { assertPairNotIgnored } from "./lib/ignoredChatsGate";
 import {
   META_FREE_TEXT_ERROR,
   NOT_ON_WHATSAPP_ERROR,
@@ -535,6 +536,8 @@ async function startContextCore(
     }
     const r = resolveStartPhone(raw, defaultCountry);
     if (!r.ok) throw new ConvexError(r.error);
+    // Contatos fora do CRM: recusa antes da consulta ao gateway (doc do número já lido).
+    await assertPairNotIgnored(ctx, channel, r.phone);
     const provider = configProvider(channel);
     const knownPhones: string[] = [];
     for (const candidate of phoneLookupCandidates(r.phone)) {
@@ -1180,6 +1183,9 @@ async function startConversationCore(
       phone = r.phone;
       contact = await findContactByPhone(ctx, args.organizationId, phone);
     }
+
+    // 3b. Contatos fora do CRM neste número: recusa sem aceite, antes de criar contato/lead/conversa.
+    await assertPairNotIgnored(ctx, channel, phone);
 
     // 4. Supressão: avisar, não travar — mas o aceite é explícito e auditado.
     const optedOut = await isOptedOut(ctx, args.organizationId, phone);

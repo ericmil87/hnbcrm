@@ -132,6 +132,8 @@ const resultValidator = v.object({
   error: v.optional(v.string()),
   /** Entregue depois de 307/308 para outra origin (aviso "atualize a URL"). */
   redirectOrigin: v.optional(v.string()),
+  /** Falha sem nova tentativa (3xx, prazo estourado, URL/IP recusado): `classifyDeliveryFailure`. */
+  noRetry: v.optional(v.boolean()),
 });
 
 async function adminMembers(ctx: MutationCtx, organizationId: Id<"organizations">) {
@@ -178,7 +180,8 @@ async function autoDisable(ctx: MutationCtx, webhook: Doc<"webhooks">, health: D
 
 /**
  * Grava o resultado de um lote: sucesso, nova tentativa com backoff, ou falha
- * definitiva (tentativas esgotadas, ou HTTP 410). Os contadores vão para
+ * definitiva (tentativas esgotadas, HTTP 410 ou `noRetry`: 3xx, prazo
+ * estourado, URL/IP recusado). Os contadores vão para
  * `webhookDeliveryHealth` (que o enfileiramento não lê). Não reagenda: quem
  * reagenda é `internalFinishDrain`, no fim do ciclo do worker.
  */
@@ -212,7 +215,7 @@ export const internalRecordResults = internalMutation({
       }
       failures++;
       lastError = error;
-      const delay = isPermanentFailure(r.httpStatus) ? null : nextRetryDelayMs(r.attempt);
+      const delay = isPermanentFailure(r.httpStatus) || r.noRetry ? null : nextRetryDelayMs(r.attempt);
       if (delay === null) {
         await ctx.db.patch(d._id, { ...base, status: "failed", completedAt: now });
       } else {

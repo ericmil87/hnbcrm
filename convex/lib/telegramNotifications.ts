@@ -59,6 +59,8 @@ export type CardContext = {
     channel: string;
     /** PR1: "mark" = oferecer "🏠 Pessoal"; "convert" = oferecer "Virar lead" (verbo `pe`). */
     relationAction?: "mark" | "convert";
+    /** PR3: módulo "Contatos fora do CRM" ligado e conversa 1:1 suportada = oferecer "🚫 Tirar do CRM" (verbo `ig`). */
+    ignoreAction?: boolean;
   };
   handoff?: {
     id: string;
@@ -157,6 +159,8 @@ export const TELEGRAM_TEMPLATES: Partial<Record<NotificationType, TemplateKind>>
   appointment_changed_by_other: "generic",
   // REST/MCP: um agente pede um ato de pessoa (cartão genérico, sem botão; a decisão é no app).
   approval_requested: "generic",
+  // Contatos fora do CRM: cartão genérico (sem botão, sem nome do contato).
+  private_contact_removed: "generic",
 };
 
 /** Types deliberately NOT sent to Telegram (none in F1; add with a reason). */
@@ -206,6 +210,8 @@ export const CALLBACK_VERBS = [
   "rcx", // cancel the reconnection
   // PR1 ("Não é cliente / Virar lead"):
   "pe", // pe:<conversationId>:p = mark as Pessoal · pe:<conversationId>:l = back to lead
+  // PR3 ("Tirar do CRM", two steps): ig:<conversationId> = ask (shows the preview) · :c<minute-b36> = confirm · :x = cancel
+  "ig",
 ] as const;
 export type CallbackVerb = (typeof CALLBACK_VERBS)[number];
 export const CALLBACK_DATA_MAX_BYTES = 64;
@@ -599,7 +605,7 @@ function handoffCard(n: NotificationInput, ctx: CardContext): CardOutput {
     buttons.push(cb("🤖 Instruir a IA", "ia", ctx.conversation.id));
     buttons.push(cb("🔁 Regenerar", "rg", ctx.conversation.id));
   }
-  return { text, keyboard: nonEmpty([buttons, relationRow(ctx), viewAllRow(ctx), linkRow(ctx, n)]), focus: focusOf(ctx) };
+  return { text, keyboard: nonEmpty([buttons, relationRow(ctx), ignoreRow(ctx), viewAllRow(ctx), linkRow(ctx, n)]), focus: focusOf(ctx) };
 }
 
 function relayBody(ctx: CardContext, lines: HistoryLine[]): string {
@@ -631,6 +637,13 @@ export function relationRow(ctx: CardContext): CardButton[] {
     : [{ text: "🏠 Pessoal", callback_data: callbackData("pe", conv.id, "p") }];
 }
 
+/** PR3: "🚫 Tirar do CRM" (verbo `ig`, passo 1: só mostra a confirmação). Só com o módulo ligado. */
+export function ignoreRow(ctx: CardContext): CardButton[] {
+  const conv = ctx.conversation;
+  if (!conv?.ignoreAction) return [];
+  return [{ text: "🚫 Tirar do CRM", callback_data: callbackData("ig", conv.id) }];
+}
+
 function newMessageCard(n: NotificationInput, ctx: CardContext): CardOutput {
   const lines = ctx.relayLines ?? [];
   const at = lines.length > 0 ? lines[lines.length - 1]!.at : n.createdAt;
@@ -639,7 +652,7 @@ function newMessageCard(n: NotificationInput, ctx: CardContext): CardOutput {
   const body = relayBody(ctx, lines) || safe(n.body ?? "", ctx.discreet, 1500);
   return {
     text: blocks([head, body]),
-    keyboard: nonEmpty([conversationActions(ctx), relationRow(ctx), linkRow(ctx, n)]),
+    keyboard: nonEmpty([conversationActions(ctx), relationRow(ctx), ignoreRow(ctx), linkRow(ctx, n)]),
     focus: focusOf(ctx),
   };
 }
@@ -901,6 +914,7 @@ const GENERIC_EMOJI: Partial<Record<NotificationType, string>> = {
   appointment_suggestion: "📅",
   appointment_ai_booked: "📅",
   appointment_changed_by_other: "📅",
+  private_contact_removed: "🔕",
 };
 
 function genericCard(n: NotificationInput, ctx: CardContext): CardOutput {

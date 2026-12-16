@@ -3,6 +3,7 @@ import { useNavigate } from "react-router";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/Badge";
 import { goToOnboarding, type OnboardingNiche } from "@/lib/onboardingEntry";
+import { track } from "@/lib/analytics";
 import { usePrefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
 import { AiAvatar, Bubble, ChatWindow, ChipRow, Composer, ScenePauseButton, type Chip } from "../kit";
 import {
@@ -32,8 +33,10 @@ export function HeroChat({ variant = "hero" }: { variant?: HeroChatVariant }) {
   const [animationPaused, setAnimationPaused] = useState(false);
   const reduced = usePrefersReducedMotion();
   const windowRef = useRef<HTMLDivElement>(null);
+  const ctaLocation = variant === "hero" ? "hero" : "final_cta";
 
   function send(text: string) {
+    track("hero_chat_submitted", { location: ctaLocation, via: "text" });
     goToOnboarding(text, null, navigate);
   }
 
@@ -44,11 +47,13 @@ export function HeroChat({ variant = "hero" }: { variant?: HeroChatVariant }) {
       windowRef.current?.querySelector("textarea")?.focus();
       return;
     }
+    track("hero_chat_submitted", { location: ctaLocation, via: "chip", niche });
     goToOnboarding(message, niche, navigate);
   }
 
   function needsAccount() {
     toast.info(HERO_UPLOAD_NOTICE);
+    track("hero_chat_submitted", { location: ctaLocation, via: "attachment" });
     goToOnboarding(draft, null, navigate);
   }
 

@@ -72,6 +72,7 @@ import {
 import { cursorAtNow, decodeFeedCursor, type FeedCursor } from "./eventFeed";
 import { DEFAULT_ORG_TIMEZONE, needsOrgTimezone, parseTaskDate, type EpochParse } from "./lib/restParams";
 import { apiAppointment, apiConfigDoc, apiConflict, apiParty, cleanBodyText, isReadLimitError, parseWhen, restIdempotencyKey, type SchedAppointmentId, withTimes } from "./lib/schedRestView";
+import { isRestReceiveDiscarded } from "./lib/ignoredChatsGate";
 
 /** Valores aceitos em `GET /api/v1/contacts?relation=`. */
 const CONTACT_RELATION_FILTERS: readonly string[] = [...CONTACT_RELATIONS, "none", "non_customer"];
@@ -2339,6 +2340,15 @@ http.route({
         metaConfigId = body.channelConfigId as Id<"channelConfigs">;
       }
 
+      // Contatos fora do CRM (só WhatsApp; Instagram/Messenger é por identidade, etapa própria). A rota
+      // não diz por qual número a mensagem veio: o telefone fora do CRM em QUALQUER número da org é
+      // descartado antes de contato/lead. O portão roda dentro das mutations abaixo (sem chamada a mais;
+      // `privateContactsGate`), que lançam `REST_RECEIVE_DISCARDED`; a resposta tem a forma de sucesso com
+      // `messageId: null` e devolve o `contactId` que o cliente mandou (nada que ele já não soubesse).
+      const privateContactsGate = channel === "whatsapp" ? { privateContactsGate: true } : {};
+      const discardedResponse = () =>
+        jsonResponse({ success: true, messageId: null, leadId: null, contactId: body.contactId ?? null }, 201);
+
       // Resolve contact
       let contactId: Id<"contacts">;
       if (body.contactId) {
@@ -2353,25 +2363,39 @@ http.route({
         }
       } else {
         // Carteira: o restrito só reaproveita contato que ele vê; senão nasce um contato dele (nunca erro).
-        contactId = await ctx.runMutation(internal.contacts.internalFindOrCreateContact, {
-          actorMemberId: apiKeyRecord.teamMemberId,
-          organizationId: apiKeyRecord.organizationId,
-          phone: body.contactPhone,
-          firstName: body.contactFirstName,
-          lastName: body.contactLastName,
-        });
+        try {
+          contactId = await ctx.runMutation(internal.contacts.internalFindOrCreateContact, {
+            actorMemberId: apiKeyRecord.teamMemberId,
+            organizationId: apiKeyRecord.organizationId,
+            phone: body.contactPhone,
+            firstName: body.contactFirstName,
+            lastName: body.contactLastName,
+            ...privateContactsGate,
+          });
+        } catch (error) {
+          if (isRestReceiveDiscarded(error)) return discardedResponse();
+          throw error;
+        }
       }
 
       // Find the contact's most recent lead, or create one on the default board
       // (shared inbound routing — same logic as the WhatsApp webhook ingress)
-      const leadId: Id<"leads"> = await ctx.runMutation(internal.leads.internalEnsureLeadForContact, {
-        organizationId: apiKeyRecord.organizationId,
-        contactId,
-        title: body.leadTitle,
-        ...(metaConfigId ? { channelConfigId: metaConfigId } : {}),
-        // Carteira: o restrito recebe o lead DELE (reaproveita o visível ou cria o seu), sem órfão.
-        actorMemberId: apiKeyRecord.teamMemberId,
-      });
+      let leadId: Id<"leads">;
+      try {
+        leadId = await ctx.runMutation(internal.leads.internalEnsureLeadForContact, {
+          organizationId: apiKeyRecord.organizationId,
+          contactId,
+          title: body.leadTitle,
+          ...(metaConfigId ? { channelConfigId: metaConfigId } : {}),
+          // Carteira: o restrito recebe o lead DELE (reaproveita o visível ou cria o seu), sem órfão.
+          actorMemberId: apiKeyRecord.teamMemberId,
+          // Com `contactId` o contato já existia: o portão roda aqui, antes de criar lead.
+          ...(body.contactId ? privateContactsGate : {}),
+        });
+      } catch (error) {
+        if (isRestReceiveDiscarded(error)) return discardedResponse();
+        throw error;
+      }
 
       // Meta: a janela de 7 dias (`referral` de anúncio) e o `standby` só podem vir da própria Meta
       // (webhook assinado), nunca de um cliente REST. Sem identidade do contato nesta conta, a IA

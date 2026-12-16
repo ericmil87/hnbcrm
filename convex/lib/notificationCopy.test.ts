@@ -139,6 +139,14 @@ const golden: Array<[CopyInput, { title: string; body?: string }]> = [
     { title: "Reconecte Loja para manter o acesso", body: "Reconecte a conta para manter o acesso às mensagens." },
   ],
   [
+    { type: "private_contact_removed", actorName: "Ana", stageName: "Proposta enviada", channelName: "Comercial", phoneLast4: "••• 0077" },
+    { title: "Ana tirou do CRM um contato com negócio aberto", body: "Etapa Proposta enviada · Comercial ••• 0077" },
+  ],
+  [
+    { type: "private_contact_removed", phoneLast4: "••• 0077" },
+    { title: "Alguém tirou do CRM um contato com negócio aberto", body: "Número ••• 0077" },
+  ],
+  [
     { type: "ai_spend_warning", pct: 80, costBrl: "R$ 80", capBrl: "R$ 100", month: "2026-11" },
     { title: "Gasto de IA em 80% do teto do mês", body: "Gasto aproximado R$ 80 de R$ 100 em 2026-11." },
   ],

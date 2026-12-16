@@ -8,7 +8,7 @@ Deployments, commands and ops rules: root `CLAUDE.md` + `docs/architecture/ops-d
 |------|---------|
 | `schema.ts` | All table definitions, indexes, validators |
 | `auth.ts` / `auth.config.ts` | Auth providers (Password only; `Anonymous` removed in v0.68.1); `convex.config.ts` registers components (Resend) |
-| `crons.ts` | Scheduled jobs (reminders, recurring tasks, digests, group posts, export cleanup, channel health, AI follow-ups watchdog) |
+| `crons.ts` | Scheduled jobs (reminders, recurring tasks, digests, group posts, export cleanup, channel health, AI follow-ups watchdog, AI queue watchdog) |
 | `http.ts` / `router.ts` | Route wiring / REST `/api/v1/*`, API-key auth, RBAC on every route via `ROUTE_PERMISSIONS` + `requireRoutePermission` (fail-closed) |
 | `leads.ts` / `contacts.ts` | Lead CRUD, stage moves (via `lib/leadStageMove.ts`), assignment, qualification / Contact CRUD |
 | `restInbox.ts` / `restLeads.ts` / `approvals.ts` / `restIdempotencyStore.ts` | REST-only thin routes over the app cores: inbox actions + queue / internal lead-create target / human approval request (`approval_requested`) / `Idempotency-Key` claim-complete-release for creates (`beginCreateIdempotency` in `router.ts`) |

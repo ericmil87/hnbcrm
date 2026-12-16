@@ -76,6 +76,8 @@ export const SKIP_REASON_LABELS: Record<string, string> = {
   invalid_phone: "Telefone inválido",
   suppressed: "Descadastrado",
   non_customer: "Não é cliente",
+  // Não revela o motivo real (o contato está fora do CRM neste número).
+  ignored_chat: "Não enviado por este número",
   outro: "Outro",
 };
 

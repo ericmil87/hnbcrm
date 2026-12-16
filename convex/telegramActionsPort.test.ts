@@ -24,10 +24,10 @@ const RECONNECT_AUTH = "internalAuthorizeReconnectRun";
 const AUTH = "authorizeTelegramActor(";
 
 const FORBIDDEN =
-  /internal\s*\.\s*(handoffs|attendant|conversations|tasks|leads)\b|\b(acceptHandoffCore|rejectHandoffCore|rejectHandoffWithInstructionCore|moveLeadToStageCore|applyTaskCompletion|reopenTaskCore|snoozeTaskCore|internalSendMessage\w*|returnToAiCore|requestAiDraftCore|acceptAiDraftCore|discardAiDraftCore|assumeConversationCore|confirmPendingActionCore|cancelPendingActionCore|runBridgeReconnectStep)\b/g;
+  /internal\s*\.\s*(handoffs|attendant|conversations|tasks|leads)\b|\b(acceptHandoffCore|rejectHandoffCore|rejectHandoffWithInstructionCore|moveLeadToStageCore|applyTaskCompletion|reopenTaskCore|snoozeTaskCore|internalSendMessage\w*|returnToAiCore|requestAiDraftCore|acceptAiDraftCore|discardAiDraftCore|assumeConversationCore|confirmPendingActionCore|cancelPendingActionCore|runBridgeReconnectStep|setChatIgnoredCore)\b/g;
 /** Port CALLS (not imports) inside telegramActions. */
 const PORT_CALL =
-  /\b(acceptHandoffCore|rejectHandoffWithInstructionCore|returnToAiCore|requestAiDraftCore|acceptAiDraftCore|discardAiDraftCore|internalSendMessageCore|assumeConversationCore|applyTaskCompletion|reopenTaskCore|snoozeTaskCore|confirmPendingActionCore|cancelPendingActionCore|moveLeadToStageCore|runBridgeReconnectStep)\s*\(/g;
+  /\b(acceptHandoffCore|rejectHandoffWithInstructionCore|returnToAiCore|requestAiDraftCore|acceptAiDraftCore|discardAiDraftCore|internalSendMessageCore|assumeConversationCore|applyTaskCompletion|reopenTaskCore|snoozeTaskCore|confirmPendingActionCore|cancelPendingActionCore|moveLeadToStageCore|runBridgeReconnectStep|setChatIgnoredCore)\s*\(/g;
 
 function stripComments(src: string): string {
   return src

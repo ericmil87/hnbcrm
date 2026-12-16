@@ -4,7 +4,7 @@ import type { OrgModules } from "@/hooks/useOrgModules";
 import { groupOf, groupSettingsPanels, resolveSettingsPanel, resolveSettingsPanelState, visibleSettingsPanels, type SettingsCtx } from "./settingsNav";
 
 const NO_MODULES: OrgModules = {
-  units: false, departments: false, attribution: false, central: false, demoMode: false, metaMessaging: false, telegram: false, translation: false, scheduling: false, memberScope: false,
+  units: false, departments: false, attribution: false, central: false, demoMode: false, metaMessaging: false, telegram: false, translation: false, scheduling: false, memberScope: false, privateContacts: false,
 };
 const ctx = (allowed: Array<[string, string]>, modules: Partial<OrgModules> = {}): SettingsCtx => ({
   can: (c, l) => allowed.some(([ac, al]) => ac === c && (al === l || (al === "manage" && l === "view"))),
@@ -134,5 +134,15 @@ describe("painel billing (Uso e fatura)", () => {
   });
   it("sem settings:view não vê", () => {
     expect(ids(withMode(ctx([]), "active"))).not.toContain("billing");
+  });
+});
+
+describe("painel pessoal Contatos fora do CRM", () => {
+  const AGENT = ctx([]);
+  const ids = (c: SettingsCtx) => visibleSettingsPanels(c).map((p) => p.id);
+  it("some com o módulo desligado e sem contatos; aparece com o módulo ligado ou com contatos para devolver (sem permissão)", () => {
+    expect(ids(AGENT)).not.toContain("private-contacts");
+    expect(ids(ctx([], { privateContacts: true }))).toContain("private-contacts");
+    expect(ids({ ...AGENT, hasPrivateContacts: true })).toContain("private-contacts");
   });
 });

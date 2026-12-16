@@ -24,6 +24,7 @@ import { channelConfigPatchFor } from "./conversationListFields";
 import { findParticipantByKey, patchParticipantByKey } from "./groupParticipantsStore";
 import { contactRelationMirrorFor } from "./contactRelationGuard";
 import { emitConversationCreated } from "./conversationEvents";
+import { assertPairNotIgnored } from "./ignoredChatsGate";
 
 export interface GroupMemberLeadResult {
   contactId: Id<"contacts">;
@@ -54,6 +55,10 @@ export async function createLeadFromGroupMemberCore(
     throw new Error("Este membro não expõe o telefone — não dá para criar o lead");
   }
 
+  const config = await ctx.db.get(group.channelConfigId);
+  // Contatos fora do CRM neste número: nem contato, nem lead, nem conversa 1:1 (doc do número já lido).
+  if (config) await assertPairNotIgnored(ctx, config, phone);
+
   const existingContact = (await findContactsByPhoneCandidates(ctx, group.organizationId, phone))[0] ?? null;
 
   const contactId = await findOrCreateContactByPhone(ctx, {
@@ -62,7 +67,6 @@ export async function createLeadFromGroupMemberCore(
     firstName: participant.name,
     phoneIsChannelJid: true,
   });
-  const config = await ctx.db.get(group.channelConfigId);
   const org = await ctx.db.get(group.organizationId);
   const attendant = config ? await findAttendantForChannel(ctx, org, config) : null;
   const pipeline = attendant?.agentProfile?.pipelineConfig;

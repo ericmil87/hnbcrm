@@ -62,7 +62,7 @@ export function makePinnedLookup(address: ResolvedAddress) {
 export function buildRequestOptions(req: SafeFetchConnectRequest): https.RequestOptions {
   const { url, address } = req;
   const headers: Record<string, string | number> = { ...req.headers, Host: url.host };
-  if (req.method === "POST") headers["Content-Length"] = Buffer.byteLength(req.body ?? "", "utf8");
+  if (req.method === "POST") headers["Content-Length"] = String(Buffer.byteLength(req.body ?? "", "utf8"));
   if (url.protocol === "http:") {
     // Só webhooks legados (`allowHttp`): mesma pinagem de IP, sem TLS.
     return {
@@ -180,7 +180,55 @@ export function setSafeFetchDepsForTests(deps: SafeFetchDeps | null): void {
   testDeps = deps;
 }
 
+/**
+ * Rede de teste que usa o `fetch` global (stubado pelo teste) e resolve todo
+ * nome para `resolveTo` (público por padrão). Sem pinagem: só para teste.
+ * Ligada pelo teste (`useFetchBackedSafeFetchForTests` em
+ * `safeFetchNode.test-helper.ts`); o padrão sob vitest é `offlineDeps`.
+ */
+export function fetchBackedSafeFetchDeps(
+  opts: { resolveTo?: string | ((host: string) => string[]); onConnect?: (req: SafeFetchConnectRequest) => void } = {}
+): SafeFetchDeps {
+  if (process.env.VITEST !== "true") throw new Error("somente em teste");
+  return {
+    resolve: async (host) => {
+      const r = opts.resolveTo ?? "93.184.216.34";
+      const list = typeof r === "function" ? r(host) : [r];
+      return list.map((address) => ({ address, family: address.includes(":") ? 6 : 4 }));
+    },
+    connect: async (req) => {
+      opts.onConnect?.(req);
+      const res = await fetch(req.url.toString(), {
+        method: req.method ?? "GET",
+        headers: req.headers,
+        ...(req.body !== undefined ? { body: req.body } : {}),
+        signal: req.signal,
+        redirect: "manual",
+      });
+      const headers: Record<string, string> = {};
+      res.headers.forEach((value, key) => {
+        headers[key.toLowerCase()] = value;
+      });
+      const buf = new Uint8Array(await res.arrayBuffer());
+      return {
+        status: res.status,
+        headers,
+        body: (async function* () {
+          if (buf.byteLength) yield buf;
+        })(),
+        cancel: () => {},
+      };
+    },
+  };
+}
+
+function activeDeps(): SafeFetchDeps {
+  if (testDeps) return testDeps;
+  if (process.env.VITEST === "true") return offlineDeps;
+  return nodeSafeFetchDeps;
+}
+
 /** Ponto de entrada das actions Node. Nunca lança. */
 export function safeFetch(url: string, opts: SafeFetchOptions): Promise<SafeFetchResult> {
-  return safeFetchCore(url, opts, testDeps ?? (process.env.VITEST === "true" ? offlineDeps : nodeSafeFetchDeps));
+  return safeFetchCore(url, opts, activeDeps());
 }

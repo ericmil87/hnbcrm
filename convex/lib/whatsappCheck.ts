@@ -26,6 +26,7 @@ import { normalizeCampaignPhone, phoneLookupCandidates } from "./phone";
 import { isPhoneSuppressed } from "./campaignAudience";
 import { buildSearchText } from "./searchText";
 import { HUMAN_ONLY_PREFIX, isAgentActor, type ApiKeyActsAs } from "./agentActor";
+import { assertConversationSendNotIgnored } from "./ignoredChatsGate";
 
 /** Prefixo estável que a UI usa para abrir o aceite (como `OPT_OUT:`). */
 export const NOT_ON_WHATSAPP_SEND_PREFIX = "NOT_ON_WHATSAPP:";
@@ -418,9 +419,18 @@ export async function assertManualSendAllowed(
   /** REST: a chave usada (`lib/agentActor.isAgentActor`). Ausente = decide o tipo do membro. */
   apiKey?: { actsAs?: ApiKeyActsAs } | null
 ): Promise<boolean> {
+  if (conversation.channel === "instagram" || conversation.channel === "messenger") {
+    // Contatos fora do CRM (identidade da Meta): sem `ignoredCount` no número, nada é lido a mais.
+    await assertConversationSendNotIgnored(ctx, conversation);
+    return false;
+  }
   if (conversation.channel !== "whatsapp") return false;
+  // O número é resolvido UMA vez (mesma leitura de `conversationIsBridge`).
+  const config = await resolveConversationChannelConfig(ctx, conversation);
+  // Contatos fora do CRM (Meta e bridge, sem aceite possível): sem `ignoredCount` não lê nada a mais.
+  await assertConversationSendNotIgnored(ctx, conversation, config);
   // Marcador e contador são do BRIDGE: um envio pela Meta não é afetado por eles.
-  if (!(await conversationIsBridge(ctx, conversation))) return false;
+  if (!(!!config && config.channel === "whatsapp" && configProvider(config) === "bridge")) return false;
   const contact = await contactOfConversation(ctx, conversation);
   if (!isAutomatedSendBlocked(contact)) return false;
   if (ack !== true) {

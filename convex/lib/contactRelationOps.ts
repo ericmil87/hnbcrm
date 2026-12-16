@@ -55,7 +55,7 @@ const DRAFT_SCAN = 15;
 /** Ações pendentes do Copiloto/Telegram lidas por execução (`by_organization_and_status`). */
 const PENDING_ACTIONS_SCAN = 200;
 /** Ferramentas de atendimento com ação pendente endereçada a uma conversa (`args.conversationId`). */
-const CONVERSATION_PENDING_TOOLS: ReadonlySet<string> = new Set([
+export const CONVERSATION_PENDING_TOOLS: ReadonlySet<string> = new Set([
   "instructAttendant",
   "sendCustomerReply",
   "acceptHandoff",

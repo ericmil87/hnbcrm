@@ -1,36 +1,114 @@
 import { describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ContactRelationBadge, ContactRelationSheet, NeedsRelationDialog, OffBusinessLeadWarning } from "./ContactRelationSheet";
 import { ContactRelationField } from "./detail/ContactRelationField";
 
 describe("ContactRelationSheet", () => {
-  it("mostra os seis tipos com o atual marcado e a explicação", () => {
-    render(<ContactRelationSheet open onClose={() => {}} name="Mieko Kawano" current="personal" onSelect={() => {}} />);
-    expect(screen.getByRole("dialog", { name: "Quem é Mieko Kawano?" })).toBeInTheDocument();
-    const labels = ["Lead", "Pessoal", "Equipe", "Fornecedor", "Parceiro", "Robô"];
-    for (const label of labels) expect(screen.getByRole("button", { name: label })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Pessoal" })).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByRole("button", { name: "Lead" })).toHaveAttribute("aria-pressed", "false");
-    expect(screen.getByText(/a IA não responde e o lead sai do funil/)).toBeInTheDocument();
-  });
-
-  it("um toque aplica e fecha, sem confirmação", async () => {
+  it("sem tipo via Não é cliente…: título, explicação e nenhum Lead", async () => {
     const onSelect = vi.fn();
     const onClose = vi.fn();
-    render(<ContactRelationSheet open onClose={onClose} name="Mieko" current={undefined} onSelect={onSelect} />);
-    await userEvent.click(screen.getByRole("button", { name: "Fornecedor" }));
+    render(
+      <ContactRelationSheet open onClose={onClose} name="Marina" current={undefined} mode="notCustomer" onSelect={onSelect} />
+    );
+    expect(screen.getByRole("dialog", { name: "Marina não é cliente?" })).toBeInTheDocument();
+    expect(screen.getByText("A IA para de responder e o contato sai do funil. Dá para desfazer.")).toBeInTheDocument();
+    expect(screen.queryByText(/lead/i)).not.toBeInTheDocument();
+    expect(screen.queryByText("Cliente ou lead")).not.toBeInTheDocument();
+    for (const label of ["Pessoal", "Equipe", "Fornecedor", "Parceiro", "Robô"]) {
+      expect(screen.getByRole("button", { name: new RegExp(label) })).toBeInTheDocument();
+    }
+    expect(screen.getByText("Família e amigos")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: /Fornecedor/ }));
     expect(onSelect).toHaveBeenCalledWith("supplier");
     expect(onClose).toHaveBeenCalled();
   });
 
-  it("tocar no tipo atual só fecha", async () => {
+  it("já marcado: Virar lead como ação própria e o tipo atual inerte", async () => {
     const onSelect = vi.fn();
-    const onClose = vi.fn();
-    render(<ContactRelationSheet open onClose={onClose} name="Mieko" current="team" onSelect={onSelect} />);
-    await userEvent.click(screen.getByRole("button", { name: "Equipe" }));
-    expect(onSelect).not.toHaveBeenCalled();
-    expect(onClose).toHaveBeenCalled();
+    render(<ContactRelationSheet open onClose={() => {}} name="Marina" current="personal" mode="change" onSelect={onSelect} />);
+    expect(screen.getByRole("dialog", { name: "Quem é Marina?" })).toBeInTheDocument();
+    expect(screen.getByText("A IA volta a atender e o contato volta ao funil.")).toBeInTheDocument();
+    expect(screen.getByText("ou trocar o tipo")).toBeInTheDocument();
+    expect(screen.queryByText("Cliente ou lead")).not.toBeInTheDocument();
+    const current = screen.getByText("Pessoal").closest("[aria-current]");
+    expect(current).not.toBeNull();
+    expect(current?.tagName).not.toBe("BUTTON");
+    expect(current).toHaveTextContent("atual");
+    expect(screen.queryByRole("button", { name: /Pessoal/ })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Virar lead" }));
+    expect(onSelect).toHaveBeenCalledWith("customer");
+  });
+
+  it("Trocar tipo… num lead: Cliente ou lead é a linha atual, sem botão", () => {
+    render(<ContactRelationSheet open onClose={() => {}} name="Marina" current="customer" mode="change" onSelect={() => {}} />);
+    const current = screen.getByText("Cliente ou lead").closest("[aria-current]");
+    expect(current).not.toBeNull();
+    expect(current?.tagName).not.toBe("BUTTON");
+    expect(screen.queryByRole("button", { name: /Cliente ou lead/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Virar lead" })).not.toBeInTheDocument();
+  });
+
+  it("Não é cliente… num contato já marcado: Virar lead, título Quem é e sem subtítulo", () => {
+    render(<ContactRelationSheet open onClose={() => {}} name="Marina" current="team" mode="notCustomer" onSelect={() => {}} />);
+    expect(screen.getByRole("dialog", { name: "Quem é Marina?" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Virar lead" })).toBeInTheDocument();
+    expect(screen.queryByText(/A IA para de responder/)).not.toBeInTheDocument();
+  });
+
+  it("Trocar tipo… sem tipo: Cliente ou lead na primeira linha", async () => {
+    const onSelect = vi.fn();
+    render(<ContactRelationSheet open onClose={() => {}} name="Marina" current={undefined} mode="change" onSelect={onSelect} />);
+    const rows = within(screen.getByRole("group", { name: "Tipo de contato" })).getAllByRole("button");
+    expect(rows[0]).toHaveTextContent("Cliente ou lead");
+    expect(screen.queryByRole("button", { name: "Virar lead" })).not.toBeInTheDocument();
+    await userEvent.click(rows[0]);
+    expect(onSelect).toHaveBeenCalledWith("customer");
+  });
+
+  it("lote: título do chamador, Cliente ou lead e Sem tipo; nunca Virar lead", async () => {
+    const onClear = vi.fn();
+    render(
+      <ContactRelationSheet
+        open
+        onClose={() => {}}
+        name={null}
+        title="Definir tipo de 3 contatos"
+        current="personal"
+        mode="change"
+        bulk
+        onSelect={() => {}}
+        onClear={onClear}
+      />
+    );
+    expect(screen.getByRole("dialog", { name: "Definir tipo de 3 contatos" })).toBeInTheDocument();
+    expect(screen.getByText("Cliente ou lead")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Virar lead" })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: /Sem tipo/ }));
+    expect(onClear).toHaveBeenCalled();
+  });
+
+  it("lote por Não é cliente…: sem Lead em lugar nenhum", () => {
+    render(
+      <ContactRelationSheet open onClose={() => {}} name={null} title="Definir tipo de 2 contatos" current={undefined} mode="notCustomer" bulk onSelect={() => {}} />
+    );
+    expect(screen.queryByText(/lead/i)).not.toBeInTheDocument();
+  });
+
+  it("extraRow vem por último, depois de um divisor", () => {
+    render(
+      <ContactRelationSheet
+        open
+        onClose={() => {}}
+        name="Marina"
+        current={undefined}
+        mode="change"
+        onSelect={() => {}}
+        extraRow={<button type="button">Linha extra</button>}
+      />
+    );
+    const buttons = screen.getAllByRole("button");
+    expect(buttons[buttons.length - 1]).toHaveTextContent("Linha extra");
   });
 });
 

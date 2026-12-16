@@ -423,19 +423,21 @@ export type SafeFetchOptions = {
   headers?: Record<string, string>;
   accept?: string;
   /**
-   * Padrão GET. Em POST, redirecionamento é falha, salvo 307/308 com
-   * `followPostRedirects` (ver abaixo).
+   * Padrão GET. Com POST o corpo vai só na primeira requisição e redirect NÃO
+   * é seguido (3xx vira `HTTP_STATUS` com o `status` e `reason: "post-redirect"`):
+   * reenviar o corpo para outro destino seria vazar o payload, e trocar para GET
+   * mudaria o significado. Única exceção: 307/308 com `followPostRedirects`.
    */
   method?: "GET" | "POST";
   body?: string;
-  /** Aceita `http://` (webhooks legados; ver `PortPolicy.allowHttp`). */
+  /** Aceita `http://` (padrão não; nenhum chamador de produção liga hoje). */
   allowHttp?: boolean;
   /** User-Agent próprio do chamador (padrão `SAFE_FETCH_USER_AGENT`). */
   userAgent?: string;
   /**
    * Só POST (webhooks): segue 307/308 reenviando método, corpo e cabeçalhos, até
    * `maxRedirects`, cada salto revalidado (DNS/IP públicos) e sempre para `https://`.
-   * 301/302/303 continuam falha (`TOO_MANY_REDIRECTS` com `status` e `reason: "post-redirect"`).
+   * 301/302/303 continuam sem seguir (`HTTP_STATUS` com `status` e `reason: "post-redirect"`).
    * Não muda nada em GET.
    */
   followPostRedirects?: boolean;
@@ -529,6 +531,7 @@ export async function safeFetchCore(
   const deadline = Date.now() + opts.timeoutMs;
   const controller = new AbortController();
   const maxRedirects = opts.maxRedirects ?? SAFE_FETCH_MAX_REDIRECTS;
+  const method = opts.method ?? "GET";
   const callerHeaders: Record<string, string> = {};
   for (const [k, val] of Object.entries(opts.headers ?? {})) {
     if (!FORBIDDEN_CALLER_HEADERS.has(k.toLowerCase())) callerHeaders[k] = val;
@@ -579,7 +582,8 @@ export async function safeFetchCore(
             servername: check.host,
             headers,
             signal: controller.signal,
-            ...(opts.method === "POST" ? { method: "POST" as const, body: opts.body ?? "" } : {}),
+            method,
+            ...(method === "POST" ? { body: opts.body ?? "" } : {}),
           }),
           deadline,
           controller
@@ -596,15 +600,16 @@ export async function safeFetchCore(
         const redirectStatus = response.status;
         response.cancel();
         response = null;
-        if (!location) return fail("HTTP_STATUS", { status: 0 });
-        if (opts.method === "POST") {
-          // POST: só 307/308 (que preservam método e corpo) e só com `followPostRedirects`.
-          // 301/302/303 virariam GET sem corpo: falha com o status, para o dono atualizar a URL.
+        if (method === "POST") {
+          // POST não segue redirect (o corpo assinado não vai a outro destino): 3xx vira
+          // HTTP_STATUS com o status, e quem chama decide (webhook: 302/303 = entregue).
+          // Única exceção: 307/308 (preservam método e corpo) com `followPostRedirects`.
           const preserves = redirectStatus === 307 || redirectStatus === 308;
-          if (!opts.followPostRedirects || !preserves) {
-            return fail("TOO_MANY_REDIRECTS", { status: redirectStatus, reason: "post-redirect" });
+          if (!opts.followPostRedirects || !preserves || !location) {
+            return fail("HTTP_STATUS", { status: redirectStatus, reason: "post-redirect" });
           }
         }
+        if (!location) return fail("HTTP_STATUS", { status: 0 });
         if (hop >= maxRedirects) return fail("TOO_MANY_REDIRECTS");
         let next: URL;
         try {

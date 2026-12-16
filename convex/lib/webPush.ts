@@ -94,6 +94,8 @@ export const IGNORED_FOR_PUSH: ReadonlySet<NotificationType> = new Set<Notificat
   "appointment_no_outcome",
   // Agenda v2 (C1): "Marquei … a partir da sua confirmação" é informativo (quem confirmou já sabe): sino e Telegram.
   "appointment_created",
+  // Contatos fora do CRM: aviso de auditoria ao admin (sino e Telegram), não vibra o aparelho.
+  "private_contact_removed",
 ]);
 
 export function pushTemplateOf(type: NotificationType): PushTemplate | null {

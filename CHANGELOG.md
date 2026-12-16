@@ -28,7 +28,7 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 - **Só endereços seguros:** webhook novo ou com endereço alterado precisa de `https://` e de um servidor público. Endereço na rede interna (IP privado, `localhost`, nomes como `.local` ou `.internal`) é recusado sempre, **inclusive nos webhooks que já existem**: a entrega para esse destino passa a falhar e, depois de 10 falhas seguidas ao longo de mais de 24 h, o webhook é desativado. Webhooks antigos em `http://` para servidor público continuam recebendo, com o selo "Inseguro (http)" e um aviso na tela.
 - **Segredo gerado pelo HNBCRM:** o segredo de assinatura é criado no servidor, aparece uma vez ao criar e depois só em "Ver segredo". "Gerar novo segredo" troca sem derrubar a integração: por 24 h o anterior continua assinando junto. O segredo nunca aparece na lista.
 - **Assinatura com proteção contra repetição:** novos cabeçalhos `X-HNBCRM-Event-Id`, `X-HNBCRM-Delivery-Id`, `X-HNBCRM-Timestamp` e `X-HNBCRM-Signature` (`v1=`), e o corpo ganhou o campo `id` do evento. O cabeçalho antigo `X-Webhook-Signature` continua igual. Exemplos de verificação em Node e Python corrigidos na página de desenvolvedores.
-- **Novas tentativas e histórico:** cada aviso é tentado até 6 vezes ao longo de cerca de 8 horas, e um receptor lento não atrasa os outros. A tela mostra as entregas dos últimos 7 dias (status, duração, tentativa) com "Reenviar", e há "Enviar teste". "Reenviar" não manda o corpo completo a um webhook que passou a mascarar dados pessoais depois daquela entrega.
+- **Novas tentativas e histórico:** cada aviso que falha por rede ou por erro do receptor (4xx/5xx) é tentado até 6 vezes ao longo de cerca de 8 horas; prazo de 30 s estourado e redirecionamento não se repetem. Um receptor lento não atrasa os outros. A tela mostra as entregas dos últimos 7 dias (status, duração, tentativa) com "Reenviar", e há "Enviar teste". "Reenviar" não manda o corpo completo a um webhook que passou a mascarar dados pessoais depois daquela entrega.
 - **Desativação automática:** depois de 10 falhas seguidas ao longo de mais de 24 h o webhook é desativado, os administradores recebem um aviso e a tela mostra o motivo e o botão "Reativar".
 - **Permissões:** gerentes veem a tela de webhooks sem erro (com só o endereço do servidor, sem o caminho, que pode ter token); criar, editar, testar e mexer no segredo continua só para quem administra as configurações, com conta de e-mail.
 - **Redirecionamento:** se o seu endereço redireciona com 307 ou 308, o HNBCRM segue até 3 saltos (sempre https, nunca para rede interna), entrega e mostra o aviso "esta URL redireciona para …; atualize".
@@ -101,10 +101,10 @@ Quem integra pela API, pelo MCP ou recebe webhooks precisa conferir estes pontos
 - **`crm_create_lead` não cria mais conversa nem manda boas-vindas:** usa a criação interna. Os campos `message` e `channel` agora dão erro explicativo (nada é criado). Para falar com o cliente, use `crm_start_conversation`.
 - **Upload fechado no MCP:** `crm_upload_file` não lê arquivo local sem `HNBCRM_UPLOAD_DIR` e não aceita mais `mimeType` (o tipo vem da extensão).
 - **Webhooks:**
-  - cada tentativa espera até **30 s** pela resposta; sem resposta nesse tempo conta como falha;
-  - falha tem **novas tentativas por cerca de 8 h** (6 no total), com o mesmo `id` de evento: deduplique pelo `id`/`X-HNBCRM-Event-Id`;
+  - cada tentativa espera até **30 s** pela resposta; sem resposta nesse tempo conta como falha e **não é tentada de novo** (o receptor pode já ter recebido);
+  - falha de rede ou resposta 4xx/5xx tem **novas tentativas por cerca de 8 h** (6 no total), com o mesmo `id` de evento: deduplique pelo `id`/`X-HNBCRM-Event-Id`;
   - **desativação automática** depois de 10 falhas seguidas ao longo de mais de 24 h;
-  - redirecionamento **301, 302 ou 303 passa a ser falha** ("atualize a URL para o destino final"); 307/308 são seguidos;
+  - redirecionamento **301, 302 ou 303 não é seguido nem repetido**: 302/303 contam como entregue (o envio chegou) e 301 como falha ("atualize a URL para o destino final"); 307/308 são seguidos;
   - destino na **rede interna ou IP privado falha também nos webhooks já cadastrados** (e entra na desativação automática);
   - responder **410** encerra aquela entrega na hora, sem novas tentativas;
   - o corpo ganhou o campo **`id`**, e o `timestamp` do corpo é a hora do evento (use `X-HNBCRM-Timestamp` para a hora da tentativa);
@@ -118,6 +118,80 @@ Duas consultas só de leitura, para avisar os clientes afetados antes do deploy 
 
 - `npx convex run opsWebhookSecrets:internalListWebhooksAtRisk '{}'`: webhooks ativos com `http://`, destino na rede interna ou sem segredo (só id, conta, servidor e motivo).
 - `npx convex run opsApiKeys:internalListKeysWithStoredPermissions '{}'`: chaves com permissões próprias gravadas, que passam a valer o menor entre chave e membro.
+
+### Medição do funil de ativação
+
+- **Conversa da página inicial medida.** Enviar a conversa do topo ou do fim da página inicial passa a contar (texto, sugestão de ramo ou anexo), assim como os botões "Começar" de Como começa, Preços, Funcionalidades e Manifesto. Só códigos, nunca o que foi digitado.
+- **Passos da configuração em conversa medidos.** E-mail confirmado, funil, atendente e conhecimento aprovados, IA ativada, teste feito e passo do canal concluído passam a contar quando acontecem, para ver em que passo as pessoas param. Reabrir a conversa com passos já feitos não conta de novo.
+- **Novo passo no funil do painel da plataforma: "1º atendimento da IA".** Conta o dia em que a IA de uma empresa atende um cliente de verdade pela primeira vez (resposta ou rascunho), entre "Empresas ativadas" e "Novos pagantes". Empresas que já tinham atendimento antes ficam marcadas com a data real, sem contar de novo; demonstração não conta. O número do dia é atualizado a cada 30 minutos. Sem histórico: começa a contar no deploy.
+
+### Segurança: webhooks e provider de IA custom só chamam endereços públicos
+
+- **O que acontecia:** a URL de um webhook e a URL base de um provider de IA "custom" podiam apontar para endereços internos (rede privada, `localhost`, metadados da nuvem) ou usar `http`, e o servidor chamava esse endereço.
+- **Agora:** as duas só aceitam `https://` em endereço público, na porta 443 ou entre 1024 e 65535 (ex.: n8n em `:5678`). Ao salvar, uma URL fora da regra é recusada com o motivo, sem repetir o endereço.
+- **Entrega do webhook:** passa pela busca segura do sistema, que confere o IP de destino na hora de conectar, não segue redirecionamento (exceto 307/308, ver "Webhooks: entrega segura" acima) e espera no máximo 30 segundos. Erro de endereço não é tentado de novo. Resposta de redirecionamento ou prazo estourado também não repetem o envio, para o receptor não processar o mesmo evento mais de uma vez; redirecionamento 302/303 depois do envio conta como recebido.
+- **Atenção a webhooks antigos:** um webhook já salvo com endereço interno deixa de ser entregue; um já salvo com `http://` para servidor público continua recebendo, marcado como inseguro (ver "Webhooks: entrega segura" acima). Para trocar, basta usar uma URL `https://` pública. Editar só o nome continua funcionando.
+- **Provider custom:** a URL é conferida ao salvar e de novo a cada uso, e a chamada não segue redirecionamento.
+
+### Funil: leads novos voltam a aparecer em funis grandes
+
+- **O Kanban mostra os leads mais recentes.** Num funil com mais de 200 leads (contando os arquivados), quem vê todos os leads enxergava só os 200 mais antigos, e os leads novos não apareciam nas colunas. Agora os arquivados não ocupam vaga e, quando o funil passa do limite, ficam de fora os mais antigos. Vale também para a lista de arquivados e para a escolha de lead ao criar tarefa ou evento.
+
+## [0.91.0] - 2026-12-16
+
+### Contatos fora do CRM (recurso opcional, desligado por padrão)
+
+- **Tirar uma conversa pessoal do CRM, por número.** Com o recurso ligado em Configurações, quem pode (por padrão o responsável pelo número, além de admin e gerente; a conta pode liberar para qualquer atendente ou restringir aos gestores) tira um contato do CRM naquele WhatsApp. Antes de confirmar aparece uma prévia: quantas mensagens somem (aproximado), se o lead e o contato saem junto, se havia negócio aberto e se a conversa passou pela IA. Não dá para desfazer o que foi apagado.
+- **O que acontece na hora:** a conversa some do inbox, a IA para, mensagens agendadas, lembretes da IA e pedidos de ajuda pendentes são cancelados. Em seguida o histórico daquele número é apagado: mensagens, arquivos, avisos, pedidos de ajuda, o lead (quando todas as conversas dele eram desse número) e o contato (quando não sobra nada dele na conta). Nos registros antigos de auditoria, o nome, o telefone e o e-mail da pessoa viram "contato removido".
+- **Dali em diante, nada entra nem sai por aquele número:** mensagens recebidas, enviadas pelo celular, histórico importado, mídia, presença e foto de perfil daquele contato não são gravadas. O CRM não envia para ele por aquele número (envio manual, agendada, Nova conversa, IA, lembretes, campanhas, encaminhar). O mesmo contato em outro número da conta segue normal.
+- **Em campanhas**, o destinatário fora do CRM no número da campanha é pulado com o motivo "Não enviado por este número".
+- **Admins e gerentes são avisados** quando sai um contato com negócio aberto (o aviso mostra a etapa, o número e só os 4 últimos dígitos, nunca o nome).
+- **Voltar ao CRM** reabre a entrada daquele contato naquele número; o que foi apagado não volta. Com o recurso desligado depois, a lista continua valendo e ainda dá para devolver contatos; só não dá para tirar novos.
+- **Excluir um número** apaga a lista de contatos fora do CRM dele (fica registrado na auditoria quantos eram). Reconectar o mesmo número mantém a lista.
+- **Excluir um lead ou uma conversa** agora apaga também o histórico de transferências daquela conversa (antes ficava guardado).
+- **Telas do recurso.** Em Configurações › Números conectados, o cartão "Contatos fora do CRM" liga e desliga o recurso, escolhe quem pode tirar um contato (o responsável pelo número, qualquer atendente que vê a conversa, ou só administradores e gerentes) e o que administradores enxergam (a quantidade e o final do telefone, ou só a quantidade), com o resumo por número. Desligar com contatos já fora avisa que eles continuam fora até serem devolvidos. O cartão tem também uma explicação curta do que não dá para garantir (cartões do Telegram e e-mails já entregues, cópias já baixadas, respostas antigas do Copiloto).
+- **Tirar do CRM na conversa.** Com o recurso ligado, a conversa de WhatsApp tem "Tirar do CRM" na folha "Quem é …?" (menu da IA e menu ⋮) e "Tirar do CRM…" no ⋮. A confirmação diz quantas mensagens somem (aproximado), avisa de negócio aberto, de conversa com a IA, de origem em campanha ou anúncio, e só libera o botão depois de "Entendi que não dá para desfazer". Na seleção de conversas da lista há "Tirar do CRM" para até 50 conversas, com uma confirmação só e o resultado de quantas deram certo.
+- **Minha lista.** Configurações › Contatos fora do CRM mostra os números que você tirou (ou dos WhatsApp de que é responsável), com "Voltar" e "Adicionar número" (serve para quem nunca escreveu). Fica disponível mesmo com o recurso desligado enquanto houver contatos para devolver.
+- **Recusas de envio:** a mensagem "Este número está fora do CRM neste WhatsApp." agora aparece como veio do servidor ao enviar, agendar, encaminhar e mandar nota de voz.
+- **Também no Instagram e no Messenger.** A conversa 1:1 de Instagram ou Messenger tem o mesmo "Tirar do CRM": a pessoa é reconhecida pela conta dela na plataforma (nenhum nome, @usuário ou foto é guardado; a lista mostra "Contato do Instagram" e a data). Depois disso, mensagens recebidas e respostas dadas pelo celular ou pelo Business Suite não são gravadas, e o CRM não envia para ela por aquele canal ("Este contato está fora do CRM neste canal."). Se a pessoa também fala por WhatsApp, o contato e o histórico do WhatsApp ficam; só a conversa daquela conta some.
+- **No Telegram.** Com o recurso ligado, o cartão de nova mensagem ganha "🚫 Tirar do CRM". O toque só mostra a confirmação (quantas mensagens somem, negócio aberto, "não dá para desfazer"); só o botão Confirmar tira o contato, com as mesmas regras de quem pode do app. Depois disso o cartão fica sem botões.
+- **Vários de uma vez.** Dá para tirar do CRM vários telefones de um número em uma só ação (a tela mostra antes quantos têm conversa e quantas mensagens somem), e a importação de contatos do celular (.vcf) não cria contato para telefone que já está fora do CRM no número escolhido.
+- **Fora do CRM na triagem dos contatos do celular.** Com o recurso ligado, a tela de importação (.vcf) tem a ação "Fora do CRM" para os contatos escolhidos: você escolhe o WhatsApp, vê quantos telefones têm conversa, quantas mensagens somem e se há negócio aberto, marca "Entendi que não dá para desfazer" e confirma. No fim aparece o resumo (tirados, já estavam, inválidos, recusados com o motivo). Quem saiu do CRM não entra na importação, e quem já estava fora no número escolhido é pulado e entra em "sem mudança".
+- **Instagram e Messenger nas telas.** "Tirar do CRM" aparece também nas conversas 1:1 de Instagram e Messenger, com a confirmação própria do canal. A lista mostra "Contato do Instagram"/"Contato do Messenger" (sem telefone) e o cartão do administrador mostra o canal sem finais de telefone.
+- **Ajuda "Como funciona e o que não dá para garantir"** completa, no cartão do administrador e em Minha lista: o que o recurso faz, que não dá para desfazer e o que não dá para garantir (cartões do Telegram, e-mails, webhooks e integrações, respostas do Copiloto, nomes em campanhas e tarefas de acompanhamento, conversas de vários números com a Carteira desligada).
+
+### Contatos: folha "Quem é …?" mais clara
+
+- **Lista de uma coluna:** cada tipo (Pessoal, Equipe, Fornecedor, Parceiro, Robô) aparece com ícone, nome e uma frase curta, no lugar da grade de botões iguais.
+- **"Lead" saiu da lista de tipos.** Quem chega por "Não é cliente…" não vê mais essa opção, só a explicação de que a IA para de responder e o contato sai do funil (dá para desfazer).
+- **Contato já marcado** (por exemplo, como Pessoal) ganha no topo o botão "Virar lead", com a frase "A IA volta a atender e o contato volta ao funil", e abaixo "ou trocar o tipo". O tipo atual vem marcado como "atual" e não é clicável.
+- **"Trocar tipo…" e a seleção em lote em Contatos** mostram "Cliente ou lead" como primeira linha. O título muda conforme a entrada: "Marina não é cliente?" ou "Quem é Marina?".
+
+## [0.90.0] - 2026-12-16
+
+### Mensagens recebidas não se perdem mais em momentos de muito movimento
+
+- **O que acontecia:** em instantes de muito movimento, a gravação de uma mensagem recebida (WhatsApp por QR code, Instagram ou Messenger) podia falhar por disputa interna e a mensagem não aparecia no CRM.
+- **Agora:** a gravação é repetida na hora, até 4 vezes em cerca de 2 segundos. A mensagem continua aparecendo uma vez só, na ordem em que chegou.
+- Vale também para anexos e para os avisos de entregue/lida: um aviso que falha não impede mais os seguintes do mesmo lote.
+
+### Saúde do canal: atualiza quando você pede
+
+- Em Configurações › Números conectados, o quadro "Saúde do canal" passa a carregar ao abrir a tela e ganhou o botão **Atualizar** (uma vez por minuto), com a indicação "Atualizado há X min". Antes ele se recalculava a cada mensagem enquanto a tela ficava aberta, o que pesava no sistema.
+- Em contas com muito movimento, os números são uma amostra das mensagens mais recentes (o quadro avisa quando é o caso). O alerta de taxa de falha alta continua aparecendo sozinho.
+
+### Segurança
+
+- A lista de conversas de um lead (no app e na API) confere se o lead pertence à sua organização antes de ler. Um identificador de lead de outra organização devolve lista vazia.
+
+### Atendente IA: conversa não fica mais muda por causa de uma resposta que travou
+
+- **O que acontecia:** quando a preparação de uma resposta da IA era interrompida no meio por uma falha técnica, a conversa ficava marcada como "a IA está respondendo" para sempre. Dali em diante, toda mensagem nova daquele cliente ficava sem resposta da IA, sem nenhum aviso na tela, e o botão de pedir sugestão respondia "A IA já está preparando uma resposta".
+- **Agora:** uma resposta parada há mais de 12 minutos é encerrada sozinha. A próxima mensagem do cliente volta a ser atendida normalmente, e pedir sugestão volta a funcionar.
+- **Verificação automática a cada 5 minutos:** se a resposta travou e o cliente ainda está esperando (mensagem dele com menos de 30 minutos e ninguém respondeu), a IA tenta de novo. Conversa antiga nunca é respondida sozinha: ela só é destravada.
+- **Sem resposta em dobro:** se a resposta antiga, dada como travada, terminar depois, ela é descartada; só a nova tentativa chega ao cliente.
+- **Na conversa:** o estado da IA mostra o motivo "a preparação da resposta foi interrompida por uma falha técnica".
+- Vale também para o agente de grupos e para os lembretes (follow-ups) que a IA executa: o lembrete que estava preso vira tarefa para uma pessoa.
 
 ### Administração: listas mais fáceis de ler e uso por funcionalidade
 
