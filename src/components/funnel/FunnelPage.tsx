@@ -31,6 +31,7 @@ import { useFunnelUrlState } from "@/hooks/useFunnelUrlState";
 import { useFunnelCardPrefs } from "@/hooks/useFunnelCardPrefs";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { planMove } from "@/lib/funnelMove";
+import { funnelCapNotice } from "@/lib/funnelCap";
 import { VOCAB } from "@/lib/vocab";
 import {
   funnelNumberArgs,
@@ -55,6 +56,7 @@ import { StageEditPopover } from "./StageEditPopover";
 import { AddStageColumn } from "./AddStageColumn";
 import { LeadDeepLinkResolver } from "./LeadDeepLinkResolver";
 import { FunnelToolbar } from "./FunnelToolbar";
+import { FunnelCapNotice } from "./FunnelCapNotice";
 import { FunnelDialogs, type FunnelDialog, type PendingClose } from "./FunnelDialogs";
 import { useFunnelBulkActions } from "./useFunnelBulkActions";
 import { track } from "@/lib/analytics";
@@ -175,6 +177,13 @@ export function FunnelPage() {
     ? { organizationId, boardId: selectedBoardId, archivedOnly: showArchived, ...numberArgs }
     : null;
   const leads = useQuery(api.leads.getLeads, leadsQueryArgs ?? "skip");
+
+  // Teto do getLeads: avisa quando a lista bateu no limite e a contagem do funil diz que há mais.
+  const capNotice = funnelCapNotice({
+    loaded: leads?.length,
+    counts: leadCounts?.find((b) => b.boardId === selectedBoardId),
+    showArchived,
+  });
 
   const moveLeadToStage = useMutation(api.leads.moveLeadToStage).withOptimisticUpdate(
     (localStore, args) => {
@@ -411,6 +420,8 @@ export function FunnelPage() {
             bulk.clearSelection();
           }}
         />
+
+        {capNotice && <FunnelCapNotice notice={capNotice} />}
 
         {/* Kanban Board */}
         {stages && viewMode === "board" && (
