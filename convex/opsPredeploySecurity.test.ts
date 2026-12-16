@@ -1,7 +1,8 @@
 /// <reference types="vite/client" />
 /**
  * Ops de LEITURA do pré-deploy da rodada de segurança: webhooks em risco (`opsWebhookSecrets:internalListWebhooksAtRisk`)
- * e chaves de API com permissões próprias (`opsApiKeys:internalListKeysWithStoredPermissions`). Nunca devolvem URL
+ * e chaves de API com permissões próprias (`opsApiKeys:internalListKeysWithStoredPermissions`) ou que perdem
+ * escrita pelos níveis novos (`opsApiKeys:internalListKeysAffectedByWriteLevels`). Nunca devolvem URL
  * completa, segredo nem hash; paginam por `cursor`.
  */
 import { describe, expect, test } from "vitest";
@@ -9,6 +10,8 @@ import { convexTest } from "convex-test";
 import schema from "./schema";
 import { internal } from "./_generated/api";
 import { webhookRiskReasons } from "./lib/webhookDelivery";
+import { writeLevelReasons } from "./lib/recordAccess";
+import { DEFAULT_PERMISSIONS } from "./lib/permissions";
 
 const modules = import.meta.glob("./**/!(*.*.*)*.*s");
 
@@ -94,5 +97,67 @@ describe("opsApiKeys:internalListKeysWithStoredPermissions", () => {
       { apiKeyId: ids.withPerms, name: "Integração", organizationId: ids.organizationId, teamMemberId: ids.memberId, isActive: true, actsAs: "agent" },
     ]);
     expect(JSON.stringify(res)).not.toMatch(/hash-secreto|view_own/);
+  });
+});
+
+describe("writeLevelReasons (sem banco)", () => {
+  const viewOnly = { ...DEFAULT_PERMISSIONS.agent, leads: "view_all", inbox: "view_all", tasks: "view_all" };
+  test("papéis padrão não perdem nada; gerente limitado e membro só de leitura aparecem", () => {
+    for (const role of ["admin", "manager", "agent", "ai"]) expect(writeLevelReasons({ role }, undefined)).toEqual([]);
+    expect(writeLevelReasons({ role: "agent", permissions: viewOnly }, undefined)).toEqual([
+      "no_write:leads",
+      "no_write:inbox",
+      "no_write:tasks",
+    ]);
+    const limitedManager = { ...DEFAULT_PERMISSIONS.manager, leads: "edit_own", tasks: "edit_own" };
+    expect(writeLevelReasons({ role: "manager", permissions: limitedManager }, undefined)).toEqual(["own_only:leads", "own_only:tasks"]);
+    // Papel legado (agent/ai) com edit_own continua editando o de colega.
+    expect(writeLevelReasons({ role: "agent" }, undefined)).toEqual([]);
+    expect(writeLevelReasons(null, undefined)).toEqual(["member_removed"]);
+  });
+
+  test("chave com permissões próprias acima do membro: stored_narrowed (e o que perde de escrita)", () => {
+    expect(writeLevelReasons({ role: "agent", permissions: viewOnly }, DEFAULT_PERMISSIONS.admin)).toEqual([
+      "no_write:leads",
+      "no_write:inbox",
+      "no_write:tasks",
+      "stored_narrowed",
+    ]);
+    // Chave de admin gravada com o perfil de atendente: só os próprios leads/tarefas (o admin não é papel legado).
+    expect(writeLevelReasons({ role: "admin" }, DEFAULT_PERMISSIONS.agent)).toEqual(["own_only:leads", "own_only:tasks"]);
+  });
+});
+
+describe("opsApiKeys:internalListKeysAffectedByWriteLevels", () => {
+  test("só chaves ativas com motivo; sem hash nem permissões; pagina", async () => {
+    const t = convexTest(schema, modules);
+    const ids = await t.run(async (ctx) => {
+      const now = Date.now();
+      const organizationId = await ctx.db.insert("organizations", {
+        name: "Org", slug: "org-levels", settings: { timezone: "America/Sao_Paulo", currency: "BRL" }, createdAt: now, updatedAt: now,
+      });
+      const mk = (role: string, permissions?: unknown) =>
+        ctx.db.insert("teamMembers", {
+          organizationId, name: "Membro", role, type: "human", status: "active", createdAt: now, updatedAt: now, ...(permissions ? { permissions } : {}),
+        } as any);
+      const admin = await mk("admin");
+      const reader = await mk("agent", { ...DEFAULT_PERMISSIONS.agent, leads: "view_all", inbox: "view_all", tasks: "view_all" });
+      const key = (teamMemberId: any, name: string, isActive = true) =>
+        ctx.db.insert("apiKeys", { organizationId, teamMemberId, name, keyHash: `hash-secreto-${name}`, isActive, createdAt: now });
+      await key(admin, "ok");
+      const readerKey = await key(reader, "leitura");
+      await key(reader, "inativa", false);
+      return { organizationId, reader, readerKey };
+    });
+    const res = await t.query(internal.opsApiKeys.internalListKeysAffectedByWriteLevels, {});
+    expect(res.scanned).toBe(3);
+    expect(res.isDone).toBe(true);
+    expect(res.keys).toEqual([
+      {
+        apiKeyId: ids.readerKey, name: "leitura", organizationId: ids.organizationId, teamMemberId: ids.reader, role: "agent", lastUsed: null,
+        reasons: ["no_write:leads", "no_write:inbox", "no_write:tasks"],
+      },
+    ]);
+    expect(JSON.stringify(res)).not.toMatch(/hash-secreto|view_all/);
   });
 });

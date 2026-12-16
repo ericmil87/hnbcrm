@@ -19,8 +19,8 @@
  */
 import { ConvexError } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
-import { hasPermission, type Permissions } from "./permissions";
-import { memberPermissions } from "./apiKeyModel";
+import { completeLegacyPermissions, hasPermission, type Permissions } from "./permissions";
+import { WRITE_FLOOR, effectiveKeyPermissions, isSubsetOf, memberPermissions } from "./apiKeyModel";
 
 export const RECORD_EDIT_DENIED = "Permissão insuficiente";
 export const OTHERS_RECORD_DENIED = "Permissão insuficiente: você só pode alterar os seus próprios registros";
@@ -74,4 +74,31 @@ export function assertCanEditRecord(args: {
 /** Só o nível mínimo de escrita da categoria (criação: o registro nasce do ator). */
 export function assertCanWriteCategory(args: { member: { role: string; permissions?: unknown }; permissions?: Permissions; category: RecordCategory }): void {
   assertCanEditRecord({ ...args, isOwn: true });
+}
+
+/**
+ * Motivos (pré-deploy) pelos quais as escritas de uma chave passam a ser recusadas pelos níveis da rodada de
+ * segurança. `member` null = membro ausente ou removido. Base da op `opsApiKeys:internalListKeysAffectedByWriteLevels`.
+ */
+export function writeLevelReasons(member: { role: string; permissions?: unknown } | null, keyPermissions: unknown): string[] {
+  if (!member) return ["member_removed"];
+  const effective = effectiveKeyPermissions(member, keyPermissions);
+  const reasons: string[] = [];
+  for (const c of ["leads", "inbox", "tasks"] as const) {
+    if (!hasPermission(effective, c, WRITE_FLOOR[c])) reasons.push(`no_write:${c}`);
+  }
+  for (const c of ["leads", "tasks"] as const) {
+    if (
+      hasPermission(effective, c, "edit_own") &&
+      !hasPermission(effective, c, "edit_all") &&
+      !LEGACY_EDIT_OWN_ROLES.includes(member.role)
+    ) {
+      reasons.push(`own_only:${c}`);
+    }
+  }
+  if (keyPermissions) {
+    const stored = completeLegacyPermissions(keyPermissions as Permissions & { tasks: Permissions["tasks"] }) as Permissions;
+    if (!isSubsetOf(stored, memberPermissions(member))) reasons.push("stored_narrowed");
+  }
+  return reasons;
 }

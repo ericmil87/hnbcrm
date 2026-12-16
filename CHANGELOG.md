@@ -118,6 +118,7 @@ Duas consultas só de leitura, para avisar os clientes afetados antes do deploy 
 
 - `npx convex run opsWebhookSecrets:internalListWebhooksAtRisk '{}'`: webhooks ativos com `http://`, destino na rede interna ou sem segredo (só id, conta, servidor e motivo).
 - `npx convex run opsApiKeys:internalListKeysWithStoredPermissions '{}'`: chaves com permissões próprias gravadas, que passam a valer o menor entre chave e membro.
+- `npx convex run opsApiKeys:internalListKeysAffectedByWriteLevels '{}'`: chaves ativas que perdem escrita pelos níveis novos (`no_write:leads|inbox|tasks`), que passam a alterar só os próprios leads/tarefas (`own_only:*`) ou cujas permissões gravadas passam do membro (`stored_narrowed`); só ids, nome da chave, papel e motivos.
 
 ### Medição do funil de ativação
 
