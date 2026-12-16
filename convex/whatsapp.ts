@@ -8,6 +8,7 @@
  */
 import { v } from "convex/values";
 import { insertFileRow } from "./lib/storageUsage";
+import { isStorageReferenced } from "./lib/fileRefs";
 import {
   ActionCtx,
   httpAction,
@@ -1904,5 +1905,25 @@ export const internalSaveInboundAttachment = internalMutation({
       createdAt: Date.now(),
     });
     return { ok: true as const, fileId };
+  },
+});
+
+/**
+ * Limpeza do blob que `internalSaveInboundAttachment` não conseguiu registrar
+ * (falhou depois de o blob ser gravado). Só apaga quando NENHUMA linha de
+ * `files` referencia o `storageId` — porta única `lib/fileRefs.ts`. Se a
+ * gravação tinha commitado (erro só de transporte), a linha existe e o blob fica.
+ */
+export const internalDiscardUnreferencedBlob = internalMutation({
+  args: { storageId: v.string() },
+  returns: v.boolean(),
+  handler: async (ctx, args) => {
+    if (await isStorageReferenced(ctx, args.storageId)) return false;
+    try {
+      await ctx.storage.delete(args.storageId as never);
+    } catch {
+      return false; // blob já removido
+    }
+    return true;
   },
 });

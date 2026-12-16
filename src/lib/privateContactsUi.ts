@@ -391,8 +391,8 @@ export function bulkIgnoreModel(summary: BulkIgnoreSummary): BulkIgnoreModel {
     bullets.push(`${n} ${plural(n, "conversa será apagada", "conversas serão apagadas")} do CRM, com cerca de ${msgs} e os arquivos delas.`);
     bullets.push(
       summary.metaEligible > 0
-        ? "Novas mensagens desses contatos nos números e canais delas não entram mais aqui."
-        : "Novas mensagens desses contatos nos números delas não entram mais aqui."
+        ? "Novas mensagens desses contatos, nos números e canais em que foram tirados, não entram mais aqui."
+        : "Novas mensagens desses contatos, nos números em que foram tirados, não entram mais aqui."
     );
     bullets.push(
       summary.metaEligible > 0
@@ -403,7 +403,7 @@ export function bulkIgnoreModel(summary: BulkIgnoreSummary): BulkIgnoreModel {
   }
   const warnings: string[] = [];
   if (summary.openDeals > 0)
-    warnings.push(`${summary.openDeals} ${plural(summary.openDeals, "contato tem", "contatos têm")} negócio aberto. Ele sai do funil.`);
+    warnings.push(`${summary.openDeals} ${plural(summary.openDeals, "contato tem", "contatos têm")} negócio aberto. ${plural(summary.openDeals, "Ele sai", "Eles saem")} do funil.`);
   if (summary.aiHandled > 0)
     warnings.push(`A IA estava atendendo ${summary.aiHandled} ${plural(summary.aiHandled, "conversa", "conversas")}.`);
   if (summary.campaignOrAdOrigin > 0)

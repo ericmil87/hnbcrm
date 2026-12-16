@@ -28,6 +28,7 @@ import {
   QueryCtx,
 } from "./_generated/server";
 import { internal } from "./_generated/api";
+import { logIngestRetry, runWithRetry } from "./lib/mutationRetry";
 import { Doc, Id } from "./_generated/dataModel";
 import { requirePermission, requireAccountWithEmail } from "./lib/auth";
 import { assertPlanWritable } from "./lib/readOnly";
@@ -782,11 +783,15 @@ export const internalIngestEvent = internalAction({
       return null;
     }
 
-    const routed = await ctx.runMutation(internal.metaMessaging.internalRouteMetaInbound, {
-      configId: args.configId,
-      surface: event.surface,
-      userId: event.userId,
-    });
+    const routed = await runWithRetry(
+      () =>
+        ctx.runMutation(internal.metaMessaging.internalRouteMetaInbound, {
+          configId: args.configId,
+          surface: event.surface,
+          userId: event.userId,
+        }),
+      { onRetry: logIngestRetry("routeMetaInbound") }
+    );
     if (!routed) return null;
 
     let connection: Doc<"metaConnections"> | null = null;
@@ -821,18 +826,22 @@ export const internalIngestEvent = internalAction({
       Object.assign(metadata, composed.metadata);
     }
 
-    await ctx.runMutation(internal.conversations.internalReceiveMessage, {
-      organizationId: routed.organizationId,
-      leadId: routed.leadId,
-      channel: event.surface,
-      channelConfigId: args.configId,
-      content,
-      contentType,
-      ...(fileIds.length > 0 ? { attachments: fileIds } : {}),
-      externalId: event.mid,
-      metadata,
-      ...ignoredIdentityGateArg(config, event.userId),
-    });
+    await runWithRetry(
+      () =>
+        ctx.runMutation(internal.conversations.internalReceiveMessage, {
+          organizationId: routed.organizationId,
+          leadId: routed.leadId,
+          channel: event.surface,
+          channelConfigId: args.configId,
+          content,
+          contentType,
+          ...(fileIds.length > 0 ? { attachments: fileIds } : {}),
+          externalId: event.mid,
+          metadata,
+          ...ignoredIdentityGateArg(config, event.userId),
+        }),
+      { onRetry: logIngestRetry("receiveMetaMessage") }
+    );
 
     // F3: "pare"/"parar"/"stop"/"sair" sozinho na mensagem = opt-out do
     // follow-up da IA para ESTA identidade. Não silencia o atendente.
@@ -1883,27 +1892,35 @@ async function handleEcho(
   ) {
     return;
   }
-  const routed = await ctx.runMutation(internal.metaMessaging.internalRouteMetaInbound, {
-    configId: config._id,
-    surface: event.surface,
-    userId: event.userId,
-  });
+  const routed = await runWithRetry(
+    () =>
+      ctx.runMutation(internal.metaMessaging.internalRouteMetaInbound, {
+        configId: config._id,
+        surface: event.surface,
+        userId: event.userId,
+      }),
+    { onRetry: logIngestRetry("routeMetaInbound") }
+  );
   if (!routed) return;
   const media = await downloadMetaAttachments(ctx, config.organizationId, event.surface, atts);
   const composed = composeInbound(text, atts, media.outcomes);
-  await ctx.runMutation(internal.conversations.internalReceiveDeviceMessage, {
-    organizationId: routed.organizationId,
-    leadId: routed.leadId,
-    channel: event.surface,
-    channelConfigId: config._id,
-    content: composed.content,
-    contentType: composed.contentType,
-    ...(media.fileIds.length > 0 ? { attachments: media.fileIds } : {}),
-    externalId: event.mid,
-    sentAt: event.timestamp,
-    metadata: { viaApp: viaAppFor(event.appId), ...composed.metadata },
-    ...ignoredIdentityGateArg(config, event.userId),
-  });
+  await runWithRetry(
+    () =>
+      ctx.runMutation(internal.conversations.internalReceiveDeviceMessage, {
+        organizationId: routed.organizationId,
+        leadId: routed.leadId,
+        channel: event.surface,
+        channelConfigId: config._id,
+        content: composed.content,
+        contentType: composed.contentType,
+        ...(media.fileIds.length > 0 ? { attachments: media.fileIds } : {}),
+        externalId: event.mid,
+        sentAt: event.timestamp,
+        metadata: { viaApp: viaAppFor(event.appId), ...composed.metadata },
+        ...ignoredIdentityGateArg(config, event.userId),
+      }),
+    { onRetry: logIngestRetry("receiveMetaDeviceMessage") }
+  );
 }
 
 /** Segunda passada do eco do IG em corrida (camada b): reavalia (a) e decide. */
