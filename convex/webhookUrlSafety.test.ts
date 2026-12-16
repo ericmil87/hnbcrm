@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { convexTest, TestConvex } from "convex-test";
 import { api, internal } from "./_generated/api";
 import schema from "./schema";
-import type { SafeFetchConnectRequest } from "./lib/safeFetch";
+import type { SafeFetchConnectRequest, SafeFetchRawResponse } from "./lib/safeFetch";
 import { setSafeFetchDepsForTests } from "./lib/safeFetchNode";
 
 const modules = import.meta.glob("./**/!(*.*.*)*.*s");
@@ -102,11 +102,11 @@ describe("entrega pelo safeFetch", () => {
     const connects: SafeFetchConnectRequest[] = [];
     setSafeFetchDepsForTests({
       resolve: async () => [{ address: resolveTo, family: 4 }],
-      connect: async (req) => {
+      connect: async (req): Promise<SafeFetchRawResponse> => {
         connects.push(req);
         return {
           status,
-          headers: status >= 300 && status < 400 ? { location: "https://outro.exemplo.com/" } : {},
+          headers: {},
           body: (async function* () {})(),
           cancel: () => {},
         };
