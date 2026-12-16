@@ -61,6 +61,7 @@ import { deleteStagedRows, insertImportedLead, releaseStaleImports } from "./lib
 import { canSeeContactDoc, loadMemberScope } from "./lib/memberScopeDb";
 import { SCOPE_ALL } from "./lib/memberScope";
 import { isChatIgnored } from "./lib/ignoredChatsDb";
+import { ignoreRefusal, NOT_ALLOWED_ERROR } from "./lib/ignoredChatsOps";
 
 // ===== Limites =====
 
@@ -339,6 +340,13 @@ export const startPhoneContactsImport = mutation({
       const channel = await ctx.db.get(args.ignoredChannelId);
       if (!channel || channel.organizationId !== args.organizationId || channel.channel !== "whatsapp") {
         throw new ConvexError("Número não encontrado");
+      }
+      // Sem sonda: só quem poderia tirar contato NAQUELE número (política `canIgnore` e, com a Carteira, posse do
+      // número) usa o filtro; é a mesma regra da porta para o caso sem conversa-alvo ("Adicionar número").
+      const org = await ctx.db.get(args.organizationId);
+      const scope = await loadMemberScope(ctx, member, org);
+      if (!org || (await ignoreRefusal(ctx, { org, member, channel, scope, targets: [], skipModuleCheck: true })) !== null) {
+        throw new ConvexError(NOT_ALLOWED_ERROR);
       }
     }
     if (args.rows.length === 0) throw new ConvexError("Escolha ao menos um contato para importar");

@@ -28,13 +28,13 @@ afterEach(() => {
 });
 const drain = async () => await t.finishAllScheduledFunctions(vi.runAllTimers);
 
-async function seed(opts: { on?: boolean } = {}) {
+async function seed(opts: { on?: boolean; whoCan?: "owner" | "anyAgent"; portfolio?: boolean; brunoOwns?: boolean } = {}) {
   return await t.run(async (ctx) => {
     const now = Date.now();
     const organizationId = await ctx.db.insert("organizations", {
       name: "Org Lote",
       slug: `o-${Math.random().toString(36).slice(2)}`,
-      settings: { timezone: "America/Sao_Paulo", currency: "BRL", modules: { privateContacts: opts.on !== false } },
+      settings: { timezone: "America/Sao_Paulo", currency: "BRL", modules: { privateContacts: opts.on !== false, ...(opts.portfolio ? { memberScope: true } : {}) }, ...(opts.whoCan ? { privateContacts: { whoCan: opts.whoCan } } : {}) },
       createdAt: now,
       updatedAt: now,
     } as never);
@@ -45,7 +45,10 @@ async function seed(opts: { on?: boolean } = {}) {
     };
     const admin = await mk("Admin", "admin");
     const bruno = await mk("Bruno", "agent");
-    const channelId = await ctx.db.insert("channelConfigs", { organizationId, channel: "whatsapp", provider: "bridge", displayName: "Zap", status: "active", createdAt: now, updatedAt: now });
+    const channelId = await ctx.db.insert("channelConfigs", {
+      organizationId, channel: "whatsapp", provider: "bridge", displayName: "Zap", status: "active",
+      ...(opts.brunoOwns ? { ownerMemberIds: [bruno.memberId] } : {}), createdAt: now, updatedAt: now,
+    });
     const otherId = await ctx.db.insert("channelConfigs", { organizationId, channel: "whatsapp", provider: "bridge", displayName: "Outro", status: "active", createdAt: now, updatedAt: now });
     const boardId = await ctx.db.insert("boards", { organizationId, name: "F", color: "#000", isDefault: true, order: 0, createdAt: now, updatedAt: now });
     const stageId = await ctx.db.insert("stages", { organizationId, boardId, name: "Novo", color: "#111", order: 0, isClosedWon: false, isClosedLost: false, createdAt: now, updatedAt: now });
@@ -130,7 +133,7 @@ describe("setChatsIgnoredByPhones", () => {
     await expect(mark(s, [A], s.admin, false)).rejects.toThrow(ACK_ERROR);
     await expect(mark(s, [])).rejects.toThrow(/ao menos um telefone/);
     const many = Array.from({ length: IGNORE_BY_PHONES_CAP + 1 }, (_, i) => `55859888${String(10000 + i).slice(-5)}`);
-    await expect(mark(s, many)).rejects.toThrow(/No máximo 50/);
+    await expect(mark(s, many)).rejects.toThrow(/No máximo 25/);
     expect((await t.run(async (ctx) => ctx.db.get(s.channelId)))?.ignoredCount).toBeUndefined();
     t = convexTest(schema, modules);
     const off = await seed({ on: false });
@@ -149,15 +152,36 @@ describe("setChatsIgnoredByPhones", () => {
     expect(await t.run(async (ctx) => (await ctx.db.query("ignoredChats").collect()).length)).toBe(0);
   });
 
-  test("número de outra org ou inexistente recusa por telefone, sem marcar", async () => {
+  test("número de outra org (ou que não é WhatsApp) é erro ÚNICO da chamada, antes do laço, sem marcar nada", async () => {
     const s = await seed();
     const foreign = await t.run(async (ctx) => {
       const orgId = await ctx.db.insert("organizations", { name: "Outra", slug: "outra", settings: { timezone: "UTC", currency: "BRL" }, createdAt: 1, updatedAt: 1 } as never);
       return await ctx.db.insert("channelConfigs", { organizationId: orgId, channel: "whatsapp", provider: "bridge", displayName: "X", status: "active", createdAt: 1, updatedAt: 1 });
     });
-    const res = await as(s.admin).mutation(api.ignoredChats.setChatsIgnoredByPhones, { organizationId: s.organizationId, channelConfigId: foreign, phones: [A], ack: true });
-    expect(res[0]).toMatchObject({ status: "refused" });
+    await expect(
+      as(s.admin).mutation(api.ignoredChats.setChatsIgnoredByPhones, { organizationId: s.organizationId, channelConfigId: foreign, phones: [A, B], ack: true }),
+    ).rejects.toThrow(/Número não encontrado/);
+    const ig = await t.run(async (ctx) => ctx.db.insert("channelConfigs", { organizationId: s.organizationId, channel: "instagram", displayName: "ig", status: "active", createdAt: 1, updatedAt: 1 }));
+    await expect(
+      as(s.admin).mutation(api.ignoredChats.setChatsIgnoredByPhones, { organizationId: s.organizationId, channelConfigId: ig, phones: [A], ack: true }),
+    ).rejects.toThrow(/WhatsApp/);
     expect(await t.run(async (ctx) => (await ctx.db.query("ignoredChats").collect()).length)).toBe(0);
+  });
+
+  test("Carteira ligada + restrito sem posse do número (política anyAgent): recusa por telefone, com ou sem conversa", async () => {
+    const s = await seed({ whoCan: "anyAgent", portfolio: true });
+    await chat(s, A, 3); // conversa que o restrito não vê (número sem responsável)
+    const res = await mark(s, [A, B], s.bruno);
+    expect(res.map((r) => r.status)).toEqual(["refused", "refused"]);
+    expect(res.every((r) => r.refusal === NOT_ALLOWED_ERROR)).toBe(true);
+    expect(await t.run(async (ctx) => (await ctx.db.query("ignoredChats").collect()).length)).toBe(0);
+    expect((await t.run(async (ctx) => ctx.db.get(s.channelId)))?.ignoredCount).toBeUndefined();
+  });
+
+  test("Carteira ligada + restrito RESPONSÁVEL pelo número marca (sem conversa e com a dele)", async () => {
+    const s = await seed({ whoCan: "owner", portfolio: true, brunoOwns: true });
+    const res = await mark(s, [B], s.bruno);
+    expect(res).toEqual([{ phoneLast4: "••• 6666", status: "ignored" }]);
   });
 });
 
@@ -179,7 +203,13 @@ describe("previewIgnoreByPhones", () => {
     await chat(s, A, 4);
     expect(await preview(s, [A], s.bruno)).toMatchObject({ allowed: false, refusal: NOT_ALLOWED_ERROR, withConversations: 0, messageCount: 0, total: 0 });
     const many = Array.from({ length: IGNORE_BY_PHONES_CAP + 1 }, (_, i) => `55859888${String(10000 + i).slice(-5)}`);
-    await expect(preview(s, many)).rejects.toThrow(/No máximo 50/);
+    await expect(preview(s, many)).rejects.toThrow(/No máximo 25/);
+  });
+
+  test("Carteira ligada + restrito sem posse do número: só o motivo, sem contagem (não é sonda)", async () => {
+    const s = await seed({ whoCan: "anyAgent", portfolio: true });
+    await chat(s, A, 3);
+    expect(await preview(s, [A, B], s.bruno)).toMatchObject({ allowed: false, refusal: NOT_ALLOWED_ERROR, total: 0, withConversations: 0, messageCount: 0, openDeals: 0 });
   });
 
   test("número de outra org = null", async () => {
@@ -227,10 +257,10 @@ describe("importação .vcf pula telefone fora do CRM no número escolhido", () 
     const skipped = await run(s2, [row(A, "Novo nome")], s2.channelId);
     const contact = await t.run(async (ctx) => ctx.db.get(existing));
     // O contato existente (sem conversa naquele número) fica como estava: sem etiqueta nem tipo.
-    if (contact) {
-      expect(contact.tags).not.toContain("importado-celular");
-      expect(contact.relation).toBeUndefined();
-    }
+    expect(contact).not.toBeNull();
+    expect(contact!.tags).not.toContain("importado-celular");
+    expect(contact!.relation).toBeUndefined();
+    expect(contact!.firstName).toBe("Antigo");
     expect(skipped.job?.progress.skipped).toBe(1);
   });
 
@@ -242,5 +272,39 @@ describe("importação .vcf pula telefone fora do CRM no número escolhido", () 
         organizationId: s.organizationId, fileName: "c.vcf", createLeads: false, ignoredChannelId: ig, rows: [row(A, "X")],
       }),
     ).rejects.toThrow(/Número não encontrado/);
+  });
+
+  test("sem sonda: só quem pode tirar contato naquele número usa ignoredChannelId (atendente de outro responsável é recusado; o responsável passa)", async () => {
+    const s = await seed(); // política owner, número sem responsável
+    const start = (who: { userId: Id<"users"> }, channel: Id<"channelConfigs">) =>
+      as(who).mutation(api.phoneContactsImport.startPhoneContactsImport, {
+        organizationId: s.organizationId, fileName: "c.vcf", createLeads: false, ignoredChannelId: channel, rows: [row(A, "X")],
+      });
+    await expect(start(s.bruno, s.channelId)).rejects.toThrow(NOT_ALLOWED_ERROR);
+    expect(await t.run(async (ctx) => (await ctx.db.query("importJobs").collect()).length)).toBe(0);
+
+    t = convexTest(schema, modules);
+    const owned = await seed({ brunoOwns: true });
+    const jobId = await as(owned.bruno).mutation(api.phoneContactsImport.startPhoneContactsImport, {
+      organizationId: owned.organizationId, fileName: "c.vcf", createLeads: false, ignoredChannelId: owned.channelId, rows: [row(A, "X")],
+    });
+    expect(jobId).toBeTruthy();
+    await drain();
+  });
+
+  test("Carteira ligada: responsável pelo número passa; restrito sem posse (anyAgent) não", async () => {
+    const s = await seed({ whoCan: "anyAgent", portfolio: true });
+    await expect(
+      as(s.bruno).mutation(api.phoneContactsImport.startPhoneContactsImport, {
+        organizationId: s.organizationId, fileName: "c.vcf", createLeads: false, ignoredChannelId: s.channelId, rows: [row(A, "X")],
+      }),
+    ).rejects.toThrow(NOT_ALLOWED_ERROR);
+    // Admin (vê tudo) passa.
+    await expect(
+      as(s.admin).mutation(api.phoneContactsImport.startPhoneContactsImport, {
+        organizationId: s.organizationId, fileName: "c.vcf", createLeads: false, ignoredChannelId: s.channelId, rows: [row(A, "X")],
+      }),
+    ).resolves.toBeTruthy();
+    await drain();
   });
 });

@@ -433,9 +433,11 @@ export async function ignoreRefusal(
     channel: Doc<"channelConfigs">;
     scope: MemberScope;
     targets: ReadonlyArray<Doc<"conversations">>;
+    /** Importação .vcf: o módulo desligado não impede PULAR quem já está fora (o portão continua valendo). */
+    skipModuleCheck?: boolean;
   },
 ): Promise<string | null> {
-  if (!privateContactsEnabled(args.org)) return MODULE_OFF_ERROR;
+  if (!args.skipModuleCheck && !privateContactsEnabled(args.org)) return MODULE_OFF_ERROR;
   if (!canIgnore(args.member, policyOf(args.org), args.channel)) return NOT_ALLOWED_ERROR;
   if (!args.scope.all) {
     // Carteira ligada: `anyAgent` não checa visibilidade. O restrito precisa ver TODA conversa que some;

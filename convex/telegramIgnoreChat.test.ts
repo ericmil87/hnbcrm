@@ -23,7 +23,7 @@ beforeEach(() => {
 });
 afterEach(() => vi.useRealTimers());
 
-async function seed(opts: { privateOn?: boolean; whoCan?: "owner" | "managers" } = {}) {
+async function seed(opts: { privateOn?: boolean; whoCan?: "owner" | "managers" | "anyAgent"; portfolio?: boolean } = {}) {
   return await t.run(async (ctx) => {
     const now = Date.now();
     const organizationId = await ctx.db.insert("organizations", {
@@ -32,7 +32,7 @@ async function seed(opts: { privateOn?: boolean; whoCan?: "owner" | "managers" }
       settings: {
         timezone: "America/Sao_Paulo",
         currency: "BRL",
-        modules: { telegram: true, privateContacts: opts.privateOn !== false },
+        modules: { telegram: true, privateContacts: opts.privateOn !== false, ...(opts.portfolio ? { memberScope: true } : {}) },
         ...(opts.whoCan ? { privateContacts: { whoCan: opts.whoCan } } : {}),
       },
       createdAt: now,
@@ -215,5 +215,45 @@ describe("recusas", () => {
     await t.run(async (ctx) => ctx.db.patch(s.conversationId, { kind: "group" } as never));
     const r = await asked(s);
     expect(r.replies[0].text).toContain("Não encontrei");
+  });
+});
+
+describe("Carteira e token adulterado", () => {
+  test("Carteira ligada: conversa de colega (fora da carteira do restrito) responde 'não encontrei', nos dois passos", async () => {
+    const s = await seed({ whoCan: "anyAgent", portfolio: true });
+    const ask = await asked(s, 9002);
+    expect(ask.edits).toEqual([]);
+    expect(ask.replies[0].text).toContain("Não encontrei");
+    const confirm = await tap(9002, `ig:${s.conversationId}:c${Math.floor(Date.now() / 60000).toString(36)}`);
+    expect(confirm.edits).toEqual([]);
+    expect(confirm.replies[0].text).toContain("Não encontrei");
+    expect((await state(s)).rows).toBe(0);
+    // Quem vê tudo (admin) continua pedindo normalmente.
+    expect((await asked(s, 9001)).edits).toHaveLength(1);
+  });
+
+  test("tokens adulterados não gravam nada", async () => {
+    const s = await seed();
+    // Formato inválido (maiúsculas, tamanho): ignorado sem resposta.
+    expect((await tap(9001, `ig:${s.conversationId}:cZZ`)).edits).toEqual([]);
+    expect((await tap(9001, `ig:${s.conversationId}:c`)).edits).toEqual([]);
+    expect((await tap(9001, `ig:${s.conversationId}:c12345678901`)).edits).toEqual([]);
+    expect((await tap(9001, `ig:${s.conversationId}:q`)).edits).toEqual([]);
+    // Minuto no futuro ou no passado remoto: tratado como expirado.
+    const future = await tap(9001, `ig:${s.conversationId}:c${(Math.floor(Date.now() / 60000) + 100000).toString(36)}`);
+    expect(future.replies[0].text).toBe(IGNORE_CONFIRM_EXPIRED_COPY);
+    const old = await tap(9001, `ig:${s.conversationId}:c1`);
+    expect(old.replies[0].text).toBe(IGNORE_CONFIRM_EXPIRED_COPY);
+    // Conversa de OUTRA org: não encontrada.
+    const foreign = await t.run(async (ctx) => {
+      const org2 = await ctx.db.insert("organizations", { name: "O2", slug: "o2", settings: { timezone: "UTC", currency: "BRL" }, createdAt: 1, updatedAt: 1 } as never);
+      const board = await ctx.db.insert("boards", { organizationId: org2, name: "F", color: "#000", isDefault: true, order: 0, createdAt: 1, updatedAt: 1 });
+      const stage = await ctx.db.insert("stages", { organizationId: org2, boardId: board, name: "N", color: "#111", order: 0, isClosedWon: false, isClosedLost: false, createdAt: 1, updatedAt: 1 });
+      const lead = await ctx.db.insert("leads", { organizationId: org2, title: "L", boardId: board, stageId: stage, value: 0, currency: "BRL", priority: "medium", temperature: "cold", tags: [], customFields: {}, conversationStatus: "active", lastActivityAt: 1, createdAt: 1, updatedAt: 1 } as never);
+      return await ctx.db.insert("conversations", { organizationId: org2, leadId: lead, channel: "whatsapp", status: "active", messageCount: 0, createdAt: 1, updatedAt: 1 } as never);
+    });
+    const r = await tap(9001, `ig:${foreign}:c${Math.floor(Date.now() / 60000).toString(36)}`);
+    expect(r.replies[0].text).toContain("Não encontrei");
+    expect((await state(s)).rows).toBe(0);
   });
 });

@@ -33,6 +33,7 @@ import { assertConversationAccess, canAccessConversation, loadMemberScope } from
 import { findIgnoredChat } from "./lib/ignoredChatsDb";
 import {
   ACK_ERROR,
+  WHATSAPP_ONLY_ERROR,
   canUnsetChatIgnored,
   buildIgnorePreview,
   ignoreRefusal,
@@ -350,7 +351,7 @@ export const setChatIgnored = mutation({
 // ─────────────────────────────────────────────────────────────────────────────
 
 /** Telefones por chamada (cada um roda a porta inteira de marcar: leitura de contatos/leads/conversas). */
-export const IGNORE_BY_PHONES_CAP = 50;
+export const IGNORE_BY_PHONES_CAP = 25;
 
 function assertPhonesCap(phones: ReadonlyArray<string>): void {
   if (phones.length === 0) throw new ConvexError("Informe ao menos um telefone.");
@@ -445,6 +446,10 @@ export const setChatsIgnoredByPhones = mutation({
     if (args.ack !== true) throw new ConvexError(ACK_ERROR);
     const org = await ctx.db.get(args.organizationId);
     if (!org) throw new ConvexError("Organização não encontrada");
+    // O número precisa ser da org e de WhatsApp: erro ÚNICO da chamada, antes do laço (não um por telefone).
+    const channel = await ctx.db.get(args.channelConfigId);
+    if (!channel || channel.organizationId !== args.organizationId) throw new ConvexError("Número não encontrado");
+    if (channel.channel !== "whatsapp") throw new ConvexError(WHATSAPP_ONLY_ERROR);
     const out: Array<{ phoneLast4: string; status: "ignored" | "already" | "invalid" | "refused"; refusal?: string }> = [];
     const done = new Set<string>();
     for (const raw of args.phones) {
@@ -462,7 +467,6 @@ export const setChatsIgnoredByPhones = mutation({
       }
       done.add(phone);
       try {
-        // O número precisa ser da org e de WhatsApp: erro da chamada, não de um telefone (`resolvePair`).
         const pair = await resolvePair(ctx, org, { channelConfigId: args.channelConfigId, phone });
         const res = await setChatIgnoredCore(ctx, { org, member, pair, ack: true });
         out.push({ phoneLast4, status: res.alreadyIgnored ? "already" : "ignored" });
