@@ -71,6 +71,7 @@ import { maybeScheduleGroupAvatar } from "./lib/groupAvatarOps";
 import { contactAvatarFetchEnabled } from "./lib/contactAvatar";
 import { getRuntime, upsertRuntime } from "./lib/conversationRuntime";
 import { discardDuplicateAttachments } from "./lib/fileRefs";
+import { assertConversationSendNotIgnored, discardIfIgnoredOnIngest, ignoredGateValidator } from "./lib/ignoredChatsGate";
 import { continueOrphanConversationDelete, hardDeleteOrphanConversation } from "./lib/leadCascade";
 import { firstInboundPatch, firstResponsePatch } from "./lib/conversationTiming";
 import { resolveDeviceAutoReply } from "./lib/deviceAutoReply";
@@ -2661,9 +2662,13 @@ export const internalReceiveMessage = internalMutation({
     // Carteira por responsável: SÓ a REST `/conversations/receive` informa o membro da chave de API.
     // O webhook/bridge/ingest não passa ator (sem escopo, como sempre).
     actorMemberId: v.optional(v.id("teamMembers")),
+    // Contatos fora do CRM: quem tem o número passa `...ignoredGateArg(config, phone)` (lib/ignoredChatsGate).
+    ignoredGate: v.optional(ignoredGateValidator),
   },
   returns: v.union(v.id("messages"), v.null()),
   handler: async (ctx, args) => {
+    // Par fora do CRM: nada é gravado e o anexo já baixado sai (null = no-op normal para quem chama).
+    if (await discardIfIgnoredOnIngest(ctx, args)) return null;
     if (args.actorMemberId) {
       // Antes da idempotência: o id de uma mensagem existente não pode ser confirmado a quem não vê o lead.
       const scope = await actorScopeOrNull(ctx, args.organizationId, args.actorMemberId);
@@ -2951,9 +2956,12 @@ export const internalReceiveDeviceMessage = internalMutation({
     externalId: v.string(),
     sentAt: v.optional(v.number()),
     metadata: v.optional(v.record(v.string(), v.any())),
+    // Contatos fora do CRM: mesma semântica de `internalReceiveMessage.ignoredGate`.
+    ignoredGate: v.optional(ignoredGateValidator),
   },
   returns: v.union(v.id("messages"), v.null()),
   handler: async (ctx, args) => {
+    if (await discardIfIgnoredOnIngest(ctx, args)) return null;
     const existing = await ctx.db
       .query("messages")
       .withIndex("by_organization_and_external_id", (q) =>
@@ -3696,6 +3704,8 @@ export const internalSendTemplate = internalMutation({
         "Templates são exclusivos da WhatsApp Cloud API oficial e não estão disponíveis no canal bridge"
       );
     }
+    // Contatos fora do CRM: decide pelo número já resolvido acima (sem `ignoredCount` = sem leitura).
+    await assertConversationSendNotIgnored(ctx, conversation, config);
 
     const now = Date.now();
 
