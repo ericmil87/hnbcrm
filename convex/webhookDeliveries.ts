@@ -134,6 +134,8 @@ const resultValidator = v.object({
   redirectOrigin: v.optional(v.string()),
   /** Falha sem nova tentativa (3xx, prazo estourado, URL/IP recusado): `classifyDeliveryFailure`. */
   noRetry: v.optional(v.boolean()),
+  /** Prazo estourado (o receptor pode ter recebido): a entrega fica `failed`, mas não conta para a desativação automática. */
+  uncertain: v.optional(v.boolean()),
 });
 
 async function adminMembers(ctx: MutationCtx, organizationId: Id<"organizations">) {
@@ -211,6 +213,12 @@ export const internalRecordResults = internalMutation({
         if (r.redirectOrigin) redirectOrigin = r.redirectOrigin;
         else sawDirectSuccess = true;
         await ctx.db.patch(d._id, { ...base, status: "succeeded", completedAt: now });
+        continue;
+      }
+      // Receptor lento (n8n/Make que só respondem no fim do fluxo) processa o evento e estoura o
+      // prazo: isso não é "endpoint fora do ar" e não pode desativar o webhook do cliente.
+      if (r.uncertain) {
+        await ctx.db.patch(d._id, { ...base, status: "failed", completedAt: now });
         continue;
       }
       failures++;

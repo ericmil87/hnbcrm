@@ -58,7 +58,7 @@ const webhookViewValidator = v.object({
   isActive: v.boolean(),
   /** A URL redireciona (307/308) para esta origin: aviso "atualize a URL". */
   redirectOrigin: v.optional(v.string()),
-  /** `http://` legado: entrega, mas sem criptografia no caminho. */
+  /** `http://` legado: NÃO é mais entregue (só https público); a tela mostra o aviso para trocar a URL. */
   insecure: v.boolean(),
   secretLast4: v.optional(v.string()),
   secretRotatedAt: v.optional(v.number()),

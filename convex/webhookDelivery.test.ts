@@ -893,6 +893,36 @@ describe("falhas e saúde", () => {
     expect(await health(t)).toMatchObject({ consecutiveFailures: 1 });
   });
 
+  test("prazo estourado: 'failed' sem nova tentativa, mas não conta para a desativação", async () => {
+    const t = convexTest(schema, modules);
+    const { organizationId } = await seed(t);
+    const webhookId = await legacyWebhook(t, organizationId);
+    // Já no limiar: mais uma falha comum desativaria o webhook.
+    await t.run((ctx) =>
+      ctx.db.insert("webhookDeliveryHealth", {
+        organizationId,
+        webhookId,
+        consecutiveFailures: 50,
+        failingSince: Date.now() - 48 * 60 * 60_000,
+      })
+    );
+    const net = fakeNet({
+      reply: () => {
+        const e = new Error("lento");
+        e.name = "TimeoutError";
+        return e;
+      },
+    });
+    await emit(t, organizationId);
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    expect(net.calls).toHaveLength(1);
+    const [d] = await deliveries(t);
+    expect(d).toMatchObject({ status: "failed", attempt: 1 });
+    expect(await health(t)).toMatchObject({ consecutiveFailures: 50 });
+    const hook = await t.run((ctx) => ctx.db.get(webhookId));
+    expect(hook!.isActive).toBe(true);
+  });
+
   test("HTTP 404 continua falha comum (com novas tentativas)", async () => {
     const t = convexTest(schema, modules);
     const { organizationId } = await seed(t);

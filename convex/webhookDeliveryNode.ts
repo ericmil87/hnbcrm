@@ -81,6 +81,8 @@ export type AttemptResult = {
   error?: string;
   /** Falha que não deve ser repetida (3xx, prazo estourado, URL/IP recusado). */
   noRetry?: boolean;
+  /** Prazo estourado: o receptor pode ter recebido. Não entra na conta da desativação automática. */
+  uncertain?: boolean;
 };
 
 /** Opções do POST de webhook (exportadas para o teste conferir tempo limite e saltos). */
@@ -134,6 +136,7 @@ async function postOnce(args: {
       durationMs,
       error: describeDeliveryFailure(res.code, res.status, res.reason),
       ...(verdict.retry ? {} : { noRetry: true }),
+      ...(res.code === "TIMEOUT" ? { uncertain: true } : {}),
     };
   } catch {
     return { ok: false, durationMs: Date.now() - started, error: "Falha inesperada no envio." };
@@ -193,7 +196,7 @@ export const sendTestWebhook = action({
     durationMs: v.number(),
     error: v.optional(v.string()),
   }),
-  handler: async (ctx, args): Promise<Omit<AttemptResult, "noRetry">> => {
+  handler: async (ctx, args): Promise<Omit<AttemptResult, "noRetry" | "uncertain">> => {
     // Permissão (settings:manage + conta com e-mail) ANTES de qualquer rede.
     const m = await ctx.runQuery(internal.webhookDeliveries.internalTestMaterial, { webhookId: args.webhookId });
     const now = Date.now();
@@ -214,7 +217,7 @@ export const sendTestWebhook = action({
         previousSecret: secrets.previous,
       });
     }
-    const { noRetry: _noRetry, ...shown } = result;
+    const { noRetry: _noRetry, uncertain: _uncertain, ...shown } = result;
     await ctx.runMutation(internal.webhookDeliveries.internalRecordTest, {
       webhookId: args.webhookId as Id<"webhooks">,
       eventId,
