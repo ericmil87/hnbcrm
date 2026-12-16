@@ -5,7 +5,9 @@ import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { FilterChips } from "@/components/ui/FilterChips";
 import { SearchInput } from "@/components/ui/SearchInput";
+import { Select, type SelectOption } from "@/components/ui/Select";
 import { Switch } from "@/components/ui/Switch";
+import { OutOfCrmIcon } from "@/components/privateContacts/outOfCrmIcon";
 import { formatCount } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { RELATION_TONE, asContactRelation, relationLabel } from "@/lib/contactRelationUi";
@@ -72,6 +74,19 @@ export function rowsForFilter(
   }
 }
 
+/** "Fora do CRM" (módulo `privateContacts`): só existe quando o container oferece. */
+export interface TriageOutOfCrm {
+  /** WhatsApp ativos da pessoa. */
+  numbers: readonly SelectOption[];
+  /** Número escolhido ("" = nenhum). Vale para "Fora do CRM" e para pular quem já está fora na importação. */
+  channelId: string;
+  onChannelChange: (id: string) => void;
+  /** Linhas já tiradas do CRM nesta sessão (saem da importação). */
+  doneKeys: ReadonlySet<string>;
+  /** Abre a confirmação para as linhas escolhidas. */
+  onOpen: (keys: string[]) => void;
+}
+
 export interface PhoneImportTriageViewProps {
   rows: readonly TriageRow[];
   choices: Readonly<Record<string, TriageChoice | undefined>>;
@@ -89,6 +104,7 @@ export interface PhoneImportTriageViewProps {
   submitting: boolean;
   onSubmit: () => void;
   onRestart: () => void;
+  outOfCrm?: TriageOutOfCrm;
 }
 
 /**
@@ -111,6 +127,7 @@ export function PhoneImportTriageView({
   submitting,
   onSubmit,
   onRestart,
+  outOfCrm,
 }: PhoneImportTriageViewProps) {
   const [filter, setFilter] = useState<TriageFilter>("all");
   const [query, setQuery] = useState("");
@@ -127,6 +144,7 @@ export function PhoneImportTriageView({
   const selectedInView = filtered.filter((r) => selected.has(r.key)).length;
   const allInViewSelected = filtered.length > 0 && selectedInView === filtered.length;
   const toImport = rows.length - counts.pending - counts.skip;
+  const selectedWithPhone = filtered.filter((r) => selected.has(r.key) && r.phones.length > 0 && !outOfCrm?.doneKeys.has(r.key));
 
   const changeFilter = (id: string) => {
     setFilter((current) => (current === id ? "all" : (id as TriageFilter)));
@@ -217,6 +235,24 @@ export function PhoneImportTriageView({
             </Button>
           ))}
         </div>
+        {outOfCrm && (
+          <div className="mt-3 border-t border-border-subtle pt-3">
+            <Button
+              variant="secondary"
+              size="lg"
+              className="w-full justify-center sm:w-auto"
+              disabled={selectedWithPhone.length === 0}
+              onClick={() => outOfCrm.onOpen(selectedWithPhone.map((r) => r.key))}
+            >
+              <OutOfCrmIcon size={18} aria-hidden="true" />
+              Fora do CRM
+            </Button>
+            <p className="mt-2 text-caption text-text-muted">
+              Pessoal demais para o CRM: apaga a conversa que já existir neste WhatsApp e passa a não gravar as próximas. Não dá
+              para desfazer o que for apagado.
+            </p>
+          </div>
+        )}
       </div>
 
       {/* Lista */}
@@ -231,6 +267,7 @@ export function PhoneImportTriageView({
               choice={choices[row.key]}
               match={existing.get(row.key)}
               selected={selected.has(row.key)}
+              outOfCrm={outOfCrm?.doneKeys.has(row.key) === true}
               onToggle={() => toggle(row.key)}
             />
           ))}
@@ -267,6 +304,15 @@ export function PhoneImportTriageView({
           label="Usar os nomes da agenda nos contatos que já existem"
           description="Desligado: o nome só é preenchido quando o contato está sem nome."
         />
+        {outOfCrm && (
+          <Select
+            label="WhatsApp para contatos fora do CRM"
+            hint="Quem já está fora do CRM neste número é pulado na importação."
+            value={outOfCrm.channelId}
+            onValueChange={outOfCrm.onChannelChange}
+            options={[{ value: "", label: "Nenhum" }, ...outOfCrm.numbers]}
+          />
+        )}
         <p className="text-caption text-text-muted">
           Nenhuma mensagem é enviada. Todos ganham a etiqueta "importado-celular" e a importação pode ser desfeita.
         </p>
@@ -314,10 +360,11 @@ interface TriageRowItemProps {
   choice: TriageChoice | undefined;
   match: ExistingMatch | undefined;
   selected: boolean;
+  outOfCrm: boolean;
   onToggle: () => void;
 }
 
-function TriageRowItem({ row, choice, match, selected, onToggle }: TriageRowItemProps) {
+function TriageRowItem({ row, choice, match, selected, outOfCrm, onToggle }: TriageRowItemProps) {
   const matchRelation = asContactRelation(match?.relation);
   const contactLine = [
     row.phones[0] ? formatPhoneForDisplay(row.phones[0]) : row.emails[0],
@@ -344,19 +391,20 @@ function TriageRowItem({ row, choice, match, selected, onToggle }: TriageRowItem
             {row.displayName}
           </span>
           <span className="block truncate text-caption text-text-muted tabular-nums">{contactLine}</span>
-          {(match || (row.familyHint && choice === "personal")) && (
+          {(match || outOfCrm || (row.familyHint && choice === "personal")) && (
             <span className="mt-1 flex flex-wrap gap-1">
               {match && (
                 <Badge variant={matchRelation ? RELATION_TONE[matchRelation] : "default"}>
                   Já no CRM · {relationLabel(matchRelation)}
                 </Badge>
               )}
+              {outOfCrm && <Badge variant="warning">Fora do CRM</Badge>}
               {match?.hasOpenLead && <Badge variant="default">Tem lead aberto</Badge>}
               {row.familyHint && choice === "personal" && <Badge variant="default">Sugestão</Badge>}
             </span>
           )}
         </span>
-        {choice ? (
+        {outOfCrm ? null : choice ? (
           <Badge variant={CHOICE_TONE[choice]} className="shrink-0">
             {TRIAGE_CHOICE_LABEL[choice]}
           </Badge>

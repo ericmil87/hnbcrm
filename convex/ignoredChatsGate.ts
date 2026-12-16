@@ -5,11 +5,21 @@
  */
 import { v } from "convex/values";
 import { internalQuery } from "./_generated/server";
-import { findIgnoredChat } from "./lib/ignoredChatsDb";
+import { findIgnoredChat, findIgnoredIdentity } from "./lib/ignoredChatsDb";
 
 /** O par (número, telefone) está fora do CRM? Tenta as duas grafias do 9º dígito. */
 export const internalIsChatIgnored = internalQuery({
   args: { channelConfigId: v.id("channelConfigs"), phone: v.string() },
   returns: v.boolean(),
   handler: async (ctx, args) => (await findIgnoredChat(ctx, args)) !== null,
+});
+
+/**
+ * A identidade (PSID/IGSID) está fora do CRM neste número da Meta? Instagram/Messenger: o chamador só chega
+ * aqui com `ignoredCount > 0` no doc do número que já tem.
+ */
+export const internalIsIdentityIgnored = internalQuery({
+  args: { channelConfigId: v.id("channelConfigs"), identity: v.string() },
+  returns: v.boolean(),
+  handler: async (ctx, args) => (await findIgnoredIdentity(ctx, args)) !== null,
 });

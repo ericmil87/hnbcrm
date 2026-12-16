@@ -4,9 +4,9 @@ import { toast } from "sonner";
 import { Plus } from "lucide-react";
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
-import { formatPhoneForDisplay } from "../../../convex/lib/phone";
 import { IgnoreChatDialog } from "@/components/privateContacts/IgnoreChatDialog";
 import { OutOfCrmIcon } from "@/components/privateContacts/outOfCrmIcon";
+import { PrivateContactsHelp } from "@/components/privateContacts/PrivateContactsHelp";
 import { Button } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Input } from "@/components/ui/Input";
@@ -20,6 +20,7 @@ import { mutationErrorMessage } from "@/lib/errors";
 import {
   PRIVATE_CONTACTS_COPY as COPY,
   canSubmitPhone,
+  ignoredRowTitle,
   personalPanelOffWithRows,
   sinceText,
   type MyIgnoredGroup,
@@ -90,7 +91,7 @@ export function PrivateContactsPanelView({ groups, moduleOn, onReturn, onAdd }: 
               {g.rows.map((row) => (
                 <li key={row._id} className="flex items-center justify-between gap-3 py-2">
                   <div className="min-w-0">
-                    <p className="break-words text-sm font-medium tabular-nums text-text-primary">{formatPhoneForDisplay(row.phone) || row.phone}</p>
+                    <p className="break-words text-sm font-medium tabular-nums text-text-primary">{ignoredRowTitle(row)}</p>
                     <p className="text-caption text-text-muted">{sinceText(row.setAt)}</p>
                   </div>
                   <Button type="button" variant="secondary" size="sm" className="shrink-0" loading={busyId === row._id} disabled={busyId !== null} onClick={() => setConfirmId(row._id)}>
@@ -101,6 +102,8 @@ export function PrivateContactsPanelView({ groups, moduleOn, onReturn, onAdd }: 
             </ul>
           </section>
         ))}
+
+      <PrivateContactsHelp className="border-t border-border pt-1" />
 
       {moduleOn && (
         <div className="flex flex-col gap-2 sm:flex-row">

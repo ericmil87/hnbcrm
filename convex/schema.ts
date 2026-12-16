@@ -1496,17 +1496,23 @@ const applicationTables = {
     .index("by_instagram_account_id", ["instagramAccountId"])
     .index("by_meta_connection", ["metaConnectionId"]),
 
-  // Contatos fora do CRM: o par (número conectado, telefone) que NÃO entra no CRM. A mensagem é
+  // Contatos fora do CRM: o par (número conectado, telefone) — ou (número da Meta, identidade) — que NÃO entra no CRM. A mensagem é
   // descartada na entrada e nada dela é gravado. `phone` = só dígitos (digitsOnly), como `contacts.phone`;
   // a leitura tenta também a outra grafia do 9º dígito (lib/ignoredChats.ts → ignoredPhoneCandidates).
   ignoredChats: defineTable({
     organizationId: v.id("organizations"),
     channelConfigId: v.id("channelConfigs"),
     phone: v.string(),
+    // Instagram/Messenger (PR3): a chave é a IDENTIDADE (PSID/IGSID = `contactChannelIdentities.externalId`)
+    // daquele número da Meta, e `phone` fica "" (continua obrigatório: o mesmo schema vale nos dois
+    // deployments). Linha de WhatsApp: ausente. Só o mínimo para reconhecer e descartar: nenhum nome,
+    // @usuário nem foto é guardado.
+    identity: v.optional(v.string()),
     setBy: v.id("teamMembers"),
     setAt: v.number(),
   })
     .index("by_channel_config_and_phone", ["channelConfigId", "phone"])
+    .index("by_channel_config_and_identity", ["channelConfigId", "identity"])
     .index("by_organization_and_channel_config", ["organizationId", "channelConfigId"]),
 
   // Meta Messaging: credencial (1 por Página na forma #1). Token só aqui, cifrado.

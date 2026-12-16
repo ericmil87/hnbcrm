@@ -76,7 +76,8 @@ export const internalListIgnoredCounts = internalMutation({
     const fixedOrgs = new Map<Id<"organizations">, number>();
     let fixed = 0;
     for (const c of configs) {
-      if (c.channel !== "whatsapp") continue;
+      // WhatsApp e Meta (Instagram/Messenger): ambos guardam `ignoredCount`; os outros canais nunca.
+      if (c.channel !== "whatsapp" && c.channel !== "instagram" && c.channel !== "messenger") continue;
       const stored = c.ignoredCount ?? 0;
       const actual = await countRows(ctx, c._id);
       if (stored === 0 && actual === 0) continue;

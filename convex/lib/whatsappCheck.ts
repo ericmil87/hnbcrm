@@ -394,6 +394,11 @@ export async function assertManualSendAllowed(
   /** Quem envia: o aceite é SEMPRE de uma pessoa (membro `ai` nunca aceita). */
   member?: Pick<Doc<"teamMembers">, "type"> | null
 ): Promise<boolean> {
+  if (conversation.channel === "instagram" || conversation.channel === "messenger") {
+    // Contatos fora do CRM (identidade da Meta): sem `ignoredCount` no número, nada é lido a mais.
+    await assertConversationSendNotIgnored(ctx, conversation);
+    return false;
+  }
   if (conversation.channel !== "whatsapp") return false;
   // O número é resolvido UMA vez (mesma leitura de `conversationIsBridge`).
   const config = await resolveConversationChannelConfig(ctx, conversation);

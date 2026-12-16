@@ -21,6 +21,11 @@
  * e passa pelos dois pontos sem ler nada. Fechar aqui custaria um `get` do número por mensagem para todas
  * as contas; quem fecha é a varredura que a porta de marcar agenda 2 minutos depois de cada marcação.
  *
+ * INSTAGRAM/MESSENGER (PR3): a chave é a identidade (PSID/IGSID). `metaMessaging.internalIngestEvent` e `handleEcho`
+ * chamam `internal.ignoredChatsGate.internalIsIdentityIgnored` ANTES de `internalRouteMetaInbound` (identidade/
+ * contato/lead) e do download de mídia, SÓ com `config.ignoredCount` (sem contador nada é chamado ou lido), e as
+ * duas mutations de recebimento recebem `...ignoredIdentityGateArg(config, userId)` (mesmo reforço).
+ *
  * SAÍDA: `assertConversationSendNotIgnored` (envio humano via `assertManualSendAllowed`, agendar); o
  * dispatch do WhatsApp é a última barreira de todo envio (IA, follow-up, campanha, boas-vindas, Copiloto,
  * Telegram e a agendada que vence depois da marcação; marcar já cancela as agendadas pendentes).
@@ -30,13 +35,16 @@ import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { resolveConversationChannelConfig } from "./channelResolve";
 import { discardUnlinkedAttachments } from "./fileRefs";
-import { IGNORED_CHAT_SEND_ERROR } from "./ignoredChats";
-import { findIgnoredChat, isChatIgnored, isPhoneIgnoredOnAnyChannel } from "./ignoredChatsDb";
+import { IGNORED_CHAT_SEND_ERROR, IGNORED_IDENTITY_SEND_ERROR } from "./ignoredChats";
+import { findIgnoredChat, findIgnoredIdentity, isChatIgnored, isIdentityIgnored, isPhoneIgnoredOnAnyChannel } from "./ignoredChatsDb";
 import { getLeadRef } from "./leadRef";
 
-/** Arg opcional de `internalReceiveMessage`/`internalReceiveDeviceMessage`: "confira este telefone". */
-export const ignoredGateValidator = v.object({ phone: v.string() });
-export type IgnoredGate = { phone: string };
+/**
+ * Arg opcional de `internalReceiveMessage`/`internalReceiveDeviceMessage`: "confira este telefone" (WhatsApp)
+ * ou "confira esta identidade" (Instagram/Messenger, PR3).
+ */
+export const ignoredGateValidator = v.union(v.object({ phone: v.string() }), v.object({ identity: v.string() }));
+export type IgnoredGate = { phone: string } | { identity: string };
 
 /**
  * Spread nos args das mutations de recebimento. `{}` quando o número não tem ninguém fora do CRM: a
@@ -47,6 +55,14 @@ export function ignoredGateArg(
   phone: string,
 ): { ignoredGate?: IgnoredGate } {
   return channel.ignoredCount ? { ignoredGate: { phone } } : {};
+}
+
+/** Como `ignoredGateArg`, para Instagram/Messenger: `identity` = PSID/IGSID do remetente. Vazio sem `ignoredCount`. */
+export function ignoredIdentityGateArg(
+  channel: { ignoredCount?: number | null },
+  identity: string,
+): { ignoredGate?: IgnoredGate } {
+  return channel.ignoredCount ? { ignoredGate: { identity } } : {};
 }
 
 /**
@@ -65,7 +81,11 @@ export async function discardIfIgnoredOnIngest(
 ): Promise<boolean> {
   // O chamador só manda o arg quando o doc do número dele tem `ignoredCount > 0` (`ignoredGateArg`).
   if (!args.ignoredGate || !args.channelConfigId) return false;
-  const row = await findIgnoredChat(ctx, { channelConfigId: args.channelConfigId, phone: args.ignoredGate.phone });
+  const gate = args.ignoredGate;
+  const row =
+    "identity" in gate
+      ? await findIgnoredIdentity(ctx, { channelConfigId: args.channelConfigId, identity: gate.identity })
+      : await findIgnoredChat(ctx, { channelConfigId: args.channelConfigId, phone: gate.phone });
   if (!row) return false;
   await discardUnlinkedAttachments(ctx, args.organizationId, args.attachments);
   return true;
@@ -107,15 +127,44 @@ async function sendPhoneOf(ctx: QueryCtx | MutationCtx, conversation: Doc<"conve
 }
 
 /**
- * O envio 1:1 de WhatsApp desta conversa sairia para um par fora do CRM? Sem `config` resolve o número
- * da conversa (um `get`; é o mesmo que o dispatch usa). Grupo e outros canais: nunca.
+ * PSID/IGSID do contato da conversa NAQUELE número da Meta (`contactChannelIdentities`, a mesma leitura do
+ * dispatch: `by_contact`). `null` sem identidade (já removida pela marcação: nada a barrar, o envio nem tem destino).
+ */
+async function metaIdentityOf(
+  ctx: QueryCtx | MutationCtx,
+  conversation: Doc<"conversations">,
+  channelConfigId: Id<"channelConfigs">,
+): Promise<string | null> {
+  const lead = await getLeadRef(ctx.db, conversation.leadId);
+  if (!lead?.contactId) return null;
+  const identities = await ctx.db
+    .query("contactChannelIdentities")
+    .withIndex("by_contact", (q) => q.eq("contactId", lead.contactId!))
+    .take(50);
+  return (
+    identities.find((i) => i.channelConfigId === channelConfigId && i.organizationId === conversation.organizationId)?.externalId ?? null
+  );
+}
+
+/**
+ * O envio 1:1 desta conversa sairia para um contato fora do CRM? WhatsApp: par (número, telefone). Instagram/
+ * Messenger: identidade naquele número da Meta. Sem `config` resolve o número da conversa (um `get`; é o
+ * mesmo que o dispatch usa). Grupo e outros canais: nunca.
  */
 export async function conversationSendIgnored(
   ctx: QueryCtx | MutationCtx,
   conversation: Doc<"conversations">,
   config?: ChannelLike,
 ): Promise<boolean> {
-  if (conversation.channel !== "whatsapp" || conversation.kind === "group") return false;
+  if (conversation.kind === "group") return false;
+  if (conversation.channel === "instagram" || conversation.channel === "messenger") {
+    const channel = config === undefined ? await resolveConversationChannelConfig(ctx, conversation) : config;
+    if (!channel?.ignoredCount) return false;
+    const identity = await metaIdentityOf(ctx, conversation, channel._id);
+    if (!identity) return false;
+    return await isIdentityIgnored(ctx, { channel: { _id: channel._id, ignoredCount: channel.ignoredCount }, identity });
+  }
+  if (conversation.channel !== "whatsapp") return false;
   const channel = config === undefined ? await resolveConversationChannelConfig(ctx, conversation) : config;
   if (!channel?.ignoredCount) return false;
   const phone = await sendPhoneOf(ctx, conversation);
@@ -129,7 +178,9 @@ export async function assertConversationSendNotIgnored(
   conversation: Doc<"conversations">,
   config?: ChannelLike,
 ): Promise<void> {
-  if (await conversationSendIgnored(ctx, conversation, config)) throw new ConvexError(IGNORED_CHAT_SEND_ERROR);
+  if (await conversationSendIgnored(ctx, conversation, config)) {
+    throw new ConvexError(conversation.channel === "whatsapp" ? IGNORED_CHAT_SEND_ERROR : IGNORED_IDENTITY_SEND_ERROR);
+  }
 }
 
 /** Recusa direta por (número em mãos, telefone): Nova conversa, lead de membro de grupo. */

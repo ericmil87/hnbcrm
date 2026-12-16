@@ -5,6 +5,10 @@
  * administrador, lista pessoal e lote. Nunca recebe nem mostra telefone inteiro fora da lista pessoal.
  */
 import { formatCount, formatDate } from "./format";
+import { formatPhoneForDisplay } from "../../convex/lib/phone";
+
+/** Canal do número que sai do CRM. WhatsApp é por telefone; Instagram e Messenger, pela identidade da pessoa no canal. */
+export type IgnoredKind = "whatsapp" | "instagram" | "messenger";
 
 export type WhoCan = "owner" | "anyAgent" | "managers";
 export type AdminSees = "countAndLast4" | "countOnly";
@@ -19,7 +23,10 @@ export interface IgnorePreview {
   allowed: boolean;
   refusal?: string;
   alreadyIgnored: boolean;
+  /** Ausente = WhatsApp (respostas antigas). */
+  kind?: IgnoredKind;
   channelLabel: string;
+  /** "" para Instagram e Messenger (sem telefone). */
   phoneLast4: string;
   messageCount: number;
   conversationsToDelete: number;
@@ -38,6 +45,8 @@ export interface IgnoredSummaryRow {
   label: string;
   ownerNames: readonly string[];
   count: number;
+  /** Ausente = WhatsApp. */
+  kind?: IgnoredKind;
   last4: readonly string[];
 }
 
@@ -46,7 +55,9 @@ export interface MyIgnoredGroup {
   channelConfigId: string;
   label: string;
   isOwner: boolean;
-  rows: ReadonlyArray<{ _id: string; phone: string; setAt: number }>;
+  kind?: IgnoredKind;
+  /** `phone` é "" nas linhas da Meta: o texto vem em `displayLabel`. */
+  rows: ReadonlyArray<{ _id: string; phone: string; setAt: number; kind?: IgnoredKind; displayLabel?: string }>;
 }
 
 /** Teto de conversas por lote ("Tirar do CRM" na seleção da lista): o mesmo corte do tipo de contato em lote. */
@@ -78,22 +89,38 @@ export const PRIVATE_CONTACTS_COPY = {
   noOwner: "Sem responsável: só administradores e gerentes tiram contatos.",
   carteiraHint:
     "Com mais de um WhatsApp na conta, ligue a Carteira por responsável: sem ela, as conversas de um contato com todos os números ficam numa conversa só.",
+  metaSummaryNote: "Reconhecidos pela conta da pessoa no canal, sem telefone.",
   helpToggle: "Como funciona e o que não dá para garantir",
-  helpIntro: "Depois de tirado do CRM, nada novo daquele contato é gravado neste número. Mas o que já saiu daqui antes não dá para recolher:",
+  helpWhatTitle: "O que faz",
+  helpWhat: [
+    "Tirar um contato do CRM apaga a conversa dele e tudo que o CRM guardou dela naquele número: mensagens, arquivos e avisos. O lead e o contato também saem, quando não sobra mais nada dele na conta.",
+    "Depois disso nada novo daquele contato é gravado naquele número, e o CRM não envia mensagem para ele por lá. O mesmo contato em outro número da conta segue normal.",
+    "No Instagram e no Messenger o contato é reconhecido pela identidade dele naquele canal, não por telefone. Se a pessoa também fala por WhatsApp, o contato e o histórico do WhatsApp ficam.",
+    "No WhatsApp do seu celular nada muda: as conversas continuam lá.",
+  ],
+  helpUndoTitle: "Não dá para desfazer",
+  helpUndo:
+    "“Voltar” só reabre a entrada: as próximas mensagens voltam a ser gravadas, mas o que foi apagado não volta.",
+  helpIntro: "O que já saiu do CRM antes de o contato ser tirado não dá para recolher:",
+  helpLimitsTitle: "O que não dá para garantir",
   helpFirstMessage:
     "A primeira mensagem de um número desconhecido é gravada até alguém tirar o contato do CRM (ou o número já estar na lista).",
   helpLimits: [
     "Cartões já enviados no Telegram e e-mails de aviso já entregues.",
-    "Exportações e cópias já baixadas, e dados já entregues a sistemas externos.",
-    "Linhas antigas do histórico de alterações com o nome do contato (onde dá, o nome vira “contato removido”).",
+    "Exportações e cópias já baixadas, e dados já entregues a webhooks e integrações.",
     "Respostas antigas do Copiloto que citaram o contato.",
+    "O nome do contato em listas de destinatários de campanhas e nos títulos de tarefas de follow-up da IA.",
+    "Linhas antigas do histórico de alterações de outros registros que citem a pessoa. Nas do próprio contato, o nome vira “contato removido”.",
+    "Com a Carteira por responsável desligada, as conversas de um contato com vários números da conta ficam numa conversa só, e o histórico dos outros números some junto. Ligue a Carteira se isso importa.",
   ],
+  helpPhoneNote: "O WhatsApp do celular não é tocado: o CRM só deixa de guardar a conversa.",
   // Confirmação
   dialogCannotLoad: "Não foi possível carregar.",
   dialogLoading: "Carregando…",
   cancelLabel: "Cancelar",
   ackLabel: "Entendi que não dá para desfazer",
   alreadyIgnored: "Este contato já está fora do CRM neste número.",
+  alreadyIgnoredMeta: "Este contato já está fora do CRM neste canal.",
   oneNumberNothingToDelete: "Ainda não há conversa deste contato neste número: não tem nada para apagar agora.",
   doneToast: "Contato tirado do CRM neste número",
   doneToastAction: "Minha lista",
@@ -110,7 +137,7 @@ export const PRIVATE_CONTACTS_COPY = {
   returnBody: "As próximas mensagens voltam a entrar. O histórico apagado não volta.",
   understood: "Entendi",
   sentOutsideNote: "O que já foi enviado para fora do CRM (avisos no Telegram, e-mails, integrações) não volta.",
-  bulkNoTargets: "Só conversas de WhatsApp com uma pessoa podem sair do CRM. Grupos e outros canais ficam de fora.",
+  bulkNoTargets: "Só conversas com uma pessoa, no WhatsApp, no Instagram ou no Messenger, podem sair do CRM. Grupos e outros canais ficam de fora.",
   returnConfirm: "Devolver ao CRM",
   returnedToast: "Contato devolvido ao CRM",
   returnFailToast: "Não foi possível devolver o contato.",
@@ -141,8 +168,13 @@ export const ADMIN_SEES_OPTIONS: ReadonlyArray<{ value: AdminSees; title: string
 // Visibilidade das entradas
 // ─────────────────────────────────────────────────────────────────────────────
 
+/** Canais que aceitam "Tirar do CRM" (conversa 1 a 1). */
+export function isIgnorableChannel(channel: string | null | undefined): channel is IgnoredKind {
+  return channel === "whatsapp" || channel === "instagram" || channel === "messenger";
+}
+
 /**
- * "Tirar do CRM" aparece com o módulo ligado, conversa de WhatsApp 1 a 1 e `inbox:reply` (a prévia exige).
+ * "Tirar do CRM" aparece com o módulo ligado, conversa 1 a 1 de WhatsApp, Instagram ou Messenger e `inbox:reply` (a prévia exige).
  * Quem não pode tirar vê o motivo no diálogo (`refusal`): a prévia não é chamada só para decidir isto.
  */
 export function canOfferIgnore(args: {
@@ -151,7 +183,7 @@ export function canOfferIgnore(args: {
   isGroup: boolean;
   canReply: boolean;
 }): boolean {
-  return args.moduleOn && args.canReply && !args.isGroup && args.channel === "whatsapp";
+  return args.moduleOn && args.canReply && !args.isGroup && isIgnorableChannel(args.channel);
 }
 
 /** O painel pessoal aparece com o módulo ligado, ou desligado mas com contatos já tirados (para poder devolver). */
@@ -183,6 +215,15 @@ export interface IgnoreDialogModel {
 
 function plural(n: number, one: string, many: string): string {
   return n === 1 ? one : many;
+}
+
+function isMetaKind(kind: IgnoredKind | undefined): kind is "instagram" | "messenger" {
+  return kind === "instagram" || kind === "messenger";
+}
+
+/** "No aplicativo do Instagram" / "No Messenger". */
+function metaAppNote(kind: IgnoredKind | undefined): string {
+  return kind === "messenger" ? "No Messenger" : "No aplicativo do Instagram";
 }
 
 /** "Tirar Marina do CRM?"; sem nome (lista pessoal): "Tirar o contato ••• 1234 do CRM?". */
@@ -230,19 +271,30 @@ export function ignoreDialogModel(
   if (preview === null) {
     return { ...base, state: "unavailable", title: ignoreDialogTitle(name), message: PRIVATE_CONTACTS_COPY.dialogCannotLoad };
   }
+  const meta = isMetaKind(preview.kind);
   const title = ignoreDialogTitle(name, preview.phoneLast4);
   if (!preview.allowed) {
     return { ...base, state: "refused", title, message: preview.refusal?.trim() || PRIVATE_CONTACTS_COPY.dialogCannotLoad };
   }
   if (preview.alreadyIgnored) {
-    return { ...base, state: "already", title, message: PRIVATE_CONTACTS_COPY.alreadyIgnored };
+    return { ...base, state: "already", title, message: meta ? PRIVATE_CONTACTS_COPY.alreadyIgnoredMeta : PRIVATE_CONTACTS_COPY.alreadyIgnored };
   }
-  const bullets = [
-    messagesBullet(preview.messageCount, preview.conversationsToDelete),
-    `Novas mensagens deste contato neste número (${preview.channelLabel}) não entram mais aqui.`,
-    "No WhatsApp do seu celular nada muda.",
-    PRIVATE_CONTACTS_COPY.sentOutsideNote,
-  ].filter((b): b is string => !!b);
+  const bullets = (
+    meta
+      ? [
+          messagesBullet(preview.messageCount, preview.conversationsToDelete),
+          `Novas mensagens deste contato neste canal (${preview.channelLabel}) não entram mais aqui, e o CRM não envia para ele por lá.`,
+          "A pessoa é reconhecida pela conta dela neste canal, não por telefone.",
+          `${metaAppNote(preview.kind)} nada muda.`,
+          PRIVATE_CONTACTS_COPY.sentOutsideNote,
+        ]
+      : [
+          messagesBullet(preview.messageCount, preview.conversationsToDelete),
+          `Novas mensagens deste contato neste número (${preview.channelLabel}) não entram mais aqui.`,
+          "No WhatsApp do seu celular nada muda.",
+          PRIVATE_CONTACTS_COPY.sentOutsideNote,
+        ]
+  ).filter((b): b is string => !!b);
   return { state: "ready", title, message: null, bullets, warnings: ignoreWarnings(preview), canConfirm: true };
 }
 
@@ -266,6 +318,8 @@ export interface BulkIgnoreSummary {
   openDeals: number;
   aiHandled: number;
   campaignOrAdOrigin: number;
+  /** Quantas das elegíveis são de Instagram ou Messenger (muda a linha "nada muda" do lote). */
+  metaEligible: number;
 }
 
 /** Soma as prévias de uma seleção; `undefined`/`null` contam como indisponíveis. */
@@ -281,6 +335,7 @@ export function bulkIgnoreSummary(previews: ReadonlyArray<IgnorePreview | null |
     openDeals: 0,
     aiHandled: 0,
     campaignOrAdOrigin: 0,
+    metaEligible: 0,
   };
   const refusalCount = new Map<string, number>();
   for (const p of previews) {
@@ -298,6 +353,7 @@ export function bulkIgnoreSummary(previews: ReadonlyArray<IgnorePreview | null |
       if (p.openDeal) s.openDeals += 1;
       if (p.aiHandled) s.aiHandled += 1;
       if (p.campaignOrAdOrigin) s.campaignOrAdOrigin += 1;
+      if (isMetaKind(p.kind)) s.metaEligible += 1;
     }
   }
   s.refusals = [...refusalCount.entries()].map(([text, count]) => ({ text, count })).sort((a, b) => b.count - a.count);
@@ -333,8 +389,16 @@ export function bulkIgnoreModel(summary: BulkIgnoreSummary): BulkIgnoreModel {
   if (n > 0) {
     const msgs = summary.messageCount === 1 ? "1 mensagem" : `${formatCount(Math.round(summary.messageCount))} mensagens`;
     bullets.push(`${n} ${plural(n, "conversa será apagada", "conversas serão apagadas")} do CRM, com cerca de ${msgs} e os arquivos delas.`);
-    bullets.push("Novas mensagens desses contatos, nos números em que foram tirados, não entram mais aqui.");
-    bullets.push("No WhatsApp do seu celular nada muda.");
+    bullets.push(
+      summary.metaEligible > 0
+        ? "Novas mensagens desses contatos, nos números e canais em que foram tirados, não entram mais aqui."
+        : "Novas mensagens desses contatos, nos números em que foram tirados, não entram mais aqui."
+    );
+    bullets.push(
+      summary.metaEligible > 0
+        ? "Nos aplicativos do WhatsApp, do Instagram e do Messenger nada muda."
+        : "No WhatsApp do seu celular nada muda."
+    );
     bullets.push(PRIVATE_CONTACTS_COPY.sentOutsideNote);
   }
   const warnings: string[] = [];
@@ -392,6 +456,8 @@ export interface SummaryRowModel {
   key: string;
   /** "Ana · WhatsApp ····5729" (sem responsável: só o número). */
   heading: string;
+  /** Instagram/Messenger: sem telefone, a pessoa é reconhecida pela conta no canal. */
+  note: string | null;
   count: string;
   /** Finais ("••• 4321"), só quando a política deixa e a lista veio. */
   last4: string[];
@@ -402,8 +468,9 @@ export function summaryRowModels(rows: readonly IgnoredSummaryRow[], adminSees: 
   return rows.map((r) => ({
     key: r.channelConfigId,
     heading: r.ownerNames.length > 0 ? `${r.ownerNames.join(", ")} · ${r.label}` : r.label,
+    note: isMetaKind(r.kind) ? PRIVATE_CONTACTS_COPY.metaSummaryNote : null,
     count: contactsCountText(r.count),
-    last4: adminSees === "countAndLast4" ? [...r.last4] : [],
+    last4: adminSees === "countAndLast4" && !isMetaKind(r.kind) ? [...r.last4] : [],
   }));
 }
 
@@ -428,6 +495,14 @@ export function turnOffNeedsNotice(totalOutOfCrm: number): boolean {
 // ─────────────────────────────────────────────────────────────────────────────
 // Lista pessoal
 // ─────────────────────────────────────────────────────────────────────────────
+
+/** Texto da linha da lista pessoal: "Contato do Instagram" na Meta, telefone formatado no WhatsApp. */
+export function ignoredRowTitle(row: { phone: string; displayLabel?: string; kind?: IgnoredKind }): string {
+  const label = row.displayLabel?.trim();
+  if (label) return label;
+  if (isMetaKind(row.kind)) return row.kind === "messenger" ? "Contato do Messenger" : "Contato do Instagram";
+  return formatPhoneForDisplay(row.phone) || row.phone;
+}
 
 /** "desde 15/12/2026" */
 export function sinceText(setAt: number): string {

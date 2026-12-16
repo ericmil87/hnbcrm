@@ -109,7 +109,7 @@ export type CopyInput =
   // Suporte: `count` = respostas agrupadas ainda não lidas; `subject` é o assunto que o próprio membro escreveu.
   | { type: "support_reply"; ticketNumber: number; subject?: string; kind: "reply" | "resolved"; count?: number }
   // Contatos fora do CRM: sem nome do contato; só a etapa do negócio, o número conectado e "••• 1234".
-  | { type: "private_contact_removed"; actorName?: string; stageName?: string; channelName?: string; phoneLast4: string };
+  | { type: "private_contact_removed"; actorName?: string; stageName?: string; channelName?: string; phoneLast4?: string };
 
 export type CopyOptions = { timeZone?: string | null; now?: number };
 
@@ -703,7 +703,7 @@ export function notificationCopy(input: CopyInput, opts: CopyOptions = {}): Noti
     case "private_contact_removed": {
       const actor = entity(input.actorName, "Alguém");
       const stage = input.stageName ? `Etapa ${entity(input.stageName, "do funil")}` : null;
-      const where = [entity(input.channelName, "Número"), input.phoneLast4].join(" ");
+      const where = [entity(input.channelName, "Número"), input.phoneLast4].filter(Boolean).join(" ");
       return {
         title: `${actor} tirou do CRM um contato com negócio aberto`,
         body: stage ? `${stage} · ${where}` : where,

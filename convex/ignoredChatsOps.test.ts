@@ -15,7 +15,6 @@ import {
   NO_CHANNEL_ERROR,
   NOT_ALLOWED_ERROR,
   UNSET_NOT_ALLOWED_ERROR,
-  WHATSAPP_ONLY_ERROR,
 } from "./lib/ignoredChatsOps";
 
 const modules = import.meta.glob("./**/!(*.*.*)*.*s");
@@ -700,7 +699,7 @@ describe("prévia recusada não vaza nada do par", () => {
     await as(s.ana).mutation(api.ignoredChats.setChatIgnored, { organizationId: s.organizationId, channelConfigId: s.chA, phone: "5585911110000", ack: true });
     for (const phone of [PHONE, "5585911110000"]) {
       const p = await as(s.bruno).query(api.ignoredChats.previewIgnore, { organizationId: s.organizationId, channelConfigId: s.chA, phone });
-      expect(p).toEqual({ allowed: false, refusal: NOT_ALLOWED_ERROR, channelLabel: "Número da Ana", phoneLast4: expect.any(String), ...ZERO_PREVIEW });
+      expect(p).toEqual({ allowed: false, kind: "whatsapp", refusal: NOT_ALLOWED_ERROR, channelLabel: "Número da Ana", phoneLast4: expect.any(String), ...ZERO_PREVIEW });
     }
   });
 
@@ -708,7 +707,7 @@ describe("prévia recusada não vaza nada do par", () => {
     const s = await seed();
     await as(s.ana).mutation(api.ignoredChats.setChatIgnored, { organizationId: s.organizationId, channelConfigId: s.chA, phone: PHONE, ack: true });
     const p = await as(s.bruno).query(api.ignoredChats.previewIgnore, { organizationId: s.organizationId, channelConfigId: s.chA, phone: PHONE });
-    expect(p).toEqual({ allowed: false, refusal: NOT_ALLOWED_ERROR, channelLabel: "Número da Ana", phoneLast4: "••• 4321", ...ZERO_PREVIEW });
+    expect(p).toEqual({ allowed: false, kind: "whatsapp", refusal: NOT_ALLOWED_ERROR, channelLabel: "Número da Ana", phoneLast4: "••• 4321", ...ZERO_PREVIEW });
     // A dona (pode marcar) vê `alreadyIgnored`: aceito, ela já sabe o telefone inteiro.
     const own = await as(s.ana).query(api.ignoredChats.previewIgnore, { organizationId: s.organizationId, channelConfigId: s.chA, phone: PHONE });
     expect(own).toMatchObject({ allowed: true, alreadyIgnored: true });
@@ -724,12 +723,12 @@ describe("prévia recusada não vaza nada do par", () => {
       await ctx.db.patch(s.organizationId, { settings: { ...org.settings, modules: { privateContacts: false } } } as never);
     });
     const p = await as(s.admin).query(api.ignoredChats.previewIgnore, { organizationId: s.organizationId, conversationId });
-    expect(p).toEqual({ allowed: false, refusal: MODULE_OFF_ERROR, channelLabel: "Número da Ana", phoneLast4: "••• 4321", ...ZERO_PREVIEW });
+    expect(p).toEqual({ allowed: false, kind: "whatsapp", refusal: MODULE_OFF_ERROR, channelLabel: "Número da Ana", phoneLast4: "••• 4321", ...ZERO_PREVIEW });
   });
 });
 
 describe("prévia de alvo que não resolve devolve o motivo", () => {
-  test("conversa sem número conectado em org com vários WhatsApp; instagram; outra carteira segue null", async () => {
+  test("conversa sem número conectado em org com vários WhatsApp; instagram (Meta sem número, agora também NO_CHANNEL); outra carteira segue null", async () => {
     const s = await seed();
     const c = await contact(s);
     const l = await lead(s, c);
@@ -739,7 +738,7 @@ describe("prévia de alvo que não resolve devolve o motivo", () => {
       .toEqual({ ...blank, refusal: NO_CHANNEL_ERROR });
     const ig = await conversation(s, l, { channel: "instagram", n: 1 });
     expect(await as(s.admin).query(api.ignoredChats.previewIgnore, { organizationId: s.organizationId, conversationId: ig.conversationId }))
-      .toEqual({ ...blank, refusal: WHATSAPP_ONLY_ERROR });
+      .toEqual({ ...blank, refusal: NO_CHANNEL_ERROR });
     await expect(
       as(s.admin).mutation(api.ignoredChats.setChatIgnored, { organizationId: s.organizationId, conversationId: loose.conversationId, ack: true }),
     ).rejects.toThrow(NO_CHANNEL_ERROR);

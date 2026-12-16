@@ -22,6 +22,27 @@ export async function findIgnoredChat(
   return null;
 }
 
+/** A linha da identidade (Instagram/Messenger) naquele número da Meta; `null` se não há. */
+export async function findIgnoredIdentity(
+  ctx: ReadCtx,
+  args: { channelConfigId: Id<"channelConfigs">; identity: string },
+): Promise<Doc<"ignoredChats"> | null> {
+  if (!args.identity) return null;
+  return await ctx.db
+    .query("ignoredChats")
+    .withIndex("by_channel_config_and_identity", (q) => q.eq("channelConfigId", args.channelConfigId).eq("identity", args.identity))
+    .first();
+}
+
+/** Como `isChatIgnored`, para identidade: `false` SEM NENHUMA leitura com `ignoredCount` ausente/0. */
+export async function isIdentityIgnored(
+  ctx: ReadCtx,
+  args: { channel: { _id: Id<"channelConfigs">; ignoredCount?: number }; identity: string },
+): Promise<boolean> {
+  if (!args.channel.ignoredCount) return false;
+  return (await findIgnoredIdentity(ctx, { channelConfigId: args.channel._id, identity: args.identity })) !== null;
+}
+
 /**
  * Portão barato do ingest: `false` SEM NENHUMA leitura quando o número não tem contato fora do CRM
  * (`ignoredCount` ausente/0). Conta sem o recurso não paga I/O por mensagem.

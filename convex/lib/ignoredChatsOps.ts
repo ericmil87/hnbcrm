@@ -32,12 +32,15 @@ import { internal } from "../_generated/api";
 import {
   canIgnore,
   channelLabel,
+  ignoredKindOf,
   ignoredPhoneCandidates,
+  isMetaIgnoredKind,
   maskPhoneLast4,
   policyOf,
   privateContactsEnabled,
+  type IgnoredKind,
 } from "./ignoredChats";
-import { findIgnoredChat } from "./ignoredChatsDb";
+import { findIgnoredChat, findIgnoredIdentity } from "./ignoredChatsDb";
 import { buildNeedles, redactAuditRowPatch } from "./ignoredChatsRedact";
 import { findContactsByPhoneCandidates } from "./inboundRouting";
 import { canSeeConversationDoc, loadMemberScope } from "./memberScopeDb";
@@ -63,6 +66,8 @@ export const ACK_ERROR = "Confirme que entendeu que não dá para desfazer.";
 export const WHATSAPP_ONLY_ERROR = "Por enquanto só dá para tirar do CRM conversas de WhatsApp.";
 export const NO_CHANNEL_ERROR = "Esta conversa não está ligada a um número conectado.";
 export const INVALID_PHONE_ERROR = "Telefone inválido.";
+export const UNSUPPORTED_CHANNEL_ERROR = "Só dá para tirar do CRM conversas 1:1 de WhatsApp, Instagram e Messenger.";
+export const NO_IDENTITY_ERROR = "Este contato não tem mais identidade neste canal (talvez já tenha saído do CRM).";
 
 // ── Tetos ──
 /** Leads do contato examinados (do mais recente). Acima disso o contato nunca é apagado. */
@@ -131,29 +136,26 @@ async function conversationOnNumber(
   return memo.singleWhatsapp;
 }
 
+type TargetClass = "target" | "otherNumber" | "skip";
+
 /**
- * Leitura pura (query ou mutation), só índices. `createdSince` (varredura): só conversas criadas a partir
- * daí entram como alvo.
+ * Miolo comum (WhatsApp e identidade da Meta): para cada contato, seus leads (do mais recente) e as conversas
+ * de cada lead; `classify` diz o que cada conversa é. Um lead sai inteiro só quando TODAS as conversas dele
+ * (lidas até `LEAD_CONVERSATIONS_SCAN`) são alvo.
  */
-export async function resolveIgnoreTargets(
+async function gatherTargets(
   ctx: ReadCtx,
   args: {
     organizationId: Id<"organizations">;
-    channelConfigId: Id<"channelConfigs">;
-    phone: string;
+    contacts: Doc<"contacts">[];
     createdSince?: number;
-    /** Contato da conversa marcada: entra mesmo com o telefone gravado sem DDI/formatado (busca por grafia falha). */
-    knownContacts?: ReadonlyArray<Doc<"contacts">>;
+    classify: (c: Doc<"conversations">) => Promise<TargetClass>;
   },
 ): Promise<IgnoreTargets> {
-  const contacts = await findContactsByPhoneCandidates(ctx, args.organizationId, args.phone);
-  for (const known of args.knownContacts ?? []) {
-    if (known.organizationId === args.organizationId && !contacts.some((c) => c._id === known._id)) contacts.push(known);
-  }
+  const { contacts } = args;
   const leadsByContact = new Map<Id<"contacts">, Doc<"leads">[]>();
   const conversationsByLead = new Map<Id<"leads">, Doc<"conversations">[]>();
   const leadsById = new Map<Id<"leads">, Doc<"leads">>();
-  let singleWhatsapp: boolean | null = null;
   const targets: Doc<"conversations">[] = [];
   let hasOtherNumberConversation = false;
 
@@ -175,18 +177,11 @@ export async function resolveIgnoreTargets(
         .take(LEAD_CONVERSATIONS_SCAN);
       conversationsByLead.set(lead._id, conversations);
       for (const c of conversations) {
-        if (c.organizationId !== args.organizationId || c.kind === "group" || c.channel !== "whatsapp") continue;
-        let onThisNumber = c.channelConfigId === args.channelConfigId;
-        if (c.channelConfigId === undefined) {
-          // Conversa legada sem número: só é deste número quando a conta tem um WhatsApp só.
-          if (singleWhatsapp === null) {
-            const wa = await whatsappChannelsOf(ctx, args.organizationId);
-            singleWhatsapp = wa.length === 1 && wa[0]._id === args.channelConfigId;
-          }
-          onThisNumber = singleWhatsapp;
-        }
-        if (!onThisNumber) {
-          if (c.channelConfigId !== undefined) hasOtherNumberConversation = true;
+        if (c.organizationId !== args.organizationId) continue;
+        const kind = await args.classify(c);
+        if (kind === "skip") continue;
+        if (kind === "otherNumber") {
+          hasOtherNumberConversation = true;
           continue;
         }
         if (args.createdSince !== undefined && c.createdAt < args.createdSince) continue;
@@ -222,8 +217,74 @@ export async function resolveIgnoreTargets(
 }
 
 /**
+ * Leitura pura (query ou mutation), só índices. `createdSince` (varredura): só conversas criadas a partir
+ * daí entram como alvo.
+ */
+export async function resolveIgnoreTargets(
+  ctx: ReadCtx,
+  args: {
+    organizationId: Id<"organizations">;
+    channelConfigId: Id<"channelConfigs">;
+    phone: string;
+    createdSince?: number;
+    /** Contato da conversa marcada: entra mesmo com o telefone gravado sem DDI/formatado (busca por grafia falha). */
+    knownContacts?: ReadonlyArray<Doc<"contacts">>;
+  },
+): Promise<IgnoreTargets> {
+  const contacts = await findContactsByPhoneCandidates(ctx, args.organizationId, args.phone);
+  for (const known of args.knownContacts ?? []) {
+    if (known.organizationId === args.organizationId && !contacts.some((c) => c._id === known._id)) contacts.push(known);
+  }
+  let singleWhatsapp: boolean | null = null;
+  return await gatherTargets(ctx, {
+    organizationId: args.organizationId,
+    contacts,
+    createdSince: args.createdSince,
+    classify: async (c) => {
+      if (c.kind === "group" || c.channel !== "whatsapp") return "skip";
+      let onThisNumber = c.channelConfigId === args.channelConfigId;
+      if (c.channelConfigId === undefined) {
+        // Conversa legada sem número: só é deste número quando a conta tem um WhatsApp só.
+        if (singleWhatsapp === null) {
+          const wa = await whatsappChannelsOf(ctx, args.organizationId);
+          singleWhatsapp = wa.length === 1 && wa[0]._id === args.channelConfigId;
+        }
+        onThisNumber = singleWhatsapp;
+      }
+      if (!onThisNumber) return c.channelConfigId !== undefined ? "otherNumber" : "skip";
+      return "target";
+    },
+  });
+}
+
+/**
+ * Instagram/Messenger: as conversas 1:1 do CONTATO da identidade NAQUELE número da Meta (mesmo canal e mesmo
+ * `channelConfigId`; conversa de outro canal ou de outra conta do mesmo canal não é alvo). Mesma regra de lead
+ * e de contato do WhatsApp. Só índices.
+ */
+export async function resolveIdentityIgnoreTargets(
+  ctx: ReadCtx,
+  args: {
+    organizationId: Id<"organizations">;
+    channel: Doc<"channelConfigs">;
+    contactId: Id<"contacts">;
+    createdSince?: number;
+  },
+): Promise<IgnoreTargets> {
+  const contact = await ctx.db.get(args.contactId);
+  const contacts = contact && contact.organizationId === args.organizationId ? [contact] : [];
+  return await gatherTargets(ctx, {
+    organizationId: args.organizationId,
+    contacts,
+    createdSince: args.createdSince,
+    classify: async (c) =>
+      c.kind !== "group" && c.channel === args.channel.channel && c.channelConfigId === args.channel._id ? "target" : "skip",
+  });
+}
+
+/**
  * O contato sai junto? Só quando não sobra nada dele na conta: nenhum lead fora dos que saem, nenhuma
- * identidade de Instagram/Messenger, nenhum grupo, nenhum agendamento em aberto (pedido, marcado ou
+ * identidade de Instagram/Messenger (a que está sendo tirada não conta), nenhum grupo, nenhum agendamento em aberto (pedido, marcado ou
  * confirmado, entre os 20 mais recentes: o que a exclusão do contato CANCELARIA fica com o contato). No
  * máximo 3 leituras indexadas (os leads vêm da resolução) e sem relógio: serve à prévia (query).
  */
@@ -232,14 +293,19 @@ export async function contactDeletable(
   contact: Pick<Doc<"contacts">, "_id" | "organizationId">,
   contactLeads: ReadonlyArray<Pick<Doc<"leads">, "_id">>,
   leadIdsToDelete: ReadonlySet<string>,
+  /**
+   * Marcação de Instagram/Messenger: a identidade que está saindo (já apagada pela marcação, ou ainda lida
+   * pela prévia) NÃO mantém o contato por si só; qualquer OUTRA identidade mantém.
+   */
+  removingIdentityId?: Id<"contactChannelIdentities">,
 ): Promise<boolean> {
   if (contactLeads.length > IGNORE_LEADS_CAP) return false;
   if (!contactLeads.every((l) => leadIdsToDelete.has(l._id))) return false;
-  const identity = await ctx.db
+  const identities = await ctx.db
     .query("contactChannelIdentities")
     .withIndex("by_contact", (q) => q.eq("contactId", contact._id))
-    .first();
-  if (identity) return false;
+    .take(2);
+  if (identities.some((i) => i._id !== removingIdentityId)) return false;
   const group = await ctx.db
     .query("groupParticipants")
     .withIndex("by_organization_and_contact", (q) => q.eq("organizationId", contact.organizationId).eq("contactId", contact._id))
@@ -260,11 +326,13 @@ export type PairArgs = {
 
 export type ResolvedPair = {
   channel: Doc<"channelConfigs">;
-  /** Só dígitos. */
+  /** Só dígitos. "" quando o alvo é uma identidade da Meta (`identity` preenchida). */
   phone: string;
   conversation: Doc<"conversations"> | null;
   /** Contato da conversa (forma por conversa); `null` na forma por par. */
   contact: Doc<"contacts"> | null;
+  /** Instagram/Messenger: a identidade (PSID/IGSID) do contato naquele número. `null` no WhatsApp. */
+  identity: Doc<"contactChannelIdentities"> | null;
 };
 
 /**
@@ -284,7 +352,11 @@ export async function resolvePair(
   if (args.conversationId) {
     const conversation = await ctx.db.get(args.conversationId);
     if (!conversation || conversation.organizationId !== org._id) throw new ConvexError("Conversa não encontrada");
-    if (conversation.kind === "group" || conversation.channel !== "whatsapp") throw new ConvexError(WHATSAPP_ONLY_ERROR);
+    if (conversation.kind === "group") throw new ConvexError(UNSUPPORTED_CHANNEL_ERROR);
+    if (conversation.channel === "instagram" || conversation.channel === "messenger") {
+      return await resolveMetaPair(ctx, org, conversation);
+    }
+    if (conversation.channel !== "whatsapp") throw new ConvexError(UNSUPPORTED_CHANNEL_ERROR);
     let channel = conversation.channelConfigId ? await ctx.db.get(conversation.channelConfigId) : null;
     if (!conversation.channelConfigId) {
       const wa = await whatsappChannelsOf(ctx, org._id);
@@ -295,14 +367,34 @@ export async function resolvePair(
     const contact = lead?.contactId ? await ctx.db.get(lead.contactId) : null;
     const phone = contactPairPhone(contact, org);
     if (!phone) throw new ConvexError("Este contato não tem telefone.");
-    return { channel, phone, conversation, contact: contact && contact.organizationId === org._id ? contact : null };
+    return { channel, phone, conversation, contact: contact && contact.organizationId === org._id ? contact : null, identity: null };
   }
   if (!args.channelConfigId || !args.phone) throw new ConvexError("Informe o número conectado e o telefone.");
   const channel = await ctx.db.get(args.channelConfigId);
   if (!channel || channel.organizationId !== org._id) throw new ConvexError("Número não encontrado");
   if (channel.channel !== "whatsapp") throw new ConvexError(WHATSAPP_ONLY_ERROR);
   const phone = normalizeInputPhone(args.phone, org);
-  return { channel, phone, conversation: null, contact: null };
+  return { channel, phone, conversation: null, contact: null, identity: null };
+}
+
+/**
+ * Conversa 1:1 do Instagram/Messenger: o número da Meta é o `channelConfigId` da conversa (estrito, sem
+ * fallback) e o alvo é a identidade do contato naquele número. Sem identidade = erro (não há o que reconhecer
+ * na entrada; é o caso de quem já foi tirado e ainda espera a limpeza).
+ */
+async function resolveMetaPair(ctx: ReadCtx, org: Doc<"organizations">, conversation: Doc<"conversations">): Promise<ResolvedPair> {
+  const channel = conversation.channelConfigId ? await ctx.db.get(conversation.channelConfigId) : null;
+  if (!channel || channel.organizationId !== org._id || channel.channel !== conversation.channel) throw new ConvexError(NO_CHANNEL_ERROR);
+  const lead = conversation.leadId ? await ctx.db.get(conversation.leadId) : null;
+  const contact = lead?.contactId ? await ctx.db.get(lead.contactId) : null;
+  if (!contact || contact.organizationId !== org._id) throw new ConvexError(NO_IDENTITY_ERROR);
+  const identities = await ctx.db
+    .query("contactChannelIdentities")
+    .withIndex("by_contact", (q) => q.eq("contactId", contact._id))
+    .take(50);
+  const identity = identities.find((i) => i.channelConfigId === channel._id && i.organizationId === org._id);
+  if (!identity) throw new ConvexError(NO_IDENTITY_ERROR);
+  return { channel, phone: "", conversation, contact, identity };
 }
 
 /**
@@ -341,9 +433,11 @@ export async function ignoreRefusal(
     channel: Doc<"channelConfigs">;
     scope: MemberScope;
     targets: ReadonlyArray<Doc<"conversations">>;
+    /** Importação .vcf: o módulo desligado não impede PULAR quem já está fora (o portão continua valendo). */
+    skipModuleCheck?: boolean;
   },
 ): Promise<string | null> {
-  if (!privateContactsEnabled(args.org)) return MODULE_OFF_ERROR;
+  if (!args.skipModuleCheck && !privateContactsEnabled(args.org)) return MODULE_OFF_ERROR;
   if (!canIgnore(args.member, policyOf(args.org), args.channel)) return NOT_ALLOWED_ERROR;
   if (!args.scope.all) {
     // Carteira ligada: `anyAgent` não checa visibilidade. O restrito precisa ver TODA conversa que some;
@@ -365,6 +459,8 @@ export async function ignoreRefusal(
 
 export type IgnorePreview = {
   allowed: boolean;
+  /** Tipo do contato: WhatsApp (telefone) ou Instagram/Messenger (identidade). */
+  kind: IgnoredKind;
   refusal?: string;
   alreadyIgnored: boolean;
   channelLabel: string;
@@ -380,29 +476,60 @@ export type IgnorePreview = {
   mixedHistoryPossible: boolean;
 };
 
+/** Alvos do par: por telefone (WhatsApp) ou pelas conversas da identidade no número da Meta. */
+async function resolveTargetsOfPair(ctx: ReadCtx, organizationId: Id<"organizations">, pair: ResolvedPair): Promise<IgnoreTargets> {
+  if (pair.identity) {
+    return await resolveIdentityIgnoreTargets(ctx, {
+      organizationId,
+      channel: pair.channel,
+      contactId: pair.identity.contactId,
+    });
+  }
+  return await resolveIgnoreTargets(ctx, {
+    organizationId,
+    channelConfigId: pair.channel._id,
+    phone: pair.phone,
+    knownContacts: pair.contact ? [pair.contact] : [],
+  });
+}
+
+async function findExistingRow(ctx: ReadCtx, pair: ResolvedPair): Promise<Doc<"ignoredChats"> | null> {
+  return pair.identity
+    ? await findIgnoredIdentity(ctx, { channelConfigId: pair.channel._id, identity: pair.identity.externalId })
+    : await findIgnoredChat(ctx, { channelConfigId: pair.channel._id, phone: pair.phone });
+}
+
+function pairKind(pair: ResolvedPair): IgnoredKind {
+  return ignoredKindOf(pair.channel.channel) ?? "whatsapp";
+}
+
+/** "••• 4321" no WhatsApp; "" na Meta (a identidade da plataforma nunca sai, nem mascarada). */
+function pairLast4(pair: ResolvedPair): string {
+  return pair.identity ? "" : maskPhoneLast4(pair.phone);
+}
+
+function kindLabel(kind: IgnoredKind): string {
+  return kind === "instagram" ? "Instagram" : kind === "messenger" ? "Messenger" : "WhatsApp";
+}
+
 export async function buildIgnorePreview(
   ctx: ReadCtx,
   args: { org: Doc<"organizations">; member: Doc<"teamMembers">; pair: ResolvedPair; scope: MemberScope },
 ): Promise<IgnorePreview> {
   const { org, pair } = args;
-  const targets = await resolveIgnoreTargets(ctx, {
-    organizationId: org._id,
-    channelConfigId: pair.channel._id,
-    phone: pair.phone,
-    knownContacts: pair.contact ? [pair.contact] : [],
-  });
+  const targets = await resolveTargetsOfPair(ctx, org._id, pair);
   const refusal = await ignoreRefusal(ctx, { ...args, channel: pair.channel, targets: targets.targetConversations });
   // Recusado: só o motivo e o que a pessoa já digitou/vê (número e 4 dígitos). Nada sobre o par (se já está
   // fora do CRM, quantas conversas, negócio aberto): a prévia não pode virar sonda de número alheio.
   // Aceito: quem PODE marcar (dono/admin) e já sabe o telefone inteiro descobre `alreadyIgnored`.
   if (refusal !== null) return refusedPreview(refusal, pair);
-  const existing = await findIgnoredChat(ctx, { channelConfigId: pair.channel._id, phone: pair.phone });
+  const existing = await findExistingRow(ctx, pair);
   const portfolioOn = modulesOf(org).memberScope;
   const deleteIds = new Set<string>(targets.leadsToDelete.map((l) => l._id));
 
   let contactWillBeDeleted = false;
   for (const contact of targets.contacts) {
-    if (await contactDeletable(ctx, contact, targets.leadsByContact.get(contact._id) ?? [], deleteIds)) {
+    if (await contactDeletable(ctx, contact, targets.leadsByContact.get(contact._id) ?? [], deleteIds, pair.identity?._id)) {
       contactWillBeDeleted = true;
       break;
     }
@@ -429,12 +556,13 @@ export async function buildIgnorePreview(
   }
   const hasTargets = targets.targetConversations.length > 0;
   const mixedHistoryPossible =
-    !portfolioOn && hasTargets && (await whatsappChannelsOf(ctx, org._id)).length >= 2;
+    !pair.identity && !portfolioOn && hasTargets && (await whatsappChannelsOf(ctx, org._id)).length >= 2;
   return {
     allowed: true,
+    kind: pairKind(pair),
     alreadyIgnored: existing !== null,
     channelLabel: channelLabel(pair.channel),
-    phoneLast4: maskPhoneLast4(pair.phone),
+    phoneLast4: pairLast4(pair),
     messageCount: targets.targetConversations.reduce((n, c) => n + (c.messageCount ?? 0), 0),
     conversationsToDelete: targets.targetConversations.length,
     leadWillBeDeleted: targets.leadsToDelete.length > 0,
@@ -442,7 +570,7 @@ export async function buildIgnorePreview(
     openDeal,
     aiHandled,
     campaignOrAdOrigin,
-    conversationOnOtherNumber: !portfolioOn && !hasTargets && targets.hasOtherNumberConversation,
+    conversationOnOtherNumber: !pair.identity && !portfolioOn && !hasTargets && targets.hasOtherNumberConversation,
     mixedHistoryPossible,
   };
 }
@@ -451,9 +579,10 @@ function refusedPreview(refusal: string, pair: ResolvedPair): IgnorePreview {
   return {
     allowed: false,
     refusal,
+    kind: pairKind(pair),
     alreadyIgnored: false,
     channelLabel: channelLabel(pair.channel),
-    phoneLast4: maskPhoneLast4(pair.phone),
+    phoneLast4: pairLast4(pair),
     messageCount: 0,
     conversationsToDelete: 0,
     leadWillBeDeleted: false,
@@ -499,20 +628,15 @@ export async function setChatIgnoredCore(
   const { org, member, pair } = args;
   const channel = pair.channel;
   if (channel.organizationId !== org._id || member.organizationId !== org._id) throw new ConvexError(NOT_ALLOWED_ERROR);
-  if (channel.channel !== "whatsapp") throw new ConvexError(WHATSAPP_ONLY_ERROR);
+  if (channel.channel !== "whatsapp" && !pair.identity) throw new ConvexError(WHATSAPP_ONLY_ERROR);
   const now = Date.now();
   const scope = await loadMemberScope(ctx, member, org);
-  const targets = await resolveIgnoreTargets(ctx, {
-    organizationId: org._id,
-    channelConfigId: channel._id,
-    phone: pair.phone,
-    knownContacts: pair.contact ? [pair.contact] : [],
-  });
+  const targets = await resolveTargetsOfPair(ctx, org._id, pair);
   const refusal = await ignoreRefusal(ctx, { org, member, channel, scope, targets: targets.targetConversations });
   if (refusal) throw new ConvexError(refusal);
   if (args.ack !== true) throw new ConvexError(ACK_ERROR);
 
-  const existing = await findIgnoredChat(ctx, { channelConfigId: channel._id, phone: pair.phone });
+  const existing = await findExistingRow(ctx, pair);
   if (existing) {
     // Repetição (ou sobra de um ingest atrasado): sem linha nova nem contagem; a limpeza é idempotente.
     if (targets.targetConversations.length > 0) {
@@ -527,14 +651,19 @@ export async function setChatIgnoredCore(
     };
   }
 
-  const phone = storedPhone(pair.phone, targets.contacts);
+  const identity = pair.identity;
+  // Meta: `phone` fica "" e a chave é a identidade; a linha da identidade some AGORA (nome/@usuário saem do
+  // banco e a pessoa não é religada: o portão descarta o que chegar antes de recriá-la).
+  const phone = identity ? "" : storedPhone(pair.phone, targets.contacts);
   const ignoredChatId = await ctx.db.insert("ignoredChats", {
     organizationId: org._id,
     channelConfigId: channel._id,
     phone,
+    ...(identity ? { identity: identity.externalId } : {}),
     setBy: member._id,
     setAt: now,
   });
+  if (identity) await ctx.db.delete(identity._id);
   await ctx.db.patch(channel._id, { ignoredCount: (channel.ignoredCount ?? 0) + 1, updatedAt: now });
 
   const targetIds = new Set<string>(targets.targetConversations.map((c) => c._id));
@@ -542,7 +671,9 @@ export async function setChatIgnoredCore(
   await deletePendingActionsOf(ctx, org._id, targetIds);
 
   const label = channelLabel(channel);
-  const last4 = maskPhoneLast4(phone);
+  const isMeta = identity !== null;
+  const last4 = isMeta ? "" : maskPhoneLast4(phone);
+  const kind = pairKind(pair);
   await ctx.db.insert("auditLogs", {
     organizationId: org._id,
     entityType: "channelConfig",
@@ -554,13 +685,16 @@ export async function setChatIgnoredCore(
       via: "private_contacts",
       op: "ignore",
       ignoredChatId,
+      kind,
       channelLabel: label,
-      phoneLast4: last4,
+      ...(isMeta ? {} : { phoneLast4: last4 }),
       conversationsToDelete: targets.targetConversations.length,
       leadsToDelete: targets.leadsToDelete.length,
       hadOpenDeal: targets.openDealLead !== null,
     },
-    description: `${member.name} tirou do CRM o contato ${last4} em ${label}`,
+    description: isMeta
+      ? `${member.name} tirou do CRM um contato do ${kindLabel(kind)} em ${label}`
+      : `${member.name} tirou do CRM o contato ${last4} em ${label}`,
     severity: "high",
     createdAt: now,
   });
@@ -572,7 +706,7 @@ export async function setChatIgnoredCore(
       type: "note",
       actorId: member._id,
       actorType: "human",
-      content: `Conversa de WhatsApp em ${label} tirada do CRM por ${member.name}`,
+      content: `Conversa de ${kindLabel(kind)} em ${label} tirada do CRM por ${member.name}`,
       metadata: { via: "private_contacts", channelConfigId: channel._id },
       createdAt: now,
     });
@@ -668,6 +802,7 @@ async function notifyAdminsOfRemovedDeal(
     actor: Doc<"teamMembers">;
     channel: Doc<"channelConfigs">;
     label: string;
+    /** "" na Meta (sem telefone). */
     last4: string;
     stageName?: string;
   },
@@ -689,10 +824,10 @@ async function notifyAdminsOfRemovedDeal(
         actorName: args.actor.name,
         stageName: args.stageName,
         channelName: args.label,
-        phoneLast4: args.last4,
+        ...(args.last4 ? { phoneLast4: args.last4 } : {}),
       }),
       channelConfigId: args.channel._id,
-      data: { phoneLast4: args.last4 },
+      data: args.last4 ? { phoneLast4: args.last4 } : {},
       actorId: args.actor._id,
       org: args.org,
     });
@@ -764,7 +899,8 @@ export async function unsetChatIgnoredCore(
     await ctx.db.patch(channel._id, { ignoredCount: Math.max(0, (channel.ignoredCount ?? 0) - 1), updatedAt: now });
   }
   const label = channel ? channelLabel(channel) : "número removido";
-  const last4 = maskPhoneLast4(row.phone);
+  const isMeta = row.identity !== undefined;
+  const last4 = isMeta ? "" : maskPhoneLast4(row.phone);
   await ctx.db.insert("auditLogs", {
     organizationId: org._id,
     entityType: "channelConfig",
@@ -777,11 +913,13 @@ export async function unsetChatIgnoredCore(
       op: "unignore",
       ignoredChatId: row._id,
       channelLabel: label,
-      phoneLast4: last4,
+      ...(isMeta ? { kind: ignoredKindOf(channel?.channel ?? "") ?? "instagram" } : { phoneLast4: last4 }),
       setBy: row.setBy,
       moduleEnabled: privateContactsEnabled(org),
     },
-    description: `${member.name} devolveu ao CRM o contato ${last4} em ${label}`,
+    description: isMeta
+      ? `${member.name} devolveu ao CRM um contato do ${channel?.channel === "messenger" ? "Messenger" : "Instagram"} em ${label}`
+      : `${member.name} devolveu ao CRM o contato ${last4} em ${label}`,
     severity: "medium",
     createdAt: now,
   });
@@ -1150,6 +1288,18 @@ async function deleteSideRows(
 // Varredura (+120 s) e cascata do número excluído
 // ─────────────────────────────────────────────────────────────────────────────
 
+async function findIdentityRow(
+  ctx: ReadCtx,
+  channel: Doc<"channelConfigs">,
+  externalId: string,
+): Promise<Doc<"contactChannelIdentities"> | null> {
+  const identity = await ctx.db
+    .query("contactChannelIdentities")
+    .withIndex("by_channel_config_and_external_id", (q) => q.eq("channelConfigId", channel._id).eq("externalId", externalId))
+    .first();
+  return identity && identity.organizationId === channel.organizationId ? identity : null;
+}
+
 /**
  * Re-resolve o par e limpa o que um ingest com snapshot velho gravou a partir da marcação (folga de 60 s):
  *  - conversas do número criadas desde então (silencia agora, limpeza pelo job);
@@ -1162,12 +1312,28 @@ export async function sweepIgnoredChat(ctx: MutationCtx, ignoredChatId: Id<"igno
   const row = await ctx.db.get(ignoredChatId);
   if (!row) return 0;
   const since = row.setAt - SWEEP_SLACK_MS;
-  const targets = await resolveIgnoreTargets(ctx, {
-    organizationId: row.organizationId,
-    channelConfigId: row.channelConfigId,
-    phone: row.phone,
-    createdSince: since,
-  });
+  let targets: IgnoreTargets;
+  if (row.identity !== undefined) {
+    // Meta: a marcação apagou a identidade; um ingest com snapshot velho pode tê-la recriado (contato e lead
+    // novos). Acha pela chave, apaga de novo e limpa o que ela trouxe.
+    const channel = await ctx.db.get(row.channelConfigId);
+    const identity = channel ? await findIdentityRow(ctx, channel, row.identity) : null;
+    if (!channel || !identity) return 0;
+    targets = await resolveIdentityIgnoreTargets(ctx, {
+      organizationId: row.organizationId,
+      channel,
+      contactId: identity.contactId,
+      createdSince: since,
+    });
+    await ctx.db.delete(identity._id);
+  } else {
+    targets = await resolveIgnoreTargets(ctx, {
+      organizationId: row.organizationId,
+      channelConfigId: row.channelConfigId,
+      phone: row.phone,
+      createdSince: since,
+    });
+  }
   const orphanLeads: Id<"leads">[] = [];
   for (const contact of targets.contacts) {
     for (const lead of targets.leadsByContact.get(contact._id) ?? []) {
