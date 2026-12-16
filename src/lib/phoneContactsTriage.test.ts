@@ -100,11 +100,11 @@ describe("buildTriageRows", () => {
     const { rows } = buildTriageRows(
       [
         c({ fullName: "Mãe", phones: [tel("81999990001")] }),
-        c({ fullName: "Kenji Kawano Filho", phones: [tel("81999990002")] }),
+        c({ fullName: "Davi Moreira Filho", phones: [tel("81999990002")] }),
         c({ fullName: "Cliente Novo", phones: [tel("81999990003")] }),
       ],
       "55",
-      ["Kawano"],
+      ["Moreira"],
     );
     expect(rows.map((r) => r.familyHint)).toEqual([true, true, false]);
     expect(initialChoices(rows)).toEqual({ [rows[0].key]: "personal", [rows[1].key]: "personal" });

@@ -238,7 +238,7 @@ describe("copilot SSE golden", { timeout: 30_000 }, () => {
     const t = convexTest(schema, modules);
     const s = await seed(t);
     const calls = stubLlm([
-      toolFrames("createTask", JSON.stringify({ title: "Ligar para a Rejane" })),
+      toolFrames("createTask", JSON.stringify({ title: "Ligar para a Marina" })),
       textFrames("Tarefa criada."),
     ]);
     const asUser = t.withIdentity({ subject: `${s.userId}|s1` });
@@ -254,7 +254,7 @@ describe("copilot SSE golden", { timeout: 30_000 }, () => {
       threadMessages: await ctx.db.query("copilotMessages").collect(),
     }));
     expect(persisted.tasks).toHaveLength(1);
-    expect(persisted.tasks[0].title).toBe("Ligar para a Rejane");
+    expect(persisted.tasks[0].title).toBe("Ligar para a Marina");
     // O copiloto age COMO o usuário: criador e responsável são o membro humano.
     expect(persisted.tasks[0].createdBy).toEqual(s.memberId);
     expect(persisted.tasks[0].assignedTo).toEqual(s.memberId);

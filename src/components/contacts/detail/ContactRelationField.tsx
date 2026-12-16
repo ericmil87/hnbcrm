@@ -6,7 +6,7 @@ import { cn } from "@/lib/utils";
 
 interface ContactRelationFieldProps {
   relation: ContactRelation | undefined;
-  /** "Marcado por Kenji em 18/11/2026 (pelo Telegram)" ou `null`. */
+  /** "Marcado por Davi em 18/11/2026 (pelo Telegram)" ou `null`. */
   metaLine: string | null;
   /** `contacts:edit`: sem ele o campo só informa. */
   canEdit: boolean;

@@ -8,10 +8,11 @@ import { findPasswordAccountsAnyCase } from "./authHelpers";
 import { maskEmailForLog } from "./lib/emailAddress";
 import { isMembershipRevoked } from "./lib/auth";
 import { isPlatformAdminUser, parsePlatformAdminEmails } from "./lib/platformAdmin";
-import { emptyDayCounters, spDayKey } from "./lib/platformStats";
-import { channelConnectedAtOf } from "./lib/platformActivation";
+import { emptyDayCounters, previousSpDay, spDayKey } from "./lib/platformStats";
+import { channelConnectedAtOf, earliestAiAttendanceAt } from "./lib/platformActivation";
 import { emptyFleetAcc } from "./lib/platformFeatureUsage";
 import { catalogSignature, runFeatureUsageBatch } from "./platformFeatureUsage";
+import { countFirstAiAttendanceOfDay, refreshFirstAiAttendanceOfDay } from "./platformStats";
 
 // ── Bootstrap do super-admin ──────────────────────────────────────────────────────
 
@@ -366,6 +367,129 @@ export const internalBackfillPlatformStats = internalMutation({
     const totals = zeroRebuilt();
     for (const d of acc) for (const k of REBUILT_KEYS) totals[k] += d[k];
     return { dryRun, phase, processed, written, stamped, days: acc.length, done: next === null, totals, next };
+  },
+});
+
+// ── Histórico do passo "1º atendimento da IA" ─────────────────────────────────────
+
+const firstAiPhaseValidator = v.union(v.literal("stamp"), v.literal("recount"));
+/** Orgs lidas por execução (cada org sem carimbo custa 1 leitura indexada; cada carimbo é 1 patch). */
+const FIRST_AI_PAGE_DEFAULT = 100;
+const FIRST_AI_PAGE_MAX = 150;
+
+/**
+ * Backfill de `organizations.firstAiAttendanceAt` e de `platformDailyStats.orgsFirstAiAttendance`
+ * (o passo do funil nasceu sem histórico). Duas fases paginadas por cursor:
+ *  - `stamp`: percorre `organizations`; para cada org NÃO demo e SEM carimbo lê o atendimento mais
+ *    antigo pela MESMA função do caminho ao vivo (`earliestAiAttendanceAt`) e carimba uma vez
+ *    (`patch` só se o carimbo ainda está ausente; a página inteira é uma transação, então reexecutar
+ *    é inofensivo). Org sem atendimento não é tocada.
+ *  - `recount`: percorre o índice `by_first_ai_attendance_at` e, para cada dia (SP) que aparece na
+ *    página, regrava o contador pela escrita já existente (`refreshFirstAiAttendanceOfDay`: conta e
+ *    substitui). Hoje e ontem ficam com o cron de 30 min. Um dia dividido entre páginas é só
+ *    recontado duas vezes (idempotente).
+ * `dryRun` (padrão true) processa UMA página da fase e devolve o plano e `next` (args para continuar
+ * à mão); a execução real se reagenda até o fim (stamp -> recount). Saída sem PII: contagens, dias
+ * e ids de org mascarados (4 últimos caracteres).
+ */
+export const internalBackfillFirstAiAttendance = internalMutation({
+  args: {
+    dryRun: v.optional(v.boolean()),
+    phase: v.optional(firstAiPhaseValidator),
+    cursor: v.optional(v.union(v.string(), v.null())),
+    pageSize: v.optional(v.number()),
+  },
+  returns: v.object({
+    dryRun: v.boolean(),
+    phase: firstAiPhaseValidator,
+    /** Orgs (stamp) ou orgs carimbadas (recount) lidas nesta página. */
+    processed: v.number(),
+    /** Carimbos que seriam gravados (dry run) ou foram gravados (stamp). */
+    stamped: v.number(),
+    /** Orgs puladas por serem de demonstração. */
+    skippedDemo: v.number(),
+    /** Dias de `platformDailyStats` que mudam (dry run) ou foram regravados (recount). */
+    daysWritten: v.number(),
+    /** Plano da página: dia (SP) -> orgs. Em `stamp` são os carimbos novos; em `recount`, a contagem do dia. */
+    days: v.array(v.object({ day: v.string(), orgs: v.number() })),
+    sampleOrgs: v.array(v.string()),
+    done: v.boolean(),
+    next: v.union(v.null(), v.object({ phase: firstAiPhaseValidator, cursor: v.union(v.string(), v.null()) })),
+  }),
+  handler: async (ctx, args) => {
+    const dryRun = args.dryRun !== false;
+    const phase = args.phase ?? "stamp";
+    const cursor = args.cursor ?? null;
+    const pageSize = Math.min(FIRST_AI_PAGE_MAX, Math.max(10, Math.floor(Number.isFinite(args.pageSize) ? (args.pageSize as number) : FIRST_AI_PAGE_DEFAULT)));
+    const now = Date.now();
+    const perDay = new Map<string, number>();
+    const sample: string[] = [];
+    let processed = 0;
+    let stamped = 0;
+    let skippedDemo = 0;
+    let daysWritten = 0;
+    let isDone: boolean;
+    let continueCursor: string;
+
+    if (phase === "stamp") {
+      const page = await ctx.db.query("organizations").paginate({ cursor, numItems: pageSize });
+      for (const o of page.page) {
+        processed++;
+        if (o.firstAiAttendanceAt !== undefined) continue;
+        if (o.settings?.demoMode === true) {
+          skippedDemo++;
+          continue;
+        }
+        const at = await earliestAiAttendanceAt(ctx, o._id);
+        if (at === null) continue;
+        stamped++;
+        const day = spDayKey(at);
+        perDay.set(day, (perDay.get(day) ?? 0) + 1);
+        if (sample.length < 5) sample.push(`…${String(o._id).slice(-4)}`);
+        if (!dryRun) await ctx.db.patch(o._id, { firstAiAttendanceAt: at });
+      }
+      isDone = page.isDone;
+      continueCursor = page.continueCursor;
+    } else {
+      const today = spDayKey(now);
+      const frozen = new Set([today, previousSpDay(today)]); // o cron de 30 min cuida de hoje e ontem
+      const page = await ctx.db
+        .query("organizations")
+        .withIndex("by_first_ai_attendance_at", (q) => q.gte("firstAiAttendanceAt", 0))
+        .paginate({ cursor, numItems: pageSize });
+      const days = new Set<string>();
+      for (const o of page.page) {
+        processed++;
+        if (o.settings?.demoMode === true || o.firstAiAttendanceAt === undefined) continue;
+        days.add(spDayKey(o.firstAiAttendanceAt));
+      }
+      for (const day of [...days].sort()) {
+        if (frozen.has(day)) continue;
+        const count = await countFirstAiAttendanceOfDay(ctx, day);
+        perDay.set(day, count);
+        const doc = await ctx.db
+          .query("platformDailyStats")
+          .withIndex("by_day", (q) => q.eq("day", day))
+          .first();
+        if ((doc?.orgsFirstAiAttendance ?? 0) === count) continue;
+        daysWritten++;
+        if (!dryRun) await refreshFirstAiAttendanceOfDay(ctx, day, now);
+      }
+      isDone = page.isDone;
+      continueCursor = page.continueCursor;
+    }
+
+    const next = isDone ? (phase === "stamp" ? { phase: "recount" as const, cursor: null } : null) : { phase, cursor: continueCursor };
+    if (!dryRun && next) {
+      await ctx.scheduler.runAfter(0, internal.opsPlatformAdmin.internalBackfillFirstAiAttendance, {
+        dryRun: false,
+        phase: next.phase,
+        cursor: next.cursor,
+        pageSize,
+      });
+    }
+    const days = [...perDay.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([day, orgs]) => ({ day, orgs }));
+    return { dryRun, phase, processed, stamped, skippedDemo, daysWritten, days, sampleOrgs: sample, done: next === null, next };
   },
 });
 

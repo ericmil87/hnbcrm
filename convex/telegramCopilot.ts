@@ -72,7 +72,7 @@ export const DRAFT_THROTTLE_MS = 1000;
  */
 export const VOICE_VOCABULARY = [
   "HNBCRM", "CRM", "leads", "lead", "funil", "etapa", "repasse", "Copiloto", "Atendente", "WhatsApp", "Telegram",
-  "Pix", "follow-up", "tarefa", "pipeline", "Kenji", "Maracaípe", "Porto de Galinhas",
+  "Pix", "follow-up", "tarefa", "pipeline", "Maracaípe", "Porto de Galinhas",
 ];
 export function voicePrompt(orgName: string, memberName: string | undefined): string {
   const first = memberName?.trim().split(/\s+/)[0];

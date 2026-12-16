@@ -320,7 +320,7 @@ describe("vínculo por /start <code>", () => {
 
   test("segunda org do mesmo usuário: dois vínculos, org ativa troca", async () => {
     const s = await seed();
-    const org2 = await seedOrg({ name: "Aos Filhos da Terra", slug: "terra" });
+    const org2 = await seedOrg({ name: "Casa Lumiar", slug: "terra" });
     const member2 = await seedMember(org2, s.userId);
     await link(s.userId, s.organizationId);
     calls = [];
@@ -329,7 +329,7 @@ describe("vínculo por /start <code>", () => {
     expect((await linksOf(member2))[0].status).toBe("active");
     expect(await chatRow(CHAT_A)).toMatchObject({ activeOrganizationId: org2, activeTeamMemberId: member2 });
     const text = sent()[0].body.text as string;
-    expect(text).toContain("· Aos Filhos da Terra");
+    expect(text).toContain("· Casa Lumiar");
     expect(text).toContain("também está conectado a <b>Acme Corp</b>");
   });
 

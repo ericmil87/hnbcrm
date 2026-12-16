@@ -119,6 +119,11 @@ Duas consultas só de leitura, para avisar os clientes afetados antes do deploy 
 - `npx convex run opsWebhookSecrets:internalListWebhooksAtRisk '{}'`: webhooks ativos com `http://`, destino na rede interna ou sem segredo (só id, conta, servidor e motivo).
 - `npx convex run opsApiKeys:internalListKeysWithStoredPermissions '{}'`: chaves com permissões próprias gravadas, que passam a valer o menor entre chave e membro.
 - `npx convex run opsApiKeys:internalListKeysAffectedByWriteLevels '{}'`: chaves ativas que perdem escrita pelos níveis novos (`no_write:leads|inbox|tasks`), que passam a alterar só os próprios leads/tarefas (`own_only:*`) ou cujas permissões gravadas passam do membro (`stored_narrowed`); só ids, nome da chave, papel e motivos.
+### Painel da plataforma: histórico do "1º atendimento da IA" e `except:` seguro
+
+- **Histórico do novo passo do funil.** Empresas que já tinham atendimento da IA antes do passo existir passam a ser marcadas com a data real do primeiro atendimento, e os dias antigos do funil são preenchidos (antes apareciam zerados e distorciam as taxas de conversão). Demonstração não conta.
+- **`except:` sem conta válida fica desligado.** Na configuração da coleta do painel de métricas, a opção "todas menos estas" só vale quando todas as contas da lista são válidas; lista vazia ou com qualquer erro de digitação deixa a coleta desligada, em vez de ligá-la para todas, inclusive a que se queria excluir.
+
 ### Aviso quando o funil tem mais leads do que a tela mostra
 
 - **Funil com mais de 200 leads ativos agora avisa.** O quadro e a lista mostram os 200 leads mais recentes; antes os mais antigos ficavam de fora sem nenhum aviso. Agora uma faixa discreta diz "Mostrando os 200 leads mais recentes de N" (ou "de mais de 500" quando passa disso). Não aparece em funil pequeno nem nos arquivados.

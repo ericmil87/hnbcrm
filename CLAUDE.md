@@ -12,7 +12,7 @@ HNBCRM: multi-tenant CRM where humans and AI agents work as one team. Backend **
 
 ```bash
 npm run dev              # Vite + Convex dev (DEV deployment) in parallel
-npm run test             # vitest + convex-test (≈2.4k tests, ~2 min)
+npm run test             # vitest + convex-test (≈979 test files, ≈17.4k tests, ≈5 min locally, ~11 min in CI)
 npm run lint             # tsc (convex, app) → convex dev --once (pushes DEV) → vite build
 npx tsc -p convex && npx tsc -p tsconfig.app.json && npx tsc -p tsconfig.node.json   # typecheck only (what CI runs)
 npx convex dev --once    # push schema/functions to DEV, no watch
@@ -42,6 +42,7 @@ Rules: (1) no flag = DEV; PROD only with `--prod` (`run`, `env`, `data`, `logs`,
 - **REST** (`convex/router.ts`): every route has an entry in `ROUTE_PERMISSIONS` and calls `requireRoutePermission` (fail-closed; `routerPermissions.test.ts`).
 - **AI is opt-in per org** (`aiConfig.enabled` + LGPD ack); eligibility is re-checked inside the transactional commit; anything the model could send to a customer passes the output guard (`convex/lib/llmOutputGuard.ts`). Details: `.claude/rules/ai-pipeline.md`.
 - **Secrets**: never commit tokens (`secretScan.test.ts`), never log full phone numbers or e-mails in ops output, never persist WhatsApp `MediaKey` material.
+- **Customer data**: tracked files never name real customer orgs or people (use fictional names); customer notes live in `temp/` (gitignored). `customerNamesScan.test.ts` fails the build (digests only, see its header).
 - **UI**: PT-BR copy, mobile-first, `lucide-react` icons (no emoji), 44 px touch targets, Estilo WhatsApp theme default (also WhatsApp escuro, Escuro, Claro; tokens only).
 - **Git**: no AI attribution lines (no `Co-Authored-By: Claude`) in commits or PRs. Branch → PR → review → merge; `main` deploys PROD via Vercel.
 
@@ -55,8 +56,8 @@ Rules: (1) no flag = DEV; PROD only with `--prod` (`run`, `env`, `data`, `logs`,
 
 ## Where to look
 
-- `docs/architecture/README.md` — map of 21 area files (auth, e-mail, WhatsApp bridge, groups, campaigns, AI attendant/vision/core, leads, inbox, tasks, central, export/import, security, frontend, ops). Read the area file before touching the area.
-- `.claude/rules/` — auto-loaded by path: `convex-official`, `backend-invariants` (convex/**), `whatsapp-bridge`, `ai-pipeline`, `frontend` (src/**), `tests` (*.test.ts).
+- `docs/architecture/README.md` — map of 31 area files (auth, e-mail, WhatsApp bridge, groups, campaigns, AI attendant/vision/core, leads, inbox, tasks, central, export/import, security, frontend, ops). Read the area file before touching the area.
+- `.claude/rules/` — auto-loaded by path: `convex-official`, `backend-invariants` (convex/**), `whatsapp-bridge`, `ai-pipeline`, `meta-messaging`, `telegram`, `agenda`, `dashboard`, `billing`, `frontend` (src/**), `tests` (*.test.ts).
 - Skills: `/convex-ops` (dev×prod runbook, ops catalog), `/release` (version bump, CHANGELOG, docs). Agents: `frontend-specialist`, `convex-backend`, `reviewer`.
 - `CHANGELOG.md` (PT-BR, user-facing). Plans, status logs, ops runbooks and `docs/perf/` are LOCAL files (gitignored, see `CLAUDE.local.md`); `docs/architecture/` is the public, anonymized record.
 

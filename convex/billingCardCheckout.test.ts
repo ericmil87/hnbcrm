@@ -396,7 +396,7 @@ describe("mensal por fatura exige o aceite só com method (D9)", () => {
 });
 
 describe("VIP (legacy + quiet) e quiet: cartão self-service recusado (D11)", () => {
-  test("org quiet (como Kenji/AFT) com a flag ligada: cartão indisponível, nenhuma chamada", async () => {
+  test("org quiet (como as contas VIP) com a flag ligada: cartão indisponível, nenhuma chamada", async () => {
     vi.stubEnv("BILLING_CARD_CHECKOUT", "on");
     const vip = await seed({ status: "legacy", quiet: true, updatedAt: NOW });
     expect((await preview(vip)).methods).toEqual({ card: false, invoice: false });

@@ -1983,7 +1983,7 @@ export const internalClaimForProcessing = internalMutation({
         texto: historyTextOf(m, { visionEnabled }),
         // Data LEGÍVEL ("dom 22/11 22:29"), não epoch: o modelo não converte
         // 1795447560734 em dia, então repetia "amanhã às 10h" numa frase escrita
-        // na véspera (Kenji, 23/11/2026). Só com a data na própria mensagem ele
+        // na véspera (caso real de um cliente, 23/11/2026). Só com a data na própria mensagem ele
         // consegue confrontar o "amanhã" antigo com o agora do bloco de data.
         em: formatLocalShort(m.createdAt, timezone),
       }));

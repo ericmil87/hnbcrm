@@ -190,12 +190,12 @@ describe("goldens (§4)", () => {
         handoff: undefined,
         conversation: undefined,
         lastInbound: undefined,
-        lead: { id: LID, title: "Rejane Alves", value: 1200 },
-        task: { id: TID, title: "Ligar para Dona Rejane sobre a renovação", dueDate: NOW + 3600_000, status: "pending" },
+        lead: { id: LID, title: "Marina Alves", value: 1200 },
+        task: { id: TID, title: "Ligar para Dona Marina sobre a renovação", dueDate: NOW + 3600_000, status: "pending" },
       }),
     });
     expect(card.text).toBe(
-      '<b>📌 Tarefa vence em breve · 15:31</b>\n\n"Ligar para Dona Rejane sobre a renovação" · lead Rejane Alves · R$ 1.200',
+      '<b>📌 Tarefa vence em breve · 15:31</b>\n\n"Ligar para Dona Marina sobre a renovação" · lead Marina Alves · R$ 1.200',
     );
     expect(card.keyboard).toEqual([
       [
