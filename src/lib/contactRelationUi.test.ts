@@ -14,6 +14,12 @@ import {
   relationLabel,
   relationMetaLine,
   relationSheetTitle,
+  relationSheetTitleFor,
+  relationSheetModel,
+  relationSheetSubtitle,
+  RELATION_SHEET_TYPES,
+  type RelationSheetMode,
+  type ContactRelation,
   shortName,
   undoArgs,
   restoreLeadFor,
@@ -199,5 +205,60 @@ describe("avisos sem permissão e na criação de lead", () => {
     expect(offBusinessLeadWarning("supplier", false)).toBe(
       "Este contato está como Fornecedor. Ao criar o lead ele continua sem IA."
     );
+  });
+});
+
+describe("folha Quem é …? (relationSheetModel)", () => {
+  const cases: {
+    mode: RelationSheetMode;
+    bulk: boolean;
+    current: ContactRelation | null | undefined;
+    lead: "none" | "button" | "row";
+    leadCurrent: boolean;
+  }[] = [
+    // Não é cliente…: nunca Lead para quem é lead ou não tem tipo
+    { mode: "notCustomer", bulk: false, current: undefined, lead: "none", leadCurrent: false },
+    { mode: "notCustomer", bulk: false, current: null, lead: "none", leadCurrent: false },
+    { mode: "notCustomer", bulk: false, current: "customer", lead: "none", leadCurrent: false },
+    { mode: "notCustomer", bulk: false, current: "personal", lead: "button", leadCurrent: false },
+    { mode: "notCustomer", bulk: true, current: undefined, lead: "none", leadCurrent: false },
+    { mode: "notCustomer", bulk: true, current: "personal", lead: "none", leadCurrent: false },
+    // Trocar tipo… e lote em Contatos
+    { mode: "change", bulk: false, current: undefined, lead: "row", leadCurrent: false },
+    { mode: "change", bulk: false, current: "customer", lead: "row", leadCurrent: true },
+    { mode: "change", bulk: false, current: "team", lead: "button", leadCurrent: false },
+    { mode: "change", bulk: true, current: undefined, lead: "row", leadCurrent: false },
+    { mode: "change", bulk: true, current: "customer", lead: "row", leadCurrent: true },
+    { mode: "change", bulk: true, current: "supplier", lead: "row", leadCurrent: false },
+  ];
+
+  it.each(cases)("$mode bulk=$bulk current=$current", ({ mode, bulk, current, lead, leadCurrent }) => {
+    const model = relationSheetModel({ mode, current, bulk });
+    expect(model.lead).toBe(lead);
+    expect(model.leadCurrent).toBe(leadCurrent);
+    // Lead nunca está na lista de tipos; a ordem é a de sempre
+    expect(model.types.map((t) => t.relation)).toEqual([...RELATION_SHEET_TYPES]);
+    expect(model.types.map((t) => t.relation)).not.toContain("customer");
+    // só o tipo atual (se fora do comercial) vem marcado
+    expect(model.types.filter((t) => t.current).map((t) => t.relation)).toEqual(
+      current && current !== "customer" ? [current] : []
+    );
+  });
+
+  it("títulos por modo", () => {
+    expect(relationSheetTitleFor("notCustomer", "Marina", undefined)).toBe("Marina não é cliente?");
+    expect(relationSheetTitleFor("notCustomer", "  ", "customer")).toBe("Este contato não é cliente?");
+    expect(relationSheetTitleFor("notCustomer", "Marina", "personal")).toBe("Quem é Marina?");
+    expect(relationSheetTitleFor("change", "Marina", undefined)).toBe("Quem é Marina?");
+    expect(relationSheetTitleFor("change", null, "team")).toBe("Quem é este contato?");
+  });
+
+  it("subtítulo só em Não é cliente…, sem Virar lead", () => {
+    const sub = "A IA para de responder e o contato sai do funil. Dá para desfazer.";
+    expect(relationSheetSubtitle({ mode: "notCustomer", current: undefined })).toBe(sub);
+    expect(relationSheetSubtitle({ mode: "notCustomer", current: "customer" })).toBe(sub);
+    expect(relationSheetSubtitle({ mode: "notCustomer", current: "personal" })).toBeNull();
+    expect(relationSheetSubtitle({ mode: "notCustomer", current: undefined, bulk: true })).toContain("os contatos saem");
+    expect(relationSheetSubtitle({ mode: "change", current: undefined })).toBeNull();
   });
 });
