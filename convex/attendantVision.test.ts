@@ -340,7 +340,7 @@ const COMPROVANTE_JSON = JSON.stringify({
     data: "26/08/2026",
     pagador: "Carlos Henrique da Silva",
     recebedor: "Casa Lumiar LTDA",
-    chave_pix: "contato@aosfilhosdaterra.com.br",
+    chave_pix: "contato@casalumiar.com.br",
     id_transacao: "E18236120260826143207s8k2p91xz4",
     banco: null,
   },

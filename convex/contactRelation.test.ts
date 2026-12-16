@@ -135,7 +135,7 @@ async function seed(t: TestConvex<typeof schema>, opts?: { mode?: "suggest" | "a
     });
     const contactId = await ctx.db.insert("contacts", {
       organizationId,
-      firstName: "Mieko",
+      firstName: "Davi",
       phone: "5511988887777",
       tags: [],
       createdAt: now,
@@ -143,7 +143,7 @@ async function seed(t: TestConvex<typeof schema>, opts?: { mode?: "suggest" | "a
     });
     const leadId = await ctx.db.insert("leads", {
       organizationId,
-      title: "Mieko",
+      title: "Davi",
       contactId,
       boardId,
       stageId,
@@ -617,7 +617,7 @@ describe("porta única setContactRelationCore", () => {
       const now = Date.now();
       return await ctx.db.insert("leads", {
         organizationId: s.organizationId,
-        title: "Mieko (perdido)",
+        title: "Davi (perdido)",
         contactId: s.contactId,
         boardId: s.boardId,
         stageId: s.stageId,
@@ -1238,7 +1238,7 @@ describe("REST / MCP", () => {
       organizationId: s.organizationId,
       relation: "none",
     });
-    expect(none.contacts).toHaveLength(3); // Mieko + C1 + C3
+    expect(none.contacts).toHaveLength(3); // Davi + C1 + C3
     const nonCustomer = await t.query(internal.contacts.internalGetContacts, {
       organizationId: s.organizationId,
       relation: "non_customer",

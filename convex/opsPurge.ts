@@ -382,17 +382,31 @@ export const internalPurgeOrphanUsers = internalMutation({
 // fail-closed e a deleção usa o modo cuidadoso de `purgeSome`.
 // ─────────────────────────────────────────────────────────────────────────────
 
-/** Orgs reais conhecidas: nunca purgadas por esta op, mesmo que o critério case. */
-export const NEVER_PURGE_SLUGS: readonly string[] = [
-  "aos-filhos-da-terra",
-  "aosfilhosdaterra",
-  "eric-milfont",
-  "townsville-inc",
-  "townsville",
-  "grupo-terrae-hoteis",
-  "grupo-terrae-demo",
-  "acme-corp-test",
-];
+/**
+ * Orgs reais conhecidas: nunca purgadas por estas ops, mesmo que o critério case.
+ * A lista NÃO mora no código (dados de cliente ficam fora de arquivo rastreado):
+ * vem da env `OPS_PURGE_PROTECTED_SLUGS` (slugs separados por vírgula), lida a
+ * cada chamada. Env ausente/vazia = lista vazia, e então `assertProtectedSlugsConfigured`
+ * recusa qualquer execução real (fail-closed).
+ */
+export function protectedSlugs(): string[] {
+  return (process.env.OPS_PURGE_PROTECTED_SLUGS ?? "")
+    .split(",")
+    .map((slug) => slug.trim().toLowerCase())
+    .filter((slug) => slug !== "");
+}
+
+/** Comparação sem diferenciar maiúsculas: slug digitado com caixa diferente na env continua protegido. */
+export function isProtectedSlug(slug: string): boolean {
+  return protectedSlugs().includes(slug.trim().toLowerCase());
+}
+
+export function assertProtectedSlugsConfigured(dryRun: boolean): void {
+  if (dryRun) return;
+  if (protectedSlugs().length === 0) {
+    throw new Error("recusado: defina a env OPS_PURGE_PROTECTED_SLUGS (slugs protegidos, separados por vírgula) neste deployment antes de purgar de verdade");
+  }
+}
 
 const ANON_BATCH = 180;
 const ANON_USERS_PER_RUN = 40;
@@ -442,7 +456,7 @@ type OrgClass =
  * reportado em `pendingHumans`.
  */
 async function classifyOrg(ctx: MutationCtx, org: Doc<"organizations">): Promise<OrgClass> {
-  if (NEVER_PURGE_SLUGS.includes(org.slug)) return { kind: "protected" };
+  if (isProtectedSlug(org.slug)) return { kind: "protected" };
   const members = await ctx.db
     .query("teamMembers")
     .withIndex("by_organization", (q) => q.eq("organizationId", org._id))
@@ -590,6 +604,7 @@ export const internalPurgeAnonymousOrganizations = internalMutation({
   handler: async (ctx, args): Promise<Infer<typeof anonReturnsValidator>> => {
     assertDeployment(args.confirmDeployment);
     const dryRun = args.dryRun ?? true;
+    assertProtectedSlugsConfigured(dryRun);
     const maxOrgs = Math.max(1, Math.min(Math.floor(args.maxOrgs ?? ANON_MAX_ORGS_DEFAULT), 500));
     const orgsDone = args.orgsDone ?? 0;
     const batchSize = Math.max(1, Math.min(Math.floor(args.batchSize ?? ANON_BATCH), 500));
@@ -753,7 +768,7 @@ const ONE_KEEP_STATUSES = new Set(["legacy", "active", "past_due", "trial"]);
 /** Motivo da recusa (ou null). Fail-closed: sem `billing` conta como legacy. */
 async function oneOrgRefusal(ctx: MutationCtx, org: Doc<"organizations">, confirmSlug: string): Promise<string | null> {
   if (!confirmSlug || confirmSlug !== org.slug) return `confirmSlug "${confirmSlug}" não casa com a org`;
-  if (NEVER_PURGE_SLUGS.includes(org.slug)) return "slug protegido (NEVER_PURGE_SLUGS)";
+  if (isProtectedSlug(org.slug)) return "slug protegido (OPS_PURGE_PROTECTED_SLUGS)";
   const billing = org.billing;
   if (!billing) return "org sem billing (conta como legacy)";
   if (billing.quiet) return "org com billing.quiet";
@@ -813,6 +828,7 @@ export const internalPurgeOneOrganization = internalMutation({
   handler: async (ctx, args): Promise<Infer<typeof oneReturnsValidator>> => {
     assertDeployment(args.confirmDeployment);
     const dryRun = args.dryRun ?? true;
+    assertProtectedSlugsConfigured(dryRun);
     const org = await ctx.db.get(args.organizationId);
     if (!org) throw new Error("org não existe (já purgada?)");
     const refusal = await oneOrgRefusal(ctx, org, args.confirmSlug);

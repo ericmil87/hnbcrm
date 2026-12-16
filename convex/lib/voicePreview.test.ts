@@ -12,8 +12,8 @@ import { VOICE_TEXT_REASONS, planAttendantVoice, voiceNoticeError, voiceTextAfte
 describe("amostra de voz (puro)", () => {
   it("texto da amostra: aviso no início, depois a saudação; sem aviso, só a saudação", () => {
     expect(voiceSampleText(null)).toBe(VOICE_SAMPLE_GREETING);
-    expect(voiceSampleText("Sou a assistente do Kenji")).toBe(`Sou a assistente do Kenji. ${VOICE_SAMPLE_GREETING}`);
-    expect(voiceSampleText("Sou a assistente do Kenji!")).toBe(`Sou a assistente do Kenji. ${VOICE_SAMPLE_GREETING}`);
+    expect(voiceSampleText("Sou a assistente do Davi")).toBe(`Sou a assistente do Davi. ${VOICE_SAMPLE_GREETING}`);
+    expect(voiceSampleText("Sou a assistente do Davi!")).toBe(`Sou a assistente do Davi. ${VOICE_SAMPLE_GREETING}`);
   });
 
   it("chave do cache muda com a voz e com o texto, e é estável", () => {

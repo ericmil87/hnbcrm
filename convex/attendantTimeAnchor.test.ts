@@ -2,7 +2,7 @@
 /**
  * ÂNCORA DE TEMPO no fim da mensagem do usuário (atendente 1:1).
  *
- * Incidente (Kenji, 23/11/2026): a IA escreveu "Te espero amanhã às 10h" às 12h25, sobre uma sessão que era às
+ * Incidente (caso real de um cliente, 23/11/2026): a IA escreveu "Te espero amanhã às 10h" às 12h25, sobre uma sessão que era às
  * 10h do próprio dia. O bloco DATA E HORA e o carimbo legível por mensagem (#207) não bastaram. Laboratório
  * (414 respostas reais pelo caminho de PROD): sem nada 38/100 erros nos cenários difíceis; só uma frase de regra
  * 17/100; âncora calculada no servidor, no FIM da mensagem do usuário, 1/100; controles 0.
@@ -161,7 +161,7 @@ const asUser = (t: TestConvex<typeof schema>, userId: Id<"users">) => t.withIden
 
 /** O caso real: combinou dom 22:29 "amanhã às 10h"; o cliente agradece seg 12:25. */
 const CASO_REAL: Msg[] = [
-  { at: sp(22, 22, 29, 40), senderType: "ai", text: "O Kenji liberou sim: amanhã, segunda 23/11, às 10h. Te espero amanhã então. Até lá!" },
+  { at: sp(22, 22, 29, 40), senderType: "ai", text: "O Davi liberou sim: amanhã, segunda 23/11, às 10h. Te espero amanhã então. Até lá!" },
   { at: sp(23, 12, 25, 12), senderType: "contact", text: "Muito obrigada" },
 ];
 const NOW_REAL = sp(23, 12, 25, 24);
@@ -211,7 +211,7 @@ describe("âncora de tempo — runtime", () => {
 
   test("virada de dia: combinou às 23:58, o cliente fala às 00:05 → 'ontem, há 7 min'", async () => {
     const msgs: Msg[] = [
-      { at: sp(22, 23, 58, 20), senderType: "ai", text: "O Kenji liberou: amanhã, segunda 23/11, às 10h." },
+      { at: sp(22, 23, 58, 20), senderType: "ai", text: "O Davi liberou: amanhã, segunda 23/11, às 10h." },
       { at: sp(23, 0, 5, 9), senderType: "contact", text: "obrigada, até amanhã" },
     ];
     const now = sp(23, 0, 5, 21);
@@ -247,7 +247,7 @@ describe("âncora de tempo — runtime", () => {
 
   test("nota interna (outbound isInternal e direction \"internal\") mais nova que a última resposta NÃO vira 'Última mensagem nossa'", async () => {
     const msgs: Msg[] = [
-      { at: sp(22, 22, 29, 40), senderType: "ai", text: "O Kenji liberou sim: amanhã, segunda 23/11, às 10h." },
+      { at: sp(22, 22, 29, 40), senderType: "ai", text: "O Davi liberou sim: amanhã, segunda 23/11, às 10h." },
       // Nota interna da equipe (outbound) e rascunho (direction "internal"), ambas DEPOIS da resposta e antes do cliente.
       { at: sp(23, 9, 0, 0), senderType: "human", text: "nota: cliente é da casa", isInternal: true },
       { at: sp(23, 9, 30, 0), senderType: "ai", text: "rascunho que ninguém enviou", isInternal: true, direction: "internal" },
@@ -264,7 +264,7 @@ describe("âncora de tempo — runtime", () => {
 
   test("mensagem do aparelho (human sem senderId, metadata.via \"device\") conta como nossa", async () => {
     const msgs: Msg[] = [
-      { at: sp(22, 22, 29, 40), senderType: "ai", text: "O Kenji liberou sim: amanhã, segunda 23/11, às 10h." },
+      { at: sp(22, 22, 29, 40), senderType: "ai", text: "O Davi liberou sim: amanhã, segunda 23/11, às 10h." },
       { at: sp(23, 10, 5, 0), senderType: "human", text: "Foi um prazer!", metadata: { via: "device" } },
       { at: sp(23, 12, 25, 12), senderType: "contact", text: "Muito obrigada" },
     ];
@@ -294,11 +294,11 @@ describe("âncora de tempo — runtime", () => {
     const { t, seed: s } = await setup(NOW_REAL, CASO_REAL);
     await t.run(async (ctx) => {
       await ctx.db.patch(s.conversationId, {
-        aiTeamNotes: [{ text: "O Kenji confirmou amanhã às 10h.", at: sp(22, 22, 29, 40), byMemberId: s.adminId }],
+        aiTeamNotes: [{ text: "O Davi confirmou amanhã às 10h.", at: sp(22, 22, 29, 40), byMemberId: s.adminId }],
       });
     });
     const fetchMock = await runTurn(t, s, NOW_REAL);
-    expect(systemOf(fetchMock)).toContain("- [dom 22/11 22:29] O Kenji confirmou amanhã às 10h.");
+    expect(systemOf(fetchMock)).toContain("- [dom 22/11 22:29] O Davi confirmou amanhã às 10h.");
   });
 });
 
@@ -306,7 +306,7 @@ describe("âncora de tempo — follow-up", () => {
   test("turno de follow-up: a âncora vem ANTES da instrução de follow-up", async () => {
     const profile: ProfilePatch = { followUps: { mode: "send", quietStartHour: 8, quietEndHour: 20 } };
     const msgs: Msg[] = [
-      { at: sp(22, 22, 29, 40), senderType: "ai", text: "O Kenji liberou: amanhã, segunda 23/11, às 10h." },
+      { at: sp(22, 22, 29, 40), senderType: "ai", text: "O Davi liberou: amanhã, segunda 23/11, às 10h." },
       { at: sp(23, 12, 25, 12), senderType: "contact", text: "Muito obrigada" },
       { at: sp(23, 12, 26, 0), senderType: "ai", text: "Imagina! Amanhã de manhã eu passo aqui pra saber como foi." },
     ];

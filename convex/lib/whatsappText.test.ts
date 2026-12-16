@@ -66,8 +66,8 @@ describe("títulos e listas", () => {
 
 describe("links e cerca", () => {
   test("link markdown vira rótulo: url", () => {
-    expect(toWhatsAppText("veja [nosso site](https://aosfilhosdaterra.com.br)")).toBe(
-      "veja nosso site: https://aosfilhosdaterra.com.br"
+    expect(toWhatsAppText("veja [nosso site](https://casalumiar.com.br)")).toBe(
+      "veja nosso site: https://casalumiar.com.br"
     );
   });
 

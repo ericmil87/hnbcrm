@@ -160,7 +160,7 @@ describe("Ouvir amostra (previewVoiceSample)", () => {
     const result = await asUser(t, s).action(api.voiceReply.previewVoiceSample, {
       organizationId: s.organizationId,
       voice: "Charon",
-      notice: "  Sou a assistente   do Kenji ",
+      notice: "  Sou a assistente do Davi ",
     });
     expect(result).toMatchObject({ ok: true, cached: false });
     if (!result.ok) throw new Error("esperava ok");
@@ -170,7 +170,7 @@ describe("Ouvir amostra (previewVoiceSample)", () => {
     const [body] = ttsBodies(fetchMock);
     expect(body.voice).toBe("Charon");
     expect(body.response_format).toBe("pcm");
-    expect(body.input).toBe(`Sou a assistente do Kenji. ${VOICE_SAMPLE_GREETING}`);
+    expect(body.input).toBe(`Sou a assistente do Davi. ${VOICE_SAMPLE_GREETING}`);
     expect(body.provider).toMatchObject({ data_collection: "deny" });
     // Teste não passa pelo conversor da VPS nem toca o CRM.
     expect(callsTo(fetchMock, "/convert")).toHaveLength(0);

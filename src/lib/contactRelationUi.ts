@@ -150,7 +150,7 @@ export function actionsMenuAiItems(input: AiMenuInput & { showAiControls: boolea
 // Toasts e textos
 // ---------------------------------------------------------------------------
 
-/** Primeiro nome para os toasts ("Mieko agora está como Pessoal"); sem nome, "Contato". */
+/** Primeiro nome para os toasts ("Davi agora está como Pessoal"); sem nome, "Contato". */
 export function shortName(name: string | null | undefined): string {
   const first = (name ?? "").trim().split(/\s+/)[0];
   return first || "Contato";
@@ -324,7 +324,7 @@ export interface RelationMeta {
   source?: string;
 }
 
-/** "Marcado por Kenji em 18/11/2026 (pelo Telegram)". Sem meta = `null`. */
+/** "Marcado por Davi em 18/11/2026 (pelo Telegram)". Sem meta = `null`. */
 export function relationMetaLine(meta: RelationMeta | null | undefined, memberName?: string | null): string | null {
   if (!meta || typeof meta.setAt !== "number") return null;
   const who = memberName?.trim() ? ` por ${memberName.trim()}` : "";

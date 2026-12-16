@@ -120,14 +120,14 @@ describe("NeedsRelationDialog", () => {
       <NeedsRelationDialog
         open
         onClose={onClose}
-        name="Mieko"
+        name="Davi"
         relation="personal"
         confirmLabel="Virar lead e devolver à IA"
         onConfirm={onConfirm}
         canEdit
       />
     );
-    expect(screen.getByText("Mieko está como Pessoal. A IA não responde contatos que não são clientes.")).toBeInTheDocument();
+    expect(screen.getByText("Davi está como Pessoal. A IA não responde contatos que não são clientes.")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Virar lead e devolver à IA" }));
     expect(onConfirm).toHaveBeenCalledTimes(1);
     await userEvent.click(screen.getByRole("button", { name: "Cancelar" }));
@@ -172,13 +172,13 @@ describe("ContactRelationField", () => {
     render(
       <ContactRelationField
         relation="personal"
-        metaLine="Marcado por Kenji em 18/11/2026 (pelo Telegram)"
+        metaLine="Marcado por Davi em 18/11/2026 (pelo Telegram)"
         canEdit
         onChangeType={onChangeType}
         onTurnLead={onTurnLead}
       />
     );
-    expect(screen.getByText("Marcado por Kenji em 18/11/2026 (pelo Telegram)")).toBeInTheDocument();
+    expect(screen.getByText("Marcado por Davi em 18/11/2026 (pelo Telegram)")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Virar lead" }));
     expect(onTurnLead).toHaveBeenCalledTimes(1);
     await userEvent.click(screen.getByRole("button", { name: /Tipo de contato: Pessoal/ }));

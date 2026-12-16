@@ -2,7 +2,7 @@
 /**
  * Data legível no agente de grupo e no resumo de grupo.
  *
- * Incidente (Kenji, 23/11/2026): o histórico ia ao modelo com `em` = epoch em
+ * Incidente (caso real de um cliente, 23/11/2026): o histórico ia ao modelo com `em` = epoch em
  * ms (1795447560734), ilegível, e um "amanhã" escrito na véspera parecia atual.
  * O PR #207 corrigiu o atendente 1:1; o agente de grupo e o resumo tinham o
  * MESMO defeito. Aqui o corpo da requisição é capturado (fetch stubado) e se
