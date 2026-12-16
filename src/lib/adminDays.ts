@@ -19,6 +19,8 @@ export interface AdminDayRow {
   orgsActivated: number;
   /** Organizations that paid for the first time ever that day ("novos pagantes"). */
   firstPayments: number;
+  /** Organizations whose AI attended a real customer for the first time ever that day. */
+  orgsFirstAiAttendance: number;
   /** Distinct users seen that day; `null` = not measured (before the presence rollup existed). */
   activeUsers: number | null;
   /** Distinct organizations with someone seen that day; `null` = not measured. */
@@ -56,6 +58,7 @@ export const ADMIN_METRICS: ReadonlyArray<AdminMetricDef> = [
   { key: "ticketsOpened", label: "Chamados abertos", kind: "count", good: "neutral" },
   { key: "channelsConnected", label: "Canais conectados", kind: "count", good: "up" },
   { key: "orgsActivated", label: "Empresas ativadas", kind: "count", good: "up" },
+  { key: "orgsFirstAiAttendance", label: "1º atendimento da IA", kind: "count", good: "up" },
   { key: "firstPayments", label: "Novos pagantes", kind: "count", good: "up" },
 ];
 
@@ -71,6 +74,7 @@ const METRIC_KEYS: AdminMetricKey[] = [
   "ticketsOpened",
   "channelsConnected",
   "orgsActivated",
+  "orgsFirstAiAttendance",
   "firstPayments",
 ];
 
@@ -116,6 +120,7 @@ export function emptyDay(day: string): AdminDayRow {
     channelsConnected: 0,
     orgsActivated: 0,
     firstPayments: 0,
+    orgsFirstAiAttendance: 0,
     activeUsers: null,
     activeOrgs: null,
   };

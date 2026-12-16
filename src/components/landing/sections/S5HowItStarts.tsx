@@ -3,6 +3,7 @@ import { Info } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { buttonClassName } from "@/components/ui/Button";
 import { startHref } from "@/lib/onboardingEntry";
+import { track } from "@/lib/analytics";
 import { LandingSection } from "./LandingSection";
 import { LANDING_ANCHORS, PRIMARY_CTA_LABEL } from "./landingCopy";
 
@@ -65,7 +66,11 @@ export function S5HowItStarts() {
       </div>
 
       <div className="mt-6">
-        <Link to={startHref()} className={buttonClassName("primary", "lg")}>
+        <Link
+          to={startHref()}
+          className={buttonClassName("primary", "lg")}
+          onClick={() => track("cta_clicked", { location: "how_it_starts", target: "signup" })}
+        >
           {PRIMARY_CTA_LABEL}
         </Link>
       </div>

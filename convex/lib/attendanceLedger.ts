@@ -18,6 +18,7 @@ import { monthKeyUtc } from "./aiSpend";
 import { resolveEntitlements } from "./entitlements";
 import { firstValidCredit } from "./attendanceUsage";
 import { maybeNotifyPlanUsage } from "./billingNotify";
+import { noteFirstAiAttendance } from "./platformActivation";
 
 export type AttendanceClass = Doc<"aiAttendances">["billing"];
 export type AttendanceOrigin = NonNullable<Doc<"aiAttendances">["origin"]>;
@@ -140,6 +141,10 @@ export async function recordAttendance(
       : {}),
   });
   if (args.mode === "backfill") return { inserted: true, billing };
+  // Painel /admin: 1º atendimento da IA da org. Só olha a org no 1º atendimento do mês (barato).
+  if (!meter || (meter.aiAttendances ?? 0) === 0) {
+    await noteFirstAiAttendance(ctx, args.organizationId, args.firstAt);
+  }
 
   const bucket = billing === "legacy" ? null : BUCKET[billing];
   const overageCents = billing === "overage" ? (args.unitPriceBrlCents ?? 0) : 0;

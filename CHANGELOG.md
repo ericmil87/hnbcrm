@@ -4,6 +4,12 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 
 ## [Unreleased]
 
+### Medição do funil de ativação
+
+- **Conversa da página inicial medida.** Enviar a conversa do topo ou do fim da página inicial passa a contar (texto, sugestão de ramo ou anexo), assim como os botões "Começar" de Como começa, Preços, Funcionalidades e Manifesto. Só códigos, nunca o que foi digitado.
+- **Passos da configuração em conversa medidos.** E-mail confirmado, funil, atendente e conhecimento aprovados, IA ativada, teste feito e passo do canal concluído passam a contar quando acontecem, para ver em que passo as pessoas param. Reabrir a conversa com passos já feitos não conta de novo.
+- **Novo passo no funil do painel da plataforma: "1º atendimento da IA".** Conta o dia em que a IA de uma empresa atende um cliente de verdade pela primeira vez (resposta ou rascunho), entre "Empresas ativadas" e "Novos pagantes". Empresas que já tinham atendimento antes ficam marcadas com a data real, sem contar de novo; demonstração não conta. O número do dia é atualizado a cada 30 minutos. Sem histórico: começa a contar no deploy.
+
 ### Segurança: webhooks e provider de IA custom só chamam endereços públicos
 
 - **O que acontecia:** a URL de um webhook e a URL base de um provider de IA "custom" podiam apontar para endereços internos (rede privada, `localhost`, metadados da nuvem) ou usar `http`, e o servidor chamava esse endereço.

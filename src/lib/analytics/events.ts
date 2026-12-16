@@ -1,4 +1,6 @@
 import type { PlanKey } from "../../../convex/lib/plans";
+import type { OnboardingNiche } from "../onboardingEntry";
+import type { OnboardingMilestone } from "./onboardingMilestones";
 
 /**
  * Closed catalogue of analytics events and their properties. Rules:
@@ -8,7 +10,16 @@ import type { PlanKey } from "../../../convex/lib/plans";
  * - a new event = one line here + one `track(...)` call at the UI point (docs/architecture/frontend.md
  *   › "Analytics (PostHog)").
  */
-export type CtaLocation = "header" | "hero" | "how_it_starts" | "price_summary" | "final_cta" | "pricing_page" | "footer";
+export type CtaLocation =
+  | "header"
+  | "hero"
+  | "how_it_starts"
+  | "price_summary"
+  | "final_cta"
+  | "pricing_page"
+  | "footer"
+  | "features"
+  | "manifesto";
 export type CtaTarget = "signup" | "login" | "pricing" | "contact" | "app";
 export type AnalyticsCycle = "monthly" | "annual" | "yearly";
 
@@ -32,12 +43,16 @@ export interface AnalyticsEvents {
   pricing_plan_clicked: { plan: PlanKey; cycle: AnalyticsCycle };
   newsletter_subscribed: { source: "landing" | "manifesto" | "other" };
   contact_form_submitted: { topic: "implantacao" | "consultoria" | "empresa" };
+  /** Conversa da landing (hero ou CTA final) enviada para o onboarding. `niche` só quando veio de um chip. */
+  hero_chat_submitted: { location: "hero" | "final_cta"; via: "text" | "chip" | "attachment"; niche?: OnboardingNiche };
   // Funnel
   signup_started: Record<string, never>;
   signup_completed: { utm_source?: string; utm_medium?: string; utm_campaign?: string };
   login_completed: Record<string, never>;
   onboarding_started: Record<string, never>;
   onboarding_completed: Record<string, never>;
+  /** Passo do /comecar concluído AO VIVO nesta visita (nunca ao reabrir). Ver `onboardingMilestones.ts`. */
+  onboarding_milestone: { milestone: OnboardingMilestone };
   org_created: Record<string, never>;
   checkout_started: { plan: PlanKey; cycle: AnalyticsCycle; method: "card" | "invoice" };
   checkout_returned: { outcome: "ok" | "cancelado" | "expirado" };

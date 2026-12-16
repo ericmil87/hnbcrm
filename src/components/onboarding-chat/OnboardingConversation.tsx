@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useMutation, usePaginatedQuery, useQuery } from "convex/react";
 import { useAuthToken } from "@convex-dev/auth/react";
 import { api } from "../../../convex/_generated/api";
@@ -10,6 +10,11 @@ import type { OnboardingIntent } from "@/lib/onboardingIntent";
 import { uploadAttachmentFile } from "@/lib/onboardingAttachments";
 import { writeSelectedOrgId } from "@/lib/selectedOrg";
 import { track } from "@/lib/analytics";
+import {
+  newOnboardingMilestones,
+  onboardingMilestoneState,
+  type OnboardingMilestoneState,
+} from "@/lib/analytics/onboardingMilestones";
 import { OnboardingTestScreen } from "./OnboardingTestScreen";
 import {
   HISTORY_PAGE,
@@ -80,6 +85,29 @@ export function OnboardingConversation({ organizationId, intent, onIntentConsume
     if (appliedRef.current === false && applied) track("onboarding_completed");
     appliedRef.current = applied;
   }, [applied]);
+
+  // Analytics: cada passo do roteiro concluído AO VIVO nesta visita (o 1º estado conhecido só serve de base).
+  const milestonesRef = useRef<OnboardingMilestoneState | null>(null);
+  const milestoneState = useMemo(
+    () =>
+      chatState
+        ? onboardingMilestoneState({
+            emailVerified: chatState.emailVerified,
+            approvals: chatState.approvals,
+            aiActive: chatState.aiActive,
+            tested: chatState.tested,
+            connected: chatState.connected,
+          })
+        : null,
+    [chatState]
+  );
+  useEffect(() => {
+    if (!milestoneState) return;
+    for (const milestone of newOnboardingMilestones(milestonesRef.current, milestoneState)) {
+      track("onboarding_milestone", { milestone });
+    }
+    milestonesRef.current = milestoneState;
+  }, [milestoneState]);
 
   const confirmEmailCode = useMutation(api.emailVerification.confirmEmailVerificationCode);
   const generateUploadUrl = useMutation(api.files.generateUploadUrl);

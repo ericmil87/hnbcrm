@@ -150,6 +150,7 @@ const dayRowValidator = v.object({
   channelsConnected: v.number(),
   orgsActivated: v.number(),
   firstPayments: v.number(),
+  orgsFirstAiAttendance: v.number(),
   /** `null` = o dia não tem medição (antes do heartbeat novo); `0` = medido e ninguém apareceu. */
   activeUsers: v.union(v.null(), v.number()),
   activeOrgs: v.union(v.null(), v.number()),
@@ -170,6 +171,7 @@ function dayRowOf(d: Doc<"platformDailyStats">) {
     channelsConnected: d.channelsConnected ?? 0,
     orgsActivated: d.orgsActivated ?? 0,
     firstPayments: d.firstPayments ?? 0,
+    orgsFirstAiAttendance: d.orgsFirstAiAttendance ?? 0,
     activeUsers: d.activeUsers ?? null,
     activeOrgs: d.activeOrgs ?? null,
   };
@@ -1039,7 +1041,7 @@ function ratio(num: number, den: number): number | null {
 }
 
 const funnelStepValidator = v.object({
-  key: v.union(v.literal("signups"), v.literal("orgsCreated"), v.literal("orgsActivated"), v.literal("firstPayments")),
+  key: v.union(v.literal("signups"), v.literal("orgsCreated"), v.literal("orgsActivated"), v.literal("orgsFirstAiAttendance"), v.literal("firstPayments")),
   count: v.number(),
   /** Passo / passo anterior (`null` no 1º passo ou com denominador 0). Pode passar de 1 (período, não coorte). */
   rateFromPrevious: v.union(v.null(), v.number()),
@@ -1066,6 +1068,7 @@ export const kpis = query({
       trialsStarted: v.number(),
       channelsConnected: v.number(),
       orgsActivated: v.number(),
+      orgsFirstAiAttendance: v.number(),
       firstPayments: v.number(),
       subscriptionsActivated: v.number(),
       subscriptionsCanceled: v.number(),
@@ -1136,16 +1139,18 @@ export const kpis = query({
       trialsStarted: sum((d) => d.trialsStarted),
       channelsConnected: sum((d) => d.channelsConnected),
       orgsActivated: sum((d) => d.orgsActivated),
+      orgsFirstAiAttendance: sum((d) => d.orgsFirstAiAttendance),
       firstPayments: sum((d) => d.firstPayments),
       subscriptionsActivated: sum((d) => d.subscriptionsActivated),
       subscriptionsCanceled: sum((d) => d.subscriptionsCanceled),
       paymentsCents: sum((d) => d.paymentsCents),
       refundsCents: sum((d) => d.refundsCents),
     };
-    const steps: Array<{ key: "signups" | "orgsCreated" | "orgsActivated" | "firstPayments"; count: number }> = [
+    const steps: Array<{ key: "signups" | "orgsCreated" | "orgsActivated" | "orgsFirstAiAttendance" | "firstPayments"; count: number }> = [
       { key: "signups", count: totals.signups },
       { key: "orgsCreated", count: totals.orgsCreated },
       { key: "orgsActivated", count: totals.orgsActivated },
+      { key: "orgsFirstAiAttendance", count: totals.orgsFirstAiAttendance },
       { key: "firstPayments", count: totals.firstPayments },
     ];
     const funnel = steps.map((st, i) => ({
