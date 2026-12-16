@@ -147,7 +147,7 @@ export function phoneIgnoreModel(preview: PhonesPreview | null | undefined, cont
   bullets.push(PRIVATE_CONTACTS_COPY.sentOutsideNote);
   const warnings: string[] = [];
   if (preview.openDeals > 0) {
-    warnings.push(`${formatCount(preview.openDeals)} ${plural(preview.openDeals, "contato tem", "contatos têm")} negócio aberto. Ele sai do funil.`);
+    warnings.push(`${formatCount(preview.openDeals)} ${plural(preview.openDeals, "contato tem", "contatos têm")} negócio aberto. ${plural(preview.openDeals, "Ele sai", "Eles saem")} do funil.`);
   }
   if (preview.conversationsToDelete > 0) {
     warnings.push("As conversas já gravadas desses telefones neste número serão apagadas e não voltam.");
@@ -160,7 +160,8 @@ export function phoneIgnoreModel(preview: PhonesPreview | null | undefined, cont
     warnings,
     skipped,
     canConfirm: true,
-    confirmLabel: contacts === 1 ? PRIVATE_CONTACTS_COPY.action : `Tirar ${formatCount(contacts)} do CRM`,
+    // O botão conta o que SAI agora (telefones), não os contatos escolhidos: quem já estava fora não entra na conta.
+    confirmLabel: contacts === 1 || apply === 1 ? PRIVATE_CONTACTS_COPY.action : `Tirar ${formatCount(apply)} do CRM`,
   };
 }
 

@@ -174,7 +174,7 @@ async function footprint() {
       blobs: (await ctx.db.system.query("_storage").collect()).length,
       notifications: (await ctx.db.query("notifications").collect()).length,
       activities: (await ctx.db.query("activities").collect()).length,
-      webhookJobs: jobs.filter((j) => j.name.includes("triggerWebhooks")).length,
+      webhookJobs: jobs.filter((j) => /triggerWebhooks|internalEnqueueEvent/.test(j.name)).length,
     };
   });
 }

@@ -77,7 +77,7 @@ describe("phoneIgnoreModel", () => {
     expect(m.title).toBe("Tirar 7 contatos do CRM?");
     expect(m.bullets[0]).toBe("7 telefones saem do CRM em WhatsApp ····5729.");
     expect(m.bullets.join(" ")).toContain("4 conversas serão apagadas do CRM, com cerca de 120 mensagens");
-    expect(m.warnings).toContain("2 contatos têm negócio aberto. Ele sai do funil.");
+    expect(m.warnings).toContain("2 contatos têm negócio aberto. Eles saem do funil.");
     expect(m.skipped).toEqual(["1 telefone não é válido.", "2 telefones já estão fora do CRM neste número."]);
     expect(m.confirmLabel).toBe("Tirar 7 do CRM");
     expect(JSON.stringify(m)).not.toContain("•••");

@@ -183,7 +183,7 @@ function Body({ onClose, numbers, channelId, onChannelChange, model, cutNotice, 
       )}
       <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
         <Button type="button" variant="secondary" onClick={onClose} disabled={busy} className="w-full sm:w-auto">
-          {model?.canConfirm ? COPY.cancelLabel : COPY.understood}
+          {!model || model.canConfirm ? COPY.cancelLabel : COPY.understood}
         </Button>
         {model?.canConfirm && (
           <Button type="button" variant="danger" onClick={onConfirm} disabled={!ack} loading={busy} className="w-full sm:w-auto">
@@ -212,7 +212,7 @@ interface Props {
 }
 
 /**
- * Container: `previewIgnoreByPhones` (em pedaços de 50, somados) alimenta UMA confirmação e
+ * Container: `previewIgnoreByPhones` (em pedaços de 25, somados) alimenta UMA confirmação e
  * `setChatsIgnoredByPhones` roda em sequência sobre a lista congelada, com progresso e resumo.
  */
 export function PhoneOutOfCrmDialog({ organizationId, open, rows, numbers, channelId, onChannelChange, onClose, onApplied }: Props) {
