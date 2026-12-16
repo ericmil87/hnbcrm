@@ -2,7 +2,7 @@
  * ÂNCORA DE TEMPO no fim da mensagem do usuário (atendente 1:1 e turno de grupo) + instrução final única.
  *
  * Por quê: o bloco DATA E HORA ATUAIS e o carimbo legível em cada mensagem do histórico (#207) NÃO bastaram.
- * No caso real (caso real de um cliente, 23/11/2026) a IA escreveu "Te espero amanhã às 10h" às 12h25, sobre uma sessão que era
+ * No caso real de um cliente (23/11/2026) a IA escreveu "Te espero amanhã às 10h" às 12h25, sobre uma sessão que era
  * às 10h do próprio dia: o modelo relê a própria despedida da véspera e a repete. O laboratório (414 respostas
  * reais pelo caminho de PROD) mediu: V0 (sem nada) 38 erros em 100 nos cenários difíceis; só uma frase de regra
  * no system prompt 17/100; ÂNCORA calculada no servidor, colada no FIM da mensagem do usuário, 1/100; controles 0.

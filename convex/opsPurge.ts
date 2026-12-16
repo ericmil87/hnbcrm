@@ -392,8 +392,13 @@ export const internalPurgeOrphanUsers = internalMutation({
 export function protectedSlugs(): string[] {
   return (process.env.OPS_PURGE_PROTECTED_SLUGS ?? "")
     .split(",")
-    .map((slug) => slug.trim())
+    .map((slug) => slug.trim().toLowerCase())
     .filter((slug) => slug !== "");
+}
+
+/** Comparação sem diferenciar maiúsculas: slug digitado com caixa diferente na env continua protegido. */
+export function isProtectedSlug(slug: string): boolean {
+  return protectedSlugs().includes(slug.trim().toLowerCase());
 }
 
 export function assertProtectedSlugsConfigured(dryRun: boolean): void {
@@ -451,7 +456,7 @@ type OrgClass =
  * reportado em `pendingHumans`.
  */
 async function classifyOrg(ctx: MutationCtx, org: Doc<"organizations">): Promise<OrgClass> {
-  if (protectedSlugs().includes(org.slug)) return { kind: "protected" };
+  if (isProtectedSlug(org.slug)) return { kind: "protected" };
   const members = await ctx.db
     .query("teamMembers")
     .withIndex("by_organization", (q) => q.eq("organizationId", org._id))
@@ -763,7 +768,7 @@ const ONE_KEEP_STATUSES = new Set(["legacy", "active", "past_due", "trial"]);
 /** Motivo da recusa (ou null). Fail-closed: sem `billing` conta como legacy. */
 async function oneOrgRefusal(ctx: MutationCtx, org: Doc<"organizations">, confirmSlug: string): Promise<string | null> {
   if (!confirmSlug || confirmSlug !== org.slug) return `confirmSlug "${confirmSlug}" não casa com a org`;
-  if (protectedSlugs().includes(org.slug)) return "slug protegido (OPS_PURGE_PROTECTED_SLUGS)";
+  if (isProtectedSlug(org.slug)) return "slug protegido (OPS_PURGE_PROTECTED_SLUGS)";
   const billing = org.billing;
   if (!billing) return "org sem billing (conta como legacy)";
   if (billing.quiet) return "org com billing.quiet";
