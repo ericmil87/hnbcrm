@@ -36,6 +36,12 @@ describe("env METRICS_ROLLUP", () => {
     expect(parseMetricsRollupFlag("orgs:org1,org2", "org3")).toBe(false);
     expect(parseMetricsRollupFlag("orgs:", "org1")).toBe(false);
   });
+  it("except: = todas menos as listadas (conta nova entra ligada)", () => {
+    expect(parseMetricsRollupFlag("except:org1, org2", "org1")).toBe(false);
+    expect(parseMetricsRollupFlag("except:org1,org2", "org2")).toBe(false);
+    expect(parseMetricsRollupFlag("EXCEPT:org1", "orgNova")).toBe(true);
+    expect(parseMetricsRollupFlag("except:", "org1")).toBe(true);
+  });
 });
 
 describe("dias UTC", () => {
