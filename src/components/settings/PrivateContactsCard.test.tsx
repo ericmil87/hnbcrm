@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { render, screen, within } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { PrivateContactsCardView, type PrivateContactsCardViewProps } from "./PrivateContactsCard";
 import { PrivateContactsPanelView } from "./PrivateContactsPanel";
@@ -74,6 +74,11 @@ describe("PrivateContactsCardView", () => {
     expect(props.onToggle).toHaveBeenCalledWith(false);
   });
 
+  it("ligado e com o resumo ainda carregando: o interruptor fica travado (o aviso de desligar não pode ser pulado)", () => {
+    setup({ summary: undefined });
+    expect(screen.getByRole("switch", { name: "Contatos fora do CRM" })).toBeDisabled();
+  });
+
   it("desligar sem contatos fora não pergunta", async () => {
     const props = setup({ summary: [] });
     await userEvent.click(screen.getByRole("switch", { name: "Contatos fora do CRM" }));
@@ -120,6 +125,21 @@ describe("PrivateContactsPanelView", () => {
     expect(onReturn).not.toHaveBeenCalled();
     await userEvent.click(screen.getByRole("button", { name: "Devolver ao CRM" }));
     expect(onReturn).toHaveBeenCalledWith({ _id: "r1" });
+  });
+
+  it("Voltar: a confirmação só fecha depois que o servidor respondeu, com a linha ocupada e sem toque duplo", async () => {
+    let resolve!: () => void;
+    const onReturn = vi.fn(() => new Promise<void>((r) => (resolve = r)));
+    render(<PrivateContactsPanelView groups={groups} moduleOn onReturn={onReturn} onAdd={() => {}} />);
+    await userEvent.click(screen.getByRole("button", { name: "Voltar" }));
+    const confirm = screen.getByRole("button", { name: "Devolver ao CRM" });
+    await userEvent.click(confirm);
+    expect(onReturn).toHaveBeenCalledTimes(1);
+    // Ainda aberta e travada enquanto a mutation não termina.
+    expect(screen.getByText("As próximas mensagens voltam a entrar. O histórico apagado não volta.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Cancelar" })).toBeDisabled();
+    await act(async () => resolve());
+    expect(screen.queryByText("As próximas mensagens voltam a entrar. O histórico apagado não volta.")).not.toBeInTheDocument();
   });
 
   it("vazio: uma frase de explicação e o botão de adicionar", () => {

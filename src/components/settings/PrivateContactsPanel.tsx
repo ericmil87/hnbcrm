@@ -8,7 +8,6 @@ import { formatPhoneForDisplay } from "../../../convex/lib/phone";
 import { IgnoreChatDialog } from "@/components/privateContacts/IgnoreChatDialog";
 import { OutOfCrmIcon } from "@/components/privateContacts/outOfCrmIcon";
 import { Button } from "@/components/ui/Button";
-import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Input } from "@/components/ui/Input";
 import { Modal } from "@/components/ui/Modal";
@@ -30,7 +29,8 @@ export interface PrivateContactsPanelViewProps {
   /** `undefined` = carregando. */
   groups: readonly MyIgnoredGroup[] | undefined;
   moduleOn: boolean;
-  onReturn: (row: { _id: string }) => void;
+  /** Devolve a linha; a promessa só termina quando o servidor respondeu (erro já vira toast em quem chama). */
+  onReturn: (row: { _id: string }) => Promise<void> | void;
   onAdd: () => void;
 }
 
@@ -41,6 +41,18 @@ export interface PrivateContactsPanelViewProps {
  */
 export function PrivateContactsPanelView({ groups, moduleOn, onReturn, onAdd }: PrivateContactsPanelViewProps) {
   const [confirmId, setConfirmId] = useState<string | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const returnRow = async () => {
+    const id = confirmId;
+    if (!id || busyId) return;
+    setBusyId(id);
+    try {
+      await onReturn({ _id: id });
+    } finally {
+      setBusyId(null);
+      setConfirmId(null);
+    }
+  };
   const list = groups ?? [];
   const empty = groups !== undefined && list.every((g) => g.rows.length === 0);
   return (
@@ -81,7 +93,7 @@ export function PrivateContactsPanelView({ groups, moduleOn, onReturn, onAdd }: 
                     <p className="break-words text-sm font-medium tabular-nums text-text-primary">{formatPhoneForDisplay(row.phone) || row.phone}</p>
                     <p className="text-caption text-text-muted">{sinceText(row.setAt)}</p>
                   </div>
-                  <Button type="button" variant="secondary" size="sm" className="shrink-0" onClick={() => setConfirmId(row._id)}>
+                  <Button type="button" variant="secondary" size="sm" className="shrink-0" loading={busyId === row._id} disabled={busyId !== null} onClick={() => setConfirmId(row._id)}>
                     {COPY.returnButton}
                   </Button>
                 </li>
@@ -99,16 +111,17 @@ export function PrivateContactsPanelView({ groups, moduleOn, onReturn, onAdd }: 
         </div>
       )}
 
-      <ConfirmDialog
-        open={confirmId !== null}
-        onClose={() => setConfirmId(null)}
-        onConfirm={() => {
-          if (confirmId) onReturn({ _id: confirmId });
-        }}
-        title={COPY.returnTitle}
-        description={COPY.returnBody}
-        confirmLabel={COPY.returnConfirm}
-      />
+      <Modal open={confirmId !== null} onClose={() => (busyId ? undefined : setConfirmId(null))} title={COPY.returnTitle}>
+        <p className="text-sm leading-relaxed text-text-secondary">{COPY.returnBody}</p>
+        <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+          <Button type="button" variant="secondary" onClick={() => setConfirmId(null)} disabled={busyId !== null} className="w-full sm:w-auto">
+            {COPY.cancelLabel}
+          </Button>
+          <Button type="button" onClick={() => void returnRow()} loading={busyId !== null} className="w-full sm:w-auto">
+            {COPY.returnConfirm}
+          </Button>
+        </div>
+      </Modal>
     </section>
   );
 }
@@ -202,6 +215,7 @@ export function PrivateContactsPanel({ organizationId }: { organizationId: Id<"o
   const [adding, setAdding] = useState(false);
 
   const handleReturn = async (row: { _id: string }) => {
+    // Erro do servidor (ex.: "Você não pode devolver este contato ao CRM.") aparece como veio.
     try {
       await unset({ organizationId, ignoredChatId: row._id as Id<"ignoredChats"> });
       toast.success(COPY.returnedToast);
@@ -215,7 +229,7 @@ export function PrivateContactsPanel({ organizationId }: { organizationId: Id<"o
       <PrivateContactsPanelView
         groups={groups}
         moduleOn={modules.privateContacts}
-        onReturn={(row) => void handleReturn(row)}
+        onReturn={handleReturn}
         onAdd={() => setAdding(true)}
       />
       {modules.privateContacts && <AddNumberModal open={adding} onClose={() => setAdding(false)} organizationId={organizationId} />}

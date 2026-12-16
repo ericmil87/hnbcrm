@@ -30,8 +30,8 @@ export interface PrivateContactsCardViewProps {
   enabled: boolean;
   /** `undefined` = carregando (as escolhas esperam). */
   policy: PrivateContactsPolicy | undefined;
-  /** `undefined` = carregando; `null` = não deu para carregar. */
-  summary: readonly IgnoredSummaryRow[] | null | undefined;
+  /** `undefined` = carregando (a query que falha derruba o cartão, que a `ErrorBoundary` do painel isola). */
+  summary: readonly IgnoredSummaryRow[] | undefined;
   memberScopeOn: boolean;
   /** WhatsApp da conta (para a dica da Carteira com 2+ números). */
   whatsappCount: number;
@@ -77,7 +77,8 @@ export function PrivateContactsCardView({
           <p className="mt-0.5 text-xs text-text-muted">{COPY.description}</p>
         </div>
         <div className="pt-1.5">
-          <Switch hideLabel checked={enabled} onCheckedChange={toggle} label={COPY.name} disabled={busy} />
+          {/* Ligado e ainda sem o resumo: não dá para saber se há contatos fora, então o aviso de desligar não pode ser pulado. */}
+          <Switch hideLabel checked={enabled} onCheckedChange={toggle} label={COPY.name} disabled={busy || (enabled && summary === undefined)} />
         </div>
       </div>
 
@@ -119,7 +120,6 @@ export function PrivateContactsCardView({
       {showSummary && (
         <div className={cn("mt-4 space-y-2", enabled && "border-t border-border pt-4")}>
           {summary === undefined && <p className="text-sm text-text-muted">Carregando…</p>}
-          {summary === null && <p className="text-sm text-semantic-error">{COPY.summaryLoadError}</p>}
           {summary && (
             <>
               <p className="text-sm font-medium text-text-primary" aria-live="polite">

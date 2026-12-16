@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useConvex, useMutation } from "convex/react";
 import { toast } from "sonner";
 import { AlertTriangle } from "lucide-react";
@@ -30,6 +30,8 @@ interface BulkIgnoreDialogViewProps {
   busy?: boolean;
   /** "Tirando 3 de 12…" durante o laço. */
   progress?: string | null;
+  /** Muda a cada nova leitura das prévias: o aceite volta desmarcado. */
+  bodyKey?: string | number;
 }
 
 /** Confirmação ÚNICA do lote: resumo, avisos, quem fica de fora e o aceite. Apresentacional. */
@@ -37,12 +39,12 @@ export function BulkIgnoreDialogView(props: BulkIgnoreDialogViewProps) {
   const { open, onClose, model, busy } = props;
   return (
     <Modal open={open} onClose={busy ? () => {} : onClose} title={model?.title ?? PRIVATE_CONTACTS_COPY.bulkTitle}>
-      <BulkIgnoreBody {...props} />
+      <BulkIgnoreBody key={props.bodyKey} {...props} />
     </Modal>
   );
 }
 
-function BulkIgnoreBody({ onClose, model, cutNotice, onConfirm, busy, progress }: Omit<BulkIgnoreDialogViewProps, "open">) {
+function BulkIgnoreBody({ onClose, model, cutNotice, onConfirm, busy, progress }: Omit<BulkIgnoreDialogViewProps, "open" | "bodyKey">) {
   const [ack, setAck] = useState(false);
   return (
     <>
@@ -119,12 +121,16 @@ function BulkIgnoreBody({ onClose, model, cutNotice, onConfirm, busy, progress }
 
 interface BulkIgnoreDialogProps {
   organizationId: Id<"organizations">;
-  /** Conversas 1:1 de WhatsApp selecionadas, já cortadas no teto. Vazio/`null` = fechado. */
-  conversationIds: readonly string[] | null;
+  open: boolean;
+  /**
+   * Conversas 1:1 de WhatsApp selecionadas, já cortadas no teto. Só é lida na abertura: o diálogo trabalha
+   * numa cópia congelada, então a lista mudando por trás (conversa nova, filtro) não muda os alvos.
+   */
+  conversationIds: readonly string[];
   /** Quantas ficaram de fora pelo teto. */
   cut?: number;
   onClose: () => void;
-  /** Terminou o laço (com ou sem falhas): a seleção sai. */
+  /** Terminou o laço com pelo menos uma conversa tirada (a seleção sai). */
   onDone: () => void;
 }
 
@@ -132,22 +138,38 @@ const PREVIEW_BATCH = 5;
 
 /**
  * Lote simples: `previewIgnore` de cada conversa (em grupos de 5) alimenta UMA confirmação; depois
- * `setChatIgnored` roda em sequência e o toast diz quantas deram certo e quantas falharam.
+ * `setChatIgnored` roda em sequência, sobre a lista congelada na confirmação, com o diálogo aberto e uma
+ * linha de progresso até o fim; só então vem o toast com quantas deram certo e quantas falharam.
  */
-export function BulkIgnoreDialog({ organizationId, conversationIds, cut = 0, onClose, onDone }: BulkIgnoreDialogProps) {
+export function BulkIgnoreDialog({ organizationId, open, conversationIds, cut = 0, onClose, onDone }: BulkIgnoreDialogProps) {
   const convex = useConvex();
+  const convexRef = useRef(convex);
+  convexRef.current = convex;
   const setChatIgnored = useMutation(api.ignoredChats.setChatIgnored);
+  const [frozen, setFrozen] = useState<{ ids: string[]; cut: number } | null>(null);
   const [previews, setPreviews] = useState<(IgnorePreview | null)[] | undefined>(undefined);
+  const [version, setVersion] = useState(0);
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState<string | null>(null);
-  const ids = conversationIds && conversationIds.length > 0 ? conversationIds : null;
-  const key = ids?.join(",") ?? "";
+  const runningRef = useRef(false);
+  const idsRef = useRef(conversationIds);
+  idsRef.current = conversationIds;
+  const cutRef = useRef(cut);
+  cutRef.current = cut;
+
+  // Congela a seleção na abertura; ao fechar (fora do laço) solta.
+  useEffect(() => {
+    if (open) setFrozen((f) => f ?? { ids: [...idsRef.current], cut: cutRef.current });
+    else if (!runningRef.current) {
+      setFrozen(null);
+      setPreviews(undefined);
+    }
+  }, [open]);
+
+  const ids = frozen && frozen.ids.length > 0 ? frozen.ids : null;
 
   useEffect(() => {
-    if (!ids) {
-      setPreviews(undefined);
-      return;
-    }
+    if (!ids || runningRef.current) return;
     let cancelled = false;
     setPreviews(undefined);
     void (async () => {
@@ -155,7 +177,7 @@ export function BulkIgnoreDialog({ organizationId, conversationIds, cut = 0, onC
       for (let i = 0; i < ids.length; i += PREVIEW_BATCH) {
         const part = await Promise.all(
           ids.slice(i, i + PREVIEW_BATCH).map((id) =>
-            convex
+            convexRef.current
               .query(api.ignoredChats.previewIgnore, { organizationId, conversationId: id as Id<"conversations"> })
               .catch(() => null)
           )
@@ -163,23 +185,28 @@ export function BulkIgnoreDialog({ organizationId, conversationIds, cut = 0, onC
         if (cancelled) return;
         out.push(...part);
       }
-      if (!cancelled) setPreviews(out);
+      if (!cancelled) {
+        setPreviews(out);
+        setVersion((v) => v + 1);
+      }
     })();
     return () => {
       cancelled = true;
     };
-    // `key` resume `ids`: a seleção só muda de identidade a cada render do pai.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, organizationId, convex]);
+    // Só a cópia congelada dispara a leitura (nunca a lista viva, nunca durante o laço).
+  }, [ids, organizationId]);
 
   const model = previews ? bulkIgnoreModel(bulkIgnoreSummary(previews)) : undefined;
 
   const confirm = async () => {
-    if (!ids || !previews || busy) return;
+    if (!ids || !previews || runningRef.current) return;
+    // Congela os alvos antes do laço: nada do que acontece depois muda quem entra.
     const eligible = ids.filter((_, i) => {
       const p = previews[i];
       return !!p && p.allowed && !p.alreadyIgnored;
     });
+    if (eligible.length === 0) return;
+    runningRef.current = true;
     setBusy(true);
     let ok = 0;
     let failed = 0;
@@ -192,23 +219,28 @@ export function BulkIgnoreDialog({ organizationId, conversationIds, cut = 0, onC
         failed += 1;
       }
     }
-    setBusy(false);
-    setProgress(null);
     if (ok === 0) toast.error(bulkIgnoreResultText(0, failed));
     else if (failed > 0) toast.warning(bulkIgnoreResultText(ok, failed));
     else toast.success(bulkIgnoreResultText(ok, 0));
-    onDone();
+    runningRef.current = false;
+    setBusy(false);
+    setProgress(null);
+    setFrozen(null);
+    setPreviews(undefined);
+    onClose();
+    if (ok > 0) onDone();
   };
 
   return (
     <BulkIgnoreDialogView
-      open={ids !== null}
+      open={open}
       onClose={onClose}
       model={model}
-      cutNotice={bulkCutText(cut)}
+      cutNotice={bulkCutText(frozen?.cut ?? 0)}
       onConfirm={() => void confirm()}
       busy={busy}
       progress={progress}
+      bodyKey={version}
     />
   );
 }

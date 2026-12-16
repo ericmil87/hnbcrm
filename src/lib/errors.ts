@@ -18,9 +18,16 @@ export function mutationErrorMessage(error: unknown, fallback: string): string {
 
 /**
  * Texto de um `ConvexError` (PT-BR, escrito para a pessoa) ou o `fallback`. Para os envios: uma recusa do
- * servidor ("Este número está fora do CRM neste WhatsApp.") aparece como veio, e um erro técnico
- * (rede, "Server Error") continua virando a frase genérica.
+ * servidor ("Este número está fora do CRM neste WhatsApp.") aparece como veio. Só vale `data` string ou
+ * objeto com `message` string; qualquer outra forma (objeto, número, lista) e todo erro técnico viram o
+ * `fallback`, nunca um JSON no toast.
  */
 export function convexErrorOr(error: unknown, fallback: string): string {
-  return error instanceof ConvexError ? mutationErrorMessage(error, fallback) : fallback;
+  if (!(error instanceof ConvexError)) return fallback;
+  const data: unknown = error.data;
+  if (typeof data === "string") return data.trim() || fallback;
+  if (data && typeof data === "object" && typeof (data as { message?: unknown }).message === "string") {
+    return (data as { message: string }).message.trim() || fallback;
+  }
+  return fallback;
 }

@@ -362,6 +362,8 @@ function BulkBar({
           onSelect: () => selection.onLabel(l._id),
         }));
   const relation = selection.relation;
+  // "Tirar do CRM" travado por a seleção ter só grupos ou outros canais: diz por quê.
+  const noIgnoreTargets = !!selection.ignore && count > 0 && selection.ignore.targets === 0;
   const noTargets = !relation || relation.targets === 0;
   return (
     <div className="shrink-0 border-t border-border bg-surface-raised p-3 flex flex-wrap items-center gap-2">
@@ -405,6 +407,7 @@ function BulkBar({
           variant="secondary"
           size="sm"
           disabled={selection.ignore.targets === 0}
+          aria-describedby={noIgnoreTargets ? "bulk-ignore-why" : undefined}
           onClick={selection.ignore.onIgnore}
         >
           <OutOfCrmIcon size={14} aria-hidden="true" />
@@ -424,6 +427,11 @@ function BulkBar({
       <Button type="button" size="sm" disabled={count === 0} onClick={selection.onArchive}>
         {showArchived ? "Desarquivar" : "Arquivar"}
       </Button>
+      {noIgnoreTargets && (
+        <p id="bulk-ignore-why" className="basis-full text-caption text-text-muted">
+          {PRIVATE_CONTACTS_COPY.bulkNoTargets}
+        </p>
+      )}
     </div>
   );
 }

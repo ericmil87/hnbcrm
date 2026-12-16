@@ -266,13 +266,11 @@ export function InboxListColumn({
     {canIgnore && (
       <BulkIgnoreDialog
         organizationId={organizationId}
-        conversationIds={ignoreOpen ? ignoreTargets.ids : null}
+        open={ignoreOpen}
+        conversationIds={ignoreTargets.ids}
         cut={ignoreTargets.cut}
         onClose={() => setIgnoreOpen(false)}
-        onDone={() => {
-          setIgnoreOpen(false);
-          bulk.exitSelection();
-        }}
+        onDone={bulk.exitSelection}
       />
     )}
     <ConversationList

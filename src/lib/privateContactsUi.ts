@@ -109,6 +109,8 @@ export const PRIVATE_CONTACTS_COPY = {
   returnTitle: "Devolver este número ao CRM?",
   returnBody: "As próximas mensagens voltam a entrar. O histórico apagado não volta.",
   understood: "Entendi",
+  sentOutsideNote: "O que já foi enviado para fora do CRM (avisos no Telegram, e-mails, integrações) não volta.",
+  bulkNoTargets: "Só conversas de WhatsApp com uma pessoa podem sair do CRM. Grupos e outros canais ficam de fora.",
   returnConfirm: "Devolver ao CRM",
   returnedToast: "Contato devolvido ao CRM",
   returnFailToast: "Não foi possível devolver o contato.",
@@ -237,8 +239,9 @@ export function ignoreDialogModel(
   }
   const bullets = [
     messagesBullet(preview.messageCount, preview.conversationsToDelete),
-    `Novas mensagens dela neste número (${preview.channelLabel}) não entram mais aqui.`,
+    `Novas mensagens deste contato neste número (${preview.channelLabel}) não entram mais aqui.`,
     "No WhatsApp do seu celular nada muda.",
+    PRIVATE_CONTACTS_COPY.sentOutsideNote,
   ].filter((b): b is string => !!b);
   return { state: "ready", title, message: null, bullets, warnings: ignoreWarnings(preview), canConfirm: true };
 }
@@ -332,6 +335,7 @@ export function bulkIgnoreModel(summary: BulkIgnoreSummary): BulkIgnoreModel {
     bullets.push(`${n} ${plural(n, "conversa será apagada", "conversas serão apagadas")} do CRM, com cerca de ${msgs} e os arquivos delas.`);
     bullets.push("Novas mensagens desses contatos nos números delas não entram mais aqui.");
     bullets.push("No WhatsApp do seu celular nada muda.");
+    bullets.push(PRIVATE_CONTACTS_COPY.sentOutsideNote);
   }
   const warnings: string[] = [];
   if (summary.openDeals > 0)

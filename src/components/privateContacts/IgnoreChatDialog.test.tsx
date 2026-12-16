@@ -35,7 +35,7 @@ describe("IgnoreChatDialogView", () => {
     const { onConfirm } = setup(preview({ openDeal: { stageName: "Proposta enviada" }, aiHandled: true }));
     expect(screen.getByRole("dialog", { name: "Tirar Marina do CRM?" })).toBeInTheDocument();
     expect(screen.getByText("Cerca de 214 mensagens e arquivos desta conversa serão apagados do CRM.")).toBeInTheDocument();
-    expect(screen.getByText("Novas mensagens dela neste número (WhatsApp ····5729) não entram mais aqui.")).toBeInTheDocument();
+    expect(screen.getByText("Novas mensagens deste contato neste número (WhatsApp ····5729) não entram mais aqui.")).toBeInTheDocument();
     expect(screen.getByText("No WhatsApp do seu celular nada muda.")).toBeInTheDocument();
     expect(screen.getByText("Este contato tem um negócio em “Proposta enviada”. Ele sai do funil.")).toBeInTheDocument();
     expect(screen.getByText("A IA estava atendendo esta conversa.")).toBeInTheDocument();

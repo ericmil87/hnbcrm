@@ -155,8 +155,9 @@ describe("ignoreDialogModel", () => {
     expect(m.canConfirm).toBe(true);
     expect(m.bullets).toEqual([
       "Cerca de 214 mensagens e arquivos desta conversa serão apagados do CRM.",
-      "Novas mensagens dela neste número (WhatsApp ····5729) não entram mais aqui.",
+      "Novas mensagens deste contato neste número (WhatsApp ····5729) não entram mais aqui.",
       "No WhatsApp do seu celular nada muda.",
+      "O que já foi enviado para fora do CRM (avisos no Telegram, e-mails, integrações) não volta.",
     ]);
     expect(m.warnings).toEqual(["Este contato tem um negócio em “Visita”. Ele sai do funil."]);
   });

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { useNavigate } from "react-router";
 import { toast } from "sonner";
@@ -11,7 +11,7 @@ import { Modal } from "@/components/ui/Modal";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { mutationErrorMessage } from "@/lib/errors";
 import { TAB_ROUTES } from "@/lib/routes";
-import { PRIVATE_CONTACTS_COPY, PRIVATE_CONTACTS_PANEL_ID, ignoreDialogModel, type IgnoreDialogModel } from "@/lib/privateContactsUi";
+import { PRIVATE_CONTACTS_COPY, PRIVATE_CONTACTS_PANEL_ID, ignoreDialogModel, type IgnoreDialogModel, type IgnorePreview } from "@/lib/privateContactsUi";
 import { OutOfCrmIcon } from "./outOfCrmIcon";
 
 interface IgnoreChatDialogViewProps {
@@ -31,9 +31,14 @@ export function IgnoreChatDialogView({ open, onClose, model, onConfirm, busy }: 
   return (
     <Modal open={open} onClose={onClose} title={model.title}>
       {/* O corpo só monta com o diálogo aberto: o aceite volta desmarcado a cada abertura. */}
-      <IgnoreChatBody onClose={onClose} model={model} onConfirm={onConfirm} busy={busy} />
+      {/* Chave = o que a pessoa leu: se avisos ou linhas mudam, o aceite volta desmarcado. */}
+      <IgnoreChatBody key={contentKey(model)} onClose={onClose} model={model} onConfirm={onConfirm} busy={busy} />
     </Modal>
   );
+}
+
+function contentKey(model: IgnoreDialogModel): string {
+  return [model.state, ...model.bullets, "|", ...model.warnings].join("\u0001");
 }
 
 function IgnoreChatBody({ onClose, model, onConfirm, busy }: Omit<IgnoreChatDialogViewProps, "open">) {
@@ -116,14 +121,30 @@ export function IgnoreChatDialog({ organizationId, target, name, onClose, onDone
   const navigate = useNavigate();
   const setChatIgnored = useMutation(api.ignoredChats.setChatIgnored);
   const [busy, setBusy] = useState(false);
-  const preview = useQuery(api.ignoredChats.previewIgnore, target ? { organizationId, ...target } : "skip");
+  const [done, setDone] = useState(false);
+  const submittingRef = useRef(false);
+  const heldRef = useRef<IgnorePreview | null | undefined>(undefined);
+  // Depois de confirmar a prévia para: com a conversa já saindo do CRM ela viraria "já está fora" por um instante.
+  const locked = busy || done;
+  const live = useQuery(api.ignoredChats.previewIgnore, target && !locked ? { organizationId, ...target } : "skip");
+  if (!locked) heldRef.current = target ? live : undefined;
+  const preview = locked ? heldRef.current : live;
   const model = ignoreDialogModel(preview, name);
 
+  useEffect(() => {
+    if (target === null) {
+      setDone(false);
+      heldRef.current = undefined;
+    }
+  }, [target]);
+
   const confirm = async () => {
-    if (!target || busy) return;
+    if (!target || submittingRef.current) return;
+    submittingRef.current = true;
     setBusy(true);
     try {
       await setChatIgnored({ organizationId, ...target, ack: true });
+      setDone(true);
       toast.success(PRIVATE_CONTACTS_COPY.doneToast, {
         action: { label: PRIVATE_CONTACTS_COPY.doneToastAction, onClick: () => navigate(`${TAB_ROUTES.settings}?secao=${PRIVATE_CONTACTS_PANEL_ID}`) },
       });
@@ -132,6 +153,7 @@ export function IgnoreChatDialog({ organizationId, target, name, onClose, onDone
     } catch (error) {
       toast.error(mutationErrorMessage(error, PRIVATE_CONTACTS_COPY.failToast));
     } finally {
+      submittingRef.current = false;
       setBusy(false);
     }
   };

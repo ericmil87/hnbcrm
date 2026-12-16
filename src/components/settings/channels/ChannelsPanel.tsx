@@ -27,6 +27,8 @@ import { ChannelCard } from "./ChannelCard";
 import { ChannelLimitCta } from "./ChannelLimitCta";
 import { BridgeQrModal } from "./BridgeQrModal";
 import { MemberScopeCard } from "@/components/settings/MemberScopeCard";
+import { ErrorBoundary } from "@/components/ErrorBoundary";
+import { PRIVATE_CONTACTS_COPY } from "@/lib/privateContactsUi";
 import { PrivateContactsCard } from "@/components/settings/PrivateContactsCard";
 import { canEditChannelOwners } from "@/lib/memberScopeUi";
 import { trackAfter } from "@/lib/analytics/after";
@@ -295,12 +297,15 @@ export function ChannelsPanel({ organizationId }: { organizationId: Id<"organiza
 
       {canToggleMemberScope && <MemberScopeCard organizationId={organizationId} enabled={modules.memberScope} />}
       {canToggleMemberScope && (
-        <PrivateContactsCard
-          organizationId={organizationId}
-          enabled={modules.privateContacts}
-          memberScopeOn={modules.memberScope}
-          whatsappCount={configs?.length ?? 0}
-        />
+        // Uma leitura que falha (resumo) derruba só este cartão, não o painel de números.
+        <ErrorBoundary fallback={<Card><p className="text-sm text-text-muted">{PRIVATE_CONTACTS_COPY.name}: {PRIVATE_CONTACTS_COPY.summaryLoadError}</p></Card>}>
+          <PrivateContactsCard
+            organizationId={organizationId}
+            enabled={modules.privateContacts}
+            memberScopeOn={modules.memberScope}
+            whatsappCount={configs?.length ?? 0}
+          />
+        </ErrorBoundary>
       )}
 
       <Card>
