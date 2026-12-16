@@ -333,13 +333,13 @@ export function bulkIgnoreModel(summary: BulkIgnoreSummary): BulkIgnoreModel {
   if (n > 0) {
     const msgs = summary.messageCount === 1 ? "1 mensagem" : `${formatCount(Math.round(summary.messageCount))} mensagens`;
     bullets.push(`${n} ${plural(n, "conversa será apagada", "conversas serão apagadas")} do CRM, com cerca de ${msgs} e os arquivos delas.`);
-    bullets.push("Novas mensagens desses contatos nos números delas não entram mais aqui.");
+    bullets.push("Novas mensagens desses contatos, nos números em que foram tirados, não entram mais aqui.");
     bullets.push("No WhatsApp do seu celular nada muda.");
     bullets.push(PRIVATE_CONTACTS_COPY.sentOutsideNote);
   }
   const warnings: string[] = [];
   if (summary.openDeals > 0)
-    warnings.push(`${summary.openDeals} ${plural(summary.openDeals, "contato tem", "contatos têm")} negócio aberto. Ele sai do funil.`);
+    warnings.push(`${summary.openDeals} ${plural(summary.openDeals, "contato tem", "contatos têm")} negócio aberto. ${plural(summary.openDeals, "Ele sai", "Eles saem")} do funil.`);
   if (summary.aiHandled > 0)
     warnings.push(`A IA estava atendendo ${summary.aiHandled} ${plural(summary.aiHandled, "conversa", "conversas")}.`);
   if (summary.campaignOrAdOrigin > 0)
