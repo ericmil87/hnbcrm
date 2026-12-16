@@ -304,6 +304,7 @@ import type * as lib_orgPhone from "../lib/orgPhone.js";
 import type * as lib_orgSlug from "../lib/orgSlug.js";
 import type * as lib_outboundDispatch from "../lib/outboundDispatch.js";
 import type * as lib_outboundSideEffects from "../lib/outboundSideEffects.js";
+import type * as lib_outboundUrl from "../lib/outboundUrl.js";
 import type * as lib_pairingErrors from "../lib/pairingErrors.js";
 import type * as lib_pairingQuota from "../lib/pairingQuota.js";
 import type * as lib_passwordResetConfig from "../lib/passwordResetConfig.js";
@@ -849,6 +850,7 @@ declare const fullApi: ApiFromModules<{
   "lib/orgSlug": typeof lib_orgSlug;
   "lib/outboundDispatch": typeof lib_outboundDispatch;
   "lib/outboundSideEffects": typeof lib_outboundSideEffects;
+  "lib/outboundUrl": typeof lib_outboundUrl;
   "lib/pairingErrors": typeof lib_pairingErrors;
   "lib/pairingQuota": typeof lib_pairingQuota;
   "lib/passwordResetConfig": typeof lib_passwordResetConfig;
