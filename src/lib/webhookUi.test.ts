@@ -34,7 +34,7 @@ describe("webhookUi", () => {
     expect(canResend(row({ isTest: true }))).toBe(false);
   });
 
-  it("URL: https obrigatório para nova; legada em http sem mudança passa; rede interna nunca", () => {
+  it("URL: https obrigatório para nova; sem mudança não revalida (como o servidor); rede interna nunca", () => {
     expect(webhookUrlError("")).toMatch(/Informe/);
     expect(webhookUrlError("http://a.exemplo.com/x")).toMatch(/https/);
     expect(webhookUrlError("http://a.exemplo.com/x", "http://a.exemplo.com/x")).toBeNull();

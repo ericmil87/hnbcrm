@@ -72,10 +72,10 @@ describe("WebhookListView", () => {
     expect(h.onReactivate).toHaveBeenCalledTimes(1);
   });
 
-  it("http legado: selo inseguro com aviso (não trava)", () => {
+  it("http antigo: selo 'não entregue' com o aviso para trocar a URL", () => {
     render(<WebhookListView webhooks={[hook({ url: "http://hooks.exemplo.com/in", insecure: true })]} canManage now={NOW} {...handlers()} />);
-    expect(screen.getByText("Inseguro (http)")).toBeInTheDocument();
-    expect(screen.getByText(/viajam sem criptografia/)).toBeInTheDocument();
+    expect(screen.getByText("Não entregue (http)")).toBeInTheDocument();
+    expect(screen.getByText(/não recebe os avisos/)).toBeInTheDocument();
     expect(screen.getByText("Ativo")).toBeInTheDocument();
   });
 

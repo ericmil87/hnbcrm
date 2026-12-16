@@ -13,7 +13,6 @@
  * é recusado. O limite de bytes do núcleo conta o corpo JÁ descomprimido.
  */
 import { lookup } from "node:dns/promises";
-import http from "node:http";
 import https from "node:https";
 import { isIP } from "node:net";
 import type { IncomingMessage } from "node:http";
@@ -58,25 +57,9 @@ export function makePinnedLookup(address: ResolvedAddress) {
   };
 }
 
-/** Opções do `https.request` / `http.request` (exportado para teste). */
+/** Opções do `https.request` (exportado para teste). */
 export function buildRequestOptions(req: SafeFetchConnectRequest): https.RequestOptions {
   const { url, address } = req;
-  const headers: Record<string, string | number> = { ...req.headers, Host: url.host };
-  if (req.method === "POST") headers["Content-Length"] = String(Buffer.byteLength(req.body ?? "", "utf8"));
-  if (url.protocol === "http:") {
-    // Só webhooks legados (`allowHttp`): mesma pinagem de IP, sem TLS.
-    return {
-      protocol: "http:",
-      hostname: req.servername,
-      port: url.port ? Number(url.port) : 80,
-      path: `${url.pathname}${url.search}`,
-      method: req.method ?? "GET",
-      headers,
-      lookup: makePinnedLookup(address) as never,
-      agent: false,
-      signal: req.signal,
-    };
-  }
   return {
     protocol: "https:",
     hostname: req.servername,
@@ -85,7 +68,11 @@ export function buildRequestOptions(req: SafeFetchConnectRequest): https.Request
     port: url.port ? Number(url.port) : 443,
     path: `${url.pathname}${url.search}`,
     method: req.method ?? "GET",
-    headers,
+    headers: {
+      ...req.headers,
+      Host: url.host,
+      ...(req.body !== undefined ? { "Content-Length": String(Buffer.byteLength(req.body)) } : {}),
+    },
     lookup: makePinnedLookup(address) as never,
     agent: false,
     signal: req.signal,
@@ -116,9 +103,7 @@ export function decodedBody(encodingHeader: string | undefined, res: Readable): 
 
 function nodeConnect(req: SafeFetchConnectRequest): Promise<SafeFetchRawResponse> {
   return new Promise((resolve, reject) => {
-    const options = buildRequestOptions(req);
-    const requestFn = options.protocol === "http:" ? http.request : https.request;
-    const request = requestFn(options, (res) => {
+    const request = https.request(buildRequestOptions(req), (res) => {
       // Defesa extra: o socket tem de estar no IP validado.
       const remote = res.socket?.remoteAddress?.replace(/^::ffff:/, "");
       const expected = req.address.address.replace(/^::ffff:/, "");
@@ -147,7 +132,7 @@ function nodeConnect(req: SafeFetchConnectRequest): Promise<SafeFetchRawResponse
       });
     });
     request.on("error", reject);
-    if (req.method === "POST") request.end(req.body ?? "");
+    if (req.body !== undefined) request.end(req.body);
     else request.end();
   });
 }

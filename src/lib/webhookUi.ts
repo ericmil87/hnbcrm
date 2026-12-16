@@ -59,11 +59,14 @@ export function deliveryDetail(row: DeliveryRow, maxAttempts: number): string {
   return parts.join(" · ");
 }
 
-/** Erro do campo URL no formulário (null = ok). URL legada em http sem mudança passa. */
+/**
+ * Erro do campo URL no formulário (null = ok). Como no servidor, a URL só é validada
+ * quando muda: editar só o nome de um webhook antigo (http ou destino interno) passa.
+ */
 export function webhookUrlError(url: string, originalUrl?: string): string | null {
   if (!url.trim()) return "Informe o endereço do webhook.";
-  const unchanged = originalUrl !== undefined && url.trim() === originalUrl.trim();
-  const r = validateWebhookUrl(url, { allowLegacyHttp: unchanged });
+  if (originalUrl !== undefined && url.trim() === originalUrl.trim()) return null;
+  const r = validateWebhookUrl(url);
   return r.ok ? null : r.message;
 }
 

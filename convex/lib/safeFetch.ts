@@ -271,19 +271,11 @@ const NUMERIC_LABEL = /^(0x[0-9a-f]*|[0-9]+)$/i;
  * em `127.0.0.1`: por isso o host CRU é comparado com o normalizado e qualquer
  * forma numérica não canônica é recusada (IP_FORMAT), mesmo que pública.
  */
-export type PortPolicy = {
-  allowedPorts?: number[];
-  allowUnprivilegedPorts?: boolean;
-  /**
-   * Aceita também `http://` (porta padrão 80). Só os webhooks LEGADOS usam
-   * (cadastrados antes da exigência de https): o IP continua validado.
-   */
-  allowHttp?: boolean;
-};
+export type PortPolicy = { allowedPorts?: number[]; allowUnprivilegedPorts?: boolean };
 
-export function portAllowed(port: number, policy: PortPolicy = {}, defaultPort = 443): boolean {
+export function portAllowed(port: number, policy: PortPolicy = {}): boolean {
   if (!Number.isInteger(port) || port < 1 || port > 65535) return false;
-  if (port === 443 || port === defaultPort || (policy.allowedPorts ?? []).includes(port)) return true;
+  if (port === 443 || (policy.allowedPorts ?? []).includes(port)) return true;
   return policy.allowUnprivilegedPorts === true && port >= 1024;
 }
 
@@ -298,16 +290,14 @@ export function checkUrl(raw: string, opts: PortPolicy = {}): UrlCheck {
   } catch {
     return { ok: false, code: "INVALID_URL" };
   }
-  const isHttp = url.protocol === "http:" && opts.allowHttp === true;
-  if (url.protocol !== "https:" && !isHttp) return { ok: false, code: "SCHEME" };
+  if (url.protocol !== "https:") return { ok: false, code: "SCHEME" };
   if (url.username || url.password) return { ok: false, code: "CREDENTIALS" };
   const rawHost = rawAuthorityHost(raw);
   if (rawHost === null) return { ok: false, code: "INVALID_URL" };
   if (rawHost.includes("%")) return { ok: false, code: "IP_FORMAT", reason: "percent-encoded host" };
 
-  const defaultPort = isHttp ? 80 : 443;
-  const port = url.port ? Number(url.port) : defaultPort;
-  if (!portAllowed(port, opts, defaultPort)) return { ok: false, code: "PORT" };
+  const port = url.port ? Number(url.port) : 443;
+  if (!portAllowed(port, opts)) return { ok: false, code: "PORT" };
 
   const hostname = url.hostname.toLowerCase();
   // IPv6 literal
@@ -389,7 +379,7 @@ export type SafeFetchConnectRequest = {
   servername: string;
   headers: Record<string, string>;
   signal: AbortSignal;
-  /** Padrão GET. POST só leva `body` (webhooks de saída). */
+  /** Padrão GET. POST só com corpo do próprio chamador (webhooks de saída). */
   method?: "GET" | "POST";
   body?: string;
 };
@@ -424,23 +414,13 @@ export type SafeFetchOptions = {
   accept?: string;
   /**
    * Padrão GET. Com POST o corpo vai só na primeira requisição e redirect NÃO
-   * é seguido (3xx vira `HTTP_STATUS` com o `status` e `reason: "post-redirect"`):
-   * reenviar o corpo para outro destino seria vazar o payload, e trocar para GET
-   * mudaria o significado. Única exceção: 307/308 com `followPostRedirects`.
+   * é seguido (3xx vira HTTP_STATUS): reenviar o corpo para outro destino
+   * seria vazar o payload, e trocar para GET mudaria o significado.
    */
   method?: "GET" | "POST";
   body?: string;
-  /** Aceita `http://` (padrão não; nenhum chamador de produção liga hoje). */
-  allowHttp?: boolean;
-  /** User-Agent próprio do chamador (padrão `SAFE_FETCH_USER_AGENT`). */
+  /** User-Agent próprio do chamador (padrão `SAFE_FETCH_USER_AGENT`; webhooks: `HNBCRM-Webhooks/1.0`). */
   userAgent?: string;
-  /**
-   * Só POST (webhooks): segue 307/308 reenviando método, corpo e cabeçalhos, até
-   * `maxRedirects`, cada salto revalidado (DNS/IP públicos) e sempre para `https://`.
-   * 301/302/303 continuam sem seguir (`HTTP_STATUS` com `status` e `reason: "post-redirect"`).
-   * Não muda nada em GET.
-   */
-  followPostRedirects?: boolean;
 };
 
 export type SafeFetchResult =
@@ -545,7 +525,6 @@ export async function safeFetchCore(
       const check = checkUrl(current, {
         allowedPorts: opts.allowedPorts,
         allowUnprivilegedPorts: opts.allowUnprivilegedPorts,
-        allowHttp: opts.allowHttp,
       });
       if (!check.ok) return fail(check.code, { reason: check.reason });
       if (originalOrigin === null) originalOrigin = check.url.origin;
@@ -570,9 +549,7 @@ export async function safeFetchCore(
         "User-Agent": opts.userAgent ?? SAFE_FETCH_USER_AGENT,
         Accept: opts.accept ?? opts.contentTypes.join(", "),
         "Accept-Encoding": "identity",
-        // Cabeçalhos do chamador só na origem inicial, exceto no salto 307/308 de um POST
-        // (`followPostRedirects`): a assinatura do webhook é para o receptor, onde quer que ele esteja.
-        ...(check.url.origin === originalOrigin || (opts.method === "POST" && opts.followPostRedirects) ? callerHeaders : {}),
+        ...(check.url.origin === originalOrigin ? callerHeaders : {}),
       };
       try {
         response = await raceDeadline(
@@ -583,7 +560,7 @@ export async function safeFetchCore(
             headers,
             signal: controller.signal,
             method,
-            ...(method === "POST" ? { body: opts.body ?? "" } : {}),
+            ...(method === "POST" && opts.body !== undefined ? { body: opts.body } : {}),
           }),
           deadline,
           controller
@@ -600,28 +577,14 @@ export async function safeFetchCore(
         const redirectStatus = response.status;
         response.cancel();
         response = null;
-        if (method === "POST") {
-          // POST não segue redirect (o corpo assinado não vai a outro destino): 3xx vira
-          // HTTP_STATUS com o status, e quem chama decide (webhook: 302/303 = entregue).
-          // Única exceção: 307/308 (preservam método e corpo) com `followPostRedirects`.
-          const preserves = redirectStatus === 307 || redirectStatus === 308;
-          if (!opts.followPostRedirects || !preserves || !location) {
-            return fail("HTTP_STATUS", { status: redirectStatus, reason: "post-redirect" });
-          }
-        }
+        if (method === "POST") return fail("HTTP_STATUS", { status: redirectStatus });
         if (!location) return fail("HTTP_STATUS", { status: 0 });
         if (hop >= maxRedirects) return fail("TOO_MANY_REDIRECTS");
-        let next: URL;
         try {
-          next = new URL(location, check.url);
+          current = new URL(location, check.url).toString();
         } catch {
           return fail("INVALID_URL");
         }
-        // Salto de POST nunca rebaixa para http (mesmo vindo de um http legado).
-        if (opts.method === "POST" && next.protocol !== "https:") {
-          return fail("SCHEME", { reason: "redirect-downgrade" });
-        }
-        current = next.toString();
         continue;
       }
       if (response.status < 200 || response.status > 299) {

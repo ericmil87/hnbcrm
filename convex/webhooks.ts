@@ -81,8 +81,8 @@ function cleanName(name: string): string {
   return n.slice(0, 120);
 }
 
-function assertUrl(raw: string, opts: { allowLegacyHttp?: boolean } = {}): string {
-  const check = validateWebhookUrl(raw, opts);
+function assertUrl(raw: string): string {
+  const check = validateWebhookUrl(raw);
   if (!check.ok) throw new ConvexError(check.message);
   return check.url;
 }

@@ -85,7 +85,7 @@ export function WebhookListView({
                 ) : (
                   <Badge variant={w.isActive ? "success" : "default"}>{w.isActive ? "Ativo" : "Inativo"}</Badge>
                 )}
-                {w.insecure && <Badge variant="error">Inseguro (http)</Badge>}
+                {w.insecure && <Badge variant="error">Não entregue (http)</Badge>}
               </div>
             </div>
 
@@ -110,8 +110,8 @@ export function WebhookListView({
               <div className="flex gap-2 rounded-field border border-semantic-error/30 bg-semantic-error/5 p-3">
                 <ShieldAlert size={18} className="mt-0.5 flex-shrink-0 text-semantic-error" aria-hidden="true" />
                 <p className="text-sm text-text-secondary">
-                  Este endereço usa http: os avisos viajam sem criptografia. Continua funcionando, mas troque para https
-                  assim que puder.
+                  Este endereço usa http e não recebe os avisos: só endereços https são entregues. Troque a URL para
+                  voltar a receber.
                 </p>
               </div>
             )}

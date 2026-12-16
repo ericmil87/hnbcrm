@@ -5,10 +5,9 @@
  * assinatura, IP resolvido validado). Desde a junção com a fila de entregas
  * (`webhookDeliveries` + `webhookDeliveryNode.internalDrain`), o veredito de
  * cada tentativa vem de `classifyDeliveryFailure`: 302/303 = entregue, 301 =
- * não entregue, prazo estourado e destino recusado não se repetem; 5xx repete
- * pelo backoff da fila. 307/308 seguem (revalidados, só https): ver
- * `webhookDelivery.test.ts` › "B1". POST que recebe redirect no núcleo: ver
- * `lib/safeFetch.test.ts`.
+ * não entregue (POST nunca segue redirect), prazo estourado e destino recusado
+ * (http, rede interna) não se repetem; 5xx repete pelo backoff da fila. POST
+ * que recebe redirect no núcleo: ver `lib/safeFetch.test.ts`.
  */
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { convexTest, TestConvex } from "convex-test";
@@ -91,7 +90,7 @@ describe("URL do webhook ao criar e editar", () => {
     const s = await seed();
     const base = { organizationId: s.organizationId, name: "W", events: ["*"], secret: FAKE_SECRET };
     await expect(admin(s).mutation(api.webhooks.createWebhook, { ...base, url: "http://exemplo.com/h" })).rejects.toThrow(
-      /https:\/\//
+      /URL do webhook/
     );
     await expect(
       admin(s).mutation(api.webhooks.createWebhook, { ...base, url: "https://169.254.169.254/latest" })
@@ -163,7 +162,7 @@ describe("entrega pelo safeFetch (fila)", () => {
     }
   });
 
-  test("301 (e 307/308 sem destino) não é seguido nem repetido, e fica como não entregue", async () => {
+  test("301/307/308 não é seguido nem repetido, e fica como não entregue", async () => {
     for (const status of [301, 307, 308]) {
       const s = await seed();
       await insertWebhook(s, "https://canonico.exemplo.com/h");
@@ -175,6 +174,19 @@ describe("entrega pelo safeFetch (fila)", () => {
       expect(d.error).toMatch(new RegExp(`Redirecionamento ${status}`));
       t = convexTest(schema, modules);
     }
+  });
+
+  test("destino http antigo não sai e não é repetido", async () => {
+    const s = await seed();
+    await insertWebhook(s, "http://antigo.exemplo.com/h");
+    const connects = fakeNet();
+    await emitAndDrain(s);
+    expect(connects).toHaveLength(0);
+    const d = await onlyDelivery();
+    expect(d).toMatchObject({ status: "failed", attempt: 1 });
+    expect(d.error).toMatch(/https:\/\//);
+    // O erro do histórico nunca repete a URL.
+    expect(d.error).not.toMatch(/antigo\.exemplo/);
   });
 
   test("5xx continua sendo repetido (backoff da fila)", async () => {

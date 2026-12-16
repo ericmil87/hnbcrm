@@ -3,18 +3,18 @@
  * Rede dos webhooks de saída. Todo POST sai por `safeFetch`
  * (`lib/safeFetchNode.ts`): IP validado depois do DNS e conexão no IP
  * validado; tempo limite de 30 s por tentativa; no máximo 16 KB da resposta
- * lidos (e descartados). Redirecionamento: segue até 3 saltos 307/308
- * (mesmo método, corpo e cabeçalhos), cada salto revalidado e sempre para
- * `https://`; 302/303 contam como entregue e 301 como não entregue, sem
- * nova tentativa (`classifyDeliveryFailure`); prazo estourado também não
- * repete. `http://` só para o webhook legado já cadastrado assim (marcado
- * "inseguro" na tela).
+ * lidos (e descartados). Só `https://` público: `http://` ou destino interno
+ * é falha definitiva. POST nunca segue redirecionamento (o corpo assinado não
+ * vai a outro destino): 302/303 contam como entregue e os demais 3xx como não
+ * entregue, sem nova tentativa (`classifyDeliveryFailure`); prazo estourado
+ * também não repete.
  */
 import { v } from "convex/values";
 import { action, internalAction } from "./_generated/server";
 import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { safeFetch } from "./lib/safeFetchNode";
+import { OUTBOUND_URL_PORTS } from "./lib/outboundUrl";
 import { decryptSecret } from "./lib/secretCrypto";
 import {
   buildWebhookBody,
@@ -22,11 +22,8 @@ import {
   classifyDeliveryFailure,
   describeDeliveryFailure,
   generateWebhookEventId,
-  isInsecureWebhookUrl,
   testDeliveryId,
-  urlOrigin,
   WEBHOOK_DRAIN_BUDGET_MS,
-  WEBHOOK_MAX_REDIRECTS,
   WEBHOOK_MAX_RESPONSE_BYTES,
   WEBHOOK_TIMEOUT_MS,
   WEBHOOK_USER_AGENT,
@@ -82,8 +79,6 @@ export type AttemptResult = {
   httpStatus?: number;
   durationMs: number;
   error?: string;
-  /** Entregue depois de 307/308 para outra origin. */
-  redirectOrigin?: string;
   /** Falha que não deve ser repetida (3xx, prazo estourado, URL/IP recusado). */
   noRetry?: boolean;
 };
@@ -99,10 +94,9 @@ export function webhookFetchOptions(args: { url: string; body: string; headers: 
     maxBytes: WEBHOOK_MAX_RESPONSE_BYTES,
     onOverflow: "truncate" as const,
     timeoutMs: WEBHOOK_TIMEOUT_MS,
-    maxRedirects: WEBHOOK_MAX_REDIRECTS,
-    followPostRedirects: true,
-    allowUnprivilegedPorts: true,
-    allowHttp: isInsecureWebhookUrl(args.url),
+    // POST não segue redirect (o núcleo já recusa; 0 deixa explícito).
+    maxRedirects: 0,
+    ...OUTBOUND_URL_PORTS,
     userAgent: WEBHOOK_USER_AGENT,
   };
 }
@@ -130,15 +124,7 @@ async function postOnce(args: {
     });
     const res = await safeFetch(args.url, webhookFetchOptions({ url: args.url, body: args.body, headers }));
     const durationMs = Date.now() - started;
-    if (res.ok) {
-      const finalOrigin = res.redirects > 0 ? urlOrigin(res.finalUrl) : "";
-      return {
-        ok: true,
-        httpStatus: res.status,
-        durationMs,
-        ...(finalOrigin ? { redirectOrigin: finalOrigin } : {}),
-      };
-    }
+    if (res.ok) return { ok: true, httpStatus: res.status, durationMs };
     const verdict = classifyDeliveryFailure(res.code, res.status);
     // 302/303 depois do POST: o receptor recebeu (não seguimos o redirect).
     if (verdict.delivered) return { ok: true, ...(res.status ? { httpStatus: res.status } : {}), durationMs };
@@ -207,7 +193,7 @@ export const sendTestWebhook = action({
     durationMs: v.number(),
     error: v.optional(v.string()),
   }),
-  handler: async (ctx, args): Promise<Omit<AttemptResult, "redirectOrigin">> => {
+  handler: async (ctx, args): Promise<Omit<AttemptResult, "noRetry">> => {
     // Permissão (settings:manage + conta com e-mail) ANTES de qualquer rede.
     const m = await ctx.runQuery(internal.webhookDeliveries.internalTestMaterial, { webhookId: args.webhookId });
     const now = Date.now();
@@ -228,7 +214,7 @@ export const sendTestWebhook = action({
         previousSecret: secrets.previous,
       });
     }
-    const { redirectOrigin: _ignored, noRetry: _noRetry, ...shown } = result;
+    const { noRetry: _noRetry, ...shown } = result;
     await ctx.runMutation(internal.webhookDeliveries.internalRecordTest, {
       webhookId: args.webhookId as Id<"webhooks">,
       eventId,

@@ -1457,9 +1457,9 @@ cp -r .claude/skills/hnbcrm/ ~/.sua-plataforma/skills/hnbcrm/`}</CodeBlock>
                 corpo é a hora do evento (igual em todas as tentativas); a hora de cada tentativa vem em{" "}
                 <code className="text-brand-400 bg-surface-overlay px-1.5 py-0.5 rounded text-xs">X-HNBCRM-Timestamp</code>.
                 Não há garantia de ordem entre eventos. Só endereços <strong>https://</strong> públicos são aceitos.
-                Redirecionamentos 307/308 são seguidos (até 3 saltos, mesmo POST e mesmos cabeçalhos, sempre para
-                https público), e a tela avisa para atualizar a URL; 301, 302 e 303 contam como falha. Cada tentativa
-                espera até 30 s pela resposta, e qualquer status 2xx conta como entregue.
+                Redirecionamento não é seguido (o corpo assinado nunca vai a outro endereço): 302 e 303 contam como
+                entregue, os demais 3xx como falha, e nenhum é tentado de novo. Cada tentativa espera até 30 s pela
+                resposta, e qualquer status 2xx conta como entregue.
               </p>
               <div className="overflow-x-auto">
                 <table className="w-full text-left">
@@ -1622,8 +1622,9 @@ def hnbcrm_webhook():
                 </table>
               </div>
               <p className="text-sm text-text-secondary">
-                Falha é qualquer resposta fora de 2xx, falta de resposta em 30 s, redirecionamento 301/302/303 ou erro
-                de conexão. Responder <strong>410</strong> (Gone) encerra aquela entrega na hora, sem novas tentativas.
+                Erro de conexão e resposta 4xx/5xx são tentados de novo. Falta de resposta em 30 s, redirecionamento
+                e endereço recusado (http ou rede interna) encerram a entrega sem nova tentativa, para o receptor não
+                processar o mesmo evento duas vezes. Responder <strong>410</strong> (Gone) também encerra na hora.
                 Cada webhook tem a própria fila (um receptor lento não atrasa os outros) e recebe no máximo 10 envios
                 em paralelo. O histórico de entregas (status HTTP, duração, tentativa e erro curto, nunca o conteúdo)
                 fica 7 dias em Configurações &gt; Webhooks &gt; Entregas, com botão para reenviar e para enviar um

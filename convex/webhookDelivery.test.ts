@@ -28,7 +28,6 @@ import {
   WEBHOOK_DRAIN_BUDGET_MS,
   WEBHOOK_LEASE_MS,
   WEBHOOK_MAX_ATTEMPTS,
-  WEBHOOK_MAX_REDIRECTS,
   WEBHOOK_RETRY_DELAYS_MS,
   WEBHOOK_TIMEOUT_MS,
   WEBHOOK_WORKER_STALE_MS,
@@ -77,15 +76,16 @@ describe("URL do webhook (SSRF)", () => {
     expect(validateWebhookUrl("https://hooks.exemplo.com.br/hnbcrm")).toEqual({
       ok: true,
       url: "https://hooks.exemplo.com.br/hnbcrm",
-      insecure: false,
     });
     expect(validateWebhookUrl("https://exemplo.com:8443/x").ok).toBe(true);
   });
 
-  test("http legado só com a flag, e destino interno continua proibido", () => {
-    expect(validateWebhookUrl("http://hooks.exemplo.com/x", { allowLegacyHttp: true })).toMatchObject({ ok: true, insecure: true });
-    expect(validateWebhookUrl("http://127.0.0.1/x", { allowLegacyHttp: true }).ok).toBe(false);
-    expect(validateWebhookUrl("http://169.254.169.254/x", { allowLegacyHttp: true }).ok).toBe(false);
+  test("http nunca passa (sem exceção para legado), e o erro não repete a URL", () => {
+    for (const url of ["http://hooks.exemplo.com/x?token=abc", "http://127.0.0.1/x", "http://169.254.169.254/x"]) {
+      const r = validateWebhookUrl(url);
+      expect(r.ok).toBe(false);
+      if (!r.ok) expect(r.message).not.toMatch(/exemplo|127\.0|169\.254|token/);
+    }
   });
 });
 
@@ -335,7 +335,7 @@ describe("validação no cadastro e na edição", () => {
     }
   });
 
-  test("webhook legado em http: editar o nome funciona; trocar a URL exige https", async () => {
+  test("webhook antigo em http: editar o nome funciona (URL igual não é revalidada); trocar a URL exige https", async () => {
     const t = convexTest(schema, modules);
     const { userId, organizationId } = await seed(t);
     const webhookId = await legacyWebhook(t, organizationId, { url: "http://hooks.exemplo.com/velho" });
@@ -710,44 +710,35 @@ async function insertPending(t: T, organizationId: Id<"organizations">, webhookI
   });
 }
 
-describe("B1: redirecionamento na entrega", () => {
-  test("308 de http legado para https: segue com o mesmo POST e avisa para atualizar a URL", async () => {
-    const t = convexTest(schema, modules);
-    const { userId, organizationId } = await seed(t);
-    await legacyWebhook(t, organizationId, { url: "http://hooks.exemplo.com/in" });
-    const net = fakeNet({
-      reply: (req) =>
-        req.url.hostname === "hooks.exemplo.com"
-          ? { status: 308, headers: { location: "https://novo.exemplo.com/in?k=segredo" } }
-          : { status: 200 },
-    });
-    await emit(t, organizationId);
-    await t.finishAllScheduledFunctions(vi.runAllTimers);
-    expect(net.calls).toHaveLength(2);
-    const [first, hop] = net.calls;
-    expect(hop.url.protocol).toBe("https:");
-    expect(hop.method).toBe("POST");
-    expect(hop.body).toBe(first.body);
-    expect(hop.headers["X-HNBCRM-Signature"]).toBe(first.headers["X-HNBCRM-Signature"]);
-    expect(hop.headers["X-Webhook-Signature"]).toBe(first.headers["X-Webhook-Signature"]);
-    const [d] = await deliveries(t);
-    expect(d).toMatchObject({ status: "succeeded", attempt: 1 });
-    const [view] = await as(t, userId).query(api.webhooks.getWebhooks, { organizationId });
-    // Só a origin (sem caminho nem query, que podem carregar segredo).
-    expect(view.redirectOrigin).toBe("https://novo.exemplo.com");
-  });
-
-  test("307 para IP interno: recusado, sem conexão no destino", async () => {
+describe("B1: redirecionamento e http na entrega", () => {
+  test("http antigo: não sai, falha definitiva sem nova tentativa", async () => {
     const t = convexTest(schema, modules);
     const { organizationId } = await seed(t);
-    await legacyWebhook(t, organizationId);
-    const net = fakeNet({ reply: () => ({ status: 307, headers: { location: "https://10.0.0.7/x" } }) });
+    await legacyWebhook(t, organizationId, { url: "http://hooks.exemplo.com/in" });
+    const net = fakeNet();
     await emit(t, organizationId);
     await t.finishAllScheduledFunctions(vi.runAllTimers);
-    expect(net.calls.every((c) => c.url.hostname === "hooks.exemplo.com")).toBe(true);
+    expect(net.calls).toHaveLength(0);
+    expect(net.resolves).toHaveLength(0);
     const [d] = await deliveries(t);
-    expect(d.status).toBe("failed");
-    expect(d.error).toMatch(/rede interna/);
+    expect(d).toMatchObject({ status: "failed", attempt: 1 });
+    expect(d.error).toMatch(/https:\/\//);
+  });
+
+  test("307/308: POST não segue (o corpo assinado não vai a outro destino), não entregue e sem nova tentativa", async () => {
+    for (const status of [307, 308]) {
+      const t = convexTest(schema, modules);
+      const { organizationId } = await seed(t);
+      await legacyWebhook(t, organizationId);
+      const net = fakeNet({ reply: () => ({ status, headers: { location: "https://novo.exemplo.com/in" } }) });
+      await emit(t, organizationId);
+      await t.finishAllScheduledFunctions(vi.runAllTimers);
+      expect(net.calls).toHaveLength(1);
+      expect(net.resolves.every((h) => h === "hooks.exemplo.com")).toBe(true);
+      const [d] = await deliveries(t);
+      expect(d).toMatchObject({ status: "failed", attempt: 1, httpStatus: status });
+      expect(d.error).toBe(`Redirecionamento ${status}: atualize a URL para o destino final.`);
+    }
   });
 
   test("302: não segue, conta como entregue (o POST chegou) e não repete", async () => {
@@ -777,47 +768,17 @@ describe("B1: redirecionamento na entrega", () => {
     expect(d).toMatchObject({ status: "failed", attempt: 1 });
     expect(d.error).toBe("Redirecionamento 301: atualize a URL para o destino final.");
   });
-
-  test("salto para http: recusado (nunca rebaixa)", async () => {
-    const t = convexTest(schema, modules);
-    const { organizationId } = await seed(t);
-    await legacyWebhook(t, organizationId);
-    const net = fakeNet({ reply: () => ({ status: 307, headers: { location: "http://hooks.exemplo.com/plain" } }) });
-    await emit(t, organizationId);
-    await t.finishAllScheduledFunctions(vi.runAllTimers);
-    expect(net.calls.every((c) => c.url.protocol === "https:")).toBe(true);
-    const [d] = await deliveries(t);
-    expect(d.status).toBe("failed");
-    expect(d.error).toMatch(/http recusado/);
-  });
-
-  test(`mais de ${WEBHOOK_MAX_REDIRECTS} saltos: falha`, async () => {
-    const t = convexTest(schema, modules);
-    const { organizationId } = await seed(t);
-    await legacyWebhook(t, organizationId);
-    let n = 0;
-    const net = fakeNet({ reply: () => ({ status: 308, headers: { location: `https://hop${++n}.exemplo.com/x` } }) });
-    await emit(t, organizationId);
-    await t.finishAllScheduledFunctions(vi.runAllTimers);
-    // Original + 3 saltos, e o 4º é recusado. Sem nova tentativa: cada salto já recebeu o POST.
-    expect(net.calls).toHaveLength(1 + WEBHOOK_MAX_REDIRECTS);
-    const [d] = await deliveries(t);
-    expect(d.error).toMatch(/Redirecionamentos demais/);
-  });
 });
 
 describe("B2: tempo limite de 30 s", () => {
-  test("cada tentativa tem 30 s, segue 307/308, e um ciclo cabe no limite da action", () => {
-    const o = webhookFetchOptions({ url: "https://hooks.exemplo.com/in", body: "{}", headers: {} });
+  test("cada tentativa tem 30 s, sem redirect nem http, e um ciclo cabe no limite da action", () => {
     expect(WEBHOOK_TIMEOUT_MS).toBe(30_000);
-    expect(o).toMatchObject({
-      timeoutMs: 30_000,
-      method: "POST",
-      followPostRedirects: true,
-      maxRedirects: WEBHOOK_MAX_REDIRECTS,
-      allowHttp: false,
-    });
-    expect(webhookFetchOptions({ url: "http://hooks.exemplo.com/in", body: "{}", headers: {} }).allowHttp).toBe(true);
+    for (const url of ["https://hooks.exemplo.com/in", "http://hooks.exemplo.com/in"]) {
+      const o = webhookFetchOptions({ url, body: "{}", headers: {} }) as Record<string, unknown>;
+      expect(o).toMatchObject({ timeoutMs: 30_000, method: "POST", maxRedirects: 0, allowUnprivilegedPorts: true });
+      expect(o.allowHttp).toBeUndefined();
+      expect(o.followPostRedirects).toBeUndefined();
+    }
     // Pior caso: orçamento do laço + 1 lote (10 POSTs em paralelo = 1 tempo limite) < 10 min da action.
     expect(WEBHOOK_DRAIN_BUDGET_MS + WEBHOOK_TIMEOUT_MS).toBeLessThan(10 * 60_000 - 4 * 60_000);
   });

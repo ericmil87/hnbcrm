@@ -25,13 +25,13 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 
 ### Webhooks: entrega segura, histórico e novas tentativas
 
-- **Só endereços seguros:** webhook novo ou com endereço alterado precisa de `https://` e de um servidor público. Endereço na rede interna (IP privado, `localhost`, nomes como `.local` ou `.internal`) é recusado sempre, **inclusive nos webhooks que já existem**: a entrega para esse destino passa a falhar e, depois de 10 falhas seguidas ao longo de mais de 24 h, o webhook é desativado. Webhooks antigos em `http://` para servidor público continuam recebendo, com o selo "Inseguro (http)" e um aviso na tela.
+- **Só endereços seguros:** webhook novo ou com endereço alterado precisa de `https://` e de um servidor público. Endereço na rede interna (IP privado, `localhost`, nomes como `.local` ou `.internal`) ou em `http://` é recusado sempre, **inclusive nos webhooks que já existem**: a entrega para esse destino não sai nem é tentada de novo, a tela mostra "Não entregue (http)" no caso do http e, depois de 10 falhas seguidas ao longo de mais de 24 h, o webhook é desativado.
 - **Segredo gerado pelo HNBCRM:** o segredo de assinatura é criado no servidor, aparece uma vez ao criar e depois só em "Ver segredo". "Gerar novo segredo" troca sem derrubar a integração: por 24 h o anterior continua assinando junto. O segredo nunca aparece na lista.
 - **Assinatura com proteção contra repetição:** novos cabeçalhos `X-HNBCRM-Event-Id`, `X-HNBCRM-Delivery-Id`, `X-HNBCRM-Timestamp` e `X-HNBCRM-Signature` (`v1=`), e o corpo ganhou o campo `id` do evento. O cabeçalho antigo `X-Webhook-Signature` continua igual. Exemplos de verificação em Node e Python corrigidos na página de desenvolvedores.
 - **Novas tentativas e histórico:** cada aviso que falha por rede ou por erro do receptor (4xx/5xx) é tentado até 6 vezes ao longo de cerca de 8 horas; prazo de 30 s estourado e redirecionamento não se repetem. Um receptor lento não atrasa os outros. A tela mostra as entregas dos últimos 7 dias (status, duração, tentativa) com "Reenviar", e há "Enviar teste". "Reenviar" não manda o corpo completo a um webhook que passou a mascarar dados pessoais depois daquela entrega.
 - **Desativação automática:** depois de 10 falhas seguidas ao longo de mais de 24 h o webhook é desativado, os administradores recebem um aviso e a tela mostra o motivo e o botão "Reativar".
 - **Permissões:** gerentes veem a tela de webhooks sem erro (com só o endereço do servidor, sem o caminho, que pode ter token); criar, editar, testar e mexer no segredo continua só para quem administra as configurações, com conta de e-mail.
-- **Redirecionamento:** se o seu endereço redireciona com 307 ou 308, o HNBCRM segue até 3 saltos (sempre https, nunca para rede interna), entrega e mostra o aviso "esta URL redireciona para …; atualize".
+- **Redirecionamento:** o envio nunca segue redirecionamento, para o corpo assinado não ir a outro endereço. 302/303 contam como entregue; os demais 3xx ficam como falha ("atualize a URL para o destino final"). Nenhum é tentado de novo.
 
 ### Agentes de atendimento e SDR pela API e pelo MCP
 
@@ -104,8 +104,8 @@ Quem integra pela API, pelo MCP ou recebe webhooks precisa conferir estes pontos
   - cada tentativa espera até **30 s** pela resposta; sem resposta nesse tempo conta como falha e **não é tentada de novo** (o receptor pode já ter recebido);
   - falha de rede ou resposta 4xx/5xx tem **novas tentativas por cerca de 8 h** (6 no total), com o mesmo `id` de evento: deduplique pelo `id`/`X-HNBCRM-Event-Id`;
   - **desativação automática** depois de 10 falhas seguidas ao longo de mais de 24 h;
-  - redirecionamento **301, 302 ou 303 não é seguido nem repetido**: 302/303 contam como entregue (o envio chegou) e 301 como falha ("atualize a URL para o destino final"); 307/308 são seguidos;
-  - destino na **rede interna ou IP privado falha também nos webhooks já cadastrados** (e entra na desativação automática);
+  - redirecionamento **não é seguido nem repetido**: 302/303 contam como entregue (o envio chegou) e 301/307/308 como falha ("atualize a URL para o destino final");
+  - destino em **`http://`, na rede interna ou em IP privado não é entregue também nos webhooks já cadastrados**, sem nova tentativa (e entra na desativação automática);
   - responder **410** encerra aquela entrega na hora, sem novas tentativas;
   - o corpo ganhou o campo **`id`**, e o `timestamp` do corpo é a hora do evento (use `X-HNBCRM-Timestamp` para a hora da tentativa);
   - **`contact.updated` chega mais vezes** (também na edição de campos);
@@ -130,8 +130,8 @@ Duas consultas só de leitura, para avisar os clientes afetados antes do deploy 
 
 - **O que acontecia:** a URL de um webhook e a URL base de um provider de IA "custom" podiam apontar para endereços internos (rede privada, `localhost`, metadados da nuvem) ou usar `http`, e o servidor chamava esse endereço.
 - **Agora:** as duas só aceitam `https://` em endereço público, na porta 443 ou entre 1024 e 65535 (ex.: n8n em `:5678`). Ao salvar, uma URL fora da regra é recusada com o motivo, sem repetir o endereço.
-- **Entrega do webhook:** passa pela busca segura do sistema, que confere o IP de destino na hora de conectar, não segue redirecionamento (exceto 307/308, ver "Webhooks: entrega segura" acima) e espera no máximo 30 segundos. Erro de endereço não é tentado de novo. Resposta de redirecionamento ou prazo estourado também não repetem o envio, para o receptor não processar o mesmo evento mais de uma vez; redirecionamento 302/303 depois do envio conta como recebido.
-- **Atenção a webhooks antigos:** um webhook já salvo com endereço interno deixa de ser entregue; um já salvo com `http://` para servidor público continua recebendo, marcado como inseguro (ver "Webhooks: entrega segura" acima). Para trocar, basta usar uma URL `https://` pública. Editar só o nome continua funcionando.
+- **Entrega do webhook:** passa pela busca segura do sistema, que confere o IP de destino na hora de conectar, não segue redirecionamento e espera no máximo 30 segundos. Erro de endereço não é tentado de novo. Resposta de redirecionamento ou prazo estourado também não repetem o envio, para o receptor não processar o mesmo evento mais de uma vez; redirecionamento 302/303 depois do envio conta como recebido.
+- **Atenção a webhooks antigos:** um webhook já salvo com `http://` ou endereço interno deixa de ser entregue. Para voltar, basta trocar a URL por uma `https://` pública. Editar só o nome continua funcionando.
 - **Provider custom:** a URL é conferida ao salvar e de novo a cada uso, e a chamada não segue redirecionamento.
 
 ### Funil: leads novos voltam a aparecer em funis grandes

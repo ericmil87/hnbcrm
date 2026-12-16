@@ -1,11 +1,11 @@
 /**
  * Entrega dos webhooks de saída: regras PURAS (sem `ctx`, sem rede).
  *
- * - URL: só `https://` para webhook novo ou com URL editada; destino interno
- *   (localhost, IP privado/loopback/link-local/metadados, nome interno) é
- *   recusado sempre — no cadastro (`validateWebhookUrl`) e de novo a cada
- *   envio, depois do DNS (`safeFetch`). Webhook LEGADO em `http://` para host
- *   público continua entregando, marcado "inseguro" (avisar, não travar).
+ * - URL: só `https://` em endereço público (porta 443 ou 1024–65535) — no
+ *   cadastro e na troca de URL (`validateWebhookUrl`) e de novo a cada envio,
+ *   depois do DNS (`safeFetch`). Webhook antigo salvo com `http://` ou destino
+ *   interno NÃO é entregue (falha definitiva, sem nova tentativa); editar só o
+ *   nome continua possível. POST nunca segue redirecionamento.
  * - Assinatura: cabeçalhos `X-HNBCRM-*` com `v1=` HMAC-SHA256 de
  *   `${timestamp}.${corpo}` + o cabeçalho legado `X-Webhook-Signature:
  *   sha256=<hex>` (HMAC do corpo), mantido byte a byte para quem já integra.
@@ -32,8 +32,6 @@ export const WEBHOOK_TIMEOUT_MS = 30_000;
  * saltos) + gravações ≈ 5 min, com folga.
  */
 export const WEBHOOK_DRAIN_BUDGET_MS = 4 * 60_000;
-/** Saltos 307/308 seguidos por tentativa (cada um revalidado, sempre https). */
-export const WEBHOOK_MAX_REDIRECTS = 3;
 /** Teto de bytes LIDOS da resposta do receptor (o resto é descartado). */
 export const WEBHOOK_MAX_RESPONSE_BYTES = 16 * 1024;
 /**
@@ -78,31 +76,32 @@ export function nextRetryDelayMs(attemptsMade: number): number | null {
 // URL
 // ---------------------------------------------------------------------------
 
+// Prefixo "URL do webhook:" como na regra da main (`assertOutboundUrl`); a mensagem nunca repete a URL.
 const URL_MESSAGES: Partial<Record<SafeFetchErrorCode, string>> = {
-  INVALID_URL: "Endereço do webhook inválido.",
-  SCHEME: "O endereço do webhook precisa começar com https://.",
-  CREDENTIALS: "Não coloque usuário e senha no endereço do webhook.",
-  PORT: "Porta não permitida: use 443 ou uma porta acima de 1023.",
-  HOST_BLOCKED: "Esse endereço não é público. O webhook precisa apontar para um servidor na internet.",
-  IP_FORMAT: "Endereço numérico em formato não aceito.",
-  IP_BLOCKED: "Esse endereço aponta para uma rede interna e não é aceito.",
+  INVALID_URL: "URL do webhook: endereço inválido.",
+  SCHEME: "URL do webhook: o endereço precisa começar com https://.",
+  CREDENTIALS: "URL do webhook: não coloque usuário e senha no endereço.",
+  PORT: "URL do webhook: Porta não permitida, use 443 ou uma porta acima de 1023.",
+  HOST_BLOCKED: "URL do webhook: esse endereço não é público. O webhook precisa apontar para um servidor na internet.",
+  IP_FORMAT: "URL do webhook: endereço numérico em formato não aceito.",
+  IP_BLOCKED: "URL do webhook: esse endereço aponta para uma rede interna e não é aceito.",
 };
 
-export type WebhookUrlCheck = { ok: true; url: string; insecure: boolean } | { ok: false; message: string };
+export type WebhookUrlCheck = { ok: true; url: string } | { ok: false; message: string };
 
 /**
- * Valida a URL no cadastro/edição (sem rede). `allowLegacyHttp` só quando a URL
- * NÃO mudou e já era `http://` (webhook legado): avisa, não trava. O bloqueio de
- * destino interno vale sempre.
+ * Valida a URL no cadastro/edição (sem rede): só `https://` em endereço público,
+ * porta 443 ou 1024–65535 (`OUTBOUND_URL_PORTS`, a mesma regra de `lib/outboundUrl.ts`).
+ * A mensagem nunca repete a URL. `updateWebhook` só chama quando a URL muda.
  */
-export function validateWebhookUrl(raw: string, opts: { allowLegacyHttp?: boolean } = {}): WebhookUrlCheck {
+export function validateWebhookUrl(raw: string): WebhookUrlCheck {
   const trimmed = (raw ?? "").trim();
-  // Mesma política de porta dos destinos de saída do admin (`lib/outboundUrl.ts`: 443 ou 1024–65535).
-  const check = checkUrl(trimmed, { ...OUTBOUND_URL_PORTS, allowHttp: opts.allowLegacyHttp === true });
-  if (!check.ok) return { ok: false, message: URL_MESSAGES[check.code] ?? "Endereço do webhook inválido." };
-  return { ok: true, url: trimmed, insecure: check.url.protocol === "http:" };
+  const check = checkUrl(trimmed, OUTBOUND_URL_PORTS);
+  if (!check.ok) return { ok: false, message: URL_MESSAGES[check.code] ?? "URL do webhook: endereço inválido." };
+  return { ok: true, url: trimmed };
 }
 
+/** URL salva com `http://` (anterior à regra): não é entregue; a tela mostra o aviso. */
 export function isInsecureWebhookUrl(url: string): boolean {
   return /^http:\/\//i.test(url.trim());
 }
@@ -203,13 +202,13 @@ export async function buildWebhookHeaders(args: WebhookHeaderArgs): Promise<Reco
 // ---------------------------------------------------------------------------
 
 const ERROR_TEXT: Partial<Record<SafeFetchErrorCode, string>> = {
-  TOO_MANY_REDIRECTS: "Redirecionamentos demais (máximo 3 saltos 307/308).",
+  TOO_MANY_REDIRECTS: "Redirecionamento não é seguido: atualize a URL para o destino final.",
   TIMEOUT: "Sem resposta em 30 s.",
   DNS_FAILED: "Não encontrei o endereço (DNS).",
   IP_BLOCKED: "O endereço aponta para uma rede interna: entrega bloqueada.",
   HOST_BLOCKED: "O endereço não é público: entrega bloqueada.",
   NETWORK: "Falha de conexão.",
-  SCHEME: "Esquema de endereço não aceito.",
+  SCHEME: "O endereço precisa começar com https://: entrega bloqueada.",
   PORT: "Porta não permitida.",
 };
 
@@ -219,7 +218,6 @@ export function describeDeliveryFailure(code: SafeFetchErrorCode, status?: numbe
     return `Redirecionamento ${status ?? "30x"}: atualize a URL para o destino final.`;
   }
   if (code === "HTTP_STATUS") return status ? `HTTP ${status}` : "Resposta inválida.";
-  if (code === "SCHEME" && reason === "redirect-downgrade") return "Redirecionamento para http recusado: use a URL https final.";
   return (ERROR_TEXT[code] ?? "Falha na entrega.").slice(0, WEBHOOK_ERROR_MAX_CHARS);
 }
 
@@ -269,15 +267,18 @@ export function isPermanentFailure(httpStatus?: number): boolean {
 export type WebhookRiskReason = "http" | "private_ip" | "internal_host" | "ip_format" | "invalid_url" | "no_secret";
 
 /**
- * Motivos pelos quais um webhook JÁ cadastrado vai falhar ou está fraco depois da rodada de segurança (sem rede, sem
- * DNS): `http://` (entrega, mas sem TLS), IP literal privado/loopback/link-local, nome interno (`localhost`,
+ * Motivos pelos quais um webhook JÁ cadastrado não é entregue ou está fraco (sem rede, sem
+ * DNS): `http://` (não é entregue), IP literal privado/loopback/link-local, nome interno (`localhost`,
  * `.local`, `.internal`…) ou forma numérica não canônica (a entrega recusa sempre), URL inválida e segredo ausente.
  * Lista vazia = nada a avisar. Base da op `opsWebhookSecrets:internalListWebhooksAtRisk`.
  */
 export function webhookRiskReasons(w: { url: string; secret?: string; secretEncrypted?: string }): WebhookRiskReason[] {
   const reasons: WebhookRiskReason[] = [];
-  if (isInsecureWebhookUrl(w.url)) reasons.push("http");
-  const check = checkUrl((w.url ?? "").trim(), { allowUnprivilegedPorts: true, allowHttp: true });
+  const trimmed = (w.url ?? "").trim();
+  const insecure = isInsecureWebhookUrl(trimmed);
+  if (insecure) reasons.push("http");
+  // O resto do destino é julgado como se fosse https (o motivo `http` já foi dado acima).
+  const check = checkUrl(insecure ? `https://${trimmed.slice("http://".length)}` : trimmed, OUTBOUND_URL_PORTS);
   if (!check.ok) {
     if (check.code === "IP_BLOCKED") reasons.push("private_ip");
     else if (check.code === "HOST_BLOCKED") reasons.push("internal_host");
