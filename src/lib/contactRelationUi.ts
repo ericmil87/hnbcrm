@@ -164,14 +164,119 @@ export function relationChangedText(name: string | null | undefined, relation: C
   return `${who} agora está como ${CONTACT_RELATION_LABEL[relation]}`;
 }
 
-/** Título da folha de tipos. */
+/** Título da folha de tipos ("Trocar tipo…"). */
 export function relationSheetTitle(name: string | null | undefined): string {
   const n = (name ?? "").trim();
   return n ? `Quem é ${n}?` : "Quem é este contato?";
 }
 
-export const RELATION_SHEET_HINT =
-  "Quem não é cliente: a IA não responde e o lead sai do funil. Dá para desfazer.";
+// ---------------------------------------------------------------------------
+// Folha "Quem é …?" (ContactRelationSheet)
+// ---------------------------------------------------------------------------
+
+/**
+ * Como a folha foi aberta: `notCustomer` = "Não é cliente…" (quem chega já é
+ * atendido como cliente); `change` = "Trocar tipo…", ⋮, ficha do contato e
+ * lote em Contatos.
+ */
+export type RelationSheetMode = "notCustomer" | "change";
+
+/** Tipos listados na folha: tudo menos Lead (que é ação à parte). */
+export type RelationSheetType = Exclude<ContactRelation, "customer">;
+
+export const RELATION_SHEET_TYPES: readonly RelationSheetType[] = [
+  "personal",
+  "team",
+  "supplier",
+  "partner",
+  "automated",
+];
+
+/** Frase curta de cada tipo, embaixo do nome na folha. */
+export const RELATION_PHRASE: Record<RelationSheetType, string> = {
+  personal: "Família e amigos",
+  team: "Quem trabalha com você",
+  supplier: "De quem você compra",
+  partner: "Indica ou trabalha junto",
+  automated: "Mensagens automáticas",
+};
+
+/** Linha "Cliente ou lead" (Trocar tipo… sem tipo e lote). */
+export const RELATION_CUSTOMER_ROW = {
+  label: "Cliente ou lead",
+  phrase: "A IA atende e o contato fica no funil",
+} as const;
+
+/** Botão "Virar lead" no topo da folha de um contato já marcado. */
+export const RELATION_TURN_LEAD = {
+  label: "Virar lead",
+  phrase: "A IA volta a atender e o contato volta ao funil.",
+  divider: "ou trocar o tipo",
+} as const;
+
+export const RELATION_CURRENT_BADGE = "atual";
+
+/** "Não é cliente…": o que acontece ao escolher um tipo. */
+export const RELATION_NOT_CUSTOMER_SUBTITLE =
+  "A IA para de responder e o contato sai do funil. Dá para desfazer.";
+export const RELATION_NOT_CUSTOMER_SUBTITLE_BULK =
+  "A IA para de responder e os contatos saem do funil. Dá para desfazer.";
+
+export interface RelationSheetModelInput {
+  mode: RelationSheetMode;
+  current: ContactRelation | null | undefined;
+  /** Vários contatos (lote): nunca há botão "Virar lead", só a linha "Cliente ou lead". */
+  bulk?: boolean;
+}
+
+export interface RelationSheetModel {
+  /**
+   * `none`: sem Lead; `button`: "Virar lead" no topo (contato já marcado);
+   * `row`: primeira linha "Cliente ou lead".
+   */
+  lead: "none" | "button" | "row";
+  /** `lead === "row"` e o contato já é lead: a linha vem marcada "atual" e inerte. */
+  leadCurrent: boolean;
+  types: { relation: RelationSheetType; current: boolean }[];
+}
+
+/**
+ * Linhas da folha. "Não é cliente…" nunca mostra Lead para quem é lead ou não
+ * tem tipo (lote também não); contato já marcado ganha "Virar lead" no topo;
+ * "Trocar tipo…" e lote mostram "Cliente ou lead" como primeira linha.
+ */
+export function relationSheetModel({ mode, current, bulk = false }: RelationSheetModelInput): RelationSheetModel {
+  const marked = offBusinessRelation(current);
+  let lead: RelationSheetModel["lead"];
+  if (bulk) lead = mode === "change" ? "row" : "none";
+  else if (marked) lead = "button";
+  else lead = mode === "change" ? "row" : "none";
+  return {
+    lead,
+    leadCurrent: lead === "row" && current === "customer",
+    types: RELATION_SHEET_TYPES.map((relation) => ({ relation, current: current === relation })),
+  };
+}
+
+/**
+ * Título da folha: "Marina não é cliente?" vindo de "Não é cliente…" (num
+ * contato já marcado a pergunta não faz sentido: "Quem é Marina?").
+ */
+export function relationSheetTitleFor(
+  mode: RelationSheetMode,
+  name: string | null | undefined,
+  current?: ContactRelation | null
+): string {
+  const n = (name ?? "").trim();
+  if (mode === "notCustomer" && !offBusinessRelation(current)) return n ? `${n} não é cliente?` : "Este contato não é cliente?";
+  return relationSheetTitle(name);
+}
+
+/** Frase embaixo do título; só "Não é cliente…" tem (contato já marcado já tem "Virar lead"). */
+export function relationSheetSubtitle(input: RelationSheetModelInput): string | null {
+  if (input.mode !== "notCustomer" || relationSheetModel(input).lead === "button") return null;
+  return input.bulk ? RELATION_NOT_CUSTOMER_SUBTITLE_BULK : RELATION_NOT_CUSTOMER_SUBTITLE;
+}
 
 /**
  * `restoreLead` só ao SAIR de um tipo fora do comercial para Lead (ou sem

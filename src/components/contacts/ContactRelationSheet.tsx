@@ -1,19 +1,26 @@
+import type { ReactNode } from "react";
 import type { LucideIcon } from "lucide-react";
-import { Bot, Check, CircleDashed, Handshake, Home, Truck, UserCheck, Users } from "lucide-react";
+import { Bot, CircleDashed, Handshake, Home, Truck, UserCheck, Users } from "lucide-react";
 import { Modal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
 import {
   CONTACT_RELATIONS,
   CONTACT_RELATION_LABEL,
-  RELATION_SHEET_HINT,
+  RELATION_CURRENT_BADGE,
+  RELATION_CUSTOMER_ROW,
+  RELATION_PHRASE,
+  RELATION_TURN_LEAD,
   RELATION_TONE,
   needsRelationNoPermissionText,
   offBusinessLeadWarning,
   needsRelationText,
   offBusinessRelation,
-  relationSheetTitle,
+  relationSheetModel,
+  relationSheetSubtitle,
+  relationSheetTitleFor,
   type ContactRelation,
+  type RelationSheetMode,
 } from "@/lib/contactRelationUi";
 import { cn } from "@/lib/utils";
 
@@ -29,82 +36,160 @@ export const RELATION_ICON: Record<ContactRelation, LucideIcon> = {
 interface ContactRelationSheetProps {
   open: boolean;
   onClose: () => void;
-  /** Nome do contato (título "Quem é <Nome>?"). */
+  /** Nome do contato (título "Quem é <Nome>?" / "<Nome> não é cliente?"). */
   name: string | null | undefined;
   current: ContactRelation | null | undefined;
-  /** Um toque aplica (sem confirmação extra); quem chama mostra o toast com "Desfazer". */
+  /**
+   * Como a folha foi aberta: `notCustomer` ("Não é cliente…": sem Lead na
+   * lista) ou `change` ("Trocar tipo…", ficha, lote: "Cliente ou lead" na
+   * primeira linha). Contato já marcado ganha "Virar lead" no topo nos dois.
+   */
+  mode: RelationSheetMode;
+  /** Vários contatos de uma vez: sem "Virar lead" e com o `current` em comum. */
+  bulk?: boolean;
+  /**
+   * Um toque aplica (sem confirmação extra); quem chama mostra o toast com
+   * "Desfazer". "Virar lead" e "Cliente ou lead" chegam como `"customer"`.
+   */
   onSelect: (relation: ContactRelation) => void;
-  /** Título no lugar de "Quem é <Nome>?" (ex.: lote "Definir tipo de 3 contatos"). */
+  /** Título no lugar do padrão (ex.: lote "Definir tipo de 3 contatos"). */
   title?: string;
-  /** Mostra "Sem tipo" (volta a não classificado); ausente = só os seis tipos. */
+  /** Mostra "Sem tipo" (volta a não classificado); ausente = só os tipos. */
   onClear?: () => void;
-  /** Esconde "Lead" (ex.: "Não é cliente…" só oferece os tipos fora do comercial). */
-  hideCustomer?: boolean;
+  /**
+   * Linha extra, sempre a última, separada por um divisor (ex.: "Tirar do
+   * CRM"). Use `RelationSheetRow` para manter o visual; quem passa fecha a
+   * folha no próprio `onClick`.
+   */
+  extraRow?: ReactNode;
+}
+
+const rowBase =
+  "flex min-h-14 w-full items-center gap-3 rounded-card px-3 py-2.5 text-left transition-colors";
+const rowInteractive =
+  "hover:bg-surface-sunken focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500";
+
+/** Linha da folha: ícone, nome e uma frase curta. */
+export function RelationSheetRow({
+  icon: Icon,
+  label,
+  phrase,
+  onClick,
+  tone = "default",
+}: {
+  icon: LucideIcon;
+  label: string;
+  phrase?: string;
+  onClick: () => void;
+  tone?: "default" | "danger";
+}) {
+  return (
+    <button type="button" onClick={onClick} className={cn(rowBase, rowInteractive)}>
+      <Icon size={20} aria-hidden className={cn("shrink-0", tone === "danger" ? "text-semantic-error" : "text-text-secondary")} />
+      <span className="min-w-0 flex-1">
+        <span className={cn("block truncate text-sm font-medium", tone === "danger" ? "text-semantic-error" : "text-text-primary")}>
+          {label}
+        </span>
+        {phrase && <span className="block text-caption text-text-muted">{phrase}</span>}
+      </span>
+    </button>
+  );
+}
+
+/** Linha do tipo atual: marcada "atual" e sem clique. */
+function CurrentRow({ icon: Icon, label, phrase }: { icon: LucideIcon; label: string; phrase?: string }) {
+  return (
+    <div aria-current="true" className={cn(rowBase, "border border-brand-500 bg-brand-500/10")}>
+      <Icon size={20} aria-hidden className="shrink-0 text-brand-500" />
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-sm font-medium text-text-primary">{label}</span>
+        {phrase && <span className="block text-caption text-text-muted">{phrase}</span>}
+      </span>
+      <Badge variant="brand" className="shrink-0">
+        {RELATION_CURRENT_BADGE}
+      </Badge>
+    </div>
+  );
 }
 
 /**
- * Folha "Quem é <Nome>?": seis botões grandes (Lead, Pessoal, Equipe,
- * Fornecedor, Parceiro, Robô), o atual marcado. Folha inferior no celular e
- * diálogo no computador (`Modal`).
+ * Folha "Quem é <Nome>?": lista de uma coluna (ícone, nome e frase) com os
+ * tipos fora do comercial; "Lead" é ação à parte e só aparece quando faz
+ * sentido (`relationSheetModel`). O tipo atual vem marcado e inerte. Folha
+ * inferior no celular e diálogo no computador (`Modal`).
  */
 export function ContactRelationSheet({
   open,
   onClose,
   name,
   current,
+  mode,
+  bulk = false,
   onSelect,
   title,
   onClear,
-  hideCustomer = false,
+  extraRow,
 }: ContactRelationSheetProps) {
-  const relations = hideCustomer ? CONTACT_RELATIONS.filter((r) => r !== "customer") : CONTACT_RELATIONS;
+  const model = relationSheetModel({ mode, current, bulk });
+  const subtitle = relationSheetSubtitle({ mode, current, bulk });
+  const pick = (relation: ContactRelation) => () => {
+    onClose();
+    onSelect(relation);
+  };
   return (
-    <Modal open={open} onClose={onClose} title={title ?? relationSheetTitle(name)}>
-      <div className="grid grid-cols-2 gap-2" role="group" aria-label="Tipo de contato">
-        {relations.map((relation) => {
-          const Icon = RELATION_ICON[relation];
-          const selected = current === relation;
-          return (
-            <button
+    <Modal open={open} onClose={onClose} title={title ?? relationSheetTitleFor(mode, name, current)}>
+      {subtitle && <p className="mb-3 text-sm text-text-secondary">{subtitle}</p>}
+      {model.lead === "button" && (
+        <div className="mb-3">
+          <Button type="button" onClick={pick("customer")} className="w-full">
+            <UserCheck size={16} aria-hidden />
+            {RELATION_TURN_LEAD.label}
+          </Button>
+          <p className="mt-2 text-caption text-text-muted">{RELATION_TURN_LEAD.phrase}</p>
+          <div className="mt-3 flex items-center gap-3" role="separator">
+            <span className="h-px flex-1 bg-border" />
+            <span className="text-caption text-text-muted">{RELATION_TURN_LEAD.divider}</span>
+            <span className="h-px flex-1 bg-border" />
+          </div>
+        </div>
+      )}
+      <div className="flex flex-col gap-1" role="group" aria-label="Tipo de contato">
+        {model.lead === "row" &&
+          (model.leadCurrent ? (
+            <CurrentRow icon={RELATION_ICON.customer} label={RELATION_CUSTOMER_ROW.label} phrase={RELATION_CUSTOMER_ROW.phrase} />
+          ) : (
+            <RelationSheetRow
+              icon={RELATION_ICON.customer}
+              label={RELATION_CUSTOMER_ROW.label}
+              phrase={RELATION_CUSTOMER_ROW.phrase}
+              onClick={pick("customer")}
+            />
+          ))}
+        {model.types.map(({ relation, current: isCurrent }) =>
+          isCurrent ? (
+            <CurrentRow key={relation} icon={RELATION_ICON[relation]} label={CONTACT_RELATION_LABEL[relation]} phrase={RELATION_PHRASE[relation]} />
+          ) : (
+            <RelationSheetRow
               key={relation}
-              type="button"
-              aria-pressed={selected}
-              onClick={() => {
-                onClose();
-                if (!selected) onSelect(relation);
-              }}
-              className={cn(
-                "relative flex min-h-14 items-center gap-2.5 rounded-card border px-3 py-3 text-left text-sm font-medium text-text-primary transition-colors",
-                "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500",
-                selected
-                  ? "border-brand-500 bg-brand-500/10"
-                  : "border-border bg-surface-raised hover:border-border-strong hover:bg-surface-sunken"
-              )}
-            >
-              <Icon size={20} aria-hidden className={selected ? "text-brand-500" : "text-text-secondary"} />
-              <span className="min-w-0 flex-1 truncate">{CONTACT_RELATION_LABEL[relation]}</span>
-              {selected && <Check size={16} aria-hidden className="shrink-0 text-brand-500" />}
-            </button>
-          );
-        })}
+              icon={RELATION_ICON[relation]}
+              label={CONTACT_RELATION_LABEL[relation]}
+              phrase={RELATION_PHRASE[relation]}
+              onClick={pick(relation)}
+            />
+          )
+        )}
         {onClear && (
-          <button
-            type="button"
+          <RelationSheetRow
+            icon={CircleDashed}
+            label="Sem tipo"
             onClick={() => {
               onClose();
               onClear();
             }}
-            className={cn(
-              "relative flex min-h-14 items-center gap-2.5 rounded-card border border-border bg-surface-raised px-3 py-3 text-left text-sm font-medium text-text-primary transition-colors",
-              "hover:border-border-strong hover:bg-surface-sunken focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
-            )}
-          >
-            <CircleDashed size={20} aria-hidden className="text-text-secondary" />
-            <span className="min-w-0 flex-1 truncate">Sem tipo</span>
-          </button>
+          />
         )}
       </div>
-      <p className="mt-3 text-caption text-text-muted">{RELATION_SHEET_HINT}</p>
+      {extraRow && <div className="mt-2 border-t border-border pt-2">{extraRow}</div>}
     </Modal>
   );
 }

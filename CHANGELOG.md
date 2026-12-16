@@ -4,6 +4,13 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 
 ## [Unreleased]
 
+### Contatos: folha "Quem é …?" mais clara
+
+- **Lista de uma coluna:** cada tipo (Pessoal, Equipe, Fornecedor, Parceiro, Robô) aparece com ícone, nome e uma frase curta, no lugar da grade de botões iguais.
+- **"Lead" saiu da lista de tipos.** Quem chega por "Não é cliente…" não vê mais essa opção, só a explicação de que a IA para de responder e o contato sai do funil (dá para desfazer).
+- **Contato já marcado** (por exemplo, como Pessoal) ganha no topo o botão "Virar lead", com a frase "A IA volta a atender e o contato volta ao funil", e abaixo "ou trocar o tipo". O tipo atual vem marcado como "atual" e não é clicável.
+- **"Trocar tipo…" e a seleção em lote em Contatos** mostram "Cliente ou lead" como primeira linha. O título muda conforme a entrada: "Marina não é cliente?" ou "Quem é Marina?".
+
 ### Atendente IA: conversa não fica mais muda por causa de uma resposta que travou
 
 - **O que acontecia:** quando a preparação de uma resposta da IA era interrompida no meio por uma falha técnica, a conversa ficava marcada como "a IA está respondendo" para sempre. Dali em diante, toda mensagem nova daquele cliente ficava sem resposta da IA, sem nenhum aviso na tela, e o botão de pedir sugestão respondia "A IA já está preparando uma resposta".
