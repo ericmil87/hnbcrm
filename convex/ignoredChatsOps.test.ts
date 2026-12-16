@@ -12,8 +12,10 @@ import {
   ACK_ERROR,
   CLEANUP_AUDIT_PATCH_CAP,
   MODULE_OFF_ERROR,
+  NO_CHANNEL_ERROR,
   NOT_ALLOWED_ERROR,
   UNSET_NOT_ALLOWED_ERROR,
+  WHATSAPP_ONLY_ERROR,
 } from "./lib/ignoredChatsOps";
 
 const modules = import.meta.glob("./**/!(*.*.*)*.*s");
@@ -723,6 +725,24 @@ describe("prévia recusada não vaza nada do par", () => {
     });
     const p = await as(s.admin).query(api.ignoredChats.previewIgnore, { organizationId: s.organizationId, conversationId });
     expect(p).toEqual({ allowed: false, kind: "whatsapp", refusal: MODULE_OFF_ERROR, channelLabel: "Número da Ana", phoneLast4: "••• 4321", ...ZERO_PREVIEW });
+  });
+});
+
+describe("prévia de alvo que não resolve devolve o motivo", () => {
+  test("conversa sem número conectado em org com vários WhatsApp; instagram; outra carteira segue null", async () => {
+    const s = await seed();
+    const c = await contact(s);
+    const l = await lead(s, c);
+    const blank = { allowed: false, channelLabel: "", phoneLast4: "", ...ZERO_PREVIEW };
+    const loose = await conversation(s, l, { n: 3 });
+    expect(await as(s.admin).query(api.ignoredChats.previewIgnore, { organizationId: s.organizationId, conversationId: loose.conversationId }))
+      .toEqual({ ...blank, refusal: NO_CHANNEL_ERROR });
+    const ig = await conversation(s, l, { channel: "instagram", n: 1 });
+    expect(await as(s.admin).query(api.ignoredChats.previewIgnore, { organizationId: s.organizationId, conversationId: ig.conversationId }))
+      .toEqual({ ...blank, refusal: WHATSAPP_ONLY_ERROR });
+    await expect(
+      as(s.admin).mutation(api.ignoredChats.setChatIgnored, { organizationId: s.organizationId, conversationId: loose.conversationId, ack: true }),
+    ).rejects.toThrow(NO_CHANNEL_ERROR);
   });
 });
 

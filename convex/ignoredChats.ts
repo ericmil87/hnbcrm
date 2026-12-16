@@ -262,9 +262,29 @@ const previewReturn = v.object({
   mixedHistoryPossible: v.boolean(),
 });
 
+/** Prévia recusada sem par resolvido: só o motivo, nada sobre número ou telefone. */
+function unresolvedPreview(refusal: string) {
+  return {
+    allowed: false,
+    refusal,
+    alreadyIgnored: false,
+    channelLabel: "",
+    phoneLast4: "",
+    messageCount: 0,
+    conversationsToDelete: 0,
+    leadWillBeDeleted: false,
+    contactWillBeDeleted: false,
+    openDeal: null,
+    aiHandled: false,
+    campaignOrAdOrigin: false,
+    conversationOnOtherNumber: false,
+    mixedHistoryPossible: false,
+  };
+}
+
 /**
  * Confirmação de "Tirar do CRM": contagem e avisos. `inbox:reply`; conversa fora da carteira ou de outra
- * org = `null`. Nunca devolve nome nem telefone inteiro.
+ * org = `null`; alvo que não resolve (sem número conectado, sem telefone) = recusa com o motivo. Nunca devolve nome nem telefone inteiro.
  */
 export const previewIgnore = query({
   args: targetArgs,
@@ -281,7 +301,11 @@ export const previewIgnore = query({
     let pair;
     try {
       pair = await resolvePair(ctx, org, args);
-    } catch {
+    } catch (e) {
+      // Alvo que não dá para resolver (conversa sem número conectado, contato sem telefone, canal que não
+      // é WhatsApp, telefone inválido): a tela mostra o MOTIVO em vez de "não foi possível carregar".
+      // Só chega aqui quem já passou pela checagem de org e de carteira acima; o texto não fala do par.
+      if (e instanceof ConvexError && typeof e.data === "string") return unresolvedPreview(e.data);
       return null;
     }
     const scope = await loadMemberScope(ctx, member, org);
