@@ -2658,7 +2658,10 @@ const applicationTables = {
       // Agenda v2 — outra pessoa (equipe, Copiloto, API, IA) marcou, remarcou ou cancelou um horário DO profissional; `data.appointmentId`.
       v.literal("appointment_changed_by_other"),
       // Suporte — o suporte respondeu (ou resolveu) o chamado que o membro abriu. `data.ticketId`.
-      v.literal("support_reply")
+      v.literal("support_reply"),
+      // Contatos fora do CRM: um membro tirou do CRM um contato que tinha negócio aberto (só admin/gerente).
+      // `channelConfigId` = o número; `data.phoneLast4`. Nunca nome nem telefone inteiro.
+      v.literal("private_contact_removed")
     ),
     title: v.string(),
     body: v.optional(v.string()),

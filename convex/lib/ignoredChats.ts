@@ -91,3 +91,13 @@ export function maskPhoneLast4(phone: string): string {
   const digits = normalizePhone(phone);
   return digits.length >= 4 ? `••• ${digits.slice(-4)}` : "•••";
 }
+
+/** Rótulo do número conectado: o apelido, ou "WhatsApp ····1234". Nunca o telefone inteiro. */
+export function channelLabel(
+  c: Pick<Doc<"channelConfigs">, "displayName" | "displayPhoneNumber" | "bridgePhone">,
+): string {
+  const name = c.displayName?.trim();
+  if (name) return name;
+  const digits = (c.displayPhoneNumber ?? c.bridgePhone ?? "").replace(/\D/g, "");
+  return digits.length >= 4 ? `WhatsApp ····${digits.slice(-4)}` : "WhatsApp";
+}

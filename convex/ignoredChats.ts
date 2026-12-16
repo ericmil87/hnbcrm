@@ -7,13 +7,31 @@
  *  - `getIgnoredSummary`: o que admin/gerente enxerga (quantidade; 4 últimos dígitos só se a política deixa).
  *    Nunca telefone inteiro nem nome do contato.
  *  - `getPrivateContactsPolicy` / `setPrivateContactsPolicy`: política (`settings.privateContacts`).
+ *  - (1c) `previewIgnore`, `setChatIgnored`, `unsetChatIgnored` e o job de limpeza: porta única em
+ *    `lib/ignoredChatsOps.ts`.
+ *
+ * Módulo DESLIGADO com linhas na tabela: as linhas e o `ignoredCount` ficam (o portão de entrada só olha o
+ * `ignoredCount`, então o descarte continua: desligar o módulo nunca volta a gravar conversa pessoal em
+ * silêncio). As duas listas continuam mostrando as linhas e "Voltar" continua permitido (quem marcou,
+ * responsável pelo número, admin/gerente); só MARCAR é recusado.
  */
 import { v, ConvexError } from "convex/values";
-import { query, mutation } from "./_generated/server";
+import { query, mutation, internalMutation } from "./_generated/server";
 import { requireAccountWithEmail, requireAuth, requirePermission } from "./lib/auth";
 import { seesWholeOrg } from "./lib/memberScope";
-import { privateContactsEnabled, policyOf, maskPhoneLast4, type PrivateContactsPolicy } from "./lib/ignoredChats";
+import { channelLabel, privateContactsEnabled, policyOf, maskPhoneLast4, type PrivateContactsPolicy } from "./lib/ignoredChats";
 import type { Doc } from "./_generated/dataModel";
+import { assertConversationAccess, canAccessConversation, loadMemberScope } from "./lib/memberScopeDb";
+import { findIgnoredChat } from "./lib/ignoredChatsDb";
+import {
+  buildIgnorePreview,
+  normalizeInputPhone,
+  resolvePair,
+  runIgnoreCleanupStep,
+  setChatIgnoredCore,
+  sweepIgnoredChat,
+  unsetChatIgnoredCore,
+} from "./lib/ignoredChatsOps";
 
 /** Números lidos por org (mesmo teto do inbox, `channelConfigs.listChannelAccounts`). */
 const CHANNEL_CAP = 100;
@@ -23,14 +41,6 @@ const ROWS_PER_CHANNEL_CAP = 200;
 const whoCanValidator = v.union(v.literal("owner"), v.literal("anyAgent"), v.literal("managers"));
 const adminSeesValidator = v.union(v.literal("countAndLast4"), v.literal("countOnly"));
 const policyReturn = v.object({ whoCan: whoCanValidator, adminSees: adminSeesValidator });
-
-/** Rótulo do número conectado: o apelido, ou "WhatsApp ····1234". Nunca o telefone inteiro. */
-function channelLabel(c: Doc<"channelConfigs">): string {
-  const name = c.displayName?.trim();
-  if (name) return name;
-  const digits = (c.displayPhoneNumber ?? c.bridgePhone ?? "").replace(/\D/g, "");
-  return digits.length >= 4 ? `WhatsApp ····${digits.slice(-4)}` : "WhatsApp";
-}
 
 async function loadChannelsWithIgnored(
   ctx: { db: import("./_generated/server").QueryCtx["db"] },
@@ -56,8 +66,7 @@ export const listMyIgnoredChats = query({
   ),
   handler: async (ctx, args) => {
     const member = await requireAuth(ctx, args.organizationId);
-    const org = await ctx.db.get(args.organizationId);
-    if (!privateContactsEnabled(org)) return [];
+    // Sem checar o módulo: desligado com linhas, a lista continua (é dela que sai o "Voltar").
     const out = [];
     for (const c of await loadChannelsWithIgnored(ctx, args.organizationId)) {
       const isOwner = c.ownerMemberIds?.includes(member._id) === true;
@@ -93,7 +102,7 @@ export const getIgnoredSummary = query({
     const member = await requireAuth(ctx, args.organizationId);
     if (member.type !== "human" || !seesWholeOrg(member)) throw new Error("Permissão insuficiente");
     const org = await ctx.db.get(args.organizationId);
-    if (!privateContactsEnabled(org)) return [];
+    // Módulo desligado com linhas: o admin continua vendo a contagem (o descarte continua valendo).
     const policy = policyOf(org);
     const out = [];
     for (const c of await loadChannelsWithIgnored(ctx, args.organizationId)) {
@@ -179,4 +188,165 @@ export const setPrivateContactsPolicy = mutation({
     });
     return after;
   },
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 1c: marcar, prévia, voltar, limpeza (porta única `lib/ignoredChatsOps.ts`)
+// ─────────────────────────────────────────────────────────────────────────────
+
+/** Alvo: a conversa OU o par (número conectado, telefone). Exatamente um dos dois. */
+const targetArgs = {
+  organizationId: v.id("organizations"),
+  conversationId: v.optional(v.id("conversations")),
+  channelConfigId: v.optional(v.id("channelConfigs")),
+  phone: v.optional(v.string()),
+};
+
+const previewReturn = v.object({
+  allowed: v.boolean(),
+  /** Texto PT-BR da recusa (módulo desligado, política, carteira) quando `allowed` é false. */
+  refusal: v.optional(v.string()),
+  alreadyIgnored: v.boolean(),
+  channelLabel: v.string(),
+  /** "••• 4321" — nunca o telefone inteiro. */
+  phoneLast4: v.string(),
+  /** APROXIMADO (soma de `conversations.messageCount`): a tela diz "cerca de". */
+  messageCount: v.number(),
+  conversationsToDelete: v.number(),
+  leadWillBeDeleted: v.boolean(),
+  contactWillBeDeleted: v.boolean(),
+  openDeal: v.union(v.null(), v.object({ stageName: v.string() })),
+  aiHandled: v.boolean(),
+  campaignOrAdOrigin: v.boolean(),
+  /** Carteira desligada: a conversa do contato está em OUTRO número e não será apagada. */
+  conversationOnOtherNumber: v.boolean(),
+  /** Carteira desligada, 2+ WhatsApp: a conversa apagada pode ter mensagens de outros números. */
+  mixedHistoryPossible: v.boolean(),
+});
+
+/**
+ * Confirmação de "Tirar do CRM": contagem e avisos. `inbox:reply`; conversa fora da carteira ou de outra
+ * org = `null`. Nunca devolve nome nem telefone inteiro.
+ */
+export const previewIgnore = query({
+  args: targetArgs,
+  returns: v.union(v.null(), previewReturn),
+  handler: async (ctx, args) => {
+    const member = await requirePermission(ctx, args.organizationId, "inbox", "reply");
+    const org = await ctx.db.get(args.organizationId);
+    if (!org) return null;
+    if (args.conversationId) {
+      const conversation = await ctx.db.get(args.conversationId);
+      if (!conversation || conversation.organizationId !== args.organizationId) return null;
+      if (!(await canAccessConversation(ctx, member, conversation))) return null;
+    }
+    let pair;
+    try {
+      pair = await resolvePair(ctx, org, args);
+    } catch {
+      return null;
+    }
+    const scope = await loadMemberScope(ctx, member, org);
+    return await buildIgnorePreview(ctx, { org, member, pair, scope });
+  },
+});
+
+/**
+ * Tira o par (número conectado, telefone) do CRM: grava, cancela o que estava agendado e agenda a
+ * limpeza do histórico daquele número (sem desfazer). `ack` precisa ser `true`. Sem conversa ainda
+ * ("Adicionar número"): só grava a linha, a contagem e a auditoria.
+ */
+export const setChatIgnored = mutation({
+  args: { ...targetArgs, ack: v.boolean() },
+  returns: v.object({
+    ignoredChatId: v.id("ignoredChats"),
+    alreadyIgnored: v.boolean(),
+    conversationsToDelete: v.number(),
+    leadsToDelete: v.number(),
+  }),
+  handler: async (ctx, args) => {
+    const member = await requirePermission(ctx, args.organizationId, "inbox", "reply");
+    const org = await ctx.db.get(args.organizationId);
+    if (!org) throw new ConvexError("Organização não encontrada");
+    if (args.conversationId) {
+      const conversation = await ctx.db.get(args.conversationId);
+      if (!conversation || conversation.organizationId !== args.organizationId) throw new ConvexError("Conversa não encontrada");
+      // Carteira: antes de qualquer outra leitura (o `anyAgent` não checa visibilidade).
+      await assertConversationAccess(ctx, member, conversation);
+    }
+    const pair = await resolvePair(ctx, org, args);
+    return await setChatIgnoredCore(ctx, { org, member, pair, ack: args.ack });
+  },
+});
+
+/**
+ * "Voltar": a entrada reabre para o par; o histórico apagado não volta. Por id da linha ou pelo par.
+ * Vale com o módulo desligado (quem marcou, responsável pelo número, admin/gerente).
+ */
+export const unsetChatIgnored = mutation({
+  args: {
+    organizationId: v.id("organizations"),
+    ignoredChatId: v.optional(v.id("ignoredChats")),
+    channelConfigId: v.optional(v.id("channelConfigs")),
+    phone: v.optional(v.string()),
+  },
+  returns: v.object({ removed: v.boolean() }),
+  handler: async (ctx, args) => {
+    const member = await requirePermission(ctx, args.organizationId, "inbox", "reply");
+    const org = await ctx.db.get(args.organizationId);
+    if (!org) throw new ConvexError("Organização não encontrada");
+    let row: Doc<"ignoredChats"> | null = null;
+    if (args.ignoredChatId) {
+      row = await ctx.db.get(args.ignoredChatId);
+    } else if (args.channelConfigId && args.phone) {
+      const channel = await ctx.db.get(args.channelConfigId);
+      if (!channel || channel.organizationId !== args.organizationId) return { removed: false };
+      row = await findIgnoredChat(ctx, { channelConfigId: channel._id, phone: normalizeInputPhone(args.phone, org) });
+    } else {
+      throw new ConvexError("Informe o contato a devolver ao CRM.");
+    }
+    // Já devolvido (ou de outra org): nada a fazer, sem revelar nada.
+    if (!row || row.organizationId !== args.organizationId) return { removed: false };
+    await unsetChatIgnoredCore(ctx, { org, member, row });
+    return { removed: true };
+  },
+});
+
+const cleanupStatsValidator = v.object({
+  phase: v.union(v.literal("redact"), v.literal("heads"), v.literal("done")),
+  auditRowsRead: v.number(),
+  auditRowsPatched: v.number(),
+  notificationsDeleted: v.number(),
+  handoffsDeleted: v.number(),
+  leadsDeleted: v.number(),
+  contactsDeleted: v.number(),
+  conversationsHandedOff: v.number(),
+  rescheduled: v.boolean(),
+});
+
+/**
+ * Limpeza do histórico de um par marcado. Só ids nos argumentos (nunca nome/telefone: o agendador guarda os
+ * argumentos). Re-agenda a si mesmo por fase/cursor; idempotente (reexecutar não duplica nada).
+ */
+export const internalCleanupIgnoredChat = internalMutation({
+  args: {
+    organizationId: v.id("organizations"),
+    channelConfigId: v.id("channelConfigs"),
+    actorId: v.id("teamMembers"),
+    conversationIds: v.array(v.id("conversations")),
+    leadIdsToDelete: v.array(v.id("leads")),
+    contactIds: v.array(v.id("contacts")),
+    phase: v.union(v.literal("redact"), v.literal("heads")),
+    contactIdsToDelete: v.optional(v.array(v.id("contacts"))),
+    auditCursor: v.optional(v.object({ entity: v.number(), after: v.number() })),
+  },
+  returns: cleanupStatsValidator,
+  handler: async (ctx, args) => await runIgnoreCleanupStep(ctx, args),
+});
+
+/** +120 s depois de marcar: o que um ingest com snapshot velho gravou depois da marcação também sai. */
+export const internalSweepIgnoredChat = internalMutation({
+  args: { ignoredChatId: v.id("ignoredChats") },
+  returns: v.number(),
+  handler: async (ctx, args) => await sweepIgnoredChat(ctx, args.ignoredChatId),
 });

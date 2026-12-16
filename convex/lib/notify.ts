@@ -199,7 +199,9 @@ export type NotificationType =
   // Agenda v2: outra pessoa marcou/remarcou/cancelou o horário DO profissional (aviso a ele)
   | "appointment_changed_by_other"
   // Suporte: o suporte respondeu/resolveu o chamado do membro (`data.ticketId`).
-  | "support_reply";
+  | "support_reply"
+  // Contatos fora do CRM: tiraram do CRM um contato com negócio aberto (admin/gerente; `channelConfigId`).
+  | "private_contact_removed";
 
 // Tipo → flag de preferência: `PREFERENCE_FLAG` mora em `lib/notificationPolicy.ts` (pura).
 

@@ -52,6 +52,10 @@ export type CascadeActorType = "human" | "ai" | "system";
 
 export type WriteBudget = { left: number };
 
+/** `hardDeleteLead({redactPersonalData})`: motivo e título fixos (Contatos fora do CRM). */
+export const REDACTED_DELETE_REASON = "private_contact";
+export const REDACTED_LEAD_TITLE = "Contato fora do CRM";
+
 export function newBudget(left: number = CASCADE_WRITE_BUDGET): WriteBudget {
   return { left };
 }
@@ -164,6 +168,9 @@ export async function deleteConversationCascade(
 ): Promise<boolean> {
   const conv = await ctx.db.get(conversationId);
   if (conv && !(await resolveBeforeDelete(ctx, conv.organizationId, { conversationId }, budget, reason))) return false;
+  // Mídia adiada só existe em sala de grupo (`insertDeferredGroupMedia`, ingest de grupo). Conversa
+  // 1:1 conhecida pula a leitura por mensagem; na dúvida (conversa já apagada) a sonda fica.
+  const mayHaveDeferredMedia = !conv || conv.kind === "group" || conv.groupChatId !== undefined;
   // Follow-ups da IA PRIMEIRO: cancelar o `runAt` em voo antes de apagar a
   // conversa. Sem isto o `fire` acorda amanhã para uma conversa que não existe
   // mais — e a tarefa dele sobreviveria à cascata (ela só perde o `leadId`).
@@ -179,8 +186,22 @@ export async function deleteConversationCascade(
       for (const fileId of message.attachments ?? []) {
         budget.left -= await deleteFileWithBlob(ctx, fileId);
       }
-      budget.left -= await deleteDeferredMediaOfMessage(ctx, message._id);
+      if (mayHaveDeferredMedia) budget.left -= await deleteDeferredMediaOfMessage(ctx, message._id);
       await ctx.db.delete(message._id);
+      budget.left -= 1;
+    }
+  }
+  if (budget.left <= 0) return false;
+
+  // Histórico de transferências (nota livre da equipe): sem a conversa, a linha ficava órfã.
+  while (budget.left > 0) {
+    const rows = await ctx.db
+      .query("conversationTransfers")
+      .withIndex("by_conversation", (q) => q.eq("conversationId", conversationId))
+      .take(Math.min(budget.left, 100));
+    if (rows.length === 0) break;
+    for (const row of rows) {
+      await ctx.db.delete(row._id);
       budget.left -= 1;
     }
   }
@@ -529,12 +550,18 @@ export async function hardDeleteLead(
     deleteContact?: boolean;
     description?: string;
     extraMetadata?: Record<string, any>;
+    /**
+     * Contatos fora do CRM (`lib/ignoredChatsOps.ts`): audit SEM snapshot, sem título/nome/telefone/e-mail
+     * e `lead.deleted` com título fixo. O título do lead é o nome (ou telefone) do contato.
+     */
+    redactPersonalData?: boolean;
   }
 ): Promise<{ deletedContactId: Id<"contacts"> | null }> {
   const { lead } = args;
+  const redact = args.redactPersonalData === true;
   const now = Date.now();
   const metadata = {
-    title: lead.title,
+    ...(redact ? { reason: REDACTED_DELETE_REASON } : { title: lead.title }),
     boardId: lead.boardId,
     contactId: lead.contactId,
     deleteContact: args.deleteContact === true,
@@ -548,11 +575,13 @@ export async function hardDeleteLead(
     action: "delete",
     actorId: args.actorId,
     actorType: args.actorType,
-    changes: { before: buildEntitySnapshot(lead) },
+    ...(redact ? {} : { changes: { before: buildEntitySnapshot(lead) } }),
     metadata,
     description:
       args.description ??
-      buildAuditDescription({ action: "delete", entityType: "lead", metadata }),
+      (redact
+        ? "Excluiu o lead de um contato tirado do CRM"
+        : buildAuditDescription({ action: "delete", entityType: "lead", metadata })),
     severity: "high",
     createdAt: now,
   });
@@ -560,7 +589,9 @@ export async function hardDeleteLead(
   await scheduleWebhookEvent(ctx, {
     organizationId: lead.organizationId,
     event: "lead.deleted",
-    payload: { leadId: lead._id, title: lead.title, boardId: lead.boardId },
+    payload: redact
+      ? { leadId: lead._id, title: REDACTED_LEAD_TITLE, boardId: lead.boardId, reason: REDACTED_DELETE_REASON }
+      : { leadId: lead._id, title: lead.title, boardId: lead.boardId },
   });
 
   await ctx.db.delete(lead._id);
@@ -579,20 +610,35 @@ export async function hardDeleteLead(
   // Contato com outro lead fica — sem erro, é o caso normal do bulk.
   if (remainingLead) return { deletedContactId: null };
 
-  const name = contactDisplayName(contact);
-  await ctx.db.insert("auditLogs", {
-    organizationId: contact.organizationId,
-    entityType: "contact",
-    entityId: contact._id,
-    action: "delete",
-    actorId: args.actorId,
-    actorType: args.actorType,
-    changes: { before: buildEntitySnapshot(contact) },
-    metadata: { name, email: contact.email, viaLeadId: lead._id },
-    description: `Excluiu o contato '${name}' junto do lead '${lead.title}'`,
-    severity: "high",
-    createdAt: now,
-  });
+  if (redact) {
+    await ctx.db.insert("auditLogs", {
+      organizationId: contact.organizationId,
+      entityType: "contact",
+      entityId: contact._id,
+      action: "delete",
+      actorId: args.actorId,
+      actorType: args.actorType,
+      metadata: { viaLeadId: lead._id, reason: REDACTED_DELETE_REASON },
+      description: "Excluiu o contato junto do lead (contato tirado do CRM)",
+      severity: "high",
+      createdAt: now,
+    });
+  } else {
+    const name = contactDisplayName(contact);
+    await ctx.db.insert("auditLogs", {
+      organizationId: contact.organizationId,
+      entityType: "contact",
+      entityId: contact._id,
+      action: "delete",
+      actorId: args.actorId,
+      actorType: args.actorType,
+      changes: { before: buildEntitySnapshot(contact) },
+      metadata: { name, email: contact.email, viaLeadId: lead._id },
+      description: `Excluiu o contato '${name}' junto do lead '${lead.title}'`,
+      severity: "high",
+      createdAt: now,
+    });
+  }
   await deleteMetaIdentitiesForContact(ctx, contact._id);
   // LGPD: foto do WhatsApp (linha lateral, arquivo, blob) e foto manual saem junto.
   await deleteContactAvatarArtifacts(ctx, contact);

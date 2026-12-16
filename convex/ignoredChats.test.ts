@@ -180,9 +180,10 @@ describe("listMyIgnoredChats", () => {
   const mine = (s: Seed, actor: { userId: Id<"users"> }) =>
     as(actor).query(api.ignoredChats.listMyIgnoredChats, { organizationId: s.organizationId });
 
-  test("módulo desligado: vazio", async () => {
+  test("módulo desligado com linhas: a lista continua (é dela que sai o \"Voltar\")", async () => {
     const s = await seed();
-    expect(await mine(s, s.ana)).toEqual([]);
+    const out = await mine(s, s.ana);
+    expect(out.map((o) => o.channelConfigId)).toEqual([s.chA]);
   });
 
   test("responsável vê todas as linhas do número dele e só dele", async () => {
@@ -233,10 +234,11 @@ describe("getIgnoredSummary", () => {
     expect(out.find((o) => o.channelConfigId === s.chA)!.count).toBe(2);
   });
 
-  test("atendente recusado; módulo desligado vazio", async () => {
+  test("atendente recusado; módulo desligado continua com a contagem", async () => {
     const s = await seed({ on: true });
     await expect(summary(s, s.ana)).rejects.toThrow();
+    // Módulo desligado com linhas: o admin continua vendo a contagem (o descarte continua valendo).
     const off = await seed();
-    expect(await summary(off, off.admin)).toEqual([]);
+    expect((await summary(off, off.admin)).map((o) => o.count).sort()).toEqual([1, 2]);
   });
 });
