@@ -21,7 +21,7 @@ export function registerFileTools(server: McpServer, client: HnbCrmClient) {
       leadId: z.string().optional().describe("Attach the file to this lead"),
       contactId: z.string().optional().describe("Attach the file to this contact"),
     },
-    { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    { title: "Upload file", readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     async (args) => {
       try {
         const file = await resolveUploadInput(args, uploadOptions);
@@ -55,7 +55,7 @@ export function registerFileTools(server: McpServer, client: HnbCrmClient) {
     {
       fileId: z.string().describe("File ID (e.g. a message attachment id or crm_upload_file's fileId)"),
     },
-    { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    { title: "Get file URL", readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     async (args) => {
       return successResult(await client.get("/api/v1/files/url", { fileId: args.fileId }));
     }
@@ -67,7 +67,7 @@ export function registerFileTools(server: McpServer, client: HnbCrmClient) {
     {
       fileId: z.string().describe("File ID (e.g. crm_upload_file's fileId)"),
     },
-    { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+    { title: "Delete file", readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
     async (args) => {
       try {
         return successResult(await client.post("/api/v1/files/delete", { fileId: args.fileId }));

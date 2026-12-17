@@ -4,6 +4,10 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 
 ## [Unreleased]
 
+### MCP pronto para os diretórios de conectores
+
+- **Toda ferramenta do MCP tem nome legível e dicas de comportamento:** as 117 ferramentas ganharam um título (por exemplo "Send message", "Delete lead") e dizem de forma explícita se só leem, se apagam algo e se falam com alguém fora do CRM. Claude, ChatGPT e outros clientes usam isso para pedir confirmação antes de enviar mensagem ao cliente ou excluir dados, e os diretórios de conectores exigem essas marcações. Um teste de build impede ferramenta nova sem elas.
+
 ### Eventos: lista única, eventos novos, feed para puxar e sincronização
 
 - **Lista única de eventos (104):** a tela de webhooks, a página de desenvolvedores, a referência para IA e a especificação OpenAPI mostram a mesma lista. Na tela, os eventos viram caixas de seleção agrupadas por área. Salvar um webhook com um nome que não existe é recusado, com a sugestão do nome certo; nomes inválidos que já estavam salvos continuam lá, marcados como "não existe".

@@ -74,6 +74,11 @@ do {
 if (tools.length !== documented) {
   fail(`tools/list returned ${tools.length} tools, package.json description says ${documented}`);
 }
+// Directories (Claude, ChatGPT) reject tools without a title and explicit behaviour hints.
+const unannotated = tools
+  .filter((t) => !t.annotations?.title || ["readOnlyHint", "destructiveHint", "openWorldHint"].some((h) => typeof t.annotations?.[h] !== "boolean"))
+  .map((t) => t.name);
+if (unannotated.length) fail(`tools without title/hints: ${unannotated.join(", ")}`);
 clearTimeout(timer);
 child.removeAllListeners("exit");
 child.kill();

@@ -37,7 +37,7 @@ export function registerCalendarTools(server: McpServer, client: HnbCrmClient) {
         .optional()
         .describe("Pagination cursor from previous response"),
     },
-    { readOnlyHint: true, destructiveHint: false },
+    { title: "List calendar events", readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     async (args) => {
       try {
         const params: Record<string, string> = {
@@ -103,7 +103,7 @@ export function registerCalendarTools(server: McpServer, client: HnbCrmClient) {
         .optional()
         .describe("Optional. Reuse the same value to retry the same create safely; omitted = one is generated per call"),
     },
-    { destructiveHint: false },
+    { title: "Create calendar event", readOnlyHint: false, destructiveHint: false, openWorldHint: false },
     async ({ idempotencyKey, ...args }) => {
       try {
         const result = await client.post("/api/v1/calendar/events/create", args, createWriteOptions(idempotencyKey));
@@ -120,7 +120,7 @@ export function registerCalendarTools(server: McpServer, client: HnbCrmClient) {
     {
       id: z.string().describe("The event ID to retrieve"),
     },
-    { readOnlyHint: true, destructiveHint: false },
+    { title: "Get calendar event", readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     async (args) => {
       try {
         const result = await client.get("/api/v1/calendar/events/get", { id: args.id });
@@ -149,7 +149,7 @@ export function registerCalendarTools(server: McpServer, client: HnbCrmClient) {
       meetingUrl: z.string().optional().describe("New meeting URL"),
       notes: z.string().optional().describe("New notes"),
     },
-    { destructiveHint: false },
+    { title: "Update calendar event", readOnlyHint: false, destructiveHint: false, openWorldHint: false },
     async (args) => {
       try {
         const result = await client.post("/api/v1/calendar/events/update", args);
@@ -166,7 +166,7 @@ export function registerCalendarTools(server: McpServer, client: HnbCrmClient) {
     {
       eventId: z.string().describe("ID of the event to delete"),
     },
-    { destructiveHint: true },
+    { title: "Delete calendar event", readOnlyHint: false, destructiveHint: true, openWorldHint: false },
     async (args) => {
       try {
         const result = await client.post("/api/v1/calendar/events/delete", args);
@@ -190,7 +190,7 @@ export function registerCalendarTools(server: McpServer, client: HnbCrmClient) {
         .optional()
         .describe("New end time (unix ms). If omitted, duration is preserved."),
     },
-    { destructiveHint: false },
+    { title: "Reschedule calendar event", readOnlyHint: false, destructiveHint: false, openWorldHint: false },
     async (args) => {
       try {
         const result = await client.post("/api/v1/calendar/events/reschedule", args);
@@ -207,7 +207,7 @@ export function registerCalendarTools(server: McpServer, client: HnbCrmClient) {
     {
       eventId: z.string().describe("ID of the event to complete"),
     },
-    { destructiveHint: false },
+    { title: "Complete calendar event", readOnlyHint: false, destructiveHint: false, openWorldHint: false },
     async (args) => {
       try {
         const result = await client.post("/api/v1/calendar/events/complete", args);
@@ -224,7 +224,7 @@ export function registerCalendarTools(server: McpServer, client: HnbCrmClient) {
     {
       eventId: z.string().describe("ID of the event to cancel"),
     },
-    { destructiveHint: true },
+    { title: "Cancel calendar event", readOnlyHint: false, destructiveHint: true, openWorldHint: false },
     async (args) => {
       try {
         const result = await client.post("/api/v1/calendar/events/cancel", args);

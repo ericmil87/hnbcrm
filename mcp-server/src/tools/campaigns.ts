@@ -59,7 +59,7 @@ export function registerCampaignTools(server: McpServer, client: HnbCrmClient) {
         .optional()
         .describe("Filter by status"),
     },
-    { readOnlyHint: true, destructiveHint: false },
+    { title: "List campaigns", readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     async (args) => {
       try {
         const params: Record<string, string> = {};
@@ -75,7 +75,7 @@ export function registerCampaignTools(server: McpServer, client: HnbCrmClient) {
     "crm_get_campaign",
     "Get a campaign (content, audience, schedule, pacing limits, safety settings, stats, timeline).",
     { campaignId: z.string().describe("Campaign ID") },
-    { readOnlyHint: true, destructiveHint: false },
+    { title: "Get campaign", readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     async (args) => {
       try {
         return successResult(await client.get("/api/v1/campaigns/get", { campaignId: args.campaignId }));
@@ -89,7 +89,7 @@ export function registerCampaignTools(server: McpServer, client: HnbCrmClient) {
     "crm_campaign_report",
     "Campaign report: counters, delivery/read/reply/failure/opt-out rates, error breakdown, estimated cost, progress and timeline.",
     { campaignId: z.string().describe("Campaign ID") },
-    { readOnlyHint: true, destructiveHint: false },
+    { title: "Get campaign report", readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     async (args) => {
       try {
         return successResult(await client.get("/api/v1/campaigns/report", { campaignId: args.campaignId }));
@@ -174,7 +174,7 @@ export function registerCampaignTools(server: McpServer, client: HnbCrmClient) {
         .optional()
         .describe("Optional. Reuse the same value to retry the same create safely; omitted = one is generated per call"),
     },
-    { destructiveHint: false },
+    { title: "Create campaign", readOnlyHint: false, destructiveHint: false, openWorldHint: false },
     async ({ idempotencyKey, ...args }) => {
       try {
         return successResult(await client.post("/api/v1/campaigns/create", args, createWriteOptions(idempotencyKey)));
@@ -216,7 +216,7 @@ export function registerCampaignTools(server: McpServer, client: HnbCrmClient) {
         .optional(),
       dryRun: z.boolean().optional(),
     },
-    { destructiveHint: false },
+    { title: "Add campaign recipients", readOnlyHint: false, destructiveHint: false, openWorldHint: false },
     async (args) => {
       try {
         return successResult(await client.post("/api/v1/campaigns/recipients", args));
@@ -244,7 +244,7 @@ export function registerCampaignTools(server: McpServer, client: HnbCrmClient) {
       overrideWord: z.string().optional().describe("Type ENTENDO to launch above safe limits"),
       tierAtLaunch: z.string().optional().describe("Meta portfolio tier (from crm_get_whatsapp_tier)"),
     },
-    { destructiveHint: true },
+    { title: "Launch campaign", readOnlyHint: false, destructiveHint: true, openWorldHint: true },
     async (args) => {
       try {
         return successResult(await client.post("/api/v1/campaigns/launch", args));
@@ -258,7 +258,7 @@ export function registerCampaignTools(server: McpServer, client: HnbCrmClient) {
     "crm_pause_campaign",
     "Pause a running campaign (sending stops immediately; it can be resumed).",
     { campaignId: z.string(), reason: z.string().optional() },
-    { destructiveHint: false },
+    { title: "Pause campaign", readOnlyHint: false, destructiveHint: false, openWorldHint: false },
     async (args) => {
       try {
         return successResult(await client.post("/api/v1/campaigns/pause", args));
@@ -272,7 +272,7 @@ export function registerCampaignTools(server: McpServer, client: HnbCrmClient) {
     "crm_resume_campaign",
     "Resume a paused campaign (sending starts again). Resuming is an act of a PERSON: with an agent key (every AI member key, and human keys created as agent) the server refuses it with HTTP 403 code human_ack_required; ask a human to resume it in the app. Requires campaigns:manage.",
     { campaignId: z.string() },
-    { destructiveHint: false },
+    { title: "Resume campaign", readOnlyHint: false, destructiveHint: false, openWorldHint: true },
     async (args) => {
       try {
         return successResult(await client.post("/api/v1/campaigns/resume", args));
@@ -286,7 +286,7 @@ export function registerCampaignTools(server: McpServer, client: HnbCrmClient) {
     "crm_cancel_campaign",
     "Cancel a running/paused campaign. Pending recipients are skipped; cannot be undone. Requires campaigns:full.",
     { campaignId: z.string() },
-    { destructiveHint: true },
+    { title: "Cancel campaign", readOnlyHint: false, destructiveHint: true, openWorldHint: false },
     async (args) => {
       try {
         return successResult(await client.post("/api/v1/campaigns/cancel", args));
@@ -304,7 +304,7 @@ export function registerCampaignTools(server: McpServer, client: HnbCrmClient) {
       limit: z.number().optional(),
       cursor: z.string().optional(),
     },
-    { readOnlyHint: true, destructiveHint: false },
+    { title: "List opt-outs", readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     async (args) => {
       try {
         const params: Record<string, string> = {};
@@ -326,7 +326,7 @@ export function registerCampaignTools(server: McpServer, client: HnbCrmClient) {
       contactId: z.string().optional(),
       reason: z.string().optional(),
     },
-    { destructiveHint: false },
+    { title: "Add opt-out", readOnlyHint: false, destructiveHint: false, openWorldHint: false },
     async (args) => {
       try {
         return successResult(await client.post("/api/v1/opt-outs", args));
@@ -340,7 +340,7 @@ export function registerCampaignTools(server: McpServer, client: HnbCrmClient) {
     "crm_list_whatsapp_templates",
     "List the Meta (Cloud API) message templates cached for a channel (name, language, category, status, quality, body text, buttons). Only APPROVED templates can be used in campaigns to new numbers. Requires campaigns:view.",
     { channelConfigId: z.string(), onlyApproved: z.boolean().optional() },
-    { readOnlyHint: true, destructiveHint: false },
+    { title: "List WhatsApp templates", readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     async (args) => {
       try {
         const params: Record<string, string> = { channelConfigId: args.channelConfigId };
@@ -376,7 +376,7 @@ export function registerCampaignTools(server: McpServer, client: HnbCrmClient) {
         .strict()
         .describe("Only the fields to change; unknown fields are refused"),
     },
-    { readOnlyHint: false, destructiveHint: false },
+    { title: "Update campaign", readOnlyHint: false, destructiveHint: false, openWorldHint: false },
     async (args) => {
       try {
         return successResult(await client.post("/api/v1/campaigns/update", args));
@@ -393,7 +393,7 @@ export function registerCampaignTools(server: McpServer, client: HnbCrmClient) {
       campaignId: z.string().describe("Campaign ID"),
       confirm: z.literal(true).describe("Must be true: a human explicitly confirmed this irreversible deletion"),
     },
-    { readOnlyHint: false, destructiveHint: true },
+    { title: "Delete campaign", readOnlyHint: false, destructiveHint: true, openWorldHint: false },
     async (args) => {
       try {
         return successResult(await client.post("/api/v1/campaigns/delete", { campaignId: args.campaignId }));
@@ -413,7 +413,7 @@ export function registerCampaignTools(server: McpServer, client: HnbCrmClient) {
       memberFilters: memberFilters.optional(),
       channelConfigId: z.string().optional().describe("Channel the campaign will use"),
     },
-    { readOnlyHint: true, destructiveHint: false },
+    { title: "Preview campaign audience", readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     async (args) => {
       try {
         return successResult(await client.post("/api/v1/campaigns/preview-audience", args));
@@ -427,7 +427,7 @@ export function registerCampaignTools(server: McpServer, client: HnbCrmClient) {
     "crm_retry_failed_campaign_recipients",
     "Re-queue the failed recipients of a campaign so they are sent again. SENDS WHATSAPP MESSAGES to real customers and costs money on Meta channels: ask the human operator first and check crm_campaign_report for the error breakdown. Three cases by campaign status: (1) CANCELED is refused (duplicate the campaign instead); (2) PAUSED re-queues WITHOUT resuming: with resumeRequired=true nothing is sent until the campaign is resumed (a human in the app, or crm_resume_campaign when you were asked to); a pause with pauseCode 'plan_quota' answers resumeRequired=false because the campaign comes back by itself when the plan quota renews — do NOT call crm_resume_campaign for it; (3) COMPLETED first checks that the channel is active and the organization is not in read-only mode (refused right away otherwise, nothing re-queued), then goes back to running, so retrying a completed campaign sends messages to customers AGAIN right away. Because it sends again, retrying a COMPLETED campaign is an act of a PERSON: with an agent key (every AI member key, and human keys created as agent) the server refuses it with HTTP 403 code human_ack_required; the same applies to a campaign PAUSED with pauseCode 'plan_quota' (it resumes by itself, so re-queuing there also decides a send). Other PAUSED campaigns are allowed. When no failure is eligible it returns requeued=0 and changes nothing. Permanent Meta errors (e.g. 131026, 131047, 131050) and opted-out numbers are never re-queued. At most 500 failed recipients per call. No idempotency key: re-running only re-queues what is still failed. Returns { success, requeued, resumeRequired, pauseCode? }. Errors keep the HTTP status and body. Requires campaigns:manage.",
     { campaignId: z.string().describe("Campaign ID") },
-    { readOnlyHint: false, destructiveHint: false },
+    { title: "Retry failed campaign recipients", readOnlyHint: false, destructiveHint: false, openWorldHint: true },
     async (args) => {
       try {
         return successResult(await client.post("/api/v1/campaigns/retry-failed", args));
@@ -445,7 +445,7 @@ export function registerCampaignTools(server: McpServer, client: HnbCrmClient) {
       tier: z.string().optional().describe("Meta portfolio tier, from crm_get_whatsapp_tier"),
       audienceSource: z.enum(["segment", "import", "manual", "groups", "group_members"]).optional(),
     },
-    { readOnlyHint: true, destructiveHint: false },
+    { title: "Get campaign safe defaults", readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     async (args) => {
       try {
         const params: Record<string, string> = { channelConfigId: args.channelConfigId };
@@ -462,7 +462,7 @@ export function registerCampaignTools(server: McpServer, client: HnbCrmClient) {
     "crm_sync_whatsapp_templates",
     "Refresh the cached Meta (Cloud API) message templates of a channel from Meta, so crm_list_whatsapp_templates shows current approval status. Calls Meta's API; does not message anyone. Meta channels only. Requires campaigns:manage.",
     { channelConfigId: z.string().describe("Meta WhatsApp channel") },
-    { readOnlyHint: false, destructiveHint: false },
+    { title: "Sync WhatsApp templates", readOnlyHint: false, destructiveHint: false, openWorldHint: true },
     async (args) => {
       try {
         return successResult(await client.post("/api/v1/whatsapp/templates/sync", args));
@@ -476,7 +476,7 @@ export function registerCampaignTools(server: McpServer, client: HnbCrmClient) {
     "crm_get_whatsapp_tier",
     "Read the Meta portfolio messaging limit tier of a Meta channel (how many new conversations per day). Pass the result as `tier` to crm_get_campaign_safe_defaults and as `tierAtLaunch` to crm_launch_campaign. Read-only. Requires campaigns:manage or settings:manage (the handler is stricter than the route's campaigns:view).",
     { channelConfigId: z.string().describe("Meta WhatsApp channel") },
-    { readOnlyHint: true, destructiveHint: false },
+    { title: "Get WhatsApp tier", readOnlyHint: true, destructiveHint: false, openWorldHint: true },
     async (args) => {
       try {
         return successResult(await client.get("/api/v1/whatsapp/tier", { channelConfigId: args.channelConfigId }));

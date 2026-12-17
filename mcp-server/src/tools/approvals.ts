@@ -12,7 +12,7 @@ export function registerApprovalTools(server: McpServer, client: HnbCrmClient) {
       entityId: z.string().optional().describe("ID of the item (required except for custom)"),
       note: z.string().min(1).max(1000).describe("What to decide and why (shown to the human in the app; URLs are stripped)"),
     },
-    { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    { title: "Request human approval", readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     async (args) => successResult(await client.post("/api/v1/approvals/request", args))
   );
 }
