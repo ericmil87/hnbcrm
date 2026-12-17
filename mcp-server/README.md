@@ -2,7 +2,7 @@
 
 [![npm version](https://img.shields.io/npm/v/hnbcrm-mcp.svg)](https://www.npmjs.com/package/hnbcrm-mcp)
 
-MCP (Model Context Protocol) server for [HNBCRM](https://github.com/hnbcrm/hnbcrm) — the CRM where humans and AI agents work together. Provides **117 tools across 15 categories** to manage leads, contacts, the inbox queue, pipeline, tasks, calendar, scheduling (appointments, free slots, closing resources), files, WhatsApp campaigns, WhatsApp groups, events, human approvals and notification preferences via AI agents.
+MCP (Model Context Protocol) server for [HNBCRM](https://github.com/ericmil87/hnbcrm) — the CRM where humans and AI agents work together. Provides **117 tools across 15 categories** to manage leads, contacts, the inbox queue, pipeline, tasks, calendar, scheduling (appointments, free slots, closing resources), files, WhatsApp campaigns, WhatsApp groups, events, human approvals and notification preferences via AI agents.
 
 ## Prerequisites
 
@@ -51,6 +51,18 @@ npm install -g hnbcrm-mcp
 - Error messages never include the API key.
 
 > **URL base:** use the production backend URL (e.g. `https://careful-anaconda-127.convex.site`). Integrations created before 02/10/2026 against another URL must be updated.
+
+## MCP Registry
+
+`server.json` is the manifest for the official [MCP Registry](https://registry.modelcontextprotocol.io) (`io.github.ericmil87/hnbcrm`). The registry only stores metadata and checks that the npm package carries the same name in `mcpName` (`package.json`), so publish to npm first, then the manifest:
+
+```bash
+npm publish                     # the version in package.json and server.json must match
+mcp-publisher login github      # as the GitHub user ericmil87
+mcp-publisher publish           # run from mcp-server/
+```
+
+`convex/mcpRegistryManifest.test.ts` keeps `server.json`, `package.json` and the tool counts in the READMEs in sync.
 
 ## Release 0.8.0 (117 tools)
 
