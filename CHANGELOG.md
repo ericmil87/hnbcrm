@@ -4,6 +4,13 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 
 ## [Unreleased]
 
+### Login por OAuth para o MCP remoto (desligado por padrão)
+
+- **Conectar um agente sem copiar chave:** o backend ganha o login por OAuth que os diretórios do Claude e do ChatGPT exigem para o MCP remoto. O aplicativo do agente se registra sozinho, a pessoa aprova no HNBCRM e o agente recebe uma chave de API comum, de agente, ligada a quem aprovou e só de leitura, a não ser que a pessoa escolha acesso completo. A chave aparece na lista de chaves com o nome do aplicativo, vale 90 dias e é renovada sozinha enquanto a conexão existir; revogar a chave encerra a conexão.
+- **Só quem pode criar chaves de API conecta um agente**, com as mesmas regras de uma chave criada pela tela (plano, papel, permissões, auditoria). Códigos e tokens ficam guardados só como hash; o código vale 2 minutos e uma vez só, e usar o mesmo código de novo corta a chave que ele gerou.
+- **Desligado até a configuração:** sem a variável `OAUTH_ISSUER` no Convex, todas as rotas novas respondem 404. A tela de aprovação vem em outra mudança.
+
+### Eventos: lista única, eventos novos, feed para puxar e sincronização
 
 ### Referência para agentes de IA no endereço do produto
 

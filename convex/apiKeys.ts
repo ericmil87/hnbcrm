@@ -1,7 +1,7 @@
-import { v } from "convex/values";
+import { v, type ObjectType } from "convex/values";
 import { ConvexError } from "convex/values";
-import { query, mutation, internalQuery, internalMutation } from "./_generated/server";
-import type { Doc } from "./_generated/dataModel";
+import { query, mutation, internalQuery, internalMutation, type MutationCtx } from "./_generated/server";
+import type { Doc, Id } from "./_generated/dataModel";
 import { getAuthUserId } from "@convex-dev/auth/server";
 import { requirePermission, getActiveMembership, isMembershipRevoked, requireAccountWithEmail } from "./lib/auth";
 import { assertPlanWritable } from "./lib/readOnly";
@@ -359,116 +359,130 @@ export const API_KEY_AI_PERSON_ERROR = "Chave de membro de IA sempre age como ag
 export const API_KEY_OTHER_MEMBER_ERROR =
   "Só um administrador cria chave para outro membro. Você pode criar uma chave para você mesmo.";
 
+const insertApiKeyArgs = {
+  organizationId: v.id("organizations"),
+  teamMemberId: v.id("teamMembers"),
+  name: v.string(),
+  keyHash: v.string(),
+  actorId: v.id("teamMembers"),
+  expiresAt: v.optional(v.number()),
+  /** Subconjunto explícito das permissões do membro (recusa ampliar). Vence `preset`. */
+  permissions: v.optional(permissionsValidator),
+  /** `member` (padrão) = sem permissões próprias; `readOnly`/`attendance` = gravadas já cruzadas com o membro. */
+  preset: v.optional(v.union(v.literal("readOnly"), v.literal("attendance"), v.literal("member"))),
+  actsAs: v.optional(v.union(v.literal("agent"), v.literal("person"))),
+  /** Aceite explícito de "esta chave age como eu, inclusive em confirmações" (só com `actsAs: "person"`). */
+  confirmActsAsPerson: v.optional(v.boolean()),
+};
+
+export type InsertApiKeyArgs = ObjectType<typeof insertApiKeyArgs>;
+
+/**
+ * Creates an API key row with every check of `insertApiKey` (plan, membership, permissions, agent × person) and its
+ * audit entry. Shared with the OAuth flow (`convex/oauth.ts`), so a key issued by OAuth can never skip a rule.
+ */
+export async function createApiKeyRecord(
+  ctx: MutationCtx,
+  args: InsertApiKeyArgs,
+  auditExtra: Record<string, unknown> = {},
+): Promise<Id<"apiKeys">> {
+  // Modo leitura (B7): não cria chave nova (as existentes seguem; a REST de escrita é outro gate).
+  await assertPlanWritable(ctx, args.organizationId, "criar chaves de API");
+  // Chave de A amarrada a membro de B herdaria o papel de B e poria um
+  // actorId de fora nos logs de A.
+  const member = await ctx.db.get(args.teamMemberId);
+  if (!member || member.organizationId !== args.organizationId) {
+    throw new Error("Membro não pertence a esta organização");
+  }
+  if (isMembershipRevoked(member)) {
+    throw new Error("Membro removido não pode receber chave de API");
+  }
+  const creator = await ctx.db.get(args.actorId);
+  if (!creator || creator.organizationId !== args.organizationId || isMembershipRevoked(creator)) {
+    throw new Error("Not authorized");
+  }
+  const creatorPerms = memberPermissions(creator);
+  if (!hasPermission(creatorPerms, "apiKeys", "manage")) throw new Error("Permissão insuficiente");
+  // Chave para OUTRO membro (pessoa ou IA) só um admin cria; quem gerencia chaves sem ser admin cria só a
+  // própria. Fecha o desvio de um gerente rebaixado criando chave para o membro IA (exceção legada de edit_own).
+  const forOther = member._id !== creator._id;
+  if (forOther && creator.role !== "admin") throw new ConvexError(API_KEY_OTHER_MEMBER_ERROR);
+
+  // Permissões próprias da chave: subconjunto explícito OU preset (já cruzado com o membro) OU nenhuma.
+  const fromMember = memberPermissions(member);
+  let keyPermissions: Permissions | undefined;
+  if (args.permissions) {
+    const requested = completeLegacyPermissions(args.permissions as Permissions) as Permissions;
+    if (!isSubsetOf(requested, fromMember)) throw new ConvexError(API_KEY_ABOVE_MEMBER_ERROR);
+    if (!isSubsetOf(requested, creatorPerms)) throw new ConvexError(API_KEY_ABOVE_CREATOR_ERROR);
+    keyPermissions = requested;
+  } else if (args.preset) {
+    keyPermissions = presetPermissions(args.preset, member);
+  }
+  // Criada por outra pessoa: grava SEMPRE o retrato (preset ∩ membro ∩ criador). A chave nunca fica "sem
+  // permissões próprias" e não cresce se o membro for promovido depois (a efetiva só acompanha para baixo).
+  // "Completo do membro" sem retrato só na chave que a pessoa cria para si.
+  if (forOther) keyPermissions = intersectPermissions(intersectPermissions(keyPermissions ?? fromMember, fromMember), creatorPerms);
+  const effective = keyPermissions ? intersectPermissions(keyPermissions, fromMember) : fromMember;
+  if (!isSubsetOf(effective, creatorPerms)) throw new ConvexError(API_KEY_ABOVE_CREATOR_ERROR);
+
+  // Agente × pessoa: membro IA = sempre agente; humano = agente por padrão; pessoa só pela própria
+  // pessoa, com o aceite explícito.
+  let actsAs: "agent" | "person" = "agent";
+  if (member.type === "ai") {
+    if (args.actsAs === "person") throw new ConvexError(API_KEY_AI_PERSON_ERROR);
+  } else if (args.actsAs === "person") {
+    if (member._id !== creator._id || args.confirmActsAsPerson !== true) throw new ConvexError(API_KEY_PERSON_ERROR);
+    actsAs = "person";
+  }
+
+  const now = Date.now();
+
+  const apiKeyId = await ctx.db.insert("apiKeys", {
+    organizationId: args.organizationId,
+    teamMemberId: args.teamMemberId,
+    name: args.name,
+    keyHash: args.keyHash,
+    isActive: true,
+    createdAt: now,
+    actsAs,
+    createdBy: creator._id,
+    ...(keyPermissions ? { permissions: keyPermissions } : {}),
+    ...(args.expiresAt && { expiresAt: args.expiresAt }),
+  });
+
+  const readOnly = isReadOnlyPermissions(effective);
+  const metadata = {
+    name: args.name,
+    teamMemberId: args.teamMemberId,
+    expiresAt: args.expiresAt,
+    actsAs,
+    preset: args.permissions ? "custom" : (args.preset ?? "member"),
+    snapshot: forOther,
+    readOnly,
+    // Aceite gravado: "esta chave age como eu, inclusive em confirmações".
+    ...(actsAs === "person" ? { actsAsPersonAck: { by: creator._id, at: now } } : {}),
+  };
+  // Log audit entry
+  await ctx.db.insert("auditLogs", {
+    organizationId: args.organizationId,
+    entityType: "apiKey",
+    entityId: apiKeyId,
+    action: "create",
+    actorId: args.actorId,
+    actorType: "human",
+    metadata: { ...metadata, ...auditExtra },
+    description: buildAuditDescription({ action: "create", entityType: "apiKey", metadata: { name: args.name, teamMemberId: args.teamMemberId } }),
+    severity: "high",
+    createdAt: now,
+  });
+
+  return apiKeyId;
+}
+
 // Internal: Store a hashed API key (called from nodeActions.createApiKey)
 export const insertApiKey = internalMutation({
-  args: {
-    organizationId: v.id("organizations"),
-    teamMemberId: v.id("teamMembers"),
-    name: v.string(),
-    keyHash: v.string(),
-    actorId: v.id("teamMembers"),
-    expiresAt: v.optional(v.number()),
-    /** Subconjunto explícito das permissões do membro (recusa ampliar). Vence `preset`. */
-    permissions: v.optional(permissionsValidator),
-    /** `member` (padrão) = sem permissões próprias; `readOnly`/`attendance` = gravadas já cruzadas com o membro. */
-    preset: v.optional(v.union(v.literal("readOnly"), v.literal("attendance"), v.literal("member"))),
-    actsAs: v.optional(v.union(v.literal("agent"), v.literal("person"))),
-    /** Aceite explícito de "esta chave age como eu, inclusive em confirmações" (só com `actsAs: "person"`). */
-    confirmActsAsPerson: v.optional(v.boolean()),
-  },
+  args: insertApiKeyArgs,
   returns: v.id("apiKeys"),
-  handler: async (ctx, args) => {
-    // Modo leitura (B7): não cria chave nova (as existentes seguem; a REST de escrita é outro gate).
-    await assertPlanWritable(ctx, args.organizationId, "criar chaves de API");
-    // Chave de A amarrada a membro de B herdaria o papel de B e poria um
-    // actorId de fora nos logs de A.
-    const member = await ctx.db.get(args.teamMemberId);
-    if (!member || member.organizationId !== args.organizationId) {
-      throw new Error("Membro não pertence a esta organização");
-    }
-    if (isMembershipRevoked(member)) {
-      throw new Error("Membro removido não pode receber chave de API");
-    }
-    const creator = await ctx.db.get(args.actorId);
-    if (!creator || creator.organizationId !== args.organizationId || isMembershipRevoked(creator)) {
-      throw new Error("Not authorized");
-    }
-    const creatorPerms = memberPermissions(creator);
-    if (!hasPermission(creatorPerms, "apiKeys", "manage")) throw new Error("Permissão insuficiente");
-    // Chave para OUTRO membro (pessoa ou IA) só um admin cria; quem gerencia chaves sem ser admin cria só a
-    // própria. Fecha o desvio de um gerente rebaixado criando chave para o membro IA (exceção legada de edit_own).
-    const forOther = member._id !== creator._id;
-    if (forOther && creator.role !== "admin") throw new ConvexError(API_KEY_OTHER_MEMBER_ERROR);
-
-    // Permissões próprias da chave: subconjunto explícito OU preset (já cruzado com o membro) OU nenhuma.
-    const fromMember = memberPermissions(member);
-    let keyPermissions: Permissions | undefined;
-    if (args.permissions) {
-      const requested = completeLegacyPermissions(args.permissions as Permissions) as Permissions;
-      if (!isSubsetOf(requested, fromMember)) throw new ConvexError(API_KEY_ABOVE_MEMBER_ERROR);
-      if (!isSubsetOf(requested, creatorPerms)) throw new ConvexError(API_KEY_ABOVE_CREATOR_ERROR);
-      keyPermissions = requested;
-    } else if (args.preset) {
-      keyPermissions = presetPermissions(args.preset, member);
-    }
-    // Criada por outra pessoa: grava SEMPRE o retrato (preset ∩ membro ∩ criador). A chave nunca fica "sem
-    // permissões próprias" e não cresce se o membro for promovido depois (a efetiva só acompanha para baixo).
-    // "Completo do membro" sem retrato só na chave que a pessoa cria para si.
-    if (forOther) keyPermissions = intersectPermissions(intersectPermissions(keyPermissions ?? fromMember, fromMember), creatorPerms);
-    const effective = keyPermissions ? intersectPermissions(keyPermissions, fromMember) : fromMember;
-    if (!isSubsetOf(effective, creatorPerms)) throw new ConvexError(API_KEY_ABOVE_CREATOR_ERROR);
-
-    // Agente × pessoa: membro IA = sempre agente; humano = agente por padrão; pessoa só pela própria
-    // pessoa, com o aceite explícito.
-    let actsAs: "agent" | "person" = "agent";
-    if (member.type === "ai") {
-      if (args.actsAs === "person") throw new ConvexError(API_KEY_AI_PERSON_ERROR);
-    } else if (args.actsAs === "person") {
-      if (member._id !== creator._id || args.confirmActsAsPerson !== true) throw new ConvexError(API_KEY_PERSON_ERROR);
-      actsAs = "person";
-    }
-
-    const now = Date.now();
-
-    const apiKeyId = await ctx.db.insert("apiKeys", {
-      organizationId: args.organizationId,
-      teamMemberId: args.teamMemberId,
-      name: args.name,
-      keyHash: args.keyHash,
-      isActive: true,
-      createdAt: now,
-      actsAs,
-      createdBy: creator._id,
-      ...(keyPermissions ? { permissions: keyPermissions } : {}),
-      ...(args.expiresAt && { expiresAt: args.expiresAt }),
-    });
-
-    const readOnly = isReadOnlyPermissions(effective);
-    const metadata = {
-      name: args.name,
-      teamMemberId: args.teamMemberId,
-      expiresAt: args.expiresAt,
-      actsAs,
-      preset: args.permissions ? "custom" : (args.preset ?? "member"),
-      snapshot: forOther,
-      readOnly,
-      // Aceite gravado: "esta chave age como eu, inclusive em confirmações".
-      ...(actsAs === "person" ? { actsAsPersonAck: { by: creator._id, at: now } } : {}),
-    };
-    // Log audit entry
-    await ctx.db.insert("auditLogs", {
-      organizationId: args.organizationId,
-      entityType: "apiKey",
-      entityId: apiKeyId,
-      action: "create",
-      actorId: args.actorId,
-      actorType: "human",
-      metadata,
-      description: buildAuditDescription({ action: "create", entityType: "apiKey", metadata: { name: args.name, teamMemberId: args.teamMemberId } }),
-      severity: "high",
-      createdAt: now,
-    });
-
-    return apiKeyId;
-  },
+  handler: async (ctx, args) => createApiKeyRecord(ctx, args),
 });
