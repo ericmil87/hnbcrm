@@ -37,7 +37,7 @@ export const SERVER_INSTRUCTIONS = [
   "When the API refuses an action because you are an agent (403 or a 409 with code agent_policy), do not retry or work around it: leave everything ready (summary, ids, the exact request) and ask a human on the team to do it, for example with crm_request_handoff.",
 ].join("\n\n");
 
-function createServer(apiUrl: string, apiKey: string) {
+export function createServer(apiUrl: string, apiKey: string) {
   const server = new McpServer(
     {
       name: "hnbcrm",
@@ -85,8 +85,8 @@ async function main() {
   await server.connect(transport);
 }
 
-// Run stdio transport when executed directly
-if (process.env.HNBCRM_API_URL) {
+// Run stdio transport when executed directly (http.ts imports this module for createServer and sets HNBCRM_MCP_HTTP first)
+if (process.env.HNBCRM_API_URL && !process.env.HNBCRM_MCP_HTTP) {
   main().catch((error) => {
     console.error("Fatal error:", error);
     process.exit(1);

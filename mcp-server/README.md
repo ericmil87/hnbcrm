@@ -110,6 +110,23 @@ Two new tools: `crm_list_whatsapp_channels` and `crm_start_conversation` (MCP se
 
 The read tools (e.g. `crm_get_lead`, `crm_list_conversations`) return the raw documents from the REST API, so the v0.63 fields (`unitId`, `departmentId`, `assignedTo`, `contactKind`, `firstInboundAt`, `firstResponseAt`, `firstResponderType`, `attribution`) show up automatically when the organization uses the optional Central modules. No new tools were added: transfers, outcomes and ad spend have no MCP/REST write routes yet.
 
+## Remote server over HTTP (preview)
+
+`hnbcrm-mcp-http` serves the same tools over MCP Streamable HTTP, for agents that cannot start a local process. It is stateless: every request carries the caller's own HNBCRM API key (`Authorization: Bearer <key>` or `X-API-Key`), checked against `GET /api/v1/me` (accepted keys are remembered for 60 s by hash), and gets a fresh server bound to that key. A missing or revoked key gets HTTP 401 with `WWW-Authenticate: Bearer`.
+
+```bash
+HNBCRM_API_URL=https://your-deployment.convex.site npx -p hnbcrm-mcp hnbcrm-mcp-http
+# POST http://127.0.0.1:8787/mcp   ·   GET /healthz
+```
+
+| Variable | Default | Meaning |
+|----------|---------|---------|
+| `HOST` / `PORT` | `127.0.0.1` / `8787` | Where to listen. Put HTTPS in front (reverse proxy or platform TLS). |
+| `HNBCRM_MCP_PATH` | `/mcp` | Endpoint path. Only `POST` is served there. |
+| `HNBCRM_MCP_ALLOWED_ORIGINS` | empty | Comma-separated browser origins allowed. Any other request with an `Origin` header is refused (403). |
+
+`HNBCRM_TIMEOUT_MS`, `HNBCRM_READ_ONLY` and `HNBCRM_MAX_WRITES_PER_MINUTE` work as in stdio. `HNBCRM_UPLOAD_DIR` is refused: on a shared server, files only arrive as base64. Sign-in by OAuth (needed for the Claude and ChatGPT connector directories) is the next step; until then clients send an API key.
+
 ## Configuration
 
 ### Claude Desktop

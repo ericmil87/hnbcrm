@@ -4,7 +4,8 @@
   "description": "MCP server for HNBCRM — 117 tools to manage leads, contacts, the inbox queue, pipeline, tasks, calendar, scheduling (appointments, free slots, closing resources), files, WhatsApp campaigns and WhatsApp groups via AI agents",
   "type": "module",
   "bin": {
-    "hnbcrm-mcp": "dist/index.js"
+    "hnbcrm-mcp": "dist/index.js",
+    "hnbcrm-mcp-http": "dist/http.js"
   },
   "main": "./dist/index.js",
   "files": [

@@ -4,6 +4,10 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 
 ## [Unreleased]
 
+### MCP remoto (prévia)
+
+- **Servidor MCP por HTTP:** o pacote `hnbcrm-mcp` ganha um segundo comando, `hnbcrm-mcp-http`, que oferece as mesmas ferramentas pela internet para agentes que não rodam um programa no computador. Cada pedido usa a chave de API de quem chama; chave ausente ou revogada é recusada. Ainda não está no ar: falta hospedar e, para os diretórios do Claude e do ChatGPT, entrar com login (OAuth) em vez de chave.
+
 ### Eventos: lista única, eventos novos, feed para puxar e sincronização
 
 - **Lista única de eventos (104):** a tela de webhooks, a página de desenvolvedores, a referência para IA e a especificação OpenAPI mostram a mesma lista. Na tela, os eventos viram caixas de seleção agrupadas por área. Salvar um webhook com um nome que não existe é recusado, com a sugestão do nome certo; nomes inválidos que já estavam salvos continuam lá, marcados como "não existe".
