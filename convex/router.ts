@@ -2710,7 +2710,20 @@ http.route({
         experimentId: body.experimentId || undefined,
         variantId: body.variantId || undefined,
         visitorId: body.visitorId || undefined,
+        clientIpKey: clientIpKey(request) ?? undefined,
       });
+
+      // Teto por IP do formulário (`lib/formRateLimit.ts`): 429 com Retry-After.
+      if (result && result.rateLimited === true) {
+        return new Response(JSON.stringify(result), {
+          status: 429,
+          headers: {
+            "Content-Type": "application/json",
+            "Retry-After": String(result.retryAfterSeconds ?? 60),
+            ...corsHeaders,
+          },
+        });
+      }
 
       // Phase 6: Return proper status codes for validation/duplicate errors
       if (result && result.validation === true) {
