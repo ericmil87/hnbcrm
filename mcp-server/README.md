@@ -124,6 +124,9 @@ HNBCRM_API_URL=https://your-deployment.convex.site npx -p hnbcrm-mcp hnbcrm-mcp-
 | `HOST` / `PORT` | `127.0.0.1` / `8787` | Where to listen. Put HTTPS in front (reverse proxy or platform TLS). |
 | `HNBCRM_MCP_PATH` | `/mcp` | Endpoint path. Only `POST` is served there. |
 | `HNBCRM_MCP_ALLOWED_ORIGINS` | empty | Comma-separated browser origins allowed. Any other request with an `Origin` header is refused (403). |
+| `HNBCRM_MCP_RESOURCE_METADATA_URL` | empty | HTTPS URL of the OAuth protected-resource metadata (RFC 9728). When set, every 401 points to it (`resource_metadata=` in `WWW-Authenticate`), which is how MCP clients find the sign-in server. |
+
+The same server is one fetch-style handler, `createMcpHandler(config, { version })` in `src/webHandler.ts`, taking a web `Request` and returning a `Response`. `hnbcrm-mcp-http` only adapts node:http to it, so a serverless function (for example on Vercel) can run the exact same checks.
 
 `HNBCRM_TIMEOUT_MS`, `HNBCRM_READ_ONLY` and `HNBCRM_MAX_WRITES_PER_MINUTE` work as in stdio. `HNBCRM_UPLOAD_DIR` is refused: on a shared server, files only arrive as base64. Sign-in by OAuth (needed for the Claude and ChatGPT connector directories) is the next step; until then clients send an API key.
 

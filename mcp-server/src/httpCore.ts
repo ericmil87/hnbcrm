@@ -24,6 +24,11 @@ export interface HttpConfig {
   /** Browser origins allowed to call the server. Empty = any request carrying an Origin header is refused. */
   allowedOrigins: string[];
   maxBodyBytes: number;
+  /**
+   * Where the OAuth protected-resource metadata (RFC 9728) lives. When set, every 401 points to it in WWW-Authenticate,
+   * which is how Claude and ChatGPT find the sign-in server. Unset = API key only (no OAuth yet).
+   */
+  resourceMetadataUrl?: string;
 }
 
 export class HttpConfigError extends Error {}
@@ -56,7 +61,29 @@ export function httpConfigFromEnv(env: Env): HttpConfig {
     .split(",")
     .map((o) => o.trim().replace(/\/+$/, ""))
     .filter(Boolean);
-  return { apiUrl, host: env.HOST?.trim() || DEFAULT_HOST, port, path, allowedOrigins, maxBodyBytes: DEFAULT_MAX_BODY_BYTES };
+  const resourceMetadataUrl = env.HNBCRM_MCP_RESOURCE_METADATA_URL?.trim() || undefined;
+  if (resourceMetadataUrl) {
+    let meta: URL;
+    try {
+      meta = new URL(resourceMetadataUrl);
+    } catch {
+      throw new HttpConfigError("HNBCRM_MCP_RESOURCE_METADATA_URL is not a valid URL");
+    }
+    if (meta.protocol !== "https:" && !(meta.protocol === "http:" && isLoopback(meta.hostname))) {
+      throw new HttpConfigError("HNBCRM_MCP_RESOURCE_METADATA_URL must be https:// (http:// only for localhost)");
+    }
+    // It goes inside a quoted header parameter: refuse anything that could break out of the quotes.
+    if (/["\\\s]/.test(resourceMetadataUrl)) throw new HttpConfigError("HNBCRM_MCP_RESOURCE_METADATA_URL has invalid characters");
+  }
+  return {
+    apiUrl,
+    host: env.HOST?.trim() || DEFAULT_HOST,
+    port,
+    path,
+    allowedOrigins,
+    maxBodyBytes: DEFAULT_MAX_BODY_BYTES,
+    resourceMetadataUrl,
+  };
 }
 
 function header(headers: Headers, name: string): string | undefined {
@@ -112,6 +139,12 @@ export class KeyCheck {
     this.cache.set(id, this.now() + KEY_CHECK_TTL_MS);
     return "ok";
   }
+}
+
+/** WWW-Authenticate value for a 401. With OAuth metadata configured, it carries the `resource_metadata` pointer clients need. */
+export function bearerChallenge(resourceMetadataUrl?: string): string {
+  const base = 'Bearer realm="hnbcrm", error="invalid_token"';
+  return resourceMetadataUrl ? `${base}, resource_metadata="${resourceMetadataUrl}"` : base;
 }
 
 /** JSON-RPC error body for refusals that happen before the MCP transport sees the request. */

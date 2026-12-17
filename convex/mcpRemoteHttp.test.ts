@@ -8,6 +8,7 @@ import {
   KeyCheck,
   KEY_CHECK_TTL_MS,
   apiKeyFromHeaders,
+  bearerChallenge,
   httpConfigFromEnv,
   originAllowed,
 } from "../mcp-server/src/httpCore";
@@ -96,21 +97,55 @@ describe("remote MCP: key check", () => {
   });
 });
 
+describe("remote MCP: OAuth discovery pointer", () => {
+  const base = { HNBCRM_API_URL: "https://example.convex.site" };
+
+  it("is off by default and the 401 challenge carries no pointer", () => {
+    expect(httpConfigFromEnv(base).resourceMetadataUrl).toBeUndefined();
+    expect(bearerChallenge()).toBe('Bearer realm="hnbcrm", error="invalid_token"');
+  });
+
+  it("points 401s to the protected-resource metadata when configured", () => {
+    const url = "https://hnbcrm.example/.well-known/oauth-protected-resource/mcp";
+    expect(httpConfigFromEnv({ ...base, HNBCRM_MCP_RESOURCE_METADATA_URL: url }).resourceMetadataUrl).toBe(url);
+    expect(bearerChallenge(url)).toBe(`Bearer realm="hnbcrm", error="invalid_token", resource_metadata="${url}"`);
+  });
+
+  it("refuses a metadata URL that is not https or could break the header", () => {
+    for (const bad of ["http://hnbcrm.example/meta", "not a url", 'https://hnbcrm.example/a"b', "https://hnbcrm.example/a\\b"]) {
+      expect(() => httpConfigFromEnv({ ...base, HNBCRM_MCP_RESOURCE_METADATA_URL: bad })).toThrow(HttpConfigError);
+    }
+    expect(httpConfigFromEnv({ ...base, HNBCRM_MCP_RESOURCE_METADATA_URL: "http://localhost:3000/meta" }).resourceMetadataUrl).toBe(
+      "http://localhost:3000/meta",
+    );
+  });
+});
+
 describe("remote MCP: wiring guards", () => {
   const http = readFileSync(new URL("../mcp-server/src/http.ts", import.meta.url), "utf8");
+  const web = readFileSync(new URL("../mcp-server/src/webHandler.ts", import.meta.url), "utf8");
   const index = readFileSync(new URL("../mcp-server/src/index.ts", import.meta.url), "utf8");
   const pkg = JSON.parse(readFileSync(new URL("../mcp-server/package.json", import.meta.url), "utf8"));
 
   it("sets HTTP mode before index.ts can auto-start the stdio server", () => {
-    const firstImport = http.split("\n").find((l) => l.startsWith("import "));
-    expect(firstImport).toBe('import "./httpMode.js";');
+    for (const src of [http, web]) {
+      const firstImport = src.split("\n").find((l) => l.startsWith("import "));
+      expect(firstImport).toBe('import "./httpMode.js";');
+    }
     expect(index).toMatch(/if \(process\.env\.HNBCRM_API_URL && !process\.env\.HNBCRM_MCP_HTTP\)/);
   });
 
   it("is stateless and builds one server per request with the caller's own key", () => {
-    expect(http).toMatch(/sessionIdGenerator: undefined/);
-    expect(http).toMatch(/createServer\(config\.apiUrl, key\)/);
-    expect(http).toMatch(/WWW-Authenticate/);
+    expect(web).toMatch(/sessionIdGenerator: undefined/);
+    expect(web).toMatch(/createServer\(config\.apiUrl, key\)/);
+    expect(web).toMatch(/WWW-Authenticate/);
+  });
+
+  it("keeps node:http as a thin adapter over the one handler", () => {
+    expect(http).toMatch(/createMcpHandler\(config, \{ version \}\)/);
+    expect(http).not.toMatch(/createServer\(config\.apiUrl/);
+    // The request URL is never built from the client's Host header.
+    expect(http).toMatch(/new URL\(req\.url \?\? "\/", "http:\/\/localhost"\)/);
   });
 
   it("ships as a second bin without changing the published files", () => {
