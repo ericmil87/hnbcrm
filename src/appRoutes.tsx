@@ -89,6 +89,8 @@ export const ROUTES: RouteObject[] = [
       { path: "/comecar", ...publicPage(() => import("./components/onboarding-chat/OnboardingChatPage").then(m => m.OnboardingChatPage)), errorElement: <RouteErrorPage /> },
       // Link dos e-mails de cobrança: pública, token só em ?t= (preview/set sem auth no backend).
       { path: "/notificacoes/desativar", ...publicPage(() => import("./components/notifications/UnsubscribePage").then(m => m.UnsubscribePage)), errorElement: <RouteErrorPage /> },
+      // OAuth do MCP remoto: /oauth/authorize (Convex) manda o navegador aqui para a pessoa aprovar (convex/oauth.ts).
+      { path: "/oauth/consentir", ...publicPage(() => import("./components/oauth/OAuthConsentPage").then(m => m.OAuthConsentPage)), errorElement: <RouteErrorPage /> },
       { path: "/f/:formSlug", ...publicPage(() => import("./pages/PublicFormPage").then(m => m.PublicFormPage)), errorElement: <RouteErrorPage /> },
       {
         path: "/app",
