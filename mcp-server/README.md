@@ -140,6 +140,8 @@ HNBCRM_API_URL=https://your-deployment.convex.site npx -p hnbcrm-mcp hnbcrm-mcp-
 
 The same server is one fetch-style handler, `createMcpHandler(config, { version })` in `src/webHandler.ts`, taking a web `Request` and returning a `Response`. `hnbcrm-mcp-http` only adapts node:http to it, so a serverless function (for example on Vercel) can run the exact same checks.
 
+The HNBCRM app itself serves it at `https://hnbcrm.com/mcp` this way: `api/mcp.js` in the repository root is a Vercel function that calls `createMcpHandler`, and `vercel.json` rewrites `/mcp` to it and builds `mcp-server` in its `installCommand`. It reads the same environment variables from the Vercel project; without `HNBCRM_API_URL` it answers 503. Request bodies are capped at 4 MB, under Vercel's 4.5 MB limit.
+
 `HNBCRM_TIMEOUT_MS`, `HNBCRM_READ_ONLY` and `HNBCRM_MAX_WRITES_PER_MINUTE` work as in stdio. `HNBCRM_UPLOAD_DIR` is refused: on a shared server, files only arrive as base64. Sign-in by OAuth (needed for the Claude and ChatGPT connector directories) is the next step; until then clients send an API key.
 
 ## Configuration

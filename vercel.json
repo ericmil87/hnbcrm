@@ -1,5 +1,5 @@
 {
-  "installCommand": "npm install && npm install --prefix mcp-server",
+  "installCommand": "npm install && npm install --prefix mcp-server && npm run build --prefix mcp-server",
   "rewrites": [
     { "source": "/", "destination": "/index.html" },
     { "source": "/precos", "destination": "/precos/index.html" },
@@ -14,6 +14,13 @@
     { "source": "/ingest/static/:path(.*)", "destination": "https://eu-assets.i.posthog.com/static/:path" },
     { "source": "/ingest/array/:path(.*)", "destination": "https://eu-assets.i.posthog.com/array/:path" },
     { "source": "/ingest/:path(.*)", "destination": "https://eu.i.posthog.com/:path" },
+    { "source": "/mcp", "destination": "/api/mcp" },
+    { "source": "/.well-known/oauth-protected-resource", "destination": "https://careful-anaconda-127.convex.site/.well-known/oauth-protected-resource" },
+    { "source": "/.well-known/oauth-protected-resource/mcp", "destination": "https://careful-anaconda-127.convex.site/.well-known/oauth-protected-resource/mcp" },
+    { "source": "/.well-known/oauth-authorization-server", "destination": "https://careful-anaconda-127.convex.site/.well-known/oauth-authorization-server" },
+    { "source": "/oauth/register", "destination": "https://careful-anaconda-127.convex.site/oauth/register" },
+    { "source": "/oauth/authorize", "destination": "https://careful-anaconda-127.convex.site/oauth/authorize" },
+    { "source": "/oauth/token", "destination": "https://careful-anaconda-127.convex.site/oauth/token" },
     { "source": "/((?!assets/|ingest/|sw\\.js$|manifest\\.webmanifest$|registerSW\\.js$|workbox-.*\\.js$).*)", "destination": "/spa-fallback.html" }
   ],
   "headers": [
