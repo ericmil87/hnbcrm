@@ -1,5 +1,5 @@
 // Provider de e-mail (código OTP) para o flow "reset" do Password provider
-// do Convex Auth (@convex-dev/auth 0.0.80) — wired em convex/auth.ts via
+// do Convex Auth (@convex-dev/auth 0.0.100) — wired em convex/auth.ts via
 // `Password({ reset: passwordResetProvider })`.
 //
 // Achados ao ler node_modules/@convex-dev/auth/src/providers/Password.ts:
