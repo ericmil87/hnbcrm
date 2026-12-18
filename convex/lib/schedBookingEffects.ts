@@ -17,6 +17,7 @@ import type { MutationCtx } from "../_generated/server";
 import { moveLeadToStageCore, type StageMoveActor } from "./leadStageMove";
 import { reopenEntityNotifications, resolveEntityNotifications } from "./notificationResolve";
 import { maybeQueueCustomerNotice } from "./schedCustomerNoticeQueue";
+import type { UiLocale } from "./uiLocale";
 import { formatSlotLabel, localDateOf, minutesOfDay } from "./schedTime";
 import { scheduleWebhookEvent } from "./webhookDispatch";
 import type { ActorClass } from "./schedStatus";
@@ -252,8 +253,8 @@ export async function emitAppointmentWebhook(
 }
 
 /** Texto curto "qui, 27/11/2026 às 14:30 (Sessão)" para `activities`/auditoria. */
-export function appointmentLabel(a: Pick<Doc<"schedAppointments">, "startTime" | "serviceName">, tz: string): string {
-  return `${formatSlotLabel(a.startTime, 0, tz)} (${a.serviceName})`;
+export function appointmentLabel(a: Pick<Doc<"schedAppointments">, "startTime" | "serviceName">, tz: string, locale?: UiLocale): string {
+  return `${formatSlotLabel(a.startTime, 0, tz, locale)} (${a.serviceName})`;
 }
 
 /**

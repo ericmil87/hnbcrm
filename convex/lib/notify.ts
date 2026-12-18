@@ -2,6 +2,7 @@ import { Doc, Id } from "../_generated/dataModel";
 import { MutationCtx, QueryCtx } from "../_generated/server";
 import { resolvePermissions, hasPermission, type Role } from "./permissions";
 import { isMembershipRevoked } from "./auth";
+import { memberUiLocale, type UiLocale } from "./uiLocale";
 import { notificationCopy } from "./notificationCopy";
 import { shouldDeliver } from "./notificationPolicy";
 import { loadMemberPrefs } from "./notificationPrefs";
@@ -221,7 +222,8 @@ export type CoalesceOptions = {
   windowMs?: number;
   /** Quantos eventos este aviso representa (default 1). */
   increment?: number;
-  render?: (count: number) => { title: string; body?: string };
+  /** `locale` = idioma de interface de quem recebe (`memberUiLocale`); passe-o ao `notificationCopy`. */
+  render?: (count: number, locale: UiLocale) => { title: string; body?: string };
   telegramOnPatch?: boolean;
   /**
    * Com `telegramOnPatch`: o PUSH do patch só sai se passou a janela de renotify
@@ -308,6 +310,16 @@ export async function filterMembersOfOrg(
 }
 
 /**
+ * Texto do aviso: `copyFor` recebe o idioma de interface de quem RECEBE e devolve o
+ * `notificationCopy(…, { locale })` (caminho normal; título/corpo saem gravados nesse idioma).
+ * `title`/`body` já prontos ficam para quem não usa o formatador (testes, texto fixo).
+ */
+export type NotificationCopyFor = (locale: UiLocale) => { title: string; body?: string };
+export type NotificationCopyArgs =
+  | { title: string; body?: string; copyFor?: NotificationCopyFor }
+  | { copyFor: NotificationCopyFor; title?: string; body?: string };
+
+/**
  * Insere uma notificação in-app para um membro, na mesma transação da mutation.
  *
  * Regras:
@@ -327,8 +339,6 @@ export async function createNotification(
     organizationId: Id<"organizations">;
     memberId: Id<"teamMembers">;
     type: NotificationType;
-    title: string;
-    body?: string;
     taskId?: Id<"tasks">;
     handoffId?: Id<"handoffs">;
     conversationId?: Id<"conversations">;
@@ -354,7 +364,7 @@ export async function createNotification(
     email?: EmailFallback;
     /** Doc da org quando o chamador já o leu (escopo da carteira sem releitura). */
     org?: Pick<Doc<"organizations">, "settings"> | null;
-  }
+  } & NotificationCopyArgs
 ): Promise<Id<"notifications"> | null> {
   if (args.actorId && args.actorId === args.memberId) return null;
   const member = await ctx.db.get(args.memberId);
@@ -374,6 +384,9 @@ export async function createNotification(
 
   const prefs = await loadMemberPrefs(ctx, args.organizationId, args.memberId);
   const now = Date.now();
+  // Idioma de quem recebe: o texto é gravado nele (sino) e o push/Telegram leem o que está gravado.
+  const locale = memberUiLocale(member);
+  const baseCopy: { title: string; body?: string } = args.copyFor ? args.copyFor(locale) : { title: args.title ?? "", body: args.body };
   // Sino (C1): flag antigo `false` só apaga tipos NÃO acionáveis; acionável sempre registra.
   if (shouldDeliver({ type: args.type, channel: "bell", prefs, now }) !== "deliver") return null;
   const co = args.coalesce;
@@ -392,7 +405,7 @@ export async function createNotification(
     if (existing && existing.organizationId === args.organizationId && inWindow) {
       const prevCount = typeof existing.data?.count === "number" ? existing.data.count : 1;
       const count = prevCount + increment;
-      const copy = co.render ? co.render(count) : { title: args.title, body: args.body };
+      const copy = co.render ? co.render(count, locale) : baseCopy;
       // Renotify (E1): o relógio dos 5 min só anda quando o push de fato é agendado
       // (pausa/silêncio/sem aparelho não contam como toque).
       const nextRenotify = nextRenotifyState(existing.data, now);
@@ -434,7 +447,7 @@ export async function createNotification(
       return existing._id;
     }
   }
-  const copy = co?.render ? co.render(increment) : { title: args.title, body: args.body };
+  const copy = co?.render ? co.render(increment, locale) : baseCopy;
 
   const notificationId = await ctx.db.insert("notifications", {
     organizationId: args.organizationId,
@@ -503,7 +516,7 @@ export async function notifyLeadAssigned(
     organizationId: args.organizationId,
     memberId: args.memberId,
     type: "lead_assigned",
-    ...notificationCopy({ type: "lead_assigned", leadTitle: args.leadTitle, actorName: args.actor.name }),
+    copyFor: (locale) => notificationCopy({ type: "lead_assigned", leadTitle: args.leadTitle, actorName: args.actor.name }, { locale }),
     data: { leadId: args.leadId },
     actorId: args.actor._id,
   });

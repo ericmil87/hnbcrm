@@ -15,6 +15,8 @@
 import type { NotificationType } from "./notify";
 import { notificationTargetPath } from "./notificationTargets";
 import { scrubPii, truncateGraphemes, BODY_MAX } from "./notificationCopy";
+import { dictionaryFor } from "./notificationDict";
+import type { UiLocale } from "./uiLocale";
 
 // ---------------------------------------------------------------------------
 // Templates (D1: push só para o acionável)
@@ -243,7 +245,8 @@ export type PushPayload = {
     title: string;
     body?: string;
     navigate: string;
-    lang: "pt-BR";
+    /** Idioma do destinatário ("pt-BR" | "es" | "en"). */
+    lang: string;
     dir: "auto";
     tag: string;
     silent: false;
@@ -270,8 +273,8 @@ export type PushPayload = {
 const URL_RE = /\b(?:https?:\/\/|www\.)\S+/gi;
 
 /** Texto da tela de bloqueio: sem e-mail, telefone nem link (storage/mídia incluídos). */
-export function lockScreenText(text: string): string {
-  return scrubPii(text.replace(URL_RE, "[link]"));
+export function lockScreenText(text: string, locale?: UiLocale): string {
+  return scrubPii(text.replace(URL_RE, "[link]"), locale);
 }
 
 export function openUrlPath(organizationId: string, path: string, extra?: Record<string, string>): string {
@@ -289,21 +292,24 @@ export function buildPushPayload(args: {
   orgLabel?: string;
   badge?: number;
   renotify: boolean;
+  /** Idioma de interface de quem recebe (`memberUiLocale`); ausente = português. O título/corpo já vêm gravados nele. */
+  locale?: UiLocale;
 }): PushPayload {
   const n = args.notification;
+  const D = dictionaryFor(args.locale).push;
   const path = pushTargetPath(n);
   const url = openUrlPath(n.organizationId, path);
   const tag = pushTagOf(n);
-  const baseTitle = lockScreenText(n.title);
+  const baseTitle = lockScreenText(n.title, args.locale);
   const title = truncateGraphemes(args.orgLabel ? `${args.orgLabel} · ${baseTitle}` : baseTitle, 120);
-  const rawBody = args.showPreview && n.body ? lockScreenText(n.body) : undefined;
+  const rawBody = args.showPreview && n.body ? lockScreenText(n.body, args.locale) : undefined;
   const body = rawBody ? truncateGraphemes(rawBody, BODY_MAX) : undefined;
   const badge = typeof args.badge === "number" ? Math.max(0, Math.min(PUSH_BADGE_CAP, Math.floor(args.badge))) : undefined;
   const actions =
     n.type === "handoff_requested"
       ? [
-          { action: "assumir" as const, title: "Assumir", url: openUrlPath(n.organizationId, path, { acao: "assumir" }) },
-          { action: "abrir" as const, title: "Abrir", url },
+          { action: "assumir" as const, title: D.actionTake, url: openUrlPath(n.organizationId, path, { acao: "assumir" }) },
+          { action: "abrir" as const, title: D.actionOpen, url },
         ]
       : undefined;
   return {
@@ -312,7 +318,7 @@ export function buildPushPayload(args: {
       title,
       ...(body ? { body } : {}),
       navigate: `${args.appBaseUrl.replace(/\/+$/, "")}${url}`,
-      lang: "pt-BR",
+      lang: D.lang,
       dir: "auto",
       tag,
       silent: false,

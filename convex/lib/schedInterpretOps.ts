@@ -31,6 +31,8 @@ import { isMembershipRevoked } from "./auth";
 import { isOffBusiness, type ContactRelation } from "./contactRelation";
 import { createNotification } from "./notify";
 import { notificationCopy } from "./notificationCopy";
+import { dictionaryFor } from "./notificationDict";
+import type { UiLocale } from "./uiLocale";
 import { resolveEntityNotifications } from "./notificationResolve";
 import { modulesOf } from "./orgModules";
 import { hasPermission, type Permissions, resolvePermissions, type Role } from "./permissions";
@@ -290,12 +292,13 @@ function contactName(contact: Doc<"contacts"> | null): string | undefined {
 }
 
 /** "qui, 27/11 às 10:00" (dia e/ou hora que existirem). */
-function whenLabelOf(date?: string, min?: number): string | undefined {
-  const day = date ? formatLocalDateLabel(date).slice(0, -5) : undefined;
+function whenLabelOf(date?: string, min?: number, locale?: UiLocale): string | undefined {
+  const day = date ? formatLocalDateLabel(date, locale).replace(/\/\d{4}$/, "") : undefined;
   const time = min !== undefined ? `${String(Math.floor(min / 60)).padStart(2, "0")}:${String(min % 60).padStart(2, "0")}` : undefined;
-  if (day && time) return `${day} às ${time}`;
+  const D = dictionaryFor(locale);
+  if (day && time) return D.slot.at(day, time);
   if (day) return day;
-  if (time) return `às ${time}`;
+  if (time) return D.when.today(time);
   return undefined;
 }
 
@@ -386,10 +389,10 @@ async function recipientsOf(ctx: MutationCtx, c: Case): Promise<Doc<"teamMembers
   return humans.filter((m) => human(m) && level(m, "manage")).slice(0, MAX_NOTIFY_RECIPIENTS);
 }
 
-function whenLabelOfStart(startTime: number, tz: string): string {
+function whenLabelOfStart(startTime: number, tz: string, locale?: UiLocale): string {
   const date = localDateOf(startTime, tz);
   const min = Math.round((startTime - atLocalMinutes(date, 0, tz)) / MINUTE_MS);
-  return whenLabelOf(date, min) ?? "o horário";
+  return whenLabelOf(date, min, locale) ?? dictionaryFor(locale).fallback.theTime;
 }
 
 async function notifyCreated(
@@ -397,13 +400,12 @@ async function notifyCreated(
   c: Case,
   p: { interpretationId: Id<"schedInterpretations">; appointmentId: AppointmentDoc["_id"]; startTime: number; inConflict: boolean; approved?: boolean }
 ): Promise<void> {
-  const whenLabel = whenLabelOfStart(p.startTime, c.tz);
   for (const m of await recipientsOf(ctx, c)) {
     await createNotification(ctx, {
       organizationId: c.org._id,
       memberId: m._id,
       type: "appointment_created",
-      ...notificationCopy({ type: "appointment_created", contactName: contactName(c.contact), whenLabel, inConflict: p.inConflict, approved: p.approved }),
+      copyFor: (locale) => notificationCopy({ type: "appointment_created", contactName: contactName(c.contact), whenLabel: whenLabelOfStart(p.startTime, c.tz, locale), inConflict: p.inConflict, approved: p.approved }, { locale }),
       conversationId: c.conversation._id,
       data: { appointmentId: p.appointmentId, interpretationId: p.interpretationId, source: "human_message", inConflict: p.inConflict, ...(p.approved ? { approved: true } : {}) },
     });
@@ -424,13 +426,13 @@ async function notifySuggestion(
       organizationId: c.org._id,
       memberId: m._id,
       type: "appointment_suggestion",
-      ...notificationCopy({
+      copyFor: (locale) => notificationCopy({
         type: "appointment_suggestion",
         kind,
         contactName: contactName(c.contact),
-        whenLabel: whenLabelOf(p.parsed.localDate, p.parsed.timeMin),
-        ...(p.fromStart !== undefined ? { fromLabel: whenLabelOfStart(p.fromStart, c.tz) } : {}),
-      }),
+        whenLabel: whenLabelOf(p.parsed.localDate, p.parsed.timeMin, locale),
+        ...(p.fromStart !== undefined ? { fromLabel: whenLabelOfStart(p.fromStart, c.tz, locale) } : {}),
+      }, { locale }),
       conversationId: c.conversation._id,
       // Sugestão sem intenção de marcar reconhecida: só o sino (sem push nem Telegram).
       ...(p.bellOnly ? { bellOnly: true } : {}),

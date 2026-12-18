@@ -18,6 +18,8 @@
  */
 import { safeTimezone } from "./promptDateTime";
 import { languageName, sameLanguage, DEFAULT_TEAM_LANGUAGE } from "./languages";
+import type { UiLocale } from "./uiLocale";
+import { dictionaryFor } from "./notificationDict";
 
 export const CONTACT_MAX = 24;
 export const NAME_MAX = 48;
@@ -111,7 +113,12 @@ export type CopyInput =
   // Contatos fora do CRM: sem nome do contato; só a etapa do negócio, o número conectado e "••• 1234".
   | { type: "private_contact_removed"; actorName?: string; stageName?: string; channelName?: string; phoneLast4?: string };
 
-export type CopyOptions = { timeZone?: string | null; now?: number };
+export type CopyOptions = {
+  timeZone?: string | null;
+  now?: number;
+  /** Idioma de interface de quem RECEBE (`memberUiLocale(recipient)`); ausente = português. */
+  locale?: UiLocale;
+};
 
 // ---------------------------------------------------------------------------
 // Grafemas
@@ -182,10 +189,11 @@ const EMAIL_RE = /[^\s@<>()]+@[^\s@<>()]+\.[^\s@<>()]+/g;
 const PHONE_RE = /\+?\d[\d\s().-]{6,}\d/g;
 
 /** Tira e-mails e números longos (telefone, CPF) de um trecho livre. */
-export function scrubPii(text: string): string {
+export function scrubPii(text: string, locale?: UiLocale): string {
+  const { email, phone } = dictionaryFor(locale).pii;
   return text
-    .replace(EMAIL_RE, "[e-mail]")
-    .replace(PHONE_RE, (m) => (m.replace(/\D/g, "").length >= 8 ? "[telefone]" : m));
+    .replace(EMAIL_RE, email)
+    .replace(PHONE_RE, (m) => (m.replace(/\D/g, "").length >= 8 ? phone : m));
 }
 
 /** Nome exibível: telefone/e-mail (ou vazio) vira o rótulo genérico. */
@@ -197,13 +205,14 @@ export function safeName(name: string | null | undefined, max: number, fallback:
   return truncateGraphemes(scrubbed, max);
 }
 
-export const contactLabel = (name?: string | null) => safeName(name, CONTACT_MAX, CONTACT_FALLBACK);
+export const contactLabel = (name?: string | null, locale?: UiLocale) =>
+  safeName(name, CONTACT_MAX, locale ? dictionaryFor(locale).fallback.contact : CONTACT_FALLBACK);
 const entity = (name: string | null | undefined, fallback: string) => safeName(name, NAME_MAX, fallback);
 
-function bodyOf(text: string | null | undefined): string | undefined {
+function bodyOf(text: string | null | undefined, locale?: UiLocale): string | undefined {
   const raw = (text ?? "").trim();
   if (!raw) return undefined;
-  return truncateGraphemes(scrubPii(raw), BODY_MAX);
+  return truncateGraphemes(scrubPii(raw, locale), BODY_MAX);
 }
 
 // ---------------------------------------------------------------------------
@@ -214,8 +223,8 @@ function dayKey(ts: number, timeZone: string): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(ts);
 }
 
-export function formatTimeInZone(ts: number, timeZone?: string | null): string {
-  return new Intl.DateTimeFormat("pt-BR", {
+export function formatTimeInZone(ts: number, timeZone?: string | null, locale?: UiLocale): string {
+  return new Intl.DateTimeFormat(dictionaryFor(locale).intl, {
     timeZone: safeTimezone(timeZone),
     hour: "2-digit",
     minute: "2-digit",
@@ -223,21 +232,20 @@ export function formatTimeInZone(ts: number, timeZone?: string | null): string {
   }).format(ts);
 }
 
-/** "às 14:30" / "amanhã às 14:30" / "ontem às 14:30" / "em 08/11 às 14:30". */
+/** "às 14:30" / "amanhã às 14:30" / "ontem às 14:30" / "em 08/11 às 14:30" (e o equivalente em es/en). */
 export function whenLabel(ts: number, opts: CopyOptions): string {
+  const W = dictionaryFor(opts.locale).when;
   const tz = safeTimezone(opts.timeZone);
-  const time = formatTimeInZone(ts, tz);
-  if (opts.now === undefined) {
-    const date = new Intl.DateTimeFormat("pt-BR", { timeZone: tz, day: "2-digit", month: "2-digit" }).format(ts);
-    return `em ${date} às ${time}`;
-  }
+  const time = formatTimeInZone(ts, tz, opts.locale);
+  const dateOf = () =>
+    new Intl.DateTimeFormat(dictionaryFor(opts.locale).intl, { timeZone: tz, day: "2-digit", month: "2-digit" }).format(ts);
+  if (opts.now === undefined) return W.onDate(dateOf(), time);
   const day = dayKey(ts, tz);
   const DAY = 24 * 60 * 60 * 1000;
-  if (day === dayKey(opts.now, tz)) return `às ${time}`;
-  if (day === dayKey(opts.now + DAY, tz)) return `amanhã às ${time}`;
-  if (day === dayKey(opts.now - DAY, tz)) return `ontem às ${time}`;
-  const date = new Intl.DateTimeFormat("pt-BR", { timeZone: tz, day: "2-digit", month: "2-digit" }).format(ts);
-  return `em ${date} às ${time}`;
+  if (day === dayKey(opts.now, tz)) return W.today(time);
+  if (day === dayKey(opts.now + DAY, tz)) return W.tomorrow(time);
+  if (day === dayKey(opts.now - DAY, tz)) return W.yesterday(time);
+  return W.onDate(dateOf(), time);
 }
 
 // ---------------------------------------------------------------------------
@@ -252,8 +260,16 @@ export type PreviewMessage = {
   metadata?: Record<string, unknown> | null;
 };
 
-/** "inglês", "espanhol", "português (Portugal)" — para "(traduzido do …)". */
-function languageLower(code: string): string {
+/** "inglês", "espanhol", "português (Portugal)" — para "(traduzido do …)"; es/en pelo `Intl.DisplayNames`. */
+function languageLower(code: string, locale?: UiLocale): string {
+  if (locale && locale !== "pt-BR") {
+    try {
+      const shown = new Intl.DisplayNames([dictionaryFor(locale).intl], { type: "language" }).of(code);
+      if (shown) return locale === "es" ? shown.charAt(0).toLowerCase() + shown.slice(1) : shown;
+    } catch {
+      /* código fora do padrão BCP 47: cai no nome em português */
+    }
+  }
   const name = languageName(code);
   return name ? name.charAt(0).toLowerCase() + name.slice(1) : code;
 }
@@ -266,26 +282,31 @@ function languageLower(code: string): string {
 export function translatedPreview(
   m: Pick<PreviewMessage, "translatedText" | "metadata">,
   /** Idioma da equipe da org (`resolveTranslationSettings(org).teamLanguage`); ausente = pt-BR. */
-  teamLanguage?: string
+  teamLanguage?: string,
+  /** Idioma de interface de quem lê (ausente = português). */
+  locale?: UiLocale
 ): string | undefined {
   const t = m.metadata?.translation as { status?: string; sourceLang?: string } | undefined;
   if (t?.status !== "done" || !m.translatedText?.trim()) return undefined;
   const team = teamLanguage || DEFAULT_TEAM_LANGUAGE;
   const lang = t.sourceLang && !sameLanguage(t.sourceLang, team) ? t.sourceLang : undefined;
-  return lang ? `${m.translatedText.trim()} (traduzido do ${languageLower(lang)})` : m.translatedText.trim();
+  return lang
+    ? dictionaryFor(locale).media.translatedFrom(m.translatedText.trim(), languageLower(lang, locale))
+    : m.translatedText.trim();
 }
 
-export function messagePreview(m: PreviewMessage, teamLanguage?: string): string {
-  const translated = translatedPreview(m, teamLanguage);
+export function messagePreview(m: PreviewMessage, teamLanguage?: string, locale?: UiLocale): string {
+  const translated = translatedPreview(m, teamLanguage, locale);
   if (translated) return translated;
+  const M = dictionaryFor(locale).media;
   const text = m.content?.trim() ?? "";
   switch (m.contentType) {
     case "image":
-      return text && !/^\[[^\]]*\]$/.test(text) ? `Foto: ${text}` : "Foto";
+      return text && !/^\[[^\]]*\]$/.test(text) ? M.photoWith(text) : M.photo;
     case "audio":
-      return m.transcriptText?.trim() ? `Áudio: ${m.transcriptText.trim()}` : "Áudio";
+      return m.transcriptText?.trim() ? M.audioWith(m.transcriptText.trim()) : M.audio;
     case "file":
-      return "Arquivo";
+      return M.file;
     default:
       return text;
   }
@@ -295,444 +316,331 @@ export function messagePreview(m: PreviewMessage, teamLanguage?: string): string
 // Formatador
 // ---------------------------------------------------------------------------
 
-function plural(n: number, one: string, many: string): string {
-  return n === 1 ? one : many;
-}
-
 export function notificationCopy(input: CopyInput, opts: CopyOptions = {}): NotificationCopy {
+  const L = dictionaryFor(opts.locale);
+  const F = L.fallback;
+  const body = (text: string | null | undefined) => bodyOf(text, opts.locale);
+  const contactOf = (name?: string | null) => contactLabel(name, opts.locale);
+  const ent = (name: string | null | undefined, fallback: string) => entity(name, fallback);
   switch (input.type) {
     case "task_assigned": {
-      const task = entity(input.taskTitle, "Tarefa");
-      const due = input.dueAt ? ` · vence ${whenLabel(input.dueAt, opts)}` : "";
+      const task = ent(input.taskTitle, F.task);
+      const due = input.dueAt ? L.task_assigned.due(whenLabel(input.dueAt, opts)) : "";
       return {
-        title: input.actorName ? `${entity(input.actorName, "Alguém")} atribuiu uma tarefa a você` : "Nova tarefa para você",
-        body: bodyOf(`${task}${due}`),
+        title: input.actorName ? L.task_assigned.titleBy(ent(input.actorName, F.someone)) : L.task_assigned.titleNew,
+        body: body(`${task}${due}`),
       };
     }
     case "task_comment_mention":
       return {
-        title: `${entity(input.actorName, "Alguém")} mencionou você em ${entity(input.taskTitle, "uma tarefa")}`,
-        body: bodyOf(input.excerpt),
+        title: L.task_comment_mention.title(ent(input.actorName, F.someone), ent(input.taskTitle, F.aTask)),
+        body: body(input.excerpt),
       };
     case "task_due_soon": {
-      const task = entity(input.taskTitle, "Tarefa");
+      const task = ent(input.taskTitle, F.task);
+      const T = L.task_due_soon;
       return {
         title: input.snoozed
-          ? `Lembrete: ${task}`
+          ? T.snoozed(task)
           : input.dueNow
-          ? `${task} vence agora`
+          ? T.dueNow(task)
           : input.dueAt
-            ? `${task} vence ${whenLabel(input.dueAt, opts)}`
-            : `${task} vence em breve`,
-        body: "Lembrete da tarefa",
+            ? T.due(task, whenLabel(input.dueAt, opts))
+            : T.soon(task),
+        body: T.body,
       };
     }
     case "task_overdue":
       return {
-        title: `Tarefa atrasada: ${entity(input.taskTitle, "Tarefa")}`,
-        body: input.dueAt ? `Venceu ${whenLabel(input.dueAt, opts)}` : undefined,
+        title: L.task_overdue.title(ent(input.taskTitle, F.task)),
+        body: input.dueAt ? L.task_overdue.body(whenLabel(input.dueAt, opts)) : undefined,
       };
     case "handoff_requested": {
-      const who = input.fromHumanName ? entity(input.fromHumanName, "Alguém") : "A IA";
-      return { title: `${who} pediu ajuda: ${contactLabel(input.contactName)}`, body: bodyOf(input.reason) };
+      const who = input.fromHumanName ? ent(input.fromHumanName, F.someone) : F.ai;
+      return { title: L.handoff_requested.title(who, contactOf(input.contactName)), body: body(input.reason) };
     }
     case "handoff_resolved": {
-      const actor = entity(input.actorName, "Alguém");
-      const contact = contactLabel(input.contactName);
+      const actor = ent(input.actorName, F.someone);
+      const contact = contactOf(input.contactName);
       return {
-        title:
-          input.outcome === "accepted"
-            ? `${actor} assumiu a conversa com ${contact}`
-            : `${actor} devolveu à IA a conversa com ${contact}`,
+        title: input.outcome === "accepted" ? L.handoff_resolved.accepted(actor, contact) : L.handoff_resolved.rejected(actor, contact),
       };
     }
     case "ai_draft_pending": {
       const n = Math.max(1, input.count ?? 1);
-      const where = input.groupName ? `o grupo ${entity(input.groupName, "Grupo")}` : contactLabel(input.contactName);
+      const where = input.groupName ? L.ai_draft_pending.inGroup(ent(input.groupName, F.group)) : contactOf(input.contactName);
       return {
-        title: n === 1 ? `A IA sugeriu uma resposta para ${where}` : `A IA sugeriu ${n} respostas para ${where}`,
-        body: "Resposta sugerida aguardando sua revisão",
+        title: n === 1 ? L.ai_draft_pending.one(where) : L.ai_draft_pending.many(n, where),
+        body: L.ai_draft_pending.body,
       };
     }
     case "campaign_completed":
       return {
-        title: `Campanha ${entity(input.campaignName, "sem nome")} concluída`,
-        body: `${input.sent} ${plural(input.sent, "enviada", "enviadas")} · ${input.failed} ${plural(input.failed, "falha", "falhas")} · ${input.replied} ${plural(input.replied, "resposta", "respostas")}`,
+        title: L.campaign_completed.title(ent(input.campaignName, F.unnamed)),
+        body: L.campaign_completed.body(input.sent, input.failed, input.replied),
       };
     case "campaign_paused":
-      return {
-        title: `Campanha ${entity(input.campaignName, "sem nome")} pausada por segurança`,
-        body: bodyOf(input.reason),
-      };
+      return { title: L.campaign_paused.title(ent(input.campaignName, F.unnamed)), body: body(input.reason) };
     case "group_joined":
-      return {
-        title: `Entrou no grupo ${entity(input.groupName, "sem nome")}`,
-        body: "Marque Acompanhar para as mensagens deste grupo aparecerem em Conversas.",
-      };
+      return { title: L.group_joined.title(ent(input.groupName, F.unnamed)), body: L.group_joined.body };
     case "group_mention": {
-      const group = entity(input.groupName, "um grupo");
+      const group = ent(input.groupName, F.aGroup);
       const n = Math.max(1, input.count ?? 1);
       const title = input.keyword
-        ? `${truncateGraphemes(input.keyword, 24)} no grupo ${group}${n > 1 ? ` (${n})` : ""}`
+        ? L.group_mention.keyword(truncateGraphemes(input.keyword, 24), group, n > 1 ? ` (${n})` : "")
         : n === 1
-          ? `Mencionaram você no grupo ${group}`
-          : `${n} menções a você no grupo ${group}`;
-      const sender = safeName(input.senderName, CONTACT_MAX, "Um membro");
-      return { title, body: bodyOf(input.preview ? `${sender}: ${input.preview}` : undefined) };
+          ? L.group_mention.one(group)
+          : L.group_mention.many(n, group);
+      const sender = safeName(input.senderName, CONTACT_MAX, F.aMember);
+      return { title, body: body(input.preview ? `${sender}: ${input.preview}` : undefined) };
     }
     case "group_post_pending":
-      return { title: `Aprovar publicação ${entity(input.postName, "sem nome")}`, body: bodyOf(input.preview) };
-    case "group_post_failed": {
-      const post = entity(input.postName, "sem nome");
-      const title =
-        input.kind === "paused"
-          ? `Publicação ${post} foi pausada`
-          : input.kind === "not_sent"
-            ? `Publicação ${post} não foi enviada`
-            : `A IA não conseguiu escrever a publicação ${post}`;
-      return { title, body: bodyOf(input.reason) };
-    }
+      return { title: L.group_post_pending.title(ent(input.postName, F.unnamed)), body: body(input.preview) };
+    case "group_post_failed":
+      return { title: L.group_post_failed[input.kind](ent(input.postName, F.unnamed)), body: body(input.reason) };
     case "group_opportunity":
       return {
-        title: `${input.label} no grupo ${entity(input.groupName, "sem nome")}`,
-        body: bodyOf(`${safeName(input.memberName, CONTACT_MAX, "Um membro")}: ${input.summary}`),
+        title: L.group_opportunity.title(input.label, ent(input.groupName, F.unnamed)),
+        body: body(`${safeName(input.memberName, CONTACT_MAX, F.aMember)}: ${input.summary}`),
       };
     case "group_digest":
-      return { title: `Resumo do dia: ${entity(input.groupName, "grupo")}`, body: bodyOf(input.summary) };
+      return { title: L.group_digest.title(ent(input.groupName, F.groupLower)), body: body(input.summary) };
     case "ai_followup_needs_human":
       return {
-        title: input.contactName
-          ? `A IA não conseguiu fazer o follow-up: ${contactLabel(input.contactName)}`
-          : "A IA não conseguiu fazer o follow-up",
-        body: bodyOf(input.taskTitle ? `${input.taskTitle} · ${input.reason}` : input.reason),
+        title: input.contactName ? L.ai_followup_needs_human.titleNamed(contactOf(input.contactName)) : L.ai_followup_needs_human.title,
+        body: body(input.taskTitle ? `${input.taskTitle} · ${input.reason}` : input.reason),
       };
     case "conversation_transferred": {
-      const actor = entity(input.actorName, "Alguém");
-      const contact = contactLabel(input.contactName);
+      const T = L.conversation_transferred;
+      const actor = ent(input.actorName, F.someone);
+      const contact = contactOf(input.contactName);
       const title =
         input.kind === "assign"
-          ? `${actor} atribuiu a conversa com ${contact} a você`
+          ? T.assign(actor, contact)
           : input.departmentName
-            ? `${actor} transferiu a conversa com ${contact} para ${entity(input.departmentName, "o setor")}`
-            : `${actor} transferiu a conversa com ${contact} para você`;
-      return { title, body: bodyOf(input.note) };
+            ? T.toDepartment(actor, contact, ent(input.departmentName, F.sector))
+            : T.toYou(actor, contact);
+      return { title, body: body(input.note) };
     }
     case "channel_session_lost": {
+      const T = L.channel_session_lost;
       if (input.provider === "whatsapp") {
-        return {
-          title: `WhatsApp ${entity(input.channelName, "Número")} perdeu a conexão`,
-          body: bodyOf(input.detail),
-        };
+        return { title: T.whatsapp(ent(input.channelName, F.number)), body: body(input.detail) };
       }
-      const label = entity(input.channelName, "Página");
-      const page = /^página\b/i.test(label) ? label : `Página ${label}`;
-      if (input.state === "revoked") return { title: `A autorização da ${page} foi removida`, body: bodyOf(input.detail) };
-      if (input.state === "reauth_required") return { title: `${page} precisa ser reconectada`, body: bodyOf(input.detail) };
-      return { title: `Reconecte ${label} para manter o acesso`, body: "Reconecte a conta para manter o acesso às mensagens." };
+      const label = ent(input.channelName, F.page);
+      const page = T.pageLabel(label);
+      if (input.state === "revoked") return { title: T.revoked(page), body: body(input.detail) };
+      if (input.state === "reauth_required") return { title: T.reauth(page), body: body(input.detail) };
+      return { title: T.reconnect(label), body: T.reconnectBody };
     }
     case "ai_spend_warning":
       return {
-        title: `Gasto de IA em ${Math.round(input.pct)}% do teto do mês`,
-        body: `Gasto aproximado ${input.costBrl} de ${input.capBrl} em ${input.month}.`,
+        title: L.ai_spend_warning.title(Math.round(input.pct)),
+        body: L.ai_spend_warning.body(input.costBrl, input.capBrl, input.month),
       };
     case "ai_spend_reached":
       return input.blockMode
         ? {
-            title: "Teto de gastos de IA atingido: IA só sugere respostas",
-            body: bodyOf(
-              `Gasto aproximado ${input.costBrl} de ${input.capBrl}. Os outros recursos de IA ficam suspensos até o próximo mês.`
-            ),
+            title: L.ai_spend_reached.blockTitle,
+            body: body(L.ai_spend_reached.blockBody(input.costBrl, input.capBrl)),
           }
         : {
-            title: "Teto de gastos de IA atingido",
-            body: `Gasto aproximado ${input.costBrl} de ${input.capBrl}. A IA continua funcionando.`,
+            title: L.ai_spend_reached.title,
+            body: L.ai_spend_reached.body(input.costBrl, input.capBrl),
           };
     case "new_message": {
       const n = Math.max(1, input.count);
-      const contact = contactLabel(input.contactName);
+      const contact = contactOf(input.contactName);
       return {
-        title: n === 1 ? `Mensagem nova de ${contact}` : `${n} mensagens novas de ${contact}`,
-        body: bodyOf(input.preview),
+        title: n === 1 ? L.new_message.one(contact) : L.new_message.many(n, contact),
+        body: body(input.preview),
       };
     }
-    case "plan_usage_warning":
+    case "plan_usage_warning": {
+      const T = L.plan_usage_warning;
+      const pct = Math.round(input.pct);
       return {
-        title: `${input.meter === "ai" ? "Atendimentos IA" : "Envios de campanha"} em ${Math.round(input.pct)}% da franquia do mês`,
-        body: `Em ${input.month} você já usou ${Math.round(input.pct)}% da franquia do plano. Nada muda por enquanto.`,
+        title: T.title(input.meter === "ai" ? T.meterAi : T.meterCampaign, pct),
+        body: T.body(input.month, pct),
       };
-    case "plan_usage_reached":
+    }
+    case "plan_usage_reached": {
+      const T = L.plan_usage_reached;
       return input.meter === "ai"
-        ? {
-            title: "Franquia de atendimentos IA do mês atingida",
-            body: input.overageEnabled
-              ? "Os próximos contatos novos usam crédito ou excedente, dentro do teto que você definiu."
-              : "Os próximos contatos novos recebem rascunho para a equipe enviar. Ligue o excedente em Configurações → Uso e fatura.",
-          }
-        : {
-            title: "Franquia de envios de campanha do mês atingida",
-            body: "As campanhas pausam sozinhas um pouco acima da franquia e retomam no próximo mês.",
-          };
+        ? { title: T.aiTitle, body: input.overageEnabled ? T.aiBodyOverage : T.aiBodyNoOverage }
+        : { title: T.campaignTitle, body: T.campaignBody };
+    }
     case "plan_overage_cap_reached":
+      return { title: L.plan_overage_cap_reached.title, body: L.plan_overage_cap_reached.body(input.capBrl) };
+    case "trial_ending": {
+      const T = L.trial_ending;
       return {
-        title: "Teto do excedente atingido",
-        body: `O teto de ${input.capBrl} em excedente do mês acabou: contatos novos recebem rascunho para a equipe enviar.`,
+        title: T.title(input.daysLeft),
+        body: input.cardPending ? T.cardPendingBody(input.endsAt) : T.body(input.endsAt),
       };
-    case "trial_ending":
-      if (input.cardPending) {
-        return {
-          title: input.daysLeft <= 1 ? "Seu teste termina amanhã" : `Seu teste termina em ${input.daysLeft} dias`,
-          body: `A cobrança no cartão ainda não foi concluída. Seu teste termina em ${input.endsAt}; confira o cartão em Configurações › Uso e fatura.`,
-        };
-      }
-      return {
-        title: input.daysLeft <= 1 ? "Seu teste termina amanhã" : `Seu teste termina em ${input.daysLeft} dias`,
-        body: `O teste grátis acaba em ${input.endsAt}. Depois disso a conta fica em modo só leitura até você contratar um plano.`,
-      };
-    case "plan_read_only":
-      if (input.reason === "trial_ended") {
-        return {
-          title: "Seu teste terminou: conta em modo só leitura",
-          body: `${input.endsAt ? `O teste acabou em ${input.endsAt}. ` : ""}A IA e os envios estão pausados; você continua vendo e exportando seus dados. Contrate um plano para voltar.`,
-        };
-      }
-      return {
-        title: "Conta em modo só leitura",
-        body: "A IA e os envios estão pausados. Você continua vendo seus dados e pode exportá-los. Contrate um plano para voltar.",
-      };
-    case "plan_payment_overdue":
+    }
+    case "plan_read_only": {
+      const T = L.plan_read_only;
+      if (input.reason === "trial_ended") return { title: T.trialEndedTitle, body: T.trialEndedBody(input.endsAt) };
+      return { title: T.title, body: T.body };
+    }
+    case "plan_payment_overdue": {
+      const T = L.plan_payment_overdue;
       if (input.cardRefused) {
-        const charge = `A cobrança${input.amountBrl ? ` de ${input.amountBrl}` : ""} foi recusada pelo banco.`;
-        if (input.worksUntil) {
-          return {
-            title: "Não conseguimos cobrar o seu cartão",
-            body: `${charge} Sua conta funciona até ${input.worksUntil} e depois fica em modo só leitura. Para cadastrar outro cartão, assine de novo em Configurações › Uso e fatura.`,
-          };
-        }
+        const charge = T.charge(input.amountBrl);
         return {
-          title: "Não conseguimos cobrar o seu cartão",
-          body: `${charge} Sua conta continua funcionando. Para trocar o cartão, vá em Configurações › Uso e fatura.`,
+          title: T.cardTitle,
+          body: input.worksUntil ? T.cardUntil(charge, input.worksUntil) : T.cardOngoing(charge),
         };
       }
-      return {
-        title: "Pagamento em atraso",
-        body: `${input.dueDate ? `A fatura com vencimento em ${input.dueDate} não foi paga. ` : "Há uma fatura vencida. "}A conta segue funcionando, mas pode passar para modo só leitura se o atraso continuar. Regularize pelo link da fatura em Configurações › Uso e fatura.`,
-      };
-    case "plan_payment_received":
-      if (input.cardSwitch) {
-        return {
-          title: "Cartão cadastrado: cobrança automática ativa",
-          body: `Recebemos ${input.amountBrl ?? "o pagamento"} no cartão novo${input.planLabel ? ` do plano ${input.planLabel}` : ""}. A forma de pagamento anterior foi encerrada; as próximas cobranças saem sozinhas no cartão.`,
-        };
-      }
-      return {
-        title: "Pagamento confirmado",
-        body: `Recebemos ${input.amountBrl ?? "o pagamento"}${input.planLabel ? ` do plano ${input.planLabel}` : ""}. O recibo e a nota fiscal ficam na fatura, em Configurações › Uso e fatura.`,
-      };
+      return { title: T.title, body: T.body(input.dueDate) };
+    }
+    case "plan_payment_received": {
+      const T = L.plan_payment_received;
+      return input.cardSwitch
+        ? { title: T.cardTitle, body: T.cardBody(input.amountBrl, input.planLabel) }
+        : { title: T.title, body: T.body(input.amountBrl, input.planLabel) };
+    }
     case "plan_charge_upcoming": {
-      const when = input.dueDate ? `em ${input.dueDate}` : "em breve";
-      const what = input.amountBrl ?? "a próxima cobrança";
+      const T = L.plan_charge_upcoming;
+      const when = input.dueDate ? T.onDate(input.dueDate) : T.soon;
+      const what = input.amountBrl ?? T.nextCharge;
       return {
-        title: "Cobrança a caminho",
-        body:
-          input.paymentMethod === "card"
-            ? `Sua assinatura renova ${when}: ${what}, no cartão cadastrado.`
-            : `Sua assinatura renova ${when}: ${what}${input.planLabel ? ` (plano ${input.planLabel})` : ""}. A fatura fica em Configurações › Uso e fatura.`,
+        title: T.title,
+        body: input.paymentMethod === "card" ? T.cardBody(when, what) : T.invoiceBody(when, what, input.planLabel),
       };
     }
     case "plan_changed":
-      return { title: "Plano alterado", body: `Sua conta agora está no plano ${input.planLabel}.` };
+      return { title: L.plan_changed.title, body: L.plan_changed.body(input.planLabel) };
     case "plan_change_scheduled":
-      return {
-        title: "Troca de plano agendada",
-        body: `Seu plano muda para ${input.planLabel} em ${input.effectiveAt}, no fim do ciclo atual. Até lá, tudo segue como está.`,
-      };
+      return { title: L.plan_change_scheduled.title, body: L.plan_change_scheduled.body(input.planLabel, input.effectiveAt) };
     case "plan_cancel_scheduled":
-      return {
-        title: "Cancelamento agendado",
-        body: `Sua assinatura termina em ${input.endsAt}. Até lá você usa tudo normalmente; depois a conta fica em modo só leitura, com exportação liberada. Dá para reativar antes disso.`,
-      };
+      return { title: L.plan_cancel_scheduled.title, body: L.plan_cancel_scheduled.body(input.endsAt) };
     case "plan_canceled":
-      return {
-        title: "Assinatura cancelada",
-        body: "A conta está em modo só leitura: você continua vendo e exportando seus dados. Para voltar, assine um plano em Configurações › Uso e fatura.",
-      };
-    case "plan_refunded":
-      if (input.duplicate) {
-        return {
-          title: "Cobrança duplicada estornada",
-          body: `Estornamos ${input.amountBrl ?? "o valor"}: era uma cobrança da assinatura anterior, paga depois da troca de plano. Ele volta pelo mesmo meio de pagamento em alguns dias.`,
-        };
-      }
-      return {
-        title: "Reembolso solicitado",
-        body: `Devolvemos ${input.amountBrl ?? "o valor pago"}; ele volta pelo mesmo meio de pagamento em alguns dias. A conta ficou em modo só leitura e você ainda pode exportar seus dados.`,
-      };
-    case "appointment_no_outcome": {
-      const n = Math.max(0, Math.floor(input.count));
-      const title = input.capped
-        ? `Mais de ${n} atendimentos de ontem ainda sem desfecho`
-        : n === 1
-          ? "1 atendimento de ontem ainda sem desfecho"
-          : `${n} atendimentos de ontem ainda sem desfecho`;
-      return { title, body: "Marque como concluído, falta ou cancelado para a agenda ficar em dia." };
+      return { title: L.plan_canceled.title, body: L.plan_canceled.body };
+    case "plan_refunded": {
+      const T = L.plan_refunded;
+      return input.duplicate
+        ? { title: T.duplicateTitle, body: T.duplicateBody(input.amountBrl) }
+        : { title: T.title, body: T.body(input.amountBrl) };
     }
-    case "appointment_pending_approval":
-      if (input.expiredOwn) {
-        return {
-          title: "Seus pedidos de horário venceram sem resposta",
-          body: "A vaga foi liberada na Agenda. Veja a fila de pendências: recuse o pedido ou marque o horário de novo para o cliente.",
-        };
-      }
+    case "appointment_no_outcome": {
+      const T = L.appointment_no_outcome;
+      const n = Math.max(0, Math.floor(input.count));
+      const title = input.capped ? T.capped(n) : n === 1 ? T.one : T.many(n);
+      return { title, body: T.body };
+    }
+    case "appointment_pending_approval": {
+      const T = L.appointment_pending_approval;
+      if (input.expiredOwn) return { title: T.expiredOwnTitle, body: T.expiredBody };
       if (input.expiredCount !== undefined) {
         const n = Math.max(1, Math.floor(input.expiredCount));
-        return {
-          title: n === 1 ? "1 pedido de horário venceu sem resposta" : `${n} pedidos de horário venceram sem resposta`,
-          body: "A vaga foi liberada na Agenda. Veja a fila de pendências: recuse o pedido ou marque o horário de novo para o cliente.",
-        };
+        return { title: n === 1 ? T.expiredOne : T.expiredMany(n), body: T.expiredBody };
       }
       if (input.dailyCap !== undefined) {
         const n = Math.max(1, Math.floor(input.dailyCap));
-        return {
-          title: `A IA atingiu o teto de ${n} ${n === 1 ? "marcação" : "marcações"} de hoje`,
-          body: `${input.label ? `${input.label}. ` : ""}Até amanhã, os horários que ela marcar aguardam a sua aprovação na fila de pendências da Agenda.`,
-        };
+        return { title: T.dailyCapTitle(n), body: T.dailyCapBody(input.label) };
       }
-      return {
-        title: input.firstName ? `A IA reservou um horário para ${input.firstName} e aguarda você` : "A IA reservou um horário e aguarda você",
-        body: input.label
-          ? `${input.label}. Aprove, escolha outro horário ou recuse na fila de pendências da Agenda.`
-          : "Aprove, escolha outro horário ou recuse na fila de pendências da Agenda.",
-      };
-    case "appointment_ai_booked":
-      if (input.kind === "rescheduled") {
-        return {
-          title: "A IA remarcou um horário a pedido do cliente",
-          body: `${input.fromLabel ? `De ${input.fromLabel} ` : ""}${input.label ? `${input.fromLabel ? "para" : "Para"} ${input.label}. ` : ""}Já está na Agenda. Se não era para trocar, abra o horário na Agenda.`,
-        };
-      }
-      if (input.kind === "cancelled") {
-        return {
-          title: "A IA cancelou um horário a pedido do cliente",
-          body: `${input.label ? `${input.label}. ` : ""}O cliente confirmou o cancelamento na conversa e o horário foi liberado na Agenda.`,
-        };
-      }
-      if (input.kind === "withdrawn") {
-        return {
-          title: "O cliente desistiu de um pedido de horário",
-          body: `${input.label ? `${input.label}. ` : ""}O cliente confirmou na conversa e o pedido saiu da fila de pendências.`,
-        };
-      }
-      return {
-        title: "A IA marcou um horário sozinha",
-        body: `${input.label ? `${input.label}. ` : ""}Já está na Agenda. Se não era para marcar, abra o horário para remarcar ou cancelar.`,
-      };
+      return { title: input.firstName ? T.titleNamed(input.firstName) : T.title, body: T.body(input.label) };
+    }
+    case "appointment_ai_booked": {
+      const T = L.appointment_ai_booked;
+      if (input.kind === "rescheduled") return { title: T.rescheduledTitle, body: T.rescheduledBody(input.fromLabel, input.label) };
+      if (input.kind === "cancelled") return { title: T.cancelledTitle, body: T.cancelledBody(input.label) };
+      if (input.kind === "withdrawn") return { title: T.withdrawnTitle, body: T.withdrawnBody(input.label) };
+      return { title: T.bookedTitle, body: T.bookedBody(input.label) };
+    }
     case "appointment_changed_by_other": {
-      const who = input.byAi ? "A IA" : entity(input.actorName, "Alguém");
-      const what = entity(input.serviceName, "Atendimento");
-      const when = entity(input.whenLabel, "o horário");
-      const from = entity(input.fromLabel, "o horário anterior");
-      const group = input.people && input.people > 1 ? `Grupo de ${input.people} pessoas. ` : "";
+      const T = L.appointment_changed_by_other;
+      const who = input.byAi ? F.ai : ent(input.actorName, F.someone);
+      const what = ent(input.serviceName, F.service);
+      const when = ent(input.whenLabel, F.theTime);
+      const from = ent(input.fromLabel, F.prevTime);
+      const group = input.people && input.people > 1 ? T.group(input.people) : "";
       switch (input.kind) {
         case "booked":
-          return { title: `${who} marcou: ${what}, ${when}`, body: `${group}Já está na sua agenda.` };
+          return { title: T.booked.title(who, what, when), body: T.booked.body(group) };
         case "rescheduled":
-          return { title: `${who} remarcou: ${what}, de ${from} para ${when}`, body: "Confira o novo horário na Agenda." };
+          return { title: T.rescheduled.title(who, what, from, when), body: T.rescheduled.body };
         case "moved_in":
-          return { title: `${who} passou para a sua agenda: ${what}, ${when}`, body: "O horário era de outro profissional." };
+          return { title: T.moved_in.title(who, what, when), body: T.moved_in.body };
         case "moved_out":
-          return { title: `${who} tirou da sua agenda: ${what}, ${from}`, body: "O horário passou para outro profissional." };
+          return { title: T.moved_out.title(who, what, from), body: T.moved_out.body };
         case "cancelled":
-          return { title: `${who} cancelou: ${what}, ${when}`, body: `${group}O horário saiu da sua agenda.` };
+          return { title: T.cancelled.title(who, what, when), body: T.cancelled.body(group) };
         case "undone":
-          return { title: `${who} desfez a marcação: ${what}, ${when}`, body: `${group}O horário saiu da sua agenda.` };
+          return { title: T.undone.title(who, what, when), body: T.undone.body(group) };
         case "reinstated":
-          return { title: `${who} desfez o cancelamento: ${what}, ${when}`, body: "O horário voltou para a sua agenda." };
+          return { title: T.reinstated.title(who, what, when), body: T.reinstated.body };
         case "unapproved":
-          return { title: `${who} desfez a aprovação: ${what}, ${when}`, body: "O horário saiu da sua agenda e voltou a aguardar a equipe." };
+          return { title: T.unapproved.title(who, what, when), body: T.unapproved.body };
         default:
-          return { title: `${who} desfez a remarcação: ${what}, voltou para ${when}`, body: "O horário anterior voltou para a sua agenda." };
+          return { title: T.restored.title(who, what, when), body: T.restored.body };
       }
     }
     case "appointment_created": {
-      const when = entity(input.whenLabel, "o horário");
-      const who = contactLabel(input.contactName);
-      const tail = "Se não era isso, abra o horário na Agenda e toque em Desfazer.";
-      if (input.approved) {
-        return { title: `Aprovei o pedido de ${who} para ${when} a partir de uma confirmação no WhatsApp`, body: tail };
-      }
-      return {
-        title: `Marquei ${who} para ${when} a partir de uma confirmação no WhatsApp`,
-        body: input.inConflict ? `O horário já estava ocupado: foi para a fila de conflitos da Agenda. ${tail}` : tail,
-      };
+      const T = L.appointment_created;
+      const when = ent(input.whenLabel, F.theTime);
+      const who = contactOf(input.contactName);
+      if (input.approved) return { title: T.approvedTitle(who, when), body: T.tail };
+      return { title: T.title(who, when), body: input.inConflict ? T.conflictBody(T.tail) : T.tail };
     }
     case "appointment_suggestion": {
-      const who = contactLabel(input.contactName);
-      const when = input.whenLabel ? entity(input.whenLabel, "") : "";
+      const T = L.appointment_suggestion;
+      const who = contactOf(input.contactName);
+      const when = input.whenLabel ? ent(input.whenLabel, "") : "";
       switch (input.kind) {
         case "remarcou":
-          return { title: `Parece que você remarcou ${who}`, body: `${when ? `Novo horário: ${when}. ` : ""}Abra Pendências para aplicar na Agenda.` };
+          return { title: T.remarcou.title(who), body: T.remarcou.body(when) };
         case "cancelou":
-          return { title: `Parece que você cancelou ${who}`, body: "Abra Pendências para cancelar também na Agenda." };
+          return { title: T.cancelou.title(who), body: T.cancelou.body };
         case "aprovar":
-          return { title: `Parece que você confirmou o pedido de ${who}`, body: `${when ? `Pedido de ${when}. ` : ""}Abra Pendências para aprovar.` };
+          return { title: T.aprovar.title(who), body: T.aprovar.body(when) };
         case "substituir":
           return {
-            title: `${who} já tem um pedido: substituir?`,
-            body: `${input.fromLabel ? `Pedido de ${entity(input.fromLabel, "")}` : "Pedido em outro horário"}${when ? `; você confirmou ${when}` : ""}. Abra Pendências para trocar.`,
+            title: T.substituir.title(who),
+            body: T.substituir.body(input.fromLabel ? ent(input.fromLabel, "") : undefined, when),
           };
         case "correcao":
-          return { title: `Parece que você corrigiu o horário de ${who}`, body: `${when ? `Novo horário: ${when}. ` : ""}Abra Pendências para aplicar.` };
+          return { title: T.correcao.title(who), body: T.correcao.body(when) };
         default:
           return {
-            title: "Parece uma confirmação de horário",
-            body: when ? `Marcar ${who} ${when}? Abra Pendências para marcar.` : `Marcar ${who}? Abra Pendências para escolher dia e hora.`,
+            title: T.confirmou.title,
+            body: when ? T.confirmou.bodyWhen(who, when) : T.confirmou.body(who),
           };
       }
     }
     case "support_reply": {
+      const T = L.support_reply;
       const ref = `#${Math.max(0, Math.floor(input.ticketNumber))}`;
       const n = Math.max(1, Math.floor(input.count ?? 1));
-      const title =
-        input.kind === "resolved"
-          ? `Chamado ${ref} marcado como resolvido`
-          : n === 1
-            ? `O suporte respondeu o chamado ${ref}`
-            : `O suporte respondeu o chamado ${ref} (${n} mensagens)`;
-      return { title, body: bodyOf(input.subject) };
+      const title = input.kind === "resolved" ? T.resolved(ref) : n === 1 ? T.one(ref) : T.many(ref, n);
+      return { title, body: body(input.subject) };
     }
     case "private_contact_removed": {
-      const actor = entity(input.actorName, "Alguém");
-      const stage = input.stageName ? `Etapa ${entity(input.stageName, "do funil")}` : null;
-      const where = [entity(input.channelName, "Número"), input.phoneLast4].filter(Boolean).join(" ");
-      return {
-        title: `${actor} tirou do CRM um contato com negócio aberto`,
-        body: stage ? `${stage} · ${where}` : where,
-      };
+      const T = L.private_contact_removed;
+      const actor = ent(input.actorName, F.someone);
+      const stage = input.stageName ? T.stage(ent(input.stageName, F.funnelOf)) : null;
+      const where = [ent(input.channelName, F.number), input.phoneLast4].filter(Boolean).join(" ");
+      return { title: T.title(actor), body: stage ? `${stage} · ${where}` : where };
     }
     case "lead_assigned": {
-      const lead = contactLabel(input.leadTitle);
+      const lead = contactOf(input.leadTitle);
       return {
-        title: input.actorName ? `${entity(input.actorName, "Alguém")} atribuiu o lead ${lead} a você` : `Lead ${lead} atribuído a você`,
+        title: input.actorName ? L.lead_assigned.by(ent(input.actorName, F.someone), lead) : L.lead_assigned.title(lead),
       };
     }
     case "appointment_conflict": {
-      const what = input.resourceName ? entity(input.resourceName, "Um recurso") : "Um recurso";
+      const T = L.appointment_conflict;
+      const what = input.resourceName ? ent(input.resourceName, F.aResource) : F.aResource;
       const cause =
         input.kind === "resource_closed"
-          ? `${what} fechou${input.dateLabel ? ` em ${input.dateLabel}` : ""}`
+          ? T.closed(what, input.dateLabel)
           : input.kind === "capacity"
-            ? `${what} passou a comportar menos pessoas ao mesmo tempo`
-            : `${what} saiu da agenda`;
-      if (input.problem) {
-        return {
-          title: "O fechamento não terminou por inteiro",
-          body: `${cause}, mas o tratamento dos agendamentos parou antes do fim (${input.count} já foram para a fila de pendências). Confira a Agenda e, se preciso, repita o fechamento.`,
-        };
-      }
-      return {
-        title: input.count === 1 ? "1 agendamento precisa de novo lugar" : `${input.count} agendamentos precisam de novo lugar`,
-        body: `${cause}. Nada foi cancelado nem avisado ao cliente: escolha outro recurso ou horário na fila de pendências da Agenda.`,
-      };
+            ? T.capacity(what)
+            : T.removed(what);
+      if (input.problem) return { title: T.problemTitle, body: T.problemBody(cause, input.count) };
+      return { title: input.count === 1 ? T.one : T.many(input.count), body: T.body(cause) };
     }
   }
 }

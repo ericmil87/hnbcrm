@@ -10,6 +10,7 @@ import { seesWholeInbox, isMyHandoff } from "./lib/inboxScope";
 // de destinatário e não pode importar deste módulo (ciclo).
 import { createNotification, inboxRepliers } from "./lib/notify";
 import { notificationCopy } from "./lib/notificationCopy";
+import type { UiLocale } from "./lib/uiLocale";
 import { escalateFollowUpsOfConversation } from "./lib/followUpOps";
 import { getLeadRef } from "./lib/leadRef";
 import { botTagFor, clearBotSuspicion } from "./lib/botGuardOps";
@@ -344,12 +345,12 @@ export async function createHandoffCore(
   const notification = {
     organizationId,
     type: "handoff_requested" as const,
-    ...notificationCopy({
+    copyFor: (locale: UiLocale) => notificationCopy({
       type: "handoff_requested",
       contactName: subject,
       reason: args.reason,
       ...(fromMember.type === "human" ? { fromHumanName: fromMember.name } : {}),
-    }),
+    }, { locale }),
     handoffId,
     conversationId,
     // Canal do aviso: a conversa já validada acima; só relê no caminho do fallback por lead.
@@ -544,7 +545,7 @@ export async function acceptHandoffCore(
     organizationId: handoff.organizationId,
     memberId: handoff.fromMemberId,
     type: "handoff_resolved",
-    ...notificationCopy({ type: "handoff_resolved", outcome: "accepted", actorName: member.name, contactName: lead?.title }),
+    copyFor: (locale) => notificationCopy({ type: "handoff_resolved", outcome: "accepted", actorName: member.name, contactName: lead?.title }, { locale }),
     handoffId: handoff._id,
     conversationId: conversationId ?? undefined,
     actorId: member._id,
@@ -717,7 +718,7 @@ async function rejectHandoffCore(
     organizationId: handoff.organizationId,
     memberId: handoff.fromMemberId,
     type: "handoff_resolved",
-    ...notificationCopy({ type: "handoff_resolved", outcome: "rejected", actorName: member.name, contactName: lead?.title }),
+    copyFor: (locale) => notificationCopy({ type: "handoff_resolved", outcome: "rejected", actorName: member.name, contactName: lead?.title }, { locale }),
     handoffId: handoff._id,
     conversationId: handoff.conversationId,
     actorId: member._id,

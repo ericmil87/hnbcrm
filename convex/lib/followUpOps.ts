@@ -21,6 +21,7 @@ import { internal } from "../_generated/api";
 import { applyTaskCompletion, addTaskCommentCore, taskDeepLink } from "./taskOps";
 import { createNotification, inboxRepliers } from "./notify";
 import { notificationCopy } from "./notificationCopy";
+import type { UiLocale } from "./uiLocale";
 import { appUrl as resolveAppUrl } from "./appUrl";
 import { scheduleWebhookEvent } from "./webhookDispatch";
 import { channelDisplayName } from "./channelTransport";
@@ -457,11 +458,11 @@ export async function resolveFollowUpOutcome(
   const notification = {
     organizationId: followUp.organizationId,
     type: "ai_followup_needs_human" as const,
-    ...notificationCopy({
+    copyFor: (locale: UiLocale) => notificationCopy({
       type: "ai_followup_needs_human",
       taskTitle: task?.title ?? "Follow-up",
       reason: reasonText ?? describeFollowUpReason(""),
-    }),
+    }, { locale }),
     taskId: followUp.taskId,
     conversationId: followUp.conversationId,
     channel: notificationConversation?.channel,

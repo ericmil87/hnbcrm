@@ -177,16 +177,13 @@ export const assignConversation = mutation({
       });
     }
     if (member && member._id !== actor._id) {
+      const contactName = (await getLeadRef(ctx.db, conversation.leadId))?.title;
       await createNotification(ctx, {
         organizationId: orgId,
         memberId: member._id,
         type: "conversation_transferred",
-        ...notificationCopy({
-          type: "conversation_transferred",
-          kind: "assign",
-          actorName: actor.name,
-          contactName: (await getLeadRef(ctx.db, conversation.leadId))?.title,
-        }),
+        copyFor: (locale) =>
+          notificationCopy({ type: "conversation_transferred", kind: "assign", actorName: actor.name, contactName }, { locale }),
         conversationId: conversation._id,
         channel: conversation.channel,
         actorId: actor._id,

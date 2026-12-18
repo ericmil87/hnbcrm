@@ -1945,7 +1945,7 @@ export const internalApplyJoinedGroup = internalMutation({
         organizationId: config.organizationId,
         memberId: m._id,
         type: "group_joined",
-        ...notificationCopy({ type: "group_joined", groupName: parsed.subject }),
+        copyFor: (locale) => notificationCopy({ type: "group_joined", groupName: parsed.subject }, { locale }),
       });
     }
 
