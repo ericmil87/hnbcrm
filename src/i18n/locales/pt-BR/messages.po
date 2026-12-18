@@ -173,6 +173,18 @@ msgstr "· regra da sala"
 msgid "· você"
 msgstr "· você"
 
+#: src/lib/bookingCopy.ts
+msgid "'{min}' min"
+msgstr "'{min}' min"
+
+#: src/lib/bookingCopy.ts
+msgid "'{n}' pessoas"
+msgstr "'{n}' pessoas"
+
+#: src/lib/bookingCopy.ts
+msgid "'{nome}' já tem esse horário."
+msgstr "'{nome}' já tem esse horário."
+
 #: src/lib/vocab.ts
 msgid "'{recurso}' não tem mais vaga neste horário."
 msgstr "'{recurso}' não tem mais vaga neste horário."
@@ -225,6 +237,10 @@ msgstr "(controle)"
 #: src/components/onboarding-chat/blocks/OperacaoProntaBlock.tsx
 msgid "(feito)"
 msgstr "(feito)"
+
+#: src/lib/bookingCopy.ts
+msgid "(folga)"
+msgstr "(folga)"
 
 #: src/components/ui/FormField.tsx
 msgid "(opcional)"
@@ -320,6 +336,10 @@ msgstr "{already} já era membro"
 msgid "{already} já eram membros"
 msgstr "{already} já eram membros"
 
+#: src/lib/bookingFlow.ts
+msgid "{anteriores} e {ultimo}"
+msgstr "{anteriores} e {ultimo}"
+
 #: src/lib/privateContactsUi.ts
 msgid "{appNote} nada muda."
 msgstr "{appNote} nada muda."
@@ -356,6 +376,10 @@ msgstr "{autoLabel} ativado antes da hora. As respostas saem sem revisão"
 #: src/components/onboarding-chat/blocks/ConectarCanalBlock.tsx
 msgid "{autoLabel} está ligado: as respostas saem sem revisão."
 msgstr "{autoLabel} está ligado: as respostas saem sem revisão."
+
+#: src/lib/bookingFlow.ts
+msgid "{base}: {name}"
+msgstr "{base}: {name}"
 
 #: src/lib/memberScopeUi.ts
 msgid "{baseLabel} · {summary}"
@@ -649,6 +673,14 @@ msgstr "{diaNome}, fim do turno {numeroTurno}: 24:00 (meia-noite). Tocar para es
 #: src/components/agenda/WeeklyHoursEditor.tsx
 msgid "{diaNome}, início do turno {numeroTurno}"
 msgstr "{diaNome}, início do turno {numeroTurno}"
+
+#: src/lib/bookingFlow.ts
+msgid "{diaSemana}, {dia} de {mes} às {hora}"
+msgstr "{diaSemana}, {dia} de {mes} às {hora}"
+
+#: src/lib/bookingFlow.ts
+msgid "{diaSemana}, {dia} de {mes}, das {horaInicio} às {horaFim}"
+msgstr "{diaSemana}, {dia} de {mes}, das {horaInicio} às {horaFim}"
 
 #: src/components/landing/sections/landingCopy.ts
 msgid "{diasGratis} dias grátis · sem cartão · reembolso em {REFUND_DAYS} dias"
@@ -2127,6 +2159,10 @@ msgstr "1 minuto"
 msgid "1 participante"
 msgstr "1 participante"
 
+#: src/lib/bookingCopy.ts
+msgid "1 pessoa"
+msgstr "1 pessoa"
+
 #: src/components/landing/pricing/pricingCompare.ts
 msgid "1 por unidade"
 msgstr "1 por unidade"
@@ -2209,6 +2245,14 @@ msgstr "90 dias"
 #: src/lib/subscriptionManagement.ts
 msgid "A 1ª cobrança no cartão é perto do fim do ciclo atual."
 msgstr "A 1ª cobrança no cartão é perto do fim do ciclo atual."
+
+#: src/lib/bookingCopy.ts
+msgid "A agenda está desligada"
+msgstr "A agenda está desligada"
+
+#: src/lib/bookingCopy.ts
+msgid "A agenda mudou: confira o aviso novo"
+msgstr "A agenda mudou: confira o aviso novo"
 
 #: src/lib/agendaAutomation.ts
 msgid "A antecedência para a IA cancelar precisa ficar entre 0 (sem mínimo) e {AI_CANCEL_MIN_NOTICE_HOURS_LIMIT} horas."
@@ -2663,6 +2707,10 @@ msgstr "A IA que fala com você, não com o cliente."
 msgid "A IA reservou '{quando}' e aguarda você."
 msgstr "A IA reservou '{quando}' e aguarda você."
 
+#: src/lib/bookingCopy.ts
+msgid "A IA reservou este horário e aguarda você."
+msgstr "A IA reservou este horário e aguarda você."
+
 #: src/components/settings/attendant/AttendantModeSwitch.tsx
 msgid "A IA responde ao cliente sem revisão e chama a equipe quando precisa."
 msgstr "A IA responde ao cliente sem revisão e chama a equipe quando precisa."
@@ -3037,6 +3085,10 @@ msgstr "Abra direto da Tela de Início, como um app."
 msgid "Abra o app Contatos › Corrigir e gerenciar › Exportar para arquivo. Ou, no computador, entre em contacts.google.com › Exportar › vCard. Sai um arquivo .vcf."
 msgstr "Abra o app Contatos › Corrigir e gerenciar › Exportar para arquivo. Ou, no computador, entre em contacts.google.com › Exportar › vCard. Sai um arquivo .vcf."
 
+#: src/lib/bookingCopy.ts
+msgid "Abra o contato ou a conversa do cliente para marcar."
+msgstr "Abra o contato ou a conversa do cliente para marcar."
+
 #: src/components/pwa/InstallIosSteps.tsx
 msgid "Abra o HNBCRM pelo ícone"
 msgstr "Abra o HNBCRM pelo ícone"
@@ -3121,6 +3173,7 @@ msgstr "Abrir contato de {groupSenderName}"
 #: src/components/campaigns/CampaignDetail.tsx
 #: src/components/groups/posts/GroupPostDetail.tsx
 #: src/components/inbox/NewConversationModal.tsx
+#: src/lib/bookingCopy.ts
 msgid "Abrir conversa"
 msgstr "Abrir conversa"
 
@@ -3198,6 +3251,10 @@ msgstr "Abrir Notificações"
 msgid "Abrir novo chamado"
 msgstr "Abrir novo chamado"
 
+#: src/lib/bookingCopy.ts
+msgid "Abrir o horário de '{nome}'"
+msgstr "Abrir o horário de '{nome}'"
+
 #: src/components/contacts/detail/ContactLeadsTab.tsx
 msgid "Abrir o lead {titulo} no funil"
 msgstr "Abrir o lead {titulo} no funil"
@@ -3220,6 +3277,10 @@ msgstr "Abrir os detalhes do lead {titulo}"
 #: src/components/settings/billing/CheckoutModalView.tsx
 msgid "Abrir página de pagamento"
 msgstr "Abrir página de pagamento"
+
+#: src/lib/bookingCopy.ts
+msgid "Abrir pendências"
+msgstr "Abrir pendências"
 
 #: src/components/calendar/TaskQuickView.tsx
 #: src/components/inbox/FollowUpChip.tsx
@@ -3448,6 +3509,10 @@ msgstr "Adicionar"
 #: src/components/campaigns/steps/StepAudience.tsx
 msgid "Adicionar {quantidade}"
 msgstr "Adicionar {quantidade}"
+
+#: src/lib/bookingCopy.ts
+msgid "Adicionar acompanhante"
+msgstr "Adicionar acompanhante"
 
 #: src/components/settings/CustomFieldsPanel.tsx
 msgid "Adicionar campo"
@@ -3755,6 +3820,10 @@ msgstr "Agendamento desligado"
 msgid "Agendamento ligado"
 msgstr "Agendamento ligado"
 
+#: src/lib/bookingCopy.ts
+msgid "Agendamento não encontrado"
+msgstr "Agendamento não encontrado"
+
 #: src/lib/vocab.ts
 msgid "agendamentos"
 msgstr "agendamentos"
@@ -4042,6 +4111,10 @@ msgstr "Algo deu errado. Tente de novo em instantes."
 msgid "Alguém"
 msgstr "Alguém"
 
+#: src/lib/bookingCopy.ts
+msgid "Alguém deste pedido em grupo está sem sala ou profissional. Resolva esse conflito na fila de pendências antes de aprovar."
+msgstr "Alguém deste pedido em grupo está sem sala ou profissional. Resolva esse conflito na fila de pendências antes de aprovar."
+
 #: src/lib/followUp.ts
 msgid "alguém do time assumiu a conversa"
 msgstr "alguém do time assumiu a conversa"
@@ -4141,6 +4214,7 @@ msgid "Alto volume: só chega porque foi marcado pelo nome"
 msgstr "Alto volume: só chega porque foi marcado pelo nome"
 
 #: src/components/UpcomingEventsWidget.tsx
+#: src/lib/bookingCopy.ts
 #: src/lib/format.ts
 msgid "Amanhã"
 msgstr "Amanhã"
@@ -4274,6 +4348,10 @@ msgstr "Antes"
 msgid "Antes de enviar, o sistema confere se a IA não disse que um horário está marcado, remarcado ou cancelado sem ser verdade. Custa centésimos de centavo por mensagem."
 msgstr "Antes de enviar, o sistema confere se a IA não disse que um horário está marcado, remarcado ou cancelado sem ser verdade. Custa centésimos de centavo por mensagem."
 
+#: src/lib/bookingCopy.ts
+msgid "Antes de marcar"
+msgstr "Antes de marcar"
+
 #: src/lib/billingPanel.ts
 msgid "Antes do medidor"
 msgstr "Antes do medidor"
@@ -4360,6 +4438,10 @@ msgstr "Aparecem aqui os grupos de WhatsApp acompanhados pelo CRM em que este co
 #: src/components/onboarding/v2/StepFunnel.tsx
 msgid "Aparecem no contato para você anotar o que a IA descobrir."
 msgstr "Aparecem no contato para você anotar o que a IA descobrir."
+
+#: src/lib/bookingCopy.ts
+msgid "Apareceu um aviso que você ainda não tinha visto. Marque só se estiver de acordo com ele."
+msgstr "Apareceu um aviso que você ainda não tinha visto. Marque só se estiver de acordo com ele."
 
 #: src/components/notifications/MyDevicesList.tsx
 msgid "Aparelho removido"
@@ -4482,10 +4564,16 @@ msgid "aprovação do pedido"
 msgstr "aprovação do pedido"
 
 #: src/components/onboarding-chat/blocks/ApprovableCard.tsx
+#: src/lib/bookingCopy.ts
 msgid "Aprovado"
 msgstr "Aprovado"
 
+#: src/lib/bookingCopy.ts
+msgid "Aprovado por '{nome}'"
+msgstr "Aprovado por '{nome}'"
+
 #: src/components/groups/posts/PendingApprovalCard.tsx
+#: src/lib/appointmentActions.ts
 #: src/lib/vocab.ts
 msgid "Aprovar"
 msgstr "Aprovar"
@@ -4493,6 +4581,15 @@ msgstr "Aprovar"
 #: src/components/groups/posts/PendingApprovalCard.tsx
 msgid "Aprovar com a edição"
 msgstr "Aprovar com a edição"
+
+#: src/lib/bookingCopy.ts
+msgid "Aprovar esta proposta?"
+msgstr "Aprovar esta proposta?"
+
+#: src/lib/bookingCopy.ts
+#: src/lib/bookingCopy.ts
+msgid "Aprovar proposta"
+msgstr "Aprovar proposta"
 
 #: src/components/campaigns/steps/StepChannel.tsx
 msgid "Aquecimento reduz o risco, mas não o elimina: o que derruba o número é denúncia e bloqueio de quem não pediu contato."
@@ -5039,6 +5136,9 @@ msgstr "Atender o seu cliente também pelo Telegram."
 msgid "Atendidas pelo time: IA e equipe juntas."
 msgstr "Atendidas pelo time: IA e equipe juntas."
 
+#: src/lib/bookingCopy.ts
+#: src/lib/bookingCopy.ts
+#: src/lib/bookingCopy.ts
 #: src/lib/vocab.ts
 msgid "Atendido"
 msgstr "Atendido"
@@ -5049,6 +5149,10 @@ msgstr "Atendido"
 #: src/lib/nav.ts
 msgid "Atendimento"
 msgstr "Atendimento"
+
+#: src/lib/bookingCopy.ts
+msgid "Atendimento concluído por '{nome}'"
+msgstr "Atendimento concluído por '{nome}'"
 
 #: src/lib/nav.ts
 msgid "Atendimento e organização"
@@ -5074,6 +5178,10 @@ msgstr "Atendimento por responsável"
 #: src/components/landing/featuresCatalog.ts
 msgid "Atendimento por Telegram"
 msgstr "Atendimento por Telegram"
+
+#: src/lib/bookingCopy.ts
+msgid "Atendimento registrado"
+msgstr "Atendimento registrado"
 
 #: src/components/settings/billing/BillingCards.tsx
 msgid "Atendimentos"
@@ -5565,6 +5673,10 @@ msgstr "Avisos de uso do plano"
 msgid "Avisos desligados neste aparelho"
 msgstr "Avisos desligados neste aparelho"
 
+#: src/lib/bookingCopy.ts
+msgid "Avisos deste horário"
+msgstr "Avisos deste horário"
+
 #: src/components/onboarding/v2/StepAttendant.tsx
 msgid "Avisos do rascunho"
 msgstr "Avisos do rascunho"
@@ -5783,6 +5895,10 @@ msgstr "Busca que acha de verdade"
 #: src/hooks/useCopilotStream.ts
 msgid "buscando contatos"
 msgstr "buscando contatos"
+
+#: src/lib/bookingCopy.ts
+msgid "Buscando horários…"
+msgstr "Buscando horários…"
 
 #: src/components/settings/billing/BillingAddressFields.tsx
 #: src/lib/billingAddress.ts
@@ -6004,6 +6120,10 @@ msgstr "Cadastre hotéis ou filiais e marque cada conversa e lead com a unidade.
 #: src/lib/vocab.ts
 msgid "Cadastre o primeiro serviço"
 msgstr "Cadastre o primeiro serviço"
+
+#: src/lib/bookingCopy.ts
+msgid "Cadastre o primeiro serviço nos ajustes da agenda para marcar horários."
+msgstr "Cadastre o primeiro serviço nos ajustes da agenda para marcar horários."
 
 #: src/components/central/UnitsTab.tsx
 msgid "Cadastre os hotéis em Configurações → Unidades e departamentos para ver o desempenho de cada um."
@@ -6338,10 +6458,16 @@ msgstr "Canceladas"
 
 #: src/components/calendar/constants.ts
 #: src/lib/billingPanel.ts
+#: src/lib/bookingCopy.ts
+#: src/lib/bookingCopy.ts
 #: src/lib/followUp.ts
 #: src/lib/vocab.ts
 msgid "Cancelado"
 msgstr "Cancelado"
+
+#: src/lib/bookingCopy.ts
+msgid "Cancelado por '{nome}'"
+msgstr "Cancelado por '{nome}'"
 
 #: src/lib/customerNoticeUi.ts
 msgid "cancelamento"
@@ -6483,10 +6609,16 @@ msgstr "Cancelar campanha"
 msgid "Cancelar edição"
 msgstr "Cancelar edição"
 
+#: src/lib/bookingCopy.ts
+msgid "Cancelar este horário?"
+msgstr "Cancelar este horário?"
+
 #: src/components/inbox/VoiceRecorder.tsx
 msgid "Cancelar gravação"
 msgstr "Cancelar gravação"
 
+#: src/lib/bookingCopy.ts
+#: src/lib/bookingCopy.ts
 #: src/lib/vocab.ts
 msgid "Cancelar horário"
 msgstr "Cancelar horário"
@@ -6601,6 +6733,7 @@ msgstr "Carregando..."
 #: src/components/settings/channels/ChannelOwnersControl.tsx
 #: src/components/settings/PrivateContactsCard.tsx
 #: src/components/ui/Spinner.tsx
+#: src/lib/bookingCopy.ts
 #: src/lib/privateContactsUi.ts
 msgid "Carregando…"
 msgstr "Carregando…"
@@ -6904,6 +7037,16 @@ msgstr "Checklist"
 msgid "Chega um comprovante de Pix por foto"
 msgstr "Chega um comprovante de Pix por foto"
 
+#: src/lib/bookingCopy.ts
+msgid "Chegada registrada"
+msgstr "Chegada registrada"
+
+#: src/lib/bookingCopy.ts
+msgid "Chegada registrada por '{nome}'"
+msgstr "Chegada registrada por '{nome}'"
+
+#: src/lib/bookingCopy.ts
+#: src/lib/bookingCopy.ts
 #: src/lib/vocab.ts
 msgid "Chegou"
 msgstr "Chegou"
@@ -6947,6 +7090,8 @@ msgstr "Claro"
 #: src/components/onboarding-chat/tutorial/tutorialCards.ts
 #: src/components/onboarding-chat/tutorial/tutorialCards.ts
 #: src/components/onboarding-chat/tutorial/tutorialCards.ts
+#: src/lib/bookingCopy.ts
+#: src/lib/bookingCopy.ts
 msgid "Cliente"
 msgstr "Cliente"
 
@@ -6959,10 +7104,22 @@ msgstr "Cliente avisado pelo {canal} ({ev}) em {when}"
 msgid "Cliente chama"
 msgstr "Cliente chama"
 
+#: src/lib/bookingCopy.ts
+msgid "Cliente chegou"
+msgstr "Cliente chegou"
+
+#: src/lib/bookingCopy.ts
+msgid "Cliente confirmou"
+msgstr "Cliente confirmou"
+
 #: src/components/inbox/central/centralMeta.ts
 #: src/components/inbox/central/centralMeta.ts
 msgid "Cliente de retorno"
 msgstr "Cliente de retorno"
+
+#: src/lib/bookingCopy.ts
+msgid "Cliente desta conversa"
+msgstr "Cliente desta conversa"
 
 #: src/components/agenda/detail/ReminderHistory.tsx
 msgid "Cliente lembrado pelo {canal} ({what}) em {when}"
@@ -7233,6 +7390,10 @@ msgstr "Com a conta em modo leitura, você não vai conseguir ligar de novo até
 msgid "Com a sua permissão, usamos cookies para medir o uso do site e gravar a navegação nas páginas públicas, com os campos mascarados. Sem ela, só contamos as visitas, sem cookies."
 msgstr "Com a sua permissão, usamos cookies para medir o uso do site e gravar a navegação nas páginas públicas, com os campos mascarados. Sem ela, só contamos as visitas, sem cookies."
 
+#: src/lib/bookingCopy.ts
+msgid "Com acompanhante é preciso um profissional por pessoa. Tire o profissional fixo ou marque um por vez."
+msgstr "Com acompanhante é preciso um profissional por pessoa. Tire o profissional fixo ou marque um por vez."
+
 #: src/components/settings/channels/PairingPanel.tsx
 msgid "Com DDD."
 msgstr "Com DDD."
@@ -7273,6 +7434,11 @@ msgstr "Com o HNBCRM"
 #: src/lib/privateContactsUi.ts
 msgid "Com o recurso desligado ninguém tira novos contatos, mas dá para devolver os que já saíram."
 msgstr "Com o recurso desligado ninguém tira novos contatos, mas dá para devolver os que já saíram."
+
+#: src/lib/bookingCopy.ts
+#: src/lib/bookingCopy.ts
+msgid "Com quem e onde"
+msgstr "Com quem e onde"
 
 #: src/components/campaigns/steps/GroupAudienceTabs.tsx
 msgid "Com telefone"
@@ -7781,6 +7947,10 @@ msgstr "Conferir as respostas da IA contra a agenda"
 msgid "Conferir as respostas da IA contra a agenda (recomendado)"
 msgstr "Conferir as respostas da IA contra a agenda (recomendado)"
 
+#: src/lib/bookingCopy.ts
+msgid "Conferir horário"
+msgstr "Conferir horário"
+
 #: src/components/inbox/AiDraftCard.tsx
 msgid "confiança {confianca}%"
 msgstr "confiança {confianca}%"
@@ -7895,6 +8065,10 @@ msgstr "Configurar em 3 passos"
 msgid "Configurar o agendamento"
 msgstr "Configurar o agendamento"
 
+#: src/lib/bookingCopy.ts
+msgid "Configurar serviços"
+msgstr "Configurar serviços"
+
 #: src/components/onboarding-chat/OnboardingChatView.tsx
 msgid "Configure o seu CRM conversando com o Copiloto"
 msgstr "Configure o seu CRM conversando com o Copiloto"
@@ -7915,6 +8089,14 @@ msgstr "Confira com o contato ou no aparelho antes de reenviar, para não duplic
 #: src/lib/messageDelivery.ts
 msgid "Confira com o contato ou no aparelho se a mensagem chegou antes de enviar de novo."
 msgstr "Confira com o contato ou no aparelho se a mensagem chegou antes de enviar de novo."
+
+#: src/lib/bookingCopy.ts
+msgid "Confira e marque"
+msgstr "Confira e marque"
+
+#: src/lib/bookingCopy.ts
+msgid "Confira e remarque"
+msgstr "Confira e remarque"
 
 #: src/lib/newsletter.ts
 msgid "Confira o e-mail e tente de novo."
@@ -7956,6 +8138,10 @@ msgstr "Confirmações pelo WhatsApp"
 msgid "Confirmado"
 msgstr "Confirmado"
 
+#: src/lib/bookingCopy.ts
+msgid "Confirmado por '{nome}'"
+msgstr "Confirmado por '{nome}'"
+
 #: src/components/settings/billing/PlanCheckout.tsx
 msgid "Confirmando o pagamento. O painel atualiza sozinho."
 msgstr "Confirmando o pagamento. O painel atualiza sozinho."
@@ -7969,6 +8155,8 @@ msgstr "Confirmando o pagamento. O painel atualiza sozinho."
 #: src/components/onboarding-chat/blocks/CartaoContaBlock.tsx
 #: src/components/tasks/detail/TaskAiFollowUp.tsx
 #: src/components/ui/ConfirmDialog.tsx
+#: src/lib/bookingCopy.ts
+#: src/lib/bookingCopy.ts
 msgid "Confirmar"
 msgstr "Confirmar"
 
@@ -9462,6 +9650,10 @@ msgstr "Da imagem"
 msgid "Dá para alterar depois, em Configurações."
 msgstr "Dá para alterar depois, em Configurações."
 
+#: src/lib/bookingCopy.ts
+msgid "Dá para marcar mesmo assim. A decisão é sua."
+msgstr "Dá para marcar mesmo assim. A decisão é sua."
+
 #: src/components/landing/sections/S7bSocialProof.tsx
 msgid "Da primeira mensagem da manhã ao último áudio da noite, a IA e a equipe trabalham juntas."
 msgstr "Da primeira mensagem da manhã ao último áudio da noite, a IA e a equipe trabalham juntas."
@@ -9552,6 +9744,7 @@ msgstr "Data inválida \"{dataRaw}\""
 
 #: src/components/handoffs/AttentionRow.tsx
 #: src/components/settings/CentralSection.tsx
+#: src/lib/bookingCopy.ts
 msgid "De"
 msgstr "De"
 
@@ -10120,6 +10313,10 @@ msgstr "Desfazer importação"
 msgid "Desfazer mesmo assim"
 msgstr "Desfazer mesmo assim"
 
+#: src/lib/bookingCopy.ts
+msgid "Desfazer última mudança"
+msgstr "Desfazer última mudança"
+
 #: src/components/settings/agenda/CustomerNoticeCard.tsx
 msgid "Desfazer uma mudança logo depois de fazê-la não avisa o cliente: se a mensagem ainda não saiu, ela é cancelada."
 msgstr "Desfazer uma mudança logo depois de fazê-la não avisa o cliente: se a mensagem ainda não saiu, ela é cancelada."
@@ -10434,6 +10631,8 @@ msgid "Devolvido à IA. Sua orientação vale a partir da próxima menção na s
 msgstr "Devolvido à IA. Sua orientação vale a partir da próxima menção na sala"
 
 #: src/components/calendar/CalendarHeader.tsx
+#: src/lib/bookingCopy.ts
+#: src/lib/bookingCopy.ts
 #: src/lib/vocab.ts
 msgid "Dia"
 msgstr "Dia"
@@ -11125,6 +11324,10 @@ msgstr "Ele pode ter sido excluído ou não pertence a esta organização."
 msgid "Ele pode ter sido removido ou ser de outra pessoa da equipe."
 msgstr "Ele pode ter sido removido ou ser de outra pessoa da equipe."
 
+#: src/lib/bookingCopy.ts
+msgid "Ele pode ter sido removido ou você não tem acesso."
+msgstr "Ele pode ter sido removido ou você não tem acesso."
+
 #: src/components/contacts/phoneImport/PhoneOutOfCrmDialog.tsx
 msgid "Eles ficam como “Fora do CRM” na lista e não entram na importação."
 msgstr "Eles ficam como “Fora do CRM” na lista e não entram na importação."
@@ -11343,6 +11546,7 @@ msgid "Encontrado no texto do arquivo"
 msgstr "Encontrado no texto do arquivo"
 
 #: src/components/settings/agenda/SuggestionPreviewView.tsx
+#: src/lib/bookingCopy.ts
 msgid "Encostado"
 msgstr "Encostado"
 
@@ -12159,6 +12363,10 @@ msgstr "Escolha: {papel}"
 msgid "Escolher"
 msgstr "Escolher"
 
+#: src/lib/bookingCopy.ts
+msgid "Escolher dia e hora"
+msgstr "Escolher dia e hora"
+
 #: src/components/inbox/EmojiPickerButton.tsx
 msgid "Escolher emoji"
 msgstr "Escolher emoji"
@@ -12179,6 +12387,10 @@ msgstr "Escolher imagem"
 msgid "Escolher outro arquivo"
 msgstr "Escolher outro arquivo"
 
+#: src/lib/bookingCopy.ts
+msgid "Escolher outro horário"
+msgstr "Escolher outro horário"
+
 #: src/components/settings/MetaPageSelectionModal.tsx
 #: src/components/settings/MetaPageSelectionModal.tsx
 msgid "Escolher Páginas"
@@ -12197,9 +12409,17 @@ msgstr "Escolher plano"
 msgid "Escolher responsáveis pelo número {channelName}"
 msgstr "Escolher responsáveis pelo número {channelName}"
 
+#: src/lib/bookingCopy.ts
+msgid "Escolher sala ou profissional"
+msgstr "Escolher sala ou profissional"
+
 #: src/components/landing/PublicThemeButton.tsx
 msgid "Escolher tema"
 msgstr "Escolher tema"
+
+#: src/lib/bookingCopy.ts
+msgid "Escolhido pelo sistema"
+msgstr "Escolhido pelo sistema"
 
 #: src/lib/privateContactsUi.ts
 msgid "Esconder finais dos telefones"
@@ -12294,6 +12514,14 @@ msgstr "Essa agenda não tem nenhum horário futuro — revise as datas."
 msgid "Esse endereço não parece válido. Confira e tente de novo."
 msgstr "Esse endereço não parece válido. Confira e tente de novo."
 
+#: src/lib/bookingCopy.ts
+msgid "Esse horário acabou de ser ocupado"
+msgstr "Esse horário acabou de ser ocupado"
+
+#: src/lib/bookingCopy.ts
+msgid "Esse horário não está livre"
+msgstr "Esse horário não está livre"
+
 #: src/components/team/MemberDetailSlideOver.tsx
 msgid "Esta ação é irreversível. Qualquer integração usando esta chave parará de funcionar imediatamente."
 msgstr "Esta ação é irreversível. Qualquer integração usando esta chave parará de funcionar imediatamente."
@@ -12375,11 +12603,16 @@ msgstr "Esta notificação não aponta para um membro do grupo"
 msgid "Esta organização tem mais de um atendente; os painéis editam {name}."
 msgstr "Esta organização tem mais de um atendente; os painéis editam {name}."
 
+#: src/lib/bookingCopy.ts
+msgid "Esta proposta não vale mais. Recuse a proposta e marque de novo."
+msgstr "Esta proposta não vale mais. Recuse a proposta e marque de novo."
+
 #: src/lib/voiceTest.ts
 msgid "Esta resposta iria em texto"
 msgstr "Esta resposta iria em texto"
 
 #: src/components/TasksPage.tsx
+#: src/lib/bookingCopy.ts
 msgid "Esta semana"
 msgstr "Esta semana"
 
@@ -12557,6 +12790,10 @@ msgstr "Este formulário está em rascunho. Publique para começar a receber env
 #: src/components/DashboardOverview.tsx
 msgid "Este funil tem mais de {limiteFunil} leads; os números contam os {limiteFunil} mais recentes."
 msgstr "Este funil tem mais de {limiteFunil} leads; os números contam os {limiteFunil} mais recentes."
+
+#: src/lib/bookingCopy.ts
+msgid "Este horário está sem sala ou profissional e aguarda uma decisão."
+msgstr "Este horário está sem sala ou profissional e aguarda uma decisão."
 
 #: src/components/campaigns/LeadCampaignsSection.tsx
 msgid "Este lead ainda não recebeu nenhuma campanha."
@@ -12768,6 +13005,10 @@ msgstr "Etapas da importação"
 #: src/components/inbox/InboxStageFilter.tsx
 msgid "Etapas de {boardName}"
 msgstr "Etapas de {boardName}"
+
+#: src/lib/bookingCopy.ts
+msgid "Etapas de marcar horário"
+msgstr "Etapas de marcar horário"
 
 #: src/components/forms/builder/StepManager.tsx
 msgid "Etapas do formulário"
@@ -13790,6 +14031,14 @@ msgstr "Falta conferir"
 msgid "Falta pouco: teste, conecte o WhatsApp e comece a atender."
 msgstr "Falta pouco: teste, conecte o WhatsApp e comece a atender."
 
+#: src/lib/bookingCopy.ts
+msgid "Falta registrada"
+msgstr "Falta registrada"
+
+#: src/lib/bookingCopy.ts
+msgid "Falta registrada por '{nome}'"
+msgstr "Falta registrada por '{nome}'"
+
 #: src/components/onboarding-chat/blocks/AtivarIaBlock.tsx
 msgid "Falta só o seu OK. Eu monto tudo de uma vez e a IA começa a atender."
 msgstr "Falta só o seu OK. Eu monto tudo de uma vez e a IA começa a atender."
@@ -13810,6 +14059,9 @@ msgstr "Faltam {daysLeft} dias do teste grátis."
 msgid "Faltam colunas (data;plataforma;campanha;unidade;valor)"
 msgstr "Faltam colunas (data;plataforma;campanha;unidade;valor)"
 
+#: src/lib/bookingCopy.ts
+#: src/lib/bookingCopy.ts
+#: src/lib/bookingCopy.ts
 #: src/lib/vocab.ts
 msgid "Faltou"
 msgstr "Faltou"
@@ -14211,6 +14463,12 @@ msgstr "Fim"
 #: src/components/settings/attendant/FollowUpForm.tsx
 msgid "Fim (h)"
 msgstr "Fim (h)"
+
+#: src/lib/attendantConfig.ts
+#: src/lib/attendantConfig.ts
+#: src/lib/attendantConfig.ts
+msgid "Fim da janela de envio"
+msgstr "Fim da janela de envio"
 
 #: src/components/groups/posts/postUtils.ts
 msgid "Fim de semana"
@@ -14995,6 +15253,10 @@ msgstr "Gravar nota de voz"
 msgid "Grupo"
 msgstr "Grupo"
 
+#: src/lib/bookingCopy.ts
+msgid "Grupo de '{n}'"
+msgstr "Grupo de '{n}'"
+
 #: src/components/handoffs/AttentionRow.tsx
 #: src/lib/attentionList.ts
 msgid "Grupo de WhatsApp"
@@ -15180,6 +15442,7 @@ msgstr "Hipótese<0>(opcional)</0>"
 
 #: src/components/groups/posts/GroupPostDetail.tsx
 #: src/components/settings/billing/BillingCards.tsx
+#: src/lib/bookingCopy.ts
 msgid "Histórico"
 msgstr "Histórico"
 
@@ -15218,6 +15481,7 @@ msgstr "HNBCRM, página inicial"
 #: src/components/TasksPage.tsx
 #: src/components/UpcomingEventsWidget.tsx
 #: src/lib/auditUtils.ts
+#: src/lib/bookingCopy.ts
 #: src/lib/format.ts
 #: src/lib/format.ts
 msgid "Hoje"
@@ -15247,6 +15511,10 @@ msgstr "Hoje: nenhum contato fora do CRM."
 msgid "Honeypot habilitado"
 msgstr "Honeypot habilitado"
 
+#: src/lib/bookingCopy.ts
+msgid "Hora"
+msgstr "Hora"
+
 #: src/components/settings/agenda/GeneralSettingsForm.tsx
 msgid "Hora do aviso diário"
 msgstr "Hora do aviso diário"
@@ -15264,6 +15532,7 @@ msgid "Hora local da organização."
 msgstr "Hora local da organização."
 
 #: src/components/CreateTaskModal.tsx
+#: src/lib/bookingCopy.ts
 msgid "Horário"
 msgstr "Horário"
 
@@ -15274,6 +15543,11 @@ msgstr "Horário bloqueado"
 #: src/lib/vocab.ts
 msgid "Horário cancelado"
 msgstr "Horário cancelado"
+
+#: src/lib/bookingCopy.ts
+#: src/lib/bookingCopy.ts
+msgid "Horário confirmado"
+msgstr "Horário confirmado"
 
 #: src/components/onboarding/v2/StepAttendant.tsx
 #: src/components/settings/attendant/AttendantHoursForm.tsx
@@ -15305,6 +15579,8 @@ msgstr "Horário e ritmo"
 msgid "Horário inválido — use HH:MM"
 msgstr "Horário inválido — use HH:MM"
 
+#: src/lib/bookingCopy.ts
+#: src/lib/bookingCopy.ts
 #: src/lib/vocab.ts
 msgid "Horário marcado"
 msgstr "Horário marcado"
@@ -15353,6 +15629,10 @@ msgstr "Horários aguardando aprovação, conflitos e atendimentos sem desfecho 
 #: src/components/groups/posts/StepSchedule.tsx
 msgid "Horários aproximados: a variação só é sorteada na hora, por publicação."
 msgstr "Horários aproximados: a variação só é sorteada na hora, por publicação."
+
+#: src/lib/bookingCopy.ts
+msgid "Horários livres"
+msgstr "Horários livres"
 
 #: src/components/settings/agenda/GeneralSettingsForm.tsx
 msgid "Horários oferecidos"
@@ -15977,6 +16257,10 @@ msgstr "Informe o celular com WhatsApp (DDD + número)."
 msgid "Informe o código recebido por e-mail."
 msgstr "Informe o código recebido por e-mail."
 
+#: src/lib/bookingCopy.ts
+msgid "Informe o dia e a hora."
+msgstr "Informe o dia e a hora."
+
 #: src/lib/webhookUi.ts
 msgid "Informe o endereço do webhook."
 msgstr "Informe o endereço do webhook."
@@ -16054,6 +16338,12 @@ msgstr "Início (h)"
 #: src/components/campaigns/steps/StepLimits.tsx
 msgid "Início (vazio = ao lançar)"
 msgstr "Início (vazio = ao lançar)"
+
+#: src/lib/attendantConfig.ts
+#: src/lib/attendantConfig.ts
+#: src/lib/attendantConfig.ts
+msgid "Início da janela de envio"
+msgstr "Início da janela de envio"
 
 #: src/components/forms/FormSubmissionsPage.tsx
 msgid "Início: {startedAt}"
@@ -16433,6 +16723,10 @@ msgstr "Já funcionam. Falta a Meta concluir a revisão do aplicativo para liber
 #: src/components/onboarding-chat/blocks/AplicarOperacaoBlock.tsx
 msgid "Já ligado"
 msgstr "Já ligado"
+
+#: src/lib/bookingCopy.ts
+msgid "Já não dá para desfazer: '{motivo}'."
+msgstr "Já não dá para desfazer: '{motivo}'."
 
 #: src/components/contacts/phoneImport/PhoneImportTriageView.tsx
 msgid "Já no CRM"
@@ -17022,6 +17316,10 @@ msgstr "Ligando o modo Responder sozinha"
 msgid "Ligar"
 msgstr "Ligar"
 
+#: src/lib/bookingCopy.ts
+msgid "Ligar a agenda"
+msgstr "Ligar a agenda"
+
 #: src/lib/memberScopeUi.ts
 msgid "Ligar a Carteira por responsável?"
 msgstr "Ligar a Carteira por responsável?"
@@ -17563,6 +17861,7 @@ msgid "Mais um número de WhatsApp, ou uma conta de Instagram ou Messenger. {lim
 msgstr "Mais um número de WhatsApp, ou uma conta de Instagram ou Messenger. {limiteCanais}"
 
 #: src/components/notifications/TelegramCard.tsx
+#: src/lib/bookingCopy.ts
 #: src/lib/contactForm.ts
 msgid "Manhã"
 msgstr "Manhã"
@@ -17584,6 +17883,10 @@ msgstr "Mantém o registro que já existe e ignora a linha do arquivo."
 #: src/components/settings/billing/SubscriptionManagementView.tsx
 msgid "Manter assinatura"
 msgstr "Manter assinatura"
+
+#: src/lib/bookingCopy.ts
+msgid "Manter horário"
+msgstr "Manter horário"
 
 #: src/components/onboarding-chat/blocks/AplicarOperacaoBlock.tsx
 #: src/components/onboarding-chat/blocks/AtivarIaBlock.tsx
@@ -17632,6 +17935,10 @@ msgstr "Marca"
 msgid "Marca sozinha"
 msgstr "Marca sozinha"
 
+#: src/lib/bookingCopy.ts
+msgid "Marcação desfeita"
+msgstr "Marcação desfeita"
+
 #: src/lib/notificationInbox.ts
 msgid "Marcada como lida"
 msgstr "Marcada como lida"
@@ -17643,6 +17950,10 @@ msgstr "Marcada como não lida"
 #: src/lib/vocab.ts
 msgid "Marcado"
 msgstr "Marcado"
+
+#: src/lib/bookingCopy.ts
+msgid "Marcado ('{origem}')"
+msgstr "Marcado ('{origem}')"
 
 #: src/lib/contactRelationUi.ts
 msgid "Marcado em {quando}"
@@ -17667,6 +17978,14 @@ msgstr "Marcado pela IA"
 #: src/lib/vocab.ts
 msgid "Marcado pelo link público"
 msgstr "Marcado pelo link público"
+
+#: src/lib/bookingCopy.ts
+msgid "Marcado por"
+msgstr "Marcado por"
+
+#: src/lib/bookingCopy.ts
+msgid "Marcado por '{nome}'"
+msgstr "Marcado por '{nome}'"
 
 #: src/lib/vocab.ts
 msgid "Marcado por '{quem}' às '{hora}'"
@@ -17709,16 +18028,23 @@ msgstr "Marcar como resolvido"
 msgid "Marcar como resolvido?"
 msgstr "Marcar como resolvido?"
 
+#: src/lib/bookingCopy.ts
+msgid "Marcar de novo"
+msgstr "Marcar de novo"
+
 #: src/components/notifications/NotificationPanel.tsx
 msgid "Marcar estas como lidas"
 msgstr "Marcar estas como lidas"
 
 #: src/components/settings/agenda/AiPolicyForm.tsx
 #: src/components/settings/agenda/AiPolicyForm.tsx
+#: src/lib/bookingCopy.ts
+#: src/lib/bookingCopy.ts
 #: src/lib/vocab.ts
 msgid "Marcar horário"
 msgstr "Marcar horário"
 
+#: src/lib/bookingCopy.ts
 #: src/lib/vocab.ts
 msgid "Marcar mesmo assim"
 msgstr "Marcar mesmo assim"
@@ -17789,6 +18115,18 @@ msgstr "Máx. por dia"
 #: src/components/settings/attendant/ConversationBehaviorForm.tsx
 msgid "Máx. por hora"
 msgstr "Máx. por hora"
+
+#: src/lib/attendantConfig.ts
+#: src/lib/attendantConfig.ts
+#: src/lib/attendantConfig.ts
+msgid "Máx. respostas por conversa"
+msgstr "Máx. respostas por conversa"
+
+#: src/lib/attendantConfig.ts
+#: src/lib/attendantConfig.ts
+#: src/lib/attendantConfig.ts
+msgid "Máx. respostas por hora"
+msgstr "Máx. respostas por hora"
 
 #: src/components/campaigns/steps/StepChannel.tsx
 msgid "Máx. seguro/dia"
@@ -18157,6 +18495,10 @@ msgstr "Mesmo com a IA marcando sozinha, quem nunca veio antes passa pela sua ap
 #: src/components/calendar/CalendarEventModal.tsx
 msgid "Mesmo dia"
 msgstr "Mesmo dia"
+
+#: src/lib/bookingCopy.ts
+msgid "Mesmo horário, na mesma sala quando ela comporta duas pessoas."
+msgstr "Mesmo horário, na mesma sala quando ela comporta duas pessoas."
 
 #: src/components/settings/MetaPageSelectionModal.tsx
 msgid "Messenger da Página {pageName}"
@@ -18530,6 +18872,7 @@ msgstr "Motivo"
 
 #: src/components/campaigns/OptOutsPanel.tsx
 #: src/components/groups/posts/PendingApprovalCard.tsx
+#: src/lib/bookingCopy.ts
 msgid "Motivo (opcional)"
 msgstr "Motivo (opcional)"
 
@@ -18553,6 +18896,10 @@ msgstr "Motivo do pedido de ajuda"
 #: src/components/CloseReasonModal.tsx
 msgid "Motivo é obrigatório para leads perdidos"
 msgstr "Motivo é obrigatório para leads perdidos"
+
+#: src/lib/bookingCopy.ts
+msgid "Motivo: '{motivo}'"
+msgstr "Motivo: '{motivo}'"
 
 #: src/components/onboarding-chat/blocks/draftParts.tsx
 msgid "Motivo: {clean}. "
@@ -18658,6 +19005,10 @@ msgstr "Movimentos que a IA faria:"
 #: src/components/settings/channels/BridgeHistoryPanel.tsx
 msgid "Msgs por conversa ({HISTORY_LIMIT_MIN}–{HISTORY_LIMIT_MAX})"
 msgstr "Msgs por conversa ({HISTORY_LIMIT_MIN}–{HISTORY_LIMIT_MAX})"
+
+#: src/lib/bookingCopy.ts
+msgid "Mudança desfeita"
+msgstr "Mudança desfeita"
 
 #: src/components/pipeline/FunnelEditor.tsx
 msgid "Mudar a cor da etapa {numero}"
@@ -18896,6 +19247,14 @@ msgstr "Não convertido"
 msgid "Não dá para desfazer"
 msgstr "Não dá para desfazer"
 
+#: src/lib/bookingCopy.ts
+msgid "Não dá para marcar neste horário"
+msgstr "Não dá para marcar neste horário"
+
+#: src/lib/bookingCopy.ts
+msgid "Não dá para marcar neste horário."
+msgstr "Não dá para marcar neste horário."
+
 #: src/components/contacts/detail/ContactInfoTab.tsx
 msgid "Não definido"
 msgstr "Não definido"
@@ -18903,6 +19262,10 @@ msgstr "Não definido"
 #: src/components/notifications/UnsubscribePage.tsx
 msgid "Não deu certo agora. Tente de novo."
 msgstr "Não deu certo agora. Tente de novo."
+
+#: src/lib/bookingCopy.ts
+msgid "Não deu para conferir os horários agora. Tente de novo."
+msgstr "Não deu para conferir os horários agora. Tente de novo."
 
 #: src/components/landing/pricing/pricingCompare.ts
 msgid "Não disponível"
@@ -19207,6 +19570,10 @@ msgstr "Não foi possível atualizar o contato."
 msgid "Não foi possível atualizar o funil."
 msgstr "Não foi possível atualizar o funil."
 
+#: src/lib/bookingCopy.ts
+msgid "Não foi possível atualizar o horário."
+msgstr "Não foi possível atualizar o horário."
+
 #: src/components/tasks/detail/TaskChecklist.tsx
 msgid "Não foi possível atualizar o item."
 msgstr "Não foi possível atualizar o item."
@@ -19270,6 +19637,10 @@ msgstr "Não foi possível baixar a mídia"
 #: src/components/settings/DataSection.tsx
 msgid "Não foi possível baixar o arquivo."
 msgstr "Não foi possível baixar o arquivo."
+
+#: src/lib/bookingCopy.ts
+msgid "Não foi possível buscar os horários."
+msgstr "Não foi possível buscar os horários."
 
 #: src/components/settings/billing/SubscriptionManagement.tsx
 msgid "Não foi possível cancelar a assinatura."
@@ -19570,6 +19941,7 @@ msgstr "Não foi possível desfazer o desfecho."
 
 #: src/components/contacts/useBulkContactRelation.ts
 #: src/components/contacts/useContactRelationChange.ts
+#: src/lib/bookingCopy.ts
 msgid "Não foi possível desfazer."
 msgstr "Não foi possível desfazer."
 
@@ -20478,6 +20850,10 @@ msgstr "não há atendente IA ativo para este canal"
 msgid "não há como enviar agora"
 msgstr "não há como enviar agora"
 
+#: src/lib/bookingCopy.ts
+msgid "Não há mais o que desfazer neste horário."
+msgstr "Não há mais o que desfazer neste horário."
+
 #: src/components/contacts/phoneImport/PhoneImportTriageView.tsx
 #: src/lib/phoneContactsTriage.ts
 msgid "Não importar"
@@ -20979,6 +21355,11 @@ msgstr "Nenhum resultado"
 msgid "Nenhum robô"
 msgstr "Nenhum robô"
 
+#: src/lib/bookingCopy.ts
+#: src/lib/bookingCopy.ts
+msgid "Nenhum serviço cadastrado"
+msgstr "Nenhum serviço cadastrado"
+
 #: src/lib/phoneIgnoreUi.ts
 msgid "Nenhum telefone para tirar do CRM agora."
 msgstr "Nenhum telefone para tirar do CRM agora."
@@ -21432,6 +21813,7 @@ msgstr "No WhatsApp oficial, números fora da janela de 24h exigem template"
 msgid "No WhatsApp por QR code, acima de {BRIDGE_MIN_VARIANTS_ABOVE} destinatários é obrigatório variar o texto: crie 2+ variantes ou use spintax <0>{exemploSpintax}</0>. Texto idêntico em massa é o sinal de spam mais fácil de detectar."
 msgstr "No WhatsApp por QR code, acima de {BRIDGE_MIN_VARIANTS_ABOVE} destinatários é obrigatório variar o texto: crie 2+ variantes ou use spintax <0>{exemploSpintax}</0>. Texto idêntico em massa é o sinal de spam mais fácil de detectar."
 
+#: src/lib/bookingCopy.ts
 #: src/lib/contactForm.ts
 msgid "Noite"
 msgstr "Noite"
@@ -21543,6 +21925,10 @@ msgstr "Nome de exibição"
 #: src/components/LeadDocuments.tsx
 msgid "Nome descritivo do documento"
 msgstr "Nome descritivo do documento"
+
+#: src/lib/bookingCopy.ts
+msgid "Nome do acompanhante"
+msgstr "Nome do acompanhante"
 
 #: src/components/team/InviteMemberModal.tsx
 msgid "Nome do agente *"
@@ -21880,6 +22266,7 @@ msgstr "novo"
 #: src/components/landing/sections/S2MachineCopy.ts
 #: src/components/landing/sections/S4Data.tsx
 #: src/components/settings/agenda/AgendaResourcesPanel.tsx
+#: src/lib/bookingCopy.ts
 msgid "Novo"
 msgstr "Novo"
 
@@ -22190,6 +22577,10 @@ msgstr "O áudio do cliente vira texto para ler, buscar e para a IA entender."
 msgid "O aviso ao cliente ainda não saiu e será cancelado."
 msgstr "O aviso ao cliente ainda não saiu e será cancelado."
 
+#: src/lib/bookingCopy.ts
+msgid "O aviso ao cliente foi cancelado."
+msgstr "O aviso ao cliente foi cancelado."
+
 #: src/components/landing/featuresCatalog.ts
 msgid "O balcão do seu negócio, ligado ao CRM do jeito que você preferir."
 msgstr "O balcão do seu negócio, ligado ao CRM do jeito que você preferir."
@@ -22470,6 +22861,10 @@ msgstr "O HNBCRM nasceu no Recife, em português, pensando em clínica, consult�
 #: src/components/landing/featuresCatalog.ts
 msgid "O HNBCRM para equipes que não trabalham em português."
 msgstr "O HNBCRM para equipes que não trabalham em português."
+
+#: src/lib/bookingCopy.ts
+msgid "O horário fica livre para outras pessoas."
+msgstr "O horário fica livre para outras pessoas."
 
 #: src/components/landing/sections/S4Data.tsx
 msgid "O hóspede escreve em outro idioma."
@@ -23183,6 +23578,14 @@ msgstr "Obrigado! Recebemos sua mensagem."
 msgid "Obrigatório"
 msgstr "Obrigatório"
 
+#: src/lib/bookingCopy.ts
+msgid "Observação"
+msgstr "Observação"
+
+#: src/lib/bookingCopy.ts
+msgid "Observação (opcional)"
+msgstr "Observação (opcional)"
+
 #: src/components/ErrorBoundary.tsx
 msgid "Ocorreu um erro inesperado"
 msgstr "Ocorreu um erro inesperado"
@@ -23478,6 +23881,7 @@ msgstr "origem"
 #: src/components/inbox/central/centralMeta.ts
 #: src/components/inbox/central/centralMeta.ts
 #: src/components/inbox/central/LeadCentralSection.tsx
+#: src/lib/bookingCopy.ts
 #: src/lib/vocab.ts
 msgid "Origem"
 msgstr "Origem"
@@ -23721,6 +24125,11 @@ msgstr "Outro app (ex.: Caixa de entrada do Meta Business Suite) controla esta c
 msgid "outro app controla a conversa"
 msgstr "outro app controla a conversa"
 
+#: src/lib/bookingCopy.ts
+msgid "Outro dia"
+msgstr "Outro dia"
+
+#: src/lib/bookingCopy.ts
 #: src/lib/vocab.ts
 msgid "Outro horário"
 msgstr "Outro horário"
@@ -23753,6 +24162,14 @@ msgstr "Outros"
 #: src/components/landing/featuresCatalog.ts
 msgid "Outros canais"
 msgstr "Outros canais"
+
+#: src/lib/bookingCopy.ts
+msgid "Outros do grupo"
+msgstr "Outros do grupo"
+
+#: src/lib/bookingCopy.ts
+msgid "Outros horários"
+msgstr "Outros horários"
 
 #: src/components/landing/pricing/PricingInfoBlocks.tsx
 msgid "Outros termos"
@@ -23792,6 +24209,7 @@ msgstr "Pacote de atendimentos"
 
 #: src/components/settings/agenda/ServiceFormFields.tsx
 #: src/components/ViewSelector.tsx
+#: src/lib/bookingCopy.ts
 msgid "Padrão"
 msgstr "Padrão"
 
@@ -23959,6 +24377,7 @@ msgid "Papel"
 msgstr "Papel"
 
 #: src/components/handoffs/AttentionRow.tsx
+#: src/lib/bookingCopy.ts
 msgid "Para"
 msgstr "Para"
 
@@ -24347,6 +24766,18 @@ msgstr "PDF: {nome}"
 msgid "Peça a quem administra a conta a permissão para configurar a agenda."
 msgstr "Peça a quem administra a conta a permissão para configurar a agenda."
 
+#: src/lib/bookingCopy.ts
+msgid "Peça a quem administra a conta para cadastrar os serviços da agenda."
+msgstr "Peça a quem administra a conta para cadastrar os serviços da agenda."
+
+#: src/lib/bookingCopy.ts
+msgid "Peça a quem administra a conta para liberar a edição da agenda para você."
+msgstr "Peça a quem administra a conta para liberar a edição da agenda para você."
+
+#: src/lib/bookingCopy.ts
+msgid "Peça a quem administra a conta para ligar a agenda."
+msgstr "Peça a quem administra a conta para ligar a agenda."
+
 #: src/components/groups/GroupsPage.tsx
 msgid "Peça a um administrador"
 msgstr "Peça a um administrador"
@@ -24390,6 +24821,10 @@ msgstr "Peça a uma pessoa com permissão de gerenciar as configurações para a
 #: src/lib/onboardingAccount.ts
 msgid "Peça um código para confirmar o e-mail."
 msgstr "Peça um código para confirmar o e-mail."
+
+#: src/lib/bookingCopy.ts
+msgid "Pedido aguardando aprovação"
+msgstr "Pedido aguardando aprovação"
 
 #: src/lib/vocab.ts
 msgid "pedido de ajuda"
@@ -24653,6 +25088,7 @@ msgstr "Pergunte ao seu CRM"
 
 #: src/components/central/CentralPage.tsx
 #: src/components/RecentActivityWidget.tsx
+#: src/lib/bookingCopy.ts
 msgid "Período"
 msgstr "Período"
 
@@ -24916,6 +25352,10 @@ msgstr "Por 4 horas"
 msgid "Por cobrança enviada por e-mail, com Pix, boleto ou cartão. Emitimos nota fiscal a cada pagamento."
 msgstr "Por cobrança enviada por e-mail, com Pix, boleto ou cartão. Emitimos nota fiscal a cada pagamento."
 
+#: src/lib/attendantConfig.ts
+msgid "Por conversa"
+msgstr "Por conversa"
+
 #: src/components/central/ServiceTab.tsx
 msgid "Por departamento"
 msgstr "Por departamento"
@@ -24936,6 +25376,10 @@ msgstr "Por grupo"
 #: src/components/campaigns/CampaignDetail.tsx
 msgid "Por grupo de origem"
 msgstr "Por grupo de origem"
+
+#: src/lib/attendantConfig.ts
+msgid "Por hora"
+msgstr "Por hora"
 
 #: src/components/central/CentralPage.tsx
 msgid "Por hotel"
@@ -25285,6 +25729,10 @@ msgstr "Primeiro contato"
 msgid "Primeiro disparo"
 msgstr "Primeiro disparo"
 
+#: src/lib/bookingCopy.ts
+msgid "Primeiro horário livre: '{quando}'"
+msgstr "Primeiro horário livre: '{quando}'"
+
 #: src/lib/celebrations.ts
 msgid "Primeiro lead"
 msgstr "Primeiro lead"
@@ -25542,6 +25990,22 @@ msgstr "propondo regras de repasse"
 #: src/components/LeadDocuments.tsx
 msgid "Proposta"
 msgstr "Proposta"
+
+#: src/lib/bookingCopy.ts
+msgid "Proposta aprovada"
+msgstr "Proposta aprovada"
+
+#: src/lib/bookingCopy.ts
+msgid "Proposta recusada"
+msgstr "Proposta recusada"
+
+#: src/lib/bookingCopy.ts
+msgid "Proposta vencida"
+msgstr "Proposta vencida"
+
+#: src/lib/bookingCopy.ts
+msgid "Proposta vencida: ficou sem resposta ou o horário já passou, então ela não pode mais ser aprovada. Recuse a proposta ou marque de novo para o mesmo cliente e serviço."
+msgstr "Proposta vencida: ficou sem resposta ou o horário já passou, então ela não pode mais ser aprovada. Recuse a proposta ou marque de novo para o mesmo cliente e serviço."
 
 #: src/components/forms/builder/FieldConfigPanel.tsx
 #: src/components/forms/builder/FieldConfigPanel.tsx
@@ -25810,6 +26274,10 @@ msgstr "Quais leads quentes estão sem resposta?"
 msgid "Quais podem ser usados"
 msgstr "Quais podem ser usados"
 
+#: src/lib/bookingCopy.ts
+msgid "Qual a duração?"
+msgstr "Qual a duração?"
+
 #: src/components/onboarding/v2/StepBusiness.tsx
 msgid "Qual é o seu segmento?"
 msgstr "Qual é o seu segmento?"
@@ -25817,6 +26285,10 @@ msgstr "Qual é o seu segmento?"
 #: src/components/inbox/central/OutcomeModal.tsx
 msgid "Qual motivo?"
 msgstr "Qual motivo?"
+
+#: src/lib/bookingCopy.ts
+msgid "Qual serviço?"
+msgstr "Qual serviço?"
 
 #: src/components/campaigns/steps/StepMessage.tsx
 msgid "qualidade {nivelQualidade}"
@@ -25841,6 +26313,10 @@ msgstr "Qualificado"
 msgid "Qualquer"
 msgstr "Qualquer"
 
+#: src/lib/bookingCopy.ts
+msgid "Qualquer '{recurso}'"
+msgstr "Qualquer '{recurso}'"
+
 #: src/components/ui/FileDropZone.tsx
 msgid "qualquer arquivo"
 msgstr "qualquer arquivo"
@@ -25856,6 +26332,10 @@ msgstr "Qualquer condição"
 #: src/lib/vocab.ts
 msgid "Qualquer equipamento"
 msgstr "Qualquer equipamento"
+
+#: src/lib/bookingCopy.ts
+msgid "Qualquer hora"
+msgstr "Qualquer hora"
 
 #: src/components/inbox/ConversationList.tsx
 msgid "Qualquer mês"
@@ -25887,6 +26367,8 @@ msgstr "Qualquer um"
 
 #: src/components/CampaignsPage.tsx
 #: src/components/groups/posts/GroupPostDetail.tsx
+#: src/lib/bookingCopy.ts
+#: src/lib/bookingCopy.ts
 msgid "Quando"
 msgstr "Quando"
 
@@ -26120,6 +26602,10 @@ msgstr "Quando uma tarefa atribuída a você está atrasada"
 msgid "Quando uma tarefa é atribuída a você"
 msgstr "Quando uma tarefa é atribuída a você"
 
+#: src/lib/bookingCopy.ts
+msgid "Quando?"
+msgstr "Quando?"
+
 #: src/lib/vocab.ts
 msgid "Quantas pessoas ao mesmo tempo"
 msgstr "Quantas pessoas ao mesmo tempo"
@@ -26127,6 +26613,10 @@ msgstr "Quantas pessoas ao mesmo tempo"
 #: src/components/landing/pricing/PricingCalculatorView.tsx
 msgid "Quantas pessoas diferentes falam com você no WhatsApp por mês?"
 msgstr "Quantas pessoas diferentes falam com você no WhatsApp por mês?"
+
+#: src/lib/bookingCopy.ts
+msgid "Quantas pessoas?"
+msgstr "Quantas pessoas?"
 
 #: src/components/landing/pricing/PricingCalculatorView.tsx
 msgid "Quantas unidades?"
@@ -26703,9 +27193,19 @@ msgid "recusa do pedido"
 msgstr "recusa do pedido"
 
 #: src/components/analytics/ConsentBannerView.tsx
+#: src/lib/appointmentActions.ts
 #: src/lib/vocab.ts
 msgid "Recusar"
 msgstr "Recusar"
+
+#: src/lib/bookingCopy.ts
+msgid "Recusar esta proposta?"
+msgstr "Recusar esta proposta?"
+
+#: src/lib/bookingCopy.ts
+#: src/lib/bookingCopy.ts
+msgid "Recusar proposta"
+msgstr "Recusar proposta"
 
 #: src/components/settings/agenda/CustomerNoticeCard.tsx
 msgid "Recusar um pedido que aguardava aprovação."
@@ -26849,15 +27349,42 @@ msgstr "Relatórios diários"
 msgid "remarcação"
 msgstr "remarcação"
 
+#: src/lib/appointmentActions.ts
+msgid "remarcação desfeita"
+msgstr "remarcação desfeita"
+
+#: src/lib/bookingCopy.ts
+msgid "Remarcação desfeita"
+msgstr "Remarcação desfeita"
+
+#: src/lib/bookingCopy.ts
 #: src/lib/vocab.ts
 msgid "Remarcado"
 msgstr "Remarcado"
 
+#: src/lib/appointmentActions.ts
+msgid "Remarcado de {quando}"
+msgstr "Remarcado de {quando}"
+
+#: src/lib/appointmentActions.ts
+msgid "Remarcado para {quando}"
+msgstr "Remarcado para {quando}"
+
 #: src/components/settings/agenda/AiPolicyForm.tsx
 #: src/components/settings/agenda/AiPolicyForm.tsx
+#: src/lib/bookingCopy.ts
+#: src/lib/bookingCopy.ts
 #: src/lib/vocab.ts
 msgid "Remarcar"
 msgstr "Remarcar"
+
+#: src/lib/bookingCopy.ts
+msgid "Remarcar horário"
+msgstr "Remarcar horário"
+
+#: src/lib/bookingCopy.ts
+msgid "Remarcar mesmo assim"
+msgstr "Remarcar mesmo assim"
 
 #: src/components/campaigns/OptOutsPanel.tsx
 #: src/components/campaigns/steps/StepMessage.tsx
@@ -26901,6 +27428,10 @@ msgstr "Remover a etapa {numero}"
 #: src/components/onboarding-chat/blocks/RespostasRapidasBlock.tsx
 msgid "Remover a resposta /{atalho}"
 msgstr "Remover a resposta /{atalho}"
+
+#: src/lib/bookingCopy.ts
+msgid "Remover acompanhante"
+msgstr "Remover acompanhante"
 
 #: src/components/groups/posts/AttachmentField.tsx
 msgid "Remover anexo"
@@ -27088,6 +27619,10 @@ msgstr "reservas ÷ leads"
 #: src/components/DashboardOverview.tsx
 msgid "Reservas, receita, conversão e ROAS de mídia paga por unidade, campanha e departamento, em tempo real."
 msgstr "Reservas, receita, conversão e ROAS de mídia paga por unidade, campanha e departamento, em tempo real."
+
+#: src/lib/bookingCopy.ts
+msgid "Resolver"
+msgstr "Resolver"
 
 #: src/lib/notificationInbox.ts
 msgid "Resolvido"
@@ -27757,6 +28292,10 @@ msgstr "Sala criada"
 #: src/lib/vocab.ts
 msgid "Sala fechada"
 msgstr "Sala fechada"
+
+#: src/lib/bookingCopy.ts
+msgid "Sala ou profissional trocado"
+msgstr "Sala ou profissional trocado"
 
 #: src/lib/vocab.ts
 msgid "Sala reativada"
@@ -28433,6 +28972,10 @@ msgstr "Sem funil dedicado (comportamento atual)"
 msgid "sem horário futuro"
 msgstr "sem horário futuro"
 
+#: src/lib/bookingCopy.ts
+msgid "Sem horário próximo livre. Escolha outro dia."
+msgstr "Sem horário próximo livre. Escolha outro dia."
+
 #: src/components/settings/attendant/AttendantHoursForm.tsx
 msgid "Sem horário: a IA responde a qualquer hora, inclusive de madrugada."
 msgstr "Sem horário: a IA responde a qualquer hora, inclusive de madrugada."
@@ -28746,6 +29289,9 @@ msgid "serviço"
 msgstr "serviço"
 
 #: src/components/settings/agenda/AgendaAutomationPanel.tsx
+#: src/lib/bookingCopy.ts
+#: src/lib/bookingCopy.ts
+#: src/lib/bookingCopy.ts
 #: src/lib/vocab.ts
 msgid "Serviço"
 msgstr "Serviço"
@@ -29159,6 +29705,14 @@ msgstr "Só equipamentos que eu escolher"
 msgid "Só neste aparelho."
 msgstr "Só neste aparelho."
 
+#: src/lib/bookingCopy.ts
+msgid "Só o horário de '{nome}' muda."
+msgstr "Só o horário de '{nome}' muda."
+
+#: src/lib/bookingCopy.ts
+msgid "Só o horário de '{nome}' muda. Os outros do grupo continuam como estão."
+msgstr "Só o horário de '{nome}' muda. Os outros do grupo continuam como estão."
+
 #: src/lib/notificationPrefsUi.ts
 msgid "Só o que é comigo"
 msgstr "Só o que é comigo"
@@ -29552,6 +30106,10 @@ msgstr "Sugerido: {idiomaSugerido}, pelo contato. A primeira mensagem sai traduz
 msgid "Sugerido: {idiomaSugerido}, pelo número. A primeira mensagem sai traduzida."
 msgstr "Sugerido: {idiomaSugerido}, pelo número. A primeira mensagem sai traduzida."
 
+#: src/lib/bookingCopy.ts
+msgid "Sugeridos"
+msgstr "Sugeridos"
+
 #: src/components/notifications/TelegramCard.tsx
 msgid "Sugerir ação nos repasses"
 msgstr "Sugerir ação nos repasses"
@@ -29632,6 +30190,7 @@ msgstr "Também não tratamos você como criança. Quando uma escolha tem risco,
 msgid "Também serve: {nome} · {preco}/mês"
 msgstr "Também serve: {nome} · {preco}/mês"
 
+#: src/lib/bookingCopy.ts
 #: src/lib/contactForm.ts
 msgid "Tarde"
 msgstr "Tarde"
@@ -29770,6 +30329,7 @@ msgstr "Te mandei um código de 6 dígitos no seu e-mail; quando chegar, é só 
 #: src/components/leads/detail/LeadContactBlock.tsx
 #: src/components/settings/LeadSourcesPanel.tsx
 #: src/lib/auditUtils.ts
+#: src/lib/bookingCopy.ts
 msgid "Telefone"
 msgstr "Telefone"
 
@@ -30043,6 +30603,7 @@ msgstr "Tenta os modelos validados em ordem e passa para o próximo se algum fal
 #: src/components/onboarding-chat/OnboardingChatView.tsx
 #: src/components/Settings.tsx
 #: src/components/settings/channels/PairingPanel.tsx
+#: src/lib/bookingCopy.ts
 msgid "Tentar de novo"
 msgstr "Tentar de novo"
 
@@ -30532,6 +31093,10 @@ msgstr "Tirar um número do CRM"
 #: src/components/onboarding-chat/blocks/ProximosPassosBlock.tsx
 msgid "Tire dúvidas e veja como outros negócios usam."
 msgstr "Tire dúvidas e veja como outros negócios usam."
+
+#: src/lib/bookingCopy.ts
+msgid "titular"
+msgstr "titular"
 
 #: src/components/calendar/CalendarEventModal.tsx
 #: src/components/CreateViewModal.tsx
@@ -31071,6 +31636,7 @@ msgstr "Troca desfeita"
 #: src/components/contacts/detail/ContactRelationField.tsx
 #: src/components/inbox/NewConversationModal.tsx
 #: src/components/onboarding-chat/OnboardingChatPage.tsx
+#: src/lib/bookingCopy.ts
 msgid "Trocar"
 msgstr "Trocar"
 
@@ -31109,6 +31675,15 @@ msgstr "Trocar plano"
 #: src/lib/vocab.ts
 msgid "Trocar sala"
 msgstr "Trocar sala"
+
+#: src/lib/bookingCopy.ts
+#: src/lib/bookingCopy.ts
+msgid "Trocar sala ou profissional"
+msgstr "Trocar sala ou profissional"
+
+#: src/lib/bookingCopy.ts
+msgid "Trocar serviço"
+msgstr "Trocar serviço"
 
 #: src/components/inbox/AiControlMenu.tsx
 msgid "Trocar tipo…"
@@ -32153,6 +32728,10 @@ msgstr "Ver finais dos telefones"
 msgid "Ver grupos"
 msgstr "Ver grupos"
 
+#: src/lib/bookingCopy.ts
+msgid "Ver horário"
+msgstr "Ver horário"
+
 #: src/components/campaigns/steps/StepAudience.tsx
 msgid "Ver inválidos (amostra)"
 msgstr "Ver inválidos (amostra)"
@@ -32173,6 +32752,10 @@ msgstr "Ver leads ativos"
 #: src/components/inbox/VoiceTranscription.tsx
 msgid "Ver mais"
 msgstr "Ver mais"
+
+#: src/lib/bookingCopy.ts
+msgid "Ver mais horários"
+msgstr "Ver mais horários"
 
 #: src/components/RecentActivityWidget.tsx
 msgid "Ver mais no histórico de alterações"
@@ -32617,6 +33200,10 @@ msgstr "Você não tem permissão para criar leads"
 msgid "Você não tem permissão para enviar mensagens."
 msgstr "Você não tem permissão para enviar mensagens."
 
+#: src/lib/bookingCopy.ts
+msgid "Você não tem permissão para marcar horário"
+msgstr "Você não tem permissão para marcar horário"
+
 #: src/components/CampaignsPage.tsx
 msgid "Você não tem permissão para ver campanhas. Peça a um administrador."
 msgstr "Você não tem permissão para ver campanhas. Peça a um administrador."
@@ -32859,6 +33446,9 @@ msgstr "Voltando…"
 #: src/components/ui/PageHeader.tsx
 #: src/components/ui/PageHeader.tsx
 #: src/components/ui/SlideOver.tsx
+#: src/lib/bookingCopy.ts
+#: src/lib/bookingCopy.ts
+#: src/lib/bookingCopy.ts
 #: src/lib/privateContactsUi.ts
 #: src/pages/FeaturesPage.tsx
 #: src/pages/ManifestoPage.tsx

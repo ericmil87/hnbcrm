@@ -237,6 +237,7 @@ export const relationCurrentBadge = () => t`atual`;
 
 /** "Não é cliente…": o que acontece ao escolher um tipo. */
 export const relationNotCustomerSubtitle = () => t`A IA para de responder e o contato sai do funil. Dá para desfazer.`;
+/* eslint-disable lingui/no-unlocalized-strings -- i18n: revisar (constante de módulo) */
 export const RELATION_NOT_CUSTOMER_SUBTITLE_BULK =
   "A IA para de responder e os contatos saem do funil. Dá para desfazer.";
 /* eslint-enable lingui/no-unlocalized-strings */
