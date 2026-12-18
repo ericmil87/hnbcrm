@@ -4,6 +4,7 @@ import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
 import { ENABLED_LOCALES, activeLocale } from "@/i18n";
 import { planLocaleSync } from "@/i18n/locale";
+import { hasUnsavedInput } from "@/lib/pwa/composerDirty";
 import {
   clearDeviceLocale,
   clearReloadGuard,
@@ -48,7 +49,21 @@ export function useUiLocaleSync(
         pushedRef.current = false;
       });
     }
-    if (plan.reloadTo) reloadIntoLocale(plan.reloadTo);
-    else clearReloadGuard();
+    if (!plan.reloadTo) {
+      clearReloadGuard();
+      return;
+    }
+    // Automatic reload (the account changed elsewhere): never over a half-typed reply. Same rule as
+    // the PWA update (src/lib/pwa/safeMoment.ts): with unsaved input, wait until the tab is hidden.
+    const target = plan.reloadTo;
+    if (!hasUnsavedInput()) {
+      reloadIntoLocale(target);
+      return;
+    }
+    const onVisibility = () => {
+      if (document.visibilityState === "hidden") reloadIntoLocale(target);
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => document.removeEventListener("visibilitychange", onVisibility);
   }, [hasMember, server, userId, organizationId, setMyUiLocale]);
 }

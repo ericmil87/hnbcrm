@@ -54,6 +54,11 @@ describe("idioma pela URL", () => {
     expect(localeFixedByPath("/app/inbox")).toBeUndefined();
     expect(localeFixedByPath("/entrar")).toBeUndefined();
   });
+  it("formulário público de uma organização não segue o idioma do aparelho", () => {
+    expect(localeFixedByPath("/f/contato")).toBe("pt-BR");
+    expect(resolveLocale({ enabled: ALL, pathname: "/f/contato", local: "es" })).toBe("pt-BR");
+    expect(localeFixedByPath("/funcionalidades-x")).toBeUndefined();
+  });
 });
 
 describe("resolveLocale", () => {
