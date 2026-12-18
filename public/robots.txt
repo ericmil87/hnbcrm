@@ -1,4 +1,5 @@
 # Páginas públicas: indexáveis, inclusive para bots de IA (ser citado em respostas de IA é desejado).
+# Referência para agentes de IA: https://hnbcrm.com/llms.txt (resumo) e https://hnbcrm.com/llms-full.txt (completa).
 # Área logada, tela de login e formulários públicos de clientes (/f/*) ficam fora.
 User-agent: *
 Allow: /

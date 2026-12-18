@@ -37,7 +37,7 @@ export function registerConversationTools(
       limit: z.number().int().positive().optional().describe("Page size (default 50, max 200)"),
       cursor: z.string().optional().describe("nextCursor from the previous page"),
     },
-    { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    { title: "List conversations", readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     async (args) => {
       const params: Record<string, string> = { limit: pageLimit(args.limit, 200) };
       // Sincronização devolve linhas cruas (sem a visão compacta); fora dela, compacta por padrão.
@@ -66,7 +66,7 @@ export function registerConversationTools(
       limit: z.number().int().positive().optional().describe("Messages per page (default 50, max 200)"),
       cursor: z.string().optional().describe("nextCursor from the previous page (older messages)"),
     },
-    { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    { title: "Get messages", readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     async (args) => {
       const params: Record<string, string> = { conversationId: args.conversationId, limit: pageLimit(args.limit, 200) };
       if (args.cursor) params.cursor = args.cursor;
@@ -123,7 +123,7 @@ export function registerConversationTools(
         .optional()
         .describe("Optional. Reuse the key a previous call reported to repeat the SAME send safely; omitted = a new key per call"),
     },
-    { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+    { title: "Send message", readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     async ({ idempotencyKey: givenKey, ...body }) => {
       const idempotencyKey = sendIdempotencyKey(givenKey);
       try {
@@ -160,7 +160,7 @@ export function registerConversationTools(
     "crm_list_whatsapp_channels",
     "List the organization's active channel accounts. Only WhatsApp entries (canStart=true) can start a conversation (use their id as channelConfigId in crm_start_conversation); Instagram and Messenger accounts are also listed with canStart=false because the person must write first, and their id is only useful to filter crm_list_conversations. Each item has id, channel, transport, accountLabel, handle, canStart, and for WhatsApp provider (\"bridge\" = unofficial gateway, accepts a free-text first message; \"meta\" = official Cloud API, no free-text first message), displayName, phoneDisplay, connected and, for bridge, sessionState. Prefer a channel with connected=true. Never returns tokens, gateway URLs or instance ids.",
     {},
-    { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    { title: "List WhatsApp channels", readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     async () => {
       const result = await client.get("/api/v1/conversations/channels");
       return {
@@ -193,7 +193,7 @@ export function registerConversationTools(
         .optional()
         .describe("Set to true ONLY after a human confirmed messaging a number that opted out (audited as high severity). Refused (HTTP 403 code human_ack_required) for an agent key (every AI member key, and human keys created as agent)"),
     },
-    { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+    { title: "Start conversation", readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     async (args) => {
       try {
         const result = await client.post("/api/v1/conversations/start", args);
@@ -250,7 +250,7 @@ export function registerConversationTools(
         .optional()
         .describe("Set to true ONLY after a human confirmed messaging a number that opted out (audited as high severity). Refused (HTTP 403 code human_ack_required) for an agent key (every AI member key, and human keys created as agent)"),
     },
-    { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+    { title: "Send template message", readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     async ({ idempotencyKey, ...body }) => {
       try {
         const result = await client.post("/api/v1/conversations/send-template", body, { idempotencyKey });

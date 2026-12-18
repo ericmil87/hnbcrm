@@ -10,7 +10,18 @@ import { appUrl as resolveAppUrl } from "./lib/appUrl";
 import { applyFirstTouchToLead, buildAttributionFromInput, sanitizeAttributionInput } from "./lib/leadAttribution";
 import { scheduleWebhookEvent } from "./lib/webhookDispatch";
 import { canSeeLeadId, loadMemberScope } from "./lib/memberScopeDb";
-import type { QueryCtx } from "./_generated/server";
+import type { MutationCtx, QueryCtx } from "./_generated/server";
+import { evaluateFixedWindow } from "./lib/onboardingBudget";
+import {
+  FORM_CONFIRMATION_LIMIT_PER_DAY,
+  FORM_CONFIRMATION_WINDOW_MS,
+  FORM_IP_LIMIT_PER_HOUR,
+  FORM_IP_WINDOW_MS,
+  FORM_RATE_LIMIT_MESSAGE,
+  formConfirmationThrottleKey,
+  formIpThrottleKey,
+  retryAfterSeconds,
+} from "./lib/formRateLimit";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -165,6 +176,27 @@ function hashSubmissionData(data: Record<string, any>): string {
   return String(hash);
 }
 
+/**
+ * Conta um pedido na janela fixa `key` de `authEmailThrottle`. Estourado não incrementa
+ * (a recusa não prolonga o bloqueio) e devolve quanto falta para a janela virar.
+ */
+async function consumeFormThrottle(
+  ctx: MutationCtx,
+  key: string,
+  spec: { windowMs: number; limit: number },
+  now: number,
+): Promise<{ allowed: boolean; retryAfterMs: number }> {
+  const row = await ctx.db
+    .query("authEmailThrottle")
+    .withIndex("by_email", (q) => q.eq("email", key))
+    .first();
+  const decision = evaluateFixedWindow(row ? { windowStart: row.windowStart, count: row.count } : null, now, spec);
+  if (!decision.allowed) return { allowed: false, retryAfterMs: decision.retryAfterMs };
+  if (row) await ctx.db.patch(row._id, decision.next);
+  else await ctx.db.insert("authEmailThrottle", { email: key, ...decision.next });
+  return { allowed: true, retryAfterMs: 0 };
+}
+
 // Internal: Process a form submission (called from HTTP action, no auth)
 export const internalProcessSubmission = internalMutation({
   args: {
@@ -186,6 +218,8 @@ export const internalProcessSubmission = internalMutation({
     experimentId: v.optional(v.id("formExperiments")),
     variantId: v.optional(v.id("formExperimentVariants")),
     visitorId: v.optional(v.string()),
+    // IP normalizado por `clientIpKey` (rota HTTP). Ausente = sem teto por IP (chamada interna/teste).
+    clientIpKey: v.optional(v.string()),
   },
   returns: v.any(),
   handler: async (ctx, args) => {
@@ -193,12 +227,33 @@ export const internalProcessSubmission = internalMutation({
     if (!form) throw new Error("Form not found");
     if (form.status !== "published") throw new Error("Form is not published");
 
+    const now = Date.now();
+
+    // Teto por IP por formulário, ANTES de gravar qualquer coisa (inclusive spam do honeypot
+    // e o contador do formulário): envio barrado não cria lead, linha, webhook nem e-mail.
+    const ipThrottleKey = await formIpThrottleKey(args.clientIpKey, args.formId);
+    if (ipThrottleKey) {
+      const ipCheck = await consumeFormThrottle(
+        ctx,
+        ipThrottleKey,
+        { windowMs: FORM_IP_WINDOW_MS, limit: FORM_IP_LIMIT_PER_HOUR },
+        now,
+      );
+      if (!ipCheck.allowed) {
+        return {
+          success: false,
+          rateLimited: true,
+          error: FORM_RATE_LIMIT_MESSAGE,
+          message: FORM_RATE_LIMIT_MESSAGE, // o `PublicFormPage` mostra `body.message`
+          retryAfterSeconds: retryAfterSeconds(ipCheck.retryAfterMs),
+        };
+      }
+    }
+
     // Check submission limit
     if (form.settings.submissionLimit && form.submissionCount >= form.settings.submissionLimit) {
       throw new Error("Submission limit reached");
     }
-
-    const now = Date.now();
 
     // If honeypot triggered, store as spam and return early
     if (args.honeypotTriggered) {
@@ -537,7 +592,24 @@ export const internalProcessSubmission = internalMutation({
     }
 
     // Phase 7: Send confirmation email to submitter if enabled
+    // Teto por destinatário (todos os formulários somados): sem ele, um terceiro lota a caixa de
+    // alguém com e-mails do nosso domínio. O envio continua valendo; só a confirmação é pulada.
+    let confirmationAllowed = false;
     if (form.settings.confirmationEmail?.enabled && contactFields.email) {
+      const confirmKey = await formConfirmationThrottleKey(contactFields.email);
+      confirmationAllowed = confirmKey
+        ? (
+            await consumeFormThrottle(
+              ctx,
+              confirmKey,
+              { windowMs: FORM_CONFIRMATION_WINDOW_MS, limit: FORM_CONFIRMATION_LIMIT_PER_DAY },
+              now,
+            )
+          ).allowed
+        : false;
+      if (!confirmationAllowed) console.warn("formSubmissions: confirmação pulada (teto por destinatário).");
+    }
+    if (confirmationAllowed && form.settings.confirmationEmail?.enabled && contactFields.email) {
       // Build field label map for variable replacement
       const fieldLabels: Record<string, string> = {};
       for (const field of form.fields) {

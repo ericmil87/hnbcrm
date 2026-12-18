@@ -18,7 +18,7 @@ export function registerActivityTools(
         .describe("Activities per page (default 50, max 200)"),
       cursor: z.string().optional().describe("nextCursor from the previous page"),
     },
-    { readOnlyHint: true, destructiveHint: false },
+    { title: "Get activities", readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     async (args) => {
       try {
         const params: Record<string, string> = { leadId: args.leadId, limit: pageLimit(args.limit, 200) };
@@ -55,7 +55,7 @@ export function registerActivityTools(
         .optional()
         .describe("Optional. Reuse the same value to retry the same create safely; omitted = one is generated per call"),
     },
-    { destructiveHint: false },
+    { title: "Create activity", readOnlyHint: false, destructiveHint: false, openWorldHint: false },
     async ({ idempotencyKey, ...args }) => {
       try {
         const result = await client.post("/api/v1/activities", args, createWriteOptions(idempotencyKey));

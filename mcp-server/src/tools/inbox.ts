@@ -9,7 +9,7 @@ export function registerInboxTools(server: McpServer, client: HnbCrmClient) {
     "crm_mark_conversation_read",
     "Mark a conversation as read (zeroes its unread counter, like opening it in the app). VISIBLE TO THE CUSTOMER: like opening it in the app, this sends READ RECEIPTS for the new messages (blue ticks on WhatsApp), so the customer sees their message was read; only mark it read when the conversation was really handled or a reply is coming. Call it after you handled the conversation so it leaves the unread queue (crm_list_conversations unread=true). Returns { success, cleared }. Another organization's or an invisible conversation is a 404.",
     { conversationId: z.string().describe("Conversation ID") },
-    { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+    { title: "Mark conversation as read", readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     async (args) => successResult(await client.post("/api/v1/conversations/read", args))
   );
 
@@ -20,7 +20,7 @@ export function registerInboxTools(server: McpServer, client: HnbCrmClient) {
       conversationId: z.string().describe("Conversation ID"),
       archived: z.boolean().optional().describe("true (default) = archive; false = unarchive"),
     },
-    { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    { title: "Archive conversation", readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     async (args) => successResult(await client.post("/api/v1/conversations/archive", args))
   );
 
@@ -28,7 +28,7 @@ export function registerInboxTools(server: McpServer, client: HnbCrmClient) {
     "crm_assume_conversation",
     "Take a conversation. With a HUMAN member's key it is the app's \"Assume\": the built-in AI attendant is paused on it and the lead is assigned to that person (mode \"assumed\"). With an agent key (AI member, or a person's key created to act as an agent) it makes the agent the conversation's assignee (mode \"assigned\", needs the departments module) WITHOUT pausing the built-in attendant — to stop it from answering too, call crm_pause_conversation_ai; to hand the customer to a person use crm_request_handoff. An agent key NEVER takes a conversation from a person: HTTP 409 code human_owns_conversation (with ownerMemberId and nextStep) when another person is the conversation's assignee, or the lead is with a person and the AI is paused — leave an internal note or ask for a handoff instead. Requires inbox:reply.",
     { conversationId: z.string().describe("Conversation ID") },
-    { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    { title: "Take over conversation", readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     async (args) => successResult(await client.post("/api/v1/conversations/assume", args))
   );
 
@@ -36,7 +36,7 @@ export function registerInboxTools(server: McpServer, client: HnbCrmClient) {
     "crm_get_conversation_ai_state",
     "Read whether the built-in AI attendant is acting on a conversation BEFORE you answer it, so you do not reply on top of it: mode (auto = answers alone, suggest = drafts for a human, classify = only tags, off), paused, who holds the lead and the conversation, the handoff status and the last AI run (status, reason, at). Returns 404 for an unknown or invisible conversation.",
     { conversationId: z.string().describe("Conversation ID") },
-    { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    { title: "Get conversation AI state", readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     async (args) => successResult(await client.get("/api/v1/conversations/ai-state", { conversationId: args.conversationId }))
   );
 
@@ -47,7 +47,7 @@ export function registerInboxTools(server: McpServer, client: HnbCrmClient) {
       conversationId: z.string().describe("Conversation ID"),
       paused: z.boolean().optional().describe("true (default) = pause; false = resume"),
     },
-    { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    { title: "Pause conversation AI", readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     async (args) => successResult(await client.post("/api/v1/conversations/ai-pause", args))
   );
 }

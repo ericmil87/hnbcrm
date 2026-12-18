@@ -8,7 +8,7 @@ export function registerNotificationTools(server: McpServer, client: HnbCrmClien
     "crm_get_notification_preferences",
     "Get the current agent's notification preferences. Returns every flag (invite, handoffs, tasks, AI drafts, campaigns and WhatsApp groups) with its value (true = enabled, opt-out model) plus preset ('all' | 'mine' | 'none', falls back to the organization default), channels (explicit per-channel overrides: email/telegram/push -> flag -> boolean), pausedUntil (ms timestamp or null) and quietHours. Model: the flags control the EXTERNAL channels (e-mail, Telegram, push); the in-app bell always registers actionable notifications (tasks, handoffs, messages, mentions, drafts, lead assigned, channel lost) regardless of flags. Pause and quiet hours hold external channels only.",
     {},
-    { readOnlyHint: true, destructiveHint: false },
+    { title: "Get notification preferences", readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     async () => {
       try {
         const result = await client.get("/api/v1/notifications/preferences");
@@ -81,7 +81,7 @@ export function registerNotificationTools(server: McpServer, client: HnbCrmClien
       agendaAiBooked: z.boolean().optional().describe("A IA marcou um agendamento"),
       agendaChanged: z.boolean().optional().describe("Um agendamento foi remarcado ou cancelado"),
     },
-    { destructiveHint: false },
+    { title: "Update notification preferences", readOnlyHint: false, destructiveHint: false, openWorldHint: false },
     async (args) => {
       try {
         const result = await client.put("/api/v1/notifications/preferences", args);

@@ -45,8 +45,17 @@ As duas URLs que o admin da org digita e o servidor chama passam pela mesma regr
 
 ### IP do cliente e aviso de IA no onboarding (revisão final v2, 11/2026)
 
-- Rotas HTTP públicas/limitadas por IP (`/api/onboarding/stream`, `/api/v1/public/contact`) leem o IP só por `clientIpKey` (`convex/lib/onboardingBudget.ts`): `cf-connecting-ip`, `x-real-ip`, entrada mais à direita de `x-forwarded-for`; sem IP válido, aviso no log e `null` (balde compartilhado/limites por usuário). Não leia esses cabeçalhos direto.
+- Rotas HTTP públicas/limitadas por IP (`/api/onboarding/stream`, `/api/v1/public/contact`, `/api/v1/forms/public/submit`) leem o IP só por `clientIpKey` (`convex/lib/onboardingBudget.ts`): `cf-connecting-ip`, `x-real-ip`, entrada mais à direita de `x-forwarded-for`; sem IP válido, aviso no log e `null` (balde compartilhado/limites por usuário). Não leia esses cabeçalhos direto.
 - A conversa de `/comecar` exibe o aviso de que o texto é processado por IA de provedores parceiros, inclusive fora do Brasil (`AI_PROCESSING_NOTICE`), e `/comecar` sai com `X-Robots-Tag: noindex` (`vercel.json`). `/privacidade` descreve o registro do titular como contato comercial e o processamento por IA.
+
+### Formulário público: teto por IP e por destinatário da confirmação (12/2026)
+
+`POST /api/v1/forms/public/submit` não tem login; antes só havia o honeypot e o detector de duplicata (mesmos dados em 60 s). Dois tetos, ambos em janela fixa de `authEmailThrottle` (constantes e chaves em `lib/formRateLimit.ts`, contagem em `consumeFormThrottle` de `formSubmissions.ts`):
+
+- **Por IP por formulário: 60/h** (`form ip:<SHA-256 truncado de IP + formId>`). Conferido no início de `internalProcessSubmission`, antes de qualquer escrita: envio barrado não cria submissão, lead, webhook nem e-mail, e não mexe em `submissionCount`. O spam do honeypot também conta. A rota responde 429 com `Retry-After` e `message` em PT-BR (o `PublicFormPage` mostra `body.message`). IP por `clientIpKey`; sem IP válido não há teto por IP (balde compartilhado daria 429 a quem preenche de boa-fé). Folgado de propósito para quiosque de evento com Wi-Fi único.
+- **Por destinatário da confirmação: 3/dia, todos os formulários somados** (`form confirm:<SHA-256 truncado do e-mail normalizado>`). Só conta quando a confirmação está ligada e o envio tem e-mail; estourado, o envio é processado normalmente e só `sendConfirmationEmail` deixa de ser agendado (log `formSubmissions: confirmação pulada`, sem o endereço). Fecha o uso do formulário para lotar a caixa de um terceiro com e-mails do nosso domínio.
+- Chaves sem segredo no hash: o IP cru já fica em `formSubmissions.ipAddress` para o dono do formulário; a chave só não é um segundo lugar com o dado legível. A poda diária (`internalPruneEmailVerificationCodes`) apaga as linhas com janela de mais de 24 h.
+- Chamada interna sem `clientIpKey` (testes, outras portas) não tem teto por IP. Pendência conhecida: `formSubmissions.ipAddress` ainda grava a entrada mais à esquerda de `x-forwarded-for` (forjável); trocar muda o dado exibido e ficou fora deste PR. Testes: `convex/formPublicRateLimit.test.ts`.
 
 ### Descadastro dos e-mails de cobrança sem login (11/2026)
 
