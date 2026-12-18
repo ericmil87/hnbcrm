@@ -2,6 +2,8 @@ import { useState } from "react";
 import { Languages } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Switch } from "@/components/ui/Switch";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { setTranslation } from "@/lib/onboardingDraftEdit";
 import { VOCAB } from "@/lib/vocab";
 import { buildBlock } from "../../../../convex/lib/onboardingBlocks";
@@ -25,17 +27,19 @@ export interface TraducaoCartaoViewProps {
  * aplicado antes de "Montar minha operação").
  */
 export function TraducaoCartaoView({ block, compact, editor, onAdjust }: TraducaoCartaoViewProps) {
-  const label = block.enabled ? "Ligada" : "Desligada";
+  const label = block.enabled ? t`Ligada` : t`Desligada`;
+  const estado = label.toLowerCase();
+  const traducao = VOCAB.translation.name;
   return (
     <BlockCard title={VOCAB.translation.name} icon={Languages} purpose={purposeOf(block)} note={compact ? undefined : block.note}>
-      {!block.enabled && <p className="text-text-secondary">Desligada: as mensagens aparecem como o cliente escreveu.</p>}
+      {!block.enabled && <p className="text-text-secondary"><Trans>Desligada: as mensagens aparecem como o cliente escreveu.</Trans></p>}
       {!compact && (
-        <p className="mt-1 text-caption text-text-muted">Funciona depois do aceite de IA. Dá para mudar quando quiser, em Configurações.</p>
+        <p className="mt-1 text-caption text-text-muted"><Trans>Funciona depois do aceite de IA. Dá para mudar quando quiser, em Configurações.</Trans></p>
       )}
       <div className="mt-2">
         {editor ? (
           <Switch
-            label={`${VOCAB.translation.name}: ${label.toLowerCase()}`}
+            label={t`${traducao}: ${estado}`}
             checked={block.enabled}
             disabled={editor.saving}
             onCheckedChange={(next) => void editor.save(setTranslation(next), editor.version)}
@@ -45,7 +49,7 @@ export function TraducaoCartaoView({ block, compact, editor, onAdjust }: Traduca
             <p className="text-caption font-medium text-text-primary">{label}</p>
             {onAdjust && (
               <Button size="sm" variant="secondary" onClick={onAdjust}>
-                Ajustar
+                <Trans>Ajustar</Trans>
               </Button>
             )}
           </div>

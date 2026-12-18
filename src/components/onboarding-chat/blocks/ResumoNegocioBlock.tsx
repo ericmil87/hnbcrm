@@ -4,6 +4,8 @@ import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Textarea } from "@/components/ui/Textarea";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { plainModelText } from "@/lib/onboardingChat";
 import { releaseBusiness, setBusiness } from "@/lib/onboardingDraftEdit";
 import { DRAFT_LIMITS } from "../../../../convex/lib/onboardingDraft";
@@ -25,11 +27,11 @@ export interface ResumoNegocioViewProps {
 /** `resumoNegocio`: nome, segmento, descrição e cidade do rascunho, com "Ajustar" e liberação de trecho marcado. */
 export function ResumoNegocioView({ block, compact, editor, onAdjust, startOpen = false }: ResumoNegocioViewProps) {
   const [open, setOpen] = useState(startOpen);
-  const name = plainModelText(block.name) || "Seu negócio";
+  const name = plainModelText(block.name) || t`Seu negócio`;
   const description = plainModelText(block.description);
   const city = plainModelText(block.city);
   return (
-    <BlockCard title="Resumo do negócio" icon={Building2} purpose={purposeOf(block)} note={compact ? undefined : block.note}>
+    <BlockCard title={t`Resumo do negócio`} icon={Building2} purpose={purposeOf(block)} note={compact ? undefined : block.note}>
       <div className="flex flex-wrap items-center gap-2">
         <p className="min-w-0 break-words font-semibold">{name}</p>
         {block.segmentLabel && <Badge variant="brand">{plainModelText(block.segmentLabel)}</Badge>}
@@ -48,7 +50,7 @@ export function ResumoNegocioView({ block, compact, editor, onAdjust, startOpen 
       {block.suspicious && (
         <div className="mt-2 space-y-1.5">
           <p className="rounded-field bg-semantic-warning/10 px-2 py-1.5 text-caption text-text-primary">
-            Este resumo tem um trecho marcado para revisão antes de entrar na operação.
+            <Trans>Este resumo tem um trecho marcado para revisão antes de entrar na operação.</Trans>
           </p>
           {!compact && <FlagNotice reason={block.suspicionReason} />}
           {editor && !compact && (
@@ -67,7 +69,7 @@ export function ResumoNegocioView({ block, compact, editor, onAdjust, startOpen 
         !compact && (
           <Button size="sm" variant="secondary" className="mt-2" onClick={() => (editor ? setOpen(true) : onAdjust?.())}>
             <SlidersHorizontal className="size-3.5" aria-hidden="true" />
-            Ajustar
+            <Trans>Ajustar</Trans>
           </Button>
         )
       )}
@@ -86,15 +88,15 @@ function BusinessForm({ block, editor, onClose }: { block: BlockOf<"resumoNegoci
   });
   return (
     <div className="mt-2 space-y-2 rounded-field border border-border-subtle bg-surface-sunken p-2">
-      <Input label="Nome do negócio" value={name} maxLength={DRAFT_LIMITS.businessName} onChange={(e) => setName(e.target.value)} />
+      <Input label={t`Nome do negócio`} value={name} maxLength={DRAFT_LIMITS.businessName} onChange={(e) => setName(e.target.value)} />
       <Textarea
-        label="O que o negócio faz"
+        label={t`O que o negócio faz`}
         value={description}
         maxLength={DRAFT_LIMITS.businessDescription}
         autoGrow
         onChange={(e) => setDescription(e.target.value)}
       />
-      <Input label="Cidade" value={city} maxLength={DRAFT_LIMITS.businessCity} onChange={(e) => setCity(e.target.value)} />
+      <Input label={t`Cidade`} value={city} maxLength={DRAFT_LIMITS.businessCity} onChange={(e) => setCity(e.target.value)} />
       <StaleNotice stale={stale} onReload={reload} />
       <FormActions
         saving={editor.saving}

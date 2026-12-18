@@ -1,3 +1,6 @@
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
+import { defineCopy } from "@/i18n/defineCopy";
 import { useState } from "react";
 import { Bot, Clock, Languages, LifeBuoy } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
@@ -14,15 +17,15 @@ import { approvalFor, liveDraftBlock } from "./liveBlock";
 import { FlagNotice, FormActions, ReleaseControl, StaleNotice, useBaseVersion, type CardEditor } from "./draftParts";
 import type { BlockOf, BlockProps } from "./types";
 
-const TONES = [
-  { value: "formal", label: "Formal" },
-  { value: "amigavel", label: "Amigável" },
-  { value: "descontraido", label: "Descontraído" },
-];
-const ADDRESS = [
-  { value: "voce", label: "Você" },
-  { value: "senhor", label: "Senhor(a)" },
-];
+const TONES = defineCopy(() => [
+  { value: "formal", label: t`Formal` },
+  { value: "amigavel", label: t`Amigável` },
+  { value: "descontraido", label: t`Descontraído` },
+]);
+const ADDRESS = defineCopy(() => [
+  { value: "voce", label: t`Você` },
+  { value: "senhor", label: t`Senhor(a)` },
+]);
 
 export interface PersonaCardViewProps {
   block: BlockOf<"personaCard">;
@@ -45,10 +48,11 @@ export function PersonaCardView({ block, compact, editor, onAdjust, startOpen = 
   const formOpen = open && !!editor;
   const hours = plainModelText(block.hoursLabel);
   const handoff = (Array.isArray(block.handoff) ? block.handoff : []).map((h) => plainModelText(h)).filter(Boolean);
+  const gatilhos = handoff.join("; ");
 
   return (
     <ApprovableCard
-      title="Jeito de atender"
+      title={t`Jeito de atender`}
       icon={Bot}
       purpose={purposeOf(block)}
       note={compact ? undefined : block.note}
@@ -60,7 +64,7 @@ export function PersonaCardView({ block, compact, editor, onAdjust, startOpen = 
       <div className="flex flex-wrap items-center gap-2">
         <p className="min-w-0 break-words font-semibold">{name}</p>
         <Badge variant="brand">{plainModelText(block.toneLabel)}</Badge>
-        <Badge>{block.addressAs === "senhor" ? "Trata por senhor(a)" : "Trata por você"}</Badge>
+        <Badge>{block.addressAs === "senhor" ? <Trans>Trata por senhor(a)</Trans> : <Trans>Trata por você</Trans>}</Badge>
       </div>
       {!compact && languages.length > 0 && (
         <p className="mt-1 flex items-center gap-1 text-caption text-text-muted">
@@ -77,10 +81,10 @@ export function PersonaCardView({ block, compact, editor, onAdjust, startOpen = 
       {handoff.length > 0 && !compact && (
         <p className="mt-1 flex items-start gap-1 text-caption text-text-secondary">
           <LifeBuoy className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
-          <span>Chama você quando: {handoff.join("; ")}.</span>
+          <span><Trans>Chama você quando: {gatilhos}.</Trans></span>
         </p>
       )}
-      <p className="mt-1 text-caption text-text-muted">Sempre se apresenta como IA.</p>
+      <p className="mt-1 text-caption text-text-muted"><Trans>Sempre se apresenta como IA.</Trans></p>
       {greeting && !compact && (
         <div className="mt-2 space-y-1.5">
           <p className="whitespace-pre-wrap break-words rounded-field bg-surface-sunken px-2 py-1.5 text-text-secondary">
@@ -127,14 +131,14 @@ function PersonaForm({
   });
   return (
     <div className="mt-2 space-y-3 rounded-field border border-border-subtle bg-surface-sunken p-2">
-      <Input label="Nome do atendente" value={attendantName} maxLength={40} onChange={(e) => setName(e.target.value)} />
+      <Input label={t`Nome do atendente`} value={attendantName} maxLength={40} onChange={(e) => setName(e.target.value)} />
       <div className="space-y-1">
-        <p className="text-[13px] font-medium text-text-secondary">Tom</p>
-        <SegmentedControl ariaLabel="Tom do atendente" value={tone} onValueChange={setTone} options={TONES} size="sm" />
+        <p className="text-[13px] font-medium text-text-secondary"><Trans>Tom</Trans></p>
+        <SegmentedControl ariaLabel={t`Tom do atendente`} value={tone} onValueChange={setTone} options={TONES} size="sm" />
       </div>
       <div className="space-y-1">
-        <p className="text-[13px] font-medium text-text-secondary">Como trata o cliente</p>
-        <SegmentedControl ariaLabel="Tratamento" value={addressAs} onValueChange={setAddress} options={ADDRESS} size="sm" />
+        <p className="text-[13px] font-medium text-text-secondary"><Trans>Como trata o cliente</Trans></p>
+        <SegmentedControl ariaLabel={t`Tratamento`} value={addressAs} onValueChange={setAddress} options={ADDRESS} size="sm" />
       </div>
       <StaleNotice stale={stale} onReload={reload} />
       <FormActions
@@ -158,7 +162,7 @@ function PersonaForm({
               if (approval?.onApprove) approval.onApprove();
             })
         }
-        saveLabel={approval?.onApprove ? "Salvar e seguir" : undefined}
+        saveLabel={approval?.onApprove ? t`Salvar e seguir` : undefined}
       />
     </div>
   );

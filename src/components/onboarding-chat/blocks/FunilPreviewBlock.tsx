@@ -1,3 +1,5 @@
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { useState } from "react";
 import { AlertTriangle, ArrowDown, ArrowUp, Columns3 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
@@ -46,10 +48,12 @@ export function FunilPreviewView({ block, compact, editor, blocked, onAdjust, st
   const fields = Array.isArray(block.customFields) ? block.customFields.slice(0, 12) : [];
   const formOpen = open && !!editor;
   const adjust = editor ? () => setOpen(true) : onAdjust;
+  const camposTexto = fields.map((f) => plainModelText(f.name)).filter(Boolean).join(", ");
+  const bloqueados = block.blockedCount;
 
   return (
     <ApprovableCard
-      title={plainModelText(block.funnelName) || "Funil"}
+      title={plainModelText(block.funnelName) || t`Funil`}
       icon={Columns3}
       purpose={purposeOf(block)}
       note={compact ? undefined : block.note}
@@ -59,7 +63,7 @@ export function FunilPreviewView({ block, compact, editor, blocked, onAdjust, st
       onAdjust={adjust}
     >
       {compact ? (
-        <ol className="flex flex-wrap gap-1.5" aria-label="Etapas do funil">
+        <ol className="flex flex-wrap gap-1.5" aria-label={t`Etapas do funil`}>
           {stages.map((s, i) => (
             <li
               key={`${i}:${s.name}`}
@@ -74,7 +78,7 @@ export function FunilPreviewView({ block, compact, editor, blocked, onAdjust, st
       )}
       {fields.length > 0 && !compact && (
         <p className="mt-2 text-caption text-text-secondary">
-          Campos: {fields.map((f) => plainModelText(f.name)).filter(Boolean).join(", ")}
+          <Trans>Campos: {camposTexto}</Trans>
         </p>
       )}
       {block.blockedCount > 0 && (
@@ -82,8 +86,15 @@ export function FunilPreviewView({ block, compact, editor, blocked, onAdjust, st
           <p className="flex items-start gap-1.5 rounded-field bg-semantic-warning/10 px-2 py-1.5 text-caption text-text-primary">
             <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-semantic-warning" aria-hidden="true" />
             <span>
-              <span className="tabular-nums">{block.blockedCount}</span>{" "}
-              {block.blockedCount === 1 ? "nome precisa" : "nomes precisam"} ser editado(s) antes de montar a operação.
+              {bloqueados === 1 ? (
+                <Trans>
+                  <span className="tabular-nums">{bloqueados}</span> nome precisa ser editado(s) antes de montar a operação.
+                </Trans>
+              ) : (
+                <Trans>
+                  <span className="tabular-nums">{bloqueados}</span> nomes precisam ser editado(s) antes de montar a operação.
+                </Trans>
+              )}
             </span>
           </p>
           {blocked && blocked.length > 0 && !compact && (
@@ -156,13 +167,15 @@ function FunnelForm({
 
   return (
     <div className="mt-2 space-y-3 rounded-field border border-border-subtle bg-surface-sunken p-2">
-      <Input label="Nome do funil" value={name} maxLength={DRAFT_LIMITS.funnelName} onChange={(e) => setName(e.target.value)} />
-      <ol className="space-y-2" aria-label="Editar etapas">
-        {order.map((original, pos) => (
+      <Input label={t`Nome do funil`} value={name} maxLength={DRAFT_LIMITS.funnelName} onChange={(e) => setName(e.target.value)} />
+      <ol className="space-y-2" aria-label={t`Editar etapas`}>
+        {order.map((original, pos) => {
+          const etapa = pos + 1;
+          return (
           <li key={original} className="flex items-end gap-1.5">
             <div className="min-w-0 flex-1">
               <Input
-                label={`Etapa ${pos + 1}`}
+                label={t`Etapa ${etapa}`}
                 value={stageNames[original]}
                 maxLength={DRAFT_LIMITS.stageName}
                 onChange={(e) => setStageNames((prev) => prev.map((n, i) => (i === original ? e.target.value : n)))}
@@ -172,7 +185,7 @@ function FunnelForm({
               iconOnly
               size="sm"
               variant="secondary"
-              aria-label={`Subir a etapa ${pos + 1}`}
+              aria-label={t`Subir a etapa ${etapa}`}
               disabled={pos === 0}
               onClick={() => move(pos, -1)}
             >
@@ -182,17 +195,18 @@ function FunnelForm({
               iconOnly
               size="sm"
               variant="secondary"
-              aria-label={`Descer a etapa ${pos + 1}`}
+              aria-label={t`Descer a etapa ${etapa}`}
               disabled={pos === order.length - 1}
               onClick={() => move(pos, 1)}
             >
               <ArrowDown className="size-4" aria-hidden="true" />
             </Button>
           </li>
-        ))}
+          );
+        })}
       </ol>
       <StaleNotice stale={stale} onReload={reload} />
-      <FormActions saving={editor.saving} saveDisabled={empty || stale} onCancel={onClose} onSave={save} saveLabel={approval?.onApprove ? "Salvar e seguir" : undefined} />
+      <FormActions saving={editor.saving} saveDisabled={empty || stale} onCancel={onClose} onSave={save} saveLabel={approval?.onApprove ? t`Salvar e seguir` : undefined} />
     </div>
   );
 }

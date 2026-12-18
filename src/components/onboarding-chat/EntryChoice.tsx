@@ -1,4 +1,6 @@
 import type { ReactNode } from "react";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { Building2, CreditCard, Gauge, LayoutDashboard, MessageCircle, SlidersHorizontal, Sparkles } from "lucide-react";
 import { Select } from "@/components/ui/Select";
 import type { EntryNotice, EntryOption } from "@/lib/onboardingEntryChoice";
@@ -30,47 +32,48 @@ export interface EntryChoiceViewProps {
 
 function optionCopy(option: EntryOption, p: EntryChoiceViewProps): { label: string; hint: string; icon: ReactNode } {
   const icon = (node: ReactNode) => node;
+  const etapa = p.stepLabel;
   switch (option) {
     case "open_crm":
       return {
-        label: "Abrir o meu CRM",
-        hint: p.intentMessage ? "Vai direto para Conversas e Funil. A mensagem que você escreveu é descartada." : "Vai direto para Conversas e Funil.",
+        label: t`Abrir o meu CRM`,
+        hint: p.intentMessage ? t`Vai direto para Conversas e Funil. A mensagem que você escreveu é descartada.` : t`Vai direto para Conversas e Funil.`,
         icon: icon(<LayoutDashboard className="size-5" aria-hidden="true" />),
       };
     case "continue":
       return {
-        label: "Continuar a configuração",
-        hint: p.stepLabel ? `Você parou em: ${p.stepLabel}.` : "Volta para a conversa de onde parou.",
+        label: t`Continuar a configuração`,
+        hint: etapa ? t`Você parou em: ${etapa}.` : t`Volta para a conversa de onde parou.`,
         icon: icon(<MessageCircle className="size-5" aria-hidden="true" />),
       };
     case "adjust":
       return {
-        label: "Ajustar a operação conversando",
-        hint: "Nada muda no seu CRM sem o seu clique para montar. O atendente que já existe é mantido.",
+        label: t`Ajustar a operação conversando`,
+        hint: t`Nada muda no seu CRM sem o seu clique para montar. O atendente que já existe é mantido.`,
         icon: icon(<SlidersHorizontal className="size-5" aria-hidden="true" />),
       };
     case "start":
       return {
-        label: "Configurar conversando",
-        hint: "Monto o funil e o atendente com você em poucos minutos.",
+        label: t`Configurar conversando`,
+        hint: t`Monto o funil e o atendente com você em poucos minutos.`,
         icon: icon(<Sparkles className="size-5" aria-hidden="true" />),
       };
     case "create":
       return {
-        label: p.variant === "not_admin" ? "Criar a minha própria empresa" : "Criar outra empresa",
+        label: p.variant === "not_admin" ? t`Criar a minha própria empresa` : t`Criar outra empresa`,
         hint: p.trialNotice,
         icon: icon(<Building2 className="size-5" aria-hidden="true" />),
       };
     case "see_plan":
       return {
-        label: "Ver o plano",
-        hint: "Assine um plano para a IA voltar a funcionar.",
+        label: t`Ver o plano`,
+        hint: t`Assine um plano para a IA voltar a funcionar.`,
         icon: icon(<CreditCard className="size-5" aria-hidden="true" />),
       };
     case "see_usage":
       return {
-        label: "Ver o uso de IA",
-        hint: "Ajuste o teto de gastos do mês para continuar.",
+        label: t`Ver o uso de IA`,
+        hint: t`Ajuste o teto de gastos do mês para continuar.`,
         icon: icon(<Gauge className="size-5" aria-hidden="true" />),
       };
   }
@@ -78,30 +81,34 @@ function optionCopy(option: EntryOption, p: EntryChoiceViewProps): { label: stri
 
 function lead(p: EntryChoiceViewProps): ReactNode {
   const name = <strong className="font-semibold">{p.orgName}</strong>;
+  const etapa = p.stepLabel;
   if (p.variant === "not_admin") {
     return (
       <>
-        Você faz parte de {name}, mas só quem administra a empresa pode configurar o atendimento por aqui. Peça a um
-        administrador, abra o seu CRM ou crie a sua própria empresa.
+        <Trans>Você faz parte de {name}, mas só quem administra a empresa pode configurar o atendimento por aqui. Peça a um
+        administrador, abra o seu CRM ou crie a sua própria empresa.</Trans>
       </>
     );
   }
   if (p.notice === "read_only") {
-    return <>A IA de {name} está pausada porque o plano está em modo leitura. Assine um plano para voltar a configurar conversando.</>;
+    return <><Trans>A IA de {name} está pausada porque o plano está em modo leitura. Assine um plano para voltar a configurar conversando.</Trans></>;
   }
   if (p.notice === "spend_cap") {
-    return <>O teto de gastos de IA de {name} foi atingido neste mês. Ajuste o teto para voltar a configurar conversando.</>;
+    return <><Trans>O teto de gastos de IA de {name} foi atingido neste mês. Ajuste o teto para voltar a configurar conversando.</Trans></>;
   }
   if (p.state === "in_progress") {
     return (
       <>
-        Você começou a configurar {name}
-        {p.stepLabel ? ` e parou em ${p.stepLabel}` : ""}. O que você quer fazer?
+        {p.stepLabel ? (
+          <Trans>Você começou a configurar {name} e parou em {etapa}. O que você quer fazer?</Trans>
+        ) : (
+          <Trans>Você começou a configurar {name}. O que você quer fazer?</Trans>
+        )}
       </>
     );
   }
-  if (p.state === "configured") return <>Você já tem o HNBCRM funcionando em {name}. O que você quer fazer?</>;
-  return <>{name} ainda não foi configurada. O que você quer fazer?</>;
+  if (p.state === "configured") return <><Trans>Você já tem o HNBCRM funcionando em {name}. O que você quer fazer?</Trans></>;
+  return <><Trans>{name} ainda não foi configurada. O que você quer fazer?</Trans></>;
 }
 
 /**
@@ -114,24 +121,24 @@ export function EntryChoiceView(props: EntryChoiceViewProps) {
   return (
     <>
       <CopilotNote>{lead(props)}</CopilotNote>
-      <ConversationCard title="O que você quer fazer?">
+      <ConversationCard title={t`O que você quer fazer?`}>
         <div className="flex flex-col gap-3">
           {intentMessage && (
             <div className="rounded-field bg-surface-sunken px-3 py-2">
-              <p className="text-caption font-medium text-text-secondary">Você escreveu:</p>
+              <p className="text-caption font-medium text-text-secondary"><Trans>Você escreveu:</Trans></p>
               <p className="whitespace-pre-wrap break-words text-sm text-text-primary">{intentMessage}</p>
-              <p className="mt-1 text-caption text-text-muted">Eu uso a sua mensagem no caminho que você escolher.</p>
+              <p className="mt-1 text-caption text-text-muted"><Trans>Eu uso a sua mensagem no caminho que você escolher.</Trans></p>
             </div>
           )}
           {orgs && orgs.length > 1 && onSelectOrg && (
             <Select
-              label="Para qual empresa?"
+              label={t`Para qual empresa?`}
               value={selectedOrgId ?? orgs[0].id}
               options={orgs.map((o) => ({ value: o.id, label: o.name }))}
               onValueChange={onSelectOrg}
             />
           )}
-          <ul className="flex flex-col gap-2" aria-label="Opções">
+          <ul className="flex flex-col gap-2" aria-label={t`Opções`}>
             {options.map((option) => {
               const c = optionCopy(option, props);
               const isPrimary = option === primary;

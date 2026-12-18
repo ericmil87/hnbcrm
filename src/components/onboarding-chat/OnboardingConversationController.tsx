@@ -40,6 +40,8 @@ import { RestartConversationDialog } from "./RestartConversationDialog";
 import { revealInScroller, scrollParentOf } from "@/lib/onboardingScroll";
 import { OnboardingBlockView } from "./blocks/registry";
 import type { BlockContext, LiveFacts } from "./blocks/types";
+import { t as tr } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 
 export const WIZARD_HREF = "/app/configuracao-inicial";
 /** Saída da conversa para o CRM (organização já existe neste ponto). */
@@ -47,6 +49,7 @@ export const APP_HREF = CRM_HOME_HREF;
 export const HISTORY_PAGE = 30;
 
 /** Chips da conversa VAZIA (sem mensagem do hero): neutros e úteis para qualquer negócio. */
+// eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (enviado ao servidor)
 export const GREETING_CHIPS = ["Vendo serviços", "Tenho uma loja", "Tenho uma clínica", "Trabalho com turismo"] as const;
 
 type PendingMeta = Pick<PendingTurn, "userText" | "baselineId" | "startedAt" | "attachmentLabel"> & { turnId: number };
@@ -159,6 +162,7 @@ interface QueuedFile {
 }
 
 function fileLabel(draft: AttachmentDraft): string {
+  // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface)
   return draft.kind === "url" ? "o link" : draft.kind === "audio" ? "o áudio gravado" : draft.name;
 }
 
@@ -292,7 +296,7 @@ export function OnboardingConversationController({
   const runTurn = useCallback(
     (input: { text: string; attachment?: OnboardingAttachment; label?: string }): Promise<OnboardingTurnResult> | null => {
       const text = input.text.trim();
-      const shown = input.attachment ? (input.label ?? "Anexo") : text;
+      const shown = input.attachment ? (input.label ?? tr`Anexo`) : text;
       if (!shown || isStreamingRef.current || !readyRef.current) return null;
       const meta = input.attachment ? { userText: text, attachmentLabel: shown } : { userText: text };
       const turnId = ++turnIdRef.current;
@@ -379,7 +383,7 @@ export function OnboardingConversationController({
         void confirmEmailCode(code)
           .then((r) => {
             if (r.verified) {
-              addNote("E-mail confirmado.");
+              addNote(tr`E-mail confirmado.`);
               if (sessionId && markNotifiedOnce(`email_verified:${sessionId}`)) sendEvent({ kind: "notify", what: "email_verified" });
             } else {
               addNote(confirmResultMessage(r));
@@ -423,12 +427,13 @@ export function OnboardingConversationController({
   const submitAttachment = useCallback(
     async (draft: AttachmentDraft): Promise<SubmitAttachmentResult> => {
       if (isStreamingRef.current || !readyRef.current) {
-        return { ok: false, message: "Espere o Copiloto terminar de responder para enviar." };
+        return { ok: false, message: tr`Espere o Copiloto terminar de responder para enviar.` };
       }
       if (draft.kind !== "url" && emailVerified === false) {
         setQueuedFiles((cur) => [...cur, { id: ++queueIdRef.current, draft }]);
+        const nomeDoArquivo = fileLabel(draft);
         addNote(
-          `Guardei ${fileLabel(draft)} aqui no seu navegador. Assim que você confirmar o e-mail eu leio (mantenha esta página aberta).`
+          tr`Guardei ${nomeDoArquivo} aqui no seu navegador. Assim que você confirmar o e-mail eu leio (mantenha esta página aberta).`
         );
         // Fecha a folha: a conversa mostra o cartão do e-mail (e o aviso, se faltar a ciência).
         return { ok: true };
@@ -440,7 +445,7 @@ export function OnboardingConversationController({
       }
       const r = await uploadAndSend(draft);
       if ("error" in r) return { ok: false, message: r.error };
-      return r.started ? { ok: true } : { ok: false, message: "Não foi possível enviar agora. Tente de novo." };
+      return r.started ? { ok: true } : { ok: false, message: tr`Não foi possível enviar agora. Tente de novo.` };
     },
     [emailVerified, noticeOk, addNote, uploadAndSend]
   );
@@ -453,10 +458,11 @@ export function OnboardingConversationController({
     const first = queuedFiles[0];
     drainingRef.current = true;
     void (async () => {
+      const nomeDoArquivo = fileLabel(first.draft);
       let done = true;
       try {
         const r = await uploadAndSend(first.draft);
-        if ("error" in r) addNote(`Não consegui enviar ${fileLabel(first.draft)}. Anexe de novo para tentar outra vez.`);
+        if ("error" in r) addNote(tr`Não consegui enviar ${nomeDoArquivo}. Anexe de novo para tentar outra vez.`);
         else if (!r.started) done = false;
       } finally {
         drainingRef.current = false;
@@ -519,7 +525,7 @@ export function OnboardingConversationController({
     setLastFailedText(null);
     setLastFailedEvent(null);
     clearError();
-    const r = await onRestart().catch((): RestartResult => ({ ok: false, message: "Não foi possível recomeçar a conversa. Tente de novo." }));
+    const r = await onRestart().catch((): RestartResult => ({ ok: false, message: tr`Não foi possível recomeçar a conversa. Tente de novo.` }));
     if (!r.ok) {
       setRestartState({ busy: false, error: r.message });
       return;
@@ -713,11 +719,11 @@ export function OnboardingConversationController({
       ))}
       {gate && retryAttachment && (
         <Button type="button" variant="secondary" size="sm" loading={retryState.busy} disabled={isStreaming || retryState.busy} onClick={retryAttachment}>
-          Enviar de novo
+          <Trans>Enviar de novo</Trans>
         </Button>
       )}
       <div aria-live="polite">
-        {retryState.busy && uploadPhase && <p className="text-caption text-text-secondary">Enviando o arquivo…</p>}
+        {retryState.busy && uploadPhase && <p className="text-caption text-text-secondary"><Trans>Enviando o arquivo…</Trans></p>}
         {retryState.error && (
           <p role="alert" className="text-sm text-semantic-error">
             {retryState.error}
@@ -756,7 +762,7 @@ export function OnboardingConversationController({
             <CopilotNote>
               {access.kind === "error"
                 ? access.message
-                : "Só quem administra a organização pode montar a operação por aqui. Peça a um administrador ou abra o CRM."}
+                : <Trans>Só quem administra a organização pode montar a operação por aqui. Peça a um administrador ou abra o CRM.</Trans>}
             </CopilotNote>
           </>
         }
@@ -764,7 +770,7 @@ export function OnboardingConversationController({
         typing={false}
         chips={[]}
         composerDisabled
-        composerPlaceholder="Conversa indisponível"
+        composerPlaceholder={tr`Conversa indisponível`}
       />
     );
   }
@@ -783,7 +789,7 @@ export function OnboardingConversationController({
         typing
         chips={[]}
         composerDisabled
-        composerPlaceholder="Abrindo a conversa…"
+        composerPlaceholder={tr`Abrindo a conversa…`}
         preview={preview}
         previewSheet={previewSheet}
       />
@@ -820,7 +826,7 @@ export function OnboardingConversationController({
           {orgPicker}
           {isEmpty && !pendingIntent && (
             <CopilotNote>
-              Oi! Vou montar o seu CRM com você em poucos minutos. Me conta em uma frase: o que você vende?
+              <Trans>Oi! Vou montar o seu CRM com você em poucos minutos. Me conta em uma frase: o que você vende?</Trans>
             </CopilotNote>
           )}
           {emailIntro}

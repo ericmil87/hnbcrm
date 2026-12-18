@@ -37,12 +37,24 @@ msgstr ""
 msgid " · cobrado {anualBrl} por ano"
 msgstr ""
 
+#: src/components/onboarding-chat/DraftPreviewPanel.tsx
+msgid " (a fazer)"
+msgstr ""
+
 #: src/components/contacts/detail/ContactOptOutControl.tsx
 msgid " (desde {desde})"
 msgstr ""
 
 #: src/components/central/CentralPage.tsx
 msgid " (em implantação)"
+msgstr ""
+
+#: src/components/onboarding-chat/DraftPreviewPanel.tsx
+msgid " (etapa atual)"
+msgstr ""
+
+#: src/components/onboarding-chat/DraftPreviewPanel.tsx
+msgid " (feito)"
 msgstr ""
 
 #: src/components/central/CentralPage.tsx
@@ -89,6 +101,14 @@ msgstr ""
 msgid ": {label} não pode ser desligado"
 msgstr ""
 
+#: src/components/onboarding-chat/blocks/draftParts.tsx
+msgid ": {motivo}. Edite o nome para continuar; não há como liberar."
+msgstr ""
+
+#: src/components/onboarding-chat/blocks/ConhecimentoListaBlock.tsx
+msgid "· <0>{flaggedLabel}</0> marcado(s) para revisão"
+msgstr ""
+
 #: src/components/landing/featuresCatalog.ts
 msgid "\"Quem pediu preço hoje?\" Ele responde e já oferece o próximo passo."
 msgstr ""
@@ -105,12 +125,25 @@ msgstr ""
 msgid "(controle)"
 msgstr ""
 
+#: src/components/onboarding-chat/blocks/OperacaoProntaBlock.tsx
+#: src/components/onboarding-chat/blocks/OperacaoProntaBlock.tsx
+msgid "(feito)"
+msgstr ""
+
 #: src/components/forms/builder/ConditionalLogicEditor.tsx
 msgid "(sem rótulo)"
 msgstr ""
 
 #: src/components/campaigns/steps/StepAudience.tsx
 msgid "(vazio)"
+msgstr ""
+
+#: src/components/onboarding-chat/blocks/UploadProgressoBlock.tsx
+msgid "{added} item adicionado à base de conhecimento."
+msgstr ""
+
+#: src/components/onboarding-chat/blocks/UploadProgressoBlock.tsx
+msgid "{added} itens adicionados à base de conhecimento."
 msgstr ""
 
 #: src/components/onboarding/WizardInviteResults.tsx
@@ -172,6 +205,18 @@ msgstr ""
 
 #: src/components/ai/AttendantChatView.tsx
 msgid "{attendantName} está digitando…"
+msgstr ""
+
+#: src/components/onboarding-chat/blocks/ConectarCanalBlock.tsx
+msgid "{autoLabel} ativado"
+msgstr ""
+
+#: src/components/onboarding-chat/blocks/ConectarCanalBlock.tsx
+msgid "{autoLabel} ativado antes da hora. As respostas saem sem revisão"
+msgstr ""
+
+#: src/components/onboarding-chat/blocks/ConectarCanalBlock.tsx
+msgid "{autoLabel} está ligado: as respostas saem sem revisão."
 msgstr ""
 
 #: src/components/central/MarketingTab.tsx
@@ -335,6 +380,14 @@ msgstr ""
 msgid "{feitos} de {total} passos configurados. O que falta fica em “Primeiros passos”, no Painel, até você concluir."
 msgstr ""
 
+#: src/components/onboarding-chat/blocks/UploadProgressoBlock.tsx
+msgid "{flagged} item marcado para você revisar antes de usar."
+msgstr ""
+
+#: src/components/onboarding-chat/blocks/UploadProgressoBlock.tsx
+msgid "{flagged} itens marcados para você revisar antes de usar."
+msgstr ""
+
 #: src/components/groups/posts/GroupPostWizard.tsx
 msgid "{groupCount} · {sampleGroupName}"
 msgstr ""
@@ -393,6 +446,18 @@ msgstr ""
 
 #: src/components/inbox/DeferredMedia.tsx
 msgid "{label}: {why}"
+msgstr ""
+
+#: src/components/onboarding-chat/StageProgress.tsx
+msgid "{label}: a fazer"
+msgstr ""
+
+#: src/components/onboarding-chat/StageProgress.tsx
+msgid "{label}: etapa atual"
+msgstr ""
+
+#: src/components/onboarding-chat/StageProgress.tsx
+msgid "{label}: feito"
 msgstr ""
 
 #: src/components/inbox/DeferredMedia.tsx
@@ -503,6 +568,10 @@ msgstr ""
 msgid "{n} selecionados"
 msgstr ""
 
+#: src/components/onboarding-chat/EntryChoice.tsx
+msgid "{name} ainda não foi configurada. O que você quer fazer?"
+msgstr ""
+
 #: src/components/campaigns/steps/StepAudience.tsx
 msgid "{nome} (IA)"
 msgstr ""
@@ -514,6 +583,10 @@ msgstr ""
 #: src/components/forms/builder/CrmMappingSelect.tsx
 #: src/components/forms/builder/CrmMappingSelect.tsx
 msgid "{nome} (personalizado)"
+msgstr ""
+
+#: src/components/onboarding-chat/blocks/OperacaoProntaBlock.tsx
+msgid "{nomeAtendente} atendendo"
 msgstr ""
 
 #: src/components/landing/pricing/pricingCopy.ts
@@ -540,6 +613,10 @@ msgstr ""
 msgid "{notFound} não foram encontrados"
 msgstr ""
 
+#: src/components/org/OrgSwitcher.tsx
+msgid "{novidades} novidades"
+msgstr ""
+
 #: src/components/contacts/phoneImport/PhoneContactsImportPage.tsx
 msgid "{novos} novo(s) · {atualizados} atualizado(s) · {semMudanca} sem mudança"
 msgstr ""
@@ -550,6 +627,10 @@ msgstr ""
 
 #: src/components/landing/sections/S6PriceSummary.tsx
 msgid "{numbers} números de WhatsApp"
+msgstr ""
+
+#: src/components/onboarding-chat/blocks/UploadProgressoBlock.tsx
+msgid "{origem}: leitura"
 msgstr ""
 
 #: src/components/central/MarketingTab.tsx
@@ -623,6 +704,14 @@ msgstr ""
 
 #: src/components/forms/builder/StepManager.tsx
 msgid "{quantidadeCampos} campos"
+msgstr ""
+
+#: src/components/onboarding-chat/blocks/OperacaoProntaBlock.tsx
+msgid "{quantidadeConhecimento} informação para responder"
+msgstr ""
+
+#: src/components/onboarding-chat/blocks/OperacaoProntaBlock.tsx
+msgid "{quantidadeConhecimento} informações para responder"
 msgstr ""
 
 #: src/components/DashboardOverview.tsx
@@ -796,6 +885,10 @@ msgstr ""
 msgid "{totalVisitantes} visitantes"
 msgstr ""
 
+#: src/components/onboarding-chat/blocks/TraducaoCartaoBlock.tsx
+msgid "{traducao}: {estado}"
+msgstr ""
+
 #: src/components/central/OverviewTab.tsx
 msgid "{transfersText} transferências de departamento"
 msgstr ""
@@ -869,6 +962,11 @@ msgstr ""
 msgid "+ {precoUnidade} por unidade adicional"
 msgstr ""
 
+#: src/components/onboarding-chat/blocks/ConhecimentoListaBlock.tsx
+#: src/components/onboarding-chat/blocks/RespostasRapidasBlock.tsx
+msgid "+ {restantes} na conversa"
+msgstr ""
+
 #: src/components/landing/pricing/PlanCards.tsx
 msgid "+ {unidadeBrl} por unidade"
 msgstr ""
@@ -879,6 +977,14 @@ msgstr ""
 
 #: src/components/calendar/DayCell.tsx
 msgid "+{overflowCount} mais"
+msgstr ""
+
+#: src/components/onboarding-chat/blocks/FunilPreviewBlock.tsx
+msgid "<0>{bloqueados}</0> nome precisa ser editado(s) antes de montar a operação."
+msgstr ""
+
+#: src/components/onboarding-chat/blocks/FunilPreviewBlock.tsx
+msgid "<0>{bloqueados}</0> nomes precisam ser editado(s) antes de montar a operação."
 msgstr ""
 
 #: src/components/leads/DeleteLeadDialog.tsx
@@ -921,12 +1027,28 @@ msgstr ""
 msgid "<0>{taskCount}</0> tarefa(s) vinculada(s) serão desvinculadas (não excluídas)"
 msgstr ""
 
+#: src/components/onboarding-chat/blocks/ConhecimentoListaBlock.tsx
+msgid "<0>{totalLabel}</0> fato"
+msgstr ""
+
+#: src/components/onboarding-chat/blocks/ConhecimentoListaBlock.tsx
+msgid "<0>{totalLabel}</0> fatos"
+msgstr ""
+
 #: src/components/landing/pricing/ServicesBlock.tsx
 msgid "<0>Acompanhamento mensal (opcional):</0> <1>{textoAcompanhamento}</1>"
 msgstr ""
 
 #: src/components/landing/sections/S7Services.tsx
 msgid "<0>Acompanhamento mensal:</0> <1>{mensal}/mês, com {horas} horas de ajustes e orientação depois da implantação.</1> Opcional."
+msgstr ""
+
+#: src/components/onboarding-chat/blocks/UploadProgressoBlock.tsx
+msgid "<0>Li</0> {rotulo}"
+msgstr ""
+
+#: src/components/onboarding-chat/blocks/UploadProgressoBlock.tsx
+msgid "<0>Não consegui ler</0> {rotulo}"
 msgstr ""
 
 #: src/components/landing/pricing/PricingSection.tsx
@@ -1010,6 +1132,8 @@ msgstr ""
 #: src/components/onboarding-chat/blocks/AplicarOperacaoBlock.tsx
 #: src/components/onboarding-chat/blocks/AtivarIaBlock.tsx
 #: src/components/onboarding-chat/blocks/AtivarIaBlock.tsx
+#: src/components/onboarding-chat/blocks/OperacaoProntaBlock.tsx
+#: src/components/onboarding-chat/OnboardingConversation.tsx
 msgid "A conversa ainda não está pronta. Tente em instantes."
 msgstr ""
 
@@ -1023,6 +1147,14 @@ msgstr ""
 
 #: src/components/handoffs/AssumeFromPushDialog.tsx
 msgid "A conversa passa a ser sua e a IA deixa de responder nela."
+msgstr ""
+
+#: src/components/onboarding-chat/RestartConversationDialog.tsx
+msgid "A conversa recomeça, mas o que já foi criado no seu CRM continua lá. Para mudar o funil ou o atendente, use as Configurações ou ajuste por aqui e aplique de novo: o atendente atual é mantido e um funil igual ao de hoje não é criado de novo."
+msgstr ""
+
+#: src/components/onboarding-chat/RestartConversationDialog.tsx
+msgid "A conversa volta para o começo: as mensagens, os cartões, as aprovações e o rascunho desta configuração saem da tela, e os arquivos que você enviou nela são apagados."
 msgstr ""
 
 #: src/components/contacts/phoneImport/PhoneImportTriageView.tsx
@@ -1076,6 +1208,10 @@ msgstr ""
 
 #: src/components/groups/posts/StepContent.tsx
 msgid "A IA da organização (ou a IA em grupos) está desligada. Ative em Configurações → IA antes de salvar esta publicação."
+msgstr ""
+
+#: src/components/onboarding-chat/EntryChoice.tsx
+msgid "A IA de {name} está pausada porque o plano está em modo leitura. Assine um plano para voltar a configurar conversando."
 msgstr ""
 
 #: src/components/onboarding/v2/StepExtras.tsx
@@ -1319,9 +1455,21 @@ msgstr ""
 msgid "Abrindo"
 msgstr ""
 
+#: src/components/onboarding-chat/OnboardingConversationController.tsx
+msgid "Abrindo a conversa…"
+msgstr ""
+
+#: src/components/onboarding-chat/OnboardingTestScreen.tsx
+msgid "Abrindo o teste…"
+msgstr ""
+
 #: src/components/inbox/MetaSpecialCard.tsx
 #: src/components/layout/AuthLayout.tsx
 msgid "Abrir"
+msgstr ""
+
+#: src/components/onboarding-chat/blocks/ProximosPassosBlock.tsx
+msgid "Abrir a comunidade"
 msgstr ""
 
 #: src/components/leads/detail/LeadTasksTab.tsx
@@ -1379,6 +1527,8 @@ msgid "Abrir o lead {titulo} no funil"
 msgstr ""
 
 #: src/components/landing/LandingHeader.tsx
+#: src/components/onboarding-chat/blocks/OperacaoProntaBlock.tsx
+#: src/components/onboarding-chat/EntryChoice.tsx
 msgid "Abrir o meu CRM"
 msgstr ""
 
@@ -1551,6 +1701,11 @@ msgstr ""
 msgid "Adicionar etiqueta…"
 msgstr ""
 
+#: src/components/onboarding-chat/blocks/ConhecimentoListaBlock.tsx
+#: src/components/onboarding-chat/blocks/ConhecimentoListaBlock.tsx
+msgid "Adicionar fato"
+msgstr ""
+
 #: src/components/CreateTaskModal.tsx
 msgid "Adicionar item ao checklist"
 msgstr ""
@@ -1694,6 +1849,10 @@ msgstr ""
 msgid "Ainda não há conta com este e-mail. Crie uma senha."
 msgstr ""
 
+#: src/components/onboarding-chat/blocks/ConhecimentoListaBlock.tsx
+msgid "Ainda não há nada aqui. Conte sobre o seu negócio ou envie um material."
+msgstr ""
+
 #: src/components/forms/FormExperimentPage.tsx
 msgid "Ainda não iniciado"
 msgstr ""
@@ -1716,7 +1875,14 @@ msgstr ""
 
 #: src/components/onboarding-chat/blocks/ApprovableCard.tsx
 #: src/components/onboarding-chat/blocks/ApprovableCard.tsx
+#: src/components/onboarding-chat/blocks/RespostasRapidasBlock.tsx
+#: src/components/onboarding-chat/blocks/ResumoNegocioBlock.tsx
+#: src/components/onboarding-chat/blocks/TraducaoCartaoBlock.tsx
 msgid "Ajustar"
+msgstr ""
+
+#: src/components/onboarding-chat/EntryChoice.tsx
+msgid "Ajustar a operação conversando"
 msgstr ""
 
 #: src/components/ai/AttendantSimulator.tsx
@@ -1727,8 +1893,16 @@ msgstr ""
 msgid "Ajustar mais opções"
 msgstr ""
 
+#: src/components/onboarding-chat/EntryChoice.tsx
+msgid "Ajuste o teto de gastos do mês para continuar."
+msgstr ""
+
 #: src/components/notifications/UnsubscribePage.tsx
 msgid "Ajuste os e-mails de cobrança do HNBCRM."
+msgstr ""
+
+#: src/components/onboarding-chat/useDraftEditor.ts
+msgid "Ajuste salvo"
 msgstr ""
 
 #: src/components/campaigns/steps/GroupAudienceTabs.tsx
@@ -1786,6 +1960,10 @@ msgstr ""
 msgid "AMANHÃ"
 msgstr ""
 
+#: src/components/onboarding-chat/blocks/PersonaCardBlock.tsx
+msgid "Amigável"
+msgstr ""
+
 #: src/components/campaigns/steps/GroupAudienceTabs.tsx
 #: src/components/campaigns/steps/StepAudience.tsx
 msgid "Amostra"
@@ -1826,6 +2004,7 @@ msgstr ""
 
 #: src/components/campaigns/steps/StepMessage.tsx
 #: src/components/campaigns/steps/StepMessage.tsx
+#: src/components/onboarding-chat/OnboardingConversationController.tsx
 msgid "Anexo"
 msgstr ""
 
@@ -2115,6 +2294,10 @@ msgstr ""
 msgid "As senhas não coincidem."
 msgstr ""
 
+#: src/components/onboarding-chat/EntryChoice.tsx
+msgid "Assine um plano para a IA voltar a funcionar."
+msgstr ""
+
 #: src/components/notifications/TelegramCard.tsx
 msgid "Assistente"
 msgstr ""
@@ -2147,6 +2330,7 @@ msgid "Assunto do email"
 msgstr ""
 
 #: src/components/inbox/QuickReplies.tsx
+#: src/components/onboarding-chat/blocks/RespostasRapidasBlock.tsx
 msgid "Atalho"
 msgstr ""
 
@@ -2183,6 +2367,7 @@ msgid "Atende clientes do Brasil e de fora, com o país padrão da sua empresa."
 msgstr ""
 
 #: src/components/landing/sections/S3Team.tsx
+#: src/components/onboarding-chat/dev/OnboardingShowcase.tsx
 #: src/components/TeamPage.tsx
 msgid "Atendente"
 msgstr ""
@@ -2198,6 +2383,9 @@ msgstr ""
 #: src/components/inbox/MessageBubble.tsx
 #: src/components/landing/featuresCatalog.ts
 #: src/components/landing/featuresCatalog.ts
+#: src/components/onboarding-chat/OnboardingTestScreen.tsx
+#: src/components/onboarding-chat/tutorial/tutorialCards.ts
+#: src/components/onboarding-chat/tutorial/tutorialCards.ts
 msgid "Atendente IA"
 msgstr ""
 
@@ -2335,6 +2523,10 @@ msgstr ""
 msgid "Atribuir leads"
 msgstr ""
 
+#: src/components/onboarding-chat/DraftPreviewPanel.tsx
+msgid "Atualiza enquanto você conversa. Nada é criado antes do seu clique."
+msgstr ""
+
 #: src/components/landing/sections/S2MachineCopy.ts
 msgid "Atualiza sozinho"
 msgstr ""
@@ -2360,12 +2552,21 @@ msgstr ""
 msgid "Atualizar"
 msgstr ""
 
+#: src/components/onboarding-chat/blocks/OperacaoProntaBlock.tsx
+msgid "Atualizar a operação"
+msgstr ""
+
 #: src/components/DashboardOverview.tsx
 msgid "Atualizar resumo dos funis"
 msgstr ""
 
 #: src/components/campaigns/WhatsAppPreview.tsx
+#: src/components/onboarding-chat/blocks/UploadProgressoBlock.tsx
 msgid "Áudio"
+msgstr ""
+
+#: src/components/onboarding-chat/tutorial/tutorialCards.ts
+msgid "Áudio e imagem"
 msgstr ""
 
 #: src/components/landing/featuresCatalog.ts
@@ -2412,6 +2613,11 @@ msgstr ""
 
 #: src/components/inbox/MessageBubble.tsx
 msgid "Aviso da agenda<0> (mensagem automática da agenda: aviso de mudança de horário ou lembrete)</0>"
+msgstr ""
+
+#: src/components/onboarding-chat/tutorial/tutorialCards.ts
+#: src/components/onboarding-chat/tutorial/tutorialCards.ts
+msgid "Aviso no celular"
 msgstr ""
 
 #: src/components/onboarding-chat/blocks/AvisoMateriaisBlock.tsx
@@ -2797,6 +3003,10 @@ msgstr ""
 msgid "Campos sem etapa não serão exibidos no formulário. Atribua-os a uma etapa abaixo."
 msgstr ""
 
+#: src/components/onboarding-chat/blocks/FunilPreviewBlock.tsx
+msgid "Campos: {camposTexto}"
+msgstr ""
+
 #: src/components/landing/sections/S3Team.tsx
 msgid "Canais"
 msgstr ""
@@ -2895,6 +3105,9 @@ msgstr ""
 #: src/components/leads/DeleteLeadDialog.tsx
 #: src/components/ManageStagesModal.tsx
 #: src/components/notifications/TelegramCard.tsx
+#: src/components/onboarding-chat/blocks/draftParts.tsx
+#: src/components/onboarding-chat/RestartConversationDialog.tsx
+#: src/components/org/OrgSwitcher.tsx
 #: src/components/TasksPage.tsx
 msgid "Cancelar"
 msgstr ""
@@ -2963,6 +3176,7 @@ msgstr ""
 #: src/components/inbox/NewConversationModal.tsx
 #: src/components/inbox/QuickReplies.tsx
 #: src/components/leads/DeleteLeadDialog.tsx
+#: src/components/onboarding-chat/OnboardingChatPage.tsx
 msgid "Carregando…"
 msgstr ""
 
@@ -2978,7 +3192,12 @@ msgid "Carregar mais submissões"
 msgstr ""
 
 #: src/components/inbox/ConversationThread.tsx
+#: src/components/onboarding-chat/OnboardingChatView.tsx
 msgid "Carregar mensagens anteriores"
+msgstr ""
+
+#: src/components/onboarding-chat/tutorial/OnboardingTutorial.tsx
+msgid "Cartão {numero} de {totalCartoes}"
 msgstr ""
 
 #: src/components/notifications/TelegramCard.tsx
@@ -3034,6 +3253,10 @@ msgstr ""
 msgid "Cerca de 2 minutos"
 msgstr ""
 
+#: src/components/onboarding-chat/blocks/PersonaCardBlock.tsx
+msgid "Chama você quando: {gatilhos}."
+msgstr ""
+
 #: src/components/CreateViewModal.tsx
 msgid "Chat do site"
 msgstr ""
@@ -3060,6 +3283,7 @@ msgstr ""
 #: src/components/ContactsPage.tsx
 #: src/components/CreateContactModal.tsx
 #: src/components/forms/builder/CrmMappingSelect.tsx
+#: src/components/onboarding-chat/blocks/ResumoNegocioBlock.tsx
 msgid "Cidade"
 msgstr ""
 
@@ -3069,6 +3293,13 @@ msgstr ""
 
 #: src/components/onboarding-chat/blocks/AvisoMateriaisBlock.tsx
 msgid "Ciência registrada. Já pode enviar materiais."
+msgstr ""
+
+#: src/components/onboarding-chat/tutorial/tutorialCards.ts
+#: src/components/onboarding-chat/tutorial/tutorialCards.ts
+#: src/components/onboarding-chat/tutorial/tutorialCards.ts
+#: src/components/onboarding-chat/tutorial/tutorialCards.ts
+msgid "Cliente"
 msgstr ""
 
 #: src/components/landing/kit/KitShowcase.tsx
@@ -3082,6 +3313,10 @@ msgstr ""
 
 #: src/components/landing/dayInTheLife.ts
 msgid "Cliente pergunta se abre no sábado"
+msgstr ""
+
+#: src/components/onboarding-chat/tutorial/tutorialCards.ts
+msgid "Clientes de outros idiomas"
 msgstr ""
 
 #: src/components/landing/kit/KitShowcase.tsx
@@ -3229,6 +3464,10 @@ msgstr ""
 msgid "Começa escrevendo rascunhos para você aprovar. O automático é você quem libera, quando confiar."
 msgstr ""
 
+#: src/components/onboarding-chat/OnboardingChatPage.tsx
+msgid "Começar"
+msgstr ""
+
 #: src/components/onboarding-chat/attachments/VoiceSheet.tsx
 msgid "Começar a gravar"
 msgstr ""
@@ -3264,6 +3503,10 @@ msgstr ""
 msgid "Como funciona"
 msgstr ""
 
+#: src/components/onboarding-chat/tutorial/OnboardingTutorial.tsx
+msgid "Como funciona no dia a dia"
+msgstr ""
+
 #: src/components/landing/pricing/pricingCopy.ts
 msgid "Como funciona o teste?"
 msgstr ""
@@ -3278,6 +3521,10 @@ msgstr ""
 
 #: src/components/contacts/phoneImport/PhoneContactsImportPage.tsx
 msgid "Como tirar os contatos do celular"
+msgstr ""
+
+#: src/components/onboarding-chat/blocks/PersonaCardBlock.tsx
+msgid "Como trata o cliente"
 msgstr ""
 
 #: src/components/HandoffQueue.tsx
@@ -3360,6 +3607,7 @@ msgstr ""
 #: src/components/calendar/TaskQuickView.tsx
 #: src/components/contacts/phoneImport/PhoneOutOfCrmDialog.tsx
 #: src/components/leads/detail/LeadTasksTab.tsx
+#: src/components/onboarding-chat/tutorial/OnboardingTutorial.tsx
 #: src/components/TasksPage.tsx
 msgid "Concluir"
 msgstr ""
@@ -3397,6 +3645,20 @@ msgstr ""
 msgid "Conectando"
 msgstr ""
 
+#: src/components/onboarding-chat/blocks/OperacaoProntaBlock.tsx
+msgid "Conectar depois"
+msgstr ""
+
+#: src/components/onboarding-chat/blocks/ProximosPassosBlock.tsx
+msgid "Conectar número"
+msgstr ""
+
+#: src/components/onboarding-chat/blocks/ConectarCanalBlock.tsx
+#: src/components/onboarding-chat/blocks/OperacaoProntaBlock.tsx
+#: src/components/onboarding-chat/blocks/ProximosPassosBlock.tsx
+msgid "Conectar o WhatsApp"
+msgstr ""
+
 #: src/components/onboarding/v2/StepWhatsapp.tsx
 msgid "Conectar outro número"
 msgstr ""
@@ -3421,6 +3683,10 @@ msgstr ""
 msgid "Conecte o WhatsApp."
 msgstr ""
 
+#: src/components/onboarding-chat/dev/OnboardingShowcase.tsx
+msgid "Conexão"
+msgstr ""
+
 #: src/components/campaigns/steps/StepChannel.tsx
 msgid "Conexão desatualizada"
 msgstr ""
@@ -3432,6 +3698,10 @@ msgstr ""
 
 #: src/components/forms/FormBuilderPage.tsx
 msgid "Config"
+msgstr ""
+
+#: src/components/onboarding-chat/StageProgress.tsx
+msgid "Configuração concluída"
 msgstr ""
 
 #: src/components/onboarding/v2/OnboardingWizardV2.tsx
@@ -3475,6 +3745,10 @@ msgstr ""
 msgid "Configurado"
 msgstr ""
 
+#: src/components/onboarding-chat/OnboardingChatPage.tsx
+msgid "Configurando <0>{nomeOrg}</0>"
+msgstr ""
+
 #: src/components/onboarding/v2/StepDone.tsx
 msgid "Configurar"
 msgstr ""
@@ -3495,8 +3769,17 @@ msgstr ""
 msgid "Configurar colunas"
 msgstr ""
 
+#: src/components/onboarding-chat/EntryChoice.tsx
 #: src/components/onboarding/v2/OnboardingWizardV2View.tsx
 msgid "Configurar conversando"
+msgstr ""
+
+#: src/components/onboarding-chat/OnboardingChatView.tsx
+msgid "Configure o seu CRM conversando com o Copiloto"
+msgstr ""
+
+#: src/components/onboarding-chat/OnboardingChatPage.tsx
+msgid "Configure o seu CRM conversando com o Copiloto do HNBCRM."
 msgstr ""
 
 #: src/components/CloseReasonModal.tsx
@@ -3564,6 +3847,10 @@ msgstr ""
 
 #: src/components/auth/EmailEntryCard.tsx
 msgid "Conta encontrada. Digite sua senha."
+msgstr ""
+
+#: src/components/onboarding-chat/OnboardingChatPage.tsx
+msgid "Conta pronta. Agora me diga o nome da sua empresa para eu criar o espaço dela no HNBCRM."
 msgstr ""
 
 #: src/components/campaigns/steps/GroupAudienceTabs.tsx
@@ -3660,6 +3947,10 @@ msgstr ""
 msgid "Conte sobre o seu negócio"
 msgstr ""
 
+#: src/components/onboarding-chat/DraftPreviewPanel.tsx
+msgid "Conte sobre o seu negócio e a prévia aparece aqui: funil, atendente e o que ele sabe."
+msgstr ""
+
 #: src/components/onboarding-chat/attachments/VoiceSheet.tsx
 msgid "Conte sobre o seu negócio falando. Dá para gravar até {minutos} minutos (2 MB). Você ouve antes de enviar."
 msgstr ""
@@ -3685,6 +3976,10 @@ msgstr ""
 #: src/components/onboarding/v2/StepAttendant.tsx
 #: src/components/onboarding/v2/StepTeam.tsx
 msgid "Continuar"
+msgstr ""
+
+#: src/components/onboarding-chat/EntryChoice.tsx
+msgid "Continuar a configuração"
 msgstr ""
 
 #: src/components/onboarding/OnboardingChecklist.tsx
@@ -3779,6 +4074,10 @@ msgstr ""
 msgid "Conversa com Copiloto HNBCRM, para começar agora"
 msgstr ""
 
+#: src/components/onboarding-chat/OnboardingChatView.tsx
+msgid "Conversa com o Copiloto HNBCRM"
+msgstr ""
+
 #: src/components/inbox/ConversationListItem.tsx
 msgid "Conversa de grupo, {canal}"
 msgstr ""
@@ -3806,6 +4105,10 @@ msgstr ""
 #: src/components/inbox/ConversationActionsMenu.tsx
 #: src/components/leads/DeleteLeadDialog.tsx
 msgid "Conversa excluída permanentemente"
+msgstr ""
+
+#: src/components/onboarding-chat/OnboardingConversationController.tsx
+msgid "Conversa indisponível"
 msgstr ""
 
 #: src/components/inbox/NewConversationModal.tsx
@@ -3898,8 +4201,16 @@ msgstr ""
 msgid "Convertidos"
 msgstr ""
 
+#: src/components/onboarding-chat/blocks/ProximosPassosBlock.tsx
+msgid "Convidar a equipe"
+msgstr ""
+
 #: src/components/onboarding/v2/StepTeam.tsx
 msgid "Convidar e continuar"
+msgstr ""
+
+#: src/components/onboarding-chat/blocks/ProximosPassosBlock.tsx
+msgid "Convidar pessoas"
 msgstr ""
 
 #: src/components/onboarding/v2/StepTeam.tsx
@@ -3987,6 +4298,8 @@ msgstr ""
 #: src/components/landing/sections/HeroChat.tsx
 #: src/components/landing/sections/HeroChat.tsx
 #: src/components/landing/sections/S3Team.tsx
+#: src/components/onboarding-chat/MessageItem.tsx
+#: src/components/onboarding-chat/tutorial/tutorialCards.ts
 msgid "Copiloto"
 msgstr ""
 
@@ -3995,7 +4308,12 @@ msgid "Copiloto — arraste para reposicionar"
 msgstr ""
 
 #: src/components/landing/kit/KitShowcase.tsx
+#: src/components/onboarding-chat/OnboardingChatView.tsx
 msgid "Copiloto HNBCRM"
+msgstr ""
+
+#: src/components/onboarding-chat/tutorial/tutorialCards.ts
+msgid "Copiloto: pergunte em vez de procurar"
 msgstr ""
 
 #: src/components/EditBoardModal.tsx
@@ -4110,6 +4428,7 @@ msgstr ""
 #: src/components/CreateTaskModal.tsx
 #: src/components/forms/experiment/ExperimentSetupModal.tsx
 #: src/components/forms/FormListPage.tsx
+#: src/components/org/OrgSwitcher.tsx
 msgid "Criando..."
 msgstr ""
 
@@ -4121,8 +4440,13 @@ msgstr ""
 #: src/components/funnel/QuickAddLead.tsx
 #: src/components/inbox/ConversationActionsMenu.tsx
 #: src/components/inbox/QuickReplies.tsx
+#: src/components/org/OrgSwitcher.tsx
 #: src/components/RecentActivityWidget.tsx
 msgid "Criar"
+msgstr ""
+
+#: src/components/onboarding-chat/EntryChoice.tsx
+msgid "Criar a minha própria empresa"
 msgstr ""
 
 #: src/components/CampaignsPage.tsx
@@ -4186,7 +4510,12 @@ msgstr ""
 
 #: src/components/layout/AuthLayout.tsx
 #: src/components/layout/AuthLayout.tsx
+#: src/components/onboarding-chat/OnboardingChatPage.tsx
 msgid "Criar organização"
+msgstr ""
+
+#: src/components/onboarding-chat/EntryChoice.tsx
+msgid "Criar outra empresa"
 msgstr ""
 
 #: src/components/forms/FormListPage.tsx
@@ -4204,6 +4533,10 @@ msgstr ""
 #: src/components/forms/experiment/ExperimentSetupModal.tsx
 #: src/components/forms/FormBuilderPage.tsx
 msgid "Criar Teste A/B"
+msgstr ""
+
+#: src/components/onboarding-chat/OnboardingChatPage.tsx
+msgid "Crie a organização para continuar"
 msgstr ""
 
 #: src/components/forms/FormListPage.tsx
@@ -4266,6 +4599,10 @@ msgstr ""
 #: src/components/landing/pricing/PricingCalculatorView.tsx
 #: src/components/landing/pricing/PricingCalculatorView.tsx
 msgid "Dá {precoPorPessoa} por pessoa atendida, usando a franquia inteira."
+msgstr ""
+
+#: src/components/onboarding-chat/blocks/ConhecimentoListaBlock.tsx
+msgid "Da imagem"
 msgstr ""
 
 #: src/components/onboarding/v2/StepBusiness.tsx
@@ -4514,6 +4851,10 @@ msgstr ""
 msgid "Descer"
 msgstr ""
 
+#: src/components/onboarding-chat/blocks/FunilPreviewBlock.tsx
+msgid "Descer a etapa {etapa}"
+msgstr ""
+
 #: src/components/campaigns/steps/StepChannel.tsx
 #: src/components/inbox/NewConversationModal.tsx
 msgid "Desconectado"
@@ -4536,6 +4877,10 @@ msgstr ""
 
 #: src/components/landing/pricing/PricingCalculatorView.tsx
 msgid "Desconto do plano anual"
+msgstr ""
+
+#: src/components/onboarding-chat/blocks/PersonaCardBlock.tsx
+msgid "Descontraído"
 msgstr ""
 
 #: src/components/calendar/CalendarEventModal.tsx
@@ -4609,6 +4954,14 @@ msgstr ""
 
 #: src/components/contacts/phoneImport/PhoneContactsImportPage.tsx
 msgid "Desfazer importação"
+msgstr ""
+
+#: src/components/onboarding-chat/blocks/TraducaoCartaoBlock.tsx
+msgid "Desligada"
+msgstr ""
+
+#: src/components/onboarding-chat/blocks/TraducaoCartaoBlock.tsx
+msgid "Desligada: as mensagens aparecem como o cliente escreveu."
 msgstr ""
 
 #: src/components/notifications/NotificationPreferencesView.tsx
@@ -4823,6 +5176,8 @@ msgstr ""
 
 #: src/components/ai/AttendantChatView.tsx
 #: src/components/inbox/ConversationListItem.tsx
+#: src/components/onboarding-chat/OnboardingChatView.tsx
+#: src/components/onboarding-chat/OnboardingChatView.tsx
 msgid "digitando…"
 msgstr ""
 
@@ -4925,8 +5280,20 @@ msgstr ""
 msgid "Divisor"
 msgstr ""
 
+#: src/components/onboarding-chat/blocks/ConhecimentoListaBlock.tsx
+msgid "Do áudio"
+msgstr ""
+
 #: src/components/contacts/phoneImport/PhoneImportLink.tsx
 msgid "Do celular"
+msgstr ""
+
+#: src/components/onboarding-chat/blocks/ConhecimentoListaBlock.tsx
+msgid "Do PDF"
+msgstr ""
+
+#: src/components/onboarding-chat/blocks/ConhecimentoListaBlock.tsx
+msgid "Do site"
 msgstr ""
 
 #: src/components/landing/Footer.tsx
@@ -5022,6 +5389,10 @@ msgstr ""
 msgid "e podem ser exportados a qualquer momento"
 msgstr ""
 
+#: src/components/onboarding-chat/blocks/ProximosPassosBlock.tsx
+msgid "É por onde os seus clientes falam com você."
+msgstr ""
+
 #: src/components/landing/pricing/pricingCopy.ts
 msgid "E se eu atrasar o pagamento?"
 msgstr ""
@@ -5062,6 +5433,10 @@ msgstr ""
 msgid "E-mail confirmado"
 msgstr ""
 
+#: src/components/onboarding-chat/OnboardingConversationController.tsx
+msgid "E-mail confirmado."
+msgstr ""
+
 #: src/components/forms/builder/FormSettingsPanel.tsx
 #: src/components/forms/builder/FormSettingsPanel.tsx
 msgid "E-mail de confirmação"
@@ -5084,6 +5459,8 @@ msgstr ""
 #: src/components/forms/FormBuilderPage.tsx
 #: src/components/forms/FormListPage.tsx
 #: src/components/inbox/TranslationPreviewRow.tsx
+#: src/components/onboarding-chat/blocks/ConhecimentoListaBlock.tsx
+#: src/components/onboarding-chat/blocks/RespostasRapidasBlock.tsx
 msgid "Editar"
 msgstr ""
 
@@ -5093,6 +5470,10 @@ msgstr ""
 
 #: src/components/funnel/StageEditPopover.tsx
 msgid "Editar etapa {stageName}"
+msgstr ""
+
+#: src/components/onboarding-chat/blocks/FunilPreviewBlock.tsx
+msgid "Editar etapas"
 msgstr ""
 
 #: src/components/calendar/CalendarEventModal.tsx
@@ -5293,6 +5674,10 @@ msgstr ""
 msgid "Entende texto, áudio, foto e PDF. Sugere primeiro; o automático é você quem libera."
 msgstr ""
 
+#: src/components/onboarding-chat/tutorial/OnboardingTutorial.tsx
+msgid "Entendi"
+msgstr ""
+
 #: src/components/inbox/NewConversationModal.tsx
 msgid "Entendo e quero continuar"
 msgstr ""
@@ -5333,11 +5718,16 @@ msgstr ""
 msgid "Entrar com Google e verificação em duas etapas"
 msgstr ""
 
+#: src/components/onboarding-chat/blocks/ProximosPassosBlock.tsx
+msgid "Entrar na comunidade"
+msgstr ""
+
 #: src/components/landing/manifestoCopy.ts
 msgid "Entrar no grupo do WhatsApp"
 msgstr ""
 
 #: src/components/auth/EmailEntryCard.tsx
+#: src/components/onboarding-chat/ConversationIntro.tsx
 msgid "Entrar ou criar conta"
 msgstr ""
 
@@ -5351,6 +5741,10 @@ msgstr ""
 
 #: src/components/central/ServiceTab.tsx
 msgid "entre departamentos"
+msgstr ""
+
+#: src/components/onboarding-chat/OnboardingChatPage.tsx
+msgid "Entre na sua conta para continuar"
 msgstr ""
 
 #: src/components/landing/manifestoCopy.ts
@@ -5394,6 +5788,7 @@ msgid "Enviado sem tradução"
 msgstr ""
 
 #: src/components/onboarding-chat/attachments/AttachmentSheet.tsx
+#: src/components/onboarding-chat/OnboardingConversationController.tsx
 msgid "Enviando o arquivo…"
 msgstr ""
 
@@ -5444,6 +5839,10 @@ msgstr ""
 
 #: src/components/ai/attendantSimulatorTypes.ts
 msgid "Enviar como nota de voz — o texto vira a transcrição"
+msgstr ""
+
+#: src/components/onboarding-chat/OnboardingConversationController.tsx
+msgid "Enviar de novo"
 msgstr ""
 
 #: src/components/inbox/NewConversationModal.tsx
@@ -5520,6 +5919,10 @@ msgstr ""
 
 #: src/components/inbox/MessageTranslation.tsx
 msgid "Enviar sem traduzir?"
+msgstr ""
+
+#: src/components/onboarding-chat/OnboardingChatView.tsx
+msgid "Enviar site, PDF ou imagem"
 msgstr ""
 
 #: src/components/landing/pricing/pricingCopy.ts
@@ -5633,6 +6036,12 @@ msgstr ""
 msgid "Escolha um plano para ver os detalhes"
 msgstr ""
 
+#: src/components/onboarding-chat/dev/OnboardingShowcase.tsx
+#: src/components/onboarding-chat/OnboardingChatPage.tsx
+#: src/components/onboarding-chat/OnboardingChatPage.tsx
+msgid "Escolha uma opção acima"
+msgstr ""
+
 #: src/components/notifications/NotificationPreferencesView.tsx
 msgid "Escolha, tipo por tipo, onde cada aviso chega. Salva ao tocar."
 msgstr ""
@@ -5669,6 +6078,10 @@ msgstr ""
 msgid "Escreva como se você fosse um cliente. A IA responde do jeito que vai responder no WhatsApp."
 msgstr ""
 
+#: src/components/onboarding-chat/OnboardingChatView.tsx
+msgid "Escreva sua mensagem"
+msgstr ""
+
 #: src/components/landing/sections/S5HowItStarts.tsx
 msgid "Escreva, fale ou mande o link do site. O Copiloto monta o Funil e o Atendente."
 msgstr ""
@@ -5683,6 +6096,10 @@ msgstr ""
 
 #: src/components/onboarding-chat/blocks/AplicarOperacaoBlock.tsx
 msgid "Espera o aceite de IA:"
+msgstr ""
+
+#: src/components/onboarding-chat/OnboardingConversationController.tsx
+msgid "Espere o Copiloto terminar de responder para enviar."
 msgstr ""
 
 #: src/components/landing/featuresCatalog.ts
@@ -5707,6 +6124,10 @@ msgstr ""
 
 #: src/components/leads/DeleteLeadDialog.tsx
 msgid "Esta ação não pode ser desfeita."
+msgstr ""
+
+#: src/components/onboarding-chat/dev/OnboardingShowcase.tsx
+msgid "Está bom, conectar o WhatsApp"
 msgstr ""
 
 #: src/components/onboarding-chat/blocks/ApprovableCard.tsx
@@ -5797,6 +6218,10 @@ msgstr ""
 msgid "Este contato pode falar outro idioma. Ativar tradução automática?"
 msgstr ""
 
+#: src/components/onboarding-chat/blocks/UnknownBlock.tsx
+msgid "Este conteúdo não pode ser exibido nesta versão. Atualize a página para ver."
+msgstr ""
+
 #: src/components/forms/builder/PublishDialog.tsx
 msgid "Este formulário está em rascunho. Publique para começar a receber envios — o formulário ficará acessível publicamente via link e incorporação (iframe)."
 msgstr ""
@@ -5849,6 +6274,10 @@ msgstr ""
 msgid "Este pedido de ajuda não tem histórico de mensagens para exibir."
 msgstr ""
 
+#: src/components/onboarding-chat/blocks/ResumoNegocioBlock.tsx
+msgid "Este resumo tem um trecho marcado para revisão antes de entrar na operação."
+msgstr ""
+
 #: src/components/landing/featuresCatalog.ts
 msgid "Estilo WhatsApp, WhatsApp escuro, Escuro e Claro."
 msgstr ""
@@ -5859,6 +6288,14 @@ msgstr ""
 #: src/components/inbox/NewConversationModal.tsx
 #: src/components/leads/LeadsListView.tsx
 msgid "Etapa"
+msgstr ""
+
+#: src/components/onboarding-chat/blocks/FunilPreviewBlock.tsx
+msgid "Etapa {etapa}"
+msgstr ""
+
+#: src/components/onboarding-chat/StageProgress.tsx
+msgid "Etapa {etapa} de {totalEtapas}: {nomeEtapa}"
 msgstr ""
 
 #: src/components/ManageStagesModal.tsx
@@ -5883,8 +6320,17 @@ msgstr ""
 msgid "Etapas"
 msgstr ""
 
+#: src/components/onboarding-chat/DraftPreviewPanel.tsx
+msgid "Etapas da configuração"
+msgstr ""
+
 #: src/components/forms/builder/StepManager.tsx
 msgid "Etapas do formulário"
+msgstr ""
+
+#: src/components/onboarding-chat/blocks/FunilPreviewBlock.tsx
+#: src/components/onboarding-chat/blocks/FunnelAnimation.tsx
+msgid "Etapas do funil"
 msgstr ""
 
 #: src/components/landing/featuresCatalog.ts
@@ -5948,6 +6394,10 @@ msgstr ""
 
 #: src/components/notifications/TelegramCard.tsx
 msgid "Eu proponho, você confirma. Nada vai para o cliente sem o seu toque."
+msgstr ""
+
+#: src/components/onboarding-chat/EntryChoice.tsx
+msgid "Eu uso a sua mensagem no caminho que você escolher."
 msgstr ""
 
 #: src/components/calendar/EventDetailSlideOver.tsx
@@ -6026,6 +6476,10 @@ msgstr ""
 
 #: src/components/landing/ContactRequestForm.tsx
 msgid "Ex.: 5 pessoas"
+msgstr ""
+
+#: src/components/onboarding-chat/blocks/draftParts.tsx
+msgid "Ex.: é o telefone da minha loja"
 msgstr ""
 
 #: src/components/leads/detail/LeadBasicsBlock.tsx
@@ -6214,6 +6668,18 @@ msgstr ""
 msgid "Executando..."
 msgstr ""
 
+#: src/components/onboarding-chat/blocks/FunnelAnimation.tsx
+msgid "Exemplo"
+msgstr ""
+
+#: src/components/onboarding-chat/tutorial/OnboardingTutorial.tsx
+msgid "Exemplo de conversa"
+msgstr ""
+
+#: src/components/onboarding-chat/blocks/FunnelAnimation.tsx
+msgid "Exemplo do funil"
+msgstr ""
+
 #: src/components/landing/sections/S3Team.tsx
 msgid "Exemplo: a IA pede ajuda e a equipe assume"
 msgstr ""
@@ -6244,6 +6710,10 @@ msgstr ""
 
 #: src/components/landing/sections/S4Data.tsx
 msgid "Exemplo: lead do anúncio à noite"
+msgstr ""
+
+#: src/components/onboarding-chat/blocks/FunnelAnimation.tsx
+msgid "Exemplo: leads fictícios andando pelas etapas do funil: {nomesEtapas}."
 msgstr ""
 
 #: src/components/landing/sections/S4Data.tsx
@@ -6399,11 +6869,17 @@ msgstr ""
 #: src/components/landing/pricing/PricingCalculatorView.tsx
 #: src/components/landing/pricing/ServicesBlock.tsx
 #: src/components/landing/sections/S7Services.tsx
+#: src/components/onboarding-chat/blocks/ProximosPassosBlock.tsx
 msgid "Falar com a gente"
 msgstr ""
 
 #: src/components/landing/featuresCatalog.ts
 msgid "Falar com muita gente sem perder o tom de conversa."
+msgstr ""
+
+#: src/components/onboarding-chat/blocks/OperacaoProntaBlock.tsx
+#: src/components/onboarding-chat/blocks/SimuladorBlock.tsx
+msgid "Fale como se fosse um cliente. Nada aqui chega a uma pessoa de verdade."
 msgstr ""
 
 #: src/components/forms/builder/EmbedConfigPanel.tsx
@@ -6434,12 +6910,24 @@ msgstr ""
 msgid "Falta conferir"
 msgstr ""
 
+#: src/components/onboarding-chat/blocks/OperacaoProntaBlock.tsx
+msgid "Falta pouco: teste, conecte o WhatsApp e comece a atender."
+msgstr ""
+
 #: src/components/onboarding-chat/blocks/AtivarIaBlock.tsx
 msgid "Falta só o seu OK. Eu monto tudo de uma vez e a IA começa a atender."
 msgstr ""
 
 #: src/components/central/adSpendCsv.ts
 msgid "Faltam colunas (data;plataforma;campanha;unidade;valor)"
+msgstr ""
+
+#: src/components/onboarding-chat/blocks/ConhecimentoListaBlock.tsx
+msgid "Fato"
+msgstr ""
+
+#: src/components/onboarding-chat/blocks/ConhecimentoListaBlock.tsx
+msgid "Fatos do conhecimento"
 msgstr ""
 
 #: src/components/LeadDocuments.tsx
@@ -6503,6 +6991,7 @@ msgid "Fechar"
 msgstr ""
 
 #: src/components/inbox/TranslationBanner.tsx
+#: src/components/onboarding-chat/OnboardingChatView.tsx
 msgid "Fechar aviso"
 msgstr ""
 
@@ -6534,6 +7023,10 @@ msgstr ""
 #: src/components/landing/LandingHeader.tsx
 #: src/components/landing/sections/Footer.tsx
 msgid "Feito com você"
+msgstr ""
+
+#: src/components/onboarding-chat/blocks/draftParts.tsx
+msgid "Fica de fora da operação até você usar mesmo assim ou editar o texto."
 msgstr ""
 
 #: src/components/landing/featuresCatalog.ts
@@ -6732,6 +7225,10 @@ msgstr ""
 msgid "fora por não serem clientes"
 msgstr ""
 
+#: src/components/onboarding-chat/blocks/PersonaCardBlock.tsx
+msgid "Formal"
+msgstr ""
+
 #: src/components/forms/FormAnalyticsPage.tsx
 msgid "Formulário"
 msgstr ""
@@ -6840,6 +7337,10 @@ msgstr ""
 msgid "Função"
 msgstr ""
 
+#: src/components/onboarding-chat/blocks/TraducaoCartaoBlock.tsx
+msgid "Funciona depois do aceite de IA. Dá para mudar quando quiser, em Configurações."
+msgstr ""
+
 #: src/components/landing/features/FeatureStatusLegend.tsx
 msgid "funciona, aguardando aprovação de terceiros"
 msgstr ""
@@ -6866,6 +7367,7 @@ msgstr ""
 #: src/components/landing/sections/S2MachineCopy.ts
 #: src/components/leads/detail/LeadOwnerStageBlock.tsx
 #: src/components/leads/detail/LeadOwnerStageBlock.tsx
+#: src/components/onboarding-chat/blocks/FunilPreviewBlock.tsx
 msgid "Funil"
 msgstr ""
 
@@ -6946,6 +7448,7 @@ msgstr ""
 #: src/components/DashboardOverview.tsx
 #: src/components/funnel/StageColumn.tsx
 #: src/components/leads/detail/LeadOwnerStageBlock.tsx
+#: src/components/onboarding-chat/blocks/FunnelAnimation.tsx
 msgid "Ganho"
 msgstr ""
 
@@ -7067,6 +7570,7 @@ msgstr ""
 #: src/components/landing/kit/Composer.tsx
 #: src/components/landing/sections/S1HeroCopy.ts
 #: src/components/onboarding-chat/attachments/VoiceSheet.tsx
+#: src/components/onboarding-chat/OnboardingChatView.tsx
 msgid "Gravar áudio"
 msgstr ""
 
@@ -7127,6 +7631,10 @@ msgstr ""
 msgid "Grupos, setores, tradução e API"
 msgstr ""
 
+#: src/components/onboarding-chat/OnboardingConversationController.tsx
+msgid "Guardei {nomeDoArquivo} aqui no seu navegador. Assim que você confirmar o e-mail eu leio (mantenha esta página aberta)."
+msgstr ""
+
 #: src/components/onboarding-chat/blocks/CartaoContaBlock.tsx
 msgid "Guardei <0>{pendingCount}</0> materiais para ler assim que você confirmar."
 msgstr ""
@@ -7153,6 +7661,10 @@ msgstr ""
 
 #: src/components/landing/HomeLogoLink.tsx
 msgid "HNBCRM, início"
+msgstr ""
+
+#: src/components/onboarding-chat/OnboardingChatView.tsx
+msgid "HNBCRM, página inicial"
 msgstr ""
 
 #: src/components/calendar/CalendarHeader.tsx
@@ -7347,6 +7859,7 @@ msgid "Ilimitados"
 msgstr ""
 
 #: src/components/campaigns/WhatsAppPreview.tsx
+#: src/components/onboarding-chat/blocks/UploadProgressoBlock.tsx
 msgid "Imagem"
 msgstr ""
 
@@ -7531,6 +8044,10 @@ msgstr ""
 msgid "Instale o app para receber avisos neste aparelho, mesmo com o app fechado."
 msgstr ""
 
+#: src/components/onboarding-chat/tutorial/tutorialCards.ts
+msgid "Instale o HNBCRM no celular (adicionar à tela inicial) e ligue os avisos: você fica sabendo quando um cliente escreve ou pede ajuda."
+msgstr ""
+
 #: src/components/handoffs/HandoffPeekSlideOver.tsx
 msgid "Instrução enviada. A IA vai propor uma resposta para você revisar em Conversas"
 msgstr ""
@@ -7617,7 +8134,13 @@ msgid "Ir para a mensagem citada de {author}"
 msgstr ""
 
 #: src/components/onboarding-chat/blocks/AplicarOperacaoBlock.tsx
+#: src/components/onboarding-chat/blocks/SimuladorBlock.tsx
 msgid "Ir para o aceite de IA"
+msgstr ""
+
+#: src/components/onboarding-chat/OnboardingChatView.tsx
+#: src/components/onboarding-chat/OnboardingChatView.tsx
+msgid "Ir para o CRM"
 msgstr ""
 
 #: src/components/onboarding/v2/OnboardingWizardV2.tsx
@@ -7745,6 +8268,7 @@ msgid "Janela, composer e chips"
 msgstr ""
 
 #: src/components/groups/posts/StepContent.tsx
+#: src/components/onboarding-chat/blocks/PersonaCardBlock.tsx
 msgid "Jeito de atender"
 msgstr ""
 
@@ -7941,8 +8465,17 @@ msgstr ""
 msgid "Ler o manifesto"
 msgstr ""
 
+#: src/components/org/OrgSwitcher.tsx
+msgid "Li e aceito os <0>Termos de Uso</0> e a <1>Política de Privacidade</1>"
+msgstr ""
+
 #: src/components/onboarding-chat/blocks/AvisoMateriaisBlock.tsx
 msgid "Li e entendi"
+msgstr ""
+
+#: src/components/onboarding-chat/blocks/ConhecimentoListaBlock.tsx
+#: src/components/onboarding-chat/blocks/RespostasRapidasBlock.tsx
+msgid "Liberado por você"
 msgstr ""
 
 #: src/components/landing/featuresCatalog.ts
@@ -7973,6 +8506,10 @@ msgstr ""
 
 #: src/components/UpcomingEventsWidget.tsx
 msgid "Ligações"
+msgstr ""
+
+#: src/components/onboarding-chat/blocks/TraducaoCartaoBlock.tsx
+msgid "Ligada"
 msgstr ""
 
 #: src/components/notifications/NotificationPreferencesView.tsx
@@ -8177,6 +8714,10 @@ msgstr ""
 msgid "Mais opções"
 msgstr ""
 
+#: src/components/onboarding-chat/OnboardingChatView.tsx
+msgid "Mais opções da conversa"
+msgstr ""
+
 #: src/components/layout/BottomTabBar.tsx
 msgid "Mais opções, há itens com pendência"
 msgstr ""
@@ -8238,6 +8779,10 @@ msgstr ""
 msgid "Marca"
 msgstr ""
 
+#: src/components/onboarding-chat/blocks/draftParts.tsx
+msgid "Marcado para revisão."
+msgstr ""
+
 #: src/components/inbox/InboxListColumn.tsx
 msgid "Marcar {confirmTotal} contatos como {confirmRelationLabel}?"
 msgstr ""
@@ -8264,6 +8809,10 @@ msgstr ""
 
 #: src/components/central/CentralPage.tsx
 msgid "Marketing"
+msgstr ""
+
+#: src/components/onboarding-chat/blocks/UploadProgressoBlock.tsx
+msgid "Material"
 msgstr ""
 
 #: src/components/forms/builder/FieldConfigPanel.tsx
@@ -8422,6 +8971,7 @@ msgstr ""
 
 #: src/components/landing/kit/KitShowcase.tsx
 #: src/components/landing/sections/S1HeroCopy.ts
+#: src/components/onboarding-chat/OnboardingChatView.tsx
 msgid "Mensagem para o Copiloto"
 msgstr ""
 
@@ -8534,6 +9084,10 @@ msgstr ""
 msgid "Mínimo"
 msgstr ""
 
+#: src/components/onboarding-chat/blocks/ConhecimentoListaBlock.tsx
+msgid "Modelo do segmento"
+msgstr ""
+
 #: src/components/campaigns/steps/StepLimits.tsx
 msgid "Modo avançado"
 msgstr ""
@@ -8573,6 +9127,10 @@ msgstr ""
 
 #: src/components/landing/featuresCatalog.ts
 msgid "Monte um formulário, publique o link ou embuta no site, e cada envio vira lead."
+msgstr ""
+
+#: src/components/onboarding-chat/EntryChoice.tsx
+msgid "Monto o funil e o atendente com você em poucos minutos."
 msgstr ""
 
 #: src/components/campaigns/steps/StepAudience.tsx
@@ -8659,6 +9217,10 @@ msgstr ""
 msgid "Motivo é obrigatório para leads perdidos"
 msgstr ""
 
+#: src/components/onboarding-chat/blocks/draftParts.tsx
+msgid "Motivo: {clean}. "
+msgstr ""
+
 #: src/components/central/MarketingTab.tsx
 #: src/components/central/MarketingTab.tsx
 msgid "Motivos de perda"
@@ -8725,6 +9287,14 @@ msgstr ""
 msgid "Nada deste grupo nos avisos mais recentes"
 msgstr ""
 
+#: src/components/onboarding-chat/RestartConversationDialog.tsx
+msgid "Nada foi criado no seu CRM ainda, então nada muda lá."
+msgstr ""
+
+#: src/components/onboarding-chat/EntryChoice.tsx
+msgid "Nada muda no seu CRM sem o seu clique para montar. O atendente que já existe é mantido."
+msgstr ""
+
 #: src/components/CreateViewModal.tsx
 #: src/components/CustomFieldsRenderer.tsx
 #: src/components/CustomFieldsRenderer.tsx
@@ -8752,6 +9322,10 @@ msgstr ""
 
 #: src/components/onboarding-chat/blocks/CartaoContaBlock.tsx
 msgid "Não chegou? Confira o spam ou reenvie."
+msgstr ""
+
+#: src/components/onboarding-chat/OnboardingConversationController.tsx
+msgid "Não consegui enviar {nomeDoArquivo}. Anexe de novo para tentar outra vez."
 msgstr ""
 
 #: src/components/onboarding-chat/blocks/CartaoContaBlock.tsx
@@ -8814,12 +9388,28 @@ msgstr ""
 msgid "Não encontramos esse item, ou você não tem acesso a ele."
 msgstr ""
 
+#: src/components/onboarding-chat/blocks/OperacaoProntaBlock.tsx
+msgid "Não encontrei o atendente ainda. Atualize a operação e tente de novo."
+msgstr ""
+
+#: src/components/onboarding-chat/blocks/SimuladorBlock.tsx
+msgid "Não encontrei o atendente ainda. Monte a operação e tente de novo."
+msgstr ""
+
+#: src/components/onboarding-chat/OnboardingTestScreen.tsx
+msgid "Não encontrei o atendente ainda. Monte a operação no cartão \"Ativar a sua IA\" e tente de novo."
+msgstr ""
+
 #: src/components/forms/builder/ConditionalLogicEditor.tsx
 msgid "não está vazio"
 msgstr ""
 
 #: src/components/campaigns/steps/GroupAudienceTabs.tsx
 msgid "não falou no grupo"
+msgstr ""
+
+#: src/components/onboarding-chat/OnboardingConversation.tsx
+msgid "Não foi possível abrir a conversa. Recarregue a página."
 msgstr ""
 
 #: src/components/notifications/NotificationPanel.tsx
@@ -8840,6 +9430,10 @@ msgstr ""
 
 #: src/components/notifications/NotificationPauseMenu.tsx
 msgid "Não foi possível alterar a pausa."
+msgstr ""
+
+#: src/components/onboarding-chat/blocks/ConectarCanalBlock.tsx
+msgid "Não foi possível alterar o modo."
 msgstr ""
 
 #: src/components/onboarding/v2/StepExtras.tsx
@@ -8879,6 +9473,10 @@ msgstr ""
 msgid "Não foi possível assumir a conversa. Tente de novo."
 msgstr ""
 
+#: src/components/onboarding-chat/blocks/ConectarCanalBlock.tsx
+msgid "Não foi possível ativar {autoLabel}."
+msgstr ""
+
 #: src/components/onboarding-chat/blocks/CartaoAceiteBlock.tsx
 msgid "Não foi possível ativar a IA. Tente de novo."
 msgstr ""
@@ -8893,6 +9491,10 @@ msgstr ""
 
 #: src/components/notifications/NotificationPanel.tsx
 msgid "Não foi possível atualizar a notificação."
+msgstr ""
+
+#: src/components/onboarding-chat/blocks/OperacaoProntaBlock.tsx
+msgid "Não foi possível atualizar a operação."
 msgstr ""
 
 #: src/components/contacts/detail/ContactDetailPanel.tsx
@@ -9005,6 +9607,10 @@ msgstr ""
 msgid "Não foi possível criar a etiqueta."
 msgstr ""
 
+#: src/components/org/OrgSwitcher.tsx
+msgid "Não foi possível criar a organização. Tente novamente."
+msgstr ""
+
 #: src/components/CreateTaskModal.tsx
 msgid "Não foi possível criar a tarefa."
 msgstr ""
@@ -9095,6 +9701,10 @@ msgstr ""
 #: src/components/inbox/Composer.tsx
 #: src/components/inbox/VoiceRecorder.tsx
 msgid "Não foi possível enviar a nota de voz."
+msgstr ""
+
+#: src/components/onboarding-chat/OnboardingConversationController.tsx
+msgid "Não foi possível enviar agora. Tente de novo."
 msgstr ""
 
 #: src/components/LeadDocuments.tsx
@@ -9289,6 +9899,11 @@ msgstr ""
 msgid "Não foi possível reagir à mensagem."
 msgstr ""
 
+#: src/components/onboarding-chat/OnboardingConversation.tsx
+#: src/components/onboarding-chat/OnboardingConversationController.tsx
+msgid "Não foi possível recomeçar a conversa. Tente de novo."
+msgstr ""
+
 #: src/components/auth/ForgotPasswordForm.tsx
 msgid "Não foi possível redefinir a senha agora. Verifique sua conexão e tente novamente."
 msgstr ""
@@ -9362,6 +9977,10 @@ msgstr ""
 
 #: src/components/leads/detail/LeadQualificationBlock.tsx
 msgid "Não foi possível salvar a qualificação."
+msgstr ""
+
+#: src/components/onboarding-chat/useDraftEditor.ts
+msgid "Não foi possível salvar o ajuste."
 msgstr ""
 
 #: src/components/notifications/TelegramCard.tsx
@@ -9678,6 +10297,10 @@ msgstr ""
 msgid "Nenhum grupo em comum"
 msgstr ""
 
+#: src/components/onboarding-chat/blocks/UploadProgressoBlock.tsx
+msgid "Nenhum item novo para a base de conhecimento."
+msgstr ""
+
 #: src/components/contacts/detail/ContactLeadsTab.tsx
 msgid "Nenhum lead ativo. Veja os arquivados abaixo."
 msgstr ""
@@ -9978,6 +10601,10 @@ msgstr ""
 msgid "Nome da etiqueta"
 msgstr ""
 
+#: src/components/org/OrgSwitcher.tsx
+msgid "Nome da organização"
+msgstr ""
+
 #: src/components/groups/posts/StepTargets.tsx
 msgid "Nome da publicação"
 msgstr ""
@@ -9990,6 +10617,7 @@ msgstr ""
 msgid "Nome do arquivo (ex.: comprovante-pix.pdf)..."
 msgstr ""
 
+#: src/components/onboarding-chat/blocks/PersonaCardBlock.tsx
 #: src/components/onboarding/v2/StepAttendant.tsx
 msgid "Nome do atendente"
 msgstr ""
@@ -10017,10 +10645,15 @@ msgstr ""
 msgid "Nome do formulário"
 msgstr ""
 
+#: src/components/onboarding-chat/blocks/FunilPreviewBlock.tsx
+msgid "Nome do funil"
+msgstr ""
+
 #: src/components/ai/AttendantSimulator.tsx
 msgid "Nome do membro que está falando"
 msgstr ""
 
+#: src/components/onboarding-chat/blocks/ResumoNegocioBlock.tsx
 #: src/components/onboarding/v2/StepBusiness.tsx
 msgid "Nome do negócio"
 msgstr ""
@@ -10116,6 +10749,11 @@ msgstr ""
 msgid "Nova opção..."
 msgstr ""
 
+#: src/components/org/OrgSwitcher.tsx
+#: src/components/org/OrgSwitcher.tsx
+msgid "Nova organização"
+msgstr ""
+
 #: src/components/groups/posts/GroupPostWizard.tsx
 msgid "Nova publicação"
 msgstr ""
@@ -10188,6 +10826,10 @@ msgstr ""
 msgid "Número"
 msgstr ""
 
+#: src/components/onboarding-chat/blocks/ConectarCanalBlock.tsx
+msgid "Número conectado."
+msgstr ""
+
 #: src/components/inbox/NewConversationModal.tsx
 msgid "Número de WhatsApp"
 msgstr ""
@@ -10233,8 +10875,16 @@ msgstr ""
 msgid "números sem conversa prévia — o maior risco"
 msgstr ""
 
+#: src/components/onboarding-chat/RestartConversationDialog.tsx
+msgid "O aceite de IA e o e-mail confirmado continuam valendo."
+msgstr ""
+
 #: src/components/contacts/phoneImport/PhoneContactsImportPage.tsx
 msgid "O arquivo é lido aqui no seu aparelho. Só os contatos que você escolher vão para o CRM, e nenhuma mensagem é enviada."
+msgstr ""
+
+#: src/components/onboarding-chat/tutorial/tutorialCards.ts
+msgid "O atendente entende nota de voz (transcrita) e lê imagens, como um comprovante. Isso depende de a IA estar ativa."
 msgstr ""
 
 #: src/components/landing/sections/S4Data.tsx
@@ -10309,6 +10959,10 @@ msgstr ""
 msgid "O contato tem outros leads e será mantido."
 msgstr ""
 
+#: src/components/onboarding-chat/tutorial/tutorialCards.ts
+msgid "O Copiloto responde sobre os seus dados e prepara ações. Antes de mudar algo, ele mostra o que vai fazer e espera a sua confirmação."
+msgstr ""
+
 #: src/components/landing/dayInTheLife.ts
 msgid "O Copiloto resume o dia"
 msgstr ""
@@ -10373,6 +11027,10 @@ msgstr ""
 msgid "O lead vai receber o texto exatamente como você escreveu, sem tradução."
 msgstr ""
 
+#: src/components/onboarding-chat/dev/OnboardingShowcase.tsx
+msgid "O limite de uso da configuração por conversa foi atingido. Você pode seguir pelo botão abaixo ou pelo formulário."
+msgstr ""
+
 #: src/components/campaigns/steps/StepChannel.tsx
 msgid "O limite é por portfólio (250 → 2.000 → 10.000 → 100.000 → ilimitado). Sem leitura, o modo seguro assume 250."
 msgstr ""
@@ -10391,6 +11049,10 @@ msgstr ""
 
 #: src/lib/voiceRecordingFormat.ts
 msgid "O microfone está em uso por outro app. Feche o outro app e tente de novo."
+msgstr ""
+
+#: src/components/onboarding-chat/blocks/draftParts.tsx
+msgid "O motivo fica registrado no histórico de alterações."
 msgstr ""
 
 #: src/components/notifications/PushActivationCard.tsx
@@ -10441,6 +11103,10 @@ msgstr ""
 msgid "O que a IA leu na imagem (ex.: comprovante de Pix de R$ 1.247,90 em 26/08)..."
 msgstr ""
 
+#: src/components/onboarding-chat/blocks/ConhecimentoListaBlock.tsx
+msgid "O que a IA sabe"
+msgstr ""
+
 #: src/components/landing/pricing/pricingCopy.ts
 msgid "O que acontece quando a franquia acaba?"
 msgstr ""
@@ -10489,6 +11155,7 @@ msgid "O que foi combinado com o cliente não fica na memória de ninguém."
 msgstr ""
 
 #: src/components/onboarding-chat/blocks/AplicarOperacaoBlock.tsx
+#: src/components/onboarding-chat/blocks/OperacaoProntaBlock.tsx
 msgid "O que foi criado"
 msgstr ""
 
@@ -10506,6 +11173,10 @@ msgstr ""
 
 #: src/components/landing/pricing/PricingInfoBlocks.tsx
 msgid "O que não cobramos"
+msgstr ""
+
+#: src/components/onboarding-chat/blocks/ResumoNegocioBlock.tsx
+msgid "O que o negócio faz"
 msgstr ""
 
 #: src/components/CreateTaskModal.tsx
@@ -10544,6 +11215,10 @@ msgstr ""
 msgid "O que você precisa para atender, vender e acompanhar, sem juntar cinco ferramentas."
 msgstr ""
 
+#: src/components/onboarding-chat/EntryChoice.tsx
+msgid "O que você quer fazer?"
+msgstr ""
+
 #: src/components/notifications/NotificationPreferencesView.tsx
 #: src/components/notifications/NotificationPreferencesView.tsx
 msgid "O que você quer receber"
@@ -10558,8 +11233,24 @@ msgstr ""
 msgid "O que você vende"
 msgstr ""
 
+#: src/components/onboarding-chat/blocks/draftParts.tsx
+msgid "O rascunho mudou desde que você abriu. Confira o item na lista e abra de novo; nada foi liberado."
+msgstr ""
+
+#: src/components/onboarding-chat/blocks/draftParts.tsx
+msgid "O rascunho mudou enquanto você editava. Seu texto continua aqui, mas não foi salvo. Recarregue os campos para ver a versão nova."
+msgstr ""
+
+#: src/components/onboarding-chat/blocks/SimuladorBlock.tsx
+msgid "O teste usa a IA da sua organização, e ela ainda não está ativa. Dê o aceite de IA e eu libero a conversa de teste."
+msgstr ""
+
 #: src/components/onboarding/v2/StepTest.tsx
 msgid "O teste usa a IA da sua organização. Ative a IA e aceite os termos no passo anterior, depois volte aqui."
+msgstr ""
+
+#: src/components/onboarding-chat/EntryChoice.tsx
+msgid "O teto de gastos de IA de {name} foi atingido neste mês. Ajuste o teto para voltar a configurar conversando."
 msgstr ""
 
 #: src/components/campaigns/steps/StepLimits.tsx
@@ -10634,8 +11325,17 @@ msgstr ""
 msgid "Ocupado"
 msgstr ""
 
+#: src/components/onboarding-chat/ConversationIntro.tsx
+msgid "Oi! Eu sou o Copiloto do HNBCRM e vou montar o seu CRM com você, conversando. Para eu não perder nada do que você contar, entre ou crie a sua conta."
+msgstr ""
+
 #: src/components/landing/sections/S1HeroCopy.ts
 msgid "Oi! Me conta: o que você vende e como atende hoje?"
+msgstr ""
+
+#: src/components/onboarding-chat/dev/OnboardingShowcase.tsx
+#: src/components/onboarding-chat/OnboardingConversationController.tsx
+msgid "Oi! Vou montar o seu CRM com você em poucos minutos. Me conta em uma frase: o que você vende?"
 msgstr ""
 
 #: src/components/DashboardOverview.tsx
@@ -10663,6 +11363,7 @@ msgid "Onde publicar"
 msgstr ""
 
 #: src/components/campaigns/WhatsAppPreview.tsx
+#: src/components/onboarding-chat/OnboardingChatView.tsx
 msgid "online"
 msgstr ""
 
@@ -10677,6 +11378,14 @@ msgstr ""
 
 #: src/components/EditBoardModal.tsx
 msgid "Opcional: descrição do funil…"
+msgstr ""
+
+#: src/components/onboarding-chat/EntryChoice.tsx
+msgid "Opções"
+msgstr ""
+
+#: src/components/onboarding-chat/OnboardingChatView.tsx
+msgid "Opções da conversa"
 msgstr ""
 
 #: src/components/inbox/SpecialMessageCard.tsx
@@ -10724,22 +11433,32 @@ msgstr ""
 msgid "Organização"
 msgstr ""
 
+#: src/components/org/OrgSwitcher.tsx
+msgid "Organização \"{nomeOrg}\" criada!"
+msgstr ""
+
 #: src/components/onboarding/v2/OnboardingWizardV2.tsx
 msgid "Organização atual: {organizationName}. Trocar ou criar organização"
 msgstr ""
 
 #: src/components/layout/AppShell.tsx
 #: src/components/layout/BottomTabBar.tsx
+#: src/components/org/OrgSwitcher.tsx
 msgid "Organização atual: {orgName}. Trocar ou criar organização"
 msgstr ""
 
 #: src/components/layout/AppShell.tsx
+#: src/components/org/OrgSwitcher.tsx
 msgid "Organização atual: {orgName}. Trocar ou criar organização. Há novidades em outras organizações"
 msgstr ""
 
 #: src/components/layout/Sidebar.tsx
 #: src/components/notifications/UnsubscribePage.tsx
 msgid "Organização: {orgName}"
+msgstr ""
+
+#: src/components/org/OrgSwitcher.tsx
+msgid "Organizações"
 msgstr ""
 
 #: src/components/contacts/detail/ContactInfoTab.tsx
@@ -10808,6 +11527,10 @@ msgstr ""
 
 #: src/components/billing/TermsAcceptanceBanner.tsx
 msgid "Os Termos de Uso foram atualizados"
+msgstr ""
+
+#: src/components/onboarding-chat/ConversationIntro.tsx
+msgid "Ótimo, já anotei. Para eu continuar montando e não perder o que você já contou, entre ou crie a sua conta."
 msgstr ""
 
 #: src/components/landing/pricing/PricingCalculatorView.tsx
@@ -10985,6 +11708,10 @@ msgstr ""
 msgid "Para qual departamento?"
 msgstr ""
 
+#: src/components/onboarding-chat/EntryChoice.tsx
+msgid "Para qual empresa?"
+msgstr ""
+
 #: src/components/inbox/NewConversationModal.tsx
 msgid "Para quem"
 msgstr ""
@@ -11025,6 +11752,10 @@ msgstr ""
 #: src/components/landing/sections/S6PriceSummary.tsx
 #: src/components/landing/sections/S7Services.tsx
 msgid "Para redes com várias unidades."
+msgstr ""
+
+#: src/components/onboarding-chat/blocks/SimuladorBlock.tsx
+msgid "Para testar, primeiro monte a operação: o teste conversa com o atendente que ela cria."
 msgstr ""
 
 #: src/components/landing/manifestoCopy.ts
@@ -11174,6 +11905,10 @@ msgstr ""
 msgid "Pedido de ajuda"
 msgstr ""
 
+#: src/components/onboarding-chat/tutorial/tutorialCards.ts
+msgid "Pedido de ajuda à equipe"
+msgstr ""
+
 #: src/components/landing/featuresCatalog.ts
 msgid "Pedido de ajuda com resumo"
 msgstr ""
@@ -11206,6 +11941,10 @@ msgstr ""
 #: src/components/landing/pricing/ServicesBlock.tsx
 #: src/components/landing/sections/S7Services.tsx
 msgid "Pedir orçamento"
+msgstr ""
+
+#: src/components/onboarding-chat/blocks/ProximosPassosBlock.tsx
+msgid "Pedir uma consultoria"
 msgstr ""
 
 #: src/components/inbox/useConversationAiControls.tsx
@@ -11258,6 +11997,7 @@ msgstr ""
 #: src/components/DashboardOverview.tsx
 #: src/components/funnel/StageColumn.tsx
 #: src/components/leads/detail/LeadOwnerStageBlock.tsx
+#: src/components/onboarding-chat/blocks/FunnelAnimation.tsx
 msgid "Perdido"
 msgstr ""
 
@@ -11480,12 +12220,20 @@ msgstr ""
 msgid "Por perfil"
 msgstr ""
 
+#: src/components/onboarding-chat/blocks/ConectarCanalBlock.tsx
+msgid "Por QR code a conexão não é aprovada pela Meta: o número pode ser banido. Use um número dedicado, nunca o principal do seu negócio. Você confirma isso antes de conectar."
+msgstr ""
+
 #: src/components/landing/featuresCatalog.ts
 msgid "Por que a IA respondeu isso"
 msgstr ""
 
 #: src/components/landing/manifestoCopy.ts
 msgid "Por que código aberto"
+msgstr ""
+
+#: src/components/onboarding-chat/blocks/draftParts.tsx
+msgid "Por que este trecho pode entrar?"
 msgstr ""
 
 #: src/components/landing/manifestoCopy.ts
@@ -11621,6 +12369,11 @@ msgstr ""
 msgid "Preferências de cookies"
 msgstr ""
 
+#: src/components/onboarding-chat/OnboardingChatView.tsx
+#: src/components/onboarding-chat/OnboardingChatView.tsx
+msgid "Prefiro preencher um formulário"
+msgstr ""
+
 #: src/components/forms/builder/FormSettingsPanel.tsx
 msgid "Pressione Enter ou vírgula para adicionar"
 msgstr ""
@@ -11750,6 +12503,10 @@ msgstr ""
 msgid "Progresso"
 msgstr ""
 
+#: src/components/onboarding-chat/StageProgress.tsx
+msgid "Progresso da configuração"
+msgstr ""
+
 #: src/components/contacts/phoneImport/PhoneContactsImportPage.tsx
 msgid "Progresso da importação"
 msgstr ""
@@ -11792,6 +12549,10 @@ msgstr ""
 msgid "Pronto. Você não vai mais receber esses e-mails. Os avisos de falha de pagamento continuam, porque protegem a sua conta."
 msgstr ""
 
+#: src/components/onboarding-chat/tutorial/OnboardingTutorial.tsx
+msgid "Pronto. Você pode rever este tutorial quando quiser, pelo menu de ajuda."
+msgstr ""
+
 #: src/components/calendar/TaskQuickView.tsx
 #: src/components/LeadDocuments.tsx
 #: src/components/LeadDocuments.tsx
@@ -11817,6 +12578,10 @@ msgstr ""
 msgid "Próximo Mês"
 msgstr ""
 
+#: src/components/onboarding-chat/NextStepBar.tsx
+msgid "Próximo passo"
+msgstr ""
+
 #: src/components/groups/posts/StepSchedule.tsx
 msgid "Próximo: {when}"
 msgstr ""
@@ -11827,6 +12592,11 @@ msgstr ""
 
 #: src/components/UpcomingEventsWidget.tsx
 msgid "Próximos Eventos"
+msgstr ""
+
+#: src/components/onboarding-chat/blocks/ProximosPassosBlock.tsx
+#: src/components/onboarding-chat/blocks/ProximosPassosBlock.tsx
+msgid "Próximos passos"
 msgstr ""
 
 #: src/components/groups/posts/GroupPostWizard.tsx
@@ -11899,6 +12669,10 @@ msgstr ""
 #: src/components/onboarding/v2/OnboardingWizardV2View.tsx
 #: src/components/onboarding/v2/OnboardingWizardV2View.tsx
 msgid "Pular por enquanto"
+msgstr ""
+
+#: src/components/onboarding-chat/tutorial/OnboardingTutorial.tsx
+msgid "Pular tutorial"
 msgstr ""
 
 #: src/components/landing/sections/CommunityQr.tsx
@@ -11982,6 +12756,14 @@ msgstr ""
 msgid "Quando alguém preencher o formulário, as submissões aparecerão aqui."
 msgstr ""
 
+#: src/components/onboarding-chat/tutorial/tutorialCards.ts
+msgid "Quando o assunto é delicado ou o cliente pede uma pessoa, o atendente chama a sua equipe. A conversa aparece em Requer atenção, com um resumo."
+msgstr ""
+
+#: src/components/onboarding-chat/blocks/ConectarCanalBlock.tsx
+msgid "Quando o atendente estiver ativo, ele começa em {suggestLabel}: ele escreve e a sua equipe revisa."
+msgstr ""
+
 #: src/components/landing/pricing/pricingCopy.ts
 msgid "Quando o caso não cabe num pacote"
 msgstr ""
@@ -11996,6 +12778,10 @@ msgstr ""
 
 #: src/components/landing/sections/S7Services.tsx
 msgid "Quando o seu caso não cabe num pacote."
+msgstr ""
+
+#: src/components/onboarding-chat/tutorial/tutorialCards.ts
+msgid "Quando um cliente escreve em outro idioma, você lê em português e responde em português. A mensagem sai no idioma dele."
 msgstr ""
 
 #: src/components/campaigns/steps/StepLimits.tsx
@@ -12049,6 +12835,10 @@ msgstr ""
 
 #: src/components/campaigns/steps/StepAudience.tsx
 msgid "Quem ainda não é contato vira contato + lead + conversa no momento do envio, com a fonte \"Campanha\". A resposta cai no inbox e no atendente IA, se o canal tiver um."
+msgstr ""
+
+#: src/components/onboarding-chat/blocks/ProximosPassosBlock.tsx
+msgid "Quem atende junto com o atendente entra aqui."
 msgstr ""
 
 #: src/components/onboarding/v2/StepAttendant.tsx
@@ -12223,6 +13013,10 @@ msgstr ""
 msgid "Reativar"
 msgstr ""
 
+#: src/components/onboarding-chat/blocks/draftParts.tsx
+msgid "Recarregar os campos"
+msgstr ""
+
 #: src/components/notifications/TelegramCard.tsx
 msgid "Receba repasses, tarefas e alertas no Telegram e fale com o Copiloto pelo celular. Mensagens de clientes passam a existir no Telegram, por isso um administrador precisa ligar o módulo."
 msgstr ""
@@ -12307,6 +13101,18 @@ msgstr ""
 
 #: src/components/forms/builder/StepManager.tsx
 msgid "Recolher etapa"
+msgstr ""
+
+#: src/components/onboarding-chat/RestartConversationDialog.tsx
+msgid "Recomeçar"
+msgstr ""
+
+#: src/components/onboarding-chat/OnboardingChatView.tsx
+msgid "Recomeçar a conversa"
+msgstr ""
+
+#: src/components/onboarding-chat/RestartConversationDialog.tsx
+msgid "Recomeçar a conversa?"
 msgstr ""
 
 #: src/components/ai/AttendantChatView.tsx
@@ -12409,6 +13215,8 @@ msgstr ""
 #: src/components/LeadDocuments.tsx
 #: src/components/notifications/MyDevicesList.tsx
 #: src/components/notifications/MyDevicesList.tsx
+#: src/components/onboarding-chat/blocks/ConhecimentoListaBlock.tsx
+#: src/components/onboarding-chat/blocks/RespostasRapidasBlock.tsx
 msgid "Remover"
 msgstr ""
 
@@ -12418,6 +13226,10 @@ msgstr ""
 
 #: src/components/groups/posts/StepSchedule.tsx
 msgid "Remover {time}"
+msgstr ""
+
+#: src/components/onboarding-chat/blocks/RespostasRapidasBlock.tsx
+msgid "Remover a resposta /{atalho}"
 msgstr ""
 
 #: src/components/forms/builder/FieldCard.tsx
@@ -12454,6 +13266,10 @@ msgstr ""
 
 #: src/components/LeadDocuments.tsx
 msgid "Remover o documento \"{name}\"?"
+msgstr ""
+
+#: src/components/onboarding-chat/blocks/ConhecimentoListaBlock.tsx
+msgid "Remover o fato {fato}"
 msgstr ""
 
 #: src/components/forms/builder/FieldConfigPanel.tsx
@@ -12577,6 +13393,10 @@ msgstr ""
 msgid "Responsável: {assigneeName}"
 msgstr ""
 
+#: src/components/onboarding-chat/blocks/RespostasRapidasBlock.tsx
+msgid "Resposta"
+msgstr ""
+
 #: src/lib/translationRules.ts
 msgid "Resposta da IA"
 msgstr ""
@@ -12591,6 +13411,10 @@ msgstr ""
 
 #: src/lib/voiceTest.ts
 msgid "Resposta em áudio · voz {voz} · {seconds} s"
+msgstr ""
+
+#: src/components/onboarding-chat/ReplyAudio.tsx
+msgid "Resposta em áudio do Copiloto"
 msgstr ""
 
 #: src/components/landing/pricing/pricingCopy.ts
@@ -12624,7 +13448,14 @@ msgstr ""
 #: src/components/inbox/ComposerView.tsx
 #: src/components/inbox/QuickReplies.tsx
 #: src/components/landing/featuresCatalog.ts
+#: src/components/onboarding-chat/blocks/RespostasRapidasBlock.tsx
+#: src/components/onboarding-chat/blocks/RespostasRapidasBlock.tsx
 msgid "Respostas rápidas"
+msgstr ""
+
+#: src/components/onboarding-chat/blocks/ChipsBlock.tsx
+#: src/components/onboarding-chat/OnboardingChatView.tsx
+msgid "Respostas sugeridas"
 msgstr ""
 
 #: src/components/funnel/useFunnelBulkActions.ts
@@ -12678,6 +13509,10 @@ msgstr ""
 
 #: src/components/forms/FormExperimentPage.tsx
 msgid "Resumo do experimento"
+msgstr ""
+
+#: src/components/onboarding-chat/blocks/ResumoNegocioBlock.tsx
+msgid "Resumo do negócio"
 msgstr ""
 
 #: src/components/DashboardOverview.tsx
@@ -12788,6 +13623,7 @@ msgstr ""
 #: src/components/layout/Sidebar.tsx
 #: src/components/layout/Sidebar.tsx
 #: src/components/onboarding/v2/OnboardingWizardV2.tsx
+#: src/components/org/OrgSwitcher.tsx
 #: src/SignOutButton.tsx
 msgid "Sair"
 msgstr ""
@@ -12830,6 +13666,10 @@ msgstr ""
 msgid "Salvar"
 msgstr ""
 
+#: src/components/onboarding-chat/blocks/draftParts.tsx
+msgid "Salvar ajuste"
+msgstr ""
+
 #: src/components/groups/posts/GroupPostWizard.tsx
 msgid "Salvar alterações"
 msgstr ""
@@ -12848,6 +13688,11 @@ msgstr ""
 
 #: src/components/onboarding/v2/StepAttendant.tsx
 msgid "Salvar e continuar"
+msgstr ""
+
+#: src/components/onboarding-chat/blocks/FunilPreviewBlock.tsx
+#: src/components/onboarding-chat/blocks/PersonaCardBlock.tsx
+msgid "Salvar e seguir"
 msgstr ""
 
 #: src/components/forms/FormBuilderPage.tsx
@@ -12912,6 +13757,10 @@ msgstr ""
 
 #: src/components/landing/pricing/PricingCalculatorView.tsx
 msgid "Se passar de {limiteUpgrade} pessoas por mês, o <0>{nomeUpgrade}</0> passa a sair mais barato."
+msgstr ""
+
+#: src/components/onboarding-chat/blocks/ProximosPassosBlock.tsx
+msgid "Se preferir ajuda para montar tudo com a gente."
 msgstr ""
 
 #: src/components/landing/pricing/pricingCopy.ts
@@ -12979,6 +13828,10 @@ msgstr ""
 #: src/components/forms/builder/FieldConfigPanel.tsx
 #: src/components/forms/builder/FieldPalette.tsx
 msgid "Seleção"
+msgstr ""
+
+#: src/components/org/OrgSwitcher.tsx
+msgid "Selecionada"
 msgstr ""
 
 #: src/components/ContactsPage.tsx
@@ -13332,6 +14185,10 @@ msgstr ""
 msgid "Sempre ligado"
 msgstr ""
 
+#: src/components/onboarding-chat/blocks/PersonaCardBlock.tsx
+msgid "Sempre se apresenta como IA."
+msgstr ""
+
 #: src/components/auth/EmailEntryCard.tsx
 msgid "Senha"
 msgstr ""
@@ -13342,6 +14199,10 @@ msgstr ""
 
 #: src/components/auth/ForgotPasswordForm.tsx
 msgid "Senha redefinida"
+msgstr ""
+
+#: src/components/onboarding-chat/blocks/PersonaCardBlock.tsx
+msgid "Senhor(a)"
 msgstr ""
 
 #: src/components/inbox/Composer.tsx
@@ -13363,6 +14224,14 @@ msgstr ""
 
 #: src/components/onboarding/v2/StepAttendant.tsx
 msgid "Seu {atendenteNome} começa em {modoSugerir}: a IA escreve e sua equipe aprova antes de enviar."
+msgstr ""
+
+#: src/components/onboarding-chat/blocks/ConectarCanalBlock.tsx
+msgid "Seu atendente começa em {suggestLabel}: nada sai sozinho para um cliente. Você pode mudar depois de conhecer o jeito dele."
+msgstr ""
+
+#: src/components/onboarding-chat/blocks/ConectarCanalBlock.tsx
+msgid "Seu atendente está em {classifyLabel}: a IA classifica o lead e move de etapa, e quem responde é a equipe. Dá para mudar em Configurações."
 msgstr ""
 
 #: src/components/onboarding/v2/StepAttendant.tsx
@@ -13396,6 +14265,7 @@ msgid "Seu navegador pede para não ser rastreado. Respeitamos esse pedido: nada
 msgstr ""
 
 #: src/components/landing/ContactRequestForm.tsx
+#: src/components/onboarding-chat/blocks/ResumoNegocioBlock.tsx
 #: src/components/onboarding/v2/StepBusiness.tsx
 msgid "Seu negócio"
 msgstr ""
@@ -13480,6 +14350,7 @@ msgid "Símbolos e objetos"
 msgstr ""
 
 #: src/components/landing/featuresCatalog.ts
+#: src/components/onboarding-chat/dev/OnboardingShowcase.tsx
 msgid "Simulador"
 msgstr ""
 
@@ -13517,6 +14388,7 @@ msgid "Sistema"
 msgstr ""
 
 #: src/components/central/centralFormat.ts
+#: src/components/onboarding-chat/blocks/UploadProgressoBlock.tsx
 msgid "Site"
 msgstr ""
 
@@ -13556,6 +14428,10 @@ msgstr ""
 
 #: src/components/landing/manifestoCopy.ts
 msgid "Só que ninguém consegue ficar no balcão o dia inteiro. Quem está atendendo uma pessoa não responde a outra. Quem fechou às seis não responde às dez da noite. E cliente que fica esperando não reclama: só compra de quem respondeu primeiro."
+msgstr ""
+
+#: src/components/onboarding-chat/OnboardingConversationController.tsx
+msgid "Só quem administra a organização pode montar a operação por aqui. Peça a um administrador ou abra o CRM."
 msgstr ""
 
 #: src/components/campaigns/steps/GroupAudienceTabs.tsx
@@ -13683,8 +14559,26 @@ msgstr ""
 msgid "Sua escolha atual: recusar."
 msgstr ""
 
+#: src/components/onboarding-chat/DraftPreviewPanel.tsx
+#: src/components/onboarding-chat/OnboardingChatView.tsx
+#: src/components/onboarding-chat/OnboardingChatView.tsx
+msgid "Sua operação"
+msgstr ""
+
+#: src/components/onboarding-chat/blocks/OperacaoProntaBlock.tsx
+msgid "Sua operação está pronta"
+msgstr ""
+
+#: src/components/org/OrgSwitcher.tsx
+msgid "Suas organizações"
+msgstr ""
+
 #: src/components/groups/posts/StepContent.tsx
 msgid "Subir"
+msgstr ""
+
+#: src/components/onboarding-chat/blocks/FunilPreviewBlock.tsx
+msgid "Subir a etapa {etapa}"
 msgstr ""
 
 #: src/components/forms/builder/FormSettingsPanel.tsx
@@ -14036,6 +14930,7 @@ msgstr ""
 #: src/components/inbox/VoiceTranscription.tsx
 #: src/components/notifications/PushActivationCard.tsx
 #: src/components/onboarding-chat/blocks/AtivarIaBlock.tsx
+#: src/components/onboarding-chat/OnboardingChatView.tsx
 msgid "Tentar de novo"
 msgstr ""
 
@@ -14111,6 +15006,10 @@ msgstr ""
 msgid "Termos aceitos"
 msgstr ""
 
+#: src/components/onboarding-chat/blocks/OperacaoProntaBlock.tsx
+msgid "Testar a sua IA"
+msgstr ""
+
 #: src/components/landing/sections/S5HowItStarts.tsx
 msgid "Teste a sua IA."
 msgstr ""
@@ -14125,6 +15024,10 @@ msgstr ""
 
 #: src/components/ai/AttendantChatView.tsx
 msgid "Teste da sua IA: {attendantName}"
+msgstr ""
+
+#: src/components/onboarding-chat/blocks/SimuladorBlock.tsx
+msgid "Teste o seu {atendente}"
 msgstr ""
 
 #: src/components/ai/AttendantSimulator.tsx
@@ -14203,6 +15106,10 @@ msgstr ""
 msgid "texto livre na janela"
 msgstr ""
 
+#: src/components/onboarding-chat/blocks/draftParts.tsx
+msgid "texto não permitido"
+msgstr ""
+
 #: src/components/groups/posts/StepContent.tsx
 msgid "Textos prontos, em sequência ou sorteados"
 msgstr ""
@@ -14274,6 +15181,10 @@ msgstr ""
 
 #: src/components/contacts/phoneImport/PhoneOutOfCrmDialog.tsx
 msgid "Tirando {tirados} de {totalTelefones}…"
+msgstr ""
+
+#: src/components/onboarding-chat/blocks/ProximosPassosBlock.tsx
+msgid "Tire dúvidas e veja como outros negócios usam."
 msgstr ""
 
 #: src/components/calendar/CalendarEventModal.tsx
@@ -14423,9 +15334,17 @@ msgstr ""
 msgid "Toggle compartilhamento"
 msgstr ""
 
+#: src/components/onboarding-chat/blocks/PersonaCardBlock.tsx
+msgid "Tom"
+msgstr ""
+
 #: src/components/onboarding/v2/StepBusiness.tsx
 #: src/components/onboarding/v2/StepBusiness.tsx
 msgid "Tom de voz"
+msgstr ""
+
+#: src/components/onboarding-chat/blocks/PersonaCardBlock.tsx
+msgid "Tom do atendente"
 msgstr ""
 
 #: src/components/landing/sections/S9Faq.tsx
@@ -14561,6 +15480,18 @@ msgstr ""
 msgid "Transfira conversas entre setores e acompanhe cada unidade."
 msgstr ""
 
+#: src/components/onboarding-chat/blocks/PersonaCardBlock.tsx
+msgid "Trata por senhor(a)"
+msgstr ""
+
+#: src/components/onboarding-chat/blocks/PersonaCardBlock.tsx
+msgid "Trata por você"
+msgstr ""
+
+#: src/components/onboarding-chat/blocks/PersonaCardBlock.tsx
+msgid "Tratamento"
+msgstr ""
+
 #: src/components/landing/pricing/pricingCopy.ts
 msgid "Treinamento"
 msgstr ""
@@ -14580,6 +15511,7 @@ msgstr ""
 
 #: src/components/contacts/detail/ContactRelationField.tsx
 #: src/components/inbox/NewConversationModal.tsx
+#: src/components/onboarding-chat/OnboardingChatPage.tsx
 msgid "Trocar"
 msgstr ""
 
@@ -14629,7 +15561,12 @@ msgstr ""
 msgid "Tudo pronto"
 msgstr ""
 
+#: src/components/onboarding-chat/tutorial/OnboardingTutorial.tsx
+msgid "Tutorial"
+msgstr ""
+
 #: src/components/layout/HelpModal.tsx
+#: src/components/onboarding-chat/tutorial/OnboardingTutorial.tsx
 msgid "Tutorial do atendente"
 msgstr ""
 
@@ -14815,6 +15752,11 @@ msgstr ""
 msgid "Usar a tradução automática"
 msgstr ""
 
+#: src/components/onboarding-chat/blocks/draftParts.tsx
+#: src/components/onboarding-chat/blocks/draftParts.tsx
+msgid "Usar mesmo assim"
+msgstr ""
+
 #: src/components/contacts/phoneImport/PhoneImportTriageView.tsx
 msgid "Usar os nomes da agenda nos contatos que já existem"
 msgstr ""
@@ -14837,6 +15779,14 @@ msgstr ""
 
 #: src/components/landing/pricing/PricingSection.tsx
 msgid "Usuários ilimitados em todo plano. Você acompanha o uso em tempo real e recebe aviso em {USAGE_WARN_PCT}% e 100%. Nada é cobrado além do plano sem você ligar o excedente e escolher o teto."
+msgstr ""
+
+#: src/components/onboarding-chat/EntryChoice.tsx
+msgid "Vai direto para Conversas e Funil."
+msgstr ""
+
+#: src/components/onboarding-chat/EntryChoice.tsx
+msgid "Vai direto para Conversas e Funil. A mensagem que você escreveu é descartada."
 msgstr ""
 
 #: src/lib/upgradeQuote.ts
@@ -14931,6 +15881,10 @@ msgstr ""
 
 #: src/components/forms/builder/FieldConfigPanel.tsx
 msgid "Valor pré-preenchido"
+msgstr ""
+
+#: src/components/onboarding-chat/OnboardingChatPage.tsx
+msgid "Vamos criar outra empresa, separada da que você já tem. {textoTeste}"
 msgstr ""
 
 #: src/components/auth/EmailEntryCard.tsx
@@ -15030,6 +15984,10 @@ msgstr ""
 msgid "Ver dashboard"
 msgstr ""
 
+#: src/components/onboarding-chat/tutorial/OnboardingTutorial.tsx
+msgid "Ver de novo"
+msgstr ""
+
 #: src/lib/translationRules.ts
 msgid "Ver em {team}"
 msgstr ""
@@ -15062,6 +16020,10 @@ msgstr ""
 msgid "Ver no GitHub"
 msgstr ""
 
+#: src/components/onboarding-chat/EntryChoice.tsx
+msgid "Ver o plano"
+msgstr ""
+
 #: src/lib/translationRules.ts
 #: src/lib/translationRules.ts
 msgid "Ver o que foi enviado"
@@ -15073,6 +16035,10 @@ msgstr ""
 
 #: src/components/landing/sections/S4Profiles.tsx
 msgid "Ver o que vem depois"
+msgstr ""
+
+#: src/components/onboarding-chat/EntryChoice.tsx
+msgid "Ver o uso de IA"
 msgstr ""
 
 #: src/lib/translationRules.ts
@@ -15215,11 +16181,25 @@ msgstr ""
 
 #: src/components/inbox/QuotedBlock.tsx
 #: src/components/landing/sections/S2MachineCopy.ts
+#: src/components/onboarding-chat/blocks/PersonaCardBlock.tsx
+#: src/components/onboarding-chat/tutorial/tutorialCards.ts
 msgid "Você"
 msgstr ""
 
 #: src/components/landing/pricing/pricingCopy.ts
 msgid "Você acompanha o número em tempo real no painel Uso e fatura e pode contestar um valor em até 30 dias."
+msgstr ""
+
+#: src/components/onboarding-chat/EntryChoice.tsx
+msgid "Você começou a configurar {name} e parou em {etapa}. O que você quer fazer?"
+msgstr ""
+
+#: src/components/onboarding-chat/EntryChoice.tsx
+msgid "Você começou a configurar {name}. O que você quer fazer?"
+msgstr ""
+
+#: src/components/onboarding-chat/blocks/ConhecimentoListaBlock.tsx
+msgid "Você contou"
 msgstr ""
 
 #: src/components/landing/featuresCatalog.ts
@@ -15235,12 +16215,28 @@ msgstr ""
 msgid "Você entra, a IA para naquela conversa e o lead fica com você."
 msgstr ""
 
+#: src/components/onboarding-chat/blocks/ConectarCanalBlock.tsx
+msgid "Você escolhe como conectar: pelo WhatsApp oficial (Meta), que é o recomendado, ou por QR code, lendo o código no celular."
+msgstr ""
+
 #: src/components/inbox/ScheduledPendingRow.tsx
 msgid "Você escreveu"
 msgstr ""
 
+#: src/components/onboarding-chat/EntryChoice.tsx
+msgid "Você escreveu:"
+msgstr ""
+
+#: src/components/onboarding-chat/EntryChoice.tsx
+msgid "Você faz parte de {name}, mas só quem administra a empresa pode configurar o atendimento por aqui. Peça a um administrador, abra o seu CRM ou crie a sua própria empresa."
+msgstr ""
+
 #: src/components/layout/AuthLayout.tsx
 msgid "Você foi adicionado à organização \"{orgNome}\""
+msgstr ""
+
+#: src/components/onboarding-chat/EntryChoice.tsx
+msgid "Você já tem o HNBCRM funcionando em {name}. O que você quer fazer?"
 msgstr ""
 
 #: src/components/onboarding-chat/blocks/AtivarIaBlock.tsx
@@ -15253,6 +16249,10 @@ msgstr ""
 
 #: src/components/landing/featuresCatalog.ts
 msgid "Você liga se quiser"
+msgstr ""
+
+#: src/components/onboarding-chat/blocks/OperacaoProntaBlock.tsx
+msgid "Você mudou algo depois de montar. A IA ainda usa a versão anterior."
 msgstr ""
 
 #: src/components/landing/sections/S4Data.tsx
@@ -15327,6 +16327,10 @@ msgstr ""
 msgid "Você paga hoje {amount}, diferença proporcional aos {diasRestantes} dias que faltam no ciclo. A próxima cobrança continua em {next}, já com o valor novo de {novoValor}."
 msgstr ""
 
+#: src/components/onboarding-chat/EntryChoice.tsx
+msgid "Você parou em: {etapa}."
+msgstr ""
+
 #: src/components/landing/sections/S7Services.tsx
 msgid "Você pode fazer tudo sozinho, conversando com o Copiloto. Se preferir alguém do lado, a implantação é à parte e pode ser parcelada em até {parcelas} vezes."
 msgstr ""
@@ -15351,6 +16355,10 @@ msgstr ""
 msgid "Você só vê o que ficou pendente quando abre o computador."
 msgstr ""
 
+#: src/components/onboarding-chat/tutorial/tutorialCards.ts
+msgid "Você vê"
+msgstr ""
+
 #: src/components/inbox/ContactSearchResults.tsx
 #: src/components/inbox/ConversationListItem.tsx
 msgid "Você: {previewText}"
@@ -15360,11 +16368,16 @@ msgstr ""
 msgid "Vocês fazem a implantação?"
 msgstr ""
 
+#: src/components/onboarding-chat/EntryChoice.tsx
+msgid "Volta para a conversa de onde parou."
+msgstr ""
+
 #: src/components/forms/FormAnalyticsPage.tsx
 #: src/components/forms/FormExperimentPage.tsx
 #: src/components/groups/posts/GroupPostWizard.tsx
 #: src/components/Inbox.tsx
 #: src/components/onboarding-chat/attachments/AttachmentSheet.tsx
+#: src/components/onboarding-chat/OnboardingChatPage.tsx
 #: src/components/onboarding/v2/OnboardingWizardV2View.tsx
 msgid "Voltar"
 msgstr ""
@@ -15374,6 +16387,7 @@ msgid "Voltar ao formulário"
 msgstr ""
 
 #: src/components/AuthPage.tsx
+#: src/components/onboarding-chat/OnboardingChatPage.tsx
 msgid "Voltar ao início"
 msgstr ""
 
@@ -15424,6 +16438,10 @@ msgstr ""
 #: src/components/auth/ForgotPasswordForm.tsx
 #: src/components/auth/ForgotPasswordForm.tsx
 msgid "Voltar para o login"
+msgstr ""
+
+#: src/components/onboarding-chat/blocks/ConectarCanalBlock.tsx
+msgid "Voltou para {suggestLabel}"
 msgstr ""
 
 #: src/components/central/ServiceTab.tsx
