@@ -13,6 +13,7 @@ import { Doc, Id } from "../_generated/dataModel";
 import { appendPostTimeline } from "./groupPostCore";
 import { describeSchedule, nextRun, type GroupPostSchedule } from "./groupPostSchedule";
 import { scheduleWebhookEvent } from "./webhookDispatch";
+import type { WebhookEventName } from "./webhookEvents";
 
 /** A agenda gravada no doc já passou por `validateGroupPostSchedule`. */
 export function scheduleOf(post: Doc<"groupPosts">): GroupPostSchedule {
@@ -129,7 +130,7 @@ export async function addPostTimeline(
 export async function postWebhook(
   ctx: MutationCtx,
   organizationId: Id<"organizations">,
-  event: string,
+  event: Extract<WebhookEventName, `group.post.${string}`>,
   payload: Record<string, unknown>
 ): Promise<void> {
   await scheduleWebhookEvent(ctx, {

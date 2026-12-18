@@ -22,6 +22,12 @@ import { languageName, sameLanguage, DEFAULT_TEAM_LANGUAGE } from "./languages";
 export const CONTACT_MAX = 24;
 export const NAME_MAX = 48;
 export const BODY_MAX = 140;
+
+/**
+ * Tipos cujo `body` é texto livre de quem pediu (um agente pela API): fica SÓ no sino. Push e Telegram mostram só o
+ * título fixo do tipo — texto de agente não vai para a tela de bloqueio nem para outro app (frente N).
+ */
+export const BELL_ONLY_BODY_TYPES: ReadonlySet<string> = new Set(["approval_requested"]);
 export const CONTACT_FALLBACK = "Contato";
 
 export type NotificationCopy = { title: string; body?: string };
@@ -108,6 +114,9 @@ export type CopyInput =
   | { type: "appointment_suggestion"; kind: "confirmou" | "remarcou" | "cancelou" | "aprovar" | "substituir" | "correcao"; contactName?: string; whenLabel?: string; /** Substituir: o horário do pedido antigo. */ fromLabel?: string }
   // Suporte: `count` = respostas agrupadas ainda não lidas; `subject` é o assunto que o próprio membro escreveu.
   | { type: "support_reply"; ticketNumber: number; subject?: string; kind: "reply" | "resolved"; count?: number }
+  // REST/MCP: um agente pede a um humano um ato que só pessoa faz. `entityName` = nome da campanha/publicação quando há.
+  | { type: "approval_requested"; kind: "campaign_launch" | "group_post_activate" | "opt_out_remove" | "custom"; actorName?: string; entityName?: string; note?: string }
+  | { type: "webhook_auto_disabled"; webhookName: string; reason?: string }
   // Contatos fora do CRM: sem nome do contato; só a etapa do negócio, o número conectado e "••• 1234".
   | { type: "private_contact_removed"; actorName?: string; stageName?: string; channelName?: string; phoneLast4?: string };
 
@@ -689,6 +698,11 @@ export function notificationCopy(input: CopyInput, opts: CopyOptions = {}): Noti
           };
       }
     }
+    case "webhook_auto_disabled":
+      return {
+        title: `Webhook ${entity(input.webhookName, "sem nome")} desativado por falhas seguidas`,
+        body: bodyOf(input.reason ?? "Confira o endereço em Configurações → Webhooks e reative."),
+      };
     case "support_reply": {
       const ref = `#${Math.max(0, Math.floor(input.ticketNumber))}`;
       const n = Math.max(1, Math.floor(input.count ?? 1));
@@ -699,6 +713,19 @@ export function notificationCopy(input: CopyInput, opts: CopyOptions = {}): Noti
             ? `O suporte respondeu o chamado ${ref}`
             : `O suporte respondeu o chamado ${ref} (${n} mensagens)`;
       return { title, body: bodyOf(input.subject) };
+    }
+    case "approval_requested": {
+      const who = entity(input.actorName ?? "", "Um agente");
+      const name = input.entityName ? ` ${entity(input.entityName, "")}`.trimEnd() : "";
+      const what =
+        input.kind === "campaign_launch"
+          ? `lançar a campanha${name}`
+          : input.kind === "group_post_activate"
+            ? `ativar a publicação${name}`
+            : input.kind === "opt_out_remove"
+              ? "remover um opt-out"
+              : "uma decisão sua";
+      return { title: `${who} pede ${input.kind === "custom" ? what : `aprovação para ${what}`}`, body: bodyOf(input.note) };
     }
     case "private_contact_removed": {
       const actor = entity(input.actorName, "Alguém");
@@ -782,5 +809,7 @@ export const COPY_TYPES = [
   "appointment_ai_booked",
   "appointment_changed_by_other",
   "support_reply",
+  "approval_requested",
+  "webhook_auto_disabled",
   "private_contact_removed",
 ] as const satisfies readonly CopyInput["type"][];

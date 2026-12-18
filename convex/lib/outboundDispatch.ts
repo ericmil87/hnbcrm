@@ -23,6 +23,7 @@ import { Doc, Id } from "../_generated/dataModel";
 import { scheduleWhatsappDispatch } from "./whatsappDispatch";
 import { scheduleMetaMessagingDispatch } from "./metaDispatch";
 import { maybeDivertOutboundForTranslation } from "./translationOps";
+import { emitMessageSendFailed } from "./messageEvents";
 import { DISPATCHING_CHANNELS, READ_ONLY_SEND_MESSAGE, outboundBlockedFor } from "./readOnly";
 
 export async function scheduleOutboundDispatch(
@@ -43,6 +44,7 @@ export async function scheduleOutboundDispatch(
       deliveryStatus: "failed",
       metadata: { ...(message?.metadata ?? {}), deliveryError: READ_ONLY_SEND_MESSAGE },
     });
+    if (message) await emitMessageSendFailed(ctx, message, { detail: READ_ONLY_SEND_MESSAGE });
     return;
   }
   const translation = await maybeDivertOutboundForTranslation(ctx, conversation, messageId);

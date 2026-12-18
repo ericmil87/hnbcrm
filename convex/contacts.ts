@@ -12,6 +12,7 @@ import {
   listScopedContactIds,
   loadMemberScope,
 } from "./lib/memberScopeDb";
+import { decodeSyncCursor, pageUpdatedSince } from "./lib/syncUpdated";
 import { internal } from "./_generated/api";
 import { restActorScope } from "./lib/memberScopeRest";
 import { searchContactsByText } from "./lib/contactTextSearch";
@@ -19,13 +20,14 @@ import { deleteFileRow } from "./lib/storageUsage";
 import { deleteBlobIfUnreferenced } from "./lib/fileRefs";
 import { assertPhotoFileInScope, avatarFieldsOnNumberChange, deleteContactAvatarArtifacts, manualAvatarFields } from "./lib/contactAvatarOps";
 import { sanitizeEnrichFields } from "./lib/contactAvatar";
-import { query, mutation, internalQuery, internalMutation } from "./_generated/server";
+import { query, mutation, internalQuery, internalMutation, type QueryCtx } from "./_generated/server";
 import { requireAuth, requirePermission, isActiveMemberOf } from "./lib/auth";
 import { batchGet } from "./lib/batchGet";
 import { deleteMetaIdentitiesForContact } from "./lib/metaIdentity";
 import { buildAuditDescription } from "./lib/auditDescription";
 import { parseCursor, buildCursorFromCreationTime, paginateResults } from "./lib/cursor";
 import { buildSearchText } from "./lib/searchText";
+import { emitContactDeleted, emitContactFieldsUpdated, insertContact } from "./lib/contactEvents";
 import { normalizeCampaignPhone } from "./lib/phone";
 import { currentSendDigits, markerSurvivesNumberChange } from "./lib/whatsappCheck";
 import { resolveDefaultCountry } from "./lib/orgPhone";
@@ -350,7 +352,7 @@ export const createContact = mutation({
     const now = Date.now();
 
     const searchText = buildSearchText(args);
-    const contactId = await ctx.db.insert("contacts", {
+    const contactId = await insertContact(ctx, {
       organizationId: args.organizationId,
       ...(scope.all ? {} : { createdByMemberId: userMember._id }),
       firstName: args.firstName,
@@ -389,7 +391,7 @@ export const createContact = mutation({
       customFields: args.customFields,
       createdAt: now,
       updatedAt: now,
-    });
+    }, "app");
 
     await ctx.db.insert("auditLogs", {
       organizationId: args.organizationId,
@@ -454,7 +456,7 @@ export const findOrCreateContact = mutation({
     const now = Date.now();
     const searchText = buildSearchText(args);
 
-    return await ctx.db.insert("contacts", {
+    return await insertContact(ctx, {
       organizationId: args.organizationId,
       ...(scope.all ? {} : { createdByMemberId: member._id }),
       firstName: args.firstName,
@@ -466,7 +468,7 @@ export const findOrCreateContact = mutation({
       searchText: searchText || undefined,
       createdAt: now,
       updatedAt: now,
-    });
+    }, "app");
   },
 });
 
@@ -559,6 +561,12 @@ export const updateContact = mutation({
       severity: "low",
       createdAt: now,
     });
+    await emitContactFieldsUpdated(ctx, {
+      organizationId: contact.organizationId,
+      contactId: args.contactId,
+      changedFields: Object.keys(changes),
+      source: "app",
+    });
 
     return null;
   },
@@ -605,6 +613,7 @@ export const deleteContact = mutation({
     // LGPD: foto do WhatsApp (linha lateral + arquivo + blob) e foto manual.
     await deleteContactAvatarArtifacts(ctx, contact);
     await ctx.db.delete(args.contactId);
+    await emitContactDeleted(ctx, { organizationId: contact.organizationId, contactId: args.contactId, source: "app" });
     // Referências do contato (tarefas, compromissos, agendamentos, arquivos) pela mesma cascata do lead.
     await ctx.scheduler.runAfter(0, internal.leads.internalCascadeDeleteLeads, {
       organizationId: contact.organizationId,
@@ -877,6 +886,8 @@ export const internalGetContacts = internalQuery({
     relation: v.optional(contactRelationFilterValidator),
     // Carteira por responsável: membro da API key. Ausente (sistema) = sem escopo.
     actorMemberId: v.optional(v.id("teamMembers")),
+    // Sincronização incremental (frente M): documentos com `updatedAt >= updatedSince`, em ordem crescente, cursor próprio.
+    updatedSince: v.optional(v.number()),
   },
   returns: v.any(),
   handler: async (ctx, args) => {
@@ -886,6 +897,18 @@ export const internalGetContacts = internalQuery({
     // Restrito: ids dos contatos dos leads da carteira (por índice, como `getContacts`), nunca a org
     // inteira filtrada depois. Contato criado por ele sem lead abre por id e pela busca.
     const scope = await restActorScope(ctx, args.organizationId, args.actorMemberId);
+    if (args.updatedSince !== undefined) {
+      const sync = decodeSyncCursor(args.cursor);
+      if (sync === "invalid") throw new ConvexError("cursor inválido para updatedSince: use o nextCursor da resposta anterior");
+      const page = await pageUpdatedSince(ctx, "contacts", {
+        organizationId: args.organizationId,
+        since: args.updatedSince,
+        cursor: sync,
+        limit,
+        visible: scope.all ? undefined : (doc) => canSeeContactDoc(ctx, scope, doc),
+      });
+      return { contacts: page.items as any[], nextCursor: page.nextCursor, hasMore: page.hasMore };
+    }
     if (!scope.all) {
       const ids = await listScopedContactIds(ctx, scope, args.organizationId);
       const docs = [...(await batchGet(ctx.db, ids)).values()] as Doc<"contacts">[];
@@ -1083,7 +1106,7 @@ export const internalFindOrCreateContact = internalMutation({
     const now = Date.now();
     const searchText = buildSearchText({ ...args, phone });
 
-    return await ctx.db.insert("contacts", {
+    return await insertContact(ctx, {
       organizationId: args.organizationId,
       ...(scope.all || actorMemberId === undefined ? {} : { createdByMemberId: actorMemberId }),
       firstName: args.firstName,
@@ -1096,12 +1119,250 @@ export const internalFindOrCreateContact = internalMutation({
       searchText: searchText || undefined,
       createdAt: now,
       updatedAt: now,
-    });
+    }, "api");
   },
 });
 
+// ── Achar sem duplicar (frente N, P1-7) ───────────────────────────────────────────────────────
+
+export type ContactMatch = { contact: Doc<"contacts">; matchedBy: ("phone" | "email")[] };
+
+/**
+ * Contatos da org que já têm este telefone (qualquer grafia/DDI: porta `lib/phone.ts` +
+ * `findContactsByPhoneCandidates`, a mesma do ingest) ou este e-mail. O restrito só recebe os que ele
+ * vê (contato de outra carteira não é confirmado nem pelo id). Mais antigo primeiro.
+ */
+export async function findContactMatches(
+  ctx: { db: QueryCtx["db"] },
+  organizationId: Id<"organizations">,
+  scope: Awaited<ReturnType<typeof loadMemberScope>>,
+  input: { phone?: string; email?: string }
+): Promise<{ matches: ContactMatch[]; normalizedPhone: string | null }> {
+  const byId = new Map<string, ContactMatch>();
+  const add = (contact: Doc<"contacts">, how: "phone" | "email") => {
+    if (contact.organizationId !== organizationId) return;
+    const cur = byId.get(contact._id) ?? { contact, matchedBy: [] };
+    if (!cur.matchedBy.includes(how)) cur.matchedBy.push(how);
+    byId.set(contact._id, cur);
+  };
+
+  let normalizedPhone: string | null = null;
+  const rawPhone = input.phone?.trim();
+  if (rawPhone) {
+    const normalized = normalizeCampaignPhone(rawPhone, resolveDefaultCountry((await ctx.db.get(organizationId))?.settings));
+    if (normalized.ok) {
+      normalizedPhone = normalized.phone;
+      for (const c of await findContactsByPhoneCandidates(ctx as QueryCtx, organizationId, normalized.phone)) add(c, "phone");
+    }
+    // Contato legado gravado com o telefone CRU (antes da normalização).
+    const exact = await ctx.db
+      .query("contacts")
+      .withIndex("by_organization_and_phone", (q) => q.eq("organizationId", organizationId).eq("phone", rawPhone))
+      .take(5);
+    for (const c of exact) add(c, "phone");
+  }
+  const rawEmail = input.email?.trim();
+  if (rawEmail) {
+    const variants = [...new Set([rawEmail, rawEmail.toLowerCase()])];
+    for (const email of variants) {
+      const rows = await ctx.db
+        .query("contacts")
+        .withIndex("by_organization_and_email", (q) => q.eq("organizationId", organizationId).eq("email", email))
+        .take(5);
+      for (const c of rows) add(c, "email");
+    }
+  }
+
+  const visible: ContactMatch[] = [];
+  for (const match of byId.values()) {
+    if (await canSeeContactDoc(ctx, scope, match.contact)) visible.push(match);
+  }
+  visible.sort((a, b) => a.contact._creationTime - b.contact._creationTime);
+  return { matches: visible, normalizedPhone };
+}
+
+/** Linha enxuta de um contato achado (lookup e o 409 `duplicate`). */
+export function contactMatchView(match: ContactMatch) {
+  const c = match.contact;
+  return {
+    _id: c._id,
+    firstName: c.firstName ?? null,
+    lastName: c.lastName ?? null,
+    email: c.email ?? null,
+    phone: c.phone ?? null,
+    whatsappNumber: c.whatsappNumber ?? null,
+    company: c.company ?? null,
+    relation: c.relation ?? null,
+    matchedBy: match.matchedBy,
+  };
+}
+
+const contactMatchViewValidator = v.object({
+  _id: v.id("contacts"),
+  firstName: v.union(v.string(), v.null()),
+  lastName: v.union(v.string(), v.null()),
+  email: v.union(v.string(), v.null()),
+  phone: v.union(v.string(), v.null()),
+  whatsappNumber: v.union(v.string(), v.null()),
+  company: v.union(v.string(), v.null()),
+  relation: v.union(contactRelationValidator, v.null()),
+  matchedBy: v.array(v.union(v.literal("phone"), v.literal("email"))),
+});
+
+/** `GET /api/v1/contacts/lookup?phone=&email=`: acha antes de criar (qualquer grafia do telefone). */
+export const internalLookupContacts = internalQuery({
+  args: {
+    organizationId: v.id("organizations"),
+    actorMemberId: v.id("teamMembers"),
+    phone: v.optional(v.string()),
+    email: v.optional(v.string()),
+  },
+  returns: v.object({
+    contacts: v.array(contactMatchViewValidator),
+    normalizedPhone: v.union(v.string(), v.null()),
+  }),
+  handler: async (ctx, args) => {
+    const scope = await restActorScope(ctx, args.organizationId, args.actorMemberId);
+    const { matches, normalizedPhone } = await findContactMatches(ctx, args.organizationId, scope, args);
+    return { contacts: matches.slice(0, 20).map(contactMatchView), normalizedPhone };
+  },
+});
+
+/** E-mail e telefone apontam para contatos DIFERENTES (`POST /leads/create` responde 409). */
+export const AMBIGUOUS_CONTACT_CODE = "ambiguous_contact";
+
+/**
+ * `POST /api/v1/leads/create` com `contact` (frente N): UMA busca (`findContactMatches`: telefone por todas as
+ * grafias de `lib/phone.ts`, e-mail sem diferenciar caixa) e a decisão na MESMA transação da criação.
+ *  - o mesmo contato pelos dois → ele; só um dos dois casou → esse;
+ *  - e-mail num contato e telefone em OUTRO → `ConvexError({ code: "ambiguous_contact", ... })`, nada é gravado;
+ *  - nada casou → cria (e-mail em minúsculas, telefone normalizado).
+ * Completa o telefone do contato achado só quando ele não tem e o número não é de nenhum outro contato da org.
+ */
+export const internalFindOrCreateLeadContact = internalMutation({
+  args: {
+    organizationId: v.id("organizations"),
+    actorMemberId: v.id("teamMembers"),
+    email: v.optional(v.string()),
+    phone: v.optional(v.string()),
+    firstName: v.optional(v.string()),
+    lastName: v.optional(v.string()),
+    company: v.optional(v.string()),
+    // `contacts: edit` nas permissões EFETIVAS da chave: sem ela reaproveita o contato achado SEM alterar e, se
+    // precisaria criar, recusa (`CONTACT_EDIT_REQUIRED_CODE`, a rota responde 403). Ausente = pode (uso interno).
+    canEditContacts: v.optional(v.boolean()),
+  },
+  returns: v.object({ contactId: v.id("contacts"), created: v.boolean() }),
+  handler: async (ctx, { actorMemberId, canEditContacts, ...args }) => {
+    const canEdit = canEditContacts !== false;
+    const scope = await restActorScope(ctx, args.organizationId, actorMemberId);
+    const email = args.email?.trim() || undefined;
+    const rawPhone = args.phone?.trim() || undefined;
+    const { matches, normalizedPhone } = await findContactMatches(ctx, args.organizationId, scope, {
+      phone: rawPhone,
+      email,
+    });
+    const both = matches.find((m) => m.matchedBy.includes("phone") && m.matchedBy.includes("email"));
+    const byEmail = matches.find((m) => m.matchedBy.includes("email"));
+    const byPhone = matches.find((m) => m.matchedBy.includes("phone"));
+    if (!both && byEmail && byPhone) {
+      throw new ConvexError({
+        code: AMBIGUOUS_CONTACT_CODE,
+        message:
+          "The e-mail and the phone belong to different contacts. Send contactId to choose one (GET /api/v1/contacts/lookup lists both).",
+        emailContactId: byEmail.contact._id,
+        phoneContactId: byPhone.contact._id,
+      });
+    }
+    const phone = normalizedPhone ?? rawPhone;
+    const found = (both ?? byEmail ?? byPhone)?.contact ?? null;
+    if (found) {
+      // Completa o telefone de quem não tem, mas NUNCA com um número que já é de outro contato (de qualquer carteira).
+      // Só com `contacts: edit`; completar é edição: auditoria, `contact.updated` e `searchText`.
+      if (canEdit && phone && (!found.phone || (normalizedPhone && !found.whatsappNumber))) {
+        const owners = normalizedPhone
+          ? await findContactsByPhoneCandidates(ctx, args.organizationId, normalizedPhone)
+          : await ctx.db
+              .query("contacts")
+              .withIndex("by_organization_and_phone", (q) => q.eq("organizationId", args.organizationId).eq("phone", phone))
+              .take(5);
+        if (owners.every((o) => o._id === found._id)) {
+          const changes: { phone?: string; whatsappNumber?: string } = {
+            ...(found.phone ? {} : { phone }),
+            ...(normalizedPhone && !found.whatsappNumber ? { whatsappNumber: normalizedPhone } : {}),
+          };
+          const now = Date.now();
+          const searchText = buildSearchText({ ...found, ...changes });
+          await ctx.db.patch(found._id, { ...changes, searchText: searchText || undefined, updatedAt: now });
+          const actor = await ctx.db.get(actorMemberId);
+          const before = Object.fromEntries(Object.keys(changes).map((k) => [k, (found as Record<string, unknown>)[k] ?? null]));
+          await ctx.db.insert("auditLogs", {
+            organizationId: args.organizationId,
+            entityType: "contact",
+            entityId: found._id,
+            action: "update",
+            actorId: actorMemberId,
+            actorType: actor?.type === "ai" ? "ai" : "human",
+            changes: { before, after: changes },
+            metadata: { via: "api", source: "leads/create" },
+            description: "Telefone do contato completado ao criar um lead pela API",
+            severity: "low",
+            createdAt: now,
+          });
+          await emitContactFieldsUpdated(ctx, {
+            organizationId: args.organizationId,
+            contactId: found._id,
+            changedFields: Object.keys(changes),
+            source: "api",
+          });
+        }
+      }
+      return { contactId: found._id, created: false };
+    }
+    if (!canEdit) {
+      throw new ConvexError({
+        code: CONTACT_EDIT_REQUIRED_CODE,
+        message:
+          "Nenhum contato com este telefone ou e-mail, e esta chave de API não pode criar contatos (falta a permissão contacts: edit). Envie contactId de um contato existente ou peça a um administrador para dar essa permissão à chave.",
+      });
+    }
+
+    const now = Date.now();
+    const lowerEmail = email?.toLowerCase();
+    const searchText = buildSearchText({ ...args, email: lowerEmail, phone });
+    // Porta de criação (frente M): grava e emite `contact.created` (source api).
+    const contactId = await insertContact(ctx, {
+      organizationId: args.organizationId,
+      ...(scope.all ? {} : { createdByMemberId: actorMemberId }),
+      firstName: args.firstName,
+      lastName: args.lastName,
+      email: lowerEmail,
+      phone,
+      ...(normalizedPhone ? { whatsappNumber: normalizedPhone } : {}),
+      company: args.company,
+      tags: [],
+      searchText: searchText || undefined,
+      createdAt: now,
+      updatedAt: now,
+    }, "api");
+    return { contactId, created: true };
+  },
+});
+
+/** `POST /leads/create` com `contact` que precisaria CRIAR um contato numa chave sem `contacts: edit` (403). */
+export const CONTACT_EDIT_REQUIRED_CODE = "contact_edit_required";
+
+/** Prefixo do erro de duplicado de `internalCreateContact` (a rota responde 409 `code: "duplicate"`). */
+export const DUPLICATE_CONTACT_CODE = "duplicate";
+
 export const internalCreateContact = internalMutation({
   args: {
+    // Frente N (REST `contacts/create`): telefone (e WhatsApp) normalizado pela porta `lib/phone.ts`, como o
+    // ingest grava; sem isso o número cru não casava com a resposta do cliente. Ausente = grava como veio.
+    normalizePhone: v.optional(v.boolean()),
+    // Frente N: recusa quando já existe contato visível com o mesmo telefone/e-mail
+    // (`ConvexError({ code: "duplicate", contactId, matchedBy })`). Ausente = cria sempre (como antes).
+    failOnDuplicate: v.optional(v.boolean()),
     organizationId: v.id("organizations"),
     firstName: v.optional(v.string()),
     lastName: v.optional(v.string()),
@@ -1117,6 +1378,8 @@ export const internalCreateContact = internalMutation({
     preferredLanguage: v.optional(v.string()),
     // Criação automática do sistema (ex.: formulário público): audita como "system".
     auditAsSystem: v.optional(v.boolean()),
+    // Registro da org interna do HNBCRM (`lib/hnbcrmLeads.ts`): sem webhook (`contact.created`), por contrato.
+    noWebhook: v.optional(v.boolean()),
     ...enrichmentArgFields,
   },
   returns: v.id("contacts"),
@@ -1131,12 +1394,41 @@ export const internalCreateContact = internalMutation({
     // Carteira por responsável: o restrito carimba o criador (põe o contato na carteira dele), como `createContact`.
     const scope = await loadMemberScope(ctx, teamMember);
     await assertPhotoFileInScope(ctx, teamMember, args.photoFileId);
+
+    if (args.normalizePhone) {
+      const country = resolveDefaultCountry((await ctx.db.get(args.organizationId))?.settings);
+      const norm = (raw: string | undefined) => {
+        if (!raw?.trim()) return raw;
+        const n = normalizeCampaignPhone(raw, country);
+        return n.ok ? n.phone : raw;
+      };
+      args = { ...args, phone: norm(args.phone), whatsappNumber: norm(args.whatsappNumber) };
+    }
+    if (args.failOnDuplicate && (args.phone || args.email || args.whatsappNumber)) {
+      // Mesma transação da criação: duas chamadas simultâneas não passam as duas.
+      const found = await findContactMatches(ctx, args.organizationId, scope, { phone: args.phone, email: args.email });
+      const byWhatsapp =
+        args.whatsappNumber && args.whatsappNumber !== args.phone
+          ? (await findContactMatches(ctx, args.organizationId, scope, { phone: args.whatsappNumber })).matches
+          : [];
+      const first = found.matches[0] ?? byWhatsapp[0];
+      if (first) {
+        throw new ConvexError({
+          code: DUPLICATE_CONTACT_CODE,
+          message:
+            "Já existe um contato com este telefone ou e-mail. Use o contactId devolvido, ou repita com allowDuplicate: true para criar outro mesmo assim.",
+          contactId: first.contact._id,
+          matchedBy: first.matchedBy,
+        });
+      }
+    }
+
     const now = Date.now();
     const searchText = buildSearchText(args);
     const preferredLanguage =
       args.preferredLanguage !== undefined ? parsePreferredLanguage(args.preferredLanguage) : undefined;
 
-    const contactId = await ctx.db.insert("contacts", {
+    const contactId = await insertContact(ctx, {
       organizationId: args.organizationId,
       ...(scope.all ? {} : { createdByMemberId: teamMember._id }),
       firstName: args.firstName,
@@ -1176,7 +1468,7 @@ export const internalCreateContact = internalMutation({
       ...(preferredLanguage ? { preferredLanguage, languageSource: "manual" as const } : {}),
       createdAt: now,
       updatedAt: now,
-    });
+    }, "api", { emit: args.noWebhook !== true });
 
     await ctx.db.insert("auditLogs", {
       organizationId: args.organizationId,
@@ -1284,6 +1576,12 @@ export const internalUpdateContact = internalMutation({
       severity: "low",
       createdAt: now,
     });
+    await emitContactFieldsUpdated(ctx, {
+      organizationId: contact.organizationId,
+      contactId: args.contactId,
+      changedFields: Object.keys(changes),
+      source: "api",
+    });
 
     return null;
   },
@@ -1356,6 +1654,12 @@ export const enrichContact = internalMutation({
       description: buildAuditDescription({ action: "update", entityType: "contact", metadata: { enrichmentSource: args.source, confidence: args.confidence }, changes: { before, after } }),
       severity: "low",
       createdAt: now,
+    });
+    await emitContactFieldsUpdated(ctx, {
+      organizationId: contact.organizationId,
+      contactId: args.contactId,
+      changedFields: Object.keys(safeFields),
+      source: "enrichment",
     });
 
     return null;

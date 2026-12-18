@@ -309,6 +309,7 @@ export async function findOrCreateInternalContact(
     ...(c.company ? { company: c.company } : {}),
     ...(norm?.ok && storePhone ? { phone: norm.phone, whatsappNumber: norm.phone } : {}),
     auditAsSystem: true,
+    noWebhook: true,
   });
   return { contactId, created: true, phoneStored: storePhone };
 }

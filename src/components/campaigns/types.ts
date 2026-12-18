@@ -233,6 +233,8 @@ export interface CampaignDoc {
   stats: CampaignStats;
   timeline?: TimelineEntry[];
   pausedReason?: string;
+  /** Pausa do sistema por plano (`plan_quota` o cron do mês retoma sozinho). */
+  pauseCode?: "plan_quota" | "plan_read_only";
   lastError?: string;
   tierAtLaunch?: string;
   templateQualityAtLaunch?: string;

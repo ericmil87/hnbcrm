@@ -23,7 +23,8 @@ import type { ActorClass } from "./schedStatus";
 
 export type SchedActor =
   | { type: "human"; member: Doc<"teamMembers">; via?: "app" | "copilot" | "telegram" | "rest" | "mcp" }
-  | { type: "ai"; member: Doc<"teamMembers">; conversationId: Id<"conversations"> }
+  // `via: "rest_agent"` = agente EXTERNO por chave de API (`lib/schedAgentRestOps.ts`); ausente = o Atendente nativo.
+  | { type: "ai"; member: Doc<"teamMembers">; conversationId: Id<"conversations">; via?: "rest_agent" }
   // `reminder_reply` (bloco 3): o PRÓPRIO cliente confirmou presença respondendo SIM ao lembrete (só `setAppointmentStatusCore` → `confirmed`).
   | { type: "system"; via: "human_message" | "public_link" | "job" | "reminder_reply" };
 
@@ -45,7 +46,7 @@ export function recordActorTypeOf(actor: SchedActor): "human" | "ai" | "system" 
 
 export function actorVia(actor: SchedActor): string {
   if (actor.type === "system") return actor.via;
-  if (actor.type === "ai") return "attendant";
+  if (actor.type === "ai") return actor.via ?? "attendant";
   return actor.via ?? "app";
 }
 

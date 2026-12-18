@@ -47,6 +47,9 @@ crons.interval("ai queue watchdog", { minutes: 5 }, internal.opsAiQueue.internal
 // Blobs de export vivem 7 dias (exportJobs.expiresAt); a limpeza roda de hora em hora.
 crons.interval("cleanup expired exports", { hours: 1 }, internal.exports.internalCleanupExpired, {});
 
+// Feed de eventos (`eventFeed`): retenção de 7 dias, apagada em lotes de 500 (a função se re-agenda se sobrar).
+crons.interval("cleanup event feed", { hours: 1 }, internal.eventFeed.internalCleanupEventFeed, {});
+
 // Mídia de grupo não baixada (v0.62): o descriptor cifrado vive 14 dias — a
 // CDN do WhatsApp não guarda o blob para sempre. 06:00 UTC = 03:00 BRT.
 crons.daily(
@@ -140,5 +143,10 @@ crons.daily("platform feature usage", { hourUTC: 7, minuteUTC: 10 }, internal.pl
 // ativos que já acabaram (só pela porta; NUNCA muda status) e, na hora local configurada (8h), avisa a
 // equipe 1x por dia local. Só orgs com o módulo `scheduling`; paginado por cursor; `cronsDisabled()` dentro.
 crons.interval("scheduling outcome pending", { hours: 1 }, internal.schedulingJobs.internalOutcomePendingTick, {});
+
+// Webhooks de saída: worker de entrega que sumiu (action morreu) é reagendado; histórico e corpos
+// guardados por 7 dias. `cronsDisabled()` dentro dos handlers.
+crons.interval("webhook deliveries sweep", { minutes: 15 }, internal.webhookDeliveries.internalSweepStaleWorkers, {});
+crons.daily("webhook deliveries retention", { hourUTC: 6, minuteUTC: 40 }, internal.webhookDeliveries.internalPurgeOldDeliveries, {});
 
 export default crons;

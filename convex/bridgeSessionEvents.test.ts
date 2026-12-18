@@ -197,7 +197,7 @@ async function sessionLostWebhooks(t: TestConvex<typeof schema>) {
   return await t.run(async (ctx) => {
     const jobs = await ctx.db.system.query("_scheduled_functions").collect();
     return jobs.filter(
-      (j) => j.name.includes("triggerWebhooks") && JSON.stringify(j.args).includes("channel.session_lost")
+      (j) => j.name.includes("internalEnqueueEvent") && JSON.stringify(j.args).includes("channel.session_lost")
     );
   });
 }
