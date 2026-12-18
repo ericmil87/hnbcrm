@@ -7,6 +7,7 @@
 import { MutationCtx } from "../_generated/server";
 import { Id } from "../_generated/dataModel";
 import { buildSearchText } from "./searchText";
+import { insertContact } from "./contactEvents";
 
 export function maskExternalId(id: string): string {
   return `····${id.slice(-4)}`;
@@ -51,7 +52,7 @@ export async function findOrCreateContactByMetaIdentity(
       // de inserir uma segunda com a mesma chave.
       const displayName =
         name ?? (username ? `@${username}` : fallbackMetaName(args.kind, args.externalId));
-      const contactId = await ctx.db.insert("contacts", {
+      const contactId = await insertContact(ctx, {
         organizationId: args.organizationId,
         firstName: displayName,
         ...(args.kind === "instagram" && username ? { instagramUsername: username } : {}),
@@ -59,7 +60,7 @@ export async function findOrCreateContactByMetaIdentity(
         searchText: buildSearchText({ firstName: displayName, instagramUsername: username }) || undefined,
         createdAt: now,
         updatedAt: now,
-      });
+      }, "meta");
       await ctx.db.patch(identity._id, {
         contactId,
         ...(username ? { username } : {}),
@@ -100,7 +101,7 @@ export async function findOrCreateContactByMetaIdentity(
   const displayName =
     name ?? (username ? `@${username}` : fallbackMetaName(args.kind, args.externalId));
   const searchText = buildSearchText({ firstName: displayName, instagramUsername: username });
-  const contactId = await ctx.db.insert("contacts", {
+  const contactId = await insertContact(ctx, {
     organizationId: args.organizationId,
     firstName: displayName,
     ...(args.kind === "instagram" && username ? { instagramUsername: username } : {}),
@@ -108,7 +109,7 @@ export async function findOrCreateContactByMetaIdentity(
     searchText: searchText || undefined,
     createdAt: now,
     updatedAt: now,
-  });
+  }, "meta");
   const identityId = await ctx.db.insert("contactChannelIdentities", {
     organizationId: args.organizationId,
     contactId,

@@ -244,7 +244,7 @@ export async function loadSchedAiAccess(
  * B3: política das tools de mudança. Desligada (`null`) sem o interruptor, sem conversa (simulador) ou sem `agenda:edit` do agente. Remarcar e
  * desistir dependem de `ai.book !== "off"` (a porta recusa marcação da IA com ela desligada); `auto` (remarcar) e cancelar marcado só com o aceite.
  */
-function changePolicyOf(settings: ResolvedSchedSettings, permissions: Permissions, hasConversation: boolean): ChangePolicy | null {
+export function changePolicyOf(settings: ResolvedSchedSettings, permissions: Permissions, hasConversation: boolean): ChangePolicy | null {
   if (!settings.ai.changeToolsEnabled || !hasConversation || !hasPermission(permissions, "agenda", "edit")) return null;
   const acked = settings.ai.autoAck !== undefined;
   const canBook = settings.ai.book !== "off";

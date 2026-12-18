@@ -14,7 +14,7 @@
  */
 import type { NotificationType } from "./notify";
 import { notificationTargetPath } from "./notificationTargets";
-import { scrubPii, truncateGraphemes, BODY_MAX } from "./notificationCopy";
+import { scrubPii, truncateGraphemes, BODY_MAX, BELL_ONLY_BODY_TYPES } from "./notificationCopy";
 
 // ---------------------------------------------------------------------------
 // Templates (D1: push só para o acionável)
@@ -58,11 +58,15 @@ export const PUSH_TEMPLATES: Partial<Record<NotificationType, PushTemplate>> = {
   appointment_changed_by_other: TASKS,
   // Suporte: resposta ao chamado (normal, vale 24 h).
   support_reply: TASKS,
+  // REST/MCP: um agente pede um ato de pessoa (normal, 24 h).
+  approval_requested: TASKS,
 };
 
 /** Informativos (sino/e-mail/Telegram conforme preferência) e o lead atribuído (tabela do PLANO, seção 4). */
 export const IGNORED_FOR_PUSH: ReadonlySet<NotificationType> = new Set<NotificationType>([
   "handoff_resolved",
+  // Administrativo (webhook desativado sozinho): sino.
+  "webhook_auto_disabled",
   "campaign_completed",
   "campaign_paused",
   "group_joined",
@@ -296,7 +300,7 @@ export function buildPushPayload(args: {
   const tag = pushTagOf(n);
   const baseTitle = lockScreenText(n.title);
   const title = truncateGraphemes(args.orgLabel ? `${args.orgLabel} · ${baseTitle}` : baseTitle, 120);
-  const rawBody = args.showPreview && n.body ? lockScreenText(n.body) : undefined;
+  const rawBody = args.showPreview && n.body && !BELL_ONLY_BODY_TYPES.has(n.type) ? lockScreenText(n.body) : undefined;
   const body = rawBody ? truncateGraphemes(rawBody, BODY_MAX) : undefined;
   const badge = typeof args.badge === "number" ? Math.max(0, Math.min(PUSH_BADGE_CAP, Math.floor(args.badge))) : undefined;
   const actions =

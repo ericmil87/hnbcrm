@@ -419,6 +419,8 @@ export type SafeFetchOptions = {
    */
   method?: "GET" | "POST";
   body?: string;
+  /** User-Agent próprio do chamador (padrão `SAFE_FETCH_USER_AGENT`; webhooks: `HNBCRM-Webhooks/1.0`). */
+  userAgent?: string;
 };
 
 export type SafeFetchResult =
@@ -544,7 +546,7 @@ export async function safeFetchCore(
       }
 
       const headers: Record<string, string> = {
-        "User-Agent": SAFE_FETCH_USER_AGENT,
+        "User-Agent": opts.userAgent ?? SAFE_FETCH_USER_AGENT,
         Accept: opts.accept ?? opts.contentTypes.join(", "),
         "Accept-Encoding": "identity",
         ...(check.url.origin === originalOrigin ? callerHeaders : {}),

@@ -6,7 +6,7 @@ HNBCRM: multi-tenant CRM where humans and AI agents work as one team. Backend **
 
 - `convex/` backend (≈200 modules; pure helpers in `convex/lib/`; tests `convex/**/*.test.ts`). See `convex/CLAUDE.md`.
 - `src/` frontend (`src/components/<area>/`, primitives in `src/components/ui/`, pure logic in `src/lib/`). See `src/CLAUDE.md`, `STYLE_GUIDE.md`.
-- `mcp-server/` MCP server (87 `crm_*`/`calendar_*` tools) over the REST API. `scripts/claude/` hook scripts + no-loss guard. `docs/` plans, status, architecture. `temp/` gitignored scratch.
+- `mcp-server/` MCP server (117 `crm_*`/`calendar_*` tools) over the REST API. `scripts/claude/` hook scripts + no-loss guard. `docs/` plans, status, architecture. `temp/` gitignored scratch.
 
 ## Commands
 
@@ -66,4 +66,4 @@ Rules: (1) no flag = DEV; PROD only with `--prod` (`run`, `env`, `data`, `logs`,
 - Default to the smallest change that satisfies the request; look for the existing single port before writing a new path.
 - Every new behavior ships with a test (`convex/*.test.ts` or `src/**/*.test.ts`); build-guard tests exist on purpose — if one fails, read its message, do not delete it.
 - Update docs with the code: `CHANGELOG.md` entry (PT-BR), the area file in `docs/architecture/`, and the area rule if a gotcha changes how code must be written. Never add history here.
-- Do not run `npx convex dev`/`deploy` unless asked: Eric runs the dev watcher himself.
+- Do not run `npx convex dev`/`deploy` unless asked (this includes `npm run lint`, which runs `convex dev --once`; to check, use the 3× `tsc` line): Eric runs the dev watcher himself.

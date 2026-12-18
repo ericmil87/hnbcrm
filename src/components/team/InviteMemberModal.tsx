@@ -37,6 +37,8 @@ interface InviteMemberModalProps {
   open: boolean;
   onClose: () => void;
   organizationId: Id<"organizations">;
+  /** Só admin cria chave de API para outro membro (o servidor recusa os demais). */
+  canCreateKeysForOthers?: boolean;
 }
 
 type MemberType = "human" | "ai";
@@ -63,6 +65,7 @@ export function InviteMemberModal({
   open,
   onClose,
   organizationId,
+  canCreateKeysForOthers = true,
 }: InviteMemberModalProps) {
   const [step, setStep] = useState<Step>("type");
   const [memberType, setMemberType] = useState<MemberType>("human");
@@ -160,7 +163,7 @@ export function InviteMemberModal({
         });
 
         // Auto-generate API key if requested
-        if (generateApiKey) {
+        if (generateApiKey && canCreateKeysForOthers) {
           const keyName = slugify(name.trim());
           const keyResult = await createApiKey({
             organizationId,
@@ -351,7 +354,8 @@ export function InviteMemberModal({
         required
       />
 
-      {/* API Key generation */}
+      {/* API Key generation (só admin cria chave para outro membro) */}
+      {canCreateKeysForOthers && (
       <div className="space-y-2 p-3 bg-surface-sunken rounded-lg border border-border">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
@@ -376,6 +380,7 @@ export function InviteMemberModal({
           </p>
         )}
       </div>
+      )}
 
       {/* Permissions */}
       <div className="flex items-center justify-between">

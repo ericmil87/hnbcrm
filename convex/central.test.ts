@@ -276,7 +276,7 @@ describe("transferência", () => {
     });
     expect(
       state.scheduled.some(
-        (f) => f.name.includes("triggerWebhooks") && (f.args[0] as any).event === "conversation.transferred"
+        (f) => f.name.includes("internalEnqueueEvent") && (f.args[0] as any).event === "conversation.transferred"
       )
     ).toBe(true);
 

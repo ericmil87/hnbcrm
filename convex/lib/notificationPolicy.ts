@@ -94,6 +94,10 @@ export const PREFERENCE_FLAG: Record<NotificationType, string> = {
   appointment_changed_by_other: "agendaChanged",
   // Suporte: resposta (ou resolução) do suporte num chamado aberto pelo membro.
   support_reply: "supportReply",
+  // REST/MCP: um agente pede um ato de pessoa. Mesmo flag dos repasses (a IA precisando de gente).
+  approval_requested: "handoffRequested",
+  // Webhook de saída desativado sozinho por falhas seguidas (admins; sem e-mail).
+  webhook_auto_disabled: "webhookDisabled",
   // Contatos fora do CRM: reaproveita o flag do aviso de NÚMERO conectado (mesmo público, admin, e
   // acionável: o sino nunca desliga). Flag próprio exigiria coluna nova na tela de preferências.
   private_contact_removed: "channelSessionLost",
@@ -156,6 +160,8 @@ export const ACTIONABLE_TYPES: readonly NotificationType[] = [
   "plan_refunded",
   // Suporte: quem abriu o chamado precisa ler a resposta (o sino sempre registra).
   "support_reply",
+  // REST/MCP: um agente pediu um ato que só pessoa faz (lançar, ativar, remover opt-out).
+  "approval_requested",
 ];
 export const ACTIONABLE_FLAGS: readonly string[] = Array.from(
   new Set(ACTIONABLE_TYPES.map((t) => PREFERENCE_FLAG[t]))
@@ -174,6 +180,7 @@ export const NON_PERSONAL_FLAGS = new Set([
   "planAlert",
   "agendaActivity",
   "billingNotices",
+  "webhookDisabled",
 ]);
 
 /**

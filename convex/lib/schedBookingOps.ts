@@ -1813,6 +1813,8 @@ export async function rescheduleAppointmentCore(
     now?: number;
     /** `false` = cascata em massa: sem aviso ao profissional (`schedProfessionalNotify`). */
     professionalNotice?: boolean;
+    /** Metadados extras da auditoria (ex.: `via`, `apiKeyId` da chave agente); chaves reservadas são ignoradas. */
+    auditMetadata?: Record<string, string | number | boolean>;
   }
 ): Promise<BookResult> {
   const now = args.now ?? Date.now();
@@ -1893,6 +1895,7 @@ export async function rescheduleAppointmentCore(
     before: { status: old.status },
     after: { status: "rescheduled" },
     metadata: {
+      ...safeAuditMetadata(args.auditMetadata),
       statusChange: true,
       rescheduledToId: placed.appointment._id,
       // O desfazer da remarcação devolve a marca de "sem desfecho" que o antigo tinha.
@@ -1901,7 +1904,7 @@ export async function rescheduleAppointmentCore(
     now,
   });
   const created = (await ctx.db.get(placed.appointment._id))!;
-  await finalizeBooking(ctx, { ...placed, appointment: created }, { actor: args.actor, now, reschedule: { previous: old }, professionalNotice: args.professionalNotice });
+  await finalizeBooking(ctx, { ...placed, appointment: created }, { actor: args.actor, now, reschedule: { previous: old }, professionalNotice: args.professionalNotice, auditMetadata: args.auditMetadata });
   return resultOfPlaced({ ...placed, appointment: created });
 }
 
@@ -1973,6 +1976,8 @@ type CancelArgs = {
     systemReason?: typeof CONTACT_DELETED_CODE;
     /** `false` = cascata em massa: sem aviso ao profissional (`schedProfessionalNotify`). */
     professionalNotice?: boolean;
+    /** Metadados extras da auditoria (ex.: `via`, `apiKeyId` da chave agente); chaves reservadas são ignoradas. */
+    auditMetadata?: Record<string, string | number | boolean>;
 };
 
 /**
@@ -2048,7 +2053,7 @@ async function cancelAppointmentCounted(ctx: MutationCtx, args: CancelArgsIntern
     description: `Cancelou o horário ${appointmentLabel(after, tz)}${args.systemReason === CONTACT_DELETED_CODE ? " (cliente excluído)" : ""}`,
     before: { ...appointmentSnapshot(a), allocations },
     after: { status: "cancelled" },
-    metadata: { statusChange: true, byClass: args.byClass, lateCancel, ...(args.systemReason !== undefined ? { reasonCode: args.systemReason } : {}) },
+    metadata: { ...safeAuditMetadata(args.auditMetadata), statusChange: true, byClass: args.byClass, lateCancel, ...(args.systemReason !== undefined ? { reasonCode: args.systemReason } : {}) },
     now,
   });
   await recordAppointmentActivity(ctx, { appointment: after, type: "appointment_changed", content: `Horário cancelado: ${appointmentLabel(after, tz)}`, actor: args.actor, now });

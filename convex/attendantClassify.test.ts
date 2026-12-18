@@ -228,7 +228,7 @@ async function snapshot(t: TestConvex<typeof schema>, s: Seed) {
 async function webhookEvents(t: TestConvex<typeof schema>) {
   return await t.run(async (ctx) => {
     const scheduled = await ctx.db.system.query("_scheduled_functions").collect();
-    return scheduled.filter((j) => j.name.includes("triggerWebhooks")).map((j) => j.args[0] as { event: string; payload: Record<string, unknown> });
+    return scheduled.filter((j) => j.name.includes("internalEnqueueEvent")).map((j) => j.args[0] as { event: string; payload: Record<string, unknown> });
   });
 }
 

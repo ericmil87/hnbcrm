@@ -39,6 +39,8 @@ export const API_CATEGORIES = [
   "Auditoria",
   "Campanhas",
   "Grupos",
+  "Eventos",
+  "Aprovações",
 ] as const;
 
 export type ApiCategory = (typeof API_CATEGORIES)[number];
@@ -46,12 +48,34 @@ export type ApiCategory = (typeof API_CATEGORIES)[number];
 export const ALL_ENDPOINTS: ApiEndpoint[] = [
   // ---- Leads ----
   {
+    id: "create-lead-internal",
+    method: "POST",
+    path: "/api/v1/leads/create",
+    category: "Leads",
+    title: "Criar Lead (interno)",
+    description: "Cria um lead SEM enviar nada ao cliente (sem boas-vindas, sem conversa). Reaproveita o contato pelo telefone normalizado ou e-mail; note vira nota interna. Aceita Idempotency-Key.",
+    params: [
+      { name: "title", type: "string", required: true, location: "body", description: "Título do lead" },
+      { name: "contactId", type: "string", required: false, location: "body", description: "Contato existente (não junto com contact)" },
+      { name: "contact", type: "object", required: false, location: "body", description: "Dados do contato (reaproveita pelo telefone/e-mail)", nested: [
+        { name: "firstName", type: "string", required: false, location: "body", description: "Primeiro nome" },
+        { name: "phone", type: "string", required: false, location: "body", description: "Telefone (qualquer formato)" },
+        { name: "email", type: "string", required: false, location: "body", description: "Email" },
+      ] },
+      { name: "boardId", type: "string", required: false, location: "body", description: "Pipeline (padrão: roteamento por tag / pipeline padrão)" },
+      { name: "stageId", type: "string", required: false, location: "body", description: "Estágio do boardId" },
+      { name: "assignedTo", type: "string", required: false, location: "body", description: "Membro responsável" },
+      { name: "note", type: "string", required: false, location: "body", description: "Nota interna no lead (nunca enviada)" },
+    ],
+    responseExample: { success: true, leadId: "jd7x8k2m9n4p5q1r", contactId: "k3b7y9w2x5z8a4c6", contactCreated: false, boardId: "b1x2y3z4", noteActivityId: "a9b8c7d6" },
+  },
+  {
     id: "inbound-lead",
     method: "POST",
     path: "/api/v1/inbound/lead",
     category: "Leads",
     title: "Criar Lead (Inbound)",
-    description: "Cria um lead com contato e mensagem opcionais. Auto-atribui a agente IA se configurado.",
+    description: "Captura do site: cria um lead com contato e mensagem opcionais. Auto-atribui a agente IA se configurado. Dispara: conversa com a mensagem do formulário e, com as boas-vindas automáticas ligadas e tag de consentimento, uma mensagem de WhatsApp ao cliente. Para lead interno sem envio, use POST /api/v1/leads/create. Aceita Idempotency-Key.",
     params: [
       { name: "title", type: "string", required: true, location: "body", description: "Título do lead" },
       { name: "contact", type: "object", required: false, location: "body", description: "Dados do contato", nested: [
@@ -86,6 +110,7 @@ export const ALL_ENDPOINTS: ApiEndpoint[] = [
       { name: "assignedTo", type: "string", required: false, location: "query", description: "Filtrar por responsável" },
       { name: "limit", type: "number", required: false, location: "query", description: "Limite de resultados (max 500)", default: "200" },
       { name: "cursor", type: "string", required: false, location: "query", description: "Cursor para paginação" },
+      { name: "updatedSince", type: "string", required: false, location: "query", description: "Sincronização incremental: só o que mudou desde este instante (ms ou ISO; data sozinha = 00:00 no fuso da org), do mais antigo ao mais novo, sem os outros filtros. A resposta traz syncedUntil: use como o próximo updatedSince quando hasMore for false (entrega ao menos uma vez: deduplique por _id)" },
     ],
     responseExample: {
       leads: [
@@ -125,6 +150,7 @@ export const ALL_ENDPOINTS: ApiEndpoint[] = [
       { name: "tags", type: "array", required: false, location: "body", description: "Novas tags" },
       { name: "customFields", type: "object", required: false, location: "body", description: "Campos personalizados" },
       { name: "sourceId", type: "string", required: false, location: "body", description: "ID da fonte" },
+      { name: "qualification", type: "object", required: false, location: "body", description: "Qualificação BANT { budget, authority, need, timeline } (booleans; score recalculado; null = não enviar)" },
     ],
     responseExample: { success: true },
   },
@@ -194,6 +220,7 @@ export const ALL_ENDPOINTS: ApiEndpoint[] = [
     params: [
       { name: "limit", type: "number", required: false, location: "query", description: "Limite de resultados (max 500)", default: "500" },
       { name: "cursor", type: "string", required: false, location: "query", description: "Cursor para paginação" },
+      { name: "updatedSince", type: "string", required: false, location: "query", description: "Sincronização incremental: só o que mudou desde este instante (ms ou ISO; data sozinha = 00:00 no fuso da org), do mais antigo ao mais novo, sem os outros filtros. A resposta traz syncedUntil: use como o próximo updatedSince quando hasMore for false (entrega ao menos uma vez: deduplique por _id)" },
     ],
     responseExample: {
       contacts: [
@@ -302,6 +329,23 @@ export const ALL_ENDPOINTS: ApiEndpoint[] = [
     },
   },
   {
+    id: "lookup-contacts",
+    method: "GET",
+    path: "/api/v1/contacts/lookup",
+    category: "Contatos",
+    title: "Procurar Contato (telefone/e-mail)",
+    description: "Busca exata por telefone (qualquer formato, normalizado como o WhatsApp) e/ou e-mail. Procure antes de criar.",
+    params: [
+      { name: "phone", type: "string", required: false, location: "query", description: "Telefone" },
+      { name: "email", type: "string", required: false, location: "query", description: "Email" },
+    ],
+    responseExample: {
+      found: true,
+      contacts: [{ _id: "k3b7y9w2x5z8a4c6", name: "Maria Silva", phone: "5511988887777", email: "maria@empresa.com", matchedBy: ["phone"] }],
+      normalizedPhone: "5511988887777",
+    },
+  },
+  {
     id: "search-contacts",
     method: "GET",
     path: "/api/v1/contacts/search",
@@ -330,8 +374,13 @@ export const ALL_ENDPOINTS: ApiEndpoint[] = [
     params: [
       { name: "leadId", type: "string", required: false, location: "query", description: "Filtrar por lead" },
       { name: "kind", type: "string", required: false, location: "query", description: "direct (padrão) | group | all — sala de grupo não tem lead nem contato", default: "direct" },
-      { name: "limit", type: "number", required: false, location: "query", description: "Limite de resultados (max 500)", default: "200" },
+      { name: "unread", type: "boolean", required: false, location: "query", description: "Fila: só não lidas (ordem pela última mensagem)" },
+      { name: "assignedTo", type: "string", required: false, location: "query", description: "Fila: me | unassigned | id do membro" },
+      { name: "archived", type: "boolean", required: false, location: "query", description: "Fila: arquivadas" },
+      { name: "view", type: "string", required: false, location: "query", description: "compact | full (padrão)", enumValues: ["compact", "full"], default: "full" },
+      { name: "limit", type: "number", required: false, location: "query", description: "Limite de resultados (max 500; fila: max 200)", default: "200" },
       { name: "cursor", type: "string", required: false, location: "query", description: "Cursor para paginação" },
+      { name: "updatedSince", type: "string", required: false, location: "query", description: "Sincronização incremental: só o que mudou desde este instante (ms ou ISO; data sozinha = 00:00 no fuso da org), do mais antigo ao mais novo, sem os outros filtros. A resposta traz syncedUntil: use como o próximo updatedSince quando hasMore for false (entrega ao menos uma vez: deduplique por _id)" },
     ],
     responseExample: {
       conversations: [
@@ -342,19 +391,79 @@ export const ALL_ENDPOINTS: ApiEndpoint[] = [
     },
   },
   {
+    id: "mark-conversation-read",
+    method: "POST",
+    path: "/api/v1/conversations/read",
+    category: "Conversas",
+    title: "Marcar como Lida",
+    description: "Zera o contador de não lidas da conversa.",
+    params: [{ name: "conversationId", type: "string", required: true, location: "body", description: "ID da conversa" }],
+    responseExample: { success: true, cleared: true },
+  },
+  {
+    id: "archive-conversation",
+    method: "POST",
+    path: "/api/v1/conversations/archive",
+    category: "Conversas",
+    title: "Arquivar Conversa",
+    description: "Arquiva (ou desarquiva com archived=false) a conversa. Nada é enviado ao cliente.",
+    params: [
+      { name: "conversationId", type: "string", required: true, location: "body", description: "ID da conversa" },
+      { name: "archived", type: "boolean", required: false, location: "body", description: "true (padrão) arquiva; false desarquiva" },
+    ],
+    responseExample: { success: true, archived: true, changed: true },
+  },
+  {
+    id: "assume-conversation",
+    method: "POST",
+    path: "/api/v1/conversations/assume",
+    category: "Conversas",
+    title: "Assumir Conversa",
+    description: "Humano: IA pausada + lead para ele (mode assumed). Agente: responsável da conversa, sem pausar o Atendente (mode assigned; exige setores); com pessoa na conversa = 409 human_owns_conversation (use repasse).",
+    params: [{ name: "conversationId", type: "string", required: true, location: "body", description: "ID da conversa" }],
+    responseExample: { success: true, mode: "assumed", changed: true },
+  },
+  {
+    id: "conversation-ai-state",
+    method: "GET",
+    path: "/api/v1/conversations/ai-state",
+    category: "Conversas",
+    title: "Estado da IA",
+    description: "Modo do Atendente, pausa, quem detém lead e conversa, repasse e última execução da IA.",
+    params: [{ name: "conversationId", type: "string", required: true, location: "query", description: "ID da conversa" }],
+    responseExample: { conversationId: "c9v2s4t7n1a8e3r6", mode: "auto", paused: false, aiPausedUntil: null, leadAssignedTo: null, leadAssignedToType: null, conversationAssignedTo: null, handoffStatus: null, lastRun: null },
+  },
+  {
+    id: "pause-conversation-ai",
+    method: "POST",
+    path: "/api/v1/conversations/ai-pause",
+    category: "Conversas",
+    title: "Pausar IA na Conversa",
+    description: "Pausa (ou retoma com paused=false) o Atendente nesta conversa. Agente só retoma pausa feita por agente; com pessoa na conversa = 409 human_owns_conversation.",
+    params: [
+      { name: "conversationId", type: "string", required: true, location: "body", description: "ID da conversa" },
+      { name: "paused", type: "boolean", required: false, location: "body", description: "true (padrão) pausa; false retoma" },
+    ],
+    responseExample: { success: true, paused: true, changed: true },
+  },
+  {
     id: "get-messages",
     method: "GET",
     path: "/api/v1/conversations/messages",
     category: "Conversas",
     title: "Mensagens da Conversa",
-    description: "Retorna todas as mensagens de uma conversa (funciona também para a conversa de uma sala de grupo — pegue o conversationId em GET /api/v1/groups/get). Diferente de GET /api/v1/groups/messages, aqui o documento da mensagem vem completo, incluindo `metadata`: em grupo, `metadata.mediaDeferred` marca um anexo que a política de mídia (v0.62) não baixou (kind, mimeType?, filename?, fileLength?, expiresAt, reason: \"policy\", e opcionalmente expired/tooBig/rejected) e `metadata.mediaPurged` marca um anexo removido depois pela limpeza de espaço ({ at, kind }).",
+    description: "Retorna as mensagens de uma conversa, paginadas a partir das MAIS RECENTES (ordem cronológica dentro da página; sem limit = até 500; nextCursor traz as anteriores; conversa inexistente ou de outra organização = 404). Funciona também para a conversa de uma sala de grupo — pegue o conversationId em GET /api/v1/groups/get). Diferente de GET /api/v1/groups/messages, aqui o documento da mensagem vem completo, incluindo `metadata`: em grupo, `metadata.mediaDeferred` marca um anexo que a política de mídia (v0.62) não baixou (kind, mimeType?, filename?, fileLength?, expiresAt, reason: \"policy\", e opcionalmente expired/tooBig/rejected) e `metadata.mediaPurged` marca um anexo removido depois pela limpeza de espaço ({ at, kind }).",
     params: [
       { name: "conversationId", type: "string", required: true, location: "query", description: "ID da conversa" },
+      { name: "limit", type: "number", required: false, location: "query", description: "Mensagens por página (max 500)", default: "500" },
+      { name: "cursor", type: "string", required: false, location: "query", description: "nextCursor da página anterior (mensagens mais antigas)" },
     ],
     responseExample: {
       messages: [
         { _id: "m5s8g3j1k7p4q9w2", conversationId: "c9v2s4t7n1a8e3r6", content: "Olá, gostaria de saber mais.", contentType: "text", isInternal: false, _creationTime: 1739620800000 },
       ],
+      nextCursor: null,
+      hasMore: false,
     },
   },
   {
@@ -363,7 +472,7 @@ export const ALL_ENDPOINTS: ApiEndpoint[] = [
     path: "/api/v1/conversations/send",
     category: "Conversas",
     title: "Enviar Mensagem",
-    description: "Envia uma mensagem em uma conversa existente. Aceita anexos (IDs de arquivos da org) e resposta/quote a outra mensagem.",
+    description: "Envia uma mensagem em uma conversa existente. Aceita anexos (IDs de arquivos da org) e resposta/quote a outra mensagem. Recusas com corpo { error, code } (só mensagem ao cliente; nota interna passa): opt-out = 409 opt_out só se o cliente não escreveu depois do opt-out (a lista vale para iniciar contato, não para responder a quem escreveu depois; reenvie com optOutAck só após uma pessoa confirmar); com chave de membro de IA, contato \"não é cliente\" = 409 non_customer, conversa assumida por uma pessoa = 409 human_owns_conversation, Atendente IA nativo respondendo = 409 native_ai_active (atribua o lead a você em /leads/assign), notOnWhatsappAck = 403 human_ack_required; WhatsApp oficial com janela de 24 h fechada = 409 window_closed (use o template); teto de envio de membro de IA (por conversa e 30/min, 600/h por membro, somando as chaves) = 429 send_cap com Retry-After. Idempotency-Key opcional: repetir devolve a mesma mensagem (200, created: false).",
     params: [
       { name: "conversationId", type: "string", required: true, location: "body", description: "ID da conversa" },
       { name: "content", type: "string", required: false, location: "body", description: "Conteúdo da mensagem (obrigatório sem attachments)" },
@@ -372,8 +481,10 @@ export const ALL_ENDPOINTS: ApiEndpoint[] = [
       { name: "attachments", type: "array", required: false, location: "body", description: "IDs de arquivos (tabela files) a anexar" },
       { name: "replyToMessageId", type: "string", required: false, location: "body", description: "ID da mensagem sendo respondida (quote)" },
       { name: "language", type: "string", required: false, location: "body", description: "Tradução automática (opcional por empresa): \"auto\" traduz para o idioma da conversa, \"off\" envia o texto como está, ou um código de idioma (ex.: es, en, pt-BR) para forçar o idioma de saída. Sem o parâmetro vale o comportamento da conversa. Ignorado em nota interna e quando o módulo está desligado." },
+      { name: "optOutAck", type: "boolean", required: false, location: "body", description: "Aceite de uma pessoa para enviar a número em opt-out (auditado). Chave de membro de IA: 403 human_ack_required" },
+      { name: "idempotencyKey", type: "string", required: false, location: "body", description: "Chave de idempotência (ou cabeçalho Idempotency-Key): mesma chave + mesmos dados em 24 h = mesma mensagem, sem reenviar" },
     ],
-    responseExample: { success: true, messageId: "m5s8g3j1k7p4q9w2" },
+    responseExample: { success: true, messageId: "m5s8g3j1k7p4q9w2", created: true },
   },
   {
     id: "receive-message",
@@ -408,6 +519,9 @@ export const ALL_ENDPOINTS: ApiEndpoint[] = [
       { name: "status", type: "string", required: false, location: "query", description: "Filtrar por status", enumValues: ["pending", "accepted", "rejected"] },
       { name: "limit", type: "number", required: false, location: "query", description: "Limite de resultados (max 500)", default: "200" },
       { name: "cursor", type: "string", required: false, location: "query", description: "Cursor para paginação" },
+      { name: "conversationId", type: "string", required: false, location: "query", description: "Só os repasses desta conversa" },
+      { name: "leadId", type: "string", required: false, location: "query", description: "Só os repasses deste lead" },
+      { name: "since", type: "string", required: false, location: "query", description: "Criados ou resolvidos desde este instante (ms ou ISO; data sozinha = 00:00 no fuso da org), em ordem crescente. A resposta traz syncedUntil para a próxima chamada" },
     ],
     responseExample: {
       handoffs: [
@@ -484,12 +598,37 @@ export const ALL_ENDPOINTS: ApiEndpoint[] = [
     },
   },
   {
+    id: "who-am-i",
+    method: "GET",
+    path: "/api/v1/me",
+    category: "Pipeline",
+    title: "Quem Sou Eu",
+    description: "Descreve a chave que fez a chamada: organização (fuso, país padrão, módulos, política de agendamento da IA), membro (sem e-mail), a chave (actsAs, validade, somente leitura), as permissões efetivas (chave ∩ membro) e os limites. Chame primeiro.",
+    params: [],
+    responseExample: {
+      organization: {
+        id: "o1k3m5n7p9q1w3e5",
+        name: "Clínica Exemplo",
+        slug: "clinica-exemplo",
+        timezone: "America/Sao_Paulo",
+        defaultCountryCode: "55",
+        modules: ["scheduling"],
+        agenda: { aiBookingMode: "propose", aiChangesEnabled: false },
+      },
+      member: { id: "t3m6k9j4n8p2q5w0", name: "Agente IA", type: "ai", role: "ai" },
+      key: { id: "k1a2b3c4d5e6f7g8", name: "Site", actsAs: "agent", expiresAt: null, readOnly: false, hasOwnPermissions: false },
+      permissions: { leads: "edit_own", contacts: "edit", inbox: "reply", tasks: "edit_own", agenda: "edit" },
+      limits: { requestsPerMinute: 300, windowSeconds: 60 },
+      eventFeed: { enabled: false },
+    },
+  },
+  {
     id: "list-team-members",
     method: "GET",
     path: "/api/v1/team-members",
     category: "Pipeline",
     title: "Listar Membros da Equipe",
-    description: "Lista todos os membros da equipe (humanos e IA).",
+    description: "Lista todos os membros da equipe (humanos e IA). Sem team: view na chave (padrão de agent e ai), cada membro traz só _id, name, type, role e status (sem e-mail nem permissões).",
     params: [],
     responseExample: {
       members: [
@@ -566,10 +705,11 @@ export const ALL_ENDPOINTS: ApiEndpoint[] = [
       { name: "contactId", type: "string", required: false, location: "query", description: "Filtrar por contato" },
       { name: "type", type: "string", required: false, location: "query", description: "Filtrar por tipo", enumValues: ["task", "reminder"] },
       { name: "activityType", type: "string", required: false, location: "query", description: "Filtrar por tipo de atividade", enumValues: ["todo", "call", "email", "follow_up", "meeting", "research"] },
-      { name: "dueBefore", type: "number", required: false, location: "query", description: "Data limite antes de (timestamp ms)" },
-      { name: "dueAfter", type: "number", required: false, location: "query", description: "Data limite após (timestamp ms)" },
+      { name: "dueBefore", type: "string", required: false, location: "query", description: "Vence antes de (timestamp ms ou ISO 8601; sem fuso = fuso da organização; só a data = 23:59 do dia no fuso da organização)" },
+      { name: "dueAfter", type: "string", required: false, location: "query", description: "Vence depois de (timestamp ms ou ISO 8601; sem fuso = fuso da organização; só a data = 23:59 do dia no fuso da organização)" },
       { name: "limit", type: "number", required: false, location: "query", description: "Limite de resultados (max 500)", default: "200" },
       { name: "cursor", type: "string", required: false, location: "query", description: "Cursor para paginação" },
+      { name: "updatedSince", type: "string", required: false, location: "query", description: "Sincronização incremental: só o que mudou desde este instante (ms ou ISO; data sozinha = 00:00 no fuso da org), do mais antigo ao mais novo, sem os outros filtros. A resposta traz syncedUntil: use como o próximo updatedSince quando hasMore for false (entrega ao menos uma vez: deduplique por _id)" },
     ],
     responseExample: {
       tasks: [
@@ -599,8 +739,10 @@ export const ALL_ENDPOINTS: ApiEndpoint[] = [
     path: "/api/v1/tasks/my",
     category: "Tarefas",
     title: "Minhas Tarefas",
-    description: "Retorna tarefas pendentes e em andamento do agente autenticado.",
-    params: [],
+    description: "Retorna tarefas pendentes e em andamento do agente autenticado, mais urgentes primeiro.",
+    params: [
+      { name: "limit", type: "number", required: false, location: "query", description: "Máximo de tarefas (max 500)" },
+    ],
     responseExample: {
       tasks: [
         { _id: "tk1a2b3c4d5e6f7g", title: "Follow-up com lead", type: "task", status: "pending", priority: "medium", activityType: "follow_up", dueDate: 1739620800000, _creationTime: 1739620800000 },
@@ -613,16 +755,16 @@ export const ALL_ENDPOINTS: ApiEndpoint[] = [
     path: "/api/v1/tasks/overdue",
     category: "Tarefas",
     title: "Tarefas Atrasadas",
-    description: "Lista tarefas com data de vencimento no passado e status pendente ou em andamento.",
+    description: "Lista tarefas com data de vencimento no passado e status pendente ou em andamento, da que venceu mais recentemente para a mais antiga. Tarefa sem prazo não aparece.",
     params: [
-      { name: "limit", type: "number", required: false, location: "query", description: "Limite de resultados (max 500)", default: "200" },
-      { name: "cursor", type: "string", required: false, location: "query", description: "Cursor para paginação" },
+      { name: "limit", type: "number", required: false, location: "query", description: "Limite de resultados (1 a 500)", default: "200" },
+      { name: "cursor", type: "string", required: false, location: "query", description: "nextCursor da página anterior (formato prazo|criação|id); cursor fora do formato responde 400" },
     ],
     responseExample: {
       tasks: [
         { _id: "tk1a2b3c4d5e6f7g", title: "Enviar proposta", type: "task", status: "pending", priority: "urgent", dueDate: 1739534400000, _creationTime: 1739448000000 },
       ],
-      nextCursor: "1739534400000|tk1a2b3c4d5e6f7g",
+      nextCursor: "1739534400000|1739448000000|tk1a2b3c4d5e6f7g",
       hasMore: false,
     },
   },
@@ -656,13 +798,13 @@ export const ALL_ENDPOINTS: ApiEndpoint[] = [
       { name: "priority", type: "string", required: false, location: "body", description: "Prioridade", enumValues: ["low", "medium", "high", "urgent"], default: "medium" },
       { name: "activityType", type: "string", required: false, location: "body", description: "Tipo de atividade CRM", enumValues: ["todo", "call", "email", "follow_up", "meeting", "research"] },
       { name: "description", type: "string", required: false, location: "body", description: "Descrição detalhada" },
-      { name: "dueDate", type: "number", required: false, location: "body", description: "Data de vencimento (timestamp ms)" },
+      { name: "dueDate", type: "string", required: false, location: "body", description: "Data de vencimento (timestamp ms ou ISO 8601; sem fuso = fuso da organização; só a data = 23:59 do dia no fuso da organização)" },
       { name: "leadId", type: "string", required: false, location: "body", description: "ID do lead associado" },
       { name: "contactId", type: "string", required: false, location: "body", description: "ID do contato associado" },
       { name: "assignedTo", type: "string", required: false, location: "body", description: "ID do membro responsável" },
       { name: "recurrence", type: "object", required: false, location: "body", description: "Recorrência", nested: [
         { name: "pattern", type: "string", required: true, location: "body", description: "Padrão", enumValues: ["daily", "weekly", "biweekly", "monthly"] },
-        { name: "endDate", type: "number", required: false, location: "body", description: "Data final (timestamp ms)" },
+        { name: "endDate", type: "string", required: false, location: "body", description: "Data final (timestamp ms ou ISO 8601; sem fuso = fuso da organização; só a data = 23:59 do dia no fuso da organização)" },
       ]},
       { name: "checklist", type: "array", required: false, location: "body", description: "Itens do checklist" },
       { name: "tags", type: "array", required: false, location: "body", description: "Tags" },
@@ -675,15 +817,17 @@ export const ALL_ENDPOINTS: ApiEndpoint[] = [
     path: "/api/v1/tasks/update",
     category: "Tarefas",
     title: "Atualizar Tarefa",
-    description: "Atualiza campos de uma tarefa existente.",
+    description: "Atualiza campos de uma tarefa existente (só os enviados mudam, tudo numa transação).",
     params: [
       { name: "taskId", type: "string", required: true, location: "body", description: "ID da tarefa" },
       { name: "title", type: "string", required: false, location: "body", description: "Novo título" },
       { name: "description", type: "string", required: false, location: "body", description: "Nova descrição" },
       { name: "priority", type: "string", required: false, location: "body", description: "Nova prioridade", enumValues: ["low", "medium", "high", "urgent"] },
       { name: "activityType", type: "string", required: false, location: "body", description: "Novo tipo de atividade", enumValues: ["todo", "call", "email", "follow_up", "meeting", "research"] },
-      { name: "dueDate", type: "number", required: false, location: "body", description: "Nova data de vencimento (timestamp ms)" },
+      { name: "dueDate", type: "string", required: false, location: "body", description: "Nova data de vencimento (timestamp ms ou ISO 8601; sem fuso = fuso da organização; só a data = 23:59 do dia no fuso da organização)" },
       { name: "tags", type: "array", required: false, location: "body", description: "Novas tags" },
+      { name: "checklist", type: "array", required: false, location: "body", description: "Substitui o checklist inteiro: [{ id, title, completed }]" },
+      { name: "assignedTo", type: "string", required: false, location: "body", description: "Responsável: já responsável = nada muda (os demais ficam); senão vira o único (regra de /tasks/assign); null = sem responsável; inválido = 400" },
     ],
     responseExample: { success: true },
   },
@@ -818,28 +962,40 @@ export const ALL_ENDPOINTS: ApiEndpoint[] = [
     responseExample: { success: true, fileId: "f1l3s2t4r5a6g7e8" },
   },
   {
-    id: "get-file-url",
+    id: "get-file-url-query",
     method: "GET",
-    path: "/api/v1/files/:id/url",
+    path: "/api/v1/files/url",
     category: "Arquivos",
-    title: "Obter URL de Download",
-    description: "Retorna URL de download para um arquivo. URL expira após alguns minutos.",
+    title: "URL do Arquivo",
+    description: "URL de download de anexo, documento de lead ou foto de contato (outros tipos = 404). Vale enquanto o arquivo existir: trate como segredo.",
+    params: [{ name: "fileId", type: "string", required: true, location: "query", description: "ID do arquivo" }],
+    responseExample: { fileId: "f1a2b3c4", url: "https://exemplo.convex.cloud/api/storage/..." },
+  },
+  {
+    id: "request-human-approval",
+    method: "POST",
+    path: "/api/v1/approvals/request",
+    category: "Aprovações",
+    title: "Pedir Aprovação Humana",
+    description: "Avisa quem pode decidir (e vê o item) um ato que só pessoa faz (lançar campanha, ativar publicação, remover opt-out), com link. Não executa nada. O texto (sem links) fica só no sino. 1 por item por hora, 10 por hora no total. Requer inbox: reply.",
     params: [
-      { name: "id", type: "string", required: true, location: "query", description: "ID do arquivo" },
+      { name: "kind", type: "string", required: true, location: "body", description: "Tipo do pedido", enumValues: ["campaign_launch", "group_post_activate", "opt_out_remove", "custom"] },
+      { name: "entityId", type: "string", required: false, location: "body", description: "Item (obrigatório exceto custom)" },
+      { name: "note", type: "string", required: true, location: "body", description: "O que decidir e por quê" },
     ],
-    responseExample: { url: "https://convex-storage.s3.amazonaws.com/download/..." },
+    responseExample: { success: true, kind: "campaign_launch", entityType: "campaigns", entityId: "cp1a2b3c", path: "/app/campanhas?campanha=cp1a2b3c", notified: 2 },
   },
   {
     id: "delete-file",
-    method: "DELETE",
-    path: "/api/v1/files/:id",
+    method: "POST",
+    path: "/api/v1/files/delete",
     category: "Arquivos",
-    title: "Remover Arquivo",
-    description: "Remove arquivo e seus metadados permanentemente do storage.",
+    title: "Apagar Arquivo",
+    description: "Apaga um arquivo que a API subiu: anexo ainda não usado numa mensagem, documento de lead ou foto de contato. Anexo já usado numa mensagem = 409 file_in_message; outro tipo, outra organização ou já apagado = 404. Requer leads: edit_own.",
     params: [
-      { name: "id", type: "string", required: true, location: "query", description: "ID do arquivo" },
+      { name: "fileId", type: "string", required: true, location: "body", description: "ID do arquivo" },
     ],
-    responseExample: { success: true },
+    responseExample: { success: true, fileId: "f1a2b3c4", deleted: true },
   },
 
   // ---- Dashboard ----
@@ -1040,7 +1196,7 @@ export const ALL_ENDPOINTS: ApiEndpoint[] = [
     path: "/api/v1/campaigns/launch",
     category: "Campanhas",
     title: "Lançar Campanha",
-    description: "Lança um rascunho. Exige consentAck (LGPD) e, no bridge, bridgeRiskAck (+ newNumberRiskAck se o número tem menos de 3 dias — aviso, não trava); acima do modo seguro, overrideAck + overrideWord=ENTENDO.",
+    description: "Lança um rascunho. Exige consentAck (LGPD) e, no bridge, bridgeRiskAck (+ newNumberRiskAck se o número tem menos de 3 dias — aviso, não trava); acima do modo seguro, overrideAck + overrideWord=ENTENDO. Ato de pessoa: chave de membro de IA recebe 403 human_ack_required mesmo com campaigns:full.",
     params: [
       { name: "campaignId", type: "string", required: true, location: "body", description: "ID da campanha" },
       { name: "consentAck", type: "boolean", required: true, location: "body", description: "Tenho consentimento/base legal para contatar a lista" },
@@ -1072,7 +1228,7 @@ export const ALL_ENDPOINTS: ApiEndpoint[] = [
     path: "/api/v1/campaigns/resume",
     category: "Campanhas",
     title: "Retomar Campanha",
-    description: "Retoma uma campanha pausada.",
+    description: "Retoma uma campanha pausada. Ato de pessoa: chave de membro de IA recebe 403 human_ack_required.",
     params: [{ name: "campaignId", type: "string", required: true, location: "body", description: "ID da campanha" }],
     responseExample: { success: true },
   },
@@ -1092,9 +1248,9 @@ export const ALL_ENDPOINTS: ApiEndpoint[] = [
     path: "/api/v1/campaigns/retry-failed",
     category: "Campanhas",
     title: "Reenviar Falhas",
-    description: "Reenfileira falhas elegíveis (131049 vencido, falhas de rede, cancelados) de campanha pausada/concluída.",
+    description: "Reenfileira as falhas elegíveis (131049 vencido, falhas de rede). Campanha cancelada é recusada (duplique a campanha). Em campanha pausada as falhas voltam à fila SEM retomar: a resposta traz resumeRequired: true e nada sai até retomar. Em campanha concluída ela volta a rodar e as mensagens saem na hora (ato de pessoa: chave de membro de IA recebe 403 human_ack_required; o mesmo na pausada pela franquia do plano, que retoma sozinha). Erros permanentes da Meta e números em opt-out nunca voltam à fila.",
     params: [{ name: "campaignId", type: "string", required: true, location: "body", description: "ID da campanha" }],
-    responseExample: { success: true, requeued: 4 },
+    responseExample: { success: true, requeued: 4, resumeRequired: false },
   },
   {
     id: "delete-campaign",
@@ -1102,7 +1258,7 @@ export const ALL_ENDPOINTS: ApiEndpoint[] = [
     path: "/api/v1/campaigns/delete",
     category: "Campanhas",
     title: "Excluir Campanha",
-    description: "Exclui rascunho/cancelada/concluída (cascata de destinatários).",
+    description: "Exclui rascunho, cancelada, concluída ou com falha (cascata de destinatários); em andamento, agendada ou pausada precisa ser cancelada antes. Exige campaigns:full e não pode ser desfeito.",
     params: [{ name: "campaignId", type: "string", required: true, location: "body", description: "ID da campanha" }],
     responseExample: { success: true },
   },
@@ -1140,7 +1296,7 @@ export const ALL_ENDPOINTS: ApiEndpoint[] = [
     path: "/api/v1/opt-outs",
     category: "Campanhas",
     title: "Remover da Supressão",
-    description: "Remove uma entrada da lista de supressão (campaigns:full, auditado como high).",
+    description: "Remove uma entrada da lista de supressão (campaigns:full, auditado como high). Ato de pessoa: chave de membro de IA recebe 403 human_ack_required.",
     params: [{ name: "optOutId", type: "string", required: true, location: "query", description: "ID da entrada" }],
     responseExample: { success: true },
   },
@@ -1250,15 +1406,16 @@ export const ALL_ENDPOINTS: ApiEndpoint[] = [
     path: "/api/v1/groups/send",
     category: "Grupos",
     title: "Enviar no Grupo",
-    description: "Manda uma mensagem num grupo acompanhado. O \"@fulano\" no texto é escolha de quem escreve; mentions é o que faz o WhatsApp destacar e notificar. Mesmo caminho de envio do 1:1 (pacing, webhook, dispatch).",
+    description: "Manda uma mensagem num grupo acompanhado. O \"@fulano\" no texto é escolha de quem escreve; mentions é o que faz o WhatsApp destacar e notificar. Mesmo caminho de envio do 1:1 (pacing, webhook, dispatch), com Idempotency-Key opcional e o teto de envio de membro de IA (429 send_cap).",
     params: [
       { name: "groupChatId", type: "string", required: true, location: "body", description: "ID do grupo (precisa estar acompanhado)" },
       { name: "content", type: "string", required: true, location: "body", description: "Texto da mensagem (ou envie attachments)" },
       { name: "mentions", type: "array", required: false, location: "body", description: "JIDs dos membros mencionados (LID ou telefone), vindos de /groups/get" },
       { name: "replyToMessageId", type: "string", required: false, location: "body", description: "Cita esta mensagem na sala" },
       { name: "attachments", type: "array", required: false, location: "body", description: "IDs de arquivos já enviados por /files" },
+      { name: "idempotencyKey", type: "string", required: false, location: "body", description: "Chave de idempotência (ou cabeçalho Idempotency-Key): repetir devolve a mesma mensagem" },
     ],
-    responseExample: { success: true, messageId: "m3ss4g30002", conversationId: "c0nv3rs0001" },
+    responseExample: { success: true, messageId: "m3ss4g30002", conversationId: "c0nv3rs0001", created: true },
   },
   {
     id: "group-monitor",
@@ -1331,7 +1488,7 @@ export const ALL_ENDPOINTS: ApiEndpoint[] = [
     path: "/api/v1/group-posts/update",
     category: "Grupos",
     title: "Editar Publicação",
-    description: "Edita nome, destinos, agenda ou conteúdo. Publicação ativa é reagendada na hora; trocar o conteúdo invalida o texto pendente de aprovação.",
+    description: "Edita nome, destinos, agenda ou conteúdo. Publicação ativa é reagendada na hora; trocar o conteúdo invalida o texto pendente de aprovação. Com campaigns:manage, mudar de verdade grupos, agenda ou conteúdo de publicação ATIVA (ou usar onMissedApproval \"send\") responde 403: pause antes ou peça a quem tem campaigns:full. Rascunho e pausada seguem editáveis; editar de verdade uma pausada exige reativação por um humano. Chave de membro de IA: mudar de verdade uma publicação ATIVA é 403 human_ack_required mesmo com campaigns:full.",
     params: [
       { name: "groupPostId", type: "string", required: true, location: "body", description: "ID da publicação" },
       { name: "name", type: "string", required: false, location: "body", description: "Novo nome" },
@@ -1347,7 +1504,7 @@ export const ALL_ENDPOINTS: ApiEndpoint[] = [
     path: "/api/v1/group-posts/activate",
     category: "Grupos",
     title: "Ativar Publicação",
-    description: "Liga a publicação: o CRM passa a postar sozinho nos grupos, na agenda configurada. Re-valida todos os destinos e audita como high. Exige campaigns:full.",
+    description: "Liga a publicação: o CRM passa a postar sozinho nos grupos, na agenda configurada. Re-valida todos os destinos e audita como high. Exige campaigns:full. Ato de pessoa: chave de membro de IA recebe 403 human_ack_required.",
     params: [{ name: "groupPostId", type: "string", required: true, location: "body", description: "ID da publicação" }],
     responseExample: { success: true },
   },
@@ -1370,7 +1527,7 @@ export const ALL_ENDPOINTS: ApiEndpoint[] = [
     path: "/api/v1/group-posts/approve",
     category: "Grupos",
     title: "Aprovar Texto da IA",
-    description: "Aprova o texto gerado pela IA que está aguardando revisão, opcionalmente substituindo-o por uma versão editada.",
+    description: "Aprova o texto gerado pela IA que está aguardando revisão, opcionalmente substituindo-o por uma versão editada. Ato de pessoa: chave de membro de IA recebe 403 human_ack_required, com ou sem edição (recusar continua liberado).",
     params: [
       { name: "groupPostId", type: "string", required: true, location: "body", description: "ID da publicação" },
       { name: "editedText", type: "string", required: false, location: "body", description: "Publica este texto no lugar do gerado" },
@@ -1389,6 +1546,44 @@ export const ALL_ENDPOINTS: ApiEndpoint[] = [
       { name: "reason", type: "string", required: false, location: "body", description: "Motivo (fica na linha do tempo)" },
     ],
     responseExample: { success: true },
+  },
+
+  // ---- Eventos (feed para puxar) ----
+  {
+    id: "poll-events",
+    method: "GET",
+    path: "/api/v1/events",
+    category: "Eventos",
+    title: "Puxar Eventos",
+    description: "Os mesmos eventos dos webhooks, lidos com cursor (desligado por padrão: ligue em Configurações > Feed de eventos; desligado = 409 event_feed_disabled). Guarde o nextCursor e mande em after; hasMore = chame de novo já, senão a cada 15–30 s.",
+    params: [
+      { name: "after", type: "string", required: false, location: "query", description: "nextCursor da resposta anterior, ou now" },
+      { name: "types", type: "string", required: false, location: "query", description: "Nomes separados por vírgula (ex: lead.created,message.received)" },
+      { name: "limit", type: "number", required: false, location: "query", description: "Eventos por chamada (max 200)", default: "50" },
+    ],
+    responseExample: {
+      events: [
+        { id: "evt_mj2k3l4m_a1b2c3d4e5f6", type: "lead.created", createdAt: 1765500000000, data: { leadId: "jd7x8k2m9n4p5q1r", title: "Novo lead", contactId: "p5b7...", boardId: "kn8y...", stageId: "m2a4..." } },
+      ],
+      nextCursor: "eyJjIjoxNzY1NTAwMDAwMDAwLCJ0Ijo...",
+      hasMore: false,
+    },
+  },
+  {
+    id: "list-event-types",
+    method: "GET",
+    path: "/api/v1/events/types",
+    category: "Eventos",
+    title: "Catálogo de Eventos",
+    description: "Todos os nomes de evento com área, descrição, campos com telefone (piiFields) e se a sua chave lê no feed.",
+    params: [],
+    responseExample: {
+      events: [
+        { name: "lead.created", area: "leads", areaLabel: "Leads", description: "Lead criado", piiFields: [], feed: true, readable: true },
+      ],
+      total: 104,
+      retentionDays: 7,
+    },
   },
 ];
 

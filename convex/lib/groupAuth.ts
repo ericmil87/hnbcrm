@@ -22,7 +22,8 @@ import type { PermissionCategory } from "./permissions";
 import { ownsChannel, type MemberScope } from "./memberScope";
 import { canSeeConversationDoc, loadMemberScope } from "./memberScopeDb";
 
-export type InternalActorArgs = { actorMemberId?: Id<"teamMembers">; via?: string };
+/** `apiKeyActsAs`: `actsAs` da chave REST (frente K) para `assertHumanActor`; ausente = decide o tipo do membro. */
+export type InternalActorArgs = { actorMemberId?: Id<"teamMembers">; via?: string; apiKeyActsAs?: "agent" | "person" };
 
 /**
  * Exige `category:level` do ator e devolve o membro que assina a operação.
