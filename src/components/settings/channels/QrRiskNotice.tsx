@@ -1,4 +1,5 @@
 import { AlertTriangle } from "lucide-react";
+import { Trans } from "@lingui/react/macro";
 import { Checkbox } from "@/components/ui/Checkbox";
 import { QR_CONNECT_AI_SENTENCE } from "@/lib/bridgeAiAck";
 
@@ -21,28 +22,21 @@ export function QrRiskNotice({
       <div className="flex items-center gap-2">
         <AlertTriangle size={16} className="shrink-0 text-semantic-warning" />
         <span className="text-sm font-semibold text-text-primary">
-          Risco de banimento: por sua conta e risco
+          <Trans>Risco de banimento: por sua conta e risco</Trans>
         </span>
       </div>
       <ul className="list-inside list-disc space-y-1 text-xs text-text-secondary">
-        <li>Esta conexão não é aprovada pela Meta e vai contra os Termos de uso do WhatsApp.</li>
-        <li>O número pode ser banido permanentemente, sem aviso e sem recurso.</li>
-        <li>Use um número dedicado e descartável, nunca o principal do seu negócio.</li>
-        <li>Não envie mensagens para desconhecidos (é o motivo número 1 de banimento).</li>
-        <li>O HNBCRM não se responsabiliza por banimento ou perda de acesso.</li>
+        <li><Trans>Esta conexão não é aprovada pela Meta e vai contra os Termos de uso do WhatsApp.</Trans></li>
+        <li><Trans>O número pode ser banido permanentemente, sem aviso e sem recurso.</Trans></li>
+        <li><Trans>Use um número dedicado e descartável, nunca o principal do seu negócio.</Trans></li>
+        <li><Trans>Não envie mensagens para desconhecidos (é o motivo número 1 de banimento).</Trans></li>
+        <li><Trans>O HNBCRM não se responsabiliza por banimento ou perda de acesso.</Trans></li>
       </ul>
       {aiAlsoAnswers && <p className="text-xs font-medium text-text-primary">{QR_CONNECT_AI_SENTENCE}</p>}
       <p className="text-xs text-text-secondary">
-        Consulte os{" "}
-        <a
-          href="/termos"
-          target="_blank"
-          rel="noopener noreferrer"
-          className="text-brand-500 underline hover:text-brand-400"
-        >
-          Termos de uso
-        </a>{" "}
-        para os detalhes sobre o WhatsApp por QR code.
+        <Trans>
+          Consulte os <a href="/termos" target="_blank" rel="noopener noreferrer" className="text-brand-500 underline hover:text-brand-400">Termos de uso</a> para os detalhes sobre o WhatsApp por QR code.
+        </Trans>
       </p>
       <Checkbox
         containerClassName="pt-1"
@@ -51,8 +45,8 @@ export function QrRiskNotice({
         label={
           <span className="text-xs text-text-primary">
             {aiAlsoAnswers
-              ? "Entendo e assumo o risco de banimento do número, também com a IA respondendo nele."
-              : "Entendo e assumo o risco de banimento do número."}
+              ? <Trans>Entendo e assumo o risco de banimento do número, também com a IA respondendo nele.</Trans>
+              : <Trans>Entendo e assumo o risco de banimento do número.</Trans>}
           </span>
         }
       />

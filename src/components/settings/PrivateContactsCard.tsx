@@ -26,6 +26,8 @@ import {
   type WhoCan,
 } from "@/lib/privateContactsUi";
 import { cn } from "@/lib/utils";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 
 export interface PrivateContactsCardViewProps {
   enabled: boolean;
@@ -119,7 +121,7 @@ export function PrivateContactsCardView({
 
       {showSummary && (
         <div className={cn("mt-4 space-y-2", enabled && "border-t border-border pt-4")}>
-          {summary === undefined && <p className="text-sm text-text-muted">Carregando…</p>}
+          {summary === undefined && <p className="text-sm text-text-muted"><Trans>Carregando…</Trans></p>}
           {summary && (
             <>
               <p className="text-sm font-medium text-text-primary" aria-live="polite">
@@ -142,9 +144,9 @@ export function PrivateContactsCardView({
         open={confirmOff}
         onClose={() => setConfirmOff(false)}
         onConfirm={() => onToggle(false)}
-        title="Desligar Contatos fora do CRM?"
+        title={t`Desligar Contatos fora do CRM?`}
         description={COPY.turnOffNotice}
-        confirmLabel="Desligar"
+        confirmLabel={t`Desligar`}
       />
     </Card>
   );
@@ -203,7 +205,7 @@ export function PrivateContactsCard({ organizationId, enabled, memberScopeOn, wh
       await setOrgModules({ organizationId, modules: { privateContacts: next } });
       toast.success(next ? COPY.turnedOn : COPY.turnedOff);
     } catch (error) {
-      toast.error(mutationErrorMessage(error, "Não foi possível alterar o módulo"));
+      toast.error(mutationErrorMessage(error, t`Não foi possível alterar o módulo`));
     } finally {
       setBusy(false);
     }
@@ -213,7 +215,7 @@ export function PrivateContactsCard({ organizationId, enabled, memberScopeOn, wh
     try {
       await setPolicy({ organizationId, patch });
     } catch (error) {
-      toast.error(mutationErrorMessage(error, "Não foi possível salvar a escolha."));
+      toast.error(mutationErrorMessage(error, t`Não foi possível salvar a escolha.`));
     }
   };
 

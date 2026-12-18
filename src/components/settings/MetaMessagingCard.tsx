@@ -9,6 +9,8 @@ import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Switch } from "@/components/ui/Switch";
 import { mutationErrorMessage } from "@/lib/errors";
 import { MODULE_OFF_CONFIRMATION, STANDARD_ACCESS_NOTICE } from "@/lib/metaConnect";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 
 interface MetaMessagingCardProps {
   organizationId: Id<"organizations">;
@@ -27,9 +29,9 @@ export function MetaMessagingCard({ organizationId, enabled, hasActiveMetaChanne
     setBusy(true);
     try {
       await setOrgModules({ organizationId, modules: { metaMessaging: next } });
-      toast.success(next ? "Instagram e Messenger ligados" : "Instagram e Messenger desligados");
+      toast.success(next ? t`Instagram e Messenger ligados` : t`Instagram e Messenger desligados`);
     } catch (error) {
-      toast.error(mutationErrorMessage(error, "Não foi possível alterar o módulo"));
+      toast.error(mutationErrorMessage(error, t`Não foi possível alterar o módulo`));
     } finally {
       setBusy(false);
     }
@@ -47,17 +49,19 @@ export function MetaMessagingCard({ organizationId, enabled, hasActiveMetaChanne
           <Instagram size={18} aria-hidden="true" />
         </div>
         <div className="min-w-0 flex-1">
-          <h3 className="text-sm font-medium text-text-primary">Mais canais: Instagram e Facebook Messenger</h3>
+          <h3 className="text-sm font-medium text-text-primary"><Trans>Mais canais: Instagram e Facebook Messenger</Trans></h3>
           <p className="mt-0.5 text-xs text-text-muted">
+            <Trans>
             Receba e responda mensagens do Instagram e do Messenger em Conversas, pela conexão oficial da
             Meta. Desligado, nada muda no seu CRM.
+            </Trans>
           </p>
         </div>
         <div className="pt-1.5">
           <Switch hideLabel
             checked={enabled}
             onCheckedChange={onToggle}
-            label="Instagram e Facebook Messenger"
+            label={t`Instagram e Facebook Messenger`}
             disabled={busy}
           />
         </div>
@@ -74,9 +78,9 @@ export function MetaMessagingCard({ organizationId, enabled, hasActiveMetaChanne
         open={confirmOff}
         onClose={() => setConfirmOff(false)}
         onConfirm={() => void apply(false)}
-        title="Desligar Instagram e Messenger"
-        description={`Os canais conectados serão desativados. ${MODULE_OFF_CONFIRMATION}`}
-        confirmLabel="Desligar"
+        title={t`Desligar Instagram e Messenger`}
+        description={t`Os canais conectados serão desativados. ${MODULE_OFF_CONFIRMATION}`}
+        confirmLabel={t`Desligar`}
         variant="danger"
       />
     </Card>

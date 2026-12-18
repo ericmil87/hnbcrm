@@ -13,6 +13,8 @@ import { Modal } from "@/components/ui/Modal";
 import { SearchInput } from "@/components/ui/SearchInput";
 import { Spinner } from "@/components/ui/Spinner";
 import { cn } from "@/lib/utils";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { mutationErrorMessage } from "@/lib/errors";
 import { memberRoleLabel } from "@/lib/teamMembers";
 import {
@@ -71,7 +73,7 @@ export function ChannelOwnersControl({
           <div className="min-w-0">
             <p className="text-sm text-text-primary">{MEMBER_SCOPE_COPY.ownersLabel}</p>
             {members === undefined && (ownerMemberIds?.length ?? 0) > 0 ? (
-              <p className="text-xs text-text-muted">Carregando…</p>
+              <p className="text-xs text-text-muted"><Trans>Carregando…</Trans></p>
             ) : activeOwners.length === 0 ? (
               <p className="text-xs text-text-muted">{MEMBER_SCOPE_COPY.noOwners}</p>
             ) : (
@@ -94,8 +96,8 @@ export function ChannelOwnersControl({
             )}
           </div>
         </div>
-        <Button variant="secondary" size="sm" onClick={() => setOpen(true)} aria-label={`Escolher responsáveis pelo número ${channelName}`}>
-          {activeOwners.length === 0 ? "Escolher" : "Alterar"}
+        <Button variant="secondary" size="sm" onClick={() => setOpen(true)} aria-label={t`Escolher responsáveis pelo número ${channelName}`}>
+          {activeOwners.length === 0 ? t`Escolher` : t`Alterar`}
         </Button>
       </div>
 
@@ -155,6 +157,7 @@ function ChannelOwnersModal({
   const toSave = ownersToSave(draft, members);
   // Responsável removido da equipe ainda gravado: salvar a lista limpa precisa estar habilitado.
   const unchanged = sameOwnerSet(toSave, storedIds);
+  const escolhidos = toSave.length;
 
   const toggle = (id: string) => {
     const result = toggleOwner(draft, id);
@@ -183,12 +186,12 @@ function ChannelOwnersModal({
         <SearchInput
           value={search}
           onValueChange={setSearch}
-          placeholder="Buscar pessoa da equipe"
-          ariaLabel="Buscar pessoa da equipe"
+          placeholder={t`Buscar pessoa da equipe`}
+          ariaLabel={t`Buscar pessoa da equipe`}
           debounceMs={150}
         />
         <p className="text-xs text-text-muted tabular-nums" aria-live="polite">
-          {toSave.length} de {MAX_CHANNEL_OWNERS} escolhidos
+          <Trans>{escolhidos} de {MAX_CHANNEL_OWNERS} escolhidos</Trans>
         </p>
         {limited && (
           <p role="alert" className="text-xs text-semantic-warning">
@@ -203,7 +206,7 @@ function ChannelOwnersModal({
         ) : candidates.length === 0 ? (
           <p className="py-4 text-sm text-text-muted">{MEMBER_SCOPE_COPY.pickerEmpty}</p>
         ) : (
-          <ul className="max-h-[50dvh] space-y-0.5 overflow-y-auto overscroll-contain" aria-label="Pessoas da equipe">
+          <ul className="max-h-[50dvh] space-y-0.5 overflow-y-auto overscroll-contain" aria-label={t`Pessoas da equipe`}>
             {candidates.map((m) => {
               const checked = draft.includes(m._id);
               const blocked = !checked && draft.length >= MAX_CHANNEL_OWNERS;
@@ -236,10 +239,10 @@ function ChannelOwnersModal({
 
         <div className="flex gap-2 pt-2">
           <Button variant="secondary" className="flex-1" onClick={onClose} disabled={saving}>
-            Cancelar
+            <Trans>Cancelar</Trans>
           </Button>
           <Button className="flex-1" onClick={() => void save()} loading={saving} disabled={unchanged || members === undefined}>
-            Salvar
+            <Trans>Salvar</Trans>
           </Button>
         </div>
       </div>

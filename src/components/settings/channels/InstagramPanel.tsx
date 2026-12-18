@@ -13,6 +13,8 @@ import { mutationErrorMessage } from "@/lib/errors";
 import { MetaMessagingCard } from "@/components/settings/MetaMessagingCard";
 import { MetaChannelCards, type MetaChannelConfig } from "@/components/settings/MetaChannelCards";
 import { track } from "@/lib/analytics";
+import { Trans } from "@lingui/react/macro";
+import { t } from "@lingui/core/macro";
 
 export function InstagramPanel({ organizationId }: { organizationId: Id<"organizations"> }) {
   const { can } = usePermissions(organizationId);
@@ -38,7 +40,7 @@ export function InstagramPanel({ organizationId }: { organizationId: Id<"organiz
       track("channel_connect_started", { channel: "meta" });
       window.location.assign(url);
     } catch (error) {
-      toast.error(mutationErrorMessage(error, "Não foi possível iniciar a conexão com a Meta"));
+      toast.error(mutationErrorMessage(error, t`Não foi possível iniciar a conexão com a Meta`));
       setConnecting(false);
     }
   };
@@ -56,12 +58,12 @@ export function InstagramPanel({ organizationId }: { organizationId: Id<"organiz
       {metaEnabled && canManage && (
         <Card variant="sunken" className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <p className="text-sm text-text-secondary">
-            Conexão oficial pela Meta, sem senha: você entra com o Facebook e escolhe a Página e a conta do
-            Instagram.
+            <Trans>Conexão oficial pela Meta, sem senha: você entra com o Facebook e escolhe a Página e a conta do
+            Instagram.</Trans>
           </p>
           <Button className="shrink-0" onClick={() => void handleConnect()} disabled={connecting}>
             {connecting ? <Spinner size="sm" /> : <Instagram size={16} />}
-            Conectar Instagram ou Messenger
+            <Trans>Conectar Instagram ou Messenger</Trans>
           </Button>
         </Card>
       )}
@@ -73,8 +75,8 @@ export function InstagramPanel({ organizationId }: { organizationId: Id<"organiz
               <Instagram size={20} className="text-brand-500" />
             </div>
             <div>
-              <h3 className="text-lg font-semibold text-text-primary">Instagram e Messenger</h3>
-              <p className="text-sm text-text-secondary">Contas conectadas pela conexão oficial da Meta.</p>
+              <h3 className="text-lg font-semibold text-text-primary"><Trans>Instagram e Messenger</Trans></h3>
+              <p className="text-sm text-text-secondary"><Trans>Contas conectadas pela conexão oficial da Meta.</Trans></p>
             </div>
           </div>
           <MetaChannelCards organizationId={organizationId} configs={metaConfigs} />

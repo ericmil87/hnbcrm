@@ -3,9 +3,11 @@ import { toast } from "sonner";
 import { Badge } from "@/components/ui/Badge";
 import { Switch } from "@/components/ui/Switch";
 import { usePermissions } from "@/hooks/usePermissions";
+import { t } from "@lingui/core/macro";
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 
+// eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (constante de módulo)
 const TITLE = "Transcrever áudios automaticamente";
 
 /** Apresentação do toggle: sem permissão vira um selo "Ativado/Desativado". */
@@ -13,7 +15,7 @@ export function TranscriptionToggleView({
   checked,
   onToggle,
   canManage,
-  description = "Transcreve os áudios recebidos dos contatos e os enviados pela equipe. A transcrição fica no histórico e o Atendente IA a lê.",
+  description = t`Transcreve os áudios recebidos dos contatos e os enviados pela equipe. A transcrição fica no histórico e o Atendente IA a lê.`,
   busy,
 }: {
   checked: boolean;
@@ -32,7 +34,7 @@ export function TranscriptionToggleView({
       {canManage ? (
         <Switch checked={checked} onCheckedChange={onToggle} label={TITLE} hideLabel disabled={busy} />
       ) : (
-        <Badge variant={checked ? "success" : "default"}>{checked ? "Ativado" : "Desativado"}</Badge>
+        <Badge variant={checked ? "success" : "default"}>{checked ? t`Ativado` : t`Desativado`}</Badge>
       )}
     </div>
   );
@@ -59,9 +61,9 @@ export function ChannelTranscriptionToggle({
   const onToggle = () => {
     const next = !checked;
     toast.promise(updateChannelConfig({ configId, autoTranscribeAudio: next }), {
-      loading: "Atualizando…",
-      success: next ? "Transcrição automática ativada" : "Transcrição automática desativada",
-      error: "Não foi possível atualizar transcrição automática.",
+      loading: t`Atualizando…`,
+      success: next ? t`Transcrição automática ativada` : t`Transcrição automática desativada`,
+      error: t`Não foi possível atualizar transcrição automática.`,
     });
   };
   return (

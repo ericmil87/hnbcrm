@@ -11,6 +11,8 @@ import { Modal } from "@/components/ui/Modal";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Spinner } from "@/components/ui/Spinner";
 import { Select } from "@/components/ui/Select";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 
 
 const EMPTY_FORM = { name: "", type: "website" as string };
@@ -67,7 +69,7 @@ export function LeadSourcesPanel({ organizationId }: { organizationId: Id<"organ
         <Button
           onClick={() => startCreate()}
         >
-          Adicionar origem
+          <Trans>Adicionar origem</Trans>
         </Button>
       </div>
 
@@ -85,18 +87,18 @@ export function LeadSourcesPanel({ organizationId }: { organizationId: Id<"organ
                 <span className="font-medium text-text-primary">{source.name}</span>
                 <Badge variant="brand">{source.type}</Badge>
                 <Badge variant={source.isActive ? "success" : "default"}>
-                  {source.isActive ? "Ativa" : "Inativa"}
+                  {source.isActive ? <Trans>Ativa</Trans> : <Trans>Inativa</Trans>}
                 </Badge>
               </div>
               <div className="flex gap-2">
-                <button onClick={() => handleEdit(source)} className="text-sm text-brand-500 hover:text-brand-400">Editar</button>
-                <button onClick={() => askDelete(source._id)} className="text-sm text-semantic-error hover:text-semantic-error/80">Excluir</button>
+                <button onClick={() => handleEdit(source)} className="text-sm text-brand-500 hover:text-brand-400"><Trans>Editar</Trans></button>
+                <button onClick={() => askDelete(source._id)} className="text-sm text-semantic-error hover:text-semantic-error/80"><Trans>Excluir</Trans></button>
               </div>
             </div>
           ))}
         </div>
       ) : sources ? (
-        <p className="text-text-secondary">Nenhuma origem de lead configurada.</p>
+        <p className="text-text-secondary"><Trans>Nenhuma origem de lead configurada.</Trans></p>
       ) : null}
 
       <ConfirmDialog
@@ -105,20 +107,20 @@ export function LeadSourcesPanel({ organizationId }: { organizationId: Id<"organ
         onConfirm={() => {
           if (confirmDeleteId) handleDelete(confirmDeleteId);
         }}
-        title="Excluir origem do lead"
-        description="Tem certeza que deseja excluir esta origem do lead? Esta ação não pode ser desfeita."
-        confirmLabel="Excluir"
+        title={t`Excluir origem do lead`}
+        description={t`Tem certeza que deseja excluir esta origem do lead? Esta ação não pode ser desfeita.`}
+        confirmLabel={t`Excluir`}
         variant="danger"
       />
 
       <Modal
         open={showForm}
         onClose={() => cancel()}
-        title={editingId ? "Editar origem do lead" : "Adicionar origem do lead"}
+        title={editingId ? t`Editar origem do lead` : t`Adicionar origem do lead`}
       >
         <form onSubmit={handleSubmit} className="space-y-4">
           <Input
-            label="Nome"
+            label={t`Nome`}
             type="text"
             value={form.name}
             onChange={(e) => patchForm({ name: e.target.value })}
@@ -126,23 +128,23 @@ export function LeadSourcesPanel({ organizationId }: { organizationId: Id<"organ
           />
           <div>
             <Select
-            label="Tipo"
+            label={t`Tipo`}
             value={form.type}
             onValueChange={(type) => patchForm({ type })}
             options={[
-              { value: "website", label: "Site" },
-              { value: "social", label: "Redes sociais" },
-              { value: "email", label: "E-mail" },
-              { value: "phone", label: "Telefone" },
-              { value: "referral", label: "Indicação" },
-              { value: "api", label: "API" },
-              { value: "other", label: "Outra" },
+              { value: "website", label: t`Site` },
+              { value: "social", label: t`Redes sociais` },
+              { value: "email", label: t`E-mail` },
+              { value: "phone", label: t`Telefone` },
+              { value: "referral", label: t`Indicação` },
+              { value: "api", label: t`API` },
+              { value: "other", label: t`Outra` },
             ]}
           />
           </div>
           <div className="flex gap-2 pt-4">
-            <Button type="button" variant="secondary" onClick={() => cancel()} className="flex-1">Cancelar</Button>
-            <Button type="submit" className="flex-1">Salvar</Button>
+            <Button type="button" variant="secondary" onClick={() => cancel()} className="flex-1"><Trans>Cancelar</Trans></Button>
+            <Button type="submit" className="flex-1"><Trans>Salvar</Trans></Button>
           </div>
         </form>
       </Modal>

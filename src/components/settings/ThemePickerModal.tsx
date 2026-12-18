@@ -1,3 +1,4 @@
+import { t } from "@lingui/core/macro";
 import { Modal } from "@/components/ui/Modal";
 import { AppearancePicker } from "./AppearancePicker";
 import { APPEARANCE_SUBTITLE } from "./appearanceCopy";
@@ -16,7 +17,7 @@ interface ThemePickerModalProps {
 
 export function ThemePickerModal({ open, onClose, organizationId, theme, setTheme }: ThemePickerModalProps) {
   return (
-    <Modal open={open} onClose={onClose} title="Aparência">
+    <Modal open={open} onClose={onClose} title={t`Aparência`}>
       <p className="mb-4 text-sm text-text-secondary">{APPEARANCE_SUBTITLE}</p>
       <AppearancePicker value={theme} onValueChange={setTheme} />
       <div className="mt-4">

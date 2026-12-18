@@ -7,6 +7,8 @@ import { Id } from "../../../convex/_generated/dataModel";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Checkbox } from "@/components/ui/Checkbox";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 
 /**
  * Agenda externa do atendente (v0.64): endpoint da org que é a fonte de
@@ -23,6 +25,7 @@ export function ExternalAgendaSection({
 }) {
   const config = useQuery(api.aiSettings.getExternalAgendaConfig, { agentMemberId });
   const save = useAction(api.aiSettings.setExternalAgenda);
+  const ultimos4 = config?.keyLast4;
 
   const [enabled, setEnabled] = useState(false);
   const [url, setUrl] = useState("");
@@ -41,7 +44,7 @@ export function ExternalAgendaSection({
 
   const handleSave = async () => {
     if (!url.trim()) {
-      toast.error("Informe a URL da agenda");
+      toast.error(t`Informe a URL da agenda`);
       return;
     }
     setBusy(true);
@@ -55,9 +58,9 @@ export function ExternalAgendaSection({
         apiKey: apiKey.trim() ? apiKey.trim() : null,
       });
       setApiKey("");
-      toast.success("Agenda externa salva");
+      toast.success(t`Agenda externa salva`);
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Não foi possível salvar a agenda externa.");
+      toast.error(e instanceof Error ? e.message : t`Não foi possível salvar a agenda externa.`);
     } finally {
       setBusy(false);
     }
@@ -68,22 +71,24 @@ export function ExternalAgendaSection({
       <div className="flex items-start gap-2">
         <CalendarDays size={16} className="shrink-0 text-text-muted mt-0.5" />
         <div>
-          <p className="text-sm font-medium text-text-primary">Agenda externa</p>
+          <p className="text-sm font-medium text-text-primary"><Trans>Agenda externa</Trans></p>
           <p className="text-xs text-text-muted mt-0.5">
-            Endpoint (https) que devolve as próximas datas, valores e vagas. Ligada, a IA consulta
-            antes de falar de qualquer evento e pode enviar o flyer — nunca cita data de memória.
+            <Trans>
+              Endpoint (https) que devolve as próximas datas, valores e vagas. Ligada, a IA consulta
+              antes de falar de qualquer evento e pode enviar o flyer — nunca cita data de memória.
+            </Trans>
           </p>
         </div>
       </div>
       <Checkbox
         checked={enabled}
         onChange={() => setEnabled((v) => !v)}
-        label={<span className="text-sm text-text-secondary">Consultar a agenda externa</span>}
+        label={<span className="text-sm text-text-secondary"><Trans>Consultar a agenda externa</Trans></span>}
       />
       <div className="grid gap-3 sm:grid-cols-2 max-w-2xl">
         <div className="sm:col-span-2">
           <Input
-            label="URL da agenda"
+            label={t`URL da agenda`}
             type="url"
             value={url}
             onChange={(e) => setUrl(e.target.value)}
@@ -91,7 +96,7 @@ export function ExternalAgendaSection({
           />
         </div>
         <Input
-          label="Nome do header (opcional)"
+          label={t`Nome do header (opcional)`}
           type="text"
           value={headerName}
           onChange={(e) => setHeaderName(e.target.value)}
@@ -99,20 +104,20 @@ export function ExternalAgendaSection({
         />
         <div>
           <Input
-            label="Chave de API"
+            label={t`Chave de API`}
             type="password"
             autoComplete="off"
             value={apiKey}
             onChange={(e) => setApiKey(e.target.value)}
-            placeholder={config?.hasKey ? "Deixe em branco para manter" : "Opcional"}
+            placeholder={config?.hasKey ? t`Deixe em branco para manter` : t`Opcional`}
           />
           {config?.hasKey && (
-            <p className="text-xs text-text-muted mt-1.5">Chave salva ••••{config.keyLast4}</p>
+            <p className="text-xs text-text-muted mt-1.5"><Trans>Chave salva ••••{ultimos4}</Trans></p>
           )}
         </div>
       </div>
       <Button variant="secondary" size="sm" onClick={() => void handleSave()} disabled={busy}>
-        {busy ? "Salvando…" : "Salvar agenda"}
+        {busy ? <Trans>Salvando…</Trans> : <Trans>Salvar agenda</Trans>}
       </Button>
     </section>
   );

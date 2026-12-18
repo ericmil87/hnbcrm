@@ -5,6 +5,8 @@ import { Button } from "@/components/ui/Button";
 import { CollapsibleSection } from "@/components/ui/CollapsibleSection";
 import { Input } from "@/components/ui/Input";
 import { Copy, Check, Dices } from "lucide-react";
+import { Trans } from "@lingui/react/macro";
+import { t } from "@lingui/core/macro";
 import type { ChannelConfig, CreateChannelConfigFn, UpdateChannelConfigFn } from "./types";
 import { copyToClipboard } from "./copyToClipboard";
 
@@ -54,14 +56,14 @@ export function MetaForm({
   const [tokenCopied, setTokenCopied] = useState(false);
 
   const handleCopyToken = async () => {
-    await copyToClipboard(form.verifyToken, "Verify token copiado");
+    await copyToClipboard(form.verifyToken, t`Verify token copiado`);
     setTokenCopied(true);
     setTimeout(() => setTokenCopied(false), 2000);
   };
 
   const [webhookCopied, setWebhookCopied] = useState(false);
   const handleCopyWebhook = async () => {
-    await copyToClipboard(WEBHOOK_CALLBACK_URL, "URL de callback copiada");
+    await copyToClipboard(WEBHOOK_CALLBACK_URL, t`URL de callback copiada`);
     setWebhookCopied(true);
     setTimeout(() => setWebhookCopied(false), 2000);
   };
@@ -82,9 +84,9 @@ export function MetaForm({
             accessToken: form.accessToken ? form.accessToken : undefined,
           }),
           {
-            loading: "Salvando alterações…",
-            success: "Número atualizado",
-            error: (error) => (error instanceof Error ? error.message : "Não foi possível atualizar número."),
+            loading: t`Salvando alterações…`,
+            success: t`Número atualizado`,
+            error: (error) => (error instanceof Error ? error.message : t`Não foi possível atualizar número.`),
           }
         ).unwrap();
       } else {
@@ -101,9 +103,9 @@ export function MetaForm({
             accessToken: form.accessToken,
           }),
           {
-            loading: "Conectando número…",
-            success: "Número conectado",
-            error: (error) => (error instanceof Error ? error.message : "Não foi possível conectar número."),
+            loading: t`Conectando número…`,
+            success: t`Número conectado`,
+            error: (error) => (error instanceof Error ? error.message : t`Não foi possível conectar número.`),
           }
         ).unwrap();
         if (onCreated) {
@@ -122,32 +124,34 @@ export function MetaForm({
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
       <Input
-        label="Nome de exibição"
+        label={t`Nome de exibição`}
         type="text"
         value={form.displayName}
         onChange={(e) => setForm({ ...form, displayName: e.target.value })}
-        placeholder="ex.: Atendimento comercial"
+        placeholder={t`ex.: Atendimento comercial`}
         required
       />
       <Input
-        label="Phone Number ID"
+        label={t`Phone Number ID`}
         type="text"
         value={form.phoneNumberId}
         onChange={(e) => setForm({ ...form, phoneNumberId: e.target.value })}
+        // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface)
         placeholder="ex: 109876543212345"
         required
       />
       <Input
-        label="WABA ID"
+        label={t`WABA ID`}
         type="text"
         value={form.wabaId}
         onChange={(e) => setForm({ ...form, wabaId: e.target.value })}
+        // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface)
         placeholder="ex: 123456789012345"
         required
       />
 
       <div>
-        <label className="block text-[13px] font-medium text-text-secondary mb-1.5">Verify Token</label>
+        <label className="block text-[13px] font-medium text-text-secondary mb-1.5"><Trans>Verify Token</Trans></label>
         <div className="flex gap-2">
           <Input
             type="text"
@@ -161,7 +165,7 @@ export function MetaForm({
             variant="secondary"
             size="md"
             onClick={() => setForm((f) => ({ ...f, verifyToken: crypto.randomUUID() }))}
-            aria-label="Gerar novo verify token"
+            aria-label={t`Gerar novo verify token`}
           >
             <Dices size={16} />
           </Button>
@@ -170,44 +174,44 @@ export function MetaForm({
             variant="secondary"
             size="md"
             onClick={handleCopyToken}
-            aria-label="Copiar verify token"
+            aria-label={t`Copiar verify token`}
           >
             {tokenCopied ? <Check size={16} /> : <Copy size={16} />}
           </Button>
         </div>
         <p className="mt-1.5 text-[13px] text-text-muted">
-          Use este valor ao configurar o webhook no Meta for Developers.
+          <Trans>Use este valor ao configurar o webhook no Meta for Developers.</Trans>
         </p>
       </div>
 
       <Input
-        label="App Secret"
+        label={t`App Secret`}
         type="password"
         value={form.appSecret}
         onChange={(e) => setForm({ ...form, appSecret: e.target.value })}
-        placeholder={isEditing ? `•••• (cole para substituir)` : "Cole o App Secret"}
+        placeholder={isEditing ? t`•••• (cole para substituir)` : t`Cole o App Secret`}
         required={!isEditing}
       />
       <Input
-        label="Access Token"
+        label={t`Access Token`}
         type="password"
         value={form.accessToken}
         onChange={(e) => setForm({ ...form, accessToken: e.target.value })}
-        placeholder={isEditing ? `•••• (cole para substituir)` : "Cole o Access Token permanente"}
+        placeholder={isEditing ? t`•••• (cole para substituir)` : t`Cole o Access Token permanente`}
         required={!isEditing}
       />
       {isEditing && (
         <p className="text-[13px] text-text-muted -mt-2">
-          Os segredos ficam sempre mascarados. Deixe em branco para manter os valores atuais ou cole novos
-          valores para substituí-los.
+          <Trans>Os segredos ficam sempre mascarados. Deixe em branco para manter os valores atuais ou cole novos
+          valores para substituí-los.</Trans>
         </p>
       )}
 
-      <CollapsibleSection title="Detalhes técnicos">
+      <CollapsibleSection title={t`Detalhes técnicos`}>
         <div className="space-y-3">
           <p className="text-sm text-text-secondary">
-            No app da Meta (Meta for Developers), use esta URL de callback ao configurar o webhook do WhatsApp,
-            assinando o campo <span className="font-mono text-text-secondary">messages</span>.
+            <Trans>No app da Meta (Meta for Developers), use esta URL de callback ao configurar o webhook do WhatsApp,
+            assinando o campo <span className="font-mono text-text-secondary">messages</span>.</Trans>
           </p>
           <div className="flex flex-col gap-1.5 rounded-lg border border-border-subtle bg-surface-base p-3 sm:flex-row sm:items-center sm:justify-between">
             <span className="break-all font-mono text-sm text-text-primary">{WEBHOOK_CALLBACK_URL}</span>
@@ -219,31 +223,23 @@ export function MetaForm({
               onClick={() => void handleCopyWebhook()}
             >
               {webhookCopied ? <Check size={14} /> : <Copy size={14} />}
-              Copiar URL
+              <Trans>Copiar URL</Trans>
             </Button>
           </div>
           <ol className="list-inside list-decimal space-y-2 text-sm text-text-secondary">
-            <li>Crie um app na Meta for Developers do tipo Business.</li>
-            <li>Adicione o produto WhatsApp e anote o Phone Number ID e o WABA ID.</li>
-            <li>Crie um System User no Business Manager e gere um token de acesso permanente.</li>
-            <li>Copie o App Secret nas configurações do app.</li>
+            <li><Trans>Crie um app na Meta for Developers do tipo Business.</Trans></li>
+            <li><Trans>Adicione o produto WhatsApp e anote o Phone Number ID e o WABA ID.</Trans></li>
+            <li><Trans>Crie um System User no Business Manager e gere um token de acesso permanente.</Trans></li>
+            <li><Trans>Copie o App Secret nas configurações do app.</Trans></li>
             <li>
-              Configure o webhook com a URL de callback e o Verify Token acima, assinando o campo{" "}
-              <span className="font-mono">messages</span>.
+              <Trans>Configure o webhook com a URL de callback e o Verify Token acima, assinando o campo <span className="font-mono">messages</span>.</Trans>
             </li>
-            <li>Teste a conexão pelo botão "Testar conexão" de cada número.</li>
+            <li><Trans>Teste a conexão pelo botão "Testar conexão" de cada número.</Trans></li>
           </ol>
           <p className="text-xs text-text-muted">
-            Guia completo na documentação oficial da Meta:{" "}
-            <a
-              href="https://developers.facebook.com/docs/whatsapp/cloud-api/get-started"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="underline hover:text-text-primary"
-            >
-              Guia do WhatsApp oficial (Meta)
-            </a>
-            .
+            <Trans>
+              Guia completo na documentação oficial da Meta: <a href="https://developers.facebook.com/docs/whatsapp/cloud-api/get-started" target="_blank" rel="noopener noreferrer" className="underline hover:text-text-primary">Guia do WhatsApp oficial (Meta)</a>.
+            </Trans>
           </p>
         </div>
       </CollapsibleSection>
@@ -255,10 +251,10 @@ export function MetaForm({
           onClick={onBack ?? onClose}
           className="flex-1"
         >
-          {onBack ? "Voltar" : "Cancelar"}
+          {onBack ? <Trans>Voltar</Trans> : <Trans>Cancelar</Trans>}
         </Button>
         <Button type="submit" className="flex-1" disabled={saving}>
-          {saving ? "Salvando…" : "Salvar"}
+          {saving ? <Trans>Salvando…</Trans> : <Trans>Salvar</Trans>}
         </Button>
       </div>
     </form>

@@ -11,6 +11,8 @@ import { Badge } from "@/components/ui/Badge";
 import { Spinner } from "@/components/ui/Spinner";
 import { RefreshCw, ChevronDown, History } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import type { ChannelConfig } from "./types";
 
 // --- Histórico do aparelho (bridge, por número) ---
@@ -58,6 +60,12 @@ export function BridgeHistoryPanel({
 
   const enabled = config.bridgeHistoryEnabled;
   const paired = config.bridgeSessionState === "connected";
+  const diasJanela = config.bridgeHistoryDays;
+  const limiteMsgs = config.bridgeHistoryLimit;
+  const ultimoResultado = config.bridgeHistoryLastResult;
+  const quandoSync = config.bridgeHistoryLastSyncAt
+    ? new Date(config.bridgeHistoryLastSyncAt).toLocaleString("pt-BR")
+    : "";
 
   const persist = async (patch: { enabled?: boolean; limit?: number; days?: number }) => {
     setSaving(true);
@@ -68,7 +76,7 @@ export function BridgeHistoryPanel({
       if (result.gatewayApplied) toast.success(result.detail);
       else toast.warning(result.detail);
     } catch (e: any) {
-      toast.error(e?.message ?? "Não foi possível salvar");
+      toast.error(e?.message ?? t`Não foi possível salvar`);
     } finally {
       setSaving(false);
     }
@@ -101,7 +109,7 @@ export function BridgeHistoryPanel({
       const result = await syncHistory({ configId: config._id });
       toast.success(result.detail);
     } catch (e: any) {
-      toast.error(e?.message ?? "Não foi possível sincronizar.");
+      toast.error(e?.message ?? t`Não foi possível sincronizar.`);
     } finally {
       setSyncing(false);
     }
@@ -118,11 +126,11 @@ export function BridgeHistoryPanel({
         >
           <History size={15} className="shrink-0 text-text-muted" />
           <span className="min-w-0">
-            <span className="block text-sm text-text-primary">Histórico do aparelho</span>
+            <span className="block text-sm text-text-primary"><Trans>Histórico do aparelho</Trans></span>
             <span className="block text-xs text-text-muted mt-0.5">
               {enabled
-                ? `Últimos ${config.bridgeHistoryDays} dias · até ${config.bridgeHistoryLimit} msgs por conversa`
-                : "Recupera mensagens enviadas pelo celular que o CRM não recebeu"}
+                ? t`Últimos ${diasJanela} dias · até ${limiteMsgs} msgs por conversa`
+                : t`Recupera mensagens enviadas pelo celular que o CRM não recebeu`}
             </span>
           </span>
           <ChevronDown
@@ -139,14 +147,14 @@ export function BridgeHistoryPanel({
           level="manage"
           fallback={
             <Badge variant={enabled ? "success" : "default"}>
-              {enabled ? "Ativado" : "Desativado"}
+              {enabled ? t`Ativado` : t`Desativado`}
             </Badge>
           }
         >
           <Switch
             checked={enabled}
             onCheckedChange={(next) => void persist({ enabled: next })}
-            label="Histórico do aparelho"
+            label={t`Histórico do aparelho`}
             hideLabel
             disabled={saving}
           />
@@ -156,17 +164,19 @@ export function BridgeHistoryPanel({
       {expanded && (
         <div className="mt-3 space-y-3 border-t border-border-subtle pt-3">
           <p className="text-xs text-text-muted leading-relaxed">
-            A conexão guarda uma cópia das mensagens deste número e o CRM importa o
-            que estiver faltando — mensagens digitadas no app do celular, ou
-            recebidas enquanto o CRM estava fora do ar. Importar duas vezes não
-            duplica nada.
+            <Trans>
+              A conexão guarda uma cópia das mensagens deste número e o CRM importa o
+              que estiver faltando — mensagens digitadas no app do celular, ou
+              recebidas enquanto o CRM estava fora do ar. Importar duas vezes não
+              duplica nada.
+            </Trans>
           </p>
 
           <PermissionGate organizationId={organizationId} category="settings" level="manage">
             <div className="grid grid-cols-2 gap-2">
               <label className="block">
                 <span className="block text-xs text-text-muted mb-1">
-                  Msgs por conversa ({HISTORY_LIMIT_MIN}–{HISTORY_LIMIT_MAX})
+                  <Trans>Msgs por conversa ({HISTORY_LIMIT_MIN}–{HISTORY_LIMIT_MAX})</Trans>
                 </span>
                 <Input
                   type="number"
@@ -188,7 +198,7 @@ export function BridgeHistoryPanel({
               </label>
               <label className="block">
                 <span className="block text-xs text-text-muted mb-1">
-                  Janela em dias ({HISTORY_DAYS_MIN}–{HISTORY_DAYS_MAX})
+                  <Trans>Janela em dias ({HISTORY_DAYS_MIN}–{HISTORY_DAYS_MAX})</Trans>
                 </span>
                 <Input
                   type="number"
@@ -218,11 +228,11 @@ export function BridgeHistoryPanel({
                 onClick={() => void handleSync()}
               >
                 {syncing ? <Spinner size="sm" /> : <RefreshCw size={14} />}
-                Sincronizar agora
+                <Trans>Sincronizar agora</Trans>
               </Button>
               {!paired && (
                 <span className="text-xs text-text-muted">
-                  Número precisa estar conectado
+                  <Trans>Número precisa estar conectado</Trans>
                 </span>
               )}
             </div>
@@ -230,11 +240,11 @@ export function BridgeHistoryPanel({
 
           {config.bridgeHistoryLastResult && (
             <p className="text-xs text-text-muted break-words">
-              Última sincronização
-              {config.bridgeHistoryLastSyncAt
-                ? ` em ${new Date(config.bridgeHistoryLastSyncAt).toLocaleString("pt-BR")}`
-                : ""}
-              : {config.bridgeHistoryLastResult}
+              {config.bridgeHistoryLastSyncAt ? (
+                <Trans>Última sincronização em {quandoSync}: {ultimoResultado}</Trans>
+              ) : (
+                <Trans>Última sincronização: {ultimoResultado}</Trans>
+              )}
             </p>
           )}
         </div>

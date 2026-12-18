@@ -4,6 +4,7 @@ import { useCopilotFabPref } from "@/hooks/useCopilotFabPref";
 import { writeCopilotFabEnabled } from "@/lib/copilotFabPref";
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
+import { t } from "@lingui/core/macro";
 
 interface CopilotFabSwitchProps {
   organizationId: Id<"organizations">;
@@ -19,8 +20,8 @@ export function CopilotFabSwitch({ organizationId }: CopilotFabSwitchProps) {
       <Switch
         checked={fabEnabled}
         onCheckedChange={writeCopilotFabEnabled}
-        label="Botão flutuante do Copiloto"
-        description="Mostra um botão sobre as telas para abrir o Copiloto. Vale só neste aparelho; o Copiloto continua no menu ⋯ (celular) e na barra lateral (computador)."
+        label={t`Botão flutuante do Copiloto`}
+        description={t`Mostra um botão sobre as telas para abrir o Copiloto. Vale só neste aparelho; o Copiloto continua no menu ⋯ (celular) e na barra lateral (computador).`}
       />
     </div>
   );

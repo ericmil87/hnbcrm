@@ -43,6 +43,9 @@ import {
 } from "@/components/settings/ImportWizard";
 import { formatCount } from "@/lib/format";
 import { trackAfter } from "@/lib/analytics/after";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
+import { defineCopy } from "@/i18n/defineCopy";
 
 // ===== Tipos do lado de exportação =====
 
@@ -66,11 +69,11 @@ interface ExportJobDoc {
   finishedAt?: number;
 }
 
-const EXPORT_ENTITY_LABEL: Record<ExportEntity, string> = {
-  contacts: "Contatos",
-  leads: "Leads",
-  tasks: "Tarefas",
-};
+const EXPORT_ENTITY_LABEL: Record<ExportEntity, string> = defineCopy(() => ({
+  contacts: t`Contatos`,
+  leads: t`Leads`,
+  tasks: t`Tarefas`,
+}));
 
 const ACTIVE_EXPORT_STATUSES: ExportStatus[] = ["queued", "running"];
 
@@ -80,23 +83,24 @@ function exportStatusMeta(status: ExportStatus): {
 } {
   switch (status) {
     case "queued":
-      return { label: "Na fila", variant: "info" };
+      return { label: t`Na fila`, variant: "info" };
     case "running":
-      return { label: "Processando", variant: "brand" };
+      return { label: t`Processando`, variant: "brand" };
     case "completed":
-      return { label: "Concluída", variant: "success" };
+      return { label: t`Concluída`, variant: "success" };
     case "expired":
-      return { label: "Expirado", variant: "default" };
+      return { label: t`Expirado`, variant: "default" };
     case "failed":
     default:
-      return { label: "Falhou", variant: "error" };
+      return { label: t`Falhou`, variant: "error" };
   }
 }
 
 function exportJobTitle(job: ExportJobDoc): string {
-  if (job.scope === "full_backup") return "Backup completo (JSON)";
-  const entity = job.entity ? EXPORT_ENTITY_LABEL[job.entity] : "Dados";
-  return `${entity} (${job.format.toUpperCase()})`;
+  if (job.scope === "full_backup") return t`Backup completo (JSON)`;
+  const entity = job.entity ? EXPORT_ENTITY_LABEL[job.entity] : t`Dados`;
+  const formato = job.format.toUpperCase();
+  return t`${entity} (${formato})`;
 }
 
 function formatDateTime(timestamp: number): string {
@@ -109,10 +113,10 @@ function formatDateTime(timestamp: number): string {
 /** "expira em 6 dias" / "expirado" — o blob some 7 dias após a exportação. */
 function expiryLabel(expiresAt: number, now: number): string {
   const remaining = expiresAt - now;
-  if (remaining <= 0) return "arquivo expirado";
+  if (remaining <= 0) return t`arquivo expirado`;
   const days = Math.ceil(remaining / (24 * 60 * 60 * 1000));
-  if (days <= 1) return "expira em menos de 1 dia";
-  return `expira em ${days} dias`;
+  if (days <= 1) return t`expira em menos de 1 dia`;
+  return t`expira em ${days} dias`;
 }
 
 // ===== Botões rápidos de exportação =====
@@ -128,11 +132,11 @@ interface ExportAction {
   note?: string;
 }
 
-const EXPORT_ACTIONS: ExportAction[] = [
+const EXPORT_ACTIONS: ExportAction[] = defineCopy(() => [
   {
     key: "contacts",
-    label: "Contatos",
-    description: "CSV com todos os contatos e campos personalizados.",
+    label: t`Contatos`,
+    description: t`CSV com todos os contatos e campos personalizados.`,
     icon: Users,
     format: "csv",
     scope: "entity",
@@ -140,8 +144,8 @@ const EXPORT_ACTIONS: ExportAction[] = [
   },
   {
     key: "leads",
-    label: "Leads",
-    description: "CSV com funil, etapa, responsável e origem por extenso.",
+    label: t`Leads`,
+    description: t`CSV com funil, etapa, responsável e origem por extenso.`,
     icon: Target,
     format: "csv",
     scope: "entity",
@@ -149,8 +153,8 @@ const EXPORT_ACTIONS: ExportAction[] = [
   },
   {
     key: "tasks",
-    label: "Tarefas",
-    description: "CSV com projeto, coluna, etiquetas e responsáveis.",
+    label: t`Tarefas`,
+    description: t`CSV com projeto, coluna, etiquetas e responsáveis.`,
     icon: CheckSquare,
     format: "csv",
     scope: "entity",
@@ -158,14 +162,14 @@ const EXPORT_ACTIONS: ExportAction[] = [
   },
   {
     key: "backup",
-    label: "Backup completo",
-    description: "JSON versionado com as tabelas principais da organização.",
+    label: t`Backup completo`,
+    description: t`JSON versionado com as tabelas principais da organização.`,
     icon: DatabaseBackup,
     format: "json",
     scope: "full_backup",
-    note: "Backup completo — inclui todos os dados da organização, exceto segredos e chaves.",
+    note: t`Backup completo — inclui todos os dados da organização, exceto segredos e chaves.`,
   },
-];
+]);
 
 // ===== Seção =====
 
@@ -205,13 +209,13 @@ export function DataSection({ organizationId }: { organizationId: Id<"organizati
     const fileName = job?.resultFileName ?? "hnbcrm-export";
     setDownloadJobId(null);
     if (!downloadUrl) {
-      toast.error("Arquivo indisponível — o link de download expira 7 dias após a exportação.");
+      toast.error(t`Arquivo indisponível — o link de download expira 7 dias após a exportação.`);
       return;
     }
     toast.promise(downloadFromUrl(downloadUrl, fileName), {
-      loading: "Baixando arquivo…",
-      success: "Download concluído",
-      error: (error: unknown) => mutationErrorMessage(error, "Não foi possível baixar o arquivo."),
+      loading: t`Baixando arquivo…`,
+      success: t`Download concluído`,
+      error: (error: unknown) => mutationErrorMessage(error, t`Não foi possível baixar o arquivo.`),
     });
   }, [downloadJobId, downloadUrl, exportJobs]);
 
@@ -221,10 +225,12 @@ export function DataSection({ organizationId }: { organizationId: Id<"organizati
         <div className="flex flex-col items-center justify-center gap-3 py-12 text-center">
           <ShieldAlert size={40} className="text-text-muted" />
           <div>
-            <h3 className="text-base font-semibold text-text-primary">Acesso restrito</h3>
+            <h3 className="text-base font-semibold text-text-primary"><Trans>Acesso restrito</Trans></h3>
             <p className="mt-1 text-sm text-text-secondary">
-              Só quem administra as configurações pode exportar ou importar dados da organização.
-              Peça acesso a um administrador.
+              <Trans>
+                Só quem administra as configurações pode exportar ou importar dados da organização.
+                Peça acesso a um administrador.
+              </Trans>
             </p>
           </div>
         </div>
@@ -247,27 +253,27 @@ export function DataSection({ organizationId }: { organizationId: Id<"organizati
     toast.promise(
       request,
       {
-        loading: "Preparando a exportação…",
-        success: "Exportação iniciada — o arquivo aparece no histórico em instantes.",
-        error: (error: unknown) => mutationErrorMessage(error, "Não foi possível iniciar a exportação."),
+        loading: t`Preparando a exportação…`,
+        success: t`Exportação iniciada — o arquivo aparece no histórico em instantes.`,
+        error: (error: unknown) => mutationErrorMessage(error, t`Não foi possível iniciar a exportação.`),
       }
     );
   };
 
   const handleRollback = (job: ImportJobDoc) => {
     toast.promise(rollbackImport({ organizationId, jobId: job._id }), {
-      loading: "Desfazendo a importação…",
-      success: "Desfazendo…",
-      error: (error: unknown) => mutationErrorMessage(error, "Não foi possível desfazer a importação."),
+      loading: t`Desfazendo a importação…`,
+      success: t`Desfazendo…`,
+      error: (error: unknown) => mutationErrorMessage(error, t`Não foi possível desfazer a importação.`),
     });
     setRollbackJob(null);
   };
 
   const handleCancelImport = (job: ImportJobDoc) => {
     toast.promise(cancelImport({ organizationId, jobId: job._id }), {
-      loading: "Cancelando…",
-      success: "Importação cancelada",
-      error: (error: unknown) => mutationErrorMessage(error, "Não foi possível cancelar a importação."),
+      loading: t`Cancelando…`,
+      success: t`Importação cancelada`,
+      error: (error: unknown) => mutationErrorMessage(error, t`Não foi possível cancelar a importação.`),
     });
   };
 
@@ -275,14 +281,14 @@ export function DataSection({ organizationId }: { organizationId: Id<"organizati
     toast.promise(
       (async () => {
         const csv = await getFailedRowsCsv({ organizationId, jobId: job._id });
-        if (!csv) throw new Error("Nenhuma linha com erro para baixar");
+        if (!csv) throw new Error(t`Nenhuma linha com erro para baixar`);
         downloadTextFile(csv, `erros-${job.fileName}`, "text/csv;charset=utf-8");
       })(),
       {
-        loading: "Gerando o arquivo de erros…",
-        success: "Arquivo com as linhas de erro baixado",
+        loading: t`Gerando o arquivo de erros…`,
+        success: t`Arquivo com as linhas de erro baixado`,
         error: (error: unknown) =>
-          mutationErrorMessage(error, "Não foi possível gerar o arquivo de erros."),
+          mutationErrorMessage(error, t`Não foi possível gerar o arquivo de erros.`),
       }
     );
   };
@@ -296,9 +302,9 @@ export function DataSection({ organizationId }: { organizationId: Id<"organizati
             <Download size={20} className="text-brand-500" />
           </div>
           <div>
-            <h3 className="text-lg font-semibold text-text-primary">Exportar dados</h3>
+            <h3 className="text-lg font-semibold text-text-primary"><Trans>Exportar dados</Trans></h3>
             <p className="text-sm text-text-secondary">
-              Gere um arquivo para planilha ou um backup completo. O link fica disponível por 7 dias.
+              <Trans>Gere um arquivo para planilha ou um backup completo. O link fica disponível por 7 dias.</Trans>
             </p>
           </div>
         </div>
@@ -337,12 +343,12 @@ export function DataSection({ organizationId }: { organizationId: Id<"organizati
 
         {activeExport && (
           <p className="mt-3 text-xs text-text-muted">
-            Existe uma exportação em andamento — aguarde a conclusão para iniciar outra.
+            <Trans>Existe uma exportação em andamento — aguarde a conclusão para iniciar outra.</Trans>
           </p>
         )}
 
         <div className="mt-5">
-          <h4 className="mb-2 text-sm font-semibold text-text-primary">Exportações recentes</h4>
+          <h4 className="mb-2 text-sm font-semibold text-text-primary"><Trans>Exportações recentes</Trans></h4>
 
           {exportJobs === undefined && (
             <div className="flex justify-center py-6">
@@ -351,7 +357,7 @@ export function DataSection({ organizationId }: { organizationId: Id<"organizati
           )}
 
           {exportJobs && exportJobs.length === 0 && (
-            <p className="py-2 text-sm text-text-secondary">Nenhuma exportação gerada ainda.</p>
+            <p className="py-2 text-sm text-text-secondary"><Trans>Nenhuma exportação gerada ainda.</Trans></p>
           )}
 
           {exportJobs && exportJobs.length > 0 && (
@@ -360,6 +366,8 @@ export function DataSection({ organizationId }: { organizationId: Id<"organizati
                 const meta = exportStatusMeta(job.status);
                 const running = job.status === "running" || job.status === "queued";
                 const expired = job.expiresAt <= now;
+                const processados = formatCount(job.progress.processed);
+                const registros = formatCount(job.rowCount ?? 0);
                 return (
                   <li
                     key={job._id}
@@ -377,14 +385,14 @@ export function DataSection({ organizationId }: { organizationId: Id<"organizati
                         {running && (
                           <>
                             {" · "}
-                            {formatCount(job.progress.processed)} registro(s) processado(s)
+                            <Trans>{processados} registro(s) processado(s)</Trans>
                             {job.progress.currentEntity ? ` (${job.progress.currentEntity})` : ""}
                           </>
                         )}
                         {job.status === "completed" && (
                           <>
                             {" · "}
-                            {formatCount(job.rowCount ?? 0)} registro(s)
+                            <Trans>{registros} registro(s)</Trans>
                             {job.resultSize ? ` · ${formatFileSize(job.resultSize)}` : ""}
                             {" · "}
                             {expiryLabel(job.expiresAt, now)}
@@ -393,7 +401,7 @@ export function DataSection({ organizationId }: { organizationId: Id<"organizati
                         {job.status === "expired" && (
                           <>
                             {" · "}
-                            {formatCount(job.rowCount ?? 0)} registro(s) · arquivo removido
+                            <Trans>{registros} registro(s) · arquivo removido</Trans>
                           </>
                         )}
                       </p>
@@ -415,7 +423,7 @@ export function DataSection({ organizationId }: { organizationId: Id<"organizati
                           disabled={downloadJobId === job._id}
                         >
                           <Download size={14} />
-                          Baixar
+                          <Trans>Baixar</Trans>
                         </Button>
                       )}
                     </div>
@@ -435,27 +443,29 @@ export function DataSection({ organizationId }: { organizationId: Id<"organizati
               <Upload size={20} className="text-brand-500" />
             </div>
             <div>
-              <h3 className="text-lg font-semibold text-text-primary">Importar dados</h3>
+              <h3 className="text-lg font-semibold text-text-primary"><Trans>Importar dados</Trans></h3>
               <p className="text-sm text-text-secondary">
-                Traga contatos e leads de outro sistema por CSV, com mapeamento de colunas e
-                pré-visualização antes de gravar.
+                <Trans>
+                  Traga contatos e leads de outro sistema por CSV, com mapeamento de colunas e
+                  pré-visualização antes de gravar.
+                </Trans>
               </p>
               <Link
                 to="/app/contatos/importar-celular"
                 className="mt-1 inline-flex min-h-11 items-center gap-1.5 text-sm font-medium text-brand-500 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 md:min-h-0"
               >
                 <Smartphone size={16} aria-hidden="true" />
-                Importar contatos do celular (.vcf)
+                <Trans>Importar contatos do celular (.vcf)</Trans>
               </Link>
             </div>
           </div>
           <Button onClick={() => setWizardOpen(true)}>
             <Upload size={18} />
-            {activeImport ? "Retomar importação" : "Nova importação"}
+            {activeImport ? <Trans>Retomar importação</Trans> : <Trans>Nova importação</Trans>}
           </Button>
         </div>
 
-        <h4 className="mb-2 text-sm font-semibold text-text-primary">Importações recentes</h4>
+        <h4 className="mb-2 text-sm font-semibold text-text-primary"><Trans>Importações recentes</Trans></h4>
 
         {importJobs === undefined && (
           <div className="flex justify-center py-6">
@@ -466,7 +476,7 @@ export function DataSection({ organizationId }: { organizationId: Id<"organizati
         {importJobs && importJobs.length === 0 && (
           <div className="flex flex-col items-center gap-2 py-8 text-center">
             <FileSpreadsheet size={32} className="text-text-muted" />
-            <p className="text-sm text-text-secondary">Nenhuma importação por aqui ainda.</p>
+            <p className="text-sm text-text-secondary"><Trans>Nenhuma importação por aqui ainda.</Trans></p>
           </div>
         )}
 
@@ -482,6 +492,15 @@ export function DataSection({ organizationId }: { organizationId: Id<"organizati
                 job.status === "completed" ||
                 job.status === "completed_with_errors" ||
                 job.status === "rolled_back";
+              const criados = formatCount(job.progress.created);
+              const atualizados = formatCount(job.progress.updated);
+              const pulados = formatCount(job.progress.skipped);
+              const comErro = formatCount(job.progress.failed);
+              const falhasClasse = cn(
+                job.progress.failed > 0 ? "text-semantic-error" : "text-text-secondary"
+              );
+              const processadas = formatCount(job.progress.processed);
+              const totalLinhas = formatCount(job.progress.total);
 
               return (
                 <li
@@ -498,7 +517,7 @@ export function DataSection({ organizationId }: { organizationId: Id<"organizati
                       </div>
                       <p className="mt-0.5 text-xs text-text-muted tabular-nums">
                         {job.source === "phone_vcf" ? (
-                          "Contatos do celular · "
+                          t`Contatos do celular · `
                         ) : (
                           <>
                             {IMPORT_ENTITY_LABEL[job.entity]} ·{" "}
@@ -509,16 +528,9 @@ export function DataSection({ organizationId }: { organizationId: Id<"organizati
                       </p>
                       {(job.status === "running" || finished) && (
                         <p className="mt-1 text-xs text-text-secondary tabular-nums">
-                          {formatCount(job.progress.created)} criado(s) ·{" "}
-                          {formatCount(job.progress.updated)} atualizado(s) ·{" "}
-                          {formatCount(job.progress.skipped)} pulado(s) ·{" "}
-                          <span
-                            className={cn(
-                              job.progress.failed > 0 ? "text-semantic-error" : "text-text-secondary"
-                            )}
-                          >
-                            {formatCount(job.progress.failed)} com erro
-                          </span>
+                          <Trans>
+                            {criados} criado(s) · {atualizados} atualizado(s) · {pulados} pulado(s) · <span className={falhasClasse}>{comErro} com erro</span>
+                          </Trans>
                         </p>
                       )}
                       {job.error && (
@@ -532,7 +544,7 @@ export function DataSection({ organizationId }: { organizationId: Id<"organizati
                     <div className="flex flex-wrap items-center gap-2 sm:justify-end">
                       {active && (
                         <Button variant="secondary" size="sm" onClick={() => setWizardOpen(true)}>
-                          {job.status === "running" ? "Acompanhar" : "Continuar"}
+                          {job.status === "running" ? <Trans>Acompanhar</Trans> : <Trans>Continuar</Trans>}
                         </Button>
                       )}
                       {canCancel && (
@@ -542,7 +554,7 @@ export function DataSection({ organizationId }: { organizationId: Id<"organizati
                           onClick={() => handleCancelImport(job)}
                         >
                           <X size={14} />
-                          Cancelar
+                          <Trans>Cancelar</Trans>
                         </Button>
                       )}
                       {job.progress.failed > 0 && job.source !== "phone_vcf" && (
@@ -552,13 +564,13 @@ export function DataSection({ organizationId }: { organizationId: Id<"organizati
                           onClick={() => handleDownloadFailedRows(job)}
                         >
                           <Download size={14} />
-                          Linhas com erro
+                          <Trans>Linhas com erro</Trans>
                         </Button>
                       )}
                       {canRollback && (
                         <Button variant="ghost" size="sm" onClick={() => setRollbackJob(job)}>
                           <Undo2 size={14} />
-                          Desfazer
+                          <Trans>Desfazer</Trans>
                         </Button>
                       )}
                     </div>
@@ -571,8 +583,7 @@ export function DataSection({ organizationId }: { organizationId: Id<"organizati
                         total={job.progress.total}
                       />
                       <p className="mt-1 text-xs text-text-muted tabular-nums">
-                        {formatCount(job.progress.processed)} de {formatCount(job.progress.total)}{" "}
-                        linhas
+                        <Trans>{processadas} de {totalLinhas} linhas</Trans>
                       </p>
                     </div>
                   )}
@@ -587,8 +598,10 @@ export function DataSection({ organizationId }: { organizationId: Id<"organizati
       <div className="flex items-start gap-2 px-1 text-xs text-text-muted">
         <Database size={14} className="mt-0.5 shrink-0" />
         <p>
-          Arquivos CSV saem com BOM (abrem direto no Excel e no LibreOffice) e datas em formato ISO.
-          Toda exportação e importação fica registrada no histórico de alterações.
+          <Trans>
+            Arquivos CSV saem com BOM (abrem direto no Excel e no LibreOffice) e datas em formato ISO.
+            Toda exportação e importação fica registrada no histórico de alterações.
+          </Trans>
         </p>
       </div>
 
@@ -605,9 +618,9 @@ export function DataSection({ organizationId }: { organizationId: Id<"organizati
         onConfirm={() => {
           if (rollbackJob) handleRollback(rollbackJob);
         }}
-        title="Desfazer importação"
-        description="Os registros criados por esta importação serão apagados e os atualizados voltarão ao estado anterior. Atividades e webhooks já disparados não são revertidos. Esta ação não pode ser desfeita."
-        confirmLabel="Desfazer"
+        title={t`Desfazer importação`}
+        description={t`Os registros criados por esta importação serão apagados e os atualizados voltarão ao estado anterior. Atividades e webhooks já disparados não são revertidos. Esta ação não pode ser desfeita.`}
+        confirmLabel={t`Desfazer`}
         variant="danger"
       />
     </div>

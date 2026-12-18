@@ -33,6 +33,9 @@ import {
 import { formatCount } from "@/lib/format";
 import { track } from "@/lib/analytics";
 import { sizeBucket } from "@/lib/analytics/buckets";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
+import { defineCopy } from "@/i18n/defineCopy";
 
 // ===== Tipos e rótulos compartilhados com a aba "Dados" =====
 
@@ -108,16 +111,16 @@ export function canRollbackImportJob(job: Pick<ImportJobDoc, "status" | "started
   );
 }
 
-export const IMPORT_ENTITY_LABEL: Record<ImportEntity, string> = {
-  contacts: "Contatos",
-  leads: "Leads",
-};
+export const IMPORT_ENTITY_LABEL: Record<ImportEntity, string> = defineCopy(() => ({
+  contacts: t`Contatos`,
+  leads: t`Leads`,
+}));
 
-export const DUPLICATE_STRATEGY_LABEL: Record<DuplicateStrategy, string> = {
-  skip: "Pular duplicados",
-  update: "Atualizar duplicados",
-  create: "Criar sempre",
-};
+export const DUPLICATE_STRATEGY_LABEL: Record<DuplicateStrategy, string> = defineCopy(() => ({
+  skip: t`Pular duplicados`,
+  update: t`Atualizar duplicados`,
+  create: t`Criar sempre`,
+}));
 
 /** Status que ainda ocupam a vaga de "1 importação por organização". */
 export const ACTIVE_IMPORT_STATUSES: ImportStatus[] = [
@@ -133,26 +136,26 @@ export function importStatusMeta(status: ImportStatus): {
 } {
   switch (status) {
     case "mapping":
-      return { label: "Aguardando mapeamento", variant: "info" };
+      return { label: t`Aguardando mapeamento`, variant: "info" };
     case "previewing":
-      return { label: "Analisando", variant: "info" };
+      return { label: t`Analisando`, variant: "info" };
     case "preview_ready":
-      return { label: "Aguardando confirmação", variant: "warning" };
+      return { label: t`Aguardando confirmação`, variant: "warning" };
     case "running":
-      return { label: "Importando", variant: "brand" };
+      return { label: t`Importando`, variant: "brand" };
     case "completed":
-      return { label: "Concluída", variant: "success" };
+      return { label: t`Concluída`, variant: "success" };
     case "completed_with_errors":
-      return { label: "Concluída com erros", variant: "warning" };
+      return { label: t`Concluída com erros`, variant: "warning" };
     case "failed":
-      return { label: "Falhou", variant: "error" };
+      return { label: t`Falhou`, variant: "error" };
     case "rolled_back":
-      return { label: "Desfeita", variant: "default" };
+      return { label: t`Desfeita`, variant: "default" };
     case "rolling_back":
-      return { label: "Desfazendo…", variant: "brand" };
+      return { label: t`Desfazendo…`, variant: "brand" };
     case "canceled":
     default:
-      return { label: "Cancelada", variant: "default" };
+      return { label: t`Cancelada`, variant: "default" };
   }
 }
 
@@ -200,7 +203,7 @@ export async function downloadFromUrl(url: string, fileName: string) {
 
 // ===== Passos =====
 
-const STEPS = ["Arquivo", "Colunas", "Prévia", "Importação", "Resultado"];
+const STEPS = defineCopy(() => [t`Arquivo`, t`Colunas`, t`Prévia`, t`Importação`, t`Resultado`]);
 
 function stepFromStatus(status: ImportStatus | undefined): number {
   switch (status) {
@@ -218,6 +221,7 @@ function stepFromStatus(status: ImportStatus | undefined): number {
   }
 }
 
+// eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (derivado de cópia)
 const WIZARD_STEPS = STEPS.map((label, index) => ({ id: String(index), label }));
 
 function StepTrail({ current }: { current: number }) {
@@ -226,7 +230,7 @@ function StepTrail({ current }: { current: number }) {
       steps={WIZARD_STEPS}
       current={String(current)}
       completed={WIZARD_STEPS.slice(0, current).map((s) => s.id)}
-      ariaLabel="Etapas da importação"
+      ariaLabel={t`Etapas da importação`}
       className="mb-5"
     />
   );
@@ -234,16 +238,16 @@ function StepTrail({ current }: { current: number }) {
 
 // ===== Formatação de células da prévia =====
 
-const PREVIEW_LABEL_OVERRIDES: Record<string, string> = {
-  linha: "Linha",
-  erro: "Erro",
-  customFields: "Campos personalizados",
-};
+const PREVIEW_LABEL_OVERRIDES: Record<string, string> = defineCopy(() => ({
+  linha: t`Linha`,
+  erro: t`Erro`,
+  customFields: t`Campos personalizados`,
+}));
 
 function formatPreviewValue(value: unknown): string {
   if (value === null || value === undefined || value === "") return "—";
   if (Array.isArray(value)) return value.length > 0 ? value.join("; ") : "—";
-  if (typeof value === "boolean") return value ? "Sim" : "Não";
+  if (typeof value === "boolean") return value ? t`Sim` : t`Não`;
   if (typeof value === "number") return value.toLocaleString("pt-BR");
   if (typeof value === "object") {
     const entries = Object.entries(value as Record<string, unknown>);
@@ -387,7 +391,7 @@ export function ImportWizard({
         headers: { "Content-Type": mimeType },
         body: file,
       });
-      if (!response.ok) throw new Error("Não foi possível enviar o arquivo.");
+      if (!response.ok) throw new Error(t`Não foi possível enviar o arquivo.`);
       const { storageId } = await response.json();
 
       const fileId = await saveFile({
@@ -407,9 +411,9 @@ export function ImportWizard({
         duplicateStrategy,
       });
       setJobId(newJobId);
-      toast.success("Arquivo enviado — detectando as colunas…");
+      toast.success(t`Arquivo enviado — detectando as colunas…`);
     } catch (error) {
-      toast.error(mutationErrorMessage(error, "Não foi possível iniciar a importação."));
+      toast.error(mutationErrorMessage(error, t`Não foi possível iniciar a importação.`));
     } finally {
       setBusy(false);
     }
@@ -418,7 +422,7 @@ export function ImportWizard({
   const handleSaveMapping = async () => {
     if (!jobId) return;
     if (mappedCount === 0) {
-      toast.error("Mapeie ao menos uma coluna para continuar");
+      toast.error(t`Mapeie ao menos uma coluna para continuar`);
       return;
     }
     setBusy(true);
@@ -427,7 +431,7 @@ export function ImportWizard({
       await runPreview({ organizationId, jobId });
       setEditingMapping(false);
     } catch (error) {
-      toast.error(mutationErrorMessage(error, "Não foi possível salvar o mapeamento."));
+      toast.error(mutationErrorMessage(error, t`Não foi possível salvar o mapeamento.`));
     } finally {
       setBusy(false);
     }
@@ -440,9 +444,9 @@ export function ImportWizard({
       await confirmImport({ organizationId, jobId });
       const size_bucket = sizeBucket(job?.dryRun?.validRows ?? job?.progress.total ?? 0);
       if (size_bucket) track("import_started", { kind: activeEntity, size_bucket });
-      toast.success("Importação iniciada");
+      toast.success(t`Importação iniciada`);
     } catch (error) {
-      toast.error(mutationErrorMessage(error, "Não foi possível confirmar a importação."));
+      toast.error(mutationErrorMessage(error, t`Não foi possível confirmar a importação.`));
     } finally {
       setBusy(false);
     }
@@ -453,11 +457,11 @@ export function ImportWizard({
     setBusy(true);
     try {
       await cancelImport({ organizationId, jobId });
-      toast.success("Importação cancelada");
+      toast.success(t`Importação cancelada`);
       resetWizard();
       onClose();
     } catch (error) {
-      toast.error(mutationErrorMessage(error, "Não foi possível cancelar a importação."));
+      toast.error(mutationErrorMessage(error, t`Não foi possível cancelar a importação.`));
     } finally {
       setBusy(false);
     }
@@ -469,13 +473,13 @@ export function ImportWizard({
     try {
       const csv = await getFailedRowsCsv({ organizationId, jobId });
       if (!csv) {
-        toast.info("Nenhuma linha com erro para baixar");
+        toast.info(t`Nenhuma linha com erro para baixar`);
         return;
       }
       downloadTextFile(csv, `erros-${job.fileName}`, "text/csv;charset=utf-8");
-      toast.success("Arquivo com as linhas de erro baixado");
+      toast.success(t`Arquivo com as linhas de erro baixado`);
     } catch (error) {
-      toast.error(mutationErrorMessage(error, "Não foi possível gerar o arquivo de erros."));
+      toast.error(mutationErrorMessage(error, t`Não foi possível gerar o arquivo de erros.`));
     } finally {
       setBusy(false);
     }
@@ -483,7 +487,8 @@ export function ImportWizard({
 
   // ===== Render =====
 
-  const title = job ? `Importar ${IMPORT_ENTITY_LABEL[job.entity].toLowerCase()}` : "Nova importação";
+  const entidadeTitulo = job ? IMPORT_ENTITY_LABEL[job.entity].toLowerCase() : "";
+  const title = job ? t`Importar ${entidadeTitulo}` : t`Nova importação`;
   const loadingJob = Boolean(jobId) && job === undefined;
 
   return (
@@ -557,42 +562,42 @@ const ENTITY_CHOICES: Array<{
   label: string;
   description: string;
   icon: typeof Users;
-}> = [
+}> = defineCopy(() => [
   {
     value: "contacts",
-    label: "Contatos",
-    description: "Pessoas: nome, e-mail, telefone, empresa e campos personalizados.",
+    label: t`Contatos`,
+    description: t`Pessoas: nome, e-mail, telefone, empresa e campos personalizados.`,
     icon: Users,
   },
   {
     value: "leads",
-    label: "Leads",
-    description: "Negócios no funil: título, valor, etapa e contato vinculado.",
+    label: t`Leads`,
+    description: t`Negócios no funil: título, valor, etapa e contato vinculado.`,
     icon: Target,
   },
-];
+]);
 
 const STRATEGY_CHOICES: Array<{
   value: DuplicateStrategy;
   label: string;
   description: string;
-}> = [
+}> = defineCopy(() => [
   {
     value: "skip",
-    label: "Pular duplicados",
-    description: "Mantém o registro que já existe e ignora a linha do arquivo.",
+    label: t`Pular duplicados`,
+    description: t`Mantém o registro que já existe e ignora a linha do arquivo.`,
   },
   {
     value: "update",
-    label: "Atualizar duplicados",
-    description: "Completa o registro existente com os dados do arquivo.",
+    label: t`Atualizar duplicados`,
+    description: t`Completa o registro existente com os dados do arquivo.`,
   },
   {
     value: "create",
-    label: "Criar sempre",
-    description: "Cria um novo registro mesmo que já exista um parecido.",
+    label: t`Criar sempre`,
+    description: t`Cria um novo registro mesmo que já exista um parecido.`,
   },
-];
+]);
 
 const MAX_IMPORT_BYTES = 10 * 1024 * 1024;
 
@@ -623,7 +628,7 @@ function StepFile({
     <div className="space-y-5">
       <fieldset>
         <legend className="mb-2 text-[13px] font-medium text-text-secondary">
-          O que você quer importar?
+          <Trans>O que você quer importar?</Trans>
         </legend>
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
           {ENTITY_CHOICES.map((choice) => {
@@ -655,24 +660,26 @@ function StepFile({
       </fieldset>
 
       <div>
-        <p className="mb-2 text-[13px] font-medium text-text-secondary">Arquivo CSV</p>
+        <p className="mb-2 text-[13px] font-medium text-text-secondary"><Trans>Arquivo CSV</Trans></p>
         <FileDropZone
           file={file}
           onFileChange={onFileChange}
           accept=".csv"
           maxSizeBytes={MAX_IMPORT_BYTES}
           disabled={busy}
-          hint="Somente .csv · até 10 MB · máximo de 10.000 linhas"
+          hint={t`Somente .csv · até 10 MB · máximo de 10.000 linhas`}
         />
         <p className="mt-2 text-xs text-text-muted">
-          A primeira linha precisa conter os nomes das colunas. Aceitamos separador vírgula ou ponto e
-          vírgula, datas em dd/mm/aaaa ou aaaa-mm-dd e listas separadas por ponto e vírgula.
+          <Trans>
+            A primeira linha precisa conter os nomes das colunas. Aceitamos separador vírgula ou ponto e
+            vírgula, datas em dd/mm/aaaa ou aaaa-mm-dd e listas separadas por ponto e vírgula.
+          </Trans>
         </p>
       </div>
 
       <fieldset>
         <legend className="mb-2 text-[13px] font-medium text-text-secondary">
-          Quando o registro já existir
+          <Trans>Quando o registro já existir</Trans>
         </legend>
         <div className="space-y-2">
           {STRATEGY_CHOICES.map((choice) => {
@@ -706,17 +713,17 @@ function StepFile({
         </div>
         {entity === "leads" && (
           <p className="mt-2 text-xs text-text-muted">
-            Em leads a regra vale para o contato vinculado — o negócio é sempre criado.
+            <Trans>Em leads a regra vale para o contato vinculado — o negócio é sempre criado.</Trans>
           </p>
         )}
       </fieldset>
 
       <div className="flex flex-col-reverse gap-2 border-t border-border pt-4 sm:flex-row sm:justify-end">
         <Button variant="secondary" onClick={onCancel} disabled={busy} className="sm:w-auto">
-          Cancelar
+          <Trans>Cancelar</Trans>
         </Button>
         <Button onClick={onStart} disabled={busy || !file || oversize} className="sm:w-auto">
-          {busy ? <Spinner size="sm" /> : "Enviar e mapear"}
+          {busy ? <Spinner size="sm" /> : <Trans>Enviar e mapear</Trans>}
         </Button>
       </div>
     </div>
@@ -754,7 +761,7 @@ function StepMapping({
     return (
       <div className="flex flex-col items-center gap-3 py-10">
         <Spinner size="lg" />
-        <p className="text-sm text-text-secondary">Lendo o arquivo e detectando as colunas…</p>
+        <p className="text-sm text-text-secondary"><Trans>Lendo o arquivo e detectando as colunas…</Trans></p>
       </div>
     );
   }
@@ -763,28 +770,37 @@ function StepMapping({
     if (destination.startsWith(CUSTOM_FIELD_PREFIX)) {
       const key = destination.slice(CUSTOM_FIELD_PREFIX.length);
       const def = customOptions.find((option) => option.key === key);
-      return def ? `${def.name} (personalizado)` : key;
+      if (!def) return key;
+      const nome = def.name;
+      return t`${nome} (personalizado)`;
     }
     return targetOptions.find((option) => option.field === destination)?.label ?? destination;
   };
+
+  const destinos = duplicatedTargets.map(labelForDestination).join(", ");
+  const nomeArquivo = job.fileName;
+  const mapeadas = formatCount(mappedCount);
+  const totalColunas = formatCount(headers.length);
 
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-sm text-text-secondary">
-          Confira para onde vai cada coluna de{" "}
-          <span className="font-medium text-text-primary">{job.fileName}</span>.
+          <Trans>
+            Confira para onde vai cada coluna de <span className="font-medium text-text-primary">{nomeArquivo}</span>.
+          </Trans>
         </p>
         <Badge variant={mappedCount > 0 ? "success" : "warning"}>
-          {formatCount(mappedCount)} de {formatCount(headers.length)} colunas mapeadas
+          <Trans>{mapeadas} de {totalColunas} colunas mapeadas</Trans>
         </Badge>
       </div>
 
       {duplicatedTargets.length > 0 && (
         <p className="flex items-start gap-2 rounded-lg border border-semantic-warning/40 bg-semantic-warning/5 px-3 py-2 text-xs text-semantic-warning">
           <AlertTriangle size={14} className="mt-0.5 shrink-0" />
-          Mais de uma coluna aponta para {duplicatedTargets.map(labelForDestination).join(", ")}. Só a
-          última será usada.
+          <Trans>
+            Mais de uma coluna aponta para {destinos}. Só a última será usada.
+          </Trans>
         </p>
       )}
 
@@ -812,10 +828,10 @@ function StepMapping({
                 </p>
                 <p className="text-xs text-text-muted">
                   {ignored
-                    ? "Não será importada"
+                    ? <Trans>Não será importada</Trans>
                     : isSuggested
-                      ? "Sugestão automática"
-                      : "Definida por você"}
+                      ? <Trans>Sugestão automática</Trans>
+                      : <Trans>Definida por você</Trans>}
                 </p>
               </div>
 
@@ -824,14 +840,14 @@ function StepMapping({
               <select
                 value={value}
                 disabled={busy}
-                aria-label={`Destino da coluna ${header}`}
+                aria-label={t`Destino da coluna ${header}`}
                 onChange={(event) =>
                   onDraftChange({ ...draftMapping, [key]: event.target.value })
                 }
                 className="w-full rounded-field border border-border-strong bg-surface-raised px-3 py-2.5 text-base text-text-primary focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20 sm:w-64 md:text-sm"
               >
-                <option value={IGNORE_FIELD}>Ignorar esta coluna</option>
-                <optgroup label="Campos padrão">
+                <option value={IGNORE_FIELD}><Trans>Ignorar esta coluna</Trans></option>
+                <optgroup label={t`Campos padrão`}>
                   {targetOptions.map((option) => (
                     <option key={option.field} value={option.field}>
                       {option.label}
@@ -839,7 +855,7 @@ function StepMapping({
                   ))}
                 </optgroup>
                 {customOptions.length > 0 && (
-                  <optgroup label="Campos personalizados">
+                  <optgroup label={t`Campos personalizados`}>
                     {customOptions.map((option) => (
                       <option
                         key={option.key}
@@ -858,10 +874,10 @@ function StepMapping({
 
       <div className="flex flex-col-reverse gap-2 border-t border-border pt-4 sm:flex-row sm:justify-between">
         <Button variant="secondary" onClick={onCancelJob} disabled={busy} className="sm:w-auto">
-          Cancelar importação
+          <Trans>Cancelar importação</Trans>
         </Button>
         <Button onClick={onContinue} disabled={busy || mappedCount === 0} className="sm:w-auto">
-          {busy ? <Spinner size="sm" /> : "Pré-visualizar"}
+          {busy ? <Spinner size="sm" /> : <Trans>Pré-visualizar</Trans>}
         </Button>
       </div>
     </div>
@@ -914,7 +930,7 @@ function StepPreview({
     return (
       <div className="flex flex-col items-center gap-3 py-10">
         <Spinner size="lg" />
-        <p className="text-sm text-text-secondary">Validando as linhas do arquivo…</p>
+        <p className="text-sm text-text-secondary"><Trans>Validando as linhas do arquivo…</Trans></p>
       </div>
     );
   }
@@ -939,22 +955,25 @@ function StepPreview({
     key;
 
   const visibleErrors = dryRun.sampleErrors.slice(0, 8);
+  const quantidadePrevia = formatCount(dryRun.preview.length);
+  const extras = formatCount(dryRun.sampleErrors.length - visibleErrors.length);
+  const validas = formatCount(dryRun.validRows);
 
   return (
     <div className="space-y-4">
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-        <SummaryCard label="Linhas no arquivo" value={dryRun.totalRows} />
-        <SummaryCard label="Linhas válidas" value={dryRun.validRows} tone="success" />
-        <SummaryCard label="Linhas com erro" value={dryRun.errorRows} tone={dryRun.errorRows > 0 ? "error" : "default"} />
-        <SummaryCard label="Serão criados" value={dryRun.newRows} tone="brand" />
-        <SummaryCard label="Serão atualizados" value={dryRun.updateRows} />
-        <SummaryCard label="Serão pulados" value={dryRun.skipRows} tone={dryRun.skipRows > 0 ? "warning" : "default"} />
+        <SummaryCard label={t`Linhas no arquivo`} value={dryRun.totalRows} />
+        <SummaryCard label={t`Linhas válidas`} value={dryRun.validRows} tone="success" />
+        <SummaryCard label={t`Linhas com erro`} value={dryRun.errorRows} tone={dryRun.errorRows > 0 ? "error" : "default"} />
+        <SummaryCard label={t`Serão criados`} value={dryRun.newRows} tone="brand" />
+        <SummaryCard label={t`Serão atualizados`} value={dryRun.updateRows} />
+        <SummaryCard label={t`Serão pulados`} value={dryRun.skipRows} tone={dryRun.skipRows > 0 ? "warning" : "default"} />
       </div>
 
       {dryRun.preview.length > 0 && (
         <div>
           <h4 className="mb-2 text-sm font-semibold text-text-primary">
-            Prévia das primeiras {formatCount(dryRun.preview.length)} linhas
+            <Trans>Prévia das primeiras {quantidadePrevia} linhas</Trans>
           </h4>
           <div className="overflow-x-auto rounded-lg border border-border">
             <table className="min-w-full text-left text-xs">
@@ -999,20 +1018,24 @@ function StepPreview({
         <div className="rounded-lg border border-semantic-error/30 bg-semantic-error/5 p-3">
           <h4 className="mb-2 flex items-center gap-2 text-sm font-semibold text-semantic-error">
             <AlertTriangle size={16} />
-            Erros encontrados
+            <Trans>Erros encontrados</Trans>
           </h4>
           <ul className="space-y-1 text-xs text-text-secondary">
-            {visibleErrors.map((error, index) => (
-              <li key={`${error.row}-${index}`}>
-                <span className="font-medium text-text-primary">Linha {error.row}</span>
-                {error.field ? ` · ${error.field}` : ""} — {error.message}
-              </li>
-            ))}
+            {visibleErrors.map((error, index) => {
+              const linha = error.row;
+              return (
+                <li key={`${error.row}-${index}`}>
+                  <span className="font-medium text-text-primary"><Trans>Linha {linha}</Trans></span>
+                  {error.field ? ` · ${error.field}` : ""} — {error.message}
+                </li>
+              );
+            })}
           </ul>
           {dryRun.sampleErrors.length > visibleErrors.length && (
             <p className="mt-2 text-xs text-text-muted">
-              e mais {formatCount(dryRun.sampleErrors.length - visibleErrors.length)} erro(s) na
-              amostra. As linhas com erro são puladas na importação.
+              <Trans>
+                e mais {extras} erro(s) na amostra. As linhas com erro são puladas na importação.
+              </Trans>
             </p>
           )}
         </div>
@@ -1020,10 +1043,10 @@ function StepPreview({
 
       <div className="flex flex-col-reverse gap-2 border-t border-border pt-4 sm:flex-row sm:justify-between">
         <Button variant="secondary" onClick={onBack} disabled={busy} className="sm:w-auto">
-          Ajustar colunas
+          <Trans>Ajustar colunas</Trans>
         </Button>
         <Button onClick={onConfirm} disabled={busy || dryRun.validRows === 0} className="sm:w-auto">
-          {busy ? <Spinner size="sm" /> : `Importar ${formatCount(dryRun.validRows)} linha(s)`}
+          {busy ? <Spinner size="sm" /> : <Trans>Importar {validas} linha(s)</Trans>}
         </Button>
       </div>
     </div>
@@ -1041,7 +1064,7 @@ export function ImportProgressBar({ processed, total }: { processed: number; tot
       aria-valuenow={percent}
       aria-valuemin={0}
       aria-valuemax={100}
-      aria-label="Progresso da importação"
+      aria-label={t`Progresso da importação`}
     >
       <div
         className="h-1.5 rounded-full bg-brand-500 transition-all duration-300"
@@ -1053,15 +1076,18 @@ export function ImportProgressBar({ processed, total }: { processed: number; tot
 
 function StepRunning({ job, onClose }: { job: ImportJobDoc; onClose: () => void }) {
   const { processed, total, created, updated, skipped, failed } = job.progress;
+  const nomeArquivo = job.fileName;
+  const processadas = formatCount(processed);
+  const totalFormatado = formatCount(total);
 
   return (
     <div className="space-y-4">
       <div className="flex items-center gap-3">
         <Spinner />
         <div>
-          <p className="text-sm font-medium text-text-primary">Importando {job.fileName}</p>
+          <p className="text-sm font-medium text-text-primary"><Trans>Importando {nomeArquivo}</Trans></p>
           <p className="text-xs text-text-muted tabular-nums">
-            {formatCount(processed)} de {formatCount(total)} linhas processadas
+            <Trans>{processadas} de {totalFormatado} linhas processadas</Trans>
           </p>
         </div>
       </div>
@@ -1069,20 +1095,22 @@ function StepRunning({ job, onClose }: { job: ImportJobDoc; onClose: () => void 
       <ImportProgressBar processed={processed} total={total} />
 
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-        <SummaryCard label="Criados" value={created} tone="success" />
-        <SummaryCard label="Atualizados" value={updated} />
-        <SummaryCard label="Pulados" value={skipped} tone={skipped > 0 ? "warning" : "default"} />
-        <SummaryCard label="Com erro" value={failed} tone={failed > 0 ? "error" : "default"} />
+        <SummaryCard label={t`Criados`} value={created} tone="success" />
+        <SummaryCard label={t`Atualizados`} value={updated} />
+        <SummaryCard label={t`Pulados`} value={skipped} tone={skipped > 0 ? "warning" : "default"} />
+        <SummaryCard label={t`Com erro`} value={failed} tone={failed > 0 ? "error" : "default"} />
       </div>
 
       <p className="text-xs text-text-muted">
-        Você pode fechar esta janela — a importação continua em segundo plano e o histórico é
-        atualizado sozinho.
+        <Trans>
+          Você pode fechar esta janela — a importação continua em segundo plano e o histórico é
+          atualizado sozinho.
+        </Trans>
       </p>
 
       <div className="flex justify-end border-t border-border pt-4">
         <Button variant="secondary" onClick={onClose}>
-          Fechar
+          <Trans>Fechar</Trans>
         </Button>
       </div>
     </div>
@@ -1138,14 +1166,14 @@ function StepResult({
       )}
 
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-        <SummaryCard label="Criados" value={job.progress.created} tone="success" />
-        <SummaryCard label="Atualizados" value={job.progress.updated} />
+        <SummaryCard label={t`Criados`} value={job.progress.created} tone="success" />
+        <SummaryCard label={t`Atualizados`} value={job.progress.updated} />
         <SummaryCard
-          label="Pulados"
+          label={t`Pulados`}
           value={job.progress.skipped}
           tone={job.progress.skipped > 0 ? "warning" : "default"}
         />
-        <SummaryCard label="Com erro" value={failedRows} tone={failedRows > 0 ? "error" : "default"} />
+        <SummaryCard label={t`Com erro`} value={failedRows} tone={failedRows > 0 ? "error" : "default"} />
       </div>
 
       <div className="flex flex-col-reverse gap-2 border-t border-border pt-4 sm:flex-row sm:justify-between">
@@ -1153,16 +1181,16 @@ function StepResult({
           {failedRows > 0 && (
             <Button variant="secondary" onClick={onDownloadErrors} disabled={busy}>
               <Download size={16} />
-              Baixar linhas com erro
+              <Trans>Baixar linhas com erro</Trans>
             </Button>
           )}
           <Button variant="ghost" onClick={onRestart} disabled={busy}>
             <RotateCcw size={16} />
-            Nova importação
+            <Trans>Nova importação</Trans>
           </Button>
         </div>
         <Button onClick={onClose} disabled={busy}>
-          Concluir
+          <Trans>Concluir</Trans>
         </Button>
       </div>
     </div>

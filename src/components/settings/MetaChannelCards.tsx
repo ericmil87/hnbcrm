@@ -29,6 +29,8 @@ import {
 import { ChannelOwnersControl } from "@/components/settings/channels/ChannelOwnersControl";
 import { trackAfter } from "@/lib/analytics/after";
 import { track } from "@/lib/analytics";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 
 /** Campos de getChannelConfigs usados pelos canais Instagram / Messenger. */
 export interface MetaChannelConfig {
@@ -80,9 +82,9 @@ export function MetaChannelCards({ organizationId, configs }: MetaChannelCardsPr
       const disconnected = disconnect({ organizationId, connectionId: pending.connectionId });
       trackAfter(disconnected, "channel_disconnected", { channel: "meta" });
       toast.promise(disconnected, {
-        loading: "Desconectando…",
-        success: "Página desconectada",
-        error: (e) => mutationErrorMessage(e, "Não foi possível desconectar"),
+        loading: t`Desconectando…`,
+        success: t`Página desconectada`,
+        error: (e) => mutationErrorMessage(e, t`Não foi possível desconectar`),
       });
     } else {
       void deleteChannel(pending.configId);
@@ -90,18 +92,18 @@ export function MetaChannelCards({ organizationId, configs }: MetaChannelCardsPr
   };
 
   const deleteChannel = async (configId: Id<"channelConfigs">, force = false) => {
-    const toastId = toast.loading("Excluindo canal…");
+    const toastId = toast.loading(t`Excluindo canal…`);
     try {
       await deleteConfig(force ? { configId, force: true } : { configId });
       track("channel_disconnected", { channel: "meta" });
-      toast.success("Canal excluído", { id: toastId });
+      toast.success(t`Canal excluído`, { id: toastId });
     } catch (error) {
       const conversations = hasConversationsCount(error);
       if (conversations !== null && !force) {
         toast.dismiss(toastId);
         setWithHistory({ configId, conversations });
       } else {
-        toast.error(mutationErrorMessage(error, "Não foi possível excluir o canal"), { id: toastId });
+        toast.error(mutationErrorMessage(error, t`Não foi possível excluir o canal`), { id: toastId });
       }
     }
   };
@@ -112,9 +114,9 @@ export function MetaChannelCards({ organizationId, configs }: MetaChannelCardsPr
   const disconnectInstead = () => {
     if (!historyConnectionId) return;
     toast.promise(disconnect({ organizationId, connectionId: historyConnectionId }), {
-      loading: "Desconectando…",
-      success: "Página desconectada",
-      error: (e) => mutationErrorMessage(e, "Não foi possível desconectar"),
+      loading: t`Desconectando…`,
+      success: t`Página desconectada`,
+      error: (e) => mutationErrorMessage(e, t`Não foi possível desconectar`),
     });
     setWithHistory(null);
   };
@@ -143,20 +145,20 @@ export function MetaChannelCards({ organizationId, configs }: MetaChannelCardsPr
         open={pending !== null}
         onClose={() => setPending(null)}
         onConfirm={runPending}
-        title={pending?.kind === "disconnect" ? "Desconectar Página" : "Excluir canal"}
+        title={pending?.kind === "disconnect" ? t`Desconectar Página` : t`Excluir canal`}
         description={
           pending?.kind === "disconnect"
-            ? "A Página será desconectada do HNBCRM e os canais Messenger e Instagram dela deixam de receber e enviar mensagens. Você pode conectar de novo depois."
-            : "Tem certeza que deseja excluir este canal? As mensagens deixam de chegar ao HNBCRM e esta ação não pode ser desfeita."
+            ? t`A Página será desconectada do HNBCRM e os canais Messenger e Instagram dela deixam de receber e enviar mensagens. Você pode conectar de novo depois.`
+            : t`Tem certeza que deseja excluir este canal? As mensagens deixam de chegar ao HNBCRM e esta ação não pode ser desfeita.`
         }
-        confirmLabel={pending?.kind === "disconnect" ? "Desconectar" : "Excluir"}
+        confirmLabel={pending?.kind === "disconnect" ? t`Desconectar` : t`Excluir`}
         variant="danger"
       />
 
       <Modal
         open={withHistory !== null}
         onClose={() => setWithHistory(null)}
-        title="Excluir canal com histórico?"
+        title={t`Excluir canal com histórico?`}
       >
         <div className="space-y-4">
           <div className="flex gap-3">
@@ -171,7 +173,7 @@ export function MetaChannelCards({ organizationId, configs }: MetaChannelCardsPr
             {historyConnectionId && (
               <Button variant="secondary" onClick={disconnectInstead} className="min-h-[44px] w-full">
                 <Link2Off size={14} />
-                Desconectar em vez disso
+                <Trans>Desconectar em vez disso</Trans>
               </Button>
             )}
             <Button
@@ -183,10 +185,10 @@ export function MetaChannelCards({ organizationId, configs }: MetaChannelCardsPr
               className="min-h-[44px] w-full"
             >
               <Trash2 size={14} />
-              Excluir mesmo assim
+              <Trans>Excluir mesmo assim</Trans>
             </Button>
             <Button variant="ghost" onClick={() => setWithHistory(null)} className="min-h-[44px] w-full">
-              Cancelar
+              <Trans>Cancelar</Trans>
             </Button>
           </div>
         </div>
@@ -222,6 +224,7 @@ function MetaChannelCard({
   const name = config.metaAccountLabel ?? config.displayName;
   const handle = config.metaAccountHandle ? `@${config.metaAccountHandle.replace(/^@/, "")}` : null;
   const connectionId = config.metaConnectionId;
+  const connectedBy = config.metaConnectedBy?.name ?? "";
 
   const handleAction = async () => {
     if (!connectionId || !view.action) return;
@@ -235,11 +238,11 @@ function MetaChannelCard({
         return;
       }
       const result = await completeMetaConnection({ organizationId, connectionId });
-      if (result.ok) toast.success("Conexão concluída");
+      if (result.ok) toast.success(t`Conexão concluída`);
       else toast.error(completeConnectionMessage(result.code));
     } catch (error) {
       safeSession.remove(RECONNECT_FLAG_KEY);
-      toast.error(mutationErrorMessage(error, "Não foi possível continuar. Tente novamente."));
+      toast.error(mutationErrorMessage(error, t`Não foi possível continuar. Tente novamente.`));
     }
     setBusy(null);
   };
@@ -248,10 +251,10 @@ function MetaChannelCard({
     setBusy("test");
     try {
       const result = await checkChannelHealth({ configId: config._id });
-      if (result.ok) toast.success("Conexão verificada");
-      else toast.error(result.error ?? config.healthDetail ?? "A verificação encontrou um problema");
+      if (result.ok) toast.success(t`Conexão verificada`);
+      else toast.error(result.error ?? config.healthDetail ?? t`A verificação encontrou um problema`);
     } catch (error) {
-      toast.error(mutationErrorMessage(error, "Não foi possível testar a conexão"));
+      toast.error(mutationErrorMessage(error, t`Não foi possível testar a conexão`));
     }
     setBusy(null);
   };
@@ -284,7 +287,7 @@ function MetaChannelCard({
               {handle && handle !== name ? ` · ${handle}` : ""}
             </p>
             {config.metaConnectedBy && (
-              <p className="mt-0.5 text-xs text-text-muted">Conectado por {config.metaConnectedBy.name}</p>
+              <p className="mt-0.5 text-xs text-text-muted"><Trans>Conectado por {connectedBy}</Trans></p>
             )}
             {verified && (
               <p className="mt-0.5 flex items-center gap-1 text-xs text-text-muted">
@@ -317,17 +320,17 @@ function MetaChannelCard({
               className="min-h-[44px] md:min-h-0"
             >
               <Activity size={14} className={busy === "test" ? "animate-pulse" : undefined} />
-              {busy === "test" ? "Testando..." : "Testar conexão"}
+              {busy === "test" ? <Trans>Testando...</Trans> : <Trans>Testar conexão</Trans>}
             </Button>
             {connectionId && (
               <Button variant="secondary" size="sm" onClick={onDisconnect} className="min-h-[44px] md:min-h-0">
                 <Link2Off size={14} />
-                Desconectar
+                <Trans>Desconectar</Trans>
               </Button>
             )}
             <Button variant="danger" size="sm" onClick={onDelete} className="min-h-[44px] md:min-h-0">
               <Trash2 size={14} />
-              Excluir
+              <Trans>Excluir</Trans>
             </Button>
           </div>
         </PermissionGate>
@@ -357,7 +360,7 @@ function MetaChannelCard({
         className="mt-3 inline-flex min-h-[44px] items-center gap-1.5 text-xs font-medium text-brand-500 hover:underline md:min-h-0"
       >
         <Activity size={13} aria-hidden="true" />
-        {showHealth ? "Ocultar saúde do canal" : "Ver saúde do canal (7 dias)"}
+        {showHealth ? <Trans>Ocultar saúde do canal</Trans> : <Trans>Ver saúde do canal (7 dias)</Trans>}
       </button>
       {showHealth && <ChannelHealthPanel organizationId={organizationId} configId={config._id} className="mt-2" />}
 

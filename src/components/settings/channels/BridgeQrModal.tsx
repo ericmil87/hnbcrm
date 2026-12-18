@@ -1,6 +1,8 @@
 import { useCallback } from "react";
 import { useAction } from "convex/react";
 import { toast } from "sonner";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { Modal } from "@/components/ui/Modal";
@@ -36,16 +38,17 @@ export function BridgeQrModal({
       // Grava o estado uma vez para a query reativa atualizar o card.
       void checkChannelHealth({ configId: config._id }).catch(() => undefined);
       const phone = info.displayPhoneNumber ? ` (${info.displayPhoneNumber})` : "";
-      toast.success(info.fresh ? `Número conectado${phone}` : `Número já conectado${phone}`);
+      toast.success(info.fresh ? t`Número conectado${phone}` : t`Número já conectado${phone}`);
       if (info.displacedFrom.length > 0) {
-        toast.warning(`Este número foi desconectado de: ${info.displacedFrom.join(", ")}`, { duration: 10000 });
+        const desconectadoDe = info.displacedFrom.join(", ");
+        toast.warning(t`Este número foi desconectado de: ${desconectadoDe}`, { duration: 10000 });
       }
     },
     [checkChannelHealth, config._id]
   );
 
   return (
-    <Modal open onClose={onClose} title="Conectar número">
+    <Modal open onClose={onClose} title={t`Conectar número`}>
       <div className="space-y-4">
         <PairingPanel
           configId={config._id}
@@ -57,7 +60,7 @@ export function BridgeQrModal({
           onDone={onClose}
         />
         <Button variant="secondary" onClick={onClose} className="w-full">
-          Fechar
+          <Trans>Fechar</Trans>
         </Button>
       </div>
     </Modal>

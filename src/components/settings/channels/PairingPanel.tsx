@@ -20,6 +20,8 @@ import {
   type ConnectMode,
 } from "@/lib/channelConnect";
 import { copyToClipboard } from "./copyToClipboard";
+import { Trans } from "@lingui/react/macro";
+import { t as tr } from "@lingui/core/macro";
 import type { PairingResult, PollPairingFn, StartPairingFn } from "./types";
 
 const SUCCESS_DONE_MS = 1500;
@@ -91,6 +93,7 @@ export function PairingPanel({
   }, [connected, hasDisplaced]);
 
   if (connected) {
+    const displacedNames = connected.displacedFrom.join(", ");
     return (
       <div className="space-y-4">
         <div className="flex min-h-[200px] flex-col items-center justify-center gap-2 rounded-lg border border-border bg-surface-base p-4 text-center">
@@ -98,7 +101,7 @@ export function PairingPanel({
             <Check size={24} className="text-semantic-success" />
           </div>
           <p className="text-sm font-medium text-text-primary" role="status">
-            {connected.fresh ? "Número conectado" : "Número já conectado"}
+            {connected.fresh ? <Trans>Número conectado</Trans> : <Trans>Número já conectado</Trans>}
           </p>
           {connected.displayPhoneNumber && (
             <p className="text-xs text-text-muted tabular-nums">{connected.displayPhoneNumber}</p>
@@ -108,18 +111,19 @@ export function PairingPanel({
           <div className="flex gap-2.5 rounded-lg border border-semantic-warning/40 bg-semantic-warning/10 p-3">
             <AlertTriangle size={16} className="mt-0.5 shrink-0 text-semantic-warning" />
             <div className="text-xs leading-relaxed text-text-secondary">
-              <p className="font-medium text-text-primary">Conexão anterior encerrada</p>
+              <p className="font-medium text-text-primary"><Trans>Conexão anterior encerrada</Trans></p>
               <p className="mt-1">
-                Este número estava conectado em{" "}
-                <span className="text-text-primary">{connected.displacedFrom.join(", ")}</span>. O canal de lá
-                foi desativado e o aparelho, desvinculado. Nenhuma conversa foi apagada.
+                <Trans>
+                  Este número estava conectado em <span className="text-text-primary">{displacedNames}</span>. O canal de lá
+                  foi desativado e o aparelho, desvinculado. Nenhuma conversa foi apagada.
+                </Trans>
               </p>
             </div>
           </div>
         )}
         {hasDisplaced && (
           <Button className="w-full" onClick={() => onDoneRef.current?.()}>
-            Concluir
+            <Trans>Concluir</Trans>
           </Button>
         )}
       </div>
@@ -132,21 +136,22 @@ export function PairingPanel({
       <div className="flex gap-2.5 rounded-lg border border-semantic-warning/30 bg-semantic-warning/5 p-3">
         <AlertTriangle size={16} className="mt-0.5 shrink-0 text-semantic-warning" />
         <p className="text-xs leading-relaxed text-text-secondary">
-          Um número de WhatsApp só pode estar ativo em <span className="text-text-primary">uma conta</span> do
-          HNBCRM. Se este número já estiver conectado em outra conta, aquela conexão será{" "}
-          <span className="text-text-primary">encerrada automaticamente</span> ao concluir a conexão: o canal de
-          lá é desativado e as campanhas em andamento são pausadas. O histórico não é apagado.
+          <Trans>
+            Um número de WhatsApp só pode estar ativo em <span className="text-text-primary">uma conta</span> do
+            HNBCRM. Se este número já estiver conectado em outra conta, aquela conexão será <span className="text-text-primary">encerrada automaticamente</span> ao concluir a conexão: o canal de
+            lá é desativado e as campanhas em andamento são pausadas. O histórico não é apagado.
+          </Trans>
         </p>
       </div>
 
       <SegmentedControl
-        ariaLabel="Como conectar o número"
+        ariaLabel={tr`Como conectar o número`}
         value={mode}
         onValueChange={(v) => setMode(v as ConnectMode)}
         className="w-full"
         options={[
-          { value: "code", label: "Conectar com código", icon: <KeyRound size={14} /> },
-          { value: "qr", label: "Usar QR code", icon: <QrCode size={14} /> },
+          { value: "code", label: tr`Conectar com código`, icon: <KeyRound size={14} /> },
+          { value: "qr", label: tr`Usar QR code`, icon: <QrCode size={14} /> },
         ]}
       />
 
@@ -211,7 +216,7 @@ function QrTab({ configId, startPairing, pollPairing, onArtifact, onConnected }:
           setQr(r.qrCode);
           callbacks.current.onArtifact();
         }
-        setError(r.state === "error" ? friendlyPairingError(r.error, "Não foi possível obter o QR code.") : null);
+        setError(r.state === "error" ? friendlyPairingError(r.error, tr`Não foi possível obter o QR code.`) : null);
         if (r.state === "connected") {
           stop();
           callbacks.current.onConnected(r);
@@ -220,7 +225,7 @@ function QrTab({ configId, startPairing, pollPairing, onArtifact, onConnected }:
         // Mantém o QR que já está na tela e tenta de novo no próximo ciclo.
         if (!cancelled) {
           setLoading(false);
-          setError(friendlyPairingError(mutationErrorMessage(e, "Não foi possível consultar a conexão. Tentando de novo…")));
+          setError(friendlyPairingError(mutationErrorMessage(e, tr`Não foi possível consultar a conexão. Tentando de novo…`)));
           // Erro de permissão ou de conta (ConvexError) não se resolve sozinho: para de consultar.
           if (e instanceof ConvexError) {
             setFatal(true);
@@ -245,38 +250,39 @@ function QrTab({ configId, startPairing, pollPairing, onArtifact, onConnected }:
   return (
     <div className="space-y-3">
       <p className="text-sm text-text-secondary">
-        No celular do número, abra o WhatsApp e vá em{" "}
-        <span className="text-text-primary">Aparelhos conectados › Conectar um aparelho</span> e aponte a câmera
-        para o QR code.
+        <Trans>
+          No celular do número, abra o WhatsApp e vá em <span className="text-text-primary">Aparelhos conectados › Conectar um aparelho</span> e aponte a câmera
+          para o QR code.
+        </Trans>
       </p>
       <div className="flex min-h-[280px] items-center justify-center rounded-lg border border-border bg-surface-base p-4">
         {qr ? (
           <div className="flex flex-col items-center gap-3">
-            <img src={qr} alt="QR code para conectar o WhatsApp" className="h-56 w-56 rounded-lg bg-white p-2" />
+            <img src={qr} alt={tr`QR code para conectar o WhatsApp`} className="h-56 w-56 rounded-lg bg-white p-2" />
             <p className="flex items-center gap-1.5 text-xs text-text-muted">
               <RefreshCw size={12} className="animate-spin" />
-              Aguardando leitura. O QR code se renova sozinho.
+              <Trans>Aguardando leitura. O QR code se renova sozinho.</Trans>
             </p>
             {error && <p className="max-w-xs text-center text-xs text-semantic-warning">{error}</p>}
           </div>
         ) : loading || !error ? (
           <div className="flex flex-col items-center gap-3 text-text-muted">
             <Spinner />
-            <span className="text-sm">Consultando a conexão…</span>
+            <span className="text-sm"><Trans>Consultando a conexão…</Trans></span>
           </div>
         ) : (
           <div className="flex flex-col items-center gap-2 text-center">
             <div className="flex h-12 w-12 items-center justify-center rounded-full bg-semantic-error/10">
               <AlertTriangle size={24} className="text-semantic-error" />
             </div>
-            <p className="text-sm font-medium text-text-primary">Não foi possível obter o QR code</p>
+            <p className="text-sm font-medium text-text-primary"><Trans>Não foi possível obter o QR code</Trans></p>
             {error && <p className="max-w-xs text-xs text-semantic-error">{error}</p>}
           </div>
         )}
       </div>
       <Button variant="secondary" className="w-full" onClick={() => setRound((n) => n + 1)} disabled={loading && !fatal}>
         <RefreshCw size={16} />
-        {fatal ? "Tentar de novo" : "Gerar novo QR code"}
+        {fatal ? <Trans>Tentar de novo</Trans> : <Trans>Gerar novo QR code</Trans>}
       </Button>
     </div>
   );
@@ -319,7 +325,7 @@ function CodeTab({
         return;
       }
       if (r.state === "error" || !r.linkingCode) {
-        setError(friendlyPairingError(r.error, "Não foi possível gerar o código de conexão."));
+        setError(friendlyPairingError(r.error, tr`Não foi possível gerar o código de conexão.`));
         return;
       }
       setCode((prev) => keepLinkingCode(prev, r.linkingCode));
@@ -330,7 +336,7 @@ function CodeTab({
       setStartedAt(t);
       callbacks.current.onArtifact();
     } catch (e) {
-      setError(friendlyPairingError(mutationErrorMessage(e, "Não foi possível gerar o código de conexão.")));
+      setError(friendlyPairingError(mutationErrorMessage(e, tr`Não foi possível gerar o código de conexão.`)));
     } finally {
       setStarting(false);
     }
@@ -360,7 +366,7 @@ function CodeTab({
         })
         .catch((e) => {
           if (!cancelled)
-            setPollWarning(friendlyPairingError(mutationErrorMessage(e, "Não foi possível consultar a conexão. Tentando de novo…")));
+            setPollWarning(friendlyPairingError(mutationErrorMessage(e, tr`Não foi possível consultar a conexão. Tentando de novo…`)));
         })
         .finally(() => {
           inFlight = false;
@@ -391,6 +397,8 @@ function CodeTab({
   const canAnother = startedAt !== null && canRequestNewCode(elapsed);
   const secondsLeft = codeSecondsLeft(elapsed);
   const secondsToAnother = Math.max(0, Math.ceil((CODE_REGENERATE_AFTER_MS - elapsed) / 1000));
+  const tempoRestante = formatCountdown(secondsLeft);
+  const tempoParaOutro = formatCountdown(secondsToAnother);
 
   return (
     <div className="space-y-3">
@@ -403,25 +411,25 @@ function CodeTab({
           }}
         >
           <p className="text-sm text-text-secondary">
-            Informe o número do WhatsApp que será conectado. Vamos gerar um código de conexão para você digitar no
-            celular, sem precisar de outro aparelho para ler o QR code.
+            <Trans>Informe o número do WhatsApp que será conectado. Vamos gerar um código de conexão para você digitar no
+            celular, sem precisar de outro aparelho para ler o QR code.</Trans>
           </p>
           <Input
-            label="Número do WhatsApp"
+            label={tr`Número do WhatsApp`}
             type="tel"
             inputMode="tel"
             autoComplete="tel"
             value={phone}
             onChange={(e) => setPhone(e.target.value)}
-            placeholder="ex.: 11 98765-4321"
+            placeholder={tr`ex.: 11 98765-4321`}
             required
           />
           <p className="-mt-1 text-[13px] text-text-muted">
-            Com DDD.{defaultCountryCode ? ` Sem o código do país, usamos +${defaultCountryCode}.` : ""}
+            {defaultCountryCode ? <Trans>Com DDD. Sem o código do país, usamos +{defaultCountryCode}.</Trans> : <Trans>Com DDD.</Trans>}
           </p>
           <Button type="submit" className="w-full" disabled={starting || phoneDigits.length < 8}>
             {starting ? <Spinner size="sm" /> : <KeyRound size={16} />}
-            Gerar código
+            <Trans>Gerar código</Trans>
           </Button>
         </form>
       ) : (
@@ -429,37 +437,37 @@ function CodeTab({
           <div className="flex flex-col items-center gap-3 rounded-lg border border-border bg-surface-base p-4">
             <span
               className="select-all font-mono text-4xl font-semibold tracking-widest text-text-primary tabular-nums"
-              aria-label="Código de conexão"
+              aria-label={tr`Código de conexão`}
             >
               {formatLinkingCode(code)}
             </span>
             <Button
               variant="secondary"
-              onClick={() => void copyToClipboard(formatLinkingCode(code), "Código copiado")}
+              onClick={() => void copyToClipboard(formatLinkingCode(code), tr`Código copiado`)}
             >
               <Copy size={14} />
-              Copiar código
+              <Trans>Copiar código</Trans>
             </Button>
             <p className="flex items-center gap-1.5 text-xs text-text-muted" role="status">
               {expired ? (
-                "Paramos de consultar. Se já digitou o código, toque em “Já digitei o código”; senão, gere outro."
+                <Trans>Paramos de consultar. Se já digitou o código, toque em “Já digitei o código”; senão, gere outro.</Trans>
               ) : secondsLeft === 0 ? (
-                "O código pode ter vencido. Gere outro."
+                <Trans>O código pode ter vencido. Gere outro.</Trans>
               ) : (
                 <>
                   <RefreshCw size={12} className="animate-spin" />
-                  Aguardando a conexão. O código vale por cerca de 2 minutos ({formatCountdown(secondsLeft)}).
+                  <Trans>Aguardando a conexão. O código vale por cerca de 2 minutos ({tempoRestante}).</Trans>
                 </>
               )}
             </p>
           </div>
           <ol className="list-inside list-decimal space-y-1 text-sm text-text-secondary">
-            <li>No celular do número, abra o WhatsApp.</li>
+            <li><Trans>No celular do número, abra o WhatsApp.</Trans></li>
             <li>
-              Vá em <span className="text-text-primary">Aparelhos conectados › Conectar um aparelho</span>.
+              <Trans>Vá em <span className="text-text-primary">Aparelhos conectados › Conectar um aparelho</span>.</Trans>
             </li>
             <li>
-              Toque em <span className="text-text-primary">Conectar com número de telefone</span> e digite o código.
+              <Trans>Toque em <span className="text-text-primary">Conectar com número de telefone</span> e digite o código.</Trans>
             </li>
           </ol>
           {expired && (
@@ -472,7 +480,7 @@ function CodeTab({
                 setResumedAt(t);
               }}
             >
-              Já digitei o código
+              <Trans>Já digitei o código</Trans>
             </Button>
           )}
           <Button
@@ -482,11 +490,11 @@ function CodeTab({
             onClick={() => void generate()}
           >
             {starting ? <Spinner size="sm" /> : <RefreshCw size={16} />}
-            Gerar outro código
+            <Trans>Gerar outro código</Trans>
           </Button>
           {!canAnother && (
             <p className="text-center text-xs text-text-muted">
-              Você poderá gerar outro código em {formatCountdown(secondsToAnother)}.
+              <Trans>Você poderá gerar outro código em {tempoParaOutro}.</Trans>
             </p>
           )}
           {pollWarning && <p className="text-center text-xs text-semantic-warning">{pollWarning}</p>}
@@ -499,7 +507,7 @@ function CodeTab({
       )}
       {attemptsLeft !== undefined && (
         <p className="text-xs text-text-muted">
-          {attemptsLeft === 1 ? "Resta 1 código" : `Restam ${attemptsLeft} códigos`} nesta hora.
+          {attemptsLeft === 1 ? <Trans>Resta 1 código nesta hora.</Trans> : <Trans>Restam {attemptsLeft} códigos nesta hora.</Trans>}
         </p>
       )}
     </div>

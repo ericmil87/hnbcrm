@@ -33,6 +33,8 @@ import { PrivateContactsCard } from "@/components/settings/PrivateContactsCard";
 import { canEditChannelOwners } from "@/lib/memberScopeUi";
 import { trackAfter } from "@/lib/analytics/after";
 import { track } from "@/lib/analytics";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 
 export function ChannelsPanel({ organizationId }: { organizationId: Id<"organizations"> }) {
   const { can, role } = usePermissions(organizationId);
@@ -154,7 +156,7 @@ export function ChannelsPanel({ organizationId }: { organizationId: Id<"organiza
       track("channel_connect_started", { channel: "meta" });
       window.location.href = url;
     } catch (error) {
-      toast.error(mutationErrorMessage(error, "Não foi possível iniciar a conexão com a Meta"));
+      toast.error(mutationErrorMessage(error, t`Não foi possível iniciar a conexão com a Meta`));
       setRetrying(false);
     }
   };
@@ -197,18 +199,18 @@ export function ChannelsPanel({ organizationId }: { organizationId: Id<"organiza
   const handleToggleStatus = (config: ChannelConfig) => {
     const nextStatus = config.status === "active" ? "disabled" : "active";
     toast.promise(setChannelConfigStatus({ configId: config._id, status: nextStatus }), {
-      loading: nextStatus === "active" ? "Ativando número..." : "Desativando número...",
-      success: nextStatus === "active" ? "Número ativado" : "Número desativado",
-      error: "Não foi possível atualizar status do número.",
+      loading: nextStatus === "active" ? t`Ativando número...` : t`Desativando número...`,
+      success: nextStatus === "active" ? t`Número ativado` : t`Número desativado`,
+      error: t`Não foi possível atualizar status do número.`,
     });
   };
 
   const handleTogglePhoneNotifications = (config: ChannelConfig) => {
     const next = !(config.bridgePhoneNotifications ?? true);
     toast.promise(updateChannelConfig({ configId: config._id, bridgePhoneNotifications: next }), {
-      loading: "Atualizando…",
-      success: next ? "Notificações no celular ativadas" : "Notificações no celular desativadas",
-      error: "Não foi possível atualizar as notificações no celular.",
+      loading: t`Atualizando…`,
+      success: next ? t`Notificações no celular ativadas` : t`Notificações no celular desativadas`,
+      error: t`Não foi possível atualizar as notificações no celular.`,
     });
   };
 
@@ -216,9 +218,9 @@ export function ChannelsPanel({ organizationId }: { organizationId: Id<"organiza
     const deleted = deleteChannelConfig({ configId });
     trackAfter(deleted, "channel_disconnected", { channel: "whatsapp" });
     toast.promise(deleted, {
-      loading: "Excluindo número…",
-      success: "Número desconectado",
-      error: "Não foi possível excluir número.",
+      loading: t`Excluindo número…`,
+      success: t`Número desconectado`,
+      error: t`Não foi possível excluir número.`,
     });
     setConfirmDeleteId(null);
   };
@@ -228,16 +230,19 @@ export function ChannelsPanel({ organizationId }: { organizationId: Id<"organiza
     try {
       const result = await checkChannelHealth({ configId: config._id });
       if (result.ok) {
-        toast.success(
-          config.provider === "bridge"
-            ? `Conectado${result.displayPhoneNumber ? ` (${result.displayPhoneNumber})` : ""}`
-            : `Conectado: ${result.verifiedName ?? config.displayName} (${result.displayPhoneNumber ?? config.phoneNumberId})`
-        );
+        if (config.provider === "bridge") {
+          const numeroBridge = result.displayPhoneNumber;
+          toast.success(numeroBridge ? t`Conectado (${numeroBridge})` : t`Conectado`);
+        } else {
+          const nomeConta = result.verifiedName ?? config.displayName;
+          const numeroMeta = String(result.displayPhoneNumber ?? config.phoneNumberId);
+          toast.success(t`Conectado: ${nomeConta} (${numeroMeta})`);
+        }
       } else {
-        toast.error(result.error ?? "Não foi possível testar a conexão.");
+        toast.error(result.error ?? t`Não foi possível testar a conexão.`);
       }
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Não foi possível testar a conexão.");
+      toast.error(error instanceof Error ? error.message : t`Não foi possível testar a conexão.`);
     } finally {
       setTestingId(null);
     }
@@ -258,7 +263,7 @@ export function ChannelsPanel({ organizationId }: { organizationId: Id<"organiza
           className="flex items-center gap-3 rounded-card border border-border bg-surface-raised p-4 text-sm text-text-secondary"
         >
           <Spinner size="sm" />
-          Concluindo a conexão com a Meta…
+          <Trans>Concluindo a conexão com a Meta…</Trans>
         </div>
       )}
       {finalizeError && (
@@ -275,7 +280,7 @@ export function ChannelsPanel({ organizationId }: { organizationId: Id<"organiza
             disabled={retrying}
             onClick={() => void retryMetaConnect()}
           >
-            Conectar de novo
+            <Trans>Conectar de novo</Trans>
           </Button>
         </div>
       )}
@@ -286,11 +291,11 @@ export function ChannelsPanel({ organizationId }: { organizationId: Id<"organiza
         >
           <p className="text-text-primary">
             {metaNotActive === 1
-              ? "Uma conta do Instagram ou Messenger não está ativa."
-              : `${metaNotActive} contas do Instagram ou Messenger não estão ativas.`}
+              ? t`Uma conta do Instagram ou Messenger não está ativa.`
+              : t`${metaNotActive} contas do Instagram ou Messenger não estão ativas.`}
           </p>
           <Link to="?secao=instagram" className="inline-flex min-h-11 items-center font-medium text-brand-500 underline hover:text-brand-400">
-            Reconectar em Instagram e Messenger
+            <Trans>Reconectar em Instagram e Messenger</Trans>
           </Link>
         </div>
       )}
@@ -315,16 +320,16 @@ export function ChannelsPanel({ organizationId }: { organizationId: Id<"organiza
               <MessageCircle size={20} className="text-brand-500" />
             </div>
             <div>
-              <h3 className="text-lg font-semibold text-text-primary">Números de WhatsApp</h3>
+              <h3 className="text-lg font-semibold text-text-primary"><Trans>Números de WhatsApp</Trans></h3>
               <p className="text-sm text-text-secondary">
-                Conecte números de WhatsApp pelo WhatsApp oficial (Meta) ou por QR code.
+                <Trans>Conecte números de WhatsApp pelo WhatsApp oficial (Meta) ou por QR code.</Trans>
               </p>
             </div>
           </div>
           <PermissionGate organizationId={organizationId} category="settings" level="manage">
             <Button onClick={openCreateForm} size="md">
               <Plus size={18} />
-              Conectar número
+              <Trans>Conectar número</Trans>
             </Button>
           </PermissionGate>
         </div>
@@ -332,7 +337,7 @@ export function ChannelsPanel({ organizationId }: { organizationId: Id<"organiza
         {!canManage && (
           <div className="mb-4 flex items-center gap-2 rounded-lg border border-border bg-surface-sunken px-3.5 py-2.5 text-sm text-text-secondary">
             <ShieldAlert size={16} className="text-text-muted shrink-0" />
-            Você tem acesso somente leitura a esta seção.
+            <Trans>Você tem acesso somente leitura a esta seção.</Trans>
           </div>
         )}
 
@@ -343,7 +348,7 @@ export function ChannelsPanel({ organizationId }: { organizationId: Id<"organiza
         )}
 
         {configs && configs.length === 0 && (
-          <p className="text-text-secondary py-4">Nenhum número de WhatsApp conectado ainda.</p>
+          <p className="text-text-secondary py-4"><Trans>Nenhum número de WhatsApp conectado ainda.</Trans></p>
         )}
 
         {configs && configs.length > 0 && (
@@ -376,9 +381,9 @@ export function ChannelsPanel({ organizationId }: { organizationId: Id<"organiza
         onConfirm={() => {
           if (confirmDeleteId) handleDelete(confirmDeleteId);
         }}
-        title="Desconectar número"
-        description="Tem certeza que deseja desconectar este número de WhatsApp? Conversas em andamento pararão de receber mensagens e esta ação não pode ser desfeita."
-        confirmLabel="Excluir"
+        title={t`Desconectar número`}
+        description={t`Tem certeza que deseja desconectar este número de WhatsApp? Conversas em andamento pararão de receber mensagens e esta ação não pode ser desfeita.`}
+        confirmLabel={t`Excluir`}
         variant="danger"
       />
 
@@ -394,7 +399,7 @@ export function ChannelsPanel({ organizationId }: { organizationId: Id<"organiza
         <Modal
           open
           onClose={closeForm}
-          title={editingConfig ? "Editar número" : VOCAB.connectNumber}
+          title={editingConfig ? t`Editar número` : VOCAB.connectNumber}
         >
           {editingConfig ? (
             <ChannelEditForm
