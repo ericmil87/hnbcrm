@@ -5,8 +5,7 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 ## [Unreleased]
 
 
-### MCP pronto para os diretórios de conectores
+### MCP no registro oficial
 
-- **Toda ferramenta do MCP tem nome legível e dicas de comportamento:** as 117 ferramentas ganharam um título (por exemplo "Send message", "Delete lead") e dizem de forma explícita se só leem, se apagam algo e se falam com alguém fora do CRM. Claude, ChatGPT e outros clientes usam isso para pedir confirmação antes de enviar mensagem ao cliente ou excluir dados, e os diretórios de conectores exigem essas marcações. Um teste de build impede ferramenta nova sem elas.
-
-### Eventos: lista única, eventos novos, feed para puxar e sincronização
+- **Manifesto para o registro oficial de MCP** (`mcp-server/server.json`, nome `io.github.ericmil87/hnbcrm`): com ele o HNBCRM pode ser publicado no registro que Claude, VS Code e outros clientes consultam para achar servidores MCP. O pacote do npm passa a declarar o mesmo nome. Um teste de build mantém nome, versão e número de ferramentas iguais nos dois arquivos e no README.
+- **README corrigido:** o servidor MCP tem 117 ferramentas (o README ainda dizia 68) e a especificação OpenAPI fica em `/api/v1/openapi.json`.
