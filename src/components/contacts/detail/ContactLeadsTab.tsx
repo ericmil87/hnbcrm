@@ -1,3 +1,5 @@
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { ExternalLink, Target } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { CollapsibleSection } from "@/components/ui/CollapsibleSection";
@@ -21,17 +23,18 @@ export function ContactLeadsTab({ leads, now, onOpenLead, onOpenBoard }: Contact
       <EmptyState
         icon={Target}
         size="sm"
-        title="Nenhum lead vinculado"
-        description="Os leads criados para este contato aparecem aqui."
+        title={t`Nenhum lead vinculado`}
+        description={t`Os leads criados para este contato aparecem aqui.`}
       />
     );
   }
   const active = leads.filter((l) => l.archivedAt == null);
   const archived = leads.filter((l) => l.archivedAt != null);
+  const totalArquivados = archived.length;
   return (
     <div className="space-y-3">
       {active.length === 0 && (
-        <p className="text-sm text-text-secondary py-2">Nenhum lead ativo. Veja os arquivados abaixo.</p>
+        <p className="text-sm text-text-secondary py-2"><Trans>Nenhum lead ativo. Veja os arquivados abaixo.</Trans></p>
       )}
       {active.map((lead) => (
         <LinkedLeadCard
@@ -43,7 +46,7 @@ export function ContactLeadsTab({ leads, now, onOpenLead, onOpenBoard }: Contact
         />
       ))}
       {archived.length > 0 && (
-        <CollapsibleSection title={`Arquivados (${archived.length})`}>
+        <CollapsibleSection title={t`Arquivados (${totalArquivados})`}>
           <div className="space-y-3">
             {archived.map((lead) => (
               <LinkedLeadCard
@@ -75,19 +78,21 @@ export function LinkedLeadCard({
   onOpen: () => void;
   onOpenBoard: () => void;
 }) {
+  const titulo = lead.title;
+  const atualizado = lead.updatedAt ? formatRelative(lead.updatedAt, now) : "";
   return (
     <div className="relative">
       <button
         type="button"
         onClick={onOpen}
-        aria-label={`Abrir os detalhes do lead ${lead.title}`}
+        aria-label={t`Abrir os detalhes do lead ${titulo}`}
         className="w-full text-left p-4 pr-14 bg-surface-sunken border border-border rounded-card cursor-pointer transition-colors hover:bg-surface-overlay hover:border-border-strong focus:outline-none focus:ring-2 focus:ring-brand-500"
       >
         <div className="flex items-start gap-2">
           <span className="flex-1 min-w-0 font-medium text-text-primary">{lead.title}</span>
           {archived && (
             <Badge variant="default" className="shrink-0">
-              Arquivado
+              <Trans>Arquivado</Trans>
             </Badge>
           )}
         </div>
@@ -108,15 +113,15 @@ export function LinkedLeadCard({
             </span>
           )}
           {lead.boardName && <span className="truncate">{lead.boardName}</span>}
-          <span className="truncate">{lead.assigneeName || "Não atribuído"}</span>
-          {lead.updatedAt && <span>Atualizado {formatRelative(lead.updatedAt, now)}</span>}
+          <span className="truncate">{lead.assigneeName || t`Não atribuído`}</span>
+          {lead.updatedAt && <span><Trans>Atualizado {atualizado}</Trans></span>}
         </div>
       </button>
 
       <button
         type="button"
         onClick={onOpenBoard}
-        aria-label={`Abrir o lead ${lead.title} no funil`}
+        aria-label={t`Abrir o lead ${titulo} no funil`}
         className="absolute top-2 right-2 flex items-center justify-center min-h-[44px] min-w-[44px] rounded-full text-text-muted transition-colors hover:text-brand-500 hover:bg-surface-raised focus:outline-none focus:ring-2 focus:ring-brand-500"
       >
         <ExternalLink size={16} aria-hidden="true" />

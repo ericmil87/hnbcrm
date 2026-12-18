@@ -1,3 +1,5 @@
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import type { ReactNode } from "react";
 import type { LucideIcon } from "lucide-react";
 import { Bot, CircleDashed, Handshake, Home, Truck, UserCheck, Users } from "lucide-react";
@@ -104,7 +106,7 @@ function CurrentRow({ icon: Icon, label, phrase }: { icon: LucideIcon; label: st
       <span className="min-w-0 flex-1">
         <span className="block truncate text-sm font-medium text-text-primary">
           {label}
-          <span className="sr-only">, tipo atual</span>
+          <span className="sr-only"><Trans>, tipo atual</Trans></span>
         </span>
         {phrase && <span className="block text-caption text-text-muted">{phrase}</span>}
       </span>
@@ -156,7 +158,7 @@ export function ContactRelationSheet({
           </div>
         </div>
       )}
-      <div className="flex flex-col gap-1" role="group" aria-label="Tipo de contato">
+      <div className="flex flex-col gap-1" role="group" aria-label={t`Tipo de contato`}>
         {model.lead === "row" &&
           (model.leadCurrent ? (
             <CurrentRow icon={RELATION_ICON.customer} label={RELATION_CUSTOMER_ROW.label} phrase={RELATION_CUSTOMER_ROW.phrase} />
@@ -184,7 +186,7 @@ export function ContactRelationSheet({
         {onClear && (
           <RelationSheetRow
             icon={CircleDashed}
-            label="Sem tipo"
+            label={t`Sem tipo`}
             onClick={() => {
               onClose();
               onClear();
@@ -225,13 +227,13 @@ export function NeedsRelationDialog({
   canEdit,
 }: NeedsRelationDialogProps) {
   return (
-    <Modal open={open} onClose={onClose} title="Contato não é cliente">
+    <Modal open={open} onClose={onClose} title={t`Contato não é cliente`}>
       <p className="text-sm leading-relaxed text-text-secondary">
         {canEdit ? needsRelationText(name, relation) : needsRelationNoPermissionText(name, relation)}
       </p>
       <div className="mt-4 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
         <Button type="button" variant="secondary" onClick={onClose} className="w-full sm:w-auto">
-          Cancelar
+          <Trans>Cancelar</Trans>
         </Button>
         {canEdit && (
           <Button type="button" onClick={onConfirm} loading={busy} className="w-full sm:w-auto">
@@ -304,7 +306,7 @@ export function OffBusinessLeadWarning({
       {canEdit && (
         <Button type="button" size="sm" variant="secondary" onClick={onTurnLead} loading={busy} className="shrink-0">
           <UserCheck size={14} aria-hidden />
-          Virar lead
+          <Trans>Virar lead</Trans>
         </Button>
       )}
     </div>

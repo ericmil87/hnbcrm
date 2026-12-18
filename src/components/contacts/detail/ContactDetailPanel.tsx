@@ -1,3 +1,5 @@
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { useState, useEffect, useCallback } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { useQuery, useMutation } from "convex/react";
@@ -118,12 +120,12 @@ export function ContactDetailPanel({ contactId, onClose, onNavigateAway }: Conta
     if (!contactData || !form) return;
     const updatePromise = updateContact({ contactId, ...contactFormToUpdate(form, contactData) } as Parameters<typeof updateContact>[0]);
     toast.promise(updatePromise, {
-      loading: "Salvando…",
+      loading: t`Salvando…`,
       success: () => {
         setEditing(false);
-        return "Contato atualizado";
+        return t`Contato atualizado`;
       },
-      error: "Não foi possível atualizar o contato.",
+      error: t`Não foi possível atualizar o contato.`,
     });
   };
 
@@ -134,24 +136,24 @@ export function ContactDetailPanel({ contactId, onClose, onNavigateAway }: Conta
 
   const handleDelete = () => {
     toast.promise(deleteContact({ contactId }), {
-      loading: "Excluindo…",
+      loading: t`Excluindo…`,
       success: () => {
         onClose();
-        return "Contato excluído";
+        return t`Contato excluído`;
       },
-      error: "Não foi possível excluir o contato.",
+      error: t`Não foi possível excluir o contato.`,
     });
   };
 
   if (contactData === null) {
     return (
-      <SlideOver open onClose={onClose} title="Contato">
+      <SlideOver open onClose={onClose} title={t`Contato`}>
         <EmptyState
           icon={UserX}
           size="sm"
-          title="Contato não encontrado"
-          description="Ele pode ter sido excluído ou não pertence a esta organização."
-          action={{ label: "Fechar", onClick: onClose }}
+          title={t`Contato não encontrado`}
+          description={t`Ele pode ter sido excluído ou não pertence a esta organização.`}
+          action={{ label: t`Fechar`, onClick: onClose }}
         />
       </SlideOver>
     );
@@ -171,6 +173,7 @@ export function ContactDetailPanel({ contactId, onClose, onNavigateAway }: Conta
   const organizationId = contact.organizationId as Id<"organizations">;
   const leads = contactData.leads || [];
   const fullName = [contact.firstName, contact.lastName].filter(Boolean).join(" ");
+  // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (usado em lógica)
   const displayName = fullName || contact.email || contact.phone || "Sem nome";
   const initials = [contact.firstName?.[0], contact.lastName?.[0]].filter(Boolean).join("").toUpperCase() || "?";
   const relation = asContactRelation(contact.relation);
@@ -185,13 +188,13 @@ export function ContactDetailPanel({ contactId, onClose, onNavigateAway }: Conta
             <Tabs
               value={activeTab}
               onValueChange={(id) => selectTab(id as ContactTab)}
-              ariaLabel="Seções do contato"
+              ariaLabel={t`Seções do contato`}
               idPrefix={TABS_ID_PREFIX}
               className="border-b-0"
               items={[
-                { id: "info", label: "Informações" },
-                { id: "leads", label: "Leads", badge: leads.length },
-                { id: "groups", label: "Grupos", badge: contactGroups?.length },
+                { id: "info", label: t`Informações` },
+                { id: "leads", label: t`Leads`, badge: leads.length },
+                { id: "groups", label: t`Grupos`, badge: contactGroups?.length },
               ]}
             />
           </div>
@@ -226,7 +229,7 @@ export function ContactDetailPanel({ contactId, onClose, onNavigateAway }: Conta
                   {!editing ? (
                     <div className="mb-4 flex flex-col sm:flex-row gap-2">
                       <Button variant="primary" size="md" onClick={() => setEditing(true)} className="w-full sm:flex-1">
-                        Editar informações
+                        <Trans>Editar informações</Trans>
                       </Button>
                       {showStartConversation && (
                         <Button
@@ -236,17 +239,17 @@ export function ContactDetailPanel({ contactId, onClose, onNavigateAway }: Conta
                           className="w-full sm:flex-1"
                         >
                           <MessageSquarePlus size={16} aria-hidden="true" />
-                          Conversar no WhatsApp
+                          <Trans>Conversar no WhatsApp</Trans>
                         </Button>
                       )}
                     </div>
                   ) : (
                     <div className="flex gap-2 mb-4">
                       <Button variant="secondary" size="md" onClick={handleCancel} className="flex-1">
-                        Cancelar
+                        <Trans>Cancelar</Trans>
                       </Button>
                       <Button variant="primary" size="md" onClick={handleSave} className="flex-1">
-                        Salvar
+                        <Trans>Salvar</Trans>
                       </Button>
                     </div>
                   )}
@@ -274,7 +277,7 @@ export function ContactDetailPanel({ contactId, onClose, onNavigateAway }: Conta
             <ContactOptOutControl contactId={contactId} organizationId={organizationId} />
             <Button variant="danger" size="md" onClick={() => setShowDeleteConfirm(true)} className="w-full">
               <Trash2 size={18} aria-hidden="true" />
-              Excluir contato
+              <Trans>Excluir contato</Trans>
             </Button>
           </div>
         </div>
@@ -283,9 +286,9 @@ export function ContactDetailPanel({ contactId, onClose, onNavigateAway }: Conta
           open={showDeleteConfirm}
           onClose={() => setShowDeleteConfirm(false)}
           onConfirm={handleDelete}
-          title="Excluir contato"
-          description="Tem certeza que deseja excluir este contato? Esta ação não pode ser desfeita."
-          confirmLabel="Excluir"
+          title={t`Excluir contato`}
+          description={t`Tem certeza que deseja excluir este contato? Esta ação não pode ser desfeita.`}
+          confirmLabel={t`Excluir`}
           variant="danger"
         />
       </SlideOver>

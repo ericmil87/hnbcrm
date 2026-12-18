@@ -5,6 +5,8 @@
  * `adSpendCsv.test.ts`.
  */
 
+import { t } from "@lingui/core/macro";
+
 export type AdSpendPlatform = "meta" | "google" | "other";
 
 export interface ParsedAdSpendRow {
@@ -105,29 +107,30 @@ export function parseAdSpendCsv(text: string, units: UnitRef[]): AdSpendParseRes
     if (!date) {
       // Primeira linha sem data = cabeçalho; ignora em silêncio.
       if (idx === 0 || rows.length + errors.length === 0) return;
-      errors.push({ line, message: `Data inválida "${cells[0] ?? ""}"` });
+      const dataRaw = cells[0] ?? "";
+      errors.push({ line, message: t`Data inválida "${dataRaw}"` });
       return;
     }
     if (cells.length < 5) {
-      errors.push({ line, message: "Faltam colunas (data;plataforma;campanha;unidade;valor)" });
+      errors.push({ line, message: t`Faltam colunas (data;plataforma;campanha;unidade;valor)` });
       return;
     }
     const [, platformRaw, campaignRaw, unitRaw, amountRaw] = cells;
     const campaignName = campaignRaw.trim();
     if (!campaignName) {
-      errors.push({ line, message: "Campanha vazia" });
+      errors.push({ line, message: t`Campanha vazia` });
       return;
     }
     const amount = parseCsvAmount(amountRaw);
     if (amount === null || amount < 0) {
-      errors.push({ line, message: `Valor inválido "${amountRaw}"` });
+      errors.push({ line, message: t`Valor inválido "${amountRaw}"` });
       return;
     }
     let unit: UnitRef | undefined;
     if (unitRaw.trim()) {
       unit = unitByName.get(normalize(unitRaw));
       if (!unit) {
-        errors.push({ line, message: `Unidade "${unitRaw}" não encontrada` });
+        errors.push({ line, message: t`Unidade "${unitRaw}" não encontrada` });
         return;
       }
     }

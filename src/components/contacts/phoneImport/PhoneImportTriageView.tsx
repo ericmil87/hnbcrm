@@ -19,6 +19,8 @@ import {
   type TriageRow,
 } from "@/lib/phoneContactsTriage";
 import { formatPhoneForDisplay } from "../../../../convex/lib/phone";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 
 /** Quem da lista já está no CRM (chave da linha → contato encontrado). */
 export interface ExistingMatch {
@@ -169,15 +171,28 @@ export function PhoneImportTriageView({
     setSelected(new Set());
   };
 
+  const todosNaVisao = formatCount(filtered.length);
+  const selecionados = formatCount(selectedInView);
+  const feitosBusca = matching ? formatCount(matching.done) : "";
+  const totalBusca = matching ? formatCount(matching.total) : "";
+  const restantes = formatCount(filtered.length - shown.length);
+  const aEntrar = formatCount(toImport);
+  const aDecidir = formatCount(counts.pending);
+  const limiteMax = formatCount(maxRows);
+  const tipos = (["lead", "personal", "team", "supplier", "partner"] as const)
+    .filter((c) => counts[c] > 0)
+    .map((c) => `${formatCount(counts[c])} ${TRIAGE_CHOICE_LABEL[c]}`)
+    .join(" · ");
+
   const chips = [
-    { id: "all", label: "Todos", pressed: filter === "all", count: rows.length },
-    { id: "pending", label: "A decidir", pressed: filter === "pending", count: counts.pending },
+    { id: "all", label: t`Todos`, pressed: filter === "all", count: rows.length },
+    { id: "pending", label: t`A decidir`, pressed: filter === "pending", count: counts.pending },
     ...(familyCount > 0
-      ? [{ id: "family", label: "Parecem família", pressed: filter === "family", count: familyCount }]
+      ? [{ id: "family", label: t`Parecem família`, pressed: filter === "family", count: familyCount }]
       : []),
-    { id: "existing", label: "Já no CRM", pressed: filter === "existing", count: existing.size },
-    { id: "chosen", label: "Vão entrar", pressed: filter === "chosen", count: toImport },
-    { id: "skip", label: "Não importar", pressed: filter === "skip", count: counts.skip },
+    { id: "existing", label: t`Já no CRM`, pressed: filter === "existing", count: existing.size },
+    { id: "chosen", label: t`Vão entrar`, pressed: filter === "chosen", count: toImport },
+    { id: "skip", label: t`Não importar`, pressed: filter === "skip", count: counts.skip },
   ];
 
   return (
@@ -189,13 +204,13 @@ export function PhoneImportTriageView({
             setQuery(value);
             setVisible(PAGE);
           }}
-          placeholder="Buscar por nome, telefone ou e-mail…"
-          ariaLabel="Buscar nos contatos do celular"
+          placeholder={t`Buscar por nome, telefone ou e-mail…`}
+          ariaLabel={t`Buscar nos contatos do celular`}
         />
-        <FilterChips chips={chips} onToggle={changeFilter} ariaLabel="Filtrar contatos do celular" />
+        <FilterChips chips={chips} onToggle={changeFilter} ariaLabel={t`Filtrar contatos do celular`} />
         {matching && (
           <p className="text-caption text-text-muted tabular-nums" role="status">
-            Procurando quem já está no CRM… {formatCount(matching.done)} de {formatCount(matching.total)}
+            <Trans>Procurando quem já está no CRM… {feitosBusca} de {totalBusca}</Trans>
           </p>
         )}
       </div>
@@ -209,31 +224,34 @@ export function PhoneImportTriageView({
             onClick={allInViewSelected ? selectNone : selectAllInView}
             disabled={filtered.length === 0}
           >
-            {allInViewSelected ? "Selecionar nenhum" : `Selecionar todos (${formatCount(filtered.length)})`}
+            {allInViewSelected ? t`Selecionar nenhum` : t`Selecionar todos (${todosNaVisao})`}
           </Button>
           {selectedInView > 0 && !allInViewSelected && (
             <Button variant="ghost" size="sm" onClick={selectNone}>
-              Selecionar nenhum
+              <Trans>Selecionar nenhum</Trans>
             </Button>
           )}
           <span className="text-caption text-text-muted tabular-nums" aria-live="polite">
-            {selectedInView > 0 ? `${formatCount(selectedInView)} selecionado(s)` : "Toque nos contatos para selecionar"}
+            {selectedInView > 0 ? t`${selecionados} selecionado(s)` : t`Toque nos contatos para selecionar`}
           </span>
         </div>
         <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
-          {ACTIONS.map(({ choice, icon: Icon, variant }) => (
-            <Button
-              key={choice}
-              variant={variant}
-              size="lg"
-              className="w-full justify-center"
-              disabled={selectedInView === 0}
-              onClick={() => apply(choice)}
-            >
-              <Icon size={18} aria-hidden="true" />
-              {choice === "skip" ? TRIAGE_CHOICE_LABEL.skip : `Como ${TRIAGE_CHOICE_LABEL[choice]}`}
-            </Button>
-          ))}
+          {ACTIONS.map(({ choice, icon: Icon, variant }) => {
+            const rotulo = TRIAGE_CHOICE_LABEL[choice];
+            return (
+              <Button
+                key={choice}
+                variant={variant}
+                size="lg"
+                className="w-full justify-center"
+                disabled={selectedInView === 0}
+                onClick={() => apply(choice)}
+              >
+                <Icon size={18} aria-hidden="true" />
+                {choice === "skip" ? TRIAGE_CHOICE_LABEL.skip : t`Como ${rotulo}`}
+              </Button>
+            );
+          })}
         </div>
         {outOfCrm && (
           <div className="mt-3 border-t border-border-subtle pt-3">
@@ -245,11 +263,11 @@ export function PhoneImportTriageView({
               onClick={() => outOfCrm.onOpen(selectedWithPhone.map((r) => r.key))}
             >
               <OutOfCrmIcon size={18} aria-hidden="true" />
-              Fora do CRM
+              <Trans>Fora do CRM</Trans>
             </Button>
             <p className="mt-2 text-caption text-text-muted">
-              Pessoal demais para o CRM: apaga a conversa que já existir neste WhatsApp e passa a não gravar as próximas. Não dá
-              para desfazer o que for apagado.
+              <Trans>Pessoal demais para o CRM: apaga a conversa que já existir neste WhatsApp e passa a não gravar as próximas. Não dá
+              para desfazer o que for apagado.</Trans>
             </p>
           </div>
         )}
@@ -257,7 +275,7 @@ export function PhoneImportTriageView({
 
       {/* Lista */}
       {filtered.length === 0 ? (
-        <p className="py-8 text-center text-sm text-text-secondary">Nenhum contato neste filtro.</p>
+        <p className="py-8 text-center text-sm text-text-secondary"><Trans>Nenhum contato neste filtro.</Trans></p>
       ) : (
         <ul className="divide-y divide-border-subtle overflow-hidden rounded-card border border-border bg-surface-raised">
           {shown.map((row) => (
@@ -275,7 +293,7 @@ export function PhoneImportTriageView({
       )}
       {filtered.length > shown.length && (
         <Button variant="secondary" size="lg" onClick={() => setVisible((v) => v + PAGE)}>
-          Mostrar mais ({formatCount(filtered.length - shown.length)} restantes)
+          <Trans>Mostrar mais ({restantes} restantes)</Trans>
         </Button>
       )}
 
@@ -285,59 +303,55 @@ export function PhoneImportTriageView({
           checked={createLeads && canChangeLeads}
           onCheckedChange={onCreateLeadsChange}
           disabled={!canChangeLeads}
-          label="Criar lead no funil para quem for Lead"
+          label={t`Criar lead no funil para quem for Lead`}
           description={
             canChangeLeads
-              ? "Desligado: quem for Lead entra só como contato, sem negócio no funil."
-              : "Precisa da permissão de editar todos os leads. Quem for Lead entra só como contato."
+              ? t`Desligado: quem for Lead entra só como contato, sem negócio no funil.`
+              : t`Precisa da permissão de editar todos os leads. Quem for Lead entra só como contato.`
           }
         />
         {!canChangeLeads && (
           <p className="text-caption text-text-muted">
-            Contatos que já têm lead aberto ganham os dados que faltam, mas mantêm o tipo atual: mudar isso precisa da
-            permissão de editar todos os leads.
+            <Trans>Contatos que já têm lead aberto ganham os dados que faltam, mas mantêm o tipo atual: mudar isso precisa da
+            permissão de editar todos os leads.</Trans>
           </p>
         )}
         <Switch
           checked={useAgendaNames}
           onCheckedChange={onUseAgendaNamesChange}
-          label="Usar os nomes da agenda nos contatos que já existem"
-          description="Desligado: o nome só é preenchido quando o contato está sem nome."
+          label={t`Usar os nomes da agenda nos contatos que já existem`}
+          description={t`Desligado: o nome só é preenchido quando o contato está sem nome.`}
         />
         {outOfCrm && (
           <Select
-            label="WhatsApp para contatos fora do CRM"
-            hint="Quem já está fora do CRM neste número é pulado na importação."
+            label={t`WhatsApp para contatos fora do CRM`}
+            hint={t`Quem já está fora do CRM neste número é pulado na importação.`}
             value={outOfCrm.channelId}
             onValueChange={outOfCrm.onChannelChange}
-            options={[{ value: "", label: "Nenhum" }, ...outOfCrm.numbers]}
+            options={[{ value: "", label: t`Nenhum` }, ...outOfCrm.numbers]}
           />
         )}
         <p className="text-caption text-text-muted">
-          Nenhuma mensagem é enviada. Todos ganham a etiqueta "importado-celular" e a importação pode ser desfeita.
+          <Trans>Nenhuma mensagem é enviada. Todos ganham a etiqueta "importado-celular" e a importação pode ser desfeita.</Trans>
         </p>
         <p className="text-sm text-text-secondary tabular-nums">
-          {formatCount(toImport)} vão entrar
+          <Trans>{aEntrar} vão entrar</Trans>
           {toImport > 0 && (
             <>
               {" "}
-              ({(["lead", "personal", "team", "supplier", "partner"] as const)
-                .filter((c) => counts[c] > 0)
-                .map((c) => `${formatCount(counts[c])} ${TRIAGE_CHOICE_LABEL[c]}`)
-                .join(" · ")}
-              )
+              <Trans>({tipos})</Trans>
             </>
           )}
-          {counts.pending > 0 && ` · ${formatCount(counts.pending)} a decidir ficam de fora`}
+          {counts.pending > 0 && <Trans> · {aDecidir} a decidir ficam de fora</Trans>}
         </p>
         {toImport > maxRows && (
           <p className="text-sm text-semantic-warning" role="alert">
-            Escolha no máximo {formatCount(maxRows)} por vez. Importe uma parte e depois o resto.
+            <Trans>Escolha no máximo {limiteMax} por vez. Importe uma parte e depois o resto.</Trans>
           </p>
         )}
         <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
           <Button variant="ghost" size="lg" onClick={onRestart} disabled={submitting}>
-            Escolher outro arquivo
+            <Trans>Escolher outro arquivo</Trans>
           </Button>
           <Button
             variant="primary"
@@ -347,7 +361,7 @@ export function PhoneImportTriageView({
             disabled={toImport === 0 || toImport > maxRows}
           >
             <Briefcase size={18} aria-hidden="true" />
-            Importar {formatCount(toImport)} contato(s)
+            <Trans>Importar {aEntrar} contato(s)</Trans>
           </Button>
         </div>
       </div>
@@ -366,6 +380,7 @@ interface TriageRowItemProps {
 
 function TriageRowItem({ row, choice, match, selected, outOfCrm, onToggle }: TriageRowItemProps) {
   const matchRelation = asContactRelation(match?.relation);
+  const rotuloRelacao = relationLabel(matchRelation);
   const contactLine = [
     row.phones[0] ? formatPhoneForDisplay(row.phones[0]) : row.emails[0],
     row.phones.length + row.emails.length > 1 ? `+${row.phones.length + row.emails.length - 1}` : null,
@@ -395,12 +410,12 @@ function TriageRowItem({ row, choice, match, selected, outOfCrm, onToggle }: Tri
             <span className="mt-1 flex flex-wrap gap-1">
               {match && (
                 <Badge variant={matchRelation ? RELATION_TONE[matchRelation] : "default"}>
-                  Já no CRM · {relationLabel(matchRelation)}
+                  <Trans>Já no CRM · {rotuloRelacao}</Trans>
                 </Badge>
               )}
-              {outOfCrm && <Badge variant="warning">Fora do CRM</Badge>}
-              {match?.hasOpenLead && <Badge variant="default">Tem lead aberto</Badge>}
-              {row.familyHint && choice === "personal" && <Badge variant="default">Sugestão</Badge>}
+              {outOfCrm && <Badge variant="warning"><Trans>Fora do CRM</Trans></Badge>}
+              {match?.hasOpenLead && <Badge variant="default"><Trans>Tem lead aberto</Trans></Badge>}
+              {row.familyHint && choice === "personal" && <Badge variant="default"><Trans>Sugestão</Trans></Badge>}
             </span>
           )}
         </span>
@@ -409,7 +424,7 @@ function TriageRowItem({ row, choice, match, selected, outOfCrm, onToggle }: Tri
             {TRIAGE_CHOICE_LABEL[choice]}
           </Badge>
         ) : (
-          <span className="shrink-0 text-caption text-text-muted">A decidir</span>
+          <span className="shrink-0 text-caption text-text-muted"><Trans>A decidir</Trans></span>
         )}
       </label>
     </li>

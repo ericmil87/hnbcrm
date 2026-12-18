@@ -1,5 +1,6 @@
 import { useCallback, useRef, useState } from "react";
 import { toast } from "sonner";
+import { t } from "@lingui/core/macro";
 import type { Id } from "../../../convex/_generated/dataModel";
 import { NeedsRelationDialog } from "@/components/contacts/ContactRelationSheet";
 import { useContactRelationChange } from "@/components/contacts/useContactRelationChange";
@@ -24,6 +25,7 @@ interface Pending extends NeedsRelationContext {
   retry: () => unknown;
 }
 
+// eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (constante de módulo)
 const DEFAULT_CONFIRM = "Virar lead e devolver à IA";
 
 /**
@@ -45,7 +47,7 @@ export function useNeedsRelationGuard(canEditContact: boolean) {
     const relation = needsRelationFrom(value);
     if (!relation) return false;
     if (retryingRef.current) {
-      toast.error("A IA ainda não pode responder este contato. Tente de novo.");
+      toast.error(t`A IA ainda não pode responder este contato. Tente de novo.`);
       return true;
     }
     setPending({ ...ctx, relation, retry });

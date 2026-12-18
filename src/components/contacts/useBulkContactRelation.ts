@@ -1,6 +1,7 @@
 import { useCallback, useState } from "react";
 import { useMutation } from "convex/react";
 import { toast } from "sonner";
+import { t } from "@lingui/core/macro";
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
 import { mutationErrorMessage } from "@/lib/errors";
@@ -56,13 +57,14 @@ export function useBulkContactRelation(organizationId: Id<"organizations">) {
       const notFound = items.length - done;
       const pending = ids.length - items.length;
       if (done === 0) {
-        toast.error(mutationErrorMessage(failure, "Não foi possível mudar o tipo dos contatos."));
+        toast.error(mutationErrorMessage(failure, t`Não foi possível mudar o tipo dos contatos.`));
         return false;
       }
       const undo = bulkUndoGroups(items);
+      const motivoFalha = pending > 0 ? mutationErrorMessage(failure, t`erro no servidor`) : "";
       const notes = [
-        notFound > 0 ? `${notFound} não ${notFound === 1 ? "foi encontrado" : "foram encontrados"}` : null,
-        pending > 0 ? `${pending} não ${pending === 1 ? "foi alterado" : "foram alterados"}: ${mutationErrorMessage(failure, "erro no servidor")}` : null,
+        notFound > 0 ? (notFound === 1 ? t`${notFound} não foi encontrado` : t`${notFound} não foram encontrados`) : null,
+        pending > 0 ? (pending === 1 ? t`${pending} não foi alterado: ${motivoFalha}` : t`${pending} não foram alterados: ${motivoFalha}`) : null,
       ].filter(Boolean);
       const show = pending > 0 ? toast.warning : toast.success;
       show(bulkRelationChangedText(done, relation), {
@@ -70,7 +72,7 @@ export function useBulkContactRelation(organizationId: Id<"organizations">) {
         action:
           undo.length > 0
             ? {
-                label: "Desfazer",
+                label: t`Desfazer`,
                 onClick: () => {
                   void (async () => {
                     try {
@@ -86,10 +88,10 @@ export function useBulkContactRelation(organizationId: Id<"organizations">) {
                       toast.success(
                         sameType
                           ? bulkRelationChangedText(undo.reduce((n, g) => n + g.contactIds.length, 0), undo[0].relation)
-                          : "Tipos anteriores restaurados"
+                          : t`Tipos anteriores restaurados`
                       );
                     } catch (error) {
-                      toast.error(mutationErrorMessage(error, "Não foi possível desfazer."));
+                      toast.error(mutationErrorMessage(error, t`Não foi possível desfazer.`));
                     }
                   })();
                 },
