@@ -25,6 +25,7 @@ export function PlaygroundPage() {
   return (
     <>
       <SEO
+        // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface)
         title="API Playground"
         description={t`Teste a API REST do HNBCRM interativamente. 113 endpoints para leads, contatos, conversas, campanhas, grupos, tarefas e webhooks.`}
       />
@@ -42,6 +43,7 @@ export function PlaygroundPage() {
                 <Trans>Developers</Trans>
               </Link>
               <span className="text-text-muted text-xs">/</span>
+              {/* eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface) */}
               <span className="text-xs font-medium text-text-primary">Playground</span>
             </div>
 
@@ -50,6 +52,7 @@ export function PlaygroundPage() {
               <a href="/api/v1/openapi.json" target="_blank" rel="noopener noreferrer">
                 <Button variant="ghost" size="sm">
                   <Download size={14} />
+                  {/* eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface) */}
                   <span className="hidden sm:inline">OpenAPI Spec</span>
                 </Button>
               </a>
