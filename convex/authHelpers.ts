@@ -137,19 +137,15 @@ export const queryAuthAccountForCurrentUser = internalQuery({
     const userId = await getAuthUserId(ctx);
     if (!userId) return null;
 
-    // Find the password auth account for this user
-    const accounts = await ctx.db
+    // Conta de senha do usuário pelo índice da biblioteca de login (`userIdAndProvider` de
+    // `authTables`); o `.filter` antigo varria `authAccounts` inteira até achar.
+    const account = await ctx.db
       .query("authAccounts")
-      .filter((q) =>
-        q.and(
-          q.eq(q.field("userId"), userId),
-          q.eq(q.field("provider"), "password")
-        )
-      )
-      .take(1);
+      .withIndex("userIdAndProvider", (q) => q.eq("userId", userId).eq("provider", "password"))
+      .first();
 
-    if (accounts.length === 0) return null;
-    return { ...accounts[0], userId };
+    if (!account) return null;
+    return { ...account, userId };
   },
 });
 
