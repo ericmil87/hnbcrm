@@ -11,6 +11,8 @@ import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { TAB_ROUTES } from "@/lib/routes";
 import { mutationErrorMessage } from "@/lib/errors";
 import { formatFollowUpDueAt } from "@/lib/followUp";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 
 /**
  * Chip "Follow-up da IA: amanhã 09:00" no header da conversa (v0.60). Só
@@ -30,10 +32,12 @@ export function FollowUpChip({ conversationId }: { conversationId: Id<"conversat
 
   if (!items || items.length === 0) return null;
 
+  const prazo = formatFollowUpDueAt(items[0].dueAt);
+  const total = items.length;
   const label =
     items.length === 1
-      ? `Follow-up da IA: ${formatFollowUpDueAt(items[0].dueAt)}`
-      : `${items.length} follow-ups da IA`;
+      ? t`Follow-up da IA: ${prazo}`
+      : t`${total} follow-ups da IA`;
 
   const handleOpenTask = (taskId: string) => {
     setOpen(false);
@@ -44,9 +48,9 @@ export function FollowUpChip({ conversationId }: { conversationId: Id<"conversat
     setCancelingId(followUpId);
     try {
       await cancelAuto({ followUpId });
-      toast.success("Execução automática desligada");
+      toast.success(t`Execução automática desligada`);
     } catch (e) {
-      toast.error(mutationErrorMessage(e, "Não foi possível cancelar o follow-up."));
+      toast.error(mutationErrorMessage(e, t`Não foi possível cancelar o follow-up.`));
     } finally {
       setCancelingId(null);
     }
@@ -73,7 +77,7 @@ export function FollowUpChip({ conversationId }: { conversationId: Id<"conversat
         align="start"
         sheet={isMobile}
         role="dialog"
-        aria-label="Follow-ups da IA nesta conversa"
+        aria-label={t`Follow-ups da IA nesta conversa`}
         className={cn(!isMobile && "w-80 max-w-[calc(100vw-1rem)]")}
       >
         <ul className="divide-y divide-border">
@@ -94,7 +98,7 @@ export function FollowUpChip({ conversationId }: { conversationId: Id<"conversat
                   onClick={() => handleOpenTask(item.taskId)}
                   className="min-h-11 text-xs font-medium text-brand-500 transition-colors hover:text-brand-400 md:min-h-0"
                 >
-                  Abrir tarefa
+                  <Trans>Abrir tarefa</Trans>
                 </button>
                 <button
                   type="button"
@@ -106,7 +110,7 @@ export function FollowUpChip({ conversationId }: { conversationId: Id<"conversat
                   )}
                 >
                   <X size={11} aria-hidden />
-                  {cancelingId === item._id ? "Cancelando…" : "Cancelar"}
+                  {cancelingId === item._id ? <Trans>Cancelando…</Trans> : <Trans>Cancelar</Trans>}
                 </button>
               </div>
             </li>

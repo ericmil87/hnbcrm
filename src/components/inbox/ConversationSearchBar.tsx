@@ -8,6 +8,7 @@ import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { formatDateTime } from "@/lib/format";
 import { SEARCH_MESSAGES_CAP, jumpableMatches, matchCounterLabel, readingMatchInfo, snippetWindow, stepMatch } from "@/lib/inboxSearch";
 import { cn } from "@/lib/utils";
+import { t } from "@lingui/core/macro";
 
 const iconButton =
   "flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-text-muted transition-colors hover:bg-surface-overlay hover:text-text-primary disabled:opacity-40 disabled:pointer-events-none focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 md:h-9 md:w-9";
@@ -57,12 +58,12 @@ export function ConversationSearchBarView({
 }: ConversationSearchBarViewProps) {
   const total = matches?.length ?? 0;
   const current = active && matches && total > 0 ? matches[Math.min(index, total - 1)] : null;
-  const counter = !active ? null : matches === undefined ? "…" : total === 0 ? "Nenhum resultado" : matchCounterLabel(index, total, capped);
+  const counter = !active ? null : matches === undefined ? "…" : total === 0 ? t`Nenhum resultado` : matchCounterLabel(index, total, capped);
   const snippet = current ? snippetWindow(current.snippetText, term) : null;
   return (
-    <div role="search" aria-label="Pesquisar na conversa">
+    <div role="search" aria-label={t`Pesquisar na conversa`}>
       <div className="flex min-h-14 items-center gap-1 px-1 pt-[env(safe-area-inset-top)] md:min-h-16 md:gap-2 md:px-4 md:pt-0">
-        <button type="button" onClick={onClose} aria-label="Fechar pesquisa" className={cn(iconButton, "text-text-primary md:hidden")}>
+        <button type="button" onClick={onClose} aria-label={t`Fechar pesquisa`} className={cn(iconButton, "text-text-primary md:hidden")}>
           <ArrowLeft size={22} aria-hidden />
         </button>
         <input
@@ -82,8 +83,8 @@ export function ConversationSearchBarView({
           }}
           enterKeyHint="search"
           autoComplete="off"
-          placeholder="Pesquisar na conversa…"
-          aria-label="Pesquisar na conversa"
+          placeholder={t`Pesquisar na conversa…`}
+          aria-label={t`Pesquisar na conversa`}
           className="h-10 min-w-0 flex-1 rounded-full border border-border-strong bg-surface-sunken px-4 text-base text-text-primary placeholder:text-text-muted focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20 md:h-9 md:text-sm"
         />
         {counter !== null && (
@@ -91,20 +92,20 @@ export function ConversationSearchBarView({
             {counter}
           </span>
         )}
-        <button type="button" onClick={onOlder} disabled={total === 0 || !active} aria-label="Resultado mais antigo" className={iconButton}>
+        <button type="button" onClick={onOlder} disabled={total === 0 || !active} aria-label={t`Resultado mais antigo`} className={iconButton}>
           <ChevronUp size={20} aria-hidden />
         </button>
-        <button type="button" onClick={onNewer} disabled={total === 0 || !active} aria-label="Resultado mais recente" className={iconButton}>
+        <button type="button" onClick={onNewer} disabled={total === 0 || !active} aria-label={t`Resultado mais recente`} className={iconButton}>
           <ChevronDown size={20} aria-hidden />
         </button>
-        <button type="button" onClick={onClose} aria-label="Fechar pesquisa" className={cn(iconButton, "hidden md:flex")}>
+        <button type="button" onClick={onClose} aria-label={t`Fechar pesquisa`} className={cn(iconButton, "hidden md:flex")}>
           <X size={18} aria-hidden />
         </button>
       </div>
       {current && snippet && (
         <p className="flex items-center gap-1.5 px-4 pb-1.5 text-xs text-text-secondary">
           <span className="shrink-0 text-text-muted tabular-nums">{formatDateTime(current.createdAt)}</span>
-          {current.matchedTranscript && <Mic size={12} className="shrink-0 text-text-muted" aria-label="Encontrado na transcrição" />}
+          {current.matchedTranscript && <Mic size={12} className="shrink-0 text-text-muted" aria-label={t`Encontrado na transcrição`} />}
           {current.matchedImage &&
             (readingMatchInfo(current.contentType).kind === "file" ? (
               <FileText size={12} className="shrink-0 text-text-muted" aria-label={readingMatchInfo(current.contentType).label} />

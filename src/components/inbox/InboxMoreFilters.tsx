@@ -1,5 +1,7 @@
 import { useRef, useState } from "react";
 import type { ReactNode } from "react";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { Archive, Check, ChevronDown, ChevronRight } from "lucide-react";
 import { InboxChoiceList } from "@/components/inbox/InboxChoiceList";
 import { Popover } from "@/components/ui/Popover";
@@ -61,11 +63,11 @@ export function InboxMoreFiltersPanel({
   };
   return (
     <div className="p-2">
-      <h2 className="px-3 pb-1 pt-2 text-base font-semibold text-text-primary">Mais filtros</h2>
+      <h2 className="px-3 pb-1 pt-2 text-base font-semibold text-text-primary"><Trans>Mais filtros</Trans></h2>
       {model.filters.length > 0 && (
         <>
-          <SectionTitle>Filtros</SectionTitle>
-          <div role="group" aria-label="Filtros">
+          <SectionTitle><Trans>Filtros</Trans></SectionTitle>
+          <div role="group" aria-label={t`Filtros`}>
             {model.filters.map((chip) => (
               <button
                 key={`chip:${chip.id}`}
@@ -81,6 +83,7 @@ export function InboxMoreFiltersPanel({
                 {chip.count !== undefined && (
                   <span className="tabular-nums text-text-muted">
                     <span className="sr-only">, </span>
+                    {/* eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (formatação) */}
                     {chip.count > 999 ? "999+" : `${chip.count}${chip.countMore ? "+" : ""}`}
                   </span>
                 )}
@@ -90,9 +93,9 @@ export function InboxMoreFiltersPanel({
           </div>
         </>
       )}
-      <SectionTitle>Tipo de contato</SectionTitle>
+      <SectionTitle><Trans>Tipo de contato</Trans></SectionTitle>
       <InboxChoiceList
-        ariaLabel="Tipo de contato"
+        ariaLabel={t`Tipo de contato`}
         choices={model.types}
         onChoose={(id) => {
           onDone();
@@ -101,17 +104,17 @@ export function InboxMoreFiltersPanel({
       />
 
       <div className="mt-2 border-t border-border pt-2">
-      <ActionRow label="Etapa" value={model.stage.label} active={model.stage.active} onClick={then(onStage)} />
-      {model.ai && <ActionRow label="IA" value={model.ai.label} active={model.ai.active} onClick={then(onAi)} />}
+      <ActionRow label={t`Etapa`} value={model.stage.label} active={model.stage.active} onClick={then(onStage)} />
+      {model.ai && <ActionRow label={t`IA`} value={model.ai.label} active={model.ai.active} onClick={then(onAi)} />}
       {model.channel && (
-        <ActionRow label="Canal e conta" value={model.channel.label} active={model.channel.active} onClick={then(onChannel)} />
+        <ActionRow label={t`Canal e conta`} value={model.channel.label} active={model.channel.active} onClick={then(onChannel)} />
       )}
       </div>
 
       {model.labels.length > 0 && (
         <>
-          <SectionTitle>Etiquetas</SectionTitle>
-          <div role="group" aria-label="Etiquetas">
+          <SectionTitle><Trans>Etiquetas</Trans></SectionTitle>
+          <div role="group" aria-label={t`Etiquetas`}>
             {model.labels.map((label) => (
               <button
                 key={`label:${label.id}`}
@@ -135,7 +138,7 @@ export function InboxMoreFiltersPanel({
       <div className="mt-2 border-t border-border pt-2">
         <button type="button" onClick={then(onArchived)} className={ROW_CLASS}>
           <Archive size={16} aria-hidden="true" className="shrink-0 text-text-muted" />
-          <span className="min-w-0 flex-1 truncate">{model.archived ? "Voltar para as ativas" : "Arquivadas"}</span>
+          <span className="min-w-0 flex-1 truncate">{model.archived ? t`Voltar para as ativas` : t`Arquivadas`}</span>
         </button>
       </div>
     </div>
@@ -157,12 +160,13 @@ export function InboxMoreFiltersButton({ model, sheet = false, ...actions }: Inb
   const [open, setOpen] = useState(false);
   const anchor = useRef<HTMLButtonElement>(null);
   const active = model.activeCount > 0;
+  const activeCount = model.activeCount;
   return (
     <>
       <button
         ref={anchor}
         type="button"
-        aria-label={active ? `Mais filtros (${model.activeCount} ativo${model.activeCount === 1 ? "" : "s"})` : "Mais filtros"}
+        aria-label={active ? (activeCount === 1 ? t`Mais filtros (${activeCount} ativo)` : t`Mais filtros (${activeCount} ativos)`) : t`Mais filtros`}
         aria-haspopup="dialog"
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
@@ -183,7 +187,7 @@ export function InboxMoreFiltersButton({ model, sheet = false, ...actions }: Inb
         align="end"
         sheet={sheet}
         role="dialog"
-        aria-label="Mais filtros"
+        aria-label={t`Mais filtros`}
         className={sheet ? undefined : "w-72 max-h-[70vh] supports-[height:100dvh]:max-h-[70dvh] overflow-y-auto"}
       >
         <InboxMoreFiltersPanel model={model} onDone={() => setOpen(false)} {...actions} />

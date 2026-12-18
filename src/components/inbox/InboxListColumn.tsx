@@ -1,3 +1,4 @@
+import { t } from "@lingui/core/macro";
 import { useState } from "react";
 import { BulkIgnoreDialog } from "@/components/privateContacts/BulkIgnoreDialog";
 import { useOrgModules } from "@/hooks/useOrgModules";
@@ -139,11 +140,11 @@ export function InboxListColumn({
   usePageHeader(
     isMobile
       ? {
-          menuLabel: "Mais ações",
+          menuLabel: t`Mais ações`,
           menuItems: [
             {
               id: "select",
-              label: bulk.selectionMode ? "Cancelar seleção" : "Selecionar conversas",
+              label: bulk.selectionMode ? t`Cancelar seleção` : t`Selecionar conversas`,
               icon: <CheckSquare size={16} aria-hidden="true" />,
               onSelect: toggleSelectionMode,
             },
@@ -161,7 +162,7 @@ export function InboxListColumn({
               ? [
                   {
                     id: "filters",
-                    label: "Filtrar por tipo e canal",
+                    label: t`Filtrar por tipo e canal`,
                     icon: <SlidersHorizontal size={16} aria-hidden="true" />,
                     onSelect: () => setFiltersSheetOpen(true),
                   },
@@ -169,7 +170,7 @@ export function InboxListColumn({
               : []),
           ],
           actions: onNewConversation
-            ? [{ id: "new", label: "Nova conversa", icon: <Plus size={22} aria-hidden="true" />, onSelect: onNewConversation }]
+            ? [{ id: "new", label: t`Nova conversa`, icon: <Plus size={22} aria-hidden="true" />, onSelect: onNewConversation }]
             : [],
         }
       : null
@@ -203,6 +204,9 @@ export function InboxListColumn({
     channelLabel: activeChannelLabel,
     showArchived,
   });
+
+  const confirmTotal = relationTargets.contactIds.length;
+  const confirmRelationLabel = confirmRelation ? CONTACT_RELATION_LABEL[confirmRelation] : "";
 
   return (
     <>
@@ -253,13 +257,9 @@ export function InboxListColumn({
             setConfirmRelation(null);
             if (relation) void runBulkRelation(relation);
           }}
-          title={
-            confirmRelation
-              ? `Marcar ${relationTargets.contactIds.length} contatos como ${CONTACT_RELATION_LABEL[confirmRelation]}?`
-              : ""
-          }
-          description="A IA para de responder esses contatos e os leads deles saem do funil (ficam arquivados). Dá para desfazer."
-          confirmLabel="Confirmar"
+          title={confirmRelation ? t`Marcar ${confirmTotal} contatos como ${confirmRelationLabel}?` : ""}
+          description={t`A IA para de responder esses contatos e os leads deles saem do funil (ficam arquivados). Dá para desfazer.`}
+          confirmLabel={t`Confirmar`}
         />
       </>
     )}

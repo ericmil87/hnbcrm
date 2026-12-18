@@ -38,6 +38,9 @@ import {
 import type { ConversationAiMode } from "../../../convex/lib/conversationAiMode";
 import type { ListPreview } from "@/lib/listPreview";
 import { cn } from "@/lib/utils";
+import { defineCopy } from "@/i18n/defineCopy";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 
 /** Campos de uma linha de `conversations.getConversations` que a lista usa. */
 export interface ConversationListEntry {
@@ -128,12 +131,12 @@ interface ConversationListItemProps {
   showAi?: boolean;
 }
 
-const AI_LABEL: Record<ConversationAiMode, string> = {
-  auto: "IA respondendo",
-  suggest: "IA sugerindo respostas",
-  off: "IA desligada",
-  classify: "IA só classificando",
-};
+const AI_LABEL: Record<ConversationAiMode, string> = defineCopy(() => ({
+  auto: t`IA respondendo`,
+  suggest: t`IA sugerindo respostas`,
+  off: t`IA desligada`,
+  classify: t`IA só classificando`,
+}));
 
 /**
  * Indicador da IA na linha: o mesmo `Sparkles` do cabeçalho da conversa
@@ -178,14 +181,14 @@ function overridePreview(preview: ListPreview | undefined) {
   if (preview?.kind === "typing") {
     return (
       <span className={cn("truncate font-medium", HIGHLIGHT)} role="status">
-        digitando…
+        <Trans>digitando…</Trans>
       </span>
     );
   }
   if (preview?.kind === "draft") {
     return (
       <span className="truncate">
-        <span className={cn("font-medium", HIGHLIGHT)}>Rascunho:</span> {preview.text}
+        <span className={cn("font-medium", HIGHLIGHT)}><Trans>Rascunho:</Trans></span> {preview.text}
       </span>
     );
   }
@@ -224,7 +227,8 @@ function previewIcon(contentType: string | null, bridgeType: string | null) {
 
 /** Nome exibido: assunto do grupo ou nome do contato. */
 export function conversationDisplayName(c: ConversationListEntry): string {
-  if (c.kind === "group") return c.groupChat?.subject ?? "Grupo";
+  if (c.kind === "group") return c.groupChat?.subject ?? t`Grupo`;
+  // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (usado em lógica)
   return `${c.contact?.firstName ?? ""} ${c.contact?.lastName ?? ""}`.trim() || "Sem nome";
 }
 
@@ -302,6 +306,18 @@ function ConversationRow({
     accountLabel || leadTitle || hasCentral || (desktop && (handoffPending || assignee || (isGroup && membersCount > 0)))
   );
   const highlighted = (!selectionMode && selected) || (selectionMode && checked);
+  const canal = channelLabel(conversation.channel);
+  const previewText = conversation.lastMessagePreview
+    ? conversationPreviewText(
+        conversation.lastMessagePreview,
+        conversation.lastMessageBridgeType ?? null,
+        conversation.lastMessageRevoked === true
+      )
+    : null;
+  const messageCount = conversation.messageCount;
+  const unitName = central?.unit?.name ?? "";
+  const departmentName = central?.department?.name ?? "";
+  const assigneeName = assignee?.name || t`sem nome`;
 
   return (
     <div
@@ -370,8 +386,7 @@ function ConversationRow({
             })}
           </h3>
           <span className="sr-only">
-            {isGroup ? "Conversa de grupo, " : ""}
-            {channelLabel(conversation.channel)}
+            {isGroup ? <Trans>Conversa de grupo, {canal}</Trans> : canal}
           </span>
           {conversation.lastMessageAt && (
             <span
@@ -396,33 +411,28 @@ function ConversationRow({
               <>
                 {PreviewIcon ? <PreviewIcon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" /> : null}
                 <span className="truncate">
-                  {conversation.lastMessageDirection === "outbound" ? "Você: " : ""}
-                  {conversationPreviewText(
-                    conversation.lastMessagePreview,
-                    conversation.lastMessageBridgeType ?? null,
-                    conversation.lastMessageRevoked === true
-                  )}
+                  {conversation.lastMessageDirection === "outbound" ? <Trans>Você: {previewText}</Trans> : previewText}
                 </span>
               </>
             ) : (
               <span className="truncate tabular-nums">
-                {conversation.messageCount} {conversation.messageCount === 1 ? "mensagem" : "mensagens"}
+                {messageCount === 1 ? <Trans>{messageCount} mensagem</Trans> : <Trans>{messageCount} mensagens</Trans>}
               </span>
             ))}
           </p>
           {handoffPending && !desktop && (
-            <span role="img" aria-label="Pediu ajuda" className={WARNING_ICON_CLASS}>
+            <span role="img" aria-label={t`Pediu ajuda`} className={WARNING_ICON_CLASS}>
               <ArrowLeftRight size={12} aria-hidden="true" />
             </span>
           )}
           {activeBotSuspicion(conversation) && (
-            <span role="img" aria-label="Suspeita de robô" className={WARNING_ICON_CLASS}>
+            <span role="img" aria-label={t`Suspeita de robô`} className={WARNING_ICON_CLASS}>
               <Bot size={12} aria-hidden />
             </span>
           )}
           {aiMode && <AiRowIndicator mode={aiMode} />}
           {unread > 0 && (
-            <span className={cn(BADGE_CLASS, "h-5 min-w-[20px] px-1.5")} aria-label={`${unread} mensagens não lidas`}>
+            <span className={cn(BADGE_CLASS, "h-5 min-w-[20px] px-1.5")} aria-label={t`${unread} mensagens não lidas`}>
               {unread > 99 ? "99+" : unread}
             </span>
           )}
@@ -434,12 +444,12 @@ function ConversationRow({
             {desktop && handoffPending && (
               <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-semantic-warning/10 px-1.5 py-0.5 text-micro font-medium text-semantic-warning">
                 <ArrowLeftRight size={11} aria-hidden="true" />
-                Pediu ajuda
+                <Trans>Pediu ajuda</Trans>
               </span>
             )}
             {desktop && isGroup && membersCount > 0 && (
               <span className="shrink-0 tabular-nums">
-                {membersCount} membro{membersCount === 1 ? "" : "s"}
+                {membersCount === 1 ? <Trans>{membersCount} membro</Trans> : <Trans>{membersCount} membros</Trans>}
               </span>
             )}
             {accountLabel && <span className="shrink-0">{accountLabel}</span>}
@@ -457,13 +467,13 @@ function ConversationRow({
               <>
                 {central.attribution && <AttributionIcon attribution={central.attribution} />}
                 {central.unit && (
-                  <ColorChip name={central.unit.name} color={central.unit.color} title={`Unidade: ${central.unit.name}`} />
+                  <ColorChip name={central.unit.name} color={central.unit.color} title={t`Unidade: ${unitName}`} />
                 )}
                 {central.department && (
                   <ColorChip
                     name={central.department.name}
                     color={central.department.color}
-                    title={`Departamento: ${central.department.name}`}
+                    title={t`Departamento: ${departmentName}`}
                   />
                 )}
               </>
@@ -475,7 +485,7 @@ function ConversationRow({
                   type={assignee.type === "ai" ? "ai" : "human"}
                   size="xs"
                 />
-                <span className="sr-only">Responsável: {assignee.name || "sem nome"}</span>
+                <span className="sr-only"><Trans>Responsável: {assigneeName}</Trans></span>
               </span>
             )}
           </div>

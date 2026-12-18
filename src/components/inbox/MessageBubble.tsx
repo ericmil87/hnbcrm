@@ -1,3 +1,6 @@
+import { t as tr } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
+import { defineCopy } from "@/i18n/defineCopy";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
@@ -137,7 +140,7 @@ async function copyText(value: string, done: string) {
     await navigator.clipboard.writeText(value);
     toast.success(done);
   } catch {
-    toast.error("Não foi possível copiar.");
+    toast.error(tr`Não foi possível copiar.`);
   }
 }
 
@@ -160,7 +163,7 @@ export function getBubbleStyle(message: InboxMessage): BubbleStyle {
       side: "end",
       bg: "bg-bubble-note border border-dashed border-bubble-note-border/30 text-text-primary",
       rounded: "rounded-lg",
-      label: "Nota interna",
+      label: tr`Nota interna`,
       labelColor: "text-bubble-note-label",
       variant: "inbound",
       footerText: "text-text-muted",
@@ -172,7 +175,7 @@ export function getBubbleStyle(message: InboxMessage): BubbleStyle {
       side: "start",
       bg: "bg-bubble-in text-text-primary shadow-bubble",
       rounded: "rounded-lg",
-      label: "Contato",
+      label: tr`Contato`,
       labelColor: "text-text-secondary",
       variant: "inbound",
       footerText: "text-text-muted",
@@ -184,7 +187,7 @@ export function getBubbleStyle(message: InboxMessage): BubbleStyle {
       side: "end",
       bg: "bg-bubble-ai text-bubble-out-fg shadow-bubble",
       rounded: "rounded-lg",
-      label: "Agente de IA",
+      label: tr`Agente de IA`,
       labelColor: "text-bubble-ai-label",
       variant: "outbound",
       footerText: "text-bubble-out-fg/75",
@@ -195,19 +198,19 @@ export function getBubbleStyle(message: InboxMessage): BubbleStyle {
     side: "end",
     bg: "bg-bubble-out text-bubble-out-fg shadow-bubble",
     rounded: "rounded-lg",
-    label: "Equipe",
+    label: tr`Equipe`,
     labelColor: "text-bubble-out-label",
     variant: "outbound",
     footerText: "text-bubble-out-fg/75",
   };
 }
 
-const DELIVERY_LABELS: Record<string, string> = {
-  sent: "Enviada",
-  delivered: "Entregue",
-  read: "Lida",
-  failed: "Falhou",
-};
+const DELIVERY_LABELS: Record<string, string> = defineCopy(() => ({
+  sent: tr`Enviada`,
+  delivered: tr`Entregue`,
+  read: tr`Lida`,
+  failed: tr`Falhou`,
+}));
 
 function DeliveryTick({ message, readOnly = false }: { message: InboxMessage; readOnly?: boolean }) {
   const status = message.deliveryStatus;
@@ -218,10 +221,11 @@ function DeliveryTick({ message, readOnly = false }: { message: InboxMessage; re
   // primeiro que entregou/leu, e o tooltip conta quantos já leram — que é a
   // única leitura honesta de "lido" numa sala de N pessoas.
   const readCount = message.readBy?.length ?? 0;
+  const statusLabel = DELIVERY_LABELS[status] ?? status;
   const title =
     readCount > 0
-      ? `${DELIVERY_LABELS[status] ?? status} · Lido por ${readCount}`
-      : DELIVERY_LABELS[status] ?? status;
+      ? tr`${statusLabel} · Lido por ${readCount}`
+      : statusLabel;
   if (status === "failed") {
     return <AlertCircle className="size-3.5 text-bubble-out-fg shrink-0" aria-label={title} />;
   }
@@ -399,15 +403,15 @@ export function MessageBubble({
   const copyItems: CopyItem[] | undefined = translated
     ? translated.role === "inbound"
       ? [
-          { label: "Copiar tradução", value: translated.primary, done: "Tradução copiada" },
-          { label: "Copiar original", value: translated.secondary, done: "Original copiado" },
+          { label: tr`Copiar tradução`, value: translated.primary, done: tr`Tradução copiada` },
+          { label: tr`Copiar original`, value: translated.secondary, done: tr`Original copiado` },
         ]
       : [
-          { label: "Copiar o que foi enviado", value: translated.primary, done: "Texto copiado" },
-          { label: "Copiar versão da equipe", value: translated.secondary, done: "Texto copiado" },
+          { label: tr`Copiar o que foi enviado`, value: translated.primary, done: tr`Texto copiado` },
+          { label: tr`Copiar versão da equipe`, value: translated.secondary, done: tr`Texto copiado` },
         ]
     : copyableText
-      ? [{ label: "Copiar texto", value: copyableText, done: "Texto copiado" }]
+      ? [{ label: tr`Copiar texto`, value: copyableText, done: tr`Texto copiado` }]
       : undefined;
 
   const canShowActions =
@@ -425,12 +429,14 @@ export function MessageBubble({
   const labelKind = senderLabelKind(message, { isGroup: !!group, currentMemberId });
   const showSender = (run?.showSender ?? labelKind !== null) && labelKind !== null;
   const senderName = message.sender?.name ?? null;
+  const styleLabel = style.label;
+  const groupSenderName = groupSender?.name ?? "";
   const senderLabel: ReactNode = !showSender ? null : labelKind === "group" && groupSender ? (
     groupSender.contactId && group?.onOpenContact ? (
       <button
         type="button"
         onClick={() => group.onOpenContact?.(groupSender.contactId!)}
-        aria-label={`Abrir contato de ${groupSender.name}`}
+        aria-label={tr`Abrir contato de ${groupSenderName}`}
         className="relative min-w-0 truncate rounded-sm text-left hover:underline after:absolute after:-inset-y-3 after:inset-x-0 after:content-[''] md:after:-inset-y-1"
         style={{ color: groupSender.color }}
       >
@@ -442,9 +448,9 @@ export function MessageBubble({
       </span>
     )
   ) : labelKind === "ai" ? (
-    <span className="truncate">{senderName ? `IA · ${senderName}` : "Atendente IA"}</span>
+    <span className="truncate">{senderName ? tr`IA · ${senderName}` : tr`Atendente IA`}</span>
   ) : labelKind === "note" ? (
-    <span className="truncate">{senderName ? `${style.label} · ${senderName}` : style.label}</span>
+    <span className="truncate">{senderName ? tr`${styleLabel} · ${senderName}` : styleLabel}</span>
   ) : labelKind === "team" ? (
     <span className="truncate">{senderName || style.label}</span>
   ) : null;
@@ -454,24 +460,24 @@ export function MessageBubble({
         <span
           className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-black/15 px-1.5 py-px text-micro font-medium opacity-80"
         >
-          <CalendarClock size={12} aria-hidden /> Aviso da agenda
-          <span className="sr-only"> (mensagem automática da agenda: aviso de mudança de horário ou lembrete)</span>
+          <CalendarClock size={12} aria-hidden /> <Trans>Aviso da agenda
+          <span className="sr-only"> (mensagem automática da agenda: aviso de mudança de horário ou lembrete)</span></Trans>
         </span>
       )}
       {message.metadata?.campaign && (
         <span
           className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-black/15 px-1.5 py-px text-micro font-medium opacity-80"
-          title="Enviada por campanha"
+          title={tr`Enviada por campanha`}
         >
-          <Megaphone size={9} aria-hidden /> Campanha
+          <Megaphone size={9} aria-hidden /> <Trans>Campanha</Trans>
         </span>
       )}
       {message.metadata?.followUp && (
         <span
           className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-black/15 px-1.5 py-px text-micro font-medium opacity-80"
-          title="Follow-up executado pela IA"
+          title={tr`Follow-up executado pela IA`}
         >
-          <Bot size={9} aria-hidden /> follow-up
+          <Bot size={9} aria-hidden /> <Trans>follow-up</Trans>
         </span>
       )}
     </>
@@ -486,6 +492,8 @@ export function MessageBubble({
   // ── Hora + tiques (dentro da bolha, canto de baixo) ──
   const readCount = message.readBy?.length ?? 0;
   const time = formatTime(message.createdAt);
+  const previousText =
+    typeof message.metadata?.previousContent === "string" ? message.metadata.previousContent.slice(0, 500) : "";
   /** `live`: a cópia visível; a outra é o espaçador invisível que reserva a largura no fim do texto. */
   const metaContent = (live: boolean) => (
     <>
@@ -495,12 +503,12 @@ export function MessageBubble({
           title={
             live
               ? typeof message.metadata?.previousContent === "string"
-                ? `Texto anterior: ${message.metadata.previousContent.slice(0, 500)}`
-                : "Mensagem editada"
+                ? tr`Texto anterior: ${previousText}`
+                : tr`Mensagem editada`
               : undefined
           }
         >
-          editada
+          <Trans>editada</Trans>
         </span>
       )}
       {viaDevice && <span>{deviceViaLabel(message.metadata?.viaApp, channel)}</span>}
@@ -509,7 +517,7 @@ export function MessageBubble({
       </time>
       {showDeliveryTick && !translationPending && (
         live && readCount > 0 ? (
-          <Tooltip content={`Lido por ${readCount}`}>
+          <Tooltip content={tr`Lido por ${readCount}`}>
             <DeliveryTick message={message} readOnly={ticksMode === "read"} />
           </Tooltip>
         ) : (
@@ -556,7 +564,7 @@ export function MessageBubble({
 
   const historyList = hasHistory && historyOpen && (
     <ol
-      aria-label="Versões anteriores"
+      aria-label={tr`Versões anteriores`}
       className={cn("text-caption", 
         "flex flex-col gap-1 rounded-md px-2 py-1.5",
         style.variant === "outbound" ? "bg-bubble-out-fg/10 text-bubble-out-fg/85" : "bg-text-primary/5 text-text-secondary"
@@ -617,7 +625,7 @@ export function MessageBubble({
       ref={triggerRef}
       type="button"
       onClick={() => (menuOpen ? setMenuOpen(false) : openMenu("trigger"))}
-      aria-label="Ações da mensagem"
+      aria-label={tr`Ações da mensagem`}
       aria-haspopup="menu"
       aria-expanded={menuOpen}
       className={cn(
@@ -708,7 +716,7 @@ export function MessageBubble({
               )}
             >
               <AlertCircle size={14} className="shrink-0" />
-              Mídia indisponível
+              <Trans>Mídia indisponível</Trans>
             </div>
           )}
 
@@ -759,7 +767,7 @@ export function MessageBubble({
                 style.variant === "outbound" ? "bg-bubble-out-fg/15 text-bubble-out-fg/90" : "bg-surface-sunken text-text-secondary"
               )}
             >
-              <Eye size={10} aria-hidden /> Visualização única
+              <Eye size={10} aria-hidden /> <Trans>Visualização única</Trans>
             </span>
           )}
 
@@ -771,7 +779,7 @@ export function MessageBubble({
               )}
             >
               <Ban size={14} className="shrink-0" aria-hidden />
-              {deletedByCustomer ? DELETED_BY_CUSTOMER_LABEL : "Mensagem apagada"}
+              {deletedByCustomer ? DELETED_BY_CUSTOMER_LABEL : tr`Mensagem apagada`}
             </div>
           )}
 
@@ -783,7 +791,7 @@ export function MessageBubble({
             <span
               className={cn("text-caption", "font-medium uppercase tracking-wide", style.variant === "outbound" ? "text-bubble-out-fg/75" : "text-text-muted")}
             >
-              resposta de botão
+              <Trans>resposta de botão</Trans>
             </span>
           )}
 
@@ -844,12 +852,12 @@ export function MessageBubble({
                   )}
                 >
                   <RefreshCw className={cn("size-3.5", retryingDelivery && "animate-spin")} aria-hidden="true" />
-                  {retryingDelivery ? "Reenviando…" : "Tentar novamente"}
+                  {retryingDelivery ? tr`Reenviando…` : tr`Tentar novamente`}
                 </button>
               )}
               {failureView.raw && (
                 <details className="opacity-80">
-                  <summary className="cursor-pointer select-none">Detalhes</summary>
+                  <summary className="cursor-pointer select-none"><Trans>Detalhes</Trans></summary>
                   <span className="break-words">{failureView.raw}</span>
                 </details>
               )}

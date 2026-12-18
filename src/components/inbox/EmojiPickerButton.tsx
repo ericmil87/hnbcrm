@@ -2,12 +2,14 @@ import { Tooltip } from "@/components/ui/Tooltip";
 import { useEffect, useRef, useState } from "react";
 import { Smile } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { defineCopy } from "@/i18n/defineCopy";
+import { t } from "@lingui/core/macro";
 
 // Emoji aqui é conteúdo do usuário (vai no texto da mensagem), não ícone de UI —
 // mesma exceção das reações rápidas (MessageActionsBar); a UI em si continua com lucide.
-const CATEGORIES: Array<{ label: string; emojis: string[] }> = [
+const CATEGORIES: Array<{ label: string; emojis: string[] }> = defineCopy(() => [
   {
-    label: "Sorrisos",
+    label: t`Sorrisos`,
     emojis: [
       "😀", "😁", "😂", "🤣", "😅", "😊", "😇", "🙂", "😉", "😍",
       "🥰", "😘", "😋", "😜", "🤪", "🤔", "🤨", "😐", "😏", "🙄",
@@ -16,28 +18,28 @@ const CATEGORIES: Array<{ label: string; emojis: string[] }> = [
     ],
   },
   {
-    label: "Gestos",
+    label: t`Gestos`,
     emojis: [
       "👍", "👎", "👌", "✌️", "🤞", "🤙", "👋", "👏", "🙌", "🤝",
       "🙏", "💪", "🫶", "👊", "☝️", "👆", "👇", "👉", "👈", "✍️",
     ],
   },
   {
-    label: "Corações",
+    label: t`Corações`,
     emojis: [
       "❤️", "🧡", "💛", "💚", "💙", "💜", "🖤", "🤍", "💔", "💕",
       "💖", "💘", "❤️‍🔥", "💯",
     ],
   },
   {
-    label: "Símbolos e objetos",
+    label: t`Símbolos e objetos`,
     emojis: [
       "🔥", "⭐", "✨", "🎉", "🎊", "🎁", "🏆", "🚀", "📞", "📱",
       "💻", "📅", "📌", "📎", "💰", "✅", "❌", "⚠️", "❓", "❗",
       "⏰", "📍", "☕", "🍻",
     ],
   },
-];
+]);
 
 const RECENTS_KEY = "hnb-emoji-recents";
 const RECENTS_MAX = 16;
@@ -97,12 +99,12 @@ export function EmojiPickerButton({ onPick, disabled }: EmojiPickerButtonProps) 
   };
 
   const sections: Array<{ label: string; emojis: string[] }> = recents.length
-    ? [{ label: "Recentes", emojis: recents }, ...CATEGORIES]
+    ? [{ label: t`Recentes`, emojis: recents }, ...CATEGORIES]
     : CATEGORIES;
 
   return (
     <div ref={rootRef} className="relative shrink-0">
-      <Tooltip content="Inserir emoji">
+      <Tooltip content={t`Inserir emoji`}>
         <button
           type="button"
           onClick={() => setOpen((v) => !v)}
@@ -112,7 +114,7 @@ export function EmojiPickerButton({ onPick, disabled }: EmojiPickerButtonProps) 
             "disabled:opacity-40 disabled:cursor-not-allowed",
             open && "text-brand-500"
           )}
-          aria-label="Inserir emoji"
+          aria-label={t`Inserir emoji`}
           aria-expanded={open}
         >
           <Smile size={20} />
@@ -122,7 +124,7 @@ export function EmojiPickerButton({ onPick, disabled }: EmojiPickerButtonProps) 
       {open && (
         <div
           role="menu"
-          aria-label="Escolher emoji"
+          aria-label={t`Escolher emoji`}
           className={cn(
             "absolute bottom-full left-0 mb-2 z-30 w-72 max-h-72 overflow-y-auto p-2",
             "bg-surface-overlay border border-border rounded-xl shadow-elevated animate-fade-in-up"
@@ -141,7 +143,7 @@ export function EmojiPickerButton({ onPick, disabled }: EmojiPickerButtonProps) 
                     role="menuitem"
                     onClick={() => handlePick(emoji)}
                     className="flex items-center justify-center h-8 w-8 rounded-lg text-lg leading-none hover:bg-surface-raised hover:scale-110 transition-transform focus:outline-none focus:ring-2 focus:ring-brand-500"
-                    aria-label={`Inserir ${emoji}`}
+                    aria-label={t`Inserir ${emoji}`}
                   >
                     {emoji}
                   </button>
