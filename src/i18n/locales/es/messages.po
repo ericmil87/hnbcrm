@@ -622,6 +622,18 @@ msgstr "{devolver}: lo que necesita saber (opcional)"
 msgid "{devolver}: responda o que ela precisa (opcional)"
 msgstr "{devolver}: responde lo que necesita (opcional)"
 
+#: src/components/agenda/WeeklyHoursEditor.tsx
+msgid "{diaNome}, fim do turno {numeroTurno}"
+msgstr ""
+
+#: src/components/agenda/WeeklyHoursEditor.tsx
+msgid "{diaNome}, fim do turno {numeroTurno}: 24:00 (meia-noite). Tocar para escolher outra hora"
+msgstr ""
+
+#: src/components/agenda/WeeklyHoursEditor.tsx
+msgid "{diaNome}, início do turno {numeroTurno}"
+msgstr ""
+
 #: src/components/landing/sections/landingCopy.ts
 msgid "{diasGratis} dias grátis · sem cartão · reembolso em {REFUND_DAYS} dias"
 msgstr "{diasGratis} días gratis · sin tarjeta · reembolso en {REFUND_DAYS} días"
@@ -3486,6 +3498,10 @@ msgstr "Agregar subtarea"
 msgid "Adicionar subtarefa..."
 msgstr "Agregar subtarea..."
 
+#: src/components/agenda/WeeklyHoursEditor.tsx
+msgid "Adicionar turno em {diaNome}"
+msgstr ""
+
 #: src/components/settings/advanced/WebhooksPanel.tsx
 #: src/components/settings/advanced/WebhooksPanel.tsx
 msgid "Adicionar webhook"
@@ -4509,6 +4525,10 @@ msgstr "Redondeo"
 #: src/components/forms/builder/ThemePanel.tsx
 msgid "Arredondamento das bordas"
 msgstr "Redondeo de los bordes"
+
+#: src/components/agenda/WeeklyHoursEditor.tsx
+msgid "às"
+msgstr ""
 
 #: src/lib/vocab.ts
 msgid "As alterações aparecem aqui conforme a equipe e a IA trabalham."
@@ -6120,6 +6140,7 @@ msgstr "Cancelación programada. {trocaDescartada}"
 msgid "Cancelando…"
 msgstr "Cancelando…"
 
+#: src/components/agenda/WeeklyHoursEditor.tsx
 #: src/components/calendar/CalendarEventModal.tsx
 #: src/components/calendar/EventDetailSlideOver.tsx
 #: src/components/calendar/TaskQuickView.tsx
@@ -8502,6 +8523,8 @@ msgstr "Copiado"
 msgid "Copiado!"
 msgstr "¡Copiado!"
 
+#: src/components/agenda/WeeklyHoursEditor.tsx
+#: src/components/agenda/WeeklyHoursEditor.tsx
 #: src/components/forms/builder/EmbedConfigPanel.tsx
 #: src/components/inbox/SpecialMessageCard.tsx
 #: src/components/settings/channels/ChannelCard.tsx
@@ -8530,6 +8553,14 @@ msgstr "Copiar clave de integración"
 msgid "Copiar código"
 msgstr "Copiar código"
 
+#: src/components/agenda/WeeklyHoursEditor.tsx
+msgid "Copiar horário de {diaNome}"
+msgstr ""
+
+#: src/components/agenda/WeeklyHoursEditor.tsx
+msgid "Copiar horário de {diaNome} para outros dias"
+msgstr ""
+
 #: src/components/notifications/TelegramCard.tsx
 msgid "Copiar link"
 msgstr "Copiar enlace"
@@ -8541,6 +8572,10 @@ msgstr "Copiar lo que se envió"
 #: src/components/inbox/MessageBubble.tsx
 msgid "Copiar original"
 msgstr "Copiar original"
+
+#: src/components/agenda/WeeklyHoursEditor.tsx
+msgid "Copiar para quais dias? O que eles já tinham é substituído."
+msgstr ""
 
 #: src/components/copilot/CopilotPanel.tsx
 msgid "Copiar resposta"
@@ -10098,6 +10133,10 @@ msgstr "Días"
 msgid "Dias da semana"
 msgstr "Días de la semana"
 
+#: src/components/agenda/WeeklyHoursEditor.tsx
+msgid "Dias de destino"
+msgstr ""
+
 #: src/components/forms/builder/EmbedConfigPanel.tsx
 msgid "Dias de supressão"
 msgstr "Días sin mostrar"
@@ -11652,6 +11691,10 @@ msgstr "Elegir"
 #: src/components/inbox/EmojiPickerButton.tsx
 msgid "Escolher emoji"
 msgstr "Elegir emoji"
+
+#: src/components/DashboardOverview.tsx
+msgid "Escolher funil"
+msgstr ""
 
 #: src/components/inbox/ConversationList.tsx
 msgid "Escolher grupos"
@@ -13311,6 +13354,10 @@ msgstr "Cerrada hoy"
 msgid "fechadas no período"
 msgstr "cerradas en el período"
 
+#: src/components/agenda/WeeklyHoursEditor.tsx
+msgid "Fechado"
+msgstr ""
+
 #: src/components/funnel/StageEditPopover.tsx
 #: src/components/ManageStagesModal.tsx
 msgid "Fechado - ganho"
@@ -13353,6 +13400,7 @@ msgstr "Cerrando como perdido…"
 msgid "fechar"
 msgstr "cerrar"
 
+#: src/components/agenda/AgendaSheet.tsx
 #: src/components/analytics/ConsentBannerView.tsx
 #: src/components/contacts/detail/ContactDetailPanel.tsx
 #: src/components/groups/GroupMediaPolicyModal.tsx
@@ -18225,6 +18273,10 @@ msgstr "No se pudo abrir la página de pago. Inténtalo de nuevo."
 #: src/components/settings/billing/SubscriptionManagement.tsx
 msgid "Não foi possível abrir a página do cartão. Tente de novo."
 msgstr "No se pudo abrir la página de la tarjeta. Inténtalo de nuevo."
+
+#: src/components/Settings.tsx
+msgid "Não foi possível abrir esta seção."
+msgstr ""
 
 #: src/components/support/NewTicketModal.tsx
 msgid "Não foi possível abrir o chamado."
@@ -23230,6 +23282,10 @@ msgstr "pausa de {batchPauseMin} min cada {batchSize}"
 msgid "Pausa de uma hora, até amanhã ou horário de descanso. Só o urgente passa."
 msgstr "Pausa de una hora, hasta mañana u horario de descanso. Solo pasa lo urgente."
 
+#: src/components/agenda/WeeklyHoursEditor.tsx
+msgid "Pausa para almoço"
+msgstr ""
+
 #: src/components/campaigns/campaignUtils.ts
 #: src/components/campaigns/campaignUtils.ts
 #: src/components/groups/posts/postUtils.ts
@@ -25365,6 +25421,10 @@ msgstr "Recargar"
 msgid "Recarregar os campos"
 msgstr "Recargar los campos"
 
+#: src/components/Settings.tsx
+msgid "Recarregue a página para tentar de novo."
+msgstr ""
+
 #: src/pages/ManifestoPage.tsx
 msgid "Receba as novidades"
 msgstr "Recibe las novedades"
@@ -25849,6 +25909,10 @@ msgstr "Quitar responsable"
 #: src/components/forms/builder/FormSettingsPanel.tsx
 msgid "Remover tag {tag}"
 msgstr "Quitar etiqueta {tag}"
+
+#: src/components/agenda/WeeklyHoursEditor.tsx
+msgid "Remover turno {numeroTurno} de {diaNome}"
+msgstr ""
 
 #: src/components/campaigns/steps/StepMessage.tsx
 msgid "Remover variante"
@@ -26909,6 +26973,10 @@ msgstr "Secreto terminado en {secretLast4}"
 #: src/components/contacts/detail/ContactInfoTab.tsx
 msgid "Seguidores no Instagram"
 msgstr "Seguidores en Instagram"
+
+#: src/components/agenda/WeeklyHoursEditor.tsx
+msgid "Segunda a sexta"
+msgstr ""
 
 #: src/components/notifications/TelegramCard.tsx
 msgid "Segundos para cancelar um envio no automático"
@@ -28770,6 +28838,7 @@ msgstr "Prueba los modelos validados en orden y pasa al siguiente si alguno fall
 #: src/components/notifications/PushActivationCard.tsx
 #: src/components/onboarding-chat/blocks/AtivarIaBlock.tsx
 #: src/components/onboarding-chat/OnboardingChatView.tsx
+#: src/components/Settings.tsx
 #: src/components/settings/channels/PairingPanel.tsx
 msgid "Tentar de novo"
 msgstr "Intentar de nuevo"
@@ -29433,6 +29502,7 @@ msgstr "Todos los contactos ya tienen un tipo."
 msgid "todos os dias"
 msgstr "todos los días"
 
+#: src/components/agenda/WeeklyHoursEditor.tsx
 #: src/components/groups/posts/postUtils.ts
 msgid "Todos os dias"
 msgstr "Todos los días"
@@ -29895,6 +29965,10 @@ msgstr "Todo lo que el miembro puede, y acompaña al miembro si este cambia."
 #: src/lib/celebrations.ts
 msgid "Tudo pronto"
 msgstr "Todo listo"
+
+#: src/components/agenda/WeeklyHoursEditor.tsx
+msgid "Turno"
+msgstr ""
 
 #: src/components/settings/attendant/AttendantModeSwitch.tsx
 msgid "Turnos que a própria IA disparou num follow-up que ela agendou"

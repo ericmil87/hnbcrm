@@ -1,3 +1,4 @@
+import { t } from "@lingui/core/macro";
 import type { ReactNode } from "react";
 import { X } from "lucide-react";
 import { Modal } from "@/components/ui/Modal";
@@ -25,7 +26,7 @@ export function AgendaSheet({ open, onClose, title, children, className }: Agend
         <button
           type="button"
           onClick={onClose}
-          aria-label="Fechar"
+          aria-label={t`Fechar`}
           className="-mr-2 inline-flex min-h-11 min-w-11 items-center justify-center rounded-full text-text-muted transition-colors hover:bg-surface-raised hover:text-text-primary"
         >
           <X size={20} aria-hidden="true" />

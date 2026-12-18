@@ -397,7 +397,7 @@ function PipelineByBoardWidget({ boards, fetchedAt, loading, failed, onRefresh }
       {boards.length > 1 && (
         <FilterChips
           className="mb-3"
-          ariaLabel="Escolher funil"
+          ariaLabel={t`Escolher funil`}
           onToggle={setSelectedBoardId}
           chips={boards.map((b) => ({
             id: b.boardId,
