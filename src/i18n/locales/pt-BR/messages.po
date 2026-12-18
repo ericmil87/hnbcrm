@@ -97,6 +97,10 @@ msgstr ", na etapa {movingColumnTitle}"
 msgid ", na etapa {movingStageTitle}"
 msgstr ", na etapa {movingStageTitle}"
 
+#: src/components/ui/FilterChips.tsx
+msgid ", remover filtro"
+msgstr ", remover filtro"
+
 #: src/components/contacts/ContactRelationSheet.tsx
 msgid ", tipo atual"
 msgstr ", tipo atual"
@@ -165,6 +169,10 @@ msgstr "(controle)"
 #: src/components/onboarding-chat/blocks/OperacaoProntaBlock.tsx
 msgid "(feito)"
 msgstr "(feito)"
+
+#: src/components/ui/FormField.tsx
+msgid "(opcional)"
+msgstr "(opcional)"
 
 #: src/components/forms/builder/ConditionalLogicEditor.tsx
 msgid "(sem rótulo)"
@@ -740,6 +748,10 @@ msgstr "{nome} (personalizado)"
 msgid "{nome} já era contato — lead vinculado"
 msgstr "{nome} já era contato — lead vinculado"
 
+#: src/hooks/useAttachmentUpload.ts
+msgid "{nome}: formato não aceito."
+msgstr "{nome}: formato não aceito."
+
 #: src/components/onboarding-chat/blocks/OperacaoProntaBlock.tsx
 msgid "{nomeAtendente} atendendo"
 msgstr "{nomeAtendente} atendendo"
@@ -1062,6 +1074,22 @@ msgstr "{textoValor} pessoas"
 #: src/components/settings/ai/UsagePanel.tsx
 msgid "{tokensEntrada} tokens de entrada ({tokensCache} em cache) · {tokensSaida} de saída · valor exato: US$ {custoExato}"
 msgstr "{tokensEntrada} tokens de entrada ({tokensCache} em cache) · {tokensSaida} de saída · valor exato: US$ {custoExato}"
+
+#: src/hooks/useBulkConversationSelection.ts
+msgid "{total} conversa arquivada"
+msgstr "{total} conversa arquivada"
+
+#: src/hooks/useBulkConversationSelection.ts
+msgid "{total} conversa desarquivada"
+msgstr "{total} conversa desarquivada"
+
+#: src/hooks/useBulkConversationSelection.ts
+msgid "{total} conversas arquivadas"
+msgstr "{total} conversas arquivadas"
+
+#: src/hooks/useBulkConversationSelection.ts
+msgid "{total} conversas desarquivadas"
+msgstr "{total} conversas desarquivadas"
 
 #: src/components/inbox/FollowUpChip.tsx
 msgid "{total} follow-ups da IA"
@@ -1892,6 +1920,10 @@ msgstr "Abrindo"
 msgid "Abrindo a conversa…"
 msgstr "Abrindo a conversa…"
 
+#: src/hooks/useCopilotStream.ts
+msgid "abrindo lead"
+msgstr "abrindo lead"
+
 #: src/components/onboarding-chat/OnboardingTestScreen.tsx
 msgid "Abrindo o teste…"
 msgstr "Abrindo o teste…"
@@ -1984,6 +2016,7 @@ msgid "Abrir o lead {titulo} no funil"
 msgstr "Abrir o lead {titulo} no funil"
 
 #: src/components/tasks/detail/TaskFields.tsx
+#: src/components/tasks/TaskKanbanBoard.tsx
 msgid "Abrir o lead {tituloLead} no funil"
 msgstr "Abrir o lead {tituloLead} no funil"
 
@@ -2009,6 +2042,10 @@ msgstr "Abrir tarefa"
 #: src/components/TasksPage.tsx
 msgid "Abrir tarefa {taskTitle}"
 msgstr "Abrir tarefa {taskTitle}"
+
+#: src/components/tasks/TaskKanbanBoard.tsx
+msgid "Abrir tarefa {tituloTarefa}"
+msgstr "Abrir tarefa {tituloTarefa}"
 
 #: src/components/DashboardOverview.tsx
 msgid "Abrir tarefas"
@@ -2483,6 +2520,10 @@ msgstr "Aguardando troca de senha"
 msgid "Aguarde a tradução para revisar e enviar."
 msgstr "Aguarde a tradução para revisar e enviar."
 
+#: src/hooks/useCopilotStream.ts
+msgid "Aguarde um instante e tente de novo."
+msgstr "Aguarde um instante e tente de novo."
+
 #: src/components/onboarding/v2/StepDone.tsx
 msgid "Ainda falta"
 msgstr "Ainda falta"
@@ -2585,6 +2626,7 @@ msgstr "Alimentos e bebidas"
 #: src/components/leads/LeadsListView.tsx
 #: src/components/tasks/detail/TaskActionsBar.tsx
 #: src/components/tasks/TaskFiltersBar.tsx
+#: src/components/tasks/TaskKanbanBoard.tsx
 msgid "Alta"
 msgstr "Alta"
 
@@ -2612,6 +2654,10 @@ msgstr "Alterar"
 #: src/components/onboarding/v2/StepBusiness.tsx
 msgid "Alterar em Configurações"
 msgstr "Alterar em Configurações"
+
+#: src/components/ui/AvatarUpload.tsx
+msgid "Alterar foto"
+msgstr "Alterar foto"
 
 #: src/components/funnel/useFunnelBulkActions.ts
 msgid "Alterar o responsável de {selectedCount} leads?"
@@ -2677,6 +2723,8 @@ msgstr "Android (Google Contatos)"
 
 #: src/components/landing/kit/Composer.tsx
 #: src/components/support/SupportAttachments.tsx
+#: src/components/ui/FileUploadButton.tsx
+#: src/components/ui/FileUploadButton.tsx
 msgid "Anexar arquivo"
 msgstr "Anexar arquivo"
 
@@ -2701,6 +2749,7 @@ msgstr "Anexo indisponível"
 
 #: src/components/AuditLogs.tsx
 #: src/components/calendar/CalendarHeader.tsx
+#: src/components/ui/Pagination.tsx
 msgid "Anterior"
 msgstr "Anterior"
 
@@ -2975,6 +3024,10 @@ msgstr "Arquivo .vcf com um ou vários contatos"
 msgid "arquivo (só o nome chega)"
 msgstr "arquivo (só o nome chega)"
 
+#: src/components/ui/FileDropZone.tsx
+msgid "Arquivo acima do limite de {sizeLabel}. Divida a planilha e envie em partes."
+msgstr "Arquivo acima do limite de {sizeLabel}. Divida a planilha e envie em partes."
+
 #: src/components/settings/DataSection.tsx
 #: src/components/settings/ImportWizard.tsx
 msgid "Arquivo com as linhas de erro baixado"
@@ -3016,9 +3069,17 @@ msgstr "Arquivos CSV saem com BOM (abrem direto no Excel e no LibreOffice) e dat
 msgid "Arrastar campo"
 msgstr "Arrastar campo"
 
+#: src/components/ui/FileDropZone.tsx
+msgid "Arraste o arquivo aqui ou <0>clique para escolher</0>"
+msgstr "Arraste o arquivo aqui ou <0>clique para escolher</0>"
+
 #: src/components/copilot/CopilotFab.tsx
 msgid "Arraste para reposicionar"
 msgstr "Arraste para reposicionar"
+
+#: src/components/tasks/TaskKanbanBoard.tsx
+msgid "Arraste tarefas para cá"
+msgstr "Arraste tarefas para cá"
 
 #: src/components/forms/builder/ThemePanel.tsx
 msgid "Arredondado"
@@ -3603,6 +3664,10 @@ msgstr "Avisos"
 msgid "Avisos automáticos para outros sistemas"
 msgstr "Avisos automáticos para outros sistemas"
 
+#: src/hooks/usePushSubscription.ts
+msgid "Avisos desligados neste aparelho"
+msgstr "Avisos desligados neste aparelho"
+
 #: src/components/onboarding/v2/StepAttendant.tsx
 msgid "Avisos do rascunho"
 msgstr "Avisos do rascunho"
@@ -3612,6 +3677,7 @@ msgid "Avisos e aplicativo"
 msgstr "Avisos e aplicativo"
 
 #: src/components/notifications/PushActivationCard.tsx
+#: src/hooks/usePushSubscription.ts
 msgid "Avisos ligados neste aparelho"
 msgstr "Avisos ligados neste aparelho"
 
@@ -3674,6 +3740,7 @@ msgstr "Bairro"
 #: src/components/leads/LeadsListView.tsx
 #: src/components/tasks/detail/TaskActionsBar.tsx
 #: src/components/tasks/TaskFiltersBar.tsx
+#: src/components/tasks/TaskKanbanBoard.tsx
 msgid "Baixa"
 msgstr "Baixa"
 
@@ -3799,6 +3866,10 @@ msgstr "Botões com URL dinâmica"
 msgid "Busca que acha de verdade"
 msgstr "Busca que acha de verdade"
 
+#: src/hooks/useCopilotStream.ts
+msgid "buscando contatos"
+msgstr "buscando contatos"
+
 #: src/components/settings/billing/BillingAddressFields.tsx
 msgid "Buscando o CEP…"
 msgstr "Buscando o CEP…"
@@ -3806,6 +3877,10 @@ msgstr "Buscando o CEP…"
 #: src/components/inbox/GroupMentionComposer.tsx
 msgid "Buscando…"
 msgstr "Buscando…"
+
+#: src/components/ui/SearchInput.tsx
+msgid "Buscar"
+msgstr "Buscar"
 
 #: src/components/leads/detail/LeadContactBlock.tsx
 msgid "Buscar contato"
@@ -3969,6 +4044,10 @@ msgstr "Caixa de Seleção"
 #: src/components/campaigns/steps/StepReview.tsx
 msgid "calculado no lançamento"
 msgstr "calculado no lançamento"
+
+#: src/hooks/useCopilotStream.ts
+msgid "calculando métricas"
+msgstr "calculando métricas"
 
 #: src/components/campaigns/steps/StepAudience.tsx
 msgid "calculando…"
@@ -4178,6 +4257,7 @@ msgstr "Canal simulado"
 #: src/components/settings/ImportWizard.tsx
 #: src/components/tasks/detail/TaskFields.tsx
 #: src/components/tasks/TaskFiltersBar.tsx
+#: src/components/tasks/TaskKanbanBoard.tsx
 msgid "Cancelada"
 msgstr "Cancelada"
 
@@ -4378,6 +4458,7 @@ msgstr "Carregando..."
 #: src/components/settings/billing/InvoicesCard.tsx
 #: src/components/settings/channels/ChannelOwnersControl.tsx
 #: src/components/settings/PrivateContactsCard.tsx
+#: src/components/ui/Spinner.tsx
 msgid "Carregando…"
 msgstr "Carregando…"
 
@@ -4513,6 +4594,10 @@ msgstr "Chave API criada!"
 msgid "Chave API revogada!"
 msgstr "Chave API revogada!"
 
+#: src/components/ui/ApiKeyRevealModal.tsx
+msgid "Chave copiada"
+msgstr "Chave copiada"
+
 #: src/components/team/MemberDetailSlideOver.tsx
 msgid "Chave criada!"
 msgstr "Chave criada!"
@@ -4524,6 +4609,10 @@ msgstr "Chave de API"
 #: src/components/team/InviteMemberModal.tsx
 msgid "Chave de integração"
 msgstr "Chave de integração"
+
+#: src/components/ui/ApiKeyRevealModal.tsx
+msgid "Chave de integração criada"
+msgstr "Chave de integração criada"
 
 #: src/components/inbox/ImageDescription.tsx
 msgid "Chave Pix"
@@ -4754,6 +4843,10 @@ msgstr "Coluna"
 #: src/components/tasks/ColumnsEditorModal.tsx
 msgid "Coluna criada"
 msgstr "Coluna criada"
+
+#: src/components/tasks/TaskKanbanBoard.tsx
+msgid "Coluna de conclusão"
+msgstr "Coluna de conclusão"
 
 #: src/components/tasks/ColumnsEditorModal.tsx
 msgid "Coluna excluída"
@@ -5030,6 +5123,7 @@ msgstr "Comunidade HNBCRM"
 #: src/components/tasks/detail/TaskDetailSlideOver.tsx
 #: src/components/tasks/detail/TaskFields.tsx
 #: src/components/tasks/TaskFiltersBar.tsx
+#: src/components/tasks/TaskKanbanBoard.tsx
 #: src/components/TasksPage.tsx
 msgid "Concluída"
 msgstr "Concluída"
@@ -5391,6 +5485,26 @@ msgstr "Consulta a sua agenda"
 #: src/components/settings/channels/PairingPanel.tsx
 msgid "Consultando a conexão…"
 msgstr "Consultando a conexão…"
+
+#: src/hooks/useCopilotStream.ts
+msgid "consultando a equipe"
+msgstr "consultando a equipe"
+
+#: src/hooks/useCopilotStream.ts
+msgid "consultando o funil"
+msgstr "consultando o funil"
+
+#: src/hooks/useCopilotStream.ts
+msgid "consultando o guia do atendente"
+msgstr "consultando o guia do atendente"
+
+#: src/hooks/useCopilotStream.ts
+msgid "consultando pipelines"
+msgstr "consultando pipelines"
+
+#: src/hooks/useCopilotStream.ts
+msgid "consultando respostas rápidas"
+msgstr "consultando respostas rápidas"
 
 #: src/components/settings/ExternalAgendaSection.tsx
 msgid "Consultar a agenda externa"
@@ -5886,6 +6000,7 @@ msgstr "Copia estas preferências (atalho, matriz, silêncio, pedido urgente e p
 
 #: src/components/team/InviteMemberModal.tsx
 #: src/components/team/InviteMemberModal.tsx
+#: src/components/ui/ApiKeyRevealModal.tsx
 msgid "Copiada"
 msgstr "Copiada"
 
@@ -5907,12 +6022,17 @@ msgstr "Copiado!"
 #: src/components/forms/builder/EmbedConfigPanel.tsx
 #: src/components/inbox/SpecialMessageCard.tsx
 #: src/components/settings/channels/ChannelCard.tsx
+#: src/components/ui/Markdown.tsx
 msgid "Copiar"
 msgstr "Copiar"
 
 #: src/components/forms/builder/PublishDialog.tsx
 msgid "Copiar {label}"
 msgstr "Copiar {label}"
+
+#: src/components/ui/ApiKeyRevealModal.tsx
+msgid "Copiar chave"
+msgstr "Copiar chave"
 
 #: src/components/team/MemberDetailSlideOver.tsx
 msgid "Copiar Chave"
@@ -5923,6 +6043,7 @@ msgid "Copiar chave de integração"
 msgstr "Copiar chave de integração"
 
 #: src/components/settings/channels/PairingPanel.tsx
+#: src/components/ui/Markdown.tsx
 msgid "Copiar código"
 msgstr "Copiar código"
 
@@ -7478,6 +7599,7 @@ msgstr "e-mail"
 #: src/components/onboarding/v2/StepTeam.tsx
 #: src/components/settings/LeadSourcesPanel.tsx
 #: src/components/tasks/TaskFiltersBar.tsx
+#: src/components/tasks/TaskKanbanBoard.tsx
 msgid "E-mail"
 msgstr "E-mail"
 
@@ -7719,6 +7841,7 @@ msgstr "Em poucos passos seu CRM e seu Atendente IA ficam prontos."
 #: src/components/forms/FormSubmissionsPage.tsx
 #: src/components/forms/FormSubmissionsPage.tsx
 #: src/components/tasks/TaskFiltersBar.tsx
+#: src/components/tasks/TaskKanbanBoard.tsx
 #: src/components/TasksPage.tsx
 msgid "Em progresso"
 msgstr "Em progresso"
@@ -8000,6 +8123,10 @@ msgstr "Enviando..."
 msgid "Enviando…"
 msgstr "Enviando…"
 
+#: src/components/ui/FileUploadButton.tsx
+msgid "Enviando... {progress}%"
+msgstr "Enviando... {progress}%"
+
 #: src/components/forms/builder/FormSettingsPanel.tsx
 #: src/components/forms/builder/ThemePanel.tsx
 #: src/components/inbox/ComposerView.tsx
@@ -8196,6 +8323,10 @@ msgstr "Erro"
 #: src/components/forms/FormExperimentPage.tsx
 msgid "Erro desconhecido"
 msgstr "Erro desconhecido"
+
+#: src/hooks/useCopilotStream.ts
+msgid "Erro inesperado ao falar com o copiloto"
+msgstr "Erro inesperado ao falar com o copiloto"
 
 #: src/components/contacts/useBulkContactRelation.ts
 msgid "erro no servidor"
@@ -8681,6 +8812,7 @@ msgstr "Etapa: {currentStepNumber}"
 #: src/components/CreateViewModal.tsx
 #: src/components/forms/FormBuilderPage.tsx
 #: src/components/pipeline/FunnelEditor.tsx
+#: src/components/ui/Stepper.tsx
 msgid "Etapas"
 msgstr "Etapas"
 
@@ -8720,6 +8852,14 @@ msgstr "Etiqueta aplicada a {n} lead"
 #: src/components/funnel/useFunnelBulkActions.ts
 msgid "Etiqueta aplicada a {n} leads"
 msgstr "Etiqueta aplicada a {n} leads"
+
+#: src/hooks/useBulkConversationSelection.ts
+msgid "Etiqueta aplicada a {total} conversa"
+msgstr "Etiqueta aplicada a {total} conversa"
+
+#: src/hooks/useBulkConversationSelection.ts
+msgid "Etiqueta aplicada a {total} conversas"
+msgstr "Etiqueta aplicada a {total} conversas"
 
 #: src/components/tasks/LabelPicker.tsx
 msgid "Etiqueta criada"
@@ -9290,6 +9430,10 @@ msgstr "Exemplo: tradução automática"
 msgid "Exibe o logo HNBCRM no rodapé do formulário"
 msgstr "Exibe o logo HNBCRM no rodapé do formulário"
 
+#: src/components/ui/Pagination.tsx
+msgid "Exibindo {start}–{end} de {total} registros"
+msgstr "Exibindo {start}–{end} de {total} registros"
+
 #: src/components/inbox/ConversationThread.tsx
 msgid "Exibindo as últimas {MESSAGES_MAX_LIMIT} mensagens"
 msgstr "Exibindo as últimas {MESSAGES_MAX_LIMIT} mensagens"
@@ -9577,6 +9721,9 @@ msgstr "Fechando como perdido…"
 #: src/components/settings/ImportWizard.tsx
 #: src/components/team/InviteMemberModal.tsx
 #: src/components/team/MemberDetailSlideOver.tsx
+#: src/components/ui/ApiKeyRevealModal.tsx
+#: src/components/ui/Modal.tsx
+#: src/components/ui/SlideOver.tsx
 msgid "Fechar"
 msgstr "Fechar"
 
@@ -9795,6 +9942,7 @@ msgstr "follow-up"
 #: src/components/calendar/constants.ts
 #: src/components/CreateTaskModal.tsx
 #: src/components/tasks/TaskFiltersBar.tsx
+#: src/components/tasks/TaskKanbanBoard.tsx
 msgid "Follow-up"
 msgstr "Follow-up"
 
@@ -9886,6 +10034,14 @@ msgstr "Forma de pagamento: "
 msgid "Formal"
 msgstr "Formal"
 
+#: src/components/ui/AvatarUpload.tsx
+msgid "Formato inválido. Use JPEG, PNG, WebP ou GIF."
+msgstr "Formato inválido. Use JPEG, PNG, WebP ou GIF."
+
+#: src/components/ui/FileDropZone.tsx
+msgid "Formato não aceito. Envie um arquivo {extensionLabel}."
+msgstr "Formato não aceito. Envie um arquivo {extensionLabel}."
+
 #: src/components/forms/FormAnalyticsPage.tsx
 msgid "Formulário"
 msgstr "Formulário"
@@ -9975,6 +10131,10 @@ msgstr "Forneça pelo menos um nome, e-mail, telefone ou empresa"
 #: src/components/central/centralFormat.ts
 msgid "Fornecedores"
 msgstr "Fornecedores"
+
+#: src/components/ui/AvatarUpload.tsx
+msgid "Foto atualizada"
+msgstr "Foto atualizada"
 
 #: src/lib/usageProjection.ts
 msgid "Franquia esgotada"
@@ -10714,6 +10874,10 @@ msgstr "imagem (lida pela IA)"
 msgid "Imagem do cabeçalho"
 msgstr "Imagem do cabeçalho"
 
+#: src/components/ui/AvatarUpload.tsx
+msgid "Imagem muito grande. Máximo 5MB."
+msgstr "Imagem muito grande. Máximo 5MB."
+
 #: src/components/campaigns/steps/StepMessage.tsx
 msgid "Imagem, vídeo (mp4 ≤16 MB), áudio ou documento. Só o primeiro anexo vai na mensagem."
 msgstr "Imagem, vídeo (mp4 ≤16 MB), áudio ou documento. Só o primeiro anexo vai na mensagem."
@@ -11174,6 +11338,10 @@ msgstr "Ir para o painel"
 msgid "Ir para o Painel"
 msgstr "Ir para o Painel"
 
+#: src/components/ui/Stepper.tsx
+msgid "Ir para o passo {numeroPasso}: {nomeDoPasso}"
+msgstr "Ir para o passo {numeroPasso}: {nomeDoPasso}"
+
 #: src/components/support/NewTicketForm.tsx
 msgid "Isso está me impedindo de trabalhar"
 msgstr "Isso está me impedindo de trabalhar"
@@ -11552,6 +11720,10 @@ msgstr "Lendo imagem…"
 msgid "Lendo o arquivo e detectando as colunas…"
 msgstr "Lendo o arquivo e detectando as colunas…"
 
+#: src/hooks/useCopilotStream.ts
+msgid "lendo o atendente"
+msgstr "lendo o atendente"
+
 #: src/components/contacts/phoneImport/PhoneContactsImportPage.tsx
 msgid "Lendo os contatos…"
 msgstr "Lendo os contatos…"
@@ -11626,6 +11798,7 @@ msgstr "Liga quando você conectar o WhatsApp"
 #: src/components/calendar/TaskQuickView.tsx
 #: src/components/CreateTaskModal.tsx
 #: src/components/tasks/TaskFiltersBar.tsx
+#: src/components/tasks/TaskKanbanBoard.tsx
 msgid "Ligação"
 msgstr "Ligação"
 
@@ -11694,6 +11867,14 @@ msgstr "Limite de envios (opcional)"
 msgid "Limite de respostas seguidas"
 msgstr "Limite de respostas seguidas"
 
+#: src/components/tasks/TaskKanbanBoard.tsx
+msgid "Limite de trabalho em progresso excedido"
+msgstr "Limite de trabalho em progresso excedido"
+
+#: src/components/tasks/TaskKanbanBoard.tsx
+msgid "Limite de trabalho em progresso: {wipLimit}"
+msgstr "Limite de trabalho em progresso: {wipLimit}"
+
 #: src/components/tasks/ColumnsEditorModal.tsx
 msgid "Limite de WIP da coluna {columnName}"
 msgstr "Limite de WIP da coluna {columnName}"
@@ -11738,6 +11919,7 @@ msgid "Limpar"
 msgstr "Limpar"
 
 #: src/components/TasksPage.tsx
+#: src/components/ui/SearchInput.tsx
 msgid "Limpar busca"
 msgstr "Limpar busca"
 
@@ -11849,6 +12031,14 @@ msgstr "Lista de opções"
 #: src/components/settings/CustomFieldsPanel.tsx
 msgid "Lista de várias opções"
 msgstr "Lista de várias opções"
+
+#: src/hooks/useCopilotStream.ts
+msgid "listando leads"
+msgstr "listando leads"
+
+#: src/hooks/useCopilotStream.ts
+msgid "listando tarefas"
+msgstr "listando tarefas"
 
 #: src/components/calendar/CalendarEventModal.tsx
 msgid "Local"
@@ -12110,6 +12300,14 @@ msgstr "Máximo"
 msgid "Máximo {noRepeatMax} (uma a menos que o total, senão não sobra nada para sortear)."
 msgstr "Máximo {noRepeatMax} (uma a menos que o total, senão não sobra nada para sortear)."
 
+#: src/hooks/useAttachmentUpload.ts
+msgid "Máximo de {MAX_ATTACHMENTS} arquivos por mensagem"
+msgstr "Máximo de {MAX_ATTACHMENTS} arquivos por mensagem"
+
+#: src/components/ui/FileUploadButton.tsx
+msgid "Máximo de {MAX_FILES} arquivos"
+msgstr "Máximo de {MAX_FILES} arquivos"
+
 #: src/components/settings/CentralSection.tsx
 msgid "Máximo de {MAX_IMPORT_ROWS} linhas por vez — divida a planilha."
 msgstr "Máximo de {MAX_IMPORT_ROWS} linhas por vez — divida a planilha."
@@ -12135,6 +12333,7 @@ msgstr "Media"
 #: src/components/leads/LeadsListView.tsx
 #: src/components/tasks/detail/TaskActionsBar.tsx
 #: src/components/tasks/TaskFiltersBar.tsx
+#: src/components/tasks/TaskKanbanBoard.tsx
 msgid "Média"
 msgstr "Média"
 
@@ -12945,6 +13144,7 @@ msgid "Não foi possível anexar agora. Tente de novo em instantes."
 msgstr "Não foi possível anexar agora. Tente de novo em instantes."
 
 #: src/components/inbox/ConversationActionsMenu.tsx
+#: src/hooks/useBulkConversationSelection.ts
 msgid "Não foi possível aplicar a etiqueta."
 msgstr "Não foi possível aplicar a etiqueta."
 
@@ -13142,6 +13342,7 @@ msgid "Não foi possível carregar o resumo dos funis."
 msgstr "Não foi possível carregar o resumo dos funis."
 
 #: src/components/funnel/useFunnelBulkActions.ts
+#: src/hooks/useBulkConversationSelection.ts
 msgid "Não foi possível concluir a ação em lote."
 msgstr "Não foi possível concluir a ação em lote."
 
@@ -13172,6 +13373,11 @@ msgstr "Não foi possível concluir."
 #: src/components/settings/MetaPageSelectionModal.tsx
 msgid "Não foi possível conectar as Páginas"
 msgstr "Não foi possível conectar as Páginas"
+
+#: src/hooks/useCopilotStream.ts
+#: src/hooks/useCopilotStream.ts
+msgid "Não foi possível conectar com o copiloto."
+msgstr "Não foi possível conectar com o copiloto."
 
 #: src/components/settings/channels/MetaForm.tsx
 msgid "Não foi possível conectar número."
@@ -13324,6 +13530,10 @@ msgstr "Não foi possível desligar a execução automática."
 msgid "Não foi possível desligar o módulo do Telegram"
 msgstr "Não foi possível desligar o módulo do Telegram"
 
+#: src/hooks/usePushSubscription.ts
+msgid "Não foi possível desligar os avisos. Tente de novo."
+msgstr "Não foi possível desligar os avisos. Tente de novo."
+
 #: src/components/forms/builder/PublishDialog.tsx
 #: src/components/forms/FormBuilderPage.tsx
 msgid "Não foi possível despublicar o formulário."
@@ -13359,6 +13569,18 @@ msgstr "Não foi possível encerrar. {message}"
 msgid "Não foi possível entrar no grupo."
 msgstr "Não foi possível entrar no grupo."
 
+#: src/hooks/useAttachmentUpload.ts
+msgid "Não foi possível enviar {nome}."
+msgstr "Não foi possível enviar {nome}."
+
+#: src/components/ui/AvatarUpload.tsx
+msgid "Não foi possível enviar a foto."
+msgstr "Não foi possível enviar a foto."
+
+#: src/components/ui/AvatarUpload.tsx
+msgid "Não foi possível enviar a imagem."
+msgstr "Não foi possível enviar a imagem."
+
 #: src/components/handoffs/HandoffPeekSlideOver.tsx
 msgid "Não foi possível enviar a instrução. Tente de novo."
 msgstr "Não foi possível enviar a instrução. Tente de novo."
@@ -13383,6 +13605,10 @@ msgstr "Não foi possível enviar agora. Tente de novo."
 
 #: src/components/LeadDocuments.tsx
 #: src/components/settings/ImportWizard.tsx
+#: src/hooks/useAdminSupportUploads.ts
+#: src/hooks/useAttachmentUpload.ts
+#: src/hooks/useCustomerSupportUploads.ts
+#: src/hooks/useSupportUploads.ts
 msgid "Não foi possível enviar o arquivo."
 msgstr "Não foi possível enviar o arquivo."
 
@@ -13606,6 +13832,10 @@ msgstr "Não foi possível ligar o módulo do Telegram"
 msgid "Não foi possível ligar os avisos."
 msgstr "Não foi possível ligar os avisos."
 
+#: src/hooks/usePushSubscription.ts
+msgid "Não foi possível ligar os avisos. Tente de novo."
+msgstr "Não foi possível ligar os avisos. Tente de novo."
+
 #: src/components/campaigns/steps/StepAudience.tsx
 msgid "Não foi possível limpar."
 msgstr "Não foi possível limpar."
@@ -13618,6 +13848,7 @@ msgstr "Não foi possível marcar as notificações como lidas."
 msgid "Não foi possível montar a operação."
 msgstr "Não foi possível montar a operação."
 
+#: src/components/tasks/TaskKanbanBoard.tsx
 #: src/components/TasksPage.tsx
 msgid "Não foi possível mover a tarefa."
 msgstr "Não foi possível mover a tarefa."
@@ -15744,6 +15975,7 @@ msgstr "Ocultar"
 
 #: src/components/team/MemberDetailSlideOver.tsx
 #: src/components/team/MemberDetailSlideOver.tsx
+#: src/components/ui/ApiKeyRevealModal.tsx
 msgid "Ocultar chave"
 msgstr "Ocultar chave"
 
@@ -16172,6 +16404,10 @@ msgstr "Pagador"
 msgid "Página {paginaAtual}"
 msgstr "Página {paginaAtual}"
 
+#: src/components/ui/Pagination.tsx
+msgid "Página anterior"
+msgstr "Página anterior"
+
 #: src/components/landing/featuresCatalog.ts
 msgid "Página de novidades"
 msgstr "Página de novidades"
@@ -16189,6 +16425,10 @@ msgstr "Página de sucesso"
 #: src/components/settings/MetaChannelCards.tsx
 msgid "Página desconectada"
 msgstr "Página desconectada"
+
+#: src/components/ui/Pagination.tsx
+msgid "Paginação"
+msgstr "Paginação"
 
 #: src/components/settings/CentralSection.tsx
 msgid "Painel em tempo real com KPIs por hotel, campanha e departamento (menu \"Relatórios\")."
@@ -16424,6 +16664,10 @@ msgstr "Passar para cartão automático?"
 msgid "Passo {passo}: "
 msgstr "Passo {passo}: "
 
+#: src/components/ui/Stepper.tsx
+msgid "Passo {passoAtual} de {totalPassos} · {nomePassoAtual}"
+msgstr "Passo {passoAtual} de {totalPassos} · {nomePassoAtual}"
+
 #: src/components/onboarding/v2/OnboardingWizardV2View.tsx
 msgid "Passos da configuração inicial"
 msgstr "Passos da configuração inicial"
@@ -16614,6 +16858,7 @@ msgstr "Pelo menos {MIN_PASSWORD_LENGTH} caracteres."
 #: src/components/handoffs/AttentionRow.tsx
 #: src/components/tasks/detail/TaskFields.tsx
 #: src/components/tasks/TaskFiltersBar.tsx
+#: src/components/tasks/TaskKanbanBoard.tsx
 #: src/components/TasksPage.tsx
 msgid "Pendente"
 msgstr "Pendente"
@@ -16745,6 +16990,7 @@ msgstr "Peso de tráfego para {nomeVariante}"
 
 #: src/components/CreateTaskModal.tsx
 #: src/components/tasks/TaskFiltersBar.tsx
+#: src/components/tasks/TaskKanbanBoard.tsx
 msgid "Pesquisa"
 msgstr "Pesquisa"
 
@@ -17350,6 +17596,34 @@ msgstr "Pronto. Você não vai mais receber esses e-mails. Os avisos de falha de
 msgid "Pronto. Você pode rever este tutorial quando quiser, pelo menu de ajuda."
 msgstr "Pronto. Você pode rever este tutorial quando quiser, pelo menu de ajuda."
 
+#: src/hooks/useCopilotStream.ts
+msgid "propondo ajuste de áudio e imagens"
+msgstr "propondo ajuste de áudio e imagens"
+
+#: src/hooks/useCopilotStream.ts
+msgid "propondo ajuste de follow-up"
+msgstr "propondo ajuste de follow-up"
+
+#: src/hooks/useCopilotStream.ts
+msgid "propondo ajuste no atendente"
+msgstr "propondo ajuste no atendente"
+
+#: src/hooks/useCopilotStream.ts
+msgid "propondo ajuste no conhecimento do atendente"
+msgstr "propondo ajuste no conhecimento do atendente"
+
+#: src/hooks/useCopilotStream.ts
+msgid "propondo o horário do atendente"
+msgstr "propondo o horário do atendente"
+
+#: src/hooks/useCopilotStream.ts
+msgid "propondo o modo do atendente"
+msgstr "propondo o modo do atendente"
+
+#: src/hooks/useCopilotStream.ts
+msgid "propondo regras de repasse"
+msgstr "propondo regras de repasse"
+
 #: src/components/calendar/TaskQuickView.tsx
 #: src/components/LeadDocuments.tsx
 #: src/components/LeadDocuments.tsx
@@ -17377,9 +17651,14 @@ msgstr "Provedor"
 msgid "Provedor de tradução"
 msgstr "Provedor de tradução"
 
+#: src/components/ui/Pagination.tsx
+msgid "Próxima página"
+msgstr "Próxima página"
+
 #: src/components/AuditLogs.tsx
 #: src/components/calendar/CalendarHeader.tsx
 #: src/components/groups/posts/GroupPostWizard.tsx
+#: src/components/ui/Pagination.tsx
 msgid "Próximo"
 msgstr "Próximo"
 
@@ -17546,6 +17825,10 @@ msgstr "Qualificado"
 #: src/components/campaigns/steps/StepAudience.tsx
 msgid "Qualquer"
 msgstr "Qualquer"
+
+#: src/components/ui/FileDropZone.tsx
+msgid "qualquer arquivo"
+msgstr "qualquer arquivo"
 
 #: src/components/forms/builder/ConditionalLogicEditor.tsx
 msgid "Qualquer condição"
@@ -18179,6 +18462,11 @@ msgstr "Relatórios diários"
 msgid "Remover"
 msgstr "Remover"
 
+#: src/components/ui/FileDropZone.tsx
+#: src/components/ui/FileUploadButton.tsx
+msgid "Remover {name}"
+msgstr "Remover {name}"
+
 #: src/components/notifications/MyDevicesList.tsx
 msgid "Remover {nome}"
 msgstr "Remover {nome}"
@@ -18624,6 +18912,7 @@ msgstr "Retrato de Eric Milfont"
 #: src/components/calendar/TaskQuickView.tsx
 #: src/components/CreateTaskModal.tsx
 #: src/components/tasks/TaskFiltersBar.tsx
+#: src/components/tasks/TaskKanbanBoard.tsx
 msgid "Reunião"
 msgstr "Reunião"
 
@@ -18635,6 +18924,10 @@ msgstr "Reuniões"
 #: src/components/team/InviteMemberModal.tsx
 msgid "Revelar"
 msgstr "Revelar"
+
+#: src/components/ui/ApiKeyRevealModal.tsx
+msgid "Revelar chave"
+msgstr "Revelar chave"
 
 #: src/components/campaigns/wizardState.ts
 #: src/components/groups/posts/GroupPostWizard.tsx
@@ -18901,6 +19194,10 @@ msgstr "Salvar teto"
 #: src/components/team/MemberDetailSlideOver.tsx
 msgid "Salve em local seguro. Não será exibida novamente."
 msgstr "Salve em local seguro. Não será exibida novamente."
+
+#: src/components/ui/ApiKeyRevealModal.tsx
+msgid "Salve esta chave em local seguro. Você não poderá vê-la novamente."
+msgstr "Salve esta chave em local seguro. Você não poderá vê-la novamente."
 
 #: src/components/team/InviteMemberModal.tsx
 msgid "Salve esta chave em local seguro. Você não poderá vê-la novamente. Use no header <0>X-API-Key</0> das requisições."
@@ -19190,6 +19487,10 @@ msgstr "Sem código do país, assumimos +{defaultDial} ({defaultCountryName}). P
 msgid "Sem código do país, assumimos +{defaultDial}. Para outro país, digite com +, ex.: +1 212 555 1234."
 msgstr "Sem código do país, assumimos +{defaultDial}. Para outro país, digite com +, ex.: +1 212 555 1234."
 
+#: src/components/tasks/TaskKanbanBoard.tsx
+msgid "Sem coluna"
+msgstr "Sem coluna"
+
 #: src/components/landing/sections/S5HowItStarts.tsx
 msgid "Sem conectar número"
 msgstr "Sem conectar número"
@@ -19341,6 +19642,7 @@ msgstr "sem nome"
 #: src/components/inbox/NewConversationModal.tsx
 #: src/components/leads/detail/LeadContactBlock.tsx
 #: src/components/tasks/detail/TaskFields.tsx
+#: src/components/tasks/TaskKanbanBoard.tsx
 msgid "Sem nome"
 msgstr "Sem nome"
 
@@ -19536,6 +19838,10 @@ msgstr "Servidor próprio: disponível"
 #: src/components/settings/TranslationPanel.tsx
 msgid "Servidor próprio: indisponível"
 msgstr "Servidor próprio: indisponível"
+
+#: src/hooks/useCopilotStream.ts
+msgid "Sessão expirada — faça login novamente"
+msgstr "Sessão expirada — faça login novamente"
 
 #: src/components/forms/FormSubmissionsPage.tsx
 msgid "Sessão: <0>{sessionShort}...</0>"
@@ -19898,6 +20204,10 @@ msgstr "Som de aviso ligado"
 msgid "Somente .csv · até 10 MB · máximo de 10.000 linhas"
 msgstr "Somente .csv · até 10 MB · máximo de 10.000 linhas"
 
+#: src/components/ui/FileDropZone.tsx
+msgid "Somente {extensionLabel} · até {sizeLabel}"
+msgstr "Somente {extensionLabel} · até {sizeLabel}"
+
 #: src/components/inbox/EmojiPickerButton.tsx
 msgid "Sorrisos"
 msgstr "Sorrisos"
@@ -20116,6 +20426,8 @@ msgstr "Também serve: {nome} · {preco}/mês"
 #: src/components/tasks/detail/TaskDetailSlideOver.tsx
 #: src/components/tasks/detail/TaskDetailSlideOver.tsx
 #: src/components/tasks/TaskFiltersBar.tsx
+#: src/components/tasks/TaskKanbanBoard.tsx
+#: src/components/tasks/TaskKanbanBoard.tsx
 #: src/components/TasksPage.tsx
 msgid "Tarefa"
 msgstr "Tarefa"
@@ -20137,6 +20449,7 @@ msgstr "Tarefa concluída"
 msgid "Tarefa concluída, mas ainda há dependências pendentes."
 msgstr "Tarefa concluída, mas ainda há dependências pendentes."
 
+#: src/components/tasks/TaskKanbanBoard.tsx
 #: src/components/TasksPage.tsx
 msgid "Tarefa concluída!"
 msgstr "Tarefa concluída!"
@@ -21505,6 +21818,7 @@ msgstr "Unidades em implantação"
 #: src/components/leads/LeadsListView.tsx
 #: src/components/tasks/detail/TaskActionsBar.tsx
 #: src/components/tasks/TaskFiltersBar.tsx
+#: src/components/tasks/TaskKanbanBoard.tsx
 msgid "Urgente"
 msgstr "Urgente"
 
@@ -22407,6 +22721,9 @@ msgstr "Volta para a conversa de onde parou."
 #: src/components/support/SupportTicketDetail.tsx
 #: src/components/tasks/detail/TaskAiFollowUp.tsx
 #: src/components/team/InviteMemberModal.tsx
+#: src/components/ui/PageHeader.tsx
+#: src/components/ui/PageHeader.tsx
+#: src/components/ui/SlideOver.tsx
 msgid "Voltar"
 msgstr "Voltar"
 

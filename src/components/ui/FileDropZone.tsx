@@ -2,6 +2,8 @@ import { useId, useRef, useState } from "react";
 import { AlertTriangle, FileSpreadsheet, UploadCloud, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { formatFileSize } from "../../../convex/lib/fileValidation";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 
 interface FileDropZoneProps {
   /** Arquivo escolhido (componente controlado). */
@@ -54,7 +56,9 @@ export function FileDropZone({
   const [error, setError] = useState<string | null>(null);
 
   const extensions = parseExtensions(accept);
-  const extensionLabel = extensions.join(", ") || "qualquer arquivo";
+  const extensionLabel = extensions.join(", ") || t`qualquer arquivo`;
+  const sizeLabel = formatFileSize(maxSizeBytes);
+  const removeLabel = (name: string) => t`Remover ${name}`;
   const oversize = file !== null && file.size > maxSizeBytes;
 
   const selectFile = (next: File | null) => {
@@ -64,7 +68,7 @@ export function FileDropZone({
       return;
     }
     if (!hasAcceptedExtension(next.name, accept)) {
-      setError(`Formato não aceito. Envie um arquivo ${extensionLabel}.`);
+      setError(t`Formato não aceito. Envie um arquivo ${extensionLabel}.`);
       onFileChange(null);
       return;
     }
@@ -128,11 +132,10 @@ export function FileDropZone({
         >
           <UploadCloud size={28} className={cn(dragging ? "text-brand-500" : "text-text-muted")} />
           <span className="text-sm text-text-secondary">
-            Arraste o arquivo aqui ou{" "}
-            <span className="font-medium text-brand-500">clique para escolher</span>
+            <Trans>Arraste o arquivo aqui ou <span className="font-medium text-brand-500">clique para escolher</span></Trans>
           </span>
           <span className="text-xs text-text-muted">
-            {hint ?? `Somente ${extensionLabel} · até ${formatFileSize(maxSizeBytes)}`}
+            {hint ?? t`Somente ${extensionLabel} · até ${sizeLabel}`}
           </span>
         </label>
       </div>
@@ -161,7 +164,7 @@ export function FileDropZone({
             onClick={handleRemove}
             disabled={disabled}
             className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-text-muted transition-colors hover:bg-surface-overlay hover:text-semantic-error focus:outline-none focus:ring-2 focus:ring-brand-500 focus:ring-offset-2 focus:ring-offset-surface-base disabled:opacity-50"
-            aria-label={`Remover ${file.name}`}
+            aria-label={removeLabel(file.name)}
           >
             <X size={18} />
           </button>
@@ -171,7 +174,7 @@ export function FileDropZone({
       {oversize && (
         <p className="flex items-start gap-2 text-xs text-semantic-error">
           <AlertTriangle size={14} className="mt-0.5 shrink-0" />
-          Arquivo acima do limite de {formatFileSize(maxSizeBytes)}. Divida a planilha e envie em partes.
+          <Trans>Arquivo acima do limite de {sizeLabel}. Divida a planilha e envie em partes.</Trans>
         </p>
       )}
 

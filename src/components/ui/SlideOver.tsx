@@ -1,3 +1,4 @@
+import { t } from "@lingui/core/macro";
 import { useEffect, useCallback, useId, useRef } from "react";
 import { lockBodyScroll } from "@/lib/scrollLock";
 import { isTopLayer, nextLayerOrder, popLayer, pushLayer, registerLayerElement } from "@/lib/layerStack";
@@ -155,7 +156,7 @@ function SlideOverLayer({
             onClick={onClose}
             // Toque: alvo de 44 px; as margens negativas mantêm a altura do cabeçalho e o ícone no mesmo lugar.
             className="md:hidden inline-flex items-center justify-center p-1.5 -ml-1.5 coarse:-my-1.5 coarse:-ml-3 coarse:min-h-11 coarse:min-w-11 rounded-full text-text-muted hover:text-text-primary hover:bg-surface-overlay transition-colors"
-            aria-label="Voltar"
+            aria-label={t`Voltar`}
           >
             <ArrowLeft size={20} />
           </button>
@@ -172,7 +173,7 @@ function SlideOverLayer({
           <button
             onClick={onClose}
             className="hidden md:block p-1.5 rounded-full text-text-muted hover:text-text-primary hover:bg-surface-overlay transition-colors ml-auto"
-            aria-label="Fechar"
+            aria-label={t`Fechar`}
           >
             <X size={20} />
           </button>

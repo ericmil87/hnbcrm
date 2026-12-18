@@ -1,3 +1,4 @@
+import { t } from "@lingui/core/macro";
 import { useCallback, useRef, useState } from "react";
 import { MAX_ATTACHMENTS, validateAttachment } from "@/lib/supportUi";
 
@@ -57,7 +58,7 @@ export function useSupportUploads(upload: UploadFn, onRejected?: (message: strin
         upload(file, (progress) => patch(key, { progress }))
           .then((saved) => patch(key, { status: "done", progress: 1, fileId: saved.fileId }))
           .catch((e: unknown) => {
-            const message = e instanceof Error && e.message ? e.message : "Não foi possível enviar o arquivo.";
+            const message = e instanceof Error && e.message ? e.message : t`Não foi possível enviar o arquivo.`;
             patch(key, { status: "error", error: message });
           });
       }

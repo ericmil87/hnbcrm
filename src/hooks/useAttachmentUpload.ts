@@ -1,3 +1,4 @@
+import { t } from "@lingui/core/macro";
 import { useRef, useState } from "react";
 import { useMutation } from "convex/react";
 import { toast } from "sonner";
@@ -58,14 +59,15 @@ export function useAttachmentUpload({
       if (opts.strictType && !acceptedUploadMimes(channel, transport)) {
         const base = f.type.split(";")[0].trim().toLowerCase();
         if (!(ACCEPTED_ATTACHMENT_TYPES as readonly string[]).includes(base)) {
-          toast.error(`${f.name}: formato não aceito.`);
+          const nome = f.name;
+          toast.error(t`${nome}: formato não aceito.`);
           return false;
         }
       }
     }
 
     if (uploadedFiles.length + files.length > MAX_ATTACHMENTS) {
-      toast.error(`Máximo de ${MAX_ATTACHMENTS} arquivos por mensagem`);
+      toast.error(t`Máximo de ${MAX_ATTACHMENTS} arquivos por mensagem`);
       return false;
     }
 
@@ -86,7 +88,8 @@ export function useAttachmentUpload({
           body: file,
         });
         if (!response.ok) {
-          throw new Error(`Não foi possível enviar ${file.name}.`);
+          const nome = file.name;
+          throw new Error(t`Não foi possível enviar ${nome}.`);
         }
         const { storageId } = await response.json();
         const dimensions = await measuring;
@@ -106,7 +109,7 @@ export function useAttachmentUpload({
       onFilesUploaded(newFiles);
       return true;
     } catch (error: any) {
-      toast.error(error.message || "Não foi possível enviar o arquivo.");
+      toast.error(error.message || t`Não foi possível enviar o arquivo.`);
       return false;
     } finally {
       busy.current = false;

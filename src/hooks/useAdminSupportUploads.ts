@@ -1,3 +1,4 @@
+import { t } from "@lingui/core/macro";
 import { useCallback } from "react";
 import { useMutation } from "convex/react";
 import { toast } from "sonner";
@@ -18,7 +19,7 @@ export function useAdminSupportUploads(ticketId: Id<"supportTickets">) {
         const storageId = await postToStorage(url, file, onProgress);
         return await saveAttachment({ ticketId, storageId, name: file.name, mimeType: file.type });
       } catch (e) {
-        throw new Error(mutationErrorMessage(e, "Não foi possível enviar o arquivo."));
+        throw new Error(mutationErrorMessage(e, t`Não foi possível enviar o arquivo.`));
       }
     },
     [generateUploadUrl, saveAttachment, ticketId],

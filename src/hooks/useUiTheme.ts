@@ -38,8 +38,10 @@ function writeLocal(theme: UiTheme, userId: string | undefined) {
   }
 }
 
+/* eslint-disable lingui/no-unlocalized-strings -- i18n: revisar (constante de módulo) */
 const SAVE_ERROR =
   "Não foi possível salvar sua preferência de tema. Tente de novo.";
+/* eslint-enable lingui/no-unlocalized-strings */
 
 /** Call only in AuthLayout, before any conditional return. */
 export function useUiTheme(

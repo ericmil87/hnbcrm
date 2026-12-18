@@ -8,6 +8,7 @@ import {
   type TableAlign,
 } from "@/lib/markdown";
 import { cn } from "@/lib/utils";
+import { t } from "@lingui/core/macro";
 
 /**
  * Renderiza Markdown como elementos React (nunca HTML cru) com os tokens do
@@ -172,7 +173,7 @@ function CodeBlock({ lang, value }: { lang: string | null; value: string }) {
       </pre>
       <CopyButton
         text={value}
-        label="Copiar código"
+        label={t`Copiar código`}
         className="absolute right-1.5 top-1.5 opacity-0 transition-opacity focus:opacity-100 group-hover:opacity-100"
       />
     </div>
@@ -181,7 +182,7 @@ function CodeBlock({ lang, value }: { lang: string | null; value: string }) {
 
 export function CopyButton({
   text,
-  label = "Copiar",
+  label = t`Copiar`,
   className,
 }: {
   text: string;

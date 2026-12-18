@@ -5,6 +5,7 @@ import { Id } from "../../../convex/_generated/dataModel";
 import { toast } from "sonner";
 import { Camera, Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { t } from "@lingui/core/macro";
 
 const MAX_FILE_SIZE = 5 * 1024 * 1024; // 5MB
 const ACCEPTED_IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp", "image/gif"];
@@ -63,13 +64,13 @@ export function AvatarUpload({
 
     // Validate type
     if (!ACCEPTED_IMAGE_TYPES.includes(file.type)) {
-      toast.error("Formato inválido. Use JPEG, PNG, WebP ou GIF.");
+      toast.error(t`Formato inválido. Use JPEG, PNG, WebP ou GIF.`);
       return;
     }
 
     // Validate size
     if (file.size > MAX_FILE_SIZE) {
-      toast.error("Imagem muito grande. Máximo 5MB.");
+      toast.error(t`Imagem muito grande. Máximo 5MB.`);
       return;
     }
 
@@ -86,7 +87,7 @@ export function AvatarUpload({
       });
 
       if (!response.ok) {
-        throw new Error("Não foi possível enviar a imagem.");
+        throw new Error(t`Não foi possível enviar a imagem.`);
       }
 
       const { storageId } = await response.json();
@@ -105,9 +106,9 @@ export function AvatarUpload({
 
       // 4. Notify parent
       onPhotoChange(fileId);
-      toast.success("Foto atualizada");
+      toast.success(t`Foto atualizada`);
     } catch (error: any) {
-      toast.error(error.message || "Não foi possível enviar a foto.");
+      toast.error(error.message || t`Não foi possível enviar a foto.`);
     } finally {
       setUploading(false);
     }
@@ -125,7 +126,7 @@ export function AvatarUpload({
           !disabled && !uploading && "cursor-pointer group",
           disabled && "opacity-60 cursor-not-allowed"
         )}
-        aria-label="Alterar foto"
+        aria-label={t`Alterar foto`}
       >
         {currentPhotoUrl ? (
           <img

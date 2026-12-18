@@ -1,3 +1,4 @@
+import { Trans } from "@lingui/react/macro";
 import { cn } from "@/lib/utils";
 
 const sizes = {
@@ -21,7 +22,7 @@ export function Spinner({ size = "md", className }: SpinnerProps) {
       )}
       role="status"
     >
-      <span className="sr-only">Carregando…</span>
+      <span className="sr-only"><Trans>Carregando…</Trans></span>
     </div>
   );
 }

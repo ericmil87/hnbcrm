@@ -6,6 +6,7 @@ import { useKeyboardViewportBox } from "@/hooks/useKeyboardViewportBox";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { cn } from "@/lib/utils";
 import { X } from "lucide-react";
+import { t } from "@lingui/core/macro";
 
 const FOCUSABLE =
   'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
@@ -154,7 +155,7 @@ function ModalLayer({ onClose, title, children, className, triggerRef }: Omit<Mo
             <button
               onClick={onClose}
               className="inline-flex items-center justify-center p-1.5 coarse:min-h-11 coarse:min-w-11 rounded-full text-text-muted hover:text-text-primary hover:bg-surface-raised transition-colors"
-              aria-label="Fechar"
+              aria-label={t`Fechar`}
             >
               <X size={20} />
             </button>

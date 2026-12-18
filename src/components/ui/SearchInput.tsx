@@ -1,3 +1,4 @@
+import { t } from "@lingui/core/macro";
 import { useEffect, useRef, useState } from "react";
 import { Search, X } from "lucide-react";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
@@ -21,7 +22,7 @@ export interface SearchInputProps {
 export function SearchInput({
   value,
   onValueChange,
-  placeholder = "Buscar",
+  placeholder = t`Buscar`,
   onClear,
   debounceMs = 300,
   ariaLabel,
@@ -82,7 +83,7 @@ export function SearchInput({
       {text && (
         <button
           type="button"
-          aria-label="Limpar busca"
+          aria-label={t`Limpar busca`}
           onClick={clear}
           className="absolute right-1 top-1/2 -translate-y-1/2 flex h-8 w-8 coarse:h-11 coarse:w-11 items-center justify-center rounded-full text-text-muted hover:text-text-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
         >
