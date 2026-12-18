@@ -25,3 +25,17 @@ Trechos movidos literalmente do `convex/CLAUDE.md` ao enxugá-lo (identificadore
 - `importRun.ts` — Actions do import: `internalDetectHeaders` (parse + sugestão de mapeamento), `internalRunDryRun` (caps 50 erros/10 preview/10k linhas), `internalRunImport` (lotes de 50, claim por `startedAt`), `internalRunRollback`
 - `lib/importKeys.ts` — Puro: `encodeHeaderKey`/`invalidHeader`/`mappingForHeaders` — compartilhado com front e REST
 - `lib/exportSanitize.ts` — Denylist central de segredos (`*token*`/`*secret*`/`*keyHash*` + caminhos) aplicada a todo doc do backup; verificada por `exportSecurity.test.ts`
+
+## Detalhe movido das regras (convex/CLAUDE.md)
+
+Linhas movidas literalmente ao enxugar o arquivo de origem (identificadores que não existiam em outro lugar do corpus).
+
+| `phoneContactsImport.ts` | Phone contacts (.vcf) import: triage match query, start (selected rows only → `importStagedRows`), chunked processing, undo via the import rollback (`docs/architecture/data-export-import.md`) |
+| `lib/csv.ts` / `importMapping.ts` / `importKeys.ts` / `exportColumns.ts` / `exportSanitize.ts` | RFC 4180 CSV / `suggestMapping`, `coerceAndValidateRow` / `encodeHeaderKey` / columns / denylist |
+
+## Detalhe movido das regras (.claude/rules/backend-invariants.md)
+
+Linhas movidas literalmente ao enxugar o arquivo de origem (identificadores que não existiam em outro lugar do corpus).
+
+- `importJobs.fileId` is optional (phone .vcf import, `source:"phone_vcf"`, has no file): code reading it handles `undefined`. In `importJobBatches.updated[].before`, `relationRestoreLeadIds` is a reserved key (leads archived by an imported relation, restored exactly on rollback), never a contact field. Import batches write `heartbeatAt`; a new import start calls `releaseStaleImports` (`lib/importJobOps.ts`); rollback sets `rolling_back` first and deletes leads only via `hardDeleteLead` + `scheduleLeadCascade`; imported leads are inserted via `insertImportedLead`.
+- Avoid import cycles between `attendant.ts`, `handoffs.ts`, `groupPosts.ts`/`groupPostWorker.ts`: shared code goes to `convex/lib/*Ops.ts`; cross-module triggers go through `ctx.scheduler.runAfter(0, internal.…)`.

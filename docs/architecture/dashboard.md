@@ -126,3 +126,9 @@ Lead apagado, importação desfeita ou lead reaberto depois de ganho continuam c
 `metricsDaily` está em `EXCLUDED_BACKUP_TABLES` (`convex/lib/exportSanitize.ts`): não entra no backup nem na restauração, porque é reconstruível. Está em `ORG_TABLES` de `convex/opsPurge.ts` (apagada com a conta). Não tem cascata por lead ou contato: as linhas não guardam nome, telefone, e-mail nem texto, só contagens por dia e ids de origem/etapa na dimensão.
 
 Nota: o parsing de `METRICS_ROLLUP` e o histórico do passo "1º atendimento da IA" do `/admin` (`opsPlatformAdmin:internalBackfillFirstAiAttendance`, dry run primeiro: `npx convex run opsPlatformAdmin:internalBackfillFirstAiAttendance '{}'`, depois `npx convex run --prod opsPlatformAdmin:internalBackfillFirstAiAttendance '{"dryRun":false}'`) estão em `platform-admin.md`.
+
+## Detalhe movido das regras (convex/CLAUDE.md)
+
+Linhas movidas literalmente ao enxugar o arquivo de origem (identificadores que não existiam em outro lugar do corpus).
+
+| `metrics.ts` / `opsMetrics.ts` / `lib/metricsRollup.ts` / `lib/metricsHooks.ts` / `lib/metricsCatalog.ts` | Painel v2 rollup `metricsDaily` (env `METRICS_ROLLUP`): queries `getToday`/`getSeries` (`reports:view`, `null` for a scope-restricted member) / ops `internalBackfillMetrics` + `internalVerifyMetrics` / single write port (`bumpMetric`, `replaceMetricsDay`; guard `metricsRollupPort.test.ts`) / one-line hooks called by the message, lead, stage and handoff ports / metric catalog imported by the frontend (`docs/architecture/dashboard.md`, `.claude/rules/dashboard.md`) |

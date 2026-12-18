@@ -24,3 +24,10 @@ Quando o gateway devolve `rate_limited` em QUALQUER envio do canal (campanha, po
 ### Atos só de pessoa (rodada de segurança, frente J, 11/12/2026)
 
 Os handlers compartilhados recusam ator agente (`assertHumanActor`, `lib/agentActor.ts`) logo depois da autorização, com 403 `human_ack_required` na REST: `launchCampaignHandler` (todos os aceites: `consentAck`, `bridgeRiskAck`, `newNumberRiskAck`, `groupMembersDmAck`, `overrideAck`), `resumeCampaignHandler`, `retryFailedHandler` quando a campanha está **concluída** (volta a enviar) ou **pausada por `plan_quota`** (o cron do mês retoma sozinho, então reenfileirar ali também decide um envio; nas outras pausas só reenfileira e segue liberado), `removeOptOutHandler` e `groupPosts.activateHandler`. Pausar, cancelar, criar rascunho e adicionar opt-out seguem liberados para o agente com o nível. O Copiloto chama `resumeCampaignHandler` com o membro humano que pediu, e confirma "ativar publicação" por `pendingActions` com o humano que clicou, então nada muda nele.
+
+## Detalhe movido das regras (whatsapp-bridge.md)
+
+Texto literal retirado de `.claude/rules/whatsapp-bridge.md` ao enxugar a regra (a regra mantém só o imperativo).
+
+### Sending (`convex/lib/whatsappDispatch.ts`, `convex/lib/bridgeSend.ts`)
+- Campaign caps live in `convex/lib/campaignPacing.ts` (safe table by number age; hard cap bridge 200/day, 40/h, ≥ 15 s; Meta 80 % of tier); daily/hourly counters in `channelPacing.campaign*` with enforcement.

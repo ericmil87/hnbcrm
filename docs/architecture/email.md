@@ -42,3 +42,9 @@ Trechos movidos literalmente do `convex/CLAUDE.md` ao enxugá-lo (identificadore
 - `lib/emailAddress.ts` — Puro: `normalizeEmail`, `hasEmailShape` (só formato — convite), `isDeliverableEmail` (formato + veto a domínio reservado/de seed), `maskEmailForLog`
 
 - `emailTemplates.ts`: TODO campo de texto é escapado (`escapeStrings`/`escapeHtml`), assunto passa por `line()` (sem quebra de linha, sem entidades) e `href` por `safeUrl` (https, localhost ou caminho `/`). Guard `emailTemplatesEscape.test.ts` renderiza cada evento do dispatcher com `<img onerror>` em todos os campos: template novo sem caso falha.
+
+## Detalhe movido das regras (convex/CLAUDE.md)
+
+Linhas movidas literalmente ao enxugar o arquivo de origem (identificadores que não existiam em outro lugar do corpus).
+
+| `authEntry.ts` / `lib/signInCheck.ts` | Unified entry (P1.8, D16): public no-auth mutation `checkEmailForSignIn({email})` → only `{next:"password"\|"signup"}`, same canonicalizer as login (`authHelpers.resolvePasswordAccount`), fixed window per e-mail in `authEmailThrottle` (key `signin-check <e-mail>`, no global cap, no IP in a mutation); any check failure except `invalid_email` lets the UI pick the path by hand; never creates or changes accounts |

@@ -318,3 +318,309 @@ Regras, garantias e backend em `security.md`, `inbox.md` e `whatsapp-bridge.md`.
 - **Lista pessoal:** `settings/PrivateContactsPanel.tsx`, painel `private-contacts` (`/app/configuracoes?secao=private-contacts`) sem `permission`; visível com o módulo ligado ou com linhas em `listMyIgnoredChats` (`hasPrivateContacts` no `SettingsCtx`, lida em `Settings.tsx` só com o módulo desligado). Quem não tem `settings:view` (atendente padrão) só abre esse painel (`settingsAccess` em `lib/privateContactsUi.ts`; outra `secao` continua negada), com "voltar" para as Conversas. A entrada permanente é "Contatos fora do CRM" no menu ⋯ "Mais ações" da lista de Conversas (celular e computador), só com o módulo ligado: a lista não ganha leitura nova; com o módulo desligado quem tem contatos para devolver usa Configurações ou o link "Minha lista" do aviso.
 - **Recusas de envio** (`Este número está fora do CRM neste WhatsApp.`): `Composer`, `VoiceRecorder` e `ForwardModal` usam `convexErrorOr` (`lib/errors.ts`): texto de `ConvexError` como veio, erro técnico vira a frase genérica. Campanhas: `SKIP_REASON_LABELS.ignored_chat` = "Não enviado por este número" (não revela o motivo).
 - **Extras (PR3).** (1) *Instagram/Messenger:* `canOfferIgnore` aceita WhatsApp, Instagram e Messenger 1 a 1 (`isIgnorableChannel`); a prévia traz `kind` e o diálogo troca as linhas do WhatsApp por linhas do canal (sem "•••" no título quando `phoneLast4` é ""; "No aplicativo do Instagram"/"No Messenger nada muda"); o lote misto diz "Nos aplicativos do WhatsApp, do Instagram e do Messenger nada muda". A lista pessoal usa `ignoredRowTitle` (`displayLabel` da Meta, nunca telefone) e o cartão do admin mostra a nota "sem telefone" e nenhum final nos números da Meta. (2) *Triagem do .vcf:* com o módulo ligado, `inbox:reply` e algum WhatsApp ativo, `PhoneImportTriageView` ganha "Fora do CRM" (só linhas com telefone) e o seletor "WhatsApp para contatos fora do CRM"; `contacts/phoneImport/PhoneOutOfCrmDialog.tsx` soma `previewIgnoreByPhones` em pedaços de `IGNORE_PHONES_CHUNK` (25, espelha `IGNORE_BY_PHONES_CAP`), pede o aceite e roda `setChatsIgnoredByPhones` em sequência, com resumo (tirados, já estavam, inválidos, recusados por motivo, não processados). As linhas tiradas ganham o selo "Fora do CRM" e viram "Não importar". `ignoredChannelId` só segue em `startPhoneContactsImport` quando a pessoa escolheu o número (nunca por padrão); erro do servidor aparece como veio. Teto de 500 telefones por ação (só da tela). Regras puras em `lib/phoneIgnoreUi.ts`. (3) *Ajuda:* `privateContacts/PrivateContactsHelp.tsx` (acordeão, texto em `PRIVATE_CONTACTS_COPY`: o que faz, não desfaz, o que não dá para garantir) no cartão do admin e na lista pessoal. O cartão do Telegram não tem texto de botões em `src/`: nada a mudar.
+
+## Detalhe movido das regras (src/CLAUDE.md)
+
+_Árvore de arquivos e padrões (trechos literais)._
+
+- hooks/useTranslationSettings.ts # translation module flag (`useOrgModules`) + `translation.getInboxSettings` (any member): team language, outbound mode
+- hooks/useInboxFilters.ts    # Conversas filters: `?archived=1`, `?label=<id>`, `?unread=1`, `?mine=1`, `?stage=<id>` and `?ai=on|off` (URL, replace; `applyChipState`); direct/group and channel/account (localStorage); Central queue
+- │                           #   AiStatusChip, AttentionBanner ("N conversas precisam de você · Ver" → /app/repasses; `usePendingAttentionCount`), GroupMenuItems, GroupConversationPanels (+ `useGroupPanels`),
+- │                           #   useGroupMode (group doc + mention names by JID), ScheduledPendingRow, InboxListColumn (list wiring), InboxOverlays (+ `useInboxOverlays`: lead/contact/group panels), ConversationDeepLinkResolver, useConversationHeaderState (typing/window/draft/standby for the header),
+- │                           #   fv2-26 (shared with the lead panel): ConversationThread (messages, upward paging, scroll anchor, mark read; `variant="page"|"embedded"`) + useThreadPaging (pure part in lib/threadPaging.ts) + useMarkReadAndPresence (`useContactTyping`, `useMarkRead`, `useTypingBroadcast`),
+- │                           #   Composer (container) + ComposerView (presentational, tested; pure rules in lib/composerRules.ts; `features={{voice,schedule,internalNote,quickReplies}}`), conversationInteraction (context: reply target, location.state draft, pending jump), useConversationDoc
+- │                           #     MessageTranslation (bolha: tradução principal + "Ver original"; "Traduzindo…"/falha/"Tentar de novo"/"Enviar sem traduzir"; enviada mostra o que o lead recebeu), ConversationLanguageChip (pílula + Popover, sem bandeira; mora no slot `languageControl` do Composer) + LanguageOptions + useConversationLanguage,
+- │                           #     TranslationBanner (apresentacional) + ConversationTranslationBanner (container no topo do ConversationThread: idioma detectado, pergunta, convite para ligar), TranslationPreviewRow (slot `translationPreview`: prévia viva, "Editar", "Sem traduzir", "Idioma incerto · Traduzir como…") + useComposerTranslation (debounce, LRU, teto de 4 s, `decide()`),
+- │                           #     Composer `features={{voice,schedule,internalNote,quickReplies,translation}}` (`translation:false` desliga chip e prévia, ex.: grupos); ComposerView recebe os slots `languageControl`/`translationPreview` (+ `fieldReadOnly` enquanto espera a prévia, `sendingLabel`)
+- onboarding/v2/          # Setup wizard v2 (`/app/configuracao-inicial`, steps 1-8, `?passo=` = current step; also rendered full screen by AuthLayout when shouldShowWizard): OnboardingWizardV2 (container: status/progress/AI queries, resume, defer, complete; "Configurar conversando" leva a /comecar na mesma org), OnboardingWizardV2View + WizardNav (presentational shell), StepBusiness, StepFunnel, StepWhatsapp (ChannelConnectCard variant="wizard"), StepAttendant, StepTest (AttendantSimulator inline), StepExtras (FeatureToggleCard x2), StepTeam, StepDone. `onboarding/OnboardingChecklist.tsx` = Painel "Primeiros passos" v2; `onboarding/WizardInviteResults.tsx` is shared with the team slide-over. The v1 wizard is gone
+- settings/               # registry.ts (SETTINGS_GROUPS/SETTINGS_PANELS: one entry per panel, lazy Component or href; PLANNED_PANEL_IDS), SettingsNavView (presentational), OrgProfilePanel, AppearancePanel + AppearancePicker + ThemePickerModal (theme choice; sidebar/"Mais" open the modal), CustomFieldsPanel, LeadSourcesPanel, advanced/ (ApiKeysPanel, WebhooksPanel: technical terms allowed here), channels/ (ex-`src/components/settings/ChannelsSection.tsx`, dividido no fv2-21; ChannelsPanel = "Números conectados"; ChannelCard, ChannelConnectCard = único fluxo de conectar número (WhatsApp oficial (Meta) × por QR code, aviso de risco, PairingPanel com "Conectar com código" + QR; View apresentacional + container), BridgeQrModal ("Mostrar QR code"), BridgeHistoryPanel, MetaForm, QrCodeConnectForm (bloco "Configuração manual (avançado)"), InstagramPanel = "Instagram e Messenger", useConnectActions.ts concentra as actions de conexão (BridgeQrModal ainda usa useAction direto)), ChannelHealthPanel (7-day stats), DataSection (export/import), ImportWizard (5 steps)
+- - **Auth/org:** `AuthLayout` (`useConvexAuth()`) redirects unauthenticated users to `/entrar`, gates org/onboarding, and passes `<Outlet context={{ organizationId }}>`;
+- - **Navigation:** URL-based; `Sidebar`/`BottomTabBar` derive active state from `useLocation()` via `TAB_ROUTES`/`activeTabForPath()`; `Tab` lives in `lib/routes.ts`; `Sidebar` and `BottomTabBar` only render `NAV_ITEMS` (`lib/nav.ts`, 4 groups; bar = 4 primary items + "Mais" sheet); active item by `activeTabForPath()`; every menu page calls `usePageTitle(VOCAB.x.title)`.
+- - **Public pages:** render `<SEO title description keywords ogImage />` from `@/components/SEO`.
+- - **Lazy routes:** `lazy(() => import("./components/X").then(m => ({ default: m.X })))` wrapped in `LazyRoute` (Suspense + `<Spinner size="lg" />`); the Suspense fallback must be static.
+- - **Scroll:** `<ScrollRestoration />` lives in `AuthLayout.tsx`; the window scrolls (no nested scroll containers).
+- `cn()` from `@/lib/utils`; `lucide-react` icons (no emoji); pills `rounded-full`, cards `rounded-card border border-border bg-surface-raised`.
+
+## Detalhe movido das regras (.claude/rules/frontend.md)
+
+_Regras (trechos literais)._
+
+- Color tokens are RGB channels (`--rgb-surface-base: 15 15 17`) and Tailwind uses `rgb(var(--rgb-x) / <alpha-value>)`, so opacity works on every token (`bg-surface-base/50`, `border-border/60`, `text-text-muted/70`). Never write a `bg-surface-*/NN` expecting it to be ignored.
+
+- The device theme (`hnbcrm:theme`) is stored with its owner (`hnbcrm:theme-user` = user id): `shouldPushLocalToServer`/`isForeignLocalTheme` in `src/lib/theme.ts` decide whether it may reach the account, and `clearStoredTheme()` clears both keys on sign-out and when the session expires. `setTheme` applies locally at once and debounces the save (`src/lib/debounce.ts`); a failed save reverts to the server value. `theme-init.js` also sets `<meta name="theme-color">`: keep its hex values equal to `THEME_COLOR`.
+
+- `src/lib/rawColorsGuard.test.ts` is a per-file ratchet against raw Tailwind palette classes (`bg-red-500`, `text-sky-400`) and `[#hex]`: files outside its `ALLOWLIST` must have zero raw colors (a new file is born clean), listed files cannot exceed their ceiling, and ceilings only go down (never raise one to pass: migrate to a token or justify it). `purple-` is not allowed anywhere. Chat/bubble tokens are mandatory in conversation code (`getBubbleStyle` in `inbox/MessageBubble.tsx`, covered by `inbox/bubbleStyle.test.ts`); inside the outbound bubble use `bubble-out-fg[/N]` instead of `white` (never `/70` or `/60` on text, icons only). `light-theme:` only for unavoidable pairs of data colors.
+
+- Surfaces: `bg-surface-base` (page), `bg-surface-raised` (cards), `bg-surface-overlay` (modals, dropdowns), `bg-surface-sunken` (kanban columns, inset areas).
+
+- Text: `text-text-primary`, `text-text-secondary`, `text-text-muted`.
+
+- Borders: `border-border`, `border-border-subtle`, `border-border-strong`.
+
+- Semantic: `semantic-success|error|warning|info` (`text-semantic-error`, `bg-semantic-error/10`). Warning is amber, distinct from the brand (orange in Escuro/Claro, green in the WhatsApp themes).
+
+- Radius: `rounded-card` (12px) for cards, `rounded-field` (8px) for inputs, `rounded-full` for buttons and badges.
+
+- Shadows: `shadow-card`, `shadow-card-hover`, `shadow-elevated`. Animations: `animate-fade-in`, `fade-in-up`, `slide-in-right`, `slide-in-up`, `shimmer`; scenes (landing/onboarding) use the kit in `src/components/landing/kit/` (`scene-in`, `notify-in`, `typing-dot`, `ring-pulse`, `caret-blink`, `SceneLoop` with pause button and reduced motion = final state).
+
+- `Button`: variants `primary` (CTA), `secondary`, `ghost` (tertiary/links), `dark`, `danger` (destructive); sizes `sm` 32px, `md` 40px, `lg` 48px (use `lg` for mobile CTAs); `sm`/`md` grow to 44px on touch (`coarse:min-h-11`). `loading` shows a spinner, sets `aria-busy` and disables. `iconOnly` is typed to require `aria-label`.
+
+- Structure primitives: `PageHeader` (the single `<h1>`; `back`, `badge`, `actions`), `SectionCard` (`<section aria-labelledby>` + `<h2>`), `EmptyState` (`action.href` renders a `Link`, `secondaryAction`, `size`), `Stepper` (`aria-current="step"`, "Passo 2 de 5" on mobile), `SearchInput` (debounced, "Limpar busca"), `Popover` (portal, flip/clamp via `src/lib/popoverPosition.ts`, Esc/outside click, returns focus), `Menu` (`role="menu"`, arrows/Home/End; bottom sheet under 768px; items with `checked` become `menuitemradio` + check), `Tooltip` (wraps the child in an `inline-flex` span; pass `wrapperClassName` for block/full-width triggers; hover + focus; touch: long press 500 ms, or a single tap with `asInfo`/disabled trigger).
+
+- `Badge`: `default | brand | success | error | warning | info`. `Card`: `default | sunken | interactive`.
+
+- Permissions: `usePermissions(organizationId)` (`src/hooks/usePermissions.ts`) and `<PermissionGate>` (`src/components/guards/PermissionGate.tsx`). Hide or disable UI by permission, but the server is the real gate.
+
+- Navigation menu: `src/lib/nav.ts` (`NAV_ITEMS`) is the only list. A new menu item = one line in `NAV_ITEMS` (label from `VOCAB`, icon, group, permission, module, badge, `mobile: "primary" | "more"`) plus its `TAB_ROUTES` entry; never add a second list in `Sidebar`/`BottomTabBar`. The bar holds at most 4 primary items. Menu pages call `usePageTitle(...)`.
+
+- Screen filters go through `useSearchParamState` (`src/hooks/useSearchParamState.ts`, codecs in `src/lib/searchParamState.ts`): `replace` for filters, `push` for opening an entity; selecting something else clears stale params in the same write (`set(next, { also })`), and URL → state effects call `isInFlight()` first (never a private ref). Personal preferences (direct/group, channel) stay in `localStorage`; `?archived=1`, `?label=<id>` and `?unread=1` (Conversas' "Não lidas" chip, mobile and desktop, sent to `getConversations` as `unreadOnly`), `?mine=1`, `?stage=<id>`, `?ai=on|off` and `?tipo=leads|pessoais|equipe|fornecedores|parceiros|robos|semtipo` (Conversas and Contatos; replace; sent as `relation`; `lib/contactRelationList.ts`) live in the URL. On desktop the Conversas chip row is one line: chips that don't fit go to ▾ "Mais filtros" (`lib/chipsFit.ts`, `FilterChips` `fit` mode); never let it wrap or scroll sideways.
+
+- The URL is the source of truth for open entities. Params: `?task=`, `?lead=`, `?contact=` (Contatos; push, own entry in `location.state`, close = back) with its tab `?contactTab=info|leads|groups`, the lead panel tab `?leadTab=conversation|details|tasks|campaigns|activity` (replace; only while `?lead=` is the same lead, otherwise the tab stays in local state), Contatos' `?q=` and `?page=` (1-based; replace), `?conversation=`, `?handoff=`, `?nova=`, `?board=`, `?secao=`, `?passo=` (current step of the setup wizard, `/app/configuracao-inicial`; the wizard is the only screen that replaces the AppShell, rendered by `AuthLayout` while `shouldShowWizard`), the Funil's `?view=board|list`, `?q=`, `?owner=`, `?temp=`, `?priority=`, `?unit=`, `?numero=` (replace; `lib/funnelFilters.ts`, `hooks/useFunnelUrlState.ts`), the Agenda's `?view=`, `?date=`, `?event=`, Tarefas' `?view=list|status`, `?smart=`, `?status=`, `?assignee=`, `?label=` (comma list), `?project=` (replace; `lib/tasksFilters.ts`, `hooks/useTasksUrlState.ts`), the Histórico's `?entity=`, `?action=`, `?actor=`, `?severity=`, `?from=`/`?to=` (`YYYY-MM-DD`, replace) and `?log=` (push; `lib/auditFilters.ts`, `hooks/useAuditUrlState.ts`; the pagination `cursorStack` stays in state), Campanhas' `?status=`, `?provider=` (`lib/campaignFilters.ts`) and Equipe's `?member=` (push), `?q=` (replace). Open/close and selection must write the param (so browser back works); selecting something else clears stale params in the same write. Org switch clears entity params (`src/lib/orgSwitch.ts`).
+
+- Settings editors that save a partial patch (attendant: `settings/attendant/`): split fields from panels. Forms are controlled and Convex-free (`ConfigFormProps<T>`: `value`, `onChange`, `disabled?`, `errors?`, `variant?: "panel" | "wizard"`; strings when empty means "keep server default"; the onboarding wizard reuses them with `variant="wizard"`). A panel loads data (`useAttendantProfile`), keeps a draft per form (`useFormDraft`) and saves only the dirty forms' keys via `usePanelSave` (`updateAgentProfile` partial patch). The "Salvar alterações" bar (`SaveBar`) shows only with a pending change and `useUnsavedGuard` (react-router `useBlocker`) warns before leaving the panel. Pure `fromProfile/toPatch/*Errors` per form live in `src/lib/attendantConfig.ts` (`*Errors` returns `Partial<Record<keyof T, string>>` for `errors?`); `toPatch` never writes persona/knowledge unless the texts were loaded (`loaded: true`), otherwise it would overwrite them with empty.
+
+- Components shared between the setup wizard and Settings never call a different mutation than the one Settings calls today; the caller owns the Convex call. `FunnelEditor` is controlled (no Convex); `AttendantSimulator` is a container (`simulateAttendant`) over the presentational `AttendantSimulatorView`.
+
+## Texto original de `src/CLAUDE.md` antes do enxugamento (18/12/2026)
+
+Linhas que saíram ou foram encurtadas na regra carregada automaticamente; valem como detalhe e justificativa.
+
+
+### CLAUDE.md — Frontend (React + TailwindCSS)
+
+Rules (tokens, primitives, mobile-first, anti-patterns): `.claude/rules/frontend.md` and `STYLE_GUIDE.md`. Architecture/build/SEO history: `docs/architecture/frontend.md`.
+
+### Structure
+
+├── main.tsx                    # Entry: hydrates prerendered public pages or createRoot; routes in appRoutes.tsx (public pages without Convex; ConvexRoot lazily wraps /entrar, /comecar, /f/*, /app/*)
+├── appRoutes.tsx               # Route table shared by the client and the build-time prerender (scripts/prerenderPlugin.ts)
+├── components/auth/EmailEntryCard.tsx # unified entry at /entrar (replaced SignInForm.tsx): e-mail → `authEntry.checkEmailForSignIn` → password or create password in the same form; EmailEntryCardView (presentational, `compact` for the onboarding chat, `onSuccess`) + container; "Esqueci a senha" opens ForgotPasswordForm in place; pure rules in lib/emailEntry.ts (+ test)
+├── SignOutButton.tsx           # Sign-out button
+├── index.css                   # --rgb-* color channels + full-color aliases (:root = dark base; light/whatsapp/whatsapp-dark blocks; default whatsapp), shadows, auth classes, shimmer, .chat-wallpaper
+├── lib/utils.ts, routes.ts     # cn() (clsx + tailwind-merge); TAB_ROUTES + activeTabForPath() (longest-prefix active tab)
+├── lib/format.ts               # pt-BR formatters (date/time/relative/money/count/parseDecimal, formatListTime for the Conversas list) — the only entry point
+├── lib/pageHeader.ts           # pure signature/merge of the page contribution to the AppShell mobile header (components/layout/pageHeader.tsx: usePageHeader, PageHeaderSlot, globalMenuItems); test next to it
+├── lib/copilotFabPref.ts      # per-device "Botão flutuante do Copiloto" pref (localStorage hnbcrm.copilotFab.enabled, off by default; hook hooks/useCopilotFabPref.ts); lib/copilotShortcut.ts = Ctrl/Cmd+K rule; tests next to them
+├── lib/nav.ts                  # NAV_ITEMS/NAV_GROUPS (single nav model), visibleNavItems(), splitMobile(), badge helpers; test next to it
+├── lib/vocab.ts                # VOCAB (one UI name per concept) + BANNED_UI_TERMS; guard: lib/vocabGuard.test.ts (+ vocabGuard.allowlist.ts)
+├── lib/settingsNav.ts          # Settings: resolveSettingsPanel(), visibleSettingsPanels(), groupOf(), groupSettingsPanels(); test next to it
+├── lib/settingsSearch.ts       # searchSettingsPanels(): label + keywords + description, accent/case-insensitive; test next to it
+├── lib/funnelEditor.ts         # pure funnel-editor rules (rename/move/add/remove stage, fromTemplate, validateFunnel, toApplyFunnelTemplateArgs); test next to it
+├── lib/attendantHoursPresets.ts # "Sempre"/"Comercial" hour presets + matching (wizard AttendantHoursForm); test next to it
+├── lib/onboardingWizard.ts     # pure model of the v2 setup wizard (WIZARD_STEPS, firstPendingStep, canAdvance, stepAvailability, attendantGate, attendantStepPatch, wizardData helpers); test next to it
+├── lib/onboardingChecklist.ts  # pure order/totals/actions of the Painel "Primeiros passos" (9 items from getOnboardingChecklist); test next to it
+├── lib/onboardingTeam.ts       # invite-row rules of wizard step 7 (inviteRowsToSend, roles)
+├── lib/pairingUi.ts            # wizard entry point for the pairing-code logic (re-exports lib/channelConnect.ts); test next to it
+├── lib/inlineCrud.ts           # pure reducer for list + modal form + delete confirm (useInlineCrud); test next to it
+├── lib/uiStrings.ts            # extracts visible strings from TSX (JSX text, label/title/placeholder/aria-label/description, toast.*), sentence-case check
+├── lib/contrast.ts             # WCAG contrast helpers (hex/channels, luminance, ratio, alpha composite); test next to it
+├── lib/themeTokens.test.ts     # reads index.css: dark palette frozen (--rgb-* channels), aliases, AA pairs + DARK_KNOWN_FAILURES
+├── lib/theme.ts                # theme constants/pure logic (THEME_STORAGE_KEY, PUBLIC_THEME_STORAGE_KEY, isAppPath, resolveTheme, resolvePublicTheme, shouldPushLocalToServer, toasterTheme, THEME_COLOR, THEME_OPTIONS, themeLabel); test next to it
+├── lib/themeDom.ts             # applyTheme/clearTheme (back to the public theme: readPublicTheme) on <html> + meta theme-color; setPublicTheme (hnbcrm:public-theme); subscribe/getAppliedTheme; themeInit.test.ts runs public/theme-init.js in jsdom
+├── lib/funnelCardPrefs.ts      # Funil card preference (density compact|comfortable + visible fields, localStorage hnbcrm.funnelCard.<org>), tolerant parse (+ test); hook hooks/useFunnelCardPrefs.ts
+├── lib/funnelHeader.ts         # pure plan of the Funil contribution to the AppShell mobile header (funnelHeaderPlan: "Criar lead" +, ⋯ items/order/separators as commands); test next to it
+├── lib/funnelFilters.ts        # Funil labels/variants, client filter, sort, URL (de)serialization (?view=&q=&owner=&temp=&priority=&unit=&numero=), initial-funnel pick (+ test)
+├── hooks/useFunnelUrlState.ts  # Funil URL state: ?board= (initial pick), ?lead= (panel, replace), filters/view (replace), last funnel per org in localStorage
+├── hooks/useUiTheme.ts         # AuthLayout only: syncs theme with teamMembers.uiTheme + localStorage; exposes {theme, setTheme}
+├── lib/themeLegacy.test.ts     # guard: no .light in index.css, no [.light_&] in src, no darkMode in tailwind.config.js, index.html without class="dark", with data-theme="whatsapp" and /theme-init.js first; light-theme: never matches whatsapp-dark
+├── lib/uiClassGuard.test.ts    # guard: no text-[9|10|11px] outside WhatsAppPreview/forms/renderer; viewport height in layout/ui/main needs dvh
+├── lib/a11yGuard.test.ts       # guard (TS AST): icon-only buttons need aria-label; no title= on controls in layout/ui/inbox/funnel/settings
+├── lib/rawColorsGuard.test.ts  # ratchet: raw Tailwind palette classes / [#hex] per file (ALLOWLIST ceilings only go down); purple- only in JsonHighlighter
+├── lib/siblingKeysGuard.test.ts # guard (TS AST): fixed JSX siblings with `key` must have distinct keys at runtime (at most one bare `key={id}`; the others use static text like `header:${id}`; no repeated static format); bug it prevents: stacked conversation headers
+├── lib/translationRules.ts     # pure translation rules (v0.80): TranslationMeta, getTranslationMeta, conversationLanguageState (lang/mode/foreign/active), languageChipLabel ("ES · auto"), languageDisplayName/selectableLanguages, translationBannerKind, bubbleTranslation (what a bubble shows by role/status; module off keeps only retained outbound actions), hasFreshUntranslated ("Traduzindo…" inferred); test next to it
+├── lib/composerTranslation.ts  # pure composer-translation rules (F3): composerTranslationMode (off|quick|strict), PreviewSkipReason, planTranslatedSend (only `same_language` → `language:"off"`), sendArgsForPlan, PreviewCache (LRU 100), textForCounter, PREVIEW_DEBOUNCE_MS 700 / PREVIEW_SEND_CAP_MS 4000; test next to it
+├── lib/translationPrefs.ts     # per-viewer "show original next to translation" (localStorage in try/catch + useSyncExternalStore) and dismissed-banner flags
+├── lib/timezones.ts            # time zones with PT-BR names (value = IANA id, unchanged)
+├── lib/analytics/              # PostHog façade (index.ts API, core.ts queue/state machine, routes.ts replay/autocapture/silent allowlists, sanitize.ts before_send, events.ts closed catalogue, hosts.ts region, posthogClient.ts = only posthog-js import, boot.ts = entry check); banner in components/analytics/; docs/architecture/frontend.md › Analytics
+├── test/                       # setup.ts (jest-dom, matchMedia/ResizeObserver stubs), render.tsx (renderWithRouter) for *.test.tsx
+├── hooks/useNavBadges.ts       # sidebar/tab bar counts (inboxUnread, pendingAttention, pausedCampaigns); "skip" for hidden items (badgeQueriesFor)
+├── hooks/usePageTitle.ts       # document.title = "{title} · HNBCRM", restored on unmount; `usePageTitle(null)` leaves the title as is
+├── hooks/useInlineCrud.ts      # useReducer over lib/inlineCrud (showForm/editingId/form/confirmDeleteId + actions)
+├── hooks/useMediaQuery.ts      # matchMedia subscription (tested with the stub in src/test/setup.ts)
+├── hooks/useKeyboardViewportBox.ts # Popover sheet / Modal (< sm or coarse) / SlideOver (< md or coarse) follow the visualViewport while the iOS keyboard is open (top/height, max-h-full, pb-0, focused field revealed via container scrollTop, window scroll held by the top layer of `scrollHolders`); pure part in lib/keyboardSheet.ts (+ test); shares useViewportTracking and the shared `viewportBaseline` with hooks/useVisualViewport.ts; component test next to it
+├── components/admin/           # /admin platform panel (read-only; sibling of /app under ConvexRoot): AdminLayout (guard: /entrar, 404 for non-admins, shell + presence), AdminShell, Admin*Page (container + `*View`), charts/ (AdminSeriesChart, AdminMultiSeriesChart, AdminFunnel, AdminKpiTile), AdminTrialsPage + ExtendTrialModal, support/AdminSupportPage (placeholder); pure rules in lib/adminDays.ts, adminChart.ts, adminLabels.ts, adminNav.ts, adminOnline.ts, presenceArea.ts (+ tests); hooks/usePresenceHeartbeat.ts, useIsPlatformAdmin.ts, useOnlineNow.ts; docs/architecture/frontend.md › Platform admin panel
+├── hooks/useNow.ts             # "now" that ticks every minute while enabled (Conversas list times turn into "Ontem")
+├── lib/searchParamState.ts     # pure URL-state codecs (stringParam, enumParam, booleanParam `1`, numberParam, listParam), writeParams (several params in one write) and the in-flight write (beginWrite/settleWrite); test next to it
+├── hooks/useSearchParamState.ts # typed search-param state: replace for filters, push for entities; `isInFlight()` guards URL → state effects (single copy of the `{target, stale}` mechanism)
+├── hooks/useTranslationSettings.ts # translation module flag (`useOrgModules`) + `translation.getInboxSettings` (any member): team language, outbound mode
+├── lib/inboxState.ts           # pure Conversas logic: activeBotSuspicion, isHandoffPending, aiStateChipInfo, readKindFilter, filterConversations (+ unreadOnly), countUnreadConversations, inboxFilterChips/applyInboxChip (mobile chips), listFilterKey, linkedMatchesView, decideConversationParamAction (param → selection state machine), emptyListMessage; test next to it
+├── hooks/useOpenEntityParam.ts # open item in a URL param (?log=, ?member=): push + own-entry mark, close = navigate(-1) or replace, no scroll reset; test next to it
+├── hooks/useTasksUrlState.ts   # Tarefas URL state: ?view=list|status, ?smart=, ?status=, ?assignee=, ?label=, ?project= (replace, one write for compound changes); pure part in lib/tasksFilters.ts (codecs, resolveTaskIds) + test
+├── hooks/useAuditUrlState.ts   # Histórico URL state: ?entity=&action=&actor=&severity=&from=&to= (replace) and ?log= (push); pure part in lib/auditFilters.ts + test; cursorStack stays in state
+├── lib/campaignFilters.ts      # Campanhas ?status=&provider= codecs (replace)
+├── hooks/useInboxFilters.ts    # Conversas filters: `?archived=1`, `?label=<id>`, `?unread=1`, `?mine=1`, `?stage=<id>` and `?ai=on|off` (URL, replace; `applyChipState`); direct/group and channel/account (localStorage); Central queue
+├── hooks/useConversationList.ts # list batches 50→500, keep-previous, infinite sentinel
+├── hooks/useConversationSelection.ts # `?conversation=` (push) ↔ open conversation, deep-link resolver state, `?nova=`, `location.state` draft; test next to it
+├── hooks/useBulkConversationSelection.ts # multi-select in the list: archive/unarchive/label in bulk
+├── lib/threadPaging.ts         # pure thread rules: scroll anchor on prepend, auto-scroll, jump to message, read signature, typing TTL (limits stay in lib/inboxPaging.ts); test next to it
+├── lib/composerRules.ts        # pure composer rules: deriveContentType, Enter/Shift+Enter, reply preview, schedule default, placeholder; test next to it
+├── hooks/useCopilotStream.ts   # SSE client hook for the Copilot chat (tool-call loop)
+├── hooks/useOnboardingStream.ts # SSE client of /api/onboarding/stream (onboarding v2 /comecar); pure parser/errors/turn in lib/onboardingStream.ts, timeline/stages/plain text in lib/onboardingChat.ts, hero message reader lib/onboardingIntent.ts, shared selected org lib/selectedOrg.ts (tests next to them)
+    ├── ui/                     # Primitives: Button, Input, Badge, Card, Modal (bottom sheet/dialog), SlideOver, Spinner, Skeleton, Avatar,
+    │                           #   BrandLogo (inline SVG "Encaixe", variants icon|wordmark|responsive, human = currentColor, AI = `logo-ai` token; the only logo entry point),
+    │                           #   ConfirmDialog, Checkbox, FileDropZone (drag/click .csv, >10 MB warning), ApiKeyRevealModal,
+    │                           #   form controls: Switch, Select (native), SegmentedControl, Tabs/TabPanel, FormField, Textarea
+    │                           #   structure: PageHeader, SectionCard, EmptyState, Stepper, SearchInput (`variant="pill"`), Popover, Menu, Tooltip (+ lib/popoverPosition.ts), FilterChips (toolbar of aria-pressed chips, horizontal scroll)
+    ├── notifications/          # NotificationBell (unread count) → NotificationPanel (list, opens item pointer, mark read); NotificationPreferences (Settings)
+    ├── copilot/CopilotPanel.tsx  # Copilot chat SlideOver: streams via useCopilotStream, renders tool calls + pendingAction confirmations
+    ├── copilot/ConfigPreview.tsx # Pure "Antes/Depois" preview of a pendingAction (bold labels, -/+ diff colors)
+    ├── SEO.tsx, StructuredData.tsx  # Dynamic meta tags (react-helmet-async); JSON-LD
+    ├── layout/                 # AuthLayout (auth → org → onboarding → ScrollRestoration → AppShell + Outlet), AppShell (Sidebar md+ / BottomTabBar mobile), Sidebar, BottomTabBar
+    ├── LandingPage.tsx, AuthPage.tsx  # Public sales page at / (only composes LandingHeader + landing/sections/*); auth screen at /entrar
+    ├── landing/sections/       # one file per landing section (S1Hero … S9Faq, FinalCta, Footer; CommunityQr lazy); landing/socialProof.ts = social-proof data (PROD only real items); anchors/shared copy in landingCopy.ts, shell LandingSection.tsx
+    ├── landing/features/       # /funcionalidades presentational parts (FeatureAreaSection, FeatureItemCard, FeatureStatusBadge, FeatureStatusLegend, FeatureRoadmap); data in landing/featuresCatalog.ts (single source; also feeds sections/SFeatures)
+    ├── landing/kit/            # scene kit (no Convex): ChatWindow, Bubble, TypingDots, AudioBubble, AttachmentBubble, Composer, RotatingPlaceholder, ChipRow, MiniFunnel, PhoneNotification, SceneLoop/useSceneTimeline; DEV showcase at /dev/kit
+    ├── landing/PublicThemeButton.tsx  # icon button (Palette) in every public header: Menu of THEME_OPTIONS (menuitemradio), saves hnbcrm:public-theme per device
+    ├── DashboardOverview.tsx   # Metrics (/app/painel)
+    ├── KanbanBoard.tsx         # re-export of funnel/FunnelPage (main.tsx lazy import, route /app/pipeline)
+    ├── funnel/                 # Funil: FunnelPage (orchestration + dnd-kit), FunnelToolbar (search, filters, Modo quadro/lista; < md: usePageHeader "+ Criar lead" and ⋯ items, pill search + "Filtros" sheet FunnelFiltersSheet with active count, icon view toggle) + FunnelCardPicker (Exibição dos cards: density and fields popover; FunnelCardPrefsFields reused in the mobile sheet) + FunnelSelector (funnel/archived/settings Menus; `compact`; useFunnelBoardMenus),
+    │                           #   StageColumn (useDroppable id=stageId), LeadCard (LeadCardView + DraggableCard useDraggable id=leadId, optional `lastMessage`), QuickAddLead,
+    │                           #   StageEditPopover (on Popover), AddStageColumn, FunnelDialogs (modals), useFunnelBulkActions, LeadDeepLinkResolver
+    ├── CreateLeadModal.tsx     # Lead creation modal
+    ├── LeadDetailPanel.tsx     # re-export of leads/detail/LeadDetailPanel (opened by funnel/FunnelPage, inbox/InboxOverlays, contacts/detail/ContactDetailPanel)
+    ├── leads/detail/           # LeadDetailPanel (shell: Tabs; `?leadTab=` only when opened by `?lead=` of the same lead, otherwise local state), LeadActionsMenu (Menu), LeadConversationTab, LeadDetailsTab (composes LeadContactBlock, LeadOwnerStageBlock, LeadBasicsBlock, LeadCustomFieldsBlock, LeadQualificationBlock, LeadDocumentsBlock), LeadTasksTab, LeadActivityTab; pure rules in lib/leadFields.ts and lib/leadTab.ts
+    ├── leads/                  # LeadsListView (sortable table, row selection), LeadsBulkActionBar (move/assign/archive)
+    │   └── detail/LeadConversationTab.tsx  # lead panel "Conversa" tab: ConversationThread variant="embedded" + Composer (no voice/schedule), Select when the lead has >1 conversation
+    ├── Inbox.tsx               # Inbox orchestrator (/app/entrada, < 400 lines): wires the hooks above to InboxListColumn/ConversationHeader + ConversationThread + Composer; ?conversation=<id> (getConversationById fallback)
+    ├── inbox/                  # MessageBubble, VoiceRecorder, VoiceTranscription, EmojiPickerButton, QuickReplies ("/"), ConversationActionsMenu,
+    │                           #   AiDraftCard (+ coaching, AiConversationControls, ReturnToAiButton), MessageActionsBar (menu de ações + reações rápidas; substitui o antigo ReactionPicker), AiControlMenu, ForwardModal, AudioPlayer…
+    │                           #   fv2-25: ConversationList (presentational column: header, SegmentedControl/Select filters, search, items, empty state, "Carregar mais", bulk bar; `layout="mobile"` < md = WhatsApp style: pill search, chips, "Arquivadas" row) + ConversationListItem (`variant="compact"` 2 lines, long press → selection; `leadTitleToShow`), InboxFiltersSheet (mobile ⋯ → type/channel/account),
+    │                           #   ConversationHeader (contact/group, origin, funnel stage, AiStatusChip, "Assumir conversa"/"Devolver à IA" always visible on a pending handoff, bot suspicion, actions menu),
+    │                           #   (bubbleStyle.test.ts: getBubbleStyle only uses chat/bubble tokens)
+    │                           #   Tradução automática (v0.80, módulo opcional; all controls that write need `can("inbox","reply")`):
+    │                           #     ScheduledPendingRow ("Você escreveu"/versão traduzida da agendada), AiDraftCard ("Ver em pt-BR"), NewConversationModal (seletor de idioma), contacts/detail ("Idioma preferido"); painel settings/TranslationPanel.tsx (id `translation`, grupo `whatsapp`: módulo, idioma da equipe, "Ao responder" Revisar rápido/Enviar direto/Revisar antes, "Testar conexão" com os dois motores; ModelRoutingCard tem o bloco do produto)
+    ├── HandoffQueue.tsx        # AI→human handoffs (/app/repasses): peek, ?handoff=<id> via useOpenEntityParam (push, close = back); accepting navigates to /app/entrada?conversation=<id>
+    ├── handoffs/AttentionRow.tsx  # Presentational row of the Requer atenção list: compact (default) with expandable details, or comfortable card; density pref in lib/attentionPrefs.ts (localStorage hnbcrm.attentionDensity)
+    ├── handoffs/AttentionListItem.tsx  # Mobile (< md) row of Requer atenção: 2 lines (name + time; reason dot + summary), whole row opens the peek, no per-row buttons; pure rules in lib/attentionList.ts
+    ├── handoffs/HandoffPeekSlideOver.tsx  # Read-only peek at the handoff conversation (summary + BANT, no composer)
+    ├── TeamPage.tsx, AuditLogs.tsx  # /app/equipe, /app/auditoria
+    ├── ContactsPage.tsx        # /app/contatos: `?contact=<id>` (push; own entry marked in location.state, close = navigate(-1)), `?q=` and `?page=` (1-based, replace)
+    ├── ContactDetailPanel.tsx  # re-export of contacts/detail/ContactDetailPanel (also opened from Conversas, Grupos and the lead panel)
+    ├── contacts/detail/        # ContactDetailPanel (shell: Tabs `?contactTab=info|leads|groups`, replace), ContactInfoTab (4 sections: Dados, Endereço e empresa, Origem, Etiquetas e notas), ContactLeadsTab (LinkedLeadCard), ContactGroupsTab, ContactOptOutControl, ContactFields (ViewField/EditField/EditSelect); pure form in lib/contactForm.ts
+    ├── Settings.tsx            # /app/configuracoes shell (two levels: 6 groups > panels). Panel = ?secao=<id> (push on click); group is derived. Mobile: ajustes-style list + search; desktop: sidebar + panel
+    ├── onboarding-chat/        # /comecar (P3.1): OnboardingChatPage (route: no login → EmailEntryCard in the chat, no org → CreateOrganizationForm, org → OnboardingConversation), OnboardingConversation (Convex container: session, history, token) → OnboardingConversationController (no Convex, tested: stream, hero message, timeline), OnboardingChatView (presentational, tested), MessageItem, ModelText (plain text only), ReplyAudio, StageProgress, DraftPreviewPanel; attachments/ (AttachmentSheet, VoiceSheet, useVoiceCapture: clipe e microfone, P3.2; lib/onboardingAttachments.ts, lib/onboardingAccount.ts); blocks/registry.tsx = BLOCK_REGISTRY (one file per block kind; stubs for P3.2/P3.3) — see docs/architecture/onboarding.md
+    ├── onboarding/v2/          # Setup wizard v2 (`/app/configuracao-inicial`, steps 1-8, `?passo=` = current step; also rendered full screen by AuthLayout when shouldShowWizard): OnboardingWizardV2 (container: status/progress/AI queries, resume, defer, complete; "Configurar conversando" leva a /comecar na mesma org), OnboardingWizardV2View + WizardNav (presentational shell), StepBusiness, StepFunnel, StepWhatsapp (ChannelConnectCard variant="wizard"), StepAttendant, StepTest (AttendantSimulator inline), StepExtras (FeatureToggleCard x2), StepTeam, StepDone. `onboarding/OnboardingChecklist.tsx` = Painel "Primeiros passos" v2; `onboarding/WizardInviteResults.tsx` is shared with the team slide-over. The v1 wizard is gone
+    ├── pipeline/FunnelEditor.tsx  # controlled funnel editor (name + stages, "Restaurar sugestão"), no Convex; shared by the v2 setup wizard and Settings
+    ├── ai/AttendantSimulator.tsx  # simulateAttendant chat, variant inline|modal|chat (+ AttendantSimulatorView; `chat` = AttendantChatView, WhatsApp-style full-height test used by /comecar)
+    ├── settings/               # registry.ts (SETTINGS_GROUPS/SETTINGS_PANELS: one entry per panel, lazy Component or href; PLANNED_PANEL_IDS), SettingsNavView (presentational), OrgProfilePanel, AppearancePanel + AppearancePicker + ThemePickerModal (theme choice; sidebar/"Mais" open the modal), CustomFieldsPanel, LeadSourcesPanel, advanced/ (ApiKeysPanel, WebhooksPanel: technical terms allowed here), channels/ (ex-`src/components/settings/ChannelsSection.tsx`, dividido no fv2-21; ChannelsPanel = "Números conectados"; ChannelCard, ChannelConnectCard = único fluxo de conectar número (WhatsApp oficial (Meta) × por QR code, aviso de risco, PairingPanel com "Conectar com código" + QR; View apresentacional + container), BridgeQrModal ("Mostrar QR code"), BridgeHistoryPanel, MetaForm, QrCodeConnectForm (bloco "Configuração manual (avançado)"), InstagramPanel = "Instagram e Messenger", useConnectActions.ts concentra as actions de conexão (BridgeQrModal ainda usa useAction direto)), ChannelHealthPanel (7-day stats), DataSection (export/import), ImportWizard (5 steps)
+    │   ├── settings/ai/        # AiOverviewPanel (`ai`), AiFeaturesPanel (`ai-features`), UsagePanel (`ai-usage`), FeatureToggleCard (icon, title, switch, detail slot), ActivationWizardCard, ActivationCard, BridgeAiCard, AttendantCard (status + AttendantModeSwitch + AttendantSimulator variant="modal"), aiTypes
+    │   ├── settings/attendant/ # Controlled forms (ConfigFormProps<T>: value/onChange/disabled/errors/variant "panel"|"wizard"; no Convex): AttendantPersonaForm, AttendantKnowledgeForm, AttendantHoursForm, ConversationBehaviorForm, FunnelRulesForm, HandoffRulesForm, FollowUpForm, AttendantModeSwitch. Panels (load + partial save): AttendantProfilePanel (`ai-attendant`), ConversationPanel (`ai-conversation`, + VoiceReplyCard), HandoffPanel (`ai-handoff`), FollowUpPanel (`ai-followup`); useAttendantProfile (+ useFormDraft), AttendantPanelFrame (SaveBar, useUnsavedGuard/useBlocker, usePanelSave), fields, types
+    │   ├── settings/advanced/  # AiModelsPanel (`ai-models`: ModelRoutingCard + PrivacyCard), ModelRoutingParts (technical terms allowed here)
+    │   └── settings/channels/  # ChannelTranscriptionToggle (per-channel audio transcription; used by `ai-features` and ChannelCard)
+    ├── TasksPage.tsx           # /app/tarefas, list/kanban per project, ?task=<id>
+    ├── CreateTaskModal.tsx     # Task creation modal
+    ├── TaskDetailSlideOver.tsx # re-export of tasks/detail/TaskDetailSlideOver (`export { } from`, never a second `export function`)
+    ├── tasks/detail/           # TaskDetailSlideOver (shell + stack navigation), TaskActionsBar (presentational; Menu), TaskFields, TaskAiFollowUp (+ FollowUpCard), TaskChecklist, TaskComments (own "@Name" mention format; detectMentionTrigger lives in lib/mentions.ts)
+    ├── tasks/                  # ProjectSwitcher, ProjectFormModal, ColumnsEditorModal, TaskKanbanBoard, TaskFiltersBar, SavedFiltersMenu, LabelPicker,
+    │                           #   AssigneesPicker, ReminderSelect, SubtasksSection, DependenciesSection
+    ├── calendar/               # CalendarPage (state, DnD), CalendarHeader, MonthView, WeekView, DayView, TimeGrid, EventBlock (useDraggable), EventDot, DayCell (useDroppable),
+    │                           #   CalendarEventModal, EventDetailSlideOver, TaskQuickView (task summary with "Abrir tarefa" -> /app/tarefas?task=<id>), CalendarFilters, useCalendarState.ts, constants.ts
+    ├── forms/                  # FormListPage (/app/formularios), FormBuilderPage (/app/formularios/:id)
+    │   ├── builder/            # types.ts, FieldPalette, FieldCard, FieldCanvas, FieldConfigPanel, CrmMappingSelect, FormSettingsPanel, ThemePanel, PublishDialog
+    │   └── renderer/           # FormRenderer, FormField, FormSuccess (public renderer)
+    └── org/OrgSwitcher.tsx     # Org switcher modal (list, new organization, sign out)
+└── pages/                      # FeaturesPage (/funcionalidades), ManifestoPage (/manifesto), DevelopersPage (/developers), PlaygroundPage (/developers/playground), PrivacyPage (/privacidade), TermsPage (/termos), PublicFormPage (/f/:slug)
+
+### Patterns
+
+- **Data:** `useQuery(api.module.fn, ready ? { organizationId } : "skip")`; mutations via `useMutation` + `toast.promise` from `sonner`; loading = `<Spinner size="lg" />`.
+
+### Styling and language
+
+Estilo WhatsApp default everywhere (`data-theme` always explicit on `<html>`: `whatsapp`, `whatsapp-dark`, `dark` = `:root` base, `light`; see `index.css`), mobile-first (`md:`/`lg:`), tokens `bg-surface-base|raised`, `text-text-primary|secondary`, `border-border`, `bg-brand-600`;
+All user-facing text is Portuguese (BR); nav: Painel, Pipeline, Caixa de Entrada, Repasses, Equipe, Auditoria, Configurações.
+
+## Texto original de `.claude/rules/frontend.md` antes do enxugamento (18/12/2026)
+
+Linhas que saíram ou foram encurtadas na regra carregada automaticamente; valem como detalhe e justificativa.
+
+
+### Language and copy
+
+- All user-facing text is Portuguese (BR). Code, comments and identifiers stay as the surrounding file does.
+- Glossary lives in `src/lib/vocab.ts` (`VOCAB`, `BANNED_UI_TERMS`): one name per concept (Conversas, Requer atenção, Funil/Etapa, Atendente IA, Sugerir respostas/Responder sozinha, Etiqueta, Histórico de alterações, Relatórios, Agenda...). Menu labels, page titles and empty states import `VOCAB`; running text does not have to, `src/lib/vocabGuard.test.ts` protects it. Only labels change: routes, `?secao=` ids, `Tab` ids, enums and function names keep their code names.
+- Toasts: success is a past participle without "com sucesso" or "!" ("Lead criado"); error is "Não foi possível {verbo}." (never "Falha ao…"/"Erro ao…") and a `ConvexError` message from the server wins (`mutationErrorMessage`). Empty states of the 14 menu pages come from `VOCAB.<page>.empty` (`{ title, hint }`).
+- Technical terms (Webhooks, Chaves de integração, Modelo de IA, Cloud API, bridge, gateway) only inside `settings/advanced/` and `/developers`. `vocabGuard.test.ts` fails with `file:line — "text" -> use "X"`; do not add to `src/lib/vocabGuard.allowlist.ts` without a reason (max 30 punctual entries, each with `reason`; `PENDING_SCOPE` is for files not yet migrated, with `TODO(fv2-29)`).
+- Icons come from `lucide-react`, imported individually. Never use emoji as icons. Icon-only buttons need `aria-label`.
+- Numbers, money and counters get `tabular-nums`.
+
+### Design tokens (use the token, never a raw hex)
+
+## Design tokens (use the token, never a raw hex)
+- Defined in `src/index.css` (CSS variables, `:root` = Escuro base palette, `[data-theme="light"|"whatsapp"|"whatsapp-dark"]` override every `--rgb-*` key; no `[data-theme="dark"]` block) and `tailwind.config.js`. Default theme is `whatsapp` (`DEFAULT_THEME`) everywhere; the attribute is always explicit (`applyTheme("dark")` sets `data-theme="dark"`). A new theme = `UI_THEMES` (`convex/lib/uiTheme.ts`, deploy backend first) + CSS block + `THEME_COLOR` + `THEME_OPTIONS` + the color map in `theme-init.js`.
+- In raw CSS or `style={{}}` use the full-color aliases (`var(--surface-base)`, `var(--text-muted)`, `var(--border-default)`, `var(--color-semantic-error)`); never `var(--rgb-*)` outside `index.css` and `tailwind.config.js`.
+- The theme attribute lives on `<html>` (aliases are resolved on the element where they are declared; a wrapper-level theme would leave them on the root palette).
+- `useUiTheme` runs only in `AuthLayout`. Public pages get the visitor's theme: `resolvePublicTheme` (`hnbcrm:public-theme` > device `hnbcrm:theme` > `whatsapp`), applied pre-paint by `theme-init.js` and by `clearTheme()` when leaving `/app`; the public key is per device, never pushed to an account, and `clearStoredTheme()` keeps it. Every public header carries `PublicThemeButton` (`src/components/landing/`); a new public page header adds it too, and public pages must use tokens (they render in all 4 themes; logos via `BrandLogo`). `public/theme-init.js` is the only script allowed in `public/` (CSP `script-src 'self'`, no inline scripts).
+- Chat tokens exist and must be used in new conversation code: `bg-chat-bg|chat-header|chat-send`, `bg-composer`, `bg-composer-field`, `bg-bubble-in|out|ai|note|system`, `text-bubble-out-fg|out-label|ai-label|note-label|in-link|out-link|system-fg`, `border-bubble-note-border`, `text-tick-read`, `bg-badge-unread` + `text-badge-unread-fg`, `shadow-bubble`, and the `.chat-wallpaper` utility. `ai-*` (300..700) replaces `purple-*` (forbidden in `src`). Use the `light-theme:` variant (light + whatsapp; never whatsapp-dark, which takes the dark side of the pair) only for inevitable light/dark pairs; prefer tokens. Choose by order: semantic token, then token with alpha, then `light-theme:` for fixed data colors. Theme thumbnails in `AppearancePicker` are the one exception: hex comes from `THEME_OPTIONS[].preview` as data in `style={{}}` (never `[#hex]` classes), so they do not follow the active theme. The theme is a per-user preference (no "Automático"); picker lives in the sidebar, the mobile "Mais" sheet and Settings › Conta › Aparência.
+- Code display (blocks, JSON highlight, editors) uses the `code-*` tokens, never a fixed dark island: `bg-code-bg|code-header`, `border-code-border`, `text-code-fg|muted|key|string|number|keyword` (AA-checked in all four themes).
+- `shadow-card|card-hover|elevated|glow|bubble` point to CSS variables and do NOT combine with `shadow-<color>` (Tailwind cannot split the color out of the value).
+- Contrast helper: `src/lib/contrast.ts`; `src/lib/themeTokens.test.ts` freezes the dark palette and lists the AA pairs dark already fails (`DARK_KNOWN_FAILURES`); WhatsApp escuro must pass every pair except white on `semantic-*` (`WHATSAPP_DARK_KNOWN_FAILURES`).
+- Brand: `brand-50..900`. Primary action is `bg-brand-600` (AA with white text), not `brand-500`. Selected state: `border-brand-500 bg-brand-500/10`.
+- Typography (Inter Variable `font-sans` in the app; Plus Jakarta Sans `font-display` for public-page headings; both self-hosted in `public/fonts/`): body 14px, small 13px, caption 11-12px, H1 22px (md 28), H2 18px (md 22), H3 16px (md 18). Weights 400/500/600/700 only.
+- Conditional classes via `cn()` from `@/lib/utils`.
+
+### UI primitives (`src/components/ui/`): reuse, do not recreate
+
+- `Input`, `Checkbox`: bordered style with label/error/icon. Inputs are `text-base md:text-sm` (16px minimum on mobile or iOS zooms).
+- Form controls: `Switch` (`role="switch"`, `hideLabel` when the visible text is elsewhere; no inline `role="switch"` anywhere else), `Select` (native `<select>`, `options` or `groups`), `SegmentedControl` (`radiogroup`), `Tabs` + `TabPanel` (roving tabindex, arrows/Home/End, horizontal scroll on mobile), `FormField` (label/hint/error wiring), `Textarea` (`autoGrow`, `maxLength` counter). `useMediaQuery` (`src/hooks`) replaces manual `window.innerWidth` checks.
+- `title=` only on truncated text, never on a control (enforced in `layout/ ui/ inbox/ funnel/ settings/` by `src/lib/a11yGuard.test.ts`, which also fails on a `<button>`/`<Button>` whose only content is a lucide icon without `aria-label`; pointwise allowlist with reason, max 15); hint text for controls goes in `Tooltip` (empty `content` does not open). Use `coarse:` (pointer: coarse) for 44px targets; `text-caption` (12px) is the minimum readable size, `text-micro` (11px) only for badges/markers.
+- No raw `<select>`, hand-made switch or ad-hoc tab buttons in new code; use the primitives above.
+- `Modal`: bottom sheet on mobile, centered dialog on sm+. It renders in a portal on `body`; do not wrap it in your own z-index hacks.
+- `SlideOver`: full screen on mobile, 480px side panel on md+. For stacked panels render the child as a DOM sibling AFTER the parent (both `z-50`, DOM order decides).
+- `ConfirmDialog` (`danger | default`) for any destructive confirmation. `EmptyState`, `Skeleton`/`Spinner` for loading, `Pagination`, `CollapsibleSection`, `FileDropZone`, `Avatar` (human vs `ai`), `Markdown` (never raw HTML).
+- Loading: `Spinner` for whole-view waits, `Skeleton` for async content. Fallbacks in `Suspense` must be static (no Convex queries).
+
+### Mobile-first
+
+- Write base styles for mobile, then `md:`/`lg:`. Breakpoints: xs 375, sm 640, md 768, lg 1024, xl 1280. Verify at 375, 768, 1024.
+- Touch targets at least 44x44px. Bottom-anchored UI (sheets, FABs, composers) uses `pb-safe` or `env(safe-area-inset-*)`.
+- Small text: no `text-[9|10|11px]` in `src/components` (only `campaigns/WhatsAppPreview.tsx` and `forms/renderer/`): `text-caption` (12px) or `text-micro` (11px, round badges/counters). `src/lib/uiClassGuard.test.ts` enforces it and the `dvh` rule below (`h-screen|min-h-screen|100vh` in `layout/`, `ui/`, `main.tsx` need `dvh` on the same line).
+- Viewport height: `dvh` always via `supports-[height:100dvh]:` after the `vh` class (e.g. `min-h-screen supports-[height:100dvh]:min-h-[100dvh]`); two plain utilities in a row make `vh` win.
+- Window scrolls naturally; do not add nested scroll containers for page content. Kanban on mobile scrolls horizontally with snap.
+- Respect `prefers-reduced-motion`. Focus ring (keyboard only): `focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2 focus-visible:ring-offset-surface-base`; animate with `motion-safe:`.
+
+### Data, org and permissions
+
+- Page components get the org with `useOutletContext<AppOutletContext>()` (type from `AuthLayout.tsx`). Every query takes `organizationId`.
+- Conditional queries: `useQuery(api.x.y, ready ? { organizationId } : "skip")`.
+- Optional org modules (`units`, `departments`, `attribution`, `central`) are read with `useOrgModules`; module off means the UI is identical to before.
+- Mutations: `useMutation` plus `sonner` toasts (`toast.promise`). Convex user errors are `ConvexError` with PT-BR text; show it.
+
+### Routing and deep links
+
+- Settings (`/app/configuracoes`): the panel is `?secao=<id>` (written with push on click; ids are stable because the backend and e-mails link to them; the group is derived). A new panel = one entry in `SETTINGS_PANELS` (`src/components/settings/registry.ts`: id, group, sentence-case label from `VOCAB`, description, icon, keywords for search, permission/visible, lazy `Component` or `href`); the shell, mobile list and search pick it up. Technical terms (API, webhook) only in `src/components/settings/advanced/`. Lists with a modal form use `useInlineCrud`.
+- Connecting a WhatsApp number goes only through `ChannelConnectCard` (`src/components/settings/channels/`; the setup wizard reuses it with `variant="wizard"`): never rebuild the provider choice, the ban-risk acceptance or the pairing steps elsewhere. Pairing uses `startBridgePairing`/`pollBridgePairing` (code or QR); `getBridgeQrCode` is not used by the UI. Never build `webhookUrl` on the client (the server uses `CONVEX_SITE_URL`) and never log or persist a QR or linking code. Pure rules (default mode by viewport, `XXXX-XXXX` format, 150 s / 3 min windows) live in `src/lib/channelConnect.ts`.
+- Route constants live in `src/lib/routes.ts` (`TAB_ROUTES`, `activeTabForPath`); navigate with `useNavigate`, derive active state from `useLocation`.
+- Authenticated routes are lazy (`React.lazy`) under `AuthLayout`. Public pages call `<SEO />` (`src/components/SEO.tsx`).
+
+### Anti-patterns (each causes real bugs)
+
+## Anti-patterns (each causes real bugs)
+- No `Date.now()`, `new Set()`/`new Map()`/`[]`/`{}` in `useQuery` args or passed directly to `useState`; use `useState(() => ...)`.
+- No setState in the render body; use effects or handlers.
+- No Convex queries inside a Suspense fallback.
+- No raw hex colors when a token exists; no emoji icons; no English UI strings.
+
+### Where logic goes
+
+- Component tests (`*.test.tsx`) run in the `componentes` vitest project (jsdom + Testing Library, `src/test/`); only presentational components fed by props, never mock `useQuery`. A test that reads from disk needs `// @vitest-environment node` (and a `.test.ts` name so it runs in `backend-e-lib`).
+- Date/time/relative/money/count formatting always comes from `src/lib/format.ts`; never `toLocale*String` or a local `formatCurrency`/`timeAgo` in a component.
+- Non-trivial pure logic goes in `src/lib/*.ts` with a sibling `*.test.ts` (vitest includes `src/**/*.test.ts`); components stay thin. Examples: `src/lib/contactName.ts`, `src/lib/fabPosition.ts`.
+- Rules shared with the backend are imported from `convex/lib/*` (single source), never copied.
+- New components: named export, `PascalCase.tsx`, `interface XProps`, placed in the feature folder (`inbox/`, `tasks/`, `settings/`...) or `ui/` if generic.
+- Build chunks (`vite.config.ts` `manualChunks`): `react-vendor`, `convex-vendor`, `convex-values`, `utils-vendor`, `icons-vendor`, `xlsx-vendor` (xlsx only via dynamic `import()`; function `vendorChunk`). Public pages must not import `convex/react` (no `convex-vendor` in their entry); routes that need Convex go under `ConvexRoot` in `src/appRoutes.tsx`. Keep heavy libs lazy; new origins (fonts, CDN, iframe) also need the CSP in `vercel.json`.
+Full reference: `STYLE_GUIDE.md`, `src/CLAUDE.md`, `docs/architecture/frontend.md`
+
+### Analytics (PostHog)
+
+- Never import `posthog-js` outside `src/lib/analytics/posthogClient.ts` (guard `analyticsGuard.test.ts`); call `track`/`identifyUser`/`resetAnalytics` from `@/lib/analytics`. `main.tsx` only imports `lib/analytics/boot.ts`.
+- Never record `/app` (nor `/comecar`, `/f/*`): replay starts only on `REPLAY_ROUTE_ALLOWLIST` and is stopped on every navigation; do not add URL start triggers or autocapture outside the marketing allowlist (`lib/analytics/routes.ts`).
+
+### Tradução automática (v0.80)
+
+- Irmãos fixos com `key` precisam de prefixos distintos (`header:${id}`, `composer:${id}`, `wizard:`, `detail:`); no máximo um `key={id}` nu. Guarda: `src/lib/siblingKeysGuard.test.ts` (chaves iguais deixam o React perder o irmão antigo: cabeçalhos empilhados).
+
+### Conversa no celular (modo WhatsApp)
+
+- Trava de rolagem só pelo contador de `src/lib/scrollLock.ts`; nunca gravar `document.body.style.overflow` direto.
+- `cn()` conhece `text-caption|micro`, sombras e raios próprios; ao criar uma escala nova no `tailwind.config.js`, registre-a em `src/lib/utils.ts`.

@@ -46,7 +46,7 @@ Rules: (1) no flag = DEV; PROD only with `--prod` (`run`, `env`, `data`, `logs`,
 - **UI**: PT-BR copy, mobile-first, `lucide-react` icons (no emoji), 44 px touch targets, Estilo WhatsApp theme default (also WhatsApp escuro, Escuro, Claro; tokens only).
 - **Git**: no AI attribution lines (no `Co-Authored-By: Claude`) in commits or PRs. Branch → PR → review → merge; `main` deploys PROD via Vercel.
 
-## Convex rules (summary; full set in `.claude/rules/convex-official.md`)
+## Convex rules (summary; more in `.claude/rules/convex-official.md`, full guide in `docs/architecture/convex-guidelines.md`)
 
 - New function syntax with `args` AND `returns` validators on every function; `internalQuery`/`internalMutation`/`internalAction` for anything not called from the client.
 - Never `.filter()` on a query — use `.withIndex()`; index names `by_<field>` / `by_<a>_and_<b>`. Paginate large sets (`paginationOptsValidator`).
@@ -56,8 +56,8 @@ Rules: (1) no flag = DEV; PROD only with `--prod` (`run`, `env`, `data`, `logs`,
 
 ## Where to look
 
-- `docs/architecture/README.md` — map of 31 area files (auth, e-mail, WhatsApp bridge, groups, campaigns, AI attendant/vision/core, leads, inbox, tasks, central, export/import, security, frontend, ops). Read the area file before touching the area.
-- `.claude/rules/` — auto-loaded by path: `convex-official`, `backend-invariants` (convex/**), `whatsapp-bridge`, `ai-pipeline`, `meta-messaging`, `telegram`, `agenda`, `dashboard`, `billing`, `frontend` (src/**), `tests` (*.test.ts).
+- `docs/architecture/README.md` — map of 31 area files + `convex-guidelines.md` (official Convex guide) (auth, e-mail, WhatsApp bridge, groups, campaigns, AI attendant/vision/core, leads, inbox, tasks, central, export/import, security, frontend, ops). Read the area file before touching the area.
+- `.claude/rules/` — auto-loaded by path: `convex-official`, `backend-invariants` (convex/**), `whatsapp-bridge`, `ai-pipeline`, `meta-messaging`, `telegram`, `agenda`, `dashboard`, `billing`, `frontend` (src/**), `inbox-ui`, `runtime-plumbing`, `tests` (*.test.ts). Rules are short on purpose: the detail lives in the area file.
 - Skills: `/convex-ops` (dev×prod runbook, ops catalog), `/release` (version bump, CHANGELOG, docs). Agents: `frontend-specialist`, `convex-backend`, `reviewer`.
 - `CHANGELOG.md` (PT-BR, user-facing). Plans, status logs, ops runbooks and `docs/perf/` are LOCAL files (gitignored, see `CLAUDE.local.md`); `docs/architecture/` is the public, anonymized record.
 
@@ -66,4 +66,4 @@ Rules: (1) no flag = DEV; PROD only with `--prod` (`run`, `env`, `data`, `logs`,
 - Default to the smallest change that satisfies the request; look for the existing single port before writing a new path.
 - Every new behavior ships with a test (`convex/*.test.ts` or `src/**/*.test.ts`); build-guard tests exist on purpose — if one fails, read its message, do not delete it.
 - Update docs with the code: `CHANGELOG.md` entry (PT-BR), the area file in `docs/architecture/`, and the area rule if a gotcha changes how code must be written. Never add history here.
-- Do not run `npx convex dev`/`deploy` unless asked: Eric runs the dev watcher himself.
+- Do not run `npx convex dev`/`deploy` unless asked (this includes `npm run lint`, which runs `convex dev --once`; to check, use the 3× `tsc` line): Eric runs the dev watcher himself.

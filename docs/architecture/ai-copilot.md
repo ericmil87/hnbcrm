@@ -67,3 +67,20 @@ Escritas de agenda (todas `pendingActions`, nunca `autoWriteTools`): marcar, rem
 ## Carteira por responsável (12/2026)
 
 As ferramentas do Copiloto recebem a carteira de quem conversa (`loadMemberScope` em `copilot.ts`). Ferramentas de grupo são recusadas ao membro restrito (`SCOPE_ADMIN_ONLY_TOOL`) até terem corte próprio; as de agenda, quando o nível de agenda dele é `view_all` ou maior. A ação pendente é reconferida ao confirmar (`lib/copilotPendingActions.ts`). Regras completas: `security.md`.
+
+## Detalhe movido das regras (ai-pipeline.md)
+
+Texto literal retirado de `.claude/rules/ai-pipeline.md` ao enxugar a regra (a regra mantém só o imperativo).
+
+### Gates (all opt-in; `undefined` semantics differ — check before adding a flag)
+- Copilot config tools (`convex/lib/copilotConfigTools.ts`: `getAttendantConfig`, `updateAttendantPersona`, `setAttendantMode`, `setAiFeatures`, …) write ONLY through the `attendantConfigOps` cores, two-phase: phase 1 stores `pendingActions` with a PT-BR preview and `args.beforeHash`; confirmation re-checks `settings:manage`, `requireAccountWithEmail(member.userId)`, agent/org, the autopilot metrics gate and `beforeHash` (mismatch = "A configuração mudou desde a proposta"). They NEVER write `aiConfig.enabled` or any `*Ack` (those return `requer_acao_humana` with `instruction` + `url`), refuse `scope.via === "telegram_auto"`, and never enter `autoWriteTools`. `setHandoffRules` always unions `DEFAULT_HANDOFF_KEYWORDS` (a configured list replaces the default).
+
+### Tools (`convex/lib/agentTools.ts`, `convex/lib/agentSecurity.ts`)
+- Copilot tools act AS the user (`actorType:"human"`, `metadata.via:"copilot"`), destructive ones via `pendingActions` (two-phase). `launchCampaign` never launches from the copilot.
+
+### Providers, routes, cost (`convex/lib/llm/`, `convex/lib/agentRoutes.ts`)
+- Copilot read tools return every timestamp as `{iso, label}` in the ORG timezone (`lib/copilotDates.toolTime`) and resolve period filters server-side (`resolvePeriodBound`: hoje/ontem/esta_semana/este_mes/ISO, `Before` = exclusive end) through the matching index (`leads.by_organization_and_created`, bounded, `capped`); counts/totals cover every match, not just the rows shown. Whisper `prompt` (vocabulary) only for the member's own voice to the bot, never customer audio.
+- Copilot customer-service tools (D18, `lib/copilotAttendantTools.ts`): `sendCustomerReply` is ALWAYS two-phase; `instructAttendant` is two-phase when the attendant is `autopilot` (except Telegram assistant AUTO mode, where the member already delegated); a queue item with `requestedVia` telegram* on `return_to_ai` always commits as a draft (`forceSuggest` in `attendant.ts`); the model never passes `conversationId`/`taskId` (lead id or the server-injected Telegram focus; task by list number).
+
+### Prompt text and simulator
+- Contexto do Copiloto é sempre montado no servidor (ex.: `purpose:"setup"` + `buildSetupContextBlock`); o cliente só manda `purpose`, nunca texto de contexto, e o bloco nunca leva telefone, e-mail nem id.
